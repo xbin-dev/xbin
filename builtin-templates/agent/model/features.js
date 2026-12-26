@@ -308,6 +308,10 @@ export const FEATURES = {
   'proj.task.issues': 'tasks from issues: pick several of the project\'s issues, a task each (their text is shown as untrusted)',
   'proj.task.size': 'a task\'s size: small (a worktree in the project\'s sandbox) or big (its own sandbox, forked)',
   'proj.task.agent': 'who works on a task: the built-in agent or a coding agent',
+  'proj.news': 'what happened in a project since one last looked is marked: in the list of projects, on its feed',
+  'proj.task.change': 'what a task changed: its files with what each gained and lost, and one file after the other as numbered hunks to read on a phone',
+  'proj.task.order': 'which of the waiting tasks starts next: put in another order by hand',
+  'proj.task.write': 'write to a task from where it is seen — send a pull request back in words — without opening its conversation',
   'proj.repos': 'a project\'s repos: add, remove, and each one\'s setup script',
   'proj.policy': 'a project\'s policy: every key, grouped (tasks, branches and PRs, CI and reviews, ports and setup, big tasks, cleanup, the coordinator, the wiki)',
   'proj.members': 'a project\'s members and what team visibility grants (where sharing is possible)',
@@ -377,6 +381,10 @@ export const FEATURES = {
 // Anything else missing from a view fails the features test.
 export const DIFFERENCES = {
   web: {
+    'proj.news': 'the page shows the project\'s activity beside its board, newest first; a mark for what is new is the app\'s, which is opened for a minute at a time',
+    'proj.task.change': 'at a desk the pull request\'s own page is a click away, with room for it; the app reads the change itself',
+    'proj.task.order': 'the board\'s columns are drawn newest first; the line is ordered in the app',
+    'proj.task.write': 'a card opens its conversation in place, with its composer: there is nothing to save a step from',
     'ws.chrome.panels': 'on the web these three are in the dock\'s own header, above the page\'s frame (bx-agent-dock.js): the page has no menu entry for what the chrome already shows',
     'ws.replies.ask': 'the web\'s question card shows its choices as full-width rows right above the composer; a second row of the same choices would repeat it',
     'needs.push': 'a web page does not receive pushes: the backend notifies the person (POST /api/xbin/notify) — a row of their inbox, which xbin\'s web shell shows, and a push to their xbin app, which opens the conversation in the native view',
@@ -404,7 +412,8 @@ export const DIFFERENCES = {
     'composer.keys': 'on a phone Return is a new line and Send is the button; the app\'s composer handles a hardware keyboard and IME composition itself',
     'composer.attach.paste': 'the app\'s composer owns the pasteboard: an image pasted there is uploaded like a picked one — nothing for the tile to draw',
     'composer.attach.drop': 'dropping files on the composer (iPad) is the app\'s: they upload like picked ones — nothing for the tile to draw',
-    'proj.overview.split': 'a project\'s screen is a list: it scrolls as one, the coordinator\'s messages end it and its composer is always docked at the bottom — there is no height to share, so no bar',
+    'proj.overview.split': 'a project\'s screen is a list: it scrolls as one, its box is always at the foot — there is no height to share, so no bar',
+    'proj.overview.chat': 'the coordinator is a row atop the tasks, with what it does and the last thing it said; its conversation is a tap away, a screen of its own',
     'proj.wiki.edit': 'the wiki on a phone reads: editing pages of Markdown with a merge on a conflict is the web\'s; agents write it either way',
   },
 };

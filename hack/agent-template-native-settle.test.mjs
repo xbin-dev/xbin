@@ -76,41 +76,28 @@ test('Needs you: handed to you and blocked on you; a task conversation\'s settli
     ['Bump deps', 'The coordinator didn\'t settle it within 30 minutes: read it']], 'in whose words it is');
   assert.equal(home.messages.filter((m) => m.op === 'meta').pop().badge, '3', 'the tile\'s badge counts them');
 
-  const lineOf = async (n, steps = []) => {
+  // the line over a task's own conversation: how it stands, what it needs or delivered, its next step in the open
+  const lineOf = async (n, title, steps = []) => {
     const r = await run(seed, [{ wait: 40 }, { snapshot: 'chat' }, ...steps], `c=${100 + n}`);
-    const chat = topScreen(r.snapshots.chat);
-    const line = all(chat, { t: 'row' }).find((x) => all(x, { t: 'button' }).some((b) => /xbin\/k3x9qa/.test(b.p.label || ''))) || null;
-    return { r, chat, line };
+    return { r, line: find(topScreen(r.snapshots.chat), { t: 'row', p: { title } }) };
   };
-  const labels = (m) => all(m, { t: 'button' }).map((b) => b.p.label);
-  const open = (chat) => all(chat, btn('Mark done', { in: { t: 'stack' } })).filter((b) => !all(chat, { t: 'actions' }).some((a) => all(a, { t: 'button' }).includes(b))).length;
-  const { r: r1, line: m1, chat: c1 } = await lineOf(1, [{ tap: btn('Mark done') }, { wait: 60 }]);
-  assert.equal(m1.p.title, 'to settle', 'how it is settled leads');
-  assert.deepEqual(labels(m1), ['Mark done', 'Open xbin/k3x9qa/1-task-1']);
-  assert.equal(open(c1), 0, 'its coordinator settles it: yours is in the row\'s actions');
-  assert.deepEqual(bodies(r1, 'POST', /\/runs\/101\/task\/settle$/), [{ state: 'done' }], 'Mark done from the line');
-  const { line: m4 } = await lineOf(4);
-  assert.deepEqual([m4.p.title, m4.p.subtitle, m4.p.icon], ['done', 'make test passed: 412 tests', 'check']);
-  assert.deepEqual(labels(m4), ['Back to work', 'Open xbin/k3x9qa/4-task-4']);
-  const { line: m5, chat: c5 } = await lineOf(5);
-  assert.deepEqual([m5.p.title, m5.p.subtitle], ['handed to you', 'REST or RPC?']);
-  assert.equal(open(c5), 1, 'handed to you: Mark done in the open');
-  const { line: m7, chat: c7 } = await lineOf(7);
-  assert.equal(m7.p.title, 'yours', 'a rest yours unasked says so, no one asks');
-  assert.equal(open(c7), 1);
-  assert.ok(![...labels(m7), m7.p.title, m7.p.subtitle].some((l) => String(l).includes('·')), 'no "·" in what it adds');
+  const open = (m) => all(m, { t: 'button', in: { t: 'stack' } }).map((b) => b.p.label);
+  const { r: r1, line: m1 } = await lineOf(1, 'The coordinator decides', [{ tap: btn('Done') }, { wait: 60 }]);
+  assert.deepEqual(open(m1), ['Done'], 'yours, though its coordinator would');
+  assert.deepEqual(bodies(r1, 'POST', /\/runs\/101\/task\/settle$/), [{ state: 'done' }]);
+  const { line: m4 } = await lineOf(4, 'Done');
+  assert.deepEqual([m4.p.subtitle, open(m4)], ['make test passed: 412 tests', ['Back to work']]);
+  const { line: m5 } = await lineOf(5, 'Handed to you');
+  assert.deepEqual([m5.p.subtitle, m5.p.tone, open(m5)], ['REST or RPC?', 'warn', ['Done']]);
+  const { line: m7 } = await lineOf(7, 'Answered');
+  assert.ok(m7, 'a rest yours unasked: no one asks');
 
-  const { r: r9, line: m9 } = await lineOf(9, [{ tap: btn('New task from it') }, { wait: 80 }, { snapshot: 'form' }]);
-  assert.ok(labels(m9).includes('New task from it') && !labels(m9).includes('Back to work'), 'its workspace gone: New task from it');
+  const { r: r9, line: m9 } = await lineOf(9, 'Done', [{ tap: btn('New task from it') }, { wait: 80 }, { snapshot: 'form' }]);
+  assert.deepEqual(open(m9), ['New task from it'], 'its workspace gone');
   assert.equal(called(r9, 'POST', /\/runs\/109\/task\/settle$/).length, 1, 'the backend names the follow-up');
-  const form = topScreen(r9.snapshots.form);
-  assert.equal(form.p.title, 'New task', 'its project\'s New task, over it');
+  const form = find(topScreen(r9.snapshots.form), { t: 'sheet', p: { title: 'New task' } });
+  assert.equal(topScreen(r9.snapshots.form).p.title, 'Web', 'its project\'s New task, over it');
   assert.equal(find(form, { t: 'field', p: { label: 'Title' } }).p.value, 'Follow-up: Find the slow query');
-  assert.match(find(form, { t: 'field', p: { label: 'What to do' } }).p.value, /EXPLAIN shows a seq scan on orders\./);
+  assert.match(find(form, { t: 'field', p: { kind: 'multiline' } }).p.value, /EXPLAIN shows a seq scan on orders\./);
   assert.equal(find(form, { t: 'picker', p: { label: 'It delivers' } }).p.value, 'answer');
-
-  const b = await run(seed, [{ wait: 40 }, { snapshot: 'board' }], 'proj=7');
-  const row9 = find(b.snapshots.board, { t: 'row', p: { title: '#9 Find the slow query' } });
-  assert.deepEqual(all(row9, { t: 'button', in: { t: 'actions' } }).map((x) => x.p.label), ['New task from it'], 'the board\'s row too');
-  assert.match(find(b.snapshots.board, { t: 'row', p: { title: '#7 Tidy the README' } }).p.subtitle, /^yours, /, 'a rest yours unasked: "yours", not "needs you"');
 });

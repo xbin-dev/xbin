@@ -26,6 +26,7 @@ builtin-templates/agent/model/harness-start.js  approval  … is shared: everyon
 builtin-templates/agent/model/project-resandbox.js  loss  What was never pushed is lost. Open tasks go on from their [...]
 builtin-templates/agent/model/project-resandbox.js  loss  … stays, without the project's credentials. What was never [...]
 builtin-templates/agent/model/project-resandbox.js  error  It is still there. Recreate again to leave it and make a [...]
+builtin-templates/agent/model/project-rows.js  loss  It ends, with everything it started. Its conversation and its branch stay.
 builtin-templates/agent/model/sandbox-store.js  error  … can't be used: …. Pick another, or send again without one.
 builtin-templates/agent/model/sandboxes.js  approval  Let everyone in this conversation work in “…”? It is [...]
 builtin-templates/agent/model/terminals.js  approval  Kept in …'s home: anyone who may use it, or a clone of it, [...]

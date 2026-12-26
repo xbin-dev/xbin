@@ -684,9 +684,10 @@ test('run tools: memory, files and the editor, the run tree', async () => {
   assert.equal(find(prev, { t: 'notice', p: { tone: 'warn' } }).p.text, '1 external resource blocked');
   const tree = topScreen(r.snapshots.tree);
   assert.equal(tree.p.title, 'Runs');
-  assert.equal(tree.p.subtitle, '1 running, 1 blocked');
-  assert.deepEqual(all(tree, { t: 'row' }).map((x) => [x.p.title, x.p.detail]), [['Tokens in', '1 200'], ['Tokens out', '500'], ['Model calls', '7'], ['plan the quarter', '1 500'], ['\u2003research', '200']]);
-  assert.equal(find(tree, { t: 'row', p: { title: '\u2003research' } }).p.subtitle, 'waiting on #3');
+  assert.equal(tree.p.subtitle, '1 at work, 1 waiting');
+  assert.deepEqual(all(tree, { t: 'row' }).map((x) => [x.p.title, x.p.detail]), [['plan the quarter', undefined], ['research', undefined]]);
+  assert.deepEqual([find(tree, { t: 'row', p: { title: 'research' } }).p.level, find(tree, { t: 'row', p: { title: 'research' } }).p.subtitle], [1, 'Waits for #3'], 'under the one that started it');
+  assert.deepEqual(find(tree, { t: 'kv' }).p.rows.map((x) => [x.label, x.value]), [['Tokens in', '1.2 k'], ['Tokens out', '500'], ['Model calls', '7'], ['At the model now', '1 of 4']]);
   assert.equal(find(tree, { t: 'button', p: { label: 'Stop' } }).p.confirm.title, 'Stop this conversation and every run below it?');
   assert.deepEqual(titles(r.snapshots.tree), ['Agent', 'plan the quarter', 'Runs'], 'the tree over its conversation');
   assert.deepEqual(titles(r.snapshots.chat), ['Agent', 'plan the quarter'], 'back to the conversation');

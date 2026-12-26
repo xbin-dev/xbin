@@ -310,7 +310,8 @@ export function link(address) {
 // kind needs. A kind not here ends the saved stack — a form or a seam's
 // screen comes back as the screen it was pushed from.
 const SAVE = {
-  chat: ['run'], new: [], projects: [], project: ['pid'], 'project-team': ['pid'],
+  chat: ['run'], new: [], projects: [], project: ['pid', 'at'], 'project-team': ['pid'], 'project-people': ['pid'],
+  'project-task': ['pid', 'n'], 'project-change': ['pid', 'n', 'file'], 'project-wiki-page': ['pid', 'slug'], 'project-status': ['pid'], ci: ['root'], flow: ['run'],
   task: ['run'], memory: ['run'], files: ['run'], file: ['run', 'path'], skills: [], tree: ['root'],
   settings: [], hboard: ['root'], sandboxes: [],
 };

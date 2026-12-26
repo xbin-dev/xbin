@@ -77,6 +77,7 @@ export function projectApi(app, pid) {
     createTask: (spec) => call(`${p}/tasks`, 'POST', spec),
     batch: (body) => call(`${p}/tasks/batch`, 'POST', body),
     task: (n) => call(`${p}/tasks/${n}`),
+    order: (n, before = null) => call(`${p}/tasks/order`, 'POST', { n, before: before || 0 }), // which of the waiting ones comes next
     cancel: (n, reason = '') => call(`${p}/tasks/${n}/cancel`, 'POST', reason ? { reason } : {}),
     events: (since = 0, limit = 0) => call(`${p}/events${qs({ since, limit })}`),
     needs: () => call(`${p}/needs`), // what waits on you in it (#56: model/project-needs.js)

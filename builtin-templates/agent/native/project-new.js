@@ -1,197 +1,128 @@
 // native/project-new.js — a new project in the native view (API-projects.md
-// §Projects in the UI, "A new project"): the web's wizard
-// (project-new.js) as screens pushed on the stack, one per step, over
-// app.projects.form (model/projects.js; the steps model/project-wizard.js):
+// §Projects in the UI, "A new project"). The web's is a wizard of six steps
+// (project-new.js); here it is choosing a repo and Create, as everything
+// else has a value that works — its name the repo's, a new sandbox of the
+// manager's own size, three tasks at once, the first task its build:
 //
-//   'project-new' {step}   Code (the provider and its sign-in; the repos —
-//                          a search field filtering what you can reach, a
-//                          tap on a result adds it; the chosen ones with
-//                          a swipe to remove and a folded setup script),
-//                          Name (and who it is for), Sandbox, How it works,
-//                          Get started (the starter work), Review (each
-//                          part with Edit, then Create)
+//   'project-new' {}            the repos one can reach, a tap choosing one or
+//                               more; the name; what else it will be in one row
+//   'project-new' {step: 'more'} all of that to change: the sandbox, how it
+//                               works, the starter work, setup scripts, who it is for
 //
-// Next (the toolbar) pushes the next step that applies, disabled — the
-// reason said below — until this one can go on; back is the stack's own.
-// Edit on Review goes back to that step's screen. Create replaces the
-// wizard with the project's board.
+// Both over app.projects.form (model/projects.js); what keeps Create from
+// going on is model/project-wizard.js's stepProblem, the web's.
 import { html, nothing, repeat } from '/vendor/xb-native.js';
 import { ext } from './ext.js';
 import { ctx, ui, push } from './ui.js';
-import { repoSlug } from '../model/projects.js';
+import { rev } from './caps.js';
 import { projectTeam } from '../model/project-team.js';
 import { partitionState } from '../model/partition.js';
-import { projectSandbox, sandboxChoices, EGRESS } from '../model/sandboxes.js';
-import { wizardSteps, stepAt, nextStep, stepProblem, STARTER } from '../model/project-wizard.js';
+import { projectSandbox, sandboxChoices } from '../model/sandboxes.js';
+import { wizardSteps, stepProblem, STARTER } from '../model/project-wizard.js';
 import { signinTpl } from './project-settings.js';
 import { openProject } from './projects.js';
+import { loadingRows } from './project-acts.js';
 
 const pj = () => ctx.app.projects;
-const ENGINES = [{ value: 'auto', label: 'your pick per task' }, { value: 'builtin', label: 'the built-in agent' }, { value: 'harness', label: 'a coding agent' }];
-const PRS = [{ value: 'off', label: 'opened by hand (Open PR)' }, { value: 'draft', label: 'a draft when a task rests' }, { value: 'ready', label: 'ready for review when a task rests' }];
-const label = (opts, v) => (opts.find((o) => o.value === v) || { label: v }).label;
+const ENGINES = [{ value: 'auto', label: 'The coding agent you used last' }, { value: 'builtin', label: 'The built-in agent' }, { value: 'harness', label: 'A coding agent' }];
+const PRS = [{ value: 'off', label: 'Opened by hand' }, { value: 'draft', label: 'A draft when a task rests' }, { value: 'ready', label: 'Ready when a task rests' }];
 
 ext.register({ screen: (s) => (s.kind === 'project-new' ? newTpl(s) : null) });
 
-// goStep: back to that step's screen when it is on the stack, else pushed
-function goStep(key) {
-  const i = ui.stack.findIndex((x) => x.kind === 'project-new' && (x.step || 'code') === key); // the first screen may name no step
-  pj().formStep(key);
-  if (i >= 0) { ui.stack.splice(i + 1); ctx.paint(); } else push({ kind: 'project-new', step: key });
-}
-
 function newTpl(s) {
-  const app = ctx.app;
-  const p = pj();
-  const f = p.form;
+  const app = ctx.app, p = pj(), f = p.form;
   if (!f) return html`<screen title="New project" style="form"><section><empty title="Closed"/></section></screen>`;
   app.sbx.ensure('', '');
-  const list = app.sbx.listAt('');
-  const state = partitionState();
-  const team = state === 'global';
-  const teamDef = state === 'user' && !!f.teamDef;
+  const list = app.sbx.listAt(''), state = partitionState();
+  const team = state === 'global', teamDef = state === 'user' && !!f.teamDef;
   // the manager picked (else the first), its default image and size, and internet when it
   // offers it — the web's choice (model/sandboxes.js projectSandbox): a project clones and fetches
   const sb = projectSandbox(f.sandbox, list.managers);
   const mine = (list.sandboxes || []).filter((x) => x.mine && (x.visibility === 'team') === team && !['deleting', 'archived', 'error'].includes(x.state));
-  const provs = (p.scm && p.scm.providers) || [];
-  const steps = wizardSteps(f, state);
-  const step = stepAt(f, s.step || 'code', state);
-  const cur = steps.find((x) => x.key === step);
-  const why = stepProblem(f, step, { sb, state, providers: p.scm && !p.scm.error ? provs.length : undefined });
-  const next = nextStep(f, step, state);
-  const create = async () => {
-    if (why) return;
-    if (!teamDef && f.sandbox.mode !== 'pick') f.sandbox = { ...f.sandbox, provider: sb.provider, image: sb.image, size: sb.size, egress: sb.egress };
-    const r = teamDef ? await projectTeam(app).saveTeam(p) : await p.saveProject();
-    if (r && r.project) {
-      const at = ui.stack.findIndex((x) => x.kind === 'projects');
-      ui.stack.splice(at >= 0 ? at + 1 : Math.max(0, ui.stack.findIndex((x) => x.kind === 'project-new')));
-      openProject(r.project.id);
-    }
-  };
-  const c = { p, f, sb, list, mine, provs, team, teamDef, state };
-  const body = { code: codeTpl, name: nameTpl, sandbox: sandboxTpl, how: howTpl, start: startTpl, review: reviewTpl }[step](c);
-  return html`<screen title="New project" subtitle=${`${cur.label} (${cur.n} of ${steps.length})`} style="form">
-    <toolbar>${step === 'review'
-      ? html`<button role="primary" ?busy=${f.busy} ?disabled=${!!why} @tap=${create}>Create</button>`
-      : html`<button role="primary" ?disabled=${!!why || !next} @tap=${() => goStep(next)}>Next</button>`}</toolbar>
-    ${f.err ? html`<section><notice tone="danger" text=${f.err}/></section>` : nothing}
-    ${body}
-    ${why ? html`<section><notice tone="muted" title="To go on" text=${why}/></section>` : nothing}
+  const c = { p, f, sb, list, mine, provs: (p.scm && p.scm.providers) || [], team, teamDef, state, steps: wizardSteps(f, state).map((x) => x.key) };
+  return s.step === 'more' ? moreTpl(c) : pickTpl(s, c);
+}
+
+const why = ({ p, f, sb, state, provs }) => stepProblem(f, 'review', { sb, state, providers: p.scm && !p.scm.error ? provs.length : undefined });
+
+async function create(c) {
+  const { p, f, sb, teamDef } = c;
+  if (why(c)) return;
+  if (!teamDef && f.sandbox.mode !== 'pick') f.sandbox = { ...f.sandbox, provider: sb.provider, image: sb.image, size: sb.size, egress: sb.egress };
+  const r = teamDef ? await projectTeam(ctx.app).saveTeam(p) : await p.saveProject();
+  if (r && r.project) {
+    const at = ui.stack.findIndex((x) => x.kind === 'project-new');
+    if (at >= 0) ui.stack.splice(at);
+    openProject(r.project.id);
+  }
+}
+
+function pickTpl(s, c) {
+  const { p, f, provs, sb } = c, prov = p.provider(f.scm), chosen = f.repos.map((r) => r.repo), own = rev('list', 3);
+  const nameOf = (r) => `${r.owner}/${r.name}`;
+  // the chosen ones first, whatever is searched for; an archived one can't be worked in
+  const found = f.results.filter((r) => !chosen.includes(nameOf(r)));
+  const rows = [...f.repos.map((r) => ({ repo: r.repo, on: true, ...(f.results.find((x) => nameOf(x) === r.repo) || {}) })), ...found.map((r) => ({ ...r, repo: nameOf(r), on: false }))];
+  const pick = (keys) => { for (const k of keys) if (!chosen.includes(k)) p.addFormRepo(k); for (const k of chosen) if (!keys.includes(k)) p.dropFormRepo(k); };
+  const problem = why(c), blocked = chosen.length ? problem : '';
+  return html`<screen title="New project" style="list" search=${f.q} searchPlaceholder="Find a repo" @search=${(e) => p.setRepoQuery(e.value || '')}>
+    <toolbar><button role="primary" style="filled" ?busy=${f.busy} ?disabled=${!!problem} shortcut="cmd+return" @tap=${() => create(c)}>Create</button></toolbar>
+    ${provs.length > 1 ? html`<picker style=${rev('picker', 4) ? 'chips' : 'menu'} value=${f.scm} options=${provs.map((x) => ({ value: x.scm, label: x.title || x.scm }))} @change=${(e) => { p.setForm('scm', e.value); p.searchRepos(); }}/>` : nothing}
+    ${f.err ? html`<notice tone="danger" text=${f.err}/>` : blocked ? html`<notice tone="warn" text=${blocked}/>` : nothing}
+    ${prov && prov.error ? html`<notice tone="danger" text=${prov.error}/>` : nothing}
+    ${p.scm && !provs.length ? html`<empty icon="plug" title="No source control yet" text=${p.scm.error || 'Bind one to this agent\'s scm slot.'}/>` : nothing}
+    ${chosen.length ? html`<section><field label="Name" inline align="start" plain capitalize="words" value=${f.name} @input=${(e) => p.setFormName(e.value || '')}/>
+      <row title=${restWords(c)} titleLines="2" icon="sliders" nav @tap=${() => push({ kind: 'project-new', step: 'more' })}/></section>` : nothing}
+    ${prov && !(prov.you && prov.you.person) ? html`<section>${signinTpl(p, prov)}</section>` : nothing}
+    ${!p.scm || (f.loading && !rows.length) ? loadingRows(8) : rows.length ? html`<list style="plain" selecting=${own ? true : nothing} selected=${own ? chosen : nothing} @select=${(e) => pick(e.keys || [])} @selecting=${() => ctx.paint()}>
+      ${repeat(rows, (r) => r.repo, (r) => html`<row key=${r.repo} title=${r.repo} titleLines="1" subtitle=${r.archived ? 'Archived, nothing can be pushed' : nothing} marks=${r.private ? [{ icon: 'lock', label: 'private' }] : nothing}
+          icon=${own ? nothing : r.on ? 'check-square' : 'square'} ?disabled=${!!r.archived} @tap=${() => (r.on ? p.dropFormRepo(r.repo) : p.addFormRepo(r.repo))}/>`)}
+      ${f.next ? html`<row title=${f.loading ? 'Loading' : 'More repos'} icon="expand" @tap=${() => p.searchRepos(true)}/>` : nothing}
+    </list>` : f.scm && !f.err ? html`<empty icon="search" title=${f.q ? 'No repo matches' : 'No repos found'}/>` : nothing}
   </screen>`;
 }
 
-// --- the steps -------------------------------------------------------------------------------------------
-
-function codeTpl({ p, f, provs }) {
-  const prov = p.provider(f.scm);
-  return html`<section title="Where the code is" footer=${prov ? youWords(prov) : p.scm && p.scm.error ? p.scm.error : 'No scm provider is bound. Bind one to this agent\'s scm slot.'}>
-      ${provs.length ? html`<picker label="Provider" value=${f.scm} options=${provs.map((x) => ({ value: x.scm, label: `${x.title || x.scm}${x.error ? `: ${x.error}` : ''}` }))}
-        @change=${(e) => { p.setForm('scm', e.value); p.searchRepos(); }}/>` : nothing}
-      ${prov ? signinTpl(p, prov) : nothing}
-    </section>
-    ${f.scm ? html`${f.repos.length ? html`<section title="Repos">
-      ${repeat(f.repos, (r) => r.repo, (r) => html`<row title=${r.repo} subtitle=${`→ ${repoSlug(r.repo)}`} mono="title" icon="folder">
-          <actions><button icon="xmark" role="destructive" @tap=${() => p.dropFormRepo(r.repo)}>Remove</button></actions></row>
-        <disclosure title=${r.setup ? 'Setup script' : 'Add a setup script'} ?open=${!!r.setup}>
-          <field kind="multiline" label=${`Setup for ${r.repo}`} placeholder="npm ci" value=${r.setup} @input=${(e) => { r.setup = e.value; }}/></disclosure>`)}
-    </section>` : nothing}
-    <section title=${f.repos.length ? 'Add another' : 'Choose a repo'}>
-      <field kind="search" label="Find a repo" placeholder="owner/name" value=${f.q} @input=${(e) => p.setRepoQuery(e.value || '')}/>
-      ${repeat(f.results, (r) => `${r.owner}/${r.name}`, (r) => {
-        const name = `${r.owner}/${r.name}`;
-        const added = f.repos.some((x) => x.repo === name);
-        const words = [r.private ? 'private' : '', r.permission || '', r.archived ? 'archived: a task can\'t push to it' : '', added ? 'chosen' : ''].filter(Boolean).join(', ');
-        return html`<row title=${name} subtitle=${words || nothing} mono="title" icon=${added ? 'check' : r.archived ? 'archive' : 'plus'}
-          ?disabled=${added || !!r.archived} @tap=${() => p.addFormRepo(name)}/>`;
-      })}
-      ${f.loading ? html`<progress label="Loading…"/>` : f.err ? html`<notice tone="danger" text=${f.err}/>` : !f.results.length ? html`<empty title=${f.q ? 'No repo matches' : 'No repos found'}/>` : nothing}
-      ${f.next && !f.loading ? html`<row title="More" icon="expand" @tap=${() => p.searchRepos(true)}/>` : nothing}
-    </section>` : nothing}`;
-}
-
-function nameTpl({ p, f, teamDef, state }) {
-  return html`<section>
-      <field label="Name" placeholder="Web" value=${f.name} @input=${(e) => p.setFormName(e.value || '')}/></section>
-    ${state === 'user' ? html`<section title="Who it is for" footer=${teamDef ? 'Each member has their own sandbox and sign-in' : nothing}>
-      <picker style="segmented" value=${teamDef ? 'team' : 'mine'} options=${[{ value: 'mine', label: 'Just you' }, { value: 'team', label: 'A team project' }]}
-        @change=${(e) => p.setForm('teamDef', e.value === 'team')}/></section>` : nothing}`;
-}
-
-function sandboxTpl({ p, f, sb, mine, team }) {
-  const sbModes = [...(team ? [{ value: 'none', label: 'None' }] : []), { value: 'new', label: 'A new one' }, ...(mine.length ? [{ value: 'pick', label: 'One of yours' }] : [])];
-  return html`<section title=${team ? 'Its seed sandbox' : 'Its sandbox'} footer=${team ? nothing : 'Your credentials go into it.'}>
-    <picker style="segmented" value=${f.sandbox.mode} options=${sbModes} @change=${(e) => p.setFormPart('sandbox', 'mode', e.value)}/>
-    ${f.sandbox.mode === 'pick' ? html`<picker label="Sandbox" value=${f.sandbox.ref} options=${[{ value: '', label: 'Pick one…' }, ...mine.map((x) => ({ value: x.ref, label: `${x.name} (${x.state})` }))]}
-      @change=${(e) => p.setFormPart('sandbox', 'ref', e.value)}/>`
-      : f.sandbox.mode === 'new' ? (sb.usable.length ? sandboxPickersTpl(sb, (k, v) => p.setFormPart('sandbox', k, v))
-        : html`<notice tone="warn" text="No sandbox manager is bound. Bind one to this agent's sandboxes slot."/>`) : nothing}
-  </section>`;
+// what else it will be, in one line: the sandbox, how much at once, what it starts with
+function restWords({ p, f, sb, list, team, teamDef, steps }) {
+  const picked = f.sandbox.mode === 'pick' ? ((list.sandboxes || []).find((x) => x.ref === f.sandbox.ref) || {}).name || 'A sandbox of yours' : '';
+  const box = !steps.includes('sandbox') || f.sandbox.mode === 'none' ? (team || teamDef ? 'A team project' : '') : picked || `A new sandbox${sb.size ? ` (${sb.size})` : ''}`;
+  const offer = p.starterOffer(f), starts = steps.includes('start') && offer.build.ok && f.starter.build ? 'starts with a build' : '';
+  return [box, `${f.policy.maxTasks} task${+f.policy.maxTasks === 1 ? '' : 's'} at once`, starts].filter(Boolean).join(', ');
 }
 
 /**
  * sandboxPickersTpl(sb, set): a project sandbox's pickers — the manager, its
  * image, size and network (model/sandboxes.js sandboxChoices over
- * projectSandbox's sb): the wizard's, and Settings' Recreate sandbox
+ * projectSandbox's sb): the new project's, and Settings' Recreate sandbox
  * (native/project-settings.js). set(key, value): provider | image | size |
- * egress. A manager that lists no images or sizes has no picker for them.
+ * egress. A manager that lists no images or sizes has no picker for them; one
+ * choice alone is none.
  */
 export function sandboxPickersTpl(sb, set) {
   const c = sandboxChoices(sb);
-  const pick = (label, field, opts, cur) => (opts.length ? html`<picker label=${label} value=${cur} options=${opts} @change=${(e) => set(field, e.value)}/>` : nothing);
-  return html`${pick('Manager', 'provider', c.managers, sb.provider)}${pick('Image', 'image', c.images, sb.image)}${pick('Size', 'size', c.sizes, sb.size)}${pick('Network', 'egress', c.egress, sb.egress)}`;
+  const pick = (label, field, opts, cur) => (opts.length > 1 || (opts.length && field !== 'provider') ? html`<picker label=${label} value=${cur} options=${opts} @change=${(e) => set(field, e.value)}/>` : nothing);
+  return html`${pick('Manager', 'provider', c.managers, sb.provider)}${pick('Size', 'size', c.sizes, sb.size)}${pick('Image', 'image', c.images, sb.image)}${pick('Network', 'egress', c.egress, sb.egress)}`;
 }
 
-function howTpl({ p, f, team, teamDef, state }) {
-  return html`<section title="How it works">
-      <field kind="number" label="Tasks at work at once" value=${String(f.policy.maxTasks)} @input=${(e) => p.setFormPart('policy', 'maxTasks', e.value)}/>
-      <picker label="Who answers tasks" value=${f.policy.engine} options=${ENGINES} @change=${(e) => p.setFormPart('policy', 'engine', e.value)}/>
-      <picker label="Pull requests" value=${f.policy.autoPR} options=${PRS} @change=${(e) => p.setFormPart('policy', 'autoPR', e.value)}/>
-      ${state === 'legacy' || team || teamDef ? html`<picker label="Who can see it" value=${f.share.visibility} options=${[{ value: 'private', label: team || teamDef ? 'Only the members you add next' : 'Only you' }, { value: 'team', label: 'Everyone who can open this agent' }]}
-        @change=${(e) => p.setFormPart('share', 'visibility', e.value)}/>` : nothing}
-    </section>
-    ${p.wikiRoute ? html`<section title="The project wiki">
-      <toggle label="Dream rounds" value=${f.policy.dream !== false} @change=${(e) => p.setFormPart('policy', 'dream', !!e.value)}/></section>` : nothing}`;
-}
-
-function startTpl({ p, f }) {
-  const offer = p.starterOffer(f);
-  return html`${STARTER.map((x) => {
-      const o = offer[x.key];
-      return html`<section footer=${o.ok ? nothing : o.why}>
-        <toggle label=${x.label} value=${o.ok && !!f.starter[x.key]} ?disabled=${!o.ok} @change=${(e) => p.setFormPart('starter', x.key, !!e.value)}/></section>`;
-    })}`;
-}
-
-function reviewTpl({ p, f, sb, list, team, teamDef, state }) {
-  const steps = wizardSteps(f, state);
-  const has = (k) => steps.some((x) => x.key === k);
-  const prov = p.provider(f.scm);
-  const offer = p.starterOffer(f);
-  const picked = f.sandbox.mode === 'pick' ? ((list.sandboxes || []).find((x) => x.ref === f.sandbox.ref) || { name: f.sandbox.ref }) : null;
-  const edit = (key, title) => html`<row title=${`Edit ${title}`} icon="pencil" nav @tap=${() => goStep(key)}/>`;
-  const chosen = STARTER.filter((x) => offer[x.key].ok && f.starter[x.key]);
-  return html`<section title="Code">
-      <row title=${prov ? prov.title || prov.scm : f.scm} subtitle="provider"/>
-      ${repeat(f.repos, (r) => r.repo, (r) => html`<row title=${r.repo} subtitle=${r.setup.trim() ? 'with a setup script' : nothing} mono="title" icon="folder"/>`)}
-      ${edit('code', 'Code')}</section>
-    <section title="Name"><row title=${f.name} subtitle=${state === 'user' ? (teamDef ? 'A team project' : 'Just you') : nothing}/>${edit('name', 'Name')}</section>
-    ${has('sandbox') ? html`<section title=${team ? 'Seed sandbox' : 'Sandbox'}><row title=${team && f.sandbox.mode === 'none' ? 'None' : picked ? picked.name
-      : `A new one: ${sb.provider}${sb.image ? `, ${sb.image}` : ''}${sb.size ? `, ${sb.size}` : ''}, ${EGRESS[sb.egress] || sb.egress}`}/>${edit('sandbox', 'Sandbox')}</section>` : nothing}
+function moreTpl(c) {
+  const { p, f, sb, mine, team, teamDef, state, steps } = c, offer = p.starterOffer(f), problem = why(c);
+  const modes = [...(team ? [{ value: 'none', label: 'None' }] : []), { value: 'new', label: 'A new one' }, ...(mine.length ? [{ value: 'pick', label: 'One of yours' }] : [])];
+  return html`<screen title="Project" subtitle=${f.name || nothing} style="form">
+    ${problem ? html`<notice tone="warn" text=${problem}/>` : nothing}
+    ${state === 'user' ? html`<section><picker style="segmented" value=${teamDef ? 'team' : 'mine'} options=${[{ value: 'mine', label: 'Just you' }, { value: 'team', label: 'A team project' }]} @change=${(e) => p.setForm('teamDef', e.value === 'team')}/></section>` : nothing}
+    ${steps.includes('sandbox') ? html`<section title=${team ? 'Seed sandbox' : 'Sandbox'}>
+      ${modes.length > 1 ? html`<picker style="segmented" value=${f.sandbox.mode} options=${modes} @change=${(e) => p.setFormPart('sandbox', 'mode', e.value)}/>` : nothing}
+      ${f.sandbox.mode === 'pick' ? html`<picker label="Sandbox" value=${f.sandbox.ref} options=${[{ value: '', label: 'Pick one' }, ...mine.map((x) => ({ value: x.ref, label: `${x.name} (${x.state})` }))]} @change=${(e) => p.setFormPart('sandbox', 'ref', e.value)}/>`
+        : f.sandbox.mode === 'new' ? sandboxPickersTpl(sb, (k, v) => p.setFormPart('sandbox', k, v)) : nothing}
+      ${f.sandbox.mode === 'pick' && !team ? html`<text style="footnote" tone="warn">Your credentials go into it.</text>` : nothing}</section>` : nothing}
     <section title="How it works">
-      <row title=${`${f.policy.maxTasks} task${+f.policy.maxTasks === 1 ? '' : 's'} at work at once`}/>
-      <row title=${`Answered by ${label(ENGINES, f.policy.engine)}`}/>
-      <row title=${`Pull requests ${label(PRS, f.policy.autoPR)}`}/>
-      ${p.wikiRoute ? html`<row title=${`Dream rounds ${f.policy.dream === false ? 'off' : 'on'}`}/>` : nothing}
-      ${edit('how', 'How it works')}</section>
-    ${has('start') ? html`<section title="Get started">${chosen.length ? chosen.map((x) => html`<row title=${x.label} icon="check"/>`) : html`<row title="Nothing"/>`}
-      ${edit('start', 'Get started')}</section>` : nothing}`;
-}
-
-// what the provider says of you (the web's providerNoteTpl)
-function youWords(prov) {
-  const you = prov.you || {};
-  const name = prov.title || prov.scm;
-  return [you.person ? `You are ${you.person.login} there.` : partitionState() === 'user' ? `You haven't signed in to ${name}.` : 'Projects here work as the provider\'s bot.', ...(prov.notes || [])].join(' ');
+      <stepper label="Tasks at once" value=${Number(f.policy.maxTasks) || 3} min="1" max="16" @change=${(e) => p.setFormPart('policy', 'maxTasks', e.value)}/>
+      <picker label="Works on tasks" value=${f.policy.engine} options=${ENGINES} @change=${(e) => p.setFormPart('policy', 'engine', e.value)}/>
+      <picker label="Pull requests" value=${f.policy.autoPR} options=${PRS} @change=${(e) => p.setFormPart('policy', 'autoPR', e.value)}/>
+      ${p.wikiRoute ? html`<toggle label="Tasks write what they learned to the wiki" value=${f.policy.dream !== false} @change=${(e) => p.setFormPart('policy', 'dream', !!e.value)}/>` : nothing}
+      ${state === 'legacy' || team || teamDef ? html`<picker label="Who can see it" value=${f.share.visibility} options=${[{ value: 'private', label: team || teamDef ? 'The members you add' : 'Only you' }, { value: 'team', label: 'Everyone who can open this agent' }]} @change=${(e) => p.setFormPart('share', 'visibility', e.value)}/>` : nothing}
+    </section>
+    ${steps.includes('start') ? html`<section title="Starts with">${STARTER.map((x) => html`<toggle label=${x.label} value=${offer[x.key].ok && !!f.starter[x.key]} ?disabled=${!offer[x.key].ok} @change=${(e) => p.setFormPart('starter', x.key, !!e.value)}/>${offer[x.key].ok ? nothing : html`<text style="footnote" tone="muted">${offer[x.key].why}</text>`}`)}</section>` : nothing}
+    ${repeat(f.repos, (r) => r.repo, (r) => html`<section title=${`Setup of ${r.repo}`}><field kind="multiline" minLines="2" placeholder="npm ci" capitalize="none" correct=${false} value=${r.setup} @input=${(e) => { r.setup = e.value; }}/></section>`)}
+  </screen>`;
 }

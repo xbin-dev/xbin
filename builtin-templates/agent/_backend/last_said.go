@@ -155,13 +155,9 @@ func (d *DB) unnoteLast(run int64, where string, args ...any) {
 
 // noteNow keeps what a run's calls are at on its root's row.
 func (d *DB) noteNow(run int64, callsJSON string) {
-	var calls []toolCall
-	if json.Unmarshal([]byte(callsJSON), &calls) != nil || len(calls) == 0 {
+	text := callsText(callsJSON)
+	if text == "" {
 		return
-	}
-	text := callWords(calls[0].Function.Name, calls[0].Function.Arguments)
-	if n := len(calls) - 1; n > 0 {
-		text += " and " + itoa(int64(n)) + " more"
 	}
 	var parent, root int64
 	var title string
@@ -289,9 +285,38 @@ func lastView(r *Run, v map[string]any) {
 	if r.LastMs > 0 && r.LastText != "" {
 		v["last"] = lastSaid{Role: r.LastRole, Text: r.LastText, Ms: r.LastMs, Who: r.LastWho}
 	}
+	v["now"] = r.nowSaid()
+}
+
+// nowSaid is what a root run is at, "" once it rests.
+func (r *Run) nowSaid() string {
 	if r.Status == statusRunning || r.Status == statusAwait || r.Status == statusBlocked {
-		v["now"] = r.NowText
+		return r.NowText
 	}
+	return ""
+}
+
+// callOf is what the last call of run's own turn is at, in the same words
+// ("" where it made none since what it last said): a node of the tree of runs.
+func (d *DB) callOf(run int64) string {
+	var raw string
+	if d.q.QueryRow(`SELECT tool_calls FROM messages WHERE run_id=? AND role='assistant' ORDER BY seq DESC LIMIT 1`, run).Scan(&raw) != nil {
+		return ""
+	}
+	return callsText(raw)
+}
+
+// callsText is a message's calls in a few words.
+func callsText(callsJSON string) string {
+	var calls []toolCall
+	if json.Unmarshal([]byte(callsJSON), &calls) != nil || len(calls) == 0 {
+		return ""
+	}
+	text := callWords(calls[0].Function.Name, calls[0].Function.Arguments)
+	if n := len(calls) - 1; n > 0 {
+		text += " and " + itoa(int64(n)) + " more"
+	}
+	return rowText(text, nowTextMax)
 }
 
 // --- the row on the stream, once a second -------------------------------------
