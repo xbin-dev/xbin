@@ -83,19 +83,12 @@ import XbinRendererModel
         Self.picture(w, "\(how)-pushed")
     }
 
-    /// A sheet beside the tabs opens over what is pushed on them, which stays: SwiftUI unset the push as the sheet
-    /// came, and the tile heard Back (Edit on an automation opened by its link, 2026-12-26).
-    @Test func aSheetKeepsWhatIsPushed() async throws {
-        let tabs = #"""
-        {"k":"tabs","t":"tabs","p":{"style":"bar","selected":"a"},"e":["change"],"c":[
-          {"k":"ta","t":"tab","p":{"key":"a","title":"One","icon":"inbox"},"c":[{"k":"n","t":"nav","e":["pop"],"c":[
-            {"k":"s0","t":"screen","p":{"title":"Inbox","style":"list"},"c":[{"k":"r0","t":"row","p":{"title":"A letter"}}]},
-            {"k":"s1","t":"screen","p":{"title":"A letter","style":"list"},"c":[{"k":"r1","t":"row","p":{"title":"Its words"}}]}]}]},
-          {"k":"tb","t":"tab","p":{"key":"b","title":"Two","icon":"inbox"},"c":[]}]}
-        """#
-        let sheet = #"{"k":"sh","t":"sheet","p":{"open":true,"title":"Edit"},"e":["dismiss"],"c":[{"k":"f","t":"field","p":{"label":"Name"}}]}"#
+    final class Said { var calls: [String] = [] }
+
+    /// A tile's tree in the app's stack, on a window of its own.
+    static func stage(_ tree: String) throws -> (TreeStore, UIWindow, Said) {
         let store = TreeStore()
-        store.apply(.mount(version: 1, root: try Node(parsing: tabs), n: 1))
+        store.apply(.mount(version: 1, root: try Node(parsing: tree), n: 1))
         let said = Said()
         let view = NavigationStack {
             XbinTreeView(store: store, send: { said.calls.append("\($0)") }, options: XbinRenderOptions(hostNavigation: true)).navigationTitle("The tile")
@@ -105,22 +98,61 @@ import XbinRendererModel
         w.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
         w.rootViewController = UIHostingController(rootView: view)
         w.makeKeyAndVisible()
-        defer {
-            w.isHidden = true
-            w.rootViewController = nil
-        }
+        return (store, w, said)
+    }
+
+    static func gone(_ w: UIWindow) {
+        w.isHidden = true
+        w.rootViewController = nil
+    }
+
+    static let two = #"""
+        {"k":"n","t":"nav","e":["pop"],"c":[
+          {"k":"s0","t":"screen","p":{"title":"Inbox","style":"list"},"c":[{"k":"r0","t":"row","p":{"title":"A letter"}}]},
+          {"k":"s1","t":"screen","p":{"title":"A letter","style":"list","search":""},"e":["search"],"c":[{"k":"r1","t":"row","p":{"title":"Its words"}}]}]}
+        """#
+    static let inTabs = #"""
+        {"k":"tabs","t":"tabs","p":{"style":"bar","selected":"a"},"e":["change"],"c":[
+          {"k":"ta","t":"tab","p":{"key":"a","title":"One","icon":"inbox"},"c":[\#(two)]},
+          {"k":"tb","t":"tab","p":{"key":"b","title":"Two","icon":"inbox"},"c":[]}]}
+        """#
+
+    /// A sheet beside a tile's tabs, or beside its `nav`, opens over what is pushed there, which stays: SwiftUI unset
+    /// the push as the sheet came, and the tile heard Back (Edit on an automation opened by its link, 2026-12-26).
+    @Test(arguments: [true, false])
+    func aSheetKeepsWhatIsPushed(_ tabs: Bool) async throws {
+        let tree = tabs ? Self.inTabs : Self.two
+        let (store, w, said) = try Self.stage(tree)
+        defer { Self.gone(w) }
         #expect(await Self.bar(w, title: "A letter", groups: 0).0 == "A letter", "opened at what is pushed")
-        store.apply(.mount(version: 1, root: try Node(parsing: #"{"k":"r","t":"fragment","c":[\#(tabs),\#(sheet)]}"#), n: 2))
-        var up: UIViewController?
-        for _ in 0..<100 where up == nil {
+        let sheet = #"{"k":"sh","t":"sheet","p":{"open":true,"title":"Edit"},"e":["dismiss"],"c":[{"k":"f","t":"field","p":{"label":"Name"}}]}"#
+        store.apply(.mount(version: 1, root: try Node(parsing: #"{"k":"r","t":"fragment","c":[\#(tree),\#(sheet)]}"#), n: 2))
+        var up = false
+        for _ in 0..<100 where !up {
             try? await Task.sleep(for: .milliseconds(50))
-            up = w.rootViewController?.presentedViewController ?? Self.all(w, UINavigationBar.self).compactMap { ($0.delegate as? UINavigationController)?.presentedViewController }.first
+            up = w.rootViewController?.presentedViewController != nil
         }
-        #expect(up != nil, "the sheet is up")
+        #expect(up, "the sheet is up")
         #expect(!said.calls.contains { $0.contains("pop") }, "and nobody went back: \(said.calls)")
         #expect(await Self.bar(w, title: "A letter", groups: 0).0 == "A letter", "over the same screen")
     }
 
-    final class Said { var calls: [String] = [] }
+    /// The search of a pushed screen opens on that screen: a `nav` that is the tile's whole view lost it to SwiftUI's
+    /// yellow triangle (the LLM gateway's models, 2026-12-26).
+    @Test(arguments: [true, false])
+    func aPushedScreensSearchOpensOnIt(_ tabs: Bool) async throws {
+        let (_, w, said) = try Self.stage(tabs ? Self.inTabs : Self.two)
+        defer { Self.gone(w) }
+        #expect(await Self.bar(w, title: "A letter", groups: 0).0 == "A letter")
+        var field: UISearchTextField?
+        for _ in 0..<100 where field == nil {
+            try? await Task.sleep(for: .milliseconds(50))
+            field = Self.all(w, UISearchTextField.self).last { $0.window != nil }
+        }
+        try #require(field).becomeFirstResponder()
+        try? await Task.sleep(for: .seconds(1)) // (the fault came as the field opened: what stands once it has)
+        #expect(Self.all(w, UINavigationBar.self).last?.topItem?.title == "A letter", "the screen it searches")
+        #expect(!said.calls.contains { $0.contains("pop") }, "\(said.calls)")
+    }
 }
 #endif

@@ -14,8 +14,17 @@ import XbinRendererModel
 /// `nav`: a `NavigationStack(path:)` over its screens (the first is the
 /// root). Going back hides the top screen at once and reports
 /// `pop {depth}` — the screens that remain — and the tile then drops it.
+///
+/// One that is the tile's whole view in the app's own stack pushes onto that
+/// stack (``HostedNav``), as a collapsed split's detail and a bar of tabs do.
+/// A stack of its own in there told the app's what to draw for a pushed key
+/// from the screen the push covers: a tap into the pushed screen's search, and
+/// SwiftUI had no destination for it any more — its yellow triangle stood in
+/// the place of the LLM gateway's models (2026-12-26).
 struct NavView: View {
     let node: XbinNode
+    /// This nav presents the tree's top-level sheets (``SplitSheets``).
+    @Environment(\.xbinSplitSheets) private var topSheets
     @Environment(\.xbin) private var cx
     @Environment(\.xbinNav) private var nav
     @Environment(\.xbinImages) private var images
@@ -28,8 +37,13 @@ struct NavView: View {
             if let top = node.children.last {
                 NodeView(node: top).environment(\.xbinNav, XbinNavFlags(inNavigation: true, pushed: false, inSheet: nav.inSheet))
             }
+        } else if cx?.options.hostNavigation == true, !nav.inNavigation, !nav.inSheet {
+            HostedNav(node: node, carried: CarriedXbinEnvironment(cx: cx, images: images, compact: compact), topSheets: topSheets, root: true)
+                .environment(\.xbinSplitSheets, false)
+                // (its first screen's drawers cover all of it, as in a stack of its own)
+                .modifier(DrawersModifier(drawers: FragmentLayout.drawers(ofScreens: Array(node.children.prefix(1)))))
         } else {
-            stack
+            stack.environment(\.xbinSplitSheets, false).modifier(SplitSheets(owner: topSheets, active: true))
         }
     }
 
@@ -438,10 +452,14 @@ private struct HostedCollapsedSplit: View {
 /// iPhone, 2026-10-07). Back from a screen of it reports `pop {depth}` (the
 /// screens that remain) as NavView does; Back from its first one is the
 /// split's `close`. (A `nav` in a tab of the tile's bar of tabs: ``TabPushes``.)
+///
+/// `root`: the tile's whole view (``NavView``): its first screen is the page
+/// of the app's stack, not one pushed on it.
 private struct HostedNav: View {
     let node: XbinNode
     let carried: CarriedXbinEnvironment
     let topSheets: Bool
+    var root = false
     @Environment(\.xbin) private var cx
     @State private var left = LeftScreens()
 
@@ -451,7 +469,7 @@ private struct HostedNav: View {
         let n = node
         let context = cx
         if !keys.isEmpty {
-            HostedNavLevel(screens: Array(keys.prefix(shown)), index: 0, carried: carried, topSheets: topSheets) { depth in
+            HostedNavLevel(screens: Array(keys.prefix(shown)), index: 0, carried: carried, topSheets: topSheets, root: root) { depth in
                 navTrace("nav \(n.key) hosted pop to \(depth) of \(keys.count)")
                 guard depth < shown else { return }
                 left.leave(to: depth, of: keys)
@@ -486,6 +504,7 @@ struct HostedNavLevel: View {
     let index: Int
     let carried: CarriedXbinEnvironment
     let topSheets: Bool
+    var root = false
     let pop: @MainActor (Int) -> Void
 
     var body: some View {
@@ -495,7 +514,7 @@ struct HostedNavLevel: View {
         let over = mainBinding(get: { next < count }, set: { (open: Bool) in if !open, next < count { leave(next) } })
         LiveNode(key: screens[index]) { screen in
             NodeView(node: screen)
-                .environment(\.xbinNav, XbinNavFlags(inNavigation: true, pushed: true, inSheet: false, drawersHosted: false,
+                .environment(\.xbinNav, XbinNavFlags(inNavigation: true, pushed: !(root && index == 0), inSheet: false, drawersHosted: root && index == 0,
                                                      covered: next < count))
         }
         .modifier(SplitSheets(owner: topSheets, active: next >= count))
