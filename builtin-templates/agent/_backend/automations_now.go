@@ -100,7 +100,10 @@ func lastOf(w who, it *AutomationItem) *autoLast {
 	if err != nil || lv < lvViewer {
 		return nil
 	}
-	text := plainText(agent.db.lastAssistant(id))
+	text := run.LastText // what its row says (last_said.go), when the agent said it
+	if run.LastRole != "assistant" {
+		text = plainText(agent.db.lastAssistant(id))
+	}
 	if text == "" {
 		return nil
 	}

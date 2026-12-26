@@ -297,6 +297,7 @@ export const KIT_CSS = css`
 
   xb-stepper { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .sp-label { flex: 1 1 auto; min-width: 0; font: var(--xb-font-subheadline); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  xb-stepper.cell .sp-label { font: var(--xb-font-body); } /* among a form's rows: as they are */
   .sp-ctl { display: inline-flex; align-items: center; flex: none; margin-left: auto; border-radius: var(--xb-radius); box-shadow: inset 0 0 0 1px var(--xb-border); }
   .sp-btn { width: 34px; height: 30px; display: flex; align-items: center; justify-content: center; color: var(--xb-accent-text); }
   .sp-btn:disabled { color: var(--xb-muted); opacity: 0.45; }

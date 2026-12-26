@@ -31,7 +31,7 @@ const SAID = {
   '0 9 1 * *': 'On the 1st of each month at 09:00', '@monthly': 'On the 1st of each month at 00:00', '0 9 1,15 * *': 'On the 1st and 15th of each month at 09:00',
   '0 9 11,22,23 * *': 'On the 11th, 22nd and 23rd of each month at 09:00', '0 9 31 * *': 'On the 31st of each month that has it at 09:00',
   '0 9 1 1 *': 'Every year on 1 January at 09:00', '@yearly': 'Every year on 1 January at 00:00', '0 9 1 1,7 *': 'On the 1st of January and July at 09:00',
-  '0 9 * 12 *': 'Every day in December at 09:00', '0 9 * jun-aug 1-5': 'Weekdays in June, July and August at 09:00',
+  '0 9 * 12 *': 'Every day in December at 09:00', '0 9 * jun-aug 1-5': 'Weekdays in Jun, Jul and Aug at 09:00', '0 8 1 1,4,7,10 *': 'On the 1st of Jan, Apr, Jul and Oct at 08:00',
   // both days given: either one
   '0 9 1 * 1': 'On the 1st of each month, and every Monday at 09:00', '0 9 1 * 1-5': 'On the 1st of each month, and on weekdays at 09:00',
   '0 9 1 * 0-6': 'Every day at 09:00', '0 9 1-31 * 1': 'Every day at 09:00',
