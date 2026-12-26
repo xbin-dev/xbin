@@ -332,9 +332,7 @@ struct TabScrolls: UIViewRepresentable {
             navTrace("tabs: \(shows) now at \(list.contentOffset.y) of \(list.adjustedContentInset.top), bar \(nav.navigationBar.frame.height)")
         }
 
-        /// A finger is on `list`, or it still goes on from one: nothing else moves it then. The title brought out in the
-        /// moment a finger came down took the swipe, left the list where it was, and the next tap went nowhere — one
-        /// tap in some hundreds (2026-12-26).
+        /// A finger is on `list`, or it still goes on from one: nothing else moves it then.
         static func inHand(_ list: UIScrollView) -> Bool { list.isTracking || list.isDragging || list.isDecelerating }
 
         /// Brings the large title out over a list that is at its top, and that nobody holds.
