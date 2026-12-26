@@ -1,0 +1,9 @@
+{
+  // An agent's app in small for the UI tests (XbinUxStepsTests, D425): a bar
+  // of four tabs whose screens push over it (deep links #t=<tab>/<screen>/…),
+  // rows with a live mark, and a conversation whose work streams from the Go
+  // backend, a step at a time (GET /run?steps=60&ms=120, server-sent events).
+  "title": "ux-steps",
+  "runtime": "go",
+  "expose": {"roles": {"reader": "read", "writer": "write"}}
+}

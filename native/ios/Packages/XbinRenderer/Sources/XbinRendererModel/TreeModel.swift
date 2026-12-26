@@ -142,6 +142,10 @@ public final class XbinTreeModel {
     @ObservationIgnored var clock: () -> Double = { ProcessInfo.processInfo.systemUptime }
 
     @ObservationIgnored private var nodes: [String: XbinNode] = [:]
+    /// What the tabs one is not looking at held (``park(_:)``), by the tab's key.
+    @ObservationIgnored private var parked: [String: Set<String>] = [:]
+    /// Screens that came to the front before the runtime had built their tab again.
+    @ObservationIgnored private var appeared: Set<String> = []
     @ObservationIgnored private var observation: TreeStoreObservation?
     /// A drop is under way: the list moves the row itself.
     @ObservationIgnored private var dropping = false
@@ -173,6 +177,11 @@ public final class XbinTreeModel {
     @discardableResult
     public func emit(_ key: String, _ type: String, _ payload: JSONValue = [:]) -> Bool {
         guard let node = nodes[key] else { emitTrace(key, type, "dropped: no such node"); return false }
+        if parked.values.contains(where: { $0.contains(key) }) {
+            if type == "appear" { appeared.insert(key) } // (said once the tab is there again)
+            emitTrace(key, type, "dropped: its tab is not built")
+            return false
+        }
         var bound = false
         if let report = XbinVocabulary.report(node.type, type), let v = report.value(in: payload) {
             bound = node.show(report.prop, v)
@@ -251,25 +260,76 @@ public final class XbinTreeModel {
             return
         }
         let tree = store.tree
-        for k in d.removed { nodes[k] = nil }
+        park(d)
+        let keep = parked.values.reduce(into: Set<String>()) { $0.formUnion($1) }
+        for k in d.removed where !keep.contains(k) { nodes[k] = nil }
         var born: [XbinNode] = []
         for k in d.inserted {
             guard let e = tree[k] else { continue }
+            if keep.contains(k), let kept = nodes[k], kept.type == e.type {
+                // its tab is in front again: the same node, so its view — a list's place — is the same
+                kept.refresh(from: e, restated: Set(e.props.keys))
+                born.append(kept)
+                continue
+            }
             let n = XbinNode(entry: e)
             nodes[k] = n
             born.append(n)
         }
+        let back = unpark(d)
         for n in born { link(n) }
         for k in d.updated.union(d.restated.keys) where !d.inserted.contains(k) {
             guard let n = nodes[k], let e = tree[k] else { continue }
             n.refresh(from: e, restated: d.restated[k] ?? [])
         }
-        for k in d.childrenChanged {
+        for k in d.childrenChanged where parked[k] == nil {
             guard let n = nodes[k], let e = tree[k] else { continue }
             let was = n.children.map(\.key)
             n.childKeys = e.children
             link(n)
             if ListMotion.types.contains(n.type), n.motionRule.animates(from: was, to: n.childKeys, at: clock()), !dropping { n.motion += 1 }
+        }
+        for k in back where nodes[k]?.listens(to: "appear") == true { emit(k, "appear") }
+    }
+
+    /// Of `tabs`, only the selected tab is built (the runtime's rule), so a
+    /// tab one leaves loses its children in the tree — and its list its
+    /// place, its fields what was typed, if the view went with them. They are
+    /// kept here instead, out of the tree: what the tab showed stays drawn
+    /// behind the others, takes no event, and is the same nodes when the
+    /// runtime builds the tab again.
+    private func park(_ d: TreeDelta) {
+        let tree = store.tree
+        for k in d.childrenChanged {
+            guard let e = tree[k], e.type == "tab", e.children.isEmpty, let tab = nodes[k], !tab.children.isEmpty, parked[k] == nil,
+                  let tabs = nodes.values.first(where: { $0.type == "tabs" && $0.childKeys.contains(k) }),
+                  let now = tree[tabs.key], let selected = Props.text(now.props["selected"] ?? tabs.ui["selected"]),
+                  selected != Props.text(e.props["key"]) else { continue }
+            var under: Set<String> = []
+            func add(_ n: XbinNode) { for c in n.children where under.insert(c.key).inserted { add(c) } }
+            add(tab)
+            parked[k] = under
+        }
+        // (a tab that is gone itself takes what it held along)
+        for k in Array(parked.keys) where d.removed.contains(k) && tree[k] == nil { drop(k) }
+    }
+
+    /// The tabs built again: what they no longer hold goes. Returns the
+    /// screens that came to the front meanwhile.
+    private func unpark(_ d: TreeDelta) -> [String] {
+        let tree = store.tree
+        var came: [String] = []
+        for k in Array(parked.keys) where tree[k]?.children.isEmpty == false {
+            came += (parked[k] ?? []).filter { tree[$0] != nil && appeared.contains($0) }
+            drop(k)
+        }
+        return came
+    }
+
+    private func drop(_ tab: String) {
+        for k in parked.removeValue(forKey: tab) ?? [] {
+            appeared.remove(k)
+            if store.tree[k] == nil { nodes[k] = nil }
         }
     }
 
@@ -288,6 +348,8 @@ public final class XbinTreeModel {
             if let e = tree[k] { fresh[k] = XbinNode(entry: e) }
         }
         nodes = fresh
+        parked = [:]
+        appeared = []
         for n in fresh.values { n.children = n.childKeys.compactMap { fresh[$0] } }
         let r = tree.rootKey.flatMap { fresh[$0] }
         if root !== r { root = r }

@@ -156,6 +156,47 @@ import XbinCore
         #expect(TabsState.title(tabs.children[1]) == "b")
     }
 
+    /// The runtime builds only the tab in front: what the others held stays,
+    /// the same nodes when one comes back, and hears nothing meanwhile.
+    @Test func aTabKeepsWhatItHeld() throws {
+        let (store, model, sent) = mounted(try node("""
+        {"k":"r","t":"tabs","p":{"selected":"a","style":"bar"},"e":["change"],"c":[
+          {"k":"a","t":"tab","p":{"key":"a"},"c":[{"k":"a.l","t":"screen","e":["appear"],"c":[
+            {"k":"a.1","t":"row","p":{"title":"One"},"e":["tap"]},{"k":"a.2","t":"row","p":{"title":"Two"},"e":["tap"]}]}]},
+          {"k":"b","t":"tab","p":{"key":"b"},"c":[]}]}
+        """))
+        let tab = try #require(model.node("a")), screen = try #require(model.node("a.l")), one = try #require(model.node("a.1"))
+        model.emit("r", "change", ["key": "b"])
+        store.apply(.patch([.remove(key: "a.l"), .insert(parent: "b", index: 0, node: Node(key: "b.l", type: "screen"))], n: 2))
+        #expect(tab.children.first === screen && screen.children.count == 2 && model.node("a.1") === one, "still drawn, behind the other")
+        let before = sent.calls.count
+        #expect(!model.emit("a.1", "tap") && !model.emit("a.l", "appear") && sent.calls.count == before)
+
+        // the person comes back: the tile has one row less, one more, one renamed
+        model.emit("r", "change", ["key": "a"])
+        store.apply(.patch([.remove(key: "b.l"), .insert(parent: "a", index: 0, node: try node("""
+        {"k":"a.l","t":"screen","e":["appear"],"c":[{"k":"a.3","t":"row","p":{"title":"New"}},{"k":"a.1","t":"row","p":{"title":"One more"},"e":["tap"]}]}
+        """))], n: 3))
+        #expect(tab.children.first === screen && screen.children.map(\.key) == ["a.3", "a.1"])
+        #expect(screen.children[1] === one && one.props.string("title") == "One more")
+        #expect(model.node("a.2") == nil, "what it no longer has is gone")
+        #expect(sent.events.last?.type == "appear" && sent.events.last?.key == "a.l", "it came to the front before it was built: said now")
+        #expect(model.emit("a.1", "tap") && model.node("b.l") != nil)
+
+        // a tab the tile takes away takes what it held along
+        store.apply(.patch([.remove(key: "b")], n: 4))
+        #expect(model.node("b.l") == nil && model.count == store.tree.count)
+    }
+
+    /// The selected tab, emptied by the tile, is empty.
+    @Test func aTabInFrontIsWhatTheTileSays() throws {
+        let (store, model, _) = mounted(try node("""
+        {"k":"r","t":"tabs","p":{"selected":"a"},"c":[{"k":"a","t":"tab","p":{"key":"a"},"c":[{"k":"a.t","t":"text"}]}]}
+        """))
+        store.apply(.patch([.remove(key: "a.t")], n: 2))
+        #expect(model.node("a")?.children.isEmpty == true && model.node("a.t") == nil)
+    }
+
     /// Whose bar a tile shows whose whole view is a bar of tabs, in the app's own stack.
     @Test func theScreenATabStandsOn() {
         let screen = XbinNode(key: "s", type: "screen"), pushed = XbinNode(key: "p", type: "screen")

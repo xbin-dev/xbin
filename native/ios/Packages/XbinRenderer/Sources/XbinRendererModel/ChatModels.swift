@@ -58,6 +58,8 @@ public struct ChatMessage: Sendable, Equatable, Identifiable {
     public var note: String?
     public var files: [ChatFile]
     public var queued: Bool
+    /// Rev 5 (D425): a quiet word in the line under it, before the glyphs of `actions menu="foot"`.
+    public var meta: String?
     /// Rev 2 (D324): drawn quieter — a turn the agent now works from a
     /// summary of; still readable (the text in the muted colour, what was
     /// muted in the subtle one, a bubble without its fill).
@@ -99,6 +101,7 @@ public struct ChatMessage: Sendable, Equatable, Identifiable {
                                                    width: $0["w"]?.doubleValue ?? 0, height: $0["h"]?.doubleValue ?? 0) },
             queued: p.bool("queued"), muted: p.bool("muted"))
         person = Self.person(p)
+        meta = p.nonEmpty("meta")
         delivery = role == .user ? p.string("status").flatMap(ChatDelivery.init(rawValue:)) : nil
         quote = role == .system ? nil : ChatQuote(p.object("quote"))
         reactions = role == .system ? [] : ChatReaction.list(p.objects("reactions"))
