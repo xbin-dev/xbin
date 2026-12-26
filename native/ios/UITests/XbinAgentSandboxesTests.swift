@@ -158,15 +158,17 @@ final class XbinAgentSandboxesTests: XCTestCase {
         button(e, "Undo").tap()
         XCTAssertTrue(e.until(15) { stops.count == 1 && !start.exists }, "it runs again")
 
-        // something works in this one: it asks, the question's own Stop beside the bar's
+        // something works in this one: it asks, where the button was (the system's question grows out of it: one Stop)
         e.navBack()?.tap()
         e.expect(api, 10, "the list")
         api.tap()
         e.expect(e.app.navigationBars["api"], 10, "the busy one")
         stops.firstMatch.tap()
-        XCTAssertTrue(e.until(10) { stops.count > 1 }, "it asks first")
-        _ = e.until(1) { false }
+        let asks = e.app.staticTexts["Stop api?"]
+        let asked = asks.waitForExistence(timeout: 10)
         e.shot("boxes-13-asked")
+        XCTAssertTrue(asked, "it asks first")
+        XCTAssertFalse(start.exists, "and nothing is stopped yet")
         stops.allElementsBoundByIndex.last { $0.isHittable }?.tap()
         e.expect(start, 15, "stopped")
         e.shot("boxes-14-stopped")
