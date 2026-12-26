@@ -69,7 +69,12 @@ final class XbinAgentTurnTests: XCTestCase {
         var words: Set<String> = [], heights: Set<Int> = []
         let waits = dock(e)
         let until = Date().addingTimeInterval(25)
-        while Date() < until, !waits.exists { if live.exists { words.insert(live.label); heights.insert(Int(live.frame.height.rounded())) } }
+        while Date() < until, !waits.exists {
+            // (its words and its height of one moment: it asks for approval at any time, and is no live line then)
+            guard live.exists, let now = try? live.snapshot() else { continue }
+            words.insert(now.label)
+            heights.insert(Int(now.frame.height.rounded()))
+        }
         print("agent-turn: the live line said \(words.count) things, high \(heights)")
         XCTAssertGreaterThan(words.count, 1, "it says what it is at")
         XCTAssertEqual(heights.count, 1, "as high as it was")
