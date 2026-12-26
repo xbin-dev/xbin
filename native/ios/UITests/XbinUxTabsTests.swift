@@ -160,7 +160,9 @@ final class XbinUxTabsTests: XCTestCase {
         XCTAssertTrue(e.until(10) { e.containing("Conversation 37,").exists && !e.containing("Conversation 1,").exists }, "the rows it finds")
         e.shot("tabs-11-searching")
         if e.app.windows.firstMatch.frame.width < 700 { XCTAssertFalse(tabsShown(e), "the tabs are out of its way") }
-        let out = e.app.buttons.matching(NSPredicate(format: "label ==[c] 'close' OR label ==[c] 'cancel'")).firstMatch
+        // (an iPad's field stays in the bar: its words go)
+        let out = e.app.buttons.matching(NSPredicate(format: "label ==[c] 'close' OR label ==[c] 'cancel' OR label ==[c] 'clear text'"))
+            .matching(NSPredicate(format: "label ==[c] %@ OR label ==[c] 'cancel'", e.app.windows.firstMatch.frame.width > 700 ? "clear text" : "close")).firstMatch
         XCTAssertTrue(out.waitForExistence(timeout: 5), "its way out")
         out.tap()
         XCTAssertTrue(e.until(10) { self.tabsShown(e) && e.containing("Conversation 1,").exists }, "all of them, and the tabs")

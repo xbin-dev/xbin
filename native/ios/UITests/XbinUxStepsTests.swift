@@ -194,7 +194,9 @@ final class XbinUxStepsTests: XCTestCase {
         print("ux-steps: sixty steps opened in \(Date().timeIntervalSince(before)) s, \(e.app.buttons.matching(identifier: "tool-line").count) of them laid out")
         e.settled(done)
         XCTAssertLessThan(abs(done.frame.minY - y), 2, "opened in place")
-        XCTAssertLessThan(e.app.buttons.matching(identifier: "tool-line").count, 45, "only those near the screen are there")
+        // (a phone has 30 of them, a tall iPad 53: what is on the screen and as much again)
+        XCTAssertLessThan(e.app.buttons.matching(identifier: "tool-line").count, e.app.windows.firstMatch.frame.width > 700 ? 60 : 45,
+                          "only those near the screen are there")
         e.shot("steps-13-sixty")
         let flings = Date()
         for _ in 0..<4 { e.app.swipeUp(velocity: .fast) }
