@@ -1,0 +1,32 @@
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"tabs","p":{"style":"bar","selected":"runs"},"e":["change"],"c":[
+    {"k":"r.0.0","t":"tab","p":{"key":"chat","title":"Chat","icon":"chat"},"c":[]},
+    {"k":"r.0.1","t":"tab","p":{"key":"runs","title":"Runs","icon":"list"},"c":[
+      {"k":"r.0.1.0","t":"split","p":{"detail":true},"c":[
+        {"k":"r.0.1.0.0","t":"screen","p":{"title":"Runs","style":"list"},"c":[
+          {"k":"r.0.1.0.0.0","t":"list","p":{"style":"plain"},"c":[
+            {"k":"r.0.1.0.0.0.0","t":"row","p":{"title":"Week 38","selected":true},"e":["tap"]},
+            {"k":"r.0.1.0.0.0.1","t":"row","p":{"title":"Week 37"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.1.0.1","t":"screen","p":{"title":"Week 38","style":"scroll"},"c":[
+          {"k":"r.0.1.0.1.0","t":"transcript","p":{"follow":true},"c":[
+            {"k":"r.0.1.0.1.0.0","t":"message","p":{"role":"assistant","text":"The bank’s file is missing three days."}}
+          ]},
+          {"k":"r.0.1.0.1.1","t":"dock","p":{"tone":"danger"},"c":[
+            {"k":"r.0.1.0.1.1.0","t":"approval","p":{"title":"Close the week without them","icon":"lock","options":[{"id":"yes","label":"Send","kind":"allow_once"},{"id":"no","label":"Don’t send","kind":"reject_once"}]},"e":["choose"]}
+          ]},
+          {"k":"r.0.1.0.1.2","t":"composer","p":{"style":"box","placeholder":"Follow up"},"e":["send"]}
+        ]}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":false,"title":"Letter","detents":["large"]},"e":["dismiss"],"c":[
+    {"k":"r.1.0","t":"screen","p":{"title":"Letter","style":"scroll"},"c":[
+      {"k":"r.1.0.0","t":"text","p":{"text":"Dear Marlow, your September delivery has not come."}},
+      {"k":"r.1.0.1","t":"dock","p":{"tone":"muted"},"c":[
+        {"k":"r.1.0.1.0","t":"approval","p":{"title":"Send it as it is","icon":"send","options":[{"id":"yes","label":"Send","kind":"allow_once"},{"id":"no","label":"Don’t send","kind":"reject_once"}]},"e":["choose"]}
+      ]}
+    ]}
+  ]}
+]}}
