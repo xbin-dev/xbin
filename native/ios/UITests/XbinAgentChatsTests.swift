@@ -164,6 +164,7 @@ final class XbinAgentChatsTests: XCTestCase {
         let id = try await e.server.ask("call the welcome tile", title: "E2E approve")
         try await e.server.waitForPark(id)
         let row = openList(e, "E2E approve")
+        XCTAssertTrue(row.label.contains("Ask the welcome tile"), "what it is about, in plain words: \(row.label)")
         XCTAssertTrue(row.label.contains("GET /api/apps/welcome/"), "all of what would run is on its row: \(row.label)")
         e.expect(e.containing("Needs you"), 10, "under its header")
         let approve = button(e, "Approve")
