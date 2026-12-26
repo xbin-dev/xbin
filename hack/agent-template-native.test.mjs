@@ -799,7 +799,8 @@ test('classes (D116): the picker remembers your pick, the badge warns, managers 
   ], { state: { hash: 'c=9' } });
   // the badge: the conversation's class, and the warning of a mixed one
   assert.equal(topScreen(r.snapshots.chat).p.subtitle, 'Can move internal data out', 'the warning in words; its class is among its details');
-  assert.equal(find(r.snapshots.details, { t: 'row', p: { title: 'Bridge' } }).p.detail, 'can move internal data out');
+  const cls = find(r.snapshots.details, { t: 'row', p: { title: 'Class' } });
+  assert.deepEqual([cls.p.detail, cls.p.subtitle], ['Bridge', 'can move internal data out']);
   assert.equal(find(r.snapshots.chat, { t: 'picker', p: { label: 'Class' } }), null, 'an open conversation\'s class is fixed: no picker');
   // the picker: the tile's default first (a manager may use a managers' class), a pick is remembered
   assert.equal(find(r.snapshots.home, { t: 'button', p: { icon: 'sliders' } }).p.label, 'Ops', 'what a new chat may reach is on the box\'s Options');

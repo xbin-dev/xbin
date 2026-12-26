@@ -758,9 +758,9 @@ extension E2E {
     /// An item of the conversation list's More menu. The tile's own panel
     /// has a More too: the one whose menu holds `item` is the list's. A place
     /// (Automations, Projects) is not in it any more: its tab, or its chip.
-    /// The line of a turn's work that says `words` (D425).
+    /// The line of a turn's work that says `words` (D425): the line of what was done, when that was one thing.
     func agentWork(_ words: String) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "identifier == 'steps' AND label CONTAINS %@", words)).firstMatch
+        app.buttons.matching(NSPredicate(format: "identifier IN {'steps', 'tool-line'} AND label CONTAINS %@", words)).firstMatch
     }
 
     /// A step of it, once it is open.
@@ -768,8 +768,8 @@ extension E2E {
         app.buttons.matching(NSPredicate(format: "identifier == 'tool-line' AND label CONTAINS %@", words)).firstMatch
     }
 
-    /// The way into the subagent `name`, the turn's one step: its line
-    /// opened (the work's own line says it, and opens to it).
+    /// The way into the subagent `name`, the turn's one step: beside its line
+    /// (in the work's line, opened, when it was one of several).
     func agentKid(_ name: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let work = agentWork(name), open = app.buttons.matching(identifier: "toolcard-open").firstMatch
         expect(work, 20, "the subagent's line", file: file, line: line)
