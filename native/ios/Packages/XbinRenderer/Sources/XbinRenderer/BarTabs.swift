@@ -16,6 +16,10 @@ import XbinRendererModel
 final class TabsBar {
     /// The search of the screen in front is open.
     var searching = false
+    /// The screens over the tabs that were left (``TabPushes``).
+    var left = LeftScreens()
+    /// How often a tab's list was made (``TabScrolls`` looks for it again).
+    var lists = 0
 }
 
 private struct TabsBarKey: EnvironmentKey {
@@ -97,32 +101,76 @@ struct TabSearch: ViewModifier {
     }
 }
 
-/// A tab's content there: its screen, or its `nav`'s.
+/// A tab's content there: its screen, or its `nav`'s first (the next: ``TabPushes``).
 struct HostedTabPane: View {
     let tab: XbinNode
     let bar: TabsBar
-    /// The tab in front: only its `nav` pushes.
+    /// The tab in front.
     let current: Bool
-    @Environment(\.xbin) private var cx
-    @Environment(\.xbinImages) private var images
-    @Environment(\.xbinCompact) private var compact
 
     var body: some View {
-        content.background { TabScrolls(current: current, shows: TabsState.screen(tab)?.key ?? "") }
+        content.background { TabScrolls(current: current, shows: TabsState.screen(tab)?.key ?? "", lists: bar.lists) }
             .environment(\.xbinTabsBar, bar)
             .toolbarVisibility(bar.searching ? .hidden : .automatic, for: .tabBar)
     }
 
     @ViewBuilder
     private var content: some View {
-        if TabsState.screen(tab) == nil {
-            TabPane(tab: tab)
-        } else if tab.children[0].type == "nav" {
-            HostedNav(node: tab.children[0], carried: CarriedXbinEnvironment(cx: cx, images: images, compact: compact),
-                      topSheets: false, tab: true, current: current)
+        if let screen = TabsState.screen(tab) {
+            let over = TabsState.stack(tab).map { current && bar.left.shown(of: $0.children.map(\.key)) > 1 } ?? false
+            LiveNode(key: screen.key) { NodeView(node: $0).environment(\.xbinNav, XbinNavFlags(inNavigation: true, covered: over, inTab: true)) }
         } else {
-            NodeView(node: tab.children[0]).environment(\.xbinNav, XbinNavFlags(inNavigation: true, inTab: true))
+            TabPane(tab: tab)
         }
+    }
+}
+
+/// What the `nav` of the tab in front has over its first screen, pushed onto
+/// the app's stack from beside the TabView — not from inside a tab: a TabView
+/// builds what is in its tabs as it needs it, and once it is covered it may
+/// let go of it. A sheet that opened over a pushed screen took the tab's
+/// content with it, SwiftUI then unset the push, the tile heard Back and
+/// dropped the screen and the sheet's form, and a blank screen was left
+/// (Edit on an automation opened by its link, 2026-12-26). The tree's sheets
+/// are presented from the screen in front, as a collapsed split's are.
+struct TabPushes: ViewModifier {
+    /// On the app's stack (elsewhere each tab has a stack of its own).
+    let hosted: Bool
+    /// The `nav` in front (nil: that tab has none).
+    let nav: XbinNode?
+    let bar: TabsBar
+    let topSheets: Bool
+    @Environment(\.xbin) private var cx
+    @Environment(\.xbinImages) private var images
+    @Environment(\.xbinCompact) private var compact
+
+    func body(content: Content) -> some View {
+        if hosted { pushes(content) } else { content.modifier(SplitSheets(owner: topSheets, active: true)) }
+    }
+
+    private func pushes(_ content: Content) -> some View {
+        let keys = nav?.children.map(\.key) ?? []
+        let shown = bar.left.shown(of: keys)
+        let n = nav
+        let context = cx
+        let tabs = bar
+        let leave: @MainActor (Int) -> Void = { depth in
+            navTrace("tabs \(n?.key ?? "") pop to \(depth) of \(keys.count)")
+            guard let n, depth < shown else { return }
+            tabs.left.leave(to: depth, of: keys)
+            context?.emit(n, "pop", ["depth": .int(Int64(depth))])
+        }
+        let over = mainBinding(get: { shown > 1 }, set: { (open: Bool) in if !open, shown > 1 { leave(1) } })
+        let carried = CarriedXbinEnvironment(cx: cx, images: images, compact: compact)
+        return content
+            .modifier(SplitSheets(owner: topSheets, active: shown <= 1))
+            .navigationDestination(isPresented: over) {
+                if shown > 1 {
+                    HostedNavLevel(screens: Array(keys.prefix(shown)), index: 1, carried: carried, topSheets: topSheets, pop: leave)
+                        .modifier(carried)
+                        .modifier(PushedChrome())
+                }
+            }
     }
 }
 
@@ -147,6 +195,9 @@ struct TabScrolls: UIViewRepresentable {
     let current: Bool
     /// What the tab shows: another list is looked for when it changes.
     let shows: String
+    /// …and when a list was made anew: a plain one in place of the grouped one the grey rows stood in is another
+    /// list, and the bar went on following the one that was gone — with no title over the new one (2026-12-26).
+    let lists: Int
 
     func makeUIView(context: Context) -> Probe { Probe() }
 

@@ -401,16 +401,14 @@ final class XbinAgentNativeTests: XCTestCase {
         let ask = e.app.staticTexts["Delete this conversation and its history?"]
         e.expect(ask, 10, "the Delete confirmation shows over the conversation")
         e.shot("agent-15-confirm-pushed")
-        // iOS 27 draws it on an iPhone as a popover over the bar's More,
-        // with no Cancel button: a tap outside it cancels.
+        // iOS 27 draws it on an iPhone as a popover (over the sheet, or the
+        // bar's More) with no Cancel button: a tap outside it cancels —
+        // beside it, at the screen's edge: it can stand in the middle.
         let cancel = e.app.buttons["Cancel"]
-        let outside = e.app.buttons["PopoverDismissRegion"]
         if cancel.waitForExistence(timeout: 3) {
             cancel.tap()
-        } else if outside.exists {
-            outside.tap()
         } else {
-            e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).tap()
+            e.app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: 8, dy: ask.frame.midY)).tap()
         }
         XCTAssertTrue(ask.waitForNonExistence(timeout: 10), "Cancel closes it")
         XCTAssertTrue(answer.exists, "…and the conversation stays")
@@ -726,6 +724,8 @@ extension E2E {
     func agentPlace(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
         let tab = app.tabBars.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
         let chip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name))
+        // (the view is there once it has a way about: until then neither a tab nor a Back says anything)
+        _ = until(30) { tab.exists || chip.firstMatch.exists || app.buttons.matching(identifier: "BackButton").firstMatch.exists }
         for _ in 0..<5 {
             if tab.waitForExistence(timeout: 2), tab.isHittable { tab.tap(); return }
             if isPad, let c = firstHittable(chip, timeout: 3) { c.tap(); return }

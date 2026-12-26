@@ -82,5 +82,45 @@ import XbinRendererModel
         #expect(await Self.bar(w, title: "A file", groups: 1) == ("A file", 1), "pushed onto the app's stack, over the tabs")
         Self.picture(w, "\(how)-pushed")
     }
+
+    /// A sheet beside the tabs opens over what is pushed on them, which stays: SwiftUI unset the push as the sheet
+    /// came, and the tile heard Back (Edit on an automation opened by its link, 2026-12-26).
+    @Test func aSheetKeepsWhatIsPushed() async throws {
+        let tabs = #"""
+        {"k":"tabs","t":"tabs","p":{"style":"bar","selected":"a"},"e":["change"],"c":[
+          {"k":"ta","t":"tab","p":{"key":"a","title":"One","icon":"inbox"},"c":[{"k":"n","t":"nav","e":["pop"],"c":[
+            {"k":"s0","t":"screen","p":{"title":"Inbox","style":"list"},"c":[{"k":"r0","t":"row","p":{"title":"A letter"}}]},
+            {"k":"s1","t":"screen","p":{"title":"A letter","style":"list"},"c":[{"k":"r1","t":"row","p":{"title":"Its words"}}]}]}]},
+          {"k":"tb","t":"tab","p":{"key":"b","title":"Two","icon":"inbox"},"c":[]}]}
+        """#
+        let sheet = #"{"k":"sh","t":"sheet","p":{"open":true,"title":"Edit"},"e":["dismiss"],"c":[{"k":"f","t":"field","p":{"label":"Name"}}]}"#
+        let store = TreeStore()
+        store.apply(.mount(version: 1, root: try Node(parsing: tabs), n: 1))
+        let said = Said()
+        let view = NavigationStack {
+            XbinTreeView(store: store, send: { said.calls.append("\($0)") }, options: XbinRenderOptions(hostNavigation: true)).navigationTitle("The tile")
+        }
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let w = UIWindow(windowScene: scene)
+        w.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        w.rootViewController = UIHostingController(rootView: view)
+        w.makeKeyAndVisible()
+        defer {
+            w.isHidden = true
+            w.rootViewController = nil
+        }
+        #expect(await Self.bar(w, title: "A letter", groups: 0).0 == "A letter", "opened at what is pushed")
+        store.apply(.mount(version: 1, root: try Node(parsing: #"{"k":"r","t":"fragment","c":[\#(tabs),\#(sheet)]}"#), n: 2))
+        var up: UIViewController?
+        for _ in 0..<100 where up == nil {
+            try? await Task.sleep(for: .milliseconds(50))
+            up = w.rootViewController?.presentedViewController ?? Self.all(w, UINavigationBar.self).compactMap { ($0.delegate as? UINavigationController)?.presentedViewController }.first
+        }
+        #expect(up != nil, "the sheet is up")
+        #expect(!said.calls.contains { $0.contains("pop") }, "and nobody went back: \(said.calls)")
+        #expect(await Self.bar(w, title: "A letter", groups: 0).0 == "A letter", "over the same screen")
+    }
+
+    final class Said { var calls: [String] = [] }
 }
 #endif

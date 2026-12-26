@@ -92,6 +92,36 @@ test('its states: grey rows while it is read, the one button that fills it, why 
   assert.deepEqual([find(top(bad.tree), { t: 'empty' }).p.text, !!find(top(bad.tree), { t: 'button', p: { label: 'Try again' } })], ['The agent is restarting', true]);
 });
 
+test('opened by its link, an automation is in front at once, before anything is read, and fills in place; Back meanwhile holds; one that can\'t be read says so', async () => {
+  const at = (r, n) => screens(r.snapshots[n]).map((s) => s.p.title);
+  const link = { state: { hash: 'auto=schedule:3' } };
+  const wait = await run(seedOf({ seed: { hang: ['/automations$'] } }), [{ snapshot: 'one' }, { event: [{ t: 'nav' }, 'pop', { depth: 1 }] }, { wait: 20 }, { snapshot: 'back' }], link);
+  assert.deepEqual(at(wait, 'one'), ['Automations', 'Schedule'], 'nothing slides in later over what a person does meanwhile');
+  assert.equal(all(top(wait.snapshots.one), { t: 'skeleton' }).length, 4);
+  assert.deepEqual(at(wait, 'back'), ['Automations']);
+  const r = await run(seedOf(), [{ snapshot: 'one' }], link);
+  assert.deepEqual(at(r, 'one'), ['Automations', 'digest']);
+  assert.equal(called(r, 'GET', /\/automations\/schedule\/3\/runs/).length, 1, 'its runs, once');
+  assert.equal(called(r, 'POST', /\/automations\/schedule\/3\/read$/).length, 1);
+  const bad = seedOf({ routes: [['GET', '/automations$', { error: 'the agent is restarting' }, 503]] });
+  for (const how of [link, { state: { nav: [], tab: 'auto', at: { kind: 'schedule', id: 3 } } }]) {
+    const b = await run(bad, [], how);
+    assert.deepEqual([find(top(b.tree), { t: 'empty' }).p.text, !!find(top(b.tree), { t: 'button', p: { label: 'Try again' } })], ['The agent is restarting', true]);
+  }
+});
+
+test('a place comes back as it was left: an automation gone since is no news, one gone back from stays closed', async () => {
+  const back = (id) => ({ state: { nav: [], tab: 'auto', at: { kind: 'schedule', id } } });
+  const go = (key) => ({ event: [{ t: 'tabs' }, 'change', { key }] });
+  const gone = await run(seedOf(), [], back(99));
+  assert.deepEqual(screens(gone.tree).map((s) => s.p.title), ['Automations']);
+  assert.equal(find(top(gone.tree), { t: 'notice' }), null);
+  // (kept with the chats in front: read once its tab comes)
+  const later = await run(seedOf(), [{ snapshot: 'at' }, { event: [{ t: 'nav' }, 'pop', { depth: 1 }] }, { wait: 20 }, go('chats'), { wait: 20 }, go('auto'), { wait: 20 }, { snapshot: 'again' }], back(3));
+  assert.deepEqual(screens(later.snapshots.at).map((s) => s.p.title), ['Automations', 'digest']);
+  assert.deepEqual(screens(later.snapshots.again).map((s) => s.p.title), ['Automations'], 'the list, where it was left');
+});
+
 test('a row\'s swipes: run now, pause with an undo that puts it back, delete asked first', async () => {
   const at = (title) => ({ t: 'row', p: { title } });
   const r = await run(seedOf(), [tap('Run now', at('digest')), { wait: 20 }, tap('Pause', at('digest')), { wait: 20 }, { snapshot: 'end' }]);

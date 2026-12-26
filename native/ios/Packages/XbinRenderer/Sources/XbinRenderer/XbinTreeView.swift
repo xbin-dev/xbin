@@ -158,8 +158,9 @@ private struct RootView: View {
 /// as the node itself, then as a fragment, everything under it was a new
 /// view — the agent's split on a phone dropped the conversation pushed over
 /// its list the moment Share opened (2026-10-08), a screen its scroll
-/// position. A `split` that is all the tree draws, in the app's stack,
-/// presents the sheets itself — from the screen in front (``SplitSheets``).
+/// position. A `split` or a bar of tabs that is all the tree draws, in the
+/// app's stack, presents the sheets itself — from the screen in front
+/// (``SplitSheets``).
 private struct TopLevelView: View {
     let root: XbinNode
     @Environment(\.xbin) private var cx
@@ -169,7 +170,7 @@ private struct TopLevelView: View {
         if root.type != "fragment" && layout.content.isEmpty {
             // A sheet on its own (a drawer draws itself in place).
             NodeView(node: root)
-        } else if layout.content.count == 1 && layout.content[0].type == "split"
+        } else if layout.content.count == 1 && (layout.content[0].type == "split" || TabsState.isBar(layout.content[0]))
             && cx?.options.hostNavigation == true && cx?.options.inlineSheets != true {
             NodeView(node: layout.content[0])
                 .environment(\.xbinSplitSheets, true)

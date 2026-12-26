@@ -51,6 +51,20 @@ import XbinCore
         #expect(!ToolbarGroups.hasMenu(column: try #require(old.root).children[0]))
     }
 
+    /// A tab of the bar says the `nav` it stands on, once it is built.
+    @Test func aTabSaysItsStack() throws {
+        let (_, m, _) = mounted(try Node(parsing: #"""
+        {"k":"r","t":"tabs","p":{"style":"bar","selected":"b"},"c":[
+          {"k":"a","t":"tab","p":{"key":"a"},"c":[]},
+          {"k":"b","t":"tab","p":{"key":"b"},"c":[{"k":"b.0","t":"nav","c":[{"k":"b.1","t":"screen","p":{"title":"One"}},{"k":"b.2","t":"screen","p":{"title":"Two"}}]}]},
+          {"k":"c","t":"tab","p":{"key":"c"},"c":[{"k":"c.0","t":"screen","p":{"title":"Three"}}]}]}
+        """#))
+        let tabs = try #require(m.root)
+        #expect(TabsState.isBar(tabs) && !TabsState.isBar(XbinNode(key: "t", type: "tabs")) && !TabsState.isBar(tabs.children[2]))
+        #expect(TabsState.stack(TabsState(tabs).current)?.key == "b.0")
+        #expect(TabsState.stack(tabs.children[0]) == nil && TabsState.stack(tabs.children[2]) == nil && TabsState.stack(nil) == nil)
+    }
+
     /// A value the person set lives on in the store: a second model of the
     /// same runtime (another screen) starts from it.
     @Test func aReportedValueReachesTheNextModel() throws {
