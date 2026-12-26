@@ -193,11 +193,7 @@ final class XbinAgentTurnTests: XCTestCase {
         let row = e.agentRow("E2E found")
         e.backToList(row)
         e.expect(row, 60, "the list")
-        let field = e.app.searchFields["Search"] // (Home, kept aside, has "Search tiles")
-        if !field.waitForExistence(timeout: 3) { e.app.buttons.matching(NSPredicate(format: "label == 'Search'")).firstMatch.tap() }
-        e.expect(field, 10, "the search field")
-        field.tap()
-        field.typeText("pelican")
+        e.search("pelican")
         XCTAssertTrue(e.until(20) { row.exists && (row.label.contains("pelican") || e.containing("a pelican came by").exists) }, "found by what was said in it: \(row.label)")
         row.tap()
         let found = e.said("ok: a pelican came by")

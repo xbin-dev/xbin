@@ -234,13 +234,14 @@ struct TabScrolls: UIViewRepresentable {
             DispatchQueue.main.async { [weak self] in self?.attempt() }
         }
 
-        /// (the list is laid out a moment after the tab is)
+        /// (the list is laid out a moment after the tab is; and one that takes
+        /// another's place comes while that one still leaves: the first found
+        /// is not the last word, or the title went with the list that left —
+        /// a filter of the agent's chats, 2026-12-26)
         private func attempt() {
             guard current, window != nil else { return }
-            if let list = list(), let top = over(), let nav = top.navigationController {
-                if told !== list || top.contentScrollView(for: .top) !== list { follow(list, top, nav) }
-                return
-            }
+            if let list = list(), let top = over(), let nav = top.navigationController,
+               told !== list || top.contentScrollView(for: .top) !== list { follow(list, top, nav) }
             tries += 1
             guard tries < 20 else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.attempt() }

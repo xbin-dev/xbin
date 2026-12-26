@@ -12,7 +12,7 @@
 // (native/convs-before.js). The web draws the same model in sidebar.js.
 import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import { ui, ctx, guard, push } from './ui.js';
-import { modern, wideNow } from './caps.js';
+import { modern, wideNow, waitingTpl } from './caps.js';
 import { newChat, wide } from './nav.js';
 import { placesTpl } from './places.js';
 import { waiting, needKey, hasAgents } from '../model/places.js';
@@ -179,6 +179,7 @@ function chatsScreen() {
   const left = (xs) => (said.size && ui.box !== 'archived' ? xs.filter((r) => !said.has(r.id)) : xs);
   const shown = [...left(pinned), ...left(rows)];
   const any = !!(first.length || shown.length), failed = !!list.err && !list.loading && !looking;
+  const grey = !any && !failed && !!(looking ? list.searching : turning || !list.loaded); // rows on their way: in the list they come in, which stays the same one
   const n = pick ? pick.keys.length : 0;
   const people = () => peopleOf([...list.pinned, ...list.items, ...(list.results || [])], app.me.user);
   return html`<screen title=${pick ? (n ? `${n} selected` : 'Select') : 'Chats'} subtitle=${(!pick && app.HOME.tagline) || nothing} style="list" large
@@ -199,16 +200,16 @@ function chatsScreen() {
     ${appNotices(app).map((x) => html`<notice tone=${x.kind === 'sandbox' ? 'warn' : 'info'} text=${x.text}/>`)}
     ${failed && any ? html`<notice tone="danger" text=${`Not up to date: ${list.err}`}><button @tap=${refresh}>Try again</button></notice>` : nothing}
     ${looking || pick ? nothing : chips(needs)}
-    ${any ? html`<list style="plain" density="compact" ?selecting=${!!pick} selected=${pick ? pick.keys : []}
+    ${any || grey ? html`<list style="plain" density="compact" ?selecting=${!!pick} selected=${pick ? pick.keys : []}
           @selecting=${(e) => { ui.pick = e.value ? ui.pick || { keys: [] } : null; ctx.paint(); }}
           @select=${(e) => { ui.pick = { keys: e.keys || [] }; ctx.paint(); }}
           @more=${list.next && !looking && !turning && ui.box !== 'waiting' ? () => list.more().catch(() => {}) : nothing}>
+        ${grey ? html`<section>${waitingTpl(7)}</section>` : nothing}
         ${first.length ? html`<section title="Needs you" more=${waits.length > first.length ? `All ${waits.length}` : nothing} @more=${() => openBox('waiting')}>${repeat(first, (x) => 'need:' + needKey(x), needRow)}</section>` : nothing}
         ${ui.box === 'shared' && !looking && !pick ? sharedTpl(shown)
           : shown.length ? html`<section title=${first.length ? (ui.box === 'all' ? 'Recent' : BOXES[ui.box].label) : nothing}>${repeat(shown, (r) => String(r.id), (r) => row(r, looking))}</section>` : nothing}
       </list>`
     : failed ? html`<empty icon="warning" title="The conversations can't be read" text=${list.err[0].toUpperCase() + list.err.slice(1)}><button @tap=${refresh}>Try again</button></empty>`
-    : (looking ? list.searching : turning || !list.loaded) ? html`<skeleton kind="row"/><skeleton kind="row"/><skeleton kind="row"/><skeleton kind="row"/><skeleton kind="row"/><skeleton kind="row"/><skeleton kind="row"/>`
     : emptyTpl(looking)}
   </screen>`;
 }
