@@ -3,11 +3,10 @@
   "runtime": "go",
   // Its card on the xbin app's mobile screens (docs/native.md §Mobile
   // screens, §The control kit): card.js, full width, as tall as it needs;
-  // a person may make it smaller. #history is an inner screen the card opens.
+  // a person may make it smaller. native.js is the tile's view in the app.
   "mobile": {
     "screen": "./card.js",
-    "card": { "span": 4, "rows": "auto", "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": "auto" } },
-    "screens": [ { "route": "history", "title": "History", "icon": "clock" } ]
+    "card": { "span": 4, "rows": "auto", "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": "auto" } }
   },
   "expose": {
     "roles": {

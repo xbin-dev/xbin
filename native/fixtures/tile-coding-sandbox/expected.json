@@ -1,0 +1,125 @@
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"tabs","p":{"style":"bar","selected":"boxes"},"e":["change"],"c":[
+    {"k":"r.0.0.0","t":"tab","p":{"key":"boxes","title":"Sandboxes","icon":"box"},"c":[
+      {"k":"r.0.0.0.0","t":"nav","e":["pop"],"c":[
+        {"k":"r.0.0.0.0.0","t":"screen","p":{"title":"Sandboxes","style":"list","large":true,"refreshable":true,"refreshing":false,"search":"","searchPlaceholder":"Name, image, owner"},"e":["refresh","search"],"c":[
+          {"k":"r.0.0.0.0.0.0","t":"toolbar","c":[
+            {"k":"r.0.0.0.0.0.0.0","t":"button","p":{"icon":"plus","style":"filled","shortcut":"cmd+n","label":"New sandbox"},"e":["tap"]}
+          ]},
+          {"k":"r.0.0.0.0.0.2","t":"picker","p":{"style":"chips","value":"all","options":[{"value":"mine","label":"Mine","badge":"4"},{"value":"all","label":"All","badge":"10"}]},"e":["change"]},
+          {"k":"r.0.0.0.0.0.3","t":"list","p":{"style":"plain"},"c":[
+            {"k":"r.0.0.0.0.0.3.2:look","t":"section","p":{"title":"Needs a look","badge":"1"},"c":[
+              {"k":"r.0.0.0.0.0.3.2:look.0:sb-0c9d4e1f88","t":"row","p":{"title":"crate-audit","titleLines":1,"detailAt":1798272720000,"detailPlace":"title","subtitle":"The image Rust did not build: the setup script exited 6","subtitleLines":2,"text":"apps/agent, bo","textLines":1,"tone":"danger","icon":"warning","selected":false},"e":["tap"],"c":[
+                {"k":"r.0.0.0.0.0.3.2:look.0:sb-0c9d4e1f88.1","t":"actions","p":{"full":false,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:look.0:sb-0c9d4e1f88.1.2","t":"button","p":{"icon":"copy","place":"menu","copy":"sb-0c9d4e1f88","label":"Copy its id"}},
+                  {"k":"r.0.0.0.0.0.3.2:look.0:sb-0c9d4e1f88.1.3","t":"button","p":{"icon":"trash","role":"destructive","confirm":{"title":"Delete crate-audit?","message":"Its files and snapshots go with it, for everyone who uses it in apps/agent.","label":"Delete","destructive":true},"label":"Delete"},"e":["tap"]}
+                ]}
+              ]}
+            ]},
+            {"k":"r.0.0.0.0.0.3.2:runs","t":"section","p":{"title":"Running","badge":"5"},"c":[
+              {"k":"r.0.0.0.0.0.3.2:runs.0:sb-c55e01f2ab","t":"row","p":{"title":"load-test","titleLines":1,"detailAt":1798279905000,"detailPlace":"title","subtitle":"Being made: copying the image","subtitleLines":1,"text":"apps/agent, cleo","textLines":1,"live":"work","icon":"box","selected":false},"e":["tap"],"c":[
+                {"k":"r.0.0.0.0.0.3.2:runs.0:sb-c55e01f2ab.1","t":"actions","p":{"full":false,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-c55e01f2ab.1.2","t":"button","p":{"icon":"copy","place":"menu","copy":"sb-c55e01f2ab","label":"Copy its id"}},
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-c55e01f2ab.1.3","t":"button","p":{"icon":"trash","role":"destructive","confirm":{"title":"Delete load-test?","message":"Its files and snapshots go with it, for everyone who uses it in apps/agent.","label":"Delete","destructive":true},"label":"Delete"},"e":["tap"]}
+                ]}
+              ]},
+              {"k":"r.0.0.0.0.0.3.2:runs.0:sb-3f2a91c0d4","t":"row","p":{"title":"api-dev","titleLines":1,"detailAt":1798279900000,"detailPlace":"title","subtitle":"Running, 3 commands","subtitleLines":1,"text":"2.9 of 4 GiB, apps/coding-sandbox, ada","textLines":1,"live":"work","icon":"box","marks":[{"icon":"people","label":"Shared"}],"selected":false},"e":["tap"],"c":[
+                {"k":"r.0.0.0.0.0.3.2:runs.0:sb-3f2a91c0d4.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-3f2a91c0d4.0.0","t":"button","p":{"icon":"stop","tone":"warn","confirm":{"title":"Stop api-dev?","message":"3 commands run in it and end.","label":"Stop","destructive":true},"label":"Stop"},"e":["tap"]}
+                ]},
+                {"k":"r.0.0.0.0.0.3.2:runs.0:sb-3f2a91c0d4.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-3f2a91c0d4.1.0","t":"button","p":{"icon":"terminal","tone":"accent","label":"Terminal"},"e":["tap"]},
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-3f2a91c0d4.1.1","t":"button","p":{"icon":"folder","place":"menu","label":"Files"},"e":["tap"]},
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-3f2a91c0d4.1.2","t":"button","p":{"icon":"copy","place":"menu","copy":"sb-3f2a91c0d4","label":"Copy its id"}},
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-3f2a91c0d4.1.3","t":"button","p":{"icon":"trash","role":"destructive","confirm":{"title":"Delete api-dev?","message":"Its files and snapshots go with it.","label":"Delete","destructive":true},"label":"Delete"},"e":["tap"]}
+                ]}
+              ]},
+              {"k":"r.0.0.0.0.0.3.2:runs.0:sb-a41b7c3e90","t":"row","p":{"title":"docs-site","titleLines":1,"detailAt":1798279880000,"detailPlace":"title","subtitle":"Running, 2 commands","subtitleLines":1,"text":"1.7 of 2 GiB, apps/agent, cleo","textLines":1,"live":"work","icon":"box","selected":false},"e":["tap"],"c":[
+                {"k":"r.0.0.0.0.0.3.2:runs.0:sb-a41b7c3e90.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-a41b7c3e90.0.0","t":"button","p":{"icon":"stop","tone":"warn","confirm":{"title":"Stop docs-site?","message":"2 commands run in it and end.","label":"Stop","destructive":true},"label":"Stop"},"e":["tap"]}
+                ]},
+                {"k":"r.0.0.0.0.0.3.2:runs.0:sb-a41b7c3e90.1","t":"actions","p":{"full":false,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-a41b7c3e90.1.2","t":"button","p":{"icon":"copy","place":"menu","copy":"sb-a41b7c3e90","label":"Copy its id"}},
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-a41b7c3e90.1.3","t":"button","p":{"icon":"trash","role":"destructive","confirm":{"title":"Delete docs-site?","message":"Its files and snapshots go with it, for everyone who uses it in apps/agent.","label":"Delete","destructive":true},"label":"Delete"},"e":["tap"]}
+                ]},
+                {"k":"r.0.0.0.0.0.3.2:runs.0:sb-a41b7c3e90.2","t":"meter","p":{"value":0.8500000000931323,"label":"Memory","detail":"1.7 of 2 GiB","tone":"warn"}}
+              ]},
+              {"k":"r.0.0.0.0.0.3.2:runs.0:sb-77c1e0a9b2","t":"row","p":{"title":"web-preview","titleLines":1,"detailAt":1798279260000,"detailPlace":"title","subtitle":"Running, 1 command","subtitleLines":1,"text":"0.7 of 2 GiB, apps/coding-sandbox, ada","textLines":1,"live":"work","icon":"box","selected":false},"e":["tap"],"c":[
+                {"k":"r.0.0.0.0.0.3.2:runs.0:sb-77c1e0a9b2.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-77c1e0a9b2.0.0","t":"button","p":{"icon":"stop","tone":"warn","confirm":{"title":"Stop web-preview?","message":"1 command runs in it and ends.","label":"Stop","destructive":true},"label":"Stop"},"e":["tap"]}
+                ]},
+                {"k":"r.0.0.0.0.0.3.2:runs.0:sb-77c1e0a9b2.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-77c1e0a9b2.1.0","t":"button","p":{"icon":"terminal","tone":"accent","label":"Terminal"},"e":["tap"]},
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-77c1e0a9b2.1.1","t":"button","p":{"icon":"folder","place":"menu","label":"Files"},"e":["tap"]},
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-77c1e0a9b2.1.2","t":"button","p":{"icon":"copy","place":"menu","copy":"sb-77c1e0a9b2","label":"Copy its id"}},
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-77c1e0a9b2.1.3","t":"button","p":{"icon":"trash","role":"destructive","confirm":{"title":"Delete web-preview?","message":"Its files and snapshots go with it.","label":"Delete","destructive":true},"label":"Delete"},"e":["tap"]}
+                ]}
+              ]},
+              {"k":"r.0.0.0.0.0.3.2:runs.0:sb-e1f7a6b390","t":"row","p":{"title":"bo's shell","titleLines":1,"detailAt":1798277040000,"detailPlace":"title","subtitle":"Running, idle","subtitleLines":1,"text":"0.3 of 2 GiB, apps/sandbox-terminal, bo","textLines":1,"icon":"box","selected":false},"e":["tap"],"c":[
+                {"k":"r.0.0.0.0.0.3.2:runs.0:sb-e1f7a6b390.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-e1f7a6b390.0.0","t":"button","p":{"icon":"stop","tone":"warn","label":"Stop"},"e":["tap"]}
+                ]},
+                {"k":"r.0.0.0.0.0.3.2:runs.0:sb-e1f7a6b390.1","t":"actions","p":{"full":false,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-e1f7a6b390.1.2","t":"button","p":{"icon":"copy","place":"menu","copy":"sb-e1f7a6b390","label":"Copy its id"}},
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-e1f7a6b390.1.3","t":"button","p":{"icon":"trash","role":"destructive","confirm":{"title":"Delete bo's shell?","message":"Its files and snapshots go with it, for everyone who uses it in apps/sandbox-terminal.","label":"Delete","destructive":true},"label":"Delete"},"e":["tap"]}
+                ]}
+              ]}
+            ]},
+            {"k":"r.0.0.0.0.0.3.2:rest","t":"section","p":{"title":"Stopped","badge":"4"},"c":[
+              {"k":"r.0.0.0.0.0.3.2:rest.0:sb-5b0d2c7711","t":"row","p":{"title":"release-notes","titleLines":1,"detailAt":1798186320000,"detailPlace":"title","subtitle":"apps/coding-sandbox, ada","subtitleLines":1,"textLines":1,"icon":"box","selected":false},"e":["tap"],"c":[
+                {"k":"r.0.0.0.0.0.3.2:rest.0:sb-5b0d2c7711.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-5b0d2c7711.0.0","t":"button","p":{"icon":"play","tone":"ok","label":"Start"},"e":["tap"]}
+                ]},
+                {"k":"r.0.0.0.0.0.3.2:rest.0:sb-5b0d2c7711.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-5b0d2c7711.1.0","t":"button","p":{"icon":"terminal","tone":"accent","label":"Terminal"},"e":["tap"]},
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-5b0d2c7711.1.1","t":"button","p":{"icon":"folder","place":"menu","label":"Files"},"e":["tap"]},
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-5b0d2c7711.1.2","t":"button","p":{"icon":"copy","place":"menu","copy":"sb-5b0d2c7711","label":"Copy its id"}},
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-5b0d2c7711.1.3","t":"button","p":{"icon":"trash","role":"destructive","confirm":{"title":"Delete release-notes?","message":"Its files and snapshots go with it.","label":"Delete","destructive":true},"label":"Delete"},"e":["tap"]}
+                ]}
+              ]},
+              {"k":"r.0.0.0.0.0.3.2:rest.0:sb-88d1c4e07f","t":"row","p":{"title":"invoices-parser","titleLines":1,"detailAt":1798020720000,"detailPlace":"title","subtitle":"apps/agent, dmitri","subtitleLines":1,"textLines":1,"icon":"box","selected":false},"e":["tap"],"c":[
+                {"k":"r.0.0.0.0.0.3.2:rest.0:sb-88d1c4e07f.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-88d1c4e07f.0.0","t":"button","p":{"icon":"play","tone":"ok","label":"Start"},"e":["tap"]}
+                ]},
+                {"k":"r.0.0.0.0.0.3.2:rest.0:sb-88d1c4e07f.1","t":"actions","p":{"full":false,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-88d1c4e07f.1.2","t":"button","p":{"icon":"copy","place":"menu","copy":"sb-88d1c4e07f","label":"Copy its id"}},
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-88d1c4e07f.1.3","t":"button","p":{"icon":"trash","role":"destructive","confirm":{"title":"Delete invoices-parser?","message":"Its files and snapshots go with it, for everyone who uses it in apps/agent.","label":"Delete","destructive":true},"label":"Delete"},"e":["tap"]}
+                ]}
+              ]},
+              {"k":"r.0.0.0.0.0.3.2:rest.0:sb-9e4410aa3c","t":"row","p":{"title":"postgres-upgrade-rehearsal","titleLines":1,"detailAt":1797761520000,"detailPlace":"title","subtitle":"apps/coding-sandbox, ada","subtitleLines":1,"textLines":1,"icon":"box","marks":[{"icon":"people","label":"Shared"}],"selected":false},"e":["tap"],"c":[
+                {"k":"r.0.0.0.0.0.3.2:rest.0:sb-9e4410aa3c.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-9e4410aa3c.0.0","t":"button","p":{"icon":"play","tone":"ok","label":"Start"},"e":["tap"]}
+                ]},
+                {"k":"r.0.0.0.0.0.3.2:rest.0:sb-9e4410aa3c.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-9e4410aa3c.1.0","t":"button","p":{"icon":"terminal","tone":"accent","label":"Terminal"},"e":["tap"]},
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-9e4410aa3c.1.1","t":"button","p":{"icon":"folder","place":"menu","label":"Files"},"e":["tap"]},
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-9e4410aa3c.1.2","t":"button","p":{"icon":"copy","place":"menu","copy":"sb-9e4410aa3c","label":"Copy its id"}},
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-9e4410aa3c.1.3","t":"button","p":{"icon":"trash","role":"destructive","confirm":{"title":"Delete postgres-upgrade-rehearsal?","message":"Its files and snapshots go with it.","label":"Delete","destructive":true},"label":"Delete"},"e":["tap"]}
+                ]}
+              ]},
+              {"k":"r.0.0.0.0.0.3.2:rest.0:sb-1b2c3d4e5f","t":"row","p":{"title":"xbin-checks","titleLines":1,"detailAt":1797502320000,"detailPlace":"title","subtitle":"apps/agent, ada","subtitleLines":1,"textLines":1,"icon":"box","selected":false},"e":["tap"],"c":[
+                {"k":"r.0.0.0.0.0.3.2:rest.0:sb-1b2c3d4e5f.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-1b2c3d4e5f.0.0","t":"button","p":{"icon":"play","tone":"ok","label":"Start"},"e":["tap"]}
+                ]},
+                {"k":"r.0.0.0.0.0.3.2:rest.0:sb-1b2c3d4e5f.1","t":"actions","p":{"full":false,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-1b2c3d4e5f.1.2","t":"button","p":{"icon":"copy","place":"menu","copy":"sb-1b2c3d4e5f","label":"Copy its id"}},
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-1b2c3d4e5f.1.3","t":"button","p":{"icon":"trash","role":"destructive","confirm":{"title":"Delete xbin-checks?","message":"Its files and snapshots go with it, for everyone who uses it in apps/agent.","label":"Delete","destructive":true},"label":"Delete"},"e":["tap"]}
+                ]}
+              ]}
+            ]},
+            {"k":"r.0.0.0.0.0.3.3","t":"section","p":{"title":"Unknown to this manager","badge":"1"},"c":[
+              {"k":"r.0.0.0.0.0.3.3.0:s7f7f7f7f7f7f","t":"row","p":{"title":"s7f7f7f7f7f7f","mono":"title","subtitle":"Stopped","detailAt":1797243120000,"detailPlace":"title","icon":"question"},"c":[
+                {"k":"r.0.0.0.0.0.3.3.0:s7f7f7f7f7f7f.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.3.0:s7f7f7f7f7f7f.0.0","t":"button","p":{"icon":"trash","role":"destructive","confirm":{"title":"Delete s7f7f7f7f7f7f?","message":"The host's copy goes, files included.","label":"Delete","destructive":true},"label":"Delete"},"e":["tap"]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.0.1","t":"tab","p":{"key":"images","title":"Images","icon":"archive","badge":"1"},"c":[]},
+    {"k":"r.0.0.2","t":"tab","p":{"key":"settings","title":"Settings","icon":"gear"},"c":[]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":false,"title":""}}
+]}}

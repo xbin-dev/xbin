@@ -41,9 +41,27 @@ bx preview --native <this tile> --card 2x3 --out /tmp/card.png   # then 4x3, 4xa
 bx lint --native <this tile>
 ```
 
-The app shows the page (`index.html`) when the tile is opened — the card
-needs no native view (`"mobile"` names the card entry alone). Add a
-`native.js` only if you build a native view, and have it import `card.js`.
+The app shows the page (`index.html`) when the tile is opened: the card
+needs no native view (`"mobile"` names the card entry alone).
+
+## Its view on a phone
+
+When people use the tile on a phone and it is a list, a form or a chat, give
+it a **native view**: screens the app draws with its own controls.
+`native.example.js` is the start of one, about 70 lines: a list, a swipe with
+Undo, a form with one button, what stands there while nothing has loaded.
+Nothing loads it under that name. Build your tile's screens in it, name it
+`native.js`, and look:
+
+```sh
+mv native.example.js native.js
+bx preview --native <this tile> --out /tmp/view.png    # and --dark
+bx lint --native <this tile>
+```
+
+The page stays the tile's UI in the browser: keep both true. No native view?
+Delete `native.example.js`. `/docs/native.md` is the reference,
+`/docs/native-patterns.md` how lists, letters, files and undo are built.
 
 ## A person's workspace agent
 

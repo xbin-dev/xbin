@@ -20,19 +20,19 @@
   // admin's.
   "agent": "off",
 
-  // Its card on the xbin app's mobile screens (card.js; docs/native.md §The
-  // control kit): the workspace's alerts with the needs-you mark, the tiles
-  // switched off, the deleted ones held until they are wiped. No native
-  // view: the app opens the console's page, and its inner screens are the
-  // page's own tabs (#components, …).
+  // In the xbin app: native.js is what an admin does with a phone in hand
+  // (what waits for a decision, what is down, people, updates) and opens the
+  // console's page for the rest; card.js is its card on a mobile screen: the
+  // workspace's alerts with the needs-you mark, the tiles switched off, the
+  // deleted ones held until they are wiped (docs/native.md).
   "mobile": {
     "screen": "./card.js",
     "card": { "span": 4, "rows": 3, "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": "auto" } },
     "screens": [
-      { "route": "components", "title": "Components", "icon": "box" },
-      { "route": "users", "title": "Users", "icon": "people" },
-      { "route": "deleted", "title": "Deleted tiles", "icon": "trash" },
-      { "route": "settings", "title": "Settings", "icon": "gear" }
+      { "route": "now", "title": "Waiting", "icon": "hand" },
+      { "route": "tiles", "title": "Tiles", "icon": "box" },
+      { "route": "people", "title": "People", "icon": "people" },
+      { "route": "updates", "title": "Updates", "icon": "download" }
     ]
   }
 }

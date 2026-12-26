@@ -27,10 +27,12 @@
 
   // Its card on the xbin app's mobile screens (card.js, read from GET /card;
   // docs/native.md §The control kit): connected or not, the last message
-  // either way, Reconnect. native.js is its screen in the app.
+  // either way, Reconnect. native.js is its view in the app; the inner
+  // screens are that view's addresses (native.js go()).
   "mobile": {
     "screen": "./card.js",
-    "card": { "span": 2, "rows": 3, "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": 6 } }
+    "card": { "span": 2, "rows": 3, "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": 6 } },
+    "screens": [ { "route": "connect", "title": "Connection", "icon": "plug" }, { "route": "link", "title": "Link your chat account", "icon": "link" } ]
   },
 
   "uses": [

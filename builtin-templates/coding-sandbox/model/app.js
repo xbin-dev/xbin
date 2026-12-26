@@ -56,6 +56,7 @@ export function createApp(opts = {}) {
     err: '',         // /me failed: the page can't say who you are
     snaps: null,     // an operator's look at one sandbox's snapshots: {id, list, err}
     files: null,     // the file browser: {id, path, listing, err, file}
+    look: null,      // one of yours, looked at (lookAt): {id, box, execs} — its last hour and what runs in it
     loaded: false,
 
     on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
@@ -80,6 +81,26 @@ export function createApp(opts = {}) {
       await Promise.all(parts);
       app.loaded = true;
       emit();
+    },
+
+    // kept / restore: what a view keeps between two openings (the app's store
+    // on the phone) and draws until load() has answered.
+    kept() { return { me: app.me, hello: app.hello, mine: app.mine, ops: app.ops && { ...app.ops, images: (app.ops.images || []).map((b) => ({ ...b, log: '' })) } }; },
+    restore(k) {
+      if (!k || !k.me || app.loaded) return;
+      app.me = k.me; app.hello = k.hello || null; app.mine = k.mine || null; app.ops = k.ops || null;
+      emit();
+    },
+    // lookAt reads one of yours by itself: its last hour (usage's series) and
+    // what runs in it now.
+    async lookAt(id) {
+      const [box, l] = await Promise.all([request(sbx(id)).catch(() => null), request(sbx(id, '/execs')).catch(() => null)]);
+      app.look = { id, box, execs: (l && l.execs) || [] };
+      emit();
+    },
+    async endExec(id, eid) {
+      await request(sbx(id, `/execs/${q(eid)}`), { method: 'DELETE' });
+      await Promise.all([app.lookAt(id), app.load()]);
     },
 
     // What the views draw (model/ops.js, model/mine.js).
@@ -162,9 +183,10 @@ export function createApp(opts = {}) {
 
     // --- your own sandboxes ---------------------------------------------------------------
 
-    // create makes one (the form: model/mine.js createForm) and answers it.
-    async create(f) {
-      const s = await request('/sbx/sandboxes?wait=60', { method: 'POST', body: M.createBody(f) });
+    // create makes one (the form: model/mine.js createForm) and answers it —
+    // after at most `wait` seconds, `creating` still while its image builds.
+    async create(f, wait = 60) {
+      const s = await request(`/sbx/sandboxes?wait=${wait}`, { method: 'POST', body: M.createBody(f) });
       await app.load();
       return s;
     },

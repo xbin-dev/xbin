@@ -428,13 +428,48 @@ passed through untrusted.
 |---|---|
 | `/scm/*` | the `consumer` role (a binding) or `admin`: a tile at global or legacy; a person's consumer in that person's partition (not viewed as them: view-as is no one); the person's own page for `/scm/hello` and `/scm/signin*` |
 | `GET /api/page` | the page: a person in their partition, a person at global (through their partition), a manager |
-| `GET /api/card` | the app's card (`card.js`), guarded as `/api/page`: `{mode, configured, app, webhooks, healthy, manager, signin, login, pulls, open, pullsError}` — in a person's partition, signed in, `pulls` are their open pull requests (GitHub's `involves:`, the 8 updated last: `{repo, number, title, url, author, draft, updated, review, checks: {state, passed, total, failing}}`) read with their own sign-in in one GraphQL search, kept 20 s; under an ETag (`If-None-Match` → 304). xbind's `tile-changed` is called by global when a webhook brings a pull request, a review or a finished check suite (key `pulls`; every person's card revalidates) and by a partition when its sign-in starts, ends or is forgotten (`signin`), at most once a second |
+| `GET /api/card` | the app's card (`card.js`), guarded as `/api/page`: `{mode, configured, app, webhooks, healthy, manager, signin, login, pulls, open, waiting, pullsError}` — in a person's partition, signed in, `pulls` are their open pull requests, the ones that wait for them first, then the newest, at most 8 (`{repo, number, title, url, author, draft, updated, review, waits, checks: {state, passed, total, failing}}`), from the same kept read as `GET /api/inbox`; under an ETag (`If-None-Match` → 304). xbind's `tile-changed` is called by global when a webhook brings a pull request, a review or a finished check suite (key `pulls`; every person's card revalidates) and by a partition when its sign-in starts, ends or is forgotten (`signin`) or the person acted (`pulls`), at most once a second |
+| the person's own GitHub: `GET /api/inbox`, `/api/pull`, … (below) | the person themselves, in this tile's own page (or by a button of its notification), in their own partition, with their own sign-in: not a tile bound here (its contract is `/scm/*`), not someone viewing as them, not their workspace agent (403), not the shared instance (404); a preview of the page reads and changes nothing |
 | `GET`/`POST /setup/app`, `POST /setup/manifest`, `POST /setup/manifest/code`, `POST /setup/check`, `GET /setup/installations`, `GET`/`PUT /api/policy`, `POST /api/revoke-all` | **managers**, at global or legacy: the owner token; the tile itself; a person whose level on the tile is write or terminal and who isn't viewing as someone. Not in a person's partition (404) |
 | `GET /setup/github` | ingress (GitHub's redirect: the flow's state proves it), or a manager loading it at top level |
 | `/partition/*` | global only: a person's own partition (its backend, frame or terminal — all the person) |
 | `POST /hook/github` | ingress (GitHub), or a manager testing — at global or legacy; a signature always (§7). Not in a person's partition (404) |
 | `GET /api/events` | managers: the events' health and counts |
 | `POST /tick` | xbind's cron |
+
+**The person's own GitHub** — what the xbin app's native view shows and
+does. Everything is read and done with the person's own sign-in (never the
+bot), in accounts the policy serves (`allowedAccounts`), and GitHub decides
+what they may do; `/scm/*` has none of it and no merge or approval. Text
+people and CI wrote is cleaned (control characters, token shapes) and
+clipped. A body names `{repo, number}`.
+
+| Route | Answers, does |
+|---|---|
+| `GET /api/inbox?fresh=1` | `{configured, signin, login, items, waiting, total, rerun, error}`: their open pull requests (GitHub's `involves:`), those asking for their review, and their open issues, 40 of each at most, one GraphQL query kept 20 s (`fresh`: 2 s). An item is `{kind: pull\|issue, repo, number, title, url, author, updated, comments, mine, asked, assigned, labels, draft, review, checks, add, del, files, waits, unread}`; `waits` is what it waits for the person to do: `review` (asked of them), or, on their own, `failing`, `changes`, `conflict`, `merge` (approved, green, mergeable). Those come first. `unread`: it moved since they last opened it (or the inbox for the first time) |
+| `PUT /api/seen` `{…, unread?}` | they saw it, or want it kept as new |
+| `GET /api/pull?repo=&n=` | one pull request: its description, head and base, `people` (each reviewer's last word: `approved`, `changes_requested`, `commented`, `dismissed`, `asked`), `checks.list` (failed first, then what runs), `merge` `{state, can, methods, default}` (GitHub's own `mergeable_state`, how the repo allows it, how they merged there last), `can` `{review, ready, close, reopen, rerun}`, `thread` (the newest 100 comments and reviews, `earlier` more), `retryAfterMs` while checks run or GitHub works out whether it can be merged |
+| `GET /api/pull/files?repo=&n=` | `{files, total}`: at most 300, each `{path, was, status, add, del, patch, clipped, none}` — a patch of at most 48 KiB, 768 KiB together (`clipped`: it goes on), `none`: GitHub shows none (binary, too large) |
+| `GET /api/issue?repo=&n=` | one issue with its comments |
+| `GET /api/checks/log?repo=&job=`, `GET /api/checks/annotations?repo=&check=` | as `GET /scm/checks/jobs/{id}/log` and `…/runs/{id}/annotations` |
+| `POST /api/comment` `{…, body, replyTo?}` | a comment; `replyTo` (`rc:<id>`) answers one on a line in its thread. `text` stands for `body` in a notification's reply |
+| `POST /api/pull/review` `{…, sha, event, body}` | `approve`, `changes` or `comment`; `sha` is the commit they read: another head is 412 `precondition`, and nothing is said |
+| `POST /api/pull/merge` `{…, sha, method?}` | `merge`, `squash` or `rebase` (none: as they did there last), of that commit alone |
+| `POST /api/pull/draft` `{…, draft}`, `POST /api/state` `{…, state: open\|closed, reason?}` | ready or a draft; close and reopen |
+| `POST /api/pull/rerun` `{…, sha}` | the failed jobs of that commit's finished runs, while reruns are offered (§8) |
+| `GET`/`PUT /api/tell` `{reviews, mine, comments}` | what they are told of (below); all off until they say so |
+
+**Notifications.** Global hears GitHub's webhooks (§7) and tells the person a
+login belongs to, through xbind's inbox, what they switched on: their review
+was asked (`reviews`); their own pull request failed its checks, was asked
+changes of, or is approved, green and mergeable (`mine`, read with the
+App's bot within `botRepos`, once nothing runs any more); someone answered on
+theirs (`comments`; a bot's comments aren't told). Never their own act, once
+for the same commit and state, one a kind for each pull request, taken back
+when it no longer stands; of a private repo only while they can read it. A
+button is there only where the words say all of what it does: **Reply…** to a
+comment shown whole, **Run failed checks again**, **Merge #n** (that commit; the phone
+asks to be unlocked). An approval has none: it opens the pull request.
 
 A manifest flow's `state` is 32 random bytes, single use, an hour, bound
 to the manager who started it. Secrets are write-only: `GET /setup/app`

@@ -1,0 +1,10 @@
+{
+  // The agent-messaging-bridge template's native view against a bridge that
+  // is played in the page (stub.js): a real one needs a chat platform. The
+  // backend has its own tests (_backend/history_test.go). e2e-xbind.sh copies
+  // the template's files into tile/ (native.js, card.js, native/, model/,
+  // test/stub.mjs), so what is tested is what ships
+  // (XbinTemplateTilesTests+Bridge). It tries a failed reply again, takes
+  // credentials and answers in the console.
+  "mobile": { "screens": [ { "route": "connect", "title": "Connection", "icon": "plug" } ] }
+}

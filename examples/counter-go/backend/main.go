@@ -30,6 +30,9 @@ type counter struct {
 	step    int64
 	goal    int64
 	history []increment // newest first, at most 8
+
+	// what the last reset cleared, so it can be taken back (POST /reset/undo)
+	cleared *stats
 }
 
 type stats struct {
@@ -119,10 +122,30 @@ func main() {
 	}))
 	mux.Handle("POST /reset", xbin.RoleFunc("writer", func(w http.ResponseWriter, r *http.Request) {
 		c.mu.Lock()
+		if c.count != 0 || len(c.history) > 0 {
+			c.cleared = &stats{Count: c.count, History: c.history}
+		}
 		c.count, c.history = 0, nil
 		c.mu.Unlock()
 		changed(r, "count")
 		fmt.Fprintln(w, `{"count":0}`)
+	}))
+	// the way back from a reset: what was counted since goes on top of it
+	mux.Handle("POST /reset/undo", xbin.RoleFunc("writer", func(w http.ResponseWriter, r *http.Request) {
+		c.mu.Lock()
+		if b := c.cleared; b != nil {
+			for i := range c.history {
+				c.history[i].Count += b.Count
+			}
+			c.count += b.Count
+			c.history = append(c.history, b.History...)
+			c.history = c.history[:min(len(c.history), 8)]
+			c.cleared = nil
+		}
+		n := c.count
+		c.mu.Unlock()
+		changed(r, "count")
+		fmt.Fprintf(w, `{"count":%d}`+"\n", n)
 	}))
 
 	xbin.Serve(mux)

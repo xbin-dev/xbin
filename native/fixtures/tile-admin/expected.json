@@ -1,0 +1,63 @@
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"split","p":{"detail":false},"e":["close"],"c":[
+    {"k":"r.0.0","t":"screen","p":{"title":"Workspace","style":"list","refreshable":true,"searchPlaceholder":"Search waiting"},"e":["refresh","search"],"c":[
+      {"k":"r.0.0.0","t":"toolbar","c":[
+        {"k":"r.0.0.0.0","t":"menu","p":{"icon":"ellipsis","label":"More"},"c":[
+          {"k":"r.0.0.0.0.1","t":"button","p":{"icon":"external","action":{"web":""},"label":"The whole console"}},
+          {"k":"r.0.0.0.0.2","t":"menu","p":{"label":"Open in the console"},"c":[
+            {"k":"r.0.0.0.0.2.0.0","t":"button","p":{"action":{"web":"#deleted"},"label":"Deleted tiles"}},
+            {"k":"r.0.0.0.0.2.0.1","t":"button","p":{"action":{"web":"#backup"},"label":"Backup"}},
+            {"k":"r.0.0.0.0.2.0.2","t":"button","p":{"action":{"web":"#orgs"},"label":"Organisations"}},
+            {"k":"r.0.0.0.0.2.0.3","t":"button","p":{"action":{"web":"#vault"},"label":"Vault"}},
+            {"k":"r.0.0.0.0.2.0.4","t":"button","p":{"action":{"web":"#limits"},"label":"Limits"}},
+            {"k":"r.0.0.0.0.2.0.5","t":"button","p":{"action":{"web":"#nativeapp"},"label":"xbin app"}},
+            {"k":"r.0.0.0.0.2.0.6","t":"button","p":{"action":{"web":"#settings"},"label":"Settings"}}
+          ]}
+        ]}
+      ]},
+      {"k":"r.0.0.1","t":"picker","p":{"style":"chips","value":"now","options":[{"value":"now","label":"Waiting","badge":"5"},{"value":"tiles","label":"Tiles"},{"value":"people","label":"People"},{"value":"updates","label":"Updates","badge":"2"}]},"e":["change"]},
+      {"k":"r.0.0.5","t":"list","p":{"style":"plain"},"c":[
+        {"k":"r.0.0.5.0","t":"section","p":{"title":"Waiting for you"},"c":[
+          {"k":"r.0.0.5.0.0.0:r:chiara:apps/orders","t":"row","p":{"live":"needs","selected":false,"titleLines":1,"subtitleLines":2,"detailPlace":"title","nav":true,"avatar":{"name":"chiara"},"title":"chiara","subtitle":"Wants to change apps/orders","text":"I take over the invoices from Bram next week","detailAt":1789997600000},"e":["tap"],"c":[
+            {"k":"r.0.0.5.0.0.0:r:chiara:apps/orders.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.5.0.0.0:r:chiara:apps/orders.0.0","t":"button","p":{"icon":"check","tone":"ok","label":"Approve"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.5.0.0.0:r:chiara:apps/orders.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.5.0.0.0:r:chiara:apps/orders.1.0","t":"button","p":{"icon":"xmark","label":"Dismiss"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.5.0.0.1:g:apps/email:apps/calendar:reader","t":"row","p":{"live":"needs","selected":false,"titleLines":1,"subtitleLines":2,"detailPlace":"title","nav":true,"icon":"key","title":"apps/email","subtitle":"Read apps/calendar"},"e":["tap"],"c":[
+            {"k":"r.0.0.5.0.0.1:g:apps/email:apps/calendar:reader.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.5.0.0.1:g:apps/email:apps/calendar:reader.0.0","t":"button","p":{"icon":"check","tone":"ok","label":"Approve"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.5.0.0.2:g:apps/orders:xbin:admin","t":"row","p":{"live":"needs","selected":false,"titleLines":1,"subtitleLines":2,"detailPlace":"title","nav":true,"icon":"key","title":"apps/orders","subtitle":"Administer this workspace"},"e":["tap"],"c":[]},
+          {"k":"r.0.0.5.0.0.3:g:apps/email:cap:open-links:writer","t":"row","p":{"live":"needs","selected":false,"titleLines":1,"subtitleLines":2,"detailPlace":"title","nav":true,"icon":"key","title":"apps/email","subtitle":"Open links outside the app"},"e":["tap"],"c":[]}
+        ]},
+        {"k":"r.0.0.5.1","t":"section","p":{"title":"Down"},"c":[
+          {"k":"r.0.0.5.1.0.0:apps/crm","t":"row","p":{"title":"apps/crm","titleLines":1,"selected":false,"subtitle":"Does not start: main.go:41:2: undefined: customer","subtitleLines":2,"icon":"error","tone":"danger","textLines":1,"detailPlace":"title","nav":true},"e":["tap"],"c":[
+            {"k":"r.0.0.5.1.0.0:apps/crm.0","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.5.1.0.0:apps/crm.0.0","t":"button","p":{"icon":"power","label":"Switch off"},"e":["tap"]}
+            ]}
+          ]}
+        ]},
+        {"k":"r.0.0.5.2","t":"section","p":{"title":"Alerts"},"c":[
+          {"k":"r.0.0.5.2.0.0","t":"row","p":{"icon":"warning","tone":"warn","title":"The disk of the workspace is 91% full"},"c":[]},
+          {"k":"r.0.0.5.2.0.1","t":"row","p":{"icon":"info","tone":"muted","title":"No LLM is set up for this workspace: its agents can share one"},"c":[
+            {"k":"r.0.0.5.2.0.1.0","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.5.2.0.1.0.0","t":"button","p":{"icon":"xmark","label":"Dismiss"},"e":["tap"]}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.1","t":"screen","p":{"title":""},"c":[
+      {"k":"r.0.1.0","t":"empty","p":{"icon":"shield","title":"Nothing open"}}
+    ]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":false,"title":"Invite someone","detents":"fit"},"e":["dismiss"],"c":[
+    {"k":"r.1.0","t":"toolbar","c":[
+      {"k":"r.1.0.0","t":"button","p":{"role":"primary","busy":false,"disabled":true,"label":"Invite"},"e":["tap"]}
+    ]}
+  ]}
+]}}

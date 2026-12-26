@@ -1,23 +1,84 @@
 {
-  "about": "examples/email's card while its grant to read apps/calendar waits for the owner (4 × 4): the warning group says who approves it and where; the password set",
-  "self": "apps/email",
-  "card": "4x4",
-  "routes": {
-    "GET /api/apps/email/card": {
-      "json": {
-        "imap": {
-          "configured": true
+ "about": "the same card while its grant on apps/calendar waits for the owner's approval",
+ "self": "apps/email",
+ "card": "4x4",
+ "routes": {
+  "GET /api/apps/email/card": {
+   "json": {
+    "imap": {
+     "configured": false
+    },
+    "calendar": {
+     "state": "refused",
+     "status": 403,
+     "error": "no grant",
+     "day": "",
+     "events": []
+    },
+    "mail": {
+     "unread": 2,
+     "latest": [
+      {
+       "id": "m1",
+       "box": "inbox",
+       "from": {
+        "name": "Ada Okafor",
+        "email": "ada@harbourworks.example"
+       },
+       "to": [
+        {
+         "name": "Nora Lind",
+         "email": "nora@fieldnotes.example"
         },
-        "calendar": {
-          "state": "refused",
-          "status": 403,
-          "error": "apps/email has no grant on apps/calendar",
-          "events": []
+        {
+         "name": "Chiara Conti",
+         "email": "chiara@conti-studio.example"
         }
+       ],
+       "at": 1789999280000,
+       "unread": true,
+       "subject": "Slipway drawings, last changes",
+       "preview": "Hi Nora, The surveyor was here this morning. Two things changed: the north rail moves 40 cm inland, and the winch house gets a second door. Could you send the final drawings by Friday? If it is easier"
       },
-      "headers": {
-        "ETag": "\"c3\""
+      {
+       "id": "m2",
+       "box": "inbox",
+       "from": {
+        "name": "Elena Marsh",
+        "email": "elena.marsh@accounts.example"
+       },
+       "to": [
+        {
+         "name": "Nora Lind",
+         "email": "nora@fieldnotes.example"
+        }
+       ],
+       "at": 1789997180000,
+       "unread": true,
+       "subject": "Invoice 2041 is due on Monday",
+       "preview": "Hello Nora, A friendly reminder: invoice 2041 over EUR 3,480.00 is due on Monday. Elena Marsh"
+      },
+      {
+       "id": "m3",
+       "box": "inbox",
+       "from": {
+        "name": "Harbour Works",
+        "email": "news@harbourworks.example"
+       },
+       "to": [
+        {
+         "name": "Nora Lind",
+         "email": "nora@fieldnotes.example"
+        }
+       ],
+       "at": 1789989200000,
+       "unread": false,
+       "subject": "Harbour Works, winter letter",
+       "preview": "Dear friends, the new slipway opened on the third of December, two weeks early. Forty boats have been lifted since."
       }
+     ]
     }
+   }
   }
+ }
 }
