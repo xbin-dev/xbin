@@ -24,7 +24,16 @@ const turn = (live) => {
   if (!live) m.push(msg(9, 'assistant', 'Three orders are late:\n\n- **17**, Acme, by nine days\n- **21**, Globex, by four\n- **30**, Initech, by two\n\nThe agent of **Orders** is on the first: it found that the export stopped on Tuesday.'));
   return { messages: m };
 };
+// two turns summarised as the person asked, in the second the last answer came; then what became of a request
+const T1 = Math.floor(Date.now() / 1000) - 600, m = (id, role, content, x = {}) => ({ id, seq: id, runId: 1, role, content, created: T1 + id, ...x });
+const look = (id, x) => [m(id, 'assistant', '', { toolCalls: [call('k' + id, 'workspace_map', {})], ...x }), m(id + 1, 'tool', '3 tiles', { toolCallId: 'k' + id, name: 'workspace_map', ...x })];
+const past = { compacted: true };
+const summarised = { messages: [m(1, 'user', 'What tiles do I have?', past), ...look(2, past), m(4, 'assistant', 'You have 43 tiles connected in this session, among them Orders and Invoices.', past), m(5, 'user', 'And which of them keeps the orders?'), ...look(6),
+  m(8, 'assistant', 'Orders does, in Sales.'), m(20, 'user', 'Set the note in Note to "allowed once"'), m(21, 'assistant', 'I have asked to set the note. Nothing has changed yet.'),
+  m(30, 'user', '[workspace updates — 15:25 — xbin and tile agents reporting, not your person]\nrequest 1: approved, and it ran'), m(31, 'assistant', 'Done — you approved it, and it ran.')],
+  steps: [{ id: 5, runId: 1, seq: 4, kind: 'compaction', detail: JSON.stringify({ messages: 4, reason: 'asked' }), created: T1 + 8 }], summaries: [{ step: 5, id: 1, uptoSeq: 4, messages: 4, at: T1 + 8, text: 'They asked what tiles there are.' }] };
 const SCENES = {
+  summarised: [seedOf({ cards: { 1: none }, views: { 1: summarised } }), []],
   talking: [talking(), []],
   done: [seedOf({ cards: { 1: none }, views: { 1: turn(false) } }), []],
   live: [seedOf({ cards: { 1: none }, views: { 1: { ...turn(true), run: { id: 1, status: 'running' } } } }), []],

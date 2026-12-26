@@ -659,13 +659,24 @@ final class XbinWorkspaceAgentTests: XCTestCase {
                 e.wsToggleSheetDetent()
                 XCTAssertTrue(e.until(10) { e.wsClose.frame.minY > window.height * 0.3 }, "the sheet at medium: its close at \(e.wsClose.frame)")
                 shot("sheet-medium")
-                // the tile behind stays usable
-                let before = try await server.counter()
-                // (the screen under the tile's panel has the counter's card, with a +1 of its own: the one in front)
-                let plus = e.firstHittable(e.app.buttons.matching(NSPredicate(format: "label == %@", "+1")), timeout: 10)
-                XCTAssertNotNil(plus, "the counter's +1 can be tapped behind the sheet at medium")
-                plus?.tap()
-                await e.eventually("the counter behind the sheet took the tap", timeout: 15) { try await server.counter() == before + 1 }
+                // the tile behind stays usable, where it is seen: its ⋯ above the sheet, and what is in it (the counter's
+                // +1 stands in its bar at the foot, under the sheet: no finger reaches it, whatever XCUITest calls hittable)
+                _ = try await server.send("POST", "/api/apps/counter/count")
+                let count = try await server.counter()
+                let shown = NSPredicate(format: "label == %@ OR (label BEGINSWITH %@ AND label ENDSWITH %@)", "Count, \(count)", "Count", ", \(count)")
+                e.expect(e.app.descendants(matching: .any).matching(shown).firstMatch, 20, "the tile goes on behind the sheet: \(count)")
+                let above = e.wsClose.frame.minY
+                let mores = e.app.buttons.matching(NSPredicate(format: "label == 'More'"))
+                var more: XCUIElement?
+                XCTAssertTrue(e.until(10) {
+                    more = mores.allElementsBoundByIndex.first { $0.exists && $0.isHittable && $0.frame.maxY < above }
+                    return more != nil
+                }, "the counter's ⋯ is seen above the sheet at medium")
+                more?.tap()
+                let reset = e.app.buttons["Reset"]
+                e.expect(reset, 10, "its menu, over the agent's sheet")
+                reset.tap()
+                await e.eventually("the counter behind the sheet took the tap", timeout: 15) { try await server.counter() == 0 }
                 e.wsToggleSheetDetent()
             }
 
