@@ -93,7 +93,7 @@ function classesTpl(s) {
   load(s, async () => { app.setClasses(await actions.classes()); s.state = app.classes; });
   app.harness.ensure(); // the coding agents' names (a class's checklist)
   const st = s.state;
-  if (!st) return html`<screen title="Classes" style="list">${errTpl(s)}<section><progress label="Loading…"/></section></screen>`;
+  if (!st) return html`<screen title="Classes" style="list">${errTpl(s)}<section><skeleton kind="row"/><skeleton kind="row"/><skeleton kind="row"/></section></screen>`;
   // PUT /classes replaces the whole set: it is read again right before each change, so another window's stay
   const save = (plan) => act(s, async () => { s.state = await app.saveClasses(plan(C.listOf(await actions.classes())).body); });
   return html`<screen title="Classes" style="list">
@@ -108,7 +108,7 @@ function classesTpl(s) {
       ${repeat(C.editorRows(st), (r) => r.id, (r) => html`<row title=${r.name} subtitle=${r.toolsets} subtitleLines=${lines()} detail=${r.tags.join(', ') || nothing}
           icon=${r.nativeIcon} tone=${r.mixed ? 'warn' : nothing} nav
           @tap=${() => push({ kind: 'classForm', form: C.formOf(st.classes.find((c) => c.id === r.id)) })}>
-        ${r.del ? html`<actions><button icon=${r.del.label === 'Delete' ? 'trash' : 'refresh'} role="destructive"
+        ${r.del ? html`<actions menu="press"><button icon=${r.del.label === 'Delete' ? 'trash' : 'refresh'} role="destructive"
           confirm=${{ title: r.del.confirm, label: r.del.label, destructive: true }}
           @tap=${save((now) => C.removePlan(now, r.id))}>${r.del.label}</button></actions>` : nothing}
       </row>`)}

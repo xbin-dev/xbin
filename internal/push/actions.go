@@ -45,6 +45,7 @@ type notifyAction struct {
 	Label       string             `json:"label"`
 	Icon        string             `json:"icon"`
 	Destructive bool               `json:"destructive"`
+	Unlock      bool               `json:"unlock"`
 	Input       *inbox.ActionInput `json:"input"`
 	Open        *string            `json:"open"`
 	Call        *struct {
@@ -70,7 +71,7 @@ func parseActions(in []notifyAction, tile string, tiles func() []string) (out []
 	known, bodies, inputs := tiles(), 0, 0
 	for i, a := range in {
 		at := fmt.Sprintf("actions[%d]", i)
-		b := inbox.Button{Action: inbox.Action{ID: a.ID, Icon: a.Icon, Destructive: a.Destructive}}
+		b := inbox.Button{Action: inbox.Action{ID: a.ID, Icon: a.Icon, Destructive: a.Destructive, Unlock: a.Unlock}}
 		var ok bool
 		switch {
 		case !actionIDRe.MatchString(a.ID):

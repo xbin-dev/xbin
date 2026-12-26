@@ -192,9 +192,9 @@ const SCENES = {
   failed: [{ hash: 'c=4' }, []],
   'view-only': [{ hash: 'c=5' }, []],
   menu: [{ hash: 'c=1' }, []], // the menu is an overlay; the tree is the chat
-  'new-chat': [{}, [tap({ t: 'button', p: { label: 'New chat' } }), tap({ t: 'button', p: { label: 'New chat with options…' } })]],
+  'new-chat': [{}, [tap({ t: 'button', p: { label: 'New chat' } }), tap({ t: 'button', p: { icon: 'sliders' } })]],
   share: [{ hash: 'c=1' }, [tap({ t: 'button', p: { label: 'Share' } })]],
-  'share-readonly': [{ hash: 'c=5' }, [tap({ t: 'button', p: { label: 'Shared' } })]],
+  'share-readonly': [{ hash: 'c=5' }, [tap({ t: 'button', p: { label: 'People' } })]],
   automations: [{ hash: 'auto' }, []],
   'auto-schedule': [{ hash: 'auto=schedule:3' }, []],
   'auto-trigger-form': [{ hash: 'auto=trigger:6' }, [tap({ t: 'button', p: { label: 'Edit' } }),
@@ -207,7 +207,7 @@ const SCENES = {
   render: [{ hash: 'c=1' }, [tap({ t: 'button', p: { label: 'Files (2)' } }), tap({ t: 'button', p: { label: 'Render' } })]],
   tree: [{ hash: 'c=1' }, [tap({ t: 'button', p: { label: 'Workflow tree' } })]],
   settings: [{}, [tap({ t: 'button', p: { label: 'Settings' } }), tap({ t: 'row', p: { title: 'Config' } })]],
-  'sandbox-home': [{}, [tap({ t: 'button', p: { label: 'New chat' } }), { event: [{ t: 'picker', p: { label: 'Class' } }, 'change', { value: 'coding' }] }]],
+  'sandbox-home': [{}, [tap({ t: 'button', p: { label: 'New chat' } }), tap({ t: 'button', p: { icon: 'sliders' } }), { event: [{ t: 'picker', p: { label: 'Class' } }, 'change', { value: 'coding' }] }, tap({ t: 'button', p: { label: 'Done' } })]],
   'sandbox-chat': [{ hash: 'c=8' }, [{ event: [{ t: 'toolcard', p: { title: 'Run the tests' } }, 'toggle', { open: true }] }]],
   sandbox: [{ hash: 'c=8' }, [tap({ t: 'button', p: { label: 'Sandbox: api' } })]],
   sandboxes: [{ hash: 'c=8' }, [{ event: [{ t: 'picker', p: { label: 'Sandbox' } }, 'change', { value: '+manage' }] }]],
@@ -218,7 +218,7 @@ const SCENES = {
     tap({ t: 'button', p: { label: 'New shell' } })], TTY],
   ports: [{ hash: 'c=8' }, [tap({ t: 'button', p: { label: 'Sandbox: api' } }), tap({ t: 'row', p: { title: 'Ports' } }), { wait: 50 }], PORTS],
   'partition-publish': [{}, [tap({ t: 'button', p: { label: 'Share a copy…' } })], PART],
-  'partition-share': [{ hash: 'c=5' }, [{ wait: 50 }, tap({ t: 'button', p: { label: 'Shared' } }), { wait: 50 }], PART],
+  'partition-share': [{ hash: 'c=5' }, [{ wait: 50 }, tap({ t: 'button', p: { label: 'People' } }), { wait: 50 }], PART],
   'jump-latest': [{ hash: 'c=1' }, [{ wait: 100 }, { event: [{ t: 'transcript', p: { follow: true } }, 'edge', { edge: 'end', at: false }] },
     live(40, 'Acme answered: €12/seat.'), live(41, 'Globex answered: €14/seat, but 24/7 support.'), live(42, 'Comparing the two now.')]],
   'child-card': [{ hash: 'c=25' }, [{ event: [{ t: 'toolcard', p: { title: 'Split the router' } }, 'toggle', { open: true }] }, { wait: 50 }], KIDS],
@@ -251,7 +251,7 @@ const SCENES = {
     'chats-halted': [{}, [{ wait: 200 }], FULLSEED({ halted: true })],
     'start': [{ hash: 'new' }, [{ wait: 200 }], FULLSEED({ agents: true })],
     'start-first': [{ hash: 'new' }, [{ wait: 200 }], () => ({ me: ME, runs: [], views: {}, needs: [], models: { data: [], providers: [] } })],
-    'start-options': [{ hash: 'new' }, [{ wait: 200 }, tap({ t: 'button', p: { spoken: 'Options' } })], FULLSEED()],
+    'start-options': [{ hash: 'new' }, [{ wait: 200 }, tap({ t: 'button', p: { icon: 'sliders' } })], FULLSEED()],
     'place-agents': [{}, [{ wait: 200 }, place('agents'), { wait: 200 }], KIDS],
   });
 }

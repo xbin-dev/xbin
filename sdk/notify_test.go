@@ -129,7 +129,7 @@ func TestNotifyInboxFieldsAndResolve(t *testing.T) {
 		t.Fatalf("result: %+v %v", res, err)
 	}
 	if err := NotifyUserWith(ctx, UserNotification{User: "alice", Title: "Mail", Actions: []NotificationAction{
-		{ID: "archive", Label: "Archive", Icon: "archive", Path: "archive", Body: map[string]string{"id": "m-1"}},
+		{ID: "archive", Label: "Archive", Icon: "archive", Unlock: true, Path: "archive", Body: map[string]string{"id": "m-1"}},
 		{ID: "reply", Label: "Reply…", Input: &NotificationInput{Placeholder: "Your words", Button: "Send"}, Path: "/reply?id=m-1"},
 		{ID: "delete", Label: "Delete", Destructive: true, Method: "DELETE", Path: "mail/m-1"},
 		{ID: "see", Label: "See it", Open: "#m-1"}}}); err != nil {
@@ -153,7 +153,7 @@ func TestNotifyInboxFieldsAndResolve(t *testing.T) {
 		// today's bytes, exactly
 		`/api/xbin/notify {"body":"Deploy?","collapseId":"","kind":"","link":"#a/17","title":"Approval needed","user":"alice"}`,
 		`/api/xbin/notify {"body":"","collapseId":"needs:42","expires":1797427200,"group":{"key":"c=42","title":"Plan"},"kind":"","level":"important","link":"","needs":true,"title":"t","user":"alice"}`,
-		`/api/xbin/notify {"actions":[{"call":{"body":{"id":"m-1"},"path":"archive"},"icon":"archive","id":"archive","label":"Archive"},` +
+		`/api/xbin/notify {"actions":[{"call":{"body":{"id":"m-1"},"path":"archive"},"icon":"archive","id":"archive","label":"Archive","unlock":true},` +
 			`{"call":{"path":"/reply?id=m-1"},"id":"reply","input":{"placeholder":"Your words","button":"Send"},"label":"Reply…"},` +
 			`{"call":{"method":"DELETE","path":"mail/m-1"},"destructive":true,"id":"delete","label":"Delete"},{"id":"see","label":"See it","open":"#m-1"}],` +
 			`"body":"","collapseId":"","kind":"","link":"","title":"Mail","user":"alice"}`,

@@ -19,7 +19,7 @@ const mineOf = (r) => !!(r.mine || r.owner === '' || r.access === 'system');
 
 export class ConvList {
   /**
-   * @param {object} on  {change(), epoch() → the unread floor (GET /me)}
+   * @param {object} on  {change(), epoch() → the unread floor (GET /me), counts: ask what each filter holds (the app's list)}
    */
   constructor(on) {
     this.on = on;
@@ -56,6 +56,7 @@ export class ConvList {
     const p = new URLSearchParams({ scope: this.scope, ...extra });
     if (this.archived) p.set('archived', '1');
     if (this.filter) p.set('filter', this.filter);
+    if (this.on.counts && !p.has('cursor')) p.set('counts', '1');
     return p.toString();
   }
 
@@ -99,14 +100,16 @@ export class ConvList {
 
   // count: rows the counts already hold (as read) — tally() goes by how they and the rows that came differ now.
   count(rows, by) {
-    for (const k of Object.keys(TALLY)) this.seen[k] = (this.seen[k] || 0) + by * rows.filter((r) => mineOf(r) && TALLY[k](r)).length;
+    for (const k of Object.keys(TALLY)) this.seen[k] = (this.seen[k] || 0) + by * rows.filter((r) => this.counted(r) && TALLY[k](r)).length;
   }
+  // counted: is a row among what the counts are over (all of Mine)? A row of that view is, whoever's it is.
+  counted(r) { return !r.archivedAt && (this.scope === 'mine' || mineOf(r)); }
 
   /** tally(): how many of yours are unread and at work now, how many are shared and archived — as the backend counted
    * them, and what has changed since in the rows held here. */
   tally() {
     const c = this.counts || {};
-    const rows = [...this.pinned, ...this.items, ...this.held].filter((r) => mineOf(r) && !r.archivedAt);
+    const rows = [...this.pinned, ...this.items, ...this.held].filter((r) => this.counted(r));
     const out = { shared: c.shared || 0, archived: c.archived || 0 };
     for (const k of Object.keys(TALLY)) out[k] = Math.max(0, (c[k] || 0) - (this.seen[k] || 0) + rows.filter(TALLY[k]).length);
     return out;
@@ -167,6 +170,14 @@ export class ConvList {
     this.counts = k.counts || null;
     this.seen = {};
     this.count([...this.pinned, ...this.items], 1);
+    this.changed();
+    return true;
+  }
+
+  // drop: what keep() put there goes, unless it has been read since.
+  drop() {
+    if (this.loaded) return false;
+    this.pinned = []; this.items = []; this.counts = null; this.seen = {};
     this.changed();
     return true;
   }
@@ -347,6 +358,7 @@ export class ConvList {
       put(r, { ...(body.archived != null ? { archivedAt: body.archived ? now : 0 } : {}), ...(body.pinned != null ? { pinnedAt: body.pinned ? now : 0 } : {}),
         ...(body.unread != null ? { readMs: body.unread ? (r.activityMs || 1) - 1 : now } : {}) });
     }
+    if (this.counts && body.archived != null) this.counts.archived = Math.max(0, (this.counts.archived || 0) + (body.archived ? 1 : -1) * rows.length);
     this.changed();
     let failed = null;
     const todo = rows.map((r, i) => [r, was[i]]);
@@ -369,6 +381,7 @@ export class ConvList {
     const cur = this.find(w.id);
     const row = Object.assign(cur || {}, r);
     this.fix(row);
+    if (this.counts && body.archived != null) this.counts.archived = Math.max(0, (this.counts.archived || 0) + (body.archived ? -1 : 1));
     if (cur || this.fits(row)) this.reshelve(row);
     this.changed();
   }

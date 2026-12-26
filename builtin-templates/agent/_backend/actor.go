@@ -343,6 +343,7 @@ func (e *Engine) startTurn(run *Run, wakes []*InboxRow) bool {
 			settled_at=0, outcome='', cancel_req=0, updated=? WHERE id=?`, statusRunning, e.unix(), e.unix(), run.ID); err != nil {
 			return err
 		}
+		turnBegan(t, run.ID)
 		e.emitRun(t, run.ID)
 		coordTurnMoved(t, run) // a coordinator's turn began: its project's page hears (project_goal.go)
 		return nil
@@ -851,6 +852,9 @@ func (e *Engine) recordAssistant(ts *turnState, reply LLMReply, calls []toolCall
 		traceJournal(call, reply, m.ID) // cached tokens, the call's trace and the message it became (trace_capture.go)
 		t.journal(run.ID, "llm_call", call)
 		e.emitRun(t, run.ID)
+		if run.ParentID != 0 && len(calls) > 0 {
+			e.rowSoon(t, ts.root) // what the conversation is at is this now
+		}
 		return nil
 	})
 	return err == nil

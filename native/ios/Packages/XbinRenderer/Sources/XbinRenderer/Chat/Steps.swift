@@ -157,7 +157,7 @@ private struct StepsLine: View {
         }
         .buttonStyle(LineButtonStyle())
         .accessibilityElement(children: .combine)
-        .accessibilityValue(node.children.isEmpty ? "" : open ? "expanded" : "collapsed")
+        .accessibilityValue(LineChevron.words(opens: !node.children.isEmpty, open: open))
         .accessibilityIdentifier("steps")
         .onChange(of: Rest(wanted: wanted, idle: true), initial: true) { _, now in
             if now.wanted > (room ?? 0) || open { room = now.wanted }
@@ -358,6 +358,9 @@ private struct StepTone: View {
 private struct LineChevron: View {
     let open: Bool
 
+    /// The same, read out with the line.
+    static func words(opens: Bool, open: Bool) -> String { opens ? (open ? "expanded" : "collapsed") : "" }
+
     var body: some View {
         Image(systemName: XbinIcons.UI.chevronForward)
             .font(.caption2.weight(.semibold))
@@ -385,51 +388,39 @@ private struct ToolLine: View {
     @ScaledMetric(relativeTo: .subheadline) private var height = StepMetrics.line
 
     var body: some View {
-        let p = node.props
-        let open = TranscriptRows.isOpen(node), opens = !node.children.isEmpty
-        let card = ChatToolCard(id: node.key, props: p)
+        let open = TranscriptRows.isOpen(node)
+        let card = ChatToolCard(id: node.key, props: node.props)
         let mark = LiveMark(prop: card.live)
-        let goes = cx?.action(node, "open")
+        let goes: (@MainActor () -> Void)? = cx?.action(node, "open")
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
-                Button(action: opens ? toggle(open) : goes ?? {}) {
-                    HStack(spacing: 8) {
-                        StepFace(line: face(p), muted: card.muted && mark != .needs, strong: open || mark == .needs)
-                        if opens { LineChevron(open: open) }
-                    }
-                    .frame(minHeight: height)
-                    .contentShape(Rectangle().inset(by: -StepMetrics.reach))
-                }
-                .buttonStyle(LineButtonStyle())
-                .disabled(!opens && goes == nil)
-                .accessibilityElement(children: .combine)
-                .accessibilityValue(opens ? (open ? "expanded" : "collapsed") : "")
-                .accessibilityIdentifier("tool-line")
-                if let goes, opens {
-                    Button(action: goes) {
-                        Image(systemName: XbinIcons.symbol("external") ?? "arrow.up.right.square")
-                            .font(.footnote)
-                            .foregroundStyle(XbinColor.accentText)
-                            .frame(width: 36, height: height, alignment: .trailing)
-                            .contentShape(Rectangle().inset(by: -StepMetrics.reach))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Open")
-                    .accessibilityIdentifier("toolcard-open")
-                }
+                line(card, open: open, mark: mark, goes: goes)
+                if let goes, !node.children.isEmpty { ToolLineGoes(height: height, action: goes) }
             }
             .overlay(alignment: .leading) {
                 if let mark { MarginMark(mark: mark).offset(x: -CGFloat(TranscriptRows.indent)).transition(.opacity) }
             }
-            if open, !card.chips.isEmpty {
-                FlowLayout(spacing: 4) {
-                    ForEach(Array(card.chips.enumerated()), id: \.offset) { Pill(text: $0.element.text, tone: $0.element.tone, small: true) }
-                }
-                .padding(.leading, CGFloat(TranscriptRows.indent))
-                .padding(.vertical, 2)
-                .background(alignment: .leading) { StepGuides(depth: 1) }
-            }
+            if open, !card.chips.isEmpty { ToolLineChips(chips: card.chips) }
         }
+    }
+
+    private func line(_ card: ChatToolCard, open: Bool, mark: LiveMark?, goes: (@MainActor () -> Void)?) -> some View {
+        let opens = !node.children.isEmpty
+        let nothing: @MainActor () -> Void = {}
+        let act: @MainActor () -> Void = opens ? toggle(open) : goes ?? nothing
+        return Button(action: act) {
+            HStack(spacing: 8) {
+                StepFace(line: face(node.props), muted: card.muted && mark != .needs, strong: open || mark == .needs)
+                if opens { LineChevron(open: open) }
+            }
+            .frame(minHeight: height)
+            .contentShape(Rectangle().inset(by: -StepMetrics.reach))
+        }
+        .buttonStyle(LineButtonStyle())
+        .disabled(!opens && goes == nil)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(LineChevron.words(opens: opens, open: open))
+        .accessibilityIdentifier("tool-line")
     }
 
     /// (its chips show once it is open: only `detail` stands at its end)
@@ -444,6 +435,39 @@ private struct ToolLine: View {
         let change: @MainActor () -> Void = { context?.emit(n, "toggle", ["open": .bool(!open)]) }
         guard let hold else { return change }
         return { hold.fold(still: still, change) }
+    }
+}
+
+/// ↗ at a tool line's end: goes to what it stands for (a sub-agent).
+private struct ToolLineGoes: View {
+    let height: CGFloat
+    let action: @MainActor () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: XbinIcons.symbol("external") ?? "arrow.up.right.square")
+                .font(.footnote)
+                .foregroundStyle(XbinColor.accentText)
+                .frame(width: 36, height: height, alignment: .trailing)
+                .contentShape(Rectangle().inset(by: -StepMetrics.reach))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Open")
+        .accessibilityIdentifier("toolcard-open")
+    }
+}
+
+/// An open tool line's chips, over what came of it.
+private struct ToolLineChips: View {
+    let chips: [ChatChip]
+
+    var body: some View {
+        FlowLayout(spacing: 4) {
+            ForEach(Array(chips.enumerated()), id: \.offset) { _, chip in Pill(text: chip.text, tone: chip.tone, small: true) }
+        }
+        .padding(.leading, CGFloat(TranscriptRows.indent))
+        .padding(.vertical, 2)
+        .background(alignment: .leading) { StepGuides(depth: 1) }
     }
 }
 
@@ -471,7 +495,7 @@ private struct ThinkingLine: View {
             .buttonStyle(LineButtonStyle())
             .disabled(!opens)
             .accessibilityElement(children: .combine)
-            .accessibilityValue(opens ? (open ? "expanded" : "collapsed") : "")
+            .accessibilityValue(LineChevron.words(opens: opens, open: open))
             if open {
                 Text(verbatim: thought.text)
                     .font(.subheadline)

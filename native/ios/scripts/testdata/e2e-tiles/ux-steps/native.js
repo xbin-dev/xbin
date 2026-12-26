@@ -2,16 +2,16 @@
 // D425): four tabs in a bar, each a stack of its own; a deep link picks its
 // tab and pushes; a restart comes back to both. `#split` puts a list and its
 // detail side by side in the first tab.
-import { html, render, repeat, nothing } from '/vendor/xb-native.js';
+import { html, render, repeat, nothing, native } from '/vendor/xb-native.js';
 import { conversation, openRoom } from './room.js';
 
 const TABS = [['chats', 'Chats', 'chat'], ['projects', 'Projects', 'folder'], ['automations', 'Automations', 'clock'], ['agents', 'Agents', 'terminal']];
-const kept = xbin.native.state ?? {};
+const kept = native.state ?? {};
 let tab = kept.tab ?? 'chats';
 let stacks = { chats: [], projects: [], automations: [], agents: [], ...(kept.stacks ?? {}) };
 let split = false, waiting = 2, more = 0;
 
-const save = () => xbin.native.saveState({ tab, stacks });
+const save = () => native.saveState({ tab, stacks });
 const go = (name, stack) => { tab = name; stacks = { ...stacks, [name]: stack }; if (name === 'chats' && stack[0]) openRoom(stack[0], paint); save(); paint(); };
 const push = (id) => go(tab, [...stacks[tab], id]);
 

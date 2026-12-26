@@ -116,7 +116,7 @@ export function STUB(seed) {
       if (q.get('scope') === 'team') rows = rows.filter((r) => !r.mine && r.visibility === 'team');
       if (q.get('scope') === 'shared') rows = rows.filter((r) => r.visibility === 'team' || (r.members || 0) > 0);
       rows.sort((a, b) => b.activityMs - a.activityMs || b.id - a.id);
-      return json({ pinned: rows.filter((r) => r.pinnedAt), items: rows.filter((r) => !r.pinnedAt), next: '', counts });
+      return json({ pinned: rows.filter((r) => r.pinnedAt), items: rows.filter((r) => !r.pinnedAt), next: '', ...(q.get('counts') ? { counts } : {}) });
     }],
     ['GET', /\/asks\/recent$/, () => json({ asks: seed.asked || [] })],
     ['PATCH', /\/runs\/(\d+)$/, (m, o) => {
@@ -138,6 +138,7 @@ export function STUB(seed) {
       return json({ access: 'owner', mine: true, origin: 'chat', activityMs: r.id * 1000, ...r });
     }],
     ['POST', /\/runs\/(\d+)\/read$/, () => json({ readMs: Date.now() })],
+    ['POST', /\/runs\/(\d+)\/unfinished\/(dismiss|continue)$/, () => json({ ok: 'true' })],
     // the bound providers' models (seed.models: GET /models' answer; D249's effort on them)
     ['GET', /\/models$/, () => json(seed.models || { object: 'list', data: [], providers: [] })],
     ['GET', /\/needs$/, () => json({ items: seed.needs || [] })],

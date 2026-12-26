@@ -55,7 +55,7 @@ import { settingsAt, closeSettings, settle } from './settings.js';
 import { autoScreens } from './auto.js';
 import * as nav from './nav.js';
 import { places, keptPlaces } from './places.js';
-import { wideNow } from './caps.js';
+import { wideNow, modern } from './caps.js';
 import './harness-all.js'; // the coding harnesses' modules (their hooks on ctx.ext, native/ext.js)
 import './project-all.js'; // Projects' modules (native/project-all.js)
 
@@ -80,7 +80,7 @@ function save() {
   try { native.saveState(st); } catch { /* no app */ }
 }
 
-const app = createApp({ deltas: true, ...VIEW_PAGE, route, visible, frame: nextFrame });
+const app = createApp({ deltas: true, ...VIEW_PAGE, counts: modern(), route, visible, frame: nextFrame });
 ctx.app = app;
 app.sbx.tty = RELAY; // terminals through the tile's own relay (native/terminal.js: the app's terminal dials only the tile's routes)
 

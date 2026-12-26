@@ -1,0 +1,13 @@
+{
+  "about": "the same kind of conversation in an app from before `steps` (`caps`): the tile asks `supports('steps')` and shows its framed cards, the soft props are left out, nothing is `unsupported`",
+  "self": "apps/agent",
+  "now": "2026-12-26T09:41:14Z",
+  "caps": {"v": 1, "renderer": "swiftui", "app": "2.5 (202612260647)", "prims": {"fragment": 1, "nav": 1, "screen": 4, "toolbar": 3, "section": 3, "stack": 2, "list": 3, "separator": 1, "row": 5, "actions": 3, "disclosure": 1, "tabs": 1, "tab": 1, "sheet": 3, "split": 3, "pager": 1, "spacer": 1, "divider": 1, "text": 2, "markdown": 2, "edits": 1, "image": 2, "files": 1, "player": 1, "map": 1, "icon": 1, "badge": 1, "notice": 2, "progress": 1, "chart": 1, "code": 1, "empty": 2, "button": 6, "toggle": 3, "field": 3, "tokenfield": 1, "picker": 4, "menu": 3, "transcript": 4, "message": 4, "thinking": 2, "toolcard": 2, "approval": 1, "question": 2, "plan": 2, "diff": 1, "activity": 1, "step": 1, "composer": 4, "card": 2, "connection": 1, "request": 3, "session": 2, "grid": 1, "group": 1, "stat": 2, "kv": 1, "agenda": 1, "meter": 2, "time": 3, "avatar": 1, "stepper": 1, "slider": 1, "skeleton": 1, "terminal": 1, "canvas": 3}, "features": ["chart.area", "markdown.tables", "widget"]},
+  "routes": {
+    "/api/apps/agent/turn": {"json": {"ask": "Which disk fills up first?", "took": "8 s", "answer": "The log volume, in about nine days at this rate.", "steps": [
+      {"id": "s1", "icon": "terminal", "title": "df -h", "took": "12 lines", "state": "ok"},
+      {"id": "s2", "icon": "file", "title": "Read /etc/logrotate.conf", "took": "31 lines", "state": "ok"}
+    ]}}
+  },
+  "interactions": []
+}
