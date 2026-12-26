@@ -865,7 +865,13 @@ once.
 - A 2xx takes the notification back on every device. Don't notify about what
   the person just did there.
 - Put the likeliest first: a banner shows few until it is held.
-  `Destructive` and a reply ask for the phone to be unlocked.
+  `Destructive` and a reply ask for the phone to be unlocked; `Unlock` does
+  for whatever else isn't a passer-by's to press.
+- An approval belongs on a button only where the notification says all of
+  what is approved: a short command, a named call with everything it is given.
+  Where it doesn't, leave the button out: a tap opens the tile.
+- Name what the button answers in its body, and answer 409 when that is
+  settled: the person reads "already decided, or has changed since".
 - An act that needs a choice or a look (a date to pick, a person to forward to)
   is an action with `Open`: "#m=42&forward".
 - Resolve the notification yourself (`xbin.ResolveNotification`) when the same
