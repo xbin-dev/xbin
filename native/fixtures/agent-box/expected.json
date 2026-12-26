@@ -1,0 +1,25 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Invoice export","style":"scroll"},"c":[
+  {"k":"r.0","t":"toolbar","c":[
+    {"k":"r.0.0","t":"button","p":{"icon":"ellipsis","label":"More"},"e":["tap"]}
+  ]},
+  {"k":"r.1","t":"transcript","p":{"follow":true},"c":[
+    {"k":"r.1.0.0","t":"message","p":{"role":"user","markdown":false,"text":"Why does the invoice export run twice on Mondays?"}},
+    {"k":"r.1.0.1","t":"message","p":{"role":"assistant","markdown":true,"text":"Two schedules match on a Monday: **the daily one** at 03:00 and **the weekly one** at 03:00 on the first day of the week.\n\nBoth call `export()` with the same range, so the second run writes the same rows again. The file in `finance/exports` is replaced, which is why nobody saw it, but the mail goes out twice.\n\nI would keep the daily schedule and give the weekly one its own report:\n\n1. `export(day)` stays as it is.\n2. `report(week)` reads the seven files that are there.\n3. The Monday mail is sent by the report alone.","tokens":[
+        {"t":"paragraph","c":[{"t":"text","text":"Two schedules match on a Monday: "},{"t":"strong","c":[{"t":"text","text":"the daily one"}]},{"t":"text","text":" at 03:00 and "},{"t":"strong","c":[{"t":"text","text":"the weekly one"}]},{"t":"text","text":" at 03:00 on the first day of the week."}]},
+        {"t":"paragraph","c":[{"t":"text","text":"Both call "},{"t":"codespan","text":"export()"},{"t":"text","text":" with the same range, so the second run writes the same rows again. The file in "},{"t":"codespan","text":"finance/exports"},{"t":"text","text":" is replaced, which is why nobody saw it, but the mail goes out twice."}]},
+        {"t":"paragraph","c":[{"t":"text","text":"I would keep the daily schedule and give the weekly one its own report:"}]},
+        {"t":"list","ordered":true,"loose":false,"items":[{"c":[{"t":"paragraph","c":[{"t":"codespan","text":"export(day)"},{"t":"text","text":" stays as it is."}]}]},{"c":[{"t":"paragraph","c":[{"t":"codespan","text":"report(week)"},{"t":"text","text":" reads the seven files that are there."}]}]},{"c":[{"t":"paragraph","c":[{"t":"text","text":"The Monday mail is sent by the report alone."}]}]}],"start":1}
+      ]}},
+    {"k":"r.1.0.2","t":"message","p":{"role":"user","markdown":false,"text":"Do that."}},
+    {"k":"r.1.0.3","t":"message","p":{"role":"assistant","markdown":true,"text":"Done. The weekly schedule now calls `report(week)`; the test for a Monday passes, and the mail of last Monday, sent again to me only, holds one table instead of two.","tokens":[
+        {"t":"paragraph","c":[{"t":"text","text":"Done. The weekly schedule now calls "},{"t":"codespan","text":"report(week)"},{"t":"text","text":"; the test for a Monday passes, and the mail of last Monday, sent again to me only, holds one table instead of two."}]}
+      ]}},
+    {"k":"r.1.0.4","t":"message","p":{"role":"user","markdown":false,"text":"And tell finance about it"}}
+  ]},
+  {"k":"r.2","t":"composer","p":{"style":"box","dictate":true,"value":"","placeholder":"Follow up","upload":{"method":"PUT","path":"upload?name={name}"}},"e":["input","send"],"c":[
+    {"k":"r.2.0","t":"toolbar","c":[
+      {"k":"r.2.0.0","t":"picker","p":{"label":"Model","value":"maple-4.1","options":[{"value":"maple-4.1","label":"maple-4.1"},{"value":"birch-k3","label":"birch-k3"}]},"e":["change"]},
+      {"k":"r.2.0.1","t":"picker","p":{"label":"Effort","value":"high","options":[{"value":"low","label":"Low"},{"value":"high","label":"High"}]},"e":["change"]}
+    ]}
+  ]}
+]}}

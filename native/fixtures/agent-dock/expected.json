@@ -1,0 +1,18 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Invoice export","subtitle":"Waits for you","style":"scroll"},"c":[
+  {"k":"r.0","t":"transcript","p":{"follow":true},"c":[
+    {"k":"r.0.0","t":"message","p":{"role":"user","text":"Why does the invoice export run twice on Mondays?"}},
+    {"k":"r.0.1","t":"message","p":{"role":"assistant","markdown":true,"text":"Two schedules match on a Monday: **the daily one** at 03:00 and **the weekly one** at 03:00 on the first day of the week.\n\nBoth call `export()` with the same range, so the second run writes the same rows again.","tokens":[
+        {"t":"paragraph","c":[{"t":"text","text":"Two schedules match on a Monday: "},{"t":"strong","c":[{"t":"text","text":"the daily one"}]},{"t":"text","text":" at 03:00 and "},{"t":"strong","c":[{"t":"text","text":"the weekly one"}]},{"t":"text","text":" at 03:00 on the first day of the week."}]},
+        {"t":"paragraph","c":[{"t":"text","text":"Both call "},{"t":"codespan","text":"export()"},{"t":"text","text":" with the same range, so the second run writes the same rows again."}]}
+      ]}},
+    {"k":"r.0.2","t":"message","p":{"role":"user","text":"Fix it, and correct last week."}},
+    {"k":"r.0.3.0","t":"text","p":{"style":"footnote","tone":"muted","text":"You said no: not the whole table"}},
+    {"k":"r.0.4","t":"message","p":{"role":"assistant","markdown":true,"text":"The schedule is changed. To correct last week I rebuild its totals from the exports, which replaces what the ledger has for it.","tokens":[
+        {"t":"paragraph","c":[{"t":"text","text":"The schedule is changed. To correct last week I rebuild its totals from the exports, which replaces what the ledger has for it."}]}
+      ]}}
+  ]},
+  {"k":"r.1","t":"dock","p":{"tone":"warn"},"c":[
+    {"k":"r.1.0","t":"approval","p":{"title":"Run a command","icon":"terminal","text":"Rebuilds the totals of last week from its seven exports and checks them against the bank’s file.","code":"set -euo pipefail\ncd /work/finance\nfor day in 14 15 16 17 18 19 20; do\n  ./bin/export --day \"2026-09-$day\" --out \"exports/2026-09-$day.csv\"\ndone\n./bin/report --week 38 --from exports --out reports/week-38.csv\npsql \"$LEDGER\" <<'SQL'\nbegin;\ndelete from week_totals where week = 38;\n\\copy week_totals from 'reports/week-38.csv' csv header\ncommit;\nSQL\n./bin/check --week 38 --against bank/2026-09.csv","note":"In the sandbox api-dev","feedback":false,"options":[{"id":"yes","label":"Approve","kind":"allow_once"},{"id":"no","label":"Deny","kind":"reject_once"}]},"e":["choose"]}
+  ]},
+  {"k":"r.2","t":"composer","p":{"style":"box","dictate":true,"placeholder":"Or say what to do instead"},"e":["send"]}
+]}}
