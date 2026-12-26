@@ -1,0 +1,64 @@
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"nav","e":["pop"],"c":[
+    {"k":"r.0.0","t":"screen","p":{"title":"Slack","subtitle":"Connected","style":"list","large":true,"refreshable":true,"refreshing":false,"searchPlaceholder":"Person, channel, words"},"e":["refresh","search"],"c":[
+      {"k":"r.0.0.0","t":"toolbar","c":[
+        {"k":"r.0.0.0.1","t":"button","p":{"icon":"plug","label":"Connection"},"e":["tap"]}
+      ]},
+      {"k":"r.0.0.1","t":"picker","p":{"style":"chips","value":"all","options":[{"value":"all","label":"All"},{"value":"failed","label":"Failed","badge":"1","tone":"danger"},{"value":"T1","label":"Harbour Works"},{"value":"T2","label":"Harbour Labs"}]},"e":["change"]},
+      {"k":"r.0.0.2","t":"list","p":{"style":"plain"},"c":[
+        {"k":"r.0.0.2.2:T1|C1","t":"row","p":{"title":"support","titleLines":1,"icon":"hash","detailAt":1798279740000,"detailPlace":"title","subtitle":"Agent: Yes: since 09:40 it waits for a lock the nightly report still holds. I can end the report now, it will run again tonight.","subtitleLines":2,"textLines":1,"badgeTone":"danger","selected":false},"e":["tap"],"c":[
+          {"k":"r.0.0.2.2:T1|C1.1","t":"actions","p":{"menu":"press"},"c":[
+            {"k":"r.0.0.2.2:T1|C1.1.0","t":"button","p":{"icon":"copy","place":"menu","copy":"Yes: since 09:40 it waits for a lock the nightly report still holds. I can end the report now, it will run again tonight.","label":"Copy the last message"}}
+          ]}
+        ]},
+        {"k":"r.0.0.2.2:T1|C2","t":"row","p":{"title":"ops","titleLines":1,"icon":"hash","detailAt":1798272720000,"detailPlace":"title","subtitle":"Not sent: not_in_channel","subtitleLines":2,"text":"Agent: Staging is at 4f1c2e9, all 212 tests passed. Shall I deploy it?","textLines":1,"badgeTone":"danger","tone":"danger","selected":false},"e":["tap"],"c":[
+          {"k":"r.0.0.2.2:T1|C2.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.2.2:T1|C2.0.0","t":"button","p":{"icon":"refresh","tone":"accent","label":"Try again"},"e":["tap"]}
+          ]},
+          {"k":"r.0.0.2.2:T1|C2.1","t":"actions","p":{"menu":"press"},"c":[
+            {"k":"r.0.0.2.2:T1|C2.1.0","t":"button","p":{"icon":"copy","place":"menu","copy":"Staging is at `4f1c2e9`, all 212 tests passed. Shall I deploy it?","label":"Copy the last message"}}
+          ]}
+        ]},
+        {"k":"r.0.0.2.2:T1|D1","t":"row","p":{"title":"Uma Lind","titleLines":1,"avatar":{"name":"Uma Lind"},"detailAt":1798247580000,"detailPlace":"title","subtitle":"The agent answered","subtitleLines":2,"textLines":1,"badgeTone":"danger","selected":false},"e":["tap"],"c":[]},
+        {"k":"r.0.0.2.2:T2|C7","t":"row","p":{"title":"lab-notes","titleLines":1,"icon":"hash","detailAt":1798186320000,"detailPlace":"title","subtitle":"Ignored: it does not mention the bot","subtitleLines":2,"text":"Mina Park: New centrifuge arrived","textLines":1,"badgeTone":"danger","selected":false},"e":["tap"],"c":[
+          {"k":"r.0.0.2.2:T2|C7.1","t":"actions","p":{"menu":"press"},"c":[
+            {"k":"r.0.0.2.2:T2|C7.1.0","t":"button","p":{"icon":"copy","place":"menu","copy":"New centrifuge arrived","label":"Copy the last message"}}
+          ]}
+        ]},
+        {"k":"r.0.0.2.2:T1|D2","t":"row","p":{"title":"Cyril Moreau","titleLines":1,"avatar":{"name":"Cyril Moreau"},"detailAt":1798171920000,"detailPlace":"title","subtitle":"Ignored: they have to link their account first","subtitleLines":2,"text":"Wrote to the agent","textLines":1,"badgeTone":"danger","selected":false},"e":["tap"],"c":[]},
+        {"k":"r.0.0.2.2:T1|G1","t":"row","p":{"title":"Lena, Bo and the bot","titleLines":1,"icon":"people","detailAt":1797847980000,"detailPlace":"title","subtitle":"Agent: Booked, 10:00 to 11:00.","subtitleLines":2,"textLines":1,"badgeTone":"danger","selected":false},"e":["tap"],"c":[
+          {"k":"r.0.0.2.2:T1|G1.1","t":"actions","p":{"menu":"press"},"c":[
+            {"k":"r.0.0.2.2:T1|G1.1.0","t":"button","p":{"icon":"copy","place":"menu","copy":"Booked, **10:00 to 11:00**.","label":"Copy the last message"}}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.1.0","t":"screen","p":{"title":"Connection","subtitle":"Connected","style":"form","refreshable":true},"e":["refresh"],"c":[
+      {"k":"r.0.1.0.0","t":"toolbar","c":[
+        {"k":"r.0.1.0.0.0","t":"button","p":{"icon":"plug","busy":false,"label":"Reconnect"},"e":["tap"]}
+      ]},
+      {"k":"r.0.1.0.2","t":"section","c":[
+        {"k":"r.0.1.0.2.0","t":"row","p":{"title":"Connected","subtitle":"Slack","icon":"check-circle","tone":"ok","detailAt":1798020720000}},
+        {"k":"r.0.1.0.2.1:claim:T1.0","t":"row","p":{"title":"Harbour Works","subtitle":"Claimed on the agent","icon":"check-circle","tone":"ok","nav":false},"c":[]},
+        {"k":"r.0.1.0.2.1:claim:T2.0","t":"row","p":{"title":"Harbour Labs","subtitle":"Claimed on the agent","icon":"check-circle","tone":"ok","nav":false},"c":[]}
+      ]},
+      {"k":"r.0.1.0.3","t":"section","p":{"title":"Platform"},"c":[
+        {"k":"r.0.1.0.3.0","t":"picker","p":{"label":"Speaks","value":"slack","options":[{"value":"slack","label":"slack"},{"value":"console","label":"The console, to try it"}]},"e":["change"]},
+        {"k":"r.0.1.0.3.1","t":"button","p":{"icon":"key","label":"Change the credentials"},"e":["tap"]}
+      ]},
+      {"k":"r.0.1.0.4","t":"section","p":{"title":"Your chat account"},"c":[
+        {"k":"r.0.1.0.4.0:7:U777","t":"row","p":{"title":"Ada Okafor","subtitle":"slack, Harbour Works","avatar":{"name":"Ada Okafor"}},"c":[
+          {"k":"r.0.1.0.4.0:7:U777.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+            {"k":"r.0.1.0.4.0:7:U777.0.0","t":"button","p":{"icon":"xmark","role":"destructive","confirm":{"title":"Unlink Ada Okafor?","message":"What it writes is a stranger's again.","label":"Unlink","destructive":true},"label":"Unlink"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.1.0.4.1","t":"button","p":{"icon":"link","label":"Link one with a code"},"e":["tap"]}
+      ]},
+      {"k":"r.0.1.0.5","t":"section","p":{"title":"Kept here"},"c":[
+        {"k":"r.0.1.0.5.0","t":"toggle","p":{"label":"Keep channels for a week","disabled":false,"value":true,"tip":{"text":"The last 200 messages. A direct message is never written down: only who and when."}},"e":["change"]},
+        {"k":"r.0.1.0.5.1","t":"row","p":{"title":"Activity","icon":"history","nav":true},"e":["tap"]}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":false,"title":""}}
+]}}

@@ -124,22 +124,31 @@ func (t *Tile) deliverOut(row outRow) {
 		}
 		return
 	}
-	fail := func(err error) {
+	account, _ := t.accountOf(row.ChannelID)
+	if err := t.post(row, account); err != nil {
 		t.logEvent(eventLog{Kind: "error", Where: row.Address.Conversation, Text: "couldn't post a reply: " + err.Error()})
 		_ = t.agent.ack(ackItem{ID: row.ID, OK: false, Error: clip(err.Error(), 300)})
-	}
-	p := t.platform()
-	account, ok := t.accountOf(row.ChannelID)
-	if p == nil || !ok {
-		fail(errors.New("no platform account for channel " + strconv.FormatInt(row.ChannelID, 10)))
+		t.historyOut(row, account, "failed", err.Error())
 		return
+	}
+	t.historyOut(row, account, "ok", "")
+}
+
+// post posts one row through the platform's account, records the ref and
+// acks it. An error means nothing was posted; the caller says so to the
+// agent and in the history. One posted again by hand (history.go) after the
+// agent heard it failed keeps its record: should the owner put the row back
+// in the agent's queue too, it is acked, not posted twice.
+func (t *Tile) post(row outRow, account string) error {
+	p := t.platform()
+	if _, ok := t.channelOf(account); p == nil || !ok {
+		return errors.New("no platform account for channel " + strconv.FormatInt(row.ChannelID, 10))
 	}
 	var files []OutFile
 	for i, f := range row.Body.Files {
 		data, mime, err := t.agent.download(row.ID, i)
 		if err != nil {
-			fail(err)
-			return
+			return err
 		}
 		files = append(files, OutFile{Name: f.Name, Mime: orStr(f.Mime, mime), Data: data})
 	}
@@ -156,8 +165,7 @@ func (t *Tile) deliverOut(row outRow) {
 		ref, err := t.sendRetrying(p, account, row.Address, msg)
 		if err != nil {
 			if i == 0 {
-				fail(err)
-				return
+				return err
 			}
 			t.logEvent(eventLog{Kind: "error", Where: row.Address.Conversation, Text: "the rest of a long reply was lost: " + err.Error()})
 			break // what was posted stands
@@ -172,9 +180,10 @@ func (t *Tile) deliverOut(row outRow) {
 		text += " [+" + strconv.Itoa(len(files)) + " file(s)]"
 	}
 	t.logEvent(eventLog{Kind: "out", Where: row.Address.Conversation, Text: text, Verdict: row.Kind})
-	if t.agent.ack(ackItem{ID: row.ID, OK: true, Ref: first}) == nil {
+	if n, err := t.agent.settle(ackItem{ID: row.ID, OK: true, Ref: first}); err == nil && n > 0 {
 		_ = t.kv.Delete(postedKey(row.ID))
 	}
+	return nil
 }
 
 // sendRetrying sends, waiting out rate limits and retrying transient failures

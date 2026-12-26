@@ -78,9 +78,10 @@ extension XbinTemplateTilesTests {
         let save = button(e, "Save")
         XCTAssertTrue(save.waitForExistence(timeout: 10))
         XCTAssertFalse(save.isEnabled, "nothing to save yet")
-        let more = e.app.steppers.firstMatch.buttons.element(boundBy: 1)
-        XCTAssertTrue(more.waitForExistence(timeout: 5), "a stepper")
-        more.tap()
+        // (a stepper is one element to VoiceOver, adjusted as one: its + is at the line's end)
+        let memory = e.app.descendants(matching: .any)["Memory"].firstMatch
+        XCTAssertTrue(memory.waitForExistence(timeout: 5), "a stepper")
+        memory.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         XCTAssertTrue(e.until(5) { save.isEnabled }, "something differs")
         e.shot("sandboxes-09-size")
         save.tap()

@@ -1,5 +1,5 @@
 {
-  "about": "the agent-messaging-bridge template's card (card.js, D350) at full width, 4 rows: painted from the kept copy (store, a 304), ready(); not connected — the error in words — the messages either way and the channels with one to claim, the last message in by whom and when (never its words), Reconnect: a call the app sends to the tile's own API, then a refresh shows it connected",
+  "about": "the agent-messaging-bridge template's card (card.js, D350) at full width, 4 rows: painted from the kept copy (store, a 304), ready(); not connected — the error in words — the messages either way and the channels with one to claim, the last message in by whom and when (never its words), a reply that was not sent, Reconnect: a call the app sends to the tile's own API, then a refresh shows it connected",
   "self": "apps/messaging-bridge",
   "card": "4x4",
   "store": {
@@ -66,7 +66,8 @@
             "at": 1789999880000,
             "text": "slack: invalid_auth (the bot token was revoked)"
           },
-          "agent": true
+          "agent": true,
+          "failed": 1
         },
         "headers": {
           "ETag": "\"b2\""
@@ -118,6 +119,11 @@
           "slack"
         ],
         "agent": true
+      }
+    },
+    "GET /api/apps/messaging-bridge/conversations": {
+      "json": {
+        "conversations": []
       }
     }
   },
