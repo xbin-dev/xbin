@@ -133,23 +133,33 @@ import XbinRendererModel
             up = w.rootViewController?.presentedViewController != nil
         }
         #expect(up, "the sheet is up")
+        try? await Task.sleep(for: .seconds(1)) // (the push went as the sheet came to stand)
         #expect(!said.calls.contains { $0.contains("pop") }, "and nobody went back: \(said.calls)")
-        #expect(await Self.bar(w, title: "A letter", groups: 0).0 == "A letter", "over the same screen")
+        // (the last bar is the sheet's own)
+        #expect(Self.all(w, UINavigationBar.self).contains { $0.topItem?.title == "A letter" }, "over the same screen")
     }
 
     /// A sheet that holds a `nav` (Settings) opens once: the `nav` took it that the tree's sheets were its own to
     /// present, and opened the same one in itself, again and again (2026-12-26).
     @Test(arguments: [true, false])
     func aSheetWithANavOpensOnce(_ tabs: Bool) async throws {
-        let tree = tabs ? Self.inTabs : Self.two
+        // (from the list itself: a pushed screen doesn't have the tree's environment, so there it opened once)
+        let one = #"{"k":"n","t":"nav","e":["pop"],"c":[{"k":"s0","t":"screen","p":{"title":"Inbox","style":"list"},"c":[{"k":"r0","t":"row","p":{"title":"A letter"}}]}]}"#
+        let tree = tabs ? #"{"k":"tabs","t":"tabs","p":{"style":"bar","selected":"a"},"e":["change"],"c":[{"k":"ta","t":"tab","p":{"key":"a","title":"One","icon":"inbox"},"c":[\#(one)]}]}"# : one
         let (store, w, _) = try Self.stage(tree)
         defer { Self.gone(w) }
         let sheet = #"{"k":"sh","t":"sheet","p":{"open":true},"e":["dismiss"],"c":[{"k":"sn","t":"nav","e":["pop"],"c":[{"k":"p0","t":"screen","p":{"title":"Settings","style":"list"},"c":[{"k":"p1","t":"row","p":{"title":"Limits"}}]}]}]}"#
         store.apply(.mount(version: 1, root: try Node(parsing: #"{"k":"r","t":"fragment","c":[\#(tree),\#(sheet)]}"#), n: 2))
         func open() -> Int { sequence(first: w.rootViewController, next: { $0?.presentedViewController }).prefix { $0 != nil }.count - 1 }
         for _ in 0..<100 where open() == 0 { try? await Task.sleep(for: .milliseconds(50)) }
-        try? await Task.sleep(for: .seconds(2)) // (the next one came as the one before it stood)
+        // (each next one came as the one before it stood and the tile said something new, as it does all the time)
+        for i in 3..<9 {
+            try? await Task.sleep(for: .milliseconds(600))
+            store.apply(.patch([.set(key: "p1", props: ["title": .string("Limits \(i)")])], n: i))
+        }
+        try? await Task.sleep(for: .milliseconds(600))
         #expect(open() == 1, "one sheet")
+        #expect(Self.all(w, UINavigationBar.self).filter { $0.topItem?.title == "Settings" }.count == 1, "one Settings")
     }
 
     /// The search of a pushed screen opens on that screen: a `nav` that is the tile's whole view lost it to SwiftUI's
