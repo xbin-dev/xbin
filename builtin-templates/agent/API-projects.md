@@ -113,10 +113,13 @@ conversation.
 | `POST /projects/{pid}/tasks` | P | `TaskSpec` | **201** `{task: TaskView, run}` |
 | `POST /projects/{pid}/tasks/batch` | P | `{issues: [{repo, number}] (≤ 20), size?, agent?, text?}` | **201** `{tasks, errors: [{issue, error}]}` |
 | `GET /projects/{pid}/tasks/{n}` | V | — | `TaskView` (with `park`) |
+| `POST /projects/{pid}/tasks/order` | P | `{n, before?}` | `{items: [n…]}` — waiting task `n` starts before waiting task `before` (none: last of them); the line as it is then, the next one first. **409** when either doesn't wait to start any more |
 | `POST /projects/{pid}/tasks/{n}/cancel` | P | `{reason?}` | `TaskView` — stopped, its queued input dropped (in the queue, and what waits in its inbox untaken); its conversation, worktrees and branch stay |
 | `POST /projects/{pid}/tasks/{n}/link-pr` | P | `{repo?, pr}` | `{task: TaskView, pr, pushes, why?, already?}` — links pull request `pr` of `repo` (one of the task's; default the project's only repo) to the task (§Big tasks, upgrades and pull requests, "Linking"): `pushes` false says the link only tracks it (`pr.tracked`), `why` why not. 409 when the task is over or the repo isn't the task's; 409 `refusal: "busy"` when another open or in-review task holds the pull request, its head is the repo's default branch or another such task's branch, or the task has another open pull request in that repo (named: close it, or let it merge, first); the provider's refusal passed through (404 no such pull request); 409 for a team project's definition or a project that isn't active |
 | `GET /projects/{pid}/events?since=&limit=` | V | — | `{items: [ProjectEvent], next}` |
 | `GET /runs/{id}/task` | V | — | `TaskView` with `park`; 404 when the conversation is no task |
+| `GET /runs/{id}/task/changes?start=1` | V | — | what the task changed (§A task's change) |
+| `GET /runs/{id}/task/changes/{slug}?path=&from=` | V | — | one file's patch (§A task's change) |
 | `POST /runs/{id}/task/refresh` | P | — | **202**: fresh credentials, a fetch, its branch and pull requests read again |
 | `POST /runs/{id}/task/retry` | P | — | **202**: its failed workspace jobs (and the project's) queued again |
 | `POST /runs/{id}/task/close` | P | `{cleanup?, closePRs?}` | `TaskView`, phase `closed`; `closePRs` closes its open pull requests at the provider |
@@ -291,6 +294,8 @@ waits for you — #56) and the slots in use:
             "head": "9fceb02…", "protected": true}],
  "counts": {"queued": 1, "working": 2, "needs-you": 0, "pr": 1, "done": 7, "ready": 1, "asks": 0, "failed": 0, "coord": 0},
  "slots": {"used": 2, "max": 3}, "workspace": {"state": "ready"},
+ "last": {"id": 41, "n": 3, "title": "Fix login", "kind": "ci.failed", "body": {"text": "…"}, "created": …}, // the newest event of its feed
+             // (a ProjectEvent and its task's title), for a list of projects; absent while nothing happened
  "createdBy": "alice", "createdMs": …, "updatedMs": …}
 ```
 
@@ -338,6 +343,8 @@ when the project made it and `sandbox=delete` asked, then its rows.
  "deliver": "pr",           // pr | answer (D272; a task from before: pr)
  "settle": {"state": "coord", "note": "…", "by": "platform", "sinceMs": …}, // §Settling a task
  "blocked": {"on": "task", "task": 5, "why": "…", "by": "coordinator", "sinceMs": …}, // or {on: "pr", pr: url} | {on: "person"}
+ "change": {"files": 6, "add": 143, "del": 38}, // what it changed, as last read (§A task's change); absent: unknown, or nothing
+ "place": 2,                // its place among the tasks that wait to start, 1 the next (in GET /projects/{pid}/tasks only)
  "createdBy": "alice", "createdMs": …, "updatedMs": …}
 ```
 
@@ -419,6 +426,30 @@ own answers: never in another viewer's, never in a stream event.
 project's conversation carry **`project`** `{id, name, n, role}` (`role`:
 `task` or `coordinator`; a subagent's too) and, on a task, **`projectTask`**:
 its `TaskView` with `park`. (`task` stays the pinned task.)
+
+**A task's change** (`GET /runs/{id}/task/changes`): what its branch has
+over the default one, read now by git in its checkouts — what is
+committed, what isn't yet, and files git doesn't know:
+
+```jsonc
+{"count": 6, "add": 143, "del": 38, // over every repo
+ "repos": [{"slug": "web", "repo": "acme/web", "base": "main", "branch": "xbin/k3x9qa/9-cart", "more": false,
+            "files": [{"path": "src/cart/total.ts", "status": "modified", "add": 7, "del": 3}, // added | modified | deleted | renamed (from)
+                      {"path": "assets/voucher.png", "status": "added", "add": 0, "del": 0, "binary": true}]}]}
+```
+
+At most 500 files a repo are listed (`more` says there are others; the
+counts are of all of them but untracked ones past 100). **409**
+`refusal: "asleep"` while the sandbox isn't running: a look doesn't wake
+it, `start=1` does, for a participant; **409** `refusal: "cleaned"` once
+the task's workspace is gone. A task with nothing checked out yet has no
+`repos`. The counts are kept on the task (`TaskView.change`) then and after
+each turn's refs check — `updatedMs` stays, a `project` event (`change:
+"task"`) says they moved. `GET /runs/{id}/task/changes/{slug}?path=` is one
+file's patch: `{path, patch, truncated, binary}` — a unified diff,
+redacted, cut at the end of a hunk past 96 KiB; for a renamed file send
+`from` too. Reads only: nothing is written in the checkout, and none of the
+repository's own programs run (diff drivers, textconv).
 
 **Status** (`GET /projects/{pid}/status`):
 
