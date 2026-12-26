@@ -56,6 +56,7 @@ function composer(n, cx) {
   const token = str(p.focus);
   if (token && token !== u.focusSeen) cx.v.updateComplete.then(() => cx.v.renderRoot.querySelector(`xb-composer[data-k="${CSS.escape(n.k)}"] textarea`)?.focus());
   u.focusSeen = token;
+  if (u.hear && !(p.dictate === true && p.style === 'box')) queueMicrotask(() => endHearing(cx.v)); // it no longer asks: nobody would see that it hears
   const slash = Array.isArray(p.slash) && /^\/\S*$/.test(v)
     ? p.slash.filter((s) => s && str(s.name).startsWith(v.slice(1))).slice(0, 6) : [];
   const caret = (on) => { if (!!u.caret !== on) { u.caret = on; cx.update(); } cx.emit(n, 'focus', { value: on }); };
