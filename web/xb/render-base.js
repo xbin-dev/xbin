@@ -22,6 +22,7 @@
 import { html, svg, nothing, noChange, live, unsafeSVG } from '/vendor/lit-all.min.js';
 import { ICON_SVG } from '/vendor/xb/render-icons.js';
 import { ICONS } from '/vendor/xb/vocab.js';
+import { liveOf, liveWords } from '/vendor/xb/steps-rules.js';
 
 export const own = (o, k) => o != null && Object.prototype.hasOwnProperty.call(o, k);
 export const P = (n) => n.p || {};
@@ -62,6 +63,14 @@ export const str = (v) => (v == null ? '' : String(v));
  * for none.
  */
 export const liveClass = (live) => (live === 'work' || live === 'agent' || live === 'needs' ? `live-${live}` : '');
+
+/**
+ * markTpl(live): the live mark where there is no frame to put it on (a row,
+ * a line of work: render-steps.js's CSS) — the card's line and rule stood
+ * upright in the margin before the words; nothing for no mark. `also`: said
+ * after it.
+ */
+export const markTpl = (live, also = '') => (liveOf(live) ? html`<span class=${`mark mk-${live}`} role="img" aria-label=${[liveWords(live), also].filter(Boolean).join(', ')}></span>` : nothing);
 
 // composing(n, cx): a text control's input-method rules (native/spec/tree.md
 // §6, the app's TextInputGate): no `input` while a composition is in
