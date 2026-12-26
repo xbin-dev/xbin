@@ -1,0 +1,14 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Disk space"},"c":[
+  {"k":"r.0","t":"transcript","p":{"follow":true},"c":[
+    {"k":"r.0.0","t":"message","p":{"role":"user","text":"Which disk fills up first?"}},
+    {"k":"r.0.1:s1","t":"toolcard","p":{"icon":"terminal","title":"df -h","chips":[{"text":"12 lines"}],"state":"ok"}},
+    {"k":"r.0.1:s2","t":"toolcard","p":{"icon":"file","title":"Read /etc/logrotate.conf","chips":[{"text":"31 lines"}],"state":"ok"}},
+    {"k":"r.0.2","t":"message","p":{"role":"assistant","text":"The log volume, in about nine days at this rate."},"c":[
+      {"k":"r.0.2.0","t":"actions","c":[
+        {"k":"r.0.2.0.0","t":"button","p":{"label":"Copy","icon":"copy","copy":"The log volume, in about nine days at this rate."}},
+        {"k":"r.0.2.0.1","t":"button","p":{"label":"Quote","icon":"quote"},"e":["tap"]}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1","t":"composer","p":{"placeholder":"Message"},"e":["send"]}
+]}}

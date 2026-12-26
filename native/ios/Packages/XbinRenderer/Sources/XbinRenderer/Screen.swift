@@ -67,8 +67,8 @@ private struct ScreenContent: View {
 struct ScreenBar: ViewModifier {
     let node: XbinNode
     /// Said beside the bar of tabs the screen stands in (BarTabs.swift):
-    /// no large title (nothing scrolls it away there), the bottom toolbar
-    /// is the screen's own to draw, its search is a button of the bar.
+    /// the bottom toolbar is the screen's own to draw, and its search stands
+    /// under the title, as the tabs have the foot.
     var inTab = false
     @Environment(\.xbin) private var cx
     @Environment(\.xbinNav) private var nav
@@ -77,12 +77,11 @@ struct ScreenBar: ViewModifier {
     func body(content: Content) -> some View {
         let layout = ScreenLayout(node)
         let p = node.props
-        let large = !inTab && ScreenLayout.largeTitle(node, pushed: nav.pushed, inSheet: nav.inSheet)
+        let large = ScreenLayout.largeTitle(node, pushed: nav.pushed && !inTab, inSheet: nav.inSheet)
         // the host's ⋯ joins this screen's own (XbinHostMenu): the root of the host's stack only
         let host = nav.pushed || nav.inSheet ? nil : hostMenu
         let takes = host != nil && ToolbarGroups(layout.toolbar).menu != nil
-        // (in a tab the bottom toolbar is not the system's, and a field under the title pushed the tabs up: a button of the bar)
-        let place = inTab ? .bar : SearchPlace(node, bottom: layout.bottomToolbar)
+        let place = inTab ? SearchPlace.title(always: false) : SearchPlace(node, bottom: layout.bottomToolbar)
         content
             .navigationTitle(p.string("title") ?? "")
             .navigationSubtitle(p.string("subtitle") ?? "")
@@ -101,7 +100,6 @@ struct ScreenBar: ViewModifier {
             .onAppear { host?.merged(takes) }
             .onChange(of: takes) { _, now in host?.merged(now) }
             .modifier(SearchModifier(node: node, place: place))
-            .modifier(TabSearch(active: inTab && node.value("search") != nil))
     }
 }
 

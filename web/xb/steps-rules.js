@@ -21,8 +21,13 @@ export const secondsWords = (s) => { const n = Math.max(0, Math.round(Number(s) 
 /** thinkingWords(p) → a `thinking`'s line. */
 export const thinkingWords = (p) => (p.live ? 'Thinking…' : p.seconds != null ? `Thought for ${secondsWords(p.seconds)}` : 'Thought');
 
-// firstLine(text): the first line with words, without the marks markdown begins a line with
-const firstLine = (text) => str(text).split('\n').map((l) => l.replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|>\s?|\d+[.)]\s+)*/, '').replace(/[*_`]{1,3}/g, '').trim()).find(Boolean) ?? '';
+// firstLine(text): the first line with words
+const firstLine = (text) => str(text).split('\n').map((l) => l.trim()).find(Boolean) ?? '';
+// tokenWords(t): the words of a markdown token (tree.md §11), whatever it holds
+const tokenWords = (t) => (Array.isArray(t) ? t.map(tokenWords).join('') : !t || typeof t !== 'object' ? ''
+  : t.t === 'br' ? '\n' : typeof t.text === 'string' ? t.text : tokenWords(t.c ?? t.items ?? t.header));
+// said(p): the first line of a text, or of markdown as it is read
+const said = (p) => (Array.isArray(p.tokens) && p.tokens.length ? p.tokens.map((t) => firstLine(tokenWords(t))).find(Boolean) ?? '' : firstLine(p.text));
 
 /**
  * lineOf(n) → what a child of `steps` says on one line: {icon, title,
@@ -44,7 +49,7 @@ export function lineOf(n) {
     }
     case 'card': return { icon: str(p.icon) || 'doc', title: str(p.title), detail: str(p.badge), state: '', live: liveOf(p.live) };
     case 'notice': return { icon: 'info', title: firstLine(p.title || p.text), detail: '', state: p.tone === 'danger' ? 'error' : '', live: '' };
-    default: return { icon: 'chat', title: firstLine(p.text), detail: '', state: '', live: '' };
+    default: return { icon: 'chat', title: said(p), detail: '', state: '', live: '' };
   }
 }
 

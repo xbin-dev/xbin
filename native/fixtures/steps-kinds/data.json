@@ -1,0 +1,28 @@
+{
+  "about": "everything `steps` may hold, opened: a remark, markdown, a text, a notice, a picture, files (alone and in a tool's line), a card, a framed toolcard, `steps` inside it in the tones accent and muted; a live line with three newest steps of different kinds",
+  "self": "apps/agent",
+  "now": "2026-12-26T09:41:14Z",
+  "routes": {
+    "/api/apps/agent/run": {"json": {
+      "steps": [
+        {"id": "a", "kind": "message", "text": "I open the page first."},
+        {"id": "b", "kind": "tool", "title": "Took 2 screenshots", "took": "1.4 s", "files": [{"id": "f1", "name": "front-page.png", "mime": "image/png", "size": 48211}, {"id": "f2", "name": "prices.png", "mime": "image/png", "size": 30110}]},
+        {"id": "c", "kind": "image", "text": "The front page", "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='90'%3E%3Crect width='160' height='90' fill='%238C9BFF'/%3E%3C/svg%3E"},
+        {"id": "d", "kind": "markdown", "text": "The `h1` is **missing** on two pages."},
+        {"id": "e", "kind": "card", "title": "Checklist", "badge": "3 of 4", "text": "Links, headings, contrast"},
+        {"id": "f", "kind": "framed", "title": "Fetched the sitemap"},
+        {"id": "g", "kind": "steps", "title": "Checked 40 links", "took": "9 s", "tone": "accent", "text": "All of them answer."},
+        {"id": "h", "kind": "steps", "title": "Skipped the archive", "took": "", "tone": "muted", "text": "It is not public."},
+        {"id": "i", "kind": "notice", "text": "One page took 8 s to load"},
+        {"id": "j", "kind": "files", "files": [{"id": "f3", "name": "report.pdf", "mime": "application/pdf", "size": 120400}]},
+        {"id": "k", "kind": "text", "text": "Nothing was changed."}
+      ],
+      "now": [
+        {"id": "n1", "kind": "markdown", "text": "## The build is **through**\n\nNow the rollout."},
+        {"id": "n2", "kind": "files", "files": [{"id": "f4", "name": "build.log"}, {"id": "f5", "name": "sizes.txt"}]},
+        {"id": "n3", "kind": "notice", "text": "Half of the machines have it"}
+      ]
+    }}
+  },
+  "interactions": []
+}

@@ -1,0 +1,39 @@
+{
+  "about": "the rules `steps`, a toolcard's `line` and `actions menu=\"foot\"` are drawn by (D425): web/xb/steps-rules.js and the app's XbinRendererModel Steps.swift answer these alike",
+  "cut": [
+    ["Read auth.go", "middle"], ["Reading 4 files", "end"], ["Edited web/xb/vocab.js", "middle"], ["Ran `go test ./internal/...`", "middle"],
+    ["Search the web for e.g. cats", "end"], ["Version 1.2 of it", "end"], ["v0.3.107 is out.", "end"], ["Worked for 2 min 14 s", "end"],
+    ["Wrote README.md, then", "middle"], ["Fetched https://example.com/a/b", "middle"], ["/help", "end"], [".env", "end"], ["Post to #releases", "end"],
+    ["A name.withaverylongend", "end"], ["Żółw.txt", "middle"], ["(web/a)", "middle"], ["", "end"]
+  ],
+  "line": [
+    {"node": {"t": "toolcard", "p": {"title": "Read a.go", "icon": "file", "detail": "3 lines", "state": "ok", "chips": [{"text": "x"}]}}, "is": {"icon": "file", "title": "Read a.go", "detail": "3 lines", "state": "ok", "live": ""}},
+    {"node": {"t": "toolcard", "p": {"title": "go test", "chips": [{"text": "exit 1", "tone": "danger"}], "state": "error", "live": "agent"}}, "is": {"icon": "wrench", "title": "go test", "detail": "exit 1", "state": "error", "live": "agent"}},
+    {"node": {"t": "steps", "p": {"title": "Worked for 3 s", "detail": "2 steps", "tone": "warn", "live": "odd"}}, "is": {"icon": "list", "title": "Worked for 3 s", "detail": "2 steps", "state": "canceled", "live": ""}},
+    {"node": {"t": "steps", "p": {"title": "Reading", "live": "work", "tone": "danger"}}, "is": {"icon": "list", "title": "Reading", "detail": "", "state": "error", "live": "work"}},
+    {"node": {"t": "thinking", "p": {"seconds": 134}}, "is": {"icon": "bulb", "title": "Thought for 2m 14s", "detail": "", "state": "", "live": ""}},
+    {"node": {"t": "thinking", "p": {"live": true}}, "is": {"icon": "bulb", "title": "Thinking…", "detail": "", "state": "", "live": ""}},
+    {"node": {"t": "step", "p": {"glyph": "!", "text": "No entry", "tone": "danger"}}, "is": {"icon": "", "glyph": "!", "title": "No entry", "detail": "", "state": "error", "live": ""}},
+    {"node": {"t": "message", "p": {"role": "assistant", "markdown": true, "text": "## The `branch`\n\nmore", "tokens": [{"t": "heading", "depth": 2, "c": [{"t": "text", "text": "The "}, {"t": "codespan", "text": "branch"}]}, {"t": "paragraph", "c": [{"t": "text", "text": "more"}]}]}}, "is": {"icon": "chat", "title": "The branch", "detail": "", "state": "", "live": ""}},
+    {"node": {"t": "markdown", "p": {"tokens": [{"t": "hr"}, {"t": "list", "ordered": true, "start": 1, "loose": false, "items": [{"c": [{"t": "paragraph", "c": [{"t": "strong", "c": [{"t": "text", "text": "first"}]}, {"t": "br"}, {"t": "text", "text": "a_b"}]}]}, {"c": [{"t": "paragraph", "c": [{"t": "text", "text": "second"}]}]}]}]}}, "is": {"icon": "chat", "title": "first", "detail": "", "state": "", "live": ""}},
+    {"node": {"t": "markdown", "p": {"tokens": [{"t": "code", "text": "\nmake test\nmake lint", "lang": "sh"}]}}, "is": {"icon": "chat", "title": "make test", "detail": "", "state": "", "live": ""}},
+    {"node": {"t": "text", "p": {"text": "\n - done\nmore"}}, "is": {"icon": "chat", "title": "- done", "detail": "", "state": "", "live": ""}},
+    {"node": {"t": "text", "p": {"text": "#releases"}}, "is": {"icon": "chat", "title": "#releases", "detail": "", "state": "", "live": ""}},
+    {"node": {"t": "image", "p": {"src": "a.png"}}, "is": {"icon": "photo", "title": "Picture", "detail": "", "state": "", "live": ""}},
+    {"node": {"t": "files", "p": {"files": [{"name": "a.pdf"}, {"name": "b.pdf"}]}}, "is": {"icon": "paperclip", "title": "a.pdf", "detail": "2 files", "state": "", "live": ""}},
+    {"node": {"t": "card", "p": {"title": "A plan", "badge": "new", "live": "needs"}}, "is": {"icon": "doc", "title": "A plan", "detail": "new", "state": "", "live": "needs"}},
+    {"node": {"t": "notice", "p": {"text": "Out of room", "tone": "danger"}}, "is": {"icon": "info", "title": "Out of room", "detail": "", "state": "error", "live": ""}}
+  ],
+  "peek": [
+    {"p": {}, "titles": ["a", "b", "c"], "shown": ["c"], "room": 1},
+    {"p": {"peek": 2}, "titles": ["a", "b", ""], "shown": ["a", "b"], "room": 2},
+    {"p": {"peek": 3}, "titles": ["a"], "shown": ["a"], "room": 1},
+    {"p": {"peek": 9}, "titles": ["a", "b", "c", "d"], "shown": ["b", "c", "d"], "room": 3},
+    {"p": {"peek": 0}, "titles": ["a"], "shown": [], "room": 0},
+    {"p": {"peek": 1}, "titles": [], "shown": [], "room": 1}
+  ],
+  "foot": [
+    {"menu": "foot", "buttons": [{"label": "Copy", "icon": "copy", "copy": "x"}, {"label": "Bare", "copy": "y"}, {"label": "Words"}, {"label": "Why", "icon": "question", "place": "menu"}, {"label": "Share", "icon": "share"}, {"label": "Quote", "icon": "quote", "place": "both"}, {"label": "Pin", "icon": "pin"}], "is": ["Copy", "Bare", "Share", "Quote"]},
+    {"menu": "press", "buttons": [{"label": "Copy", "icon": "copy"}], "is": []}
+  ]
+}
