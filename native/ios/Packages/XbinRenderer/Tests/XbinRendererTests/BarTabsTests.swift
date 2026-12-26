@@ -9,7 +9,7 @@ import SwiftUI
 import Testing
 import UIKit
 import XbinCore
-import XbinRenderer
+@testable import XbinRenderer
 import XbinRendererModel
 
 @MainActor
@@ -179,6 +179,56 @@ import XbinRendererModel
         try? await Task.sleep(for: .seconds(1)) // (the fault came as the field opened: what stands once it has)
         #expect(Self.all(w, UINavigationBar.self).last?.topItem?.title == "A letter", "the screen it searches")
         #expect(!said.calls.contains { $0.contains("pop") }, "\(said.calls)")
+    }
+
+    static let chats = #"""
+        {"k":"tabs","t":"tabs","p":{"style":"bar","selected":"a"},"e":["change"],"c":[
+          {"k":"ta","t":"tab","p":{"key":"a","title":"One","icon":"inbox"},"c":[{"k":"n","t":"nav","e":["pop"],"c":[
+            {"k":"s0","t":"screen","p":{"title":"Chats","style":"list","search":"","searchPlaceholder":"Search chats"},"e":["search"],"c":[
+              {"k":"b","t":"toolbar","c":[{"k":"new","t":"button","p":{"icon":"compose","label":"New"},"e":["tap"]}]},
+              {"k":"l","t":"list","p":{"style":"plain"},"c":[{"k":"r0","t":"row","p":{"title":"A chat"}},{"k":"r1","t":"row","p":{"title":"Another"}}]}]}]}]},
+          {"k":"tb","t":"tab","p":{"key":"b","title":"Two","icon":"inbox"},"c":[]}]}
+        """#
+
+    /// How long it took until `holds`, looked at every 10 ms; nil: it didn't within `seconds`.
+    static func until(_ seconds: Double, _ holds: () -> Bool) async -> Double? {
+        let from = Date()
+        while !holds() {
+            if Date().timeIntervalSince(from) > seconds { return nil }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return Date().timeIntervalSince(from)
+    }
+
+    /// The search of a list in a tab opens the system's field, with the caret in it, each time its first row is
+    /// tapped, or the tile asks by `searchFocus`. The bar got its button, the tabs went, and now and then no field
+    /// opened (the app, one run in six, 2026-12-26); here, by SwiftUI's `isPresented` alone, not once in twenty.
+    /// (Its ✕, which only a finger finds, is XbinUxTabsTests test05's.)
+    @Test(arguments: ["tap", "token"])
+    func aTabsSearchOpensEachTime(_ how: String) async throws {
+        let (store, w, _) = try Self.stage(Self.chats)
+        defer { Self.gone(w) }
+        #expect(await Self.bar(w, title: "Chats", groups: 1).0 == "Chats")
+        let tabs = try #require(Self.all(w, TabScrolls.Probe.self).first?.bar)
+        func controller() -> UISearchController? { Self.all(w, UINavigationBar.self).last?.topItem?.searchController }
+        var missed: [Int] = [], longest = 0.0
+        for i in 0..<20 {
+            if how == "token" {
+                store.apply(.patch([.set(key: "s0", props: ["searchFocus": .string("f\(i)")])], n: i + 2))
+            } else {
+                tabs.searching = true // (what the row's tap does)
+            }
+            let open = await Self.until(2) {
+                guard let c = controller(), c.isActive else { return false }
+                return c.searchBar.searchTextField.window != nil && c.searchBar.searchTextField.isFirstResponder
+            }
+            if let open { longest = max(longest, open) } else { missed.append(i) }
+            tabs.searching = false
+            #expect(await Self.until(2) { controller() == nil } != nil, "put away (\(i))")
+            try? await Task.sleep(for: .milliseconds(200)) // (the field slides out)
+        }
+        print("xbin-nav search by \(how): missed \(missed.count) of 20 \(missed), the slowest took \(Int(longest * 1000)) ms")
+        #expect(missed.isEmpty, "by \(how), of twenty times the field did not open \(missed.count)")
     }
 
     /// A new chat as the agent template has it: pushed in a tab, its box with the caret from the start.

@@ -84,6 +84,7 @@ struct TabSearch: ViewModifier {
             content.modifier(SearchModifier(node: screen)).modifier(InBar())
         } else if bar.searching {
             content.modifier(SearchModifier(node: screen, opens: true, ended: { [bar] in bar.searching = false })).modifier(InBar())
+                .background { SearchOpener() }
         } else {
             content.onChange(of: SearchProps(screen).focus, initial: true) { _, now in
                 if cx?.takesFocus == true, screen.memory.focus.take(now) { bar.searching = true }
@@ -101,6 +102,61 @@ struct TabSearch: ViewModifier {
     }
 }
 
+/// Opens the system's search field once the bar has it, the caret in it.
+/// SwiftUI is told that the search is presented, and makes its controller,
+/// but whether it then opened it was luck: one run in six of the app it did
+/// not (a tap, the tabs gone, no field: 2026-12-26), and in the hosted tests'
+/// window it never did, `isPresented` set from the first drawing or later. So
+/// the controller is made active here, at each frame from the first on which
+/// the bar has it, until it is and its field is being written in.
+private struct SearchOpener: UIViewRepresentable {
+    func makeUIView(context: Context) -> Opener { Opener() }
+    func updateUIView(_ v: Opener, context: Context) {}
+    static func dismantleUIView(_ v: Opener, coordinator: ()) { v.done() }
+
+    final class Opener: UIView {
+        private var frames: CADisplayLink?
+        private var seen = 0
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            done()
+            guard window != nil else { return }
+            seen = 0
+            let link = CADisplayLink(target: self, selector: #selector(step))
+            link.add(to: .main, forMode: .common)
+            frames = link
+        }
+
+        func done() {
+            frames?.invalidate()
+            frames = nil
+        }
+
+        @objc private func step() {
+            seen += 1
+            guard seen < 300 else { navTrace("search: the bar never had its field"); return done() } // (nothing to open: a screen that went)
+            guard let c = TabScrolls.Probe.screen(over: self)?.navigationItem.searchController else { return }
+            let field = c.searchBar.searchTextField
+            if !c.isActive {
+                c.isActive = true
+            } else if field.window != nil, !field.isFirstResponder {
+                field.becomeFirstResponder()
+            } else if field.isFirstResponder {
+                navTrace("search: open at frame \(seen)")
+                done()
+            }
+        }
+    }
+}
+
 /// A tab's content there: its screen, or its `nav`'s first (the next: ``TabPushes``).
 struct HostedTabPane: View {
     let tab: XbinNode
@@ -109,7 +165,7 @@ struct HostedTabPane: View {
     let current: Bool
 
     var body: some View {
-        content.background { TabScrolls(current: current, shows: TabsState.screen(tab)?.key ?? "", lists: bar.lists) }
+        content.background { TabScrolls(current: current, shows: TabsState.screen(tab)?.key ?? "", lists: bar.lists, bar: bar) }
             .environment(\.xbinTabsBar, bar)
             .toolbarVisibility(bar.searching ? .hidden : .automatic, for: .tabBar)
     }
@@ -199,17 +255,21 @@ struct TabScrolls: UIViewRepresentable {
     /// …and when a list was made anew: a plain one in place of the grouped one the grey rows stood in is another
     /// list, and the bar went on following the one that was gone — with no title over the new one (2026-12-26).
     let lists: Int
+    let bar: TabsBar
 
     func makeUIView(context: Context) -> Probe { Probe() }
 
     func updateUIView(_ v: Probe, context: Context) {
         v.current = current
+        v.bar = bar
         v.shows = shows
         v.look()
     }
 
     final class Probe: UIView {
         var current = false
+        /// (the hosted tests open the tab's search by it, as its row does)
+        weak var bar: TabsBar?
         var shows = ""
         private var tries = 0
         /// A list was found since the last ``look()``.

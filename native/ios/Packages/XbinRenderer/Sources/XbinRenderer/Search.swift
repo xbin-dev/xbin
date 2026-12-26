@@ -17,11 +17,19 @@ struct SearchModifier: ViewModifier {
     var opens = false
     var ended: (@MainActor () -> Void)?
     @Environment(\.xbin) private var cx
-    @State private var opened = false
+    @State private var opened: Bool
     @State private var deleted = SearchTokens()
     /// A suggestion was just submitted: SwiftUI submits the search once more, right after its button.
     @State private var chose = false
     @FocusState private var focused: Bool
+
+    init(node: XbinNode, place: SearchPlace = .bar, opens: Bool = false, ended: (@MainActor () -> Void)? = nil) {
+        self.node = node
+        self.place = place
+        self.opens = opens
+        self.ended = ended
+        _opened = State(initialValue: opens)
+    }
 
     func body(content: Content) -> some View {
         if node.value("search") != nil {
@@ -78,10 +86,7 @@ struct SearchModifier: ViewModifier {
                 }
                 .onAppear {
                     ask(search.focus)
-                    guard opens else { return }
-                    // (at once: a moment later the bar had its button already, and took no note)
-                    opened = true
-                    focused = true
+                    if opens { focused = true }
                 }
                 .onChange(of: opened) { _, now in if !now { ended?() } }
                 .onChange(of: search.focus) { _, now in ask(now) }
