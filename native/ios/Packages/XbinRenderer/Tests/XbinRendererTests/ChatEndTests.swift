@@ -33,6 +33,53 @@ import XbinRendererModel
         return all(v).filter { !($0 is UITextView) && !($0 is UICollectionView) }.max { $0.contentSize.height < $1.contentSize.height }
     }
 
+    /// A room opened at a message (a search's hit) has it under the bar's edge, also where the bar's inset comes after
+    /// the row was placed. (SwiftUI's scroll position holds it: placing it again as the inset came put one of these
+    /// three somewhere else, 2026-12-26.)
+    @Test(arguments: [6, 17, 33])
+    func aRoomOpenedAtAMessageKeepsItClearOfTheBar(_ at: Int) async throws {
+        let store = TreeStore()
+        let room = Self.room(40, people: false).replacingOccurrences(of: #""follow":true"#, with: #""follow":true,"anchor":"m\#(at)""#)
+        store.apply(.mount(version: 1, root: try Node(parsing: #"""
+        {"k":"r","t":"nav","c":[{"k":"rooms","t":"screen","p":{"title":"Rooms","style":"list"},"c":[{"k":"row","t":"row","p":{"title":"A room"}}]}]}
+        """#), n: 1))
+        let view = NavigationStack { XbinTreeView(store: store, send: { _ in }, options: XbinRenderOptions(hostNavigation: true)) }
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let w = UIWindow(windowScene: scene)
+        w.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        w.rootViewController = UIHostingController(rootView: view)
+        w.isHidden = false
+        defer {
+            w.isHidden = true
+            w.rootViewController = nil
+        }
+        w.layoutIfNeeded()
+        try? await Task.sleep(for: .milliseconds(300))
+        store.apply(.patch([.insert(parent: "r", index: 1, node: try Node(parsing: room))], n: 2))
+        /// What of the content stands right under the bar, once it has for half a second.
+        func edge() async -> CGFloat? {
+            var last = CGFloat.nan, still = 0
+            for _ in 0..<160 {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard let s = Self.transcript(w), s.contentSize.height > 1000 else { continue }
+                let y = s.contentOffset.y + s.adjustedContentInset.top
+                still = abs(y - last) <= 1 ? still + 1 : 0
+                last = y
+                if still >= 10 { return y }
+            }
+            return nil
+        }
+        let before = try #require(await edge(), "it comes to rest")
+        #expect(before > 100, "at the message, not at the top")
+        let s = try #require(Self.transcript(w))
+        var r: UIResponder? = s
+        while let now = r, !(now is UIViewController) { r = now.next }
+        let screen = try #require(r as? UIViewController)
+        screen.additionalSafeAreaInsets.top += 60
+        let after = try #require(await edge(), "it comes to rest again")
+        #expect(abs(after - before) <= 1, "the bar grew by 60: \(before) stood under its edge, now \(after)")
+    }
+
     @Test(arguments: [(14, false), (31, false), (5, true), (12, true), (30, true)])
     func aPushedRoomOpensAtItsEnd(_ n: Int, _ people: Bool) async throws {
         let store = TreeStore()

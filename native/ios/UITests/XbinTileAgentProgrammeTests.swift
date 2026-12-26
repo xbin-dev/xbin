@@ -239,7 +239,7 @@ final class XbinTileAgentProgrammeTests: XCTestCase {
         let policyOff = try await s.subagentsPolicyOff()
         if policyOff {
             XCTAssertFalse(on.isEnabled, "the workspace's policy is off: the switch is off and says why")
-            XCTAssertTrue(any(e, "subagents-about").label.hasPrefix("Your workspace doesn't let coding agents start sub-agents"))
+            XCTAssertTrue(any(e, "subagents-about").label.hasPrefix("Off for this workspace"))
         } else {
             set(e, on, true)
             await e.eventually("sub-agents on, on the server", timeout: 15) { (try await s.tapPrefs()["subagents"] as? [String: Any])?["on"] as? Bool == true }
@@ -280,7 +280,7 @@ final class XbinTileAgentProgrammeTests: XCTestCase {
             reveal(e, off)
             XCTAssertFalse(off.isEnabled, "the workspace's policy is off: the switch can't be turned")
             XCTAssertEqual(off.value as? String, "0", "and is off, whatever the person chose")
-            XCTAssertTrue(any(e, "subagents-about").label.hasPrefix("Your workspace doesn't let coding agents start sub-agents"),
+            XCTAssertTrue(any(e, "subagents-about").label.hasPrefix("Off for this workspace"),
                           any(e, "subagents-about").label)
             shot(e, "14-subagents-policy-off")
             _ = try await s.send("PUT", "/api/xbin/agents/policy", json: ["subagents": "on"])
