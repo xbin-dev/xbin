@@ -49,7 +49,9 @@ extension XbinTemplateTilesTests {
         XCTAssertTrue(its, "its own screen")
 
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/sandboxes#mine=sb-3f2a91c0d4")!)
-        XCTAssertTrue(row(e, "Claude Code").waitForExistence(timeout: 20), "what works in it now")
+        // (what works in it does nothing when it is tapped: no button, one thing to read)
+        let working = e.app.collectionViews.otherElements.matching(NSPredicate(format: "label CONTAINS %@", "working, Claude Code")).firstMatch
+        XCTAssertTrue(working.waitForExistence(timeout: 20), "what works in it now")
         XCTAssertTrue(button(e, "Terminal").exists, "the one button for now")
         e.shot("sandboxes-05-one")
         let files = row(e, "Files, /work")

@@ -106,6 +106,13 @@ public struct ScreenLayout {
         return fillPager == nil && !isChat && docked.isEmpty
     }
 
+    /// Whether the screen's body is one thing that scrolls from under its bar:
+    /// a list, a form, a page — not a chat, a pager, a terminal or a canvas,
+    /// which stand below it.
+    public var scrollsAsOne: Bool {
+        style != .scroll || (!isChat && fillPager == nil && fillTerminal == nil && fillCanvas == nil)
+    }
+
     /// Whether the title shows large: `large` when given; else large on a
     /// stack's root list/form screen, inline when pushed, in a sheet, or on a
     /// scroll screen.

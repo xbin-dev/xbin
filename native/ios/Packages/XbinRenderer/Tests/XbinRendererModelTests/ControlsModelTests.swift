@@ -112,6 +112,12 @@ import XbinCore
         }
         #expect((0..<200).filter { Pager.isBuilt($0, front: 100) } == [99, 100, 101] && Pager.words(1, of: 5) == "2 of 5")
 
+        // where it stands: three weeks side by side, the second in front; cards, a part of the next in sight, the last ones at the end
+        #expect(Pager.page(at: 0, width: 402, content: 1206, count: 3) == 0 && Pager.page(at: 402, width: 402, content: 1206, count: 3) == 1
+            && Pager.page(at: 804, width: 402, content: 1206, count: 3) == 2 && Pager.page(at: 900, width: 402, content: 1206, count: 3) == 2)
+        #expect((0..<3).map { Pager.page(at: Double($0) * 340 - 16, width: 390, content: 1010, count: 3, gap: Pager.gap) } == [0, 1, 2])
+        #expect(Pager.page(at: 0, width: 402, content: 0, count: 3) == nil && Pager.page(at: 0, width: 0, content: 0, count: 0) == nil)
+
         let pages = (0..<3).map { XbinNode(key: "r.0.0:d\($0)", type: "stack") }
         let pager = XbinNode(key: "r.0", type: "pager", props: ["selected": "d1", "style": "cards", "height": "m"], children: pages)
         let s = PagerState(pager)
