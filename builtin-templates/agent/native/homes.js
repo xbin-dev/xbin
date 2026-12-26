@@ -25,6 +25,7 @@ import { twoHomes, homeOf, shareOf, PARTITION_BASE } from '../model/homes.js';
 import { hostedId, readers, audienceOf } from '../model/hosted.js';
 import { markStarted } from './hosted.js';
 import { openChat } from './nav.js';
+import { modern } from './caps.js';
 
 // ui.part: the open form — {mode: 'publish' | 'host' | 'copyin', run: {id, title}, …}
 const close = () => { ui.part = null; ctx.paint(); };
@@ -221,7 +222,7 @@ const NEW_VIS = [
 export function newShareTpl(f) {
   if (!twoHomes()) return nothing;
   const vis = f.vis || 'mine';
-  return html`<section title="Who can see it" footer=${f.shareErr || nothing}>
+  return html`<section title=${modern() ? nothing : 'Who can see it'} footer=${f.shareErr || nothing}>
     <picker label="Who can see it" style="menu" value=${vis} options=${NEW_VIS} @change=${(e) => { f.vis = e.value; f.shareErr = ''; ctx.paint(); }}/>
     ${vis === 'mine' ? nothing : html`<field label="People who can write" value=${f.people || ''}
       placeholder=${`user ids, comma-separated${vis === 'people' ? '' : ' (optional)'}`}

@@ -271,6 +271,7 @@ struct RowLead: View {
 /// limit whose last line ends in "…" (rev 3; the reference's line clamp).
 struct RowTitle: View {
     let props: Props
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let title = props.string("title") ?? ""
@@ -287,7 +288,7 @@ struct RowTitle: View {
         }
         .font(.body)
         .foregroundStyle(XbinColor.text)
-        .lineLimit(XbinRowMetrics.lines(props.number("titleLines")))
+        .lineLimit(XbinRowMetrics.lines(props.number("titleLines"), large: typeSize.isAccessibilitySize))
         .truncationMode(.tail)
     }
 }

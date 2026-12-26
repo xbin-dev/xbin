@@ -205,7 +205,7 @@ test('Projects: #proj=<id> opens its place and the project; back leaves the proj
   ], 'proj=7');
   assert.deepEqual(titles(r.snapshots.deep), ['Projects', 'Web']);
   assert.deepEqual(titles(r.snapshots.list), ['Projects']);
-  assert.deepEqual(titles(r.snapshots.home), ['Agent']);
+  assert.deepEqual(titles(r.snapshots.home), ['Chats']);
   assert.equal(lastHash(r), '', 'home has no address');
   assert.ok(r.messages.filter((m) => m.op === 'state').some((m) => m.state.hash === 'proj'), 'the list\'s address on the way');
 });

@@ -33,7 +33,7 @@ function all(n, m, out = [], inside = !m.in) {
   return out;
 }
 const find = (tree, m) => all(tree.root || tree, m)[0] || null;
-const LIST = { t: 'screen', p: { title: 'Agent' } };
+const LIST = { t: 'screen', p: { title: 'Chats' } };
 const row = (title) => ({ t: 'row', p: { title } });
 const btn = (label, title) => ({ t: 'button', p: { label }, ...(title ? { in: row(title) } : {}) });
 const NEEDS = { t: 'section', p: { title: 'Needs you' } };
@@ -54,7 +54,7 @@ test('a phone: the places are a bar of tabs with their counts; what is pushed is
   assert.equal(tabs.p.style, 'bar');
   assert.deepEqual(tabs.c.map((t) => [t.p.title, t.p.icon, t.p.badge || '']), [['Chats', 'chat', '4'], ['Projects', 'folder', ''], ['Automations', 'clock', '1'], ['Agents', 'terminal', '']]);
   assert.deepEqual(tabs.c.map((t) => (t.c || []).length), [1, 0, 0, 0], 'the one in front alone is built');
-  assert.deepEqual(titles(r.snapshots.chat), ['Agent', 'Summary of the offsite'], 'pushed in its tab: it covers the bar');
+  assert.deepEqual(titles(r.snapshots.chat), ['Chats', 'Summary of the offsite'], 'pushed in its tab: it covers the bar');
   assert.deepEqual(titles(r.snapshots.auto), ['Automations']);
   const st = r.messages.filter((m) => m.op === 'state').pop().state;
   assert.equal(st.tab, 'auto');
@@ -170,7 +170,7 @@ test('several at once: picked, archived together, and Done', async () => {
   assert.deepEqual(bar.map((b) => [b.p.label, !!b.p.disabled]), [['Archive', false], ['Mark as read', false], ['Delete', false]]);
   assert.equal(bar[2].p.confirm.title, 'Delete 2 conversations and their history?');
   assert.deepEqual([sent(r, 'PATCH', /\/runs\/194$/), sent(r, 'PATCH', /\/runs\/192$/)], [[{ archived: true }], [{ archived: true }]]);
-  assert.equal(find(r.snapshots.done, { t: 'screen' }).p.title, 'Agent');
+  assert.equal(find(r.snapshots.done, { t: 'screen' }).p.title, 'Chats');
   assert.equal(all(find(r.snapshots.theirs, { t: 'toolbar', p: { place: 'bottom' } }), { t: 'button' })[2].p.disabled, true, 'another\'s conversation isn\'t yours to delete');
   assert.ok(!find(r.snapshots.end, { t: 'list', p: { selecting: true } }));
 });

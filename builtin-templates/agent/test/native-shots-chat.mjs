@@ -77,7 +77,7 @@ export function chatScenes({ NOW }) {
   };
   const long = 'Work out why the nightly import of orders from the old shop stops half way through on Mondays and only on Mondays';
   // a conversation opened from the search: what was said is the last thing with `words` in it
-  const LIST = { t: 'screen', p: { title: 'Agent' } };
+  const LIST = { t: 'screen', p: { title: 'Chats' } };
   const found = (q) => [{ event: [LIST, 'search', { value: q }] }, { wait: 250 }, tap({ t: 'row', in: LIST, p: { title: 'Fix the token check' } }), { wait: 60 }];
   const hit = (list, words) => { const m = list.findLast((x) => ['user', 'assistant'].includes(x.role) && x.content.includes(words)); return { msgId: m.id, seq: m.seq, snippet: `…${m.content.slice(0, 60).replace(words, `«${words}»`)}…` }; };
   // ninety turns, of which a page is read; the pages around `words` answer as the backend's do
