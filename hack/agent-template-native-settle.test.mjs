@@ -72,8 +72,8 @@ test('Needs you: handed to you and blocked on you; a task conversation\'s settli
   const home = await run(seed, [{ wait: 40 }, { snapshot: 'list' }]);
   const sec = find(topScreen(home.snapshots.list), { t: 'section', p: { title: 'Needs you' } });
   const rows = all(sec, { t: 'row' }).map((x) => [x.p.title, x.p.subtitle]);
-  assert.deepEqual(rows, [['Pick the API shape', 'handed to you: REST or RPC?'], ['Deploy the preview', 'blocked on you: the API key'],
-    ['Bump deps', 'the coordinator didn\'t settle it within 30 minutes: read it']], 'in whose words it is');
+  assert.deepEqual(rows, [['Pick the API shape', 'Handed to you: REST or RPC?'], ['Deploy the preview', 'Blocked on you: the API key'],
+    ['Bump deps', 'The coordinator didn\'t settle it within 30 minutes: read it']], 'in whose words it is');
   assert.equal(home.messages.filter((m) => m.op === 'meta').pop().badge, '3', 'the tile\'s badge counts them');
 
   const lineOf = async (n, steps = []) => {

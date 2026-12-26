@@ -96,6 +96,8 @@ export async function needs() {
   if (!twoHomes()) return own;
   return [...own, ...await homeApi('global', '/needs').then((r) => (r && r.items) || [], () => [])];
 }
+/** askedLately(): what you asked last to start a conversation, newest first, each once: [{text, run, ms}]. */
+export const askedLately = async () => (await api('/asks/recent')).asks || [];
 export const getHalt = () => api('/halt');
 export const setHalt = (on) => api('/halt', jbody({ on }, 'PUT'));
 

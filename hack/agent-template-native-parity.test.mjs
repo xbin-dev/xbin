@@ -407,7 +407,7 @@ test('partitions: a shared conversation\'s share sheet — Copy to my own space,
   assert.equal(find(c.snapshots.done, { t: 'notice', p: { tone: 'ok' } }).p.text, 'Copied into the conversation: notes.md');
 });
 
-test('partitions: New chat with options asks who can see it; people chosen and none named stays; unpartitioned, no word of it', async () => {
+test('an app from before the four places — partitions: New chat with options asks who can see it; people chosen and none named stays; unpartitioned, no word of it', async () => {
   const steps = [
     { tap: { t: 'button', p: { label: 'New chat' } } },
     { tap: { t: 'button', p: { label: 'New chat with options…' } } },
@@ -420,7 +420,7 @@ test('partitions: New chat with options asks who can see it; people chosen and n
     { snapshot: 'nobody' },
     { event: [{ t: 'field', p: { label: 'People who can write' } }, 'input', { value: 'bob' }] },
     { tap: { t: 'button', p: { label: 'Start' } } }, { wait: 30 },
-  ]);
+  ], { caps: BEFORE });
   const who = find(r.snapshots.sheet, { t: 'picker', p: { label: 'Who can see it' } });
   assert.equal(who.p.value, 'mine');
   assert.equal(who.p.options[0].label, 'Only you');
@@ -428,6 +428,6 @@ test('partitions: New chat with options asks who can see it; people chosen and n
   const asks = called(r, 'POST', /\/ask$/).map(bodyOf);
   assert.equal(asks.length, 1, 'once named, it starts');
   assert.deepEqual(asks[0].share, { members: [{ user: 'bob', role: 'participant' }] });
-  const u = await run({ ...twoSeed() }, steps);
+  const u = await run({ ...twoSeed() }, steps, { caps: BEFORE });
   assert.equal(find(u.snapshots.sheet, { t: 'picker', p: { label: 'Who can see it' } }), null);
 });
