@@ -113,10 +113,13 @@ conversation.
 | `POST /projects/{pid}/tasks` | P | `TaskSpec` | **201** `{task: TaskView, run}` |
 | `POST /projects/{pid}/tasks/batch` | P | `{issues: [{repo, number}] (≤ 20), size?, agent?, text?}` | **201** `{tasks, errors: [{issue, error}]}` |
 | `GET /projects/{pid}/tasks/{n}` | V | — | `TaskView` (with `park`) |
+| `POST /projects/{pid}/tasks/order` | P | `{n, before?}` | `{items: [n…]}` — waiting task `n` starts before waiting task `before` (none: last of them); the line as it is then, the next one first. **409** when either doesn't wait to start any more |
 | `POST /projects/{pid}/tasks/{n}/cancel` | P | `{reason?}` | `TaskView` — stopped, its queued input dropped (in the queue, and what waits in its inbox untaken); its conversation, worktrees and branch stay |
 | `POST /projects/{pid}/tasks/{n}/link-pr` | P | `{repo?, pr}` | `{task: TaskView, pr, pushes, why?, already?}` — links pull request `pr` of `repo` (one of the task's; default the project's only repo) to the task (§Big tasks, upgrades and pull requests, "Linking"): `pushes` false says the link only tracks it (`pr.tracked`), `why` why not. 409 when the task is over or the repo isn't the task's; 409 `refusal: "busy"` when another open or in-review task holds the pull request, its head is the repo's default branch or another such task's branch, or the task has another open pull request in that repo (named: close it, or let it merge, first); the provider's refusal passed through (404 no such pull request); 409 for a team project's definition or a project that isn't active |
 | `GET /projects/{pid}/events?since=&limit=` | V | — | `{items: [ProjectEvent], next}` |
 | `GET /runs/{id}/task` | V | — | `TaskView` with `park`; 404 when the conversation is no task |
+| `GET /runs/{id}/task/changes?start=1` | V | — | what the task changed (§A task's change) |
+| `GET /runs/{id}/task/changes/{slug}?path=&from=` | V | — | one file's patch (§A task's change) |
 | `POST /runs/{id}/task/refresh` | P | — | **202**: fresh credentials, a fetch, its branch and pull requests read again |
 | `POST /runs/{id}/task/retry` | P | — | **202**: its failed workspace jobs (and the project's) queued again |
 | `POST /runs/{id}/task/close` | P | `{cleanup?, closePRs?}` | `TaskView`, phase `closed`; `closePRs` closes its open pull requests at the provider |
@@ -291,6 +294,8 @@ waits for you — #56) and the slots in use:
             "head": "9fceb02…", "protected": true}],
  "counts": {"queued": 1, "working": 2, "needs-you": 0, "pr": 1, "done": 7, "ready": 1, "asks": 0, "failed": 0, "coord": 0},
  "slots": {"used": 2, "max": 3}, "workspace": {"state": "ready"},
+ "last": {"id": 41, "n": 3, "title": "Fix login", "kind": "ci.failed", "body": {"text": "…"}, "created": …}, // the newest event of its feed
+             // (a ProjectEvent and its task's title), for a list of projects; absent while nothing happened
  "createdBy": "alice", "createdMs": …, "updatedMs": …}
 ```
 
@@ -338,6 +343,8 @@ when the project made it and `sandbox=delete` asked, then its rows.
  "deliver": "pr",           // pr | answer (D272; a task from before: pr)
  "settle": {"state": "coord", "note": "…", "by": "platform", "sinceMs": …}, // §Settling a task
  "blocked": {"on": "task", "task": 5, "why": "…", "by": "coordinator", "sinceMs": …}, // or {on: "pr", pr: url} | {on: "person"}
+ "change": {"files": 6, "add": 143, "del": 38}, // what it changed, as last read (§A task's change); absent: unknown, or nothing
+ "place": 2,                // its place among the tasks that wait to start, 1 the next (in GET /projects/{pid}/tasks only)
  "createdBy": "alice", "createdMs": …, "updatedMs": …}
 ```
 
@@ -419,6 +426,30 @@ own answers: never in another viewer's, never in a stream event.
 project's conversation carry **`project`** `{id, name, n, role}` (`role`:
 `task` or `coordinator`; a subagent's too) and, on a task, **`projectTask`**:
 its `TaskView` with `park`. (`task` stays the pinned task.)
+
+**A task's change** (`GET /runs/{id}/task/changes`): what its branch has
+over the default one, read now by git in its checkouts — what is
+committed, what isn't yet, and files git doesn't know:
+
+```jsonc
+{"count": 6, "add": 143, "del": 38, // over every repo
+ "repos": [{"slug": "web", "repo": "acme/web", "base": "main", "branch": "xbin/k3x9qa/9-cart", "more": false,
+            "files": [{"path": "src/cart/total.ts", "status": "modified", "add": 7, "del": 3}, // added | modified | deleted | renamed (from)
+                      {"path": "assets/voucher.png", "status": "added", "add": 0, "del": 0, "binary": true}]}]}
+```
+
+At most 500 files a repo are listed (`more` says there are others; the
+counts are of all of them but untracked ones past 100). **409**
+`refusal: "asleep"` while the sandbox isn't running: a look doesn't wake
+it, `start=1` does, for a participant; **409** `refusal: "cleaned"` once
+the task's workspace is gone. A task with nothing checked out yet has no
+`repos`. The counts are kept on the task (`TaskView.change`) then and after
+each turn's refs check — `updatedMs` stays, a `project` event (`change:
+"task"`) says they moved. `GET /runs/{id}/task/changes/{slug}?path=` is one
+file's patch: `{path, patch, truncated, binary}` — a unified diff,
+redacted, cut at the end of a hunk past 96 KiB; for a renamed file send
+`from` too. Reads only: nothing is written in the checkout, and none of the
+repository's own programs run (diff drivers, textconv).
 
 **Status** (`GET /projects/{pid}/status`):
 
@@ -2035,12 +2066,15 @@ its CI chip, which opens the task on CI. At the transcript's end an
 prefs, `ci-dismissed`, per watch and outcome: the next outcome is a new
 card).
 
-**Natively** the CI sections follow the coding agents on the Coding agents
-screen, whose bar button carries the CI badge; a job opens its own
-screen (steps, the log — Earlier, the screen's search lists the matching
-lines, Follow — or the running job's notice and **Open live log**), a
-check its annotations; a coding agent's card says its CI in words, as does
-a project board's row; outcome cards are system messages with **Open
+**In the app** a row on the Coding agents screen, whose bar button carries
+the CI badge, opens **Checks**: each watched branch with its checks as one
+list — what failed first, what runs with the step it is at and its time,
+what waits, what passed behind a line — and **Run the failed ones again**
+(a person's, confirmed). A job opens its own screen: what it failed for (its
+annotations), the step, the end of its log (all of it, Earlier, the
+screen's search lists the matching lines, Follow), or for one that runs its
+steps and **Open live log**. A coding agent's card says its CI in words, as
+a project's task does; outcome cards are system messages with **Open
 logs** and **Dismiss**; **Watch CI for…** is in the conversation's ⋯ menu.
 
 **Rolling back.** A build without CI leaves `ci_watch` alone, ignores the
@@ -2050,7 +2084,8 @@ run answers' `ci` key and the `ci` event, and its provider subscriptions
 ### Projects in the UI
 
 **Projects atop your conversations** (D209). In Mine, while not
-searching, the conversation list starts with a **Projects** section,
+searching, the conversation list starts with a **Projects** section (the app has a place
+for them instead, below),
 above Pinned: your active projects — those with tasks that need you
 first, then by activity, at most five (`PINNED`) — each with how many of
 its tasks need you, split (#56): a red count of what really waits on you
@@ -2370,12 +2405,9 @@ have shared with the team: an existing sandbox keeps its own visibility,
 and members' sandboxes fork from the seed only when they can see it, so
 the form offers only those (a private one of yours must be shared first).
 
-The app's screens are the same wizard (`native/project-new.js`): a screen
-pushed per step (its subtitle "Name (2 of 6)"), Next in its toolbar
-(disabled, the reason in a notice below), back the stack's own, Edit on
-Review going back to that step's screen; the repos are a search field
-over what you can reach, a tap on a result adding it, the chosen ones with
-a swipe to remove and their setup script in a disclosure.
+The app has one screen for it (`native/project-new.js`): the repos you can
+reach, a tap choosing one or more, the name, Create — what the steps ask
+besides is said in one row, preset, and changed behind it.
 
 **Signing in to the provider** (a person's partition, where projects use
 your own sign-in): offered only there, and only when the provider lets you
@@ -2439,6 +2471,11 @@ events coalesced for 250 ms into one read each.
 | `model/projects.js` | `createProjects(app)` → `app.projects`: `list`, `load()`, `open(pid, tab)` (`opens` counts them), `opened`, `pinned(n)` (atop the conversations: `{items, total, need, asks, ready, split, shown, none}`), `folded`/`setFolded(on)` (prefs/projects-folded) — both from `model/project-pins.js` (`pinnedOf`, `readFold`, `writeFold`, `pinWords`, `needSplit`, `PINNED`), `board(pid)`, `tasks(pid, filter)`, `take(ev)`, `create(body)`, `createTask(pid, spec)`, `batch(pid, issues)`, `patch(pid, body)`, `remove(pid, sandbox)`, `status(pid)`, `warm(pid)`, `issues(pid, q)`, `signin(scm)`, `forget(scm)`, `pending(pid)`, `accept(pid, hash)`, `settleTask(pid, run, state)`, `backToWork(pid, run)` (`{opened}`, or `{followUp}` once its workspace is gone), `recreateSandbox(pid, force)` (a failed workspace's Retry), the forms (`newProject`, `newTask`, `fillTask(followUp)`, `openPicker`, `editPolicy`, Recreate sandbox's `resbx`: `openResandbox(pid)`, `setResandbox(key, value)`, `submitResandbox(list)`, `closeResandbox()`) and `POLICY` (the policy's keys, grouped); it emits `projects` |
 | `model/project-resandbox.js` | Settings' Recreate sandbox: `resandboxStart(status)` (the form's first values: the sandbox's settings), `resandboxForm(f, start, list, status, {force})` (`{sb, choices, changed, notes, standing, force, title, lost, label, short, error}` — the choice resolved as the wizard's, what the one Recreate says and sends), `sandboxSettingsWords(spec, managers)` (the settings as Status shows them, `[{key, label, text}]`) |
 | `model/project-policy.js` | `POLICY` (the policy's keys as the settings show them), `policyGet(policy, path)`, `policySet(policy, path, value)`, `fieldValue(field, raw)`, `fieldText(field, value)` — re-exported by `model/projects.js` |
+| `model/project-rows.js` | what a phone's lists say: `taskGroups(tasks, {needs, act, host, pr})` (the parts of a project's list, each with its rows), `taskRow`, `taskActs(task, …)` (`{lead, trail, menu, main}`: the swipes, the long press, the filled button), `stateOf`, `mergeable`, `projectRow(view, {seen})`, `feedRow`, `feedDays`, `movedBefore` |
+| `model/project-change.js` | `taskChange(app)`: a task's change (`ensure(run, at)`, `load(run, {start})`, `patch(run, file)`), `hunksOf(patch)`, `nameParts(path)` |
+| `model/project-order.js` | `waitingOrder(pj, pid)`, `orderTask(pj, pid, n, before)` — the line at once, back when it is refused |
+| `model/project-seen.js` | `projectSeen(app)`: `of(pid)`, `look(pid, id)`, `start(list)` — how far one has read each project's feed (prefs/project-seen) |
+| `model/checks.js` | `checkList(rows)` (a branch's checks as one list), `checksHead(summary)` |
 | `model/project-task.js` | a task's words: `columns`, `columnOf`, `cardWords`, `stateWords`, `taskChips(view, project)`, `settleBar(task, canAct)` (its settling in its head: `{chips, line, actions}`), `settleActions` (`done`, `open`, `followUp`), `prChip`, `setupOutcome`, `prepCard(view, me)`, `prButton(view, route)`, `crumb(view)`, `taskSection(view)` |
 | `model/project-api.js` | `projectApi(app, pid)` (`needs()` among its calls), `taskApi(runId)`, `scmApi(home)`, `listProjects`, `createProject` — each call at its home, a refusal kept whole (`e.status`, `e.refusal`, `e.data`) |
 | `model/router.js` | `#proj`, `#proj=<id>` (`parse().proj`, `projHash`); `app.openProjects(pid)` |
@@ -2457,38 +2494,56 @@ cards), `project-new.js` (the form, and Make this a project… through
 (`ext.pin`, `ext.menu`, `ext.crumb`, `ext.end`, `ext.task` on a project's
 conversation).
 
-**Natively** (`native/project-all.js` lists the modules) the same model
-draws with the app's primitives, as screens of the view's stack
-(`native/nav.js`, D190): **Projects** atop your conversations
-(`ext.drawer`, a collapsible section in Mine; D209) and in the list's ⋯
-(`ext.main`), with the tasks that need you; the list and a project are
-places of the stack (`#proj`, `#proj=<id>` build [list, Projects, the
-project]; a task's ⋯ → Project: ‹name› pushes it over the task, or goes
-back to it), the model opens what the top one shows, so the address
-follows; a task opened from the board is pushed over it and Back returns
-to the board. `native/projects.js`:
-the list; a project — the coordinator (its small chat: what it does now,
-its last messages, open it, write to it), the board as
-a section per column (each task a row: number, title, state, branch, pull
-requests, the words other modules add through `ext.card(task)`; a tap
-opens its conversation, a swipe cancels it), search and Mine, the latest
-activity (once the Activity screen has read it) and all of it, New task, From issues…, Warm, Fork base now; a
-new project. `native/project-settings.js`: status (the sandbox's settings
-in a disclosure; a workspace that could not be made with Retry and Change
-settings…) and your sign-in, Recreate sandbox… — a pushed screen of the
-new sandbox's settings (the wizard's pickers, from the ones it has), what
-goes and what stays, its one Recreate (Create where it has none) in the
-toolbar —
-repos, the policy in foldable groups (saved at the version the edit began
-at), members, archive and delete. `native/project-task.js` on a task's
-conversation: a line over the transcript — how it is settled, else its pull
-request or branch, the rest under it; its actions Mark done, Back to work,
-Open PR (confirmed) and the links to the platform — "‹project› #n" in the
-subtitle, ⋯ → Project ‹name›, the prep card with a step per repo and
-Retry the workspace, the sign-in card (its code to its person only,
-polled), the Task screen's project section; and ⋯ → Make this a
-project…. `native/project-wiki.js`: the project's wiki, read-only (a Wiki
-row in the project's Activity section): its pages and a search, the
-measures as the footer, a page as markdown with a row per page it links
-(the runtime opens web links only). `native/project-team.js`: the team board with its seed, Work on
-this after the security part, and the team's changes to review.
+**In the app** (`native/project-all.js` lists the modules) the same model is
+drawn as what a person does with a project in a day, as screens of the
+view's stack (`native/nav.js`, D190); the list and a project are places
+(`#proj`, `#proj=<id>`), and the model opens what the top one shows. What a
+row says is `model/project-rows.js`.
+
+- **Projects** (`native/projects.js`), a place of the app's bar: what waits
+  for you across them first — an approval that says all of what would run is
+  answered in its row —, then a row per project: what waits, runs and is
+  ready, the last thing that happened (`last`) and when, a dot for what
+  happened since you last looked at its feed (`model/project-seen.js`, kept in
+  `/api/xbin/prefs/project-seen`). Team projects apart, archived ones folded;
+  archiving has an Undo.
+- **A project** (`native/project-board.js`): chips for its parts over one
+  list. **Tasks**: Needs you, Pull requests (ready to merge first), Working,
+  Next, Done (folded); each with its state in words and what it asks, is at,
+  delivered or last said. Next is dragged into another order (`POST
+  /projects/{pid}/tasks/order`). A swipe is the next step — Merge on the
+  platform, Done (with an Undo), First, Back to work, Send back, Stop
+  (asked) — and the long press the rest (`taskActs`, run by
+  `native/project-acts.js`). A tap opens what one does next: the
+  conversation, or for a pull request, a waiting and a done task, its own
+  screen. The coordinator is a row atop them; the box at the foot writes to it
+  (D212). **Feed** (`native/project-feed.js`): what happened, by day, what is
+  new marked; looking at it is reading it. **Wiki**
+  (`native/project-wiki.js`): the pages, a search, a page as markdown whose
+  `[[slug]]` links open the page they name — read-only. **Team**
+  (`native/project-people.js`), where it can be shared: who takes part and
+  what everyone else may do.
+- **A task** (`native/project-task.js`): how it stands, what was asked, its
+  checks as they run, the files it changed, what it last said (a tap: its
+  conversation), its facts. The filled button at the foot is the step that is
+  a person's: Merge only once the pull request is open, no draft, and its
+  checks passed or there are none — it opens the pull request's page: an scm
+  provider has no merge route (docs/scm.md). In its conversation the same
+  stands as a line over the transcript, with the change, the checks and that
+  button; the prep and the sign-in card end it as on the web.
+- **Its change** (`native/project-change.js`, `model/project-change.js`): the
+  files with their counts, then a page per file — a swipe goes on —, its
+  hunks with line numbers, long lines wrapped or scrolled. A sandbox that
+  sleeps is woken only by Show the change.
+- **Its checks** (`native/ci.js`, `model/checks.js`): what failed first, what
+  runs with the step it is at, what passed behind a line; a job with what it
+  failed for and the end of its log.
+- **Giving work** (`native/project-forms.js`): New task is a sheet with the
+  caret in it, its choices preset menus; tasks from a repo's issues are
+  picked in a list. **A new project** (`native/project-new.js`): a repo, its
+  name, Create; the rest is preset and one tap away.
+- Behind the ⋯: **Status** (`native/project-status.js`, the overview's
+  figures), the settings (`native/project-settings.js`, Recreate sandbox…
+  among them), Warm, Fork base now, Archive. `native/project-team.js`: the
+  team board with its seed, Work on this after the security part, the team's
+  changes to review. `native/project-upgrade.js`: Make this a project….

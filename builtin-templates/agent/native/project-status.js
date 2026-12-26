@@ -26,7 +26,8 @@ ext.register({
   drawn() {
     const o = ctx.app && ctx.app.projOverview, t = top();
     if (!o) return;
-    if (!t || t.kind !== 'project-status') { if (o.shown != null) o.hide(); return; }
+    const it = t && t.kind === 'project-status' ? o.items.get(+t.pid) : null;
+    if (!it || !it.supported) { if (o.shown != null) o.hide(); return; }
     if (o.shown === +t.pid) return;
     o.show(t.pid);
     if (t.shown) o.load(t.pid);

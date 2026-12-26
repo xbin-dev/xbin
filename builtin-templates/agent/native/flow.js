@@ -64,7 +64,7 @@ function phaseTpl(b, p) {
   const k = `${b.id}:${p.key}`, worth = [...p.failed.slice(-FAILED), ...p.work.slice(0, AT_WORK)], more = p.work.length - AT_WORK;
   if (p.state === 'none') return html`<steps title=${p.title} detail=${p.count} muted/>`;
   return html`<steps title=${p.title} detail=${[p.count, p.state === 'done' ? p.took : ''].filter(Boolean).join(', ')} at=${p.state === 'running' && p.since ? p.since * 1000 : nothing} live=${p.work.some((r) => r.s === 'waiting') ? 'needs' : p.state === 'running' ? 'agent' : nothing}
-      tone=${p.failed.length ? (p.state === 'running' ? 'warn' : 'danger') : nothing} peek="2" open=${isOpen(k, false)} @toggle=${setOpen(k)}>
+      tone=${p.failed.length ? 'danger' : nothing} peek="2" open=${isOpen(k, false)} @toggle=${setOpen(k)}>
     ${repeat(worth, (r) => r.key, (r) => html`<toolcard style="line" title=${r.label} icon="agent" state=${STATE[r.s] || (r.s === 'waiting' ? 'running' : 'ok')} live=${r.live || nothing} detail=${r.took || nothing}
       @toggle=${() => push({ kind: 'flow-agent', run: b.childId, key: r.key })}><text>${r.line || ' '}</text></toolcard>`)}
     ${more > 0 ? html`<text style="footnote" tone="muted">${`${more} more at work`}</text>` : nothing}

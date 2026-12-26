@@ -121,9 +121,9 @@ function openJob(root, c) {
 /** openChecks(root): the checks of what a conversation watches, over where you are. */
 export const openChecks = (root) => push({ kind: 'ci', root });
 
-/** checksWords(root): how its checks stand (model/checks.js checksHead), from what is read, else the last event's or the conversation's own answer. */
-export function checksWords(root) {
-  const app = ctx.app, s = app && root ? app.ci.summary(root) || taskSummary(root) : null;
+/** checksWords(root): how its checks stand (model/checks.js checksHead), from what is read, else the last event's or the conversation's own answer, else what the caller knows (a task's `ci`). */
+export function checksWords(root, known = null) {
+  const app = ctx.app, s = app && root ? app.ci.summary(root) || known || taskSummary(root) : null;
   const l = s && s.state === 'failure' ? checkList(app.ci.rows(root)) : null;
   return checksHead(s, l && l.bad[0] ? l.bad[0].name : '');
 }

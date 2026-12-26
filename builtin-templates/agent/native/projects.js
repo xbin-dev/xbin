@@ -42,11 +42,15 @@ export function openUrl(url) {
   Promise.resolve().then(() => globalThis.xbin.native.open(url)).catch((e) => fail(e));
 }
 
-/** followUpTask: a new task of project pid, filled in with a follow-up (model fillTask) */
-export function followUpTask(pid, fu) {
-  const p = pj();
-  if (p.opened !== +pid) p.opened = +pid;
+/** followUpTask: a new task of project pid, filled in with a follow-up (model fillTask), over its project — gone to first, from a task's own screen or conversation */
+export async function followUpTask(pid, fu) {
+  const p = pj(), t = top();
+  if (!t || t.kind !== 'project' || t.pid !== +pid) {
+    await ctx.app.openProjects(+pid); // the model first: the stack's push then opens nothing again (the form would go)
+    openProjects(+pid);
+  }
   p.fillTask(fu);
+  p.flash = '';
   ctx.paint();
 }
 
@@ -130,7 +134,7 @@ function projRow(pv, seen) {
     if (ok) toast({ text: on ? `Archived ${pv.name}` : `${pv.name} is back`, icon: 'archive', undo: () => pj().archive(pv.id, !on) });
   };
   return html`<row title=${r.title} titleLines="1" subtitle=${r.line} subtitleLines="1" text=${r.text || nothing} textLines="1" detailAt=${r.at || nothing} detailPlace="title"
-      ?unread=${r.unread} live=${r.live || nothing} marks=${r.marks.length ? r.marks : nothing} badge=${!rev('row', 6) && r.waits ? String(r.waits) : nothing} nav @tap=${() => openProject(pv.id)}>
+      ?unread=${r.unread} live=${r.live || nothing} marks=${r.marks.length ? r.marks : nothing} badge=${!rev('row', 6) && r.waits ? String(r.waits) : nothing} @tap=${() => openProject(pv.id)}>
     ${r.unread ? html`<actions edge="leading" full menu="press">${read}</actions>` : nothing}
     ${c.owner ? html`<actions menu="press"><button icon="archive" tone="ok" @tap=${() => archive(!archived)}>${archived ? 'Bring back' : 'Archive'}</button></actions>` : nothing}
   </row>`;

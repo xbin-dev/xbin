@@ -33,6 +33,8 @@ import { feedTpl } from './project-feed.js';
 import { wikiTpl } from './project-wiki.js';
 import { peopleTpl } from './project-people.js';
 import { taskSheet, openIssues } from './project-forms.js';
+import { answer, answering, goOn } from './conv-acts.js'; // an answer where it is seen, as the chats' rows have it (D428)
+import { needKey } from '../model/places.js';
 import { openProject, follow } from './projects.js';
 
 const pj = () => ctx.app.projects;
@@ -106,7 +108,7 @@ function moreTpl(pv, c) {
     <button icon="chart" @tap=${() => push({ kind: 'project-status', pid: pv.id })}>Status</button>
     <button icon="gear" @tap=${() => { p.showTab('settings'); push({ kind: 'project-settings', pid: pv.id }); }}>Project settings</button>
     ${c.act ? html`<divider/><button icon="bolt" @tap=${async () => { if (await p.warm(pv.id)) toast({ text: 'The sandbox is starting', icon: 'bolt' }); }}>Warm the sandbox</button>` : nothing}
-    ${c.act && forkBaseOffer(pv) ? html`<button icon="box" confirm=${{ title: 'Take the snapshot big tasks start from?', message: 'The project\'s sandbox stops meanwhile; tasks at work wait.', label: 'Take it' }}
+    ${c.act && forkBaseOffer(pv) ? html`<button icon="box" confirm=${{ title: 'Take the snapshot big tasks start from?', message: 'The project\'s sandbox stops meanwhile.', label: 'Take it' }}
       @tap=${async () => { if (await p.act(() => forkBase(pv.id), pv.id)) toast({ text: 'The snapshot is being taken', icon: 'box' }); }}>Fork base now</button>` : nothing}
     ${c.owner ? html`<divider/><button icon="archive" @tap=${async () => { if (await p.archive(pv.id, !archived)) toast({ text: archived ? `${pv.name} is back` : `Archived ${pv.name}`, icon: 'archive', undo: () => p.archive(pv.id, archived) }); }}>${archived ? 'Bring back' : 'Archive'}</button>` : nothing}
   </menu>`;
@@ -155,11 +157,26 @@ export function taskTpl(pv, r) {
   const app = ctx.app;
   const words = r.task ? (ext.card(r.task) || []).filter((x) => x && !/^CI/.test(x)) : []; // (its checks are the state's words)
   const open = () => { if (r.opens === 'task') openTask(pv.id, r.n); else if (r.run) app.select(r.run); };
-  return html`<row title=${r.title} titleLines="1" subtitle=${[r.line, ...words].join(', ')} subtitleLines="1" text=${r.text || nothing} textLines=${r.group === 'needs' ? 2 : 1} detailAt=${r.at || nothing} detailPlace="title"
-      live=${r.live || nothing} marks=${r.marks.length ? r.marks : nothing} tone=${!rev('row', 6) && r.tone ? r.tone : nothing} ?disabled=${!r.opens} nav @tap=${open}>
-    ${r.task ? rowActs(pv.id, r.task, r) : nothing}
+  return html`<row title=${r.title} titleLines="1" subtitle=${[r.line, ...words].join(', ')} subtitleLines="1" text=${r.text || nothing} textLines=${r.run && r.run.whole ? 4 : r.group === 'needs' ? 2 : 1} detailAt=${r.at || nothing} detailPlace="title"
+      live=${r.live || nothing} marks=${r.marks.length ? r.marks : nothing} tone=${!rev('row', 6) && r.tone ? r.tone : nothing} ?disabled=${!r.opens} @tap=${open}>
+    ${r.run && r.run.whole ? answerTpl(r) : html`${r.need && r.need.reason === 'unfinished' ? goOnTpl(r) : nothing}${r.task ? rowActs(pv.id, r.task, r) : nothing}`}
   </row>`;
 }
+
+// an approval whose row says all of what would run: Approve and Deny in it, and as its swipes
+function answerTpl(r) {
+  const n = r.need.item, key = needKey(n), busy = answering(key);
+  const yes = () => settled(answer(key, n, r.run, true)), no = () => settled(answer(key, n, r.run, false));
+  return html`<actions edge="leading" menu="press"><button icon="check" tone="ok" @tap=${yes}>Approve</button></actions>
+    <actions menu="press"><button icon="xmark" tone="danger" @tap=${no}>Deny</button></actions>
+    <stack axis="h" gap="s"><button size="s" style="filled" ?disabled=${busy} ?busy=${busy} @tap=${yes}>Approve</button><button size="s" style="bordered" ?disabled=${busy} @tap=${no}>Deny</button></stack>`;
+}
+function goOnTpl(r) {
+  const n = r.need.item, key = needKey(n), busy = answering(key);
+  return html`<stack axis="h" gap="s"><button size="s" style="tinted" ?disabled=${busy} ?busy=${busy} @tap=${() => settled(goOn(key, n))}>Go on</button></stack>`;
+}
+// what it waited for is answered: the project's own list is read again
+const settled = (p) => p.finally(() => { const pj0 = pj(); if (pj0.opened != null) { projectNeeds(ctx.app).load(pj0.opened); pj0.tasks(pj0.opened); } });
 
 // a member's half of a team project: the way to the team's board, and the team's changes while they wait
 function teamRows(pv) {
@@ -182,10 +199,10 @@ function coordRow(pv, c) {
   const st = pr.shown ? pr.state : { key: 'none' };
   const said = (pr.tail || []).filter((b) => b.k !== 'user' || pr.tail.length === 1).at(-1);
   const goal = (((projectOverview(ctx.app).item(pv.id) || {}).data || {}).coordinator || {}).goal;
-  const line = k.err ? k.err : st.key === 'working' ? `Working${pr.line ? `: ${pr.line}` : ''}` : st.key === 'waiting' ? 'Waits for you' : st.key === 'failed' ? 'Failed' : '';
+  const line = k.err ? k.err : st.key === 'working' ? (/^Working/.test(pr.line || '') || !pr.line ? 'Working' : `Working: ${pr.line}`) : st.key === 'waiting' ? 'Waits for you' : st.key === 'failed' ? 'Failed' : '';
   const text = said ? `${said.k === 'user' ? 'You: ' : ''}${oneLine(said.text)}` : goal ? oneLine(goal.text) : '';
   return html`<section><row title="Coordinator" titleLines="1" icon="agent" subtitle=${line || text || nothing} subtitleLines=${line ? 1 : 2} text=${line && text ? text : nothing} textLines="1"
-    live=${k.busy === 'send' || st.key === 'working' ? 'agent' : st.key === 'waiting' ? 'needs' : nothing} tone=${st.key === 'failed' || k.err ? 'danger' : nothing} ?disabled=${k.busy === 'open'} nav @tap=${open}/></section>`;
+    live=${k.busy === 'send' || st.key === 'working' ? 'agent' : st.key === 'waiting' ? 'needs' : nothing} tone=${st.key === 'failed' || k.err ? 'danger' : nothing} ?disabled=${k.busy === 'open'} @tap=${open}/></section>`;
 }
 
 // the box at the foot: a message to the coordinator, never a new chat (D212)

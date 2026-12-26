@@ -1,15 +1,16 @@
-// hack/agent-template-native-projects.test.mjs — Projects in the agent
-// template's native view (API-projects.md §Projects in the UI): Projects atop your
-// conversations (D209: needs-you first, All projects, the fold kept), the menu's row,
-// the list, a project's board (ext.card's words), #proj and back, a new
-// task, tasks from issues, the settings (status, the policy saved at its
-// version, delete; Recreate sandbox: agent-template-native-resandbox.test.mjs), the coordinator (its small chat), the activity, a new project, a task's
-// conversation (its branch and PR menu, Open PR, the way back, the prep and
-// sign-in cards, Retry), "Make this a project…", and team projects (the
-// team board, its seed, Work on this, the team's changes) — and the model's words
-// they share with the web (model/project-feed.js, project-team.js,
-// project-upgrade.js). Rendered in node with hack/xbn/node.mjs over the
-// browser tests' stubs (test/native-projects-stub.mjs). Run by `make js-test`.
+// hack/agent-template-native-projects.test.mjs — what a project has besides its
+// day's work, in the agent template's native view (API-projects.md §Projects
+// in the UI): the settings (status, the policy saved at its version, delete;
+// Recreate sandbox: agent-template-native-resandbox.test.mjs), a task's
+// conversation (the prep and sign-in cards, Retry), "Make this a project…",
+// team projects (the team board, its seed, Work on this, the team's
+// changes), what an app from before the four places keeps (Projects atop the
+// conversations, D209) — and the model's words both views share
+// (model/project-feed.js, project-team.js, project-upgrade.js). The day's
+// work — the list, a project's tasks, a task, its change, the feed — is
+// agent-template-native-project-inbox.test.mjs. Rendered in node with
+// hack/xbn/node.mjs over the browser tests' stubs
+// (test/native-projects-stub.mjs). Run by `make js-test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runNative } from './xbn/node.mjs';
@@ -124,30 +125,6 @@ test('Make this a project…: offered on a root conversation of yours with a san
 
 // --- the screens -----------------------------------------------------------------------------------------
 
-test('Projects: the place, the list, a project\'s board with ext.card\'s words', async () => {
-  const r = await run(projSeed(), [
-    { wait: 20 },
-    place('projects'),
-    { wait: 60 },
-    { snapshot: 'list' },
-    { tap: rowIn('Web', 'Projects') },
-    { wait: 60 },
-    { snapshot: 'board' },
-  ]);
-  assert.deepEqual(titles(r.snapshots.list), ['Projects'], 'a place of its own (D424)');
-  assert.deepEqual(sections(topScreen(r.snapshots.list)), ['Projects', 'Archived']);
-  const web = find(r.snapshots.list, rowIn('Web', 'Projects'));
-  assert.match(web.p.subtitle, /^acme\/web, acme\/api, 1\/3 at work, 1 working, 1 queued, 1 in PR, 1 done|3 need you/);
-  assert.equal(web.p.badge, '3');
-  assert.deepEqual(titles(r.snapshots.board), ['Projects', 'Web']);
-  const board = topScreen(r.snapshots.board);
-  assert.deepEqual(sections(board), ['Coordinator', 'Queued', 'Working', 'Needs you', 'PR', 'Done', 'Activity']);
-  assert.equal(find(board, { t: 'row', p: { title: '#1 Fix the login loop' } }).p.subtitle, 'awaiting review, branch xbin/k3x9qa/1-task-1, PR #42 open (checks failed)');
-  assert.equal(find(board, { t: 'row', p: { title: '#5 Merged one' } }).p.subtitle, 'merged, branch xbin/k3x9qa/5-task-5, PR #40 merged, CI passed', 'checks only while no CI summary; ext.card (native/ci.js) last');
-  assert.equal(lastHash(r), 'proj=7');
-  assert.ok(called(r, 'GET', /\/projects\/7\/tasks\?/).length >= 1);
-});
-
 // many(): projSeed() with five more active projects, newer than Web — Web has tasks that need you
 function many() {
   const s = projSeed();
@@ -213,25 +190,6 @@ test('an app from before the four places — Projects atop your conversations: f
   assert.equal(kept.p.collapsed, true, 'read back at start');
 });
 
-test('Projects: a task opened from the board is pushed over it; back returns to the board (D190)', async () => {
-  const r = await run(projSeed(), [
-    { tap: rowIn('#1 Fix the login loop', 'Web') },
-    { wait: 60 },
-    { snapshot: 'task' },
-    { event: [{ t: 'nav' }, 'pop', { depth: 2 }] },
-    { wait: 60 },
-    { snapshot: 'board' },
-  ], 'proj=7');
-  const t = titles(r.snapshots.task);
-  assert.deepEqual(t.slice(0, 2), ['Projects', 'Web']);
-  assert.equal(t.length, 3, 'the task\'s conversation on top');
-  assert.ok(find(topScreen(r.snapshots.task), { t: 'composer' }), 'open');
-  assert.ok(called(r, 'GET', /\/runs\/101\/view/).length, 'its conversation read');
-  assert.deepEqual(titles(r.snapshots.board), ['Projects', 'Web'], 'back: the board');
-  assert.ok(find(topScreen(r.snapshots.board), { t: 'section', p: { title: 'Coordinator' } }), 'the board, drawn');
-  assert.equal(lastHash(r), 'proj=7', 'the project\'s address again');
-});
-
 test('Projects: #proj=<id> opens its place and the project; back leaves the project, and the chats are a tab away', async () => {
   const r = await run(projSeed(), [
     { snapshot: 'deep' },
@@ -247,38 +205,6 @@ test('Projects: #proj=<id> opens its place and the project; back leaves the proj
   assert.deepEqual(titles(r.snapshots.home), ['Agent']);
   assert.equal(lastHash(r), '', 'home has no address');
   assert.ok(r.messages.filter((m) => m.op === 'state').some((m) => m.state.hash === 'proj'), 'the list\'s address on the way');
-});
-
-test('Projects: a new task — what to do, big, a coding agent — and tasks from issues (plain, untrusted)', async () => {
-  const r = await run(projSeed(), [
-    { tap: btn('New task') },
-    { wait: 20 },
-    { snapshot: 'form' },
-    { input: [{ t: 'field', p: { label: 'What to do' } }, 'fix the flaky test'] },
-    { event: [{ t: 'picker', p: { label: 'Size' } }, 'change', { value: 'big' }] },
-    { event: [{ t: 'toggle', p: { label: 'acme/api' } }, 'change', { value: false }] },
-    { tap: btn('Create') },
-    { wait: 60 },
-    { snapshot: 'made' },
-    { tap: btn('From issues…') },
-    { wait: 60 },
-    { snapshot: 'issues' },
-    { tap: { t: 'row', p: { title: '#11 Login loops on Safari' } } },
-    { tap: { t: 'row', p: { title: '#13 Locked one' } } },
-    { tap: btn('Make 2 tasks') },
-    { wait: 60 },
-    { snapshot: 'batched' },
-  ], 'proj=7');
-  assert.equal(topScreen(r.snapshots.form).p.title, 'New task');
-  assert.deepEqual(bodies(r, 'POST', /\/projects\/7\/tasks$/), [{ text: 'fix the flaky test', size: 'big', repos: ['web'] }]);
-  assert.equal(topScreen(r.snapshots.made).p.title, 'Web', 'back on the board');
-  assert.match(find(r.snapshots.made, { t: 'notice', p: { tone: 'ok' } }).p.text, /^Task #9 made\.$/);
-  const issue = find(r.snapshots.issues, { t: 'row', p: { title: '#11 Login loops on Safari' } });
-  assert.match(issue.p.subtitle, /<img src=x onerror="window.__pwned=1"> \*\*bold\*\*/, 'plain text, as it came');
-  assert.match(find(r.snapshots.issues, { t: 'section', has: 'Anyone may have written' }).p.footer, /^Anyone may have written an issue's text\./);
-  assert.deepEqual(bodies(r, 'POST', /\/projects\/7\/tasks\/batch$/), [{ issues: [{ repo: 'acme/web', number: 11 }, { repo: 'acme/web', number: 13 }] }]);
-  assert.equal(topScreen(r.snapshots.batched).p.title, 'From issues', 'a refused one keeps the picker open');
-  assert.match(find(topScreen(r.snapshots.batched), { t: 'notice', p: { tone: 'warn' } }).p.text, /acme\/web#13: that issue is locked/);
 });
 
 test('Projects: settings — status, the policy saved at its version (unknown keys kept), members, delete', async () => {
@@ -327,44 +253,6 @@ test('Projects: a policy says what a pick lets happen beside it, and what a key 
   assert.match(find(r.snapshots.allow, { t: 'picker', p: { label: ASKS } }).p.tip.text, /within the project's sandbox/);
 });
 
-test('Projects: the coordinator — write to it (the composer docked at the bottom, D212), open it — Fork base now, and the activity (plain, https links, read since the last one)', async () => {
-  const r = await run(moreSeed(), [
-    { input: [{ t: 'composer' }, 'what failed?'] },
-    { event: [{ t: 'composer' }, 'send', { value: 'what failed?' }] },
-    { wait: 30 },
-    { snapshot: 'sent' },
-    { tap: btn('Fork base now') },
-    { wait: 30 },
-    { tap: { t: 'row', p: { title: 'All activity' } } },
-    { wait: 30 },
-    { snapshot: 'feed' },
-    { call: ['push', { type: 'project', run: 0, root: 0, data: { id: 7, change: 'event', n: 0 } }] },
-    { wait: 400 },
-    { event: [{ t: 'nav' }, 'pop', { depth: 2 }] },
-    { tap: { t: 'row', p: { title: 'Open the coordinator' } } },
-    { wait: 60 },
-    { snapshot: 'coord' },
-  ], 'proj=7');
-  assert.deepEqual(bodies(r, 'POST', /\/projects\/7\/coordinator$/), [{ text: 'what failed?' }, {}]);
-  assert.deepEqual(bodies(r, 'POST', /\/projects\/7\/fork-base$/), [{ now: true }], 'Fork base now (P2)');
-  assert.equal(find(r.snapshots.sent, { t: 'section', p: { title: 'Coordinator' } }).p.footer, 'Sent to the coordinator.');
-  assert.equal(find(topScreen(r.snapshots.sent), { t: 'composer' }).p.value, '', 'sent: the composer is empty again');
-  const feed = topScreen(r.snapshots.feed);
-  assert.equal(feed.p.title, 'Activity');
-  assert.deepEqual(all(feed, { t: 'row' }).map((x) => x.p.title), ['note', '#1 comment (not forwarded)', '#1 CI failed', '#1 pull request opened', '#1 task made']);
-  const ci = find(feed, { t: 'row', p: { title: '#1 CI failed' } });
-  assert.match(ci.p.subtitle, /^test \(ubuntu\) failed <img src=x onerror="window.__pwned=1"> \*\*bold\*\*/);
-  assert.ok(ci.p.detail, 'its time: the row\'s trailing detail');
-  assert.equal(ci.p.badge, 'coordinator');
-  assert.equal(find(ci, { t: 'button', p: { label: 'Open on the platform' } }), null, 'a javascript: link is none');
-  assert.ok(find(find(feed, { t: 'row', p: { title: '#1 pull request opened' } }), { t: 'button', p: { label: 'Open on the platform' } }));
-  assert.ok(!JSON.stringify(feed).includes('‮'));
-  const reads = called(r, 'GET', /\/projects\/7\/events\?/).map((c) => c.url);
-  assert.ok(reads.some((u) => /since=5/.test(u)), `a project event reads since the last one: ${reads}`);
-  assert.equal(lastHash(r), 'c=900', 'the coordinator\'s conversation is open');
-  assert.match(topScreen(r.snapshots.coord).p.subtitle, /^Web's coordinator/);
-});
-
 // the coordinator's section, a small chat (D209)
 const coordSec = { t: 'section', p: { title: 'Coordinator' } };
 const said = (sec) => all(sec, { t: 'message' }).map((m) => `${m.p.role}: ${m.p.text}`);
@@ -372,206 +260,6 @@ const said = (sec) => all(sec, { t: 'message' }).map((m) => `${m.p.role}: ${m.p.
 const openCoord = { t: 'row', p: { title: 'Open the coordinator' } };
 const COORD_SAID = coordMsgs(900, [['user', 'make tasks for the open bugs'], ['assistant', 'On it — reading the board.'], ['tool', '#1 Fix the login loop …'],
   ['assistant', 'Made **3 tasks**: #9, #10 and #11.'], ['user', 'thanks'], ['assistant', 'Anything else?']]);
-
-test('the coordinator as a small chat (a backend without the overview): its last three messages, what it does now, read again when its run moves — nothing made by reading', async () => {
-  const r = await run({ ...moreSeed(), noOverview: true, coordinator: { 7: { status: 'running', messages: COORD_SAID } } }, [
-    { wait: 60 },
-    { snapshot: 'busy' },
-    { call: ['push', { type: 'run', run: 900, root: 900, data: { id: 900, status: 'idle', parentId: 0, rootId: 900, origin: 'project', originId: 7 } }] },
-    { wait: 1100 },
-    { snapshot: 'idle' },
-  ], 'proj=7');
-  const sec = find(topScreen(r.snapshots.busy), coordSec);
-  assert.deepEqual(said(sec), ['assistant: Made **3 tasks**: #9, #10 and #11.', 'user: thanks', 'assistant: Anything else?'], 'the last three said, its tool steps left to its chat');
-  assert.equal(find(sec, { t: 'message', p: { role: 'assistant' } }).p.markdown, true);
-  assert.equal(sec.p.badge, 'working');
-  assert.equal(find(sec, openCoord).p.subtitle, 'Working…');
-  assert.deepEqual(sec.c.map((n) => n.t).filter((t) => t !== 'message'), ['row'], 'Open, then the messages, as before the overview');
-  assert.equal(sections(topScreen(r.snapshots.busy))[0], 'Coordinator', 'first, as before');
-  assert.equal(find(topScreen(r.snapshots.busy), { t: 'composer' }).p.placeholder, 'Message the coordinator…', 'the composer docked at the bottom writes to it (D212)');
-  assert.equal(called(r, 'POST', /\/projects\/7\/coordinator$/).length, 0, 'reading makes no coordinator');
-  assert.ok(called(r, 'GET', /\/projects\/7\/coordinator$/).length >= 1);
-  const reads = called(r, 'GET', /\/runs\/900\/view\?limit=30$/).length;
-  assert.ok(reads >= 2, `its run moved: read again (${reads})`);
-  const idle = find(topScreen(r.snapshots.idle), coordSec);
-  assert.equal(idle.p.badge, undefined, 'idle: no state said');
-  assert.equal(find(idle, openCoord).p.subtitle, undefined);
-});
-
-test('the coordinator with the overview (D214): last on the screen, its goal, its newest messages (more than three), then Open with its model and tokens; idle said', async () => {
-  const r = await run({ ...moreSeed(), overview: ovAt(), coordinator: { 7: { status: 'running', messages: COORD_SAID } } }, [
-    { wait: 60 },
-    { snapshot: 'busy' },
-    { call: ['push', { type: 'run', run: 900, root: 900, data: { id: 900, status: 'idle', parentId: 0, rootId: 900, origin: 'project', originId: 7 } }] },
-    { wait: 1100 },
-    { snapshot: 'idle' },
-  ], 'proj=7');
-  const screen = topScreen(r.snapshots.busy);
-  assert.equal(sections(screen).at(-1), 'Coordinator', 'the coordinator ends the screen, over its composer');
-  const sec = find(screen, coordSec);
-  assert.deepEqual(said(sec), ['user: make tasks for the open bugs', 'assistant: On it — reading the board.', 'assistant: Made **3 tasks**: #9, #10 and #11.', 'user: thanks', 'assistant: Anything else?'],
-    'all five said (up to eight), its tool steps left to its chat');
-  assert.equal(find(sec, { t: 'text', has: 'earlier messages are in its chat' }), null, 'none older');
-  assert.equal(sec.p.badge, 'working');
-  const order = sec.c.map((n) => (n.t === 'row' ? n.p.title.split(':')[0] : n.t)).filter((t, i, a) => t !== a[i - 1]);
-  assert.deepEqual(order, ['Goal', 'message', 'Open the coordinator'], 'the goal, the messages, then Open');
-  assert.equal(find(sec, openCoord).p.subtitle, 'Working…, Claude Opus 5.5, 312 k tokens today');
-  assert.equal(find(screen, { t: 'composer' }).p.placeholder, 'Message the coordinator…');
-  const idle = find(topScreen(r.snapshots.idle), coordSec);
-  assert.equal(idle.p.badge, 'idle', 'idle: said, as its run moves');
-  assert.equal(find(idle, openCoord).p.subtitle, 'Claude Opus 5.5, 312 k tokens today');
-});
-
-test('the coordinator before it exists: your first message starts it, then shows; an older backend shows the section as it was', async () => {
-  const none = ovAt();
-  for (const o of Object.values(none)) o.coordinator = { run: null, state: 'none', goal: null, wakesOn: [], lastEvent: null, turnsToday: 0, tasksMade7d: 0 };
-  const r = await run({ ...moreSeed(), overview: none }, [
-    { wait: 60 },
-    { snapshot: 'none' },
-    { input: [{ t: 'composer' }, 'what failed?'] },
-    { event: [{ t: 'composer' }, 'send', { value: 'what failed?' }] },
-    { wait: 60 },
-    { snapshot: 'sent' },
-  ], 'proj=7');
-  const sec0 = find(topScreen(r.snapshots.none), coordSec);
-  assert.ok(find(sec0, { t: 'text', has: 'No conversation yet' }));
-  assert.equal(all(sec0, { t: 'message' }).length, 0);
-  assert.equal(sec0.p.badge, 'not started');
-  assert.equal(all(sec0, { t: 'row' }).length, 1, 'no goal yet: Open alone');
-  assert.equal(find(topScreen(r.snapshots.none), { t: 'composer' }).p.placeholder, 'Message the coordinator…');
-  assert.equal(find(topScreen(r.snapshots.none), { t: 'row', p: { title: 'Coordinator' } }).p.detail, 'Not started', 'the status says so too');
-  assert.deepEqual(bodies(r, 'POST', /\/projects\/7\/coordinator$/), [{ text: 'what failed?' }], 'made by the message, not before');
-  const sent = find(topScreen(r.snapshots.sent), coordSec);
-  assert.deepEqual(said(sent), ['user: what failed?']);
-  assert.equal(sent.p.footer, 'Sent to the coordinator.');
-  const old = await run({ ...moreSeed(), coordLookup: false, noOverview: true }, [{ wait: 60 }, { snapshot: 'board' }], 'proj=7');
-  const sec = find(topScreen(old.snapshots.board), coordSec);
-  assert.deepEqual(sec.c.map((n) => n.t), ['row'], 'Open — its messages need the lookup; the composer writes to it (D212)');
-  assert.ok(find(topScreen(old.snapshots.board), { t: 'composer' }));
-  assert.equal(called(old, 'GET', /\/runs\/\d+\/view/).length, 0);
-});
-
-test('Projects: a new project — the wizard, a screen per step: a repo found and added by a tap, a name, a new sandbox, the starter — then its board', async () => {
-  const seed = projSeed({ sbxManagers: [{ provider: 'apps/coding-sandbox', title: 'Coding sandboxes', ok: true, egress: ['none', 'internet'], images: [{ id: 'base', default: true }], sizes: [{ id: 's', default: true }] }] });
-  const on = (sub) => ({ t: 'screen', p: { title: 'New project', subtitle: sub } });
-  const next = (sub) => ({ tap: { ...btn('Next'), in: on(sub) } });
-  const r = await run(seed, [
-    { tap: btn('New project') },
-    { wait: 60 },
-    { snapshot: 'code' },
-    { input: [{ t: 'field', p: { label: 'Find a repo' } }, 'we'] },
-    { wait: 400 },
-    { snapshot: 'found' },
-    { tap: { t: 'row', p: { title: 'acme/web' }, in: on('Code (1 of 6)') } },
-    { wait: 20 },
-    { snapshot: 'chosen' },
-    next('Code (1 of 6)'), { wait: 20 }, { snapshot: 'name' },
-    next('Name (2 of 6)'), { wait: 20 },
-    next('Sandbox (3 of 6)'), { wait: 20 },
-    next('How it works (4 of 6)'), { wait: 20 }, { snapshot: 'start' },
-    next('Get started (5 of 6)'), { wait: 20 }, { snapshot: 'review' },
-    { tap: { ...btn('Create'), in: on('Review (6 of 6)') } },
-    { wait: 80 },
-    { snapshot: 'made' },
-  ], 'proj');
-  const code = topScreen(r.snapshots.code);
-  assert.equal(code.p.title, 'New project');
-  assert.equal(code.p.subtitle, 'Code (1 of 6)');
-  assert.ok(find(code, { t: 'picker', p: { label: 'Provider', value: 'apps/scm-github' } }));
-  assert.equal(find(code, { t: 'row', p: { title: 'acme/attic' } }).p.disabled, true, 'an archived repo can\'t be added');
-  assert.match(find(code, { t: 'row', p: { title: 'acme/attic' } }).p.subtitle, /archived: a task can't push to it/);
-  assert.equal(find(code, btn('Next')).p.disabled, true, 'Next waits for a repo');
-  assert.equal(find(code, { t: 'notice', p: { title: 'To go on' } }).p.text, 'Choose a repo.');
-  const searched = called(r, 'GET', /\/projects\/scm\/repos\?/).map((c) => new URL(c.url, 'http://x').searchParams.get('q'));
-  assert.deepEqual(searched, [null, 'we'], 'all your repos, then what you typed — searched once, after the last keystroke');
-  assert.deepEqual(all(topScreen(r.snapshots.found), { t: 'row', in: { t: 'section', p: { title: 'Choose a repo' } } }).map((x) => x.p.title), ['acme/web']);
-  const chosen = topScreen(r.snapshots.chosen);
-  assert.ok(find(chosen, { t: 'row', p: { title: 'acme/web' }, in: { t: 'section', p: { title: 'Repos' } } }), 'a tap adds it at once');
-  assert.ok(find(chosen, { t: 'disclosure', p: { title: 'Add a setup script' } }), 'its setup script folded');
-  assert.notEqual(find(chosen, btn('Next')).p.disabled, true);
-  assert.deepEqual(titles(r.snapshots.name).slice(-2).map(() => 'New project'), ['New project', 'New project'], 'each step a screen of its own');
-  assert.ok(find(topScreen(r.snapshots.name), { t: 'field', p: { label: 'Name', value: 'web' } }), 'named after its first repo');
-  const start = topScreen(r.snapshots.start);
-  assert.equal(find(start, { t: 'toggle', p: { label: 'Clone, build and run the tests' } }).p.value, true);
-  assert.equal(find(start, { t: 'toggle', p: { label: 'Write the project wiki' } }).p.value, true);
-  const review = topScreen(r.snapshots.review);
-  assert.deepEqual(all(review, { t: 'row', p: { icon: 'pencil' } }).map((x) => x.p.title), ['Edit Code', 'Edit Name', 'Edit Sandbox', 'Edit How it works', 'Edit Get started']);
-  const [body] = bodies(r, 'POST', /\/projects$/);
-  assert.equal(body.name, 'web');
-  assert.deepEqual(body.repos, [{ repo: 'acme/web' }]);
-  assert.deepEqual(body.sandbox.new, { provider: 'apps/coding-sandbox', image: 'base', size: 's', egress: 'internet' },
-    'the manager\'s defaults, and internet: a sandbox made without an egress has no network, and the repo is cloned in it');
-  assert.deepEqual(body.starter, { build: true, wiki: true });
-  assert.deepEqual(titles(r.snapshots.made), ['Projects', 'web'], 'the wizard\'s screens go, the board comes');
-});
-
-test('Projects: Edit on Review goes back to each step\'s own screen — Code\'s too, the first one pushed', async () => {
-  const seed = projSeed({ sbxManagers: [{ provider: 'apps/coding-sandbox', title: 'Coding sandboxes', ok: true, egress: ['none', 'internet'], images: [{ id: 'base', default: true }], sizes: [{ id: 's', default: true }] }] });
-  const on = (sub) => ({ t: 'screen', p: { title: 'New project', subtitle: sub } });
-  const toReview = [
-    { tap: btn('New project') }, { wait: 60 },
-    { tap: { t: 'row', p: { title: 'acme/web' }, in: on('Code (1 of 6)') } }, { wait: 20 },
-    ...['Code (1 of 6)', 'Name (2 of 6)', 'Sandbox (3 of 6)', 'How it works (4 of 6)', 'Get started (5 of 6)'].flatMap((sub) => [{ tap: { ...btn('Next'), in: on(sub) } }, { wait: 20 }]),
-  ];
-  for (const [n, label] of [[1, 'Code'], [2, 'Name'], [3, 'Sandbox'], [4, 'How it works'], [5, 'Get started']]) {
-    const r = await run(seed, [...toReview, { tap: { t: 'row', p: { title: `Edit ${label}` } } }, { wait: 20 }, { snapshot: 'edit' }], 'proj');
-    assert.equal(topScreen(r.snapshots.edit).p.subtitle, `${label} (${n} of 6)`, `Edit ${label}`);
-    assert.equal(titles(r.snapshots.edit).filter((t) => t === 'New project').length, n, `Edit ${label}: back to its screen, none stacked over it`);
-  }
-});
-
-test('Projects: the wizard for a team project\'s definition skips the sandbox and the starter; Edit goes back to a step', async () => {
-  const on = (sub) => ({ t: 'screen', p: { title: 'New project', subtitle: sub } });
-  const r = await run({ ...partitionSeed(), partition: 'user:alice' }, [
-    { tap: btn('New project') },
-    { wait: 60 },
-    { tap: { t: 'row', p: { title: 'acme/web' }, in: on('Code (1 of 6)') } },
-    { wait: 20 },
-    { tap: { ...btn('Next'), in: on('Code (1 of 6)') } },
-    { wait: 20 },
-    { event: { k: { t: 'picker', p: { style: 'segmented', value: 'mine' }, in: on('Name (2 of 6)') }, type: 'change', payload: { value: 'team' } } },
-    { wait: 20 },
-    { snapshot: 'name' },
-    { tap: { ...btn('Next'), in: on('Name (2 of 4)') } },
-    { wait: 20 },
-    { tap: { ...btn('Next'), in: on('How it works (3 of 4)') } },
-    { wait: 20 },
-    { snapshot: 'review' },
-    { tap: { t: 'row', p: { title: 'Edit Name' } } },
-    { wait: 20 },
-    { snapshot: 'edit' },
-  ], 'proj');
-  assert.equal(topScreen(r.snapshots.name).p.subtitle, 'Name (2 of 4)');
-  const review = topScreen(r.snapshots.review);
-  assert.equal(review.p.subtitle, 'Review (4 of 4)');
-  assert.deepEqual(all(review, { t: 'row', p: { icon: 'pencil' } }).map((x) => x.p.title), ['Edit Code', 'Edit Name', 'Edit How it works']);
-  assert.equal(topScreen(r.snapshots.edit).p.subtitle, 'Name (2 of 4)', 'Edit: back to its screen, the ones after it gone');
-  assert.equal(titles(r.snapshots.edit).filter((t) => t === 'New project').length, 2);
-});
-
-test('a task\'s conversation: its branch and PR a line over the transcript, the way back, Open PR once the route exists', async () => {
-  const r = await run({ ...projSeed(), prRoute: true }, [
-    { snapshot: 'task' },
-    { tap: btn('Open PR') },
-    { wait: 30 },
-    { tap: btn('Project Web') },
-    { wait: 60 },
-    { snapshot: 'back' },
-  ], 'c=102');
-  const chat = topScreen(r.snapshots.task);
-  assert.match(chat.p.subtitle, /^Web #2(,|$)/, '‹project› #n');
-  const line = find(chat, { t: 'row', p: { icon: 'branch' } });
-  assert.deepEqual([line.p.title, line.p.subtitle], ['xbin/k3x9qa/2-task-2', 'setup passed']);
-  assert.deepEqual(all(line, { t: 'button' }).map((b) => b.p.label), ['Open PR', 'Open xbin/k3x9qa/2-task-2']);
-  assert.equal(called(r, 'POST', /\/runs\/102\/task\/pr$/).length, 1);
-  assert.deepEqual(titles(r.snapshots.back), ['Agent', 'Add dark mode', 'Web'], 'the project is pushed over its task: back returns to the task');
-  // no route: no Open PR; a PR's chip with its checks
-  const r2 = await run(projSeed(), [{ snapshot: 'pr' }], 'c=101');
-  const m2 = find(topScreen(r2.snapshots.pr), { t: 'row', p: { icon: 'branch' } });
-  assert.equal(m2.p.title, 'PR #42 open (checks failed)', 'its pull request leads');
-  assert.ok(!all(m2, { t: 'button' }).some((b) => b.p.label === 'Open PR'));
-  assert.equal(called(r2, 'GET', /\/runs\/101\/task\/pr$/).length, 1, 'asked once, by GET');
-});
 
 test('a task\'s conversation: the prep card step by step, Retry when it failed; the sign-in card for its person, polled, then refreshed', async () => {
   const r = await run(projSeed(), [{ snapshot: 'prep' }], 'c=104');
@@ -646,12 +334,12 @@ test('team projects: the team board, Work on this after the security part, the t
     { snapshot: 'mine' },
   ], 'proj=9');
   const b = topScreen(r.snapshots.board);
-  const alice = find(b, { t: 'row', p: { title: '#1 Alice\'s **task** <b>x</b>' } });
+  const alice = find(b, { t: 'row', p: { title: 'Alice\'s **task** <b>x</b>' } });
   assert.equal(alice.p.nav, true, 'yours: opens');
-  const bob = find(b, { t: 'row', p: { title: '#3 Bob\'s task' } });
+  const bob = find(b, { t: 'row', p: { title: 'Bob\'s task' } });
   assert.equal(!!bob.p.nav, false, 'another member\'s: never');
-  assert.deepEqual(all(bob, { t: 'button' }).map((x) => x.p.label), ['PR #7 open ↗', 'CI ↗', 'Hide'], 'https links only (its checks are CI\'s), Hide for the owner');
-  const carl = find(b, { t: 'row', p: { title: '#2 Carl left' } });
+  assert.deepEqual(all(bob, { t: 'button' }).map((x) => x.p.label), ['Hide', 'Open PR #7 open', 'Open its CI'], 'https links only (its checks are CI\'s), Hide for the owner');
+  const carl = find(b, { t: 'row', p: { title: 'Carl left' } });
   assert.match(carl.p.subtitle, /no longer a member/);
   assert.equal(carl.p.tone, 'muted');
   assert.deepEqual(find(b, { t: 'picker', p: { label: 'Seed' } }).p.options.map((o) => o.value), ['', 'apps/coding-sandbox|seedbox'], 'the seed: yours shared with the team');
@@ -665,7 +353,7 @@ test('team projects: the team board, Work on this after the security part, the t
   assert.equal(lastHash(r), `proj=${B + 60}`);
 
   const v = await run(seed, [
-    { tap: { t: 'row', p: { title: 'Review the team project\'s changes' } } },
+    { tap: { t: 'row', p: { title: 'The team changed the project' } } },
     { wait: 40 },
     { snapshot: 'review' },
     { tap: btn('Accept') },
@@ -728,55 +416,13 @@ test('Work on this again: an archived membership is taken up again', async () =>
     { wait: 80 },
   ], 'proj=9');
   const b = topScreen(r.snapshots.board);
-  assert.equal(find(b, { t: 'row', p: { title: 'Your half of it' } }), null, 'an archived half is not "yours" now');
+  assert.equal(find(b, { t: 'row', p: { title: 'Your tasks' } }), null, 'an archived half is not "yours" now');
   assert.ok(find(b, btn('Work on this again')));
   assert.deepEqual(bodies(r, 'POST', /\/memberships$/), [{ team: 9, accept: '' }, { team: 9, accept: 'd9' }], 'it keeps its own sandbox: none is sent');
   const form = topScreen(r.snapshots.form);
   assert.equal(find(form, { t: 'picker', p: { label: 'Its sandbox' } }), null, 'no sandbox choice: the backend would ignore it');
   assert.equal(find(form, { t: 'picker', p: { label: 'Manager' } }), null);
   assert.equal(lastHash(r), `proj=${B + 30}`, 'the same half, active again');
-});
-
-test('a membership\'s page re-reads its definition when it opens: the team\'s changes found then are offered', async () => {
-  const seed = { ...teamSeed(), partition: 'user:alice' };
-  const found = seed.pending[B + 20];
-  seed.projects = seed.projects.map((p) => (p.id === B + 20 ? { ...p, defPending: '' } : p));
-  seed.pending = { [B + 20]: { hash: '', accepted: found.accepted, pending: null } };
-  seed.syncOnRead = { [B + 20]: found };
-  const r = await run(seed, [{ wait: 60 }, { snapshot: 'page' }], `proj=${B + 20}`);
-  assert.equal(called(r, 'GET', new RegExp(`/memberships/${B + 20}/pending$`)).length, 1, 'read once as it opens');
-  assert.ok(find(topScreen(r.snapshots.page), { t: 'row', p: { title: 'Review the team project\'s changes' } }), 'what the read found is offered');
-
-  const quiet = { ...teamSeed(), partition: 'user:alice' };
-  quiet.projects = quiet.projects.map((p) => (p.id === B + 20 ? { ...p, defPending: '' } : p));
-  quiet.pending = {};
-  const q = await run(quiet, [{ wait: 60 }, { snapshot: 'page' }], `proj=${B + 20}`);
-  assert.equal(called(q, 'GET', new RegExp(`/memberships/${B + 20}/pending$`)).length, 1);
-  assert.equal(find(topScreen(q.snapshots.page), { t: 'row', p: { title: 'Review the team project\'s changes' } }), null, 'nothing waits: no card');
-});
-
-test('the activity: a project\'s screen reads no events; Activity reads at most five pages, then Read newer goes on', async () => {
-  const seed = moreSeed();
-  seed.events = { 7: Array.from({ length: 1200 }, (_, i) => ev(i + 1, 7, 'note', 0, { text: `event ${i + 1}` })) };
-  const r = await run(seed, [
-    { snapshot: 'board' },
-    { call: ['push', { type: 'project', run: 0, root: 0, data: { id: 7, change: 'event', n: 0 } }] },
-    { wait: 400 },
-    { snapshot: 'board2' },
-    { tap: { t: 'row', p: { title: 'All activity' } } },
-    { wait: 60 },
-    { snapshot: 'feed' },
-    { tap: { t: 'row', p: { title: 'Read newer' } } },
-    { wait: 60 },
-    { snapshot: 'newer' },
-  ], 'proj=7');
-  const reads = () => called(r, 'GET', /\/projects\/7\/events\?/).map((c) => new URL(c.url, 'http://x').searchParams.get('since'));
-  assert.ok(!JSON.stringify(topScreen(r.snapshots.board2)).includes('event 1'), 'a project event while only the board is shown reads no events either');
-  assert.deepEqual(reads(), ['0', '200', '400', '600', '800', '1000'], 'five pages, then the sixth on Read newer');
-  assert.ok(find(topScreen(r.snapshots.feed), { t: 'row', p: { title: 'Read newer' } }), 'newer ones wait: said');
-  const top = all(topScreen(r.snapshots.newer), { t: 'row' }).find((x) => /^note/.test(x.p.title));
-  assert.match(top.p.subtitle, /^event 1200/, 'the newest first once read');
-  assert.equal(find(topScreen(r.snapshots.newer), { t: 'row', p: { title: 'Read newer' } }), null);
 });
 
 test('board events for two definitions within 300 ms: each board is read again', async () => {
@@ -867,80 +513,8 @@ test('the coordinator\'s preview: the last messages said, its state; while its c
 // ask_user, red (danger); a failed task, warn; a pull request ready for review stays a count — first on its
 // screen, a tap opening the conversation it waits in; the drawer's badge the red count (danger), the ready
 // ones beside it; an older backend's needs-you count as before (the tests above).
-test('Waiting for you (#56): first on a project\'s screen — the questions red, a failure warn, a tap opens it; the drawer\'s badge the red count', async () => {
-  const s = projSeed();
-  s.projects[0].counts = { queued: 1, working: 1, 'needs-you': 3, pr: 1, done: 1, ready: 1, asks: 1, failed: 1, coord: 1 };
-  s.needs = [
-    { reason: 'failed', subRun: 0, run: { id: 108, title: 'Workspace failed' }, project: { id: 7, name: 'Web', n: 8 }, text: 'git clone: repository not found', since: NOW - 3 * 3600e3 },
-    { reason: 'question', subRun: 103, run: { id: 103, title: 'Bump deps' }, project: { id: 7, name: 'Web', n: 3 }, text: 'Deploy the fix to staging now?', since: NOW - 2 * 86400e3 },
-    { reason: 'question', subRun: 0, run: { id: 300, title: 'Coordinator — Web' }, project: { id: 7, name: 'Web', n: 0 }, text: 'Which repo first: web or api?', since: NOW - 5 * 60e3 },
-    { reason: 'review', subRun: 0, run: { id: 101, title: 'Fix the login loop' }, project: { id: 7, name: 'Web', n: 1 } },
-  ];
-  const drawer = await run(s, [{ wait: 40 }, { snapshot: 'list' }], '', BEFORE);
-  const web = find(topScreen(drawer.snapshots.list), { t: 'row', p: { title: 'Web' }, in: projSec });
-  assert.deepEqual([web.p.badge, web.p.tone], ['3', 'danger'], 'the red count: asks + failed + coord');
-  assert.match(web.p.subtitle, /^1 ready for review/, 'the ready one beside it');
-  const r = await run(s, [
-    { wait: 60 },
-    { snapshot: 'board' },
-    { tap: { t: 'row', p: { title: '#3 Bump deps' }, in: { t: 'section', p: { title: 'Waiting for you' } } } },
-    { wait: 60 },
-    { snapshot: 'task' },
-  ], 'proj=7');
-  const board = topScreen(r.snapshots.board);
-  assert.equal(sections(board)[0], 'Waiting for you', 'first on the screen');
-  const sec = find(board, { t: 'section', p: { title: 'Waiting for you' } });
-  assert.equal(sec.p.badge, '3');
-  const rows = all(sec, { t: 'row' }).map((x) => [x.p.title, x.p.tone, x.p.icon]);
-  assert.deepEqual(rows, [['#3 Bump deps', 'danger', 'question'], ['Coordinator', 'danger', 'question'], ['#8 Workspace failed', 'warn', 'warning']], 'red first; no review row');
-  const q = find(sec, { t: 'row', p: { title: '#3 Bump deps' } });
-  assert.equal(q.p.subtitle, 'has a question for you: Deploy the fix to staging now?');
-  assert.match(q.p.detail, /^.+ ago$/, 'how long it has waited: the row\'s trailing detail');
-  assert.match(find(sec, { t: 'row', p: { title: 'Coordinator' } }).p.subtitle, /Which repo first: web or api\?/);
-  assert.ok(called(r, 'GET', /\/projects\/7\/needs$/).length >= 1, 'read from GET /projects/{pid}/needs');
-  assert.equal(titles(r.snapshots.task).length, 3, 'the task\'s conversation pushed over the board');
-  assert.ok(called(r, 'GET', /\/runs\/103\/view/).length, 'the conversation it waits in read');
-});
 
 // D272: what follows a task's turn — "to settle" (Working) and what a blocked task waits on are the
 // row's badge; a done answer task's line of what it delivered and what a task handed to you needs lead
 // its subtitle; Done from a rest and Back to work on a done one are your own (a row's actions), New
 // task's "It delivers"
-test('Projects: to settle, blocked, a done answer task; Mark done and Back to work; It delivers', async () => {
-  const tasks = [
-    task(7, 1, { title: 'Investigate the flake', column: 'working', state: 'to-settle', waitingFor: 'coordinator', runStatus: 'idle', deliver: 'answer',
-      settle: { state: 'coord', note: 'its turn ended with its answer ready', by: 'platform' } }),
-    task(7, 2, { title: 'Wire the client', column: 'working', state: 'blocked-on', waitingFor: 'task', runStatus: 'idle', blocked: { on: 'task', task: 3, why: 'needs #3' } }),
-    task(7, 3, { title: 'Add the endpoint', column: 'working', state: 'working' }),
-    task(7, 4, { title: 'Clone, build and run the tests', column: 'done', state: 'done', phase: 'done', runStatus: 'idle', deliver: 'answer',
-      settle: { state: 'done', note: 'make test passed: 412 tests', by: 'coordinator' } }),
-    task(7, 5, { title: 'Pick the API shape', column: 'needs-you', state: 'needs-you', waitingFor: 'you', runStatus: 'idle', settle: { state: 'you', note: 'REST or RPC?', by: 'coordinator' } }),
-  ];
-  const seed = projSeed({ tasks: { 7: tasks, 8: [] } });
-  const BOARD = { t: 'screen', p: { title: 'Web' } };
-  const r = await run(seed, [
-    { wait: 40 },
-    { snapshot: 'board' },
-    { tap: { t: 'button', p: { label: 'Mark done' }, in: { t: 'row', p: { title: '#1 Investigate the flake' } } } }, { wait: 60 },
-    { tap: { t: 'button', p: { label: 'Back to work' }, in: { t: 'row', p: { title: '#4 Clone, build and run the tests' } } } }, { wait: 60 },
-  ], 'proj=7');
-  const board = find(r.snapshots.board, BOARD);
-  const row = (title) => find(board, { t: 'row', p: { title } });
-  assert.equal(row('#1 Investigate the flake').p.badge, 'to settle');
-  assert.match(row('#1 Investigate the flake').p.subtitle, /^its turn ended, branch /, 'its state never joined to what it waits for');
-  assert.equal(row('#2 Wire the client').p.badge, 'blocked on #3');
-  assert.match(row('#4 Clone, build and run the tests').p.subtitle, /^done: make test passed: 412 tests, /);
-  assert.match(row('#5 Pick the API shape').p.subtitle, /^needs you: REST or RPC\?, /);
-  const acts = (title) => all(row(title), { t: 'button', in: { t: 'actions' } }).map((b) => b.p.label);
-  assert.deepEqual(acts('#1 Investigate the flake'), ['Mark done', 'Cancel task']);
-  assert.deepEqual(acts('#3 Add the endpoint'), ['Cancel task'], 'a working task: no Mark done');
-  assert.deepEqual(acts('#4 Clone, build and run the tests'), ['Back to work']);
-  assert.deepEqual(bodies(r, 'POST', /\/runs\/101\/task\/settle$/), [{ state: 'done' }]);
-  assert.deepEqual(bodies(r, 'POST', /\/runs\/104\/task\/settle$/), [{ state: 'open' }]);
-  assert.ok(called(r, 'GET', /\/runs\/104\/view/).length, 'Back to work opens its conversation');
-  const f = await run(seed, [{ wait: 40 }, { tap: btn('New task') }, { wait: 40 }, { snapshot: 'form' }], 'proj=7');
-  const picker = find(f.snapshots.form, { t: 'picker', p: { label: 'It delivers' } });
-  assert.ok(picker, 'New task: It delivers');
-  assert.equal(picker.p.value, 'pr');
-  assert.deepEqual(picker.p.options.map((o) => o.value), ['pr', 'answer']);
-});

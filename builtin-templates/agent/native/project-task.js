@@ -61,7 +61,7 @@ ext.register({
     if (!t || !ctx.app) return null;
     const pid = v.project && v.project.id, pv = pid ? pj().ensure(pid) : null, host = hostName(pv);
     const o = { act: talk(v), host, pr: canOpenPR(t) };
-    const r = taskRow(t, o), a = taskActs(t, o), checks = checksWords(t.run);
+    const r = taskRow(t, o), a = taskActs(t, o), checks = checksWords(t.run, t.ci);
     const pull = openPull(t), delta = changeWords(t.change);
     const next = a.main && a.main.id !== 'pr' ? a.main : null;
     // a task that only works says nothing the conversation doesn't
@@ -152,7 +152,7 @@ function taskTpl(s) {
           text=${r.group === 'needs' && r.text ? r.text : nothing} textLines="4" ?nav=${r.opens === 'chat' && !!t.run} @tap=${r.opens === 'chat' && t.run ? () => app.select(t.run) : nothing}/>
       </section>
       ${briefTpl(s, t)}
-      ${pull || t.ci ? html`<section title="Checks" badge=${(checksWords(t.run) || {}).short || nothing}>${checksTpl(t.run, s)}</section>` : nothing}
+      ${pull || t.ci ? html`<section title="Checks" badge=${(checksWords(t.run, t.ci) || {}).short || nothing}>${checksTpl(t.run, s)}</section>` : nothing}
       ${t.branch && !['next'].includes(groupOf(t)) && t.deliver !== 'answer' ? html`<section title="Change" badge=${delta || nothing}>${filesTpl(pv.id, t, host)}</section>` : nothing}
       ${t.run && (t.last || groupOf(t) !== 'next') ? html`<section title="Conversation"><row title=${t.last ? oneLine(t.last) : 'Nothing said yet'} titleLines="4" icon="chat" nav @tap=${() => app.select(t.run)}/></section>` : nothing}
       ${factsTpl(pv, t, host)}

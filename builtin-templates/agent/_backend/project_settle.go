@@ -64,6 +64,7 @@ func (d *DB) addSettleColumns() error {
 		`ALTER TABLE project_tasks ADD COLUMN settle_note TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE project_tasks ADD COLUMN settle_by TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE project_tasks ADD COLUMN blocked TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE project_tasks ADD COLUMN change TEXT NOT NULL DEFAULT ''`, // project_change.go
 	} {
 		if _, err := d.q.Exec(c); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			return fmt.Errorf("projects schema (settle): %w", err)

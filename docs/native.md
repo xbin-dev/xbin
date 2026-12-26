@@ -1568,7 +1568,11 @@ given.)
   by position, `{text, icon, tone}`: what the step does or where it stands
   ("reads only", "asks you", "done") —, a `note` under the entries and a
   quiet `meta` line beside the title. **`diff`**: `files` `[{path, status, add, del}]` plus a
-  unified `patch`; `@open-file {path}`. **`activity`** is a status line,
+  unified `patch`; `@open-file {path}`. Rev 2 (soft), for a change to read:
+  `style="plain"` leaves the frame out and lets the lines reach the screen's
+  edges, `wrap` continues a long line under its own start, and the lines are
+  numbered — by the patch's `@@` lines, or, for one hunk without its `@@`
+  line, from `from` and `to`. **`activity`** is a status line,
   **`step`** a glyph and a line.
 - **`composer`**: bind `value` with `@input`, send on `@send {value}`;
   `busy` turns the send button into stop (`@stop`); `slash` lists commands
