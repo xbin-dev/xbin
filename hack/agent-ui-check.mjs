@@ -63,6 +63,7 @@ export const HELPERS = {
   'coding-sandbox': {
     stub: 'the stubbed backend web.mjs installs in the page',
     seed: 'the stub\'s seeds',
+    demo: 'the seed of a manager in use, for pictures and the app\'s stand-in tile (native/ios/scripts/testdata/e2e-tiles/sandboxes)',
     'native-stub': 'the stubbed backend for the native view in node (hack/coding-sandbox-ui.test.mjs)',
   },
 };

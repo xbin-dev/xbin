@@ -54,9 +54,9 @@ function paint() {
   widget(html`<stack gap="s">
     <stack axis="h" gap="s" align="center">${count}<spacer/>
       <button style="filled" size="s" icon="compose" action=${{ open: 'new' }}>New</button></stack>
-    <agenda rows=${latest.slice(0, n).map((l) => ({ at: l.at, format: Date.now() - l.at < 864e5 ? 'time' : 'date', title: l.from.name, detail: l.subject,
+    <stack gap="xs"><agenda rows=${latest.slice(0, n).map((l) => ({ at: l.at, format: Date.now() - l.at < 864e5 ? 'time' : 'date', title: l.from.name, detail: l.subject,
       tone: l.unread ? 'accent' : undefined, action: { open: `m=${l.id}` } }))}/>
-    ${next(s.calendar)}
+      ${next(s.calendar)}</stack>
     ${tall ? html`<kv rows=${[{ label: 'IMAP password', value: s.imap?.configured ? 'Set' : 'Not set', tone: s.imap?.configured ? 'ok' : 'warn' }]}/>` : nothing}
   </stack>`);
 }
