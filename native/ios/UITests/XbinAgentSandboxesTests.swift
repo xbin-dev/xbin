@@ -9,7 +9,8 @@ import XCTest
 /// - test01: a terminal has the screen to itself: the caret in it and the
 ///   keyboard up as it comes, its keys on the keyboard, typed into with both;
 ///   a second shell under a line of their names; Back leaves them running.
-/// - test02: the sandboxes: each with how it is, one opened, one stopped.
+/// - test02: the sandboxes: each with how it is; an idle one stopped at once
+///   and brought back, a busy one that asks first.
 final class XbinAgentSandboxesTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -148,16 +149,26 @@ final class XbinAgentSandboxesTests: XCTestCase {
         e.expect(e.app.navigationBars["web"], 10, "one opened")
         _ = e.until(1) { false }
         e.shot("boxes-11-one")
-        let stop = button(e, "Stop")
-        for _ in 0..<4 where !e.hittableInWindow(stop) { e.app.swipeUp(velocity: .slow) }
-        stop.tap()
-        // it asks: the question's own Stop beside the bar's
-        let stops = e.app.buttons.matching(NSPredicate(format: "label == %@", "Stop"))
+        // nothing works in it: it stops at once, with a way back
+        let start = button(e, "Start"), stops = e.app.buttons.matching(NSPredicate(format: "label == %@", "Stop"))
+        stops.firstMatch.tap()
+        e.expect(start, 15, "stopped: it can be started")
+        e.expect(button(e, "Undo"), 5, "and at once taken back")
+        e.shot("boxes-12-stopped")
+        button(e, "Undo").tap()
+        XCTAssertTrue(e.until(15) { stops.count == 1 && !start.exists }, "it runs again")
+
+        // something works in this one: it asks, the question's own Stop beside the bar's
+        e.navBack()?.tap()
+        e.expect(api, 10, "the list")
+        api.tap()
+        e.expect(e.app.navigationBars["api"], 10, "the busy one")
+        stops.firstMatch.tap()
         XCTAssertTrue(e.until(10) { stops.count > 1 }, "it asks first")
         _ = e.until(1) { false }
-        e.shot("boxes-12-asked")
+        e.shot("boxes-13-asked")
         stops.allElementsBoundByIndex.last { $0.isHittable }?.tap()
-        e.expect(e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Start")).firstMatch, 15, "stopped: it can be started")
-        e.shot("boxes-13-stopped")
+        e.expect(start, 15, "stopped")
+        e.shot("boxes-14-stopped")
     }
 }
