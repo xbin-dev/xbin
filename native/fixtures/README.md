@@ -304,6 +304,9 @@ the fixtures, `expected.json` and the renderers in one change
 | `tile-starter` | the starter template's `native.example.js`, the start of a native view: rows, a swipe with Undo, a form with one Save, a first load, an empty list |
 | `tile-starter-card` | the starter template's card (`card.js`, D350): the smallest correct card a builder copies — drawn at once, `ready()`, a line of words and Open the page (`web`); no `native.js`: the card entry stands alone (D350's second round) |
 | `tile-starter-card-wide` | the same card made wide and taller (4 × 4): the tile's path as a fact the app copies on a tap (a 4 × 3 card holds the words and the button alone) |
+| `tile-admin` | the shipped `tiles/admin/native.js`: what waits for an admin (rows with `live` needs), what is down, the alerts; a grant approved by its swipe and taken back by Undo |
+| `tile-admin-tile` | a tile there that does not start: why, and the end of its log |
+| `tile-admin-grant` | a grant over the whole workspace there: a warning, and one more question before Approve |
 | `tile-admin-card` | the workspace admin console's card (`tiles/admin/card.js`, D350) at 4 × 4: from the copy kept in the store, then xbind's own reads (the tile has no backend): the alerts worst first with the needs-you mark (`meta` `live: needs`), the tiles switched off, the deleted ones and the next wipe (`time`); Alerts opens the console's page (`web`) |
 | `tile-admin-card-small` | the same card at one column, 3 rows, in today's app: all clear, then a pull (`refresh`) brings the low-disk alert in its words |
 | `tile-mail` | the inbox of testdata/e2e-tiles/mail (D419): unread rows with pictures, marks and labels, the time on the title's line, swipes with colours, a long press alone, filter chips, a bottom bar with a word in it |

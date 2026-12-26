@@ -582,10 +582,9 @@ and no `native.js`: its runtime document boots the card entry alone, and
 `/api/xbin/components` lists the card entry (`mobile.screen`) but no
 `native` — so opening the tile, from its card's title bar, an `open`
 action or one of its `screens`, opens its web page (at that fragment:
-`screens` routes are the page's own `#tab`s then). The starter template
-and the admin console are such tiles. An xbind before this leaves the card
-entry out (`mobile.problem`: it needs a native entry) and shows the
-default card; an app before this sees no `native` and never boots a
+`screens` routes are the page's own `#tab`s then). A new tile from the
+starter template is one. An xbind before this leaves the card entry out
+(`mobile.problem`: it needs a native entry) and shows the default card; an app before this sees no `native` and never boots a
 runtime for the tile: its default card too.
 
 What the card entry draws with — the kit's primitives, its box
