@@ -47,13 +47,18 @@ public struct ComposerLine: Sendable, Equatable {
     /// The words' place and the controls'.
     public var textX, textWidth, barX, barWidth: Double
 
-    /// The controls need this much of the line, or they stand under it.
+    /// More controls than have room anywhere need this much of the line, or they stand under it.
     public static let leastBar = 88.0
+    /// A placeholder may be cut to this much ("Or ask for som…") for the controls to be whole.
+    public static let leastWords = 112.0
 
     /// - `width`: inside the box; `plus`, `end`: how wide those are (0: not there);
-    ///   `placeholder`: its words on one line; `bar`: the controls at their own width (0: none), of which `least` must fit.
-    /// Nil: they don't fit on one line (a long placeholder, large text), and
-    /// the controls have the row under the words.
+    ///   `placeholder`: its words on one line; `bar`: the controls at their own width (0: none), of which `least` must fit
+    ///   where they are wider than a row of their own would be.
+    /// Nil: they don't fit on one line (large text, many controls), and the
+    /// controls have the row under the words. They are never cut on this line
+    /// where they would be whole on that one: a model's name went mid-word
+    /// for the sake of a long placeholder ("fak", 2026-12-26).
     public init?(width: Double, plus: Double, end: Double, placeholder: Double, bar: Double, least: Double = leastBar, gap: Double = 8) {
         let from = plus > 0 ? plus : gap
         let room = width - from - end
@@ -63,8 +68,13 @@ public struct ComposerLine: Sendable, Equatable {
             return
         }
         let left = room - placeholder - gap
-        guard left >= min(bar, least) else { return nil }
-        barWidth = min(bar, left)
+        if bar <= room {
+            guard room - gap - min(placeholder, Self.leastWords * least / Self.leastBar) >= bar else { return nil }
+            barWidth = bar
+        } else {
+            guard left >= least else { return nil }
+            barWidth = left
+        }
         barX = width - end - barWidth
         textWidth = barX - from - gap
     }
