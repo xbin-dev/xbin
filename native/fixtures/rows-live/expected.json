@@ -1,0 +1,39 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Chats","style":"list"},"c":[
+  {"k":"r.0","t":"list","p":{"style":"plain"},"c":[
+    {"k":"r.0.0:c1","t":"row","p":{"title":"Flaky login test","subtitle":"Working: running the test 1000 times","text":"Take the first and prove it with a thousand runs.","detailAt":"2026-12-26T09:41:00Z","detailPlace":"title","live":"work","unread":true},"e":["tap"],"c":[
+      {"k":"r.0.0:c1.0","t":"actions","p":{"menu":"press"},"c":[
+        {"k":"r.0.0:c1.0.0","t":"button","p":{"label":"Archive","icon":"archive"},"e":["tap"]}
+      ]}
+    ]},
+    {"k":"r.0.0:c2","t":"row","p":{"title":"Post the release notes","subtitle":"Needs your approval","text":"Post to #releases","detailAt":"2026-12-26T09:32:00Z","detailPlace":"title","live":"needs","unread":true},"e":["tap"],"c":[
+      {"k":"r.0.0:c2.0","t":"actions","p":{"menu":"press"},"c":[
+        {"k":"r.0.0:c2.0.0","t":"button","p":{"label":"Archive","icon":"archive"},"e":["tap"]}
+      ]}
+    ]},
+    {"k":"r.0.0:c3","t":"row","p":{"title":"Port the settings page","subtitle":"Working: editing settings.js","text":"Keep the old route for a release.","detailAt":"2026-12-26T09:20:00Z","detailPlace":"title","live":"agent"},"e":["tap"],"c":[
+      {"k":"r.0.0:c3.0","t":"actions","p":{"menu":"press"},"c":[
+        {"k":"r.0.0:c3.0.0","t":"button","p":{"label":"Archive","icon":"archive"},"e":["tap"]}
+      ]}
+    ]},
+    {"k":"r.0.0:c4","t":"row","p":{"title":"Which disk fills up first?","subtitle":"The log volume, in about nine days at this rate.","detailAt":"2026-12-26T08:58:00Z","detailPlace":"title","unread":true},"e":["tap"],"c":[
+      {"k":"r.0.0:c4.0","t":"actions","p":{"menu":"press"},"c":[
+        {"k":"r.0.0:c4.0.0","t":"button","p":{"label":"Archive","icon":"archive"},"e":["tap"]}
+      ]}
+    ]},
+    {"k":"r.0.0:c5","t":"row","p":{"title":"Names for the new tile","subtitle":"You: the second one, thanks","detailAt":"2026-12-25T18:10:00Z","detailPlace":"title"},"e":["tap"],"c":[
+      {"k":"r.0.0:c5.0","t":"actions","p":{"menu":"press"},"c":[
+        {"k":"r.0.0:c5.0.0","t":"button","p":{"label":"Archive","icon":"archive"},"e":["tap"]}
+      ]}
+    ]},
+    {"k":"r.0.0:c6","t":"row","p":{"title":"Quarterly numbers","subtitle":"Working: reading 4 files","text":"The sheet is in the shared folder.","detailAt":"2026-12-26T09:39:00Z","detailPlace":"title","live":"work","avatar":{"name":"Ada Okafor"}},"e":["tap"],"c":[
+      {"k":"r.0.0:c6.0","t":"actions","p":{"menu":"press"},"c":[
+        {"k":"r.0.0:c6.0.0","t":"button","p":{"label":"Archive","icon":"archive"},"e":["tap"]}
+      ]}
+    ]},
+    {"k":"r.0.0:c7","t":"row","p":{"title":"Nightly report","subtitle":"Needs your approval","text":"Send it to the whole list?","detailAt":"2026-12-26T03:00:00Z","detailPlace":"title","live":"needs","icon":"clock"},"e":["tap"],"c":[
+      {"k":"r.0.0:c7.0","t":"actions","p":{"menu":"press"},"c":[
+        {"k":"r.0.0:c7.0.0","t":"button","p":{"label":"Archive","icon":"archive"},"e":["tap"]}
+      ]}
+    ]}
+  ]}
+]}}

@@ -17,7 +17,7 @@ import { linkPlace, linkWords } from '/vendor/xb/actions.js';
 import { focusFires } from '/vendor/xb/controls-model.js';
 import { tipTpl } from '/vendor/xb/render-controls.js';
 import { docksTpl } from '/vendor/xb/render-dock.js';
-import { menuOf, opensByPress, gestures, swipeStrip, listState, pickCircle, dragHandle, indexStrip, isFull, avatarLead, rowBody } from '/vendor/xb/render-lists.js';
+import { menuOf, opensByPress, gestures, swipeStrip, listState, pickCircle, dragHandle, indexStrip, isFull, avatarLead, inMargin, rowBody } from '/vendor/xb/render-lists.js';
 
 // lines(v) → a row's line limit (1–4), or 0 for none (rev 3, D350)
 const lines = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(4, Math.max(1, Math.round(v))) : 0);
@@ -236,7 +236,7 @@ function row(n, cx) {
   const caret = !tree ? nothing : html`<span class="row-caret">${typeof p.open === 'boolean' ? icon(p.open ? 'expand' : 'forward') : nothing}</span>`;
   const full = isFull(p); // rev 5: a row with a person, more lines, the time on the title's line
   const lead = p.avatar ? avatarLead(p, cx)
-    : p.icon || tree ? html`<span class=${cls('row-ic', tone(t || 'accent'))}>${p.unread && p.icon ? html`<span class="row-unread" role="img" aria-label="unread"></span>` : nothing}${caret}${p.icon ? icon(p.icon) : nothing}</span>`
+    : p.icon || tree ? html`<span class=${cls('row-ic', tone(t || 'accent'))}>${p.icon ? inMargin(p) : nothing}${caret}${p.icon ? icon(p.icon) : nothing}</span>`
     : t && !p.badge ? html`<span class=${cls('row-dot', `bg-${t}`)}></span>` : nothing;
   const inset = p.avatar ? '68px' : p.icon ? 'calc(16px + var(--xb-icon) + 14px)' : t && !p.badge ? '36px' : '16px';
   const list = ['group', 'screen'].includes(cx.place) ? cx.x.list ?? null : null; // rev 3 of its list: picking, reorder
