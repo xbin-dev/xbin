@@ -87,8 +87,9 @@ export function nextFrame(fn) {
   setTimeout(run, 50);
 }
 
-// push/pop a screen over whatever is showing.
-export function push(screen) { ui.stack.push(screen); ctx.paint(); }
+// push/pop a screen over whatever is showing. (The conversation's details go: a screen opened from them comes in their
+// place, and Back leads to the conversation.)
+export function push(screen) { ui.details = null; ui.stack.push(screen); ctx.paint(); }
 export function top() { return ui.stack[ui.stack.length - 1] || null; }
 
 // --- formatting ---------------------------------------------------------------

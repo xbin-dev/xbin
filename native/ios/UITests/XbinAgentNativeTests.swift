@@ -62,7 +62,8 @@ final class XbinAgentNativeTests: XCTestCase {
         e.backToList(row)
         e.expect(row, 60, "the native view opens on the conversation list")
         XCTAssertTrue(e.app.buttons["New chat"].exists, "…with New chat in its bar")
-        if !e.isPad { e.expectBarTitle("Agent", "the list's title in a phone's bar") }
+        if !e.isPad { e.expectBarTitle("Agent", "the tile's name in a phone's bar") }
+        e.expectBarTitle("Chats", "the place's, over its list")
         e.shot("agent-01-list")
 
         row.tap()
@@ -77,7 +78,7 @@ final class XbinAgentNativeTests: XCTestCase {
             e.shot("agent-03-detail-only")
             e.toggleSidebar(shows: row)
         } else {
-            XCTAssertFalse(row.isHittable, "a phone pushes the conversation over the list")
+            XCTAssertTrue(e.covered(row), "a phone pushes the conversation over the list")
             XCTAssertFalse(e.app.tabBars.firstMatch.exists && e.app.tabBars.firstMatch.isHittable, "…and over the bar of tabs: it has the whole screen")
             e.tapNavBack(listShows: row, "Back returns to the list")
             XCTAssertFalse(answer.exists, "…and the conversation is gone")
@@ -107,7 +108,7 @@ final class XbinAgentNativeTests: XCTestCase {
         if e.isPad {
             XCTAssertTrue(e.until(10) { row.isHittable }, "an iPad shows the list beside it")
         } else {
-            XCTAssertFalse(row.exists && row.isHittable, "a phone shows it over the list")
+            XCTAssertTrue(e.covered(row), "a phone shows it over the list")
             e.tapNavBack(listShows: row, "Back from a linked conversation returns to the list")
         }
 
@@ -435,7 +436,7 @@ final class XbinAgentNativeTests: XCTestCase {
         try XCTSkipIf(e.isPad, "an iPad shows the conversation beside the list, not pushed")
         e.goHome()
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(id)")!)
-        let answer = e.containing("Hello from the fake model.")
+        let answer = e.said("Hello from the fake model.")
         e.expect(answer, 60, "the conversation")
         e.agentMenu("Share")
         let sheet = e.containing("Who can see it")
@@ -447,7 +448,7 @@ final class XbinAgentNativeTests: XCTestCase {
         _ = e.until(3) { false }
         e.shot("agent-16-after-sheet")
         XCTAssertTrue(answer.exists && answer.isHittable, "the conversation is still in front")
-        XCTAssertFalse(e.agentRow("E2E sheet").isHittable, "…not the list")
+        XCTAssertTrue(e.covered(e.agentRow("E2E sheet")), "…not the list")
     }
 
     /// #74: a split column's nav is the renderer's, no UINavigationController — its pushed screen had no edge
@@ -702,13 +703,17 @@ extension E2E {
     }
 
     /// A row of the agent's lists (a conversation, an automation, a run):
-    /// one button whose label combines its texts — its mark's word before its
-    /// title ("Unread, …", "Working, …", "Needs you, …"), what was said last
-    /// after it.
+    /// one button whose label combines its texts — its marks' words before its
+    /// title ("Unread, …", "needs you, Unread, …"), what was said last after it.
+    /// Never the bar's: an open conversation's title is a button that says the
+    /// same, and so may the way back to it.
     func agentRow(_ title: String) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@",
-                                         title, "Unread, \(title)", "Working, \(title)", "Needs you, \(title)")).firstMatch
+        app.buttons.matching(NSPredicate(format: "NOT (identifier IN {'screen-title', 'BackButton'}) AND label MATCHES %@", "(?s)(?:(?i:unread|working|agent working|needs you), )*\(NSRegularExpression.escapedPattern(for: title)).*")).firstMatch
     }
+
+    /// `row` is not on the screen: what was pushed over its list covers it, once
+    /// the push has come to its end.
+    func covered(_ row: XCUIElement) -> Bool { until(5) { !row.exists || !row.isHittable } }
 
     /// `text` said in the open conversation — not on a row of a list, whose
     /// second line is how the last thing said starts.
@@ -755,9 +760,6 @@ extension E2E {
         return first(of: [view, field], timeout: 20) == 1 ? field : view
     }
 
-    /// An item of the conversation list's More menu. The tile's own panel
-    /// has a More too: the one whose menu holds `item` is the list's. A place
-    /// (Automations, Projects) is not in it any more: its tab, or its chip.
     /// The line of a turn's work that says `words` (D425): the line of what was done, when that was one thing.
     func agentWork(_ words: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "identifier IN {'steps', 'tool-line'} AND label CONTAINS %@", words)).firstMatch
@@ -792,6 +794,9 @@ extension E2E {
         entry.tap()
     }
 
+    /// An item of the conversation list's More menu. The tile's own panel
+    /// has a More too: the one whose menu holds `item` is the list's. A place
+    /// (Automations, Projects) is not in it any more: its tab, or its chip.
     func agentMenu(_ item: String, file: StaticString = #filePath, line: UInt = #line) {
         if Self.agentPlaces.contains(item) { return agentPlace(item, file: file, line: line) }
         let entry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", item)).firstMatch

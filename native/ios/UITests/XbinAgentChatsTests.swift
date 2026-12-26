@@ -118,7 +118,7 @@ final class XbinAgentChatsTests: XCTestCase {
         try await e.server.prepareAgent()
         for (i, what) in ["hello", "quick", "use a tool"].enumerated() {
             let id = try await e.server.ask(what, title: "E2E pick \(i + 1)")
-            try await e.server.waitForAnswer(id, i == 0 ? "Hello from the fake model." : i == 1 ? "Quick answer." : "done with note")
+            try await e.server.waitForAnswer(id, i == 0 ? "Hello from the fake model." : i == 1 ? "Quick answer." : "Noted it.")
         }
         let one = openList(e, "E2E pick 1"), two = e.agentRow("E2E pick 2"), three = e.agentRow("E2E pick 3")
         XCTAssertNotNil(e.agentMenuOpen(with: "Select chats"), "the list's ⋯")
@@ -198,7 +198,8 @@ final class XbinAgentChatsTests: XCTestCase {
         e.app.terminate()
         _ = openList(e, "E2E before")
         button(e, "New chat").tap()
-        e.expect(e.containing("quick thought"), 20, "what was typed and not sent")
+        XCTAssertTrue(input.waitForExistence(timeout: 20) && e.until(20) { (input.value as? String) == "quick thought" },
+                      "what was typed and not sent, in the box: \(String(describing: input.value))")
 
         // its options: a sheet of the box's own row, gone with the message
         let options = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Options")).firstMatch
@@ -220,11 +221,11 @@ final class XbinAgentChatsTests: XCTestCase {
     func test06Gallery() async throws {
         let server = try XCTUnwrap(E2EServer.fromEnvironment())
         try await server.prepareAgent()
-        var last = 0
+        var asked: [(id: Int, says: String)] = []
         for i in 1...12 {
-            last = try await server.ask(i % 3 == 0 ? "quick" : "hello", title: ["Compare the three price lists", "Why was the import empty last night?", "Draft the answer to the Harbour Works complaint about the late delivery of the second batch", "Trip to Trieste"][i % 4] + " \(i)")
+            asked.append((try await server.ask(i % 3 == 0 ? "quick" : "hello", title: ["Compare the three price lists", "Why was the import empty last night?", "Draft the answer to the Harbour Works complaint about the late delivery of the second batch", "Trip to Trieste"][i % 4] + " \(i)"), i % 3 == 0 ? "Quick answer." : "Hello from the fake model."))
         }
-        try await server.waitForAnswer(last, "Quick answer.")
+        for a in asked { try await server.waitForAnswer(a.id, a.says) }
         _ = try await server.schedule(name: "E2E digest", goal: "quick")
         for (mode, args) in [("light", ["-XbinAppearance", "light"]), ("dark", ["-XbinAppearance", "dark"]),
                              ("largest", ["-XbinAppearance", "light", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])] {
@@ -236,7 +237,8 @@ final class XbinAgentChatsTests: XCTestCase {
                 e.shot(String(format: "chats-%@-%02d-%@", mode, n, what))
             }
             e.app.launchArguments += args
-            _ = openList(e, "Compare the three price lists 12")
+            // (the first of the list: at the largest text the others are below the screen)
+            _ = openList(e, try XCTUnwrap(try await server.conversations().first?.title))
             shot("list")
             let unread = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Unread")).firstMatch
             if unread.exists, unread.isHittable, !unread.label.contains("Trip") { shot("filters") }
