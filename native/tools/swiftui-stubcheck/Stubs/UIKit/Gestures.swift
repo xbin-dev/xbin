@@ -41,7 +41,6 @@ extension UIEdgeInsets { public init(top: CGFloat, left: CGFloat, bottom: CGFloa
     public init(rootViewController: UIViewController) { super.init() }
     public override init() { super.init() }
     public override init(nibName: String?, bundle: Bundle?) { super.init() }
-    public var topViewController: UIViewController? { nil }
     public var interactivePopGestureRecognizer: UIGestureRecognizer? { nil }
     public var interactiveContentPopGestureRecognizer: UIGestureRecognizer? { nil } // (iOS 26)
 }
