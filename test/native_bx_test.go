@@ -139,15 +139,15 @@ func TestBxNative(t *testing.T) {
 	if err != nil {
 		t.Fatalf("bx native tree: %v\n%s%s", err, out, errOut)
 	}
-	rows := treeRows(t, out)
-	if rows["Count"] != "0" || !strings.Contains(out, `"label": "+1"`) || !strings.Contains(out, `"k": "r.0.1"`) {
+	if treeRows(t, out)["Count"] != "0" || !strings.Contains(out, `"label": "+1"`) {
 		t.Fatalf("counter tree from the live backend:\n%s", out)
 	}
 
 	// a replayed fixture instead of the backend, and a step
 	fx := filepath.Join(dir, "fx.json")
-	must(t, os.WriteFile(fx, []byte(`{"routes": {"GET /api/apps/tile/count": [{"json": {"count": 41}}, {"json": {"count": 42}}], "POST /api/apps/tile/count": {"status": 204}},
-		"steps": [{"tap": "r.0.1"}]}`), 0o644))
+	must(t, os.WriteFile(fx, []byte(`{"routes": {"GET /api/apps/tile/stats": [{"json": {"count": 41, "step": 1, "goal": 50, "history": []}}, {"json": {"count": 42, "step": 1, "goal": 50, "history": []}}],
+		"POST /api/apps/tile/count": {"status": 204}},
+		"steps": [{"tap": {"t": "button", "p": {"label": "+1"}}}]}`), 0o644))
 	out, errOut, err = run("native", "tree", "apps/counter", "--data", fx)
 	if err != nil || treeRows(t, out)["Count"] != "42" {
 		t.Fatalf("fixture tree: %v\n%s%s", err, out, errOut)
@@ -280,6 +280,11 @@ func treeRows(t *testing.T, out string) map[string]string {
 			title, _ := n.P["title"].(string)
 			detail, _ := n.P["detail"].(string)
 			rows[title] = detail
+		}
+		if n.T == "stat" { // a number that matters: the counter's count
+			label, _ := n.P["label"].(string)
+			value, _ := n.P["value"].(string)
+			rows[label] = value
 		}
 		for _, c := range n.C {
 			walk(c)

@@ -47,74 +47,122 @@ folded actions, input methods).
 (`examples/counter-go/native.js`):
 
 ```js
-// examples/counter-go/native.js — the counter as a native screen for the xbin
-// app (docs/frontend-kit.md). Same endpoints as index.html: GET /count to show
-// it, POST /count then a reload to increment. The web page stays the tile's UI
-// everywhere else; this file is only loaded by the app's native runtime.
-//
-// Its card on the app's mobile screens is card.js (xbin.json "mobile"),
-// imported here so a runtime the app opened for the whole tile draws the card
-// too. `#history` is its inner screen (the card opens it): the last
-// increments, pushed over the counter.
-import { html, render, native, nothing, repeat } from '/vendor/xb-native.js';
-import { selfApi } from '/vendor/bx-kit.js';
-import './card.js';
+// examples/counter-go/native.js — the counter as a native view for the xbin app: a list screen, a form in a
+// sheet, a write that can be taken back, and the card. Read it beside docs/native.md; the web page (index.html)
+// stays the tile's UI in the browser.
+import { html, render, repeat, nothing, native } from '/vendor/xb-native.js';
+import { cachedApi, peekCached, selfApi, jbody } from '/vendor/bx-kit.js';
+import './card.js'; // the tile's card on the app's mobile screens
 
-let count = null, busy = false, err = '', history = null;
-let route = location.hash.replace(/^#/, '');
+let s = null;      // GET /stats: {count, step, goal, history: [{at, by, count}]}
+let failed = '';   // why the last request didn't work
+let draft = null;  // the open form: {goal, step}
 
 async function load() {
-  try {
-    count = (await selfApi('/count')).count;
-    if (route === 'history') history = (await selfApi('/stats')).history;
-    err = '';
-  } catch (e) { err = String(e.message ?? e); }
+  try { s = (await cachedApi('/stats')).data; failed = ''; } catch (e) { failed = String(e.message ?? e); }
   paint();
 }
-async function inc() {
-  busy = true; paint();
-  try { await selfApi('/count', { method: 'POST' }); await load(); } catch (e) { err = String(e.message ?? e); }
-  finally { busy = false; paint(); }
+// act: one write, then what it changed
+async function act(path, opts = { method: 'POST' }) {
+  try { await selfApi(path, opts); } catch (e) { failed = String(e.message ?? e); paint(); return false; }
+  await load();
+  return true;
 }
+async function reset() { // it can be taken back, so it happens at once and nothing asks first
+  if (await act('/reset')) native.toast({ text: 'Counter reset', undo: () => act('/reset/undo') }).catch(() => {});
+}
+async function save() {
+  const { goal, step } = draft;
+  if (await act('/goal', jbody({ value: goal }, 'PUT')) && await act('/step', jbody({ value: step }, 'PUT'))) edit(null);
+}
+const edit = (o) => { draft = o && { ...draft, ...o }; paint(); };
+
 const counter = () => html`
-  <screen title="Counter" style="form">
+  <screen title="Counter" style="list" refreshable @refresh=${load}>
+    <toolbar>
+      <menu icon="ellipsis" label="More">
+        <button icon="sliders" ?disabled=${!s} @tap=${() => edit({ goal: s.goal, step: s.step })}>Goal and step</button>
+        <button icon="history" ?disabled=${!s?.count} @tap=${reset}>Reset</button>
+      </menu>
+    </toolbar>
+    <toolbar place="bottom">
+      <button style="filled" ?disabled=${!s} @tap=${() => act('/count')}>${`+${s?.step ?? 1}`}</button>
+    </toolbar>
+    ${failed ? html`<notice tone="danger" text=${failed}><button @tap=${load}>Try again</button></notice>` : nothing}
     <section>
-      <row title="Count" detail=${count ?? '…'} mono="detail"/>
-      <button role="primary" icon="plus" ?busy=${busy} @tap=${inc}>+1</button>
-      ${err ? html`<notice tone="danger" text=${err}/>` : nothing}
+      <stack>
+        ${s ? html`<stat label="Count" value=${s.count}/>
+          <meter label="Goal" value=${s.count} max=${s.goal} detail=${`${s.count} of ${s.goal}`}/>` : html`<skeleton kind="stat"/>`}
+      </stack>
     </section>
+    ${s?.history.length ? html`<section title="Last counted">
+      ${repeat(s.history, (h) => h.at, (h) => html`<row avatar=${{ name: h.by }} title=${h.count} subtitle=${h.by} detailAt=${h.at} detailPlace="title"/>`)}
+    </section>` : nothing}
   </screen>`;
-const paint = () => {
-  if (route !== 'history') { render(counter()); return; }
-  // the inner screen: pushed over the counter, Back pops it
-  render(html`<nav @pop=${() => { route = ''; history = null; paint(); }}>
-    ${counter()}
-    <screen title="History" style="list"><section>
-      ${history === null ? html`<progress label="loading…"/>` : !history.length ? html`<empty icon="clock" title="No increments yet"/>`
-        : repeat(history, (h) => h.at, (h) => html`<row title=${String(h.count)} subtitle=${h.by} detail=${new Date(h.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} mono="title"/>`)}
-    </section></screen>
-  </nav>`);
-};
-addEventListener('hashchange', () => { route = location.hash.replace(/^#/, ''); load(); });
-native.on('changed', load);
-paint();   // at once: the app wants a tree before the backend answers (a cold start can take seconds)
+
+const form = () => html`
+  <sheet open=${!!draft} title="Goal and step" detents="fit" @dismiss=${() => edit(null)}>
+    <toolbar><button role="primary" ?disabled=${!draft || (draft.goal === s.goal && draft.step === s.step)} @tap=${save}>Save</button></toolbar>
+    ${draft ? html`<section>
+      <stepper label="Goal" value=${draft.goal} min="10" max="1000" step="10" @change=${(e) => edit({ goal: e.value })}/>
+      <slider label="Step" value=${draft.step} min="1" max="10" step="1" @change=${(e) => edit({ step: e.value })}/>
+    </section>` : nothing}
+  </sheet>`;
+
+const paint = () => render(html`${counter()}${form()}`);
+
+native.on('changed', load);                      // the backend said something changed (xbin.TileChanged)
+s = (await peekCached('/stats'))?.data ?? null;  // what this phone kept from last time, before anything is asked
+paint();
 load();
 ```
 
-That is the whole contract: import `html` and `render` from
-`/vendor/xb-native.js`, call `render()` with a template whenever your state
-changes, and talk to your backend with the same calls your page makes
-(the kit's `selfApi` calls your own API through `xbin.fetch` and returns
-the JSON). The `import './card.js'` is optional: the card the app shows for
-the tile on its mobile screens, drawn with the control kit (§The control
-kit) — `examples/counter-go/card.js` is a complete one. What the app draws
-is a tree of vocabulary nodes:
+That is most of what a view needs:
+
+| In the code | What it is |
+|---|---|
+| `peekCached`, `paint()`, `load()` at the end | what this phone kept from last time is drawn at once; `skeleton` shapes where nothing was kept; then the backend's answer (§Paint from the kept copy) |
+| `<screen style="list" refreshable>` | a list screen with a large title, pulled to refresh |
+| `<toolbar>`, `<toolbar place="bottom">` | what is done seldom behind ⋯, the one thing done most as the filled button under the thumb |
+| `<notice>` with a button | a request that failed: why, and the one thing that helps |
+| `repeat(list, key, row)` | rows with a stable key: they come, go and move with a motion; `detailAt` is a moment the app words and keeps current |
+| `reset()` | something that can be taken back happens at once, with Undo in a `toast`; `confirm` is for what can't |
+| `<sheet detents="fit">` | a form: a draft of its own, and one Save, disabled until there is something to save |
+| `native.on('changed', load)` | the backend said its data changed (`xbin.TileChanged`): no timer |
+| `import './card.js'` | the card on the app's mobile screens (§Build a card): `examples/counter-go/card.js` is a complete one |
+
+Import `html` and `render` from `/vendor/xb-native.js`, call `render()` with
+a template whenever your state changes, and talk to your backend with the same
+calls your page makes (the kit's `selfApi` calls your own API through
+`xbin.fetch` and returns the JSON). A list of many things with swipes,
+picking, search and a letter to write is `examples/email`; days and moments are
+`examples/calendar`; [native-patterns.md](/docs/native-patterns.md) has each
+pattern by itself. What the app draws is a tree of vocabulary nodes (here with
+nobody in the history yet):
 
 ```json
-{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Counter","style":"form"},"c":[
-  {"k":"r.0","t":"section","c":[
-    {"k":"r.0.0","t":"row","p":{"title":"Count","detail":"42","mono":"detail"}},
-    {"k":"r.0.1","t":"button","p":{"role":"primary","icon":"plus","busy":false,"label":"+1"},"e":["tap"]}
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"screen","p":{"title":"Counter","style":"list","refreshable":true},"e":["refresh"],"c":[
+    {"k":"r.0.0","t":"toolbar","c":[
+      {"k":"r.0.0.0","t":"menu","p":{"icon":"ellipsis","label":"More"},"c":[
+        {"k":"r.0.0.0.0","t":"button","p":{"icon":"sliders","disabled":false,"label":"Goal and step"},"e":["tap"]},
+        {"k":"r.0.0.0.1","t":"button","p":{"icon":"history","disabled":false,"label":"Reset"},"e":["tap"]}
+      ]}
+    ]},
+    {"k":"r.0.1","t":"toolbar","p":{"place":"bottom"},"c":[
+      {"k":"r.0.1.0","t":"button","p":{"style":"filled","disabled":false,"label":"+1"},"e":["tap"]}
+    ]},
+    {"k":"r.0.3","t":"section","c":[
+      {"k":"r.0.3.0","t":"stack","c":[
+        {"k":"r.0.3.0.0.0","t":"stat","p":{"label":"Count","value":"42"}},
+        {"k":"r.0.3.0.0.1","t":"meter","p":{"label":"Goal","value":42,"max":100,"detail":"42 of 100"}}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":false,"title":"Goal and step","detents":"fit"},"e":["dismiss"],"c":[
+    {"k":"r.1.0","t":"toolbar","c":[
+      {"k":"r.1.0.0","t":"button","p":{"role":"primary","disabled":true,"label":"Save"},"e":["tap"]}
+    ]}
   ]}
 ]}}
 ```

@@ -29,7 +29,7 @@ final class XbinWidgetTests: XCTestCase {
     /// app POSTs the counter's own /count with its frame token, then the
     /// runtime refreshes) reaches the backend and the card shows the new
     /// count, and the screen stays; the count's own action opens the
-    /// counter's History, an inner screen.
+    /// counter, who counted last on its list.
     @MainActor
     func test01CounterWidget() async throws {
         let e = try E2E(self)
@@ -54,11 +54,11 @@ final class XbinWidgetTests: XCTestCase {
         XCTAssertTrue(e.app.buttons["Edit"].exists, "still on the screen: the +1 was the card's")
         e.shot("widgets-01-counter-after")
 
-        // The count's action opens the counter at its inner screen, History.
+        // The count's action opens the counter: its list of who counted last.
         stat(card, before + 1).tap()
-        let history = e.app.navigationBars["History"]
-        XCTAssertTrue(history.waitForExistence(timeout: 30), "the counter's History, opened from the card")
-        e.shot("widgets-01-counter-history")
+        let last = e.app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Last counted")).firstMatch
+        XCTAssertTrue(last.waitForExistence(timeout: 30), "the counter, opened from the card")
+        e.shot("widgets-01-counter-opened")
     }
 
     /// A kept copy (Debug's -XbinCardsKept: cards start no runtime, as when
