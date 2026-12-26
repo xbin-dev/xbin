@@ -111,9 +111,9 @@ const sameRow = (a, b) => { const ks = Object.keys(b); return Object.keys(a).len
 
 // a block as an item of a group: the same object while the block is
 const itemMemo = new WeakMap();
-function itemOf(b, k = b.k) {
+function itemOf(b, k = b.k, id = b.id) {
   let x = itemMemo.get(b);
-  if (!x || x.k !== k) itemMemo.set(b, (x = { id: b.id, k, b }));
+  if (!x || x.k !== k) itemMemo.set(b, (x = { id, k, b }));
   return x;
 }
 
@@ -192,10 +192,10 @@ export function turnsOf(blocks, o = {}, cache = new TurnCache()) {
         g.items.push(itemOf(b));
         break;
       case 'made': {
-        const what = madeOf(b), x = itemOf(b);
+        const what = madeOf(b), x = itemOf(b, 'made', what);
         if (g) { g.made.delete(what); g.made.set(what, x); break; }
         const by = late(b), at = by ? rows.indexOf(by) + 1 : rows.length - 1, had = rows[at];
-        if (had && had.k === 'made') had.items = [...had.items.filter((y) => madeOf(y.b) !== what), x];
+        if (had && had.k === 'made') had.items = [...had.items.filter((y) => y.id !== what), x];
         else if (by) { rows.splice(at, 0, { id: 'made:' + by.id, k: 'made', at: i, t: 0, items: [x] }); turnAt.splice(at, 0, turn); }
         else row({ id: 'made:' + b.id, k: 'made', at: i, t: 0, items: [x] });
         break;

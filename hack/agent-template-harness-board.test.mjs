@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installHooks } from './xbn/hooks.mjs';
 import { runNative } from './xbn/node.mjs';
-import { PHONE, place } from './agent-template-native-caps.mjs'; // the phone stack (rev-1 split): the tests walk its nav
+import { BEFORE, PHONE, place } from './agent-template-native-caps.mjs'; // the phone stack (rev-1 split): the tests walk its nav
 
 const TPL = new URL('../builtin-templates/agent/', import.meta.url);
 installHooks(); // /vendor/<name> as xbind serves it: the kit the template's modules import (web/<name>)
@@ -192,8 +192,8 @@ test('delegated: the coding agents below the run (its pinned task)', async () =>
 
 // --- the native view over kidsSeed() ------------------------------------------------------------------
 
-async function runSeed(steps, hash, s = kidsSeed()) {
-  const r = await runNative({ caps: PHONE, entry: new URL('native.js', TPL).pathname,
+async function runSeed(steps, hash, s = kidsSeed(), caps = PHONE) {
+  const r = await runNative({ caps, entry: new URL('native.js', TPL).pathname,
     data: { now: NOW, self: 'apps/agent', setup: new URL('test/native-stub.mjs', TPL).pathname, seed: s },
     steps, state: hash ? { hash } : null });
   assert.equal(r.fatal, null);
@@ -202,6 +202,8 @@ async function runSeed(steps, hash, s = kidsSeed()) {
   r.calls = (r.extra && r.extra.calls) || [];
   return r;
 }
+// an app from before a turn folds (D425) draws what it drew; today's conversation is agent-template-native-turns.test.mjs
+const before = (steps, hash, s) => runSeed(steps, hash, s, BEFORE);
 function all(root, m, out = [], inside = !m.in) {
   if (!root) return out;
   const hit = (n, q) => (!q.t || n.t === q.t) && Object.entries(q.p || {}).every(([k, v]) => JSON.stringify((n.p || {})[k]) === JSON.stringify(v))
@@ -247,6 +249,7 @@ test('native: the toolbar button and ⋯ item open the board — its sections, r
 });
 
 test('native: a coding agent\'s own chat has no toolbar button (its bar is full) — ⋯ → Coding agents', async () => {
+  const runSeed = before;
   const r = await runSeed([{ snapshot: 'chat' }], 'c=26');
   const chat = r.snapshots.chat.root;
   const b = all(chat, BOARD_BTN(2));

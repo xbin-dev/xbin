@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installHooks } from './xbn/hooks.mjs';
 import { runNative } from './xbn/node.mjs';
-import { PHONE } from './agent-template-native-caps.mjs'; // the phone stack (rev-1 split): the tests walk its nav
+import { BEFORE, PHONE } from './agent-template-native-caps.mjs'; // the phone stack (rev-1 split): the tests walk its nav
 
 const TPL = new URL('../builtin-templates/agent/', import.meta.url);
 installHooks(); // /vendor/<name> as xbind serves it: the kit the template's modules import (web/<name>)
@@ -137,8 +137,8 @@ test('the new-chat dialog\'s ask part: a coding agent\'s, or the built-in agent\
 
 // --- the native view -----------------------------------------------------------------------------
 
-async function run(steps, { hash = '', mut = (s) => s } = {}) {
-  const r = await runNative({ caps: PHONE, entry: new URL('native.js', TPL).pathname,
+async function run(steps, { hash = '', mut = (s) => s, caps = PHONE } = {}) {
+  const r = await runNative({ caps, entry: new URL('native.js', TPL).pathname,
     data: { now: Date.UTC(2026, 8, 30, 12), self: 'apps/agent', setup: new URL('test/native-stub.mjs', TPL).pathname, seed: mut(harnessSeed()) },
     steps, state: hash ? { hash } : null });
   assert.equal(r.fatal, null);
@@ -147,6 +147,8 @@ async function run(steps, { hash = '', mut = (s) => s } = {}) {
   r.calls = (r.extra && r.extra.calls) || [];
   return r;
 }
+// an app from before a turn folds (D425) draws what it drew; today's conversation is agent-template-native-turns.test.mjs
+const before = (steps, o = {}) => run(steps, { ...o, caps: BEFORE });
 function all(root, m, out = [], inside = !m.in) {
   if (!root) return out;
   const hit = (n, q) => (!q.t || n.t === q.t) && Object.entries(q.p || {}).every(([k, v]) => JSON.stringify((n.p || {})[k]) === JSON.stringify(v))
@@ -163,6 +165,7 @@ const WHO = { t: 'picker', p: { label: 'Who answers' } };
 const topScreen = (tree) => { const nav = find(tree, { t: 'nav' }); return nav.c[nav.c.length - 1]; };
 
 test('native: "Who answers" at the top of the home page; picking a coding agent hides the class and model, narrows the sandbox; the ask', async () => {
+  const run = before;
   const r = await run([
     { wait: 50 }, { snapshot: 'list' },
     { tap: { t: 'button', p: { label: 'New chat' } } }, { wait: 20 }, { snapshot: 'home' },
@@ -224,6 +227,7 @@ test('native: the new-chat sheet — who answers, a coding agent\'s sandbox, no 
 });
 
 test('native: no sandbox fits — the setup notice, Create filled in; a harness conversation\'s subtitle', async () => {
+  const run = before;
   const noDev = (s) => { s.sandboxes = s.sandboxes.filter((x) => x.ref !== API_DEV); return s; };
   const r = await run([
     { wait: 50 },

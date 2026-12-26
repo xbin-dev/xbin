@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runNative } from './xbn/node.mjs';
-import { PHONE, OLD } from './agent-template-native-caps.mjs';
+import { BEFORE as PHONE, OLD } from './agent-template-native-caps.mjs'; // an app from before a turn folds (D425): what it draws stays; today's is agent-template-native-turns.test.mjs
 import { fixtures } from '../builtin-templates/agent/test/workflow-fixtures.mjs';
 import { CONVERSATION, SESSIONS, FULL, EMPTY, CARDS, msg as wsMsg, call as wsCall, fresh } from '../builtin-templates/agent/test/ws-stub.mjs';
 

@@ -10,19 +10,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runNative } from './xbn/node.mjs';
-import { PHONE } from './agent-template-native-caps.mjs'; // the phone stack (rev-1 split): the tests walk its nav
+import { BEFORE, PHONE } from './agent-template-native-caps.mjs'; // the phone stack (rev-1 split): the tests walk its nav
 
 const TPL = new URL('../builtin-templates/agent/', import.meta.url).pathname;
 const NOW = Date.UTC(2026, 8, 21, 12);
 
-async function run(seed, steps = [], { state = null } = {}) {
-  const r = await runNative({ caps: PHONE, entry: TPL + 'native.js', data: { now: NOW, self: 'apps/agent', setup: TPL + 'test/native-stub.mjs', seed }, steps, state });
+async function run(seed, steps = [], { state = null, caps = PHONE } = {}) {
+  const r = await runNative({ caps, entry: TPL + 'native.js', data: { now: NOW, self: 'apps/agent', setup: TPL + 'test/native-stub.mjs', seed }, steps, state });
   assert.equal(r.fatal, null);
   assert.deepEqual(r.errors, [], 'no runtime errors');
   assert.deepEqual(r.diagnostics.filter((d) => d.level !== 'info'), [], 'no diagnostics');
   r.calls = (r.extra && r.extra.calls) || [];
   return r;
 }
+// an app from before a turn folds (D425) draws what it drew; today's conversation is agent-template-native-turns.test.mjs
+const before = (seed, steps, o = {}) => run(seed, steps, { ...o, caps: BEFORE });
 
 // all/find: nodes of a tree by type and props (a subset, compared as JSON),
 // optionally inside an ancestor that matches `in`.
@@ -108,6 +110,7 @@ test('coding sandboxes (D115): a re-pick keeps its cwd; a private one into a tea
 });
 
 test('coding sandboxes: a coding agent\'s conversation keeps its sandbox — its screen offers no cwd change, switch or Detach', async () => {
+  const run = before;
   const { harnessSeed } = await import(TPL + 'test/harness-fixtures.mjs');
   const r = await run(harnessSeed(), [
     { wait: 50 },
@@ -133,6 +136,7 @@ test('coding sandboxes: a coding agent\'s conversation keeps its sandbox — its
 });
 
 test('coding sandboxes (D115): a viewer makes no sandbox for the conversation', async () => {
+  const run = before;
   const view = { access: 'viewer', run: { title: 'read only', status: 'idle' }, class: CODING, config: { sandbox: bound('api'), attached: [bound('api')] } };
   const r = await run(oneSeed(view, { sandboxes: boxes() }), [
     { wait: 50 },
@@ -148,6 +152,7 @@ test('coding sandboxes (D115): a viewer makes no sandbox for the conversation', 
 });
 
 test('coding sandboxes (D121): Share with a terminal tile… pushes its screen; Share PATCHes the shares; Stop sharing takes one away', async () => {
+  const run = before;
   const view = { run: { title: 'build', status: 'idle' }, class: CODING, config: { sandbox: bound('api'), attached: [bound('api')] } };
   const sandboxes = [sb('api', { boundTo: [9], shares: [{ consumer: 'apps/old-term', users: ['admin'] }] }), sb('team-box', { visibility: 'team', shares: [] }),
     sb('theirs', { mine: false, owner: { user: 'carol' }, canEdit: false, canManage: false, visibility: 'team' })];
@@ -199,6 +204,7 @@ test('coding sandboxes (D121): Share with a terminal tile… pushes its screen; 
 
 // moved from hack/agent-template-native.test.mjs (its size cap)
 test('coding sandboxes (D115): the picker, the sandbox badge and its screen, the tool cards', async () => {
+  const run = before;
   const view = { run: { title: 'fix the build', status: 'idle' }, class: CODING,
     config: { sandbox: bound('api'), attached: [bound('api'), bound('web')] },
     messages: [msg(1, 'user', 'make the tests pass', { runId: 9 }), msg(2, 'assistant', '', { runId: 9, toolCalls: [
@@ -328,6 +334,7 @@ test('coding sandboxes (D115): no picker without the toolset; the Sandboxes scre
 });
 
 test('coding sandboxes (D115): a binding that no longer resolves is marked; a viewer may not change it', async () => {
+  const run = before;
   const view = { access: 'viewer', run: { title: 'lost box', status: 'idle' }, class: CODING, config: { sandbox: bound('vanished', { cwd: '/srv' }) } };
   const r = await run(oneSeed(view, { sandboxes: boxes() }), [
     { wait: 50 },
