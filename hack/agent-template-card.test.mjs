@@ -101,5 +101,5 @@ test('the card\'s inner screens are the native view\'s deep links: #new, #list, 
   assert.deepEqual((await go('#new')).slice(1), ['New chat'], 'opened at #new: the new chat screen over the list');
   assert.deepEqual((await go('', [{ navigate: '#new' }])).slice(1), ['New chat'], 'a live runtime told #new');
   assert.equal((await go('#list')).length, 1, '#list: the conversation list alone');
-  assert.deepEqual((await go('#auto')).slice(1, 2), ['Automations']);
+  assert.deepEqual(await go('#auto'), ['Automations'], 'a place of its own (D424)');
 });

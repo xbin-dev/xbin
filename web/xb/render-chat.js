@@ -18,13 +18,15 @@ import { mdBlocks, tokensOf } from '/vendor/xb/render-markdown.js';
 import { linked, selecting } from '/vendor/xb/render-select.js';
 import { folded, edges, scrollAttr, scrollBase } from '/vendor/xb/render-structure.js';
 import { transcriptEmpty } from '/vendor/xb/render-agent.js';
+import { thinkingLine, toolLine } from '/vendor/xb/render-steps.js';
+import { footOf, thinkingWords } from '/vendor/xb/steps-rules.js';
+import { press } from '/vendor/xb/render-controls.js';
 import { senderOf, besides, avatarTpl, quoteTpl, reactionsTpl, statusTpl, messageMenu, fileTap, chipIcon, MENU_PARTS, PEOPLE_CSS } from '/vendor/xb/render-people.js';
 
 const fmtTime = (t) => {
   if (typeof t === 'number' && Number.isFinite(t)) return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return str(t);
 };
-const fmtSecs = (s) => { s = Math.max(0, Math.round(Number(s) || 0)); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`; };
 const link = (n, cx) => (href) => { if (cx.on(n, 'link')) cx.emit(n, 'link', { href }); };
 
 function transcript(n, cx) {
@@ -39,10 +41,15 @@ function transcript(n, cx) {
   const [edgeStart, edgeEnd] = edges(n, cx);
   scrollBase(n, cx);
   const kids = (n.c || []).length > 0; // none: the empty slot (rev 3), read from its top
-  return html`<xb-transcript data-k=${n.k} class=${cls('transcript', p.follow && kids && 'follow', nested && 'nested', cx.place === 'group' && 'cell')} @scroll=${onScroll}
+  // rev 5: the reader is away from the end: the way back, over it, with room under the last row so that it covers none
+  const latest = kids && !nested && p.latest && typeof p.latest === 'object' ? p.latest : null;
+  const more = latest && Number(latest.count) > 0 ? Math.round(Number(latest.count)) : 0;
+  return html`<xb-transcript data-k=${n.k} class=${cls('transcript', p.follow && kids && 'follow', nested && 'nested', cx.place === 'group' && 'cell', latest && 'has-latest')} @scroll=${onScroll}
     data-anchor=${scrollAttr(p.anchor)} data-scroll-to=${scrollAttr(p.scrollTo)}>
     ${p.older && cx.on(n, 'more') ? html`<xb-more class="older" @more=${() => cx.emit(n, 'more', {})}>${spinner()}</xb-more>` : nothing}
     ${edgeStart}${kids ? cx.in('chat', { beside: besides(n.c) }).kids(n) : transcriptEmpty(n, cx)}${edgeEnd}
+    ${latest ? html`<button class="tr-latest" aria-label=${more ? `Go to the latest, ${more} new` : 'Go to the latest'} @click=${() => cx.emit(n, 'latest', {})}>${icon('arrow-down')}${
+      more ? html`<span class="tr-count">${more > 99 ? '99+' : more}</span>` : nothing}</button>` : nothing}
   </xb-transcript>`;
 }
 
@@ -54,6 +61,18 @@ function thumbBox(f) {
   let h = Math.min(150, f.h), w = h * f.w / f.h;
   if (w > 220) { w = 220; h = Math.max(110, Math.min(h, 220 * f.h / f.w)); }
   return `width:${Math.max(44, w)}px;height:${Math.max(44, h)}px`;
+}
+
+// Rev 5: the line under a message — its `meta`, then the first buttons of an
+// `actions menu="foot"` as quiet glyphs (the menu has them all).
+function footTpl(n, acts, cx) {
+  const meta = str(P(n).meta), glyphs = acts.flatMap(footOf);
+  if (!meta && !glyphs.length) return nothing;
+  return html`<div class="m-foot">${meta ? html`<span class="m-fmeta">${meta}</span>` : nothing}${glyphs.map((b) => {
+    const p = P(b), done = cx.ui(b.k).copied;
+    return html`<button class=${cls('m-glyph', done && 'done', p.role === 'destructive' && 'tone-danger')} data-k=${b.k} aria-label=${done ? 'Copied' : str(p.spoken) || str(p.label)} title=${str(p.label)} ?disabled=${!!p.disabled || !!p.busy}
+      @click=${(e) => { e.stopPropagation(); press(b, cx.v); }}>${icon(done ? 'check' : p.icon || 'copy')}${done ? html`<span>Copied</span>` : nothing}</button>`;
+  })}</div>`;
 }
 
 function message(n, cx) {
@@ -98,15 +117,17 @@ function message(n, cx) {
     ${reactionsTpl(n, cx)}
     ${p.queued ? html`<div class="m-q">${icon('clock')}queued</div>` : nothing}
     ${statusTpl(n, cx)}
+    ${footTpl(n, acts, cx)}
     ${more}
     ${acts.map((a) => folded(a))}
   </xb-message>`;
 }
 
 function thinking(n, cx) {
+  if (cx.place === 'steps') return thinkingLine(n, cx);
   const p = P(n);
   const open = !!cx.val(n, 'open', false);
-  const label = p.live ? 'Thinking…' : p.seconds != null ? `Thought for ${fmtSecs(p.seconds)}` : 'Thought';
+  const label = thinkingWords(p);
   return html`<xb-thinking data-k=${n.k} class=${cls('think', p.live && 'live', open && 'open', p.muted && 'muted')}>
     <button class="th-head" aria-expanded=${open ? 'true' : 'false'} @click=${() => cx.emit(n, 'toggle', { open: !open })}>
       <span class="th-label">${label}</span>${icon('forward', 'th-chev')}</button>
@@ -128,6 +149,7 @@ function toolcard(n, cx) {
   const st = STATE[p.state];
   const chips = Array.isArray(p.chips) ? p.chips.filter((c) => c && c.text != null) : [];
   const toggle = () => { if (has) cx.emit(n, 'toggle', { open: !open }); };
+  if (p.style === 'line') return toolLine(n, cx, { open, toggle }); // rev 3
   return html`<xb-toolcard data-k=${n.k} class=${cls('card', 'tool', `s-${p.state || 'none'}`, open && 'open', p.muted && 'muted', liveClass(p.live))} data-live=${liveClass(p.live) ? p.live : nothing}>
     <div class="tc-head">
       <button class="tc-main" aria-expanded=${has ? (open ? 'true' : 'false') : nothing} @click=${toggle}>
@@ -296,6 +318,12 @@ export const CHAT_CSS = css`
   xb-transcript > * { flex-shrink: 0; }
   xb-transcript { display: flex; flex-direction: column; gap: 14px; overflow-y: auto; padding: 12px var(--xb-margin) 20px; overscroll-behavior: contain; }
   xb-transcript.nested, xb-transcript.cell { overflow: visible; padding: 4px 0; gap: 10px; }
+  xb-transcript.has-latest { padding-bottom: 60px; } /* (a sticky box is held inside the padding: its bottom is -48 for 12 from the edge) */
+  .tr-latest { position: sticky; bottom: -48px; z-index: 3; flex: none; align-self: flex-end; width: 40px; height: 40px; margin: auto 0 -48px; display: flex; align-items: center; justify-content: center;
+    border-radius: 20px; /* theme-ok: a round button of glass, as iOS draws it */ background: color-mix(in srgb, var(--xb-surface) 82%, transparent); box-shadow: inset 0 0 0 0.5px var(--xb-border), var(--xb-shadow); backdrop-filter: blur(12px); color: var(--xb-text); }
+  .tr-latest::after { content: ''; position: absolute; inset: -4px; }
+  .tr-count { position: absolute; top: -7px; left: 50%; transform: translateX(-50%); min-width: 20px; padding: 0 5px; border-radius: 9px; /* theme-ok: iOS's count badge */ background: var(--xb-accent); color: var(--xb-on-accent);
+    font: var(--xb-font-caption-2); font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
   xb-transcript > .older { display: flex; justify-content: center; padding: 4px; }
 
   xb-message { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -326,6 +354,15 @@ export const CHAT_CSS = css`
   .m-text.streaming::after { content: ''; display: inline-block; width: 8px; height: 1em; margin-left: 2px; vertical-align: -2px; border-radius: 2px; background: var(--xb-accent); animation: xb-blink 1s steps(2) infinite; }
   xb-message > xb-actions { padding: 2px 0 0; }
   .m-user > xb-actions { justify-content: flex-end; }
+  /* the line under an answer: how long it took, then quiet glyphs, each 44 to touch */
+  .m-foot { display: flex; align-items: center; gap: 0; min-height: 28px; margin: 0 -8px; font: var(--xb-font-footnote); font-variant-numeric: tabular-nums; color: var(--xb-subtle); }
+  .m-user > .m-foot { justify-content: flex-end; }
+  .m-fmeta { padding: 0 10px 0 8px; }
+  .m-glyph { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 40px; height: 32px; color: var(--xb-muted); }
+  .m-glyph::after { content: ''; position: absolute; inset: -6px -2px; }
+  .m-glyph .ic { width: 16px; height: 16px; }
+  .m-glyph.done { color: var(--xb-ok); padding: 0 8px; }
+  .m-glyph:disabled { opacity: 0.45; }
 
   xb-thinking { display: block; }
   .th-head { display: inline-flex; align-items: center; gap: 4px; font: var(--xb-font-subheadline); color: var(--xb-muted); padding: 2px 0; }

@@ -1,0 +1,17 @@
+{
+  "about": "conversations of an agent: `row` `live` in the margin in place of the unread dot, for work, a coding agent's work and one that waits for the person, beside an unread and a read one, with a picture, an icon and neither",
+  "self": "apps/agent",
+  "now": "2026-12-26T09:41:14Z",
+  "routes": {
+    "/api/apps/agent/chats": {"json": [
+      {"id": "c1", "title": "Flaky login test", "live": "work", "now": "running the test 1000 times", "last": "Take the first and prove it with a thousand runs.", "at": "2026-12-26T09:41:00Z", "unread": true},
+      {"id": "c2", "title": "Post the release notes", "live": "needs", "last": "Post to #releases", "at": "2026-12-26T09:32:00Z", "unread": true},
+      {"id": "c3", "title": "Port the settings page", "live": "agent", "now": "editing settings.js", "last": "Keep the old route for a release.", "at": "2026-12-26T09:20:00Z"},
+      {"id": "c4", "title": "Which disk fills up first?", "last": "The log volume, in about nine days at this rate.", "at": "2026-12-26T08:58:00Z", "unread": true},
+      {"id": "c5", "title": "Names for the new tile", "last": "You: the second one, thanks", "at": "2026-12-25T18:10:00Z"},
+      {"id": "c6", "title": "Quarterly numbers", "who": "Ada Okafor", "live": "work", "now": "reading 4 files", "last": "The sheet is in the shared folder.", "at": "2026-12-26T09:39:00Z"},
+      {"id": "c7", "title": "Nightly report", "icon": "clock", "live": "needs", "last": "Send it to the whole list?", "at": "2026-12-26T03:00:00Z"}
+    ]}
+  },
+  "interactions": []
+}

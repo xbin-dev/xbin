@@ -1,0 +1,25 @@
+{
+  "about": "an agent at work: an answered turn as one quiet line with a failed step on it, the answer's `meta` and its glyphs (`actions menu=\"foot\"`), the turn under way as a live line with its time and its two newest steps, `latest` with how many came",
+  "self": "apps/agent",
+  "now": "2026-12-26T09:41:14Z",
+  "routes": {
+    "/api/apps/agent/run": {"json": {
+      "title": "Flaky login test",
+      "state": "Working",
+      "since": 3,
+      "turns": [
+        {"id": "t1", "ask": "Why does TestLogin fail now and then on arm64?", "title": "Worked for 2 min 14 s", "detail": "12 steps", "tone": "danger", "took": "2 min 14 s", "steps": [
+          {"id": "s1", "thought": 9},
+          {"id": "s2", "icon": "file", "title": "Read internal/auth/login_test.go", "took": "214 lines", "state": "ok"},
+          {"id": "s3", "icon": "terminal", "title": "go test -run TestLogin -count 200", "took": "exit 1", "state": "error"}
+        ], "answer": "The test sets the clock back while the session's own timer still runs, so on a slow machine the cookie is older than the login that made it.\n\nTwo ways out:\n\n- give the session the test's clock, as `TestRefresh` does\n- compare the two moments to the second"},
+        {"id": "t2", "ask": "Take the first and prove it with a thousand runs.", "title": "Running the test 1000 times", "detail": "7 steps", "at": "2026-12-26T09:38:32Z", "live": "work", "steps": [
+          {"id": "s4", "icon": "file", "title": "Read internal/auth/session.go", "took": "96 lines", "state": "ok"},
+          {"id": "s5", "icon": "pencil", "title": "Edited internal/auth/session_clock_under_test.go", "took": "+18 -4", "state": "ok"},
+          {"id": "s6", "icon": "terminal", "title": "go test -run TestLogin -count 1000 ./internal/auth", "state": "running"}
+        ]}
+      ]
+    }}
+  },
+  "interactions": []
+}
