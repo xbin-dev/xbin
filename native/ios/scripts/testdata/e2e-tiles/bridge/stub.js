@@ -4,6 +4,7 @@
 // that waits for its credentials.
 import { stub, demo, playing } from './tile/test/stub.mjs';
 
+window.xbin = { ...window.xbin }; // (the document's own is frozen)
 const seed = location.hash === '#play' ? playing() : demo();
 if (location.hash === '#new') {
   seed.accounts = seed.status.state.accounts;
