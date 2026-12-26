@@ -33,8 +33,11 @@ export function autoScreens() {
 
 const unreadTpl = (p, title) => html`<empty icon="warning" title=${title} text=${p.err[0].toUpperCase() + p.err.slice(1)}>${rev('empty', 2) ? html`<button @tap=${() => refresh(p)}>Try again</button>` : nothing}</empty>`;
 
+// greyTpl: the rows to come, in the list they come in
+const greyTpl = (n) => html`<list style="plain" density="compact"><section>${waitingTpl(n)}</section></list>`;
+
 // comingTpl: an automation opened before the list was read
-const comingTpl = (p) => html`<screen title=${KIND[p.open.kind] ? KIND[p.open.kind].one : nothing} style="list">${p.err ? unreadTpl(p, 'It can’t be read') : waitingTpl(4)}</screen>`;
+const comingTpl = (p) => html`<screen title=${KIND[p.open.kind] ? KIND[p.open.kind].one : nothing} style="list">${p.err ? unreadTpl(p, 'It can’t be read') : greyTpl(4)}</screen>`;
 
 /** autoSheet(): the form that is open: a schedule's or watcher's, a trigger's, a channel's rules. */
 export function autoSheet() {
@@ -77,7 +80,7 @@ function listTpl(p) {
     ${placesTpl()}
     ${p.loaded ? errTpl(p) : nothing}
     ${chips}
-    ${!p.loaded ? (p.err ? unreadTpl(p, 'The automations can’t be read') : waitingTpl(5))
+    ${!p.loaded ? (p.err ? unreadTpl(p, 'The automations can’t be read') : greyTpl(5))
       : groups.length || missed !== nothing ? html`<list style="plain" density="compact">
           ${repeat(groups, (g) => g.key, (g) => html`<section title=${g.title || nothing}>${repeat(g.items, (it) => `${it.kind}:${it.id}`, (it) => rowTpl(p, it))}</section>`)}
           ${missed}

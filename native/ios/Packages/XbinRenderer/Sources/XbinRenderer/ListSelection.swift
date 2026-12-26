@@ -116,14 +116,18 @@ struct TileList<Rows: View>: View {
 
 private struct ListLookModifier: ViewModifier {
     let look: ListLook
+    @Environment(\.xbinTabsBar) private var tabs
 
+    /// (each look is a list of its own: the tab's bar is told as it comes)
     func body(content: Content) -> some View {
         switch look {
-        case .plain: content.listStyle(.plain).listSectionSpacing(0) // (its headers part its sections; the system's gap over each cost a row)
-        case .grouped: content.listStyle(.grouped).concreteBackground()
-        case .inset: content.listStyle(.insetGrouped).concreteBackground()
+        case .plain: content.listStyle(.plain).listSectionSpacing(0).onAppear(perform: made) // (its headers part its sections; the system's gap over each cost a row)
+        case .grouped: content.listStyle(.grouped).concreteBackground().onAppear(perform: made)
+        case .inset: content.listStyle(.insetGrouped).concreteBackground().onAppear(perform: made)
         }
     }
+
+    private func made() { tabs?.lists += 1 }
 }
 
 /// Picking rows of a list.

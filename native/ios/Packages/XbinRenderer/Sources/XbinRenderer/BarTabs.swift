@@ -18,6 +18,8 @@ final class TabsBar {
     var searching = false
     /// The screens over the tabs that were left (``TabPushes``).
     var left = LeftScreens()
+    /// How often a tab's list was made (``TabScrolls`` looks for it again).
+    var lists = 0
 }
 
 private struct TabsBarKey: EnvironmentKey {
@@ -106,7 +108,7 @@ struct HostedTabPane: View {
     let current: Bool
 
     var body: some View {
-        content.background { TabScrolls(current: current, shows: TabsState.screen(tab)?.key ?? "") }
+        content.background { TabScrolls(current: current, shows: TabsState.screen(tab)?.key ?? "", lists: bar.lists) }
             .environment(\.xbinTabsBar, bar)
             .toolbarVisibility(bar.searching ? .hidden : .automatic, for: .tabBar)
     }
@@ -192,6 +194,9 @@ struct TabScrolls: UIViewRepresentable {
     let current: Bool
     /// What the tab shows: another list is looked for when it changes.
     let shows: String
+    /// …and when a list was made anew: a plain one in place of the grouped one the grey rows stood in is another
+    /// list, and the bar went on following the one that was gone — with no title over the new one (2026-12-26).
+    let lists: Int
 
     func makeUIView(context: Context) -> Probe { Probe() }
 

@@ -195,8 +195,7 @@ export function follow() {
       }
     } else if (p.kind === 'auto') {
       if (app.sel != null || app.page !== 'automations') {
-        const at = app.autos.open || p.at; // the automation that was open (a restarted runtime: the saved one)
-        app.openAutomations(at && at.kind, at && at.id).catch(() => {});
+        reopenAutos(app.autos.open || p.at); // the automation that was open (a restarted runtime: the saved one)
       }
     } else {
       const pid = p.kind === 'projects' ? null : p.pid;
@@ -204,6 +203,17 @@ export function follow() {
       else if (app.projects.opened !== pid) app.projects.open(pid).catch(() => {});
     }
   });
+}
+
+// reopenAutos: the Automations page with what was open on it — once: from then on that is the model's to say. Gone
+// since: the page, quietly (nobody asked for it now).
+function reopenAutos(at) {
+  const p = place();
+  if (p && p.kind === 'auto') p.at = null;
+  ctx.app.openAutomations(at && at.kind, at && at.id).then(() => {
+    const a = ctx.app.autos;
+    if (at && a.loaded && a.open && !a.item()) { a.err = ''; return a.show(null); }
+  }).catch(() => {});
 }
 
 // wire: what the model does on its own reaches the stack.
@@ -343,13 +353,8 @@ export function restore(list, { tab = '', at = null } = {}) {
   build([...(first ? [first] : []), ...list].filter((e) => e && typeof e === 'object' && (SAVE[e.kind] || e.kind === 'auto'))
     .map((e) => ({ ...e, ...(e.kind === 'chat' ? { loaded: true, restored: true } : {}) })));
   const p = place();
-  if (p && p.kind === 'auto') {
-    drive(() => ctx.app.openAutomations(p.at && p.at.kind, p.at && p.at.id).then(() => {
-      // the automation it had open is gone since: the page, quietly
-      const a = ctx.app.autos;
-      if (a.loaded && a.open && !a.item()) { a.err = ''; return a.show(null); }
-    }).catch(() => {}));
-  } else follow();
+  if (p && p.kind === 'auto') drive(() => reopenAutos(p.at));
+  else follow();
   paint();
   return true;
 }

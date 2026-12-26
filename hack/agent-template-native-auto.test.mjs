@@ -110,6 +110,18 @@ test('opened by its link, an automation is in front at once, before anything is 
   }
 });
 
+test('a place comes back as it was left: an automation gone since is no news, one gone back from stays closed', async () => {
+  const back = (id) => ({ state: { nav: [], tab: 'auto', at: { kind: 'schedule', id } } });
+  const go = (key) => ({ event: [{ t: 'tabs' }, 'change', { key }] });
+  const gone = await run(seedOf(), [], back(99));
+  assert.deepEqual(screens(gone.tree).map((s) => s.p.title), ['Automations']);
+  assert.equal(find(top(gone.tree), { t: 'notice' }), null);
+  // (kept with the chats in front: read once its tab comes)
+  const later = await run(seedOf(), [{ snapshot: 'at' }, { event: [{ t: 'nav' }, 'pop', { depth: 1 }] }, { wait: 20 }, go('chats'), { wait: 20 }, go('auto'), { wait: 20 }, { snapshot: 'again' }], back(3));
+  assert.deepEqual(screens(later.snapshots.at).map((s) => s.p.title), ['Automations', 'digest']);
+  assert.deepEqual(screens(later.snapshots.again).map((s) => s.p.title), ['Automations'], 'the list, where it was left');
+});
+
 test('a row\'s swipes: run now, pause with an undo that puts it back, delete asked first', async () => {
   const at = (title) => ({ t: 'row', p: { title } });
   const r = await run(seedOf(), [tap('Run now', at('digest')), { wait: 20 }, tap('Pause', at('digest')), { wait: 20 }, { snapshot: 'end' }]);
