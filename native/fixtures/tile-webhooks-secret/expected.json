@@ -91,7 +91,7 @@
             ]}
           ]},
           {"k":"r.0.0.1.1.3.0:day-1797984000000","t":"separator","p":{"at":1797984000000}},
-          {"k":"r.0.0.1.1.3.0:d18","t":"row","p":{"icon":"check-circle","tone":"ok","title":"deploy","titleLines":1,"detailAt":1798024400000,"detailPlace":"title","subtitle":"A test of deploy","subtitleLines":2,"selected":false,"badgeTone":"muted","marks":[{"icon":"play","label":"a test"}]},"e":["tap"],"c":[
+          {"k":"r.0.0.1.1.3.0:d18","t":"row","p":{"icon":"check-circle","tone":"ok","title":"Test","titleLines":1,"detailAt":1798024400000,"detailPlace":"title","subtitle":"A test of deploy","subtitleLines":2,"selected":false,"badge":"deploy","badgeTone":"muted","marks":[]},"e":["tap"],"c":[
             {"k":"r.0.0.1.1.3.0:d18.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
               {"k":"r.0.0.1.1.3.0:d18.0.0","t":"button","p":{"icon":"redo","tone":"accent","label":"Send again"},"e":["tap"]}
             ]}

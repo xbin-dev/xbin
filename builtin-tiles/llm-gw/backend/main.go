@@ -694,6 +694,7 @@ func handleProxy(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			bumpStats(beName, 0, 0, 0)
+			countDay(llm.Usage{}, 0) // (a call all the same: the day's and the provider's figures agree)
 			countCaller(caller, 0, 0, 0)
 			if r.Context().Err() == nil { // the caller going away isn't the provider's doing
 				ended(beName, reqModel, 0, nil)
