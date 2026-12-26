@@ -105,6 +105,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   back a frame later: the caret jumped to the end, and the last letters could
   stay gone. Nothing to do in your tile; every version of the app gets it with
   the workspace's update.
+- **A change is drawn when it comes** in native views. As the first keyboard of
+  a session came up, what your tile changed in that moment could stay unseen
+  until its next change. An app from this release on has it.
+- A tile's sandbox reads a path through a `../` link on a busy host too: it could
+  fail with "resource temporarily unavailable".
 - **A short conversation begins at the top** of a `transcript` in the app, under
   the bar, instead of standing at the message box. A longer one opens at its end
   and follows it, as before. Nothing to do in your tile.

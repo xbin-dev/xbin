@@ -8602,6 +8602,8 @@ here: cut from the old end, never reword.
     is spent when the caret is there, not when it is first read: an iPad builds a column's content twice, once for a screen nobody sees.
   - What a tile hears between its `render()` and the frame that sends it stands over that render's value (`rt-runtime.js` keepTold): the diff took the
     older one for a reset, and ". " of "Draft. " was gone. It was there since rev 1; `native/screens.js`, which makes a screen as it is drawn, let the agent's editor meet it.
+  - A node's value changes first and is told of then (`TreeModel.swift` Held). `@Observable` tells first, and SwiftUI drew in that moment as the first
+    keyboard of a session came up: the old value, with nothing left to hear. One start in ten a line stayed as it was until the next change.
   - Who answers a shake while an undo is on offer has a keyboard of its own, an empty one: without it an iPad brought up the system's with any menu.
   Rejected: keeping the caret by a token alone (the text, the place and the folds went too), longer waits in the tests that found these.
 - **D430 Who may edit the egress approver answers in it (2026-12-26).** The owner: "egress tile net access approval - that should be edit access users".

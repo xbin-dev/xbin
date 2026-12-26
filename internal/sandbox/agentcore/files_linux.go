@@ -11,7 +11,6 @@ import (
 	"path"
 	"sort"
 	"strings"
-	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -115,18 +114,12 @@ func relPath(p string) (string, error) {
 	return ".", nil
 }
 
-// openTries bounds open's retries of the in-root walk. The kernel answers
-// EAGAIN when a rename or mount anywhere on the host raced one of the
-// walk's ".." steps (openat2(2)), and on a loaded host a walk preempted
-// midway meets one often: 16 back-to-back retries failed a read through a
-// "../" symlink about once in 200 under load. After a few quick retries
-// each one waits a moment first (backoff up to openBackoffMax), so it
-// starts on a fresh time slice; a rename storm (a sandbox's own, say) still
-// ends the op with EAGAIN, after about half a second.
-const (
-	openTries      = 64
-	openBackoffMax = 10 * time.Millisecond
-)
+// openTries bounds open's retries of the in-root walk before walk does it.
+// The kernel answers EAGAIN when a rename or mount anywhere on the host
+// raced one of the walk's ".." steps (openat2(2)), and on a host busy with
+// both that can go on for longer than anybody waits: 64 tries over half a
+// second still failed a read through a "../" symlink (2026-12-26).
+const openTries = 8
 
 // open resolves rel inside the root (a final symlink is followed, inside it).
 func (f *files) open(rel string, flags int, mode uint32) (int, error) {
@@ -136,11 +129,11 @@ func (f *files) open(rel string, flags int, mode uint32) (int, error) {
 	}
 	for tries := 0; ; tries++ {
 		fd, err := unix.Openat2(f.root, rel, &how)
-		if (err == unix.EINTR || err == unix.EAGAIN) && tries < openTries {
-			if err == unix.EAGAIN && tries >= 4 {
-				time.Sleep(min(50*time.Microsecond<<min(tries-4, 8), openBackoffMax))
-			}
+		if err == unix.EINTR && tries < 100 || err == unix.EAGAIN && tries < openTries {
 			continue
+		}
+		if err == unix.EAGAIN && flags&(unix.O_CREAT|unix.O_NOFOLLOW) == 0 { // (what walk leaves to the kernel)
+			return f.walk(rel, flags)
 		}
 		if err == unix.ENOSYS && f.c.o.Root == "/" {
 			// before Linux 5.6: at "/" of the sandbox a plain lookup is the
@@ -149,6 +142,92 @@ func (f *files) open(rel string, flags int, mode uint32) (int, error) {
 		}
 		return fd, err
 	}
+}
+
+// walk is open's walk by hand, a name at a time, so that no rename elsewhere
+// can upset it: the kernel is never asked for "..", which is the directory
+// the walk came through, and at the root the root. Links are read and their
+// words walked the same way, "/" being the root. A link of procfs, whose
+// words aren't where it leads, stays the kernel's (EAGAIN, as it said).
+func (f *files) walk(rel string, flags int) (int, error) {
+	dirs := []int{f.root} // from the root down; the root is the caller's
+	up := func(n int) {
+		for _, d := range dirs[n:] {
+			_ = unix.Close(d)
+		}
+		dirs = dirs[:n]
+	}
+	defer func() { up(1) }()
+	todo := strings.Split(rel, "/")
+	for links := 0; len(todo) > 0; {
+		name := todo[0]
+		todo = todo[1:]
+		switch name {
+		case "", ".":
+			continue
+		case "..":
+			up(max(1, len(dirs)-1))
+			continue
+		}
+		at := dirs[len(dirs)-1]
+		fd, err := unix.Openat(at, name, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		if err != nil {
+			return -1, err
+		}
+		var st unix.Stat_t
+		if err := unix.Fstat(fd, &st); err != nil {
+			_ = unix.Close(fd)
+			return -1, err
+		}
+		switch st.Mode & unix.S_IFMT {
+		case unix.S_IFDIR:
+			dirs = append(dirs, fd)
+		case unix.S_IFLNK:
+			words, err := linkWords(fd)
+			_ = unix.Close(fd)
+			if links++; err == nil && links > 40 { // (the kernel's own bound)
+				err = unix.ELOOP
+			}
+			if err != nil {
+				return -1, err
+			}
+			if strings.HasPrefix(words, "/") {
+				up(1)
+			}
+			todo = append(strings.Split(words, "/"), todo...)
+		default:
+			if len(todo) > 0 || flags&unix.O_DIRECTORY != 0 {
+				_ = unix.Close(fd)
+				return -1, unix.ENOTDIR
+			}
+			if flags&unix.O_PATH != 0 {
+				return fd, nil
+			}
+			_ = unix.Close(fd)
+			return unix.Openat(at, name, flags|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		}
+	}
+	return unix.Openat(dirs[len(dirs)-1], ".", flags|unix.O_CLOEXEC, 0)
+}
+
+// linkWords is what the symlink open at fd (O_PATH) says.
+func linkWords(fd int) (string, error) {
+	var on unix.Statfs_t
+	if err := unix.Fstatfs(fd, &on); err != nil {
+		return "", err
+	}
+	if on.Type == unix.PROC_SUPER_MAGIC {
+		return "", unix.EAGAIN
+	}
+	buf := make([]byte, unix.PathMax)
+	n, err := unix.Readlinkat(fd, "", buf)
+	if err != nil {
+		return "", err
+	}
+	if n == 0 {
+		return "", unix.ENOENT
+	}
+	return string(buf[:n]), nil
 }
 
 // parent opens the directory holding rel's final component (O_PATH, which
