@@ -1,51 +1,88 @@
 // native/ui.js — what the native view keeps of its own (the model keeps the
-// rest, model/app.js): the root screen's tab, the screens pushed over it,
-// the open sheets, drafts and the last error — plus the helpers every native
-// screen uses. No lit, no DOM: native.js draws with /vendor/xb-native.js,
-// and node tests run it against the fake backend (test/native-stub.mjs).
+// rest, model/app.js): the place it is in, the screens pushed over each
+// place, the open sheet and its draft, what is being done and what failed —
+// and the helpers its screens share. No lit, no DOM: native.js draws with
+// /vendor/xb-native.js, and node tests run it against the fake backend
+// (test/native-stub.mjs).
+import { html, nothing, native } from '/vendor/xb-native.js';
+
+export const PLACES = ['boxes', 'images', 'settings'];
 
 export const ui = {
-  tab: '',          // the root screen's tab: ops | images | settings | mine
-  stack: [],        // screens pushed over the root: {kind, …}
-  sheet: null,      // the open sheet: {kind: 'create' | 'mkdir', …}
-  forms: {},        // drafts by key (the fields are controlled props)
-  err: '',          // the last failure, said at the top of the screen on top
-  msg: '',          // the last thing done
+  place: 'boxes',                                  // boxes | images | settings (operators have the last two)
+  stacks: { boxes: [], images: [], settings: [] }, // the screens pushed over each: {kind, id?, path?, …}
+  filter: '',       // whose sandboxes: mine | all ('' until the person chose: mine, or all when none is theirs)
+  query: '',        // the list's search
+  sheet: null,      // the open sheet: {kind, draft, first, …} (native/sheets.js)
+  err: '',          // the last failure: a banner on the screen on top until it is closed
   busy: '',         // what is being done (its button spins)
+  refreshing: false,
 };
 
 // The model and the repaint, set once by native.js.
 export const ctx = { app: null, paint: () => {} };
 
-let errT = null;
-// fail says why something did not work (a notice on the screen on top).
-export function fail(e) {
-  ui.err = String((e && e.message) || e || 'something went wrong');
-  ui.msg = '';
-  clearTimeout(errT);
-  errT = setTimeout(() => { ui.err = ''; ctx.paint(); }, 8000);
-  ctx.paint();
-}
+// --- what this app can draw ------------------------------------------------------
 
-// act does one thing a control asked for: busy while it runs, the refusal
-// (or msg) said after.
-export async function act(key, fn, msg = '') {
-  ui.busy = key; ui.err = ''; ui.msg = '';
+const has = (name, rev) => { try { return !!native.supports?.(name, rev); } catch { return false; } };
+// can: the few things an older app lacks and that would send it to the web page.
+export const can = {
+  chips: () => has('picker', 4), fit: () => (has('sheet', 3) ? 'fit' : 'medium'), tokens: () => has('tokenfield'),
+  attach: () => has('button', 6), split: () => has('split', 2), preview: () => has('preview'), toast: () => has('toast'),
+  empty: () => has('empty', 2), notice: () => has('notice', 2),
+};
+export const wide = () => { try { return native.width === 'regular' && can.split(); } catch { return false; } };
+
+// --- moving about -------------------------------------------------------------------
+
+export const stack = () => ui.stacks[ui.place];
+export const top = () => stack()[stack().length - 1] || null;
+export function push(screen) { stack().push(screen); ui.err = ''; ctx.paint(); }
+export function back() { stack().pop(); ui.err = ''; ctx.paint(); }
+// select: from a list beside its detail (an iPad) the screen takes the
+// detail's place; on a phone it is pushed.
+export function select(screen) { if (wide()) stack().length = 0; push(screen); }
+
+// --- doing things ----------------------------------------------------------------------
+
+export function fail(e) { ui.err = String((e && e.message) || e || 'Something went wrong'); native.haptic?.('error'); ctx.paint(); }
+
+// act does one thing a control asked for: busy while it runs; a refusal is a
+// banner on the screen. Answers whether it worked.
+export async function act(key, fn) {
+  ui.busy = key; ui.err = '';
   ctx.paint();
-  try { const r = await fn(); ui.msg = typeof r === 'string' ? r : msg; } catch (e) { fail(e); }
+  let ok = true;
+  try { await fn(); } catch (e) { ok = false; fail(e); }
   ui.busy = '';
   ctx.paint();
+  return ok;
 }
 
-// push a screen over whatever is showing; top is the one on top.
-export function push(screen) { ui.stack.push(screen); ui.err = ''; ui.msg = ''; ctx.paint(); }
-export const top = () => ui.stack[ui.stack.length - 1] || null;
-// back leaves the screen on top (after a delete, say).
-export function back() { ui.stack.pop(); ctx.paint(); }
+// said: a word that something is done, with a way back where there is one.
+export function said(text, icon, undo) {
+  native.haptic?.('success');
+  if (can.toast()) native.toast({ text, icon, ...(undo ? { undo } : {}) }).catch(() => {});
+}
 
-// set(key, k) is a controlled field's @input: the draft keeps what is typed.
-export const set = (key, k) => (e) => { ui.forms[key] = { ...(ui.forms[key] || {}), [k]: e.value }; ctx.paint(); };
-export const form = (key, init) => ui.forms[key] || (ui.forms[key] = { ...init });
+// ask: a question with a few answers (null: none of them); an older app has
+// no such sheet and answers what is safe to assume.
+export async function ask(o, otherwise = null) {
+  if (!has('choose')) return otherwise;
+  try { return await native.choose(o); } catch { return otherwise; }
+}
+
+// --- small pieces of a screen --------------------------------------------------------------
+
+// banner: what went wrong, on the screen on top.
+export const banner = () => (ui.err ? html`<section><notice tone="danger" text=${ui.err} @dismiss=${() => { ui.err = ''; ctx.paint(); }}/></section>` : nothing);
+
+// blank: an empty place, with the one button that fills it.
+export const blank = (icon, title, label = '', tap = null, more = {}) => (label && can.empty()
+  ? html`<empty icon=${icon} title=${title}><button icon=${more.icon ?? nothing} copy=${more.copy ?? nothing} @tap=${tap ?? nothing}>${label}</button></empty>`
+  : html`<empty icon=${icon} title=${title}/>`);
+
+export const grey = (n = 4) => Array.from({ length: n }, () => html`<skeleton kind="row"/>`);
 
 // nextFrame(fn): once, at the next display frame — or within 50 ms where
 // frames stall (a hidden runtime document).

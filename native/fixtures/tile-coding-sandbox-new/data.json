@@ -1,0 +1,11 @@
+{
+  "about": "a new sandbox: a sheet that fits, filled in so that Create is the one tap it needs",
+  "self": "apps/coding-sandbox",
+  "now": "2026-12-26T10:12:00Z",
+  "interactions": [
+    {
+      "select": "button[label=\"New sandbox\"]",
+      "type": "tap"
+    }
+  ]
+}

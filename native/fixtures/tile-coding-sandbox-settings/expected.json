@@ -1,0 +1,60 @@
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"tabs","p":{"style":"bar","selected":"settings"},"e":["change"],"c":[
+    {"k":"r.0.0.0","t":"tab","p":{"key":"boxes","title":"Sandboxes","icon":"box"},"c":[]},
+    {"k":"r.0.0.1","t":"tab","p":{"key":"images","title":"Images","icon":"archive","badge":"1"},"c":[]},
+    {"k":"r.0.0.2","t":"tab","p":{"key":"settings","title":"Settings","icon":"gear"},"c":[
+      {"k":"r.0.0.2.0","t":"nav","e":["pop"],"c":[
+        {"k":"r.0.0.2.0.0","t":"screen","p":{"title":"Settings","style":"form","large":true,"refreshable":true,"refreshing":false},"e":["refresh"],"c":[
+          {"k":"r.0.0.2.0.0.3.0","t":"section","p":{"title":"Isolation"},"c":[
+            {"k":"r.0.0.2.0.0.3.0.0","t":"picker","p":{"label":"Sandboxes are","value":"vm","options":[{"value":"auto","label":"Whichever works"},{"value":"vm","label":"Virtual machines"},{"value":"namespace","label":"Namespaces"}]},"e":["change"]}
+          ]},
+          {"k":"r.0.0.2.0.0.3.1","t":"section","p":{"title":"Networks"},"c":[
+            {"k":"r.0.0.2.0.0.3.1.0:internet","t":"row","p":{"title":"Internet","icon":"globe","subtitle":"Bound to internet","detail":"Offered","detailPlace":"title"}},
+            {"k":"r.0.0.2.0.0.3.1.0:open","t":"row","p":{"title":"Open network","icon":"network","subtitle":"bx bind apps/coding-sandbox open=lan:10.0.0.0/16","mono":"subtitle","detail":"Not bound","detailPlace":"title","action":{"copy":"bx bind apps/coding-sandbox open=lan:10.0.0.0/16"}}}
+          ]},
+          {"k":"r.0.0.2.0.0.3.2","t":"section","p":{"title":"Sizes","more":"Add"},"e":["more"],"c":[
+            {"k":"r.0.0.2.0.0.3.2.0:small","t":"row","p":{"title":"Small","subtitle":"2 GiB RAM, 2 vCPU, 20 GiB disk","badge":"Default","badgeTone":"muted","nav":true},"e":["tap"]},
+            {"k":"r.0.0.2.0.0.3.2.0:medium","t":"row","p":{"title":"Medium","subtitle":"4 GiB RAM, 4 vCPU, 40 GiB disk","badgeTone":"muted","nav":true},"e":["tap"]},
+            {"k":"r.0.0.2.0.0.3.2.0:large","t":"row","p":{"title":"Large","subtitle":"16 GiB RAM, 8 vCPU, 120 GiB disk","badgeTone":"muted","nav":true},"e":["tap"]}
+          ]},
+          {"k":"r.0.0.2.0.0.3.3","t":"section","p":{"title":"Quotas","more":"Add"},"e":["more"],"c":[
+            {"k":"r.0.0.2.0.0.3.3.0:consumer:","t":"row","p":{"title":"Every tile","subtitle":"20 sandboxes, 8 running, 64 GiB memory","icon":"box","nav":true},"e":["tap"]},
+            {"k":"r.0.0.2.0.0.3.3.0:person:","t":"row","p":{"title":"Every person","subtitle":"6 sandboxes, 3 running","icon":"person","nav":true},"e":["tap"]},
+            {"k":"r.0.0.2.0.0.3.3.0:consumer:apps/agent","t":"row","p":{"title":"apps/agent","mono":"title","subtitle":"6 sandboxes, 4 running, 400 GiB disk","icon":"box","nav":true},"e":["tap"]},
+            {"k":"r.0.0.2.0.0.3.3.1","t":"row","p":{"title":"In use","icon":"chart","badge":"1 full","badgeTone":"warn","nav":true},"e":["tap"]}
+          ]},
+          {"k":"r.0.0.2.0.0.3.4","t":"section","p":{"title":"New sandboxes"},"c":[
+            {"k":"r.0.0.2.0.0.3.4.0","t":"row","p":{"title":"Where people work","subtitle":"dev in /work","icon":"folder","nav":true},"e":["tap"]},
+            {"k":"r.0.0.2.0.0.3.4.1","t":"picker","p":{"label":"An idle one stops after","value":30,"options":[{"value":0,"label":"As the host does"},{"value":15,"label":"15 minutes"},{"value":30,"label":"30 minutes"},{"value":60,"label":"1 hour"},{"value":120,"label":"2 hours"},{"value":240,"label":"4 hours"},{"value":480,"label":"8 hours"},{"value":1440,"label":"1 day"}]},"e":["change"]}
+          ]},
+          {"k":"r.0.0.2.0.0.3.5","t":"section","p":{"title":"Mounts","more":"Add"},"e":["more"],"c":[
+            {"k":"r.0.0.2.0.0.3.5.0:res:apps/coding-sandbox/cache/cache/go","t":"row","p":{"title":"/cache/go","subtitle":"res:apps/coding-sandbox/cache/go","mono":"all","icon":"database"},"c":[
+              {"k":"r.0.0.2.0.0.3.5.0:res:apps/coding-sandbox/cache/cache/go.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+                {"k":"r.0.0.2.0.0.3.5.0:res:apps/coding-sandbox/cache/cache/go.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Remove"},"e":["tap"]}
+              ]}
+            ]}
+          ]},
+          {"k":"r.0.0.2.0.0.3.6","t":"section","p":{"title":"This manager"},"c":[
+            {"k":"r.0.0.2.0.0.3.6.0","t":"row","p":{"title":"The host","subtitle":"xbin, virtual machines, namespaces","icon":"server","nav":true},"e":["tap"]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":true,"title":"Medium","detents":"fit","hold":true},"e":["attempt","dismiss"],"c":[
+    {"k":"r.1.0","t":"toolbar","c":[
+      {"k":"r.1.0.0","t":"button","p":{"role":"plain","label":"Cancel"},"e":["tap"]},
+      {"k":"r.1.0.1","t":"button","p":{"role":"primary","style":"filled","disabled":false,"busy":false,"shortcut":"cmd+return","label":"Save"},"e":["tap"]}
+    ]},
+    {"k":"r.1.2.0","t":"section","c":[
+      {"k":"r.1.2.0.0","t":"field","p":{"label":"Name","inline":true,"value":"Medium","submit":"done"},"e":["input"]},
+      {"k":"r.1.2.0.1","t":"stepper","p":{"label":"Memory","value":6,"min":0.5,"max":32,"step":1,"unit":"GiB"},"e":["change"]},
+      {"k":"r.1.2.0.2","t":"stepper","p":{"label":"Cores","value":4,"min":1,"max":16,"step":1},"e":["change"]},
+      {"k":"r.1.2.0.3","t":"stepper","p":{"label":"Disk","value":40,"min":10,"max":400,"step":10,"unit":"GiB"},"e":["change"]},
+      {"k":"r.1.2.0.4","t":"toggle","p":{"label":"Chosen by default","value":false},"e":["change"]}
+    ]},
+    {"k":"r.1.2.1","t":"section","c":[
+      {"k":"r.1.2.1.0","t":"button","p":{"role":"destructive","icon":"trash","confirm":{"title":"Remove this size?","message":"Its sandboxes keep what they have.","label":"Remove","destructive":true},"label":"Remove this size"},"e":["tap"]}
+    ]}
+  ]}
+]}}
