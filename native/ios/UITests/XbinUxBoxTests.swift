@@ -203,7 +203,8 @@ final class XbinUxBoxTests: XCTestCase {
         // answers that need rows of their own
         XCTAssertTrue(e.until(8) { dock.exists && dock.label.contains("Write to finance") }, "the third")
         XCTAssertTrue(yes.exists && !why.exists, "and it asks for no word")
-        XCTAssertGreaterThan(abs(yes.frame.midY - no.frame.midY), 40, "a column")
+        // (on an iPad they fit side by side)
+        XCTAssertTrue(window.width > 600 ? abs(yes.frame.midY - no.frame.midY) < 2 : no.frame.midY > yes.frame.midY + 40, "a column on a phone")
         e.shot("ux-box-25-column")
         no.tap()
         heard(e, "3: write no")
@@ -229,9 +230,12 @@ final class XbinUxBoxTests: XCTestCase {
         XCTAssertTrue(e.until(5) { !dock.exists }, "and goes")
         endsAbove(e, box, "at the end, it goes")
         e.app.swipeDown(velocity: .fast)
-        let row = e.app.staticTexts["Question 8"].firstMatch
-        for _ in 0..<4 where !(row.exists && row.frame.minY > 220 && row.frame.minY < 420) { e.app.swipeDown(velocity: .slow) }
-        XCTAssertTrue(row.exists, "further up")
+        for _ in 0..<3 { e.app.swipeDown(velocity: .slow) }
+        XCTAssertFalse(e.app.staticTexts["The last line."].firstMatch.isHittable, "well away from the end")
+        // a question that stands where no dock will come
+        let high = e.app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Question '")).allElementsBoundByIndex
+            .first { $0.frame.minY > 180 && $0.frame.minY < 440 }
+        let row = e.app.staticTexts[try XCTUnwrap(high?.label, "a question in the upper half")].firstMatch
         e.settled(row)
         let at = row.frame.minY
         e.shot("ux-box-27-up")
