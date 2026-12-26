@@ -91,7 +91,7 @@ struct DiagnoseOnlyMenu: ViewModifier {
                     Menu {
                         if let media { RecentMediaMenuItem(media: media) }
                         if let o = open { DiagnoseMenuItem { diagnose = o } }
-                    } label: { Image(systemName: "ellipsis.circle") }
+                    } label: { Image(systemName: "ellipsis") }
                         .accessibilityLabel("More")
                 }.preferVerticalBar()
             }

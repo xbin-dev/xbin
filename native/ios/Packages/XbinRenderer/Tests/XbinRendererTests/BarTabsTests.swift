@@ -137,6 +137,21 @@ import XbinRendererModel
         #expect(await Self.bar(w, title: "A letter", groups: 0).0 == "A letter", "over the same screen")
     }
 
+    /// A sheet that holds a `nav` (Settings) opens once: the `nav` took it that the tree's sheets were its own to
+    /// present, and opened the same one in itself, again and again (2026-12-26).
+    @Test(arguments: [true, false])
+    func aSheetWithANavOpensOnce(_ tabs: Bool) async throws {
+        let tree = tabs ? Self.inTabs : Self.two
+        let (store, w, _) = try Self.stage(tree)
+        defer { Self.gone(w) }
+        let sheet = #"{"k":"sh","t":"sheet","p":{"open":true},"e":["dismiss"],"c":[{"k":"sn","t":"nav","e":["pop"],"c":[{"k":"p0","t":"screen","p":{"title":"Settings","style":"list"},"c":[{"k":"p1","t":"row","p":{"title":"Limits"}}]}]}]}"#
+        store.apply(.mount(version: 1, root: try Node(parsing: #"{"k":"r","t":"fragment","c":[\#(tree),\#(sheet)]}"#), n: 2))
+        func open() -> Int { sequence(first: w.rootViewController, next: { $0?.presentedViewController }).prefix { $0 != nil }.count - 1 }
+        for _ in 0..<100 where open() == 0 { try? await Task.sleep(for: .milliseconds(50)) }
+        try? await Task.sleep(for: .seconds(2)) // (the next one came as the one before it stood)
+        #expect(open() == 1, "one sheet")
+    }
+
     /// The search of a pushed screen opens on that screen: a `nav` that is the tile's whole view lost it to SwiftUI's
     /// yellow triangle (the LLM gateway's models, 2026-12-26).
     @Test(arguments: [true, false])

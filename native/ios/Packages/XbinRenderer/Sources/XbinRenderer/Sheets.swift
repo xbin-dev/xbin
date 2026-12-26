@@ -37,40 +37,46 @@ struct SheetView: View {
                 }
             )
             let context = cx
-            if props.isFull {
-                // `full` (rev 2): a full-screen cover — no swipe to dismiss.
-                Color.clear
-                    .frame(width: 0, height: 0)
-                    .fullScreenCover(isPresented: presented) {
-                        SheetContent(node: node)
-                            .modifier(FrontLayer())
-                            .environment(\.xbin, context)
-                            .environment(\.xbinImages, context?.images)
-                            .environment(\.xbinInTabBar, false)
-                            .modifier(ConfirmHostModifier())
-                            .tint(XbinColor.tint)
-                    }
-            } else {
-                Color.clear
-                    .frame(width: 0, height: 0)
-                    .sheet(isPresented: presented) {
-                        SheetContent(node: node)
-                            .modifier(FrontLayer())
-                            .modifier(SheetDetents(detents: props.detents))
-                            .interactiveDismissDisabled(props.holds)
-                            .background {
-                                if node.binds("hold") || node.listens(to: "attempt") {
-                                    SheetHoldProbe { if SheetProps(node).holds { context?.emit(node, "attempt") } }
-                                        .frame(width: 0, height: 0)
-                                        .accessibilityHidden(true)
+            Group {
+                if props.isFull {
+                    // `full` (rev 2): a full-screen cover — no swipe to dismiss.
+                    Color.clear
+                        .frame(width: 0, height: 0)
+                        .fullScreenCover(isPresented: presented) {
+                            SheetContent(node: node)
+                                .modifier(FrontLayer())
+                                .environment(\.xbin, context)
+                                .environment(\.xbinImages, context?.images)
+                                .environment(\.xbinInTabBar, false)
+                                .modifier(ConfirmHostModifier())
+                                .tint(XbinColor.tint)
+                        }
+                } else {
+                    Color.clear
+                        .frame(width: 0, height: 0)
+                        .sheet(isPresented: presented) {
+                            SheetContent(node: node)
+                                .modifier(FrontLayer())
+                                .modifier(SheetDetents(detents: props.detents))
+                                .interactiveDismissDisabled(props.holds)
+                                .background {
+                                    if node.binds("hold") || node.listens(to: "attempt") {
+                                        SheetHoldProbe { if SheetProps(node).holds { context?.emit(node, "attempt") } }
+                                            .frame(width: 0, height: 0)
+                                            .accessibilityHidden(true)
+                                    }
                                 }
-                            }
-                            .environment(\.xbin, context)
-                            .environment(\.xbinImages, context?.images)
-                            .environment(\.xbinInTabBar, false)
-                            .modifier(ConfirmHostModifier())
-                            .tint(XbinColor.tint)
-                    }
+                                .environment(\.xbin, context)
+                                .environment(\.xbinImages, context?.images)
+                                .environment(\.xbinInTabBar, false)
+                                .modifier(ConfirmHostModifier())
+                                .tint(XbinColor.tint)
+                        }
+                }
+            }
+            // who was typing has put the pen down: the keyboard of what is under it stood over the sheet
+            .onChange(of: props.isOpen, initial: true) { _, open in
+                if open { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
             }
         }
     }
