@@ -73,10 +73,11 @@ public struct ScreenLayout {
     }
 
     /// A scroll screen that is one `pager` with no `height` (D419): the pager
-    /// takes the screen, each page scrolling itself (one letter after another).
+    /// takes the screen, each page scrolling itself (one letter after another)
+    /// — also under a line of `chips` (its days), which then stays.
     public var fillPager: XbinNode? {
-        guard style == .scroll, body.count == 1, body[0].type == "pager", body[0].props.string("height") == nil else { return nil }
-        return body[0]
+        guard style == .scroll, let last = body.last, last.type == "pager", last.props.string("height") == nil else { return nil }
+        return body.count == 1 || (body.count == 2 && leadChips != nil) ? last : nil
     }
 
     /// A scroll screen's `canvas` that fills (canvas rev 2, D208): the

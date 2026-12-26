@@ -15,14 +15,15 @@ extension XbinTemplateTilesTests {
     func test30GitHubInbox() throws {
         let e = try open("apps/gh")
         let ada = row(e, "Keep the lift schedule")
-        XCTAssertTrue(ada.waitForExistence(timeout: 60), "the inbox")
+        XCTAssertTrue(atRoot(e, ada), "the inbox")
         XCTAssertTrue(ada.label.contains("asks for your review"), "what it waits for: \(ada.label)")
         XCTAssertTrue(ada.label.contains("Unread"), "read out as new: \(ada.label)")
         XCTAssertLessThan(ada.frame.minY, row(e, "Print the plan").frame.minY, "what waits stands first")
         e.shot("tiles-gh-01-inbox")
-        e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Yours'")).firstMatch.tap()
+        chip(e, "Yours").tap()
+        e.shot("tiles-gh-01b-yours")
         XCTAssertTrue(e.until(10) { !ada.exists && row(e, "Dim the quay lights").exists }, "the person's own alone")
-        e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'All'")).firstMatch.tap()
+        chip(e, "All").tap()
         XCTAssertTrue(ada.waitForExistence(timeout: 10))
     }
 
@@ -100,7 +101,7 @@ extension XbinTemplateTilesTests {
     @MainActor
     func test34GitHubDark() throws {
         let e = try open("apps/gh", appearance: "dark")
-        XCTAssertTrue(row(e, "Keep the lift schedule").waitForExistence(timeout: 60))
+        XCTAssertTrue(atRoot(e, row(e, "Keep the lift schedule")), "the inbox")
         e.shot("tiles-gh-10-dark")
         row(e, "Keep the lift schedule").tap()
         XCTAssertTrue(button(e, "Approve").waitForExistence(timeout: 20))

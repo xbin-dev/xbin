@@ -39,6 +39,24 @@ final class XbinTemplateTilesTests: XCTestCase {
     @MainActor
     func button(_ e: E2E, _ label: String) -> XCUIElement { e.app.buttons[label].firstMatch }
 
+    /// A filter over a list: read out as its word and, after a comma, how many there are.
+    @MainActor
+    func chip(_ e: E2E, _ word: String) -> XCUIElement {
+        e.app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", word, word + ", ")).firstMatch
+    }
+
+    /// `shown`, of the tile's first screen: a tile comes back to what was open in it when it was last left, and then
+    /// this goes back from there, as a person does.
+    @MainActor
+    func atRoot(_ e: E2E, _ shown: XCUIElement, timeout: TimeInterval = 60) -> Bool {
+        let back = e.app.navigationBars.buttons.matching(NSPredicate(format: "identifier == 'BackButton'")).firstMatch
+        return e.until(timeout) {
+            if shown.exists && shown.isHittable { return true }
+            if back.exists && back.isHittable { back.tap() }
+            return false
+        }
+    }
+
     /// A drag along a row, from and to a share of its width. (Never from its last points: an iPad takes a column's
     /// edge there, to resize it.)
     @MainActor
@@ -71,8 +89,8 @@ final class XbinTemplateTilesTests: XCTestCase {
         // (a stepper is one adjustable element to VoiceOver: its + is at its end)
         let goals = e.app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Goal'")).allElementsBoundByIndex.filter { $0.isHittable }
         try XCTUnwrap(goals.last).coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)).tap()
-        XCTAssertTrue(e.until(5) { save.isEnabled }, "something to save")
         e.shot("tiles-counter-02-form")
+        XCTAssertTrue(e.until(5) { save.isEnabled }, "something to save")
         save.tap()
         XCTAssertTrue(e.until(15) { !save.exists }, "saved, and closed")
 
@@ -96,7 +114,9 @@ final class XbinTemplateTilesTests: XCTestCase {
         e.shot("tiles-email-01")
         swipe(ada, from: 0.85, to: 0.02)
         let undo = button(e, "Undo")
-        XCTAssertTrue(undo.waitForExistence(timeout: 10), "archived, with a way back")
+        let archived = undo.waitForExistence(timeout: 10)
+        e.shot("tiles-email-01b-archived")
+        XCTAssertTrue(archived, "archived, with a way back")
         XCTAssertTrue(e.until(5) { !ada.exists }, "the row is gone")
         undo.tap()
         XCTAssertTrue(ada.waitForExistence(timeout: 15), "it is back")

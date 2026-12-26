@@ -344,8 +344,17 @@ struct PickerNodeView: View {
                     BarPicker(options: options, selection: selection, label: label, ownLine: true)
                 }
                 .disabled(p.bool("disabled"))
-            } else {
+            } else if placement == .list || label.isEmpty {
                 picker.pickerStyle(.menu)
+            } else {
+                // (the system writes a menu picker's label in a list or a form alone: in a card, and in a sheet that fits, it is ours)
+                HStack(spacing: 8) {
+                    Text(verbatim: label).layoutPriority(1)
+                    NodeTip(node: node, label: label)
+                    Spacer(minLength: 0)
+                    picker.pickerStyle(.menu).labelsHidden().accessibilityLabel(Text(verbatim: label))
+                        .padding(.trailing, -12) // (the button's own margin: its words end where the others do)
+                }
             }
         }
     }

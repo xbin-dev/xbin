@@ -341,7 +341,8 @@ An app before it lets the sheet go and reports `dismiss`: keep the draft there.
 `pager` shows one child at a time and turns with a swipe. Give each child a
 `key` and bind `selected`; `change` says which is in front. It builds only that
 one and its neighbours, so two hundred letters are fine. Alone in a `scroll`
-screen it takes the whole of it and each page scrolls by itself; elsewhere it is
+screen, or under a line of `chips` there (its days), it takes the rest of it and
+each page scrolls by itself, a `list` as a list of the screen's own; elsewhere it is
 as tall as the page in front, or its `height`. What scrolls sideways inside a
 page — a wide table, code, a map — keeps its swipes: there a swipe never turns
 the page.

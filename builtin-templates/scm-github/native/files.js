@@ -1,6 +1,6 @@
 // native/files.js — a pull request's files, one a page, swiped; the list of
 // them as a sheet; and one check: what it noted and the end of its log.
-import { html, repeat, nothing } from '/vendor/xb-native.js';
+import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import { s, set, paint, push, leave, loadCheck, loadFiles } from './state.js';
 import { itemKey } from '../model/inbox.js';
 import { fileName, fileDir, delta, fileMark, CHECK, took, logTail } from '../model/pull.js';
@@ -21,7 +21,7 @@ function page(it, p, f) {
       <text style="footnote" tone="muted" mono selectable>${f.was ? `${f.was} → ${f.path}` : f.path}</text>
       ${delta(f) ? html`<text style="footnote" tone="muted">${delta(f)}</text>` : nothing}
     </stack>
-    ${f.patch ? html`<diff patch=${f.patch}/>` : html`<empty icon="file" title=${f.status === 'renamed' ? 'Only its name changed' : 'No text to show'}/>`}
+    ${f.patch ? html`<diff patch=${f.patch} style="plain" wrap=${native.width !== 'regular'}/>` : html`<empty icon="file" title=${f.status === 'renamed' ? 'Only its name changed' : 'No text to show'}/>`}
     ${f.clipped || f.none ? html`<button icon="external" style="bordered" @tap=${() => leave(url)}>${f.clipped ? 'The rest on GitHub' : 'Open on GitHub'}</button>` : nothing}
     ${notes.length ? html`<section title="On its lines">${repeat(notes, (c) => c.id, (c) => said(it, c, true))}</section>` : nothing}
   </stack>`;
