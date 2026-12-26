@@ -815,13 +815,30 @@ struct ConfirmHostModifier: ViewModifier {
     @State private var host = ConfirmHost()
 
     func body(content: Content) -> some View {
+        content.environment(\.xbinConfirm, host).modifier(ConfirmDialog(host: host))
+    }
+}
+
+/// A button's own question, at the button (nil: it has none).
+struct AsksHere: ViewModifier {
+    let host: ConfirmHost?
+
+    func body(content: Content) -> some View {
+        if let host { content.modifier(ConfirmDialog(host: host)) } else { content }
+    }
+}
+
+/// The dialog of a ``ConfirmHost``, from the view it is on.
+struct ConfirmDialog: ViewModifier {
+    let host: ConfirmHost
+
+    func body(content: Content) -> some View {
         let showing = mainBinding(
             get: { host.pending != nil },
             set: { if !$0 { host.pending = nil } }
         )
         let title = host.pending?.title ?? ""
         content
-            .environment(\.xbinConfirm, host)
             .confirmationDialog(title, isPresented: showing, titleVisibility: title.isEmpty ? .hidden : .visible,
                                 presenting: host.pending) { request in
                 Button(request.label, role: request.destructive ? .destructive : nil) { request.action() }
