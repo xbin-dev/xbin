@@ -108,7 +108,6 @@ struct ScreenBar: ViewModifier {
                     }
                 }
             }
-            .background { if large && !inTab { LargeTitleOut().frame(width: 0, height: 0).accessibilityHidden(true) } }
             .onAppear { host?.merged(takes) }
             .onChange(of: takes) { _, now in host?.merged(now) }
             .modifier(ScreenSearch(node: node, place: place, tabs: tabs))

@@ -69,8 +69,6 @@ final class XbinBuiltinTilesTests: XCTestCase {
         e.shot("tile-chat-02-answer")
         button(e, "Chats").tap()
         XCTAssertTrue(row(e, "hello from the phone").waitForExistence(timeout: 15), "the chat, kept")
-        let title = e.app.staticTexts["Chats"].firstMatch
-        XCTAssertTrue(e.until(5) { e.hittableInWindow(title) }, "under its large title, though the chat came first")
         e.shot("tile-chat-03-chats")
     }
 
