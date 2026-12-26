@@ -7,12 +7,11 @@
   ]},
   {"k":"r.2","t":"stack","p":{"gap":"none"},"c":[
     {"k":"r.2.0:c=41.0","t":"row","p":{"title":"Release notes for v2.14","subtitle":"Which branch should I tag: main or…","icon":"question","tone":"accent","action":{"open":"c=41"}}},
-    {"k":"r.2.0:c=39.0","t":"row","p":{"title":"Migrate the billing tables","subtitle":"bash: psql -h db-2 -f migrate.sql, cwd /work/billing","icon":"shield","tone":"accent","action":{"open":"c=39"}}},
+    {"k":"r.2.0:c=39.0","t":"row","p":{"title":"Migrate the billing tables","subtitle":"Run the migration\n$ psql -h db-2 -f migrate.sql, cwd /work/billing","icon":"shield","tone":"accent","action":{"open":"c=39"}}},
     {"k":"r.2.0:c=39.1","t":"stack","p":{"axis":"h","gap":"s"},"c":[
       {"k":"r.2.0:c=39.1.0","t":"button","p":{"size":"s","style":"filled","action":{"call":{"path":"runs/39/approve","body":{"approve":true,"park":"park-39"}}},"label":"Approve"}},
       {"k":"r.2.0:c=39.1.1","t":"button","p":{"size":"s","style":"bordered","action":{"call":{"path":"runs/39/approve","body":{"approve":false,"park":"park-39"}}},"label":"Deny"}}
     ]},
-    {"k":"r.2.0:c=35.0","t":"row","p":{"title":"Fix the flaky upload test","subtitle":"Claude Code needs you to sign in.","icon":"key","tone":"accent","action":{"open":"c=35"}}},
-    {"k":"r.2.1:c=44","t":"row","p":{"title":"Summarise this week's incidents","icon":"bolt","action":{"open":"c=44"}}}
+    {"k":"r.2.0:c=35.0","t":"row","p":{"title":"Fix the flaky upload test","subtitle":"Claude Code needs you to sign in.","icon":"key","tone":"accent","action":{"open":"c=35"}}}
   ]}
 ]}}

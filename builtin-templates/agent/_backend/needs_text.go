@@ -67,12 +67,10 @@ func (d *DB) parkOf(run *Run) runPark {
 // approvalWords is the built-in engine's approval as a person reads it,
 // and its fingerprint (the parked calls).
 func approvalWords(ps pendingState) (body, fp string) {
-	var names []string
 	for _, c := range ps.ToolCalls {
-		names = append(names, c.Function.Name)
 		fp += c.ID + "\x00"
 	}
-	body = "Wants to run " + clip(strings.Join(names, ", "), 120) + " — approve or deny."
+	body = "Needs your approval: " + approvalTitle(ps.ToolCalls) // needs_acts.go
 	if ps.Grant != "" {
 		body = "Asks to " + orStr(ps.GrantAsk, grantOf(ps.Grant).askText()) + " — allow or deny."
 	}

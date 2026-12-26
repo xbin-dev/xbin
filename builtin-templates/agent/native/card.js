@@ -92,10 +92,12 @@ const plainRow = (x) => html`<row title=${line(x.title)} titleLines=${1} action=
 // what waits: what it asks, on one line — all of what would run where it can be approved from here
 const needRow = (n, asks = false) => {
   const [words, icon, tone] = needOf(n);
-  const sub = asks ? n.approve.says : line(n.text || (n.agent ? `${n.agent}: ${words.toLowerCase()}` : words));
+  const sub = asks ? asked(n.approve) : line(n.text || (n.agent ? `${n.agent}: ${words.toLowerCase()}` : words));
   return html`<row title=${line(n.title)} subtitle=${sub} titleLines=${1} subtitleLines=${asks ? nothing : 1} detailAt=${limits ? at(n.at) : undefined} detailPlace="title"
       icon=${icon} tone=${tone} action=${{ open: n.open }}/>`;
 };
+// an approval as the notification says it: what it is about, and under it all of what would run
+const asked = (a) => [a.title, a.says].filter(Boolean).join('\n');
 // the answer to it, as the page gives it
 const verdict = (a, yes) => ({ call: { path: `runs/${a.run}/approve`, body: { approve: yes, park: a.park } } });
 const answerTpl = (a) => html`<stack axis="h" gap="s">
@@ -133,7 +135,7 @@ function paint() {
   const H = { row2: Math.ceil((ROW.row2 + (k >= (native.supports('row', 5) ? 1.6 : 1.3) ? ROW.line : 0)) * k), row1: Math.ceil(ROW.row1 * k), head: Math.ceil(ROW.head * k),
     gap: ROW.gap, notice: Math.ceil(ROW.notice * k), line: Math.ceil(ROW.line * k), answer: Math.ceil(ROW.answer * k) };
   // an approval's words are read to their end before its buttons: as many lines as they may take, counted wide
-  const says = (a) => String(a.says).split('\n').reduce((n, l) => n + Math.ceil(l.length / Math.max(12, (width - 24) / (9 * k))), 0);
+  const says = (a) => asked(a).split('\n').reduce((n, l) => n + Math.ceil(l.length / Math.max(12, (width - 24) / (9 * k))), 0);
   const live = c.needs ? 'needs' : c.running ? 'work' : null;
   if (live !== shownLive) { shownLive = live; try { native.meta({ live }); } catch { /* an app before live marks */ } }
   const halted = c.halted ? html`<notice tone="warn" text="Stopped: nothing runs until a manager resumes it."/>` : nothing;

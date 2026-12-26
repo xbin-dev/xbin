@@ -65,7 +65,7 @@ test('the list: what waits across projects first, answered there; a project says
   assert.deepEqual(parts(s), [['Needs you', '3'], ['Projects', undefined], ['Team projects', undefined], ['Archived', undefined]]);
   const db = find(s, row(DB));
   assert.deepEqual([db.p.live, db.p.chips[0].text], ['needs', 'Storefront']);
-  assert.match(db.p.subtitle, /^psql staging -c "delete from carts/, 'all of what would run');
+  assert.match(db.p.subtitle, /^Run a command\n\$ psql staging -c "delete from carts/, 'all of what would run');
   assert.deepEqual(all(find(s, { t: 'section', p: { title: 'Projects' } }), { t: 'row' }).map((x) => [x.p.title, x.p.subtitle, x.p.text, x.p.live, !!x.p.unread]), [
     ['Storefront', '3 need you, 3 working', `${LONG.slice(0, 79)}…: pull request opened`, 'needs', false], ['Docs site', 'Nothing at work', 'Search in the docs: checks passed', undefined, true], ['Warehouse API', '2 working', 'Count the pallets: merged', 'work', false]]);
   assert.equal(all(s, row('Old shop')).length, 0, 'the archived ones are folded');

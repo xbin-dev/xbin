@@ -327,7 +327,8 @@ final class XbinUxCallsTests: XCTestCase {
     func test06Event() async throws {
         let e = try await open()
         tap(e, "Add event")
-        let title = e.app.textFields.matching(NSPredicate(format: "value == %@", "Design review")).firstMatch
+        // (a text field on iOS 27.0, a text view from 27.2 on)
+        let title = e.app.descendants(matching: .any).matching(NSPredicate(format: "value == %@", "Design review")).firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 20), "the system's sheet with the entry's title")
         e.shot("calls-06-event")
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
