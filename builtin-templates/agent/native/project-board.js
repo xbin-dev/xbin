@@ -70,7 +70,7 @@ function projectTpl(s) {
       ${moreTpl(pv, c)}
     </toolbar>
     ${partsTpl(s, pv)}
-    ${told(p)}
+    ${told(tasks ? { ...p, err: p.taskList(pv.id).err === p.err ? '' : p.err } : p)}
     ${tasks ? tasksTpl(s, pv, c) : s.at === 'feed' ? feedTpl(s, pv) : s.at === 'wiki' ? wikiTpl(s, pv) : peopleTpl(s, pv)}
     ${tasks ? boxTpl(pv, c) : nothing}
     ${taskSheet(pv)}${writeSheet()}
@@ -127,8 +127,10 @@ function tasksTpl(s, pv, c) {
   const team = pv.kind === 'membership' ? teamRows(pv) : nothing;
   const coord = searching ? nothing : coordRow(pv, c);
   if (!groups.length) {
-    return html`<list style="plain">${team}${coord}<section>${searching ? html`<empty icon="search" title="No task matches"/>`
-      : html`<empty icon="list-checks" title="No tasks yet">${c.act ? html`<button icon="compose" role="primary" @tap=${() => p.newTask()}>New task</button>` : nothing}</empty>`}</section></list>`;
+    return html`${team === nothing && coord === nothing ? nothing : html`<list style="plain">${team}${coord}</list>`}
+      ${list.err ? html`<notice tone="danger" text=${list.err}><button @tap=${() => p.refresh(pv.id)}>Try again</button></notice>`
+      : searching ? html`<empty icon="search" title="No task matches"/>`
+      : html`<empty icon="list-checks" title="No tasks yet">${c.act ? html`<button icon="compose" role="primary" @tap=${() => p.newTask()}>New task</button>` : nothing}</empty>`}`;
   }
   return html`<list style="plain" ?reorder=${waits} @move=${(e) => {
     const n = numOf(e.key);
@@ -153,7 +155,7 @@ export function taskTpl(pv, r) {
   const app = ctx.app;
   const words = r.task ? (ext.card(r.task) || []).filter((x) => x && !/^CI/.test(x)) : []; // (its checks are the state's words)
   const open = () => { if (r.opens === 'task') openTask(pv.id, r.n); else if (r.run) app.select(r.run); };
-  return html`<row title=${r.title} titleLines="1" subtitle=${[r.line, ...words].join(', ')} subtitleLines="1" text=${r.text || nothing} textLines="1" detailAt=${r.at || nothing} detailPlace="title"
+  return html`<row title=${r.title} titleLines="1" subtitle=${[r.line, ...words].join(', ')} subtitleLines="1" text=${r.text || nothing} textLines=${r.group === 'needs' ? 2 : 1} detailAt=${r.at || nothing} detailPlace="title"
       live=${r.live || nothing} marks=${r.marks.length ? r.marks : nothing} tone=${!rev('row', 6) && r.tone ? r.tone : nothing} ?disabled=${!r.opens} nav @tap=${open}>
     ${r.task ? rowActs(pv.id, r.task, r) : nothing}
   </row>`;

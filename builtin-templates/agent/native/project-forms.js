@@ -36,15 +36,15 @@ function agents(pv) {
 }
 
 // one choice as a chip that opens its menu; an app whose menus hold no picker gets the picker itself
-function choiceTpl(label, options, value, set) {
+function choiceTpl(label, options, value, set, bar = false) {
   const cur = options.find((o) => o.value === value) || options[0];
   if (!rev('menu', 3)) return html`<picker label=${label} value=${cur.value} options=${options.map((o) => ({ value: o.value, label: o.label }))} @change=${(e) => set(e.value)}/>`;
-  return html`<menu label=${cur.short || cur.label} icon=${cur.icon} style="tinted"><picker label=${label} style="inline" value=${cur.value} options=${options.map((o) => ({ value: o.value, label: o.label }))} @change=${(e) => set(e.value)}/></menu>`;
+  return html`<menu label=${cur.short || cur.label} icon=${bar ? nothing : cur.icon} style=${bar ? nothing : 'tinted'}><picker label=${label} style="inline" value=${cur.value} options=${options.map((o) => ({ value: o.value, label: o.label }))} @change=${(e) => set(e.value)}/></menu>`;
 }
 
-const optionsTpl = (pv, f, set) => html`${choiceTpl('Who works on it', agents(pv), f.agent || '', (v) => set('agent', v))}
+const optionsTpl = (pv, f, set, bar = false) => html`${choiceTpl('Who works on it', agents(pv), f.agent || '', (v) => set('agent', v), bar)}
   ${'deliver' in f ? choiceTpl('It delivers', DELIVER, f.deliver || 'pr', (v) => set('deliver', v)) : nothing}
-  ${choiceTpl('Where', SIZES, f.size || 'small', (v) => set('size', v))}`;
+  ${choiceTpl('Where', SIZES, f.size || 'small', (v) => set('size', v), bar)}`;
 
 function reposTpl(pv, f) {
   const all = pv.repos || [];
@@ -122,6 +122,6 @@ function issuesTpl(s) {
       })}</section>
       ${k.next ? html`<row title=${k.loading ? 'Loading' : 'More issues'} icon="expand" @tap=${() => p.searchIssues(true)}/>` : nothing}
     </list>`}
-    ${rev('toolbar', 3) ? html`<toolbar place="bottom">${rev('menu', 3) ? optionsTpl(pv, k, (key, v) => p.setPicker(key, v)) : nothing}</toolbar>` : nothing}
+    ${rev('toolbar', 3) ? html`<toolbar place="bottom">${rev('menu', 3) ? optionsTpl(pv, k, (key, v) => p.setPicker(key, v), true) : nothing}</toolbar>` : nothing}
   </screen>`;
 }

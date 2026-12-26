@@ -17,4 +17,7 @@ export default function setup(arg) {
   PROJ_MORE_STUB(seed);
 }
 
+/** hold(re): what is asked of these routes from now on isn't answered (a screen that is loading). */
+export function hold(re) { globalThis.__route('GET', new RegExp(re), () => new Promise(() => {})); }
+
 export { route, push, result };

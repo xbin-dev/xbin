@@ -336,8 +336,8 @@ class Wiki {
     c.loading = true;
     try {
       const r = await wikiApi(pid).get(slug);
-      c.page = r && r.page;
-      c.err = '';
+      c.page = (r && r.page) || null;
+      c.err = c.page ? '' : 'This page could not be read';
     } catch (e) { c.err = e.status === 404 ? 'This page is gone (archived or never written).' : e.message; }
     c.loading = false;
     this.changed();

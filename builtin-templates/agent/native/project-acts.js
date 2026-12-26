@@ -73,8 +73,8 @@ export async function place(pid, n, before) {
   said(ok, { text: before === was[0] ? `#${n} is next` : `Moved #${n}`, icon: 'sort', undo: () => orderTask(p, pid, n, back) });
 }
 
-/** actBtn: an act as a button. place: menu — in the long press alone. */
-export const actBtn = (pid, t, a, { place: where = '', filled = false } = {}) => html`<button icon=${a.icon} tone=${a.tone && a.tone !== 'danger' ? a.tone : nothing} role=${a.tone === 'danger' ? 'destructive' : filled ? 'primary' : nothing}
+/** actBtn: an act as a button. place: menu — in the long press alone; words: in a bar, which draws the icon alone where there is one. */
+export const actBtn = (pid, t, a, { place: where = '', filled = false, words = false } = {}) => html`<button icon=${words ? nothing : a.icon} tone=${a.tone && a.tone !== 'danger' ? a.tone : nothing} role=${a.tone === 'danger' ? 'destructive' : filled ? 'primary' : nothing}
   style=${filled ? 'filled' : nothing} place=${where || nothing} confirm=${a.confirm || nothing} @tap=${() => doAct(pid, t, a)}>${a.label}</button>`;
 
 /** rowActs(pid, t, r): a row's two swipes and its long press (r: model/project-rows.js taskRow). */
@@ -135,4 +135,4 @@ export function writeSheet() {
 export const told = (p) => html`${ui.err ? html`<notice tone="danger" text=${ui.err}/>` : nothing}${p.err ? html`<notice tone="danger" text=${p.err}/>` : nothing}`;
 
 /** loadingRows(n): the grey shapes of rows that are being read. */
-export const loadingRows = (n = 6) => html`<section>${Array.from({ length: n }, () => html`<skeleton kind="row"/>`)}</section>`;
+export const loadingRows = (n = 6) => html`<list style="plain"><section>${Array.from({ length: n }, () => html`<skeleton kind="row"/>`)}</section></list>`;

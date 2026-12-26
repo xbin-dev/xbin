@@ -132,7 +132,7 @@ function taskTpl(s) {
   const c = can(pv), host = hostName(pv), need = needRows(projectNeeds(app).ensure(pv.id).items).find((r) => r.n === t.n) || null;
   const o = { act: c.act, host, need, pr: canOpenPR(t) };
   const r = taskRow(t, o), a = taskActs(t, o), st = r.state, pull = openPull(t);
-  const others = [a.lead, ...a.trail, ...a.menu].filter((x) => x && x !== a.main && !['details', 'chat', 'change', 'write'].includes(x.id));
+  const others = [a.lead, ...a.trail, ...a.menu].filter((x) => x && x !== a.main && (x.id !== 'link' || !a.main || x.url !== a.main.url) && !['details', 'chat', 'change', 'write'].includes(x.id));
   const write = [...a.trail, ...a.menu].find((x) => x && x.id === 'write');
   const delta = changeHead(t);
   return html`<screen title=${`#${t.n}`} subtitle=${pv.name} style="list" refreshable @refresh=${() => { p.refresh(pv.id); app.ci.load(t.run, { fresh: true }).catch(() => {}); }}>
@@ -142,19 +142,19 @@ function taskTpl(s) {
       ${others.some((x) => x.id === 'stop') ? html`<divider/>${actBtn(pv.id, t, others.find((x) => x.id === 'stop'))}` : nothing}
     </menu></toolbar>
     ${write || a.main ? html`<toolbar place="bottom">
-      ${write ? html`<button icon=${write.icon} @tap=${() => doAct(pv.id, t, write)}>${write.label}</button>` : nothing}
-      ${a.main ? actBtn(pv.id, t, a.main, { filled: true }) : nothing}</toolbar>` : nothing}
+      ${write && write !== a.main ? html`<button @tap=${() => doAct(pv.id, t, write)}>${write.label}</button>` : nothing}
+      ${a.main ? actBtn(pv.id, t, a.main, { filled: true, words: true }) : nothing}</toolbar>` : nothing}
     ${told(p)}
     <list style="plain">
       <section>
         <text style="title2" selectable>${r.title}</text>
-        <row title=${st.text} icon=${STATE_ICON[t.state] || LEAD[r.group]} tone=${st.tone || 'muted'} live=${st.live || nothing} subtitle=${stateSub(t, pull, delta) || nothing} detailAt=${r.at || nothing}
+        <row title=${st.text} icon=${STATE_ICON[t.state] || LEAD[r.group]} tone=${st.tone || 'muted'} live=${st.live || nothing} subtitle=${stateSub(t, pull, delta) || nothing} detailAt=${r.at || nothing} detailPlace="title"
           text=${r.group === 'needs' && r.text ? r.text : nothing} textLines="4" ?nav=${r.opens === 'chat' && !!t.run} @tap=${r.opens === 'chat' && t.run ? () => app.select(t.run) : nothing}/>
       </section>
       ${briefTpl(s, t)}
       ${pull || t.ci ? html`<section title="Checks" badge=${(checksWords(t.run) || {}).short || nothing}>${checksTpl(t.run, s)}</section>` : nothing}
       ${t.branch && !['next'].includes(groupOf(t)) && t.deliver !== 'answer' ? html`<section title="Change" badge=${delta || nothing}>${filesTpl(pv.id, t, host)}</section>` : nothing}
-      ${t.run ? html`<section title="Conversation"><row title=${t.last ? oneLine(t.last) : 'Nothing said yet'} titleLines="4" icon="chat" nav @tap=${() => app.select(t.run)}/></section>` : nothing}
+      ${t.run && (t.last || groupOf(t) !== 'next') ? html`<section title="Conversation"><row title=${t.last ? oneLine(t.last) : 'Nothing said yet'} titleLines="4" icon="chat" nav @tap=${() => app.select(t.run)}/></section>` : nothing}
       ${factsTpl(pv, t, host)}
     </list>
     ${writeSheet()}
@@ -176,20 +176,22 @@ function briefTpl(s, t) {
 }
 
 function factsTpl(pv, t, host) {
-  const pull = openPull(t) || (t.prs || []).at(-1), ov = projectOverview(ctx.app).item(pv.id).data, agent = ov ? cardAgent(ov, t.n) : null;
-  const url = (u) => (/^https:\/\//i.test(u || '') ? () => openUrl(u) : null);
+  const pull = openPull(t) || (t.prs || []).at(-1), ov = projectOverview(ctx.app).ensure(pv.id).data, agent = ov ? cardAgent(ov, t.n) : null;
+  const link = (title, icon, u) => (/^https:\/\//i.test(u || '') ? html`<row title=${title} icon=${icon} nav @tap=${() => openUrl(u)}/>` : html`<row title=${title} icon=${icon}/>`);
   const rows = [
-    pull && { label: 'Pull request', value: `#${pull.number}${pull.state !== 'open' ? `, ${pull.state}` : pull.draft ? ', a draft' : ''}`, tap: url(pull.url) },
-    t.branch && { label: 'Branch', value: t.branch, mono: true, tap: url(pull && pull.url) ? null : null },
     { label: 'Works on it', value: t.engine === 'harness' ? nameOf({ provider: t.harness }) : 'The built-in agent' },
+    agent && agent.subagents && { label: 'Subagents at work', value: String(agent.subagents) },
+    agent && agent.tokens && { label: 'Tokens', value: agent.tokens },
     t.size === 'big' && { label: 'Where', value: 'A sandbox of its own' },
     (pv.repos || []).length > 1 && { label: 'Repos', value: (t.repos || []).join(', ') },
-    t.issue && { label: 'From', value: `${t.issue.repo}#${t.issue.number}`, tap: url(t.issue.url) },
-    agent && agent.tokens && { label: 'Tokens', value: agent.tokens },
+    t.branch && { label: 'Branch', value: t.branch, mono: true, action: { copy: t.branch } },
     t.ports && { label: 'Ports', value: `${t.ports.base} to ${t.ports.base + t.ports.span - 1}` },
     { label: 'Made by', value: t.createdBy || 'the coordinator' },
   ].filter(Boolean);
-  return html`<section title="Facts"><kv rows=${rows.map(({ tap, ...r }) => (tap ? { ...r, tone: 'accent' } : r))} @tap=${(e) => { const r = rows[e.index]; if (r && r.tap) r.tap(); }}/></section>`;
+  return html`<section title="Facts">
+    ${pull ? link(`${pull.repo}#${pull.number}${pull.state !== 'open' ? `, ${pull.state}` : pull.draft ? ', a draft' : ''}`, 'branch', pull.url) : nothing}
+    ${t.issue ? link(`From ${t.issue.repo}#${t.issue.number}`, 'flag', t.issue.url) : nothing}
+    <kv rows=${rows}/></section>`;
 }
 
 // --- the prep and sign-in cards ------------------------------------------------------------------

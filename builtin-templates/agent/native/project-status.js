@@ -73,7 +73,7 @@ function coordTpl(s, d, c) {
     <row title=${c.word} icon="agent" tone=${TONE[c.tone]} live=${c.state === 'working' ? 'agent' : c.state === 'waiting' ? 'needs' : nothing} subtitle=${now || nothing} subtitleLines="2" detail=${c.model || nothing}/>
     ${g.text ? html`<text selectable>${g.text}</text>` : nothing}
     <kv rows=${[c.last && { label: 'Woken by', value: join(c.last.label, c.last.ago && (c.last.ago === 'now' ? 'just now' : `${c.last.ago} ago`)) }, g.wakes.length && { label: 'Wakes for', value: g.wakes.map((x) => x.label).join(', ') },
-      { label: 'Turns today', value: String(c.turnsToday) }, { label: 'Tasks made in 7 days', value: String(c.tasksMade7d) }, c.tokensToday && { label: 'Tokens today', value: fmtTokens(c.tokensToday) }].filter(Boolean)}/>
+      { label: 'Turns today', value: String(c.turnsToday) }, { label: 'New tasks, 7 days', value: String(c.tasksMade7d) }, c.tokensToday && { label: 'Tokens today', value: fmtTokens(c.tokensToday) }].filter(Boolean)}/>
   </section>`;
 }
 

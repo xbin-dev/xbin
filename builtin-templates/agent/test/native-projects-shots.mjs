@@ -31,7 +31,6 @@ const btn = (label) => ({ t: 'button', p: { label } });
 const row = (title) => ({ t: 'row', p: { title } });
 const chip = (value) => ({ event: [{ t: 'picker', p: { style: 'chips' } }, 'change', { value }] });
 const full = (x = {}) => () => fullSeed(NOW, x);
-const fail = (re) => () => { const s = fullSeed(NOW); s.routes = [...s.routes, ['GET', re, { error: 'the agent is restarting' }, 503]]; return s; };
 
 const ROOTRUN = { id: 9, rootId: 9, parentId: 0, title: 'Move the handlers', status: 'running' };
 const flowSeed = (detail) => () => ({ me: { kind: 'user', user: 'admin', level: 'terminal', manager: true, halted: false, epochMs: 0 }, runs: [ROOTRUN],
@@ -55,11 +54,11 @@ const SCENES = {
   board: [TASK, [W(200)], full()],
   'board-done': [TASK, [W(120), { event: [{ t: 'section', p: { title: 'Done' } }, 'toggle', { collapsed: false }] }, W()], full()],
   'board-empty': [TASK, [W(120)], () => { const s = fullSeed(NOW, { needs: [], coordinator: {} }); s.tasks = { ...s.tasks, 7: [] }; s.routes[0] = ['GET', '/projects/7/needs$', { items: [] }]; return s; }],
-  'board-loading': [TASK, [{ snapshot: 'x' }], full()],
-  'board-failing': [TASK, [W(120)], fail('/projects/7/tasks')],
+  'board-loading': ['proj', [W(120), { call: ['hold', '/projects/7/'] }, tap(row('Storefront')), W(60)], full()],
+  'board-failing': ['proj', [W(120), { call: ['route', 'GET', '/projects/7(/tasks.*)?$', { error: 'the agent is restarting' }, 503] }, tap(row('Storefront')), W(120)], full()],
   feed: [TASK, [W(), chip('feed'), W(120)], () => ({ ...fullSeed(NOW), prefs: { 'project-seen': { 7: 36 } } })],
   wiki: [TASK, [W(), chip('wiki'), W(120)], full()],
-  'wiki-page': [TASK, [W(), chip('wiki'), W(120), tap(row('Storefront')), W(120)], full()],
+  'wiki-page': [TASK, [W(), chip('wiki'), W(120), tap(row('Start here')), W(120)], full()],
   team: [TASK, [W(), chip('team'), W(120)], full()],
   'new-task': [TASK, [W(), tap(btn('New task')), W(60), { input: [{ t: 'field', p: { kind: 'multiline' } }, 'Show how many are left when fewer than five are in stock.\nOnly on the product page.'] }, W(60)], full()],
   issues: [TASK, [W(), tap(btn('Tasks from issues')), W(120), { event: [{ t: 'list', p: { selecting: true } }, 'select', { keys: ['acme/web#11'] }] }, W(60)], full()],
@@ -98,11 +97,11 @@ for (const [name, [hash, steps, seed]] of Object.entries(SCENES)) {
   if (only && !only.split(',').some((o) => name === o || (o.endsWith('*') && name.startsWith(o.slice(0, -1))))) continue;
   const compact = Number(size.split('x')[0]) < 700;
   const r = await playing(() => runNative({ caps: { ...FULL, width: compact ? 'compact' : 'regular' }, entry: join(TPL, 'native.js'), data: { now: NOW, self: 'apps/agent', setup: join(here, 'native-projects-stub.mjs'), seed: seed() },
-    steps: name === 'board-loading' ? steps : [...steps, W(200)], state: { hash } }));
+    steps: [...steps, W(200)], state: { hash } }));
   if (r.fatal) { bad++; console.error(`${name}: ${String(r.fatal).split('\n')[0]}`); continue; }
   const problems = [...r.errors.map((e) => e.message), ...r.diagnostics.filter((d) => d.level !== 'info').map((d) => d.message)];
   if (problems.length) { bad++; console.error(`${name}: ${problems.join('; ')}`); }
-  writeFileSync(join(trees, `${name}.json`), JSON.stringify({ v: 1, root: (name === 'board-loading' && r.snapshots.x ? r.snapshots.x : r.tree).root }));
+  writeFileSync(join(trees, `${name}.json`), JSON.stringify({ v: 1, root: r.tree.root }));
 }
 const shots = spawnSync(process.execPath, [join(ROOT, 'native/tools/shots.mjs'), '--fixtures', trees, '--trees', trees, '--out', join(OUT, 'png'), '--texts', opt('--texts', 'default'), '--schemes', opt('--schemes', 'light,dark'), '--size', size,
   ...(argv.includes('--full') ? ['--full'] : [])], { stdio: 'inherit' });

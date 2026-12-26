@@ -1611,7 +1611,7 @@ given.)
 | `approval` (rev 2) | a permission request: the options to choose from, optional feedback | `title`, `text`, `options` [{id, label, kind}], `note`, `feedback` bool, `settled` {by, id}, `icon` *icon* (rev 2+), `code` (rev 2+) | `choose` {id, feedback} | — |
 | `question` (rev 2) | a form built from a flat JSON Schema | `title`, `schema` JSON, `settled` JSON, `style` form·rows (rev 2+), `other` JSON (rev 2+), `paged` bool (rev 2+), `submitLabel` (rev 2+), `skipLabel` (rev 2+) | `submit` {content}, `skip` | — |
 | `plan` (rev 2) | a checklist of plan entries | `entries` [{text, status}], `title` (rev 2+), `numbered` bool (rev 2+), `tags` [{text, icon, tone}] (rev 2+), `note` (rev 2+), `meta` (rev 2+) | — | — |
-| `diff` | changed files (+/-) and a unified patch | `files` [{path, status, add, del}], `patch` | `open-file` {path} | — |
+| `diff` (rev 2) | changed files (+/-) and a unified patch | `files` [{path, status, add, del}], `patch`, `style` card·plain (rev 2+), `wrap` bool (rev 2+), `from` number (rev 2+), `to` number (rev 2+) | `open-file` {path} | — |
 | `activity` | a status line, shimmering while `live` | `text`, `live` bool | — | — |
 | `step` | a glyph and a line of text | `glyph`, `text`, `tone` *tone* | — | — |
 | `dock` | a screen's child, over its composer (or at the screen's foot): what waits for the person — an approval, a question, the plan under way. It stays while the transcript scrolls and gives way to nothing but the keyboard; it takes half of the screen at most and scrolls in itself past that. An app without it: put its children at the transcript's end | `tone` *tone* | — | `approval`, `question`, `plan`, `notice`, `card`, `row`, `text`, `button`, `steps`, `request` |
@@ -1658,6 +1658,10 @@ given.)
 - `plan` `tags`: a tag per entry, by position (what the step does or where it stands: "reads only", "asks you"); an item without `text` is no tag.
 - `plan` `note`: a sentence under the entries.
 - `plan` `meta`: a quiet line beside the title.
+- `diff` `style`: `plain`: the patch alone on the screen itself, edge to edge, without a frame (a file of a change as a page to read).
+- `diff` `wrap`: long lines go on under their own start; without it the patch scrolls sideways.
+- `diff` `from`: the number of the patch's first line in the old file, with `to`: each line is numbered (as it is now; a line that went, as it was). For a patch without its @@ line; one that has it is numbered by that.
+- `diff` `to`: the number of its first line in the new file.
 - `dock` `tone`: a rule along its top edge in this tone (warn: it waits for the person).
 - `composer` `context`: what the next message is about, as chips in the box ("About Orders"): a tap reports `context`, its remove button `remove-context`.
 - `composer` `replies`: quick replies in a row above the box (they scroll sideways and stay with the keyboard down): a tap reports `reply`.

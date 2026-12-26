@@ -9,7 +9,7 @@ import { html, nothing, repeat } from '/vendor/xb-native.js';
 import { ext } from './ext.js';
 import { ctx, push } from './ui.js';
 import { rev } from './caps.js';
-import { projectWiki, statsWords, linkedSlugs, appLinks, slugOfLink, kb } from '../model/project-wiki.js';
+import { projectWiki, statsWords, appLinks, slugOfLink, kb } from '../model/project-wiki.js';
 import { openUrl } from './projects.js';
 import { loadingRows } from './project-acts.js';
 
@@ -18,6 +18,8 @@ const wiki = () => projectWiki(ctx.app);
 ext.register({ screen: (s) => (s.kind === 'project-wiki-page' ? pageTpl(s) : null) });
 
 const openPage = (pid, slug) => push({ kind: 'project-wiki-page', pid, slug });
+// a page that opens with its own title says it once: the bar has it
+const untitled = (body, title) => { const m = /^\s*#\s+(.+?)\s*(?:\n|$)/.exec(body || ''); return m && m[1].toLowerCase() === String(title || '').toLowerCase() ? body.slice(m[0].length) : body; };
 const byWords = (who) => (who ? `by ${who}` : '');
 
 /** wikiTpl(s, pv): the pages, or what a search found. */
@@ -34,13 +36,11 @@ export function wikiTpl(s, pv) {
 function pageTpl(s) {
   const c = wiki().peek(s.pid, s.slug), pg = c.page;
   if (!pg) return html`<screen title=${s.slug} style="scroll">${c.err ? html`<notice tone="danger" text=${c.err}/>` : html`<skeleton kind="text" lines="9"/>`}</screen>`;
-  const inside = rev('markdown', 2), links = linkedSlugs(pg.body);
   const go = (e) => { const to = slugOfLink(e.href); if (to) openPage(s.pid, to); else openUrl(e.href); };
   return html`<screen title=${pg.title} style="scroll" refreshable @refresh=${() => { wiki().reread(s.pid, s.slug); }}>
     <toolbar><button icon="share" @tap=${() => globalThis.xbin.native.share({ text: pg.body })}>Share</button></toolbar>
     ${pg.archived ? html`<notice tone="muted" text="Archived"/>` : nothing}
-    <markdown source=${appLinks(pg.body)} ?selectable=${inside} @link=${go}/>
-    ${links.length ? html`<stack axis="h" gap="s" scroll>${repeat(links, (x) => x, (x) => html`<button icon="doc" size="s" style="tinted" @tap=${() => openPage(s.pid, x)}>${x}</button>`)}</stack>` : nothing}
+    <markdown source=${appLinks(untitled(pg.body, pg.title))} ?selectable=${rev('markdown', 2)} @link=${go}/>
     <divider/>
     <stack axis="h" gap="s"><text style="footnote" tone="muted">${`Version ${pg.version}${pg.updatedBy ? `, by ${pg.updatedBy}` : ''}`}</text>${pg.updatedMs ? html`<time at=${pg.updatedMs} style="footnote" tone="muted"/>` : nothing}</stack>
     ${(pg.sources || []).length ? html`<text style="footnote" tone="muted" selectable>${`From ${pg.sources.join(', ')}`}</text>` : nothing}

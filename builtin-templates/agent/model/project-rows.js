@@ -169,7 +169,7 @@ export function taskActs(t, { act = true, host = 'GitHub', pr = false } = {}) {
   const swiped = new Set([lead, ...trail]);
   const menu = [A.details, t.change && t.change.files ? A.change : null, A.chat, merge, see, s.done ? A.settle : null, open, canPR, write, stop].filter((x) => x && !swiped.has(x));
   // its own screen: one filled button, the next step that is a person's
-  const main = merge || (s.done ? A.settle : null) || (t.ws === 'failed' && act ? A.retry : null) || open || (groupOf(t) === 'needs' ? null : canPR);
+  const main = merge || (s.done ? A.settle : null) || (t.ws === 'failed' && act ? A.retry : null) || open || (t.state === 'ci-failed' ? write : null) || (groupOf(t) === 'needs' ? null : canPR);
   return { lead, trail, menu, main };
 }
 

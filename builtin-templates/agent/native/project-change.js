@@ -92,7 +92,7 @@ const pullUrl = (t) => { const p = openPull(t) || (t.prs || [])[0]; return p && 
 
 function actsBar(pv, t) {
   const { main } = taskActs(t, { act: can(pv).act, host: hostName(pv) });
-  return main ? html`<toolbar>${actBtn(pv.id, t, main, { filled: true })}</toolbar>` : nothing;
+  return main ? html`<toolbar>${actBtn(pv.id, t, main, { filled: true, words: true })}</toolbar>` : nothing;
 }
 
 // a file's page: its hunks, each under where it stands
@@ -105,7 +105,7 @@ function pageTpl(t, f) {
   if (!p.hunks.length) return html`<empty icon="doc" title=${f.status === 'renamed' ? 'Moved, nothing else changed' : 'Empty'}/>`;
   const own = rev('diff', 2);
   return html`${head}${repeat(p.hunks, (h, i) => `${i}:${h.at}`, (h) => html`<stack gap="xs">
-      <text style="caption" tone="muted" mono lines="1">${h.where || `Line ${h.at}`}</text>
+      <text style="footnote" tone="muted" lines="1">${h.where || `Line ${h.at}`}</text>
       ${own ? html`<diff patch=${h.patch} from=${h.from} to=${h.at} style="plain" ?wrap=${wrap}/>` : html`<diff patch=${h.patch}/>`}</stack>`)}
     ${p.cut ? html`<notice tone="muted" text="Too long to show all of it"/>` : nothing}`;
 }

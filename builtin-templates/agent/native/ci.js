@@ -263,14 +263,23 @@ function jobScreen(s) {
     : s.log ? html`${q ? html`<section title="Matches" badge=${String(lines.length)}>
           ${lines.length ? html`<code text=${lines.slice(0, 500).map(([i, l]) => `${i + 1}: ${l}`).join('\n')} wrap/>` : html`<empty title=${`Nothing matches “${s.q}”`}/>`}
         </section>` : nothing}
-        <section title=${s.log.truncated ? 'Log, its end' : 'Log'} more=${s.log.truncated && rev('section', 3) ? 'Earlier' : nothing} @more=${() => loadLog(s, { until: s.log.from })}>
-          ${s.log.truncated && !rev('section', 3) ? html`<button icon="refresh" ?busy=${!!s.busy} @tap=${() => loadLog(s, { until: s.log.from })}>Earlier</button>` : nothing}
-          <code text=${s.log.text} copy/>
-        </section>`
+        ${logTpl(s, bad)}`
     : s.err ? nothing : html`<section title="Log"><skeleton kind="text" lines="8"/></section>`}
     ${done.length ? html`<section title="Done" badge=${String(done.length)} collapsible ?collapsed=${!s.done} @toggle=${(e) => { s.done = !e.collapsed; ctx.paint(); }}>${s.done ? done.map(stepRow) : nothing}</section>` : nothing}
     </list>
   </screen>`;
+}
+
+// the log's end first — why it failed stands there —, then more of it, then what the platform has before that
+const TAIL = 40;
+function logTpl(s, bad) {
+  const all = s.log.text.replace(/\n+$/, '').split('\n'), short = !s.whole && all.length > TAIL + 10;
+  const more = short ? 'All of it' : s.log.truncated ? 'Earlier' : '';
+  const go = () => { if (short) { s.whole = true; ctx.paint(); } else loadLog(s, { until: s.log.from }); };
+  return html`<section title=${short || s.log.truncated ? 'The end of the log' : 'Log'} more=${more && rev('section', 3) ? more : nothing} @more=${go}>
+    ${more && !rev('section', 3) ? html`<button icon="refresh" ?busy=${!!s.busy} @tap=${go}>${more}</button>` : nothing}
+    <code text=${(short ? all.slice(-TAIL) : all).join('\n')} ?wrap=${!!bad && short}/>
+  </section>`;
 }
 
 // --- a check's annotations ---------------------------------------------------------------------------

@@ -326,7 +326,8 @@ private struct PlanTag: View {
 
 /// Changed files (status letter, path, +/−) and, when given, the unified
 /// patch with added/removed lines coloured. `onOpenFile` makes rows
-/// tappable.
+/// tappable. Rev 2: numbered lines, long ones wrapped under their own start,
+/// and `plain`, a page of them on the screen itself.
 public struct DiffView: View {
     public let diff: ChatDiff
     public var onOpenFile: (@MainActor (String) -> Void)?
@@ -348,24 +349,32 @@ public struct DiffView: View {
             }
             if !diff.lines.isEmpty {
                 if !diff.files.isEmpty { Divider().padding(.vertical, 6) }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(diff.lines.enumerated()), id: \.offset) { _, line in
-                            Text(verbatim: line.text.isEmpty ? " " : line.text)
-                                .font(.caption.monospaced())
-                                .foregroundStyle(Self.foreground(line.kind))
-                                .fixedSize(horizontal: true, vertical: false)
-                                .padding(.horizontal, 4)
-                                .background(Self.background(line.kind))
-                        }
+                if let numbered = diff.numbered {
+                    if diff.wrap { NumberedPatch(lines: numbered, width: diff.numberWidth) } else {
+                        ScrollView(.horizontal, showsIndicators: false) { NumberedPatch(lines: numbered, width: diff.numberWidth, wrap: false) }
                     }
+                } else if diff.wrap {
+                    patch(wrap: true).textSelection(.enabled)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) { patch(wrap: false) }.textSelection(.enabled)
                 }
-                .textSelection(.enabled)
             }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(ChatCard())
+        .modifier(DiffFrame(plain: diff.plain))
+    }
+
+    private func patch(wrap: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(diff.lines.enumerated()), id: \.offset) { _, line in
+                Text(verbatim: line.text.isEmpty ? " " : line.text)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(Self.foreground(line.kind))
+                    .fixedSize(horizontal: !wrap, vertical: wrap)
+                    .padding(.horizontal, 4)
+                    .frame(maxWidth: wrap ? .infinity : nil, alignment: .leading)
+                    .background(Self.background(line.kind))
+            }
+        }
     }
 
     private func fileRow(_ f: ChatDiff.File) -> some View {
@@ -416,6 +425,70 @@ public struct DiffView: View {
         case .removed: return XbinColor.tone(.danger).opacity(0.12)
         default: return Color.clear
         }
+    }
+}
+
+
+/// A diff's frame: a card in a transcript, nothing where it is a page (`style="plain"`).
+private struct DiffFrame: ViewModifier {
+    let plain: Bool
+    @Environment(\.xbinBleed) private var bleed
+
+    func body(content: Content) -> some View {
+        if plain {
+            content.padding(.horizontal, 8).frame(maxWidth: .infinity, alignment: .leading)
+                .background(XbinColor.surface).padding(.horizontal, -bleed)
+        } else {
+            content.padding(12).frame(maxWidth: .infinity, alignment: .leading).modifier(ChatCard())
+        }
+    }
+}
+
+/// A patch's lines with their numbers: the number, the sign, the line — wrapped
+/// under its own start, or as long as it is (the scroll view round it is the
+/// caller's). A line is one thing to VoiceOver: "added, line 15: …".
+struct NumberedPatch: View {
+    let lines: [ChatDiff.Numbered]
+    let width: Int
+    var wrap = true
+
+    var body: some View {
+        // a page of a thousand lines draws those on screen; a sideways one has to know its widest
+        if wrap {
+            LazyVStack(alignment: .leading, spacing: 0) { rows }
+        } else {
+            VStack(alignment: .leading, spacing: 0) { rows }
+        }
+    }
+
+    private var rows: some View {
+        ForEach(lines) { line in
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                if let n = line.number {
+                    Text(verbatim: String(repeating: " ", count: max(0, width - String(n).count)) + "\(n)")
+                        .foregroundStyle(XbinColor.muted)
+                    Text(verbatim: line.sign.isEmpty ? "   " : " \(line.sign) ")
+                        .foregroundStyle(DiffView.foreground(line.kind))
+                }
+                Text(verbatim: line.text.isEmpty ? " " : line.text)
+                    .foregroundStyle(line.number == nil ? XbinColor.muted : XbinColor.text)
+                    .fixedSize(horizontal: !wrap, vertical: wrap)
+                    .frame(maxWidth: wrap ? .infinity : nil, alignment: .leading)
+                    .textSelection(.enabled)
+            }
+            .font(.caption.monospaced())
+            .padding(.vertical, 1)
+            .padding(.horizontal, 4)
+            .background(DiffView.background(line.kind))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: spoken(line)))
+        }
+    }
+
+    private func spoken(_ l: ChatDiff.Numbered) -> String {
+        guard let n = l.number else { return l.text }
+        let what = l.kind == .added ? "added, " : l.kind == .removed ? "removed, " : ""
+        return "\(what)line \(n): \(l.text)"
     }
 }
 #endif

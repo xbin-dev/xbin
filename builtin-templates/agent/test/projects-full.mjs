@@ -69,7 +69,7 @@ export const CHANGES = { count: 6, add: 143, del: 38, repos: [{ slug: 'web', rep
   { path: 'src/checkout/steps/address/AddressFormValidationMessages.tsx', status: 'modified', add: 31, del: 22 }, { path: 'src/money.ts', from: 'src/util/money.ts', status: 'renamed', add: 4, del: 4 },
   { path: 'docs/cart.md', status: 'modified', add: 13, del: 9 }, { path: 'assets/voucher.png', status: 'added', add: 0, del: 0, binary: true }] }] };
 
-export const WIKI_INDEX = `# Storefront
+export const WIKI_INDEX = `# Start here
 
 What we know of this shop's code. Start with [[architecture]]; to run it, [[build-and-test]].
 
@@ -132,7 +132,7 @@ export function fullSeed(now, extra = {}) {
   Date.now = () => now;
   let ov;
   try { ov = overviewSeed(7, 'day'); } finally { Date.now = real; }
-  const wiki = [page('index', 'Storefront', now, { version: 9 }), page('architecture', 'Architecture', now, { size: 8200, reads: 64 }), page('build-and-test', 'Build and test', now, { updatedBy: 'task #1', updatedMs: now - 3 * D }), page('money', 'Money', now, { updatedBy: 'alice', updatedMs: now - 26 * MIN }),
+  const wiki = [page('index', 'Start here', now, { version: 9 }), page('architecture', 'Architecture', now, { size: 8200, reads: 64 }), page('build-and-test', 'Build and test', now, { updatedBy: 'task #1', updatedMs: now - 3 * D }), page('money', 'Money', now, { updatedBy: 'alice', updatedMs: now - 26 * MIN }),
     page('release', 'Release', now, { updatedMs: now - 9 * D }), page('flaky-tests', 'Flaky tests', now, { updatedMs: now - 20 * H })];
   const wp = (slug, title, body, o = {}) => ({ ...page(slug, title, now, o), body, sources: [] });
   const wpr = (...a) => ({ page: wp(...a) });
@@ -142,7 +142,7 @@ export function fullSeed(now, extra = {}) {
     events, needs, overview: { 7: ov }, coordinator: { 7: { status: 'idle', messages: coordMsgs(900, [['user', 'Get the cart ready for the sale on Monday.'], ['assistant', 'Three tasks are left for the sale: the vouchers, the address form and the delivery day. The first two are up as pull requests.']]) } },
     status: { ...base.status, 7: { ...base.status[7], slots: { used: 3, max: 3 } } }, prRoute: true,
     routes: [['GET', '/projects/7/needs$', { items: needs }], ['GET', '/projects/7/wiki(\\?.*)?$', { pages: wiki, stats: { pages: 6, bytes: 21400, reads: 181, readers: 40, revisions: 31, dreams: 9, dreamTokens: 410000 } }],
-      ['GET', '/projects/7/wiki/index$', wpr('index', 'Storefront', WIKI_INDEX, { version: 9 })], ['GET', '/projects/7/wiki/architecture$', wpr('architecture', 'Architecture', '# Architecture\n\nThe page is drawn on the server. See [[money]].')],
+      ['GET', '/projects/7/wiki/index(\\?.*)?$', wpr('index', 'Start here', WIKI_INDEX, { version: 9 })], ['GET', '/projects/7/wiki/architecture(\\?.*)?$', wpr('architecture', 'Architecture', '# Architecture\n\nThe page is drawn on the server. See [[money]].')],
       ['GET', `/runs/${runOf(9)}/ci(\\?.*)?$`, ciOf(runOf(9), now, 'ok', 58)], ['GET', `/runs/${runOf(14)}/ci(\\?.*)?$`, ciOf(runOf(14), now, 'run', 61)], ['GET', `/runs/${runOf(11)}/ci(\\?.*)?$`, ciOf(runOf(11), now, 'bad', 60)],
       ['GET', '/runs/\\d+/task/changes$', CHANGES], ['GET', '/runs/\\d+/task/changes/web\\?', { path: 'src/cart/total.ts', status: 'modified', patch: PATCH }],
       ['GET', '/runs/\\d+/asks$', { asks: [{ id: 1, seq: 1, text: 'Prices come from the API as decimals and are added up as floats. Make them whole cents everywhere, from the API to the page.\n\nThe voucher\'s discount is rounded the wrong way today: a test for that first.', from: 'alice', at: (now - 26 * H) / 1000, live: true }] }],
