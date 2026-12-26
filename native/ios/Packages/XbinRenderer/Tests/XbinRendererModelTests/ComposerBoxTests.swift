@@ -69,15 +69,16 @@ import XbinCore
 
     @Test func aDockTakesHalfTheScreenAndNoMoreThanIsLeft() throws {
         // an iPhone, the keyboard down: half of it
-        #expect(DockRoom.height(full: 874, free: 720, composer: 60) == 437)
+        #expect(DockRoom.fit(full: 874, free: 720, composer: 60) == .open(437))
         // the keyboard up: what it and the composer leave, less two lines of the transcript
-        #expect(DockRoom.height(full: 874, free: 400, composer: 100) == 244)
-        // on its side with the keyboard up there is no room: it folds to a line
-        #expect(DockRoom.height(full: 402, free: 140, composer: 90) == nil)
+        #expect(DockRoom.fit(full: 874, free: 400, composer: 100) == .open(244))
+        // on its side with the keyboard up there is no room: it folds to a line, or waits for the keyboard to go
+        #expect(DockRoom.fit(full: 402, free: 140, composer: 90) == .line)
+        #expect(DockRoom.fit(full: 402, free: 90, composer: 96) == .away)
         // on its side without: half
-        #expect(DockRoom.height(full: 402, free: 330, composer: 60) == 201)
+        #expect(DockRoom.fit(full: 402, free: 330, composer: 60) == .open(201))
         // a small sheet: never less than one can decide by
-        #expect(DockRoom.height(full: 240, free: 200, composer: 60) == DockRoom.least)
+        #expect(DockRoom.fit(full: 240, free: 200, composer: 60) == .open(DockRoom.least))
     }
 
     func tree(_ json: String) throws -> XbinNode { try #require(mounted(try node(json)).1.root) }
