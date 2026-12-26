@@ -19,7 +19,7 @@ import { cleanPath, counted, isPage, isText, kindOf, meanwhile, pathProblem, tab
 import { cut } from '../model/call.js';
 import { patchOf } from '../model/patch.js';
 import { ui, ctx, push, base, dl, raw, picture, IMAGE, draftOf, setDraft } from './ui.js';
-import { act, again, asks, can, drop, failed, load, may, offerUndo, reading, refreshRun, runTitle, stale, told, uploadTo, waiting } from './screen-kit.js';
+import { act, again, asks, can, drop, failed, load, may, narrow, offerUndo, reading, refreshRun, runTitle, stale, told, uploadTo, waiting } from './screen-kit.js';
 import { openRender } from './reader.js';
 import { openPicture, side, tall, CARD } from './media.js';
 
@@ -277,7 +277,7 @@ function versionTpl(s) {
     ${!s.then ? (s.err ? nothing : reading(12)) : html`
       ${cur ? nothing : html`<picker style="segmented" value=${mode} options=${[{ value: 'changes', label: s.mine ? 'What you changed' : 'What changed since' }, { value: 'text', label: 'The whole file' }]}
         @change=${(e) => { s.mode = e.value; ctx.paint(); }}/>`}
-      ${mode === 'changes' ? (same ? html`<empty icon="check" title="The same as now"/>` : html`<diff files=${[{ path: s.path, status: 'modified', add: d.add, del: d.del }]} patch=${d.patch}/>`)
+      ${mode === 'changes' ? (same ? html`<empty icon="check" title="The same as now"/>` : html`<diff files=${[{ path: s.path, status: 'modified', add: d.add, del: d.del }]} patch=${d.patch} wrap=${narrow()}/>`)
         : longText(s, s.then.content || '')}`}
   </screen>`;
 }

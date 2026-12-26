@@ -11,7 +11,7 @@ import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import { callOf, jsonRows } from '../model/call.js';
 import { fmtBytes } from '../model/actions.js';
 import { ui, ctx } from './ui.js';
-import { can } from './screen-kit.js';
+import { can, narrow } from './screen-kit.js';
 import { longText } from './file.js';
 import { shotsTpl } from './media.js';
 
@@ -43,7 +43,7 @@ function partTpl(s, slot, p) {
     case 'facts': return p.of.map((x) => partTpl(s, slot, x));
     case 'lines': return p.rows.map((r) => html`<row title=${r.label} subtitle=${r.value} mono="subtitle"/>`);
     case 'kv': return can('kv') ? html`<kv rows=${p.rows.map((r) => ({ label: r.label, value: r.value, mono: true }))}/>` : p.rows.map((r) => html`<row title=${r.label} detail=${r.value} mono="detail"/>`);
-    case 'diff': return html`<diff files=${p.files} patch=${p.patch}/>`;
+    case 'diff': return html`<diff files=${p.files} patch=${p.patch} wrap=${narrow()}/>`;
     case 'json': return (s.raw || {})[slot] ? longText(s, p.text || JSON.stringify(p.value, null, 2), { slot: `n${slot}` }) : treeTpl(s, slot, p.value);
     case 'words': return html`<text style="footnote" tone=${p.tone || 'muted'}>${p.text}</text>`;
   }

@@ -120,7 +120,7 @@ test('Files: the tree, each with when and how much; a folder folds; no ⋯ on a 
 });
 
 test('Files: picking with the app\'s own circles: a folder is what it holds; Share as one zip and Delete at the foot', async () => {
-  const list = { t: 'list', p: { density: 'compact' } };
+  const list = { t: 'list', p: { selecting: true } };
   const r = await run(seed(), [
     button('Select'), { snapshot: 'none' },
     { event: [list, 'select', { keys: ['reports/2026/q3.html'] }] }, { snapshot: 'part' },
