@@ -121,6 +121,19 @@ test('a page that leaves folded turns out has them back, a page of them, with th
   assert.deepEqual([v.messages.length, v.messages[0].seq, v.hasOlder], [10, 51, true]);
 });
 
+test('the provider\'s own figure, once it is known: the held step says it, with no page read again', async () => {
+  const { s } = sessionOf({ 1: view(8, 4) });
+  await s.select(1);
+  const f = globalThis.xbin.fetch;
+  let reads = 0;
+  globalThis.xbin.fetch = globalThis.fetch = (...x) => { reads++; return f(...x); };
+  const before = s.blocks(1).find((b) => b.k === 'step');
+  s.apply({ type: 'step', run: 1, data: { ...s.views.get(1).steps[0], detail: JSON.stringify({ ...D, afterTokens: 13900 }) } });
+  await settle();
+  const after = s.blocks(1).find((b) => b.k === 'step');
+  assert.deepEqual([C.tokensOf(before.detail).text, C.tokensOf(after.detail).text, s.views.get(1).steps.length, reads], ['41.2k tokens → 14.1k tokens', '41.2k tokens → 13.9k tokens', 1, 0]);
+});
+
 test('refused, or queued: the line says it', async () => {
   const views = { 1: view(8, 4) };
   let a = { status: 409, error: 'Earlier turns were summarised again since. Undo that first.', code: 'newer' };

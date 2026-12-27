@@ -2682,9 +2682,14 @@ The journal's `compaction` step says what happened, why and with what
 (D332): `{messages?, summaryTokens?, masked?, savedTokens?, budget,
 budgetFrom, promptTokens, seq, reason, window, windowFrom?, overheadTokens,
 tight?, idleMs?, afterTokens, summaryId?, undone?}` — `promptTokens` the
-prompt's size before it and `afterTokens` after it, by the same measure (the
-provider's count of the last call, less what was cut and with the new summary,
-as estimated); `summaryId` its summary; `undone` below; `seq` the newest
+prompt's size before it, as the provider counted the latest call, and
+`afterTokens` what it comes to after it. That is measured by the conversation's
+own calls (`compact_measure.go`): between the first calls of two turns the
+provider's count grew by what the messages between them cost, so reasoning it
+leaves out of its count, or counts as less than it is stored as, is not said to
+be freed; where nothing was measured yet the estimate holds. Once the first call
+after the compaction is answered, the step says the provider's figure (its count
+less what was added since), and the `step` event comes again; `summaryId` its summary; `undone` below; `seq` the newest
 message it saw; `reason` `"budget"`
 (the prompt passed the budget), `"asked"` (a person's `/compact` or the
 Compact button: `POST /runs/{id}/compact`) or `"idle"` (with `idleMs`, how

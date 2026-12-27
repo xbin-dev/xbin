@@ -843,6 +843,7 @@ func (e *Engine) recordAssistant(ts *turnState, reply LLMReply, calls []toolCall
 		t.addRunCost(run.ID, reply.Usage.PromptTokens, reply.Usage.CompletionTokens)
 		t.addRunCached(run.ID, reply.CachedTokens)
 		if run.CompactNote { // the call that carried the compaction note is answered
+			e.countedAfter(t, run, m, reply.Usage.PromptTokens) // …and says what the compaction came to (compact_measure.go)
 			_, _ = t.q.Exec(`UPDATE runs SET compact_note=0 WHERE id=?`, run.ID)
 		}
 		if _, err := t.q.Exec(`UPDATE runs SET turn_steps=turn_steps+1 WHERE id=?`, run.ID); err != nil {
