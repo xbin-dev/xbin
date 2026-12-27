@@ -101,7 +101,8 @@ func wsStandingPRs(tile string, prs []wsTilePR, open int) string {
 	if open > len(prs) {
 		fmt.Fprintf(&b, " (the newest %d are named)", len(prs))
 	}
-	b.WriteString(". A research sub-agent reads what one says and changes (research, with the tile and the PR's number in the question).\n")
+	b.WriteString(". Research reads what one says and changes (the tile, and its number in the question). A tile agent in the tile acts on one, so its brief says the way: " +
+		"to apply #N, `bx code pr fetch N | git am --3way`, check, then `bx code pr close N --merged -m \"…\"`; to turn it down, `bx code pr close N --rejected -m \"why\"`.\n")
 	var rows []string
 	for _, p := range prs {
 		row := fmt.Sprintf("#%d \"%s\" from %s", p.N, clip(wsPlain(p.Title), 140), wsPlain(wsPRFrom(p.From, p.By, p.Kind)))

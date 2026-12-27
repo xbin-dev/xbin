@@ -139,7 +139,7 @@ func TestWsPullRequests(t *testing.T) {
 		t.Errorf("the map: %s", got)
 	}
 	st := fx.toolResult(t, s, "tile_status")
-	for _, want := range []string{"Pull requests open to it: 2.", `#3 "A big file"`, `#1 "Fix overflow in totals" from apps/orders, by alice, last changed 2026-12-21 11:30, 2 comment(s)`} {
+	for _, want := range []string{"Pull requests open to it: 2.", "bx code pr close N --rejected", `#3 "A big file"`, `#1 "Fix overflow in totals" from apps/orders, by alice, last changed 2026-12-21 11:30, 2 comment(s)`} {
 		if !strings.Contains(st, want) {
 			t.Errorf("tile_status lacks %q:\n%s", want, st)
 		}
