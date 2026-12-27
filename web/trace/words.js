@@ -159,6 +159,7 @@ export function stepWords(s) {
     case 'spawn': return `Started ${s.ref}`;
     case 'deliver': return `Delivered ${s.ref}`;
     case 'memory': return `Note written: ${s.key}`;
+    case 'undo': return s.text || `Undone: ${s.ref}`;
     default: return s.kind;
   }
 }

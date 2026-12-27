@@ -42,7 +42,8 @@
 // off or a quota stops its calls (ws_idle.go), or when the call fails (no
 // model, a refusal): the turn then goes on uncompacted, as it would have.
 // The first two hold until something is added; the others are judged again
-// at the next use.
+// at the next use. A compaction its person undid (undo_compact.go) is a
+// judgement too: the conversation stays as it is until something is added.
 package main
 
 import (
@@ -89,8 +90,9 @@ const (
 // judged again at the next use.
 var idleLasting = map[string]bool{idleSkipUnchanged: true, idleSkipSmall: true}
 
-// idleRowSQL matches an idle compaction's inbox row (alias-free: inbox).
-const idleRowSQL = `(COALESCE(CASE WHEN json_valid(body) THEN json_extract(body, '$.reason') END, '') = 'idle')`
+// idleRowSQL matches an idle compaction's inbox row (alias-free: inbox) —
+// not an undo's, which has its reason (undo_compact.go).
+const idleRowSQL = `(COALESCE(CASE WHEN json_valid(body) THEN json_extract(body, '$.reason') END, '') = 'idle' AND NOT ` + undoRowSQL + `)`
 
 // parseIdleAfter reads an idleCompactAfter: a duration ("6h", "90m",
 // "1h30m", "2d"), or "off" / "0" for never. set is false for "" — the
@@ -177,10 +179,11 @@ type idleMark struct {
 	compIdle bool   // …and it was an idle one
 	skipSeq  int    // the newest seq the latest skipped idle compaction saw (-1: none)
 	skipWhy  string // …and why
+	undoSeq  int    // the newest seq when its person last undid a compaction (-1: never)
 }
 
 func (d *DB) idleMarkOf(run *Run) idleMark {
-	m := idleMark{last: run.TurnStarted, seq: -1, compSeq: -1, skipSeq: -1}
+	m := idleMark{last: run.TurnStarted, seq: -1, compSeq: -1, skipSeq: -1, undoSeq: -1}
 	var created int64
 	if d.q.QueryRow(`SELECT created, seq FROM messages WHERE run_id=? ORDER BY seq DESC, id DESC LIMIT 1`, run.ID).Scan(&created, &m.seq) == nil && created > m.last {
 		m.last = created
@@ -191,13 +194,16 @@ func (d *DB) idleMarkOf(run *Run) idleMark {
 	m.compIdle = why == idleReason
 	_ = d.q.QueryRow(`SELECT COALESCE(json_extract(detail, '$.seq'), -1), COALESCE(json_extract(detail, '$.reason'), '') FROM steps
 		WHERE run_id=? AND kind=? AND json_valid(detail) ORDER BY seq DESC LIMIT 1`, run.ID, idleStepKind).Scan(&m.skipSeq, &m.skipWhy)
+	_ = d.q.QueryRow(`SELECT COALESCE(json_extract(detail, '$.seq'), -1) FROM steps
+		WHERE run_id=? AND kind=? AND json_valid(detail) ORDER BY seq DESC LIMIT 1`, run.ID, undoStepKind).Scan(&m.undoSeq)
 	return m
 }
 
-// judged: this idle spell is decided — compacted for it, or skipped for a
-// reason that holds until something is added.
+// judged: this idle spell is decided — compacted for it, skipped for a
+// reason that holds until something is added, or a compaction undone since
+// the last thing was.
 func (m idleMark) judged() bool {
-	return m.compIdle && m.compSeq >= m.seq || idleLasting[m.skipWhy] && m.skipSeq >= m.seq
+	return m.compIdle && m.compSeq >= m.seq || idleLasting[m.skipWhy] && m.skipSeq >= m.seq || m.undoSeq >= m.seq
 }
 
 // idleDue reads run's mark against the threshold: due when it has been idle

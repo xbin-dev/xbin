@@ -168,6 +168,16 @@ func (e *Engine) pass(a *actor) {
 		}
 		in = sortInbox(e.db.undelivered(run.ID))
 	}
+	if len(in.undo) > 0 { // a compaction taken back: no turn runs now, and none has begun (undo_compact.go)
+		if run.Status == statusRunning {
+			defer e.undoAfter(a.id)
+		} else {
+			e.undoNow(run, in.undo)
+			if run, err = e.db.getRun(a.id); err != nil {
+				return
+			}
+		}
+	}
 	// The owner's brake: nothing starts or continues while it is on. A human
 	// message clears it before it is queued (resumeIfHalted), so a prompt is
 	// never swallowed.
@@ -686,10 +696,10 @@ func (e *Engine) controlQueued(runID int64) bool {
 }
 
 // forceCompactQueued: a person asked for a compaction (an idle one's row is
-// not that: idle_compact.go).
+// not that: idle_compact.go; nor an undo's: undo_compact.go).
 func (e *Engine) forceCompactQueued(runID int64) bool {
 	var n int
-	_ = e.db.q.QueryRow(`SELECT count(*) FROM inbox WHERE run_id=? AND delivered_at=0 AND kind='compact' AND NOT `+idleRowSQL, runID).Scan(&n)
+	_ = e.db.q.QueryRow(`SELECT count(*) FROM inbox WHERE run_id=? AND delivered_at=0 AND kind='compact' AND NOT `+idleRowSQL+` AND NOT `+undoRowSQL, runID).Scan(&n)
 	return n > 0
 }
 
@@ -962,6 +972,7 @@ func (e *Engine) endTurnTx(t *DB, ts *turnState, why, result string) error {
 		e.ag.cancelBelowFinished(t, run, "its parent's turn ended")
 	}
 	e.emitRun(t, run.ID)
+	e.emitUndoIf(t, run.ID, false) // what the turn added may have made the whole conversation too large
 	if run.ParentID == 0 && run.OriginID != 0 && (run.Origin == "schedule" || run.Origin == "watcher") {
 		status := map[string]string{endAnswered: "ok", endFinished: "done", endError: "error: " + clip(result, 200), endCap: "incomplete"}[why]
 		_, _ = t.q.Exec(`UPDATE schedules SET last_status=CASE WHEN last_status=? THEN ?||' ('||last_status||')' ELSE ? END WHERE id=?`, scheduleGoneNote, status, status, run.OriginID) // its fallback's note stays (schedule.go)

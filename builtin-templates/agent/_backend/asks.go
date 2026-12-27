@@ -39,7 +39,8 @@ CREATE TABLE IF NOT EXISTS asks (
 CREATE INDEX IF NOT EXISTS idx_asks_run ON asks(run_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_asks_msg ON asks(msg_id) WHERE msg_id<>0;
 -- Every compaction summary a run had, oldest first (runs.summary is the
--- latest, for readers that know only it). recall searches them.
+-- latest that stands, for readers that know only it). recall searches them,
+-- but not one that was undone: it has no row in summaries_fts any more.
 CREATE TABLE IF NOT EXISTS summaries (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   run_id INTEGER NOT NULL,
@@ -66,6 +67,12 @@ func (d *DB) addAskSchema() error {
 		`ALTER TABLE messages ADD COLUMN masked INTEGER NOT NULL DEFAULT 0`,
 		// the next model call gets the one-time "context was compacted" note
 		`ALTER TABLE runs ADD COLUMN compact_note INTEGER NOT NULL DEFAULT 0`,
+		// what an undo puts back (undo_compact.go): runs.summary as it was before
+		// this one (NULL: written before it was kept) and whether the note waited;
+		// and when it was undone (0: it stands)
+		`ALTER TABLE summaries ADD COLUMN prior TEXT`,
+		`ALTER TABLE summaries ADD COLUMN prior_note INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE summaries ADD COLUMN undone INTEGER NOT NULL DEFAULT 0`,
 	} {
 		_, _ = d.q.Exec(q)
 	}

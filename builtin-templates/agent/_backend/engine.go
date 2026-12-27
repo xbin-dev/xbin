@@ -111,6 +111,8 @@ type Engine struct {
 	hretry   map[int64]int         // a takeover's unanswered attaches in a row (resumeHarness)
 	idleCh   chan struct{}         // closed when the last actor exits during shutdown
 
+	undoLearning sync.Map // run → true: its model's window is being read for what an undo comes to (undo_compact.go)
+
 	wf workflowSet // the workflows open here (workflow_pass.go, workflow_view.go)
 
 	hretrying sync.Map // run → struct{}: hretry's runs, read without e.mu (reattaching: inside transactions)

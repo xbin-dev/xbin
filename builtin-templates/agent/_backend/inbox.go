@@ -26,7 +26,7 @@ const (
 	inboxWake      = "wake"      // continue now (the Resume button)
 	inboxInterrupt = "interrupt" // stop the turn, keep the run
 	inboxCancel    = "cancel"    // stop the run (and, via fan-out, its subtree)
-	inboxCompact   = "compact"   // compact the context now (reason "idle": if it is due and worth it, idle_compact.go)
+	inboxCompact   = "compact"   // compact the context now (reason "idle": if it is due and worth it, idle_compact.go; undo: take one back, undo_compact.go)
 	inboxWatch     = "watch"     // a watcher round's "check now"
 )
 
@@ -65,6 +65,10 @@ type inboxBody struct {
 	// Grant is how a grant was allowed (grants.go): "once" | "hour".
 	Grant  string `json:"grant,omitempty"`
 	Reason string `json:"reason,omitempty"`
+	// Undo, on a compact row: the compaction step to take back
+	// (undo_compact.go). Its reason is "idle": a backend from before Undo
+	// takes the row for that, which does nothing where nothing is due.
+	Undo int64 `json:"undo,omitempty"`
 	// Rest, on a cancel a task's cancel queued (cancelTask): the run was
 	// resting with input it hadn't taken up, which went with the cancel —
 	// its turn never began. The run's pass rests it cancelled, as that
@@ -193,9 +197,10 @@ func (d *DB) queuedView(runID int64) []map[string]any {
 
 // inboxSet sorts a run's pending rows by what they are. idle: compaction
 // rows of reason idle — the idle compaction's, done only when it is due and
-// worth it (idle_compact.go); compact holds the others, a person's.
+// worth it (idle_compact.go); undo: a compaction to take back
+// (undo_compact.go); compact holds the others, a person's.
 type inboxSet struct {
-	user, approve, wake, interrupt, cancel, compact, watch, idle []*InboxRow
+	user, approve, wake, interrupt, cancel, compact, watch, idle, undo []*InboxRow
 }
 
 func sortInbox(rows []*InboxRow) inboxSet {
@@ -213,9 +218,12 @@ func sortInbox(rows []*InboxRow) inboxSet {
 		case inboxCancel:
 			s.cancel = append(s.cancel, r)
 		case inboxCompact:
-			if r.Body.Reason == idleReason {
+			switch {
+			case r.Body.Undo != 0:
+				s.undo = append(s.undo, r)
+			case r.Body.Reason == idleReason:
 				s.idle = append(s.idle, r)
-			} else {
+			default:
 				s.compact = append(s.compact, r)
 			}
 		case inboxWatch:
@@ -520,12 +528,21 @@ func handleResume(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleCompact asks for a compaction and waits (bounded) for the engine to
-// do it, so the response still means "done".
+// do it, so the response still means "done". {"undo": <step id>}: takes one
+// back instead (undo_compact.go).
 func handleCompact(w http.ResponseWriter, r *http.Request) {
 	id := pathID(r)
 	run, err := agent.db.getRun(id)
 	if err != nil {
 		xbin.WriteError(w, 404, "no such run")
+		return
+	}
+	var body struct {
+		Undo int64 `json:"undo"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	if body.Undo != 0 {
+		handleUndoCompact(w, r, run, body.Undo)
 		return
 	}
 	if run.Engine == engineHarness && !harnessHasCommand(run, "compact") { // D147 §4.2.11

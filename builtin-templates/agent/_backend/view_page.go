@@ -361,7 +361,8 @@ type summaryView struct {
 // messages (its detail's `messages`). The summary row is written in the same
 // transaction as the step (compact.go) — the same second, or the one before
 // — and folded as many messages: that pairs them, whatever the steps of
-// other kinds; a step with no such row has none (a masking-only one).
+// other kinds; a step with no such row has none (a masking-only one), nor
+// has one that was undone. A step since undo_compact.go names its row.
 func (d *DB) summariesOf(runID int64, steps []*Step) []summaryView {
 	out := []summaryView{}
 	for _, s := range steps {
@@ -369,15 +370,16 @@ func (d *DB) summariesOf(runID int64, steps []*Step) []summaryView {
 			continue
 		}
 		var det struct {
-			Messages int `json:"messages"`
+			Messages  int             `json:"messages"`
+			SummaryID int64           `json:"summaryId"`
+			Undone    json.RawMessage `json:"undone"`
 		}
-		if json.Unmarshal([]byte(s.Detail), &det) != nil || det.Messages <= 0 {
+		if json.Unmarshal([]byte(s.Detail), &det) != nil || det.Messages <= 0 || det.Undone != nil {
 			continue
 		}
 		sv := summaryView{Step: s.ID}
-		if err := d.q.QueryRow(`SELECT id, upto_seq, messages, at, text FROM summaries
-			WHERE run_id=? AND messages=? AND at BETWEEN ? AND ? ORDER BY id DESC LIMIT 1`,
-			runID, det.Messages, s.Created-2, s.Created).Scan(&sv.ID, &sv.UptoSeq, &sv.Messages, &sv.At, &sv.Text); err != nil {
+		if err := d.q.QueryRow(`SELECT id, upto_seq, messages, at, text FROM summaries WHERE `+summaryOfStep+` ORDER BY id DESC LIMIT 1`,
+			runID, det.SummaryID, det.Messages, s.Created).Scan(&sv.ID, &sv.UptoSeq, &sv.Messages, &sv.At, &sv.Text); err != nil {
 			continue
 		}
 		sv.Text = clip(sv.Text, 64<<10)

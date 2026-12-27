@@ -43,6 +43,7 @@ const (
 	evStep     = "step"     // a journal step
 	evInbox    = "inbox"    // the run's queued inputs changed
 	evLink     = "link"     // a subagent link changed
+	evUndo     = "undo"     // {undo}: which compaction of the run can be undone now (undo_compact.go)
 	evText     = "text"     // draft: accumulated answer text
 	evThinking = "thinking" // draft: accumulated reasoning
 	evToolArgs = "tool"     // draft: a tool call being written

@@ -17,7 +17,8 @@
 // (asks.go), pinned in every prompt. Masking alone matching or beating LLM
 // summaries is the finding this follows (decision D133). A conversation
 // left idle long enough is compacted before it goes on, whatever its size
-// against the budget (idle_compact.go, D317).
+// against the budget (idle_compact.go, D317). A compaction rewrites no
+// message, so its person can take it back (undo_compact.go).
 package main
 
 import (
@@ -96,7 +97,7 @@ func (e *Engine) budget(ctx context.Context, cfg Config, overhead int) budgetFac
 	var win windowFact
 	if gateway {
 		model = modelFor(ctx, cfg, "general")
-		if win = modelWindow(ctx, model); !win.known() {
+		if win = modelWindow(ctx, model); !win.known() && !seenOnly(ctx) {
 			fetchCatalog(ctx) // asked again now, past the cache
 			win = modelWindow(ctx, model)
 		}
@@ -260,9 +261,12 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 	case force:
 		detail["reason"] = compactAsked
 	}
-	// write commits what this compaction did; the turn goes on with the run
-	// as it now is (its summary, the pending note).
-	write := func(extra func(t *DB) error) {
+	size := sizeNow(run, cfg, live, jobs, carry, total, saved)
+	// write commits what this compaction did (after: what the prompt comes
+	// to now); the turn goes on with the run as it now is (its summary, the
+	// pending note).
+	write := func(after int, extra func(t *DB) error) {
+		detail["afterTokens"] = after
 		defer func() {
 			if r, err := e.db.getRun(run.ID); err == nil {
 				ts.run = r
@@ -281,12 +285,13 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 			t.setPromptTokens(run.ID, promptStale) // stale: the next call reports the new size; until then the estimate holds
 			e.emitStep(t, rootOf(run), t.journal(run.ID, "compaction", detail))
 			e.emitRun(t, run.ID)
+			e.emitUndo(t, run.ID)
 			return nil
 		})
 	}
 	if !force && !idle && total-saved <= low*maskEnough/100 {
 		if len(mask) > 0 {
-			write(nil)
+			write(size.less(saved), nil)
 		}
 		return compactDone{}
 	}
@@ -316,7 +321,7 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 	}
 	if cut <= 0 {
 		if len(mask) > 0 {
-			write(nil)
+			write(size.less(saved), nil)
 		}
 		return compactDone{}
 	}
@@ -339,7 +344,7 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 			return compactDone{skip: idleSkipFailed, folded: folded, err: serr}
 		}
 		if len(mask) > 0 {
-			write(nil)
+			write(size.less(saved), nil)
 		}
 		return compactDone{}
 	}
@@ -352,14 +357,18 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 	if sumKey != "" {
 		detail["summaryTrace"] = sumKey
 	}
-	write(func(t *DB) error {
+	after := size.less(saved + folded + estimateTokens(run.Summary) - estimateTokens(summary))
+	write(after, func(t *DB) error {
+		prior, note := t.summaryNow(run.ID)
 		if err := t.markCompacted(ids); err != nil {
 			return err
 		}
 		if err := t.setSummary(run.ID, summary); err != nil {
 			return err
 		}
-		return t.addSummary(run.ID, summary, prefix[len(prefix)-1].Seq, len(prefix))
+		id, err := t.addSummaryOver(run.ID, summary, prefix[len(prefix)-1].Seq, len(prefix), prior, note)
+		detail["summaryId"] = id
+		return err
 	})
 	return compactDone{folded: folded}
 }
@@ -600,14 +609,52 @@ func (d *DB) markMasked(ms []*Message) error {
 
 // addSummary appends a summary to the run's history and its search index.
 func (d *DB) addSummary(runID int64, text string, uptoSeq, n int) error {
-	var id int64
-	if err := d.q.QueryRow(`INSERT INTO summaries (run_id, text, upto_seq, messages, at) VALUES (?, ?, ?, ?, ?) RETURNING id`,
-		runID, text, uptoSeq, n, now()).Scan(&id); err != nil {
-		return err
-	}
-	_, err := d.q.Exec(`INSERT INTO summaries_fts(text, run_id, sum_id) VALUES (?, ?, ?)`, text, runID, id)
+	_, err := d.addSummaryRow(runID, text, uptoSeq, n, nil, false)
 	return err
 }
+
+// addSummaryOver is addSummary with what an undo puts back: the run's
+// summary before it, and whether the one-time note waited then.
+func (d *DB) addSummaryOver(runID int64, text string, uptoSeq, n int, prior string, note bool) (int64, error) {
+	return d.addSummaryRow(runID, text, uptoSeq, n, prior, note)
+}
+
+func (d *DB) addSummaryRow(runID int64, text string, uptoSeq, n int, prior any, note bool) (id int64, err error) {
+	if err = d.q.QueryRow(`INSERT INTO summaries (run_id, text, upto_seq, messages, at, prior, prior_note) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		runID, text, uptoSeq, n, now(), prior, b2i(note)).Scan(&id); err != nil {
+		return 0, err
+	}
+	_, err = d.q.Exec(`INSERT INTO summaries_fts(text, run_id, sum_id) VALUES (?, ?, ?)`, text, runID, id)
+	return id, err
+}
+
+// contextSize is a prompt's size by the measure compaction judges it with
+// (promptSize), and how much of a token estimated it makes: where the
+// provider counted fewer than the estimate, what is cut counts less too.
+type contextSize struct {
+	total int
+	scale float64
+}
+
+// sizeNow is the size of run's prompt before a compaction: total, as
+// contextNow said it; saved is what the masks just set on live hide.
+func sizeNow(run *Run, cfg Config, live []*Message, jobs map[string]int, carry replayCarry, total, saved int) contextSize {
+	est := estimateTokens(cfg.System) + estimateTokens(run.Summary) + saved
+	for _, m := range live {
+		est += sentTokens(m, jobs) + replayTokens(m, carry)
+	}
+	if run.LastPromptTokens > promptStale && !ownLimit(run) {
+		est -= sinceLast(live, carry) // (the count is the last call's: it has none of what came since)
+	}
+	z := contextSize{total: total, scale: 1}
+	if est > total && est > 0 {
+		z.scale = float64(total) / float64(est)
+	}
+	return z
+}
+
+// less is the size with n estimated tokens gone.
+func (z contextSize) less(n int) int { return max(z.total-int(float64(n)*z.scale), 0) }
 
 // foldText is the transcript stage 2 folds, for the summarizer: requests by
 // reference only (they are pinned verbatim), the model's calls with their

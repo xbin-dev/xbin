@@ -284,6 +284,8 @@ func (s *traceSource) journalStep(st *Step, run string, keyN map[string]int64, c
 		ev["text"] = clipUnits(st.Detail, 4000)
 	case "finish":
 		ev["kind"], ev["stopReason"] = "turnEnd", "end_turn"
+	case undoStepKind: // a compaction its person took back (undo_compact.go)
+		ev["kind"], ev["ref"], ev["text"] = "undo", "cmp:"+itoa(int64(detInt(d, "step"))), undoWords(d)
 	default:
 		ev["text"] = clipUnits(st.Kind+": "+st.Detail, 400)
 	}

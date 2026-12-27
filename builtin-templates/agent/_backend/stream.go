@@ -164,6 +164,9 @@ func (e *Engine) runViewPage(ctx context.Context, id int64, pg *viewPage) (map[s
 	if own != nil {
 		v["ownLink"] = e.linkView(own)
 	}
+	if u := e.undoSeen(run); u != nil {
+		v["undo"] = u // the compaction that can be undone, and whether now (undo_compact.go)
+	}
 	if pg != nil && pg.bytes > 0 {
 		v["previews"] = "auto" // a page that pages by weight asks for its pictures so (thumb.go fmt=auto); any other's answer is what it was
 	}
@@ -194,6 +197,9 @@ func viewWith(w http.ResponseWriter, r *http.Request, ag *Agent, more func(v map
 		if st, ok := v["steps"].([]*Step); ok {
 			v["summaries"] = ag.db.summariesOf(pathID(r), st)
 		}
+	}
+	if levelOf(r) < lvParticipant {
+		delete(v, "undo") // who may only read undoes nothing
 	}
 	// What the caller may do here, and who else is in it (D83).
 	v["access"] = levelOf(r).String()

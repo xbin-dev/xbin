@@ -348,11 +348,18 @@ func modelCatalog(ctx context.Context) *catalog { return catalogIn(ctx, fullCata
 // that fails is reported, not fatal.
 func fullCatalog(ctx context.Context) *catalog {
 	catalogMu.Lock()
-	if c := catalogCache; c != nil && c.fresh() {
+	if c := catalogCache; c != nil && (c.fresh() || seenOnly(ctx)) {
 		catalogMu.Unlock()
 		return c
 	}
 	catalogMu.Unlock()
+	if seenOnly(ctx) { // nothing read yet, and nobody is asked now (undo_compact.go)
+		c := &catalog{}
+		for _, p := range llmProviders() {
+			c.Providers = append(c.Providers, catalogProvider{Path: p.Path, transient: true})
+		}
+		return c
+	}
 	return fetchCatalog(ctx)
 }
 

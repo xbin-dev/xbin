@@ -112,12 +112,12 @@ export { validate, parseType, fieldsOf, checkTable } from './validate.js';
 
 /**
  * StepKind: what a step is: a compaction, a tool call, or an event (EventKind).
- * @typedef {'compaction'|'tool'|'msg'|'approval'|'ask'|'steer'|'cancel'|'error'|'retry'|'hold'|'note'|'plan'|'mode'|'notice'|'turnEnd'|'idle'|'usage'|'cap'|'switch'|'spawn'|'deliver'|'memory'} StepKind
+ * @typedef {'compaction'|'tool'|'msg'|'approval'|'ask'|'steer'|'cancel'|'error'|'retry'|'hold'|'note'|'plan'|'mode'|'notice'|'turnEnd'|'idle'|'usage'|'cap'|'switch'|'spawn'|'deliver'|'memory'|'undo'} StepKind
  */
 
 /**
  * EventKind: an event's kind (EVENT_FIELDS: what each carries).
- * @typedef {'msg'|'approval'|'ask'|'steer'|'cancel'|'error'|'retry'|'hold'|'note'|'plan'|'mode'|'notice'|'turnEnd'|'idle'|'usage'|'cap'|'switch'|'spawn'|'deliver'|'memory'} EventKind
+ * @typedef {'msg'|'approval'|'ask'|'steer'|'cancel'|'error'|'retry'|'hold'|'note'|'plan'|'mode'|'notice'|'turnEnd'|'idle'|'usage'|'cap'|'switch'|'spawn'|'deliver'|'memory'|'undo'} EventKind
  */
 
 /**
