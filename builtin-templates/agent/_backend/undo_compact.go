@@ -157,10 +157,19 @@ func (e *Engine) undoOf(ctx context.Context, run *Run) *undoView {
 		return nil
 	}
 	ctx = e.ag.personalCtx(ctx, run)
-	added := e.db.sizeSince(run.ID, f.Seq, e.carryFor(ctx, run, cfg))
-	v := &undoView{Step: f.ID, OK: true, Tokens: f.Prompt + added, Queued: e.db.undoQueued(run.ID, f.ID) != 0, fold: f, now: run.LastPromptTokens}
-	if v.now <= promptStale { // no call since: as the compaction left it
-		v.now = f.After + added
+	carry := e.carryFor(ctx, run, cfg)
+	meter, msgs := e.db.measured(run.ID, carry)
+	v := &undoView{Step: f.ID, OK: true, Queued: e.db.undoQueued(run.ID, f.ID) != 0, fold: f}
+	if v.now = meter.size(msgs, nil, carry); f.After > 0 && meter.known {
+		v.Tokens = max(f.Prompt+v.now-f.After, f.Prompt) // grown since by what the provider counted
+	} else { // a compaction from before its step said what it came to
+		v.Tokens = f.Prompt
+		for _, m := range msgs {
+			if !m.Compacted && m.Seq > f.Seq {
+				v.Tokens += int(meter.cost(m, carry))
+			}
+		}
+		v.now = max(run.LastPromptTokens, v.now)
 	}
 	var live []*Message
 	if cfg.Fork != nil { // (a fork's limit is over what it began with)
@@ -177,23 +186,6 @@ func (e *Engine) undoOf(ctx context.Context, run *Run) *undoView {
 		v.Why = fmt.Sprintf("The whole conversation would be %s tokens, and %s is %s.", amountWords(v.Tokens), what, amountWords(v.Limit))
 	}
 	return v
-}
-
-// sizeSince is what run's live messages after seq cost in its prompt.
-func (d *DB) sizeSince(run int64, seq int, carry replayCarry) int {
-	rows, err := d.q.Query(`SELECT id, run_id, seq, role, CASE WHEN masked<>0 THEN content ELSE '' END, name, tool_call_id, '', tokens, compacted, created,
-		CASE WHEN role='assistant' THEN meta ELSE '' END, masked FROM messages WHERE run_id=? AND compacted=0 AND seq>?`, run, seq)
-	if err != nil {
-		return 0
-	}
-	defer rows.Close()
-	n := 0
-	for rows.Next() {
-		if m, err := scanMessage(rows.Scan); err == nil {
-			n += sentTokens(m, nil) + replayTokens(m, carry)
-		}
-	}
-	return n
 }
 
 // undoQueued is the inbox row that waits to undo step (0: none).

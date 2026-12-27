@@ -3435,6 +3435,7 @@
      "markdown",
      "image",
      "progress",
+     "stack",
      "card",
      "request",
      "session",
@@ -3522,6 +3523,7 @@
      "text",
      "notice",
      "image",
+     "stack",
      "files",
      "card",
      "steps"

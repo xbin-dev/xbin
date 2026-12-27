@@ -315,8 +315,8 @@ export function madeTpl(r, o = {}) {
 
 // a compaction: its line opens to why; under it what the context came to and, on the newest, Undo (native/compacted.js)
 function compactionTpl(b, d) {
-  const open = isOpen(b.id, false), { said, bar } = didOf(ctx.app.session, b);
-  return html`<toolcard style="line" title=${stepWords(b)} icon="archive" family="notice" state="ok" open=${open} @toggle=${setOpen(b.id)}><text style="footnote" tone="muted">${compactionWords(d)}</text></toolcard>${said ? html`<text style="footnote" tone="muted">${said}</text>` : nothing}${bar}`;
+  const open = isOpen(b.id, false), { said, row } = didOf(ctx.app.session, b);
+  return html`<toolcard style="line" title=${stepWords(b)} icon="archive" family="notice" state="ok" open=${open} @toggle=${setOpen(b.id)}><text style="footnote" tone="muted">${compactionWords(d)}</text></toolcard>${said ? html`<text style="footnote" tone="muted">${said}</text>` : nothing}${row}`;
 }
 
 /** lineTpl(b): a journal line that stands by itself. */

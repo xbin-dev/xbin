@@ -494,8 +494,10 @@ export class Session {
         if (!d.parentId) this.on.runs?.();
         break;
       case 'message': case 'step':
+        // (a compaction's step comes again with what the provider then counted: nothing moved in the rows)
+        const again = !!v && ev.type === 'step' && v.steps.some((s) => s.id === d.id);
         if (v) this.take(v, ev);
-        if (v && ev.type === 'step' && this.keepCompacted && folded(d)) this.reread(ev.run).then(() => this.changed()).catch(() => {}); // (D322)
+        if (v && !again && ev.type === 'step' && this.keepCompacted && folded(d)) this.reread(ev.run).then(() => this.changed()).catch(() => {}); // (D322)
         break;
       case 'workflow':
         this.flows.event(ev);
@@ -566,7 +568,9 @@ export class Session {
     const d = ev.data || {};
     if (v.held && v.detached) { v.held.push(ev); return; }
     if (ev.type === 'step') {
-      if (v.detached || v.steps.some((s) => s.id === d.id)) return;
+      const at = v.steps.findIndex((s) => s.id === d.id);
+      if (at >= 0) { v.steps[at] = d; return; }
+      if (v.detached) return;
       v.steps.push(d);
       return;
     }

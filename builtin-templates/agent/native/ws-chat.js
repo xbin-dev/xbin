@@ -378,9 +378,9 @@ function compactionTpl(b, d) {
   const id = String(b.id || '').replace(/^s/, '');
   const v = st.session.views.get(st.S.sel);
   const sum = d.messages > 0 && v ? (v.summaries || []).find((x) => String(x.step) === id) : null;
-  const { said, bar } = didOf(st.session, b);
+  const { said, row } = didOf(st.session, b);
   const next = compactedNext(d), fig = tokensOf(d) ? said : (d.reason === 'budget' || d.tight) && Number(d.budget) > 0 ? figures({ used: Number(d.promptTokens) || 0, of: Number(d.budget) }) : '';
-  const line = html`<step glyph="≡" tone="muted" text=${`${compactedLine(d)}${fig ? ` (${fig})` : ''}${d.tight && next ? `. ${next}` : ''}`}/>${bar}`;
+  const line = html`<step glyph="≡" tone="muted" text=${`${compactedLine(d)}${fig ? ` (${fig})` : ''}${d.tight && next ? `. ${next}` : ''}`}/>${row}`;
   const has = !!(sum && sum.text) && MUTED();
   const more = [d.messages > 0 && !isUndone(d) && MUTED() ? W.summarisedNote : '', d.tight ? '' : next].filter(Boolean).join(' ');
   if (!has && !from) return line;

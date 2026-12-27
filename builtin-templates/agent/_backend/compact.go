@@ -261,7 +261,47 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 	case force:
 		detail["reason"] = compactAsked
 	}
-	size := sizeNow(run, cfg, live, jobs, carry, total, saved)
+	// what the next prompt comes to without this, as the provider counts it
+	// (compact_measure.go), and what its messages cost
+	hidden := map[int64]bool{}
+	for _, m := range mask {
+		hidden[m.ID] = true
+	}
+	meter, _ := e.db.measured(run.ID, carry)
+	whole := func(m *Message) *Message { // as it was sent until now
+		if hidden[m.ID] {
+			c := *m
+			c.Masked = false
+			return &c
+		}
+		return m
+	}
+	size := float64(total)
+	if meter.known {
+		was := make([]*Message, len(live))
+		for i, m := range live {
+			was[i] = whole(m)
+		}
+		size = float64(meter.size(was, jobs, carry))
+	}
+	// left is that size once live[:cut] is folded into summary and the rest masked
+	left := func(cut int, summary string) int {
+		n := size
+		for i, m := range live {
+			switch w := whole(m); {
+			case i < cut && w.Masked && w.Role == "tool":
+				n -= float64(sentTokens(w, jobs))
+			case i < cut:
+				n -= meter.cost(w, carry)
+			case hidden[m.ID]:
+				n -= meter.cost(w, carry) - float64(sentTokens(m, jobs))
+			}
+		}
+		if cut > 0 {
+			n += float64(estimateTokens(summary) - estimateTokens(run.Summary))
+		}
+		return max(int(math.Round(n)), 1)
+	}
 	// write commits what this compaction did (after: what the prompt comes
 	// to now); the turn goes on with the run as it now is (its summary, the
 	// pending note).
@@ -291,7 +331,7 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 	}
 	if !force && !idle && total-saved <= low*maskEnough/100 {
 		if len(mask) > 0 {
-			write(size.less(saved), nil)
+			write(left(0, ""), nil)
 		}
 		return compactDone{}
 	}
@@ -321,7 +361,7 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 	}
 	if cut <= 0 {
 		if len(mask) > 0 {
-			write(size.less(saved), nil)
+			write(left(0, ""), nil)
 		}
 		return compactDone{}
 	}
@@ -344,7 +384,7 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 			return compactDone{skip: idleSkipFailed, folded: folded, err: serr}
 		}
 		if len(mask) > 0 {
-			write(size.less(saved), nil)
+			write(left(0, ""), nil)
 		}
 		return compactDone{}
 	}
@@ -357,8 +397,7 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 	if sumKey != "" {
 		detail["summaryTrace"] = sumKey
 	}
-	after := size.less(saved + folded + estimateTokens(run.Summary) - estimateTokens(summary))
-	write(after, func(t *DB) error {
+	write(left(len(prefix), summary), func(t *DB) error {
 		prior, note := t.summaryNow(run.ID)
 		if err := t.markCompacted(ids); err != nil {
 			return err
@@ -627,34 +666,6 @@ func (d *DB) addSummaryRow(runID int64, text string, uptoSeq, n int, prior any, 
 	_, err = d.q.Exec(`INSERT INTO summaries_fts(text, run_id, sum_id) VALUES (?, ?, ?)`, text, runID, id)
 	return id, err
 }
-
-// contextSize is a prompt's size by the measure compaction judges it with
-// (promptSize), and how much of a token estimated it makes: where the
-// provider counted fewer than the estimate, what is cut counts less too.
-type contextSize struct {
-	total int
-	scale float64
-}
-
-// sizeNow is the size of run's prompt before a compaction: total, as
-// contextNow said it; saved is what the masks just set on live hide.
-func sizeNow(run *Run, cfg Config, live []*Message, jobs map[string]int, carry replayCarry, total, saved int) contextSize {
-	est := estimateTokens(cfg.System) + estimateTokens(run.Summary) + saved
-	for _, m := range live {
-		est += sentTokens(m, jobs) + replayTokens(m, carry)
-	}
-	if run.LastPromptTokens > promptStale && !ownLimit(run) {
-		est -= sinceLast(live, carry) // (the count is the last call's: it has none of what came since)
-	}
-	z := contextSize{total: total, scale: 1}
-	if est > total && est > 0 {
-		z.scale = float64(total) / float64(est)
-	}
-	return z
-}
-
-// less is the size with n estimated tokens gone.
-func (z contextSize) less(n int) int { return max(z.total-int(float64(n)*z.scale), 0) }
 
 // foldText is the transcript stage 2 folds, for the summarizer: requests by
 // reference only (they are pinned verbatim), the model's calls with their

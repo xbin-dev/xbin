@@ -73,7 +73,7 @@ export const IMPLEMENTS = {
   'chat.notice': 'native/rows.js — itemTpl: a step of the work, opened to its words',
   'chat.notice.automation': 'native/rows.js — askTpl (labels: model/fold.js)',
   'chat.compaction': 'native/talk.js — a separator over the first turn; native/rows.js compactionTpl (rules.compactionWords once opened)',
-  'chat.compaction.undo': 'native/compacted.js — didOf, under the line: a notice with the figures and Undo (Session.undoCompaction)',
+  'chat.compaction.undo': 'native/compacted.js — didOf, a line under the compaction\'s: the figures and Undo (Session.undoCompaction)',
   'chat.breadcrumbs': 'native/nav.js — a subagent opened from the list or a link has its parents under it on the stack (parents()); native/chat.js chatRouteScreen draws them as last seen; the subtitle',
   'chat.activity': 'native/rows.js — stepsTpl: the live line, by what it is at (model/step-words.js nowWords)',
   'chat.reconnecting': 'native/head.js — stateLine: under the title',
