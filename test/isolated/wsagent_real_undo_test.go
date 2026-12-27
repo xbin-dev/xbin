@@ -30,7 +30,13 @@ type compactView struct {
 		Kind   string
 		Detail string // JSON
 	}
-	Messages []struct{ Compacted, Masked bool }
+	Messages []struct {
+		Seq               int
+		Role, Name        string
+		Content           string
+		ToolCalls         json.RawMessage
+		Compacted, Masked bool
+	}
 }
 
 func (c *wsConv) compactView() compactView {
@@ -50,6 +56,22 @@ func (v compactView) counted() int {
 		}
 	}
 	return n
+}
+
+// calls is what the provider counted call by call, and how long each message
+// is: what a figure that is off is explained with.
+func (v compactView) calls() string {
+	var b strings.Builder
+	for _, s := range v.Steps {
+		var d struct{ PromptTokens, CompletionTokens, ReasoningTokens, AfterTokens, Messages, SummaryTokens int }
+		if json.Unmarshal([]byte(s.Detail), &d) == nil && (s.Kind == "llm_call" || strings.HasPrefix(s.Kind, "compaction")) {
+			fmt.Fprintf(&b, "%s %+v\n", s.Kind, d)
+		}
+	}
+	for _, m := range v.Messages {
+		fmt.Fprintf(&b, "message %d %s %s: %d + %d characters, folded %v\n", m.Seq, m.Role, m.Name, len(m.Content), len(m.ToolCalls), m.Compacted)
+	}
+	return b.String()
 }
 
 func (v compactView) folded() int {
@@ -82,6 +104,7 @@ func TestWsRealModelUndo(t *testing.T) {
 		c.tell("Is the Calendar running, and what does its log say?")
 		c.tell("Which invoices are overdue?")
 		before := c.compactView().counted()
+		t.Logf("before the summary:\n%s", c.compactView().calls())
 		c.e.d.Must(t, "POST", wsAPI+"/runs/"+c.run+"/compact", map[string]any{}, 200, c.fr)
 		v := c.compactView()
 		var said struct{ PromptTokens, AfterTokens int }
@@ -93,6 +116,7 @@ func TestWsRealModelUndo(t *testing.T) {
 		foldedThen := v.folded()
 		short := c.tell("Thanks. In one word: are you ready?")
 		counted := c.compactView()
+		t.Logf("after it:\n%s", counted.calls())
 		off := func(said, counted int) float64 {
 			return math.Abs(float64(said-counted)) / math.Max(float64(counted), 1)
 		}
