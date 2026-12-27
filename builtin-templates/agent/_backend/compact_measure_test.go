@@ -61,7 +61,9 @@ func measuredRun(t *testing.T, drops, opaque bool) (*Agent, *fakeLLM, int64) {
 		rep.Msg = wireMsg{Role: "assistant", Content: "Answer. " + strings.Repeat("The totals of March agree with the bank's export. ", 24)}
 		return rep, nil
 	})
-	id := newRun(t, ag, Config{TokenBudget: 400000}, "look at the ledger")
+	// (its instructions are the transcript's first row, folded with the rest and sent on all the same: a real run's
+	// line promised 4 700 tokens that were never freed)
+	id := newRun(t, ag, Config{TokenBudget: 400000, System: strings.Repeat("You keep the books of a small shop, and say where a figure is from. ", 280)}, "look at the ledger")
 	waitStatus(t, db, id, statusIdle)
 	return ag, f, id
 }
@@ -156,7 +158,7 @@ func TestCompactionMidTurnSaysWhatTheProviderCounts(t *testing.T) {
 					Msg: wireMsg{Role: "assistant", ToolCalls: []toolCall{tc(fmt.Sprintf("long%d", k), "memory_get", `{"key":"ref"}`), tc(fmt.Sprintf("more%d", k), "memory_get", `{"key":"ref"}`)}}}, nil
 			}}}, f.rules...)
 			f.mu.Unlock()
-			if _, err := db.q.Exec(`UPDATE runs SET config=json_set(config, '$.tokenBudget', 24000) WHERE id=?`, id); err != nil {
+			if _, err := db.q.Exec(`UPDATE runs SET config=json_set(config, '$.tokenBudget', 29000) WHERE id=?`, id); err != nil {
 				t.Fatal(err)
 			}
 			send(t, ag, id, "the long job")
@@ -175,7 +177,12 @@ func TestCompactionMidTurnSaysWhatTheProviderCounts(t *testing.T) {
 			if len(said) == 0 {
 				t.Fatal("no compaction in the turn")
 			}
+			corrected := 0
 			for id, x := range said {
+				if len(x) == 1 {
+					continue // said exactly: nothing to correct, so not sent again
+				}
+				corrected++
 				if len(x) != 2 {
 					t.Fatalf("step %d was sent %d time(s): %v", id, len(x), x)
 				}
@@ -184,6 +191,9 @@ func TestCompactionMidTurnSaysWhatTheProviderCounts(t *testing.T) {
 				if off > 0.10 {
 					t.Errorf("step %d said %d, the provider counted %d", id, x[0], x[1])
 				}
+			}
+			if corrected == 0 {
+				t.Fatalf("no figure was corrected by the call after it: %v", said)
 			}
 		})
 	}

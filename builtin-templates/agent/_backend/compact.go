@@ -289,6 +289,7 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 		n := size
 		for i, m := range live {
 			switch w := whole(m); {
+			case m.Role == "system": // the instructions' row: they are built anew for every call (assembleContext)
 			case i < cut && w.Masked && w.Role == "tool":
 				n -= float64(sentTokens(w, jobs))
 			case i < cut:
@@ -354,7 +355,9 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 	cut := foldCut(live, jobs, force, keep, carry)
 	folded := 0
 	for _, m := range live[:max(cut, 0)] {
-		folded += sentTokens(m, jobs) + replayTokens(m, carry)
+		if m.Role != "system" { // (sent all the same)
+			folded += sentTokens(m, jobs) + replayTokens(m, carry)
+		}
 	}
 	if idle && folded < idleFoldFloor {
 		return compactDone{skip: idleSkipSmall, folded: folded}

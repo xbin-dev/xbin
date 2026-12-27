@@ -8621,3 +8621,18 @@ here: cut from the old end, never reword.
   - A series is somebody's text: hunks are counted off by their headers, and a header that promises more lines than it has hides no file after it.
   Rejected: PR tools in the conversation itself (it keeps out of code, and the text is another tile's), an agent that comments or merges (a tile agent
   does, in the tile, where its person reviews), delegating `/code/prs/summary` (the map says it).
+- **D432 A compaction says what it came to, and is taken back by its flags, newest first (2026-12-27).** The owner: "on the compaction message show a line
+  'N tokens -> M tokens' and in that line also an 'undo' button which allows the user to explictitly resume the previous un-compacted conversation".
+  - A compaction rewrites no message, so an undo clears the flags its step names (`foldedIds`, `maskedIds`), and puts back the summary kept beside its own
+    (`summaries.prior`) and the one-time note: the next request is, byte for byte, what it would have been, with what was said since after it.
+  - Only the newest that stands can be undone, since its summary merged the one before; undone, the one before is the newest. The server says which
+    and whether it fits (the view's `undo`): over its budget, or the model's window, the conversation would be folded again before its next call.
+  - `POST /runs/{id}/compact {"undo": step}` is a row of the run's inbox, taken when no turn runs and before one begins. Its reason is `idle`, so an older
+    backend does nothing with it. The idle rule takes an undo for a judgement: it stays undone until something is added and the conversation rests again.
+  - The figures are the provider's. A message's cost is read from how the run's own counts grew between turns (`compact_measure.go`), and the first call
+    after it puts the counted figure on the line. The token estimate was 20 to 66% off: some providers leave earlier reasoning out of their count, and the
+    instructions' row, folded with the rest, is sent on all the same (it no longer counts toward an idle compaction being worth its call, D317).
+  - The undone summary leaves `recall`'s index and "Show the summary"; its row stays, for the trace of the calls it was in.
+  Rejected: a copy of the conversation from before (it loses what was said since), deleting the summary (the trace names it), a confirmation (Summarise
+  now reverses it), one ratio over the estimate (wrong where reasoning isn't counted), a boxed notice in the app (the heaviest thing on the screen for
+  the quietest).

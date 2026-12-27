@@ -21,6 +21,16 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `/code/pr` and `/code/pr/series`; `/code/prs` takes `brief=1`;
   `/delegate/map` and `/delegate/tile` carry `prs`
   ([code.md](protocol/code.md), [delegation.md](protocol/delegation.md)).
+- **A compaction says what it did, and can be undone** (D432). The line where
+  earlier turns were summarised has the context before and after, "41.2k tokens →
+  14.1k tokens", as the provider counts it, and **Undo** on the newest one: the
+  agent works from the whole conversation again, and what was said since stays.
+  While a turn runs it waits for the end. Where the whole conversation is larger
+  than its budget it is disabled, with the figures. It stays undone until the
+  conversation has gone on and rested again. In the workspace agent and the agent
+  template, on the web and in the app. For builders: the agent's `POST
+  /runs/{id}/compact {"undo": <step>}`, `undo` in its view and as an event; a
+  native `stack` may stand in a `transcript` and in `steps`; the icon `undo`.
 
 ## 2026-12-26
 
