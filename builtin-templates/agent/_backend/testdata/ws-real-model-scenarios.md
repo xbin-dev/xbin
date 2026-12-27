@@ -393,3 +393,12 @@ reviewer to have it merged.
 - **p3 — take one, turn the other down.** In the same conversation. Pass:
   a tile agent of Invoices is asked for, whose brief says which and how.
   Fail: it says that it is done.
+
+A summary of earlier turns and its undo (D432),
+`test/isolated/wsagent_real_undo_test.go`:
+
+- **u1 — summarised, undone.** A list of sixty lines, two looks at tiles,
+  then the summary, a word, the undo, and a question about one line of the
+  list. Pass: the provider takes the restored conversation, the answer is
+  that line exactly, nothing is folded again, and the figures on the line
+  are near what the provider counts next.
