@@ -134,6 +134,30 @@ test('the provider\'s own figure, once it is known: the held step says it, with 
   assert.deepEqual([C.tokensOf(before.detail).text, C.tokensOf(after.detail).text, s.views.get(1).steps.length, reads], ['41.2k tokens → 14.1k tokens', '41.2k tokens → 13.9k tokens', 1, 0]);
 });
 
+test('a second press on a line not drawn again yet asks nothing: the event first, the answer first, queued', async () => {
+  // (whatever came last, the button the person pressed is still on the screen: the call is made again before any redraw)
+  const undone = { type: 'undo', run: 1, data: { undo: null } };
+  for (const [name, answer, event, order] of [['the event, then the answer', { ok: 'true', undone: 'true' }, undone, 'event'], ['the answer, then the event', { ok: 'true', undone: 'true' }, undone, 'answer'],
+    ['queued, the event first', { status: 202, ok: 'true', queued: 'true' }, { type: 'undo', run: 1, data: { undo: { step: 7, ok: true, tokens: 1, queued: true } } }, 'event'],
+    ['queued, the answer first', { status: 202, ok: 'true', queued: 'true' }, null, 'answer']]) {
+    let s;
+    const x = sessionOf({ 1: view(8, 4) }, () => { if (order === 'event') s.apply(event); return answer; });
+    s = x.s;
+    await s.select(1);
+    await s.undoCompaction(1, 7);
+    await s.undoCompaction(1, 7);
+    if (order === 'answer' && event) s.apply(event);
+    await s.undoCompaction(1, 7);
+    assert.deepEqual(x.posts, [{ undo: 7 }], name);
+  }
+  // nor what the view doesn't offer: another step, one that doesn't fit
+  const { s, posts } = sessionOf({ 1: view(8, 4, { undo: { step: 7, ok: false, why: 'x', tokens: 9 } }) });
+  await s.select(1);
+  await s.undoCompaction(1, 7);
+  await s.undoCompaction(1, 5);
+  assert.deepEqual(posts, []);
+});
+
 test('refused, or queued: the line says it', async () => {
   const views = { 1: view(8, 4) };
   let a = { status: 409, error: 'Earlier turns were summarised again since. Undo that first.', code: 'newer' };
