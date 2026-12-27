@@ -55,6 +55,7 @@ export const NOT_SCRIPTS = {
   'native-shots': 'draws screenshots to look at; it asserts nothing',
   'native-shots-chat': 'its scenes of a conversation, and what hack/agent-template-native-turns.test.mjs opens',
   'native-shots-files': 'its scenes of files, documents, tools and sandboxes',
+  'compacted-seeds': 'a conversation in each state of a compaction\'s line, for compacted, native-shots-ws and hack/agent-template-compacted.test.mjs',
   'native-shots-auto': 'its scenes of agents, automations and the settings',
   'native-projects-shots': 'draws Projects to look at; it asserts nothing',
   'sandboxes-seed': 'a manager with sandboxes of every state, for native-shots-files and native-tile',

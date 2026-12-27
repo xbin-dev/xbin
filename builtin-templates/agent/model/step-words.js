@@ -137,7 +137,7 @@ export function stepWords(b) {
   const d = b.detail || {}, t = one(d.text);
   switch (b.kind) {
     case 'yield': return d.untilJob ? 'Waited for a job' : `Waited ${spanWords(d.seconds)}`;
-    case 'compaction': return d.messages ? `Summarised ${d.messages} earlier message${d.messages === 1 ? '' : 's'}` : 'Made room in its context';
+    case 'compaction': return d.undone ? `Undid the summary of ${d.messages} message${d.messages === 1 ? '' : 's'}` : d.messages ? `Summarised ${d.messages} earlier message${d.messages === 1 ? '' : 's'}` : 'Made room in its context';
     case 'state_changed': return `Changed: ${one(d.summary)}`;
     case 'cancel': return `Stopped${d.reason ? `: ${one(d.reason)}` : ''}`;
     case 'finish': return 'Finished';

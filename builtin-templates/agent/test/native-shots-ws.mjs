@@ -2,7 +2,7 @@
 // by the reference renderer (as native-shots.mjs draws the template's): the
 // seeds of the web page's own fake backend, a turn at work, one done.
 //
-//   PLAYWRIGHT_DIR=~/lcad-wasm node test/native-shots-ws.mjs --out <dir> [--texts default,large] [--size WxH]
+//   PLAYWRIGHT_DIR=~/lcad-wasm node test/native-shots-ws.mjs --out <dir> [--only name] [--texts default,large] [--size WxH]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process';
 const here = dirname(fileURLToPath(import.meta.url)), ROOT = resolve(here, '../../..');
 const { run, talking, seedOf, app } = await import(join(ROOT, 'hack/agent-template-ws-run.mjs'));
 const { msg, call } = await import('./ws-stub.mjs');
+const { SCENES: COMPACTED } = await import('./compacted-seeds.mjs');
 const argv = process.argv.slice(2), opt = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
 const OUT = resolve(opt('--out', 'ws-shots')), size = opt('--size', '390x844'), wide = Number(size.split('x')[0]) >= 700;
 
@@ -38,11 +39,12 @@ const SCENES = {
   done: [seedOf({ cards: { 1: none }, views: { 1: turn(false) } }), []],
   live: [seedOf({ cards: { 1: none }, views: { 1: { ...turn(true), run: { id: 1, status: 'running' } } } }), []],
   empty: [seedOf(), []],
+  ...Object.fromEntries(Object.entries(COMPACTED).map(([k, v]) => [`compacted-${k}`, [seedOf({ cards: { 1: none }, views: { 1: v() } }), []]])), // a compaction's line in each of its states
   open: [seedOf({ cards: { 1: none }, views: { 1: turn(false) } }), [{ event: { k: { t: 'steps' }, type: 'toggle', payload: { open: true } } }]],
 };
 const trees = join(OUT, 'trees');
 mkdirSync(trees, { recursive: true });
-for (const [name, [seed, steps]] of Object.entries(SCENES)) {
+for (const [name, [seed, steps]] of Object.entries(SCENES).filter(([n]) => n.startsWith(opt('--only', '')))) {
   const r = await run(seed, [...steps, { wait: 200 }], { caps: app(wide ? 'regular' : 'compact') });
   writeFileSync(join(trees, `ws-${name}.json`), JSON.stringify({ v: 1, root: r.tree.root }));
 }

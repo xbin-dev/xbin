@@ -29,6 +29,8 @@ import { copyAnswer, copyText } from './chat-copy.js'; // a message's Copy as Ma
 import { docStepTpl } from './doc-cards.js'; // a document the agent wrote (D201)
 import { givenWords, givenTitle } from './model/given.js'; // the session files a subagent was given (D358)
 import { loadImage, imageNow } from './page-media.js'; // the pictures a call showed (D398)
+import { didView, COMPACTED_CSS } from './compacted-line.js'; // what a compaction did to the context, and its undo
+import { undoKey } from './model/compacted.js';
 import { ctx as page } from './web-ext.js';
 
 const SKIN = `
@@ -55,7 +57,7 @@ const SKIN = `
 {
   const style = document.createElement('style');
   style.dataset.of = 'chat-kit';
-  style.textContent = chatCssText + SKIN;
+  style.textContent = chatCssText + SKIN + COMPACTED_CSS;
   document.head.append(style);
 }
 
@@ -104,7 +106,6 @@ function lineOf(kb) {
   const say = (icon, text, more = {}) => ({ k: kb.k, v: kb.v, kind: 'notice', icon, text: d.more ? `${text}\n${d.more}` : text, ...(d.more ? { fold: true, title: text } : {}), ...more });
   switch (kb.step) {
     case 'error': n = say('warning', d.error || d.text || '', { tone: 'bad' }); break;
-    case 'compaction': n = say('compact', compactionWords(d)); break;
     case 'yield': n = say('pause', `slept ${d.seconds ?? ''}s`); break;
     case 'finish': n = d.result ? say('check', d.result, { md: true }) : say('check', 'finished'); break;
     case 'state_changed': n = say('info', `state changed${d.summary ? ': ' + d.summary : ''}`); break;
@@ -119,6 +120,9 @@ function lineOf(kb) {
   lines.set(kb, n);
   return n;
 }
+
+// a compaction's: why it ran, what the context came to and, on the newest, Undo (compacted-line.js)
+const compactionLine = (b) => html`<div class="bxc-notice bxc-line cmp-line" data-compaction=${String(b.id).replace(/^s/, '')}><bx-icon class="bxc-ng" name="compact"></bx-icon><div class="cmp-l"><span>${compactionWords(b.detail)}</span> ${didView(page.app.session, b.run, String(b.id).replace(/^s/, ''), b.detail || {})}</div></div>`;
 
 // ---- the ChatCtx -----------------------------------------------------------------------------
 
@@ -156,7 +160,7 @@ export function kitCtx(ui) {
     isOpen: (b, slot, dflt) => ui.isOpen(slotKey(b, slot), !!dflt),
     setOpen: (b, slot, open, dflt) => { if (ui.isOpen(slotKey(b, slot), !!dflt) !== !!open) ui.toggle(slotKey(b, slot), !!dflt); },
     // (…or the host's state for the block moved: a file's picture arrived, a subagent could not be read)
-    rev: (b) => (b.kind === 'user' && b.files && b.files.length && ui.file ? rev + ':' + b.files.map((f) => { const st = ui.file(b.ref, f); return `${st.linked ? 1 : 0}${st.thumb || ''}`; }).join()
+    rev: (b) => (b.step === 'compaction' && b.$src ? `${rev}:${undoKey(page.app.session, b.$src.run)}` : b.kind === 'user' && b.files && b.files.length && ui.file ? rev + ':' + b.files.map((f) => { const st = ui.file(b.ref, f); return `${st.linked ? 1 : 0}${st.thumb || ''}`; }).join()
       : b.kind === 'agent' ? `${rev}:${ui.readError && b.ref ? ui.readError(b.ref) : ''}:${ui.approveNote && b.ref ? ui.approveNote(b.ref) : ''}` : b.workflow ? `${rev}:${page.app.session.flows.rev}` : rev),
     state: (b) => { let bag = bags.get(b.k); if (!bag) { if (bags.size > 40) bags.delete(bags.keys().next().value); bags.set(b.k, (bag = {})); } return bag; },
     copy: (text) => copyText(text), // (a tile's frame has no clipboard of its own: the embedding page writes it)
@@ -204,6 +208,7 @@ export function kitCtx(ui) {
       if (!b) return null;
       const x = depth ? ui.ext?.block(b, ui, depth) : null;
       if (x) return x;
+      if (kb.step === 'compaction') return compactionLine(b);
       if (kb.kind === 'step') return kb.step === 'render' && kb.detail && kb.detail.doc ? docStepTpl(b, ui.act || {}) : noticeView(lineOf(kb), c);
       if (kb.kind === 'agent') {
         const note = kb.ref && ui.approveNote ? ui.approveNote(kb.ref) : '';

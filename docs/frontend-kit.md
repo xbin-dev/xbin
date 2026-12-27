@@ -1164,7 +1164,7 @@ same:
 `network` `ok` `org` `paperclip` `pause` `pencil` `people` `person`
 `photo` `pin` `play` `plug` `plus` `popout` `power` `question` `refresh`
 `restore` `save` `search` `send` `server` `settings` `shield` `signal`
-`split` `tag` `terminal` `thought` `tiling` `trash` `unlock` `upload` `vm` `wait`
+`split` `tag` `terminal` `thought` `tiling` `trash` `undo` `unlock` `upload` `vm` `wait`
 `warning` `window` `xmark`, and the aliases `attach` `back` `building`
 `channel` `close` `collapse` `danger` `edit` `expand` `external` `forward`
 `gear` `gpu` `hourglass` `image` `laptop` `logs` `more` `package` `phone`

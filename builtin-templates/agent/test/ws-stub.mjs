@@ -104,6 +104,17 @@ export function WS_STUB(seed) {
     return { ...rest, messages: msgs, steps, hasOlder: older, nextBefore: msgs.length ? msgs[0].seq : 0, compacted: v.messages.filter((m) => m.compacted).length,
       ...(keep ? { summaries: summaries.filter((x) => steps.some((st) => st.id === x.step)) } : {}) };
   };
+  window.__undo = (run, step) => {
+    const v = S.views[run], st = v.steps.find((s) => s.id === step), d = JSON.parse(st.detail);
+    d.undone = { at: st.created + 60, step: step + 1, promptTokens: d.afterTokens, afterTokens: d.promptTokens };
+    v.steps = v.steps.map((s) => (s === st ? { ...st, detail: JSON.stringify(d) } : s)).concat({ id: step + 1, runId: run, kind: 'compaction_undo', detail: JSON.stringify({ step }), created: Math.floor(Date.now() / 1000) });
+    v.messages = v.messages.map((m) => ({ ...m, compacted: false, masked: false }));
+    v.summaries = (v.summaries || []).filter((x) => x.step !== step);
+    v.undo = null;
+    window.__push({ type: 'step', run, data: v.steps[v.steps.length - 1] });
+    window.__push({ type: 'undo', run, data: { undo: null } });
+    window.__push({ type: 'resync', run });
+  };
   const routes = [
     // (stateFails: what the first reads of /ws/state meet while the backend starts — [{status, error, hold?} | {offline:
     // true}], in turn; `hold` (ms): xbind holds the read that long first, as it does while it builds and starts the
@@ -191,7 +202,19 @@ export function WS_STUB(seed) {
     }],
     ['POST', /\/runs\/(\d+)\/interrupt$/, () => json({ ok: 'true' })],
     // /compact (D316): done, or queued while a turn runs (compactAnswer: what it answers)
-    ['POST', /\/runs\/(\d+)\/compact$/, () => json(S.compactAnswer || { ok: 'true' }, (S.compactAnswer && S.compactAnswer.status) || 200)],
+    // {undo: <step>}: that compaction taken back as the backend does — its rows whole, its step saying so, then an undo
+    // and a resync event (undoAnswer: what it answers instead)
+    ['POST', /\/runs\/(\d+)\/compact$/, (m, o) => {
+      const step = JSON.parse((o && o.body) || '{}').undo, run = +m[1];
+      if (!step) return json(S.compactAnswer || { ok: 'true' }, (S.compactAnswer && S.compactAnswer.status) || 200);
+      if (S.undoAnswer) {
+        const v = S.views[run];
+        if (S.undoAnswer.queued) { v.undo = { ...v.undo, queued: true }; window.__push({ type: 'undo', run, data: { undo: v.undo } }); }
+        return json(S.undoAnswer, S.undoAnswer.status || (S.undoAnswer.queued ? 202 : 200));
+      }
+      window.__undo(run, step);
+      return json({ ok: 'true', undone: 'true' });
+    }],
     ['GET', /\/api\/xbin\/agents\/connection\?session=([^&]+)(?:&whatIf=([^&]+))?$/, (m) => {
       if (!S.full) return json({ error: 'not here' }, 403);
       if (!m[2]) return json(S.full);

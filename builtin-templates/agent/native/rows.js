@@ -22,6 +22,7 @@ import { titleOf, detailOf, stepWords, nowWords, doneWords, spanWords, went, isL
 import { argsShown } from '../model/tool-heads.js';
 import { answerOf, spentBy, busy } from '../model/fold.js';
 import { compactionWords } from '../model/rules.js';
+import { didOf } from './compacted.js';
 import { givenWords } from '../model/given.js';
 import { splitQuote } from '../model/quote.js';
 import { PREVIEW } from '../model/shown.js';
@@ -198,6 +199,7 @@ function itemTpl(x, o) {
         <text style="caption" tone="muted">${b.text.split('\n')[0].replace(/^\[|\]$/g, '')}</text>${open ? html`<markdown source=${clip(body, CUT * 8)}/>` : nothing}</toolcard>`;
     }
     case 'step': {
+      if (b.kind === 'compaction') return compactionTpl(b, b.detail || {});
       const w = stepWords(b);
       return html`<toolcard style="line" title=${w} icon=${stepIcon(b, w)} family="note" state="ok" muted=${on(o.muted)}/>`;
     }
@@ -311,6 +313,12 @@ export function madeTpl(r, o = {}) {
     ${repeat(live, (x) => x.id, ({ b }) => html`<toolcard title=${`Live page on ${b.detail.name || b.detail.sandbox}:${b.detail.port}`} icon="globe" family="live" state="ok" @open=${() => o.openLive && o.openLive(run(b), b.detail, false)}/>`)}`;
 }
 
+// a compaction: its line opens to why; under it what the context came to and, on the newest, Undo (native/compacted.js)
+function compactionTpl(b, d) {
+  const open = isOpen(b.id, false), { said, bar } = didOf(ctx.app.session, b);
+  return html`<toolcard style="line" title=${stepWords(b)} icon="archive" family="notice" state="ok" open=${open} @toggle=${setOpen(b.id)}><text style="footnote" tone="muted">${compactionWords(d)}</text></toolcard>${said ? html`<text style="footnote" tone="muted">${said}</text>` : nothing}${bar}`;
+}
+
 /** lineTpl(b): a journal line that stands by itself. */
 export function lineTpl(b, o = {}) {
   const d = b.detail || {};
@@ -320,8 +328,7 @@ export function lineTpl(b, o = {}) {
   }
   if (b.kind === 'off') return html`<notice tone="warn" text=${d.text || ''}/>`;
   if (b.kind === 'compaction') {
-    const open = isOpen(b.id, false);
-    return html`<toolcard style="line" title=${stepWords(b)} icon="archive" family="notice" state="ok" open=${open} @toggle=${setOpen(b.id)}><text style="footnote" tone="muted">${compactionWords(d)}</text></toolcard>`;
+    return compactionTpl(b, d);
   }
   if (b.kind === 'older') return html`<toolcard style="line" title=${d.text} icon="arrow-up" family="notice" state="ok" @open=${guard(() => ctx.app.session.loadOlder(b.run))}/>`;
   if (d.more) {

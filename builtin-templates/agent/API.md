@@ -918,7 +918,7 @@ background tab doesn't keep a partition running.
 | `DELETE /runs/{id}/grants/{cap}` | — | the owner takes a grant back before it expires → `{revoked}` (false when none was in force); **404** for an unknown `cap` |
 | `POST /runs/{id}/interrupt` | — | stop the turn in flight (never an error); the run goes idle, its subagents are cancelled, and messages still queued come back as `{returned:[{text, files}]}` |
 | `POST /runs/{id}/resume` | — | drive the run again |
-| `POST /runs/{id}/compact` | — | force a compaction now — both stages, see **The task and compaction** (answers when it is done) |
+| `POST /runs/{id}/compact` | — | force a compaction now — both stages, see **The task and compaction** (answers when it is done). With `{"undo": <step id>}` it takes that compaction back: **Undoing a compaction** |
 | `GET /runs/{id}/asks` | — | the run's task ledger (D133): `{asks: [{id, runId, msgId, seq, source, who, text, at, live}]}`, oldest first — every request it was given, verbatim. Read-only: nothing writes it but delivery. `source` is `human`, `parent`, `schedule`, `trigger`, `channel` or `learn`; `live` is false once the message was compacted out of the model's window (it is then pinned in the prompt) |
 | `POST /runs/{id}/learn` | — | distill the run into a saved skill (the /learn flow) |
 | `PUT /runs/{id}/memory` | `{key, value}` | set a memory block (one of the agent's notes) |
@@ -1054,6 +1054,7 @@ The stream is Server-Sent Events, `data:` a JSON `{type, run, root, seq, data}`:
 | `message` | a message added or rewritten (a settled tool result); upsert by `id` |
 | `step` | a journal step |
 | `inbox` | `{queued}` — the run's undelivered messages |
+| `undo` | `{undo}` — which of the run's compactions can be undone now, as the view says it (`null`: none; **Undoing a compaction**) |
 | `link` | a subagent link changed (spawned, phase, settled, delivered) |
 | `workflow` | `{run, view}`: a workflow as it stands (**Workflows**). At most two a second for each, its last state always; to a client that connects, the present one of each that works |
 | `thinking` · `text` · `tool` | a model call in flight: the ACCUMULATED reasoning, answer text, or `{index, id, name, args}` of a tool call being written |
@@ -1165,7 +1166,9 @@ conversation. Without it every page is byte for byte what it was. A
 compaction that happens while a page is open is said by its `step` event
 (`kind: "compaction"`, its detail's `messages`); the stream carries no
 `message` events for the rows it compacted, so such a reader reads the
-pages it holds again on that step (`model/session.js` does).
+pages it holds again on that step (`model/session.js` does). One undone has no
+entry in `summaries`, and its rows are sent as any other; a `resync` says so
+to an open page (**Undoing a compaction**).
 
 ### Thumbnails
 
@@ -2678,7 +2681,11 @@ with what a child does differently after each:
 The journal's `compaction` step says what happened, why and with what
 (D332): `{messages?, summaryTokens?, masked?, savedTokens?, budget,
 budgetFrom, promptTokens, seq, reason, window, windowFrom?, overheadTokens,
-tight?, idleMs?}` — `seq` the newest message it saw; `reason` `"budget"`
+tight?, idleMs?, afterTokens, summaryId?, undone?}` — `promptTokens` the
+prompt's size before it and `afterTokens` after it, by the same measure (the
+provider's count of the last call, less what was cut and with the new summary,
+as estimated); `summaryId` its summary; `undone` below; `seq` the newest
+message it saw; `reason` `"budget"`
 (the prompt passed the budget), `"asked"` (a person's `/compact` or the
 Compact button: `POST /runs/{id}/compact`) or `"idle"` (with `idleMs`, how
 long the conversation had been idle: below); `budget` 0 while the window
@@ -2692,7 +2699,51 @@ prompt's fixed part; `tight: true` when the budget leaves no room beyond it
 messages, and the next comes within a turn or two) — the page says why and
 what to do. A step written before D332 has no `reason`, `window`,
 `windowFrom`, `overheadTokens` or `tight` (an idle one has `reason` and
-`idleMs`): readers do without.
+`idleMs`), and an older one no `afterTokens`: readers do without. Both pages
+and both native views show the two sizes on the line of a compaction that
+folded turns: "41.2k tokens → 14.1k tokens" (`model/compacted.js`).
+
+**Undoing a compaction.** `POST /runs/{id}/compact {"undo": <step id>}` puts
+the conversation back as it was sent before that compaction: the messages it
+folded count again, the results it cut to stubs are whole, the summary is the
+one before it (or none), and the one-time note after it is gone. What was
+written since stays after it. The next prompt is, byte for byte, what it would
+have been without the compaction. Only the newest compaction that folded turns
+and stands can be undone, since its summary merged the one before; then that
+one is the newest. The view says which, as `undo`, absent when there is none
+and for who may only read:
+
+```json
+{"step": 812, "ok": true, "tokens": 42300, "limit": 985000}
+{"step": 812, "ok": false, "tokens": 86200, "limit": 60000,
+ "why": "The whole conversation would be 86.2k tokens, and its context budget is 60k."}
+```
+
+`tokens` is what the prompt would come to, `limit` what it may (the budget, or
+the model's window where that is less; absent while neither is known). Over it
+the next turn would fold the conversation again at once, so it is `ok: false`
+with the reason, and the call is refused. `queued: true`: it was asked for and
+waits. An `undo` event says it again whenever it may have changed: a
+compaction, an undo, a turn's end, the model's window read.
+
+The call is a row in the run's inbox, taken by its engine when no turn runs
+and before one begins: **200** `{undone: "true"}` once it is done; **202**
+`{queued: "true"}` while a turn runs, which it follows; **409** `{error, code}`
+when a newer compaction stands on it (`newer`), it was undone (`undone`), it
+doesn't fit (`size`) or its step doesn't hold what it takes (`old`: from before
+steps named the messages they folded); **404** for no such step. A second call
+for the same step waits with the first. One that waited and can't be done any
+more is said in the conversation as a note. In workspace mode only the person
+may (403 for their agent, another tile and xbind).
+
+The compaction's step then holds `undone: {at, step, promptTokens,
+afterTokens}`, the sizes the other way, and the undo is a step of its own, kind
+`compaction_undo` (`{step, seq, promptTokens, afterTokens, messages,
+masked?}`), which no page draws; then a `resync` event has every open page read
+its messages again. The undone summary is found by nothing: not `recall`, a
+later summary or the view's `summaries`. It stays undone: the rule for a pause
+(below) leaves the conversation as it is until something is added and it rests
+again.
 
 **After a pause** (D317). A provider keeps its prompt cache for minutes, so
 the first call after a long pause sends the whole context again, at full
@@ -5747,7 +5798,10 @@ The compaction's line has, where it folded turns, "Your agent now works
 from a summary of the dimmed turns above." as its tip, and offers **Show the summary**:
 the step's summary (`summaries`) as markdown under the line, never as a
 message. A compaction while the page is open reads its held pages again on
-the step's event, so the rows it compacted are dimmed where they are. The
+the step's event, so the rows it compacted are dimmed where they are. Beside
+its words the line has what the context came to and, on the newest that can be
+undone, **Undo** (`compacted-line.js`; **Undoing a compaction**), disabled with
+the reason as its tip where the whole conversation doesn't fit. The
 native view (below) does the same where the app draws a quieter row
 (vocabulary D324, `muted`); in an older app it leaves the option off and
 shows what it always did.
@@ -5805,7 +5859,7 @@ in a filled composer). The run's rows are `model/session.js` and
 | what waits, where the input is (D302) | `<request id kind dock more busy>` right before the composer, in an app with `request` rev 2: the first of `waits()` (xbind's id, oldest first), how many more wait there, whether the turn runs. **The app** docks it above the composer — compact, Review… (its own sheet) and Not now (a quiet line; declines nothing), quiet while the turn runs — and the composer's placeholder is "Or ask for something else…" meanwhile; its card in the transcript carries `docked` and the app draws it as a quiet line with no Review… of its own. Not while paused; an older app keeps the full card in the transcript alone |
 | a tile agent | `<session id tile>` — xbind's session id: the app draws its status and last line from xbind's session directory, and Open goes to the app's agent screen |
 | the composer | `composer` rev 2: the "About …" context chip (`context`; not connected: a warn chip whose tap opens the scope panel), quick replies (`replies`: the waiting question's choices, "Go ahead" / "Change the plan" — the agent's suggestions: a tap fills the composer, it never sends; xbin D241), a state's note |
-| the turns a compaction summarised (D322, D324) | kept, as on the page (`createStore({summarised})`, where the app has `message`, `thinking`, `toolcard` and `card` rev 2): each row of them `muted` — the person's words, the agent's, its thinking, a call, a card decided there — and a question asked there and never answered a quiet `card` with its choices as words and "Not answered before these turns were summarised." (nothing to tap; an answered one says what was answered). What waits keeps the tail, in full. The compaction's line is a `step` with the page's sentence and its figures and, under it, a `toolcard` **Show the summary** (Hide the summary while open) holding what the page says in the line's tip and the summary as `markdown`. An older app: the rows not kept, the line as before |
+| the turns a compaction summarised (D322, D324) | kept, as on the page (`createStore({summarised})`, where the app has `message`, `thinking`, `toolcard` and `card` rev 2): each row of them `muted` — the person's words, the agent's, its thinking, a call, a card decided there — and a question asked there and never answered a quiet `card` with its choices as words and "Not answered before these turns were summarised." (nothing to tap; an answered one says what was answered). What waits keeps the tail, in full. The compaction's line is a `step` with the page's sentence and its figures — on the one that can be undone these are a `notice` with **Undo** under it, and why not where it can't (`native/compacted.js`; an app without a button in a notice: the figures) — and, under it, a `toolcard` **Show the summary** (Hide the summary while open) holding what the page says in the line's tip and the summary as `markdown`. An older app: the rows not kept, the line as before |
 | the live marks (D313, D324) | `live` on a `card` where the page's frame carries one (`ws/place.js` `liveOf`): `needs` on what waits for the person (a brief before its start, a request the view draws itself, a redirect or "can't" that waits), `agent` on a tile agent starting or at work before it has a session; a research subagent's `toolcard` at work wears `agent` too (the kit's sub-agent card). A request and a session the app draws wear the app's own marks, from xbind's reading |
 | the tile agents at work (D313, D324) | first in the composer's own row, whatever the scroll — "1 needs you", else "2 working" (`ws/words.js` `agentsSaid`; VoiceOver hears both), nothing when none is active — opening a sheet: a `card` a tile agent with its mark, the tile, the coding agent, the status with its running time, the last line, Open (Answer when it waits: `xbin:open-session {session, tile}`) and **Show in conversation**: the sheet closes and the transcript scrolls to the agent's card (`scrollTo` its key, `agent-<id>`), the earlier messages read up to it first when it is on an earlier page |
 | a tile agent the agent ended (D321) | its card is the view's own — "ended by your agent at 14:02", Open — because xbind's session directory, which the app draws a `session` from, says only "finished" |
@@ -6167,6 +6221,7 @@ it stands on the kit too, and a module cannot ask first: on an older xbind
 | `model/` | What it holds |
 |---|---|
 | `app.js` | `createApp()`: the model in one object — where you are (`sel`, `page`), who you are (`me`), the class for new asks (`classes`, `classId`, `pickClass`; `toolset` is its lane), what needs you, the halt switch, the composer's attachments and sending — wired to the one live stream; views subscribe with `app.on(event, fn)` |
+| `compacted.js` | what a compaction did to the context in figures, and its undo (**Undoing a compaction**): `tokensOf(detail)`, `isUndone(detail)`, `undoOf(session, run, step, detail)` (what its line offers), `undoKey` (when a drawn line is stale). Drawn by `compacted-line.js` on both pages and `native/compacted.js` in the app; asked for with `Session.undoCompaction(run, step)` |
 | `session.js` | the open conversation: its views, the model calls in flight, `shown()` (what the chat draws), `blocks(id)` (a held run folded through its cache); a long one held as a run of pages — `loadOlder()`, `keep(lo, hi, canDetach)` (let go of what lies far from the blocks drawn), `loadNewer()`, `latest()`, `follow(atBottom)`; with the option `compacted` (D322) compacted messages are shown ones too, flagged (`compacted=1` on every page read, counted where a page is, `summarised` on their blocks, the held pages read again on a compaction's step — off by default, on for the workspace agent's page alone); `failed` (`Failures`: a card's child whose read failed — `loadChild` and `loadTail` wait before reading it again; `ui.readError(id)` says why, `ui.act.retryRead(id)` is the card's Retry) |
 | `fold.js`, `tool-heads.js` | a run's view → chat blocks (with a `FoldCache`, only the blocks whose message, result, step, link or subagent changed are rebuilt; the rest come back as the same objects); a tool call's headline, family and state |
 | `conv-list.js`, `conv-groups.js` | the conversation list: paging, search, pins, read state, live updates, the filters and what each holds (`view`, `tally`), a change of several rows shown at once and taken back (`change`); date groups |

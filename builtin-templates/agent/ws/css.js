@@ -165,15 +165,14 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .bxc-row.wsp-sum :is(button, .bxc-host[data-live]) { --bx-text: var(--wsp-text); --bx-muted: var(--wsp-muted); }
 .bxc-row.wsp-sum .bxc-host[data-live] { color: var(--wsp-text); }
 /* the line where it happened, and the summary the agent works from folded behind it */
-.wsp-compacted .wsp-cl { flex: 1; min-width: 0; white-space: normal; }
 .wsp-compacted > .bxc-ng { align-self: flex-start; margin-top: 2px; }
-.bx .wsp-compacted .wsp-sumb { padding: 0 2px; min-height: 0; border: 0; font: inherit; letter-spacing: inherit; color: var(--bx-accent); }
+.bx .wsp-compacted .wsp-sumb { padding: 0; min-height: 0; border: 0; font: inherit; letter-spacing: inherit; color: var(--bx-accent); }
 /* the budget's figures (D332), each its own element */
 .wsp-fig { display: inline-block; border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 0 6px; white-space: nowrap;
   font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); font-variant-numeric: tabular-nums; }
 .wsp-from { margin: 0 0 4px; color: var(--bx-muted); }
 .wsp-summary { white-space: normal; color: var(--bx-text); font: var(--bx-font-ui); letter-spacing: var(--bx-tracking-ui);
-  border-left: 2px solid var(--bx-border); padding: 2px 0 2px 12px; margin: 4px 0 0; }
+  border-left: 2px solid var(--bx-border); padding: 2px 0 2px 12px; margin: 4px 0 0; flex: 1 0 100%; box-sizing: border-box; min-width: 0; }
 
 /* the composer */
 .wsp-compose { border-top: 1px solid var(--bx-border); padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; background: var(--bx-panel); }
