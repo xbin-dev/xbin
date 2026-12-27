@@ -408,6 +408,9 @@ start)
     --listen "127.0.0.1:$port" --external-url "$url" ${extra[@]+"${extra[@]}"} \
     >"$dir/xbind.log" 2>&1 </dev/null &
   echo $! >"$dir/xbind.pid"
+  # whatever ends this start before it is up (a wait that runs out, set -e) ends what it started: one left
+  # behind held the port, and the next start on it failed
+  trap 'say "the start did not finish — stopping"; stop' EXIT
   wait_for 30 "xbind" curl -fsS -o /dev/null "$url/healthz"
   # The tests' account: an admin (the tests read the counter and end their
   # sessions with it, and make invites), with a random password that
@@ -519,6 +522,7 @@ print(json.dumps(c))' >"$dir/agent-config.json"
       { say "the workspace agent's Main session could not be made — stopping"; stop; exit 1; }
     say "the workspace agent is up for e2e (xbin/wsagent, model fake/fake-chat)"
   fi
+  trap - EXIT
   say "up: $url (workspace $ws, log $dir/xbind.log); env in $dir/env"
   ;;
 stop)
