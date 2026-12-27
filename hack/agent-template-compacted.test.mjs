@@ -141,33 +141,47 @@ test('refused, or queued: the line says it', async () => {
 const none = { requests: [], agents: [], briefs: [], plan: [], refusals: [] };
 const ws = (name, steps = [], o) => run(seedOf({ cards: { 1: none }, views: { 1: TALK[name]() }, ...(TALK[name].seed || {}) }), steps, o);
 const BTN = { t: 'button', p: { label: 'Undo' } };
-const lineOf = (r) => { const t = find(r.tree, { t: 'transcript' }), i = t.c.findIndex((n) => n.t === 'step' && /summar/.test(n.p.text)); return t.c.slice(i, i + 3); };
 
-test('the workspace agent\'s native view: the figures and Undo under the line; a tap undoes it; not now, with why; queued', async () => {
+// under(tree): the compaction's words, then the line under them: its figures, its button, and the words under that
+const under = (r) => {
+  const t = find(r.tree, { t: 'transcript' }), i = t.c.findIndex((n) => /summar/i.test(n.p.text || n.p.title || '') && ['step', 'toolcard'].includes(n.t)), row = t.c[i + 1], next = t.c[i + 2];
+  return { said: t.c[i].p.text || t.c[i].p.title, row: row.t, axis: row.p.axis, line: (row.c || []).map((n) => [n.t, n.p.text || n.p.label]), btn: all(row, BTN)[0] || null, words: next && next.t === 'text' ? next.p.text : '' };
+};
+
+test('the workspace agent\'s native view: the figures and Undo in one line under the words; a tap undoes it; not now, with why; queued', async () => {
   const r = await ws('idle', [{ snapshot: 'before' }, { tap: BTN }, { wait: 200 }]);
-  const [line, bar] = lineOf({ tree: r.snapshots.before });
-  assert.equal(line.p.text, 'Earlier turns were summarised after 9 hours without activity');
-  assert.deepEqual([bar.t, bar.p.text, bar.p.tone, all(bar, BTN)[0].p.icon], ['notice', '41.2k tokens → 14.1k tokens', 'muted', 'undo']);
+  const at = under({ tree: r.snapshots.before });
+  assert.deepEqual([at.said, at.row, at.axis, at.line, at.words], ['Earlier turns were summarised after 9 hours without activity', 'stack', 'h', [['text', '41.2k tokens → 14.1k tokens'], ['button', 'Undo']], '']);
+  assert.deepEqual([at.btn.p.icon, at.btn.p.size, at.btn.p.style, !!at.btn.p.disabled], ['undo', 's', 'plain', false]);
   assert.deepEqual(JSON.parse(sent(r, 'POST', /\/runs\/1\/compact$/)[0].body), { undo: 5 });
-  const after = lineOf(r);
-  assert.equal(after[0].p.text, 'The summary of earlier turns was undone (14.1k tokens → 41.2k tokens)');
-  assert.equal(find(r.tree, BTN), null);
+  const after = under(r);
+  assert.deepEqual([after.said, after.line], ['The summary of earlier turns was undone', [['text', '14.1k tokens → 41.2k tokens']]], 'the figures where they were');
   assert.equal(all(r.tree.root, { p: { muted: true } }).length, 0, 'nothing dimmed');
   assert.ok(all(r.snapshots.before.root, { p: { muted: true } }).length > 0);
+  assert.equal(all(r.snapshots.before.root, { t: 'notice' }).length, 0, 'no box');
 
-  const not = lineOf(await ws('cannot'));
-  assert.equal(not[0].p.text, 'Earlier turns were summarised when the conversation reached its context budget');
-  assert.deepEqual([not[1].p.title, not[1].p.text], ['85.1k tokens → 14.1k tokens', 'The whole conversation would be 86.2k tokens, and its context budget is 60k.']);
-  assert.equal(all(not[1], BTN)[0].p.disabled, true);
+  const not = under(await ws('cannot'));
+  assert.deepEqual([not.said, not.line[0][1], not.btn.p.disabled, not.words], ['Earlier turns were summarised when the conversation reached its context budget', '85.1k tokens → 14.1k tokens', true,
+    'The whole conversation would be 86.2k tokens, and its context budget is 60k.']);
 
-  const q = await ws('queued');
-  assert.equal(lineOf(q)[0].p.text, 'Earlier turns were summarised after 9 hours without activity (41.2k tokens → 14.1k tokens, will be undone when the turn ends)');
-  assert.equal(find(q.tree, BTN), null);
+  const q = under(await ws('queued'));
+  assert.deepEqual([q.line, q.words], [[['text', '41.2k tokens → 14.1k tokens']], 'Will be undone when the turn ends']);
 });
 
-test('an older app has the line with its figures, and nothing it can\'t draw', async () => {
+test('one that can\'t be undone has its figures in the same place; an old step says what it said', async () => {
+  const v = TALK.idle(), t = v.steps[0].created, d = JSON.parse(v.steps[0].detail);
+  v.steps.push({ ...v.steps[0], id: 9, created: t + 1, detail: JSON.stringify({ ...d, promptTokens: 30000, afterTokens: 12000 }) });
+  v.undo = { step: 9, ok: true, tokens: 31000 };
+  const r = await run(seedOf({ cards: { 1: none }, views: { 1: v } }));
+  const lines = all(r.tree.root, { t: 'stack', in: { t: 'transcript' } }).map((s) => s.c.map((n) => n.p.text || n.p.label));
+  assert.deepEqual(lines, [['41.2k tokens → 14.1k tokens'], ['30k tokens → 12k tokens', 'Undo']]);
+  const old = await ws('old');
+  assert.ok(find(old.tree, { t: 'step', p: { text: 'Earlier turns were summarised when the conversation reached its context budget (985k / 985k)' } }) && !find(old.tree, { t: 'stack', in: { t: 'transcript' } }));
+});
+
+test('an app whose buttons have no small size has the figures in the line, and nothing it can\'t draw', async () => {
   const caps = JSON.parse(JSON.stringify(BEFORE));
-  caps.prims.notice = 1;
+  caps.prims.button = 2;
   const r = await ws('idle', [], { caps });
   assert.ok(find(r.tree, { t: 'step', p: { text: 'Earlier turns were summarised after 9 hours without activity (41.2k tokens → 14.1k tokens)' } }));
   assert.equal(find(r.tree, BTN), null);
@@ -188,9 +202,9 @@ test('the template\'s native view: the same under its line, one that stands alon
   const LINE = { t: 'toolcard', p: { title: 'Summarised 4 earlier messages' } };
   const r = await chat(TALK.asked(), [{ snapshot: 'at' }, { tap: BTN }, { wait: 60 }]);
   assert.ok(find(r.snapshots.at, LINE), 'its line');
-  assert.equal(all(r.snapshots.at.root, { t: 'notice' }).find((n) => all(n, BTN).length).p.text, '41.2k tokens → 14.1k tokens');
+  assert.deepEqual(under({ tree: r.snapshots.at }).line, [['text', '41.2k tokens → 14.1k tokens'], ['button', 'Undo']]);
   assert.deepEqual(sent(r, 'POST', /\/runs\/1\/compact$/).map((c) => JSON.parse(c.body)), [{ undo: 5 }]);
-  assert.ok(find(r.tree, { t: 'text', p: { text: '41.2k tokens → 14.1k tokens, will be undone when the turn ends' } }) && !find(r.tree, BTN), 'queued');
+  assert.deepEqual([under(r).line, under(r).words], [[['text', '41.2k tokens → 14.1k tokens']], 'Will be undone when the turn ends'], 'queued');
 
   const mid = TALK.asked(), at = mid.messages[4].created;
   mid.messages.push({ id: 20, seq: 20, runId: 1, role: 'assistant', content: '', created: at + 2, toolCalls: [{ id: 'z', type: 'function', function: { name: 'recall', arguments: '{"query":"late"}' } }] },

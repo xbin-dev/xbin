@@ -1,0 +1,19 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Late orders","style":"scroll"},"c":[
+  {"k":"r.0","t":"transcript","p":{"follow":true},"c":[
+    {"k":"r.0.0","t":"message","p":{"role":"user","text":"Which orders are late?"}},
+    {"k":"r.0.1","t":"steps","p":{"title":"Worked for 2 min","detail":"3 steps","open":true},"e":["toggle"],"c":[
+      {"k":"r.0.1.0","t":"toolcard","p":{"style":"line","title":"Read the orders","state":"ok"}},
+      {"k":"r.0.1.1","t":"toolcard","p":{"style":"line","title":"Summarised 4 earlier messages","icon":"archive","state":"ok"}},
+      {"k":"r.0.1.2","t":"stack","p":{"axis":"h","gap":"s","align":"center"},"c":[
+        {"k":"r.0.1.2.0","t":"text","p":{"style":"footnote","tone":"muted","text":"85.1k tokens → 14.1k tokens"}},
+        {"k":"r.0.1.2.1","t":"button","p":{"icon":"undo","size":"s","style":"plain","disabled":true,"label":"Undo"},"e":["tap"]}
+      ]}
+    ]},
+    {"k":"r.0.2","t":"message","p":{"role":"assistant","text":"Three are."}},
+    {"k":"r.0.3","t":"step","p":{"glyph":"≡","tone":"muted","text":"Earlier turns were summarised because you asked"}},
+    {"k":"r.0.4","t":"stack","p":{"axis":"h","gap":"s","align":"center"},"c":[
+      {"k":"r.0.4.0","t":"text","p":{"style":"footnote","tone":"muted","text":"41.2k tokens → 14.1k tokens"}},
+      {"k":"r.0.4.1","t":"button","p":{"icon":"undo","size":"s","style":"plain","disabled":false,"label":"Undo"},"e":["tap"]}
+    ]}
+  ]}
+]}}

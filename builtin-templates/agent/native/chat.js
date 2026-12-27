@@ -127,8 +127,8 @@ function stepTpl(b) {
   const [glyph, tone, text] = STEP[b.kind] || ['•', 'muted', (x) => x.text || ''];
   if (b.kind === 'older') return olderTpl(b);
   if (b.kind === 'compaction') {
-    const { said, bar } = didOf(ctx.app.session, b);
-    return html`<step glyph=${glyph} tone=${tone} text=${`${text(d)}${said ? ` (${said})` : ''}`}/>${bar}`;
+    const { said, row } = didOf(ctx.app.session, b);
+    return html`<step glyph=${glyph} tone=${tone} text=${`${text(d)}${said ? ` (${said})` : ''}`}/>${row}`;
   }
   const run = b.run || ctx.app.sel; // a subagent's step, shown in its parent: the file (the page) is its run's
   if (b.kind === 'render' && d.path && d.doc) return docCardTpl(run, d);
