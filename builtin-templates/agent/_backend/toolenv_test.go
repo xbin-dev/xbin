@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -124,9 +127,45 @@ func localExecOf(t *testing.T, ag *Agent, root int64, job int) *localExec {
 	return x
 }
 
-// groupGone: no process is left in process group pgid.
+// groupGone: no process of group pgid lives. One that is dead and not yet
+// collected is gone: whoever adopted it (the user's systemd, which reads
+// every mount anew as any test makes one) took more than five seconds to.
 func groupGone(pgid int) bool {
-	return errors.Is(syscall.Kill(-pgid, 0), syscall.ESRCH)
+	if errors.Is(syscall.Kill(-pgid, 0), syscall.ESRCH) {
+		return true
+	}
+	stats, _ := filepath.Glob("/proc/[0-9]*/stat")
+	for _, f := range stats {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		// pid (name) state ppid pgrp …: a name may hold anything
+		rest := strings.Fields(string(raw[bytes.LastIndexByte(raw, ')')+1:]))
+		if len(rest) > 2 && rest[2] == strconv.Itoa(pgid) && rest[0] != "Z" && rest[0] != "X" {
+			return false
+		}
+	}
+	return len(stats) > 0 // (no /proc: only the kernel's word counts)
+}
+
+// A dead process nobody has collected yet leaves its group gone; a living
+// one doesn't.
+func TestGroupGoneCountsTheLiving(t *testing.T) {
+	c := exec.Command("sleep", "300")
+	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if groupGone(c.Process.Pid) {
+		t.Error("a living process's group is gone")
+	}
+	_ = c.Process.Kill()
+	waitFor(t, "the dead process's group to be gone", func() bool { return groupGone(c.Process.Pid) }) // (it is ours, uncollected)
+	if err := syscall.Kill(-c.Process.Pid, 0); err != nil {
+		t.Errorf("it was collected already, so this showed nothing: %v", err)
+	}
+	_ = c.Wait()
 }
 
 // Outside tile mode the local side can't be reached: no environment, no
