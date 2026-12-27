@@ -101,7 +101,7 @@ func wsStandingPRs(tile string, prs []wsTilePR, open int) string {
 	if open > len(prs) {
 		fmt.Fprintf(&b, " (the newest %d are named)", len(prs))
 	}
-	b.WriteString(". Research reads what one says and changes (the tile, and its number in the question). A tile agent in the tile acts on one, so its brief says the way: " +
+	b.WriteString(". Your person sees them under PRs in the tile's window. Research reads what one says and changes (the tile, and its number in the question). A tile agent in the tile acts on one, so its brief says the way: " +
 		"to apply #N, `bx code pr fetch N | git am --3way`, check, then `bx code pr close N --merged -m \"…\"`; to turn it down, `bx code pr close N --rejected -m \"why\"`.\n")
 	var rows []string
 	for _, p := range prs {
