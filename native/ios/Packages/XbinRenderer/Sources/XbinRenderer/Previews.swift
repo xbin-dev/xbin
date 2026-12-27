@@ -56,6 +56,7 @@ public struct XbinFixturePreview: View {
 #Preview("chat-people-old-app") { XbinFixturePreview("chat-people-old-app") }
 #Preview("chat-tools") { XbinFixturePreview("chat-tools") }
 #Preview("chat-transcript") { XbinFixturePreview("chat-transcript") }
+#Preview("transcript-line") { XbinFixturePreview("transcript-line") }
 #Preview("composer-controls") { XbinFixturePreview("composer-controls") }
 #Preview("controls") { XbinFixturePreview("controls") }
 #Preview("diff-pages") { XbinFixturePreview("diff-pages") }
