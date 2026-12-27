@@ -23,6 +23,7 @@ const FAMILY = {
   finish: 'done', ask_user: 'ask', state_changed: 'note', notify_user: 'notify',
   // the coding sandbox (D115): commands, its files, moving files in and out
   bash: 'box', bash_output: 'box', bash_kill: 'box', jobs: 'box', read: 'box', write: 'box', edit: 'box', ls: 'box', glob: 'box', grep: 'box',
+  pr_list: 'box', pr_read: 'box', // a research subagent's: the pull requests open to its tile (D431)
   sandbox_upload: 'box', sandbox_download: 'box', sandbox_copy: 'box', sandbox_info: 'box', sandbox_create: 'box',
   browser_check: 'box', // a page in a headless Chromium in the sandbox (D136)
 };
@@ -161,6 +162,8 @@ function boxReading(name, a) {
     case 'edit': return `Edit ${a.path || 'a file'}: ${one(a.old_string, 28) || '…'} → ${one(a.new_string, 28) || '∅'}${a.replace_all ? ' (all)' : ''}`;
     case 'ls': return `List ${a.path || 'the working directory'}`;
     case 'glob': return `Find ${a.pattern || '?'}${a.path ? ` in ${a.path}` : ''}`;
+    case 'pr_list': return a.state && a.state !== 'open' ? `List ${a.state} pull requests` : 'List the open pull requests';
+    case 'pr_read': return `Read pull request #${String(a.n ?? '?').replace(/^#/, '')}${a.file ? `: ${a.file}` : a.part ? `: its ${a.part}` : ''}`;
     case 'grep': return `Search /${one(a.pattern, 50)}/${a.glob ? ` in ${a.glob}` : ''}${a.path ? ` under ${a.path}` : ''}`;
     case 'sandbox_upload': return `Upload ${a.file || 'a file'} → ${a.path || 'the working directory'}`;
     case 'sandbox_download': return `Download ${a.path || 'a file'}${a.name ? ` as ${a.name}` : ''}`;

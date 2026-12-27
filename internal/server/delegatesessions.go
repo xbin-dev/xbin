@@ -430,6 +430,18 @@ func (s *Server) apiDelegateMap(w http.ResponseWriter, r *http.Request) {
 		tiles = append(tiles, row)
 		s.taint(p, c.Path) // its name and title are its org's data
 	}
+	if src, ok := s.ChangeSets.(TileStandingSource); ok {
+		paths := make([]string, len(tiles))
+		for i, row := range tiles {
+			paths[i] = row["tile"].(string)
+		}
+		open := src.OpenPRs(paths)
+		for _, row := range tiles {
+			if n := open[row["tile"].(string)]; n > 0 {
+				row["prs"] = n // pull requests open to it (GET /delegate/tile names them)
+			}
+		}
+	}
 	out := map[string]any{"user": p.UserID, "tiles": tiles, "leftOut": map[string]int{"hiddenByYou": hiddenByYou, "blocked": blocked}}
 	if s.AgentWorld != nil {
 		// a screen's tiles as a line of this conversation's sees them (changeset_screen.go): the others a count (D362)

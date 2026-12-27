@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
@@ -220,7 +221,41 @@ func (b *Broker) prSave(m *prMeta) error {
 	if err != nil {
 		return err
 	}
+	defer b.prOpen.forget(m.Target) // its count of open PRs (OpenPRs)
 	return prWriteFile(filepath.Join(dir, "meta.json"), data)
+}
+
+// prCounts keeps how many PRs are open per tile (OpenPRs).
+type prCounts struct {
+	mu   sync.Mutex
+	open map[string]int
+	gen  uint64 // moves with every write: a count read while one was made isn't kept
+}
+
+func (c *prCounts) get(tile string) (n int, known bool, gen uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n, known = c.open[tile]
+	return n, known, c.gen
+}
+
+func (c *prCounts) put(tile string, n int, gen uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if gen != c.gen {
+		return
+	}
+	if c.open == nil {
+		c.open = map[string]int{}
+	}
+	c.open[tile] = n
+}
+
+func (c *prCounts) forget(tile string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.gen++
+	delete(c.open, tile)
 }
 
 // prList reads every PR meta under one target dir, newest first.
@@ -437,8 +472,9 @@ func (b *Broker) fileBuiltinPR(id string, p auth.Principal, prop *builtins.Propo
 	return m, nil
 }
 
-// GET /code/prs?target=<path>[&state=open|merged|rejected|withdrawn] — a
-// target's PRs; or ?from=1 — the caller's own outgoing PRs across targets;
+// GET /code/prs?target=<path>[&state=open|merged|rejected|withdrawn][&brief=1]
+// — a target's PRs (brief: without their text and thread, a count of its
+// comments instead); or ?from=1 — the caller's own outgoing PRs across targets;
 // admins with neither param get everything.
 func (b *Broker) apiPRList(w http.ResponseWriter, r *http.Request) {
 	p := auth.PrincipalOf(r)
@@ -466,7 +502,22 @@ func (b *Broker) apiPRList(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		list := filter(b.prList(target))
+		for i, m := range list {
+			list[i] = b.prForAgent(p, m)
+		}
+		if r.URL.Query().Get("brief") != "" {
+			rows := make([]prBriefRow, len(list))
+			for i, m := range list {
+				rows[i] = prBrief(m)
+			}
+			server.WriteJSON(w, http.StatusOK, map[string]any{"target": target, "prs": rows})
+			return
+		}
 		server.WriteJSON(w, http.StatusOK, map[string]any{"target": target, "prs": list})
+		return
+	}
+	if p.Agent != "" { // a person's agent reads one tile's at a time: the gate judged that tile
+		server.WriteError(w, http.StatusBadRequest, "need ?target=<component>")
 		return
 	}
 
@@ -536,7 +587,7 @@ func (b *Broker) prByQuery(w http.ResponseWriter, r *http.Request) (*prMeta, boo
 // GET /code/pr?target=<path>&n=<n> — full meta + review thread.
 func (b *Broker) apiPRGet(w http.ResponseWriter, r *http.Request) {
 	if m, ok := b.prByQuery(w, r); ok {
-		server.WriteJSON(w, http.StatusOK, m)
+		server.WriteJSON(w, http.StatusOK, b.prForAgent(auth.PrincipalOf(r), m))
 	}
 }
 

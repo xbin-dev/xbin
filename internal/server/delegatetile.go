@@ -27,6 +27,8 @@ package server
 //     /cron/jobs is never delegated): they are said where the person's
 //     own terminal on the tile lists them — terminal level, the gate of
 //     GET /logs, whose lines tell of the same runs;
+//   - the pull requests open to it: GET /code/prs?target=, in short, the tile
+//     one came from named only where the conversation can see it;
 //   - its coding-agent sessions: the person's GET /term/sessions?compact=1.
 //
 // TestTileStandingIsUnionOfReads holds it to that, for every agent level.
@@ -70,6 +72,9 @@ type TileStandingSource interface {
 	// adminRead: this agent's GET /bindings and GET /grants would answer
 	// (the admin-read class: optedIn).
 	TileStanding(person auth.Principal, tile string, adminRead bool) TileStanding
+	// OpenPRs is how many pull requests are open on each of tiles that has
+	// any (GET /delegate/map's rows).
+	OpenPRs(tiles []string) map[string]int
 }
 
 // TileStanding is what the broker answers of a tile for its person.
@@ -97,6 +102,24 @@ type TileStanding struct {
 	// Import is an imported tile's source and version, and for its write
 	// audience how its updates stand (delegateimports.go); nil for any other.
 	Import *StandingImport `json:"import,omitempty"`
+	// PRs: the pull requests open to the tile, newest first — the first few
+	// of PRsOpen (GET /code/prs?target=, D431).
+	PRs     []StandingPR `json:"prs,omitempty"`
+	PRsOpen int          `json:"prsOpen,omitempty"`
+}
+
+// StandingPR is one pull request open to a tile. Title is its author's
+// words. From is the tile it came from ("": a person filed it), or
+// AnotherTile.
+type StandingPR struct {
+	N        int    `json:"n"`
+	Title    string `json:"title"`
+	From     string `json:"from,omitempty"`
+	By       string `json:"by,omitempty"`   // the person driving, when attributed
+	Kind     string `json:"kind,omitempty"` // "builtin-update": xbin's own proposal
+	Comments int    `json:"comments,omitempty"`
+	Created  string `json:"created"`
+	Updated  string `json:"updated"`
 }
 
 // StandingReport is a tile's own status line.
@@ -252,6 +275,10 @@ func (s *Server) apiDelegateTile(w http.ResponseWriter, r *http.Request) {
 		if len(st.Alerts) > 0 {
 			out["alerts"] = st.Alerts
 		}
+		if st.PRsOpen > 0 {
+			s.standingPRRefs(p, st.PRs)
+			out["prs"], out["prsOpen"] = st.PRs, st.PRsOpen
+		}
 		if st.Import != nil {
 			out["import"] = st.Import // an imported tile: its source and version, and how its updates stand (delegateimports.go, D291)
 		}
@@ -260,8 +287,9 @@ func (s *Server) apiDelegateTile(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, out)
 }
 
-// anotherTile stands for a bound provider the conversation can't see.
-const anotherTile = "another tile"
+// AnotherTile stands for a tile the conversation can't see: a bound
+// provider, the tile a pull request came from.
+const AnotherTile = "another tile"
 
 // standingRefs holds the providers the slots are bound to as a listing
 // holds its rows: a tile the conversation may see is named, and its orgs
@@ -277,8 +305,17 @@ func (s *Server) standingRefs(p auth.Principal, slots []StandingSlot) {
 			// delegateHides: outside the conversation's scope, or its orgs'
 			// rules keep the agent out — else shown, and tainting
 			if s.tileHidden(p, prov) || s.delegateHides(p, prov) {
-				slots[i].Bound[k] = anotherTile
+				slots[i].Bound[k] = AnotherTile
 			}
+		}
+	}
+}
+
+// standingPRRefs does the same for the tiles the pull requests came from.
+func (s *Server) standingPRRefs(p auth.Principal, prs []StandingPR) {
+	for i := range prs {
+		if from := prs[i].From; from != "" && (s.tileHidden(p, from) || s.delegateHides(p, from)) {
+			prs[i].From = AnotherTile
 		}
 	}
 }

@@ -74,7 +74,10 @@ type wsTileView struct {
 	} `json:"log"`
 	// Import: where an imported tile's code comes from and how it is
 	// updated (D291; nil for any other tile, and from an xbind before).
-	Import   *wsTileImport `json:"import"`
+	Import *wsTileImport `json:"import"`
+	// PRs: the pull requests open to it, the newest of PRsOpen (D431).
+	PRs      []wsTilePR `json:"prs"`
+	PRsOpen  int        `json:"prsOpen"`
 	Sessions []struct {
 		ID       string `json:"id"`
 		By       string `json:"by"`

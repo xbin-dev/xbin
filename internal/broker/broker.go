@@ -123,7 +123,8 @@ type Broker struct {
 
 	// prsMu serializes cross-tile PR store mutations (numbering + meta
 	// rewrites, prs.go).
-	prsMu sync.Mutex
+	prsMu  sync.Mutex
+	prOpen prCounts // how many are open per tile (prs.go)
 
 	// pendingSeen is the last-published pending-grant key set (RefreshPending).
 	pendingSeen map[string]bool

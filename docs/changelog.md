@@ -10,6 +10,18 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-27
+
+- **The workspace agent sees the pull requests open to your tiles** (D431). Its
+  map says how many a tile has, and where a tile stands names them. Its research
+  sub-agents read one: what it says, its commits and files, the diff whole or a
+  file at a time, the review thread. Ask it "what is proposed to Invoices, and is
+  it sound?". It only reads: to have one applied or turned down it briefs a tile
+  agent in that tile. For builders: a delegate may `GET /code/prs?target=`,
+  `/code/pr` and `/code/pr/series`; `/code/prs` takes `brief=1`;
+  `/delegate/map` and `/delegate/tile` carry `prs`
+  ([code.md](protocol/code.md), [delegation.md](protocol/delegation.md)).
+
 ## 2026-12-26
 
 - **The agent template in the app is an app of its own** (D424 to D428). An

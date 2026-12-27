@@ -87,6 +87,7 @@ var wsKidMay = map[string]int{
 	"subagent_wait": kidLooks, "subagent_status": kidLooks, "subagent_result": kidLooks,
 
 	"read": kidResearch, "ls": kidResearch, "glob": kidResearch, "grep": kidResearch,
+	"pr_list": kidResearch, "pr_read": kidResearch, // the tile's pull requests (ws_prs.go)
 }
 
 // wsKidInstead is what a child reads for a tool that isn't its own: what to

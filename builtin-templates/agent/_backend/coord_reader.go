@@ -36,6 +36,24 @@ type codeReader interface {
 	Git(ctx context.Context, args map[string]any) (string, error)
 }
 
+// codeMoreReader is a reader whose kind has tools of its own.
+type codeMoreReader interface {
+	More(ctx context.Context, name string, args map[string]any) (string, error)
+}
+
+// hasMore reports a tool of the kind's own.
+func (k *codeReaderKind) hasMore(name string) bool {
+	if k == nil || k.More == nil {
+		return false
+	}
+	for _, s := range k.More() {
+		if s.Function.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
 // codeCaps is what a kind of reader can do beyond files.
 type codeCaps struct {
 	// Git is the read-only git subcommands it runs, as the tool lists them
@@ -56,7 +74,10 @@ type codeReaderKind struct {
 	// Files are its descriptions of the file tools; only read, ls, glob and
 	// grep are taken from it.
 	Files func() []toolSpec
-	Open  func(ctx context.Context, ag *Agent, run *Run, cfg Config) (codeReader, error)
+	// More are the tools a kind has beside those (a tile's pull requests:
+	// ws_prs.go), run by its reader's More (codeMoreReader); nil: none.
+	More func() []toolSpec
+	Open func(ctx context.Context, ag *Agent, run *Run, cfg Config) (codeReader, error)
 }
 
 // codeReaderKinds is every registered kind, by CodeReadBinding.Kind.
@@ -160,6 +181,9 @@ func codeReadToolSpecs(cfg Config, run *Run) []toolSpec {
 		if len(kind.Caps.Git) > 0 {
 			specs = append(specs, codeGitSpec(kind.Caps.Git))
 		}
+		if kind.More != nil {
+			specs = append(specs, kind.More()...)
+		}
 	}
 	specs = append(specs, wikiToolSpecs(true)...)
 	kept := specs[:0:0]
@@ -178,7 +202,7 @@ func (ag *Agent) runCodeReadTool(ctx context.Context, run *Run, cfg Config, name
 	if kind != nil {
 		what = kind.What
 	}
-	if (!codeReadTools[name] && !wikiToolNames[name]) || (name == "git" && kind != nil && len(kind.Caps.Git) == 0) {
+	if (!codeReadTools[name] && !wikiToolNames[name] && !kind.hasMore(name)) || (name == "git" && kind != nil && len(kind.Caps.Git) == 0) {
 		return "", fmt.Errorf("%s is not available to a research subagent: it reads %s, and changes nothing else", name, what)
 	}
 	if limit := researchTimeoutOf(run); run.Created > 0 && time.Since(time.Unix(ag.db.researchStartedAt(run), 0)) > limit {
@@ -219,6 +243,12 @@ func (ag *Agent) runCodeReadTool(ctx context.Context, run *Run, cfg Config, name
 		out, err = rd.Grep(ctx, args)
 	case "git":
 		out, err = rd.Git(ctx, args)
+	default:
+		more, ok := rd.(codeMoreReader)
+		if !ok {
+			return "", fmt.Errorf("%s isn't a tool of this reader", name)
+		}
+		out, err = more.More(ctx, name, args)
 	}
 	if err != nil {
 		return "", err

@@ -96,9 +96,9 @@ GET /bus/subscriptions	never
 GET /checkpoints/{rest...}	refused
 GET /chrome	refused
 GET /code/file	read	audit	tile:byComponent
-GET /code/pr	refused
-GET /code/pr/series	refused
-GET /code/prs	refused
+GET /code/pr	read	audit	tile:byPRTarget
+GET /code/pr/series	read	audit	tile:byPRTarget
+GET /code/prs	read	audit	tile:byPRTarget
 GET /code/prs/summary	refused
 GET /code/tree	read	audit	tile:byComponent
 GET /components	read

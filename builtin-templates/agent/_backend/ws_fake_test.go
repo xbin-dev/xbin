@@ -55,6 +55,7 @@ type fakeXbin struct {
 	planArgs  map[string]map[string]any // "<set>/<n>": a plan's line as proposed
 	docs      map[string]string
 	code      map[string]map[string]string
+	prs       map[string][]fakePR // the pull requests on a tile, oldest first
 	logs      map[string]string
 	logsErr   map[string]error                           // per tile: xbind's refusal of its log
 	api       map[string]func(body []byte) (int, string) // "METHOD /api/<tile>/path": a tile's API
@@ -446,6 +447,7 @@ func (f *fakeXbin) Map(_ context.Context, sid string) (wsMap, error) {
 		if state, _ := f.blocked(t, h.Scope, h.Model); state == "" {
 			row := *t
 			row.Orgs = orgsOf(t)
+			row.PRs = len(f.openPRs(t.Path))
 			m.Tiles = append(m.Tiles, row)
 			h.Tainted = wsUnion(h.Tainted, row.Orgs) // a row of the map is its org's data
 		}
@@ -565,6 +567,71 @@ func (f *fakeXbin) CodeFile(_ context.Context, sid, tile, file string) (wsCodeTe
 		return wsCodeText{Path: file, Truncated: true}, nil
 	}
 	return wsCodeText{Path: file, Content: c}, nil
+}
+
+// fakePR is a pull request of the fake's (prs, by tile), and its series.
+type fakePR struct {
+	wsPR
+	series string
+}
+
+func (f *fakeXbin) PRs(_ context.Context, sid, tile, state string) ([]wsPR, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, err := f.tile(sid, tile, true); err != nil {
+		return nil, err
+	}
+	f.note("PRs %s %s", tile, state)
+	var out []wsPR
+	for i := len(f.prs[tile]) - 1; i >= 0; i-- { // newest first
+		p := f.prs[tile][i].wsPR
+		if state != "" && p.State != state {
+			continue
+		}
+		p.Comments, p.Message, p.Events = len(p.Events), "", nil // brief=1
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// openPRs are a tile's open ones as its standing names them, newest first.
+func (f *fakeXbin) openPRs(tile string) []wsTilePR {
+	var out []wsTilePR
+	for i := len(f.prs[tile]) - 1; i >= 0; i-- {
+		if p := f.prs[tile][i]; p.State == "open" {
+			out = append(out, wsTilePR{N: p.Number, Title: p.Title, From: p.From.Component, By: p.From.User, Kind: p.Kind,
+				Comments: len(p.Events), Updated: p.Updated.Format(time.RFC3339)})
+		}
+	}
+	return out
+}
+
+func (f *fakeXbin) fakePR(sid, tile string, n int) (fakePR, error) {
+	if _, err := f.tile(sid, tile, true); err != nil {
+		return fakePR{}, err
+	}
+	for _, p := range f.prs[tile] {
+		if p.Number == n {
+			return p, nil
+		}
+	}
+	return fakePR{}, &xbin.DelegateError{Status: 404, Message: "no such pr"}
+}
+
+func (f *fakeXbin) PR(_ context.Context, sid, tile string, n int) (wsPR, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p, err := f.fakePR(sid, tile, n)
+	f.note("PR %s %d", tile, n)
+	return p.wsPR, err
+}
+
+func (f *fakeXbin) PRSeries(_ context.Context, sid, tile string, n int) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p, err := f.fakePR(sid, tile, n)
+	f.note("PRSeries %s %d", tile, n)
+	return p.series, err
 }
 
 // tileOfPath is the tile a call's path names ("" for xbind's own routes).

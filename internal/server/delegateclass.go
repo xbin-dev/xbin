@@ -127,6 +127,11 @@ func byComponent(_ *Server, _ auth.Principal, r *http.Request, _ string) string 
 	return strings.Trim(r.URL.Query().Get("component"), "/")
 }
 
+// byPRTarget: ?target=<tile>, the tile a PR is open to.
+func byPRTarget(_ *Server, _ auth.Principal, r *http.Request, _ string) string {
+	return strings.Trim(r.URL.Query().Get("target"), "/")
+}
+
 // byComponentPath: /components/<tile>.
 func byComponentPath(_ *Server, _ auth.Principal, _ *http.Request, rest string) string {
 	t, _ := strings.CutPrefix(rest, "components/")
@@ -161,7 +166,7 @@ const (
 	neverAnswer     = "a tile agent's permission requests and questions are answered by the person, never by their agent"
 	neverSettings   = "a tile agent's mode and settings decide what it asks its person: they are the person's to change"
 	neverDelete     = "deleting, disabling or offloading is the person's act"
-	neverCode       = "an agent doesn't write code or decide pull requests: it asks a tile agent, whose changes its person reviews"
+	neverCode       = "an agent doesn't write code, nor file, comment on or decide pull requests: it asks a tile agent, whose changes its person reviews"
 	neverAccount    = "passwords, devices, enrolment and sign-in tickets are the person's own"
 	neverIdentity   = "a credential for another identity (a tile's frame, a path ticket, view-as) is never minted for an agent"
 	neverConsent    = "a person's consents, access requests and partition decisions are their own acts"
@@ -297,6 +302,10 @@ var delegateClasses = map[string]delegateRow{
 	// ---- code reads, for the research sub-agent: read on the tile ----
 	"GET /code/tree": dRead().on(byComponent).logged(),
 	"GET /code/file": dRead().on(byComponent).logged(),
+	// the pull requests open to a tile: read, never filed, commented on or decided (neverCode, below; D431)
+	"GET /code/prs":       dRead().on(byPRTarget).logged(),
+	"GET /code/pr":        dRead().on(byPRTarget).logged(),
+	"GET /code/pr/series": dRead().on(byPRTarget).logged(),
 
 	// ---- acts: tile agent sessions and tile creation. A start and a
 	// create need the person's approval; driving is for sessions the
@@ -633,10 +642,7 @@ var delegateClasses = map[string]delegateRow{
 	"GET /git/activity":               dNo(noNotYet),
 	"GET /git/remote-info":            dNo(noNotYet),
 	"GET /imports/resolve":            dNo(noDialsOut), // (D288)
-	"GET /code/prs":                   dNo(noNotYet),
 	"GET /code/prs/summary":           dNo(noNotYet),
-	"GET /code/pr":                    dNo(noNotYet),
-	"GET /code/pr/series":             dNo(noNotYet),
 	"GET /templates/updates":          dNo(noNotYet),
 	"GET /templates/{repo}/{rest...}": dNo(noNotYet),
 	"GET /builtins":                   dNo(noNotYet),

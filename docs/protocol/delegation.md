@@ -82,11 +82,11 @@ forwards them):
 
 | Class | Routes |
 |---|---|
-| reads, at the person's level | `GET /whoami`, `/components`, `/components/<path>`, `/tile-status`, `/tile-report`, `/logs`, `/alerts`, `/screens`, `/templates`, `/agent/providers`, `/term/sessions`, `/term/sessions/<id>`, `/limits/sessions/mine` (the session limits that apply to the person: what a refused start met, D320), `…/events`, `…/log`, `…/diff`, `/agent/history`, `/agent/history/<id>/events`, `/code/tree`, `/code/file`, `/delegate/tile` (§Where a tile stands), `/delegate/updates` (§Updates), and its own `/delegate/state`, `/delegate/approvals`, `/delegate/requests/<id>`, `/delegate/changesets[/<id>]` |
+| reads, at the person's level | `GET /whoami`, `/components`, `/components/<path>`, `/tile-status`, `/tile-report`, `/logs`, `/alerts`, `/screens`, `/templates`, `/agent/providers`, `/term/sessions`, `/term/sessions/<id>`, `/limits/sessions/mine` (the session limits that apply to the person: what a refused start met, D320), `…/events`, `…/log`, `…/diff`, `/agent/history`, `/agent/history/<id>/events`, `/code/tree`, `/code/file`, `/code/prs?target=`, `/code/pr`, `/code/pr/series` (the pull requests open to a tile, D431: [code.md](/docs/protocol/code.md); a tile one came from, or whose session wrote in its thread, that the conversation can't see is `"another tile"`, and one it can taints it), `/delegate/tile` (§Where a tile stands), `/delegate/updates` (§Updates), and its own `/delegate/state`, `/delegate/approvals`, `/delegate/requests/<id>`, `/delegate/changesets[/<id>]` |
 | a tile's API | `/api/<tile>/…` where the person can read the tile: `GET`/`HEAD` freely; any other method needs the person's approval — except on a tile's declared MCP endpoint, where `initialize`, `ping` and `tools/list` are reads and every other POST is refused (§MCP tiles) |
 | acts | `POST /preview` (a picture of one tile, as the person: [preview.md](/docs/protocol/preview.md) — no approval; an act for the rate limit; past the person's running preview limit it waits its turn in the line and answers when drawn), `POST /term/sessions` (approval, or the person's preference), `POST /templates/new` (approval); on sessions **it opened**: `…/prompt`, `…/queue`, `POST /delegate/term-sessions/<id>/nudge` (xbin's own preset words, no approval: §Sending a tile agent on with xbin's words), `DELETE …/queue[/<qid>]`, `…/cancel`, `DELETE /term/sessions/<id>`; asking: `POST`/`DELETE /delegate/requests…`, `POST`/`DELETE /delegate/changesets…`, `POST /delegate/plans`, `POST /delegate/accounts/lookup` (§A person's access); the web: `POST /delegate/web/fetch` (§Web and MCP: the person's approval of the URL when the conversation holds data); MCP tiles: `POST /delegate/mcp/call` (approval of each tool, §MCP tiles) |
 | admin reads, only for an admin who opted in | `GET /grants`, `/bindings`, `/orgs` (without SSO group rules), `/limits` — answered as the person |
-| refused | everything else: `403 {error, refusal: "not-delegated", class}`. In particular: answering a tile agent's permission request or question, a session's options and restart, terminals, deleting or disabling tiles, code writes and pull requests, the account, devices and sign-in tickets, frame tokens and path tickets, view-as, a person's consents, tile stores, the admin API (the session limits a person governs among it: `GET`/`PUT /limits/sessions…`, D320), and every approval on this page |
+| refused | everything else: `403 {error, refusal: "not-delegated", class}`. In particular: answering a tile agent's permission request or question, a session's options and restart, terminals, deleting or disabling tiles, code writes, filing, commenting on and deciding pull requests, the account, devices and sign-in tickets, frame tokens and path tickets, view-as, a person's consents, tile stores, the admin API (the session limits a person governs among it: `GET`/`PUT /limits/sessions…`, D320), and every approval on this page |
 
 A tile that isn't there and a tile the person can't read get **one
 answer** — `403 {refusal: "tile"}` with the same words, naming no tile — on
@@ -288,8 +288,9 @@ GET    /delegate/start-defaults  the person's agent. [?tile=] → {tile,
                                  trust, its remembered choice
 GET    /delegate/map            a person, or their agent. {user, tiles:
                                  [{tile, title, kind: "app" | "page",
-                                 orgs, state, agent, tileAgents}],
-                                 screens: [{ref, id, name, for: "me" |
+                                 orgs, state, agent, tileAgents, prs?}]
+                                 (prs: how many pull requests are open
+                                 to it; absent: none), screens: [{ref, id, name, for: "me" |
                                  "org:<id>" | "everyone", org?, phone?,
                                  mode, icon?, tiles, others?, canEdit,
                                  layout?}], ownScreensOff?: true, orgs:
@@ -433,6 +434,7 @@ replaces, so it reaches nothing those don't (D246):
  provides: [{slot, kind, service?, role?}], exposes: [{slot, kind, paths?}],
  cron?: [{name, schedule, path, next?, lastRun?, lastStatus?, dormant?}],
  log: {shown, lines?, why?},
+ prs?: [{n, title, from?, by?, kind?, comments?, created, updated}], prsOpen?,
  sessions: [{id, by: person | "this agent" | "another agent", status, mode?,
              provider?, model?, asks, started?, since?, waits?, turn?, last?}],
  import?: {spec, version, follow: {kind, name?}, policy?: {mode, wait},
@@ -455,6 +457,7 @@ replaces, so it reaches nothing those don't (D246):
 | `cron` | `GET /cron/jobs` as the person's terminal on the tile lists its own — the one part no delegate read gives (`GET /cron/jobs` is never delegated), said at `GET /logs`' gate, whose lines tell of the same runs; a name past 64 characters cut short | a workspace admin, or terminal level (on a partitioned tile, whose terminals list their partition's: an admin) |
 | `log` | `GET /logs` (its last 30 lines, 4 KiB) | terminal level, on a tile that isn't partitioned (each partition keeps its own); else `shown: false` and why |
 | `import` | an imported tile's `GET /imports?tile=` item as the person reads it (D291): `spec`, `version` (its tag, else its 7-digit commit) and `follow` for any reader; for the tile's write audience also its own `policy`, the one in `effect`, the version it is `held` at, the `newer` version seen and when it installs by itself, a `failed` install's version, one that waits for a person's `review` (the version and why, the update checker's words), when it was last `checked` and why that check didn't reach the repository (`checkError`); and (D296) the sign-in its runs use (`signin`: its kind, `token` or `ssh`, whose it is, `tile` or `workspace`, its host, a token's user name, a key's type — metadata alone: never its id, a key's fingerprint or a secret) and what the last check said of sign-ins (`checkSignIn`, `GET /imports`' `state.check.signin`: one would open the repository — where, and the kinds its address takes; the host refused the one sent, named the same way; the ssh host's key isn't the one trusted; the vault is sealed). A commit subject, an error and a reason are the repository's, a build's or a person's words | read; the updates part, write |
+| `prs`, `prsOpen` | `GET /code/prs?target=<path>&state=open`, in short (D431): the newest 20, and how many there are — both absent with none open. `from` is the tile one came from (`"another tile"` where the conversation can't see it; absent when a person filed it), `by` the person driving it; `title` is its author's words | read |
 | `sessions` | the person's `GET /term/sessions?compact=1`, with each one's model, whether its mode asks before acting (`asks`), when it started and when it last did something (`since`) — what the agent needs to follow up in the session that is there (D250) | their own sessions |
 
 The request is held as any read that names a tile: one answer for a tile

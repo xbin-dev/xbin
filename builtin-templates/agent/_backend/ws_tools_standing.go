@@ -182,6 +182,7 @@ func wsTileViewWords(ag *Agent, s *wsSession, t wsTile, st wsTileView) string {
 		// (xbind counts the tile's agent sessions, working or at rest)
 		b.WriteString("Coding-agent sessions: a tile agent's session is open here — working or at rest: tile_agents says which.\n")
 	}
+	b.WriteString(wsStandingPRs(st.Tile, st.PRs, st.PRsOpen)) // (ws_prs.go)
 	if decl := wsTileDeclared(st, t, f); decl != "" {
 		b.WriteString(wsData(st.Tile, "what the tile declares (its manifest, its scheduled jobs) and reports", decl) + "\n")
 	}

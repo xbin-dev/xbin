@@ -182,19 +182,21 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 // what a call is a kind of, for a line that stays while several of it follow each other: [while one, while n]
 const READS = new Set(['file_read', 'read', 'file_view', 'file_info', 'message_get', 'doc_read', 'doc_view', 'acp:read']);
+const PRS = new Set(['pr_list', 'pr_read']);
 const LOOKS = new Set(['ls', 'glob', 'grep', 'file_list', 'file_diff', 'acp:search', 'recall']);
 const EDITS = new Set(['write', 'edit', 'file_write', 'file_edit', 'acp:edit', 'acp:delete', 'acp:move', 'sheet_write', 'doc_write', 'slides_write']);
 const RUNS = new Set(['bash', 'bash_output', 'bash_kill', 'js_eval', 'js_run', 'acp:execute']);
 const KINDS = {
   read: ['Reading a file', (n) => `Reading ${n} files`], look: ['Looking through files', () => 'Looking through files'], edit: ['Editing a file', (n) => `Editing ${n} files`],
   run: ['Running a command', (n) => `Running ${n} commands`], web: ['Reading the web', () => 'Reading the web'], net: ['Calling a tile', (n) => `Calling tiles, ${n} times`],
-  tiles: ['Looking at your tiles', () => 'Looking at your tiles'],
+  tiles: ['Looking at your tiles', () => 'Looking at your tiles'], prs: ['Reading a pull request', () => 'Reading pull requests'],
   agent: ['Starting a subagent', (n) => `Starting ${n} subagents`], time: ['Setting a time', () => 'Setting times'], mem: ['Looking in its memory', () => 'Looking in its memory'], note: ['Taking a note', () => 'Taking notes'],
   skill: ['Reading a skill', () => 'Reading skills'], thread: ['Reading your conversations', () => 'Reading your conversations'], notify: ['Telling you', () => 'Telling you'],
 };
 function kindOf(b) {
   const n = b.name;
   if (READS.has(n)) return 'read';
+  if (PRS.has(n)) return 'prs';
   if (LOOKS.has(n)) return 'look';
   if (EDITS.has(n)) return 'edit';
   if (RUNS.has(n)) return 'run';

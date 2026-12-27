@@ -305,6 +305,13 @@ test('the tool cards: the box family, its sublines and what a call came to', () 
   assert.equal(T.subline('web_fetch', a({ url: 'x', summary: 's' })), '', 'not a sandbox call');
   assert.equal(T.headline('edit', a({ path: '/w/a.go', old_string: 'foo()', new_string: 'bar()' })), 'Edit /w/a.go: foo() → bar()');
   assert.equal(T.headline('grep', a({ pattern: 'TODO', path: 'src' })), 'Search /TODO/ under src');
+  // a research subagent's: the pull requests open to its tile (D431)
+  assert.equal(T.headline('pr_list', a({})), 'List the open pull requests');
+  assert.equal(T.headline('pr_list', a({ state: 'all' })), 'List all pull requests');
+  assert.equal(T.headline('pr_list', a({ state: 'merged' })), 'List merged pull requests');
+  assert.equal(T.headline('pr_read', a({ n: 3 })), 'Read pull request #3');
+  assert.equal(T.headline('pr_read', a({ n: '#3', file: 'src/a.go', offset: 401 })), 'Read pull request #3: src/a.go');
+  assert.equal(T.headline('pr_read', a({ n: 3, part: 'thread' })), 'Read pull request #3: its thread');
   assert.equal(T.headline('glob', a({ pattern: '**/*.go' })), 'Find **/*.go');
   assert.equal(T.headline('sandbox_copy', a({ from: { sandbox: 'api', path: '/a' }, to: { path: '/b' } })), 'Copy api:/a → /b');
   assert.equal(T.headline('bash_output', a({ job: 3, wait_s: 30 })), 'Output of job 3 (waits 30s)');

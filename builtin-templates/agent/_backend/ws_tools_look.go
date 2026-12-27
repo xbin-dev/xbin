@@ -47,14 +47,14 @@ func wsLookTools() []coordTool {
 	tile := strProp("the tile's path, as workspace_map lists it (apps/invoices)")
 	return []coordTool{
 		{Spec: toolSpec{Type: "function", Function: funcDef{Name: "workspace_map",
-			Description: "List what this session is connected to: every tile your person can see here (path, name, kind, org, whether it is running or failed, its own status line, what an agent may do in it, whether a tile agent is running there), their screens (screens says more) and their orgs, with the connection line (how many tiles are connected and why the others are not). " +
+			Description: "List what this session is connected to: every tile your person can see here (path, name, kind, org, whether it is running or failed, its own status line, what an agent may do in it, whether a tile agent is running there, how many pull requests are open to it), their screens (screens says more) and their orgs, with the connection line (how many tiles are connected and why the others are not). " +
 				"A read; it costs nothing and asks nobody. Start here when a request names something you have not located yet — names in a request are people's names for tiles, and the map has the paths.",
 			Parameters: obj(nil, map[string]any{
 				"filter": strProp("only tiles whose path or name contains this (optional)"),
 			})}},
 			Run: wsTool(wsMapTool)},
 		{Spec: toolSpec{Type: "function", Function: funcDef{Name: "tile_status",
-			Description: "One tile's state now: whether its backend runs, what it reports about itself, and anything xbin flags about it (a failed build, a full disk, a blocked network). " +
+			Description: "One tile's state now: whether its backend runs, what it reports about itself, anything xbin flags about it (a failed build, a full disk, a blocked network), and the pull requests open to it (changes to its code proposed from other tiles or by people; research reads one). " +
 				"A read. Use it before you say a tile is fine or broken, and after a change to see that it took.",
 			Parameters: obj([]string{"tile"}, map[string]any{"tile": tile})}},
 			Run: wsTool(wsStatusTool)},
@@ -159,6 +159,9 @@ func wsTileLine(t wsTile) string {
 	}
 	if t.MCP {
 		bits = append(bits, "an MCP server (mcp_tools)")
+	}
+	if t.PRs > 0 {
+		bits = append(bits, fmt.Sprintf("%d pull request(s) open to it", t.PRs)) // (tile_status names them; ws_prs.go)
 	}
 	if len(bits) > 0 {
 		fmt.Fprintf(&b, " (%s)", strings.Join(bits, "; "))

@@ -76,6 +76,11 @@ type wsXbin interface {
 	DocsPage(ctx context.Context, sid, path, section string) (wsDocPage, error)
 	CodeTree(ctx context.Context, sid, tile string) ([]wsCodeFile, error)
 	CodeFile(ctx context.Context, sid, tile, file string) (wsCodeText, error)
+	// The pull requests on a tile (D431): the list (state "": every one),
+	// without their text; one with its thread; its patch series.
+	PRs(ctx context.Context, sid, tile, state string) ([]wsPR, error)
+	PR(ctx context.Context, sid, tile string, n int) (wsPR, error)
+	PRSeries(ctx context.Context, sid, tile string, n int) (string, error)
 
 	// One call, exactly as it will be sent: Call makes it (with c.DryRun it
 	// describes it and runs nothing; with c.Ticket it runs under an approved
@@ -478,6 +483,7 @@ type wsTile struct {
 	Level   string   `json:"level,omitempty"`   // the person's level on it
 	Rev     string   `json:"rev,omitempty"`     // its code's revision, when xbind says
 	MCP     bool     `json:"mcp,omitempty"`     // it is an MCP server (its endpoint /api/<tile>/mcp)
+	PRs     int      `json:"prs,omitempty"`     // how many pull requests are open to it
 }
 
 // wsNoOrg is the org xbind names for the tiles in no org.

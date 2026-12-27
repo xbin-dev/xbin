@@ -1,0 +1,100 @@
+From dda8d8903e087ff6cd641f202b4dac185a818167 Mon Sep 17 00:00:00 2001
+From: Ana Example <ana@example.com>
+Date: Sun, 27 Dec 2026 15:51:39 +0100
+Subject: [PATCH 1/2] Fix overflow in totals
+
+Sums of large invoices wrapped at 2^31.
+---
+ notes.md     | 1 -
+ src/total.go | 5 +++--
+ 2 files changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/notes.md b/notes.md
+index 9efdff7..6586e90 100644
+--- a/notes.md
++++ b/notes.md
+@@ -1,3 +1,2 @@
+ - one
+-- 
+ - three
+diff --git a/src/total.go b/src/total.go
+index 05dbb9b..e7c5caf 100644
+--- a/src/total.go
++++ b/src/total.go
+@@ -1,7 +1,8 @@
+ package main
+ 
+-func total(xs []int) int {
+-	n := 0
++// total sums xs and never wraps.
++func total(xs []int64) int64 {
++	var n int64
+ 	for _, x := range xs {
+ 		n += x
+ 	}
+-- 
+2.56.0
+
+
+From 6a4ec24fedb3fef9f9e6e6297a69f64269994670 Mon Sep 17 00:00:00 2001
+From: Ana Example <ana@example.com>
+Date: Sun, 27 Dec 2026 15:51:39 +0100
+Subject: [PATCH 2/2] =?UTF-8?q?Rename,=20a=20picture=20and=20a=20script:?=
+ =?UTF-8?q?=20a=20subject=20long=20enough=20that=20git=20folds=20it=20over?=
+ =?UTF-8?q?=20two=20lines=20of=20its=20mail,=20=C5=BC=C3=B3=C5=82w?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ logo.png                            | Bin 5 -> 6 bytes
+ run.sh                              |   0
+ src/total.go                        |   3 +--
+ web/{old.txt => new name.txt}       |   0
+ "web/\305\274\303\263\305\202w.txt" |   2 ++
+ 5 files changed, 3 insertions(+), 2 deletions(-)
+ mode change 100644 => 100755 run.sh
+ rename web/{old.txt => new name.txt} (100%)
+ create mode 100644 "web/\305\274\303\263\305\202w.txt"
+
+diff --git a/logo.png b/logo.png
+index 88768efdf77ec78c9a995f94881793be6a41752b..82f9663478cc04d04d9247a0fc1ba0b9924d8f0b 100644
+GIT binary patch
+literal 6
+NcmZQzbn^5w0ssQM0Sy2E
+
+literal 5
+McmZQzOv=my00M6TI{*Lx
+
+diff --git a/run.sh b/run.sh
+old mode 100644
+new mode 100755
+diff --git a/src/total.go b/src/total.go
+index e7c5caf..1fbfae0 100644
+--- a/src/total.go
++++ b/src/total.go
+@@ -1,8 +1,7 @@
+ package main
+ 
+ // total sums xs and never wraps.
+-func total(xs []int64) int64 {
+-	var n int64
++func total(xs []int64) (n int64) {
+ 	for _, x := range xs {
+ 		n += x
+ 	}
+diff --git a/web/old.txt b/web/new name.txt
+similarity index 100%
+rename from web/old.txt
+rename to web/new name.txt
+diff --git "a/web/\305\274\303\263\305\202w.txt" "b/web/\305\274\303\263\305\202w.txt"
+new file mode 100644
+index 0000000..07f33c4
+--- /dev/null
++++ "b/web/\305\274\303\263\305\202w.txt"
+@@ -0,0 +1,2 @@
++new
++file
+-- 
+2.56.0
+

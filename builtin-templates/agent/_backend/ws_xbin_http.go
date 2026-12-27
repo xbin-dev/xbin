@@ -238,6 +238,7 @@ func (h wsHTTP) Map(ctx context.Context, sid string) (wsMap, error) {
 			Tile, Title, Kind, State, Agent string
 			Orgs                            []string
 			TileAgents                      int  `json:"tileAgents"`
+			PRs                             int  `json:"prs"`
 			MCP                             bool `json:"mcp"`
 		} `json:"tiles"`
 		Screens       []wsScreen `json:"screens"`
@@ -253,7 +254,7 @@ func (h wsHTTP) Map(ctx context.Context, sid string) (wsMap, error) {
 	_ = h.get(ctx, sid, "/api/xbin/tile-report", &rep) // best effort: a map without status lines is still a map
 	out := wsMap{Orgs: raw.Orgs, Screens: raw.Screens, OwnScreensOff: raw.OwnScreensOff}
 	for _, t := range raw.Tiles {
-		tile := wsTile{Path: t.Tile, Title: t.Title, Kind: t.Kind, Orgs: t.Orgs, Status: t.State, Agent: orStr(t.Agent, "full"), Running: t.TileAgents > 0, MCP: t.MCP}
+		tile := wsTile{Path: t.Tile, Title: t.Title, Kind: t.Kind, Orgs: t.Orgs, Status: t.State, Agent: orStr(t.Agent, "full"), Running: t.TileAgents > 0, MCP: t.MCP, PRs: t.PRs}
 		if st, ok := rep.Statuses[t.Tile]; ok && st.Message != "" {
 			tile.Report = st.Level + ": " + st.Message
 		}
@@ -360,6 +361,45 @@ func (h wsHTTP) CodeTree(ctx context.Context, sid, tile string) ([]wsCodeFile, e
 func (h wsHTTP) CodeFile(ctx context.Context, sid, tile, file string) (wsCodeText, error) {
 	var out wsCodeText
 	return out, h.get(ctx, sid, "/api/xbin/code/file?component="+url.QueryEscape(tile)+"&file="+url.QueryEscape(file), &out)
+}
+
+func (h wsHTTP) PRs(ctx context.Context, sid, tile, state string) ([]wsPR, error) {
+	var out struct {
+		PRs []wsPR `json:"prs"`
+	}
+	err := h.getUpTo(ctx, sid, "/api/xbin/code/prs?brief=1&target="+url.QueryEscape(tile)+"&state="+url.QueryEscape(state), wsPRJSONMax, &out)
+	return out.PRs, err
+}
+
+func (h wsHTTP) PR(ctx context.Context, sid, tile string, n int) (wsPR, error) {
+	var out wsPR
+	return out, h.getUpTo(ctx, sid, "/api/xbin/code/pr?target="+url.QueryEscape(tile)+"&n="+strconv.Itoa(n), wsPRJSONMax, &out)
+}
+
+func (h wsHTTP) PRSeries(ctx context.Context, sid, tile string, n int) (string, error) {
+	resp, err := h.do(ctx, sid, http.MethodGet, "/api/xbin/code/pr/series?target="+url.QueryEscape(tile)+"&n="+strconv.Itoa(n), nil, "", nil)
+	if err != nil {
+		return "", err
+	}
+	if err := h.refused(resp); err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, wsPRSeriesMax))
+	return strings.ToValidUTF8(string(raw), "\uFFFD"), err
+}
+
+// getUpTo is get for an answer that may be larger than wsReadMax.
+func (h wsHTTP) getUpTo(ctx context.Context, sid, path string, most int64, out any) error {
+	resp, err := h.do(ctx, sid, http.MethodGet, path, nil, "", nil)
+	if err != nil {
+		return err
+	}
+	if err := h.refused(resp); err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	return json.NewDecoder(io.LimitReader(resp.Body, most)).Decode(out)
 }
 
 // --- one call ----------------------------------------------------------------------

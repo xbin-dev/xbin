@@ -45,6 +45,10 @@ func (f *fakeXbin) TileStanding(_ context.Context, sid, tile string) (wsTileView
 	if v.Backend == nil {
 		v.Backend = &wsTileViewBackend{State: t.Status, Words: t.Status}
 	}
+	if v.PRs == nil {
+		v.PRs = f.openPRs(tile)
+		v.PRsOpen = len(v.PRs)
+	}
 	if t.Level == "terminal" && !v.Log.Shown && len(v.Log.Lines) == 0 {
 		if l := f.logs[tile]; l != "" {
 			v.Log.Shown, v.Log.Lines = true, strings.Split(strings.TrimRight(l, "\n"), "\n")

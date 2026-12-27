@@ -8611,4 +8611,13 @@ here: cut from the old end, never reword.
   clicks), and at least `writer` as the call's role, so a tile that may only read here can't answer for a person who may edit. Who may only open it sees
   the same lists without buttons ("View only"), and is not asked on the phone; who loses the access is asked no more (`xbin.AccessOf` at each notification).
   Rejected: hiding the tile from them (they come to see why a connection waits), a setting for it (one more thing to get wrong for a way out).
-
+- **D431 The workspace agent reads the pull requests open to a tile (2026-12-27).** The owner: "It can't see that tiles have PRs open to them, its
+  research agents should be able to view and browse tile PR contents." `GET /code/prs?target=`, `/code/pr` and `/code/pr/series` join the delegation cap as
+  reads of the tile in `?target=`, logged like a code read; filing, commenting and deciding stay on the never-list, and so does every read without a target.
+  - The conversation sees that there are some: a count on the map's rows, the newest twenty by title in a tile's standing. What one says and changes is
+    code, so research reads it (`pr_list`, `pr_read`: overview, a file's diff, the thread, in pieces), under the bounds of its file reads.
+  - Who filed one or wrote in its thread may be a tile this conversation can't see: "another tile", as a bound provider is; one it can see taints it.
+  - The map is read at nearly every tool call, so open counts are kept per tile: one listing of `data/prs`, and a tile's metas only after a write.
+  - A series is somebody's text: hunks are counted off by their headers, and a header that promises more lines than it has hides no file after it.
+  Rejected: PR tools in the conversation itself (it keeps out of code, and the text is another tile's), an agent that comments or merges (a tile agent
+  does, in the tile, where its person reviews), delegating `/code/prs/summary` (the map says it).

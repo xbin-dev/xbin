@@ -194,7 +194,9 @@ on the target is the whole gate (read = suggest, D48): admins; the target's
 own principals; terminals/frames whose driving user can read the tile (D40);
 elements holding code[:<target>]. xbind stores proposals under data/prs/ and
 NEVER applies one — the target's own plane reviews and `git am`s it in its
-terminal. A `pr` event (read-filtered like the mounts) fires on every
+terminal. A person's workspace agent reads the PRs of a tile its person can
+read — the list, one, its series, always with ?target= — and never files,
+comments on or decides one (delegation.md, D431). A `pr` event (read-filtered like the mounts) fires on every
 open/comment/state change.
 
 POST   /code/prs                   read gate (above). body {target, title,
@@ -206,8 +208,10 @@ POST   /code/prs                   read gate (above). body {target, title,
                                    PR meta {number, target, from:{component,
                                    user,via} (verified, never self-reported),
                                    title, state:"open", created, …}.
-GET    /code/prs                   ?target=<path>[&state=…] → {target, prs:[…]}
-                                   (read gate); or ?from=1 → {prs:[…]} — the
+GET    /code/prs                   ?target=<path>[&state=…][&brief=1] →
+                                   {target, prs:[…]} (read gate; brief: each
+                                   without its message and events, with
+                                   comments, how many it has); or ?from=1 → {prs:[…]} — the
                                    caller's own outgoing PRs across targets;
                                    admins with neither param get everything.
 GET    /code/prs/summary           any authenticated → {counts: {path: n}} —

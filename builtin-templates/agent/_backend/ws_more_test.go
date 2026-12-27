@@ -70,7 +70,7 @@ func TestWsResearchReadsThroughXbind(t *testing.T) {
 			}
 		}
 	}
-	if len(offered) != 6 { // note, finish, read, ls, glob, grep
+	if len(offered) != 8 { // note, finish, read, ls, glob, grep, pr_list, pr_read
 		t.Fatalf("a research subagent is offered %v", offered)
 	}
 	store, _ := fx.ag.db.knowID(wsNotebook("alice"), false)
