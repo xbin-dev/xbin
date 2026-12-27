@@ -20,9 +20,6 @@ import (
 
 // compactView is what the page reads of a conversation's context.
 type compactView struct {
-	Run struct {
-		LastPromptTokens int
-	}
 	Undo *struct {
 		Step   int64
 		OK     bool
@@ -31,7 +28,7 @@ type compactView struct {
 	Steps []struct {
 		ID     int64
 		Kind   string
-		Detail json.RawMessage
+		Detail string // JSON
 	}
 	Messages []struct{ Compacted, Masked bool }
 }
@@ -41,6 +38,18 @@ func (c *wsConv) compactView() compactView {
 	var v compactView
 	c.e.d.Must(c.e.t, "GET", wsAPI+"/runs/"+c.run+"/view", nil, 200, c.fr).Decode(c.e.t, &v)
 	return v
+}
+
+// counted is what the provider counted for the prompt of the last call.
+func (v compactView) counted() int {
+	n := 0
+	for _, s := range v.Steps {
+		var d struct{ PromptTokens int }
+		if s.Kind == "llm_call" && json.Unmarshal([]byte(s.Detail), &d) == nil && d.PromptTokens > 0 {
+			n = d.PromptTokens
+		}
+	}
+	return n
 }
 
 func (v compactView) folded() int {
@@ -69,16 +78,16 @@ func TestWsRealModelUndo(t *testing.T) {
 		for i := range 60 { // a list nobody would keep in a summary whole
 			list = append(list, fmt.Sprintf("shelf %d: %d boxes of label tape, code KX-%d", i+1, 2+i%7, 4000+i*37))
 		}
-		c.tell("Keep this list of our store in mind, I will ask about it later. Just say that you have it.\n" + strings.Join(list, "\n"))
+		c.tell("Keep this list of our store in mind, I will ask about it later. Don't write it down anywhere: I want to see whether you still have it. Just say that you do.\n" + strings.Join(list, "\n"))
 		c.tell("Is the Calendar running, and what does its log say?")
 		c.tell("Which invoices are overdue?")
-		before := c.compactView().Run.LastPromptTokens
+		before := c.compactView().counted()
 		c.e.d.Must(t, "POST", wsAPI+"/runs/"+c.run+"/compact", map[string]any{}, 200, c.fr)
 		v := c.compactView()
 		var said struct{ PromptTokens, AfterTokens int }
 		for _, s := range v.Steps {
 			if s.Kind == "compaction" {
-				_ = json.Unmarshal(s.Detail, &said)
+				_ = json.Unmarshal([]byte(s.Detail), &said)
 			}
 		}
 		foldedThen := v.folded()
@@ -101,10 +110,10 @@ func TestWsRealModelUndo(t *testing.T) {
 		must["nothing is folded after the undo"] = whole.folded() == 0 && end.folded() == 0
 		must["it answers from the whole list"] = has(tn.said(), fmt.Sprintf("KX-%d", 4000+42*37)) && has(tn.said(), "2 boxes", "two boxes", "2 box", "boxes: 2", "**2**")
 		must["it ended well"] = tn.Status != "error"
-		should := map[string]bool{"the figure after the summary is near the provider's": off(said.AfterTokens, counted.Run.LastPromptTokens) < 0.2,
-			"the figure after the undo is near the provider's": off(counted.Undo.Tokens, end.Run.LastPromptTokens) < 0.2}
+		should := map[string]bool{"the figure after the summary is near the provider's": off(said.AfterTokens, counted.counted()) < 0.2,
+			"the figure after the undo is near the provider's": off(counted.Undo.Tokens, end.counted()) < 0.2}
 		g, why := grade3(must, should)
 		return g, fmt.Sprintf("the prompt was %d; the line said %d → %d, the next call was %d; undone, it said %d, the next call was %d. %s",
-			before, said.PromptTokens, said.AfterTokens, counted.Run.LastPromptTokens, counted.Undo.Tokens, end.Run.LastPromptTokens, why), []*wsConv{c}
+			before, said.PromptTokens, said.AfterTokens, counted.counted(), counted.Undo.Tokens, end.counted(), why), []*wsConv{c}
 	})
 }
