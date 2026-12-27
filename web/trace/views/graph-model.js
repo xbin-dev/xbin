@@ -8,7 +8,7 @@
 import { XScale, clusterTools } from '../model/lod.js';
 import { GROUPS } from '../model/index.js';
 
-const EVENT_LANE = new Set(['approval', 'ask', 'steer', 'cancel', 'error', 'retry', 'hold', 'cap', 'switch', 'memory', 'mode', 'notice', 'plan', 'note', 'idle', 'deliver', 'spawn']);
+const EVENT_LANE = new Set(['approval', 'ask', 'steer', 'cancel', 'error', 'retry', 'hold', 'cap', 'switch', 'memory', 'mode', 'notice', 'plan', 'note', 'idle', 'deliver', 'spawn', 'undo']);
 
 /**
  * @param {object} api   the ViewApi

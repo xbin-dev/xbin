@@ -6,6 +6,7 @@
 // no DOM: node-tested (hack/agent-template-ws-page.test.mjs).
 import { nameOf } from '../model/harness.js';
 import { idleCompacted, idleSpan } from '../model/idle.js';
+import { isUndone, UNDO } from '../model/compacted.js';
 
 /**
  * CHOICES — the design's recommendations for questions the owner has not
@@ -128,9 +129,10 @@ export function inWords(ms) {
  * because you asked", and, where the budget leaves no room beyond the agent's
  * own instructions (detail.tight), that every turn or two will be. A step
  * from before D332 has no reason: "Earlier turns were summarised" (an idle
- * one still says after how long).
+ * one still says after how long). One its person undid says only that.
  */
 export function compactedLine(d) {
+  if (isUndone(d)) return UNDO.undone;
   const lead = 'Earlier turns were summarised';
   if (idleCompacted(d)) return `${lead} after ${idleSpan(d.idleMs)} without activity`;
   if (!d) return lead;
@@ -146,13 +148,14 @@ export function compactedLine(d) {
  * budget). '' else.
  */
 export function compactedNext(d) {
+  if (isUndone(d)) return '';
   if (idleCompacted(d)) return W.idleWhere;
   if (d && d.tight) return d.windowFrom === 'admin' ? `${W.tightWhat}, ${W.tightAdmin}` : W.tightWhat;
   return '';
 }
 
 /** compactedFrom(detail): where the budget came from, as the backend says it (budgetFrom), for the line's fold — '' when the step doesn't say. */
-export const compactedFrom = (d) => (d && (d.reason === 'budget' || d.tight) && d.budgetFrom ? `Budget: ${d.budgetFrom}.` : '');
+export const compactedFrom = (d) => (d && !isUndone(d) && (d.reason === 'budget' || d.tight) && d.budgetFrom ? `Budget: ${d.budgetFrom}.` : '');
 
 /** needsWords(n): how the strip says what waits for the person — "needs you", "need you" (D313). */
 export const needsWords = (n) => `${n === 1 ? 'needs' : 'need'} you`;

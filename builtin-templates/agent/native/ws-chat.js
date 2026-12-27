@@ -38,6 +38,8 @@ import { UPDATES } from '../ws/place.js';
 import { figures } from '/vendor/chat/gauge-model.js';
 import * as dock from '../ws/dock.js';
 import { reviewable } from '../ws/store.js';
+import { didOf } from './compacted.js';
+import { isUndone, tokensOf } from '../model/compacted.js';
 import * as cmds from './ws-commands.js';
 import { folds } from './caps.js';
 import { foldRows, drawRow } from './ws-rows.js';
@@ -363,8 +365,9 @@ function stepTpl(b) {
   return text ? html`<step glyph="•" tone="muted" text=${text}/>` : nothing;
 }
 
-// compactionTpl: where a compaction happened and why (D332) — the budget, with its figures ("985k / 985k": the step
-// draws text alone); a rest, after how long (D317); a person's request — and, folded under the line, what the web
+// compactionTpl: where a compaction happened and why (D332) — the budget, a rest, after how long (D317), a person's
+// request — with what the context came to, and Undo on the newest (native/compacted.js; a step from before has the
+// budget's figures, "985k / 985k": the step draws text alone) — and, folded under the line, what the web
 // says in its tip (what the dimmed turns are, on a view that keeps them: D322, the app drawing `muted`; where the
 // rest's time is set), where the budget is from, and the summary itself ("Show the summary": the view's `summaries`,
 // by the step's id), as markdown, never as a message. The web page's words (ws/words.js), so the two say the same
@@ -375,10 +378,11 @@ function compactionTpl(b, d) {
   const id = String(b.id || '').replace(/^s/, '');
   const v = st.session.views.get(st.S.sel);
   const sum = d.messages > 0 && v ? (v.summaries || []).find((x) => String(x.step) === id) : null;
-  const next = compactedNext(d), fig = (d.reason === 'budget' || d.tight) && Number(d.budget) > 0 ? figures({ used: Number(d.promptTokens) || 0, of: Number(d.budget) }) : '';
-  const line = html`<step glyph="≡" tone="muted" text=${`${compactedLine(d)}${fig ? ` (${fig})` : ''}${d.tight && next ? `. ${next}` : ''}`}/>`;
+  const { said, bar } = didOf(st.session, b);
+  const next = compactedNext(d), fig = tokensOf(d) ? said : (d.reason === 'budget' || d.tight) && Number(d.budget) > 0 ? figures({ used: Number(d.promptTokens) || 0, of: Number(d.budget) }) : '';
+  const line = html`<step glyph="≡" tone="muted" text=${`${compactedLine(d)}${fig ? ` (${fig})` : ''}${d.tight && next ? `. ${next}` : ''}`}/>${bar}`;
   const has = !!(sum && sum.text) && MUTED();
-  const more = [d.messages > 0 && MUTED() ? W.summarisedNote : '', d.tight ? '' : next].filter(Boolean).join(' ');
+  const more = [d.messages > 0 && !isUndone(d) && MUTED() ? W.summarisedNote : '', d.tight ? '' : next].filter(Boolean).join(' ');
   if (!has && !from) return line;
   return html`${line}<toolcard style=${folds() ? 'line' : nothing} title=${has ? (open ? W.hideSummary : W.showSummary) : (open ? W.hideBudget : W.showBudget)} icon=${has ? 'archive' : 'info'} family="notice" open=${open} @toggle=${setOpen(k)}>
     ${more ? html`<text style="footnote" tone="muted">${more}</text>` : nothing}${from ? html`<text style="footnote" tone="muted">${from}</text>` : nothing}${has ? html`<markdown source=${sum.text}/>` : nothing}</toolcard>`;

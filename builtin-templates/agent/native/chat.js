@@ -28,6 +28,7 @@ import { steerWords } from '../model/harness-ask.js'; // a coding harness's queu
 import { activityStill } from '../model/harness.js'; // …and its activity line
 import { slashOf, typed } from './commands.js'; // xbin's own slash commands (D316)
 import { folds } from './caps.js';
+import { didOf } from './compacted.js'; // what a compaction did to the context, and its undo
 import { talkScreen, underScreen, comingScreen } from './talk.js'; // an app that folds a turn's work (D425)
 import { boxTpl } from './box.js';
 
@@ -61,7 +62,7 @@ function rowTpl(b) {
   const x = ctx.ext.block(b, 0);
   if (x) return x;
   const stamp = b.k === 'think' ? isOpen(b.id, b.live) : (b.k === 'tool' && !b.kids && !b.workflow) || b.k === 'notice' ? isOpen(b.id, false)
-    : b.k === 'assistant' || b.k === 'step' ? true : null;
+    : b.k === 'assistant' || (b.k === 'step' && b.kind !== 'compaction') ? true : null; // (whether a compaction can be undone moves)
   if (stamp == null) return builtInTpl(b, 0);
   const m = rowMemo.get(b);
   if (m && m.stamp === stamp) return m.tpl;
@@ -125,6 +126,10 @@ function stepTpl(b) {
   const d = b.detail || {};
   const [glyph, tone, text] = STEP[b.kind] || ['•', 'muted', (x) => x.text || ''];
   if (b.kind === 'older') return olderTpl(b);
+  if (b.kind === 'compaction') {
+    const { said, bar } = didOf(ctx.app.session, b);
+    return html`<step glyph=${glyph} tone=${tone} text=${`${text(d)}${said ? ` (${said})` : ''}`}/>${bar}`;
+  }
   const run = b.run || ctx.app.sel; // a subagent's step, shown in its parent: the file (the page) is its run's
   if (b.kind === 'render' && d.path && d.doc) return docCardTpl(run, d);
   if (b.kind === 'render' && d.path) {

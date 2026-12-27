@@ -40,6 +40,8 @@ import { UPDATES } from './place.js';
 import { hostCard, failureMarkView } from './cards.js';
 import { sessionButton, usesView, contextView } from './head.js';
 import { DOCS } from './head-words.js';
+import { didView, COMPACTED_CSS } from '../compacted-line.js'; // what a compaction did to the context, and its undo
+import { isUndone, tokensOf, undoKey } from '../model/compacted.js';
 import { scopeView, modelView } from './scope.js';
 import { sessionsView, emptyView, canView, notebookView, bannersView, agentsChip, agentsView } from './panels.js';
 import { WS_CSS } from './css.js';
@@ -116,7 +118,7 @@ const ctx = {
   get me() { return S.state ? S.state.user : ''; },
   isOpen: (b, slot, dflt) => session.ui.isOpen(slotKey(b, slot), !!dflt),
   setOpen: (b, slot, open, dflt) => { if (session.ui.isOpen(slotKey(b, slot), !!dflt) !== !!open) { win.keepView(); S.rev++; session.ui.toggle(slotKey(b, slot), !!dflt); } },
-  rev: (b) => { const e = b.$src && layout.at.get(b.$src.id); return `${S.rev}:${offline() ? 1 : 0}:${b.workflow ? session.flows.rev : b.kind === 'agent' && b.ref ? session.failed.why(b.ref) : ''}:${e ? e.rev : ''}:${e && e.after.concat(e.replace || []).some(ticking) ? Math.floor(Date.now() / CHOICES.tick) : 0}:${markKey(b)}`; },
+  rev: (b) => { const e = b.$src && layout.at.get(b.$src.id); return `${S.rev}:${offline() ? 1 : 0}:${b.workflow ? session.flows.rev : b.kind === 'agent' && b.ref ? session.failed.why(b.ref) : ''}:${e ? e.rev : ''}:${e && e.after.concat(e.replace || []).some(ticking) ? Math.floor(Date.now() / CHOICES.tick) : 0}:${markKey(b)}${b.step === 'compaction' && b.$src ? undoKey(session, b.$src.run) : ''}`; },
   state: (b) => bag('kit:' + b.k),
   copy: (t) => copyText(t), // (the page is a frame: the dock writes the clipboard)
   copyText: (t) => copyText(t), // a message's Copy as Markdown: its source as plain text
@@ -211,9 +213,10 @@ function updatesView(kb, body, marks) {
   // (the kit's notice keeps white space: nothing between the elements here)
   return html`<details class="bxc-notice bxc-nfold wsp-upd" ?open=${open} @toggle=${toggle} data-failure-marks=${marks.length}><summary><bx-icon class="bxc-cr" name="caret-right"></bx-icon><bx-icon class="bxc-cd" name="caret-down"></bx-icon><bx-icon class="bxc-ng" name="info"></bx-icon><span class="wsp-ut">${W.updates}</span>${failureMarkView(updateMark(marks))}</summary>${open ? html`<div class="bxc-nbody">${lines.map((x) => html`<div class="wsp-uline">${x.line}${x.m ? failureMarkView(x.m.mark) : nothing}</div>`)}</div>` : nothing}</details>`;
 }
-// where a compaction happened and why (D332): the budget, with what was in use of it as figures; a rest, after how
-// long (D317); a person's request — and, where it folded turns into a summary, the summary itself folded behind the
-// line (D322: the view's `summaries`, by the step's id), rendered as markdown, never as a message; the budget's
+// where a compaction happened and why (D332): the budget; a rest, after how long (D317); a person's request — with
+// what the context came to ("41.2k tokens → 14.1k tokens"; a step from before says what was in use of the budget) and
+// Undo on the newest (compacted-line.js) — and, where it folded turns into a summary, the summary itself folded behind
+// the line (D322: the view's `summaries`, by the step's id), rendered as markdown, never as a message; the budget's
 // sentence (budgetFrom) in the same fold. What the dimmed turns above it are, and where the rest's time is set, are the
 // line's tip. A step from before D332 says what it said
 function compactionLine(kb, d, say) {
@@ -221,14 +224,15 @@ function compactionLine(kb, d, say) {
   const v = session.views.get(S.sel);
   const sum = d.messages > 0 && v ? (v.summaries || []).find((x) => String(x.step) === id) : null;
   const next = compactedNext(d), text = d.tight && next ? `${compactedLine(d)}. ${next}` : compactedLine(d);
-  const tip = [d.messages > 0 ? W.summarisedNote : '', d.tight ? '' : next].filter(Boolean).join(' ');
-  const fig = (d.reason === 'budget' || d.tight) && Number(d.budget) > 0 ? figures({ used: Number(d.promptTokens) || 0, of: Number(d.budget) }) : '', from = compactedFrom(d);
+  const tip = [d.messages > 0 && !isUndone(d) ? W.summarisedNote : '', d.tight ? '' : next].filter(Boolean).join(' ');
+  const did = didView(session, kb.$src && kb.$src.run, id, d);
+  const fig = !tokensOf(d) && (d.reason === 'budget' || d.tight) && Number(d.budget) > 0 ? figures({ used: Number(d.promptTokens) || 0, of: Number(d.budget) }) : '', from = compactedFrom(d);
   const has = !!(sum && sum.text);
-  if (!has && !from && !fig && !tip) return say('compact', text);
+  if (!has && !from && !fig && !tip && did === nothing) return say('compact', text);
   const open = ctx.isOpen(kb, 'summary', false);
   const fold = has || from;
-  return html`<div class="bxc-notice bxc-line wsp-compacted" data-compaction=${id} data-reason=${d.reason || nothing}><bx-icon class="bxc-ng" name="compact"></bx-icon>
-    <div class="wsp-cl"><span data-tip=${tip || nothing} data-tip-doc=${tip ? DOCS.context : nothing}>${text}</span>${fig ? html` <span class="wsp-fig" data-fig data-tip="The context then, and its budget">${fig}</span>` : nothing}
+  return html`<div class="bxc-notice bxc-line wsp-compacted" data-compaction=${id} data-undone=${isUndone(d) ? 'true' : nothing} data-reason=${d.reason || nothing}><bx-icon class="bxc-ng" name="compact"></bx-icon>
+    <div class="wsp-cl cmp-l"><span data-tip=${tip || nothing} data-tip-doc=${tip ? DOCS.context : nothing}>${text}</span>${fig ? html` <span class="wsp-fig" data-fig data-tip="The context then, and its budget">${fig}</span>` : nothing}${did === nothing ? nothing : html` ${did}`}
       ${fold ? html` <button class="quiet wsp-sumb" aria-expanded=${open ? 'true' : 'false'} aria-controls=${'wsp-sum-' + id}
         @click=${() => ctx.setOpen(kb, 'summary', !open, false)}>${has ? (open ? W.hideSummary : W.showSummary) : (open ? W.hideBudget : W.showBudget)}</button>` : nothing}
       ${open && fold ? html`<div class="wsp-summary" id=${'wsp-sum-' + id} role="region" aria-label=${has ? 'the summary your agent works from' : 'the budget'}>
@@ -513,7 +517,7 @@ export function mount(doc = document) {
   doc.title = W.title;
   const style = doc.createElement('style');
   style.dataset.of = 'ws-page';
-  style.textContent = chatCssText + WS_CSS;
+  style.textContent = chatCssText + WS_CSS + COMPACTED_CSS;
   doc.head.append(style);
   root = doc.createElement('div');
   root.id = 'ws-page';

@@ -97,6 +97,7 @@ export const FEATURES = {
   'chat.notice': 'engine notices (subagent results, messages from a parent), folded',
   'chat.notice.automation': 'what an automation delivered, labelled (Scheduled, Watcher check, …)',
   'chat.compaction': 'a banner where earlier turns were compacted, and the step saying what was summarised and how many old tool outputs were hidden (rules.compactionWords)',
+  'chat.compaction.undo': 'what the compaction did to the context ("41.2k tokens → 14.1k tokens"), and Undo on the newest: the conversation whole again (model/compacted.js)',
   'chat.breadcrumbs': 'a subagent\'s chain of parents, each one a link',
   'chat.activity': 'the one line saying what the run is doing',
   'chat.reconnecting': 'live updates lost — reconnecting',

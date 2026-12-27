@@ -13,13 +13,13 @@ type promptDecl struct {
 
 // promptSources: every prompt constant and builder a request's parts name.
 var promptSources = map[string]promptDecl{
-	"reminderRule":     {"asks.go", 283},
-	"compactedNote":    {"asks.go", 284},
-	"reminderText":     {"asks.go", 321},
+	"reminderRule":     {"asks.go", 290},
+	"compactedNote":    {"asks.go", 291},
+	"reminderText":     {"asks.go", 328},
 	"liveRule":         {"live_prompt.go", 34},
-	"taskBlock":        {"asks.go", 209},
-	"maskStub":         {"compact.go", 523},
-	"summarizerSystem": {"compact.go", 660},
+	"taskBlock":        {"asks.go", 216},
+	"maskStub":         {"compact.go", 532},
+	"summarizerSystem": {"compact.go", 707},
 	"judgePrompt":      {"judge.go", 40},
 	"titlePrompt":      {"title.go", 14},
 	"tileBasePrompt":   {"tile_prompt.go", 166},

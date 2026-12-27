@@ -2,6 +2,8 @@
 // (D425): a turn at work and done, folded and opened, what waits docked, a
 // turn that stopped, where the reader left off, a coding agent's. Each seed
 // is one conversation the backend's stub answers.
+import { SCENES as COMPACTED } from './compacted-seeds.mjs';
+
 const T = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
 
 /** chatScenes({NOW}) → {name: [state, steps, change]}; change(seed) adds the conversation to a seed. */
@@ -92,7 +94,14 @@ export function chatScenes({ NOW }) {
   const permit = (title, command, always) => [{ hash: 'c=70' }, [], conv(70, { title: 'Split the router', status: 'waiting_input', engine: 'harness', harness: H(), ago: 70, pendingState: { kind: 'approval', park: 'pk', since: NOW, toolCalls: [{ function: { name: 'acp:execute' } }],
     harness: { pid: '1', callId: 'k70-4', tool: { kind: 'execute', title, command }, rule: { kind: 'execute', title },
       options: [{ optionId: 'a', name: 'Allow once', kind: 'allow_once' }, { optionId: 'b', name: always, kind: 'allow_always' }, { optionId: 'c', name: 'Reject', kind: 'reject_once' }] } } }, (a) => coder(a, { live: false }))];
+  // a compaction's line (test/compacted-seeds.mjs), the turns it folded not held
+  const folded = (name, status = 'idle') => [{ hash: 'c=50' }, [], (s) => { const run = { id: 50, title: 'Late orders', status, activityMs: NOW - 60000, readMs: NOW }, d = Math.floor(Date.now() / 1000) - now, v = COMPACTED[name]();
+    const at = (x) => ({ ...x, runId: 50, created: x.created - d });
+    return { ...s, runs: [run], views: { 50: { ...v, run, messages: v.messages.filter((m) => !m.compacted).map(at), steps: v.steps.map(at) } } }; }];
   return {
+    'compacted': folded('asked'),
+    'compacted-cannot': folded('cannot'),
+    'compacted-undone': folded('undone'),
     'turn-done': [{ hash: 'c=50' }, [], conv(50, {}, done())],
     'turn-open': [{ hash: 'c=50' }, [open(), { event: [{ t: 'toolcard', p: { title: 'Ran the auth tests' } }, 'toggle', { open: true }] }], conv(50, {}, done())],
     'turn-live': [{ hash: 'c=50' }, [], conv(50, { status: 'running', ago: 84 }, (a) => { a.user(ASK); a.wait(2); work(a, { live: true }); })],

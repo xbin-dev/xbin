@@ -121,10 +121,10 @@ func forkBegan(f *forkOrigin, live []*Message) (start int, own bool) {
 	return start, own
 }
 
-// wasCompacted: a compaction of run's own ran.
+// wasCompacted: a compaction of run's own ran, and stands.
 func (d *DB) wasCompacted(runID int64) bool {
 	var n int
-	_ = d.q.QueryRow(`SELECT count(*) FROM (SELECT 1 FROM steps WHERE run_id=? AND kind='compaction' LIMIT 1)`, runID).Scan(&n)
+	_ = d.q.QueryRow(`SELECT count(*) FROM (SELECT 1 FROM steps WHERE run_id=? AND kind='compaction' AND `+standsSQL+` LIMIT 1)`, runID).Scan(&n)
 	return n > 0
 }
 

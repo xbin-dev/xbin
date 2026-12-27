@@ -75,9 +75,9 @@ export const ENUMS = Object.freeze({
   ToolStatus: [['pending', 'in_progress', 'completed', 'failed', 'cancelled'], 'ACP\'s tool call statuses'],
   RunStatus: [['running', 'waiting', 'idle', 'done', 'error', 'stopped'], 'where a run stands'],
   StepKind: [['compaction', 'tool', 'msg', 'approval', 'ask', 'steer', 'cancel', 'error', 'retry', 'hold', 'note', 'plan', 'mode',
-    'notice', 'turnEnd', 'idle', 'usage', 'cap', 'switch', 'spawn', 'deliver', 'memory'], 'what a step is: a compaction, a tool call, or an event (EventKind)'],
+    'notice', 'turnEnd', 'idle', 'usage', 'cap', 'switch', 'spawn', 'deliver', 'memory', 'undo'], 'what a step is: a compaction, a tool call, or an event (EventKind)'],
   EventKind: [['msg', 'approval', 'ask', 'steer', 'cancel', 'error', 'retry', 'hold', 'note', 'plan', 'mode', 'notice', 'turnEnd',
-    'idle', 'usage', 'cap', 'switch', 'spawn', 'deliver', 'memory'], 'an event\'s kind (EVENT_FIELDS: what each carries)'],
+    'idle', 'usage', 'cap', 'switch', 'spawn', 'deliver', 'memory', 'undo'], 'an event\'s kind (EVENT_FIELDS: what each carries)'],
   DriftCode: [['prompt.build', 'prompt.rewritten', 'live.now', 'notes.now', 'skills.now', 'task.flags', 'mask.approx', 'rows.rewritten',
     'image.gone', 'reminder.now', 'date.derived', 'tools.now', 'model.cached', 'encoding.memo', 'resend.hidden', 'downstream',
     'calls.missing', 'cap.evicted', 'harness.hidden'], 'one way a reconstructed request, or a trajectory, may differ from what happened (DRIFT)'],
@@ -145,6 +145,7 @@ export const EVENT_FIELDS = Object.freeze({
   spawn: [['ref', 'tool'], [], 'a sub-run or a sub-agent session began: `ref` run:… or session:…, `tool` the call that started it'],
   deliver: [['ref'], ['msg'], 'a sub-run delivered its answer: `ref` the run, `msg` the message it became'],
   memory: [['key'], ['part'], 'a note was written: `part` its new text; the prompt\'s notes change with it'],
+  undo: [['ref'], ['text'], 'a compaction was undone by its person: `ref` it, `text` what the prompt came to; what it folded and masked is whole in the calls after it'],
 });
 
 /** What a provenance record of each kind carries: [required, optional, doc]; Prov's other fields are absent. */

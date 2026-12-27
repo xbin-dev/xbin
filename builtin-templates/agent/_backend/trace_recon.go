@@ -139,9 +139,10 @@ func (s *traceSource) reconBody(t *traceTraj, c *traceCallRec, v callVals) (*tra
 	if summary != "" {
 		sys.add("sys.summary", &traceProv{Kind: "summary", ID: itoa(sumID)}, traceSummaryHead+ownTagSafe(summary))
 	}
+	upto, undone := s.summaryUpto(sumID) // (undone since: what it folded is live again)
 	msgs := []wireMsg{{Role: "system", Content: sys.b.String(), trace: &msgTrace{kind: "sys.base", src: &traceProv{Kind: "config", Name: "system"}, secs: sys.secs}}}
 	for _, m := range all[:answer] {
-		if m.Role == "system" || m.Compacted && summary != "" && m.Seq <= s.summaryUpto(sumID) {
+		if m.Role == "system" || summary != "" && m.Seq <= upto && (m.Compacted || undone) {
 			continue
 		}
 		var content any = m.Content
@@ -168,11 +169,11 @@ func (s *traceSource) reconBody(t *traceTraj, c *traceCallRec, v callVals) (*tra
 	return tb, nil
 }
 
-// summaryUpto is the last message seq a summary folded.
-func (s *traceSource) summaryUpto(id int64) int {
-	var upto int
-	_ = s.db.q.QueryRow(`SELECT upto_seq FROM summaries WHERE id=?`, id).Scan(&upto)
-	return upto
+// summaryUpto is the last message seq a summary folded, and whether it was
+// undone (undo_compact.go).
+func (s *traceSource) summaryUpto(id int64) (upto int, undone bool) {
+	_ = s.db.q.QueryRow(`SELECT upto_seq, undone<>0 FROM summaries WHERE id=?`, id).Scan(&upto, &undone)
+	return upto, undone
 }
 
 // reconRequest is a reconstructed call's Request, its recipe from from.

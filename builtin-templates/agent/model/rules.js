@@ -9,6 +9,7 @@ import { sharing } from './partition.js';
 import { publishes } from './homes.js';
 import { hostingOf } from './hosted.js';
 import { idleCompacted, idleSpan } from './idle.js';
+import { isUndone, tokensOf } from './compacted.js';
 import { keepsHome, barredWhy, BARRED_WORDS } from './harness-homes.js';
 import { debugItem } from './debug-menu.js';
 import { headState, whoSees, runsBelow } from './head.js';
@@ -122,16 +123,19 @@ export function askFrom(a) {
 // is set; for the budget's, with what was in use of it and the budget (and,
 // where the budget leaves no room beyond the agent's own instructions —
 // detail.tight — that nearly every turn is, and what to do); for a person's,
-// that they asked. A step from before D332 has no reason: as it was.
+// that they asked. A step from before D332 has no reason: as it was. What was
+// in use is left to the figures beside the line where the step has them
+// (compacted.js tokensOf). One that was undone says only that.
 export function compactionWords(d) {
   d = d || {};
+  if (isUndone(d)) return `the summary of ${d.messages} message(s) was undone`;
   const parts = [];
   if (d.messages) parts.push(`compacted ${d.messages} message(s) into the summary`);
   if (d.masked) parts.push(`hid ${d.masked} old tool output(s)`);
   const line = parts.join('; ') || `compacted ${d.messages || 0} message(s) into the summary`;
   if (idleCompacted(d)) return `${line}, after ${idleSpan(d.idleMs)} without activity`;
   const k = (n) => { const v = Math.round(Number(n) || 0); return v >= 1000 ? `${Math.round(v / 1000)}k` : String(v); };
-  const figs = Number(d.budget) > 0 ? ` (${Number(d.promptTokens) > 0 ? `${k(d.promptTokens)} in use, ` : ''}budget ${k(d.budget)})` : '';
+  const figs = Number(d.budget) > 0 ? ` (${Number(d.promptTokens) > 0 && !tokensOf(d) ? `${k(d.promptTokens)} in use, ` : ''}budget ${k(d.budget)})` : '';
   if (d.tight) return `${line}: the model's window is too small${figs}, pick a larger one`;
   if (d.reason === 'budget') return `${line}, when the conversation reached its context budget${figs}`;
   if (d.reason === 'asked') return `${line}, because you asked`;

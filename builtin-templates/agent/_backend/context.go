@@ -247,11 +247,12 @@ func wireNames(msgs []wireMsg, specs []toolSpec) ([]wireMsg, []toolSpec, map[str
 
 // --- compaction (compact.go) ---------------------------------------------------
 
-// consumeCompact marks the compaction requests queued for a run delivered.
+// consumeCompact marks the compaction requests queued for a run delivered
+// (an undo's row is its own: undo_compact.go).
 func (e *Engine) consumeCompact(runID int64) {
 	var ids []int64
 	_ = e.fenced(func(t *DB) error {
-		for _, r := range t.inboxRows(`WHERE run_id=? AND kind='compact' AND delivered_at=0`, runID) {
+		for _, r := range t.inboxRows(`WHERE run_id=? AND kind='compact' AND delivered_at=0 AND NOT `+undoRowSQL, runID) {
 			if t.consume(r.ID, 0) {
 				ids = append(ids, r.ID)
 			}

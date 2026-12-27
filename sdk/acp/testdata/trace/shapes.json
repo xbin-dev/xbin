@@ -192,7 +192,8 @@
       "switch",
       "spawn",
       "deliver",
-      "memory"
+      "memory",
+      "undo"
     ],
     "EventKind": [
       "msg",
@@ -214,7 +215,8 @@
       "switch",
       "spawn",
       "deliver",
-      "memory"
+      "memory",
+      "undo"
     ],
     "DriftCode": [
       "prompt.build",
@@ -4603,6 +4605,14 @@
       ],
       "optional": [
         "part"
+      ]
+    },
+    "undo": {
+      "required": [
+        "ref"
+      ],
+      "optional": [
+        "text"
       ]
     }
   },

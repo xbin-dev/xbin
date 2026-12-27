@@ -60,6 +60,7 @@ export class Session {
     this.open = new Map();   // ui id → explicitly opened/closed
     this.folds = new Map();  // run id → its FoldCache (fold.js): blocks rebuilt only when they change
     this.loading = new Set();
+    this.undos = new Map();   // run id → a compaction's undo asked for here: {step, busy, queued, err} (model/compacted.js)
     this.rereads = new Map(); // run id → the events the stream brought while its view was read again (reread)
     this.failed = new Failures(); // a card's child whose view read failed: not read again at every paint
     this.flows = new Flows(this); // the workflows the conversations held started: their views
@@ -299,22 +300,24 @@ export class Session {
     if (ev.type === 'message' || ev.type === 'step') this.take(nv, ev);
     else if (ev.type === 'link') upsert(nv.links, d);
     else if (ev.type === 'inbox') nv.queued = d.queued || [];
+    else if (ev.type === 'undo') nv.undo = d.undo || null;
   }
 
   async readAgain(id) {
     const v = this.views.get(id);
     if (!v || !v.paged || !this.pageSize) return this.fetchView(id, { paged: false });
     const held = v.messages.filter(this.shownMsg);
-    const to = v.hasOlder && held.length ? held[0].seq : -1;
+    // (down to what is held, whatever is older: turns a compaction had folded may be back above it)
+    const to = held.length ? held[0].seq : -1;
     const top = v.detached && v.below.length ? v.below[0].from : null;
     const pages = await this.pagesDownTo(id, top, to);
     if (this.views.get(id) !== v) return v;
-    const nv = { ...pages[0], messages: [], steps: [], links: [], messageFiles: {}, ...(this.keepCompacted ? { summaries: [], keepCompacted: true } : {}) };
+    const nv = { undo: pages[0].run ? null : v.undo, ...pages[0], messages: [], steps: [], links: [], messageFiles: {}, ...(this.keepCompacted ? { summaries: [], keepCompacted: true } : {}) };
     nv.queued = nv.queued || [];
     merge(nv, pages);
     const last = pages[pages.length - 1];
     Object.assign(nv, { paged: true, hasOlder: !!last.hasOlder, nextBefore: last.nextBefore, below: v.below, detached: v.detached, fresh: v.fresh });
-    if (to >= 0) cutOlder(nv, to, this.shownMsg); // the last page reached below what was held
+    if (to >= 0 && v.hasOlder) cutOlder(nv, to, this.shownMsg); // the last page reached below what was held
     this.views.set(id, nv);
     this.runs.set(id, { ...(this.runs.get(id) || {}), ...nv.run });
     for (const d of nv.drafts || []) if (!(this.deltas && this.drafts.has(d.run))) this.drafts.set(d.run, draftOf(d));
@@ -332,6 +335,7 @@ export class Session {
     if (this.views.get(id) !== v) return;
     for (const [k, x] of Object.entries(p)) if (!TRANSCRIPT.has(k)) v[k] = x;
     v.queued = v.queued || [];
+    v.undo = p.undo || null; // (none: the key is not there)
     this.runs.set(id, { ...(this.runs.get(id) || {}), ...v.run });
     this.changed();
   }
@@ -498,6 +502,10 @@ export class Session {
         break;
       case 'inbox':
         if (v) v.queued = d.queued || [];
+        break;
+      case 'undo': // which compaction can be undone now (its rows come back with the resync that follows one)
+        if (v) v.undo = d.undo || null;
+        this.undos.delete(ev.run);
         break;
       case 'link': {
         const pv = this.views.get(d.parentId);
@@ -717,6 +725,21 @@ export class Session {
     if (v.run.engine === 'workflow') { await api(`/runs/${v.run.id}/cancel`, jbody({ scope: 'subtree', reason: 'stopped from the tile' }, 'POST')); return []; }
     const r = await api(`/runs/${v.run.id}/interrupt`, { method: 'POST' });
     return (r && r.returned) || [];
+  }
+
+  // undoCompaction takes back run's compaction step (API.md "Undoing a compaction"): at once, or when the turn ends.
+  // A refusal's words stay on its line (model/compacted.js undoOf) while the view reads what stands now.
+  async undoCompaction(run, step) {
+    if (this.undos.get(run)?.busy) return;
+    const say = (x) => { this.undos.set(run, { step, ...x }); this.changed(); };
+    say({ busy: true });
+    try {
+      const r = await api(`/runs/${run}/compact`, jbody({ undo: Number(step) }, 'POST'));
+      if (this.undos.get(run)?.busy) { if (r && r.queued) say({ queued: true }); else { this.undos.delete(run); this.changed(); } } // (else: its event came first)
+    } catch (e) {
+      say({ err: String((e && e.message) || e || 'It was not undone.') });
+      await this.refresh(run).catch(() => {});
+    }
   }
 
   async removeQueued(iid) {

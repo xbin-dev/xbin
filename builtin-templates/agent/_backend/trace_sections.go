@@ -246,10 +246,10 @@ func (ag *Agent) summaryProv(run *Run) *traceProv {
 
 // summaryRow is the summary in force for run at a time (unix seconds): its
 // id and text — a fork's before its own first compaction, its source's when
-// it was forked (0, "": none).
+// it was forked (0, "": none). One that was undone was in force until then.
 func (d *DB) summaryRow(run, at int64) (id int64, text string) {
 	for _, p := range d.historyOf(run) {
-		if d.q.QueryRow(`SELECT id, text FROM summaries WHERE run_id=? AND at<=? AND upto_seq<=? ORDER BY id DESC LIMIT 1`, p.run, at, p.upto).Scan(&id, &text) == nil {
+		if d.q.QueryRow(`SELECT id, text FROM summaries WHERE run_id=? AND at<=? AND upto_seq<=? AND (undone=0 OR undone>?) ORDER BY id DESC LIMIT 1`, p.run, at, p.upto, at).Scan(&id, &text) == nil {
 			return id, text
 		}
 	}

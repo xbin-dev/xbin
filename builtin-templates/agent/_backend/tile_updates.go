@@ -615,6 +615,9 @@ func compactionText(d map[string]any) string {
 	}
 	if m := n("messages"); m > 0 {
 		parts = append(parts, fmt.Sprintf("%d earlier messages summarized.", m))
+		if after := n("afterTokens"); after > 0 {
+			parts = append(parts, fmt.Sprintf("%s tokens → %s tokens.", amountWords(n("promptTokens")), amountWords(after)))
+		}
 	}
 	return strings.Join(parts, " ")
 }

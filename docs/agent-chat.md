@@ -73,6 +73,12 @@ message. Past the token budget (Settings, Limits), or when you choose
 Compact, older turns are folded into a summary it works from. You can still
 read them.
 
+The line where it happened says what the context came to, "41.2k tokens →
+14.1k tokens". **Undo** there, on the newest one, puts the conversation back:
+the agent works from every turn again, and what was said since stays after
+them. While the agent works it waits for the turn to end. It is disabled where
+the whole conversation is larger than the budget.
+
 ## Not private
 
 In a partitioned agent a shared conversation can use one person's private
