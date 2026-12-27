@@ -48,12 +48,12 @@ export function undoOf(session, run, step, d) {
   if (!u || isUndone(d) || String(u.step) !== String(step) || v.access === 'viewer' || String(run) !== String(session.sel)) return null;
   const mine = session.undos.get(run), own = mine && String(mine.step) === String(step) ? mine : {};
   if (own.busy) return { state: 'busy', tip: '', err: '' };
-  if (u.queued || own.queued) return { state: 'queued', tip: '', err: '' };
+  if (u.queued) return { state: 'queued', tip: '', err: '' };
   return u.ok ? { state: 'can', tip: `${UNDO.tip} (${amount(u.tokens)} tokens)`, err: own.err || '' } : { state: 'cannot', tip: u.why || '', err: '' };
 }
 
 /** undoKey(session, run): moves whenever undoOf's answer for a step of run may: a view that keeps a drawn row redraws it then. */
 export function undoKey(session, run) {
   const v = session.views.get(run), u = v && v.undo, m = session.undos.get(run);
-  return `${u ? `${u.step}${u.ok}${u.why || ''}${u.tokens}${!!u.queued}` : ''}|${m ? `${m.step}${!!m.busy}${!!m.queued}${m.err || ''}` : ''}|${String(session.sel) === String(run)}`;
+  return `${u ? `${u.step}${u.ok}${u.why || ''}${u.tokens}${!!u.queued}` : ''}|${m ? `${m.step}${!!m.busy}${m.err || ''}` : ''}|${String(session.sel) === String(run)}`;
 }

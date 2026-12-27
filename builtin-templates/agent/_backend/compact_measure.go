@@ -13,10 +13,10 @@
 //
 // Two calls with a compaction or an undo between them, or of two models, are
 // not compared. In a turn that goes on the reasoning is counted, so what is of
-// that turn is measured by its own calls, one to the next. Where nothing was measured (one turn so far, a provider that
-// counts nothing) the estimate holds. And once the first call after a
-// compaction is answered its step says the provider's own figure
-// (countedAfter).
+// that turn is measured by its own calls, one to the next. Where nothing was
+// measured (one turn so far, a provider that counts nothing) the estimate
+// holds. And once the first call after a compaction is answered its step says
+// the provider's own figure (countedAfter).
 package main
 
 import (

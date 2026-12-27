@@ -60,7 +60,7 @@ export class Session {
     this.open = new Map();   // ui id → explicitly opened/closed
     this.folds = new Map();  // run id → its FoldCache (fold.js): blocks rebuilt only when they change
     this.loading = new Set();
-    this.undos = new Map();   // run id → a compaction's undo asked for here: {step, busy, queued, err} (model/compacted.js)
+    this.undos = new Map();   // run id → a compaction's undo asked for here: {step, busy, err} (model/compacted.js)
     this.rereads = new Map(); // run id → the events the stream brought while its view was read again (reread)
     this.failed = new Failures(); // a card's child whose view read failed: not read again at every paint
     this.flows = new Flows(this); // the workflows the conversations held started: their views
@@ -732,14 +732,19 @@ export class Session {
   }
 
   // undoCompaction takes back run's compaction step (API.md "Undoing a compaction"): at once, or when the turn ends.
-  // A refusal's words stay on its line (model/compacted.js undoOf) while the view reads what stands now.
+  // A refusal's words stay on its line (model/compacted.js undoOf) while the view reads what stands now. Only what the
+  // view offers is asked for, and an answer changes that at once: a second press on a line not drawn again yet is nothing.
   async undoCompaction(run, step) {
-    if (this.undos.get(run)?.busy) return;
+    const offered = () => { const v = this.views.get(run), u = v && v.undo; return u && String(u.step) === String(step) ? v : null; };
+    if (this.undos.get(run)?.busy || !offered()?.undo.ok || offered().undo.queued) return;
     const say = (x) => { this.undos.set(run, { step, ...x }); this.changed(); };
     say({ busy: true });
     try {
       const r = await api(`/runs/${run}/compact`, jbody({ undo: Number(step) }, 'POST'));
-      if (this.undos.get(run)?.busy) { if (r && r.queued) say({ queued: true }); else { this.undos.delete(run); this.changed(); } } // (else: its event came first)
+      const v = offered(); // (null: its event came first)
+      if (v) v.undo = r && r.queued ? { ...v.undo, queued: true } : null;
+      this.undos.delete(run);
+      this.changed();
     } catch (e) {
       say({ err: String((e && e.message) || e || 'It was not undone.') });
       await this.refresh(run).catch(() => {});
