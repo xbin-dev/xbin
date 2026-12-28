@@ -223,7 +223,7 @@ struct TilesHomeSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { model.answer(nil) } } }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large]) // (both answers in view, with what each comes to)
         .accessibilityIdentifier("tiles-home")
         .onAppear { arming.arm(settle: 0.4) }
         .onChange(of: q?.id) { _, _ in arming.arm() }
