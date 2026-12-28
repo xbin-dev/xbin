@@ -382,6 +382,7 @@ POST /notifications/{id}/act	no-tile
 POST /notifications/{id}/read	no-tile
 POST /notify	no-tile
 POST /notify/resolve	no-tile
+POST /notify/waiting	no-tile
 POST /orgs	handled
 POST /owner	refused	body.tile
 POST /partitions/binds	handled

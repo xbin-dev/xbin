@@ -54,7 +54,8 @@ type phoneOf struct {
 // path of its own API; both phones get it sealed, with the tile's icon and a
 // link anyone opens without signing in, for that picture alone. Swiped away
 // on one phone it goes from the other and stands on the web; put away on the
-// web, another stands on the phones; done, it goes from everywhere.
+// web, another stands on the phones; done, it goes from everywhere, and so
+// does what a list of what waits no longer names.
 func TestAttentionOnEachSurface(t *testing.T) {
 	if testing.Short() {
 		t.Skip("boots a workspace")
@@ -331,13 +332,58 @@ func TestAttentionOnEachSurface(t *testing.T) {
 		t.Fatalf("the clearing push to A, which never had one for what the web put away: %+v", clear.Inbox)
 	}
 
+	// what waits right now: the whole list, said twice and told once; put away
+	// on her phone it stands on the web, whatever is said again; off the list
+	// it is done on both. No page says it, and no other tile's list is touched
+	req := map[string]any{"user": "alice", "key": "req-17", "title": "Approve or reject: Oslo", "link": "#requests/17"}
+	say := func(c cred, things ...any) (int, map[string]any) {
+		t.Helper()
+		code, out, _, _ := do("POST", "/api/xbin/notify/waiting", c, map[string]any{"list": "approvals", "waiting": append([]any{}, things...)})
+		return code, out
+	}
+	if code, out := say(mail, req, map[string]any{"user": "nobody", "key": "req-17", "title": "x"}); code != 200 || out["told"] != 1.0 || len(out["refused"].([]any)) != 1 {
+		t.Fatalf("what waits: %d %v", code, out)
+	}
+	_, pl = pushed(a, 4)
+	if pl.Title != "Approve or reject: Oslo" || pl.Level != "important" || pl.Link != "c/apps/mail/#requests/17" {
+		t.Fatalf("its push: %+v", pl)
+	}
+	must("POST", "/api/xbin/notifications/dismiss", onA, map[string]any{"ids": []string{pl.ID}, "seen": map[string]int{pl.ID: pl.Count}})
+	if code, out := say(mail, req); code != 200 || out["told"] != 0.0 || out["standing"] != 1.0 || out["done"] != 0.0 {
+		t.Fatalf("said again: %d %v", code, out)
+	}
+	if on, _ := row(web, pl.ID); on != "unread" {
+		t.Fatalf("on the web: %s", on)
+	}
+	if on, _ := row(onB, pl.ID); on != "dismissed" {
+		t.Fatalf("on her phones: %s", on)
+	}
+	frame := must("GET", "/api/xbin/frame-token?component=apps/mail", web, nil)["token"].(string)
+	d.st.Auth.RegisterInstance("i-else", "apps/else")
+	for name, c := range map[string]cred{"its page": {auth.FrameTokenHeader: frame}, "her browser": web, "nobody": nil} {
+		if code, _ := say(c); code/100 != 4 {
+			t.Errorf("%s says what waits: %d", name, code)
+		}
+	}
+	say(cred{"Authorization": "Bearer i-else"})
+	if on, _ := row(web, pl.ID); on != "unread" {
+		t.Fatalf("after who may not end it: %s", on)
+	}
+	if code, out := say(mail); code != 200 || out["done"] != 1.0 {
+		t.Fatalf("nothing waits: %d %v", code, out)
+	}
+	for _, c := range []cred{web, onA, onB} {
+		if on, _ := row(c, pl.ID); on != "resolved" {
+			t.Errorf("off the list: %s", on)
+		}
+	}
+
 	// what it could do better: to who builds the tile, not to its page
 	moved := must("POST", "/api/xbin/notify", mail, map[string]any{"user": "alice", "title": "three", "picture": "moved"})
 	hint, _ := moved["hint"].(string)
 	if !strings.Contains(hint, "names no place to act") || !strings.Contains(hint, "its path answered 302") {
 		t.Fatalf("the hint: %q", hint)
 	}
-	frame := must("GET", "/api/xbin/frame-token?component=apps/mail", web, nil)["token"].(string)
 	if got := must("GET", "/api/xbin/tile-status", mail, nil)["notifyHint"]; got != hint {
 		t.Errorf("tile-status to the tile's backend: %v", got)
 	}

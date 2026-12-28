@@ -262,6 +262,7 @@ func (st *State) setupPush(srv *server.Server) error {
 		return out
 	}
 	srv.RegisterAPI("POST /notify", ps.NotifyHandler(st.held))
+	srv.RegisterAPI("POST /notify/waiting", ps.WaitingHandler(st.held))
 	srv.RegisterAPI("POST /notify/resolve", ps.ResolveHandler(st.held))
 	srv.PictureLink = ps.APIPicture // open to anyone, by design: answered before a sign-in is looked for (server picturelink.go)
 	srv.RegisterAPI("GET /push/picture/{token}", ps.APIPicture)

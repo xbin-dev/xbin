@@ -1439,6 +1439,14 @@ What existing senders and apps see:
     `inbox/1`; before that the error wraps `ErrNotificationsUnsupported`).
     It ignores `person` and a picture's path; it can't read a body as long as
     a picture's, so the SDK sends the notification again without one.
+  - **`NotifyWaiting`** (`POST /notify/waiting`) on an xbind without it is
+    refused with `ErrNotificationsUnsupported`, and nobody is told: sending each
+    thing by itself would tell it again with every call. A tile that must run on
+    both sends `NotifyNeeds` there. Downgraded, an xbind keeps the lists' rows and
+    ends none of them (its person puts them away); upgraded again, the next call
+    finds who was told as it was.
+  - **What its person had put away and is then done** reads `resolved` in history,
+    where it read `dismissed`.
   - **The agent door's `notify_user`** gains `done`; an xbind without it
     refuses the argument.
 - **Nothing walks.** Opening the store reads no row; a person's rows are

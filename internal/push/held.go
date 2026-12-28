@@ -57,7 +57,12 @@ type Holder struct {
 
 	mu    sync.Mutex
 	notes map[string][]WouldNotify // tile\x00deployment → oldest first
+	lists map[string]heldLists     // tile\x00deployment → what its lists hold
 }
+
+// heldLists are a deployment's lists of what waits as they were last said
+// (waiting.go), by name: a thing is held once while it is on one.
+type heldLists map[string]map[[2]string]bool
 
 // held is the deployment of tile a notification by p comes from when it
 // isn't tile's primary; "" when it is, and the notification goes out as
@@ -101,6 +106,32 @@ func (h *Holder) hold(tile, dep, user, title string) {
 	}
 }
 
+// holdList keeps what is new on a list deployment dep of tile says waits,
+// each thing as the notification it would be.
+func (h *Holder) holdList(tile, dep string, l *waitingList) {
+	key, on := tile+"\x00"+dep, map[[2]string]bool{}
+	for _, e := range l.entries {
+		on[e.id()] = true
+	}
+	h.mu.Lock()
+	was := h.lists[key][l.list.Name]
+	if h.lists == nil {
+		h.lists = map[string]heldLists{}
+	}
+	if h.lists[key] == nil || len(h.lists[key]) >= maxWaitingLists && was == nil {
+		h.lists[key] = heldLists{}
+	}
+	h.lists[key][l.list.Name] = on
+	h.mu.Unlock()
+	n := 0
+	for _, e := range l.entries {
+		if !was[e.id()] && n < wouldNotifyMax {
+			h.hold(tile, dep, e.User, e.Title)
+			n++
+		}
+	}
+}
+
 // WouldNotify lists deployment dep of tile's held notifications, newest
 // first: Deployment.wouldNotify.
 func (h *Holder) WouldNotify(tile, dep string) []WouldNotify {
@@ -116,6 +147,7 @@ func (h *Holder) WouldNotify(tile, dep string) []WouldNotify {
 func (h *Holder) Drop(tile, dep string) {
 	h.mu.Lock()
 	delete(h.notes, tile+"\x00"+dep)
+	delete(h.lists, tile+"\x00"+dep)
 	h.mu.Unlock()
 }
 

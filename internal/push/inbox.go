@@ -298,11 +298,7 @@ func (s *Service) resolve(w http.ResponseWriter, r *http.Request, h *Holder) {
 	}
 	// a deployment that isn't the tile's primary made no rows (D127h)
 	if dep, err := h.held(p, tile); err != nil {
-		if errors.Is(err, util.ErrNoDeployment) {
-			fail(w, http.StatusGone, err.Error()) // never 404: that says "no such route" (an older xbind) to the SDK
-			return
-		}
-		writeHeldErr(w, err)
+		writeResolveErr(w, err)
 		return
 	} else if dep != "" {
 		server.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "suppressed": true})
@@ -334,6 +330,16 @@ func (s *Service) resolve(w http.ResponseWriter, r *http.Request, h *Holder) {
 		}
 	}
 	server.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// writeResolveErr is writeHeldErr, but never 404: that says "no such route"
+// (an older xbind) to the SDK.
+func writeResolveErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, util.ErrNoDeployment) {
+		fail(w, http.StatusGone, err.Error())
+		return
+	}
+	writeHeldErr(w, err)
 }
 
 // notifyFields are POST /notify's inbox fields (D347).

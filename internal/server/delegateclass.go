@@ -549,6 +549,7 @@ var delegateClasses = map[string]delegateRow{
 	"PUT /ingress-hosts":               dNever(neverData),
 	"GET /ingress-routes":              dNever(neverData),
 	"POST /notify":                     dNever(neverData),
+	"POST /notify/waiting":             dNever(neverData),
 	"POST /notify/resolve":             dNever(neverData),
 	"POST /tile-report":                dNever(neverData),
 	"POST /tile-changed":               dNever(neverData), // a tile's own signal (D349)

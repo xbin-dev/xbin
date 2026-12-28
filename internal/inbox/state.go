@@ -115,8 +115,8 @@ func (s *Store) SetState(user string, sel Selector, op Op, via string) (int, Cou
 
 // Resolve is a source's word on its rows of user: state Read (seen at the
 // source: a quiet row is read, any other is marked opened and stands) or
-// Resolved (it no longer stands: a live row goes to history). It answers how
-// many changed.
+// Resolved (the thing is done: a live row goes to history, and one its
+// person had put away says so there). It answers how many changed.
 func (s *Store) Resolve(user, sender, tile string, refs []string, state State) (int, error) {
 	if s == nil || user == "" || len(refs) == 0 {
 		return 0, nil
@@ -165,7 +165,9 @@ func (s *Store) Resolve(user, sender, tile string, refs []string, state State) (
 // resolve is a source's word on r: whether it changed it.
 func (p *person) resolve(r *Row, state State) bool {
 	switch {
-	case state == Resolved && r.State.Live():
+	case state == Resolved && (r.State.Live() || r.State == Dismissed && r.Level != Quiet):
+		// (one its person put away first: history says how it ended, and what is
+		// done isn't theirs to put back by mistake)
 		r.State, r.At, r.Via = Resolved, p.now, ViaSource
 	case state == Read && r.State == Unread && r.Level == Quiet:
 		r.State, r.At, r.Via, r.Opened = Read, p.now, ViaSource, p.now
