@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/sdk/acp"
 )
@@ -211,19 +212,42 @@ func TestTileKidsJobs(t *testing.T) {
 	}
 	own := []tileReply{
 		call("bash", map[string]any{"command": "echo first; while [ ! -e go ]; do sleep 0.02; done; echo second; exec sleep 300", "background": true}),
-		call("bash_output", map[string]any{"job": 1, "wait_s": 1}),
+		call("bash_output", map[string]any{"job": 1}),
 		{Calls: []tileFakeCall{spawn("k", "helper", "help", false)}},
-		call("bash", map[string]any{"command": "touch go; sleep 0.2"}),
-		call("bash_output", map[string]any{"job": 1, "wait_s": 1}),
+		call("bash", map[string]any{"command": "touch go"}),
+		call("bash_output", map[string]any{"job": 1}),
 		{Text: "End."},
+	}
+	env := tileTestEnv(t, f)
+	said := func(word string) { // the job has said it, however long the machine takes to run it
+		for end := time.Now().Add(time.Minute); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+			found := false
+			_ = filepath.WalkDir(env.StateDir, func(p string, d os.DirEntry, err error) error {
+				if err == nil && strings.HasSuffix(p, ".out") {
+					b, _ := os.ReadFile(p)
+					found = found || strings.Contains(string(b), word+"\n")
+				}
+				return nil
+			})
+			if found {
+				return
+			}
+		}
+		t.Errorf("the job never said %q", word)
 	}
 	f.script = func(r *tileReq) tileReply {
 		if r.kid() {
 			return kid[r.results()]
 		}
+		switch r.results() { // before it reads the job
+		case 1:
+			said("first")
+		case 4:
+			said("second")
+		}
 		return own[r.results()]
 	}
-	h, err := startTile(t, tileTestEnv(t, f), cwd, tileStart{})
+	h, err := startTile(t, env, cwd, tileStart{})
 	if err != nil {
 		t.Fatal(err)
 	}
