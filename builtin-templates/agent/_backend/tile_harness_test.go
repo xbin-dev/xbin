@@ -36,6 +36,7 @@ func tileTest(t *testing.T) {
 		tileClassStore.Store(nil)
 		tileExtraTools = nil
 		tileMCPReadOnly = nil
+		tileSetNow.Store(nil)
 		localToolsShutdown(time.Second)
 		localTools.mu.Lock()
 		localTools.env = nil
@@ -328,6 +329,7 @@ type tileStart struct {
 	mode    string
 	options map[string]string
 	mcp     []acp.MCPServer
+	dirs    []string // the session's other tiles (additionalDirectories)
 	// holdPump: the pump that copies the client's events into the log takes
 	// none until the log is first read — the latest it can run.
 	holdPump bool
@@ -381,7 +383,7 @@ func startTile(t *testing.T, env tileEnv, cwd string, st tileStart) (*tileHarnes
 		}
 	}()
 	prov := acp.Provider{ID: "xbin", Name: "xbin Agent", Driver: "acp"} // no default mode: the session's own (a resume keeps it)
-	err := h.c.Start(context.Background(), acp.Config{Provider: prov, Mode: st.mode, Options: st.options, ResumeID: st.resume, Cwd: cwd, MCPServers: st.mcp,
+	err := h.c.Start(context.Background(), acp.Config{Provider: prov, Mode: st.mode, Options: st.options, ResumeID: st.resume, Cwd: cwd, Dirs: st.dirs, MCPServers: st.mcp,
 		Spawn: spawn, Perms: h.perms, Version: "test", Log: func(s string) { h.mu.Lock(); h.logs = append(h.logs, s); h.mu.Unlock() }})
 	t.Cleanup(func() { h.close() })
 	return h, err

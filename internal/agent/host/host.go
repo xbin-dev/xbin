@@ -42,6 +42,7 @@ type Host struct {
 	stderr io.Writer
 	reaper *Reaper
 	cwd    string
+	tiles  []string // the session's tiles, where it is on several (fs.go)
 
 	att attachments // a prompt's files, dropped in the sandbox (attach.go)
 
@@ -206,7 +207,7 @@ func (h *Host) spawn(p acp.SpawnParams) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	h.cmd, h.cwd = cmd, p.Cwd
+	h.cmd, h.cwd, h.tiles = cmd, p.Cwd, tileDirs(p.Env)
 	h.att.setDir(p.AttachDir)
 	h.agentR, h.agentW = outR, inW
 	h.agent = acp.NewConn(nil, inW)

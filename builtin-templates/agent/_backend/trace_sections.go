@@ -116,7 +116,11 @@ func baseSecs(run *Run, cfg Config, base string) []traceSec {
 // environment block, and each instruction file (its path, hash and cut) in
 // the instructions block — found by the headings the block writes for them.
 func tileSystemSecs(prompt, base, env, instr string, files []tileInstrFile) {
-	secs := []traceSec{{kind: "sys.base", src: goProv("tileBasePrompt"), start: 0, end: len(base)}}
+	name := "tileBasePrompt"
+	if base != tileBasePrompt {
+		name = "tileSeveralPrompt"
+	}
+	secs := []traceSec{{kind: "sys.base", src: goProv(name), start: 0, end: len(base)}}
 	at := len(base)
 	if env != "" {
 		secs = append(secs, traceSec{kind: "sys.session", src: &traceProv{Kind: "live", Name: "tile.env"}, start: at, end: at + len(env)})

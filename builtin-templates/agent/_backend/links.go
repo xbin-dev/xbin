@@ -669,7 +669,7 @@ func childConfig(parent Config, system string) Config {
 	if strings.TrimSpace(system) != "" {
 		c.System = tileChildSystem(parent.System, system)
 	}
-	c.System += byMode(subagentContract, tileKidContract) // (tile_prompt.go)
+	c.System += byMode(subagentContract, tileKidWords()) // (tile_prompt.go, tile_several.go)
 	if parent.Features != nil {
 		c.Features = make(map[string]bool, len(parent.Features))
 		for k, v := range parent.Features {

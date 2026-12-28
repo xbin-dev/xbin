@@ -58,7 +58,7 @@ func argStr(args map[string]any, k string) string {
 // tileToolTitle is a call's title: what it does, in a few words, from its
 // arguments.
 func tileToolTitle(name string, args map[string]any) string {
-	path := argStr(args, "path")
+	path := severalTiles().short(argStr(args, "path"))
 	switch name {
 	case "read":
 		t := "Read " + orStr(path, "a file")

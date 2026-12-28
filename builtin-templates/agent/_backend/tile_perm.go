@@ -115,7 +115,7 @@ func (ss *tileSession) asks(name string, args map[string]any) bool {
 	}
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
-	return !ss.rules[tileRuleKey(name, args)]
+	return !ss.rules[ss.ruleKey(name, args)]
 }
 
 // tileParks is execTools' word in tile mode: the step parks for approval
@@ -204,8 +204,8 @@ func (ss *tileSession) askPermissions(ctx context.Context, run *Run, p pendingSt
 		}
 		tool := ss.tr.toolCallFields(run.ID, tc.ID, tc.Function.Name, args, true)
 		tool["status"] = "pending"
-		req := map[string]any{"sessionId": ss.id, "toolCall": tool, "options": tilePermOptionsFor(tc.Function.Name, args)}
-		if m := ss.permMeta(run.ID, tc.Function.Name, tool); len(m) > 0 {
+		req := map[string]any{"sessionId": ss.id, "toolCall": tool, "options": ss.permOptions(tc.Function.Name, args)}
+		if m := ss.permMeta(run.ID, tc.Function.Name, args, tool); len(m) > 0 {
 			req["_meta"] = map[string]any{"permission": m}
 		}
 		c, err := ss.srv.call(acp.MRequestPermission, req)
@@ -242,7 +242,7 @@ func (ss *tileSession) askPermissions(ctx context.Context, run *Run, p pendingSt
 			ss.verdict(run.ID, p, reject)
 			return
 		case res.Outcome.OptionID == "allow_session":
-			ss.allow(tileRuleKey(a.tc.Function.Name, decodeArgs(a.tc.Function.Arguments)))
+			ss.allow(ss.ruleKey(a.tc.Function.Name, decodeArgs(a.tc.Function.Arguments)))
 		case res.Outcome.OptionID == "allow":
 		default:
 			reject = append(reject, a.tc.ID)
@@ -254,12 +254,9 @@ func (ss *tileSession) askPermissions(ctx context.Context, run *Run, p pendingSt
 // permMeta is what a request says beside its call (_meta.permission, which
 // no rule reads): whose it is when a sub-agent asks, before what it asks
 // for — the person sees several of these at once — and the width of its
-// "always" when that is every edit.
-func (ss *tileSession) permMeta(run int64, name string, tool map[string]any) map[string]any {
-	m := map[string]any{}
-	if tileRuleWide[name] { // xbind records the rule at that width
-		m["rule"] = "kind"
-	}
+// "always" when that is every edit (on several tiles: every edit in one).
+func (ss *tileSession) permMeta(run int64, name string, args, tool map[string]any) map[string]any {
+	m := ss.permWidth(name, args) // (tile_several.go)
 	if run != ss.root {
 		title, _ := tool["title"].(string)
 		m["title"] = ss.kidLabel(run) + ": " + title

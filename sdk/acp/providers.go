@@ -241,7 +241,7 @@ var catalog = []Provider{
 		Modes:       []Mode{{ID: "auto", Name: "Work without asking"}, {ID: "ask", Name: "Ask before changes"}},
 		DefaultMode: "ask", AutoMode: "auto", ApproveMode: "ask",
 		Env:         map[string]string{"XBIN_AGENT_MODE": "tile"},
-		HostProgram: true, ConnectorOnly: true, Connector: xbinConnector, Docs: DocsUp,
+		HostProgram: true, ConnectorOnly: true, Connector: xbinConnector, Reach: xbinReach, Docs: DocsUp,
 		InSandbox: &InSandbox{DefaultMode: "auto"}},
 	// No CLAUDE_CODE_REMOTE in Env (D178): it made the adapter offer its
 	// full-screen `--cli` sign-in, and it puts Claude Code itself — which

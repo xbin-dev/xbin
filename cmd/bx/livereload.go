@@ -212,7 +212,7 @@ func deploymentLine(st *deployState, d deploymentSt) string {
 		}
 	}
 	if os.Getenv("XBIN_COMPONENT") == st.Tile {
-		if dep := os.Getenv("XBIN_DEPLOYMENT"); dep == d.Name || (dep == "" && d.Primary) {
+		if dep := sessionDeployment(); dep == d.Name || (dep == "" && d.Primary) {
 			line += "   ← this terminal"
 		}
 	}

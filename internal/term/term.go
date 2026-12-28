@@ -265,7 +265,7 @@ type Manager struct {
 
 	mu       sync.Mutex
 	sessions map[string]*Session
-	leaving  map[string]*Session    // sessions on several tiles whose change is being told (several.go leave)
+	leaving  map[string][]*Session  // sessions on several tiles whose change is being told (several.go leave)
 	lastSets map[[2]string][]string // person, first tile → the tiles of the last such session (LastTiles)
 	envHeld  map[string]bool        // component key → a live session holds its persistent layer
 	rmTree   func(dir string) error // tests: stands in for removeLayer's confined removal
