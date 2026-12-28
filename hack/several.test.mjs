@@ -27,6 +27,7 @@ test('its tab is in the first tile\'s window; in the others\' it is a row; one o
   assert.deepEqual(M.splitRows([six], 'apps/orders'), { own: [six], guests: [] });
   assert.deepEqual(M.splitRows(null, 'apps/orders'), { own: [], guests: [] });
   assert.equal(M.isGuest({ tiles: ['apps/orders'] }, 'apps/shop'), false);
+  assert.equal(M.isGuest(six, 'apps/other'), false, 'a tile that is none of its');
   assert.equal(M.firstOf(six), 'apps/orders');
   assert.equal(M.firstOf(one), 'apps/shop');
   assert.deepEqual(M.tilesFields(one), {});
@@ -202,6 +203,7 @@ test('which tile a card is about: what it changed, else what it names; a request
   assert.equal(placeOf(row, call({ kind: 'read', rawInput: { file_path: '/tmp/x' } })), null);
   assert.deepEqual(placeOf(row, perm({ kind: 'execute', command: 'make', rawInput: { command: 'make' } })), { name: '6 tiles', title: SIX.join('\n') });
   assert.equal(placeOf(row, perm({ kind: 'execute', command: 'cd ../shop && make', rawInput: {} })).name, 'shop');
+  assert.deepEqual(placeOf(row, perm({ kind: 'execute', command: 'cp a ../shop/a', rawInput: {} })), { name: '2 tiles', title: 'apps/orders\napps/shop' }, 'the one it runs in counts');
   assert.equal(placeOf(row, perm({ kind: 'edit', rawInput: { file_path: 'main.go' } })).name, 'orders');
   assert.equal(placeOf(row, { kind: 'user' }), null);
   for (const one of [{}, { tiles: null }, { tiles: ['apps/x'] }, null]) assert.equal(placeOf(one, perm({ kind: 'execute', command: 'make' })), null, 'a session on one tile says nothing');

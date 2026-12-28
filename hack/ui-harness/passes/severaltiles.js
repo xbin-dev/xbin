@@ -261,7 +261,7 @@ async function real(browser, check, skip) {
   try {
     for (const t of F) { const r = await api('POST', '/create', { path: t, owner: 'org:devs', title: t.split('/')[1] }); if (!r.ok) throw new Error(`create ${t}: ${r.status} ${JSON.stringify(r.body)}`); }
     // the second person: may open terminals on all of them, as a member of their org
-    await api('POST', '/users', { id: 'fam2', name: 'Fam Two', role: 'user', password: 'devpass123', tiles: Object.fromEntries(F.map((t) => [t, 'terminal'])) });
+    await api('POST', '/users', { id: 'fam2', name: 'Fam Two', role: 'user', password: 'devpass123', tiles: { ...Object.fromEntries(F.map((t) => [t, 'terminal'])), 'apps/leads': 'read' } });
     two = await login(browser, 'fam2', 'devpass123', { viewport: { width: 1200, height: 800 } });
     const twoRows = async () => (await Promise.all(F.map(async (t) => (await (await two.ctx.request.get(`${URL}/api/xbin/term/sessions?cwd=${enc(t)}&several=1`)).json())))).flat();
     const heard = await two.page.evaluate(() => { window.heard = []; const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/events`); ws.onmessage = (m) => { const e = JSON.parse(m.data); if (e.type === 'term' || e.type === 'session') window.heard.push(e.type); }; return new Promise((ok) => { ws.onopen = () => ok(true); }); });
@@ -392,6 +392,15 @@ async function real(browser, check, skip) {
     // ---- the second person ----
     await two.page.goto(`${URL}/`); await waitFor(two.page, (t) => !!t && t.screens.length > 0, null, { timeout: 15000, label: 'their shell' });
     check(!(await twoRows()).length && !(await two.page.evaluate(() => (window.heard || []).length)), 'the second person saw nothing of any of it: no row, no event');
+
+    // ---- a tile it may not have: the shell says which, though a socket is told nothing ----
+    await usePersonalScreen(two.page); await openTile(two.page, SHOP); await fr(two.page, SHOP, (f) => { f.open('term'); }); await waitSel(two.page, `${pop(SHOP)} .launcher .lcard`);
+    await two.page.locator(`${pop(SHOP)} .launcher [data-add-tiles]`).click(); await waitFor(two.page, (t, s) => t.frameFor(s).testApi().several.picker?.loaded, SHOP, { label: 'their list' });
+    const leads = (await fr(two.page, SHOP, (f) => f.several.picker.rows)).find((r) => r.tile === 'apps/leads');
+    check(leads?.can === false && leads.why === 'no terminal access' && !(await fr(two.page, SHOP, (f) => f.several.picker.rows)).some((r) => r.tile === 'apps/racks'), `their list: a tile they only read stands grey, one they can't read isn't there (${JSON.stringify(leads)})`);
+    await two.page.keyboard.press('Escape'); await fr(two.page, SHOP, (f) => { f.several.set(['apps/leads']); }); await settle(two.page); await two.page.locator(`${pop(SHOP)} .launcher .lcard[data-cell="shell"]`).click();
+    await until(() => two.page.locator(`${pop(SHOP)} bx-terminal`).last().evaluate((el) => { const t = el.testApi(); return [0, 1, 2, 3].map((i) => t.screenLine(i) || '').join(' ').includes('not started: apps/leads'); }).catch(() => false), 'the shell says which tile it can\'t have');
+    check(true, 'a shell that was refused names the tile'); check(!(await twoRows()).length, 'and nothing was opened');
     check(!errs.length, `no page error (${errs.slice(0, 2)})`);
   } finally {
     for (const t of F) for (const r of await rows(t).catch(() => [])) await api('DELETE', `/term/sessions/${enc(r.id)}`).catch(() => {});
