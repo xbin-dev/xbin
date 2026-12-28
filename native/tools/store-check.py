@@ -291,6 +291,23 @@ try:
 except (OSError, plistlib.InvalidFileException) as e:
     errs.append(f"Support: {e}")
 
+
+# 10. What is missing from Notification Center and wasn't taken by the app is
+# what its person put away, and is told to xbind so (D438, AlertLedger): so an
+# alert is taken back in one place, which writes it down, and every category
+# is made in one place, with customDismissAction.
+only = {"removeDeliveredNotifications(": "App/Push/PhoneAlerts.swift", "removeAllDeliveredNotifications(": "", "UNNotificationCategory(identifier:": "Shared/NoticeCategories.swift"}
+for top in ("App", "Shared", "NotificationService"):
+    for d, _, names in os.walk(os.path.join(ios, top)):
+        for n in names:
+            if not n.endswith(".swift"):
+                continue
+            rel = os.path.relpath(os.path.join(d, n), ios)
+            with open(os.path.join(d, n), encoding="utf-8") as f:
+                code = "\n".join(l for l in f.read().splitlines() if not l.strip().startswith("//"))
+            for word, where in only.items():
+                check(word not in code or rel == where, f"{rel}: {word}…) belongs in {where or 'no file'}: an alert taken off the phone unsaid is told to xbind as the person's dismissal")
+
 for rel in ("App/Model/Stores.swift", "App/Model/DeviceKeys.swift", "App/Model/TunnelKeyStore.swift"):
     try:
         with open(os.path.join(ios, rel), encoding="utf-8") as f:

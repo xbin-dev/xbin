@@ -35,7 +35,7 @@ final class InboxModel {
     /// The features `GET /devices/push` listed (PushManager reads them
     /// there; nil: not read).
     var pushFeatures: [String]?
-    /// whoami was read again to learn what the workspace has (``learn()``).
+    /// The workspace itself was asked what it has (``learn()``).
     @ObservationIgnored private var asked = false
     /// The last count kept for the badge, until the inbox was read.
     @ObservationIgnored private lazy var lastCount = AgentNoticeStore.counts(group: AppInfo.sharedKeychainGroup)[workspace.id] ?? 0
@@ -116,7 +116,7 @@ final class InboxModel {
     /// time (and after a sweep's `reset`, which lists every live row) — until
     /// xbind says nothing more follows. Returns when it began (nil: no
     /// inbox, or it failed): delivered notifications older than that whose
-    /// row isn't live were handled elsewhere.
+    /// row isn't live are over.
     @discardableResult
     func sweep() async -> Date? {
         guard enabled else { return nil }

@@ -2259,7 +2259,11 @@ was (opening one ends it, a swipe says nothing):
   notifications (`title|thread|level|nid`, and `drawn=<title>|<n>|<subtitle>`,
   `<n>` the pictures at its end) and `badge=<n>`: Springboard says
   neither a thread nor an interruption level. `-XbinUnreachable YES` is a
-  phone with no connection.
+  phone with no connection, `-XbinPictureAddress <origin>` where a picture is
+  fetched instead of at the workspace. A simulator (iOS 27.0) draws no
+  thumbnail of a picture at an alert's end (SpringBoard's log: "Was unable to
+  generate thumbnail"): `drawn=` says it was attached; a person's avatar it
+  draws. Nor does it wake the app for a stack cleared.
 - **UI tests**: `XbinInboxTests` (`XBIN_E2E_PUSH=1` for the push ones; the
   section and caps run without): `mac-remote.sh e2e --only
   XbinUITests/XbinInboxTests` with `XBIN_E2E_PUSH=1` and the agent template

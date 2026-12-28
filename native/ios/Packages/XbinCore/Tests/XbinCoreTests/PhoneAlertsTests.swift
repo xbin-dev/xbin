@@ -159,7 +159,8 @@ import Testing
         l.take(d)
         let now = look(&l, [:], 1)
         #expect(now.away.isEmpty && now.again)
-        #expect(look(&l, center(a("1")), 3) == AlertLedger.Look())
+        #expect(look(&l, [:], 6).away.isEmpty, "missing for longer than a tap takes to say so, and still on its way")
+        #expect(look(&l, center(a("1")), 9) == AlertLedger.Look())
         // never there, though it had the time: put away while the app slept
         d.add(a("2"))
         l.take(d)
