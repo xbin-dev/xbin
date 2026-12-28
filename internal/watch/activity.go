@@ -5,7 +5,7 @@ package watch
 // on it instead of sleeping): Sync, a barrier through the kernel's queue of
 // events; Activity, whether a change is held or a batch is still with its
 // consumer; and Hold, which keeps batches back until a test lets them go.
-// Nothing of xbind's own uses them.
+// Of xbind's own only a Track asks (track.go), and Sync alone.
 
 import (
 	"context"

@@ -87,6 +87,9 @@ type HeldTile struct{ Tile, Ref string }
 // heldTiles are s's tiles, the first first: held and let go together.
 func (m *Manager) heldTiles(s *Session) []HeldTile {
 	out := []HeldTile{{m.tileOf(s), auth.TerminalRef(s.token)}}
+	for i := range s.others {
+		out = append(out, HeldTile{s.others[i].tile, auth.TerminalRef(s.others[i].token)})
+	}
 	return out
 }
 

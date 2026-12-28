@@ -804,7 +804,7 @@ func TestPartitionHold(t *testing.T) {
 
 	// an open in flight: the stop waits for it to register
 	o := openOpts{part: sessionPart{on: true, tile: "apps/p", part: "user:ana", key: "k-ana"}}
-	if !m.opening(&o) {
+	if _, ok := m.opening(&o); !ok {
 		t.Fatal("an open refused without a hold")
 	}
 	done := make(chan error, 1)

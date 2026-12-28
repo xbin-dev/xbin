@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -31,7 +32,7 @@ func (r *agentRig) statusUntil(t *testing.T, prev *StatusChange, pred func(Statu
 	var seen []StatusChange
 	for {
 		st := r.nextStatus(t)
-		if prev != nil && st == *prev {
+		if prev != nil && reflect.DeepEqual(st, *prev) {
 			t.Fatalf("a summary was published twice: %+v (after %+v)", st, seen)
 		}
 		cp := st

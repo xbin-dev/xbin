@@ -36,14 +36,15 @@ import (
 
 // Session is the agent session a call comes from, as the daemon knows it.
 type Session struct {
-	ID       string // the agent session's id (/api/xbin/term/sessions/<id>)
-	Tile     string // the registered tile it runs on
-	Cwd      string // the directory it opened in: the tile, or a directory inside it
-	AtHome   bool   // …but its process starts in its $HOME (a partitioned tile's session)
-	Person   string // whose session it is: a user id, or "owner" (the owner token's)
-	Provider string // the coding agent's provider id: claude, codex, gemini, opencode, fake, …
-	Net      string // its network scope: none, internet, host, org, set:<name>
-	API      bool   // it holds the tile API (XBIN_TOKEN); false: a code-only session
+	ID       string   // the agent session's id (/api/xbin/term/sessions/<id>)
+	Tile     string   // the registered tile it runs on; on several, the one it starts in
+	Tiles    []string // all tiles of a session on several, Tile first (nil: on one)
+	Cwd      string   // the directory it opened in: the tile, or a directory inside it
+	AtHome   bool     // …but its process starts in its $HOME (a partitioned tile's session)
+	Person   string   // whose session it is: a user id, or "owner" (the owner token's)
+	Provider string   // the coding agent's provider id: claude, codex, gemini, opencode, fake, …
+	Net      string   // its network scope: none, internet, host, org, set:<name>
+	API      bool     // it holds the tile API (XBIN_TOKEN); false: a code-only session
 	// Deployment is the deployment its token is bound to ("" the primary).
 	Deployment string
 	// Parent is the session that started this one as its sub-agent ("":
@@ -67,10 +68,8 @@ type Session struct {
 	// resolves (the session ended; its person was deleted or disabled). nil
 	// is the same as ok false.
 	Principal func() (auth.Principal, bool)
-	// Tiles is all tiles of a session that has several, Tile first; nil for
-	// one. PrincipalOn is then Principal for one of them: each tile has a
-	// token of its own, which acts as that tile.
-	Tiles       []string
+	// PrincipalOn is Principal on one of Tiles: what the session's own token
+	// of that tile authenticates as. nil in a session on one tile.
 	PrincipalOn func(tile string) (auth.Principal, bool)
 }
 

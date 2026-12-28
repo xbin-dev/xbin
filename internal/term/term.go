@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -52,33 +53,35 @@ const (
 )
 
 type Session struct {
-	ID      string
-	Cwd     string // the directory it opened in: its tile, or a directory inside it
-	tile    string // the registered tile Cwd is or lies in, fixed at start: every decision about the session is this tile's (sessiondir.go)
-	Net     string // network scope (NetInternet|NetHost|NetNone|NetOrg|set:<name>)
-	NetNote string // why the requested scope was clamped ("" = as asked)
-	Label   string // human label of the effective scope (org network name)
-	Scopes  []Scope
-	cmd     *exec.Cmd
-	pty     *os.File
-	cleanup func()       // sandbox spec temp cleanup (nil for a plain shell)
-	leaf    string       // its cgroup leaf (sbx.go startLeaf; "" = none): where the kernel counts what it killed at the memory cap
-	relay   *relay.Relay // egress relay (internet scope only; nil otherwise)
-	envKey  string       // persistent per-component layer this session holds ("" = none/ephemeral)
-	homeKey string       // whose $HOME this session mounts (user id, or "owner" for the token)
-	token   string       // per-session terminal token (revoked when the session dies)
-	baseOld bool         // the held layer's base is older than the current rootfs (offer upgrade)
-	born    time.Time
-	gpu     string // the pickers this session was opened with (the directory restores a tab from them, D73)
-	api     bool
-	name    string // the tab's name, per session (sessions.go); guarded by mu
-	kind    string // KindShell (a PTY) or KindAgent (agent.go: no PTY, an ACP driver over pipes)
-	agent   *agentState
-	pgid    bool          // the process leads its own group (the non-isolated agent host): kill the group
-	vm      bool          // a VM sandbox (vm.go)
-	target  sessionTarget // the target deployment, fixed at start (target.go)
-	part    sessionPart   // its partition on a partitioned tile, fixed at start (partition.go)
-	home    sessionHome   // which home it mounts — the person's, or this tile's copy — fixed at start (home.go)
+	ID         string
+	Cwd        string // the directory it opened in: its tile, or a directory inside it
+	tile       string // the registered tile Cwd is or lies in, fixed at start: every decision about the session is this tile's (sessiondir.go)
+	Net        string // network scope (NetInternet|NetHost|NetNone|NetOrg|set:<name>)
+	NetNote    string // why the requested scope was clamped ("" = as asked)
+	Label      string // human label of the effective scope (org network name)
+	Scopes     []Scope
+	cmd        *exec.Cmd
+	pty        *os.File
+	cleanup    func()       // sandbox spec temp cleanup (nil for a plain shell)
+	leaf       string       // its cgroup leaf (sbx.go startLeaf; "" = none): where the kernel counts what it killed at the memory cap
+	relay      *relay.Relay // egress relay (internet scope only; nil otherwise)
+	envKey     string       // persistent per-component layer this session holds ("" = none/ephemeral)
+	homeKey    string       // whose $HOME this session mounts (user id, or "owner" for the token)
+	token      string       // per-session terminal token (revoked when the session dies)
+	baseOld    bool         // the held layer's base is older than the current rootfs (offer upgrade)
+	born       time.Time
+	gpu        string // the pickers this session was opened with (the directory restores a tab from them, D73)
+	api        bool
+	name       string // the tab's name, per session (sessions.go); guarded by mu
+	kind       string // KindShell (a PTY) or KindAgent (agent.go: no PTY, an ACP driver over pipes)
+	agent      *agentState
+	pgid       bool          // the process leads its own group (the non-isolated agent host): kill the group
+	vm         bool          // a VM sandbox (vm.go)
+	target     sessionTarget // the target deployment, fixed at start (target.go)
+	part       sessionPart   // its partition on a partitioned tile, fixed at start (partition.go)
+	home       sessionHome   // which home it mounts — the person's, or this tile's copy — fixed at start (home.go)
+	others     []otherTile   // the tiles beside its first, for a session on several (several.go); nil: one tile. Fixed at start
+	severalNet               // …and what its network reaches
 	// homeEnding: a sweep or a forget is ending it for its home (claimEnd); guarded by mu
 	homeEnding bool
 	purpose    string // "" or PurposeSignin, fixed at start (purpose.go)
@@ -184,6 +187,7 @@ type Manager struct {
 	OnEvent  func(cwd string, ev SessionEvent)
 	OnStatus func(cwd string, st StatusChange)          // an agent session's status/pending counts changed (agentstatus.go)
 	TurnHold func(id string, tiles []HeldTile, on bool) // an agent session started (on) or stopped working on its tiles (agenthold.go, D344)
+	Written  WatchTiles                                 // which tiles of a session on several were written (agentdiff_several.go); nil ⇒ each is looked at after every tool call
 	// AgentGate answers why an agent session of harness (a provider id) may
 	// not open, resume or restart on tile for p — the harness rules of the
 	// tile's orgs and the workspace (D229; the broker's, wired by boot). A
@@ -261,6 +265,8 @@ type Manager struct {
 
 	mu       sync.Mutex
 	sessions map[string]*Session
+	leaving  map[string]*Session    // sessions on several tiles whose change is being told (several.go leave)
+	lastSets map[[2]string][]string // person, first tile → the tiles of the last such session (LastTiles)
 	envHeld  map[string]bool        // component key → a live session holds its persistent layer
 	rmTree   func(dir string) error // tests: stands in for removeLayer's confined removal
 	parts    partState              // partition holds and opens in flight (partitionhold.go)
@@ -342,7 +348,7 @@ func (m *Manager) ServeWS(w http.ResponseWriter, r *http.Request) {
 		// and a creator whose terminal level on the tile was revoked since may
 		// not either (sessions.go); nor, on a partitioned tile, an admin
 		// (PD-09, partition.go).
-		if why := s.mayReattach(p, m.partitioned(s)); why != "" {
+		if why := m.mayReattach(s, p); why != "" {
 			http.Error(w, why, http.StatusForbidden)
 			return
 		}
@@ -365,7 +371,12 @@ func (m *Manager) ServeWS(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, why, http.StatusForbidden)
 			return
 		}
-		o := m.openOptsFor(p, tile, cwd, netMode, gpuMode, apiAccess)
+		set, err := m.openSet(p, tile, r.URL.Query()["tiles"], nil) // a terminal on several tiles (several.go)
+		if err != nil {
+			refuseOpen(w, err, http.StatusForbidden)
+			return
+		}
+		o := m.openOptsFor(p, tile, cwd, netMode, gpuMode, apiAccess, set.others...)
 		o.vm, o.purpose = wantVM, purpose
 		if forID := r.URL.Query().Get("for"); forID != "" { // a shell for an agent session's sign-in takes that session's home (signinbind.go)
 			if code, err := m.signinShellFor(p, &o, tile, forID); err != nil {
@@ -374,20 +385,20 @@ func (m *Manager) ServeWS(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if code, err := m.pickTarget(p, &o, tile, r.URL.Query().Get("deployment")); err != nil {
-			http.Error(w, err.Error(), code)
+			refuseOpen(w, err, code)
 			return
 		}
 		if refusedUnasked(w, r, &o) { // the client asks which home first, and there is no answer (home.go, D255)
 			return
 		}
 		if code, err := m.pickPartition(p, &o, tile); err != nil { // partition.go
-			http.Error(w, err.Error(), code)
+			refuseOpen(w, err, code)
 			return
 		}
 		s, err = m.create(o)
 		m.partOpened(&o) // registered or failed: a stop sees it now (partitionhold.go)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			refuseOpen(w, err, http.StatusBadRequest)
 			return
 		}
 	}
@@ -426,6 +437,8 @@ type openOpts struct {
 	kind       string            // KindShell (default) or KindAgent: the sandbox entry (agent.go)
 	vm         bool              // a VM sandbox (vm.go)
 	launch     *sbxLaunch        // what the setup learnt (sbx.go; set by create/createAgent)
+	others     []otherTile       // the tiles beside its first, for a session on several (several.go)
+	tileAPI    bool              // the session has the tile API: each tile's own target and partition say whether there (api is the first's)
 	target     sessionTarget     // the target deployment (pickTarget, target.go)
 	part       sessionPart       // the partition on a partitioned tile (pickPartition, partition.go)
 	purpose    string            // "" or PurposeSignin: a guided sign-in's shell (purpose.go)
@@ -478,7 +491,7 @@ func (m *Manager) create(o openOpts) (*Session, error) {
 		NetNote: o.netNote, Label: o.label, Scopes: o.scopes,
 		cleanup: cleanup, relay: rl, envKey: envKey, homeKey: o.homeKey, token: token,
 		baseOld: m.layerOutdated(envKey), gpu: o.gpu, api: o.api, target: o.target, part: o.part,
-		purpose: o.purpose, name: nameFor(o.purpose), origin: o.origin,
+		purpose: o.purpose, name: nameFor(o.purpose), origin: o.origin, others: o.others, severalNet: o.severalNet(),
 		home: sessionHome{plan: o.home, dir: o.launch.homeDir, enc: o.launch.enc},
 		born: time.Now(), hub: termwire.NewHub(maxScrollback),
 	}
@@ -584,27 +597,11 @@ func (m *Manager) shellCmd(dir, rel, homeDir, token string, o openOpts) (*exec.C
 	if token != "" {
 		cmd.Env = append(cmd.Env, "XBIN_TOKEN="+token)
 	}
+	if len(o.others) > 0 {
+		cmd.Env = append(cmd.Env, tilesEnv(o, rel, token)) // XBIN_TILES (severalenv.go)
+	}
 	cmd.Env = append(cmd.Env, o.llmShellEnv(cmd.Env)...) // a terminal's XBIN_LLM_* (llmhook.go)
 	return cmd, func() {}, nil, "", cmd.Env, nil
-}
-
-// acquireEnv reserves the persistent layer for key if free (only one live
-// session may mount a given component's layer at a time — concurrent overlay
-// mounts of the same upperdir would corrupt it). Returns false if already held.
-func (m *Manager) acquireEnv(key string) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.envHeld[key] {
-		return false
-	}
-	m.envHeld[key] = true
-	return true
-}
-
-func (m *Manager) releaseEnv(key string) {
-	m.mu.Lock()
-	delete(m.envHeld, key)
-	m.mu.Unlock()
 }
 
 // sandboxShell runs the shell in a rootfs sandbox (RT-4): the base rootfs, the
@@ -626,30 +623,37 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 	if o.launch != nil {
 		o.launch.homeDir = homeLayer
 	}
-	binds := scopedBindsHome(m.Root, o.onTile(rel), rel, home, m.ExtraBinds, o.hide) // decided on the tile; rel is the directory bound read-write
+	others := otherNames(o.others)
+	binds := scopedBindsHome(m.Root, o.onTile(rel), rel, home, m.ExtraBinds, o.hide, others...) // decided on the tile; rel is the directory bound read-write
 	viewDir := ""
 	if o.restricted && rel != "" && o.rootFiles != nil { // D40 allow-list view
-		vd, err := m.stageView(rel, o.homeKey, o.readable, o.rootFiles)
+		vd, err := m.stageView(rel, o.homeKey, append(slices.Clip(o.readable), others...), o.rootFiles)
 		if err != nil {
 			releaseHome()
 			return nil, nil, nil, "", nil, fmt.Errorf("stage terminal view: %w", err)
 		}
 		viewDir = vd
 		m.trackView(viewDir, o.readable) // its go.work follows the workspace (RefreshViews)
-		binds = scopedBindsViewHome(m.Root, o.onTile(rel), rel, home, viewDir, o.readable, m.ExtraBinds)
+		binds = scopedBindsViewHome(m.Root, o.onTile(rel), rel, home, viewDir, o.readable, m.ExtraBinds, others...)
 	}
 	if o.kind == KindAgent { // the daemon's own bx, read-only, is the entry (agent.go)
 		binds = append(append(binds, sandbox.Bind{Src: m.BxPath, Dst: agentHostPath, RO: true}), o.program.binds()...) // bind-ok: the daemon's own bx, located at boot beside xbind; xbin Agent's program beside it (agentprog.go)
 	}
 	var hm harness.Mount // the coding agents' store, once the base is known (harness.go): held while it runs
+	var kit severalKit   // what each tile of a session on several has of its own (severalenv.go)
 	dropView := func() {
 		releaseHome() // (every failure below runs this; the session's end does too)
+		kit.drop()
 		if viewDir != "" {
 			m.dropView(viewDir)
 		}
 		hm.Release()
 	}
 	env := m.sessionEnv(o.onTile(rel), !o.netHost && o.net != NetNone, homeDir, token, o) // XBIN_COMPONENT: the tile
+	if env, binds, err = kit.outfit(m, o, rel, token, env, binds); err != nil {
+		dropView()
+		return nil, nil, nil, "", nil, err
+	}
 	// Owner-plane GPU access for the dev sandbox (?gpu=all|<index>).
 	if o.gpu != "" && o.gpu != "none" {
 		if gb, genv := gpu.Binds(gpu.Resolve([]string{"gpu:" + o.gpu})); len(gb) > 0 {
@@ -685,7 +689,7 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 		// every explicit read-only extra mount (the SDK for `go build`) — a
 		// bind the sandbox itself makes must never be read-blocked, wherever
 		// it lands (the /opt/xbin/sdk regression, 2026-07-12).
-		allow := append([]string{homeDir, agentHostPath}, o.program.allow()...)
+		allow := append(append([]string{homeDir, agentHostPath}, o.program.allow()...), kit.allow()...)
 		for _, b := range m.ExtraBinds {
 			allow = append(allow, b.Dst)
 		}

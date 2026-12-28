@@ -30,6 +30,11 @@ func (m *Manager) prepare(o *openOpts) (dir, rel, homeDir, token string, revokeT
 		if !dirWithoutLink(m.Root, rel) {
 			return "", "", "", "", nil, fmt.Errorf("cwd %q is not a directory reached without a link", o.cwd)
 		}
+		for _, t := range o.others { // (looked at when they were named: again, as late as its own directory is)
+			if !dirWithoutLink(m.Root, t.tile) {
+				return "", "", "", "", nil, &TileRefusal{Tile: t.tile, Err: errTileLink}
+			}
+		}
 	}
 
 	// the limits on open sessions: the person's, their org's on this tile,
@@ -83,14 +88,15 @@ func (m *Manager) prepare(o *openOpts) (dir, rel, homeDir, token string, revokeT
 	// Per-session terminal token: the shell's XBIN_TOKEN resolves to THIS
 	// tile's element principal (plans/terminal-tokens.md), not the owner.
 	// Withheld entirely for a code-only terminal (api=0) — no token, no API.
-	if m.Tokens != nil && o.api {
-		token = m.mintTerminal(o.onTile(rel), *o) // the tile's, bound to the session's target (target.go)
+	// A session on several tiles has one for each, or doesn't start.
+	token, revokeAll, err := m.mintAll(o, rel) // the tile's, bound to the session's target (target.go)
+	if err != nil {
+		plainUse()
+		return "", "", "", "", nil, err
 	}
 	revokeTok = func() {
-		if token != "" {
-			m.Tokens.RevokeTerminal(token)
-		}
+		revokeAll()
 		plainUse()
 	}
-	return
+	return dir, rel, homeDir, token, revokeTok, nil
 }

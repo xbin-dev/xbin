@@ -53,6 +53,9 @@ const defaultExcludes = "node_modules/\n.venv/\nvenv/\n__pycache__/\n*.pyc\n.nex
 
 // FileChange is one path in a files.changed event.
 type FileChange struct {
+	// Tile: whose file it is, in a session on several tiles (Path is
+	// relative to it); absent in a session on one.
+	Tile    string `json:"tile,omitempty"`
 	Path    string `json:"path"`
 	OldPath string `json:"oldPath,omitempty"` // a rename's source
 	Status  string `json:"status"`            // added | modified | deleted | renamed | typechange
@@ -68,6 +71,7 @@ type diffJob struct {
 	emit bool     // tool: report it (an edit tool reports its own diff)
 	turn int64
 	done chan struct{} // sync: closed when the jobs before it ran
+	at   time.Time     // when it was queued (a session on several tiles: agentdiff_several.go)
 }
 
 // The queue's bounds (enqueue). A var for the tests.
@@ -129,6 +133,7 @@ type snapper struct {
 	base      string               // the turn's starting tree
 	full      chan struct{}        // one full diff at a time (agentdiff_full.go)
 	stopped   chan struct{}        // closed once the worker is done and the private dir removed
+	severalSnaps
 }
 
 // newSnapper starts a snapshotter for a tile that is a git repo (each tile
@@ -226,12 +231,13 @@ func (s *snapper) enqueue(j diffJob) {
 	if s.closed {
 		return
 	}
+	j.at = time.Now()
 	if j.what == "tool" && j.emit && s.reports >= reportMax {
 		j.emit = false // its changes in the turn's summary; its neighbours' diffs stay theirs
 	}
 	if n := len(s.queue); j.what == "tool" && !j.emit && n > 0 {
 		if t := &s.queue[n-1]; t.what == "tool" && !t.emit && len(t.also) < mergeMax-1 {
-			t.also = append(t.also, j.id)
+			t.also, t.at = append(t.also, j.id), j.at
 			return
 		}
 	}
@@ -483,12 +489,12 @@ func (s *snapper) discard(wait time.Duration) {
 	case <-s.stopped:
 	case <-time.After(wait):
 	}
-	_ = os.RemoveAll(s.gitDir)
+	s.removeDirs()
 }
 
 func (s *snapper) run() {
 	defer close(s.stopped)
-	defer os.RemoveAll(s.gitDir)
+	defer s.removeDirs()
 	for {
 		if j, ok := s.take(); ok {
 			s.do(j)
@@ -515,6 +521,10 @@ func (s *snapper) do(j diffJob) {
 	s.mu.Unlock()
 	if off {
 		s.settle(j.key())
+		return
+	}
+	if len(s.beside) > 0 {
+		s.doEach(j)
 		return
 	}
 	tree, err := s.snapshot()

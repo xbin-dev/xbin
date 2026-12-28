@@ -54,7 +54,7 @@ func (s *Server) messageTarget(p auth.Principal, id string) (term.SessionInfo, i
 	}
 	mine := false
 	for _, si := range s.Term.ListFor(term.HomeKey(personOf(p)), "", nil) {
-		mine = mine || si.ID == id
+		mine = mine || si.ID == id && len(si.Tiles) == 0 // (one its person gave more tiles is theirs alone: term/several.go)
 	}
 	if !mine || s.Term.AgentOrigin(id) != p.Agent || p.Agent == "" {
 		return info, http.StatusForbidden, "a workspace agent drives the sessions it started: this one is its person's own"

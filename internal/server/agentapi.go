@@ -73,6 +73,7 @@ func (s *Server) SessionEvent(cwd string, ev term.SessionEvent) {
 // here is a delegate's too, never refused for it — D252).
 type agentCreateBody struct {
 	Cwd      string            `json:"cwd"`
+	Tiles    []string          `json:"tiles"` // a session on several tiles: all of them, cwd's among them or not (severalapi.go); never a workspace agent's (strictStart)
 	Kind     string            `json:"kind"`
 	Provider string            `json:"provider"`
 	Mode     string            `json:"mode"`
@@ -150,7 +151,11 @@ func (s *Server) apiAgentCreate(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, http.StatusBadRequest, `the member "home" is not a workspace agent's to send: its person chooses which home the session has, on the approval`)
 		return
 	}
-	open := term.AgentOpen{Signin: body.Signin, Cwd: body.Cwd, Net: body.Net, GPU: body.GPU,
+	if start != nil && body.Tiles != nil { // (its filing refused it already: strictStart)
+		apiErr(w, http.StatusBadRequest, noDelegateTiles)
+		return
+	}
+	open := term.AgentOpen{Signin: body.Signin, Cwd: body.Cwd, Tiles: body.Tiles, Net: body.Net, GPU: body.GPU,
 		NoAPI: body.API != nil && !*body.API, VM: body.VM, Provider: body.Provider, Mode: body.Mode, Name: body.Name, Resume: body.Resume, Options: body.Options,
 		Deployment: r.URL.Query().Get("deployment"), LLM: body.LLM, Delegate: start, HomeAsk: body.Home == "ask" && start == nil}
 	if start != nil && start.Picked {
@@ -258,9 +263,11 @@ func (s *Server) apiAgentRestart(w http.ResponseWriter, r *http.Request) {
 		Net, GPU string
 		API, VM  *bool
 		Signin   string
+		Tiles    []string // a session on several tiles: all of them from here on (severalapi.go)
+		Home     string   // "ask": as a start's, for the tiles it is given
 	}
 	if r.ContentLength != 0 && json.NewDecoder(r.Body).Decode(&body) != nil {
-		apiErr(w, http.StatusBadRequest, "need {net?, api?, gpu?, vm?, signin?}")
+		apiErr(w, http.StatusBadRequest, "need {net?, api?, gpu?, vm?, signin?, tiles?, home?}")
 		return
 	}
 	if body.Signin != "" && !s.switchWho(w, r) { // a switch of its sign-in (D361): its person themselves, before anything else
@@ -270,8 +277,8 @@ func (s *Server) apiAgentRestart(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	info, resumed, code, err := s.Term.RestartAgentSignin(auth.PrincipalOf(r), id, body.Net, body.GPU, body.API == nil || *body.API, body.VM,
-		r.URL.Query().Get("deployment"), body.Signin) // the new target (D127p); "" the default
+	info, resumed, code, err := s.Term.RestartAgentWith(auth.PrincipalOf(r), id, term.AgentRestart{Net: body.Net, GPU: body.GPU, API: body.API == nil || *body.API, VM: body.VM,
+		Deployment: r.URL.Query().Get("deployment"), Signin: body.Signin, Tiles: body.Tiles, HomeAsk: body.Home == "ask"}) // the new target (D127p); "" the default
 	if err != nil {
 		agentOpenErr(w, code, err)
 		return
@@ -286,6 +293,14 @@ func agentOpenErr(w http.ResponseWriter, code int, err error) {
 	var needs *term.NeedsHomeError
 	if errors.As(err, &needs) { // nothing started: the client asks its person which home first (D255)
 		WriteJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "needsHome": needs.Question, "docs": term.HomeDocs})
+		return
+	}
+	if about := (*term.TileRefusal)(nil); errors.As(err, &about) { // a session on several tiles: which of them it is about
+		out := map[string]any{"error": err.Error(), "tile": about.Tile}
+		if errors.Is(err, term.ErrTargetProtected) {
+			out["docs"] = "/docs/auth.md"
+		}
+		WriteJSON(w, code, out)
 		return
 	}
 	// a limit on open sessions (D320): said in words, and as a code a caller reads without parsing them — the
@@ -398,7 +413,7 @@ func (s *Server) apiAgentHistory(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rows := s.Term.ListHistory(h, r.URL.Query().Get("cwd"), may)
+	rows := s.Term.ListHistoryOf(h, r.URL.Query().Get("cwd"), r.URL.Query().Get("several") == "1", may)
 	if p := auth.PrincipalOf(r); p.Agent != "" { // a person's agent: not the tiles whose org keeps it out
 		rows = slices.DeleteFunc(rows, func(m term.HistoryMeta) bool { return s.delegateHides(p, s.sessionTile(m.Cwd)) })
 	}
@@ -429,7 +444,7 @@ func (s *Server) historyRead(w http.ResponseWriter, r *http.Request, read func(h
 	if f := s.Term.HistoryHomeFilter(auth.PrincipalOf(r)); err == nil && f != nil && !f(meta) {
 		err = term.ErrNoSession // a session's token: a past session on another kind of home is none of its (D255)
 	}
-	if err != nil || (may != nil && !may(s.sessionTile(meta.Cwd))) { // the level of the tile it ran on
+	if err != nil || (may != nil && !s.Term.HistoryMay(meta, may)) { // the level of the tile it ran on
 		apiErr(w, http.StatusNotFound, "no such past session")
 		return term.HistoryMeta{}, false
 	}
@@ -482,7 +497,7 @@ func (s *Server) apiAgentHistoryDelete(w http.ResponseWriter, r *http.Request) {
 	if f := s.Term.HistoryHomeFilter(auth.PrincipalOf(r)); err == nil && f != nil && !f(meta) {
 		err = term.ErrNoSession
 	}
-	if err != nil || (may != nil && !may(s.sessionTile(meta.Cwd))) {
+	if err != nil || (may != nil && !s.Term.HistoryMay(meta, may)) {
 		apiErr(w, http.StatusNotFound, "no such past session")
 		return
 	}
@@ -913,7 +928,7 @@ func (s *Server) apiAgentDiff(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	patch, truncated, err := s.Term.AgentDiff(r.Context(), id, tool, turn, r.URL.Query().Get("path"))
+	patch, truncated, err := s.Term.AgentDiffOn(r.Context(), id, r.URL.Query().Get("tile"), tool, turn, r.URL.Query().Get("path"))
 	if err != nil {
 		apiErr(w, agentStatus(err), err.Error())
 		return

@@ -33,8 +33,12 @@ type KeyGrant struct {
 	ID        string `json:"id"`                  // names the key in listings and for Revoke; not secret
 	User      string `json:"user"`                // the person its calls are metered to ("owner": the root token's; "": nobody — a component's key for a backend that serves everyone)
 	Component string `json:"component,omitempty"` // the tile it was minted for or by
-	Label     string `json:"label,omitempty"`     // what it is for: a session id, a harness and run
-	Sandbox   string `json:"sandbox,omitempty"`   // the sandbox it was handed to, when one
+	// Also are the tiles beside Component of a session on several (D441):
+	// its calls are metered on Component, and allowed where every one of
+	// them is. Set by xbind when it mints the key.
+	Also    []string `json:"also,omitempty"`
+	Label   string   `json:"label,omitempty"`   // what it is for: a session id, a harness and run
+	Sandbox string   `json:"sandbox,omitempty"` // the sandbox it was handed to, when one
 	// Session is the agent or terminal session the key was minted for (""
 	// none: a component's key): its calls are that session's, and only
 	// that session's (D354) — a sub-agent session holds a key of its own.

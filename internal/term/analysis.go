@@ -141,6 +141,7 @@ type traceTarget struct {
 	id      string // the session's id: a live one's, its history entry's (the same id)
 	home    string // whose: its person's home key
 	tile    string
+	others  []otherTile  // the session's tiles beside it: each one's orgs are asked which models may read it (several.go)
 	xbin    bool         // xbin Agent's own trace (else the connector's capture)
 	prog    traceProgram // xbin: the program that keeps it (the live session's, a trace reader's)
 	capture string       // connector, ended: the capture's file
@@ -332,12 +333,12 @@ func (m *Manager) analysisTarget(ctx context.Context, p auth.Principal, past boo
 		tg.xbin, tg.prog = true, s
 		m.mu.Lock()
 		if ss := m.sessions[id]; ss != nil {
-			tg.tile = m.tileOf(ss)
+			tg.tile, tg.others = m.tileOf(ss), m.setOf(ss).fresh()
 		}
 		m.mu.Unlock()
 	case histTrace:
 		tg.xbin, tg.prog = true, s
-		tg.tile, _ = m.sessionTile(s.meta.Cwd)
+		tg.tile, tg.others = m.pastTiles(s.meta)
 	default: // the connector's capture
 		if past {
 			hp, _, err := m.historyPath(h, id)
@@ -346,12 +347,12 @@ func (m *Manager) analysisTarget(ctx context.Context, p auth.Principal, past boo
 			}
 			tg.capture = m.tracePathOf(hp)
 			if meta, _, err := m.historyMetaFrom(h, id); err == nil {
-				tg.tile, _ = m.sessionTile(meta.Cwd)
+				tg.tile, tg.others = m.pastTiles(meta)
 			}
 		} else {
 			m.mu.Lock()
 			if ss := m.sessions[id]; ss != nil {
-				tg.tile = m.tileOf(ss)
+				tg.tile, tg.others = m.tileOf(ss), m.setOf(ss).fresh()
 			}
 			m.mu.Unlock()
 		}
@@ -488,7 +489,7 @@ func (m *Manager) analysisModels(ctx context.Context, p auth.Principal, tg trace
 	if m.LLM == nil {
 		return "", nil
 	}
-	offer, ok := m.LLM.Offer(ctx, llmUser(openOpts{userID: p.UserID}), tg.tile, KindAgent)
+	offer, ok := m.llmOffer(ctx, openOpts{userID: p.UserID, tile: tg.tile, others: tg.others}, tg.tile, KindAgent)
 	if !ok || !offer.Agents {
 		return "", nil
 	}

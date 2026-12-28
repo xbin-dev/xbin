@@ -909,6 +909,7 @@ func (st *State) stepServer() error {
 	}
 	st.setupSignins(srv)    // people's saved coding-agent sign-ins (signins.go, D230)
 	st.setupHarness(srv)    // the coding agents' managed versions: routes, event, alert (harness.go, D339)
+	st.setupSeveral(srv)    // which tiles a session may have beside its own (severalsess.go, D441)
 	st.setupTurnHold(srv)   // tiles held while an agent works: the router's hold, build now, build first (turnhold.go, D344)
 	st.setupAgentJobs(srv)  // scheduled tile-agent jobs: routes, event, pushes (agentjobs.go, D346)
 	st.wireSealedDefaults() // a sealed component's slot may default to the connector (sealeddefaults.go)
@@ -925,6 +926,7 @@ func (st *State) stepWatch() error {
 	st.watcher = w
 	refreshViews := func() {}
 	if st.Term != nil {
+		st.Term.Written = writtenTiles(w) // which tiles of a session on several a tool call wrote (severalsess.go)
 		refreshViews = st.Term.RefreshViews
 	}
 	done := make(chan struct{})

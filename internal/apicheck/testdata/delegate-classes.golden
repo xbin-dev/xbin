@@ -214,6 +214,7 @@ GET /templates/updates	refused
 GET /templates/{repo}/{rest...}	refused
 GET /term-net	refused
 GET /term/sessions	read
+GET /term/sessions/tiles	refused
 GET /term/sessions/{id}	read	tile:bySession
 GET /term/sessions/{id}/diff	read	audit	tile:bySession
 GET /term/sessions/{id}/events	read	tile:bySession
