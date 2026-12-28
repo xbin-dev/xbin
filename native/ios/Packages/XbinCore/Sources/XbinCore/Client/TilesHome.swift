@@ -81,6 +81,9 @@ public struct TilesHomeQuestion: Sendable, Equatable, Identifiable {
         return "\(t.tile): \(t.forbidden.isEmpty ? "trusting a tile's source is switched off for this workspace" : t.forbidden)"
     }
 
+    /// Somebody else can change one of them today.
+    public var changeable: Bool { tiles.contains { !$0.editors.isEmpty || $0.owner != "you" && $0.past.isEmpty } }
+
     public static func request(_ tile: String) -> APIRequest { APIRequest("GET", "/api/xbin/agent/signins/home?tile=" + URLComponent.encode(tile)) }
 
     /// What `shown` says of a page that said trusting means the sign-in and the home.
@@ -98,9 +101,10 @@ public struct TilesHomeQuestion: Sendable, Equatable, Identifiable {
 
     public enum Words {
         public static func title(_ n: Int) -> String { n == 1 ? "Which home for this session?" : "Which home for these tiles?" }
-        public static func intro(_ n: Int) -> String {
-            n == 1 ? "Someone else can change this tile's code. What may it see of your home?"
-                : "Others can change these tiles' code. What may it see of your home?"
+        /// `now`: somebody else can change one of them today, not only before.
+        public static func intro(_ n: Int, now: Bool) -> String {
+            let what = n == 1 ? "this tile's code" : "these tiles' code"
+            return (now ? "Someone else can change \(what)." : "Someone else could change \(what) before.") + " What may it see of your home?"
         }
         public static let fresh = "Use a fresh home"
         public static let freshLine = "Nothing from your home is visible to these tiles"

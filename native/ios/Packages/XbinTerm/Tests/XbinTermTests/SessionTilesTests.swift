@@ -37,6 +37,7 @@ import Testing
         #expect(rows[0].on.all == ["apps/orders", "apps/shop", "apps/stock"])
         #expect(rows[1].on.all == ["apps/shop"] && rows[2].on.all == ["apps/stock"], "one tile, and a wrong type, say none")
         #expect(rows[0].title == "orders and 2 more" && rows[1].title == "shell" && rows[2].title == "codex")
+        #expect(rows[0].statusFacts == ["3 tiles", "waiting: 1 permission"] && rows[2].statusFacts == ["working"])
         #expect(TermDirectory.listPath(cwd: "apps/shop", several: true) == "/api/xbin/term/sessions?cwd=apps%2Fshop&several=1")
         #expect(TermDirectory.listPath(cwd: "apps/shop") == "/api/xbin/term/sessions?cwd=apps%2Fshop")
         #expect(TermDirectory.listPath(several: true) == "/api/xbin/term/sessions")
@@ -100,6 +101,12 @@ import Testing
         #expect(TermPaths.socket(.new(TermNewSession(cwd: "apps/orders", tiles: ["apps/orders"]))) == "/ws/term?cwd=apps%2Forders&gpu=none&api=1")
     }
 
+    @Test func aTerminalsFirstFrameSaysItsTiles() {
+        guard case .session(let s) = TermCodec.decodeControl(#"{"op":"session","id":"s1","tiles":["apps/orders","apps/shop"]}"#) else { return #expect(Bool(false)) }
+        #expect(s.tiles == ["apps/orders", "apps/shop"])
+        #expect(TermCodec.decodeControl(#"{"op":"session","id":"s1"}"#) == .session(TermSessionInfo(id: "s1")))
+    }
+
     @Test func theStripSaysItWorksOnMore() throws {
         let json = #"""
         [{"id":"a1","cwd":"apps/orders","tiles":["apps/orders","apps/shop","apps/stock"],"kind":"agent","provider":"claude","status":"running","turn":1},
@@ -110,7 +117,7 @@ import Testing
         s.apply(listing: rows, asked: Date(timeIntervalSince1970: 1), now: Date(timeIntervalSince1970: 1))
         let shown = try #require(s.shown())
         #expect(shown.session.on.first == "apps/orders", "its screen is its first tile's")
-        #expect(shown.words.word == "works here and on 2 more tiles" && shown.words.short == "working" && shown.words.button == "Open")
+        #expect(shown.words.word == "works here and on 2 more tiles" && shown.words.short == "working on 3 tiles" && shown.words.button == "Open")
         #expect(s.shown(except: ["a1"])?.words.word == "is working on this tile")
         s.status("a1", TileAgentNote.Summary(status: "waiting_permission", pending: 1, questions: 0, needsSignin: false, turn: 1), at: Date(timeIntervalSince1970: 2))
         #expect(s.shown()?.words.word == "needs your answer")

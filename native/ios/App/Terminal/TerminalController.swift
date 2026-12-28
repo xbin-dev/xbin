@@ -113,10 +113,11 @@ final class TerminalController: NSObject {
 
     // MARK: Sessions
 
-    /// The tiles the session is on: as the directory lists it, else as it was asked for.
+    /// The tiles the session is on: as xbind said when it attached, else as it was asked for.
     var on: SessionTiles {
-        if let id = info?.id, let e = workspace.sessions.first(where: { $0.id == id }) { return e.on }
-        return SessionTiles(cwd, asked)
+        guard let info else { return SessionTiles(cwd, asked) }
+        // (a session of another tile, reached from this one: its first is where it started)
+        return SessionTiles(info.tiles.first ?? cwd, info.tiles)
     }
 
     /// A new session like this one, with other settings: its tiles stay.

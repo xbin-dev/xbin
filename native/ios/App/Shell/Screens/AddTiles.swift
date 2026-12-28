@@ -183,7 +183,7 @@ struct TilesHomeSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(verbatim: TilesHomeQuestion.Words.intro(n)).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: TilesHomeQuestion.Words.intro(n, now: q?.changeable ?? true)).font(.callout).fixedSize(horizontal: false, vertical: true)
                     ForEach(q?.tiles ?? []) { t in tile(t) }
                     if !model.problem.isEmpty {
                         Label { Text(verbatim: model.problem) } icon: { Image(systemName: XbinGlyphs.symbol("error")) }

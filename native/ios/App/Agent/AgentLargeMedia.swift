@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import XbinAgent
 import XbinRenderer
+import XbinTerm
 
 /// One image large: zoomed by hand, the newer and the older beside it.
 struct LargeMediaView: View {
@@ -16,6 +17,7 @@ struct LargeMediaView: View {
     @State private var tries = 0
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.sessionTiles) private var on
 
     init(media: AgentMediaModel, start: String) {
         self.media = media
@@ -162,7 +164,7 @@ struct LargeMediaView: View {
             }
             .font(.footnote)
             .xbinSecondary()
-            FactsRow((pic?.facts ?? []) + [MediaWords.readBy(MediaWords.time(it.at), it.who)]).font(.footnote).foregroundStyle(XbinColor.muted)
+            FactsRow((it.tile.isEmpty ? [] : [on.label(of: it.tile)]) + (pic?.facts ?? []) + [MediaWords.readBy(MediaWords.time(it.at), it.who)]).font(.footnote).foregroundStyle(XbinColor.muted)
             StandingLabel(standing: media.standing(it)).font(.footnote).foregroundStyle(XbinColor.text)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

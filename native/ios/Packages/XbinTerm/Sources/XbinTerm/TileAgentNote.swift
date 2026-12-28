@@ -233,7 +233,10 @@ public struct TileAgentNoteStore: Sendable, Equatable {
         /// The state in words: at work on several tiles, that it isn't this one alone.
         public var words: AgentNoteWords {
             var w = state.words
-            if state == .working, session.on.several { w.word = session.on.worksWords }
+            if state == .working, session.on.several {
+                w.word = session.on.worksWords
+                w.short = "working on \(session.on.countWords)" // (a phone's strip has no room for the other)
+            }
             return w
         }
     }

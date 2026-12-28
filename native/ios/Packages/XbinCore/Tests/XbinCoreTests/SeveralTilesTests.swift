@@ -40,6 +40,10 @@ import Testing
         var later = a
         later.basis = "tb2_c"
         #expect(TilesHomeQuestion([later, b])?.id != q.id)
+        #expect(q.changeable && TilesHomeQuestion.Words.intro(2, now: true) == "Someone else can change these tiles' code. What may it see of your home?")
+        let was = try #require(TileHomeQuestion.of(Self.answer(#"{"basis":"b","ownerKind":"workspace","past":["eve"]}"#), tile: "a"))
+        #expect(TilesHomeQuestion([was])?.changeable == false)
+        #expect(TilesHomeQuestion.Words.intro(1, now: false) == "Someone else could change this tile's code before. What may it see of your home?")
         #expect(TilesHomeQuestion.Words.title(1) == "Which home for this session?" && TilesHomeQuestion.Words.trust(2) == "Trust these 2 tiles")
         // trusting is off here: said with the tile it is about
         let off = try #require(TileHomeQuestion.of(Self.answer(#"{"basis":"b","ownerKind":"you","allowed":false}"#), tile: "a"))

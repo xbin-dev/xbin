@@ -93,11 +93,11 @@ public struct TermDirectoryEntry: Equatable, Sendable, Identifiable {
     /// The session's home is the tile's fresh home (``SessionHomeWords``).
     public var homeIsFresh: Bool { home == "fresh" }
 
-    /// The row's second line as its facts, an element each: the status
-    /// and, on a tile's fresh home, that — a session with the person's own
-    /// home says nothing more.
+    /// The row's second line as its facts, an element each: how many tiles
+    /// it is on where it has several, the status and, on a tile's fresh home,
+    /// that — a session with the person's own home says nothing more.
     public var statusFacts: [String] {
-        homeIsFresh ? [statusText, SessionHomeWords.freshShort] : [statusText]
+        (on.several ? [on.countWords] : []) + [statusText] + (homeIsFresh ? [SessionHomeWords.freshShort] : [])
     }
 
     /// The same line where only plain text fits (a menu's row), as a

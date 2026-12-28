@@ -232,7 +232,65 @@ final class XbinSeveralTilesTests: XCTestCase {
     }
 }
 
+extension XbinSeveralTilesTests {
+    /// Tiles others can change (or could): which home, asked once for all of
+    /// them. Needs an xbind with sandboxes (XBIN_E2E_XBIND_ARGS="--isolate
+    /// --rootfs …"); without them every home is the person's own and nobody
+    /// is asked.
+    @MainActor
+    func test06WhichHome() async throws {
+        let server = try XCTUnwrap(E2EServer.fromEnvironment())
+        let asks = try await server.asksHome([Self.first, Self.phone, Self.things, Self.welcome])
+        try XCTSkipUnless(asks == [true, true, true, true], "this xbind asks nobody which home (no --isolate, or answered before): \(asks)")
+        for (mode, tiles, id) in [("light", [Self.first, Self.phone], "tiles-home-fresh"), ("dark", [Self.things, Self.welcome], "tiles-home-trust")] {
+            let e = try E2E(self)
+            try await clean(e.server)
+            start(e, mode)
+            e.openLauncher(tiles[0])
+            button(e, "launcher-add-tiles").tap()
+            tick(e, tiles[1])
+            button(e, "add-tiles-done").tap()
+            e.launcherBox("Terminal").tap()
+            e.expect(button(e, "tiles-home-fresh"), 20, "the question")
+            for t in tiles { XCTAssertTrue(e.element("tiles-home-tile:\(t)").exists, "\(t) in it") }
+            let none = try await e.server.several(on: tiles[1])
+            XCTAssertTrue(none.isEmpty, "nothing starts before the answer")
+            e.shot("severaltiles-18-home-\(mode)")
+            let answer = button(e, id)
+            for _ in 0..<4 where !e.hittableInWindow(answer) { e.app.swipeUp() }
+            e.shot("severaltiles-19-home-answers-\(mode)")
+            XCTAssertTrue(e.until(10) { answer.isEnabled }, "armed")
+            answer.tap()
+            e.expect(button(e, "session-tiles"), 40, "the terminal on both")
+            let homes = try await e.server.homes(on: tiles[1])
+            XCTAssertEqual(homes, [id == "tiles-home-fresh" ? "fresh" : "own"], "on the home that was chosen")
+            let left = try await e.server.asksHome(tiles)
+            XCTAssertEqual(left, [false, false], "answered for each of them")
+            try await clean(e.server)
+            e.app.terminate()
+        }
+    }
+}
+
 extension E2EServer {
+    /// Whether a session of the account's on each of `tiles` waits for the answer which home.
+    func asksHome(_ tiles: [String]) async throws -> [Bool] {
+        var out: [Bool] = []
+        for t in tiles {
+            let q = t.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? t
+            let j = try JSONSerialization.jsonObject(with: await send("GET", "/api/xbin/agent/signins/home?tile=\(q)")) as? [String: Any]
+            out.append((j?["home"] as? [String: Any])?["ask"] as? Bool ?? false)
+        }
+        return out
+    }
+
+    /// The homes of the sessions on several tiles that have `tile`.
+    func homes(on tile: String) async throws -> [String] {
+        let q = tile.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? tile
+        let rows = try JSONSerialization.jsonObject(with: await send("GET", "/api/xbin/term/sessions?cwd=\(q)&several=1")) as? [[String: Any]] ?? []
+        return rows.filter { ($0["tiles"] as? [String])?.count ?? 0 > 1 }.compactMap { ($0["home"] as? [String: Any])?["mode"] as? String }
+    }
+
     struct SeveralSession: Decodable, Sendable {
         let id: String
         let cwd: String?

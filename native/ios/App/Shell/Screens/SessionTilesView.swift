@@ -70,6 +70,7 @@ struct SessionTilesButton: View {
 /// A session's tiles: what it changed in each, where each stands, a press
 /// opens it; and Add tiles.
 struct SessionTilesSheet: View {
+    let workspace: WorkspaceModel
     let on: SessionTiles
     /// What it changed in each (nil: a terminal, which nobody counts).
     var tally: TileTally?
@@ -78,18 +79,9 @@ struct SessionTilesSheet: View {
     /// Its Add tiles (nil: a past session's list).
     var add: (@MainActor () -> Void)?
     let go: @MainActor (String) -> Void
-    @State private var model: SessionTilesModel
+    /// Where each stands, read and followed while the list is open.
+    @State private var model: SessionTilesModel?
     @Environment(\.dismiss) private var dismiss
-
-    init(workspace: WorkspaceModel, on: SessionTiles, tally: TileTally? = nil, working: Bool = false, add: (@MainActor () -> Void)? = nil,
-         go: @escaping @MainActor (String) -> Void) {
-        self.on = on
-        self.tally = tally
-        self.working = working
-        self.add = add
-        self.go = go
-        _model = State(initialValue: SessionTilesModel(workspace: workspace, on: on))
-    }
 
     var body: some View {
         NavigationStack {
@@ -110,12 +102,16 @@ struct SessionTilesSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.accessibilityIdentifier("session-tiles-done") } }
         }
         .presentationDetents([.medium, .large])
-        .task { await model.follow() }
+        .task {
+            let m = SessionTilesModel(workspace: workspace, on: on)
+            model = m
+            await m.follow()
+        }
     }
 
     private func row(_ tile: String) -> some View {
-        let w = model.workspace, name = w.tile(tile)?.title ?? TileInfo.humanize(tile)
-        let standing = model.standing(tile, working: working), l = tally?.of(tile)
+        let w = workspace, name = w.tile(tile)?.title ?? TileInfo.humanize(tile)
+        let standing = model?.standing(tile, working: working), l = tally?.of(tile)
         return Button { dismiss(); go(tile) } label: {
             HStack(spacing: 10) {
                 TilePlate(workspace: w, path: tile, points: 22, place: "session-list") { LiveSquare(on: true) }.frame(minWidth: 22)
@@ -128,9 +124,11 @@ struct SessionTilesSheet: View {
                 }
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 1) {
-                    HStack(spacing: 5) {
-                        if standing == .building { WorkingMark(size: 7) }
-                        Text(verbatim: standing.word).font(.caption.weight(.semibold)).foregroundStyle(tone(standing)).multilineTextAlignment(.trailing)
+                    if let standing {
+                        HStack(spacing: 5) {
+                            if standing == .building { WorkingMark(size: 7) }
+                            Text(verbatim: standing.word).font(.caption.weight(.semibold)).foregroundStyle(tone(standing)).multilineTextAlignment(.trailing)
+                        }
                     }
                     if let l, !l.isEmpty { ReviewCounts(added: l.added, removed: l.removed) }
                 }
@@ -140,7 +138,7 @@ struct SessionTilesSheet: View {
         .buttonStyle(.plain)
         .compactRow()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: [name, tile, standing.word, Self.lines(l)].filter { !$0.isEmpty }.joined(separator: ", ")))
+        .accessibilityLabel(Text(verbatim: [name, tile, standing?.word ?? "", Self.lines(l)].filter { !$0.isEmpty }.joined(separator: ", ")))
         .accessibilityAddTraits(.isButton)
         .accessibilityHint(Text("Opens the tile"))
         .accessibilityIdentifier("session-tile:\(tile)")
