@@ -12,6 +12,19 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-28 (after v0.3.110)
 
+- **A page left open stops when its person loses the tile.** A tile's page
+  renewed its own token as long as the sign-in lived, also after every right on
+  the tile was taken away. Each renewal now asks the person's level at that
+  moment and is refused with `403` without one, so what the page holds ends
+  within 15 minutes ([auth.md](auth.md)).
+- **What a session's token makes ends with the session.** A page token, asset
+  token or path ticket a terminal's or an agent's `$XBIN_TOKEN` made for its own
+  tile could go on being renewed after the session was over.
+- **One tile's credential no longer ends sessions on another.** `DELETE
+  /ws/term?session=` took any credential of the same person; now a session's
+  token ends sessions of its own tile only, and a tile's page none. In their own
+  login a person ends any session of theirs, also on a tile they have lost
+  ([terminals.md](protocol/terminals.md)).
 - **A tile whose `"agent"` is `off` takes no start from a person's workspace
   agent either.** A plan's line on such a tile was refused, as documented; a
   single request to start its coding agent was not, and reached the person's

@@ -288,10 +288,12 @@ func notYours(tile string) string {
 	return "session belongs to another user: " + tile + " keeps each person's data apart, so an admin can't open other people's sessions there (ending one is allowed)"
 }
 
-// MayKill is the gate on ending a session through the API (DELETE
-// /term/sessions/<id>): the creator (the drive rule), or an admin — on a
-// partitioned tile too (PD-09: governance keeps kill). ErrNoSession for an
-// unknown id.
+// MayKill is the gate on ending a session (DELETE /term/sessions/<id> and
+// /ws/term?session=<id>): an admin — on a partitioned tile too (PD-09:
+// governance keeps kill) — or its person: in their own login whatever level
+// they still have on the tile, so that losing it never keeps their process
+// running; through a tile's credential by the drive rule, its own tile's
+// sessions alone. ErrNoSession for an unknown id.
 func (m *Manager) MayKill(id string, p auth.Principal) error {
 	m.mu.Lock()
 	s := m.sessions[id]
@@ -299,7 +301,7 @@ func (m *Manager) MayKill(id string, p auth.Principal) error {
 	if s == nil {
 		return ErrNoSession
 	}
-	if p.IsAdmin() {
+	if p.IsAdmin() || p.Component == "" && p.Agent == "" && !p.ReadOnly() && s.homeKey == HomeKey(p) {
 		return nil
 	}
 	return m.MayDrive(id, p)

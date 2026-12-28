@@ -109,7 +109,7 @@ func TestAdminFrameDriver(t *testing.T) {
 		{"a non-manager's login frame", frame("bob", "s.b"), true, map[string]bool{"apps/email": false, admin: false}},
 		{"the root token's login frame", frame("", "o.x"), true, map[string]bool{"apps/email": true, admin: true}},
 		{"a frame a user's terminal minted", frame("root2", "u.e.0"), false, nil},
-		{"a frame an owner-driven terminal minted", frame("", "t.x"), false, nil},
+		{"a frame an owner-driven terminal minted", frame("", "x.r.h"), false, nil},
 		{"a legacy frame (no generation)", frame("root2", ""), false, nil},
 		{"a view-as frame", viewAs, false, nil},
 		{"a disabled account's frame", frame("gone", "s.g"), false, nil},

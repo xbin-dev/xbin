@@ -746,7 +746,7 @@ func TestHomeAdminPass(t *testing.T) {
 		t.Fatalf("an admin on a copy session: %q", why)
 	}
 	// ending is always allowed
-	if !m.CanTouch(real.ID, root) {
+	if m.MayKill(real.ID, root) != nil {
 		t.Fatal("an admin can't end a real-home session")
 	}
 	// a session on a tile's home kept in an encrypted volume (bob's tile,
@@ -756,7 +756,7 @@ func TestHomeAdminPass(t *testing.T) {
 	if why := encTile.mayReattach(root, false); why != encHomeRefusal {
 		t.Fatalf("an admin attaching to an encrypted person's tile-home session: %q", why)
 	}
-	if m.adminPass(encTile, root) || !m.CanTouch(encTile.ID, root) {
+	if m.adminPass(encTile, root) || m.MayKill(encTile.ID, root) != nil {
 		t.Fatal("an admin's pass into an encrypted person's tile-home session (or no end)")
 	}
 	if !private(encTile) {

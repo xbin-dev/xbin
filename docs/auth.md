@@ -89,7 +89,11 @@ xbind remembers which logins were live (never their credentials,
 read-only with it. Tokens minted by an older xbind verify until they expire
 and renew into bound ones, so pages left open across the upgrade keep
 working. Frontends never parse the token; a renewal that 401s means the
-login ended — reload the page (it signs in again). A frame token also names
+login ended — reload the page (it signs in again). **Every renewal asks the
+person's level on the tile at that moment**: a page somebody left open after
+they lost the tile renews nothing (403), and what it holds ends within 15
+minutes. What a terminal or agent session's token mints for its own tile (a
+page `bx` or the agent's browser opens) ends with that session. A frame token also names
 the tile deployment its document belongs to: a person gets one only for a
 deployment they may open (read for the primary, write for any other), a
 tile's own credential only for the deployment it is bound to, and the

@@ -335,7 +335,7 @@ func TestRecordedBy(t *testing.T) {
 		"a login frame of a user":                       {auth.Principal{Component: console, Via: "frame", UserID: "ana", Gen: "s.h1"}, "user:ana via tiles/admin"},
 		"a login frame of the owner token":              {auth.Principal{Component: console, Via: "frame", Gen: "o.h1"}, "owner via tiles/admin"},
 		"a frame a terminal session on the tile minted": {auth.Principal{Component: console, Via: "frame", UserID: "ana", Gen: "u.e1.3"}, console},
-		"a frame an owner-driven terminal minted":       {auth.Principal{Component: console, Via: "frame", Gen: "t.h1"}, console},
+		"a frame an owner-driven terminal minted":       {auth.Principal{Component: console, Via: "frame", Gen: "x.r.h1"}, console},
 		"a view-as frame":                               {auth.Principal{Component: console, Via: "frame", UserID: "ana", Gen: "s.h2", Impersonator: "root"}, console},
 		"the tile's backend":                            {auth.Principal{Component: console, Via: "instance"}, console},
 		"a person's own session":                        {auth.Principal{UserID: "ana", Via: "session", Gen: "s.h1"}, "user:ana"},

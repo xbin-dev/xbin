@@ -130,7 +130,7 @@ func (f *azFixture) frame(t *testing.T, id, tile string) auth.Principal {
 
 // loginFrame is tile's frame token minted under id's own login, gen: a
 // session's ("s.") or the root token's ("o.", id ""), or one a terminal
-// minted ("u.", "t.") — what auth.Principal.LoginFrame reads.
+// minted ("x.") — what auth.Principal.LoginFrame reads.
 func (f *azFixture) loginFrame(t *testing.T, id, tile, gen string) auth.Principal {
 	t.Helper()
 	p := auth.Principal{Component: tile, UserID: id, Via: "frame", Gen: gen}
@@ -184,7 +184,7 @@ func (f *azFixture) principals(t *testing.T) []azWho {
 		{"the admin tile's frame, the root token's login", azGAdminFrame, f.loginFrame(t, "", azAdmin, "o.r"), azCRM},
 		{"the admin tile's frame, a terminal-level non-manager's login", azGAdminFrameLow, f.loginFrame(t, "dev", azAdmin, "s.d"), azCRM},
 		{"the admin tile's frame, a workspace admin's terminal minted it", azGCred, f.loginFrame(t, "wsadmin", azAdmin, "u.e.0"), azCRM},
-		{"the admin tile's frame, an owner-driven terminal minted it", azGCred, f.loginFrame(t, "", azAdmin, "t.r"), azCRM},
+		{"the admin tile's frame, an owner-driven terminal minted it", azGCred, f.loginFrame(t, "", azAdmin, "x.r.h"), azCRM},
 		{"the admin tile's terminal token, a workspace admin's", azGCred, f.token(t, "wsadmin", azAdmin), azCRM},
 		{"the admin tile's agent token, owner-driven", azGCred, auth.Principal{Component: azAdmin, Via: "terminal"}, azCRM},
 		{"the admin tile's frame, an admin's view-as", azGViewAsFrame, viewAsFrame, azCRM},

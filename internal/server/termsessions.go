@@ -251,11 +251,11 @@ func (s *Server) apiTermRename(w http.ResponseWriter, r *http.Request) {
 // restart a session under a new network scope (DELETE /ws/term).
 func (s *Server) handleTermKill(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("session")
-	if !s.Term.CanTouch(id, auth.PrincipalOf(r)) {
-		http.Error(w, "session belongs to another user", http.StatusForbidden)
+	if err := s.Term.MayKill(id, auth.PrincipalOf(r)); err != nil {
+		http.Error(w, err.Error(), agentStatus(err))
 		return
 	}
-	if id == "" || !s.Term.Kill(id) {
+	if !s.Term.Kill(id) {
 		http.Error(w, "no such session", http.StatusNotFound)
 		return
 	}

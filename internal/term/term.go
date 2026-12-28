@@ -812,15 +812,6 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 	return cmd, cleanup, post, envKey, env, nil
 }
 
-// CanTouch reports whether p may operate on session id (kill/…): the session's
-// creator, or an admin. Unknown ids are "touchable" so handlers return 404.
-func (m *Manager) CanTouch(id string, p auth.Principal) bool {
-	m.mu.Lock()
-	s := m.sessions[id]
-	m.mu.Unlock()
-	return s == nil || s.homeKey == HomeKey(p) || p.IsAdmin()
-}
-
 // Kill terminates a session by id: the shell is signalled, its PTY closes, and
 // pump tears down the relay/sandbox. Used when the UI switches network scope
 // (which must restart the session). Returns false if there is no such session.

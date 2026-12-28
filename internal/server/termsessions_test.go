@@ -52,7 +52,7 @@ func TestTermSessionsRoutes(t *testing.T) {
 	if c, b := get(alice, "?user=bob"); c != 200 || b != "[]" {
 		t.Fatalf("?user= as admin: %d %s", c, b)
 	}
-	// rename: unknown id is 404 for an admin (CanTouch passes unknown ids)
+	// rename: unknown id is 404 for an admin (MayRename passes unknown ids)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, withCookie("PATCH", "/api/xbin/term/sessions/nope", `{"name":"x"}`, alice))
 	if w.Code != 404 {

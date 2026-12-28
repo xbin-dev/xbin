@@ -208,11 +208,7 @@ func (a *Auth) MintAssetToken(tile, userID string) string {
 // for the principal loading it: its user, and the generation its frame token
 // is bound to (MintFrameTokenFor).
 func (a *Auth) MintAssetTokenFor(p Principal, tile string) string {
-	gen := p.Gen
-	if !validGen(gen) {
-		gen = a.defaultGen(p.UserID)
-	}
-	return a.mintGrant(assetTokenPrefix, assetTokenPurpose, tile, p.UserID, gen, AssetTokenTTL)
+	return a.mintGrant(assetTokenPrefix, assetTokenPurpose, tile, p.UserID, a.frameGenFor(p), AssetTokenTTL)
 }
 
 // VerifyAssetToken returns the grant of a valid, unexpired, live asset

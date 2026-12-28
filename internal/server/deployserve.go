@@ -419,6 +419,14 @@ func writesTile(p auth.Principal, tile string) bool {
 	return p.UserID == "" || (p.Access != nil && p.Access.CanWriteTile(tile))
 }
 
+// readsTile is writesTile's question for read: whether the person behind one
+// of comp's own principals may still open it — what their own login is asked
+// when it opens comp, so a page left open renews nothing after its person
+// lost the tile.
+func readsTile(p auth.Principal, comp string) bool {
+	return p.UserID == "" || (p.Access != nil && p.Access.CanReadTile(comp))
+}
+
 // userWritesTile is UserCanReadTile's write half: whether uid ("" is the
 // owner) may write tile now, by its current levels; a disabled or deleted
 // user may not.

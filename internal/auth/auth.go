@@ -119,9 +119,8 @@ func (p Principal) ReadOnly() bool { return p.Impersonator != "" }
 // LoginFrame reports a tile frame whose token was minted under a person's
 // own login: a browser or app session ("s.") or the root token ("o."), and
 // not a view-as one. A token a tile's terminal or agent session mints for
-// its own tile carries its user's generation ("u.") or the terminal owner
-// generation ("t.", frameGenFor), so a tile's shell never passes for its
-// frame here. The one gate that reads it is the admin tile's manager acts
+// its own tile carries the session's own generation ("x.", frameGenFor), so
+// a tile's shell never passes for its frame here. The one gate that reads it is the admin tile's manager acts
 // on tile deployments (D127m, extended by the owner 2026-09-28), where the
 // frame stands in for its person, never for its tile's own grants.
 func (p Principal) LoginFrame() bool {
@@ -270,6 +269,7 @@ type Auth struct {
 	mu        sync.RWMutex
 	instances map[string]instanceID // instance token → (component path, deployment[, partition]) (deployment.go)
 	terminals map[string]termID     // terminal token → (component, user, target)
+	termRefs  map[string]string     // its reference (termref.go) → the token
 	sessions  map[string]*session   // session id → session (sessions.go)
 	tickets   map[string]*impTicket // one-shot impersonation tickets (impersonate.go)
 	warm      map[string]time.Time  // client IP → last successful auth (the /c/ gate)
@@ -334,6 +334,7 @@ func Load(workspaceRoot string, noAuth bool) (*Auth, error) {
 		sessionAbsTTL:  envDuration("XBIN_SESSION_MAX_TTL", defaultSessionAbsTTL),
 		instances:      map[string]instanceID{},
 		terminals:      map[string]termID{},
+		termRefs:       map[string]string{},
 		sessions:       map[string]*session{},
 		tickets:        map[string]*impTicket{},
 		warm:           map[string]time.Time{},
@@ -438,11 +439,17 @@ func (a *Auth) MintTerminal(component, userID string) string {
 	return a.MintTerminalTarget(component, userID, "")
 }
 
-// RevokeTerminal drops a terminal token (the session ended).
+// RevokeTerminal drops a terminal token (the session ended), and with it the
+// frame tokens it minted (terminalGen).
 func (a *Auth) RevokeTerminal(token string) {
 	a.mu.Lock()
-	delete(a.terminals, token)
+	a.dropTerminalLocked(token)
 	a.mu.Unlock()
+}
+
+func (a *Auth) dropTerminalLocked(token string) {
+	delete(a.terminals, token)
+	delete(a.termRefs, TerminalRef(token))
 }
 
 func (a *Auth) lookupTerminal(token string) (termID, bool) {

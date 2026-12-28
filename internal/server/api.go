@@ -446,11 +446,12 @@ const badDeploymentName = `deployment names are lowercase letters, digits and "-
 
 // frameTokenOf mints comp's frame token for p, whom apiFrameToken admitted
 // (11-contract §7.2), or answers the refusal's status and text.
-//   - The tile's own credential renews its bound deployment's token (D127g): a
-//     frame keeps its claim, as it keeps its generation; a terminal or agent
-//     session that follows the primary gets the current primary's. It may
-//     name only that deployment, and one bound beyond the primary renews only
-//     while its user writes the tile.
+//   - The tile's own credential renews its bound deployment's token (D127g),
+//     while its person may still open the tile: a frame keeps its claim, as it
+//     keeps its generation; a terminal or agent session that follows the
+//     primary gets the current primary's. It may name only that deployment,
+//     and one bound beyond the primary renews only while its user writes the
+//     tile.
 //   - A person gets the primary's token, or the named deployment's: read for
 //     the primary, write at their current level for any other, checked at
 //     every renewal (D127d, D127l).
@@ -466,6 +467,8 @@ func (s *Server) frameTokenOf(p auth.Principal, comp, dep string) (tok string, c
 	if p.Component != "" {
 		bound, err := s.boundDeployment(p, tile)
 		switch {
+		case !readsTile(p, comp):
+			return "", http.StatusForbidden, "your access to " + tile + " ended"
 		case errors.Is(err, util.ErrNoDeployment):
 			return "", http.StatusNotFound, err.Error()
 		case err != nil:

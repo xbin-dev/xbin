@@ -13,7 +13,7 @@ GET    /ws/term?cwd=<p>|session=<id>   WebSocket upgrade → a terminal session 
                                    &deployment=<name>: a new session's
                                    target (ignored on reattach); the session
                                    control frame echoes deployment (below)
-DELETE /ws/term?session=<id>       end a session now (creator or admin) → 204
+DELETE /ws/term?session=<id>       end a session now (its person or an admin) → 204
 DELETE /ws/term/env?cwd=<p>        terminal level on the tile: wipe its persistent
                                    terminal layer back to the base rootfs → 204
                                    (on a partitioned tile: the caller's own)
@@ -206,8 +206,11 @@ The frames are [the terminal wire](#the-terminal-wire) (below), with
     WebSocket-level ping is answered below JavaScript). Unknown ops are
     ignored on both ends.
 
-`DELETE /ws/term?session=<id>` ends a session immediately (creator or admin;
-used by the UI to restart under a new scope); `204` on success, `404` unknown.
+`DELETE /ws/term?session=<id>` ends a session immediately (the UI restarts
+one under a new scope this way); `204` on success, `404` unknown. An admin may
+end any; its person theirs, in their own login also after they lost the tile. A
+tile's credential (another session's token) ends only sessions of its own tile,
+and a tile's page none: `403`.
 
 **On a partitioned tile** ([partitions.md](/docs/partitions.md) §Terminals and
 agent sessions) a new session belongs to its opener's partition: its

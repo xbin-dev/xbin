@@ -242,7 +242,7 @@ func (a *Auth) DropUserSessions(userID string) int {
 	}
 	for tok, t := range a.terminals {
 		if t.userID == userID {
-			delete(a.terminals, tok)
+			a.dropTerminalLocked(tok)
 		}
 	}
 	a.gens.users[userID]++

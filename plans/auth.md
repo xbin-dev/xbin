@@ -214,7 +214,8 @@ with sandboxed tile frames `[ND8]`:
 - The per-frame token is the tile's **only credential** and now authenticates
   **standalone** (no cookie required): sandboxed frames hold nothing else.
   `xbin.fetch()`/`xbin.ws()` attach it; renewal at `/api/xbin/frame-token`
-  works cookie-less for the tile's own component. The token's embedded user
+  works cookie-less for the tile's own component, while its person can still
+  read the tile (asked at every renewal). The token's embedded user
   id rides for attribution (D29) and per-tile static-file clamping only.
 - **Fetch-Metadata cookie gate** (in the auth middleware): a cookie-bearing
   request with the opaque-origin fingerprint — `Sec-Fetch-Site: cross-site`

@@ -25,7 +25,11 @@ GET    /frame-token?component=<p>  a principal that may use the tile: humans
                                    its storage name (tiles.md §Tile
                                    names). {token} — bound to
                                    the caller's login (a renewal keeps its
-                                   token's binding; see Authentication).
+                                   token's binding; see Authentication), a
+                                   session's to that session. A tile's own
+                                   credential is renewed while its person can
+                                   still read the tile, else 403 "your
+                                   access to <tile> ended".
                                    &deployment=<name>: a person asks for a
                                    deployment's token (write on the tile for a
                                    non-primary one, checked at every

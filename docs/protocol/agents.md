@@ -400,8 +400,8 @@ GET    /term/sessions/<id>        creator or admin → {session, permissions:
                                    (either kind; the unanswered permission
                                    requests and questions, oldest first —
                                    the elicitation.request payloads)
-DELETE /term/sessions/<id>        creator or admin → 204 (either kind; the
-                                   API twin of DELETE /ws/term?session=)
+DELETE /term/sessions/<id>        its person or an admin → 204 (either kind;
+                                   the API twin of DELETE /ws/term?session=)
 POST   /term/sessions/<id>/prompt creator or admin. {text, attachments?:
                                    [{name, mime?, data}]} → {ok, turn};
                                    409 while a turn runs or another prompt

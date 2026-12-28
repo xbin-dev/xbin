@@ -44,7 +44,7 @@ func TestAllowHostsAreWrittenByAPersonOnly(t *testing.T) {
 		{"a coding agent in an admin's terminal", auth.Principal{Component: "apps/email", UserID: "ana", User: admin, Via: "terminal", Deployment: "dev"}, 403, 200},
 		{"an admin's frame of another tile", auth.Principal{Component: "apps/email", Via: "frame", UserID: "ana", User: admin, Gen: "s.1"}, 403, 200},
 		{"the admin tile's backend", auth.Principal{Component: "apps/admin", Via: "instance"}, 403, 200},
-		{"the admin tile's terminal", auth.Principal{Component: "apps/admin", Via: "terminal", UserID: "ana", User: admin, Gen: "t.1"}, 403, 200},
+		{"the admin tile's terminal", auth.Principal{Component: "apps/admin", Via: "terminal", UserID: "ana", User: admin, Gen: "x.r"}, 403, 200},
 		{"an admin's view-as session", auth.Principal{UserID: "ana", User: admin, Via: "session", Impersonator: "ana"}, 403, 200},
 		{"a workspace agent", auth.Principal{UserID: "ana", User: admin, Via: "delegate", Agent: "ana"}, 403, 403},
 		{"a person who isn't an admin", auth.Principal{UserID: "bob", User: &users.User{ID: "bob", Role: users.RoleUser}, Via: "session"}, 403, 403},

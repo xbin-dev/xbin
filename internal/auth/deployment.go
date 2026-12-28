@@ -114,6 +114,7 @@ func (a *Auth) MintTerminalTarget(component, userID, target string) string {
 	tok := util.RandomToken(24)
 	a.mu.Lock()
 	a.terminals[tok] = termID{component: component, userID: userID, deployment: target}
+	a.termRefs[TerminalRef(tok)] = tok
 	a.mu.Unlock()
 	return tok
 }

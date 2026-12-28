@@ -35,6 +35,10 @@ import (
 //	u.<epoch>.<n>   the user's generation: DropUserSessions bumps n (epoch
 //	                and counters are persisted, framegens.go)
 //	o.<hash>        the bootstrap owner token: dies when it is rotated
+//	x.<ref>[.<hash>] a terminal or agent session, by its token's reference
+//	                (termref.go), for what its own tile's token mints: dies
+//	                with the session; <hash> is the owner token's, for one
+//	                without a person, which dies with that as well
 //
 // Wire format: base64url(component)|base64url(user)|exp|gen|hmac. The legacy
 // 4-field form (…|exp|hmac, before binding) still verifies until it expires —
@@ -152,8 +156,8 @@ func (a *Auth) genLive(gen, userID string) (impersonator string, ok bool) {
 		return "", userID != "" && gen == a.userGenLocked(userID)
 	case "o":
 		return "", userID == "" && gen == a.ownerGenLocked()
-	case "t": // the owner token's, minted by a terminal (terminalOwnerGen)
-		return "", userID == "" && "o."+rest == a.ownerGenLocked()
+	case "x":
+		return "", a.terminalGenLiveLocked(rest, userID)
 	}
 	return "", false
 }
@@ -231,26 +235,37 @@ func (a *Auth) MintFrameTokenFor(p Principal, component string, ttl time.Duratio
 }
 
 // frameGenFor is the generation a token minted on behalf of p binds to.
-// Hardening (D127m extended): a frame token that an owner-driven terminal or
-// agent session mints for its own tile gets terminalOwnerGen instead of the
-// root token's login generation, so that frame can never pass LoginFrame —
-// a tile's shell must not launder its token into a login frame. (A
-// user-driven one already binds "u.", never a login's "s.".)
+// What a terminal or agent session's token mints for its own tile is bound to
+// that session (terminalGen): it ends with it, and it never passes LoginFrame
+// (D127m extended) — a tile's shell must not launder its token into a login
+// frame, nor into one that outlives the shell.
 func (a *Auth) frameGenFor(p Principal) string {
 	if validGen(p.Gen) {
 		return p.Gen
 	}
-	if p.Component != "" && p.Via != "frame" && p.UserID == "" {
-		return a.terminalOwnerGen()
+	if p.Via == "terminal" {
+		return a.terminalGen(p)
 	}
 	return a.defaultGen(p.UserID)
 }
 
-// terminalOwnerGen marks a frame token minted by an owner-driven terminal
-// or agent session: "t." + the owner generation's hash. It is valid exactly
-// as long as the owner token ("o.") is (genLive), but it is not a login's.
-func (a *Auth) terminalOwnerGen() string {
-	return "t." + strings.TrimPrefix(a.ownerGen(), "o.")
+// terminalGen is the generation of what p, a terminal or agent session's
+// principal, mints: "x." and its token's reference, and for a session
+// without a person the owner token's hash too.
+func (a *Auth) terminalGen(p Principal) string {
+	gen := "x." + p.TermRef
+	if p.UserID == "" {
+		gen += "." + strings.TrimPrefix(a.ownerGen(), "o.")
+	}
+	return gen
+}
+
+// terminalGenLiveLocked: the session a terminalGen names (rest: what follows
+// "x.") still runs, with userID its person (caller holds a.mu).
+func (a *Auth) terminalGenLiveLocked(rest, userID string) bool {
+	ref, owner, owned := strings.Cut(rest, ".")
+	id, live := a.terminals[a.termRefs[ref]]
+	return live && id.userID == userID && owned == (userID == "") && (!owned || "o."+owner == a.ownerGenLocked())
 }
 
 // mintFrame signs a token; claim is the deployment claim, already under the
