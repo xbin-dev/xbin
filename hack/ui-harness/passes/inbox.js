@@ -70,7 +70,7 @@ async function flow(browser, check) {
     const d1 = (await drawn()).find((x) => x.id === id1);
     check(d1.part === 'know' && d1.section === A && d1.group === 'lead=42' && d1.place === 'Acme Corp', `listed under its source, its place beside it (${JSON.stringify([d1.part, d1.section, d1.group, d1.place])})`);
     check(await chipCount(page) === 1 && !(await row(ctx, id1)).opened, 'the panel open changes nothing');
-    check((await pops(page)).length === 1 && !(await page.locator('bx-shell bx-inbox-popups .stack').isVisible()), 'it takes the pop-ups\' place meanwhile');
+    check((await pops(page)).length === 0 && !(await page.locator('bx-shell bx-inbox-popups .stack').isVisible()), 'it takes the pop-ups\' place meanwhile');
 
     // ---- 2. open it: the tile, at the fragment; opened, still there ----
     await page.locator(`${PANEL} .row .open[data-id="${id1}"]`).click();
@@ -97,7 +97,8 @@ async function flow(browser, check) {
     await page.locator(`${PANEL} .row[data-row="${idI}"] button.x`).click();
     await until(async () => (await page.locator(`${PANEL} .row[data-row="${idI}"]`).count()) === 0, 'gone');
     const away = await until(async () => { const r = await row(ctx, idI); return r?.state === 'dismissed' && r; }, 'dismissed on the server');
-    check(away.away?.web > 0 && !away.away?.app && await chipCount(page) === 2, `Dismiss puts it away on the web (${JSON.stringify(away.away)}), counted no more`);
+    await until(async () => (await chipCount(page)) === 2, 'counted no more');
+    check(away.away?.web > 0 && !away.away?.app, `Dismiss puts it away on the web (${JSON.stringify(away.away)}), counted no more`);
     const idD = await send(A, { title: 'Payment failed', body: 'Card declined', collapseId: 'pay' });
     await until(async () => (await live()).some((r) => r.id === idD), 'one more');
     await call(page, A, '/notify/resolve', { ref: 'pay' });

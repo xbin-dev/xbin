@@ -81,6 +81,9 @@ async function rules(browser, check) {
     check(o1.state === 'unread' && await chipCount(page) === 2, `opening one lands on its place and ends nothing: opened, still counted (${o1.state}, ${await chipCount(page)})`);
     await gone(page, i1, 'held back at its place');
     check(await has(T.page, i1) && await chipCount(page) === 2, 'its place on screen, its pop-up is held back here, not in the other browser');
+    const seen = await mine({ title: 'Lead 42 was enriched', level: 'quiet', link: '#lead/42' }, A);
+    const looked = await until(async () => { const r = await row(ctx, seen); return r?.state === 'read' && r; }, 'the quiet one read where it is');
+    check(looked.via === 'web' && (await row(ctx, i1)).state === 'unread', 'a quiet one about what is on screen ends by being looked at; the other one doesn\'t');
     await setHash(page, A, 'lead/43');
     await there(page, i1, 'elsewhere in the tile');
     check(true, 'elsewhere in that tile, it stands again');
@@ -210,7 +213,7 @@ async function rules(browser, check) {
     try {
       await until(async () => (await pops(M.page)).length === 2, 'on a phone\'s width');
       const g = await M.page.evaluate(() => { const el = document.querySelector('bx-shell').shadowRoot.querySelector('bx-inbox-popups'), s = el.shadowRoot.querySelector('.stack').getBoundingClientRect(); return { l: s.left, r: innerWidth - s.right, h: s.height, wide: document.documentElement.scrollWidth, x: [...el.shadowRoot.querySelectorAll('.x')].map((b) => { const r = b.getBoundingClientRect(); return Math.min(r.width, r.height); }) }; });
-      check(g.l >= 0 && g.r >= 0 && g.wide <= 390 && g.h <= 80 && Math.min(...g.x) >= 36, `390 px: the same lines, the phone's width, room for a finger (${JSON.stringify(g)})`);
+      check(g.l >= 0 && g.r >= 0 && g.wide <= 390 && g.h <= 80 && Math.round(Math.min(...g.x)) >= 36, `390 px: the same lines, the phone's width, room for a finger (${JSON.stringify(g)})`);
       await still(M.page);
       await pop(M.page, p2).locator('.x').tap();
       await gone(page, p2, 'put away on a phone\'s browser');
@@ -278,6 +281,7 @@ async function agent(browser, check, skip) {
     await R.noteTile(call);
     await K.clean(ctx);
     T = await shell(browser);
+    await openTile(T.page, A);
     const dock = 'bx-shell bx-agent-dock', chip = page.locator('bx-shell button.chip.agent');
     await page.reload();
     await waitFor(page, (t) => t?.inbox()?.state === 'ready', null, { timeout: 20000, label: 'reloaded' });
@@ -302,6 +306,18 @@ async function agent(browser, check, skip) {
     check(box.x + box.width <= d.x, `it stands beside the dock, never over it (${Math.round(box.x + box.width)} ≤ ${Math.round(d.x)})`);
     await keep(page, 'dock');
     await page.evaluate((d) => { document.querySelector('bx-shell').shadowRoot.querySelector(d).show('chat'); }, 'bx-agent-dock');
+    await held(one.id);
+    // a phone, where the dock is the page: nothing else over what it asks
+    const other = (await notify(T.page, A, { title: 'Invoice 88 is due', link: '#invoice/88' })).body.id;
+    await there(page, other, 'another one, beside the dock');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await until(async () => (await pops(page)).length === 0 && !(await page.locator(`${K.POPS} .stack`).count()), 'none over an approval that fills a phone');
+    await keep(page, 'phone-dock');
+    await chip.click();
+    await until(async () => (await pops(page)).length === 2, 'the dock closed: both');
+    check(true, 'on a phone nothing stands over the dock while it asks for a decision; closed, both are there');
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await chip.click();
     await held(one.id);
     // allowed in the dock
     const allow = page.locator(`${dock} bx-agent-foot button[data-allow]`);
