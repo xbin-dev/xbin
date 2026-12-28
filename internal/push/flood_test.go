@@ -102,8 +102,9 @@ func TestDoorPastTheFloodBound(t *testing.T) {
 			t.Fatalf("call %d: %s", i+1, res.Text)
 		}
 	}
+	r.s.told.take(sesA) // (those were the last quiet one's)
 	res := r.say(ses, map[string]any{"title": "past the bucket"})
-	if res.Text != "Kept in alice's inbox as quiet: not pushed, not counted. You asked normal: this tile sent more than xbin's flood bound (3 at once, 1 an hour), "+
+	if res.Text != "Kept in alice's inbox as quiet: no sound, not counted. You asked normal: this tile sent more than xbin's flood bound (3 at once, 1 an hour), "+
 		"so it was stored quiet: not pushed, not counted. Up to 1 more an hour are kept like this; past that they are refused. Opening it opens this session." {
 		t.Fatalf("past the bucket: %s", res.Text)
 	}

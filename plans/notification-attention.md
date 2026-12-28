@@ -106,7 +106,7 @@ person) and finds the row resolved.
   person can do something about it, say in the title what; quiet for what finished;
   otherwise it stays in front of them until it is done, so say when it is.*
 - A non-quiet notification with neither a link into the tile nor a button is accepted and
-  its answer says so (`hint`), and the tile's window shows it to its manager.
+  its answer says so (`hint`), and so does `tile_status` to an agent building the tile.
 - The agent template: `notify_user` takes `done` for a key; an automation's "action
   required" is resolved when the agent finds it done or the person says so in its
   conversation; opening the conversation ends nothing.

@@ -53,7 +53,8 @@ const (
 	WhyStale    = "stale"     // every registration needs a new relay handle
 	WhyKinds    = "kinds"     // no registration takes this kind
 	WhyMuted    = "muted"     // the person capped the source quiet (a muted tile)
-	WhyQuiet    = "quiet"     // a quiet row is never pushed
+	WhyQuiet    = "quiet"     // a quiet one, and the person wants none on a phone (Prefs.PhoneQuiet)
+	WhyWatched  = "watched"   // a quiet one they were watching happen
 	WhyBudget   = "budget"    // a budget held it back
 	WhyQueue    = "queue"     // the send queue was full
 	WhyRelay    = "relay"     // the relay refused it, or could not be reached (retries spent)
@@ -85,6 +86,8 @@ func PushWords(why, detail string) string {
 		return "Not sent to a phone: you muted this tile."
 	case WhyQuiet:
 		return "Not sent to a phone: it is a quiet notification."
+	case WhyWatched:
+		return "Not sent to a phone: you were watching."
 	case WhyBudget:
 		return "Not sent to a phone: too many notifications in a short time."
 	case WhyQueue:
@@ -126,9 +129,9 @@ func PushedWords(n int) string {
 func ClearedWords(via string) string {
 	switch {
 	case via == ViaWeb:
-		return "Taken back from your phone: read on the web."
+		return "Taken back from your phone: handled on the web."
 	case strings.HasPrefix(via, "device:"):
-		return "Taken back from your phone: read on another device."
+		return "Taken back from your phone: handled on another phone."
 	case via == ViaSource:
 		return "Taken back from your phone: handled where it came from."
 	case via == ViaAuto:
@@ -214,29 +217,19 @@ func (p *Push) clone() *Push {
 }
 
 // birthPush is the trail a row is born with: the sender's (n.Push: its gate,
-// as if the row were pushed) when it is pushed, else why it is not — the
-// flood bound, the person's cap, the sender's own quiet (n.QuietWhy when the
-// sender says why it asked quiet). nil when the sender gave none.
-func birthPush(n Note, pushed, flood, capped bool, at int64) *Push {
+// as if the row were pushed) when it is pushed (why ""), else why it is not.
+// nil when the sender gave none.
+func birthPush(n Note, why string, at int64) *Push {
 	if n.Push == nil {
 		return nil
 	}
-	var t Push
-	switch {
-	case pushed:
-		t = *n.Push.clone()
-		t.Cleared = nil
-	case flood:
-		t = NonePush(WhyBudget, at)
-	case capped:
-		t = NonePush(WhyMuted, at)
-	case n.QuietWhy != "":
-		t = NonePush(n.QuietWhy, at)
-	default:
-		t = NonePush(WhyQuiet, at)
+	if why != "" {
+		t := NonePush(why, at)
+		return &t
 	}
-	t.At = at
-	return &t
+	t := n.Push.clone()
+	t.Cleared, t.At = nil, at
+	return t
 }
 
 // PushChange is one row's trail as the push plane last knew it.

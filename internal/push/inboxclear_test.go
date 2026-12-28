@@ -60,6 +60,10 @@ func (ft *fakeTimers) advance(d time.Duration) {
 	}
 }
 
+// alicePad is another of alice's phones: what it puts away goes from the
+// others.
+var alicePad = auth.Principal{UserID: "alice", Via: "device", DeviceID: "her-pad", Gen: "d.her-pad"}
+
 // the app's kinds where the workspace lists inbox/1
 var appKinds = []string{"agent", "tile", "account", "test", "inbox"}
 
@@ -136,7 +140,7 @@ func (r *rig) waitPending(user, device string, n int) {
 	r.t.Fatalf("%s/%s: %d ids wait (in window %v), want %d", user, device, len(ids), in, n)
 }
 
-// The note's case (D347): 30 rows read on the web make one inbox.clear
+// The note's case (D347): 30 rows put away on a phone make one inbox.clear
 // with the newest 24 at once and, 30 s later, one with the other 6; a
 // change inside a window waits for its end, with the newest badge and seq;
 // a window with nothing waiting ends and the next change goes at once.
@@ -149,9 +153,9 @@ func TestInboxClearCoalesces(t *testing.T) {
 	r.register(alice, "old", "handle-old")                                           // no kinds: every alert, but not this
 	ids := r.rowsFor("alice", 30)
 
-	code, out, _ := r.call(alice, "POST", "/notifications/read", map[string]any{"all": true})
+	code, out, _ := r.call(alicePad, "POST", "/notifications/dismiss", map[string]any{"all": true})
 	if code != 200 || out["changed"] != float64(30) {
-		t.Fatalf("read: %d %v", code, out)
+		t.Fatalf("put away: %d %v", code, out)
 	}
 	got := r.clearsOf(r.relay.waitPushes(1))
 	if len(got) != 1 || !slices.Equal(got[0].Inbox.IDs, ids[6:]) || *got[0].Badge != 0 || got[0].Inbox.Seq != uint64(out["seq"].(float64)) ||
@@ -172,10 +176,10 @@ func TestInboxClearCoalesces(t *testing.T) {
 	// two changes inside the next window: one push at its end, the newest
 	// badge and seq; a row added meanwhile names nothing
 	more := r.rowsFor("alice", 3)
-	if code, _, _ := r.call(alice, "POST", "/notifications/read", map[string]any{"ids": more[:1]}); code != 200 {
+	if code, _, _ := r.call(alicePad, "POST", "/notifications/dismiss", map[string]any{"ids": more[:1]}); code != 200 {
 		t.Fatal(code)
 	}
-	code, out, _ = r.call(alice, "POST", "/notifications/dismiss", map[string]any{"ids": more[1:2]})
+	code, out, _ = r.call(alicePad, "POST", "/notifications/dismiss", map[string]any{"ids": more[1:2]})
 	if code != 200 {
 		t.Fatal(code)
 	}
@@ -190,7 +194,7 @@ func TestInboxClearCoalesces(t *testing.T) {
 	if _, in := r.s.clr.pending(clearKey{"alice", "phone"}); in {
 		t.Fatal("an idle window was kept")
 	}
-	if code, _, _ := r.call(alice, "POST", "/notifications/read", map[string]any{"ids": more[2:]}); code != 200 {
+	if code, _, _ := r.call(alicePad, "POST", "/notifications/dismiss", map[string]any{"ids": more[2:]}); code != 200 {
 		t.Fatal(code)
 	}
 	all := r.relay.waitPushes(4)
@@ -204,29 +208,44 @@ func TestInboxClearCoalesces(t *testing.T) {
 	}
 }
 
-// A change a device's own session made isn't told to that device (it
-// knows); every other registration of the person's that takes the kind is.
-func TestInboxClearSkipsTheDeviceThatDidIt(t *testing.T) {
+// What one phone puts away goes from the others, never from itself (it
+// knows). What the web does goes from the phones only where it ends the row:
+// a quiet one it read or put away. A row put away there that isn't quiet
+// stays on every phone, and so does its badge.
+func TestInboxClearWhoIsTold(t *testing.T) {
 	r, _ := clearRig(t, nil, "background")
 	r.register(alice, "phone", "handle-phone", appKinds...)
 	r.register(alice, "pad", "handle-pad", "inbox")
-	ids := r.rowsFor("alice", 2)
+	ids := r.rowsFor("alice", 3)
 	phone := auth.Principal{UserID: "alice", Via: "device", DeviceID: "phone", Gen: "d.phone"}
-	if code, _, _ := r.call(phone, "POST", "/notifications/read", map[string]any{"ids": ids[:1]}); code != 200 {
-		t.Fatal(code)
+	if code, out, _ := r.call(phone, "POST", "/notifications/dismiss", map[string]any{"ids": ids[:1]}); code != 200 || out["counts"].(map[string]any)["badge"] != 2.0 {
+		t.Fatal(code, out)
 	}
 	got := r.relay.waitPushes(1)
-	if p := r.clearsOf(got); got[0].Handle != "handle-pad" || !slices.Equal(p[0].Inbox.IDs, ids[:1]) {
-		t.Fatalf("the phone's own read: %+v %+v", got[0], p)
+	if p := r.clearsOf(got); got[0].Handle != "handle-pad" || !slices.Equal(p[0].Inbox.IDs, ids[:1]) || *p[0].Badge != 2 {
+		t.Fatalf("put away on the phone: %+v %+v", got[0], p)
 	}
-	// the web's change: every registration's (the pad's waits in its window)
-	if code, _, _ := r.call(alice, "POST", "/notifications/dismiss", map[string]any{"ids": ids[1:]}); code != 200 {
+	// the web opens one and puts one away: they stand on the phones
+	for op, id := range map[string]string{"read": ids[1], "dismiss": ids[2]} {
+		code, out, _ := r.call(alice, "POST", "/notifications/"+op, map[string]any{"ids": []string{id}})
+		if c := out["counts"].(map[string]any); code != 200 || out["changed"] != 1.0 || c["badge"] != 2.0 || c["app"] != 2.0 {
+			t.Fatalf("%s on the web: %d %v", op, code, out)
+		}
+	}
+	// a quiet one read there is read here: the next thing any phone hears of,
+	// so nothing went for the two before it
+	res, err := r.ib.Add(inbox.Note{User: "alice", Sender: inbox.SenderTile, Tile: "apps/q", Kind: "tile", Title: "q", Level: inbox.Quiet,
+		Push: &inbox.Push{State: inbox.PushPushed}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, _, _ := r.call(alice, "POST", "/notifications/read", map[string]any{"ids": []string{res.ID}}); code != 200 {
 		t.Fatal(code)
 	}
 	r.waitPending("alice", "pad", 1)
 	got = r.relay.waitPushes(2)
-	if got[1].Handle != "handle-phone" || !slices.Equal(r.clearsOf(got[1:])[0].Inbox.IDs, ids[1:]) {
-		t.Fatalf("the web's dismiss: %+v", got[1])
+	if p := r.clearsOf(got[1:]); got[1].Handle != "handle-phone" || !slices.Equal(p[0].Inbox.IDs, []string{res.ID}) || *p[0].Badge != 2 {
+		t.Fatalf("a quiet one read on the web: %+v %+v", got[1], p)
 	}
 }
 
@@ -262,7 +281,7 @@ func TestInboxClearNeedsBackgroundRelay(t *testing.T) {
 }
 
 // The route answers before any push work: a relay that hangs — on its
-// features and on every push — delays no POST /notifications/read.
+// features and on every push — delays no POST /notifications/dismiss.
 func TestInboxClearNeverDelaysTheRoute(t *testing.T) {
 	r, _ := clearRig(t, nil, "background")
 	r.register(alice, "phone", "handle-phone", appKinds...)
@@ -284,7 +303,7 @@ func TestInboxClearNeverDelaysTheRoute(t *testing.T) {
 		t.Helper()
 		done := make(chan int)
 		go func() {
-			code, _, _ := r.call(alice, "POST", "/notifications/read", map[string]any{"ids": ids})
+			code, _, _ := r.call(alicePad, "POST", "/notifications/dismiss", map[string]any{"ids": ids})
 			done <- code
 		}()
 		select {
@@ -293,7 +312,7 @@ func TestInboxClearNeverDelaysTheRoute(t *testing.T) {
 				t.Fatal(code)
 			}
 		case <-time.After(10 * time.Second):
-			t.Fatal("POST /notifications/read waited on a hanging relay")
+			t.Fatal("POST /notifications/dismiss waited on a hanging relay")
 		}
 	}
 	ids := r.rowsFor("alice", 3)

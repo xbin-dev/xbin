@@ -37,6 +37,7 @@ func (st *State) openInbox(srv *server.Server) *inbox.Store {
 			u, ok := userStore.Get(user)
 			return u.Created, ok && !u.Disabled
 		},
+		Phone:  func(user string) bool { return st.phones.Load().HasPhone(user) },
 		Stands: func(user string, r inbox.Row) (bool, bool) { return st.inboxStands(srv, user, r) },
 	})
 	if err != nil {
@@ -48,13 +49,17 @@ func (st *State) openInbox(srv *server.Server) *inbox.Store {
 }
 
 // inboxStands answers whether xbind's own waiting row r still waits: an
-// agent session's request while the session lives and waits on something,
+// agent session's request while the session lives and waits on something, a
+// partition's or an account's while it is undecided (broker.NoticeStands),
 // the workspace agent's request while it is pending and its change set
 // while it is open. Anything else: no opinion.
 func (st *State) inboxStands(srv *server.Server, user string, r inbox.Row) (stands, known bool) {
 	switch r.Sender {
 	case inbox.SenderXbin:
 		rest, ok := inbox.RefPrefix(r.Ref, "agent:")
+		if !ok && st.Broker != nil {
+			return st.Broker.NoticeStands(user, r.Tile, r.Ref) // a switch to decide, a consent, a held credential
+		}
 		if !ok || st.Term == nil {
 			return false, false
 		}
@@ -88,6 +93,7 @@ func registerInboxAPI(srv *server.Server, ib *inbox.Store) {
 	srv.RegisterAPI("POST /notifications/dismiss", ib.APIState(inbox.OpDismiss))
 	srv.RegisterAPI("POST /notifications/restore", ib.APIState(inbox.OpRestore))
 	srv.RegisterAPI("POST /notifications/{id}/read", ib.APIReadOne)
+	srv.RegisterAPI("GET /notifications/{id}/picture", ib.APIPicture)
 	srv.RegisterAPI("GET /notifications/prefs", ib.APIPrefs)
 	srv.RegisterAPI("PUT /notifications/prefs", ib.APISetPrefs)
 }

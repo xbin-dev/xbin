@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -61,7 +63,7 @@ func TestDoorNotifyRow(t *testing.T) {
 	r := newDoorRig(t)
 	r.register(alice, "phone", "handle-alice-1")
 	res := r.say(session(sesA, "apps/cal", aliceShell), map[string]any{"title": "**Nightly** check failed", "body": "2 of 40 tests", "level": "important", "key": "nightly"})
-	if res.IsError || res.Text != "Listed in alice's notifications as important. Opening it opens this session. A later call with the key nightly replaces it." {
+	if res.IsError || res.Text != "Listed in alice's notifications as important. Opening it opens this session. A later call with the key nightly replaces it; with done: true it says it is done." {
 		t.Fatalf("answer: %+v", res)
 	}
 	rows := r.rows("alice", inbox.ViewInbox)
@@ -130,7 +132,7 @@ func TestDoorBudgets(t *testing.T) {
 			t.Fatalf("call %d: %s", i+1, res.Text)
 		}
 	}
-	if res := r.say(s1, map[string]any{"title": "x"}); res.Text != "Kept in alice's inbox as quiet: not pushed, not counted. You asked normal: "+
+	if res := r.say(s1, map[string]any{"title": "x"}); res.Text != "Kept in alice's inbox as quiet: no sound, not counted. You asked normal: "+
 		"this session already sent 3 notifications in the last ten minutes (at most 3). Opening it opens this session." {
 		t.Fatalf("the fourth in ten minutes: %s", res.Text)
 	}
@@ -204,7 +206,8 @@ func TestDoorAnswersAndOffer(t *testing.T) {
 	}
 	s := session(sesA, "apps/cal", aliceShell)
 	if res := r.say(s, map[string]any{"title": "x", "level": "important"}); res.Text != "Listed in alice's notifications as normal. You asked important: "+
-		"their settings hold this tile's notifications to normal. Opening it opens this session." {
+		"their settings hold this tile's notifications to normal. Opening it opens this session. "+
+		"It stays in front of them until they put it away: without a key you can't say it is done." {
 		t.Fatalf("capped: %s", res.Text)
 	}
 	if err := r.ib.SetPrefs("alice", inbox.Prefs{Sources: map[string]string{"apps/cal": inbox.CapOff}}); err != nil {
@@ -234,5 +237,58 @@ func TestDoorAnswersAndOffer(t *testing.T) {
 	}
 	if DoorTool(func() *Service { return nil }, nil).Offered(s) {
 		t.Error("offered without a push plane")
+	}
+}
+
+// done with a key ends what the session told its person under it (D438) —
+// and nothing of another session's or of another person's on the tile —
+// at no cost to its budgets.
+func TestDoorDone(t *testing.T) {
+	r := newDoorRig(t)
+	const sesB = "00000000000000bb"
+	a, b := session(sesA, "apps/cal", aliceShell), session(sesB, "apps/cal", aliceShell)
+	for i, ses := range []agenttools.Session{a, b, a} {
+		r.say(ses, map[string]any{"title": "Pick a date", "key": []string{"date", "date", "place"}[i]})
+	}
+	for range 2 { // (again: there is nothing left to end, and that is what it says)
+		if res := r.say(a, map[string]any{"key": "date", "done": true}); res.IsError || res.Text != "Done: nothing under the key date stands in front of them any more." {
+			t.Fatalf("done: %+v", res)
+		}
+	}
+	for ref, want := range map[string]inbox.State{"agent:" + sesA + ":date": inbox.Resolved, "agent:" + sesB + ":date": inbox.Unread, "agent:" + sesA + ":place": inbox.Unread} {
+		if row := r.byRef(ref); row.State != want {
+			t.Errorf("%s: %s, want %s", ref, row.State, want)
+		}
+	}
+	for _, bad := range []map[string]any{{"done": true}, {"done": true, "key": "Not A Key"}} {
+		if res := r.say(a, bad); !res.IsError || !strings.Contains(res.Text, "done needs the key") {
+			t.Errorf("%v: %+v", bad, res)
+		}
+	}
+	// a third in ten minutes still goes as asked: done spent nothing
+	if res := r.say(a, map[string]any{"title": "Third"}); res.Structured.(map[string]any)["level"] != "normal" {
+		t.Fatalf("after two calls and two dones: %+v", res)
+	}
+}
+
+// Everyone who learns how to notify reads one rule in its words: an agent
+// at its door, one that builds a tile, an author in the docs.
+func TestNotifyRuleEverywhere(t *testing.T) {
+	plain := func(s string) string {
+		return strings.ToLower(strings.Join(strings.Fields(strings.ReplaceAll(s, "**", "")), " "))
+	}
+	rule := plain(NotifyRule)
+	for _, f := range []string{"workspace-template/AGENTS.md", "docs/sdk.md", "docs/agent-tools.md"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(plain(string(b)), rule) {
+			t.Errorf("%s doesn't say the rule in its words: %s", f, NotifyRule)
+		}
+	}
+	tool := DoorTool(nil, nil)
+	if !strings.Contains(tool.Description, NotifyRule) || !strings.Contains(tool.Rules, NotifyRule) {
+		t.Error("the door's tool doesn't say the rule")
 	}
 }

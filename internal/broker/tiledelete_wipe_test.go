@@ -52,9 +52,9 @@ func startedAt(b *Broker, clock *fakeWipeClock, start time.Time) {
 
 // noticeLog collects a broker's deleted-tile notices.
 type noticeLog struct {
-	mu       sync.Mutex
-	sent     []TileNotice
-	resolved []string
+	mu    sync.Mutex
+	sent  []TileNotice
+	ended []string // the refs said to be no longer so
 }
 
 func (l *noticeLog) kinds(user string) []string {
@@ -75,9 +75,9 @@ func listen(b *Broker) *noticeLog {
 		l.mu.Lock()
 		l.sent = append(l.sent, n)
 		l.mu.Unlock()
-	}, func(user, tile, group string) {
+	}, func(tile, ref string) {
 		l.mu.Lock()
-		l.resolved = append(l.resolved, user+" "+group)
+		l.ended = append(l.ended, ref)
 		l.mu.Unlock()
 	})
 	return l
@@ -598,8 +598,8 @@ func TestWipeFailureRetries(t *testing.T) {
 			n++
 		}
 	}
-	if n != 1 || len(heard.resolved) == 0 {
-		t.Errorf("failures told %d times; resolved %v", n, heard.resolved)
+	if n != 1 || len(heard.ended) == 0 {
+		t.Errorf("failures told %d times; resolved %v", n, heard.ended)
 	}
 }
 

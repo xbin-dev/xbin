@@ -277,7 +277,8 @@ type Server struct {
 
 	// publicAPI: RegisterPublicAPI patterns, reached without a principal
 	// (devicelogin.go).
-	publicAPI map[string]bool
+	publicAPI   map[string]bool
+	PictureLink http.HandlerFunc // answers a notification's picture link, to anyone (picturelink.go)
 }
 
 // RegisterAPI mounts a handler under /api/xbin/. Pattern is a ServeMux

@@ -72,6 +72,9 @@ func (s *Server) RegisterPublicAPI(pattern string, h http.HandlerFunc) {
 func (s *Server) authedAPI(next http.Handler) http.Handler {
 	gated := s.authed(next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.servePictureLink(w, r) { // its own credential, in the path; no other is looked at (picturelink.go, D438)
+			return
+		}
 		if auth.IsDelegateRequest(r) { // a person's workspace agent: its own gate, whatever else r carries (delegate.go)
 			s.serveDelegate(w, r, next)
 			return

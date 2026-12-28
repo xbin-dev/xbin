@@ -2,6 +2,7 @@ package push
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -28,6 +29,7 @@ type job struct {
 	collapse               string
 	priority               int
 	background             bool // relay type "background" (agent.clear)
+	quiet                  bool // passive: after everything that isn't
 	attempt                int  // deliveries tried so far
 	// the notification's trail (trail.go), and the inbox.clear it is (its
 	// rows are marked taken back once the relay takes it)
@@ -68,9 +70,14 @@ type Stats struct {
 // gone) removes it; 403 handle_bound / 404 handle_unknown mark it stale
 // (the app renews its handle); any other refusal — a proxy's 403, a wrong
 // URL's 404 — only drops the notification.
+//
+// Quiet notifications have a queue of their own (low), which a worker takes
+// from only when the other is empty, and one worker never: they are sent
+// after everything that isn't quiet, and none waits for one.
 type sender struct {
 	s    *Service
 	q    chan job
+	low  chan job
 	done chan struct{}
 	wg   sync.WaitGroup
 
@@ -90,10 +97,14 @@ func newSender(s *Service) *sender {
 	if workers <= 0 {
 		workers = 2
 	}
-	d := &sender{s: s, q: make(chan job, size), done: make(chan struct{})}
-	for range workers {
+	d := &sender{s: s, q: make(chan job, size), low: make(chan job, size), done: make(chan struct{})}
+	for i := range workers {
 		d.wg.Add(1)
-		go d.run()
+		low := d.low
+		if i == 0 && workers > 1 {
+			low = nil
+		}
+		go d.run(low)
 	}
 	return d
 }
@@ -116,8 +127,12 @@ func (d *sender) enqueue(j job) bool {
 		return false
 	default:
 	}
+	q := d.q
+	if j.quiet || j.note != nil && j.note.row.quiet() {
+		q = d.low
+	}
 	select {
-	case d.q <- j:
+	case q <- j:
 		return true
 	default:
 		d.dropped.Add(1)
@@ -128,7 +143,7 @@ func (d *sender) enqueue(j job) bool {
 func (d *sender) stats() Stats {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return Stats{Queued: len(d.q), Sent: d.sent.Load(), Retried: d.retried.Load(), Failed: d.failed.Load(),
+	return Stats{Queued: len(d.q) + len(d.low), Sent: d.sent.Load(), Retried: d.retried.Load(), Failed: d.failed.Load(),
 		Dropped: d.dropped.Load(), Limited: d.limited.Load(), LastError: d.lastErr, LastErrorAt: d.lastAt, Since: d.s.since}
 }
 
@@ -138,22 +153,49 @@ func (d *sender) noteErr(msg string) {
 	d.mu.Unlock()
 }
 
-func (d *sender) run() {
+// run is a worker: what isn't quiet as it comes, and from low (nil: never)
+// when there is nothing else — looked at once more after a quiet one was
+// taken, for both can have come at once.
+func (d *sender) run(low chan job) {
 	defer d.wg.Done()
 	for {
 		select {
 		case <-d.done:
 			return
 		case j := <-d.q:
-			switch {
-			case j.note != nil:
-				d.fanOut(*j.note)
-			case j.live != nil:
-				d.deliverLive(j)
-			default:
-				d.deliver(j)
-			}
+			d.do(j)
+			continue
+		default:
 		}
+		select {
+		case <-d.done:
+			return
+		case j := <-d.q:
+			d.do(j)
+		case j := <-low:
+			for more := true; more; {
+				select {
+				case <-d.done:
+					return
+				case first := <-d.q:
+					d.do(first)
+				default:
+					more = false
+				}
+			}
+			d.do(j)
+		}
+	}
+}
+
+func (d *sender) do(j job) {
+	switch {
+	case j.note != nil:
+		d.fanOut(*j.note)
+	case j.live != nil:
+		d.deliverLive(j)
+	default:
+		d.deliver(j)
 	}
 }
 
@@ -185,6 +227,10 @@ func (d *sender) fanOut(n note) {
 	devs := s.devices(n.user)
 	var jobs []job
 	var skipped []devResult
+	var icon []byte
+	if about := cmp.Or(n.about, n.tile); about != "" && n.row != nil && s.o.Icon != nil && len(devs) > 0 {
+		icon = s.o.Icon(about)
+	}
 	takers := 0
 	for _, dev := range devs {
 		if !kindAllowed(dev.Kinds, n.kind) {
@@ -208,7 +254,7 @@ func (d *sender) fanOut(n note) {
 		if n.clear != nil {
 			pt, err = n.clear.payload(ws)
 		} else {
-			pt, err = fitRow(Payload{V: 1, WS: ws, Kind: n.kind, Title: n.title, Body: n.body, Link: n.link, CollapseID: n.collapse, Agent: n.agent}, n.row)
+			pt, err = fitRow(Payload{V: 1, WS: ws, Kind: n.kind, Title: n.title, Body: n.body, Link: n.link, CollapseID: n.collapse, Agent: n.agent}, n.row, icon)
 		}
 		if err != nil {
 			skipped = append(skipped, bad)
@@ -222,7 +268,10 @@ func (d *sender) fanOut(n note) {
 			continue
 		}
 		j := job{user: dev.User, deviceID: dev.DeviceID, handle: dev.Handle, env: env,
-			collapse: s.relayCollapse(n.collapse), priority: n.priority, background: n.background, trail: n.trail, clear: n.clear}
+			collapse: s.relayCollapse(n.collapse), priority: n.priority, background: n.background, trail: n.trail, clear: n.clear, quiet: n.row.quiet()}
+		if j.quiet {
+			j.priority = 5 // APNs: when it suits the phone
+		}
 		if n.background {
 			j.collapse, j.priority = "", 5 // APNs: a background push is priority 5
 		}

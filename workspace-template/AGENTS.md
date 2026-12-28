@@ -832,18 +832,30 @@ the browser tab's title; `info`/`ok` show on the sidebar entry only.
   owner sees every tile's, other users only tiles they can read.
 - **Status resets when your backend restarts** (a fresh process re-asserts). If
   health matters, re-report it on startup once you've checked your deps.
-- **Reaching a person who is away** is a different channel: `xbin.NotifyUser(ctx,
-  user, title, body, link)` (Go SDK; any backend runtime: `POST /api/xbin/notify`)
-  puts a row in that person's notification inbox (the bell in the web shell's
-  top bar; kept, shared by their devices, dismissable, with history) and
-  pushes to their phone through the
-  xbin app — only people who can read your tile, from your backend,
-  rate-limited, muteable per tile. `NotifyUserWith` sets a level (quiet: inbox
-  only; normal; important, budgeted), a group, `Needs` for one that waits for
-  their answer, `Actions` (up to 4 buttons — Archive, Reply… — that call your
-  own API from the phone's lock screen and the web's inbox), and
-  `ResolveNotification` takes it back when it no longer stands. Use it for what they must act on or asked to know (a question, an
-  approval, a failure), never for routine events. /docs/sdk.md.
+- **Reaching a person who is away** is a different channel, for a different
+  thing. **Notify only when the person can do something about it, say in the
+  title what; quiet for what finished; otherwise it stays in front of them until
+  it is done, so say when it is.** From your backend (Go SDK):
+  - `xbin.NotifyFinished(ctx, user, title, body, link)`: something of theirs
+    finished in the background ("Your export is ready"). No sound, ends when they
+    open it.
+  - `xbin.NotifyNeeds(ctx, user, key, title, body, link, actions…)`: something is
+    stuck on them ("Approve deploy v2.3?"). It stands on their web and their
+    phone until `xbin.NotifyDone(ctx, key)` or they put it away. **Write the
+    `NotifyDone` with it**, in every place the thing gets done: your page's
+    button, the webhook, the retry that went through.
+  - `xbin.NotifyKnow(ctx, user, title, body, link)`: something happened that they
+    must know ("Your card was declined"). It stands until they put it away.
+
+  "Sync ran" and "3 items imported" are none of these: a toast, or nothing.
+  `link` is the place in your page where they act (`#approvals/17`). Your tile's
+  icon is on each; `Picture` and `Person` (`NotifyUserWith`) add a sender's face,
+  `Actions` up to 4 buttons that call your own API from the lock screen. Only
+  people who can read your tile, rate-limited, and each person can turn yours
+  down. Other runtimes: `POST /api/xbin/notify` and `/api/xbin/notify/resolve`;
+  your page, for the person using it: `xbin.notifyFinished`, `notifyNeeds`,
+  `notifyKnow`, `notifyDone`. `bx status` says how one you sent could be better.
+  /docs/sdk.md §Notifying a person.
 - **Saying your data changed** so the app refreshes your cards instead of
   polling: `xbin.TileChanged(ctx, "orders")` after a write (`POST
   /api/xbin/tile-changed`; merged to one event a second), and answer reads

@@ -164,3 +164,110 @@ func TestNotifyRoutes(t *testing.T) {
 		t.Fatalf("a terminal's PATCH: %d", code)
 	}
 }
+
+// covers D438 — what ends what a job's owner was told: an answer, wherever it
+// was given; a run that goes well; Run now, the job switched on, its removal,
+// its tile's delete. A failure is one notice a job, the latest; a run the
+// person stopped is no failure.
+func TestNotifiedUntilDone(t *testing.T) {
+	r := newRig(t)
+	v := r.create("alice", "apps/cal", "N", "@every 1h", "go", StateOn)
+	stands := func(when, want string) {
+		t.Helper()
+		if got := r.w.standing(); got != want {
+			t.Fatalf("%s: %q stands, want %q", when, got, want)
+		}
+	}
+	run := func() string {
+		t.Helper()
+		r.advance(time.Hour)
+		ids := r.ses.opened()
+		return ids[len(ids)-1]
+	}
+	waits := func(on bool) {
+		t.Helper()
+		r.eventually("waiting", func() bool {
+			j := r.job("alice", v.ID)
+			return j.Running != nil && (j.Running.Outcome == OutcomeNeedsYou) == on
+		})
+	}
+	const needs, failed, stopped, done = "Scheduled job needs you — cal", "Scheduled job failed — cal", "Scheduled job stopped — cal", "(Scheduled job finished — cal)"
+
+	// it asks, is answered (the session's own event: whoever answered), asks
+	// again: told each time, and each answer ends it
+	id := run()
+	for range 2 {
+		r.ses.ask(id)
+		waits(true)
+		stands("it asks", needs)
+		r.ses.answer(id)
+		waits(false)
+		r.eventually("answered", func() bool { return r.w.standing() == "" })
+	}
+	r.ses.end(id, "end_turn", "")
+	r.finished("alice", v.ID, OutcomeFinished)
+	stands("it finished", done)
+	r.w.set(func(w *world) { w.stands = nil })
+
+	// it fails three times, once while it waits: one notice, then a good run ends it
+	for i := range 3 {
+		id = run()
+		if i == 1 {
+			r.ses.ask(id)
+			waits(true)
+		}
+		r.ses.end(id, "refusal", "no")
+		r.finished("alice", v.ID, OutcomeFailed)
+		stands("failed", failed)
+	}
+	r.ses.end(run(), "end_turn", "")
+	r.finished("alice", v.ID, OutcomeFinished)
+	stands("a good run", done)
+	r.w.set(func(w *world) { w.stands = nil })
+
+	// Run now is the retry: it ends the failure as it starts
+	r.ses.end(run(), "refusal", "no")
+	r.finished("alice", v.ID, OutcomeFailed)
+	if _, err := r.s.RunNow("alice", v.ID); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	stands("run now", "")
+	ids := r.ses.opened()
+	r.ses.end(ids[len(ids)-1], "cancelled", "") // …which its person stops: they know
+	r.finished("alice", v.ID, OutcomeStopped)
+	stands("stopped by its person", "("+stopped+")")
+	r.w.set(func(w *world) { w.stands = nil })
+
+	// stopped at its limit is a failure; the job's removal ends it
+	run()
+	r.clk.Advance(30 * time.Minute)
+	r.finished("alice", v.ID, OutcomeStopped)
+	stands("stopped at its limit", stopped)
+
+	// switched off by three skips, and on again
+	r.w.set(func(w *world) { w.people["alice"].Tiles["apps/cal"] = "read" })
+	for range 3 {
+		r.advance(time.Hour)
+	}
+	stands("switched off", stopped+"; Scheduled job switched off — cal")
+	r.w.set(func(w *world) { w.people["alice"].Tiles["apps/cal"] = "terminal" })
+	if _, err := r.s.SetState("alice", v.ID, StateOn); err != nil {
+		t.Fatal(err)
+	}
+	stands("on again", "")
+
+	r.ses.end(run(), "refusal", "no")
+	r.finished("alice", v.ID, OutcomeFailed)
+	if err := r.s.Remove("alice", v.ID); err != nil {
+		t.Fatal(err)
+	}
+	stands("removed", "")
+
+	w := r.create("alice", "apps/cal", "M", "@every 1h", "go", StateOn)
+	r.ses.end(run(), "refusal", "no")
+	r.finished("alice", w.ID, OutcomeFailed)
+	stands("another job's", failed)
+	r.s.Forget([]string{w.ID})
+	stands("its tile deleted", "")
+}

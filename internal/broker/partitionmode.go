@@ -492,13 +492,13 @@ func (pm *partitionModes) decideOn(b *Broker, rec *modeRecord, ask registry.Part
 	}
 	err := pm.write(next, rec != nil)
 	if err == nil {
-		if h, ok := newEntry(rec, next); ok {
-			slog.Info("partitions: mode", "tile", ask.Tile, "op", h.Op, "from", registry.SpecOf(h.From).String(), "to", registry.SpecOf(h.To).String())
-			go b.partitionModeChanged(ask.Tile, h) // frames reload, a request pushes to managers (partitionswitch.go)
-		}
 		pm.mu.Lock()
 		pm.recs[ask.Tile] = next
 		pm.mu.Unlock()
+		if h, ok := newEntry(rec, next); ok {
+			slog.Info("partitions: mode", "tile", ask.Tile, "op", h.Op, "from", registry.SpecOf(h.From).String(), "to", registry.SpecOf(h.To).String())
+			go b.partitionModeChanged(ask.Tile, h) // frames reload, managers are told of a request, or that it is done (partitionnotify.go)
+		}
 		return mode
 	}
 	if errors.Is(err, errRecordUnread) {

@@ -33,75 +33,85 @@ func clearedIDs(c Cleared) []string {
 	return out
 }
 
-// The clearing push's source (D347, the push plane's inbox.clear): a
-// committed change names the rows that left unread — read, dismissed,
-// resolved, expired, put away past the bound — with who changed each and
-// the badge and seq after it; never a row it added, a quiet row that was
-// never pushed, or a row that was read already.
+// The clearing push's source (the push plane's inbox.clear): a committed
+// change names the rows whose alert is to go from the phones — done,
+// expired, put away on a phone, past the bound; a quiet one read or put away
+// anywhere — with who changed each and the badge and seq after it. Never one
+// put away or opened on the web, one it added, one that was never pushed, or
+// one that is off the phones already.
 func TestClearedRows(t *testing.T) {
 	r := newStore(t, func(o *Options) {
 		o.Limits = Limits{Live: 4, History: 50, ReadTTL: 7 * 24 * time.Hour, HistoryTTL: 30 * 24 * time.Hour}
 	})
 	h := &heard{}
 	r.s.OnCleared(h.hook)
+	r.s.o.Phone = func(string) bool { return true }
+	gate := PendingPush(2, r.c.now().Unix())
 	add := func(n Note) string {
 		r.c.add(time.Second)
+		n.Push = &gate
 		if n.Tile == "" {
 			n.Sender, n.Tile = SenderTile, fmt.Sprintf("apps/t%d", r.c.now().Unix())
 		}
 		return r.add(n).ID
 	}
 
-	// a new unread row names nothing; nor does a quiet one the sender asked,
-	// nor one that lapsed in the very change that added it
+	// a new row names nothing, nor one that lapsed in the very change that
+	// added it
 	a := add(Note{User: "alice", Title: "a"})
 	q := add(Note{User: "alice", Title: "q", Level: Quiet})
 	gone := add(Note{User: "alice", Title: "gone", Expires: r.c.now()})
 	if got := h.take(); len(got) != 0 || r.row("alice", gone).State != Expired {
 		t.Fatalf("an add named %+v", got)
 	}
-	// read on the web: the pushed row, by web, with the badge and seq after
+	// opened on the web: the quiet one, which that ends, with the badge and
+	// seq after; the other stands
 	_, c, seq, err := r.s.SetState("alice", Selector{All: true}, OpRead, ViaWeb)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := h.take()
-	if len(got) != 1 || got[0].User != "alice" || !slices.Equal(clearedIDs(got[0]), []string{a}) || got[0].Rows[0].Via != ViaWeb ||
-		got[0].Badge != c.Badge || got[0].Seq != seq {
-		t.Fatalf("read on the web: %+v (counts %+v seq %d), want only %s (the quiet %s was never pushed)", got, c, seq, a, q)
+	if len(got) != 1 || got[0].User != "alice" || !slices.Equal(clearedIDs(got[0]), []string{q}) || got[0].Rows[0].Via != ViaWeb ||
+		got[0].Badge != 1 || c.Badge != 1 || got[0].Seq != seq {
+		t.Fatalf("opened on the web: %+v (counts %+v seq %d), want only the quiet %s", got, c, seq, q)
 	}
-	// a read row dismissed: already off the phone
-	_, _, _, _ = r.s.SetState("alice", Selector{IDs: []string{a}}, OpDismiss, ViaWeb)
-	if got := h.take(); len(got) != 0 {
-		t.Fatalf("a read row's dismissal named %+v", got)
+	// put away on the web: what a phone shows is put away on a phone
+	_, c, _, _ = r.s.SetState("alice", Selector{IDs: []string{a}}, OpDismiss, ViaWeb)
+	if got := h.take(); len(got) != 0 || c.Unread != 0 || c.Badge != 1 {
+		t.Fatalf("put away on the web: %+v, %+v", got, c)
 	}
-	// read by a device: that device is named as who did it
-	b := add(Note{User: "alice", Title: "b"})
-	_, _, _, _ = r.s.SetState("alice", Selector{IDs: []string{b}}, OpRead, "device:ph-1")
-	if got := h.take(); len(got) != 1 || got[0].Rows[0] != (ClearedRow{ID: b, Via: "device:ph-1"}) {
-		t.Fatalf("read by a device: %+v", got)
+	// then on a phone: that phone is named as who did it, for the others
+	_, _, _, _ = r.s.SetState("alice", Selector{IDs: []string{a}}, OpDismiss, "device:ph-1")
+	if got := h.take(); len(got) != 1 || got[0].Rows[0] != (ClearedRow{ID: a, Via: "device:ph-1"}) || got[0].Badge != 0 {
+		t.Fatalf("put away on a phone: %+v", got)
 	}
-	// an unread row dismissed; one resolved at its source
-	d := add(Note{User: "alice", Title: "d"})
-	_, _, _, _ = r.s.SetState("alice", Selector{IDs: []string{d}}, OpDismiss, ViaWeb)
+	// put away on a phone first, then done at its source: off the phones
+	// already, so nothing goes; one that stood there is named
+	b := add(Note{User: "alice", Title: "b", Sender: SenderTile, Tile: "apps/cal", Ref: "b"})
+	_, _, _, _ = r.s.SetState("alice", Selector{IDs: []string{b}}, OpDismiss, "device:ph-1")
+	h.take()
 	e := add(Note{User: "alice", Title: "e", Sender: SenderTile, Tile: "apps/cal", Ref: "ev1"})
-	if n, err := r.s.Resolve("alice", SenderTile, "apps/cal", []string{"ev1"}, Resolved); n != 1 || err != nil {
+	if n, err := r.s.Resolve("alice", SenderTile, "apps/cal", []string{"b", "ev1"}, Resolved); n != 2 || err != nil {
 		t.Fatalf("resolve: %d %v", n, err)
 	}
-	got = h.take()
-	if len(got) != 2 || got[0].Rows[0] != (ClearedRow{ID: d, Via: ViaWeb}) || got[1].Rows[0] != (ClearedRow{ID: e, Via: ViaSource}) {
-		t.Fatalf("dismissed, resolved: %+v", got)
+	if got = h.take(); len(got) != 1 || !slices.Equal(got[0].Rows, []ClearedRow{{ID: e, Via: ViaSource}}) {
+		t.Fatalf("done at its source: %+v", got)
 	}
-	// a collapse into a read row makes it unread again: an add, nothing named
-	_, _, _, _ = r.s.SetState("alice", Selector{All: true}, OpRead, ViaWeb)
-	h.take()
+	// seen at its source: a quiet one goes, any other stands
+	add(Note{User: "alice", Title: "s", Sender: SenderTile, Tile: "apps/cal", Ref: "s1"})
+	s2 := add(Note{User: "alice", Title: "s", Sender: SenderTile, Tile: "apps/cal", Ref: "s2", Level: Quiet})
+	_, _ = r.s.Resolve("alice", SenderTile, "apps/cal", []string{"s1", "s2"}, Read)
+	if got = h.take(); len(got) != 1 || !slices.Equal(got[0].Rows, []ClearedRow{{ID: s2, Via: ViaSource}}) {
+		t.Fatalf("seen at its source: %+v", got)
+	}
+	// a collapse into a row put away brings it back: nothing named
 	f := add(Note{User: "alice", Title: "f", Sender: SenderTile, Tile: "apps/mail", Ref: "m1"})
-	_, _, _, _ = r.s.SetState("alice", Selector{IDs: []string{f}}, OpRead, ViaWeb)
+	_, _, _, _ = r.s.SetState("alice", Selector{IDs: []string{f}}, OpDismiss, "device:ph-1")
 	h.take()
 	if again := add(Note{User: "alice", Title: "f again", Sender: SenderTile, Tile: "apps/mail", Ref: "m1"}); again != f {
 		t.Fatalf("the collapse made a new row %s", again)
 	}
-	if got := h.take(); len(got) != 0 {
+	if got, row := h.take(), r.row("alice", f); len(got) != 0 || !row.stands(App) {
 		t.Fatalf("a collapse named %+v", got)
 	}
 	// it expires: named by xbind (auto) at the person's next touch
@@ -114,6 +124,7 @@ func TestClearedRows(t *testing.T) {
 	}
 	// past the bound (4 live): the add that pushes the oldest unread out
 	// names it (by limit), never itself
+	_, _, _, _ = r.s.SetState("alice", Selector{All: true}, OpDismiss, "device:ph-1")
 	_, _, _, _ = r.s.SetState("alice", Selector{All: true}, OpDismiss, ViaWeb)
 	h.take()
 	var four []string
@@ -128,7 +139,7 @@ func TestClearedRows(t *testing.T) {
 	// nil: no hook
 	r.s.OnCleared(nil)
 	z := add(Note{User: "alice", Title: "z"})
-	_, _, _, _ = r.s.SetState("alice", Selector{IDs: []string{z}}, OpRead, ViaWeb)
+	_, _, _, _ = r.s.SetState("alice", Selector{IDs: []string{z}}, OpDismiss, "device:ph-1")
 	if got := h.take(); len(got) != 0 {
 		t.Fatalf("after OnCleared(nil): %+v", got)
 	}
@@ -155,7 +166,7 @@ func TestClearedQuietRows(t *testing.T) {
 	if capped.Push || capped.Level != Quiet {
 		t.Fatalf("capped quiet: %+v", capped)
 	}
-	_, _, _, _ = r.s.SetState("alice", Selector{All: true}, OpRead, ViaWeb)
+	_, _, _, _ = r.s.SetState("alice", Selector{All: true}, OpDismiss, "device:ph-1")
 	got := h.take()
 	if len(got) != 1 || !slices.Equal(clearedIDs(got[0]), burst) {
 		t.Fatalf("the budget's quiet row named, the capped one not: %+v", got)
@@ -171,7 +182,7 @@ func TestClearedBulkIsOneCall(t *testing.T) {
 	for i := range 120 {
 		want = append(want, r.add(Note{User: "alice", Title: fmt.Sprint(i), Sender: SenderTile, Tile: fmt.Sprintf("apps/t%d", i)}).ID)
 	}
-	n, _, _, err := r.s.SetState("alice", Selector{All: true}, OpDismiss, ViaWeb)
+	n, _, _, err := r.s.SetState("alice", Selector{All: true}, OpDismiss, "device:ph-1")
 	if err != nil || n != 120 {
 		t.Fatalf("dismiss: %d %v", n, err)
 	}

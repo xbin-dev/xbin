@@ -152,6 +152,7 @@ type State struct {
 	harness         *harness.Service
 	stopHarnessKick func()
 	jobs            atomic.Pointer[agentjobs.Service] // scheduled tile-agent jobs (agentjobs.go, D346)
+	phones          atomic.Pointer[push.Service]      // who has a phone here, asked by the inbox, which opens before the push plane (inbox.go)
 	given           agentGiven                        // who has a workspace agent by name (agentwarm.go)
 }
 

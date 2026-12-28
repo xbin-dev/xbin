@@ -51,7 +51,6 @@ POST   /notifications/page/dismiss      the person, or the shell they drive. the
 GET    /notifications/prefs             a person, their own. → {sources, quietHours?, phoneQuiet, caps, known}
 PUT    /notifications/prefs             a person, their own. {sources?, quietHours?, phoneQuiet?} (replaces) → as GET
 GET    /push/picture/<token>            nobody signed in: the token is the credential, for a day. the picture of one notification, for a phone's notification extension (§Pictures) → image/png | image/jpeg; 404; 429
-GET    /notify/hint?tile=<path>         who manages the tile, or the tile itself. how its last notification could be better (§Resolve) → {hint, at, count} | {}
 POST   /notify/resolve                  element: a tile (its backend; a frontend, terminal or person's partition for its own person). {ref | refs, user?, state?: resolved|read} → {ok: true}
 ```
 
@@ -196,9 +195,9 @@ the row's place, in another window, by `bx`, on a phone, by another person.
 | Kind | Raised when | Level | Ended (`resolved`) by |
 |---|---|---|---|
 | `agent.permission`, `agent.question` | an agent session's request or question is still unanswered 3 s later | important, `needs` | its answer, its withdrawal, the session's close |
-| `agent.turn` | a session's turn ended (`end_turn`) — not when its own `notify_user` reached the person at `normal` or `important` in that turn: that row opens the same session, so one thing is said once | quiet; born read, and not pushed, when the person was watching | the session's next turn |
-| `agent.turn` | a turn ended in an error or was cut (any other stop reason but the person's own stop) | normal; born `opened` when they were watching | the session's next turn: the retry |
-| `agent.turn` | a scheduled job's run finished (on `notify: always`; on `failures`, one that had waited for them) | quiet | |
+| `agent.turn` | a session's turn ended (`end_turn`) — not when its own `notify_user` reached the person in that turn: that row opens the same session, so one thing is said once | quiet; born read, and not pushed, when the person was watching | the session's next turn |
+| `agent.turn` | a turn ended in an error or was cut (any other stop reason but the person's own stop) | normal; born `opened` when they were watching | the session's next turn: the retry; its close, once they opened it |
+| `agent.turn` | a scheduled job's run finished, or its person stopped it (on `notify: always`; on `failures`, one that had waited for them) | quiet | |
 | `agent.turn` | a run failed or was stopped at its limit: one row a job, the latest failure | normal | a run of the job that finishes, **Run now**, the job deleted |
 | `agent.turn` | a run's agent waits for its person | important, `needs` | the answer; the run's end |
 | `agent.turn` | a job was switched off after three skips | normal | the job switched on, a run that finishes, the job deleted |
@@ -254,7 +253,8 @@ when it sent one: a sender's face, a camera's frame, a chart.
   the bytes.
 - **A picture never costs the notification.** One that can't be used — too
   large, of another type, broken, a path that answers anything but 200 — is
-  left out, the notification goes, and the answer's `hint` says why.
+  left out, the notification goes, and the answer's `hint` says why. Only a
+  body of more than 4 MB is refused, unread (413).
 - `person.name` is 1–80 characters of one line, cut and cleaned of what can't
   be shown. A phone draws a notification that names a person as one *from*
   them: name a person only where the notification is their message. A
@@ -610,12 +610,11 @@ but the person takes it from in front of them (sdk.md §Notifying a person:
 taken but could be better: a sentence or two for whoever writes the tile. It
 stands and names no place to act (not quiet, without a `link` into the tile
 and without a button); it waits (`needs`) without a `collapseId`, so nothing
-can say it is done; its `picture` was left out, and why. `GET
-/notify/hint?tile=<path>` answers a tile's last one, `{hint, at, count}`
-(`count`: how many since xbind started; `{}`: none), for the tile's window to
-show who manages it. It is for a person who manages the tile, in their own
-session, and for the tile's own credentials, so for an agent building it;
-403 otherwise. It holds nothing of the notification and names nobody.
+can say it is done; its `picture` was left out, and why. A tile's last one
+since xbind started is `notifyHint` in `GET /tile-status`
+([runtime.md](/docs/protocol/runtime.md)) and in what an agent building it reads
+(`tile_status`, `bx status`). It holds nothing of a notification, and says
+neither whom one was for nor when.
 
 ## The push payload
 

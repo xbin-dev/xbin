@@ -1879,8 +1879,10 @@ func TestBxHonoursXBINDeployment(t *testing.T) {
 			reqs: []string{stateGET, "GET /api/xbin/tile-status?component=apps%2Fx&deployment=main"},
 			out:  []string{"apps/x\n  backend    healthy · gen 3\n"}},
 		{name: "another tile keeps today's request", env: inDev, args: []string{"status", "apps/other"},
-			fake: func(f *dlFake) { f.on("GET /api/xbin/tile-status", 200, `{"component":"apps/other"}`) },
-			reqs: []string{"GET /api/xbin/tile-status?component=apps%2Fother"}, out: []string{"apps/other\n  backend    not running\n"}},
+			fake: func(f *dlFake) {
+				f.on("GET /api/xbin/tile-status", 200, `{"component":"apps/other","notifyHint":"It names no place to act."}`)
+			},
+			reqs: []string{"GET /api/xbin/tile-status?component=apps%2Fother"}, out: []string{"apps/other\n  backend    not running\n", "  notify     It names no place to act.\n"}},
 		// D127j: <tile>+<name> goes out as the tile and deployment=, never as tile+name in a query
 		{name: "status <tile>+<name>", args: []string{"status", "apps/x+dev"},
 			fake: func(f *dlFake) {

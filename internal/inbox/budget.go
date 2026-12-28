@@ -136,8 +136,10 @@ func rateWords(r Rate) string {
 }
 
 // admit runs a row of level lvl from source (named name in the words) to
-// user through the budgets.
-func (b *budgets) admit(source, user, name string, lvl Level) admission {
+// user through the budgets. stands: one that never goes below normal (it
+// waits for the person, or is xbind's own word on what is theirs): the
+// busiest hour is when a question would be missed.
+func (b *budgets) admit(source, user, name string, lvl Level, stands bool) admission {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	now := b.now()
@@ -178,6 +180,9 @@ func (b *budgets) admit(source, user, name string, lvl Level) admission {
 	if a.level == Normal {
 		if b.normal.has(key, now) {
 			b.normal.take(key, now)
+			return a
+		}
+		if stands {
 			return a
 		}
 		a.level, a.told, a.own = Quiet, Quiet, true

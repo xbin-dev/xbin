@@ -591,6 +591,8 @@ var sealedRules = map[string]SealedRule{
 	"POST /notifications/restore":                          {Class: SealedNoTile},
 	"POST /notifications/{id}/read":                        {Class: SealedNoTile},
 	"POST /notifications/{id}/act":                         {Class: SealedNoTile},
+	"GET /notifications/{id}/picture":                      {Class: SealedNoTile},
+	"GET /push/picture/{token}":                            {Class: SealedNoTile},
 	"GET /notifications/prefs":                             {Class: SealedNoTile},
 	"PUT /notifications/prefs":                             {Class: SealedNoTile},
 	"GET /sandboxes/policy":                                {Class: SealedNoTile},

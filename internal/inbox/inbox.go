@@ -4,8 +4,10 @@
 // permission request, question or turn end, a scheduled job's run, the
 // workspace agent's notices, xbind's own partition and account notices. A
 // row persists, has a level (quiet, normal, important) and a state —
-// unread, read, dismissed, or resolved or expired — that every device of
-// the person shares: read on the web is read on the phone.
+// unread, read, dismissed, or resolved or expired. A quiet one is read or
+// dismissed everywhere at once; one that isn't stands until its sender says
+// it is done or the person puts it away, on the web and on their phones each
+// for itself (surface.go, D438).
 //
 // The store is one bbolt file, data/inbox/inbox.db, xbind's own (no sandbox
 // mounts data/, D78). bbolt because the repo already keeps its other
@@ -22,11 +24,19 @@
 //	p/<user>        a person: meta (their counters and the account stamp),
 //	                prefs, and the buckets live, hist (rows by id: ids sort
 //	                in creation order), refs ((sender, tile, ref) → id),
-//	                seq (change counter → id, for an app's sweep) and calls
+//	                seq (change counter → id, for an app's sweep), calls
 //	                (id → what its buttons do: actions.go, never answered)
+//	                and pics (id → its picture: picture.go)
 //	refusers        sender \0 tile \0 ref \0 user — who holds a row of a
 //	                ref, so a tile's backend can resolve it for everyone who
 //	                got it without visiting every person
+//	piclinks        a picture link's hash → whose picture it opens, until
+//	                when; piclinkends the same by that time (picture.go)
+//
+// The schema is 1 since the first version. What rows and buckets gained
+// since is additive: an older xbind ignores it, and drops from a row what it
+// doesn't know when it writes that row. How a row from before reads now is
+// decided as it is decoded (surface.go before): nothing walks.
 //
 // A store that can't be opened leaves xbind without the inbox (said in its
 // log): every sender goes on as before (pushes are unchanged), and the
@@ -58,6 +68,13 @@ import (
 // GET /whoami → features): an app or shell that sees it uses the routes.
 const Feature = "inbox/1"
 
+// FeatureAttention is the word for D438's rules: what ends a row, each
+// surface's own state and counts, pictures, quiet pushes.
+const FeatureAttention = "inbox/2"
+
+// Features are the inbox's words, in order.
+var Features = []string{Feature, FeatureAttention}
+
 // Docs is the protocol page every refusal points at.
 const Docs = "/docs/protocol/notifications.md"
 
@@ -65,9 +82,9 @@ const Docs = "/docs/protocol/notifications.md"
 type Level string
 
 const (
-	Quiet     Level = "quiet"     // in the inbox, not counted, never pushed
-	Normal    Level = "normal"    // counted; today's push (every existing sender's level)
-	Important Level = "important" // counted, first in the list; a push like normal's in phase 1
+	Quiet     Level = "quiet"     // something finished: in the list, not counted, on a phone without a sound
+	Normal    Level = "normal"    // the person must act or must know: it stands, counted (what a sender that names none sends)
+	Important Level = "important" // normal that also breaks through a Focus and stands first
 )
 
 // ParseLevel reads a sender's level ("" is normal).
@@ -119,6 +136,7 @@ const (
 	ViaAuto   = "auto"   // xbind: a read row's week, an expiry
 	ViaLimit  = "limit"  // xbind: past the live bound
 	ViaWatch  = "watch"  // born read: the person was watching (an agent turn's end)
+	ViaDevice = "device" // one of the person's phones, when which isn't known (surface.go On)
 )
 
 // Group is the place inside the source a row belongs to — a conversation,
@@ -156,6 +174,10 @@ type Row struct {
 	Needs   bool   `json:"needs,omitempty"`
 	Expires int64  `json:"expires,omitempty"`
 	State   State  `json:"state"`
+	// Away is where the person put it away while it stands elsewhere, and
+	// Opened when they first opened it, on either (surface.go).
+	Away    *Away  `json:"away,omitempty"`
+	Opened  int64  `json:"opened,omitempty"`
 	At      int64  `json:"at"`            // when the state was set
 	Via     string `json:"via,omitempty"` // web | device:<id> | source | auto | limit | watch
 	Created int64  `json:"created"`
@@ -169,26 +191,25 @@ type Row struct {
 	// one pressed (actions.go).
 	Actions []Action `json:"actions,omitempty"`
 	Acted   *Acted   `json:"acted,omitempty"`
+	// Picture is where its person reads the picture its tile sent with it
+	// ("": none; they see the tile's icon), Person whom it shows (picture.go).
+	Picture string  `json:"picture,omitempty"`
+	Person  *Person `json:"person,omitempty"`
 }
 
-// counted reports a row the unread count holds: unread, and not quiet.
-func (r *Row) counted() bool { return r.State == Unread && r.Level != Quiet }
-
-// wants reports a row that wants the person: counted, or waiting on them.
-func (r *Row) wants() bool { return r.counted() || r.Needs && r.State.Live() }
-
-// pushable reports a row the push plane may have pushed: any but a quiet
-// one — the sender's own quiet and the person's quiet cap are never pushed
-// — unless a budget lowered it to quiet, which is pushed as before (drawn
-// quiet). A quiet cap and a budget on the same row can't be told apart
-// here: such a row counts as pushed (a device ignores ids it doesn't hold).
+// pushable reports a row the push plane may have pushed, where the row has
+// no trail to say (one from before D391, when no quiet row was): any but a
+// quiet one, unless a budget lowered it to that.
 func (r *Row) pushable() bool { return r.Level != Quiet || r.Limited && r.Asked != "" }
 
-// onPhone reports a row whose alert may be on the person's phones: by its
-// trail where it has one (pushed, or still on its way), else pushable's
-// guess.
+// onPhone reports a row whose alert may be on the person's phones: unread,
+// not put away there, and by its trail, where it has one, pushed or still on
+// its way.
 func (r *Row) onPhone() bool {
-	if r.Push != nil { // (held for its agent's turn: never sent yet)
+	switch {
+	case r.State != Unread || r.away(App) != 0:
+		return false
+	case r.Push != nil: // (held for its agent's turn: never sent yet)
 		return r.Push.State == PushPushed || r.Push.State == PushPending && r.Push.Why != WhyTurn
 	}
 	return r.pushable()
@@ -208,7 +229,8 @@ type Note struct {
 	Level   Level // "" = normal
 	Needs   bool
 	Expires time.Time
-	// Read: born read (a turn the person watched end); Via says why.
+	// Read: the person was watching as it happened (a turn's end). A quiet
+	// one is born read and isn't pushed; one that isn't quiet is born opened.
 	Read bool
 	// Governance: the person's caps don't apply (partition and account
 	// notices, which ignore a tile's mute today).
@@ -229,9 +251,14 @@ type Note struct {
 	// TileIs tells the tile that sends them from another made at its path.
 	Actions []Button
 	TileIs  string
-	// QuietWhy is the trail's code for a quiet the sender asked because of
-	// a budget of its own (WhyBudget: the door's); "" its own choice.
+	// QuietWhy is the trail's code of one its sender keeps from the phones:
+	// what it made quiet for a budget of its own, or tells too often to push
+	// (WhyBudget). "": it is pushed as its level is.
 	QuietWhy string
+	// Picture is the picture its tile sent, as xbind encoded it (nil: none),
+	// and Person whom it shows ("": nobody).
+	Picture *Picture
+	Person  string
 }
 
 // Result is what Add did.
@@ -248,34 +275,43 @@ type Result struct {
 	// person's (a person-wide cap lowers Level, not Told).
 	Told        Level
 	ToldLimited bool
-	// Push: the push plane may send it. Phase 1 keeps every push as it
-	// was: false only for a row the sender itself asked quiet, a source
-	// the person capped quiet or off (a muted tile, as before), Off, and a
-	// row past its sender's flood bound (Note.Flood: refused before).
-	Push   bool
+	// Push: the push plane may send it. False for a source the person capped
+	// quiet or off (a muted tile), a quiet row they watched happen, one the
+	// sender made quiet for a budget (Note.QuietWhy) or that goes into the
+	// hour's "N more", every quiet one where they want none on their phone
+	// (Prefs.PhoneQuiet), and a row past its sender's flood bound.
+	Push bool
+	// Counts are the person's after it, as their phones have them.
 	Counts Counts
 	// Trail is the row's push trail as stored (nil: none).
 	Trail *Push
 	// Count and Actions are the row's, for the push that carries its buttons.
 	Count   int
 	Actions []Action
+	// PictureLink opens the row's picture for a day without a sign-in
+	// (LinkedPicture); "" when it has none or isn't pushed.
+	PictureLink string
 }
 
-// Counts are a person's numbers.
+// Counts are a person's numbers on one surface (Tally): what they put away
+// there is in none of them.
 type Counts struct {
-	Unread    int `json:"unread"`    // unread rows that aren't quiet
+	Unread    int `json:"unread"`    // rows that stand: live, not quiet
 	Needs     int `json:"needs"`     // live rows that wait for the person
-	Important int `json:"important"` // unread important rows
-	// Badge is what an app's badge shows: live rows that are counted or
-	// wait for the person (each once).
+	Important int `json:"important"` // important rows that stand
+	// Badge is what an app's badge shows, whichever surface asks: live rows
+	// that stand on their phones or wait for the person there (each once).
 	Badge int `json:"badge"`
+	// Web and App are Unread on each surface.
+	Web int `json:"web"`
+	App int `json:"app"`
 }
 
 // Limits bound a person's rows.
 type Limits struct {
 	Live       int           // rows in the inbox (300); past it the oldest go to history (via limit)
 	History    int           // rows in history (2000); past it the oldest are deleted
-	ReadTTL    time.Duration // a read row goes to history after it (7 days); needs rows stay
+	ReadTTL    time.Duration // a read row goes to history after it, and a quiet one nobody opened (7 days); needs rows stay
 	HistoryTTL time.Duration // a history row is deleted after it (30 days)
 }
 
@@ -293,6 +329,10 @@ type Options struct {
 	// when it was created: rows kept before that belong to an earlier
 	// account with the id and go (nil: every user, created 0).
 	Account func(user string) (created int64, ok bool)
+	// Phone answers whether user has a phone registered here: without one,
+	// put away on the web is put away (nil: nobody has). Asked inside a
+	// transaction: it must not call the store.
+	Phone func(user string) bool
 	// Stands answers whether xbind's own waiting row r still waits (its
 	// session still asks, its request is still pending); known false: no
 	// opinion. Asked on a person's reads, at most every StandsEvery, for

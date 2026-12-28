@@ -354,8 +354,8 @@ func TestDelegatePushSaysWhatADangerPlanAsks(t *testing.T) {
 	} {
 		p := w.s.setPush(delegation.ChangeSet{ID: "x", User: "bob", Plan: true, Items: c.items})
 		set, _ := p.Agent["changeset"].(map[string]any)
-		if p.Title != c.title || p.Body != c.body || set["danger"] != c.danger || !p.Important {
-			t.Errorf("the push: %q / %q / %v / important %v", p.Title, p.Body, set["danger"], p.Important)
+		if p.Title != c.title || p.Body != c.body || set["danger"] != c.danger {
+			t.Errorf("the push: %q / %q / %v", p.Title, p.Body, set["danger"])
 		}
 	}
 	// decided, or a plan without such a line: as before
@@ -363,8 +363,8 @@ func TestDelegatePushSaysWhatADangerPlanAsks(t *testing.T) {
 	done.Result = delegation.ItemRejected
 	for _, items := range [][]delegation.ChangeItem{{done}, {{N: 1, ChangeOp: delegation.ChangeOp{Kind: "binding.set"}}}} {
 		p := w.s.setPush(delegation.ChangeSet{ID: "x", User: "bob", Plan: true, Items: items})
-		if set, _ := p.Agent["changeset"].(map[string]any); p.Title != "A plan to review" || set["danger"] != nil || p.Important {
-			t.Errorf("a plan with no undecided danger line: %q %v %v", p.Title, set["danger"], p.Important)
+		if set, _ := p.Agent["changeset"].(map[string]any); p.Title != "A plan to review" || set["danger"] != nil {
+			t.Errorf("a plan with no undecided danger line: %q %v", p.Title, set["danger"])
 		}
 	}
 }
