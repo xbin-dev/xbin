@@ -187,6 +187,7 @@ func TestAgentTellWaitsForIdle(t *testing.T) {
 	case <-time.After(50 * time.Millisecond):
 	}
 	log(agent.EvMessageDelta, map[string]any{"role": "user", "text": "wait"}) // its person was first
+	log(agent.EvStatus, map[string]any{"status": agent.StatusRunning})
 	if <-told {
 		t.Fatal("told after its person wrote")
 	}
