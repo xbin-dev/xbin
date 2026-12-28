@@ -12,7 +12,11 @@
 //      strip, the row and the + menu in the others' windows lead to its tab;
 //      its changes by tile; a tile added; a shell; a past one resumed from
 //      another tile's window; a second person sees nothing of any of it
+//   severalTiles[home]    in real sandboxes (HARNESS_ISOLATE=1): the question
+//      which home, once for the tiles others can change, and a shell that
+//      writes in each of its tiles and nowhere else; a tile added to it
 const { URL, OUT, THEME, login, closeCtx, settle, sleep, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, shot, checker } = require('../lib');
+const { answerAfter } = require('../termread');
 
 const enc = encodeURIComponent;
 const PART = process.env.HARNESS_PART || '';
@@ -396,10 +400,71 @@ async function real(browser, check, skip) {
   }
 }
 
+// ---- in real sandboxes ---------------------------------------------------------------------------
+
+async function home(browser, check, skip) {
+  if (process.env.HARNESS_ISOLATE !== '1') { skip('the question which home, and what a sandbox lets a shell write, need sandboxes: run with HARNESS_ISOLATE=1'); return; }
+  const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 1500, height: 1100 } });
+  const LEADS = 'apps/leads', PINNED = 'apps/pinned', MINE = 'apps/several-mine', G = `${URL}/api/xbin/agent/signins`;
+  const json = async (u) => (await ctx.request.get(u)).json().catch(() => null);
+  const rows = async () => (await json(`${URL}/api/xbin/term/sessions?cwd=${enc(MINE)}`)) || [];
+  const clean = async () => {
+    for (const s of await rows()) await ctx.request.delete(`${URL}/api/xbin/term/sessions/${enc(s.id)}`);
+    for (const t of [LEADS, PINNED, MINE]) { const h = (await json(`${G}/home?tile=${enc(t)}`))?.home; if (h?.fresh) await ctx.request.delete(`${G}/homes/${h.fresh.id}`); }
+    for (const t of (await json(G))?.trusted || []) await ctx.request.delete(`${G}/trust/${t.id}`);
+  };
+  const S = `bx-frame[src="${MINE}"] bx-home-choice`, asked = (label) => waitFor(page, (t, o) => !!t.frameFor(o)?.testApi().homeChoice, MINE, { timeout: 30000, label });
+  const screen = () => page.locator(`bx-frame[src="${MINE}"] bx-terminal`).last().evaluate((el) => { const t = el.testApi(), out = []; for (let i = 0; i < 40; i++) out.push(t.screenLine(i) || ''); return out; });
+  // a command typed into the shell, and what it says between ‹ and › (typed split: only its answer holds the mark whole)
+  const ask = async (cmd, mark) => {
+    await fr(page, MINE, (f) => f.focusTerminal()); await page.keyboard.type(`clear; echo "${mark.slice(0, 2)}""${mark.slice(2)}=[$( { ${cmd}; } 2>&1 | tr '\\n' ' ')]"\n`);
+    for (let i = 0; i < 300; i++) { const a = answerAfter(await screen(), `${mark}=[`); if (a !== null) return a.trim(); await sleep(100); }
+    throw new Error(`no answer to ${cmd}: ${(await screen()).join(' ⏎ ').trim()}`);
+  };
+  try {
+    const made = await ctx.request.post(`${URL}/api/xbin/create`, { data: { path: MINE, owner: 'user:admin', title: 'mine' } }); if (!made.ok()) throw new Error(`create: ${made.status()} ${await made.text()}`);
+    await clean(); await openShell(page); await usePersonalScreen(page); await openTile(page, MINE);
+    await page.locator(`.card[data-path="${MINE}"]`).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await fr(page, MINE, (f) => { f.open('term'); }); await waitSel(page, `bx-frame[src="${MINE}"] .launcher .lcard`);
+    const start = async (tiles) => { await fr(page, MINE, (f, t, a) => f.several.set(a), tiles); await settle(page); await page.locator(`bx-frame[src="${MINE}"] .launcher .lcard[data-cell="shell"]`).first().click(); };
+
+    // ---- Cancel starts nothing; the question names who can change each of them, and is asked once ----
+    await start([LEADS, PINNED]); await asked('one question for all of them');
+    const q = await fr(page, MINE, (f) => f.homeChoice), names = q.facts.map((f) => f.label);
+    check(q.title === 'Which home on these tiles?' && names.join() === 'leads,pinned' && q.facts[0].chips.some((c) => /^org sales/.test(c)) && /^Someone else can change the code of 2 of them/.test(q.intro), `it names the tiles others can change, never the person's own (${JSON.stringify(q.facts)})`);
+    const past1 = await page.locator(`${S} .box`).evaluate(past); check(!past1.length, `the sheet: nothing past its edges (${past1})`);
+    await page.screenshot({ path: `${OUT}/several-home-${THEME}.png` });
+    await page.locator(`${S} button[data-choice="cancel"]`).click(); await settle(page); await sleep(300);
+    check(!(await rows()).length && !(await fr(page, MINE, (f) => f.tabs)).length && (await fr(page, MINE, (f) => f.several.tiles))?.length === 3, 'Cancel starts nothing, and the ticks are still there');
+
+    // ---- a fresh home: one answer for each; the shell writes in each of its tiles and nowhere else ----
+    await page.locator(`bx-frame[src="${MINE}"] .launcher .lcard[data-cell="shell"]`).first().click(); await asked('asked again'); await page.locator(`${S} button[data-choice="fresh"]`).click();
+    let row = null; for (let i = 0; i < 600 && !row; i++) { row = (await rows()).find((r) => (r.tiles || []).length === 3); if (!row) await sleep(100); }
+    check(row?.home?.mode === 'fresh' && row.tiles.join() === [MINE, LEADS, PINNED].join(), `it runs on a fresh home, on all three (${JSON.stringify({ home: row?.home?.mode, tiles: row?.tiles })})`);
+    for (const t of [LEADS, PINNED]) { const h = (await json(`${G}/home?tile=${enc(t)}`)).home; check(h.choice === 'fresh' && !h.ask, `${t}: the answer is remembered`); }
+    await waitFor(page, (t, o) => { const f = t.frameFor(o).testApi(); return !!f.tabs[f.activeTab]?.id; }, MINE, { timeout: 60000, label: 'the shell' });
+    const wrote = await ask('for t in . ../leads ../pinned ../crawler; do touch $t/several.txt 2>/dev/null && echo yes || echo no; done; echo $XBIN_TILES | tr , "\\n" | grep -c apps/', 'WROTE');
+    check(wrote === 'yes yes yes no 3', `it writes in each of its tiles and not in another (${wrote})`);
+
+    // ---- a tile more: the window asks, as for any of a shell's settings, and it is a new shell ----
+    const B = `bx-frame[src="${MINE}"] .status bx-session-tiles`;
+    await page.locator(`${B} .chip`).click(); await page.locator(`${B} [data-add-tiles]`).click();
+    for (let i = 0; i < 100 && !(await page.locator(B).evaluate((e) => !!e.testApi().picker?.loaded)); i++) await sleep(50);
+    await page.locator(B).evaluate((e) => e.testApi().picker.tick('apps/offline')); await settle(page); await page.locator(`${B} bx-tile-picker [data-go]`).click();
+    await waitFor(page, (t, o) => { const f = t.frameFor(o).testApi(); return !!f.homeChoice || !!f.dialog; }, MINE, { timeout: 20000, label: 'what a restart asks' });
+    if (await fr(page, MINE, (f) => !!f.homeChoice)) await page.locator(`${S} button[data-choice="fresh"]`).click();
+    await waitFor(page, (t, o) => !!t.frameFor(o).testApi().dialog, MINE, { timeout: 20000, label: 'the window asks before it ends the shell' });
+    check(/^Restart this terminal on 4 tiles\?$/.test((await fr(page, MINE, (f) => f.dialog)).title), 'it says what the restart is for'); await fr(page, MINE, (f) => f.answerDialog('ok'));
+    let four = null; for (let i = 0; i < 600 && !four; i++) { four = (await rows()).find((r) => (r.tiles || []).length === 4); if (!four) await sleep(100); }
+    check(four && four.id !== row.id && !(await rows()).some((r) => r.id === row.id), `a shell on four, the one before is over (${JSON.stringify(four?.tiles)})`);
+  } finally { await clean().catch(() => {}); await closeCtx(ctx, page); }
+}
+
 async function severalTiles(browser) {
   const { check, skip, done } = checker(`several-tiles${PART ? `-${PART}` : ''}-${THEME}`);
   if (!PART || PART === 'screen') await screen(browser, check);
   if (!PART || PART === 'real') await real(browser, check, skip);
+  if (!PART || PART === 'home') await home(browser, check, skip);
   return done();
 }
 
