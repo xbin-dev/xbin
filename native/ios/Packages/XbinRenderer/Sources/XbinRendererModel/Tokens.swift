@@ -173,6 +173,25 @@ public enum XbinPalette {
     public static let dangerInk = XbinShade(0xFFFFFF, 0x0B0C12)
     public static let hazardDark = XbinShade(0x2B0B0E, 0x1C0D10)
     public static let hazardInk = XbinShade(0xFFFFFF, 0xFF9A9A)
+    // Behind highlighted words (`highlights`, D433), the text colour on them:
+    // a highlighter's yellow, or a tone's tint, stronger than a badge's.
+    public static let mark = XbinShade(0xFFE27A, 0x66540A)
+    public static let markMuted = XbinShade(0xD4D4D8, 0x494B55)
+    public static let markAccent = XbinShade(0xC9D0FF, 0x42476D)
+    public static let markOk = XbinShade(0xD2DCC5, 0x495839)
+    public static let markWarn = XbinShade(0xE7D4C3, 0x634733)
+    public static let markDanger = XbinShade(0xF2C9C9, 0x673D42)
+    public static func mark(_ t: XbinTone?) -> XbinShade {
+        switch t {
+        case nil: return mark
+        case .muted?: return markMuted
+        case .accent?: return markAccent
+        case .ok?: return markOk
+        case .warn?: return markWarn
+        case .danger?: return markDanger
+        }
+    }
+
     public static let info = XbinShade(0x3D4A5C, 0xA9B4C6)
     public static let infoBg = XbinShade(0xECEEF2, 0x30323B)
 

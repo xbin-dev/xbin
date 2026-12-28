@@ -13,6 +13,8 @@ extension NSAttributedString.Key {
     public static let paragraphStyle = NSAttributedString.Key("NSParagraphStyle")
     public static let kern = NSAttributedString.Key("NSKern")
     public static let link = NSAttributedString.Key("NSLink")
+    public static let underlineColor = NSAttributedString.Key("NSUnderlineColor")
+    public static let textItemTag = NSAttributedString.Key("NSTextItemTag")
 }
 public final class NSTextTab: NSObject {
     public init(textAlignment alignment: NSTextAlignment, location loc: CGFloat, options: [Int: Any] = [:]) {}
@@ -117,6 +119,7 @@ public struct UIAccessibilityTraits: OptionSet, Sendable {
     public var accessibilityLabel: String?
     public var accessibilityTraits: UIAccessibilityTraits = []
     public var accessibilityCustomActions: [UIAccessibilityCustomAction]?
+    public var accessibilityHint: String?
     open var accessibilityFrame: CGRect = .zero
     open func accessibilityActivate() -> Bool { false }
 }

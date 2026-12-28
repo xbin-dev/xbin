@@ -294,6 +294,10 @@ extension UIContentSizeCategory { public init(_ size: DynamicTypeSize) { self.in
 // MARK: AttributedString attributes (the SwiftUI scope)
 
 extension AttributeScopes {
+    public struct AccessibilityAttributes: AttributeScope {
+        public enum TextCustomAttribute: AttributedStringKey { public typealias Value = [String]; public static let name = "AXCustomText" }
+        public let accessibilityTextCustom: TextCustomAttribute
+    }
     public struct SwiftUIAttributes: AttributeScope {
         public enum FontAttribute: AttributedStringKey { public typealias Value = Font; public static let name = "SwiftUI.Font" }
         public enum ForegroundColorAttribute: AttributedStringKey { public typealias Value = Color; public static let name = "SwiftUI.ForegroundColor" }

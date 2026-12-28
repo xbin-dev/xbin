@@ -444,8 +444,10 @@ final class XbinRenderContext {
     }
 
     /// A tapped link in `node`'s text: the tile's `link` event, then the
-    /// app's policy.
+    /// app's policy. A tapped highlight comes the same way (``MarkLook/url``)
+    /// and is the tile's alone.
     func link(_ url: URL, in node: XbinNode) {
+        if let id = MarkLook.id(of: url) { return emit(node, "highlight", ["id": .string(id)]) }
         if node.listens(to: "link") { emit(node, "link", ["href": .string(url.absoluteString)]) }
         services.openLink?(url)
     }

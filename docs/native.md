@@ -1161,7 +1161,7 @@ rows, a letter, files, undo, a chat) is [native-patterns.md](/docs/native-patter
 Every primitive has a revision (1 unless shown); an app lists the
 revisions it renders in `caps`. A **soft** prop (D350's second round —
 `row`'s line limits, moments and tree (`level`, `open`), `stat` `valueTone`, `time` and `button`
-`hour12`, `button` `labelAt`, `gauge` and `spoken`, `meter` `marks`, a `tip`, a field's `inline`, an `image`'s `w`, `h` and `low`, a message file's `w` and `h`) is one an older app does without: the
+`hour12`, `button` `labelAt`, `gauge` and `spoken`, `meter` `marks`, a `tip`, a field's `inline`, an `image`'s `w`, `h` and `low`, a message file's `w` and `h`, `highlights`) is one an older app does without: the
 runtime leaves it out of that app's tree (§Older apps) instead of falling
 back. The machine-readable vocabulary is
 `/vendor/xb/vocab.js`. A prop of the wrong type, a raw colour or size where a
@@ -1314,8 +1314,8 @@ diagnostic (§Checking it) — the render goes on.
 <!-- generated:prims-content (node hack/native-docs.mjs --write) -->
 | Primitive | What | Props | Events | Children |
 |---|---|---|---|---|
-| `text` (rev 2) | verbatim text (never parsed as markup) | `text`, `style` *type*, `tone` *tone*, `mono` bool, `selectable` bool, `lines` number, `links` bool (rev 2+), `selectionMenu` [{id, label, icon}] (rev 2+) | `link` {href} (rev 2+), `selection` {id, text} (rev 2+) | text → `text` |
-| `markdown` (rev 2) | markdown; the runtime lexes `source` into `tokens` | `source`, `streaming` bool, `selectable` bool (rev 2+), `selectionMenu` [{id, label, icon}] (rev 2+) | `link` {href}, `selection` {id, text} (rev 2+) | — |
+| `text` (rev 3) | verbatim text (never parsed as markup) | `text`, `style` *type*, `tone` *tone*, `mono` bool, `selectable` bool, `lines` number, `links` bool (rev 2+), `selectionMenu` [{id, label, icon}] (rev 2+), `highlights` [{text, exact, nth, start, end, tone, id, label}] (rev 3+) | `link` {href} (rev 2+), `selection` {id, text} (rev 2+), `highlight` {id} (rev 3+) | text → `text` |
+| `markdown` (rev 3) | markdown; the runtime lexes `source` into `tokens` | `source`, `streaming` bool, `selectable` bool (rev 2+), `selectionMenu` [{id, label, icon}] (rev 2+), `highlights` [{text, exact, nth, start, end, tone, id, label}] (rev 3+) | `link` {href}, `selection` {id, text} (rev 2+), `highlight` {id} (rev 3+) | — |
 | `edits` | a suggested rewrite, word by word: what goes is struck out, what comes is marked, and each change is accepted or rejected (Previous, Next, Reject, Accept under the text) | `before`, `after`, `decisions` [open·accept·reject], `disabled` bool | `decide` {decisions, text, open} | — |
 | `image` (rev 2) | a tile-relative or data: (≤ 256 KiB) image, loaded by the app | `src`, `alt`, `aspect` fit·fill, `height` *height*, `preview` bool, `w` number (rev 2+), `h` number (rev 2+), `low` (rev 2+) | `tap` | — |
 | `files` | files of the tile's: name, kind, size. A tap opens one in the app's viewer (PDF, office files, pictures, sound, film, text), a swipe there goes to the next, a long press shares or saves | `files` [{id, name, mime, src, size, w, h, low, progress, error}], `style` list·chips·grid | `open` {id}, `remove` {id} | — |
@@ -1331,10 +1331,13 @@ diagnostic (§Checking it) — the render goes on.
 
 - `text` `links`: web addresses, mail addresses and phone numbers in it are links, found by the app; a tap reports `link` and opens as a markdown link does.
 - `text` `selectionMenu`: the tile's own items in the menu over selected text, before Copy (at most 4): "Quote", "Make a task". A choice reports `selection` with the words.
+- `text` `highlights`: parts of the text marked as with a highlighter: what a search found, a passage somebody noted. Where two overlap the later is on top; at most 1,000 places.
+- `text` `marks` is set by the runtime, never by a tile.
 - `markdown` `source`: lexed by the runtime; the wire carries tokens instead.
 - `markdown` `tokens` is set by the runtime, never by a tile.
 - `markdown` `selectable`: its text can be selected, across paragraphs, and copied.
 - `markdown` `selectionMenu`: the tile's own items in the menu over selected text, before Copy (at most 4): "Quote", "Make a task". A choice reports `selection` with the words.
+- `markdown` `highlights`: parts of the text marked as with a highlighter: what a search found, a passage somebody noted. Where two overlap the later is on top; at most 1,000 places.
 - `edits` `before`: the text as it is.
 - `edits` `after`: the text as suggested.
 - `edits` `parts` is set by the runtime, never by a tile.
@@ -1683,7 +1686,7 @@ given.)
 |---|---|---|---|---|
 | `transcript` (rev 5) | a chat transcript (stick to bottom with follow) | `follow` bool, `older` bool, `anchor` (rev 2+), `scrollTo` (rev 2+), `empty` {title, text, lists, suggestionsTitle, suggestions} (rev 3+), `latest` {count} (rev 5+) | `more`, `scrolled` {atBottom}, `edge` {edge, at} (rev 2+), `suggestion` {id} (rev 3+), `latest` (rev 5+) | `message`, `thinking`, `toolcard`, `approval`, `question`, `plan`, `diff`, `activity`, `step`, `notice`, `text`, `markdown`, `image`, `progress`, `stack`, `card` (rev 3+), `request` (rev 3+), `session` (rev 3+), `separator` (rev 4+), `files` (rev 4+), `player` (rev 4+), `edits` (rev 4+), `steps` (rev 5+) |
 | `steps` | what was done on the way to an answer, folded to one line: while it goes on, the live mark, what it is at now and the newest of its steps; afterwards how long it took and how many there were. A tap opens it in place | `title`, `detail`, `at` number\|string, `live` work·agent·needs, `tone` *tone*, `open` bool, `peek` number, `muted` bool | `toggle` {open} | `toolcard`, `thinking`, `step`, `message`, `markdown`, `text`, `notice`, `image`, `stack`, `files`, `card`, `steps` |
-| `message` (rev 5) | one chat message (a user bubble, assistant text, a system line) | `role` user·assistant·system, `sender`, `text`, `markdown` bool, `streaming` bool, `time` string\|number, `queued` bool, `files` [{name, mime, src, w, h}], `muted` bool (rev 2+), `avatar` {name, src, tone} (rev 4+), `status` sending·sent·delivered·read·failed (rev 4+), `quote` {sender, text} (rev 4+), `reactions` [{emoji, count, mine, label}] (rev 4+), `emojis` [string] (rev 4+), `links` bool (rev 4+), `selectionMenu` [{id, label, icon}] (rev 4+), `meta` (rev 5+) | `tap`, `link` {href}, `quote` (rev 4+), `react` {emoji} (rev 4+), `retry` (rev 4+), `reply` (rev 4+), `file` {index} (rev 4+), `selection` {id, text} (rev 4+) | `actions` |
+| `message` (rev 6) | one chat message (a user bubble, assistant text, a system line) | `role` user·assistant·system, `sender`, `text`, `markdown` bool, `streaming` bool, `time` string\|number, `queued` bool, `files` [{name, mime, src, w, h}], `muted` bool (rev 2+), `avatar` {name, src, tone} (rev 4+), `status` sending·sent·delivered·read·failed (rev 4+), `quote` {sender, text} (rev 4+), `reactions` [{emoji, count, mine, label}] (rev 4+), `emojis` [string] (rev 4+), `links` bool (rev 4+), `selectionMenu` [{id, label, icon}] (rev 4+), `highlights` [{text, exact, nth, start, end, tone, id, label}] (rev 6+), `meta` (rev 5+) | `tap`, `link` {href}, `quote` (rev 4+), `react` {emoji} (rev 4+), `retry` (rev 4+), `reply` (rev 4+), `file` {index} (rev 4+), `selection` {id, text} (rev 4+), `highlight` {id} (rev 6+) | `actions` |
 | `thinking` (rev 2) | the model's reasoning, folded to "Thought for Ns" | `text`, `live` bool, `seconds` number, `open` bool, `muted` bool (rev 2+) | `toggle` {open} | — |
 | `toolcard` (rev 3) | a tool call: title, state, chips; its children show when open | `title`, `icon` *icon*, `family`, `state` writing·running·ok·error·canceled, `chips` [{text, tone}], `open` bool, `muted` bool (rev 2+), `live` work·agent·needs (rev 2+), `style` card·line (rev 3+), `detail` (rev 3+) | `toggle` {open}, `open` | `code`, `text`, `diff`, `image`, `transcript`, `markdown`, `notice`, `steps` (rev 3+), `files` (rev 3+) |
 | `approval` (rev 2) | a permission request: the options to choose from, optional feedback | `title`, `text`, `options` [{id, label, kind}], `note`, `feedback` bool, `settled` {by, id}, `icon` *icon* (rev 2+), `code` (rev 2+) | `choose` {id, feedback} | — |
@@ -1719,6 +1722,8 @@ given.)
 - `message` `emojis`: the reactions a long press offers, at most 6; a choice reports `react`.
 - `message` `links`: plain text: as `text` `links`.
 - `message` `selectionMenu`: the tile's own items in the menu over selected text, before Copy (at most 4): "Quote", "Make a task". A choice reports `selection` with the words.
+- `message` `highlights`: parts of the text marked as with a highlighter: what a search found, a passage somebody noted. Where two overlap the later is on top; at most 1,000 places.
+- `message` `marks` is set by the runtime, never by a tile.
 - `message` `meta`: a quiet word in the line under it, before the glyphs of `actions menu="foot"`: how long the answer took.
 - `thinking` `muted`: drawn quieter: text in the secondary colours and a card without its fill, still readable (4.5:1) — a turn the agent now works from a summary of. A button keeps its own look.
 - `toolcard` `muted`: drawn quieter: text in the secondary colours and a card without its fill, still readable (4.5:1) — a turn the agent now works from a summary of. A button keeps its own look.
@@ -2113,7 +2118,7 @@ renderer.
 <!-- generated:tokens (node hack/native-docs.mjs --write) -->
 | Token set | Values | What | Used by |
 |---|---|---|---|
-| `tone` | `muted`, `accent`, `ok`, `warn`, `danger` | a semantic colour; the renderer picks the shade for text, icons or fills | `separator tone`, `row tone`, `row avatar.tone`, `row badgeTone`, `row marks[].tone`, `row chips[].tone`, `text tone`, `map markers[].tone`, `icon tone`, `badge tone`, `button gauge.tone`, `button tone`, `field suggestions[].avatar.tone`, `field days[].tone`, `tokenfield value[].avatar.tone`, `tokenfield value[].tone`, `tokenfield suggestions[].avatar.tone`, `picker options[].tone`, `steps tone`, `message avatar.tone`, `toolcard chips[].tone`, `plan tags[].tone`, `step tone`, `dock tone`, `composer context[].tone`, `group tone`, `stat valueTone`, `stat deltaTone`, `kv rows[].tone`, `agenda rows[].tone`, `meter tone`, `time tone`, `avatar tone` |
+| `tone` | `muted`, `accent`, `ok`, `warn`, `danger` | a semantic colour; the renderer picks the shade for text, icons or fills | `separator tone`, `row tone`, `row avatar.tone`, `row badgeTone`, `row marks[].tone`, `row chips[].tone`, `text tone`, `text highlights[].tone`, `markdown highlights[].tone`, `map markers[].tone`, `icon tone`, `badge tone`, `button gauge.tone`, `button tone`, `field suggestions[].avatar.tone`, `field days[].tone`, `tokenfield value[].avatar.tone`, `tokenfield value[].tone`, `tokenfield suggestions[].avatar.tone`, `picker options[].tone`, `steps tone`, `message avatar.tone`, `message highlights[].tone`, `toolcard chips[].tone`, `plan tags[].tone`, `step tone`, `dock tone`, `composer context[].tone`, `group tone`, `stat valueTone`, `stat deltaTone`, `kv rows[].tone`, `agenda rows[].tone`, `meter tone`, `time tone`, `avatar tone` |
 | `noticeTone` | `info`, `muted`, `accent`, `ok`, `warn`, `danger` | `tone` plus `info`, a neutral banner | `notice tone`, `card tone` |
 | `type` | `largeTitle`, `title`, `title2`, `title3`, `headline`, `body`, `callout`, `subheadline`, `footnote`, `caption`, `caption2`, `mono` | a type role (Dynamic Type text styles on iOS, so text scales with the user's setting) | `text style`, `time style` |
 | `gap` | `none` 0, `xs` 4, `s` 8, `m` 12, `l` 16, `xl` 24, `xxl` 32 | the space between a stack's children | `stack gap`, `grid gap` |

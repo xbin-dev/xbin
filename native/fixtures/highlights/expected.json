@@ -1,0 +1,27 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"To review","style":"list"},"c":[
+  {"k":"r.0","t":"section","c":[
+    {"k":"r.0.0","t":"field","p":{"kind":"search","label":"Search","value":"invoice"},"e":["input"]},
+    {"k":"r.0.1","t":"notice","p":{"tone":"danger","title":"Threatens to leave","text":"Third time this quarter. Answer today."},"e":["dismiss"]}
+  ]},
+  {"k":"r.1","t":"section","p":{"title":"Letters"},"c":[
+    {"k":"r.1.0:l1","t":"text","p":{"links":false,"text":"The invoice for November is wrong again, and nobody answers. If this INVOICE is not corrected by Friday we will move to another supplier.","marks":[{"start":4,"end":11},{"start":69,"end":76},{"start":94,"end":137,"tone":"danger","id":"threat","label":"a threat to leave"}]},"e":["highlight"]},
+    {"k":"r.1.0:l2","t":"text","p":{"links":true,"text":"Please send the corrected invoice to billing@example.com — thank you for the quick help 👍🏽 last time.","marks":[{"start":26,"end":33},{"start":37,"end":56,"tone":"accent"},{"start":77,"end":92,"tone":"ok"},{"start":93,"end":102,"tone":"muted"}]},"e":["highlight"]},
+    {"k":"r.1.1","t":"text","p":{"style":"footnote","tone":"muted","lines":2,"text":"Two letters since last week","marks":[{"start":18,"end":27}]}}
+  ]},
+  {"k":"r.2","t":"section","p":{"title":"The report"},"c":[
+    {"k":"r.2.0","t":"markdown","p":{"tokens":[
+        {"t":"heading","depth":2,"c":[{"t":"text","text":"What went wrong"}]},
+        {"t":"paragraph","c":[{"t":"text","text":"The credit note was "},{"t":"strong","c":[{"t":"mark","tone":"warn","id":"promise","label":"a promise","c":[{"t":"text","text":"promised twice"}]}]},{"t":"br"},{"t":"mark","tone":"warn","id":"promise","label":"a promise","c":[{"t":"text","text":"and never booked."}]}]},
+        {"t":"paragraph","c":[{"t":"mark","tone":"warn","id":"promise","label":"a promise","c":[{"t":"text","text":"It was promised again"}]},{"t":"text","text":" on 12 December."}]},
+        {"t":"list","ordered":false,"loose":false,"items":[{"c":[{"t":"paragraph","c":[{"t":"text","text":"The import skipped "},{"t":"mark","c":[{"t":"codespan","text":"CREDIT_NOTE"}]},{"t":"text","text":" rows"}]}]},{"c":[{"t":"paragraph","c":[{"t":"text","text":"Support saw "},{"t":"link","href":"https://example.com/invoices/2041","c":[{"t":"mark","tone":"accent","c":[{"t":"text","text":"the invoice"}]}]},{"t":"text","text":" as paid"}]}]}]},
+        {"t":"table","align":[null,null],"header":[[{"t":"text","text":"Month"}],[{"t":"text","text":"State"}]],"rows":[[[{"t":"text","text":"October"}],[{"t":"text","text":"corrected"}]],[[{"t":"text","text":"November"}],[{"t":"mark","tone":"danger","c":[{"t":"text","text":"never booked"}]}]]]},
+        {"t":"code","text":"select * from invoices\nwhere kind = 'CREDIT_NOTE';","lang":"sql","marks":[{"start":37,"end":48}]}
+      ]},"e":["highlight"]}
+  ]},
+  {"k":"r.3","t":"transcript","c":[
+    {"k":"r.3.0","t":"message","p":{"role":"user","text":"Can the refund go out before Friday?","marks":[{"start":29,"end":35,"tone":"ok","label":"the date"}]}},
+    {"k":"r.3.1","t":"message","p":{"role":"assistant","markdown":true,"text":"Yes. The **refund** is ready, and the refund goes out **on Friday** morning.","tokens":[
+        {"t":"paragraph","c":[{"t":"text","text":"Yes. The "},{"t":"strong","c":[{"t":"text","text":"refund"}]},{"t":"text","text":" is ready, and the "},{"t":"mark","c":[{"t":"text","text":"refund"}]},{"t":"text","text":" goes out "},{"t":"strong","c":[{"t":"mark","tone":"ok","id":"date","c":[{"t":"text","text":"on Friday"}]}]},{"t":"text","text":" morning."}]}
+      ]},"e":["highlight"]}
+  ]}
+]}}

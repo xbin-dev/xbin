@@ -83,6 +83,8 @@
  * After D428 (what the builtin tiles still missed), all soft: `field` rev 4 —
  * `days`, marks under the days of a `calendar`, and its event `month`; `mono`,
  * a field for code — and `row` rev 7 `picture`, a small one in place of its icon.
+ * D433, soft: `highlights` and its event on `text` and `markdown` (rev 3) and
+ * `message` (rev 6) — words in them marked as with a highlighter.
  *
  * Schema (all plain JSON):
  *   prop:     {type: 'string'|'number'|'bool'|'json'|'array'|'object' | [types…],
@@ -198,6 +200,18 @@ const MUTED = since(2, { ...B, doc: 'drawn quieter: text in the secondary colour
 const MUTED_NOW = { ...B, doc: 'drawn quieter, as `toolcard` `muted`' };
 const MUTED_APP = (rev) => since(rev, { ...B, doc: 'drawn quieter, as `card`\'s `muted`: a decided card of a turn the agent now works from a summary of — no fill, its words in the secondary colours, its button and status colours as ever. One that still waits for the person is never quieted' });
 const LIVE = since(2, { ...en('work', 'agent', 'needs'), doc: 'the live mark, beside the words that say the state and never instead of them: `work` a line that keeps moving along the top edge (work goes on for it), `agent` the same in the agents\' colour (a coding agent works on it), `needs` a warning rule down the leading edge on the warning tint (it waits for the person)' });
+
+// D433: words marked as a highlighter marks them. The runtime finds the
+// places (xb/rt-highlights.js) and sends them as `marks`, or as `mark` tokens.
+const HIGHLIGHTS = (rev) => soft(rev, { ...arr(obj({
+  text: { ...S, doc: 'the words, marked wherever they stand as shown (in markdown without its signs, across bold, links and paragraphs); capitals and the kind of blanks between them don\'t count' },
+  exact: { ...B, doc: 'capitals count' }, nth: { ...N, doc: 'only the nth place the words stand in, from 1' },
+  start: { ...N, doc: 'plain text: a stretch of it instead of words, with `end` (positions as `slice` counts them)' }, end: N,
+  tone: { ...tok('tone'), doc: 'default: a highlighter\'s yellow' }, id: { ...S, doc: 'with a `highlight` listener a tap on it reports this' },
+  label: { ...S, doc: 'what the mark means, read out with the words' } })),
+  doc: 'parts of the text marked as with a highlighter: what a search found, a passage somebody noted. Where two overlap the later is on top; at most 1,000 places' });
+const MARKS = { type: 'array', runtime: true, doc: 'native/spec/tree.md "Highlights"' };
+const HIGHLIGHT = (rev) => soft(rev, { payload: { id: 'string' }, doc: 'a tap on a highlight that has an `id`' });
 
 // D350: an action — what THE APP does on a tap (or a control's change), with
 // or without the tile's runtime, so a card drawn from a kept copy still
@@ -359,16 +373,16 @@ const P = {
   divider: { rev: 1, group: 'structure', props: {}, events: {}, children: NONE },
 
   // ── 8.2 content ───────────────────────────────────────────────────────────
-  text: { rev: 2, group: 'content', doc: 'verbatim text (never parsed as markup)', text: 'text',
+  text: { rev: 3, group: 'content', doc: 'verbatim text (never parsed as markup)', text: 'text',
     props: { text: S, style: tok('type'), tone: tok('tone'), mono: B, selectable: B, lines: N,
       links: soft(2, { ...B, doc: 'web addresses, mail addresses and phone numbers in it are links, found by the app; a tap reports `link` and opens as a markdown link does' }),
-      selectionMenu: SELECTION_MENU(2) },
-    events: { link: soft(2, { payload: { href: 'string' } }), selection: SELECTION(2) }, children: NONE },
-  markdown: { rev: 2, group: 'content', doc: 'markdown; the runtime lexes `source` into `tokens`',
+      selectionMenu: SELECTION_MENU(2), highlights: HIGHLIGHTS(3), marks: MARKS },
+    events: { link: soft(2, { payload: { href: 'string' } }), selection: SELECTION(2), highlight: HIGHLIGHT(3) }, children: NONE },
+  markdown: { rev: 3, group: 'content', doc: 'markdown; the runtime lexes `source` into `tokens`',
     props: { source: { ...S, doc: 'lexed by the runtime; the wire carries tokens instead' },
       streaming: B, tokens: { type: 'array', runtime: true, doc: 'native/spec/tree.md "Markdown tokens"' },
-      selectable: soft(2, { ...B, doc: 'its text can be selected, across paragraphs, and copied' }), selectionMenu: SELECTION_MENU(2) },
-    events: { link: { payload: { href: 'string' } }, selection: SELECTION(2) }, children: NONE },
+      selectable: soft(2, { ...B, doc: 'its text can be selected, across paragraphs, and copied' }), selectionMenu: SELECTION_MENU(2), highlights: HIGHLIGHTS(3) },
+    events: { link: { payload: { href: 'string' } }, selection: SELECTION(2), highlight: HIGHLIGHT(3) }, children: NONE },
   edits: { rev: 1, group: 'content', doc: 'a suggested rewrite, word by word: what goes is struck out, what comes is marked, and each change is accepted or rejected (Previous, Next, Reject, Accept under the text)',
     props: { before: { ...S, doc: 'the text as it is' }, after: { ...S, doc: 'the text as suggested' },
       parts: { type: 'array', runtime: true, doc: 'native/spec/tree.md "Edits"' },
@@ -526,7 +540,7 @@ const P = {
       peek: { ...N, doc: 'how many of its newest children show under the line while it is live and folded, 0 to 3 (default 1)' }, muted: MUTED_NOW },
     events: { toggle: { payload: { open: 'bool' }, ...reports('open') } },
     children: only('toolcard', 'thinking', 'step', 'message', 'markdown', 'text', 'notice', 'image', 'stack', 'files', 'card', 'steps') },
-  message: { rev: 5, group: 'chat',
+  message: { rev: 6, group: 'chat',
     props: { role: en('user', 'assistant', 'system'), sender: S, text: S, markdown: B, streaming: B,
       time: { type: ['string', 'number'] }, queued: B,
       files: arr(obj({ name: S, mime: S, src: S, w: soft(3, { ...N, doc: 'an image\'s own width in pixels, with `h`: its thumbnail\'s box is made from them before it loads' }),
@@ -537,11 +551,11 @@ const P = {
       quote: soft(4, { ...obj({ sender: S, text: S }), doc: 'what it answers, a line over its words; a tap reports `quote`' }),
       reactions: soft(4, { ...arr(obj({ emoji: S, count: N, mine: B, label: { ...S, doc: 'who, read out' } })), doc: 'under the bubble; a tap reports `react`' }),
       emojis: soft(4, { ...arr(S), doc: 'the reactions a long press offers, at most 6; a choice reports `react`' }),
-      links: soft(4, { ...B, doc: 'plain text: as `text` `links`' }), selectionMenu: SELECTION_MENU(4),
+      links: soft(4, { ...B, doc: 'plain text: as `text` `links`' }), selectionMenu: SELECTION_MENU(4), highlights: HIGHLIGHTS(6), marks: MARKS,
       meta: soft(5, { ...S, doc: 'a quiet word in the line under it, before the glyphs of `actions menu="foot"`: how long the answer took' }) },
     events: { tap: {}, link: { payload: { href: 'string' } }, quote: soft(4, {}), react: soft(4, { payload: { emoji: 'string' } }), retry: soft(4, {}),
       reply: soft(4, { doc: 'with a listener a swipe to the right answers it, and its menu has Reply first' }),
-      file: soft(4, { payload: { index: 'number' }, doc: 'with a listener a tap on a file is the tile\'s to answer; without, the app opens it' }), selection: SELECTION(4) }, children: only('actions') },
+      file: soft(4, { payload: { index: 'number' }, doc: 'with a listener a tap on a file is the tile\'s to answer; without, the app opens it' }), selection: SELECTION(4), highlight: HIGHLIGHT(6) }, children: only('actions') },
   thinking: { rev: 2, group: 'chat', props: { text: S, live: B, seconds: N, open: B, muted: MUTED },
     events: { toggle: { payload: { open: 'bool' }, ...reports('open') } }, children: NONE },
   toolcard: { rev: 3, group: 'chat',

@@ -598,6 +598,31 @@ html`<markdown source=${note.body} selectable selectionMenu=${MENU} @selection=$
 An older app draws the same words without links, a selection across paragraphs
 or your items. Keep a button for anything a person must be able to do.
 
+### Words marked as with a highlighter
+
+`highlights` on `text`, `markdown` and `message` marks parts of the words: what
+a search found, a passage a check noted. It takes the words themselves, so
+there is nothing to count and no canvas to draw:
+
+```js
+html`<text highlights=${[{ text: query }]}>${mail.body}</text>
+  <markdown source=${report} @highlight=${(e) => open(notes[e.id])}
+    highlights=${notes.map((n) => ({ text: n.quote, tone: n.tone, id: n.id, label: n.why }))}/>`;
+```
+
+- The words are found as they are read: capitals, blanks and line ends don't
+  count, and in markdown a quote matches across **bold**, a link and the next
+  paragraph. `exact` makes capitals count, `nth` takes one place of several. An
+  empty `text` marks nothing, so a search field's value goes in as it is.
+- In plain text a stretch does too: `{ start, end }`, counted as `slice` does.
+  Markdown is not drawn as it is written: give it the words.
+- Without a `tone` it is yellow. Where two overlap, the later is on top: put the
+  search after the notes.
+- With an `id` and a `@highlight` listener the words are underlined and answer a
+  tap. Say what the mark means in `label`: a colour alone says it to nobody
+  who listens.
+- An older app draws the words without marks (soft).
+
 ### A letter in HTML
 
 An original letter lies among native rows with `<canvas html=${letter} fit>`:

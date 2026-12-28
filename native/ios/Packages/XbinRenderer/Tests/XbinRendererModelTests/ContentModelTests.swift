@@ -18,7 +18,7 @@ import XbinCore
         #expect(levels == [1, 2, 2, 3, 3, 4, 5, 6])
         guard case .list(let steps) = blocks[5] else { Issue.record("steps: \(blocks[5])"); return }
         #expect(steps.ordered && steps.loose && steps.start == 1 && steps.marker(1) == "2.")
-        guard case .code(let text, let lang) = steps.items[0].blocks[1] else { Issue.record("code"); return }
+        guard case .code(let text, let lang, _) = steps.items[0].blocks[1] else { Issue.record("code"); return }
         #expect(text == "bx secret new db/app-password --length 32" && lang == "sh")
         guard case .list(let more) = blocks[7] else { Issue.record("list 2"); return }
         #expect(more.start == 3 && more.marker(0) == "3.")

@@ -240,6 +240,7 @@ the fixtures, `expected.json` and the renderers in one change
 | `sheet-hold-fit` | `sheet` rev 3: `detents="fit"`, `hold` and `attempt`; an `empty` with buttons |
 | `doc-reader` | `split` rev 3 and `canvas` rev 2 (D208): a report beside its conversation (`halves`, the report pushed on a phone), filling its screen (`fill`), − / + in a bottom toolbar setting its `zoom`, a tapped link (`link`) sharing the file it names |
 | `words-selected` | words to tap and select (D419): `text` and `message` `links`, `markdown` `selectable`, the tile's own items over a selection (`selectionMenu`) — a quote and a task made of them |
+| `highlights` | `highlights` (D433): a search and noted passages marked in `text` with links, `markdown` (across bold and paragraphs, in a list, a table, code) and `message`; every tone, `exact`, `nth`, `start`, a tap that says why |
 | `mail-letter` | an original HTML letter among native rows (`canvas` rev 3): `fit`, a table of 600 scaled down to the screen, `images` from the web once the person said so, words quoted from it; a letter with `min-height:100vh` |
 | `mail-edits` | a draft and its suggested rewrite word by word (`edits`) in an assistant's conversation: one change accepted, one rejected, the third in focus; one `disabled` while it is saved |
 | `old-app` | an app at rev 1 (`caps`) and a tile written for rev 2: each rev-2 prop, event and nested menu is reported `unsupported` (`expectUnsupported`), so the app shows the web page |

@@ -19,7 +19,11 @@ public struct Text: Equatable, Sendable {
     public func tracking(_ tracking: CGFloat) -> Text { self }
     public func foregroundStyle<S: ShapeStyle>(_ style: S) -> Text { self }
     public enum TruncationMode: Sendable { case head, middle, tail }
-    public struct LineStyle: Sendable, Hashable { public static let single = LineStyle() }
+    public struct LineStyle: Sendable, Hashable {
+        public struct Pattern: Sendable { public static let solid = Pattern(), dot = Pattern(), dash = Pattern() }
+        public init(pattern: Pattern = .solid, color: Color? = nil) {}
+        public static let single = LineStyle()
+    }
 }
 
 // SwiftUI's attributes of an AttributedString run (AttributeScopes.SwiftUIAttributes), as the views set them

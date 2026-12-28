@@ -560,11 +560,29 @@ Inline:
 | codespan | `{"t": "codespan", "text": "…"}` (verbatim) |
 | link | `{"t": "link", "href": "https:…"\|"http:…"\|"mailto:…", "c": [inline…]}` — other schemes and relative links become their text |
 | br | `{"t": "br"}` |
+| mark | `{"t": "mark", "tone"?: "warn", "id"?: "…", "label"?: "…", "c": [text or codespan]}` — highlighted words (below) |
 
 A tapped link fires the node's `link {href}` event (`markdown`, `message`)
 when the tile listens; opening it needs `cap:open-links`. While `streaming` is true the
 runtime re-lexes only the tail of an append-only source; the render with
 `streaming` false is always a full lex.
+
+**Highlights** (D433: `text` and `markdown` rev 3, `message` rev 6). A tile's
+`highlights` never reach the wire: the runtime finds the places
+(`xb/rt-highlights.js`) and sends
+
+- on `text`, and a `message` without `markdown`, the prop `marks`:
+  `[{"start": n, "end": n, "tone"?, "id"?, "label"?}…]`, in order, none in
+  another, in UTF-16 units of `text`, never half a character;
+- in markdown, a `mark` token round the words, always the innermost: a passage
+  across bold, a link or two paragraphs is several `mark`s of one `id`. A
+  `code` block carries `marks` as above.
+
+`tone` absent is a highlighter's yellow. The words are drawn in the text colour
+on the tone's tint, whatever colour the rest has. `id` is there only where the
+node listens for `highlight`: those words are underlined, and a tap on them
+sends `highlight {id}`. A link in a highlight stays a link, and has the tap.
+`label` is for VoiceOver. An app below the revision gets neither (soft, §8).
 
 ## 12. A round trip
 

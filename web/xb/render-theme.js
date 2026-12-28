@@ -25,7 +25,8 @@
  *   --xb-term-bg --xb-term-fg --xb-term-cursor --xb-term-bar --xb-term-muted
  *   (the terminal primitive: Concrete Night's terminal in both schemes, as
  *   the app's terminal) --xb-plate-<tone> --xb-on-plate (a swipe's button,
- *   D419: the same in both schemes) --xb-on-danger (a badge's text) --xb-knob
+ *   D419: the same in both schemes) --xb-mark --xb-mark-<tone> (behind
+ *   highlighted words, D433: the text colour stands on them) --xb-on-danger (a badge's text) --xb-knob
  *   --xb-knob-shadow (a switch's thumb) --xb-control-shadow (a selected
  *   segment's lift) --xb-lightbox (behind a full-screen image)
  * Type roles (iOS default point sizes as px, body 17; `text="large"` = iOS
@@ -67,6 +68,7 @@ const LIGHT = {
   scrim: 'rgba(11, 12, 18, 0.32)', shadow: '0 1px 0 rgba(11, 12, 18, 0.06), 0 12px 32px rgba(11, 12, 18, 0.18)',
   'chart-1': '#1F3DFF', 'chart-2': '#B0005C', 'chart-3': '#0E7490', 'chart-4': '#00794A',
   'chart-5': '#8A6100', 'chart-6': '#C81E1E',
+  mark: '#FFE27A', 'mark-muted': '#D4D4D8', 'mark-accent': '#C9D0FF', 'mark-ok': '#D2DCC5', 'mark-warn': '#E7D4C3', 'mark-danger': '#F2C9C9',
   ...TERM, ...PLATE,
   'on-danger': '#FFFFFF', knob: '#FFFFFF', 'knob-shadow': '0 2px 6px rgba(11, 12, 18, 0.2), 0 0 0 0.5px rgba(11, 12, 18, 0.06)',
   'control-shadow': '0 1px 3px rgba(11, 12, 18, 0.14), 0 0 0 0.5px rgba(11, 12, 18, 0.04)', lightbox: 'rgba(11, 12, 18, 0.92)',
@@ -79,6 +81,7 @@ const DARK = {
   scrim: 'rgba(0, 0, 0, 0.55)', shadow: '0 12px 32px rgba(0, 0, 0, 0.6)',
   'chart-1': '#6F86FF', 'chart-2': '#FF5FB0', 'chart-3': '#4FC3DC', 'chart-4': '#4CD69B',
   'chart-5': '#FFD54A', 'chart-6': '#FF6B6B',
+  mark: '#66540A', 'mark-muted': '#494B55', 'mark-accent': '#42476D', 'mark-ok': '#495839', 'mark-warn': '#634733', 'mark-danger': '#673D42',
   ...TERM, ...PLATE,
   'on-danger': '#0B0C12', knob: '#FFFFFF', 'knob-shadow': '0 2px 6px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(0, 0, 0, 0.12)',
   'control-shadow': '0 1px 3px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(0, 0, 0, 0.12)', lightbox: 'rgba(11, 12, 18, 0.92)',

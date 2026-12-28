@@ -1,0 +1,33 @@
+{
+  "about": "words marked as with a highlighter: a search, noted passages, a tap that says why",
+  "self": "apps/review",
+  "now": "2026-12-28T09:00:00Z",
+  "routes": {
+    "GET /api/apps/review/messages": {"json": {
+      "notes": {
+        "threat": {"tone": "danger", "title": "Threatens to leave", "text": "Third time this quarter. Answer today."},
+        "promise": {"tone": "warn", "title": "A promise", "text": "Nobody has confirmed the credit yet."},
+        "date": {"tone": "ok", "title": "Agreed", "text": "Both sides named the same day."}
+      },
+      "letters": [
+        {"id": "l1", "text": "The invoice for November is wrong again, and nobody answers. If this INVOICE is not corrected by Friday we will move to another supplier.",
+         "notes": [{"start": 94, "end": 137, "tone": "danger", "id": "threat", "label": "a threat to leave"}]},
+        {"id": "l2", "links": true, "text": "Please send the corrected invoice to billing@example.com — thank you for the quick help 👍🏽 last time.",
+         "notes": [{"text": "billing@example.com", "tone": "accent"}, {"text": "quick help 👍🏽", "tone": "ok"}, {"text": "last time", "tone": "muted"}]}
+      ],
+      "foot": "Two letters since last week",
+      "report": "## What went wrong\n\nThe credit note was **promised twice**\nand never booked.\n\nIt was promised again on 12 December.\n\n- The import skipped `CREDIT_NOTE` rows\n- Support saw [the invoice](https://example.com/invoices/2041) as paid\n\n| Month | State |\n|---|---|\n| October | corrected |\n| November | never booked |\n\n```sql\nselect * from invoices\nwhere kind = 'CREDIT_NOTE';\n```",
+      "reportNotes": [
+        {"text": "promised twice and never booked. It was promised again", "tone": "warn", "id": "promise", "label": "a promise"},
+        {"text": "never booked", "tone": "danger", "nth": 2},
+        {"text": "CREDIT_NOTE", "exact": true},
+        {"text": "the invoice", "tone": "accent"}
+      ],
+      "ask": "Can the refund go out before Friday?",
+      "answer": "Yes. The **refund** is ready, and the refund goes out **on Friday** morning."
+    }}
+  },
+  "interactions": [
+    {"k": "r.1.0:l1", "type": "highlight", "payload": {"id": "threat"}}
+  ]
+}

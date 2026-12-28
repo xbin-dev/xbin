@@ -17,6 +17,8 @@ public indirect enum MarkdownInline: Sendable, Hashable {
     /// `href` is http(s) or mailto (the runtime drops other schemes).
     case link(href: String, [MarkdownInline])
     case lineBreak
+    /// Highlighted words (`highlights`, D433).
+    case mark(MarkLook, [MarkdownInline])
     /// Children with no styling of their own: a newer inline token, or a
     /// link the renderer won't open (the runtime keeps http(s)/mailto only).
     case span([MarkdownInline])
@@ -25,7 +27,7 @@ public indirect enum MarkdownInline: Sendable, Hashable {
     public var plainText: String {
         switch self {
         case .text(let s), .code(let s): return s
-        case .strong(let c), .emphasis(let c), .strikethrough(let c), .link(_, let c), .span(let c):
+        case .strong(let c), .emphasis(let c), .strikethrough(let c), .link(_, let c), .mark(_, let c), .span(let c):
             return MarkdownInline.plainText(c)
         case .lineBreak: return "\n"
         }
@@ -39,7 +41,8 @@ public indirect enum MarkdownBlock: Sendable, Hashable {
     case heading(level: Int, [MarkdownInline])
     case paragraph([MarkdownInline])
     case list(MarkdownList)
-    case code(text: String, language: String?)
+    /// `marks`: what of it is highlighted.
+    case code(text: String, language: String?, marks: [TextMark] = [])
     case quote([MarkdownBlock])
     case table(MarkdownTable)
     case rule
@@ -91,21 +94,24 @@ public struct MarkdownRun: Sendable, Hashable {
     public var strikethrough = false
     public var code = false
     public var link: String?
+    /// It is highlighted.
+    public var mark: MarkLook?
 
     public init(text: String, strong: Bool = false, emphasis: Bool = false, strikethrough: Bool = false,
-                code: Bool = false, link: String? = nil) {
+                code: Bool = false, link: String? = nil, mark: MarkLook? = nil) {
         self.text = text
         self.strong = strong
         self.emphasis = emphasis
         self.strikethrough = strikethrough
         self.code = code
         self.link = link
+        self.mark = mark
     }
 
     /// Whether `other` has the same styling (so the two can merge).
     func sameStyle(_ other: MarkdownRun) -> Bool {
         strong == other.strong && emphasis == other.emphasis && strikethrough == other.strikethrough
-            && code == other.code && link == other.link
+            && code == other.code && link == other.link && mark == other.mark
     }
 }
 
@@ -146,7 +152,7 @@ public enum Markdown {
             return .list(MarkdownList(ordered: ordered, start: start, loose: o["loose"]?.boolValue ?? false, items: items))
         case "code":
             let lang = o["lang"]?.stringValue
-            return .code(text: o["text"]?.stringValue ?? "", language: (lang?.isEmpty ?? true) ? nil : lang)
+            return .code(text: o["text"]?.stringValue ?? "", language: (lang?.isEmpty ?? true) ? nil : lang, marks: TextMark.list(o["marks"]))
         case "blockquote":
             return .quote(blocks(o["c"]))
         case "table":
@@ -185,6 +191,7 @@ public enum Markdown {
             guard let href = o["href"]?.stringValue, isOpenable(href) else { return .span(c) }
             return .link(href: href, c)
         case "br": return .lineBreak
+        case "mark": return .mark(MarkLook(o), inlines(o["c"]))
         default:
             if let s = o["text"]?.stringValue { return .text(s) }
             let c = inlines(o["c"])
@@ -235,6 +242,9 @@ public enum Markdown {
                 case .link(let href, let c):
                     s.link = href
                     walk(c, s)
+                case .mark(let look, let c):
+                    s.mark = look
+                    walk(c, s)
                 case .span(let c):
                     walk(c, s)
                 }
@@ -252,7 +262,7 @@ public enum Markdown {
             case .heading(_, let c), .paragraph(let c): return MarkdownInline.plainText(c)
             case .list(let l):
                 return l.items.enumerated().map { i, it in "\(l.marker(i)) " + plainText(it.blocks) }.joined(separator: "\n")
-            case .code(let t, _): return t
+            case .code(let t, _, _): return t
             case .quote(let bs): return plainText(bs)
             case .table(let t):
                 return ([t.header] + t.rows).map { $0.map(MarkdownInline.plainText).joined(separator: "\t") }.joined(separator: "\n")

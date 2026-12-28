@@ -89,6 +89,9 @@ public enum XbinColor {
         }
     }
 
+    /// Behind highlighted words (`highlights`, D433).
+    public static func mark(_ t: XbinTone?) -> Color { shade(XbinPalette.mark(t)) }
+
     /// Text in `tone`, or the label colour.
     public static func text(_ t: XbinTone?) -> Color { t.map(toneText) ?? text }
 

@@ -29,7 +29,7 @@ public enum XbinVocabulary {
         "row": 7, "actions": 4, "disclosure": 1, "tabs": 1, "tab": 1, "sheet": 3, "split": 3,
         "spacer": 1, "divider": 1, "separator": 1, "pager": 1,
         // 8.2 content (D416: image rev 2 — w, h, low)
-        "text": 2, "markdown": 2, "image": 2, "icon": 1, "badge": 1, "notice": 2, "progress": 1,
+        "text": 3, "markdown": 3, "image": 2, "icon": 1, "badge": 1, "notice": 2, "progress": 1,
         "chart": 1, "code": 1, "empty": 2, "edits": 1, "files": 1, "player": 1, "map": 1,
         // 8.3 controls (D350: button rev 3 — style, size, action; rev 4 — a
         // time in the label; toggle and picker rev 2 — action; D414: button
@@ -49,7 +49,7 @@ public enum XbinVocabulary {
         // thinking, toolcard and card rev 2 — `muted`, and `live` on the
         // cards; D413: composer rev 3 — its own controls, a toolbar in it;
         // D416: message rev 3 — w, h on a file)
-        "transcript": 5, "message": 5, "thinking": 2, "toolcard": 3, "approval": 2, "question": 2,
+        "transcript": 5, "message": 6, "thinking": 2, "toolcard": 3, "approval": 2, "question": 2,
         "plan": 2, "diff": 2, "activity": 1, "step": 1, "composer": 5, "steps": 1, "dock": 1,
         "card": 2, "connection": 1, "request": 3, "session": 2,
         // 8.5 escape hatches (canvas rev 2, D208: fill, zoom, link)

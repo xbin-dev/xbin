@@ -11,7 +11,7 @@
 import { css, keyed, ref, repeat } from '/vendor/lit-all.min.js';
 import { html, nothing, P, cls, tone, icon, spinner, str } from '/vendor/xb/render-base.js';
 import { mdBlocks, tokensOf } from '/vendor/xb/render-markdown.js';
-import { linked, selecting, offer, menuOf, SELECT_CSS } from '/vendor/xb/render-select.js';
+import { worded, hitOf, selecting, offer, menuOf, SELECT_CSS } from '/vendor/xb/render-select.js';
 import { fitPage } from '/vendor/xb/fit-page.js';
 
 const TYPES = new Set(['largeTitle', 'title', 'title2', 'title3', 'headline', 'body', 'callout',
@@ -24,14 +24,14 @@ function text(n, cx) {
   const lines = Number(p.lines) > 0 ? Math.floor(Number(p.lines)) : 0;
   return html`<xb-text data-k=${n.k} style=${lines ? `-webkit-line-clamp:${lines}` : ''}
     class=${cls('text', `t-${TYPES.has(p.style) ? p.style : 'body'}`, tone(p.tone), p.mono && 'mono',
-      (p.selectable || menuOf(n).length) && 'sel', lines && 'clamp', cell(cx))} @pointerup=${selecting(n, cx)}>${p.links ? linked(str(p.text), link(n, cx)) : str(p.text)}</xb-text>`;
+      (p.selectable || menuOf(n).length) && 'sel', lines && 'clamp', cell(cx))} @pointerup=${selecting(n, cx)}>${p.links || p.marks ? worded(p, link(n, cx), hitOf(n, cx)) : str(p.text)}</xb-text>`;
 }
 
 const link = (n, cx) => (href) => { if (cx.on(n, 'link')) cx.emit(n, 'link', { href }); };
 
 function markdown(n, cx) {
   const p = P(n);
-  return html`<xb-markdown data-k=${n.k} class=${cls('md', p.streaming && 'streaming', (p.selectable || menuOf(n).length) && 'sel', cell(cx))} @pointerup=${selecting(n, cx)}>${mdBlocks(tokensOf(p, 'source'), link(n, cx))}</xb-markdown>`;
+  return html`<xb-markdown data-k=${n.k} class=${cls('md', p.streaming && 'streaming', (p.selectable || menuOf(n).length) && 'sel', cell(cx))} @pointerup=${selecting(n, cx)}>${mdBlocks(tokensOf(p, 'source'), link(n, cx), hitOf(n, cx))}</xb-markdown>`;
 }
 
 // An image that fails to load shows the placeholder (as the native renderer

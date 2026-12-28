@@ -4,6 +4,7 @@
 //   #letter  `canvas` `fit` with an HTML letter among a list's rows
 //   #page    `canvas` `fit` with a page of the tile's own
 //   #edits   `edits`
+//   #marks   `highlights` in a text, a document, one to select in, and a message
 // Static data; an older app falls back to index.html.
 import { html, render, repeat } from '/vendor/xb-native.js';
 
@@ -53,6 +54,19 @@ const edits = () => html`
     <section>${said()}<text>${state.text}</text></section>
   </screen>`;
 
-const paint = () => render(({ '#letter': letter, '#page': page, '#edits': edits }[location.hash] ?? words)());
+const NOTES = [{ text: 'by Friday', tone: 'danger', id: 'threat', label: 'a deadline' }, { text: 'invoice' }];
+const REPORT = 'The credit was **promised twice**\n\nand never booked: see [the invoice](https://example.com/2041) or `CREDIT_NOTE`.';
+const FOUND = [{ text: 'promised twice and never booked', tone: 'warn', id: 'promise' }, { text: 'the invoice', tone: 'accent' }, { text: 'credit_note', tone: 'ok', id: 'code' }];
+const hit = (e) => hear(`mark ${e.id}`), link = (e) => hear(`link ${e.href}`);
+const marks = () => html`
+  <screen title="Marks">
+    <section>${said()}</section>
+    <section><text highlights=${NOTES} @highlight=${hit}>Correct the invoice by Friday, or we leave.</text></section>
+    <section><markdown source=${REPORT} highlights=${FOUND} @highlight=${hit} @link=${link}/></section>
+    <section><markdown source=${REPORT.replace('The credit', 'Again, the credit')} selectable selectionMenu=${MENU} @selection=${selected} highlights=${FOUND} @highlight=${hit} @link=${link}/></section>
+    <transcript><message role="assistant" text="Agreed: the refund goes out on Monday." highlights=${[{ text: 'on monday', tone: 'ok', id: 'date' }, { text: 'refund' }]} @highlight=${hit}/></transcript>
+  </screen>`;
+
+const paint = () => render(({ '#marks': marks, '#letter': letter, '#page': page, '#edits': edits }[location.hash] ?? words)());
 addEventListener('hashchange', paint);
 paint();

@@ -11,7 +11,9 @@ import XCTest
 ///   scrolls with a finger on it, its link and its words are the tile's, it
 ///   is the same page after its row was off the screen, and it follows a
 ///   turn of the phone; a page of the tile's own grows with what it shows;
-/// - edits: a tap on a change, Accept, Reject, Next, and what the reply says.
+/// - edits: a tap on a change, Accept, Reject, Next, and what the reply says;
+/// - marks: highlighted words, tapped in a text, a document, one to select in
+///   and a message; a link in one is still a link.
 final class XbinUxTextTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -154,6 +156,34 @@ final class XbinUxTextTests: XCTestCase {
         last.tapIfThere(or: e.app.buttons["replaces “Cheers” with “Best regards,”, accepted"])
         e.app.buttons["Accept"].tap()
         hears(e, "1 open", "open again")
+    }
+
+    @MainActor
+    func test05HighlightedWords() throws {
+        let e = try open("marks")
+        let friday = e.app.links["by Friday"]
+        XCTAssertTrue(friday.waitForExistence(timeout: 60), "a highlight that answers a tap")
+        XCTAssertFalse(e.app.links["invoice"].exists, "one without an id is only marked")
+        e.shot("ux-text-09-marks")
+        friday.tap()
+        hears(e, "mark threat", "in plain text")
+        e.app.links["promised twice"].firstMatch.tap()
+        hears(e, "mark promise", "in a document, its bold part")
+        e.app.links["the invoice"].firstMatch.tap()
+        hears(e, "link https://example.com/2041", "a link in a highlight is still a link")
+        // the same document as one text to select in: its paragraphs are read one at a time
+        let again = e.app.staticTexts["Again, the credit was promised twice"]
+        XCTAssertTrue(e.revealInList(again), "the document to select in")
+        again.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
+        hears(e, "mark promise", "a tap on it there")
+        again.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).doubleTap()
+        choose(e, "Quote")
+        hears(e, "quote: Again", "and its words are still selected")
+        let monday = e.app.links["on Monday"]
+        XCTAssertTrue(e.revealInList(monday), "the message")
+        e.shot("ux-text-10-marks-message")
+        monday.tap()
+        hears(e, "mark date", "in a message")
     }
 }
 

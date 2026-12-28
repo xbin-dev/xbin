@@ -30,12 +30,14 @@ const MD_REQUIRED = [
   'block code', 'code lang', 'code no-lang', 'block blockquote', 'block table',
   'table align=left', 'table align=center', 'table align=right', 'table align=none', 'block hr',
   'inline text', 'inline strong', 'inline em', 'inline del', 'inline codespan', 'inline link', 'inline br',
+  // `highlights` (D433), as the runtime sends them
+  'inline mark', 'code marks', 'text marks', 'message marks', ...['none', 'muted', 'accent', 'ok', 'warn', 'danger'].map((t) => `mark tone=${t}`), 'mark id', 'mark label',
 ];
 
 // Props a tile sets that never reach the wire: the runtime replaces them
 // (markdown `source` → `tokens`, covered by the md items; `edits` `before`
-// and `after` → `parts`).
-const NOT_ON_WIRE = new Set(['markdown.source', 'edits.before', 'edits.after']);
+// and `after` → `parts`; `highlights` → `marks` and `mark` tokens).
+const NOT_ON_WIRE = new Set(['markdown.source', 'edits.before', 'edits.after', 'text.highlights', 'markdown.highlights', 'message.highlights']);
 
 const types = (sch) => [].concat(sch?.type ?? []);
 // an `action` prop (or an array item's field): the shared schema of tree.md §14
@@ -112,9 +114,14 @@ function seeProp(seen, vocab, prim, path, sch, v) {
   if (sch.shape && typeof v === 'object') for (const [f, fs] of Object.entries(sch.shape)) seeProp(seen, vocab, prim, `${path}.${f}`, fs, v[f]);
 }
 
+function seeMark(seen, m) {
+  seen.add(`md mark tone=${m.tone ?? 'none'}`);
+  for (const f of ['id', 'label']) if (m[f]) seen.add(`md mark ${f}`);
+}
 function seeInline(seen, list) {
   for (const t of list || []) {
     seen.add(`md inline ${t.t}`);
+    if (t.t === 'mark') seeMark(seen, t);
     if (t.c) seeInline(seen, t.c);
   }
 }
@@ -124,7 +131,10 @@ function seeBlocks(seen, list) {
     switch (b.t) {
       case 'heading': seen.add(`md heading depth=${b.depth}`); seeInline(seen, b.c); break;
       case 'paragraph': seeInline(seen, b.c); break;
-      case 'code': seen.add(b.lang ? 'md code lang' : 'md code no-lang'); break;
+      case 'code':
+        seen.add(b.lang ? 'md code lang' : 'md code no-lang');
+        if (b.marks) { seen.add('md code marks'); b.marks.forEach((m) => seeMark(seen, m)); }
+        break;
       case 'blockquote': seeBlocks(seen, b.c); break;
       case 'list':
         seen.add(b.ordered ? 'md list ordered' : 'md list bullet');
@@ -155,6 +165,7 @@ export function seen(vocab, tree, into = new Set()) {
       for (const ev of n.e || []) if (P.events?.[ev]) into.add(`event ${n.t}@${ev}`);
       for (const [prop, v] of Object.entries(n.p || {})) {
         if (prop === 'tokens') seeBlocks(into, v);
+        else if (prop === 'marks' && P.props?.marks?.runtime) { into.add(`md ${n.t} marks`); v.forEach((m) => seeMark(into, m)); }
         else seeProp(into, vocab, n.t, prop, P.props?.[prop], v);
       }
     }

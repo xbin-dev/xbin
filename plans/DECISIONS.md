@@ -8636,3 +8636,15 @@ here: cut from the old end, never reword.
   Rejected: a copy of the conversation from before (it loses what was said since), deleting the summary (the trace names it), a confirmation (Summarise
   now reverses it), one ratio over the estimate (wrong where reasoning isn't counted), a boxed notice in the app (the heaviest thing on the screen for
   the quietest).
+- **D433 Highlighted words: the runtime finds them, a renderer paints them (2026-12-28).** The owner: "one tile I have has a usecase for rendering
+  highlighted text, seems not easy today" — its builder drew marked messages in a canvas. `highlights` on `text`, `markdown` and, since it draws the same
+  words, `message`; soft, so a tile uses it at once and an older app shows plain words.
+  - A highlight is given by its words. That is what a search and a model's quote have, it survives an edit of the text, and markdown has no other way: a
+    position in the source is none in what is shown. Plain text takes `start` and `end` too. Found once, in the runtime (`rt-highlights.js`), so the web
+    preview and the app can't differ; the wire has places (`marks`) and tokens (`mark`), never a pattern to look for.
+  - Blanks and capitals don't count and a match goes across bold, links and paragraphs: a quote is given back with other line ends than it was read with.
+  - A tone's tint is stronger than a badge's (24 % by day, 32 % by night), and the words on it always have the text colour, so a muted line's mark is
+    read as well. A link in one keeps its underline, not its blue, which held only on tints too faint to notice.
+  - A tap needs an `id` and a listener, and only then are the words underlined: what looks like a button is one.
+  Rejected: `==words==` in the markdown source (it changes what `a == b` means in every document there is), colours beyond the tones, finding the words
+  in the app (a second matcher to keep equal to the first).

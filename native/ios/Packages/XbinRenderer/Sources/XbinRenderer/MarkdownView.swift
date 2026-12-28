@@ -50,6 +50,35 @@ enum MarkdownText {
                 a[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = XbinColor.accentText
                 a[AttributeScopes.SwiftUIAttributes.UnderlineStyleAttribute.self] = .single
             }
+            if let mark = run.mark { highlight(&a, mark) }
+            out.append(a)
+        }
+        return out
+    }
+
+    /// Words as a highlighter leaves them (D433): in the text colour on the
+    /// tone's tint; one that answers a tap underlined, a link in one too.
+    static func highlight(_ a: inout AttributedString, _ mark: MarkLook) {
+        a[AttributeScopes.SwiftUIAttributes.BackgroundColorAttribute.self] = XbinColor.mark(mark.tone)
+        a[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = XbinColor.text
+        a[AttributeScopes.AccessibilityAttributes.TextCustomAttribute.self] = [mark.spoken]
+        if a[AttributeScopes.FoundationAttributes.LinkAttribute.self] == nil, let url = mark.url {
+            a[AttributeScopes.FoundationAttributes.LinkAttribute.self] = url
+            a[AttributeScopes.SwiftUIAttributes.UnderlineStyleAttribute.self] = Text.LineStyle(pattern: .solid, color: XbinColor.muted)
+        }
+    }
+
+    /// Plain text with its links and highlights.
+    static func plain(_ text: String, links: [TextLink], marks: [TextMark]) -> AttributedString {
+        var out = AttributedString()
+        for piece in TextMark.pieces(text, links: links, marks: marks) {
+            var a = AttributedString(piece.text)
+            if let url = piece.link.flatMap({ URL(string: $0) }) {
+                a[AttributeScopes.FoundationAttributes.LinkAttribute.self] = url
+                a[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = XbinColor.accentText
+                a[AttributeScopes.SwiftUIAttributes.UnderlineStyleAttribute.self] = .single
+            }
+            if let mark = piece.mark { highlight(&a, mark) }
             out.append(a)
         }
         return out
@@ -103,8 +132,8 @@ struct MarkdownBlockView: View {
                 .fixedSize(horizontal: false, vertical: true)
         case .list(let list):
             MarkdownListView(list: list)
-        case .code(let text, let language):
-            CodeBlock(text: text, language: language)
+        case .code(let text, let language, let marks):
+            CodeBlock(text: text, language: language, marks: marks)
         case .quote(let blocks):
             HStack(alignment: .top, spacing: 10) {
                 RoundedRectangle(cornerRadius: 1.5).fill(XbinColor.border).frame(width: 3)

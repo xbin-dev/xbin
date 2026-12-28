@@ -11,7 +11,8 @@ import XbinRendererModel
 /// type role and tone. Unless selectable, a long identifier in it wraps at
 /// characters instead of being hyphenated (``WrappingText``). Rev 2 (D419):
 /// `links` (``LinkedText``), and with a `selectionMenu` a text view
-/// (``WordsText``), whose menu the tile's items stand in.
+/// (``WordsText``), whose menu the tile's items stand in. Rev 3 (D433):
+/// `highlights`, which the runtime sends as `marks`.
 struct TextNodeView: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
@@ -24,12 +25,13 @@ struct TextNodeView: View {
         let lines = p.number("lines").map { Int(max(0, $0)) } ?? 0
         let mono = p.bool("mono") || role == .mono
         let menu = WordsMenu(node, cx), text = p.string("text") ?? "", links = p.bool("links"), tone = p.tone()
+        let marks = TextMark.list(p["marks"])
         if !menu.items.isEmpty {
-            WordsText(key: "\(p.string("style") ?? "") \(mono) \(links) \(p.string("tone") ?? "") \(text)", lines: lines, menu: menu) {
-                WordsBuilder.plain(text, font: $0.font(role, mono: p.bool("mono")), color: $0.color(tone), links: links, look: $0)
+            WordsText(key: "\(p.string("style") ?? "") \(mono) \(links) \(p.string("tone") ?? "") \(marks) \(text)", lines: lines, menu: menu) {
+                WordsBuilder.plain(text, font: $0.font(role, mono: p.bool("mono")), color: $0.color(tone), links: links, marks: marks, look: $0)
             }
-        } else if links {
-            LinkedText(text: text, link: menu.link)
+        } else if links || !marks.isEmpty {
+            LinkedText(text: text, links: links, marks: marks, link: menu.link)
                 .font(XbinFont.font(role))
                 .monospaced(p.bool("mono"))
                 .foregroundStyle(Quiet.tone(tone, muted: muted))
@@ -196,12 +198,15 @@ public struct CodeBlock: View {
     public var wrap: Bool
     public var language: String?
     public var onCopy: (@MainActor (String) -> Void)?
+    /// What of it is highlighted (D433).
+    public var marks: [TextMark]
     @State private var copied = false
 
-    public init(text: String, wrap: Bool = false, language: String? = nil, onCopy: (@MainActor (String) -> Void)? = nil) {
+    public init(text: String, wrap: Bool = false, language: String? = nil, marks: [TextMark] = [], onCopy: (@MainActor (String) -> Void)? = nil) {
         self.text = text
         self.wrap = wrap
         self.language = language
+        self.marks = marks
         self.onCopy = onCopy
     }
 
@@ -219,13 +224,13 @@ public struct CodeBlock: View {
             HStack(alignment: .top, spacing: 0) {
                 Group {
                     if wrap {
-                        Text(verbatim: text)
+                        words
                             .font(XbinFont.code)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(12)
                     } else {
                         ScrollView(.horizontal, showsIndicators: false) {
-                            Text(verbatim: text)
+                            words
                                 .font(XbinFont.code)
                                 .fixedSize(horizontal: true, vertical: false)
                                 .padding(12)
@@ -255,6 +260,8 @@ public struct CodeBlock: View {
         }
         .background(XbinColor.fill, in: RoundedRectangle.xbinPlate)
     }
+
+    private var words: Text { marks.isEmpty ? Text(verbatim: text) : Text(MarkdownText.plain(text, links: [], marks: marks)) }
 }
 
 /// `empty`: a `ContentUnavailableView`, compact inside a list or card.

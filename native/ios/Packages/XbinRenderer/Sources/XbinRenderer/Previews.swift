@@ -66,6 +66,7 @@ public struct XbinFixturePreview: View {
 #Preview("file-tree") { XbinFixturePreview("file-tree") }
 #Preview("files") { XbinFixturePreview("files") }
 #Preview("folded-actions") { XbinFixturePreview("folded-actions") }
+#Preview("highlights") { XbinFixturePreview("highlights") }
 #Preview("rows-index") { XbinFixturePreview("rows-index") }
 #Preview("rows-layout") { XbinFixturePreview("rows-layout") }
 #Preview("rows-live") { XbinFixturePreview("rows-live") }

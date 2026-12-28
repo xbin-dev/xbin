@@ -17,6 +17,7 @@ import { timeText, fillTime } from '/vendor/xb/kit-format.js';
 import { parseShortcut } from '/vendor/xb/controls-model.js';
 import { wireKeys } from '/vendor/xb/rt-lists.js';
 import { editParts, EDITS_MAX } from '/vendor/xb/rt-edits.js';
+import { textMarks, markTokens } from '/vendor/xb/rt-highlights.js';
 
 // A moment an app below a soft prop's revision can't format itself (tree.md
 // §8): the runtime writes the words into the prop that app does draw —
@@ -334,6 +335,15 @@ class Builder {
       const src = tag === 'markdown' ? props.source ?? '' : props.text;
       delete props.source;
       props.tokens = env.md.tokens(k, src, props.streaming === true, { tables: this.features.has('markdown.tables') });
+    }
+    if (props.highlights !== undefined && spec?.props.highlights) { // where they are, found once for every renderer (tree.md §11)
+      const { highlights } = props, o = { ids: events.includes('highlight') };
+      delete props.highlights;
+      if (highlights.some((h) => h.text === undefined && (props.tokens || h.start === undefined || h.end === undefined))) {
+        env.diag('warn', 'bad-value', `<${tag}> highlights: each wants the words as text${props.tokens ? '' : ', or start and end'} — one without marks nothing`, where);
+      }
+      if (props.tokens) props.tokens = markTokens(props.tokens, highlights, o);
+      else { const marks = textMarks(props.text, highlights, o); if (marks) props.marks = marks; }
     }
     if (tag === 'edits') { // the word diff, made once for every renderer (tree.md §18)
       const { before = '', after = '' } = props;

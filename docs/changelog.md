@@ -10,6 +10,16 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-28
+
+- **Highlighted words in the app** (D433). `text`, `markdown` and `message` take
+  `highlights`: words, or in plain text a stretch, marked as with a highlighter,
+  yellow or in a tone. Words are found as they are read, across bold, links and
+  paragraphs. With an `id` a tap on them reports `highlight`. For a search's
+  hits and noted passages, instead of a canvas. Soft: an older app draws the
+  words without marks
+  ([native-patterns.md](native-patterns.md#words-marked-as-with-a-highlighter)).
+
 ## 2026-12-27
 
 - **The workspace agent sees the pull requests open to your tiles** (D431). Its

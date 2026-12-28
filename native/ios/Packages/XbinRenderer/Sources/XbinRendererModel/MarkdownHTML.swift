@@ -42,7 +42,7 @@ extension Markdown {
                 return "<li>\(box)\(it.blocks.map(html).joined())</li>"
             }
             return "<\(tag)\(start)>\(items.joined())</\(tag)>"
-        case .code(let text, _):
+        case .code(let text, _, _):
             return "<pre><code>\(escape(text))</code></pre>"
         case .quote(let bs):
             return "<blockquote>\(bs.map(html).joined())</blockquote>"
@@ -75,7 +75,7 @@ extension Markdown {
                 guard isOpenable(href) else { return html(c) }
                 return "<a href=\"\(escape(href))\">\(html(c))</a>"
             case .lineBreak: return "<br>"
-            case .span(let c): return html(c)
+            case .mark(_, let c), .span(let c): return html(c)
             }
         }.joined()
     }

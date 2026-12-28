@@ -43,6 +43,8 @@ struct Words {
         var plain: String?
         var heading = false
         var links: [(words: String, url: URL)] = []
+        /// What of it is highlighted (D433), in reading order.
+        var marks: [(range: NSRange, words: String, look: MarkLook)] = []
     }
 
     /// A quote's bar beside lines, or a rule in place of one.
@@ -140,7 +142,7 @@ struct WordsLook: Equatable {
 @MainActor
 enum WordsBuilder {
     /// Plain text of a `text` node or a message; with `links`, its links are links.
-    static func plain(_ s: String, font: UIFont, color: UIColor, links: Bool, look: WordsLook) -> Words {
+    static func plain(_ s: String, font: UIFont, color: UIColor, links: Bool, marks: [TextMark] = [], look: WordsLook) -> Words {
         let out = NSMutableAttributedString(string: s, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: look.paragraph])
         var line = Words.Line(range: NSRange(location: 0, length: out.length), spoken: s)
         if links {
@@ -151,7 +153,22 @@ enum WordsBuilder {
                 line.links.append((out.attributedSubstring(from: r).string, url))
             }
         }
+        for m in marks where m.range.upperBound <= out.length {
+            let r = NSRange(location: m.range.lowerBound, length: m.range.count)
+            // (a link in it stays one, and answers the tap)
+            var free: [NSRange] = []
+            out.enumerateAttribute(.link, in: r) { v, part, _ in if v == nil { free.append(part) } }
+            out.addAttributes([.backgroundColor: XbinColor.uiShade(XbinPalette.mark(m.look.tone)), .foregroundColor: XbinColor.uiShade(XbinPalette.text)], range: r)
+            for part in free { out.addAttributes(tapped(m.look), range: part) }
+            line.marks.append((r, out.attributedSubstring(from: r).string, m.look))
+        }
         return Words(text: out, lines: [line], below: font.leading)
+    }
+
+    /// What a highlight that answers a tap has besides its tint.
+    private static func tapped(_ m: MarkLook) -> [NSAttributedString.Key: Any] {
+        guard let url = m.url else { return [:] }
+        return [.textItemTag: url.absoluteString, .underlineStyle: NSUnderlineStyle.single.rawValue, .underlineColor: XbinColor.uiShade(XbinPalette.muted)]
     }
 
     /// Lines of a document as one text. `joined`: how many of the first
@@ -207,11 +224,11 @@ enum WordsBuilder {
                 leading = 0
             case .heading(let level):
                 let f = Self.heading(level)
-                append(l.runs, to: out, style: f.style, bold: f.bold, code: f.style, color: level >= 6 ? look.color(quoted: true) : look.color(), look: look, links: &line.links)
+                append(l.runs, to: out, style: f.style, bold: f.bold, code: f.style, color: level >= 6 ? look.color(quoted: true) : look.color(), look: look, line: &line)
                 line.heading = true
                 leading = look.font(f.style, bold: f.bold).leading
             case .body:
-                append(l.runs, to: out, style: .body, bold: false, code: .subheadline, color: base, look: look, links: &line.links)
+                append(l.runs, to: out, style: .body, bold: false, code: .subheadline, color: base, look: look, line: &line)
                 leading = look.font(.body).leading
             }
             line.range.length = out.length - start
@@ -279,7 +296,7 @@ enum WordsBuilder {
     }
 
     private static func append(_ runs: [MarkdownRun], to out: NSMutableAttributedString, style: UIFont.TextStyle, bold: Bool, code: UIFont.TextStyle,
-                               color: UIColor, look: WordsLook, links: inout [(words: String, url: URL)]) {
+                               color: UIColor, look: WordsLook, line: inout Words.Line) {
         for run in runs {
             var a: [NSAttributedString.Key: Any] = [
                 .font: look.font(run.code ? code : style, bold: bold || run.strong, italic: run.emphasis, mono: run.code), .foregroundColor: color,
@@ -288,7 +305,13 @@ enum WordsBuilder {
             if run.code { a[.backgroundColor] = XbinColor.uiShade(XbinPalette.hover) }
             if let href = run.link, let url = URL(string: href) {
                 a[.link] = url
-                links.append((run.text, url))
+                line.links.append((run.text, url))
+            }
+            if let m = run.mark {
+                a[.backgroundColor] = XbinColor.uiShade(XbinPalette.mark(m.tone))
+                a[.foregroundColor] = XbinColor.uiShade(XbinPalette.text)
+                if a[.link] == nil { a.merge(tapped(m)) { _, new in new } }
+                line.marks.append((NSRange(location: out.length, length: run.text.utf16.count), run.text, m))
             }
             // a break inside of a paragraph is no end of it
             out.append(NSAttributedString(string: run.text.replacingOccurrences(of: "\n", with: "\u{2028}"), attributes: a))
@@ -505,6 +528,16 @@ final class WordsView: UITextView {
                 return true
             }
         }
+        // what a highlight means is said after the words, and one that answers a tap is an action
+        let meant = l.marks.compactMap { m in m.look.label.map { "\($0): \(m.words)" } }
+        if !meant.isEmpty { e.accessibilityHint = meant.joined(separator: ", ") }
+        actions += l.marks.compactMap { m in
+            guard let url = m.look.url else { return nil }
+            return UIAccessibilityCustomAction(name: m.look.label ?? m.words) { [weak self] _ in
+                self?.menu.link?(url)
+                return true
+            }
+        }
         let text = l.plain ?? l.spoken
         actions += menu.items.map { item in
             UIAccessibilityCustomAction(name: item.label) { [weak self] _ in
@@ -626,7 +659,14 @@ struct WordsText<Key: Equatable>: UIViewRepresentable {
         }
 
         func textView(_ v: UITextView, primaryActionFor item: UITextItem, defaultAction: UIAction) -> UIAction? {
-            guard case .link(let url) = item.content else { return nil }
+            let url: URL
+            switch item.content {
+            case .link(let u): url = u
+            case .tag(let t): // a highlight
+                guard let u = URL(string: t) else { return nil }
+                url = u
+            default: return nil
+            }
             return UIAction { _ in (v as? WordsView)?.menu.link?(url) }
         }
 
@@ -713,7 +753,7 @@ private struct FlowBlock: View {
 // MARK: - A message's words
 
 /// The words of a message's bubble: a tile's `links` and `selectionMenu`
-/// (message rev 4) where it gives them, else SwiftUI's own text, selectable
+/// (message rev 4) and `highlights` (rev 6) where it gives them, else SwiftUI's own text, selectable
 /// within a block. What the tile gave is read from its node (the message's
 /// id is its key): the app's own transcript has none.
 struct MessageWords: View {
@@ -733,7 +773,7 @@ struct MessageWords: View {
             return m
         }()
         let offers = selectable && !menu.items.isEmpty
-        let links = node?.props.bool("links") ?? false
+        let links = node?.props.bool("links") ?? false, marks = TextMark.list(node?.props["marks"])
         if let blocks = message.markdown {
             if offers && !message.streaming {
                 SelectableMarkdown(blocks: blocks, menu: menu)
@@ -744,9 +784,11 @@ struct MessageWords: View {
                     .modifier(SelectableIf(on: selectable))
             }
         } else if offers {
-            WordsText(key: "\(links)\(message.text)", menu: menu) { WordsBuilder.plain(message.text, font: $0.font(.body), color: $0.color(), links: links, look: $0) }
-        } else if links {
-            LinkedText(text: message.text, link: menu.link)
+            WordsText(key: "\(links)\(marks)\(message.text)", menu: menu) {
+                WordsBuilder.plain(message.text, font: $0.font(.body), color: $0.color(), links: links, marks: marks, look: $0)
+            }
+        } else if links || !marks.isEmpty {
+            LinkedText(text: message.text, links: links, marks: marks, link: menu.link)
                 .fixedSize(horizontal: false, vertical: true)
                 .modifier(SelectableIf(on: selectable))
         } else {
@@ -757,43 +799,21 @@ struct MessageWords: View {
     }
 }
 
-/// Plain text whose addresses and numbers are links (`links`): SwiftUI's
-/// Text; a tap goes the way a markdown link's does.
+/// Plain text whose addresses and numbers are links (`links`), and parts of
+/// it highlighted: SwiftUI's Text; a tap goes the way a markdown link's does.
 struct LinkedText: View {
     let text: String
+    var links = true
+    var marks: [TextMark] = []
     let link: (@MainActor (URL) -> Void)?
 
     var body: some View {
         let handler = link
-        Text(Self.attributed(text))
+        Text(MarkdownText.plain(text, links: links ? LinkMemo.shared.links(text) : [], marks: marks))
             .environment(\.openURL, OpenURLAction { url in
                 MainActor.assumeIsolated { handler?(url) }
                 return .handled
             })
-    }
-
-    @MainActor
-    static func attributed(_ text: String) -> AttributedString {
-        var out = AttributedString()
-        let units = Array(text.utf16)
-        var at = 0
-        func add(_ r: Range<Int>, _ url: URL?) {
-            guard !r.isEmpty else { return }
-            var a = AttributedString(String(decoding: units[r], as: UTF16.self))
-            if let url {
-                a[AttributeScopes.FoundationAttributes.LinkAttribute.self] = url
-                a[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = XbinColor.accentText
-                a[AttributeScopes.SwiftUIAttributes.UnderlineStyleAttribute.self] = .single
-            }
-            out.append(a)
-        }
-        for l in LinkMemo.shared.links(text) {
-            add(at..<l.range.lowerBound, nil)
-            add(l.range, URL(string: l.href))
-            at = l.range.upperBound
-        }
-        add(at..<units.count, nil)
-        return out
     }
 }
 #endif

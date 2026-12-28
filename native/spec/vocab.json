@@ -1482,7 +1482,7 @@
    }
   },
   "text": {
-   "rev": 2,
+   "rev": 3,
    "group": "content",
    "doc": "verbatim text (never parsed as markup)",
    "text": "text",
@@ -1533,6 +1533,54 @@
      "doc": "the tile's own items in the menu over selected text, before Copy (at most 4): \"Quote\", \"Make a task\". A choice reports `selection` with the words",
      "since": 2,
      "soft": true
+    },
+    "highlights": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "text": {
+        "type": "string",
+        "doc": "the words, marked wherever they stand as shown (in markdown without its signs, across bold, links and paragraphs); capitals and the kind of blanks between them don't count"
+       },
+       "exact": {
+        "type": "bool",
+        "doc": "capitals count"
+       },
+       "nth": {
+        "type": "number",
+        "doc": "only the nth place the words stand in, from 1"
+       },
+       "start": {
+        "type": "number",
+        "doc": "plain text: a stretch of it instead of words, with `end` (positions as `slice` counts them)"
+       },
+       "end": {
+        "type": "number"
+       },
+       "tone": {
+        "type": "string",
+        "token": "tone",
+        "doc": "default: a highlighter's yellow"
+       },
+       "id": {
+        "type": "string",
+        "doc": "with a `highlight` listener a tap on it reports this"
+       },
+       "label": {
+        "type": "string",
+        "doc": "what the mark means, read out with the words"
+       }
+      }
+     },
+     "doc": "parts of the text marked as with a highlighter: what a search found, a passage somebody noted. Where two overlap the later is on top; at most 1,000 places",
+     "since": 3,
+     "soft": true
+    },
+    "marks": {
+     "type": "array",
+     "runtime": true,
+     "doc": "native/spec/tree.md \"Highlights\""
     }
    },
    "events": {
@@ -1551,6 +1599,14 @@
      "doc": "an item of `selectionMenu` was chosen for the selected words (at most 20,000 characters)",
      "since": 2,
      "soft": true
+    },
+    "highlight": {
+     "payload": {
+      "id": "string"
+     },
+     "doc": "a tap on a highlight that has an `id`",
+     "since": 3,
+     "soft": true
     }
    },
    "children": {
@@ -1558,7 +1614,7 @@
    }
   },
   "markdown": {
-   "rev": 2,
+   "rev": 3,
    "group": "content",
    "doc": "markdown; the runtime lexes `source` into `tokens`",
    "props": {
@@ -1600,6 +1656,49 @@
      "doc": "the tile's own items in the menu over selected text, before Copy (at most 4): \"Quote\", \"Make a task\". A choice reports `selection` with the words",
      "since": 2,
      "soft": true
+    },
+    "highlights": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "text": {
+        "type": "string",
+        "doc": "the words, marked wherever they stand as shown (in markdown without its signs, across bold, links and paragraphs); capitals and the kind of blanks between them don't count"
+       },
+       "exact": {
+        "type": "bool",
+        "doc": "capitals count"
+       },
+       "nth": {
+        "type": "number",
+        "doc": "only the nth place the words stand in, from 1"
+       },
+       "start": {
+        "type": "number",
+        "doc": "plain text: a stretch of it instead of words, with `end` (positions as `slice` counts them)"
+       },
+       "end": {
+        "type": "number"
+       },
+       "tone": {
+        "type": "string",
+        "token": "tone",
+        "doc": "default: a highlighter's yellow"
+       },
+       "id": {
+        "type": "string",
+        "doc": "with a `highlight` listener a tap on it reports this"
+       },
+       "label": {
+        "type": "string",
+        "doc": "what the mark means, read out with the words"
+       }
+      }
+     },
+     "doc": "parts of the text marked as with a highlighter: what a search found, a passage somebody noted. Where two overlap the later is on top; at most 1,000 places",
+     "since": 3,
+     "soft": true
     }
    },
    "events": {
@@ -1615,6 +1714,14 @@
      },
      "doc": "an item of `selectionMenu` was chosen for the selected words (at most 20,000 characters)",
      "since": 2,
+     "soft": true
+    },
+    "highlight": {
+     "payload": {
+      "id": "string"
+     },
+     "doc": "a tap on a highlight that has an `id`",
+     "since": 3,
      "soft": true
     }
    },
@@ -3531,7 +3638,7 @@
    }
   },
   "message": {
-   "rev": 5,
+   "rev": 6,
    "group": "chat",
    "props": {
     "role": {
@@ -3709,6 +3816,54 @@
      "since": 4,
      "soft": true
     },
+    "highlights": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "text": {
+        "type": "string",
+        "doc": "the words, marked wherever they stand as shown (in markdown without its signs, across bold, links and paragraphs); capitals and the kind of blanks between them don't count"
+       },
+       "exact": {
+        "type": "bool",
+        "doc": "capitals count"
+       },
+       "nth": {
+        "type": "number",
+        "doc": "only the nth place the words stand in, from 1"
+       },
+       "start": {
+        "type": "number",
+        "doc": "plain text: a stretch of it instead of words, with `end` (positions as `slice` counts them)"
+       },
+       "end": {
+        "type": "number"
+       },
+       "tone": {
+        "type": "string",
+        "token": "tone",
+        "doc": "default: a highlighter's yellow"
+       },
+       "id": {
+        "type": "string",
+        "doc": "with a `highlight` listener a tap on it reports this"
+       },
+       "label": {
+        "type": "string",
+        "doc": "what the mark means, read out with the words"
+       }
+      }
+     },
+     "doc": "parts of the text marked as with a highlighter: what a search found, a passage somebody noted. Where two overlap the later is on top; at most 1,000 places",
+     "since": 6,
+     "soft": true
+    },
+    "marks": {
+     "type": "array",
+     "runtime": true,
+     "doc": "native/spec/tree.md \"Highlights\""
+    },
     "meta": {
      "type": "string",
      "doc": "a quiet word in the line under it, before the glyphs of `actions menu=\"foot\"`: how long the answer took",
@@ -3758,6 +3913,14 @@
      },
      "doc": "an item of `selectionMenu` was chosen for the selected words (at most 20,000 characters)",
      "since": 4,
+     "soft": true
+    },
+    "highlight": {
+     "payload": {
+      "id": "string"
+     },
+     "doc": "a tap on a highlight that has an `id`",
+     "since": 6,
      "soft": true
     }
    },
