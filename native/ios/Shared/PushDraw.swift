@@ -53,6 +53,13 @@ enum PushDraw {
         }
     }
 
+    /// The badge as it is now, for a notification that waited on its picture:
+    /// one drawn after it may have gone before it, with a later count.
+    static func freshen(_ content: UNMutableNotificationContent, group: String?) {
+        guard content.badge != nil else { return }
+        content.badge = NSNumber(value: AgentBadge.total(AgentNoticeStore.counts(group: group)))
+    }
+
     /// The category a tile's own buttons need (D423), for a payload that
     /// carries some: registered (NoticeCategories) before the notification
     /// is delivered under it; until then it is `xbin.tile`'s, without them.

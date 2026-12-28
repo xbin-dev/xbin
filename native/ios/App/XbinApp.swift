@@ -122,6 +122,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 // its picture (D438), and what is recorded of both
                 let id = PushReceipt.drawnPrefix + notification.request.identifier
                 let (png, found) = await NoticePictures.find(opened.payload, address: opened.address)
+                PushDraw.freshen(content, group: AppInfo.sharedKeychainGroup)
                 let (dressed, person) = await NoticePictures.dress(content, opened.payload, app: ws, png: png)
                 var drawn = found
                 drawn.person = person

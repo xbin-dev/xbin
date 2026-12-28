@@ -55,6 +55,7 @@ final class NotificationService: UNNotificationServiceExtension {
             async let picture = NoticePictures.find(p, address: opened.address)
             if let category, await NoticeCategories.registered(category, symbol: { XbinIcons.symbols[$0] }) { delivery.use(category: category.identifier) }
             let (png, found) = await picture
+            delivery.freshen(group: Self.keychainGroup)
             var drawn = found
             let (dressed, person) = await NoticePictures.dress(delivery.base, p, app: opened.appWorkspace, png: png)
             drawn.person = person
@@ -85,6 +86,8 @@ final class NotificationService: UNNotificationServiceExtension {
         var base: UNNotificationContent {
             lock.withLock { (content.copy() as? UNNotificationContent) ?? content }
         }
+
+        func freshen(group: String?) { lock.withLock { PushDraw.freshen(content, group: group) } }
 
         func use(category: String) { lock.withLock { content.categoryIdentifier = category } }
 

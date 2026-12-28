@@ -367,6 +367,7 @@ struct InboxView: View {
                 refused = [:]
                 for w in listed { await w.refreshSessions(); await w.agent.refresh(); await InboxNotifications.shared.sweep(w) }
             }
+            .environment(\.defaultMinListRowHeight, 28) // (a part's heading stands over its rows)
             .concreteBackground()
             .navigationTitle(approvals == nil ? "Needs you" : "Approvals")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }

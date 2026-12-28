@@ -36,7 +36,7 @@ struct InboxNotificationsSection: View {
             }
             ForEach(parts) { part in
                 InboxPartHead(part: part, dismissAll: part.sort == .finished && part.rows.count > 1 ? { Task { await inbox.dismiss(part.rows.map(\.id)) } } : nil)
-                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 2, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 0, trailing: 16))
                     .listRowSeparator(.hidden, edges: .bottom)
                 ForEach(part.rows) { r in
                     VStack(alignment: .leading, spacing: 4) {
@@ -67,6 +67,7 @@ struct InboxNotificationsSection: View {
                     Spacer(minLength: 4)
                     Text("30 days").font(.caption).foregroundStyle(XbinColor.muted)
                 }
+                .frame(minHeight: 32)
             }
             .accessibilityIdentifier("inbox-history:\(workspace.id)")
         } header: {
@@ -110,11 +111,10 @@ private struct InboxPartHead: View {
     }
 }
 
-/// One notification: the picture of what it is from; the level's glyph and the
-/// title; a line of the body; where it is from; the collapsed count and the
-/// age — each its own element. A row that waits for the person wears the
-/// needs-you mark (D313). In History: how it ended, in place of the glyph's
-/// line.
+/// One notification: the picture of what it is from; its title; a line of the
+/// body; where it is from; at the end the level's glyph, the age and the
+/// collapsed count — each its own element. A row that waits for the person
+/// wears the needs-you mark (D313). In History: how it ended, no glyph.
 struct InboxRowView: View {
     let row: InboxRow
     let workspace: WorkspaceModel
@@ -124,13 +124,10 @@ struct InboxRowView: View {
         HStack(alignment: .top, spacing: 10) {
             InboxPicture(row: row, workspace: workspace)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    if !history { InboxLevelGlyph(row: row) }
-                    Text(verbatim: row.title.isEmpty ? "Notification" : row.title)
-                        .font(.callout.weight(row.isNew ? .semibold : .regular))
-                        .foregroundStyle(row.isUnread || history ? XbinColor.text : XbinColor.muted)
-                        .lineLimit(2).multilineTextAlignment(.leading)
-                }
+                Text(verbatim: row.title.isEmpty ? "Notification" : row.title)
+                    .font(.callout.weight(row.isNew ? .semibold : .regular))
+                    .foregroundStyle(row.isUnread || history ? XbinColor.text : XbinColor.muted)
+                    .lineLimit(2).multilineTextAlignment(.leading)
                 if history {
                     let did = InboxActsLook(row).did
                     FactsRow((did.isEmpty ? [] : [did]) + InboxWords.ended(row, device: workspace.record.deviceId ?? "", noun: AppInfo.device))
@@ -144,7 +141,10 @@ struct InboxRowView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 3) {
-                Text(verbatim: InboxWords.ago(row.updated)).font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted)
+                HStack(spacing: 3) {
+                    if !history { InboxLevelGlyph(row: row) }
+                    Text(verbatim: InboxWords.ago(row.updated)).font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted)
+                }
                 if row.count > 1 {
                     Text(verbatim: "\(row.count)").font(.caption2.weight(.semibold)).monospacedDigit()
                         .padding(.horizontal, 5).padding(.vertical, 1)
@@ -154,8 +154,11 @@ struct InboxRowView: View {
                 }
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 4)
+        // (the mark's tint a little wider than the row, so its picture stands in line with the others')
+        .padding(.horizontal, 8)
         .liveMark(row.needs && row.isLive && !history ? .needs : nil)
+        .padding(.horizontal, -8)
         .accessibilityElement(children: .combine)
         .accessibilityValue(Text(verbatim: history ? InboxWords.state(row.state) : InboxWords.spoken(row)))
     }

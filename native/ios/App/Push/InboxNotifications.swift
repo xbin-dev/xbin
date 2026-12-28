@@ -197,9 +197,8 @@ final class InboxNotifications {
     #if DEBUG
     /// The UI tests' reading of the phone (`-XbinInboxProbe YES`): each
     /// delivered notification as `title|thread|level|nid`, one a line, then
-    /// `picture=<title>|<attachments>|<subtitle>` of each that has a picture
-    /// at its end or a person's name, and `badge=<the count the app sets>`. A
-    /// simulator's Springboard doesn't say a notification's thread or
+    /// `drawn=<title>|<pictures at its end>|<subtitle>` of each, and
+    /// `badge=<the count the app sets>`. A simulator's Springboard doesn't say a notification's thread or
     /// interruption level.
     func probe() async -> String {
         let notes: [String] = await withCheckedContinuation { (c: CheckedContinuation<[String], Never>) in
@@ -214,7 +213,7 @@ final class InboxNotifications {
                     default: level = "active"
                     }
                     let line = "\(ct.title)|\(ct.threadIdentifier)|\(level)|\(ct.userInfo["nid"] as? String ?? "")"
-                    return ct.attachments.isEmpty ? line : line + "\npicture=\(ct.title)|\(ct.attachments.count)|\(ct.subtitle)"
+                    return line + "\ndrawn=\(ct.title)|\(ct.attachments.count)|\(ct.subtitle)"
                 })
             }
         }

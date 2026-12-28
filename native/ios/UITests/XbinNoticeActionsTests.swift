@@ -17,7 +17,7 @@ import XCTest
 ///   tile's status and the same buttons; the row stays as it was.
 /// - test03: the app's inbox: the row's buttons — Archive (the row isn't
 ///   opened by it), a reply in place, a failure under the row, a slow tile's
-///   working mark, one that opens.
+///   working mark, one that opens (which ends nothing).
 final class XbinNoticeActionsTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -179,7 +179,7 @@ final class XbinNoticeActionsTests: XCTestCase {
         e.expect(e.act(fourth, "thread"), 30, "the new row, by the event")
         e.act(fourth, "thread").tap()
         e.expect(e.containing("at #thread=8"), 60, "the tile, at the thread")
-        await e.eventually("read, as opened", timeout: 20) { try await e.server.inboxRow(fourth)?["state"] as? String == "read" }
+        await e.eventually("opened, and standing", timeout: 20) { (try await e.server.inboxRow(fourth)?["opened"] as? Int ?? 0) > 0 }
         let opened = try await e.server.buttonsHeard().filter { $0.url.hasPrefix("/messages/8") }
         XCTAssertTrue(opened.isEmpty, "it called nothing: \(opened)")
     }
