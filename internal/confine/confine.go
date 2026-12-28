@@ -349,6 +349,7 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 			Unprivileged: true, // no capabilities, the syscall block-list: nothing to un-mask with
 			FileCaps:     c.FSCaps,
 			TmpfsBytes:   c.TmpfsBytes,
+			NoCore:       true, // a tool that crashes ends at once, its memory in no file of the host's
 			// a root the run throws away: no FUSE server per run (the tool
 			// works in its binds; nothing is installed into the root)
 			KernelRoot: os.Getenv("XBIN_CONFINE_ROOT") != "fuse", // (the operator's way back: docs/config.md)
