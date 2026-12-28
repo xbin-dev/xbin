@@ -1117,3 +1117,34 @@ func writable(binds []sandbox.Bind) []string {
 	}
 	return out
 }
+
+// leafCgroup records the leaves a session is put in.
+type leafCgroup struct{ calls []string }
+
+func (c *leafCgroup) Add(name string, _ int) { c.calls = append(c.calls, "one") }
+func (c *leafCgroup) AddTimes(name string, _, times int) {
+	c.calls = append(c.calls, fmt.Sprintf("times %d", times))
+}
+func (c *leafCgroup) AddMem(name string, _ int, memMax int64) { c.calls = append(c.calls, "vm") }
+func (c *leafCgroup) Remove(string)                           {}
+
+// A member's session has the memory cap of as many tiles as it is on, four
+// at most; an admin's has none, as ever.
+func TestSeveralMemoryCap(t *testing.T) {
+	m := NewManager(t.TempDir(), nil)
+	for n, want := range map[int]string{1: "one", 2: "times 2", 4: "times 4", 9: "times 4"} {
+		c := &leafCgroup{}
+		m.Cgroup = c
+		o := openOpts{restricted: true}
+		for i := range n - 1 {
+			o.others = append(o.others, otherTile{tile: fmt.Sprint("apps/", i)})
+		}
+		m.startLeaf(o, "s", &os.Process{Pid: 1})
+		if !reflect.DeepEqual(c.calls, []string{want}) {
+			t.Errorf("%d tiles: %v, want %s", n, c.calls, want)
+		}
+		if o.restricted = false; m.startLeaf(o, "s", &os.Process{Pid: 1}) != "" {
+			t.Errorf("%d tiles: an unrestricted session got a leaf", n)
+		}
+	}
+}
