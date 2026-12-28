@@ -46,7 +46,7 @@ struct TileHoldBar: View {
             .liveMark(working ? .work : nil)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text(verbatim: "\(TileHoldWords.label), \(TileHoldWords.files(h.changed))"))
-            .accessibilityHint(Text(verbatim: TileHoldWords.explanation(h)))
+            .accessibilityHint(Text(verbatim: TileHoldWords.explanation(h, more: model.more)))
             .accessibilityIdentifier("tile-hold")
         }
     }

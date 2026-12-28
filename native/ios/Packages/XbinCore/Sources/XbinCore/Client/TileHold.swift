@@ -59,6 +59,41 @@ public struct TileHold: Sendable, Equatable {
     public static func path(_ tile: String) -> String { "/api/xbin/tile-build?tile=" + URLComponent.encode(tile) }
 }
 
+/// Where one of a session's tiles stands, in the list of them: what a mark
+/// and a word say.
+public enum TileStanding: Sendable, Equatable {
+    /// Its new version is on its way.
+    case building
+    /// The last build or start failed: the first line of why. The version before it goes on.
+    case failed(String)
+    /// Another coding agent works on it as well: its saves wait for that one too.
+    case shared
+    /// Files saved and not live yet: they wait for the turn's end.
+    case waiting
+    case live
+
+    /// `failed`: the last failure the workspace said since a build that went
+    /// well (nil: none). `working`: this session is at work, one of the ones
+    /// that hold it.
+    public init(building: Bool, failed: String?, hold: TileHold?, working: Bool) {
+        if building || hold?.building == true { self = .building; return }
+        if let hold, hold.held, hold.sessions > (working ? 1 : 0) { self = .shared; return }
+        if let hold, hold.held, hold.changed > 0 { self = .waiting; return }
+        if let failed { self = .failed(TileHoldWords.firstLine(failed)); return }
+        self = .live
+    }
+
+    public var word: String {
+        switch self {
+        case .building: return "building"
+        case .failed: return "failed"
+        case .shared: return "another agent works on it"
+        case .waiting: return "not live yet"
+        case .live: return "live"
+        }
+    }
+}
+
 /// What `POST /tile-build` answered: the build's result (200 whether it
 /// built or not).
 public struct TileBuildResult: Sendable, Equatable {
@@ -105,9 +140,11 @@ public enum TileHoldWords {
     public static func files(_ n: Int) -> String { n == 1 ? "1 file" : "\(n) files" }
 
     /// What the chip says in full (its accessibility hint, the web's tooltip).
-    public static func explanation(_ h: TileHold) -> String {
+    /// `more`: the other tiles of the one session at work on it.
+    public static func explanation(_ h: TileHold, more: Int = 0) -> String {
         let who = h.sessions > 1 ? "\(h.sessions) coding agents work" : "a coding agent works"
-        return "\(who.prefix(1).uppercased() + who.dropFirst()) on this tile: saves wait for the end of the turn to reload and rebuild it (\(files(h.changed)) changed). Reload now builds and reloads it at once."
+        let here = more > 0 && h.sessions <= 1 ? "this tile and \(more) more" : "this tile"
+        return "\(who.prefix(1).uppercased() + who.dropFirst()) on \(here): saves wait for the end of the turn to reload and rebuild it (\(files(h.changed)) changed). Reload now builds and reloads it at once."
     }
 
     /// A refusal of `POST /tile-build`: xbind's words, else the status.

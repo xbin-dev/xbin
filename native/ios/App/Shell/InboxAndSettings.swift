@@ -317,7 +317,7 @@ struct InboxView: View {
                                     } label: {
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(verbatim: s.title)
-                                            FactsRow([TileInfo.humanize(s.cwd), s.waitingFor, s.startedByAgent ? "started by your agent" : ""])
+                                            FactsRow([s.on.several ? w.name(of: s.on) : TileInfo.humanize(s.cwd), s.waitingFor, s.startedByAgent ? "started by your agent" : ""])
                                                 .font(.caption).foregroundStyle(.secondary)
                                         }
                                     }

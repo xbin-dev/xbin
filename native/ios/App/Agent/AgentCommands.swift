@@ -160,8 +160,8 @@ extension AgentScreenModel {
     }
 
     /// /clear: a new session of the same coding agent in this one's place
-    /// — as the launcher starts one, on the same kind of sandbox, with this
-    /// one's model and (one that asks) mode — and this one ends; its
+    /// — as the launcher starts one, on this one's tiles and the same kind of
+    /// sandbox, with this one's model and (one that asks) mode — and this one ends; its
     /// transcript is kept in History (a prompted one: xbind keeps no
     /// empty session), where a coding agent that can reopen it continues it. This one
     /// ends first, so a person at their session limit can still start over
@@ -176,13 +176,14 @@ extension AgentScreenModel {
         let model = st.options.first { $0.type == "select" && ($0.category == "model" || $0.id == "model") }?.currentValue
         let mode = st.currentMode.flatMap { m in st.availableModes(provider: self.provider).first { $0.id == m && !$0.explicit }?.id }
         let vm = workspace.sessions.first { $0.id == old }?.vm == true
-        let req = CreateAgentSession(cwd: cwd, provider: provider.isEmpty ? (providerID ?? "") : provider, mode: mode, model: model,
+        let req = CreateAgentSession(cwd: cwd, tiles: on.wire, provider: provider.isEmpty ? (providerID ?? "") : provider, mode: mode, model: model,
                                      vm: vm ? true : nil)
         stop() // the old session's end is not this screen's news any more
         try? await client.end(old)
         do {
             let info = try await startInPlace(of: old, cwd: cwd, req)
             providerID = req.provider
+            several = info.tiles
             homeIsFresh = info.homeIsFresh
             startedSignedOut = info.waitsForSignin
             signInCommand = nil

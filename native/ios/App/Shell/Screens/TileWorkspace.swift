@@ -52,6 +52,13 @@ enum SessionsWords {
     static let needsYou = "needs you"
 }
 
+/// A session whose tab is in another tile's sessions screen.
+struct TermSurface {
+    let tile: String
+    let session: String
+    var surface: Surface { .sessions(tile: tile, show: .session(session)) }
+}
+
 /// What the sessions screen shows under its tab strip.
 enum SessionsPane: Equatable {
     case launcher
@@ -99,6 +106,10 @@ final class TileWorkspaceModel: SessionTabHost {
     private(set) var lastTab: String?
     /// "Diagnose context" asked from a tab's or a recent session's menu (D355).
     var diagnose: TraceOpen?
+    /// The tiles added to this one: every start here has them too.
+    let more: TilePickModel
+    /// The home question, before a start on several tiles.
+    let home = TilesHomeModel()
 
     @ObservationIgnored private var links: [String: SessionTabLink] = [:]
     /// A new shell's options, until its tab learns its session.
@@ -117,6 +128,7 @@ final class TileWorkspaceModel: SessionTabHost {
         prs = ProposalsModel(workspace: workspace, tile: tile)
         hold = TileHoldModel(tile: tile, workspace: workspace)
         jobs = AgentJobsModel(workspace: workspace, tile: tile)
+        more = TilePickModel(workspace: workspace, first: tile)
         tabs.sync(workspace.sessions, cwd: tile)
         apply(focus)
     }
@@ -137,22 +149,25 @@ final class TileWorkspaceModel: SessionTabHost {
         if case .tab(let k) = pane, tabs.tab(k)?.kind == .agent { await link(k).untilOpened() }
         // what may start here, the rest with why not, the default marked (D229, D342)
         async let p: [AgentProvider] = (try? await workspace.agents.providers(cwd: tile, all: true)) ?? []
-        async let h: [HistoryEntry] = (try? await workspace.agents.history(cwd: tile)) ?? []
+        async let h: [HistoryEntry] = (try? await workspace.agents.history(cwd: tile, several: true)) ?? []
         async let e: TermEnvState? = loadEnv()
         async let v: Bool = loadVMPref()
         async let d: Void = deploy.load()
         async let r: Void = prs.load()
         async let sp: AgentStartPrefs? = workspace.agents.prefs()
         async let hl: Void = hold.load()
+        async let mt: Void = more.load()
         (providers, history, env, vmPref, _, _) = await (p, h, e, v, d, r)
         startPrefs = await sp
         await hl
+        await mt
     }
 
-    /// The offer again (a change in Settings → Coding agents, D340): the
-    /// providers, with what the person hid, and their preferences.
+    /// The offer again (a change in Settings → Coding agents, D340, or in
+    /// the tiles: each has to allow it): the providers, with what the person
+    /// hid, and their preferences.
     func reloadOffer() async {
-        async let p: [AgentProvider]? = try? await workspace.agents.providers(cwd: tile, all: true)
+        async let p: [AgentProvider]? = try? await workspace.agents.providers(cwd: tile, tiles: on.wire, all: true)
         async let sp: AgentStartPrefs? = workspace.agents.prefs()
         if let list = await p { providers = list }
         startPrefs = await sp
@@ -185,13 +200,13 @@ final class TileWorkspaceModel: SessionTabHost {
     /// A listing of the caller's sessions arrived (the `term` events keep
     /// the workspace's directory live).
     func sync() {
-        let live = Set(workspace.sessions.filter { $0.cwd == tile }.map(\.id))
+        let live = Set(workspace.sessions.filter { $0.on.has(tile) }.map(\.id))
         let gone = !listed.subtracting(live).isEmpty
         listed = live
         tabs.sync(workspace.sessions, cwd: tile)
         if case .tab(let k) = pane, tabs.tab(k) == nil { pane = tabs.tabs.first.map { .tab($0.key) } ?? .launcher }
         // A session that ended here or elsewhere: an agent's is history now.
-        if gone { Task { history = (try? await workspace.agents.history(cwd: tile)) ?? history } }
+        if gone { Task { history = (try? await workspace.agents.history(cwd: tile, several: true)) ?? history } }
     }
 
     private func apply(_ f: SessionsFocus) {
@@ -209,7 +224,8 @@ final class TileWorkspaceModel: SessionTabHost {
             pane = .tool(.scheduled)
         case .session(let id):
             let row = workspace.sessions.first { $0.id == id }
-            guard row == nil || row?.cwd == tile else { return }
+            // (one of another tile that has this one too: its row is on the launcher)
+            if let row, row.cwd != tile { if row.on.has(tile) { pane = .launcher }; return }
             select(tabs.open(session: id, kind: row?.kind == .agent ? .agent : .shell, provider: row?.provider ?? "",
                              name: row?.name ?? ""))
         }
@@ -305,6 +321,9 @@ final class TileWorkspaceModel: SessionTabHost {
 
     var wantVM: Bool { TileLauncher.wantVM(pref: vmPref, status: env?.vm) }
 
+    /// What a start here is on: this tile and the ones added.
+    var on: SessionTiles { more.pick.tiles }
+
     /// The coding agents the person hid (D340): left out of the launcher's
     /// boxes, named on its line to Settings.
     var hiddenNames: [String] { AgentOffer.hiddenNames(providers) }
@@ -312,11 +331,11 @@ final class TileWorkspaceModel: SessionTabHost {
     var launcher: TileLauncher {
         // what the launcher offers: the ones the person didn't hide, their default first
         // (the row xbind marks default first, D342; the ones that can't start here said with xbind's reason)
-        TileLauncher(tile: tile, providers: AgentOffer.offered(providers, savedDefault: startPrefs?.harness ?? "").map { ($0.id, $0.name) },
+        TileLauncher(tile: tile, others: on.others, providers: AgentOffer.offered(providers, savedDefault: startPrefs?.harness ?? "").map { ($0.id, $0.name) },
                      // (a scheduled job's runs are listed under their job, not here: D346)
-                     history: history.filter { ($0.cwd.isEmpty || $0.cwd == tile) && $0.job.isEmpty }.map {
+                     history: history.filter { ($0.cwd.isEmpty || SessionTiles($0.cwd, $0.tiles).has(tile)) && $0.job.isEmpty }.map {
                          TileLauncher.Past(id: $0.id, provider: $0.provider, name: $0.name, preview: $0.preview, turns: $0.turns,
-                                           ended: $0.ended, loadable: $0.loadable, parent: $0.parent)
+                                           ended: $0.ended, loadable: $0.loadable, parent: $0.parent, on: SessionTiles($0.cwd, $0.tiles))
                      },
                      vmStatus: env?.vm, vmPref: vmPref, target: deploy.launcherInfo?.subtitle ?? "",
                      notOffered: AgentOffer.notOffered(providers).map(AgentOffer.notOfferedLine),
@@ -324,31 +343,50 @@ final class TileWorkspaceModel: SessionTabHost {
     }
 
     /// Bash: a tab whose terminal opens the session.
-    func startShell() {
+    func startShell() async {
+        let on = on
+        guard !starting, await home.settle(workspace, on) else { return }
         let key = tabs.newShell(vm: wantVM)
-        newShells[key] = TermNewSession(cwd: tile, vm: wantVM)
+        newShells[key] = TermNewSession(cwd: tile, vm: wantVM, tiles: on.wire ?? [])
         select(key)
+        started()
     }
 
-    /// An agent (or a past session resumed): created first, as the web's
-    /// launcher eager-creates it, so its pickers load before the first prompt.
-    func startAgent(provider: String, resume: String? = nil) async {
+    /// An agent: created first, as the web's launcher eager-creates it, so
+    /// its pickers load before the first prompt. `resume`: a past session,
+    /// opened on the tiles it had, whatever is added here; one that started
+    /// in another tile has its tab there, where `elsewhere` shows it.
+    func startAgent(provider: String, resume: TileLauncher.Recent? = nil, elsewhere: (TermSurface) -> Void = { _ in }) async {
+        let on = resume.map { $0.on.first.isEmpty ? SessionTiles(tile) : $0.on } ?? on
         guard !starting else { return }
         starting = true
         problem = nil
         defer { starting = false }
+        guard await home.settle(workspace, on) else { return }
         do {
-            // the person's saved mode, model and settings for it (D229; never on a resume, never a bypass mode)
-            let req = providers.first { $0.id == provider }.map { AgentOffer.create(cwd: tile, provider: $0, prefs: startPrefs, vm: wantVM ? true : nil, resume: resume) }
-                ?? CreateAgentSession(cwd: tile, provider: provider, vm: wantVM ? true : nil, resume: resume)
+            // the person's saved mode, model and settings for it (D229; never on a resume, never a bypass mode);
+            // (a resume names no tiles: xbind takes the ones the session had, and says which are gone)
+            let tiles = resume == nil ? on.wire : nil
+            let req = providers.first { $0.id == provider }.map {
+                AgentOffer.create(cwd: on.first, tiles: tiles, provider: $0, prefs: startPrefs, vm: wantVM ? true : nil, resume: resume?.id)
+            } ?? CreateAgentSession(cwd: on.first, tiles: tiles, provider: provider, vm: wantVM ? true : nil, resume: resume?.id)
             let info = try await workspace.agents.create(req)
-            select(tabs.open(session: info.id, kind: .agent, provider: provider))
             Task { await workspace.refreshSessions() }
+            if !info.cwd.isEmpty, info.cwd != tile { return elsewhere(TermSurface(tile: info.cwd, session: info.id)) }
+            select(tabs.open(session: info.id, kind: .agent, provider: provider))
+            if resume == nil { started() }
         } catch let e as AgentAPIError {
             problem = e.description
         } catch {
             problem = workspace.describe(error)
         }
+    }
+
+    /// A start went with the tiles added here: the next is this tile's own again ("Last time" has them).
+    private func started() {
+        guard on.several else { return }
+        for t in more.pick.picked { more.pick.drop(t) }
+        Task { await reloadOffer(); await more.load() }
     }
 
     /// A running session without a tab here (closed on this screen).
@@ -672,13 +710,23 @@ private struct SessionStrip: View {
 /// has deployments, live reload's banner and what a new session calls.
 private struct SessionLauncherView: View {
     let model: TileWorkspaceModel
+    @State private var adding = false
+    @Environment(WorkspaceNav.self) private var nav
 
     var body: some View {
         let l = model.launcher
+        let go: (TermSurface) -> Void = { model.workspace.open($0.surface, in: nav) }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text(verbatim: l.heading).font(.footnote.monospaced()).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .center)
+                VStack(spacing: 8) {
+                    // beside it where both fit, else under it
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { heading(l); addTiles }
+                        VStack(spacing: 6) { heading(l); addTiles }
+                    }
+                    if model.on.several { PickedTilesView(model: model.more) { adding = true } }
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
                 if let b = model.deploy.launcherInfo?.banner {
                     DeployBannerView(banner: b, model: model.deploy)
                 }
@@ -695,7 +743,7 @@ private struct SessionLauncherView: View {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                     ForEach(l.boxes) { box in
                         Button {
-                            if box.kind == .shell { model.startShell() } else { Task { await model.startAgent(provider: box.provider) } }
+                            Task { if box.kind == .shell { await model.startShell() } else { await model.startAgent(provider: box.provider) } }
                         } label: {
                             // A box is a card with its part tab: green the
                             // terminal, magenta an agent (product-ui 3, 10).
@@ -743,10 +791,13 @@ private struct SessionLauncherView: View {
                 if !model.running.isEmpty {
                     section("Running here") {
                         ForEach(model.running) { e in
-                            Button { model.reopen(e) } label: {
+                            Button {
+                                if e.cwd == model.tile { model.reopen(e) } else { go(TermSurface(tile: e.cwd, session: e.id)) }
+                            } label: {
                                 row(title: e.title, facts: e.statusFacts, symbol: XbinGlyphs.symbol(e.kind == .shell ? "terminal" : "agent"))
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("launcher-running:\(e.id)")
                         }
                     }
                 }
@@ -758,7 +809,7 @@ private struct SessionLauncherView: View {
                                 if r.sub { Text(verbatim: "↳").foregroundStyle(XbinColor.muted).accessibilityHidden(true) }
                                 row(title: r.title, facts: r.facts, symbol: "clock.arrow.circlepath")
                                 if r.resumable {
-                                    Button("Resume") { Task { await model.startAgent(provider: r.provider, resume: r.id) } }
+                                    Button("Resume") { Task { await model.startAgent(provider: r.provider, resume: r, elsewhere: go) } }
                                         .buttonStyle(.bordered).tint(XbinColor.accent).controlSize(.small)
                                         .buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius))
                                         .disabled(model.starting)
@@ -782,6 +833,26 @@ private struct SessionLauncherView: View {
         }
         .overlay { if model.starting { ProgressView().controlSize(.large) } }
         .onChange(of: model.workspace.codingAgentsChanged) { _, _ in Task { await model.reloadOffer() } }
+        .sheet(isPresented: $adding, onDismiss: { model.more.pick.search = "" }) { AddTilesSheet(model: model.more) }
+        .sheet(isPresented: Binding(get: { model.home.asking }, set: { model.home.asking = $0 })) { TilesHomeSheet(model: model.home) }
+        // each tile has a say in what may start
+        .onChange(of: model.on) { _, _ in if !adding { Task { await model.reloadOffer() } } }
+        .onChange(of: adding) { _, up in if !up { Task { await model.reloadOffer() } } }
+    }
+
+    private func heading(_ l: TileLauncher) -> some View {
+        Text(verbatim: l.heading).font(.footnote.monospaced()).foregroundStyle(.secondary)
+            .accessibilityIdentifier("launcher-heading")
+    }
+
+    private var addTiles: some View {
+        Button { adding = true } label: {
+            Label("Add tiles", systemImage: "plus").font(.footnote.weight(.semibold)).foregroundStyle(XbinColor.accentText)
+                .padding(.vertical, 4).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityIdentifier("launcher-add-tiles")
     }
 
     private func section<C: View>(_ title: String, @ViewBuilder content: () -> C) -> some View {

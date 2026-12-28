@@ -141,6 +141,9 @@ public struct ChangeSet: Sendable, Hashable, Identifiable {
     public var added: Int { files.reduce(0) { $0 + ($1.added ?? 0) } }
     public var removed: Int { files.reduce(0) { $0 + ($1.removed ?? 0) } }
 
+    /// The session's tiles they are of, where it has several.
+    public var tiles: Set<String> { Set(files.map(\.tile).filter { !$0.isEmpty }) }
+
     /// "3 files" (or "1 file").
     public var count: String { files.count == 1 ? "1 file" : "\(files.count) files" }
 }

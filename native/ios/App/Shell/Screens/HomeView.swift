@@ -268,7 +268,7 @@ struct ScreenRow: View {
     @Environment(WorkspaceNav.self) private var nav
 
     var body: some View {
-        let waiting = screen.tiles.filter { (workspace.tileSessions[$0]?.needsYou ?? 0) > 0 }.count
+        let waiting = TermDirectory.waiting(on: screen.tiles, workspace.sessions) // (a session on several of them once)
         Button { nav.openScreen(screen.id) } label: {
             HStack(spacing: 8) {
                 Label {
@@ -556,7 +556,7 @@ struct TileMenu: View {
             Section {
                 ForEach(sessions) { s in
                     Button {
-                        pick(.sessions(tile: tile.path, show: .session(s.id)))
+                        pick(.sessions(tile: s.cwd, show: .session(s.id))) // (its tab is in its first tile's screen)
                     } label: {
                         Text(verbatim: s.title)
                         Text(verbatim: s.statusLine)

@@ -5,7 +5,7 @@ import XbinTerm
 
 /// What a coding agent is doing on a tile, said on the tile's screen (D301,
 /// the web's frame-agent-note.js): one tile's note — the person's own
-/// agent sessions there (`GET /term/sessions?cwd=<tile>&compact=1`),
+/// agent sessions there (`GET /term/sessions?cwd=<tile>&several=1&compact=1`),
 /// patched by the `term` `status` events, listed again on the directory's
 /// other ops and, for the last line, on a status and every few seconds
 /// while one works and the strip is on screen. The rule and its
@@ -96,7 +96,7 @@ final class TileAgentNoteModel {
     /// A `term` event of this tile: a status patches its session in place
     /// (and asks for its last line); any other op lists again.
     func handle(_ t: TermEvent) {
-        guard attached, t.component == tile else { return }
+        guard attached, t.isOn(tile) else { return }
         guard t.op == .status else { refresh(); return }
         let s = TileAgentNote.Summary(status: t.status, pending: t.pending, questions: t.questions, needsSignin: t.needsSignin, turn: t.turn)
         if store.status(t.id, s, at: Date()) { refresh() }

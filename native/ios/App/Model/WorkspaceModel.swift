@@ -38,6 +38,8 @@ final class WorkspaceModel: Identifiable {
     /// Tiles whose backend is being built or is starting now (D196): the
     /// card says so until build-ok or build-error.
     var building: [String: AppEvent.BuildPhase] = [:]
+    /// What the last build or start of a tile failed with, since one went well.
+    var buildFailed: [String: String] = [:]
     /// The person's light/dark choice in this workspace (the shell's
     /// Settings → Theme, D185): the windows showing it follow it, or the
     /// phone's appearance when it is `.system`.
@@ -425,8 +427,9 @@ final class WorkspaceModel: Identifiable {
             switch ev {
             case .tileStatus(let tile, let level, let message, let transient):
                 self?.statuses.apply(tile: tile, level: level, message: message, transient: transient)
-            case .build(let tile, let phase, _):
+            case .build(let tile, let phase, let text):
                 self?.building[tile] = phase == .start || phase == .starting ? phase : nil
+                if phase == .error { self?.buildFailed[tile] = text } else if phase == .ok { self?.buildFailed[tile] = nil }
             case .prefs(let component, let key, let writer):
                 // The person chose another theme (the web shell's settings):
                 // the windows showing this workspace follow.
@@ -503,7 +506,7 @@ final class WorkspaceModel: Identifiable {
     /// Needs-you inbox follows it live), anything else re-lists.
     func apply(_ t: TermEvent) {
         agent.sessionsChanged() // a tile agent's card in the agent's conversation follows it
-        agentNotes[t.component]?.handle(t) // the tile's agent note, while a strip shows it (D301)
+        for tile in Set([t.component] + t.tiles) { agentNotes[tile]?.handle(t) } // each tile's agent note, while a strip shows it (D301)
         // (a summary says whether the session waits for its person's sign-in, D267: the inbox, the badges and the
         // workspace agent's card follow it)
         guard t.op == .status,

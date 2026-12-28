@@ -30,6 +30,13 @@ struct TerminalScreen: View {
 
     @State private var controller: TerminalController?
     @State private var showSessions = false
+    /// Its tiles' list, the picker of more, and more that wait for the person's yes.
+    @State private var showTiles = false
+    @State private var adding: TilePickModel?
+    @State private var added: TilePick?
+    @State private var home = TilesHomeModel()
+    /// One sheet leaves before the next comes.
+    @State private var after: (@MainActor () -> Void)?
     @State private var showKeyboardSettings = false
     @State private var fullScreen = false
     @Environment(\.scenePhase) private var scenePhase
@@ -39,6 +46,8 @@ struct TerminalScreen: View {
     @Environment(\.panelActive) private var panelActive
     /// Hosted as a tab (D132): nil for a screen of its own.
     @Environment(\.sessionTab) private var tab
+    /// This window's navigation (nil in a sheet of another screen's).
+    @Environment(WorkspaceNav.self) private var nav: WorkspaceNav?
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -47,6 +56,16 @@ struct TerminalScreen: View {
                 TerminalArea(controller: c)
                     .ignoresSafeArea(.container, edges: fullScreen ? .all : [])
                 status(c)
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            // its tiles' icons, where it has several
+            if let c = controller, c.on.several, !fullScreen {
+                SessionTilesButton(workspace: workspace, on: c.on) { showTiles = true }
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(XbinColor.surface)
+                    .overlay(alignment: .bottom) { Rectangle().fill(XbinColor.border).frame(height: 1) }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -58,7 +77,8 @@ struct TerminalScreen: View {
                 }
             }
         }
-        .modifier(SessionTitle(title: controller?.title.isEmpty == false ? controller!.title : "Terminal — \(TileInfo.humanize(cwd))"))
+        .modifier(SessionTitle(title: controller?.title.isEmpty == false ? controller!.title
+                : "Terminal — \((controller?.on).flatMap { $0.several ? workspace.name(of: $0) : nil } ?? TileInfo.humanize(cwd))"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(fullScreen ? .hidden : .visible, for: .navigationBar)
         .statusBarHidden(fullScreen)
@@ -76,6 +96,9 @@ struct TerminalScreen: View {
                         Button("Keyboard", systemImage: "keyboard") { showKeyboardSettings = true }
                         if tab != nil {
                             Button("Network and VM…", systemImage: "network") { showSessions = true }
+                        }
+                        if controller?.info != nil {
+                            Button("Add tiles", systemImage: "plus.square.on.square") { addTiles() }
                         }
                     } label: {
                         Image(systemName: "ellipsis")
@@ -136,6 +159,26 @@ struct TerminalScreen: View {
         .sheet(isPresented: $showSessions) {
             if let c = controller { TermSessionsSheet(controller: c, embedded: tab != nil) }
         }
+        .sheet(isPresented: $showTiles, onDismiss: follow) {
+            if let c = controller {
+                SessionTilesSheet(workspace: workspace, on: c.on, add: { after = { addTiles() } }) { t in
+                    after = { if let nav { workspace.open(.tile(t), in: nav) } }
+                }
+            }
+        }
+        .sheet(item: $adding, onDismiss: follow) { p in AddTilesSheet(model: p) { after = { added = p.pick } } }
+        .sheet(isPresented: Binding(get: { home.asking }, set: { home.asking = $0 })) { TilesHomeSheet(model: home) }
+        .confirmationDialog("Restart on \(added?.tiles.countWords ?? "")?", isPresented: Binding(get: { added != nil }, set: { if !$0 { added = nil } }), titleVisibility: .visible) {
+            Button("Restart the session") {
+                if let p = added, let c = controller {
+                    Task {
+                        guard await home.settle(workspace, p.tiles) else { return }
+                        await c.restart(with: TermNewSession(cwd: c.cwd, net: c.info?.net, vm: c.info?.vm ?? false, tiles: p.tiles.all))
+                    }
+                }
+                added = nil
+            }
+        } message: { Text("The tiles are fixed when a session starts: this one ends and a new one opens.") }
         .sheet(isPresented: $showKeyboardSettings) {
             NavigationStack {
                 TerminalKeyboardSettingsView()
@@ -153,6 +196,17 @@ struct TerminalScreen: View {
             Text(verbatim: controller?.pendingLink?.absoluteString ?? "")
         }
         // ⌘K/⌘T/⌘⇧[ ]/⌘F/⌘G: handled by the terminal view itself (hardware keys).
+    }
+
+    private func addTiles() {
+        guard let c = controller else { return }
+        adding = TilePickModel(workspace: workspace, first: c.on.first, has: c.on.others)
+    }
+
+    private func follow() {
+        let then = after
+        after = nil
+        then?()
     }
 
     @ViewBuilder private func status(_ c: TerminalController) -> some View {
@@ -329,7 +383,7 @@ struct TermSessionsSheet: View {
             .confirmationDialog("Restart on \(confirmNet?.label ?? "")?", isPresented: Binding(get: { confirmNet != nil }, set: { if !$0 { confirmNet = nil } }), titleVisibility: .visible) {
                 Button("Restart the session") {
                     if let n = confirmNet, let info = controller.info {
-                        Task { await controller.restart(with: TermNewSession(cwd: controller.cwd, net: n.id, vm: info.vm)) }
+                        Task { await controller.restart(with: controller.options(net: n.id, vm: info.vm)) }
                     }
                     confirmNet = nil
                 }
@@ -337,7 +391,7 @@ struct TermSessionsSheet: View {
             .confirmationDialog("Restart \(controller.info?.vm == true ? "without" : "in") a VM?", isPresented: $confirmVM, titleVisibility: .visible) {
                 Button("Restart the session") {
                     if let info = controller.info {
-                        Task { await controller.restart(with: TermNewSession(cwd: controller.cwd, net: info.net, vm: !info.vm)) }
+                        Task { await controller.restart(with: controller.options(net: info.net, vm: !info.vm)) }
                     }
                 }
             } message: { Text("The sandbox is fixed when a session starts: this one ends and a new one opens.") }

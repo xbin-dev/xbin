@@ -42,7 +42,8 @@ struct TileAgentStrip: View {
                 let name = note.name(shown.session.provider)
                 TileAgentStripRow(shown: shown, name: name, tileName: tile.title, open: {
                     note.opened(shown.session.id)
-                    workspace.open(.agent(cwd: tile.path, session: shown.session.id), in: nav)
+                    let first = shown.session.on.first // (its screen is its first tile's)
+                    workspace.open(.agent(cwd: first.isEmpty ? tile.path : first, session: shown.session.id), in: nav)
                 }, dismiss: {
                     note.dismiss(shown.session.id)
                 })
@@ -67,7 +68,7 @@ struct TileAgentStrip: View {
         // web's live region): the name and the words.
         .onChange(of: shown.map { "\($0.session.id) \($0.state.rawValue)" }, initial: true) { _, now in
             guard now != nil, visible, let shown else { return }
-            TileAgentStripRow.announce("\(note.name(shown.session.provider)) \(shown.state.words.word)")
+            TileAgentStripRow.announce("\(note.name(shown.session.provider)) \(shown.words.word)")
         }
     }
 }
@@ -87,7 +88,7 @@ struct TileAgentStripRow: View {
 
     var body: some View {
         let state = shown.state
-        let words = state.words
+        let words = shown.words
         Group {
             if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 6) {

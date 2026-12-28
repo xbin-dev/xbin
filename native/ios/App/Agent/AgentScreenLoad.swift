@@ -25,6 +25,7 @@ extension AgentScreenModel {
         } else if let id = sessionID {
             if let row = workspace.sessions.first(where: { $0.id == id }) {
                 cwd = row.cwd
+                several = row.tiles
                 providerID = row.provider
             }
             attach(id)
@@ -37,6 +38,7 @@ extension AgentScreenModel {
             async let offer = client.providers(cwd: cwd, all: true)
             if let s = await row {
                 cwd = s.cwd
+                several = s.tiles
                 providerID = s.provider
                 homeIsFresh = s.homeIsFresh
                 startedSignedOut = s.waitsForSignin
@@ -120,6 +122,7 @@ extension AgentScreenModel {
     private func namePast() async {
         guard let meta = await feed?.meta else { return }
         cwd = cwd ?? meta.cwd
+        several = meta.tiles
         providerID = meta.provider
     }
 
@@ -149,6 +152,7 @@ extension AgentScreenModel {
                 ?? CreateAgentSession(cwd: cwd, provider: provider, resume: resume)
             let info = try await client.create(req)
             providerID = provider
+            several = info.tiles
             homeIsFresh = info.homeIsFresh
             // What the workspace agent's view suggested goes with the person
             // to the session they just started — into its composer, still
@@ -195,6 +199,7 @@ extension AgentScreenModel {
     private func attach(_ f: AgentSessionFeed) {
         stop()
         media.reset()
+        tiles.reset()
         awaited = nil
         feed = f
         feedEnded = f.past
@@ -218,8 +223,10 @@ extension AgentScreenModel {
                 guard let self else { return }
                 self.rows.apply(w, ended: self.feedEnded) // touches only the rows (and facts) that changed
                 self.media.take(w.items)
+                self.tiles.take(w.items)
                 if f.past { continue }
                 self.signinSwitch.follow(busy: w.state.isBusy, ended: self.rows.ended) // a switch that waits for the turn's end
+                self.tiles.follow(busy: w.state.isBusy, ended: self.rows.ended) // …or tiles that do
                 if self.rows.ended { self.saidSeen(ended: id) } // /clear's "Starting…" goes with a start that died
                 let login = w.state.signIn(provider: self.provider, lastError: nil)
                 if self.signInCommand != login { self.signInCommand = login }
@@ -240,6 +247,7 @@ extension AgentScreenModel {
                     self.rows.apply(self.rows.window, ended: true)
                     self.saidSeen(ended: id)
                     self.signinSwitch.follow(busy: false, ended: true)
+                    self.tiles.follow(busy: false, ended: true)
                 case .connecting: break
                 }
             }

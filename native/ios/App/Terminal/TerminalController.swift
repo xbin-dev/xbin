@@ -26,6 +26,8 @@ final class TerminalController: NSObject {
     /// Closed by `detach()` (the screen went away), not by the user or an end.
     @ObservationIgnored private var detached = false
     @ObservationIgnored private let initialInput: [UInt8]?
+    /// The tiles the session was asked for, `cwd`'s among them, when it has several.
+    private var asked: [String] = []
 
     var phase: TermSession.Phase = .idle
     /// A new session xbind refused at a limit on open sessions (D320): its
@@ -111,6 +113,15 @@ final class TerminalController: NSObject {
 
     // MARK: Sessions
 
+    /// The tiles the session is on: as the directory lists it, else as it was asked for.
+    var on: SessionTiles {
+        if let id = info?.id, let e = workspace.sessions.first(where: { $0.id == id }) { return e.on }
+        return SessionTiles(cwd, asked)
+    }
+
+    /// A new session like this one, with other settings: its tiles stay.
+    func options(net: String? = nil, vm: Bool = false) -> TermNewSession { TermNewSession(cwd: cwd, net: net, vm: vm, tiles: on.wire ?? []) }
+
     /// Opens (or reattaches to) a session on this tile.
     func start(session id: String? = nil, options: TermNewSession? = nil) async {
         session?.close()
@@ -122,7 +133,8 @@ final class TerminalController: NSObject {
             phase = .failed(.unauthorized)
             return
         }
-        let opts = options ?? TermNewSession(cwd: cwd)
+        if let options { asked = options.tiles } else if let id, let e = workspace.sessions.first(where: { $0.id == id }) { asked = e.tiles }
+        let opts = options ?? TermNewSession(cwd: cwd, tiles: asked)
         let target: TermTarget = id.map { .reattach(id: $0) } ?? .new(opts)
         let transport = workspace.transport
         let s = TermSession(target: target, fresh: opts, initialInput: id == nil ? initialInput : nil, emulator: self,
@@ -157,6 +169,7 @@ final class TerminalController: NSObject {
     /// A new session with other options (network scope, VM): the old one is
     /// ended first, as the web does after asking.
     func restart(with options: TermNewSession) async {
+        asked = options.tiles
         if let id = info?.id { _ = try? await workspace.auth.send(APIRequest("DELETE", TermPaths.kill(session: id))) }
         session?.restart(options)
     }
@@ -329,6 +342,14 @@ extension TerminalController: TermSessionDelegate {
         if case .live = phase { resignedForThisSocket = false }
         // a new session's handshake refused (a socket never opened for it): a limit on open sessions says why in
         // words xbind gives on asking (bx-terminal's #refusedStart) — said instead of a bare refusal
+        if case .failed(let f) = phase, case .new(let o) = s.target, SessionTiles(o.cwd, o.tiles).several, f != .unauthorized {
+            // one of its tiles may be why, and which one a socket can't say either: the list tiles are picked from does
+            Task { [weak self] in
+                guard let self, let r = try? await self.workspace.auth.send(APIRequest("GET", TilePickList.path(o.cwd))), r.isSuccess,
+                      let no = TilePickList.decode(r.body)?.rows.first(where: { !$0.can && o.tiles.contains($0.tile) }), case .failed = self.phase else { return }
+                self.refusal = "\(no.tile): \(no.why)"
+            }
+        }
         if case .failed(let f) = phase, case .new = s.target, Self.mayBeLimit(f) {
             let path = SessionLimitWords.path(tile: cwd)
             Task { [weak self] in

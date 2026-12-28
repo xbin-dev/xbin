@@ -43,12 +43,14 @@ enum ReviewPrefs {
 struct ChangesCard: View {
     let set: ChangeSet
     let title: String
+    /// In how many of the session's tiles.
+    var tiles = 0
     let isOpen: Binding<Bool>
     let onOpen: @MainActor (Int?) -> Void
 
     var body: some View {
         let chips = set.added + set.removed > 0 ? [ChatChip(text: "+\(set.added) −\(set.removed)")] : []
-        ToolCardView(card: ChatToolCard(id: set.id, title: "\(title) \(set.count)", icon: "file", family: "edit", chips: chips),
+        ToolCardView(card: ChatToolCard(id: set.id, title: "\(title) \(set.count)" + (tiles > 1 ? " in \(tiles) tiles" : ""), icon: "file", family: "edit", chips: chips),
                      isOpen: isOpen, hasContent: !set.files.isEmpty) {
             ChangedFilesList(set: set, onOpen: onOpen)
         }
@@ -67,7 +69,7 @@ struct ChangedFilesList: View {
             ForEach(Array(set.files.prefix(limit).enumerated()), id: \.offset) { i, f in
                 Button { onOpen(i) } label: { ChangedFileRow(file: f).contentShape(Rectangle()) }
                     .buttonStyle(.plain)
-                    .accessibilityIdentifier("review-file:\(f.path)")
+                    .accessibilityIdentifier("review-file:\(f.id)")
             }
             if set.files.count > limit {
                 Button("All \(set.files.count) files") { onOpen(nil) }
@@ -91,13 +93,17 @@ struct ChangedFileRow: View {
                 .font(.caption.weight(.bold).monospaced())
                 .foregroundStyle(Self.letterColor(file.letter))
                 .frame(width: 16)
+            if !twoLines { TileTag(tile: file.tile).fixedSize() }
             if twoLines {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: file.name).font(.callout.monospaced()).foregroundStyle(XbinColor.text)
                         .lineLimit(1).truncationMode(.middle)
-                    if !file.folder.isEmpty {
-                        Text(verbatim: file.folder).font(.caption).foregroundStyle(XbinColor.muted)
-                            .lineLimit(1).truncationMode(.head)
+                    if !file.folder.isEmpty || !file.tile.isEmpty {
+                        HStack(spacing: 6) {
+                            TileTag(tile: file.tile)
+                            Text(verbatim: file.folder).font(.caption).foregroundStyle(XbinColor.muted)
+                                .lineLimit(1).truncationMode(.head)
+                        }
                     }
                 }
             } else {
@@ -182,7 +188,7 @@ struct ChangedFilesScreen: View {
                 ForEach(Array(set.files.enumerated()), id: \.offset) { i, f in
                     Button { onOpen(i) } label: { ChangedFileRow(file: f, twoLines: true).contentShape(Rectangle()) }
                         .buttonStyle(.plain)
-                        .accessibilityIdentifier("review-list:\(f.path)")
+                        .accessibilityIdentifier("review-list:\(f.id)")
                 }
             } footer: {
                 if set.added + set.removed > 0 { ReviewCounts(added: set.added, removed: set.removed) }
@@ -210,6 +216,7 @@ struct FileReviewScreen: View {
                 Text(verbatim: file.letter)
                     .font(.caption.weight(.bold).monospaced())
                     .foregroundStyle(ChangedFileRow.letterColor(file.letter))
+                TileTag(tile: file.tile)
                 Text(verbatim: file.oldPath.map { "\($0) → \(file.path)" } ?? file.path)
                     .font(.caption.monospaced())
                     .foregroundStyle(XbinColor.muted)
@@ -223,7 +230,7 @@ struct FileReviewScreen: View {
             .background(XbinColor.surface2)
             Divider()
             FileDiffPage(set: set, file: file, source: source, wrap: wrap)
-                .id(file.path) // a page (and its load) per file
+                .id(file.id) // a page (and its load) per file
         }
         .background(XbinColor.surface)
         .onChange(of: wrap) { _, on in ReviewPrefs.wrap = on }

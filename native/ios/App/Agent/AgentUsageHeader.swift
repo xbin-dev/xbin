@@ -1,6 +1,7 @@
 import SwiftUI
 import XbinCore
 import XbinRenderer
+import XbinTerm
 
 /// The agent screen's plan line (D360): the plan, then the meter that binds
 /// (label, bar, amount, reset) — or "Plan limit reached" and when it resets,
@@ -27,6 +28,9 @@ struct AgentUsageHeader: View {
     /// where xbind answered the session's menu, even when this header has
     /// nothing to say.
     var signin: AgentSigninSwitchModel? = nil
+    /// The session's tiles: their icons lead the row, where it has several.
+    var tiles = SessionTiles("")
+    var openTiles: @MainActor () -> Void = {}
     @State private var key: String?
     /// The row's live count when the key was learnt: shown once said after
     /// that (or in the route's answer) — never a row kept from before.
@@ -44,8 +48,9 @@ struct AgentUsageHeader: View {
         let h = AgentUsageWords.header(shown, now: usage.now)
         let anchored = signin?.menu != nil
         VStack(spacing: 0) {
-            if h != nil || anchored {
+            if h != nil || anchored || tiles.several {
                 AgentChipFlow(spacing: 10) {
+                    if tiles.several { SessionTilesButton(workspace: workspace, on: tiles, open: openTiles) }
                     if anchored, let signin { AgentSwitchAnchor(model: signin) }
                     if let h, !h.plan.isEmpty {
                         Text(verbatim: h.plan).font(.caption.weight(.semibold)).accessibilityIdentifier("agent-usage-plan")

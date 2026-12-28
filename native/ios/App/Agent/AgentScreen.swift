@@ -4,6 +4,7 @@ import UIKit
 import XbinAgent
 import XbinCore
 import XbinRenderer
+import XbinTerm
 
 /// One ACP agent session (plans/native.md §13): XbinAgent keeps it current
 /// (the tail page, follow, catch-up, older pages, the D77 card rules); this
@@ -16,6 +17,16 @@ final class AgentScreenModel {
     /// The tile it works on. A link to a session names none, and the first
     /// words may be there before it is known: a picture's file is named from it.
     var cwd: String? { didSet { if cwd != oldValue, rows.loaded { media.take(rows.window.items) } } }
+    /// All its tiles, `cwd`'s among them, when it has several (`on`: AgentTiles.swift).
+    var several: [String] = [] {
+        didSet {
+            guard several != oldValue, rows.loaded else { return }
+            media.take(rows.window.items)
+            tiles.take(rows.window.items)
+        }
+    }
+    /// The list of them, Add tiles, what each got.
+    let tiles = AgentTilesModel()
     var sessionID: String?
     /// A past session shown read-only (its transcript from history, D345:
     /// a sub-agent that ended): nothing to follow, no composer.
@@ -141,6 +152,7 @@ final class AgentScreenModel {
         }
         signinSwitch.screen = self
         media.screen = self
+        tiles.screen = self
     }
 
     var client: AgentClient { workspace.agents }
@@ -406,13 +418,17 @@ final class AgentScreenModel {
     /// "home" or "connector" (D267's card, D361's switch) — and follows the
     /// session that takes its place. False: a restart is already on its way.
     @discardableResult
-    func restart(signin: String) async throws -> Bool {
+    func restart(signin: String) async throws -> Bool { try await restart(RestartOptions(signin: signin)) }
+
+    @discardableResult
+    func restart(_ options: RestartOptions) async throws -> Bool {
         guard let id = sessionID, !restarting else { return false }
         restarting = true
         defer { restarting = false }
-        let r = try await client.restart(id, RestartOptions(signin: signin))
+        let r = try await client.restart(id, options)
         sessionID = r.session.id
         if !r.session.cwd.isEmpty { cwd = r.session.cwd }
+        several = r.session.tiles
         homeIsFresh = r.session.homeIsFresh
         startedSignedOut = r.session.waitsForSignin
         attach(r.session.id)
@@ -478,7 +494,8 @@ struct AgentScreen: View {
                 ProgressView()
             }
         }
-        .modifier(SessionTitle(title: model?.state?.title ?? cwd.map { TileInfo.humanize($0) } ?? "Agent"))
+        .modifier(SessionTitle(title: model?.state?.title ?? (model?.on).flatMap { $0.several ? workspace.name(of: $0) : nil }
+                ?? cwd.map { TileInfo.humanize($0) } ?? "Agent"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(fullScreen ? .hidden : .visible, for: .navigationBar)
         .task {
@@ -491,6 +508,7 @@ struct AgentScreen: View {
         }
         .onDisappear {
             model?.signinSwitch.leave() // a switch that waited for the turn's end goes with the screen (D361)
+            model?.tiles.leave()
             model?.stop()
         }
         .onChange(of: scenePhase) { _, p in
@@ -512,9 +530,16 @@ struct AgentScreen: View {
             }
             // the plan and the meter that binds, the person's own (D360)
             // with the sign-in line's switch at its leading edge (D361)
+            // its tiles' icons, where it has several
             if m.historyID == nil {
-                AgentUsageHeader(workspace: workspace, session: m.opened ? m.sessionID : nil, sends: { m.sends }, signin: m.signinSwitch)
+                AgentUsageHeader(workspace: workspace, session: m.opened ? m.sessionID : nil, sends: { m.sends }, signin: m.signinSwitch, tiles: m.on,
+                                 openTiles: { m.tiles.open = true })
+                AgentTilesLines(model: m.tiles)
                 if m.opened { AgentSwitchLines(model: m.signinSwitch, key: "\(m.sessionID ?? "")|\(m.providerID ?? "")") }
+            }
+            if m.historyID != nil, m.on.several {
+                SessionTilesButton(workspace: workspace, on: m.on) { m.tiles.open = true }
+                    .padding(.horizontal, 10).padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).background(XbinColor.surface)
             }
             // Agent output sits on the panel, a person's turns on the inset
             // panel (product-ui 8).
@@ -557,6 +582,7 @@ struct AgentScreen: View {
                             if let c = m.cwd { workspace.open(.terminal(cwd: c, session: nil), in: nav) }
                         }
                     }
+                    if m.canAddTiles { Button("Add tiles", systemImage: "plus.square.on.square") { m.tiles.startAdding() } }
                     RecentMediaMenuItem(media: m.media)
                     if let o = diagnoseOpen(m) { DiagnoseMenuItem { diagnose = o } }
                     Button("End session", systemImage: "stop.circle", role: .destructive) { Task { await m.end() } }
@@ -570,6 +596,7 @@ struct AgentScreen: View {
                                    media: (tab == nil || panelActive) && m.historyID != nil && m.media.counts.all > 0 ? m.media : nil))
         .modifier(AgentMediaPopups(model: m))
         .modifier(AgentFlowSheets(model: m))
+        .modifier(AgentTilesSheets(model: m))
         .diagnoseCover($diagnose, workspace: workspace)
         .environment(\.agentWhy, whyAction(m))
         .overlay(alignment: .topTrailing) {
@@ -586,7 +613,9 @@ struct AgentScreen: View {
         .fullScreenCover(isPresented: $signingIn) {
             if let c = m.cwd, let login = m.signInCommand {
                 NavigationStack {
-                    TerminalScreen(workspace: workspace, cwd: c, initialInput: login.command + "\n")
+                    // (on the session's tiles: they decide whose home the login is written to)
+                    TerminalScreen(workspace: workspace, cwd: c, initialInput: login.command + "\n",
+                                   newSession: m.on.several ? TermNewSession(cwd: c, tiles: m.on.all) : nil)
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { signingIn = false } } }
                 }
             }
@@ -799,8 +828,11 @@ struct AgentItemView: View {
                     AgentPermGroupCard(model: model, lines: group, agentName: model.rows.agentName ?? model.provider?.name ?? "the agent")
                 }
             } else {
-                ApprovalView(approval: AgentChat.approval(p)) { id, feedback in
-                    Task { await model.choose(p, optionID: id, feedback: feedback) }
+                VStack(alignment: .leading, spacing: 4) {
+                    TileTag(tile: TileFile.tile(of: p.request.toolCall, tiles: model.on.wire ?? []))
+                    ApprovalView(approval: AgentChat.approval(p)) { id, feedback in
+                        Task { await model.choose(p, optionID: id, feedback: feedback) }
+                    }
                 }
             }
         case .question(let q):
@@ -810,7 +842,7 @@ struct AgentItemView: View {
         case .changes(let c):
             // folded to its counts, open to its files; a file's diff opens in the review (D210)
             let set = ChangeSet(turn: c)
-            ChangesCard(set: set, title: "This turn changed", isOpen: isOpen) { model.openReview(set, at: $0) }
+            ChangesCard(set: set, title: "This turn changed", tiles: set.tiles.count, isOpen: isOpen) { model.openReview(set, at: $0) }
         case .turnEnd(let d):
             StepView(step: AgentChat.divider(d))
         case .gap(let g):
