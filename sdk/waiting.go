@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -73,9 +74,11 @@ type Waiting struct {
 // NotifyWaiting: the call then answers an error after a few seconds, and
 // sends the list once the lock is free.
 //
-// It goes on when ctx is cancelled (a handler's is, when its page closes): a
-// list that isn't sent stands until the next call. Call it from the backend;
-// a person's partition says what waits for its person.
+// It goes on when ctx is cancelled (a handler's is, when its page closes),
+// and a list that xbind couldn't take, or not all of (too much at once, a
+// restart), is said again by itself, the function called anew: the error is
+// for your log. Call it from the backend; a person's partition says what
+// waits for its person.
 //
 // A thing that couldn't be told costs the others nothing: the error is then
 // a *WaitingError which names each, and why. An xbind before this call tells
@@ -101,20 +104,26 @@ type waitingList struct {
 	mu    sync.Mutex
 	next  *waitingCall // waits for its turn
 	since time.Time    // when the function now running was called (zero: none is)
+	again *time.Timer  // the call of its own after one that xbind didn't take
 }
 
 type waitingCall struct {
 	ctx   context.Context
 	build func(context.Context) ([]Waiting, error)
+	tries int // calls of the list's own before it, since the tile's last
 	done  chan struct{}
 	err   error // once done
 }
 
 // How long a call waits: for the function that builds the list, before it
-// says that it may be stuck; for all of it. And how long one may take.
+// says that it may be stuck; for all of it. And how long one may take. And
+// when a list that wasn't taken whole is said again: at first, and at the
+// most, twice as long after each time.
 var (
-	waitingPatience = 5 * time.Second
-	waitingLimit    = time.Minute
+	waitingPatience  = 5 * time.Second
+	waitingLimit     = time.Minute
+	waitingAgain     = 5 * time.Second
+	waitingAgainMost = 10 * time.Minute
 )
 
 // call is a call that builds later than now: the one that waits for its turn
@@ -122,19 +131,54 @@ var (
 func (l *waitingList) call(ctx context.Context, build func(context.Context) ([]Waiting, error)) *waitingCall {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return l.callLocked(ctx, build, 0)
+}
+
+func (l *waitingList) callLocked(ctx context.Context, build func(context.Context) ([]Waiting, error), tries int) *waitingCall {
+	if l.again != nil { // this one says it
+		l.again.Stop()
+		l.again = nil
+	}
 	if l.next == nil {
 		l.next = &waitingCall{done: make(chan struct{})}
 		go l.run(l.next)
 	}
-	l.next.ctx, l.next.build = ctx, build
+	l.next.ctx, l.next.build, l.next.tries = ctx, build, tries
 	return l.next
+}
+
+// later has the list said again by itself after a call that xbind didn't
+// take, or not all of: too much at once, or xbind wasn't there (it restarts).
+// What is done would stand before people until the tile's next call, which
+// may be tomorrow's. least: xbind's own word on when. A call of the tile's
+// comes in its place.
+func (l *waitingList) later(c *waitingCall, least time.Duration) {
+	in := waitingAgain
+	for i := 0; i < c.tries && in < waitingAgainMost; i++ {
+		in *= 2
+	}
+	in = max(min(in, waitingAgainMost), least)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.next != nil {
+		return // one builds later than this did already
+	}
+	var t *time.Timer
+	t = time.AfterFunc(in, func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.again == t { // (else a call came as it went off)
+			l.callLocked(c.ctx, c.build, c.tries+1)
+		}
+	})
+	l.again = t
 }
 
 func (l *waitingList) run(c *waitingCall) {
 	l.turn <- struct{}{}
 	l.mu.Lock()
-	l.next = nil // what changes from here on needs a call after this one
-	build, from := c.build, c.ctx
+	l.next = nil                  // what changes from here on needs a call after this one
+	build, from := c.build, c.ctx // (nobody changes c from here on)
 	l.since = time.Now()
 	l.mu.Unlock()
 	ctx, cancel := context.WithTimeout(from, waitingLimit)
@@ -144,7 +188,11 @@ func (l *waitingList) run(c *waitingCall) {
 	l.since = time.Time{}
 	l.mu.Unlock()
 	if err == nil {
-		err = sendWaiting(ctx, l.name, things)
+		var again bool
+		var least time.Duration
+		if again, least, err = sendWaiting(ctx, l.name, things); again {
+			l.later(c, least)
+		}
 	}
 	c.err = err
 	<-l.turn
@@ -186,40 +234,45 @@ func (l *waitingList) wait(c *waitingCall) error {
 	}
 }
 
-// sendWaiting says the whole list to xbind.
-func sendWaiting(ctx context.Context, list string, waiting []Waiting) error {
+// sendWaiting says the whole list to xbind. again: the same call may do
+// better later, not before least.
+func sendWaiting(ctx context.Context, list string, waiting []Waiting) (again bool, least time.Duration, err error) {
 	things := make([]map[string]any, len(waiting)) // (none is [], which says that nothing waits)
 	pictures := false
 	for i, x := range waiting {
 		things[i] = x.wire()
 		pictures = pictures || len(x.Picture) > 0
 	}
-	code, msg, err := waitingPost(ctx, list, things)
+	code, msg, least, err := waitingPost(ctx, list, things)
 	if err == nil && code == http.StatusRequestEntityTooLarge && pictures {
 		for i, x := range waiting { // what waits before what it looks like
 			if len(x.Picture) > 0 {
 				delete(things[i], "picture")
 			}
 		}
-		code, msg, err = waitingPost(ctx, list, things)
+		code, msg, least, err = waitingPost(ctx, list, things)
 	}
 	switch {
-	case err != nil:
-		return err
+	case err != nil: // (no answer: it may restart)
+		return true, 0, err
 	case code/100 == 2:
 		var out struct {
-			Refused []WaitingRefused `json:"refused"`
+			Refused    []WaitingRefused `json:"refused"`
+			RetryAfter int              `json:"retryAfter"`
 		}
 		if json.Unmarshal(msg, &out) == nil && len(out.Refused) > 0 {
-			return &WaitingError{List: list, Refused: out.Refused}
+			for _, r := range out.Refused {
+				again = again || r.Later
+			}
+			return again, time.Duration(out.RetryAfter) * time.Second, &WaitingError{List: list, Refused: out.Refused}
 		}
-		return nil
+		return false, 0, nil
 	case code == http.StatusNotFound || code == http.StatusMethodNotAllowed:
-		return fmt.Errorf("%w for lists of what waits (%d): it is older than NotifyWaiting, and told nobody", ErrNotificationsUnsupported, code)
+		return false, 0, fmt.Errorf("%w for lists of what waits (%d): it is older than NotifyWaiting, and told nobody", ErrNotificationsUnsupported, code)
 	case code == http.StatusTooManyRequests:
-		return fmt.Errorf("%w: %s", ErrNotifyRateLimited, errorText(msg))
+		return true, least, fmt.Errorf("%w: %s", ErrNotifyRateLimited, errorText(msg))
 	}
-	return fmt.Errorf("notify waiting: %d: %s", code, errorText(msg))
+	return code >= 500, least, fmt.Errorf("notify waiting: %d: %s", code, errorText(msg))
 }
 
 // WaitingError says which things of a list weren't told; every other was, or
@@ -234,8 +287,8 @@ type WaitingRefused struct {
 	User string `json:"user"`
 	Key  string `json:"key"`
 	Why  string `json:"why"`
-	// Later: nothing is wrong with it (too many new ones at once); the next
-	// call tells it.
+	// Later: nothing is wrong with it (too many new ones at once); it is told
+	// by a next call, which NotifyWaiting makes by itself.
 	Later bool `json:"later"`
 }
 
@@ -290,17 +343,19 @@ func (x Waiting) wire() map[string]any {
 	return m
 }
 
-// waitingPost is POST /notify/waiting, and what it answered.
-func waitingPost(ctx context.Context, list string, things []map[string]any) (code int, msg []byte, err error) {
+// waitingPost is POST /notify/waiting, and what it answered (least: its
+// Retry-After).
+func waitingPost(ctx context.Context, list string, things []map[string]any) (code int, msg []byte, least time.Duration, err error) {
 	b, err := json.Marshal(map[string]any{"list": list, "waiting": things})
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, 0, err
 	}
 	resp, err := notifyCall(ctx, "http://xbin/api/xbin/notify/waiting", b)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, 0, err
 	}
 	defer resp.Body.Close()
 	msg, _ = io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	return resp.StatusCode, msg, nil
+	secs, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
+	return resp.StatusCode, msg, time.Duration(secs) * time.Second, nil
 }
