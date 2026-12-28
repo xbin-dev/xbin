@@ -82,6 +82,10 @@ type Env struct {
 	// Notify tells a job's owner (n.User) about it: their inbox row and a
 	// push on the agent sessions' path (nil: nobody).
 	Notify func(n Notice)
+	// Done says that what user was told of job is done: ref one notice (its
+	// Collapse), "" every one that says something is stuck, with all every
+	// one there is. Called when it is, wherever that was (nil: nobody).
+	Done func(user, tile, job, ref string, all bool)
 	// Changed is told what changed (the agent-jobs event; nil: nobody).
 	Changed func(Event)
 }

@@ -178,7 +178,7 @@ func (s *Service) watch(id, runID, sid string, limitT Timer, limit time.Duration
 					if byLimit {
 						end(OutcomeStopped, limitWords())
 					} else {
-						end(OutcomeStopped, "a person stopped it")
+						end(OutcomeStopped, stoppedByPerson)
 					}
 				default:
 					why := d.Error
@@ -231,8 +231,12 @@ func (s *Service) watch(id, runID, sid string, limitT Timer, limit time.Duration
 	}
 }
 
-// needsYou marks the run as waiting for its person (on) or working again;
-// the first time a run waits, its owner is told.
+// stoppedByPerson is the reason of a run its person stopped: they know.
+const stoppedByPerson = "a person stopped it"
+
+// needsYou marks the run as waiting for its person (on) or working again.
+// Each time it begins to wait its owner is told; answered — in its session,
+// from a terminal, on a phone — what they were told is done.
 func (s *Service) needsYou(id, runID, sid string, on bool) {
 	s.mu.Lock()
 	j := s.jobs[id]
@@ -240,7 +244,6 @@ func (s *Service) needsYou(id, runID, sid string, on bool) {
 		s.mu.Unlock()
 		return
 	}
-	first := on && !j.Running.NeedsYou
 	want := OutcomeRunning
 	if on {
 		want = OutcomeNeedsYou
@@ -258,7 +261,10 @@ func (s *Service) needsYou(id, runID, sid string, on bool) {
 	snap := j.clone()
 	s.mu.Unlock()
 	s.emit(changedOf(snap))
-	if first && s.env.Notify != nil {
+	switch {
+	case !on:
+		s.told(snap, collapseOf(snap.ID, runID), false)
+	case s.env.Notify != nil:
 		s.env.Notify(Notice{User: snap.Owner, Tile: snap.Tile, Job: snap.ID, JobName: snap.Name, Title: "Scheduled job needs you — " + baseOf(snap.Tile),
 			Body: snap.Name + ": its agent asks you something", Link: "agent/" + sid, Collapse: collapseOf(snap.ID, runID), Needs: true})
 	}
@@ -303,16 +309,30 @@ func (s *Service) finish(id, runID, outcome, why, summary string) {
 	}
 }
 
+// told says that what j's owner was told is done: ref, one notice (a
+// Collapse); "" every one that says something is stuck; with all, every one.
+func (s *Service) told(j *Job, ref string, all bool) {
+	if s.env.Done != nil {
+		s.env.Done(j.Owner, j.Tile, j.ID, ref, all)
+	}
+}
+
 // tellEnd is the run's one push: how it ended. (A run that waited for its
 // person was told under the same collapse id: this replaces it.) A job on
 // NotifyFailures says nothing of a run that finished without needing its
 // person: its agent told them itself (notify_user), or there was nothing
-// to tell.
+// to tell. A run that finished ends what was said of the ones that hadn't.
+// A failure is the job's, not the run's: one notice, the latest, so a job
+// that fails every hour stands before its owner once.
 func (s *Service) tellEnd(j *Job, r Run) {
+	if r.Outcome == OutcomeFinished {
+		s.told(j, "", false)
+	}
 	if s.env.Notify == nil {
 		return
 	}
 	title, body := "Scheduled job finished — ", j.Name
+	collapse, quiet := collapseOf(j.ID, r.ID), true
 	switch r.Outcome {
 	case OutcomeFinished:
 		if j.notifyMode() == NotifyFailures && !r.NeedsYou {
@@ -328,12 +348,16 @@ func (s *Service) tellEnd(j *Job, r Run) {
 	default:
 		return
 	}
+	if r.Outcome != OutcomeFinished && r.Reason != stoppedByPerson {
+		s.told(j, collapse, false) // (a run that waited, then failed: the job's notice says it now)
+		collapse, quiet = "agent-job:"+j.ID+":failed", false
+	}
 	link := "agent-jobs/" + j.ID
 	if r.Session != "" {
 		link = "agent/" + r.Session
 	}
 	s.env.Notify(Notice{User: j.Owner, Tile: j.Tile, Job: j.ID, JobName: j.Name, Title: title + baseOf(j.Tile), Body: clip(body, 300),
-		Link: link, Collapse: collapseOf(j.ID, r.ID)})
+		Link: link, Collapse: collapse, Quiet: quiet})
 }
 
 func collapseOf(job, run string) string { return "agent-job:" + job + ":run:" + run }
@@ -342,12 +366,14 @@ func collapseOf(job, run string) string { return "agent-job:" + job + ":run:" + 
 // them (Needs), the job switched off. Link is workspace-relative:
 // agent/<session> for a run with a session, agent-jobs/<job> otherwise;
 // a later notice with the same Collapse replaces it (a run's end replaces
-// its "needs you").
+// its "needs you"). Quiet: nothing is asked of them — a run went well, or
+// they stopped it; any other stands until Env.Done says it is done.
 type Notice struct {
 	User, Tile, Job, JobName string
 	Title, Body, Link        string
 	Collapse                 string
 	Needs                    bool
+	Quiet                    bool
 }
 
 // summaryOf is the agent's last answer, trimmed and capped.

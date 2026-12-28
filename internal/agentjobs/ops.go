@@ -212,6 +212,7 @@ func (s *Service) SetState(owner, id, state string) (View, error) {
 		}
 	}
 	now := s.clock.Now().UTC()
+	on := state == StateOn && j.State != state
 	if j.State != state {
 		if state == StateOn {
 			j.Enabled, j.OffWhy, j.Skips, j.SkipKey = now, "", 0, ""
@@ -226,6 +227,9 @@ func (s *Service) SetState(owner, id, state string) (View, error) {
 	snap := j.clone()
 	s.mu.Unlock()
 	s.log.Info("agent job switched", "job", id, "owner", owner, "state", state)
+	if on {
+		s.told(snap, "", false) // "switched off", and the failures before it
+	}
 	s.emit(changedOf(snap))
 	s.Kick()
 	return v, nil
@@ -255,7 +259,9 @@ func (s *Service) RunNow(owner, id string) (View, error) {
 	s.queue = append(s.queue, queued{id: id, trigger: TriggerNow})
 	starts := s.slotsLocked()
 	v := s.view(j)
+	snap := j.clone()
 	s.mu.Unlock()
+	s.told(snap, "", false) // they are at it: a failure is being tried again (before the run can say how it went)
 	for _, q := range starts {
 		s.launch(q)
 	}
@@ -289,7 +295,9 @@ func (s *Service) Remove(owner, id string) error {
 		session = a.session
 	}
 	ev := Event{Op: "removed", ID: id, Tile: j.Tile, Owner: j.Owner}
+	snap := j.clone()
 	s.mu.Unlock()
+	s.told(snap, "", true)
 	if session != "" {
 		s.env.Sessions.Kill(session)
 	}
