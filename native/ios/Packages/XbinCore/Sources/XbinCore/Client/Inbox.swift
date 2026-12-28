@@ -575,6 +575,13 @@ public struct InboxMirror: Sendable, Equatable {
     /// Whether xbind is known to have moved this row out of the inbox.
     public func left(_ id: String) -> Bool { rows[id] == nil && gone[id] != nil }
 
+    /// Whether the `count`th send of a row is known to be over: an alert of it
+    /// that arrives now came late (0: whichever send it is).
+    public func isOver(_ id: String, count: Int) -> Bool {
+        if let r = rows[id] { return r.state == .read && r.count >= count }
+        return ended[id] != nil && count <= 1
+    }
+
     /// How a row ended, where it is known (nil: it stands, or nobody said).
     public func end(_ id: String) -> InboxState? {
         if let r = rows[id] { return r.state == .read ? .read : nil }

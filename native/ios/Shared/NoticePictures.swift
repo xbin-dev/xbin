@@ -89,13 +89,13 @@ enum NoticePictures {
 
     /// Apple's communication notification: the intent of the message as it was
     /// received, donated, and the content updated from it (its title becomes
-    /// the person's name, so the title's words go under it). nil: iOS refused
+    /// the person's name, so the title's words begin its text). nil: iOS refused
     /// any of it, or gave back a content that isn't this notification whole.
     private static func message(_ base: UNNotificationContent, _ p: PushPayload, app: String, png: Data?) async -> UNNotificationContent? {
-        let words = NoticePerson.words(person: p.person, title: base.title, subtitle: base.subtitle)
+        let words = NoticePerson.words(person: p.person, title: base.title, body: base.body)
         guard let c = base.mutableCopy() as? UNMutableNotificationContent else { return nil }
         c.title = words.title
-        c.subtitle = words.subtitle
+        c.body = words.body
         let id = NoticePerson.handle(app: app, tile: p.tile, person: p.person)
         let sender = INPerson(personHandle: INPersonHandle(value: id, type: .unknown), nameComponents: nil, displayName: p.person,
                               image: png.map { INImage(imageData: $0) }, contactIdentifier: nil, customIdentifier: id)

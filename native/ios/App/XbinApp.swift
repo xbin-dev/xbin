@@ -138,16 +138,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         }
         #endif
         let app = info["app"] as? String
-        let link = info["link"] as? String ?? ""
         // what the app says of a button pressed (D423): always, the person is owed it wherever they are
         if notification.request.identifier.hasPrefix(NoticeActWords.identifier("")) { return [.banner, .list] }
         // held back only at the very place: the same conversation, session or job — not merely the same tile (D347) —;
         // what isn't quiet waits in Notification Center then, and a quiet one there alone (D438)
         let quiet = notification.request.content.interruptionLevel == .passive
-        let (shown, atPlace) = await InboxNotifications.shared.presentation(app: app, link: link, quiet: quiet)
+        let (shown, atPlace) = await InboxNotifications.shared.presentation(info: SendableUserInfo(info).strings, quiet: quiet)
         if atPlace { PushReceipts.record(.here, id: notification.request.identifier, info: info) } // the received record (D394)
         if shown == .nothing { PhoneAlerts.shared.left([notification.request.identifier]) } // (not one that is missing)
-        if !atPlace { Task { @MainActor in await AppModel.shared.workspace(app ?? "")?.refreshSessions() } }
+        Task { @MainActor in
+            AgentNotifications.shared.updateBadge() // (what the app read is newer than the count the push carried)
+            if !atPlace { await AppModel.shared.workspace(app ?? "")?.refreshSessions() }
+        }
         switch shown {
         case .banner: return [.banner, .list, .sound]
         case .list: return [.list]

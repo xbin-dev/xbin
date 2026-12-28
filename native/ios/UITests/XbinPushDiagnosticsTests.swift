@@ -245,7 +245,7 @@ final class XbinPushDiagnosticsTests: XCTestCase {
             // clearing push (xbind sends one at most every 30 s); the screen reads it when it opens
             if try await s.pdPushStatus() != nil {
                 let record = e.app.descendants(matching: .any).matching(identifier: "pd-record:\(row)").firstMatch
-                let taken = "Taken back from your phone: read on the web."
+                let taken = "Taken back from your phone: handled where it came from."
                 var seen = ""
                 let ok = e.until(90) {
                     e.pdScrollTo(record)

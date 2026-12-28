@@ -321,15 +321,16 @@ import Testing
     /// A person's message: their name where the title was, and nothing of the title lost.
     @Test func aPersonsWords() {
         func w(_ t: String, _ p: String = "Ann Smith") -> [String] {
-            let x = NoticePerson.words(person: p, title: t, subtitle: "Mail in Acme")
-            return [x.title, x.subtitle]
+            let x = NoticePerson.words(person: p, title: t, body: "By the canal")
+            return [x.title, x.body]
         }
-        #expect(w("Ann Smith: lunch on Friday?") == ["Ann Smith", "lunch on Friday?"])
-        #expect(w("ann smith — hello") == ["Ann Smith", "hello"])
-        #expect(w("Ann Smith") == ["Ann Smith", "Mail in Acme"] && w("Ann Smith:") == ["Ann Smith", "Mail in Acme"])
-        #expect(w("Lunch on Friday?") == ["Ann Smith", "Lunch on Friday?"])
-        #expect(w("Ann Smithson: hello") == ["Ann Smith", "Ann Smithson: hello"])
-        #expect(w("Ann Smith wrote to you") == ["Ann Smith", "Ann Smith wrote to you"])
+        #expect(w("Ann Smith: lunch on Friday?") == ["Ann Smith", "lunch on Friday?\nBy the canal"])
+        #expect(w("ann smith — hello") == ["Ann Smith", "hello\nBy the canal"])
+        #expect(w("Ann Smith") == ["Ann Smith", "By the canal"] && w("Ann Smith:") == ["Ann Smith", "By the canal"])
+        #expect(w("Lunch on Friday?") == ["Ann Smith", "Lunch on Friday?\nBy the canal"])
+        #expect(w("Ann Smithson: hello") == ["Ann Smith", "Ann Smithson: hello\nBy the canal"])
+        #expect(w("Ann Smith wrote to you") == ["Ann Smith", "Ann Smith wrote to you\nBy the canal"])
+        #expect(NoticePerson.words(person: "Ann", title: "Lunch?", body: "").body == "Lunch?")
         let h = NoticePerson.handle(app: "w", tile: "apps/mail", person: "Ann Smith")
         #expect(h.count == 64 && h != NoticePerson.handle(app: "v", tile: "apps/mail", person: "Ann Smith") && !h.contains("Ann"))
     }

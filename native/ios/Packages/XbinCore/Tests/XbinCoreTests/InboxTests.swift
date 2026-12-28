@@ -183,6 +183,18 @@ import Testing
         #expect(fresh.putAway(["n_2": 1]) == ["n_2"] && fresh.rows["n_2"] != nil)
     }
 
+    /// An alert that comes after its row was over isn't shown; a new send is.
+    @Test func overBeforeItCame() {
+        var m = InboxMirror()
+        var read = r(row("n_q", state: "read", seq: 3, level: "quiet"))
+        read.count = 2
+        m.apply(list: [read, r(row("n_1", seq: 3))], counts: InboxCounts(), seq: 3)
+        m.put(r(row("n_done", state: "resolved", seq: 4)))
+        #expect(m.isOver("n_q", count: 2) && m.isOver("n_q", count: 0) && !m.isOver("n_q", count: 3))
+        #expect(m.isOver("n_done", count: 1) && !m.isOver("n_done", count: 2), "sent again: it isn't known to be over")
+        #expect(!m.isOver("n_1", count: 1) && !m.isOver("n_new", count: 1))
+    }
+
     @Test func routes() {
         #expect(InboxRoute.sweep(since: 118).path == "/api/xbin/notifications?since=118&limit=500")
         #expect(InboxRoute.list(view: "history", cursor: "a b", limit: 100).path == "/api/xbin/notifications?view=history&cursor=a%20b&limit=100")
@@ -484,6 +496,15 @@ import Testing
         #expect(after.count == 3 && after.adjust == -1)
         #expect(InboxBadge.adjusted(server: 5, adjust: after.adjust) == 4)
         #expect(InboxBadge.putAway([a("n_1"), a("n_2")], count: 1, adjust: 0).count == 0)
+    }
+
+    /// Five sent at once and handed over in another order: the newest one's count stands.
+    @Test func pushesOutOfOrder() {
+        let a = "n_06hbquovgg001rbi0ur0", b = "n_06hbquovl00009ka7glg"
+        #expect(InboxBadge.isOutdated(row: a, count: 1, newest: b) && !InboxBadge.isOutdated(row: b, count: 1, newest: a))
+        #expect(!InboxBadge.isOutdated(row: a, count: 2, newest: b), "sent again: when, its id doesn't say")
+        #expect(!InboxBadge.isOutdated(row: a, count: 1, newest: a) && !InboxBadge.isOutdated(row: a, count: 1, newest: ""))
+        #expect(!InboxBadge.isOutdated(row: a, count: 0, newest: b), "an older xbind's")
     }
 
     @Test func needsOfRows() {

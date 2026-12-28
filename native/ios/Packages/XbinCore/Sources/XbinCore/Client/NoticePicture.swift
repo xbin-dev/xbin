@@ -20,10 +20,10 @@ public enum NoticePerson {
     }
 
     /// The words of a notification drawn as `person`'s message: iOS puts
-    /// their name where the title was, so the title goes on the second line,
-    /// without the name when it began with it ("Ann Smith: lunch on Friday?");
-    /// a title that is the name alone leaves the line to where it is from.
-    public static func words(person: String, title: String, subtitle: String) -> (title: String, subtitle: String) {
+    /// their name where the title was and shows no subtitle (iOS 27), so the
+    /// title's words begin the message, without the name when they began with
+    /// it ("Ann Smith: lunch on Friday?").
+    public static func words(person: String, title: String, body: String) -> (title: String, body: String) {
         var rest = title.trimmingCharacters(in: .whitespaces)
         if rest.lowercased().hasPrefix(person.lowercased()) {
             let after = rest.dropFirst(person.count)
@@ -35,7 +35,7 @@ public enum NoticePerson {
                 rest = String(cut.dropFirst()).trimmingCharacters(in: .whitespaces)
             }
         }
-        return (person, rest.isEmpty ? subtitle : rest)
+        return (person, [rest, body].filter { !$0.isEmpty }.joined(separator: "\n"))
     }
 
     /// What tells one sender from another for iOS, saying nothing itself: the

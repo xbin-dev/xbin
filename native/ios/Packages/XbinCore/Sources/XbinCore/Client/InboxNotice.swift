@@ -343,6 +343,13 @@ public enum InboxBadge {
     /// `counts.badge`) and the app's last difference to it (Needs you's
     /// things without a row, rows that stand for one thing): never below 0.
     public static func adjusted(server: Int, adjust: Int) -> Int { AgentBadge.clamp(server + adjust) }
+
+    /// Whether a push's `badge` is older than the one last taken (`newest`: its
+    /// row): pushes may arrive in another order than they were sent, and the
+    /// first send of a row has the row's own time, which its id sorts by.
+    public static func isOutdated(row: String, count: Int, newest: String) -> Bool {
+        count == 1 && row.count == newest.count && row < newest
+    }
 }
 
 // MARK: - The inbox's list

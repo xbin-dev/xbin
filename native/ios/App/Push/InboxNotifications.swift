@@ -166,11 +166,14 @@ final class InboxNotifications {
 
     /// How a notification that arrives with the app in front is presented:
     /// held back at the very place it is about, a quiet one in Notification
-    /// Center alone (XbinCore's InboxPresence).
-    func presentation(app: String?, link: String, quiet: Bool) async -> (shown: InboxPresentation, atPlace: Bool) {
+    /// Center alone (XbinCore's InboxPresence) — and not at all when its row
+    /// was over before it came.
+    func presentation(info: [String: String], quiet: Bool) async -> (shown: InboxPresentation, atPlace: Bool) {
+        let app = info["app"]
         let active = UIApplication.shared.applicationState == .active
-        let at = active ? await AppModel.shared.isAt(app: app, link: link) : false
+        let at = active ? await AppModel.shared.isAt(app: app, link: info["link"] ?? "") : false
         let w = app.flatMap { AppModel.shared.workspace($0) }
+        if let w, let nid = info["nid"], w.inbox.mirror.isOver(nid, count: info["count"].flatMap(Int.init) ?? 0) { return (.nothing, at) }
         return (InboxPresence.presentation(quiet: quiet, atPlace: at, stands: w?.inbox.stands == true), at)
     }
 

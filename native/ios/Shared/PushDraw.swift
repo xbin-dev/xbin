@@ -45,11 +45,13 @@ enum PushDraw {
             content.relevanceScore = InboxNotice.relevance(i)
             if i == .passive { content.sound = nil }
         }
-        if let b = p.badge {
+        if let b = p.badge, AgentNoticeStore.takesBadge(of: p.id, count: p.count, appWorkspace, group: group) {
             // xbind's count for this workspace, as the app last reconciled it
             // with Needs you, with the other workspaces' last counts
             let n = InboxBadge.adjusted(server: b, adjust: AgentNoticeStore.inboxAdjust(appWorkspace, group: group))
             content.badge = NSNumber(value: AgentNoticeStore.setCount(n, for: appWorkspace, group: group))
+        } else if p.badge != nil {
+            content.badge = NSNumber(value: AgentBadge.total(AgentNoticeStore.counts(group: group))) // (a later one came first)
         }
     }
 

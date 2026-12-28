@@ -339,10 +339,10 @@ one request it makes):
   called; its header's size at most 256 pixels a side before anything is
   decoded; encoded again, so iOS is handed no bytes that came from elsewhere.
 - **A person's message** (`INSendMessageIntent`, donated as incoming, the
-  content updated from it): iOS puts the name where the title was, so the
-  title's words go under it, without the name when they began with it ("Ann
-  Smith: lunch on Friday?" is Ann Smith, "lunch on Friday?"); a title that is
-  the name alone leaves that line to the tile and the workspace. The donation
+  content updated from it): iOS puts the name where the title was and shows no
+  subtitle, so the title's words are the first line of its text, without the
+  name when they began with it ("Ann Smith: lunch on Friday?" is Ann Smith,
+  "lunch on Friday?"). The donation
   carries the name, the picture and hashes that tell one sender and one
   conversation from another, never the words. It goes with the workspace.
 - **The notification comes first.** The text, the row's id and the buttons
