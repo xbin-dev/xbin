@@ -78,40 +78,47 @@ struct AddTilesSheet: View {
 
     private func row(_ r: TilePickRow) -> some View {
         let p = model.pick, on = p.isPicked(r.tile), open = p.isOpen(r), why = p.why(r)
-        return Button { model.pick.toggle(r.tile) } label: {
-            HStack(spacing: 10) {
-                tick(on)
-                TilePlate(workspace: model.workspace, path: r.tile, points: 22, place: "pick", dim: !open && !on) { LiveSquare(on: true) }
-                    .frame(minWidth: 22)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 8) {
-                        Text(verbatim: r.name).foregroundStyle(open || on ? XbinColor.text : XbinColor.muted).lineLimit(1)
-                        ForEach(r.facts, id: \.self) { f in Text(verbatim: f).font(.caption).foregroundStyle(XbinColor.muted).fixedSize() }
-                    }
-                    Text(verbatim: r.tile).font(.caption.monospaced()).foregroundStyle(XbinColor.muted).lineLimit(1).truncationMode(.head)
-                    if !why.isEmpty {
-                        Text(verbatim: why).font(.caption).foregroundStyle(XbinColor.muted).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Spacer(minLength: 4)
-                if !r.others.isEmpty {
-                    HStack(spacing: 4) {
-                        Image(systemName: "person.2")
-                        Text(verbatim: r.others.count == 1 ? r.others[0] : "\(r.others.count)").lineLimit(1)
-                    }
-                    .font(.caption).foregroundStyle(XbinColor.muted).frame(maxWidth: 96, alignment: .trailing)
-                }
+        return Group {
+            // one that can't be ticked is no button: dimmed as one, its word couldn't be read
+            if open {
+                Button { model.pick.toggle(r.tile) } label: { content(r, on: on, open: open, why: why) }.buttonStyle(.plain)
+            } else {
+                content(r, on: on, open: open, why: why)
             }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .disabled(!open)
         .compactRow()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: ([r.name, r.tile] + r.facts + (r.others.isEmpty ? [] : ["edited by \(r.others.joined(separator: ", "))"]) + [why])
             .filter { !$0.isEmpty }.joined(separator: ", ")))
-        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAddTraits((open ? AccessibilityTraits.isButton : []).union(on ? .isSelected : []))
         .accessibilityIdentifier("add-tile:\(r.tile)")
+    }
+
+    private func content(_ r: TilePickRow, on: Bool, open: Bool, why: String) -> some View {
+        HStack(spacing: 10) {
+            tick(on).opacity(open || on ? 1 : 0.4)
+            TilePlate(workspace: model.workspace, path: r.tile, points: 22, place: "pick", dim: !open && !on) { LiveSquare(on: true) }
+                .frame(minWidth: 22)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 8) {
+                    Text(verbatim: r.name).foregroundStyle(open || on ? XbinColor.text : XbinColor.muted).lineLimit(1)
+                    ForEach(r.facts, id: \.self) { f in Text(verbatim: f).font(.caption).foregroundStyle(XbinColor.muted).fixedSize() }
+                }
+                Text(verbatim: r.tile).font(.caption.monospaced()).foregroundStyle(XbinColor.muted).lineLimit(1).truncationMode(.head)
+                if !why.isEmpty {
+                    Text(verbatim: why).font(.caption).foregroundStyle(XbinColor.muted).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 4)
+            if !r.others.isEmpty {
+                HStack(spacing: 4) {
+                    Image(systemName: "person.2")
+                    Text(verbatim: r.others.count == 1 ? r.others[0] : "\(r.others.count)").lineLimit(1)
+                }
+                .font(.caption).foregroundStyle(XbinColor.muted).frame(maxWidth: 96, alignment: .trailing)
+            }
+        }
+        .contentShape(Rectangle())
     }
 
     private func tick(_ on: Bool) -> some View {

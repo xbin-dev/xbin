@@ -16,10 +16,21 @@ public struct TileTally: Sendable, Equatable {
         mutating func add(_ l: Lines) { files.formUnion(l.files); added += l.added; removed += l.removed }
     }
 
+    /// The session's this one took the place of.
+    private var before: [String: Lines] = [:]
     private var turns: [String: [String: Lines]] = [:]
     private var running: [String: Lines] = [:]
 
     public init() {}
+
+    /// The tally the session starts with that takes this one's place, opened
+    /// again with the conversation: its own log begins anew.
+    public var carried: TileTally {
+        var next = TileTally()
+        let tiles = Set(before.keys).union(running.keys).union(turns.values.flatMap(\.keys))
+        for t in tiles { next.before[t] = of(t) }
+        return next
+    }
 
     /// The transcript's items as they are now.
     public mutating func take(_ items: [TranscriptItem]) {
@@ -46,7 +57,8 @@ public struct TileTally: Sendable, Equatable {
 
     /// What changed in `tile`.
     public func of(_ tile: String) -> Lines {
-        var out = running[tile] ?? Lines()
+        var out = before[tile] ?? Lines()
+        if let r = running[tile] { out.add(r) }
         for t in turns.values { if let l = t[tile] { out.add(l) } }
         return out
     }

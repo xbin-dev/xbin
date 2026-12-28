@@ -165,7 +165,7 @@ final class XbinSeveralTilesTests: XCTestCase {
         button(e, "add-tiles-add").tap()
         e.expect(button(e, "session-tiles"), 60, "the session on two tiles")
         XCTAssertEqual(button(e, "session-tiles").label, "2 tiles")
-        XCTAssertTrue(e.containing("turnip").waitForExistence(timeout: 30), "…with its conversation")
+        XCTAssertTrue(e.containing("resumed fake-1").waitForExistence(timeout: 30), "…with its conversation (the scripted agent's word for it)")
         e.shot("severaltiles-13-added-dark")
         let now = try await e.server.several(on: Self.phone)
         XCTAssertEqual(now.map(\.tiles), [[Self.first, Self.phone]])

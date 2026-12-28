@@ -38,7 +38,7 @@ import Testing
         func find(_ p: String) -> TileFile? { TileFile.find(p, tiles: Self.tiles) }
         #expect(find("/workspace/apps/shop/main.go") == TileFile(tile: "apps/shop", path: "main.go"))
         #expect(find("/workspace/apps/shop/admin/a/b.js") == TileFile(tile: "apps/shop/admin", path: "a/b.js"), "of a tile and one within it, the inner")
-        #expect(find("/workspace/apps/orders/lab/stock/x") == TileFile(tile: "apps/orders", path: "lab/stock/x"), "a folder named as another tile")
+        #expect(find("/workspace/lab/stock/apps/orders/x") == TileFile(tile: "lab/stock", path: "apps/orders/x"), "a folder named as another tile")
         #expect(find("/tmp/shot.png") == nil && find("/workspace/apps/shopping/x") == nil)
         #expect(find("../shop/main.go") == TileFile(tile: "apps/shop", path: "main.go"), "from the first one's directory")
         #expect(find("../../lab/stock/a.png") == TileFile(tile: "lab/stock", path: "a.png"))
@@ -157,6 +157,11 @@ import Testing
         // the page with the first turn unloaded: it stays counted, the running calls' follow their turn's own word
         tally.take([turn("c2", [Self.change("apps/orders", "a.go", 2, 2)])])
         #expect(tally.of("apps/orders").added == 5 && tally.of("apps/shop").added == 5)
+        // opened again with more tiles: a log of its own, whose first change may have an id this one had
+        var next = tally.carried
+        next.take([turn("c2", [Self.change("lab/stock", "x", 1, 0)])])
+        #expect(next.of("apps/orders") == tally.of("apps/orders") && next.of("lab/stock").added == 1)
+        #expect(next.carried.of("lab/stock").added == 1)
         tally.take([turn("c2", [Self.change("apps/orders", "a.go", 2, 2)])])
         #expect(tally.of("apps/orders").added == 5)
     }

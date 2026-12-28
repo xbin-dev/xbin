@@ -431,7 +431,9 @@ final class AgentScreenModel {
         several = r.session.tiles
         homeIsFresh = r.session.homeIsFresh
         startedSignedOut = r.session.waitsForSignin
+        let changed = tiles.tally
         attach(r.session.id)
+        tiles.reset(after: changed)
         replaced(id, by: r.session.id)
         Haptics.settle()
         await workspace.refreshSessions()

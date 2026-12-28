@@ -58,8 +58,9 @@ final class AgentTilesModel {
         if t != tally { tally = t }
     }
 
-    /// Another session's log: nothing of the last one's.
-    func reset() { tally = TileTally() }
+    /// Another session's log: nothing of the last one's, or — opened again
+    /// with its conversation — what that one had changed.
+    func reset(after: TileTally? = nil) { tally = after?.carried ?? TileTally() }
 
     func startAdding() {
         guard let s = screen, let cwd = s.cwd else { return }

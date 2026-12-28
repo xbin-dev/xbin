@@ -371,8 +371,11 @@ final class TileWorkspaceModel: SessionTabHost {
                 AgentOffer.create(cwd: on.first, tiles: tiles, provider: $0, prefs: startPrefs, vm: wantVM ? true : nil, resume: resume?.id)
             } ?? CreateAgentSession(cwd: on.first, tiles: tiles, provider: provider, vm: wantVM ? true : nil, resume: resume?.id)
             let info = try await workspace.agents.create(req)
+            if !info.cwd.isEmpty, info.cwd != tile {
+                await workspace.refreshSessions() // (that screen makes its tab from the directory's row: an agent's, not a shell's)
+                return elsewhere(TermSurface(tile: info.cwd, session: info.id))
+            }
             Task { await workspace.refreshSessions() }
-            if !info.cwd.isEmpty, info.cwd != tile { return elsewhere(TermSurface(tile: info.cwd, session: info.id)) }
             select(tabs.open(session: info.id, kind: .agent, provider: provider))
             if resume == nil { started() }
         } catch let e as AgentAPIError {
