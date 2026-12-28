@@ -1361,6 +1361,15 @@ backend is capped so it degrades *itself*, not the box:
   recorded: the backend log says `OOM-killed at memory.max …`, a crash
   loop's error says so, and an alert asks the approvers to raise the cap
   (*Asking for more*, below).
+  **While two versions run** — a save, a deploy, a grant or a restart starts
+  the new one beside the old, which stays until its answers are over (30 s at
+  most) — each has the limit for itself: the leaf's `memory.max` is the sum,
+  from before the new one joins until the old one is gone, then the tile's own
+  again. It adds up three at most, however fast a tile is saved. What you see
+  as the limit is the tile's own number all along; the memory in use counts
+  every version. A new version that alone holds more than the limit before it
+  answers is stopped, and the old one goes on (where the machine can swap it
+  is let through, slow). `pids.max` and the CPU share stay one for all.
 - **Processes** — `pids.max` `max(512, ncpu×8)`: a fork bomb hits its own
   ceiling. This is also the practical cap on **namespace/mount exhaustion** —
   every user/mount/pid namespace needs a process, so `pids.max` bounds how many

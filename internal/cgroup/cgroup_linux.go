@@ -171,6 +171,14 @@ func (m *Manager) SetLimits(l Limits) error {
 	return nil
 }
 
+// Limits are the caps SetLimits installed for the leaves.
+func (m *Manager) Limits() Limits {
+	if m == nil {
+		return Limits{}
+	}
+	return m.limits
+}
+
 // New sets up (if possible) a delegated subtree: xbind moves itself into a
 // leaf so controllers can be enabled for sibling per-component groups. Returns
 // a disabled Manager (safe no-op) when delegation isn't available. Once
@@ -389,9 +397,12 @@ func writeLimitsTo(write func(path, val string) error, leaf string, l Limits) {
 // a cut writes memory.high first, so a soft ceiling is never above the hard
 // one in between. The kernel takes either on a populated cgroup at once: a
 // raise frees a leaf that was reclaiming, a cap below memory.current
-// reclaims and then OOM-kills — callers never cut a live leaf. A zero
+// reclaims and then OOM-kills — callers cut a live leaf only to the limit of
+// what still lives there (runner/leafroom.go). A zero
 // MemMax lifts the cap ("max"), the cap a leaf made without one has. nil
-// when cgroups are off; an error when the leaf doesn't exist.
+// when cgroups are off; an error when the leaf doesn't exist. The caller
+// orders one leaf's Resizes: the manager's lock isn't held, since a cut
+// returns once the kernel has reclaimed, and every other start would wait.
 func (m *Manager) Resize(name string, l Limits) error {
 	if !m.Enabled() {
 		return nil
@@ -400,8 +411,6 @@ func (m *Manager) Resize(name string, l Limits) error {
 	if !ok || strings.HasSuffix(name, "/") || !nested && checkName(name) != nil {
 		return fmt.Errorf("cgroup: bad leaf name %q", name)
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	if !isDir(dir) {
 		return fmt.Errorf("cgroup %s: %w", name, fs.ErrNotExist)
 	}
@@ -437,6 +446,24 @@ func lowers(cur string, memMax int64) bool {
 	}
 	n, err := strconv.ParseInt(cur, 10, 64)
 	return err == nil && memMax < n
+}
+
+// MaySwap reports whether the kernel may write out what a leaf holds: the
+// machine has swap left and no cgroup from the leaf up forbids it
+// (memory.swap.max 0). What can't be read is taken for yes.
+func (m *Manager) MaySwap(name string) bool {
+	dir, _, ok := m.path(name)
+	if !m.Enabled() || !ok {
+		return true
+	}
+	for ; len(dir) > len(mount); dir = filepath.Dir(dir) {
+		if strings.TrimSpace(readStr(filepath.Join(dir, "memory.swap.max"))) == "0" {
+			return false
+		}
+	}
+	_, rest, ok := strings.Cut(readStr("/proc/meminfo"), "\nSwapFree:")
+	f := strings.Fields(rest)
+	return !ok || len(f) == 0 || f[0] != "0"
 }
 
 // AtLimit reads a leaf's memory/pids limit-hit counters (memory.events "max"

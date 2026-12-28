@@ -41,12 +41,20 @@ func (r *Runner) startGen(c *registry.Component, bin string, gen int) (*instance
 	return r.start(c, bin, gen)
 }
 
-// awaitHealthy waits until a started generation answers on its socket.
+// awaitHealthy waits until a started generation answers on its socket; one
+// that couldn't live without the room it has beside another is refused
+// (leafroom.go).
 func (r *Runner) awaitHealthy(c *registry.Component, inst *instance) error {
+	var err error
 	if e := r.engine; e != nil && e.healthy != nil {
-		return e.healthy(c, inst)
+		err = e.healthy(c, inst)
+	} else {
+		err = waitHealthy(sockOfInst(inst), inst.waitCh, r.healthFor(c), r.waitingOnXbind(inst))
 	}
-	return waitHealthy(sockOfInst(inst), inst.waitCh, r.healthFor(c), r.waitingOnXbind(inst))
+	if err == nil {
+		err = r.tooBig(c, inst)
+	}
+	return err
 }
 
 // stopGen terminates a generation: SIGTERM, then SIGKILL after deadline. It

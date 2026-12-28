@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -117,7 +118,7 @@ func TestNoteExitReadsOOMBeforeRemove(t *testing.T) {
 // a person's partition's exit says so; a VM's leaf is logged but neither
 // told nor marked (its guest's size is a kind of its own).
 func TestOOMSharedLeafDelta(t *testing.T) {
-	cg := newFakeCgroup(tileCaps)
+	cg := newFakeCgroup(cgroup.Limits{MemMax: 1 << 30, PidsMax: 512})
 	var tape oomTape
 	r := &Runner{cgOps: cg, LimitHooks: LimitHooks{OnOOM: tape.on}}
 	c := &registry.Component{Path: "apps/x"}
@@ -316,28 +317,23 @@ func TestDeployBreakerNamesOOM(t *testing.T) {
 }
 
 // covers D203 — ApplyLimits raises every live non-VM leaf of the tile (each
-// deployment's, a person's partition's starting generation) to LimitsFor's
-// cap, never a VM's leaf, never one already at or above it, never down;
+// deployment's, a person's partition's; a generation counts from its join,
+// also while it starts) to LimitsFor's cap, never a VM's leaf, never one
+// already at or above it, never down;
 // a lower cap waits for the next start; nothing restarts unless asked or a
 // state is crash-looping.
 func TestApplyLimitsResizesLiveLeaves(t *testing.T) {
 	cg := newFakeCgroup(tileCaps)
-	caps := map[string]int64{"main": 3 << 30, "dev": 3 << 30}
+	caps := map[string]int64{"main": 2 << 30, "dev": 2 << 30}
 	r := &Runner{cgOps: cg, states: map[string]*state{}}
 	r.LimitsFor = func(tile, dep string) cgroup.Limits { return cgroup.Limits{MemMax: caps[dep], PidsMax: 512} }
-	add := func(leaf string, pid int, memMax int64) {
-		cg.join("add", leaf, pid, tileCaps, 0)
-		cg.usage[leaf] = cgroup.Usage{MemMax: memMax}
-	}
-	add(ckX, fakePid, 2<<30)
-	add(leafXdev, fakePid+1, 1<<30)
-	pl := partitionLeaf("apps/x", "main", "u-0123456789abcdef0123456789abcdef")
-	add(pl, fakePid+2, 2<<30)
-	r.states[stateKey("apps/x", "main")] = &state{comp: "apps/x", dep: "main", cur: &instance{leaf: ckX, sock: "m.sock"}}
-	r.states[stateKey("apps/x", "dev")] = &state{comp: "apps/x", dep: "dev", cur: &instance{leaf: leafXdev, sock: "vm.sock"}}
-	r.parts.states = map[string]*state{"p": {comp: "apps/x", dep: "main", pt: &partInfo{starting: &instance{leaf: pl, sock: "p.sock"}}}}
-	r.states[stateKey("apps/y", "main")] = &state{comp: "apps/y", dep: "main", cur: &instance{leaf: "apps~y", sock: "y.sock"}}
 	r.vms.res = map[string]vmRes{"vm.sock": {release: func() {}, leafMiB: 704, memMiB: 512}}
+	r.joinLeaf("apps/x", "main", ckX, "m.sock", fakePid)
+	r.joinLeaf("apps/x", "dev", leafXdev, "vm.sock", fakePid+1)
+	pl := partitionLeaf("apps/x", "main", "u-0123456789abcdef0123456789abcdef")
+	r.joinLeaf("apps/x", "main", pl, "p.sock", fakePid+2)
+	r.joinLeaf("apps/y", "main", "apps~y", "y.sock", fakePid+3)
+	caps["main"], caps["dev"] = 3<<30, 3<<30
 	cg.takeLog()
 
 	r.ApplyLimits("apps/x", false)
@@ -354,15 +350,15 @@ func TestApplyLimitsResizesLiveLeaves(t *testing.T) {
 		t.Errorf("a leaf at its cap, or above a lower one, was resized: %q", got)
 	}
 
-	// a leaf without a cap is never cut; lifting a cap is a raise
-	cg.usage[ckX] = cgroup.Usage{MemMax: -1}
-	caps["main"] = 3 << 30
-	r.ApplyLimits("apps/x", false)
-	cg.usage[ckX] = cgroup.Usage{MemMax: 2 << 30}
+	// lifting a cap is a raise; a leaf without one is never cut
 	caps["main"] = 0
 	r.ApplyLimits("apps/x", false)
-	if got := cg.takeLog(); !reflect.DeepEqual(got, []string{"resize " + ckX + " mem=0", "resize " + pl + " mem=0"}) {
-		t.Errorf("unlimited stays, a lift is a raise (main's and its partition's): %q", got)
+	caps["main"] = 3 << 30
+	r.ApplyLimits("apps/x", false)
+	got = cg.takeLog()
+	slices.Sort(got)
+	if !reflect.DeepEqual(got, []string{"resize " + ckX + " mem=0", "resize " + pl + " mem=0"}) {
+		t.Errorf("a lift is a raise (main's and its partition's), and unlimited stays: %q", got)
 	}
 	(&Runner{states: map[string]*state{}}).ApplyLimits("apps/x", true) // no cgroups, no registry
 }

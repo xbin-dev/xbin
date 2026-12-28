@@ -108,6 +108,9 @@ func (r *Runner) waitingOnXbind(inst *instance) func() bool {
 // its calls are still in flight. Never the log's content: the error reaches
 // every build-error subscriber, and output can carry secrets.
 func (r *Runner) unhealthy(v *registry.Component, inst *instance, err error) error {
+	if errors.Is(err, errTooBig) {
+		stoppedLine(inst, err)
+	}
 	if !errors.Is(err, errNeverListened) {
 		return fmt.Errorf("backend did not become healthy: %w", err)
 	}
@@ -132,13 +135,19 @@ func (r *Runner) unhealthy(v *registry.Component, inst *instance, err error) err
 	}
 	err = fmt.Errorf("%w within %s (it has not called Serve): %s; if it calls xbind or another service before Serve, see /docs/sdk.md#startup",
 		err, time.Since(inst.started).Round(100*time.Millisecond), what)
-	if inst.out.path != "" {
-		if f, ferr := os.OpenFile(inst.out.path, os.O_APPEND|os.O_WRONLY, 0o644); ferr == nil {
-			fmt.Fprintf(f, "--- gen %d stopped: %v ---\n", inst.gen, err)
-			f.Close()
-		}
-	}
+	stoppedLine(inst, err)
 	return fmt.Errorf("backend did not become healthy: %w", err)
+}
+
+// stoppedLine writes into inst's log why xbind stops it.
+func stoppedLine(inst *instance, err error) {
+	if inst.out.path == "" {
+		return
+	}
+	if f, ferr := os.OpenFile(inst.out.path, os.O_APPEND|os.O_WRONLY, 0o644); ferr == nil {
+		fmt.Fprintf(f, "--- gen %d stopped: %v ---\n", inst.gen, err)
+		f.Close()
+	}
 }
 
 // logRef is a generation's log: its path, and its size once xbind wrote the

@@ -47,6 +47,16 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   generation, and any other GET is told to end after 5 s, by its request's
   context. Nothing to do: a tile gets it with its next build
   ([sdk.md](sdk.md)).
+- **A save no longer kills a tile that uses much of its memory limit.** While a
+  new version starts beside the old one, both shared the tile's one limit. A
+  tile that used more than half of it was over it for that moment: it crawled
+  where the machine has swap, and elsewhere the kernel ended one of the two,
+  often the one that served. Now each version has the limit for itself while
+  more than one runs, and the tile's own limit holds again once the old one is
+  gone. The number you see and set is the same as before. A new version that
+  alone holds more than the limit before it answers is stopped with a message
+  that says how to raise it, and the old one goes on. Nothing to do
+  ([isolation.md](isolation.md#resource-limits-blast-radius-containment)).
 - **A page left open stops when its person loses the tile.** A tile's page
   renewed its own token as long as the sign-in lived, also after every right on
   the tile was taken away. Each renewal now asks the person's level at that

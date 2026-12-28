@@ -1110,6 +1110,10 @@ const (
 	depHelperDrain = "RUNNER_DEPLOYMENTS_DRAIN"  // milliseconds it lingers after SIGTERM
 )
 
+// depHelperStart is what a helper process does before it listens; set by the
+// files that ask more of it (leafroom_linux_test.go).
+var depHelperStart func()
+
 // covers D127g — no test of its own: the backend's main when hostWorld runs
 // this test binary as apps/x's Go backend. It writes its env to
 // g<gen>.env, listens on XBIN_SOCKET, and exits a drain delay after SIGTERM
@@ -1118,6 +1122,9 @@ func TestDeploymentsHelperProcess(t *testing.T) {
 	dir, sock := os.Getenv(depHelperEnv), os.Getenv("XBIN_SOCKET")
 	if dir == "" || sock == "" {
 		return
+	}
+	if depHelperStart != nil {
+		depHelperStart()
 	}
 	gen := strings.TrimSuffix(filepath.Base(sock), ".sock")
 	body := strings.Join(os.Environ(), "\n") + "\n.\n"

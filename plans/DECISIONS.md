@@ -8811,6 +8811,17 @@ here: cut from the old end, never reword.
   - *`xbin.Serve` returns when what it was answering is over.* `http.Server.Serve` returns as soon as a shutdown begins, and the process went with it: eight POSTs on their way, one
     save, eight 502s. A client's event stream is ended at once (a GET that asks for one: `EventSource` always says so), or a page would listen to the old generation for the 25 s it
     never did before; other GETs after 5 s, POSTs never. AgTT's engine hands its lock over after that, so its successor finds in the db what the last requests wrote.
+  - *Each version has the tile's memory limit for itself* (`runner/leafroom.go`). Old and new share one cgroup leaf, and its `memory.max` was one version's: with more than half of it
+    in use, a save on a host without swap ended one of them or both (ran, on a real xbind: the held POST a 502, the new one "exited before it listened"). Now the leaf's cap is the sum over
+    the versions that live in it, written before one joins and after one is gone, in the two places every version passes, so no way of ending needs a case of its own. A sum and
+    not "twice": a lowered limit is the new version's alone, a raise is everyone's, and a third version that comes while two still answer (25 s, since `Serve` waits) has its room.
+    Three at most, or a tile could take many times its limit by saving itself. A VM's leaf keeps its two when alone.
+    The sum never leaves the runner: Runtime, `bx status`, the limits page, a kill's words and alert name the tile's own number. While it was one number for both, a new version too
+    large for the limit was killed at its start and the old one stayed; with room it would have taken over and died with the old one gone. So one that alone holds more than the limit
+    before it answers is refused, only where that is certain (one process's private memory, no swap).
+    `pids.max` stays shared: nobody met it, and a fork bomb's ceiling is not to double by itself.
+    Rejected: a cgroup for each version under the leaf (exact, but every reader of a leaf's processes, the kill route and the sweep would change), ending the oldest version when a
+    third starts (its answers are lost on tiles with room to spare), lowering the cap by `memory.high` first (D306).
   Rejected: ending a person's running sessions when their level sinks (docs/overview/09-terminals.md says they live on; a change of its own), a level check on every call of a page
   (each request, for the last 15 minutes), the workspace's 79 KB in Codex's and OpenCode's context by configuration (Codex cuts at 32 KB; a pointer costs a sentence), a `CLAUDE.md` written
   into people's tiles.

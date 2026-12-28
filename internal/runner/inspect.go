@@ -159,12 +159,13 @@ func (r *Runner) inspectStates(states []*state, named bool) []Backend {
 				b.PID = inst.cmd.Process.Pid
 				fillProc(&b, self)
 			}
-			if r.Cgroup != nil {
+			if cg := r.cgroups(); cg != nil {
 				leaf := inst.leaf
 				if leaf == "" {
 					leaf = util.CompKey(b.Path) // the flat leaf (07-runtime §10.3)
 				}
-				if u, ok := r.Cgroup.Usage(leaf); ok {
+				if u, ok := cg.Usage(leaf); ok {
+					u.MemMax = r.ownMem(leaf, inst.sock, 0, u.MemMax)
 					b.Cgroup = &u
 				}
 			}

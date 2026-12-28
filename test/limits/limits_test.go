@@ -297,8 +297,9 @@ func raise(t *testing.T, d *xbindtest.Daemon, tile, kind string, value int64, re
 // allocation past 96 MiB kills the backend; the backend log says so; a
 // sticky oom alert offers +25/+50/+100 %; a raise to 192 MiB with restart
 // clears it, the backend comes back onto the raised leaf, and the
-// allocation succeeds) and the live raise (the leaf grows at once, the
-// same process serving).
+// allocation succeeds), the live raise (the leaf grows at once, the
+// same process serving), and a save of a tile that uses most of its limit
+// (overlap_test.go).
 func TestMemoryLimits(t *testing.T) {
 	a := xbindtest.Require(t)
 	base := xbindCgroup(t)
@@ -358,13 +359,17 @@ func TestMemoryLimits(t *testing.T) {
 		if n := nonce(t, d, tile); n == first {
 			t.Error("the backend didn't restart")
 		}
-		if got := readStr(filepath.Join(leafDir(t, d, base, tile), "memory.max")); got != strconv.Itoa(192<<20) {
-			t.Errorf("the restarted leaf's memory.max: %s, want 192 MiB", got)
-		}
+		raised := filepath.Join(leafDir(t, d, base, tile), "memory.max")
+		xbindtest.Eventually(t, 40*time.Second, "the restarted leaf at 192 MiB", func() (bool, string) { // more while an old version still lives in it (D440)
+			got := readStr(raised)
+			return got == strconv.Itoa(192<<20), got
+		})
 		if r := d.Call(t, http.MethodGet, "/api/"+tile+"/hog?mb=150", nil); r.Status != 200 {
 			t.Errorf("150 MiB under the raised 192: %d %s", r.Status, r)
 		}
 	})
+
+	t.Run("a save of a tile that uses most of its limit", func(t *testing.T) { saveOverHalf(t, d, base) })
 
 	t.Run("a live raise keeps the generation", func(t *testing.T) {
 		const tile = "apps/live"

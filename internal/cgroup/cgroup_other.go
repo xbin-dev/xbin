@@ -58,6 +58,7 @@ type Manager struct{}
 func New() *Manager                                         { return &Manager{} }
 func (m *Manager) Enabled() bool                            { return false }
 func (m *Manager) SetLimits(Limits) error                   { return nil }
+func (m *Manager) Limits() Limits                           { return Limits{} }
 func (m *Manager) Add(string, int)                          {}
 func (m *Manager) AddLimited(string, int, Limits)           {}
 func (m *Manager) AddMem(string, int, int64)                {}
@@ -71,6 +72,7 @@ func (m *Manager) TileProcs(string) ([]int, bool)           { return nil, false 
 func (m *Manager) TileLeaves(string) []Leaf                 { return nil }
 func (m *Manager) Remove(string)                            {}
 func (m *Manager) Resize(string, Limits) error              { return nil }
+func (m *Manager) MaySwap(string) bool                      { return true }
 
 func (m *Manager) AddWith(string, int, Limits) (string, error)      { return "", nil }
 func (m *Manager) Prepare(string, Limits) (*os.File, string, error) { return nil, "", nil }

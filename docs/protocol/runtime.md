@@ -698,7 +698,10 @@ tile's history has it; `GET /sandboxes` says the same in percent), `mem`
 bytes, `pids` — and `null` before its first sample; `ioRead`/`ioWrite` (bytes a second) only for a sandbox
 without isolation, where xbind can read every process's counters. `limit`
 is its cgroup leaf's caps (memory bytes, CPU in cores, processes), each
-absent where nothing caps it. `started` and `at` are unix
+absent where nothing caps it; a backend's `mem` is the tile's own limit, also
+while two versions share the leaf and the kernel allows them more
+([isolation.md](/docs/isolation.md) §Resource limits), when `usage.mem`, both
+versions' together, can be above it. `started` and `at` are unix
 seconds. `status` is `running`, `draining` (an older generation of a
 backend finishing its requests), or an agent session's own status.
 

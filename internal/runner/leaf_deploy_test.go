@@ -36,12 +36,13 @@ const (
 // while any leaf beneath it does. It logs every join and removal.
 type fakeCgroup struct {
 	mu     sync.Mutex
-	caps   cgroup.Limits           // the caps installed on the manager (Add's)
+	caps   cgroup.Limits           // the caps installed on the manager
 	leaves map[string][]int        // leaf → its member pids
-	log    []string                // "add <leaf> mem=… pids=… weight=…", "addmem <leaf> max=… …", "remove <leaf>"
+	log    []string                // "add <leaf> mem=… pids=… weight=…", "addmem <leaf> max=… …", "resize <leaf> mem=…", "remove <leaf>"
 	hits   map[string][2]int64     // leaf → memory.events max, pids.events max
 	usage  map[string]cgroup.Usage // leaf → its accounting
 	kills  map[string]int64        // leaf → memory.events oom_kill: gone with the leaf, as the kernel's
+	noSwap bool                    // MaySwap's answer, reversed
 	order  []string                // "oom <leaf>" (a read of a leaf that exists) and "remove <leaf>", in order (D203)
 }
 
@@ -68,22 +69,27 @@ func (f *fakeCgroup) Resize(name string, l cgroup.Limits) error {
 		return fmt.Errorf("no leaf %s", name)
 	}
 	f.log = append(f.log, fmt.Sprintf("resize %s mem=%d", name, l.MemMax))
-	u := f.usage[name]
-	u.MemMax = l.MemMax
-	f.usage[name] = u
+	f.capLocked(name, l.MemMax)
 	return nil
+}
+
+// capLocked is leaf's memory.max as the kernel shows it: -1 for none.
+func (f *fakeCgroup) capLocked(leaf string, memMax int64) {
+	u := f.usage[leaf]
+	if u.MemMax = memMax; memMax <= 0 {
+		u.MemMax = -1
+	}
+	f.usage[leaf] = u
 }
 
 func (f *fakeCgroup) Enabled() bool { return true }
 
-func (f *fakeCgroup) Add(name string, pid int) { f.join("add", name, pid, f.caps, 0) }
+func (f *fakeCgroup) Limits() cgroup.Limits { return f.caps }
+
+func (f *fakeCgroup) MaySwap(string) bool { return !f.noSwap }
 
 func (f *fakeCgroup) AddLimited(name string, pid int, l cgroup.Limits) {
 	f.join("add", name, pid, l, 0)
-}
-
-func (f *fakeCgroup) AddMem(name string, pid int, memMax int64) {
-	f.join("addmem", name, pid, f.caps, memMax)
 }
 
 func (f *fakeCgroup) AddMemLimited(name string, pid int, l cgroup.Limits, memMax int64) {
@@ -98,6 +104,13 @@ func (f *fakeCgroup) join(op, name string, pid int, l cgroup.Limits, memMax int6
 		e = fmt.Sprintf("%s %s max=%d pids=%d weight=%d", op, name, memMax, l.PidsMax, l.NodeWeight)
 	}
 	f.log = append(f.log, e)
+	mem := l.MemMax
+	if op == "addmem" {
+		mem = memMax
+	}
+	if _, ok := f.leaves[name]; mem > 0 || !ok { // a join without a cap writes none: an old one stays
+		f.capLocked(name, mem)
+	}
 	f.leaves[name] = append(f.leaves[name], pid)
 }
 
@@ -313,8 +326,8 @@ func TestCgroupLeafPerDeployment(t *testing.T) {
 	if l := curOf(t, h.r, "apps/x", "main").leaf; l != flat {
 		t.Errorf("main-only tile with a record: leaf %q, want the flat %q", l, flat)
 	}
-	waitUntil(t, "g1's exit", func() bool { return cg.logged("remove " + flat) })
-	want = []string{"add " + flat + " mem=2147483648 pids=512 weight=100", "remove " + flat}
+	waitUntil(t, "g1's exit", func() bool { return cg.logged("resize " + flat + " mem=2147483648") })
+	want = []string{"add " + flat + " mem=4294967296 pids=512 weight=100", "resize " + flat + " mem=2147483648"} // room for two while both live (D440)
 	if got := cg.takeLog(); !reflect.DeepEqual(got, want) {
 		t.Errorf("main-only swap:\n got %q\nwant %q", got, want)
 	}
@@ -351,7 +364,7 @@ func TestCgroupLeafPerDeployment(t *testing.T) {
 
 	// dev exits: its leaf alone goes; main's next generation stays nested.
 	cg.exit(devLeaf, fakePid)
-	h.r.leaveLeaf(devLeaf)
+	h.r.leaveLeaf(cg, devLeaf, "no-vm.sock")
 	if cg.has(leafXdev) || !cg.has(leafXmn) {
 		t.Errorf("dev's exit: dev leaf left %v, main's leaf kept %v", cg.has(leafXdev), cg.has(leafXmn))
 	}
@@ -397,7 +410,7 @@ func TestLimitAlertsNestedLeaves(t *testing.T) {
 	cg.join("add", ckX, fakePid, tileCaps, 0)
 	cg.hits[ckX] = [2]int64{3, 1}
 	mem, pids, _ := cg.AtLimit(ckX)
-	want := []LimitHit{{Leaf: ckX, Mem: mem, Pids: pids}}
+	want := []LimitHit{{Leaf: ckX, Mem: mem, Pids: pids, LimitMiB: 2048}}
 	if hits := r.AtLimitTile("apps/x"); !reflect.DeepEqual(hits, want) {
 		t.Errorf("the flat leaf: %+v, want %+v", hits, want)
 	}
@@ -407,9 +420,9 @@ func TestLimitAlertsNestedLeaves(t *testing.T) {
 	cg.hits[leafXdev] = [2]int64{1, 0}
 	cg.hits[leafXmn] = [2]int64{0, 2}
 	want = []LimitHit{
-		{Leaf: ckX, Mem: 3, Pids: 1},
-		{Deployment: "dev", Leaf: leafXdev, Mem: 1},
-		{Deployment: "main", Leaf: leafXmn, Pids: 2},
+		{Leaf: ckX, Mem: 3, Pids: 1, LimitMiB: 2048},
+		{Deployment: "dev", Leaf: leafXdev, Mem: 1, LimitMiB: 2048},
+		{Deployment: "main", Leaf: leafXmn, Pids: 2, LimitMiB: 2048},
 	}
 	if hits := r.AtLimitTile("apps/x"); !reflect.DeepEqual(hits, want) {
 		t.Errorf("nested leaves, main draining flat:\n got %+v\nwant %+v", hits, want)
