@@ -37,7 +37,7 @@ import (
 // signinChoice answers whether p may name saved sign-in use for a restart
 // of their session of prov on tile — refused before the session ends (the
 // int is the HTTP status).
-func (m *Manager) signinChoice(p auth.Principal, tile string, prov agent.Provider, use string) (int, error) {
+func (m *Manager) signinChoice(p auth.Principal, tile string, prov agent.Provider, use string, others ...string) (int, error) {
 	if m.Signins == nil {
 		return 501, errors.New("this xbind keeps no saved sign-ins")
 	}
@@ -55,7 +55,7 @@ func (m *Manager) signinChoice(p auth.Principal, tile string, prov agent.Provide
 	case sg.RefusedAt != 0: // (D361: what the switch's menu shows as refused, not to be chosen)
 		return 409, fmt.Errorf("%s refused your saved sign-in %s when a session last used it — sign in again", prov.Name, sg.Name)
 	}
-	if why, _ := m.SigninRule(p, tile, prov); why != "" {
+	if why, _ := m.SigninRule(p, tile, prov, others...); why != "" {
 		return 409, errors.New("your saved sign-in " + sg.Name + " can't go into this session: " + why)
 	}
 	return 0, nil
@@ -75,7 +75,7 @@ func (m *Manager) signinShellFor(p auth.Principal, o *openOpts, tile, forID stri
 	m.mu.Lock()
 	s := m.sessions[forID]
 	m.mu.Unlock()
-	if s == nil || s.kind != KindAgent || s.homeKey != HomeKey(p) {
+	if s == nil || s.kind != KindAgent || s.homeKey != HomeKey(p) || s.several() && m.severalBar(s, p) != "" {
 		return 404, errors.New("for: no agent session of yours with that id")
 	}
 	if m.tileOf(s) != tile {

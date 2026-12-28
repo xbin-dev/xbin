@@ -13,6 +13,10 @@ GET    /ws/term?cwd=<p>|session=<id>   WebSocket upgrade → a terminal session 
                                    &deployment=<name>: a new session's
                                    target (ignored on reattach); the session
                                    control frame echoes deployment (below)
+                                   &tiles=<p>&tiles=<p>: a new session on
+                                   several tiles, cwd's the first (agents.md
+                                   §Sessions on several tiles); the session
+                                   control frame carries them as tiles
 DELETE /ws/term?session=<id>       end a session now (its person or an admin) → 204
 DELETE /ws/term/env?cwd=<p>        terminal level on the tile: wipe its persistent
                                    terminal layer back to the base rootfs → 204

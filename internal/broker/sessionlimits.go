@@ -106,20 +106,22 @@ func (b *Broker) sessCount() sessCounts {
 	}
 	c := sessCounts{total: len(open), person: map[string]int{}, inOrg: map[string]map[string]int{}}
 	orgOf := map[string]string{}
+	of := func(tile string) string {
+		org, ok := orgOf[tile]
+		if !ok {
+			org = b.TileOrg(tile)
+			orgOf[tile] = org
+		}
+		return org
+	}
 	for _, s := range open {
 		c.person[s.HomeKey]++
-		org, ok := orgOf[s.Tile]
-		if !ok {
-			org = b.TileOrg(s.Tile)
-			orgOf[s.Tile] = org
+		for _, org := range s.Orgs(of) {
+			if c.inOrg[org] == nil {
+				c.inOrg[org] = map[string]int{}
+			}
+			c.inOrg[org][s.HomeKey]++
 		}
-		if org == "" {
-			continue
-		}
-		if c.inOrg[org] == nil {
-			c.inOrg[org] = map[string]int{}
-		}
-		c.inOrg[org][s.HomeKey]++
 	}
 	return c
 }

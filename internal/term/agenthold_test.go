@@ -30,7 +30,7 @@ type holdRec struct{ ch chan holdCall }
 
 func recordHolds(r *agentRig) *holdRec {
 	h := &holdRec{ch: make(chan holdCall, 256)}
-	r.m.TurnHold = func(tile, id, ref string, on bool) { h.ch <- holdCall{tile, id, ref, on} }
+	r.m.TurnHold = func(id string, tiles []HeldTile, on bool) { h.ch <- holdCall{tiles[0].Tile, id, tiles[0].Ref, on} }
 	return h
 }
 
@@ -227,7 +227,7 @@ func TestAgentHoldTwoSessions(t *testing.T) {
 func TestAgentHoldEventOrders(t *testing.T) {
 	m := NewManager(t.TempDir(), nil)
 	h := &holdRec{ch: make(chan holdCall, 64)}
-	m.TurnHold = func(tile, id, ref string, on bool) { h.ch <- holdCall{tile, id, ref, on} }
+	m.TurnHold = func(id string, tiles []HeldTile, on bool) { h.ch <- holdCall{tiles[0].Tile, id, tiles[0].Ref, on} }
 	logged := func(s *Session, typ string, data any) {
 		e := agent.New(typ, data)
 		if typ == agent.EvStatus {

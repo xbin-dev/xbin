@@ -320,6 +320,7 @@ func (m *Manager) credentialRule(o openOpts, rel, harness, choice string) Creden
 	default:
 		cr = CredentialRule{Use: sdkacp.UseOwnFirst}
 	}
+	cr = m.severalRule(o, cr, harness, choice)
 	if p, ok := agent.Lookup(harness); ok && p.ConnectorOnly {
 		cr.Use, cr.Forced = sdkacp.UseConnector, true
 	}
@@ -405,7 +406,7 @@ func (m *Manager) llmGate(o *openOpts, rel string, prov agent.Provider, choice s
 	}
 	if rule.Forced && len(options) > 0 && prov.Connector != nil && m.LLM != nil { // the options it starts with: a model of the connector's, or none
 		check := &llmSession{forced: true, why: rule.Reason}
-		check.offer, _ = m.LLM.Offer(context.Background(), llmUser(*o), rel, KindAgent)
+		check.offer, _ = m.llmOffer(context.Background(), *o, rel, KindAgent)
 		for id, v := range options {
 			if err := check.option(prov, id, v); err != nil {
 				return 403, err
@@ -426,7 +427,7 @@ func (m *Manager) llmGate(o *openOpts, rel string, prov agent.Provider, choice s
 	why := ""
 	if m.LLM == nil {
 		why = "this workspace has no LLM connector configured (a workspace admin adds an upstream: bx llm upstream add)"
-	} else if offer, ok := m.LLM.Offer(context.Background(), llmUser(*o), rel, kindLaunch); !ok || !offer.Agents {
+	} else if offer, ok := m.llmOffer(context.Background(), *o, rel, kindLaunch); !ok || !offer.Agents {
 		why = "the workspace's LLM connector is not offered to agent sessions (not configured, or switched off)"
 	} else if w := llmWhyNot(prov, offer); w != "" {
 		why = w
@@ -474,7 +475,7 @@ func (m *Manager) llmArm(o *openOpts, rel string, prov *agent.Provider, revokeTo
 	if prov != nil {
 		kind = KindAgent
 	}
-	offer, ok := m.LLM.Offer(context.Background(), llmUser(*o), rel, kind)
+	offer, ok := m.llmOffer(context.Background(), *o, rel, kind)
 	if !ok {
 		return none("the connector is not configured, or is switched off")
 	}
@@ -516,7 +517,9 @@ func (m *Manager) llmArm(o *openOpts, rel string, prov *agent.Provider, revokeTo
 	var token string
 	var revoke func()
 	var err error
-	if sm, ok := m.LLM.(LLMSessionMinter); ok && o.sessionID != "" { // the key names its session: its calls are that session's (llmtrace.go, D354)
+	if set, ok := m.LLM.(LLMSetConnector); ok && len(o.others) > 0 { // each of its tiles' orgs are asked for every call (severalopen.go)
+		token, revoke, err = set.MintOn(o.sessionID, llmUser(*o), o.set(rel).all(), o.target.env, label, refused)
+	} else if sm, ok := m.LLM.(LLMSessionMinter); ok && o.sessionID != "" { // the key names its session: its calls are that session's (llmtrace.go, D354)
 		token, revoke, err = sm.MintFor(o.sessionID, llmUser(*o), rel, o.target.env, label, refused)
 	} else {
 		token, revoke, err = m.LLM.Mint(llmUser(*o), rel, o.target.env, label, refused)
@@ -964,12 +967,12 @@ func (m *Manager) AgentLLM(userID, loginKey, tile string, provs []agent.Provider
 // under a rule that now gives the connector alone) — then the rule decides
 // again and the new session says what it runs on, rather than the restart
 // failing after the old session ended.
-func (m *Manager) llmRestart(p auth.Principal, s *Session, st *agentState, net, gpu string, api bool, deployment string) string {
+func (m *Manager) llmRestart(p auth.Principal, s *Session, st *agentState, net, gpu string, api bool, deployment string, others ...string) string {
 	if st.llmChoice == "" {
 		return ""
 	}
 	tile := m.tileOf(s)
-	o := m.openOptsFor(p, tile, s.Cwd, normalizeNet(net), gpu, api)
+	o := m.openOptsFor(p, tile, s.Cwd, normalizeNet(net), gpu, api, others...)
 	if _, err := m.pickTarget(p, &o, tile, deployment); err != nil {
 		return "" // the restart's own target check refuses it, before the session ends
 	}

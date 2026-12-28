@@ -15,7 +15,10 @@ package term
 //     registers its session or fails (partOpened), and a stop waits for the
 //     ones it matches (stopWhere), so none slips past it unseen.
 
-import "sync"
+import (
+	"slices"
+	"sync"
+)
 
 // partHoldKey names a held partition: its id on one tile (a tile path), or
 // on every tile ("").
@@ -24,7 +27,7 @@ type partHoldKey struct{ tile, pkey string }
 // partState is the manager's holds and in-flight opens, under Manager.mu.
 type partState struct {
 	holds    map[partHoldKey]int
-	inflight map[*openOpts]sessionPart
+	inflight map[*openOpts][]sessionPart // one for each of its tiles
 }
 
 // HoldPartition refuses new sessions of partition id pkey — on tile, or on
@@ -50,21 +53,24 @@ func (m *Manager) HoldPartition(tile, pkey string) (release func()) {
 	}
 }
 
-// opening counts o's open as in flight, unless its partition is held
-// (false: the open is refused). Atomic with the hold, so an open either
-// counts before a hold — and the stop that follows waits for it — or is
-// refused.
-func (m *Manager) opening(o *openOpts) bool {
+// opening counts o's open as in flight, unless its partition of one of its
+// tiles is held (ok false, and which tile: the open is refused). Atomic with
+// the hold, so an open either counts before a hold — and the stop that
+// follows waits for it — or is refused.
+func (m *Manager) opening(o *openOpts) (held string, ok bool) {
+	parts := o.parts()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if sp := o.part; sp.key != "" && (m.parts.holds[partHoldKey{"", sp.key}] > 0 || m.parts.holds[partHoldKey{sp.tile, sp.key}] > 0) {
-		return false
+	for _, sp := range parts {
+		if sp.key != "" && (m.parts.holds[partHoldKey{"", sp.key}] > 0 || m.parts.holds[partHoldKey{sp.tile, sp.key}] > 0) {
+			return sp.tile, false
+		}
 	}
 	if m.parts.inflight == nil {
-		m.parts.inflight = map[*openOpts]sessionPart{}
+		m.parts.inflight = map[*openOpts][]sessionPart{}
 	}
-	m.parts.inflight[o] = o.part
-	return true
+	m.parts.inflight[o] = parts
+	return "", true
 }
 
 // partOpened ends o's open being in flight: its session registered (a stop
@@ -81,8 +87,8 @@ func (m *Manager) inFlight(match func(sessionPart) bool) int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	n := 0
-	for _, sp := range m.parts.inflight {
-		if match(sp) {
+	for _, parts := range m.parts.inflight {
+		if slices.ContainsFunc(parts, match) {
 			n++
 		}
 	}

@@ -38,6 +38,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/server"
+	"github.com/xbin-dev/xbin/internal/term"
 	"github.com/xbin-dev/xbin/internal/turnhold"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -71,7 +72,11 @@ func (st *State) setupTurnHold(srv *server.Server) {
 	})
 	st.turnHold = t
 	if st.Term != nil {
-		st.Term.TurnHold = t.Hold
+		st.Term.TurnHold = func(id string, tiles []term.HeldTile, on bool) {
+			for _, h := range tiles {
+				t.Hold(h.Tile, id, h.Ref, on)
+			}
+		}
 	}
 	if st.Proxy != nil {
 		st.Proxy.BuildFirst = buildFirstHook(t, gate)

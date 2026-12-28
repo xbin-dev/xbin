@@ -143,7 +143,7 @@ func Kill(p auth.Principal, req KillRequest, d KillDeps) (Done, *Refusal) {
 		return Done{}, refuse(http.StatusConflict, "moved", "that process is not in this sandbox")
 	}
 	e, ok := d.Entry(req.Sandbox)
-	if !ok || e.Tile != req.Tile {
+	if !ok || !e.On(req.Tile) {
 		return Done{}, refuse(http.StatusNotFound, "sandbox", "that sandbox is not running on %s any more", req.Tile)
 	}
 	// rule 4: the first process is the sandbox's stop

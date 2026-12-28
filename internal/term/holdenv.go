@@ -13,6 +13,25 @@ import (
 // holdEnvWait bounds how long HoldEnv waits for killed sessions to let go.
 var holdEnvWait = 5 * time.Second
 
+// acquireEnv reserves the persistent layer for key if free (only one live
+// session may mount a given component's layer at a time — concurrent overlay
+// mounts of the same upperdir would corrupt it). Returns false if already held.
+func (m *Manager) acquireEnv(key string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.envHeld[key] {
+		return false
+	}
+	m.envHeld[key] = true
+	return true
+}
+
+func (m *Manager) releaseEnv(key string) {
+	m.mu.Lock()
+	delete(m.envHeld, key)
+	m.mu.Unlock()
+}
+
 // HoldEnv takes a component's persistent terminal layer (.xbin/term/<key>/)
 // out of use so xbind can replace or remove it — a restore swaps a rebuilt
 // layer in (broker.HoldTermEnv, WP-9), offload-full and ResetEnv remove it

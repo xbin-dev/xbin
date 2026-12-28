@@ -87,6 +87,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -308,12 +309,15 @@ func (m *Manager) SigninForStart(p auth.Principal, tile string, prov agent.Provi
 // saved sign-in of p's would not go into a session of prov they open on
 // tile ("" = it would), whether or not they have one saved yet — and the
 // trust the tile asks for first.
-func (m *Manager) SigninRule(p auth.Principal, tile string, prov agent.Provider) (string, *SigninTrust) {
+func (m *Manager) SigninRule(p auth.Principal, tile string, prov agent.Provider, others ...string) (string, *SigninTrust) {
 	if m.Signins == nil {
 		return "this xbind keeps no saved sign-ins", nil
 	}
 	var o openOpts
 	o.userID = p.UserID
+	for _, t := range others { // a session on several tiles: each of them has to let it in (several.go)
+		o.others = append(o.others, otherTile{tile: t})
+	}
 	return m.signinJudge(p, o, tile, prov, m.credentialRule(o, tile, prov.ID, "").Forced, false)
 }
 
@@ -390,8 +394,19 @@ func signinPerson(p auth.Principal) bool {
 
 // signinJudge is the rule: why a saved sign-in of p's does not go into a
 // session of prov they open on rel ("" = it does) — and, when the reason
-// is that the tile's source needs their trust, the question to ask.
+// is that the tile's source needs their trust, the question to ask. On
+// several tiles, the first of them that keeps it out.
 func (m *Manager) signinJudge(p auth.Principal, o openOpts, rel string, prov agent.Provider, forced, chosen bool) (string, *SigninTrust) {
+	for _, t := range append([]string{rel}, otherNames(o.others)...) {
+		if why, trust := m.signinJudgeOn(p, t, forced, chosen); why != "" {
+			return why, trust
+		}
+	}
+	return "", nil
+}
+
+// signinJudgeOn is signinJudge on one tile.
+func (m *Manager) signinJudgeOn(p auth.Principal, rel string, forced, chosen bool) (string, *SigninTrust) {
 	if why := m.signinBefore(p, rel, forced, chosen); why != "" {
 		return why, nil
 	}
@@ -784,7 +799,7 @@ func (m *Manager) EndSigninSessionsOn(user, tile, why string) int {
 	for _, s := range m.sorted() {
 		s.mu.Lock()
 		ss := s.sig()
-		hit := ss.carries() && ss.user == user && m.tileOf(s) == tile && ss.endClaim()
+		hit := ss.carries() && ss.user == user && m.setOf(s).has(tile) && ss.endClaim()
 		s.mu.Unlock()
 		if hit {
 			m.endForSignin(s, why)
@@ -874,15 +889,19 @@ func (m *Manager) signinJudgeOne(s *Session, off bool) bool {
 	if off {
 		why = "Saved coding-agent sign-ins were switched off for this workspace, so this session — which ran on yours — was ended."
 	} else {
-		tile, ok := m.TileOf(s.Cwd) // judged afresh, on the tile as the registry has it now
+		var srcs []signins.Source
+		gone := s.Cwd
+		if m.SigninSource != nil {
+			srcs, gone = m.sourcesNow(s, user) // judged afresh, each of its tiles as the registry has it now
+		}
 		var src signins.Source
-		if ok && m.SigninSource != nil {
-			src, ok = m.SigninSource(user, tile)
+		if i := slices.IndexFunc(srcs, func(src signins.Source) bool { return src.NeedsTrust() && !m.Signins.Trusts(user, src) }); i >= 0 {
+			src = srcs[i]
 		}
 		switch {
-		case !ok: // its tile is gone from the registry: nothing vouches for it any more
-			why = s.Cwd + " is no longer a registered tile, so this session — which ran on your saved sign-in — was ended."
-		case !src.NeedsTrust() || m.Signins.Trusts(user, src):
+		case gone != "": // a tile of its is gone from the registry: nothing vouches for it any more
+			why = gone + " is no longer a registered tile, so this session — which ran on your saved sign-in — was ended."
+		case src.Tile == "": // each tile of its is theirs alone, or trusted
 		case !m.Signins.Policy().Trust.Allowed:
 			why = "Trusting a tile's source was switched off for this workspace, and " + src.Tile + " isn't only yours, so this session — which ran on your saved sign-in — was ended."
 		default:

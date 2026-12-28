@@ -108,11 +108,16 @@ func (s *Session) doorCall(m *Manager, prov agent.Provider) acp.Door {
 // its principal — its terminal token's, what its `bx` authenticates as —
 // resolved at each call.
 func (s *Session) toolSession(m *Manager, prov agent.Provider) agenttools.Session {
-	return agenttools.Session{
+	ses := agenttools.Session{
 		ID: s.ID, Tile: s.tile, Cwd: s.Cwd, AtHome: s.part.on, Person: s.homeKey, Provider: prov.ID, Net: s.Net,
 		API: s.api && s.token != "", Deployment: s.target.Deployment, Origin: s.origin, Parent: s.parentID(), Job: s.agent.job,
 		Principal: func() (auth.Principal, bool) { return m.sessionPrincipal(s) },
 	}
+	if s.several() { // each of its tiles with the token of its own (several.go)
+		ses.Tiles, ses.API = s.set().named(), len(s.tokens()) > 0
+		ses.PrincipalOn = func(tile string) (auth.Principal, bool) { return m.principalOn(s, tile) }
+	}
+	return ses
 }
 
 // terminalResolver is auth's TerminalPrincipal (main wires *auth.Auth as

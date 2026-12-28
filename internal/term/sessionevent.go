@@ -1,6 +1,9 @@
 package term
 
-import "github.com/xbin-dev/xbin/internal/agent"
+import (
+	"github.com/xbin-dev/xbin/internal/agent"
+	"github.com/xbin-dev/xbin/internal/auth"
+)
 
 // SessionEvent is one logged event as published on the hub (`session`
 // events on /ws/events): the event, flattened, plus whose session it is
@@ -9,11 +12,15 @@ type SessionEvent struct {
 	agent.Event
 	User string `json:"user"`
 	ID   string `json:"id"`
+	// Tiles: every tile of a session on several, the first first; absent
+	// for one on a single tile.
+	Tiles []string `json:"tiles,omitempty"`
 	// private: the session is its person's alone (Session.theirsAlone: a
 	// saved sign-in, their real home, a home in their encrypted volume) —
 	// no admin follows it.
 	private bool
-	log     *agent.Log // the log it is of; nil: none
+	sees    func(auth.Principal) bool // a session on several tiles: who may see it (severalBar); nil otherwise
+	log     *agent.Log                // the log it is of; nil: none
 }
 
 func (e SessionEvent) Owner() string { return e.User }
@@ -27,6 +34,13 @@ func PrivateSessionEvent(user, id string) SessionEvent {
 // Private reports an event of a session only its person may follow
 // (Session.theirsAlone).
 func (e SessionEvent) Private() bool { return e.private }
+
+// SeenBy answers, for an event of a session on several tiles (ok), whether
+// p may see it: its person and its own tokens, by the rule of its routes —
+// never whoever the event's tile alone would let in.
+func (e SessionEvent) SeenBy(p auth.Principal) (sees, ok bool) {
+	return e.sees != nil && e.sees(p), e.sees != nil
+}
 
 // ByRef is e with its pictures by reference (agent/refs.go).
 func (e SessionEvent) ByRef() SessionEvent {
@@ -43,7 +57,7 @@ func (e SessionEvent) ByRef() SessionEvent {
 // leaves for the events stream.
 func (s *Session) publish(m *Manager, ev agent.Event) {
 	if m.OnEvent != nil {
-		e := SessionEvent{Event: ev, User: s.homeKey, ID: s.ID, private: s.theirsAlone()}
+		e := SessionEvent{Event: ev, User: s.homeKey, ID: s.ID, Tiles: s.set().named(), private: s.theirsAlone(), sees: m.seenBy(s)}
 		if s.agent != nil {
 			e.log = s.agent.log
 		}

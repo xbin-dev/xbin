@@ -135,10 +135,11 @@ func openByOrigin(p auth.Principal, origin string) string {
 // sign-in's shell, on a tile that exists and they read, inside the
 // conversation's scope and let in by its orgs' agent rules (delegateHides,
 // which — like every listing row that is shown — taints the conversation
-// with that tile's orgs). ok false otherwise: the session is only counted.
+// with that tile's orgs) — and not on several tiles, which its person alone
+// sees (term/several.go). ok false otherwise: the session is only counted.
 func (s *Server) termVisible(p auth.Principal, si term.SessionInfo) (string, bool) {
 	tile := s.sessionTile(si.Cwd)
-	if si.Purpose != "" || s.tileHidden(p, tile) || s.delegateHides(p, tile) {
+	if si.Purpose != "" || len(si.Tiles) > 0 || s.tileHidden(p, tile) || s.delegateHides(p, tile) {
 		return "", false
 	}
 	return tile, true
