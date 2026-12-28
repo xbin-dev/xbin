@@ -215,7 +215,7 @@ stands, "Not done yet" and **Mark as done**, then "Done" and by whom
 outside the turn's folded work: a person comes there from the notification.
 
 **Agents that build tiles** are told the same rule, and the SDK's words for it
-(`NotifyFinished`, `NotifyNeeds` with `NotifyDone`, `NotifyKnow`): a tile's coding
+(`Waits`, `NotifyFinished`, `NotifyKnow`): a tile's coding
 agent in its prompt (`tile_prompt.go`), the workspace agent for the briefs it
 writes (`ws_prompt.go`), any other coding agent by the workspace's `AGENTS.md`.
 

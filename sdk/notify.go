@@ -189,7 +189,7 @@ func NotifyFinished(ctx context.Context, user, title, body, link string) error {
 // (A–Z a–z 0–9 . _ : -, at most 64), and a later one with the same key
 // replaces it. It is for a single thing whose end is in one place: pair it
 // with a NotifyDone there. Where more waits, or ends in more places than one,
-// NotifyWaiting keeps track itself. actions are its buttons.
+// Waits keeps track itself. actions are its buttons.
 //
 //	err := xbin.NotifyNeeds(ctx, u, "approval-17", "Approve deploy v2.3 to prod?", "3 services", "#approvals/17")
 func NotifyNeeds(ctx context.Context, user, key, title, body, link string, actions ...NotificationAction) error {

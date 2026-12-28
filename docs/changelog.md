@@ -49,12 +49,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   itself. What finished is quiet: on the phone too now, without a sound, and
   gone once opened. xbind's own follow: an approval or an agent's question goes
   when it is answered anywhere, a failed job when a run goes through, a deleted
-  tile's when it is restored. **If your tile notifies**: use the word that says
-  what it asks, `xbin.NotifyFinished`, `NotifyNeeds` with a key, `NotifyKnow`,
-  and say `xbin.NotifyDone(ctx, key)` everywhere the thing is settled, by itself
-  too; what is never said done, its person must clear by hand. The key is the
-  thing's id, with no date in it, and one send is enough: the same key again shows
-  it again. `ResolveNotification(…,
+  tile's when it is restored. **If your tile notifies**: what waits for people is
+  `xbin.Waits` (below), what finished `xbin.NotifyFinished`, what they must know
+  `xbin.NotifyKnow`. What you go on sending with `NotifyUser` stands until you say
+  `xbin.NotifyDone(ctx, collapseID)` or its person clears it by hand.
+  `ResolveNotification(…,
   NotificationRead)` ends only a quiet one now
   ([sdk.md](sdk.md#notifying-a-person--their-inbox-and-their-phone)).
 - **On the web a notification stays in front until it is dealt with** (D438). Each
@@ -87,14 +86,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   its restart, and names who wrote a comment; **egress-approver** v11 ends a
   destination's for everyone it asked. What is over before it was told is not
   told, or is taken back at once.
-- **`xbin.NotifyWaiting`: say what waits right now** (D438). For whatever waits
-  for people (approvals, decisions, questions): one function of yours says all of
-  it, and every change and the timer call `xbin.NotifyWaiting(ctx, "approvals",
-  a.waiting)`. xbind tells what is new, once, changes a title, body or link in
-  place, and ends what isn't on the list any more, for everyone. You keep no
-  account of who was told and there is no `NotifyDone` to forget; `NotifyNeeds` and
-  `NotifyDone` are for a single thing that ends in one place. `POST
-  /notify/waiting` for other runtimes
+- **`xbin.Waits`: say once what waits for people** (D438). For approvals, decisions,
+  questions: one function of yours returns everything that waits right now, and
+  `xbin.Waits("approvals", a.waiting)` before `xbin.Serve` is all there is to
+  call. Serve asks it after every request that isn't a GET and every minute; xbind
+  tells what is new, once, changes a title, body or link in place, and ends what
+  isn't on the list any more, for everyone. You keep no account of who was told, and
+  there is no end to forget. `xbin.NotifyWaiting` says a list at once, for a
+  change that comes from no request; `NotifyNeeds` and `NotifyDone` are for a
+  single thing that ends in one place. `POST /notify/waiting` for other runtimes
   ([sdk.md](sdk.md#notifying-a-person--their-inbox-and-their-phone),
   [notifications.md](protocol/notifications.md#what-waits-a-tiles-list)).
   `NotifyDone` goes on when the page whose handler called it is closed.

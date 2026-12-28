@@ -51,7 +51,9 @@ func Serve(h http.Handler) {
 		fmt.Fprintln(os.Stderr, "xbin: listen:", err)
 		os.Exit(1)
 	}
-	srv := newServer(h)
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	srv := newServer(serveWaits(ctx, h)) // what waits for people is kept told (waits.go)
 	go func() {
 		sig := make(chan os.Signal, 1)
 		signal.Notify(sig, syscall.SIGTERM, os.Interrupt)
