@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -334,4 +335,35 @@ func TestNotifyWaitingSaidAgain(t *testing.T) {
 	}
 	<-arrived
 	idle(t, "again", "said by the tile")
+}
+
+// Any key a tile has for a thing works: one that xbind wouldn't take is
+// written so that it does, the same each time, two that differ apart; the
+// error names it as the tile has it.
+func TestWaitingAnyKey(t *testing.T) {
+	ok := regexp.MustCompile(`^[A-Za-z0-9._:-]{1,64}$`)
+	seen := map[string]string{}
+	for _, k := range []string{"req-17", "a.b_c:d-E9", strings.Repeat("x", 64), "contract/c1", "contract-c1", "contract?c1", "ann@example.org", "ünïcode é", strings.Repeat("x", 65), strings.Repeat("x", 66), " ", "\x00"} {
+		w := wireKey(k)
+		if !ok.MatchString(w) || w != wireKey(k) {
+			t.Errorf("%q is sent as %q", k, w)
+		}
+		if ok.MatchString(k) && w != k {
+			t.Errorf("%q was changed: %q", k, w)
+		}
+		if was, twice := seen[w]; twice {
+			t.Errorf("%q and %q are both %q", was, k, w)
+		}
+		seen[w] = k
+	}
+	if wireKey("") != "" {
+		t.Error("no key is made one") // (xbind refuses it, and says so)
+	}
+	fakeGateway(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"ok":true,"refused":[{"user":"bob","key":"` + wireKey("contract/c1") + `","why":"that user cannot read this tile"}]}`))
+	}))
+	var we *WaitingError
+	if err := NotifyWaiting(context.Background(), "keys", these(Waiting{User: "bob", Key: "contract/c1", Title: "t"})); !errors.As(err, &we) || we.Refused[0].Key != "contract/c1" {
+		t.Errorf("the error: %v", err)
+	}
 }

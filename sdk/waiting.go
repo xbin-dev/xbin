@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,8 +22,8 @@ import (
 // (NotifyWaiting).
 type Waiting struct {
 	User string // who it waits for; a thing that waits for two is on the list twice
-	// Key is the thing's id (A–Z a–z 0–9 . _ : -, at most 64), with no date
-	// and no count in it: another key is another thing, and is told.
+	// Key is the thing's id, with no date and no count in it: another key is
+	// another thing, and is told.
 	Key   string
 	Title string // what they can do about it: "Approve deploy v2.3 to prod?"
 	Body  string // the one or two facts they need
@@ -258,8 +259,15 @@ func sendWaiting(ctx context.Context, list string, waiting []Waiting) (again boo
 			RetryAfter int              `json:"retryAfter"`
 		}
 		if json.Unmarshal(msg, &out) == nil && len(out.Refused) > 0 {
-			for _, r := range out.Refused {
+			given := map[string]string{}
+			for _, x := range waiting {
+				given[wireKey(x.Key)] = x.Key
+			}
+			for i, r := range out.Refused {
 				again = again || r.Later
+				if k, ok := given[r.Key]; ok {
+					out.Refused[i].Key = k // as the tile has it
+				}
 			}
 			return again, time.Duration(out.RetryAfter) * time.Second, &WaitingError{List: list, Refused: out.Refused}
 		}
@@ -318,8 +326,28 @@ func (e *WaitingError) Is(target error) bool {
 	return false
 }
 
+// wireKey is key as xbind takes one: 1–64 of A–Z a–z 0–9 . _ : -. Any other
+// (a path, an address, one that is too long) is written in those, with a hash
+// of the whole so that two of them stay two.
+func wireKey(key string) string {
+	bad := func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._:-", r))
+	}
+	if key == "" || len(key) <= 64 && !strings.ContainsFunc(key, bad) {
+		return key
+	}
+	sum := sha256.Sum256([]byte(key))
+	safe := strings.Map(func(r rune) rune {
+		if bad(r) {
+			return '-'
+		}
+		return r
+	}, key)
+	return safe[:min(len(safe), 47)] + "-" + hex.EncodeToString(sum[:8])
+}
+
 func (x Waiting) wire() map[string]any {
-	m := map[string]any{"user": x.User, "key": x.Key, "title": x.Title}
+	m := map[string]any{"user": x.User, "key": wireKey(x.Key), "title": x.Title}
 	for k, v := range map[string]string{"body": x.Body, "link": x.Link, "level": x.Level, "kind": x.Kind, "picture": x.PicturePath} {
 		if v != "" {
 			m[k] = v
