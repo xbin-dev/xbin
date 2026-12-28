@@ -263,9 +263,9 @@ async function real(browser, check, skip) {
     const heard = await two.page.evaluate(() => { window.heard = []; const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/events`); ws.onmessage = (m) => { const e = JSON.parse(m.data); if (e.type === 'term' || e.type === 'session') window.heard.push(e.type); }; return new Promise((ok) => { ws.onopen = () => ok(true); }); });
     check(heard === true, 'a second person who may open terminals on all three is signed in and listens');
 
-    // the page's events, which a check holds back for a moment
-    const ev = { hold: false, q: [], send: null, let() { ev.hold = false; for (const m of ev.q.splice(0)) ev.send(m); } };
-    await page.routeWebSocket(/\/ws\/events/, (ws) => { const srv = ws.connectToServer(); ev.send = (m) => ws.send(m); srv.onMessage((m) => { if (ev.hold) ev.q.push(m); else ws.send(m); }); });
+    // the page's events, which a check holds back for a moment (each on its own socket: a tile's document has one too)
+    const ev = { hold: false, q: [], let() { ev.hold = false; for (const send of ev.q.splice(0)) send(); } };
+    await page.routeWebSocket(/\/ws\/events/, (ws) => { const srv = ws.connectToServer(); srv.onMessage((m) => { if (ev.hold) ev.q.push(() => ws.send(m)); else ws.send(m); }); });
     await openShell(page); await usePersonalScreen(page);
     for (const t of F) await openTile(page, t);
     await fr(page, ORDERS, (f) => { f.open('term'); });
@@ -285,7 +285,7 @@ async function real(browser, check, skip) {
     await waitFor(page, (t, o) => t.frameFor(o).testApi().agent()?.status === 'idle', ORDERS, { timeout: 20000, label: 'the agent is there' });
 
     // ---- it writes in all of them; what the others' windows say while it does ----
-    await fr(page, ORDERS, (f) => f.agent().send('fakeacp-steps: printf one > note.txt; printf two > ../shop/note.txt; printf three > ../stock/note.txt ||| sleep 25'));
+    await fr(page, ORDERS, (f) => f.agent().send('fakeacp-steps: printf one > note.txt; printf two > ../shop/note.txt; printf three > ../stock/note.txt ||| until [ -e go ]; do sleep 0.1; done; rm go'));
     await waitFor(page, (t, o) => (t.frameFor(o).testApi().agent()?.pending || []).length === 1, ORDERS, { timeout: 20000, label: 'it asks' });
     const ask = page.locator(`${pop(ORDERS)} bx-agent .bxc-perm .bxc-place`);
     check((await ask.first().innerText()).trim() === '3 tiles', `the request says how many tiles its command is about (${await ask.first().innerText()})`);
@@ -314,7 +314,7 @@ async function real(browser, check, skip) {
     check(!(await twoRows()).length, 'the second person\'s lists have none of it');
 
     // ---- the turn's end: what changed, by tile ----
-    await fr(page, ORDERS, (f) => f.agent().cancel());
+    const go = await api('PUT', `/code/file?component=${enc(ORDERS)}&file=go`, { content: 'go\n', base: '' }); if (!go.ok) throw new Error(`PUT go: ${go.status} ${JSON.stringify(go.body)}`);
     await waitSel(page, `${pop(ORDERS)} bx-agent .bxc-changes`, { timeout: 20000 });
     const sum = page.locator(`${pop(ORDERS)} bx-agent .bxc-changes summary`).first();
     check(/^This turn changed 3 files in 3 tiles \+3/.test((await sum.innerText()).replace(/\s+/g, ' ')), `the turn's summary (${(await sum.innerText()).replace(/\s+/g, ' ')})`);
