@@ -2200,10 +2200,13 @@ bx-agent-jobs.js, agent-job-card.js):
   — `AgentJobView` (the job: notes, fields, Save, Remove, last runs, each
   opening its session) in `AgentJobSheet`, and the new job's form.
 
-### The notification inbox (D347)
+### The notification inbox (D347, D438)
 
 The app's half of docs/protocol/notifications.md and native/spec/push.md
-§2.2, §4.1–§4.2 — all of it only where the workspace lists `inbox/1`:
+§2.2, §2.4, §4 — all of it only where the workspace lists `inbox/1`. With
+`inbox/2` (`InboxModel.stands`) a row that isn't quiet stands on the phones
+until it is done or put away here; with `inbox/1` alone the app is what it
+was (opening one ends it, a swipe says nothing):
 
 - **XbinCore `Client/Inbox.swift`** — the rows, counts, pages, the sweep's
   answer, the `notifications` event (`AppEvent.notifications`), selectors and
@@ -2212,11 +2215,31 @@ The app's half of docs/protocol/notifications.md and native/spec/push.md
   list). **`Client/InboxNotice.swift`** — what a push's row fields draw
   (`InboxNotice`: interruption level, thread, subtitle), the places links
   name (`InboxPlace`) and the banner rule (`InboxPresence`: the very
-  conversation, session, job or page), which delivered notifications a sweep
-  takes back (`InboxSweepRule`), the clearing push (`InboxClear`), the badge
-  (`InboxBadge`: rows and Needs you, each thing once), the section's grouping
-  (`InboxList`) and words. `PushPayload` reads `id`, `level`, `group`,
-  `badge`. `InboxTests` hold all of it, against push-vectors.json too.
+  conversation, session, job or page), how one that arrives in front is
+  presented, which delivered notifications a sweep takes back
+  (`InboxSweepRule`), the clearing push (`InboxClear`), the badge
+  (`InboxBadge`: the phones' own count), the section's three parts
+  (`InboxList`: waits, to know, finished) and words. `PushPayload` reads
+  `id`, `level`, `group`, `badge`, `count`, `person`, `picture`, `icon`.
+  `InboxTests` hold all of it, against push-vectors.json too.
+- **Put away on the phone: XbinCore `Client/PhoneAlerts.swift`** — iOS tells
+  of an alert swiped away by its category's `customDismissAction`
+  (`NoticeCategories.make`: every category is made there), but of one alone
+  of a stack. `AlertLedger` is the book of the alerts this phone was handed
+  (the extension's numbered ring, what the app finds in Notification Center)
+  that `App/Push/PhoneAlerts.swift` compares at every run. **Whatever takes an
+  alert off the phone goes through `PhoneAlerts.takeBack` or `.left`**, never
+  `removeDeliveredNotifications` itself: what is missing and wasn't said there
+  is the person's dismissal, told to xbind and taken off the badge.
+  `PhoneAlertsTests` hold every way one can go for another reason.
+- **Pictures: XbinCore `Client/NoticePicture.swift`**, `Shared/
+  NoticePictures.swift` (decode, the attachment, a person's message) and
+  `Shared/NoticeFetch.swift`, the extension's one request — the only file of
+  its that may name URLSession (store-check.py). native/tools/app-check runs
+  it against a server that redirects, never ends, says nothing
+  (`NoticeFetchTests`). **Communication Notifications** is enabled on the App
+  ID `dev.xbin.app` alone (2026-12-28); `Support/Xbin.entitlements` and
+  `NSUserActivityTypes` carry it, and store-check holds the two together.
 - **`Shared/PushDraw.swift`** — what the extension draws (and the app's
   Debug in-app draw): AgentNoticeDraw's kinds, then the row's level, thread,
   subtitle, `nid` and badge (`AgentNoticeStore`'s inbox adjust).
@@ -2224,22 +2247,26 @@ The app's half of docs/protocol/notifications.md and native/spec/push.md
   (`WorkspaceModel.inbox`): the sweep, the event, open/read/dismiss/restore,
   History, the caps; `InboxPlaces` (a surface as a place: a native view's
   live `location.hash`); `AppModel.isAt`. **`App/Push/InboxNotifications.swift`**
-  — after each sweep the handled-elsewhere notifications go and the badge is
-  set; a tap's read; `inbox.clear`; the badge per workspace.
+  — what was put away here is told, after each sweep the alerts of what ended
+  go and the badge is set; a tap's open; `inbox.clear`; the badge per
+  workspace, whose last count stands while nothing could be read.
 - **`App/Shell/InboxSection.swift`** (Needs you's Notifications, History) and
   **`InboxPrefsView.swift`** (Settings › Notifications › Sources: the caps,
   unmute, quiet hours as stored).
 - **Debug hooks**: `-XbinDrawPushInApp` draws every sealed push with
   PushDraw (any kind, not only the agent's); `-XbinInboxProbe YES` puts an
   element `inbox-probe` over each window whose label lists the delivered
-  notifications (`title|thread|level|nid`) and `badge=<n>`: Springboard says
-  neither a thread nor an interruption level.
+  notifications (`title|thread|level|nid`, and `picture=<title>|<n>|<subtitle>`
+  for one with a picture at its end) and `badge=<n>`: Springboard says
+  neither a thread nor an interruption level. `-XbinUnreachable YES` is a
+  phone with no connection.
 - **UI tests**: `XbinInboxTests` (`XBIN_E2E_PUSH=1` for the push ones; the
   section and caps run without): `mac-remote.sh e2e --only
   XbinUITests/XbinInboxTests` with `XBIN_E2E_PUSH=1` and the agent template
   (gocryptfs). The rows are made as a tile's frontend makes them (a frame
   token of `apps/agent` or `apps/welcome`, `POST /api/xbin/notify`) and read
-  as the web reads them.
+  as the web reads them: the test's sign-in is the `web` surface, the app's
+  the `app`, and a row's `away` says which put it away.
 
 ### The images an agent read (D398, D416)
 
@@ -2356,7 +2383,7 @@ plans/push-diagnostics.md's app part; native/spec/push.md §4.3:
   draw uses it). **`App/Push/PushDiagnostics.swift`** — the permission read
   (every start, foreground and Settings visit), `cameToFront` (Apple asked
   again once allowed), Apple's refusal kept, Register again, the app's
-  receipts (`here`, `removed`, `opened`). **`App/Model/PushHealth.swift`** —
+  receipts (`here`, `removed`, `opened`, `dismissed`). **`App/Model/PushHealth.swift`** —
   what is kept and shown; **`App/Shell/NotificationDiagnosticsView.swift`** —
   the section's first rows and the Diagnostics screen.
 - **Debug hook**: `-XbinPushPermission denied|notDetermined|authorized|…`
@@ -2366,7 +2393,7 @@ plans/push-diagnostics.md's app part; native/spec/push.md §4.3:
   test01): not allowed, off for the workspace (the admin's `DELETE
   /push/config`, put back; the line at the top of Needs you, the admin's
   Turn on, then no line), on with the test's answer and the test push in
-  Received, a row read on the web listed as removed; light and dark
+  Received, a row its tile says is done listed as taken back; light and dark
   (`pd-<light|dark>-NN-*.png`). They read xbind's words from `GET
   /push/status` when it answers, and expect an older xbind's shapes when it
   doesn't.

@@ -23,8 +23,8 @@ import XCTest
 /// - test03: registered and on — the test's answer (each phone's words, or
 ///   an older xbind's count), the test push arriving and listed in Received
 ///   as shown, and the screen's sections.
-/// - test04: a notification whose row the web reads leaves the phone and is
-///   listed in Received as removed; the workspace's record, where xbind keeps one.
+/// - test04: a notification whose tile says it is done leaves the phone and is
+///   listed in Received as taken back; the workspace's record, where xbind keeps one.
 ///
 /// Each state is shot light and dark (`pd-<light|dark>-NN-<what>.png`).
 final class XbinPushDiagnosticsTests: XCTestCase {
@@ -213,7 +213,7 @@ final class XbinPushDiagnosticsTests: XCTestCase {
     }
 
     @MainActor
-    func test04ReadElsewhereIsRemoved() async throws {
+    func test04DoneIsTakenBack() async throws {
         try XCTSkipIf(relay.isEmpty, "XBIN_E2E_PUSH unset: no push relay spooling to the simulator (e2e-xbind.sh)")
         let e = try E2E(self)
         let s = e.server
@@ -223,12 +223,12 @@ final class XbinPushDiagnosticsTests: XCTestCase {
         for a in Self.appearances {
             try await e.pdPushReady(relay, appearance: a, probe: true)
             e.goHome()
-            let title = "E2E diag read elsewhere \(a)"
-            let row = try await s.tileNotify("apps/welcome", title: title, body: "the web reads it", collapse: "e2e-pd-\(a)")
+            let title = "E2E diag gets done \(a)"
+            let row = try await s.tileNotify("apps/welcome", title: title, body: "its tile says so", collapse: "e2e-pd-\(a)")
             XCTAssertTrue(e.until(90) { e.probe().contains(title + "|") }, "delivered: \(e.probe())")
-            // away from the app, the web reads it (as its inbox does)
+            // away from the app, its tile says it is done
             e.toBackground()
-            try await s.inboxRead([row])
+            try await s.tileResolve("apps/welcome", "e2e-pd-\(a)")
             try await Task.sleep(nanoseconds: 2_000_000_000)
             e.app.activate()
             XCTAssertTrue(e.until(30) { !e.probe().contains(title + "|") }, "taken back at the next activation (\(e.probe()))")
@@ -236,8 +236,8 @@ final class XbinPushDiagnosticsTests: XCTestCase {
             e.pdOpenDiagnostics()
             let removed = e.app.descendants(matching: .any).matching(identifier: "pd-received:\(row)").firstMatch
             e.pdScrollTo(removed)
-            e.expect(removed, 30, "the row read elsewhere, in Received")
-            XCTAssertTrue(e.until(10) { removed.label.contains("Removed: read elsewhere") }, "removed: \(removed.label)")
+            e.expect(removed, 30, "the row that was done, in Received")
+            XCTAssertTrue(e.until(10) { removed.label.contains("Taken back: it was done") }, "taken back: \(removed.label)")
             XCTAssertTrue(removed.label.contains("Tile"), "its kind: \(removed.label)")
             e.pdInWindow(removed, "the removed row")
             e.shot("pd-\(a)-08-received-removed")

@@ -308,8 +308,8 @@ private struct NeedsYouRow: View {
     @Environment(SceneModel.self) private var scene
 
     var body: some View {
-        // what the app's badge counts for this workspace (D347: the inbox and Needs you, each thing once)
-        let n = workspace.inbox.badge
+        // what the list it opens holds that waits or stands (D347: the inbox and Needs you, each thing once)
+        let n = workspace.inbox.listed
         Button { scene.showInbox = true } label: {
             HStack(spacing: 8) {
                 Label("Needs you", systemImage: n > 0 ? "tray.full" : "tray")

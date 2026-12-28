@@ -124,14 +124,14 @@ final class XbinTileIconsTests: XCTestCase {
         e.app.buttons.matching(identifier: "switcher-recent").firstMatch.tap() // the tile again: the switcher closes
         XCTAssertTrue(e.until(10) { !e.app.staticTexts["Used recently"].exists }, "the switcher closed")
 
-        // the notification inbox: the source's heading
+        // the notification inbox: its row's picture
         if inbox {
             e.goHome()
             let needs = e.app.buttons["Needs you"]
             XCTAssertTrue(needs.waitForExistence(timeout: 20), "Home's Needs you")
             needs.tap()
             XCTAssertTrue(e.containing("E2E plate note").waitForExistence(timeout: 30), "the counter's notification in the inbox")
-            expectPlate(e, "inbox:apps/counter", "ready \(px(16)) \(g)", "the inbox's source heading")
+            expectPlate(e, "inbox:apps/counter", "ready \(px(32)) \(g)", "the inbox's row: what it is from")
             e.shot("icons-\(appearance)-06-inbox")
             e.tapSheetDone()
         }

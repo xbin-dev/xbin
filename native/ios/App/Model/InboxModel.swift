@@ -90,14 +90,21 @@ final class InboxModel {
     /// The rows the inbox section shows (not those Needs you lists above it).
     var shown: [InboxRow] { InboxList.shown(live, needs: needs) }
 
-    /// This workspace's badge: the phones' own count (InboxBadge) — with an
-    /// xbind before `inbox/2` the inbox and Needs you, each thing once —;
-    /// Needs you alone where there is no inbox, the last count until it was
-    /// read.
-    var badge: Int {
+    /// What Needs you's list holds of this workspace that waits or stands:
+    /// its own things and the inbox's rows, each thing once — a request whose
+    /// alert the person put away is there still; the last count until the
+    /// inbox was read.
+    var listed: Int {
         guard enabled else { return workspace.needsYouCount }
-        guard mirror.loaded else { return Swift.max(lastCount, stands == true ? 0 : workspace.needsYouCount) }
-        guard stands == true else { return InboxBadge.count(rows: mirror.rows.values, needs: needs, stands: false) }
+        guard mirror.loaded else { return Swift.max(lastCount, workspace.needsYouCount) }
+        return InboxBadge.count(rows: mirror.rows.values, needs: needs, stands: false)
+    }
+
+    /// This workspace's part of the app's badge, once the inbox was read: the
+    /// phones' own count (InboxBadge) — with an xbind before `inbox/2` what
+    /// the list holds.
+    var badge: Int {
+        guard stands == true else { return listed }
         // (a session its person must sign in has no row: Needs you alone says it)
         let rowless = Set(workspace.needsYou.filter(\.waitsForSignin).map { InboxNeed.other("signin:" + $0.id) })
         return InboxBadge.count(rows: mirror.rows.values, needs: needs.union(rowless), stands: true)
@@ -242,7 +249,7 @@ final class InboxModel {
             let ids = left.keys.sorted().prefix(InboxRoute.maxIDs)
             let some = left.filter { ids.contains($0.key) }
             let auth = workspace.auth
-            guard let r = try? await withDeadline(15, "putting notifications away", { try await auth.send(InboxRoute.dismiss(.seen(some))) }) else { return }
+            guard let r = try? await withDeadline(10, "putting notifications away", { try await auth.send(InboxRoute.dismiss(.seen(some))) }) else { return }
             // (refused for good — not this person's, no such route — is not asked again)
             guard r.isSuccess || (400..<500).contains(r.status) && r.status != 401 && r.status != 429 else { return }
             PhoneAlerts.shared.with { $0.told(app, some) }

@@ -314,7 +314,7 @@ public enum InboxBadge {
     /// that stands for something Needs you lists is that thing, counted
     /// once however many rows stand for it.
     ///
-    /// `stands` (an xbind with `inbox/2`): the phones' own count, xbind's
+    /// `stands` (the app's badge with `inbox/2`): the phones' own count, xbind's
     /// `counts.badge` — the rows. A thing Needs you lists whose row the person
     /// put away here isn't counted; what has no row at all (`other`) is added.
     public static func count(rows: some Sequence<InboxRow>, needs: Set<InboxNeed>, stands: Bool) -> Int {

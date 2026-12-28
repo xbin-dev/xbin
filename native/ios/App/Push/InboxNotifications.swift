@@ -99,7 +99,8 @@ final class InboxNotifications {
     func compare() async {
         if let c = comparing { return await c.value }
         let c = Task {
-            for _ in 0..<5 {
+            // (in the background iOS gives half a minute for all of it)
+            for _ in 0..<(UIApplication.shared.applicationState == .background ? 3 : 5) {
                 let p = await PushManager.shared.readPermission()
                 let there = await PhoneAlerts.inCenter()
                 let now = Date().timeIntervalSince1970
@@ -123,10 +124,11 @@ final class InboxNotifications {
         guard !alerts.isEmpty else { return }
         for a in alerts { PushReceipts.dismissed(a) }
         for (app, of) in Dictionary(grouping: alerts, by: \.app) {
-            guard let w = AppModel.shared.workspace(app) else { continue }
+            // (an xbind with `inbox/1` alone has one state for every surface: the row stays as it is)
+            guard let w = AppModel.shared.workspace(app), w.inbox.stands != false else { continue }
             if w.inbox.mirror.loaded {
                 w.inbox.putAway(Dictionary(of.map { ($0.row, $0.count) }) { max($0, $1) })
-            } else if w.inbox.stands != false {
+            } else {
                 let n = InboxBadge.putAway(of, count: AgentNoticeStore.counts(group: group)[app] ?? 0, adjust: AgentNoticeStore.inboxAdjust(app, group: group))
                 AgentNoticeStore.setInboxAdjust(n.adjust, app, group: group)
                 AgentNoticeStore.setCount(n.count, for: app, group: group)
