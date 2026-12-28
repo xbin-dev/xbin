@@ -8,6 +8,7 @@ package server
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/agent"
@@ -27,15 +28,19 @@ import (
 // the catalog's rows otherwise. A coding agent that runs on the connector
 // alone (xbin Agent) is unavailable wherever the connector can't serve the
 // caller: with a tile, as a harness the tile's rules keep out; with none,
-// listed with its `unavailable`. One row, the one a start that names no
+// listed with its `unavailable`. &tiles= (repeated) asks for a session on
+// several tiles, cwd's and those: what may run on each of them, a reason
+// naming the tile it is of. One row, the one a start that names no
 // coding agent opens on, says `default` (defaultProvider).
 func (s *Server) apiAgentProviders(w http.ResponseWriter, r *http.Request) {
-	WriteJSON(w, http.StatusOK, s.agentProviderRows(r, r.URL.Query().Get("cwd"), r.URL.Query().Get("all") == "1"))
+	q := r.URL.Query()
+	WriteJSON(w, http.StatusOK, s.agentProviderRows(r, q.Get("cwd"), q.Get("all") == "1", q["tiles"]...))
 }
 
 // agentProviderRows is GET /agent/providers' answer for cwd (a tile, or a
-// directory inside one; "" none) and all.
-func (s *Server) agentProviderRows(r *http.Request, cwd string, all bool) []providerRow {
+// directory inside one; "" none), the other tiles of a session on several,
+// and all.
+func (s *Server) agentProviderRows(r *http.Request, cwd string, all bool, others ...string) []providerRow {
 	provs := agent.Providers()
 	p := auth.PrincipalOf(r)
 	// (a tile's own credentials ask about their tile only: CanReadTile passes
@@ -53,12 +58,18 @@ func (s *Server) agentProviderRows(r *http.Request, cwd string, all bool) []prov
 		cwd = ""
 	} else {
 		out = make([]providerRow, 0, len(provs))
+		others = slices.DeleteFunc(slices.Clone(others), func(t string) bool { return t == cwd || !p.CanReadTile(t) }) // (one the caller may not know of: the start refuses it)
 		for _, pr := range provs {
 			why := ""
 			if err := s.Term.HarnessAllowed(p, cwd, pr.ID); err != nil {
 				why = err.Error()
 			} else {
-				why = s.connectorOnlyWhyNot(p, cwd, pr)
+				why = s.connectorOnlyWhyNot(p, cwd, pr, others...)
+			}
+			for _, t := range others {
+				if err := s.Term.HarnessAllowed(p, t, pr.ID); err != nil && why == "" {
+					why = t + ": " + err.Error()
+				}
 			}
 			switch {
 			case why == "":
@@ -80,14 +91,14 @@ func (s *Server) agentProviderRows(r *http.Request, cwd string, all bool) []prov
 // connectorOnlyWhyNot is why a session of prov — one that runs on the LLM
 // connector alone (xbin Agent) — can't start for p on tile ("" none); ""
 // for every other coding agent, and where it can.
-func (s *Server) connectorOnlyWhyNot(p auth.Principal, tile string, prov agent.Provider) string {
+func (s *Server) connectorOnlyWhyNot(p auth.Principal, tile string, prov agent.Provider, others ...string) string {
 	if !prov.ConnectorOnly {
 		return ""
 	}
 	if s.Term == nil {
 		return prov.Name + " runs in an agent session, and this xbind runs none"
 	}
-	return s.Term.ConnectorOnlyWhyNot(personOf(p).UserID, tile, prov)
+	return s.Term.ConnectorOnlyWhyNot(personOf(p).UserID, tile, prov, others...)
 }
 
 // savedHarness is p's saved default coding agent (agent prefs `harness`:
@@ -145,10 +156,10 @@ func defaultProvider(rows []providerRow, saved string) string {
 	return ""
 }
 
-// defaultFor is the coding agent a start of p's on cwd that names none
-// opens on (defaultProvider; "" none can).
-func (s *Server) defaultFor(r *http.Request, cwd string) string {
-	for _, row := range s.agentProviderRows(r, cwd, false) {
+// defaultFor is the coding agent a start of p's on cwd (and others, of one
+// on several tiles) that names none opens on (defaultProvider; "" none can).
+func (s *Server) defaultFor(r *http.Request, cwd string, others ...string) string {
+	for _, row := range s.agentProviderRows(r, cwd, false, others...) {
 		if row.Default {
 			return row.ID
 		}

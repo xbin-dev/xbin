@@ -670,6 +670,36 @@ func TestSeveralStopWaitsForAnOpen(t *testing.T) {
 	}
 }
 
+// A layer that is replaced waits for an open that has the tile beside its
+// first — and for no other's, which only finds the layer held.
+func TestSeveralHeldLayerWaitsForItsOwn(t *testing.T) {
+	m := NewManager(t.TempDir(), nil)
+	ordinary, several := &openOpts{}, &openOpts{}
+	m.parts.inflight = map[*openOpts][]sessionPart{ordinary: {{tile: "apps/a"}}}
+	release, err := m.HoldEnv("apps/a")
+	if err != nil {
+		t.Fatalf("held up by an ordinary open: %v", err)
+	}
+	release()
+	m.mu.Lock()
+	m.parts.inflight[several] = []sessionPart{{tile: "apps/x"}, {tile: "apps/a", beside: true}}
+	m.mu.Unlock()
+	held := make(chan struct{})
+	go func() {
+		defer close(held)
+		if release, err := m.HoldEnv("apps/a"); err == nil {
+			release()
+		}
+	}()
+	select {
+	case <-held:
+		t.Error("it didn't wait for an open that will write in the tile")
+	case <-time.After(150 * time.Millisecond):
+	}
+	m.partOpened(several)
+	<-held
+}
+
 // A primary that is protected moves the sessions that target it, on another
 // tile as on the first: an agent's restarts with its tiles onto the live
 // reload target.

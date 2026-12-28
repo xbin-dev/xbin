@@ -373,8 +373,8 @@ func (o *openOpts) parts() []sessionPart {
 // their partitions are known.
 func (m *Manager) openingTiles(o *openOpts, rel string) {
 	var parts []sessionPart
-	for _, t := range o.set(rel).all() {
-		parts = append(parts, sessionPart{tile: t})
+	for i, t := range o.set(rel).all() {
+		parts = append(parts, sessionPart{tile: t, beside: i > 0})
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()

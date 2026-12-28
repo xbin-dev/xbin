@@ -165,6 +165,9 @@ func TestSeveralSnapshotsLookAtWhatWasWritten(t *testing.T) {
 		s.observe(ev(agent.EvToolCall, map[string]any{"id": id, "kind": "execute", "status": "completed"}))
 		s.syncFor(20 * time.Second)
 	}
+	if err := os.Mkdir(filepath.Join(root, "apps/b/.dir"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	s.turnStart(20 * time.Second)
 	for len(asked) > 0 {
 		<-asked
@@ -177,11 +180,7 @@ func TestSeveralSnapshotsLookAtWhatWasWritten(t *testing.T) {
 	if changes, _, _ := filesOf(t, <-got); len(changes) != 1 || changes[0].Tile != "apps/a" {
 		t.Errorf("the call changed %+v", changes)
 	}
-	write("apps/b/.hidden") // (a dot file: the watcher reports it no more than live reload hears of it)
-	if err := os.Mkdir(filepath.Join(root, "apps/b/.dir"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	write("apps/b/.dir/file")
+	write("apps/b/.dir/file") // (in a dot directory: the watcher tells of it no more than live reload hears of it)
 	call("t2")
 	<-asked
 	s.observe(ev(agent.EvTurnEnd, map[string]any{"turn": 1}))
@@ -189,7 +188,8 @@ func TestSeveralSnapshotsLookAtWhatWasWritten(t *testing.T) {
 	var files []string
 	for len(got) > 0 {
 		changes, _, d := filesOf(t, <-got)
-		if d["turn"] == nil {
+		if d["turn"] == nil { // the call wrote in none the watcher told of, so none was looked at
+			t.Errorf("the second call: %v %+v", d["toolCallId"], changes)
 			continue
 		}
 		for _, c := range changes {
