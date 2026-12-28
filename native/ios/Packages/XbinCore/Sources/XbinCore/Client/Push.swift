@@ -113,14 +113,21 @@ public struct PushPayload: Sendable, Equatable {
     public var badge: Int?
     /// A clearing push's own data (`inbox.clear`, ``InboxClear``).
     public var inbox: JSONValue?
-    /// A tile's buttons and the send they came with (D423, push.md §2.3):
-    /// both, on a row's push, or neither.
+    /// The send it is, of a row (0: not said): what a press (D423) and a
+    /// dismissal told late (D438) name.
     public var count: Int
+    /// A tile's buttons (D423, push.md §2.3); never without a `count`.
     public var actions: [NoticeAction]
+    /// Whom it is from ("" nobody), the token of its own picture's link ("" it
+    /// has none) and the tile's icon, a small PNG (D438, push.md §2.4).
+    public var person: String
+    public var picture: String
+    public var icon: Data?
 
     public init(ws: String, kind: String, title: String, body: String = "", link: String = "", collapseID: String = "",
                 agent: JSONValue? = nil, id: String = "", level: InboxLevel? = nil, group: InboxGroup? = nil, badge: Int? = nil,
-                inbox: JSONValue? = nil, count: Int = 0, actions: [NoticeAction] = []) {
+                inbox: JSONValue? = nil, count: Int = 0, actions: [NoticeAction] = [], person: String = "", picture: String = "",
+                icon: Data? = nil) {
         self.ws = ws
         self.kind = kind
         self.title = title
@@ -135,6 +142,9 @@ public struct PushPayload: Sendable, Equatable {
         self.inbox = inbox
         self.count = count
         self.actions = actions
+        self.person = person
+        self.picture = picture
+        self.icon = icon
     }
 
     /// From the decrypted bytes; nil unless `v` is 1 (unknown fields ignored).
@@ -152,8 +162,11 @@ public struct PushPayload: Sendable, Equatable {
                   inbox: j["inbox"].flatMap { $0.objectValue != nil ? $0 : nil })
         if !self.id.isEmpty, let n = j["count"]?.intValue, n > 0 {
             actions = NoticeAction.list(json: j["actions"], tile: tile)
-            count = actions.isEmpty ? 0 : Int(clamping: n)
+            count = Int(clamping: n)
         }
+        person = NoticePerson.name(j["person"])
+        picture = NoticePicture.token(j["picture"])
+        icon = NoticePicture.icon(j["icon"])
     }
 
     /// The tile a tile's link names ("" for every other).
@@ -182,12 +195,13 @@ public struct PushPayload: Sendable, Equatable {
 
     /// `userInfo` the extension attaches for the app (`{ws, kind, link}`,
     /// and the row's id as `nid` when it has one — what a tap reads and the
-    /// sweep takes back by).
+    /// sweep takes back by —, with the send it is: what a press and a
+    /// dismissal name).
     public var userInfo: [String: String] {
         var u = ["ws": ws, "kind": kind, "link": link]
         if !id.isEmpty { u["nid"] = id }
+        if !id.isEmpty, count > 0 { u[NoticePress.countKey] = String(count) }
         if !actions.isEmpty { // what a press of one needs (NoticePress)
-            u[NoticePress.countKey] = String(count)
             u[NoticePress.actionsKey] = JSONValue.array(actions.map(\.json)).jsonString
         }
         return u

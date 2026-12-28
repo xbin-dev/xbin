@@ -1,6 +1,6 @@
 import Foundation
 
-// The inbox on the phone (D347; docs/protocol/notifications.md, native/
+// The inbox on the phone (D347, D438; docs/protocol/notifications.md, native/
 // spec/push.md §2–§4): how a push that carries its row is drawn (the
 // interruption level from its level, its thread per source and group, the
 // subtitle, the badge), which place a notification is about and when the
@@ -34,9 +34,8 @@ public struct InboxNoticeLook: Sendable, Equatable {
 public enum InboxNotice {
     /// The interruption level a row's level asks for: important →
     /// time-sensitive (it breaks through a Focus the person lets it),
-    /// normal → active, quiet → passive (delivered silently, if one is ever
-    /// pushed — xbind pushes none today). No level (an older xbind): active,
-    /// as before.
+    /// normal → active, quiet → passive (it waits in Notification Center: no
+    /// sound, no banner). No level (an older xbind): active, as before.
     public static func interruption(_ level: InboxLevel?) -> InboxInterruption {
         switch level {
         case .important?: return .timeSensitive
@@ -164,12 +163,42 @@ public enum InboxPresence {
         }
     }
 
-    /// The live unread rows that are about where the window is (each row's
-    /// own link at the place shown): opening that place reads them — the
-    /// web's chrome does the same for its places.
-    public static func unreadAt(_ shown: InboxShown, in rows: some Sequence<InboxRow>) -> [String] {
-        rows.filter { $0.isUnread && isAt(InboxPlace(link: $0.link), shown) }.map(\.id)
+    /// The live rows the person is looking at the place of, that xbind isn't
+    /// told of yet (each row's own link at the place shown) — the web's
+    /// chrome does the same for its places. A quiet one is read by it; any
+    /// other is `opened`, once, and stands (`stands` false, an xbind with
+    /// `inbox/1` alone: read too).
+    public static func toRead(_ shown: InboxShown, in rows: some Sequence<InboxRow>, stands: Bool) -> [String] {
+        rows.filter { unseen($0, stands: stands) && isAt(InboxPlace(link: $0.link), shown) }.map(\.id)
     }
+
+    /// …of the place `link` names.
+    public static func toRead(link: String, in rows: some Sequence<InboxRow>, stands: Bool) -> [String] {
+        let place = InboxPlace(link: link)
+        return rows.filter { unseen($0, stands: stands) && InboxPlace(link: $0.link) == place }.map(\.id)
+    }
+
+    private static func unseen(_ r: InboxRow, stands: Bool) -> Bool {
+        r.isUnread && (!stands || r.level == .quiet || r.opened == 0)
+    }
+
+    /// How a notification that arrives with the app in front is presented.
+    /// A quiet one waits in Notification Center; at the very place it is
+    /// about there is no banner — a quiet one is read there and gone, any
+    /// other waits in Notification Center until it is done or put away
+    /// (`stands` false: gone too, as before).
+    public static func presentation(quiet: Bool, atPlace: Bool, stands: Bool) -> InboxPresentation {
+        if atPlace { return quiet || !stands ? .nothing : .list }
+        return quiet ? .list : .banner
+    }
+}
+
+public enum InboxPresentation: Sendable, Equatable {
+    /// A banner with its sound, and Notification Center.
+    case banner
+    /// Notification Center alone.
+    case list
+    case nothing
 }
 
 // MARK: - Taking delivered notifications back
@@ -191,13 +220,32 @@ public struct InboxDelivered: Sendable, Equatable {
     }
 }
 
+/// Why an alert was taken back, for the received record (D394).
+public enum InboxTaken: String, Sendable, CaseIterable {
+    case read, done, expired, dismissed
+    /// A clearing push named it, or the row is simply gone.
+    case cleared
+
+    public init(_ s: InboxState?) {
+        switch s {
+        case .read?: self = .read
+        case .resolved?: self = .done
+        case .expired?: self = .expired
+        case .dismissed?: self = .dismissed
+        default: self = .cleared
+        }
+    }
+}
+
 public enum InboxSweepRule {
-    /// The identifiers of `app`'s delivered notifications that were handled
-    /// elsewhere, after a sweep that began at `sweptAt`: their row is read
-    /// (opened anywhere), or xbind moved it out of the inbox (dismissed,
-    /// resolved, expired), or — the mirror holding every live row — it isn't
-    /// live, for one delivered before the sweep began (a newer one may be a
-    /// row the sweep hasn't seen yet). Notifications without a row stay.
+    /// The identifiers of `app`'s delivered notifications that ended, after a
+    /// sweep that began at `sweptAt`: their row is read (a quiet one; any,
+    /// where the xbind lists `inbox/1` alone), or xbind moved it out of the
+    /// phones' inbox (resolved, expired, put away on another phone), or — the
+    /// mirror holding every live row — it isn't live, for one delivered
+    /// before the sweep began (a newer one may be a row the sweep hasn't seen
+    /// yet). Put away or opened on the web it stands. Notifications without a
+    /// row stay.
     public static func stale(_ delivered: [InboxDelivered], app: String, mirror m: InboxMirror, sweptAt: Date) -> [String] {
         delivered.filter { d in
             guard d.app == app, !d.nid.isEmpty else { return false }
@@ -214,7 +262,7 @@ public enum InboxSweepRule {
     }
 }
 
-/// A background push that names rows handled elsewhere (kind
+/// A background push that names rows whose alert is to go (kind
 /// `inbox.clear`; its `inbox` member `{v: 1, ids, seq?}`, the payload's
 /// `badge`; xbind names at most 24, one push every 30 s per device). The
 /// app registers kind `inbox` only where `inbox/1` is listed; it takes
@@ -246,6 +294,9 @@ public enum InboxNeed: Sendable, Hashable {
 
     /// The need a waiting row stands for, by its link: `agent/<session>`,
     /// `xbin/agent#r=<id>`, `#cs=<id>` (nil: none Needs you lists).
+    ///
+    /// xbind makes a row for each of these within seconds (D438's table);
+    /// `other` is what no row says.
     public static func of(_ row: InboxRow) -> InboxNeed? {
         guard row.needs else { return nil }
         switch InboxPlace(link: row.link) {
@@ -262,13 +313,30 @@ public enum InboxBadge {
     /// quiet) or wait, and what Needs you lists — each once: a waiting row
     /// that stands for something Needs you lists is that thing, counted
     /// once however many rows stand for it.
-    public static func count(rows: some Sequence<InboxRow>, needs: Set<InboxNeed>) -> Int {
+    ///
+    /// `stands` (an xbind with `inbox/2`): the phones' own count, xbind's
+    /// `counts.badge` — the rows. A thing Needs you lists whose row the person
+    /// put away here isn't counted; what has no row at all (`other`) is added.
+    public static func count(rows: some Sequence<InboxRow>, needs: Set<InboxNeed>, stands: Bool) -> Int {
+        if stands {
+            let rowless = needs.filter { if case .other = $0 { return true }; return false }
+            return AgentBadge.clamp(rows.reduce(0) { $0 + ($1.inBadge ? 1 : 0) } + rowless.count)
+        }
         var n = 0
         for r in rows where r.inBadge {
             if let need = InboxNeed.of(r), needs.contains(need) { continue }
             n += 1
         }
         return AgentBadge.clamp(n + needs.count)
+    }
+
+    /// A workspace's count and the extension's difference for it after the
+    /// person put `alerts` away with nothing read of the workspace (the app
+    /// woken with no connection): each counted row once. xbind's next push
+    /// still counts them until it is told.
+    public static func putAway(_ alerts: [PhoneAlert], count: Int, adjust: Int) -> (count: Int, adjust: Int) {
+        let n = Set(alerts.filter(\.counted).map(\.row)).count
+        return (Swift.max(0, count - n), adjust - n)
     }
 
     /// The extension's count for a workspace from a push's `badge` (xbind's
@@ -279,27 +347,12 @@ public enum InboxBadge {
 
 // MARK: - The inbox's list
 
-/// The inbox section's list (the web's groupRows): rows by source — the
-/// one whose newest top row ranks highest first — each source's rows by
-/// group (key "" for none), each ordered important-and-unread first, then
-/// unread, then newest.
-public struct InboxSourceGroup: Sendable, Equatable, Identifiable {
-    public struct Group: Sendable, Equatable, Identifiable {
-        public var key: String
-        public var title: String
-        public var rows: [InboxRow]
-        public var unread: Int
-        public var id: String { key }
-    }
-
-    public var source: String
-    public var sender: String
-    public var tile: String
-    public var groups: [Group]
-    /// Unread rows that aren't quiet (the source's count).
-    public var unread: Int
-    public var id: String { source }
-    public var rows: [InboxRow] { groups.flatMap(\.rows) }
+/// The inbox section's list: what waits for the person, what they must know,
+/// what finished — each newest first, important ones before.
+public struct InboxPart: Sendable, Equatable, Identifiable {
+    public var sort: InboxSort
+    public var rows: [InboxRow]
+    public var id: Int { sort.rawValue }
 }
 
 public enum InboxList {
@@ -309,41 +362,11 @@ public enum InboxList {
     }
     static func byRank(_ a: InboxRow, _ b: InboxRow) -> Bool { rank(a) != rank(b) ? rank(a) > rank(b) : newer(a, b) }
 
-    public static func grouped(_ rows: [InboxRow]) -> [InboxSourceGroup] {
-        var order: [String] = []
-        var by: [String: [InboxRow]] = [:]
-        for r in rows {
-            if by[r.source] == nil { order.append(r.source) }
-            by[r.source, default: []].append(r)
+    public static func parts(_ rows: [InboxRow]) -> [InboxPart] {
+        InboxSort.allCases.compactMap { s in
+            let of = rows.filter { $0.sort == s }.sorted(by: byRank)
+            return of.isEmpty ? nil : InboxPart(sort: s, rows: of)
         }
-        func top(_ rs: [InboxRow]) -> (Int, Int64) { (rs.map(rank).max() ?? 0, rs.map(\.updated).max() ?? 0) }
-        var out: [InboxSourceGroup] = order.map { src in
-            let rs = by[src] ?? []
-            var gOrder: [String] = []
-            var gs: [String: [InboxRow]] = [:]
-            for r in rs {
-                let k = r.group?.key ?? ""
-                if gs[k] == nil { gOrder.append(k) }
-                gs[k, default: []].append(r)
-            }
-            var groups = gOrder.map { k -> InboxSourceGroup.Group in
-                let g = (gs[k] ?? []).sorted(by: byRank)
-                let title = k.isEmpty ? "" : (g.first { !($0.group?.title ?? "").isEmpty }?.group?.title ?? k)
-                return .init(key: k, title: title, rows: g, unread: g.filter(\.isUnread).count)
-            }
-            groups.sort { a, b in
-                let ta = top(a.rows), tb = top(b.rows)
-                return ta.0 != tb.0 ? ta.0 > tb.0 : ta.1 > tb.1
-            }
-            let first = rs.first!
-            return InboxSourceGroup(source: src, sender: first.sender, tile: first.sender == "tile" ? first.tile : "",
-                                    groups: groups, unread: rs.filter(\.isCounted).count)
-        }
-        out.sort { a, b in
-            let ta = top(a.rows), tb = top(b.rows)
-            return ta.0 != tb.0 ? ta.0 > tb.0 : ta.1 > tb.1
-        }
-        return out
     }
 
     /// The rows the inbox section shows: the live ones, but not a waiting
@@ -364,6 +387,7 @@ public enum InboxWords {
     public static let historyEmpty = "Nothing in History."
     public static let markAllRead = "Mark all read"
     public static let dismiss = "Dismiss"
+    public static let dismissAll = "Dismiss all"
     public static let restore = "Restore"
     public static let markRead = "Mark read"
 
@@ -388,9 +412,18 @@ public enum InboxWords {
         }
     }
 
+    /// A part's heading.
+    public static func part(_ s: InboxSort) -> String {
+        switch s {
+        case .waits: return "Waits for you"
+        case .know: return "To know"
+        case .finished: return "Finished"
+        }
+    }
+
     /// A row's level and state, spoken (its glyph's label).
     public static func spoken(_ r: InboxRow) -> String {
-        var parts = [r.isUnread ? "Unread" : "Read"]
+        var parts = [r.isNew ? "Unread" : r.isUnread ? "Opened" : "Read"]
         if r.level == .important { parts.append("Important") }
         if r.level == .quiet { parts.append("Quiet") }
         if r.needs { parts.append("waits for you") }
@@ -408,6 +441,29 @@ public enum InboxWords {
         case .other(let x): return x.prefix(1).uppercased() + x.dropFirst()
         }
     }
+
+    /// How a row in History ended, and where: "Dismissed on this iPhone",
+    /// "Done". `device`: this one's id. A row the phones put away that still
+    /// stands on the web says so in a second fact.
+    public static func ended(_ r: InboxRow, device: String, noun: DeviceNoun) -> [String] {
+        var out: [String] = []
+        switch r.state {
+        case .dismissed:
+            if r.via == "auto" { out.append("Ended after a week") }
+            else if r.via == "limit" { out.append("Let go: too many") }
+            else if r.via == "web" { out.append("Dismissed on the web") }
+            else if !device.isEmpty, r.via == "device:" + device { out.append("Dismissed on this \(noun.name)") }
+            else if r.via.hasPrefix("device") { out.append("Dismissed on another device") }
+            else { out.append(state(r.state)) }
+            if r.standsOnWeb { out.append("Still on the web") }
+        case .resolved: out.append("Done")
+        default: out.append(state(r.state))
+        }
+        return out
+    }
+
+    /// How quiet rows come to the phones, as the person picks it.
+    public static let phoneQuiet: [(value: String, name: String)] = [("silent", "In Notification Center"), ("none", "Not on your phones")]
 
     /// A cap, as the person picks it: its name and what it means.
     public static func cap(_ c: String) -> (name: String, means: String) {

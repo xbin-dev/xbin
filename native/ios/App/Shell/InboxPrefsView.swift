@@ -28,7 +28,18 @@ struct InboxPrefsView: View {
                 } header: {
                     Text("Sources")
                 } footer: {
-                    Text("All: as a source sends them, important ones time-sensitive. Up to normal: an important one comes as normal. Quiet: kept in your inbox, not counted, never sent to your phone; a tile you muted from a notification is Quiet here: pick All to hear from it again. Off: nothing kept. Your web inbox uses the same settings.")
+                    Text("All: as a source sends them, important ones time-sensitive. Up to normal: an important one comes as normal. Quiet: kept in your inbox, not counted, not sent to your phones; a tile you muted from a notification is Quiet here: pick All to hear from it again. Off: nothing kept. Your web inbox uses the same settings.")
+                }
+                if inbox.stands == true {
+                    Section {
+                        // what finished: silently in Notification Center, or not on a phone at all (D438)
+                        Picker("Finished work", selection: Binding(get: { p.phoneQuiet == "none" ? "none" : "silent" },
+                                                                   set: { v in Task { await inbox.setPhoneQuiet(v) } })) {
+                            ForEach(InboxWords.phoneQuiet, id: \.value) { Text(verbatim: $0.name).tag($0.value) }
+                        }
+                        .pickerStyle(.menu)
+                        .accessibilityIdentifier("inbox-phone-quiet")
+                    } header: { Text("On your phones") }
                 }
                 Section {
                     let q = InboxWords.quietHours(p.quietHours)

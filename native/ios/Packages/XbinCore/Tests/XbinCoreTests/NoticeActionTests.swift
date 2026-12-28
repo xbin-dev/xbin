@@ -28,6 +28,10 @@ import Testing
             let q = try payload(name)
             #expect(q.actions.isEmpty && q.count == 0 && q.userInfo["count"] == nil && q.userInfo["acts"] == nil, "\(name)")
         }
+        // the send is said without buttons too (D438): what a dismissal told late names
+        let d = try payload("quiet agent turn")
+        #expect(d.actions.isEmpty && d.count == 1 && d.userInfo["count"] == "1" && d.userInfo["acts"] == nil)
+        #expect(NoticePress.of(info: d.userInfo, action: "do:archive", text: nil) == nil)
     }
 
     /// All of them, well-formed, or none.

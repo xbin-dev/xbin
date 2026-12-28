@@ -1,16 +1,18 @@
 import SwiftUI
+import UIKit
 import XbinCore
 import XbinRenderer
 
-/// The notification inbox (D347) in Needs you: one section per workspace
-/// that has it — its live notifications by source, then by group (a
-/// conversation, a session, a job), important and unread first; each row
-/// the level's glyph as the web draws it (important: a bolt; normal: a dot,
-/// filled while unread; quiet: a dashed one), its title, one line of its
-/// body, a count when later sends collapsed into it, its age. Swipe to
-/// dismiss (it goes to History), Mark read; Mark all read in the header;
-/// History (30 days) with Restore. Opening a row does what a tap on its
-/// notification does; a tile's buttons stand under its row (InboxRowActs). What Needs you lists above it (an agent session's
+/// The notification inbox (D347, D438) in Needs you: one section per
+/// workspace that has it — what waits for the person, what they must know,
+/// what finished, important ones first in each. A row is the picture of what
+/// it is from (its tile's icon, the picture its tile sent, a person's), its
+/// title, a line of its body, where it is from, its age. Dismiss, by a swipe,
+/// puts it away on the person's phones and nowhere else; a row that isn't
+/// quiet stays until then, or until it is done — opened, it is only drawn as
+/// seen. History (30 days) says how each ended, with Restore. Opening a row
+/// does what a tap on its notification does; a tile's buttons stand under its
+/// row (InboxRowActs). What Needs you lists above it (an agent session's
 /// request, the workspace agent's approvals) isn't listed twice.
 struct InboxNotificationsSection: View {
     let workspace: WorkspaceModel
@@ -21,8 +23,9 @@ struct InboxNotificationsSection: View {
     var body: some View {
         let inbox = workspace.inbox
         let rows = inbox.shown
-        let sources = InboxList.grouped(rows)
-        let unread = rows.contains(where: \.isUnread)
+        let parts = InboxList.parts(rows)
+        // (an xbind with `inbox/1` alone: reading a row ends it)
+        let reads = inbox.stands != true
         Section {
             if !inbox.mirror.loaded {
                 Text("Reading your notifications…").font(.callout).foregroundStyle(XbinColor.muted)
@@ -31,37 +34,25 @@ struct InboxNotificationsSection: View {
                 Text("No notifications.").font(.callout).foregroundStyle(XbinColor.muted)
                     .accessibilityIdentifier("inbox-notifications-empty")
             }
-            ForEach(sources) { src in
-                InboxSourceRow(title: InboxWords.source(src.source, title: workspace.tile(src.tile)?.title), unread: src.unread,
-                               workspace: workspace, tile: src.tile)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 2, trailing: 16))
+            ForEach(parts) { part in
+                InboxPartHead(part: part, dismissAll: part.sort == .finished && part.rows.count > 1 ? { Task { await inbox.dismiss(part.rows.map(\.id)) } } : nil)
+                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 2, trailing: 16))
                     .listRowSeparator(.hidden, edges: .bottom)
-                ForEach(src.groups) { g in
-                    ForEach(g.rows) { r in
-                        // the group's title rides on its first row (a row of its own would take a row's height)
-                        VStack(alignment: .leading, spacing: 2) {
-                            if r.id == g.rows.first?.id, !g.title.isEmpty {
-                                Text(verbatim: g.title).font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
-                                    .lineLimit(1).padding(.leading, 22)
-                                    .accessibilityAddTraits(.isHeader)
-                                    .accessibilityIdentifier("inbox-group:\(src.source)/\(g.key)")
-                            }
-                            Button { open(r) } label: { InboxRowView(row: r) }
-                                .tint(.primary)
-                                .accessibilityAction(named: Text(InboxWords.dismiss)) { Task { await inbox.change(.dismiss, .ids([r.id])) } }
-                                .accessibilityValue(Text(verbatim: InboxWords.spoken(r)))
-                                .accessibilityIdentifier("inbox-row:\(r.id)")
-                            if !r.actions.isEmpty { InboxRowActs(row: r, inbox: inbox, open: open) }
-                        }
-                        .swipeActions(edge: .trailing) {
-                            Button(InboxWords.dismiss, role: .destructive) {
-                                Task { await inbox.change(.dismiss, .ids([r.id])) }
-                            }
-                        }
-                        .swipeActions(edge: .leading) {
-                            if r.isUnread {
-                                Button(InboxWords.markRead) { Task { await inbox.change(.read, .ids([r.id])) } }.tint(XbinColor.accent)
-                            }
+                ForEach(part.rows) { r in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Button { open(r) } label: { InboxRowView(row: r, workspace: workspace) }
+                            .tint(.primary)
+                            .accessibilityAction(named: Text(InboxWords.dismiss)) { Task { await inbox.dismiss([r.id]) } }
+                            .accessibilityValue(Text(verbatim: InboxWords.spoken(r)))
+                            .accessibilityIdentifier("inbox-row:\(r.id)")
+                        if !r.actions.isEmpty { InboxRowActs(row: r, inbox: inbox, open: open) }
+                    }
+                    .swipeActions(edge: .trailing) {
+                        Button(InboxWords.dismiss, role: .destructive) { Task { await inbox.dismiss([r.id]) } }
+                    }
+                    .swipeActions(edge: .leading) {
+                        if r.isUnread, reads || r.level == .quiet {
+                            Button(InboxWords.markRead) { Task { await inbox.change(.read, .ids([r.id])) } }.tint(XbinColor.accent)
                         }
                     }
                 }
@@ -84,7 +75,7 @@ struct InboxNotificationsSection: View {
                 Text(InboxWords.section)
                 if named { Text(verbatim: workspace.title).foregroundStyle(XbinColor.muted) }
                 Spacer(minLength: 4)
-                if unread {
+                if reads, rows.contains(where: \.isUnread) {
                     Button(InboxWords.markAllRead) { Task { await inbox.change(.read, .all) } }
                         .font(.caption.weight(.semibold)).buttonStyle(.borderless)
                         .accessibilityIdentifier("inbox-read-all:\(workspace.id)")
@@ -95,73 +86,144 @@ struct InboxNotificationsSection: View {
     }
 }
 
-/// A source's line over its rows: a tile's plate (D369, as the web's
-/// inbox heading), its name, its unread count.
-private struct InboxSourceRow: View {
-    let title: String
-    let unread: Int
-    let workspace: WorkspaceModel
-    /// The source's tile ("" for xbind's own senders).
-    let tile: String
+/// A part's heading: what its rows are to the person, how many, and — over
+/// what finished — Dismiss all.
+private struct InboxPartHead: View {
+    let part: InboxPart
+    let dismissAll: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 6) {
-            if !tile.isEmpty { TilePlate(workspace: workspace, path: tile, points: 16, relativeTo: .subheadline, place: "inbox") }
-            Text(verbatim: title).font(.subheadline.weight(.semibold)).foregroundStyle(XbinColor.text).lineLimit(1)
+            HStack(spacing: 6) {
+                Text(verbatim: InboxWords.part(part.sort)).font(.subheadline.weight(.semibold)).foregroundStyle(XbinColor.text).lineLimit(1)
+                Text(verbatim: "\(part.rows.count)").font(.subheadline.monospacedDigit()).foregroundStyle(XbinColor.muted)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("inbox-part:\(part.sort)")
             Spacer(minLength: 4)
-            if unread > 0 {
-                Text(verbatim: "\(unread)").font(.caption.weight(.bold)).monospacedDigit()
-                    .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(XbinColor.accent, in: .xbinPlate).foregroundStyle(XbinColor.onAccent)
-                    .accessibilityLabel(Text(verbatim: "\(unread) unread"))
+            if let dismissAll {
+                Button(InboxWords.dismissAll, action: dismissAll).font(.caption.weight(.semibold)).buttonStyle(.borderless)
+                    .accessibilityIdentifier("inbox-dismiss-all")
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// One notification: the level's glyph, the title, a line of the body, the
-/// collapsed count, the age — each its own element. A row that waits for
-/// the person wears the needs-you mark (D313).
+/// One notification: the picture of what it is from; the level's glyph and the
+/// title; a line of the body; where it is from; the collapsed count and the
+/// age — each its own element. A row that waits for the person wears the
+/// needs-you mark (D313). In History: how it ended, in place of the glyph's
+/// line.
 struct InboxRowView: View {
     let row: InboxRow
+    let workspace: WorkspaceModel
     var history = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            if history {
-                Text(verbatim: InboxWords.state(row.state)).font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
-                    .frame(minWidth: 64, alignment: .leading)
-            } else {
-                InboxLevelGlyph(row: row).padding(.top, 3)
-            }
+        HStack(alignment: .top, spacing: 10) {
+            InboxPicture(row: row, workspace: workspace)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: row.title.isEmpty ? "Notification" : row.title)
-                    .font(.callout.weight(row.isUnread ? .semibold : .regular))
-                    .foregroundStyle(row.isUnread || history ? XbinColor.text : XbinColor.muted)
-                    .lineLimit(2).multilineTextAlignment(.leading)
-                if history, !InboxActsLook(row).did.isEmpty {
-                    Text(verbatim: InboxActsLook(row).did).font(.caption.weight(.semibold)).foregroundStyle(XbinColor.text).lineLimit(1)
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    if !history { InboxLevelGlyph(row: row) }
+                    Text(verbatim: row.title.isEmpty ? "Notification" : row.title)
+                        .font(.callout.weight(row.isNew ? .semibold : .regular))
+                        .foregroundStyle(row.isUnread || history ? XbinColor.text : XbinColor.muted)
+                        .lineLimit(2).multilineTextAlignment(.leading)
+                }
+                if history {
+                    let did = InboxActsLook(row).did
+                    FactsRow((did.isEmpty ? [] : [did]) + InboxWords.ended(row, device: workspace.record.deviceId ?? "", noun: AppInfo.device))
+                        .font(.caption.weight(.semibold)).foregroundStyle(XbinColor.text)
                 }
                 if !row.body.isEmpty {
                     Text(verbatim: row.body).font(.caption).foregroundStyle(XbinColor.muted).lineLimit(1)
                 }
+                FactsRow([InboxWords.source(row.source, title: workspace.tile(row.tile)?.title), row.group?.title ?? ""])
+                    .font(.caption).foregroundStyle(XbinColor.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if row.count > 1 {
-                Text(verbatim: "\(row.count)").font(.caption2.weight(.semibold)).monospacedDigit()
-                    .padding(.horizontal, 5).padding(.vertical, 1)
-                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(XbinColor.muted.opacity(0.6), lineWidth: 1))
-                    .foregroundStyle(XbinColor.muted)
-                    .accessibilityLabel(Text(verbatim: "\(row.count) times"))
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(verbatim: InboxWords.ago(row.updated)).font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted)
+                if row.count > 1 {
+                    Text(verbatim: "\(row.count)").font(.caption2.weight(.semibold)).monospacedDigit()
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .overlay(RoundedRectangle.xbinPlate.strokeBorder(XbinColor.muted.opacity(0.6), lineWidth: 1))
+                        .foregroundStyle(XbinColor.muted)
+                        .accessibilityLabel(Text(verbatim: "\(row.count) times"))
+                }
             }
-            Text(verbatim: InboxWords.ago(row.updated)).font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted)
         }
         .padding(.vertical, 2)
         .liveMark(row.needs && row.isLive && !history ? .needs : nil)
         .accessibilityElement(children: .combine)
         .accessibilityValue(Text(verbatim: history ? InboxWords.state(row.state) : InboxWords.spoken(row)))
+    }
+}
+
+/// What a notification is from: the picture its tile sent, with the tile's
+/// icon small on it; else the tile's icon; the workspace agent's glyph; the
+/// workspace's mark.
+struct InboxPicture: View {
+    let row: InboxRow
+    let workspace: WorkspaceModel
+    @ScaledMetric(relativeTo: .callout) private var side: CGFloat = 32
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image = image ?? InboxPictures.shared.kept(row.picture, in: workspace) {
+                Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
+                    .frame(width: side, height: side).clipShape(.xbinPlate)
+                    .overlay(alignment: .bottomTrailing) {
+                        if !row.tile.isEmpty { TilePlate(workspace: workspace, path: row.tile, points: 13, relativeTo: .callout, place: "inbox-from").offset(x: 3, y: 3) }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: row.person.isEmpty ? "Picture" : row.person))
+                    .accessibilityIdentifier("inbox-picture:\(row.id)")
+            } else if !row.tile.isEmpty {
+                TilePlate(workspace: workspace, path: row.tile, points: 32, relativeTo: .callout, place: "inbox") {
+                    Image(systemName: "square.grid.2x2").foregroundStyle(XbinColor.muted)
+                }
+            } else if row.sender == "wsagent" {
+                AgentGlyph(size: side * 0.75).foregroundStyle(XbinColor.partAgent)
+            } else {
+                BrandIcon(workspace: workspace, size: side * 0.85)
+            }
+        }
+        .frame(width: side, height: side)
+        .task(id: row.picture) { image = await InboxPictures.shared.load(row.picture, in: workspace) }
+    }
+}
+
+/// The pictures tiles sent with their notifications, read with the person's
+/// session (a new send has a new path: nothing is asked twice); in memory
+/// alone.
+@MainActor
+final class InboxPictures {
+    static let shared = InboxPictures()
+    private var kept: [String: UIImage] = [:]
+    private var failed: [String: Date] = [:]
+
+    private func key(_ path: String, _ w: WorkspaceModel) -> String { w.id + path }
+
+    func kept(_ path: String, in w: WorkspaceModel) -> UIImage? { path.isEmpty ? nil : kept[key(path, w)] }
+
+    func load(_ path: String, in w: WorkspaceModel) async -> UIImage? {
+        guard !path.isEmpty else { return nil }
+        let k = key(path, w)
+        if let i = kept[k] { return i }
+        if let at = failed[k], Date().timeIntervalSince(at) < 60 { return nil }
+        guard let r = try? await w.auth.send(APIRequest("GET", path)),
+              NoticePicture.refusal(status: r.status, type: r.header("content-type") ?? "", length: Int64(r.body.count)) == nil,
+              let cg = NoticePictures.decode(r.body) else {
+            failed[k] = Date()
+            return nil
+        }
+        let i = UIImage(cgImage: cg)
+        if kept.count >= 200 { kept.removeAll() }
+        kept[k] = i
+        return i
     }
 }
 
@@ -175,9 +237,9 @@ struct InboxLevelGlyph: View {
             case .important:
                 Image(systemName: "bolt.fill").foregroundStyle(row.isUnread ? XbinColor.warn : XbinColor.subtle)
             case .quiet:
-                Image(systemName: "circle.dashed").foregroundStyle(row.isUnread ? XbinColor.accent : XbinColor.subtle)
+                Image(systemName: "circle.dashed").foregroundStyle(row.isNew ? XbinColor.accent : XbinColor.subtle)
             case .normal:
-                Image(systemName: row.isUnread ? "circle.fill" : "circle").foregroundStyle(row.isUnread ? XbinColor.accent : XbinColor.subtle)
+                Image(systemName: row.isNew ? "circle.fill" : "circle").foregroundStyle(row.isNew ? XbinColor.accent : XbinColor.subtle)
             }
         }
         .font(.system(size: 9, weight: .bold))
@@ -186,8 +248,9 @@ struct InboxLevelGlyph: View {
     }
 }
 
-/// History: dismissed, resolved and expired notifications of the last 30
-/// days, newest first, each with Restore (it comes back read).
+/// History: how the notifications of the last 30 days ended — dismissed and
+/// where, done, expired —, newest first, each with Restore (back on this
+/// person's phones, standing again).
 struct InboxHistoryView: View {
     let workspace: WorkspaceModel
     @State private var busy = false
@@ -202,7 +265,7 @@ struct InboxHistoryView: View {
                 }
                 ForEach(inbox.history) { r in
                     HStack(spacing: 8) {
-                        InboxRowView(row: r, history: true)
+                        InboxRowView(row: r, workspace: workspace, history: true)
                         Button(InboxWords.restore) { Task { await inbox.change(.restore, .ids([r.id])) } }
                             .buttonStyle(.borderless).font(.callout.weight(.semibold))
                             .accessibilityLabel(Text(verbatim: "\(InboxWords.restore) \(r.title)"))

@@ -36,7 +36,13 @@ import XbinCore
 // App/Model/InboxModel.swift, what App/Push touches (D347).
 @MainActor final class InboxModel {
     var enabled: Bool { false }
-    var listedByPush = false
+    var known: Bool { false }
+    var stands: Bool? { nil }
+    func learn() async -> Bool? { nil }
+    var pushFeatures: [String]?
+    func putAway(_ rows: [String: Int]) {}
+    func tell(_ rows: [String: Int]) async {}
+    func seen(link: String) {}
     var mirror: InboxMirror { InboxMirror() }
     var badge: Int { 0 }
     func sweep() async -> Date? { nil }
@@ -85,6 +91,7 @@ final class AppTransport: NSObject, APITransport, @unchecked Sendable {
 
 enum AppInfo {
     static var bundleID: String { "dev.xbin.app" }
+    static var version: String { "" }
     static var apnsProduction: Bool { false }
     static var sharedKeychainGroup: String? { nil }
 }
@@ -110,6 +117,7 @@ struct PushKeyring: Codable, Equatable {
         var pushWorkspace: String?
         var privateKey: Data
         var title: String?
+        var address: String?
     }
     var entries: [Entry] = []
     static let service = "dev.xbin.push"

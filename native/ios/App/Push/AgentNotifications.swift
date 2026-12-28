@@ -35,9 +35,7 @@ final class AgentNotifications {
         let retry = UNNotificationAction(identifier: AgentNotice.retryAction, title: "Retry", options: auth)
         let reply = UNTextInputNotificationAction(identifier: AgentNotice.replyAction, title: "Reply", options: auth,
                                                   textInputButtonTitle: "Send", textInputPlaceholder: "Message your agent")
-        func cat(_ id: String, _ actions: [UNNotificationAction]) -> UNNotificationCategory {
-            UNNotificationCategory(identifier: id, actions: actions, intentIdentifiers: [])
-        }
+        func cat(_ id: String, _ actions: [UNNotificationAction]) -> UNNotificationCategory { NoticeCategories.make(id, actions) }
         return [
             // Deny left of Allow on the lock screen's menu is the system's
             // order: the actions as listed. Review… last, always there.
@@ -280,12 +278,12 @@ final class AgentNotifications {
     /// and sets the badge. Anything else (the relay's token check) is nothing.
     func backgroundPush(_ userInfo: SendableUserInfo) async -> UIBackgroundFetchResult {
         guard let opened = PushOpen.open(userInfo: userInfo.value, group: group) else { return .noData }
-        // the notification inbox's (D347): rows handled elsewhere
+        // the notification inbox's (D347): rows whose alert is to go
         if opened.payload.kind == InboxClear.kind { return await InboxNotifications.shared.cleared(opened) }
         guard opened.payload.kind == "agent.clear", let data = AgentNoticeData(json: opened.payload.agent) else { return .noData }
         let delivered = await Self.delivered()
         let gone = AgentNoticeSweep.cleared(delivered, app: opened.appWorkspace, clear: data.clear)
-        if !gone.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: gone) }
+        PhoneAlerts.shared.takeBack(gone)
         // (with the inbox the workspace's badge is the inbox's and Needs you's: the agent's count alone is not it)
         let inbox = AppModel.shared.workspace(opened.appWorkspace)?.inbox.enabled == true
         if let b = data.badge, !inbox {
@@ -305,28 +303,29 @@ final class AgentNotifications {
         let delivered = await Self.delivered()
         let stale = AgentNoticeSweep.stale(delivered, app: w.id, pendingRequests: Set(agent.requests.map(\.id)),
                                            openSets: Set(agent.changesets.filter(\.isProposed).map(\.id)))
-        if !stale.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: stale) }
+        PhoneAlerts.shared.takeBack(stale)
         updateBadge()
     }
 
-    /// Takes back the conversation's own notifications (a question, a
-    /// "finished") once the person looks at it.
+    /// The person looks at the conversation: a "finished" about it is over;
+    /// its question stands until it is answered or put away (D438) — an
+    /// xbind before that: both are taken back.
     func seen(conversation: String, in w: WorkspaceModel) {
+        guard w.inbox.stands != true else { return w.inbox.seen(link: "xbin/agent#c=\(conversation)") }
         Task {
-            let ids = await Self.delivered().filter { $0.app == w.id && $0.collapse == "agent-conv:\(conversation)" }.map(\.identifier)
-            if !ids.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids) }
+            PhoneAlerts.shared.takeBack(await Self.delivered().filter { $0.app == w.id && $0.collapse == "agent-conv:\(conversation)" }.map(\.identifier))
         }
     }
 
     /// The badge: what waits for the person across workspaces — with the
-    /// notification inbox (D347), its counted rows too, each thing once
-    /// (InboxNotifications.badge).
+    /// notification inbox (D347), the phones' own count of each
+    /// (InboxNotifications.badge); a workspace nothing was read of yet keeps
+    /// the count it had.
     func updateBadge() {
-        var total = 0
         for w in AppModel.shared.workspaces {
-            total = AgentNoticeStore.setCount(InboxNotifications.shared.badge(w), for: w.id, group: group)
+            if let n = InboxNotifications.shared.badge(w) { AgentNoticeStore.setCount(n, for: w.id, group: group) }
         }
-        setBadge(total)
+        setBadge(AgentBadge.total(AgentNoticeStore.counts(group: group)))
     }
 
     private func setBadge(_ n: Int) {
@@ -383,12 +382,13 @@ final class AgentNotifications {
     /// Each workspace's agent read again: the sweep, the badge, the card.
     func refreshAll() async {
         await TunnelManager.shared.inBackground {
+            await InboxNotifications.shared.compare() // (what was put away meanwhile: D438)
             for w in AppModel.shared.workspaces {
                 if Task.isCancelled { break }
                 await w.refreshSessions()
                 await w.agent.refresh()
                 await sweep(w)
-                await InboxNotifications.shared.sweep(w) // the inbox's handled-elsewhere (D347)
+                await InboxNotifications.shared.sweep(w) // the inbox: what was put away, what ended (D347)
                 AgentLiveActivity.shared.observe(w)
             }
         }

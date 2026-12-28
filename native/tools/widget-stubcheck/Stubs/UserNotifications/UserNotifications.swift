@@ -1,4 +1,5 @@
 @_exported import Foundation
+import Intents
 import UIKit
 
 // What PushManager uses of UserNotifications, and the UIKit members the
@@ -23,7 +24,21 @@ public final class UNNotificationSound: NSObject, @unchecked Sendable {
     public static let `default` = UNNotificationSound()
 }
 
+// A communication notification's intent (D438).
+public protocol UNNotificationContentProviding: AnyObject {}
+extension INSendMessageIntent: UNNotificationContentProviding {}
+
+public final class UNNotificationAttachment: NSObject {
+    public init(identifier: String, url: URL, options: [AnyHashable: Any]? = nil) throws {}
+}
+public let UNNotificationAttachmentOptionsTypeHintKey = "UNNotificationAttachmentOptionsTypeHintKey"
+
 public class UNNotificationContent: NSObject, @unchecked Sendable {
+    public var attachments: [UNNotificationAttachment] { [] }
+    public var body: String { "" }
+    public var subtitle: String { "" }
+    override public func copy() -> Any { self }
+    public func updating(from provider: any UNNotificationContentProviding) throws -> UNNotificationContent { self }
     public var userInfo: [AnyHashable: Any] { [:] }
     public var threadIdentifier: String { "" }
     public var categoryIdentifier: String { "" }
@@ -35,8 +50,12 @@ public class UNNotificationContent: NSObject, @unchecked Sendable {
 public final class UNMutableNotificationContent: UNNotificationContent, @unchecked Sendable {
     public var mutableTitle = ""
     override public var title: String { get { mutableTitle } set { mutableTitle = newValue } }
-    public var subtitle = ""
-    public var body = ""
+    public var mutableSubtitle = ""
+    override public var subtitle: String { get { mutableSubtitle } set { mutableSubtitle = newValue } }
+    public var mutableBody = ""
+    override public var body: String { get { mutableBody } set { mutableBody = newValue } }
+    public var mutableAttachments: [UNNotificationAttachment] = []
+    override public var attachments: [UNNotificationAttachment] { get { mutableAttachments } set { mutableAttachments = newValue } }
     public var badge: NSNumber?
     public var sound: UNNotificationSound?
     public var mutableCategoryIdentifier = ""
@@ -69,6 +88,7 @@ public final class UNNotification: NSObject, @unchecked Sendable {
     public var date: Date { Date() }
 }
 
+public let UNNotificationDismissActionIdentifier = "com.apple.UNNotificationDismissActionIdentifier"
 public let UNNotificationDefaultActionIdentifier = "com.apple.UNNotificationDefaultActionIdentifier"
 
 // (none of the SDK's own is marked Sendable: these aren't)
@@ -88,9 +108,16 @@ public final class UNTextInputNotificationAction: UNNotificationAction {
                 textInputPlaceholder: String) { super.init(identifier: identifier, title: title, options: options) }
 }
 
+public struct UNNotificationCategoryOptions: OptionSet, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+    public static let customDismissAction = UNNotificationCategoryOptions(rawValue: 1)
+}
+
 public final class UNNotificationCategory: NSObject {
     public var identifier: String { "" }
-    public init(identifier: String, actions: [UNNotificationAction], intentIdentifiers: [String]) {}
+    public var options: UNNotificationCategoryOptions { [] }
+    public init(identifier: String, actions: [UNNotificationAction], intentIdentifiers: [String], options: UNNotificationCategoryOptions = []) {}
 }
 
 // The permission and its parts (D394: PushManager.readPermission).
@@ -105,6 +132,8 @@ public final class UNNotificationSettings: NSObject, @unchecked Sendable {
     public var notificationCenterSetting: UNNotificationSetting { .enabled }
     public var lockScreenSetting: UNNotificationSetting { .enabled }
     public var alertStyle: UNAlertStyle { .banner }
+    public var timeSensitiveSetting: UNNotificationSetting { .enabled }
+    public var scheduledDeliverySetting: UNNotificationSetting { .disabled }
 }
 
 public final class UNUserNotificationCenter: @unchecked Sendable {
@@ -121,9 +150,10 @@ public final class UNUserNotificationCenter: @unchecked Sendable {
 
 public enum UIBackgroundFetchResult: UInt, Sendable { case newData, noData, failed }
 
-public final class UIDevice: @unchecked Sendable {
+@MainActor public final class UIDevice {
     public static let current = UIDevice()
     public var model: String { "iPhone" }
+    public var identifierForVendor: UUID? { nil }
 }
 
 extension UIApplication {

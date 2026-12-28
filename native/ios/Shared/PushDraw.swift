@@ -31,7 +31,7 @@ enum PushDraw {
             content.userInfo = info
         } else if !p.id.isEmpty {
             var info = content.userInfo
-            info["nid"] = p.id
+            for k in ["nid", "count"] { info[k] = p.userInfo[k] }
             content.userInfo = info
         }
         let look = InboxNotice.look(p, workspaceTitle: title)
@@ -58,6 +58,13 @@ enum PushDraw {
     /// is delivered under it; until then it is `xbin.tile`'s, without them.
     static func category(_ p: PushPayload, group: String?) -> NoticeCategory? {
         p.actions.isEmpty ? nil : NoticeCategory(p.actions, tile: p.tile, appLock: AgentNoticeStore.appLock(group: group))
+    }
+
+    /// The alert as it is handed to iOS under `id`, for the book the app
+    /// compares Notification Center with (nil: it has no row).
+    static func alert(_ p: PushPayload, id: String, appWorkspace: String) -> PhoneAlert? {
+        guard !p.id.isEmpty else { return nil }
+        return PhoneAlert(id: id, app: appWorkspace, row: p.id, count: p.count, at: Date().timeIntervalSince1970, counted: p.level != .quiet)
     }
 
     static func level(_ i: InboxInterruption) -> UNNotificationInterruptionLevel {

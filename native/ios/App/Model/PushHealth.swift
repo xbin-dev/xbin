@@ -207,6 +207,9 @@ final class PushHealth {
     /// The Received rows about `w` (and those no workspace is known for).
     func receivedRows(_ w: WorkspaceModel) -> [PushReceivedRow] { PushReceivedRow.rows(received, workspace: w.id) }
 
+    /// How many the person put away on this phone that `w` isn't told of yet.
+    func untold(_ w: WorkspaceModel) -> Int { PhoneAlerts.shared.with { $0.untold(w.id).count } ?? 0 }
+
     /// The workspace's record, newest first (nil: an xbind without it).
     func log(_ w: WorkspaceModel) -> [PushLogEntry]? { hasStatus[w.id] == true ? full[w.id]?.log ?? [] : nil }
 
@@ -217,6 +220,6 @@ final class PushHealth {
         return PushDiagnosticsReport.text(.init(
             app: AppInfo.version, workspace: w.origin.authority, line: line(w), permission: permission, token: pm.apnsToken,
             apns: steps.apns, production: AppInfo.apnsProduction, relayHost: pm.relayHost, handle: st.handle, steps: steps[w.id],
-            device: device(w), registered: registered(w), received: receivedRows(w), log: log(w), noun: AppInfo.device))
+            device: device(w), registered: registered(w), received: receivedRows(w), log: log(w), untold: untold(w), noun: AppInfo.device))
     }
 }

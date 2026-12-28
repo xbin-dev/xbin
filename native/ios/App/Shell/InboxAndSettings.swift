@@ -179,7 +179,8 @@ struct InboxView: View {
     }
 
     /// A notification's row opened here: what a tap on the notification does
-    /// — its place, and the row read everywhere (D347).
+    /// — its place, and the row opened (D347): a quiet one is over, any other
+    /// stays in the list.
     private func openNotification(_ r: InboxRow, in w: WorkspaceModel) {
         Task { await w.inbox.markOpened(r.id) }
         // the partitions page lands on the card of the row's tile (a deleted one's own data: D352's tile.deleted-mine)

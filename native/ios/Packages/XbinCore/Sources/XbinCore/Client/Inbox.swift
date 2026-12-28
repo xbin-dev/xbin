@@ -1,6 +1,6 @@
 import Foundation
 
-// The notification inbox in the app (D347; docs/protocol/notifications.md):
+// The notification inbox in the app (D347, D438; docs/protocol/notifications.md):
 // the person's rows as xbind keeps them, the routes the app reads and
 // changes them with, the `notifications` event, and the app's mirror of
 // the live rows — reconciled from the list, the sweep (`?since=<seq>`) and
@@ -12,11 +12,13 @@ import Foundation
 //
 // Everything here is used only where the workspace lists `inbox/1` (`GET
 // /whoami` or `GET /devices/push` → `features`): against an older xbind the
-// app does what it did before.
+// app does what it did before. Where it lists `inbox/2` too (D438) a row
+// that isn't quiet stands until it is done or put away, on the phones and on
+// the web each for itself; with `inbox/1` alone opening one ends it.
 
 /// A row's level (protocol page §Levels): quiet rows are kept, not counted,
-/// never pushed; normal is every sender's default; important is counted and
-/// shown first. There is no critical level.
+/// pushed without a sound or a banner; normal is every sender's default;
+/// important is counted and shown first. There is no critical level.
 public enum InboxLevel: String, Sendable, Codable, CaseIterable, Comparable {
     case quiet, normal, important
 
@@ -80,6 +82,30 @@ public struct InboxGroup: Sendable, Hashable {
     }
 }
 
+/// Where the person put a row away, and when (unix s; 0: not there): the web
+/// and the phones, each for itself (D438).
+public struct InboxAway: Sendable, Hashable {
+    public var web: Int64
+    public var app: Int64
+
+    public init(web: Int64 = 0, app: Int64 = 0) {
+        self.web = web
+        self.app = app
+    }
+
+    public init(json: JSONValue?) {
+        func n(_ k: String) -> Int64 { json?[k]?.intValue ?? json?[k]?.doubleValue.map { Int64($0) } ?? 0 }
+        self.init(web: n("web"), app: n("app"))
+    }
+}
+
+/// What a row is to the person, in the order they are shown it: something
+/// waits for them, something to know, something that finished.
+public enum InboxSort: Int, Sendable, CaseIterable, Identifiable {
+    case waits, know, finished
+    public var id: Int { rawValue }
+}
+
 /// One of the person's notifications (protocol page §A row), read
 /// leniently: strings where strings belong, capped as the web caps them.
 public struct InboxRow: Sendable, Equatable, Identifiable {
@@ -105,9 +131,17 @@ public struct InboxRow: Sendable, Equatable, Identifiable {
     /// It waits for the person (a question, an approval).
     public var needs: Bool
     public var expires: Int64
+    /// As the phones have it (an answer to a device's session): one put away
+    /// on the web alone is still `unread` here.
     public var state: InboxState
-    /// When the state was set (unix s).
+    public var away: InboxAway
+    /// When they first opened it, on either (0: not yet). One that isn't
+    /// quiet stands on, drawn as seen.
+    public var opened: Int64
+    /// When the state was set (unix s), and who set it: `web`, `device:<id>`,
+    /// `source`, `auto`, `limit`, `watch` ("" not said).
     public var at: Int64
+    public var via: String
     public var created: Int64
     public var updated: Int64
     /// Sends collapsed into it (at least 1).
@@ -117,12 +151,17 @@ public struct InboxRow: Sendable, Equatable, Identifiable {
     /// A tile's buttons, and what became of the one pressed (D423).
     public var actions: [NoticeAction]
     public var acted: InboxActed?
+    /// The picture its tile sent: a path on this workspace ("" none), and
+    /// whom it shows ("" nobody: a picture, not an avatar).
+    public var picture: String
+    public var person: String
 
     public init(id: String, sender: String = "tile", source: String = "", tile: String = "", group: InboxGroup? = nil,
                 kind: String = "tile", title: String = "", body: String = "", link: String = "", level: InboxLevel = .normal,
                 asked: InboxLevel? = nil, limited: Bool = false, why: String = "", needs: Bool = false, expires: Int64 = 0,
-                state: InboxState = .unread, at: Int64 = 0, created: Int64 = 0, updated: Int64 = 0, count: Int = 1, seq: UInt64 = 0,
-                actions: [NoticeAction] = [], acted: InboxActed? = nil) {
+                state: InboxState = .unread, away: InboxAway = InboxAway(), opened: Int64 = 0, at: Int64 = 0, via: String = "",
+                created: Int64 = 0, updated: Int64 = 0, count: Int = 1, seq: UInt64 = 0,
+                actions: [NoticeAction] = [], acted: InboxActed? = nil, picture: String = "", person: String = "") {
         self.id = id
         self.sender = sender
         self.source = source.isEmpty ? (sender == "tile" ? tile : sender) : source
@@ -139,13 +178,18 @@ public struct InboxRow: Sendable, Equatable, Identifiable {
         self.needs = needs
         self.expires = expires
         self.state = state
+        self.away = away
+        self.opened = opened
         self.at = at
+        self.via = via
         self.created = created
         self.updated = updated == 0 ? created : updated
         self.count = Swift.max(1, count)
         self.seq = seq
         self.actions = actions
         self.acted = acted
+        self.picture = picture
+        self.person = person
     }
 
     /// nil without an id (the web's `cleanRow`).
@@ -162,22 +206,39 @@ public struct InboxRow: Sendable, Equatable, Identifiable {
                   level: InboxLevel(wire: j["level"]?.stringValue),
                   asked: j["asked"]?.stringValue.flatMap(InboxLevel.init(rawValue:)),
                   limited: j["limited"]?.boolValue ?? false, why: s("why", 400), needs: j["needs"]?.boolValue ?? false,
-                  expires: n("expires"), state: InboxState(wire: j["state"]?.stringValue), at: n("at"), created: n("created"),
+                  expires: n("expires"), state: InboxState(wire: j["state"]?.stringValue), away: InboxAway(json: j["away"]),
+                  opened: n("opened"), at: n("at"), via: s("via", 80), created: n("created"),
                   updated: n("updated"), count: Int(clamping: n("count")), seq: UInt64(clamping: Swift.max(0, n("seq"))),
-                  actions: sender == "tile" ? NoticeAction.list(json: j["actions"], tile: tile) : [], acted: InboxActed(json: j["acted"]))
+                  actions: sender == "tile" ? NoticeAction.list(json: j["actions"], tile: tile) : [], acted: InboxActed(json: j["acted"]),
+                  picture: Self.picturePath(s("picture"), id: id), person: NoticePerson.name(j["person"]))
+    }
+
+    /// A row's picture is its own route on this workspace, and nothing else is
+    /// asked for with the person's session.
+    static func picturePath(_ s: String, id: String) -> String {
+        let route = "\(InboxRoute.base)/\(URLComponent.encode(id))/picture"
+        guard s == route || s.hasPrefix(route + "?") else { return "" }
+        return s.dropFirst(route.count).allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "?=&-_.".contains($0)) } ? s : ""
     }
 
     public var isLive: Bool { state.isLive }
     public var isUnread: Bool { state == .unread }
-    /// Counted in `unread` (and the badge): unread and not quiet.
+    /// Counted in `unread` (and the badge): unread and not quiet. It stands:
+    /// opened or not, until it is done or put away.
     public var isCounted: Bool { state == .unread && level != .quiet }
+    /// The person hasn't looked at it: how it is drawn.
+    public var isNew: Bool { state == .unread && opened == 0 }
+    public var sort: InboxSort { needs ? .waits : level == .quiet ? .finished : .know }
+    /// Put away on the phones and still in front of them on the web.
+    public var standsOnWeb: Bool { state == .dismissed && level != .quiet && away.app > 0 && away.web == 0 }
     /// In xbind's `badge`: a live row that is counted or waits (once).
     public var inBadge: Bool { isLive && (isCounted || needs) }
 }
 
-/// `counts` (protocol page §A row): unread (not quiet), needs (live rows
-/// that wait), important (unread), badge (live rows counted or waiting,
-/// each once) — what an app's badge shows for the workspace.
+/// `counts` (protocol page §A row), as the phones have them: unread (not
+/// quiet), needs (live rows that wait), important (unread), badge (live rows
+/// counted or waiting, each once) — what an app's badge shows for the
+/// workspace, whoever asks.
 public struct InboxCounts: Sendable, Equatable {
     public var unread: Int
     public var needs: Int
@@ -287,15 +348,24 @@ public struct InboxEvent: Sendable, Equatable {
 }
 
 /// What a change names (protocol page §Changing state): rows by id (at most
-/// 500), the rows a place's filters all match, or all.
+/// 500), rows as a send of them was seen (row → its `count`; 0: not known —
+/// one sent again since is left as it is), the rows a place's filters all
+/// match, or all.
 public enum InboxSelector: Sendable, Equatable {
     case ids([String])
+    case seen([String: Int])
     case place(source: String = "", tile: String = "", group: String = "")
     case all
 
     public var json: JSONValue {
         switch self {
         case .ids(let ids): return ["ids": .array(ids.prefix(500).map(JSONValue.string))]
+        case .seen(let rows):
+            let ids = rows.keys.sorted().prefix(InboxRoute.maxIDs)
+            let seen = Dictionary(uniqueKeysWithValues: ids.compactMap { id in rows[id].flatMap { $0 > 0 ? (id, JSONValue.int(Int64($0))) : nil } })
+            var o: [String: JSONValue] = ["ids": .array(ids.map(JSONValue.string))]
+            if !seen.isEmpty { o["seen"] = .object(seen) }
+            return .object(o)
         case .all: return ["all": true]
         case .place(let source, let tile, let group):
             var o: [String: JSONValue] = [:]
@@ -312,6 +382,11 @@ public enum InboxRoute {
     public static let base = "/api/xbin/notifications"
     /// The feature word (`GET /whoami`, `GET /devices/push` → `features`).
     public static let feature = "inbox/1"
+    /// …and of D438: the phones' own state and counts, `opened`, pictures,
+    /// quiet pushes.
+    public static let feature2 = "inbox/2"
+    /// The most rows one change names.
+    public static let maxIDs = 500
     /// The push registration kind the clearing background push comes under
     /// (`inbox.clear`; the app registers for it only where the feature is
     /// listed; an xbind from before the push accepts the kind and never
@@ -319,6 +394,7 @@ public enum InboxRoute {
     public static let pushKind = "inbox"
 
     public static func supported(_ features: [String]) -> Bool { features.contains(feature) }
+    public static func perSurface(_ features: [String]) -> Bool { supported(features) && features.contains(feature2) }
 
     /// `GET /notifications?view=` (inbox | history | all), newest first.
     public static func list(view: String = "inbox", cursor: String = "", limit: Int = 0) -> APIRequest {
@@ -339,8 +415,9 @@ public enum InboxRoute {
     public static func dismiss(_ s: InboxSelector) -> APIRequest { .json("POST", "\(base)/dismiss", s.json) }
     public static func restore(_ s: InboxSelector) -> APIRequest { .json("POST", "\(base)/restore", s.json) }
 
-    /// The open of one row (a notification's tap): read everywhere — the
-    /// web's popup closes and its count drops.
+    /// The open of one row (a notification's tap): a quiet one is read,
+    /// everywhere; any other is `opened` and stands on (an xbind with
+    /// `inbox/1` alone: read, everywhere).
     public static func readOne(_ id: String) -> APIRequest {
         APIRequest("POST", "\(base)/\(URLComponent.encode(id))/read")
     }
@@ -375,6 +452,8 @@ public struct InboxMirror: Sendable, Equatable {
     public private(set) var rows: [String: InboxRow] = [:]
     /// Rows that left the live set, at the seq they left it.
     public private(set) var gone: [String: UInt64] = [:]
+    /// …and how each ended, where xbind said (`local`: this app's own word).
+    private var ended: [String: InboxState] = [:]
     /// The highest seq any answer carried: the next sweep's cursor.
     public private(set) var seq: UInt64 = 0
     public private(set) var counts = InboxCounts()
@@ -404,9 +483,11 @@ public struct InboxMirror: Sendable, Equatable {
         if row.isLive {
             rows[row.id] = row
             gone[row.id] = nil
+            ended[row.id] = nil
         } else {
             rows[row.id] = nil
             gone[row.id] = row.seq
+            ended[row.id] = row.state
         }
         if row.seq > seq { seq = row.seq }
         return true
@@ -454,20 +535,34 @@ public struct InboxMirror: Sendable, Equatable {
         return changed
     }
 
-    /// The person's own change, drawn before xbind answers (the next sweep
-    /// brings xbind's word): `read` — unread rows read; `dismiss` — live
-    /// rows out of the inbox. The rows keep their seq, so xbind's next word
-    /// on them (at least as high) replaces this.
-    public mutating func local(_ ids: [String], read: Bool) {
+    /// The person opened rows, drawn before xbind answers (the next sweep
+    /// brings xbind's word): a quiet one is read; any other is `opened` and
+    /// stands (`stands` false, an xbind with `inbox/1` alone: read too). The
+    /// rows keep their seq, so xbind's next word on them replaces this.
+    public mutating func open(_ ids: [String], stands: Bool, at: Int64) {
         for id in ids {
-            guard var r = rows[id] else { continue }
-            if read {
-                if r.state == .unread { r.state = .read; rows[id] = r }
-            } else {
-                rows[id] = nil
-                gone[id] = r.seq
-            }
+            guard var r = rows[id], r.state == .unread else { continue }
+            if r.opened == 0 { r.opened = at }
+            if !stands || r.level == .quiet { r.state = .read }
+            rows[id] = r
         }
+    }
+
+    /// The person put rows away (row → the send they saw, 0: as it is): out
+    /// of the inbox before xbind answers, and again after a list read before
+    /// it was told. One sent again since is another notification, and stays;
+    /// those are answered.
+    @discardableResult
+    public mutating func putAway(_ seen: [String: Int]) -> [String] {
+        var again: [String] = []
+        for (id, count) in seen {
+            guard let r = rows[id] else { continue }
+            if count > 0, r.count > count { again.append(id); continue }
+            rows[id] = nil
+            gone[id] = r.seq
+            ended[id] = .dismissed
+        }
+        return again
     }
 
     /// The live rows, newest first (by `updated`, then seq).
@@ -479,6 +574,12 @@ public struct InboxMirror: Sendable, Equatable {
 
     /// Whether xbind is known to have moved this row out of the inbox.
     public func left(_ id: String) -> Bool { rows[id] == nil && gone[id] != nil }
+
+    /// How a row ended, where it is known (nil: it stands, or nobody said).
+    public func end(_ id: String) -> InboxState? {
+        if let r = rows[id] { return r.state == .read ? .read : nil }
+        return ended[id]
+    }
 }
 
 /// The person's preferences (protocol page §Preferences), as read: a cap
@@ -512,7 +613,8 @@ public struct InboxPrefs: Sendable, Equatable {
     /// source → `normal` | `quiet` | `off` (`all` is never stored).
     public var sources: [String: String]
     public var quietHours: QuietHours?
-    /// `none` (default) | `silent`.
+    /// How a phone shows quiet rows: `silent` (the default with `inbox/2`: in
+    /// Notification Center, no sound, no banner) | `none` (not at all).
     public var phoneQuiet: String
     public var caps: [String]
     public var known: [Known]
@@ -553,6 +655,13 @@ public struct InboxPrefs: Sendable, Equatable {
     public func setting(_ source: String, cap: String) -> InboxPrefs {
         var p = self
         p.sources[source] = cap == "all" ? nil : cap
+        return p
+    }
+
+    /// The same preferences with quiet rows on the phones, or not at all.
+    public func setting(phoneQuiet: String) -> InboxPrefs {
+        var p = self
+        p.phoneQuiet = phoneQuiet
         return p
     }
 

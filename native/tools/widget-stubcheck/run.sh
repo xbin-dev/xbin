@@ -19,7 +19,7 @@ out=${1:-${TMPDIR:-/tmp}/xbin-widget-stubcheck}
 mkdir -p "$out/Sources"
 rm -rf "$out/Sources"/*
 cp -R "$repo/native/tools/swiftui-stubcheck/Stubs/SwiftUI" "$repo/native/tools/swiftui-stubcheck/Stubs/UIKit" "$out/Sources/"
-cp -R "$here/Stubs/ActivityKit" "$here/Stubs/WidgetKit" "$here/Stubs/UserNotifications" "$here/Stubs/BackgroundTasks" "$here/Stubs/LocalAuthentication" "$out/Sources/"
+cp -R "$here/Stubs/ActivityKit" "$here/Stubs/WidgetKit" "$here/Stubs/UserNotifications" "$here/Stubs/BackgroundTasks" "$here/Stubs/LocalAuthentication" "$here/Stubs/Intents" "$repo/native/tools/swiftui-stubcheck/Stubs/UniformTypeIdentifiers" "$out/Sources/"
 
 # The widget extension, with a PushKeyring shim (Shared/Keychain.swift needs Security).
 mkdir -p "$out/Sources/WidgetCheck"
@@ -30,12 +30,12 @@ done
 
 # The app's push code, with the app-type shims.
 mkdir -p "$out/Sources/AppPushCheck"
-cp "$ios/App/Push/"*.swift "$ios/Widgets/Shared/"*.swift "$ios/Shared/AgentNoticeStore.swift" "$ios/Shared/AgentNoticeDraw.swift" "$ios/Shared/PushDraw.swift" "$ios/Shared/PushReceived.swift" "$ios/Shared/NoticeCategories.swift" "$here/Stubs/AppShims/AppShims.swift" "$out/Sources/AppPushCheck/"
+cp "$ios/App/Push/"*.swift "$ios/Widgets/Shared/"*.swift "$ios/Shared/AgentNoticeStore.swift" "$ios/Shared/AgentNoticeDraw.swift" "$ios/Shared/PushDraw.swift" "$ios/Shared/PushReceived.swift" "$ios/Shared/NoticeCategories.swift" "$ios/Shared/NoticePictures.swift" "$ios/Shared/NoticeFetch.swift" "$here/Stubs/AppShims/AppShims.swift" "$out/Sources/AppPushCheck/"
 
 # The Notification Service Extension with what project.yml compiles into it
 # (Keychain and the crypto from the shims).
 mkdir -p "$out/Sources/NoticeServiceCheck"
-cp "$ios/NotificationService/"*.swift "$ios/Shared/AgentNoticeStore.swift" "$ios/Shared/AgentNoticeDraw.swift" "$ios/Shared/PushDraw.swift" "$ios/Shared/PushReceived.swift" "$ios/Shared/NoticeCategories.swift" \
+cp "$ios/NotificationService/"*.swift "$ios/Shared/AgentNoticeStore.swift" "$ios/Shared/AgentNoticeDraw.swift" "$ios/Shared/PushDraw.swift" "$ios/Shared/PushReceived.swift" "$ios/Shared/NoticeCategories.swift" "$ios/Shared/NoticePictures.swift" "$ios/Shared/NoticeFetch.swift" \
   "$ios/Packages/XbinRenderer/Sources/XbinRendererModel/Icons.swift" "$out/Sources/NoticeServiceCheck/"
 { printf 'import Foundation\nimport XbinCore\n'; sed -n -e '/^enum Keychain/,/^}$/p' -e '/^struct PushKeyring/,/^}$/p' -e '/^enum PushCrypto/,/^}$/p' "$here/Stubs/AppShims/AppShims.swift"; } >"$out/Sources/NoticeServiceCheck/Shims.swift"
 
@@ -55,17 +55,19 @@ let package = Package(
         .target(name: "SwiftUI", dependencies: ["UIKit"]),
         .target(name: "ActivityKit"),
         .target(name: "WidgetKit", dependencies: ["SwiftUI", "ActivityKit"]),
-        .target(name: "UserNotifications", dependencies: ["UIKit"]),
+        .target(name: "UserNotifications", dependencies: ["UIKit", "Intents"]),
         .target(name: "BackgroundTasks"),
         .target(name: "LocalAuthentication"),
+        .target(name: "UniformTypeIdentifiers"),
+        .target(name: "Intents"),
         .target(name: "WidgetCheck", dependencies: [
             "SwiftUI", "WidgetKit", "ActivityKit", .product(name: "XbinAgent", package: "XbinAgent"),
         ]),
         .target(name: "AppPushCheck", dependencies: [
-            "UIKit", "ActivityKit", "UserNotifications", "BackgroundTasks", "LocalAuthentication",
+            "UIKit", "ActivityKit", "UserNotifications", "BackgroundTasks", "LocalAuthentication", "Intents", "UniformTypeIdentifiers",
             .product(name: "XbinCore", package: "XbinCore"), .product(name: "XbinAgent", package: "XbinAgent"),
         ]),
-        .target(name: "NoticeServiceCheck", dependencies: ["UIKit", "UserNotifications", "LocalAuthentication", .product(name: "XbinCore", package: "XbinCore")]),
+        .target(name: "NoticeServiceCheck", dependencies: ["UIKit", "UserNotifications", "LocalAuthentication", "Intents", "UniformTypeIdentifiers", .product(name: "XbinCore", package: "XbinCore")]),
     ],
     swiftLanguageModes: [.v6]
 )

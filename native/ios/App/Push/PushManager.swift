@@ -96,27 +96,31 @@ final class PushManager {
         // A sign-in someone else made for the account: decided on the
         // partitions page, after the device is unlocked.
         let review = UNNotificationAction(identifier: "open", title: "Review…", options: [.foreground, .authenticationRequired])
+        // (each says when it is swiped away: NoticeCategories.make)
         return [
-            UNNotificationCategory(identifier: "xbin.agent.needs-you", actions: [open], intentIdentifiers: []),
-            UNNotificationCategory(identifier: "xbin.agent.turn", actions: [open], intentIdentifiers: []),
-            UNNotificationCategory(identifier: "xbin.tile", actions: [open, mute], intentIdentifiers: []),
-            UNNotificationCategory(identifier: PushPayload.Kind.pageCategory(.partitions), actions: [partitions], intentIdentifiers: []),
-            UNNotificationCategory(identifier: PushPayload.Kind.accountCategory, actions: [review], intentIdentifiers: []),
-            UNNotificationCategory(identifier: "xbin.test", actions: [], intentIdentifiers: []),
+            NoticeCategories.make("xbin.agent.needs-you", [open]),
+            NoticeCategories.make("xbin.agent.turn", [open]),
+            NoticeCategories.make("xbin.tile", [open, mute]),
+            NoticeCategories.make(PushPayload.Kind.pageCategory(.partitions), [partitions]),
+            NoticeCategories.make(PushPayload.Kind.accountCategory, [review]),
+            NoticeCategories.make("xbin.test", []),
         ]
     }
 
-    /// The notifications of `workspace` (the app's id) that link `link`
-    /// go from Notification Center: the page they link is showing what
-    /// they said (D181: the partitions page lists its notices, holds and
-    /// asks itself).
-    nonisolated func clearDelivered(workspace: String, link: String) {
+    /// The page `link` names is showing what its notifications said (D181:
+    /// the partitions page lists its notices, holds and asks itself). Where
+    /// the phones have a state of their own (`inbox/2`) that opens their rows
+    /// and ends the quiet ones: what isn't quiet stands until it is answered
+    /// or put away. Else, and for one without a row, it goes from
+    /// Notification Center.
+    func clearDelivered(workspace: String, link: String) {
+        let stands = AppModel.shared.workspace(workspace)?.inbox.stands == true
+        if stands { AppModel.shared.workspace(workspace)?.inbox.seen(link: link) }
         UNUserNotificationCenter.current().getDeliveredNotifications { notes in
-            let ids = notes.filter {
+            PhoneAlerts.shared.takeBack(notes.filter {
                 let info = $0.request.content.userInfo
-                return info["app"] as? String == workspace && info["link"] as? String == link
-            }.map(\.request.identifier)
-            if !ids.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids) }
+                return info["app"] as? String == workspace && info["link"] as? String == link && (!stands || info["nid"] == nil)
+            }.map(\.request.identifier))
         }
     }
 
@@ -142,17 +146,20 @@ final class PushManager {
     /// extension (Keychain group, after-first-unlock).
     private func publicKey(for w: WorkspaceModel) -> String {
         var ring = PushKeyring.load(group: keyGroup)
+        // where the extension may fetch its notifications' pictures (D438)
+        let address = NoticePicture.address(of: w.record)
         if let e = ring[w.id], let pub = PushCrypto.publicKey(of: e.privateKey) {
-            if e.title != w.title {
+            if e.title != w.title || e.address != address {
                 var e2 = e
                 e2.title = w.title
+                e2.address = address
                 ring.upsert(e2)
                 ring.save(group: keyGroup)
             }
             return Base64URL.encode(pub)
         }
         let pair = PushCrypto.newKeyPair()
-        ring.upsert(.init(workspace: w.id, pushWorkspace: nil, privateKey: pair.privateKey, title: w.title))
+        ring.upsert(.init(workspace: w.id, pushWorkspace: nil, privateKey: pair.privateKey, title: w.title, address: address))
         ring.save(group: keyGroup)
         return Base64URL.encode(pair.publicKey)
     }
@@ -202,7 +209,7 @@ final class PushManager {
     /// The kinds `w`'s registration asks for: every agent kind unless the
     /// person turned one off for that workspace (D241, AgentNotifyPrefs) —
     /// and, where the workspace has the notification inbox (D347), `inbox`:
-    /// the background push that names rows handled elsewhere
+    /// the background push that names rows whose alert is to go
     /// (`inbox.clear`). Never on an older xbind: its registration stays
     /// what it was.
     func kinds(_ w: WorkspaceModel) -> [String] {
@@ -227,7 +234,7 @@ final class PushManager {
         let dev = deviceID(w)
         var st = state(w.id)
         let listed = try? await w.auth.json(APIRequest("GET", PushAPI.registrations))
-        if InboxRoute.supported(PushAPI.features(listed)) { w.inbox.listedByPush = true }
+        if let listed { w.inbox.pushFeatures = PushAPI.features(listed) }
         if let listed { health.listed(w.id, listed) }
         let server: PushStatus? = listed.map(PushStatus.init(json:))
         let wanted = kinds(w)
@@ -383,6 +390,9 @@ final class PushManager {
         LiveActivities.shared.workspaceRemoved(w.id)
         AgentLiveActivity.shared.end(workspace: w.id)
         AgentNoticeStore.forget(w.id, group: keyGroup)
+        let id = w.id
+        PhoneAlerts.shared.with { $0.forget(id, alerts: true, now: Date().timeIntervalSince1970) }
+        NoticePictures.forget(app: id)
         var ring = PushKeyring.load(group: keyGroup)
         ring.remove(w.id)
         ring.save(group: keyGroup)

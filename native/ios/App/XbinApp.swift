@@ -46,6 +46,7 @@ struct XbinApp: App {
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        PhoneAlerts.shared.start() // before a notification's answer can come (D438)
         UNUserNotificationCenter.current().delegate = self
         // the workspace agent's actions and follow-ups work with or without push (D241)
         UNUserNotificationCenter.current().setNotificationCategories(PushManager.categories.union(AgentNotifications.categories))
@@ -92,7 +93,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     /// Foreground: no banner when the user is already looking at the very
-    /// surface the notification links to (push.md §4.5).
+    /// surface the notification links to, nor for a quiet one (push.md §4.5).
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async
         -> UNNotificationPresentationOptions {
         let info = notification.request.content.userInfo
@@ -116,13 +117,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 let ws = opened.appWorkspace
                 let title = await MainActor.run { AppModel.shared.workspace(ws)?.title }
                 PushDraw.draw(opened.payload, appWorkspace: opened.appWorkspace, title: title, group: AppInfo.sharedKeychainGroup, into: content)
-                if let c = PushDraw.category(opened.payload, group: AppInfo.sharedKeychainGroup) {
-                    let there = await withCheckedContinuation { (k: CheckedContinuation<Bool, Never>) in NoticeCategories.register(c, symbol: { XbinIcons.symbols[$0] }) { k.resume(returning: $0) } }
-                    if there { content.categoryIdentifier = c.identifier }
-                }
+                if let c = PushDraw.category(opened.payload, group: AppInfo.sharedKeychainGroup),
+                   await NoticeCategories.registered(c, symbol: { XbinIcons.symbols[$0] }) { content.categoryIdentifier = c.identifier }
+                // its picture (D438), and what is recorded of both
+                let id = PushReceipt.drawnPrefix + notification.request.identifier
+                let (png, found) = await NoticePictures.find(opened.payload, address: opened.address)
+                let (dressed, person) = await NoticePictures.dress(content, opened.payload, app: ws, png: png)
+                var drawn = found
+                drawn.person = person
+                PushReceivedStore.record(PushUnseal.receipt(outcome, id: id, picture: drawn), by: .extension, group: AppInfo.sharedKeychainGroup)
+                if let a = PushDraw.alert(opened.payload, id: id, appWorkspace: ws) { DeliveredAlertsStore.add(a, group: AppInfo.sharedKeychainGroup) }
                 do {
-                    try await center.add(UNNotificationRequest(identifier: PushReceipt.drawnPrefix + notification.request.identifier, content: content,
-                                                               trigger: nil))
+                    try await center.add(UNNotificationRequest(identifier: id, content: dressed, trigger: nil))
                 } catch {
                     NSLog("xbin-push: drawing it failed: %@", String(describing: error))
                 }
@@ -134,13 +140,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let link = info["link"] as? String ?? ""
         // what the app says of a button pressed (D423): always, the person is owed it wherever they are
         if notification.request.identifier.hasPrefix(NoticeActWords.identifier("")) { return [.banner, .list] }
-        // only at the very place: the same conversation, session or job — not merely the same tile (D347)
-        if await AppDelegate.isAt(app: app, link: link) {
-            PushReceipts.record(.here, id: notification.request.identifier, info: info) // the received record (D394)
-            return []
+        // held back only at the very place: the same conversation, session or job — not merely the same tile (D347) —;
+        // what isn't quiet waits in Notification Center then, and a quiet one there alone (D438)
+        let quiet = notification.request.content.interruptionLevel == .passive
+        let (shown, atPlace) = await InboxNotifications.shared.presentation(app: app, link: link, quiet: quiet)
+        if atPlace { PushReceipts.record(.here, id: notification.request.identifier, info: info) } // the received record (D394)
+        if shown == .nothing { PhoneAlerts.shared.left([notification.request.identifier]) } // (not one that is missing)
+        if !atPlace { Task { @MainActor in await AppModel.shared.workspace(app ?? "")?.refreshSessions() } }
+        switch shown {
+        case .banner: return [.banner, .list, .sound]
+        case .list: return [.list]
+        case .nothing: return []
         }
-        Task { @MainActor in await AppModel.shared.workspace(app ?? "")?.refreshSessions() }
-        return [.banner, .list, .sound]
     }
 
     /// A notification's tap or action. The completion handler is called on
@@ -160,10 +171,22 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let text = (response as? UNTextInputNotificationResponse)?.userText
         let identifier = response.notification.request.identifier
         let strings = SendableUserInfo(info).strings
+        let done = MainThreadCompletion(completionHandler)
+        // Swiped away (every category has customDismissAction): its row goes from the phones, and no further (D438).
+        if action == UNNotificationDismissActionIdentifier {
+            let a = PhoneAlerts.shared.putAway(response.notification)
+            Task { @MainActor in
+                defer { done.call() }
+                await InboxNotifications.shared.dismissed(a)
+            }
+            return
+        }
+        // Anything else the person did with it took it from Notification Center too, and is no dismissal: said now,
+        // before the app looks what is missing there.
+        PhoneAlerts.shared.left([identifier])
         if [UNNotificationDefaultActionIdentifier, "open", AgentNotice.openAction, AgentNotice.reviewAction].contains(action) {
             PushReceipts.record(.opened, id: identifier, info: info) // the received record (D394)
         }
-        let done = MainThreadCompletion(completionHandler)
         let thread = response.notification.request.content.threadIdentifier, category = response.notification.request.content.categoryIdentifier
         let press = NoticePress.of(info: strings, action: action, text: text)
         if case .open? = press { PushReceipts.record(.opened, id: identifier, info: info) }
@@ -175,7 +198,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 await NoticeActions.shared.press(press, info: strings.merging(["thread": thread, "category": category]) { $1 }, in: w)
                 return
             }
-            // opened: its inbox row is read everywhere (D347)
+            // opened: its inbox row says so; a quiet one is over (D347, D438)
             InboxNotifications.shared.opened(info: strings, action: action)
             if await AgentNotifications.shared.handle(info: strings, action: action, text: text, identifier: identifier) { return }
             guard let w = AppModel.shared.workspace(app) else { return }
@@ -192,12 +215,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             let payload = PushPayload(ws: "", kind: "", title: "", link: link)
             AppModel.shared.open(link: payload.deepLink(appWorkspace: w.id))
         }
-    }
-
-    /// Whether a foreground window is at the very place the notification is
-    /// about (any window: each has its own workspace and surface).
-    @MainActor static func isAt(app: String?, link: String) async -> Bool {
-        await InboxNotifications.shared.isAt(app: app, link: link)
     }
 }
 

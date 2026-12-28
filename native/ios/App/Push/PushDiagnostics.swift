@@ -93,12 +93,13 @@ extension PushManager {
         default: style = .none
         }
         return PushPermission(status: status, lockScreen: part(s.lockScreenSetting), notificationCenter: part(s.notificationCenterSetting),
-                              alert: part(s.alertSetting), alertStyle: style, sound: part(s.soundSetting))
+                              alert: part(s.alertSetting), alertStyle: style, sound: part(s.soundSetting),
+                              timeSensitive: part(s.timeSensitiveSetting), summary: part(s.scheduledDeliverySetting))
     }
 }
 
-/// The app's receipts (D394): not shown because the person was at the
-/// place, taken back because read elsewhere, opened.
+/// The app's receipts (D394): no banner because the person was at the place,
+/// taken back because it ended, opened, put away here.
 enum PushReceipts {
     static func record(_ outcome: PushReceipt.Outcome, id: String, info: [AnyHashable: Any]) {
         let r = PushReceipt(id: id, row: info["nid"] as? String ?? "", kind: info["kind"] as? String ?? "",
@@ -106,13 +107,20 @@ enum PushReceipts {
         PushReceivedStore.record(r, by: .app, group: AppInfo.sharedKeychainGroup)
     }
 
-    /// Notifications taken back because their rows were read or settled elsewhere.
-    static func removed(_ ids: [String], delivered: [InboxDelivered]) {
+    /// Notifications taken back because their rows ended (`end`: how, by row).
+    static func removed(_ ids: [String], delivered: [InboxDelivered], end: (String) -> InboxState?) {
         let now = Date().timeIntervalSince1970
         for id in ids {
             let d = delivered.first { $0.identifier == id }
-            PushReceivedStore.record(PushReceipt(id: id, row: d?.nid ?? "", workspace: d?.app ?? "", at: now, outcome: .removed),
+            PushReceivedStore.record(PushReceipt(id: id, row: d?.nid ?? "", workspace: d?.app ?? "", at: now, outcome: .removed,
+                                                 reason: InboxTaken(d.flatMap { end($0.nid) }).rawValue),
                                      by: .app, group: AppInfo.sharedKeychainGroup)
         }
+    }
+
+    /// Put away by the person: on the phone, or (`inApp`) in the app's list.
+    static func dismissed(_ a: PhoneAlert, inApp: Bool = false) {
+        PushReceivedStore.record(PushReceipt(id: a.id, row: a.row, workspace: a.app, at: Date().timeIntervalSince1970, outcome: .dismissed,
+                                             reason: inApp ? PushReceipt.inApp : ""), by: .app, group: AppInfo.sharedKeychainGroup)
     }
 }

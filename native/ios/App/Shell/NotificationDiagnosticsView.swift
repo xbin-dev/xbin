@@ -189,6 +189,8 @@ struct NotificationDiagnosticsView: View {
                     fact("Notification Centre", PushDiagnosticsWords.part(p.notificationCenter, AppInfo.device), id: "pd-notification-centre")
                     fact("Banners", PushDiagnosticsWords.banners(p, AppInfo.device), id: "pd-banners")
                     fact("Sounds", PushDiagnosticsWords.part(p.sound, AppInfo.device), id: "pd-sounds")
+                    fact("Through a Focus", PushDiagnosticsWords.part(p.timeSensitive, AppInfo.device), id: "pd-time-sensitive")
+                    fact("Scheduled Summary", PushDiagnosticsWords.part(p.summary, AppInfo.device), id: "pd-summary")
                 }
                 step("Apple's token", PushDiagnosticsWords.token(pm.apnsToken, error: nil), health.steps.apns, failed: pm.apnsToken == nil,
                      id: "pd-token")
@@ -201,6 +203,8 @@ struct NotificationDiagnosticsView: View {
                 let d = health.device(w)
                 step("Registered", health.registered(w).map { $0 ? "Yes" : "No" } ?? "Unknown", steps.xbind, at: d?.registeredAt,
                      failed: steps.xbind?.ok == false, id: "pd-registered")
+                // put away on this phone, kept for when the workspace can be told (D438)
+                if health.untold(w) > 0 { fact("Dismissed here, not told yet", "\(health.untold(w))", id: "pd-untold") }
                 if let d {
                     fact("Kinds", d.kinds.isEmpty ? "All" : d.kinds.joined(separator: ", "), id: "pd-kinds")
                     fact("Needs a new handle", PushDiagnosticsWords.yesNo(d.needsNewHandle), id: "pd-needs-handle")
@@ -299,6 +303,7 @@ struct PushReceivedRowView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: row.words(AppInfo.device)).foregroundStyle(row.outcome == .unopened ? XbinColor.warn : XbinColor.text)
                 .fixedSize(horizontal: false, vertical: true)
+            ForEach(row.pictureWords, id: \.self) { Text(verbatim: $0).font(.footnote).foregroundStyle(XbinColor.muted).fixedSize(horizontal: false, vertical: true) }
             FactsRow([PushWhen.relative(row.at), PushDiagnosticsWords.kind(row.kind)]).font(.caption).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)

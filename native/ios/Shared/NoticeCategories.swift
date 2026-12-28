@@ -29,7 +29,14 @@ enum NoticeCategories {
             return UNTextInputNotificationAction(identifier: b.identifier, title: b.title, options: options, icon: icon,
                                                  textInputButtonTitle: i.button, textInputPlaceholder: i.placeholder)
         }
-        return UNNotificationCategory(identifier: c.identifier, actions: own + [open, mute], intentIdentifiers: [])
+        return make(c.identifier, own + [open, mute])
+    }
+
+    /// Every category of the app's is made here: with `customDismissAction`,
+    /// by which iOS says that the person swiped one away (D438) — the only
+    /// thing that puts an alert away on the phone besides its row's end.
+    static func make(_ identifier: String, _ actions: [UNNotificationAction]) -> UNNotificationCategory {
+        UNNotificationCategory(identifier: identifier, actions: actions, intentIdentifiers: [], options: [.customDismissAction])
     }
 
     /// Registers `c` beside what is registered and answers once iOS has it
@@ -40,7 +47,8 @@ enum NoticeCategories {
         serial.async {
             let center = UNUserNotificationCenter.current()
             let have = registered()
-            guard !have.contains(where: { $0.identifier == c.identifier }) else { return done(true) }
+            // (one an app from before D438 registered says nothing of a swipe: made again)
+            guard !have.contains(where: { $0.identifier == c.identifier && $0.options.contains(.customDismissAction) }) else { return done(true) }
             let used = Held<Set<String>>([])
             step { ready in
                 center.getDeliveredNotifications {
@@ -49,11 +57,16 @@ enum NoticeCategories {
                 }
             }
             let stale = NoticeCategory.stale(registered: have.map(\.identifier), used: used.value, adding: c.identifier)
-            center.setNotificationCategories(have.filter { !stale.contains($0.identifier) }.union([category(c, symbol: symbol)]))
+            center.setNotificationCategories(have.filter { !stale.contains($0.identifier) && $0.identifier != c.identifier }.union([category(c, symbol: symbol)]))
             // set answers nothing and takes effect on iOS's own time: a read after it comes back with it
             for _ in 0..<5 where !registered().contains(where: { $0.identifier == c.identifier }) {}
             done(registered().contains { $0.identifier == c.identifier })
         }
+    }
+
+    /// ``register(_:symbol:then:)``, awaited.
+    static func registered(_ c: NoticeCategory, symbol: @escaping @Sendable (String) -> String?) async -> Bool {
+        await withCheckedContinuation { k in register(c, symbol: symbol) { k.resume(returning: $0) } }
     }
 
     /// The app's own categories, registered; the notifications' that are
