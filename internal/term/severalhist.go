@@ -47,6 +47,15 @@ func (m *Manager) severalHistoryDirs(h HistoryScope) []string {
 	return dirs
 }
 
+// pastTiles is the tile a past session ran on ("" gone), and those beside
+// it, of one on several, that are still there.
+func (m *Manager) pastTiles(meta HistoryMeta) (tile string, others []otherTile) {
+	tile, _ = m.sessionTile(meta.Cwd)
+	there, _ := m.tilesThere(meta.Tiles)
+	set := tileSet{first: tile, others: slices.DeleteFunc(there, func(t string) bool { return t == tile })}
+	return tile, set.fresh()
+}
+
 // HistoryMay asks may of the tile a past session ran on — of each that is
 // still there, for one on several.
 func (m *Manager) HistoryMay(meta HistoryMeta, may func(rel string) bool) bool {

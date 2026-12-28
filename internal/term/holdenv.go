@@ -38,8 +38,21 @@ func (m *Manager) releaseEnv(key string) {
 // (WP-9b): every live session holding it is killed and,
 // once they have torn down (their overlay unmounted), the layer is held until
 // release, so a session opened meanwhile gets an ephemeral upper instead.
+//
+// So are the sessions on several tiles that have rel among their others
+// (several.go): they hold no layer of its, and would write on in the
+// source that is emptied or put back next.
 func (m *Manager) HoldEnv(rel string) (release func(), err error) {
-	return m.holdLayer(termKey(rel), rel)
+	release, err = m.holdLayer(termKey(rel), rel)
+	if err != nil {
+		return nil, err
+	}
+	err = m.stopWhere(func(sp sessionPart) bool { return sp.tile == rel }, func(s *Session) bool { return s.other(rel) != nil }, rel)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	return release, nil
 }
 
 // HoldLayer is HoldEnv for layer key itself (.xbin/term/<key>): a creation
