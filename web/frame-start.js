@@ -198,7 +198,7 @@ export const startCss = css`
   .lside.bare:has(> bx-agent-jobs[empty]) { display: none; }
 
   .launcher .ltop { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 24px; }
-  .launcher .lhead { flex: 1 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .launcher .lhead { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .launcher .lsec { display: flex; align-items: center; min-height: 24px; color: var(--bx-muted, #A3A6B6);
     font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
   .launcher .lsub { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
@@ -222,7 +222,7 @@ export const startCss = css`
   .launcher .lcard .lt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .launcher .lcard .lname bx-icon { color: var(--bx-muted, #A3A6B6); }
   .launcher .lf { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .launcher .ltarget { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .launcher .ltarget { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .launcher .lhint { flex: none; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .launcher .lghost { border-color: var(--bx-border, #33353F); }
   .launcher .lghost i { height: 10px; margin: 4px 0; width: 62%; border-radius: var(--bx-radius, 2px); background: var(--bx-border, #33353F); }
@@ -309,7 +309,7 @@ export const startCss = css`
     .launcher .ltext { max-height: max(48px, calc(100cqh - 40px)); }
     .launcher .lvm .lslow { display: inline; }
   }
-  @container start (max-width: 300px) { .launcher .lin { display: none; } .launcher .ltop { flex-wrap: wrap; row-gap: 0; } .launcher .lhead { flex-basis: 0; } .launcher .ltarget { order: 1; flex-basis: 100%; } }
+  @container start (max-width: 300px) { .launcher .lin, .launcher .lvm bx-icon { display: none; } .launcher .ltop { flex-wrap: wrap; gap: 0 8px; } .launcher .lhead { flex-basis: 0; } .launcher .ltarget { order: 1; flex-basis: 100%; max-width: 100%; } }
   @container start (max-width: 360px) {
     .lgrid { padding-left: 8px; padding-right: 2px; }
     .launcher .lcards { gap: 4px; }

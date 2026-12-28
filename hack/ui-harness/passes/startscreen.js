@@ -76,7 +76,8 @@ function measure(L) {
   const one = (q) => { const e = L.querySelector(q); return e && e.checkVisibility() ? at(e) : null; };
   const blocks = ['.ltop', '.lcards[data-start-cells]', '.lnotes', '.lrecent', '.ljobs'].map((q) => [q, one(q)]).filter(([, b]) => b);
   const recents = [...L.querySelectorAll('.lrow:not(.lgrey)')].map((e) => { const t = at(e.querySelector('.lname')), b = e.querySelector('.lr > *'); return { h: at(e).h, title: t.w, act: at(b).w, words: b.scrollWidth <= b.clientWidth + 1 || b.localName === 'span' }; });
-  return { W, H, SH, SW: L.scrollWidth, out: out.slice(0, 4), cols: Math.max(0, ...rows.map((x) => x.length)), cells, blocks,
+  const tg = L.querySelector('[data-target]'), hd = L.querySelector('.lhead');
+  return { W, H, SH, SW: L.scrollWidth, headCut: !!(tg && tg.scrollWidth > tg.clientWidth) || (W < 300 && hd && hd.scrollWidth > hd.clientWidth), out: out.slice(0, 4), cols: Math.max(0, ...rows.map((x) => x.length)), cells, blocks,
     uneven: rows.filter((x) => Math.max(...x.map((c) => c.h)) - Math.min(...x.map((c) => c.h)) > 0.5).length + (Math.max(...cells.map((c) => c.w)) - Math.min(...cells.map((c) => c.w)) > 0.6 ? 1 : 0),
     inSight: cells.filter((c) => c.b <= H + 0.5).length, recentTop: one('.lrecent')?.y ?? null, recents,
     notes: [...L.querySelectorAll('.lnote')].map((e) => ({ h: at(e).h, title: e.title, w: at(e).w, btn: !!e.querySelector('button') })) };
@@ -88,6 +89,7 @@ function wrong(m, w, side) {
   if (m.out.length) bad.push(`out of reach: ${m.out.join(' ')}`);
   if (m.SW > m.W) bad.push(`sideways ${m.SW} > ${m.W}`);
   if (m.uneven) bad.push(`${m.uneven} uneven`);
+  if (m.headCut) bad.push('what a new session calls, or a short heading, is cut');
   if (m.cols < 1 || m.cols > 4) bad.push(`${m.cols} columns`);
   for (const c of m.cells) if (c.nameH > 20 || !c.title.includes(c.name) || c.past) bad.push(`cell ${c.name}: ${Math.round(c.nameH)} px, title ${c.title.slice(0, 40)}${c.past ? ', past its edge' : ''}`);
   if (m.cells.some((c, i) => c.off && m.cells.slice(i + 1).some((d) => !d.off))) bad.push('what is not offered is not last');
