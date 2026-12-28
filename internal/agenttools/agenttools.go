@@ -37,6 +37,7 @@ type Session struct {
 	ID       string // the agent session's id (/api/xbin/term/sessions/<id>)
 	Tile     string // the registered tile it runs on
 	Cwd      string // the directory it opened in: the tile, or a directory inside it
+	AtHome   bool   // …but its process starts in its $HOME (a partitioned tile's session)
 	Person   string // whose session it is: a user id, or "owner" (the owner token's)
 	Provider string // the coding agent's provider id: claude, codex, gemini, opencode, fake, …
 	Net      string // its network scope: none, internet, host, org, set:<name>

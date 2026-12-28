@@ -29,7 +29,7 @@ func TestHarnessReach(t *testing.T) {
 	}
 	cl := harnessReach(confined, look("claude"))
 	meta, _ := json.Marshal(cl.SessionMeta)
-	if !slices.Equal(cl.Dirs, []string{"/tmp", "/home/dev"}) || string(meta) != `{"claudeCode":{"options":{"allowedTools":["Read(//**)"],"thinking":{"display":"summarized","type":"adaptive"}}}}` {
+	if !slices.Equal(cl.Dirs, []string{"/tmp", "/home/dev"}) || string(meta) != `{"claudeCode":{"options":{"allowedTools":["Read(//**)"],"settings":{"pluginConfigs":{"cc-plugin-agents-md@builtin":{"options":{"instructionFiles":"claude-md-and-agents-md"}}}},"thinking":{"display":"summarized","type":"adaptive"}}}}` {
 		t.Errorf("claude, confined: %#v %s", cl, meta)
 	}
 	if g := harnessReach(confined, look("gemini")); !slices.Equal(g.Args, []string{"--include-directories", "/tmp"}) {

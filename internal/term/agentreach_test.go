@@ -34,9 +34,9 @@ func TestAgentReach(t *testing.T) {
 		got := m.agentReach(p, home)
 		meta, _ := json.Marshal(got.SessionMeta)
 		switch p.ID {
-		case "claude": // its working directories, and every read by the rule, the catalog's thinking option kept
+		case "claude": // its working directories, and every read by the rule, the catalog's own options kept
 			if !slices.Equal(got.Dirs, all) || got.Env != nil || got.Args != nil ||
-				string(meta) != `{"claudeCode":{"options":{"allowedTools":["Read(//**)"],"thinking":{"display":"summarized","type":"adaptive"}}}}` {
+				string(meta) != `{"claudeCode":{"options":{"allowedTools":["Read(//**)"],"settings":{"pluginConfigs":{"cc-plugin-agents-md@builtin":{"options":{"instructionFiles":"claude-md-and-agents-md"}}}},"thinking":{"display":"summarized","type":"adaptive"}}}}` {
 				t.Errorf("claude: %#v %s", got, meta)
 			}
 		case "codex":

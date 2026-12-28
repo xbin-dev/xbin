@@ -2,7 +2,10 @@ package boot
 
 import (
 	"io/fs"
+	"os"
+	"path/filepath"
 
+	"github.com/xbin-dev/xbin/internal/agent"
 	"github.com/xbin-dev/xbin/internal/agenttools"
 	"github.com/xbin-dev/xbin/internal/push"
 )
@@ -18,8 +21,39 @@ func (st *State) agentTools() *agenttools.Registry {
 	st.subagentTools(r)                                                // xbin Agent's sub-agents (D345, subagents.go)
 	st.jobTools(r)                                                     // schedule_propose, schedule_list, schedule_remove (D346, agentjobs.go)
 	st.notifyTool(r)                                                   // notify_user (D347, below)
+	r.AddNote(st.rulesNote)                                            // where the rules are that this coding agent doesn't read by itself (below)
 	r.AddNote(st.iconNote)                                             // a tile without an icon is told so (D369, below)
 	return r
+}
+
+// rulesNote names the AGENTS.md a session starts without. The workspace's
+// lies above the tile, which is a git repository of its own: Codex and
+// OpenCode read their repository's alone and Gemini CLI reads GEMINI.md
+// (agent.Provider.RootDocs), so none of them knew how a tile is built here.
+// The tile's own is above nothing a session reads that starts in its $HOME
+// (a partitioned tile's). It comes first of the notes: Claude Code keeps
+// only the first 4096 characters of these instructions (2048 before 2.1.341
+// or so).
+func (st *State) rulesNote(s agenttools.Session) string {
+	has := func(p string) bool {
+		fi, err := os.Lstat(p)
+		return err == nil && fi.Mode().IsRegular()
+	}
+	var said string
+	if p, ok := agent.Lookup(s.Provider); ok && !p.RootDocs {
+		if f := filepath.Join(st.WS, "AGENTS.md"); has(f) {
+			said = "How a tile is built and changed in this workspace is written in " + f + ", which you were not given: read it before you build or change anything here."
+		}
+	}
+	if s.AtHome && s.Tile != "" {
+		if f := filepath.Join(st.WS, filepath.FromSlash(s.Tile), "AGENTS.md"); has(f) {
+			if said != "" {
+				said += " "
+			}
+			said += "What holds for this tile alone is in " + f + ", which you were not given, as you start in your $HOME: read it before you work on the tile."
+		}
+	}
+	return said
 }
 
 // iconNote is the line a session's instructions carry when its tile has

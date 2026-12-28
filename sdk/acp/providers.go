@@ -31,6 +31,12 @@ type Provider struct {
 	// SessionMeta rides session/new and session/load as _meta: per-adapter
 	// knobs the protocol has no field for (claude: the thinking display).
 	SessionMeta map[string]any `json:"-"`
+	// RootDocs: the CLI reads the AGENTS.md (or CLAUDE.md) of every directory
+	// above the one it starts in. false: those of the git repository it starts
+	// in alone (codex, opencode), or a file of its own name (gemini's
+	// GEMINI.md) — a host whose rules lie above the repository has to say
+	// where they are.
+	RootDocs bool `json:"-"`
 	// LoginCmd is a shell command line that signs the CLI in, run in a
 	// terminal where the agent runs (its $HOME keeps the login); it prints a
 	// URL or a code rather than opening a browser.
@@ -230,7 +236,7 @@ var catalog = []Provider{
 		Modes:       []Mode{{ID: "auto", Name: "Work without asking"}, {ID: "ask", Name: "Ask before changes"}},
 		DefaultMode: "ask", AutoMode: "auto", ApproveMode: "ask",
 		Env:         map[string]string{"XBIN_AGENT_MODE": "tile"},
-		HostProgram: true, ConnectorOnly: true, Connector: xbinConnector,
+		HostProgram: true, ConnectorOnly: true, Connector: xbinConnector, RootDocs: true,
 		InSandbox: &InSandbox{DefaultMode: "auto"}},
 	// No CLAUDE_CODE_REMOTE in Env (D178): it made the adapter offer its
 	// full-screen `--cli` sign-in, and it puts Claude Code itself — which
@@ -240,11 +246,20 @@ var catalog = []Provider{
 	{ID: "claude", Name: "Claude Code", Driver: "acp", Argv: []string{"claude-agent-acp"}, Login: "claude auth login",
 		Modes: []Mode{{ID: "default", Name: "Ask before acting"}, {ID: "acceptEdits", Name: "Accept edits"}, {ID: "plan", Name: "Plan"},
 			{ID: "auto", Name: "Auto"}, {ID: "bypassPermissions", Name: "Bypass permissions", Explicit: true}},
-		DefaultMode: "default", Signin: claudeSignin,
+		DefaultMode: "default", Signin: claudeSignin, RootDocs: true,
 		// recent models default thinking.display to "omitted" (signature-only
-		// blocks, no text → no thought chunks); summarized makes it stream
+		// blocks, no text → no thought chunks); summarized makes it stream.
+		// Claude Code reads an AGENTS.md only where no CLAUDE.md is in or above
+		// its directory — and every workspace root has one, so a tile's own went
+		// unread; with instructionFiles it reads both, each file once also where
+		// one links to or imports the other (seen offline with 0.117.1 and a
+		// scripted model). 0.81.1, for a base image a tile still pins, takes the
+		// setting and does nothing with it; as a JSON string either refuses the
+		// session
 		SessionMeta: map[string]any{"claudeCode": map[string]any{"options": map[string]any{
-			"thinking": map[string]any{"type": "adaptive", "display": "summarized"}}}},
+			"thinking": map[string]any{"type": "adaptive", "display": "summarized"},
+			"settings": map[string]any{"pluginConfigs": map[string]any{"cc-plugin-agents-md@builtin": map[string]any{
+				"options": map[string]any{"instructionFiles": "claude-md-and-agents-md"}}}}}}},
 		// a terminal's sign-in (D178; Signin is the one a client drives), Mint
 		// the long-lived token and Keys where a saved credential goes (D179)
 		LoginCmd: "claude auth login", Bins: []string{"claude-agent-acp", "claude"}, AutoMode: "acceptEdits",

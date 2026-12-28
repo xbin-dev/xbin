@@ -79,7 +79,7 @@ func TestDefaultWireGolden(t *testing.T) {
 	collect(t, c, idle)
 	want := []string{
 		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":true,"writeTextFile":true},"terminal":true,"_meta":{"subagent-transcript":true,"terminal_output":true,"terminal_output_delta":true},"elicitation":{"form":{}}},"clientInfo":{"name":"xbin","version":"test"}}}`,
-		`{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/w/apps/x","mcpServers":[],"_meta":{"claudeCode":{"options":{"thinking":{"display":"summarized","type":"adaptive"}}}}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/w/apps/x","mcpServers":[],"_meta":{"claudeCode":{"options":{"settings":{"pluginConfigs":{"cc-plugin-agents-md@builtin":{"options":{"instructionFiles":"claude-md-and-agents-md"}}}},"thinking":{"display":"summarized","type":"adaptive"}}}}}}`,
 	}
 	if got := rec.all(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("the default handshake changed\n got %s\nwant %s", strings.Join(got, "\n"), strings.Join(want, "\n"))

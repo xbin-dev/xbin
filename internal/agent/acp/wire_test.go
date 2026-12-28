@@ -163,7 +163,7 @@ func TestAuthDetailGolden(t *testing.T) {
 
 var wantSessionFrames = []string{
 	`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":true,"writeTextFile":true},"terminal":true,"_meta":{"subagent-transcript":true,"terminal_output":true,"terminal_output_delta":true},"elicitation":{"form":{}}},"clientInfo":{"name":"xbin","version":"test"}}}`,
-	`{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/w/apps/x","mcpServers":[],"_meta":{"claudeCode":{"options":{"thinking":{"display":"summarized","type":"adaptive"}}}}}}`,
+	`{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/w/apps/x","mcpServers":[],"_meta":{"claudeCode":{"options":{"settings":{"pluginConfigs":{"cc-plugin-agents-md@builtin":{"options":{"instructionFiles":"claude-md-and-agents-md"}}}},"thinking":{"display":"summarized","type":"adaptive"}}}}}}`,
 	`{"jsonrpc":"2.0","id":3,"method":"session/set_mode","params":{"sessionId":"s-1","modeId":"yolo"}}`,
 	`{"jsonrpc":"2.0","id":4,"method":"session/set_config_option","params":{"sessionId":"s-1","configId":"model","value":"m-fast"}}`,
 	`{"jsonrpc":"2.0","id":5,"method":"_xbin/attach","params":{"name":"shot.png","data":"iVBORw0KGgoAAAANSUhEUi1waXhlbHM="}}`,
@@ -179,7 +179,7 @@ var wantSessionFrames = []string{
 
 var wantResumeFrames = []string{
 	`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":true,"writeTextFile":true},"terminal":true,"_meta":{"subagent-transcript":true,"terminal_output":true,"terminal_output_delta":true},"elicitation":{"form":{}}},"clientInfo":{"name":"xbin","version":"test"}}}`,
-	`{"jsonrpc":"2.0","id":2,"method":"session/load","params":{"sessionId":"s-old","cwd":"/w/apps/x","mcpServers":[],"_meta":{"claudeCode":{"options":{"thinking":{"display":"summarized","type":"adaptive"}}}}}}`,
+	`{"jsonrpc":"2.0","id":2,"method":"session/load","params":{"sessionId":"s-old","cwd":"/w/apps/x","mcpServers":[],"_meta":{"claudeCode":{"options":{"settings":{"pluginConfigs":{"cc-plugin-agents-md@builtin":{"options":{"instructionFiles":"claude-md-and-agents-md"}}}},"thinking":{"display":"summarized","type":"adaptive"}}}}}}`,
 }
 
 const wantAuthStatus = `{"currentMode":"ask","detail":"Authentication required: the agent isn't signed in — in a terminal on apps/x, run: fake-login","login":{"command":"fake-login","needed":true,"provider":""},"status":"error"}`

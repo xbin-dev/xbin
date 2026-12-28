@@ -12,6 +12,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-28 (after v0.3.110)
 
+- **Every coding agent knows the rules of the tile it works on.** Claude Code
+  now reads a tile's own `AGENTS.md`: it left it out wherever a `CLAUDE.md` lies
+  above, and every workspace root has one. Codex, OpenCode and Gemini CLI, which
+  never see the workspace's `AGENTS.md` from a tile that is a git repository of
+  its own, are told where it is and to read it first; so is every agent on a
+  partitioned tile, where a session starts in your `$HOME`, about the tile's.
+  Nothing to do; a session on an older base image keeps what it did
+  ([agent-tools.md](agent-tools.md#how-an-agent-sees-it)).
 - **A page left open stops when its person loses the tile.** A tile's page
   renewed its own token as long as the sign-in lived, also after every right on
   the tile was taken away. Each renewal now asks the person's level at that

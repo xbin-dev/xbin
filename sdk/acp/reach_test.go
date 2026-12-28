@@ -50,7 +50,7 @@ func TestReachSetupConfined(t *testing.T) {
 	d := SandboxDirs{Workspace: "/opt/xbin/workspace", Binds: []string{"/opt/xbin/sdk"}, Tmp: "/tmp", Home: "/opt/xbin/workspace/homes/alice"}
 	claude, _ := Lookup("claude")
 	catalogMeta, _ := json.Marshal(claude.SessionMeta)
-	const thinking = `{"claudeCode":{"options":{"thinking":{"display":"summarized","type":"adaptive"}}}}`
+	const thinking = `{"claudeCode":{"options":{"settings":{"pluginConfigs":{"cc-plugin-agents-md@builtin":{"options":{"instructionFiles":"claude-md-and-agents-md"}}}},"thinking":{"display":"summarized","type":"adaptive"}}}}`
 	if string(catalogMeta) != thinking {
 		t.Fatalf("the catalog's claude _meta: %s", catalogMeta)
 	}
@@ -65,7 +65,7 @@ func TestReachSetupConfined(t *testing.T) {
 		case "claude":
 			meta, _ := json.Marshal(got.SessionMeta)
 			if !slices.Equal(got.Dirs, open["claude"].Dirs) || got.Env != nil || got.Args != nil ||
-				string(meta) != `{"claudeCode":{"options":{"allowedTools":["Read(//**)"],"thinking":{"display":"summarized","type":"adaptive"}}}}` {
+				string(meta) != `{"claudeCode":{"options":{"allowedTools":["Read(//**)"],"settings":{"pluginConfigs":{"cc-plugin-agents-md@builtin":{"options":{"instructionFiles":"claude-md-and-agents-md"}}}},"thinking":{"display":"summarized","type":"adaptive"}}}}` {
 				t.Errorf("claude: %#v %s", got, meta)
 			}
 		case "opencode": // the directories, not "/"; 1.x's permission anywhere

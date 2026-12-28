@@ -922,7 +922,8 @@ func TestElicitationWithdrawn(t *testing.T) {
 
 // The client asks for the adapter extensions it renders (terminal output in
 // the tool call's _meta), and a provider's SessionMeta rides session/new —
-// Claude's summarized thinking display, without which no thought streams.
+// Claude's summarized thinking display, without which no thought streams, and
+// its reading AGENTS.md beside CLAUDE.md, without which a tile's own goes unread.
 func TestClientAndSessionMeta(t *testing.T) {
 	f, spawn := newFake(standard)
 	claude, _ := Lookup("claude")
@@ -940,7 +941,7 @@ func TestClientAndSessionMeta(t *testing.T) {
 	if !strings.Contains(caps, `"terminal_output":true`) || !strings.Contains(caps, `"terminal_output_delta":true`) || !strings.Contains(caps, `"subagent-transcript":true`) {
 		t.Fatalf("clientCapabilities._meta: %s", caps)
 	}
-	if meta != `{"claudeCode":{"options":{"thinking":{"display":"summarized","type":"adaptive"}}}}` {
+	if meta != `{"claudeCode":{"options":{"settings":{"pluginConfigs":{"cc-plugin-agents-md@builtin":{"options":{"instructionFiles":"claude-md-and-agents-md"}}}},"thinking":{"display":"summarized","type":"adaptive"}}}}` {
 		t.Fatalf("session/new _meta: %s", meta)
 	}
 }

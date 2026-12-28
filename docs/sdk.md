@@ -408,6 +408,13 @@ err = c.Prompt(ctx, acp.Prompt{Text: "fix the build"}) // acp.ErrBusy while a tu
   does (or, with `--llm-additive` in its argv, as opencode does); its
   `llm-call <text>` script calls it, and `FAKEACP_LLM_ONLY=1` in its
   environment says `Only` was set.
+- **Which instructions it reads.** `p.RootDocs`: the CLI reads the
+  `AGENTS.md` (or `CLAUDE.md`) of every directory above the one it starts
+  in, as Claude Code does; without it, those of the git repository it
+  starts in alone (Codex, OpenCode), or a file of its own name (Gemini's
+  `GEMINI.md`): rules that lie above the repository have to be named to it,
+  in a prompt or an MCP server's instructions. Claude's `p.SessionMeta` has
+  it read an `AGENTS.md` beside a `CLAUDE.md`, which it doesn't by itself.
 - **What a sandbox already bounds.** A CLI asks (or refuses) before it
   reads outside its working directory; in a sandbox that bounds those
   reads itself, tell it so instead of making a person click through

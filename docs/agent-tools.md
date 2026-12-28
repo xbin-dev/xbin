@@ -34,12 +34,12 @@ Nothing is configured: xbind names the server in the session's start
 (ACP's `session/new` and `session/load`), so it is there in every new,
 resumed and restarted session, beside whatever MCP servers the agent's own
 settings in your `$HOME` add. Each agent presents the tools to its model
-its own way, with the server's instructions (what this server is, a line
-about the tile when there is one to say — on a tile without a usable icon
-of its own, that it has none and how one is drawn: a sub-agent with
-[tile-icon-brief.md](/docs/tile-icon-brief.md), D369; not for a
-sub-agent or a scheduled job's run — and the rules of each tool offered;
-they reach agents in workspaces whose `AGENTS.md` predates the tools):
+its own way, with the server's instructions: what this server is; where the
+`AGENTS.md` is that this agent doesn't read by itself (below); on a tile
+without a usable icon of its own, that it has none and how one is drawn (a
+sub-agent with [tile-icon-brief.md](/docs/tile-icon-brief.md), D369; not for
+a sub-agent or a scheduled job's run); and the rules of each tool offered,
+which reach agents in workspaces whose `AGENTS.md` predates the tools:
 
 | Agent | The tools, to its model |
 |---|---|
@@ -47,6 +47,20 @@ they reach agents in workspaces whose `AGENTS.md` predates the tools):
 | Codex | a tool namespace `mcp__xbin` holding `tile_status`, `tile_deploy`, …, described by the instructions — on an upstream with chat completions only, through the connector's translation, the functions `mcp__xbin__tile_status`, …, and the instructions in a system message ([llm.md](/docs/llm.md) §Responses on a chat-only upstream) |
 | Gemini CLI | its MCP tools, by name (`tile_status`, …) |
 | OpenCode | behind its Code Mode tool `execute`, as `tools["xbin"].tile_status({})`, `tools["xbin"].tile_deploy({to: "dev"})`, …; the instructions in its system prompt |
+
+A tile's rules are its own `AGENTS.md`, the workspace's are the one at its
+root. What a coding agent reads of them at the start of a session on a tile:
+
+| Agent | The tile's | The workspace's |
+|---|---|---|
+| Claude Code | yes, beside a `CLAUDE.md` of the tile's; each file once, also where one links to or imports the other | yes |
+| xbin Agent | yes | yes |
+| Codex, OpenCode | yes | no: it lies above the tile's own git repository. The instructions name it |
+| Gemini CLI | no: it reads `GEMINI.md` | no; the instructions name it |
+
+On a partitioned tile a session starts in your `$HOME`, so the instructions
+name the tile's file too. A session on an older base image has Claude Code
+read the tile's `CLAUDE.md` only.
 
 Gemini CLI starts no MCP server in a folder it doesn't trust, so xbind
 starts it with `GEMINI_CLI_TRUST_WORKSPACE=true`: the tile is trusted, as
