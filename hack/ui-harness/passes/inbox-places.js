@@ -418,7 +418,7 @@ async function gone(browser, check) {
       const msg = await soft(until(async () => { const m = await sh(page, (t) => t.routeMessage); return m && m.join(' ').includes(p) ? m : null; }, 'the route strip'));
       check(!!msg && msg.join(' ').includes(words), `opening the row of ${p} in the shell: the route strip says why (${JSON.stringify(msg || await sh(page, (t) => t.routeMessage))})`);
       check(!(await sh(page, (t, q) => !!t.frameFor(q) || t.openTiles.some((o) => o.path === q), p)), `no card and no frame of ${p}`);
-      check(!!(await soft(until(async () => (await rowsOf(ctx)).find((r) => r.id === id)?.state === 'read', 'read'))), 'the row is read');
+      check(!!(await soft(until(async () => (await rowsOf(ctx)).find((r) => r.id === id)?.opened, 'opened'))), 'the row is opened');
     }
     await sleep(500);
     page.off('request', onReq);

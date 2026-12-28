@@ -5,12 +5,12 @@
 //   1. a tile notifies → the chip counts it and a short popup is raised (a
 //      row from the tile in front raises none); a collapse counts sends;
 //   2. opening the row lands on its tile at the link's fragment, the panel
-//      closes, the row is read (on the server) and the count drops;
+//      closes, the row is opened (on the server) and stands: counted (D438);
 //   3. a second browser of the same person: an important row's popup stays
-//      in both (past the short popup's time), read in the second it closes
-//      in the first and the count drops there;
+//      in both (past the short popup's time), opened in the second it stays
+//      in the first, dismissed there it closes and the count drops;
 //   4. dismiss one (gone, in History as Dismissed), History, Restore (back,
-//      read); dismissing a source, Undo;
+//      unread); dismissing a source, Undo;
 //   5. quiet raises nothing and isn't counted;
 //   6. filters: Unread, Needs you, Important, a source;
 //   7. the keyboard: the chip's panel takes focus, ↓ moves, Delete
@@ -117,7 +117,7 @@ async function flow(browser, check) {
     const col = await soft(until(async () => { const r = await row(ctx, id1); return r && r.count === k0 + 1 ? r : null; }, 'collapsed'));
     check(col && col.body.includes('45'), `a send with the same collapseId takes the row over (count ${k0} → ${col?.count})`);
 
-    // ---- 2. open it: the tile, at the fragment; read; the count drops ----
+    // ---- 2. open it: the tile, at the fragment; opened, and it stands (D438) ----
     const closedCount = await chipCount(page);
     await page.locator(CHIP).click();
     await page.locator(`${PANEL} .win`).waitFor();
@@ -131,11 +131,9 @@ async function flow(browser, check) {
     const landed = await soft(waitFor(page, (t, p) => t.frameFor(p)?.hash === 'lead/42', A, { timeout: 10000, label: 'landed' }).then(() => true));
     check(!!landed, `opening the row lands on ${A} at #lead/42 (${await sh(page, (t, p) => t.frameFor(p)?.hash, A)})`);
     check(await page.locator(`${PANEL} .win`).count() === 0, 'the panel closed');
-    const r1 = await soft(until(async () => { const r = await row(ctx, id1); return r && r.state === 'read' ? r : null; }, 'read on the server'));
-    check(r1 && r1.via === 'web', `the row is read on the server, by the web (${r1?.state} ${r1?.via})`);
-    // (a row is counted unless it is quiet: a tile past its budget, a run of this pass before, stores it so)
-    const drop = r1 && r1.level !== 'quiet' ? 1 : 0;
-    check(!!(await soft(until(async () => (await chipCount(page)) === unread0 - drop, 'count drops'))), `the count drops by ${drop} (${unread0} → ${await chipCount(page)})`);
+    const r1 = await soft(until(async () => { const r = await row(ctx, id1); return r && r.opened ? r : null; }, 'opened on the server'));
+    check(r1?.state === 'unread', `the row is opened on the server, and stands (${r1?.state}, opened ${r1?.opened})`);
+    check(await chipCount(page) === unread0, `opening it moves no count (${unread0} → ${await chipCount(page)})`);
     check(await sh(page, (t) => t.routeMessage) == null, 'no "can\'t be shown" strip');
 
     // ---- 3. a second browser: an important row stays in both; read there, gone here ----
@@ -153,11 +151,16 @@ async function flow(browser, check) {
       const after = await pops(page);
       check(after.some((p) => p.id === idI) && !after.some((p) => p.id === nS.body?.id), `past the short popup's time the important one stays, the short one is gone (${JSON.stringify(after.map((p) => p.title))})`);
       const cBefore = await chipCount(page);
-      // read in the second browser: its panel, the row
+      // opened in the second browser: its panel, the row
       await T.page.locator(CHIP).click();
       await T.page.locator(`${PANEL} .row .open[data-id="${idI}"]`).click();
+      const seenI = await soft(until(async () => { const r = await row(ctx, idI); return r?.opened ? r : null; }, 'opened there'));
+      check(seenI?.state === 'unread' && (await pops(page)).some((p) => p.id === idI), 'opened in the second browser, it still stands in the first');
+      // put away there: its panel, Dismiss
+      await T.page.locator(CHIP).click();
+      await T.page.locator(`${PANEL} .row[data-row="${idI}"] button.x`).click();
       const gone = await soft(until(async () => !(await pops(page)).some((p) => p.id === idI), 'closed in the first'));
-      check(!!gone, 'read in the second browser, the popup closes in the first');
+      check(!!gone, 'dismissed in the second browser, the popup closes in the first');
       check(!!(await soft(until(async () => (await chipCount(page)) === cBefore - 1, 'count drops in the first'))), `…and the count drops there (${cBefore} → ${await chipCount(page)})`);
       check(!(await pops(T.page)).some((p) => p.id === idI), 'the second browser\'s popup closed as it opened the row');
     } finally { await closeCtx(T.ctx, T.page); }
@@ -175,11 +178,13 @@ async function flow(browser, check) {
     check(!!inHist && (await page.locator(`${PANEL} .row.hist .open[data-id="${idD}"] .st`).innerText()).trim().toLowerCase() === 'dismissed', 'History lists it as Dismissed');
     await shot(page, `inbox-history-${THEME}`, { fullPage: false });
     await page.locator(`${PANEL} [data-restore="${idD}"]`).click();
-    const back = await soft(until(async () => { const r = await row(ctx, idD); return r && r.state === 'read' ? r : null; }, 'restored'));
-    check(!!back, `Restore brings it back, read (${(await row(ctx, idD))?.state})`);
+    const back = await soft(until(async () => { const r = await row(ctx, idD); return r && r.state === 'unread' ? r : null; }, 'restored'));
+    check(!!back, `Restore brings it back, and it stands (${(await row(ctx, idD))?.state})`);
     await page.locator(`${PANEL} [data-back]`).click();
     check(!!(await soft(until(async () => (await page.locator(`${PANEL} .row .open[data-id="${idD}"]`).count()) === 1, 'listed again'))), 'the restored row is in the inbox again');
-    // everything from a source, and Undo
+    // everything from a source, and Undo (offered for more than one row)
+    const d2 = await notify(page, B, { title: 'Lead went cold', body: 'no answer in 30 days', link: '#lead/7' });
+    await page.locator(`${PANEL} .row .open[data-id="${d2.body?.id}"]`).waitFor();
     const liveB = (await rows(ctx, `view=inbox&source=${encodeURIComponent(B)}`)).length;
     await page.locator(`${PANEL} [data-dismiss-source="${B}"]`).click();
     const undo = await soft(until(async () => (await page.locator(`${PANEL} [data-undo]`).count()) === 1, 'undo line'));
@@ -189,6 +194,9 @@ async function flow(browser, check) {
     check(!!(await soft(until(async () => (await rows(ctx, `view=inbox&source=${encodeURIComponent(B)}`)).length === liveB, 'undone'))), 'Undo brings them back');
 
     // ---- 5. quiet raises nothing ----
+    // (what Undo brought back counts again: the page's count is xbind's before the next is sent)
+    const standing = async () => (await (await ctx.request.get(`${URL}/api/xbin/notifications?limit=1`)).json()).counts.unread;
+    await soft(until(async () => (await chipCount(page)) === await standing(), 'the count is the server\'s'));
     const cQ = await chipCount(page);
     const nQ = await notify(page, A, { title: 'Index rebuilt', body: 'nothing to do', level: 'quiet' });
     await soft(until(async () => (await ib(page, (i) => i.live())).some((r) => r.id === nQ.body?.id), 'quiet listed'));
@@ -244,7 +252,7 @@ async function flow(browser, check) {
     await page.locator(`${PANEL} .win`).waitFor();
     const target = await soft(until(async () => ib(page, () => document.querySelector('bx-shell').shadowRoot.querySelector('bx-inbox').shadowRoot.activeElement?.dataset.id), 'row focus'));
     await page.keyboard.press('Enter');
-    check(!!(await soft(until(async () => (await row(ctx, target))?.state === 'read' || (await row(ctx, target))?.needs, 'Enter read'))), 'Enter opens the row (read)');
+    check(!!(await soft(until(async () => !!(await row(ctx, target))?.opened, 'Enter opened'))), 'Enter opens the row');
     if (await page.locator(`${PANEL} .win`).count()) await page.keyboard.press('Escape');
   } finally { await closeCtx(ctx, page); }
 }
@@ -333,7 +341,7 @@ async function inboxPage(browser, check) {
       const id = await first.getAttribute('data-id');
       await Promise.all([page.waitForURL(/\/c\/root\/\?.*tile=apps\/pinned|\/\?tile=apps\/pinned/, { timeout: 15000 }).catch(() => {}), first.click()]);
       check(/tile=apps\/pinned/.test(page.url()), `opening a row goes to the workspace at the tile (${page.url()})`);
-      check(!!(await soft(until(async () => (await row(ctx, id))?.state === 'read', 'read from the page'))), 'and it is read');
+      check(!!(await soft(until(async () => !!(await row(ctx, id))?.opened, 'opened from the page'))), 'and it is opened');
     } else check(false, `no row of ${A} on the page`);
   } finally { await closeCtx(ctx, page); }
 }

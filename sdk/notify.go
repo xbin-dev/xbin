@@ -163,7 +163,7 @@ type NotifyResult struct {
 	Suppressed bool
 	// Hint is how the notification could be better, for whoever writes the
 	// tile: it names no place to act, nothing can say it is done, its picture
-	// was left out ("": nothing to say, and on an older xbind).
+	// was left out ("": nothing to say).
 	Hint string
 }
 
@@ -274,10 +274,12 @@ func NotifyUserResult(ctx context.Context, n UserNotification) (NotifyResult, er
 		body["person"] = map[string]string{"name": n.Person}
 	}
 	resp, msg, err := notifyPost(ctx, body)
-	if err == nil && resp.StatusCode == http.StatusBadRequest && body["picture"] != nil {
-		// an xbind before "inbox/2" reads no body as long as a picture's: the
+	left := false
+	if err == nil && (resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusRequestEntityTooLarge) && body["picture"] != nil {
+		// longer than it reads (an xbind before "inbox/2": any picture): the
 		// notification goes without it (what else is wrong is answered again)
 		delete(body, "picture")
+		left = true
 		resp, msg, err = notifyPost(ctx, body)
 	}
 	if err != nil {
@@ -293,6 +295,9 @@ func NotifyUserResult(ctx context.Context, n UserNotification) (NotifyResult, er
 			Hint       string `json:"hint"`
 		}
 		_ = json.Unmarshal(msg, &out)
+		if left && out.Hint == "" {
+			out.Hint = "The picture was left out: this xbind takes none, or none this large."
+		}
 		return NotifyResult(out), nil
 	}
 	text := errorText(msg)
