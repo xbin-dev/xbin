@@ -187,8 +187,9 @@ func NotifyFinished(ctx context.Context, user, title, body, link string) error {
 // can do about it. It stays in front of them, on the web and on their
 // phones, until NotifyDone(ctx, key) or they put it away; key names it
 // (A–Z a–z 0–9 . _ : -, at most 64), and a later one with the same key
-// replaces it. Pair every NotifyNeeds with a NotifyDone, called from wherever
-// the thing gets done. actions are its buttons.
+// replaces it. It is for a single thing whose end is in one place: pair it
+// with a NotifyDone there. Where more waits, or ends in more places than one,
+// NotifyWaiting keeps track itself. actions are its buttons.
 //
 //	err := xbin.NotifyNeeds(ctx, u, "approval-17", "Approve deploy v2.3 to prod?", "3 services", "#approvals/17")
 func NotifyNeeds(ctx context.Context, user, key, title, body, link string, actions ...NotificationAction) error {
@@ -258,11 +259,7 @@ func NotifyUserResult(ctx context.Context, n UserNotification) (NotifyResult, er
 		body["needs"] = true
 	}
 	if len(n.Actions) > 0 {
-		acts := make([]map[string]any, len(n.Actions))
-		for i, a := range n.Actions {
-			acts[i] = a.wire()
-		}
-		body["actions"] = acts
+		body["actions"] = actionsWire(n.Actions)
 	}
 	switch {
 	case len(n.Picture) > 0: // (what it is xbind reads from the bytes, not from here)
@@ -305,6 +302,14 @@ func NotifyUserResult(ctx context.Context, n UserNotification) (NotifyResult, er
 		return NotifyResult{}, fmt.Errorf("%w: %s", ErrNotifyRateLimited, text)
 	}
 	return NotifyResult{}, fmt.Errorf("notify: %s: %s", resp.Status, text)
+}
+
+func actionsWire(actions []NotificationAction) []map[string]any {
+	out := make([]map[string]any, len(actions))
+	for i, a := range actions {
+		out[i] = a.wire()
+	}
+	return out
 }
 
 // notifyPost is POST /notify with body, and what it answered.
