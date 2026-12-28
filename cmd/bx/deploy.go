@@ -435,7 +435,7 @@ func depLog(cmd string, a dcArgs) error {
 		return usageError(cmd, "which tile? name it, or run bx in the tile's terminal")
 	}
 	if name == "" && ref == env && !strings.Contains(ref, "+") {
-		name = os.Getenv("XBIN_DEPLOYMENT") // a read command's default (DR3)
+		name = sessionDeployment() // a read command's default (DR3)
 	}
 	if name != "" {
 		if err := checkName(cmd, name); err != nil {

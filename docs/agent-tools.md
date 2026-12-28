@@ -37,7 +37,8 @@ settings in your `$HOME` add. Each agent presents the tools to its model
 its own way, with the server's instructions: what this server is; where the
 `AGENTS.md` is that this agent doesn't read by itself (below); the rules of
 each tool offered, which reach agents in workspaces whose `AGENTS.md`
-predates the tools; and, on a tile without a usable icon of its own, that it
+predates the tools; in a session on several tiles, before all that, which they
+are and what that means ([several-tiles.md](/docs/several-tiles.md)); and, on a tile without a usable icon of its own, that it
 has none and how one is drawn (a sub-agent with
 [tile-icon-brief.md](/docs/tile-icon-brief.md), D369; not for a sub-agent or a
 scheduled job's run):
@@ -124,7 +125,9 @@ session's own credential, resolved at each call — so a person who lost
 access since the session opened finds its tools refused, and a session
 whose person was disabled can do nothing:
 
-- **Its own tile only.** No tool takes a tile: they act on the session's.
+- **Its own tile only.** No tool takes a tile: they act on the session's. In a
+  session on several tiles the tile tools take one of them
+  ([several-tiles.md](/docs/several-tiles.md#for-the-agent)).
 - **Every deployment's facts, logs, builds and code moves**, as terminal
   level allows ([tile-deployments.md](/docs/tile-deployments.md)): add,
   remove, deploy, promote, roll back, restart, reset a deployment's data,

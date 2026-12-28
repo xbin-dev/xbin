@@ -218,8 +218,12 @@ func (u *sbxUse) cwd() string {
 	return u.Cwd
 }
 
-// rel shows a path relative to the working directory when it is inside it.
+// rel shows a path relative to the working directory when it is inside it
+// (Whole: never).
 func (u *sbxUse) rel(p string) string {
+	if u.Whole {
+		return p
+	}
 	if c := u.cwd(); c != "/" && strings.HasPrefix(p, c+"/") {
 		return p[len(c)+1:]
 	}

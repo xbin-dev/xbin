@@ -23,7 +23,9 @@ func (st *State) agentTools() *agenttools.Registry {
 	st.subagentTools(r)                                                // xbin Agent's sub-agents (D345, subagents.go)
 	st.jobTools(r)                                                     // schedule_propose, schedule_list, schedule_remove (D346, agentjobs.go)
 	st.notifyTool(r)                                                   // notify_user (D347, below)
+	r.AddNote(st.severalNote)                                          // a session on several tiles: what that means (severalnote.go)
 	r.AddNote(st.rulesNote)                                            // where the rules are that this coding agent doesn't read by itself (below)
+	r.AddNote(st.severalList)                                          // … and which they are
 	r.AddLastNote(st.iconNote)                                         // a tile without an icon is told so (D369, below)
 	return r
 }
@@ -40,39 +42,52 @@ func (st *State) agentTools() *agenttools.Registry {
 // It is the first of what these instructions say after what the server is:
 // Claude Code keeps their first 4096 characters, 2048 before 2.1.341 or so.
 func (st *State) rulesNote(s agenttools.Session) string {
-	// (named, not read: a link is fine)
-	has := func(p string) bool {
-		fi, err := os.Lstat(p)
-		return err == nil && (fi.Mode().IsRegular() || fi.Mode()&os.ModeSymlink != 0)
-	}
-	docs := sdkacp.DocsUp // an agent the catalog doesn't know: nothing is said
-	if p, ok := agent.Lookup(s.Provider); ok {
-		docs = p.Docs
-	}
+	docs := docsOf(s)
 	var said []string
-	if f := filepath.Join(st.WS, "AGENTS.md"); docs != sdkacp.DocsUp && has(f) {
+	if f := filepath.Join(st.WS, "AGENTS.md"); docs != sdkacp.DocsUp && hasFile(f) {
 		said = append(said, "How a tile is built and changed in this workspace is written in "+f+". You may have been given none of it, or only its beginning: read it before you build or change anything here.")
 	}
-	if s.Tile != "" && (s.AtHome || docs == "") {
-		dir := filepath.Join(st.WS, filepath.FromSlash(s.Tile))
-		for _, name := range []string{"AGENTS.md", "CLAUDE.md"} {
-			if f := filepath.Join(dir, name); has(f) {
-				said = append(said, "What holds for this tile alone is in "+f+", which you were not given: read it before you work on the tile.")
-				break
-			}
+	if s.Tile != "" && len(s.Tiles) < 2 && (s.AtHome || docs == "") { // (on several: severalList says it of each)
+		if f := st.ownRules(s.Tile); f != "" {
+			said = append(said, "What holds for this tile alone is in "+f+", which you were not given: read it before you work on the tile.")
 		}
 	}
 	return strings.Join(said, " ")
 }
 
+// docsOf is which AGENTS.md s's coding agent reads by itself.
+func docsOf(s agenttools.Session) string {
+	if p, ok := agent.Lookup(s.Provider); ok {
+		return p.Docs
+	}
+	return sdkacp.DocsUp // an agent the catalog doesn't know: nothing is said
+}
+
+// ownRules is tile's own AGENTS.md, or CLAUDE.md where that is all it has;
+// "" for none. Named, not read: a link is fine.
+func (st *State) ownRules(tile string) string {
+	for _, name := range []string{"AGENTS.md", "CLAUDE.md"} {
+		if f := filepath.Join(st.WS, filepath.FromSlash(tile), name); hasFile(f) {
+			return f
+		}
+	}
+	return ""
+}
+
+func hasFile(p string) bool {
+	fi, err := os.Lstat(p)
+	return err == nil && (fi.Mode().IsRegular() || fi.Mode()&os.ModeSymlink != 0)
+}
+
 // iconNote is the line a session's instructions carry when its tile has
 // no usable icon of its own (D369): the building agent has one drawn by a
 // sub-agent. Not for a sub-agent (it may be the one drawing it), a
-// scheduled job's run (a fixed task) or a session on no tile. The server
+// scheduled job's run (a fixed task), a session on several tiles (a change
+// that has to fit in all of them, not an icon for each) or on no tile. The server
 // is read at each session's start: boot makes it after the terminal
 // manager that holds the registry.
 func (st *State) iconNote(s agenttools.Session) string {
-	if s.Tile == "" || s.Parent != "" || s.Job != "" || st.Server == nil {
+	if s.Tile == "" || len(s.Tiles) > 1 || s.Parent != "" || s.Job != "" || st.Server == nil {
 		return ""
 	}
 	return st.Server.IconNote(s.Tile)

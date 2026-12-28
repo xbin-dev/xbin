@@ -103,6 +103,7 @@ type peer struct {
 	modeOpt   bool            // its modes only as a config option of category mode (opencode), set_mode taken
 	noSetMode bool            // session/set_mode answers an error (a mode it doesn't have)
 	extraOpts []ConfigOption  // more config options session/new offers (strict_test.go)
+	caps      json.RawMessage // what it answers as agentCapabilities, in place of its own (several_test.go)
 	moreDirs  bool            // advertise sessionCapabilities.additionalDirectories (reach_test.go)
 	methods   []AuthMethod
 	elicited  chan map[string]any // the client's answers to url elicitations
@@ -157,6 +158,9 @@ func (p *peer) onRequest(m *Message) (any, *Error) {
 	case MInitialize:
 		p.mu.Lock()
 		defer p.mu.Unlock()
+		if p.caps != nil {
+			return map[string]any{"protocolVersion": 1, "agentCapabilities": p.caps}, nil
+		}
 		res := InitializeResult{ProtocolVersion: 1, AgentInfo: &Info{Name: "peer", Version: "1"}, AuthMethods: p.methods,
 			AgentCapabilities: &AgentCapabilities{LoadSession: true}}
 		if p.steering {

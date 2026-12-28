@@ -208,10 +208,12 @@ A notification reaches a person who is away. ` + notifyRule + ` What waits for p
 Be brief and direct: no preamble, no restating the request, no closing offers. Use Markdown; name files as path:line. While you work, a sentence before a group of tool calls is enough. When you finish, say what you changed and how you checked it in a few lines; don't paste whole files or long logs. If something didn't work or you couldn't check it, say so plainly.`
 
 // tileEnvBlock is the prompt's environment section.
-func tileEnvBlock(env tileEnv, cwd string) string {
+func tileEnvBlock(env tileEnv, cwd string, set tileSet) string {
 	var b strings.Builder
 	b.WriteString("\n\n# Environment\n")
-	if env.Tile != "" {
+	if set != nil {
+		b.WriteString(set.lines(cwd))
+	} else if env.Tile != "" {
 		fmt.Fprintf(&b, "- Tile: %s — its directory, your working directory: %s\n", env.Tile, cwd)
 	} else {
 		fmt.Fprintf(&b, "- Working directory: %s\n", cwd)
@@ -232,13 +234,19 @@ func tileEnvBlock(env tileEnv, cwd string) string {
 	switch {
 	case env.API && env.NetNone:
 		b.WriteString("- Tile API: this session holds the tile's token, but with no network xbind can't be reached.\n")
+	case env.API && set != nil:
+		b.WriteString(set.apiLine(env))
 	case env.API:
 		b.WriteString("- Tile API: $XBIN_URL is xbind and $XBIN_TOKEN acts as this tile (bx and curl use them).\n")
 	default:
 		b.WriteString("- Tile API: none in this session.\n")
 	}
 	if env.Deployment != "" {
-		fmt.Fprintf(&b, "- Deployment: this session targets the tile's %q deployment, not its primary.\n", env.Deployment)
+		whose := "the tile's"
+		if set != nil {
+			whose = set[0].name + "'s"
+		}
+		fmt.Fprintf(&b, "- Deployment: this session targets %s %q deployment, not its primary.\n", whose, env.Deployment)
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -359,10 +367,14 @@ func readHead(path string, n int) ([]byte, error) {
 }
 
 // tileSystemPrompt is a session's system prompt.
-func tileSystemPrompt(env tileEnv, cwd string) string {
-	envBlock := tileEnvBlock(env, cwd)
+func tileSystemPrompt(env tileEnv, cwd string, set tileSet) string {
+	base := tileBasePrompt
+	if set != nil {
+		base = tileSeveralPrompt()
+	}
+	envBlock := tileEnvBlock(env, cwd, set)
 	instr, files := tileInstructionsOf(env, cwd)
-	prompt := tileBasePrompt + envBlock + instr
-	tileSystemSecs(prompt, tileBasePrompt, envBlock, instr, files) // its sections, for the trace (trace_sections.go)
+	prompt := base + envBlock + instr
+	tileSystemSecs(prompt, base, envBlock, instr, files) // its sections, for the trace (trace_sections.go)
 	return prompt
 }

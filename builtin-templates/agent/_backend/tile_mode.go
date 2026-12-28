@@ -23,7 +23,8 @@
 // calls; tile_perm.go "Ask before changes" and questions to the person;
 // tile_llm.go the connector as the engine's model; tile_prompt.go the
 // coding prompt, the environment block and the instruction files;
-// tile_local.go the sessions over the local file and command tools.
+// tile_local.go the sessions over the local file and command tools;
+// tile_several.go a session on several tiles.
 //
 // Outside tile mode nothing here is reachable.
 package main
@@ -86,7 +87,8 @@ type tileEnv struct {
 	Tile                     string               // XBIN_COMPONENT: the tile's path in the workspace
 	Workspace                string               // XBIN_WORKSPACE: the workspace's root as the sandbox sees it
 	Deployment               string               // XBIN_DEPLOYMENT: a named deployment the session targets ("" the primary)
-	API                      bool                 // XBIN_TOKEN is set: the session has the tile's API
+	API                      bool                 // XBIN_TOKEN is set: the session has the tile's API; on several tiles, one of theirs
+	NoAPI                    []string             // XBIN_TILES: the tiles of a session on several whose API it doesn't have
 	// NetNone: the session has no network beyond the model's door — its
 	// connector URL is xbind's door on the sandbox gateway, which only a
 	// session in network scope none is given (internal/term/llmhook.go).
@@ -117,6 +119,16 @@ func readTileEnv(getenv func(string) string) tileEnv {
 		Deployment: getenv("XBIN_DEPLOYMENT"),
 		API:        getenv("XBIN_TOKEN") != "",
 		Shell:      getenv("SHELL"),
+	}
+	var tokens map[string]string // a session on several tiles: each one's token ("" without its API)
+	if json.Unmarshal([]byte(getenv("XBIN_TILES")), &tokens) == nil {
+		for tile, tok := range tokens {
+			e.API = e.API || tok != ""
+			if tok == "" {
+				e.NoAPI = append(e.NoAPI, tile)
+			}
+		}
+		sort.Strings(e.NoAPI)
 	}
 	e.NoWorkflows = getenv("XBIN_AGENT_WORKFLOWS") == "off"
 	e.WorkflowWarn, _ = strconv.Atoi(getenv("XBIN_AGENT_WORKFLOW_WARN_TOKENS"))

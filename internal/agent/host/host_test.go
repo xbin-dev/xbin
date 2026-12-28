@@ -115,6 +115,31 @@ func TestFsReadAndWriteScoping(t *testing.T) {
 	}
 }
 
+// On several tiles the file service writes in each of them, and in no other:
+// $XBIN_TILES names them, and a session on one tile has none.
+func TestFsWriteSeveralTiles(t *testing.T) {
+	ws := t.TempDir()
+	at := func(rel string) string { return filepath.Join(ws, filepath.FromSlash(rel)) }
+	h := newHost(t, at("apps/orders"))
+	h.tiles = tileDirs([]string{"XBIN_WORKSPACE=" + ws, `XBIN_TILES={"apps/orders":"a","apps/shop":"","tools/stock":"c"}`})
+	for _, p := range []string{"apps/orders/a.txt", "apps/shop/web/a.txt", "tools/stock/a.txt"} {
+		if _, rerr := h.writeTextFile(acp.FsWriteParams{Path: at(p), Content: "x"}); rerr != nil {
+			t.Errorf("write %s: %v", p, rerr)
+		}
+	}
+	for _, p := range []string{"apps/shop-old/a.txt", "apps/a.txt", "apps/shop/../other/a.txt", "xbin.json"} {
+		_, rerr := h.writeTextFile(acp.FsWriteParams{Path: at(p), Content: "x"})
+		if rerr == nil || rerr.Message != "writes are confined to the session's tiles: "+at("apps/orders")+", "+at("apps/shop")+", "+at("tools/stock") {
+			t.Errorf("write %s: %v", p, rerr)
+		}
+	}
+	for _, env := range [][]string{nil, {"XBIN_WORKSPACE=" + ws}, {"XBIN_WORKSPACE=" + ws, "XBIN_TILES=nonsense"}, {`XBIN_TILES={"apps/shop":"b"}`}} {
+		if d := tileDirs(env); d != nil {
+			t.Errorf("%q: %q", env, d)
+		}
+	}
+}
+
 func TestTerminalLifecycle(t *testing.T) {
 	h := newHost(t, t.TempDir())
 	res, rerr := h.termCreate(acp.TermCreateParams{Command: "sh", Args: []string{"-c", "echo hi $FOO; exit 3"}, Env: []acp.EnvVar{{Name: "FOO", Value: "bar"}}})
