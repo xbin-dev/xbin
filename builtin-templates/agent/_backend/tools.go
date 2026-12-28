@@ -525,6 +525,7 @@ func (ag *Agent) runTool(ctx context.Context, run *Run, cfg Config, name string,
 		if err := ag.db.deleteSchedule(id); err != nil {
 			return "", err
 		}
+		ag.db.scheduleOver(id, noteByAgent) // (notify_ends.go)
 		return fmt.Sprintf("removed schedule #%d", id), nil
 
 	case "recall":

@@ -22,7 +22,7 @@ func TestWsDonePushOncePerRequest(t *testing.T) {
 	fx.idle(t, s)
 	waitFor(t, "the finished push", func() bool { return len(log.all()) == 1 })
 	n := log.all()[0]
-	if n.Kind != "done" || n.Link != fmt.Sprintf("#c=%d", s.Run) || n.User != "alice" {
+	if n.Kind != "done" || n.Link != fmt.Sprintf("#c=%d", s.Run) || n.User != "alice" || n.Level != "quiet" || n.Needs {
 		t.Fatalf("the push: %+v", n)
 	}
 	// the same request looked at again (another turn end, a wake): no second push
@@ -49,5 +49,28 @@ func TestWsDonePushOncePerRequest(t *testing.T) {
 	fx.ag.wsDoneCheck(s.Run)
 	if len(log.all()) != 2 {
 		t.Fatalf("the second request's push: %+v", log.all())
+	}
+}
+
+// What the workspace agent asked, and that it finished, are ended by the
+// collapse id xbind keeps them under (internal/push holderNotice), or an
+// answer here would leave them standing there: its next turn ends both.
+func TestWsNotesEndUnderXbindsRef(t *testing.T) {
+	fx := newWsFix(t)
+	s := fx.main(t)
+	l := withWire(fx.ag, 0)
+	ref := fmt.Sprintf("agent-conv:%d", s.Run)
+	db := fx.ag.db
+	if err := db.setStatus(s.Run, statusWaiting, 0, "Which one?", ""); err != nil {
+		t.Fatal(err)
+	}
+	fx.ag.needs.check(fx.ag, s.Run)
+	if got := l.stands("alice"); got != "question "+ref {
+		t.Fatalf("its question: %q", got)
+	}
+	_ = db.setStatus(s.Run, statusRunning, 0, "", "")
+	fx.ag.needs.notifyWait()
+	if got := l.stands("alice"); got != "" {
+		t.Fatalf("answered: %q", got)
 	}
 }

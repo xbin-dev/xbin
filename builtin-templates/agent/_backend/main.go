@@ -10,6 +10,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -163,8 +164,8 @@ func boot() *Engine {
 	}
 	agent = &Agent{db: db, repl: newReplRegistry(), toolSem: make(chan struct{}, maxToolsGlobal),
 		blobs: gatewayBlobs{}, blobCache: newBlobCache(48 << 20), needs: newNeedsPusher(xbin.NotifyUserWith)}
-	// notify_user's answer, taking notifications back, whether xbind keeps an inbox (D347; notify.go, notify_log.go)
-	agent.needs.sendResult, agent.needs.resolve, agent.needs.probe = xbin.NotifyUserResult, xbin.ResolveNotification, probeInbox
+	// notify_user's answer, what is done and seen, what xbind keeps of a person's notifications (D347, D438; notify.go, notify_wire.go)
+	agent.needs.sendResult, agent.needs.resolve, agent.needs.probe, agent.needs.log = xbin.NotifyUserResult, xbin.ResolveNotification, probeInbox, db
 	// partition_start.go (nothing when unpartitioned); a person's partition
 	// reads the config global keeps (conf.go), so it writes no default
 	startMode(db)
@@ -180,7 +181,8 @@ func boot() *Engine {
 	eng.hub.card = agent.card.event
 	eng.hold.open = openSelfHold
 	eng.Start()
-	if wsMode() { // a workspace agent has none of the below: what it started is caught up with instead (ws_notify.go)
+	go agent.notifyBoot(context.Background()) // what ended, or began to wait, around the stop (notify_ends.go)
+	if wsMode() {                             // a workspace agent has none of the below: what it started is caught up with instead (ws_notify.go)
 		go wsBoot()
 		return eng
 	}

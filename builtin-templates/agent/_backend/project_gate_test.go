@@ -170,6 +170,7 @@ func TestSigninParksTask(t *testing.T) {
 	}
 	t.Cleanup(func() { scmEnsureCreds = old }) // registered first: runs after the engine stops
 	fx := newProjFix(t)
+	l := withWire(fx.ag, 0)
 	p := fx.newProject(t, asAlice, nil)
 	_, runID := fx.newTask(t, asAlice, p.ID, map[string]any{"text": "go"})
 	fx.waitWS(t, p.ID, 1, wsSignin)
@@ -186,6 +187,12 @@ func TestSigninParksTask(t *testing.T) {
 	if !strings.Contains(r.Result, "sign in to github.com") {
 		t.Fatalf("the park's words: %q", r.Result)
 	}
+	// alice is told, and it stands until she signed in (D438)
+	ref := fmt.Sprintf("needs:%d", runID)
+	waitFor(t, "alice told", func() bool { return l.stands("alice") == "login "+ref })
+	if n := l.row("alice", ref); !strings.HasPrefix(n.Title, "Sign in to github.com — ") || !n.Needs || n.Level != "important" {
+		t.Fatalf("what alice is told: %+v", n)
+	}
 	// its start waits in the inbox, yet is no work of the engine's: the
 	// person's sign-in ends the park (hasWork, userWake count the job)
 	var all, work int
@@ -199,6 +206,10 @@ func TestSigninParksTask(t *testing.T) {
 	kickProjectWorker()
 	fx.waitWS(t, p.ID, 1, wsReady)
 	waitFor(t, "the turn after the sign-in", func() bool { return len(fakeOf(fx.ag).callsFor(runID)) > 0 })
+	fx.ag.needs.notifyWait()
+	if got := l.stands("alice"); got != "" {
+		t.Fatalf("signed in, and still asked: %q", got)
+	}
 }
 
 // The device code is in the view of the person who must sign in, and in no

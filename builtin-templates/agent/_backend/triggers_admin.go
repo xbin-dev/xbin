@@ -269,6 +269,9 @@ func handleUpdateTrigger(w http.ResponseWriter, r *http.Request) {
 		}
 		agent.syncTriggerBus(&next)
 	}
+	if switchedOff(tr.Enabled, next.Enabled, lv) {
+		agent.db.automationOver("trigger", tr.ID, c.user) // its failures are dealt with (notify_ends.go)
+	}
 	saved, _ := agent.db.getTrigger(tr.ID)
 	emitAutomation("trigger", tr.ID)
 	xbin.WriteJSON(w, 200, saved)
@@ -291,6 +294,7 @@ func handleDeleteTrigger(w http.ResponseWriter, r *http.Request) {
 	}
 	_, _ = agent.db.q.Exec(`DELETE FROM triggers WHERE id=?`, tr.ID)
 	_, _ = agent.db.q.Exec(`DELETE FROM trigger_events WHERE trigger_id=?`, tr.ID)
+	agent.db.automationOver("trigger", tr.ID, c.user) // (notify_ends.go)
 	emitAutomation("trigger", tr.ID)
 	xbin.WriteJSON(w, 200, map[string]string{"ok": "true"})
 }

@@ -147,7 +147,7 @@ func (ag *Agent) assembleContext(ctx context.Context, run *Run, cfg Config) ([]w
 	if len(asks) > 0 {
 		latest = asks[len(asks)-1]
 	}
-	return withTail(out, liveBlock, reminderText(run.Title, latest, latest != nil && latest.MsgID != lastID, run.CompactNote)), nil
+	return withTail(out, liveBlock, reminderText(run.Title, latest, latest != nil && latest.MsgID != lastID, run.CompactNote, ag.standingLine(run, cfg))), nil
 }
 
 // validateWire checks the provider's contract before a request goes out:

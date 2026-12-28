@@ -43,6 +43,16 @@ func (l *pushLog) to() string {
 	return strings.Join(out, " ")
 }
 
+// asked is what was sent but for the turns that finished (notify_turn.go).
+func (l *pushLog) asked() (out []xbin.UserNotification) {
+	for _, n := range l.all() {
+		if n.Kind != pushFinished {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 func withPushes(ag *Agent, grace time.Duration) *pushLog {
 	l := &pushLog{}
 	ag.needs = newNeedsPusher(l.send)
@@ -66,7 +76,7 @@ func TestNeedsPushQuestion(t *testing.T) {
 		t.Fatalf("pushed to %s (dave is only a viewer)", got)
 	}
 	n := log.all()[0]
-	if n.Title != "t" || n.Body != "Which day?" || n.Link != fmt.Sprintf("#c=%d", id) || n.CollapseID != fmt.Sprintf("needs:%d", id) {
+	if n.Title != "Question — t" || n.Body != "Which day?" || n.Link != fmt.Sprintf("#c=%d", id) || n.CollapseID != fmt.Sprintf("needs:%d", id) {
 		t.Fatalf("push: %+v", n)
 	}
 	// the same moment again (a re-park, a second process's notice) is not news
@@ -101,13 +111,13 @@ func TestNeedsPushSubagentApproval(t *testing.T) {
 	waitStatus(t, db, kid, statusWaiting)
 	waitFor(t, "a push", func() bool { return len(log.all()) == 1 })
 	n := log.all()[0]
-	if n.User != "bob" || n.Kind != needApproval || n.Title != "deploy" || n.Link != fmt.Sprintf("#c=%d", kid) ||
+	if n.User != "bob" || n.Kind != needApproval || n.Title != "Permission needed — deploy" || n.Link != fmt.Sprintf("#c=%d", kid) ||
 		n.Body != "Needs your approval: Call apps/x\nGET /api/apps/x/y" {
 		t.Fatalf("push: %+v (a team-wide participant role is nobody in particular)", n)
 	}
 	serve(handleApprove, "POST", "/runs/x/approve", kid, []byte(`{"approve":true}`), "application/json")
 	waitFor(t, "the parent to finish", func() bool { return strings.Contains(transcript(db, r.ID), "child done") })
-	if len(log.all()) != 1 {
+	if got := log.asked(); len(got) != 1 {
 		t.Fatalf("pushes: %s", log.to())
 	}
 }
@@ -125,14 +135,14 @@ func TestNeedsPushGrace(t *testing.T) {
 	waitStatus(t, db, id, statusWaiting)
 	send(t, ag, id, "yes")
 	waitStatus(t, db, id, statusIdle)
-	time.Sleep(300 * time.Millisecond)
-	if len(log.all()) != 0 {
+	waitFor(t, "the answer, told quietly", func() bool { return len(log.all()) == 1 })
+	if len(log.asked()) != 0 {
 		t.Fatalf("pushed after the answer: %s", log.to())
 	}
 }
 
-// A failed automation run reaches its owner; a failed chat does not (the
-// person saw it fail), nor does an unowned automation's.
+// A failed automation run reaches its owner; a failed chat does not when
+// its person saw it fail, nor does an unowned automation's.
 func TestNeedsPushFailedAutomation(t *testing.T) {
 	db := newTestDB(t)
 	ag := newTestAgent(t, db)
@@ -145,6 +155,8 @@ func TestNeedsPushFailedAutomation(t *testing.T) {
 	chat := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
 	send(t, ag, sched, "digest")
 	send(t, ag, legacy, "digest")
+	ag.markReadState(chat, "alice") // (she looks at it, and goes on looking)
+	_, _ = db.q.Exec(`UPDATE run_user_state SET read_ms=read_ms+3600000 WHERE run_id=?`, chat)
 	send(t, ag, chat, "chat")
 	for _, id := range []int64{sched, legacy, chat} {
 		waitStatus(t, db, id, statusError)
@@ -159,48 +171,77 @@ func TestNeedsPushFailedAutomation(t *testing.T) {
 	}
 }
 
-// The per-person budget drops what is over it; a refusal from xbind is
-// logged, not retried.
+// The per-person budget: over it what only tells goes quiet, and what waits
+// for them goes as ever (D438). What xbind refused was not said: it is again
+// at the next moment.
 func TestNeedsPushBudget(t *testing.T) {
 	db := newTestDB(t)
 	ag := newTestAgent(t, db)
 	log := withPushes(ag, 0)
-	log.err = errors.New("403 that user cannot read this tile")
 	p := ag.needs
 	clock := time.Unix(1000, 0)
 	p.now = func() time.Time { return clock }
 	p.userBurst, p.userEvery = 2, time.Minute
-	var ids []int64
-	for i := 0; i < 4; i++ {
-		id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
-		if err := db.setStatus(id, statusWaiting, 0, fmt.Sprintf("question %d", i), ""); err != nil {
+	made := func(origin, status, text string) int64 {
+		t.Helper()
+		id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: origin, OriginID: 1}, false)
+		if err := db.setStatus(id, status, 0, text, ""); err != nil {
 			t.Fatal(err)
 		}
-		ids = append(ids, id)
+		return id
 	}
-	for _, id := range ids[:3] {
+	levels := func() string {
+		var out []string
+		for _, n := range log.all() {
+			out = append(out, n.Kind+":"+n.Level)
+		}
+		return strings.Join(out, " ")
+	}
+	var asks []int64
+	for i := 0; i < 4; i++ {
+		asks = append(asks, made("chat", statusWaiting, fmt.Sprintf("question %d", i)))
+	}
+	for _, id := range asks {
 		p.check(ag, id)
 	}
-	if len(log.all()) != 2 {
-		t.Fatalf("over the burst: %d sent", len(log.all()))
+	if got := levels(); got != "question:important question:important question:important question:important" {
+		t.Fatalf("questions past the burst are still asked: %s", got)
+	}
+	bad := made("trigger", statusError, "upstream 500")
+	p.check(ag, bad)
+	if n := log.all()[4]; n.Kind != needFailed || n.Level != xbin.NotificationQuiet {
+		t.Fatalf("a failure past the burst: %+v", n)
 	}
 	clock = clock.Add(time.Minute) // one refilled
-	p.check(ag, ids[3])
-	p.check(ag, ids[0]) // already sent: a duplicate costs nothing
-	if len(log.all()) != 3 {
-		t.Fatalf("after a refill: %d sent", len(log.all()))
+	p.check(ag, made("trigger", statusError, "upstream 500"))
+	p.check(ag, asks[0]) // said already
+	if n := log.all(); len(n) != 6 || n[5].Level != xbin.NotificationNormal {
+		t.Fatalf("after a refill: %s", levels())
 	}
 	clock = clock.Add(7 * time.Hour) // the dedupe window passed
-	p.check(ag, ids[0])
-	if len(log.all()) != 4 {
+	p.check(ag, asks[0])
+	if len(log.all()) != 7 {
 		t.Fatalf("after the dedupe window: %d sent", len(log.all()))
 	}
 	// a new question in the same run is news again
 	clock = clock.Add(time.Hour)
-	_ = db.setStatus(ids[1], statusWaiting, 0, "another question", "")
-	p.check(ag, ids[1])
-	if len(log.all()) != 5 {
+	_ = db.setStatus(asks[1], statusWaiting, 0, "another question", "")
+	p.check(ag, asks[1])
+	if len(log.all()) != 8 {
 		t.Fatalf("a new question: %d sent", len(log.all()))
+	}
+	// refused: tried again
+	log.mu.Lock()
+	log.err = errors.New("503 starting")
+	log.mu.Unlock()
+	old := sendRetry
+	sendRetry = nil
+	defer func() { sendRetry = old }()
+	_ = db.setStatus(asks[2], statusWaiting, 0, "a third", "")
+	p.check(ag, asks[2])
+	p.check(ag, asks[2])
+	if len(log.all()) != 10 {
+		t.Fatalf("one xbind refused counted as said: %d sent", len(log.all()))
 	}
 }
 

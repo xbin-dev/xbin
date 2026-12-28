@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -20,18 +21,71 @@ type wireLog struct {
 	mu       sync.Mutex
 	sent     []xbin.UserNotification
 	resolves []string // user|ref|state
+	// rows is what each person has in front of them, by xbind's own rules
+	// (docs/protocol/notifications.md §States): "user|ref" → its row
+	rows map[string]*wireRow
+	// slow, when set, runs before a resolve is taken
+	slow func(ref, state string)
 	// answer is what xbind made of a notification (nil: stored as sent)
 	answer     func(n xbin.UserNotification) (xbin.NotifyResult, error)
 	resolveErr error
 	noInbox    bool
+	old        bool                          // an xbind from before D438: "inbox/1" alone
 	onSend     func(n xbin.UserNotification) // runs as xbind takes it (before the template logs it)
 }
 
+// stays is how an answer ends about one that isn't quiet.
+func stays(key string) string {
+	return fmt.Sprintf(` It stays in front of them until it is done: when you find it settled, or they say so, end it with notify_user {"key": %q, "done": true}.`, key)
+}
+
+// wireRow is a person's row: over once it is done — or, a quiet one, seen.
+type wireRow struct {
+	xbin.UserNotification
+	sends  int
+	opened bool
+	over   bool
+}
+
+// has is what user has in front of them, "kind ref" each, sorted: quiet ones,
+// or those that aren't.
+func (l *wireLog) has(user string, quiet bool) string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var out []string
+	for _, r := range l.rows {
+		if r.User == user && !r.over && (r.Level == xbin.NotificationQuiet) == quiet {
+			out = append(out, r.Kind+" "+r.CollapseID)
+		}
+	}
+	sort.Strings(out)
+	return strings.Join(out, ", ")
+}
+
+// stands is has: what isn't quiet.
+func (l *wireLog) stands(user string) string { return l.has(user, false) }
+
+func (l *wireLog) row(user, ref string) *wireRow {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.rows[user+"|"+ref]
+}
+
 func withWire(ag *Agent, grace time.Duration) *wireLog {
-	l := &wireLog{}
+	l := &wireLog{rows: map[string]*wireRow{}}
 	p := newNeedsPusher(func(ctx context.Context, n xbin.UserNotification) error { _, err := l.result(ctx, n); return err })
-	p.sendResult, p.resolve, p.grace = l.result, l.resolve, grace
-	p.probe = func(context.Context) (bool, bool) { l.mu.Lock(); defer l.mu.Unlock(); return !l.noInbox, true }
+	p.sendResult, p.resolve, p.grace, p.log = l.result, l.resolve, grace, ag.db
+	p.probe = func(context.Context) (int, bool) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		switch {
+		case l.noInbox:
+			return inboxNone, true
+		case l.old:
+			return inboxOne, true
+		}
+		return inboxTwo, true
+	}
 	ag.needs = p
 	return l
 }
@@ -49,6 +103,11 @@ func (l *wireLog) result(_ context.Context, n xbin.UserNotification) (xbin.Notif
 	l.mu.Lock()
 	l.sent = append(l.sent, n)
 	answer, on, noInbox := l.answer, l.onSend, l.noInbox
+	key := n.User + "|" + n.CollapseID
+	was := l.rows[key]
+	if l.rows[key] = (&wireRow{UserNotification: n, sends: 1}); was != nil {
+		l.rows[key].sends += was.sends
+	}
 	l.mu.Unlock()
 	if on != nil {
 		on(n)
@@ -67,9 +126,24 @@ func (l *wireLog) resolve(_ context.Context, user, ref, state string) error {
 		return fmt.Errorf("notify/resolve: 400 Bad Request: refs: each 1–64 of A–Z a–z 0–9 . _ : - (%q)", ref)
 	}
 	l.mu.Lock()
+	slow := l.slow
+	l.mu.Unlock()
+	if slow != nil {
+		slow(ref, state)
+	}
+	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.resolves = append(l.resolves, user+"|"+ref+"|"+state)
-	return l.resolveErr
+	if l.resolveErr != nil {
+		return l.resolveErr
+	}
+	for _, r := range l.rows {
+		if r.CollapseID == ref && (user == "" || r.User == user) {
+			r.opened = r.opened || state == xbin.NotificationRead
+			r.over = r.over || state != xbin.NotificationRead || r.Level == xbin.NotificationQuiet || l.old
+		}
+	}
+	return nil
 }
 
 func (l *wireLog) all() []xbin.UserNotification {
@@ -186,7 +260,8 @@ func TestNotifyUserFromChat(t *testing.T) {
 		t.Fatalf("notification: %+v", n)
 	}
 	res := toolResultOf(t, db, id, "n1")
-	if res != "Listed in alice's notifications as important. Opening it opens this conversation." {
+	if res != "Listed in alice's notifications as important. Opening it opens this conversation. It stays in front of them until it is done: "+
+		`when you find it settled, or they say so, end it with notify_user {"key": "price-below-100", "done": true}.` {
 		t.Fatalf("answer: %q", res)
 	}
 }
@@ -304,7 +379,7 @@ func TestNotifyUserBudgets(t *testing.T) {
 			t.Fatalf("call %d: %q", i+1, out)
 		}
 	}
-	if out := call(r, "normal"); out != "Kept in alice's inbox as quiet: not pushed, not counted. You asked normal: "+
+	if out := call(r, "normal"); out != "Kept in alice's inbox as quiet: no sound, not counted, and gone once they looked at it. You asked normal: "+
 		"you already sent 3 notifications this turn (at most 3 a turn). Opening it opens this conversation." {
 		t.Fatalf("the fourth of a turn: %q", out)
 	}
@@ -326,7 +401,7 @@ func TestNotifyUserBudgets(t *testing.T) {
 	_ = call(r, "important")
 	_ = call(r, "important")
 	if out := call(r, "important"); out != "Listed in alice's notifications as normal. You asked important: this conversation already sent 2 important "+
-		"notifications in the last hour (at most 2 an hour). Opening it opens this conversation." {
+		"notifications in the last hour (at most 2 an hour). Opening it opens this conversation."+stays("_12") {
 		t.Fatalf("the third important of an hour: %q", out)
 	}
 	// important per person a day, across conversations
@@ -459,16 +534,17 @@ func TestNotifyUserAnswers(t *testing.T) {
 	cases := []struct {
 		answer     func(xbin.UserNotification) (xbin.NotifyResult, error)
 		noInbox    bool
+		old        bool
 		level, key string
 		want       string
 	}{
 		{answer: func(xbin.UserNotification) (xbin.NotifyResult, error) {
 			return xbin.NotifyResult{ID: "n", Level: "normal"}, nil
 		},
-			level: "important", want: "Listed in alice's notifications as normal. You asked important: their settings hold this agent's notifications to normal. Opening it opens this conversation."},
+			level: "important", want: "Listed in alice's notifications as normal. You asked important: their settings hold this agent's notifications to normal. Opening it opens this conversation." + stays("_1")},
 		{answer: func(xbin.UserNotification) (xbin.NotifyResult, error) {
 			return xbin.NotifyResult{ID: "n", Level: "quiet", Limited: true}, nil
-		}, level: "normal", want: "Kept in alice's inbox as quiet: not pushed, not counted. You asked normal: xbin's budget for this agent's notifications to them is spent for now, so it was stored lower. Opening it opens this conversation."},
+		}, level: "normal", want: "Kept in alice's inbox as quiet: no sound, not counted, and gone once they looked at it. You asked normal: xbin's budget for this agent's notifications to them is spent for now, so it was stored lower. Opening it opens this conversation."},
 		{answer: func(xbin.UserNotification) (xbin.NotifyResult, error) { return xbin.NotifyResult{}, nil },
 			level: "normal", want: "Not sent: alice has turned this agent's notifications off. Your answer stays in this conversation."},
 		{answer: func(xbin.UserNotification) (xbin.NotifyResult, error) {
@@ -480,15 +556,19 @@ func TestNotifyUserAnswers(t *testing.T) {
 		}, level: "normal", want: "Not sent: slow down. xbin has refused 1 notify_user call of yours this turn: say what they held in your answer instead; it stays in this conversation."},
 		{answer: func(xbin.UserNotification) (xbin.NotifyResult, error) { // xbind's flood bound kept it quiet (D347): its words
 			return xbin.NotifyResult{ID: "n", Level: "quiet", Limited: true, Why: "this tile sent more than xbin's flood bound (20 at once, 120 an hour), so it was stored quiet"}, nil
-		}, level: "normal", want: "Kept in alice's inbox as quiet: not pushed, not counted. You asked normal: this tile sent more than xbin's flood bound (20 at once, 120 an hour), so it was stored quiet. Opening it opens this conversation."},
+		}, level: "normal", want: "Kept in alice's inbox as quiet: no sound, not counted, and gone once they looked at it. You asked normal: this tile sent more than xbin's flood bound (20 at once, 120 an hour), so it was stored quiet. Opening it opens this conversation."},
 		{noInbox: true, level: "important", want: "Handed to xbin for alice: this xbind keeps no notification inbox and no levels. Opening it opens this conversation."},
 		{noInbox: true, level: "quiet", want: "Not sent: this xbind keeps no notification inbox, so a quiet notification has nowhere to go. Your answer stays in this conversation."},
-		{level: "normal", key: "build", want: "Listed in alice's notifications as normal. Opening it opens this conversation."},
-		{level: "normal", key: "build", want: "Listed in alice's notifications as normal. Opening it opens this conversation. It replaced your earlier notification with the key build."},
+		{level: "normal", key: "build", want: "Listed in alice's notifications as normal. Opening it opens this conversation." + stays("build")},
+		{level: "normal", key: "build", want: "Listed in alice's notifications as normal. Opening it opens this conversation. It replaced your earlier notification with the key build." + stays("build")},
+		{level: "quiet", want: "Kept in alice's inbox as quiet: no sound, not counted, and gone once they looked at it. Opening it opens this conversation."},
+		// an xbind from before the two kinds: what it said there
+		{old: true, level: "important", want: "Listed in alice's notifications as important. Opening it opens this conversation."},
+		{old: true, level: "quiet", want: "Kept in alice's inbox as quiet: not pushed, not counted. Opening it opens this conversation."},
 	}
 	for i, c := range cases {
 		l.mu.Lock()
-		l.answer, l.noInbox = c.answer, c.noInbox
+		l.answer, l.noInbox, l.old = c.answer, c.noInbox, c.old
 		l.mu.Unlock()
 		ag.needs.mu.Lock()
 		ag.needs.inboxAt = time.Time{} // asked again
@@ -501,8 +581,8 @@ func TestNotifyUserAnswers(t *testing.T) {
 	var unsent, refused int
 	_ = db.q.QueryRow(`SELECT count(*) FROM notify_log WHERE state='unsent'`).Scan(&unsent)
 	_ = db.q.QueryRow(`SELECT count(*) FROM notify_log WHERE state='refused'`).Scan(&refused)
-	if unsent != 1 || refused != 1 { // the suppressed one; the rate-limited one
-		t.Fatalf("%d rows unsent (want 1), %d refused (want 1)", unsent, refused)
+	if unsent != 2 || refused != 1 { // the suppressed one, the one they turned off; the rate-limited one
+		t.Fatalf("%d rows unsent (want 2), %d refused (want 1)", unsent, refused)
 	}
 	// bad arguments are the model's to fix
 	for _, args := range []map[string]any{{}, {"title": "x", "level": "urgent"}, {"title": "x", "key": "Has Spaces"}} {
@@ -518,19 +598,22 @@ func TestNotifyUserAnswers(t *testing.T) {
 	}
 }
 
-// The automatic notifications' levels (D347).
+// The automatic notifications' levels: what finished is quiet, anything else
+// isn't (D438) — and to an xbind from before that, the levels it always had
+// (D347), or what finished would no longer reach a phone.
 func TestAutoLevels(t *testing.T) {
-	want := map[string][2]any{
-		needQuestion: {"important", true}, needApproval: {"important", true}, needLogin: {"important", true},
-		needHanded: {"normal", true}, needBlocked: {"normal", true},
-		needUnfinished: {"normal", false}, needFailed: {"normal", false}, "hosted": {"normal", false}, "done": {"normal", false},
-		pushPRReady: {"normal", false}, pushTaskFailed: {"normal", false}, pushCIStuck: {"normal", false},
-		pushAllDone: {"quiet", false},
+	want := map[string][4]any{ // level, needs; before D438
+		needQuestion: {"important", true, "important", true}, needApproval: {"important", true, "important", true}, needLogin: {"important", true, "important", true},
+		needHosted: {"important", true, "normal", false},
+		needHanded: {"normal", true, "normal", true}, needBlocked: {"normal", true, "normal", true}, needUnfinished: {"normal", true, "normal", false},
+		needFailed: {"normal", false, "normal", false}, pushTaskFailed: {"normal", false, "normal", false}, pushCIStuck: {"normal", false, "normal", false},
+		pushFinished: {"quiet", false, "normal", false}, pushPRReady: {"quiet", false, "normal", false}, pushAllDone: {"quiet", false, "quiet", false},
 	}
 	for kind, w := range want {
-		lvl, needs := autoLevel(kind)
-		if lvl != w[0] || needs != w[1] {
-			t.Errorf("%s: %s needs=%v (want %v needs=%v)", kind, lvl, needs, w[0], w[1])
+		for i, inbox := range []int{inboxTwo, inboxOne} {
+			if lvl, needs := autoLevel(kind, inbox); lvl != w[2*i] || needs != w[2*i+1] {
+				t.Errorf("%s, inbox/%d: %s needs=%v (want %v needs=%v)", kind, inbox, lvl, needs, w[2*i], w[2*i+1])
+			}
 		}
 	}
 }

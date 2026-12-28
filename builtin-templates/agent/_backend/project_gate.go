@@ -141,6 +141,9 @@ func (e *Engine) projectGate(run *Run, rows []*InboxRow) bool {
 		if err := t.setStatus(run.ID, want, 0, result, string(pend)); err != nil {
 			return err
 		}
+		if want == statusWaiting {
+			t.AfterCommit(func() { e.ag.needsMoment(run.ID) }) // a sign-in, a refused cleanup: its people are told (needs_push.go)
+		}
 		if !ours {
 			e.emitStep(t, rootOf(run), t.journal(run.ID, "note", map[string]string{"text": "waiting for the project's workspace: " + parkWords(p, k)}))
 		}
