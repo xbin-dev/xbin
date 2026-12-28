@@ -126,4 +126,22 @@ func TestPromised(t *testing.T) {
 	if err := promised(filepath.Join(dir, "none")); err != nil {
 		t.Errorf("a stage without packs: %v", err)
 	}
+
+	// a link out of the stage where its packs are: nothing is made there
+	out, bad := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(out, "pack-c.pack"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(bad, "objects"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(out, filepath.Join(bad, "objects", "pack")); err != nil {
+		t.Fatal(err)
+	}
+	if err := promised(bad); err == nil {
+		t.Error("a stage whose packs are a link out of it was followed")
+	}
+	if ents, _ := os.ReadDir(out); len(ents) != 1 {
+		t.Errorf("made outside the stage: %v", ents)
+	}
 }

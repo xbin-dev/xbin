@@ -24,11 +24,26 @@ import (
 // history asked for came again with every file of it, and the abort waited
 // for the host's core dump handler.
 func promised(stageDir string) error {
-	dir := filepath.Join(stageDir, "objects", "pack")
-	ents, err := os.ReadDir(dir)
+	// the stage is what the confined git writes: whatever stands in it, this
+	// makes files in it alone (os.Root follows no link out of it)
+	stage, err := os.OpenRoot(stageDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
+	if err != nil {
+		return err
+	}
+	defer stage.Close()
+	packs := filepath.Join("objects", "pack")
+	d, err := stage.Open(packs)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	ents, err := d.ReadDir(-1)
+	d.Close()
 	if err != nil {
 		return err
 	}
@@ -43,7 +58,7 @@ func promised(stageDir string) error {
 		if !ok || marked[name] {
 			continue
 		}
-		f, err := os.OpenFile(filepath.Join(dir, name+".promisor"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o444)
+		f, err := stage.OpenFile(filepath.Join(packs, name+".promisor"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o444)
 		if err != nil {
 			return err
 		}
