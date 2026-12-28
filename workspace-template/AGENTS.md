@@ -836,23 +836,19 @@ the browser tab's title; `info`/`ok` show on the sidebar entry only.
   thing. **Notify only when the person can do something about it, say in the
   title what; quiet for what finished; otherwise it stays in front of them until
   it is done, so say when it is.** From your backend (Go SDK):
-  - `xbin.NotifyWaiting(ctx, "approvals", a.waiting)`: **everything that waits for
-    people right now** ("Approve or reject: Trip to Oslo"). `a.waiting` is one
-    function, `func(context.Context) ([]xbin.Waiting, error)`, that builds the list
-    (`{User, Key, Title, Body, Link}` each) from your data; call it after every
-    change and from the timer, with no lock held that it takes. What is new is told
-    once and stands on its person's web and phone; what isn't on the list any more
-    is done and goes. No account of who was told, no end to forget. `Key` is the
-    thing's id, no date in it.
+  - **Whatever waits for people** (an approval, a question, a decision with a
+    deadline): `xbin.Waits("approvals", a.waiting)`, once in `main`, before
+    `xbin.Serve`. `a.waiting` is a `func(context.Context) ([]xbin.Waiting, error)`
+    that returns everything that waits right now, from your data: `{User, Key,
+    Title, Body, Link}` each ("Approve or reject: Trip to Oslo"). That is all: xbin
+    asks it after every request that isn't a GET and every minute, tells what is new
+    once, keeps it on its person's web and phone, and ends what isn't on the list any
+    more. `Key` is the thing's id, no date in it.
   - `xbin.NotifyFinished(ctx, user, title, body, link)`: something of theirs
     finished in the background ("Your export is ready"). No sound, ends when they
     open it.
   - `xbin.NotifyKnow(ctx, user, title, body, link)`: something happened that they
     must know ("Your card was declined"). It stands until they put it away.
-  - `xbin.NotifyNeeds(ctx, user, key, title, body, link, actions…)`: a single thing
-    is stuck on them, and it ends in one place: write `xbin.NotifyDone(ctx, key)`
-    there with it. Where it can end in more places than one, or a check finds it,
-    say it with `NotifyWaiting`.
 
   "Sync ran" and "3 items imported" are none of these: a toast, or nothing.
   `link` is the place in your page where they act (`#approvals/17`). Your tile's

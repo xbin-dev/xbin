@@ -2,6 +2,7 @@ package xbin
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -38,41 +39,21 @@ type Waiting struct {
 	Person            string
 }
 
-// NotifyWaiting tells people what waits for them. waiting says everything of
-// this list that does at the moment it is called, for everyone, from the
-// tile's own data; xbind works out the rest. What is new is told, once, and
-// stays in front of its person, on the web and on their phones; what was on
-// the list already stays as it is, put away or not, with a changed title,
-// body or link changed in place; what isn't on it any more is done, and goes
-// from every screen.
-//
-// So call it after every change and from the timer, always with the same
-// function. Nothing else keeps track:
+// NotifyWaiting tells people what waits for them, now: everything that
+// waiting, the list's function, returns (Waits has what becomes of it). A
+// list that is declared with Waits is said by itself; this is for a change
+// it wouldn't hear of within a minute (a goroutine's, a socket's), and for a
+// backend that doesn't use Serve, which calls it after every change and from
+// its timer.
 //
 //	err := xbin.NotifyWaiting(ctx, "approvals", a.waiting)
-//
-//	func (a *app) waiting(ctx context.Context) ([]xbin.Waiting, error) {
-//		a.mu.Lock()
-//		defer a.mu.Unlock()
-//		var out []xbin.Waiting
-//		for _, q := range a.requests {
-//			if q.State == "open" {
-//				out = append(out, xbin.Waiting{User: q.Approver, Key: q.ID,
-//					Title: "Approve or reject: " + q.Title, Link: "#requests/" + q.ID})
-//			}
-//		}
-//		return out, nil
-//	}
-//
-// list names what waits (A–Z a–z 0–9 . _ -, at most 32), one for each kind of
-// thing and not one a day; none of it waits where the function returns none.
-// Its error is returned, and nothing is sent.
 //
 // The function is called when it is this call's turn on the list, so what it
 // reads is never older than a list sent before it; calls that wait for their
 // turn together become one. So don't hold a lock that it takes when you call
 // NotifyWaiting: the call then answers an error after a few seconds, and
-// sends the list once the lock is free.
+// sends the list once the lock is free. The function's own error is
+// returned, and nothing is sent.
 //
 // It goes on when ctx is cancelled (a handler's is, when its page closes),
 // and a list that xbind couldn't take, or not all of (too much at once, a
@@ -87,12 +68,16 @@ func NotifyWaiting(ctx context.Context, list string, waiting func(context.Contex
 	if waiting == nil {
 		return errors.New("notify waiting: needs the function that says what waits")
 	}
-	v, _ := waitingLists.LoadOrStore(list, &waitingList{name: list, turn: make(chan struct{}, 1)})
-	l := v.(*waitingList)
+	l := listOf(list)
 	return l.wait(l.call(context.WithoutCancel(ctx), waiting))
 }
 
 var waitingLists sync.Map // name → *waitingList
+
+func listOf(name string) *waitingList {
+	v, _ := waitingLists.LoadOrStore(name, &waitingList{name: name, turn: make(chan struct{}, 1)})
+	return v.(*waitingList)
+}
 
 // waitingList is the turns of one list's calls: one builds and sends, at
 // most one waits to, and whoever comes meanwhile shares that one, which
@@ -105,14 +90,23 @@ type waitingList struct {
 	next  *waitingCall // waits for its turn
 	since time.Time    // when the function now running was called (zero: none is)
 	again *time.Timer  // the call of its own after one that xbind didn't take
+	// notBefore: xbind said when
+	notBefore time.Time
+
+	// what xbind took last, and when; by who has the turn
+	took   [sha256.Size]byte
+	tookAt time.Time
 }
 
 type waitingCall struct {
 	ctx   context.Context
 	build func(context.Context) ([]Waiting, error)
 	tries int // calls of the list's own before it, since the tile's last
-	done  chan struct{}
-	err   error // once done
+	// differs: sent only where it differs from what xbind took last (Waits);
+	// a call of the tile's that shares it is sent whatever it says
+	differs bool
+	done    chan struct{}
+	err     error // once done
 }
 
 // How long a call waits: for the function that builds the list, before it
@@ -143,7 +137,7 @@ func (l *waitingList) callLocked(ctx context.Context, build func(context.Context
 		l.next = &waitingCall{done: make(chan struct{})}
 		go l.run(l.next)
 	}
-	l.next.ctx, l.next.build, l.next.tries = ctx, build, tries
+	l.next.ctx, l.next.build, l.next.tries, l.next.differs = ctx, build, tries, false
 	return l.next
 }
 
@@ -160,8 +154,8 @@ func (l *waitingList) later(c *waitingCall, least time.Duration) {
 	in = max(min(in, waitingAgainMost), least)
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.next != nil {
-		return // one builds later than this did already
+	if l.next != nil || c.ctx.Err() != nil {
+		return // one builds later than this did already; or the tile stops
 	}
 	var t *time.Timer
 	t = time.AfterFunc(in, func() {
@@ -171,7 +165,7 @@ func (l *waitingList) later(c *waitingCall, least time.Duration) {
 			l.callLocked(c.ctx, c.build, c.tries+1)
 		}
 	})
-	l.again = t
+	l.again, l.notBefore = t, time.Now().Add(least)
 }
 
 func (l *waitingList) run(c *waitingCall) {
@@ -187,11 +181,14 @@ func (l *waitingList) run(c *waitingCall) {
 	l.mu.Lock()
 	l.since = time.Time{}
 	l.mu.Unlock()
-	if err == nil {
+	if sum := sumOf(things); err == nil && !(c.differs && sum == l.took && time.Since(l.tookAt) < waitsWhole) {
 		var again bool
 		var least time.Duration
+		l.tookAt = time.Time{}
 		if again, least, err = sendWaiting(ctx, l.name, things); again {
 			l.later(c, least)
+		} else if x := (*WaitingError)(nil); err == nil || errors.As(err, &x) { // (what is wrong with a thing stays wrong until it changes)
+			l.took, l.tookAt = sum, time.Now()
 		}
 	}
 	c.err = err

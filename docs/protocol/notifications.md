@@ -587,7 +587,8 @@ are inline.
 ## What waits (a tile's list)
 
 `POST /notify/waiting` says **everything of one name that waits for people at
-this moment**, for all of them (the SDK's `NotifyWaiting`):
+this moment**, for all of them (the SDK's `Waits` sends it whenever it changed;
+its `NotifyWaiting`, at once):
 
 ```jsonc
 { "list": "approvals",            // what waits: 1–32 of A–Z a–z 0–9 . _ -, a kind of thing, no date and no id
@@ -663,7 +664,7 @@ the SDK's `ErrNotificationsUnsupported`.
 What a tile told someone they must act on it resolves when that is done,
 wherever it was done: in the tile, by another person, by itself. Nothing else
 but the person takes it from in front of them (sdk.md §Notifying a person:
-`NotifyNeeds` and `NotifyDone`; what a list says needs no resolve). One the
+`Waits`, whose list needs no resolve; `NotifyNeeds` and `NotifyDone`). One the
 person had put away already says so in history: how it ended is that it was
 done. xbind resolves its own (§xbind's own).
 A resolve ends what was notified before it: one that overtakes its `notify`
