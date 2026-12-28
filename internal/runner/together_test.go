@@ -772,6 +772,17 @@ func TestTogetherOneThatFailedBefore(t *testing.T) {
 	}
 }
 
+// waitCtx says when its caller begins to wait.
+type waitCtx struct {
+	context.Context
+	waits chan struct{}
+}
+
+func (c waitCtx) Done() <-chan struct{} {
+	c.waits <- struct{}{}
+	return c.Context.Done()
+}
+
 // The same for a build now whose build another request took.
 func TestBuildNowAfterAFailureAnothersBuild(t *testing.T) {
 	g := newTogRig(t, "a")
@@ -784,8 +795,13 @@ func TestBuildNowAfterAFailureAnothersBuild(t *testing.T) {
 	reached, open := g.park("build a")
 	go func() { _, _ = g.r.Ensure(context.Background(), g.cs["a"]) }()
 	reached()
-	got := make(chan BuildResult, 1)
-	go func() { got <- g.r.buildAnswer(context.Background(), g.cs["a"], "main", nil, func() {}, time.Now()) }()
+	got, in := make(chan BuildResult, 1), waitCtx{context.Background(), make(chan struct{}, 8)}
+	go func() { got <- g.r.buildAnswer(in, g.cs["a"], "main", nil, func() {}, time.Now()) }()
+	select {
+	case res := <-got:
+		t.Fatalf("answered while the build runs: %+v", res)
+	case <-in.waits:
+	}
 	open()
 	if res := <-got; !res.OK || res.Gen != 1 {
 		t.Fatalf("answered %+v", res)
@@ -937,6 +953,31 @@ func TestTogetherAVMWithFiles(t *testing.T) {
 			t.Errorf("%s: %+v", tile, r)
 		}
 	}
+}
+
+// Who waits for a change's answer starts nothing: a tile stopped while its
+// new version waited stays down until somebody asks for it.
+func TestTogetherAnswerStartsNothing(t *testing.T) {
+	g := newTogRig(t, "a", "b")
+	g.up("a", "b")
+	grp := &group{members: map[*state]*groupMember{}}
+	ms := g.r.tog.enter(grp, []*state{g.r.state("apps/a"), g.r.state("apps/b")})
+	start, answer := g.r.beginChange(context.Background(), Change{C: g.cs["a"], Dep: "main", Rebuild: true}, false, time.Now())
+	start()
+	g.waits("a")
+	g.r.Stop("apps/a")
+	g.until("a's build to end", func() bool { return g.r.PrimaryState("apps/a") != "starting" })
+	if res := answer(); res.OK || !res.Stopped {
+		t.Fatalf("answered %+v", res)
+	}
+	if got := statusOf(g.r, "apps/a"); got != "idle g2" {
+		t.Fatalf("a after its stop: %s", got)
+	}
+	for _, m := range ms {
+		g.r.tog.done(m)
+	}
+	g.serves("g3", "a") // somebody asks
+	settle(t, g.r, g.f)
 }
 
 // The compilers of a group's members run a few at a time; another tile's

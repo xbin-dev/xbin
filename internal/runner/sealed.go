@@ -25,6 +25,9 @@ func (s *state) built(err error) (retry bool) {
 		s.failedIn = s.phase // the phase it failed in, for BuildNow's result (buildnow.go)
 	}
 	s.building, s.phase, s.lastErr = false, "", err
+	if err == errStoppedWait { // together.go: stopped, which is no failure
+		s.lastErr = nil
+	}
 	if retry = errors.Is(err, errRetryStart); retry {
 		s.dirty = true
 	}
