@@ -22,6 +22,8 @@ cd native/ios/Packages/XbinAgent && swift build && swift test
 | `SubagentCall.swift` | the agent's own sub-agents (D409, D410): which were started together (`SubagentCrowd`, web `markCrowd`), a fork, steps and tokens, what waits for the person, which cards start open |
 | `Pictures.swift` | the pictures a call answered with: a `ToolImage` is a picture's facts and either where xbind has it (`PictureRef`, D416: `images=ref`) or its bytes — an older xbind's event carries them, and `AgentEvent.lifted` (D398) takes them out as it is folded, into a file (`PictureStore`, 256 MB at most) that goes with its last reference; what an image is by its bytes (`PictureHead`) |
 | `PictureLoader.swift`, `PictureClient.swift` | fetching what is drawn of them (D416): `PictureLoader.need` (the copy a box asks for, 512 pixels at most), `copy` (three at a time, dropped when the box leaves), `whole` (the picture itself, its progress), `kept`/`best` (what is here); all of it goes with the loader, which a screen holds |
+| `TileFile.swift` | which tile of a session on several a path, or a call, is in |
+| `TileTally.swift` | what such a session changed in each tile, from its `files.changed` events |
 | `Media.swift` | the web's `web/chat/media-model.js`: its words, the path a read reported alone, a transcript's images as gallery items (`Media.items`), `MediaShelf` |
 | `SessionState.swift` | `AgentSessionState` — status, modes, settings pickers, slash commands, sign-in, usage, title |
 | `Headline.swift` | D77 headlines: `ToolReading.headline/command/describeCommand/rawText/…` (port of web/agent-tools.js) |
