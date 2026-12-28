@@ -498,13 +498,16 @@ func (b *Broker) putDepCron(w http.ResponseWriter, r *http.Request, dep string, 
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := b.cron.rewriteDep(tile, dep, func(rows []depCronRow) ([]depCronRow, error) {
-		return upsertRow(rows, row), nil
-	}); err != nil {
+	waits, err := b.register(auth.PrincipalOf(r), tile, dep, rt, "cron", row.Name, func() error {
+		return b.cron.rewriteDep(tile, dep, func(rows []depCronRow) ([]depCronRow, error) {
+			return upsertRow(rows, row), nil
+		})
+	})
+	if err != nil {
 		writeRegErr(w, err)
 		return
 	}
-	writeRegOK(w, r, !b.firing(tile, dep))
+	writeRegOK(w, r, waits || !b.firing(tile, dep))
 }
 
 // deleteDepCron is DELETE /cron/jobs/{name} for a deployment beyond main.
@@ -636,17 +639,20 @@ func (b *Broker) putDepSub(w http.ResponseWriter, r *http.Request, dep string, s
 		return
 	}
 	row := depBusRow{Name: s.Name, Resource: rt.String(), Prefix: s.Prefix, Path: s.Path, Role: cmp.Or(s.Role, "writer")}
-	if err := b.bus.rewriteDep(tile, dep, func(rows []depBusRow) ([]depBusRow, error) {
-		if !slices.ContainsFunc(rows, func(r depBusRow) bool { return r.Name == row.Name }) && len(rows) >= busSubsPerComp {
-			return nil, statusErr{http.StatusConflict, fmt.Sprintf("%s's deployment %s already has %d bus subscriptions (the limit) — delete one first",
-				tile, dep, len(rows))}
-		}
-		return upsertRow(rows, row), nil
-	}); err != nil {
+	waits, err := b.register(auth.PrincipalOf(r), tile, dep, rt, "bus", row.Name, func() error {
+		return b.bus.rewriteDep(tile, dep, func(rows []depBusRow) ([]depBusRow, error) {
+			if !slices.ContainsFunc(rows, func(r depBusRow) bool { return r.Name == row.Name }) && len(rows) >= busSubsPerComp {
+				return nil, statusErr{http.StatusConflict, fmt.Sprintf("%s's deployment %s already has %d bus subscriptions (the limit) — delete one first",
+					tile, dep, len(rows))}
+			}
+			return upsertRow(rows, row), nil
+		})
+	})
+	if err != nil {
 		writeRegErr(w, err)
 		return
 	}
-	writeRegOK(w, r, !b.firing(tile, dep))
+	writeRegOK(w, r, waits || !b.firing(tile, dep))
 }
 
 // deleteDepSub is DELETE /bus/subscriptions/{name} for a deployment beyond

@@ -8819,8 +8819,16 @@ here: cut from the old end, never reword.
     A record that moves before the start (what a pause does) would serve B's roles and pages with A's process.
     An imported tile's first `scope.json` needs the registry to know the scope before it can hold a data key: `NextScopes`, an empty scope for the length of the start.
     The same reading gave three more: 05-model §6 promises that a save can't strip a pinned deployment, and the union of `uses` was then filtered by the work tree's alone (`CodeUses`);
-    a roll back to a removed resource; a cron or bus only `dev` declares was looked up in the primary's set. Left: a job registered by a version that dies stays, as after a failed save; a blob that
-    becomes a directory is refused to the running version from the new one's start (the volume rule of 2026-11-27); a plain pinned tile whose work tree deleted `scope.json` is no scope.
+    a roll back to a removed resource; a cron or bus only `dev` declares was looked up in the primary's set.
+    The review showed four ways a start that fails still hurt A, all mended:
+    - *a type that takes the volume* (a blob that becomes a directory, for good by the volume rule of 2026-11-27; a container store that becomes anything else, whose view is mounted
+      anew) is refused before anything mounts, with the advice to take a new name. It never started beside a running A before, so nobody loses a way. Rejected: undoing the record after a failed
+      start (B's backend may have written there, which is what the rule is about), and stopping A first (a start that fails would be an outage);
+    - *what B registers* on a cron or bus only it declares waits in memory for the end of its start (`startregs.go`): stored at the swap, forgotten otherwise. Rejected: a check at each tick of
+      whether the running code declares the job's resource. It silences jobs of today whose resource was removed long ago, and A's own job of the same name was overwritten all the same;
+    - *the hold and the seal* asked the work tree's `uses`: a backend wrote on with the vault sealed, or failed its start and stayed down. They ask the running code's too (`usedBy`).
+    Left: a job on a resource both declare counts at once, as after a failed save. Left for the owner: a save that deletes `scope.json` takes a paused version's resources at once, because whether a
+    directory is a scope is the work tree's word (08-data §6.6, `TestPinnedPrimarySurvivesMissingManifest`); an imported tile's version decides for itself since this point.
   Rejected: ending a person's running sessions when their level sinks (docs/overview/09-terminals.md says they live on; a change of its own), a level check on every call of a page
   (each request, for the last 15 minutes), the workspace's 79 KB in Codex's and OpenCode's context by configuration (Codex cuts at 32 KB; a pointer costs a sentence), a `CLAUDE.md` written
   into people's tiles.

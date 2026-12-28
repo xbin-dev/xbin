@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/xbin-dev/xbin/internal/registry"
@@ -12,8 +13,10 @@ import (
 // covers D440 — what a checkpoint declares is made ready (Prepare) once it is
 // built and before anything of the running generation is touched, a VM's stop
 // included; a refusal fails the deploy with its reason and stops, starts and
-// commits nothing. A deployment without a generation prepares nothing: its
-// next request starts it, after the record moved.
+// commits nothing. Whoever prepared is told once how the start ended: the
+// record names the new code, or a start or a commit failed. A deployment
+// without a generation prepares nothing: its next request starts it, after
+// the record moved.
 func TestDeployPreparesBeforeTheStart(t *testing.T) {
 	rig := func(t *testing.T, vm bool) *deployRig {
 		g := newDeployRig(t, goMan)
@@ -30,12 +33,14 @@ func TestDeployPreparesBeforeTheStart(t *testing.T) {
 		return g
 	}
 	const ready = "prepare main@c2"
+	var ended []bool
 	prepare := func(g *deployRig, err error) {
-		g.r.Prepare = func(v *registry.Component, dep string) error {
+		ended = nil
+		g.r.Prepare = func(v *registry.Component, dep string) (func(bool), error) {
 			g.f.mu.Lock()
 			defer g.f.mu.Unlock()
 			g.f.log = append(g.f.log, "prepare "+dep+"@"+ckName(filepath.Base(v.CodeRoot)))
-			return err
+			return func(runs bool) { ended = append(ended, runs) }, err
 		}
 	}
 	for name, vm := range map[string]bool{"beside the old one": false, "the old one stops first": true} {
@@ -57,6 +62,9 @@ func TestDeployPreparesBeforeTheStart(t *testing.T) {
 				want = []string{c2b, ready, sp(2), st(3)}
 			}
 			g.expectLog(want, false)
+			if !slices.Equal(ended, []bool{true}) {
+				t.Errorf("told of the end of a start that ran: %v", ended)
+			}
 
 			g = rig(t, vm)
 			g.ensure()
@@ -74,6 +82,33 @@ func TestDeployPreparesBeforeTheStart(t *testing.T) {
 			g.expect([]string{c2b, ready}, nil, []string{"build running", "start running", "start failed: " + sealed.Error()})
 			if got, rec := g.served(), g.record(); got != "healthy g2 c1" || rec != "c1" {
 				t.Errorf("after the refusal: served %s, record %s; want c1's generation untouched", got, rec)
+			}
+		})
+	}
+
+	for name, fail := range map[string]func(*deployRig) error{
+		"a start that fails": func(g *deployRig) error {
+			g.f.failNext("health", g.c.Path, "main", 1)
+			return g.deployPinned("c2")
+		},
+		"a commit that fails": func(g *deployRig) error {
+			return g.deploy(Code{Tree: tree("c2")}, func() error { return errors.New("the record moved on") })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := rig(t, false)
+			g.ensure()
+			if err := g.pause("c1"); err != nil {
+				t.Fatal(err)
+			}
+			g.settle()
+			prepare(g, nil)
+			if fail(g) == nil {
+				t.Fatal("the deploy answered no error")
+			}
+			g.settle()
+			if !slices.Equal(ended, []bool{false}) || g.record() != "c1" {
+				t.Errorf("told of the end: %v, the record names %s; want the failure alone, and c1", ended, g.record())
 			}
 		})
 	}

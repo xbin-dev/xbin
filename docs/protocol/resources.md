@@ -208,7 +208,11 @@ PUT    /bus/subscriptions                reader on the bus resource (the
                                          deployment); while that deployment
                                          isn't the primary and its deliveries
                                          are off the subscription is dormant:
-                                         200 {ok, dormant:true}.
+                                         200 {ok, dormant:true}. The same
+                                         answer to a pinned version that is
+                                         starting, on a bus only it declares:
+                                         stored, and listed, once it runs;
+                                         forgotten if its start fails.
                                          ?deployment=<name> (admin) subscribes
                                          that deployment (echoed); a tile
                                          credential naming another deployment
@@ -255,7 +259,12 @@ PUT    /cron/jobs                        writer on the cron resource.
                                          its own jobs); while that deployment
                                          isn't the primary and its deliveries
                                          are off the job is dormant: 200 {ok,
-                                         dormant:true}. ?deployment=<name>
+                                         dormant:true}. The same answer to a
+                                         pinned version that is starting, on a
+                                         cron resource only it declares:
+                                         stored, and listed, once it runs;
+                                         forgotten if its start fails.
+                                         ?deployment=<name>
                                          (admin) schedules for that deployment
                                          (echoed); a tile credential naming
                                          another deployment → 403

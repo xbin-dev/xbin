@@ -198,9 +198,20 @@ finds the same files. Two changes are not the same:
   (its own scope's blob is reachable with its credential).
 - **`blob` → `filesystem` or `sqlite` works**: the backend gets the files
   the API wrote. From then on the volume is a backend's, and declaring it a
-  blob again is refused as above. On a pinned deployment "then" is when the
-  new version starts: the version still running gets 409 for that blob from
-  that moment, also if the new one fails. Take a new name where that matters.
+  blob again is refused as above.
+
+While the backend of a pinned deployment runs (live reload paused, or a version
+deployed), a new version that changes a type as below isn't started, and the
+deploy fails with the reason. The running version would lose that data from the
+moment the new one starts, also if the new one then failed:
+
+- `blob` → `filesystem` or `sqlite`;
+- in a tile that runs containers (`cap:containers`), `filesystem` → `sqlite`
+  or `blob`, and `sqlite` or `blob` → `filesystem`: a container store is
+  mounted in a way of its own.
+
+Declare the resource under a **new name** and copy what the new version needs
+into it. Every other change of type starts.
 
 xbind records what each volume was mounted and handed to a backend as —
 before any backend gets a bind on it — in its own state
@@ -415,8 +426,9 @@ own, so testing against it never touches what everyone else sees.
   code's `scope.json` declares: a pinned deployment's checkpoint, the live
   reload target's work tree. A checkpoint that is about to run gets its
   resources before it starts
-  ([tile-deployments.md](/docs/tile-deployments.md#what-a-pinned-deployment-runs)). A resource the primary's code doesn't declare
-  exists only in the deployments that do. Beyond `main`, a deployment's data
+  ([tile-deployments.md](/docs/tile-deployments.md#what-a-pinned-deployment-runs)).
+  A resource the primary's code doesn't declare exists only in the deployments
+  that do. Beyond `main`, a deployment's data
   holds at most 64 resources, and its volumes mount on first use (a start, a
   blob request).
 - **Other scopes read-only.** Other scopes' data, and the workspace's, are

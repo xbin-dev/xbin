@@ -15,7 +15,9 @@ package broker
 //     Principal.CodeRoot, the tree its token was registered with.
 //
 // Everybody else, the running version among them, is answered as before, and
-// a start that fails leaves nothing but empty resources nobody declares. The
+// a start that fails leaves nothing but empty resources nobody declares: what
+// it registered on them is forgotten (startregs.go), and a version that would
+// take a volume from the running one isn't started (takesVolume). The
 // rules are a save's: the names registry.ReadCheckpoint allows, the scope's
 // data key, only the tile's own scope, and only with the resource in `uses`.
 // Another scope's resource, or the workspace's, still waits for its grant.
@@ -24,8 +26,10 @@ import (
 	"cmp"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/registry"
@@ -34,16 +38,21 @@ import (
 
 // PrepareStart is the runner's Prepare hook: it makes ready the resources
 // that checkpoint view v of deployment dep declares and uses, or answers why v
-// can't start. For a view of the work tree the save did that.
-func (b *Broker) PrepareStart(v *registry.Component, dep string) error {
+// can't start. For a view of the work tree the save did that. ended is told
+// how the start ended (startregs.go).
+func (b *Broker) PrepareStart(v *registry.Component, dep string) (ended func(runs bool), err error) {
+	nothing := func(bool) {}
 	if v.CodeRoot == "" {
-		return nil
+		return nothing, nil
 	}
 	dep = cmp.Or(dep, util.MainDeployment)
 	if v.Scope != "" && v.Scope == v.Path {
 		set, err := b.declaredTo(v.Path, v.CodeRoot, v.Scope, dep)
 		if err != nil {
 			slog.Warn("resources: not provisioned", "tile", v.Path, "deployment", dep, "err", err)
+		}
+		if why := b.takesVolume(v.Scope, dep, set); why != "" { // before anything mounts
+			return nothing, fmt.Errorf("component %s %s", v.Path, why)
 		}
 		if dep == util.MainDeployment { // beyond main a volume is made by its first use, below
 			b.provisionMain(v.Scope, set)
@@ -55,9 +64,45 @@ func (b *Broker) PrepareStart(v *registry.Component, dep string) error {
 		}
 	}
 	if why := b.holdReasonOf(v, dep, "", nil); why != "" {
-		return fmt.Errorf("component %s %s", v.Path, why)
+		return nothing, fmt.Errorf("component %s %s", v.Path, why)
 	}
-	return nil
+	return b.starting.begin(v.Path, dep, v.CodeRoot), nil
+}
+
+// takesVolume is why a version that declares next in scope can't be made
+// ready beside the code deployment dep runs ("" when it can): a volume
+// changes its type in a way that takes it from that code for good, whether
+// the start succeeds or not.
+//   - A blob that becomes a directory: the blob API serves no volume a
+//     backend has had (volumetype.go). One it no longer serves is lost
+//     already, and may.
+//   - A filesystem that becomes anything else, or the reverse, in a scope
+//     that hosts containers: it is mounted in the other mode, and the view
+//     the running code has bound is taken down for that.
+func (b *Broker) takesVolume(scope, dep string, next map[string]registry.Resource) string {
+	runs, _ := b.declaredIn(scope, dep)
+	for _, name := range slices.Sorted(maps.Keys(next)) {
+		was, now := runs[name].Type, next[name].Type
+		if was == now || !fileBackedType(was) || !fileBackedType(now) {
+			continue
+		}
+		rt := resTarget{Scope: scope, Name: name}
+		k, err := b.resKeys(rt, dep)
+		if err != nil {
+			continue // a refused name: never mounted
+		}
+		why := ""
+		switch {
+		case was == "blob" && !backendBound(b.volumeType(k)):
+			why = "the blob API serves no volume a backend has had"
+		case b.resSingleTenant(scope, was) != b.resSingleTenant(scope, now):
+			why = "a tile that runs containers has its filesystems mounted in a way of their own"
+		default:
+			continue
+		}
+		return fmt.Sprintf("can't start this version: it declares %s as %s, the version that runs has it as %s and would lose it, because %s. Declare it under a new name", rt, now, was, why)
+	}
+	return ""
 }
 
 // provisionMain makes what isn't a volume of scope's resources in main's
@@ -149,6 +194,31 @@ func (b *Broker) ownUse(tile, codeRoot string, rt resTarget) (string, bool) {
 	return usedRole(rt.String(), uses...)
 }
 
+// usedBy is what deployment dep of c uses: the tile's uses, and those of the
+// checkpoint dep runs, which a save doesn't take from it. A view's are its
+// own already.
+func (b *Broker) usedBy(c *registry.Component, dep string) []registry.Use {
+	uses := c.Manifest.Uses
+	if c.CodeRoot != "" {
+		return uses
+	}
+	code := c.CodeUses
+	if !b.isPrimary(c.Path, dep) {
+		code = nil
+		if root := b.regCode(auth.Principal{}, c.Path, dep); root != "" {
+			if f, err := checkpointDeclared(root); err == nil {
+				code = f.uses
+			}
+		}
+	}
+	for _, u := range code {
+		if !slices.ContainsFunc(uses, func(w registry.Use) bool { return w.Target == u.Target }) {
+			uses = append(slices.Clip(uses), u)
+		}
+	}
+	return uses
+}
+
 // usedRole is the highest role lists declare on target.
 func usedRole(target string, lists ...[]registry.Use) (role string, ok bool) {
 	for _, uses := range lists {
@@ -172,10 +242,10 @@ func (b *Broker) versionRole(tile, codeRoot string, rt resTarget) (string, bool)
 // ---- registering on a resource (cron jobs, bus subscriptions) ----
 
 // regCode is the code that decides what deployment dep of tile may register
-// on: the calling backend's own, else the checkpoint a deployment beside the
-// primary runs; "" is the registry's.
+// on: the calling backend's own while it starts, else the checkpoint a
+// deployment beside the primary runs; "" is the registry's.
 func (b *Broker) regCode(p auth.Principal, tile, dep string) string {
-	if p.Component == tile && p.CodeRoot != "" {
+	if b.starting.is(p, tile, dep) {
 		return p.CodeRoot
 	}
 	c, ok := b.Reg.Component(tile)

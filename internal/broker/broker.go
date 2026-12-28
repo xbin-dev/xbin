@@ -287,11 +287,12 @@ type Broker struct {
 	// false, vault writes without a barrier are refused rather than written
 	// in the clear.
 	AllowInsecureVault bool
-	DeploymentHooks                 // installed by the deployments plane; nil-safe (deployhooks.go)
-	ImportHooks                     // imported tiles: the plane, the source, the update checker (imports.go)
-	dials              dialGate     // the dials people make xbind do: counted, and bounded (dialgate.go)
-	importAlerts       importAlerts // imported tiles' alerts for their managers (importnotify.go)
-	DeploymentAnswers               // the same, for deployments beyond main (deploydata.go)
+	DeploymentHooks                     // installed by the deployments plane; nil-safe (deployhooks.go)
+	ImportHooks                         // imported tiles: the plane, the source, the update checker (imports.go)
+	dials              dialGate         // the dials people make xbind do: counted, and bounded (dialgate.go)
+	importAlerts       importAlerts     // imported tiles' alerts for their managers (importnotify.go)
+	DeploymentAnswers                   // the same, for deployments beyond main (deploydata.go)
+	starting           startingVersions // the versions deploys are starting (startregs.go)
 }
 
 // Close releases what a boot holds open for the daemon's lifetime — the KV

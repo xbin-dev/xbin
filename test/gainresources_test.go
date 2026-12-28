@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -21,7 +22,7 @@ import (
 type startProbe struct {
 	Marker string
 	Res    map[string]string // name → type, each in scope.json and in uses
-	Die    bool              // it exits at once, using nothing
+	Die    bool              // it exits once it has used them, never listening
 }
 
 // files are the probe's files, by their path in the tile.
@@ -57,8 +58,6 @@ from socketserver import UnixStreamServer
 
 START = json.load(open("start.json"))
 MARKER = START["marker"]
-if START["die"]:
-    sys.exit("this version dies at its start")
 
 class Gateway(http.client.HTTPConnection):
     def connect(self):
@@ -101,8 +100,13 @@ def use(name, typ):
         call("POST", "/api/xbin/bus/publish", json.dumps({"resource": v, "topic": "up", "data": MARKER}))
     return [MARKER]
 
-HAS = {name: use(name, typ) for name, typ in sorted((START["res"] or {}).items())}
+def use_all():
+    return {name: use(name, typ) for name, typ in sorted((START["res"] or {}).items())}
+
+HAS = use_all()
 SEEN = []
+if START["die"]:
+    sys.exit("this version dies at its start")
 
 class Handler(BaseHTTPRequestHandler):
     def answer(self, code, body):
@@ -124,6 +128,11 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         if self.path == "/publish":
             return self.answer(*ask("POST", "/api/xbin/bus/publish", body))
+        if self.path == "/again":
+            try:
+                return self.answer(200, json.dumps(use_all()).encode())
+            except (Exception, SystemExit) as e:
+                return self.answer(500, repr(e).encode())
         SEEN.append(self.path)
         self.answer(200, b"{}")
 
@@ -158,6 +167,60 @@ func (a dlAPI) wantHas(t *testing.T, ref, name string, versions ...string) {
 	if got := a.probeHas(t, ref)[name]; !slices.Equal(got, versions) {
 		t.Errorf("%s's %s holds the marks of %v, want %v", ref, name, got, versions)
 	}
+}
+
+// wantUsable fails unless ref's backend, as it runs, can still use each of
+// its resources.
+func (a dlAPI) wantUsable(t *testing.T, ref string) {
+	t.Helper()
+	if code, body := a.api("POST", ref, "/again", ""); code != 200 {
+		t.Errorf("%s uses its resources once more: %d %s", ref, code, body)
+	}
+}
+
+// wantRegs fails unless the cron jobs and bus subscriptions of tile's main
+// are those named.
+func (a dlAPI) wantRegs(t *testing.T, tile string, names ...string) {
+	t.Helper()
+	got := []string{}
+	for _, route := range []string{"cron/jobs", "bus/subscriptions"} {
+		code, body := a.do("GET", "/api/xbin/"+route, "")
+		var out struct {
+			Jobs, Subscriptions []struct{ Name, Component string }
+		}
+		if code != 200 || json.Unmarshal([]byte(body), &out) != nil {
+			t.Fatalf("GET %s: %d %s", route, code, body)
+		}
+		for _, r := range append(out.Jobs, out.Subscriptions...) {
+			if r.Component == tile {
+				got = append(got, r.Name)
+			}
+		}
+	}
+	if !slices.Equal(got, names) {
+		t.Errorf("%s's jobs and subscriptions: %v, want %v", tile, got, names)
+	}
+}
+
+// refuses fails unless a deploy of what is saved at tile, which declares
+// resource name with a type the running version can't share, ends with that
+// reason, and tile's version runs on as the process it was, also after a
+// restart, with everything it uses.
+func (a dlAPI) refuses(t *testing.T, tile, name, marker string) {
+	t.Helper()
+	pid := backendPID(t, a, tile)
+	if _, e := a.op(t, "live-reload/now", tile); e.Result != "failed" || !strings.Contains(e.Error, "res:"+tile+"/"+name) || !strings.Contains(e.Error, "a new name") {
+		t.Errorf("a version that would take %s from the running one: %+v", name, e)
+	}
+	if now := backendPID(t, a, tile); now != pid || pid == 0 {
+		t.Errorf("%s's process went from %d to %d", tile, pid, now)
+	}
+	a.wantUsable(t, tile)
+	if _, e := a.op(t, "deploy", tile, "restart", true); e.Result != "ok" {
+		t.Errorf("restarting %s after the refused deploy: %+v", marker, e)
+	}
+	a.waitAPI(t, tile, "/v", marker, 20*time.Second)
+	a.wantUsable(t, tile)
 }
 
 // wantDelivery publishes on ref's own bus "abus" and waits until the
@@ -205,8 +268,8 @@ func ship(t *testing.T, d *isoDaemon, tile string, p startProbe, route string, k
 // covers D440 D127n — a pinned main gains resources: a version that declares
 // one more resource of each type, and uses it before it listens, starts at
 // every way new code reaches a pinned main or a pinned deployment beside it.
-// A version that dies leaves the running one as it is, and what was made for
-// it empty.
+// A version that dies leaves the running one as it is, and one that would take
+// something from the running one isn't started.
 func TestPinnedTileGainsResources(t *testing.T) {
 	t.Parallel()
 	if !gocryptfsAvailable() {
@@ -269,7 +332,8 @@ func TestPinnedTileGainsResources(t *testing.T) {
 		db := map[string]string{"db": "sqlite"}
 		a := pausedProbe(t, d, tile, startProbe{Marker: "m1", Res: db})
 		before, rows := backendPID(t, a, tile), a.probeHas(t, tile)["db"]
-		more := map[string]string{"db": "sqlite", "extra": "sqlite", "files": "filesystem"}
+		more := allKinds()
+		more["db"] = "sqlite"
 		startProbe{Marker: "m2", Res: more, Die: true}.write(t, d.WS, tile)
 		if _, e := a.op(t, "live-reload/now", tile); e.Result != "failed" || strings.Contains(e.Error, "XBIN_RES") {
 			t.Fatalf("a version that dies at its start: %+v", e)
@@ -280,22 +344,54 @@ func TestPinnedTileGainsResources(t *testing.T) {
 		if pid := backendPID(t, a, tile); pid != before || pid == 0 {
 			t.Errorf("main's process went from %d to %d: the running version was started again", before, pid)
 		}
+		a.wantUsable(t, tile)
+		a.wantRegs(t, tile) // what the dead version registered is gone with it
 		ship(t, d, tile, startProbe{Marker: "m3", Res: more}, "live-reload/now")
-		a.wantHas(t, tile, "extra", "m3")
-		a.wantHas(t, tile, "files", "m3")
-		a.wantHas(t, tile, "db", append(rows, "m3")...)
+		a.wantHas(t, tile, "asqlite", "m2", "m3") // made for m2, and kept
+		a.wantHas(t, tile, "db", append(rows, "m2", "m1", "m3")...)
+		a.wantRegs(t, tile, "acron", "abus")
+		a.wantDelivery(t, tile, tile)
 	})
 
 	t.Run("a changed type", func(t *testing.T) {
 		t.Parallel()
 		const tile = "apps/gain-type"
-		a := pausedProbe(t, d, tile, startProbe{Marker: "m1", Res: map[string]string{"data": "kv", "store": "sqlite", "pics": "blob"}})
-		ship(t, d, tile, startProbe{Marker: "m2", Res: map[string]string{"data": "sqlite", "store": "kv", "pics": "filesystem"}}, "live-reload/now")
+		a := pausedProbe(t, d, tile, startProbe{Marker: "m1", Res: map[string]string{"data": "kv", "store": "sqlite"}})
+		ship(t, d, tile, startProbe{Marker: "m2", Res: map[string]string{"data": "sqlite", "store": "kv"}}, "live-reload/now")
 		a.wantHas(t, tile, "data", "m2")
 		a.wantHas(t, tile, "store", "m2")
-		if has := a.probeHas(t, tile)["pics"]; !slices.Contains(has, "m1") || !slices.Contains(has, "m2") {
-			t.Errorf("the blob that became a directory holds %v, want both versions' files", has)
+	})
+
+	t.Run("a blob that becomes a directory", func(t *testing.T) {
+		t.Parallel()
+		const tile = "apps/gain-blob"
+		a := pausedProbe(t, d, tile, startProbe{Marker: "m1", Res: map[string]string{"pics": "blob"}})
+		startProbe{Marker: "m2", Res: map[string]string{"pics": "filesystem"}, Die: true}.write(t, d.WS, tile)
+		a.refuses(t, tile, "pics", "m1")
+		ship(t, d, tile, startProbe{Marker: "m3", Res: map[string]string{"pics": "blob", "shots": "filesystem"}}, "live-reload/now")
+		a.wantHas(t, tile, "pics", "m1", "m3")
+		a.wantHas(t, tile, "shots", "m3")
+	})
+
+	t.Run("a container store that becomes a database", func(t *testing.T) {
+		t.Parallel()
+		if conf, _ := os.ReadFile("/etc/fuse.conf"); !slices.Contains(strings.Split(string(conf), "\n"), "user_allow_other") {
+			t.Skip("/etc/fuse.conf has no user_allow_other line: a container store can't be mounted")
 		}
+		const tile = "apps/gain-store"
+		a := d.dl()
+		startProbe{Marker: "m1", Res: map[string]string{"store": "filesystem"}}.write(t, d.WS, tile)
+		a.waitAPI(t, tile, "/v", "m1", time.Minute)
+		if code, b := a.do("POST", "/api/xbin/grants", `{"from":"`+tile+`","target":"cap:containers","role":"writer"}`); code != 200 {
+			t.Fatalf("granting cap:containers: %d %s", code, b)
+		}
+		if _, e := a.op(t, "live-reload/pause", tile); e.Result != "ok" {
+			t.Fatalf("pausing: %+v", e)
+		}
+		a.waitAPI(t, tile, "/v", "m1", 20*time.Second)
+		a.wantUsable(t, tile)
+		startProbe{Marker: "m2", Res: map[string]string{"store": "sqlite"}, Die: true}.write(t, d.WS, tile)
+		a.refuses(t, tile, "store", "m1")
 	})
 
 	t.Run("a removed one, and back", func(t *testing.T) {
@@ -418,6 +514,72 @@ func TestPinnedTileGainsResourceSealed(t *testing.T) {
 	}
 	a.waitAPI(t, tile, "/v", "m2", 20*time.Second)
 	a.wantHas(t, tile, "db", "m2")
+}
+
+// covers D440 — the vault sealed: a paused tile whose database a save renamed,
+// and a deployment with a database only its own code has, are stopped by the
+// seal, held with that reason, and back by themselves once it is unsealed;
+// the same after xbind starts sealed, asked before the unseal.
+func TestPinnedTileHeldByWhatItsCodeUses(t *testing.T) {
+	t.Parallel()
+	if !gocryptfsAvailable() {
+		t.Skip("no gocryptfs: the file-backed resources can't be made")
+	}
+	d := startIsolatedDaemon(t, isoOpts{Env: []string{"XBIN_VAULT_PASSPHRASE=itest-gain"}})
+	releaseMountsAtEnd(t, d)
+	const renamed, beside = "apps/hold-renamed", "apps/hold-dev"
+	a := pausedProbe(t, d, renamed, startProbe{Marker: "m1", Res: map[string]string{"db": "sqlite"}})
+	startProbe{Marker: "m2", Res: map[string]string{"store": "sqlite"}}.write(t, d.WS, renamed)
+
+	pausedProbe(t, d, beside, startProbe{Marker: "m1", Res: map[string]string{}})
+	if _, e := a.op(t, "add", beside, "deployment", "dev"); e.Result != "ok" {
+		t.Fatalf("adding dev: %+v", e)
+	}
+	startProbe{Marker: "m2", Res: map[string]string{"extra": "sqlite"}}.write(t, d.WS, beside)
+	if _, e := a.op(t, "deploy", beside, "deployment", "dev"); e.Result != "ok" {
+		t.Fatalf("a deploy of m2 onto dev: %+v\n%s", e, d.logTails())
+	}
+	startProbe{Marker: "m3", Res: map[string]string{}}.write(t, d.WS, beside) // the work tree went on without it
+	for _, tile := range []string{renamed, beside} {
+		if !waitFor(func() bool { s := a.state(t, tile); return s.WorkTree != nil && s.WorkTree.Changed > 0 }, 15*time.Second) {
+			t.Fatalf("%s: the work tree's change was never seen", tile)
+		}
+	}
+
+	refs := map[string]string{renamed: "m1", beside + "+dev": "m2"}
+	held := func(when string) {
+		t.Helper()
+		for ref, why := range map[string]string{renamed: "and the vault is sealed", beside + "+dev": "is not enabled"} {
+			if code, b := a.api("GET", ref, "/v", ""); code != 502 || !strings.Contains(b, why) {
+				t.Errorf("%s, %s answers %d %s, want it held", when, ref, code, b)
+			}
+		}
+	}
+	unseal := func() {
+		t.Helper()
+		if code, b := a.do("POST", "/api/xbin/vault-unseal", `{"passphrase":"itest-gain"}`); code != 200 {
+			t.Fatalf("unsealing: %d %s", code, b)
+		}
+		for ref, marker := range refs {
+			a.waitAPI(t, ref, "/v", marker, 20*time.Second)
+			a.wantUsable(t, ref)
+		}
+	}
+	for ref, marker := range refs {
+		a.waitAPI(t, ref, "/v", marker, 20*time.Second)
+	}
+	if code, b := a.do("POST", "/api/xbin/vault-seal", ""); code != 200 {
+		t.Fatalf("sealing: %d %s", code, b)
+	}
+	held("sealed")
+	unseal()
+
+	d.stop(t)
+	d.opts.Env = []string{"XBIN_VAULT_PASSPHRASE="}
+	d.start(t)
+	a = d.dl()
+	held("started sealed")
+	unseal()
 }
 
 // covers D440 D288 — an imported tile's update that brings its first

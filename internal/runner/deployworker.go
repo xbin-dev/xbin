@@ -338,10 +338,13 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 		return r.deployFailed(c, s, p, err, rep)
 	}
 	rep.step(PhaseStart)
-	if err := r.prepare(g.view, dep); err != nil {
+	ended, err := r.prepare(g.view, dep)
+	if err != nil {
 		g.release()
 		return r.deployFailed(c, s, p, err, rep)
 	}
+	runs := false
+	defer func() { ended(runs) }()
 
 	s.mu.Lock()
 	s.gen++
@@ -394,6 +397,7 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 		g.release()
 		return r.deployFailed(c, s, p, err, rep)
 	}
+	runs = true
 	s.mu.Lock()
 	s.lastErr, s.crashes = nil, nil
 	s.mu.Unlock()

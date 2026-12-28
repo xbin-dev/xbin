@@ -631,12 +631,18 @@ func (b *Broker) apiBusSubsPut(w http.ResponseWriter, r *http.Request) {
 	if s.Role == "" {
 		s.Role = "writer"
 	}
-	if err := b.bus.put(s); err != nil {
-		server.WriteError(w, http.StatusConflict, err.Error(), docs)
+	waits, err := b.register(p, s.Component, dep, rt, "bus", s.Name, func() error {
+		if err := b.bus.put(s); err != nil {
+			return statusErr{http.StatusConflict, err.Error()}
+		}
+		b.bus.persist()
+		return nil
+	})
+	if err != nil {
+		writeRegErr(w, err)
 		return
 	}
-	b.bus.persist()
-	writeRegOK(w, r, !b.firing(s.Component, dep))
+	writeRegOK(w, r, waits || !b.firing(s.Component, dep))
 }
 
 func (b *Broker) apiBusSubsDelete(w http.ResponseWriter, r *http.Request) {
@@ -660,6 +666,10 @@ func (b *Broker) apiBusSubsDelete(w http.ResponseWriter, r *http.Request) {
 	dep, code, err := b.regDeployment(r, p, comp)
 	if err != nil {
 		server.WriteError(w, code, err.Error(), "/docs/resources.md")
+		return
+	}
+	if b.starting.forget(p, comp, dep, "bus", r.PathValue("name")) {
+		writeRegOK(w, r, false)
 		return
 	}
 	if dep != util.MainDeployment {

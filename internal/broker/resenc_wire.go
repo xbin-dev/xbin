@@ -210,7 +210,7 @@ func (b *Broker) holdReasonOf(c *registry.Component, dep, pkey string, who *nsPa
 		return "is held: a data operation on its deployment's data namespace is under way or didn't finish"
 	}
 	sealedVault := b.barrier != nil && b.barrier.Initialized() && b.barrier.Sealed()
-	for _, u := range c.Manifest.Uses {
+	for _, u := range b.usedBy(c, dep) {
 		rt, res, ok := b.envTarget(c, dep, u.Target)
 		if !ok {
 			continue
@@ -331,7 +331,7 @@ func (b *Broker) SealResources() error {
 // componentUsesFileRes reports whether deployment dep of c addresses a
 // file-backed resource.
 func (b *Broker) componentUsesFileRes(c *registry.Component, dep string) bool {
-	for _, u := range c.Manifest.Uses {
+	for _, u := range b.usedBy(c, dep) {
 		if _, res, ok := b.envTarget(c, dep, u.Target); ok && fileBackedType(res.Type) {
 			return true
 		}

@@ -2,13 +2,18 @@ package broker
 
 import (
 	"io/fs"
+	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/users"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -65,7 +70,8 @@ func TestStartingVersionHasWhatItDeclares(t *testing.T) {
 		"notes":{"type":"kv"},"shots":{"type":"blob"},"jobs":{"type":"cron"},"news":{"type":"bus"}`,
 		[]string{"events", "db", "extra", "dir", "notes", "shots", "jobs", "news"})
 	v, p := starting(t, b, fxCalendar, "", next)
-	if err := b.PrepareStart(v, util.MainDeployment); err != nil {
+	ended, err := b.PrepareStart(v, util.MainDeployment)
+	if err != nil {
 		t.Fatalf("PrepareStart: %v", err)
 	}
 	mount := func(name string) string {
@@ -98,9 +104,14 @@ func TestStartingVersionHasWhatItDeclares(t *testing.T) {
 		t.Errorf("the starting version writes its new blob: %d %s", rec.Code, rec.Body)
 	}
 	job := map[string]any{"name": "tick", "resource": "res:apps/calendar/jobs", "schedule": "@every 1h", "path": "/t"}
-	mustCode(t, regCall(t, b.apiCronPut, p, "PUT", "/cron/jobs", "", job), 200, "the starting version's job")
 	sub := map[string]any{"name": "on", "resource": "res:apps/calendar/news", "path": "/on"}
-	mustCode(t, regCall(t, b.apiBusSubsPut, p, "PUT", "/bus/subscriptions", "", sub), 200, "the starting version's subscription")
+	for what, rec := range map[string]*httptest.ResponseRecorder{
+		"job": regCall(t, b.apiCronPut, p, "PUT", "/cron/jobs", "", job), "subscription": regCall(t, b.apiBusSubsPut, p, "PUT", "/bus/subscriptions", "", sub),
+	} {
+		if out := mustCode(t, rec, 200, "the starting version's "+what); out["dormant"] != true {
+			t.Errorf("the starting version's %s answers %v, want dormant: it counts once the version runs", what, out)
+		}
+	}
 	mustCode(t, regCall(t, b.apiBusPublish, p, "POST", "/bus/publish", "", map[string]any{"resource": "res:apps/calendar/news", "topic": "t"}), 200, "its publish")
 
 	// whoever isn't that version sees what runs
@@ -117,6 +128,23 @@ func TestStartingVersionHasWhatItDeclares(t *testing.T) {
 	if res, _ := b.declaredIn(fxCalendar, util.MainDeployment); len(res) != 2 {
 		t.Errorf("the registry declares %v, want the running version's two", res)
 	}
+	if got := mainRegs(b, fxCalendar); len(got) != 0 {
+		t.Errorf("registered while the version starts: %v", got)
+	}
+	f.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: next})
+	ended(true)
+	if got := mainRegs(b, fxCalendar); !slices.Equal(got, []string{"cron tick /t", "bus on /on"}) {
+		t.Errorf("registered once it runs: %v, want its job and its subscription", got)
+	}
+}
+
+// mainRegs lists main's cron jobs and bus subscriptions of tile, by type,
+// name and path.
+func mainRegs(b *Broker, tile string) (out []string) {
+	for _, r := range b.DeploymentRegistrations(tile, util.MainDeployment) {
+		out = append(out, r.Kind+" "+r.Name+" "+r.Path)
+	}
+	return out
 }
 
 // covers D440 — what a starting version gets is what a save would give it: a
@@ -139,7 +167,7 @@ func TestStartingVersionGetsNoMoreThanASave(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, p := starting(t, b, fxCalendar, "", next)
-	if err := b.PrepareStart(v, util.MainDeployment); err != nil {
+	if _, err := b.PrepareStart(v, util.MainDeployment); err != nil {
 		t.Fatal(err)
 	}
 	env := nsEnv(b.EnvFor(v))
@@ -172,7 +200,7 @@ func TestStartingVersionChangedType(t *testing.T) {
 	old, oldP := starting(t, b, fxCalendar, "", a)
 	next := version(t, fxCalendar, `"data":{"type":"filesystem"},"store":{"type":"kv"}`, []string{"data", "store"})
 	v, p := starting(t, b, fxCalendar, "", next)
-	if err := b.PrepareStart(v, util.MainDeployment); err != nil {
+	if _, err := b.PrepareStart(v, util.MainDeployment); err != nil {
 		t.Fatal(err)
 	}
 	env := nsEnv(b.EnvFor(v))
@@ -207,12 +235,12 @@ func TestStartingVersionSealed(t *testing.T) {
 	for _, dep := range []string{util.MainDeployment, "dev"} {
 		view := map[bool]string{true: "", false: dep}[dep == util.MainDeployment]
 		v, _ := starting(t, b, fxCalendar, view, next)
-		err := b.PrepareStart(v, dep)
+		_, err := b.PrepareStart(v, dep)
 		if err == nil || !strings.Contains(err.Error(), "res:apps/calendar/vaulted") || !strings.Contains(err.Error(), "the vault is sealed") {
 			t.Errorf("%s with a database, sealed: %v", dep, err)
 		}
 		v, _ = starting(t, b, fxCalendar, view, idle)
-		if err := b.PrepareStart(v, dep); err != nil {
+		if _, err := b.PrepareStart(v, dep); err != nil {
 			t.Errorf("%s with a database it doesn't use, sealed: %v", dep, err)
 		}
 	}
@@ -229,7 +257,8 @@ func TestStartingVersionBesideThePrimary(t *testing.T) {
 	next := version(t, fxCalendar, `"events":{"type":"kv"},"extra":{"type":"sqlite"},"notes":{"type":"kv"},"jobs":{"type":"cron"},"news":{"type":"bus"}`,
 		[]string{"events", "extra", "notes", "jobs", "news"})
 	v, p := starting(t, b, fxCalendar, "dev", next)
-	if err := b.PrepareStart(v, "dev"); err != nil {
+	ended, err := b.PrepareStart(v, "dev")
+	if err != nil {
 		t.Fatal(err)
 	}
 	env, remap := b.DeploymentEnv(v, "dev")
@@ -242,8 +271,6 @@ func TestStartingVersionBesideThePrimary(t *testing.T) {
 		t.Errorf("dev's new kv: %d %s", c, body)
 	}
 
-	// dev runs it now: what only its code declares is dev's to register on,
-	// also with the credential of its terminal
 	files := map[string][]byte{}
 	b.ReadDeploymentFile = func(tile, dep, file string) ([]byte, error) {
 		if data, ok := files[dep+"/"+file]; ok {
@@ -253,10 +280,22 @@ func TestStartingVersionBesideThePrimary(t *testing.T) {
 	}
 	b.WriteDeploymentFile = func(tile, dep, file string, data []byte) error { files[dep+"/"+file] = data; return nil }
 	b.RegistrationsActive = func(tile, dep string) (bool, bool) { return true, dep == util.MainDeployment }
-	f.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: a, "dev": next})
-	term := auth.Principal{Component: fxCalendar, Via: "terminal", Deployment: "dev"}
 	job := map[string]any{"name": "tick", "resource": "res:apps/calendar/jobs", "schedule": "@every 1h", "path": "/t"}
 	sub := map[string]any{"name": "on", "resource": "res:apps/calendar/news", "path": "/on"}
+	mustCode(t, regCall(t, b.apiCronPut, p, "PUT", "/cron/jobs", "", job), 200, "the job of dev's starting version")
+	mustCode(t, regCall(t, b.apiBusSubsPut, p, "PUT", "/bus/subscriptions", "", sub), 200, "its subscription")
+	if len(files) != 0 {
+		t.Errorf("dev has %v while the version starts", files)
+	}
+	f.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: a, "dev": next})
+	ended(true)
+	if regs := b.DeploymentRegistrations(fxCalendar, "dev"); len(regs) != 2 {
+		t.Errorf("dev's registrations once it runs: %v, want both", regs)
+	}
+
+	// dev runs it now: what only its code declares is dev's to register on,
+	// also with the credential of its terminal
+	term := auth.Principal{Component: fxCalendar, Via: "terminal", Deployment: "dev"}
 	for who, q := range map[string]auth.Principal{"dev's backend": p, "dev's terminal": term} {
 		mustCode(t, regCall(t, b.apiCronPut, q, "PUT", "/cron/jobs", "", job), 200, who+"'s job")
 		mustCode(t, regCall(t, b.apiBusSubsPut, q, "PUT", "/bus/subscriptions", "", sub), 200, who+"'s subscription")
@@ -308,5 +347,246 @@ func TestSaveStripsNothingFromAPinnedMain(t *testing.T) {
 	f.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: ""})
 	if c, _ := nsKV(t, b, "PUT", calMain, "res:apps/calendar/keys/k", "v"); c != 403 && c != 404 {
 		t.Errorf("following the work tree, which uses keys as reader: a write answers %d", c)
+	}
+}
+
+// covers D440 — a version that fails at its start leaves no job and no
+// subscription behind on a resource only it declares, not even in the place
+// of the running version's of the same name, and what it still sends then is
+// refused; one that runs has its latest word.
+func TestFailedStartLeavesNoRegistration(t *testing.T) {
+	b, f := newNSBroker(t)
+	nsFakeVolumes(t, b)
+	a := version(t, fxCalendar, `"old":{"type":"cron"},"both":{"type":"cron"},"was":{"type":"bus"}`, []string{"old", "both", "was"})
+	next := version(t, fxCalendar, `"new":{"type":"cron"},"both":{"type":"cron"},"is":{"type":"bus"}`, []string{"new", "both", "is"})
+	f.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: a})
+	cron := func(p auth.Principal, res, name, path, schedule string) *httptest.ResponseRecorder {
+		return regCall(t, b.apiCronPut, p, "PUT", "/cron/jobs", "", map[string]any{"name": name, "resource": "res:apps/calendar/" + res, "schedule": schedule, "path": path})
+	}
+	bus := func(p auth.Principal, res, name, path string) *httptest.ResponseRecorder {
+		return regCall(t, b.apiBusSubsPut, p, "PUT", "/bus/subscriptions", "", map[string]any{"name": name, "resource": "res:apps/calendar/" + res, "path": path})
+	}
+	want := func(when string, regs ...string) {
+		t.Helper()
+		if got := mainRegs(b, fxCalendar); !slices.Equal(got, regs) {
+			t.Errorf("%s: %q, want %q", when, got, regs)
+		}
+	}
+	_, runs := starting(t, b, fxCalendar, "", a)
+	mustCode(t, cron(runs, "old", "tick", "/a", "@every 1h"), 200, "the running version's job")
+	mustCode(t, bus(runs, "was", "on", "/a"), 200, "its subscription")
+
+	v, p := starting(t, b, fxCalendar, "", next)
+	ended, err := b.PrepareStart(v, util.MainDeployment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustCode(t, cron(p, "new", "tick", "/b", "@every 1h"), 200, "the starting version's job of the same name")
+	mustCode(t, bus(p, "is", "on", "/b"), 200, "its subscription of the same name")
+	mustCode(t, cron(p, "new", "bad", "/b", "now and then"), 400, "a bad schedule")
+	want("while it starts", "cron tick /a", "bus on /a")
+	ended(false)
+	want("after the failed start", "cron tick /a", "bus on /a")
+	mustCode(t, cron(p, "new", "tick", "/b", "@every 1h"), 404, "a job it sends after its start failed")
+	mustCode(t, bus(p, "is", "on", "/b"), 404, "a subscription it sends then")
+	want("after that", "cron tick /a", "bus on /a")
+	rt := resTarget{Scope: fxCalendar, Name: "new"} // one that was let in just before the end, and stores just after
+	if _, err := b.register(p, fxCalendar, util.MainDeployment, rt, "cron", "tick", func() error { t.Error("stored"); return nil }); err == nil {
+		t.Error("a registration that crossed the end of a failed start answers no error")
+	}
+
+	if ended, err = b.PrepareStart(v, util.MainDeployment); err != nil {
+		t.Fatal(err)
+	}
+	mustCode(t, cron(p, "new", "tick", "/b", "@every 1h"), 200, "the job again")
+	mustCode(t, cron(p, "new", "tick", "/c", "@every 1h"), 200, "the job, changed")
+	mustCode(t, cron(p, "new", "gone", "/b", "@every 1h"), 200, "a job it takes back")
+	mustCode(t, regCall(t, b.apiCronDelete, p, "DELETE", "/cron/jobs/gone", "gone", nil), 200, "taking it back")
+	mustCode(t, bus(p, "is", "on", "/b"), 200, "the subscription again")
+	mustCode(t, cron(p, "both", "sweep", "/b", "@every 1h"), 200, "a job on a resource both declare")
+	want("a resource both declare counts at once", "cron sweep /b", "cron tick /a", "bus on /a")
+	f.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: next})
+	ended(true)
+	want("once it runs", "cron sweep /b", "cron tick /c", "bus on /b")
+
+	// one that wouldn't fit is refused when it is made, not when it is stored
+	for i := range busSubsPerComp - 1 {
+		mustCode(t, bus(p, "is", "s"+strconv.Itoa(i), "/b"), 200, "filling up")
+	}
+	v, p = starting(t, b, fxCalendar, "", version(t, fxCalendar, `"more":{"type":"bus"}`, []string{"more"}))
+	if ended, err = b.PrepareStart(v, util.MainDeployment); err != nil {
+		t.Fatal(err)
+	}
+	mustCode(t, bus(p, "more", "over", "/c"), 409, "a subscription over the limit")
+	mustCode(t, bus(p, "more", "on", "/c"), 200, "one that takes another's place")
+	ended(false)
+}
+
+// covers D440 — a version isn't started when it would take a volume from the
+// running one, whether it starts or dies: a blob that becomes a directory,
+// and in a scope that hosts containers a filesystem that becomes a database,
+// or the reverse. Nothing is mounted or recorded for it. What takes nothing
+// away goes on: another change of a file type, and a blob whose volume a
+// backend has had already.
+func TestStartTakesNoVolumeFromTheRunningVersion(t *testing.T) {
+	type change struct {
+		was, now     string
+		had, refused bool // had: a backend had the blob's volume before
+	}
+	plain := []change{{"blob", "filesystem", false, true}, {"blob", "sqlite", false, true}, {"blob", "filesystem", true, false},
+		{"blob", "blob", false, false}, {"filesystem", "sqlite", false, false}, {"sqlite", "filesystem", false, false}}
+	host := []change{{"filesystem", "sqlite", false, true}, {"sqlite", "filesystem", false, true}, {"filesystem", "blob", false, true},
+		{"filesystem", "filesystem", false, false}, {"filesystem", "kv", false, false}}
+	for _, dep := range []string{util.MainDeployment, "dev"} {
+		for name, changes := range map[string][]change{"a tile": plain, "a tile that hosts containers": host} {
+			t.Run(name+", "+dep, func(t *testing.T) {
+				b, f := newNSBroker(t)
+				log := nsFakeVolumes(t, b)
+				if name != "a tile" {
+					if err := b.Reg.MutateWorkspace(func(ws *registry.WorkspaceManifest) {
+						ws.Grants = append(ws.Grants, registry.Grant{From: fxCalendar, Target: ContainersCap, Role: "writer"})
+					}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				// one resource a change, each with a version that makes it alone
+				var names []string
+				declares := func(changed int) string {
+					var out []string
+					for i, c := range changes {
+						out = append(out, `"`+names[i]+`":{"type":"`+map[bool]string{true: c.now, false: c.was}[i == changed]+`"}`)
+					}
+					return strings.Join(out, ",")
+				}
+				for i := range changes {
+					names = append(names, "r"+strconv.Itoa(i))
+				}
+				runs := version(t, fxCalendar, declares(-1), names)
+				f.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: runs, dep: runs})
+				b.Provision()
+				if why := b.deploymentHoldReason(fxCalendar, dep); why != "" { // dev's volumes mount at their first use
+					t.Fatal(why)
+				}
+				for i, c := range changes {
+					what := c.was + " to " + c.now
+					k, err := b.resKeys(resTarget{Scope: fxCalendar, Name: names[i]}, dep)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if c.had {
+						if err := b.noteVolumeType(k, fxCalendar, "sqlite"); err != nil {
+							t.Fatal(err)
+						}
+					}
+					ran, typ := log(), b.volumeType(k)
+					v, _ := starting(t, b, fxCalendar, map[bool]string{true: "", false: dep}[dep == util.MainDeployment],
+						version(t, fxCalendar, declares(i)+`,"more":{"type":"sqlite"}`, append(names, "more")))
+					_, err = b.PrepareStart(v, dep)
+					switch {
+					case !c.refused && err != nil:
+						t.Errorf("%s: not started: %v", what, err)
+					case !c.refused:
+					case err == nil || !strings.Contains(err.Error(), "res:apps/calendar/"+names[i]+" as "+c.now) || !strings.Contains(err.Error(), "a new name"):
+						t.Errorf("%s: %v, want it refused with the resource, its type and the advice", what, err)
+					case log() != ran || b.volumeType(k) != typ:
+						t.Errorf("%s: refused, but the volume is recorded as %q (was %q) and gocryptfs ran:\n%s", what, b.volumeType(k), typ, strings.TrimPrefix(log(), ran))
+					}
+				}
+			})
+		}
+	}
+}
+
+// covers D440 — a deployment is held, and stopped by a seal, by what the code
+// it runs uses, also where a save dropped the use or only that deployment's
+// code ever had it; back on the work tree, by the work tree's.
+func TestHoldFollowsTheCodeThatRuns(t *testing.T) {
+	b, f := newNSBroker(t)
+	nsFakeVolumes(t, b)
+	nsWrite(t, b.Reg.Root, map[string]string{"apps/calendar/xbin.json": `{"runtime":"go"}`, "apps/shop/xbin.json": `{"runtime":"go"}`})
+	db := `"db":{"type":"sqlite"},"dir":{"type":"filesystem"}`
+	uses, none := version(t, fxCalendar, db, []string{"db", "dir"}), version(t, fxCalendar, db, nil)
+	f.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: uses})
+	f.set(t, b, fxShop, util.MainDeployment, map[string]string{
+		util.MainDeployment: version(t, fxShop, "", nil), "dev": version(t, fxShop, `"extra":{"type":"sqlite"}`, []string{"extra"})})
+	b.Provision()
+	for _, at := range [][2]string{{fxCalendar, util.MainDeployment}, {fxShop, util.MainDeployment}, {fxShop, "dev"}} {
+		if why := b.deploymentHoldReason(at[0], at[1]); why != "" {
+			t.Errorf("%s+%s, unsealed: %s", at[0], at[1], why)
+		}
+	}
+	if _, err := b.ResourceMount(fxCalendar, "res:apps/calendar/dir"); err != nil {
+		t.Errorf("a sandbox of the pinned main: %v", err)
+	}
+
+	var stopped []string
+	b.StopBackend = func(tile string) { stopped = append(stopped, tile) }
+	b.barrier.Seal()
+	if err := b.SealResources(); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(stopped, fxCalendar) || !slices.Contains(stopped, fxShop) || slices.Contains(stopped, fxEmail) {
+		t.Errorf("the seal stopped %v, want the pinned main and the tile whose dev has a database among them", stopped)
+	}
+	for at, res := range map[[2]string]string{{fxCalendar, util.MainDeployment}: "res:apps/calendar/db", {fxShop, "dev"}: "res:apps/shop/extra", {fxShop, util.MainDeployment}: ""} {
+		if why := b.deploymentHoldReason(at[0], at[1]); (why == "") != (res == "") || !strings.Contains(why, res) || res != "" && !strings.Contains(why, "the vault is sealed") {
+			t.Errorf("%s+%s, sealed: %q, want it held for %q", at[0], at[1], why, res)
+		}
+	}
+
+	// main isn't the primary: by its own code, not the primary's
+	f.set(t, b, fxCalendar, "dev", map[string]string{util.MainDeployment: none, "dev": uses})
+	if why := b.deploymentHoldReason(fxCalendar, util.MainDeployment); why != "" {
+		t.Errorf("main, whose code uses none, beside a primary that does: %q", why)
+	}
+	f.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: ""})
+	if why := b.EncryptionHoldReason(fxCalendar); why != "" {
+		t.Errorf("following a work tree that uses nothing: %q", why)
+	}
+}
+
+// covers D440 PD-48 — a person's volume that only the pinned code uses is
+// mounted for a start, and let go when the start is turned away.
+func TestPinnedCodesPersonVolumes(t *testing.T) {
+	w := partFx(t)
+	b := w.b
+	nsFakeVolumes(t, b)
+	root := t.TempDir()
+	nsWrite(t, root, map[string]string{"xbin.json": partFxFiles["apps/docs/xbin.json"], "scope.json": partFxFiles["apps/docs/scope.json"]})
+	pc, err := registry.ReadCheckpoint(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Reg.PinnedPrimary = func(rel string) (*registry.PinnedCode, bool) { return pc, rel == "apps/docs" }
+	dir := filepath.Join(b.Reg.Root, "apps", "docs")
+	raw, err := os.ReadFile(filepath.Join(dir, "xbin.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dropped := strings.ReplaceAll(string(raw), "res:apps/docs/", "res:apps/docs/no-")
+	nsWrite(t, dir, map[string]string{"xbin.json": dropped})
+	if err := b.Reg.Rescan(); err != nil {
+		t.Fatal(err)
+	}
+	if why := b.PartitionEncryptionHoldReason("apps/docs", util.MainDeployment, "user:alice"); why != "" {
+		t.Fatalf("alice may not start: %q", why)
+	}
+	k, err := b.resKeysIn(resTarget{Scope: "apps/docs", Name: "notes"}, util.MainDeployment, util.PartitionKey("alice", "uid-alice"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mounted := func() bool {
+		return slices.ContainsFunc(b.resenc.Mounts(), func(m resenc.Mount) bool { return m.ScopeKey == k.DirKey && m.Name == k.Name })
+	}
+	if !mounted() {
+		t.Fatalf("alice's notes, which the pinned code uses, aren't mounted: %v", b.resenc.Mounts())
+	}
+	prev := partitionRunningSeam
+	t.Cleanup(func() { partitionRunningSeam = prev })
+	partitionRunningSeam = func(*Broker, string, string, string) bool { return false }
+	b.IdlePartitionVolumes("apps/docs", "", "user:alice")
+	b.reapIdlePartitions(time.Now())
+	if mounted() {
+		t.Error("alice's notes stay mounted after her start was turned away")
 	}
 }

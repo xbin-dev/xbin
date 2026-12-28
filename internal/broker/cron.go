@@ -429,12 +429,22 @@ func (b *Broker) apiCronPut(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusForbidden, err.Error(), "/docs/auth.md")
 		return
 	}
-	if err := b.cron.add(j); err != nil {
+	if err := (depCronRow{Name: j.Name, Resource: j.Resource, Schedule: j.Schedule, Path: j.Path}).check(); err != nil {
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	b.cron.persist()
-	writeRegOK(w, r, !b.firing(j.Component, dep))
+	waits, err := b.register(p, j.Component, dep, rt, "cron", j.Name, func() error {
+		if err := b.cron.add(j); err != nil {
+			return err
+		}
+		b.cron.persist()
+		return nil
+	})
+	if err != nil {
+		writeRegErr(w, err)
+		return
+	}
+	writeRegOK(w, r, waits || !b.firing(j.Component, dep))
 }
 
 func (b *Broker) apiCronDelete(w http.ResponseWriter, r *http.Request) {
@@ -459,6 +469,10 @@ func (b *Broker) apiCronDelete(w http.ResponseWriter, r *http.Request) {
 	dep, code, err := b.regDeployment(r, p, comp)
 	if err != nil {
 		server.WriteError(w, code, err.Error(), "/docs/resources.md")
+		return
+	}
+	if b.starting.forget(p, comp, dep, "cron", name) {
+		writeRegOK(w, r, false)
 		return
 	}
 	if dep != util.MainDeployment {
