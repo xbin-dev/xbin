@@ -180,7 +180,7 @@ func (s *Server) apiAgentCreate(w http.ResponseWriter, r *http.Request) {
 	open.Provider = term.DelegateProvider(open) // a delegate's start that names no harness: the one xbind resolved for it
 	// a start that names none: the default (D342, agentproviders.go)
 	if open.Provider == "" && open.Resume == "" && start == nil {
-		open.Provider = s.defaultFor(r, body.Cwd, body.Tiles...)
+		open.Provider = s.defaultFor(r, body.Cwd)
 	}
 	if start != nil && start.Brief != nil {
 		body.Prompt = *start.Brief // what its person was shown (D252)

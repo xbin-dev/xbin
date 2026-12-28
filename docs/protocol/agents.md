@@ -151,10 +151,7 @@ PATCH  /term/sessions/<id>        creator or admin (on a partitioned tile
                                    xbind's, for a guided sign-in); 409 a
                                    session with purpose signin
 GET    /agent/providers?cwd=<tile>
-                                   authenticated. cwd is optional (&tiles=<p>
-                                   &tiles=<p> with it: for a session on several
-                                   tiles, what may run on each of them). the
-                                   coding agents this daemon
+                                   authenticated. cwd is optional. the coding agents this daemon
                                    runs: [{id,name,modes:[{id,name,explicit?}],
                                    defaultMode,login,signin?,device?,llm?,
                                    version?,hidden?}] — device (codex
