@@ -2125,8 +2125,8 @@ browser, still on the phone; one that didn't go through is back. Opening one (a
 press on it) lands on its place and leaves it. Quiet ones have none.
 
 - What just came is drawn whole for eight seconds: its title, who sent it, two
-  lines, its picture. Then it is **one line** (whose, the title, its age, the
-  ×; its buttons under it), and stays. Under the pointer or the keyboard, and
+  lines, its picture. Then it is **one line** (whose, the title and what of the
+  body fits beside it, its age, the ×; its buttons under it), and stays. Under the pointer or the keyboard, and
   while nobody can see the page, it stays whole. Those there when the page
   opens are lines.
 - **Three at most**: important first, then those that wait, then the newest;

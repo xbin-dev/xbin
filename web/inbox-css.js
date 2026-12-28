@@ -234,8 +234,11 @@ ${liveCssText}
 .pop .open:focus-visible, .pop .x:focus-visible, .more:focus-visible { outline-offset: -3px; box-shadow: none; }
 .m { display: inline-flex; align-items: center; gap: 6px; min-height: 18px; grid-row: 1 / span 3; }
 .pop:not(.whole) .pic { margin: -1px 0; }
-.t { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-weight: 600; }
-.opened .t { font-weight: 450; }
+/* a line: the title, whole over two lines if it must be, and what the rest says where the title leaves room (past two lines: cut) */
+.t { min-width: 0; max-height: 36px; overflow: hidden; display: flex; flex-wrap: wrap; column-gap: 8px; }
+.tt { flex: 0 1 auto; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-weight: 600; }
+.opened .tt { font-weight: 450; }
+.rest { flex: 1 1 48px; min-width: 0; height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: ${F.muted}; }
 .t bx-icon { margin-right: 4px; vertical-align: -2px; color: ${F.warn}; }
 .by { margin-right: 6px; color: ${F.muted}; }
 .pop time { ${F.meta} line-height: 18px; color: ${F.subtle}; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -257,7 +260,8 @@ ${liveCssText}
 @keyframes bx-pop-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .stack { animation: none; } }
 /* a phone: a line is one line */
-:host([full]) .pop:not(.whole) .t { -webkit-line-clamp: 1; overflow-wrap: anywhere; word-break: break-all; }
+:host([full]) .pop:not(.whole) .t { max-height: 18px; }
+:host([full]) .pop:not(.whole) .tt { -webkit-line-clamp: 1; word-break: break-all; }
 @media (pointer: coarse) { .pop { grid-template-columns: minmax(0, 1fr) 40px; } .pop .open { min-height: 36px; padding-top: 9px; padding-bottom: 9px; } .x { width: 40px; height: 36px; } .more { min-height: 32px; } }
 `;
 

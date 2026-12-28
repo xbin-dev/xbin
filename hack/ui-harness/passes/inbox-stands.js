@@ -312,7 +312,6 @@ async function agent(browser, check, skip) {
     await there(page, other, 'another one, beside the dock');
     await page.setViewportSize({ width: 390, height: 844 });
     await until(async () => (await pops(page)).length === 0 && !(await page.locator(`${K.POPS} .stack`).count()), 'none over an approval that fills a phone');
-    await keep(page, 'phone-dock');
     await chip.click();
     await until(async () => (await pops(page)).length === 2, 'the dock closed: both');
     check(true, 'on a phone nothing stands over the dock while it asks for a decision; closed, both are there');

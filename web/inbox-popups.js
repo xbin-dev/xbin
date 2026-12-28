@@ -12,8 +12,8 @@
  * the person leaves with the thing undone (inbox-seen.js).
  *
  * What just came is drawn whole for a few seconds: its title, who sent it,
- * two lines, its picture. Then it is one line, with its buttons (D423) if it
- * has any. Three at most, important first (inbox-model.js Popups), then "N
+ * two lines, its picture. Then it is one line, the title and as much of the
+ * rest as fits, with its buttons (D423) if it has any. Three at most, important first (inbox-model.js Popups), then "N
  * more", which fires bx-inbox-show: the host opens the list.
  *
  * It keeps out of the way: one window's title bar below the top bar, so a
@@ -180,7 +180,7 @@ export class BxInboxPopups extends LitElement {
     return html`<div class=${cls} data-pop=${r.id} @bx-acts-hold=${(e) => this._busy(e, r.id)}>
       <a class="open" href=${t.href || '#'} draggable="false" title=${[[src, group].filter(Boolean).join(', '), r.title, r.body].filter(Boolean).join('\n')} @click=${(e) => this._open(e, r)}>
         <span class="m">${whole && r.picture ? nothing : tileMark(r)}${pictureMark(r)}</span>
-        <span class="t">${r.level === 'important' ? html`<bx-icon name="bolt" size="14" label="Important"></bx-icon>` : nothing}${who ? html`<span class="by">${who}</span>` : nothing}<span class="tt">${r.title}</span></span>
+        <span class="t"><span class="tt">${r.level === 'important' ? html`<bx-icon name="bolt" size="14" label="Important"></bx-icon>` : nothing}${who ? html`<span class="by">${who}</span>` : nothing}${r.title}</span>${!whole && r.body ? html`<span class="rest">${r.body}</span>` : nothing}</span>
         <time title=${when(r.updated)}>${ago(r.updated)}</time>
         ${whole ? html`<span class="src">${r.picture ? tileMark(r) : nothing}<b>${src}</b>${group && group !== src ? html`<span>${group}</span>` : nothing}</span>
           ${r.body ? html`<span class="b">${r.body}</span>` : nothing}` : nothing}
