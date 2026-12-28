@@ -42,6 +42,7 @@ type turnHold struct {
 	pending int        // prompts being handed to the agent whose turn's first status isn't logged yet (under the agentState's mu)
 	holding bool       // what TurnHold was last told
 	ended   bool       // the session ended: it never holds again
+	tell    tellState  // what xbind tells the agent by itself after a turn (agenttell.go; under the agentState's mu)
 }
 
 // worksLocked reports whether the session works on its tile (st.mu held):
@@ -75,8 +76,18 @@ func (s *Session) rehold(m *Manager, move func(h *turnHold)) {
 	}
 	h.holding = on
 	if m.TurnHold != nil {
-		m.TurnHold(m.tileOf(s), s.ID, auth.TerminalRef(s.token), on)
+		m.TurnHold(s.ID, m.heldTiles(s), on)
 	}
+}
+
+// HeldTile is a tile an agent session works on, and which of the session's
+// tokens is that tile's: auth.TerminalRef of it, "" without the tile API.
+type HeldTile struct{ Tile, Ref string }
+
+// heldTiles are s's tiles, the first first: held and let go together.
+func (m *Manager) heldTiles(s *Session) []HeldTile {
+	out := []HeldTile{{m.tileOf(s), auth.TerminalRef(s.token)}}
+	return out
 }
 
 // takePrompt hands the agent a prompt (prompt: the driver's Prompt) as a

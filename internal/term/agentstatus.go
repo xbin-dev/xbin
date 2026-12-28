@@ -34,6 +34,7 @@ const (
 
 // noteSaid keeps what e adds to the agent's last line.
 func (st *agentState) noteSaid(e agent.Event) {
+	st.noteTell(e) // agenttell.go
 	switch e.Type {
 	case agent.EvMessageDelta:
 		var d struct{ Role, Text, Parent string }

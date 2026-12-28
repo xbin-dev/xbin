@@ -56,6 +56,9 @@ type BuildResult struct {
 	// the failed generation's), at most 30 lines and 8 KiB.
 	Log        []string `json:"log,omitempty"`
 	DurationMs int64    `json:"durationMs"`
+	// Stopped: it isn't OK because the backend was stopped or may not run
+	// now (its tile was disabled or deleted), whatever its code is like.
+	Stopped bool `json:"-"`
 }
 
 // BuildNow builds and starts deployment dep of c now, whether or not a
@@ -113,6 +116,7 @@ func (r *Runner) buildAnswer(ctx context.Context, c *registry.Component, dep str
 		return res
 	}
 	res.Error = err.Error()
+	res.Stopped = errors.Is(err, errStoppedWait) || errors.Is(err, errStopping) || !r.shouldRun(c.Path, dep)
 	var be *BuildError
 	if errors.As(err, &be) {
 		res.Error = be.Output

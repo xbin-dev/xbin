@@ -70,8 +70,9 @@ type Watcher struct {
 	seq           uint64                   // every change taken in, batch sent and batch handled
 	syncs         map[string]chan struct{} // Sync's markers not seen yet, by root-relative name
 	syncN         uint64
-	held          int  // Hold: batches are kept until it is let go
-	heldFlush     bool // a debounce ran out while held: flush once let go
+	held          int           // Hold: batches are kept until it is let go
+	heldFlush     bool          // a debounce ran out while held: flush once let go
+	moved         chan struct{} // closed at the next batch handled (HandOver)
 
 	// C carries the batches; Close closes it, so a consumer ranging over it
 	// ends — after the batch it holds, never with one more a debounce timer

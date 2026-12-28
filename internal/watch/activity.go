@@ -125,5 +125,48 @@ func (w *Watcher) Handled() {
 	w.mu.Lock()
 	w.handled++
 	w.seq++
+	if w.moved != nil {
+		close(w.moved)
+		w.moved = nil
+	}
 	w.mu.Unlock()
+}
+
+// HandOver hands every change made in the workspace before it was called
+// over to the consumer now, whatever is left of the debounce, and returns
+// once the consumer handled it. For whoever is about to do one thing with
+// everything saved so far: a debounce that other tiles' saves keep going
+// can hold a save back for long.
+func (w *Watcher) HandOver(ctx context.Context) error {
+	if err := w.Sync(ctx); err != nil {
+		return err
+	}
+	w.mu.Lock()
+	if w.timer != nil {
+		w.timer.Stop()
+	}
+	w.mu.Unlock()
+	w.flush()
+	w.mu.Lock()
+	upto := w.sent
+	if w.heldFlush { // Hold: the batch it keeps is one more
+		upto++
+	}
+	for w.handled < upto {
+		if w.moved == nil {
+			w.moved = make(chan struct{})
+		}
+		moved := w.moved
+		w.mu.Unlock()
+		select {
+		case <-moved:
+		case <-w.done:
+			return ErrClosed
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		w.mu.Lock()
+	}
+	w.mu.Unlock()
+	return nil
 }
