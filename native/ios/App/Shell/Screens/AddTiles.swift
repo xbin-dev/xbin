@@ -251,9 +251,10 @@ struct TilesHomeSheet: View {
     }
 
     private func choice<B: View>(_ line: String, warn: Bool = false, @ViewBuilder button: () -> B) -> some View {
+        // what it comes to stands over the button: half a sheet that shows the button shows it too
         VStack(alignment: .leading, spacing: 6) {
-            button()
             Text(verbatim: line).font(.footnote).foregroundStyle(warn ? XbinColor.warn : XbinColor.muted).fixedSize(horizontal: false, vertical: true)
+            button()
         }
     }
 }

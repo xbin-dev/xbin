@@ -146,7 +146,8 @@ final class XbinSeveralTilesTests: XCTestCase {
     }
 
     /// A running session on one tile gets another: opened again with its
-    /// conversation; while a turn runs it waits for the end.
+    /// conversation; while a turn runs it waits for the end — or stops it,
+    /// once the person says so.
     @MainActor
     func test03AddATile() async throws {
         let e = try E2E(self)
@@ -157,12 +158,17 @@ final class XbinSeveralTilesTests: XCTestCase {
         e.app.open(URL(string: "xbin://\(e.server.authority)/agent/\(id)")!)
         XCTAssertTrue(e.containing("turnip").waitForExistence(timeout: 30), "the conversation")
         XCTAssertFalse(button(e, "session-tiles").exists, "one tile: nothing about tiles at its head")
-        e.sendToAgent("slow turn")
+        try await e.server.prompt(id, "stall here") // (a turn that lasts until it is stopped)
+        XCTAssertTrue(e.containing("stalling").waitForExistence(timeout: 20), "a turn at work")
         e.element("More", in: e.app.buttons).tap()
         e.app.buttons["Add tiles"].tap()
         tick(e, Self.phone)
         e.shot("severaltiles-12-add-dark")
         button(e, "add-tiles-add").tap()
+        e.expect(e.element("agent-tiles-pending"), 15, "it waits for the turn's end")
+        XCTAssertFalse(button(e, "session-tiles").exists, "nothing ended meanwhile")
+        e.shot("severaltiles-12b-waits-dark")
+        _ = try await e.server.send("POST", "/api/xbin/term/sessions/\(id)/cancel", json: [:])
         e.expect(button(e, "session-tiles"), 60, "the session on two tiles")
         XCTAssertEqual(button(e, "session-tiles").label, "2 tiles")
         XCTAssertTrue(e.containing("resumed fake-1").waitForExistence(timeout: 30), "…with its conversation (the scripted agent's word for it)")
@@ -170,6 +176,21 @@ final class XbinSeveralTilesTests: XCTestCase {
         let now = try await e.server.several(on: Self.phone)
         XCTAssertEqual(now.map(\.tiles), [[Self.first, Self.phone]])
         XCTAssertFalse(now.contains { $0.id == id }, "in the old one's place")
+        // the next one now: the turn is stopped for it, after a yes
+        let second = try XCTUnwrap(now.first?.id)
+        try await e.server.prompt(second, "stall here")
+        XCTAssertTrue(e.containing("stalling").waitForExistence(timeout: 20), "a turn at work")
+        button(e, "session-tiles").tap()
+        button(e, "session-tiles-add").tap()
+        tick(e, Self.welcome)
+        button(e, "add-tiles-add").tap()
+        button(e, "agent-tiles-now").tap()
+        let yes = e.app.alerts.buttons["Stop and add"]
+        e.expect(yes, 10, "it says what is lost")
+        e.shot("severaltiles-12c-now-dark")
+        yes.tap()
+        await e.eventually("the session on three", timeout: 60) { try await e.server.several(on: Self.phone).map(\.tiles) == [[Self.first, Self.phone, Self.welcome]] }
+        XCTAssertTrue(e.until(20) { self.button(e, "session-tiles").label == "3 tiles" })
         try await clean(e.server)
     }
 
@@ -253,9 +274,10 @@ extension XbinSeveralTilesTests {
         button(e, "recent-media").tap()
         let item = e.app.buttons.matching(identifier: "media-item:shots/board-before.png").firstMatch
         e.expect(item, 20, "a picture, by its path in the tile")
+        XCTAssertTrue(item.label.hasSuffix(", in wide"), "and the tile, said: \(item.label)")
         e.shot("severaltiles-21-media-light")
         item.tap()
-        XCTAssertTrue(e.until(10) { e.containing("wide, 1600").exists }, "the large view's facts begin with the tile")
+        XCTAssertTrue(e.until(10) { e.containing("wide, PNG, 1600").exists }, "the large view's facts begin with the tile")
         e.shot("severaltiles-22-picture-light")
         button(e, "media-large-done").tap()
         try await clean(e.server)

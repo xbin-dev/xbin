@@ -544,13 +544,14 @@ struct MediaCell: View {
 
     var body: some View {
         let it = item, pic = media.picture(it), standing = media.standing(it)
+        let tile = it.tile.isEmpty ? "" : on.label(of: it.tile)
         VStack(alignment: .leading, spacing: 4) {
             if let pic {
                 Button(action: open) {
                     box { PictureView(image: pic, from: media.pictures).padding(4) }
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(Text(verbatim: MediaSpoken.item(it, pic, standing)))
+                .accessibilityLabel(Text(verbatim: MediaSpoken.item(it, pic, standing) + (tile.isEmpty ? "" : ", in \(tile)")))
                 .accessibilityHint(Text(verbatim: MediaWords.show))
                 .accessibilityIdentifier("media-item:\(it.name)")
             } else {
@@ -558,7 +559,7 @@ struct MediaCell: View {
             }
             Group {
                 Text(verbatim: it.name).font(.footnote.weight(.medium)).foregroundStyle(XbinColor.text).lineLimit(2).truncationMode(.middle)
-                FactsRow([it.tile.isEmpty ? "" : on.label(of: it.tile), it.who, MediaWords.time(it.at)]).font(.caption).foregroundStyle(XbinColor.muted)
+                FactsRow([tile, it.who, MediaWords.time(it.at)]).font(.caption).foregroundStyle(XbinColor.muted)
                 if standing == .now { StandingLabel(standing: .now).font(.caption).foregroundStyle(XbinColor.muted) }
             }
             .accessibilityHidden(pic != nil) // (the picture's own label says all of it)
