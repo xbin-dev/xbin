@@ -124,7 +124,14 @@ func TestTrailCodes(t *testing.T) {
 				t.Fatal(code)
 			}
 		}, want: none(inbox.WhyMuted)},
-		{name: "quiet", setup: func(t *testing.T, r *inboxRig) { r.register(alice, "phone", "h-quiet-01") },
+		{name: "quiet, pushed", setup: func(t *testing.T, r *inboxRig) { r.register(alice, "phone", "h-quiet-00") },
+			send: func(r *inboxRig) string { return r.notifyAlice(map[string]any{"level": "quiet"}) }, want: check{inbox.PushPushed, "", "Sent to 1 phone."}},
+		{name: "quiet", setup: func(t *testing.T, r *inboxRig) {
+			r.register(alice, "phone", "h-quiet-01")
+			if err := r.ib.SetPrefs("alice", inbox.Prefs{PhoneQuiet: inbox.PhoneNone}); err != nil {
+				t.Fatal(err)
+			}
+		},
 			send: func(r *inboxRig) string { return r.notifyAlice(map[string]any{"level": "quiet"}) }, want: none(inbox.WhyQuiet)},
 		{name: "budget (the person's)", mod: func(o *Options) {
 			o.Limits = DefaultLimits
@@ -329,14 +336,14 @@ func TestTrailMutedWithoutARow(t *testing.T) {
 	}
 }
 
-// The alert taken back: once the relay takes the inbox.clear for a row
+// The alert taken back: once the relay takes the inbox.clear for a quiet row
 // read on the web, its trail says cleared, via web, in the log and on the
-// row (whose state and place are the person's read, as before).
+// row.
 func TestTrailClearedWhenTheClearIsSent(t *testing.T) {
 	r, _ := clearRig(t, nil, "background")
 	w := watchTrails(r.rig)
 	r.register(alice, "phone", "handle-phone", appKinds...)
-	id := r.notifyAlice(nil)
+	id := r.notifyAlice(map[string]any{"level": "quiet"})
 	if e := w.settled("the push", "alice"); e.Push.State != inbox.PushPushed {
 		t.Fatalf("pushed: %+v", e.Push)
 	}
@@ -344,7 +351,7 @@ func TestTrailClearedWhenTheClearIsSent(t *testing.T) {
 		t.Fatal(code)
 	}
 	e := w.until("the clear", "alice", func(l []logEntry) bool { return len(l) > 0 && l[0].Push.Cleared != nil })[0]
-	want := inbox.PushCleared{Via: inbox.ViaWeb, Words: "Taken back from your phone: read on the web."}
+	want := inbox.PushCleared{Via: inbox.ViaWeb, Words: "Taken back from your phone: handled on the web."}
 	if c := e.Push.Cleared; c.Via != want.Via || c.Words != want.Words || c.At == 0 || e.Push.State != inbox.PushPushed {
 		t.Fatalf("the log's: %+v", e.Push)
 	}
@@ -483,7 +490,7 @@ func TestTrailDoorBudget(t *testing.T) {
 	}
 	r.say(ses, map[string]any{"title": "an fyi", "level": "quiet"})
 	l := r.s.st.logOf("alice", 2)
-	if len(l) != 2 || l[0].Push.Why != inbox.WhyQuiet || l[1].Push.Why != inbox.WhyBudget {
+	if len(l) != 2 || l[0].Push.Why != inbox.WhyNoDevice || l[1].Push.Why != inbox.WhyBudget {
 		t.Fatalf("the trails: %+v", l)
 	}
 	if got := r.rowTrail("alice", l[1].Row); got == nil || got.Why != inbox.WhyBudget {

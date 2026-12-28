@@ -693,6 +693,7 @@ var zsListingGoldens = []zsListing{
   "admin": true,
   "features": [
     "inbox/1",
+    "inbox/2",
     "trace/1",
     "tile-delete/1"
   ],
@@ -715,6 +716,7 @@ var zsListingGoldens = []zsListing{
   "canCreate": null,
   "features": [
     "inbox/1",
+    "inbox/2",
     "trace/1",
     "tile-delete/1"
   ],
@@ -748,6 +750,7 @@ var zsListingGoldens = []zsListing{
   "admin": false,
   "features": [
     "inbox/1",
+    "inbox/2",
     "trace/1",
     "tile-delete/1"
   ],

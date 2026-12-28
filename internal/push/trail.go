@@ -706,8 +706,9 @@ func (w *trailWriter) close() {
 // spend charges lim's bucket key the posts a note makes (a relay post per
 // registration) and hands it to the sender: over the budget it is dropped
 // (counted limited), and so with a full queue — each said in its trail.
+// A quiet one spends only from the half of it nothing else needs.
 func (s *Service) spend(n note, lim *limiter, key string, posts int) bool {
-	if ok, _ := lim.allowN(key, posts); !ok {
+	if ok, _ := lim.allowFor(key, posts, n.row.quiet()); !ok {
 		s.snd.limited.Add(1)
 		s.trailSet(n.trail, inbox.NonePush(inbox.WhyBudget, s.o.Now().Unix()))
 		return false

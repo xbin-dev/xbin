@@ -73,6 +73,9 @@ func (st *State) setupPush(srv *server.Server) error {
 		},
 		// a press of a button on a tile's notification (D423)
 		Acts: st.notifyActs(srv),
+		// the pictures of a notification: its tile's icon, the tile's own (D438)
+		Icon:     srv.PushIcon,
+		Pictures: push.Pictures{Get: srv.FetchOwn, ClientIP: srv.ClientIP},
 		// the workspace agent's notifications and card: what waits, what runs
 		AgentBadge:   srv.AgentBadgeOf,
 		AgentPicture: func(user string) push.AgentPicture { return push.AgentPicture(srv.AgentPictureOf(user)) },
@@ -84,6 +87,7 @@ func (st *State) setupPush(srv *server.Server) error {
 		return err
 	}
 	st.Push = ps
+	st.phones.Store(ps) // the inbox asks who has a phone (inbox.go)
 	// a muted tile is a tile capped quiet: the inbox keeps push.json's mutes
 	// in step, both ways (an older xbind reads them)
 	ib.SetMirror(ps)
@@ -107,18 +111,31 @@ func (st *State) setupPush(srv *server.Server) error {
 	srv.AgentChanged = ps.AgentChanged
 	srv.AgentWorked = ps.AgentWorked
 	if st.Broker != nil {
-		// partition mode acts: a switch request to the tile's managers, a
-		// wipe notice to each person whose partition went (F13a)
-		st.Broker.SetPartitionPush(ps.Notice)
-		st.Broker.SetPartitionNotice(ps.NoticeAbout) // …each the person's inbox row about its tile (D347)
+		// a partition mode switch to decide, a consent, a credential made for
+		// someone, an import, a partition deleted: each the person's inbox row
+		// about its tile and a push, ended where the thing is done
+		level := func(quiet, important bool) inbox.Level {
+			switch {
+			case quiet:
+				return inbox.Quiet
+			case important:
+				return inbox.Important
+			}
+			return inbox.Normal
+		}
+		st.Broker.SetPartitionNotice(func(n broker.PersonNotice) {
+			ps.XbinNotice(push.XbinNote{User: n.User, Tile: n.Tile, Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link,
+				Collapse: n.Ref, Group: push.NoticeGroup(n.Link), Level: level(n.Quiet, n.Important), Needs: n.Needs, Unpushed: n.Unpushed})
+		})
+		st.Broker.SetNoticeDone(ps.ResolveXbin)
 		// a deleted tile's notices: at the delete, a day before its wipe, a
 		// wipe that waits 24 hours after a start, a failure, the wipe (D352)
 		st.Broker.SetTileNotices(func(n broker.TileNotice) {
 			ps.XbinNotice(push.XbinNote{User: n.User, Tile: n.Tile, Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link,
-				Collapse: n.Ref, Group: &inbox.Group{Key: n.Group, Title: n.GroupTitle}, Important: n.Important, Needs: n.Needs})
-		}, ps.ResolveXbinGroup)
+				Collapse: n.Ref, Group: &inbox.Group{Key: n.Group, Title: n.GroupTitle}, Level: level(false, n.Important), Needs: n.Needs})
+		}, func(tile, ref string) { ps.ResolveXbin("", tile, ref) })
 		if ib != nil {
-			st.Broker.Features = func() []string { return []string{inbox.Feature} } // GET /whoami → features
+			st.Broker.Features = func() []string { return inbox.Features } // GET /whoami → features
 		}
 		// push off while a phone is registered (push/adminalert.go, D396) —
 		// reaches an admin's own session and the admin console (AdminAlerts)
@@ -246,6 +263,8 @@ func (st *State) setupPush(srv *server.Server) error {
 	}
 	srv.RegisterAPI("POST /notify", ps.NotifyHandler(st.held))
 	srv.RegisterAPI("POST /notify/resolve", ps.ResolveHandler(st.held))
+	srv.PictureLink = ps.APIPicture // open to anyone, by design: answered before a sign-in is looked for (server picturelink.go)
+	srv.RegisterAPI("GET /push/picture/{token}", ps.APIPicture)
 	srv.RegisterAPI("POST /notifications/{id}/act", ps.APIAct) // a person's own, like registerInboxAPI's
 	return nil
 }

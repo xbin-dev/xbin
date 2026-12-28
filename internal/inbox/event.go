@@ -4,8 +4,9 @@ package inbox
 // §Event): after every change to a person's rows or preferences, one event
 // to that person's own /ws/events sockets — never a tile's, an admin's,
 // view-as or their workspace agent's (VisibleTo; the server's event filter
-// asks it, server.go eventFilter). And the rows a change took off unread,
-// to the push plane's hook (OnCleared): its clearing push.
+// asks it, server.go eventFilter), its counts as the socket's own surface has
+// them (DataFor). And the rows whose alert a change takes off the phones, to
+// the push plane's hook (OnCleared): its clearing push.
 
 import (
 	"slices"
@@ -22,7 +23,7 @@ const EventType = "notifications"
 const (
 	opAdd    = "add"    // rows were added (and maybe others changed)
 	opUpdate = "update" // a send collapsed into a row: new text, moved to the top, unread again
-	opState  = "state"  // read, dismissed, restored, resolved, expired or pruned
+	opState  = "state"  // opened, read, put away, restored, resolved, expired or pruned
 	opPrefs  = "prefs"  // the preferences changed
 	opPush   = "push"   // a row's push trail changed (trail.go): nothing else of it
 )
@@ -33,17 +34,25 @@ const maxEventIDs = 100
 // Event is the notifications event's data.
 type Event struct {
 	user   string
+	tally  Tally
 	Op     string   `json:"op"`
 	IDs    []string `json:"ids,omitempty"`
 	More   bool     `json:"more,omitempty"` // more rows changed than ids names: read the list again
-	Counts Counts   `json:"counts"`
-	Seq    uint64   `json:"seq"` // the person's change counter: GET /notifications?since= from an earlier one
+	Counts Counts   `json:"counts"`         // the web's (DataFor: the reader's own)
+	Seq    uint64   `json:"seq"`            // the person's change counter: GET /notifications?since= from an earlier one
 }
 
 // VisibleTo is the event's audience: the person's own connections.
 func (e Event) VisibleTo(p auth.Principal) bool {
 	u, ok := PersonOf(p)
 	return ok && u == e.user
+}
+
+// DataFor is the event as p's socket gets it: the counts of the surface p
+// signed in on.
+func (e Event) DataFor(p auth.Principal) any {
+	e.Counts = e.tally.On(SurfaceOf(ViaOf(p)))
+	return e
 }
 
 // PersonOf is the inbox a principal reads: a person in their own session
@@ -65,11 +74,12 @@ func PersonOf(p auth.Principal) (string, bool) {
 // OwnerUser is the root token's person (the push plane's key for it).
 const OwnerUser = "owner"
 
-// Cleared is what one committed change took off a person's phones (D347:
-// the push plane's inbox.clear, native/spec/push.md §4.1): their rows that
-// left unread — read, dismissed, resolved or expired — and may have been
-// pushed, never one the change itself added; and their badge and seq after
-// it. A row deleted from history left unread before, so pruning adds none.
+// Cleared is what one committed change took off a person's phones (the push
+// plane's inbox.clear, native/spec/push.md §4.1): their rows that may have
+// been pushed and whose alert is to go — done, expired, put away on a phone,
+// a quiet one read or put away anywhere; never one the change itself added
+// — and their badge and seq after it. A row deleted from history ended
+// before, so pruning adds none.
 type Cleared struct {
 	User  string
 	Rows  []ClearedRow // in id (creation) order, each once
@@ -84,7 +94,7 @@ type Cleared struct {
 type ClearedRow struct{ ID, Via string }
 
 // OnCleared sets the hook that hears, after each committed change that
-// took rows off unread, what it took (nil: none). It runs on the change's
+// takes alerts off the phones, which (nil: none). It runs on the change's
 // own path — a route calls it before it answers — so it must not block or
 // do I/O: the push plane hands the change to a worker of its own.
 func (s *Store) OnCleared(fn func(Cleared)) {
@@ -98,8 +108,8 @@ func (s *Store) OnCleared(fn func(Cleared)) {
 	s.cleared.Store(&fn)
 }
 
-// tellCleared calls the OnCleared hook with what p's transaction took off
-// unread.
+// tellCleared calls the OnCleared hook with what p's transaction takes off
+// the phones.
 func (s *Store) tellCleared(p *person) {
 	fn := s.cleared.Load()
 	if fn == nil || len(p.cleared) == 0 {
@@ -114,7 +124,7 @@ func (s *Store) tellCleared(p *person) {
 	slices.SortStableFunc(rows, func(a, b ClearedRow) int { return strings.Compare(a.ID, b.ID) })
 	rows = slices.CompactFunc(rows, func(a, b ClearedRow) bool { return a.ID == b.ID })
 	if len(rows) > 0 {
-		(*fn)(Cleared{User: p.user, Rows: rows, Badge: p.final.Badge, Seq: p.m.Seq})
+		(*fn)(Cleared{User: p.user, Rows: rows, Badge: p.final.app.Badge, Seq: p.m.Seq})
 	}
 }
 
@@ -137,7 +147,7 @@ func (s *Store) announce(p *person) {
 	case op == "":
 		op = opState
 	}
-	e := Event{user: p.user, Op: op, Counts: p.final, Seq: p.m.Seq}
+	e := Event{user: p.user, tally: p.final, Op: op, Counts: p.final.On(Web), Seq: p.m.Seq}
 	if len(ids) > maxEventIDs {
 		e.More = true
 	} else {

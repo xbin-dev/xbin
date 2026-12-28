@@ -503,6 +503,8 @@ var routeClasses = map[string]RouteClass{
 	"POST /notifications/restore":                          Neutral,
 	"POST /notifications/{id}/read":                        Neutral,
 	"POST /notifications/{id}/act":                         Neutral,
+	"GET /notifications/{id}/picture":                      Neutral,
+	"GET /push/picture/{token}":                            Neutral, // anyone's: its token is its credential (D438)
 	"GET /notifications/prefs":                             Neutral,
 	"PUT /notifications/prefs":                             Neutral,
 	"POST /push/test":                                      Neutral,

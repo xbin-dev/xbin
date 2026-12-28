@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -304,7 +306,8 @@ type world struct {
 	on       bool
 	xbinWhy  string
 	pushes   []push
-	holdPush chan struct{} // while set, a push waits on it before it is recorded
+	stands   map[string]Notice // collapse → what the owner has in front of them: told, and not said done since
+	holdPush chan struct{}     // while set, a push waits on it before it is recorded
 	events   []Event
 	switchOn func() bool
 }
@@ -363,6 +366,19 @@ func (w *world) env(ses Sessions) Env {
 			w.mu.Lock()
 			defer w.mu.Unlock()
 			w.pushes = append(w.pushes, push{n.User, n.Title, n.Body, n.Link, n.Collapse, n})
+			if w.stands == nil {
+				w.stands = map[string]Notice{}
+			}
+			w.stands[n.Collapse] = n
+		},
+		Done: func(user, tile, job, ref string, all bool) {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			for k, n := range w.stands {
+				if n.User == user && n.Tile == tile && n.Job == job && (all || ref == k || ref == "" && !n.Quiet) {
+					delete(w.stands, k)
+				}
+			}
 		},
 		Changed: func(e Event) {
 			w.mu.Lock()
@@ -382,6 +398,23 @@ func (w *world) pushList() []push {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return append([]push(nil), w.pushes...)
+}
+
+// standing is what the owner has in front of them, titles sorted, quiet ones
+// in brackets.
+func (w *world) standing() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var out []string
+	for _, n := range w.stands {
+		if n.Quiet {
+			out = append(out, "("+n.Title+")")
+		} else {
+			out = append(out, n.Title)
+		}
+	}
+	slices.Sort(out)
+	return strings.Join(out, "; ")
 }
 
 // --- the rig ---------------------------------------------------------------------

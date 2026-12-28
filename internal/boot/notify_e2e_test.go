@@ -29,7 +29,7 @@ func TestDoorNotifyEndToEnd(t *testing.T) {
 	x.staticTile(t, tile, "<!doctype html><title>notify</title>")
 	id := x.openNet(t, tile, "none")
 	text := x.door(t, id, "notify_user", `{"title":"The nightly check failed","body":"2 of 40 tests","level":"important","key":"nightly"}`)
-	if !strings.Contains(text, "| notify_user: Listed in owner's notifications as important. Opening it opens this session. A later call with the key nightly replaces it.") {
+	if !strings.Contains(text, "| notify_user: Listed in owner's notifications as important. Opening it opens this session. A later call with the key nightly replaces it; with done: true it says it is done.") {
 		t.Fatalf("notify_user: %q", text)
 	}
 	rows := func() []inbox.Row {
@@ -61,12 +61,19 @@ func TestDoorNotifyEndToEnd(t *testing.T) {
 	if got := rows(); len(got) != 1 || got[0].Count != 2 || got[0].Title != "The nightly check failed again" || got[0].Level != inbox.Normal {
 		t.Fatalf("a key's second call: %+v", got)
 	}
+	// done: it goes from in front of its person, by the key alone
+	if text := x.door(t, id, "notify_user", `{"key":"nightly","done":true}`); !strings.Contains(text, "| notify_user: Done: nothing under the key nightly stands in front of them any more.") {
+		t.Fatalf("done: %q", text)
+	}
+	if got := rows(); len(got) != 1 || got[0].State != inbox.Resolved {
+		t.Fatalf("after done: %+v", got)
+	}
 	// the tools the session is offered name it
 	if text := x.door(t, id, "tile_status", `{}`); !strings.Contains(text, "notify_user") {
 		t.Fatalf("tools offered: %q", text)
 	}
-	// that third turn notified nobody: its end is xbind's row — the first one of the session's, as the two
-	// turns before it (each with its notify_user) raised none (their ends' events came before this one's)
+	// those turns notified nobody: their end is xbind's row, taken over by the next's (or ended as the next
+	// began) — the two turns before them (each with its notify_user) raised none
 	var turn []inbox.Row
 	x.poll(10*time.Second, func() bool {
 		x.st.Push.Flush()
@@ -82,7 +89,7 @@ func TestDoorNotifyEndToEnd(t *testing.T) {
 		}
 		return len(turn) > 0
 	})
-	if len(turn) != 1 || turn[0].Count != 1 {
+	if len(turn) != 1 || turn[0].Count > 2 || turn[0].Level != inbox.Quiet {
 		t.Fatalf("xbind's turn-end rows of the session: %+v", turn)
 	}
 }

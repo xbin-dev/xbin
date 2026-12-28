@@ -46,13 +46,13 @@ func TestInboxPageNotice(t *testing.T) {
 	}
 	imp := add(inbox.Note{Title: "important", Level: inbox.Important, Ref: "i"})
 	if !notice() {
-		t.Fatal("no alert with an important row unread")
+		t.Fatal("no alert with an important row standing")
 	}
-	if _, _, _, err := s.Inbox.SetState("bob", inbox.Selector{IDs: []string{imp.ID}}, inbox.OpRead, inbox.ViaWeb); err != nil {
+	if _, _, _, err := s.Inbox.SetState("bob", inbox.Selector{IDs: []string{imp.ID}}, inbox.OpDismiss, inbox.ViaWeb); err != nil {
 		t.Fatal(err)
 	}
 	if notice() {
-		t.Fatal("an alert once the important row is read")
+		t.Fatal("an alert once the important row is put away")
 	}
 	add(inbox.Note{Title: "a question", Level: inbox.Normal, Ref: "w", Needs: true})
 	if !notice() {

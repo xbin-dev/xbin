@@ -15,6 +15,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/inbox"
+	"github.com/xbin-dev/xbin/internal/picture"
 	"github.com/xbin-dev/xbin/internal/server"
 )
 
@@ -317,7 +318,7 @@ func notifier(p auth.Principal) (tile, self string, ok bool) {
 }
 
 // APINotify is POST /notify {user, title, body?, link?, kind?, collapseId?,
-// level?, group?, expires?, needs?, actions?} for tile backends: a notification to a
+// level?, group?, expires?, needs?, actions?, picture?, person?} for tile backends: a notification to a
 // person who can read the calling tile — their inbox row (D347) and a push.
 // A tile's frontend may notify only the person using it.
 func (s *Service) APINotify(w http.ResponseWriter, r *http.Request) { s.notify(w, r, nil) }
@@ -341,11 +342,17 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 		notifyFields
 		Actions []notifyAction `json:"actions"`
 	}
-	if decode(r, &body) != nil {
-		fail(w, http.StatusBadRequest, "need {user, title, body?, link?, kind?, collapseId?, level?, group?, expires?, needs?, actions?}")
+	if over, err := decodeNotify(r, &body); over {
+		fail(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("the body is over %d MB: a picture is at most %d KB", maxNotifyBody>>20, picture.SmallBytes>>10))
+		return
+	} else if err != nil {
+		fail(w, http.StatusBadRequest, "need {user, title, body?, link?, kind?, collapseId?, level?, group?, expires?, needs?, actions?, picture?, person?}")
 		return
 	}
 	user := strings.TrimPrefix(strings.TrimSpace(body.User), "user:")
+	if user == "" {
+		user = self // a caller that notifies one person needn't name them
+	}
 	title := strings.TrimSpace(body.Title)
 	link, linkOK := tileLink(body.Link)
 	lvl, grp, exp, fieldErr := body.notifyFields.parse(s.o.Now())
@@ -389,6 +396,7 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 		return
 	}
 	var res inbox.Result
+	better := ""   // how it could be better, for the tile's author (hintOf)
 	floodWhy := "" // the caller's words when the flood bound stored it quiet (flood.go)
 	accepted := func() {
 		out := map[string]any{"ok": true}
@@ -400,6 +408,10 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 			if floodWhy != "" && res.Told == inbox.Quiet && lvl != inbox.Quiet {
 				out["why"] = floodWhy
 			}
+		}
+		if better != "" && res.Stored {
+			out["hint"] = better
+			s.hints.put(tile, better)
 		}
 		server.WriteJSON(w, http.StatusAccepted, out)
 	}
@@ -444,6 +456,18 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 	if body.CollapseID != "" {
 		n.collapse = "tile:" + tile + ":" + body.CollapseID
 	}
+	// its picture before its row: what can't be used is left out and said,
+	// and never costs the notification (picture.go)
+	var pic *inbox.Picture
+	person := ""
+	if !isDoor {
+		why := ""
+		if !over {
+			pic, why = s.takePicture(r.Context(), p, tile, body.notifyFields)
+		}
+		person = body.notifyFields.personName()
+		better = hintOf(lvl, body.Needs, link, body.CollapseID, len(buttons), why)
+	}
 	// the row first (D347): kept whether push is on or not; the person's
 	// cap for the tile (a mute is quiet) and the sender's own quiet decide
 	// whether it is pushed — nothing else changes what a phone gets. It is
@@ -460,7 +484,7 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 	res, n.row, _ = s.addRow(inbox.Note{User: user, Sender: inbox.SenderTile, Tile: tile, Group: grp, Ref: body.CollapseID,
 		Kind: n.kind, Title: title, Body: body.Body, Link: n.link, Level: lvl, Needs: body.Needs, Expires: exp,
 		SourceTitle: tileBase(tile), Flood: flood, Push: &gate, QuietWhy: quietWhy,
-		Actions: buttons, TileIs: s.o.Acts.tileIs(tile, len(buttons) > 0)})
+		Picture: pic, Person: person, Actions: buttons, TileIs: s.o.Acts.tileIs(tile, len(buttons) > 0)})
 	if isDoor && s.reachedAt(res, lvl) {
 		s.told.mark(door.session) // its turn's end raises no "Agent finished" (turntold.go)
 	}
@@ -470,8 +494,6 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 		held = inbox.WhyBudget
 	case !res.Push && lvl == inbox.Quiet && quietWhy != "":
 		held = quietWhy
-	case !res.Push && lvl == inbox.Quiet:
-		held = inbox.WhyQuiet
 	case !res.Push, s.o.Inbox != nil && !res.Stored && s.muted(user, tile):
 		held = inbox.WhyMuted
 	}

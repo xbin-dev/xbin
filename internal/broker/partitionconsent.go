@@ -304,14 +304,22 @@ func (b *Broker) promptConsent(userID, from, to string) {
 		b.Hub.Publish(events.Event{Type: "partitions", Component: to, Partition: string(util.UserPartition(userID)),
 			Data: personEvent{"op": "consent-needed", "from": from, "to": to}})
 	}
-	b.pushPerson(userID, to, "tile.partition-consent", from+" asks for your "+to+" data",
-		fmt.Sprintf("%s wants to use your data in %s. Your workspace asks you first: allow it on your partitions page (or bx partition consent %s %s) — or ignore it.", from, to, from, to),
-		consentPage, "partition-consent:"+consentKey(from, to))
+	defer b.noticeTurn()()
+	if b.consentHolds(userID, from, to) {
+		return // given meanwhile
+	}
+	b.tellPerson(PersonNotice{User: userID, Tile: to, Kind: "tile.partition-consent", Title: from + " asks for your " + to + " data",
+		Body: fmt.Sprintf("%s wants to use your data in %s. Your workspace asks you first: allow it on your partitions page (or bx partition consent %s %s) — or ignore it.", from, to, from, to),
+		Link: consentPage, Ref: consentRef(from, to), Important: true, Needs: true})
 }
 
 // consentAnswered marks userID's prompt for the edge, if any, answered by
-// an allow (consentState.answered).
+// an allow (consentState.answered), and ends its notice.
 func (b *Broker) consentAnswered(userID, from, to string) {
+	func() {
+		defer b.noticeTurn()()
+		b.noticeDone(userID, to, consentRef(from, to))
+	}()
 	cs := b.consents()
 	key := userID + "\x00" + from + "\x00" + to
 	cs.mu.Lock()

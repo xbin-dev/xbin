@@ -778,6 +778,8 @@ var delegateClasses = map[string]delegateRow{
 	"POST /notifications/restore":                          dNever(neverInbox),
 	"POST /notifications/{id}/read":                        dNever(neverInbox),
 	"POST /notifications/{id}/act":                         dNever(neverInbox),
+	"GET /notifications/{id}/picture":                      dNever(neverInbox),
+	"GET /push/picture/{token}":                            dNever(neverInbox), // (never asked: answered before a credential is, picturelink.go)
 	"GET /notifications/prefs":                             dNever(neverInbox),
 	"PUT /notifications/prefs":                             dNever(neverInbox),
 	"POST /notifications/page/dismiss":                     dNever(neverInbox),

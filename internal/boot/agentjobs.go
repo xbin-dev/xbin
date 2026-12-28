@@ -49,7 +49,12 @@ func (st *State) setupAgentJobs(srv *server.Server) {
 		Notify: func(n agentjobs.Notice) { // the owner's inbox row (group agent-jobs/<job>) and push (D347)
 			if st.Push != nil {
 				st.Push.JobNotice(push.JobNote{User: n.User, Tile: n.Tile, Job: n.Job, JobName: n.JobName, Title: n.Title, Body: n.Body,
-					Link: n.Link, Collapse: n.Collapse, Needs: n.Needs})
+					Link: n.Link, Collapse: n.Collapse, Needs: n.Needs, Finished: n.Quiet})
+			}
+		},
+		Done: func(user, tile, job, ref string, all bool) {
+			if st.Push != nil {
+				st.Push.JobDone(user, tile, job, ref, all)
 			}
 		},
 		Changed: func(e agentjobs.Event) {

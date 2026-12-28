@@ -152,7 +152,10 @@ func TestPushInProcess(t *testing.T) {
 	if !strings.HasPrefix(p.ID, "n_") || p.Level != "normal" || p.Badge == nil || *p.Badge != 1 {
 		t.Fatalf("the row's fields: %+v", p)
 	}
-	p.ID, p.Level, p.Badge = "", "", nil
+	if icon, err := base64.StdEncoding.DecodeString(p.Icon); err != nil || !strings.HasPrefix(string(icon), "\x89PNG") || len(icon) > 900 || p.Count != 1 {
+		t.Fatalf("its tile's icon, and which send it is: %+v (%v)", p, err)
+	}
+	p.ID, p.Level, p.Badge, p.Count, p.Icon = "", "", nil, 0, ""
 	if p != (push.Payload{V: 1, WS: wsID, Kind: push.KindTile, Title: "Build green", Body: "all 12 passed", Link: "c/root/#runs/7"}) {
 		t.Fatalf("payload %+v", p)
 	}

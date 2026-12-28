@@ -97,10 +97,16 @@ func TestRoutesOnlyThePerson(t *testing.T) {
 		out["items"].([]any)[0].(map[string]any)["title"] != "for the root token" {
 		t.Fatalf("root's list: %d %v", code, out)
 	}
-	// opened on the phone: read, by that device
+	// opened on the phone: it says so, and stands
 	code, out := call(m, pAlicePhone, "POST", "/notifications/"+a.ID+"/read", nil)
-	if code != 200 || out["row"].(map[string]any)["state"] != "read" || out["row"].(map[string]any)["via"] != "device:ph-1" {
+	if row := out["row"].(map[string]any); code != 200 || row["state"] != "unread" || row["opened"] == nil || out["counts"].(map[string]any)["unread"].(float64) != 1 {
 		t.Fatalf("open: %d %v", code, out)
+	}
+	// a quiet one opened there is read, by that device
+	q := r.add(Note{User: "alice", Title: "done", Level: Quiet})
+	code, out = call(m, pAlicePhone, "POST", "/notifications/"+q.ID+"/read", nil)
+	if code != 200 || out["row"].(map[string]any)["state"] != "read" || out["row"].(map[string]any)["via"] != "device:ph-1" {
+		t.Fatalf("open a quiet one: %d %v", code, out)
 	}
 }
 
@@ -126,7 +132,7 @@ func TestRoutesShapes(t *testing.T) {
 		t.Fatalf("read group: %d %v", code, out)
 	}
 	code, out = call(m, pAlice, "GET", "/notifications?since=0", nil)
-	if code != 200 || len(out["items"].([]any)) != 3 || out["items"].([]any)[0].(map[string]any)["state"] != "read" {
+	if code != 200 || len(out["items"].([]any)) != 3 || out["items"].([]any)[0].(map[string]any)["opened"] == nil {
 		t.Fatalf("since: %d %v", code, out)
 	}
 	for _, bad := range []string{"?view=trash", "?level=loud", "?since=x", "?limit=0", "?cursor=zzz"} {
@@ -136,6 +142,13 @@ func TestRoutesShapes(t *testing.T) {
 	}
 	if code, _ := call(m, pAlice, "POST", "/notifications/read", map[string]any{}); code != 400 {
 		t.Error("empty selector accepted")
+	}
+	// who never chose how a phone shows quiet ones has it silent; none stays none
+	if _, out = call(m, pAlice, "GET", "/notifications/prefs", nil); out["phoneQuiet"] != "silent" {
+		t.Fatalf("phoneQuiet unset: %v", out)
+	}
+	if _, out = call(m, pAlice, "PUT", "/notifications/prefs", map[string]any{"phoneQuiet": "none"}); out["phoneQuiet"] != "none" {
+		t.Fatalf("phoneQuiet none: %v", out)
 	}
 	code, out = call(m, pAlice, "PUT", "/notifications/prefs", map[string]any{"sources": map[string]string{"apps/cal": "quiet"}, "phoneQuiet": "silent"})
 	if code != 200 || out["sources"].(map[string]any)["apps/cal"] != "quiet" || out["phoneQuiet"] != "silent" || len(out["known"].([]any)) != 1 {

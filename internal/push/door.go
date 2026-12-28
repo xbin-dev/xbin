@@ -33,19 +33,26 @@ import (
 // DoorToolName is the door's notification tool.
 const DoorToolName = "notify_user"
 
+// NotifyRule is when to notify and how, in the words every place that
+// teaches it uses (TestNotifyRuleEverywhere): the door's tool, the
+// workspace's AGENTS.md, the docs, the agent template.
+const NotifyRule = "Notify only when the person can do something about it, say in the title what; quiet for what finished; " +
+	"otherwise it stays in front of them until it is done, so say when it is."
+
 // doorDesc is the tool's description; doorRules its paragraph of the
-// server's instructions (two sentences: the instructions are near their
-// size budget).
+// server's instructions (short: the instructions are near their size
+// budget).
 const (
-	doorDesc = "Notify this session's person — in their notification inbox and on their phone — of something they need to know while they are not watching: " +
-		"a result they asked to be told about, what a scheduled run found, a deadline. " +
+	doorDesc = "Notify this session's person — in their notification inbox and on their phone — while they are not watching. " + NotifyRule + " " +
+		"level: quiet when something they asked for has finished (a result to pick up when they like); normal (the default) when they must act on it or must know it; " +
+		"important when acting late would cost them. A normal or important one stays on their screens until they put it away or you say it is done: " +
+		"give it a key, and once it is done call this again with the key and done: true. " +
 		"Opening it opens this session; you choose neither who gets it nor where it leads. " +
 		"Not for progress, not for questions, and not at the end of a turn they are watching: they read your reply. " +
-		"level: normal (the default); important only when acting late would cost them; quiet for an FYI that must not interrupt. " +
 		"In a scheduled run, call it only when its prompt's condition is met; if nothing is worth telling, don't call it. " +
 		"The answer says the level it was kept at — their settings and the budgets can lower it."
-	doorRules = "notify_user tells this session's person something while they are not watching — what a scheduled run found, a result they asked for — " +
-		"and opens this session: a few an hour, never for progress, questions or the end of a turn they watch."
+	doorRules = "notify_user tells this session's person something while they are not watching, and opens this session. " + NotifyRule +
+		" (Its key, with done: true.) A few an hour, never for progress, questions or the end of a turn they watch."
 )
 
 // DoorBudgets are the door's own budgets on notify_user calls that
@@ -93,11 +100,12 @@ func DoorTool(get func() *Service, serve func() Serve) agenttools.Tool {
 	b := &doorBudget{now: func() time.Time { return doorNow() }}
 	return agenttools.Tool{
 		Name: DoorToolName, Title: "Notify your person", Description: doorDesc, Rules: doorRules,
-		Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["title"],"properties":{` +
-			`"title":{"type":"string","maxLength":80,"description":"what happened, in plain words (at most 80 characters)"},` +
+		Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` +
+			`"title":{"type":"string","maxLength":80,"description":"what they can do about it, or what happened, in plain words (at most 80 characters); required unless done"},` +
 			`"body":{"type":"string","maxLength":400,"description":"the one or two facts they need (plain text, at most 400 characters)"},` +
-			`"level":{"type":"string","enum":["quiet","normal","important"],"description":"how much it asks of them: quiet (in the inbox, never pushed), normal (the default), important (acting late would cost them)"},` +
-			`"key":{"type":"string","description":"optional, a–z 0–9 - (at most 40): a later call with the same key replaces this notification instead of adding one, e.g. price-below-100; in a scheduled job it holds across its runs"}}}`),
+			`"level":{"type":"string","enum":["quiet","normal","important"],"description":"what it asks of them: quiet (something finished; no sound, ends when they open it), normal (the default: act on it or know it; stays until done or put away), important (the same, and acting late would cost them)"},` +
+			`"key":{"type":"string","description":"optional, a–z 0–9 - (at most 40), e.g. price-below-100: what done names, and a later call with the same key replaces this notification instead of adding one; in a scheduled job it holds across its runs"},` +
+			`"done":{"type":"boolean","description":"true with a key and nothing else: what you told them under it is done; it goes from their screens"}}}`),
 		Offered: func(ses agenttools.Session) bool {
 			if get == nil || get() == nil || ses.Tile == "" || !ses.API {
 				return false
@@ -106,7 +114,10 @@ func DoorTool(get func() *Service, serve func() Serve) agenttools.Tool {
 			return ok
 		},
 		Handle: func(ctx context.Context, ses agenttools.Session, args json.RawMessage) (agenttools.Result, error) {
-			var a struct{ Title, Body, Level, Key string }
+			var a struct {
+				Title, Body, Level, Key string
+				Done                    bool
+			}
 			if err := agenttools.DecodeArgs(args, &a); err != nil {
 				return agenttools.Result{}, err
 			}
@@ -117,6 +128,9 @@ func DoorTool(get func() *Service, serve func() Serve) agenttools.Tool {
 			s := get()
 			if s == nil {
 				return agenttools.Errorf("xbind keeps no notifications here: nothing was sent"), nil
+			}
+			if a.Done {
+				return s.doorDone(ctx, ses, strings.TrimSpace(a.Key), sv), nil
 			}
 			return s.doorNotify(ctx, ses, a.Title, a.Body, a.Level, a.Key, b, sv), nil
 		},
@@ -156,18 +170,10 @@ func (s *Service) doorNotify(ctx context.Context, ses agenttools.Session, title,
 	req := map[string]any{"user": person, "title": title, "body": body, "kind": "notify", "collapseId": ref, "level": level}
 	raw, _ := json.Marshal(req)
 	held := level == string(inbox.Quiet) && asked != string(inbox.Quiet)
-	hr, err := http.NewRequestWithContext(context.WithValue(ctx, doorKey{}, doorCall{session: ses.ID, tile: ses.Tile, held: held}),
-		http.MethodPost, "http://xbin/api/xbin/notify", bytes.NewReader(raw))
+	w, err := doorPost(context.WithValue(ctx, doorKey{}, doorCall{session: ses.ID, tile: ses.Tile, held: held}), "/api/xbin/notify", raw, p, serve)
 	if err != nil {
 		undo()
 		return agenttools.Errorf("%s", err.Error())
-	}
-	hr.Header.Set("Content-Type", "application/json")
-	hr.RemoteAddr = "192.0.2.0:0" // nobody's address: nothing keyed on a client's applies
-	w := &doorAnswer{header: http.Header{}}
-	serve(w, hr, p)
-	if w.status == 0 {
-		w.status = http.StatusOK
 	}
 	var out struct {
 		Error      string `json:"error"`
@@ -200,7 +206,7 @@ func (s *Service) doorNotify(ctx context.Context, ses agenttools.Session, title,
 	got := orText(out.Level, level)
 	var t strings.Builder
 	if got == string(inbox.Quiet) {
-		fmt.Fprintf(&t, "Kept in %s's inbox as quiet: not pushed, not counted.", person)
+		fmt.Fprintf(&t, "Kept in %s's inbox as quiet: no sound, not counted.", person)
 	} else {
 		// listed, not "sent": whether a phone got it is the person's to read
 		// (D391), never the sender's
@@ -221,10 +227,55 @@ func (s *Service) doorNotify(ctx context.Context, ses agenttools.Session, title,
 	}
 	t.WriteString(" Opening it opens this session.")
 	if key != "" {
-		t.WriteString(" A later call with the key " + key + " replaces it.")
+		t.WriteString(" A later call with the key " + key + " replaces it; with done: true it says it is done.")
+	} else if got != string(inbox.Quiet) {
+		t.WriteString(" It stays in front of them until they put it away: without a key you can't say it is done.")
 	}
 	t.WriteString(cut)
 	return agenttools.Result{Text: t.String(), Structured: map[string]any{"sentTo": person, "level": got, "asked": asked, "ref": ref}}
+}
+
+// doorDone is a notify_user call of ses that says key's thing is done: the
+// session's own POST /notify/resolve.
+func (s *Service) doorDone(ctx context.Context, ses agenttools.Session, key string, serve Serve) agenttools.Result {
+	switch {
+	case !doorKeyRE.MatchString(key):
+		return agenttools.Errorf("done needs the key you notified with (1–40 of a–z 0–9 -), not %q", clipText(key, 50))
+	case serve == nil:
+		return agenttools.Errorf("xbind is still starting: nothing was changed")
+	}
+	p, ok := ses.Who()
+	if !ok {
+		return agenttools.Errorf("this session's token no longer authenticates: nothing was changed")
+	}
+	ref := doorRef(ses, key)
+	raw, _ := json.Marshal(map[string]any{"ref": ref})
+	w, err := doorPost(ctx, "/api/xbin/notify/resolve", raw, p, serve)
+	if err != nil {
+		return agenttools.Errorf("%s", err.Error())
+	}
+	if w.status >= 300 {
+		var out struct{ Error string }
+		_ = json.Unmarshal(w.buf.Bytes(), &out)
+		return agenttools.Result{Text: "Not changed: " + orText(out.Error, http.StatusText(w.status)) + "."}
+	}
+	return agenttools.Result{Text: "Done: nothing under the key " + key + " stands in front of them any more.", Structured: map[string]any{"done": true, "ref": ref}}
+}
+
+// doorPost is one of the door's own requests to xbind's API, as p.
+func doorPost(ctx context.Context, path string, body []byte, p auth.Principal, serve Serve) (*doorAnswer, error) {
+	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://xbin"+path, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	hr.Header.Set("Content-Type", "application/json")
+	hr.RemoteAddr = "192.0.2.0:0" // nobody's address: nothing keyed on a client's applies
+	w := &doorAnswer{header: http.Header{}}
+	serve(w, hr, p)
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w, nil
 }
 
 // doorRef is a call's collapse id: its key's — the session's

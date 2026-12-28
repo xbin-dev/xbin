@@ -23,8 +23,8 @@ import (
 )
 
 // partitionPushQuiet is how long after a tile's request push another
-// request of the same tile pushes nothing (the alert, the page and the
-// frames' reload still say it at once).
+// request of the same tile pushes nothing (its managers' notice, the alert,
+// the page and the frames' reload still say it at once).
 const partitionPushQuiet = 15 * time.Minute
 
 var (
@@ -53,22 +53,27 @@ func (b *Broker) requestPushDue(tile string) bool {
 
 // partitionModeChanged is told each history entry a rescan records (auto,
 // request, withdrawn): the tile's frames reload — the switch page appears
-// or goes — and a new request pushes to the tile's managers, unless the
-// tile's last request pushed within partitionPushQuiet. Called off the
-// settle's locks.
+// or goes — and a new request tells the tile's managers, pushed unless the
+// tile's last one was within partitionPushQuiet; one that waits no more ends
+// what they were told. Called off the settle's locks.
 func (b *Broker) partitionModeChanged(tile string, h modeHistory) {
 	b.Hub.Publish(events.Event{Type: "reload", Component: tile})
 	b.publishPartitionMode(tile) // the partitions event, op mode (partitiontrust.go)
-	if h.Op != modeOpRequest || !b.requestPushDue(tile) {
+	if h.Op != modeOpRequest {
+		b.modeSettled(tile, nil)
 		return
 	}
 	from, to := registry.SpecOf(h.From), registry.SpecOf(h.To)
 	title := tile + " is paused: a partition mode switch is requested"
 	body := fmt.Sprintf("%s → %s. Switching deletes %s; keeping the current mode deletes nothing. Until a manager decides, %s doesn't run.",
 		from, to, registry.SwitchDeletes(from, to), tile)
-	for _, user := range b.tileManagers(tile) {
-		b.pushPerson(user, tile, "tile.partition-switch", title, body, consentPage, "partition-switch:"+tile) // where managers decide
-	}
+	b.modeSettled(tile, func() {
+		due := b.requestPushDue(tile)
+		for _, user := range b.tileManagers(tile) {
+			b.tellPerson(PersonNotice{User: user, Tile: tile, Kind: "tile.partition-switch", Title: title, Body: body, Link: consentPage, // where managers decide
+				Ref: switchRef(tile), Important: true, Needs: true, Unpushed: !due})
+		}
+	})
 }
 
 // tileManagers are the people who decide for tile: every enabled user

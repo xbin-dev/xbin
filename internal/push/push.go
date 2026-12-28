@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"log/slog"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -140,6 +142,12 @@ type Options struct {
 	// a turn that ends while they watch is born read in the inbox. nil:
 	// nobody watches.
 	Watching func(user, session string) bool
+	// Icon is tile's icon as a push carries it: a small PNG (nil: none);
+	// asked by the sender's workers, never on a route's path. nil: no icons.
+	Icon func(tile string) []byte
+	// Pictures is what a picture a tile sends needs of the rest of xbind
+	// (picture.go).
+	Pictures Pictures
 	// Acts is what a press of a notification's button needs of the rest of
 	// xbind (act.go).
 	Acts Acts
@@ -177,9 +185,19 @@ type Service struct {
 	actReg  *limiter
 	actPush *limiter
 
+	// pictures: how many are decoded at once, and who fetches their links how
+	// often; hints: the last thing each tile was told of how it notifies
+	// (picture.go)
+	decoding chan struct{}
+	links    *linkLimit
+	hints    hints
+
 	mu   sync.Mutex
 	held map[string]*time.Timer // agent requests inside their grace period
-	told turnTold               // sessions whose turn notified their person (turntold.go)
+	// ends: the agent sessions whose last turn's end has a row, which the
+	// next turn ends
+	ends map[string]struct{}
+	told turnTold // sessions whose turn notified their person (turntold.go)
 
 	lmu   sync.Mutex
 	turns map[string]*liveSession // agent sessions followed for Live Activities (activity.go)
@@ -249,7 +267,7 @@ func New(o Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Service{o: o, st: st, held: map[string]*time.Timer{}, turns: map[string]*liveSession{}, done: make(chan struct{}), agents: map[string]*agentLive{},
+	s := &Service{o: o, st: st, held: map[string]*time.Timer{}, ends: map[string]struct{}{}, decoding: make(chan struct{}, maxDecoding), links: newLinkLimit(o.Now), turns: map[string]*liveSession{}, done: make(chan struct{}), agents: map[string]*agentLive{},
 		actReg: newLimiter(o.Limits.Activities, o.Now), actPush: newLimiter(o.Limits.ActivityPush, o.Now), ended: map[string]endedRef{},
 		tile: newLimiter(o.Limits.Tile, o.Now), quiet: quietLimiter(o.Limits.TileQuiet, o.Now), user: newLimiter(o.Limits.User, o.Now), agent: newLimiter(o.Limits.Agent, o.Now),
 		sess: newLimiter(o.Limits.Session, o.Now), self: newLimiter(o.Limits.Test, o.Now), reg: newLimiter(o.Limits.Register, o.Now),
@@ -455,6 +473,13 @@ func (s *Service) devices(user string) []Device {
 // pruneDead drops every registration whose login ended (the admin views).
 func (s *Service) pruneDead() { s.st.removeIf(func(d Device) bool { return !s.live(d) }) }
 
+// HasPhone reports whether user has a phone registered here: the inbox's
+// second surface (inbox.Options.Phone). Asked inside its transactions: it
+// changes nothing and calls nothing of the inbox's.
+func (s *Service) HasPhone(user string) bool {
+	return s != nil && slices.ContainsFunc(s.st.devices(user), s.live)
+}
+
 // account resolves a user for delivery: false for unknown or disabled
 // users. An unknown user's registrations are dropped on the way.
 func (s *Service) account(user string) (Account, bool) {
@@ -489,6 +514,7 @@ func UserKey(p auth.Principal) (string, bool) {
 // devices and sealed.
 type note struct {
 	user, tile string // tile: the source tile, for mutes ("" = none)
+	about      string // the tile it is about, whose icon it carries ("" = tile)
 	kind       string
 	title      string
 	body       string
@@ -584,47 +610,49 @@ func fitted(p Payload) (Payload, []byte, error) {
 }
 
 // fitRow is a payload fitted as before (fit) with the inbox row's fields
-// added in the room left up to maxSealed: the group's title goes first,
-// then the buttons (all of them: a button missing would be a different
-// question), the group, the badge, the level and the id.
-func fitRow(p Payload, r *rowRef) ([]byte, error) {
-	p.ID, p.Level, p.Group, p.Badge, p.Count, p.Actions = "", "", nil, nil, 0, ""
+// and icon, its tile's, added in the room left up to maxSealed. What there
+// is no room for is left out, the least missed first: the icon, the group's
+// title, the picture with whom it shows, the buttons (all of them: a button
+// missing would be a different question), the group, the badge, the level,
+// the id with the count.
+func fitRow(p Payload, r *rowRef, icon []byte) ([]byte, error) {
 	p, b, err := fitted(p)
 	if err != nil || r == nil {
 		return b, err
 	}
-	p.ID, p.Level = r.id, r.level
+	p.ID, p.Level, p.Count, p.Actions, p.Picture = r.id, r.level, r.count, r.actions, r.picture
 	if r.group != nil {
 		p.Group = &PayloadGroup{Key: r.group.Key, Title: cut(r.group.Title, 64)}
 	}
 	badge := r.badge
 	p.Badge = &badge
-	if r.actions != "" {
-		p.Count, p.Actions = r.count, r.actions
+	if r.person != "" {
+		p.Person = &PayloadPerson{Name: r.person}
 	}
-	for step := 0; ; step++ {
+	if len(icon) > 0 {
+		p.Icon = base64.StdEncoding.EncodeToString(icon)
+	}
+	for _, leave := range []func(){
+		func() { p.Icon = "" },
+		func() {
+			if p.Group != nil {
+				p.Group.Title = ""
+			}
+		},
+		func() { p.Picture, p.Person = "", nil },
+		func() { p.Actions = "" },
+		func() { p.Group = nil },
+		func() { p.Badge = nil },
+		func() { p.Level = "" },
+		func() { p.ID, p.Count = "", 0 },
+	} {
 		out, err := marshalPayload(p)
 		if err != nil || len(out) <= maxSealed {
 			return out, err
 		}
-		switch step {
-		case 0:
-			if p.Group != nil {
-				p.Group.Title = ""
-			}
-		case 1:
-			p.Count, p.Actions = 0, ""
-		case 2:
-			p.Group = nil
-		case 3:
-			p.Badge = nil
-		case 4:
-			p.Level = ""
-		default:
-			p.ID = ""
-			return marshalPayload(p)
-		}
+		leave()
 	}
+	return marshalPayload(p)
 }
 
 // relayCollapse is the collapse id the relay (and APNs) see: a hash, so
@@ -657,6 +685,9 @@ func (s *Service) AgentEvent(user, session, tile string, ev agent.Event) {
 	s.activityEvent(user, session, ev)
 	told := ev.Type == agent.EvTurnEnd && s.told.take(session) // any end takes it: the next turn starts unmarked (turntold.go)
 	switch ev.Type {
+	case agent.EvStatus:
+		s.turnBegan(user, session, tile, ev)
+		return
 	case agent.EvPermissionResolved, agent.EvElicitResolved:
 		// may release a held request, or resolve its row (below)
 	case agent.EvPermissionRequest, agent.EvElicitRequest, agent.EvTurnEnd:
@@ -698,7 +729,7 @@ func (s *Service) AgentEvent(user, session, tile string, ev agent.Event) {
 			what = need.Text()
 		}
 		id := "agent:" + session + ":perm:" + rawID(d.PID)
-		s.hold(id, note{user: user, tile: tile, kind: KindAgentPermission, title: need.Heading() + " — " + base, body: what, link: link, collapse: id}, session, true)
+		s.hold(id, note{user: user, tile: tile, kind: KindAgentPermission, title: need.Heading() + " — " + base, body: what, link: link, collapse: id}, session)
 	case agent.EvPermissionResolved:
 		s.release(user, tile, "agent:"+session+":perm:"+rawID(d.PID))
 	case agent.EvElicitRequest:
@@ -708,11 +739,11 @@ func (s *Service) AgentEvent(user, session, tile string, ev agent.Event) {
 			msg = need.Text()
 		}
 		id := "agent:" + session + ":q:" + rawID(d.EID)
-		s.hold(id, note{user: user, tile: tile, kind: KindAgentQuestion, title: need.Heading() + " — " + base, body: msg, link: link, collapse: id}, session, true)
+		s.hold(id, note{user: user, tile: tile, kind: KindAgentQuestion, title: need.Heading() + " — " + base, body: msg, link: link, collapse: id}, session)
 	case agent.EvElicitResolved:
 		s.release(user, tile, "agent:"+session+":q:"+rawID(d.EID))
 	case agent.EvTurnEnd:
-		title, body := "Agent finished — "+base, "The turn is done."
+		title, body, level := "Agent finished — "+base, "The turn is done.", inbox.Quiet
 		switch d.StopReason {
 		case "cancelled":
 			return // the user stopped it themselves
@@ -721,26 +752,60 @@ func (s *Service) AgentEvent(user, session, tile string, ev agent.Event) {
 				return // its own notify_user reached them and opens this session: each thing once (turntold.go)
 			}
 		case "error":
-			title, body = "Agent stopped — "+base, "The turn ended with an error."
+			title, body, level = "Agent stopped — "+base, "The turn ended with an error.", inbox.Normal
 		default:
-			title, body = "Agent stopped — "+base, "Stop reason: "+d.StopReason
+			title, body, level = "Agent stopped — "+base, "Stop reason: "+d.StopReason, inbox.Normal
 		}
-		n := note{user: user, tile: tile, kind: KindAgentTurn, title: title, body: body, link: link, collapse: "agent:" + session + ":turn"}
+		n := note{user: user, tile: tile, kind: KindAgentTurn, title: title, body: body, link: link, collapse: turnRef(session)}
 		watched := s.o.Watching != nil && s.o.Watching(user, session) // now, as it ends
-		if !s.later(func() { s.agentNote(n, session, false, watched) }) {
-			s.agentNote(n, session, false, watched)
+		s.mu.Lock()                                                   // its row before any resolve of it: the next turn's start (turnBegan)
+		s.ends[session] = struct{}{}
+		queued := s.later(func() { s.agentNote(n, session, level, false, watched) })
+		s.mu.Unlock()
+		if !queued {
+			s.agentNote(n, session, level, false, watched)
 		}
 	}
 }
 
+// turnRef is the ref of a session's turn's end.
+func turnRef(session string) string { return "agent:" + session + ":turn" }
+
+// turnBegan ends what was said of session's last turn when the next one
+// starts: "finished" is picked up, "stopped" is being tried again. Called for
+// every status event: it reads one only while there is such a row.
+func (s *Service) turnBegan(user, session, tile string, ev agent.Event) {
+	if s.o.Inbox == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.ends[session]; !ok {
+		return
+	}
+	var d struct {
+		Status string `json:"status"`
+	}
+	if json.Unmarshal(ev.Data, &d) != nil || !busyStatus(d.Status) {
+		return
+	}
+	delete(s.ends, session)
+	s.later(func() {
+		if _, err := s.o.Inbox.Resolve(user, inbox.SenderXbin, tile, []string{turnRef(session)}, inbox.Resolved); err != nil {
+			s.o.Log.Warn("inbox: the end of an agent session's last turn", "session", session, "err", err)
+		}
+	})
+}
+
 // agentNote writes an agent session's note's row (sender xbin, the
-// session's group; a turn's end born read when its person was watching),
-// then pushes it within the agent budgets. n.tile names the session's tile
-// for the row only: a tile's mute never silenced its agent sessions.
-func (s *Service) agentNote(n note, session string, needs, watched bool) {
+// session's group, at level; a turn's end its person was watching is told as
+// seen), then pushes it within the agent budgets. n.tile names the session's
+// tile for the row and the icon only: a tile's mute never silenced its agent
+// sessions.
+func (s *Service) agentNote(n note, session string, level inbox.Level, needs, watched bool) {
 	gate := s.gate(n.user, n.kind)
 	res, ref, _ := s.addRow(inbox.Note{User: n.user, Sender: inbox.SenderXbin, Tile: n.tile, Group: s.sessionGroup(session, n.tile),
-		Ref: n.collapse, Kind: n.kind, Title: n.title, Body: n.body, Link: n.link, Level: xbindLevel(n.kind), Needs: needs,
+		Ref: n.collapse, Kind: n.kind, Title: n.title, Body: n.body, Link: n.link, Level: level, Needs: needs,
 		Read: watched, SourceTitle: "xbin", Push: &gate})
 	if res.Off {
 		return
@@ -750,7 +815,7 @@ func (s *Service) agentNote(n note, session string, needs, watched bool) {
 		held = inbox.WhyMuted // the person capped xbind's quiet
 	}
 	t := rowTrail(res, gate, held, s.o.Now().Unix())
-	n.tile, n.row = "", ref
+	n.about, n.tile, n.row = n.tile, "", ref
 	n.trail = s.trailStart(n.user, res.ID, n.kind, inbox.SenderXbin, t, false, false)
 	if !res.Push {
 		return
@@ -805,13 +870,15 @@ func rawID(r json.RawMessage) string {
 	return strings.Trim(string(r), `"`)
 }
 
-func (s *Service) hold(id string, n note, session string, needs bool) {
+// hold keeps a request or a question its grace, then tells its person: it
+// waits for them.
+func (s *Service) hold(id string, n note, session string) {
 	if s.o.Grace < 0 {
 		s.mu.Lock()
-		queued := s.later(func() { s.agentNote(n, session, needs, false) })
+		queued := s.later(func() { s.agentNote(n, session, inbox.Important, true, false) })
 		s.mu.Unlock()
 		if !queued {
-			s.agentNote(n, session, needs, false)
+			s.agentNote(n, session, inbox.Important, true, false)
 		}
 		return
 	}
@@ -824,10 +891,10 @@ func (s *Service) hold(id string, n note, session string, needs bool) {
 		s.mu.Lock()
 		_, still := s.held[id]
 		delete(s.held, id)
-		queued := still && s.later(func() { s.agentNote(n, session, needs, false) }) // under s.mu: before any resolve of it
+		queued := still && s.later(func() { s.agentNote(n, session, inbox.Important, true, false) }) // under s.mu: before any resolve of it
 		s.mu.Unlock()
 		if still && !queued {
-			s.agentNote(n, session, needs, false)
+			s.agentNote(n, session, inbox.Important, true, false)
 		}
 	})
 }
@@ -858,7 +925,7 @@ func (s *Service) agentPush(n note, session string, t inbox.Push) {
 	if t.State != inbox.PushPending {
 		return // push off, no registration…: the trail says so
 	}
-	if ok, _ := s.sess.allow(session); !ok {
+	if ok, _ := s.sess.allowFor(session, 1, n.row.quiet()); !ok {
 		s.snd.limited.Add(1)
 		s.o.Log.Debug("push: agent session rate-limited", "session", session)
 		s.trailSet(n.trail, inbox.NonePush(inbox.WhyBudget, s.o.Now().Unix()))
