@@ -74,6 +74,9 @@ is its own git repo** — `git commit` writes `.git` inside the writable
 component dir even while the root is read-only. That is also what makes a
 component *installable*: importing from a git URL is just a clone.
 
+A session on **several tiles** has each of its tiles' directories read-write
+and is otherwise the same ([several-tiles.md](/docs/several-tiles.md)).
+
 ### `$HOME`: per user, shared across that user's terminals
 
 `$HOME` is `<workspace>/homes/<user>` — **one home per signed-in human** (the
@@ -816,6 +819,11 @@ What the agent gets:
     without a path would walk — and still refuses the rest to its file
     tools.
 
+    A session on several tiles names the other tiles before all that, to each
+    in the same way: xbin Agent, Claude Code and OpenCode as
+    `additionalDirectories`, Codex as writable roots, Gemini CLI as include
+    directories ([several-tiles.md](/docs/several-tiles.md)).
+
   It is no bypass of the sandbox: everything a mode that asks before
   edits and commands asks for still asks (Claude Code `default`, Gemini
   `default`). With isolation off — the agent on the host — nothing is
@@ -835,7 +843,8 @@ What the agent gets:
 - **files and terminals inside the sandbox.** The agent's file reads and
   writes and the terminals it opens are served by the host *inside* the
   sandbox, so the kernel's mount view — the allow-list, the masks, the
-  read-only tiles — is the authority; writes are confined to the tile.
+  read-only tiles — is the authority; writes are confined to the tile
+  (to the session's tiles, where it has several).
   `bx` inside such a terminal carries the session's tile token, so a
   cross-tile call is refused until a grant says otherwise, like a shell's.
 - **the shell's restrictions.** A non-admin's agent session is a

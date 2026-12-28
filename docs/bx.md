@@ -455,7 +455,7 @@ bx homes status                        where each person's home is kept:
                                        to hand a file to its person and how
                                        to remove one; encrypted homes of
                                        deleted accounts
-bx agent run [--tile p] [--provider xbin|claude|codex|gemini|opencode] [--mode m] [--model m] [--option id=v] [--net s] [--vm] [--llm connector|own] "<prompt>"
+bx agent run [--tile p]… [--provider xbin|claude|codex|gemini|opencode] [--mode m] [--model m] [--option id=v] [--net s] [--vm] [--llm connector|own] "<prompt>"
                                        an AGENT SESSION on a tile: the coding
                                        agent runs in the tile's sandbox, its
                                        stream lands here (D74); no --provider:
@@ -467,7 +467,9 @@ bx agent run [--tile p] [--provider xbin|claude|codex|gemini|opencode] [--mode m
                                        your own sign-in serves it (default:
                                        your saved choice, then the workspace's);
                                        --deployment <name> (or --tile p+<name>):
-                                       its calls reach that tile deployment
+                                       its calls reach that tile deployment;
+                                       --tile more than once: one session on
+                                       all of them (docs/several-tiles.md)
 bx agent send <id> "<text>" | permit <id> <pid> once|always|deny|<option>
                                        prompt a running one · answer a
                                        permission request (first answer wins)
@@ -1323,7 +1325,17 @@ stopped), `bx agent history` lists it — `resumable` when the agent can reopen
 its own session, else `read-only` — and `bx agent resume <past-id>
 ["<prompt>"]` continues it on the same tile (provider, mode and name carry
 over; the agent replays the earlier turns first). The Agent tab shows the same
-list under **Recent sessions**.
+list under **Recent sessions**. `--tile` more than once opens **one session on
+all of those tiles**, starting in the first ([several-tiles.md](/docs/several-tiles.md));
+`ls` and `history` show its other tiles in the row, `--tile <one of them>` finds it,
+and `resume` asks for the same tiles again.
+
+**In a session on several tiles** (`$XBIN_TILES` is set) a command acts as one of
+them, with its token: the tile it names, else the one the working directory lies in,
+else `$XBIN_COMPONENT`, the first. `bx -t <tile> <command> …` names it where the
+command has no place for one. In every other session the directory says nothing.
+`bx token [<tile>]` prints the session's token for its tile, and outside a session on
+several it is `$XBIN_TOKEN`.
 
 **Icons** (`bx icon`; D368, [elements.md](/docs/elements.md#tile-icon),
 [protocol/tiles.md](/docs/protocol/tiles.md#tile-icons)) — what xbind
@@ -1743,6 +1755,7 @@ needs a value and is last on the line is `--x needs a value`, never a crash.
 | `XBIN_URL` | `http://127.0.0.1:8642` | xbind address |
 | `XBIN_TOKEN` | (set in terminals) | bearer token — tile-scoped in terminals; the owner token on the host (`.xbin/token`) |
 | `XBIN_WORKSPACE` | walk up from cwd to a dir with `xbin.json` + `.xbin` | workspace root |
+| `XBIN_TILES` | (set in a session on several tiles) | each of its tiles and its token, as JSON (`""`: without the tile API); `bx` picks from it ([several-tiles.md](/docs/several-tiles.md)) |
 | `XBIN_COMPONENT` | (set in terminals) | the terminal's tile: the default tile of `bx status`, `bx logs`, `bx live-reload`, `bx deploy`, `bx promote`, `bx rollback`, `bx deployment` |
 | `XBIN_DEPLOYMENT` | (set in terminals that target a tile deployment other than the primary) | the session's target: the default deployment of `bx status`, `bx logs` and `bx deployment log` on the terminal's tile; unset means the primary. Never the target of a changing command |
 
