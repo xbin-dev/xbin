@@ -41,7 +41,7 @@ import XCTest
 /// - test09: swiped away in Notification Center: put away on the phones, the
 ///   web's stands; Diagnostics says so.
 /// - test10: a stack cleared together: whatever iOS tells of it, the app finds
-///   all of it gone when it next runs — by a tap, which isn't among them.
+///   all of it gone when it next runs, and nothing else.
 /// - test11: swiped with no connection: off the badge at once, told later.
 /// - test12: pictures: the tile's icon at the alert's end, the notification's
 ///   own, a person's as their message; the same in the list; Diagnostics.
@@ -91,6 +91,7 @@ final class XbinInboxTests: XCTestCase {
         }
         XCTAssertTrue(e.until(20) { !e.probe().contains("E2E inbox question|") }, "iOS took the alert: \(e.probe())")
         XCTAssertTrue(e.until(15) { e.probe().contains("badge=1") }, "…and it still counts: \(e.probe())")
+        XCTAssertFalse(e.until(9) { !e.probe().contains("badge=1") }, "…also once the app has looked what is missing: \(e.probe())")
         let after = try await e.server.inboxRow(row)
         XCTAssertNil(after?["away"], "a tap puts nothing away, though the alert is gone: \(after ?? [:])")
 
@@ -344,7 +345,7 @@ final class XbinInboxTests: XCTestCase {
         // quiet ones: on the phones without a sound, or not at all
         let finished = e.app.descendants(matching: .any).matching(identifier: "inbox-phone-quiet").firstMatch
         e.inboxScrollTo(finished)
-        e.expect(finished, 10, "Quiet ones on your phone")
+        e.expect(finished, 10, "Quiet ones, on your phone")
         finished.tap()
         let not = e.app.buttons["Not at all"]
         e.expect(not, 10, "its choices")
@@ -422,7 +423,7 @@ final class XbinInboxTests: XCTestCase {
 
     /// A stack cleared together: iOS tells of one alert at most (the
     /// simulator of none: the app isn't woken); the app finds them gone when it
-    /// next runs. The one whose tap started it isn't among them.
+    /// next runs. (One tapped is gone too, and isn't put away: test01.)
     @MainActor
     func test10AStackCleared() async throws {
         try XCTSkipIf(relay.isEmpty, "XBIN_E2E_PUSH unset: no push relay spooling to the simulator (e2e-xbind.sh)")
@@ -434,32 +435,23 @@ final class XbinInboxTests: XCTestCase {
         for i in 1...3 {
             stack.append(try await e.server.tileNotify("apps/welcome", title: "E2E stack \(i)", body: "of three", group: "stack", groupTitle: "Stack", collapse: "st\(i)"))
         }
-        let tapped = try await e.server.tileNotify("apps/agent", title: "E2E tapped one", body: "opens", collapse: "tap")
-        XCTAssertTrue(e.until(120) { ["E2E stack 1|", "E2E stack 2|", "E2E stack 3|", "E2E tapped one|"].allSatisfy { e.probe().contains($0) } }, "all delivered: \(e.probe())")
+        let left = try await e.server.tileNotify("apps/agent", title: "E2E left there", body: "alone", collapse: "alone")
+        XCTAssertTrue(e.until(120) { ["E2E stack 1|", "E2E stack 2|", "E2E stack 3|", "E2E left there|"].allSatisfy { e.probe().contains($0) } }, "all delivered: \(e.probe())")
         XCTAssertTrue(e.until(15) { e.probe().contains("badge=4") }, "\(e.probe())")
+        // the stack cleared: the app finds it gone when it next runs
         e.toBackground()
         e.notifyCenterOpen()
         e.shot("inbox-14-stack")
         e.notifyClear("E2E stack")
-        // the other one is tapped: gone from there too, as the three are
-        let other = e.notifyListed("E2E tapped one")
-        e.expect(other, 10, "the other one")
-        // (a tap while the list closes the gap goes by: made again)
-        for _ in 0..<3 where e.app.state != .runningForeground && other.exists {
-            other.tap()
-            _ = e.until(5) { e.app.state == .runningForeground }
-        }
-        XCTAssertTrue(e.until(30) { e.app.state == .runningForeground && !e.probe().isEmpty && !e.probe().contains("E2E tapped one|") }, "tapped: \(e.probe())")
-        await e.eventually("opened on xbind", timeout: 30) { (try await e.server.inboxRow(tapped)?["opened"] as? Int ?? 0) > 0 }
+        XCUIDevice.shared.press(.home)
+        e.app.activate()
         let ids = stack
         await e.eventually("all three put away on the phones", timeout: 60) {
             for id in ids where e.server.away(try await e.server.inboxRow(id)) != ["app"] { return false }
             return true
         }
-        XCTAssertTrue(e.until(10) { e.probe().contains("badge=1") }, "the tapped one is what stands: \(e.probe())")
-        let wrong = e.until(9) { e.probe().contains("badge=0") } // (the app has looked what is missing by then)
-        XCTAssertFalse(wrong, "a tap isn't a dismissal: \(e.probe())")
-        let r = try await e.server.inboxRow(tapped)
+        XCTAssertTrue(e.until(10) { e.probe().contains("badge=1") }, "the other is what stands: \(e.probe())")
+        let r = try await e.server.inboxRow(left)
         XCTAssertTrue(e.server.away(r).isEmpty, "\(r ?? [:])")
     }
 
@@ -570,15 +562,17 @@ final class XbinInboxTests: XCTestCase {
         try await e.inboxPushReady(relay)
         e.goHome()
         let own = try await e.server.tileNotify("apps/welcome", title: "E2E no picture", body: "Front door", collapse: "np1", picture: E2EPictures.chart)
+        XCTAssertTrue(e.until(90) { e.probe().contains("drawn=E2E no picture|1|") }, "it comes, with its tile's icon: \(e.probe())")
+        try await Task.sleep(nanoseconds: 6_000_000_000) // (the banner goes up)
         let from = try await e.server.tileNotify("apps/welcome", title: "Ann Smith: are you there?", body: "By the canal", collapse: "np2",
                                                  actions: #"[{"id":"archive","label":"Archive","call":{"path":"messages/42/archive"}}]"#, picture: E2EPictures.avatar, person: "Ann Smith")
-        XCTAssertTrue(e.until(90) { e.probe().contains("drawn=E2E no picture|1|") && e.probe().contains("Ann Smith|") }, "both, the first with its tile's icon: \(e.probe())")
-        XCTAssertTrue(e.probeLine("Ann Smith").hasSuffix("|\(from)"), "with its row: \(e.probe())")
+        e.expect(e.notifyBanner("are you there?"), 90, "the person's banner")
         e.notifyActions("are you there?", until: "Archive")
         XCTAssertTrue(e.springboard.buttons["Archive"].exists, "with its button")
         e.shot("inbox-22-person-tile-icon")
         XCUIDevice.shared.press(.home)
         e.app.activate()
+        XCTAssertTrue(e.probeLine("Ann Smith").hasSuffix("|\(from)"), "with its row: \(e.probe())")
         e.pdOpenNotifications()
         e.pdOpenDiagnostics()
         for (id, words) in [(from, ["As a person's message"]), (own, [])] {

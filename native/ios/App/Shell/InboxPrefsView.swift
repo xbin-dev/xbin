@@ -33,13 +33,13 @@ struct InboxPrefsView: View {
                 if inbox.stands == true {
                     Section {
                         // what finished: silently in Notification Center, or not on a phone at all (D438)
-                        Picker("Quiet ones on your phone", selection: Binding(get: { p.phoneQuiet == "none" ? "none" : "silent" },
+                        Picker("Quiet ones", selection: Binding(get: { p.phoneQuiet == "none" ? "none" : "silent" },
                                                                    set: { v in Task { await inbox.setPhoneQuiet(v) } })) {
                             ForEach(InboxWords.phoneQuiet, id: \.value) { Text(verbatim: $0.name).tag($0.value) }
                         }
                         .pickerStyle(.menu)
                         .accessibilityIdentifier("inbox-phone-quiet")
-                    }
+                    } header: { Text("On your phone") }
                 }
                 Section {
                     let q = InboxWords.quietHours(p.quietHours)
