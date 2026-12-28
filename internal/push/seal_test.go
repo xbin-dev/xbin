@@ -44,6 +44,10 @@ type vectorFile struct {
 
 func intp(n int) *int { return &n }
 
+// vectorIcon is a tile's icon as a payload carries it (tileicon's Small of
+// examples/calendar/icon.svg): 64 px, a palette, 117 bytes.
+const vectorIcon = "iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAQMAAACQp+OdAAAABlBMVEWKH+D///8uPekIAAAAKklEQVR42szPoREAMBDDMO+/tDrCk4AaieXSLmUA4CNU3TDCvTX6tekNAHC7xzkb5y/QAAAAAElFTkSuQmCC"
+
 func fixed(label string, n int) []byte {
 	h := sha256.Sum256([]byte("xbin-push-vector/" + label))
 	return h[:n]
@@ -76,6 +80,18 @@ func buildVectors(t *testing.T) vectorFile {
 			ID: "n_0p6v3m8k4s2g000cq1xa", Level: "normal", Badge: intp(3), Count: 2,
 			Actions: `[{"id":"archive","label":"Archive","icon":"archive"},{"id":"reply","label":"Reply…","icon":"reply","input":{"placeholder":"Your reply","button":"Send"}},` +
 				`{"id":"delete","label":"Delete","destructive":true},{"id":"open","label":"See the thread","open":"c/apps/mail/#m=42&thread"}]`}},
+		// Pictures (D438, §2.4): the tile's icon with everything else of a
+		// row; a person's picture, and whose; a quiet one (drawn passively).
+		{"tile notification with the tile's icon", Payload{V: 1, WS: "Zm9vYmFyYmF6cXV4", Kind: "tile.question", Title: "Which day for the offsite?",
+			Body: "Tuesday or Thursday. Everyone else answered.", Link: "c/apps/calendar/#poll=7", CollapseID: "tile:apps/calendar:poll-7",
+			ID: "n_0p6v3m8k4s2g000cq1xb", Level: "important", Group: &PayloadGroup{Key: "poll=7", Title: "Offsite"}, Badge: intp(2), Count: 1, Icon: vectorIcon}},
+		{"tile notification from a person, with a picture", Payload{V: 1, WS: "Zm9vYmFyYmF6cXV4", Kind: "tile.mail", Title: "Ann Smith: lunch on Friday?",
+			Body: "The place by the canal, 12:30?", Link: "c/apps/mail/#m=42", CollapseID: "tile:apps/mail:m-42",
+			ID: "n_0p6v3m8k4s2g000cq1xc", Level: "normal", Badge: intp(3), Count: 2, Actions: `[{"id":"archive","label":"Archive","icon":"archive"}]`,
+			Person: &PayloadPerson{Name: "Ann Smith"}, Picture: "3q2-7wABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhs", Icon: vectorIcon}},
+		{"quiet agent turn", Payload{V: 1, WS: "Zm9vYmFyYmF6cXV4", Kind: KindAgentTurn, Title: "Agent finished — calendar", Body: "The turn is done.",
+			Link: "agent/s-1a2b", CollapseID: "agent:s-1a2b:turn", ID: "n_0p6v3m8k4s2g000cq1xd", Level: "quiet",
+			Group: &PayloadGroup{Key: "agent/s-1a2b", Title: "calendar"}, Badge: intp(2), Count: 1, Icon: vectorIcon}},
 		// The clearing push (D347, §4.1): a background push naming rows
 		// handled elsewhere — the two above, read on the web.
 		{"inbox clear, background", Payload{V: 1, WS: "Zm9vYmFyYmF6cXV4", Kind: KindInboxClear, Badge: intp(1),

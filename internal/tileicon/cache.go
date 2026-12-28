@@ -94,6 +94,9 @@ type Icon struct {
 	// drawing (D369): nil for an SVG that breaks a static rule.
 	Look  *Look
 	bytes int
+
+	smallOnce sync.Once // Small, made when first asked for
+	small     []byte
 }
 
 type ident struct {

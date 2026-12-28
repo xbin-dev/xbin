@@ -980,35 +980,78 @@ don't retry.
 
 ### Notifying a person — their inbox and their phone
 
-`xbin.NotifyUser` notifies a person for the moments that need them while
-they are away: a question, an approval, a failed run, a result they asked to
-be told about. Each notification becomes a row in the person's
-**notification inbox** — kept by xbind, shared by every device of theirs
-(read on the web is read on the phone), with 30 days of history — and a push
-to their xbin app devices. It is the platform's `POST /api/xbin/notify`
-(docs/protocol/notifications.md; the push: docs/protocol/devices.md §Push
-notifications), so node/python backends call that route with the same body.
-Notify from the **backend**: a tile's frontend (and a shell in the tile) may
-notify only the person using it.
+The rule, before any call: **notify only when the person can do something
+about it, say in the title what; quiet for what finished; otherwise it stays
+in front of them until it is done, so say when it is.** "Deploy v2.3 needs
+your approval" is a notification; "Sync ran" is not one.
+
+So there are three words, and one that ends them:
 
 ```go
 u := xbin.Caller(r).User // the person who started it
-err := xbin.NotifyUser(ctx, u, "Approval needed", "Deploy v2.3 to prod?", "#approvals/17")
 
-// every field: kind (devices can filter on tile.<kind>), collapseId (a later
-// notification with the same id replaces the earlier one — its ref), and
-// the inbox's: level, group, expires, needs
-res, err := xbin.NotifyUserResult(ctx, xbin.UserNotification{User: u, Title: "Deploy v2.3 to prod?",
-	Body: "3 services, 1 migration", Link: "#approvals/17", Kind: "approval", CollapseID: "approval-17",
-	Level: xbin.NotificationImportant, Group: "approvals", GroupTitle: "Approvals", Needs: true})
+// something of theirs finished in the background: pick it up when you like.
+// Quiet: in their list, on their phone without a sound; opening it ends it.
+err := xbin.NotifyFinished(ctx, u, "Your export is ready", "orders-2026.csv, 4 MB", "#exports/9")
+
+// something is stuck on them. It stays in front of them, on the web and on
+// their phones, until you say it is done or they put it away. key names it.
+err = xbin.NotifyNeeds(ctx, u, "approval-17", "Approve deploy v2.3 to prod?", "3 services, 1 migration", "#approvals/17")
+
+// something happened that they must know. It stays until they put it away.
+err = xbin.NotifyKnow(ctx, u, "Your card was declined", "Orders are paused until it is replaced.", "#billing")
+
+// it is done — answered here, by someone else, or by itself: off every
+// screen of everyone who was told
+err = xbin.NotifyDone(ctx, "approval-17")
+```
+
+**Every `NotifyNeeds` is paired with a `NotifyDone`** of the same key, called
+from wherever the thing gets done: the handler of your page's button, the
+webhook that says it was merged, the retry that went through. Nothing else
+takes it from in front of the person — not their opening it, not their
+looking at your tile, not time — so one that is never said done is a
+notification they must clear by hand.
+
+`NotifyNeeds` takes buttons after the link: `xbin.NotifyNeeds(ctx, u, key,
+title, body, link, xbin.NotificationAction{…})`. They are shorthands over
+`NotifyUserWith`, which has every field; `NotifyUserResult` also says what
+xbind made of it:
+
+| | level | needs | collapse id |
+|---|---|---|---|
+| `NotifyFinished` | `quiet` | | |
+| `NotifyNeeds` | `important` | yes | the key |
+| `NotifyKnow` | `normal` | | |
+| `NotifyUser` | none named: `normal` | | |
+
+```go
+res, err := xbin.NotifyUserResult(ctx, xbin.UserNotification{User: u, Title: "Ann Smith: lunch on Friday?",
+	Body: "The place by the canal, 12:30?", Link: "#m=42", Kind: "mail", CollapseID: "m-42",
+	Group: "inbox", GroupTitle: "Inbox",
+	Person: "Ann Smith", Picture: avatarJPEG}) // whose it is: an avatar on the phone and the web
 if errors.Is(err, xbin.ErrNotifyRateLimited) { /* back off */ }
 // res.ID: the row; res.Level: what it was stored as; res.Limited: your budget lowered it
-
-// decided in the tile: it no longer waits — off the person's inbox on every device
-err = xbin.ResolveNotification(ctx, "", "approval-17", xbin.NotificationResolved)
-// …or the person opened it in the tile: read everywhere
-err = xbin.ResolveNotification(ctx, u, "approval-17", xbin.NotificationRead)
+// res.Hint: how it could be better, for you (no place to act, a picture that couldn't be used)
 ```
+
+Each notification becomes a row in the person's **notification inbox** —
+kept by xbind, with 30 days of history — and a push to their xbin app
+devices. It is the platform's `POST /api/xbin/notify`
+(docs/protocol/notifications.md; the push: docs/protocol/devices.md §Push
+notifications), so node/python backends call that route with the same body,
+and `POST /api/xbin/notify/resolve` for the end. Notify from the **backend**;
+a tile's frontend notifies only the person using it, with the same words:
+`xbin.notifyFinished`, `notifyNeeds`, `notifyKnow`, `notifyDone`
+([elements.md](/docs/elements.md) §Status & notifications).
+
+**A picture of your own.** Your tile's icon is on every notification it
+sends. `Picture` (the bytes of a PNG or a JPEG, at most 256 KB) or
+`PicturePath` (a path of your own API that answers one) adds the
+notification's own: a sender's face, a camera's frame. `Person` names whom it
+shows, and the phone draws it as a message from them: only where it is one.
+xbind keeps its own small encoding (128 px), and a picture it can't use never
+costs you the notification: `res.Hint` says why it was left out.
 
 **Buttons** let the person answer it where it stands: on the lock screen, in
 the app's inbox, in the web's. Each calls **your own API** — xbind makes the
@@ -1041,16 +1084,19 @@ wire: [protocol/notifications.md](/docs/protocol/notifications.md) §Buttons.
   your tile; opening it (in the web shell or from the phone) opens the tile
   at `Link` (`#fragment`, `?query` or a path inside the tile — never another
   URL; `..` segments are refused, even percent-encoded).
-- **Levels.** `NotificationQuiet`: in the inbox only — not counted, never
-  pushed (an FYI). `NotificationNormal`, the default: counted, pushed.
-  `NotificationImportant`: counted and shown first; acting late would cost
-  the person. Use important sparingly: its budget is small.
+- **Levels.** `NotificationQuiet`: something finished — in the inbox, not
+  counted, on the phone without a sound or a banner; it ends when they open
+  it, when you say `NotificationRead`, or after a week.
+  `NotificationNormal`, the default: it stands until it is done or put away —
+  a pop-up on the web, an alert and the badge on the phone.
+  `NotificationImportant`: the same, first in the list and through a Focus.
+  Use important sparingly: its budget is small.
 - **Group** is the place inside your tile it belongs to (a conversation, a
   project): the web groups by it and the phone threads by it. **Needs**
-  marks a notification that waits for the person's answer: it stays in their
-  inbox until you `ResolveNotification` it (or they dismiss it), read or
-  not. **Expires** is when it stops mattering: it then leaves the inbox by
-  itself. `ResolveNotification` with no user resolves it for everyone you
+  marks a notification that waits for the person: they are the ones it is stuck
+  on. **Expires** is when it stops mattering: it then leaves by
+  itself. `NotifyDone(ctx, key)` is `ResolveNotification(ctx, "", key,
+  NotificationResolved)`: with no user it is done for everyone you
   sent it to; from a frontend, for its person only.
 - **Budgets: nothing is lost.** Per person, your tile may store 30 normal
   notifications an hour (10 at once), 6 important an hour and 20 a day, and
@@ -1060,17 +1106,14 @@ wire: [protocol/notifications.md](/docs/protocol/notifications.md) §Buttons.
   `NotifyUserResult` says what your notification was stored as, and
   `Limited` when your budget lowered it — never what other tiles send. A
   tile that keeps going past its important budget is held to normal for a
-  day.
+  day. One that waits (`Needs`) is never stored quiet by a budget.
 - **The person decides.** They can cap your tile at normal, quiet (a muted
   tile: kept in the inbox, never pushed) or off (nothing kept: `res.ID` is
-  ""), and dismiss what you send.
-- **In the web shell** it is counted on the bell in the top bar (normal
-  and important); a normal one pops up for a few seconds unless the person
-  has your tile in front, an important one stays until they open or
-  dismiss it, a quiet one raises nothing; opening it lands on your tile at
-  `Link` (docs/elements.md §The notification inbox). When the person sees
-  the thing in your tile, `ResolveNotification(…, NotificationRead)` reads
-  it there and on their phone, and its popup closes.
+  ""), and put away what you send: on the web and on their phones each for
+  itself.
+- **Seen isn't done.** When the person sees the thing in your tile,
+  `ResolveNotification(…, NotificationRead)` ends a quiet one. One that isn't
+  quiet it only marks opened: `NotifyDone` is what ends it.
 - **Pushes are best-effort.** Nothing is pushed when the workspace has push
   off, the person registered no device for it, muted your tile, or has had
   too many notifications from tiles this hour (240 deliveries — one per
@@ -1087,9 +1130,13 @@ wire: [protocol/notifications.md](/docs/protocol/notifications.md) §Buttons.
 - Plain text only, short: titles over 120 characters and bodies over 1000
   are cut. The content is sealed end to end to the device; the push relay
   never sees it.
-- **On an older xbind** (no `inbox/1` feature) the new fields are ignored,
-  `NotifyUserResult` answers an empty `ID`, and `ResolveNotification`
-  returns an error wrapping `xbin.ErrNotificationsUnsupported`.
+- **On an older xbind** everything still sends: one before `inbox/2` ignores
+  the picture, `person` and answers no hint, shows a quiet one in the inbox
+  alone, and has every notification end when it is opened; `NotifyDone`
+  works there as `ResolveNotification` does. One before `inbox/1` ignores the
+  levels too, `NotifyUserResult` answers an empty `ID`, and `NotifyDone` and
+  `ResolveNotification` return an error wrapping
+  `xbin.ErrNotificationsUnsupported`.
 - `xbin.Notify(level, message)` is different: a toast in the web shell,
   gone in seconds, never stored.
 

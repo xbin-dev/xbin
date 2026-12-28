@@ -218,21 +218,32 @@ GET    /app-tunnel/client                a device's own session, over its
 POST   /notify                           element: a tile's backend (instance
                                          token). body {user, title, body?, link?,
                                          kind?, collapseId?, level?, group?,
-                                         expires?, needs?, actions?} → 202
-                                         {ok:true, id?, level?, limited?, why?}. The person's inbox
+                                         expires?, needs?, actions?, picture?,
+                                         person?} → 202
+                                         {ok:true, id?, level?, limited?, why?,
+                                         hint?}. The person's inbox
                                          row (protocol/notifications.md: level
-                                         quiet|normal|important, group {key,
+                                         quiet, something finished |
+                                         normal, the default, and important,
+                                         they must act or must know: it stands
+                                         until POST /notify/resolve says it is
+                                         done or they put it away; group {key,
                                          title?}, expires, needs; collapseId is
                                          its ref; id absent when they turned the
                                          tile off; level and limited: what this
                                          tile's own budget and their cap for it
                                          made of it; actions: up to 4 buttons
                                          that call this tile's own API for the
-                                         person or open it, §Buttons there) and
+                                         person or open it, §Buttons there;
+                                         picture and person: a picture of the
+                                         tile's own and whom it shows,
+                                         §Pictures there; hint: how it could be
+                                         better, for the tile's author) and
                                          a push notification to
                                          their registered app devices (Push
-                                         notifications, below) — none for a
-                                         quiet row or a tile they muted (capped
+                                         notifications, below) — a quiet one
+                                         without a sound or a banner, none for
+                                         a tile they muted (capped
                                          quiet). user: the id to
                                          notify ("user:<id>" accepted); they must
                                          be able to read the calling tile — 403
@@ -240,7 +251,8 @@ POST   /notify                           element: a tile's backend (instance
                                          users. A tile's frontend (frame token)
                                          or a shell in it (terminal token) may
                                          notify only the person using it (403
-                                         for anyone else), and so may the
+                                         for anyone else; user may be left out:
+                                         it is them), and so may the
                                          backend of a person's partition of a
                                          partitioned tile (403 "a person's
                                          partition notifies only its person
@@ -325,7 +337,9 @@ GET    /devices/push                     a signed-in person. {workspace, enabled
                                          ("agent-push/1", "agent-actions/1",
                                          "agent-activity/1": the workspace
                                          agent's notifications, their actions'
-                                         rule, its card — absent on an older
+                                         rule, its card; "inbox/1", "inbox/2":
+                                         protocol/notifications.md §Feature
+                                         detection — absent on an older
                                          xbind, which has none of them).
                                          needsNewHandle: the relay no longer
                                          delivers to that handle for this
@@ -486,7 +500,8 @@ Each notification is sealed to the device's X25519 key — ephemeral X25519,
 HKDF-SHA256 (salt = ephemeral public key ‖ device public key, info
 `xbin-push-v1`), AES-256-GCM — over the JSON payload `{v:1, ws, kind,
 title, body, link, collapseId}` (with the inbox, D347, also `id`, `level`,
-`group` and `badge`, and a tile's buttons without what they do, D423: the
+`group` and `badge`, a tile's buttons without what they do, D423, and its
+icon and picture, D438: the
 notification's row, protocol/notifications.md §The push payload); the relay forwards the envelope `{v:1, epk,
 n, ct}` inside a generic "New activity" alert and the app's extension shows
 the real text (the exact format and test vectors: native/spec/push.md in
@@ -511,9 +526,12 @@ edge, collapse `partition-consent:<from>→<to>`), all linking
 thing, its words xbind's, never the agent's, the request's own fields
 sealed with them; and the background `agent.clear` that takes them back:
 §The workspace agent's notifications below); and, with the inbox, the
-background `inbox.clear` that names rows read or put away elsewhere, to
+background `inbox.clear` that names rows whose alert is to go — done,
+expired, put away on another phone; never one put away on the web — to
 registrations listing `inbox` (protocol/notifications.md §The push
-payload). `xbin/partitions`
+payload). Each at the level protocol/notifications.md §xbind's own gives; a
+quiet one is sent with priority 5, after the others that wait, and only
+while more than half of the budget it is counted in is left. `xbin/partitions`
 is the partitions page, `GET /xbin/partitions`, where
 managers decide and people consent (an app that doesn't know the link
 opens the workspace; `tile.partition-reset` and `account.credential` link
@@ -586,7 +604,7 @@ and no body: ids, kinds, sources, codes, counts and times.
 ```json
 {"state": "pushed", "why": "", "words": "Sent to 1 phone.",
  "devices": 1, "delivered": 1, "at": 1766330000,
- "cleared": {"at": 1766330004, "via": "web", "words": "Taken back from your phone: read on the web."}}
+ "cleared": {"at": 1766330004, "via": "source", "words": "Taken back from your phone: handled where it came from."}}
 ```
 
 `state` is `pushed` (Apple accepted it for at least one registration),
@@ -605,7 +623,8 @@ accepted for; `at` when the trail last changed. A pushed trail's words are
 | `stale` | every registration needs a new relay handle | Not sent to a phone: your phone has to register again (it does when the app next opens). |
 | `kinds` | no registration takes this kind | Not sent to a phone: your phones don't take this kind of notification. |
 | `muted` | the person capped the source quiet (a muted tile) | Not sent to a phone: you muted this tile. |
-| `quiet` | a quiet row is never pushed | Not sent to a phone: it is a quiet notification. |
+| `quiet` | a quiet one, and the person wants none of those on a phone (`phoneQuiet` `none`) | Not sent to a phone: it is a quiet notification. |
+| `watched` | a quiet one they were watching happen | Not sent to a phone: you were watching. |
 | `budget` | a budget held it back (the person's, a session's, the flood bound, the door's) | Not sent to a phone: too many notifications in a short time. |
 | `queue` | the send queue was full | Not sent to a phone: xbin was sending too many at once. |
 | `relay` | the relay refused it or could not be reached (retries spent) | Not delivered: the notification relay refused it (CODE). |
@@ -620,9 +639,9 @@ before D392 passes no reason, and its refusals read `relay`. `cleared` is
 set once the relay took the `inbox.clear` that told the phones to take the
 alert back (protocol/notifications.md §The push payload): `via` as on the
 row (`web`, `device:<id>`, `source`, `auto`, `limit`) and its words
-("Taken back from your phone: read on the web.", "…: read on another
-device.", "…: handled where it came from.", "…: it expired.", "…: your
-inbox was full.").
+("Taken back from your phone: handled on the web." — a button pressed there,
+a quiet one read there —, "…: handled on another phone.", "…: handled where
+it came from.", "…: it expired.", "…: your inbox was full.").
 
 `restart` is decided where a trail is read — a row, the log, the status —
 never written: nothing walks the rows at boot, and the row's next change
@@ -703,6 +722,7 @@ checks the same fields again, and an approval sent from a notification
 (`via: "notification"`) is held to the rule once more. Past 12 at once,
 then one a minute, single notifications stop and one summary (collapse
 `agent-approval`, link `xbin/agent#needs`) goes out when the budget allows.
+All are important and wait for the person but `agent.done`, which is quiet.
 When the thing no longer waits — decided anywhere, withdrawn, expired, or
 withdrawn by a switch — xbind sends `agent.clear` (`agent: {v, clear:
 [collapse id], badge}`) as a **background** push (relay type `background`,

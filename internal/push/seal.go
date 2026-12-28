@@ -40,11 +40,17 @@ type Payload struct {
 	Level string        `json:"level,omitempty"` // quiet | normal | important
 	Group *PayloadGroup `json:"group,omitempty"` // the place inside the source: the phone's thread
 	Badge *int          `json:"badge,omitempty"` // the person's inbox count in this workspace (counts.badge)
-	// The row's buttons (D423: Row.Actions, without what they do), and the
-	// send they came with (Row.Count): what POST /notifications/{id}/act
-	// names. Both or neither.
-	Count   int     `json:"count,omitempty"`
+	// Count is the send it is (Row.Count): what a press of a button and a
+	// dismissal told late name. With ID.
+	Count int `json:"count,omitempty"`
+	// Actions are the row's buttons (D423: Row.Actions, without what they do).
 	Actions RawJSON `json:"actions,omitempty"`
+	// Whose picture it is, the link the extension fetches it by (a token:
+	// GET /push/picture/{token}) and the tile's icon, a small PNG in base64
+	// (D438; native/spec/push.md §2.4).
+	Person  *PayloadPerson `json:"person,omitempty"`
+	Picture string         `json:"picture,omitempty"`
+	Icon    string         `json:"icon,omitempty"`
 	// Inbox is an inbox.clear's own data (inboxclear.go): the rows handled
 	// elsewhere.
 	Inbox *PayloadInbox `json:"inbox,omitempty"`
@@ -54,6 +60,11 @@ type Payload struct {
 type PayloadGroup struct {
 	Key   string `json:"key"`
 	Title string `json:"title,omitempty"`
+}
+
+// PayloadPerson is who a notification's picture shows.
+type PayloadPerson struct {
+	Name string `json:"name"`
 }
 
 // RawJSON is a JSON value kept as its text (comparable, unlike

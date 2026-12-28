@@ -2328,8 +2328,27 @@ tab for `warn`/`error`, and the level's word in the browser-tab title.
   healthy glyph. Sticky until you change it — clear it when the condition passes.
 - **`xbin.notify(level, message)`** — a **one-shot** notification (toast) that
   fades; does not change the persistent status. It is not kept anywhere: a
-  notification a person should find later is `xbin.NotifyUser`, a row of
+  notification a person should find later is one of the four below, a row of
   their inbox (§The notification inbox above).
+- **To the person using this page, for when they are elsewhere** (D438) — each
+  answers a promise of xbind's answer, `{ok, id?, level?, hint?}`, and throws
+  when it was refused:
+  - `xbin.notifyFinished(title, opts?)`: something of theirs finished in the
+    background. Quiet; opening it ends it.
+  - `xbin.notifyNeeds(key, title, opts?)`: something is stuck on them. It
+    stays in front of them, here and on their phones, until
+    `xbin.notifyDone(key)` or they put it away.
+  - `xbin.notifyKnow(title, opts?)`: something happened they must know. It
+    stays until they put it away.
+  - `xbin.notifyDone(key)`: it is done.
+
+  `opts`: `{body, link, group: {key, title}, kind, expires, actions, picture,
+  person: {name}}`, as `POST /notify` takes them
+  ([protocol/notifications.md](/docs/protocol/notifications.md)); `picture` may be a
+  `Blob` too. A page tells only its own person; to tell others, or when nobody
+  has the page open, notify from the backend
+  ([sdk.md](/docs/sdk.md#notifying-a-person--their-inbox-and-their-phone), where the
+  rule of when to is).
 - Backend equivalents: `xbin.Status` / `xbin.ClearStatus` / `xbin.Notify`
   (SDK). Both planes POST `/api/xbin/tile-report` ([protocol/tiles.md](/docs/protocol/tiles.md)).
 

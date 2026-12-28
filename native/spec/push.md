@@ -3,7 +3,9 @@
 > Status: implemented on the xbind and relay side (`internal/push`,
 > `relay/`); the app's Notification Service Extension implements the device
 > side against this page and [push-vectors.json](push-vectors.json) — the
-> notification inbox's row fields (D347, §2.2, §4.2) included. Live
+> notification inbox's row fields (D347, §2.2, §4.2) included; xbind sends
+> pictures, quiet pushes and the clearing push's rules of D438 (§2.4, §4.1).
+> Live
 > Activities (§7): xbind and relay implemented and tested; the app side
 > (`native/ios/App/Push/LiveActivities.swift`, `native/ios/Widgets`) is
 > written against this page and compiles only on the Apple CI.
@@ -106,10 +108,13 @@ The plaintext is the UTF-8 JSON of:
 | `id` | string, optional | the notification's inbox row (D347; `n_` and 20 of `0-9a-v`): `POST /api/xbin/notifications/<id>/read` when it is opened — §2.2 |
 | `level` | string, optional | `quiet` \| `normal` \| `important` — how it interrupts (§4 step 4) |
 | `group` | object, optional | `{key, title?}`: the place inside its source (an agent template's conversation `c=42`, xbind's `agent/<session>`): the phone's thread |
-| `badge` | int, optional | the person's `counts.badge` in this workspace (live rows counted or waiting, each once) |
-| `count` | int, optional | with `actions`: the send they came with (the row's `count`), which a press names — §2.3 |
+| `badge` | int, optional | the person's `counts.badge` in this workspace: what stands on their phones or waits for them there, each once; what they put away on the web is still in it |
+| `count` | int, optional | with `id`: the send it is (the row's `count`), which a press (§2.3) and a dismissal told late (§4 step 7) name |
 | `actions` | array, optional | a tile's buttons: 1–4 of `{id, label, icon?, destructive?, input?: {placeholder?, button?}, open?}` — §2.3 |
-| `inbox` | object, optional | `inbox.clear` only: the rows handled elsewhere — §4.1 |
+| `person` | object, optional | `{name}`: the person the notification is from, whom `picture` shows — §2.4 |
+| `picture` | string, optional | the link's token of the notification's own picture: `GET <workspace>/api/xbin/push/picture/<picture>`, no credential, for a day — §2.4 |
+| `icon` | string, optional | the tile's icon: a PNG in base64 (RFC 4648 §4, padded) — §2.4 |
+| `inbox` | object, optional | `inbox.clear` only: the rows whose alert is to go — §4.1 |
 
 Kinds (registration `kinds` match a kind and everything under it: `agent`
 matches `agent.turn`; `test` is always delivered):
@@ -118,7 +123,7 @@ matches `agent.turn`; `test` is always delivered):
 |---|---|---|
 | `agent.permission` | an ACP session's `permission.request` is still unanswered 3 s later | `agent/<session>` |
 | `agent.question` | an ACP `elicitation.request`, likewise | `agent/<session>` |
-| `agent.turn` | a turn ends (`turn.end`), except when the user cancelled it | `agent/<session>` |
+| `agent.turn` | a turn ends (`turn.end`), except when the user cancelled it: `quiet` when it went through, `normal` when it stopped on an error | `agent/<session>` |
 | `tile`, `tile.<kind>` | a tile called `POST /api/xbin/notify` | `c/<tile>/…` |
 | `tile.partition-switch`, `tile.partition-deleted` | xbind: a tile's partition mode switch is requested (its managers), or deleted the person's partition | `xbin/partitions` — the partitions page, where managers decide and the person's notice is |
 | `agent.approval` | xbind: a request of the person's workspace agent has waited 3 s for their approval (one it filed in the middle of its turn: 3 s after that turn ended, D383) — one a request (collapse `agent-approval:<request id>`; the text is xbind's, never the agent's); past the person's budget one summary (collapse `agent-approval`, link `xbin/agent#needs`) | `xbin/agent#r=<request id>` (an app before D241: `xbin/wsagent`, the holder's path, which it could not open) |
@@ -126,7 +131,7 @@ matches `agent.turn`; `test` is always delivered):
 | `agent.ask` | xbind, for the person's agent (its `POST /notify` kind `question`): the agent asks them something; the question rides in `agent.ask`, never the title (collapse `agent-conv:<conversation>`) | `xbin/agent#c=<conversation>` |
 | `agent.done` | xbind, for the person's agent (kind `done`): a request of theirs is finished (the same collapse: it replaces that conversation's question) | `xbin/agent#c=<conversation>` |
 | `agent.clear` | xbind: what notifications were about no longer waits — sent as a **background** push (§4.1), nothing shown | — |
-| `inbox.clear` | xbind (D347): rows read, dismissed, resolved or expired elsewhere — a **background** push (§4.1) to registrations listing `inbox`, at most one every 30 s per device, nothing shown | — |
+| `inbox.clear` | xbind (D347, D438): rows that are done or expired, or were put away on another phone — a **background** push (§4.1) to registrations listing `inbox`, at most one every 30 s per device, nothing shown | — |
 | `tile.partition-consent` | xbind: a partitioned tile's call into the person's data in another was refused for want of their consent (the workspace policy partitionConsent on; one a day per edge, collapse `partition-consent:<from>→<to>`) | `xbin/partitions` |
 | `tile.partition-reset` | xbind: someone else (a tile manager or an admin) reset the person's partition of a tile | `xbin/partitions` |
 | `account.credential` | xbind: someone else made a sign-in link, password, single sign-on email or provider change for the person's account, a partition holder (held for them to allow or refuse while the workspace policy credentialResetConfirm is on; collapse `credential:<id>`) | `xbin/partitions` |
@@ -213,8 +218,9 @@ The deep link the app opens is `xbin://<app's workspace id>/<link>`
 A push of a notification that has an inbox row (docs/protocol/notifications.md)
 carries `id`, `level`, `group` and `badge` after the fields above, which keep
 their bytes and truncation: an older app reads them as before. xbind adds
-them in the room the relay's envelope leaves — the group's title goes first,
-then the buttons (§2.3), the group, the badge, the level and the id — so a long text can arrive
+them in the room the relay's envelope leaves — the tile's icon goes first,
+then the group's title, the picture with its person (§2.4), the buttons
+(§2.3), the group, the badge, the level, the id with the count — so a long text can arrive
 with some of them missing; each is read alone. An xbind without the inbox
 sends none of them. A decoder reads only well-formed ones: an `id` of the
 row shape, a `level` of the three (anything else, `critical` included, is no
@@ -225,7 +231,7 @@ The iOS app with them (XbinCore `InboxNotice`, `Shared/PushDraw.swift`):
 
 | | drawn as |
 |---|---|
-| `level` | `important` → `.timeSensitive` (relevance 1), `normal` → `.active` (0.5), `quiet` → `.passive`, no sound (0.1); none → `.active`, as before. Never critical. The workspace agent's approvals and change sets stay time-sensitive whatever their level (D241) |
+| `level` | `important` → `.timeSensitive` (relevance 1), `normal` → `.active` (0.5), `quiet` → `.passive`, no sound, no banner (0.1): it waits in Notification Center. xbind sends quiet ones since D438, to a person who didn't choose `phoneQuiet` `none`; none → `.active`, as before. Never critical. The workspace agent's approvals and change sets stay time-sensitive whatever their level (D241) |
 | thread | `<ws>/<tile>/<group key>` for a tile's link with a group — one agent template conversation stacks together, apart from its other conversations; `<ws>/<tile>` without a group; `<ws>/<group key>` for xbind's own groups (`agent/<session>`, `agent-jobs/<job>`; `xbin/partitions` and `xbin/agent` as before); `<ws>` with no row |
 | subtitle | the tile and the workspace, "Calendar in Acme" (the tile's last path part, humanized: the extension has no catalog); the workspace alone for every other link |
 | `userInfo.nid` | the row's `id`: a tap reads it (§4 step 6), the sweep (§4.2) and a clear (§4.1) take the notification back by it |
@@ -246,9 +252,9 @@ What a button does is not in the payload: xbind keeps it with the row
 (docs/protocol/notifications.md §Buttons), and a press is `POST
 /api/xbin/notifications/<id>/act {"action", "count", "text"?}` with the
 device's session. `open` is a workspace-relative link, as `link`, that the
-app opens like it. `count` and `actions` come together or not at all: all
+app opens like it. `actions` comes with a `count` or not at all: all
 the buttons or none, dropped before any byte of the title or the body is
-cut. A decoder takes them only whole and well-formed — an `id` of the row
+cut (a `count` without `actions` is a notification without buttons). A decoder takes them only whole and well-formed — an `id` of the row
 shape, a `count` of 1 or more, 1–4 actions, each `id` 1–32 of `A–Z a–z 0–9
 . _ -` and its own, a `label` that isn't blank, an `open` that is a link of
 the tile the payload's `link` is of — and else shows the notification
@@ -280,6 +286,39 @@ The iOS app with them (XbinCore `NoticeActions`; the extension,
   xbind clears that one, here too, when it is.
 - **In the app's inbox** the row shows the same buttons; a reply opens a
   field in place, and `acted` is what the row says of the last press.
+
+### 2.4 Pictures (D438)
+
+```json
+"person": {"name": "Ann Smith"}, "picture": "3q2-7wABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhs", "icon": "iVBORw0KGgo…"
+```
+
+- **`icon`** is the icon of the tile the row is about, in every push of a
+  notification about one (a tile's, an agent session's, a job's), unless the
+  text needs the room: a square PNG of 64 pixels in a palette, made by xbind
+  from its own rendering, 0.1 to 0.5 KB for a drawn icon and never over 900
+  bytes. A tile without an icon has the letter plate the shell shows for it.
+  A decoder takes at most 4 KB that starts with a PNG's signature, and else
+  has none.
+- **`picture`** is a token of 43 base64url characters. The extension fetches
+  `GET <the workspace's address>/api/xbin/push/picture/<token>` with no
+  credential, no cookie and no redirect followed, within its time (it has
+  about 30 s in all: 5 s for this), and takes a 200 of at most 128 KB whose
+  type is `image/png` or `image/jpeg`: at most 128 by 128 pixels, xbind's own
+  encoding. A 404 is unknown or expired (24 hours after the push was made, or
+  its row is gone), a 429 too many at once: both mean no picture, and so does
+  a workspace that doesn't answer (one reached through the app tunnel alone).
+  Then `icon` is drawn. The address isn't in the payload: the app keeps each
+  workspace's in the keyring the extension reads (§1.1).
+- **`person`** says the notification is a message from someone: `name`, 1–80
+  characters. With it the picture is their avatar, and iOS may draw the
+  notification as a communication (`INSendMessageIntent`, the app's icon small
+  on the avatar); without it `picture`, or else `icon`, is the picture at the
+  alert's end (a `UNNotificationAttachment`). `person` may come without
+  `picture` (xbind had none, or no room): the name with the tile's `icon`.
+- Whose picture it is, and that there is one, only the sealed payload says.
+  The link's rules and what it gives to whom: docs/protocol/notifications.md
+  §Pictures.
 
 ## 3. Sealing
 
@@ -330,7 +369,7 @@ let payload = try AES.GCM.open(box, using: key)
 ## 4. What the device receives
 
 The relay sends APNs (`apns-push-type: alert`, priority 10 unless xbind asked
-for 5, expiration 24 h, `apns-collapse-id` = a hash of `ws` and the
+for 5 — it does for a quiet one —, expiration 24 h, `apns-collapse-id` = a hash of `ws` and the
 `collapseId` when there is one):
 
 ```json
@@ -364,10 +403,21 @@ The Notification Service Extension:
    the tile itself, at the tile;
 6. on a tap (or Open, Review…) the app opens the link and, for a
    notification with `nid`, sends `POST /api/xbin/notifications/<nid>/read`
-   with the device's session: the row is read on every device (the web's
-   popup closes, its count drops). Opening a place directly in the app reads
-   the unread rows whose link names exactly that place, and so does a window
-   that shows it when the app comes to the front or a row about it arrives.
+   with the device's session. That ends a quiet row, on every device. A row
+   that isn't quiet is marked `opened` and stands: iOS took the alert away,
+   the row stays in the app's list and on the badge until it is done or put
+   away. Opening a place directly in the app does the same for
+   the rows whose link names exactly that place, and so does a window
+   that shows it when the app comes to the front or a row about it arrives;
+7. when the person **swipes one away**, that is where it is put away on the
+   phones: the category's `customDismissAction` tells the app (and since iOS
+   tells of one alone of a stack cleared together, the app compares what is
+   still delivered when it next runs), and it sends `POST
+   /api/xbin/notifications/dismiss {"ids": ["<nid>", …], "seen": {"<nid>":
+   <count>, …}}` with the device's session. The web's pop-up stays. Without a
+   connection it keeps the ids and sends them when it has one: the call is
+   idempotent, at most 500 ids, and `seen` — the payload's `count` — keeps it
+   from putting away what was sent again since.
 
 Live Activity updates cannot be decrypted by an extension, so they carry only
 generic state (running, waiting, elapsed): §7.
@@ -387,14 +437,15 @@ force-quit, so the app also sweeps on foreground and background refresh.
 "kind": "inbox.clear", "title": "", "body": "", "link": "", "collapseId":
 "", "badge": <counts.badge>, "inbox": {"v": 1, "ids": ["n_…", …], "seq":
 <the person's seq>}}` (a vector in §5), `badge` and `seq` as they were
-after the change. xbind sends it when a person's rows leave `unread` —
-read or dismissed on the web or another device, read or resolved at their
-source, expired, put away past the inbox's bound (an expiry is seen when
-the person's inbox is next touched: nothing walks the rows) — naming each
-such row that may have been pushed: never one the change itself added, nor
-one never pushed (the sender asked quiet, or the person capped its source
-quiet). Nothing is sent for a row that was already read (its notification
-went then), nor for a change that makes a row unread. It goes:
+after the change. xbind sends it for rows whose alert is to go from the
+phones (D438): one that isn't quiet when it is **done** (`resolved`), when it
+**expired**, when it was put away on **another phone**, or past the inbox's
+bound — **never** because it was put away or opened on the web; a quiet one
+when it was read or dismissed anywhere else, or its week is over (an expiry
+and a week are seen when the person's inbox is next touched: nothing walks
+the rows). It names each such row that may have been pushed: never one the
+change itself added, nor one never pushed. Nothing is sent for a row that is
+off the phones already, nor for a change that brings one back. It goes:
 
 - only to registrations whose `kinds` list `inbox` (or `inbox.clear`) — the
   app registers it where `inbox/1` is listed; one that lists no kinds takes
@@ -406,8 +457,8 @@ went then), nor for a change that makes a row unread. It goes:
   window gets the change's newest 24 at once, and a window opens; ids
   arriving inside it go with the next push at its end, carrying the newest
   `badge` and `seq`; past 24 waiting the newest 24 stay and the rest are
-  left to the sweep. A bulk change (Mark all read, Dismiss shown: hundreds
-  of rows) is one push, and at most one more 30 s later.
+  left to the sweep. A bulk change (hundreds of quiet rows read at once)
+  is one push, and at most one more 30 s later.
 
 What waits is held in xbind's memory and dropped on a restart; a full queue
 drops a push. Like `agent.clear` it is best-effort: iOS rations background
@@ -425,9 +476,11 @@ runs: on every activation, on background refresh and on each
 lists `inbox/1`. The first read is the inbox's list (`GET
 /api/xbin/notifications?view=inbox`, every live row); after it `GET
 /api/xbin/notifications?since=<seq>` reads what changed (pages while
-`more`), and a `reset` answer is a fresh list. Then a delivered
-notification with `nid` goes from the phone when its row is read, or out
-of the inbox (dismissed, resolved, expired), or — every live row held — not
+`more`), and a `reset` answer is a fresh list. Every row is answered as the
+phones have it: one put away on a phone reads `dismissed`, one put away on
+the web alone still `unread` (its `away` says so). Then a delivered
+notification with `nid` goes from the phone when its row is `read` (a quiet
+one), or out of the inbox (dismissed, resolved, expired), or — every live row held — not
 live and delivered before the sweep began (a newer one may be a row the
 sweep hasn't seen yet). Notifications without `nid` stay. The badge is set
 from the rows held and what Needs you lists, each thing once.
@@ -479,7 +532,9 @@ entry of `invalid`. The vectors after the first three carry the inbox row's
 fields (§2.2): an important tile notification with a group, an agent turn
 with xbind's group, a quiet one without a group; the first three are the
 payloads an older xbind sends, byte for byte. Then one with a tile's
-buttons (§2.3), one of each kind. The last is an `inbox.clear`
+buttons (§2.3), one of each kind; three with pictures (§2.4): the tile's icon
+beside every other field of a row, a person's picture with its link, and a
+quiet agent turn. The last is an `inbox.clear`
 (§4.1) naming two of those rows.
 
 ## 6. Versioning and security notes

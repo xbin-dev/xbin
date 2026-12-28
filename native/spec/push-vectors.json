@@ -122,6 +122,57 @@
       }
     },
     {
+      "name": "tile notification with the tile's icon",
+      "recipientPrivate": "udH3QTyPPvfnKjyDFPKN3V9Ab02YBjpy3rWEqu1FSRk",
+      "recipientPublic": "fV26dZCnrc9HdA7o7b1_2OJq_FXo_3aeKchH7GVqwFs",
+      "ephemeralPrivate": "nOrnOc64t5QDomZkdgFIdEmLN-GNvLdxSC0ZvpAPMUw",
+      "ephemeralPublic": "IyiJ98sUUnSqPh8Azb9BDHrusq3E-B3Vqn-RZzGiqhM",
+      "nonce": "lnEKGDsfB04-5e-Z",
+      "sharedSecret": "d6UUpNnsiLwUE5BJIMS1VhP0qT6LsKT3Sm6DemNn0ms",
+      "key": "uloTGkQ6lP5PSVmzDb57mwZAGp0U-ez1ftGmVFOMqy0",
+      "plaintext": "{\"v\":1,\"ws\":\"Zm9vYmFyYmF6cXV4\",\"kind\":\"tile.question\",\"title\":\"Which day for the offsite?\",\"body\":\"Tuesday or Thursday. Everyone else answered.\",\"link\":\"c/apps/calendar/#poll=7\",\"collapseId\":\"tile:apps/calendar:poll-7\",\"id\":\"n_0p6v3m8k4s2g000cq1xb\",\"level\":\"important\",\"group\":{\"key\":\"poll=7\",\"title\":\"Offsite\"},\"badge\":2,\"count\":1,\"icon\":\"iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAQMAAACQp+OdAAAABlBMVEWKH+D///8uPekIAAAAKklEQVR42szPoREAMBDDMO+/tDrCk4AaieXSLmUA4CNU3TDCvTX6tekNAHC7xzkb5y/QAAAAAElFTkSuQmCC\"}",
+      "envelope": {
+        "v": 1,
+        "epk": "IyiJ98sUUnSqPh8Azb9BDHrusq3E-B3Vqn-RZzGiqhM",
+        "n": "lnEKGDsfB04-5e-Z",
+        "ct": "-AcExBCpUqwIQgLIWFd40Gby-vyrWu17tJ-TXpWKtlH9x0o0dHibxZGxbOv4cW13BkkEFtXuVeLM10NAF_1b51Sg18ed-0GFjqUQCPTd_4MqimunfkLvAm3az_Td6Evi0mt2ZuDKvjY6fovAULVKI8XRPS9QtUpbo-22ENtXDCAnO3LLU3K6FaglKguU_qMKR6ax9XV48iPHropI9ORaR3ZEc_VtIwAK8ux1p0N-ISL6ppwnv7SPkEuc056-H_8x0_FiQJgliQK0QfkRn3-wbb7J9nGbLIKUKqnkjGsEQjMlviBNz7Jpl2Z26vyMypR9nxD6poRYJ9EwJ4bgFqEnrxKp2-7QA2xFeAV5dGcaFS4zpOIeK49BgNIIabk91LjYtY7G22h80LLLDRdc6JI-IcwmL7Wgywkip6Ky5nXtqmuAfSn68Zm2J6OUcqHcp4eduVhVODhjcZry9brjeTuUzvbgi-9Sv4iGzq1QWk82y2t3RP8G2VK5HTtIv065i8_U6_rpB9tW-Wvyij2PqIUCzjv0tAvBHg77-ECFoQHabp442ag8gw4g3oF_leqJdCD97sOvj7g3iP-BjgW837nkskBrlFaFTK4sfu7WHvSJIy1JrrH3_2zhOo3fCbjgeLr0pLa1WiztYDvJCvouHyzIQzNz-bP35eX3RiFP8L0ZP_9Fnw"
+      }
+    },
+    {
+      "name": "tile notification from a person, with a picture",
+      "recipientPrivate": "H75OAbnYrBfI7yhXsXj4rVwKFKx76t7D2bcaR3AsrUs",
+      "recipientPublic": "_qRrGbRiibowxHgVd0y981wgoaY-kWkxfMVjjzAJoT0",
+      "ephemeralPrivate": "z4yUqU0Wf_UJgmMx4UiYPtYybbajr4Ge3jtUZQuv1ZE",
+      "ephemeralPublic": "Zm7VtxQSdT_bUWxz1wP6yxXvRiaKU35oo6rSygaExQ4",
+      "nonce": "eKBkdqbL8T0E6Oc0",
+      "sharedSecret": "s4oyZkO-x6crrqr06IJZByiGdO0n4MRfsouRxXRmW0g",
+      "key": "eq5H4io9_f0JE09tq3yXrRPOYb9lv_xTtNBQwlKgG10",
+      "plaintext": "{\"v\":1,\"ws\":\"Zm9vYmFyYmF6cXV4\",\"kind\":\"tile.mail\",\"title\":\"Ann Smith: lunch on Friday?\",\"body\":\"The place by the canal, 12:30?\",\"link\":\"c/apps/mail/#m=42\",\"collapseId\":\"tile:apps/mail:m-42\",\"id\":\"n_0p6v3m8k4s2g000cq1xc\",\"level\":\"normal\",\"badge\":3,\"count\":2,\"actions\":[{\"id\":\"archive\",\"label\":\"Archive\",\"icon\":\"archive\"}],\"person\":{\"name\":\"Ann Smith\"},\"picture\":\"3q2-7wABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhs\",\"icon\":\"iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAQMAAACQp+OdAAAABlBMVEWKH+D///8uPekIAAAAKklEQVR42szPoREAMBDDMO+/tDrCk4AaieXSLmUA4CNU3TDCvTX6tekNAHC7xzkb5y/QAAAAAElFTkSuQmCC\"}",
+      "envelope": {
+        "v": 1,
+        "epk": "Zm7VtxQSdT_bUWxz1wP6yxXvRiaKU35oo6rSygaExQ4",
+        "n": "eKBkdqbL8T0E6Oc0",
+        "ct": "RpS5hOlvaN8Bv2VrSiiORMMSJJl3Q67wAizcJqF9Da5c36pelMQMhKRa48XPTgsJ90ty5pmrD-_zEBFnALJQIPaeU8guTAKhfFHVEFTxdyRiBqbZQBnqfNOlGtU9buLoLz_QZlpBM5eZKrEidLm_pATlPXi4fR-3jubNk50-768ffq3PX-AqOwqe5SuIDnoPJAO6owKyUcgubA0SPIE_mL7HtFgUR3rpU_VcVlpUxPfvA1cm0hIEyNAa7fxd8FC7mnVZrnlcld1e45nwS97yuRT3YBU6__iul4OBX-PgC1D56wwAYxDFJD8-odDMfhRk4Iq119SLF3oOQihfO8qpZkmR0jX5-YINIeCdTBNkUah10pFjr4n9D8arSaqV__mQJmpZpbUXk9ov6plI97v8yZBtA_6qx2hjdjRZt8pwnYdzr8g73XvAXmOmFqrwzuyE8HTf5nF1oBoC-Hf2UVcK-M7RUCgv6fGSvVZZIofYubfJIBcMgQTePDXLJWH9IEWw4hvtqg6-w7Joq9a0s5xMkijFtQl8pWzlXwQOFTPwcuna5tInWB7Gbj-kCVVxrTwqQGZmHxYiyvi0QHvtclvfs5Qy6VLdI1BkcKwQx-KSglWFSzu6BA1X-EHNL8shYeuQwsFBt47QZX7w6vkJQGFMB1xqbMQHCWYGsgi7Q07adu-9GR_Sx0vlwlgejss9H7mWmVvx2bSbe9eNZqDD3IwUMMdm-ESXwu7-bHUxpzOlc5ZkBWWhWKBdL5UKgaFuX93SpzGN_Sv7nmwiwmUUWw"
+      }
+    },
+    {
+      "name": "quiet agent turn",
+      "recipientPrivate": "B5F-tZCWeWczKf0OJ2RA3eSdUtHf4KEnpHptcr45YOI",
+      "recipientPublic": "Whl74Z8--vDE4xJT9IzMEBr9pHd1MyBEKkPAgGPdgQA",
+      "ephemeralPrivate": "BpsUAzLOGesRCfRkCFjFqzy5im4SsMVQgZ5eXK7YmVs",
+      "ephemeralPublic": "oySdYhxzIjwWtm1zxneV0g5hiHXpoJWjYs03j1Un3Vw",
+      "nonce": "UZCEXfLb3aIw7J7z",
+      "sharedSecret": "is2Or-5HTALILkK0VlBTQcnlZbQfMph_FeyXhosmZhQ",
+      "key": "AajKDw8koJcdKVQd0_lwygvI6TTLjzu748bEgCK2jko",
+      "plaintext": "{\"v\":1,\"ws\":\"Zm9vYmFyYmF6cXV4\",\"kind\":\"agent.turn\",\"title\":\"Agent finished — calendar\",\"body\":\"The turn is done.\",\"link\":\"agent/s-1a2b\",\"collapseId\":\"agent:s-1a2b:turn\",\"id\":\"n_0p6v3m8k4s2g000cq1xd\",\"level\":\"quiet\",\"group\":{\"key\":\"agent/s-1a2b\",\"title\":\"calendar\"},\"badge\":2,\"count\":1,\"icon\":\"iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAQMAAACQp+OdAAAABlBMVEWKH+D///8uPekIAAAAKklEQVR42szPoREAMBDDMO+/tDrCk4AaieXSLmUA4CNU3TDCvTX6tekNAHC7xzkb5y/QAAAAAElFTkSuQmCC\"}",
+      "envelope": {
+        "v": 1,
+        "epk": "oySdYhxzIjwWtm1zxneV0g5hiHXpoJWjYs03j1Un3Vw",
+        "n": "UZCEXfLb3aIw7J7z",
+        "ct": "5L74PySTSoyt9KpcmYMuIAXhw8AwSekr_xzwDs_r36akJ9ZzfW5Z5xdnCW7oj9acGxCUcGH0w9TMubw3yGqfOIVdzFOP-9hcNvOwlkAUiwixaoKMFOLwJvITSyZD3tkRxQHGlzJxDG614FWvf_iDCnlIJ37K4O8FrbKfmpnTP0hg463CwQ_83ZiIFmivFwchwozvXeH5In4fV2bO7LJwFyEaoZ6eE7wgJTYNJAJod0VQpVkruNxMim5_48gg5TBFAEIWHOP7vk2EFci30c1Oq3JtXNOV7XqEWdPpRH1OH2z5P8nZ_KNN5EVTxnyhVMVZZGXwjSVe1DphCRtZWLy5RMAehpblyaTSu2mfZKnY_bSg4M9ZoVmOxf4hQDnjKp7tDvdbPD_0ChYXNm7M7KHWiPFbpgTMRodPEtMK_tLSbEolAgdYvIsBizJX-ehvM3zFEhLUgxXYYr2rOEPqUNPokJsRepfeWeHmnDIaDjTVJV4QLJU-WAqpF4IlhzuUZpwmeDjsd_Jvj_34g6uUfcd40xQGrdfmLdABu9NrWTLKIJ6uaogSUYp5qQxNpk2Po54adZ5HMexEv7EovLT29LO7kygVGkpe-iGt7ebkvravkKsyginbuA"
+      }
+    },
+    {
       "name": "inbox clear, background",
       "recipientPrivate": "93yMPe5tFBpimvQSvHJ6b732L9HS7VHOGfGgI4CVN04",
       "recipientPublic": "jVGXroS_Aq-sqAlLXWZgpfnydI35ZPtx2GBMiiOGICA",

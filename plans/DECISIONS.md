@@ -8708,3 +8708,21 @@ here: cut from the old end, never reword.
   - No terminal and no agent panel: the tile's window on a screen has those, and Open on this screen is in the menu.
   Rejected: a window on the screen, floating (it would be in that tab's layout, and gone in the next); a panel hung under the pin that closes at a click
   elsewhere (it couldn't be used beside the tab); a screen of favourites (what the owner has, and it takes them off the tab they are in).
+- **D438 Notifications: seen for certain, or not in the way (2026-12-28).** The owner: "make 'mark as read' on non-quite notifications only happen if the user
+  dismisses the notification pop-up in the webui explicitly … generally allow non-quitet notifications to self-dismiss but only when the action was done …
+  Dismiss on iphone should be separate from dismiss on web. The heuristic should be 'User WILL see important stuff, user will not be bothered much with
+  un-important stuff'". The rest of it stands at the top of `plans/notification-attention.md`. Amends D347, D391, D423.
+  - Two kinds. A quiet one says something finished and goes when it is looked at, or in a week; it reaches the phone now, without a sound. Any other
+    stands until its sender says it is done or the person puts it away. Opening it, being at its place, a tile's `read` end nothing.
+  - A row's `state` is answered as the surface that asks has it (`dismissed` where it was put away, `unread` where it still stands), with `away` beside it.
+    So the shipped app and an older panel, which know only states, draw and count right, and no client has a rule of its own to get wrong.
+  - Put away on the web clears no phone. A quiet one read on the web does: that is for both, and a day of "Agent finished" already seen at the desk would
+    stand on the lock screen.
+  - A dismissal says which send it was about (`seen`): a phone that was offline tells hours later, and what was sent again since is something else.
+  - xbind's own end where the thing is done, by whoever does it. A job's failures are one row, not one a run: hourly ones would stand 24 to the day.
+  - What waits is never made quiet by a budget, a tile's neither: the busiest hour is when a question is missed. The flood bound and the person's cap hold.
+  - Rows from before are read by the rules of then as they are decoded: a read one stays over, an old "Agent finished" is quiet. Nothing is walked.
+  - A picture never costs the notification: what can't be used is left out, and the sender is told in `hint`. xbind decodes PNG and JPEG and keeps its own
+    128 px; no WebP (D416: there is no decoder of it in the daemon). The phone's extension has no session, so its link is a random token for a day.
+  Rejected: one `dismissed` for both surfaces with a list of exceptions, a dismissal by time instead of `count` (two clocks), a 400 for a bad picture (a
+  sender's broken avatar would lose the message), the workspace's address in the push (the app has it).
