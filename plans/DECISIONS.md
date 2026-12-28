@@ -8748,5 +8748,10 @@ here: cut from the old end, never reword.
     person's `needs` is important unless the model says less, and no budget of the agent's makes it quiet. A chat's turn that ended unseen is told, quiet:
     that is the "running in the background has finished" of the owner's words. `notify_user` ends what it told with `key` and `done`, in a later run too;
     the person does it on the call's card. The rule is one sentence, `push.NotifyRule`, in every prompt and doc, and a test compares them.
+  - The phone keeps a book of the alerts it was handed, since iOS tells of one alone of a stack cleared together: one missing twice, four seconds apart, was
+    put away, and every doubt (a week old, a new install, summaries, notifications switched off) leaves the row standing. An alert never carries a badge of
+    0: with a number on the icon that empties Notification Center, itself included; `setBadgeCount(0)` doesn't (both seen on iOS 27).
+  - A person's picture is a communication notification (their face, xbin's mark on it); a tile's icon is an attachment at the alert's end, for a tile is
+    nobody who writes. The simulator draws no thumbnail for it on the closed alert; whether a phone does is still to be seen.
   Rejected: one `dismissed` for both surfaces with a list of exceptions, a dismissal by time instead of `count` (two clocks), a 400 for a bad picture (a
   sender's broken avatar would lose the message), the workspace's address in the push (the app has it).
