@@ -186,13 +186,15 @@ func (r *Runner) GenUsage(es []sbx.Entry, key func(sbx.Entry) string) map[string
 	out := map[string]cgroup.Usage{}
 	byLeaf := map[string]bool{}
 	var children map[int][]int
+	cg := r.cgroups()
 	for _, e := range es {
 		k := key(e)
 		if byLeaf[k] {
 			continue
 		}
-		if e.Leaf != "" {
-			if u, ok := r.Cgroup.Usage(e.Leaf); ok {
+		if e.Leaf != "" && cg != nil {
+			if u, ok := cg.Usage(e.Leaf); ok {
+				u.MemMax = r.ownMem(e.Leaf, nil, e.PID, u.MemMax)
 				out[k], byLeaf[k] = u, true
 				continue
 			}

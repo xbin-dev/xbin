@@ -164,14 +164,16 @@ func (b *Broker) hitMessage(tile, key string, k limits.Kind, h limits.Hit) strin
 	}
 	var what string
 	detail := h.Detail
-	switch k {
-	case limits.MemMiB:
+	switch {
+	case k == limits.MemMiB && detail != "" && !strings.HasPrefix(detail, "OOM-killed"):
+		what = "met its memory limit" // no kill: the detail says what happened, and names the limit
+	case k == limits.MemMiB:
 		what = "was OOM-killed at its" + at + " memory limit"
 		// what says it: "(2 processes)", "(1 process) while the backend kept running"
 		detail = strings.TrimSpace(strings.TrimPrefix(detail, "OOM-killed"))
-	case limits.DiskGiB:
+	case k == limits.DiskGiB:
 		what = "met its" + at + " disk quota"
-	case limits.SbxMemMiB, limits.SbxVCPUs, limits.SbxDiskGiB:
+	case k == limits.SbxMemMiB, k == limits.SbxVCPUs, k == limits.SbxDiskGiB:
 		what = "met its tile sandboxes'" + at + " " + k.Meta().Label + " total"
 	default:
 		what = "met its" + at + " " + k.Meta().Label + " limit"

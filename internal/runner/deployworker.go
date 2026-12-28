@@ -347,8 +347,7 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 	defer func() { ended(runs) }()
 
 	s.mu.Lock()
-	s.gen++
-	gen, old := s.gen, s.cur
+	gen, old := r.nextGen(s), s.cur
 	first := old != nil && r.stopFirst(p.view) // vm.go: no two guests on one sqlite
 	if first {
 		s.cur = nil
@@ -363,7 +362,7 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 	if !r.shouldRun(tile, dep) { // disabled while it built
 		err = r.notRunning(tile, dep)
 	} else {
-		inst, err = r.spawnFor(g.view, dep, g.bin, gen)
+		inst, err = r.spawnFor(g.view, dep, g.bin, gen, old)
 	}
 	if err != nil {
 		g.release()
@@ -418,17 +417,18 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 
 // spawn is spawnFor the deployment view names.
 func (r *Runner) spawn(view *registry.Component, bin string, gen int) (*instance, error) {
-	return r.spawnFor(view, r.viewDeployment(view), bin, gen)
+	return r.spawnFor(view, r.viewDeployment(view), bin, gen, nil)
 }
 
 // spawnFor starts generation gen of deployment dep from bin and waits until
-// it answers; one that never does is stopped.
-func (r *Runner) spawnFor(view *registry.Component, dep, bin string, gen int) (*instance, error) {
+// it answers; one that never does is stopped, and so is one too big to replace
+// old, the generation that serves (nil: none; tooBig).
+func (r *Runner) spawnFor(view *registry.Component, dep, bin string, gen int, old *instance) (*instance, error) {
 	inst, err := r.startFor(view, dep, bin, gen)
 	if err != nil {
 		return nil, err
 	}
-	if err := r.awaitHealthy(view, inst); err != nil {
+	if err := r.awaitHealthy(view, inst, old); err != nil {
 		if !errors.Is(err, errExited) && r.wantsVM(view) {
 			r.sbxFail(view, sbx.Health, fmt.Errorf("the VM backend never listened: %w", err))
 		}

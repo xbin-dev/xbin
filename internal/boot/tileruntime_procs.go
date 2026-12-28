@@ -101,7 +101,7 @@ func (st *State) procSources(tile string) tileprocs.Sources {
 			if e.Leaf == "" {
 				return tileprocs.Limit{}
 			}
-			caps, _ := st.Run.LeafCgroup(e).ReadCaps(e.Leaf)
+			caps, _ := st.Run.LeafCaps(e)
 			return tileprocs.LimitOf(caps)
 		},
 		Status: func(e sbx.Entry) string {

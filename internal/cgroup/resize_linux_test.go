@@ -102,3 +102,24 @@ func TestOOMKillsNestedLeaves(t *testing.T) {
 		t.Error("a disabled manager read a count")
 	}
 }
+
+// covers D440 — MaySwap: no where the leaf, or any cgroup above it, has
+// memory.swap.max 0; yes where nothing can be read.
+func TestMaySwap(t *testing.T) {
+	m, f := newFakeCgroupfs(t, Limits{MemMax: 2 << 30})
+	m.Add("apps~x-1", 1)
+	dep := DeploymentLeaf("apps~x-1", "dev")
+	m.AddLimited(dep, 2, Limits{MemMax: 1 << 30})
+	host := m.MaySwap("apps~x-1") // this machine's own answer
+	f.set(t, "apps~x-1", "memory.swap.max", "0\n")
+	if m.MaySwap("apps~x-1") || m.MaySwap(dep) != host {
+		t.Error("a leaf that may not swap says it may, or another's answer changed")
+	}
+	f.set(t, TileNode("apps~x-1"), "memory.swap.max", "0\n")
+	if m.MaySwap(dep) {
+		t.Error("a leaf under a cgroup that may not swap says it may")
+	}
+	if !(&Manager{}).MaySwap("apps~x-1") || !m.MaySwap("tile-/x") {
+		t.Error("what can't be known isn't taken for yes")
+	}
+}

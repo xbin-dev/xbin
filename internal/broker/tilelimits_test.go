@@ -593,6 +593,13 @@ func TestTileLimitsHits(t *testing.T) {
 	if a := alertsOf("root"); len(a) != 0 {
 		t.Errorf("dismissed, still shown: %+v", a)
 	}
+	// Nobody was killed: a new version, stopped for its size (D440).
+	fx.b.RecordLimitHit("apps/email", limits.MemMiB, limits.Hit{At: t0, Value: 2048, Detail: "a new version needs 3 GiB and may have 2 GiB; it was stopped, the old one goes on"})
+	if a := alertsOf("root"); len(a) != 1 || a[0].Action == nil || !strings.HasPrefix(a[0].Message,
+		"apps/email met its memory limit (a new version needs 3 GiB and may have 2 GiB; it was stopped, the old one goes on) at Oct 27 14:02 UTC — raise it") {
+		t.Errorf("a version refused for its size: %+v", a)
+	}
+	fx.do(ps["root"], "POST", "/limits/dismiss?tile=apps%2Femail&kind=memMiB", "")
 	// A decision on the kind clears its hit; a non-primary deployment's hit is admins'.
 	fx.b.RecordLimitHit("apps/email", limits.MemMiB, limits.Hit{Value: 2048, Deployment: "dev"})
 	if a := alertsOf("alice"); len(a) != 0 {

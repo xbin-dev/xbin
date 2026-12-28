@@ -256,7 +256,7 @@ type Hit struct {
 	Since      time.Time `json:"since"` // the first since the hit was last cleared
 	Count      int       `json:"count"`
 	Value      int64     `json:"value"`            // the limit it met, in the kind's unit
-	Detail     string    `json:"detail,omitempty"` // "OOM-killed (2 processes)", "a 3 GiB sandbox refused", …
+	Detail     string    `json:"detail,omitempty"` // "OOM-killed (2 processes)", "a new version needs 3 GiB …", "a 3 GiB sandbox refused", …
 	Deployment string    `json:"deployment,omitempty"`
 	Partition  bool      `json:"partition,omitempty"` // a person's partition (named to admins only, never the person)
 }
