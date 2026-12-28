@@ -162,7 +162,6 @@ struct AgentTilesSheets: ViewModifier {
     func body(content: Content) -> some View {
         @Bindable var tiles = model.tiles
         content
-            .environment(\.sessionTiles, model.on)
             .sheet(isPresented: $tiles.open, onDismiss: { tiles.closed() }) {
                 SessionTilesSheet(workspace: model.workspace, on: model.on, tally: tiles.tally, working: model.state?.isBusy ?? false,
                                   add: model.canAddTiles ? { tiles.after = { tiles.startAdding() } } : nil) { t in

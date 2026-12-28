@@ -120,8 +120,11 @@ final class TerminalController: NSObject {
         return SessionTiles(info.tiles.first ?? cwd, info.tiles)
     }
 
-    /// A new session like this one, with other settings: its tiles stay.
-    func options(net: String? = nil, vm: Bool = false) -> TermNewSession { TermNewSession(cwd: cwd, net: net, vm: vm, tiles: on.wire ?? []) }
+    /// A new session like this one, with other settings: its tiles stay, the first the one it starts in.
+    func options(net: String? = nil, vm: Bool = false, tiles: SessionTiles? = nil) -> TermNewSession {
+        let on = tiles ?? on
+        return TermNewSession(cwd: on.first, net: net, vm: vm, tiles: on.wire ?? [])
+    }
 
     /// Opens (or reattaches to) a session on this tile.
     func start(session id: String? = nil, options: TermNewSession? = nil) async {

@@ -173,7 +173,7 @@ struct TerminalScreen: View {
                 if let p = added, let c = controller {
                     Task {
                         guard await home.settle(workspace, p.tiles) else { return }
-                        await c.restart(with: TermNewSession(cwd: c.cwd, net: c.info?.net, vm: c.info?.vm ?? false, tiles: p.tiles.all))
+                        await c.restart(with: c.options(net: c.info?.net, vm: c.info?.vm ?? false, tiles: p.tiles))
                     }
                 }
                 added = nil

@@ -491,7 +491,7 @@ struct AgentScreen: View {
     var body: some View {
         Group {
             if let m = model {
-                if m.sessionID == nil, m.historyID == nil { AgentLauncher(model: m) } else { session(m) }
+                if m.sessionID == nil, m.historyID == nil { AgentLauncher(model: m) } else { session(m).environment(\.sessionTiles, m.on) } // (its sheets' too)
             } else {
                 ProgressView()
             }
