@@ -216,11 +216,13 @@ async function startScreen(browser) {
     check(s2.busy.length === 0 && s2.free === 6 && s2.resume === 3 && (await fr(page, TILE, (f) => f.tabs.length)) === 0 && posts === 0, `Cancel gives the screen back (${JSON.stringify(s2)})`);
     const inPane = page.locator(`${FRAME} .pane[data-pane="${other}"] .lcard[data-provider="claude"]`);
     at = homeAsked(); await inPane.focus(); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await at;
+    await page.locator(`${FRAME} .pane[data-pane="${other}"] .ptabs button[aria-label="new session"]`).click(); // …and the + menu's Bash, while it starts
+    await page.locator('bx-menu[open] .it:visible', { hasText: /^\s*Bash/ }).first().click(); await settle(page);
     answer(); await waitFor(page, (t, a) => !!t.frameFor(a).testApi().homeChoice, TILE, { label: 'the home question, again' });
     await fr(page, TILE, (f) => f.answerHomeChoice('fresh'));
     await waitFor(page, (t, a) => t.frameFor(a).testApi().tabs.length > 0, TILE, { label: 'the session\'s tab' }); await settle(page);
     const got = await fr(page, TILE, (f) => ({ tabs: f.tabs.map((t) => t.provider), panes: f.ide.panes.map((p) => [p.id, p.tabs.length]) }));
-    check(JSON.stringify(got.tabs) === '["claude"]' && posts === 1 && got.panes.find(([id]) => id === other)[1] === 1, `Enter twice, one answer: one session, in the pane its cell is in (${JSON.stringify(got)}, ${posts} asked for)`);
+    check(JSON.stringify(got.tabs) === '["claude"]' && posts === 1 && got.panes.find(([id]) => id === other)[1] === 1, `Enter twice and the + menu, one answer: one session, in the pane its cell is in (${JSON.stringify(got)}, ${posts} asked for)`);
     await fr(page, TILE, (f) => { while (f.tabs.length) f.closeTab(0); });
 
     // ---- 4. loading, failed, none, hidden ----
@@ -282,16 +284,18 @@ async function startScreen(browser) {
     // ---- 6. the hand-off ----
     await fr(page, TILE, (f, t, draft) => { f.open({ session: 'new', draft }); }, DRAFT);
     const HO = `${FRAME} [data-handoff]`; await waitSel(page, `${HO} .lcard[data-provider="xbin"]`);
-    for (const [w, h] of [[784, 400], [380, 220], [420, 600], [1100, 460]]) {
+    for (const [w, h, dock] of [[784, 400], [380, 220], [420, 600], [1100, 460], [380, 220, 'logs']]) { // (the dock leaves the smallest window no room for a pane: the hand-off lies over it too)
       await pop(w, h);
+      if (dock) { await fr(page, TILE, (f, t, d) => f.ide.openTool(d), dock); await settle(page); }
       const from = () => page.locator(HO).evaluate((e) => { const r = e.getBoundingClientRect(), f = e.querySelector('[data-draft-from]'), b = f.getBoundingClientRect(), mid = e.getRootNode().elementFromPoint(b.left + 4, b.top + b.height / 2); return b.top >= r.top && b.bottom <= r.bottom && b.left >= r.left && b.right <= r.right + 0.5 && f.scrollWidth <= f.clientWidth && (mid === f || f.contains(mid)) && /not your words/.test(f.textContent); });
       const top = await from(), hm = await page.locator(`${HO} .lscroll`).evaluate(measure);
-      await page.locator(`${HO} .lscroll`).evaluate((e) => { e.scrollTop = e.scrollHeight; const d = e.querySelector('[data-draft]'); d.scrollTop = d.scrollHeight; }); await settle(page);
+      await page.locator(HO).evaluate((h) => { for (const e of [h, ...h.querySelectorAll('.lscroll, [data-draft]')]) e.scrollTop = e.scrollHeight; }); // (whatever of it scrolls) await settle(page);
       const end = await from(), last = await page.locator(`${HO} .lcard`).last().evaluate((e) => { const b = e.getBoundingClientRect(), r = e.closest('.lscroll').getBoundingClientRect(); return b.bottom <= r.bottom + 0.5; });
       const words = await page.locator(`${HO} [data-draft]`).evaluate((d) => ({ side: d.scrollWidth <= d.clientWidth, x: d.scrollHeight > d.clientHeight }));
-      check(top && end && last && !hm.out.length && !hm.uneven && hm.SW <= hm.W && words.side && words.x && hm.cells.length === 5, `the hand-off at ${w}x${h}: whose words these are is in sight at the top and at the end, every cell in reach (${JSON.stringify({ top, end, last, out: hm.out, cols: hm.cols, words })})`);
+      check(top && end && last && !hm.out.length && !hm.uneven && hm.SW <= hm.W && words.side && words.x && hm.cells.length === 5, `the hand-off at ${w}x${h}${dock ? ', the logs open' : ''}: whose words these are is in sight at the top and at the end, every cell in reach (${JSON.stringify({ top, end, last, out: hm.out, cols: hm.cols, words })})`);
       await page.locator(`${HO} .lscroll`).evaluate((e) => { e.scrollTop = 0; e.querySelector('[data-draft]').scrollTop = 0; });
-      await shotEl(page, `${FRAME} .pop`, `start-handoff-${w}x${h}-${THEME}`);
+      await shotEl(page, `${FRAME} .pop`, `start-handoff-${w}x${h}${dock ? `-${dock}` : ''}-${THEME}`);
+      if (dock) await fr(page, TILE, (f, t, d) => f.ide.openTool(d), dock);
     }
     await pop(784, 400);
     posts = 0; at = homeAsked(); await page.locator(`${HO} .lcard[data-provider="claude"]`).dblclick({ noWaitAfter: true, force: true }); await at;

@@ -8773,7 +8773,7 @@ here: cut from the old end, never reword.
     two sessions. The `+` menu keeps to it; what a program starts (a session's Restart, `/clear`) doesn't. The hand-off keeps its words until the session is there.
   - The listing: a failure is kept by nobody, and it is asked again when a session of the tile starts or ends and when a sign-in changes on the page, what is
     shown staying meanwhile (it was asked once for the page's life). Loading is grey cells; the jobs' table comes last and draws nothing until it has something.
-  - The hand-off's line is outside what scrolls, not sticky in it: no length of the draft and no size of the window takes it away. Its cells don't take the
+  - The hand-off lies over the panes and the logs dock, and its line is outside what scrolls, not sticky in it: no length of the draft and no size of the window takes it away. Its cells don't take the
     focus when it opens: a page asked for it, and Enter would start.
   - A cell is data and what it does a function: one that leads to a step of its own draws it in `startBody`'s place.
   Rejected: `justify-content: safe center` alone (reachable, still one ragged cell a row), the cells' own widths with a minimum (four cut cells in the default

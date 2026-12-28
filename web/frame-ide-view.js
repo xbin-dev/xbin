@@ -612,10 +612,10 @@ export function ideBody(f) {
           ${repeat(ordered, (r) => r.id, (r) => paneTpl(f, r, panes.length))}
           ${stage(f, placed)}
           ${dividers.map((d) => divTpl(f, d))}
-          ${handoff(f)}
           ${f._ideDrag ? dropLayer(f, panes) : nothing}
         </div>
         ${dockTpl(f)}
+        ${handoff(f)}
       </div>
     </div>
     ${statusBar(f)}`;
@@ -700,7 +700,7 @@ export const ideCss = css`
   .sbody { flex: 1; min-height: 0; overflow: auto; }
   /* a tool's list is drawn on the panel's own shade, not on a surface of its own */
   .sbody > * { display: block; min-height: 100%; background: transparent; }
-  .center { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+  .center { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
   /* the panes: their gaps are the area's colour */
   .panes { position: relative; flex: 1; min-height: 0; background: var(--bx-border, #33353F); }
   .pane { position: absolute; display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; background: var(--bx-panel, #1F2028); }
