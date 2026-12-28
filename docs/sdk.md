@@ -16,7 +16,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /events", list)
 	mux.Handle("POST /events", xbin.RoleFunc("writer", create))
-	xbin.Serve(mux) // listens on XBIN_SOCKET, drains gracefully on SIGTERM
+	xbin.Serve(mux) // listens on XBIN_SOCKET; on SIGTERM finishes what it is answering, then returns
 }
 ```
 
@@ -182,8 +182,9 @@ conn, _, err := d.DialContext(ctx, "ws://xbin/api/apps/other/stream", h)
 ```
 
 Remember the lifecycle: streams to a backend die at its blue/green drain
-(30 s after a save there) — reconnect loops are mandatory. Backends serving
-active streams are not idle-reaped.
+(30 s after a save there; an event stream a Go backend serves, at once) —
+reconnect loops are mandatory. Backends serving active streams are not
+idle-reaped.
 
 ### WebSocket — `github.com/xbin-dev/xbin/sdk/ws`
 

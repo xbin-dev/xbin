@@ -8799,6 +8799,10 @@ here: cut from the old end, never reword.
     otherwise; a tile's credential by the drive rule. `CanTouch` compared persons only and is gone.
   - *Which rules an agent reads is a fact of its CLI* (`Provider.RootDocs`), and where it doesn't read the workspace's `AGENTS.md` xbind's tool server names the file: the one
     road every one of them shows its model (run: Claude Code, Codex, OpenCode). Claude Code's own setting makes it read a tile's `AGENTS.md` beside the root's `CLAUDE.md`.
+    Asked of a real model (deepseek flash, three tasks, OpenCode and Codex): with the note the first thing either did was to open that file, 3 of 3; without it, never, 0 of 3.
+  - *`xbin.Serve` returns when what it was answering is over.* `http.Server.Serve` returns as soon as a shutdown begins, and the process went with it: eight POSTs on their way, one
+    save, eight 502s. A client's event stream is ended at once (a GET that asks for one: `EventSource` always says so), or a page would listen to the old generation for the 25 s it
+    never did before; other GETs after 5 s, POSTs never. AgTT's engine hands its lock over after that, so its successor finds in the db what the last requests wrote.
   Rejected: ending a person's running sessions when their level sinks (docs/overview/09-terminals.md says they live on; a change of its own), a level check on every call of a page
   (each request, for the last 15 minutes), the workspace's 79 KB in Codex's and OpenCode's context by configuration (Codex cuts at 32 KB; a pointer costs a sentence), a `CLAUDE.md` written
   into people's tiles.

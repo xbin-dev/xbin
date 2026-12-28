@@ -127,8 +127,10 @@ func main() {
 	// routes in wsMay and no other (ws_mode.go). Around it all, JSON answers
 	// go out compressed to a client that asks (gz.go)
 	xbin.Serve(gzipped(agentRuled(mux, gateReady(ready, wsGate(mux, mux)))))
-	// Serve returns at SIGTERM without waiting for anything; the engine gets
-	// a bounded moment to unwind and hand over.
+	// Serve has returned: what it was answering is over (before the SDK of
+	// 2026-12-28 it was cut off), so the successor, which takes the engine's
+	// lock when this process ends, finds all of it in the db. The engine gets a
+	// bounded moment to unwind and hand over.
 	select {
 	case <-ready:
 		eng.Shutdown(2 * time.Second)

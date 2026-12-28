@@ -171,7 +171,7 @@ Every (re)start is a *generation*:
 Practical consequences for backend authors: keep state in resources, not
 memory (a swap is a new process); handle SIGTERM (the SDK's `xbin.Serve`
 does); expect long-lived WS/SSE connections to an old generation to end at
-the drain deadline and reconnect.
+the drain deadline (a Go backend's event streams at once) and reconnect.
 
 ### Failure handling
 

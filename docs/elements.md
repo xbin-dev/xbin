@@ -2509,8 +2509,11 @@ Lifecycle facts that matter when writing backends:
   deployment's: `bx logs -f <component>+<name>`).
 - **Graceful stop**: handle SIGTERM: stop taking connections, answer the
   requests you hold, then exit ([sdk.md](/docs/sdk.md) `xbin.Serve`
-  does). A backend that exits at once loses those requests, except the ones
-  xbind may send again (Blue/green, above), which may then run twice.
+  does: it returns when they are over, so what you do after it, closing a
+  database, comes last; an event stream ends at once, another GET that only
+  waits after 5 s, both by the request's context). A backend that exits at
+  once loses those requests, except the ones xbind may send again (Blue/green,
+  above), which may then run twice.
 
 Env every backend instance gets:
 

@@ -34,6 +34,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   partitioned tile, where a session starts in your `$HOME`, about the tile's.
   Nothing to do; a session on an older base image keeps what it did
   ([agent-tools.md](agent-tools.md#how-an-agent-sees-it)).
+- **A Go tile finishes what it is answering.** `xbin.Serve` returned the moment
+  its backend was told to stop, so the process ended with the requests it held:
+  every save of the tile answered the POSTs on their way with `502` (and ran the
+  GETs twice). It now returns once they are over, at most 25 s later, as the
+  documents said all along. A page's event stream (a GET that asks for
+  `text/event-stream`) still ends at once, so that it reconnects to the new
+  generation, and any other GET is told to end after 5 s, by its request's
+  context. Nothing to do: a tile gets it with its next build
+  ([sdk.md](sdk.md)).
 - **A page left open stops when its person loses the tile.** A tile's page
   renewed its own token as long as the sign-in lived, also after every right on
   the tile was taken away. Each renewal now asks the person's level at that

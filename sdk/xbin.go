@@ -38,7 +38,11 @@ import (
 )
 
 // Serve listens on the xbin-provided unix socket and blocks until SIGTERM,
-// then drains gracefully (the runner allows 30 s; see docs/elements.md).
+// then takes no new request and returns once those it is answering are over
+// (at most 25 s: the runner allows 30; see docs/elements.md). What would last
+// is told to end, by its request's context: a page's event stream at once, so
+// that it reconnects to the generation that took over, any other GET after
+// 5 s. A WebSocket is nobody's request any more and ends with the process.
 func Serve(h http.Handler) {
 	sock := os.Getenv("XBIN_SOCKET")
 	if sock == "" {
@@ -53,12 +57,16 @@ func Serve(h http.Handler) {
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
-	srv := newServer(serveWaits(ctx, h)) // what waits for people is kept told (waits.go)
+	stopping, stopNow := context.WithCancel(context.Background())
+	srv := newServer(serveWaits(ctx, endsLasting(stopping, h))) // what waits for people is kept told (waits.go)
+	drained := make(chan struct{})
 	go func() {
+		defer close(drained)
 		sig := make(chan os.Signal, 1)
 		signal.Notify(sig, syscall.SIGTERM, os.Interrupt)
 		<-sig
-		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+		stopNow()
+		ctx, cancel := context.WithTimeout(context.Background(), drainFor)
 		defer cancel()
 		_ = srv.Shutdown(ctx)
 	}()
@@ -66,6 +74,34 @@ func Serve(h http.Handler) {
 		fmt.Fprintln(os.Stderr, "xbin: serve:", err)
 		os.Exit(1)
 	}
+	<-drained // (the server is "closed" as soon as the shutdown begins: what it is answering isn't over)
+}
+
+const drainFor = 25 * time.Second // the runner kills at 30
+
+var getEnds = 5 * time.Second // (a test's is shorter)
+
+// endsLasting has a stopping backend end what a client only listens to: a GET
+// that asks for an event stream when stopping is done, any other GET getEnds
+// later. A handler that never looks at its request's context isn't cut off:
+// it has the whole drain.
+func endsLasting(stopping context.Context, h http.Handler) http.Handler {
+	if h == nil {
+		h = http.DefaultServeMux // (as http.Server)
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			ctx, cancel := context.WithCancel(r.Context())
+			defer cancel()
+			end := func() { time.AfterFunc(getEnds, cancel) }
+			if strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
+				end = cancel
+			}
+			defer context.AfterFunc(stopping, end)()
+			r = r.WithContext(ctx)
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 // newServer builds the backend's HTTP server. IdleTimeout matters: xbind's
