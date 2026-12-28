@@ -83,6 +83,11 @@ func runInit(specPath string) error {
 	if s.Hold != nil { // no sandbox: the hold of one overlay mount (hold_linux.go)
 		return runHold(&s)
 	}
+	if s.NoCore {
+		if err := noCoreDumps(); err != nil {
+			return must(err, "switch core dumps off")
+		}
+	}
 
 	// Detach mount propagation so nothing we do leaks to the host.
 	if err := unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, ""); err != nil {
@@ -406,6 +411,16 @@ func runInit(specPath string) error {
 		return must(err, "exec "+entry)
 	}
 	return nil // unreachable
+}
+
+// noCoreDumps leaves this process, and all it starts, without core dumps
+// (Spec.NoCore): a limit of one byte, soft and hard. Not zero: where
+// core_pattern names a program (systemd-coredump, apport) the kernel runs it
+// whatever the limit is, except for exactly 1, which it takes as "no dump"
+// (fs/coredump.c); and where it names a file, 1 is under the least a core
+// may be, so there is none either.
+func noCoreDumps() error {
+	return unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{Cur: 1, Max: 1})
 }
 
 // hideFuseDevice takes /dev/fuse out of a terminal's /dev once the root is

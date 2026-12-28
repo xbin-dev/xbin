@@ -33,7 +33,7 @@ func TestPublishes(t *testing.T) {
 				t.Helper()
 				got, err := r.Publishes(ctx(t), st, s, c)
 				if err != nil || got != want {
-					t.Errorf("%s: %v %v, want %v", c[:7], got, err, want)
+					t.Errorf("%s: %v %s, want %v", c[:7], got, said(err), want)
 				}
 			}
 			srv.ResetRequests()

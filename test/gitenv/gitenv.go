@@ -19,7 +19,11 @@
 // later), forks into the background and lets the command return while it
 // holds it: a test that then listed the repository's files saw the lock in
 // one listing and not in the next (TestCreateImportRefusalsLeaveNothing, on
-// two busy CPUs), and one that removes the repository races it.
+// two busy CPUs), and one that removes the repository races it. Nor does
+// what the tests start dump core, as nothing in a confined run does
+// (sandbox.Spec.NoCore): a git that aborts is held by the kernel until the
+// machine's core handler has done with it, and on a busy one that was once
+// the whole two minutes two tests of internal/gitsrc had for a fetch.
 //
 // Call it from an init in a test file of a package whose tests run git.
 // Not for a package with a test that plants a hostile ~/.gitconfig to check
@@ -43,8 +47,9 @@ import (
 
 // Isolate drops every GIT_* variable from the environment and sets
 // GIT_CONFIG_GLOBAL=/dev/null, GIT_CONFIG_NOSYSTEM=1, GIT_TERMINAL_PROMPT=0
-// and NoMaintenanceEnv.
+// and NoMaintenanceEnv, and switches core dumps off.
 func Isolate() {
+	noCoreDumps()
 	for _, e := range os.Environ() {
 		if k, _, _ := strings.Cut(e, "="); strings.HasPrefix(k, "GIT_") {
 			os.Unsetenv(k)

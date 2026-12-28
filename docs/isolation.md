@@ -155,6 +155,11 @@ may do is the same either way: no capabilities and none to gain, the
 syscall filter, no mount. `XBIN_CONFINE_ROOT=fuse` in xbind's environment
 gives tool runs fuse-overlayfs again ([config.md](/docs/config.md)).
 
+**A tool that crashes dumps no core.** The kernel would hold it, and the run
+waiting for it, until the host's core dump handler has done with it
+(systemd-coredump, apport), and what the tool had in memory would be a file
+of the host's. Terminals and backends keep the limit xbind was started with.
+
 **A builtin tile nobody has changed is not compiled.** What would be built
 from an imported LLM Gateway, or from an agent made of its template, is what
 the release itself was made of, so an installed xbin carries that binary and

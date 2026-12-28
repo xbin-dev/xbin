@@ -118,17 +118,15 @@ func (r *Remote) within(ctx context.Context, st Stage, src Source, ref, commit s
 }
 
 // history fetches ref's last d commits into refPublishes: commits alone
-// where the host allows the filter; with their trees where the filter
-// fails (a server's pack-objects can trip over it: git 2.56's does, BUG at
-// pack-objects.c:5098, for a shallow protocol v0 fetch). Always shallow: a
-// host that serves only files is refused (fetch.go).
+// where the host allows the filter; with their trees where that fetch
+// fails. Always shallow: a host that serves only files is refused
+// (fetch.go).
 func (r *Remote) history(ctx context.Context, st Stage, url, ref string, d int) error {
 	depth := "--depth=" + strconv.Itoa(d)
 	_, err := r.fetch(ctx, st, url, nil, depth, "--filter=tree:0", "+"+ref+":"+refPublishes)
 	if err != nil && !dumbHTTP(err) && !stop(err) {
-		// (without any filter: a filter that keeps the trees trips the same
-		// server bug. What this brings is the operation's budget's to bound,
-		// budget.go: the remote's words choose the way, never how much.)
+		// (What this brings is the operation's budget's to bound, budget.go:
+		// the remote's words choose the way, never how much.)
 		_, err = r.fetch(ctx, st, url, nil, depth, "--no-filter", "+"+ref+":"+refPublishes)
 	}
 	return err
