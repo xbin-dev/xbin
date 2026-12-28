@@ -9,9 +9,12 @@ package broker
 //     person whose partition it held, once, with the link to download theirs
 //   - a day before the wipe: its admins and managers (important)
 //   - a wipe overdue at a start, waiting its 24 hours: the same (important)
-//   - a failure of the wipe: the same (important, waiting on them; resolved
-//     once the wipe ends)
+//   - a failure of the wipe: the same (important, waiting on them)
 //   - after the wipe: the same, and the people whose partitions it held
+//
+// Each stands until it is no longer so (toldDone): a restore ends them all,
+// a wipe postponed the two that say when, and the wipe that went through
+// every one before its own.
 //
 // "Its admins" are the workspace's admins and the root token's inbox; "its
 // managers" the people recorded as its managers at the delete. Each reads
@@ -53,18 +56,44 @@ const rootTokenInbox = "owner"
 
 // tileNoticeWiring is how notices leave (boot: the push plane); nil: none.
 type tileNoticeWiring struct {
-	send    func(TileNotice)
-	resolve func(user, tile, group string)
+	send func(TileNotice)
+	done func(tile, ref string)
 }
 
-// SetTileNotices installs how a deleted tile's notices are sent and how a
-// person's waiting ones are resolved (boot).
-func (b *Broker) SetTileNotices(send func(TileNotice), resolve func(user, tile, group string)) {
+// SetTileNotices installs how a deleted tile's notices are sent, and how
+// tile's notice of ref is ended for everyone who got it (boot).
+func (b *Broker) SetTileNotices(send func(TileNotice), done func(tile, ref string)) {
 	w := b.tdel()
 	w.mu.Lock()
-	w.notice = &tileNoticeWiring{send: send, resolve: resolve}
+	w.notice = &tileNoticeWiring{send: send, done: done}
 	w.mu.Unlock()
 }
+
+// The notices about a deleted tile, by the word their ref ends in
+// (tile-deleted:<id>:<word>).
+const (
+	toldDeleted    = "deleted"
+	toldPartitions = "partitions"
+	toldSoon       = "soon"
+	toldGrace      = "grace"
+	toldFailed     = "failed"
+)
+
+func toldRef(id, what string) string { return "tile-deleted:" + id + ":" + what }
+
+// toldDone ends the notices about rec of these words: they are no longer so.
+func (b *Broker) toldDone(rec *tiledelete.Record, words ...string) {
+	w := b.tileNotices()
+	if w == nil || w.done == nil {
+		return
+	}
+	for _, what := range words {
+		w.done(rec.Tile, toldRef(rec.ID, what))
+	}
+}
+
+// toldAll are every notice about a deleted tile that something ends.
+var toldAll = []string{toldDeleted, toldPartitions, toldSoon, toldGrace, toldFailed}
 
 func (b *Broker) tileNotices() *tileNoticeWiring {
 	w := b.tdel()
@@ -166,7 +195,7 @@ func (b *Broker) tell(rec *tiledelete.Record, what string, who []string, n TileN
 	}
 	n.Tile, n.Group, n.GroupTitle = rec.Tile, deletedGroup(rec.ID), "Deleted tile "+rec.Tile
 	if n.Ref == "" {
-		n.Ref = "tile-deleted:" + rec.ID + ":" + what
+		n.Ref = toldRef(rec.ID, what)
 	}
 	for _, u := range who {
 		m := n
@@ -186,7 +215,7 @@ func dayWords(t time.Time) string { return t.UTC().Format("2 Jan 2006 15:04 UTC"
 // whose partition it held, with the link to theirs.
 func (b *Broker) tellDeleted(rec *tiledelete.Record) {
 	due := tiledelete.Due(rec)
-	b.tell(rec, "deleted", b.deleteAudience(rec), TileNotice{Kind: "tile.deleted",
+	b.tell(rec, toldDeleted, b.deleteAudience(rec), TileNotice{Kind: "tile.deleted",
 		Title: rec.Tile + " was deleted",
 		Body: fmt.Sprintf("Deleted by %s. Its data is wiped on %s. Until then restore it, download its archive or postpone the wipe from %s.",
 			rec.By.Name(), dayWords(due), deletedAdminWords),
@@ -195,7 +224,7 @@ func (b *Broker) tellDeleted(rec *tiledelete.Record) {
 			rec.By.Name(), dayWords(due), deletedPageWords),
 		mgrLink: deletedPageLink(rec.ID)})
 	if len(rec.Partitions) > 0 {
-		b.tell(rec, "partitions", rec.Partitions, TileNotice{Kind: "tile.deleted-mine",
+		b.tell(rec, toldPartitions, rec.Partitions, TileNotice{Kind: "tile.deleted-mine",
 			Title: rec.Tile + " was deleted, with your data in it",
 			Body:  fmt.Sprintf("Your data in %s is kept until %s, then wiped. Download it before then from Your partitions.", rec.Tile, dayWords(due)),
 			Link:  deletedMineLink})
@@ -212,7 +241,7 @@ func (b *Broker) tellSoon(rec *tiledelete.Record) {
 	b.tell(rec, "soon:"+due.Format(time.RFC3339), b.deleteAudience(rec), TileNotice{Kind: "tile.wipe-soon", Important: true,
 		Title: rec.Tile + " is wiped tomorrow",
 		Body:  fmt.Sprintf("The deleted tile %s is wiped on %s: nothing of it can be restored or downloaded after that. Restore it, download its archive or postpone the wipe before then, from %s.", rec.Tile, dayWords(due), deletedAdminWords),
-		Link:  deletedAdminLink(rec.ID), Ref: "tile-deleted:" + rec.ID + ":soon",
+		Link:  deletedAdminLink(rec.ID), Ref: toldRef(rec.ID, toldSoon),
 		mgrBody: fmt.Sprintf("The deleted tile %s is wiped on %s: nothing of it can be restored after that. Restore it before then from %s, or ask a workspace admin to postpone the wipe.", rec.Tile, dayWords(due), deletedPageWords),
 		mgrLink: deletedPageLink(rec.ID)})
 }
@@ -224,14 +253,14 @@ func (b *Broker) tellGrace(rec *tiledelete.Record) {
 		Title: rec.Tile + "'s wipe waits 24 hours",
 		Body: fmt.Sprintf("The deleted tile %s was due to be wiped when xbind started (%s): it waits until %s, so it can still be restored, downloaded or its wipe postponed, from %s.",
 			rec.Tile, dayWords(rec.OverdueSince), dayWords(due), deletedAdminWords),
-		Link: deletedAdminLink(rec.ID), Ref: "tile-deleted:" + rec.ID + ":grace",
+		Link: deletedAdminLink(rec.ID), Ref: toldRef(rec.ID, toldGrace),
 		mgrBody: fmt.Sprintf("The deleted tile %s was due to be wiped when xbind started (%s): it waits until %s, so you can still restore it from %s, or ask a workspace admin to postpone its wipe.",
 			rec.Tile, dayWords(rec.OverdueSince), dayWords(due), deletedPageWords),
 		mgrLink: deletedPageLink(rec.ID)})
 }
 
 // tellFailed: a failed wipe, once a run of failures (waiting on its
-// admins: resolved when the wipe ends).
+// admins).
 func (b *Broker) tellFailed(rec *tiledelete.Record) {
 	keys := "Its keys are not all destroyed yet."
 	if rec.Wipe.KeysGone {
@@ -240,21 +269,17 @@ func (b *Broker) tellFailed(rec *tiledelete.Record) {
 	if rec.Wipe.Failures > 1 {
 		return // told at the first failure; the admin console and /alerts carry the latest reason
 	}
-	b.tell(rec, "failed", b.deleteAudience(rec), TileNotice{Kind: "tile.wipe-failed", Important: true, Needs: true,
+	b.tell(rec, toldFailed, b.deleteAudience(rec), TileNotice{Kind: "tile.wipe-failed", Important: true, Needs: true,
 		Title: "The wipe of " + rec.Tile + " failed",
 		Body:  fmt.Sprintf("%s %s It is tried again at %s.", rec.Wipe.Error, keys, dayWords(rec.Wipe.NextTry)),
 		Link:  deletedAdminLink(rec.ID), mgrLink: deletedPageLink(rec.ID)})
 }
 
 // tellWiped: after the wipe, its admins and managers, and the people whose
-// partitions it held; their waiting rows about it are resolved.
+// partitions it held; what they were told before it is over.
 func (b *Broker) tellWiped(rec *tiledelete.Record) {
 	who := b.deleteAudience(rec)
-	if w := b.tileNotices(); w != nil && w.resolve != nil {
-		for _, u := range who {
-			w.resolve(u, rec.Tile, deletedGroup(rec.ID))
-		}
-	}
+	b.toldDone(rec, toldAll...)
 	by := "on its schedule"
 	if rec.Wipe.By.Via != "schedule" {
 		by = "by " + rec.Wipe.By.Name()

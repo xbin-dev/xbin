@@ -8721,8 +8721,13 @@ here: cut from the old end, never reword.
   - A dismissal says which send it was about (`seen`): a phone that was offline tells hours later, and what was sent again since is something else.
   - xbind's own end where the thing is done, by whoever does it. A job's failures are one row, not one a run: hourly ones would stand 24 to the day.
   - What waits is never made quiet by a budget, a tile's neither: the busiest hour is when a question is missed. The flood bound and the person's cap hold.
+  - What was put away isn't told again for the same thing: the workspace agent's request read once more by a later op stays away. A session's own
+    `notify_user` is its turn's end, a quiet one too: "All 5 passed" and "Agent finished" were two pushes for one finish. A run its person stopped is quiet.
+  - The `hint` is for who writes the tile: the send's answer, and the last stored one in `GET /tile-status` (`notifyHint`: `tile_status`, `bx status`), with
+    no person, title or time in it. A route of its own would have said when somebody was notified.
   - Rows from before are read by the rules of then as they are decoded: a read one stays over, an old "Agent finished" is quiet. Nothing is walked.
   - A picture never costs the notification: what can't be used is left out, and the sender is told in `hint`. xbind decodes PNG and JPEG and keeps its own
     128 px; no WebP (D416: there is no decoder of it in the daemon). The phone's extension has no session, so its link is a random token for a day.
+  - `NotifyFinished`, `NotifyNeeds`, `NotifyKnow`, `NotifyDone`, in Go and in a page: the sender says what it asks of the person, the level follows.
   Rejected: one `dismissed` for both surfaces with a list of exceptions, a dismissal by time instead of `count` (two clocks), a 400 for a bad picture (a
   sender's broken avatar would lose the message), the workspace's address in the push (the app has it).

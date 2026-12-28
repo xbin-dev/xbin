@@ -222,9 +222,15 @@ func (b *Broker) credentialChange(w http.ResponseWriter, r *http.Request, cur, n
 // holdCredential keeps h for target; an error when it isn't kept.
 func (b *Broker) holdCredential(target string, h heldCredential) error {
 	kept := false
+	var replaced []string
 	err := b.editPersonDoc(target, func(d *personDoc) bool {
 		if h.Kind == credInvite { // a new link replaces the held one: the store keeps one invite
-			d.Held = slices.DeleteFunc(d.Held, func(o heldCredential) bool { return o.Kind == credInvite })
+			d.Held = slices.DeleteFunc(d.Held, func(o heldCredential) bool {
+				if o.Kind == credInvite {
+					replaced = append(replaced, o.ID)
+				}
+				return o.Kind == credInvite
+			})
 		}
 		d.Held = append(d.Held, h)
 		kept = true
@@ -232,6 +238,11 @@ func (b *Broker) holdCredential(target string, h heldCredential) error {
 	})
 	if err == nil && !kept {
 		err = errors.New(target + "'s notices file names someone else")
+	}
+	if err == nil {
+		for _, id := range replaced {
+			b.noticeDone(target, "", credentialRef(id)) // nothing of it waits: the new link's own says so
+		}
 	}
 	return err
 }
@@ -265,7 +276,7 @@ func (b *Broker) credentialNotice(target string, h heldCredential, held bool) {
 		n.Hold = h.ID
 	}
 	b.addNotice(target, n)
-	b.pushPerson(target, "", "account.credential", title, text, "xbin/partitions", "credential:"+h.ID)
+	b.tellPerson(PersonNotice{User: target, Kind: "account.credential", Title: title, Body: text, Link: consentPage, Ref: credentialRef(h.ID), Important: held, Needs: held})
 }
 
 // inviteGate is the users store's gate (SetInviteGate), asked only for a
@@ -420,6 +431,7 @@ func (b *Broker) apiCredentialConfirm(w http.ResponseWriter, r *http.Request) {
 	if _, err := b.takeHeld(p.UserID, h.ID, peopleNow()); err != nil {
 		slog.Warn("partitions: a decided credential stays listed", "user", p.UserID, "err", err)
 	}
+	b.noticeDone(p.UserID, "", credentialRef(h.ID)) // under credLock: the lapse can't tell of it after
 	if !effective {
 		text := fmt.Sprintf("The %s %s made for your account was no longer waiting when you answered: it was used, replaced or expired. "+
 			"If you didn't use it, change your password and sign out everywhere.", credNoun(h.Kind), h.By)
@@ -507,6 +519,10 @@ func (b *Broker) lapseHeldOf(user string, held []heldCredential, now time.Time) 
 			slog.Warn("partitions: a lapsed credential stays listed", "user", user, "err", err)
 		}
 		slog.Info("audit", "who", h.By, "credential", h.Kind, "for", user, "decision", "took effect: no answer in 24h", "pending", effective)
-		b.addNotice(user, personNotice{Kind: noticeKindCredit, Text: fmt.Sprintf("The %s %s made for your account took effect: you didn't answer within 24 hours.", credNoun(h.Kind), h.By)})
+		text := fmt.Sprintf("The %s %s made for your account took effect: you didn't answer within 24 hours.", credNoun(h.Kind), h.By)
+		b.addNotice(user, personNotice{Kind: noticeKindCredit, Text: text})
+		// nothing waits for them any more, and they must know what happened
+		b.tellPerson(PersonNotice{User: user, Kind: "account.credential", Title: "The " + credNoun(h.Kind) + " for your account took effect",
+			Body: text + " Not you? Change your password and sign out everywhere.", Link: consentPage, Ref: credentialRef(h.ID)})
 	}
 }

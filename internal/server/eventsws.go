@@ -9,6 +9,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/xbin-dev/xbin/internal/agent"
+	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/events"
 )
 
@@ -57,9 +58,20 @@ func (a eventsAsk) send(conn *websocket.Conn, e events.Event) error {
 	return conn.WriteJSON(e)
 }
 
+// dataFor is an event's data as p's socket gets it: its own, for the few
+// that say something else to each (the notifications event's counts, as the
+// surface p signed in on has them).
+func dataFor(e events.Event, p auth.Principal) events.Event {
+	if d, ok := e.Data.(interface{ DataFor(auth.Principal) any }); ok {
+		e.Data = d.DataFor(p)
+	}
+	return e
+}
+
 // serveEventsWS streams hub events (JSON text frames) to one subscriber.
 // Client → server frames are ignored except pings keeping the socket alive.
 func serveEventsWS(w http.ResponseWriter, r *http.Request, hub *events.Hub, filter events.Filter) {
+	p := auth.PrincipalOf(r)
 	ask := parseEventsAsk(r.URL.Query())
 	conn, err := eventsUpgrader.Upgrade(w, r, nil)
 	if err != nil {
@@ -88,7 +100,7 @@ func serveEventsWS(w http.ResponseWriter, r *http.Request, hub *events.Hub, filt
 				return // evicted as slow client
 			}
 			conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			if err := ask.send(conn, e); err != nil {
+			if err := ask.send(conn, dataFor(e, p)); err != nil {
 				return
 			}
 		case <-ping.C:

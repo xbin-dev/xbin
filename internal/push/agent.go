@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -72,11 +73,11 @@ func (s *Service) agentNotice(user string, n AgentNote, ref *trailRef, gate inbo
 	}
 	var row *rowRef
 	if r := n.Row; r != nil && r.Stored {
-		row = &rowRef{id: r.ID, level: string(r.Level), group: r.Group, badge: r.Counts.Badge}
+		row = &rowRef{id: r.ID, level: string(r.Level), group: r.Group, badge: r.Counts.Badge, count: r.Count}
 	}
 	pn := note{user: user, kind: n.Kind, title: n.Title, body: n.Body, link: n.Link, collapse: n.Collapse,
 		priority: n.Priority, agent: raw, row: row, trail: ref}
-	if ok, _ := s.agent.allowN(user, gate.Devices); !ok {
+	if ok, _ := s.agent.allowFor(user, gate.Devices, row.quiet()); !ok {
 		s.snd.limited.Add(1)
 		s.trailSet(ref, inbox.NonePush(inbox.WhyBudget, s.o.Now().Unix()))
 		return false, true
@@ -209,6 +210,32 @@ func holderNotice(user, holder, kind, body, link string, badge int) (AgentNote, 
 	return AgentNote{}, false
 }
 
+// agentLevel is the level of what a person's workspace agent tells them: its
+// question waits for them, its report says something finished.
+func agentLevel(kind string) inbox.Level {
+	if kind == KindAgentDone {
+		return inbox.Quiet
+	}
+	return inbox.Important
+}
+
+// holderRef is what a holder calls the ask of a conversation (the agent
+// template's: needs:<run>, the run its link names).
+var holderRef = regexp.MustCompile(`^needs:([0-9]{1,18})$`)
+
+// holderRefs are refs and, for a holder's own names, the ones its rows have:
+// a conversation's (holderNotice). So its word that a question was answered
+// finds the question.
+func holderRefs(refs []string) []string {
+	out := slices.Clone(refs)
+	for _, r := range refs {
+		if m := holderRef.FindStringSubmatch(r); m != nil {
+			out = append(out, "agent-conv:"+m[1])
+		}
+	}
+	return out
+}
+
 func cutRunes(s string, n int) string {
 	if utf8.RuneCountInString(s) <= n {
 		return s
@@ -237,7 +264,7 @@ func (s *Service) notifyHolder(w http.ResponseWriter, p auth.Principal, tile, us
 	}
 	gate := s.gate(user, n.Kind)
 	res, _, _ := s.addRow(inbox.Note{User: user, Sender: inbox.SenderWSAgent, Group: inbox.WSAgentGroup(), Ref: n.Collapse, Kind: n.Kind,
-		Title: n.Title, Body: n.Body, Link: n.Link, Level: xbindLevel(n.Kind), Needs: n.Kind == KindAgentAsk, Push: &gate})
+		Title: n.Title, Body: n.Body, Link: n.Link, Level: agentLevel(n.Kind), Needs: n.Kind == KindAgentAsk, Push: &gate})
 	out := map[string]any{"ok": true}
 	if res.Stored {
 		n.Row = &res

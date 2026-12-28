@@ -982,8 +982,11 @@ once.
   settled: the person reads "already decided, or has changed since".
 - An act that needs a choice or a look (a date to pick, a person to forward to)
   is an action with `Open`: "#m=42&forward".
-- Resolve the notification yourself (`xbin.ResolveNotification`) when the same
-  thing is done in your view.
+- Say it is done yourself (`xbin.NotifyDone`, with the `CollapseID`) when the
+  same thing is done in your view: until then it stands on their phone and on
+  the web. `xbin.NotifyNeeds` takes the same buttons, for what waits on them.
+- A `Picture` and the `Person` it shows make a mail or a chat message look like
+  one: the sender's face, with your tile's icon on its corner.
 
 An older app shows the notification without the buttons, and so does a push
 whose text left no room for them: every button must be in your view too. The

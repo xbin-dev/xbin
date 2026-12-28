@@ -1305,8 +1305,8 @@ What existing senders and apps see:
   ends, scheduled jobs, partition and account notices, the workspace
   agent's — go out as before; each is also a row. One exception: a tile
   agent session's turn whose own `notify_user` reached its person at
-  `normal` or `important` ends without xbind's "Agent finished" row and
-  push beside it (one notification for one finish; a turn that ends in an
+  `normal` or `important` (from D438 at any level it asked for) ends without
+  xbind's "Agent finished" row and push beside it (one notification for one finish; a turn that ends in an
   error is still said).
 - **Past its call limit, a tile's notification is kept quiet.** Over 120
   calls an hour (20 at once) a tile was refused (429: nothing stored or
@@ -1387,6 +1387,45 @@ What existing senders and apps see:
   an xbind downgraded to one before them keeps the rows and drops their
   buttons as it next writes one (the calls are in a bucket of their own it
   never reads).
+- **A notification that isn't quiet stands until it is done** (D438). It no
+  longer ends because it was opened, was on the web's screen, or was read on
+  another device; dismissing it on the web leaves it on the phones, and the
+  other way round. What each client and sender from before sees:
+  - **An older shell and `/vendor/bx-inbox.js`** (a page open across the
+    upgrade): it draws by `state` and counts by `counts.unread`, both of
+    which are now answered for the web, so it stays right: a row it marks
+    read stays `unread`, counted, in place; a row it dismisses goes from the
+    web. `away`, `opened`, `picture`, `counts.web`, `counts.app` it ignores.
+  - **The app from before it** (`inbox/1`): `state`, `counts` and `badge` are
+    answered for the app. Opening a notification that isn't quiet no longer
+    takes the others' copies away or lowers the badge; dismissing the row in
+    the app does. It shows a quiet push as passive (its `level` says so, and
+    has since D347), takes the alert away on `inbox.clear`, and draws no icon
+    and no picture. It registers with its `kinds`, so it gets nothing it
+    didn't ask for.
+  - **A quiet notification is now pushed**, silently: a person who never
+    chose gets them so (`phoneQuiet: silent`); one who chose `none` keeps it.
+  - **A tile that says `read`** (`POST /notify/resolve {state: "read"}`,
+    `xbin.NotificationRead`) for a row that isn't quiet marks it `opened`: it
+    stands until `resolved`. An agent template's instance from before does
+    this when its person opens a conversation, so its questions and failures
+    stay until they are answered or put away; the next template says
+    `resolved`. A tile that never resolved what it sent leaves it to its
+    person to put away: louder than before, never quieter.
+  - **A tile that sends no `level`** sends `normal`, as before.
+  - **Rows from before.** Read then: read now, not counted, gone a week
+    after. Unread then: they stand; xbind's own "finished" ones are read as
+    quiet. Nothing is rewritten: a row changes on disk when it next changes.
+  - **A downgrade.** The store's schema is the same; an older xbind ignores
+    `away`, `opened`, `picture` and `person` and drops them from a row it
+    writes, so a row put away on one surface alone stands again on both.
+  - **The SDK on an older xbind**: `NotifyFinished`, `NotifyNeeds`,
+    `NotifyKnow` send what it reads; `NotifyDone` is its resolve (from
+    `inbox/1`; before that the error wraps `ErrNotificationsUnsupported`).
+    It ignores `person` and a picture's path; it can't read a body as long as
+    a picture's, so the SDK sends the notification again without one.
+  - **The agent door's `notify_user`** gains `done`; an xbind without it
+    refuses the argument.
 - **Nothing walks.** Opening the store reads no row; a person's rows are
   read, pruned and expired when that person's inbox is touched. A store
   that can't be opened leaves the workspace without the inbox (said in the

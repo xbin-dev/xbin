@@ -280,6 +280,9 @@ func TestPartitionRequestPushQuiet(t *testing.T) {
 		}
 		return n
 	}
+	f.b.parts.mu.Lock() // a request that waits: what a change is told by
+	f.b.parts.recs["apps/docs"] = &modeRecord{Request: &modeRequest{Spec: &userSpec}}
+	f.b.parts.mu.Unlock()
 	f.b.partitionModeChanged("apps/docs", req)
 	f.b.partitionModeChanged("apps/docs", modeHistory{Op: modeOpWithdrawn})
 	f.b.partitionModeChanged("apps/docs", req)

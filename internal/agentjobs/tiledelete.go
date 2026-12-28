@@ -37,6 +37,7 @@ func (s *Service) JobsOf(tile string) []string {
 func (s *Service) Forget(ids []string) {
 	var sessions []string
 	var evs []Event
+	var gone []*Job
 	s.mu.Lock()
 	for _, id := range ids {
 		j := s.jobs[id]
@@ -48,9 +49,13 @@ func (s *Service) Forget(ids []string) {
 			sessions = append(sessions, a.session)
 		}
 		evs = append(evs, Event{Op: "removed", ID: id, Tile: j.Tile, Owner: j.Owner})
+		gone = append(gone, j.clone())
 	}
 	s.queue = slices.DeleteFunc(s.queue, func(q queued) bool { return slices.Contains(ids, q.id) })
 	s.mu.Unlock()
+	for _, j := range gone {
+		s.told(j, "", true)
+	}
 	for _, ses := range sessions {
 		s.env.Sessions.Kill(ses)
 	}

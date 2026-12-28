@@ -198,7 +198,7 @@ func (p *person) lookAct(id, action string, count int) (*Row, Act, error) {
 		return refuse(r, "action", "this notification has no such button")
 	case a.Open != "":
 		return refuse(r, "action", "this button opens a place in the tile: it calls nothing")
-	case !r.State.Live() || p.lapsed(r) != "": // (expired by now, whether anything touched the inbox since or not)
+	case !r.State.Live() || p.gone(r): // (expired by now, whether anything touched the inbox since or not)
 		return refuse(r, "live", "this notification is no longer in your inbox")
 	}
 	c := p.callsOf(r.ID)
@@ -208,6 +208,9 @@ func (p *person) lookAct(id, action string, count int) (*Row, Act, error) {
 	}
 	return r, Act{Row: *r, Action: *a, Call: call, Of: c.Of}, nil
 }
+
+// gone reports a live row that has ended by itself by now.
+func (p *person) gone(r *Row) bool { st, _ := p.lapsed(r); return st != "" }
 
 func labelOf(r *Row, action string) string {
 	for _, a := range r.Actions {
@@ -302,7 +305,15 @@ func (s *Store) FinishAct(user string, a Act, why string, late bool) (Row, Count
 		row, seq = p.s.shown(*r), p.m.Seq
 		return nil
 	})
-	return row, counts, seq, err
+	return row, counts.On(SurfaceOf(a.via())), seq, err
+}
+
+// via is who pressed a.
+func (a Act) via() string {
+	if a.Row.Acted == nil {
+		return ViaWeb
+	}
+	return a.Row.Acted.Via
 }
 
 // IsActError reports err's *ActError.

@@ -18,19 +18,23 @@ import (
 type Op string
 
 const (
-	OpRead    Op = "read"    // unread → read
-	OpDismiss Op = "dismiss" // inbox → history
-	OpRestore Op = "restore" // history → inbox, read
+	OpRead    Op = "read"    // opened: a quiet row is read, everywhere; any other stands on
+	OpDismiss Op = "dismiss" // put away: a quiet row everywhere, any other where the person is
+	OpRestore Op = "restore" // back where the person is: a quiet row read
 )
 
 // Selector picks a person's rows: by ids, or by every filter given
 // (source, tile and group together), or all.
 type Selector struct {
-	IDs    []string `json:"ids,omitempty"`
-	Source string   `json:"source,omitempty"`
-	Tile   string   `json:"tile,omitempty"`
-	Group  string   `json:"group,omitempty"`
-	All    bool     `json:"all,omitempty"`
+	IDs []string `json:"ids,omitempty"`
+	// Seen is, by id, the send the person saw (Row.Count): a row sent again
+	// since is another notification, and is left as it is. An id without one
+	// is taken as it is.
+	Seen   map[string]int `json:"seen,omitempty"`
+	Source string         `json:"source,omitempty"`
+	Tile   string         `json:"tile,omitempty"`
+	Group  string         `json:"group,omitempty"`
+	All    bool           `json:"all,omitempty"`
 }
 
 // MaxIDs bounds the ids of one call.
@@ -52,27 +56,9 @@ func (sel Selector) matches(r *Row) bool {
 		(sel.Group == "" || r.Group != nil && r.Group.Key == sel.Group)
 }
 
-// apply is op's effect on r: the state it goes to, "" for none.
-func (op Op) apply(r *Row) State {
-	switch op {
-	case OpRead:
-		if r.State == Unread {
-			return Read
-		}
-	case OpDismiss:
-		if r.State.Live() {
-			return Dismissed
-		}
-	case OpRestore:
-		if !r.State.Live() {
-			return Read
-		}
-	}
-	return ""
-}
-
-// SetState applies op to the rows sel picks, by via (web | device:<id>).
-// It answers how many changed and the counts after.
+// SetState applies op to the rows sel picks, by via (web | device:<id>),
+// which is also where (surface.go apply). It answers how many changed and
+// the counts after, there.
 func (s *Store) SetState(user string, sel Selector, op Op, via string) (int, Counts, uint64, error) {
 	if s == nil {
 		return 0, Counts{}, 0, ErrOff
@@ -85,22 +71,23 @@ func (s *Store) SetState(user string, sel Selector, op Op, via string) (int, Cou
 		switch {
 		case len(sel.IDs) > 0:
 			for _, id := range sel.IDs {
-				if r := p.get(id); r != nil {
+				if r := p.get(id); r != nil && !(sel.Seen[id] > 0 && r.Count > sel.Seen[id]) {
 					rows = append(rows, r)
 				}
-			}
-		case op == OpRestore:
-			err := p.hist.ForEach(func(_, v []byte) error {
-				if r, err := s.decode(v); err == nil && sel.matches(r) {
-					rows = append(rows, r)
-				}
-				return nil
-			})
-			if err != nil {
-				return err
 			}
 		default:
-			live, err := p.loadLive()
+			if op == OpRestore {
+				err := p.hist.ForEach(func(_, v []byte) error {
+					if r, err := s.decode(v); err == nil && sel.matches(r) {
+						rows = append(rows, r)
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+			}
+			live, err := p.loadLive() // (a restore: those put away here alone are live)
 			if err != nil {
 				return err
 			}
@@ -111,22 +98,25 @@ func (s *Store) SetState(user string, sel Selector, op Op, via string) (int, Cou
 			}
 		}
 		for _, r := range rows {
-			if st := op.apply(r); st != "" {
-				if err := p.setState(r, st, via); err != nil {
-					return err
-				}
-				n++
+			was := *r
+			if !p.apply(r, op, via) {
+				continue
 			}
+			if err := p.change(r, &was, via); err != nil {
+				return err
+			}
+			n++
 		}
 		seq = p.m.Seq
 		return nil
 	})
-	return n, counts, seq, err
+	return n, counts.On(SurfaceOf(via)), seq, err
 }
 
 // Resolve is a source's word on its rows of user: state Read (seen at the
-// source: an unread row is read) or Resolved (it no longer stands: a live
-// row goes to history). It answers how many changed.
+// source: a quiet row is read, any other is marked opened and stands) or
+// Resolved (it no longer stands: a live row goes to history). It answers how
+// many changed.
 func (s *Store) Resolve(user, sender, tile string, refs []string, state State) (int, error) {
 	if s == nil || user == "" || len(refs) == 0 {
 		return 0, nil
@@ -140,7 +130,7 @@ func (s *Store) Resolve(user, sender, tile string, refs []string, state State) (
 			return nil
 		}
 		for _, ref := range refs {
-			if r := p.getRef(sender, tile, ref); r != nil && resolveTo(r, state) != "" {
+			if r := p.getRef(sender, tile, ref); r != nil && p.resolve(r, state) {
 				found = true
 				return nil
 			}
@@ -158,26 +148,33 @@ func (s *Store) Resolve(user, sender, tile string, refs []string, state State) (
 			if r == nil {
 				continue
 			}
-			if st := resolveTo(r, state); st != "" {
-				if err := p.setState(r, st, ViaSource); err != nil {
-					return err
-				}
-				n++
+			was := *r
+			if !p.resolve(r, state) {
+				continue
 			}
+			if err := p.change(r, &was, ViaSource); err != nil {
+				return err
+			}
+			n++
 		}
 		return nil
 	})
 	return n, err
 }
 
-func resolveTo(r *Row, state State) State {
+// resolve is a source's word on r: whether it changed it.
+func (p *person) resolve(r *Row, state State) bool {
 	switch {
-	case state == Read && r.State == Unread:
-		return Read
 	case state == Resolved && r.State.Live():
-		return Resolved
+		r.State, r.At, r.Via = Resolved, p.now, ViaSource
+	case state == Read && r.State == Unread && r.Level == Quiet:
+		r.State, r.At, r.Via, r.Opened = Read, p.now, ViaSource, p.now
+	case state == Read && r.State == Unread && r.Opened == 0:
+		r.Opened = p.now
+	default:
+		return false
 	}
-	return ""
+	return true
 }
 
 // ResolveAll is Resolve for everyone who holds a row of these refs (a
@@ -215,15 +212,19 @@ func (s *Store) ResolveAll(sender, tile string, refs []string, state State) (int
 	return total, nil
 }
 
-// ResolveGroup resolves user's live rows of sender and tile in group (only
-// those that wait on the person, with needsOnly): an agent session that
-// closed takes its questions with it.
-func (s *Store) ResolveGroup(user, sender, tile, group string, needsOnly bool) (int, error) {
+// Stuck picks the rows that aren't quiet (ResolveGroup): a run that went
+// well ends what was said of the ones that didn't, and leaves what others
+// that did had to say.
+func Stuck(r Row) bool { return r.Level != Quiet }
+
+// ResolveGroup resolves user's live rows of sender and tile in group that
+// which picks (nil: all).
+func (s *Store) ResolveGroup(user, sender, tile, group string, which func(Row) bool) (int, error) {
 	if s == nil || user == "" || group == "" {
 		return 0, nil
 	}
 	pick := func(r *Row) bool {
-		return r.Sender == sender && r.Tile == tile && r.Group != nil && r.Group.Key == group && (r.Needs || !needsOnly)
+		return r.Sender == sender && r.Tile == tile && r.Group != nil && r.Group.Key == group && (which == nil || which(*r))
 	}
 	found := false
 	err := s.viewDB(func(tx *bolt.Tx) error {

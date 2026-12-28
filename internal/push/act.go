@@ -138,7 +138,7 @@ func (s *Service) APIAct(w http.ResponseWriter, r *http.Request) {
 		server.WriteJSON(w, http.StatusOK, map[string]any{"row": e.row, "counts": e.counts, "seq": e.seq})
 	case <-s.actWait(): // it goes on, inbox.ActLimit at most; the notifications event says how it ended
 		late.Store(true)
-		counts, seq, _ := s.o.Inbox.CountsAt(user)
+		counts, seq, _ := s.o.Inbox.CountsOn(user, inbox.SurfaceOf(via))
 		server.WriteJSON(w, http.StatusAccepted, map[string]any{"row": act.Row, "counts": counts, "seq": seq})
 	case <-r.Context().Done(): // the phone went to sleep: it goes on all the same
 		late.Store(true)

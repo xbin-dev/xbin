@@ -53,6 +53,8 @@ type tileStatus struct {
 			InSec   int64 `json:"inSec"`
 		} `json:"retry"`
 	} `json:"backend"`
+	// NotifyHint is how the tile's last notification could be better.
+	NotifyHint string `json:"notifyHint"`
 }
 
 // statusFacts is tile_status's structured content.
@@ -73,6 +75,8 @@ type statusFacts struct {
 	// Hold is the tile's hold while an agent works (D344): held, the files
 	// saved meanwhile, the sessions working, a build now running.
 	Hold *turnhold.Status `json:"hold,omitempty"`
+	// NotifyHint is how a notification the tile sent could be better (D438).
+	NotifyHint string `json:"notifyHint,omitempty"`
 }
 
 type backendFacts struct {
@@ -160,7 +164,7 @@ func (t *tools) status(ctx context.Context, s agenttools.Session, args json.RawM
 func (t *tools) statusAnswer(s agenttools.Session, st *depState, ts *tileStatus, dep, target string, hold *turnhold.Status) agenttools.Result {
 	p := st.primary()
 	f := statusFacts{Tile: st.Tile, Record: st.Record, Primary: p, ProtectedPrimary: st.ProtectedPrimary, Session: target,
-		TileAPI: true, Partition: ts.Partition, Hold: hold}
+		TileAPI: true, Partition: ts.Partition, Hold: hold, NotifyHint: ts.NotifyHint}
 	var b strings.Builder
 	role := ""
 	if dep == p {
@@ -238,6 +242,9 @@ func (t *tools) statusAnswer(s agenttools.Session, st *depState, ts *tileStatus,
 		if n := len(d.Status.Queued); n > 0 {
 			fmt.Fprintf(&b, "Waiting behind it on %s: %d more.\n", d.Name, n)
 		}
+	}
+	if ts.NotifyHint != "" {
+		fmt.Fprintf(&b, "A notification this tile sent could be better: %s\n", clip(oneLine(ts.NotifyHint), 600))
 	}
 	if next := t.statusNext(st, &f, dep, target); next != "" {
 		b.WriteString("\n" + next)

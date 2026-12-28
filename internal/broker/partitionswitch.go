@@ -94,8 +94,10 @@ type partitionWiring struct {
 	// push sends one notification to user (kind, title, body, a
 	// workspace-relative link, a collapse id); nil: push is off.
 	push func(user, kind, title, body, link, collapse string)
-	// notice is push with the tile the notice is about (D347); it wins.
-	notice func(user, tile, kind, title, body, link, collapse string)
+	// notice tells a person, done ends what they were told (personnotice.go);
+	// notice wins over push.
+	notice func(PersonNotice)
+	done   func(user, tile, ref string)
 	// deployLog writes a line in the tile's deploy log (D127); nil: none.
 	deployLog func(tile, by, via string) error
 }
@@ -116,16 +118,6 @@ func (b *Broker) SetPartitionPush(push func(user, kind, title, body, link, colla
 	w.mu.Unlock()
 }
 
-// SetPartitionNotice is SetPartitionPush with the tile each notice is about
-// ("" for an account's), for the person's inbox row (D347); it wins over
-// the push installed there.
-func (b *Broker) SetPartitionNotice(notice func(user, tile, kind, title, body, link, collapse string)) {
-	w := b.partitionWiring()
-	w.mu.Lock()
-	w.notice = notice
-	w.mu.Unlock()
-}
-
 // SetPartitionDeployLog installs the deploy log a switch writes its line in
 // (boot: the deployments plane).
 func (b *Broker) SetPartitionDeployLog(log func(tile, by, via string) error) {
@@ -133,21 +125,6 @@ func (b *Broker) SetPartitionDeployLog(log func(tile, by, via string) error) {
 	w.mu.Lock()
 	w.deployLog = log
 	w.mu.Unlock()
-}
-
-// pushPerson tells user one of xbind's own notices about tile ("" for an
-// account's).
-func (b *Broker) pushPerson(user, tile, kind, title, body, link, collapse string) {
-	w := b.partitionWiring()
-	w.mu.Lock()
-	push, notice := w.push, w.notice
-	w.mu.Unlock()
-	switch {
-	case notice != nil:
-		notice(user, tile, kind, title, body, link, collapse)
-	case push != nil:
-		push(user, kind, title, body, link, collapse)
-	}
 }
 
 // ---- the switch hold ----
@@ -317,6 +294,7 @@ func (b *Broker) actKeep(w http.ResponseWriter, person auth.Principal, c *regist
 		b.writeDecisionErr(w, c, err)
 		return
 	}
+	b.modeSettled(c.Path, nil) // every manager's notice of it is done
 	b.settleAfterDecision(c.Path)
 	slog.Info("partitions: kept the current mode", "tile", c.Path, "mode", from.String(), "declined", to.String(), "by", by)
 	out["ok"] = true
@@ -418,6 +396,7 @@ func (b *Broker) actSwitch(w http.ResponseWriter, person auth.Principal, c *regi
 	// so a partition's write released early would land in what was just
 	// wiped. Released before the reload, so reloading frames find the tile
 	// running in its new mode.
+	b.modeSettled(tile, nil) // every manager's notice of it is done
 	b.rescanAfterDecision(tile)
 	end()
 	b.reloadAfterDecision(tile)
@@ -593,8 +572,8 @@ func (b *Broker) afterSwitch(t wipeTarget, sum wipeSummary, person auth.Principa
 	for _, user := range sum.People {
 		text := fmt.Sprintf("%s changed how it keeps data; your data in it was deleted by %s at %s", t.Tile, t.By, when)
 		partitionNotice(b, user, t.Tile, text)
-		b.pushPerson(user, t.Tile, "tile.partition-deleted", t.Tile+" changed how it keeps data",
-			fmt.Sprintf("Your data in it was deleted by %s at %s.", t.By, when), consentPage, "") // the notice is on the partitions page
+		b.tellPerson(PersonNotice{User: user, Tile: t.Tile, Kind: "tile.partition-deleted", Title: t.Tile + " changed how it keeps data",
+			Body: fmt.Sprintf("Your data in it was deleted by %s at %s.", t.By, when), Link: consentPage}) // the notice is on the partitions page
 	}
 }
 

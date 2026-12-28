@@ -118,14 +118,70 @@ func TestQuietOverflowCollapses(t *testing.T) {
 	}
 }
 
-// A quiet row the sender asked for is never pushed; normal and important
-// rows push as before.
+// Every row is pushed, a quiet one too — but not to who wants no quiet ones
+// on a phone, not one they were watching happen, not the hour's "N more".
 func TestPushDecision(t *testing.T) {
-	r := newStore(t, nil)
-	for lvl, want := range map[Level]bool{Quiet: false, Normal: true, Important: true, "": true} {
-		if res := r.add(Note{User: "alice", Title: string(lvl), Level: lvl}); res.Push != want {
-			t.Errorf("%q: push %v", lvl, res.Push)
+	r := newStore(t, func(o *Options) {
+		o.Budgets = DefaultBudgets
+		o.Budgets.Quiet = Rate{Per: 1, Window: time.Hour, Burst: 1}
+	})
+	gate := PendingPush(1, r.c.now().Unix())
+	for i, c := range []struct {
+		n    Note
+		pref string
+		why  string // "" pushed
+	}{
+		{n: Note{Level: Quiet}},
+		{n: Note{Level: Quiet}, pref: PhoneSilent},
+		{n: Note{Level: Quiet}, pref: PhoneNone, why: WhyQuiet},
+		{n: Note{Level: Normal}, pref: PhoneNone},
+		{n: Note{Level: Important}, pref: PhoneNone},
+		{n: Note{}, pref: PhoneNone},
+		{n: Note{Level: Quiet, Read: true}, why: WhyWatched},
+		{n: Note{Level: Normal, Read: true}},
+	} {
+		user := fmt.Sprint("u", i)
+		if err := r.s.SetPrefs(user, Prefs{PhoneQuiet: c.pref}); err != nil {
+			t.Fatal(err)
 		}
+		c.n.User, c.n.Title, c.n.Push = user, "x", &gate
+		res := r.add(c.n)
+		if res.Push != (c.why == "") || res.Trail == nil || res.Trail.Why != c.why {
+			t.Errorf("%d %+v %q: push %v, trail %+v; want %q", i, c.n.Level, c.pref, res.Push, res.Trail, c.why)
+		}
+	}
+	r.add(Note{User: "zed", Title: "1", Level: Quiet, Push: &gate})
+	if res := r.add(Note{User: "zed", Title: "2", Level: Quiet, Push: &gate}); res.Push || res.Trail.Why != WhyBudget {
+		t.Errorf("into the hour's N more: %+v", res)
+	}
+}
+
+// What waits for the person is never made quiet by a budget, nor xbind's own
+// word on what is theirs; whatever else a sender says past it is.
+func TestWhatWaitsStands(t *testing.T) {
+	r := newStore(t, nil)
+	for i := range 60 {
+		for _, n := range []Note{
+			{Tile: "apps/busy", Sender: SenderTile, Needs: true, Level: Important},
+			{Tile: "apps/asks", Sender: SenderTile, Needs: true},
+			{Tile: "apps/x", Sender: SenderXbin, Governance: true},
+		} {
+			n.User, n.Title = "alice", fmt.Sprint(i)
+			if res := r.add(n); res.Level == Quiet || res.Told == Quiet {
+				t.Fatalf("%d of %s: %+v", i, n.Tile, res)
+			}
+		}
+	}
+	last := Result{}
+	for i := range 11 {
+		last = r.add(Note{User: "alice", Title: fmt.Sprint(i), Tile: "apps/tells", Sender: SenderTile})
+	}
+	if last.Level != Quiet || !last.ToldLimited {
+		t.Fatalf("the 11th that waits for nobody: %+v", last)
+	}
+	// past the flood bound nothing waits: one tile can't fill a screen
+	if res := r.add(Note{User: "alice", Title: "f", Tile: "apps/asks", Sender: SenderTile, Needs: true, Flood: "…"}); res.Level != Quiet || res.Push {
+		t.Fatalf("past the flood bound: %+v", res)
 	}
 }
 

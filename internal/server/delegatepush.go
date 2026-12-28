@@ -47,9 +47,6 @@ type AgentPush struct {
 	Kind, Title, Body, Link, Collapse string
 	Agent                             map[string]any
 	Priority                          int
-	// Important: its inbox row is important, not normal (a plan that
-	// disables or deletes a tile, D353).
-	Important bool
 	// Row is the thing's inbox row (D347): its id, level, group and the
 	// badge ride the payload. nil: none.
 	Row *inbox.Result
@@ -399,12 +396,16 @@ func (s *Server) dpushDeliver(user string, n AgentPush, expires time.Time, onExp
 
 // dpushRow writes the thing's inbox row (D347) — every thing that waits
 // gets one, whatever the push budget — unless one stands for it already
-// (the thing read again by a later op). push false: nothing more to do.
+// (the thing read again by a later op), or did until its person put it away.
+// push false: nothing more to do.
 func (s *Server) dpushRow(user string, n *AgentPush, expires time.Time, turn bool) (push bool) {
 	if s.Inbox == nil {
 		return s.AgentPush != nil
 	}
-	if s.Inbox.Live(user, inbox.SenderWSAgent, "", n.Collapse) {
+	switch st := s.Inbox.StateOf(user, inbox.SenderWSAgent, "", n.Collapse); {
+	case st == inbox.Dismissed:
+		return false // they put it away: the same thing isn't told again
+	case st.Live():
 		return s.AgentPush != nil
 	}
 	var gate *inbox.Push // born with its push trail: its gate, or held for its agent's turn (D391)
@@ -412,7 +413,7 @@ func (s *Server) dpushRow(user string, n *AgentPush, expires time.Time, turn boo
 		gate = s.AgentTrail.Born(user, n.Kind, turn)
 	}
 	res, err := s.Inbox.Add(inbox.Note{User: user, Sender: inbox.SenderWSAgent, Group: inbox.WSAgentGroup(), Ref: n.Collapse,
-		Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link, Level: map[bool]inbox.Level{false: inbox.Normal, true: inbox.Important}[n.Important], Needs: true, Expires: expires,
+		Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link, Level: inbox.Important, Needs: true, Expires: expires, // it waits for them: it stands until they decide, or it expires
 		Push: gate})
 	if err == nil && res.Stored {
 		n.Row = &res
@@ -710,13 +711,13 @@ func (s *Server) setPush(cs delegation.ChangeSet) AgentPush {
 	danger := cs.Danger()
 	if len(danger) > 0 && cs.From == "" {
 		// a plan that disables or deletes a tile (D353): its words say what is
-		// asked, its row is important, and the app offers Review only — it is
-		// approved on the full review, never from a notification
+		// asked, and the app offers Review only — it is approved on the full
+		// review, never from a notification
 		title, body = dangerPushWords(danger)
 		set["danger"] = map[bool]string{true: "delete", false: "disable"}[slices.ContainsFunc(danger, func(it delegation.ChangeItem) bool { return it.Kind == delegation.KindTileDelete })]
 	}
 	return AgentPush{Kind: "agent.changeset", Title: title, Body: body, Link: "xbin/agent#cs=" + cs.ID,
-		Collapse: collapseSet + cs.ID, Agent: map[string]any{"changeset": set}, Priority: 10, Important: len(danger) > 0 && cs.From == ""}
+		Collapse: collapseSet + cs.ID, Agent: map[string]any{"changeset": set}, Priority: 10}
 }
 
 // dangerPushWords are the title and body of a plan that disables or deletes

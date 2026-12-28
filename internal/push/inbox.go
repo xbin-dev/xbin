@@ -1,15 +1,14 @@
 package push
 
-// inbox.go — the push plane's side of the notification inbox (D347,
-// internal/inbox, docs/protocol/notifications.md). Every sender of the
-// plane writes its row first — whether push is on or not, whether the
-// person has a device or not — and then pushes as it always did: in this
-// phase the row changes what reaches a phone only where the person capped
-// the source quiet or off (a muted tile, as before) or the sender itself
-// asked quiet. The payload carries the row's id, level, group and the
-// person's badge for an app that uses them. Here too: POST /notify/resolve,
-// the mutes kept in step with the inbox's caps, xbind's own senders'
-// rows (partition and account notices, scheduled jobs, agent sessions).
+// inbox.go — the push plane's side of the notification inbox (D347, D438;
+// internal/inbox, docs/protocol/notifications.md). Every sender of the plane
+// writes its row first — whether push is on or not, whether the person has a
+// device or not — and the row says whether it is pushed (inbox.Result.Push)
+// and how: a quiet one after every other, and only from the half of a budget
+// nothing else needs (spend). The payload carries the row's id, level, group,
+// the person's badge, its picture and its tile's icon. Here too: POST
+// /notify/resolve, the mutes kept in step with the inbox's caps, xbind's own
+// senders' rows (scheduled jobs, agent sessions; notice.go).
 
 import (
 	"encoding/json"
@@ -32,7 +31,12 @@ type rowRef struct {
 	badge     int
 	count     int
 	actions   RawJSON // its buttons, as the row shows them
+	person    string  // whom its picture shows
+	picture   string  // the token its picture is fetched by
 }
+
+// quiet reports a row that says something finished: pushed passively.
+func (r *rowRef) quiet() bool { return r != nil && r.level == string(inbox.Quiet) }
 
 // addRow stores n's row. ok false: no row (no inbox, the inbox refused,
 // or the person turned the source off: res.Off); the caller then pushes as
@@ -52,7 +56,7 @@ func (s *Service) addRow(n inbox.Note) (res inbox.Result, ref *rowRef, ok bool) 
 		return res, nil, false
 	}
 	return res, &rowRef{id: res.ID, level: string(res.Level), group: res.Group, badge: res.Counts.Badge,
-		count: res.Count, actions: actionsJSON(res.Actions)}, true
+		count: res.Count, actions: actionsJSON(res.Actions), person: n.Person, picture: res.PictureLink}, true
 }
 
 // muted reports whether user muted tile: capped quiet or off in the inbox
@@ -81,12 +85,12 @@ func (s *Service) features() []string {
 	if s.o.Inbox == nil {
 		return Features
 	}
-	return append(slices.Clone(Features), inbox.Feature)
+	return append(slices.Clone(Features), inbox.Features...)
 }
 
-// noticeGroup is the group of one of xbind's own notices, by where it
+// NoticeGroup is the group of one of xbind's own notices, by where it
 // links: the partitions page's notices together.
-func noticeGroup(link string) *inbox.Group {
+func NoticeGroup(link string) *inbox.Group {
 	if link == "xbin/partitions" {
 		return &inbox.Group{Key: "xbin/partitions", Title: "Your partitions"}
 	}
@@ -100,7 +104,11 @@ type JobNote struct {
 	Title, Body, Link        string
 	Collapse                 string
 	Needs                    bool // the run's agent waits for the person
+	Finished                 bool // the run went well: quiet
 }
+
+// jobGroup is a job's group in its person's inbox.
+func jobGroup(job string) string { return "agent-jobs/" + job }
 
 // JobNotice is n's row (sender xbin, group agent-jobs/<job>) and its push:
 // an agent session's notification (kind agent.turn, the agent sessions'
@@ -117,11 +125,18 @@ func (s *Service) JobNotice(n JobNote) {
 	}
 	var grp *inbox.Group
 	if n.Job != "" {
-		grp = &inbox.Group{Key: "agent-jobs/" + n.Job, Title: n.JobName}
+		grp = &inbox.Group{Key: jobGroup(n.Job), Title: n.JobName}
+	}
+	level := inbox.Normal // it failed, or it stopped running: something is stuck
+	switch {
+	case n.Needs:
+		level = inbox.Important
+	case n.Finished:
+		level = inbox.Quiet
 	}
 	gate := s.gate(n.User, KindAgentTurn)
 	res, ref, _ := s.addRow(inbox.Note{User: n.User, Sender: inbox.SenderXbin, Tile: n.Tile, Ref: n.Collapse, Group: grp,
-		Kind: KindAgentTurn, Title: n.Title, Body: n.Body, Link: n.Link, Level: xbindLevel(KindAgentTurn), Needs: n.Needs, SourceTitle: "xbin",
+		Kind: KindAgentTurn, Title: n.Title, Body: n.Body, Link: n.Link, Level: level, Needs: n.Needs, SourceTitle: "xbin",
 		Push: &gate})
 	if res.Off {
 		return
@@ -131,7 +146,7 @@ func (s *Service) JobNotice(n JobNote) {
 		held = inbox.WhyMuted
 	}
 	t := rowTrail(res, gate, held, s.o.Now().Unix())
-	pn := note{user: n.User, kind: KindAgentTurn, title: n.Title, body: n.Body, link: n.Link, collapse: n.Collapse, row: ref}
+	pn := note{user: n.User, about: n.Tile, kind: KindAgentTurn, title: n.Title, body: n.Body, link: n.Link, collapse: n.Collapse, row: ref}
 	pn.trail = s.trailStart(n.User, res.ID, KindAgentTurn, inbox.SenderXbin, t, false, false)
 	if !res.Push {
 		return
@@ -139,28 +154,50 @@ func (s *Service) JobNotice(n JobNote) {
 	s.agentPush(pn, n.Collapse, t)
 }
 
-// xbindLevel is the level of each of xbind's own notifications — one place
-// to change (D347: normal for every sender that exists today).
-func xbindLevel(kind string) inbox.Level {
-	_ = kind
-	return inbox.Normal
+// JobDone resolves what user was told of job, whose thing is done: ref one
+// of its notices (a run's agent was answered); "" everything that is stuck
+// (a run went well, the job was run again by hand or switched on); all, the
+// quiet ones too (the job is gone).
+func (s *Service) JobDone(user, tile, job, ref string, all bool) {
+	if s == nil || s.o.Inbox == nil || user == "" {
+		return
+	}
+	var err error
+	switch {
+	case ref != "":
+		_, err = s.o.Inbox.Resolve(user, inbox.SenderXbin, tile, []string{ref}, inbox.Resolved)
+	case all:
+		_, err = s.o.Inbox.ResolveGroup(user, inbox.SenderXbin, tile, jobGroup(job), nil)
+	default:
+		_, err = s.o.Inbox.ResolveGroup(user, inbox.SenderXbin, tile, jobGroup(job), inbox.Stuck)
+	}
+	if err != nil {
+		s.o.Log.Warn("inbox: a scheduled job's rows that are done", "user", user, "job", job, "err", err)
+	}
 }
 
 // SessionGone resolves what a closed agent session of user's on tile still
-// asked of them (its permission requests and questions) — after the rows
-// queued before it (later).
+// asked of them (its permission requests and questions), and that its last
+// turn stopped once they had looked — after the rows queued before it
+// (later).
 func (s *Service) SessionGone(user, session, tile string) {
 	if s == nil || s.o.Inbox == nil || user == "" || session == "" {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	delete(s.ends, session)
 	s.later(func() {
-		if _, err := s.o.Inbox.ResolveGroup(user, inbox.SenderXbin, tile, "agent/"+session, true); err != nil {
+		if _, err := s.o.Inbox.ResolveGroup(user, inbox.SenderXbin, tile, "agent/"+session, overWithSession); err != nil {
 			s.o.Log.Warn("inbox: a closed session's rows", "session", session, "err", err)
 		}
 	})
 }
+
+// overWithSession: a row an agent session's close ends. One that says its
+// turn stopped on an error, and that nobody opened, stays: the session may
+// have gone with xbind, and its person never knew.
+func overWithSession(r inbox.Row) bool { return r.Needs || inbox.Stuck(r) && r.Opened != 0 }
 
 // Flush waits until the agent sessions' rows queued so far are written
 // (tests; a no-op without an inbox).
@@ -202,8 +239,9 @@ func (s *Service) APIResolve(w http.ResponseWriter, r *http.Request) { s.resolve
 const maxResolve = 100
 
 // resolve is POST /notify/resolve {ref | refs, user?, state?}: the tile
-// says its notifications of these refs were seen at the source (state
-// read) or no longer stand (resolved, the default). A backend names one
+// says of its notifications of these refs that the thing is done (resolved,
+// the default) or that it was seen (read: which ends a quiet one, and marks
+// any other opened). A backend names one
 // person or none (everyone it notified with the refs); a frontend, a
 // terminal or a person's partition resolves its own person's only.
 func (s *Service) resolve(w http.ResponseWriter, r *http.Request, h *Holder) {
@@ -241,7 +279,7 @@ func (s *Service) resolve(w http.ResponseWriter, r *http.Request, h *Holder) {
 	case "read":
 		state = inbox.Read
 	default:
-		fail(w, http.StatusBadRequest, "state: read (seen at the source) | resolved (no longer stands)")
+		fail(w, http.StatusBadRequest, "state: resolved (it is done) | read (it was seen: ends a quiet one)")
 		return
 	}
 	user := strings.TrimPrefix(strings.TrimSpace(body.User), "user:")
@@ -281,6 +319,7 @@ func (s *Service) resolve(w http.ResponseWriter, r *http.Request, h *Holder) {
 	sender, rowTile := inbox.SenderTile, tile
 	if auth.HoldsDelegation(tile) { // the person's own workspace agent: its rows are the agent's (agent.go)
 		sender, rowTile = inbox.SenderWSAgent, ""
+		refs = holderRefs(refs)
 	}
 	if s.o.Inbox != nil {
 		var err error
@@ -303,6 +342,11 @@ type notifyFields struct {
 	Group   *inbox.Group    `json:"group"`
 	Expires json.RawMessage `json:"expires"`
 	Needs   bool            `json:"needs"`
+	// A picture of the tile's own, and whom it shows (picture.go).
+	Picture string `json:"picture"`
+	Person  *struct {
+		Name string `json:"name"`
+	} `json:"person"`
 }
 
 // parse checks the fields; msg names what is wrong.

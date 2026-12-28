@@ -1,7 +1,9 @@
 package xbin
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -163,5 +165,74 @@ func TestNotifyInboxFieldsAndResolve(t *testing.T) {
 	}
 	if strings.Join(raws, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("bodies:\n%s\nwant:\n%s", strings.Join(raws, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// The four words of a notification (D438): what each sends, every NotifyNeeds
+// with a key NotifyDone can name; a picture as its bytes or a path; the
+// answer's hint.
+func TestNotifyWords(t *testing.T) {
+	var mu sync.Mutex
+	var raws []string
+	most := 0 // the longest body read (0: any): an xbind before pictures reads 64 KB
+	fakeGateway(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		defer mu.Unlock()
+		if most > 0 && len(b) > most {
+			w.WriteHeader(400)
+			_, _ = w.Write([]byte(`{"error":"need {user, title}"}`))
+			return
+		}
+		raws = append(raws, strings.TrimPrefix(r.URL.Path, "/api/xbin")+" "+string(b))
+		if r.URL.Path == "/api/xbin/notify" {
+			w.WriteHeader(202)
+			_, _ = w.Write([]byte(`{"ok":true,"id":"n_1","level":"normal","hint":"names no place to act"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	ctx := context.Background()
+	for _, err := range []error{
+		NotifyFinished(ctx, "alice", "Your export is ready", "4 MB", "#exports/9"),
+		NotifyNeeds(ctx, "alice", "approval-17", "Approve v2.3?", "", "#a/17", NotificationAction{ID: "no", Label: "Reject", Path: "a/17/no"}),
+		NotifyKnow(ctx, "alice", "Your card was declined", "", "#billing"),
+		NotifyDone(ctx, "approval-17"),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := NotifyNeeds(ctx, "alice", "", "Approve?", "", ""); err == nil || !strings.Contains(err.Error(), "NotifyDone") {
+		t.Fatalf("NotifyNeeds without a key: %v", err)
+	}
+	face := bytes.Repeat([]byte{0xff}, 60<<10)
+	if res, err := NotifyUserResult(ctx, UserNotification{User: "alice", Title: "Ann: hi", Picture: face, Person: "Ann"}); err != nil || res.Hint != "names no place to act" {
+		t.Fatalf("a picture: %+v %v", res, err)
+	}
+	if err := NotifyUserWith(ctx, UserNotification{User: "alice", Title: "Ann: hi", PicturePath: "faces/ann"}); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	most = 64 << 10
+	mu.Unlock()
+	if err := NotifyUserWith(ctx, UserNotification{User: "alice", Title: "to an older xbind", Picture: face, Person: "Ann"}); err != nil {
+		t.Fatalf("an older xbind: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{
+		`/notify {"body":"4 MB","collapseId":"","kind":"","level":"quiet","link":"#exports/9","title":"Your export is ready","user":"alice"}`,
+		`/notify {"actions":[{"call":{"path":"a/17/no"},"id":"no","label":"Reject"}],"body":"","collapseId":"approval-17","kind":"","level":"important","link":"#a/17","needs":true,"title":"Approve v2.3?","user":"alice"}`,
+		`/notify {"body":"","collapseId":"","kind":"","level":"normal","link":"#billing","title":"Your card was declined","user":"alice"}`,
+		`/notify/resolve {"ref":"approval-17","state":"resolved"}`,
+		`/notify {"body":"","collapseId":"","kind":"","link":"","person":{"name":"Ann"},"picture":"data:;base64,` + base64.StdEncoding.EncodeToString(face) + `","title":"Ann: hi","user":"alice"}`,
+		`/notify {"body":"","collapseId":"","kind":"","link":"","picture":"faces/ann","title":"Ann: hi","user":"alice"}`,
+		`/notify {"body":"","collapseId":"","kind":"","link":"","person":{"name":"Ann"},"title":"to an older xbind","user":"alice"}`,
+	}
+	for i, w := range want {
+		if i >= len(raws) || raws[i] != w {
+			t.Fatalf("%d: %.300s\nwant %.300s", i, strings.Join(raws[min(i, len(raws)):], "\n"), w)
+		}
 	}
 }

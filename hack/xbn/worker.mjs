@@ -192,6 +192,10 @@ globalThis.xbin = {
   status: async () => {},
   clearStatus: async () => {},
   notify: async () => {},
+  notifyFinished: async () => ({ ok: true }),
+  notifyNeeds: async () => ({ ok: true }),
+  notifyKnow: async () => ({ ok: true }),
+  notifyDone: async () => ({ ok: true }),
   native: { caps, state },
 };
 
