@@ -101,7 +101,6 @@ func (s *state) wantTurn() (got func()) {
 type together struct {
 	mu      sync.Mutex
 	of      map[*state]*groupMember
-	ended   bool          // xbind is stopping: nothing waits
 	compile chan struct{} // turn
 }
 
@@ -138,9 +137,6 @@ func (t *together) enter(g *group, states []*state) []*groupMember {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	out := make([]*groupMember, len(states))
-	if t.ended {
-		return out
-	}
 	if t.of == nil {
 		t.of = map[*state]*groupMember{}
 	}
@@ -320,16 +316,6 @@ func (t *together) overOf(g *group) <-chan struct{} {
 	}
 	g.settle()
 	return c
-}
-
-// shut ends every wait: xbind is stopping.
-func (t *together) shut() {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.ended = true
-	for _, m := range t.of {
-		t.takeOver(m.g.root())
-	}
 }
 
 // turn waits for a turn to compile, for a member of a group: a session can

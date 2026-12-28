@@ -790,6 +790,28 @@ func TestBuildNowAfterAFailureAnothersBuild(t *testing.T) {
 	}
 }
 
+// A change marks its tile and takes the build in one step: no request finds
+// the tile dirty in between, takes the build itself and waits for it.
+func TestTogetherMarksAndTakesInOneStep(t *testing.T) {
+	g := newTogRig(t, "a")
+	g.up("a")
+	_, open := g.park("build a")
+	answer := g.r.beginChange(context.Background(), Change{C: g.cs["a"], Dep: "main", Rebuild: true}, false, time.Now())
+	s := g.r.state("apps/a")
+	s.mu.Lock()
+	building, dirty := s.building, s.dirty
+	s.mu.Unlock()
+	if !building || dirty {
+		t.Fatalf("building %v, dirty %v", building, dirty)
+	}
+	g.serves("g1", "a")
+	open()
+	if res := answer(); !res.OK || res.Gen != 2 {
+		t.Fatalf("%+v", res)
+	}
+	settle(t, g.r, g.f)
+}
+
 // The compilers of a group's members run a few at a time; another tile's
 // doesn't wait for them.
 func TestTogetherCompileTurns(t *testing.T) {

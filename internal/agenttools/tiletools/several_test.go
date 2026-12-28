@@ -26,6 +26,7 @@ type sevFake struct {
 	mu    sync.Mutex
 	asked []string // "<method> <route> <tile> as <token's tile>"
 	fail  map[string]string
+	slow  chan struct{} // apps/x's build waits for it
 }
 
 func (f *sevFake) serve(w http.ResponseWriter, r *http.Request, p auth.Principal) {
@@ -60,6 +61,9 @@ func (f *sevFake) serve(w http.ResponseWriter, r *http.Request, p auth.Principal
 		if r.Method == "GET" {
 			json.NewEncoder(w).Encode(turnhold.Status{Enabled: true, Held: true, Changed: len(tile) - len("apps/x"), Sessions: 1})
 			return
+		}
+		if tile == "apps/x" && f.slow != nil {
+			<-f.slow
 		}
 		fmt.Fprintf(w, `{"tile":%q,"ok":true,"backend":true,"gen":5}`, tile)
 	case "logs":
@@ -272,8 +276,8 @@ func TestBuildSeveralAnswers(t *testing.T) {
 // One tile's build under way isn't what a call for all, or for another tile,
 // joins; the same call is.
 func TestBuildFlightsNameTheirTiles(t *testing.T) {
-	f := &sevFake{}
 	release := make(chan struct{})
+	f := &sevFake{slow: release}
 	r, s := sevRig(t, f, func(context.Context, agenttools.Session) ([]TileBuilt, error) {
 		<-release
 		return []TileBuilt{{Tile: "apps/x", Unchanged: true}}, nil
@@ -281,10 +285,11 @@ func TestBuildFlightsNameTheirTiles(t *testing.T) {
 	if text, _, _ := callTool(t, context.Background(), r, s, "tile_build", `{"wait_seconds":0}`); !strings.Contains(text, "A build of this session's 3 tiles is still building") {
 		t.Fatalf("%q", text)
 	}
-	for _, tile := range []string{"apps/x", "apps/yy"} {
-		if text, _, _ := callTool(t, context.Background(), r, s, "tile_build", `{"tile":"`+tile+`"}`); strings.Contains(text, "Joined") || !strings.Contains(text, "reloaded "+tile) {
-			t.Fatalf("%s: %q", tile, text)
-		}
+	if text, _, _ := callTool(t, context.Background(), r, s, "tile_build", `{"tile":"apps/x","wait_seconds":0}`); !strings.Contains(text, "A build of apps/x is still building") || !strings.Contains(text, "Call tile_build tile=apps/x again") {
+		t.Fatalf("%q", text)
+	}
+	if text, _, _ := callTool(t, context.Background(), r, s, "tile_build", `{"tile":"apps/yy"}`); strings.Contains(text, "Joined") || !strings.Contains(text, "reloaded apps/yy") {
+		t.Fatalf("%q", text)
 	}
 	other := s
 	other.Tiles = []string{"apps/x", "apps/yy"} // the same session, opened again with other tiles

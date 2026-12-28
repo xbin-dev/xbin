@@ -56,7 +56,6 @@ func (r *Runner) Stop(comp string) {
 // the runner's is left running when it returns.
 func (r *Runner) StopAll() {
 	live := r.live.stop()
-	r.tog.shut() // together.go: nothing waits for others any more
 	r.mu.Lock()
 	states := make([]*state, 0, len(r.states))
 	for _, s := range r.states {

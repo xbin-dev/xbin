@@ -25,12 +25,13 @@ type sevRig struct {
 	told    chan struct{}
 	settle  chan struct{} // non-nil: Settle waits on it
 	settled int
+	settles chan struct{} // one for each Settle that began
 	build   chan struct{} // non-nil: a build waits on it
 	refuse  map[string]error
 }
 
 func newSevRig() *sevRig {
-	r := &sevRig{rig: newRig(), told: make(chan struct{}, 64), refuse: map[string]error{}}
+	r := &sevRig{rig: newRig(), told: make(chan struct{}, 64), settles: make(chan struct{}, 64), refuse: map[string]error{}}
 	r.t.ReleaseAll = func(id string, tiles []string, changed []Changed) {
 		r.mu.Lock()
 		r.drove = append(r.drove, fmt.Sprintf("%s %v:%s", id, tiles, lineOf(changed)))
@@ -42,6 +43,7 @@ func newSevRig() *sevRig {
 		c := r.settle
 		r.settled++
 		r.mu.Unlock()
+		r.settles <- struct{}{}
 		if c != nil {
 			<-c
 		}
@@ -204,6 +206,11 @@ func TestHoldAllWaitsForLateSaves(t *testing.T) {
 	r.t.HoldAll("s1", hs, true)
 	r.save(t, "apps/a", "x.go")
 	r.t.HoldAll("s1", hs, false) // doesn't keep its caller
+	select {
+	case <-r.settles:
+	case <-time.After(10 * time.Second):
+		t.Fatal("nobody waits for the late saves")
+	}
 	r.save(t, "apps/b", "late.go")
 	close(r.settle)
 	if got := r.letGo(t); got[0] != "s1 [apps/a apps/b]: apps/a(1) apps/b(1)" {
@@ -227,6 +234,12 @@ func TestHoldAllANewTurnOvertakesTheLetGo(t *testing.T) {
 	r.mu.Unlock()
 	r.save(t, "apps/b", "y.go")
 	close(first) // the first let-go goes on, too late
+	for busy, _ := r.t.Activity(); busy; busy, _ = r.t.Activity() {
+		time.Sleep(time.Millisecond)
+	}
+	if st := r.t.StatusOf("apps/a"); !st.Held || st.Changed != 1 {
+		t.Fatalf("the turn that runs holds nothing: %+v", st)
+	}
 	r.t.HoldAll("s1", hs, false)
 	if got := r.letGo(t); len(got) != 1 || got[0] != "s1 [apps/a apps/b]: apps/a(1) apps/b(1)" {
 		t.Fatalf("let go of %q", got)
