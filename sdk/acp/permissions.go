@@ -97,8 +97,9 @@ type Permissions struct {
 }
 
 // Rule is an "allow for the session" answer: a later request whose call
-// matches (the same kind, and title when the rule has one) is allowed
-// without asking. Rules and SetRules carry them across processes.
+// matches (the same kind, and title when the rule has one) or that names
+// the rule as its own (RuleFor) is allowed without asking. Rules and
+// SetRules carry them across processes.
 type Rule struct {
 	Kind  string `json:"kind,omitempty"`
 	Title string `json:"title,omitempty"`
@@ -144,7 +145,7 @@ func (p *Permissions) file(tc ToolCallRef, options []PermissionOption, rpcID jso
 // (Explicit); a request whose options offer no other allow is left to the
 // person.
 func (p *Permissions) ruled(pd *Pending, r Rule) *Resolution {
-	if pd.ToolCall.Kind == KindSwitchMode || !r.matches(pd.ToolCall) {
+	if pd.ToolCall.Kind == KindSwitchMode || !r.matches(pd.ToolCall) && r != RuleFor(pd.ToolCall, pd.Meta) {
 		return nil
 	}
 	o := ruleOption(pd.Options)
@@ -342,14 +343,23 @@ func (p *Permissions) resolve(pid, optionID, decision, by string) (*Resolution, 
 var RuleWideKinds = []string{"edit", "delete", "move"}
 
 // RuleFor is the rule an "always" on a request for tc records — meta its
-// `_meta.permission`: its kind alone when the request declared that width
-// and its kind is one of RuleWideKinds, else its kind and title. Every
-// surface words the rule from it (permission.request's and
-// permission.resolved's `rule`), so none shows a title for a rule wider
-// than that title.
+// `_meta.permission`. For one of RuleWideKinds the request may declare its
+// width: "rule": "kind" is the kind alone; "rule": "named" with a
+// "ruleTitle" is the kind under those words ("edits in apps/shop"), which
+// answers every request that declares the same — xbin Agent's in a session
+// on several tiles, whose "always" holds for one of them. Else it is the
+// call's kind and title. Every surface words the rule from it
+// (permission.request's and permission.resolved's `rule`), so none shows a
+// call's title for a rule wider than that call.
 func RuleFor(tc ToolCallRef, meta map[string]any) Rule {
-	if w, _ := meta["rule"].(string); w == "kind" && slices.Contains(RuleWideKinds, tc.Kind) {
-		return Rule{Kind: tc.Kind}
+	if slices.Contains(RuleWideKinds, tc.Kind) {
+		words, _ := meta["ruleTitle"].(string)
+		switch w, _ := meta["rule"].(string); {
+		case w == "kind":
+			return Rule{Kind: tc.Kind}
+		case w == "named" && words != "":
+			return Rule{Kind: tc.Kind, Title: words}
+		}
 	}
 	return Rule{Kind: tc.Kind, Title: tc.Title}
 }

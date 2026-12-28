@@ -81,14 +81,15 @@ func tileSessOf(ctx context.Context) *tileSession {
 }
 
 type tileSession struct {
-	srv  *tileServer
-	id   string
-	cwd  string
-	lock *os.File
-	db   *DB
-	ag   *Agent
-	eng  *Engine
-	root int64
+	srv   *tileServer
+	id    string
+	cwd   string
+	tiles tileSet // the tiles of a session on several; nil: on one (tile_several.go)
+	lock  *os.File
+	db    *DB
+	ag    *Agent
+	eng   *Engine
+	root  int64
 
 	kick chan struct{} // the run moved: the turn's loop looks again
 	tr   tileTranslator
@@ -122,6 +123,7 @@ func newTileSessionID() string {
 type tileOpenParams struct {
 	SessionID  string            `json:"sessionId"`
 	Cwd        string            `json:"cwd"`
+	More       []string          `json:"additionalDirectories"` // the other tiles of a session on several
 	MCPServers []json.RawMessage `json:"mcpServers"`
 }
 
@@ -143,7 +145,8 @@ func (s *tileServer) sessionNew(ctx context.Context, params json.RawMessage) (an
 		return nil, &acp.Error{Code: acp.CodeInternal, Message: err.Error()}
 	}
 	ss.models = models
-	ss.basePrompt = tileSystemPrompt(s.env, cwd)
+	ss.setTiles(tileSetOf(s.env, cwd, p.More))
+	ss.basePrompt = tileSystemPrompt(s.env, cwd, ss.tiles)
 	cfg := tileConfig(s.env, ss.basePrompt, def)
 	run, err := ss.ag.startRunOpts(runOpts{Title: "New session", Hold: true, Cfg: cfg,
 		Stamp: runStamp{Visibility: visPrivate, TeamRole: roleViewer, Origin: originTile, TitleSrc: "clip"}})
@@ -198,6 +201,7 @@ func (s *tileServer) sessionLoad(ctx context.Context, params json.RawMessage) (a
 		return nil, &acp.Error{Code: acp.CodeInternal, Message: err.Error()}
 	}
 	ss.models = models
+	ss.setTiles(tileSetOf(s.env, cwd, p.More))
 	ss.tr.quiet = true // what settling the conversation does is said by the replay, in order
 	if err := ss.reopen(s.env, cwd, p.MCPServers); err != nil {
 		ss.close()
@@ -312,7 +316,7 @@ func (ss *tileSession) reopen(env tileEnv, cwd string, mcp []json.RawMessage) er
 		return err
 	}
 	model := cfg.Pick
-	ss.basePrompt = tileSystemPrompt(env, cwd)
+	ss.basePrompt = tileSystemPrompt(env, cwd, ss.tiles)
 	cfg = tileConfig(env, ss.basePrompt, model)
 	if old, _ := ss.db.runConfig(root); old.Effort != "" {
 		cfg.Effort = old.Effort
@@ -558,8 +562,12 @@ func (ss *tileSession) currentMode() string {
 
 // modes is the session's modes as session/new and session/load answer them.
 func (ss *tileSession) modes() acp.SessionModes {
+	auto := "Edits the tile's files and runs commands in its sandbox without stopping to ask."
+	if ss.tiles != nil {
+		auto = "Edits the tiles' files and runs commands in their sandbox without stopping to ask."
+	}
 	return acp.SessionModes{CurrentModeID: ss.currentMode(), AvailableModes: []acp.ModeEntry{
-		{ID: tileModeAuto, Name: "Work without asking", Description: "Edits the tile's files and runs commands in its sandbox without stopping to ask."},
+		{ID: tileModeAuto, Name: "Work without asking", Description: auto},
 		{ID: tileModeAsk, Name: "Ask before changes", Description: "Asks you before each file change, each command and each tool that changes something."},
 	}}
 }

@@ -65,6 +65,7 @@ first log lines (docs/protocol/runtime.md §Build now and the turn hold).
 | `XBIN_URL` | xbind, e.g. `http://127.0.0.1:8642` |
 | `XBIN_TOKEN` | this terminal's **tile-scoped** token — acts as THIS component, never the owner; `bx` and curl use it |
 | `XBIN_DEPLOYMENT` | set only when this terminal targets a non-primary tile deployment (e.g. `dev`): your API calls and per-deployment `bx` reads reach it; unset = the primary |
+| `XBIN_TILES` | set only in a session on **several tiles** (below): each of its tiles and its token, as JSON |
 | `HOME` | `<workspace>/homes/<user>` — per-user, contained, persistent; seeded `.zshrc`/`.bashrc` (not the host home). On a tile that isn't only its person's and that they haven't trusted it is a fresh home of its own for that tile — nothing of their real home is visible, and what is written under `~` stays on that tile — and the session is a member's sandbox, for a workspace admin too (no `mount`, no host network) (`/docs/agent-signins.md`, "Your home on a tile that isn't only yours") |
 
 Your API identity is **this component** (docs/overview/09-terminals.md):
@@ -98,6 +99,15 @@ creating components, workspace `xbin.json`, the workspace-root repo — happens
 in the browser (shell right-click → *Create a new tile*, Tile Manager, admin
 tile) or from the host shell. Writing outside your component fails with
 `Read-only file system`.
+
+**A session on several tiles** (`$XBIN_TILES` is set; docs/several-tiles.md)
+can write each of its tiles' directories, and has a token for each. Name files
+by their whole path. Read a tile's own `AGENTS.md` before you change that tile.
+`bx` acts as the tile you name, else the one whose directory you are in, else
+the first (`$XBIN_COMPONENT`); `bx -t <tile> …` where a command has no place for
+one, `bx token <tile>` for `curl`. Commit in each tile you changed. `tile_build`
+without a tile builds all you changed; when your turn ends they go live
+together. Never print `$XBIN_TILES`: it holds the tokens.
 
 **Editing in the tile window:** a person with terminal level on a tile can
 also edit its files in the tile window's editor, and its Assistant proposes

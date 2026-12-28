@@ -11,7 +11,8 @@ package main
 // opened a session on the primary, so bx ends it and says so. Every other
 // `bx agent` invocation is agent.go's, byte for byte; this file only takes
 // the ones that name a deployment, through moreCmds, which cmdExtra asks
-// before its own switch.
+// before its own switch. With several --tile the deployment is the first
+// tile's, the one the session starts in.
 
 import (
 	"fmt"
@@ -22,7 +23,7 @@ import (
 
 func init() {
 	moreCmds["agent"] = cmdAgentDeployment
-	dcUsage["agent run"] = "bx agent run [--tile <tile>[+<name>]] [--deployment <name>] [--provider p] [--mode m] [--model m] [--option id=v] [--net scope] [--vm] \"<prompt>\""
+	dcUsage["agent run"] = "bx agent run [--tile <tile>[+<name>]]… [--deployment <name>] [--provider p] [--mode m] [--model m] [--option id=v] [--net scope] [--vm] \"<prompt>\""
 }
 
 // cmdAgentDeployment runs `bx agent run` naming a deployment itself, and
@@ -43,16 +44,15 @@ func cmdAgentDeployment(args []string) error {
 	})(nil)
 }
 
-// qualifiedTile: the line's --tile (the last one, as parseAgentRun reads
-// it) holds a +, which may name a deployment.
+// qualifiedTile: the line's --tile (the first one: where the session
+// starts) holds a +, which may name a deployment.
 func qualifiedTile(args []string) bool {
-	q := false
 	for i := 0; i+1 < len(args); i++ {
 		if args[i] == "--tile" {
-			q = strings.Contains(args[i+1], "+")
+			return strings.Contains(args[i+1], "+")
 		}
 	}
-	return q
+	return false
 }
 
 // agentRunOn opens an agent session targeting deployment dep (or the one
@@ -70,13 +70,13 @@ func agentRunOn(args []string, dep string, given bool) error {
 			return err
 		}
 	}
-	st, _, err := getDeployState(o.tile)
+	st, _, err := getDeployState(o.tiles[0])
 	if err != nil {
 		return err
 	}
 	switch {
 	case st.Selected != "" && given && st.Selected != dep:
-		return usageError("agent run", "--tile %s names %s, --deployment names %s: name one", o.tile, st.Selected, dep)
+		return usageError("agent run", "--tile %s names %s, --deployment names %s: name one", o.tiles[0], st.Selected, dep)
 	case st.Selected != "":
 		dep = st.Selected
 	case !given: // --tile named a tile whose own path holds the +
@@ -85,6 +85,9 @@ func agentRunOn(args []string, dep string, given bool) error {
 	body := map[string]any{"cwd": st.Tile, "kind": "agent", "provider": o.provider, "mode": o.mode, "net": o.net, "name": o.name, "vm": o.vm}
 	if len(o.options) > 0 {
 		body["options"] = o.options
+	}
+	if len(o.tiles) > 1 {
+		body["tiles"] = append([]string{st.Tile}, o.tiles[1:]...)
 	}
 	b, err := dcCall("POST", "/api/xbin/term/sessions?deployment="+url.QueryEscape(dep), body)
 	if err != nil {
@@ -106,6 +109,9 @@ func agentRunOn(args []string, dep string, given bool) error {
 	where := firstOf(info.Cwd, st.Tile)
 	if dep != st.primary() {
 		where += "+" + dep
+	}
+	if len(o.tiles) > 1 {
+		where += " and " + tileList(o.tiles[1:])
 	}
 	fmt.Fprintf(os.Stderr, "session %s: %s on %s (mode %s)\n", info.ID, info.Provider, where, orDash(info.Mode))
 	if err := agentPrompt(info.ID, strings.Join(o.rest, " ")); err != nil {

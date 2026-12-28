@@ -41,6 +41,32 @@ func TestReachSetupGolden(t *testing.T) {
 	}
 }
 
+// A session on several tiles: the other tiles before everything else, in the
+// place each CLI takes a directory it may write (Codex: a writable root;
+// Gemini: an include directory; the others: additionalDirectories). A
+// session on one tile is told what it was told (TestReachSetupGolden).
+func TestReachSetupTiles(t *testing.T) {
+	shop, stock := "/opt/xbin/workspace/apps/shop", "/opt/xbin/workspace/apps/stock"
+	d := SandboxDirs{Tiles: []string{shop, stock + "/", "", "apps/rel", shop}, Workspace: "/opt/xbin/workspace", Binds: []string{"/opt/xbin/sdk"}, Tmp: "/tmp",
+		Home: "/opt/xbin/workspace/homes/alice", Confined: true}
+	all := []string{shop, stock, "/opt/xbin/workspace", "/opt/xbin/sdk", "/tmp", "/opt/xbin/workspace/homes/alice"}
+	for id, want := range map[string]struct{ dirs, args []string }{
+		"xbin": {dirs: []string{shop, stock}}, "claude": {dirs: all}, "opencode": {dirs: all},
+		"codex":  {dirs: []string{shop, stock, "/opt/xbin/workspace/homes/alice"}},
+		"gemini": {args: []string{"--include-directories", shop + "," + stock + ",/opt/xbin/sdk,/tmp"}},
+	} {
+		p, ok := Lookup(id)
+		if got := p.ReachSetup(d); !ok || !slices.Equal(got.Dirs, want.dirs) || !slices.Equal(got.Args, want.args) {
+			t.Errorf("%s: %#v", id, got)
+		}
+	}
+	xbin, _ := Lookup("xbin")
+	d.Tiles = nil
+	if got := xbin.ReachSetup(d); !reflect.DeepEqual(got, ReachSetup{}) {
+		t.Errorf("xbin Agent on one tile: %#v", got)
+	}
+}
+
 // Confined — the whole filesystem the CLI sees is the sandbox's own, as in
 // xbind's sandboxes — opencode asks about no directory and Claude Code
 // reads anywhere unasked, by an allow rule merged into the catalog's own

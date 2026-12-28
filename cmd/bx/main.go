@@ -22,10 +22,14 @@ import (
 )
 
 func main() {
-	if len(os.Args) < 2 {
+	args, err := actAs(os.Args[1:]) // the tile it is for, in a session on several (several.go)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "bx:", err)
+		os.Exit(1)
+	}
+	if os.Args = append(os.Args[:1:1], args...); len(os.Args) < 2 {
 		usage()
 	}
-	var err error
 	switch os.Args[1] {
 	case "ls":
 		err = cmdLs()
@@ -184,7 +188,7 @@ func usage() {
                                         drive a coding agent in a tile's sandbox
   bx cron ls                            scheduled jobs
   bx doctor | bx fix assets <tile> [--write]   workspace problems | absolute /c/ URLs → relative
-`+tileDeleteUsage+nativeUsage+previewUsage+chromeUsage+policiesUsage+partitionUsage+settingsUsage+harnessUsage+deployUsage+buildUsage+limitsUsage+tileNamesUsage+appUsage+llmUsage+importUsage+iconUsage+pushUsage)
+`+tileDeleteUsage+nativeUsage+previewUsage+chromeUsage+policiesUsage+partitionUsage+settingsUsage+harnessUsage+deployUsage+buildUsage+limitsUsage+tileNamesUsage+appUsage+llmUsage+importUsage+iconUsage+pushUsage+severalUsage)
 	os.Exit(2)
 }
 
@@ -288,8 +292,8 @@ func apiJSON(method, path string, body, out any) error {
 		// (plans/terminal-tokens.md) — say so on permission errors instead of
 		// letting "admin only" read like a bug.
 		hint := ""
-		if c := os.Getenv("XBIN_COMPONENT"); resp.StatusCode == http.StatusForbidden && c != "" {
-			hint = fmt.Sprintf(" — this terminal is scoped to %s; admin/cross-tile ops need the admin tile or bx from the host", c)
+		if h := scopeHint(resp.StatusCode, "admin/cross-tile ops need the admin tile or bx from the host"); h != "" {
+			hint = h
 		} else if resp.StatusCode == http.StatusUnauthorized && os.Getenv("XBIN_COMPONENT") == "" && ownerToken() == "" {
 			hint = " — no owner token found; run bx as root or the xbin user so it can read <workspace>/.xbin/token (set XBIN_WORKSPACE if it isn't /opt/xbin/workspace), or export XBIN_TOKEN"
 		}

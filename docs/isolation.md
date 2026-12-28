@@ -410,7 +410,9 @@ user can `read` (read-only), their own component (read-write), and their own
 
 Either way it holds for **every** terminal, including one on a tile you own:
 a rogue agent in a component terminal can touch **only its own component and
-`$HOME`**, and can read code but not secrets.
+`$HOME`**, and can read code but not secrets. A session its person opened on
+**several tiles** has each of them read-write, with a token for each; the code of
+one can then change the others ([several-tiles.md](/docs/several-tiles.md)).
 
 **The directory a session opens in is the one xbind decided on** (D257). A
 session is authorised on the tile its path names; its directory, and each

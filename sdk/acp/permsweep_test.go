@@ -322,6 +322,56 @@ func TestAnswerSweepOnTheWire(t *testing.T) {
 	}
 }
 
+// …or for the words it names (rule "named", xbin Agent's in a session on
+// several tiles): the rule answers what names the same, waiting or later, and
+// nothing else — not another tile's edit, not a call whose title is those
+// words but its kind isn't, and never a command, whatever it declares.
+func TestAnswerSweepNamed(t *testing.T) {
+	p := NewPermissions()
+	in := func(tile string) map[string]any {
+		return map[string]any{"rule": "named", "ruleTitle": "edits in " + tile}
+	}
+	file := func(tc ToolCallRef, meta map[string]any) *Resolution {
+		_, auto, _ := p.file(tc, sweepOpts, nil, true, meta)
+		return auto
+	}
+	file(ToolCallRef{Kind: "edit", Title: "Write a"}, in("apps/shop"))           // p1 answered
+	file(ToolCallRef{Kind: "edit", Title: "Edit b"}, in("apps/shop"))            // p2 covered
+	file(ToolCallRef{Kind: "edit", Title: "Write a"}, in("apps/orders"))         // p3 another tile's, with the same title
+	file(ToolCallRef{Kind: "edit", Title: "Write c"}, nil)                       // p4 names nothing
+	file(ToolCallRef{Kind: "delete", Title: "Delete a"}, in("apps/shop"))        // p5 another kind
+	file(ToolCallRef{Kind: "execute", Title: "git commit"}, in("apps/shop"))     // p6 a command
+	file(ToolCallRef{Kind: "edit", Title: "x"}, map[string]any{"rule": "named"}) // p7 no words
+	rs, err := p.Answer("p1", "always", "", "user:a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := pids(rs); got != "p1=always@user:a p2=always@auto" {
+		t.Fatalf("the sweep of a named always: %s", got)
+	}
+	if r := rs[1].Rule; r == nil || *r != (Rule{Kind: "edit", Title: "edits in apps/shop"}) {
+		t.Fatalf("the rule: %+v", r)
+	}
+	if file(ToolCallRef{Kind: "edit", Title: "Write late"}, in("apps/shop")) == nil {
+		t.Fatal("a later edit in that tile is asked about")
+	}
+	if file(ToolCallRef{Kind: "edit", Title: "Write late"}, in("apps/orders")) != nil {
+		t.Fatal("a later edit in another tile isn't")
+	}
+	for _, c := range []struct {
+		tc   ToolCallRef
+		meta map[string]any
+		want Rule
+	}{
+		{ToolCallRef{Kind: "execute", Title: "ls"}, in("apps/shop"), Rule{Kind: "execute", Title: "ls"}},
+		{ToolCallRef{Kind: "edit", Title: "x"}, map[string]any{"rule": "named"}, Rule{Kind: "edit", Title: "x"}},
+	} {
+		if got := RuleFor(c.tc, c.meta); got != c.want {
+			t.Errorf("%+v %v: %+v", c.tc, c.meta, got)
+		}
+	}
+}
+
 // A request may declare its "always" kind-wide (_meta.permission.rule
 // "kind") for a change to files — edit, delete, move — and then the rule is
 // the kind alone: it answers every edit waiting beside it and every later
