@@ -14,7 +14,7 @@ import * as ds from '../web/deploy-state.js';
 
 const {
   GLYPH, LABEL, who, ago, control, chip, offer, chipItems, toMenu, entry, defaultTarget, apiOptions,
-  launcher, frameChip, confirmation, refusal, conflict, deployText, result, notice, applyEvent, viewModel,
+  launcher, frameChip, confirmation, refusal, conflict, deployText, result, notice, toldOf, applyEvent, viewModel,
 } = ds;
 
 import {
@@ -521,6 +521,24 @@ test('terminal lines', () => {
   assert.equal(notice(paused(), paused(), null), null);
 });
 
+// A resume with saves pending deploys them, then changes the record: two
+// events. On a slow xbind the state read for the first holds the second's
+// change already; the terminals still get the line. The same for a pause,
+// whose record comes first, and for both events in one burst.
+test('a state read early loses no line', () => {
+  const record = { op: 'record', what: ['liveReload'], by: 'user:ana', seq: 9 }, dep = { op: 'deploy', how: 'resume', deployment: 'main', result: 'ok', by: 'user:ana' };
+  const lines = (first, bursts) => {
+    let seen = first;
+    return bursts.flatMap(([next, ...evs]) => { const prev = seen; seen = toldOf(prev, next, evs); return evs.map((ev) => notice(prev, next, ev)).filter(Boolean); });
+  };
+  const resumed = 'live reload resumed on main by ana — saves reach main again', stopped = 'live reload paused by ana — main is pinned to c:3f2a1c9; saves no longer reach it — new terminals get the xbin-deploy remote';
+  assert.deepEqual(lines(paused(), [[zero(), dep], [zero(), record]]), [resumed], 'the record changed before the state was read for the deploy');
+  assert.deepEqual(lines(paused(), [[paused(), dep], [zero(), record]]), [resumed], 'after it');
+  assert.deepEqual(lines(paused(), [[zero(), dep, record]]), [resumed], 'one burst');
+  assert.deepEqual(lines(zero(), [[paused(), record], [paused(), { ...dep, how: 'pause' }]]), [stopped]);
+  assert.deepEqual(lines(paused(), [[zero(), dep], [zero(), record], [paused(), record]]), [resumed, stopped], 'and the next change is told from there');
+});
+
 // covers D119b — op work-tree moves the pending count in place (no request
 // per save); record, deploy and data refetch.
 test('applyEvent', () => {
@@ -626,7 +644,7 @@ test('the exports', () => {
   assert.deepEqual(Object.keys(ds).sort(), [
     'GLYPH', 'LABEL', 'PANEL_OPS', 'REASON', 'ago', 'apiOptions', 'apiTitle', 'applyEvent', 'branchOffers', 'chip', 'chipItems', 'confirmation',
     'conflict', 'control', 'defaultTarget', 'deployText', 'deploymentFrame', 'entry', 'frameChip', 'keepTargets', 'launcher',
-    'noTarget', 'notice', 'offer', 'refusal', 'result', 'sessionTarget', 'shared', 'targetChange', 'toMenu', 'viewModel', 'who',
+    'noTarget', 'notice', 'offer', 'refusal', 'result', 'sessionTarget', 'shared', 'targetChange', 'toMenu', 'toldOf', 'viewModel', 'who',
   ]);
   assert.equal(entry(null), null);
 });

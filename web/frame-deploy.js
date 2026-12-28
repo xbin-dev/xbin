@@ -39,7 +39,7 @@ import { html, css, nothing, live } from 'lit';
 import * as events from '/vendor/events-socket.js';
 import { infoFor, qualifiedSrc } from '/vendor/frame-info.js';
 import {
-  viewModel, chipItems, toMenu, confirmation, refusal, conflict, applyEvent, notice,
+  viewModel, chipItems, toMenu, confirmation, refusal, conflict, applyEvent, notice, toldOf,
   apiOptions, apiTitle, sessionTarget, targetChange, noTarget, deploymentFrame, keepTargets, shared,
 } from '/vendor/deploy-state.js';
 import * as branch from '/vendor/deploy-branch.js';
@@ -57,8 +57,8 @@ const NOTED = ['liveReload', 'primary', 'protectedPrimary'];
 // busy, timer, queue, bursts (the event bursts, one after another), newest
 // (the latest load: an overtaken one answers it),
 // seen (the state the terminals were last told about:
-// set by the first load and by each event burst, never by an operation's own
-// answer, which may land before its event)}
+// set by the first load and by each burst that tells of the record (toldOf),
+// never by an operation's own answer, which may land before its event)}
 const per = new WeakMap();
 const rec = (f) => { let r = per.get(f); if (!r) per.set(f, (r = { state: null, loaded: false, gen: 0, queue: [] })); return r; };
 
@@ -169,7 +169,7 @@ export function onDeployEvent(f, e) {
     r.bursts = (r.bursts || Promise.resolve()).then(async () => {
       const next = await loadDeploy(f);
       const prev = r.seen;
-      r.seen = next;
+      r.seen = toldOf(prev, next, evs);
       // a branch switch that paused live reload says so itself: its record change prints nothing more
       const switched = evs.some((ev) => ev.op === 'branch' && ev.paused);
       for (const ev of evs) if (!(switched && ev.op === 'record')) noteTerminals(f, prev, next, ev);

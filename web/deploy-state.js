@@ -649,6 +649,15 @@ export function notice(prev, next, ev, opts = {}) {
   return null;
 }
 
+// toldOf(seen, next, evs) → the state a tile's terminals were told about once
+// the lines for evs are printed: next, but only where one of evs speaks of the
+// record. An operation that deploys and then changes the record sends an event
+// for each, on a slow xbind further apart than a burst holds together, and the
+// state read for the first can hold the second's change already: taken for
+// what the terminals know, the record's own event finds no change and prints
+// no line.
+export const toldOf = (seen, next, evs) => (evs.some((ev) => ev.op === 'record' || ev.op === 'branch') ? next : seen);
+
 // applyEvent(state, data) → {state, refetch} for a `deployments` event's
 // data: op work-tree moves the pending count in place (no request per
 // save); record, deploy and data changes refetch the state; the rest leave

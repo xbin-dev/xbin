@@ -377,9 +377,11 @@ async function startScreen(browser) {
     const whole = () => page.locator(HO).count().then((n) => (!n ? 'none' : page.locator(HO).evaluate((e) => { const f = e.querySelector('[data-draft-from]').getBoundingClientRect(), root = e.getRootNode(); for (let x = f.left + 2; x < f.right - 2; x += 12) if (!e.contains(root.elementFromPoint(x, f.top + 6))) return `covered at ${Math.round(x - f.left)}`; return 'whole'; })));
     const hand = (draft) => fr(page, TILE, (f, t, d) => { f.open({ session: 'new', draft: d }); }, draft), off = async () => { await page.locator(`${HO} [data-handoff-cancel]`).click(); await settle(page); };
     await off(); check(await page.locator(HO).count() === 0, 'Not now puts it away');
-    await pop(380, 220); await fr(page, TILE, (f) => { if (f.ide.side !== 'files') f.ide.openTool('files'); }); await waitSel(page, `${FRAME} .side.over`); await pop(380, 220);
+    // (a panel that opens widens a small window: it lies over the panes for an instant only, and again once the window is small again)
+    const small = async () => { await waitSel(page, `${FRAME} .side`); await pop(380, 220); await waitSel(page, `${FRAME} .side.over`); };
+    await pop(380, 220); await fr(page, TILE, (f) => { if (f.ide.side !== 'files') f.ide.openTool('files'); }); await small();
     await hand('one line'); await waitSel(page, `${HO} .lcard`); await settle(page); const h1 = await whole();
-    await page.locator(`${FRAME} .tools .tool`).first().click(); await waitSel(page, `${FRAME} .side.over`); await pop(380, 220); await settle(page); const h2 = await whole();
+    await page.locator(`${FRAME} .tools .tool`).first().click(); await small(); await settle(page); const h2 = await whole();
     await page.locator(`${FRAME} .side.over button[aria-label="hide the panel"]`).click(); await settle(page); const h3 = await whole();
     check(h1 === 'whole' && h2 === 'none' && h3 === 'whole', `a side panel in the smallest window: the hand-off and its line are whole, or wait together until it is shut (${h1}, ${h2}, ${h3})`);
     // the keyboard: not on it by itself, and never on what it covers
