@@ -349,7 +349,7 @@ func TestDigestPushes(t *testing.T) {
 	}
 	addEv(1, pevPRReady, map[string]any{"text": "checks passed", "sha": "abc"}, true)
 	waitFor(t, "the pr-ready push", func() bool { return len(got()) == 1 })
-	if n := got()[0]; n.Kind != pushPRReady || n.CollapseID != fmt.Sprintf("project:%d:1:pr-ready", pid) || n.User != "alice" || n.Level != xbin.NotificationQuiet ||
+	if n := got()[0]; n.Kind != pushPRReady || n.CollapseID != fmt.Sprintf("project:%d:1:pr-ready", pid) || n.User != "alice" || n.Level != xbin.NotificationNormal || !n.Needs ||
 		n.Link != fmt.Sprintf("#c=%d", r1.ID) || n.Title != "Ready for review — Web — Task 1" {
 		t.Fatalf("the pr-ready push: %+v", n)
 	}

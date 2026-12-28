@@ -379,14 +379,14 @@ func TestProjectNotesEnd(t *testing.T) {
 	event(2, pevCIStuck, map[string]any{"text": "CI failed again", "sha": "bbb2"})
 	stands("stuck on them too", stuck)
 	event(2, pevPRReady, map[string]any{"text": "checks passed", "sha": "bbb2"})
-	stands("its checks pass", "")
-	waitFor(t, "ready for review, quietly", func() bool { return l.has("alice", true) == fmt.Sprintf("pr-ready project:%d:2:pr-ready", pid) })
+	ready := fmt.Sprintf("pr-ready project:%d:2:pr-ready", pid)
+	stands("its checks pass: theirs to review", ready)
 	tx(func(t *DB, p *Project, k *ProjectTask) {
 		k.Phase = phaseMerged
 		_ = t.setTask(k.ID, map[string]any{"phase": k.Phase})
 		onTaskChange(t, p, k, "phase")
 	}, 2)
-	waitFor(t, "merged: nothing to review", func() bool { return !strings.Contains(l.has("alice", true), "pr-ready") })
+	stands("merged: nothing to review", "")
 
 	three := rest(3)
 	tx(func(t *DB, p *Project, k *ProjectTask) {

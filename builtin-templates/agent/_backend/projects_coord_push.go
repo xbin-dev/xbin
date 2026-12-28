@@ -8,9 +8,8 @@
 // kept failing past the day's fixes), all-done (every task of the project
 // finished) — go to the person whose task it is, through the same pusher
 // (its per-person budget and dedupe), one for each task and kind (projectRef;
-// all-done: the project's). What finished — ready for review, every task done
-// — is quiet; what failed or is stuck stands until it no longer is
-// (notify_ends.go).
+// all-done: the project's). That every task is done is quiet; what is theirs
+// to review, failed or is stuck stands until it no longer is (notify_ends.go).
 package main
 
 import (

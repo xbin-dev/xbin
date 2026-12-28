@@ -61,16 +61,17 @@ var notifyBudgets = struct {
 var notifyKeyRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 
 // notifyRule is the one rule of notifications, in the words every agent and
-// every builder is told it in (docs/sdk.md §Notifying a person): notify_user's
-// here, a tile's coding agent's (tile_prompt.go), the workspace agent's for
-// the briefs it writes (ws_prompt.go).
-const notifyRule = "notify only when the person can do something about it, say in the title what; quiet for what finished; " +
-	"otherwise it stays in front of them until it is done, so say when it is"
+// every builder is told it in (docs/sdk.md §Notifying a person; the door's
+// notify_user, internal/push door.go NotifyRule): notify_user's here, a tile's
+// coding agent's (tile_prompt.go), the workspace agent's for the briefs it
+// writes (ws_prompt.go).
+const notifyRule = "Notify only when the person can do something about it, say in the title what; quiet for what finished; " +
+	"otherwise it stays in front of them until it is done, so say when it is."
 
 // notifyUserDesc is the tool's description (its first sentence is pinned
 // in tooldesc_test.go).
 const notifyUserDesc = "Notify the person this conversation belongs to — in their notification inbox and on their phone — while they are not watching. " +
-	"The rule: " + notifyRule + ". " +
+	notifyRule + " " +
 	"So there are two kinds. level quiet: something they waited for is ready, to pick up when they like; it makes no sound. " +
 	"level normal or important: something is stuck on them, or they must know it; it stays on their screens until it is done, and opening or reading it does not end it. " +
 	"Give that one a key, and end it with {\"key\": …, \"done\": true} as soon as you find it settled or they tell you it is. " +

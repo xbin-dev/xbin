@@ -607,7 +607,7 @@ func TestAutoLevels(t *testing.T) {
 		needHosted: {"important", true, "normal", false},
 		needHanded: {"normal", true, "normal", true}, needBlocked: {"normal", true, "normal", true}, needUnfinished: {"normal", true, "normal", false},
 		needFailed: {"normal", false, "normal", false}, pushTaskFailed: {"normal", false, "normal", false}, pushCIStuck: {"normal", false, "normal", false},
-		pushFinished: {"quiet", false, "normal", false}, pushPRReady: {"quiet", false, "normal", false}, pushAllDone: {"quiet", false, "quiet", false},
+		pushPRReady: {"normal", true, "normal", false}, pushFinished: {"quiet", false, "normal", false}, pushAllDone: {"quiet", false, "quiet", false},
 	}
 	for kind, w := range want {
 		for i, inbox := range []int{inboxTwo, inboxOne} {

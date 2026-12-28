@@ -74,6 +74,12 @@ test('today\'s answers: one that isn\'t quiet says how it ends, and that it ende
   assert.equal(T.headline('notify_user', a({ key: 'invoice-17', done: true })), 'Settled: invoice-17');
 });
 
+test('the one rule is said in the same words by the template and by xbind\'s own agents', async () => {
+  const { readFileSync } = await import('node:fs');
+  const rule = (path, name) => new RegExp(`const ${name} = ("[^"]*") \\+\\s*("[^"]*")`).exec(readFileSync(new URL(path, import.meta.url), 'utf8')).slice(1, 3).map((x) => JSON.parse(x)).join('');
+  assert.equal(rule('../builtin-templates/agent/_backend/notify.go', 'notifyRule'), rule('../internal/push/door.go', 'NotifyRule'));
+});
+
 const NOTICE = { id: 9, state: 'open', level: 'important', needs: true };
 // a session with one conversation: the person asked, the agent told them
 function told(notice, view = {}) {

@@ -135,9 +135,10 @@ func (n needsPush) key() string {
 // and whether it waits for the person (D438). A question, an approval (a
 // grant's too), a coding agent's sign-in and a hosted conversation paused for
 // its host are stuck on them: important. A project task handed to them or
-// blocked on them, and a turn that stopped part-way, wait at normal. A
-// failure and a project's CI stuck they must know. What finished is quiet: a
-// turn, a pull request ready for review, every task of a project. inbox: what
+// blocked on them, a turn that stopped part-way and a pull request that is
+// theirs to review and merge (Needs you's review) wait at normal. A failure and
+// a project's CI stuck they must know. What finished is quiet: a turn, every
+// task of a project. inbox: what
 // xbind keeps (needsPusher.inbox); before D438 the levels were others, and a
 // quiet one never reached a phone.
 func autoLevel(kind string, inbox int) (level string, needs bool) {
@@ -151,11 +152,11 @@ func autoLevel(kind string, inbox int) (level string, needs bool) {
 		}
 	case needHanded, needBlocked:
 		return xbin.NotificationNormal, true
-	case needUnfinished:
+	case needUnfinished, pushPRReady:
 		return xbin.NotificationNormal, !old
 	case pushAllDone:
 		return xbin.NotificationQuiet, false
-	case pushPRReady, pushFinished:
+	case pushFinished:
 		if !old {
 			return xbin.NotificationQuiet, false
 		}

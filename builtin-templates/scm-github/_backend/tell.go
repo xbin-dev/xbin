@@ -253,7 +253,7 @@ func (s *srv) tellHook(ghEvent string, h *ghHook) {
 			switch {
 			case state == "changes_requested":
 				s.sayMine(ctx, author, repo, private, p.Number, tellChanges, p.Head.SHA, xbin.UserNotification{
-					Title: by + " asks for changes: " + cleanName(p.Title, titleMax), Body: strings.TrimSpace(cut(words) + "\n" + fmt.Sprintf("%s #%d", repo, p.Number)), Needs: true})
+					Title: by + " asks for changes: " + cleanName(p.Title, titleMax), Body: strings.TrimSpace(cut(words) + "\n" + fmt.Sprintf("%s #%d", repo, p.Number)), Needs: true, Person: by})
 			case state == "approved":
 				s.tellHowItStands(ctx, repo, private, p.Number)
 			case strings.TrimSpace(words) != "" && !bot:
@@ -305,8 +305,8 @@ func (s *srv) talk(ctx context.Context, author, by, repo string, private bool, n
 		return
 	}
 	shown := cut(words)
-	note := xbin.UserNotification{Title: by + ": " + title, Body: shown, Link: link}
-	if shown == strings.TrimSpace(words) { // all of it: it can be answered from here
+	note := xbin.UserNotification{Title: by + ": " + title, Body: shown, Link: link, Person: by} // (their message)
+	if shown == strings.TrimSpace(words) {                                                       // all of it: it can be answered from here
 		body := map[string]any{"repo": repo, "number": n}
 		if reply != "" {
 			body["replyTo"] = reply

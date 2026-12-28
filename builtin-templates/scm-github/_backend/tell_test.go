@@ -86,7 +86,7 @@ func TestTell(t *testing.T) {
 	}
 	say("hubot", "Why three?")
 	n = log.take()
-	if len(n) != 1 || n[0].Title != "hubot: Retry" || n[0].Body != "Why three?" || len(n[0].Actions) != 1 || n[0].Actions[0].Input == nil || n[0].Actions[0].Path != "api/comment" {
+	if len(n) != 1 || n[0].Title != "hubot: Retry" || n[0].Person != "hubot" || n[0].Body != "Why three?" || len(n[0].Actions) != 1 || n[0].Actions[0].Input == nil || n[0].Actions[0].Path != "api/comment" {
 		t.Fatalf("a comment: %+v", n)
 	}
 	// the press: the tile's own API, as the person

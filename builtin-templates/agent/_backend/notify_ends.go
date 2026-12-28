@@ -11,11 +11,12 @@
 //	failed                      a run of it that ends well (any run of the schedule); someone starts it again: Retry,
 //	                            Run now, a message; the automation is deleted, or switched off by its owner; stopped
 //	task-failed                 the same for a task; its workspace's: once that is no longer failed
+//	pr-ready                    merged, closed, new commits
 //	ci-stuck                    its checks pass; the pull request has new commits, is merged or closed
 //	hosted                      confirmed, declined, dropped, or the audience is back within what was confirmed
 //	notify                      the model says so (notify_user done), or the person on its card (notify.go)
 //	quiet: done                 the next turn starts (it was seen: notify_log.go)
-//	quiet: pr-ready, all-done   it isn't so any more: merged, closed, new commits; a new task
+//	quiet: all-done             it isn't so any more: a new task
 //
 // And any of them: its conversation is deleted; put away (archived) by its
 // person, for them alone.

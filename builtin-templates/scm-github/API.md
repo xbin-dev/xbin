@@ -474,7 +474,8 @@ GitHub says, whoever did it and wherever:
 | someone wrote on theirs (`comments`; a bot's comments aren't told) | they wrote back |
 
 All of them end when it is closed, and when the person switches that kind off.
-One of these is quiet: approved, but held up by something else. Never their own
+One of these is quiet: approved, but held up by something else. A comment and asked changes
+name who wrote them, as their message. Never their own
 act, once for the same commit and state, one a kind for each pull request, of
 its own (`mine`) one at a time; of a private repo only while they can read it. A
 button is there only where the words say all of what it does: **Reply…** to a
