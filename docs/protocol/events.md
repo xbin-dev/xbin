@@ -169,7 +169,10 @@ encrypted volume or their saved sign-in — what the session's own routes
 refuse an admin, the stream doesn't carry to them; `term` events, which say
 that a session exists and its status, still do);
 never a tile (its frame token names the user it runs for, its backend's
-token no one: neither follows anybody's sessions) — re-list `GET
+token no one: neither follows anybody's sessions). Of a session on several
+tiles both carry `data.tiles` (`component` is its first), and both reach its
+person and its own tokens alone: no admin, and no other terminal on one of its
+tiles ([agents.md](/docs/protocol/agents.md) §Sessions on several tiles) — re-list `GET
 /term/sessions` on a `term` one; the id and op are enough to update a tab
 bar in place. An agent session also sends `term` op `status` whenever its
 summary changes — `status` (starting \| idle \| running \|

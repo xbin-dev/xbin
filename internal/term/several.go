@@ -337,8 +337,8 @@ func personTerminal(p auth.Principal, tile string) bool {
 func (m *Manager) SeveralOf(id string) (tiles []string, sees func(auth.Principal) bool) {
 	m.mu.Lock()
 	s := m.sessions[id]
-	if s == nil {
-		s = m.leaving[id]
+	if told := m.leaving[id]; s == nil && len(told) > 0 {
+		s = told[0]
 	}
 	m.mu.Unlock()
 	if s == nil || !s.several() {
@@ -362,13 +362,15 @@ func (m *Manager) leave(s *Session) (done func()) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.leaving == nil {
-		m.leaving = map[string]*Session{}
+		m.leaving = map[string][]*Session{}
 	}
-	m.leaving[s.ID] = s
+	m.leaving[s.ID] = append(m.leaving[s.ID], s) // (one for each change that is being told: a rename may overlap the end)
 	return func() {
 		m.mu.Lock()
-		delete(m.leaving, s.ID)
-		m.mu.Unlock()
+		defer m.mu.Unlock()
+		if m.leaving[s.ID] = m.leaving[s.ID][1:]; len(m.leaving[s.ID]) == 0 {
+			delete(m.leaving, s.ID)
+		}
 	}
 }
 

@@ -296,11 +296,11 @@ func agentOpenErr(w http.ResponseWriter, code int, err error) {
 		return
 	}
 	if about := (*term.TileRefusal)(nil); errors.As(err, &about) { // a session on several tiles: which of them it is about
-		out := map[string]any{"error": err.Error(), "tile": about.Tile}
+		docs := "/docs/protocol/agents.md"
 		if errors.Is(err, term.ErrTargetProtected) {
-			out["docs"] = "/docs/auth.md"
+			docs = "/docs/auth.md"
 		}
-		WriteJSON(w, code, out)
+		WriteJSON(w, code, map[string]string{"error": err.Error(), "tile": about.Tile, "docs": docs})
 		return
 	}
 	// a limit on open sessions (D320): said in words, and as a code a caller reads without parsing them — the

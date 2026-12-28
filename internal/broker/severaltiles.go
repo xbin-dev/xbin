@@ -7,6 +7,5 @@ package broker
 // of its bound to it, or a `uses` within their scope — what is decided now,
 // not whether it ever does.
 func (b *Broker) Calls(from, to string) bool {
-	_, ok := b.grantedRole(from, to)
-	return ok
+	return b.resolveTarget(from, b.primaryOf(from), to).Deny == nil
 }
