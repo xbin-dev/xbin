@@ -31,8 +31,9 @@ func (t *tools) statusTool() agenttools.Tool {
 		Schema: json.RawMessage(statusSchema),
 		Rules: "Where saves go: on a tile without deployments, saves reach what people use. tile_status says where saves go now and what " +
 			"each deployment runs; check it before deciding a fix didn't work. A backend's output is tile_logs.",
+		Several: &agenttools.Words{Description: severalStatusDescription, Schema: withTile(statusSchema, tileOrLines), Rules: severalStatusRules},
 		Offered: func(s agenttools.Session) bool { return s.Tile != "" },
-		Handle:  t.status,
+		Handle:  t.several("tile_status", t.status, t.statusSeveral),
 	}
 }
 

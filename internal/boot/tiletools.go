@@ -7,10 +7,13 @@ package boot
 // (server.ServeAPIAs), so a tool is judged as the same `bx` command from
 // that session; boot only hands them the server and, for a session without
 // the tile API (no token, so no principal), the two things it is given on
-// its own tile: the facts its saves change, and a build now.
+// its own tile: the facts its saves change, and a build now. A session on
+// several tiles has them for each of its tiles, with that tile's own token,
+// and builds all it changed as one (buildSessionTiles).
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -34,8 +37,9 @@ func (st *State) registerTileTools(r *agenttools.Registry) {
 			}
 			st.Server.ServeAPIAs(w, req, p)
 		},
-		Bare:      st.bareTileFacts,
-		BareBuild: st.bareTileBuild,
+		Bare:         st.bareTileFacts,
+		BareBuild:    st.bareTileBuild,
+		BuildSeveral: st.buildSessionTiles,
 	})
 }
 
@@ -58,6 +62,89 @@ func (st *State) bareTileBuild(ctx context.Context, person, tile string) (runner
 		return runner.BuildResult{}, fmt.Errorf("this xbind builds nothing on demand")
 	}
 	return st.turnHold.BuildNow(ctx, tile)
+}
+
+// buildSessionTiles is tile_build of a session on several tiles that names
+// none: every one with changes as one build (turnhold.Tracker.BuildAll),
+// each judged as its own build now is. What can't be built says why, also
+// where nothing is known to have changed: a paused tile's saves reach
+// nothing, so nobody counts them.
+func (st *State) buildSessionTiles(ctx context.Context, s agenttools.Session) ([]tiletools.TileBuilt, error) {
+	if st.turnHold == nil {
+		return nil, errors.New("this xbind builds nothing on demand")
+	}
+	var gate liveGate
+	if st.Deployments != nil {
+		gate = st.Deployments
+	}
+	out := make([]tiletools.TileBuilt, len(s.Tiles))
+	var may []string
+	for i, tile := range s.Tiles {
+		out[i].Tile = tile
+		if err := st.mayBuildFor(s, tile, gate); err != nil {
+			out[i].Refused = err.Error()
+			continue
+		}
+		may = append(may, tile)
+	}
+	waits := st.turnHold.Waits(may)
+	res, err := st.turnHold.BuildAll(ctx, waits)
+	if err != nil {
+		return nil, err
+	}
+	for i, tile := range s.Tiles {
+		o := &out[i]
+		b, built := res[tile]
+		switch {
+		case o.Refused != "":
+			continue
+		case !built:
+			o.Unchanged = true
+			continue
+		case b.Err != nil:
+			o.Refused = b.Err.Error()
+			continue
+		}
+		o.BuildResult = b.BuildResult
+		h := st.turnHold.StatusOf(tile)
+		o.ChangedSince = h.Changed
+		if h.Sessions > 1 {
+			o.Sessions = h.Sessions
+		}
+	}
+	return out, nil
+}
+
+// mayBuildFor judges a build now of tile for session s: with that tile's own
+// token as POST /tile-build does, or for a code-only session by its person
+// (bareTileBuild).
+func (st *State) mayBuildFor(s agenttools.Session, tile string, gate liveGate) error {
+	on, ok := s.On(tile)
+	if !ok {
+		return fmt.Errorf("%s is not one of this session's tiles", tile)
+	}
+	if !s.API {
+		if !st.personTerminal(s.Person, tile) {
+			return fmt.Errorf("this session's person may no longer open a terminal on %s", tile)
+		}
+		if c, ok := st.Reg.Component(tile); !ok || c.Sealed || c.IsTemplate() {
+			return fmt.Errorf("%s is not a tile that builds", tile)
+		}
+	} else {
+		p, ok := on.Who()
+		if !ok {
+			return fmt.Errorf("this session can no longer act on %s", tile)
+		}
+		if _, _, e := st.resolveBuild(p, tile, true); e != nil {
+			return e
+		}
+	}
+	c, ok := st.Reg.Component(tile)
+	if !ok || gate == nil {
+		return fmt.Errorf("no such tile: %s", tile)
+	}
+	_, err := buildTarget(gate, c)
+	return err
 }
 
 // bareTileFacts is a code-only session's tile_status (it has no principal

@@ -60,6 +60,12 @@ type Deps struct {
 	// refusals a build now has for anyone (live reload paused, a target
 	// assigned a branch). nil: a code-only session isn't offered tile_build.
 	BareBuild func(ctx context.Context, person, tile string) (runner.BuildResult, error)
+	// BuildSeveral is tile_build of a session on several tiles that names
+	// none: every one with changes, as one build, each judged as its own
+	// build would be (POST /tile-build with that tile's token; BareBuild for
+	// a code-only session). One answer for each of the session's tiles, in
+	// their order.
+	BuildSeveral func(ctx context.Context, s agenttools.Session) ([]TileBuilt, error)
 	// Now is the clock (nil: time.Now).
 	Now func() time.Time
 }

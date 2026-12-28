@@ -54,8 +54,9 @@ func (t *tools) deploymentTool() agenttools.Tool {
 			"only when the person asked (person_asked). Moving code onto a deployment is tile_deploy. Seeding data, copying secrets, protecting " +
 			"or reassigning the primary are a tile manager's acts in their own session, not available here.",
 		Schema:  json.RawMessage(deploymentSchema),
+		Several: &agenttools.Words{Schema: withTile(deploymentSchema, tileOrFirst)},
 		Offered: withAPI,
-		Handle:  t.deployment,
+		Handle:  t.several("tile_deployment", t.deployment, nil),
 	}
 }
 
@@ -193,7 +194,7 @@ func (t *tools) deployment(ctx context.Context, s agenttools.Session, args json.
 	op.WaitSeconds = nil
 	what := map[string]string{"add": "adding the deployment " + a.Name, "remove": "removing " + a.Name, "branch": "setting " + a.Name + "'s branch",
 		"reset": "resetting " + a.Name + "'s data", "run_now": "running " + a.Job + " on " + a.Name}[a.Action]
-	return t.fly(ctx, p, "deployment|"+a.Action+"|"+s.ID+"|"+a.Name, what, canon(op), "tile_deployment "+a.line(), "is still running", budget,
+	return t.fly(ctx, p, "deployment|"+a.Action+"|"+flightOf(s)+"|"+a.Name, what+ofTile(s), canon(op), "tile_deployment "+tileArg(s, "")+a.line(), "is still running", budget,
 		func(ctx context.Context) prep { return t.depRun(ctx, p, s, a) }), nil
 }
 

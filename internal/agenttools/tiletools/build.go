@@ -35,8 +35,9 @@ func (t *tools) buildTool() agenttools.Tool {
 		Schema: json.RawMessage(buildSchema),
 		Rules: "While you work, saves don't rebuild or reload the tile: they build once when your turn ends. Call tile_build when you need " +
 			"to run or test what you wrote (your own requests to this tile's API build first by themselves).",
+		Several: &agenttools.Words{Description: severalBuildDescription, Schema: withTile(buildSchema, tileOrAll), Rules: severalBuildRules},
 		Offered: func(s agenttools.Session) bool { return s.Tile != "" && (s.API || t.d.BareBuild != nil) },
-		Handle:  t.build,
+		Handle:  t.several("tile_build", t.build, t.buildSeveral),
 	}
 }
 
@@ -68,7 +69,7 @@ func (t *tools) build(ctx context.Context, s agenttools.Session, args json.RawMe
 		}
 		p = pp
 	}
-	return t.fly(ctx, p, "build|"+s.ID, "a build of "+s.Tile, "{}", "tile_build", "is still building", budget, func(ctx context.Context) prep {
+	return t.fly(ctx, p, "build|"+flightOf(s), "a build of "+s.Tile, "{}", "tile_build"+tileArg(s, " "), "is still building", budget, func(ctx context.Context) prep {
 		return done(t.buildRun(ctx, p, s))
 	}), nil
 }

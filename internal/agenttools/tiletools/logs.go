@@ -45,8 +45,9 @@ func (t *tools) logsTool() agenttools.Tool {
 			"or lines holding some text. For any deployment of this tile. Use it when the backend failed, misbehaves, or after a deploy; " +
 			"tile_status says whether it runs.",
 		Schema:  json.RawMessage(logsSchema),
+		Several: &agenttools.Words{Schema: withTile(logsSchema, tileOrFirst)},
 		Offered: withAPI,
-		Handle:  t.logs,
+		Handle:  t.several("tile_logs", t.logs, nil),
 	}
 }
 
