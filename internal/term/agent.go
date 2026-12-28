@@ -233,7 +233,7 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 	var fromPart bool // the entry is partition history (resumeHere)
 	if resume != "" {
 		var meta HistoryMeta
-		meta, fromPart, err = m.historyMetaFrom(HistoryOf(p), resume)
+		meta, fromPart, err = m.historyMetaFrom(a.history(p), resume)
 		if err != nil {
 			return SessionInfo{}, 404, fmt.Errorf("no such past session %q", resume)
 		}

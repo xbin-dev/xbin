@@ -29,6 +29,17 @@ func (a *AgentOpen) recorded(m *Manager, meta HistoryMeta) {
 	a.Tiles, a.gone = m.tilesThere(meta.Tiles)
 }
 
+// history is whose past sessions a may resume: p's — and of the session it
+// restarts also where that one is on several tiles and p is the terminal
+// that opened it, whose token reads no past one of those.
+func (a AgentOpen) history(p auth.Principal) HistoryScope {
+	h := HistoryOf(p)
+	if a.replaces != nil && !h.ViewAs && p.Agent == "" {
+		h.notSeveral = false
+	}
+	return h
+}
+
 // on is meta as a session on set would resume it: its tiles are the ones
 // whose homes and trust decide.
 func (meta HistoryMeta) on(set tileSet) HistoryMeta {

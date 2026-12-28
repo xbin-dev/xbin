@@ -151,10 +151,7 @@ PATCH  /term/sessions/<id>        creator or admin (on a partitioned tile
                                    xbind's, for a guided sign-in); 409 a
                                    session with purpose signin
 GET    /agent/providers?cwd=<tile>
-                                   authenticated. cwd is optional (&tiles=<p>
-                                   &tiles=<p> with it: for a session on several
-                                   tiles, what may run on each of them). the
-                                   coding agents this daemon
+                                   authenticated. cwd is optional. the coding agents this daemon
                                    runs: [{id,name,modes:[{id,name,explicit?}],
                                    defaultMode,login,signin?,device?,llm?,
                                    version?,hidden?}] — device (codex
@@ -197,6 +194,11 @@ GET    /agent/providers?cwd=<tile>
                                    the workspace's connector-only) and it
                                    can't. &all=1 keeps those rows, each
                                    with unavailable: the reason to show.
+                                   &tiles=<p>, repeated: the tiles beside
+                                   it (§Sessions on several tiles) — what
+                                   each of them allows, and unavailable
+                                   leads with the one that doesn't
+                                   ("apps/shop: …").
                                    Without cwd, or for a tile the
                                    caller can't read, the whole catalog
                                    (D74; explicit

@@ -388,6 +388,9 @@ func TestSeveralTilesArePersonsAlone(t *testing.T) {
 				t.Errorf("she without terminal level on %s: %s %s: %d %s", lost, rt[0], rt[1], code, body)
 			}
 		}
+		if code, _, body := w.call(carol, "GET", "/term/sessions/"+id+"/signin/device", ""); code != 403 {
+			t.Errorf("she without terminal level on %s signs its agent in: %d %s", lost, code, body)
+		}
 		if slices.Contains(ids(w.rows(carol, "/term/sessions")), id) {
 			t.Errorf("listed without terminal level on %s", lost)
 		}
