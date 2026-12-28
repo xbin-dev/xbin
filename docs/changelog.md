@@ -10,6 +10,15 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-28 (after v0.3.110)
+
+- **A tile whose `"agent"` is `off` takes no start from a person's workspace
+  agent either.** A plan's line on such a tile was refused, as documented; a
+  single request to start its coding agent was not, and reached the person's
+  approval. The consoles (`tiles/admin`, `tiles/organisations`,
+  `tiles/manager`) are such tiles
+  ([delegation.md](protocol/delegation.md#a-tiles-agent-level)).
+
 ## 2026-12-28
 
 - **Notifications on the phone** (D438, the app's part). An alert is put away on

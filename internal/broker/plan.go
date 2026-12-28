@@ -545,12 +545,11 @@ func (b *Broker) readOnlyNote(pv *delegation.ChangePreview) {
 // policy ceiling and the tile's orgs' agent rules must let the agent in
 // too, on the model its conversation is on.
 func (b *Broker) AgentLineAllows(holder, user, model, tile string) error {
-	c, ok := b.Reg.Component(tile)
-	if !ok {
+	if _, ok := b.Reg.Component(tile); !ok {
 		return nil // nothing there: the line's own check says so
 	}
-	if inForce, _ := b.agentLevel(c); inForce == registry.AgentOff {
-		return fmt.Errorf("%s doesn't let a person's agent use it (its agent level is \"off\")", tile)
+	if err := b.agentLevelOff(tile); err != nil {
+		return err
 	}
 	if msg := b.ceilingBlockMsg(holder, tile); msg != "" {
 		return fmt.Errorf("%s's agent can't change %s: %s", user, tile, msg)

@@ -121,6 +121,18 @@ func (b *Broker) saveLevelsLocked(lv *agentLevels) error {
 	return fsutil.WriteFileAtomic(b.agentLevelsPath(), raw, 0o600)
 }
 
+// agentLevelOff is why a person's agent has no business on tile when its
+// level is "off" — neither calls nor managing it (D238: a plan's line, its
+// coding agent started) — else nil; nil too where no tile is.
+func (b *Broker) agentLevelOff(tile string) error {
+	if c, ok := b.Reg.Component(tile); ok {
+		if inForce, _ := b.agentLevel(c); inForce == registry.AgentOff {
+			return fmt.Errorf("%s doesn't let a person's agent use it (its agent level is \"off\")", tile)
+		}
+	}
+	return nil
+}
+
 // agentLevel is the level in force for tile c, and the level its manifest
 // asks for when that is more ("" none): the file comment's rules. It
 // records a first statement and a lowering as it sees them.

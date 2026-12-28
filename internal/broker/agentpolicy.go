@@ -153,6 +153,9 @@ func (b *Broker) AgentSessionAllows(holder, user, tile, model, harness string) e
 	if err := sealedNone(tile, sealedNoAgent); err != nil {
 		return err
 	}
+	if err := b.agentLevelOff(tile); err != nil {
+		return err // starting its coding agent is managing the tile, which "off" refuses an agent too (D238)
+	}
 	if err := b.AgentCheck(tile, agentpolicy.Ask{WorkspaceAgent: true, Harness: harness, Model: b.ResolveModel(model)}).Err(); err != nil {
 		return err
 	}
