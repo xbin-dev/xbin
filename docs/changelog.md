@@ -12,6 +12,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-28
 
+- **An emoji picker.** The mobile screen editor's emoji is a button that opens
+  one: search by name or keyword, the recent ones first, the arrow keys and
+  Enter, **Remove emoji**; on a phone a sheet. It was a text field for the
+  system's own picker. For the shell and xbind's pages: `pickEmoji()` and the
+  `.emo` class of `/vendor/bx-emoji.js`, which draws an emoji in
+  `--bx-emoji-font` where that is set
+  ([frontend-kit.md](frontend-kit.md#the-emoji-picker-vendorbx-emojijs)).
 - **Highlighted words in the app** (D433). `text`, `markdown` and `message` take
   `highlights`: words, or in plain text a stretch, marked as with a highlighter,
   yellow or in a tone. Words are found as they are read, across bold, links and

@@ -889,6 +889,45 @@ without it answers 404 and the shell draws nothing), a lazy
 `import('/vendor/bx-agent-dock.js')` on the first open, and room for the
 dock beside its canvas.
 
+### The emoji picker: `/vendor/bx-emoji.js`
+
+What a person picks a screen's or a folder's emoji with, in the workspace's
+chrome. Not a tile API: it draws in the document that calls it, over a menu
+or a dialog that is open there.
+
+```js
+import { pickEmoji, emojiCss } from '/vendor/bx-emoji.js';
+
+const e = await pickEmoji({ anchor: button.getBoundingClientRect(), value: screen.icon, title: 'Emoji for Ops', sheet: narrow });
+if (e !== null) save(e); // '' is none
+```
+
+| `pickEmoji({…})` | |
+|---|---|
+| `anchor`, or `x` and `y` | a DOMRect the pop-up opens under, or a place in px; it stays inside the window |
+| `value` | the emoji there is: marked in the grid, with **Remove emoji** beside its name; `clear: false` leaves Remove out |
+| `title` | what the emoji is for: a sheet's head, and the pop-up's accessible name |
+| `sheet` | a phone's bottom sheet, as `<bx-menu sheet>`: every target 40 px or more |
+| → | the emoji; `''` when removed; `null` when dismissed (Escape, a press outside, a second call: one is open at a time) |
+
+The search has the focus at once and finds by name, by keyword and by the
+emoji itself; the arrows, Page Up and Down, Home and End walk the grid, Enter
+picks. The recent ones, two rows at most, are this browser's (`localStorage`,
+`xbin-emoji-recent`). The focus goes back where it was. An emoji it offers is
+one a screen may have ([protocol/workspace.md](/docs/protocol/workspace.md)
+§Mobile screens), in its base form: no skin tones, though one pasted into the
+search is taken as it is.
+
+`emojiCss` is the `.emo` class, a lit `css` to put among an element's styles:
+**whatever draws an emoji in the chrome wears it**, so that its font
+(`--bx-emoji-font`, else the system's) and its filter (`--bx-emoji-filter`,
+else none) are set in one place.
+
+The list is `/vendor/emoji-data.js` (Unicode's emoji and CLDR's English names
+and keywords, under the Unicode licence, `/vendor/LICENSE-unicode.txt`), read
+with its search, `/vendor/emoji-model.js`, by the first open and never with
+the page.
+
 ## Native preview modules
 
 `/vendor/xb/render.js` — `<xb-view>`, the reference renderer of the native
@@ -1171,7 +1210,8 @@ same:
 `rack` `reload` `stop` `storage` `team` `user` `view-as` `warn` `wrench`.
 
 A person's own emoji (a folder's icon, an agent class's) is their content,
-and is shown as they wrote it.
+and is shown as they wrote it; the workspace's chrome draws one in the class
+of [`/vendor/bx-emoji.js`](#the-emoji-picker-vendorbx-emojijs).
 
 ### A tile's icon
 

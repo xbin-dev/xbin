@@ -1955,8 +1955,9 @@ data and the writer's rules). Their editor is one element,
   and the link the app's "Edit on the web" opens. It loads nothing of the
   shell.
 
-What it draws: the bar — the screen's emoji (one emoji: anything else is
-refused, said in the bar) and name, the width (**Phone**, 390 pt, 4
+What it draws: the bar — the screen's emoji (a button that opens the emoji
+picker, [frontend-kit.md](/docs/frontend-kit.md); a save that is refused is
+said in the bar) and name, the width (**Phone**, 390 pt, 4
 columns; **iPad**, 820 pt, 8; remembered per browser), **Add tiles**,
 **Delete** (it asks first); an org screen's strip — who shared it and
 **Edit layout**, or the draft's **Discard** and **Save and update for

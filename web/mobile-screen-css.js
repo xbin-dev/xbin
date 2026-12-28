@@ -45,7 +45,6 @@ button.danger:hover:not(:disabled) { background: ${F.dangerBg}; }
 button.quiet.danger { border-color: transparent; }
 input:where(:not([type=checkbox])), select { box-sizing: border-box; min-height: ${F.ctl}; padding: 0 8px; min-width: 0;
   color: ${F.text}; background: ${F.panel}; border: 1px solid ${F.strong}; border-radius: ${F.r}; }
-input[aria-invalid=true] { border-color: ${F.danger}; }
 input[type=checkbox] { accent-color: ${F.accent}; margin: 0; }
 bx-icon { flex: none; }
 .mono { ${F.mono} }
@@ -62,9 +61,11 @@ ${controls}
 .bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; flex-wrap: wrap;
   background: ${F.panel}; border-bottom: 1px solid ${F.border}; }
 .ident { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 360px; }
-.ident .emoji { width: 40px; text-align: center; padding: 0 4px; }
+.ident .emoji { flex: none; width: 36px; padding: 0; color: ${F.muted}; }
+.ident .emoji .emo { font-size: 18px; }
+.ident .emoji:disabled { opacity: 1; border-color: transparent; background: none; }
 .ident .name { flex: 1 1 auto; min-width: 96px; ${F.title} }
-.ident .name[readonly], .ident .emoji[readonly] { border-color: transparent; background: none; }
+.ident .name[readonly] { border-color: transparent; background: none; }
 .kind { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; color: ${F.muted}; ${F.meta} border: 1px solid ${F.border}; border-radius: ${F.r}; white-space: nowrap; }
 .err-line { color: ${F.danger}; ${F.meta} }
 .seg { display: inline-flex; border: 1px solid ${F.strong}; border-radius: ${F.r}; }
@@ -225,6 +226,6 @@ ${controls}
   .cols { flex-direction: column; }
   .list { display: none; }
   .pick-row { display: flex; gap: 8px; align-items: center; padding: 8px; border-bottom: 1px solid ${F.border}; background: ${F.side}; }
-  .pick-row select { flex: 1 1 auto; }
+  .pick-row select { flex: 1 1 auto; font-family: var(--bx-sans, system-ui, sans-serif), var(--bx-emoji-font, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); } /* (its options are words with a person's emoji: no element for .emo) */
 }
 `;
