@@ -7,9 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"path"
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -44,37 +42,10 @@ import (
 // from its code when asked. A namespace beyond main has nothing to
 // provision on disk: its kv file is made by its first write and its volumes
 // on their first use (08-data §3.6, §3.7). A resource no longer declared is
-// kept: nothing here removes data.
+// kept: nothing here removes data. A checkpoint that is about to start gets
+// what it declares before main's record names it (PrepareStart).
 func (b *Broker) Provision() {
-	do := func(scope string, resources map[string]registry.Resource) {
-		sk, _ := scopeKeys(scope, util.MainDeployment) // main's keys: never an error
-		dir := filepath.Join(b.Reg.Root, filepath.FromSlash(sk.Plain))
-		for name, res := range resources {
-			if _, err := b.resKeys(resTarget{Scope: scope, Name: name}, util.MainDeployment); err != nil {
-				slog.Warn("provision: not provisioned", "err", err) // a refused name (NP-08-11)
-				continue
-			}
-			switch res.Type {
-			case "cron":
-				if err := os.MkdirAll(dir, 0o755); err != nil {
-					slog.Warn("provision", "err", err)
-				}
-			case "filesystem", "sqlite", "blob":
-				// Always encrypted: a per-resource gocryptfs mount stood up by
-				// MountEncrypted (below) when the vault is unsealed. No plaintext
-				// dir is ever created.
-			case "kv", "bus":
-				// kv lives in the shared bbolt db (values encrypted per bucket);
-				// bus is in-memory.
-			default:
-				slog.Warn("unknown resource type", "scope", scope, "name", name, "type", res.Type)
-			}
-			if b.uids != nil && scope != "" {
-				b.uids.chownScopeData(dir, scope)
-			}
-		}
-	}
-	do("", b.Reg.Workspace().Resources)
+	b.provisionMain("", b.Reg.Workspace().Resources)
 	for scope, sm := range b.Reg.Scopes() {
 		if b.inertSealedScope(scope) {
 			continue // a sealed tile no one has used yet: nothing of it at a rescan
@@ -86,7 +57,7 @@ func (b *Broker) Provision() {
 		if err != nil {
 			slog.Warn("provision: main's declarations", "scope", scope, "err", err)
 		}
-		do(scope, res)
+		b.provisionMain(scope, res)
 	}
 	b.MountEncrypted() // mount any (new) encrypted file resources when unsealed
 }
@@ -96,11 +67,12 @@ func (b *Broker) Provision() {
 // resolves to a direct file path when caller and resource share a scope.
 //
 // c may be a deployment view: its env is the deployment's (viewDeployment),
-// whose own-scope uses resolve in its own declared set, so a resource only
-// some deployments declare yields its variable only in those (D127n). Every
-// value is the same in every deployment that declares the resource: the
-// canonical path (main's mount) or the canonical id (D127j); DeploymentEnv
-// adds the remap that binds a deployment's own volume at that path.
+// whose own-scope uses resolve in what its own code declares (envTarget), so
+// a resource only some deployments declare yields its variable only in those
+// (D127n). Every value is the same in every deployment that declares the
+// resource: the canonical path (main's mount) or the canonical id (D127j);
+// DeploymentEnv adds the remap that binds a deployment's own volume at that
+// path.
 func (b *Broker) EnvFor(c *registry.Component) []string {
 	dep := b.viewDeployment(c)
 	var env []string
@@ -110,7 +82,7 @@ func (b *Broker) EnvFor(c *registry.Component) []string {
 			continue
 		}
 		if _, granted := b.grantedRole(c.Path, rt.String()); !granted {
-			if _, granted = b.ownUse(c.Path, rt); !granted {
+			if _, granted = b.ownUse(c.Path, c.CodeRoot, rt); !granted {
 				continue
 			}
 		}
@@ -585,7 +557,7 @@ func (b *Broker) busFilter(p auth.Principal, e events.Event) bool {
 	probe := e.Topic
 	for strings.HasPrefix(probe, "res:") {
 		if rt, ok := b.resScope(probe); ok {
-			set, _ := b.declaredIn(rt.Scope, ns)
+			set, _ := b.declaredTo(p.Component, p.CodeRoot, rt.Scope, ns)
 			if res, ok := set[rt.Name]; ok && res.Type == "bus" {
 				dep, own, err := b.resNamespace(p, rt.Scope)
 				return err == nil && dep == ns &&
@@ -638,7 +610,7 @@ func (b *Broker) reachRes(p auth.Principal, target string) (ra reach, found bool
 	if err != nil {
 		return reach{}, false, err
 	}
-	set, _ := b.declaredIn(rt.Scope, dep)
+	set, _ := b.declaredTo(p.Component, p.CodeRoot, rt.Scope, dep) // a backend's own scope: as its own code declares it
 	res, ok := set[rt.Name]
 	if !ok {
 		return reach{}, false, nil
@@ -654,7 +626,7 @@ func (b *Broker) reachRes(p auth.Principal, target string) (ra reach, found bool
 // is the addressed deployment's: gone (util.ErrNoDeployment) or refused.
 func (b *Broker) resNamespace(p auth.Principal, scope string) (dep string, own bool, err error) {
 	if scope != "" && p.Component != "" {
-		if c, ok := b.Reg.Component(p.Component); ok && c.Scope == scope {
+		if b.ownScope(p.Component, p.CodeRoot, scope) {
 			dep, err := b.addressed(p, p.Component)
 			return dep, true, err
 		}
@@ -697,8 +669,9 @@ func (b *Broker) resScope(target string) (resTarget, bool) {
 // allowAt authorizes p on a resource it reaches at want. A resource the
 // primary's code declares is authorized by allowRes, the tile's authority,
 // exactly as today; one only the reached namespace's own code declares (its
-// own scope, D127n) by the tile's same-scope use declaration (ownUse). Then
-// the read clamp: a deployment beyond its tile's primary never writes any
+// own scope, D127n) by the tile's same-scope use declaration (ownUse), and so
+// is one that only the calling backend's own code still uses. Then the read
+// clamp: a deployment beyond its tile's primary never writes any
 // data but its own (08-data §7) (D127a).
 func (b *Broker) allowAt(p auth.Principal, ra reach, want string) error {
 	if err := sealedOwn(p, ra.rt.Scope, sealedOwnRes); err != nil {
@@ -710,14 +683,14 @@ func (b *Broker) allowAt(p auth.Principal, ra reach, want string) error {
 	id := ra.rt.String()
 	switch _, res, ok := b.parseRes(id); {
 	case ok && res != nil:
-		if err := b.allowRes(p, id, want); err != nil {
+		if err := b.allowRes(p, id, want); err != nil && (p.CodeRoot == "" || !ra.own || !b.versionAllows(p, ra.rt, want)) {
 			return err
 		}
 	case p.IsAdmin():
 	case p.Component == "":
 		return fmt.Errorf("unauthenticated")
 	default:
-		if role, ok := b.ownUse(p.Component, ra.rt); !ok || !roleSatisfies(role, want, nil) {
+		if !b.versionAllows(p, ra.rt, want) {
 			return fmt.Errorf("%s needs role %q on %s — declare it in \"uses\" and approve with bx grant", p.Component, want, ra.rt)
 		}
 	}
@@ -754,25 +727,11 @@ func (b *Broker) readClamp(p auth.Principal, ra reach, want string) error {
 		p.Component, dep, ra.rt)
 }
 
-// ownUse is the role tile's own use declaration grants on rt when only the
-// reached namespace's own code declares rt, so grantedRole, which resolves
-// against the primary's code, can't see it: the same-scope auto-grant (ND5)
-// under the policy ceiling. Nothing for a resource the primary's code
-// declares, whose authority stays grantedRole's.
-func (b *Broker) ownUse(tile string, rt resTarget) (string, bool) {
-	c, ok := b.Reg.Component(tile)
-	if !ok || rt.Scope == "" || rt.Scope != c.Scope || !b.ceilingAllows(tile, rt.String()) {
-		return "", false
-	}
-	if _, res, ok := b.parseRes(rt.String()); ok && res != nil {
-		return "", false
-	}
-	for _, u := range c.Manifest.Uses {
-		if u.Target == rt.String() {
-			return u.Role, true
-		}
-	}
-	return "", false
+// versionAllows reports whether the version of its tile p runs as holds want
+// on rt.
+func (b *Broker) versionAllows(p auth.Principal, rt resTarget, want string) bool {
+	role, ok := b.versionRole(p.Component, p.CodeRoot, rt)
+	return ok && roleSatisfies(role, want, nil)
 }
 
 // viewDeployment is the deployment a view describes: its Deployment, or the
@@ -782,11 +741,12 @@ func (b *Broker) viewDeployment(c *registry.Component) string {
 }
 
 // envTarget resolves a uses target of c for deployment dep: its own scope in
-// dep's declared set, any other scope and the workspace level in the scope
-// primary's, which is the registry's (08-data §4.2).
+// what c's code declares (a checkpoint's view, declaredTo) or dep's, any
+// other scope and the workspace level in the scope primary's, which is the
+// registry's (08-data §4.2).
 func (b *Broker) envTarget(c *registry.Component, dep, target string) (resTarget, *registry.Resource, bool) {
 	if rt, ok := b.resScope(target); ok && rt.Scope != "" && rt.Scope == c.Scope {
-		set, _ := b.declaredIn(rt.Scope, dep)
+		set, _ := b.declaredTo(c.Path, c.CodeRoot, rt.Scope, dep)
 		r, ok := set[rt.Name]
 		return rt, &r, ok
 	}

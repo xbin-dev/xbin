@@ -157,10 +157,45 @@ Everything a pinned deployment serves and runs comes from its checkpoint:
   `chrome`. What the tile asks for stays the work tree's: `uses`,
   `interfaces` and `deps` — a new `uses` entry files a pending grant as it
   does today, and a pinned backend's `XBIN_RES_*` covers the work tree's and
-  its checkpoint's `uses`, still filtered by grants. `/api/xbin/components`
-  follows the same split: `runtime`, `hasIndex`, `native`, `chrome` and
-  `template` describe the primary's code; `roles`, `uses`, `deps` and
-  `manifestError` the work tree.
+  its checkpoint's `uses`, still filtered by grants. A resource of the tile's
+  own scope needs no grant, so the code that runs keeps what it uses there,
+  also after a save that drops the entry, and it waits for a sealed vault by
+  what it uses itself. One save does take it away: deleting `scope.json`. The
+  folder alone says whether the tile has a scope of its own, so the kv, blob,
+  bus and cron calls of the code that runs answer 404 at once, and it can't
+  restart until the file is back (the data stays). To ship code without
+  any resource, save `{"resources": {}}` and delete the file once that
+  checkpoint runs.
+  `/api/xbin/components` follows the same split: `runtime`, `hasIndex`,
+  `native`, `chrome` and `template` describe the primary's code; `roles`,
+  `uses`, `deps` and `manifestError` the work tree.
+- **Its resources, before it starts.** Whatever puts another checkpoint on a
+  pinned deployment (Reload now, a deploy, a promote, a roll back, an imported
+  tile's update), xbind first makes and mounts what that checkpoint's
+  `scope.json` declares, so code that opens a new database at its start finds
+  it. The rules are a save's: the resource is in `uses`, and one of another
+  scope still waits for its grant.
+  - While the new code starts, only its own backend sees the new resources.
+    For the running code, its pages and other tiles nothing changes until the
+    swap, also where a resource's type changed.
+  - If the new code fails to start, the running code goes on untouched. What
+    was made stays for the next checkpoint that declares it, with what the
+    failed code wrote there.
+  - If a resource can't be made, the new code isn't started and the deploy
+    fails with the reason: `component apps/crm is held: it uses the encrypted
+    resource res:apps/crm/db, and the vault is sealed`.
+  - A new type for an existing resource is refused where it would take the
+    data from the code that runs: a `blob` that becomes a `filesystem` or
+    `sqlite`, and in a tile that runs containers (`cap:containers`) a
+    `filesystem` that becomes another file type, or the reverse. Give the
+    resource a new name
+    ([resources.md](/docs/resources.md#changing-a-resources-type)).
+  - A cron job or bus subscription the new code registers at its start on a
+    resource only it declares counts once it runs: the answer says
+    `"dormant": true`, no list shows it before, and it is forgotten if the
+    start fails. On a resource the running code declares too it counts at
+    once, also if the new code then fails: register it after it listens where
+    that matters.
 - **A broken work tree doesn't take the tile down.** While the primary is
   pinned, the tile stays registered as long as its directory exists, even
   with no valid `xbin.json` or `index.html`; `bx ls`, `bx doctor` and

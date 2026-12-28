@@ -8815,6 +8815,40 @@ here: cut from the old end, never reword.
     a `u`: with the person deleted, the inbox's own question panicked. A browser pass that deletes a member found it (their agent's change set waited its grace on a timer, where nothing
     recovers, so xbind went down); the same line cut a deletion short and left a tile's waiting list unanswered for good. A search by types over every `v, ok := f()` with a pointer found
     no third. Not done: a `recover` around timers. Half of them hold a lock without a `defer`, and an xbind that hangs is worse than one that restarts.
+  - *A version is started with what its own code declares* (`deploystart.go`). A save gives the registry the new `scope.json`, makes its resources, then starts. A
+    pinned deployment had it the other way round: the record moves at the swap (D119e), so while B started every declaration was A's, and a B with one more database died of
+    `KeyError: XBIN_RES_…` at every try. The runner's `Prepare` makes what B declares (volumes mounted) before anything of A is touched, B's env is its view's, and
+    B's backend is told apart by its token (`Principal.CodeRoot`), so A, the pages and other tiles see A's set until the swap, a changed type too. Same names, same scope key, `uses`
+    needed, other scopes' grants asked for. Why not declare B's names for everybody while it starts: a name with another type can't be both, and a failed start would have to be taken back.
+    A record that moves before the start (what a pause does) would serve B's roles and pages with A's process.
+    An imported tile's first `scope.json` needs the registry to know the scope before it can hold a data key: `NextScopes`, an empty scope for the length of the start.
+    The same reading gave three more: 05-model §6 promises that a save can't strip a pinned deployment, and the union of `uses` was then filtered by the work tree's alone (`CodeUses`);
+    a roll back to a removed resource; a cron or bus only `dev` declares was looked up in the primary's set.
+    The review showed four ways a start that fails still hurt A, all mended:
+    - *a type that takes the volume* (a blob that becomes a directory, for good by the volume rule of 2026-11-27; a container store that becomes anything else, whose view is mounted
+      anew) is refused before anything mounts, with the advice to take a new name. It never started beside a running A before, so nobody loses a way. Rejected: undoing the record after a failed
+      start (B's backend may have written there, which is what the rule is about), and stopping A first (a start that fails would be an outage);
+    - *what B registers* on a cron or bus only it declares waits in memory for the end of its start (`startregs.go`): stored at the swap, forgotten otherwise. Rejected: a check at each tick of
+      whether the running code declares the job's resource. It silences jobs of today whose resource was removed long ago, and A's own job of the same name was overwritten all the same;
+    - *the hold and the seal* asked the work tree's `uses`: a backend wrote on with the vault sealed, or failed its start and stayed down. They ask the running code's too (`usedBy`).
+    Left: a job on a resource both declare counts at once, as after a failed save. Left for the owner: a save that deletes `scope.json` takes a paused version's resources at once, because whether a
+    directory is a scope is the work tree's word (08-data §6.6, `TestPinnedPrimarySurvivesMissingManifest`); an imported tile's version decides for itself since this point.
+  - *Each version has the tile's memory limit for itself* (`runner/leafroom.go`). Old and new share one cgroup leaf, and its `memory.max` was one version's: with more than half of it
+    in use, a save on a host without swap ended one of them or both (ran, on a real xbind: the held POST a 502, the new one "exited before it listened"). Now the leaf's cap is the sum over
+    the versions that live in it, written before one joins and after one is gone, in the two places every version passes, so no way of ending needs a case of its own. A sum and
+    not "twice": a lowered limit is the new version's alone, a raise is everyone's, and a third version that comes while two still answer (25 s, since `Serve` waits) has its room.
+    Three at most, or a tile could take many times its limit by saving itself. A VM's leaf keeps its two when alone.
+    The sum never leaves the runner: Runtime, `bx status`, the limits page, a kill's words and alert name the tile's own number. While it was one number for both, a new version too
+    large for the limit was killed at its start and the old one stayed; with room it would have taken over and died with the old one gone. So one that holds more than the limit before
+    it answers is refused while the old one serves, only where that is certain (its processes' private memory, no swap). It is told as a kill is, to the approvers, and a raise starts
+    it: without a kill there was no alert, and nothing that tried again. With nobody serving it is started: a refusal kept the tile down until the next save (the review; ran).
+    A version's place in the leaf's books is its own, not its socket's path: a person's partition that is stopped and asked for again counted from g1 once more while the old g1 still
+    ended, and kept twice its limit for good. Numbers now go on while xbind runs (`nextGen`), since the socket was shared as well: the old one's end removed it under the new one, and
+    55 of 64 calls at once got a 502 (ran, on a real xbind; older than this decision).
+    `pids.max` stays shared: nobody met it, and a fork bomb's ceiling is not to double by itself.
+    Rejected: a cgroup for each version under the leaf (exact, but every reader of a leaf's processes, the kill route and the sweep would change), ending the oldest version when a
+    third starts (its answers are lost on tiles with room to spare), lowering the cap by `memory.high` first (D306), judging a new version by the leaf's memory less the old one's
+    (page cache and shared pages belong to nobody: only `Pss_Anon` is a version's own).
   Rejected: ending a person's running sessions when their level sinks (docs/overview/09-terminals.md says they live on; a change of its own), a level check on every call of a page
   (each request, for the last 15 minutes), the workspace's 79 KB in Codex's and OpenCode's context by configuration (Codex cuts at 32 KB; a pointer costs a sentence), a `CLAUDE.md` written
   into people's tiles.

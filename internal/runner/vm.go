@@ -224,14 +224,14 @@ func (r *Runner) stopNonPrimaryGuests(tile string) func(short vm.Usage) bool {
 	}
 }
 
-// vmLeafBytes is a VM generation's cgroup cap. Generations of one
-// deployment share its leaf, and blue/green briefly runs two, so the cap
-// covers two VMs; each guest still can't use more than its own memory.
+// vmLeafBytes is what a VM generation takes of its cgroup leaf: its guest's
+// memory and the VMM's. Its leaf has room for two of them (sumRoom); each guest
+// still can't use more than its own memory.
 func (r *Runner) vmLeafBytes(sock string) (int64, bool) {
 	r.vms.mu.Lock()
 	defer r.vms.mu.Unlock()
 	res, ok := r.vms.res[sock]
-	return int64(2*res.leafMiB) << 20, ok
+	return int64(res.leafMiB) << 20, ok
 }
 
 // vmRelease gives a generation's reservation back when it exits.
@@ -310,10 +310,9 @@ func (r *Runner) restorePrevious(c *registry.Component, s *state, dep string, ol
 	var inst *instance
 	if err == nil {
 		s.mu.Lock()
-		s.gen++
-		gen := s.gen
+		gen := r.nextGen(s)
 		s.mu.Unlock()
-		if inst, err = r.spawnFor(g.view, dep, g.bin, gen); err != nil {
+		if inst, err = r.spawnFor(g.view, dep, g.bin, gen, nil); err != nil {
 			g.release()
 		}
 	}

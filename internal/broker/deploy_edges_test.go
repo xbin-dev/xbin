@@ -965,6 +965,7 @@ func TestEdgePolicyCallers(t *testing.T) {
 			"SandboxesFor":    "cap:sandboxes is the tile's (05-model §12); tilesbx refuses a non-main deployment's principal (keyOf) before it counts",
 			"capChanged":      "a cap: grant row changed: the tile's held state, for OnCapChange; no call",
 			"capSweep":        "the policy ceiling moved: the tile's held cap: rows, for OnCapChange; no call",
+			"versionRole":     "a resource of the tile's own scope, which is no edge: the start of the version that declares it (deploystart.go)",
 			"ResourceMount":   "main's tile sandboxes mount the tile's own scope in main's namespace, as EnvFor's env; a deployment's own set would go through resolveTarget (tile-sandbox-runtime.md §14)",
 		},
 		"httpBindingRole": {

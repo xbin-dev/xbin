@@ -67,10 +67,10 @@ func (b *Broker) ResourceMount(tile, res string) (SandboxMount, error) {
 	}, nil
 }
 
-// usesRes reports whether c's manifest declares res in its uses, matched
-// the way EnvFor matches (the parsed resource, not the spelling).
+// usesRes reports whether main of c uses res, matched the way EnvFor
+// matches (the parsed resource, not the spelling).
 func usesRes(b *Broker, c *registry.Component, res resTarget) bool {
-	for _, u := range c.Manifest.Uses {
+	for _, u := range b.usedBy(c, util.MainDeployment) {
 		if rt, r, ok := b.parseRes(u.Target); ok && r != nil && rt == res {
 			return true
 		}

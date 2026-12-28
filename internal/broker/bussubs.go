@@ -404,7 +404,7 @@ type busNS struct {
 // "" is the resource's primary namespace, what an unqualified publish is.
 func (b *Broker) busNamespace(resource, ns string) busNS {
 	n := busNS{b: b, primary: util.MainDeployment}
-	if rt, _, ok := b.parseRes(resource); ok && rt.Scope != "" {
+	if rt, ok := b.resScope(resource); ok && rt.Scope != "" { // a deployment's own bus the primary doesn't declare, too
 		n.scope, n.primary = rt.Scope, b.primaryOf(rt.Scope)
 	}
 	n.ns = cmp.Or(ns, n.primary)
@@ -597,18 +597,18 @@ func (b *Broker) apiBusSubsPut(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusNotFound, "no such component "+s.Component, docs)
 		return
 	}
-	rt, res, ok := b.parseRes(s.Resource)
-	if !ok || res == nil || res.Type != "bus" {
-		server.WriteError(w, http.StatusNotFound, "no such bus resource (declare one in scope.json)", docs)
-		return
-	}
-	s.Resource = rt.String()
 	// the deployment it subscribes for: a tile's own, else ?deployment= or main
 	dep, code, err := b.regDeployment(r, p, s.Component)
 	if err != nil {
 		server.WriteError(w, code, err.Error(), docs)
 		return
 	}
+	rt, res, ok := b.regRes(p, s.Component, dep, s.Resource)
+	if !ok || res == nil || res.Type != "bus" {
+		server.WriteError(w, http.StatusNotFound, "no such bus resource (declare one in scope.json)", docs)
+		return
+	}
+	s.Resource = rt.String()
 	switch {
 	case isPart:
 		b.putPartSub(w, r, t, s) // a person's partition's own file (partitionregs.go)
@@ -619,7 +619,8 @@ func (b *Broker) apiBusSubsPut(w http.ResponseWriter, r *http.Request) {
 	}
 	// the SUBSCRIBER must be able to read the bus — an admin registering for
 	// a component doesn't lend it their access
-	if err := b.allowRes(auth.Principal{Component: s.Component}, s.Resource, "reader"); err != nil {
+	err = b.allowRes(auth.Principal{Component: s.Component}, s.Resource, "reader")
+	if err := b.regAllowed(p, s.Component, dep, rt, "reader", err); err != nil {
 		server.WriteError(w, http.StatusForbidden, err.Error(), "/docs/auth.md")
 		return
 	}
@@ -630,12 +631,18 @@ func (b *Broker) apiBusSubsPut(w http.ResponseWriter, r *http.Request) {
 	if s.Role == "" {
 		s.Role = "writer"
 	}
-	if err := b.bus.put(s); err != nil {
-		server.WriteError(w, http.StatusConflict, err.Error(), docs)
+	waits, err := b.register(p, s.Component, dep, rt, "bus", s.Name, func() error {
+		if err := b.bus.put(s); err != nil {
+			return statusErr{http.StatusConflict, err.Error()}
+		}
+		b.bus.persist()
+		return nil
+	})
+	if err != nil {
+		writeRegErr(w, err)
 		return
 	}
-	b.bus.persist()
-	writeRegOK(w, r, !b.firing(s.Component, dep))
+	writeRegOK(w, r, waits || !b.firing(s.Component, dep))
 }
 
 func (b *Broker) apiBusSubsDelete(w http.ResponseWriter, r *http.Request) {
@@ -659,6 +666,10 @@ func (b *Broker) apiBusSubsDelete(w http.ResponseWriter, r *http.Request) {
 	dep, code, err := b.regDeployment(r, p, comp)
 	if err != nil {
 		server.WriteError(w, code, err.Error(), "/docs/resources.md")
+		return
+	}
+	if b.starting.forget(p, comp, dep, "bus", r.PathValue("name")) {
+		writeRegOK(w, r, false)
 		return
 	}
 	if dep != util.MainDeployment {

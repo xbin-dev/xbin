@@ -194,8 +194,15 @@ func (b *Broker) holdReasonIn(tile, dep, pkey string, who *nsPartition) string {
 	if !ok {
 		return ""
 	}
+	return b.holdReasonOf(c, dep, pkey, who)
+}
+
+// holdReasonOf is holdReasonIn for component c, the registry's own or the
+// view of a checkpoint that is about to start (PrepareStart), whose own code
+// says what it uses and declares.
+func (b *Broker) holdReasonOf(c *registry.Component, dep, pkey string, who *nsPartition) string {
 	dep = cmp.Or(dep, util.MainDeployment)
-	if pkey == "" && b.nsHeld(tile, c.Scope, dep) || pkey != "" && c.Scope != "" &&
+	if pkey == "" && b.nsHeld(c.Path, c.Scope, dep) || pkey != "" && c.Scope != "" &&
 		(b.nsStartBlockedID(partNS(c.Scope, dep, pkey)) != nil || b.nsStartBlocked(c.Scope, dep) != nil) {
 		// a data act holds dep's own namespace, or left it partial: nothing
 		// mounts. A person's partition also waits for one on the namespace
@@ -203,7 +210,7 @@ func (b *Broker) holdReasonIn(tile, dep, pkey string, who *nsPartition) string {
 		return "is held: a data operation on its deployment's data namespace is under way or didn't finish"
 	}
 	sealedVault := b.barrier != nil && b.barrier.Initialized() && b.barrier.Sealed()
-	for _, u := range c.Manifest.Uses {
+	for _, u := range b.usedBy(c, dep) {
 		rt, res, ok := b.envTarget(c, dep, u.Target)
 		if !ok {
 			continue
@@ -262,16 +269,7 @@ func (b *Broker) MountEncrypted() {
 	if !b.encryptionReady() {
 		return
 	}
-	b.forEachFileRes(func(scope, name, rtype string) {
-		k, err := b.resKeys(resTarget{Scope: scope, Name: name}, util.MainDeployment)
-		if err != nil {
-			slog.Error("resource encryption: not mounted", "err", err) // a refused name (NP-08-11)
-			return
-		}
-		if _, err := b.mountVolume(k, scope, rtype); err != nil {
-			slog.Error("resource encryption: mount failed", "res", k.FSLabel, "err", err)
-		}
-	})
+	b.forEachFileRes(func(scope, name, rtype string) { b.mountMain(resTarget{Scope: scope, Name: name}, rtype) })
 	for _, m := range b.resenc.Mounts() {
 		scope, dep, ok := nsVolume(m.ScopeKey)
 		if !ok {
@@ -333,7 +331,7 @@ func (b *Broker) SealResources() error {
 // componentUsesFileRes reports whether deployment dep of c addresses a
 // file-backed resource.
 func (b *Broker) componentUsesFileRes(c *registry.Component, dep string) bool {
-	for _, u := range c.Manifest.Uses {
+	for _, u := range b.usedBy(c, dep) {
 		if _, res, ok := b.envTarget(c, dep, u.Target); ok && fileBackedType(res.Type) {
 			return true
 		}
@@ -466,6 +464,13 @@ func (b *Broker) declaredIn(scope, dep string) (map[string]registry.Resource, er
 // maxNSResources are declared, in name order; the error names what was
 // skipped, or why nothing is declared. The map is never to be written.
 func (b *Broker) declaredFrom(scope string, sm *registry.ScopeManifest, dep string) (map[string]registry.Resource, error) {
+	return b.declaredAs(scope, sm, dep, "")
+}
+
+// declaredAs is declaredFrom with the root tile's code named: the checkpoint
+// materialized at codeRoot, whatever dep's record says it runs; "" is what
+// the record says.
+func (b *Broker) declaredAs(scope string, sm *registry.ScopeManifest, dep, codeRoot string) (map[string]registry.Resource, error) {
 	if sm == nil {
 		return nil, nil
 	}
@@ -479,7 +484,12 @@ func (b *Broker) declaredFrom(scope string, sm *registry.ScopeManifest, dep stri
 	}
 	dep = cmp.Or(dep, util.MainDeployment)
 	res := sm.Resources
-	if root, isTile := b.Reg.Component(scope); isTile && dep != b.primaryOf(scope) && b.hasDeployment(scope, dep) {
+	if codeRoot != "" {
+		var err error
+		if res, err = checkpointDeclares(codeRoot); err != nil {
+			return nil, err
+		}
+	} else if root, isTile := b.Reg.Component(scope); isTile && dep != b.primaryOf(scope) && b.hasDeployment(scope, dep) {
 		var err error
 		if res, err = b.deploymentDeclares(root, dep); err != nil {
 			return nil, err
@@ -549,7 +559,8 @@ type declaredFile struct {
 	size int64
 	mod  time.Time
 	res  map[string]registry.Resource
-	err  error // the names it refused
+	uses []registry.Use // a checkpoint's: what its xbin.json uses
+	err  error          // the names it refused
 }
 
 // declaredFilesMax bounds the cache; a full one starts afresh.
@@ -575,20 +586,26 @@ func cacheDeclares(key string, f declaredFile) {
 // declares: none when it has no scope.json; an error, and nothing, when its
 // files can't be read or checked. A failed read isn't cached.
 func checkpointDeclares(root string) (map[string]registry.Resource, error) {
+	f, err := checkpointDeclared(root)
+	return f.res, err
+}
+
+// checkpointDeclared is checkpointDeclares with what its xbin.json uses.
+func checkpointDeclared(root string) (declaredFile, error) {
 	key := "checkpoint\x00" + root
 	if f, ok := cachedDeclares(key, 0, time.Time{}); ok {
-		return f.res, nil
+		return f, nil
 	}
 	pc, err := registry.ReadCheckpoint(root)
 	if err != nil {
-		return nil, err
+		return declaredFile{}, err
 	}
-	var f declaredFile
+	f := declaredFile{uses: pc.Manifest.Uses}
 	if pc.Scope != nil {
 		f.res = pc.Scope.Resources
 	}
 	cacheDeclares(key, f)
-	return f.res, nil
+	return f, nil
 }
 
 // workTreeDeclares is the resources the scope.json in the work tree of the

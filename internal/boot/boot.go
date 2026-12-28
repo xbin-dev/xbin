@@ -416,7 +416,7 @@ func (st *State) stepRegistry() error {
 	// (broker.New), so a pinned primary's code is what the registry composes.
 	dp := &deployments.Plane{Root: st.WS, Reg: reg, Hub: st.Hub, Run: st.Run,
 		OwnerRef: st.Users.Owner, OptInClosed: st.Cfg.tileDeploysClosed()}
-	reg.PinnedPrimary = dp.PinnedPrimary
+	reg.PinnedPrimary, reg.NextScopes = dp.PinnedPrimary, dp.NextScopes
 	if err := dp.Boot(); err != nil {
 		return fmt.Errorf("deployments: %w", err)
 	}
@@ -747,8 +747,8 @@ func (st *State) stepProxy() error {
 	dp := st.Deployments
 	dp.TileEnv = brk.EnvFor
 	run.DeploymentHooks = runner.DeploymentHooks{CodeFor: dp.CodeFor, SettledCodeFor: dp.SettledCodeFor, Primary: dp.Primary,
-		View: dp.View, Materialize: dp.Materialize, EnvFor: brk.DeploymentEnv, LimitsFor: dp.LimitsFor,
-		Retained: dp.RetainedTrees}
+		View: dp.View, Materialize: dp.Materialize, EnvFor: brk.DeploymentEnv, Prepare: brk.PrepareStart,
+		LimitsFor: dp.LimitsFor, Retained: dp.RetainedTrees}
 	run.AlwaysOnSwitched = dp.AlwaysOnSwitched // a non-primary deployment's alwaysOn switch (07-runtime §11)
 	// Approving a net:*/res:*/gpu:* grant restarts the caller so the new egress
 	// policy / resource env / GPU devices (all captured at spawn) take effect now:

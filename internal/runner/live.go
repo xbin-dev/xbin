@@ -30,6 +30,29 @@ type liveSet struct {
 	stopping bool
 	spawning sync.WaitGroup // spawns under way: Add only under mu while !stopping
 	insts    map[*instance]struct{}
+	numbers  map[string]int // the last generation number each instance's state was given (nextGen)
+}
+
+// nextGen numbers the next generation of s; callers hold s.mu. The count is
+// not s's alone: a person's partition that was stopped, or a deployment that
+// was removed, has a new state when it is asked for again, while a generation
+// of the one before may still end. A number names a generation's socket, its
+// row in Runtime and its VM's reservation, and the older one's end takes away
+// what it finds under that name.
+func (r *Runner) nextGen(s *state) int {
+	k := stateKey(s.comp, s.dep)
+	if s.pt != nil {
+		k = partStateKey(s.comp, s.dep, s.pt.pkey)
+	}
+	l := &r.live
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.numbers == nil {
+		l.numbers = map[string]int{}
+	}
+	s.gen = max(s.gen, l.numbers[k]) + 1
+	l.numbers[k] = s.gen
+	return s.gen
 }
 
 // beginSpawn admits one spawn, or reports that xbind is shutting down. A

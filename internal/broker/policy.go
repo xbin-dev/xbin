@@ -55,7 +55,7 @@ func (b *Broker) ceilingBlockWith(c users.Ceiling, from, target string) string {
 	// governs a tile's EXTERNAL reach — it must never sever an app from its
 	// own resources (res:<scope>/db) or intra-app calls.
 	callBlock := func(display, t string) string {
-		if caller, ok := b.Reg.Component(from); ok && b.sameScope(caller, t) {
+		if caller, ok := b.Reg.Component(from); ok && (b.sameScope(caller, t) || b.inOwnScope(caller, t)) {
 			return ""
 		}
 		if row, ok := c.MayCallBlocker(t); ok {
@@ -85,6 +85,14 @@ func (b *Broker) ceilingBlockWith(c users.Ceiling, from, target string) string {
 	default: // component paths and res:… targets
 		return callBlock(target, target)
 	}
+}
+
+// inOwnScope reports whether res: target t names something in caller's own
+// scope, declared by the code that runs or not: a version that is about to
+// start declares more (deploystart.go).
+func (b *Broker) inOwnScope(caller *registry.Component, t string) bool {
+	rt, ok := b.resScope(t)
+	return ok && rt.Scope != "" && (rt.Scope == caller.Scope || rt.Scope == caller.Path)
 }
 
 // ceilingAllows is the boolean form used on the evaluation hot paths.

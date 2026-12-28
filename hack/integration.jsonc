@@ -95,7 +95,9 @@
     // delegated limits suite. Skip without .rootfs/userns or Chromium
     { "name": "preview", "pkg": "./internal/preview/", "overhead": 3 },
     { "name": "preview-e2e", "pkg": "./test/preview/", "overhead": 25, "inputs": ["./cmd/xbind", "./cmd/bx", "./cmd/xbin-vmagent", "./hack/fakeacp", "./hack/fakeopenai", "./hack/fakeiroh", "examples/", "builtin-tiles/", "builtin-templates/", "workspace-template/", "sdk/", "web/", "docs/", "test/"] },
-    { "name": "runner", "pkg": "./internal/runner/", "overhead": 4, "inputs": ["./cmd/bx", "./cmd/xbin-vmagent", "sdk/"] },
+    // the runner over real sandboxes and processes; in a delegated scope for
+    // the room a leaf has while two versions live (TestLeafRoomOnCgroupfs)
+    { "name": "runner", "pkg": "./internal/runner/", "delegated": true, "overhead": 4, "inputs": ["./cmd/bx", "./cmd/xbin-vmagent", "sdk/"] },
     { "name": "sandbox", "pkg": "./internal/sandbox/", "overhead": 3 },
     { "name": "agentcore", "pkg": "./internal/sandbox/agentcore/", "overhead": 3, "inputs": ["./cmd/bx"] },
     { "name": "relay", "pkg": "./internal/sandbox/relay/", "overhead": 3 },

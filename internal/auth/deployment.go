@@ -54,11 +54,12 @@ type instanceID struct {
 	deployment string
 	partition  util.Partition // a user partition's generation (partition.go); "" otherwise, global's included
 	uid        string         // that partition's person's uid
+	codeRoot   string         // the checkpoint tree it runs (InstanceRuns); "" the work tree
 }
 
 // principal is the backend principal an instance token authenticates as.
 func (id instanceID) principal() Principal {
-	return Principal{Component: id.component, Via: "instance", Deployment: id.deployment, Partition: id.partition}
+	return Principal{Component: id.component, Via: "instance", Deployment: id.deployment, Partition: id.partition, CodeRoot: id.codeRoot}
 }
 
 // RegisterInstance registers a backend generation of the tile's main
@@ -84,6 +85,19 @@ func (a *Auth) RegisterInstanceDeployment(token, component, deployment string) {
 	a.mu.Lock()
 	a.instances[token] = instanceID{component: component, deployment: dep}
 	a.mu.Unlock()
+}
+
+// InstanceRuns says that the generation token was registered for runs the
+// checkpoint materialized at root (Principal.CodeRoot). The runner calls it
+// right after it registers the token, before the backend can use it. A token
+// nobody registered stays unknown.
+func (a *Auth) InstanceRuns(token, root string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if id, ok := a.instances[token]; ok {
+		id.codeRoot = root
+		a.instances[token] = id
+	}
 }
 
 func (a *Auth) lookupInstance(token string) (instanceID, bool) {

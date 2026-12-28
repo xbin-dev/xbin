@@ -127,7 +127,13 @@ func (r *Runner) partSpawned(s *state, v *registry.Component, inst *instance, er
 // uid, under the state's lock and only while the state isn't stopped, and
 // kept where a stop finds it (a spawn partBegin didn't open registers
 // nothing: its generation can't authenticate).
+//
+// A generation of a checkpoint is registered with the checkpoint's tree, by
+// which the broker answers what it may use (auth.Principal.CodeRoot).
 func (r *Runner) registerGen(token string, c *registry.Component, dep string) {
+	if c.CodeRoot != "" {
+		defer r.Auth.InstanceRuns(token, c.CodeRoot)
+	}
 	if c.Partition == "" {
 		r.registerInstance(token, c.Path, dep)
 		return

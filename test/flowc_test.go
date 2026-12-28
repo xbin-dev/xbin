@@ -602,10 +602,14 @@ func TestPrimaryFirstUnderPressure(t *testing.T) {
 		if mainLeaf == devLeaf {
 			t.Fatalf("main and dev share the leaf %s", mainLeaf)
 		}
+		// a version from before the limit may still live in dev's leaf, which
+		// has room for both until it is gone (D440)
+		waitFor(func() bool { return pfRead(t, devLeaf, "memory.max") == strconv.Itoa(64<<20) }, 40*time.Second)
 		if got := pfRead(t, devLeaf, "memory.max"); got != strconv.Itoa(64<<20) {
 			t.Errorf("dev's memory.max: %s, want 64 MiB", got)
 		}
 		mainMax := strconv.FormatInt(lim["main"].MemMiB<<20, 10)
+		waitFor(func() bool { return pfRead(t, mainLeaf, "memory.max") == mainMax }, 40*time.Second)
 		if got := pfRead(t, mainLeaf, "memory.max"); got != mainMax {
 			t.Errorf("main's memory.max: %s, want the tile's %s", got, mainMax)
 		}

@@ -371,6 +371,16 @@ func TestInstanceTokenCarriesDeployment(t *testing.T) {
 			}
 		}
 
+		// A generation of a checkpoint carries its tree, for as long as its
+		// token is one.
+		a.InstanceRuns("tok-dev-g2", "/ws/.xbin/deploy/k/t2")
+		a.InstanceRuns("tok-nobody", "/ws/.xbin/deploy/k/t2")
+		for tok, root := range map[string]string{"tok-dev-g2": "/ws/.xbin/deploy/k/t2", "tok-dev-g1": "", "tok-main": "", "tok-nobody": ""} {
+			if p, _ := dlResolve(a, dlBearer(tok)); p.CodeRoot != root || tok == "tok-nobody" && p.Via == "instance" {
+				t.Errorf("noAuth=%v %s: runs %q (%+v), want %q", noAuth, tok, p.CodeRoot, p, root)
+			}
+		}
+
 		// Revoking one generation leaves the other deployment's and the
 		// other generation's tokens as they were.
 		a.RevokeInstance("tok-dev-g1")

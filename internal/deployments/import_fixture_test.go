@@ -47,7 +47,7 @@ func newImportFx(t *testing.T, isolated bool) *opsFx {
 func (f *opsFx) bootReal() *Plane {
 	f.t.Helper()
 	p := &Plane{Root: f.root, Reg: f.reg, Hub: f.hub, Run: f.run, isolated: func() bool { return f.iso }}
-	f.reg.PinnedPrimary = p.PinnedPrimary
+	f.reg.PinnedPrimary, f.reg.NextScopes = p.PinnedPrimary, p.NextScopes
 	f.evs = tapeOf(f.hub)
 	if err := p.Boot(); err != nil {
 		f.t.Fatalf("Boot: %v", err)

@@ -91,9 +91,9 @@ func (st *State) stepLimitAlerts() error {
 // §5, §6): the runtime's answers to the store (limitsources.go), and the
 // store's decisions to the runtime — a tile's raised backend memory is its
 // deployments' ceiling (and each person's partition's), a VM grant its
-// guest's, an OOM kill at an exit a hit. The tile sandboxes' grants and
-// hits are in their Deps (stepTileSandboxes: sandboxGrants). After the
-// cgroup, VM and tile-sandbox steps, whose runtimes it reads; before the
+// guest's, an OOM kill at an exit a hit, and so a new version refused for its
+// size. The tile sandboxes' grants and hits are in their Deps
+// (stepTileSandboxes: sandboxGrants). After the cgroup, VM and tile-sandbox steps, whose runtimes it reads; before the
 // server serves the store's routes.
 func (st *State) stepTileLimits() error {
 	brk, dp, run := st.Broker, st.Deployments, st.Run
@@ -114,7 +114,7 @@ func (st *State) stepTileLimits() error {
 	}
 	run.LimitHooks = runner.LimitHooks{
 		OnOOM: func(e runner.OOMEvent) {
-			brk.RecordLimitHit(e.Tile, limits.MemMiB, st.oomHit(e.Tile, e.Deployment, e.Partition, e.Kills, e.LimitMiB, ""))
+			brk.RecordLimitHit(e.Tile, limits.MemMiB, st.memHit(e))
 		},
 		VMGrant: func(tile string) (int, int) {
 			return int(brk.LimitGrant(tile, limits.VMMemMiB)), int(brk.LimitGrant(tile, limits.VMVCPUs))
@@ -141,6 +141,17 @@ func (st *State) oomHit(tile, dep string, partition bool, kills, limitMiB int64,
 	}
 	now := time.Now()
 	return limits.Hit{At: now, Since: now, Count: 1, Value: limitMiB, Detail: detail, Deployment: dep, Partition: partition}
+}
+
+// memHit is the hit of a generation that met its tile's memory limit: a kill's
+// (oomHit), or a new version's that was stopped for its size.
+func (st *State) memHit(e runner.OOMEvent) limits.Hit {
+	h := st.oomHit(e.Tile, e.Deployment, e.Partition, e.Kills, e.LimitMiB, "")
+	if e.HeldMiB > 0 {
+		h.Detail = fmt.Sprintf("a new version needs %s and may have %s; it was stopped, the old one goes on",
+			limits.Format(limits.MemMiB, e.HeldMiB), limits.Format(limits.MemMiB, h.Value))
+	}
+	return h
 }
 
 // sandboxGrants are the tile-sandbox runtime's half of the tile-limits
