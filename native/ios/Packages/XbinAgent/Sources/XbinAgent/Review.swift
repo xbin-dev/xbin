@@ -340,9 +340,9 @@ public actor ReviewLoader {
     private var cache: [String: FileReview] = [:]
     private var order: [String] = []
     private var inflight: [String: Task<FileReview, Never>] = [:]
-    /// A change set's inline patch split per file (the latest few sets): a
-    /// path may be in it more than once, of several tiles.
-    private var parts: [String: [String: [(text: Substring, last: Bool)]]] = [:]
+    /// A change set's inline patch split per file (the latest few sets); of
+    /// a session on several tiles, each file is in it under its tile's path.
+    private var parts: [String: [String: (text: Substring, last: Bool)]] = [:]
     private var partsOrder: [String] = []
     /// The route's requests, in order (the tests read them).
     public private(set) var loads: [String] = []
@@ -387,7 +387,7 @@ public actor ReviewLoader {
             guard let d = diffs.first(where: { $0.path == file.named ?? file.path }) else { return .unavailable("No diff for this file", origin: .content) }
             return FileReview.content(d)
         case .snapshot(let key, let patch, let truncated):
-            let part = inlinePart("\(session ?? "")|\(set.id)", patch: patch, file: file, of: set.files)
+            let part = inlinePart("\(session ?? "")|\(set.id)", patch: patch, path: file.id, tiles: set.tiles)
             if let part, !(truncated && part.last) { return FileReview.parse(part.text, origin: .inline) }
             if live, let session, let key {
                 loads.append("\(key.query.0)=\(key.query.1)&path=\(file.path)" + (file.tile.isEmpty ? "" : "&tile=\(file.tile)"))
@@ -400,20 +400,20 @@ public actor ReviewLoader {
         }
     }
 
-    private func inlinePart(_ k: String, patch: String, file: ReviewFile, of files: [ReviewFile]) -> (text: Substring, last: Bool)? {
+    /// A file's part of the patch; `last`: where a cut patch may have ended
+    /// — the patch's last, and each tile's (their patches are cut one by one).
+    private func inlinePart(_ k: String, patch: String, path: String, tiles: Set<String>) -> (text: Substring, last: Bool)? {
         if parts[k] == nil {
             let split = PatchParts.split(patch)
-            var m: [String: [(text: Substring, last: Bool)]] = [:]
-            for (i, p) in split.enumerated() { m[p.path, default: []].append((p.text, i == split.count - 1)) }
+            var m: [String: (text: Substring, last: Bool)] = [:]
+            let of = { (p: String) in tiles.filter { p.hasPrefix($0 + "/") }.max { $0.count < $1.count } ?? "" }
+            for (i, p) in split.enumerated() where m[p.path] == nil {
+                m[p.path] = (p.text, i == split.count - 1 || of(p.path) != of(split[i + 1].path))
+            }
             parts[k] = m
             partsOrder.append(k)
             while partsOrder.count > 8 { parts[partsOrder.removeFirst()] = nil }
         }
-        let here = parts[k]?[file.path] ?? []
-        guard !file.tile.isEmpty else { return here.first }
-        // the same path in two of its tiles: the parts come as the files do — where one is missing, none is known to be this one's
-        let same = files.filter { $0.path == file.path }
-        guard here.count == same.count, let i = same.firstIndex(where: { $0.tile == file.tile }) else { return nil }
-        return here[i]
+        return parts[k]?[path]
     }
 }

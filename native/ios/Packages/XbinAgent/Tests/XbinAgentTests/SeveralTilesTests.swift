@@ -105,25 +105,29 @@ import Testing
     static func change(_ tile: String, _ path: String, _ add: Int, _ del: Int) -> FileChange {
         FileChange(json: ["tile": .string(tile), "path": .string(path), "status": "modified", "add": .number(Double(add)), "del": .number(Double(del))])!
     }
-    static func part(_ line: String) -> String { "diff --git a/main.go b/main.go\n--- a/main.go\n+++ b/main.go\n@@ -1 +1 @@\n-x\n+\(line)\n" }
+    static func part(_ line: String, _ tile: String) -> String { "diff --git a/\(tile)/main.go b/\(tile)/main.go\n--- a/\(tile)/main.go\n+++ b/\(tile)/main.go\n@@ -1 +1 @@\n-x\n+\(line)\n" }
 
     /// Two of its tiles have a main.go: each row's diff is its own tile's.
     @Test func theSameFileInTwoTiles() async throws {
-        let route = Self.part("from the route")
+        let route = Self.part("from the route", "apps/shop")
         let t = FakeTransport { _ in ok(route) }
         let changes = [Self.change("apps/orders", "main.go", 1, 1), Self.change("apps/shop", "main.go", 1, 1)]
-        let whole = ChangeSet(id: "c1", files: FilesChanged(changes: changes, patch: FilesPatch(format: "git_patch", text: Self.part("orders") + Self.part("shop"), truncated: false), turn: 2))
+        let whole = ChangeSet(id: "c1", files: FilesChanged(changes: changes, patch: FilesPatch(format: "git_patch", text: Self.part("orders", "apps/orders") + Self.part("shop", "apps/shop"), truncated: false), turn: 2))
         #expect(Set(whole.files.map(\.id)) == ["apps/orders/main.go", "apps/shop/main.go"])
         let loader = ReviewLoader(client: AgentClient(transport: t))
         let a = await loader.review(whole, file: whole.files[0], session: "s", live: true), b = await loader.review(whole, file: whole.files[1], session: "s", live: true)
         #expect(a.lines.last?.text == "orders" && b.lines.last?.text == "shop")
         #expect(await loader.loads == [])
-        // one part is missing: it isn't known whose the other is
-        let cut = ChangeSet(id: "c2", files: FilesChanged(changes: changes, patch: FilesPatch(format: "git_patch", text: Self.part("one of them"), truncated: true), turn: 2))
+        // the patch was cut before this one: the route, by the tile and its own path
+        let cut = ChangeSet(id: "c2", files: FilesChanged(changes: changes, patch: FilesPatch(format: "git_patch", text: Self.part("one of them", "apps/orders"), truncated: true), turn: 2))
         let r = await loader.review(cut, file: cut.files[1], session: "s", live: true)
         #expect(r.lines.last?.text == "from the route")
         #expect(t.requests.last?.target == "/api/xbin/term/sessions/s/diff?turn=2&path=main.go&tile=apps/shop")
-        let gone = await loader.review(cut, file: cut.files[0], session: "s", live: false)
+        // each tile's patch is cut by itself: the last file of the first one may be, though the second one's follows
+        let first = ChangeSet(id: "c3", files: FilesChanged(changes: changes, patch: FilesPatch(format: "git_patch", text: Self.part("orders", "apps/orders") + Self.part("shop", "apps/shop"), truncated: true), turn: 2))
+        #expect(await loader.review(first, file: first.files[0], session: "s", live: true).lines.last?.text == "from the route")
+        #expect(await loader.review(first, file: first.files[0], session: "s3", live: false).cut)
+        let gone = await loader.review(cut, file: cut.files[1], session: "s2", live: false)
         #expect(gone.note == ReviewLoader.notKept)
     }
 

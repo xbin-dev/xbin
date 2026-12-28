@@ -146,7 +146,10 @@ struct SessionTilesSheet: View {
         .accessibilityIdentifier("session-tile:\(tile)")
     }
 
-    static func lines(_ l: TileTally.Lines?) -> String { l.map { $0.isEmpty ? "" : "\($0.added) lines added, \($0.removed) removed" } ?? "" }
+    static func lines(_ l: TileTally.Lines?) -> String {
+        guard let l, !l.isEmpty else { return "" }
+        return "\(l.added) \(l.added == 1 ? "line" : "lines") added, \(l.removed) removed"
+    }
 
     private func tone(_ s: TileStanding) -> Color {
         switch s {
