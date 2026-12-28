@@ -110,17 +110,17 @@ func notifyBuild(t *testing.T, dir, code string) (bin, words string) {
 
 // notifyTile is one backend with its data and its xbind.
 type notifyTile struct {
-	t       *testing.T
-	name    string // apps/…
-	dir     string
-	bin     string
-	own     bool // code of this repository: runs as it is
-	inbox   *notifyInbox
-	cmd     *exec.Cmd
-	exited  chan struct{}
-	out     *bytes.Buffer
-	http    *http.Client
-	stopped bool
+	t      *testing.T
+	name   string // apps/…
+	dir    string
+	bin    string
+	own    bool // code of this repository: runs as it is
+	inbox  *notifyInbox
+	cmd    *exec.Cmd
+	exited chan struct{}
+	out    *bytes.Buffer
+	http   *http.Client
+	asked  time.Time // its last request
 }
 
 // newNotifyTile is a tile with no data yet, not started.
@@ -198,7 +198,7 @@ func (n *notifyTile) stop() {
 	if n.cmd == nil {
 		return
 	}
-	n.rest()
+	n.settled()
 	_ = n.cmd.Process.Signal(os.Interrupt)
 	select {
 	case <-n.exited:
@@ -216,6 +216,13 @@ func (n *notifyTile) rest() {
 	for deadline := time.Now().Add(20 * time.Second); !n.inbox.quietFor(300*time.Millisecond) && time.Now().Before(deadline); {
 		time.Sleep(30 * time.Millisecond)
 	}
+}
+
+// settled waits until what the last request changed is said: xbin.Serve looks
+// at the lists of what waits at most once a second (sdk/waits.go waitsGap).
+func (n *notifyTile) settled() {
+	time.Sleep(time.Until(n.asked.Add(1300 * time.Millisecond)))
+	n.rest()
 }
 
 // Who calls that is no person.
@@ -253,6 +260,7 @@ func (n *notifyTile) as(who, method, path string, body any) (int, string) {
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
+	n.asked = time.Now()
 	n.rest()
 	return resp.StatusCode, string(b)
 }

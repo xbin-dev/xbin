@@ -50,12 +50,6 @@ func (a *app) waiting(context.Context) ([]xbin.Waiting, error) {
 	return out, nil
 }
 
-func (a *app) tell(ctx context.Context) {
-	if err := xbin.NotifyWaiting(ctx, "approvals", a.waiting); err != nil {
-		log.Print(err)
-	}
-}
-
 // settle ends an open request; who asked hears how, unless they did it.
 func (a *app) settle(ctx context.Context, id int, state string) bool {
 	a.mu.Lock()
@@ -70,7 +64,6 @@ func (a *app) settle(ctx context.Context, id int, state string) bool {
 	if i < 0 {
 		return false
 	}
-	a.tell(ctx)
 	if state != "withdrawn" {
 		_ = xbin.NotifyFinished(ctx, q.By, q.Title+": "+state, "", "#requests/"+strconv.Itoa(id))
 	}
@@ -114,7 +107,6 @@ func main() {
 		a.list = append(a.list, q)
 		a.save()
 		a.mu.Unlock()
-		a.tell(r.Context())
 		xbin.WriteJSON(w, 200, map[string]any{"id": q.ID})
 	})
 	mux.HandleFunc("GET /requests", func(w http.ResponseWriter, r *http.Request) {
@@ -146,8 +138,8 @@ func main() {
 		for _, id := range late {
 			a.settle(r.Context(), id, "lapsed")
 		}
-		a.tell(r.Context())
 		w.WriteHeader(204)
 	})
+	xbin.Waits("approvals", a.waiting)
 	xbin.Serve(mux)
 }

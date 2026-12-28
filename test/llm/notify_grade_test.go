@@ -132,7 +132,7 @@ func (g *notifyGrader) check(step string) {
 	if g.broken != "" {
 		return
 	}
-	g.rest()
+	g.settled()
 	var fresh []*notifyNote
 	fresh, g.seen = g.since(g.seen)
 	fmt.Fprintf(&g.log, "## %s\n", step)

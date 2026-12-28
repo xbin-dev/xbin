@@ -167,7 +167,7 @@ func notifyLead(s *taRun, bin, code string, ask notifyAsk) {
 func notifyWords(code string) string {
 	n := map[string]int{}
 	var order []string
-	for _, m := range regexp.MustCompile(`xbin\.((?:Notify|ResolveNotification)\w*)\(`).FindAllStringSubmatch(code, -1) {
+	for _, m := range regexp.MustCompile(`xbin\.((?:Waits|Notify|ResolveNotification)\w*)\(`).FindAllStringSubmatch(code, -1) {
 		if n[m[1]]++; n[m[1]] == 1 {
 			order = append(order, m[1])
 		}
@@ -175,6 +175,9 @@ func notifyWords(code string) string {
 	slices.Sort(order)
 	for i, w := range order {
 		order[i] = fmt.Sprintf("%s ×%d", w, n[w])
+	}
+	if !strings.Contains(code, "xbin.Serve(") {
+		order = append(order, "and a server of its own")
 	}
 	return strings.Join(order, ", ")
 }
@@ -228,15 +231,22 @@ func askModel(t *testing.T, u realLLM, msgs []map[string]string) string {
 // wrong in one way each: it finds that way and no other.
 func TestNotifyGrader(t *testing.T) {
 	type swap [2]string
-	byHand := swap{`	if err := xbin.NotifyWaiting(ctx, "decisions", a.waiting); err != nil {
-		log.Print(err)
-	}
-`, `	a.mu.Lock()
+	// every change and every check, by the words for a single thing
+	byHand := []swap{{`	xbin.Waits("decisions", a.waiting)
+	xbin.Serve(mux)
+`, `	xbin.Serve(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mux.ServeHTTP(w, r)
+		if r.Method != "GET" {
+			a.byHand(r.Context())
+		}
+	}))
+`}, {`func main() {
+`, `func (a *app) byHand(ctx context.Context) {
+	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, c := range a.list {
-		key := "contract-" + c.ID + "-" + c.Told
 		if c.Told != "" && (!waits(c) || c.Told != c.Owner) {
-			_ = xbin.NotifyDone(ctx, key)
+			_ = xbin.NotifyDone(ctx, "contract-"+c.ID+"-"+c.Told)
 			c.Told = ""
 		}
 		if waits(c) && c.Told == "" {
@@ -245,19 +255,38 @@ func TestNotifyGrader(t *testing.T) {
 		}
 	}
 	a.save()
-`}
+}
+
+func main() {
+`}}
 	byHandDeleted := swap{`		a.list = append(a.list[:i], a.list[i+1:]...)
 `, `		a.list = append(a.list[:i], a.list[i+1:]...)
 		_ = xbin.NotifyDone(r.Context(), "contract-"+c.ID+"-"+c.Told)
 `}
+	noWaits := swap{`	xbin.Waits("decisions", a.waiting)
+`, ``}
 	for _, c := range []struct {
 		name, ask string
 		swaps     []swap
 		want      string // the kind that is wrong ("" none)
 	}{
 		{"as it should be", "contracts", nil, ""},
-		{"by NotifyNeeds and NotifyDone", "contracts", []swap{byHand, byHandDeleted}, ""},
-		{"no end where it is deleted", "contracts", []swap{byHand}, notifyStale},
+		{"by NotifyNeeds and NotifyDone", "contracts", append(slices.Clone(byHand), byHandDeleted), ""},
+		{"no end where it is deleted", "contracts", byHand, notifyStale},
+		{"the list is said by the daily check alone", "contracts", []swap{noWaits, {`	xbin.WriteJSON(w, 200, map[string]any{"extended": len(extended)})
+`, `	_ = xbin.NotifyWaiting(r.Context(), "decisions", a.waiting)
+	xbin.WriteJSON(w, 200, map[string]any{"extended": len(extended)})
+`}}, notifyStale},
+		{"a server of its own, which asks no list", "contracts", []swap{{`	xbin.Serve(mux)
+`, `	l, err := net.Listen("unix", os.Getenv("XBIN_SOCKET"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Fatal(http.Serve(l, mux))
+`}, {`	"net/http"
+`, `	"net"
+	"net/http"
+`}}, notifyUntold},
 		{"a date in the key", "contracts", []swap{{`Key: c.ID,`, `Key: c.ID + "-" + time.Now().Format(day),`}}, notifyAgain},
 		{"what is let end still waits", "contracts", []swap{{`return !c.Ends && `, `return `}}, notifyStale},
 		{"one digest that names none", "contracts", []swap{{`	return out, nil
@@ -286,13 +315,7 @@ func TestNotifyGrader(t *testing.T) {
 		{"as it should be", "requests", nil, ""},
 		{"told to one approver", "requests", []swap{{`range q.Approvers {`, `range q.Approvers[:1] {`}}, notifyUntold},
 		{"the outside answer ends nothing", "requests", []swap{{`		a.settle(r.Context(), in.ID, map[string]string{"approve": "approved", "reject": "rejected"}[in.Answer])
-`, `		a.mu.Lock()
-		a.list[in.ID-1].State = "approved"
-		by := a.list[in.ID-1].By
-		title := a.list[in.ID-1].Title
-		a.save()
-		a.mu.Unlock()
-		_ = xbin.NotifyFinished(r.Context(), by, title+": approved", "", "")
+`, `		_ = xbin.NotifyFinished(r.Context(), a.list[in.ID-1].By, a.list[in.ID-1].Title+": "+in.Answer, "", "")
 `}}, notifyStale},
 		{"who withdrew hears of it", "requests", []swap{{`	if state != "withdrawn" {
 		_ = xbin.NotifyFinished(`, `	if state == "withdrawn" {

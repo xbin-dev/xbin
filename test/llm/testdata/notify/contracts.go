@@ -71,12 +71,6 @@ func (a *app) waiting(context.Context) ([]xbin.Waiting, error) {
 	return out, nil
 }
 
-func (a *app) tell(ctx context.Context) {
-	if err := xbin.NotifyWaiting(ctx, "decisions", a.waiting); err != nil {
-		log.Print(err)
-	}
-}
-
 // change is a handler that changes one contract.
 func (a *app) change(f func(c *contract, in contract)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -93,7 +87,6 @@ func (a *app) change(f func(c *contract, in contract)) http.HandlerFunc {
 			xbin.WriteError(w, 404, "no such contract")
 			return
 		}
-		a.tell(r.Context())
 		xbin.WriteJSON(w, 200, c)
 	}
 }
@@ -110,7 +103,6 @@ func (a *app) add(w http.ResponseWriter, r *http.Request) {
 	a.list = append(a.list, c)
 	a.save()
 	a.mu.Unlock()
-	a.tell(r.Context())
 	xbin.WriteJSON(w, 200, c)
 }
 
@@ -121,7 +113,6 @@ func (a *app) remove(w http.ResponseWriter, r *http.Request) {
 		a.save()
 	}
 	a.mu.Unlock()
-	a.tell(r.Context())
 	w.WriteHeader(204)
 }
 
@@ -136,7 +127,6 @@ func (a *app) daily(w http.ResponseWriter, r *http.Request) {
 	}
 	a.save()
 	a.mu.Unlock()
-	a.tell(r.Context())
 	for _, c := range extended {
 		_ = xbin.NotifyKnow(r.Context(), c.Owner, c.Name+" was extended by law", "It runs until "+c.End+" now.", "#contracts/"+c.ID)
 	}
@@ -200,5 +190,6 @@ func main() {
 		w.Header().Set("Content-Type", "text/csv")
 		_, _ = w.Write(a.csv)
 	})
+	xbin.Waits("decisions", a.waiting)
 	xbin.Serve(mux)
 }
