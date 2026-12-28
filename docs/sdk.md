@@ -1067,7 +1067,8 @@ Nothing else takes it from in front of the person: not their opening it, not
 their looking at your tile, not time. The key is the thing's id, and one send is
 enough: the same key again shows it again.
 
-**Nothing waits: two words more.**
+**Nothing waits: two words more.** As all of these, they go on when the request
+whose `ctx` they got is over.
 
 ```go
 // something of theirs finished in the background: pick it up when you like.

@@ -245,8 +245,12 @@ func NotifyUserWith(ctx context.Context, n UserNotification) error {
 }
 
 // NotifyUserResult is NotifyUserWith that also answers what xbind made of
-// the notification: the person's inbox row, the level it was stored at.
+// the notification: the person's inbox row, the level it was stored at. As
+// all of these it goes on when ctx is cancelled: a handler's is once it has
+// answered, and what it left to a goroutine tells people after that.
 func NotifyUserResult(ctx context.Context, n UserNotification) (NotifyResult, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
 	// today's six fields always (an older xbind reads these bytes as they
 	// were); the inbox's only when set
 	body := map[string]any{"user": n.User, "title": n.Title, "body": n.Body, "link": n.Link, "kind": n.Kind, "collapseId": n.CollapseID}
