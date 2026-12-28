@@ -11,11 +11,11 @@ func TestParseAgentRun(t *testing.T) {
 	t.Setenv("XBIN_COMPONENT", "apps/here")
 	t.Setenv("XBIN_AGENT_PROVIDER", "")
 	o, err := parseAgentRun([]string{"--mode", "plan", "list", "the", "files"})
-	if err != nil || o.tile != "apps/here" || o.provider != "" || o.mode != "plan" || strings.Join(o.rest, " ") != "list the files" { // (none named: xbind's default, agentDefault)
+	if err != nil || strings.Join(o.tiles, " ") != "apps/here" || o.provider != "" || o.mode != "plan" || strings.Join(o.rest, " ") != "list the files" { // (none named: xbind's default, agentDefault)
 		t.Fatalf("%+v %v", o, err)
 	}
 	o, err = parseAgentRun([]string{"--tile", "apps/x", "-p", "opencode", "--net", "none", "--name", "n", "hi"})
-	if err != nil || o.tile != "apps/x" || o.provider != "opencode" || o.net != "none" || o.name != "n" {
+	if err != nil || strings.Join(o.tiles, " ") != "apps/x" || o.provider != "opencode" || o.net != "none" || o.name != "n" {
 		t.Fatalf("%+v %v", o, err)
 	}
 	o, err = parseAgentRun([]string{"--model", "sonnet", "--option", "effort=high", "-o", "fast=on", "go"})

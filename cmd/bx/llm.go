@@ -209,10 +209,7 @@ func llmCall(method, path string, body, out any, raw *[]byte) error {
 				msg = obj.Message
 			}
 		}
-		hint := ""
-		if c := os.Getenv("XBIN_COMPONENT"); resp.StatusCode == http.StatusForbidden && c != "" {
-			hint = fmt.Sprintf(" — this terminal is scoped to %s; the connector's settings need bx from the host or the admin console", c)
-		}
+		hint := scopeHint(resp.StatusCode, "the connector's settings need bx from the host or the admin console")
 		return fmt.Errorf("%s (%s)%s", msg, resp.Status, hint)
 	}
 	if raw != nil {

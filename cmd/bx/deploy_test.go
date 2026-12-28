@@ -513,11 +513,11 @@ func TestBxTodayInvocationsUnchanged(t *testing.T) {
 			"exit 0",
 		}},
 		{"", []string{"agent", "ls", "--tile", "notes+ideas"}, []string{
-			"GET /api/xbin/term/sessions?cwd=notes%2Bideas", // a '+' of the tile's own name, escaped (it read as a space before)
+			"GET /api/xbin/term/sessions?cwd=notes%2Bideas&several=1", // a '+' of the tile's own name, escaped (it read as a space before)
 			"exit 0",
 		}},
 		{"", []string{"agent", "history", "--tile", "apps/x"}, []string{
-			"GET /api/xbin/agent/history?cwd=apps/x",
+			"GET /api/xbin/agent/history?cwd=apps/x&several=1",
 			"exit 0",
 		}},
 		{"", []string{"agent", "run", "--tile", "apps/x", "--provider", "claude", "--mode", "plan", "hello there"}, []string{

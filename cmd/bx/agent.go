@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -106,10 +107,11 @@ func cmdAgentHistory(args []string) error {
 	}
 	var rows []struct {
 		ID, Cwd, Provider, Mode, Name, Ended, Preview string
+		Tiles                                         []string
 		Turns                                         int
 		Loadable                                      bool
 	}
-	if err := apiJSON("GET", "/api/xbin/agent/history?cwd="+queryPath(tile), nil, &rows); err != nil {
+	if err := apiJSON("GET", "/api/xbin/agent/history?cwd="+onTile(tile), nil, &rows); err != nil {
 		return err
 	}
 	if len(rows) == 0 {
@@ -125,7 +127,7 @@ func cmdAgentHistory(args []string) error {
 		if title == "" {
 			title = r.Preview
 		}
-		fmt.Printf("%-10s %-24s %-9s %-20s %2d turn(s)  %-9s  %s\n", r.ID, r.Cwd, r.Provider, r.Ended, r.Turns, how, orDash(title))
+		fmt.Printf("%-10s %-24s %-9s %-20s %2d turn(s)  %-9s  %s%s\n", r.ID, r.Cwd, r.Provider, r.Ended, r.Turns, how, orDash(title), alsoOn(r.Tiles))
 	}
 	return nil
 }
@@ -138,29 +140,27 @@ func cmdAgentResume(args []string) error {
 		return errors.New("usage: bx agent resume <past-session-id> [\"<prompt>\"]   (bx agent history lists them)")
 	}
 	id, text := args[0], strings.Join(args[1:], " ")
-	var past []struct{ ID, Cwd string }
+	var past []struct {
+		ID, Cwd string
+		Tiles   []string
+	}
 	if err := apiJSON("GET", "/api/xbin/agent/history", nil, &past); err != nil {
 		return err
 	}
-	cwd := ""
+	cwd, set := "", []string(nil)
 	for _, p := range past {
 		if p.ID == id {
-			cwd = p.Cwd
+			cwd, set = p.Cwd, p.Tiles
 		}
 	}
 	if cwd == "" {
 		return fmt.Errorf("no past session %q (bx agent history lists them)", id)
 	}
-	var info struct {
-		ID       string `json:"id"`
-		Provider string `json:"provider"`
-		Mode     string `json:"mode"`
-		Cwd      string `json:"cwd"`
-	}
-	if err := apiJSON("POST", "/api/xbin/term/sessions", map[string]any{"cwd": cwd, "kind": "agent", "resume": id}, &info); err != nil {
+	info, err := openAgent(map[string]any{"cwd": cwd, "kind": "agent", "resume": id}, set)
+	if err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "session %s: %s on %s (mode %s) — resumed from %s\n", info.ID, info.Provider, info.Cwd, orDash(info.Mode), id)
+	fmt.Fprintf(os.Stderr, "session %s: %s on %s (mode %s) — resumed from %s\n", info.ID, info.Provider, info.on(), orDash(info.Mode), id)
 	if text == "" {
 		fmt.Printf("%s\n", info.ID)
 		return nil
@@ -180,15 +180,16 @@ type agentEvent struct {
 }
 
 type agentRunOpts struct {
-	tile, provider, mode, net, name string
-	llm                             string            // --llm connector|own: who serves its model calls (docs/llm.md)
-	vm                              bool              // --vm: a VM sandbox (plans/vm-sandbox.md)
-	options                         map[string]string // --model, --option k=v
-	rest                            []string
+	tiles                     []string // --tile, each one: one session on all of them, starting in the first
+	provider, mode, net, name string
+	llm                       string            // --llm connector|own: who serves its model calls (docs/llm.md)
+	vm                        bool              // --vm: a VM sandbox (plans/vm-sandbox.md)
+	options                   map[string]string // --model, --option k=v
+	rest                      []string
 }
 
-// parseAgentRun reads `run`'s flags: --tile (default: this terminal's
-// tile), --provider (default: $XBIN_AGENT_PROVIDER, else none: xbind
+// parseAgentRun reads `run`'s flags: --tile (repeatable: one session on all
+// of them; default: this terminal's tile), --provider (default: $XBIN_AGENT_PROVIDER, else none: xbind
 // starts the coding agent a start that names none opens on — xbin Agent
 // where it can run, D342), --mode,
 // --model (a model the agent offers), --option k=v (any setting the agent
@@ -196,7 +197,7 @@ type agentRunOpts struct {
 // (connector | own: who serves its model calls where the workspace has an
 // LLM connector); the rest is the prompt.
 func parseAgentRun(args []string) (agentRunOpts, error) {
-	o := agentRunOpts{tile: os.Getenv("XBIN_COMPONENT"), provider: os.Getenv("XBIN_AGENT_PROVIDER"), options: map[string]string{}}
+	o := agentRunOpts{provider: os.Getenv("XBIN_AGENT_PROVIDER"), options: map[string]string{}}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if !isFlag(a) {
@@ -206,7 +207,10 @@ func parseAgentRun(args []string) (agentRunOpts, error) {
 		var err error
 		switch a {
 		case "--tile":
-			o.tile, err = nextArg(args, &i)
+			var t string
+			if t, err = nextArg(args, &i); err == nil && !slices.Contains(o.tiles, t) {
+				o.tiles = append(o.tiles, t)
+			}
 		case "--provider", "-p":
 			o.provider, err = nextArg(args, &i)
 		case "--mode", "-m":
@@ -238,7 +242,10 @@ func parseAgentRun(args []string) (agentRunOpts, error) {
 			return o, err
 		}
 	}
-	if o.tile == "" {
+	if c := os.Getenv("XBIN_COMPONENT"); len(o.tiles) == 0 && c != "" {
+		o.tiles = []string{c}
+	}
+	if len(o.tiles) == 0 || o.tiles[0] == "" {
 		return o, errors.New("which tile? pass --tile <path> (inside a tile's terminal it defaults to that tile)")
 	}
 	return o, nil
@@ -252,29 +259,67 @@ func cmdAgentRun(args []string) error {
 		return err
 	}
 	if len(o.rest) == 0 {
-		return errors.New("usage: bx agent run [--tile <path>] [--provider p] [--mode m] [--model m] [--option id=v] [--net scope] [--vm] [--llm connector|own] \"<prompt>\"")
+		return errors.New("usage: bx agent run [--tile <path>]… [--provider p] [--mode m] [--model m] [--option id=v] [--net scope] [--vm] [--llm connector|own] \"<prompt>\"")
 	}
-	var info struct {
-		ID       string `json:"id"`
-		Provider string `json:"provider"`
-		Mode     string `json:"mode"`
-		Cwd      string `json:"cwd"`
-	}
-	body := map[string]any{"cwd": o.tile, "kind": "agent", "provider": o.provider, "mode": o.mode, "net": o.net, "name": o.name, "vm": o.vm}
+	body := map[string]any{"cwd": o.tiles[0], "kind": "agent", "provider": o.provider, "mode": o.mode, "net": o.net, "name": o.name, "vm": o.vm}
 	if len(o.options) > 0 {
 		body["options"] = o.options
 	}
 	if o.llm != "" {
 		body["llm"] = o.llm
 	}
-	if err := apiJSON("POST", "/api/xbin/term/sessions", body, &info); err != nil {
+	info, err := openAgent(body, o.tiles)
+	if err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "session %s: %s on %s (mode %s)\n", info.ID, info.Provider, info.Cwd, orDash(info.Mode))
+	fmt.Fprintf(os.Stderr, "session %s: %s on %s (mode %s)\n", info.ID, info.Provider, info.on(), orDash(info.Mode))
 	if err := agentPrompt(info.ID, strings.Join(o.rest, " ")); err != nil {
 		return err
 	}
 	return agentFollow(info.ID, 0, true)
+}
+
+// openedAgent is what POST /term/sessions answers of the session it opened.
+type openedAgent struct {
+	ID       string   `json:"id"`
+	Provider string   `json:"provider"`
+	Mode     string   `json:"mode"`
+	Cwd      string   `json:"cwd"`
+	Tiles    []string `json:"tiles"` // with more than one: all of them
+}
+
+func (s openedAgent) on() string {
+	if len(s.Tiles) > 1 {
+		return tileList(s.Tiles)
+	}
+	return s.Cwd
+}
+
+// openAgent opens an agent session: on set, when that is more than one
+// tile. An xbind that knows no such session answers with one on the first
+// alone, which isn't what was asked for: it is ended.
+func openAgent(body map[string]any, set []string) (openedAgent, error) {
+	if len(set) > 1 {
+		body["tiles"] = set
+	}
+	var info openedAgent
+	if err := apiJSON("POST", "/api/xbin/term/sessions", body, &info); err != nil {
+		return info, err
+	}
+	if len(set) > 1 && len(info.Tiles) == 0 {
+		_ = apiJSON("DELETE", "/api/xbin/term/sessions/"+info.ID, nil, nil)
+		return info, errors.New("this xbind has no sessions on several tiles: it opened one on " + info.Cwd + " alone, which bx ended; upgrade xbind")
+	}
+	return info, nil
+}
+
+// onTile is a list's ?cwd= for one tile: its sessions, those that have it
+// as a further tile included. "" is every tile's.
+func onTile(tile string) string {
+	if tile == "" {
+		return ""
+	}
+	return queryPath(tile) + "&several=1"
 }
 
 func agentPrompt(id, text string) error {
@@ -336,9 +381,10 @@ func cmdAgentLs(args []string) error {
 	}
 	var rows []struct {
 		ID, Cwd, Name, Provider, Mode, Status, Kind, LastActive string
+		Tiles                                                   []string
 		Pending                                                 int
 	}
-	if err := apiJSON("GET", "/api/xbin/term/sessions?cwd="+queryPath(tile), nil, &rows); err != nil {
+	if err := apiJSON("GET", "/api/xbin/term/sessions?cwd="+onTile(tile), nil, &rows); err != nil {
 		return err
 	}
 	n := 0
@@ -351,7 +397,7 @@ func cmdAgentLs(args []string) error {
 		if r.Pending > 0 {
 			pend = fmt.Sprintf("  %d permission(s) waiting", r.Pending)
 		}
-		fmt.Printf("%-10s %-24s %-9s %-14s %-18s %s%s\n", r.ID, r.Cwd, r.Provider, orDash(r.Mode), r.Status, orDash(r.Name), pend)
+		fmt.Printf("%-10s %-24s %-9s %-14s %-18s %s%s%s\n", r.ID, r.Cwd, r.Provider, orDash(r.Mode), r.Status, orDash(r.Name), alsoOn(r.Tiles), pend)
 	}
 	if n == 0 {
 		fmt.Println("no agent sessions (bx agent run --tile <path> \"<prompt>\" starts one)")
