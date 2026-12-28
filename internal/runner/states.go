@@ -56,6 +56,7 @@ func (r *Runner) Stop(comp string) {
 // the runner's is left running when it returns.
 func (r *Runner) StopAll() {
 	live := r.live.stop()
+	r.tog.shut() // together.go: nothing waits for others any more
 	r.mu.Lock()
 	states := make([]*state, 0, len(r.states))
 	for _, s := range r.states {
@@ -192,6 +193,7 @@ func (r *Runner) reapOnce() {
 		inst := s.cur
 		s.cur = nil
 		s.dirty = true                       // next request restarts lazily
+		s.wakeLocked()                       // together.go
 		r.histStopped(s, tilehist.CauseIdle) // hist.go (D386)
 		s.mu.Unlock()
 		slog.Info("reaping idle backend", "component", comp, "deployment", s.dep)
@@ -204,6 +206,38 @@ func (r *Runner) reapOnce() {
 // hold s.mu.
 func (r *Runner) idle(s *state) bool {
 	return s.cur != nil && s.active == 0 && r.now().Sub(s.lastReq) > idleReap
+}
+
+// watchOwn is the crash watch of a generation buildAndStart installed: if
+// the healthy process dies without being replaced, it marks the state so the
+// next request rebuilds (and breaks crash loops). release drops what the
+// generation holds in RootsInUse.
+func (r *Runner) watchOwn(c *registry.Component, s *state, code Code, inst *instance, release func()) {
+	<-inst.waitCh
+	release() // it binds its tree and runs its artifact no more
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cur != inst {
+		return // replaced normally
+	}
+	s.cur = nil
+	s.wakeLocked()         // together.go: a version that waits serves now
+	r.histCrashed(s, inst) // hist.go: crash or oom (D386)
+	s.crashes = append(s.crashes, r.now())
+	recent := 0
+	for _, t := range s.crashes {
+		if r.now().Sub(t) < crashWindow*time.Duration(crashLimit) {
+			recent++
+		}
+	}
+	r.partitionExited(s, recent >= crashLimit)
+	if recent >= crashLimit { // a save never reaches pinned code (07-runtime §7)
+		s.lastErr = r.looped(r.crashLoop(s, code, recent), c.Path, inst) // oom.go: an OOM kill says so
+		r.emitState(s, "build-error", s.lastErr.Error())
+	} else {
+		s.dirty = true       // transparent restart on next request
+		go r.afterExit(c, s) // alwaysOn: each deployment's own (alwayson.go); never a partition's
+	}
 }
 
 // watchGen is the crash watch of a generation a deploy started, as
@@ -222,6 +256,7 @@ func (r *Runner) watchGen(c *registry.Component, s *state, dep string, inst *ins
 			return // replaced, or stopped
 		}
 		s.cur = nil
+		s.wakeLocked()         // together.go: a version that waits serves now
 		r.histCrashed(s, inst) // hist.go: crash or oom (D386)
 		s.crashes = append(s.crashes, r.now())
 		recent := 0

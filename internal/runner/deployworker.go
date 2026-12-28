@@ -233,6 +233,7 @@ func servedChange(old *instance, p *deployPlan) bool {
 // takeTurn waits for the state's build turn and takes it: the single flight
 // Ensure's builds take, so the deploy runs alone on its deployment.
 func takeTurn(ctx context.Context, s *state) error {
+	defer s.wantTurn()() // together.go: a version that waits for other tiles doesn't keep it
 	for {
 		s.mu.Lock()
 		if !s.building {
