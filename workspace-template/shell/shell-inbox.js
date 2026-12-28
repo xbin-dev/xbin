@@ -12,10 +12,11 @@
  *
  *   followInbox(shell)  start: load xbind's chrome, follow the inbox → stop()
  *   inboxChip(shell)    the chip, left of the workspace agent's: a bell, the
- *                       unread count as an element of its own, the one
- *                       needs-you mark (D313) while a row that waits is unread
+ *                       count of what stands as an element of its own, the
+ *                       one needs-you mark (D313) while one of them waits
  *   inboxLayer(shell)   the panel (on a narrow screen, the page under the top
- *                       bar) and the popups under the chip
+ *                       bar) and the pop-ups under the chip: what stands
+ *                       until it is done or put away (D438)
  *   openInbox(shell, open = true)
  *   shownAlert(a)       false for the alert that names /xbin/inbox (a shell
  *                       without this chip shows it)
@@ -55,19 +56,10 @@ export function followInbox(shell) {
       sheet.replaceSync(m.chipCssText);
       shell.renderRoot.adoptedStyleSheets = [...shell.renderRoot.adoptedStyleSheets, sheet];
     } catch { /* an older browser: the chip unstyled */ }
-    ib.store.atSource = (row) => atSource(shell, m.targetOf(row));
     off = ib.store.subscribe(() => shell.requestUpdate());
     ib.store.start();
   }, () => { ib.failed = true; /* an older xbind: no inbox, no chip */ });
   return () => { stopped = true; off(); };
-}
-
-// the person is already at a row's source: its tile is the window in front, or (the workspace agent's) its dock is open
-function atSource(shell, t) {
-  if (document.visibilityState !== 'visible') return false;
-  if (t.kind === 'tile') return shell._front === `tile:${t.tile}`;
-  if (t.kind === 'wsagent') return !!shell._agent?.open;
-  return false;
 }
 
 /**
@@ -172,7 +164,7 @@ export function inboxLayer(shell) {
   if (!ib?.store || !ib.store.chip().shown) return nothing;
   return html`<bx-inbox ?open=${ib.open} ?full=${shell._mobile} .titleOf=${ib.titleOf} .tileState=${ib.open ? tileStateOf(shell) : null}
       @bx-inbox-close=${(e) => closeInbox(shell, e.detail?.how)} @bx-inbox-open=${(e) => land(shell, e)}></bx-inbox>
-    <bx-inbox-popups ?full=${shell._mobile} ?hidden=${ib.open || !!shell._firstRun} .titleOf=${ib.titleOf}
+    <bx-inbox-popups anchored ?full=${shell._mobile} ?hidden=${ib.open || !!shell._firstRun} .titleOf=${ib.titleOf}
       @bx-inbox-open=${(e) => land(shell, e)} @bx-inbox-show=${() => openInbox(shell, true)}></bx-inbox-popups>`;
 }
 

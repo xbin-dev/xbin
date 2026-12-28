@@ -1,9 +1,10 @@
 // inbox-model.js (/vendor/inbox-model.js) — the notification inbox's state
-// in a page (D347, docs/protocol/notifications.md): the person's live rows
-// as xbind last said them, reconciled from the list, the sweep
+// in a page (D347, D438, docs/protocol/notifications.md): the person's live
+// rows as xbind last said them, reconciled from the list, the sweep
 // (?since=<seq>) and the `notifications` event; their counts, filters and
 // grouping; where a row's link leads, and what a row whose tile is switched
-// off or deleted says (D351); which rows raise a popup. Pure — no DOM, one
+// off or deleted says (D351); which rows stand in a pop-up, and how each one
+// in the history ended. A row's `state` is the web's own. Pure — no DOM, one
 // import as pure (tile-delete-words.js: its dates) — so
 // hack/inbox-model.test.mjs runs it under node (`make js-test`); the wire is
 // inbox-client.js, the views bx-inbox.js and inbox-popups.js.
@@ -22,11 +23,20 @@ import { dateWords } from './tile-delete-words.js'; // (pure, as this module is:
 export const LIVE = new Set(['unread', 'read']);
 export const HISTORY = new Set(['dismissed', 'resolved', 'expired']);
 export const LEVELS = ['quiet', 'normal', 'important'];
-export const FILTERS = ['all', 'unread', 'needs', 'important'];
-const ZERO = Object.freeze({ unread: 0, needs: 0, important: 0, badge: 0 });
+/** The list's three parts, in their order: what waits for the person, what they must know, what is quiet. */
+export const KINDS = ['needs', 'know', 'quiet'];
+export const FILTERS = ['all', ...KINDS];
+const COUNTS = ['unread', 'needs', 'important', 'badge', 'web', 'app'];
+const ZERO = Object.freeze(Object.fromEntries(COUNTS.map((k) => [k, 0])));
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const isLive = (r) => !!r && LIVE.has(r.state);
+
+/** stands(row): it isn't quiet and hasn't ended here: in a pop-up, and counted, whether it was opened or not. */
+export const stands = (r) => !!r && r.state === 'unread' && r.level !== 'quiet';
+
+/** kindOf(row): its part of the list. (One that isn't quiet and `read` was read before D438: over, as a quiet one is.) */
+export const kindOf = (r) => (r.needs ? 'needs' : stands(r) ? 'know' : 'quiet');
 
 /** cleanActions(v): a tile's buttons (D423), whole and well-formed or none: {id, label, icon, destructive, input: {placeholder, button} | null, open}. */
 function cleanActions(v) {
@@ -62,6 +72,14 @@ export function actOf(row, here = null) {
   };
 }
 
+// the picture its tile sent: xbind's own route for this very row, or none
+function cleanPicture(v, id) {
+  if (typeof v !== 'string') return '';
+  const at = `/api/xbin/notifications/${id}/picture`;
+  return /^n_[0-9A-Za-z_]{1,60}$/.test(id) && (v === at || (v.startsWith(`${at}?c=`) && /^\d{1,12}$/.test(v.slice(at.length + 3)))) ? v : '';
+}
+const cleanAway = (v) => (v && typeof v === 'object' ? { web: num(v.web), app: num(v.app) } : { web: 0, app: 0 });
+
 /** cleanRow(r): a row as the views use it — strings where strings belong, a level from the three. */
 export function cleanRow(r) {
   if (!r || typeof r !== 'object' || typeof r.id !== 'string' || !r.id) return null;
@@ -73,25 +91,26 @@ export function cleanRow(r) {
     group: g, ref: s(r.ref, 128), kind: s(r.kind, 64), title: s(r.title, 200), body: s(r.body, 1000), link: s(r.link, 2048),
     level: LEVELS.includes(r.level) ? r.level : 'normal', needs: !!r.needs, state: s(r.state, 16) || 'unread',
     at: num(r.at), created: num(r.created), updated: num(r.updated) || num(r.created), count: Math.max(1, num(r.count) || 1), seq: num(r.seq),
-    actions: cleanActions(r.actions), acted: cleanActed(r.acted),
+    actions: cleanActions(r.actions), acted: cleanActed(r.acted), via: s(r.via, 128), away: cleanAway(r.away), opened: num(r.opened),
+    picture: cleanPicture(r.picture, r.id), person: s(r.person && r.person.name, 80).trim(),
   };
 }
 
-/** countsOf(rows): the counts xbind keeps, from live rows — unread (not quiet), needs (waiting, read or not), important (unread), badge (counted or waiting, once each). */
+/** countsOf(rows): the counts as xbind keeps them for the web, from live rows — web (= unread): the ones that stand; needs: those that wait; important; badge: the app's (standing there, or waiting). */
 export function countsOf(rows) {
-  const c = { unread: 0, needs: 0, important: 0, badge: 0 };
+  const c = { ...ZERO };
   for (const r of rows) {
     if (!isLive(r)) continue;
-    const counted = r.state === 'unread' && r.level !== 'quiet';
-    if (counted) c.unread++;
+    if (stands(r)) { c.unread++; c.web++; if (r.level === 'important') c.important++; }
     if (r.needs) c.needs++;
-    if (r.state === 'unread' && r.level === 'important') c.important++;
-    if (counted || r.needs) c.badge++;
+    const app = stands(r) && !r.away?.app;
+    if (app) c.app++;
+    if (app || (r.needs && r.level === 'quiet')) c.badge++;
   }
   return c;
 }
 
-/** needsYou(rows): a live row that waits for the person is unread — the chip's one needs-you mark. */
+/** needsYou(rows): something stands that waits for the person — the chip's one needs-you mark. */
 export const needsYou = (rows) => [...rows].some((r) => isLive(r) && r.needs && r.state === 'unread');
 
 /**
@@ -115,7 +134,8 @@ export class Inbox {
 
   _counts(c, seq) {
     if (c && typeof c === 'object' && num(seq) >= this.countsSeq) {
-      this.counts = { unread: num(c.unread), needs: num(c.needs), important: num(c.important), badge: num(c.badge) };
+      this.counts = Object.fromEntries(COUNTS.map((k) => [k, num(c[k])]));
+      if (c.web === undefined) this.counts.web = this.counts.unread; // (an xbind that keeps one state for both)
       this.countsSeq = num(seq);
     }
   }
@@ -231,26 +251,30 @@ export class Inbox {
 
   /**
    * local(ids, op): the person's own change, drawn before xbind answers —
-   * read: unread rows read; dismiss: live rows to history; restore:
-   * history rows back, read. The row keeps its seq and is marked `local`:
-   * xbind's next word on it (its seq at least as high) replaces it.
+   * read: they opened it: a quiet row is read, another says so and stands;
+   * dismiss: it leaves the web; restore: back, a quiet one read, another
+   * standing. The row keeps its seq and is marked `local`: xbind's next word
+   * on it (its seq at least as high) replaces it.
    */
-  local(ids, op) {
+  local(ids, op, now = Math.floor(Date.now() / 1000)) {
     const n = [];
     for (const id of ids) {
       const r = this.rows.get(id) || this.history.get(id);
       if (!r) continue;
+      const quiet = r.level === 'quiet';
       const keep = () => { if (!this.pending.has(id)) this.pending.set(id, { row: r, gone: this.gone.get(id) }); n.push(id); };
-      if (op === 'read' && r.state === 'unread') { keep(); this.rows.set(id, { ...r, state: 'read', local: true }); }
-      else if (op === 'dismiss' && isLive(r)) {
+      if (op === 'read' && r.state === 'unread' && (quiet || !r.opened)) {
+        keep();
+        this.rows.set(id, { ...r, ...(quiet ? { state: 'read' } : {}), opened: r.opened || now, local: true });
+      } else if (op === 'dismiss' && isLive(r)) {
         keep();
         this.rows.delete(id);
         this.gone.set(id, r.seq); // an answer still carrying it live (the same seq) doesn't bring it back
-        if (this.historyLoaded) this.history.set(id, { ...r, state: 'dismissed', local: true });
+        if (this.historyLoaded) this.history.set(id, { ...r, state: 'dismissed', via: 'web', at: now, away: { ...r.away, web: now }, local: true });
       } else if (op === 'restore' && HISTORY.has(r.state)) {
         keep();
         this.history.delete(id);
-        this.rows.set(id, { ...r, state: 'read', local: true, expires: 0 });
+        this.rows.set(id, { ...r, state: quiet ? 'read' : 'unread', away: { ...r.away, web: 0 }, local: true, expires: 0 });
       }
     }
     return n;
@@ -288,16 +312,8 @@ export function select(rows, sel) {
     && (!sel.link || r.link === sel.link));
 }
 
-/** filterRows(rows, {filter, source}): the panel's filters — all | unread | needs | important, and one source. */
-export function filterRows(rows, { filter = 'all', source = '' } = {}) {
-  return rows.filter((r) => {
-    if (source && r.source !== source) return false;
-    if (filter === 'unread') return r.state === 'unread';
-    if (filter === 'needs') return r.needs;
-    if (filter === 'important') return r.level === 'important';
-    return true;
-  });
-}
+/** filterRows(rows, {filter, source}): the panel's filters — all, or one part of the list; and one source. */
+export const filterRows = (rows, { filter = 'all', source = '' } = {}) => rows.filter((r) => (!source || r.source === source) && (filter === 'all' || kindOf(r) === filter));
 
 /** sourceTitle(source, titleOf): a source as people know it — a tile's title (else its last part), xbind, their workspace agent. */
 export function sourceTitle(source, titleOf) {
@@ -307,57 +323,83 @@ export function sourceTitle(source, titleOf) {
   return t || String(source || '').split('/').filter(Boolean).pop() || 'Workspace';
 }
 
-// a row's rank: important and unread first, then unread, then read
-const rank = (r) => (r.state === 'unread' ? (r.level === 'important' ? 2 : 1) : 0);
+// a row's rank: important first, then what stands or wasn't looked at, then the rest
+const rank = (r) => (r.state === 'unread' ? (stands(r) && r.level === 'important' ? 2 : 1) : 0);
 const byRank = (a, b) => rank(b) - rank(a) || newest(a, b);
 const top = (rows) => rows.reduce((m, r) => Math.max(m, rank(r)), 0);
 const last = (rows) => rows.reduce((m, r) => Math.max(m, r.updated), 0);
 const byTop = (a, b) => top(b.rows) - top(a.rows) || last(b.rows) - last(a.rows);
 
-/**
- * groupRows(rows, {titleOf}) → {needs, sources}: the panel's list. Rows
- * that wait for the person first (needs: unread first, then newest);
- * the rest by source — {source, title, tile, sender, rows, unread,
- * groups: [{key, title, rows, unread}]} — each source, each group in it
- * and each row in a group ordered important-and-unread first, then
- * unread, then newest. A row with no group is in the group with key ''.
- */
-export function groupRows(rows, { titleOf } = {}) {
-  const needs = rows.filter((r) => r.needs).sort(byRank);
-  const bySource = new Map();
+/** aboutTitle(row, titleOf): the tile a row is about, by its name; one about none: its source. */
+export const aboutTitle = (r, titleOf) => sourceTitle(r.tile || r.source, titleOf);
+
+// the rows of one part by source — a tile, xbind, the workspace agent — and in it by place (a row's group). A place
+// with several rows is a block of its own, under its title; the others are listed as they come, each with its place's
+// title beside it (place)
+function bySource(rows, titleOf) {
+  const m = new Map();
   for (const r of rows) {
-    if (r.needs) continue;
-    let s = bySource.get(r.source);
-    if (!s) bySource.set(r.source, (s = { source: r.source, sender: r.sender, tile: r.sender === 'tile' ? r.tile : '', rows: [], groups: new Map() }));
+    let s = m.get(r.source);
+    if (!s) m.set(r.source, (s = { source: r.source, sender: r.sender, tile: r.sender === 'tile' ? r.tile : '', rows: [], groups: new Map() }));
     s.rows.push(r);
     const key = r.group ? r.group.key : '';
     let g = s.groups.get(key);
     if (!g) s.groups.set(key, (g = { key, title: '', rows: [] }));
     g.rows.push(r);
   }
-  const sources = [...bySource.values()].map((s) => {
-    const groups = [...s.groups.values()].map((g) => {
-      g.rows.sort(byRank);
-      const named = g.rows.find((r) => r.group && r.group.title);
-      return { ...g, title: g.key ? (named ? named.group.title : g.key) : '', unread: g.rows.filter((r) => r.state === 'unread').length };
-    }).sort(byTop);
-    s.rows.sort(byRank);
-    return { source: s.source, sender: s.sender, tile: s.tile, title: sourceTitle(s.source, titleOf), rows: s.rows, groups,
-      unread: s.rows.filter((r) => r.state === 'unread' && r.level !== 'quiet').length };
+  return [...m.values()].map((s) => {
+    const title = sourceTitle(s.source, titleOf), blocks = [];
+    for (const g of [...s.groups.values()].map((x) => ({ ...x, rows: x.rows.sort(byRank) })).sort(byTop)) {
+      const named = g.rows.find((r) => r.group && r.group.title), at = g.key ? (named ? named.group.title : g.key) : '', place = at === title ? '' : at;
+      if (place && g.rows.length > 1) { blocks.push({ key: g.key, title: place, tile: s.tile ? '' : g.rows[0].tile, rows: g.rows.map((row) => ({ row, place: '' })) }); continue; }
+      if (!blocks.length || blocks.at(-1).key) blocks.push({ key: '', title: '', tile: '', rows: [] });
+      blocks.at(-1).rows.push(...g.rows.map((row) => ({ row, place })));
+    }
+    return { source: s.source, sender: s.sender, tile: s.tile, title, rows: s.rows.sort(byRank), blocks };
   }).sort(byTop);
-  return { needs, sources };
 }
 
-/** sourcesOf(rows, titleOf): the sources the rows come from, for the source filter — [{source, title, n, unread}], by title. */
+/**
+ * partsOf(rows, {titleOf}) → [{kind, rows, sources}]: the panel's list, the
+ * parts that have rows in KINDS' order. What waits is one list (important
+ * first, then newest: sources null); the others by source, [{source, title,
+ * tile, sender, rows, blocks: [{key, title, tile, rows: [{row, place}]}]}],
+ * each source, each place in it and each row in that place in the same order.
+ */
+export function partsOf(rows, { titleOf } = {}) {
+  return KINDS.map((kind) => {
+    const of = rows.filter((r) => kindOf(r) === kind).sort(byRank);
+    return { kind, rows: of, sources: kind === 'needs' ? null : bySource(of, titleOf) };
+  }).filter((p) => p.rows.length);
+}
+
+/** sourcesOf(rows, titleOf): the sources the rows come from, for the source filter — [{source, title, n}], by title. */
 export function sourcesOf(rows, titleOf) {
   const m = new Map();
   for (const r of rows) {
-    const s = m.get(r.source) || { source: r.source, title: sourceTitle(r.source, titleOf), n: 0, unread: 0 };
+    const s = m.get(r.source) || { source: r.source, title: sourceTitle(r.source, titleOf), n: 0 };
     s.n++;
-    if (r.state === 'unread') s.unread++;
     m.set(r.source, s);
   }
   return [...m.values()].sort((a, b) => a.title.localeCompare(b.title));
+}
+
+/** whoOf(row): the name beside the picture of whom it is from: none where the title says it already. */
+export const whoOf = (r) => (r.person && !r.title.includes(r.person) ? r.person : '');
+
+/**
+ * endedOf(row) → {how, word, about}: how a row in the web's history ended —
+ * done (its sender said so, or one of its buttons did it), dismissed here,
+ * on the phone (a quiet one: it is one for both), or expired: its sender's
+ * time, a quiet one's week, the inbox's bound.
+ */
+export function endedOf(r) {
+  if (r.state === 'resolved') return { how: 'done', word: 'Done', about: '' };
+  if (r.state === 'expired') return { how: 'expired', word: 'Expired', about: '' };
+  if (r.via === 'auto') return { how: 'expired', word: 'Expired', about: 'Quiet ones stay a week.' };
+  if (r.via === 'limit') return { how: 'expired', word: 'Expired', about: 'It made room for newer ones.' };
+  if (/^device\b/.test(r.via) && !r.away.web) return { how: 'phone', word: 'On the phone', about: 'Dismissed on the phone' };
+  return { how: 'here', word: 'Dismissed', about: r.away.app ? 'Dismissed here and on the phone' : 'Dismissed here' };
 }
 
 // ---- where a row leads (the protocol page's "Opening a row") ----
@@ -476,13 +518,16 @@ export function reachWords(r) {
   return { mark: 'switched off', line: `${r.tile} is switched off (${r.state}): an admin enables it again in the admin console. Its terminals and agent sessions keep working.` };
 }
 
-/** placeOf(row): the read selector of the place a row is about, for "already there" — {source, tile?, group?}. */
-export function placeOf(row) {
-  const t = targetOf(row);
-  if (t.kind === 'session') return { source: row.source, group: `agent/${t.session}` };
-  if (t.kind === 'wsagent') return { source: 'wsagent' };
-  if (t.kind === 'tile') return { source: row.source, tile: t.tile };
-  return null;
+/**
+ * atPlace(place, row): a place on screen (inbox-seen.js: {link} | {source?,
+ * tile?, group?}) shows what this very row leads to — its link, to the letter
+ * (a page further in there: #c=42&m=7 for #c=42). Its source's list, or its
+ * group elsewhere, isn't it: a pop-up is held back for nothing less.
+ */
+export function atPlace(p, r) {
+  if (!r.link) return false;
+  if (p.link) return p.link === r.link || (/#./.test(r.link) && p.link.startsWith(`${r.link}&`));
+  return !!p.group && p.group === r.link && (!p.source || p.source === r.source) && (!p.tile || p.tile === r.tile);
 }
 
 // ---- time, in few characters ----
@@ -504,84 +549,63 @@ export function ago(at, now = Date.now() / 1000) {
 /** when(at): the full date and time, for a title. */
 export const when = (at) => (num(at) ? new Date(num(at) * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
 
-// ---- popups ----
+// ---- pop-ups ----
 
 /**
- * Popups: what the page raises as rows arrive (the protocol page's levels).
- *   normal     a short popup (ttl), not when the person is already at its source
- *   important  one that stays until the row is opened, read or dismissed
- *              anywhere, or closed here
- *   quiet      nothing
- * A popup is keyed by its row and that row's latest send (`updated`): one
- * closed here stays closed (closed: a Set the host keeps per browser), and
- * a new send into the same row raises it again. sync(inbox) drops every
- * popup whose row is no longer unread. shown() → {items: the first `max`,
- * more: how many more wait in the inbox}.
+ * Popups: which rows stand in a pop-up, and how each is drawn. Every row that
+ * stands (stands: not quiet, not ended, not put away on the web) has one, but
+ * the ones held back because their place is on screen (held: ids, the host's
+ * to keep). At most `max` are drawn, important first, then those that wait,
+ * then newest; the rest are counted. One that just came is drawn whole for
+ * `ttl`, then as one line, which stays; while it is whole the newest such one
+ * is drawn even if it isn't among the first, in the last one's place. So is
+ * one the person is answering (busy: ids), which nothing takes from them.
+ * hold(true): the pointer or the keyboard is on them, or nobody can see the
+ * page: what is whole stays whole, and has its time again from hold(false).
  */
 export class Popups {
-  constructor({ max = 3, ttl = 6500, closed = new Set() } = {}) {
+  constructor({ max = 3, ttl = 8000 } = {}) {
     this.max = max;
     this.ttl = ttl;
-    this.closed = closed;
-    this.list = []; // {key, id, row, sticky, until}
+    this.held = new Set();
+    this.busy = new Set();
+    this.whole = new Map(); // id → {count, until}: the send that came, and when it becomes a line
+    this._still = false;
   }
 
-  static keyOf(row) { return `${row.id}:${row.updated}`; }
-
-  /** arrive(row, {atSource, shownHere, now}): a row that arrived unread; → true when it raised one. */
-  arrive(row, { atSource = false, shownHere = false, now = Date.now() } = {}) {
-    if (!row || row.state !== 'unread' || row.level === 'quiet' || shownHere) return false;
-    const sticky = row.level === 'important';
-    if (!sticky && atSource) return false;
-    const key = Popups.keyOf(row);
-    if (this.closed.has(key)) return false;
-    this.list = this.list.filter((p) => p.id !== row.id);
-    this.list.push({ key, id: row.id, row, sticky, until: sticky ? 0 : now + this.ttl });
+  /** arrive(row): a send that just came → true when it is drawn whole. */
+  arrive(row, now = Date.now()) {
+    if (!stands(row) || this.held.has(row.id)) return false;
+    this.whole.set(row.id, { count: row.count, until: this._still ? Infinity : now + this.ttl });
     return true;
   }
 
-  /** pin(rows): the important unread rows a page starts with, as sticky popups (none closed here). */
-  pin(rows) {
-    for (const r of rows) {
-      if (r.state !== 'unread' || r.level !== 'important' || this.closed.has(Popups.keyOf(r)) || this.list.some((p) => p.id === r.id)) continue;
-      this.list.push({ key: Popups.keyOf(r), id: r.id, row: r, sticky: true, until: 0 });
+  hold(on, now = Date.now()) {
+    if (on === this._still) return;
+    this._still = on;
+    for (const w of this.whole.values()) w.until = on ? Infinity : now + this.ttl;
+  }
+
+  /** tick(): the whole ones whose time is up are lines. */
+  tick(now = Date.now()) { for (const [id, w] of this.whole) if (w.until <= now) this.whole.delete(id); }
+
+  /** next(): when the next whole one becomes a line (ms epoch), 0 for never. */
+  next() { const at = Math.min(...[...this.whole.values()].map((w) => w.until)); return Number.isFinite(at) ? at : 0; }
+
+  /** shown(rows) → {items: [{id, row, whole}], more}: what is drawn of the live rows, and how many more stand. */
+  shown(rows, now = Date.now()) {
+    this.tick(now);
+    for (const id of this.busy) if (!rows.some((r) => r.id === id && stands(r))) this.busy.delete(id); // it ended meanwhile
+    const isWhole = (r) => this.whole.get(r.id)?.count === r.count, busy = (r) => this.busy.has(r.id);
+    const all = rows.filter((r) => stands(r) && (busy(r) || !this.held.has(r.id)))
+      .sort((a, b) => (b.level === 'important') - (a.level === 'important') || b.needs - a.needs || newest(a, b));
+    const items = all.slice(0, this.max), rest = all.slice(this.max);
+    const came = rest.filter((r) => isWhole(r) && !busy(r)).sort(newest)[0];
+    for (const r of [...(came ? [came] : []), ...rest.filter(busy)]) {
+      const at = items.findLastIndex((x) => !busy(x) && (busy(r) || !isWhole(x)));
+      if (at >= 0) items.splice(at, 1, r);
     }
-    this.list.sort((a, b) => a.row.updated - b.row.updated);
-  }
-
-  /** sync(inbox, now): popups whose row is no longer unread (read, dismissed, gone) go; a short one goes when its time is up. */
-  sync(inbox, now = Date.now()) {
-    const before = this.list.length;
-    this.list = this.list.filter((p) => {
-      const r = inbox.rows.get(p.id);
-      if (!r || r.state !== 'unread') return false;
-      if (!p.sticky && p.until <= now) return false;
-      p.row = r;
-      return true;
-    });
-    return this.list.length !== before;
-  }
-
-  /** close(id): the person put it away here; it stays in the inbox. → its key (the host remembers it). */
-  close(id) {
-    const p = this.list.find((x) => x.id === id);
-    this.list = this.list.filter((x) => x.id !== id);
-    if (p) this.closed.add(p.key);
-    return p ? p.key : '';
-  }
-
-  /** hold(id, on, now): the pointer or focus on a short popup holds it; leaving gives it its time again. */
-  hold(id, on, now = Date.now()) {
-    const p = this.list.find((x) => x.id === id);
-    if (p && !p.sticky) p.until = on ? Infinity : now + this.ttl;
-  }
-
-  /** next(): when the next short popup's time is up (ms epoch), or 0. */
-  next() { return this.list.reduce((m, p) => (!p.sticky && Number.isFinite(p.until) && (!m || p.until < m) ? p.until : m), 0); }
-
-  /** shown(): the important ones first (newest first), then the short ones (newest first); the first `max`, and how many more. */
-  shown() {
-    const order = [...this.list].sort((a, b) => (b.sticky - a.sticky) || (b.row.updated - a.row.updated));
-    return { items: order.slice(0, this.max), more: Math.max(0, order.length - this.max) };
+    items.sort((a, b) => all.indexOf(a) - all.indexOf(b));
+    return { items: items.map((row) => ({ id: row.id, row, whole: isWhole(row) })), more: all.length - items.length };
   }
 }

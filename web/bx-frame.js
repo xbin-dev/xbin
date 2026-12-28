@@ -93,6 +93,7 @@ import { deployCss, deployMount, onDeployEvent, setTarget } from '/vendor/frame-
 import { importOpen } from '/vendor/frame-import.js';
 import { frameBaseCss, frameCss } from '/vendor/frame-css.js';
 import { resizeCorner, resizeCss } from '/vendor/win-resize.js'; // the window's corner (D217)
+import { seenWhile } from '/vendor/inbox-seen.js';
 import { agentNote, noteCss, noteMount, noteUnmount, noteEvent, wrapClass, loadBar, loadBegan, frameLoaded } from '/vendor/frame-agent-note.js'; // the agent note, the loading bar (D301)
 
 // Shared z-order for all terminal windows on the page.
@@ -210,6 +211,7 @@ export class BxFrame extends LitElement {
     super.connectedCallback();
     this._takePlace();
     mountedFrames.add(this);
+    this._offSeen = seenWhile(this, () => (this.hash ? { link: `c/${this.src}/#${this.hash}`, el: this._iframe } : null)); // its page's place: a notification that leads right here (D438)
     this._syncAutoHeight();
     // the embedder sets or clears a CSS height: auto-height follows (D187)
     this._styleMo = new MutationObserver(() => this._syncAutoHeight());
@@ -442,7 +444,7 @@ export class BxFrame extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    mountedFrames.delete(this);
+    mountedFrames.delete(this); this._offSeen?.();
     this._styleMo?.disconnect(); this._styleMo = null;
     this._stopFollow?.();
     this._ro?.disconnect(); this._ro = null;
