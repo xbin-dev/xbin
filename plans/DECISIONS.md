@@ -8815,6 +8815,24 @@ here: cut from the old end, never reword.
     a `u`: with the person deleted, the inbox's own question panicked. A browser pass that deletes a member found it (their agent's change set waited its grace on a timer, where nothing
     recovers, so xbind went down); the same line cut a deletion short and left a tile's waiting list unanswered for good. A search by types over every `v, ok := f()` with a pointer found
     no third. Not done: a `recover` around timers. Half of them hold a lock without a `defer`, and an xbind that hangs is worse than one that restarts.
+  - *A version is started with what its own code declares* (`deploystart.go`). A save gives the registry the new `scope.json`, makes its resources, then starts. A
+    pinned deployment had it the other way round: the record moves at the swap (D119e), so while B started every declaration was A's, and a B with one more database died of
+    `KeyError: XBIN_RES_…` at every try. The runner's `Prepare` makes what B declares (volumes mounted) before anything of A is touched, B's env is its view's, and
+    B's backend is told apart by its token (`Principal.CodeRoot`), so A, the pages and other tiles see A's set until the swap, a changed type too. Same names, same scope key, `uses`
+    needed, other scopes' grants asked for. Why not declare B's names for everybody while it starts: a name with another type can't be both, and a failed start would have to be taken back.
+    A record that moves before the start (what a pause does) would serve B's roles and pages with A's process.
+    An imported tile's first `scope.json` needs the registry to know the scope before it can hold a data key: `NextScopes`, an empty scope for the length of the start.
+    The same reading gave three more: 05-model §6 promises that a save can't strip a pinned deployment, and the union of `uses` was then filtered by the work tree's alone (`CodeUses`);
+    a roll back to a removed resource; a cron or bus only `dev` declares was looked up in the primary's set.
+    The review showed four ways a start that fails still hurt A, all mended:
+    - *a type that takes the volume* (a blob that becomes a directory, for good by the volume rule of 2026-11-27; a container store that becomes anything else, whose view is mounted
+      anew) is refused before anything mounts, with the advice to take a new name. It never started beside a running A before, so nobody loses a way. Rejected: undoing the record after a failed
+      start (B's backend may have written there, which is what the rule is about), and stopping A first (a start that fails would be an outage);
+    - *what B registers* on a cron or bus only it declares waits in memory for the end of its start (`startregs.go`): stored at the swap, forgotten otherwise. Rejected: a check at each tick of
+      whether the running code declares the job's resource. It silences jobs of today whose resource was removed long ago, and A's own job of the same name was overwritten all the same;
+    - *the hold and the seal* asked the work tree's `uses`: a backend wrote on with the vault sealed, or failed its start and stayed down. They ask the running code's too (`usedBy`).
+    Left: a job on a resource both declare counts at once, as after a failed save. Left for the owner: a save that deletes `scope.json` takes a paused version's resources at once, because whether a
+    directory is a scope is the work tree's word (08-data §6.6, `TestPinnedPrimarySurvivesMissingManifest`); an imported tile's version decides for itself since this point.
   Rejected: ending a person's running sessions when their level sinks (docs/overview/09-terminals.md says they live on; a change of its own), a level check on every call of a page
   (each request, for the last 15 minutes), the workspace's 79 KB in Codex's and OpenCode's context by configuration (Codex cuts at 32 KB; a pointer costs a sentence), a `CLAUDE.md` written
   into people's tiles.

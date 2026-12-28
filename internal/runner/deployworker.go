@@ -36,8 +36,9 @@ const (
 // §8.1), on the build turn Ensure's builds take, so a lazy start, a crash
 // restart and a deploy never race, and two deploys of one deployment never
 // build at once: build (a checkpoint from its materialized tree, the view's
-// CodeRoot), start, health check, swap, then commit(), then the result, then
-// the old generation drains. commit belongs to the deployments plane (the
+// CodeRoot), what its code declares made ready (Prepare), start, health
+// check, swap, then commit(), then the result, then the old generation
+// drains. commit belongs to the deployments plane (the
 // record's new pointer, the journal); it runs holding the build turn, so it
 // must not call back into the runner for this deployment.
 //
@@ -143,7 +144,7 @@ func (r *Runner) planDeploy(c *registry.Component, dep string, code Code, restar
 		}
 	}
 	if !r.shouldRun(c.Path, dep) {
-		return nil, fmt.Errorf("component %s is not enabled", c.Path)
+		return nil, r.notRunning(c.Path, dep)
 	}
 	return p, nil
 }
@@ -336,6 +337,14 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 	if err != nil {
 		return r.deployFailed(c, s, p, err, rep)
 	}
+	rep.step(PhaseStart)
+	ended, err := r.prepare(g.view, dep)
+	if err != nil {
+		g.release()
+		return r.deployFailed(c, s, p, err, rep)
+	}
+	runs := false
+	defer func() { ended(runs) }()
 
 	s.mu.Lock()
 	s.gen++
@@ -350,10 +359,9 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 		r.stopGen(old, drainDeadline)
 	}
 
-	rep.step(PhaseStart)
 	var inst *instance
 	if !r.shouldRun(tile, dep) { // disabled while it built
-		err = fmt.Errorf("component %s is not enabled", tile)
+		err = r.notRunning(tile, dep)
 	} else {
 		inst, err = r.spawnFor(g.view, dep, g.bin, gen)
 	}
@@ -389,6 +397,7 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 		g.release()
 		return r.deployFailed(c, s, p, err, rep)
 	}
+	runs = true
 	s.mu.Lock()
 	s.lastErr, s.crashes = nil, nil
 	s.mu.Unlock()

@@ -655,7 +655,7 @@ func (b *Broker) IdlePartitionVolumes(tile, dep, part string) {
 	if dep == "" {
 		dep = util.MainDeployment
 	}
-	for _, u := range c.Manifest.Uses {
+	for _, u := range b.usedBy(c, dep) {
 		rt, res, ok := b.envTarget(c, dep, u.Target)
 		if !ok || !fileBackedType(res.Type) || rt.Scope != c.Scope || res.Shared == registry.SharedAll || res.Shared == registry.SharedRead {
 			continue

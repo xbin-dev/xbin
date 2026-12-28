@@ -29,6 +29,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/xbin-dev/xbin/internal/fsutil"
@@ -247,6 +248,11 @@ func composePinned(wt *Component, pc *PinnedCode, valid bool) *Component {
 		c.ManifestErr += keptNotice
 	}
 	c.Manifest = composeManifest(tile, pc.Manifest, pc.Manifest)
+	for _, u := range pc.Manifest.Uses {
+		if strings.HasPrefix(u.Target, "res:") {
+			c.CodeUses = append(c.CodeUses, u)
+		}
+	}
 	// The checkpoint's manifest unread (it doesn't parse, or the checkpoint
 	// isn't or can't be prepared): the code's partition request is unknown,
 	// not absent (partition.go).
@@ -259,15 +265,16 @@ func composePinned(wt *Component, pc *PinnedCode, valid bool) *Component {
 // (D127n; the importMap as 16-open-questions Q4's default). Whether the
 // directory roots a scope stays the work tree's; a Kept tile, whose work
 // tree has no valid manifest, takes that from its checkpoint as well, as
-// every other tile-level field. The work tree's refusals (Err) stay on the
-// scope: the manifest error describes the work tree.
+// every other tile-level field, and an imported one roots a scope when
+// either of the two has a scope.json. The work tree's refusals (Err) stay on
+// the scope: the manifest error describes the work tree.
 func composePinnedScopes(scopes map[string]*ScopeManifest, comps map[string]*Component, pinned map[string]*PinnedCode) {
 	for rel, pc := range pinned {
 		wt, roots := scopes[rel]
 		if kept := comps[rel].Kept; kept && pc.Scope == nil {
 			delete(scopes, rel)
 			continue
-		} else if !roots && !kept {
+		} else if !roots && !kept && !(pc.Imported && pc.Scope != nil) {
 			continue
 		}
 		sm := &ScopeManifest{}
@@ -279,6 +286,23 @@ func composePinnedScopes(scopes map[string]*ScopeManifest, comps map[string]*Com
 			sm.ImportMap = copyMap(pc.Scope.ImportMap)
 		}
 		scopes[rel] = sm
+	}
+}
+
+// addNextScopes makes each tile NextScopes names a scope with nothing in it.
+// The version about to start declares resources in the tile's first
+// scope.json, and a resource is made for a scope that exists and holds its
+// data key. The tile's component keeps the scope it has, for the code that
+// runs; the starting version's view has the new one (View). Rescan calls it
+// once it has given each component its scope.
+func (r *Registry) addNextScopes(scopes map[string]*ScopeManifest, comps map[string]*Component) {
+	if r.NextScopes == nil {
+		return
+	}
+	for _, tile := range r.NextScopes() {
+		if comps[tile] != nil && scopes[tile] == nil {
+			scopes[tile] = &ScopeManifest{}
+		}
 	}
 }
 
@@ -313,8 +337,10 @@ type ViewCode struct {
 //   - A checkpoint: read from code.Root through OpenBeneath, cached by tree
 //     (checkpoints are immutable). The primary takes its inbound surface and
 //     deployment-level fields; a non-primary deployment only the latter. Its
-//     uses are the union of the tile's and its own, for env. A checkpoint
-//     whose xbin.json doesn't parse can't start and has no view.
+//     uses are the union of the tile's and its own, for env. The primary's
+//     Scope is the tile itself once its directory is a scope and the
+//     checkpoint has a scope.json (addNextScopes). A checkpoint whose
+//     xbin.json doesn't parse can't start and has no view.
 //
 // A non-primary deployment's view carries the tile's inbound surface with
 // chrome off, Deployment set, and CodeRoot for checkpoint code. Views are
@@ -331,7 +357,7 @@ func (r *Registry) View(c *Component, code ViewCode) (*Component, error) {
 	case code.Tree != "" && code.Root == "":
 		return nil, fmt.Errorf("%s: checkpoint %s has no materialized tree", c.Path, code.Tree)
 	}
-	key := viewKey{path: c.Path, dep: code.Deployment, tree: code.Tree, root: code.Root, sum: viewInputs(c)}
+	key := viewKey{path: c.Path, dep: code.Deployment, tree: code.Tree, root: code.Root, sum: viewInputs(c), scope: r.HasScope(c.Path)}
 	if v := r.views.view(key); v != nil {
 		return v, nil
 	}
@@ -357,6 +383,9 @@ func (r *Registry) View(c *Component, code ViewCode) (*Component, error) {
 		}
 		if primary {
 			inbound = pc.Manifest
+			if key.scope && pc.Scope != nil {
+				v.Scope = c.Path
+			}
 		}
 		v.Manifest = composeManifest(c.Manifest, inbound, pc.Manifest)
 		v.Manifest.Uses = unionUses(c.Manifest.Uses, pc.Manifest.Uses)
@@ -387,6 +416,7 @@ const viewCacheMax = 256
 type viewKey struct {
 	path, dep, tree, root string
 	sum                   [sha256.Size]byte
+	scope                 bool // the tile's directory is a scope
 }
 
 type checkpointKey struct{ path, tree, root string }

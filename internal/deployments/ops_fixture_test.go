@@ -77,7 +77,7 @@ func (f *opsFx) boot() *Plane {
 	f.t.Helper()
 	p := &Plane{Root: f.root, Reg: f.reg, Hub: f.hub, Run: f.run, cps: f.st,
 		isolated: func() bool { return f.iso }}
-	f.reg.PinnedPrimary = p.PinnedPrimary
+	f.reg.PinnedPrimary, f.reg.NextScopes = p.PinnedPrimary, p.NextScopes
 	f.evs = tapeOf(f.hub)
 	if err := p.Boot(); err != nil {
 		f.t.Fatalf("Boot: %v", err)

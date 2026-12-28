@@ -391,7 +391,9 @@ func (p *Plane) runAttempt(a *attempt) {
 		err = rs.Restart(context.Background(), c, a.Deployment, progress)
 	} else {
 		code := runner.Code{Tree: a.Tree, Identical: a.identical()}
+		c, ended := p.rootNext(a, c) // nextscope.go
 		err = p.Run.Deploy(context.Background(), c, a.Deployment, code, commit, progress)
+		ended(err == nil)
 	}
 	if err != nil {
 		p.finish(a, resultFailed, err)
