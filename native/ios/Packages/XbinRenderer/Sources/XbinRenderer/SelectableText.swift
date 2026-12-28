@@ -149,7 +149,7 @@ enum WordsBuilder {
             for l in LinkMemo.shared.links(s) {
                 guard let url = URL(string: l.href) else { continue }
                 let r = NSRange(location: l.range.lowerBound, length: l.range.count)
-                out.addAttribute(.link, value: url, range: r)
+                out.addAttributes(linked(url), range: r)
                 line.links.append((out.attributedSubstring(from: r).string, url))
             }
         }
@@ -163,6 +163,10 @@ enum WordsBuilder {
             line.marks.append((r, out.attributedSubstring(from: r).string, m.look))
         }
         return Words(text: out, lines: [line], below: font.leading)
+    }
+
+    private static func linked(_ url: URL) -> [NSAttributedString.Key: Any] {
+        [.link: url, .foregroundColor: XbinColor.uiShade(XbinPalette.accent), .underlineStyle: NSUnderlineStyle.single.rawValue]
     }
 
     /// What a highlight that answers a tap has besides its tint.
@@ -304,7 +308,7 @@ enum WordsBuilder {
             if run.strikethrough { a[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             if run.code { a[.backgroundColor] = XbinColor.uiShade(XbinPalette.hover) }
             if let href = run.link, let url = URL(string: href) {
-                a[.link] = url
+                a.merge(linked(url)) { _, new in new }
                 line.links.append((run.text, url))
             }
             if let m = run.mark {
@@ -359,7 +363,7 @@ final class WordsView: UITextView {
         backgroundColor = .clear
         textContainerInset = .zero
         self.textContainer.lineFragmentPadding = 0
-        linkTextAttributes = [.foregroundColor: XbinColor.uiShade(XbinPalette.accent), .underlineStyle: NSUnderlineStyle.single.rawValue]
+        linkTextAttributes = [:] // (a link has its look in the text, where a highlight's goes over it: these would go over both)
         tintColor = XbinColor.uiTint
     }
 
