@@ -47,6 +47,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   generation, and any other GET is told to end after 5 s, by its request's
   context. Nothing to do: a tile gets it with its next build
   ([sdk.md](sdk.md)).
+- **Deleting a person no longer breaks notifications.** When an account was
+  deleted while a notification of theirs waited, three things could go wrong:
+  the deletion stopped half way and answered nothing (a request of their
+  workspace agent was pending), a tile whose list of what waits had named them
+  (`xbin.Waits`, `POST /notify/waiting`) got no answer from then on, and xbind
+  itself crashed when a notification for them was written in the seconds after.
+  Nothing to do: a list that fails today answers again
+  ([protocol/notifications.md](protocol/notifications.md)).
 - **A page left open stops when its person loses the tile.** A tile's page
   renewed its own token as long as the sign-in lived, also after every right on
   the tile was taken away. Each renewal now asks the person's level at that

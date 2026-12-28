@@ -71,21 +71,11 @@ func (b *Broker) sessOrg(id string) sesslimits.OrgRef {
 // sessSweep drops the rules no account or org holds any more (a write's
 // first step: the file never keeps what applies to no one).
 func (b *Broker) sessSweep(f *sesslimits.File) {
-	account := func(id string) (int64, bool) {
-		if b.Users == nil {
-			return 0, false
-		}
-		u, ok := b.Users.Get(id)
-		if !ok {
-			return 0, false
-		}
-		return u.Created, true
-	}
 	org := func(id string) (int64, bool) {
 		o := b.sessOrg(id)
 		return o.Created, o.ID != ""
 	}
-	f.Sweep(account, org)
+	f.Sweep(b.Users.Since, org)
 }
 
 // forgetSessionRules drops a deleted account's (or org's) rules.

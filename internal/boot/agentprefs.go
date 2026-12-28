@@ -8,13 +8,7 @@ import "github.com/xbin-dev/xbin/internal/agentprefs"
 func (st *State) agentPrefs() *agentprefs.Store {
 	ap := agentprefs.New(st.WS)
 	if us := st.Users; us != nil {
-		ap.Person = func(id string) (int64, bool) {
-			u, ok := us.Get(id)
-			if !ok || u.Disabled {
-				return 0, false
-			}
-			return u.Created, true
-		}
+		ap.Person = us.ActiveSince
 	}
 	return ap
 }

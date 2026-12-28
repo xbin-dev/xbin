@@ -31,16 +31,7 @@ func (st *State) setupSignins(srv *server.Server) {
 		Provider:       agent.Lookup,
 		// a sign-in is usable while its person exists and is enabled, and is
 		// theirs while the account is the one that saved it (its stamp)
-		Person: func(id string) (int64, bool) {
-			if userStore == nil {
-				return 0, false
-			}
-			u, ok := userStore.Get(id)
-			if !ok || u.Disabled {
-				return 0, false
-			}
-			return u.Created, true
-		},
+		Person: userStore.ActiveSince,
 	}
 	if b := brk.Barrier(); b != nil {
 		o.Vault = b

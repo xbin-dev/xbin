@@ -8811,6 +8811,10 @@ here: cut from the old end, never reword.
   - *`xbin.Serve` returns when what it was answering is over.* `http.Server.Serve` returns as soon as a shutdown begins, and the process went with it: eight POSTs on their way, one
     save, eight 502s. A client's event stream is ended at once (a GET that asks for one: `EventSource` always says so), or a page would listen to the old generation for the 25 s it
     never did before; other GETs after 5 s, POSTs never. AgTT's engine hands its lock over after that, so its successor finds in the db what the last requests wrote.
+  - *Whose account an id names is asked in one place* (`users.Since`, `users.ActiveSince`). Five closures did it by hand, and two read `u.Created` before asking whether there was
+    a `u`: with the person deleted, the inbox's own question panicked. A browser pass that deletes a member found it (their agent's change set waited its grace on a timer, where nothing
+    recovers, so xbind went down); the same line cut a deletion short and left a tile's waiting list unanswered for good. A search by types over every `v, ok := f()` with a pointer found
+    no third. Not done: a `recover` around timers. Half of them hold a lock without a `defer`, and an xbind that hangs is worse than one that restarts.
   Rejected: ending a person's running sessions when their level sinks (docs/overview/09-terminals.md says they live on; a change of its own), a level check on every call of a page
   (each request, for the last 15 minutes), the workspace's 79 KB in Codex's and OpenCode's context by configuration (Codex cuts at 32 KB; a pointer costs a sentence), a `CLAUDE.md` written
   into people's tiles.

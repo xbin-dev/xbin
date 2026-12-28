@@ -24,10 +24,7 @@ func (st *State) setupAgentTrace(svc *llm.Service) {
 		o.Vault = b
 	}
 	if us := st.Users; us != nil { // a person's key is their account's: a later account under the id reads none of it
-		o.Person = func(id string) (int64, bool) {
-			u, ok := us.Get(id)
-			return u.Created, ok
-		}
+		o.Person = us.Since
 	}
 	store := agenttrace.New(o)
 	st.AgentTrace = store

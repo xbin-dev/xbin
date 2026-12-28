@@ -31,11 +31,7 @@ func (st *State) openInbox(srv *server.Server) *inbox.Store {
 			if user == push.OwnerUser {
 				return 0, true
 			}
-			if userStore == nil {
-				return 0, false
-			}
-			u, ok := userStore.Get(user)
-			return u.Created, ok && !u.Disabled
+			return userStore.ActiveSince(user)
 		},
 		Phone:  func(user string) bool { return st.phones.Load().HasPhone(user) },
 		Stands: func(user string, r inbox.Row) (bool, bool) { return st.inboxStands(srv, user, r) },
