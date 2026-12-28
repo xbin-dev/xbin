@@ -553,12 +553,15 @@ func (e *wsEnv) asDelegate(person, handle string, calls ...string) []wsDelegateC
 			e.t.Fatalf("asDelegate: %q can't be quoted for the host's shell", v)
 		}
 	}
+	// their backend is up now, however long ago it was last asked something: xbind stops an idle partition after a few minutes
+	e.agentPage(person)
 	var b strings.Builder
 	fmt.Fprintf(&b, "run=$(readlink -f -- '%s/.xbin/run') || { echo 'ERR no run dir'; exit 0; }\n", e.d.Workspace())
 	b.WriteString("sock=\"$run/gateway.sock\"; [ -S \"$sock\" ] || { echo 'ERR no gateway socket'; exit 0; }\n")
 	b.WriteString("command -v curl >/dev/null || { echo 'ERR no curl on the host'; exit 0; }\n")
 	// every generation of that partition's backend: the processes whose environment names the component and the partition
-	fmt.Fprintf(&b, `toks=$(for f in /proc/[0-9]*/environ; do tr '\0' '\n' < "$f" 2>/dev/null | awk -v c='XBIN_COMPONENT=%s' -v p='XBIN_PARTITION=user:%s' '$0==c{C=1} $0==p{P=1} /^XBIN_TOKEN=/{T=substr($0,12)} END{if(C&&P&&T!="")print T}'; done | sort -u)`+"\n", wsAgent, person)
+	// (one grep over all of the machine's: a tr and an awk for each took a minute and a half on a loaded one, and the backend was stopped meanwhile)
+	fmt.Fprintf(&b, `toks=$(for f in $(grep -lsF -- 'XBIN_PARTITION=user:%s' /proc/[0-9]*/environ); do tr '\0' '\n' < "$f" 2>/dev/null | awk -v c='XBIN_COMPONENT=%s' -v p='XBIN_PARTITION=user:%s' '$0==c{C=1} $0==p{P=1} /^XBIN_TOKEN=/{T=substr($0,12)} END{if(C&&P&&T!="")print T}'; done | sort -u)`+"\n", person, wsAgent, person)
 	b.WriteString("[ -n \"$toks\" ] || { echo 'ERR no process of that partition has a readable environment'; exit 0; }\n")
 	b.WriteString("out=$(mktemp) || { echo 'ERR mktemp'; exit 0; }\n")
 	fmt.Fprintf(&b, `call() { m=$1; u=$2; shift 2; curl -s -m 30 -o "$out" -w '%%{http_code}' --unix-socket "$sock" -X "$m" -H "Authorization: XBin-Delegate $tok" -H 'X-XBin-Agent-Session: %s' "$@" "http://xbin$u"; }`+"\n", handle)

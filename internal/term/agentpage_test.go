@@ -79,6 +79,12 @@ func TestAgentOutputCoalescedAndPaged(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := r.until(t, ofType(agent.EvPermissionRequest))
+	// it counts as waiting once its event is out (acp.Permissions.List), and
+	// the status that says so comes after both: until then a client has it
+	// from the page's events alone
+	r.until(t, func(e SessionEvent) bool {
+		return e.Type == agent.EvStatus && edata(e.Event)["status"] == agent.StatusWaiting
+	})
 	p, _ = m.AgentPage(id, 0, 1)
 	if len(p.State.Permissions) != 1 || p.Events[0].Seq > req.Seq {
 		t.Fatalf("a waiting request: state %+v, page from %d (request %d)", p.State.Permissions, p.Events[0].Seq, req.Seq)
