@@ -216,7 +216,7 @@ async function startScreen(browser) {
 
     // ---- 3. a click ----
     let posts = 0, answer, asked, ASK = true;
-    const homeAsked = () => new Promise((r) => { asked = r; });
+    const homeAsked = () => { const p = new Promise((r, no) => { asked = r; setTimeout(() => no(new Error('xbind was not asked about the home: no start began')), 10000).unref(); }); p.catch(() => {}); return p; };
     const TRUST = { tile: TILE, name: 'crawler', basis: 'tb_start', ownerKind: 'org', owner: 'devs', ownerName: 'Devs', editors: ['dev1'], allowed: true };
     await page.route('**/api/xbin/agent/signins/home?**', async (r) => { const wait = new Promise((res) => { answer = res; }); asked?.(); await wait; await r.fulfill({ json: { home: ASK ? { ask: true, trust: TRUST } : {} } }); });
     await page.route('**/api/xbin/agent/signins/home', (r) => (r.request().method() === 'PUT' ? r.fulfill({ json: { home: {} } }) : r.fallback()));
@@ -377,7 +377,7 @@ async function startScreen(browser) {
     const whole = () => page.locator(HO).count().then((n) => (!n ? 'none' : page.locator(HO).evaluate((e) => { const f = e.querySelector('[data-draft-from]').getBoundingClientRect(), root = e.getRootNode(); for (let x = f.left + 2; x < f.right - 2; x += 12) if (!e.contains(root.elementFromPoint(x, f.top + 6))) return `covered at ${Math.round(x - f.left)}`; return 'whole'; })));
     const hand = (draft) => fr(page, TILE, (f, t, d) => { f.open({ session: 'new', draft: d }); }, draft), off = async () => { await page.locator(`${HO} [data-handoff-cancel]`).click(); await settle(page); };
     await off(); check(await page.locator(HO).count() === 0, 'Not now puts it away');
-    await pop(380, 220); await fr(page, TILE, (f) => f.ide.openTool('files')); await waitSel(page, `${FRAME} .side.over`); await pop(380, 220);
+    await pop(380, 220); await fr(page, TILE, (f) => { if (f.ide.side !== 'files') f.ide.openTool('files'); }); await waitSel(page, `${FRAME} .side.over`); await pop(380, 220);
     await hand('one line'); await waitSel(page, `${HO} .lcard`); await settle(page); const h1 = await whole();
     await page.locator(`${FRAME} .tools .tool`).first().click(); await waitSel(page, `${FRAME} .side.over`); await pop(380, 220); await settle(page); const h2 = await whole();
     await page.locator(`${FRAME} .side.over button[aria-label="hide the panel"]`).click(); await settle(page); const h3 = await whole();
@@ -419,7 +419,7 @@ async function startScreen(browser) {
       check(!wrong({ ...pm, notes: pm.notes.map((n) => ({ ...n, h: n.h - 8 })) }, pm.W, true) && pm.cols === 2 && !small.length, `a phone, ${name}: ${pm.cols} equal columns, all in reach, nothing too low for a finger (${wrong(pm, pm.W, true)} ${small})`);
       await shot(ph.page, `start-phone-${name}-${THEME}`, { fullPage: false });
     }
-    const tile = CASES.full.tile; await fr(ph.page, tile, (f) => f.ide.openTool('files')); await waitSel(ph.page, '.side.over'); await fr(ph.page, tile, (f) => { f.open({ session: 'new', draft: 'one line' }); }); await waitSel(ph.page, '[data-handoff] .lcard'); await settle(ph.page);
+    const tile = CASES.full.tile; await fr(ph.page, tile, (f) => { if (f.ide.side !== 'files') f.ide.openTool('files'); }); await waitSel(ph.page, '.side.over'); await fr(ph.page, tile, (f) => { f.open({ session: 'new', draft: 'one line' }); }); await waitSel(ph.page, '[data-handoff] .lcard'); await settle(ph.page);
     const seen3 = await ph.page.locator('[data-handoff]').evaluate((e) => { const b = e.querySelector('[data-draft-from]').getBoundingClientRect(), root = e.getRootNode(); return [2, b.width / 2, b.width - 4].every((x) => e.contains(root.elementFromPoint(b.left + x, b.top + 6))); });
     check(seen3, 'on a phone too the hand-off shuts the side panel that would lie over its line');
     await shot(ph.page, `start-phone-handoff-${THEME}`, { fullPage: false });
