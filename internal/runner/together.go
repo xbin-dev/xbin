@@ -26,9 +26,9 @@ package runner
 // waiting version old: it is stopped, built again, and waits in its place,
 // so no version of a member meets the others before all are ready. A member
 // that is stopped or removed (its tile disabled or deleted) leaves at once,
-// and its waiting version stops with it. A group waits togetherMax at most, counted from its first
-// member that is up. Groups that share a tile become one: with two, each
-// could wait for the other.
+// and its waiting version stops with it. A group waits togetherMax at most,
+// counted from its first member that is up. Groups that share a tile become
+// one: with two, each could wait for the other.
 
 import (
 	"context"
