@@ -36,6 +36,7 @@ struct AddTilesSheet: View {
             .environment(\.defaultMinListRowHeight, 40)
             .concreteBackground()
             .searchable(text: $model.pick.search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search tiles")
+            .searchPresentationToolbarBehavior(.avoidHidingContent) // (the count and Done stay while one searches)
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
             .navigationTitle(p.picked.isEmpty ? "Add tiles" : p.tiles.countWords)
@@ -94,8 +95,11 @@ struct AddTilesSheet: View {
                 }
                 Spacer(minLength: 4)
                 if !r.others.isEmpty {
-                    Label { Text(verbatim: r.others.count == 1 ? r.others[0] : "\(r.others.count)") } icon: { Image(systemName: "person.2") }
-                        .font(.caption).foregroundStyle(XbinColor.muted).lineLimit(1).frame(maxWidth: 96, alignment: .trailing)
+                    HStack(spacing: 4) {
+                        Image(systemName: "person.2")
+                        Text(verbatim: r.others.count == 1 ? r.others[0] : "\(r.others.count)").lineLimit(1)
+                    }
+                    .font(.caption).foregroundStyle(XbinColor.muted).frame(maxWidth: 96, alignment: .trailing)
                 }
             }
             .contentShape(Rectangle())

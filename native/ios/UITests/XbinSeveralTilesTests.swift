@@ -37,14 +37,15 @@ final class XbinSeveralTilesTests: XCTestCase {
     /// Ticks `tile`, found by the search.
     @MainActor
     private func tick(_ e: E2E, _ tile: String, search: String? = nil) {
+        e.expect(e.app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'add-tile:'")).firstMatch, 20, "the list")
         if let search {
             let field = e.app.searchFields.firstMatch
             field.tap()
             field.typeText(search)
         }
         let row = button(e, "add-tile:\(tile)")
-        e.expect(row, 15, "\(tile) in the list")
-        for _ in 0..<6 where !e.hittableInWindow(row) { e.app.swipeUp() }
+        for _ in 0..<12 where !e.hittableInWindow(row) { e.app.swipeUp(velocity: .slow) } // (a list makes its rows once they are scrolled to)
+        e.expect(row, 5, "\(tile) in the list")
         row.tap()
         XCTAssertTrue(e.until(5) { row.isSelected }, "\(tile) ticked")
     }
@@ -62,7 +63,7 @@ final class XbinSeveralTilesTests: XCTestCase {
             XCTAssertTrue(e.containing("Start a session in \(Self.first)").exists, "one tile: its path")
             e.shot("severaltiles-01-launcher-\(mode)")
             button(e, "launcher-add-tiles").tap()
-            e.expect(button(e, "add-tile:\(Self.phone)"), 20, "the list")
+            e.expect(e.app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'add-tile:'")).firstMatch, 20, "the list")
             XCTAssertFalse(button(e, "add-tile:\(Self.first)").exists, "without the tile one starts from")
             e.shot("severaltiles-02-list-\(mode)")
             tick(e, Self.phone, search: "phone")

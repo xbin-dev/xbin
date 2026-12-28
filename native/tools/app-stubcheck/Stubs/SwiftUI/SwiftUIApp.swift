@@ -29,6 +29,10 @@ public struct OpenWindowAction {
     public func callAsFunction<D: Decodable & Encodable & Hashable>(value: D) {}
     public func callAsFunction(id: String) {}
 }
+public struct SearchPresentationToolbarBehavior: Sendable { public static let automatic = Self(), avoidHidingContent = Self() }
+extension View {
+    public func searchPresentationToolbarBehavior(_ behavior: SearchPresentationToolbarBehavior) -> some View { _V(self) }
+}
 extension EnvironmentValues {
     public var openWindow: OpenWindowAction { fatalError() }
     public var supportsMultipleWindows: Bool { false }
