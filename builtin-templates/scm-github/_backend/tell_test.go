@@ -129,7 +129,7 @@ func TestTell(t *testing.T) {
 	log.back = nil
 	set("lint", "completed", "success")
 	suite()
-	if len(log.take()) != 0 || !slices.Contains(log.back, "alice state") {
+	if len(log.take()) != 0 || !slices.Contains(log.back, "alice failed") {
 		t.Fatalf("green again: %v", log.back)
 	}
 
@@ -160,4 +160,118 @@ func TestTell(t *testing.T) {
 	if keys, _ := ee.global.state.List("tell/"); len(keys) != 0 {
 		t.Fatalf("forgotten: %v", keys)
 	}
+}
+
+// stood replays what a person has in front of them: what was told and isn't
+// quiet, until it was taken back.
+type stood struct {
+	log *tellLog
+	at  map[string]string // ref's kind → title
+}
+
+func (x *stood) now() string {
+	for _, n := range x.log.take() {
+		x.at[n.CollapseID[strings.LastIndex(n.CollapseID, "-")+1:]] = n.Title
+		if n.Level == xbin.NotificationQuiet {
+			delete(x.at, n.CollapseID[strings.LastIndex(n.CollapseID, "-")+1:])
+		}
+	}
+	var out []string
+	for k := range x.at {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return strings.Join(out, " ")
+}
+
+// covers D438 — what someone is told of a pull request stays in front of them
+// until it is done, so each has its end, wherever it is done — on GitHub, by
+// someone else — and after this process forgot what it said.
+func TestTellEnds(t *testing.T) {
+	ee := newEvEnv(t)
+	seedMine(ee.env)
+	log := withTell(ee.global)
+	x := &stood{log: log, at: map[string]string{}}
+	ee.global.tell.resolve = func(_ context.Context, user, ref string) error {
+		if user == "" || user == "alice" {
+			x.now() // (what was said before it)
+			delete(x.at, ref[strings.LastIndex(ref, "-")+1:])
+		}
+		return nil
+	}
+	user := func(l string) map[string]any { return map[string]any{"login": l, "type": "User"} }
+	pull := map[string]any{"number": 1, "title": "Retry", "state": "open", "user": user("octocat"), "head": map[string]any{"sha": shaB, "ref": "x"}, "base": map[string]any{"ref": "main"}}
+	hook := func(event string, body map[string]any) {
+		t.Helper()
+		ee.clock.advance(6 * time.Second)
+		body["repository"] = map[string]any{"id": 55, "full_name": "acme/web", "private": true, "owner": map[string]any{"login": "acme"}}
+		body["installation"] = map[string]any{"id": 100}
+		b, _ := json.Marshal(body)
+		ok(t, ee.hook(event, b), 202)
+	}
+	stands := func(when, want string) {
+		t.Helper()
+		if got := x.now(); got != want {
+			t.Fatalf("%s: in front of alice: %q (want %q)", when, got, want)
+		}
+	}
+	runs := func(status, conclusion string) {
+		ee.gh.mu.Lock()
+		ee.gh.ci.checkRuns[shaB] = []map[string]any{{"id": 10, "name": "lint", "status": status, "conclusion": conclusion}}
+		ee.gh.mu.Unlock()
+	}
+	suite := func() {
+		hook("check_suite", map[string]any{"action": "completed", "sender": user("hubot"), "check_suite": map[string]any{"id": 1, "head_sha": shaB, "conclusion": "failure",
+			"pull_requests": []any{map[string]any{"number": 1, "base": map[string]any{"repo": map[string]any{"id": 55}}}}}})
+	}
+	review := func(by, state string) {
+		ee.gh.mu.Lock()
+		ee.gh.ci.reviews["acme/web|1"] = []map[string]any{{"id": 1, "state": strings.ToUpper(state), "user": user(by), "submitted_at": "2026-10-03T11:30:00Z"}}
+		ee.gh.mu.Unlock()
+		hook("pull_request_review", map[string]any{"action": "submitted", "sender": user(by), "pull_request": pull, "review": map[string]any{"id": 1, "state": state, "body": "Three is too many."}})
+	}
+	comment := func(by string) {
+		hook("issue_comment", map[string]any{"action": "created", "sender": user(by), "issue": map[string]any{"number": 1, "title": "Retry", "user": user("octocat"), "pull_request": map[string]any{"url": "x"}},
+			"comment": map[string]any{"id": 5, "body": "Why three?"}})
+	}
+	alice, page := ee.signIn("alice", "octocat").routes(), pageC("alice")
+	ok(t, ee.call(alice, page, "PUT", "/api/tell", map[string]any{"reviews": true, "mine": true, "comments": true}), 200)
+
+	runs("completed", "failure")
+	suite()
+	stands("its checks fail", "failed")
+	ee.global.tell.was = map[string]string{} // a restart
+	runs("completed", "success")
+	suite()
+	stands("they pass, after a restart", "")
+
+	review("hubot", "changes_requested")
+	stands("changes asked", "changes")
+	if x.at["changes"] != "hubot asks for changes: Retry" {
+		t.Fatalf("titled %q", x.at["changes"])
+	}
+	runs("queued", "")
+	suite()
+	stands("asked still, whatever runs", "changes")
+	runs("completed", "success")
+	review("hubot", "approved")
+	stands("who asked approves", "ready")
+	runs("completed", "failure")
+	suite()
+	stands("no longer to merge: one of these at a time", "failed")
+	hook("pull_request", map[string]any{"action": "synchronize", "sender": user("octocat"), "pull_request": pull})
+	stands("new commits", "")
+
+	comment("hubot")
+	stands("someone wrote", "talk")
+	comment("octocat")
+	stands("they wrote back", "")
+	comment("hubot")
+	runs("completed", "failure")
+	suite()
+	stands("both", "failed talk")
+	ok(t, ee.call(alice, page, "PUT", "/api/tell", map[string]any{"reviews": true, "mine": false, "comments": true}), 200)
+	stands("told of their own no more", "talk")
+	hook("pull_request", map[string]any{"action": "closed", "sender": user("hubot"), "pull_request": pull})
+	stands("closed", "")
 }

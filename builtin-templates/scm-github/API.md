@@ -460,13 +460,23 @@ clipped. A body names `{repo, number}`.
 | `GET`/`PUT /api/tell` `{reviews, mine, comments}` | what they are told of (below); all off until they say so |
 
 **Notifications.** Global hears GitHub's webhooks (§7) and tells the person a
-login belongs to, through xbind's inbox, what they switched on: their review
-was asked (`reviews`); their own pull request failed its checks, was asked
-changes of, or is approved, green and mergeable (`mine`, read with the
-App's bot within `botRepos`, once nothing runs any more); someone answered on
-theirs (`comments`; a bot's comments aren't told). Never their own act, once
-for the same commit and state, one a kind for each pull request, taken back
-when it no longer stands; of a private repo only while they can read it. A
+login belongs to, through xbind's inbox, what they switched on. Each stands in
+front of them until it is done
+([notifications.md](/docs/protocol/notifications.md)), and what ends it is what
+GitHub says, whoever did it and wherever:
+
+| Told (`PUT /api/tell`) | Ends |
+|---|---|
+| their review was asked (`reviews`) | they reviewed it; it is asked no more |
+| their own fails its checks (`mine`; read with the App's bot within `botRepos`, once nothing runs any more) | the checks pass; new commits |
+| changes are asked of it (`mine`) | whoever asked approves, or takes the review back; new commits |
+| it is approved, green and mergeable (`mine`) | it no longer is; merged |
+| someone wrote on theirs (`comments`; a bot's comments aren't told) | they wrote back |
+
+All of them end when it is closed, and when the person switches that kind off.
+One of these is quiet: approved, but held up by something else. Never their own
+act, once for the same commit and state, one a kind for each pull request, of
+its own (`mine`) one at a time; of a private repo only while they can read it. A
 button is there only where the words say all of what it does: **Reply…** to a
 comment shown whole, **Run failed checks again**, **Merge #n** (that commit; the phone
 asks to be unlocked). An approval has none: it opens the pull request.

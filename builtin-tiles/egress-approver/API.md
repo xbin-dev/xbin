@@ -61,7 +61,8 @@ about the address, whatever it is called.
   bell in the app) gets, for as long as they may, a notification for each new destination: *Allow api.example.com?*, the
   address and what it was asked for, with **Allow**, **Allow for an hour** and
   **Block** on it. The first two ask for the phone to be unlocked. More than three within a few seconds are one notification
-  that opens the tile. An answered one is taken back everywhere.
+  that opens the tile. It stands in front of them until it is answered, by whoever answers it, or they put it away; turning
+  it off takes away what still waits.
 - **In the app** (`native.js`, `card.js`): what asks is first, answered where
   it stands and taken back with Undo; the rules after it, to search and to
   remove.

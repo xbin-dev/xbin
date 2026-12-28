@@ -8,7 +8,8 @@ package main
 // Allow would let through is said in full, or the notification only opens
 // the tile: an address, with every port of it. A page that loads asks for a
 // dozen addresses at once, so what comes within a few seconds is said
-// together.
+// together. Something of theirs is stuck on the answer, so it isn't quiet and
+// stays in front of them until it is given, by whoever gives it (answered).
 
 import (
 	"context"
@@ -152,24 +153,34 @@ func portWords(ports []string) string {
 	return strings.Join(out, ", ")
 }
 
-// answered takes ip's notification back, and the one that stood for several
-// once none of them waits.
+// answered says ip's notification is done, for everyone it reached (it stands
+// in front of them until then, whether they still want to be told or not), and
+// the one that stood for several once none of them waits.
 func (a *approver) answered(ip string) {
+	waits := len(a.waiting()) > 0
+	a.resolve("", "ask-"+ip)
+	if !waits {
+		a.resolve("", "asks")
+	}
+}
+
+// waiting is every address nobody has answered.
+func (a *approver) waiting() (ips []string) {
 	a.mu.Lock()
-	told, waits := len(a.tell) > 0, false
+	defer a.mu.Unlock()
 	for x := range a.seen {
 		if !a.approved[x] && !a.denied[x] {
-			waits = true
-			break
+			ips = append(ips, x)
 		}
 	}
-	a.mu.Unlock()
-	if !told {
-		return
-	}
-	a.resolve("ask-" + ip)
-	if !waits {
-		a.resolve("asks")
+	return ips
+}
+
+// untell: user no longer wants to be told; what waits is off their screens.
+func (a *approver) untell(user string) {
+	a.resolve(user, "asks")
+	for _, ip := range a.waiting() {
+		a.resolve(user, "ask-"+ip)
 	}
 }
 
@@ -203,6 +214,9 @@ func (a *approver) handleTell(w http.ResponseWriter, r *http.Request) {
 	if err := a.kv.PutJSON("tell", tell); err != nil {
 		xbin.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	if !body.On {
+		go a.untell(c.User)
 	}
 	xbin.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "tell": body.On})
 }

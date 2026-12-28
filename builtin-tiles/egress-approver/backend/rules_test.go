@@ -293,7 +293,8 @@ func TestAsks(t *testing.T) {
 	var back []string
 	var mu sync.Mutex
 	a.notify = func(n xbin.UserNotification) error { sent = append(sent, n); return nil }
-	a.resolve = func(ref string) { mu.Lock(); back = append(back, ref); mu.Unlock() }
+	a.resolve = func(user, ref string) { mu.Lock(); back = append(back, user+ref); mu.Unlock() }
+	took := func(ref string) bool { mu.Lock(); defer mu.Unlock(); return slices.Contains(back, ref) }
 	see(a, 1, "203.0.113.1", 1, 443)
 	if len(a.fresh) != 0 {
 		t.Fatal("nobody asked to be told")
@@ -341,7 +342,25 @@ func TestAsks(t *testing.T) {
 		see(a, 1, "203.0.113."+string(rune('2'+i)), uint16(10+i), 443)
 	}
 	a.tellAll()
-	if len(sent) != 1 || len(sent[0].Actions) != 0 || !strings.HasPrefix(sent[0].Title, "5 destinations") {
+	if len(sent) != 1 || len(sent[0].Actions) != 0 || !strings.HasPrefix(sent[0].Title, "5 destinations") || !sent[0].Needs || sent[0].Level != "" {
 		t.Fatalf("many: %+v", sent)
+	}
+	// alice wants to be told no more: what waits is off her screens (D438) — and an answer still ends it for whoever was told
+	if w := post(a, a.handleTell, "alice", `{"on":false}`); w.Code != 200 {
+		t.Fatalf("off: %d", w.Code)
+	}
+	for deadline := time.Now().Add(5 * time.Second); !took("aliceask-203.0.113.2") || !took("aliceasks"); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("off, and still in front of her: %v", back)
+		}
+	}
+	for _, ip := range a.waiting() {
+		if err := a.decide(ip, "approve", 0, "bob"); err != nil {
+			t.Fatal(err)
+		}
+		a.answered(ip)
+	}
+	if !took("ask-203.0.113.2") || !took("asks") {
+		t.Fatalf("answered with nobody told of new ones: %v", back)
 	}
 }

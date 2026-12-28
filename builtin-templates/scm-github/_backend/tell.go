@@ -2,12 +2,18 @@
 // notification they can answer where it stands. The global instance hears
 // GitHub's webhooks and knows which xbin person is which login (relay.go);
 // each person says in the tile's view what they want to be told of, nothing
-// until they do. What they are told, at most one of a kind for each pull
-// request, a later one in its place:
+// until they do. What they are told, one of a kind for each pull request, and
+// what ends it — it stands in front of them until then
+// (docs/protocol/notifications.md), wherever the thing is done:
 //
-//	review  their review was asked
-//	state   theirs fails its checks (Run again); or is approved and green (Merge)
-//	talk    someone answered on theirs (Reply, where all of it is shown)
+//	review   their review was asked: they reviewed it, it is asked no more
+//	failed   theirs fails its checks (Run again): they pass; new commits
+//	changes  changes are asked of theirs: whoever asked approves, or takes the review back; new commits
+//	ready    theirs is approved and green (Merge): it no longer is; merged. Approved, but held up otherwise: quiet
+//	talk     someone wrote on theirs (Reply, where all of it is shown): they wrote back
+//
+// and any of them when it is closed, or the person no longer wants to be told
+// of that. What GitHub says decides, never what this process remembers.
 //
 // A button is there only where the words say all of what it does: never an
 // approval, which wants the change read. It calls the tile's own API as the
@@ -25,6 +31,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,10 +40,16 @@ import (
 	xbin "github.com/xbin-dev/xbin/sdk"
 )
 
+// tellMine are what a person's own pull request is, one at a time.
+var tellMine = []string{tellFailed, tellChanges, tellReady}
+
 const (
-	tellReview = "review"
-	tellState  = "state"
-	tellTalk   = "talk"
+	tellReview  = "review"
+	tellFailed  = "failed"
+	tellChanges = "changes"
+	tellReady   = "ready"
+	tellTalk    = "talk"
+	tellState   = "state" // failed, changes and ready under one name, before they had each their own end
 
 	tellWords = 280 // characters of a comment shown; a longer one is cut, and has no Reply
 )
@@ -56,7 +69,10 @@ type tellRec struct {
 func tellKey(person string) string { return "tell/" + person }
 
 func init() {
-	wipePerson = append(wipePerson, func(s *srv, person string) { _ = s.state.Delete(tellKey(person)) })
+	wipePerson = append(wipePerson, func(s *srv, person string) {
+		s.untell(person, tellPrefs{})
+		_ = s.state.Delete(tellKey(person))
+	})
 }
 
 // teller sends and takes back notifications (xbind's), a few at a time and
@@ -103,7 +119,7 @@ func (t *teller) run(f func(ctx context.Context), limit time.Duration) {
 func (t *teller) once(ref, words string) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.was[ref] == words {
+	if was, ok := t.was[ref]; ok && was == words {
 		return false
 	}
 	if len(t.was) > 2000 {
@@ -111,6 +127,29 @@ func (t *teller) once(ref, words string) bool {
 	}
 	t.was[ref] = words
 	return true
+}
+
+// forget: what ref said is over for person ("" everyone).
+func (t *teller) forget(person, ref string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for k := range t.was {
+		if who, r, _ := strings.Cut(k, " "); r == ref && (person == "" || who == person) {
+			delete(t.was, k)
+		}
+	}
+}
+
+// said are the refs of what person was told, of the kinds want takes.
+func (t *teller) said(person string, want func(kind string) bool) (refs []string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for k := range t.was {
+		if who, ref, _ := strings.Cut(k, " "); who == person && want(ref[strings.LastIndex(ref, "-")+1:]) {
+			refs = append(refs, ref)
+		}
+	}
+	return refs
 }
 
 // tellRef names what was told of a pull request (a CollapseID: no slash, at
@@ -129,6 +168,7 @@ func (s *srv) handleRelayTell(w http.ResponseWriter, r *http.Request, c who) {
 			fail(w, err)
 			return
 		}
+		s.untell(c.person, rec.tellPrefs)
 		rec.PID = c.pid
 		var err error
 		if rec.tellPrefs == (tellPrefs{}) {
@@ -195,23 +235,24 @@ func (s *srv) tellHook(ghEvent string, h *ghHook) {
 		})
 	case ghEvent == "pull_request" && p != nil && h.Action == "closed":
 		later(func(ctx context.Context) {
-			for _, k := range []string{tellReview, tellState, tellTalk} {
-				_ = s.tell.resolve(ctx, "", tellRef(repo, p.Number, k))
-			}
+			s.over(ctx, "", repo, p.Number, append([]string{tellReview, tellTalk}, tellMine...)...)
 		})
 	case ghEvent == "pull_request" && p != nil && h.Action == "synchronize":
-		later(func(ctx context.Context) { _ = s.tell.resolve(ctx, "", tellRef(repo, p.Number, tellState)) })
+		later(func(ctx context.Context) { s.over(ctx, "", repo, p.Number, tellMine...) })
+	case ghEvent == "pull_request_review" && p != nil && h.Action == "dismissed":
+		later(func(ctx context.Context) { s.tellHowItStands(ctx, repo, private, p.Number) })
 	case ghEvent == "pull_request_review" && p != nil && h.Review != nil && h.Action == "submitted":
 		author, state := cleanLogin(p.User.Login), cleanWord(strings.ToLower(h.Review.State))
 		later(func(ctx context.Context) {
 			s.unsay(ctx, by, repo, p.Number, tellReview)
 			if strings.EqualFold(author, by) {
+				s.unsay(ctx, by, repo, p.Number, tellTalk) // (a reply on a line comes as a review of theirs)
 				return
 			}
 			words := cleanText(h.Review.Body, bodyMax)
 			switch {
 			case state == "changes_requested":
-				s.say(ctx, author, repo, private, p.Number, tellState, p.Head.SHA+" changes", func(t tellPrefs) bool { return t.Mine }, xbin.UserNotification{
+				s.sayMine(ctx, author, repo, private, p.Number, tellChanges, p.Head.SHA, xbin.UserNotification{
 					Title: by + " asks for changes: " + cleanName(p.Title, titleMax), Body: strings.TrimSpace(cut(words) + "\n" + fmt.Sprintf("%s #%d", repo, p.Number)), Needs: true})
 			case state == "approved":
 				s.tellHowItStands(ctx, repo, private, p.Number)
@@ -229,7 +270,11 @@ func (s *srv) tellHook(ghEvent string, h *ghHook) {
 		} else if p != nil {
 			n, title, author, reply = p.Number, p.Title, p.User.Login, "rc:"+idStr(h.Comment.ID)
 		}
-		if n <= 0 || strings.EqualFold(author, by) {
+		if n <= 0 {
+			return
+		}
+		if strings.EqualFold(author, by) { // they wrote back, here or on GitHub
+			later(func(ctx context.Context) { s.unsay(ctx, by, repo, n, tellTalk) })
 			return
 		}
 		later(func(ctx context.Context) {
@@ -318,16 +363,20 @@ func (s *srv) tellHowItStands(ctx context.Context, repo string, private bool, n 
 		if s.public().Rerun && len(failedRuns(checks)) > 0 {
 			note.Actions = []xbin.NotificationAction{{ID: "rerun", Label: "Run failed checks again", Icon: "refresh", Path: "api/pull/rerun", Body: at}}
 		}
-		s.say(ctx, author, repo, private, n, tellState, g.Head.SHA+" failed "+names, mine, note)
+		s.sayMine(ctx, author, repo, private, n, tellFailed, g.Head.SHA+" "+names, note)
 		return
 	}
+	s.unsay(ctx, author, repo, n, tellFailed) // green again
 	thread, err := s.timelineAs(ctx, a, repo, n, 0)
 	if err != nil {
 		return
 	}
 	people, sum := reviewers(&g, thread)
+	if sum != "changes" {
+		s.unsay(ctx, author, repo, n, tellChanges)
+	}
 	if sum != "approved" || v.State == "pending" {
-		s.unsayFailed(ctx, author, repo, n) // green again, and nothing for them to do yet
+		s.unsay(ctx, author, repo, n, tellReady) // nothing for them to do yet
 		return
 	}
 	for i := 0; i < 3 && g.Mergeable == nil; i++ { // GitHub works it out after each change
@@ -347,10 +396,10 @@ func (s *srv) tellHowItStands(ctx context.Context, repo string, private bool, n 
 		words += fmt.Sprintf(", %d checks passed", v.OK)
 	}
 	if g.Mergeable == nil || !*g.Mergeable || (g.MergeableState != "clean" && g.MergeableState != "has_hooks") {
-		s.say(ctx, author, repo, private, n, tellState, g.Head.SHA+" approved", mine, xbin.UserNotification{Title: "Approved: " + title, Body: where + ", " + words})
+		s.sayMine(ctx, author, repo, private, n, tellReady, g.Head.SHA+" approved", xbin.UserNotification{Title: "Approved: " + title, Body: where + ", " + words, Level: xbin.NotificationQuiet})
 		return
 	}
-	s.say(ctx, author, repo, private, n, tellState, g.Head.SHA+" ready", mine, xbin.UserNotification{Title: "Ready to merge: " + title,
+	s.sayMine(ctx, author, repo, private, n, tellReady, g.Head.SHA+" ready", xbin.UserNotification{Title: "Ready to merge: " + title,
 		Body: fmt.Sprintf("%s into %s, %s", where, cleanBranch(g.Base.Ref), words), Needs: true,
 		Actions: []xbin.NotificationAction{{ID: "merge", Label: "Merge #" + strconv.Itoa(n), Icon: "branch", Destructive: true, Path: "api/pull/merge", Body: at}}})
 }
@@ -365,7 +414,7 @@ func (s *srv) say(ctx context.Context, login, repo string, private bool, n int, 
 			}
 		}
 		ref := tellRef(repo, n, kind)
-		if state != "" && !s.tell.once(person+" "+ref, state) {
+		if !s.tell.once(person+" "+ref, state) && state != "" {
 			continue
 		}
 		note.User, note.CollapseID, note.Kind = person, ref, "github"
@@ -379,29 +428,58 @@ func (s *srv) say(ctx context.Context, login, repo string, private bool, n int, 
 	}
 }
 
-// unsayFailed takes back "Checks failed" once they don't.
-func (s *srv) unsayFailed(ctx context.Context, login, repo string, n int) {
-	ref := tellRef(repo, n, tellState)
+// sayMine is say for what a person's own pull request is now: what it was
+// before is over.
+func (s *srv) sayMine(ctx context.Context, login, repo string, private bool, n int, kind, state string, note xbin.UserNotification) {
+	for _, k := range tellMine {
+		if k != kind {
+			s.unsay(ctx, login, repo, n, k)
+		}
+	}
+	s.say(ctx, login, repo, private, n, kind, state, func(t tellPrefs) bool { return t.Mine }, note)
+}
+
+// unsay: what a login was told of a pull request, of these kinds, is over.
+func (s *srv) unsay(ctx context.Context, login, repo string, n int, kinds ...string) {
 	for _, person := range s.told(login, func(tellPrefs) bool { return true }) {
-		s.tell.mu.Lock()
-		failed := strings.Contains(s.tell.was[person+" "+ref], " failed ")
-		if failed {
-			delete(s.tell.was, person+" "+ref)
-		}
-		s.tell.mu.Unlock()
-		if failed {
-			_ = s.tell.resolve(ctx, person, ref)
-		}
+		s.over(ctx, person, repo, n, kinds...)
 	}
 }
 
-// unsay takes back what a login was told.
-func (s *srv) unsay(ctx context.Context, login, repo string, n int, kind string) {
-	ref := tellRef(repo, n, kind)
-	for _, person := range s.told(login, func(tellPrefs) bool { return true }) {
-		s.tell.mu.Lock()
-		delete(s.tell.was, person+" "+ref) // asked again: news again
-		s.tell.mu.Unlock()
+// over is unsay for a person ("": for everyone it was told to).
+func (s *srv) over(ctx context.Context, person, repo string, n int, kinds ...string) {
+	mine := false
+	for _, k := range kinds {
+		mine = mine || slices.Contains(tellMine, k)
+	}
+	if mine {
+		kinds = append(slices.Clone(kinds), tellState)
+	}
+	for _, k := range kinds {
+		ref := tellRef(repo, n, k)
+		s.tell.forget(person, ref) // the same again is news again
 		_ = s.tell.resolve(ctx, person, ref)
 	}
+}
+
+// untell: a person no longer wants to be told of some of it: what of that
+// this process told them is over.
+func (s *srv) untell(person string, want tellPrefs) {
+	if s.tell == nil {
+		return
+	}
+	off := map[string]bool{tellReview: !want.Reviews, tellTalk: !want.Comments}
+	for _, k := range tellMine {
+		off[k] = !want.Mine
+	}
+	refs := s.tell.said(person, func(kind string) bool { return off[kind] })
+	if len(refs) == 0 {
+		return
+	}
+	s.tell.run(func(ctx context.Context) {
+		for _, ref := range refs {
+			s.tell.forget(person, ref)
+			_ = s.tell.resolve(ctx, person, ref)
+		}
+	}, time.Minute)
 }
