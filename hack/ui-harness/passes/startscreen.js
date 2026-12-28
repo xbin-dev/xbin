@@ -274,7 +274,7 @@ async function startScreen(browser) {
 
     // ---- 4. loading, failed, none, hidden ----
     const until = async (cond) => { for (let i = 0; i < 100 && !cond(); i++) await page.waitForTimeout(50); return cond(); };
-    const fresh = async (wait = `${L} .lcard`) => { await page.reload(); await openShell(page); await fr(page, TILE, (f) => { f.open('term'); if (f.ide.panes.length > 1) f.ide.closePane(f.ide.focus); }); await pop(784, 400); await waitSel(page, wait); };
+    const fresh = async (wait = `${L} .lcard`) => { await page.reload(); await openShell(page); await waitFor(page, (t, p) => t.frameFor(p)?.testApi().listing.n > 0, TILE, { label: 'the window has the size it was left with' }); await fr(page, TILE, (f) => { f.open('term'); if (f.ide.panes.length > 1) f.ide.closePane(f.ide.focus); }); await pop(784, 400); await waitSel(page, wait); };
     let let_go; fx.provGate = new Promise((r) => { let_go = r; });
     await fresh(`${L} .lghost`);
     const greys = await page.locator(L).evaluate((e) => ({ n: e.querySelectorAll('.lghost').length, bash: e.querySelector('.lcard .lt').textContent, h: [...e.querySelectorAll('.lcards > .lcard, .lghost')].map((c) => Math.round(c.getBoundingClientRect().height)), said: e.querySelector('[role="status"]')?.textContent, words: /loading/i.test(e.querySelector('.lcards').innerText.replace(/Loading the coding agents/, '')) }));
