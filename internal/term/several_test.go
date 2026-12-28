@@ -945,6 +945,40 @@ func TestSeveralRestart(t *testing.T) {
 	}
 }
 
+// A restart by the terminal that opened the session goes on with its
+// conversation, though no terminal's token reads a past session on several
+// tiles; and what such a terminal opens counts once, whichever of its tokens
+// it used.
+func TestSeveralRestartByItsTerminal(t *testing.T) {
+	r := newSeveralRig(t, "apps/x", "apps/a")
+	m := r.m
+	shell := fakeSession(t, m, ownerHomeKey, "apps/x") // (the root token's: every tile is its to open)
+	m.mu.Lock()
+	shell.token, shell.others = r.toks.MintTerminal("apps/x", ""), []otherTile{{tile: "apps/a", token: r.toks.MintTerminal("apps/a", "")}}
+	m.mu.Unlock()
+	var as []auth.Principal
+	for _, tok := range shell.tokens() {
+		p, _ := r.toks.TerminalPrincipal(tok)
+		as = append(as, p)
+	}
+	info := r.open(t, as[0], AgentOpen{Tiles: []string{"apps/x", "apps/a"}})
+	r.turn(t, info.ID, "hello")
+	next, resumed, code, err := m.RestartAgentWith(as[1], info.ID, AgentRestart{API: true})
+	if err != nil || !resumed || len(next.Tiles) != 2 {
+		t.Fatalf("resumed %v on %v: %d %v", resumed, next.Tiles, code, err)
+	}
+	r.up(t, next.ID)
+	lim := newFakeLimits()
+	lim.change(func(f *sesslimits.File) { f.Workspace.PerPerson = &sesslimits.Setting{Value: 2} })
+	m.SessionLimits = lim
+	for _, p := range as { // one is open already: the most this terminal may have
+		var met *TokenLimitError
+		if _, err := m.admitTokenOpen(p, nil); !errors.As(err, &met) || !met.Live {
+			t.Errorf("%s's token has a share of its own: %v", p.Component, err)
+		}
+	}
+}
+
 // An agent session holds all of its tiles, each with the reference of its
 // own token, and lets go of all in one word.
 func TestSeveralHolds(t *testing.T) {
