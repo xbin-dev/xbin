@@ -2,10 +2,10 @@ import Foundation
 
 // What this phone did with the notifications it got (D394): the Notification
 // Service Extension and the app each keep a ring of what they handled — the
-// extension: shown, or shown as the relay's "New activity" because it could
-// not be opened, and why; the app: not shown because the person was looking
-// at it, taken back because it was read elsewhere, opened — in the Keychain
-// group they share (Shared/PushReceived.swift; the app has no app group).
+// extension: shown (with which picture, D438), or shown as the relay's "New
+// activity" because it could not be opened, and why; the app: no banner
+// because the person was looking at it, taken back because it ended, opened,
+// put away here — in the Keychain group they share (Shared/PushReceived.swift; the app has no app group).
 // Content-free: the notification's identifier, its row's id, its kind, the
 // app's workspace id, when, and a code. Never a title or a body.
 
@@ -18,11 +18,16 @@ public struct PushReceipt: Sendable, Equatable, Codable {
         case unopened
         /// No banner: the person was at the very place it is about.
         case here
-        /// Taken back: its row was read or settled elsewhere.
+        /// Taken back: it ended (`reason`: ``InboxTaken``).
         case removed
         /// Tapped, or opened with Open or Review….
         case opened
+        /// Put away by the person on this phone (`reason` `app`: in the app's list).
+        case dismissed
     }
+
+    /// ``Outcome/dismissed``'s reason for the app's own Dismiss.
+    public static let inApp = "app"
 
     /// The notification's identifier (the system's; Debug's in-app draw
     /// keeps the original's).
@@ -36,10 +41,13 @@ public struct PushReceipt: Sendable, Equatable, Codable {
     /// Seconds since 1970.
     public var at: Double
     public var outcome: Outcome
-    /// `unopened`'s code (``PushUnopened``).
+    /// `unopened`'s code (``PushUnopened``), `removed`'s (``InboxTaken``), `dismissed`'s.
     public var reason: String
+    /// What it was drawn with (``NoticePictureOutcome``'s code; "" not said).
+    public var picture: String
 
-    public init(id: String, row: String = "", kind: String = "", workspace: String = "", at: Double, outcome: Outcome, reason: String = "") {
+    public init(id: String, row: String = "", kind: String = "", workspace: String = "", at: Double, outcome: Outcome, reason: String = "",
+                picture: String = "") {
         self.id = Self.clip(Self.original(id), 64)
         self.row = Self.clip(row, 64)
         self.kind = Self.clip(kind, 64)
@@ -47,16 +55,18 @@ public struct PushReceipt: Sendable, Equatable, Codable {
         self.at = at
         self.outcome = outcome
         self.reason = Self.clip(reason, 16)
+        self.picture = Self.clip(picture, 16)
     }
 
-    enum CodingKeys: String, CodingKey { case id = "i", row = "r", kind = "k", workspace = "w", at = "t", outcome = "o", reason = "x" }
+    enum CodingKeys: String, CodingKey { case id = "i", row = "r", kind = "k", workspace = "w", at = "t", outcome = "o", reason = "x", picture = "p" }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(id: try c.decode(String.self, forKey: .id), row: try c.decodeIfPresent(String.self, forKey: .row) ?? "",
                   kind: try c.decodeIfPresent(String.self, forKey: .kind) ?? "",
                   workspace: try c.decodeIfPresent(String.self, forKey: .workspace) ?? "", at: try c.decode(Double.self, forKey: .at),
-                  outcome: try c.decode(Outcome.self, forKey: .outcome), reason: try c.decodeIfPresent(String.self, forKey: .reason) ?? "")
+                  outcome: try c.decode(Outcome.self, forKey: .outcome), reason: try c.decodeIfPresent(String.self, forKey: .reason) ?? "",
+                  picture: try c.decodeIfPresent(String.self, forKey: .picture) ?? "")
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -68,6 +78,7 @@ public struct PushReceipt: Sendable, Equatable, Codable {
         try c.encode(at.rounded(), forKey: .at)
         try c.encode(outcome, forKey: .outcome)
         if !reason.isEmpty { try c.encode(reason, forKey: .reason) }
+        if !picture.isEmpty { try c.encode(picture, forKey: .picture) }
     }
 
     /// Debug's in-app draw (`-XbinDrawPushInApp`) posts the push it opened
@@ -129,6 +140,8 @@ public struct PushReceiptLog: Sendable, Equatable {
     }
 
     public mutating func add(_ r: PushReceipt) {
+        // (the extension says a notification twice: as it is opened, and with the picture it got: one entry)
+        if let last = entries.last, last.id == r.id, last.outcome == r.outcome { entries.removeLast() }
         entries.append(r)
         if entries.count > Self.capacity { entries.removeFirst(entries.count - Self.capacity) }
     }
@@ -157,8 +170,10 @@ public struct PushReceivedRow: Sendable, Equatable, Identifiable {
     public var at: Double
     public var outcome: PushReceipt.Outcome
     public var reason: String
+    /// ``NoticePictureOutcome``'s code ("" not said).
+    public var picture: String
 
-    public init(id: String, row: String, kind: String, workspace: String, at: Double, outcome: PushReceipt.Outcome, reason: String) {
+    public init(id: String, row: String, kind: String, workspace: String, at: Double, outcome: PushReceipt.Outcome, reason: String, picture: String = "") {
         self.id = id
         self.row = row
         self.kind = kind
@@ -166,7 +181,11 @@ public struct PushReceivedRow: Sendable, Equatable, Identifiable {
         self.at = at
         self.outcome = outcome
         self.reason = reason
+        self.picture = picture
     }
+
+    /// Its picture's facts, each an element of its own ([] nothing to say).
+    public var pictureWords: [String] { NoticePictureOutcome(code: picture)?.words ?? [] }
 
     /// What came of it, said (the device named as `d`).
     public func words(_ d: DeviceNoun) -> String { Self.words(outcome, reason: reason, d) }
@@ -177,9 +196,17 @@ public struct PushReceivedRow: Sendable, Equatable, Identifiable {
         case .unopened:
             let why = PushUnopened(rawValue: reason)?.words(d) ?? reason
             return why.isEmpty ? "Shown as New activity" : "Shown as New activity: \(why)"
-        case .here: return "Not shown: you were looking at it"
-        case .removed: return "Removed: read elsewhere"
+        case .here: return "No banner: you were looking at it"
+        case .removed:
+            switch InboxTaken(rawValue: reason) {
+            case .done?: return "Taken back: it was done"
+            case .expired?: return "Taken back: its time was over"
+            case .dismissed?: return "Taken back: dismissed on another device"
+            case .read?, nil: return "Taken back: read elsewhere"
+            case .cleared?: return "Taken back: it had ended"
+            }
         case .opened: return "Opened"
+        case .dismissed: return reason == PushReceipt.inApp ? "Dismissed in the app" : "Dismissed on this \(d.name)"
         }
     }
 
@@ -196,10 +223,12 @@ public struct PushReceivedRow: Sendable, Equatable, Identifiable {
                 if cur.row.isEmpty { cur.row = r.row }
                 if cur.kind.isEmpty { cur.kind = r.kind }
                 if cur.workspace.isEmpty { cur.workspace = r.workspace }
+                if !r.picture.isEmpty { cur.picture = r.picture }
                 byID[r.id] = cur
             } else {
                 order.append(r.id)
-                byID[r.id] = PushReceivedRow(id: r.id, row: r.row, kind: r.kind, workspace: r.workspace, at: r.at, outcome: r.outcome, reason: r.reason)
+                byID[r.id] = PushReceivedRow(id: r.id, row: r.row, kind: r.kind, workspace: r.workspace, at: r.at, outcome: r.outcome, reason: r.reason,
+                                             picture: r.picture)
             }
         }
         let all = order.compactMap { byID[$0] }.filter { workspace == nil || $0.workspace.isEmpty || $0.workspace == workspace }

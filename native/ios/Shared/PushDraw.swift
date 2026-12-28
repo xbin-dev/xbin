@@ -31,7 +31,7 @@ enum PushDraw {
             content.userInfo = info
         } else if !p.id.isEmpty {
             var info = content.userInfo
-            info["nid"] = p.id
+            for k in ["nid", "count"] { info[k] = p.userInfo[k] }
             content.userInfo = info
         }
         let look = InboxNotice.look(p, workspaceTitle: title)
@@ -45,12 +45,29 @@ enum PushDraw {
             content.relevanceScore = InboxNotice.relevance(i)
             if i == .passive { content.sound = nil }
         }
-        if let b = p.badge {
+        if let b = p.badge, AgentNoticeStore.takesBadge(of: p.id, count: p.count, appWorkspace, group: group) {
             // xbind's count for this workspace, as the app last reconciled it
             // with Needs you, with the other workspaces' last counts
             let n = InboxBadge.adjusted(server: b, adjust: AgentNoticeStore.inboxAdjust(appWorkspace, group: group))
             content.badge = NSNumber(value: AgentNoticeStore.setCount(n, for: appWorkspace, group: group))
+        } else if p.badge != nil {
+            content.badge = NSNumber(value: AgentBadge.total(AgentNoticeStore.counts(group: group))) // (a later one came first)
         }
+        if let n = content.badge?.intValue { carry(n, content) }
+    }
+
+    /// `total` on `content` — and none, never as a 0 it carries
+    /// (InboxBadge.carried): the icon's is taken off by itself.
+    private static func carry(_ total: Int, _ content: UNMutableNotificationContent) {
+        content.badge = InboxBadge.carried(total).map { NSNumber(value: $0) }
+        if content.badge == nil { UNUserNotificationCenter.current().setBadgeCount(0) { _ in } }
+    }
+
+    /// The badge as it is now, for a notification that waited on its picture:
+    /// one drawn after it may have gone before it, with a later count.
+    static func freshen(_ content: UNMutableNotificationContent, _ p: PushPayload, group: String?) {
+        guard p.badge != nil || p.agent?["badge"] != nil else { return }
+        carry(AgentBadge.total(AgentNoticeStore.counts(group: group)), content)
     }
 
     /// The category a tile's own buttons need (D423), for a payload that
@@ -58,6 +75,13 @@ enum PushDraw {
     /// is delivered under it; until then it is `xbin.tile`'s, without them.
     static func category(_ p: PushPayload, group: String?) -> NoticeCategory? {
         p.actions.isEmpty ? nil : NoticeCategory(p.actions, tile: p.tile, appLock: AgentNoticeStore.appLock(group: group))
+    }
+
+    /// The alert as it is handed to iOS under `id`, for the book the app
+    /// compares Notification Center with (nil: it has no row).
+    static func alert(_ p: PushPayload, id: String, appWorkspace: String) -> PhoneAlert? {
+        guard !p.id.isEmpty else { return nil }
+        return PhoneAlert(id: id, app: appWorkspace, row: p.id, count: p.count, at: Date().timeIntervalSince1970, counted: p.level != .quiet)
     }
 
     static func level(_ i: InboxInterruption) -> UNNotificationInterruptionLevel {

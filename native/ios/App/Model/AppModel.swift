@@ -320,7 +320,7 @@ final class AppModel {
     // MARK: Recents
 
     func visited(_ w: WorkspaceModel, _ s: Surface, title: String) {
-        w.inbox.visited(s) // the unread rows about exactly this place are read (D347)
+        w.inbox.visited(s) // the rows about exactly this place are opened (D347)
         recents.removeAll { $0.workspace == w.id && $0.surface == s }
         recents.insert(Recent(workspace: w.id, surface: s, title: title, at: Date()), at: 0)
         if recents.count > 20 { recents.removeLast(recents.count - 20) }
@@ -387,13 +387,14 @@ final class AppModel {
         }
         for t in refreshes { await t.value }
         await PushManager.shared.maintainAll()
+        Task { await InboxNotifications.shared.compare() } // what the person put away while the app slept (D438)
         // the workspace agent (D241): notifications whose thing no longer
         // waits go, the badge and each workspace's card follow what is read
         let agents = workspaces.map { w in
             Task { @MainActor in
                 await w.agent.refresh()
                 await AgentNotifications.shared.sweep(w)
-                await InboxNotifications.shared.sweep(w) // the inbox's handled-elsewhere (D347)
+                await InboxNotifications.shared.sweep(w) // the inbox: what was put away, what ended (D347)
                 AgentLiveActivity.shared.observe(w)
             }
         }

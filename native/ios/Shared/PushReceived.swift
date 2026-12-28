@@ -56,6 +56,32 @@ enum PushReceivedStore {
     }
 }
 
+/// The alerts the extension handed to iOS (D438; XbinCore's DeliveredAlerts):
+/// what the app compares Notification Center with, to find what the person
+/// put away. The extension writes it, the app only reads it; content-free, as
+/// the received record beside it.
+enum DeliveredAlertsStore {
+    static let service = "dev.xbin.alerts"
+    static let account = "nse"
+    private static let lock = NSLock()
+
+    static func add(_ a: PhoneAlert, group: String?) {
+        lock.withLock {
+            var d = DeliveredAlerts(data: Keychain.read(service: service, account: account, group: group))
+            d.add(a)
+            Keychain.write(d.data, service: service, account: account, group: group, accessibility: .afterFirstUnlockThisDevice)
+        }
+    }
+
+    /// nil: the Keychain can't be read now (the phone not unlocked since it started).
+    static func load(group: String?) -> DeliveredAlerts? {
+        guard let data = Keychain.read(service: service, account: account, group: group) else {
+            return Keychain.lockedOut(service: service, account: account, group: group) ? nil : DeliveredAlerts()
+        }
+        return DeliveredAlerts(data: data)
+    }
+}
+
 /// Opening a push with this phone's workspace keys, and why not when not
 /// (native/spec/push.md §4 steps 1–3): the extension's reading, which Debug's
 /// in-app draw (`-XbinDrawPushInApp`) uses too.
@@ -65,6 +91,8 @@ enum PushUnseal {
         var payload: PushPayload
         /// The switcher title, for the notification's subtitle.
         var title: String?
+        /// Where its picture is fetched (PushKeyring).
+        var address: String?
     }
 
     enum Outcome {
@@ -85,18 +113,20 @@ enum PushUnseal {
             ring[ws].flatMap { PushCrypto.open(env, privateKey: $0.privateKey) }
         }
         switch found {
-        case .opened(let o): return .opened(Opened(appWorkspace: o.appWorkspace, payload: o.payload, title: ring[o.appWorkspace]?.title))
+        case .opened(let o): return .opened(Opened(appWorkspace: o.appWorkspace, payload: o.payload, title: ring[o.appWorkspace]?.title,
+                                                    address: ring[o.appWorkspace]?.address))
         case .unopened(let why): return .unopened(why)
         }
     }
 
     /// The receipt for what came of the notification `id`: shown with its
     /// own text, or left as "New activity" and why.
-    static func receipt(_ outcome: Outcome, id: String, at: Date = Date()) -> PushReceipt {
+    /// `picture`: what it was drawn with, once that is known.
+    static func receipt(_ outcome: Outcome, id: String, picture: NoticePictureOutcome? = nil, at: Date = Date()) -> PushReceipt {
         switch outcome {
         case .opened(let o):
             return PushReceipt(id: id, row: o.payload.id, kind: o.payload.kind, workspace: o.appWorkspace,
-                               at: at.timeIntervalSince1970, outcome: .shown)
+                               at: at.timeIntervalSince1970, outcome: .shown, picture: picture?.code ?? "")
         case .unopened(let why):
             return PushReceipt(id: id, at: at.timeIntervalSince1970, outcome: .unopened, reason: why.rawValue)
         }

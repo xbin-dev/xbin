@@ -75,6 +75,10 @@ enum AgentNoticeStore {
             Keychain.write(d, service: badgeService, account: badgeAccount, group: group, accessibility: .afterFirstUnlockThisDevice)
         }
         setInboxAdjust(nil, workspace, group: group)
+        if var n = Keychain.read(service: badgeService, account: newestAccount, group: group).flatMap({ try? JSONDecoder().decode([String: String].self, from: $0) }),
+           n.removeValue(forKey: workspace) != nil, let d = try? JSONEncoder().encode(n) {
+            Keychain.write(d, service: badgeService, account: newestAccount, group: group, accessibility: .afterFirstUnlockThisDevice)
+        }
     }
 
     // The notification inbox (D347): a push carries xbind's count of the
@@ -87,6 +91,24 @@ enum AgentNoticeStore {
         guard let d = Keychain.read(service: badgeService, account: adjustAccount, group: group),
               let a = try? JSONDecoder().decode([String: Int].self, from: d) else { return 0 }
         return Swift.max(-AgentBadge.max, Swift.min(AgentBadge.max, a[workspace] ?? 0))
+    }
+
+    /// The row whose push last said a workspace's count, by which one that
+    /// was overtaken on its way is known (InboxBadge.isOutdated). True: `row`'s
+    /// count is taken, and remembered.
+    static let newestAccount = "inbox-newest"
+
+    static func takesBadge(of row: String, count: Int, _ workspace: String, group: String?) -> Bool {
+        guard !row.isEmpty else { return true }
+        var a = Keychain.read(service: badgeService, account: newestAccount, group: group).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
+        let newest = a[workspace] ?? ""
+        if InboxBadge.isOutdated(row: row, count: count, newest: newest) { return false }
+        guard row > newest else { return true }
+        a[workspace] = row
+        if let d = try? JSONEncoder().encode(a) {
+            Keychain.write(d, service: badgeService, account: newestAccount, group: group, accessibility: .afterFirstUnlockThisDevice)
+        }
+        return true
     }
 
     static func setInboxAdjust(_ n: Int?, _ workspace: String, group: String?) {

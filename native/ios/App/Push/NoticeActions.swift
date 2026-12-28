@@ -28,7 +28,7 @@ final class NoticeActions {
         case .act(let act):
             await TunnelManager.shared.inBackground {
                 switch await w.inbox.act(act, limit: Self.limit, reread: Self.reread) {
-                case .done: UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [NoticeActWords.identifier(act.row)])
+                case .done: PhoneAlerts.shared.takeBack([NoticeActWords.identifier(act.row)])
                 case .running: say(NoticeActWords.running(act), act, info: info, in: w)
                 case .failed(let why): say(NoticeActWords.failed(act, why), act, info: info, in: w)
                 }

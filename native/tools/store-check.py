@@ -216,7 +216,11 @@ except OSError as e:
 # Shared/NoticeCategories.swift and the renderer's Icons.swift (D423): the
 # buttons a tile's notification carries — their labels and symbols, never what
 # a press does (xbind keeps the call).
-nse_allowed = {"NotificationService", "Shared/PushCrypto.swift", "Shared/Keychain.swift", "Shared/AgentNoticeStore.swift", "Shared/AgentNoticeDraw.swift",
+# Shared/NoticePictures.swift and Shared/NoticeFetch.swift (D438): a
+# notification's picture. NoticeFetch is the one request the extension makes —
+# a GET of a link that is its own credential, at the workspace's own address,
+# no redirect followed — and the only file that may name URLSession.
+nse_allowed = {"NotificationService", "Shared/NoticePictures.swift", "Shared/NoticeFetch.swift", "Shared/PushCrypto.swift", "Shared/Keychain.swift", "Shared/AgentNoticeStore.swift", "Shared/AgentNoticeDraw.swift",
                "Shared/PushDraw.swift", "Shared/PushReceived.swift", "Shared/NoticeCategories.swift",
                "Packages/XbinRenderer/Sources/XbinRendererModel/Icons.swift"}
 try:
@@ -234,7 +238,13 @@ try:
     for path in files:
         with open(path, encoding="utf-8") as f:
             code = "\n".join(l for l in f.read().splitlines() if not l.strip().startswith("//"))
+        fetches = os.path.relpath(path, ios) == "Shared/NoticeFetch.swift"
+        if fetches:
+            check("willPerformHTTPRedirection" in code and "completionHandler(nil)" in code and "httpMethod" not in code and "forHTTPHeaderField: \"" not in code.replace("value(forHTTPHeaderField: \"Content-Type\")", ""),
+                  "Shared/NoticeFetch.swift: the extension's request is a plain GET that sets no header and follows no redirect")
         for word in forbidden:
+            if fetches and word == "URLSession":
+                continue
             check(word not in code, f"{os.path.relpath(path, ios)}: the notification extension names {word!r} — it holds no credential and decides nothing")
 except OSError as e:
     errs.append(f"project.yml: {e}")
@@ -267,6 +277,37 @@ for rel in ("Support/App-Info.plist", "Support/NotificationService-Info.plist"):
         check(load_plist(rel).get("XbinKeychainGroup") == SHARED, f"{rel}: XbinKeychainGroup must be {SHARED}")
     except (OSError, plistlib.InvalidFileException) as e:
         errs.append(f"{rel}: {e}")
+
+# 9. Communication notifications (D438): the capability on the app alone and
+# the intent it donates, together (Apple's "Implementing communication
+# notifications"); the extension reaches the same plain-http servers the app does.
+try:
+    comm = load_plist("Support/Xbin.entitlements").get("com.apple.developer.usernotifications.communication") is True
+    types = load_plist("Support/App-Info.plist").get("NSUserActivityTypes") or []
+    check(comm and "INSendMessageIntent" in types,
+          "Support: com.apple.developer.usernotifications.communication (Xbin.entitlements) and INSendMessageIntent in NSUserActivityTypes (App-Info.plist) go together")
+    ats = [(load_plist(r).get("NSAppTransportSecurity") or {}).get("NSAllowsArbitraryLoads") for r in ("Support/App-Info.plist", "Support/NotificationService-Info.plist")]
+    check(ats[0] == ats[1], "Support/NotificationService-Info.plist: NSAllowsArbitraryLoads must be the app's (it fetches a picture from the same address)")
+except (OSError, plistlib.InvalidFileException) as e:
+    errs.append(f"Support: {e}")
+
+
+# 10. What is missing from Notification Center and wasn't taken by the app is
+# what its person put away, and is told to xbind so (D438, AlertLedger): so an
+# alert is taken back in one place, which writes it down, and every category
+# is made in one place, with customDismissAction.
+only = {"removeDeliveredNotifications(": "App/Push/PhoneAlerts.swift", "removeAllDeliveredNotifications(": "", "UNNotificationCategory(identifier:": "Shared/NoticeCategories.swift"}
+for top in ("App", "Shared", "NotificationService"):
+    for d, _, names in os.walk(os.path.join(ios, top)):
+        for n in names:
+            if not n.endswith(".swift"):
+                continue
+            rel = os.path.relpath(os.path.join(d, n), ios)
+            with open(os.path.join(d, n), encoding="utf-8") as f:
+                code = "\n".join(l for l in f.read().splitlines() if not l.strip().startswith("//"))
+            for word, where in only.items():
+                check(word not in code or rel == where, f"{rel}: {word}…) belongs in {where or 'no file'}: an alert taken off the phone unsaid is told to xbind as the person's dismissal")
+
 for rel in ("App/Model/Stores.swift", "App/Model/DeviceKeys.swift", "App/Model/TunnelKeyStore.swift"):
     try:
         with open(os.path.join(ios, rel), encoding="utf-8") as f:

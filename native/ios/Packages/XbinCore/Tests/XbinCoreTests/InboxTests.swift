@@ -144,6 +144,57 @@ import Testing
                 == InboxCounts(unread: 2, needs: 1, important: 1, badge: 3))
     }
 
+    /// D438's fields, read leniently; a picture only by the row's own route.
+    @Test func twoSurfaces() throws {
+        func row(_ extra: String) throws -> InboxRow { try #require(InboxRow(json: try JSONValue(parsing: Data(#"{"id":"n_1","sender":"tile","tile":"apps/x"\#(extra)}"#.utf8)))) }
+        let r = try row(#","away":{"app":1797420000},"opened":1797419900,"via":"device:p","picture":"/api/xbin/notifications/n_1/picture?c=3","person":{"name":" Ann\nSmith "}"#)
+        #expect(r.away == InboxAway(app: 1797420000) && r.opened == 1797419900 && r.via == "device:p" && r.person == "AnnSmith")
+        #expect(r.picture == "/api/xbin/notifications/n_1/picture?c=3" && !r.isNew && r.isCounted)
+        for bad in ["https://evil.example/p.png", "/api/xbin/notifications/n_2/picture?c=3", "/api/xbin/notifications/n_1/picture?c=3#x", "/api/xbin/notifications/n_1/picture/../read", "//evil.example"] {
+            #expect(try row(#","picture":"\#(bad)""#).picture == "", "\(bad)")
+        }
+        let old = try row("")
+        #expect(old.away == InboxAway() && old.opened == 0 && old.via == "" && old.picture == "" && old.person == "")
+        #expect(InboxRoute.perSurface(["inbox/1", "inbox/2"]) && !InboxRoute.perSurface(["inbox/1"]) && !InboxRoute.perSurface(["inbox/2"]))
+        // a dismissal names the send it saw
+        func body(_ r: APIRequest) -> JSONValue? { r.body.flatMap { try? JSONValue(parsing: $0) } }
+        #expect(body(InboxRoute.dismiss(.seen(["n_b": 2, "n_a": 0]))) == ["ids": ["n_a", "n_b"], "seen": ["n_b": 2]])
+        #expect(body(InboxRoute.dismiss(.seen(["n_a": 0]))) == ["ids": ["n_a"]])
+        let many = body(InboxRoute.dismiss(.seen(Dictionary(uniqueKeysWithValues: (0..<700).map { ("n_\($0)", 1) }))))
+        #expect(many?["ids"]?.arrayValue?.count == 500 && many?["seen"]?.objectValue?.count == 500)
+    }
+
+    /// Put away before xbind knows: gone here, and again after a list that
+    /// was read before it was told; a send since is another notification.
+    @Test func putAwayUntilTold() {
+        var m = InboxMirror()
+        let a = r(row("n_1", seq: 3)), b = r(row("n_2", seq: 3))
+        m.apply(list: [a, b], counts: InboxCounts(), seq: 3)
+        #expect(m.putAway(["n_1": 1, "n_none": 1]).isEmpty && m.rows["n_1"] == nil && m.left("n_1") && m.end("n_1") == .dismissed)
+        var fresh = InboxMirror() // (the app started again)
+        fresh.apply(list: [a, b], counts: InboxCounts(), seq: 3)
+        #expect(fresh.rows["n_1"] != nil)
+        fresh.putAway(["n_1": 1])
+        #expect(Set(fresh.rows.keys) == ["n_2"])
+        var again = b
+        again.count = 2
+        again.seq = 9
+        fresh.put(again)
+        #expect(fresh.putAway(["n_2": 1]) == ["n_2"] && fresh.rows["n_2"] != nil)
+    }
+
+    /// An alert that comes after its row was over isn't shown; a new send is.
+    @Test func overBeforeItCame() {
+        var m = InboxMirror()
+        var read = r(row("n_q", state: "read", seq: 3, level: "quiet"))
+        read.count = 2
+        m.apply(list: [read, r(row("n_1", seq: 3))], counts: InboxCounts(), seq: 3)
+        m.put(r(row("n_done", state: "resolved", seq: 4)))
+        #expect(m.isOver("n_q", count: 2) && m.isOver("n_q", count: 0) && !m.isOver("n_q", count: 3))
+        #expect(m.isOver("n_done", count: 1) && !m.isOver("n_done", count: 2), "sent again: it isn't known to be over")
+        #expect(!m.isOver("n_1", count: 1) && !m.isOver("n_new", count: 1))
+    }
+
     @Test func routes() {
         #expect(InboxRoute.sweep(since: 118).path == "/api/xbin/notifications?since=118&limit=500")
         #expect(InboxRoute.list(view: "history", cursor: "a b", limit: 100).path == "/api/xbin/notifications?view=history&cursor=a%20b&limit=100")
@@ -227,8 +278,8 @@ import Testing
     @Test func localChangesHoldUntilXbindsWord() {
         var m = InboxMirror()
         m.apply(list: [r(row("n_1", seq: 3)), r(row("n_2", seq: 3))], counts: InboxCounts(), seq: 3)
-        m.local(["n_1"], read: true)
-        m.local(["n_2"], read: false)
+        m.open(["n_1"], stands: false, at: 9)
+        m.putAway(["n_2": 0])
         #expect(m.rows["n_1"]?.state == .read && m.rows["n_2"] == nil)
         // the same seq is the same change: an answer read before it doesn't undo it
         let same = m.put(r(row("n_1", state: "unread", seq: 3)))
@@ -305,15 +356,48 @@ import Testing
         #expect(!InboxPresence.isAt(.workspaceAgent(.needs), InboxShown()) && !InboxPresence.isAt(.workspace, InboxShown(tile: "x")))
     }
 
+    /// With `inbox/1` alone (`stands` false) being there reads every unread row.
     @Test func openingAPlaceReadsItsRows() {
         let rows = [InboxRow(id: "n_1", tile: "apps/agent", link: "c/apps/agent/#c=42"),
                     InboxRow(id: "n_2", tile: "apps/agent", link: "c/apps/agent/#c=43"),
                     InboxRow(id: "n_3", tile: "apps/agent", link: "c/apps/agent/#c=42", state: .read),
                     InboxRow(id: "n_4", sender: "xbin", link: "agent/s1"),
                     InboxRow(id: "n_5", tile: "apps/agent", link: "c/apps/agent/")]
-        #expect(InboxPresence.unreadAt(InboxShown(tile: "apps/agent", hash: "c=42"), in: rows) == ["n_1", "n_5"])
-        #expect(InboxPresence.unreadAt(InboxShown(session: "s1"), in: rows) == ["n_4"])
-        #expect(InboxPresence.unreadAt(InboxShown(), in: rows).isEmpty)
+        #expect(InboxPresence.toRead(InboxShown(tile: "apps/agent", hash: "c=42"), in: rows, stands: false) == ["n_1", "n_5"])
+        #expect(InboxPresence.toRead(InboxShown(session: "s1"), in: rows, stands: false) == ["n_4"])
+        #expect(InboxPresence.toRead(InboxShown(), in: rows, stands: false).isEmpty)
+    }
+
+    /// With `inbox/2` a row that isn't quiet is told of once (it is opened,
+    /// and stands), or every sweep would tell of it again.
+    @Test func beingAtAPlaceTellsOnce() {
+        let rows = [InboxRow(id: "n_new", tile: "apps/agent", link: "c/apps/agent/#c=42"),
+                    InboxRow(id: "n_opened", tile: "apps/agent", link: "c/apps/agent/#c=42", opened: 5),
+                    InboxRow(id: "n_quiet", tile: "apps/agent", link: "c/apps/agent/#c=42", level: .quiet),
+                    InboxRow(id: "n_quiet_seen", tile: "apps/agent", link: "c/apps/agent/#c=42", level: .quiet, opened: 5),
+                    InboxRow(id: "n_else", tile: "apps/agent", link: "c/apps/agent/#c=43")]
+        let there = InboxShown(tile: "apps/agent", hash: "c=42")
+        #expect(InboxPresence.toRead(there, in: rows, stands: true) == ["n_new", "n_quiet", "n_quiet_seen"])
+        #expect(InboxPresence.toRead(link: "c/apps/agent/#c=43", in: rows, stands: true) == ["n_else"])
+        // …and drawn so before xbind answers: nothing is left to tell but what stands unopened
+        var m = InboxMirror()
+        m.apply(list: rows, counts: InboxCounts(), seq: 1)
+        m.open(["n_new", "n_quiet", "n_quiet_seen"], stands: true, at: 9)
+        #expect(m.rows["n_new"]?.state == .unread && m.rows["n_new"]?.opened == 9 && m.rows["n_new"]?.isCounted == true)
+        #expect(m.rows["n_quiet"]?.state == .read)
+        #expect(InboxPresence.toRead(there, in: m.rows.values, stands: true).isEmpty)
+    }
+
+    /// In front of the person: a quiet one makes no banner anywhere; at its
+    /// place no banner either, but one that isn't quiet waits in
+    /// Notification Center, since being there doesn't end it.
+    @Test func presentation() {
+        #expect(InboxPresence.presentation(quiet: false, atPlace: false, stands: true) == .banner)
+        #expect(InboxPresence.presentation(quiet: true, atPlace: false, stands: true) == .list)
+        #expect(InboxPresence.presentation(quiet: false, atPlace: true, stands: true) == .list)
+        #expect(InboxPresence.presentation(quiet: true, atPlace: true, stands: true) == .nothing)
+        #expect(InboxPresence.presentation(quiet: false, atPlace: true, stands: false) == .nothing, "an older xbind: as before")
+        #expect(InboxPresence.presentation(quiet: false, atPlace: false, stands: false) == .banner)
     }
 }
 
@@ -337,6 +421,24 @@ import Testing
         let gone = InboxSweepRule.stale(delivered, app: "w", mirror: mirror(), sweptAt: t0)
         // read on the web, resolved, and not live (delivered before the sweep began)
         #expect(Set(gone) == ["b", "c", "e"])
+    }
+
+    /// D438: a row that isn't quiet keeps its alert opened, or put away on the
+    /// web; done, expired, put away on another phone, or quiet and read: gone.
+    @Test func whatStandsKeepsItsAlert() throws {
+        var m = InboxMirror()
+        func row(_ id: String, _ extra: String) throws -> InboxRow {
+            try #require(InboxRow(json: try JSONValue(parsing: Data(#"{"id":"\#(id)","sender":"tile","tile":"apps/x","seq":2,\#(extra)}"#.utf8))))
+        }
+        let rows = [try row("n_opened", #""state":"unread","opened":5"#), try row("n_web", #""state":"unread","away":{"web":7}"#),
+                    try row("n_quiet", #""state":"read","level":"quiet""#)]
+        m.apply(list: rows, counts: InboxCounts(), seq: 2)
+        for r in [try row("n_done", #""state":"resolved""#), try row("n_late", #""state":"expired""#), try row("n_phone", #""state":"dismissed","away":{"app":7},"via":"device:b""#)] { m.put(r) }
+        let ids = ["n_opened", "n_web", "n_quiet", "n_done", "n_late", "n_phone"]
+        let gone = InboxSweepRule.stale(ids.map { d($0, $0) }, app: "w", mirror: m, sweptAt: t0)
+        #expect(Set(gone) == ["n_quiet", "n_done", "n_late", "n_phone"])
+        #expect(ids.map { InboxTaken(m.end($0)) } == [.cleared, .cleared, .read, .done, .expired, .dismissed])
+        #expect(m.rows["n_web"]?.away == InboxAway(web: 7) && m.rows["n_web"]?.isCounted == true, "put away on the web: it still counts here")
     }
 
     @Test func nothingWithoutAFullRead() {
@@ -366,11 +468,48 @@ import Testing
         ]
         let needs: Set<InboxNeed> = [.session("s1"), .request("0123456789abcdef01234567"), .session("s2")]
         // rows: n_1, n_2, n_8 = 3; needs: s1, r, s2 = 3 (s2 has no row yet; s1's two rows are s1)
-        #expect(InboxBadge.count(rows: rows, needs: needs) == 6)
-        #expect(InboxBadge.count(rows: rows, needs: []) == 6, "without Needs you: every counted or waiting row (n_1 n_2 n_5 n_6 n_7 n_8)")
-        #expect(InboxBadge.count(rows: [], needs: [.session("a")]) == 1)
-        #expect(InboxBadge.count(rows: (0..<20_000).map { InboxRow(id: "n_\($0)") }, needs: []) == 9999)
+        #expect(InboxBadge.count(rows: rows, needs: needs, stands: false) == 6)
+        #expect(InboxBadge.count(rows: rows, needs: [], stands: false) == 6, "without Needs you: every counted or waiting row (n_1 n_2 n_5 n_6 n_7 n_8)")
+        #expect(InboxBadge.count(rows: [], needs: [.session("a")], stands: false) == 1)
+        #expect(InboxBadge.count(rows: (0..<20_000).map { InboxRow(id: "n_\($0)") }, needs: [], stands: false) == 9999)
         #expect(InboxBadge.adjusted(server: 4, adjust: 2) == 6 && InboxBadge.adjusted(server: 1, adjust: -3) == 0)
+    }
+
+    /// D438: the phones' own count is xbind's. A request whose alert the
+    /// person put away here isn't on the badge, though Needs you lists it; an
+    /// opened one is; what has no row is added.
+    @Test func thePhonesOwnCount() {
+        let opened = InboxRow(id: "n_1", opened: 5), quiet = InboxRow(id: "n_2", level: .quiet), waits = InboxRow(id: "n_3", level: .quiet, needs: true)
+        #expect(InboxBadge.count(rows: [opened, quiet, waits], needs: [], stands: true) == 2)
+        #expect(InboxBadge.count(rows: [], needs: [.session("s1"), .request("r")], stands: true) == 0, "both put away here")
+        #expect(InboxBadge.count(rows: [], needs: [.session("s1")], stands: false) == 1, "an xbind before it: Needs you's own")
+        #expect(InboxBadge.count(rows: [opened], needs: [.other("signin:s2")], stands: true) == 2, "no row says a sign-in waits")
+        let two = [InboxRow(id: "a", link: "agent/s1", needs: true), InboxRow(id: "b", link: "agent/s1", needs: true)]
+        #expect(InboxBadge.count(rows: two, needs: [.session("s1")], stands: true) == InboxCounts.of(two).badge)
+    }
+
+    /// Woken by a swipe with no connection and nothing read: the last count
+    /// less what was put away, and the next push's less the same.
+    @Test func theBadgeWithNothingRead() {
+        func a(_ row: String, counted: Bool = true, id: String = "") -> PhoneAlert { PhoneAlert(id: id.isEmpty ? row : id, app: "w", row: row, at: 0, counted: counted) }
+        let after = InboxBadge.putAway([a("n_1"), a("n_1", id: "again"), a("n_2"), a("n_q", counted: false)], count: 5, adjust: 1)
+        #expect(after.count == 3 && after.adjust == -1)
+        #expect(InboxBadge.adjusted(server: 5, adjust: after.adjust) == 4)
+        #expect(InboxBadge.putAway([a("n_1"), a("n_2")], count: 1, adjust: 0).count == 0)
+    }
+
+    /// Five sent at once and handed over in another order: the newest one's count stands.
+    @Test func pushesOutOfOrder() {
+        let a = "n_06hbquovgg001rbi0ur0", b = "n_06hbquovl00009ka7glg"
+        #expect(InboxBadge.isOutdated(row: a, count: 1, newest: b) && !InboxBadge.isOutdated(row: b, count: 1, newest: a))
+        #expect(!InboxBadge.isOutdated(row: a, count: 2, newest: b), "sent again: when, its id doesn't say")
+        #expect(!InboxBadge.isOutdated(row: a, count: 1, newest: a) && !InboxBadge.isOutdated(row: a, count: 1, newest: ""))
+        #expect(!InboxBadge.isOutdated(row: a, count: 0, newest: b), "an older xbind's")
+    }
+
+    /// An alert that carries a 0 empties Notification Center.
+    @Test func anAlertNeverCarriesNone() {
+        #expect(InboxBadge.carried(0) == nil && InboxBadge.carried(-1) == nil && InboxBadge.carried(1) == 1 && InboxBadge.carried(20_000) == 9999)
     }
 
     @Test func needsOfRows() {
@@ -385,22 +524,36 @@ import Testing
 }
 
 @Suite struct InboxListTests {
-    @Test func groupedBySourceThenGroup() {
+    /// What waits, then what to know, then what finished; in each the
+    /// important first, then the newest. Opened or not they keep their place.
+    @Test func threeParts() {
         let rows = [
-            InboxRow(id: "1", tile: "apps/agent", group: InboxGroup(key: "c=1", title: "Plan"), state: .read, updated: 10),
-            InboxRow(id: "2", tile: "apps/agent", group: InboxGroup(key: "c=2", title: "Trip"), updated: 5),
-            InboxRow(id: "3", tile: "apps/cal", updated: 50, seq: 1),
-            InboxRow(id: "4", tile: "apps/agent", group: InboxGroup(key: "c=1"), level: .important, updated: 1),
-            InboxRow(id: "5", sender: "xbin", group: InboxGroup(key: "agent/s1", title: "s1"), state: .read, updated: 99),
+            InboxRow(id: "done", tile: "apps/agent", level: .quiet, updated: 90),
+            InboxRow(id: "know", tile: "apps/cal", opened: 60, updated: 50),
+            InboxRow(id: "waits", tile: "apps/agent", needs: true, updated: 10),
+            InboxRow(id: "urgent", tile: "apps/agent", level: .important, needs: true, updated: 5),
+            InboxRow(id: "alarm", tile: "apps/cal", level: .important, updated: 1),
+            InboxRow(id: "read", tile: "apps/cal", state: .read, updated: 99), // (an older xbind's)
         ]
-        let g = InboxList.grouped(rows)
-        // apps/agent has an important unread row: first; then apps/cal (unread); then xbin (read only)
-        #expect(g.map(\.source) == ["apps/agent", "apps/cal", "xbin"])
-        #expect(g[0].groups.map(\.key) == ["c=1", "c=2"] && g[0].groups[0].title == "Plan")
-        #expect(g[0].groups[0].rows.map(\.id) == ["4", "1"], "important and unread first")
-        #expect(g[0].unread == 2 && g[1].groups[0].key == "" && g[2].unread == 0)
+        let p = InboxList.parts(rows)
+        #expect(p.map(\.sort) == [.waits, .know, .finished])
+        #expect(p.map { $0.rows.map(\.id) } == [["urgent", "waits"], ["alarm", "know", "read"], ["done"]])
+        #expect(InboxList.parts([]).isEmpty && InboxList.parts([rows[0]]).map(\.sort) == [.finished])
         #expect(InboxWords.source("apps/my-cal") == "My cal" && InboxWords.source("wsagent") == "Your workspace agent"
                 && InboxWords.source("apps/x", title: "Calendar") == "Calendar")
+    }
+
+    /// History: how each ended, and where.
+    @Test func howItEnded() {
+        func ended(_ s: InboxState, via: String = "", away: InboxAway = InboxAway(), level: InboxLevel = .normal) -> [String] {
+            InboxWords.ended(InboxRow(id: "n", level: level, state: s, away: away, via: via), device: "me", noun: .iPhone)
+        }
+        #expect(ended(.dismissed, via: "device:me", away: InboxAway(app: 5)) == ["Dismissed on this iPhone", "Still on the web"])
+        #expect(ended(.dismissed, via: "device:me", away: InboxAway(web: 4, app: 5)) == ["Dismissed on this iPhone"])
+        #expect(ended(.dismissed, via: "device:other", away: InboxAway(web: 4, app: 5)) == ["Dismissed on another device"])
+        #expect(ended(.dismissed, via: "web", level: .quiet) == ["Dismissed on the web"])
+        #expect(ended(.dismissed, via: "auto", level: .quiet) == ["Expired"])
+        #expect(ended(.dismissed) == ["Dismissed"] && ended(.resolved, via: "source") == ["Done"] && ended(.expired) == ["Expired"])
     }
 
     @Test func words() {
@@ -416,7 +569,8 @@ import Testing
         #expect(InboxWords.quietHours(nil).value == "Not set")
         let q = InboxWords.quietHours(InboxPrefs.QuietHours(from: "22:00", to: "07:00", tz: ""))
         #expect(q.value == "22:00–07:00 UTC" && q.note.contains("don't follow them yet"))
-        #expect(InboxWords.spoken(InboxRow(id: "x", level: .important, needs: true)) == "Unread, Important, waits for you")
+        #expect(InboxWords.spoken(InboxRow(id: "x", level: .important, needs: true)) == "New, Important, needs you")
+        #expect(InboxWords.spoken(InboxRow(id: "x", opened: 4)) == "Opened" && InboxWords.spoken(InboxRow(id: "x", state: .read)) == "Opened")
         #expect(InboxWords.cap("normal").name == "Up to normal" && InboxWords.cap("all").name == "All" && InboxWords.cap("off").name == "Off")
         // no middot anywhere the inbox draws
         for s in [InboxWords.historyFooter, InboxWords.quietHours(nil).note, InboxWords.cap("quiet").means, q.value] { #expect(!s.contains("·")) }

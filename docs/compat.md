@@ -1411,6 +1411,10 @@ What existing senders and apps see:
     has since D347), takes the alert away on `inbox.clear`, and draws no icon
     and no picture. It registers with its `kinds`, so it gets nothing it
     didn't ask for.
+  - **The app of this release on an xbind from before it** (`inbox/1` alone):
+    as its last one did. Opening a notification ends it everywhere, and an
+    alert swiped away is told to nobody: there a dismissal would be the
+    web's too.
   - **A quiet notification is now pushed**, silently: a person who never
     chose gets them so (`phoneQuiet: silent`); one who chose `none` keeps it.
   - **A tile that says `read`** (`POST /notify/resolve {state: "read"}`,

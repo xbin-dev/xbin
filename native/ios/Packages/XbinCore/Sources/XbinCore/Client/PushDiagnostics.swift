@@ -22,16 +22,26 @@ public struct PushPermission: Sendable, Equatable, Codable {
     public var alert: Part
     public var alertStyle: Style
     public var sound: Part
+    /// An important one may break through a Focus.
+    public var timeSensitive: Part
+    /// iOS keeps those that aren't time-sensitive for its scheduled summary.
+    public var summary: Part
 
     public init(status: Status, lockScreen: Part = .enabled, notificationCenter: Part = .enabled, alert: Part = .enabled,
-                alertStyle: Style = .banner, sound: Part = .enabled) {
+                alertStyle: Style = .banner, sound: Part = .enabled, timeSensitive: Part = .enabled, summary: Part = .disabled) {
         self.status = status
         self.lockScreen = lockScreen
         self.notificationCenter = notificationCenter
         self.alert = alert
         self.alertStyle = alertStyle
         self.sound = sound
+        self.timeSensitive = timeSensitive
+        self.summary = summary
     }
+
+    /// Alerts stay in Notification Center: one missing there went for a
+    /// reason (AlertLedger).
+    public var keepsAlerts: Bool { allowed && notificationCenter == .enabled }
 
     /// The app may post (provisional and ephemeral ones quietly).
     public var allowed: Bool { status == .authorized || status == .provisional || status == .ephemeral }
@@ -563,12 +573,14 @@ public enum PushDiagnosticsReport {
         public var registered: Bool?
         public var received: [PushReceivedRow]
         public var log: [PushLogEntry]?
+        /// Put away on this phone, the workspace not told yet.
+        public var untold: Int
         /// What the copy calls this device.
         public var noun: DeviceNoun
 
         public init(app: String, workspace: String, line: PushStatusLine, permission: PushPermission?, token: String?, apns: PushStep?,
                     production: Bool, relayHost: String, handle: String?, steps: PushSteps.Workspace, device: PushServerDevice?,
-                    registered: Bool?, received: [PushReceivedRow], log: [PushLogEntry]?, noun: DeviceNoun) {
+                    registered: Bool?, received: [PushReceivedRow], log: [PushLogEntry]?, untold: Int = 0, noun: DeviceNoun) {
             self.app = app
             self.workspace = workspace
             self.line = line
@@ -583,6 +595,7 @@ public enum PushDiagnosticsReport {
             self.registered = registered
             self.received = received
             self.log = log
+            self.untold = untold
             self.noun = noun
         }
     }
@@ -600,7 +613,8 @@ public enum PushDiagnosticsReport {
         if let p = i.permission {
             out += ["  Permission: \(W.status(p.status))", "  Lock screen: \(W.part(p.lockScreen, i.noun))",
                     "  Notification Centre: \(W.part(p.notificationCenter, i.noun))", "  Banners: \(W.banners(p, i.noun))",
-                    "  Sounds: \(W.part(p.sound, i.noun))"]
+                    "  Sounds: \(W.part(p.sound, i.noun))", "  Through a Focus: \(W.part(p.timeSensitive, i.noun))",
+                    "  Scheduled Summary: \(W.part(p.summary, i.noun))"]
         } else {
             out.append("  Permission: not read yet")
         }
@@ -615,9 +629,11 @@ public enum PushDiagnosticsReport {
                     "  Last sent: \(t(d.lastSent))",
                     "  Last result: \(d.lastResult.isEmpty ? "none" : d.lastResult)\(d.lastWords.isEmpty ? "" : ": \(d.lastWords)")"]
         }
+        if i.untold > 0 { out.append("  Dismissed here, the workspace not told yet: \(i.untold)") }
         out += ["", "Received (\(i.received.count))"]
         out += i.received.map { r in
             "  \(t(r.at)) \(W.kind(r.kind)): \(r.words(i.noun))\(r.row.isEmpty ? "" : " [\(r.row)]")"
+                + r.pictureWords.map { ". " + $0 }.joined()
         }
         if let log = i.log {
             out += ["", "The workspace's record (\(log.count))"]

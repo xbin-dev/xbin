@@ -34,7 +34,7 @@ struct InboxRowActs: View {
                     .accessibilityIdentifier("inbox-act-why:\(row.id)")
             }
         }
-        .padding(.leading, 22)
+        .padding(.leading, 42)
         .padding(.bottom, 4)
         // (a container: each button and the words keep their own names)
         .accessibilityElement(children: .contain)

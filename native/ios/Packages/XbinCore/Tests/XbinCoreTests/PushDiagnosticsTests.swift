@@ -293,8 +293,8 @@ import Testing
         // newest first by when it came; w2's left out, the unopened one (no workspace) kept
         #expect(rows.map(\.id) == ["e", "c", "b", "a"])
         let a = rows[3], b = rows[2], c = rows[1]
-        #expect(a.at == 100 && a.outcome == .removed && a.row == "n_a" && a.kind == "tile" && a.words(.iPhone) == "Removed: read elsewhere")
-        #expect(b.outcome == .here && b.kind == "agent.turn" && b.words(.iPhone) == "Not shown: you were looking at it")
+        #expect(a.at == 100 && a.outcome == .removed && a.row == "n_a" && a.kind == "tile" && a.words(.iPhone) == "Taken back: read elsewhere")
+        #expect(b.outcome == .here && b.kind == "agent.turn" && b.words(.iPhone) == "No banner: you were looking at it")
         #expect(c.words(.iPhone) == "Shown as New activity: no key on this iPhone opens it")
         #expect(rows[0].words(.iPhone) == "Opened")
         #expect(PushReceivedRow.rows(merged).count == 5)

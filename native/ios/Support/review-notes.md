@@ -62,7 +62,7 @@ app runs no model. The demo has an agent.
 own workspace: no NetworkExtension, no VPN configuration, nothing routed for
 the system or other apps. In the foreground the app forwards its own
 requests (its web views' too) from 127.0.0.1 through it. Background modes
-only clear decided notifications and the badge. Local Network: the tunnel
+only clear ended or swiped notices and the badge. Local Network: the tunnel
 looks for a direct path on the same network; declined, it uses the
 workspace's relay.
 

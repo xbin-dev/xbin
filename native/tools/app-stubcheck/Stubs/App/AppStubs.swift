@@ -180,9 +180,18 @@ enum AppLock { static func unlock(reason: String) async -> Bool { true } }
 @MainActor final class InboxNotifications {
     static let shared = InboxNotifications()
     func sweep(_ w: WorkspaceModel) async {}
-    func badge(_ w: WorkspaceModel) -> Int { 0 }
+    func badge(_ w: WorkspaceModel) -> Int? { 0 }
     func probe() async -> String { "" }
+    // what the person put away on the phone (D438)
+    func compare() async {}
+    func putAwayHere(_ rows: [String: Int], in w: WorkspaceModel) async {}
 }
+final class PhoneAlerts: @unchecked Sendable {
+    static let shared = PhoneAlerts()
+    @discardableResult func with<T>(_ f: (inout AlertLedger) -> T) -> T? { nil }
+}
+// Shared/
+enum NoticePictures { static func decode(_ d: Data) -> CGImage? { nil } }
 @MainActor final class AgentLiveActivity {
     static let shared = AgentLiveActivity()
     func observe(_ w: WorkspaceModel) {}
@@ -407,6 +416,7 @@ struct AgentTileView: View {
 // Shared/AgentNoticeStore.swift (the extension's settings): AppSettings copies the app's lock there (D241).
 enum AgentNoticeStore {
     static func setAppLock(_ on: Bool, group: String?) {}
+    static func counts(group: String?) -> [String: Int] { [:] }
 }
 
 // NSObject's in the SDK (here, not in the UIKit stubs: an extension's can't be overridden, and UIAccessibilityElement's is)

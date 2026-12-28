@@ -96,6 +96,10 @@ struct PushKeyring: Codable, Equatable {
         var privateKey: Data
         /// The switcher title, for the notification subtitle.
         var title: String?
+        /// Where the extension fetches a notification's picture (D438): the
+        /// workspace's own address ("" reached through its tunnel alone; nil:
+        /// written by an app from before).
+        var address: String?
     }
 
     var entries: [Entry] = []

@@ -17,57 +17,88 @@ import XbinCore
 ///
 /// A tile's buttons (D423, push.md §2.3) need a category of their own,
 /// registered before the notification is delivered (Shared/
-/// NoticeCategories.swift): it waits for that, and goes without them when
-/// the time runs out.
+/// NoticeCategories.swift); its picture (D438, §2.4) is fetched meanwhile
+/// (Shared/NoticePictures.swift). Whatever of these doesn't come in time, or
+/// at all, the notification goes without it: its text, its row and the
+/// buttons that are there come first.
 ///
-/// What came of each push — shown, or left as "New activity" and why — goes
-/// into the received record the app's Diagnostics read (D394,
-/// Shared/PushReceived.swift): content-free, never a title or a body.
+/// What came of each push — shown, and with what, or left as "New activity"
+/// and why — goes into the received record the app's Diagnostics read (D394,
+/// Shared/PushReceived.swift): content-free, never a title or a body. Beside
+/// it, the alerts handed to iOS: what the app finds the person put away by.
 final class NotificationService: UNNotificationServiceExtension {
     private var delivery: Delivery?
 
     override func didReceive(_ request: UNNotificationRequest,
                              withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
         let content = (request.content.mutableCopy() as? UNMutableNotificationContent) ?? UNMutableNotificationContent()
-        let delivery = Delivery(content, contentHandler)
-        self.delivery = delivery
+        let id = request.identifier
         let outcome = PushUnseal.open(userInfo: request.content.userInfo, group: Self.keychainGroup)
-        var category: NoticeCategory?
-        if case .opened(let opened) = outcome {
-            // the text, thread, category and userInfo; where the push carries
-            // its inbox row (D347) the interruption level, the thread per
-            // source and group, the subtitle, the row's id and the badge
-            // (Shared/PushDraw.swift, XbinCore's InboxNotice)
-            PushDraw.draw(opened.payload, appWorkspace: opened.appWorkspace, title: opened.title, group: Self.keychainGroup, into: content)
-            category = PushDraw.category(opened.payload, group: Self.keychainGroup)
+        PushReceivedStore.record(PushUnseal.receipt(outcome, id: id), by: .extension, group: Self.keychainGroup)
+        guard case .opened(let opened) = outcome else {
+            let delivery = Delivery(content, contentHandler) {}
+            self.delivery = delivery
+            return delivery.send()
         }
-        PushReceivedStore.record(PushUnseal.receipt(outcome, id: request.identifier), by: .extension, group: Self.keychainGroup)
-        guard let category else { return delivery.send() }
-        NoticeCategories.register(category, symbol: { XbinIcons.symbols[$0] }) { delivery.send(category: $0 ? category.identifier : nil) }
+        let p = opened.payload
+        // the text, thread, category and userInfo; where the push carries
+        // its inbox row (D347) the interruption level, the thread per
+        // source and group, the subtitle, the row's id and the badge
+        // (Shared/PushDraw.swift, XbinCore's InboxNotice)
+        PushDraw.draw(p, appWorkspace: opened.appWorkspace, title: opened.title, group: Self.keychainGroup, into: content)
+        let delivery = Delivery(content, contentHandler) {
+            if let a = PushDraw.alert(p, id: id, appWorkspace: opened.appWorkspace) { DeliveredAlertsStore.add(a, group: Self.keychainGroup) }
+        }
+        self.delivery = delivery
+        let category = PushDraw.category(p, group: Self.keychainGroup)
+        Task.detached {
+            async let picture = NoticePictures.find(p, address: opened.address)
+            if let category, await NoticeCategories.registered(category, symbol: { XbinIcons.symbols[$0] }) { delivery.use(category: category.identifier) }
+            let (png, found) = await picture
+            delivery.freshen(p, group: Self.keychainGroup)
+            var drawn = found
+            let (dressed, person) = await NoticePictures.dress(delivery.base, p, app: opened.appWorkspace, png: png)
+            drawn.person = person
+            PushReceivedStore.record(PushUnseal.receipt(outcome, id: id, picture: drawn), by: .extension, group: Self.keychainGroup)
+            delivery.send(dressed)
+        }
     }
 
-    /// Out of time: what was drawn, without its buttons.
+    /// Out of time: what was drawn, without what hasn't come.
     override func serviceExtensionTimeWillExpire() { delivery?.send() }
 
-    /// The notification, handed to iOS once: by the extension's queue, the
-    /// categories' or iOS's own when the time runs out.
+    /// The notification, handed to iOS once: by the work above, or by iOS's
+    /// own queue when the time runs out.
     private final class Delivery: @unchecked Sendable {
         private let lock = NSLock()
         private let content: UNMutableNotificationContent
         private var handler: ((UNNotificationContent) -> Void)?
+        /// Just before it goes.
+        private let going: () -> Void
 
-        init(_ content: UNMutableNotificationContent, _ handler: @escaping (UNNotificationContent) -> Void) {
+        init(_ content: UNMutableNotificationContent, _ handler: @escaping (UNNotificationContent) -> Void, going: @escaping () -> Void) {
             self.content = content
             self.handler = handler
+            self.going = going
         }
 
-        func send(category: String? = nil) {
-            let h = lock.withLock { () -> ((UNNotificationContent) -> Void)? in
+        /// The notification as it is drawn so far, whole: a copy.
+        var base: UNNotificationContent {
+            lock.withLock { (content.copy() as? UNNotificationContent) ?? content }
+        }
+
+        func freshen(_ p: PushPayload, group: String?) { lock.withLock { PushDraw.freshen(content, p, group: group) } }
+
+        func use(category: String) { lock.withLock { content.categoryIdentifier = category } }
+
+        func send(_ dressed: UNNotificationContent? = nil) {
+            let (h, c) = lock.withLock { () -> (((UNNotificationContent) -> Void)?, UNNotificationContent) in
                 defer { handler = nil }
-                if handler != nil, let category { content.categoryIdentifier = category }
-                return handler
+                return (handler, dressed ?? content)
             }
-            h?(content)
+            guard let h else { return }
+            going()
+            h(c)
         }
     }
 

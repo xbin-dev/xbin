@@ -59,6 +59,7 @@
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>dev.xbin.app.view</string>
+		<string>INSendMessageIntent</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>

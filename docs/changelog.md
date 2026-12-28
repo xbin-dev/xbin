@@ -12,6 +12,21 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-28
 
+- **Notifications on the phone** (D438, the app's part). An alert is put away on
+  the phone by swiping it away, a stack at once too, or by Dismiss in the app's
+  list: from the person's phones alone, the web's pop-up stays, and a phone
+  without a connection says so later. Nothing else but its end takes one that
+  isn't quiet: a tap opens its place and leaves it in the list and on the badge,
+  which is the phones' own count now. Quiet ones (what finished) come without a
+  sound or a banner and wait in Notification Center; Settings › Notifications ›
+  Sources turns them off for the phones. A notification shows its tile's icon, or
+  the `picture` its tile sends; with a `person` iOS draws it as a message of
+  theirs: the picture is the avatar, their name stands where the title was and the
+  rest of the title under it. The list says what waits, what to know and
+  what finished, History how each ended, Diagnostics what was put away here and
+  why a picture isn't there. Needs the app from this release on and an xbind that
+  lists `inbox/2`; an older app keeps what it did
+  ([notifications.md](protocol/notifications.md#a-row)).
 - **Tab groups** (D434). In the workspace's tabs, drag a tab onto another to group
   them under a name; between two, the tabs move apart to show the order before you
   let go. A group is one tab with its own glyph that unfolds to its tabs, holds

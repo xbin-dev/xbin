@@ -4,7 +4,8 @@
 > `relay/`); the app's Notification Service Extension implements the device
 > side against this page and [push-vectors.json](push-vectors.json) — the
 > notification inbox's row fields (D347, §2.2, §4.2) included; xbind sends
-> pictures, quiet pushes and the clearing push's rules of D438 (§2.4, §4.1).
+> pictures, quiet pushes and the clearing push's rules of D438 (§2.4, §4.1),
+> and the app is what §2.4, §4 and §4.3 say of it.
 > Live
 > Activities (§7): xbind and relay implemented and tested; the app side
 > (`native/ios/App/Push/LiveActivities.swift`, `native/ios/Widgets`) is
@@ -26,7 +27,8 @@ Three parties:
    key (that is a P-256 Secure Enclave key; the enclave has no X25519). Store the
    private key in the Keychain in an access group shared with the Notification
    Service Extension, accessible `AfterFirstUnlock` (the extension runs while the
-   phone is locked). Rotating it = registering again with the new public key.
+   phone is locked), and with it the workspace's name and the address the
+   extension may fetch a notification's picture from (§2.4). Rotating it = registering again with the new public key.
 2. **Handle.** The app registers its APNs device token with the relay, **one
    handle per workspace**: `POST <relay>/v1/handles {apnsToken, topic, env}` →
    `{handle}` (`topic` = the app's bundle id; `env` = `production` |
@@ -205,9 +207,12 @@ The kinds' categories and groups (§4):
 | `agent.ask`, `agent.done` | `xbin.agent.conversation` (Reply · Open) | `<ws>/xbin/agent` |
 
 `collapseId` collapses through the relay (APNs' collapse id) as for every
-kind. Once the partitions page has loaded, the app removes the delivered
-notifications of that workspace that link it: the page lists what they
-said (its notices, the credentials waiting, the consents asked).
+kind. Once the partitions page has loaded, the app opens the rows of that
+workspace that link it (`POST /notifications/read`, §4 step 6): a quiet
+one is over, any other stands until it is answered or put away — the
+workspace listing `inbox/1` alone, the notifications are removed: the page
+lists what they said (its notices, the credentials waiting, the consents
+asked).
 
 The deep link the app opens is `xbin://<app's workspace id>/<link>`
 (plans/native.md §4). Decoders ignore unknown fields; new kinds may appear
@@ -235,7 +240,8 @@ The iOS app with them (XbinCore `InboxNotice`, `Shared/PushDraw.swift`):
 | thread | `<ws>/<tile>/<group key>` for a tile's link with a group — one agent template conversation stacks together, apart from its other conversations; `<ws>/<tile>` without a group; `<ws>/<group key>` for xbind's own groups (`agent/<session>`, `agent-jobs/<job>`; `xbin/partitions` and `xbin/agent` as before); `<ws>` with no row |
 | subtitle | the tile and the workspace, "Calendar in Acme" (the tile's last path part, humanized: the extension has no catalog); the workspace alone for every other link |
 | `userInfo.nid` | the row's `id`: a tap reads it (§4 step 6), the sweep (§4.2) and a clear (§4.1) take the notification back by it |
-| `content.badge` | `badge` plus what the app last added for this workspace (Needs you's things without a row; several rows of one thing once), with the other workspaces' last counts |
+| `userInfo.count` | the send (`count`): what a press and a dismissal name |
+| `content.badge` | `badge` plus what the app last added for this workspace — what Needs you lists that has no row (a session its person must sign in), less what was put away here and xbind isn't told of yet —, with the other workspaces' last counts. **Never 0**: an alert with a badge of 0 that arrives while the icon has one makes iOS 27 empty the app's Notification Center, itself and the quiet ones that wait there too (measured on the simulator with plain pushes; with none on the icon nothing goes); then the content carries none and the icon's is taken off with `setBadgeCount(0)`, which leaves them (`XbinInboxTests` test14). The app sets the same: with `inbox/2` its own count is xbind's, the rows that stand on the phones, and one put away here isn't counted though Needs you still lists its request; a workspace nothing could be read of keeps its last count |
 
 ### 2.3 A tile's buttons (D423)
 
@@ -270,7 +276,8 @@ The iOS app with them (XbinCore `NoticeActions`; the extension,
   app's (which stay), leaves out the dynamic ones no delivered notification
   uses past the newest 24, sets them, and reads them back once: the system
   takes them asynchronously, and a notification delivered before it did
-  has no buttons.
+  has no buttons. Like every category of the app's it has
+  `customDismissAction` (§4 step 7); one registered without it is made again.
 - **What it holds**, in order: the tile's buttons, then Open and Mute this
   tile as every tile notification's. `input` is a text field with its
   `button` ("Send" without one) and `placeholder`; `destructive`, `input`
@@ -319,6 +326,32 @@ The iOS app with them (XbinCore `NoticeActions`; the extension,
 - Whose picture it is, and that there is one, only the sealed payload says.
   The link's rules and what it gives to whom: docs/protocol/notifications.md
   §Pictures.
+
+The iOS app with them (XbinCore `NoticePicture`, `NoticePerson`; the
+extension, `Shared/NoticePictures.swift` and `Shared/NoticeFetch.swift`, the
+one request it makes):
+
+- **The address** is the workspace's own (`https://…`, or the plain `http://…`
+  the person entered). A workspace the app reaches through its tunnel and
+  whose address is plain `http` on some network has none: away from home that
+  address is somebody else's.
+- **Decoded, then drawn.** A PNG or a JPEG by its first bytes, whatever it is
+  called; its header's size at most 256 pixels a side before anything is
+  decoded; encoded again, so iOS is handed no bytes that came from elsewhere.
+- **A person's message** (`INSendMessageIntent`, donated as incoming, the
+  content updated from it): iOS puts the name where the title was and shows no
+  subtitle, so the title's words are the first line of its text, without the
+  name when they began with it ("Ann Smith: lunch on Friday?" is Ann Smith,
+  "lunch on Friday?"). The donation
+  carries the name, the picture and hashes that tell one sender and one
+  conversation from another, never the words. It goes with the workspace.
+- **The notification comes first.** The text, the row's id and the buttons
+  are set before any of this; no picture, a bad one, iOS refusing the
+  donation or giving back a content that isn't the notification whole, the
+  extension's time over: it is delivered without. What came of it is in the
+  received record (§4.3).
+- **The app's list** draws the same: the row's own `picture` by the person's
+  session, its tile's icon small on it, else the tile's icon.
 
 ## 3. Sealing
 
@@ -388,13 +421,17 @@ The Notification Service Extension:
    xbind's notices linking one of its pages: `ws/xbin/<page>`, a group of
    their own, §2; with the inbox row, per source and group, §2.2),
    `userInfo` = `{ws, kind, link}` (and `nid`, §2.2), a category per kind
-   and link (§2's table; actions such as "Mute this tile" call `PUT
+   and link (§2's table; each with `customDismissAction`; actions such as "Mute this tile" call `PUT
    /api/xbin/push/prefs` from the app — for a tile agent session's
    notify_user, link `agent/<session>`, the session's tile), and — with
    the inbox row — the
-   interruption level, subtitle and badge of §2.2;
-5. delivers. The app, when foregrounded at the very place the link names,
-   suppresses the banner (`willPresent`): the same agent session, terminal,
+   interruption level, subtitle and badge of §2.2, then the picture (§2.4);
+5. delivers, having written down that it did (§4.3). With the app in front a
+   quiet one is presented in Notification Center alone, any other with its
+   banner — but when the app is at the very place the link names: a quiet one
+   is over there and isn't presented, any other waits in Notification Center
+   without a banner (`willPresent`; with `inbox/1` alone neither is
+   presented). The place is the same agent session, terminal,
    scheduled job or xbind page (the partitions page included: it updates
    itself), and for a tile's link with a fragment the same place inside the
    tile — the fragment the tile's view is at now (a native view's document
@@ -408,7 +445,8 @@ The Notification Service Extension:
    the row stays in the app's list and on the badge until it is done or put
    away. Opening a place directly in the app does the same for
    the rows whose link names exactly that place, and so does a window
-   that shows it when the app comes to the front or a row about it arrives;
+   that shows it when the app comes to the front or a row about it arrives,
+   once for each row;
 7. when the person **swipes one away**, that is where it is put away on the
    phones: the category's `customDismissAction` tells the app (and since iOS
    tells of one alone of a stack cleared together, the app compares what is
@@ -417,7 +455,23 @@ The Notification Service Extension:
    <count>, …}}` with the device's session. The web's pop-up stays. Without a
    connection it keeps the ids and sends them when it has one: the call is
    idempotent, at most 500 ids, and `seen` — the payload's `count` — keeps it
-   from putting away what was sent again since.
+   from putting away what was sent again since. The app's own Dismiss is the
+   same. A workspace with `inbox/1` alone is told nothing: there a dismissal
+   is every surface's.
+
+   **What is no dismissal.** An alert that was tapped, whose button was
+   pressed, that a clearing push or a sweep took off, that a new send
+   replaced, or that iOS let go of after a week isn't there any more either.
+   So the phone keeps a book of the alerts it was handed (XbinCore's
+   `AlertLedger`): what went for a reason the app knows leaves it as that
+   happens, and one is put away only when it is missing from Notification
+   Center twice, 4 s apart — a tap says so a moment after the alert is
+   gone. It isn't judged at all when it was handed over less than 15 s ago
+   and wasn't there yet, when it is 6½ days old, while the person lets the
+   app keep nothing in Notification Center, or (until it was seen there) while
+   iOS holds alerts for its Scheduled Summary; and a book from another phone,
+   another install or another build of the app says nothing. In doubt the row
+   stands: a badge too many beats something that waits and isn't seen.
 
 Live Activity updates cannot be decrypted by an extension, so they carry only
 generic state (running, waiting, elapsed): §7.
@@ -494,13 +548,23 @@ the app's: an item each, so neither overwrites the other's write;
 `AfterFirstUnlock`, as the keys). An entry is content-free JSON — never a
 title or a body: `{"i": <the notification's identifier>, "r": <nid>, "k":
 <kind>, "w": <the app's workspace id>, "t": <seconds>, "o": <what>, "x":
-<why>}` (empty members left out). `o` is `shown` (the extension drew it),
+<why>, "p": <picture>}` (empty members left out). `o` is `shown` (the extension drew it),
 `unopened` (it stays "New activity"; `x`: `none` — no `xbin`, `envelope` —
 not `v` 1 or of a wrong size, `locked` — the phone wasn't unlocked since it
 started, `no-keys`, `no-key` — no key opens it, `payload` — opened but not
 a payload, `workspace` — its `ws` isn't the key's workspace), `here` (no
-banner: §4 step 5), `removed` (taken back: §4.1, §4.2) or `opened` (§4 step
-6). Before the first unlock after a start the Keychain gives neither the
+banner: §4 step 5), `removed` (taken back, `x`: `done`, `expired`, `read`,
+`dismissed` on another device, `cleared` by a push that named it: §4.1,
+§4.2), `dismissed` (put away here; `x` `app`: in the app's list) or `opened`
+(§4 step 6). `p` says what it was drawn with: `own`, `icon` or `none`, `+p`
+as a person's message or `-p` that iOS refused, and `/<why>` its own picture
+isn't it (`address`, `tunnel`, `offline`, `time`, `gone`, `busy`, `redirect`,
+`status`, `size`, `type`, `bad`).
+
+Beside it, service `dev.xbin.alerts`: `nse`, the newest 64 alerts the
+extension handed to iOS, numbered (`{identifier, workspace, nid, count, when,
+counted}`), written by it alone; and in the app's own Keychain group `app`,
+the book of §4 step 7 and what was put away and not told yet. Before the first unlock after a start the Keychain gives neither the
 keys nor the record: the extension keeps the entry in memory for its next
 write. Settings → the workspace's Notifications shows, per workspace, one
 status line — the first of: no relay set, notifications not allowed (or
@@ -515,8 +579,10 @@ permission and never registered there (no handle, no step, not listed).
 `POST /api/xbin/push/test`'s `results[].words` per phone, as
 they come (`pending`: no answer yet; a 409 has a `code` and no words: the
 status's sentence for that code, else its `error`), and Diagnostics:
-the permission's parts, the token's first 8 characters, the environment,
-the relay, the registration and its last result, the merged rings, and `GET
+the permission's parts (what comes through a Focus and the Scheduled Summary
+among them), how many put away here wait to be told, the token's first 8 characters, the environment,
+the relay, the registration and its last result, the merged rings (each
+with its picture's fate), and `GET
 /api/xbin/push/status`'s `log` where xbind answers it.
 
 ## 5. Test vectors
