@@ -78,7 +78,8 @@ import '/vendor/bx-deploy.js';
 import { deepActive, clampBox, dragWindow, anchorBox, anchorOffsets, followBox } from '/vendor/bx-kit.js';
 import { makeStore, activeIndex, uid, visibleRows, newest } from '/vendor/term-sessions.js';
 import { titlebar, titlebarCss } from '/vendor/frame-titlebar.js';
-import { agentProviders, reloadProviders, rememberKind, launcherItems, launcherCss, loadEnvStatus, loadTileState, restartAgent, wantVM, openSession, openNew, askOpenSession, listed, gotSession } from '/vendor/frame-launcher.js';
+import { loadProviders, reloadProviders, rememberKind, launcherItems, loadEnvStatus, loadTileState, restartAgent, wantVM, openSession, openNew, askOpenSession, listed, gotSession, dropStart } from '/vendor/frame-launcher.js';
+import { startCss, focusStart } from '/vendor/frame-start.js'; // an empty pane's start screen (D439)
 import { onHoldEvent } from '/vendor/frame-hold.js';
 import { emptyIde } from '/vendor/frame-ide.js';
 import { ideBody, ideCss, ideSync, ideRestore, idePref, ideHasTabs, ideLayout, openLayout, revealTabs } from '/vendor/frame-ide-view.js';
@@ -178,7 +179,7 @@ export class BxFrame extends LitElement {
     popBounds: { attribute: false },
   };
 
-  static styles = [scrollCss, frameBaseCss, titlebarCss, launcherCss, deployCss, ideCss, statusCss, frameCss, resizeCss, noteCss];
+  static styles = [scrollCss, frameBaseCss, titlebarCss, startCss, deployCss, ideCss, statusCss, frameCss, resizeCss, noteCss];
 
   constructor() {
     super();
@@ -310,7 +311,7 @@ export class BxFrame extends LitElement {
     if (changed.has('_active') && changed.get('_active') !== undefined && this._barFold) this._barFold = 0;
     else if (this._termOpen) fitStatus(this);
     if (changed.has('_termOpen')) {
-      if (this._termOpen) { this._follow(); this._observePop(); this._loadWindowState(); } else { this._ro?.disconnect(); this._ro = null; }
+      if (this._termOpen) { this._follow(); this._observePop(); this._loadWindowState(); } else { this._ro?.disconnect(); this._ro = null; dropStart(this); }
       // the active window closed: none is, until another comes to the front
       if (!this._termOpen && this._popActive) window.dispatchEvent(new CustomEvent(FRONT, { detail: { key: '' } }));
       this._popChanged();
@@ -323,7 +324,7 @@ export class BxFrame extends LitElement {
   // open from the pref (which never went through _toggleTerm).
   _loadWindowState() {
     if (this._gpus.length === 0) gpuInventory().then((g) => { this._gpus = g; });
-    if (!this._providers) agentProviders(this.src).then((p) => { this._providers = p; });
+    if (!this._providers) loadProviders(this);
     loadTileState(this);
     this._loadPRCount();
     importOpen(this); // an imported tile with nothing to restore opens on Deploy (D290)
@@ -747,7 +748,7 @@ export class BxFrame extends LitElement {
   open(layout) {
     const want = layout && typeof layout === 'object' ? { ...layout } : { layout };
     if (want.job) { this._jobOpen = String(want.job); want.layout = ''; } // (an agent-jobs/<job> link, D347)
-    if (!this._termOpen) this._toggleTerm();
+    if (!this._termOpen) this._toggleTerm(null, !!(want.session || want.job || (want.layout && want.layout !== 'term')));
     else this.fitToViewport(); // already open: make sure it can be seen
     if (want.layout) openLayout(this, want.layout);
     this.updateComplete.then(() => this._front());
@@ -779,8 +780,10 @@ export class BxFrame extends LitElement {
   // Reads and writes existing state only; nothing in the frame calls it.
   testApi() { return testApi(this); }
 
-  _toggleTerm() {
+  // (quiet: opened for something of its own, so the start screen doesn't take the keyboard)
+  _toggleTerm(ev, quiet = false) {
     if (this._termOpen) { this._termOpen = false; return; }
+    if (!quiet) focusStart(this);
     if (!this._pop) {
       // Anchor at the frame's top-right; when the tile is on screen, also inside the window.
       // 784 px: a terminal of at least 80 columns in the mono face at its
@@ -834,8 +837,9 @@ export class BxFrame extends LitElement {
   // Cancel starts nothing; the answer rides the start as "I asked".
   async _startKind(kind, provider, opts = {}) {
     // (a shell for an agent session's sign-in has that session's home, which xbind reads from it: nothing to ask)
-    const asked = kind === 'shell' && opts.for ? null : await askHome(this);
+    const asked = kind === 'shell' && opts.for ? null : await askHome(this, opts.still);
     if (asked === false) return false;
+    opts.into?.(); // the pane it was started in (frame-launcher.js begin)
     rememberKind(provider ? { kind, provider } : { kind });
     const tab = { key: uid(), ref: uid(), id: null, kind, name: '', vm: opts.vm ?? wantVM(this), homeAsk: asked === true };
     if (kind === 'shell') { tab.net = null; tab.gpu = 'none'; if (opts.run) tab.run = opts.run; if (opts.for) tab.for = opts.for; }
@@ -847,7 +851,7 @@ export class BxFrame extends LitElement {
 
   // open the + menu anchored under the button
   _openLauncher(e) {
-    if (!this._providers) agentProviders(this.src).then((p) => { this._providers = p; });
+    if (!this._providers) loadProviders(this);
     this._menu = { items: launcherItems(this), anchor: e.currentTarget.getBoundingClientRect(), sheet: SHEET.matches };
   }
 

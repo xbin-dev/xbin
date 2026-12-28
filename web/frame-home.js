@@ -28,12 +28,15 @@ const CHANGED = 'This tile changed while you were deciding — who owns it or wh
  * askHome(f) → true: the session may start and says it asked (answered, or
  * nothing to ask); false: the person cancelled — start nothing; null: this
  * window can't ask (the route is refused here) — start as a client that
- * doesn't ask, which xbind gives the fresh home.
+ * doesn't ask, which xbind gives the fresh home. still(): the start is still
+ * wanted; one that was dropped while xbind was asked starts nothing, and
+ * where none is left nothing is asked.
  */
-export function askHome(f) {
+export function askHome(f, still = () => true) {
   // one question at a time: a second start while it is open waits for the same answer
-  if (!f._homeAskP) f._homeAskP = ask(f).finally(() => { f._homeAskP = null; });
-  return f._homeAskP;
+  if (!f._homeAskP) { f._homeWants = []; f._homeAskP = ask(f).finally(() => { f._homeAskP = null; }); }
+  f._homeWants.push(still);
+  return f._homeAskP.then((a) => (still() ? a : false));
 }
 
 async function ask(f) {
@@ -42,7 +45,8 @@ async function ask(f) {
   try { view = await api.home(f.src); } catch { return null; }
   const home = (view && view.home) || {};
   if (!home.ask || !home.trust) return true;
-  if (!f._termOpen) f._toggleTerm(); // the question is asked in the window: open it (a start from outside it — the shell's menu)
+  if (!f._homeWants.some((still) => still())) return false;
+  if (!f._termOpen) f._toggleTerm(null, true); // the question is asked in the window: open it (a start from outside it — the shell's menu)
   let q = home.trust, error = '';
   for (;;) {
     const choice = await new Promise((resolve) => { f._homeAsk = { question: q, error, resolve }; });
@@ -130,7 +134,7 @@ export async function aboutHome(f) {
   const shown = isFresh(home) && was && was.netInstead ? { ...home, confined: was.confined, netInstead: was.netInstead } : home;
   const row = home.fresh;
   const words = homeAboutWords(shown, was, f.src, row);
-  if (!f._termOpen) f._toggleTerm(); // drawn in the window
+  if (!f._termOpen) f._toggleTerm(null, true); // drawn in the window
   const choice = await new Promise((resolve) => { f._homeAbout = { words, basis: home.trust?.basis || '', resolve }; });
   f._homeAbout = null;
   if (choice === 'forget') return forgetHome(f, api, row);

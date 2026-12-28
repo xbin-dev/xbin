@@ -944,12 +944,33 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   moves to the new one), and a tab dragged onto another pane's middle moves
   there, onto its right or bottom edge splits it. Dividers drag (or move
   with the arrow keys once focused; a double-click evens them). An empty
-  pane shows the launcher. A session never reloads when it moves: a shell
+  pane shows the start screen (below). A session never reloads when it moves: a shell
   keeps its scrollback, an agent its place. The layout is kept in your
   window pref (`ide`, beside the fields older frames read); `open(layout)`
   keeps its values — `term` the session in view, `code` (and `split`) the
   Files list, `logs` the dock, `prs` the proposals and the newest open one,
   `deployments` the Deployments tab, `runtime` the Runtime tab.
+- **Start screen** (D439): what an empty pane shows. Bash and the coding
+  agents offered on the tile are one grid of equal cells, one to four columns
+  by the width of the pane, each with the one fact that tells it from its
+  neighbours ("your sign-in", "needs a sign-in", "workspace connector"; all of
+  it in the cell's title), the one started last marked "last". What isn't
+  offered here comes last, not to be pressed, with why in a few words and
+  xbind's sentence in its title; what you hid is under "Hidden by you". Beside
+  the heading: the deployment a new session calls (once the tile has a
+  deployments record) and, where VMs can run, the VM switch. The notices (an
+  older base image, live reload paused) are a line each under the grid. Recent
+  sessions and scheduled jobs stand beside the grid in a pane from 800 px,
+  below it in a narrower one; the agent and the turns are columns only where
+  the title keeps its room. A click is answered at once by the working mark
+  on its cell, and nothing else can be started until the session is there,
+  its question is cancelled or the window is shut. When you open the window
+  the keyboard is on the cell started last, so Enter starts it again; the
+  arrow keys move in the grid. A listing of the coding agents that failed
+  says so, with Try again. A new session the workspace agent hands words to
+  (`open({session: "new", draft})`) uses the same grid over the panes, with
+  whose words they are above what scrolls; what it covers can't be reached
+  meanwhile, and **Not now** also drops a start of it under way.
 - **Runtime** (D388): the tool opens the tile's Runtime as a tab (one a
   window, never saved in the pref's tabs), `<bx-tile-runtime tile>`, a
   process manager for the tile. Top to bottom: a bar — the range (`1h`,
@@ -1098,7 +1119,7 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   (`refresh`, "Reload now (3)"), the
   chip's menu holding Reload now and a Resume live reload on submenu.
   Every operation confirms from a dry run of the exact request.
-  The launcher shows a banner while live reload is paused (nothing is drawn
+  The start screen has a line while live reload is paused (nothing is drawn
   over the page: in the shell the tile's window head carries `deploy`); open
   terminals print a grey line when live reload pauses or
   resumes, or code moves or fails to. With branch-assigned deployments

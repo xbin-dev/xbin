@@ -438,8 +438,10 @@ export function keepTargets(tabs, prev = [], rows = []) {
 // ---- the launcher (the empty window) ----
 
 // launcher(state, opts) → null in the zero state and for readers, else
-// {banner, subtitle, note}: banner is null or {text, tone ('paused' amber |
-// 'plain'), reloadNow (show the Reload now button)}; subtitle is the last
+// {banner, subtitle, note}: banner is null or {text, tone ('paused' |
+// 'plain'), waits (somebody has something to do about it: files changed
+// since, a deploy failed, a branch to resume on), reloadNow (show the
+// Reload now button)}; subtitle is the last
 // fact of each session card's line (what a new session calls), an element
 // of its own; note is a line under the
 // cards when saves and new sessions go to different places.
@@ -454,9 +456,9 @@ export function launcher(s, opts = {}) {
     else if (f.cause === 'branch') text = branch.launcherText(f.b, f.last);
     else if (f.changed > 0) text = `Live reload is paused: ${files(f.changed)} changed since ${f.since}, the checkpoint ${f.last} runs.`;
     else text = `Live reload is paused: no changes since ${f.since}.`;
-    banner = { text, tone: 'paused', reloadNow: reloadNowControl(s, f, opts).enabled };
+    banner = { text, tone: 'paused', waits: f.changed > 0 || !!f.failed || (f.cause === 'branch' && !f.b?.off), reloadNow: reloadNowControl(s, f, opts).enabled };
   } else if (f.attached !== P) {
-    banner = { text: `Live reload: ${f.attached} — saves reach ${s.tile}+${f.attached}; ${P} is pinned to ${cp(s, P)}.`, tone: 'plain', reloadNow: false };
+    banner = { text: `Live reload: ${f.attached} — saves reach ${s.tile}+${f.attached}; ${P} is pinned to ${cp(s, P)}.`, tone: 'plain', waits: !!f.failed, reloadNow: false };
   }
   if (banner && f.failed) banner.text = banner.text.replace(/\.$/, `, and the last deploy to ${f.failed} failed.`);
   const def = defaultTarget(s);

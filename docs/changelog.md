@@ -10,8 +10,22 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
-## 2026-12-28 (after v0.3.110)
+## 2026-12-28 (evening)
 
+- **The tile window's start screen** (D439), what an empty pane shows: Bash and
+  the coding agents are one grid of equal cells that follows the width of its
+  pane, so nothing is cut off any more, in the smallest window and a split one
+  either. Each cell has one line of its own ("your sign-in", "needs a sign-in",
+  "workspace connector"), "last" marks the one started last, and what isn't
+  offered on the tile is a cell too, with why. Recent sessions are a list with
+  columns, beside the grid where the pane is wide enough. When you open the
+  window the keyboard is on the agent started last: Enter starts it again. A
+  second click while a session starts, or while xbind asks about its home, no
+  longer starts another one. A list of coding agents that couldn't be read says so, with **Try again**,
+  and a sign-in shows without a reload. When your workspace agent hands words to
+  a tile's agent, the line that says they are not yours is always in sight, and
+  nothing under it can be reached with the keyboard
+  ([elements.md](elements.md#bx-frame)).
 - **Every coding agent knows the rules of the tile it works on.** Claude Code
   now reads a tile's own `AGENTS.md`: it left it out wherever a `CLAUDE.md` lies
   above, and every workspace root has one. Codex, OpenCode and Gemini CLI, which

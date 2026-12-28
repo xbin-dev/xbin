@@ -136,7 +136,7 @@ async function harnessPrefs(browser) {
     await fr(page, TILE, (f) => f.open('term'));
     await page.locator(`${FRAME} .launcher .lcard[data-provider]`).first().waitFor({ timeout: 15000 });
     await settle(page);
-    const cards = await page.locator(`${FRAME} .launcher > .lcards .lcard[data-provider]`).evaluateAll((bs) => bs.map((b) => b.dataset.provider));
+    const cards = await page.locator(`${FRAME} .launcher [data-start-cells] .lcard[data-provider]`).evaluateAll((bs) => bs.map((b) => b.dataset.provider));
     const fold = page.locator(`${FRAME} .launcher details[data-hidden-by-you]`);
     check(!cards.includes('fake') && cards.includes('claude') && await fold.count() === 1 && /Hidden by you\s*1/.test(await fold.locator('summary').innerText()),
       `the tile window's cards leave it out; one "Hidden by you" fold (${cards}; ${await fold.locator('summary').innerText().catch(() => '')})`);

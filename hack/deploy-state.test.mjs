@@ -116,7 +116,7 @@ test('paused, 3 files changed: chip, pending count, offer, menu, launcher', () =
   assert.equal(rs.items[0].title, 'main follows the work tree again; the 3 changed files ship now.');
   assert.equal(byLabel(vm.items, 'Pause live reload'), undefined, 'no Pause while paused');
   assert.deepEqual(vm.launcher, {
-    banner: { text: 'Live reload is paused: 3 files changed since c:3f2a1c9, the checkpoint main runs.', tone: 'paused', reloadNow: true },
+    banner: { text: 'Live reload is paused: 3 files changed since c:3f2a1c9, the checkpoint main runs.', tone: 'paused', waits: true, reloadNow: true },
     subtitle: 'target: main', note: null,
   });
   assert.deepEqual(vm.api.options, TODAY, 'main-only: today\'s two options');
@@ -145,7 +145,7 @@ test('paused, nothing changed: no count, no offer, Reload now says why', () => {
   const rn = byLabel(chipItems(s, opts), 'Reload now');
   assert.equal(rn.enabled, false);
   assert.equal(rn.hint, 'No changes since c:3f2a1c9.');
-  assert.deepEqual(launcher(s, opts).banner, { text: 'Live reload is paused: no changes since c:3f2a1c9.', tone: 'paused', reloadNow: false });
+  assert.deepEqual(launcher(s, opts).banner, { text: 'Live reload is paused: no changes since c:3f2a1c9.', tone: 'paused', waits: false, reloadNow: false }, 'nothing changed: nobody has anything to do');
 });
 
 // covers D119b D119e — a failed deploy: the chip adds "deploy failed" (and ! on
@@ -166,6 +166,7 @@ test('a failed deploy: the chip says so, and Reload now retries', () => {
   assert.equal(rn.enabled, true, 'a failed last target retries');
   assert.equal(launcher(s, opts).banner.text, 'Live reload is paused: no changes since c:3f2a1c9, and the last deploy to main failed.');
   assert.equal(launcher(s, opts).banner.reloadNow, true);
+  assert.equal(launcher(s, opts).banner.waits, true, 'a deploy that failed waits for a person');
   assert.equal(frameChip(summary(), s).title, 'main pinned to c:3f2a1c9 — deploy failed');
   assert.equal(viewModel(s, opts).barKey, '|1|0|1|0|1');
 
@@ -247,7 +248,7 @@ test('attached to a non-primary deployment: chip, launcher, targets', () => {
   assert.equal(na.hint, NEEDS_TERMINAL('Attach live reload'), 'the per-deployment reason');
   assert.equal(byLabel(vm.items, 'Pause live reload').title, 'Keep dev on the code it runs now; saves stop reaching it until Reload now or Resume live reload.');
   assert.deepEqual(vm.launcher, {
-    banner: { text: 'Live reload: dev — saves reach apps/crm+dev; main is pinned to c:3f2a1c9.', tone: 'plain', reloadNow: false },
+    banner: { text: 'Live reload: dev — saves reach apps/crm+dev; main is pinned to c:3f2a1c9.', tone: 'plain', waits: false, reloadNow: false },
     subtitle: 'target: main',
     note: 'Saves reach dev; new sessions call main. Switch in the tile API select after starting.',
   });

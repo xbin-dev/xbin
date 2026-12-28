@@ -211,7 +211,7 @@ async function flow(check, A, R, tile) {
   await fr(P, tile, (f) => f.open('term'));
   await waitSel(P, `${sel(tile)} .launcher .ldep.paused`, { timeout: 10000 });
   const banner = await P.locator(`${sel(tile)} .launcher .ldep`).innerText();
-  check(/Live reload is paused: \d+ files? changed since c:[0-9a-f]+, the checkpoint main runs\./.test(banner) && await P.locator(`${sel(tile)} .launcher .lreload`).count() === 1,
+  check(/Live reload is paused: \d+ files? changed since c:[0-9a-f]+, the checkpoint main runs$/m.test(banner) && await P.locator(`${sel(tile)} .launcher .lreload`).count() === 1,
     `${tile}: the empty window's banner, with Reload now (${banner.replace(/\s+/g, ' ')})`);
   await shot(P, `livereload-launcher-${path.basename(tile)}`, { fullPage: false });
 

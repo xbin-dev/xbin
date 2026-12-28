@@ -439,13 +439,14 @@ export function launchBanner(f) {
   if (!l) return nothing;
   const b = l.banner;
   const icon = b?.icon || (b?.tone === 'paused' ? 'pause' : '');
-  return html`${b ? html`<div class=${'ldep ' + b.tone}>${icon ? html`<bx-icon name=${icon}></bx-icon>` : nothing}<span>${b.text}</span>${b.reloadNow ? html`
-      <button class="lreload" aria-label="Reload now" @click=${() => act(f, 'reloadNow')}><bx-icon name="reload"></bx-icon>Reload now</button>` : nothing}
-    </div>` : nothing}${l.note ? html`<div class="ldepnote">${l.note}</div>` : nothing}`;
+  // each a line of the start screen's notices (frame-start.js .lnote): what doesn't fit is in its tip
+  return html`${b ? html`<div class=${`lnote ldep ${b.tone}${b.waits ? ' waits' : ''}`} title=${b.text}>${icon ? html`<bx-icon name=${icon}></bx-icon>` : nothing}<span class="lw">${b.text.replace(/\.$/, '')}</span>${b.reloadNow ? html`
+      <button class="lact lreload" aria-label="Reload now" title="Reload now" @click=${() => act(f, 'reloadNow')}><bx-icon name="reload"></bx-icon><span class="lbl">Reload now</span></button>` : nothing}
+    </div>` : nothing}${l.note ? html`<div class="lnote ldepnote" title=${l.note}><span class="lw">${l.note}</span></div>` : nothing}`;
 }
 
-// launchTarget(f): what a new session calls, for the launcher's session
-// cards ("· target: main", 10-ux §2.7), or '' (the zero state, a reader).
+// launchTarget(f): what a new session calls, for the start
+// screen ("target: main", 10-ux §2.7), or '' (the zero state, a reader).
 export const launchTarget = (f) => vmOf(f).launcher?.subtitle || '';
 
 // ---- the frame's test names (frame-testapi.js `deploy`) ----
@@ -488,7 +489,7 @@ export function deployTestApi(f) {
   };
 }
 
-// ---- styles (adopted by bx-frame beside the bar's and the launcher's) ----
+// ---- styles (adopted by bx-frame beside the bar's; the start screen's lines are frame-start.js's) ----
 
 export const deployCss = css`
   .titlebar button.lr, .toolsrow button.lr { color: var(--bx-text, #E9EAF0); }
@@ -502,16 +503,4 @@ export const deployCss = css`
     color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent, #8C9BFF);
   }
   .titlebar button.offer:hover, .toolsrow button.offer:hover { color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent-hover, #A9B4FF); }
-  .launcher .ldep { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 460px;
-    padding: 8px 12px; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730);
-    color: var(--bx-text, #E9EAF0); font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
-  .launcher .ldep > bx-icon { color: var(--bx-muted, #A3A6B6); }
-  .launcher .ldep.paused { border-color: var(--bx-warn, #F2994A); background: var(--bx-warn-bg, #382F2C); }
-  .launcher .ldep.paused > bx-icon { color: var(--bx-warn, #F2994A); }
-  .launcher .lreload { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; height: var(--bx-control-h, 28px); padding: 0 10px;
-    cursor: pointer; font-weight: 600; white-space: nowrap;
-    color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent, #8C9BFF);
-    border: 1px solid var(--bx-accent, #8C9BFF); border-radius: var(--bx-radius, 2px); }
-  .launcher .lreload:hover { background: var(--bx-accent-hover, #A9B4FF); border-color: var(--bx-accent-hover, #A9B4FF); }
-  .launcher .ldepnote { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); max-width: 460px; text-align: center; }
 `;

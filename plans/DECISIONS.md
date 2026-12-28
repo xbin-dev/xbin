@@ -8755,3 +8755,50 @@ here: cut from the old end, never reword.
     nobody who writes. The simulator draws no thumbnail for it on the closed alert; whether a phone does is still to be seen.
   Rejected: one `dismissed` for both surfaces with a list of exceptions, a dismissal by time instead of `count` (two clocks), a 400 for a bad picture (a
   sender's broken avatar would lose the message), the workspace's address in the push (the app has it).
+- **D439 The start screen: one grid by its pane, one start at a time (2026-12-28).** The owner: "Tile terminal/agent 'Start a session in ..' screen is a bit
+  jank, can overflow etc, the agent tile list should arrange more neatly and be more responsive." In the default window with five agents 181 px of it lay
+  above what scrolls, Bash and the first agent among them, and the hand-off's "not your words" line too. `web/frame-start.js`, words in `web/start-cells.js`.
+  - Every size is asked of the pane (container queries), never of the window: a split window's pane is as narrow as a small window. It starts at its top and
+    has no sideways scroll at all; what doesn't fit a line is cut there and whole in its title.
+  - What one came for is first: heading, grid, then notices, recent sessions, jobs. The notices stood above and filled a small window alone; the status bar
+    says both of them as well.
+  - A cell has only what tells it from its neighbours. "coding agent" is gone, and so are "in a VM" and the target: they are one answer for the whole tile, so
+    they stand once beside the heading (the switch, "target: main") and in every cell's title. On the cells they pushed out the word that differs. Where
+    nothing differs a cell is its name.
+  - Two columns from 800 px, not from about 700 as asked: at 720 a recent title had 124 px where one column gives it 349, so a wider window told less. The
+    right column has the larger share; the agent and the turns are columns only while the title keeps about 260 px. There are two columns there whatever the
+    right one turns out to hold: an empty history that arrived made three cells a row four, under the pointer.
+  - "last" is on the line of the cell's fact, which gives way to it. On the name's line it cut the name of the cell that is pressed most.
+  - One primary button per view is the status bar's: the notices' buttons are plain. The warning colour is for files that changed, a failed deploy, a branch to
+    resume on; "paused, no changes" waits for nobody.
+  - Opened by the person, the window has the keyboard on the cell started last where it is in sight, else on Bash (nothing scrolls by itself). Not when it
+    restores itself, not for the hand-off, not while they type somewhere; a key held down since before starts nothing.
+  - What isn't offered is a cell, last, `aria-disabled`: the arrows and a screen reader reach it and its reason. xbind's sentences have short forms in the page,
+    and a test compares them with the Go source; one it doesn't know is shown as it is, cut.
+  - One start at a time in a window (`begin`): between the click and the tab stands xbind's word on the home and perhaps the person's, and a double click was
+    two sessions. The `+` menu keeps to it; what a program starts (a session's Restart, `/clear`) doesn't. The hand-off keeps its words until the session is there.
+    A start has its pane: the mark is there alone, and the session opens there wherever the focus went. It is dropped, and its question with it, by Not now and
+    by closing the window (`dropStart`), unless the question is already before the person.
+  - The listing: a failure is kept by nobody, and it is asked again when a session of the tile starts or ends and when a sign-in changes on the page, what is
+    shown staying meanwhile (it was asked once for the page's life). Loading is grey cells; the jobs' table comes last and draws nothing until it has something.
+  - The hand-off lies over the panes and the logs dock, and its line is outside what scrolls, not sticky in it: no length of the draft and no size of the window takes it away. Its cells don't take the
+    focus when it opens: a page asked for it, and Enter would start. What it covers is `inert`: the focus stayed on a covered Bash, and Enter started it unseen.
+    A narrow window's side panel lies over the panes: it is shut for the hand-off, and while one is opened later the hand-off waits whole, line and cells.
+  - A cell is data and what it does a function: one that leads to a step of its own draws it in `startBody`'s place.
+  Rejected: `justify-content: safe center` alone (reachable, still one ragged cell a row), the cells' own widths with a minimum (four cut cells in the default
+  window), hiding what isn't offered (people ask where it went), a guard in `_startKind` (a program may start two at once), raising the hand-off over the side panel (its
+  tool would then do nothing one sees). The app's own screen stays.
+- **D440 A page's token asks the level again; what a session mints ends with it (2026-12-28).** Found while the multi-tile agent was researched; none of it hangs on
+  that plan. All ran before it was mended.
+  - *A renewal asks what the first mint asked.* D93 bound a page's token to the sign-in, so that a sign-out ends it. A level that is taken away ends no sign-in, and the
+    renewal asked nothing else: a page left open stayed the tile in that person's name for up to 30 days. `frameTokenOf` asks `CanReadTile` for the person behind the token,
+    and so does the token put into the tile's own document, which a page can fetch as well. In `legacy` a page's own static files still pass (as before): they end with its token.
+  - *A session's token mints for the session, not for its person.* Its generation is `x.<TermRef>`, live while that terminal token is; one without a person carries the owner
+    token's hash too, so a rotation still ends it. `u.` and `t.` were alive for as long as the person's credentials were. An asset token and a path ticket follow their page's.
+  - *Ending a session has one rule*, `MayKill`, on both routes: an admin; the person in their own login whatever level is left, since it is their process and it runs on
+    otherwise; a tile's credential by the drive rule. `CanTouch` compared persons only and is gone.
+  - *Which rules an agent reads is a fact of its CLI* (`Provider.RootDocs`), and where it doesn't read the workspace's `AGENTS.md` xbind's tool server names the file: the one
+    road every one of them shows its model (run: Claude Code, Codex, OpenCode). Claude Code's own setting makes it read a tile's `AGENTS.md` beside the root's `CLAUDE.md`.
+  Rejected: ending a person's running sessions when their level sinks (docs/overview/09-terminals.md says they live on; a change of its own), a level check on every call of a page
+  (each request, for the last 15 minutes), the workspace's 79 KB in Codex's and OpenCode's context by configuration (Codex cuts at 32 KB; a pointer costs a sentence), a `CLAUDE.md` written
+  into people's tiles.

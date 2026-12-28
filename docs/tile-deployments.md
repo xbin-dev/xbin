@@ -86,8 +86,8 @@ zero state its status bar has one quiet entry, `deploy`, whose menu offers **Pau
 live reload**. While live reload is paused the entry becomes a chip, `pin`
 beside "Live reload paused" and "3", counting the files changed since the
 checkpoint, next to **Reload now** (`refresh`); the chip's menu has Reload
-now and a **Resume live reload on** submenu. The terminal window's launcher
-shows a banner while live reload is paused, the tile's window head in the
+now and a **Resume live reload on** submenu. The terminal window's start
+screen has a line while live reload is paused, the tile's window head in the
 shell carries `deploy` (below; nothing is drawn over the page itself), and
 every open terminal of the tile prints a grey line when live reload pauses,
 resumes or moves, or code moves or fails to. The window's **Deploy** tool

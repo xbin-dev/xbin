@@ -10,7 +10,9 @@
  * as its one click; a job a run works on wears the working mark.
  *
  *   <bx-agent-jobs tile="apps/crm">           the tile window's Scheduled tab
- *   <bx-agent-jobs tile="apps/crm" compact>   its start page: the table alone (a row opens the tab)
+ *   <bx-agent-jobs tile="apps/crm" compact>   its start page: the table alone (a row opens the tab), as wide as the column
+ *                                             it is in — a narrow one drops the cadence, then the last run's time,
+ *                                             then its outcome; [empty] while there is nothing to show
  *   <bx-agent-jobs all>                       Settings › Coding agents: every tile's, a Tile column
  *
  * open="<id>" opens that job, and show(id) does it again (a notification's
@@ -72,6 +74,23 @@ export class BxAgentJobs extends LitElement {
       td.name { max-width: 170px; }
       .bxs-table th, .bxs-table td { padding-right: 12px; }
     }
+    /* the start page's table: the column's width whatever it is, the name giving way, then the columns that say least */
+    :host([compact][empty]) { display: none; }
+    :host([compact]) .jhead { margin: 0; min-height: 24px; }
+    :host([compact]) .jhead .t { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
+    :host([compact]) .jhead button { min-height: 24px; height: 24px; padding: 0 8px; border-color: transparent; background: none; white-space: nowrap; }
+    :host([compact]) .jhead button:hover { background: var(--bx-control-hover, #33353F); }
+    :host([compact]) .note { margin: 4px 0; min-width: 0; }
+    :host([compact]) .bxs-table th { padding: 0 0 2px 12px; border-bottom-width: 1px; font-weight: 450; color: var(--bx-muted, #A3A6B6);
+      font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); border-color: var(--bx-border, #33353F); }
+    :host([compact]) .bxs-table td { height: var(--bx-row, 28px); box-sizing: border-box; padding: 0 0 0 12px; }
+    :host([compact]) .bxs-table :is(th, td):first-child { padding-left: 0; }
+    :host([compact]) td.name { width: 100%; max-width: 0; overflow: hidden; }
+    :host([compact]) td.name .n { font-weight: 450; }
+    :host([compact]) td.last .t { display: inline; }
+    @container (max-width: 560px) { :host([compact]) .c-cad { display: none; } }
+    @container (max-width: 380px) { :host([compact]) td.last .t { display: none; } :host([compact]) td.last .bxs-chip { margin-right: 0; } }
+    @container (max-width: 300px) { :host([compact]) .c-last { display: none; } :host([compact]) .jhead .long { display: none; } }
     .jhead { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
     .jhead .t { font-weight: 600; }
     .jhead .grow { flex: 1; }
@@ -158,6 +177,7 @@ export class BxAgentJobs extends LitElement {
   }
 
   updated() {
+    if (this.compact) this.toggleAttribute('empty', !(this._err && !this._v) && !(this._v?.jobs || []).length); // its place on the start page goes with it
     const id = this._scrollTo;
     if (!id || !this._v) return;
     const row = this.renderRoot.querySelector(`tr.jrow[data-job="${CSS.escape(id)}"]`);
@@ -274,6 +294,7 @@ export class BxAgentJobs extends LitElement {
   render() {
     if (this._err && !this._v) return html`<div class="note bad" role="status"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>`;
     const v = this._v;
+    if (!v && this.compact) return nothing; // most tiles have none: nothing is drawn, last on its page, until there is something
     if (!v) return html`<div class="muted" role="status">Reading the scheduled jobs…</div>`;
     const jobs = v.jobs || [];
     if (this.compact && !jobs.length) return nothing;
@@ -282,7 +303,7 @@ export class BxAgentJobs extends LitElement {
       <div class="jhead">
         <span class="t">${this.all ? 'Your scheduled jobs' : 'Scheduled'}</span>${jobs.length ? html`<span class="bxs-chip">${jobs.length}</span>` : nothing}
         <span class="grow"></span>
-        ${this.compact ? html`<button data-open-tab @click=${() => this._ask('bx-agent-jobs-open', {})}>All scheduled jobs</button>`
+        ${this.compact ? html`<button data-open-tab aria-label="All scheduled jobs" @click=${() => this._ask('bx-agent-jobs-open', {})}>All<span class="long"> scheduled jobs</span></button>`
           : !this.all ? html`<button class="primary" data-new ?disabled=${!v.on || !!this._new} data-tip=${v.on ? 'A prompt xbin Agent runs here on a schedule.' : nothing} data-tip-doc=${JOBS_DOC}
               @click=${() => { this._new = { ...EMPTY }; }}><bx-icon name="plus"></bx-icon>New job</button>` : nothing}
       </div>
@@ -295,7 +316,7 @@ export class BxAgentJobs extends LitElement {
   _table(v, jobs) {
     const cols = (this.all ? 1 : 0) + (this.compact ? 4 : 6);
     return html`<table class="bxs-table" aria-label="Scheduled jobs">
-      <thead><tr>${this.all ? html`<th>Tile</th>` : nothing}<th>Name</th><th>Cadence</th><th>Next run</th><th>Last</th>${this.compact ? nothing : html`<th class="c-on">On</th>${this.all ? nothing : html`<th class="c-on"><span class="vh">Run now</span></th>`}`}</tr></thead>
+      <thead><tr>${this.all ? html`<th>Tile</th>` : nothing}<th>Name</th><th class="c-cad">Cadence</th><th>Next run</th><th class="c-last">Last</th>${this.compact ? nothing : html`<th class="c-on">On</th>${this.all ? nothing : html`<th class="c-on"><span class="vh">Run now</span></th>`}`}</tr></thead>
       <tbody>${jobs.map((j) => [this._row(v, j), !this.compact && this._open === j.id ? html`<tr class="jdet" data-detail=${j.id}><td colspan=${this.all ? cols - 1 : cols}>${this._detail(v, j)}</td></tr>` : nothing])}</tbody>
     </table>`;
   }
@@ -307,9 +328,9 @@ export class BxAgentJobs extends LitElement {
         @click=${() => this._openJob(j.id)} @keydown=${(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) this._openJob(j.id); }}>
       ${this.all ? html`<td class="tile mono"><bx-tile-icon tile=${j.tile} size="16" style="margin-right:6px;vertical-align:-3px"></bx-tile-icon>${j.tile}</td>` : nothing}
       <td class="name"><span class="n" data-tip-title="" data-tip=${j.name}>${j.name}</span>${j.state === 'proposed' ? html`<span class="bxs-chip warn" data-proposed>Proposed</span>` : nothing}</td>
-      <td class="cad" data-tip=${`${j.cadence}${j.timezone ? ` (${j.timezone})` : ''}`}>${j.every}${j.timezone && j.timezone !== browserZone() ? html`<span class="muted zone">${j.timezone}</span>` : nothing}</td>
+      <td class="cad c-cad" data-tip=${`${j.cadence}${j.timezone ? ` (${j.timezone})` : ''}`}>${j.every}${j.timezone && j.timezone !== browserZone() ? html`<span class="muted zone">${j.timezone}</span>` : nothing}</td>
       <td class="when" data-tip=${full(j.next) || nothing}>${j.next ? when(j.next) : html`<span class="muted">none</span>`}</td>
-      <td class="last" data-last=${last ? last.outcome : ''}>${j.queued && !j.running ? html`<span class="bxs-chip">Waiting its turn</span>`
+      <td class="last c-last" data-last=${last ? last.outcome : ''}>${j.queued && !j.running ? html`<span class="bxs-chip">Waiting its turn</span>`
         : last ? html`<span class=${`bxs-chip ${o.tone}`}>${o.word}</span><span class="muted t" data-tip=${full(last.start)}>${when(last.start)}</span>` : html`<span class="muted">never ran</span>`}</td>
       ${this.compact ? nothing : html`<td class="c-on" @click=${stop}>${j.state === 'proposed'
         ? html`<button class="primary" data-enable ?disabled=${busy || !v.on} @click=${() => this._switch(j, true)}>Enable</button>`

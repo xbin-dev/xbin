@@ -140,6 +140,7 @@ const PASSES = {
   prettyView: { parts: { plain: ['1440', '430', 'budget'] }, alone: ['budget'] }, // D364: Show Pretty; [budget] times the open of a 200k-token request
   traceOpen: { on: ['plain', 'light'] }, // D355: the real kit through the real opener on the scripted agent's session (unisolated)
   mobileCards: { on: ['plain', 'light'] }, // D350: the shipped tiles' cards, live, in both themes
+  startScreen: { on: ['plain', 'light'] }, // D439: the tile window's start screen, in both themes
   tabGroups: { on: ['plain', 'light'] }, // D434: tab groups in the strip and the sidebar
   tilePins: { on: ['plain', 'light'] }, // D437: tiles pinned in the top bar, their windows
   sidebar: { on: ['plain', 'light'] }, // D405–D407: the sidebar and the mobile editor's docked tile window
