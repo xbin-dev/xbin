@@ -41,6 +41,7 @@ export const IMPLEMENTS = {
   'chat.assistant': 'chat-kit.js — the kit\'s assistantView (markdown: chat-md.js\'s renderer); Copy: chat-copy.js',
   'chat.assistant.streaming': 'chat-kit.js — the kit\'s draftView (a block at a time)',
   'chat.thinking': 'chat-kit.js — the kit\'s thoughtView',
+  'chat.told': 'told-line.js — toldView, under the call\'s card (chat-kit.js other; Session.noticeDone)',
   'chat.tool': 'chat-kit.js — the kit\'s toolView (model/fold.js builtinRecord, the fold\'s words on the block)',
   'chat.tool.detail': 'chat-kit.js — the kit\'s toolView: argsView, clipView',
   'chat.tool.images': 'chat-kit.js — the kit\'s thumbView, imagesView; page-media.js openImage, loadImage',

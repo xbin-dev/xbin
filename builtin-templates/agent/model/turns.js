@@ -14,7 +14,8 @@
 //   steps    the work: {items, state, calls, failed, kids, from, to, ms, cut,
 //            writing: the text being written stands under it}
 //   made     what the work before it made for the person: a rendered page, a
-//            document, a live page {items: [{id, b}]}, the newest of each
+//            document, a live page, what it told them and isn't quiet (k told)
+//            {items: [{id, b}]}, the newest of each
 //   flow     a workflow's card {b}
 //   card     a host's own card in place of a call {b}
 //   step     a journal line that stands alone {b}: an error, a note, a
@@ -48,6 +49,8 @@
 //     and by itself.
 //  6. A page, a document, a live page the agent made stand under the group
 //     that made them, one each, the newest version: the group is not split.
+//     So does what notify_user told and stays until it is done (b.notice):
+//     they come here from it. Its call is a step all the same.
 //  7. A workflow stands outside: it goes on after the turn that began it.
 //  8. A failed or stopped turn's group says so; the error stands outside.
 //     A compaction in the middle of the work is a step, between turns a line;
@@ -141,6 +144,10 @@ function itemOf(b, k = b.k, id = b.id) {
   return x;
 }
 
+// what a call told, as an item of `made`: the same object while the block is
+const toldMemo = new WeakMap();
+const toldOf = (b) => toldMemo.get(b) || (toldMemo.set(b, { id: 'told:' + b.id, k: 'told', b }), toldMemo.get(b));
+
 /**
  * turnsOf(blocks, o, cache) → the rows.
  *   o.busy     the run works (model/fold.js busy)
@@ -217,6 +224,7 @@ export function turnsOf(blocks, o = {}, cache = new TurnCache()) {
       case 'work':
         if (b.k === 'notice' && !g) begin(b); // rule 10
         open(i).items.push(itemOf(b));
+        if (b.notice) g.made.set('told:' + b.id, toldOf(b));
         break;
       case 'mid':
         if (b.kind === 'compaction' && (o.apart || !g)) { // (never the work's of the second its answer came in)

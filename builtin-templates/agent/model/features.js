@@ -73,6 +73,7 @@ export const FEATURES = {
   'chat.assistant': 'the assistant\'s answers as sanitized markdown (no remote images, safe links)',
   'chat.assistant.streaming': 'the answer streams in while it is written',
   'chat.thinking': 'thinking: open while live, folded after with its duration',
+  'chat.told': 'under a notify_user call that isn\'t quiet: whether what it told is done, and Mark as done (model/told.js)',
   'chat.tool': 'a tool call as one card: headline, family icon, state (tool-heads.js)',
   'chat.tool.detail': 'a card opens to its arguments and result',
   'chat.tool.images': 'a call that showed the model pictures: their size on the card, the pictures inside at the version it saw (a row that names none: the file as it is now, said so), one large (D398)',

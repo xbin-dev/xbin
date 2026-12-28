@@ -116,7 +116,7 @@ function reading(name, a) {
     case 'yield': return `Sleep ${a.seconds ?? '?'}s`;
     case 'finish': return 'Finish';
     case 'ask_user': return `Ask: ${one(a.question, 80)}`;
-    case 'notify_user': return `Notify${a.level && a.level !== 'normal' ? ` (${a.level})` : ''}: ${one(a.title, 80)}`;
+    case 'notify_user': return a.done === true || a.done === 'true' ? `Settled: ${one(a.key || a.title, 80)}` : `Notify${a.level && a.level !== 'normal' ? ` (${a.level})` : ''}: ${one(a.title, 80)}`;
     case 'subagent_spawn': case 'spawn_subagent': case 'workflow_spawn':
       return one(a.label || a.task, 80) || 'Start a subagent';
     case 'workflow': return [a.resume ? 'Resume workflow' : 'Run workflow', scriptName(a.script) || a.path || (a.resume ? '#' + String(a.resume).replace(/^#/, '') : '')].filter(Boolean).join(' ');
@@ -262,7 +262,7 @@ export function outcome(name, content, acp = null) {
 }
 
 // notifyOutcome reads notify_user's answer's first words (_backend/notify.go
-// notifyAnswer): "Listed in <person>'s notifications as <level>." / "Kept in
+// notifyAnswer): "Ended <key>: …" / "Listed in <person>'s notifications as <level>." / "Kept in
 // <person>'s inbox as quiet…" / "Handed to xbin for <person>…" (an xbind
 // with no inbox) / "Not sent: <why>" — and the "Sent to <person> as …" of a
 // conversation kept from before D391.
@@ -276,6 +276,8 @@ function notifyOutcome(content) {
   m = /^Handed to xbin for (\S+):/.exec(c) || /^Sent to (\S+) as a push/.exec(c);
   if (m) return { text: `push → ${m[1]}`, tone: 'ok' };
   if (/^Not sent: /.test(c)) return { text: 'not sent', tone: 'bad' };
+  if (/^Ended \S+: /.test(c)) return { text: 'done', tone: 'ok' };
+  if (/^Nothing (stands|to end)/.test(c)) return { text: 'nothing stood', tone: '' };
   return null;
 }
 

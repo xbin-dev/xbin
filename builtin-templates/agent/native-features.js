@@ -49,6 +49,7 @@ export const IMPLEMENTS = {
   'chat.assistant': 'native/rows.js — sayTpl: message markdown (the runtime lexes marked tokens); under the last words of a turn how long it took, what it wrote, and Copy, Share, Quote, Why?',
   'chat.assistant.streaming': 'native/rows.js — sayTpl streaming; its first words on the live line until they are an answer (model/turns.js; deltas: model/session.js)',
   'chat.thinking': 'native/rows.js — thinkTpl: a line among the steps; a turn that only thought says so',
+  'chat.told': 'native/told.js — toldTpl, a banner under the work (model/turns.js made; Session.noticeDone)',
   'chat.tool': 'native/rows.js — callTpl: a line among a turn\'s steps (stepsTpl; model/turns.js), its words model/step-words.js (an older app: a card, native/blocks.js toolTpl)',
   'chat.tool.detail': 'native/rows.js — callTpl: an opened line, callBody',
   'chat.tool.images': 'native/media.js — sizeChip and shotsTpl in native/blocks.js toolTpl (a toolcard\'s line holds no picture: the size is a chip, the thumbnail inside); a tap pushes the shot screen',

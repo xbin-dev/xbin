@@ -61,7 +61,7 @@ const rowMemo = new WeakMap();
 function rowTpl(b) {
   const x = ctx.ext.block(b, 0);
   if (x) return x;
-  const stamp = b.k === 'think' ? isOpen(b.id, b.live) : (b.k === 'tool' && !b.kids && !b.workflow) || b.k === 'notice' ? isOpen(b.id, false)
+  const stamp = b.k === 'think' ? isOpen(b.id, b.live) : (b.k === 'tool' && !b.kids && !b.workflow && !b.notice) || b.k === 'notice' ? isOpen(b.id, false)
     : b.k === 'assistant' || (b.k === 'step' && b.kind !== 'compaction') ? true : null; // (whether a compaction can be undone moves)
   if (stamp == null) return builtInTpl(b, 0);
   const m = rowMemo.get(b);

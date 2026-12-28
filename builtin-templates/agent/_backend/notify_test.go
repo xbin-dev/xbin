@@ -807,3 +807,17 @@ func TestNotifyRefsFitXbind(t *testing.T) {
 		}
 	}
 }
+
+// The one rule of notifications, in the same words wherever an agent is told
+// it: the model's own tool, a tile's coding agent, the workspace agent — and
+// the SDK's page, which every other tile is built by.
+func TestNotifyRuleSaidAlike(t *testing.T) {
+	for where, text := range map[string]string{"notify_user": notifyUserDesc, "a tile's coding agent": tileBasePrompt, "the workspace agent": wsPromptText} {
+		if !strings.Contains(text, notifyRule) {
+			t.Errorf("%s isn't told the rule: %q", where, notifyRule)
+		}
+	}
+	if strings.Contains(notifyUserDesc, "never pushed") {
+		t.Error("a quiet one is pushed too, without a sound (D438)")
+	}
+}

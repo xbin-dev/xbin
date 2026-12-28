@@ -61,7 +61,9 @@ var notifyBudgets = struct {
 var notifyKeyRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 
 // notifyRule is the one rule of notifications, in the words every agent and
-// every builder is told it in (docs/sdk.md §Notifying a person).
+// every builder is told it in (docs/sdk.md §Notifying a person): notify_user's
+// here, a tile's coding agent's (tile_prompt.go), the workspace agent's for
+// the briefs it writes (ws_prompt.go).
 const notifyRule = "notify only when the person can do something about it, say in the title what; quiet for what finished; " +
 	"otherwise it stays in front of them until it is done, so say when it is"
 
