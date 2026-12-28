@@ -20,6 +20,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/xbin-dev/xbin/internal/auth"
 )
 
 // severalHistoryDirName is their directory's name in a person's history. No
@@ -101,4 +103,58 @@ func (m *Manager) wipeSeveral(pkey, tile string, dry bool) (int, error) {
 		m.sweepKept(dir, names) // their logs, and any an xbind that stopped at once left without an entry
 	}
 	return n, nil
+}
+
+// noteSet remembers the tiles of s, which just started, as the last its
+// person started from its first.
+func (m *Manager) noteSet(s *Session) {
+	if !s.several() || s.parentID() != "" {
+		return
+	}
+	set := s.set()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.lastSets == nil {
+		m.lastSets = map[[2]string][]string{}
+	}
+	m.lastSets[[2]string{s.homeKey, set.first}] = set.named()
+}
+
+// LastTiles is the tiles of the last session on several p started from tile:
+// remembered since xbind started, before that the newest of p's past
+// sessions there. nil when there was none.
+func (m *Manager) LastTiles(p auth.Principal, tile string) []string {
+	key := [2]string{HomeKey(p), tile}
+	h := HistoryOf(p)
+	if h.notSeveral {
+		return nil
+	}
+	m.mu.Lock()
+	last, known := m.lastSets[key]
+	m.mu.Unlock()
+	if known {
+		return last
+	}
+	ended := ""
+	for _, dir := range m.severalHistoryDirs(h) {
+		ents, _ := os.ReadDir(dir) // (historyKeepSeveral of them at most)
+		for _, e := range ents {
+			if !strings.HasSuffix(e.Name(), ".json") {
+				continue
+			}
+			if meta, ok := readHistoryMeta(filepath.Join(dir, e.Name())); ok && len(meta.Tiles) > 0 && meta.Tiles[0] == tile && meta.Ended > ended {
+				last, ended = meta.Tiles, meta.Ended
+			}
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.lastSets == nil {
+		m.lastSets = map[[2]string][]string{}
+	}
+	if now, started := m.lastSets[key]; started {
+		return now
+	}
+	m.lastSets[key] = last
+	return last
 }

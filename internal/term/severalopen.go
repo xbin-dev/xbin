@@ -515,6 +515,19 @@ func (m *Manager) harnessesAllowed(p auth.Principal, set tileSet, harness string
 	return nil
 }
 
+// TileSource is where tile's code comes from for p, and whether p trusts it
+// though it isn't only theirs; ok false where nothing is known of it.
+func (m *Manager) TileSource(p auth.Principal, tile string) (src signins.Source, trusted, ok bool) {
+	if m.SigninSource == nil {
+		return src, false, false
+	}
+	user := homeUser(p)
+	if src, ok = m.SigninSource(user, tile); !ok {
+		return src, false, false
+	}
+	return src, src.NeedsTrust() && m.Signins != nil && m.Signins.Trusts(user, src), true
+}
+
 // ---- judged again while it runs ----
 
 // sourcesNow is where the code of each of s's tiles comes from for user, as
