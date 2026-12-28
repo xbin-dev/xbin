@@ -38,6 +38,7 @@ test('why not: xbind\'s sentences in a few words, the sentence in the title', ()
     [lead]: 'Finance: private models only',
     "Devs allows these models only: a, b, so a coding agent here runs on the workspace's LLM connector — and x can't: y": 'Devs: none of its models',
     'Finance allows no coding agents': 'not allowed by Finance',
+    'apps/shop: Finance allows no coding agents': 'shop: not allowed by Finance',
     'This workspace allows these coding agents only: claude (not codex)': 'not allowed here',
     "This workspace runs coding agents on its LLM connector only — and claude can't: this xbind has no LLM connector set up": 'workspace connector only',
     "xbin Agent runs on the workspace's language models, and none is connected: an admin connects one in the admin console (workspace, then LLM) or with bx llm upstream add.": 'no model connected',

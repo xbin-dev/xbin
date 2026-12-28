@@ -917,13 +917,17 @@ type ProviderLLM struct {
 // AgentLLM answers, per provider id, what a new agent session of the person
 // (user "" = the root token) would run on — loginKey: the home it would
 // mount (LoginKey) — nil when sessions get nothing of the connector — then
-// GET /agent/providers is today's.
-func (m *Manager) AgentLLM(userID, loginKey, tile string, provs []agent.Provider) map[string]*ProviderLLM {
+// GET /agent/providers is today's. others: the tiles beside tile, whose
+// rules count too (several.go).
+func (m *Manager) AgentLLM(userID, loginKey, tile string, provs []agent.Provider, others ...string) map[string]*ProviderLLM {
 	if m.LLM == nil {
 		return nil
 	}
 	o := openOpts{userID: userID}
-	offer, ok := m.LLM.Offer(context.Background(), llmUser(o), tile, kindLaunch)
+	for _, t := range others {
+		o.others = append(o.others, otherTile{tile: t})
+	}
+	offer, ok := m.llmOffer(context.Background(), o, tile, kindLaunch)
 	if !ok || !offer.Agents {
 		return nil
 	}

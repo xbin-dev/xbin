@@ -30,9 +30,10 @@ const WHY = [
   [/ isn't available: /, () => 'not available here'],
 ];
 
-/** whyShort(why): a reason of xbind's in a few words; one it doesn't know stays as it is. */
+/** whyShort(why): a reason of xbind's in a few words, led by the tile it is of where a start is on several; one it doesn't know stays as it is. */
 export function whyShort(why) {
-  const s = String(why || '').trim();
+  const s = String(why || '').trim(), on = /^(\S+\/[^\s:]+): (.+)$/s.exec(s);
+  if (on) return `${on[1].split('/').pop()}: ${whyShort(on[2])}`;
   for (const [re, say] of WHY) { const m = re.exec(s); if (m) return say(m); }
   return s;
 }

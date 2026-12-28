@@ -176,6 +176,11 @@ GET    /agent/providers?cwd=<tile>
                                    the workspace's connector-only) and it
                                    can't. &all=1 keeps those rows, each
                                    with unavailable: the reason to show.
+                                   &tiles=<p>, repeated: the tiles beside
+                                   it (§Sessions on several tiles) — what
+                                   each of them allows, and unavailable
+                                   leads with the one that doesn't
+                                   ("apps/shop: …").
                                    Without cwd, or for a tile the
                                    caller can't read, the whole catalog
                                    (D74; explicit
