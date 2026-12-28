@@ -39,7 +39,11 @@ import { buildModel, layoutLanes } from '../web/trace/views/graph-model.js';
 const GOLDEN = JSON.parse(readFileSync(new URL('../sdk/acp/testdata/trace/golden.json', import.meta.url), 'utf8'));
 const ALL = CALL_COLS.map((c) => c[0]);
 const BIG = synth({ seed: 7, calls: 5000 });
-const now = () => performance.now();
+// cost(fn): the ms of this thread's CPU that fn takes. Not the clock's: `make
+// check` runs this beside everything else, and a budget is for the work, not
+// for how long the machine kept it waiting.
+const cpu = () => { const u = process.threadCpuUsage?.() ?? process.cpuUsage(); return (u.user + u.system) / 1000; };
+const cost = (fn) => { const t = cpu(); fn(); return cpu() - t; };
 
 function indexOf(s, fields = INDEX_FIELDS, limit) {
   const idx = new CallIndex();
@@ -287,15 +291,16 @@ test('search helpers: the calls a hit is in, filters, text', () => {
 });
 
 test('budgets the model layer owns: 5,000 calls indexed and laid out; a diff of 200k-token requests', () => {
-  let t = now();
-  const page = BIG.sync.calls({ fields: INDEX_FIELDS });
-  const idx = new CallIndex();
-  idx.add(page);
-  const st = stepsOf(BIG);
-  const x = new XScale(idx, st, { mode: 'calls' });
-  representatives(idx, x, { u0: 0, k: 2000 / x.total }, 2000);
-  const indexMs = now() - t;
-  assert.ok(indexMs < 250, `index, timeline and scale of 5,000 calls: ${indexMs.toFixed(1)} ms`);
+  let page;
+  const indexMs = cost(() => {
+    page = BIG.sync.calls({ fields: INDEX_FIELDS });
+    const idx = new CallIndex();
+    idx.add(page);
+    const st = stepsOf(BIG);
+    const x = new XScale(idx, st, { mode: 'calls' });
+    representatives(idx, x, { u0: 0, k: 2000 / x.total }, 2000);
+  });
+  assert.ok(indexMs < 120, `index, timeline and scale of 5,000 calls: ${indexMs.toFixed(1)} ms`);
   assert.ok(JSON.stringify(page).length < LIMITS.answer, 'the kit\'s columns fit one answer');
   const big = synth({ seed: 7, calls: 400, budget: 200000, scale: 4 });
   const bi = indexOf(big, ['in']);
@@ -305,14 +310,12 @@ test('budgets the model layer owns: 5,000 calls indexed and laid out; a diff of 
   const a = whole(big, n - 1), b = whole(big, n);
   const meta = metaOf(big);
   for (const e of [...partEntries(a), ...partEntries(b)]) meta(e.h); // read the metadata first: the diff itself is timed
-  t = now();
-  const r = diffCalls(a, b, { meta, compactions: stepsOf(big).compactions });
-  const diffMs = now() - t;
-  assert.ok(diffMs < 50, `the diff of two ${bi.num('in', n)}-token requests: ${diffMs.toFixed(1)} ms`);
+  let r;
+  const diffMs = cost(() => { r = diffCalls(a, b, { meta, compactions: stepsOf(big).compactions }); });
+  assert.ok(diffMs < 25, `the diff of two ${bi.num('in', n)}-token requests: ${diffMs.toFixed(1)} ms`);
   assert.equal(r.need.length, 0);
-  t = now();
-  attribute(b);
-  assert.ok(now() - t < 50);
+  const attrMs = cost(() => attribute(b));
+  assert.ok(attrMs < 25, `what fills it: ${attrMs.toFixed(1)} ms`);
 });
 
 test('the graph\'s model: lanes, sub-runs, sessions, events (no DOM)', () => {
@@ -320,9 +323,9 @@ test('the graph\'s model: lanes, sub-runs, sessions, events (no DOM)', () => {
   const st = stepsOf(BIG);
   const head = BIG.sync.head();
   const api = { calls: idx, steps: st, head };
-  const t = now();
-  const M = buildModel(api, { mode: 'calls' });
-  assert.ok(now() - t < 300, 'built for 5,000 calls');
+  let M;
+  const buildMs = cost(() => { M = buildModel(api, { mode: 'calls' }); });
+  assert.ok(buildMs < 100, `built for 5,000 calls: ${buildMs.toFixed(1)} ms`);
   assert.equal(M.root, 'r1');
   assert.deepEqual(M.subs.map((s) => s.id), ['r2']);
   const sub = BIG.planted.find((p) => p.scenario === 'subRuns');
