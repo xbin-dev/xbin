@@ -39,7 +39,7 @@ const notifyLogSchema = `CREATE TABLE IF NOT EXISTS notify_log (
   asked TEXT    NOT NULL DEFAULT '',  -- notify_user: the level the model asked
   level TEXT    NOT NULL,             -- the level it was sent at ('' not sent)
   needs INTEGER NOT NULL DEFAULT 0,   -- it waits for the person
-  state TEXT    NOT NULL DEFAULT '',  -- '' live | pending (on its way: live too) | read (seen) | resolved (done) | over (a later send with its ref took it over) | unsent | refused (xbind's flood bound: unsent)
+  state TEXT    NOT NULL DEFAULT '',  -- '' live | pending (raised, to be sent) | sending (both live too) | read (seen) | resolved (done) | over (a later send with its ref took it over) | unsent | refused (xbind's flood bound: unsent)
   at_ms INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS notify_log_root ON notify_log(root, user, state);
@@ -93,7 +93,14 @@ type notifyRow struct {
 	AtMs         int64
 }
 
-// logNotify writes n's row, in d's handle, before it is sent (state pending:
+// The states of a row before it was sent: with what raised it, in the same
+// transaction, so that whatever ends it from then on finds it; and on its way.
+const (
+	notePending = "pending"
+	noteSending = "sending"
+)
+
+// logNotify writes n's row, in d's handle, before it is sent (n.State;
 // settleNotify says what became of it), and rows past notifyKeep go. A handle
 // without the feature tables (team: a hosted conversation's) records nothing.
 func (d *DB) logNotify(n notifyRow) int64 {
@@ -112,6 +119,25 @@ func (d *DB) logNotify(n notifyRow) int64 {
 	}
 	d.pruneNotes(n.AtMs)
 	return id
+}
+
+// claimNote takes the pending row id to be sent as n; false: what it says
+// ended meanwhile.
+func (d *DB) claimNote(id int64, n notifyRow) bool {
+	res, err := d.q.Exec(`UPDATE notify_log SET state=?, level=?, needs=?, title=?, fp=? WHERE id=? AND state='pending'`,
+		noteSending, n.Level, b2i(n.Needs), n.Title, n.FP, id)
+	if err != nil {
+		return false
+	}
+	k, _ := res.RowsAffected()
+	return k > 0
+}
+
+// dropNote: the pending row id isn't sent (it was told already).
+func (d *DB) dropNote(id int64) {
+	if id != 0 {
+		_, _ = d.q.Exec(`DELETE FROM notify_log WHERE id=? AND state='pending'`, id)
+	}
 }
 
 // takeOver: the send with ref to user whose row is id takes the earlier ones

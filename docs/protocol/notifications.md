@@ -605,6 +605,9 @@ What a tile told someone they must act on it resolves when that is done,
 wherever it was done: in the tile, by another person, by itself. Nothing else
 but the person takes it from in front of them (sdk.md §Notifying a person:
 `NotifyNeeds` and `NotifyDone`). xbind resolves its own (§xbind's own).
+A resolve ends what was notified before it: one that overtakes its `notify`
+finds nothing, and the notification then stands. A tile that notifies in the
+background looks, once `notify` answered, whether it still holds.
 
 **A hint.** `POST /notify`'s answer carries `hint` when the notification was
 taken but could be better: a sentence or two for whoever writes the tile. It

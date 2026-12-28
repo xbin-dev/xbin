@@ -85,7 +85,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   update; its API-notifications.md has each kind and its end. **scm-github** ends what it told
   by what GitHub says (checks pass, changes approved, you wrote back), also after
   its restart, and names who wrote a comment; **egress-approver** v11 ends a
-  destination's for everyone it asked.
+  destination's for everyone it asked. What is over before it was told is not
+  told, or is taken back at once.
 - **Notifications show whose they are** (D438). A phone gets the tile's icon with
   each. A tile may send a picture of its own, a sender's face or a camera's
   frame, and say whom it shows: `Picture` or `PicturePath`, and `Person`

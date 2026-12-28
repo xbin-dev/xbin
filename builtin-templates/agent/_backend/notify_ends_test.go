@@ -353,8 +353,6 @@ func TestProjectNotesEnd(t *testing.T) {
 	stands("blocked on them instead", fmt.Sprintf("blocked needs:%d", one))
 	tx(func(t *DB, p *Project, k *ProjectTask) { settleDoneTx(t, p, k, "bob", "settled by bob") }, 1)
 	stands("settled by another person", "")
-	hand(1)
-	_ = d.setTask(1, map[string]any{"phase": phaseOpen})
 
 	rest(2)
 	pr := func(sha, checks string) {
@@ -369,8 +367,6 @@ func TestProjectNotesEnd(t *testing.T) {
 		tx(func(t *DB, p *Project, _ *ProjectTask) { addProjectEvent(t, pid, n, kind, body, true, "") }, n)
 	}
 	stuck := fmt.Sprintf("ci-stuck project:%d:2:ci-stuck", pid)
-	_ = l // (alice's first task stands handed or not: only the second's are looked at)
-	d.endNotes("", `run=?`, one)
 	pr("AAA1", "failure")
 	event(2, pevCIStuck, map[string]any{"text": "CI failed again", "sha": "aaa1"})
 	stands("stuck", stuck)

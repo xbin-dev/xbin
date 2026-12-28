@@ -155,6 +155,7 @@ func coordDigest(t *DB, p *Project, ev *ProjectEvent) {
 	if n.state == pushAllDone {
 		n.ref = projectRef(p.ID, 0, n.state)
 	}
+	n.id = t.logNotify(n.row(n.note(projAg().needs.inboxNow()), notePending)) // with the event: what ends it from here on finds it (notify_ends.go)
 	t.AfterCommit(func() { go sendDigest(n) })
 }
 
@@ -190,7 +191,9 @@ func sendDigest(n needsPush) {
 	if ag == nil || ag.needs == nil {
 		return
 	}
-	if ag.needs.admit(&n) {
-		ag.needs.deliver(ag, n) // its level by its kind (autoLevel), its row in notify_log
+	if !ag.needs.admit(&n) {
+		ag.db.dropNote(n.id)
+	} else if !ag.needs.deliver(ag, n) { // its level by its kind (autoLevel)
+		ag.needs.forget(n.ref) // it was not said
 	}
 }

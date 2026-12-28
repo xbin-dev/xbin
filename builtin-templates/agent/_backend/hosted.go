@@ -529,7 +529,7 @@ func askHost(tr *DB, root int64, joined string) {
 		p.deliver(agent, needsPush{state: needHosted, user: runUser, title: headed("Confirm who reads it", about), link: fmt.Sprintf("#c=%d", root), ref: hostedRef(root),
 			root: root, body: "Paused: " + joined + " can now read it. Confirm to let the agent keep using your private resources there, or decline.",
 			group: fmt.Sprintf("c=%d", root), groupTitle: group})
-		if row, err := agent.db.hostedRow(root); err == nil && row.State != hostPaused {
+		if row, err := agent.db.hostedRow(root); errors.Is(err, sql.ErrNoRows) || err == nil && row.State != hostPaused {
 			hostAsked(root) // answered as it went out
 		}
 	}()
