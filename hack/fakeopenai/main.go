@@ -35,7 +35,7 @@
 //	             (D347) a check that tells its person: met — and only when the
 //	             system prompt says nobody watches the run ("notify_user is
 //	             how you tell the person") — notify_user {title "ACME is
-//	             below 100", level important, key acme-below-100} → "Told:
+//	             below 100", level important, needs, key acme-below-100} → "Told:
 //	             <its answer's first line>"; not met → "ACME is at 120:
 //	             nothing to tell." — but where the agent's closing note says
 //	             one it told still stands (D438), it ends that one:
@@ -609,7 +609,7 @@ func script(conv []turn, system string) plan {
 		}
 		return plan{Text: "ACME is at 120: nothing to tell."}
 	case strings.Contains(lastUser, "notify check: met") && strings.Contains(system, "notify_user is how you tell the person"):
-		return plan{Calls: []call{{"notify_user", map[string]any{"title": "ACME is below 100", "body": "It trades at 99.", "level": "important",
+		return plan{Calls: []call{{"notify_user", map[string]any{"title": "ACME is below 100", "body": "It trades at 99.", "level": "important", "needs": true,
 			"key": "acme-below-100", "summary": "Tell the person ACME fell below 100"}}}}
 	case strings.Contains(lastUser, "notify check: met"):
 		return plan{Text: "ACME is at 99, but nothing says nobody is watching: you read it here."}

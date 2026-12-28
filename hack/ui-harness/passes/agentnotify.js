@@ -105,7 +105,7 @@ async function agentNotify(browser) {
     const row = after1.find((r) => r.title === 'ACME is below 100');
     check(!!row, 'one row in admin\'s inbox, titled as the model said');
     if (row) {
-      check(row.level === 'important' && row.sender === 'tile' && row.tile === 'apps/agent', `important, the tile's (${row.level}, ${row.sender}, ${row.tile})`);
+      check(row.level === 'important' && row.needs === true && row.sender === 'tile' && row.tile === 'apps/agent', `important, the tile's (${row.level}, ${row.sender}, ${row.tile})`);
       check(row.link === `c/apps/agent/#c=${met.run}` && row.group && row.group.key === `c=${met.run}`, `it opens the run and is grouped by it (${row.link}, ${row.group && row.group.key})`);
       check(row.ref === `notify:schedule:${met.sid}:acme-below-100` && row.state === 'unread', `under the automation's key, unread (${row.ref}, ${row.state})`);
     }
