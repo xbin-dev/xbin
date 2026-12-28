@@ -507,7 +507,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	// the CLI authenticates from its home, exactly as a shell terminal does.
 	// In a sandbox, what tells the CLI the directories the sandbox bounds
 	// goes with it, in its env, argv or session/new (agentreach.go).
-	reach := m.agentReach(prov, homeDir)
+	reach := m.agentReach(prov, homeDir, m.otherTileDirs(start, o.set(rel).all())...)
 	agentEnv := append([]string(nil), env...)
 	for _, k := range sortedKeys(prov.Env) {
 		agentEnv = append(agentEnv, k+"="+prov.Env[k])

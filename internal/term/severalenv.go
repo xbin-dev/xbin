@@ -50,6 +50,9 @@ func (k *severalKit) outfit(m *Manager, o openOpts, rel, token string, env []str
 		return env, binds, nil
 	}
 	env = append(env, tilesEnv(o, rel, token))
+	if m.BxPath != "" { // which tile a command means is bx's to decide (cmd/bx several.go): an older base image's doesn't know
+		binds = append(binds, sandbox.Bind{Src: m.BxPath, Dst: "/usr/local/bin/bx", RO: true}) // bind-ok: the daemon's own bx, located at boot beside xbind
+	}
 	at := slices.IndexFunc(env, func(e string) bool { return strings.HasPrefix(e, "XBIN_URL=") })
 	if at < 0 { // nothing of xbind's is reached: no remote, no credential
 		return env, binds, nil
