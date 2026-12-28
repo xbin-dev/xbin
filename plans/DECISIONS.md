@@ -8818,3 +8818,14 @@ here: cut from the old end, never reword.
   Rejected: ending a person's running sessions when their level sinks (docs/overview/09-terminals.md says they live on; a change of its own), a level check on every call of a page
   (each request, for the last 15 minutes), the workspace's 79 KB in Codex's and OpenCode's context by configuration (Codex cuts at 32 KB; a pointer costs a sentence), a `CLAUDE.md` written
   into people's tiles.
+- **D441 A session can have several tiles (2026-12-28).** The multi-tile agent, as the owner decided it: "direct mounts", live "at end of agent turn", "on all tiles a given person can edit", "bound to a
+  user who spawned them, and opening them requires that that user has edit access to the related tiles". plans/multi-tile-agent.md is the whole of it.
+  - *An ordinary session with more tiles*, not a new thing beside sessions: `kind` and `cwd` stay, `tiles` is added. The tile it starts in stands for it wherever one tile has to; each tile has to pass
+    whatever admits, any tile matches whatever ends.
+  - *One token for each tile*, each acting as its tile as today, and all of them known as the session's. A principal that is a set has no answer at about 200 places (whose grant, whose vault, `X-XBin-From`).
+  - *It is its person's alone.* No admin's pass, no other session's token, not even one on its first tile: a shell there could drive an agent that writes all the others.
+  - *The changed tiles take over together*: one wait before a new version is installed. With today's release each tile switches when its own build is done, and the first meets the last one's old version for as
+    long as the slowest build takes.
+  - Rejected by the owner: copies of the tiles, with a trial and a merge (two versions of the plan; four prototypes said it works). What they were for, other people's saves not waiting and new and old never meeting
+    in front of users, is what one tile lives with today, and the wait above takes the second down to milliseconds.
+
