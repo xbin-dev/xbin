@@ -25,7 +25,7 @@ export const marksCssText = `
 bx-icon.tm { color: var(--bx-muted, #A3A6B6); }
 .pic { flex: none; display: inline-block; box-sizing: border-box; width: var(--pic, 20px); height: var(--pic, 20px); overflow: hidden;
   background: var(--bx-panel-2, #262730); border-radius: var(--bx-radius, 2px); }
-.pic.who { border-radius: 50%; }
+.pic.who { border-radius: 50%; } /* theme-ok: whom it is from is round, as a phone draws them (docs/design.md rule 4) */
 .pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .pic img[hidden] { display: none; }
 `;

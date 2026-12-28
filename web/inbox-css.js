@@ -179,7 +179,7 @@ header button.x:hover bx-icon { color: inherit; }
   .row .x, .row .restore { grid-column: 5; }
   .row.hist { grid-template-columns: minmax(0, 1fr) 28px 40px max-content; }
   .row.hist .open { grid-column: 1 / 4; grid-template-columns: max-content minmax(0, 1fr) 28px 40px; column-gap: 10px; grid-template-areas: "t t n w" "s b b b"; }
-  .row.hist .open .st { grid-area: s; }
+  .row.hist .open .st { grid-area: s; align-self: start; }
   .row.hist .restore { grid-column: 4; }
   .gh { padding-left: 38px; }
 }

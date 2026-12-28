@@ -55,6 +55,18 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   never said done, its person must clear by hand. `ResolveNotification(…,
   NotificationRead)` ends only a quiet one now
   ([sdk.md](sdk.md#notifying-a-person--their-inbox-and-their-phone)).
+- **On the web a notification stays in front until it is dealt with** (D438). Each
+  that isn't quiet has a pop-up under the bell, in every tab and over reloads,
+  until it is done or its × is pressed, which puts it away in all browsers and
+  leaves the phone's. It comes whole and becomes one line; three at most, then
+  "N more"; held back while the very thing it leads to is on screen, and there
+  again if that is left undone. The stack can be dragged along its edge. The list
+  has three parts, **Needs you**, **Take note** and **Quiet**; History says how each
+  ended; the bell counts what stands. **If your tile links a place** (`link:
+  "#lead/42"`), its page at that fragment is that place, so set it as people move.
+  Settings › Notifications: quiet ones reach your phone without a sound, or not at
+  all. In a workspace of yours: `bx builtin update scaffold:shell`
+  ([elements.md](elements.md#the-notification-inbox-shell-chrome-d347)).
 - **Notifications show whose they are** (D438). A phone gets the tile's icon with
   each. A tile may send a picture of its own, a sender's face or a camera's
   frame, and say whom it shows: `Picture` or `PicturePath`, and `Person`

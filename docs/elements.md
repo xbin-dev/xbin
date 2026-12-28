@@ -1810,7 +1810,7 @@ render while the window is open). A host section and one of xbind's with
 the same id: the host's is shown — unless xbind's `joins` it, when the two
 are one section, xbind's element first and the host's under it (the
 filter searches both). Notifications is one: xbind's sources and quiet
-hours, then the shell's Dismissed row.
+hours, then the shell's row of dismissed prompts.
 
 **What a section element gets.** It is put under the section's title,
 inside the window's shadow root, so markup in its **light DOM** wears the
@@ -2106,31 +2106,69 @@ agent's requests — is a row of their **inbox**, which xbind keeps
 ([protocol/notifications.md](/docs/protocol/notifications.md)). The web
 shows it as xbind's own chrome, served at `/vendor/bx-inbox.js`: the
 scaffold's `shell/shell-inbox.js` puts a **bell** in the top bar (left of
-the workspace agent's chip) — the unread count beside it as an element of
-its own, and the one needs-you mark (`.bx-needs-you`) while a row that
-waits for the person is unread — the panel under it, and the popups;
+the workspace agent's chip) — beside it, as an element of its own, how many
+stand on the web (`counts.web`: not quiet, not ended, not put away here), and
+the one needs-you mark (`.bx-needs-you`) while one of them waits for the
+person — the panel under it, and the pop-ups;
 `/xbin/inbox` shows the same panel as a page, for a shell without the
 chip ([protocol/core.md](/docs/protocol/core.md)). It is shell-only, as
 the settings window is: the routes answer the person's own session, never
 a tile's frame. Older shells and older xbinds:
 [compat.md](/docs/compat.md) §The notification inbox.
 
+**Pop-ups** (D438), one small stack under the bell. **Every notification that
+isn't quiet has one, until it is done or its person presses its ×**: over
+reloads, in every tab and browser of theirs. Done is: its sender says so
+(`POST /notify/resolve`), its time passes, one of its buttons did its job. The ×
+is the web's own dismissal (`POST /notifications/dismiss`): gone from every
+browser, still on the phone; one that didn't go through is back. Opening one (a
+press on it) lands on its place and leaves it. Quiet ones have none.
+
+- What just came is drawn whole for eight seconds: its title, who sent it, two
+  lines, its picture. Then it is **one line** (whose, the title, its age, the
+  ×; its buttons under it), and stays. Under the pointer or the keyboard, and
+  while nobody can see the page, it stays whole. Those there when the page
+  opens are lines.
+- **Three at most**: important first, then those that wait, then the newest;
+  "N more" opens the list. One that just came is seen in the last one's place
+  while it is whole, and one whose reply is being written stays.
+- **While its own place is on screen it is held back**, and stands again when
+  the person leaves with the thing undone. Its own place is exactly what its
+  link names: the session's transcript, the job in the Scheduled tab, the
+  request where the dock shows it (the foot, the sheet, Approvals), the
+  conversation there, the tile's page at that fragment. A link that names no
+  place in its tile holds nothing back.
+- **They keep out of the way.** They hang one title bar's height below the top
+  bar, so a window's own buttons are free, a maximized one's too; beside the
+  workspace agent's dock and beside a window over the tab (a pinned tile's, a
+  pop-out) that is open right where they stand; on a phone's width not at all
+  over the dock while it asks for a decision; under menus, dialogs and the
+  settings window. Dragged, the stack moves along its edge, and this browser
+  remembers where. While the list is open they are away. For a moment after a
+  line came or went, a press on them does nothing.
+
+Toasts from `xbin.notify` are the shell's own and separate.
+
 **The panel.** A window hung under the chip — `min(max(680px, 38vw),
 920px)` wide, as tall as its rows up to 860 px; on a narrow screen the
-whole page under the top bar. What waits for the person comes first
-(**Needs you**, wearing the mark), then each **source** — a tile (its
-title, its path), xbin (agent sessions, scheduled jobs), the workspace
-agent — and the **places** in it (a row's `group`: a conversation, a
-session, a job), important and unread first, then newest; a place shows
-six rows and folds the rest ("N more"). A row is separate elements in one
-aligned grid: its level's glyph (unread: a filled square; important: a
-bolt; quiet: a dashed square), the title, one line of the body, a count
-when later sends collapsed into it, its age, and Dismiss. A tile's
-**buttons** (`actions`, D423) stand under the row, and on its popup: one
+whole page under the top bar. Three parts, each under its heading: **Needs
+you**, what waits for the person, wearing the mark; **Take note**, what they
+must know; **Quiet**, what finished and what is muted, drawn lighter. What
+waits is one list, important first, then newest, each with the tile it is
+about. The other two are by **source** — a tile (its title, its path), xbin
+(agent sessions, scheduled jobs), the workspace agent — and by **place** in it
+(a row's `group`: a conversation, a session, a job): a place with several rows
+has a heading of its own, one with a single row is named beside it; six rows,
+then "N more". A row is separate elements in one aligned grid: its level's
+glyph (filled until it was opened; important: a bolt; quiet: a dashed square),
+its picture, the title, one line of the body, a count when later sends
+collapsed into it, its age, and Dismiss. A tile's
+**buttons** (`actions`, D423) stand under the row, and on its pop-up: one
 that takes words opens a field in place (Enter sends, Shift+Enter is a
 line), a press under way wears the working mark, a failure says its reason,
 and in History a row says the one that settled it. **Opening** a
-row reads it everywhere and lands on its place through the shell's link
+row ends it if it is quiet, on the phone too; any other stays, drawn as
+opened. It lands on its place through the shell's link
 grammar: `c/<tile>/#<frag>` the tile, its page at the fragment (`?tile=&at=`);
 `agent/<session>` the session in the tile's window (a tile agent's
 `notify_user` too: the tile's row, under the tile, the session its place);
@@ -2141,38 +2179,41 @@ has loaded, whether the dock was closed, open on another conversation, or
 its page still starting); `agent-jobs/<job>` the tile's Scheduled tab with
 that job open, its row scrolled into view (`?tile=&job=`); `xbin/<page>`
 xbind's page (`/xbin/partitions` at the tile's card when the notice names
-one). Filters: All, Unread, Needs you, Important,
-and a source. Read all and Dismiss all act on what is shown (everything,
-or the filter's rows); a source's heading reads, mutes (caps it Quiet)
-or dismisses it, a place's heading dismisses it; dismissing many can be
-undone for ten seconds. **History** (30 days) lists dismissed, resolved
-and expired rows, each with Restore. Opening the panel reads nothing.
+one). Filters: a part, and a source. **Dismiss** is the web's own, as the ×
+is: on a row, a place, a source (what is listed under it there), all that is
+quiet, and all shown; it takes the rows as they were seen, so one sent again
+meanwhile stays; dismissing many can be undone for ten seconds. A source's
+heading also mutes it (caps it Quiet). **History** (30 days) says how each
+ended: Done, Dismissed (here), On the phone (a quiet one, which is one for
+both), Expired (its time, a quiet one's week, the inbox's bound), each with
+Restore, after which it stands again. Opening the panel ends nothing.
 Keys: ↑ ↓ Home End between rows, Enter opens, Delete dismisses, Esc
 closes (focus back on the chip).
 
-**Popups**, under the chip, in the toast look: a `normal` row raises a
-short one (6.5 s, held while the pointer or focus is on it) unless the
-person is already at its source (its tile is the window in front, or its
-place is on screen); an `important` one stays until the row is opened,
-read or dismissed anywhere — another tab, the phone — or closed here
-(three at most, then "N more in your inbox"); `quiet` raises nothing.
-Closing one leaves the row unread in the inbox and keeps it closed in
-this browser until a new send into it. Toasts from `xbin.notify` are the
-shell's own and separate.
+**Whose it is** (D438). The tile's icon names it, as everywhere; the workspace
+agent's have its pointer. A picture its tile sent
+([protocol/notifications.md](/docs/protocol/notifications.md#pictures)) stands
+beside it, from xbind's own route, as an image, its room kept while it loads:
+round, with the name unless the title says it, where it shows a person, square
+otherwise.
 
 **Seen where it is shown.** xbind can't know what a page shows, so the
-chrome that shows a row's source reads its rows: the Agent tab while a
+chrome that shows a row's source says so: the Agent tab while a
 session's transcript is on screen, the workspace agent's dock while open,
-a tile's Scheduled tab, `/xbin/partitions` (`/vendor/inbox-seen.js`:
-`seenWhile(el, () => selector)`). A tile does the same for its own places
-with `xbin.ResolveNotification(…, NotificationRead)`.
+a tile's Scheduled tab, `/xbin/partitions`, a tile's page at a fragment
+(`/vendor/inbox-seen.js`: `seenWhile(el, () => place)`). It reads the **quiet**
+rows of the place, and holds back the pop-up of a row that leads right there;
+nothing on the web reads a row that isn't quiet for being looked at. On screen
+is what can be seen: a window minimized, hidden, scrolled away or under another
+isn't. A tile does the same for its own places with
+`xbin.ResolveNotification(…, NotificationRead)`.
 
 ```js
 import '/vendor/bx-inbox.js';   // <bx-inbox>, <bx-inbox-popups>; inboxStore(), chipCssText, targetOf
 html`<bx-inbox ?open=${open} ?full=${narrow} .titleOf=${(tile) => title}
   @bx-inbox-open=${(e) => { if (land(e.detail.target)) e.preventDefault(); }}
   @bx-inbox-close=${() => { open = false; }}></bx-inbox>
-  <bx-inbox-popups ?full=${narrow} ?hidden=${open} @bx-inbox-show=${() => { open = true; }}></bx-inbox-popups>`;
+  <bx-inbox-popups anchored ?full=${narrow} ?hidden=${open} @bx-inbox-show=${() => { open = true; }}></bx-inbox-popups>`;
 ```
 
 | | |
@@ -2180,11 +2221,12 @@ html`<bx-inbox ?open=${open} ?full=${narrow} .titleOf=${(tile) => title}
 | `open`, `page`, `full` | shown under a chip; the page variant (no Close, a link back to the workspace); the whole page under the top bar |
 | `titleOf(tile)` | a tile's title for its source heading (else the page reads `GET /components`) |
 | `tileState(tile)` | the host's: `null` (listed, or not known yet) \| `{state: disabled \| hidden \| gone, at?, wipesAt?, wiping?}` — a row of such a tile is marked (D351, below). Without it the page reads `GET /components` itself, and `GET /tiles/deleted` for a tile it misses |
-| `bx-inbox-open {row, target}` | cancelable, composed: a row opened (in the panel or a popup); `target` is where its link leads (`{kind: tile \| session \| wsagent \| jobs \| page \| none, …, href}`). Taken (`preventDefault`): the host lands there and the panel closes; untaken: the row's `href` is followed |
+| `bx-inbox-open {row, target}` | cancelable, composed: a row opened (in the panel or a pop-up); `target` is where its link leads (`{kind: tile \| session \| wsagent \| jobs \| page \| none, …, href}`). Taken (`preventDefault`): the host lands there and the panel closes; untaken: the row's `href` is followed |
 | `bx-inbox-close {how}` | `key`, `button`, `outside` or `open`: a host gives the focus back to its chip unless the person clicked elsewhere or opened a row |
-| `bx-inbox-show` | the popups' "N more in your inbox" |
-| `inboxStore()` | `/vendor/inbox-client.js`: the page's one store — `state` (`ready`, `off` with `why`: no inbox for this person here), `inbox.counts`, `chip()` `{shown, unread, needsYou, label}`, `subscribe(cb)`, `atSource` (the host's `(row) → bool`), `change(op, selector)`, `open(row)` |
-| `testApi()` | the panel's: `live()`, `history()`, `drawn()` (each with `mark`), `markShown`, `note`, `setFilter`, `setSource`, `showHistory`, `open(id)`, `dismiss(id)`, `restore(id)`; the popups': `shown()`, `more`, `close(id)` |
+| `anchored`, `windows()` | the pop-ups': they hang under the element that holds them (it is positioned; a banner over the bar moves both), else under the window's top bar; the boxes of the windows the host shows over the tab, which they stand beside |
+| `bx-inbox-show` | the pop-ups' "N more" |
+| `inboxStore()` | `/vendor/inbox-client.js`: the page's one store — `state` (`ready`, `off` with `why`: no inbox for this person here), `inbox.counts`, `chip()` `{shown, unread, needsYou, label}` (`unread`: how many stand), `standing()` (the pop-ups drawn), `subscribe(cb)`, `change(op, selector)`, `open(row)`, `putAway(row)` |
+| `testApi()` | the panel's: `live()`, `history()`, `drawn()` (each with `mark`), `markShown`, `note`, `setFilter`, `setSource`, `showHistory`, `open(id)`, `dismiss(id)`, `restore(id)`; the pop-ups': `shown()`, `more`, `held`, `open(id)`, `putAway(id)` |
 
 **A tile switched off or deleted (D351).** A row stays whatever happens to
 its tile: a deleted tile's rows stay listed and readable (its heading falls
@@ -2222,7 +2264,7 @@ test notification — is on `/xbin/devices#push` ([auth.md](/docs/auth.md)
 §Device login).
 
 **Settings › Notifications** (`<bx-inbox-prefs>`, `/vendor/inbox-prefs.js`,
-joined with the shell's Dismissed row): first, **Phone notifications**
+joined with the shell's row of dismissed prompts): first, **Phone notifications**
 (D396), drawn whenever `GET /push/status` answers (none on a 403 — a
 view-as, a preview — or on an xbind without the route): xbind's sentence
 (`words`) as it is, in every state, and **Phones and log**, the way to
@@ -2238,8 +2280,9 @@ row — the phone by its sign-in device's name, xbind's words — or a
 refusal's words. No Turn off here: it is a person's preferences. Then each
 source the person has heard from, when it last sent and how many of its
 rows are kept, and its cap — All, Up to normal, Quiet (a muted tile), Off —
-saved as it is clicked, with Unmute on a capped one; quiet hours, kept with
-the preferences and said to do nothing yet. The settings window's
+saved as it is clicked, with Unmute on a capped one; **Quiet ones on your
+phone** (`phoneQuiet`, D438): Without a sound, or Not at all; quiet hours,
+kept with the preferences and said to do nothing yet. The settings window's
 navigation marks Notifications needs-you while push is off, the person may
 turn it on and a phone of theirs is registered (their phone waits for
 them); its note is xbind's sentence, and Turn on takes the mark away. The

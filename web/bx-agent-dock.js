@@ -437,8 +437,8 @@ export class BxAgentDock extends LitElement {
   // drawn in it then would wait out its arming unseen, and be live the moment it is back (D302 S3)
   _items() { return this.open && this._view === 'chat' ? this._listed() : []; }
 
-  /** what the dock shows asks for a decision, or isn't the conversation: on a phone nothing stands over it (inbox-popups.js, D438) */
-  get deciding() { return this._view !== 'chat' || this._now?.state === 'expanded' || !!(this._sheet || this._dialog); }
+  /** what the dock shows asks for a decision, or widens what the agent may do: on a phone nothing stands over it (inbox-popups.js, D438) */
+  get deciding() { return this._view === 'approvals' || this._view === 'prefs' || this._now?.state === 'expanded' || !!(this._sheet || this._dialog); }
 
   _overlay() { return !!(this._sheet || this._menu || this._dialog); }
 
