@@ -96,6 +96,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   hits and noted passages, instead of a canvas. Soft: an older app draws the
   words without marks
   ([native-patterns.md](native-patterns.md#words-marked-as-with-a-highlighter)).
+- **A git import no longer trips over a crash of git's own.** Where a version was
+  looked for in a branch's history after the whole repository had been fetched (a
+  tile that is a repository's root; a host that hands out no commit by its id),
+  git aborted: the history came again with every file in it, and on a machine
+  whose core dump handler was busy the check waited for that, up to "didn't
+  answer in time". The commits come alone now, at once. And a tool xbind runs in
+  its throwaway sandbox dumps no core: a crash ends there
+  ([isolation.md](isolation.md)).
 
 ## 2026-12-27
 
