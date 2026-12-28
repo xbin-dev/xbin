@@ -1830,7 +1830,12 @@ are `tab-groups.js` (pure: `hack/tab-groups.test.mjs`, which holds every place a
 drag can end against the order the drop makes), `tab-drag.js` (the preview, drawn
 on the strip's elements without a render) and `shell-tabgroups.js` (what is done
 with them, in the strip and the sidebar); the pass is `tabGroups`. A drop in a
-synthetic drag needs two moves to its place: the first is a `dragenter`. The
+synthetic drag needs two moves to its place: the first is a `dragenter`. Tiles
+pinned in the top bar (D437) are `tile-pins.js` (pure:
+`hack/tile-pins.test.mjs`) and `shell-pins.js`; every drag of a tile's window
+goes through `<bx-canvas>`'s `dragCard`, which the bar takes over while the
+pointer is on it, and the pass `tilePins` holds a window to its place in every
+layout. The
 sidebar is coupled to more of the shell's state than props
 and events would carry cleanly, so it renders from one `state` view the
 shell builds in `_sideState()` and acts through one `actions` object

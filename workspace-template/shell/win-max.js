@@ -133,6 +133,7 @@ export function pickInSide(s, path) {
 export function activePath(s) {
   const k = s._front || '', w = spawnOf(s, k);
   if (w) return framedTile(w.src, s._components).row?.path || w.from;
+  if (k.startsWith('pin:')) return k.slice(4); // a pinned tile's window (D437)
   if (k.startsWith('pop:')) return s._canvas?.frames().find((f) => f._winKey === k)?.src ?? '';
   return pathOfKey(k);
 }
@@ -218,7 +219,7 @@ let last = null;
 // headPress(e, key, toggle) → whether the press was the second of a double
 // click on a title bar, which maximizes or restores. A drag between the two
 // is none.
-function headPress(e, key, toggle) {
+export function headPress(e, key, toggle) {
   if (e.button !== 0 || e.isPrimary === false || e.target.closest('button, select, a, input')) return false;
   const now = { key, t: e.timeStamp, x: e.clientX, y: e.clientY };
   if (doublePress(last, now)) { last = null; e.preventDefault(); toggle(); return true; }

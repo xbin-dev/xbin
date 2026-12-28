@@ -300,6 +300,11 @@ in `hack/mobile-screens.test.mjs`:
   draws a group with the folder's glyph, and asks for an icon in a text field
   where there is no `/vendor/bx-emoji.js`; its emoji are the system's there. An
   older shell on this xbind draws them in the system's font, as it did.
+- **Tiles pinned in the top bar (D437)** are `side.pins`, inside `side`: an older
+  shell and the app keep them and show nothing of them. New files
+  `shell/tile-pins.js` and `shell-pins.js` are siblings (rule 4). A current shell on
+  an older xbind has them whole, but for one thing: a frame without `popZ` doesn't
+  say where its terminal window is stacked, so a pin's window opens under it.
 - **A current shell on an older xbind** (a downgrade) finds no
   `/vendor/bx-mobile-screen.js`: the group still lists the mobile screens
   (they are in the layout), and opening one says the editor needs a newer

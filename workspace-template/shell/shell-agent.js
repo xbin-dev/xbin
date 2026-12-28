@@ -135,7 +135,8 @@ async function loadDock(shell) {
 }
 
 // what the person has in front when they open the dock: the active tile's window, if any (the page is told: "about <tile>")
-const about = (shell) => (typeof shell._front === 'string' && shell._front.startsWith('tile:') ? { tile: shell._front.slice(5) } : null);
+// or the window a tile pinned in the top bar has open (D437)
+const about = (shell) => { const tile = /^(?:tile|pin):(.+)$/.exec(shell._front ?? '')?.[1]; return tile ? { tile } : null; };
 
 const chipOf = (shell) => {
   const a = shell._agent;

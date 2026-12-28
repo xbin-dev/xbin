@@ -469,9 +469,8 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
         width: min(290px, 84vw) !important;
         transform: translateX(-100%); transition: transform var(--bx-dur-panel, 200ms) var(--bx-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
         border-right: 1px solid var(--bx-border, #33353F);
-        box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6));
       }
-      .body.mobile bx-side.drawer.open { transform: none; }
+      .body.mobile bx-side.drawer.open { transform: none; box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6)); }
       .drawer-backdrop { position: fixed; inset: 0; z-index: 3550; background: var(--bx-scrim, rgba(0, 0, 0, 0.55)); }
 
       main { -webkit-touch-callout: none; }

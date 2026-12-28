@@ -796,7 +796,8 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   returning a viewport rect) to fence the window in — the shell hands the
   canvas's tile extent, so a terminal never leaves the scroll area; the
   frame fires `bx-pop` when the window opens, moves, resizes or closes and
-  exposes `popBox()` (its viewport box, `null` while closed).
+  exposes `popBox()` (its viewport box, `null` while closed) and `popZ` (its
+  `z-index`, 0 while closed: for a host with a window to put over it).
   Ctrl+scroll inside adjusts the font size (remembered across terminals).
   Multiple terminal tabs per window; sessions persist server-side when you
   close it — reopening reattaches with scrollback, from any browser you are
@@ -1962,6 +1963,33 @@ sidebar into the tabs opens where it is let go.
 **Icons.** *Icon…* in the menu of a tab, a group, a mobile screen or a folder
 opens the emoji picker ([frontend-kit.md](/docs/frontend-kit.md)); what is picked
 stands before the name in the tabs and the sidebar.
+
+## Tiles pinned in the top bar (shell chrome, D437)
+
+A few tiles always at hand: each an icon in the top bar, right of the tabs, its
+name in the tooltip. **Pin** one by dragging it onto the bar, its row from the
+sidebar or its window by the title bar (in every layout, floating windows too:
+let go there, the window is back where it was), or with **Pin to the top bar**
+in the tile's menu. The pins move apart to show where it lands, and are put in
+another order by dragging them. A pin's right click (held, on a phone) is the
+tile's menu, with **Unpin from the top bar**.
+
+**A click opens the tile in a window over whatever tab is shown**, a mobile
+screen's editor too. The window is on no screen and in no layout, and stays
+while the tabs change. Another click hides it with its page kept, so it comes
+back as it was (a window that is covered comes to the front instead); **✕**
+closes it, page and all. Several can be open, the one pressed last in front, over
+the tab's floating windows and terminals too until one of those is pressed. It
+moves by its title bar, resizes at its corner and maximizes over the canvas;
+where it was put, and how large, is remembered for each tile. Its `⋯` has Open on
+this screen, Reload and Unpin. The page is the tile's as in any window, with the
+person's rights: a `<bx-frame no-edit>`, without a terminal of its own.
+
+A tile's warning or error is a square on its pin, a decision waiting on it a
+key, both in words in the tooltip. A tile that is switched off, deleted or no
+longer shared with the person has no pin; its place is kept. When there isn't
+room for all of them the pins scroll sideways. On a phone a pin's window is the
+page under the top bar, one at a time.
 
 ## The mobile screen editor (shell chrome, D348)
 

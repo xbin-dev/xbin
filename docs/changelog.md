@@ -27,6 +27,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   the agent tile's icon, which every agent has in the workspace now (`bx-icon`
   `agent`). The word "workspace" after xbin's mark is gone; a name a root page gives
   its shell (`<bx-shell name="…">`) or a title set in the admin console stays.
+- **Tiles pinned in the top bar** (D437). Drag a tile onto the workspace's top bar,
+  from the sidebar or by its window's title bar, or pick **Pin to the top bar** in
+  its menu: its icon stands there, and a click opens the tile in a window over
+  whatever tab is shown. Another click hides it with its page kept; it is on no
+  screen, stays while the tabs change, and opens where it was last put. In a
+  workspace of yours: `bx builtin update scaffold:shell`. The layout pref gains
+  `side.pins`, which an older shell keeps and doesn't show; `<bx-frame>` gains
+  `popZ` ([elements.md](elements.md#tiles-pinned-in-the-top-bar-shell-chrome-d437),
+  [workspace.md](protocol/workspace.md)).
 - **An emoji picker.** The mobile screen editor's emoji is a button that opens
   one: search by name or keyword, the recent ones first, the arrow keys and
   Enter, **Remove emoji**; on a phone a sheet. It was a text field for the

@@ -41,6 +41,8 @@
 // maximized (a path or ''), minimized ([path…]): this browser tab's (D397, win-max.js)
 // optional in actions:
 //   maximize(path) (or back), minimize(path), bringBack(path)  the tile's window; absent (a phone), no such lines
+//   topPin(path)    into the top bar or out of it (D437, shell-pins.js; state's topPins, a Set of paths, says which);
+//                   absent, no such line
 //   addBlock(kind)  the workspace section's Add heading or text ▸ (D192);
 //                   absent, the section has no such row
 
@@ -254,6 +256,10 @@ export function rowItems(path, s, a) {
   ] };
 }
 
+// openHere(path, s, a) → the line that opens a tile on the screen shown.
+export const openHere = (path, { orgScreen: os, draft }, a) => ({ icon: 'plus', action: () => a.openTile(path),
+  label: os && !os.canEdit ? 'Open on my screen' : os && !draft ? 'Open here (starts a draft)' : 'Open on this screen' });
+
 // The tile menu (card head, sidebar row, or relayed from inside the tile):
 // the four panels and the tile's own lines first, then the workspace
 // section, then Admin ▸ (D247).
@@ -262,8 +268,6 @@ export function tileMenuItems(path, s, a) {
   const state = c?.state ?? 'enabled';
   const tile = (s.tiles ?? []).find((o) => o.path === path);
   const open = !!tile;
-  const os = s.orgScreen;
-  const draft = os ? s.draft : null;
   const items = [{ kind: 'grid', cells: [
     { icon: 'terminal', label: 'Terminal', title: `terminal on ${path}`, action: () => a.frameOpen(path, 'term') },
     { icon: 'list', label: 'Logs', title: 'backend logs', action: () => a.frameOpen(path, 'logs') },
@@ -287,10 +291,11 @@ export function tileMenuItems(path, s, a) {
     if (s.docMode && !tile.float) items.push(rowItems(path, s, a));
     if (s.tiledItems && !tile.float) items.push(...s.tiledItems(path));
   } else {
-    items.push({ icon: 'plus', label: os && !os.canEdit ? 'Open on my screen' : os && !draft ? 'Open here (starts a draft)' : 'Open on this screen',
-      action: () => a.openTile(path) });
+    items.push(openHere(path, s, a));
   }
   items.push({ icon: 'popout', label: 'Open full page', action: () => a.openFullPage(path) });
+  if (a.topPin && (s.topPins?.has(path) || !(unlisted(c) || offloaded(c)))) items.push({ icon: 'pin', label: s.topPins?.has(path) ? 'Unpin from the top bar' : 'Pin to the top bar',
+    title: 'its icon in the top bar opens it over any screen', action: () => a.topPin(path) });
   // One line, never a fifth square (the phone sheet's grid is four columns):
   // the terminal window's Deployments layout, for a tile with a record.
   const st = (s.deployState ?? deployLookup)(path, c);

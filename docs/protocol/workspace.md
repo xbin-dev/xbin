@@ -263,6 +263,12 @@ in `hack/mobile-screens.test.mjs` (`web/mobile-screens.js`
   where its first tab stands. **Pinned** (D436): a tab by its id in
   `side.pinnedTabs` (one in a group counts for nothing there), a group by
   `pinned: true` of its own; `tabOrder` has them first.
+- The tiles **pinned in the top bar** (D437) are `side.pins`:
+  `[{path, x?, y?, w?, h?}]`, in the bar's order. `x`, `y`, `w` and `h` are where
+  the tile's window was last put and how large, in the shell's own px, absent
+  until the person moved or resized it; a reader keeps the window inside its
+  page. An entry whose tile isn't listed for the person now is kept, and shown
+  nowhere.
 
 ### Screens a plan writes (D362, D363)
 
