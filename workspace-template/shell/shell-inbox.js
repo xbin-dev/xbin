@@ -45,6 +45,8 @@ const MODULE = '/vendor/bx-inbox.js';
 export function followInbox(shell) {
   const ib = shell._inbox = { m: null, store: null, open: false };
   ib.titleOf = (p) => shell._components.find((c) => c.path === p)?.title || '';
+  // the windows over the tab (a pinned tile's, a tile's pop-out): the pop-ups stand beside one, not over it
+  ib.windows = () => [...shell.renderRoot.querySelectorAll('.spawn:not(.minned, .under)')].map((e) => e.getBoundingClientRect());
   let off = () => {};
   let stopped = false;
   import(MODULE).then((m) => {
@@ -164,7 +166,7 @@ export function inboxLayer(shell) {
   if (!ib?.store || !ib.store.chip().shown) return nothing;
   return html`<bx-inbox ?open=${ib.open} ?full=${shell._mobile} .titleOf=${ib.titleOf} .tileState=${ib.open ? tileStateOf(shell) : null}
       @bx-inbox-close=${(e) => closeInbox(shell, e.detail?.how)} @bx-inbox-open=${(e) => land(shell, e)}></bx-inbox>
-    <bx-inbox-popups anchored ?full=${shell._mobile} ?hidden=${ib.open || !!shell._firstRun} .titleOf=${ib.titleOf}
+    <bx-inbox-popups anchored ?full=${shell._mobile} ?hidden=${ib.open || !!shell._firstRun} .titleOf=${ib.titleOf} .windows=${ib.windows}
       @bx-inbox-open=${(e) => land(shell, e)} @bx-inbox-show=${() => openInbox(shell, true)}></bx-inbox-popups>`;
 }
 

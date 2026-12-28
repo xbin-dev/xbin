@@ -19,6 +19,8 @@
  * It keeps out of the way: one window's title bar below the top bar, so a
  * window's own buttons stay free; beside the workspace agent's dock, never
  * over it, and not at all while that covers a phone and asks for a decision;
+ * beside a window the host opened over the tab right where they stand (a tile
+ * pinned in the top bar), while there is room;
  * under menus, dialogs and the settings window. Where it still covers what
  * the person works on, they drag it along the edge, and it stays there in this
  * browser. When a line comes or goes the
@@ -26,6 +28,7 @@
  * lands on nothing.
  *
  *   <bx-inbox-popups anchored ?full=${narrow} ?hidden=${panelOpen}></bx-inbox-popups>
+ *   windows    the host's: () → the boxes ({left, top, right, bottom}, in the window) of what it shows over the tab
  *   anchored   under the element that holds it, wherever a banner has moved it (it is positioned); else under the window's top bar
  */
 import { LitElement, html, nothing, unsafeCSS, repeat, keyed } from '/vendor/lit-all.min.js';
@@ -38,6 +41,7 @@ import { onLook } from '/vendor/inbox-seen.js';
 import { tileMark, pictureMark, marksCssText } from '/vendor/inbox-marks.js';
 import { popupsCssText } from '/vendor/inbox-css.js';
 
+const EDGE = 12; // px from the edge, or from what they stand beside (inbox-css.js)
 const DOWN = 'xbin-inbox-down'; // how far down its edge the person dragged the stack, px
 
 export class BxInboxPopups extends LitElement {
@@ -45,6 +49,7 @@ export class BxInboxPopups extends LitElement {
     full: { type: Boolean, reflect: true },
     anchored: { type: Boolean, reflect: true },
     titleOf: { attribute: false },
+    windows: { attribute: false },
     _rev: { state: true },
     _aside: { state: true }, // the dock covers the page and asks for a decision
   };
@@ -56,6 +61,7 @@ export class BxInboxPopups extends LitElement {
     this.full = false;
     this.anchored = false;
     this.titleOf = null;
+    this.windows = null;
     this._rev = 0;
     this._aside = false;
     this.store = inboxStore();
@@ -87,16 +93,29 @@ export class BxInboxPopups extends LitElement {
     this._hold(false);
   }
 
-  // beside the workspace agent's dock: what it asks for is decided there, with nothing over it
+  // the shell's zoom (a person's font size): the screen's px over its own
+  get _zoom() { return (this.offsetWidth && this.getBoundingClientRect().width / this.offsetWidth) || 1; }
+
+  // beside the workspace agent's dock: what it asks for is decided there, with nothing over it; and beside a window that
+  // was opened right where they stand
   _beside() {
     const dock = this.getRootNode().querySelector?.('bx-agent-dock[open]'), whole = !!dock && (dock.full || dock.hasAttribute('data-narrow'));
-    this.style.setProperty('--beside', dock && !whole ? `${dock.offsetWidth}px` : '0px');
+    const home = dock && !whole ? dock.offsetWidth : 0, z = this._zoom, box = this.getBoundingClientRect(), w = box.width;
+    let at = home;
+    const boxes = this.full || !this._now?.items.length ? [] : this.windows?.() || [];
+    for (let i = 0; i <= boxes.length; i++) {
+      const right = innerWidth - (EDGE + at) * z, over = boxes.find((b) => b.left < right && b.right > right - w && b.top < box.bottom && b.bottom > box.top);
+      if (!over) break;
+      at = (innerWidth - over.left) / z;
+      if (innerWidth - (EDGE + at) * z - w < 8) { at = home; break; } // no room there
+    }
+    this.style.setProperty('--beside', `${Math.round(at)}px`);
     this._aside = whole && !!dock.deciding;
   }
 
   // as far down as it was dragged, and still all in the window (the shell's zoom: its px, not the screen's)
   _place(down = this._down) {
-    const zoom = (this.offsetWidth && this.getBoundingClientRect().width / this.offsetWidth) || 1, was = parseFloat(this.style.getPropertyValue('--down')) || 0;
+    const zoom = this._zoom, was = parseFloat(this.style.getPropertyValue('--down')) || 0;
     const top = this.getBoundingClientRect().top / zoom - was, at = Math.max(0, Math.min(down, innerHeight / zoom - top - this.offsetHeight - 8));
     this.style.setProperty('--down', `${Math.round(at)}px`);
     return Math.round(at);
@@ -104,7 +123,7 @@ export class BxInboxPopups extends LitElement {
 
   _grab(e) {
     if (e.button !== 0 || e.composedPath().some((n) => n.matches?.('button, bx-inbox-acts'))) return;
-    const y = e.clientY, zoom = (this.offsetWidth && this.getBoundingClientRect().width / this.offsetWidth) || 1, from = this._place();
+    const y = e.clientY, zoom = this._zoom, from = this._place();
     const off = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', off); removeEventListener('pointercancel', off); };
     const move = (m) => {
       if (Math.abs(m.clientY - y) < 5) return; // a press that opens one
@@ -116,7 +135,16 @@ export class BxInboxPopups extends LitElement {
     addEventListener('pointermove', move); addEventListener('pointerup', off); addEventListener('pointercancel', off);
   }
 
-  _hold(on = this._over) { this._over = on; this.store.holdPopups(on || this.store.popups.busy.size > 0); }
+  // the pointer or the keyboard is on them. Looked at again while it is: a line that went from under the pointer
+  // takes the word of its leaving with it
+  _hold(on = this._over) {
+    if (on !== this._over) {
+      this._over = on;
+      clearInterval(this._watch);
+      if (on) this._watch = setInterval(() => { if (!this.renderRoot.querySelector('.stack:is(:hover, :focus-within)')) this._hold(false); }, 1000);
+    }
+    this.store.holdPopups(on || this.store.popups.busy.size > 0);
+  }
 
   _busy(e, id) { this.store.popups.busy[e.detail.on ? 'add' : 'delete'](id); this._hold(); this._rev++; }
 
@@ -144,7 +172,7 @@ export class BxInboxPopups extends LitElement {
   }
 
   firstUpdated() { this._beside(); }
-  updated() { if (this._now.items.length) this._place(); this._hold(this._over && this._now.items.length > 0); } // (gone from under the pointer: no leaving is told)
+  updated() { if (this._now.items.length) { this._place(); this._beside(); } this._hold(this._over && this._now.items.length > 0); }
 
   _pop({ row: r, whole }) {
     const t = targetOf(r), src = aboutTitle(r, (x) => this._title(x)), who = whoOf(r), group = r.group?.title || '';

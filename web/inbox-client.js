@@ -33,6 +33,7 @@ import { shownOf, setOracle, onLook, refresh } from '/vendor/inbox-seen.js';
 const API = '/api/xbin/notifications';
 const OFF = { 404: 'This xbind has no notification inbox.', 403: 'Notifications are a signed-in person\'s own: not in a view of someone else.', 503: 'The inbox is unavailable on this xbind right now (its store could not be opened).' };
 
+const num = (v) => Number(v) || 0;
 const plural = (n) => `${n} notification${n === 1 ? '' : 's'}`;
 const getJSON = async (url, init) => {
   const r = await fetch(url, { credentials: 'same-origin', ...init });
@@ -53,6 +54,7 @@ class InboxStore {
     this._syncing = null;
     this._again = false;
     this._timer = 0;
+    this._ended = 0; // the latest expiry xbind was asked about
     this._started = null;
     this._acts = new Map(); // row id → {busy, why, count}: this page's presses of its buttons
     this.calls = []; // the routes this page called, for the harness: [method path]
@@ -161,7 +163,11 @@ class InboxStore {
     return held.size !== was.size || [...held].some((id) => !was.has(id));
   }
 
+  // the next thing that happens by itself: a whole pop-up becomes a line; a row's time is over (xbind ends it as it is asked)
   _schedule() {
+    clearTimeout(this._endT);
+    const end = Math.min(...this.inbox.live().map((r) => num(r.expires) * 1000 || Infinity).filter((t) => t > this._ended));
+    if (Number.isFinite(end)) this._endT = setTimeout(() => { if (Date.now() >= end) { this._ended = end; this.sync(); } else this._schedule(); }, Math.min(864e5, Math.max(0, end - Date.now()) + 1000));
     clearTimeout(this._timer);
     const at = this.popups.next();
     if (at) this._timer = setTimeout(() => { this.popups.tick(); this._emit(); }, Math.max(50, at - Date.now() + 20));

@@ -218,7 +218,7 @@ form button.icon { width: 28px; min-width: 28px; padding: 0; background: none; b
 export const popupsCssText = `
 ${liveCssText}
 :host { position: fixed; z-index: 2900; top: calc(${F.top} + var(--bx-titlebar-h, 28px) + 16px); right: calc(12px + var(--beside, 0px)); display: block;
-  width: min(380px, calc(100vw - 24px)); pointer-events: none; translate: 0 var(--down, 0px); ${F.ui} }
+  width: min(380px, calc(100vw - 24px)); pointer-events: none; translate: 0 var(--down, 0px); transition: right var(--bx-dur-ui, 120ms) var(--bx-ease-out, cubic-bezier(0.16, 1, 0.3, 1)); ${F.ui} }
 :host([anchored]) { position: absolute; top: calc(100% + var(--bx-titlebar-h, 28px) + 16px); }
 :host([full]) { left: 8px; right: 8px; width: auto; }
 :host([hidden]) { display: none; }
