@@ -245,7 +245,8 @@ func tileVersion() string {
 }
 
 // initialize answers with what this agent does: sessions that reopen
-// (loadSession), prompts with images and embedded files, MCP servers over
+// (loadSession) and work in further directories (a session on several
+// tiles), prompts with images and embedded files, MCP servers over
 // stdio (every ACP agent's) and HTTP, no sign-in, and the steering
 // extension (a message for the running turn: _session/steering), and the
 // trace extension (_xbin/trace/<read>: tile_trace.go).
@@ -256,9 +257,10 @@ func (s *tileServer) initialize(params json.RawMessage) (any, *acp.Error) {
 	return map[string]any{
 		"protocolVersion": acp.ProtocolVersion,
 		"agentCapabilities": map[string]any{
-			"loadSession":        true,
-			"promptCapabilities": map[string]any{"image": true, "audio": false, "embeddedContext": true},
-			"mcpCapabilities":    map[string]any{"http": true, "sse": false},
+			"loadSession":         true,
+			"sessionCapabilities": map[string]any{"additionalDirectories": map[string]any{}},
+			"promptCapabilities":  map[string]any{"image": true, "audio": false, "embeddedContext": true},
+			"mcpCapabilities":     map[string]any{"http": true, "sse": false},
 		},
 		"authMethods": []any{},
 		"agentInfo":   map[string]any{"name": "xbin-agent", "title": "xbin Agent", "version": tileVersion()},

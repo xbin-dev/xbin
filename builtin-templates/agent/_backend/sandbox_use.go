@@ -18,6 +18,7 @@ type sbxUse struct {
 	Box     *sbxSandbox    // the sandbox as the manager just described it
 	Hello   *sbxHello      // what the manager offers (caps, limits)
 	Cwd     string         // where to work: the binding's cwd, else the sandbox's workdir
+	Whole   bool           // paths are shown whole: a tile agent's on several tiles, where a relative one doesn't say whose it is
 }
 
 // sandboxUse resolves the sandbox a tool call of a conversation works in —

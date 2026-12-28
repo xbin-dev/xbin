@@ -44,7 +44,7 @@ func sandboxFileSpecs() []toolSpec {
 		{Type: "function", Function: funcDef{
 			Name: "read",
 			Description: byMode("Read a text file in the coding sandbox — not a session file (file_read reads those) — as numbered lines (cat -n style), ",
-				"Read a text file as numbered lines (cat -n style) — you work in this tile's directory, on the files people see — ") +
+				"Read a text file as numbered lines (cat -n style) — you work "+bySet("in this tile's directory", "in your tiles' directories")+", on the files people see — ") +
 				"the first 2000 unless offset/limit say otherwise (" + readCap + "). " +
 				"Read a file before you edit it.",
 			Parameters: obj([]string{"path"}, map[string]any{
@@ -81,12 +81,12 @@ func sandboxFileSpecs() []toolSpec {
 		}},
 		{Type: "function", Function: funcDef{
 			Name: "glob",
-			Description: "Find files by name" + where + ", at most 200 paths (relative to the working directory). " +
+			Description: "Find files by name" + where + ", at most 200 paths (" + bySet("relative to the working directory", "whole ones") + "). " +
 				"** spans directories ('src/**/*.ts'); a pattern without / matches file names at any depth ('*.go'); {a,b} alternates. " +
 				"Skips .git (and, " + byMode("where the sandbox has rg", "where rg is installed") + ", what .gitignore ignores).",
 			Parameters: obj([]string{"pattern"}, map[string]any{
 				"pattern": strProp("the glob"),
-				"path":    strProp("where to look (default: the working directory)"),
+				"path":    strProp("where to look (default: " + bySet("the working directory", "every tile you work on") + ")"),
 			}),
 		}},
 		{Type: "function", Function: funcDef{
@@ -95,7 +95,7 @@ func sandboxFileSpecs() []toolSpec {
 				"Returns path:line: text; glob narrows the files ('*.go'). Skips .git and binary files.",
 			Parameters: obj([]string{"pattern"}, map[string]any{
 				"pattern":     strProp("the regular expression"),
-				"path":        strProp("a directory or file (default: the working directory)"),
+				"path":        strProp("a directory or file (default: " + bySet("the working directory", "every tile you work on") + ")"),
 				"glob":        strProp("only files whose name matches this glob"),
 				"ignore_case": boolProp("match case-insensitively"),
 			}),
@@ -118,9 +118,9 @@ func (ag *Agent) runSandboxFileTool(ctx context.Context, run *Run, cfg Config, n
 	case "ls":
 		return sbxLs(ctx, use, args)
 	case "glob":
-		return sbxGlob(ctx, use, args)
+		return overTiles(ctx, use, args, globMax, sbxGlobN) // (tile_several.go)
 	case "grep":
-		return sbxGrep(ctx, use, args)
+		return overTiles(ctx, use, args, grepMax, sbxGrepN)
 	}
 	return "", fmt.Errorf("unknown sandbox tool %q", name)
 }
@@ -407,19 +407,25 @@ else find . \( -name .git -o -name node_modules \) -prune -o -type f -print 2>/d
 fi | head -n ` + "20000"
 
 func sbxGlob(ctx context.Context, use *sbxUse, args map[string]any) (string, error) {
+	out, _, err := sbxGlobN(ctx, use, args, globMax)
+	return out, err
+}
+
+// sbxGlobN is sbxGlob with a limit of its own; it says how many paths it shows.
+func sbxGlobN(ctx context.Context, use *sbxUse, args map[string]any, limit int) (string, int, error) {
 	pattern := strings.TrimPrefix(strings.TrimSpace(str(args["pattern"])), "./")
 	if pattern == "" {
-		return "", fmt.Errorf("glob needs a pattern")
+		return "", 0, fmt.Errorf("glob needs a pattern")
 	}
 	base, err := use.path(str(args["path"]))
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	if strings.HasPrefix(pattern, "/") || strings.HasPrefix(pattern, "~") {
 		// an absolute pattern: its fixed leading directories are where to look
 		abs, err := use.path(pattern)
 		if err != nil {
-			return "", err
+			return "", 0, err
 		}
 		segs := strings.Split(strings.TrimPrefix(abs, "/"), "/")
 		i := 0
@@ -430,10 +436,10 @@ func sbxGlob(ctx context.Context, use *sbxUse, args map[string]any) (string, err
 	}
 	res, err := use.env().Run(ctx, use.ID, sbxRunReq{Argv: []string{"sh", "-c", globList, "sh", base}, TimeoutMs: runTimeout, MaxOutput: runOutMax})
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	if !res.ok() {
-		return "", fmt.Errorf("listing %s: %s", base, runErrText(res))
+		return "", 0, fmt.Errorf("listing %s: %s", base, runErrText(res))
 	}
 	files, cut := runLines(res.Stdout)
 	pats := expandBraces(pattern)
@@ -452,8 +458,8 @@ func sbxGlob(ctx context.Context, use *sbxUse, args map[string]any) (string, err
 		fmt.Fprintf(&b, "no files match %q under %s", pattern, base)
 	}
 	for i, h := range hits {
-		if i == globMax {
-			fmt.Fprintf(&b, "… and %d more — narrow the pattern or the path\n", len(hits)-globMax)
+		if i == limit {
+			fmt.Fprintf(&b, "… and %d more — narrow the pattern or the path\n", len(hits)-limit)
 			break
 		}
 		b.WriteString(h + "\n")
@@ -461,7 +467,7 @@ func sbxGlob(ctx context.Context, use *sbxUse, args map[string]any) (string, err
 	if cut || len(files) >= globScan {
 		fmt.Fprintf(&b, "\n[looked at the first %d files only — narrow the path]", len(files))
 	}
-	return strings.TrimSuffix(b.String(), "\n"), nil
+	return strings.TrimSuffix(b.String(), "\n"), min(len(hits), limit), nil
 }
 
 // globMatch matches a slash-separated path: ** spans any number of
@@ -551,13 +557,19 @@ echo "::rc=$?" >&2
 } | head -n ` + "2000"
 
 func sbxGrep(ctx context.Context, use *sbxUse, args map[string]any) (string, error) {
+	out, _, err := sbxGrepN(ctx, use, args, grepMax)
+	return out, err
+}
+
+// sbxGrepN is sbxGrep with a limit of its own; it says how many matches it shows.
+func sbxGrepN(ctx context.Context, use *sbxUse, args map[string]any, limit int) (string, int, error) {
 	pattern := str(args["pattern"])
 	if pattern == "" {
-		return "", fmt.Errorf("grep needs a pattern")
+		return "", 0, fmt.Errorf("grep needs a pattern")
 	}
 	base, err := use.path(str(args["path"]))
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	icase := ""
 	if args["ignore_case"] == true {
@@ -566,7 +578,7 @@ func sbxGrep(ctx context.Context, use *sbxUse, args map[string]any) (string, err
 	res, err := use.env().Run(ctx, use.ID, sbxRunReq{Argv: []string{"sh", "-c", grepRun, "sh", pattern, base, strings.TrimSpace(str(args["glob"])), icase},
 		TimeoutMs: runTimeout, MaxOutput: runOutMax})
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	errText := stderrText(res)
 	rc := -1
@@ -582,7 +594,7 @@ func sbxGrep(ctx context.Context, use *sbxUse, args map[string]any) (string, err
 		if !ok {
 			continue
 		}
-		if shown == grepMax {
+		if shown == limit {
 			break
 		}
 		num, text, _ := strings.Cut(rest, ":")
@@ -594,9 +606,9 @@ func sbxGrep(ctx context.Context, use *sbxUse, args map[string]any) (string, err
 	}
 	if shown == 0 {
 		if rc == 1 || rc == 0 && errText == "" {
-			return fmt.Sprintf("no matches for %q under %s", pattern, base), nil
+			return fmt.Sprintf("no matches for %q under %s", pattern, base), 0, nil
 		}
-		return "", fmt.Errorf("grep: %s", orStr(errText, fmt.Sprintf("exit %d", rc)))
+		return "", 0, fmt.Errorf("grep: %s", orStr(errText, fmt.Sprintf("exit %d", rc)))
 	}
 	switch {
 	case len(lines) >= grepScan || cut || rc > 128:
@@ -607,7 +619,7 @@ func sbxGrep(ctx context.Context, use *sbxUse, args map[string]any) (string, err
 	if errText != "" && rc == 2 {
 		fmt.Fprintf(&b, "[some files could not be searched: %s]\n", clip(errText, 300))
 	}
-	return strings.TrimSuffix(b.String(), "\n"), nil
+	return strings.TrimSuffix(b.String(), "\n"), shown, nil
 }
 
 // runLines is a run's stream as whole lines: when the manager elided its

@@ -161,7 +161,7 @@ func TestTileInstructions(t *testing.T) {
 	if got := tileInstructions(env, tile); !strings.Contains(got, "read the rest of "+filepath.Join(ws, "AGENTS.md")) {
 		t.Fatal("a cut file doesn't say so")
 	}
-	sys := tileSystemPrompt(tileEnv{Tile: "apps/demo", NetNone: true}, "/w/apps/demo")
+	sys := tileSystemPrompt(tileEnv{Tile: "apps/demo", NetNone: true}, "/w/apps/demo", nil)
 	if !strings.Contains(sys, "Network: none") || !strings.Contains(sys, "Tile API: none") || len(strings.Fields(tileBasePrompt)) > 1500 {
 		t.Fatalf("prompt (%d words):\n%s", len(strings.Fields(tileBasePrompt)), sys[len(tileBasePrompt):])
 	}

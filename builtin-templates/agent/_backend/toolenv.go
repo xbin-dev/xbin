@@ -105,6 +105,7 @@ func localUse(ctx context.Context) (*sbxUse, error) {
 		Box:     &sbxSandbox{ID: localRef, Name: "this tile", State: "running", Workdir: wd, Home: home},
 		Hello:   &sbxHello{Protocol: 1},
 		Cwd:     wd,
+		Whole:   severalTiles() != nil,
 	}, nil
 }
 
@@ -152,9 +153,13 @@ func localToolsPrompt(cfg Config) string {
 		w, h := e.dirs()
 		wd, home = w, orStr(h, home)
 	}
-	return "\n\n# Files and commands\n" +
-		"You work in this tile's sandbox, as the person whose session this is: read, write, edit, ls, glob and grep work on its files, and bash runs commands here. " +
-		fmt.Sprintf("The working directory is %s — the tile's files, the ones people see: relative paths resolve against it, ~ against %s. ", wd, home) +
+	where := "You work in this tile's sandbox, as the person whose session this is: read, write, edit, ls, glob and grep work on its files, and bash runs commands here. " +
+		fmt.Sprintf("The working directory is %s — the tile's files, the ones people see: relative paths resolve against it, ~ against %s. ", wd, home)
+	if severalTiles() != nil {
+		where = "You work in one sandbox for all your tiles, as the person whose session this is: read, write, edit, ls, glob and grep work on their files, the ones people see, and bash runs commands here. " +
+			fmt.Sprintf("Use whole paths: a relative one resolves against %s, ~ against %s. glob and grep without a path look in every tile. Every command starts in the working directory: cd into the tile it is for. ", wd, home)
+	}
+	return "\n\n# Files and commands\n" + where +
 		"Every bash command is a numbered job: stop one with bash_kill {job}, never pkill -f or killall (they match other jobs too); jobs lists them, and yield {until_job} sleeps until one ends. " +
 		"A result over 2000 lines or 50 KB is cut, and the whole of it is kept in a file the result names: read that with an offset, or grep it."
 }
