@@ -66,7 +66,7 @@ func TestDoorNotifyTakesTheTurnsEnd(t *testing.T) {
 	if row, _ := turnRow(); row.Count != 2 {
 		t.Fatalf("after a quiet notify: %+v", row)
 	}
-	expectPushes(1, "a quiet notify's turn end")
+	expectPushes(2, "a quiet notify, and its turn's end")
 
 	// a notify, then the turn ends in an error: "Agent stopped" is news the notification didn't carry
 	r.say(ses, map[string]any{"title": "Half done", "level": "important"})

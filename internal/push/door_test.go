@@ -61,7 +61,7 @@ func TestDoorNotifyRow(t *testing.T) {
 	r := newDoorRig(t)
 	r.register(alice, "phone", "handle-alice-1")
 	res := r.say(session(sesA, "apps/cal", aliceShell), map[string]any{"title": "**Nightly** check failed", "body": "2 of 40 tests", "level": "important", "key": "nightly"})
-	if res.IsError || res.Text != "Listed in alice's notifications as important. Opening it opens this session. A later call with the key nightly replaces it." {
+	if res.IsError || res.Text != "Listed in alice's notifications as important. Opening it opens this session. A later call with the key nightly replaces it; with done: true it says it is done." {
 		t.Fatalf("answer: %+v", res)
 	}
 	rows := r.rows("alice", inbox.ViewInbox)
@@ -130,7 +130,7 @@ func TestDoorBudgets(t *testing.T) {
 			t.Fatalf("call %d: %s", i+1, res.Text)
 		}
 	}
-	if res := r.say(s1, map[string]any{"title": "x"}); res.Text != "Kept in alice's inbox as quiet: not pushed, not counted. You asked normal: "+
+	if res := r.say(s1, map[string]any{"title": "x"}); res.Text != "Kept in alice's inbox as quiet: no sound, not counted. You asked normal: "+
 		"this session already sent 3 notifications in the last ten minutes (at most 3). Opening it opens this session." {
 		t.Fatalf("the fourth in ten minutes: %s", res.Text)
 	}
@@ -204,7 +204,8 @@ func TestDoorAnswersAndOffer(t *testing.T) {
 	}
 	s := session(sesA, "apps/cal", aliceShell)
 	if res := r.say(s, map[string]any{"title": "x", "level": "important"}); res.Text != "Listed in alice's notifications as normal. You asked important: "+
-		"their settings hold this tile's notifications to normal. Opening it opens this session." {
+		"their settings hold this tile's notifications to normal. Opening it opens this session. "+
+		"It stays in front of them until they put it away: without a key you can't say it is done." {
 		t.Fatalf("capped: %s", res.Text)
 	}
 	if err := r.ib.SetPrefs("alice", inbox.Prefs{Sources: map[string]string{"apps/cal": inbox.CapOff}}); err != nil {

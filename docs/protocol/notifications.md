@@ -51,7 +51,6 @@ POST   /notifications/page/dismiss      the person, or the shell they drive. the
 GET    /notifications/prefs             a person, their own. → {sources, quietHours?, phoneQuiet, caps, known}
 PUT    /notifications/prefs             a person, their own. {sources?, quietHours?, phoneQuiet?} (replaces) → as GET
 GET    /push/picture/<token>            nobody signed in: the token is the credential, for a day. the picture of one notification, for a phone's notification extension (§Pictures) → image/png | image/jpeg; 404; 429
-GET    /notify/hint?tile=<path>         who manages the tile, or the tile itself. how its last notification could be better (§Resolve) → {hint, at, count} | {}
 POST   /notify/resolve                  element: a tile (its backend; a frontend, terminal or person's partition for its own person). {ref | refs, user?, state?: resolved|read} → {ok: true}
 ```
 
@@ -610,12 +609,11 @@ but the person takes it from in front of them (sdk.md §Notifying a person:
 taken but could be better: a sentence or two for whoever writes the tile. It
 stands and names no place to act (not quiet, without a `link` into the tile
 and without a button); it waits (`needs`) without a `collapseId`, so nothing
-can say it is done; its `picture` was left out, and why. `GET
-/notify/hint?tile=<path>` answers a tile's last one, `{hint, at, count}`
-(`count`: how many since xbind started; `{}`: none), for the tile's window to
-show who manages it. It is for a person who manages the tile, in their own
-session, and for the tile's own credentials, so for an agent building it;
-403 otherwise. It holds nothing of the notification and names nobody.
+can say it is done; its `picture` was left out, and why. A tile's last one
+since xbind started is `notifyHint` in `GET /tile-status`
+([runtime.md](/docs/protocol/runtime.md)) and in what an agent building it reads
+(`tile_status`, `bx status`). It holds nothing of a notification, and says
+neither whom one was for nor when.
 
 ## The push payload
 

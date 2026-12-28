@@ -502,6 +502,7 @@ func (b *Broker) apiTilePostpone(w http.ResponseWriter, r *http.Request) {
 	}
 	slog.Warn("tile wipe: postponed", "tile", got.Tile, "id", got.ID, "by", whoOf(p, now).Name(), "days", body.Days, "until", got.WipeAt)
 	b.publishDeleted("postponed", got)
+	b.toldDone(got, toldSoon, toldGrace)
 	b.wipes().kickNow()
 	server.WriteJSON(w, http.StatusOK, map[string]any{"id": got.ID, "tile": got.Tile, "state": got.State, "wipe": b.wipeView(got)})
 }

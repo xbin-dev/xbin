@@ -6,7 +6,9 @@ package inbox
 // the root token's ("owner"); never a tile's credential, an admin's view
 // of someone else, or a person's workspace agent (PersonOf: 403). There is
 // no admin route into another person's inbox. Mounted by internal/boot
-// (inbox.go); a store that couldn't be opened answers 503.
+// (inbox.go); a store that couldn't be opened answers 503. What a route
+// answers and what it changes is the surface's the caller signed in on: an
+// enrolled device's session is their phones, any other the web (surface.go).
 
 import (
 	"encoding/json"
@@ -77,11 +79,11 @@ func ViaOf(p auth.Principal) string {
 // APIList is GET /notifications?view=&source=&tile=&group=&level=&needs=1&
 // unread=1&cursor=&limit= — or ?since=<seq>&limit= (an app's sweep).
 func (s *Store) APIList(w http.ResponseWriter, r *http.Request) {
-	user, _, ok := s.person(w, r)
+	user, via, ok := s.person(w, r)
 	if !ok {
 		return
 	}
-	q := r.URL.Query()
+	on, q := SurfaceOf(via), r.URL.Query()
 	limit := 0
 	if v := q.Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -97,7 +99,7 @@ func (s *Store) APIList(w http.ResponseWriter, r *http.Request) {
 			fail(w, http.StatusBadRequest, "since: the seq of an earlier answer or event (0: from the start)")
 			return
 		}
-		out, err := s.Since(user, since, limit)
+		out, err := s.SinceOn(user, on, since, limit)
 		if err != nil {
 			fail(w, http.StatusInternalServerError, err.Error())
 			return
@@ -105,7 +107,7 @@ func (s *Store) APIList(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
-	qu := Query{View: q.Get("view"), Source: q.Get("source"), Tile: strings.Trim(q.Get("tile"), "/"), Group: q.Get("group"),
+	qu := Query{On: on, View: q.Get("view"), Source: q.Get("source"), Tile: strings.Trim(q.Get("tile"), "/"), Group: q.Get("group"),
 		Needs: q.Get("needs") == "1", Unread: q.Get("unread") == "1", Cursor: q.Get("cursor"), Limit: limit}
 	switch qu.View {
 	case "":
@@ -143,11 +145,11 @@ type countsView struct {
 
 // APICounts is GET /notifications/counts.
 func (s *Store) APICounts(w http.ResponseWriter, r *http.Request) {
-	user, _, ok := s.person(w, r)
+	user, via, ok := s.person(w, r)
 	if !ok {
 		return
 	}
-	c, seq, err := s.CountsAt(user)
+	c, seq, err := s.CountsOn(user, SurfaceOf(via))
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
@@ -155,8 +157,8 @@ func (s *Store) APICounts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, countsView{c, seq})
 }
 
-// APIState is POST /notifications/read | dismiss | restore {ids? | source?
-// tile? group? | all?}.
+// APIState is POST /notifications/read | dismiss | restore {ids?, seen? |
+// source? tile? group? | all?}.
 func (s *Store) APIState(op Op) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, via, ok := s.person(w, r)
@@ -165,7 +167,7 @@ func (s *Store) APIState(op Op) http.HandlerFunc {
 		}
 		var sel Selector
 		if err := decode(r, &sel); err != nil || sel.Empty() {
-			fail(w, http.StatusBadRequest, "need {ids} or {source?, tile?, group?} or {all: true}")
+			fail(w, http.StatusBadRequest, "need {ids, seen?} or {source?, tile?, group?} or {all: true}")
 			return
 		}
 		if len(sel.IDs) > MaxIDs {
@@ -199,7 +201,23 @@ func (s *Store) APIReadOne(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	row, _ := s.Get(user, id)
-	writeJSON(w, http.StatusOK, map[string]any{"row": row, "counts": c, "seq": seq})
+	writeJSON(w, http.StatusOK, map[string]any{"row": row.On(SurfaceOf(via)), "counts": c, "seq": seq})
+}
+
+// APIPicture is GET /notifications/{id}/picture: the picture its tile sent
+// with it, as xbind encoded it. The row's path to it changes with each send,
+// so what it answers never does.
+func (s *Store) APIPicture(w http.ResponseWriter, r *http.Request) {
+	user, _, ok := s.person(w, r)
+	if !ok {
+		return
+	}
+	pic := s.PictureOf(user, r.PathValue("id"))
+	if pic == nil {
+		fail(w, http.StatusNotFound, "no picture with that notification")
+		return
+	}
+	pic.Serve(w, "private, max-age=604800, immutable")
 }
 
 // prefsView is GET /notifications/prefs's answer.
@@ -214,6 +232,7 @@ func (s *Store) prefsAnswer(user string) (prefsView, error) {
 	if err != nil {
 		return prefsView{}, err
 	}
+	pr.PhoneQuiet = pr.phoneQuiet() // as it applies, whether they chose or not
 	known, err := s.Known(user)
 	if known == nil {
 		known = []Known{}

@@ -206,7 +206,9 @@ func printStatusDeployments(s *tileStatus, tile string, st *deployState) {
 
 type tileStatus struct {
 	Component string `json:"component"`
-	Partition string `json:"partition"` // a person's partition's own answer (user:<id>)
+	// NotifyHint is how the last notification it sent could be better.
+	NotifyHint string `json:"notifyHint"`
+	Partition  string `json:"partition"` // a person's partition's own answer (user:<id>)
 	// Import is an imported tile's source and version, as a /components row
 	// carries it, where the answer carries it too (import.go).
 	Import *importBrief `json:"import"`
@@ -334,6 +336,9 @@ func printTileStatus(s *tileStatus) {
 			icon = "⚠"
 		}
 		fmt.Printf("  alert      %s %s\n", icon, a.Message)
+	}
+	if s.NotifyHint != "" {
+		fmt.Printf("  notify     %s\n", s.NotifyHint)
 	}
 }
 

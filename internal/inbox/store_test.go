@@ -147,8 +147,8 @@ func ids(rows []Row) []string {
 	return out
 }
 
-// read → read; dismiss → history; restore → back, read; selectors by
-// source, tile, group, all.
+// read marks opened; dismiss → history; restore → back where it was asked;
+// selectors by source, tile, group, all.
 func TestStatesAndSelectors(t *testing.T) {
 	r := newStore(t, nil)
 	g1 := &Group{Key: "c=1", Title: "One"}
@@ -160,11 +160,11 @@ func TestStatesAndSelectors(t *testing.T) {
 		t.Fatalf("counts: %+v", got)
 	}
 	n, cnt, _, err := r.s.SetState("alice", Selector{Group: "c=1"}, OpRead, "device:ph1")
-	if err != nil || n != 2 || cnt.Unread != 2 {
+	if err != nil || n != 2 || cnt.Unread != 4 {
 		t.Fatalf("read group: %d %+v %v", n, cnt, err)
 	}
-	if got := r.row("alice", a.ID); got.State != Read || got.Via != "device:ph1" {
-		t.Fatalf("read row: %+v", got)
+	if got := r.row("alice", a.ID); got.State != Unread || got.Opened == 0 {
+		t.Fatalf("opened row: %+v", got)
 	}
 	// reading again changes nothing
 	if n, _, _, _ := r.s.SetState("alice", Selector{IDs: []string{a.ID}}, OpRead, ViaWeb); n != 0 {
@@ -183,7 +183,7 @@ func TestStatesAndSelectors(t *testing.T) {
 	if n, _, _, _ := r.s.SetState("alice", Selector{Source: "xbin"}, OpRestore, ViaWeb); n != 1 {
 		t.Fatal("restore source xbin")
 	}
-	if got := r.row("alice", x.ID); got.State != Read {
+	if got := r.row("alice", x.ID); got.State != Unread || !got.stands(Web) || got.stands(App) {
 		t.Fatalf("restored: %+v", got)
 	}
 	if n, cnt, _, _ := r.s.SetState("alice", Selector{All: true}, OpDismiss, ViaWeb); n != 2 || cnt != (Counts{}) {
@@ -202,10 +202,10 @@ func TestResolve(t *testing.T) {
 	if got := r.counts("alice"); got.Needs != 1 || got.Badge != 1 {
 		t.Fatalf("needs counted: %+v", got)
 	}
-	// a needs row read is still waiting: counted in needs and the badge
+	// a needs row opened is still waiting: it stands, counted as before
 	_, _, _, _ = r.s.SetState("alice", Selector{IDs: []string{a.ID}}, OpRead, ViaWeb)
-	if got := r.counts("alice"); got.Unread != 0 || got.Needs != 1 || got.Badge != 1 {
-		t.Fatalf("read needs row: %+v", got)
+	if got := r.counts("alice"); got.Unread != 1 || got.Needs != 1 || got.Badge != 1 {
+		t.Fatalf("opened needs row: %+v", got)
 	}
 	n, err := r.s.ResolveAll(SenderTile, "apps/cal", []string{"needs:1"}, Resolved)
 	if err != nil || n != 2 {
@@ -223,20 +223,27 @@ func TestResolve(t *testing.T) {
 	if n, _ := r.s.Resolve("carol", SenderTile, "apps/other", []string{"needs:2"}, Resolved); n != 0 {
 		t.Fatal("another tile resolved the row")
 	}
-	// read: only unread rows change, history stays
-	if n, _ := r.s.Resolve("carol", SenderTile, "apps/cal", []string{"needs:2"}, Read); n != 1 {
+	// read: seen, which ends a quiet one alone; history stays
+	q := r.add(Note{User: "carol", Title: "done", Ref: "done:2", Level: Quiet})
+	if n, _ := r.s.Resolve("carol", SenderTile, "apps/cal", []string{"needs:2", "done:2"}, Read); n != 2 {
 		t.Fatal("resolve read")
 	}
-	if got := r.row("carol", c.ID); got.State != Read || got.Via != ViaSource {
-		t.Fatalf("resolved read: %+v", got)
+	if got := r.row("carol", c.ID); got.State != Unread || got.Opened == 0 || !got.stands(Web) || !got.stands(App) {
+		t.Fatalf("seen at its source: %+v", got)
+	}
+	if got := r.row("carol", q.ID); got.State != Read || got.Via != ViaSource {
+		t.Fatalf("a quiet one seen at its source: %+v", got)
+	}
+	if n, _ := r.s.Resolve("carol", SenderTile, "apps/cal", []string{"needs:2", "done:2"}, Read); n != 0 {
+		t.Fatal("seen twice changed a row")
 	}
 	if n, _ := r.s.Resolve("alice", SenderTile, "apps/cal", []string{"needs:1"}, Read); n != 0 {
 		t.Fatal("resolve read touched a history row")
 	}
 }
 
-// The bounds: past Live the oldest go to history (what waits last); read
-// rows go after a week (a waiting one stays); history past its bound loses
+// The bounds: past Live the oldest go to history (what waits last); a quiet
+// row goes a week after it was read, or sent (no other does); history past its bound loses
 // its oldest; history rows go after 30 days.
 func TestBoundsAndPruning(t *testing.T) {
 	r := newStore(t, func(o *Options) {
@@ -260,16 +267,29 @@ func TestBoundsAndPruning(t *testing.T) {
 			t.Fatalf("oldest past the bound: %+v", got)
 		}
 	}
-	// a week after it was read a row goes; the waiting one stays
-	_, _, _, _ = r.s.SetState("alice", Selector{All: true}, OpRead, ViaWeb)
-	r.c.add(7*24*time.Hour + time.Second)
+	// time ends what is quiet: a week after it was read, or sent when nobody
+	// opened it; what stands stays, opened or not, and what waits
+	_, _, _, _ = r.s.SetState("alice", Selector{All: true}, OpDismiss, ViaWeb)
+	stands := r.add(Note{User: "alice", Title: "stands"})
+	_, _, _, _ = r.s.SetState("alice", Selector{IDs: []string{stands.ID}}, OpRead, ViaWeb)
+	read := r.add(Note{User: "alice", Title: "read", Level: Quiet, Tile: "apps/q1", Sender: SenderTile})
+	_, _, _, _ = r.s.SetState("alice", Selector{IDs: []string{read.ID}}, OpRead, ViaWeb)
+	unread := r.add(Note{User: "alice", Title: "unread", Level: Quiet, Tile: "apps/q2", Sender: SenderTile})
+	r.c.add(7*24*time.Hour - time.Second)
+	if live = r.list("alice", Query{}); len(live) != 3 {
+		t.Fatalf("within the week: %v", ids(live))
+	}
+	r.c.add(time.Second)
 	live = r.list("alice", Query{})
-	if len(live) != 1 || live[0].ID != needs.ID {
+	if len(live) != 1 || live[0].ID != stands.ID {
 		t.Fatalf("after a week: %v", ids(live))
 	}
-	if got := r.row("alice", all[3]); got.State != Dismissed || got.Via != ViaAuto {
-		t.Fatalf("auto dismissed: %+v", got)
+	for _, id := range []string{read.ID, unread.ID} {
+		if got := r.row("alice", id); got.State != Dismissed || got.Via != ViaAuto {
+			t.Fatalf("auto dismissed: %+v", got)
+		}
 	}
+	_, _, _, _ = r.s.SetState("alice", Selector{IDs: []string{stands.ID}}, OpDismiss, ViaWeb)
 	// history past 20 loses its oldest down to 19 (95 %)
 	for i := range 25 {
 		res := r.add(Note{User: "alice", Title: fmt.Sprint("h", i), Sender: SenderTile, Tile: fmt.Sprintf("apps/h%d", i)})
@@ -306,7 +326,7 @@ func TestExpiry(t *testing.T) {
 	}
 	_, _, _, _ = r.s.SetState("alice", Selector{IDs: []string{a.ID}}, OpRestore, ViaWeb)
 	r.c.add(time.Hour)
-	if got := r.row("alice", a.ID); got.State != Read || got.Expires != 0 {
+	if got := r.row("alice", a.ID); got.State != Unread || got.Expires != 0 || !got.stands(Web) {
 		t.Fatalf("restored: %+v", got)
 	}
 }
@@ -422,7 +442,7 @@ func TestSince(t *testing.T) {
 	b := r.add(Note{User: "alice", Title: "b"})
 	_, _, _, _ = r.s.SetState("alice", Selector{IDs: []string{a.ID}}, OpRead, ViaWeb)
 	sw, _ = r.s.Since("alice", cur, 0)
-	if got := ids(sw.Items); len(got) != 2 || got[0] != b.ID || got[1] != a.ID || sw.Items[1].State != Read {
+	if got := ids(sw.Items); len(got) != 2 || got[0] != b.ID || got[1] != a.ID || sw.Items[1].Opened == 0 {
 		t.Fatalf("since %d: %+v", cur, sw)
 	}
 	// paging

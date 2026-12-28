@@ -423,11 +423,11 @@ func TestActionsFit(t *testing.T) {
 			t.Fatalf("n=%d: the buttons changed what is said: %q… / %q…", n, p.Body[:20], q.Body[:20])
 		}
 		var acts []inbox.Action
-		if p.Actions != "" && (json.Unmarshal([]byte(p.Actions), &acts) != nil || len(acts) != 4 || p.Count == 0) {
+		if p.Actions != "" && (json.Unmarshal([]byte(p.Actions), &acts) != nil || len(acts) != 4) {
 			t.Fatalf("n=%d: some of the buttons: %s", n, p.Actions)
 		}
-		if p.Actions == "" && p.Count != 0 {
-			t.Fatalf("n=%d: a count without buttons", n)
+		if p.Count != 1 {
+			t.Fatalf("n=%d: which send it is, with its id: %d", n, p.Count)
 		}
 	}
 }

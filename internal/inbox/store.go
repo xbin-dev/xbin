@@ -7,6 +7,7 @@ package inbox
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"encoding/json"
 	"slices"
@@ -47,9 +48,10 @@ type person struct {
 	loaded  bool
 	added   []string     // ids this transaction added
 	changed []string     // ids whose state or content changed
-	cleared []ClearedRow // rows that left unread (event.go: the clearing push)
+	cleared []ClearedRow // rows whose alert goes from the phones (event.go: the clearing push)
 	op      string       // the event's op ("" = by what changed)
-	final   Counts       // the counts at commit (the event's)
+	final   Tally        // the counts at commit (the event's)
+	phone   *bool        // hasPhone, once asked
 }
 
 func personKey(user string) []byte { return []byte("p/" + user) }
@@ -153,6 +155,7 @@ func (s *Store) decode(raw []byte) (*Row, error) {
 	if err := json.Unmarshal(raw, &r); err != nil {
 		return nil, err
 	}
+	r.before()
 	return &r, nil
 }
 
@@ -286,6 +289,9 @@ func (p *person) del(r *Row) error {
 	if err := p.dropCalls(r.ID); err != nil {
 		return err
 	}
+	if err := p.dropPicture(r.ID); err != nil {
+		return err
+	}
 	if r.Seq != 0 {
 		if err := p.seq.Delete(seqKey(r.Seq)); err != nil {
 			return err
@@ -309,15 +315,22 @@ func (p *person) del(r *Row) error {
 
 // setState moves r to state st (by via), now.
 func (p *person) setState(r *Row, st State, via string) error {
-	was := r.State
+	was := *r
 	r.State, r.At, r.Via = st, p.now, via
-	if st.Live() {
-		r.Expires = 0 // restored: it no longer expires by itself
-	}
-	if err := p.save(r, was); err != nil {
+	return p.change(r, &was, via)
+}
+
+// change writes r, was it before the change via made to it, and notes when
+// its alert goes from the person's phones: it was there and isn't to be any
+// more — done, expired, put away on a phone, a quiet one read or put away
+// anywhere. One that isn't quiet, dismissed on the web, stays on them: what
+// a phone shows is put away on a phone.
+func (p *person) change(r, was *Row, via string) error {
+	if err := p.save(r, was.State); err != nil {
 		return err
 	}
-	if was == Unread && st != Unread && r.onPhone() {
+	web := via == ViaWeb && r.State == Dismissed && was.Level != Quiet
+	if was.onPhone() && !(r.State == Unread && r.away(App) == 0) && !web {
 		p.cleared = append(p.cleared, ClearedRow{ID: r.ID, Via: via})
 	}
 	return nil
@@ -335,30 +348,53 @@ func (p *person) needsPrune() (bool, error) {
 		return false, err
 	}
 	for _, r := range rows {
-		if p.lapsed(r) != "" {
+		if st, _ := p.lapsed(r); st != "" {
 			return true, nil
 		}
 	}
 	return false, nil
 }
 
-// lapsed is the state a live row has reached by itself: expired past its
-// expires, dismissed a week after it was read (a needs row waits).
-func (p *person) lapsed(r *Row) State {
+// lapsed is the state a live row has reached by itself, and by whom (via):
+// expired past its expires; dismissed a week after it was read or, a quiet
+// one nobody opened, sent (one that waits stays); and one put away on the
+// web by a person who has no phone here any more. Time ends no other.
+func (p *person) lapsed(r *Row) (State, string) {
+	ttl := int64(p.s.o.Limits.ReadTTL.Seconds())
 	switch {
 	case r.Expires > 0 && p.now >= r.Expires:
-		return Expired
-	case r.State == Read && !r.Needs && r.At+int64(p.s.o.Limits.ReadTTL.Seconds()) <= p.now:
-		return Dismissed
+		return Expired, ViaAuto
+	case r.lasts() && r.away(Web) != 0 && !p.hasPhone():
+		return Dismissed, ViaWeb
+	case r.lasts(), r.Needs:
+	case r.State == Read && r.At+ttl <= p.now, r.State == Unread && r.Updated+ttl <= p.now:
+		return Dismissed, ViaAuto
 	}
-	return ""
+	return "", ""
+}
+
+// keep is how long a row is kept in an inbox past its bound: the lowest
+// goes first.
+func (r *Row) keep() int {
+	switch {
+	case r.Needs:
+		return 4
+	case !r.lasts():
+		return 0
+	case r.Away != nil:
+		return 1
+	case r.Opened != 0:
+		return 2
+	}
+	return 3
 }
 
 // prune brings p within its bounds: lapsed rows to history, the inbox's
 // oldest past Limits.Live to history, history's oldest past
 // Limits.History deleted (down to 95 % of it, so a person at the bound
 // doesn't rescan history on every send), and once a day history's rows
-// older than Limits.HistoryTTL.
+// older than Limits.HistoryTTL (and pictures an older xbind left without
+// their rows).
 func (p *person) prune() error {
 	lim := p.s.o.Limits
 	rows, err := p.loadLive()
@@ -366,22 +402,16 @@ func (p *person) prune() error {
 		return err
 	}
 	for _, r := range slices.Clone(rows) {
-		if st := p.lapsed(r); st != "" {
-			if err := p.setState(r, st, ViaAuto); err != nil {
+		if st, via := p.lapsed(r); st != "" {
+			if err := p.setState(r, st, via); err != nil {
 				return err
 			}
 		}
 	}
 	if p.m.Live > lim.Live {
 		rows := slices.Clone(p.rows)
-		slices.SortFunc(rows, func(a, b *Row) int { // what waits on the person goes last, then the oldest first
-			if a.Needs != b.Needs {
-				if a.Needs {
-					return 1
-				}
-				return -1
-			}
-			return cmpRow(b, a)
+		slices.SortFunc(rows, func(a, b *Row) int { // the least kept first, then the oldest
+			return cmp.Or(a.keep()-b.keep(), cmpRow(b, a))
 		})
 		for _, r := range rows {
 			if p.m.Live <= lim.Live {
@@ -427,6 +457,7 @@ func (p *person) prune() error {
 			}
 		}
 		p.m.Swept, p.dirty = p.now, true
+		return p.prunePictures()
 	}
 	return nil
 }
@@ -448,30 +479,15 @@ func cmpRow(a, b *Row) int {
 }
 
 // counts are p's numbers from the live rows.
-func (p *person) counts() (Counts, error) {
-	var c Counts
+func (p *person) counts() (Tally, error) {
 	if p == nil {
-		return c, nil
+		return Tally{}, nil
 	}
 	rows, err := p.loadLive()
 	if err != nil {
-		return c, err
+		return Tally{}, err
 	}
-	for _, r := range rows {
-		if r.counted() {
-			c.Unread++
-			if r.Level == Important {
-				c.Important++
-			}
-		}
-		if r.Needs {
-			c.Needs++
-		}
-		if r.wants() {
-			c.Badge++
-		}
-	}
-	return c, nil
+	return tallyOf(rows), nil
 }
 
 // view runs fn on user's bucket (nil when they have none) in a read
@@ -511,7 +527,7 @@ func (s *Store) view(user string, fn func(p *person) error) error {
 // be; it prunes after fn, writes the counters, and once committed
 // publishes the notifications event for what changed. It answers the
 // person's counts at the commit.
-func (s *Store) update(user string, created int64, fn func(p *person) error) (Counts, error) {
+func (s *Store) update(user string, created int64, fn func(p *person) error) (Tally, error) {
 	var p *person
 	err := s.updateDB(func(tx *bolt.Tx) error {
 		var err error
@@ -531,7 +547,7 @@ func (s *Store) update(user string, created int64, fn func(p *person) error) (Co
 		return err
 	})
 	if err != nil {
-		return Counts{}, err
+		return Tally{}, err
 	}
 	s.announce(p)
 	return p.final, nil

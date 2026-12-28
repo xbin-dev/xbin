@@ -40,7 +40,21 @@ type QuietHours struct {
 type Prefs struct {
 	Sources    map[string]string `json:"sources"`              // source → normal | quiet | off
 	QuietHours *QuietHours       `json:"quietHours,omitempty"` // none: absent
-	PhoneQuiet string            `json:"phoneQuiet,omitempty"` // how a phone shows quiet rows: "" or none (not at all) | silent
+	PhoneQuiet string            `json:"phoneQuiet,omitempty"` // how a phone shows quiet rows: silent | none (not at all); "" they never chose: silent
+}
+
+// How a phone shows a quiet row (Prefs.PhoneQuiet).
+const (
+	PhoneSilent = "silent" // without a sound or a banner
+	PhoneNone   = "none"   // not at all
+)
+
+// phoneQuiet is p's PhoneQuiet as it applies.
+func (p Prefs) phoneQuiet() string {
+	if p.PhoneQuiet == PhoneNone {
+		return PhoneNone
+	}
+	return PhoneSilent
 }
 
 // Cap is source's cap.
@@ -96,7 +110,7 @@ func (p *Prefs) Validate() error {
 		}
 	}
 	switch p.PhoneQuiet {
-	case "", "none", "silent":
+	case "", PhoneNone, PhoneSilent:
 	default:
 		return errors.New("phoneQuiet: none | silent")
 	}

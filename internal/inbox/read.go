@@ -23,6 +23,7 @@ const (
 
 // Query is a list's filters.
 type Query struct {
+	On     Surface // whose view: rows put away there are its history
 	View   string
 	Source string
 	Tile   string
@@ -89,18 +90,23 @@ func (s *Store) List(user string, q Query) (Page, error) {
 		if p == nil {
 			return nil
 		}
+		live, err := p.loadLive()
+		if err != nil {
+			return err
+		}
 		var rows []*Row
-		if q.View != ViewHistory {
-			live, err := p.loadLive()
-			if err != nil {
-				return err
+		take := func(r *Row) { // as q.On has it: one put away there is of its history
+			if x := r.On(q.On); q.View == ViewAll || x.State.Live() == (q.View != ViewHistory) {
+				rows = append(rows, &x)
 			}
-			rows = append(rows, live...)
+		}
+		for _, r := range live {
+			take(r)
 		}
 		if q.View == ViewHistory || q.View == ViewAll {
 			err := p.hist.ForEach(func(_, v []byte) error {
 				if r, err := s.decode(v); err == nil {
-					rows = append(rows, r)
+					take(r)
 				}
 				return nil
 			})
@@ -125,7 +131,8 @@ func (s *Store) List(user string, q Query) (Page, error) {
 			page.Items = append(page.Items, s.shown(*r))
 		}
 		page.Seq = p.m.Seq
-		page.Counts, err = p.counts()
+		t, err := p.counts()
+		page.Counts = t.On(q.On)
 		return err
 	})
 	return page, err
@@ -135,7 +142,7 @@ func (s *Store) List(user string, q Query) (Page, error) {
 type Sweep struct {
 	// Items are the rows changed after the cursor, in change order — each
 	// as it is now, whatever its state (what an app removes from the
-	// phone: read, dismissed, resolved, expired).
+	// phone: a quiet one read, dismissed there, resolved, expired).
 	Items []Row  `json:"items"`
 	Seq   uint64 `json:"seq"`            // the next call's ?since=
 	More  bool   `json:"more,omitempty"` // more changes follow: call again from seq
@@ -146,8 +153,14 @@ type Sweep struct {
 	Counts Counts `json:"counts"`
 }
 
-// Since is user's changes after the cursor since (0: from the start).
+// Since is SinceOn the web.
 func (s *Store) Since(user string, since uint64, limit int) (Sweep, error) {
+	return s.SinceOn(user, Web, since, limit)
+}
+
+// SinceOn is user's changes after the cursor since (0: from the start), as
+// surface on has the rows.
+func (s *Store) SinceOn(user string, on Surface, since uint64, limit int) (Sweep, error) {
 	if s == nil {
 		return Sweep{}, ErrOff
 	}
@@ -161,11 +174,11 @@ func (s *Store) Since(user string, since uint64, limit int) (Sweep, error) {
 		if p == nil {
 			return nil
 		}
-		var err error
-		if out.Counts, err = p.counts(); err != nil {
+		t, err := p.counts()
+		if err != nil {
 			return err
 		}
-		out.Seq = p.m.Seq
+		out.Counts, out.Seq = t.On(on), p.m.Seq
 		if since < p.m.Pruned {
 			out.Reset = true
 			rows, err := p.loadLive()
@@ -175,7 +188,7 @@ func (s *Store) Since(user string, since uint64, limit int) (Sweep, error) {
 			rows = slices.Clone(rows)
 			slices.SortFunc(rows, func(a, b *Row) int { return cmp.Compare(a.Seq, b.Seq) })
 			for _, r := range rows {
-				out.Items = append(out.Items, s.shown(*r))
+				out.Items = append(out.Items, s.shown(r.On(on)))
 			}
 			return nil
 		}
@@ -186,7 +199,7 @@ func (s *Store) Since(user string, since uint64, limit int) (Sweep, error) {
 				return nil
 			}
 			if r := p.get(string(id)); r != nil {
-				out.Items = append(out.Items, s.shown(*r))
+				out.Items = append(out.Items, s.shown(r.On(on)))
 			}
 		}
 		return nil
@@ -194,14 +207,14 @@ func (s *Store) Since(user string, since uint64, limit int) (Sweep, error) {
 	return out, err
 }
 
-// Counts are user's counts.
+// Counts are user's counts on the web.
 func (s *Store) Counts(user string) (Counts, error) {
-	c, _, err := s.CountsAt(user)
+	c, _, err := s.CountsOn(user, Web)
 	return c, err
 }
 
-// CountsAt is Counts and the person's change counter.
-func (s *Store) CountsAt(user string) (Counts, uint64, error) {
+// CountsOn is user's counts on surface on, and their change counter.
+func (s *Store) CountsOn(user string, on Surface) (Counts, uint64, error) {
 	if s == nil {
 		return Counts{}, 0, ErrOff
 	}
@@ -212,15 +225,15 @@ func (s *Store) CountsAt(user string) (Counts, uint64, error) {
 		if p == nil {
 			return nil
 		}
-		var err error
-		c, err = p.counts()
-		seq = p.m.Seq
+		t, err := p.counts()
+		c, seq = t.On(on), p.m.Seq
 		return err
 	})
 	return c, seq, err
 }
 
-// Get is one of user's rows.
+// Get is one of user's rows as it is stored: put away on one surface, it is
+// still unread (Row.On is a surface's view of it).
 func (s *Store) Get(user, id string) (Row, bool) {
 	if s == nil || !validID(id) {
 		return Row{}, false

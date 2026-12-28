@@ -26,7 +26,8 @@ type inboxRig struct {
 func newInboxRig(t *testing.T, mod func(*Options)) *inboxRig {
 	t.Helper()
 	hub := events.NewHub()
-	ib, err := inbox.Open(inbox.Options{Dir: t.TempDir(), Hub: hub})
+	var svc *Service
+	ib, err := inbox.Open(inbox.Options{Dir: t.TempDir(), Hub: hub, Phone: func(user string) bool { return svc.HasPhone(user) }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,6 +38,7 @@ func newInboxRig(t *testing.T, mod func(*Options)) *inboxRig {
 			mod(o)
 		}
 	})
+	svc = r.s
 	ib.SetMirror(r.s)
 	r.mux.HandleFunc("POST /notify/resolve", r.s.APIResolve)
 	r.mux.HandleFunc("GET /notifications", ib.APIList)
@@ -142,14 +144,21 @@ func TestNotifyNewFields(t *testing.T) {
 			t.Errorf("%v: %d %v", bad, code, out)
 		}
 	}
-	// a quiet row the tile asked for is kept and never pushed
+	// a quiet one is pushed passively: at the relay's lower priority, saying so
 	n := len(r.relay.pushes())
 	if code, out, _ := r.call(cal, "POST", "/notify", map[string]any{"user": "alice", "title": "fyi", "level": "quiet"}); code != 202 || out["level"] != "quiet" {
 		t.Fatalf("quiet: %d %v", code, out)
 	}
-	time.Sleep(30 * time.Millisecond)
-	if len(r.relay.pushes()) != n {
-		t.Fatal("a quiet row was pushed")
+	if got := r.relay.waitPushes(n + 1)[n]; got.Priority != 5 || got.Type == "background" || r.open(got).Level != "quiet" {
+		t.Fatalf("a quiet one: %+v %+v", got, r.open(got))
+	}
+	// …and not to who wants none on their phone
+	if err := r.ib.SetPrefs("alice", inbox.Prefs{PhoneQuiet: inbox.PhoneNone}); err != nil {
+		t.Fatal(err)
+	}
+	_, out, _ = r.call(cal, "POST", "/notify", map[string]any{"user": "alice", "title": "fyi", "level": "quiet"})
+	if got := r.rowTrail("alice", out["id"].(string)); got == nil || got.State != inbox.PushNone || got.Why != inbox.WhyQuiet {
+		t.Fatalf("phoneQuiet none: %+v", got)
 	}
 }
 
@@ -275,7 +284,8 @@ func TestResolveRoute(t *testing.T) {
 			t.Errorf("%s %v: %d %v, want %d", c.p.From(), c.body, code, out, c.want)
 		}
 	}
-	// alice's frontend marks her q2 read; another tile's resolve touches nothing
+	// alice's frontend says she saw q2: it is opened, and stands; another
+	// tile's resolve touches nothing
 	if code, _, _ := r.call(aliceFrame, "POST", "/notify/resolve", map[string]any{"ref": "q2", "state": "read"}); code != 200 {
 		t.Fatal(code)
 	}
@@ -283,7 +293,7 @@ func TestResolveRoute(t *testing.T) {
 	for _, row := range r.rows("alice", inbox.ViewInbox) {
 		switch row.Ref {
 		case "q2":
-			if row.State != inbox.Read || row.Via != inbox.ViaSource {
+			if row.State != inbox.Unread || row.Opened == 0 {
 				t.Fatalf("q2: %+v", row)
 			}
 		case "q1":
@@ -339,7 +349,7 @@ func TestAgentSessionRows(t *testing.T) {
 	if rows := r.rows("alice", inbox.ViewHistory); len(rows) != 1 || rows[0].Ref != "agent:s1:perm:p1" || rows[0].State != inbox.Resolved {
 		t.Fatalf("answered: %+v", rows)
 	}
-	// the turn ends while alice watches: born read
+	// the turn ends while alice watches: born read, and no push of it
 	watching = true
 	r.s.AgentEvent("alice", "s1", "apps/cal", ev(agent.EvTurnEnd, `{"stopReason":"end_turn"}`))
 	r.s.Flush()
@@ -349,21 +359,21 @@ func TestAgentSessionRows(t *testing.T) {
 			turn = row
 		}
 	}
-	if turn.State != inbox.Read || turn.Via != inbox.ViaWatch || turn.Needs || turn.Title != "Agent finished — cal" {
-		t.Fatalf("watched turn: %+v", turn)
+	if turn.State != inbox.Read || turn.Via != inbox.ViaWatch || turn.Needs || turn.Title != "Agent finished — cal" || turn.Level != inbox.Quiet ||
+		turn.Push == nil || turn.Push.Why != inbox.WhyWatched {
+		t.Fatalf("watched turn: %+v %+v", turn, turn.Push)
 	}
-	// the next one, unwatched, collapses into it unread
+	// the next one, unwatched and stopped on an error, takes it over and stands
 	watching = false
 	r.s.AgentEvent("alice", "s1", "apps/cal", ev(agent.EvTurnEnd, `{"stopReason":"error"}`))
 	r.s.Flush()
 	for _, row := range r.rows("alice", inbox.ViewInbox) {
-		if row.Kind == KindAgentTurn && (row.State != inbox.Unread || row.Count != 2 || row.ID != turn.ID) {
+		if row.Kind == KindAgentTurn && (row.State != inbox.Unread || row.Count != 2 || row.ID != turn.ID || row.Level != inbox.Normal) {
 			t.Fatalf("second turn: %+v", row)
 		}
 	}
-	// the push went as before for each (no row field changes its kind or link)
-	got := r.relay.waitPushes(4)
-	if p := r.open(got[3]); p.Kind != KindAgentTurn || p.Link != "agent/s1" || p.ID != turn.ID || p.Group == nil || p.Group.Key != "agent/s1" {
+	got := r.relay.waitPushes(3)
+	if p := r.open(got[2]); p.Kind != KindAgentTurn || p.Link != "agent/s1" || p.ID != turn.ID || p.Group == nil || p.Group.Key != "agent/s1" {
 		t.Fatalf("turn push: %+v", p)
 	}
 	// the session closes: the question goes with it
@@ -395,9 +405,9 @@ func TestJobNoticeRows(t *testing.T) {
 		t.Fatalf("needs row: %+v", row)
 	}
 	r.s.JobNotice(JobNote{User: "alice", Tile: "apps/cal", Job: "j1", JobName: "Nightly", Title: "Scheduled job finished — cal",
-		Body: "Nightly: all green", Link: "agent/s9", Collapse: "agent-job:j1:run:r1"})
+		Body: "Nightly: all green", Link: "agent/s9", Collapse: "agent-job:j1:run:r1", Finished: true})
 	rows := r.rows("alice", inbox.ViewInbox)
-	if len(rows) != 1 || rows[0].ID != row.ID || rows[0].Needs || rows[0].Count != 2 || rows[0].Title != "Scheduled job finished — cal" {
+	if len(rows) != 1 || rows[0].ID != row.ID || rows[0].Needs || rows[0].Count != 2 || rows[0].Title != "Scheduled job finished — cal" || row.Level != inbox.Important || rows[0].Level != inbox.Quiet {
 		t.Fatalf("end row: %+v", rows)
 	}
 	got := r.relay.waitPushes(2)
@@ -432,7 +442,7 @@ func TestFitRowKeepsTodaysCut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := fitRow(p, &rowRef{id: "n_0123456789abcdefghij", level: "important", group: &inbox.Group{Key: "c=1", Title: strings.Repeat("g", 120)}, badge: 7})
+	got, err := fitRow(p, &rowRef{id: "n_0123456789abcdefghij", level: "important", group: &inbox.Group{Key: "c=1", Title: strings.Repeat("g", 120)}, badge: 7}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -445,7 +455,7 @@ func TestFitRowKeepsTodaysCut(t *testing.T) {
 		t.Fatalf("the id was left out: %s", got)
 	}
 	// a short one keeps everything
-	short, _ := fitRow(Payload{V: 1, WS: "w", Kind: "tile", Title: "t"}, &rowRef{id: "n_x", level: "normal", group: &inbox.Group{Key: "k", Title: "T"}, badge: 2})
+	short, _ := fitRow(Payload{V: 1, WS: "w", Kind: "tile", Title: "t"}, &rowRef{id: "n_x", level: "normal", group: &inbox.Group{Key: "k", Title: "T"}, badge: 2}, nil)
 	if !strings.HasSuffix(string(short), `"id":"n_x","level":"normal","group":{"key":"k","title":"T"},"badge":2}`) {
 		t.Fatalf("short: %s", short)
 	}
@@ -454,7 +464,8 @@ func TestFitRowKeepsTodaysCut(t *testing.T) {
 // The feature word, and a deleted account's rows going with it.
 func TestFeatureAndForget(t *testing.T) {
 	r := newInboxRig(t, nil)
-	if _, out, _ := r.call(alice, "GET", "/devices/push", nil); !slices.Contains(toStrings(out["features"]), inbox.Feature) {
+	if _, out, _ := r.call(alice, "GET", "/devices/push", nil); !slices.Contains(toStrings(out["features"]), inbox.Feature) ||
+		!slices.Contains(toStrings(out["features"]), "inbox/2") {
 		t.Fatalf("features: %v", out["features"])
 	}
 	plain := newRig(t, nil)

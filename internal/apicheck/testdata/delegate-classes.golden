@@ -165,6 +165,7 @@ GET /net-sets	never
 GET /notifications	never
 GET /notifications/counts	never
 GET /notifications/prefs	never
+GET /notifications/{id}/picture	never
 GET /openapi.json	refused
 GET /orgs	admin-read	audit
 GET /orgs/{org}/policy	never
@@ -184,6 +185,7 @@ GET /prefs/{key}	refused
 GET /preview	read
 GET /push/config	never
 GET /push/devices	never
+GET /push/picture/{token}	never
 GET /push/prefs	never
 GET /push/status	never
 GET /resources	never

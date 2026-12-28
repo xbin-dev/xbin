@@ -454,7 +454,13 @@ GET    /tile-status?component=<p>  self or admin; a person's workspace agent
                                    comparison with other tiles' icons is
                                    GET /tile-icon/check's); always the
                                    primary's; absent when the tile has no
-                                   icon file (it shows the fallback)
+                                   icon file (it shows the fallback).
+                                   notifyHint: how the last notification the
+                                   tile sent could be better, a sentence or
+                                   two (D438, protocol/notifications.md
+                                   §Resolve); to admins and the tile's backend
+                                   and terminals, not its page; absent when
+                                   nothing was said since xbind started
 GET    /tile-build?tile=<p>        terminal level on the tile, or its own
                                    terminal and agent sessions (judged as
                                    reload now, below). the tile's hold

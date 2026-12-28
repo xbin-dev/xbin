@@ -265,6 +265,7 @@ func (b *Broker) restoreDeleted(id string, p auth.Principal) (map[string]any, er
 	b.usersEvent()
 	b.Hub.Publish(events.Event{Type: "reload", Component: rec.Tile})
 	b.publishDeleted("restored", rec)
+	b.toldDone(rec, toldAll...)
 	// the offer, each entry judged for p by POST /bindings' and POST
 	// /grants' own checks (tiledelete_offer.go): advice — those routes
 	// stay the gate when a client re-applies one

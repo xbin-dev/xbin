@@ -7,7 +7,7 @@ import (
 )
 
 // A row is born with its sender's trail when it is pushed, and with why it
-// isn't otherwise: the sender's own quiet (or the reason it gives for it),
+// isn't otherwise: a quiet one they watched, or whose sender gives a reason,
 // the person's quiet cap, the flood bound. A sender that gives none leaves
 // the row without one; a send that takes a row over replaces its trail.
 func TestRowBornWithItsTrail(t *testing.T) {
@@ -24,7 +24,7 @@ func TestRowBornWithItsTrail(t *testing.T) {
 		n    Note
 		why  string
 	}{
-		{"its own quiet", Note{User: "alice", Title: "q", Level: Quiet, Push: &gate, Tile: "apps/q"}, WhyQuiet},
+		{"a quiet one they watched", Note{User: "alice", Title: "q", Level: Quiet, Read: true, Push: &gate, Tile: "apps/q"}, WhyWatched},
 		{"quiet for a budget of its own", Note{User: "alice", Title: "q", Level: Quiet, QuietWhy: WhyBudget, Push: &gate, Tile: "apps/d"}, WhyBudget},
 		{"the flood bound", Note{User: "alice", Title: "f", Flood: "Stored as quiet: …", Push: &gate, Tile: "apps/f"}, WhyBudget},
 	} {
@@ -107,7 +107,7 @@ func TestTrailChangeMovesNothingElse(t *testing.T) {
 		t.Fatal("the clearing")
 	}
 	got := r.row("alice", a.ID).Push
-	if got.Cleared == nil || got.Cleared.Via != ViaWeb || got.Cleared.Words != "Taken back from your phone: read on the web." || got.State != PushPushed {
+	if got.Cleared == nil || got.Cleared.Via != ViaWeb || got.Cleared.Words != "Taken back from your phone: handled on the web." || got.State != PushPushed {
 		t.Fatalf("cleared: %+v", got)
 	}
 	// a later trail keeps the clearing
@@ -134,7 +134,7 @@ func drain(ch <-chan events.Event) {
 	}
 }
 
-// Leaving unread, a row is named to the phones by its trail where it has
+// Put away, a row is named to the other phones by its trail where it has
 // one — pushed or on its way — else by the guess from its level.
 func TestClearedFollowsTheTrail(t *testing.T) {
 	h := &heard{}
@@ -149,7 +149,7 @@ func TestClearedFollowsTheTrail(t *testing.T) {
 			want = append(want, res.ID)
 		}
 	}
-	if _, _, _, err := r.s.SetState("alice", Selector{All: true}, OpRead, ViaWeb); err != nil {
+	if _, _, _, err := r.s.SetState("alice", Selector{All: true}, OpDismiss, "device:ph-1"); err != nil {
 		t.Fatal(err)
 	}
 	got := h.take()

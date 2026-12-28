@@ -374,6 +374,9 @@ func TestTrailHoldsNoContent(t *testing.T) {
 	r.register(alice, "phone", "h-content1")
 	r.relay.answer(fakeAnswer{200, `{"ok":true}`}, fakeAnswer{400, `{"code":"apns_refused","reason":"BadTopic"}`})
 	for _, extra := range []map[string]any{{"collapseId": "a"}, {"collapseId": "b"}, {"collapseId": "c", "level": "quiet"}} {
+		if extra["level"] != nil { // (who wants no quiet ones on a phone)
+			_ = r.ib.SetPrefs("alice", inbox.Prefs{PhoneQuiet: inbox.PhoneNone})
+		}
 		extra["title"], extra["body"] = title, body
 		r.notifyAlice(extra)
 	}

@@ -36,7 +36,7 @@ func (b *Broker) apiWhoami(w http.ResponseWriter, r *http.Request) {
 		"native": nativeView(b.Users),
 	}
 	// what this xbind does beyond the first version, for a shell or the app
-	// to feature-detect: "inbox/1" while the notification inbox is up (D347),
+	// to feature-detect: "inbox/1" and "inbox/2" while the notification inbox is up,
 	// then the words it always lists (above)
 	var feats []string
 	if b.Features != nil {

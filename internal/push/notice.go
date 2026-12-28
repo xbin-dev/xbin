@@ -20,27 +20,14 @@ func (s *Service) Notice(user, kind, title, body, link, collapse string) {
 // (sender xbin, D347; the person's caps don't apply, as a mute didn't),
 // then its push. While push is off only the row is kept.
 func (s *Service) NoticeAbout(user, tile, kind, title, body, link, collapse string) {
-	if s == nil || user == "" {
-		return
-	}
-	if _, ok := s.account(user); !ok {
-		return
-	}
-	gate := s.gate(user, kind)
-	res, ref, _ := s.addRow(inbox.Note{User: user, Sender: inbox.SenderXbin, Tile: tile, Group: noticeGroup(link), Ref: collapse,
-		Kind: kind, Title: title, Body: body, Link: link, Level: xbindLevel(kind), Governance: true, SourceTitle: "xbin", Push: &gate})
-	n := note{user: user, kind: kind, title: title, body: body, link: link, row: ref}
-	if collapse != "" {
-		n.collapse = "xbin:" + collapse
-	}
-	s.noticePush(n, res, gate)
+	s.XbinNotice(XbinNote{User: user, Tile: tile, Kind: kind, Title: title, Body: body, Link: link, Collapse: collapse, Group: NoticeGroup(link)})
 }
 
 // noticePush is the push of one of xbind's own notices whose row is res
 // (born with its trail at gate): within the person's budget, when it is on
 // its way.
-func (s *Service) noticePush(n note, res inbox.Result, gate inbox.Push) {
-	t := rowTrail(res, gate, "", s.o.Now().Unix())
+func (s *Service) noticePush(n note, res inbox.Result, gate inbox.Push, held string) {
+	t := rowTrail(res, gate, held, s.o.Now().Unix())
 	n.trail = s.trailStart(n.user, res.ID, n.kind, inbox.SenderXbin, t, false, false)
 	if t.State != inbox.PushPending {
 		return // push off, no registration…: the trail says so
@@ -49,16 +36,16 @@ func (s *Service) noticePush(n note, res inbox.Result, gate inbox.Push) {
 }
 
 // XbinNote is one of xbind's own notices with the inbox's own fields: a
-// group, a level, and whether it waits on the person (D352: a deleted
-// tile's notices — its group xbin/deleted/<id>).
+// group, a level, and whether it waits on the person.
 type XbinNote struct {
 	User, Tile        string
 	Kind, Title, Body string
 	Link              string // workspace-relative
-	Collapse          string // a later note of the same collapse takes the row over
+	Collapse          string // a later note of the same collapse takes the row over; ResolveXbin names it
 	Group             *inbox.Group
-	Important         bool
+	Level             inbox.Level // "": normal
 	Needs             bool
+	Unpushed          bool // its row alone: a push of its kind went out a moment ago
 }
 
 // XbinNotice is n's row (sender xbin; governance: the person's caps don't
@@ -71,27 +58,34 @@ func (s *Service) XbinNotice(n XbinNote) {
 	if _, ok := s.account(n.User); !ok {
 		return
 	}
-	lvl := xbindLevel(n.Kind)
-	if n.Important {
-		lvl = inbox.Important
+	gate, held := s.gate(n.User, n.Kind), ""
+	if n.Unpushed {
+		held = inbox.WhyBudget
 	}
-	gate := s.gate(n.User, n.Kind)
 	res, ref, _ := s.addRow(inbox.Note{User: n.User, Sender: inbox.SenderXbin, Tile: n.Tile, Group: n.Group, Ref: n.Collapse,
-		Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link, Level: lvl, Needs: n.Needs, Governance: true, SourceTitle: "xbin", Push: &gate})
-	pn := note{user: n.User, kind: n.Kind, title: n.Title, body: n.Body, link: n.Link, row: ref}
+		Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link, Level: n.Level, Needs: n.Needs, QuietWhy: held,
+		Governance: true, SourceTitle: "xbin", Push: &gate})
+	pn := note{user: n.User, about: n.Tile, kind: n.Kind, title: n.Title, body: n.Body, link: n.Link, row: ref}
 	if n.Collapse != "" {
 		pn.collapse = "xbin:" + n.Collapse
 	}
-	s.noticePush(pn, res, gate)
+	s.noticePush(pn, res, gate, held)
 }
 
-// ResolveXbinGroup resolves the rows of xbind's own about tile in group
-// that still wait on user (a deleted tile's failed wipe, once it ended).
-func (s *Service) ResolveXbinGroup(user, tile, group string) {
-	if s == nil || s.o.Inbox == nil || user == "" {
+// ResolveXbin resolves xbind's notices about tile ("" an account's) with
+// this collapse: what they said is done — for user, or for everyone who was
+// told (""): who decided it isn't always who it waited on.
+func (s *Service) ResolveXbin(user, tile, collapse string) {
+	if s == nil || s.o.Inbox == nil || collapse == "" {
 		return
 	}
-	if _, err := s.o.Inbox.ResolveGroup(user, inbox.SenderXbin, tile, group, true); err != nil {
-		s.o.Log.Warn("inbox: resolving xbind's waiting rows", "user", user, "group", group, "err", err)
+	var err error
+	if user == "" {
+		_, err = s.o.Inbox.ResolveAll(inbox.SenderXbin, tile, []string{collapse}, inbox.Resolved)
+	} else {
+		_, err = s.o.Inbox.Resolve(user, inbox.SenderXbin, tile, []string{collapse}, inbox.Resolved)
+	}
+	if err != nil {
+		s.o.Log.Warn("inbox: resolving xbind's notices", "collapse", collapse, "err", err)
 	}
 }
