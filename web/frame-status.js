@@ -93,7 +93,7 @@ export function statusBar(f) {
 
 // A shell's tiles, where it has several: the chip and its list (an agent's are in its own head, agent-tiles.js) — there
 // for a shell on one tile too, unseen, for its Add tiles.
-const shellTiles = (f, cur) => html`<bx-session-tiles cwd=${f.src} .tiles=${cur.tiles || null} session=${cur.id || ''}
+const shellTiles = (f, cur) => html`<bx-session-tiles cwd=${f.src} .tiles=${cur.tiles || null} .session=${cur.id || ''}
   @bx-session-tiles=${(e) => restartShell(f, cur, e.detail)} @bx-session-tile-open=${(e) => tileWindow(f, e.detail.tile)}></bx-session-tiles>`;
 
 // The session's home (D255): "home: yours" — a link to what that means,

@@ -4,7 +4,7 @@
 // "fake" coding agent; xbind serves no trace routes here (until the capture
 // stream's merge) or the scripted agent's are unsupported: either way the
 // overlay reads the session's event log, said as "As xbind saw it over ACP".
-//   1. the Agent tab's right-click: Rename…, Diagnose context, End session;
+//   1. the Agent tab's right-click: Rename…, Diagnose context, Add tiles…, End session;
 //      Diagnose context draws the overlay's grey layout within 100 ms, hands
 //      the kit the session's log, xbind's DbgCtx, no ref; Esc closes it and
 //      the focus is back on the tab; the menu by keyboard (Shift+F10);
@@ -92,7 +92,7 @@ async function traceTile(browser) {
     // ---- 1. the Agent tab's menu, the overlay, Esc ----
     await page.locator(tab).first().click({ button: 'right' });
     const items = await until(menuItems, 'the tab\'s menu');
-    check(JSON.stringify(items) === JSON.stringify(['Rename…', 'Diagnose context', 'End session']), `the Agent tab's menu: Rename…, Diagnose context, End session (${items})`);
+    check(JSON.stringify(items) === JSON.stringify(['Rename…', 'Diagnose context', 'Add tiles…', 'End session']), `the Agent tab's menu: Rename…, Diagnose context, Add tiles…, End session (${items})`);
     const hint = await page.locator(`${FRAME} bx-menu .it`, { hasText: 'Diagnose context' }).first().innerText();
     check(/Ctrl\+Shift\+D|⌘⇧D/.test(hint), `it names its shortcut (${hint.replace(/\s+/g, ' ')})`);
     await settle(page);
