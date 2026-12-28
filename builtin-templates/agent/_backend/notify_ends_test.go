@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -736,5 +738,33 @@ func TestNotifyBoot(t *testing.T) {
 	time.Sleep(20 * time.Millisecond) // (its moment has no grace here: nothing more is on its way)
 	if n := fx.l.row("alice", fmt.Sprintf("needs:%d", waits)); n.sends != 1 {
 		t.Fatalf("told %d times", n.sends)
+	}
+}
+
+// What is said about one notification goes in the order it was asked for,
+// whatever is said about others: many times over, a second word that didn't
+// wait for the first would be ahead of it at least once.
+func TestInLine(t *testing.T) {
+	p := newNeedsPusher(nil)
+	for i := 0; i < 2000; i++ {
+		wait1, leave1 := p.inLine("a", "b")
+		wait1()
+		wait2, leave2 := p.inLine("b")
+		first := make(chan bool)
+		var over atomic.Bool
+		go func() { wait2(); first <- over.Load() }()
+		other, leave3 := p.inLine("c")
+		other() // (another's: at once)
+		leave3()
+		runtime.Gosched()
+		over.Store(true)
+		leave1()
+		if !<-first {
+			t.Fatalf("round %d: the second went before the first was over", i)
+		}
+		leave2()
+	}
+	if len(p.lines) != 0 {
+		t.Fatalf("%d lines kept", len(p.lines))
 	}
 }
