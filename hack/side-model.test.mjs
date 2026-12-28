@@ -2,7 +2,7 @@
 // workspace-template/shell/side-model.js, pure (`make js-test`).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sectionOfItem, itemsFor, itemId, folderSections, screenGroups, byName, matches, secState, withSec, views, pullOut, putBack, mobileTabIds, orderTabs, ownerLabel } from '../workspace-template/shell/side-model.js';
+import { groupSections, sectionOfItem, itemsFor, itemId, folderSections, screenGroups, byName, matches, secState, withSec, views, pullOut, putBack, mobileTabIds, orderTabs, ownerLabel } from '../workspace-template/shell/side-model.js';
 
 test('a folder shows in the sections it holds something of, an empty one where it was made', () => {
   const fs = [
@@ -19,6 +19,13 @@ test('a folder shows in the sections it holds something of, an empty one where i
   assert.deepEqual(['apps/a', '#orgscreen:o', '#mobile:m'].map(sectionOfItem), ['tiles', 'screens', 'mobile']);
   assert.equal(itemId('#screen:a:b'), 'a:b');
   assert.equal(itemId('apps/a'), 'apps/a');
+});
+test('a tab group shows where its screens are of, and so does a folder it is filed in (D434)', () => {
+  const web = { tabs: [{ kind: 'personal' }, { kind: 'org' }] }, both = { tabs: [{ kind: 'mobile' }, { kind: 'org' }] };
+  assert.deepEqual([groupSections(web), groupSections(both)], [['screens'], ['screens', 'mobile']]);
+  const fs = [{ id: 'a', items: ['#tabs:g'] }, { id: 'b', items: ['#tabs:h', 'apps/x'] }, { id: 'c', items: ['#tabs:gone'], for: 'screens' }];
+  const got = Object.fromEntries([...folderSections(fs, new Map([['#tabs:g', web], ['#tabs:h', both]]))].map(([k, v]) => [k, [...v].sort().join()]));
+  assert.deepEqual(got, { a: 'screens', b: 'mobile,screens,tiles', c: 'screens' }, 'one that isn\'t in the sidebar counts for nothing');
 });
 test('folders that name each other as parents end', () => {
   const m = folderSections([{ id: 'a', parent: 'b', items: [] }, { id: 'b', parent: 'a', items: ['#screen:s'] }]);

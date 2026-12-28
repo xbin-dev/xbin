@@ -5,6 +5,7 @@
 import { addScreen, screenItems } from './shell-tabs.js';
 import { views, pullOut, putBack } from './side-model.js';
 import { newMobile, mobileCopy, mobileMenu } from './shell-mobile.js';
+import { groupItems } from './shell-tabgroups.js';
 
 function show(s, items, title, e, anchor) {
   s._menu = { items, x: e?.clientX ?? anchor?.left ?? 0, y: e?.clientY ?? anchor?.bottom ?? 0, anchor: anchor ?? null, sheet: s._mobile, title };
@@ -55,5 +56,6 @@ export function folderMenu(s, e, f, ctx, sec, anchor) {
 /** screenMenu(s, e, screen, {mobile, folderId, item, anchor}): a screen row's ⋯, the same as its tab's. */
 export function screenMenu(s, e, sc, { mobile, folderId, item, anchor }) {
   const folder = folderId ? () => s._fileInto('', item, s._folderCtx('top')) : null;
-  show(s, mobile ? mobileMenu(s, sc, { folder }) : screenItems(s, sc.org ? 'org' : 'personal', sc, { folder }), sc.name, e, anchor);
+  const at = anchor ? { anchor } : { x: e?.clientX ?? 0, y: e?.clientY ?? 0 }, group = groupItems(s, sc.id);
+  show(s, mobile ? mobileMenu(s, sc, { folder, group, at }) : screenItems(s, sc.org ? 'org' : 'personal', sc, { folder, at }), sc.name, e, anchor);
 }

@@ -1825,7 +1825,13 @@ roots.
 The sidebar is `bx-side.js` (D405): the sections Tiles, Screens, Mobile
 screens and System, the filter and the organisations button. What each
 section lists is `side-model.js` (pure: `hack/side-model.test.mjs`), its
-menus are `side-menus.js`, and the pass `sidebar` drives it. It is coupled to more of the shell's state than props
+menus are `side-menus.js`, and the pass `sidebar` drives it. Tab groups (D434)
+are `tab-groups.js` (pure: `hack/tab-groups.test.mjs`, which holds every place a
+drag can end against the order the drop makes), `tab-drag.js` (the preview, drawn
+on the strip's elements without a render) and `shell-tabgroups.js` (what is done
+with them, in the strip and the sidebar); the pass is `tabGroups`. A drop in a
+synthetic drag needs two moves to its place: the first is a `dragenter`. The
+sidebar is coupled to more of the shell's state than props
 and events would carry cleanly, so it renders from one `state` view the
 shell builds in `_sideState()` and acts through one `actions` object
 from `_sideActions()` — every mutation (filing, folders, drafts,

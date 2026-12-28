@@ -252,6 +252,15 @@ in `hack/mobile-screens.test.mjs` (`web/mobile-screens.js`
   `mobile`), each section's fold, A–Z, height and whether it is a pane of its
   own in `side.sec`, and the mobile screens open as tabs in `side.mobileTabs`,
   a list of ids. (Before D405 the mobile group's fold was `side.mobileFolded`.)
+- The person's **tab groups** (D434) are `side.tabGroups`:
+  `[{id, name, icon?, tabs, open?, listed?, shut?, last?}]`. `tabs` are screen
+  ids of any kind in the group's order, closed ones too; an id is in one group
+  at most, and one nothing answers to is skipped. `open`: unfolded in the tabs;
+  `listed`: in the sidebar, in the folder holding the item `#tabs:<id>` or else
+  in the list; `shut`: folded there; `last`: the screen of it shown last.
+  `tabOrder` keeps a group's ids side by side, so a client that knows no groups
+  shows the same tabs in the same order; an order it saved leaves the group
+  where its first tab stands.
 
 ### Screens a plan writes (D362, D363)
 

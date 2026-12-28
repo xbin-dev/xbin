@@ -6,9 +6,10 @@
 // A tree is the person's own folders, then one group per owner: mine, each
 // organisation, the workspace. The three sections share one list of folders
 // (the layout's side.folders), whose items are tile paths, `#screen:<id>`,
-// `#orgscreen:<id>` and `#mobile:<id>`: a folder shows in every section it
-// holds something of, with that section's items alone. An empty one shows
-// where it was made (`for`, a field older shells keep and ignore).
+// `#orgscreen:<id>`, `#mobile:<id>` and `#tabs:<id>`, a tab group (D434): a
+// folder shows in every section it holds something of, with that section's
+// items alone; so does a tab group. An empty folder shows where it was made
+// (`for`, a field older shells keep and ignore).
 
 export const SECTIONS = ['tiles', 'screens', 'mobile'];
 const PREFIX = { '#screen:': 'screens', '#orgscreen:': 'screens', '#mobile:': 'mobile' };
@@ -23,11 +24,15 @@ export const itemId = (it) => (/^#[a-z]+:/.test(it) ? it.slice(it.indexOf(':') +
 /** itemsFor(folder, section) → its items of that section, in their order. */
 export const itemsFor = (f, sec) => (f.items ?? []).filter((it) => sectionOfItem(it) === sec);
 
+/** groupSections(group) → the sections a tab group's screens are of: the web ones', the mobile ones'. */
+export const groupSections = (g) => ['screens', 'mobile'].filter((k) => g.tabs.some((t) => (t.kind === 'mobile') === (k === 'mobile')));
+
 /**
- * folderSections(folders) → Map(folder id → Set of sections it shows in): of
- * its own items and of the folders under it; an empty one's `for`, else tiles.
+ * folderSections(folders, groups) → Map(folder id → Set of sections it shows in): of
+ * its own items, a tab group's (groups: those in the sidebar, by the item naming each)
+ * and of the folders under it; an empty one's `for`, else tiles.
  */
-export function folderSections(folders) {
+export function folderSections(folders, groups = new Map()) {
   const kids = new Map();
   for (const f of folders ?? []) kids.set(f.parent ?? null, [...(kids.get(f.parent ?? null) ?? []), f]);
   const out = new Map();
@@ -35,7 +40,7 @@ export function folderSections(folders) {
     if (out.has(f.id)) return out.get(f.id);
     const s = new Set();
     out.set(f.id, s);
-    for (const it of f.items ?? []) { const k = sectionOfItem(it); if (k) s.add(k); }
+    for (const it of f.items ?? []) for (const k of groups.has(it) ? groupSections(groups.get(it)) : [sectionOfItem(it)]) if (k) s.add(k);
     if (depth < 32) for (const c of kids.get(f.id) ?? []) for (const k of walk(c, depth + 1)) s.add(k);
     if (!s.size) s.add(SECTIONS.includes(f.for) ? f.for : 'tiles');
     return s;

@@ -12,6 +12,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-28
 
+- **Tab groups** (D434). In the workspace's tabs, drag a tab onto another to group
+  them under a name; between two, the tabs move apart to show the order before you
+  let go. A group is one tab with its own glyph that unfolds to its tabs, holds
+  web, mobile and organisations' screens, and can be dragged into the sidebar,
+  into a folder too, where it opens again as a whole. **Icon…** in the menu of a
+  tab or a group picks an emoji for it. In a workspace of yours: `bx builtin update
+  scaffold:shell`. The layout pref gains `side.tabGroups`; an older shell keeps it
+  and shows the tabs one by one ([elements.md](elements.md#tab-groups-shell-chrome-d434),
+  [workspace.md](protocol/workspace.md)). A new icon, `tabs`.
 - **Highlighted words in the app** (D433). `text`, `markdown` and `message` take
   `highlights`: words, or in plain text a stretch, marked as with a highlighter,
   yellow or in a tone. Words are found as they are read, across bold, links and

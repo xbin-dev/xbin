@@ -42,6 +42,7 @@ const GLYPHS = {
   split: p(`${FRAME}M7.75 2.75v10.5`),
   columns: p(`${FRAME}M6.25 2.75v10.5M9.25 2.75v10.5`),
   tiling: p(`${FRAME}M7.75 2.75v10.5M7.75 7.75h5.5`),
+  tabs: p('M2.75 6.75h10.5v6.5h-10.5zM4 4.75h8M5.5 2.75h5'), // a tab group: tabs one behind the other (D434)
   plus: p('M7.75 2.75v10.5M2.75 7.75h10.5'),
   minus: p('M2.75 7.75h10.5'),
   check: p('M2.75 8.25l3.5 3.5 7-7'),

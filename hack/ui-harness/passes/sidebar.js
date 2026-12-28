@@ -206,7 +206,7 @@ widget(html\`<text style="title">${w}</text>\`);\n`;
   await reload();
   await waitFor(page, (t) => t.mobileOpen === 'sbm', null, { label: 'a reload shows it again' });
   check(await tab('sbm').count() === 1 && await tab('sbn').count() === 1, 'a reload keeps the tabs');
-  await tab('sbn').dragTo(tab('sba'));
+  await tab('sbn').dragTo(tab('sba'), { targetPosition: { x: 3, y: 12 } }); // beside it (onto it: a group, the pass tabGroups)
   await settle(page);
   check((await page.locator('.tabs .tab').evaluateAll((x) => x.map((e) => e.dataset.mobile || e.dataset.screen).filter(Boolean)))[0] === 'sbn', 'tabs of both kinds share one order');
   await tab('sbn').locator('.x').click();

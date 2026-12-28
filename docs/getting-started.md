@@ -135,7 +135,8 @@ roomier); a tile follows too once its page opts in with
 it — a card in the way is pushed aside (a dashed outline shows where it will
 land; back off and it stays put; cover a neighbour squarely and it steps into
 the space you left instead, swapping the two); organise work into named **screens** (the tabs at the top — add with `+`,
-double-click to rename, *Emoji…* in a tab's menu to mark one);
+double-click to rename, *Icon…* in a tab's menu to mark one, a tab dropped on
+another to group them);
 **maximize** a window over the whole canvas (its square, or a double click on
 its title bar: the screen's other windows become tabs there) and **minimize**
 a floating one to the canvas's foot — both for this browser tab only; your whole layout is **saved per user** (server-side, so

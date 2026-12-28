@@ -1926,6 +1926,34 @@ put anything on goes with its tab.) The keyboard: one Tab stop a section,
 the arrow keys walk its rows, right and left unfold and fold, Enter opens,
 Shift + F10 is the menu.
 
+## Tab groups (shell chrome, D434)
+
+Several tabs as one, under a name. **Drag a tab onto another**, its middle
+three quarters: that one lights up, and letting go asks for the group's name
+(empty: a free one, `Group 1`). Over the outer eighths, or between two tabs, a
+drag **reorders**: the tabs move apart to the order the drop makes, before it is
+made. Both are in a tab's menu too, under *Tab group*.
+
+A group is one tab with a glyph of its own, a stack. A click unfolds it to its
+tabs, one line under them all, and shows the one of them shown last; another
+folds it, and while the screen shown is in it the folded tab names that one. A
+tab dropped on it, or on one of its tabs, joins; dragged past its ends, it
+leaves. The group's own tab moves the whole of it. Its menu goes to any of its
+screens and has Rename…, Icon…, Add to the sidebar, Ungroup (the tabs stay)
+and Close (the screens stay, D405; the group comes back with them). A group
+holds web, mobile and organisations' screens alike, and is the person's own: an
+organisation's screen is in a group for whoever put it there.
+
+**In the sidebar.** Drag the group's tab there, or pick Add to the sidebar: it
+is a bracket around its screens in Screens (its mobile ones in Mobile), which
+are then listed there and not under Mine. It goes into a folder like any row. A
+screen dropped on it joins, one dragged out leaves, in the tabs as well. Its
+button opens whatever of it is closed. A screen or a group dragged from the
+sidebar into the tabs opens where it is let go.
+
+**Icons.** *Icon…* in the menu of a tab, a group or a mobile screen picks an
+emoji, shown before the name in the tabs and the sidebar.
+
 ## The mobile screen editor (shell chrome, D348)
 
 The xbin app's screens are **mobile screens**, built on the web
@@ -1943,8 +1971,8 @@ data and the writer's rules). Their editor is one element,
   editor shows adds its card. A web screen's Layout menu (its tab's menu,
   the canvas menu) has **Mobile copy**: a new mobile screen with that
   screen's tiles in reading order — kinds never convert, the web screen
-  stays as it is. A screen's tab menu has **Emoji…** for web screens too:
-  the emoji shows before its name in the tabs and the sidebar. The mobile
+  stays as it is. A screen's tab menu has **Icon…** for web screens too
+  (§Tab groups). The mobile
   screen in front is in the page's URL as `?mobile=<id>`, a history entry
   of its own, so Back walks the tabs. A shell on an xbind without the editor
   lists the screens and says so when one is opened.

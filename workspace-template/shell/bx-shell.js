@@ -79,6 +79,9 @@ import { alertsTpl, loadDismissals } from './shell-alerts.js'; // banners, dismi
 import { followSettings, settingsChip, settingsLayer, shareToOrg, settingsTestApi } from './shell-settings.js'; // the settings window (xbind's) and the shell's sections in it (D341)
 import { tabStrip, revealActiveTab, addScreen, closeScreen, deleteScreen, hideOrgTab, screenMode, setScreenMode, layoutItems, orgMeta } from './shell-tabs.js'; // the screen tabs, in the top bar (D187)
 import { writeRich } from '/vendor/copy-rich.js'; // a tile's selection copied with its HTML (D199)
+import { sideGroups, groupActions, listGroup } from './shell-tabgroups.js'; // tab groups in the sidebar (D434)
+import { startDrag } from './tab-drag.js';
+import { GROUP } from './tab-groups.js';
 import { layoutFields, splitScreens, joinScreens } from './modes.js'; // a screen's mode and arrange travel with its copies (D193); the app's screens kept aside (D348)
 import { tiledToggle, tiledMenu, tiledTestApi } from './shell-tiled.js'; // the Tiled mode's tree, from the shell's ends (D193)
 import { docRows, placeNew, placeAfter, setCols, rowOf, step, setHeight } from './doc-layout.js';
@@ -1144,12 +1147,14 @@ export class BxShell extends LitElement {
   // max within a context.
   _fileInto(folderId, path, ctx = this._folderCtx('top')) {
     if (!ctx.canEdit) return;
+    this._fileGroup(path);
     ctx.mutate((fs) => fs.map((f) => {
       const items = f.items.filter((p) => p !== path);
       if (f.id === folderId) items.push(path);
       return { ...f, items };
     }));
   }
+  _fileGroup(item) { if (item.startsWith(GROUP)) listGroup(this, item.slice(GROUP.length)); } // a tab group filed is in the sidebar
   _dropOnFolder(e, f, ctx) {
     e.preventDefault(); e.stopPropagation();
     const note = (message) => this._pushToast('sidebar', { level: 'info', message });
@@ -1160,7 +1165,9 @@ export class BxShell extends LitElement {
       this._nestFolder(fid, f.id, ctx);
       return;
     }
-    const sid = e.dataTransfer.getData('application/bx-screen');
+    const gid = e.dataTransfer.getData('application/bx-tabgroup');
+    if (gid && !ctx.shared) { this._fileInto(f.id, GROUP + gid, ctx); return; }
+    const sid = gid || e.dataTransfer.getData('application/bx-screen');
     if (sid) { // a tab or a screen's row (an org's files as a reference)
       if (ctx.shared) { note('screens go in your own folders only'); return; }
       const has = (t) => e.dataTransfer.types.includes(t);
@@ -1408,6 +1415,7 @@ export class BxShell extends LitElement {
       prompts: this._prompts, metaOf: (p) => this._canvas?.frameFor(p)?.tileMeta ?? null, // D195 flags; D194 a page's title
       buildOf: (p) => buildPhaseOf(this._canvas?.frameFor(p), this._components.find((c) => c.path === p)), // D196
       mobile: mobileSide(this), // the app's mobile screens (D348)
+      groups: sideGroups(this), // D434
     };
   }
   _sideActions() {
@@ -1416,7 +1424,7 @@ export class BxShell extends LitElement {
       enterFolderEdit: (s) => this._enterFolderEdit(s), dropFolderDraft: (k) => this._dropFolderDraft(k),
       discardFolderDraft: (k) => this._discardFolderDraft(k), saveFolderDraft: (k) => this._saveFolderDraft(k),
       addFolder: (ctx) => this._addFolder(ctx), toggleFolder: (f, ctx, open) => this._toggleFolder(f, ctx, open),
-      fileInto: (id, p, ctx) => this._fileInto(id, p, ctx), moveInto: (id, p, before, ctx) => this._moveInto(id, p, before, ctx),
+      fileInto: (id, p, ctx) => this._fileInto(id, p, ctx), moveInto: (id, p, before, ctx) => { this._fileGroup(p); this._moveInto(id, p, before, ctx); },
       unnestFolder: (id, ctx) => this._unnestFolder(id, ctx), dropOnFolder: (e, f, ctx) => this._dropOnFolder(e, f, ctx),
       toggle: (p) => mobileToggle(this, p) || pickInSide(this, p) || this._toggle(p), tileMenu: (e, p, anchor) => this._openTileMenu(e, p, anchor),
       openOrgScreen: (id) => this._openOrgScreen(id), openScreen: (id) => this._openScreen(id),
@@ -1424,6 +1432,7 @@ export class BxShell extends LitElement {
       folderMenu: (e, f, ctx, sec, anchor) => folderMenu(this, e, f, ctx, sec, anchor), screenMenu: (e, sc, o) => screenMenu(this, e, sc, o),
       openOrganisations: () => { if (!this._isOpen('tiles/organisations')) this._toggle('tiles/organisations'); },
       openMobile: (id) => openMobile(this, id), // D348
+      ...groupActions(this), dragStart: (d) => startDrag(this, { ...d, side: true }), // D434: a screen or a group dragged to the strip
     };
   }
 

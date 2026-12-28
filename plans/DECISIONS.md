@@ -8648,3 +8648,17 @@ here: cut from the old end, never reword.
   - A tap needs an `id` and a listener, and only then are the words underlined: what looks like a button is one.
   Rejected: `==words==` in the markdown source (it changes what `a == b` means in every document there is), colours beyond the tones, finding the words
   in the app (a second matcher to keep equal to the first).
+- **D434 Tab groups: one tab that unfolds in place; where a drop goes is what is shown (2026-12-28).** The owner: "allow putting a tab on top of another
+  tab to group them (middle 75%), when dragging tabs in-between show re-order preview; When a tab group is created prompt for a tab group name, show the
+  groupped tab with a different icon; Allow tab groups to be added to sidebar too".
+  - The groups are the person's, `side.tabGroups`: `side` is the one key every shell keeps whole, and `tabOrder` keeps a group's tabs side by side, so an
+    older shell shows the same strip without them. A group's own order is its list, and it stands where its first tab does.
+  - What the pointer is on is judged by the tabs as they stand at rest, not as the preview moved them: a preview that moved its own targets would flicker.
+    The strip accepts on `dragenter` too, since the preview brings another tab under the pointer and a quick drop was refused there.
+  - A tab over its own group's tabs, and a group over anything, only changes the order: halves in place of edges. No groups in groups.
+  - The far edge of a group's last tab is inside it, the near edge of the next one outside: both can be reached without a dead spot.
+  - Closing a tab keeps its place in the group, as closing a screen keeps the screen (D405). A group goes with its last tab, or by Ungroup.
+  - In the sidebar only when put there. It lists its screens in place of Mine, by section as a folder does; its name folds it, as every bracket's does,
+    and a button opens it. A folder's own item for a screen stands beside that: both were asked for.
+  Rejected: a second row of tabs for the group in front (a row of height for all), folding a group when another tab is picked (the tabs would move under the
+  pointer), a count on it (the owner took those out as noise), tab groups for an organisation (its screens are shared, how one keeps them isn't).

@@ -292,6 +292,13 @@ in `hack/mobile-screens.test.mjs`:
   `side-menus.js` are siblings (rule 4). A current shell on an older xbind has
   the sidebar and the tabs; the docked window comes with xbind's editor, which
   also gives an older shell's editor its Terminal and Source (no tile menu)
+- **Tab groups (D434)** are `side.tabGroups`, inside `side`, and a folder's item
+  `#tabs:<id>`: an older shell and the app keep both, show the tabs one by one in
+  the same order, and nothing for the item, which names no component. New files
+  `shell/tab-groups.js`, `tab-drag.js`, `shell-tabgroups.js` and
+  `shell-icon-pick.js` are siblings (rule 4). A current shell on an older xbind
+  draws a group with the folder's glyph, and asks for an icon in a text field
+  where there is no `/vendor/bx-emoji.js`.
 - **A current shell on an older xbind** (a downgrade) finds no
   `/vendor/bx-mobile-screen.js`: the group still lists the mobile screens
   (they are in the layout), and opening one says the editor needs a newer

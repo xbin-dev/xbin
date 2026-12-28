@@ -109,6 +109,13 @@ export const sideCss = [scrollCss, baseCss, css`
     @media (hover: hover) { .br:hover { --line: var(--bx-accent, #8C9BFF); } }
     .br:has(:focus-visible), .br:has(> .dropping) { --line: var(--bx-accent, #8C9BFF); }
     .group.dropping { color: var(--bx-selection-text, #E9EAF0); background-color: var(--bx-selection, #262C5C); }
+    /* a tab group (D434): its glyph before its name; the list lights up under one dragged to it */
+    .tabgroup { gap: 5px; }
+    .sec.taking > .secb { box-shadow: inset 0 0 0 2px var(--bx-accent, #8C9BFF); }
+    .group .more.all { right: 19px; }
+    .group:has(.all):hover, .group:has(.all):focus-within { padding-right: 44px; }
+    :host(.drawer) .group:has(.all) { padding-right: 68px; }
+    :host(.drawer) .group .more.all { right: 31px; }
     /* its one button comes out at the line's end, which makes room */
     .group .more { position: absolute; right: -5px; top: 50%; translate: 0 -50%; }
     .group:has(.more):hover, .group:has(.more):focus-within { padding-right: 20px; }

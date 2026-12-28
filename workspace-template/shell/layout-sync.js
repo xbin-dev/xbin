@@ -27,7 +27,7 @@ export const foreignWrite = (e, key, writer) =>
 export function editing(s, doc = globalThis.document) {
   return !s._layoutLoaded || !!s._saveTimer || !!doc?.querySelector?.('[data-drag-shield]') || !!s._canvas?._drag || !!s._canvas?._bedit
     || Object.keys(s._orgDrafts ?? {}).length > 0 || Object.keys(s._folderDrafts ?? {}).length > 0
-    || !!(s._create || s._folderEdit || s._conflict || s._menu || s._dialogs?.length);
+    || !!(s._create || s._folderEdit || s._iconEdit || s._groupEdit || s._tabDrag || s._conflict || s._menu || s._dialogs?.length);
 }
 
 // follow(s, e, key): reload s's layout for the event e now, or once the edit ends.

@@ -120,7 +120,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
 
     /* ---- screen tabs: text tabs, the active one underlined in the accent ---- */
     .tabs {
-      display: flex; align-items: stretch; flex: none; box-sizing: border-box;
+      position: relative; display: flex; align-items: stretch; flex: none; box-sizing: border-box;
       height: 32px; padding: 0 4px; overflow-x: auto; overflow-y: hidden;
       background: var(--bx-pane-bar-to, #26272F);
       border-bottom: 1px solid var(--bx-pane-edge, #41434E);
@@ -150,6 +150,20 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     }
     .tab .ro, .tab .mode { display: inline-flex; color: var(--bx-muted, #A3A6B6); }
     .tab .emo { display: inline-flex; line-height: 1; } /* the screen's own emoji (D348) */
+    /* a tab group (D434): its own tab, and while it is unfolded one line under it and its tabs, the shown one's in the accent */
+    .tab.group { color: var(--bx-text, #E9EAF0); }
+    .tab.group .mode { color: inherit; }
+    .tab.group .gn { font-weight: 600; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; }
+    .tab.group .gs { max-width: 20ch; overflow: hidden; text-overflow: ellipsis; color: var(--bx-muted, #A3A6B6); }
+    .tab.group.open, .tab[data-in]:not(.on, [data-into="out"]), .tab[data-into="in"]:not(.on), .tabghost[data-into="in"] { box-shadow: inset 0 -2px 0 var(--bx-border-strong, #666A7E); }
+    /* dragging (tab-drag.js): the tabs move apart to the order a drop makes; the one it would be grouped with lights up */
+    .tabs[data-dragging] .tab { transition: translate var(--bx-dur-ui, 120ms) var(--bx-ease-out, cubic-bezier(0.16, 1, 0.3, 1)); }
+    .tabs[data-dragging] .tab:not([data-onto]) { background: none; }
+    .tab[data-dragged] { opacity: 0.55; }
+    .tab[data-dragged]::before, .tabghost::before { content: ''; position: absolute; inset: 3px 1px; pointer-events: none; border: 1px dashed var(--bx-accent, #8C9BFF); border-radius: var(--bx-radius, 2px); }
+    .tab[data-onto] { color: var(--bx-selection-text, #E9EAF0); background: var(--bx-selection, #262C5C); outline: 2px solid var(--bx-accent, #8C9BFF); outline-offset: -2px; }
+    .tabghost { position: absolute; top: 0; bottom: 0; width: 120px; box-sizing: border-box; display: flex; align-items: center; padding: 0 12px; overflow: hidden; white-space: nowrap; opacity: 0.55; pointer-events: none;
+      color: var(--bx-text, #E9EAF0); font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
     /* the strip in the top bar (D187, wider than 820px): the bar's middle,
        scrolled sideways (the wheel too) when the tabs don't fit; the chips
        keep their room */

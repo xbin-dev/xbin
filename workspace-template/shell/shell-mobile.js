@@ -41,6 +41,8 @@ import { mobileTabIds } from './side-model.js';
 import { openTileItems, tileMenuItems } from './menus.js';
 import { agentTileItems } from './shell-agent.js';
 import { buildPhaseOf } from './shell-kit.js';
+import { askIcon } from './shell-icon-pick.js';
+import { forget } from './shell-tabgroups.js';
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 const MODS = ['/vendor/mobile-screens.js', '/vendor/mobile-store.js', '/vendor/bx-mobile-screen.js'];
@@ -76,8 +78,8 @@ export function closeMobileTab(s, id) {
   setTabs(s, mobileTabIds(s._side, allMobile(s)).filter((x) => x !== id));
   if (s._mobileOpen === id) closeMobile(s);
 }
-/** mobileMenu(s, sc, {folder}) → the items of a mobile screen's tab and sidebar row. */
-export function mobileMenu(s, sc, { folder = null } = {}) {
+/** mobileMenu(s, sc, {folder, group, at}) → the items of a mobile screen's tab and sidebar row (group: its lines about tab groups; at: where the menu opened). */
+export function mobileMenu(s, sc, { folder = null, group = [], at = {} } = {}) {
   const may = !sc.org || !!(s._isAdmin || s._adminOrgs?.has(sc.org)), hint = may ? '' : 'org admins';
   const open = mobileTabIds(s._side, allMobile(s)).includes(sc.id);
   const run = async (fn) => {
@@ -86,12 +88,12 @@ export function mobileMenu(s, sc, { folder = null } = {}) {
     const v = sc.org ? org(s, m, sc.id) : own(s, m, sc.id), r = await fn(v.ops);
     if (r && r.ok === false) say(s, 'error', r.message || 'Not saved.');
   };
-  const ask = (what, now, key) => { const v = prompt(what, now); if (v != null && (v.trim() || key === 'icon') && v.trim() !== now) run((ops) => ops.meta({ [key]: v.trim() })); };
+  const rename = () => { const now = sc.name ?? '', v = prompt('Mobile screen name:', now)?.trim(); if (v && v !== now) run((ops) => ops.meta({ name: v })); };
   return [
     ...(s._mobileOpen === sc.id ? [] : [{ icon: 'device', label: 'Open', action: () => openMobile(s, sc.id) }]),
-    { icon: 'pencil', label: 'Rename…', disabled: !may, hint, action: () => ask('Mobile screen name:', sc.name ?? '', 'name') },
-    { icon: 'tag', label: 'Emoji…', disabled: !may, hint: hint || screenIcon(sc), action: () => ask('One emoji, or nothing:', screenIcon(sc), 'icon') },
-    { kind: 'sep' },
+    { icon: 'pencil', label: 'Rename…', disabled: !may, hint, action: rename },
+    { icon: 'tag', label: 'Icon…', disabled: !may, hint: hint || screenIcon(sc), action: () => askIcon(s, { value: screenIcon(sc), title: sc.name, at }, (icon) => run((ops) => ops.meta({ icon }))) },
+    { kind: 'sep' }, ...group,
     ...(folder ? [{ icon: 'folder', label: 'Take out of its folder', action: folder }] : []),
     ...(open ? [{ icon: 'xmark', label: 'Close', title: 'closes the tab; the screen stays in the sidebar', action: () => closeMobileTab(s, sc.id) }] : []),
     { icon: 'trash', label: sc.org ? `Delete for everyone in ${sc.org}…` : 'Delete…', danger: true, disabled: !may, hint,
@@ -249,6 +251,7 @@ function own(s, m, id) {
       remove: async () => {
         s._mobileScreens = (s._mobileScreens ?? []).filter((x) => x.id !== id);
         s._side = m.lib.dropMobile({ screens: [], side: s._side }, id).side ?? s._side; // its #mobile: items in the person's folders go with it
+        forget(s, id);
         closeMobile(s); s._save();
         return { ok: true };
       },
