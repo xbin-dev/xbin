@@ -2,17 +2,17 @@ package push
 
 // turntold.go — the one fact the door's notify_user and xbind's automatic
 // turn end share (D347, "each thing once"): a notification the session sent
-// in this turn reached its person at normal or important — stored at that
-// level (pushed, push being on) or, without an inbox, pushed at it. The
-// door's POST /notify marks it (api.go notify); the session's next turn end
-// takes it (AgentEvent), and an ordinary end (end_turn) then raises no
-// "Agent finished" row: the agent's own opens the same session. A turn that
-// ends in an error or another stop reason is still said ("Agent stopped" is
-// news the agent's notification didn't carry). A call refused, sent quiet on
-// purpose, or lowered to quiet by a budget, the flood bound or the person's
-// cap marks nothing, so the automatic row goes out as before. A scheduled
-// job's runs never reach AgentEvent (their own rule, D346); a mark of a
-// session is forgotten when it closes.
+// in this turn reached its person as it was meant. The door's POST /notify
+// marks it (api.go notify); the session's next turn end takes it
+// (AgentEvent), and an ordinary end (end_turn) then raises no "Agent
+// finished" row: the agent's own opens the same session — a quiet one too,
+// which is what a result it finished is told at (D438). A turn that ends in
+// an error or another stop reason is still said ("Agent stopped" is news the
+// agent's notification didn't carry). A call refused, or kept from them — by
+// a budget, the flood bound, the person's cap for the tile — marks nothing,
+// so the automatic row goes out. A scheduled job's runs never reach
+// AgentEvent (their own rule, D346); a mark of a session is forgotten when
+// it closes.
 
 import (
 	"sync"
@@ -45,13 +45,15 @@ func (t *turnTold) take(session string) bool {
 	return ok
 }
 
-// reachedAt reports whether a POST /notify that Add answered res (asked:
-// the level the sender asked) reached its person at normal or important:
-// its row stored at that level and pushable — or, without an inbox, pushed
-// at the level asked.
-func (s *Service) reachedAt(res inbox.Result, asked inbox.Level) bool {
-	if s.o.Inbox == nil {
+// reached reports whether a POST /notify that Add answered res (asked: the
+// level the sender asked) reached its person as it was asked: its row stored
+// and nothing kept it from them — or, without an inbox, pushed.
+func (s *Service) reached(res inbox.Result, asked inbox.Level) bool {
+	switch {
+	case s.o.Inbox == nil:
 		return res.Push && asked != inbox.Quiet
+	case !res.Stored || res.Level == inbox.Quiet && asked != inbox.Quiet:
+		return false
 	}
-	return res.Stored && res.Push && res.Level != inbox.Quiet
+	return res.Trail == nil || res.Trail.Why != inbox.WhyMuted && res.Trail.Why != inbox.WhyBudget
 }

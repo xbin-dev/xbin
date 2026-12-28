@@ -396,12 +396,16 @@ func (s *Server) dpushDeliver(user string, n AgentPush, expires time.Time, onExp
 
 // dpushRow writes the thing's inbox row (D347) — every thing that waits
 // gets one, whatever the push budget — unless one stands for it already
-// (the thing read again by a later op). push false: nothing more to do.
+// (the thing read again by a later op), or did until its person put it away.
+// push false: nothing more to do.
 func (s *Server) dpushRow(user string, n *AgentPush, expires time.Time, turn bool) (push bool) {
 	if s.Inbox == nil {
 		return s.AgentPush != nil
 	}
-	if s.Inbox.Live(user, inbox.SenderWSAgent, "", n.Collapse) {
+	switch st := s.Inbox.StateOf(user, inbox.SenderWSAgent, "", n.Collapse); {
+	case st == inbox.Dismissed:
+		return false // they put it away: the same thing isn't told again
+	case st.Live():
 		return s.AgentPush != nil
 	}
 	var gate *inbox.Push // born with its push trail: its gate, or held for its agent's turn (D391)

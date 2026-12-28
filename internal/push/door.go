@@ -35,7 +35,7 @@ const DoorToolName = "notify_user"
 
 // NotifyRule is when to notify and how, in the words every place that
 // teaches it uses (TestNotifyRuleEverywhere): the door's tool, the
-// workspace's AGENTS.md, the docs, the agent template.
+// workspace's AGENTS.md, the docs.
 const NotifyRule = "Notify only when the person can do something about it, say in the title what; quiet for what finished; " +
 	"otherwise it stays in front of them until it is done, so say when it is."
 

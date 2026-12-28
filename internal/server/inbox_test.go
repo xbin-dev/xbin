@@ -60,9 +60,12 @@ func TestDelegateInboxRows(t *testing.T) {
 	byRef := map[string]inbox.Row{}
 	for _, r := range rows {
 		byRef[r.Ref] = r
+		if r.Level == inbox.Quiet { // however many there are: each waits for them (D438)
+			t.Fatalf("a request that waits is quiet: %+v", r)
+		}
 	}
 	first := byRef["agent-approval:"+reqs[0]]
-	if first.Sender != inbox.SenderWSAgent || first.Tile != "" || !first.Needs || first.Link != "xbin/agent#r="+reqs[0] ||
+	if first.Level != inbox.Important || first.Sender != inbox.SenderWSAgent || first.Tile != "" || !first.Needs || first.Link != "xbin/agent#r="+reqs[0] ||
 		first.Kind != "agent.approval" || first.Title != "Approval needed" || first.Expires == 0 || first.Group == nil || first.Group.Key != "xbin/agent" {
 		t.Fatalf("request row: %+v", first)
 	}
@@ -74,6 +77,22 @@ func TestDelegateInboxRows(t *testing.T) {
 	w.s.delegatePushFollow("bob", "request", reqs[0])
 	if got := wsRows(t, ib, inbox.ViewInbox); len(got) != len(rows) || byRef["agent-approval:"+reqs[0]].Count != 1 {
 		t.Fatal("a re-read request made another row")
+	}
+	// put away by its person: the same request isn't told again, whatever
+	// reads it (D438)
+	if n, _, _, err := ib.SetState("bob", inbox.Selector{IDs: []string{byRef["agent-approval:"+reqs[1]].ID}}, inbox.OpDismiss, inbox.ViaWeb); n != 1 || err != nil {
+		t.Fatal(n, err)
+	}
+	w.s.dpush.mu.Lock()
+	delete(w.s.dpush.pushed, pushKey("bob", "agent-approval:"+reqs[1])) // (as after a restart, or with no phone)
+	w.s.dpush.mu.Unlock()
+	n := len(pushes)
+	w.s.delegatePushFollow("bob", "request", reqs[1])
+	if got, _ := l.snapshot(); len(got) != n || len(wsRows(t, ib, inbox.ViewInbox)) != len(rows)-1 {
+		t.Fatal("a request its person put away was told again")
+	}
+	if _, _, _, err := ib.SetState("bob", inbox.Selector{IDs: []string{byRef["agent-approval:"+reqs[1]].ID}}, inbox.OpRestore, inbox.ViaWeb); err != nil {
+		t.Fatal(err)
 	}
 	// decided: resolved
 	w.approve(person, reqs[0], "once")

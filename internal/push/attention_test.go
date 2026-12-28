@@ -65,6 +65,29 @@ func TestTurnEndUntilTheNextTurn(t *testing.T) {
 	}
 }
 
+// A session that closes ends what it still asked, and its last turn's error
+// once its person had looked; one nobody saw stands.
+func TestSessionCloseEndsWhatWasSeen(t *testing.T) {
+	r := newInboxRig(t, func(o *Options) { o.Grace = -1 })
+	for _, s := range []string{"seen", "unseen"} {
+		r.event(s, agent.EvPermissionRequest, `{"pid":"p1"}`)
+		r.event(s, agent.EvTurnEnd, `{"stopReason":"error"}`)
+	}
+	if _, _, _, err := r.ib.SetState("alice", inbox.Selector{Group: "agent/seen"}, inbox.OpRead, inbox.ViaWeb); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"seen", "unseen"} {
+		r.s.SessionGone("alice", s, "apps/cal")
+	}
+	r.s.Flush()
+	for ref, want := range map[string]inbox.State{"agent:seen:perm:p1": inbox.Resolved, "agent:unseen:perm:p1": inbox.Resolved,
+		turnRef("seen"): inbox.Resolved, turnRef("unseen"): inbox.Unread} {
+		if row := r.byRef(ref); row.State != want {
+			t.Errorf("%s: %s, want %s", ref, row.State, want)
+		}
+	}
+}
+
 // An agent session's request and question are important and wait; answered —
 // the session's own event, whoever answered and wherever — they are done.
 func TestAskedUntilAnswered(t *testing.T) {

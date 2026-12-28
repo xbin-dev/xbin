@@ -212,10 +212,6 @@ func (s *Store) ResolveAll(sender, tile string, refs []string, state State) (int
 	return total, nil
 }
 
-// Waiting picks the rows that wait on the person (ResolveGroup): an agent
-// session that closed takes its questions with it.
-func Waiting(r Row) bool { return r.Needs }
-
 // Stuck picks the rows that aren't quiet (ResolveGroup): a run that went
 // well ends what was said of the ones that didn't, and leaves what others
 // that did had to say.

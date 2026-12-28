@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -235,5 +237,58 @@ func TestDoorAnswersAndOffer(t *testing.T) {
 	}
 	if DoorTool(func() *Service { return nil }, nil).Offered(s) {
 		t.Error("offered without a push plane")
+	}
+}
+
+// done with a key ends what the session told its person under it (D438) —
+// and nothing of another session's or of another person's on the tile —
+// at no cost to its budgets.
+func TestDoorDone(t *testing.T) {
+	r := newDoorRig(t)
+	const sesB = "00000000000000bb"
+	a, b := session(sesA, "apps/cal", aliceShell), session(sesB, "apps/cal", aliceShell)
+	for i, ses := range []agenttools.Session{a, b, a} {
+		r.say(ses, map[string]any{"title": "Pick a date", "key": []string{"date", "date", "place"}[i]})
+	}
+	for range 2 { // (again: there is nothing left to end, and that is what it says)
+		if res := r.say(a, map[string]any{"key": "date", "done": true}); res.IsError || res.Text != "Done: nothing under the key date stands in front of them any more." {
+			t.Fatalf("done: %+v", res)
+		}
+	}
+	for ref, want := range map[string]inbox.State{"agent:" + sesA + ":date": inbox.Resolved, "agent:" + sesB + ":date": inbox.Unread, "agent:" + sesA + ":place": inbox.Unread} {
+		if row := r.byRef(ref); row.State != want {
+			t.Errorf("%s: %s, want %s", ref, row.State, want)
+		}
+	}
+	for _, bad := range []map[string]any{{"done": true}, {"done": true, "key": "Not A Key"}} {
+		if res := r.say(a, bad); !res.IsError || !strings.Contains(res.Text, "done needs the key") {
+			t.Errorf("%v: %+v", bad, res)
+		}
+	}
+	// a third in ten minutes still goes as asked: done spent nothing
+	if res := r.say(a, map[string]any{"title": "Third"}); res.Structured.(map[string]any)["level"] != "normal" {
+		t.Fatalf("after two calls and two dones: %+v", res)
+	}
+}
+
+// Everyone who learns how to notify reads one rule in its words: an agent
+// at its door, one that builds a tile, an author in the docs.
+func TestNotifyRuleEverywhere(t *testing.T) {
+	plain := func(s string) string {
+		return strings.ToLower(strings.Join(strings.Fields(strings.ReplaceAll(s, "**", "")), " "))
+	}
+	rule := plain(NotifyRule)
+	for _, f := range []string{"workspace-template/AGENTS.md", "docs/sdk.md", "docs/agent-tools.md"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(plain(string(b)), rule) {
+			t.Errorf("%s doesn't say the rule in its words: %s", f, NotifyRule)
+		}
+	}
+	tool := DoorTool(nil, nil)
+	if !strings.Contains(tool.Description, NotifyRule) || !strings.Contains(tool.Rules, NotifyRule) {
+		t.Error("the door's tool doesn't say the rule")
 	}
 }

@@ -485,7 +485,7 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 		Kind: n.kind, Title: title, Body: body.Body, Link: n.link, Level: lvl, Needs: body.Needs, Expires: exp,
 		SourceTitle: tileBase(tile), Flood: flood, Push: &gate, QuietWhy: quietWhy,
 		Picture: pic, Person: person, Actions: buttons, TileIs: s.o.Acts.tileIs(tile, len(buttons) > 0)})
-	if isDoor && s.reachedAt(res, lvl) {
+	if isDoor && s.reached(res, lvl) {
 		s.told.mark(door.session) // its turn's end raises no "Agent finished" (turntold.go)
 	}
 	held := ""

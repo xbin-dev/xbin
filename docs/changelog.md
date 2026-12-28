@@ -42,6 +42,29 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   agent template does: what comes to a conversation left open in one stays unread,
   its notification too, until the window is back. An instance gets it with the
   template's update.
+- **Notifications stand until they are done** (D438). One that isn't quiet no
+  longer goes because it was opened, was on screen or was read elsewhere: it
+  stays, on the web and on the phone, until the tile says it is done, its time
+  passes, or its person puts it away, on the web and on their phones each for
+  itself. What finished is quiet: on the phone too now, without a sound, and
+  gone once opened. xbind's own follow: an approval or an agent's question goes
+  when it is answered anywhere, a failed job when a run goes through, a deleted
+  tile's when it is restored. **If your tile notifies**: use the word that says
+  what it asks, `xbin.NotifyFinished`, `NotifyNeeds` with a key, `NotifyKnow`,
+  and say `xbin.NotifyDone(ctx, key)` wherever the thing gets done; what is
+  never said done, its person must clear by hand. `ResolveNotification(…,
+  NotificationRead)` ends only a quiet one now
+  ([sdk.md](sdk.md#notifying-a-person--their-inbox-and-their-phone)).
+- **Notifications show whose they are** (D438). A phone gets the tile's icon with
+  each. A tile may send a picture of its own, a sender's face or a camera's
+  frame, and say whom it shows: `Picture` or `PicturePath`, and `Person`
+  ([notifications.md](protocol/notifications.md#pictures)). A page can notify the
+  person using it: `xbin.notifyFinished`, `notifyNeeds`, `notifyKnow`,
+  `notifyDone` ([elements.md](elements.md)). `POST /notify` answers a `hint` when
+  a notification could be better, and `bx status` and an agent's `tile_status`
+  say the last one. An agent's `notify_user` takes `done` with its key
+  ([agent-tools.md](agent-tools.md#notify_user)). Feature word `inbox/2`; what
+  older clients see: [compat.md](compat.md).
 - **An emoji picker.** The mobile screen editor's emoji is a button that opens
   one: search by name or keyword, the recent ones first, the arrow keys and
   Enter, **Remove emoji**; on a phone a sheet. It was a text field for the

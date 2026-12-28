@@ -177,8 +177,9 @@ func (s *Service) JobDone(user, tile, job, ref string, all bool) {
 }
 
 // SessionGone resolves what a closed agent session of user's on tile still
-// asked of them (its permission requests and questions) — after the rows
-// queued before it (later).
+// asked of them (its permission requests and questions), and that its last
+// turn stopped once they had looked — after the rows queued before it
+// (later).
 func (s *Service) SessionGone(user, session, tile string) {
 	if s == nil || s.o.Inbox == nil || user == "" || session == "" {
 		return
@@ -187,11 +188,16 @@ func (s *Service) SessionGone(user, session, tile string) {
 	defer s.mu.Unlock()
 	delete(s.ends, session)
 	s.later(func() {
-		if _, err := s.o.Inbox.ResolveGroup(user, inbox.SenderXbin, tile, "agent/"+session, inbox.Waiting); err != nil {
+		if _, err := s.o.Inbox.ResolveGroup(user, inbox.SenderXbin, tile, "agent/"+session, overWithSession); err != nil {
 			s.o.Log.Warn("inbox: a closed session's rows", "session", session, "err", err)
 		}
 	})
 }
+
+// overWithSession: a row an agent session's close ends. One that says its
+// turn stopped on an error, and that nobody opened, stays: the session may
+// have gone with xbind, and its person never knew.
+func overWithSession(r inbox.Row) bool { return r.Needs || inbox.Stuck(r) && r.Opened != 0 }
 
 // Flush waits until the agent sessions' rows queued so far are written
 // (tests; a no-op without an inbox).

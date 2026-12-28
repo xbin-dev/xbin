@@ -108,13 +108,16 @@ kept apart from your own sessions: its newest 10).
 ## When you are told (D347)
 
 A job's **notify** setting says which runs you hear about — in your
-notification inbox, which your web shell and every device of yours share,
-and on your phone:
+notifications, on the web and on your phone. One that says a run finished
+is quiet; the others stand in front of you until the thing is done or you
+put them away (D438):
 
 - **Failures, and when its agent tells you** (`failures`, a new job's
-  default, preselected): a run that **fails** or is **stopped**, and one
-  that **needs you** (its end then replaces that notification), each tell
-  you once. A run that finishes quietly tells nobody — its summary is on
+  default, preselected): a run that **fails** or is **stopped** at its
+  limit, and one that **needs you**. What a run asked ends with your answer,
+  given anywhere, or with the run. A job has one failure standing, its
+  latest: a run of it that finishes ends it, and so do **Run now** and
+  deleting the job. A run that finishes quietly tells nobody — its summary is on
   the job. Its agent tells you itself, with the door's
   [`notify_user`](/docs/agent-tools.md#notify_user), at the level it
   picks, when what the job looks for is there: a run's prompt ends with a
@@ -123,12 +126,12 @@ and on your phone:
   tool — and only then."). Write the prompt as the condition: "tell me when
   ACME's price is below 100".
 - **Every run's end** (`always`): **one notification** for each run — how
-  it ended, its summary's first line — or that it waits for you, which its
-  end then replaces. The run's prompt says so, and that `notify_user` isn't
+  it ended, its summary's first line, quiet when it finished (or you stopped
+  it) — or that it waits for you, which its end then replaces. The run's prompt says so, and that `notify_user` isn't
   needed. A job made before the setting existed keeps this.
 
 A skipped run notifies nothing, except the "switched off" one, whichever
-the setting. Change it on the job (Notify me), or `bx agent jobs notify <id>
+the setting; that one ends when the job is on again. Change it on the job (Notify me), or `bx agent jobs notify <id>
 failures|always`. Notifications about a job are grouped under it
 (`agent-jobs/<id>`); a run's own `notify_user` calls are grouped under its
 session.

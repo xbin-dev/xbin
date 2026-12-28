@@ -251,20 +251,22 @@ func (s *Store) Get(user, id string) (Row, bool) {
 	return s.shown(*out), true
 }
 
-// Live reports whether user holds a live row of (sender, tile, ref).
-func (s *Store) Live(user, sender, tile, ref string) bool {
+// StateOf is the state of user's row of (sender, tile, ref), as stored; "":
+// there is none.
+func (s *Store) StateOf(user, sender, tile, ref string) State {
 	if s == nil || ref == "" {
-		return false
+		return ""
 	}
-	live := false
+	var st State
 	_ = s.viewDB(func(tx *bolt.Tx) error {
 		if p := s.personR(tx, user); p != nil {
-			r := p.getRef(sender, tile, ref)
-			live = r != nil && r.State.Live()
+			if r := p.getRef(sender, tile, ref); r != nil {
+				st = r.State
+			}
 		}
 		return nil
 	})
-	return live
+	return st
 }
 
 // LiveRefs are the refs of user's live rows of sender and tile.
