@@ -74,3 +74,29 @@ func TestWsNotesEndUnderXbindsRef(t *testing.T) {
 		t.Fatalf("answered: %q", got)
 	}
 }
+
+// They wrote again while "finished" was on its way: it is over once it went,
+// where nothing else would take it back (covers D438).
+func TestWsDoneOverAsItIsTold(t *testing.T) {
+	fx := newWsFix(t)
+	s := fx.main(t)
+	l := withWire(fx.ag, 0)
+	wsDoneTold.Lock()
+	clear(wsDoneTold.last)
+	wsDoneTold.Unlock()
+	if _, err := fx.ag.db.addMessage(&Message{RunID: s.Run, Role: "user", Content: "how are the invoices"}); err != nil {
+		t.Fatal(err)
+	}
+	ref := needsRef(s.Run)
+	queued, let := hold(fx.ag.needs, ref)
+	told := make(chan struct{})
+	go func() { fx.ag.wsDoneCheck(s.Run); close(told) }()
+	waitFor(t, "it is on its way", queued)
+	_ = fx.ag.db.setStatus(s.Run, statusRunning, 0, "", "")
+	let()
+	<-told
+	fx.ag.needs.notifyWait()
+	if r := l.row("alice", ref); r == nil || !r.over {
+		t.Fatalf("it works again, and \"finished\" stands: %+v", r)
+	}
+}

@@ -364,3 +364,42 @@ func TestAsks(t *testing.T) {
 		t.Fatalf("answered with nobody told of new ones: %v", back)
 	}
 }
+
+// covers D438 — an address answered while its question is on its way, and a
+// person who wants to be told no more meanwhile: it is over after it was told,
+// or it would stand for good.
+func TestAnsweredAsItIsAsked(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		do   func(a *approver)
+		want string
+	}{
+		{"answered", func(a *approver) {
+			a.mu.Lock()
+			a.approved["203.0.113.7"] = true
+			a.mu.Unlock()
+			a.answered("203.0.113.7")
+		}, "-ask-203.0.113.7"},
+		{"told no more", func(a *approver) { a.mu.Lock(); delete(a.tell, "alice"); a.mu.Unlock(); a.untell("alice") }, "-aliceask-203.0.113.7"},
+		{"neither", func(*approver) {}, "+ask-203.0.113.7"},
+	} {
+		a, _ := fixture(&memKV{m: map[string][]byte{}})
+		var did []string
+		a.notify = func(n xbin.UserNotification) error { c.do(a); did = append(did, "+"+n.CollapseID); return nil }
+		a.resolve = func(user, ref string) { did = append(did, "-"+user+ref) }
+		if w := post(a, a.handleTell, "alice", `{"on":true}`); w.Code != 200 {
+			t.Fatal(w.Code)
+		}
+		see(a, 1, "203.0.113.7", 2, 443)
+		a.tellAll()
+		last := ""
+		for _, d := range did {
+			if strings.HasSuffix(d, "ask-203.0.113.7") {
+				last = d
+			}
+		}
+		if last != c.want {
+			t.Fatalf("%s: %q", c.name, did)
+		}
+	}
+}

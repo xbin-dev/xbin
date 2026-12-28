@@ -666,6 +666,10 @@ but the person takes it from in front of them (sdk.md §Notifying a person:
 `NotifyNeeds` and `NotifyDone`; what a list says needs no resolve). One the
 person had put away already says so in history: how it ended is that it was
 done. xbind resolves its own (§xbind's own).
+A resolve ends what was notified before it: one that overtakes its `notify`
+finds nothing, and the notification then stands. A tile that notifies in the
+background looks, once `notify` answered, whether it still holds; a list
+(§What waits) has no such order to keep.
 
 **A hint.** `POST /notify`'s answer carries `hint` when the notification was
 taken but could be better: a sentence or two for whoever writes the tile. It

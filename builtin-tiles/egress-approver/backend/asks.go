@@ -82,6 +82,25 @@ func (a *approver) tellAll() {
 			}
 		}
 	}
+	// answered, or no longer wanted, as it went out: over all the same, or it would stand for good
+	waits := a.waiting()
+	for _, ip := range ips {
+		if !slices.Contains(waits, ip) {
+			a.answered(ip)
+		}
+	}
+	for _, u := range users {
+		if !a.told(u) {
+			a.untell(u)
+		}
+	}
+}
+
+// told: u wants to be told.
+func (a *approver) told(u string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.tell[u]
 }
 
 func (a *approver) namesLocked(ips []string, n int) (out []string) {

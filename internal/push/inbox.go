@@ -176,6 +176,40 @@ func (s *Service) JobDone(user, tile, job, ref string, all bool) {
 	}
 }
 
+// JobTold is one thing the runs of a scheduled job told its owner through
+// the door (notify_user).
+type JobTold struct {
+	Key, Title string
+	At         time.Time
+}
+
+// JobTold is what the runs of job told user on tile: what no run has said is
+// done, and what they told quietly in the last week; each the newest first.
+// Whether they opened or put away any of it isn't in it: what the first list
+// says is only that its end wasn't said.
+func (s *Service) JobTold(user, tile, job string) (open, quiet []JobTold) {
+	if s == nil || s.o.Inbox == nil || user == "" || job == "" {
+		return nil, nil
+	}
+	scope := doorScope("", job) + ":"
+	rows, err := s.o.Inbox.Told(user, inbox.SenderTile, tile, scope)
+	if err != nil {
+		s.o.Log.Warn("inbox: what a scheduled job's runs told", "user", user, "job", job, "err", err)
+	}
+	week := s.o.Now().Add(-7 * 24 * time.Hour)
+	for _, r := range rows {
+		x := JobTold{Key: strings.TrimPrefix(r.Ref, scope), Title: r.Title, At: time.Unix(r.Updated, 0)}
+		switch {
+		case r.State == inbox.Resolved || r.State == inbox.Expired:
+		case r.Level != inbox.Quiet:
+			open = append(open, x)
+		case x.At.After(week):
+			quiet = append(quiet, x)
+		}
+	}
+	return open, quiet
+}
+
 // SessionGone resolves what a closed agent session of user's on tile still
 // asked of them (its permission requests and questions), and that its last
 // turn stopped once they had looked — after the rows queued before it
@@ -298,11 +332,7 @@ func (s *Service) resolve(w http.ResponseWriter, r *http.Request, h *Holder) {
 	}
 	// a deployment that isn't the tile's primary made no rows (D127h)
 	if dep, err := h.held(p, tile); err != nil {
-		if errors.Is(err, util.ErrNoDeployment) {
-			fail(w, http.StatusGone, err.Error()) // never 404: that says "no such route" (an older xbind) to the SDK
-			return
-		}
-		writeHeldErr(w, err)
+		writeResolveErr(w, err)
 		return
 	} else if dep != "" {
 		server.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "suppressed": true})
@@ -334,6 +364,16 @@ func (s *Service) resolve(w http.ResponseWriter, r *http.Request, h *Holder) {
 		}
 	}
 	server.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// writeResolveErr is writeHeldErr, but never 404: that says "no such route"
+// (an older xbind) to the SDK.
+func writeResolveErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, util.ErrNoDeployment) {
+		fail(w, http.StatusGone, err.Error())
+		return
+	}
+	writeHeldErr(w, err)
 }
 
 // notifyFields are POST /notify's inbox fields (D347).

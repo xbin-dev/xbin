@@ -271,3 +271,48 @@ func TestNotifiedUntilDone(t *testing.T) {
 	r.s.Forget([]string{w.ID})
 	stands("its tile deleted", "")
 }
+
+// A run's prompt says what the job's earlier ones told its owner: what isn't
+// said done, with the key that ends it, and what was told quietly; asked for
+// this job and its owner alone, as the run starts.
+func TestRunKnowsWhatWasTold(t *testing.T) {
+	now := time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC)
+	ago := func(h int) time.Time { return now.Add(-time.Duration(h) * time.Hour) }
+	open := []Told{{"acme-below-100", "Sell ACME?\nIt fell", ago(26)}, {"n-0a1b2c3d", `Say "yes"`, ago(0)}}
+	quiet := []Told{{"report-51", "The report of week 51 is ready", ago(50)}}
+	want := "\nEarlier runs told alice, and haven't said that it is done: acme-below-100 (\"Sell ACME? It fell\", 26 h ago); n-0a1b2c3d (\"Say \\\"yes\\\"\", in the last hour)." +
+		" notify_user {\"key\": …, \"done\": true} ends one that is settled; one that isn't stays as it is, with no need to send it again unless something changed." +
+		"\nEarlier runs told alice quietly: report-51 (\"The report of week 51 is ready\", 2 days ago). The same thing isn't told twice; a new one, such as the next report, is."
+	if got := toldLines("alice", open, quiet, now); got != want {
+		t.Fatalf("said:\n%s\nwant:\n%s", got, want)
+	}
+	if got := toldLines("alice", nil, nil, now); got != "" {
+		t.Fatalf("nothing told: %q", got)
+	}
+	many := make([]Told, 9)
+	for i := range many {
+		many[i] = Told{Key: "k", Title: "t", At: now}
+	}
+	if got := toldLines("alice", many, many, now); !strings.Contains(got, "; and 3 more. notify_user") || strings.Count(got, `k ("t"`) != toldOpen+toldQuiet {
+		t.Fatalf("nine of each: %s", got)
+	}
+	var asked []string
+	s := &Service{clock: fixedClock{now}, env: Env{Told: func(user, tile, job string) ([]Told, []Told) {
+		asked = append(asked, user+" "+tile+" "+job)
+		return open[:1], nil
+	}}}
+	j := &Job{ID: "j1", Owner: "alice", Tile: "apps/cal", Name: "ACME", Prompt: "Is ACME below 100?", Notify: NotifyFailures}
+	got := s.promptFor(j)
+	if !strings.HasPrefix(got, "Is ACME below 100?\n\n[Scheduled job “ACME”") || !strings.HasSuffix(got, "either way.\nEarlier runs told alice, and haven't said that it is done: "+
+		"acme-below-100 (\"Sell ACME? It fell\", 26 h ago). notify_user {\"key\": …, \"done\": true} ends one that is settled; one that isn't stays as it is, with no need to send it again unless something changed.]") {
+		t.Fatalf("its prompt:\n%s", got)
+	}
+	if len(asked) != 1 || asked[0] != "alice apps/cal j1" {
+		t.Fatalf("asked for: %v", asked)
+	}
+}
+
+type fixedClock struct{ at time.Time }
+
+func (c fixedClock) Now() time.Time                 { return c.at }
+func (c fixedClock) NewTimer(d time.Duration) Timer { panic("no timer") }

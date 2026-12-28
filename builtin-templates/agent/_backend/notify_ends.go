@@ -22,7 +22,11 @@
 // person, for them alone.
 //
 // Each end is a thing that came about, never the absence of a sign: one
-// ended wrongly is one nobody sees. Whatever happened while this agent was
+// ended wrongly is one nobody sees. And one told after its end would stand for
+// good: so it is looked at again once it went (needsPusher.check), or, where
+// what it is about doesn't say whether it is over — a failure, a project's —
+// its row is written in the transaction that raised it, and it goes only if
+// that still stands. Whatever happened while this agent was
 // down is looked at when it starts (notifyBoot).
 package main
 
@@ -53,8 +57,8 @@ const (
 	turnFails = failKinds + ` AND fp NOT LIKE 'ws:%'`
 )
 
-// liveNote: it stands, seen or not, or is on its way.
-const liveNote = `state IN ('', 'read', 'pending')`
+// liveNote: it stands, seen or not, or is raised or on its way.
+const liveNote = `state IN ('', 'read', '` + notePending + `', '` + noteSending + `')`
 
 // endNotes ends the notifications where (and args) lets through that still
 // stand: they read as done here from now on, and xbind is told once this
@@ -122,7 +126,40 @@ func notifyStatusChanged(t *DB, runID int64, status string) {
 		t.endNotes("", `(`+parkKinds+` OR `+restKinds+` OR `+turnFails+`) AND run=?`, runID)
 	default:
 		t.endNotes("", parkKinds+` AND run=?`, runID)
+		if status == statusError {
+			noteFailure(t, runID)
+		}
 	}
+}
+
+// noteFailure: an automation's run failed — the row of what its owner is told
+// after the grace (needsPusher.check).
+func noteFailure(t *DB, runID int64) {
+	ag := projAg()
+	run, err := t.getRun(runID)
+	if err != nil || ag == nil || ag.needs == nil || run.ParentID != 0 || run.Engine != "" || !automationOrigin(run.Origin) || !person(run.Owner) {
+		return
+	}
+	_, _ = t.q.Exec(`DELETE FROM notify_log WHERE run=? AND kind='`+needFailed+`' AND state='pending'`, run.ID) // one that waits to be told is enough
+	ref, place := failureRef(run)
+	level, needs := autoLevel(needFailed, ag.needs.inboxNow())
+	t.logNotify(notifyRow{Ref: ref, User: run.Owner, Root: run.ID, Run: run.ID, Place: place, Kind: needFailed, Level: level, Needs: needs, State: notePending})
+}
+
+// pendingFailure is the row of run's newest failure that user wasn't told of
+// and that nothing ended (0 none).
+func (d *DB) pendingFailure(runID int64, user string) (id int64) {
+	_ = d.q.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM notify_log WHERE run=? AND user=? AND kind='`+needFailed+`' AND state='pending'`, runID, user).Scan(&id)
+	return id
+}
+
+// failureRef is the collapse id of a run's failure, and its automation: hourly
+// failures are one, not one an hour.
+func failureRef(run *Run) (ref, place string) {
+	if place = autoPlace(run); place != "" {
+		return "failed:" + place, place
+	}
+	return needsRef(run.ID), ""
 }
 
 // turnBegan: a resting run starts a new turn — written past setStatus
@@ -326,9 +363,16 @@ func (ag *Agent) notifyBoot(ctx context.Context) {
 	if p == nil || !ag.db.features {
 		return
 	}
+	at := nowMs()
 	p.inbox(ctx)
-	// one the stop caught on its way: xbind has it, for all this agent knows
-	_, _ = ag.db.q.Exec(`UPDATE notify_log SET state='' WHERE state='pending' AND at_ms<?`, nowMs()-time.Minute.Milliseconds())
+	// what the stop caught: on its way, xbind has it, for all this agent knows; raised and not sent, a failure is told
+	// now (its run says what; claimNote: once), any other wasn't. (A minute: the process before this one may still send.)
+	old := at - time.Minute.Milliseconds()
+	_, _ = ag.db.q.Exec(`UPDATE notify_log SET state='' WHERE (state='sending' OR state='pending' AND kind='notify') AND at_ms<?`, old)
+	_, _ = ag.db.q.Exec(`UPDATE notify_log SET state='unsent' WHERE state='pending' AND kind<>'`+needFailed+`' AND at_ms<?`, old)
+	for _, id := range scanIDs(ag.db.q.Query(`SELECT DISTINCT run FROM notify_log WHERE state='pending' AND at_ms<=?`, at)) {
+		ag.needsMoment(id)
+	}
 	resolveLater(ag.db.owed())
 	for _, id := range scanIDs(ag.db.q.Query(`SELECT DISTINCT run FROM notify_log WHERE ` + liveNote + ` AND run<>0 AND (` + parkKinds + ` OR ` + restKinds + `)`)) {
 		notesLookAgain(id)

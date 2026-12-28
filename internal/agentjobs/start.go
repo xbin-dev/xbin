@@ -33,6 +33,7 @@ package agentjobs
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/agent"
@@ -117,7 +118,7 @@ func (s *Service) openRun(ctx context.Context, p auth.Principal, j *Job) (sessio
 	s.mu.Unlock()
 	pctx, cancel := context.WithTimeout(ctx, 5*time.Minute) // the handshake: a sandbox, the agent's start
 	defer cancel()
-	if _, err := s.env.Sessions.AgentPromptWith(pctx, info.ID, agent.Prompt{Text: promptOf(j), From: FromSchedule}); err != nil {
+	if _, err := s.env.Sessions.AgentPromptWith(pctx, info.ID, agent.Prompt{Text: s.promptFor(j), From: FromSchedule}); err != nil {
 		s.env.Sessions.Kill(info.ID)
 		return info.ID, fmt.Sprintf("its session started but took no prompt: %v", err)
 	}
@@ -128,17 +129,80 @@ func (s *Service) openRun(ctx context.Context, p auth.Principal, j *Job) (sessio
 // a scheduled job of the person's, not typed by them.
 const FromSchedule = "schedule"
 
+// Told is one thing earlier runs of a job told its owner with xbin's
+// notify_user (Env.Told).
+type Told struct {
+	Key, Title string
+	At         time.Time
+}
+
+// promptFor is promptOf with what the job's earlier runs told its owner: a
+// run is a new session, which would not know the key that ends one of them,
+// and would tell the same thing again.
+func (s *Service) promptFor(j *Job) string {
+	if s.env.Told == nil {
+		return promptOf(j, "")
+	}
+	open, quiet := s.env.Told(j.Owner, j.Tile, j.ID)
+	return promptOf(j, toldLines(j.Owner, open, quiet, s.clock.Now()))
+}
+
+// toldOpen and toldQuiet are how many of each a run is told of.
+const toldOpen, toldQuiet = 6, 3
+
+// toldLines says it, in the words the agent template has for its
+// automations; "" when there is nothing.
+func toldLines(owner string, open, quiet []Told, now time.Time) string {
+	lines := ""
+	if len(open) > 0 {
+		lines += "\nEarlier runs told " + owner + ", and haven't said that it is done: " + toldList(open, toldOpen, true, now) +
+			`. notify_user {"key": …, "done": true} ends one that is settled; one that isn't stays as it is, with no need to send it again unless something changed.`
+	}
+	if len(quiet) > 0 {
+		lines += "\nEarlier runs told " + owner + " quietly: " + toldList(quiet, toldQuiet, false, now) +
+			". The same thing isn't told twice; a new one, such as the next report, is."
+	}
+	return lines
+}
+
+func toldList(told []Told, most int, more bool, now time.Time) string {
+	var parts []string
+	for i, x := range told {
+		if i == most {
+			if more {
+				parts = append(parts, fmt.Sprintf("and %d more", len(told)-i))
+			}
+			break
+		}
+		parts = append(parts, fmt.Sprintf("%s (%q, %s)", x.Key, clip(strings.Join(strings.Fields(x.Title), " "), 80), agoWords(now.Sub(x.At))))
+	}
+	return strings.Join(parts, "; ")
+}
+
+// agoWords is how long ago, roughly.
+func agoWords(d time.Duration) string {
+	switch h := int(d / time.Hour); {
+	case h < 1:
+		return "in the last hour"
+	case h < 48:
+		return fmt.Sprintf("%d h ago", h)
+	default:
+		return fmt.Sprintf("%d days ago", h/24)
+	}
+}
+
 // promptOf is what a run's agent is asked: the job's prompt, then one line
 // on who watches and how its person hears of the run (the job's Notify,
-// D347) — after it, so the person's words come first in the transcript.
-func promptOf(j *Job) string {
+// D347), and what earlier runs told them (told: toldLines) — after it, so the
+// person's words come first in the transcript.
+func promptOf(j *Job, told string) string {
 	line := "[Scheduled job “" + j.Name + "”: nobody watches this run. "
 	if j.notifyMode() == NotifyAlways {
 		line += "When it ends, " + j.Owner + " is told, with the first line of your final answer: make that line the news. " +
-			"You don't need xbin's notify_user tool for it.]"
+			"You don't need xbin's notify_user tool for it."
 	} else {
 		line += j.Owner + " hears of it only if it goes wrong or you ask them something. When what this job looks for is there, " +
-			"tell them with xbin's notify_user tool — and only then. Your final answer is kept with the run either way.]"
+			"tell them with xbin's notify_user tool — and only then. Your final answer is kept with the run either way."
 	}
-	return j.Prompt + "\n\n" + line
+	return j.Prompt + "\n\n" + line + told + "]"
 }

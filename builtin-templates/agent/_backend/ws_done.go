@@ -81,4 +81,7 @@ func (ag *Agent) wsDoneCheck(runID int64) {
 	// quiet (D438): it is there to be read when they like; xbind words it (D241)
 	ag.needs.deliver(ag, needsPush{state: pushFinished, user: acl.owner, title: "Workspace agent finished", body: "The report is ready.",
 		link: fmt.Sprintf("#c=%d", runID), ref: needsRef(runID), run: runID, root: runID})
+	if run, err := ag.db.getRun(runID); err != nil || run.Status != statusIdle && run.Status != statusDone {
+		ag.db.endNotes("", `run=? AND kind='`+pushFinished+`'`, runID) // it works again since
+	}
 }

@@ -369,7 +369,7 @@ func (d *DB) settleNotify(id int64, ref, user, kept string) {
 		}
 		t.cardsMoved(`ref=? AND user=? AND id<? AND `+liveNote, ref, user, id)
 		t.takeOver(ref, user, id)
-		_, err := t.q.Exec(`UPDATE notify_log SET state=CASE WHEN state='pending' THEN '' ELSE state END, kept=? WHERE id=?`, kept, id)
+		_, err := t.q.Exec(`UPDATE notify_log SET state=CASE WHEN state IN ('pending', 'sending') THEN '' ELSE state END, kept=? WHERE id=?`, kept, id)
 		return err
 	})
 }

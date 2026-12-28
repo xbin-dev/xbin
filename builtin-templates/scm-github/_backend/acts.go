@@ -363,7 +363,7 @@ func (s *srv) resolveMine(repo string, n int, kinds ...string) {
 		return
 	}
 	user := s.user
-	s.tell.run(func(ctx context.Context) {
+	s.tell.run(tellAbout(repo, n), true, func(ctx context.Context) {
 		for _, k := range kinds {
 			if err := s.tell.resolve(ctx, user, tellRef(repo, n, k)); err != nil {
 				log.Printf("resolve %s: %v", k, err)

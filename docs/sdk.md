@@ -1050,8 +1050,9 @@ func (a *app) daily(w http.ResponseWriter, r *http.Request) {
   another key.
 - **One that can't be told costs the others nothing.** The error is then a
   `*xbin.WaitingError`: each thing with its why (no such reader of this tile, no
-  title), and `Later` for what the next call tells by itself (over a hundred new
-  ones at once). Log it. An older xbind tells nobody and answers
+  title), and `Later` for what is only too much at once (over a hundred new
+  ones). Log it: a list that xbind couldn't take whole, then or because it was
+  restarting, is said again by itself, your function called anew. An older xbind tells nobody and answers
   `ErrNotificationsUnsupported`.
 
 **A single thing whose end is in one place: `NotifyNeeds`, and `NotifyDone`

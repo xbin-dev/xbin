@@ -85,7 +85,23 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   update; its API-notifications.md has each kind and its end. **scm-github** ends what it told
   by what GitHub says (checks pass, changes approved, you wrote back), also after
   its restart, and names who wrote a comment; **egress-approver** v11 ends a
-  destination's for everyone it asked.
+  destination's for everyone it asked. What is over before it was told is not
+  told, or is taken back at once.
+- **`xbin.NotifyWaiting`: say what waits right now** (D438). For whatever waits
+  for people (approvals, decisions, questions): one function of yours says all of
+  it, and every change and the timer call `xbin.NotifyWaiting(ctx, "approvals",
+  a.waiting)`. xbind tells what is new, once, changes a title, body or link in
+  place, and ends what isn't on the list any more, for everyone. You keep no
+  account of who was told and there is no `NotifyDone` to forget; `NotifyNeeds` and
+  `NotifyDone` are for a single thing that ends in one place. `POST
+  /notify/waiting` for other runtimes
+  ([sdk.md](sdk.md#notifying-a-person--their-inbox-and-their-phone),
+  [notifications.md](protocol/notifications.md#what-waits-a-tiles-list)).
+  `NotifyDone` goes on when the page whose handler called it is closed.
+- **A scheduled job's run knows what earlier runs told you** (D438): its prompt
+  names what none of them has said is done, with its key, and what they told you
+  quietly in the last week, so that it ends the one and doesn't repeat the other
+  ([agent-jobs.md](agent-jobs.md)).
 - **Notifications show whose they are** (D438). A phone gets the tile's icon with
   each. A tile may send a picture of its own, a sender's face or a camera's
   frame, and say whom it shows: `Picture` or `PicturePath`, and `Person`

@@ -21,6 +21,7 @@ import (
 // nobody their notification; an xbind without the call is said, never sent
 // each thing again and again.
 func TestNotifyWaiting(t *testing.T) {
+	t.Cleanup(func() { neverAgain("decide") }) // (refused ones here: nothing of this test's is said in another's)
 	var mu sync.Mutex
 	var raws []string
 	most, code, answer := 0, 200, `{"ok":true,"told":1}`
@@ -209,6 +210,7 @@ func TestNotifyWaitingUnderItsLock(t *testing.T) {
 		t.Fatal(got)
 	}
 	answer <- struct{}{}
+	idle(t, "locked", "sent once the lock was free") // (nothing of this test's goes on into another's)
 }
 
 // A handler whose page is closed still says what waits, and what is done.
@@ -228,4 +230,108 @@ func TestNotifyWaitingOutlivesItsCaller(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// neverAgain takes back the call a list would make by itself.
+func neverAgain(list string) {
+	if v, ok := waitingLists.Load(list); ok {
+		l := v.(*waitingList)
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.again != nil {
+			l.again.Stop()
+			l.again = nil
+		}
+	}
+}
+
+// idle waits for list's last call to be over, and none may follow by itself.
+func idle(t *testing.T, list, what string) {
+	t.Helper()
+	v, _ := waitingLists.Load(list)
+	l := v.(*waitingList)
+	l.turn <- struct{}{}
+	defer func() { <-l.turn }()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.again != nil || l.next != nil {
+		t.Errorf("%s: it will be said again", what)
+	}
+}
+
+// A list that xbind couldn't take is said again with no call of the tile's,
+// as it is by then, until it is taken; one that is wrong isn't, and a call of
+// the tile's takes the place of the one to come.
+func TestNotifyWaitingSaidAgain(t *testing.T) {
+	defer func(d time.Duration) { waitingAgain = d }(waitingAgain)
+	waitingAgain = time.Millisecond
+	type answer struct {
+		code int
+		body string
+	}
+	arrived, answers := make(chan string, 16), make(chan answer, 16)
+	fakeGateway(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		arrived <- string(b)
+		a := <-answers
+		if a.code == 0 { // xbind goes as it is asked
+			panic(http.ErrAbortHandler)
+		}
+		w.WriteHeader(a.code)
+		_, _ = w.Write([]byte(a.body))
+	}))
+	var mu sync.Mutex
+	open := []Waiting{{User: "a", Key: "x", Title: "t"}}
+	waiting := func(context.Context) ([]Waiting, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return open, nil
+	}
+	const ok, none = `{"ok":true}`, `{"list":"again","waiting":[]}`
+
+	answers <- answer{429, `{"error":"too often"}`}
+	if err := NotifyWaiting(context.Background(), "again", waiting); !errors.Is(err, ErrNotifyRateLimited) {
+		t.Fatalf("refused: %v", err)
+	}
+	<-arrived
+	if got := <-arrived; !strings.Contains(got, `"x"`) { // by itself
+		t.Fatal(got)
+	}
+	mu.Lock()
+	open = nil // settled, and the tile's call is lost as xbind goes
+	mu.Unlock()
+	answers <- answer{503, `{"error":"starting"}`}
+	if got := <-arrived; got != none {
+		t.Fatalf("said again, not as it is now: %s", got)
+	}
+	answers <- answer{}
+	if got := <-arrived; got != none {
+		t.Fatal(got)
+	}
+	answers <- answer{200, `{"ok":true,"refused":[{"user":"a","key":"y","why":"too many","later":true}]}`}
+	if got := <-arrived; got != none {
+		t.Fatal(got)
+	}
+	answers <- answer{200, ok}
+
+	// taken, or wrong: that was all
+	idle(t, "again", "taken")
+	answers <- answer{400, `{"error":"list: …"}`}
+	if err := NotifyWaiting(context.Background(), "again", waiting); err == nil {
+		t.Fatal("no error")
+	}
+	<-arrived
+	idle(t, "again", "wrong")
+
+	// the tile's own call comes instead
+	waitingAgain = time.Hour
+	answers <- answer{429, `{}`}
+	_ = NotifyWaiting(context.Background(), "again", waiting)
+	<-arrived
+	answers <- answer{200, ok}
+	if err := NotifyWaiting(context.Background(), "again", waiting); err != nil {
+		t.Fatal(err)
+	}
+	<-arrived
+	idle(t, "again", "said by the tile")
 }
