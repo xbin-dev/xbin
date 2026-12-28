@@ -169,7 +169,8 @@ export async function openSession(f, id) {
   if (!SESSION_ID.test(id)) return false;
   await f._restoring?.catch(() => { });
   const live = () => f._sessions.findIndex((t) => t.id === id && !t.ended);
-  if (live() < 0) await f._relist();
+  // (a listing overtaken by a newer one says nothing, and a session that has just begun brings one of its own: asked again)
+  for (let n = 0; n < 5 && live() < 0; n++) { const had = f._lists | 0; await f._relist(); if ((f._lists | 0) !== had) break; }
   let i = live();
   const guest = i < 0 && (f._guests || []).find((r) => r.id === id);
   if (guest) return new Promise((ok) => { askOpenSession(f, { tile: guest.tiles[0], session: id }, ok); }); // its tab is in its first tile's window

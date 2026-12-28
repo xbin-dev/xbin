@@ -215,3 +215,14 @@ export function tilesInText(tiles, text) {
   const at = new Set(words.map((w) => tileOf(tiles, w) || (/^\.\.(\/|$)/.test(w) ? tileOf(tiles, fromFirst(tiles[0], w)) : '')));
   return tiles.filter((t) => at.has(t));
 }
+
+/**
+ * commandTiles(tiles, text) → the tiles a command that is asked for is about: those it names by a
+ * path, with the one it runs in — the first, or where it goes first (`cd ../shop && …`). [] when it
+ * names none: it may then write in any of them.
+ */
+export function commandTiles(tiles, text) {
+  const named = tilesInText(tiles, text), cd = /^\s*cd\s+(\S+)\s*(?:&&|;|\n)/.exec(str(text));
+  const dir = cd ? tileOfPaths(tiles, [cd[1].replace(/^['"]|['"]$/g, '')]) : tiles[0];
+  return named.length ? tiles.filter((t) => t === dir || named.includes(t)) : [];
+}

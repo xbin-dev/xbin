@@ -157,6 +157,15 @@ test('which tile a call is about: by the path, wherever the workspace lies; a re
   assert.deepEqual(cmd('go test ./...'), []);
 });
 
+test('a command that is asked for: what it names and where it runs; naming none, it may write in all', () => {
+  const at = (s) => M.commandTiles(SIX, s);
+  assert.deepEqual(at('printf a > note.txt; printf b > ../shop/note.txt'), ['apps/orders', 'apps/shop']);
+  assert.deepEqual(at('cd ../shop && go test ./... > ../stock/log'), ['apps/shop', 'apps/stock']);
+  assert.deepEqual(at("cd '/ws/lib/items'; make"), ['lib/items']);
+  assert.deepEqual(at('cd /tmp && cp /ws/apps/shop/x .'), ['apps/shop']);
+  assert.deepEqual(at('make release'), []);
+});
+
 test('why a shell on several tiles was refused, for a socket that is told nothing', () => {
   assert.equal(M.refusedTile(VIEW, ['apps/orders', 'apps/vault']), "apps/vault: your account doesn't have terminal access to this tile");
   assert.equal(M.refusedTile(VIEW, ['apps/orders', 'apps/shop']), '');

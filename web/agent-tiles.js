@@ -20,7 +20,7 @@ import { html, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-session-tiles.js';
 import { blockOf } from '/vendor/agent-fold.js';
 import { commandOf, inputPath } from '/vendor/chat/tools.js';
-import { isSeveral, setName, shortNames, tileOfPaths, tilesInText, tilesWord, listWords } from '/vendor/several.js';
+import { isSeveral, setName, shortNames, tileOfPaths, tilesInText, commandTiles, tilesWord, listWords } from '/vendor/several.js';
 
 const live = (a) => a.session && !a.history && !a.restarting;
 
@@ -44,7 +44,7 @@ export function placeOfCall(tiles, b) {
   const changed = [...new Set((r.changed?.files || []).map((c) => c.tile).filter(Boolean))];
   if (changed.length) return changed;
   const kind = t.kind || '', cmd = perm && t.command ? t.command : kind === 'execute' ? commandOf({ kind, title: t.title, name: t.name, rawInput: t.rawInput }) : '';
-  if (cmd) return tilesInText(tiles, cmd);
+  if (cmd) return perm ? commandTiles(tiles, cmd) : tilesInText(tiles, cmd);
   const paths = [inputPath(t.rawInput), ...(r.locations || []).map((l) => l.path), ...(r.diffs || []).map((d) => d.path), ...(Array.isArray(t.content) ? t.content.filter((c) => c?.type === 'diff').map((c) => c.path) : [])].filter((p) => typeof p === 'string' && p);
   const one = tileOfPaths(tiles, paths);
   return one ? [one] : [];

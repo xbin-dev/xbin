@@ -251,7 +251,7 @@ async function real(browser, check, skip) {
   const api = async (m, p, data) => { const r = await ctx.request.fetch(`${URL}/api/xbin${p}`, { method: m, ...(data ? { data } : {}) }); return { ok: r.ok(), status: r.status(), body: await r.json().catch(() => null) }; };
   const until = async (fn, label, ms = 20000) => { const t = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t > ms) throw new Error(`waited for ${label}`); await sleep(80); } };
   const rows = async (tile, more = '&several=1') => (await api('GET', `/term/sessions?cwd=${enc(tile)}${more}`)).body || [];
-  const src = async (tile, path) => { const r = await ctx.request.get(`${URL}/api/xbin/code/file?component=${enc(tile)}&path=${enc(path)}`); return r.ok() ? r.text() : ''; };
+  const src = async (tile, path) => (await api('GET', `/code/file?component=${enc(tile)}&file=${enc(path)}`)).body?.content ?? '';
   const pop = (tile) => `bx-frame[src="${tile}"] .pop`;
   let two = null;
   try {
@@ -263,6 +263,9 @@ async function real(browser, check, skip) {
     const heard = await two.page.evaluate(() => { window.heard = []; const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/events`); ws.onmessage = (m) => { const e = JSON.parse(m.data); if (e.type === 'term' || e.type === 'session') window.heard.push(e.type); }; return new Promise((ok) => { ws.onopen = () => ok(true); }); });
     check(heard === true, 'a second person who may open terminals on all three is signed in and listens');
 
+    // the page's events, which a check holds back for a moment
+    const ev = { hold: false, q: [], send: null, let() { ev.hold = false; for (const m of ev.q.splice(0)) ev.send(m); } };
+    await page.routeWebSocket(/\/ws\/events/, (ws) => { const srv = ws.connectToServer(); ev.send = (m) => ws.send(m); srv.onMessage((m) => { if (ev.hold) ev.q.push(m); else ws.send(m); }); });
     await openShell(page); await usePersonalScreen(page);
     for (const t of F) await openTile(page, t);
     await fr(page, ORDERS, (f) => { f.open('term'); });
@@ -285,7 +288,7 @@ async function real(browser, check, skip) {
     await fr(page, ORDERS, (f) => f.agent().send('fakeacp-steps: printf one > note.txt; printf two > ../shop/note.txt; printf three > ../stock/note.txt ||| sleep 25'));
     await waitFor(page, (t, o) => (t.frameFor(o).testApi().agent()?.pending || []).length === 1, ORDERS, { timeout: 20000, label: 'it asks' });
     const ask = page.locator(`${pop(ORDERS)} bx-agent .bxc-perm .bxc-place`);
-    check((await ask.first().innerText()).trim() === '2 tiles', `the request names the tiles its command does (${await ask.first().innerText()})`);
+    check((await ask.first().innerText()).trim() === '3 tiles', `the request says how many tiles its command is about (${await ask.first().innerText()})`);
     const pid = (await fr(page, ORDERS, (f) => f.agent().pending))[0].pid;
     await fr(page, ORDERS, (f, t, p) => f.agent().permit(p, 'allow_always'), pid);
     await waitFor(page, (t, s) => { const n = t.frameFor(s)?.testApi().agentNote; return n?.shown && n.state === 'working'; }, SHOP, { timeout: 20000, label: 'the strip on the shop' });
@@ -333,6 +336,26 @@ async function real(browser, check, skip) {
     check(more.tiles.join() === [ORDERS, EXTRA, SHOP, STOCK].join(), `it was opened again with one more (${JSON.stringify(more.tiles)})`);
     await waitFor(page, (t, a) => { const x = t.frameFor(a.o).testApi().tabs.filter((s) => !s.ended); return x.length === 1 && x[0].id === a.id && x[0].tiles.length === 4; }, { o: ORDERS, id: more.id }, { timeout: 20000, label: 'one tab, the new session\'s' });
     await waitFor(page, (t, o) => t.frameFor(o).testApi().agent()?.status === 'idle', ORDERS, { timeout: 20000, label: 'it is back' });
+
+    const said = () => fr(page, ORDERS, (f) => f.agent().blocks.map((b) => b.text || '').join('\n'));
+    await until(async () => /resumed fake-1/.test(await said()), 'its conversation, replayed (the scripted agent\'s own words for one)');
+    await fr(page, ORDERS, (f) => f.agent().send('todo')); // (one that says nothing after a restart leaves no past session of its own)
+    await until(async () => /todo done/.test(await said()) && (await fr(page, ORDERS, (f) => f.agent().status)) === 'idle', 'a turn on four tiles');
+
+    // ---- shown while xbind's word of it brings another listing: the one it asked is overtaken, and says nothing ----
+    ev.hold = true;
+    const late = (await api('POST', '/term/sessions', { cwd: ORDERS, kind: 'agent', provider: 'fake', tiles: [ORDERS, SHOP] })).body;
+    let n = 0, second, third; const asked2 = new Promise((r) => { second = r; }), asked3 = new Promise((r) => { third = r; });
+    const LISTS = (u) => u.pathname === '/api/xbin/term/sessions' && u.search === `?cwd=${enc(ORDERS)}&several=1`;
+    await page.route(LISTS, async (r) => {
+      const k = ++n; // the first answers once the second is asked, the second once a third is (or the answer is there)
+      if (k === 1) { ev.let(); await asked2; } else if (k === 2) { second(); await asked3; } else third();
+      return r.fallback();
+    });
+    const shown = await page.evaluate(([o, id]) => document.querySelector('bx-shell').testApi().frameFor(o).open({ session: id }), [ORDERS, late.id]); third();
+    const at = await fr(page, ORDERS, (f) => f.tabs[f.activeTab]?.id);
+    check(shown === true && at === late.id && n >= 3, `a session that has just begun is shown, whichever listing says it (${JSON.stringify({ shown, n })})`);
+    await page.unroute(LISTS); await api('DELETE', `/term/sessions/${enc(late.id)}`);
 
     // ---- past: in every one of its tiles, resumed with them from another's window ----
     await api('DELETE', `/term/sessions/${enc(more.id)}`);
