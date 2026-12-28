@@ -275,6 +275,7 @@ func (r *agentRig) waitFile(t *testing.T, path, want string) {
 // token get the trace's own refusal, and another person learns nothing.
 func TestAnalysisWhoMayStart(t *testing.T) {
 	r, carol, id, _ := analysisRig(t)
+	state := filepath.Join(HomeDir(r.root, "carol"), ".local", "state", "xbin-agent") // where the session's program keeps its own
 	why := map[string]any{"kind": "why", "target": map[string]any{"call": 12}, "question": "Why?"}
 	token := auth.Principal{UserID: "carol", Via: "terminal", User: carol.User}
 	viewAs := auth.Principal{UserID: "carol", Via: "session", User: carol.User, Impersonator: "root"}
@@ -307,6 +308,7 @@ func TestAnalysisWhoMayStart(t *testing.T) {
 		if a := endedAnalysis(t, r, carol, id, aid); a["status"] != "done" {
 			t.Fatalf("%v", a)
 		}
+		r.waitFile(t, filepath.Join(state, "fake-1.analyses.json"), aid) // (kept as it ends, by a goroutine that makes the directory too)
 	})
 
 	// ended: its history's gate, the same rule
@@ -320,7 +322,6 @@ func TestAnalysisWhoMayStart(t *testing.T) {
 		t.Fatalf("history: %+v", hist)
 	}
 	hid := hist[0].ID
-	state := filepath.Join(HomeDir(r.root, "carol"), ".local", "state", "xbin-agent")
 	if err := os.WriteFile(filepath.Join(state, hist[0].ACPSessionID+".db"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
