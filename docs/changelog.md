@@ -51,8 +51,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   when it is answered anywhere, a failed job when a run goes through, a deleted
   tile's when it is restored. **If your tile notifies**: use the word that says
   what it asks, `xbin.NotifyFinished`, `NotifyNeeds` with a key, `NotifyKnow`,
-  and say `xbin.NotifyDone(ctx, key)` wherever the thing gets done; what is
-  never said done, its person must clear by hand. `ResolveNotification(…,
+  and say `xbin.NotifyDone(ctx, key)` everywhere the thing is settled, by itself
+  too; what is never said done, its person must clear by hand. The key is the
+  thing's id, with no date in it, and one send is enough: the same key again shows
+  it again. `ResolveNotification(…,
   NotificationRead)` ends only a quiet one now
   ([sdk.md](sdk.md#notifying-a-person--their-inbox-and-their-phone)).
 - **What the agent template tells you stays until it is done** (D438). An approval
@@ -61,7 +63,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   in the chat, from the notification, or by someone else. Opening the conversation
   ends none of them. An automation says itself when what it told you is settled: its
   `notify_user` takes `done` with the key, and a later run reads what still
-  stands. You can too: **Mark as done** under the call in the chat, or in words.
+  stands, and what was told quietly, so that it isn't told twice. A check that finds
+  nothing tells nothing. A coding agent's `notify_user` says so too, and where `done`
+  comes with a title it answers that the title wasn't sent. You can too: **Mark as done** under the call in the chat, or in words.
   What finished is quiet: a chat's turn you weren't looking at tells you now,
   without a sound. A schedule that keeps failing is one notification, a task that
   waits for a sign-in at its repository's host is told, and what waits for you is

@@ -470,6 +470,10 @@ func TestNotifyDoneByKey(t *testing.T) {
 		t.Fatalf("done by its own key: %q", out)
 	}
 	fx.stands("alice", "")
+	// "the export is done": done sends nothing, and the answer says so
+	if out := tool(chat, map[string]any{"key": "export", "done": true, "level": "quiet", "title": "The export is ready"}); !strings.HasPrefix(out, "Not sent: done only ends") || !strings.Contains(out, "without done") {
+		t.Fatalf("something to tell, with done: %q", out)
+	}
 	r, _ := fx.ag.db.getRun(chat)
 	for _, args := range []map[string]any{{"done": true}, {"done": true, "key": "Has Spaces"}, {"done": true, "key": "_"}, {"done": true, "key": "_1:x"}} {
 		if _, err := fx.ag.toolNotify(context.Background(), r, defaultConfig(), args); err == nil {
@@ -479,7 +483,8 @@ func TestNotifyDoneByKey(t *testing.T) {
 }
 
 // What stands goes with every call of its place's runs — the run a week later
-// that never saw it told included — and no longer once it is done.
+// that never saw it told included — and no longer once it is done. What an
+// automation told quietly goes with them too, so that no run tells it again.
 func TestStandingGoesWithTheCall(t *testing.T) {
 	fx := newNotesFix(t)
 	last := func(run int64) string {
@@ -505,19 +510,41 @@ func TestStandingGoesWithTheCall(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	const quietly = `You told alice before, quietly: report ("The report is ready", in the last hour). The same thing isn't told twice; a new one, such as the next report, is.`
 	got := last(tue)
-	if !strings.Contains(got, `You told alice, and it still stands in front of them: invoice-17 ("Pay invoice 17", in the last hour). notify_user {"key": …, "done": true} ends one`) || strings.Contains(got, "report") {
+	if !strings.Contains(got, `You told alice, and it still stands in front of them: invoice-17 ("Pay invoice 17", in the last hour). notify_user {"key": …, "done": true} ends one`) || !strings.Contains(got, quietly) {
 		t.Fatalf("Tuesday's run reads: %q", got)
 	}
-	if !strings.Contains(got, reminderOpen) || strings.Contains(last(other), "still stands") {
+	if !strings.Contains(got, reminderOpen) || strings.Contains(last(other), "You told") {
 		t.Fatalf("outside xbin's own note, or in another automation's run: %q / %q", got, last(other))
 	}
 	r, _ = fx.ag.db.getRun(tue)
 	if _, err := fx.ag.toolNotify(context.Background(), r, defaultConfig(), map[string]any{"key": "invoice-17", "done": true}); err != nil {
 		t.Fatal(err)
 	}
-	if got := last(tue); strings.Contains(got, "still stands") {
-		t.Fatalf("done, and still said: %q", got)
+	if got := last(tue); strings.Contains(got, "still stands") || !strings.Contains(got, quietly) {
+		t.Fatalf("done, and still said; or the quiet one is not: %q", got)
+	}
+	// looked at, it was told all the same; a week later it no longer matters
+	_, _ = fx.ag.db.q.Exec(`UPDATE notify_log SET state='resolved' WHERE title='The report is ready'`)
+	if got := last(tue); !strings.Contains(got, quietly) {
+		t.Fatalf("seen, and not said: %q", got)
+	}
+	_, _ = fx.ag.db.q.Exec(`UPDATE notify_log SET at_ms=at_ms-? WHERE title='The report is ready'`, 8*24*time.Hour.Milliseconds())
+	if got := last(tue); strings.Contains(got, "You told") {
+		t.Fatalf("a week later: %q", got)
+	}
+	// a conversation has it in its own transcript
+	chat := fx.run("chat", 0, false)
+	if _, err := fx.ag.db.addMessage(&Message{RunID: chat, Role: "user", Content: "and now?"}); err != nil {
+		t.Fatal(err)
+	}
+	r, _ = fx.ag.db.getRun(chat)
+	if _, err := fx.ag.toolNotify(context.Background(), r, defaultConfig(), map[string]any{"title": "The page is ready", "level": "quiet"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := last(chat); strings.Contains(got, "You told") {
+		t.Fatalf("a chat is told what it told: %q", got)
 	}
 }
 

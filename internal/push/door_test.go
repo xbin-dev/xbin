@@ -255,6 +255,10 @@ func TestDoorDone(t *testing.T) {
 			t.Fatalf("done: %+v", res)
 		}
 	}
+	// something to tell, with done: nothing goes, and the answer says so
+	if res := r.say(a, map[string]any{"key": "export", "done": true, "title": "The export is ready"}); !strings.HasSuffix(res.Text, " Its title and body were not sent: done only ends what you told them before.") {
+		t.Fatalf("done with a title: %+v", res)
+	}
 	for ref, want := range map[string]inbox.State{"agent:" + sesA + ":date": inbox.Resolved, "agent:" + sesB + ":date": inbox.Unread, "agent:" + sesA + ":place": inbox.Unread} {
 		if row := r.byRef(ref); row.State != want {
 			t.Errorf("%s: %s, want %s", ref, row.State, want)
@@ -288,6 +292,9 @@ func TestNotifyRuleEverywhere(t *testing.T) {
 		}
 	}
 	tool := DoorTool(nil, nil)
+	if !strings.Contains(tool.Description, "a check that finds nothing sends nothing, not even a quiet one") {
+		t.Error("the door's tool doesn't say it of a scheduled run that found nothing")
+	}
 	if !strings.Contains(tool.Description, NotifyRule) || !strings.Contains(tool.Rules, NotifyRule) {
 		t.Error("the door's tool doesn't say the rule")
 	}

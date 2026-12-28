@@ -77,21 +77,25 @@ const notifyUserDesc = "Notify the person this conversation belongs to — in th
 	"Give that one a key, and end it with {\"key\": …, \"done\": true} as soon as you find it settled or they tell you it is. " +
 	"Opening it brings them here; you choose neither who gets it nor where it leads. " +
 	"Not for progress, not for questions (ask_user asks them), and not at the end of a turn they are watching: they read your reply. " +
-	"In a scheduled or triggered run, call it only when the goal's condition is met; if nothing is worth telling, don't call it. " +
+	"In a scheduled or triggered run, call it only when the goal's condition is met. " + notifyNothing + " " +
 	"The answer says the level it was kept at — their settings and the budgets can lower it."
+
+// notifyNothing is said in the description and to a run nobody watches: a
+// real model told a person quietly that there was nothing to tell.
+const notifyNothing = "A check that finds nothing sends nothing, not even a quiet one."
 
 func notifyUserSpec() toolSpec {
 	return toolSpec{Type: "function", Function: funcDef{
 		Name: "notify_user", Description: notifyUserDesc,
 		Parameters: obj(nil, map[string]any{
-			"title": strProp("what they can do about it, in plain words, or what is ready: \"Pay invoice 17 by Friday\", \"The March report is ready\" (at most 80 characters; required unless done)"),
+			"title": strProp("with needs, what to do, its verb first: \"Pay invoice 17 by Friday\"; else what is ready or what happened: \"The March report is ready\" (at most 80 characters; required unless done)"),
 			"body":  strProp("the one or two facts they need (plain text, at most 400 characters)"),
 			"level": map[string]any{"type": "string", "enum": []string{xbin.NotificationQuiet, xbin.NotificationNormal, xbin.NotificationImportant},
 				"description": "quiet: it finished, for when they like. normal (the default): they must know it. important (the default with needs): it also reaches a silenced phone; for what costs them if it waits"},
 			"needs": map[string]any{"type": "boolean", "description": "true when there is something for them to do: answer, pay, decide, fix. It then never goes quiet, however much was sent before it"},
 			"key": strProp("names it, a–z 0–9 - (at most 40), e.g. invoice-17: done ends it by this name, and a later call with the same key replaces it instead of adding one; " +
 				"in an automation it holds across its runs"),
-			"done": map[string]any{"type": "boolean", "description": "true: what the notification with this key was about is settled. It goes from all their screens, and nothing new is sent (give the key alone)"},
+			"done": map[string]any{"type": "boolean", "description": "true only to end an earlier one: what you told them under this key is settled. It goes from their screens and nothing is sent (give the key alone)"},
 		}),
 	}}
 }
@@ -108,12 +112,17 @@ func unwatchedLine(run *Run, cfg Config) string {
 	if run == nil || run.ParentID != 0 || !notifyOffered(cfg, run.Depth) || cfg.denied("notify_user") || hostedID(run.ID) {
 		return ""
 	}
+	const next = " The next run looks again: don't wait for it here."
 	const stays = " What you tell them that isn't quiet stays in front of them until it is done: when you find it settled, in this run or a later one, end it (notify_user with its key and done)."
 	switch run.Origin {
 	case "schedule", "trigger":
-		return "\n\nNobody watches this run: notify_user is how you tell the person something; your answer is kept under Automations either way." + stays
+		line := "\n\nNobody watches this run: notify_user is how you tell the person something; your answer is kept under Automations either way. " + notifyNothing
+		if run.Origin == "schedule" {
+			line += next
+		}
+		return line + stays
 	case "watcher":
-		return "\n\nNobody watches this run: notify_user is how you tell the person something. A round where you call it (or state_changed) is kept under Automations; the others are discarded." + stays
+		return "\n\nNobody watches this run: notify_user is how you tell the person something. A round where you call it (or state_changed) is kept under Automations; the others are discarded. " + notifyNothing + next + stays
 	}
 	return ""
 }
@@ -188,7 +197,7 @@ func (ag *Agent) toolNotify(ctx context.Context, run *Run, cfg Config, args map[
 	key := strings.TrimSpace(argStr(args, "key"))
 	needs, done := saidYes(args["needs"]), saidYes(args["done"])
 	if done {
-		return ag.notifyDone(run, key)
+		return ag.notifyDone(run, key, title != "" || body != "")
 	}
 	switch {
 	case title == "":
