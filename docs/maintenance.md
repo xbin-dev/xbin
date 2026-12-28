@@ -2295,6 +2295,14 @@ is the rig's still: raise it (`XBIN_TILEAGENT_REAL_QUOTA`, `--quota`) where
 a scenario costs more: `fan-audit`, an audit of eighteen modules with faults
 planted in thirteen, had not ended at 18 M (2026-12-24). Changing `-budget`
 means a restart, which cuts the requests under way; the agents ask again.
+`TestNotifyReal` (test/llm) asks whether a model notifies as people want
+(D438): automations and a chat on an instance of the agent template, each for
+a person of their own, graded from that person's inbox as xbind stored it;
+`TestNotifyBuildReal` whether the code it writes for a tile does. Run both
+after changing `notify_user`'s words, the prompts' line for a run nobody
+watches, or what AGENTS.md and sdk.md say of notifying:
+`XBIN_NOTIFY_REAL_OUT=… XBIN_NOTIFY_REAL_ONLY=needs,export …`, the variables in
+`notify_real_test.go`.
 The gate's tests (`go test ./hack/llmgate`) run on a provider and a clock of
 their own.
 `firstRun` asserts that sheet (D237, D276) and a new workspace's first

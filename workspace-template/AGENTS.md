@@ -842,8 +842,10 @@ the browser tab's title; `info`/`ok` show on the sidebar entry only.
   - `xbin.NotifyNeeds(ctx, user, key, title, body, link, actions…)`: something is
     stuck on them ("Approve deploy v2.3?"). It stands on their web and their
     phone until `xbin.NotifyDone(ctx, key)` or they put it away. **Write the
-    `NotifyDone` with it**, in every place the thing gets done: your page's
-    button, the webhook, the retry that went through.
+    `NotifyDone` with it**, under the same key (`deploy-23`: the thing's id, no
+    date in it), everywhere the thing is settled: your page's button, its
+    deletion, and where it settles by itself (merged, its deadline passed). Tell
+    them once: the same key again shows it again.
   - `xbin.NotifyKnow(ctx, user, title, body, link)`: something happened that they
     must know ("Your card was declined"). It stands until they put it away.
 

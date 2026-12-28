@@ -49,7 +49,7 @@ const (
 		"give it a key, and once it is done call this again with the key and done: true. " +
 		"Opening it opens this session; you choose neither who gets it nor where it leads. " +
 		"Not for progress, not for questions, and not at the end of a turn they are watching: they read your reply. " +
-		"In a scheduled run, call it only when its prompt's condition is met; if nothing is worth telling, don't call it. " +
+		"In a scheduled run, call it only when its prompt's condition is met: a check that finds nothing sends nothing, not even a quiet one. " +
 		"The answer says the level it was kept at — their settings and the budgets can lower it."
 	doorRules = "notify_user tells this session's person something while they are not watching, and opens this session. " + NotifyRule +
 		" (Its key, with done: true.) A few an hour, never for progress, questions or the end of a turn they watch."
@@ -101,11 +101,11 @@ func DoorTool(get func() *Service, serve func() Serve) agenttools.Tool {
 	return agenttools.Tool{
 		Name: DoorToolName, Title: "Notify your person", Description: doorDesc, Rules: doorRules,
 		Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` +
-			`"title":{"type":"string","maxLength":80,"description":"what they can do about it, or what happened, in plain words (at most 80 characters); required unless done"},` +
+			`"title":{"type":"string","maxLength":80,"description":"what to do, its verb first (Renew the key by Friday), or what is ready or happened (at most 80 characters; required unless done)"},` +
 			`"body":{"type":"string","maxLength":400,"description":"the one or two facts they need (plain text, at most 400 characters)"},` +
 			`"level":{"type":"string","enum":["quiet","normal","important"],"description":"what it asks of them: quiet (something finished; no sound, ends when they open it), normal (the default: act on it or know it; stays until done or put away), important (the same, and acting late would cost them)"},` +
 			`"key":{"type":"string","description":"optional, a–z 0–9 - (at most 40), e.g. price-below-100: what done names, and a later call with the same key replaces this notification instead of adding one; in a scheduled job it holds across its runs"},` +
-			`"done":{"type":"boolean","description":"true with a key and nothing else: what you told them under it is done; it goes from their screens"}}}`),
+			`"done":{"type":"boolean","description":"true only to end an earlier one, with its key and nothing else: what you told them under it is done; it goes from their screens and nothing is sent"}}}`),
 		Offered: func(ses agenttools.Session) bool {
 			if get == nil || get() == nil || ses.Tile == "" || !ses.API {
 				return false
@@ -130,7 +130,11 @@ func DoorTool(get func() *Service, serve func() Serve) agenttools.Tool {
 				return agenttools.Errorf("xbind keeps no notifications here: nothing was sent"), nil
 			}
 			if a.Done {
-				return s.doorDone(ctx, ses, strings.TrimSpace(a.Key), sv), nil
+				res := s.doorDone(ctx, ses, strings.TrimSpace(a.Key), sv)
+				if !res.IsError && strings.TrimSpace(a.Title+a.Body) != "" {
+					res.Text += " Its title and body were not sent: done only ends what you told them before."
+				}
+				return res, nil
 			}
 			return s.doorNotify(ctx, ses, a.Title, a.Body, a.Level, a.Key, b, sv), nil
 		},

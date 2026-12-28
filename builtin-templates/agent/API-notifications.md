@@ -148,7 +148,10 @@ is.** The model chooses the words and the kind; the tool fixes the rest:
   same automation, which never saw the call. So what still stands goes with every
   model call of its place, in xbin's closing note (`<task-reminder>`,
   `standingLine`): `You told alice, and it still stands in front of them:
-  invoice-17 ("Pay invoice 17", 3 h ago). …` — at most six, newest first;
+  invoice-17 ("Pay invoice 17", 3 h ago). …` — at most six, newest first. In an
+  automation's runs, which each begin anew, the note names the last three of a week
+  that were quiet too (`You told alice before, quietly: …`), so that what is ready
+  is told once;
 - the person, in the conversation ("I paid it": the model reads the same line),
   or on the call's card: `POST /runs/{id}/notices/{nid}/done` (who may talk
   there; for everyone it reached; again: 200) → `{ok}`, 409 once it was sent
@@ -166,9 +169,11 @@ posted there), a hosted conversation, tile mode (xbind's door has its own
 words); refused if called anyway. A run of a schedule, a watcher or a
 trigger carries a line in its prompt: "Nobody watches this run:
 notify_user is how you tell the person something; your answer is kept under
-Automations either way. What you tell them that isn't quiet stays in front of
-them until it is done: when you find it settled, in this run or a later one, end
-it (notify_user with its key and done)." A watcher's round that calls it is kept,
+Automations either way. A check that finds nothing sends nothing, not even a quiet
+one. The next run looks again: don't wait for it here. What you tell them that
+isn't quiet stays in front of them until it is done: when you find it settled, in
+this run or a later one, end it (notify_user with its key and done)." (A trigger's
+says nothing of a next run.) A watcher's round that calls it is kept,
 as with `state_changed`.
 
 **Budgets**, this agent's own, on top of xbind's per tile and person
@@ -192,7 +197,9 @@ person's cap for this tile ("their settings hold this agent's notifications to
 normal"); and, for one that stands, how to end it: `It stays in front of them
 until it is done: when you find it settled, or they say so, end it with
 notify_user {"key": "invoice-17", "done": true}.` An end answers `Ended <key>: it
-is off their screens.`, or `Nothing stands under the key <key>…` with what does.
+is off their screens.`, or `Nothing stands under the key <key>…` with what does —
+`Not sent: done only ends what you told them before…` where the call had a title or
+a body, which `done` never sends.
 Past the flood bound's quiet room xbind refuses the call: `Not sent: <xbind's
 words>. xbin has refused N notify_user calls of yours this turn: say what they
 held in your answer instead…` (such a call costs no budget; `notify_log` keeps it

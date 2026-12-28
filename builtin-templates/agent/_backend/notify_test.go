@@ -776,8 +776,13 @@ func TestUnwatchedLine(t *testing.T) {
 	for origin, want := range map[string]string{"schedule": "your answer is kept under Automations either way", "trigger": "your answer is kept under Automations either way",
 		"watcher": "the others are discarded", "chat": "", "api": "", "project": ""} {
 		got := unwatchedLine(&Run{ID: 4, Origin: origin}, cfg)
-		if (want == "") != (got == "") || !strings.Contains(got, want) {
+		if (want == "") != (got == "") || !strings.Contains(got, want) || want != "" && !strings.Contains(got, notifyNothing) {
 			t.Errorf("%s: %q", origin, got)
+		}
+	}
+	for origin, next := range map[string]bool{"schedule": true, "watcher": true, "trigger": false} {
+		if got := unwatchedLine(&Run{ID: 4, Origin: origin}, cfg); strings.Contains(got, "The next run looks again") != next {
+			t.Errorf("%s, of the run after it: %q", origin, got)
 		}
 	}
 	ch := defaultConfig()
@@ -816,6 +821,9 @@ func TestNotifyRuleSaidAlike(t *testing.T) {
 		if !strings.Contains(text, notifyRule) {
 			t.Errorf("%s isn't told the rule: %q", where, notifyRule)
 		}
+	}
+	if !strings.Contains(notifyUserDesc, notifyNothing) {
+		t.Error("the tool doesn't say that a check that finds nothing sends nothing")
 	}
 	if strings.Contains(notifyUserDesc, "never pushed") {
 		t.Error("a quiet one is pushed too, without a sound (D438)")

@@ -11,7 +11,8 @@
 //
 // So that a run that never saw the call can end it — another run of the
 // automation, a conversation compacted since — what still stands goes with
-// every model call of its place, in xbin's closing note (standingLine).
+// every model call of its place, in xbin's closing note (standingLine), and
+// of an automation what it told quietly, so that it isn't told again.
 package main
 
 import (
@@ -38,8 +39,10 @@ const noteByAgent = "agent"
 func ownKey(id int64) string { return fmt.Sprintf("_%d", id) }
 
 // notifyDone is notify_user {key, done: true}: what stands under the key in
-// run's place is over, for everyone it reached.
-func (ag *Agent) notifyDone(run *Run, key string) (string, error) {
+// run's place is over, for everyone it reached. told: the call had something to
+// tell too, which done never sends. A real model meant "the export is done" by
+// it, and took "nothing stands" for sent: so the answer says that it wasn't.
+func (ag *Agent) notifyDone(run *Run, key string, told bool) (string, error) {
 	own := strings.HasPrefix(key, "_") && strings.Trim(key[1:], "0123456789") == "" && len(key) > 1
 	if key == "" || !own && !notifyKeyRE.MatchString(key) {
 		return "", fmt.Errorf("done needs the key of the notification it ends (a–z 0–9 -, or the _number its answer gave), not %q", clip(key, 50))
@@ -62,7 +65,11 @@ func (ag *Agent) notifyDone(run *Run, key string) (string, error) {
 		return "Ended " + key + ": it is off their screens.", nil
 	}
 	var b strings.Builder
-	b.WriteString("Nothing stands under the key " + key + ": it was ended already, went quiet, or was never sent.")
+	if told {
+		b.WriteString("Not sent: done only ends what you told them before, and nothing stands under the key " + key + ". To tell them this, call again without done.")
+	} else {
+		b.WriteString("Nothing stands under the key " + key + ": it was ended already, went quiet, or was never sent.")
+	}
 	if on := ag.db.standing(tgt.place, ag.needs.inboxNow()); len(on) > 0 {
 		b.WriteString(" What stands: " + standingList(on) + ".")
 	}
@@ -85,8 +92,12 @@ func (d *DB) standing(place string, inbox int) []standingNote {
 	if inbox < inboxTwo {
 		live = `state=''`
 	}
-	rows, err := d.q.Query(`SELECT ref, title, user, at_ms FROM notify_log WHERE kind='notify' AND place=? AND `+live+` AND title<>'' AND `+keptSQL+`<>? ORDER BY id DESC LIMIT 50`,
-		place, xbin.NotificationQuiet)
+	return d.notesTold(`place=? AND `+live+` AND title<>'' AND `+keptSQL+`<>? ORDER BY id DESC LIMIT 50`, place, place, xbin.NotificationQuiet)
+}
+
+// notesTold are notify_user's rows of place where (and args) lets through.
+func (d *DB) notesTold(where, place string, args ...any) []standingNote {
+	rows, err := d.q.Query(`SELECT ref, title, user, at_ms FROM notify_log WHERE kind='notify' AND `+where, args...)
 	if err != nil {
 		return nil
 	}
@@ -128,18 +139,35 @@ func agoWords(ms int64) string {
 }
 
 // standingLine is what xbin's closing note (reminderText) says of what run's
-// person was told and that isn't done, "" when nothing is, or the run can't
-// say so.
+// person was told: what isn't done, and an automation's quiet ones; "" when
+// there is neither, or the run can't say so.
 func (ag *Agent) standingLine(run *Run, cfg Config) string {
 	if ag.needs == nil || !ag.db.features || !notifyOffered(cfg, run.Depth) || cfg.denied("notify_user") || hostedID(run.ID) {
 		return ""
 	}
-	on := ag.db.standing(ag.notifyPlace(run), ag.needs.inboxNow())
-	if len(on) == 0 {
-		return ""
+	place := ag.notifyPlace(run)
+	var lines []string
+	if on := ag.db.standing(place, ag.needs.inboxNow()); len(on) > 0 {
+		lines = append(lines, "You told "+on[0].user+", and it still stands in front of them: "+ownTagSafe(standingList(on))+
+			`. notify_user {"key": …, "done": true} ends one that is settled, or that they say is; one that isn't stays as it is, with no need to send it again unless something changed.`)
 	}
-	return "You told " + on[0].user + ", and it still stands in front of them: " + ownTagSafe(standingList(on)) +
-		`. notify_user {"key": …, "done": true} ends one that is settled, or that they say is; one that isn't stays as it is, with no need to send it again unless something changed.`
+	if had := ag.db.toldQuietly(place); len(had) > 0 {
+		lines = append(lines, "You told "+had[0].user+" before, quietly: "+ownTagSafe(standingList(had))+
+			". The same thing isn't told twice; a new one, such as the next report, is.")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// toldQuietly is what an automation's runs told quietly in the last week (as
+// long as xbind keeps a quiet one), the newest three: each of its runs is
+// new, and would say that the same thing is ready again. A conversation has
+// what it told in front of it.
+func (d *DB) toldQuietly(place string) []standingNote {
+	if strings.HasPrefix(place, "c") {
+		return nil
+	}
+	return d.notesTold(`place=? AND state NOT IN ('unsent','refused','over') AND title<>'' AND `+keptSQL+`=? AND at_ms>? ORDER BY id DESC LIMIT 3`,
+		place, place, xbin.NotificationQuiet, nowMs()-7*24*time.Hour.Milliseconds())
 }
 
 // notifyPlace is a top-level run's place: its automation, else itself.

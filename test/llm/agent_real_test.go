@@ -38,8 +38,27 @@ func TestAgentReal(t *testing.T) {
 	if out == "" {
 		t.Skip("no XBIN_AGENT_REAL_OUT: the real-model run of the agent template is manual")
 	}
-	u := realUpstream(t, "agent", out).needed(t)
-	base, model, keyFile := u.base, u.model, u.keyFile
+	rig, cfg := startAgentReal(t, "agent", out, os.Getenv("XBIN_AGENT_REAL_ADDR"))
+	d, model := rig.d, rig.model
+	wires := splitList(os.Getenv("XBIN_AGENT_REAL_WIRES"))
+	if len(wires) == 0 {
+		wires = []string{"chat", "responses"}
+	}
+	for _, wire := range wires {
+		t.Run(wire, func(t *testing.T) {
+			cfg["model"], cfg["wire"], cfg["maxActiveRuns"] = model, wire, 6
+			d.Must(t, "PUT", "/api/"+agentRealTile+"/config", cfg, 200)
+			agentRealRun(&taRun{rig: rig, t: t, sc: taScenario{id: "agent-" + wire}, tile: agentRealTile, row: taRow{Scenario: "agent-" + wire, Provider: "template", What: "forks and a workflow over what was said"}})
+		})
+	}
+}
+
+// startAgentReal is an xbind (at addr, "" a free port) with an instance of
+// the agent template on the real model, and that instance's settings. Its
+// rig keeps files in out.
+func startAgentReal(t *testing.T, name, out, addr string) (*taRig, map[string]any) {
+	t.Helper()
+	u := realUpstream(t, name, out).needed(t)
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -50,15 +69,15 @@ func TestAgentReal(t *testing.T) {
 	}
 	t.Cleanup(func() { xbindtest.RemoveTree(dir) })
 	host, _ := json.Marshal(map[string]any{
-		"upstreams": map[string]any{"real": map[string]any{"baseURL": base, "keyFile": keyFile, "models": []string{model}, "private": true}},
-		"defaults":  map[string]any{"model": "real/" + model},
+		"upstreams": map[string]any{"real": map[string]any{"baseURL": u.base, "keyFile": u.keyFile, "models": []string{u.model}, "private": true}},
+		"defaults":  map[string]any{"model": "real/" + u.model},
 		"quotas":    map[string]any{"default": map[string]any{"tokensPerDay": taDayQuota()}},
 	})
 	hostFile := filepath.Join(dir, "llm.json")
 	if err := os.WriteFile(hostFile, host, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, WS: filepath.Join(dir, "ws"), Addr: os.Getenv("XBIN_AGENT_REAL_ADDR"),
+	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, WS: filepath.Join(dir, "ws"), Addr: addr,
 		Env: []string{"XBIN_LLM_CONFIG=" + hostFile, "XBIN_VAULT_PASSPHRASE=xbindtest-vault"}})
 	d.Must(t, "POST", "/api/xbin/templates/new", map[string]any{"source": "agent", "path": agentRealTile, "partition": false}, 200)
 	d.WaitComponent(t, agentRealTile)
@@ -72,18 +91,7 @@ func TestAgentReal(t *testing.T) {
 		}
 		return cfg["system"] != nil, fmt.Sprint(r.Status, " ", clip(string(r.Body), 300))
 	})
-	rig := &taRig{t: t, d: d, out: out, key: u.key, model: "real/" + model}
-	wires := splitList(os.Getenv("XBIN_AGENT_REAL_WIRES"))
-	if len(wires) == 0 {
-		wires = []string{"chat", "responses"}
-	}
-	for _, wire := range wires {
-		t.Run(wire, func(t *testing.T) {
-			cfg["model"], cfg["wire"], cfg["maxActiveRuns"] = "real/"+model, wire, 6
-			d.Must(t, "PUT", "/api/"+agentRealTile+"/config", cfg, 200)
-			agentRealRun(&taRun{rig: rig, t: t, sc: taScenario{id: "agent-" + wire}, tile: agentRealTile, row: taRow{Scenario: "agent-" + wire, Provider: "template", What: "forks and a workflow over what was said"}})
-		})
-	}
+	return &taRig{t: t, d: d, out: out, key: u.key, model: "real/" + u.model}, cfg
 }
 
 func agentRealRun(s *taRun) {
