@@ -191,15 +191,17 @@ public struct TermNewSession: Equatable, Sendable {
     public var api: Bool
     /// A VM sandbox (D89).
     public var vm: Bool
+    /// All its tiles, `cwd`'s among them, when it has several.
+    public var tiles: [String]
 
-    public init(cwd: String, net: String? = nil, gpu: String = "none", api: Bool = true, vm: Bool = false) {
-        self.cwd = cwd; self.net = net; self.gpu = gpu; self.api = api; self.vm = vm
+    public init(cwd: String, net: String? = nil, gpu: String = "none", api: Bool = true, vm: Bool = false, tiles: [String] = []) {
+        self.cwd = cwd; self.net = net; self.gpu = gpu; self.api = api; self.vm = vm; self.tiles = tiles
     }
 }
 
 public enum TermPaths {
     /// The socket's path and query, relative to the workspace origin:
-    /// `/ws/term?cwd=…&net=…&gpu=…&api=…[&vm=1]` or `/ws/term?session=…`
+    /// `/ws/term?cwd=…[&tiles=…&tiles=…]&net=…&gpu=…&api=…[&vm=1]` or `/ws/term?session=…`
     /// (the same parameters, in the same order, as bx-terminal sends).
     public static func socket(_ target: TermTarget) -> String {
         switch target {
@@ -207,6 +209,7 @@ public enum TermPaths {
             return "/ws/term?session=\(encodeURIComponent(id))"
         case .new(let o):
             var q = "cwd=\(encodeURIComponent(o.cwd))"
+            for t in SessionTiles(o.cwd, o.tiles).wire ?? [] { q += "&tiles=\(encodeURIComponent(t))" }
             if let net = o.net, !net.isEmpty { q += "&net=\(encodeURIComponent(net))" }
             q += "&gpu=\(encodeURIComponent(o.gpu.isEmpty ? "none" : o.gpu))"
             q += "&api=\(o.api ? "1" : "0")"

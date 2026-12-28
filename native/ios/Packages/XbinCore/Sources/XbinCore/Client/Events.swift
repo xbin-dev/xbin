@@ -191,6 +191,8 @@ public struct TermEvent: Sendable, Equatable {
     /// `status` only: the session waits for its person's sign-in (D267;
     /// xbind's `needsSignin` — every summary says it, absent is false).
     public var needsSignin: Bool?
+    /// All the session's tiles, only when it has several; `component` is the first.
+    public var tiles: [String] = []
 
     public init(component: String, op: Op, id: String, user: String = "", status: String? = nil,
                 pending: Int? = nil, questions: Int? = nil, turn: Int? = nil, needsSignin: Bool? = nil) {
@@ -210,6 +212,7 @@ public struct TermEvent: Sendable, Equatable {
         guard let raw = data["op"]?.stringValue, let op = Op(rawValue: raw),
               let id = data["id"]?.stringValue, !id.isEmpty else { return nil }
         self.init(component: component, op: op, id: id, user: data["user"]?.stringValue ?? "")
+        tiles = (data["tiles"]?.arrayValue ?? []).compactMap(\.stringValue)
         if op == .status {
             status = data["status"]?.stringValue
             pending = data["pending"]?.intValue.map { Int($0) }
@@ -218,6 +221,9 @@ public struct TermEvent: Sendable, Equatable {
             needsSignin = data["needsSignin"]?.boolValue == true
         }
     }
+
+    /// Whether the session is on `tile`: its first, or any other.
+    public func isOn(_ tile: String) -> Bool { component == tile || tiles.contains(tile) }
 
     /// True when the directory must be re-read (the row itself changed or
     /// went away); a `status` carries its own row data.

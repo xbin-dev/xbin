@@ -74,8 +74,8 @@ public enum TileAgentNote {
     /// A turn ran: what makes a later idle "finished" (starting alone doesn't count).
     static let ran: Set<String> = ["running", "cancelling", "waiting_permission"]
 
-    /// The tile's sessions, compact: `GET` this.
-    public static func listPath(tile: String) -> String { TermDirectory.listPath(cwd: tile) + "&compact=1" }
+    /// The tile's sessions, compact, with the ones that have it among their other tiles: `GET` this.
+    public static func listPath(tile: String) -> String { TermDirectory.listPath(cwd: tile, several: true) + "&compact=1" }
 
     /// THE rule (D301), the first that holds. `worked`: since the session
     /// was first seen (or last acknowledged) it was running, cancelling or
@@ -119,6 +119,8 @@ public enum TileAgentNote {
         public var last: String?
         /// A sub-agent (D345): the session that started it ("" none).
         public var parent: String = ""
+        /// The tiles it is on.
+        public var on = SessionTiles("")
 
         public init(id: String, kind: String = "agent", provider: String = "", origin: String = "", status: String = "",
                     pending: Int = 0, questions: Int = 0, needsSignin: Bool = false, turn: Int? = nil, last: String? = nil) {
@@ -136,7 +138,7 @@ public enum TileAgentNote {
 
     struct Lenient: Decodable {
         var row: Row?
-        enum K: String, CodingKey { case id, kind, provider, origin, status, pending, questions, needsSignin, turn, last, parent }
+        enum K: String, CodingKey { case id, kind, provider, origin, status, pending, questions, needsSignin, turn, last, parent, cwd, tiles }
         init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: K.self)
             func s(_ k: K) -> String? { (try? c.decodeIfPresent(String.self, forKey: k)) ?? nil }
@@ -147,6 +149,7 @@ public enum TileAgentNote {
                       needsSignin: ((try? c.decodeIfPresent(Bool.self, forKey: .needsSignin)) ?? nil) == true,
                       turn: i(.turn), last: s(.last))
             row?.parent = s(.parent) ?? ""
+            row?.on = SessionTiles(s(.cwd) ?? "", ((try? c.decodeIfPresent([String].self, forKey: .tiles)) ?? nil) ?? [])
         }
     }
 
@@ -183,6 +186,8 @@ public struct TileAgentNoteStore: Sendable, Equatable {
         public var questions = 0
         public var needsSignin = false
         public var turn = 0
+        /// The tiles it is on (its screen is its first one's).
+        public internal(set) var on = SessionTiles("")
         /// The turn count when it was first seen or last acknowledged.
         var ackTurn = 0
         /// Seen running, cancelling, waiting, or with a request pending since then.
@@ -225,6 +230,12 @@ public struct TileAgentNoteStore: Sendable, Equatable {
         public var session: Session
         public var count: Int
         public var state: AgentNoteState { session.state ?? .working }
+        /// The state in words: at work on several tiles, that it isn't this one alone.
+        public var words: AgentNoteWords {
+            var w = state.words
+            if state == .working, session.on.several { w.word = session.on.worksWords }
+            return w
+        }
     }
 
     /// The sessions, in the order first listed.
@@ -259,6 +270,7 @@ public struct TileAgentNoteStore: Sendable, Equatable {
             guard let i else { continue }
             sessions[i].provider = r.provider
             sessions[i].origin = r.origin
+            sessions[i].on = r.on
             if let last = r.last { sessions[i].last = last }
             if !((sessions[i].at ?? .distantPast) > asked) {
                 sessions[i].patch(status: r.status, pending: r.pending, questions: r.questions, needsSignin: r.needsSignin, turn: r.turn)

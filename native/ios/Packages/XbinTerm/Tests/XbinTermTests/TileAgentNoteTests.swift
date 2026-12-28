@@ -49,7 +49,7 @@ import Testing
         #expect(TileAgentNote.name(provider: "claude", catalog: ["claude": "Claude Code"]) == "Claude Code")
         #expect(TileAgentNote.name(provider: "fake", catalog: [:]) == "fake")
         #expect(TileAgentNote.name(provider: "", catalog: [:]) == "A coding agent")
-        #expect(TileAgentNote.listPath(tile: "apps/note tile") == "/api/xbin/term/sessions?cwd=apps%2Fnote%20tile&compact=1")
+        #expect(TileAgentNote.listPath(tile: "apps/note tile") == "/api/xbin/term/sessions?cwd=apps%2Fnote%20tile&several=1&compact=1")
     }
 
     /// The compact listing as xbind writes it (internal/server/termsessions.go).
@@ -63,7 +63,9 @@ import Testing
         """#
         let rows = try #require(TileAgentNote.decode(Data(json.utf8)))
         #expect(rows.map(\.id) == ["a1", "s1", "a2"])
-        #expect(rows[0] == Row(id: "a1", provider: "claude", origin: "agent", status: "running", turn: 2, last: "Writing main.go"))
+        var first = Row(id: "a1", provider: "claude", origin: "agent", status: "running", turn: 2, last: "Writing main.go")
+        first.on = SessionTiles("apps/x")
+        #expect(rows[0] == first)
         #expect(rows[1].kind == "shell")
         #expect(rows[2].needsSignin && rows[2].turn == nil && rows[2].pending == 0 && rows[2].last == nil) // wrong types: absent
         #expect(TileAgentNote.decode(Data("{}".utf8)) == nil && TileAgentNote.decode(Data("[]".utf8)) == [])

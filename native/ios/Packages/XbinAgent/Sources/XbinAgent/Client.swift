@@ -68,6 +68,8 @@ public struct AgentAPIError: Error, Sendable, Hashable, CustomStringConvertible 
     /// sessions, D320 — `cap` says which: person, org or total).
     public var refusal: String = ""
     public var cap: String = ""
+    /// The tile a refusal is about, where a session has several.
+    public var tile: String = ""
 
     public init(status: Int, message: String) {
         self.status = status
@@ -80,6 +82,7 @@ public struct AgentAPIError: Error, Sendable, Hashable, CustomStringConvertible 
         message = body?["error"]?.string ?? String(decoding: r.body.prefix(512), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         refusal = body?["refusal"]?.string ?? ""
         cap = body?["cap"]?.string ?? ""
+        tile = body?["tile"]?.string ?? ""
     }
 
     /// Refused at a limit on open sessions (D320): `message` names the
@@ -114,10 +117,12 @@ public struct AgentClient: Sendable {
     /// `GET /agent/providers` — with a tile, what may run there and, with
     /// `all`, the rest too, each with why it can't (`unavailable`); the row
     /// marked `default` is the one a start that names none opens on (D342).
-    public func providers(cwd: String? = nil, all: Bool = false) async throws -> [AgentProvider] {
+    /// `tiles`: a session on all of them — each has to allow it.
+    public func providers(cwd: String? = nil, tiles: [String]? = nil, all: Bool = false) async throws -> [AgentProvider] {
         var q: [(String, String)] = []
         if let cwd, !cwd.isEmpty {
             q.append(("cwd", cwd))
+            for t in tiles ?? [] { q.append(("tiles", t)) }
             if all { q.append(("all", "1")) }
         }
         return try await get("/agent/providers", query: q).list(AgentProvider.self) ?? []
@@ -326,9 +331,10 @@ public struct AgentClient: Sendable {
 
     // MARK: history
 
-    /// `GET /agent/history[?cwd=]` — past sessions, newest first.
-    public func history(cwd: String? = nil) async throws -> [HistoryEntry] {
-        try await get("/agent/history", query: cwd.map { [("cwd", $0)] } ?? []).list(HistoryEntry.self) ?? []
+    /// `GET /agent/history[?cwd=]` — past sessions, newest first; `several`:
+    /// with the ones that had the tile among their others.
+    public func history(cwd: String? = nil, several: Bool = false) async throws -> [HistoryEntry] {
+        try await get("/agent/history", query: cwd.map { [("cwd", $0)] + (several ? [("several", "1")] : []) } ?? []).list(HistoryEntry.self) ?? []
     }
 
     /// `GET /agent/history/<id>/events` — a past session's transcript, all of it.
