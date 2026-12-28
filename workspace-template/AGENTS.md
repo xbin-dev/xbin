@@ -836,25 +836,31 @@ the browser tab's title; `info`/`ok` show on the sidebar entry only.
   thing. **Notify only when the person can do something about it, say in the
   title what; quiet for what finished; otherwise it stays in front of them until
   it is done, so say when it is.** From your backend (Go SDK):
+  - `xbin.NotifyWaiting(ctx, "approvals", a.waiting)`: **everything that waits for
+    people right now** ("Approve or reject: Trip to Oslo"). `a.waiting` is one
+    function, `func(context.Context) ([]xbin.Waiting, error)`, that builds the list
+    (`{User, Key, Title, Body, Link}` each) from your data; call it after every
+    change and from the timer, with no lock held that it takes. What is new is told
+    once and stands on its person's web and phone; what isn't on the list any more
+    is done and goes. No account of who was told, no end to forget. `Key` is the
+    thing's id, no date in it.
   - `xbin.NotifyFinished(ctx, user, title, body, link)`: something of theirs
     finished in the background ("Your export is ready"). No sound, ends when they
     open it.
-  - `xbin.NotifyNeeds(ctx, user, key, title, body, link, actions…)`: something is
-    stuck on them ("Approve deploy v2.3?"). It stands on their web and their
-    phone until `xbin.NotifyDone(ctx, key)` or they put it away. **Write the
-    `NotifyDone` with it**, under the same key (`deploy-23`: the thing's id, no
-    date in it), everywhere the thing is settled: your page's button, its
-    deletion, and where it settles by itself (merged, its deadline passed). Tell
-    them once: the same key again shows it again.
   - `xbin.NotifyKnow(ctx, user, title, body, link)`: something happened that they
     must know ("Your card was declined"). It stands until they put it away.
+  - `xbin.NotifyNeeds(ctx, user, key, title, body, link, actions…)`: a single thing
+    is stuck on them, and it ends in one place: write `xbin.NotifyDone(ctx, key)`
+    there with it. Where it can end in more places than one, or a check finds it,
+    say it with `NotifyWaiting`.
 
   "Sync ran" and "3 items imported" are none of these: a toast, or nothing.
   `link` is the place in your page where they act (`#approvals/17`). Your tile's
   icon is on each; `Picture` and `Person` (`NotifyUserWith`) add a sender's face,
   `Actions` up to 4 buttons that call your own API from the lock screen. Only
   people who can read your tile, rate-limited, and each person can turn yours
-  down. Other runtimes: `POST /api/xbin/notify` and `/api/xbin/notify/resolve`;
+  down. Other runtimes: `POST /api/xbin/notify/waiting` with `{list, waiting:
+  [{user, key, title, body, link}]}`, `/api/xbin/notify`, `/api/xbin/notify/resolve`;
   your page, for the person using it: `xbin.notifyFinished`, `notifyNeeds`,
   `notifyKnow`, `notifyDone`. `bx status` says how one you sent could be better.
   /docs/sdk.md §Notifying a person.
