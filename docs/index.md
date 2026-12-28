@@ -98,6 +98,9 @@ overview is the map that puts them in context.
 - [agent-automations.md](/docs/agent-automations.md) — what starts its
   conversations without anyone typing: schedules, watchers, chat channels,
   triggers, and what each may do with internal and outside data
+- [several-tiles.md](/docs/several-tiles.md) — a terminal or a coding agent's
+  session on several tiles at once: starting one, `bx` in it, when its changes
+  go live, what follows from it
 - [agent-tools.md](/docs/agent-tools.md) — xbind's tools for coding agents
   (D343): the one MCP server, `xbin`, every agent session on a tile is
   given — what its tools do, as the session, in every network scope

@@ -1781,6 +1781,26 @@ pages reach back past the in-memory ring ([protocol/agents.md](/docs/protocol/ag
   registers `toolbar` or `menu` on `native/ext.js` still draws in an open
   conversation's bar and ⋯ (the new chat screen asks `controls`).
 
+## Sessions on several tiles (D441)
+
+[several-tiles.md](/docs/several-tiles.md).
+
+- **A session on one tile is described and behaves as it did.** `tiles` is in a
+  request, an answer, an event or the environment (`$XBIN_TILES`) only where a
+  session has more than one; naming one tile in `tiles` opens an ordinary session.
+- **Old clients** see such a session as one on its first tile: `kind`, `cwd` and an
+  event's `component` are what they were. A list for another of its tiles leaves it
+  out unless the request says `several=1`.
+- **`bx`:** in a session on one tile, and on the host, every command means the tile it
+  meant. `bx agent run` with `--tile` more than once ran on the last one; it opens one
+  session on all of them now. `bx agent ls` and `history` with `--tile` ask with
+  `several=1`, which an older xbind ignores; one that knows no such session opens a
+  start with several tiles on the first alone, and `bx` ends that and says so.
+- **xbin Agent** offers ACP's `additionalDirectories`; a client that sends none sees
+  the agent it knew.
+- **Permission requests** may name their rule (`_meta.permission.rule: "named"`); a
+  client shows its `title` as it shows any other's.
+
 ## What this does *not* promise
 
 - Undocumented internals: `.xbin/` contents, the on-disk shape of

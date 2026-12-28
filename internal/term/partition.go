@@ -98,6 +98,7 @@ type sessionPart struct {
 	key    string // the opener's partition id: their layer and history
 	note   string // the session frame's partitionNote
 	apiOff bool   // the session lost its tile API to PD-10: the frame echoes api:false
+	beside bool   // the tile is one of a session on several, not its first (several.go)
 }
 
 // person reports a session acting in a person's partition.
@@ -133,6 +134,7 @@ func (m *Manager) pickPartition(p auth.Principal, o *openOpts, rel string) (int,
 			m.partOpened(o)
 			return code, o.set(rel).about(t.tile, err)
 		}
+		t.part.beside = true
 		if t.target.NoAPI = !api; t.part.apiOff {
 			o.target.note = strings.TrimPrefix(o.target.note+"; "+t.tile+": "+t.part.note, "; ")
 		}

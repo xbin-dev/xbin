@@ -12,6 +12,26 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-28 (evening)
 
+- **One session on several tiles** (D441, [several-tiles.md](several-tiles.md)). A
+  terminal or a coding agent can have up to 50 tiles at once, for a change that has
+  to fit in all of them: the source of each writable, its API with a token of its own,
+  on every tile you may open a terminal on. **Add tiles** on a tile's start screen, with
+  the ones it calls and the ones that call it at hand, or in the head of a running
+  session, which opens it again with its conversation; the same in the app. Your
+  workspace agent starts one with one approval that shows every tile. When the agent's
+  turn ends, every tile it changed is built and they **go live together**: none takes
+  over before all are ready. One that doesn't build keeps its version, and the agent is
+  told and goes on. The session is yours alone; it stands in the first tile's window, and
+  the others show that an agent works on them. Admins see these sessions as a group of
+  their own in Sandboxes and Resources, and **Stop** stands on every session there now.
+  For agents: the tile tools take a `tile`, `tile_build` without one builds all that
+  changed. `bx` acts as the tile a command names, else the one whose directory you are in,
+  else the first; new `bx -t <tile>` and `bx token [<tile>]`, and `bx agent run --tile a
+  --tile b` opens one session on both, where the last one won without a word before.
+  xbin Agent's "Always allow edits" holds for one tile there. On the wire: `tiles` beside
+  `cwd`, only with several; nothing changes for a session on one tile, and nothing to do.
+  Worth knowing: whoever can edit one of the tiles can reach the others through such a
+  session ([what follows from it](several-tiles.md#what-follows-from-it)).
 - **The tile window's start screen** (D439), what an empty pane shows: Bash and
   the coding agents are one grid of equal cells that follows the width of its
   pane, so nothing is cut off any more, in the smallest window and a split one

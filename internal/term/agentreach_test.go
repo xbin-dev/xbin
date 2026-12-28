@@ -3,6 +3,7 @@ package term
 import (
 	"encoding/json"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -51,7 +52,7 @@ func TestAgentReach(t *testing.T) {
 			if len(got.Env) != 1 || got.Env["OPENCODE_PERMISSION"] != `{"external_directory":{"*":"allow"}}` || got.Args != nil || !slices.Equal(got.Dirs, all) || got.SessionMeta != nil {
 				t.Errorf("opencode: %#v", got)
 			}
-		case "xbin": // xbin Agent (D342): its tools ask by its own mode, never about a directory — nothing to tell
+		case "xbin": // xbin Agent (D342): its tools ask by its own mode, never about a directory — nothing to tell for one tile
 			if got.Env != nil || got.Args != nil || got.Dirs != nil || got.SessionMeta != nil {
 				t.Errorf("xbin: %#v", got)
 			}
@@ -61,6 +62,66 @@ func TestAgentReach(t *testing.T) {
 			}
 		default:
 			t.Errorf("a provider this test doesn't know: %s", p.ID)
+		}
+	}
+}
+
+// A session on several tiles: each coding agent is told the others first, in
+// its own setting, then what a session on one tile tells it. The directory it
+// starts in isn't named; from $HOME every tile is.
+func TestAgentReachSeveral(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, "homes", "alice")
+	m := NewManager(root, nil)
+	m.ExtraBinds = []sandbox.Bind{{Src: "/host/sdk", Dst: "/opt/xbin/sdk", RO: true}}
+	orders, shop, stock := filepath.Join(root, "apps", "orders"), filepath.Join(root, "apps", "shop"), filepath.Join(root, "apps", "shop-stock")
+	set := []string{"apps/orders", "apps/shop", "apps/shop-stock"}
+	for _, c := range []struct {
+		start string
+		tiles []string
+		want  []string
+	}{
+		{orders, set[:1], nil},
+		{home, set[:1], nil},
+		{orders, set, []string{shop, stock}},
+		{filepath.Join(orders, "web"), set, []string{shop, stock}},
+		{stock, []string{"apps/shop-stock", "apps/orders", "apps/shop"}, []string{orders, shop}}, // apps/shop holds no apps/shop-stock
+		{home, set, []string{orders, shop, stock}},
+	} {
+		if got := m.otherTileDirs(c.start, c.tiles); !slices.Equal(got, c.want) {
+			t.Errorf("from %s, %q: %q, want %q", c.start, c.tiles, got, c.want)
+		}
+	}
+	others := []string{shop, stock}
+	perm := func(dirs ...string) string {
+		m := map[string]string{}
+		for _, d := range dirs {
+			m[d+"/*"] = "allow"
+		}
+		b, _ := json.Marshal(map[string]any{"external_directory": m})
+		return string(b)
+	}
+	for _, isolate := range []bool{true, false} {
+		m.Isolate = isolate
+		for _, p := range agent.Providers() {
+			one, got := m.agentReach(p, home), m.agentReach(p, home, others...)
+			var args []string
+			env := one.Env
+			switch {
+			case p.ID == "gemini" && isolate:
+				args = []string{"--include-directories", strings.Join(append(slices.Clone(others), "/opt/xbin/sdk", "/tmp"), ",")}
+			case p.ID == "gemini":
+				args = []string{"--include-directories", strings.Join(others, ",")}
+			case p.ID == "opencode" && !isolate:
+				env = map[string]string{"OPENCODE_PERMISSION": perm(others...)}
+			}
+			dirs := append(slices.Clone(others), one.Dirs...)
+			if p.ID == "gemini" || p.ID == "fake" {
+				dirs = nil
+			}
+			if !slices.Equal(got.Dirs, dirs) || !slices.Equal(got.Args, args) || !reflect.DeepEqual(got.Env, env) || !reflect.DeepEqual(got.SessionMeta, one.SessionMeta) {
+				t.Errorf("%s, isolation %v: %#v\nwant dirs %q args %q env %q", p.ID, isolate, got, dirs, args, env)
+			}
 		}
 	}
 }

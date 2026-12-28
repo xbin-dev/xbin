@@ -47,7 +47,7 @@ func cmdStatus(args []string) error {
 		}
 	}
 	if env := os.Getenv("XBIN_COMPONENT"); !given && !all && comp != "" && comp == env {
-		dep = os.Getenv("XBIN_DEPLOYMENT") // a read command's default (DR3)
+		dep = sessionDeployment() // a read command's default (DR3)
 	}
 	if given || dep != "" {
 		return dcCommand(func([]string) error { return statusOf(comp, dep, all) })(nil)
@@ -196,7 +196,7 @@ func printStatusDeployments(s *tileStatus, tile string, st *deployState) {
 		}
 	}
 	if os.Getenv("XBIN_COMPONENT") == tile {
-		line += " · this terminal → " + firstOf(os.Getenv("XBIN_DEPLOYMENT"), p)
+		line += " · this terminal → " + firstOf(sessionDeployment(), p)
 	}
 	fmt.Printf("  deployments %s\n", line)
 	if len(items) > 1 {
@@ -379,7 +379,7 @@ func cmdLogs(args []string) error {
 		}
 	}
 	if env := os.Getenv("XBIN_COMPONENT"); given && comp == "" || !given && comp != "" && comp == env {
-		comp, dep = firstOf(comp, env), firstOf(dep, os.Getenv("XBIN_DEPLOYMENT"))
+		comp, dep = firstOf(comp, env), firstOf(dep, sessionDeployment())
 	}
 	if given || dep != "" {
 		return dcCommand(func([]string) error { return logsOf(comp, dep, follow) })(nil)
@@ -673,7 +673,7 @@ func printDeployments(raw []byte) error {
 	if s.Caller != nil && s.Caller.Bound != nil {
 		bound, hasBound = *s.Caller.Bound, true
 	} else if os.Getenv("XBIN_COMPONENT") == s.Tile {
-		bound, hasBound = os.Getenv("XBIN_DEPLOYMENT"), true
+		bound, hasBound = sessionDeployment(), true
 	}
 	rows := [][]string{{"NAME", "ROLE", "CODE", "STATUS", "DATA", ""}}
 	var notes []string

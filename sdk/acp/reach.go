@@ -68,15 +68,16 @@ import (
 //     and /tmp, in read-only nothing; anywhere else is an escalation it
 //     asks for (its mode table). The adapter merges additionalDirectories
 //     into its sandbox's writable roots (sandbox_workspace_write
-//     .writable_roots, read from 2.15.0) — so it is given $HOME alone, and
-//     never a read-only bind it would try to write.
+//     .writable_roots, read from 2.15.0) — so it is given what the session
+//     may write beside its directory, its other tiles and $HOME, and never a
+//     read-only bind it would try to write.
 //   - Gemini CLI 0.60.0 refuses (does not ask) a read, listing or write
 //     outside its workspace directories, and asks before it reads a
 //     prompt's attachment outside them (xbind drops those in /tmp). Its
 //     --include-directories adds workspace directories — which its
 //     unqualified search walks and its first message lists — so it is given
-//     the read-only binds and /tmp, never the workspace root or $HOME, which
-//     can be large. One that doesn't exist fails its initialize (0.73.0
+//     the session's other tiles, the read-only binds and /tmp, never the
+//     workspace root or $HOME, which can be large. One that doesn't exist fails its initialize (0.73.0
 //     too: "Directory does not exist" to initialize and session/new; its
 //     tools still answer "Path not in workspace" — read from its bundle,
 //     not run: it takes no connector to script a turn with).
@@ -94,6 +95,11 @@ import (
 // none), each one that exists where the CLI runs (gemini fails its start
 // on one that doesn't).
 type SandboxDirs struct {
+	// Tiles are the directories a session on several tiles works in beside
+	// its working directory, read-write as that one is (none: a session on
+	// one tile). They come first in everything a CLI is told, so that one
+	// that lists its directories to the model names them before the rest.
+	Tiles     []string
 	Workspace string   // the workspace root: read-only, but for the session's own directory and $HOME in it
 	Binds     []string // the sandbox's other read-only binds (the SDK, …)
 	Tmp       string   // the session's own /tmp
@@ -180,13 +186,15 @@ func (d SandboxDirs) clean() SandboxDirs {
 		}
 		return p
 	}
-	out := SandboxDirs{Workspace: ok(d.Workspace), Tmp: ok(d.Tmp), Home: ok(d.Home), Confined: d.Confined}
-	for _, b := range d.Binds {
-		if b = ok(b); b != "" {
-			out.Binds = append(out.Binds, b)
+	all := func(list []string) (out []string) {
+		for _, p := range list {
+			if p = ok(p); p != "" {
+				out = append(out, p)
+			}
 		}
+		return out
 	}
-	return out
+	return SandboxDirs{Tiles: all(d.Tiles), Workspace: ok(d.Workspace), Binds: all(d.Binds), Tmp: ok(d.Tmp), Home: ok(d.Home), Confined: d.Confined}
 }
 
 // dirs are the given paths that are set, each once, in order.
@@ -207,10 +215,16 @@ func dirs(paths ...string) []string {
 	return out
 }
 
-// all is every directory of d: the workspace root, the binds, /tmp, $HOME.
+// all is every directory of d: the other tiles, the workspace root, the
+// binds, /tmp, $HOME.
 func (d SandboxDirs) all() []string {
-	return dirs(append(append([]string{d.Workspace}, d.Binds...), d.Tmp, d.Home)...)
+	return dirs(slices.Concat(d.Tiles, []string{d.Workspace}, d.Binds, []string{d.Tmp, d.Home})...)
 }
+
+// xbinReach: the other tiles, and nothing for a session on one. xbin Agent
+// asks about no path (the sandbox is its boundary, D312); its prompt, its
+// searches and what an "always allow edits" covers follow the tiles.
+var xbinReach = &Reach{setup: func(d SandboxDirs) ReachSetup { return ReachSetup{Dirs: dirs(d.Tiles...)} }}
 
 // claudeReach: every directory, as additional working directories; and,
 // confined, every read, by an allow rule in the session's options.
@@ -222,14 +236,17 @@ var claudeReach = &Reach{setup: func(d SandboxDirs) ReachSetup {
 	return s
 }}
 
-// codexReach: $HOME, as a writable root — the only one of them its own
-// policy doesn't already let it read and write as it should.
-var codexReach = &Reach{setup: func(d SandboxDirs) ReachSetup { return ReachSetup{Dirs: dirs(d.Home)} }}
+// codexReach: the other tiles and $HOME, as writable roots — the only ones
+// its own policy doesn't already let it read and write as it should.
+var codexReach = &Reach{setup: func(d SandboxDirs) ReachSetup {
+	return ReachSetup{Dirs: dirs(slices.Concat(d.Tiles, []string{d.Home})...)}
+}}
 
-// geminiReach: the read-only binds and /tmp, as include directories.
+// geminiReach: the other tiles, the read-only binds and /tmp, as include
+// directories.
 var geminiReach = &Reach{setup: func(d SandboxDirs) ReachSetup {
 	var list []string
-	for _, p := range dirs(append(append([]string(nil), d.Binds...), d.Tmp)...) {
+	for _, p := range dirs(slices.Concat(d.Tiles, d.Binds, []string{d.Tmp})...) {
 		if !strings.Contains(p, ",") { // its list is comma-separated
 			list = append(list, p)
 		}
