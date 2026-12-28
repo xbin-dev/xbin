@@ -174,19 +174,23 @@ func TestNotifyInboxFieldsAndResolve(t *testing.T) {
 func TestNotifyWords(t *testing.T) {
 	var mu sync.Mutex
 	var raws []string
-	most := 0 // the longest body read (0: any): an xbind before pictures reads 64 KB
+	most, refuse := 0, 400 // the longest body read (0: any), and the answer past it: an xbind before pictures reads 64 KB
 	fakeGateway(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		mu.Lock()
 		defer mu.Unlock()
 		if most > 0 && len(b) > most {
-			w.WriteHeader(400)
+			w.WriteHeader(refuse)
 			_, _ = w.Write([]byte(`{"error":"need {user, title}"}`))
 			return
 		}
 		raws = append(raws, strings.TrimPrefix(r.URL.Path, "/api/xbin")+" "+string(b))
 		if r.URL.Path == "/api/xbin/notify" {
 			w.WriteHeader(202)
+			if most > 0 { // (it knows no hint)
+				_, _ = w.Write([]byte(`{"ok":true,"id":"n_2","level":"normal"}`))
+				return
+			}
 			_, _ = w.Write([]byte(`{"ok":true,"id":"n_1","level":"normal","hint":"names no place to act"}`))
 			return
 		}
@@ -216,8 +220,14 @@ func TestNotifyWords(t *testing.T) {
 	mu.Lock()
 	most = 64 << 10
 	mu.Unlock()
-	if err := NotifyUserWith(ctx, UserNotification{User: "alice", Title: "to an older xbind", Picture: face, Person: "Ann"}); err != nil {
-		t.Fatalf("an older xbind: %v", err)
+	if res, err := NotifyUserResult(ctx, UserNotification{User: "alice", Title: "to an older xbind", Picture: face, Person: "Ann"}); err != nil || !strings.HasPrefix(res.Hint, "The picture was left out") {
+		t.Fatalf("an older xbind: %+v %v", res, err)
+	}
+	mu.Lock()
+	refuse = 413 // …and one of today, past what it reads
+	mu.Unlock()
+	if err := NotifyUserWith(ctx, UserNotification{User: "alice", Title: "huge", Picture: face}); err != nil {
+		t.Fatalf("a picture past what is read: %v", err)
 	}
 	mu.Lock()
 	defer mu.Unlock()
@@ -229,6 +239,7 @@ func TestNotifyWords(t *testing.T) {
 		`/notify {"body":"","collapseId":"","kind":"","link":"","person":{"name":"Ann"},"picture":"data:;base64,` + base64.StdEncoding.EncodeToString(face) + `","title":"Ann: hi","user":"alice"}`,
 		`/notify {"body":"","collapseId":"","kind":"","link":"","picture":"faces/ann","title":"Ann: hi","user":"alice"}`,
 		`/notify {"body":"","collapseId":"","kind":"","link":"","person":{"name":"Ann"},"title":"to an older xbind","user":"alice"}`,
+		`/notify {"body":"","collapseId":"","kind":"","link":"","title":"huge","user":"alice"}`,
 	}
 	for i, w := range want {
 		if i >= len(raws) || raws[i] != w {
