@@ -200,7 +200,7 @@ function journey(name, getPage) {
   let n = 0, section = '';
   const add = (kind, what, extra = {}) => { const row = { n: ['wait', 'know', 'hand', 'dead-end'].includes(kind) ? '' : ++n, section, kind, what, ...extra }; rows.push(row); return row; };
   const counted = (kind) => async (what, fn, opts = {}) => {
-    try { await fn(); } catch (e) { throw new Error(`journey ${name}, at "${what}": ${String(e.message || e).replace(/token=[0-9a-f]+/g, 'token=…').split('\n').slice(0, 4).join(' ')}`); } // (the login URL carries the owner token: never into a log)
+    try { await fn(); } catch (e) { throw new Error(`journey ${name}, at "${what}": ${String(e.message || e).replace(/token=[0-9a-f]+/g, 'token=…').split('\n').filter((l, i, all) => i < 4 || (/intercepts pointer|not (visible|enabled|stable)|outside of the viewport/.test(l) && all.indexOf(l) === i)).slice(0, 8).join(' ')}`); } // (the login URL carries the owner token: never into a log)
     const row = add(kind, what, { note: opts.note || '', driven: opts.api ? 'testApi' : 'DOM' });
     const file = `${name}-${String(row.n).padStart(2, '0')}-${kind}.png`;
     await getPage().waitForTimeout(250);

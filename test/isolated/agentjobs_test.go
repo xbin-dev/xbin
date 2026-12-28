@@ -277,7 +277,9 @@ func TestAgentJobsEndToEnd(t *testing.T) {
 	if r := ended(ask.ID, 2, 3*time.Minute); r.Outcome != "stopped" || r.Reason != "it reached its time limit of 1 minute while it waited for you" {
 		t.Fatalf("a run past its limit: %+v", r)
 	}
-	xbindtest.Eventually(t, 30*time.Second, "the needs-you and the stop pushed under one collapse id", func() (bool, string) {
+	// each is a push of its own, and what is left standing is one: it waits for
+	// nobody any more, so the job's notice that it stopped is there alone (D438)
+	xbindtest.Eventually(t, 30*time.Second, "the needs-you and the stop pushed, and the stop alone standing", func() (bool, string) {
 		var needs, stop *push.Payload
 		for _, p := range relay.payloads(t, devKey) {
 			p := p
@@ -288,7 +290,14 @@ func TestAgentJobsEndToEnd(t *testing.T) {
 				stop = &p
 			}
 		}
-		return needs != nil && stop != nil && needs.CollapseID == stop.CollapseID, ""
+		var stand []e2eRow
+		for _, r := range inboxRows("group=agent-jobs/" + ask.ID) {
+			if r.State == "unread" && r.Level != "quiet" {
+				stand = append(stand, r)
+			}
+		}
+		return needs != nil && needs.Level == "important" && stop != nil && stop.Level == "normal" && needs.CollapseID != stop.CollapseID &&
+			len(stand) == 1 && stand[0].ID == stop.ID, fmt.Sprintf("needs %+v, stop %+v, standing %+v", needs, stop, stand)
 	})
 
 	// ---- a proposal through the door, refused to a terminal's token, enabled by the person ----
