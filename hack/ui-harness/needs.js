@@ -141,6 +141,7 @@ const PASSES = {
   traceOpen: { on: ['plain', 'light'] }, // D355: the real kit through the real opener on the scripted agent's session (unisolated)
   mobileCards: { on: ['plain', 'light'] }, // D350: the shipped tiles' cards, live, in both themes
   tabGroups: { on: ['plain', 'light'] }, // D434: tab groups in the strip and the sidebar
+  tilePins: { on: ['plain', 'light'] }, // D437: tiles pinned in the top bar, their windows
   sidebar: { on: ['plain', 'light'] }, // D405–D407: the sidebar and the mobile editor's docked tile window
   emojiPicker: { on: ['plain', 'light'] }, // the emoji picker, in both themes
   mobileEditor: { on: ['plain', 'light', 'origins', 'tokens'] }, // D348: the mobile screen editor, in both themes, and its live cards on their tiles' own origins

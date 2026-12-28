@@ -44,6 +44,8 @@
  * sections in it (the small menu on an older xbind): shell-settings.js.
  * **Notifications** (D347): the top bar's bell — xbind's inbox, its panel
  * and its popups (nothing on an older xbind): shell-inbox.js.
+ * **Pinned tiles** (D437): a tile dropped on the top bar is an icon there; a
+ * click opens it in a window over whatever tab is shown: shell-pins.js.
  */
 import { LitElement, html, nothing, repeat } from 'lit';
 import { appearance } from '/vendor/bx-theme.js';
@@ -97,6 +99,7 @@ import { newTileDialog } from './shell-import.js'; // the create dialog's tabs: 
 import { create, sectionMenu, viewMenu, folderMenu, screenMenu } from './side-menus.js'; // the sidebar's menus (D405)
 import { mobileSide, openMobile, mobileView, mobileUpdated, mobileToggle, mobileTestApi } from './shell-mobile.js'; // the xbin app's mobile screens: the sidebar's section, their tabs, the editor (D348, D405)
 import { followInbox, inboxChip, inboxLayer, inboxTestApi, shownAlert as shownInboxAlert } from './shell-inbox.js'; // the notification inbox: xbind's chip, panel and popups (D347)
+import { tilePins, pinWindows, followPins, pinsUpdated, pinState, pinActions, pinsTestApi, pinsCss } from './shell-pins.js'; // tiles pinned in the top bar, their windows over the tabs (D437)
 import { followDeletes, openDelete, goneOf, deleteUpdated, deleteBar, deleteLayer, deleteTestApi } from './shell-delete.js'; // Admin ▸ Delete…, the card gone, Undo (D351)
 
 // Convert a legacy column-based tile ({col, height}) to a fixed-grid tile
@@ -169,7 +172,7 @@ export class BxShell extends LitElement {
     _orgMobile: { state: true },  // the orgs' mobile screens (GET /screens orgMobile, D348)
   };
 
-  static styles = [shellCss, statusCss, partCss, resizeCss, iconCss, winCss, maxSpawnCss]; // partCss: a pop-out's marker and partition chip
+  static styles = [shellCss, statusCss, partCss, resizeCss, iconCss, winCss, maxSpawnCss, pinsCss]; // partCss: a pop-out's marker and partition chip
 
   constructor() {
     super();
@@ -260,6 +263,7 @@ export class BxShell extends LitElement {
     this._offRoute = followRoute(this); // ?screen=&tile=&at= — landed on once the layout is in
     this._offAgent = followAgent(this); // the workspace agent's chip (shell-agent.js)
     this._offInbox = followInbox(this); // the notification inbox's chip (shell-inbox.js)
+    this._offPins = followPins(this); // the pinned tiles' windows and drags (shell-pins.js)
     this._offDeletes = followDeletes(this); // deleted tiles: no card, the Undo notice (shell-delete.js)
     afterFirstRun(this); // back from the first-run sheet: its mark cleared, nothing opens by itself (D276)
     // Narrow-screen layout: switch to the mobile shell (off-canvas sidebar,
@@ -307,13 +311,13 @@ export class BxShell extends LitElement {
     clearInterval(this._alertTimer);
     window.removeEventListener('blur', this._onBlur);
     window.removeEventListener('focusin', this._onBlur);
-    this._offFront?.(); this._offRoute?.(); this._offAgent?.(); this._offSettings?.(); this._offInbox?.(); this._offDeletes?.();
+    this._offFront?.(); this._offRoute?.(); this._offAgent?.(); this._offSettings?.(); this._offInbox?.(); this._offPins?.(); this._offDeletes?.();
     window.removeEventListener('keydown', this._onKey);
     this._mq?.removeEventListener('change', this._onMq);
     clearTimeout(this._staleTimer);
   }
 
-  updated() { revealActiveTab(this); syncPrompts(this); routeUpdated(this); mobileUpdated(this); deleteUpdated(this); winUpdated(this); }
+  updated() { revealActiveTab(this); syncPrompts(this); routeUpdated(this); mobileUpdated(this); deleteUpdated(this); winUpdated(this); pinsUpdated(this); }
 
   firstUpdated() {
     // The grid is absolute-positioned in fixed px, so window resize never
@@ -974,7 +978,7 @@ export class BxShell extends LitElement {
       canMutate: this._canMutate, prs: this._prs, canAdminTile: (p) => this._canAdminTile(p),
       docMode: screenMode(this._screen) === 'doc', layoutItems: layoutItems(this, this._screen, this._activeOrgScreen ? 'org' : 'personal'),
       docItems: itemsOf(this._tiles, this._screen?.blocks), tiledItems: tiledMenu(this),
-      maximized: maxKey(this).replace(/^tile:/, ''), minimized: this._tiles.map((o) => o.path).filter((p) => winFor(this).isMin(`tile:${p}`)),
+      maximized: maxKey(this).replace(/^tile:/, ''), minimized: this._tiles.map((o) => o.path).filter((p) => winFor(this).isMin(`tile:${p}`)), ...pinState(this),
     };
   }
   // near: the tile whose menu this is (D247) — what its workspace lines open
@@ -987,7 +991,7 @@ export class BxShell extends LitElement {
       fitWindows: (persist) => { backAll(this); this._fitWindows(persist); }, openTile: (p) => this._openFromMenu(p, at, near),
       toggle: (p) => this._toggle(p), togglePin: (p) => this._canvas?.togglePin(p), frameOpen: (p, l) => this._frameOpen(p, l, at),
       openFullPage: (p) => window.open(`/c/${p}/`, '_blank'), lifecycle: (p, st) => this._lifecycle(p, st),
-      openAdminWin: (p, sec) => this._openAdminWin(p, sec), confirm: (m) => confirm(m), deleteTile: (p) => openDelete(this, p),
+      openAdminWin: (p, sec) => this._openAdminWin(p, sec), ...pinActions(this), confirm: (m) => confirm(m), deleteTile: (p) => openDelete(this, p),
       docCols: (p, n) => mutateItems(this, (t) => setCols(t, rowOf(t, p), n)), docStep: (p, d) => mutateItems(this, (t) => step(t, p, d)),
       docFit: (p) => mutateItems(this, (t) => setHeight(t, p, 0)), addBlock: (kind) => addBlock(this, kind, at, near),
       ...(this._mobile ? {} : { maximize: (p) => winFor(this).toggle(`tile:${p}`), minimize: (p) => minWindow(this, `tile:${p}`), bringBack: (p) => backWindow(this, `tile:${p}`) }),
@@ -1577,6 +1581,7 @@ export class BxShell extends LitElement {
       ...mobileTestApi(s), // mobileScreens, orgMobile, mobileOpen, openMobile(id), newMobileScreen(), mobileCopy(id), mobileEditor() (D348)
       ...inboxTestApi(s), // inboxChip, inboxOpen, openInbox(open), inbox(), inboxPopups() (D347)
       ...deleteTestApi(s), // openDelete(path), deleteDialog(), deleteNotices, goneTiles, deletedRecords, reloadDeleted() (D351)
+      ...pinsTestApi(s), // pins, pinWindows, pinFrame(path) (D437)
       ...winTestApi(s), // maximized, minimized, maximize(key), restoreWindow(), minimize(key) (D397)
     };
   }
@@ -1602,6 +1607,7 @@ export class BxShell extends LitElement {
           @click=${() => { this._drawer = !this._drawer; }}><bx-icon name="menu"></bx-icon></button>` : nothing}
         ${brandLogo(this)}
         ${this._mobile ? html`<span class="spacer"></span>` : tabStrip(this)}
+        ${tilePins(this)}
         ${inboxChip(this)}${agentChip(this)}
         ${settingsChip(this)}${settingsLayer(this)}${inboxLayer(this)}
         <a class="chip glyph" href="/docs/" target="_blank" title="docs"><bx-icon class="alone" name="doc"></bx-icon><span class="lbl phone-sr">Docs</span></a>
@@ -1646,6 +1652,7 @@ export class BxShell extends LitElement {
       </div>
 
       ${repeat(this._spawnWins, (w) => w.id, (w) => this._spawnTemplate(w))}
+      ${pinWindows(this)}
       ${minRow(this)}
       ${this._adminPopTemplate()}
       ${repeat(this._dialogs, (d) => d.id, (d) => html`

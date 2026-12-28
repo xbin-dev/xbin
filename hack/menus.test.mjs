@@ -458,10 +458,22 @@ test('the workspace section (D247): the same lines in the canvas menu and every 
   byLabel(byLabel(items, 'Open tile').items, 'e').action();
   assert.deepEqual(calls, [['addScreen'], ['openTile', 'apps/e']]);
   // the top level stays short: the panels square row, the tile's lines, four workspace lines, Admin
-  // (thirteen with Maximize, D397)
+  // (thirteen with Maximize, D397; fourteen with Pin to the top bar, D437)
   const busiest = tileMenuItems('apps/a', state({ canAdminTile: () => true, tiles: [{ path: 'apps/a' }], tiledItems: () => [{ label: 'Rotate split' }, { label: 'Swap with sibling' }],
     components: withSummary(pinnedSum), deployState: () => undefined }), a);
-  assert.ok(busiest.filter((it) => !it.kind || it.kind === 'grid').length <= 13, `at most thirteen rows (${JSON.stringify(labels(busiest))})`);
+  assert.ok(busiest.filter((it) => !it.kind || it.kind === 'grid').length <= 14, `at most fourteen rows (${JSON.stringify(labels(busiest))})`);
+});
+
+test('Pin to the top bar (D437): on every tile that can be opened, on the screen or not; gone where the shell has no pins', () => {
+  const { a, calls } = spy(), pins = new Set(['apps/b', 'apps/f']);
+  const line = (p, over = {}, acts = a) => labels(tileMenuItems(p, state({ topPins: pins, ...over }), acts)).filter((l) => /top bar/.test(l)).join();
+  assert.equal(line('apps/a'), 'Pin to the top bar');
+  assert.equal(line('apps/b'), 'Unpin from the top bar');
+  assert.equal(line('apps/f'), 'Unpin from the top bar', 'switched off, a pin of it is kept: it can be let go of');
+  assert.equal(line('apps/f', { topPins: new Set() }), '', 'but not made');
+  assert.equal(line('apps/a', {}, new Proxy({}, { get: (_, k) => (k === 'topPin' ? undefined : () => true) })), '');
+  byLabel(tileMenuItems('apps/b', state({ topPins: pins }), a), 'Unpin from the top bar').action();
+  assert.deepEqual(calls, [['topPin', 'apps/b']]);
 });
 
 // covers D351 phase 0 (the owner's ruling of 2026-12-16): a disabled or hidden

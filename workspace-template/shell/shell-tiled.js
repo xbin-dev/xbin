@@ -215,7 +215,7 @@ export function tiledDragStart(c, ev, path) {
   ev.preventDefault();
   const sx = ev.clientX, sy = ev.clientY;
   let live = false;
-  dragPointer({
+  c.dragCard(path, {
     ev,
     onMove: (e) => {
       if (!live && Math.hypot(e.clientX - sx, e.clientY - sy) < 6) return; // a click, not a drag

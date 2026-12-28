@@ -1,6 +1,6 @@
 // shell/zorder.js — one z-order counter for what the shell stacks above the
-// grid: floating (unpinned) tile windows and tile-spawned pop-out windows
-// share it, so the last one touched is on top of both kinds. Kept below
+// grid: floating (unpinned) tile windows, tile-spawned pop-out windows and
+// the pinned tiles' share it, so the last one touched is on top of all kinds. Kept below
 // bx-frame's terminal pop-ups (which start at 2000) so a terminal always
 // sits on top. A module so the counter survives the canvas becoming its
 // own element.
@@ -20,7 +20,8 @@ export const above = (z) => { top = Math.max(top, z) + 1; return top; };
 // The active window (product-ui 3; D184): the one brought to the front
 // last wears the active title bar and edge. Every kind of window says so
 // with one page-wide event, `bx-window-front` {key} — grid cards and float
-// tiles ('tile:<path>'), spawned windows ('spawn:<id>'), and bx-frame's
+// tiles ('tile:<path>'), spawned windows ('spawn:<id>'), pinned tiles' windows
+// ('pin:<path>', shell-pins.js), and bx-frame's
 // terminal pop-ups, which dispatch it themselves (/vendor/bx-frame.js) — so
 // each knows whether it is the one, whoever stacks it.
 export const FRONT_EVENT = 'bx-window-front';

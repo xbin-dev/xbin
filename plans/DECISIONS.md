@@ -8679,3 +8679,20 @@ here: cut from the old end, never reword.
   - Flags are the system's: in that set all of them are one empty frame. So are "new", which is blank, and the black flag, which the regions' build on.
   Rejected: xbin's own drawn glyphs as icons (a few dozen, and a screen's icon is one emoji to xbind and the app), a picker of a library's (a dependency
   with its own look).
+- **D437 A tile pinned in the top bar is a window of the shell's, over the tabs (2026-12-28).** The owner: "allow dragging tiles onto the top bar, a tile
+  'pinned' in the top bar when clicked opens as a pop-up window above whatever tab is currently open (above the tab, not in the tab), which can be used to
+  have few favourite tiles always on-hand".
+  - The list is the person's, `side.pins`, with where each window was put: `side` is the one key every shell keeps whole. Which windows are open isn't
+    kept, as a pop-out's isn't: a pin is a click away, and a page shouldn't load tiles nobody asked for.
+  - Hiding keeps the page and ✕ drops it. The pin is the way to put it aside, so the window has no Minimize of its own.
+  - A window dragged onto the bar: over the bar its drag is as if cancelled, so the screen shows what letting go does, nothing. One hook in the canvas
+    (`dragCard`) for its five drags, not a sixth kind of drag. A float that stands over the bar is dragged off it before the bar takes it.
+  - The place shown is under the pointer. The pins stand against the chips, so those before the place give way to the left.
+  - Over a tab's terminal windows too: they start at a z-index of 2000, over all else of the shell's, and a favourite that opens under one isn't at hand.
+    Until one is pressed or opened: the person's last word wins. A terminal that comes back by itself with its tab isn't that.
+  - The pin of a covered window brings it to the front. Hidden, it would look as if the click did nothing.
+  - A second one opens beside the first: under their pins, 30 px apart, one would lie on the other.
+  - The tabs keep 240 px before the pins do, and nothing pushes the chips out; an end with more past it fades.
+  - No terminal and no agent panel: the tile's window on a screen has those, and Open on this screen is in the menu.
+  Rejected: a window on the screen, floating (it would be in that tab's layout, and gone in the next); a panel hung under the pin that closes at a click
+  elsewhere (it couldn't be used beside the tab); a screen of favourites (what the owner has, and it takes them off the tab they are in).

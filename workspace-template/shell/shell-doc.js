@@ -141,7 +141,7 @@ export function docDragStart(c, ev, path) {
   ev.preventDefault();
   const sx = ev.clientX, sy = ev.clientY;
   let live = false;
-  dragPointer({
+  c.dragCard(path, {
     ev,
     onCancel: () => { c._ddrag = null; }, // Escape…: nothing moves
     onMove: (e) => {

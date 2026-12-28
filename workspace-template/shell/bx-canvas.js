@@ -317,6 +317,12 @@ export class BxCanvas extends LitElement {
     this._press.start(e, () => this._emit('bx-canvas-menu', { clientX: e.clientX, clientY: e.clientY }), this.mobile);
   }
 
+  // A window dragged by its title bar, whatever the mode: dragPointer, which the
+  // shell takes over while the pointer is on its top bar: let go there the tile
+  // is pinned, and nothing here moves (toBar(path, opts) → opts, shell-pins.js).
+  // A drag taken off the bar again goes on: onMove after an onCancel.
+  dragCard(path, opts) { dragPointer(this.toBar?.(path, opts) ?? opts); }
+
   // ---- grid drag + resize ----
   // The gesture lives in `_drag` (state): the dragged card renders from its
   // live snapped rect, and the neighbours it would displace render as ghosts
@@ -334,10 +340,11 @@ export class BxCanvas extends LitElement {
     if (!el || !o) return;
     const base = canvasItems(this), g = this._geom(path, o); // the grid's cards and blocks (D192), where they are drawn
     const kx = this._kx, ky = this._ky, dx = ev.clientX - g.x * kx, dy = ev.clientY - g.y * ky;
-    this._drag = { path, rect: { x: g.x, y: g.y, w: g.w, h: g.h }, moves: [], dirs: null, orig: g };
-    dragPointer({
+    const start = () => ({ path, rect: { x: g.x, y: g.y, w: g.w, h: g.h }, moves: [], dirs: null, orig: g });
+    this._drag = start();
+    this.dragCard(path, {
       ev,
-      onMove: (e) => this._dragTo(base, this._bound({ x: snap(Math.max(0, (e.clientX - dx) / kx)), y: snap(Math.max(0, (e.clientY - dy) / ky)), w: g.w, h: g.h })),
+      onMove: (e) => { this._drag ??= start(); this._dragTo(base, this._bound({ x: snap(Math.max(0, (e.clientX - dx) / kx)), y: snap(Math.max(0, (e.clientY - dy) / ky)), w: g.w, h: g.h })); },
       onUp: () => this._commitDrag(),
       onCancel: () => { this._drag = null; }, // Escape…: everyone back where they were
     });
@@ -702,7 +709,7 @@ export class BxCanvas extends LitElement {
     if (!win) return;
     const x0 = win.offsetLeft, y0 = win.offsetTop, dx = ev.clientX - x0, dy = ev.clientY - y0;
     const place = (x, y) => { win.style.left = x + 'px'; win.style.top = y + 'px'; };
-    dragPointer({
+    this.dragCard(path, {
       ev,
       onMove: (e) => place(Math.max(-win.offsetWidth + 60, Math.min(e.clientX - dx, window.innerWidth - 40)), Math.max(0, Math.min(e.clientY - dy, window.innerHeight - 24))),
       onUp: () => this._setFloat(path, { x: win.offsetLeft, y: win.offsetTop }),

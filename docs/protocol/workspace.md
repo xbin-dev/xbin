@@ -261,6 +261,12 @@ in `hack/mobile-screens.test.mjs` (`web/mobile-screens.js`
   `tabOrder` keeps a group's ids side by side, so a client that knows no groups
   shows the same tabs in the same order; an order it saved leaves the group
   where its first tab stands.
+- The tiles **pinned in the top bar** (D437) are `side.pins`:
+  `[{path, x?, y?, w?, h?}]`, in the bar's order. `x`, `y`, `w` and `h` are where
+  the tile's window was last put and how large, in the shell's own px, absent
+  until the person moved or resized it; a reader keeps the window inside its
+  page. An entry whose tile isn't listed for the person now is kept, and shown
+  nowhere.
 
 ### Screens a plan writes (D362, D363)
 

@@ -365,6 +365,7 @@ export class BxFrame extends LitElement {
   _setPopBox(box) { this._pop = anchorOffsets(this.getBoundingClientRect(), box); }
   // popBox(): the open pop-up's viewport box (null while closed); bx-pop announces a change.
   popBox() { return this._termOpen && this._pop ? this._popBox() : null; }
+  get popZ() { return this._termOpen ? this._z : 0; } // its z-index, for a host that puts a window over it (D437)
   _popChanged() { this.dispatchEvent(new CustomEvent('bx-pop', { bubbles: true, composed: true })); }
   // While open, the pop-up follows the frame's box (scroll, drag) every frame.
   _follow() {
