@@ -18,6 +18,10 @@ import (
 type SigninTrust struct {
 	Tile string `json:"tile"`
 	Name string `json:"name,omitempty"`
+	// Tiles: the start of a session on several tiles (several.go) — the
+	// question for each of them that needs an answer, this one's first. "My
+	// home" is one act of the person's: a client gives the answer for each.
+	Tiles []*SigninTrust `json:"tiles,omitempty"`
 	// Basis is the token of what is asked about — the tile itself, its
 	// owner and everyone who can change it (signins.Source.Basis). The
 	// answer carries it back, and one for another basis is refused (409):

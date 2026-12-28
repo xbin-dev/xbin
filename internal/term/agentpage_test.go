@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -108,7 +109,7 @@ func TestHistoryMetaFromHead(t *testing.T) {
 	b, _ := json.Marshal(historyFile{Meta: meta, Events: evs})
 	cr := &countingReader{r: bytes.NewReader(b)}
 	got, ok := historyMetaFrom(cr)
-	if !ok || got != meta {
+	if !ok || !reflect.DeepEqual(got, meta) {
 		t.Fatalf("meta: %+v %v", got, ok)
 	}
 	if cr.n > 64<<10 || len(b) < 4<<20 {
@@ -116,7 +117,7 @@ func TestHistoryMetaFromHead(t *testing.T) {
 	}
 	// a file with its events first (not what saveHistory writes) still reads
 	mb, _ := json.Marshal(meta)
-	if got, ok := historyMetaFrom(strings.NewReader(`{"events":[{"seq":1,"type":"status","data":{"x":[1,{"y":2}]}}],"meta":` + string(mb) + `}`)); !ok || got != meta {
+	if got, ok := historyMetaFrom(strings.NewReader(`{"events":[{"seq":1,"type":"status","data":{"x":[1,{"y":2}]}}],"meta":` + string(mb) + `}`)); !ok || !reflect.DeepEqual(got, meta) {
 		t.Fatalf("events first: %+v %v", got, ok)
 	}
 	for _, bad := range []string{``, `[]`, `{"events":[]}`, `{"meta":{"cwd":"x"}}`, `{"meta":`} {

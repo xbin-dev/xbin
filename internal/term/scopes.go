@@ -65,6 +65,9 @@ type TermNet struct {
 	// attached to the owning org, when they would get the org scope at all.
 	// Never a default — a set is a narrowing someone chooses.
 	Sets []NetSetScope
+	// forbids names, for a session on several tiles, the tile that keeps a
+	// scope out (netGrantOn): what its note says when that scope is asked for.
+	forbids map[string]string
 }
 
 // NetSetScope is one named network set as a pickable terminal scope.
@@ -224,6 +227,13 @@ func clampNote(asked, got string, g TermNet) string {
 		if n, ok := strings.CutPrefix(asked, ScopeSetPrefix); ok { // charset-checked by normalizeNet
 			why = "network set " + n + " isn't available on this tile"
 		}
+	}
+	if t := g.forbids[asked]; t != "" {
+		_, _, scope := resolveNet(asked, g)
+		if n, ok := strings.CutPrefix(asked, ScopeSetPrefix); ok {
+			scope = "network set " + n
+		}
+		why = scope + " isn't allowed on " + t
 	}
 	_, _, label := resolveNet(got, g)
 	return why + " — running as " + label

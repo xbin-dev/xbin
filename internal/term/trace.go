@@ -71,6 +71,9 @@ func (m *Manager) MayTrace(id string, p auth.Principal) *tracewire.Error {
 // terminal level on its tile, as themselves: never through an admin's
 // pass, never viewing as them.
 func (m *Manager) ownsTrace(s *Session, p auth.Principal) bool {
+	if s.several() {
+		return asThemselves(p) && m.severalBar(s, p) == ""
+	}
 	return asThemselves(p) && s.homeKey == HomeKey(p) && p.CanTerminalTileVia(m.tileOf(s))
 }
 

@@ -13,13 +13,21 @@ func (p Principal) CanTerminalTileVia(path string) bool {
 	if p.Component == "" || p.Via != "terminal" {
 		return p.CanTerminalTile(path)
 	}
-	if path != p.Component {
+	return path == p.Component && p.PersonTerminalTile(path)
+}
+
+// PersonTerminalTile reports, for a terminal token, whether the person whose
+// terminal it is has terminal level on path now (the root token's
+// everywhere): what a session on several tiles is judged by on each of them
+// (term/several.go). It is no pass for the token, which acts on its own tile
+// alone. false for every other principal.
+func (p Principal) PersonTerminalTile(path string) bool {
+	switch {
+	case p.Component == "" || p.Via != "terminal" || util.SealedPath(path):
 		return false
-	}
-	if p.UserID == "" {
+	case p.UserID == "":
 		return true
-	}
-	if p.Access != nil {
+	case p.Access != nil:
 		return p.Access.CanTerminalTile(path)
 	}
 	return p.User != nil && p.User.CanTerminalTile(path)

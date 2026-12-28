@@ -166,13 +166,14 @@ func (m *Manager) pickTarget(p auth.Principal, o *openOpts, rel, requested strin
 	if o.api && requested != "" && !util.DeploymentNameOK(requested) {
 		return http.StatusBadRequest, errors.New(badTargetMsg)
 	}
+	others := o.api // (each tile's own: one without the tile API leaves the others theirs)
 	d := m.TileDeployments.deploymentsOf(rel)
 	t, err := ChooseTarget(rel, d, o.api, requested)
 	switch {
 	case errors.Is(err, util.ErrNoDeployment):
-		return http.StatusNotFound, err
+		return http.StatusNotFound, o.set(rel).about(rel, err)
 	case err != nil:
-		return http.StatusForbidden, err
+		return http.StatusForbidden, o.set(rel).about(rel, err)
 	}
 	st := sessionTarget{Target: t, env: t.DeploymentEnv(d), opener: p,
 		askedPrimary: requested != "" && t == (Target{})}
@@ -186,6 +187,7 @@ func (m *Manager) pickTarget(p auth.Principal, o *openOpts, rel, requested strin
 		st.note = "this terminal calls " + rel + "+" + t.Deployment
 	}
 	o.target = st
+	m.pickOtherTargets(p, o, others)
 	return 0, nil
 }
 
@@ -288,14 +290,18 @@ func (m *Manager) PrimaryReassigned(tile, from, to string) (restarted, ended int
 func (m *Manager) retarget(tile string, moved func(Target) bool) (restarted, ended int) {
 	def, _ := ChooseTarget(tile, m.TileDeployments.deploymentsOf(tile), true, "")
 	for _, s := range m.sorted() {
-		if m.tileOf(s) != tile || !s.api || !moved(s.target.Target) { // a session inside the tile too: its token is the tile's
+		t, api := s.targetOn(tile)          // the session's target on this tile, of one on several (several.go)
+		if t == nil || !api || !moved(*t) { // a session inside the tile too: its token is the tile's
 			continue
 		}
-		if s.kind == KindAgent && !def.NoAPI {
+		if s.kind == KindAgent && (!def.NoAPI || s.several()) { // (one on several goes on without this tile's API)
 			vm := s.vm
 			go func() {
 				if _, _, _, err := m.RestartAgent(s.target.opener, s.ID, s.Net, s.gpu, true, &vm); err != nil {
 					slog.Warn("session target moved: the agent session did not restart", "id", s.ID, "tile", tile, "err", err)
+					if s.several() { // (refused before it ended: one of its other tiles is no longer its person's to open)
+						s.kill()
+					}
 				}
 			}()
 			restarted++

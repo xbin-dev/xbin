@@ -261,7 +261,12 @@ func (m *Manager) launchTraceReader(ctx context.Context, p auth.Principal, meta 
 	case m.BxPath == "":
 		return nil, nil, tracewire.Errorf(tracewire.Unsupported, "xbind found no bx binary at startup: no sandbox can be started")
 	}
-	o := m.agentOpts(p, tile, AgentOpen{Cwd: meta.Cwd, Net: NetNone, Provider: prov.ID, NoAPI: true}, keepsHome(meta.Home), nil)
+	there, _ := m.tilesThere(meta.Tiles) // a session on several: its person on each, and each has to let the home in (several.go)
+	set, err := m.openSet(p, tile, there, nil)
+	if err != nil {
+		return nil, nil, tracewire.Errorf(tracewire.Forbidden, err.Error())
+	}
+	o := m.agentOpts(p, tile, AgentOpen{Cwd: meta.Cwd, Net: NetNone, Provider: prov.ID, NoAPI: true}, keepsHome(meta.Home), nil, set.others...)
 	o.traceRead, o.api, o.net, o.netHost, o.netRules = true, false, NetNone, false, nil
 	if o.home.ask {
 		return nil, nil, traceGoneErr("which home a session on " + tile + " gets is still to be asked: open a session there once")
@@ -276,6 +281,7 @@ func (m *Manager) launchTraceReader(ctx context.Context, p auth.Principal, meta 
 	if _, err := m.resumeHere(meta.ID, fromPart, o); err != nil {
 		return nil, nil, traceGoneErr(err.Error())
 	}
+	o.others = nil                   // the reader needs none of their source
 	o.program = m.agentProgram(prov) // the sealed program, bound beside bx (agentprog.go)
 	if o.program.why != "" {
 		return nil, nil, tracewire.Errorf(tracewire.Unsupported, prov.Name+" isn't available: "+o.program.why)

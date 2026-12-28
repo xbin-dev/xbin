@@ -176,10 +176,13 @@ func (m *Manager) sweepKept(dir string, names map[string]bool) {
 // they may still open a terminal on.
 func (m *Manager) keptReader(p auth.Principal, s *Session) bool {
 	h := HistoryOf(p)
+	if s.several() && m.severalBar(s, p) != "" {
+		return false
+	}
 	if h.Home != s.homeKey || !(p.CanTerminal() || p.Via == "terminal") {
 		return false
 	}
-	if s.part.key != "" && m.partitionHistoryRoot(h) != filepath.Join(m.Root, "data", "agent-history", partHistoryDir, s.part.key) {
+	if key := s.partKey(); key != "" && m.partitionHistoryRoot(h) != filepath.Join(m.Root, "data", "agent-history", partHistoryDir, key) {
 		return false
 	}
 	if h.ViewAs && (s.carriesSignin() || s.home.enc != nil) { // the person's alone, as live (viewAsBarred) and as past (historyPath)
@@ -188,7 +191,7 @@ func (m *Manager) keptReader(p auth.Principal, s *Session) bool {
 	if f := m.HistoryHomeFilter(p); f != nil && !f(HistoryMeta{Home: s.historyHome()}) {
 		return false
 	}
-	return p.IsAdmin() || p.CanTerminalTileVia(m.tileOf(s))
+	return p.IsAdmin() || s.several() || p.CanTerminalTileVia(m.tileOf(s))
 }
 
 // readsKept is s's kept log where p reads it (keptReader), nil where p has

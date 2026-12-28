@@ -15,23 +15,29 @@ import (
 // (no nested user/mount namespaces, dangerous caps dropped — apt still
 // works), the D17 scope clamps (api/net), source visibility cut to their
 // allow-list, and resource limits. Admins and the owner keep full caps +
-// full view for dev work.
-func (m *Manager) openOptsFor(p auth.Principal, tile, cwd, netMode, gpuMode string, apiAccess bool) openOpts {
+// full view for dev work. others are the tiles beside tile, for a session
+// on several (gateTiles): the network and the home are each of theirs to
+// allow (severalopen.go).
+func (m *Manager) openOptsFor(p auth.Principal, tile, cwd, netMode, gpuMode string, apiAccess bool, others ...string) openOpts {
 	o := openOpts{
 		cwd: cwd, tile: tile, net: netMode, gpu: gpuMode,
 		homeKey: HomeKey(p), userID: p.UserID, pin: pinOf(p),
 		api: apiAccess, restricted: !p.IsAdmin(),
-		netGrant: m.termNetFor(p, tile), // the tile's org's network sets (D54)
+		netGrant: m.netGrantOn(p, tile, others), // the tile's org's network sets (D54)
+	}
+	for _, t := range others {
+		o.others = append(o.others, otherTile{tile: t})
 	}
 	o.noLLM = !p.IsAdmin() && !p.CanTermAPI() // no tile API token in their terminals (D17): no LLM key either
 	asked := o.net
 	o.api, o.net = clampTermScopes(p, o.api, o.net, o.netGrant)
+	o.tileAPI = o.api
 	o.scopes, _ = ScopesFor(p, o.netGrant)
 	if asked != "" && asked != o.net {
 		o.netNote = clampNote(asked, o.net, o.netGrant)
 	}
 	o.netHost, o.netRules, o.label = resolveNet(o.net, o.netGrant)
-	m.setHome(p, &o, m.homePlanFor(p, tile, false)) // their real home, or this tile's copy of it (home.go, D245)
+	m.setHome(p, &o, m.homePlanOn(p, tile, others, false)) // their real home, or this tile's copy of it (home.go, D245)
 	return o
 }
 

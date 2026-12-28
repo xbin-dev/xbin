@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/xbin-dev/xbin/internal/agent"
 	"github.com/xbin-dev/xbin/internal/agentpolicy"
@@ -25,9 +26,16 @@ type llmSessions struct{ svc *llm.Service }
 var llmWires = []string{sdkacp.WireChat, sdkacp.WireResponses}
 
 func (l llmSessions) Offer(ctx context.Context, user, tile, kind string) (term.LLMOffer, bool) {
+	return l.OfferOn(ctx, user, []string{tile}, kind)
+}
+
+// OfferOn is Offer for a session on several tiles, the first first
+// (term.LLMSetConnector, D441): a model is offered where every tile's orgs
+// allow it.
+func (l llmSessions) OfferOn(ctx context.Context, user string, tiles []string, kind string) (term.LLMOffer, bool) {
 	// only an agent session's start lists the models (its CLI is told them):
 	// a terminal's open and a launcher's listing never wait on a provider
-	o, ok := l.svc.Offer(ctx, user, tile, kind == term.KindAgent)
+	o, ok := l.svc.Offer(ctx, user, tiles[0], kind == term.KindAgent, tiles[1:]...)
 	if !ok {
 		return term.LLMOffer{}, false
 	}
@@ -45,10 +53,17 @@ func (l llmSessions) Mint(user, tile, deployment, label string, refused func(sta
 // MintFor is Mint for session: the key names it, and its calls are that
 // session's (term.LLMSessionMinter, D354).
 func (l llmSessions) MintFor(session, user, tile, deployment, label string, refused func(status int, code, message string)) (string, func(), error) {
+	return l.MintOn(session, user, []string{tile}, deployment, label, refused)
+}
+
+// MintOn is MintFor for a session on several tiles, the first first: its
+// calls are metered on the first, and each is held to the model rules of
+// every tile's orgs (llmCallPolicy).
+func (l llmSessions) MintOn(session, user string, tiles []string, deployment, label string, refused func(status int, code, message string)) (string, func(), error) {
 	// a person's session key: it names the deployment the session targets
 	// and is theirs — not held to the edge policy a deployment's own
 	// backend is (llm/caller.go)
-	tok, g, revoke, err := l.svc.MintKey(llm.KeyGrant{User: user, Component: tile, Deployment: deployment, Label: label, Session: session}, 0)
+	tok, g, revoke, err := l.svc.MintKey(llm.KeyGrant{User: user, Component: tiles[0], Also: tiles[1:], Deployment: deployment, Label: label, Session: session}, 0)
 	if err != nil || refused == nil {
 		return tok, revoke, err
 	}
@@ -103,6 +118,15 @@ func llmCallPolicy(brk *broker.Broker) llm.CallPolicy {
 		if c.Component == "" {
 			return nil
 		}
-		return brk.AgentCallAllows(c.Component, agentpolicy.ModelRef{Upstream: u.Name, Model: model, Private: u.Private})
+		m := agentpolicy.ModelRef{Upstream: u.Name, Model: model, Private: u.Private}
+		if err := brk.AgentCallAllows(c.Component, m); err != nil {
+			return err
+		}
+		for _, t := range c.Also { // a session on several tiles: each one's orgs (D441)
+			if err := brk.AgentCallAllows(t, m); err != nil {
+				return fmt.Errorf("%s: %w", t, err)
+			}
+		}
+		return nil
 	}
 }

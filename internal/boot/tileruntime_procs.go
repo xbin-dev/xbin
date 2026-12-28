@@ -215,11 +215,17 @@ func (st *State) recordRuntimeAct(e sbx.Entry, ev tileprocs.Event) {
 	if ev.Action == "signal" {
 		line = fmt.Sprintf("a workspace admin (%s) sent %s to process %d (%s) of %s", ev.Who, ev.Signal, ev.PID, ev.Name, what)
 	}
-	dep, pkey := st.primaryOf(e.Tile), ""
 	if e.Kind == sbx.Backend {
-		dep, pkey = cmp.Or(e.Deployment, util.MainDeployment), partitionKey(e)
+		st.Run.NoteLog(e.Tile, cmp.Or(e.Deployment, util.MainDeployment), partitionKey(e), line)
+		return
 	}
-	st.Run.NoteLog(e.Tile, dep, pkey, line)
+	tiles := e.Tiles // a session on several is each of theirs; none of them is told of the others
+	if len(tiles) == 0 {
+		tiles = []string{e.Tile}
+	}
+	for _, t := range tiles {
+		st.Run.NoteLog(t, st.primaryOf(t), "", line)
+	}
 }
 
 // partitionKey is the partition key a person's partition's registry id

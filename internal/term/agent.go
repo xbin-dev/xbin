@@ -19,7 +19,6 @@ package term
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -168,8 +167,9 @@ func (m *Manager) OpenAgent(p auth.Principal, cwd, netMode, providerID, mode, na
 // past session to resume.
 type AgentOpen struct {
 	Cwd, Net, GPU, Provider, Mode, Name, Resume string
-	NoAPI                                       bool // a code-only sandbox: no terminal token (api=0 on a shell)
-	VM                                          bool // a VM sandbox (vm.go)
+	Tiles                                       []string // every tile of a session on several, Cwd's among them or not (several.go); a resume's nil: the ones it had
+	NoAPI                                       bool     // a code-only sandbox: no terminal token (api=0 on a shell)
+	VM                                          bool     // a VM sandbox (vm.go)
 	Options                                     map[string]string
 	// Deployment is the requested target (D127p), from ?deployment=: a deployment
 	// of the tile, "" for the default (target.go). A resumed session doesn't
@@ -201,6 +201,7 @@ type AgentOpen struct {
 	replaces *Session
 	sub      *subOpen // a sub-agent's start: its parent, what it runs on (subagent.go, D345)
 	Job      string   // the scheduled job it is a run of (internal/agentjobs, D346): xbind's scheduler sets it, never a request
+	gone     []string // a resume: the tiles it had that are no longer there
 }
 
 // OpenAgentWith is OpenAgent with the sandbox pickers.
@@ -217,8 +218,8 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 			return SessionInfo{}, 403, errors.New(why)
 		}
 	}
-	if err != nil || rel == "" || !p.CanTerminalTileVia(tile) {
-		return SessionInfo{}, 403, errors.New(noTerminalLevel)
+	if err != nil || rel == "" || !m.mayOpenOn(p, tile, m.minterOf(p)) {
+		return SessionInfo{}, 403, a.refused(tile, errors.New(noTerminalLevel))
 	}
 	ceil, err := m.tokenCeiling(p, a.replaces) // a session's own token: no more than its session has (sessiontoken.go)
 	if err != nil {
@@ -245,9 +246,6 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 		if !meta.Loadable || meta.ACPSessionID == "" {
 			return SessionInfo{}, 409, agent.ErrResumeUnsupported
 		}
-		if why := m.ResumeGone(p, meta); why != "" { // nothing for its session/load to find (resumehome.go)
-			return SessionInfo{}, 409, resumeGoneErr(why)
-		}
 		providerID, resumeID = meta.Provider, meta.ACPSessionID
 		resumeFrom = &meta
 		if mode == "" && p.Agent == "" { // a delegate's mode is its ticket's or the person's preference
@@ -255,6 +253,16 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 		}
 		if name == "" {
 			name = meta.Name
+		}
+		a.recorded(m, meta) // the tiles it had, when the start names none (severalopen.go)
+	}
+	set, err := m.openSet(p, tile, a.Tiles, ceil)
+	if err != nil {
+		return SessionInfo{}, 403, err
+	}
+	if resumeFrom != nil {
+		if why := m.ResumeGone(p, resumeFrom.on(set)); why != "" { // nothing for its session/load to find (resumehome.go)
+			return SessionInfo{}, 409, resumeGoneErr(why)
 		}
 	}
 	prov, ok := agent.Lookup(providerID)
@@ -276,7 +284,7 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 		return SessionInfo{}, 403, fmt.Errorf("a workspace agent opens exactly the session its person approved (%s in mode %s): this would be %s in mode %s — ask again",
 			d.Provider, d.Mode, prov.ID, mode)
 	}
-	if err := m.HarnessAllowed(p, tile, prov.ID); err != nil { // the tile's orgs' harness rules (D229)
+	if err := m.harnessesAllowed(p, set, prov.ID); err != nil { // the tile's orgs' harness rules (D229)
 		if resume != "" {
 			return SessionInfo{}, 403, fmt.Errorf("this session can't be resumed here any more: %w", err)
 		}
@@ -293,7 +301,7 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 		defer release()
 	}
 	a.Net = netMode // (a delegate's, as delegateOpen settled it)
-	o := m.agentOpts(p, tile, a, resumeFrom != nil && keepsHome(resumeFrom.Home), ceil)
+	o := m.agentOpts(p, tile, a, resumeFrom != nil && keepsHome(resumeFrom.Home), ceil, set.others...)
 	if o.homeAsk = a.HomeAsk; o.homeAsk && o.home.ask { // nothing started: the client asks its person (D255)
 		return SessionInfo{}, 409, &NeedsHomeError{Question: o.home.trust}
 	}
@@ -328,14 +336,9 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 	s, err := m.createAgent(o, prov, mode, options, resumeID, resume, a.Job)
 	m.partOpened(&o) // registered or failed: a stop sees it now (partitionhold.go)
 	if err != nil {
-		if errors.Is(err, errLimit) {
-			return SessionInfo{}, 409, err
-		}
-		if errors.Is(err, ErrForbidden) { // only the connector may serve it, and it can't (llmhook.go)
-			return SessionInfo{}, 403, err
-		}
-		return SessionInfo{}, 400, err
+		return SessionInfo{}, openCode(err), err
 	}
+	m.sayGone(s, a.gone)
 	if name != "" {
 		m.Rename(s.ID, name)
 	}
@@ -361,26 +364,6 @@ func (m *Manager) Info(id string) (SessionInfo, bool) {
 		return SessionInfo{}, false
 	}
 	return m.row(s), true
-}
-
-// AgentToken reports whether tok is a live agent session's own terminal
-// token — the XBIN_TOKEN its sandbox holds. The server keeps such a token
-// from opening or driving any agent session: per session only, an agent
-// would open a sibling (in a bypass mode, with wider pickers) and have the
-// two answer each other's permission requests and restart each other. A
-// shell's token is not an agent's.
-func (m *Manager) AgentToken(tok string) bool {
-	if tok == "" {
-		return false
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for _, s := range m.sessions {
-		if s.kind == KindAgent && s.token != "" && subtle.ConstantTimeCompare([]byte(s.token), []byte(tok)) == 1 {
-			return true
-		}
-	}
-	return false
 }
 
 // onAgentConfig sees each agent session's driver config (tests);
@@ -473,11 +456,11 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		NetNote: o.netNote, Label: o.label, Scopes: o.scopes,
 		cleanup: cleanup, leaf: leaf, relay: rl, envKey: envKey, homeKey: o.homeKey, token: token,
 		baseOld: m.layerOutdated(envKey), gpu: o.gpu, api: o.api, target: o.target, part: o.part, byToken: o.byToken,
-		origin: o.origin,
-		home:   sessionHome{plan: o.home, dir: o.launch.homeDir, enc: o.launch.enc},
-		born:   time.Now(), hub: termwire.NewHub(0), // no terminal socket: the hub keeps its activity clock
+		origin: o.origin, others: o.others, severalNet: o.severalNet(),
+		home: sessionHome{plan: o.home, dir: o.launch.homeDir, enc: o.launch.enc},
+		born: time.Now(), hub: termwire.NewHub(0), // no terminal socket: the hub keeps its activity clock
 	}
-	st.snap = newSnapper(m.Root, dir, func(e agent.Event) { s.logEvent(m, e) })
+	st.snap = m.newSnaps(s, dir, func(e agent.Event) { s.logEvent(m, e) }) // one a tile (agentdiff_several.go)
 	// the person's saved sign-in, taken for this session (signin.go): what
 	// the session carries, and the spawn frame's part
 	var signinSpawn *acp.SpawnSignin

@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/fsutil"
@@ -66,7 +67,7 @@ func realHomeBind(root, homeDir string) *sandbox.Bind {
 // clone of the tile's copy-on-write view of it, mounted at the same path —
 // nil for none. The plan is built from that bind alone: nothing here binds
 // a home by its path.
-func scopedBindsHome(root, tile, rel string, home *sandbox.Bind, extra []sandbox.Bind, hide []string) []sandbox.Bind {
+func scopedBindsHome(root, tile, rel string, home *sandbox.Bind, extra []sandbox.Bind, hide []string, others ...string) []sandbox.Bind {
 	if rel == "" {
 		return append([]sandbox.Bind{sandbox.Beneath(root, root, root, false)}, extra...) // owner plane: the workspace root itself, all rw (root terminals are disabled)
 	}
@@ -101,6 +102,7 @@ func scopedBindsHome(root, tile, rel string, home *sandbox.Bind, extra []sandbox
 	if util.ComponentPathOK(rel) {
 		binds = append(binds, ownBind(root, rel)) // this component: read-write
 	}
+	binds = append(binds, otherBinds(root, others)...)
 	// (anything else — .xbin, data, homes, a path with ".." — gets no
 	// read-write bind over the masks above; sessionDir refuses such a
 	// session before it comes to this)
@@ -115,12 +117,28 @@ func scopedBindsHome(root, tile, rel string, home *sandbox.Bind, extra []sandbox
 	// read-write in an apps/crm its person had no level on.
 	for _, h := range hide {
 		h = strings.Trim(filepath.ToSlash(h), "/")
-		if h == "" || h == tile || strings.HasPrefix(tile+"/", h+"/") || strings.HasPrefix(h+"/", rel+"/") {
+		if h == "" || h == tile || strings.HasPrefix(tile+"/", h+"/") || strings.HasPrefix(h+"/", rel+"/") || slices.ContainsFunc(others, func(t string) bool {
+			return strings.HasPrefix(t+"/", h+"/") || strings.HasPrefix(h+"/", t+"/") // the same for each of its other tiles
+		}) {
 			continue
 		}
 		binds = append(binds, sandbox.Bind{Dst: filepath.Join(root, filepath.FromSlash(h)), Mask: true, RO: true})
 	}
 	return append(binds, extra...)
+}
+
+// otherBinds are the read-write binds of the tiles beside a session's first
+// (several.go): each tile's own directory, never one that holds several —
+// a session that could write apps/ could swap whole tiles by a rename, and
+// make directories that become tiles.
+func otherBinds(root string, others []string) []sandbox.Bind {
+	var binds []sandbox.Bind
+	for _, t := range others {
+		if util.ComponentPathOK(t) {
+			binds = append(binds, ownBind(root, t))
+		}
+	}
+	return binds
 }
 
 func pathIsDir(p string) bool { fi, err := os.Stat(p); return err == nil && fi.IsDir() }
@@ -284,7 +302,7 @@ func scopedBindsView(root, tile, rel, homeDir, viewDir string, readable []string
 
 // scopedBindsViewHome is scopedBindsView with the session's home as the
 // home rule decided it (scopedBindsHome).
-func scopedBindsViewHome(root, tile, rel string, home *sandbox.Bind, viewDir string, readable []string, extra []sandbox.Bind) []sandbox.Bind {
+func scopedBindsViewHome(root, tile, rel string, home *sandbox.Bind, viewDir string, readable []string, extra []sandbox.Bind, others ...string) []sandbox.Bind {
 	// the view is .xbin/term/view-<random>, staged by xbind (stageView) and
 	// bound into no sandbox but read-only: named from .xbin/term, its own
 	// entry never followed
@@ -293,8 +311,8 @@ func scopedBindsViewHome(root, tile, rel string, home *sandbox.Bind, viewDir str
 	for _, r := range readable {
 		r = strings.Trim(filepath.ToSlash(r), "/")
 		own = own || r != "" && r == tile
-		if r == "" || r == rel {
-			continue // own component binds RW below
+		if r == "" || r == rel || slices.Contains(others, r) {
+			continue // own component binds RW below, and so does each other tile of the session's
 		}
 		// A tile nested in another is its parent's writers' to replace: one
 		// that is a link now (or missing) is left out of the view, and one
@@ -312,6 +330,7 @@ func scopedBindsViewHome(root, tile, rel string, home *sandbox.Bind, viewDir str
 	if own {
 		binds = append(binds, ownBind(root, rel)) // own component (or a directory in it): rw
 	}
+	binds = append(binds, otherBinds(root, others)...)
 	if home != nil {
 		binds = append(binds, *home) // own $HOME: rw — or this tile's copy of it
 	}

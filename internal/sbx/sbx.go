@@ -14,6 +14,7 @@ package sbx
 
 import (
 	"errors"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -56,6 +57,10 @@ type Entry struct {
 	ID   string `json:"id"`
 	Kind Kind   `json:"kind"`
 	Tile string `json:"tile"` // the component it belongs to (workspace-relative)
+	// Tiles is every tile of a session on several (D441), Tile first; nil
+	// for every other sandbox. It is one sandbox, listed once and counted
+	// once, on each of them: a listing narrowed to one of them has it.
+	Tiles []string `json:"tiles,omitempty"`
 	// Deployment is the tile deployment it runs for, set only when that isn't
 	// main, so main's entries stay as they were before deployments (D119c).
 	// Tile is the tile's path whatever the deployment.
@@ -103,6 +108,10 @@ type Filter struct {
 
 // mainDeployment is the name an entry without a Deployment runs for.
 const mainDeployment = "main"
+
+// On reports whether the sandbox is one of tile's: the tile it belongs to,
+// or one of those of a session on several.
+func (e Entry) On(tile string) bool { return e.Tile == tile || slices.Contains(e.Tiles, tile) }
 
 func (f Filter) match(tile, dep, user string, kind Kind) bool {
 	if dep == "" {
@@ -232,7 +241,11 @@ func (r *Registry) List(f Filter) []Entry {
 	r.mu.Lock()
 	out := make([]Entry, 0, len(r.entries))
 	for _, e := range r.entries {
-		if f.match(e.Tile, e.Deployment, e.User, e.Kind) {
+		of := e.Tile
+		if f.Tile != "" && e.On(f.Tile) {
+			of = f.Tile
+		}
+		if f.match(of, e.Deployment, e.User, e.Kind) {
 			out = append(out, *e)
 		}
 	}

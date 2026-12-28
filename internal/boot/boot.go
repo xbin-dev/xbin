@@ -925,6 +925,7 @@ func (st *State) stepWatch() error {
 	st.watcher = w
 	refreshViews := func() {}
 	if st.Term != nil {
+		st.Term.Written = writtenTiles(w) // which tiles of a session on several a tool call wrote (severalsess.go)
 		refreshViews = st.Term.RefreshViews
 	}
 	done := make(chan struct{})

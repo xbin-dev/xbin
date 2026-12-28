@@ -308,6 +308,9 @@ func (r *Runner) histSnapshot() tilehist.Snapshot {
 		if e.Kind == sbx.Backend {
 			continue // counted with their tile's backends above
 		}
+		if len(e.Tiles) > 0 {
+			continue // a session on several tiles: its use is none of theirs alone, and is shown with it (GET /sandboxes)
+		}
 		if e.Leaf != "" && (cg || e.Kind == sbx.Tile) {
 			m := r.LeafCgroup(e)
 			if u, ok := m.Usage(e.Leaf); ok {

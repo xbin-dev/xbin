@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/xbin-dev/xbin/internal/agent"
+	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/sdk/acp"
 )
 
@@ -161,6 +162,14 @@ type StatusChange struct {
 	acp.Summary
 	// NeedsSignin: it waits for its person's sign-in (signinwait.go)
 	NeedsSignin bool `json:"needsSignin,omitempty"`
+	// Tiles: every tile of a session on several, the first first
+	Tiles []string                  `json:"tiles,omitempty"`
+	sees  func(auth.Principal) bool // as SessionEvent's
+}
+
+// SeenBy is SessionEvent.SeenBy.
+func (c StatusChange) SeenBy(p auth.Principal) (sees, ok bool) {
+	return c.sees != nil && c.sees(p), c.sees != nil
 }
 
 // movesStatus reports whether a logged event can change the summary.
@@ -186,5 +195,5 @@ func (s *Session) publishStatus(m *Manager) {
 	if same || m.OnStatus == nil {
 		return
 	}
-	m.OnStatus(m.tileOf(s), StatusChange{User: s.homeKey, ID: s.ID, Summary: k, NeedsSignin: wait})
+	m.OnStatus(m.tileOf(s), StatusChange{User: s.homeKey, ID: s.ID, Summary: k, NeedsSignin: wait, Tiles: s.set().named(), sees: m.seenBy(s)})
 }

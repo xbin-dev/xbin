@@ -22,6 +22,12 @@ func (m *Manager) MayDrive(id string, p auth.Principal) error {
 	if s == nil {
 		return ErrNoSession
 	}
+	if s.several() { // its person's alone, on each of its tiles (several.go)
+		if why := m.severalBar(s, p); why != "" {
+			return fmt.Errorf("%w: %s", ErrForbidden, why)
+		}
+		return nil
+	}
 	if why := m.viewAsBarred(s, p); why != "" {
 		return fmt.Errorf("%w: %s", ErrForbidden, why)
 	}

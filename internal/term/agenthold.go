@@ -75,8 +75,21 @@ func (s *Session) rehold(m *Manager, move func(h *turnHold)) {
 	}
 	h.holding = on
 	if m.TurnHold != nil {
-		m.TurnHold(m.tileOf(s), s.ID, auth.TerminalRef(s.token), on)
+		m.TurnHold(s.ID, m.heldTiles(s), on)
 	}
+}
+
+// HeldTile is a tile an agent session works on, and which of the session's
+// tokens is that tile's: auth.TerminalRef of it, "" without the tile API.
+type HeldTile struct{ Tile, Ref string }
+
+// heldTiles are s's tiles, the first first: held and let go together.
+func (m *Manager) heldTiles(s *Session) []HeldTile {
+	out := []HeldTile{{m.tileOf(s), auth.TerminalRef(s.token)}}
+	for i := range s.others {
+		out = append(out, HeldTile{s.others[i].tile, auth.TerminalRef(s.others[i].token)})
+	}
+	return out
 }
 
 // takePrompt hands the agent a prompt (prompt: the driver's Prompt) as a

@@ -9,8 +9,10 @@ package term
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 	"syscall"
 	"time"
 
@@ -71,7 +73,7 @@ func (m *Manager) startLeaf(o openOpts, id string, p *os.Process) string {
 	case o.vm && o.launch != nil:
 		m.Cgroup.AddMem(leaf, p.Pid, int64(o.launch.memMiB+m.VM.OverheadMiB())<<20)
 	case o.restricted:
-		m.Cgroup.Add(leaf, p.Pid)
+		m.severalLeaf(leaf, p.Pid, 1+len(o.others)) // the memory of as many tiles as it has, up to four (severalenv.go)
 	default:
 		return ""
 	}
@@ -116,7 +118,11 @@ func (s *Session) noteOOM(m *Manager) {
 		s.agent.exit.oom.Store(n) // a start it ended says so (agentstart.go)
 	}
 	slog.Warn("agent session: the kernel's OOM killer ended a process at the session's memory cap", "id", s.ID, "tile", s.tile, "kills", n)
-	s.logEvent(m, agent.New(EvNotice, noticeData{Text: oomNotice}))
+	text := oomNotice
+	if n := min(1+len(s.others), maxCapTiles); n > 1 { // (severalLeaf)
+		text = strings.Replace(text, "the workspace's default for a sandbox (", fmt.Sprintf("%d times the workspace's default for a sandbox, as it is on %d tiles (", n, 1+len(s.others)), 1)
+	}
+	s.logEvent(m, agent.New(EvNotice, noticeData{Text: text}))
 }
 
 // register lists a started session until the returned remove.
@@ -124,7 +130,7 @@ func (m *Manager) register(s *Session, o openOpts, leaf string) func() {
 	if m.Sandboxes == nil {
 		return func() {}
 	}
-	e := sbx.Entry{ID: s.ID, Kind: sbxKind(s.kind), Tile: m.tileOf(s), User: s.homeKey, Mode: m.sbxMode(o.vm),
+	e := sbx.Entry{ID: s.ID, Kind: sbxKind(s.kind), Tile: m.tileOf(s), Tiles: m.setOf(s).named(), User: s.homeKey, Mode: m.sbxMode(o.vm),
 		Started: s.born, Leaf: leaf, Net: s.Net, Restricted: o.restricted}
 	if s.cmd != nil && s.cmd.Process != nil {
 		e.PID = s.cmd.Process.Pid

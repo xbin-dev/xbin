@@ -254,7 +254,7 @@ func (m *Manager) ConnectorTraceAdmit(p auth.Principal, id string) error {
 		if s.kind != KindAgent || s.homeKey != HomeKey(p) {
 			return fmt.Errorf("%w: a session's model requests are its person's alone", ErrForbidden)
 		}
-		if !p.CanTerminalTileVia(m.tileOf(s)) {
+		if s.several() && m.severalBar(s, p) != "" || !s.several() && !p.CanTerminalTileVia(m.tileOf(s)) {
 			return fmt.Errorf("%w: terminal access to this tile was revoked", ErrForbidden)
 		}
 	} else {

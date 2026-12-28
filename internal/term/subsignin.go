@@ -137,8 +137,8 @@ func (m *Manager) subSigninFacts(parent *Session, prov agent.Provider, on bool, 
 		choice = SubUseConnector
 	}
 	in := subSigninIn{Harness: prov.Name, On: on, Choice: choice}
-	user, rel := parent.homeKey, m.tileOf(parent)
-	in.ConnectorWhy = m.subConnectorWhy(user, rel, prov, parent.Net)
+	user, rel, others := parent.homeKey, m.tileOf(parent), m.setOf(parent).fresh() // (a sub-agent has its parent's tiles)
+	in.ConnectorWhy = m.subConnectorWhy(user, rel, others, prov, parent.Net)
 	if choice != SubUseSignin { // nothing of the sign-in's is looked up for a child that isn't to carry one
 		return in
 	}
@@ -151,16 +151,16 @@ func (m *Manager) subSigninFacts(parent *Session, prov agent.Provider, on bool, 
 		return in
 	}
 	op := parent.target.opener
-	forced := m.credentialRule(openOpts{userID: op.UserID}, rel, prov.ID, "").Forced
-	in.JudgeWhy, _ = m.signinJudge(op, openOpts{userID: op.UserID}, rel, prov, forced, false)
+	forced := m.credentialRule(openOpts{userID: op.UserID, others: others}, rel, prov.ID, "").Forced
+	in.JudgeWhy, _ = m.signinJudge(op, openOpts{userID: op.UserID, others: others}, rel, prov, forced, false)
 	return in
 }
 
 // subConnectorWhy is why the connector can't serve a session of prov of
 // user's on rel with network scope net ("" it can): llmGate's judgement
 // for a session that asks for the connector, on a scratch copy.
-func (m *Manager) subConnectorWhy(user, rel string, prov agent.Provider, net string) string {
-	o := openOpts{userID: user, net: net}
+func (m *Manager) subConnectorWhy(user, rel string, others []otherTile, prov agent.Provider, net string) string {
+	o := openOpts{userID: user, net: net, others: others}
 	if _, err := m.llmGate(&o, rel, prov, sdkacp.UseConnector, nil); err != nil {
 		return strings.TrimSuffix(err.Error(), ".")
 	}

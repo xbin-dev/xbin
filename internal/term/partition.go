@@ -30,6 +30,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -116,24 +117,52 @@ func (m *Manager) pickPartition(p auth.Principal, o *openOpts, rel string) (int,
 	if m.SessionPartition == nil {
 		return 0, nil
 	}
-	ans, err := m.SessionPartition(p, rel, o.target.Deployment)
+	if len(o.others) > 0 {
+		m.openingTiles(o, rel) // from before the first of them is asked: a stop of any waits for this open
+	}
+	sp, code, err := m.partitionOn(p, rel, o.target.Deployment, &o.api)
+	if err != nil {
+		m.partOpened(o)
+		return code, o.set(rel).about(rel, err)
+	}
+	o.part = sp
+	for i := range o.others { // each of the other tiles' own (several.go)
+		t := &o.others[i]
+		api := !t.target.NoAPI
+		if t.part, code, err = m.partitionOn(p, t.tile, t.target.Deployment, &api); err != nil {
+			m.partOpened(o)
+			return code, o.set(rel).about(t.tile, err)
+		}
+		if t.target.NoAPI = !api; t.part.apiOff {
+			o.target.note = strings.TrimPrefix(o.target.note+"; "+t.tile+": "+t.part.note, "; ")
+		}
+	}
+	if held, ok := m.opening(o); !ok {
+		m.partOpened(o)
+		return 409, o.set(rel).about(held, fmt.Errorf("%w: %s — open the session once it is done", ErrPartitionEnding, held))
+	}
+	return 0, nil
+}
+
+// partitionOn is what a session p opens keeps of its partition on tile rel, and
+// api switched off where it has no instance to reach (PD-10).
+func (m *Manager) partitionOn(p auth.Principal, rel, dep string, api *bool) (sessionPart, int, error) {
+	ans, err := m.SessionPartition(p, rel, dep)
 	switch {
 	case errors.Is(err, ErrPartitionSwitching):
-		return 409, err
+		return sessionPart{}, 409, err
 	case err != nil:
-		return 403, err
+		return sessionPart{}, 403, err
 	case !ans.Partitioned:
-		o.part = sessionPart{tile: ans.Tile} // today's session; its tile for a stop's match
-		m.opening(o)
-		return 0, nil
+		return sessionPart{tile: ans.Tile}, 0, nil // today's session; its tile for a stop's match
 	}
 	sp := sessionPart{on: true, tile: ans.Tile, part: ans.Part, key: ans.Key}
 	if sp.tile == "" {
 		sp.tile = rel
 	}
 	switch {
-	case ans.NoAPI != "" && o.api:
-		o.api, sp.apiOff = false, true
+	case ans.NoAPI != "" && *api:
+		*api, sp.apiOff = false, true
 		sp.note = "tile API off: " + ans.NoAPI
 	case ans.NoAPI != "":
 	case sp.key != "" && !m.Isolate:
@@ -145,11 +174,7 @@ func (m *Manager) pickPartition(p auth.Principal, o *openOpts, rel string) (int,
 	case sp.part != "":
 		sp.note = "partition: " + sp.part + ". The tile directory is shared code"
 	}
-	o.part = sp
-	if !m.opening(o) {
-		return 409, fmt.Errorf("%w: %s — open the session once it is done", ErrPartitionEnding, sp.tile)
-	}
-	return 0, nil
+	return sp, 0, nil
 }
 
 // resumeHere refuses resuming a past session into a new one that saves to
@@ -160,7 +185,7 @@ func (m *Manager) pickPartition(p auth.Principal, o *openOpts, rel string) (int,
 // that outlives the partition, nor the other way (PD-22).
 func (m *Manager) resumeHere(resume string, fromPart bool, o openOpts) (int, error) {
 	switch {
-	case resume == "" || fromPart == o.part.personal():
+	case resume == "" || o.continues(fromPart):
 		return 0, nil
 	case fromPart:
 		return 409, errors.New("that past session ran in your partition of the tile, and this session isn't in it (the tile no longer keeps each person's data apart) — start a new one")
@@ -218,14 +243,16 @@ func (m *Manager) layerDir(key string) string {
 // when s opened, or now (a tile an empty manifest partitioned since): the
 // admin gates (PD-09) fail closed on either.
 func (m *Manager) partitioned(s *Session) bool {
-	if s.part.on {
+	if slices.ContainsFunc(s.parts(), func(sp sessionPart) bool { return sp.on }) {
 		return true
 	}
 	if m.TilePartitioned == nil {
 		return false
 	}
-	_, on := m.TilePartitioned(m.tileOf(s))
-	return on
+	return slices.ContainsFunc(m.setOf(s).all(), func(t string) bool {
+		_, on := m.TilePartitioned(t)
+		return on
+	})
 }
 
 // adminPass reports whether admin p may act on s, another person's
@@ -245,9 +272,10 @@ func (m *Manager) adminPass(s *Session, p auth.Principal) bool {
 // its events either (SessionEvent.Private): what the session's routes
 // refuse an admin, the events stream must not hand them — its log is the
 // transcript, tool output and patches. One rule for both, so they cannot
-// drift apart again.
+// drift apart again. One on several tiles is its person's alone whatever
+// home it has (several.go).
 func (s *Session) theirsAlone() bool {
-	return s.realHome() || s.home.enc != nil || s.carriesSignin()
+	return s.several() || s.realHome() || s.home.enc != nil || s.carriesSignin()
 }
 
 // realHomeRefusal is the refusal of an admin on another person's session
@@ -314,6 +342,9 @@ func (m *Manager) MayRename(id string, p auth.Principal) bool {
 	m.mu.Lock()
 	s := m.sessions[id]
 	m.mu.Unlock()
+	if s != nil && s.several() {
+		return m.severalBar(s, p) == ""
+	}
 	return s == nil || s.homeKey == HomeKey(p) || m.adminPass(s, p)
 }
 
@@ -326,7 +357,7 @@ func (m *Manager) MayRename(id string, p auth.Principal) bool {
 func (m *Manager) PartitionModeChanged(tile string, partitioned bool) int {
 	n := 0
 	for _, s := range m.sorted() {
-		if s.onTile(tile) && s.part.on != partitioned {
+		if s.onTile(tile) && s.partOn(tile).on != partitioned {
 			s.kill()
 			n++
 		}
@@ -350,9 +381,9 @@ func (m *Manager) StopTileSessions(tile string) error {
 // onTile reports whether s is a session on tile: opened on it or on a
 // sub-path of it (its owning tile, recorded at open: the gate's, and the
 // partition hook's), or — a session opened without either — in its
-// directory.
+// directory. A session on several tiles is on each of them (several.go).
 func (s *Session) onTile(tile string) bool {
-	return s.Cwd == tile || s.tile == tile || s.part.tile == tile
+	return s.Cwd == tile || s.tile == tile || s.part.tile == tile || s.other(tile) != nil
 }
 
 // stopWhere ends every session on matches and waits for their teardown,
@@ -393,7 +424,7 @@ func (m *Manager) stopWhere(opening func(sessionPart) bool, on func(*Session) bo
 // session of it opens in between.
 func (m *Manager) StopPartitionSessions(tile, pkey string) error {
 	match := func(sp sessionPart) bool { return pkey != "" && sp.key == pkey && (tile == "" || sp.tile == tile) }
-	return m.stopWhere(match, func(s *Session) bool { return match(s.part) }, pkey)
+	return m.stopWhere(match, func(s *Session) bool { return slices.ContainsFunc(s.parts(), match) }, pkey)
 }
 
 // WipePartitionKey deletes partition id pkey's person layer and partition
@@ -412,6 +443,10 @@ func (m *Manager) WipePartitionKey(tile, pkey string, dry bool) (PartitionTileWi
 		tk := util.TileKey(tile)
 		layers = []string{filepath.Join(m.Root, ".xbin", partLayerDir, tk, pkey)}
 		hists = []string{filepath.Join(m.Root, "data", "agent-history", partHistoryDir, pkey, tk)}
+		n, err := m.wipeSeveral(pkey, tile, dry) // the sessions it was one of several tiles of (severalhist.go)
+		if out.Histories += n; err != nil {
+			return out, err
+		}
 	} else {
 		tiles, _ := os.ReadDir(filepath.Join(m.Root, ".xbin", partLayerDir)) // walk-ok: .xbin is xbind's own
 		for _, e := range tiles {
@@ -499,6 +534,14 @@ func (m *Manager) WipePartitionTile(tile string, dry bool) (PartitionTileWipe, e
 		return out, err
 	}
 	for _, e := range people {
+		n, err := m.wipeSeveral(e.Name(), tile, dry) // (severalhist.go)
+		if err != nil {
+			return out, err
+		}
+		if n > 0 {
+			out.Histories += n
+			keys[e.Name()] = true
+		}
 		dir := filepath.Join(parts, e.Name(), tk)
 		if !dry {
 			m.traceRemoveDir(dir) // (llmtrace.go, D354)
