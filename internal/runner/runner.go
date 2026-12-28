@@ -76,6 +76,7 @@ type instance struct {
 	artifact string // its built artifact
 	leaf     string // its cgroup leaf
 	envHash  string // its env layer's hash
+	member   bool   // it waited for the tiles that changed with it (together.go)
 	// retired is set once xbind stops the generation (stopGen): a swap
 	// replaced it, or a stop, a reap or a shutdown ended it. Never set by
 	// the process's own exit (a crash). The proxy resends a request whose
@@ -389,7 +390,7 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 		return r.notInstalled(s, c.Path, dep) // removed or stopped while it built
 	}
 	if old != nil {
-		go r.stopGen(old, drainDeadline)
+		go r.stopReplaced(old, inst) // together.go
 	}
 
 	go r.watchOwn(c, s, code, inst, g.release) // states.go

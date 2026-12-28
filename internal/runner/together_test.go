@@ -20,6 +20,8 @@ import (
 	"github.com/xbin-dev/xbin/internal/registry"
 )
 
+func init() { linger = 0 } // no process here has a request on its way
+
 // togRig is a seam runner over apps/a, apps/b, … whose builds and health
 // checks park where the test says.
 type togRig struct {

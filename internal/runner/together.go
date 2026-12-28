@@ -368,6 +368,7 @@ func (r *Runner) awaitTogether(s *state, inst *instance) error {
 	if m == nil {
 		return nil
 	}
+	inst.member = true
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.tog.inst = inst
@@ -431,6 +432,21 @@ func (r *Runner) notTogether(s *state, inst *instance, release func(), why error
 	return why
 }
 
+// linger is how long a version that was replaced together with others' still
+// takes connections. Several tiles that call each other switch at once under
+// whatever people do, and a request routed a moment before may not have
+// reached its version yet: a stop closes the socket under it, and one with a
+// body can't be sent again.
+var linger = 250 * time.Millisecond
+
+// stopReplaced ends old, which by has replaced.
+func (r *Runner) stopReplaced(old, by *instance) {
+	if by.member {
+		time.Sleep(linger)
+	}
+	r.stopGen(old, drainDeadline)
+}
+
 // takeLocked takes s's build for whoever holds s.mu, and answers what runs
 // it, in a goroutine of its own. That returns when the build ended — or when
 // its new version waits for other tiles, so that a request that took a build
@@ -475,6 +491,18 @@ func (r *Runner) takenBuild(c *registry.Component, s *state, epoch int, up <-cha
 	case <-up:
 		return nil
 	}
+}
+
+// WaitsTogether says whether tile's primary has a new version that is up and
+// waits for the tiles that changed with it.
+func (r *Runner) WaitsTogether(tile string) bool {
+	s := r.existingState(tile)
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.tog.inst != nil
 }
 
 // Change is what several tiles' saves ask of one of them (Together).
