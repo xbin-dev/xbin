@@ -47,6 +47,21 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   generation, and any other GET is told to end after 5 s, by its request's
   context. Nothing to do: a tile gets it with its next build
   ([sdk.md](sdk.md)).
+- **A pinned tile can gain a resource.** With live reload paused, or a version
+  promoted, a new version that declares one more database (or `filesystem`,
+  `blob`, `kv`, `cron`, `bus` resource) and uses it as it starts failed each
+  time with `KeyError: XBIN_RES_…`, until live reload was resumed: xbind read
+  what the tile declares from the version that was running. The new version now
+  gets what its own `scope.json` declares, made before it starts: with Reload
+  now, `bx deploy`, a promote, a roll back and an imported tile's update, on
+  `main` and on any other deployment. If it fails to start, the running version
+  goes on untouched. If a resource can't be made, because the vault is sealed
+  for example, the deploy fails with that reason. Mended with it: a save that
+  dropped a resource from `uses` took it from the paused version at its next
+  restart; rolling back to a version with a resource that was removed since
+  failed; and a cron or bus resource that only `dev` declares could not be
+  registered on. Nothing to do
+  ([tile-deployments.md](tile-deployments.md#what-a-pinned-deployment-runs)).
 - **A page left open stops when its person loses the tile.** A tile's page
   renewed its own token as long as the sign-in lived, also after every right on
   the tile was taken away. Each renewal now asks the person's level at that

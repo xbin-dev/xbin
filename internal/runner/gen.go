@@ -39,18 +39,24 @@ func (r *Runner) ensurePrimary(ctx context.Context, c *registry.Component, dep s
 	// spawns — enforced here so no path (proxy, watcher rebuild, grant change)
 	// can start it. The proxy still 409s earlier for a nicer message.
 	if r.ShouldRun != nil && !r.ShouldRun(c.Path) {
-		why := "is not enabled"
-		if r.HoldReason != nil {
-			if w := r.HoldReason(c.Path); w != "" {
-				why = w
-			}
-		}
-		return nil, fmt.Errorf("component %s %s", c.Path, why)
+		return nil, r.notRunning(c.Path, dep)
 	}
 	if r.noGlobal(c.Path, dep) { // only people's partitions run (partitions.go)
 		return nil, globalRefusal(c.Path)
 	}
 	return r.ensureState(ctx, c, r.stateOf(c.Path, dep))
+}
+
+// notRunning is why shouldRun refuses deployment dep of tile: HoldReason's
+// words, which are the primary's.
+func (r *Runner) notRunning(tile, dep string) error {
+	why := "is not enabled"
+	if r.HoldReason != nil && dep == r.primary(tile) {
+		if w := r.HoldReason(tile); w != "" {
+			why = w
+		}
+	}
+	return fmt.Errorf("component %s %s", tile, why)
 }
 
 // Gen is one backend generation a request is sent to: its socket, and

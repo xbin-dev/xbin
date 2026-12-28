@@ -224,7 +224,7 @@ func (b *Broker) depEdge(tile, dep, res string) error {
 	if b.isPrimary(tile, dep) {
 		return nil
 	}
-	if c, ok := b.Reg.Component(tile); ok && b.sameScope(c, res) {
+	if rt, ok := b.resScope(res); ok && b.ownScope(tile, "", rt.Scope) { // whichever deployment's code declares it
 		return nil
 	}
 	return b.resolveTarget(tile, dep, res).Deny
@@ -243,7 +243,11 @@ func (b *Broker) depResAllowed(tile, dep string, rt resTarget, want string) erro
 // busOwnerMayRead is a delivery's re-check (09-fabric §5.3, §7): the
 // subscriber's owner deployment ("" is main) can still read the bus.
 func (b *Broker) busOwnerMayRead(tile, owner, res string) error {
-	if err := b.allowRes(auth.Principal{Component: tile, Deployment: owner}, res, "reader"); err != nil {
+	err := b.allowRes(auth.Principal{Component: tile, Deployment: owner}, res, "reader")
+	if rt, r, ok := b.regRes(auth.Principal{}, tile, owner, res); err != nil && ok && r != nil && r.Type == "bus" {
+		err = b.regAllowed(auth.Principal{}, tile, owner, rt, "reader", err) // a bus only owner's code declares
+	}
+	if err != nil {
 		return err
 	}
 	return b.depEdge(tile, owner, res)
@@ -485,7 +489,7 @@ func (b *Broker) cronList(r *http.Request, dep string, jobs []cronJob) map[strin
 // cron.json, active for it unless its deliveries are off.
 func (b *Broker) putDepCron(w http.ResponseWriter, r *http.Request, dep string, j cronJob, rt resTarget) {
 	tile := j.Component
-	if err := b.depResAllowed(tile, dep, rt, "writer"); err != nil {
+	if err := b.regAllowed(auth.PrincipalOf(r), tile, dep, rt, "writer", b.depResAllowed(tile, dep, rt, "writer")); err != nil {
 		server.WriteError(w, http.StatusForbidden, err.Error(), "/docs/auth.md")
 		return
 	}
@@ -627,7 +631,7 @@ func (b *Broker) busList(r *http.Request, dep string, rows []busSubView) map[str
 // deployment) (NP-09-16), active for it unless its deliveries are off.
 func (b *Broker) putDepSub(w http.ResponseWriter, r *http.Request, dep string, s busSub, rt resTarget) {
 	tile := s.Component
-	if err := b.depResAllowed(tile, dep, rt, "reader"); err != nil {
+	if err := b.regAllowed(auth.PrincipalOf(r), tile, dep, rt, "reader", b.depResAllowed(tile, dep, rt, "reader")); err != nil {
 		server.WriteError(w, http.StatusForbidden, err.Error(), "/docs/auth.md")
 		return
 	}

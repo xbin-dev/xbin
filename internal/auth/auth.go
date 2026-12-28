@@ -110,6 +110,11 @@ type Principal struct {
 	// credentials (addressedPartition). "" for everyone else.
 	Partition util.Partition
 	TermRef   string // a terminal token's principal: which token (termref.go)
+	// CodeRoot is the tree of the checkpoint the calling backend generation
+	// runs (InstanceRuns); "" for one that runs the work tree and for every
+	// other caller. What it may use of its own scope is what that code
+	// declares, also before the registry describes the tile by it.
+	CodeRoot string
 }
 
 // ReadOnly reports an impersonation principal: an admin looking through a

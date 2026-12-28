@@ -405,7 +405,7 @@ func (b *Broker) apiCronPut(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, code, err.Error(), "/docs/resources.md")
 		return
 	}
-	rt, res, ok := b.parseRes(j.Resource)
+	rt, res, ok := b.regRes(p, j.Component, dep, j.Resource)
 	if !ok || res == nil || res.Type != "cron" {
 		server.WriteError(w, http.StatusNotFound, "no such cron resource (declare one in scope.json)", "/docs/resources.md")
 		return
@@ -421,7 +421,7 @@ func (b *Broker) apiCronPut(w http.ResponseWriter, r *http.Request) {
 	// Unclamped: a job only schedules its own handler, so main while it isn't
 	// the primary stores a foreign one under read (NP-09-18); block is
 	// depEdge's.
-	if err := b.allowResUnclamped(p, rt.String(), "writer"); err != nil {
+	if err := b.regAllowed(p, j.Component, dep, rt, "writer", b.allowResUnclamped(p, rt.String(), "writer")); err != nil {
 		server.WriteError(w, http.StatusForbidden, err.Error(), "/docs/auth.md")
 		return
 	}

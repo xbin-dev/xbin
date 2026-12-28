@@ -93,6 +93,11 @@ type DeploymentHooks struct {
 	// of c, with its resource remap. nil: EnvForComponent's env and no remap
 	// (every path bound at itself, which only main may use).
 	EnvFor func(c *registry.Component, dep string) (env []string, remap map[string]ResBind)
+	// Prepare makes ready what view v, a checkpoint a deploy is about to start
+	// as deployment dep, declares and uses of its own scope (its volumes made
+	// and mounted), before the generation that runs now is touched. Its error
+	// is why v can't start. nil: nothing is made ahead.
+	Prepare func(v *registry.Component, dep string) error
 	// LimitsFor answers deployment dep's cgroup caps: the tile's unless a
 	// tile manager set lower ones, never above the tile's ceilings (D127n).
 	// nil: the caps installed on Cgroup, today's.
@@ -178,6 +183,14 @@ func (r *Runner) heldWithoutIsolation(tile, dep string) error {
 	}
 	if code, err := r.recordCode(tile, dep); err == nil && !code.WorkTree {
 		return needsIsolation(tile)
+	}
+	return nil
+}
+
+// prepare is the Prepare hook: nil without one.
+func (r *Runner) prepare(v *registry.Component, dep string) error {
+	if f := r.Prepare; f != nil {
+		return f(v, dep)
 	}
 	return nil
 }

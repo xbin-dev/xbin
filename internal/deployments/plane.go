@@ -168,6 +168,7 @@ type Plane struct {
 	// attaching is the attach of a repository of each tile that had no
 	// record when it was asked for (import_attach.go).
 	attaching attaches
+	next      nextScopes // tiles starting their first version that has a scope.json (nextscope.go)
 }
 
 // Boot runs once, from boot's registry step, after the registry hooks are

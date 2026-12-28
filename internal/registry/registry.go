@@ -379,6 +379,11 @@ type Component struct {
 	// tile's and nothing reads it as such — no manifest, no repository, no
 	// deps/ links. Both false for every other tile.
 	Imported, Unfilled bool
+	// CodeUses are the resources a pinned primary's own code says it uses.
+	// Manifest.Uses is the work tree's, which may have dropped one since: the
+	// code that runs keeps what it uses of its own scope (the broker's
+	// grantedRole). nil for every other tile.
+	CodeUses []Use
 
 	// Sealed marks a sealed component (sealed.go): its code is the running
 	// xbind's own, Dir a read-only tree xbind materialized from its embedded
@@ -478,6 +483,12 @@ type Registry struct {
 	// the deployment-level fields follow the primary's code (D119e). An O(1)
 	// lookup that answers false for every other path; nil means today's scan.
 	PinnedPrimary func(rel string) (*PinnedCode, bool)
+	// NextScopes, set by the deployments plane at boot, names the tiles
+	// about to start their first version that has a scope.json: their
+	// directories are scopes from now on, with nothing in them, so that what
+	// the version declares can be made before it starts (deployview.go). nil:
+	// none.
+	NextScopes func() []string
 	// PartitionModes, set by the broker at boot, settles a tile's partition
 	// mode on every rescan (partition.go); nil: nothing is recorded.
 	PartitionModes func(PartitionAsk) PartitionMode
@@ -634,6 +645,7 @@ func (r *Registry) Rescan() error {
 
 	r.settlePartitions(comps, scopes, sealedView(ws, sealed, nil)) // before the lock: the mode store may read the registry
 
+	r.addNextScopes(scopes, comps)
 	held := r.keys.resolve(r.Root, scopes, sealedScopes(comps), &r.names, known) // one holder per data key (D118)
 	walked := make(map[string]bool, len(paths))
 	for _, p := range paths {

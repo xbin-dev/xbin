@@ -652,8 +652,14 @@ func (b *Broker) grantedRole(from, target string) (string, bool) {
 			continue
 		}
 		if b.sameScope(caller, target) {
+			if len(caller.CodeUses) > 0 { // pinned: a save may have dropped or lowered what the running code uses
+				return usedRole(target, []registry.Use{u}, caller.CodeUses)
+			}
 			return u.Role, true
 		}
+	}
+	if role, ok := usedRole(target, caller.CodeUses); ok && b.sameScope(caller, target) {
+		return role, true
 	}
 	return "", false
 }
