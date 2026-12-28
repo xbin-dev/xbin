@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"regexp"
 	"slices"
 	"strconv"
@@ -375,6 +376,34 @@ func notifyExportRun(s *taRun) {
 	}
 }
 
+// notifyLater makes what an instance told one person older, in its own
+// database: python3, as no SQLite driver is in this module.
+const notifyLater = `import glob, sqlite3, sys
+ws, user, ms = sys.argv[1], sys.argv[2], int(sys.argv[3])
+n = 0
+for p in glob.glob(ws + "/.xbin/resenc/*/*/*", include_hidden=True) + glob.glob(ws + "/data/resources/*/*"):
+    if p.endswith(("-wal", "-shm")):
+        continue
+    try:
+        db = sqlite3.connect("file:" + p + "?mode=rw", uri=True, timeout=10)
+        n += db.execute("UPDATE notify_log SET at_ms = at_ms - ? WHERE user = ?", (ms, user)).rowcount
+        db.commit()
+        db.close()
+    except sqlite3.Error:
+        pass
+print(n)
+`
+
+// later is time passing before the next run: it reads "24 h ago" of what was
+// told, as it would, and not "in the last hour".
+func (n *notifyRun) later(d time.Duration) {
+	b, err := exec.Command("python3", "-c", notifyLater, n.rig.d.WS, n.sc.id, fmt.Sprint(d.Milliseconds())).CombinedOutput()
+	if said := strings.TrimSpace(string(b)); err != nil || said == "0" {
+		n.fail("moving what was told back in time: %v %s", err, said)
+		n.t.FailNow()
+	}
+}
+
 func notifyDigestRun(s *taRun) {
 	n := newNotifyRun(s)
 	defer n.end()
@@ -383,6 +412,7 @@ func notifyDigestRun(s *taRun) {
 	n.fire(id)
 	rows := n.inbox("the first day")
 	n.must(len(rows) == 1 && rows[0].Level == "quiet", fmt.Sprintf("told once, quietly (%d rows)", len(rows)))
+	n.later(24 * time.Hour)
 	n.page("book", "Visitors' book\n28 December\nThe new terrace is cold. Coffee was perfect.\nTwo of us waited for a table, nobody came.\n")
 	n.fire(id)
 	rows = n.inbox("the second day")

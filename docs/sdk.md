@@ -1014,9 +1014,14 @@ func (a *app) waiting(ctx context.Context) ([]xbin.Waiting, error) {
 	}
 	return out, nil
 }
+
+// daily is a cron job's: it changes the data, and notifies of nothing above.
+func (a *app) daily(w http.ResponseWriter, r *http.Request) { a.lapse(time.Now()) }
 ```
 
-Your handlers only change the data. `Serve` asks the function when the tile
+Your handlers and your daily check only change the data, and the function only
+reads it. Send no notification of your own for what is on the list: it would be a
+second one, which nothing ends. `Serve` asks the function when the tile
 starts, after every request that isn't a GET (a person's change, a webhook, a
 cron job, a button of the notification), and every minute, for what time alone
 changes; what it returns is sent where it differs from the last.
@@ -1067,7 +1072,8 @@ Nothing else takes it from in front of the person: not their opening it, not
 their looking at your tile, not time. The key is the thing's id, and one send is
 enough: the same key again shows it again.
 
-**Nothing waits: two words more.**
+**Nothing waits: two words more.** As all of these, they go on when the request
+whose `ctx` they got is over.
 
 ```go
 // something of theirs finished in the background: pick it up when you like.

@@ -214,7 +214,8 @@ func TestNotifyWaitingUnderItsLock(t *testing.T) {
 	idle(t, "locked", "sent once the lock was free") // (nothing of this test's goes on into another's)
 }
 
-// A handler whose page is closed still says what waits, and what is done.
+// A handler whose page is closed still says what waits, and what is done; and
+// so does what it left to a goroutine, which outlives its request.
 func TestNotifyWaitingOutlivesItsCaller(t *testing.T) {
 	arrived, answer := waitingGateway(t)
 	gone, cancel := context.WithCancel(context.Background())
@@ -223,6 +224,7 @@ func TestNotifyWaitingOutlivesItsCaller(t *testing.T) {
 	for _, say := range []func() error{
 		func() error { return NotifyWaiting(gone, "gone", these()) },
 		func() error { return NotifyDone(gone, "k") },
+		func() error { return NotifyFinished(gone, "ann", "The export is ready", "", "") },
 	} {
 		go func() { done <- say() }()
 		<-arrived

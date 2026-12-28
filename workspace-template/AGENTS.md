@@ -843,7 +843,9 @@ the browser tab's title; `info`/`ok` show on the sidebar entry only.
     Title, Body, Link}` each ("Approve or reject: Trip to Oslo"). That is all: xbin
     asks it after every request that isn't a GET and every minute, tells what is new
     once, keeps it on its person's web and phone, and ends what isn't on the list any
-    more. `Key` is the thing's id, no date in it.
+    more. **Send no notification of your own for what is on the list**: your handlers
+    and your daily check only change the data, and the function only reads it. `Key`
+    is the thing's id, no date in it.
   - `xbin.NotifyFinished(ctx, user, title, body, link)`: something of theirs
     finished in the background ("Your export is ready"). No sound, ends when they
     open it.

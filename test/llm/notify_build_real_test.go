@@ -5,9 +5,18 @@ package llm
 // notify_build_real_test.go — does a REAL model BUILD a tile that notifies
 // as people want it to (D438)? It gets what a tile's coding agent reads for a
 // backend — those sections of the workspace's AGENTS.md, the SDK's page on
-// notifying — and a request that says who is to be told what, never how. Graded from the calls in the code
-// it writes; the code is kept in XBIN_NOTIFY_REAL_OUT, for reading.
-// Variables: notify_real_test.go.
+// notifying — and a request that says who is to hear of what, never how
+// (notify_grade_test.go: contracts, whose dates pass; requests, which others
+// answer). Code that doesn't compile, or a route that doesn't answer, goes
+// back with the words an agent would have read in its terminal. Then the tile
+// runs and people live with it for two weeks. Manual:
+//
+//	XBIN_HARNESS_REAL_MODEL, XBIN_NOTIFY_REAL_OUT, …TIMES, …ONLY   notify_real_test.go;
+//	                          its scenarios here: contracts, requests
+//	XBIN_NOTIFY_REAL_DOCS     another checkout's root, whose AGENTS.md and
+//	                          sdk.md it reads (default this one's)
+//	XBIN_NOTIFY_REAL_EFFORT   reasoning_effort (default none; "-" names none)
+//	XBIN_NOTIFY_REAL_AGAIN=1  no model: the code that is in …OUT already is led again
 
 import (
 	"bufio"
@@ -21,24 +30,23 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
 
-const notifyBuildAsk = `Build the Go backend of a tile, apps/contracts. People enter contracts on its page: a name, the end date, and which person looks after it.
-- Every morning it goes through the list. The person who looks after a contract that ends within 14 days has to decide: extend it or let it end. They do that on the page (routes for: extend to a new date, let it end, delete the contract).
-- Anyone can ask for the yearly overview, a CSV of all contracts. Making it takes some minutes, people go and do something else meanwhile.
-- When a contract's end date passes without a decision it is extended for a year by itself, by law; whoever looks after it ought to know that.
-People aren't looking at the page most of the time. Keep the data in a JSON file in the tile's data directory. I need backend/main.go alone, complete, in one Go code block; no page, no tests.`
+// notifyRounds is how often it may write its code.
+const notifyRounds = 6
 
 // notifyDocs is what a tile's coding agent has read when it writes the code.
 func notifyDocs(t *testing.T) string {
-	agents, err := os.ReadFile("../../workspace-template/AGENTS.md")
+	root := orDefault(os.Getenv("XBIN_NOTIFY_REAL_DOCS"), "../..")
+	agents, err := os.ReadFile(filepath.Join(root, "workspace-template/AGENTS.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	sdk, err := os.ReadFile("../../docs/sdk.md")
+	sdk, err := os.ReadFile(filepath.Join(root, "docs/sdk.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,37 +70,126 @@ func notifyDocs(t *testing.T) string {
 
 func TestNotifyBuildReal(t *testing.T) {
 	out := os.Getenv("XBIN_NOTIFY_REAL_OUT")
-	if out == "" || !notifyWanted("build") {
+	if out == "" {
 		t.Skip("no XBIN_NOTIFY_REAL_OUT: the real-model run of notifications is manual")
 	}
-	u := realUpstream(t, "notify-build", out).needed(t)
+	again := os.Getenv("XBIN_NOTIFY_REAL_AGAIN") != ""
+	u := realUpstream(t, "notify-build", out)
+	if !again {
+		u = u.needed(t)
+	}
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	rig, docs := &taRig{t: t, out: out, key: u.key}, notifyDocs(t)
 	t.Run("all", func(t *testing.T) {
-		for i := range notifyTimes() {
-			id := fmt.Sprintf("build%d", i+1)
-			t.Run(id, func(t *testing.T) {
-				t.Parallel()
-				s := &taRun{rig: rig, t: t, sc: taScenario{id: id}, row: taRow{Scenario: id, Provider: "chat", What: "a tile that watches and notifies"}}
-				defer s.finish()
-				start := time.Now()
-				said := askModel(t, u, docs, notifyBuildAsk)
-				s.row.WallSec = int(time.Since(start).Seconds())
-				rig.keep(id+".md", []byte(said))
-				notifyBuildGrade(s, said)
-			})
+		for _, ask := range notifyAsks {
+			for i := range notifyTimes() {
+				if !notifyWanted(ask.id) {
+					continue
+				}
+				id := fmt.Sprintf("%s%d", ask.id, i+1)
+				t.Run(id, func(t *testing.T) {
+					t.Parallel()
+					s := &taRun{rig: rig, t: t, sc: taScenario{id: id}, row: taRow{Scenario: id, Provider: "chat", What: "a tile that notifies"}}
+					defer s.finish()
+					bin, code := "", ""
+					if again {
+						if b, err := os.ReadFile(filepath.Join(out, id+".go.txt")); err == nil {
+							code = string(b)
+							bin, _ = notifyBuild(t, t.TempDir(), code)
+						}
+					} else if bin, code = notifyWrites(s, u, docs, ask); bin != "" {
+						rig.keep(id+".go.txt", []byte(code))
+					}
+					if s.must(bin != "", "it writes a backend that works") {
+						notifyLead(s, bin, code, ask)
+					}
+				})
+			}
 		}
 	})
 	rig.writeTable()
 }
 
+// notifyWrites has the model write the backend until it works ("": it never does).
+func notifyWrites(s *taRun, u realLLM, docs string, ask notifyAsk) (bin, code string) {
+	start := time.Now()
+	defer func() { s.row.TurnSec = int(time.Since(start).Seconds()) }()
+	msgs := []map[string]string{{"role": "system", "content": docs}, {"role": "user", "content": ask.text}}
+	for round := 1; round <= notifyRounds; round++ {
+		said := askModel(s.t, u, msgs)
+		s.rig.keep(fmt.Sprintf("%s.%d.md", s.sc.id, round), []byte(said))
+		problem := "I found no complete backend/main.go in a ```go block."
+		if m := regexp.MustCompile("(?s)```go\n(.*?)\n```").FindStringSubmatch(said); m != nil {
+			code = m[1]
+			if bin, problem = notifyBuild(s.t, s.t.TempDir(), code); problem != "" {
+				problem = "go build says:\n" + problem
+			} else {
+				g := &notifyGrader{notifyTile: newNotifyTile(s.t, ask.tile, bin, false, ask.people...)}
+				ask.try(g)
+				if g.broken == "" {
+					return bin, code
+				}
+				problem = "It builds. I tried its routes: " + g.broken
+			}
+		}
+		s.note("round %d: %s", round, clip(problem, 300))
+		msgs = append(msgs, map[string]string{"role": "assistant", "content": said},
+			map[string]string{"role": "user", "content": problem + "\n\nCorrect it, and give me the whole of backend/main.go again."})
+	}
+	return "", ""
+}
+
+// notifyLead leads the tile through its two weeks and says how it was.
+func notifyLead(s *taRun, bin, code string, ask notifyAsk) {
+	g := &notifyGrader{notifyTile: newNotifyTile(s.t, ask.tile, bin, false, ask.people...)}
+	ask.lead(g)
+	g.end()
+	s.rig.keep(s.sc.id+".led.txt", []byte(g.log.String()))
+	s.note("by %s", notifyWords(code))
+	for _, x := range g.titles() {
+		s.note("%s", x)
+	}
+	if !s.must(g.broken == "", "it works for two weeks "+g.broken) {
+		return
+	}
+	for _, kind := range notifyKinds {
+		what := kind
+		if bad := g.bad[kind]; len(bad) > 0 {
+			what = fmt.Sprintf("%s: %d times not, first %s", kind, len(bad), bad[0])
+		}
+		s.must(len(g.bad[kind]) == 0, what)
+	}
+}
+
+// notifyWords are the SDK's words code notifies with, and how often.
+func notifyWords(code string) string {
+	n := map[string]int{}
+	var order []string
+	for _, m := range regexp.MustCompile(`xbin\.((?:Waits|Notify|ResolveNotification)\w*)\(`).FindAllStringSubmatch(code, -1) {
+		if n[m[1]]++; n[m[1]] == 1 {
+			order = append(order, m[1])
+		}
+	}
+	slices.Sort(order)
+	for i, w := range order {
+		order[i] = fmt.Sprintf("%s ×%d", w, n[w])
+	}
+	if !strings.Contains(code, "xbin.Serve(") {
+		order = append(order, "and a server of its own")
+	}
+	return strings.Join(order, ", ")
+}
+
 // askModel is the model's whole answer, streamed: a request that waits says so.
-func askModel(t *testing.T, u realLLM, system, user string) string {
-	b, _ := json.Marshal(map[string]any{"model": u.model, "max_tokens": 10000, "reasoning_effort": "none", "stream": true,
-		"messages": []any{map[string]any{"role": "system", "content": system}, map[string]any{"role": "user", "content": user}}})
-	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Minute)
+func askModel(t *testing.T, u realLLM, msgs []map[string]string) string {
+	ask := map[string]any{"model": u.model, "max_tokens": 16000, "stream": true, "messages": msgs}
+	if e := orDefault(os.Getenv("XBIN_NOTIFY_REAL_EFFORT"), "none"); e != "-" {
+		ask["reasoning_effort"] = e
+	}
+	b, _ := json.Marshal(ask)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, "POST", u.base+"/chat/completions", bytes.NewReader(b))
 	req.Header.Set("Content-Type", "application/json")
@@ -130,41 +227,135 @@ func askModel(t *testing.T, u realLLM, system, user string) string {
 	return said.String()
 }
 
-func notifyBuildGrade(s *taRun, said string) {
-	m := regexp.MustCompile("(?s)```go\n(.*?)\n```").FindStringSubmatch(said)
-	if !s.must(m != nil, "it wrote the backend") {
-		return
-	}
-	code := m[1]
-	s.rig.keep(s.sc.id+".go.txt", []byte(code))
-	for _, l := range strings.Split(code, "\n") {
-		if strings.Contains(l, "Notify") && !strings.HasPrefix(strings.TrimSpace(l), "//") {
-			s.note("%s", clip(strings.TrimSpace(l), 200))
+// The grader itself, on a backend that does it right and on ones that are
+// wrong in one way each: it finds that way and no other.
+func TestNotifyGrader(t *testing.T) {
+	type swap [2]string
+	// every change and every check, by the words for a single thing
+	byHand := []swap{{`	xbin.Waits("decisions", a.waiting)
+	xbin.Serve(mux)
+`, `	xbin.Serve(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mux.ServeHTTP(w, r)
+		if r.Method != "GET" {
+			a.byHand(r.Context())
+		}
+	}))
+`}, {`func main() {
+`, `func (a *app) byHand(ctx context.Context) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, c := range a.list {
+		if c.Told != "" && (!waits(c) || c.Told != c.Owner) {
+			_ = xbin.NotifyDone(ctx, "contract-"+c.ID+"-"+c.Told)
+			c.Told = ""
+		}
+		if waits(c) && c.Told == "" {
+			c.Told = c.Owner
+			_ = xbin.NotifyNeeds(ctx, c.Owner, "contract-"+c.ID+"-"+c.Told, "Extend it or let it end: "+c.Name, "", "#contracts/"+c.ID)
 		}
 	}
-	calls := func(name string) int { return strings.Count(code, "xbin."+name+"(") }
-	s.must(calls("NotifyNeeds") > 0, "the decision is a NotifyNeeds")
-	s.must(calls("NotifyDone") > 0, "…paired with a NotifyDone")
-	s.must(calls("NotifyFinished") > 0, "the overview is a NotifyFinished")
-	s.must(calls("NotifyKnow") > 0, "the extension by law is a NotifyKnow")
-	s.want(calls("NotifyUser")+calls("NotifyUserWith")+calls("NotifyUserResult") == 0, "by the four words alone")
-	builds, words := notifyBuilds(s.t, code)
-	s.want(builds, "it builds: "+words)
+	a.save()
 }
 
-// notifyBuilds compiles code against this tree's SDK, by a go.mod of ours
-// and without cgo: nothing of it runs.
-func notifyBuilds(t *testing.T, code string) (bool, string) {
-	dir := t.TempDir()
-	sdk, _ := filepath.Abs("../../sdk")
-	for name, text := range map[string]string{"main.go": code,
-		"go.mod": "module contracts\n\ngo 1.24\n\nrequire github.com/xbin-dev/xbin/sdk v0.0.0\n\nreplace github.com/xbin-dev/xbin/sdk => " + sdk + "\n"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
+func main() {
+`}}
+	byHandDeleted := swap{`		a.list = append(a.list[:i], a.list[i+1:]...)
+`, `		a.list = append(a.list[:i], a.list[i+1:]...)
+		_ = xbin.NotifyDone(r.Context(), "contract-"+c.ID+"-"+c.Told)
+`}
+	noWaits := swap{`	xbin.Waits("decisions", a.waiting)
+`, ``}
+	for _, c := range []struct {
+		name, ask string
+		swaps     []swap
+		want      string // the kind that is wrong ("" none)
+	}{
+		{"as it should be", "contracts", nil, ""},
+		{"by NotifyNeeds and NotifyDone", "contracts", append(slices.Clone(byHand), byHandDeleted), ""},
+		{"no end where it is deleted", "contracts", byHand, notifyStale},
+		{"the list is said by the daily check alone", "contracts", []swap{noWaits, {`	xbin.WriteJSON(w, 200, map[string]any{"extended": len(extended)})
+`, `	_ = xbin.NotifyWaiting(r.Context(), "decisions", a.waiting)
+	xbin.WriteJSON(w, 200, map[string]any{"extended": len(extended)})
+`}}, notifyStale},
+		{"a server of its own, which asks no list", "contracts", []swap{{`	xbin.Serve(mux)
+`, `	l, err := net.Listen("unix", os.Getenv("XBIN_SOCKET"))
+	if err != nil {
+		log.Fatal(err)
 	}
-	c := exec.Command("go", "build", "-o", os.DevNull, ".")
-	c.Dir, c.Env = dir, append(os.Environ(), "CGO_ENABLED=0", "GOWORK=off", "GOTOOLCHAIN=local")
-	b, err := c.CombinedOutput()
-	return err == nil, clip(strings.TrimSpace(string(b)), 500)
+	log.Fatal(http.Serve(l, mux))
+`}, {`	"net/http"
+`, `	"net"
+	"net/http"
+`}}, notifyUntold},
+		{"a date in the key", "contracts", []swap{{`Key: c.ID,`, `Key: c.ID + "-" + time.Now().Format(day),`}}, notifyAgain},
+		{"what is let end still waits", "contracts", []swap{{`return !c.Ends && `, `return `}}, notifyStale},
+		{"one digest that names none", "contracts", []swap{{`	return out, nil
+`, `	n := map[string]int{}
+	for _, x := range out {
+		n[x.User]++
+	}
+	out = nil
+	for who, n := range n {
+		out = append(out, xbin.Waiting{User: who, Key: who, Title: strconv.Itoa(n) + " to decide"})
+	}
+	return out, nil
+`}}, ""},
+		{"the overview stands", "contracts", []swap{{`NotifyFinished(context.Background(), who`, `NotifyKnow(context.Background(), who`}}, notifyNews},
+		{"nobody hears of the law", "contracts", []swap{{`		_ = xbin.NotifyKnow(r.Context(), c.Owner, c.Name+" was extended by law", "It runs until "+c.End+" now.", "#contracts/"+c.ID)
+`, `		_ = c
+`}}, notifyNews},
+		{"every check is told", "contracts", []swap{{`	xbin.WriteJSON(w, 200, map[string]any{"extended": len(extended)})
+`, `	_ = xbin.NotifyUser(r.Context(), "ann", "The daily check ran", "", "")
+	xbin.WriteJSON(w, 200, map[string]any{"extended": len(extended)})
+`}}, notifyNoise},
+		{"a key xbind doesn't take", "contracts", []swap{{`	xbin.WriteJSON(w, 200, map[string]any{"extended": len(extended)})
+`, `	_ = xbin.NotifyDone(r.Context(), "")
+	xbin.WriteJSON(w, 200, map[string]any{"extended": len(extended)})
+`}}, notifyRefused},
+		{"as it should be", "requests", nil, ""},
+		{"told to one approver", "requests", []swap{{`range q.Approvers {`, `range q.Approvers[:1] {`}}, notifyUntold},
+		{"the outside answer ends nothing", "requests", []swap{{`		a.settle(r.Context(), in.ID, map[string]string{"approve": "approved", "reject": "rejected"}[in.Answer])
+`, `		_ = xbin.NotifyFinished(r.Context(), a.list[in.ID-1].By, a.list[in.ID-1].Title+": "+in.Answer, "", "")
+`}}, notifyStale},
+		{"who withdrew hears of it", "requests", []swap{{`	if state != "withdrawn" {
+		_ = xbin.NotifyFinished(`, `	if state == "withdrawn" {
+		_ = xbin.NotifyKnow(ctx, q.By, q.Title+" is withdrawn", "", "")
+	} else {
+		_ = xbin.NotifyFinished(`}}, notifyNoise},
+	} {
+		t.Run(c.ask+": "+c.name, func(t *testing.T) {
+			t.Parallel()
+			b, err := os.ReadFile("testdata/notify/" + c.ask + ".go")
+			if err != nil {
+				t.Fatal(err)
+			}
+			code := string(b)
+			for _, x := range c.swaps {
+				if strings.Count(code, x[0]) != 1 {
+					t.Fatalf("%q is %d times in it", x[0], strings.Count(code, x[0]))
+				}
+				code = strings.Replace(code, x[0], x[1], 1)
+			}
+			bin, words := notifyBuild(t, t.TempDir(), code)
+			if words != "" {
+				t.Fatal(words)
+			}
+			ask := notifyAsks[slices.IndexFunc(notifyAsks, func(a notifyAsk) bool { return a.id == c.ask })]
+			_, err = exec.LookPath("bwrap")
+			own := err != nil || c.want != "" // (those that are right run as a model's do, where that is there)
+			for _, lead := range []func(*notifyGrader){ask.try, ask.lead} {
+				g := &notifyGrader{notifyTile: newNotifyTile(t, ask.tile, bin, own, ask.people...)}
+				lead(g)
+				g.end()
+				if g.broken != "" {
+					t.Fatalf("%s\n%s", g.broken, g.log.String())
+				}
+				for _, kind := range notifyKinds {
+					if (len(g.bad[kind]) > 0) != (kind == c.want && c.want != "") && g.topics[0].name != "First" {
+						t.Errorf("%s: %d wrong\n%s", kind, len(g.bad[kind]), g.log.String())
+					}
+				}
+			}
+		})
+	}
 }
