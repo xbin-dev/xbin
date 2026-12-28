@@ -521,9 +521,12 @@ func (r *Runner) Together(ctx context.Context, cs []Change, now bool, each func(
 	}
 	members := r.tog.enter(g, states)
 	began := time.Now()
-	answers := make([]func() BuildResult, len(cs))
-	for i, c := range cs { // all are marked before the first new version starts
-		answers[i] = r.beginChange(ctx, c, now, began)
+	starts, answers := make([]func(), len(cs)), make([]func() BuildResult, len(cs))
+	for i, c := range cs { // all are marked before the first is built
+		starts[i], answers[i] = r.beginChange(ctx, c, now, began)
+	}
+	for _, start := range starts {
+		start()
 	}
 	var one sync.Mutex
 	var all sync.WaitGroup
@@ -542,13 +545,14 @@ func (r *Runner) Together(ctx context.Context, cs []Change, now bool, each func(
 	all.Wait()
 }
 
-// beginChange starts what c asks for and answers what waits for its result.
+// beginChange marks what ch asks for; start builds it, and answer waits for
+// its result.
 // The state is marked and its build taken in one step: a request between the
 // two would find it dirty, take the build and wait for it, and the request
 // may be another member's start.
-func (r *Runner) beginChange(ctx context.Context, ch Change, now bool, began time.Time) (answer func() BuildResult) {
+func (r *Runner) beginChange(ctx context.Context, ch Change, now bool, began time.Time) (start func(), answer func() BuildResult) {
 	c, dep, primary := ch.C, ch.Dep, ch.Dep == r.primary(ch.C.Path)
-	done := func() {}
+	start, done := func() {}, func() {}
 	wait := func() BuildResult { return r.buildAnswer(ctx, c, dep, done, began) }
 	nothing := func() BuildResult {
 		res := BuildResult{Tile: c.Path, Backend: c.HasBackend(), OK: true}
@@ -559,9 +563,9 @@ func (r *Runner) beginChange(ctx context.Context, ch Change, now bool, began tim
 	}
 	switch {
 	case !ch.Rebuild || !c.HasBackend():
-		return nothing
+		return start, nothing
 	case !now && primary && !ch.Saved.IsZero() && r.hasRead(c, ch.Saved):
-		return wait // a build that read these saves runs, or has ended
+		return start, wait // a build that read these saves runs, or has ended
 	}
 	if !now {
 		ctx = withCause(ctx, tilehist.CauseReload)
@@ -587,10 +591,10 @@ func (r *Runner) beginChange(ctx context.Context, ch Change, now bool, began tim
 		done = r.changedPartitions(c, builds)
 	}
 	if run != nil {
-		r.background(func() { _ = run() })
+		start = func() { r.background(func() { _ = run() }) }
 	}
 	if !builds {
-		return nothing
+		return start, nothing
 	}
-	return wait
+	return start, wait
 }

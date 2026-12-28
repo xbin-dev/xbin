@@ -795,8 +795,7 @@ func TestBuildNowAfterAFailureAnothersBuild(t *testing.T) {
 func TestTogetherMarksAndTakesInOneStep(t *testing.T) {
 	g := newTogRig(t, "a")
 	g.up("a")
-	_, open := g.park("build a")
-	answer := g.r.beginChange(context.Background(), Change{C: g.cs["a"], Dep: "main", Rebuild: true}, false, time.Now())
+	start, answer := g.r.beginChange(context.Background(), Change{C: g.cs["a"], Dep: "main", Rebuild: true}, false, time.Now())
 	s := g.r.state("apps/a")
 	s.mu.Lock()
 	building, dirty := s.building, s.dirty
@@ -805,7 +804,7 @@ func TestTogetherMarksAndTakesInOneStep(t *testing.T) {
 		t.Fatalf("building %v, dirty %v", building, dirty)
 	}
 	g.serves("g1", "a")
-	open()
+	start()
 	if res := answer(); !res.OK || res.Gen != 2 {
 		t.Fatalf("%+v", res)
 	}
