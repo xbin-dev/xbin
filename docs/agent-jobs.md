@@ -130,6 +130,14 @@ put them away (D438):
   it) — or that it waits for you, which its end then replaces. The run's prompt says so, and that `notify_user` isn't
   needed. A job made before the setting existed keeps this.
 
+**A run knows what earlier ones told you.** It is a session of its own, so its
+prompt also names what the job's runs told you with `notify_user` and none has
+said is done, and what they told you quietly in the last week ("Earlier runs told
+alice, and haven't said that it is done: acme-below-100 (…, 26 h ago)."): the run
+that finds it settled ends it, with the key and `done: true`, and nothing is told
+twice. It doesn't say whether you opened or put away any of it. Only this job's,
+and only to its own runs.
+
 A skipped run notifies nothing, except the "switched off" one, whichever
 the setting; that one ends when the job is on again. Change it on the job (Notify me), or `bx agent jobs notify <id>
 failures|always`. Notifications about a job are grouped under it

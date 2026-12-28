@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -272,6 +273,67 @@ func TestDoorDone(t *testing.T) {
 	// a third in ten minutes still goes as asked: done spent nothing
 	if res := r.say(a, map[string]any{"title": "Third"}); res.Structured.(map[string]any)["level"] != "normal" {
 		t.Fatalf("after two calls and two dones: %+v", res)
+	}
+}
+
+// What a scheduled job's runs told, for the next one: what none has said is
+// done — opened, put away or not, which it doesn't say — and what they told
+// quietly in the last week; not another job's, a session's, another person's
+// or another tile's.
+func TestJobToldByItsRuns(t *testing.T) {
+	r := newDoorRig(t)
+	run := func(session_, job string) agenttools.Session {
+		ses := session(session_, "apps/cal", aliceShell)
+		ses.Job = job
+		return ses
+	}
+	for i, x := range []struct {
+		ses  agenttools.Session
+		args map[string]any
+	}{
+		{run("a1", "job1"), map[string]any{"title": "Sell ACME?", "key": "acme", "level": "normal"}},
+		{run("a2", "job1"), map[string]any{"title": "Renew the key", "key": "key"}},
+		{run("a2", "job1"), map[string]any{"title": "The report is ready", "key": "report", "level": "quiet"}},
+		{run("a3", "job1"), map[string]any{"title": "Settled since", "key": "old"}},
+		{run("a4", "job1"), map[string]any{"key": "old", "done": true}},
+		{run("b1", "job10"), map[string]any{"title": "Another job's", "key": "acme"}},
+		{run("job1", ""), map[string]any{"title": "A session's", "key": "acme"}},
+	} {
+		if res := r.say(x.ses, x.args); res.IsError {
+			t.Fatalf("%d: %+v", i, res)
+		}
+	}
+	keys := func(in []JobTold) (out []string) {
+		for _, x := range in {
+			out = append(out, x.Key+": "+x.Title)
+		}
+		slices.Sort(out)
+		return out
+	}
+	check := func(when string) {
+		t.Helper()
+		open, quiet := r.s.JobTold("alice", "apps/cal", "job1")
+		if !slices.Equal(keys(open), []string{"acme: Sell ACME?", "key: Renew the key"}) || !slices.Equal(keys(quiet), []string{"report: The report is ready"}) {
+			t.Fatalf("%s: %v, quietly %v", when, open, quiet)
+		}
+	}
+	check("told")
+	if _, _, _, err := r.ib.SetState("alice", inbox.Selector{All: true}, inbox.OpDismiss, inbox.ViaWeb); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(r.rows("alice", inbox.ViewInbox)); n != 0 {
+		t.Fatalf("%d not put away", n)
+	}
+	check("put away") // as before: it isn't told what she did
+	for _, of := range [][3]string{{"bob", "apps/cal", "job1"}, {"alice", "apps/other", "job1"}, {"alice", "apps/cal", ""}, {"", "apps/cal", "job1"}} {
+		if open, quiet := r.s.JobTold(of[0], of[1], of[2]); len(open)+len(quiet) != 0 {
+			t.Errorf("%v: %v %v", of, open, quiet)
+		}
+	}
+	// done by a later run, after she put it away: it is said no more
+	r.say(run("a5", "job1"), map[string]any{"key": "acme", "done": true})
+	if open, _ := r.s.JobTold("alice", "apps/cal", "job1"); !slices.Equal(keys(open), []string{"key: Renew the key"}) {
+		t.Fatalf("after its end: %v", open)
 	}
 }
 

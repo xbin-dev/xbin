@@ -5,6 +5,7 @@ package inbox
 // cursor, for an app's sweep (?since=); the counts; one row.
 
 import (
+	"bytes"
 	"cmp"
 	"fmt"
 	"slices"
@@ -249,6 +250,34 @@ func (s *Store) Get(user, id string) (Row, bool) {
 		return Row{}, false
 	}
 	return s.shown(*out), true
+}
+
+// Told are user's rows of (sender, tile) whose ref begins with prefix, the
+// newest first, whatever became of them (none once history has let them go).
+func (s *Store) Told(user, sender, tile, prefix string) ([]Row, error) {
+	if s == nil || user == "" || prefix == "" {
+		return nil, nil
+	}
+	var out []Row
+	err := s.viewDB(func(tx *bolt.Tx) error {
+		p := s.personR(tx, user)
+		if p == nil {
+			return nil
+		}
+		from := refKey(sender, tile, prefix)
+		c := p.refs.Cursor()
+		for k, id := c.Seek(from); k != nil && bytes.HasPrefix(k, from); k, id = c.Next() {
+			if r := p.get(string(id)); r != nil {
+				if st, _ := p.lapsed(r); st == Expired {
+					r.State = Expired
+				}
+				out = append(out, *r)
+			}
+		}
+		return nil
+	})
+	slices.SortFunc(out, func(a, b Row) int { return cmpRow(&a, &b) })
+	return out, err
 }
 
 // StateOf is the state of user's row of (sender, tile, ref), as stored; "":

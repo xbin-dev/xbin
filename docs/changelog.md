@@ -97,6 +97,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   ([sdk.md](sdk.md#notifying-a-person--their-inbox-and-their-phone),
   [notifications.md](protocol/notifications.md#what-waits-a-tiles-list)).
   `NotifyDone` goes on when the page whose handler called it is closed.
+- **A scheduled job's run knows what earlier runs told you** (D438): its prompt
+  names what none of them has said is done, with its key, and what they told you
+  quietly in the last week, so that it ends the one and doesn't repeat the other
+  ([agent-jobs.md](agent-jobs.md)).
 - **Notifications show whose they are** (D438). A phone gets the tile's icon with
   each. A tile may send a picture of its own, a sender's face or a camera's
   frame, and say whom it shows: `Picture` or `PicturePath`, and `Person`

@@ -86,6 +86,10 @@ type Env struct {
 	// Collapse), "" every one that says something is stuck, with all every
 	// one there is. Called when it is, wherever that was (nil: nobody).
 	Done func(user, tile, job, ref string, all bool)
+	// Told is what the job's earlier runs told its owner with notify_user:
+	// what none of them has said is done, and what they told quietly of late;
+	// each the newest first. It goes with the next run's prompt. nil: nothing.
+	Told func(user, tile, job string) (open, quiet []Told)
 	// Changed is told what changed (the agent-jobs event; nil: nobody).
 	Changed func(Event)
 }

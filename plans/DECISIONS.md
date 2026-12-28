@@ -8735,6 +8735,7 @@ here: cut from the old end, never reword.
     month, and the thing isn't new. Its buttons stay those a person was shown, so a press answers what they read. New entries have a bucket of their own
     (100 at once): a morning's check finds many, and past it they wait for the next call, never quiet. A backend's alone: a page knows one person's part.
     A person's partition has lists of its own, or the global instance's, which sees no partition's data, would end them.
+  - A scheduled job's run is told what earlier ones told and never said done, not whether its person put it away: a sender doesn't learn that.
   - On the web what stands is whole for eight seconds, then a line: six whole ones would cover the work they are about. Three at most, "N more" opens the
     list. Its pop-up is held back only while the exact thing it links to can be seen (not its tile, not a window under another): a tile left open all day
     would have hidden everything it sends. They hang one title bar below the top bar, beside the dock and beside a pinned tile's window, never over either:
