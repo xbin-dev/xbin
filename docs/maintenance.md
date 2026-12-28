@@ -2587,7 +2587,9 @@ Offline (`make pins-offline`, part of `make check`):
   (its URL is shipped). The emoji picker's list (`emoji-data.js`) is made
   there too, by `hack/gen-emoji-data.mjs` from Unicode's emoji-test.txt and
   CLDR's English annotations at the versions pinned in the script
-  (`hack/vendor.sh emoji` does that alone): the emoji version is one the
+  (`hack/vendor.sh emoji` does that and the emoji's font, `openmoji-black.woff2`,
+  which `hack/emoji-font.py` cuts from OpenMoji's to the list, in a Python venv
+  thrown away after; the same input gives the same bytes): the emoji version is one the
   systems in use can draw, not the newest.
 - Go versions agree: `go.mod` and `deploy/install.sh` (`XBIN_GO_VERSION`)
   are equal; `ci.yml`'s `go-version` is go.mod's major.minor (gofmt output

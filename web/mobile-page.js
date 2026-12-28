@@ -15,7 +15,7 @@ import '/vendor/bx-icons.js';
 import '/vendor/bx-mobile-screen.js';
 import { MobileStore } from '/vendor/mobile-store.js';
 import { feedTileIcons } from '/vendor/bx-tile-icon.js'; // the cards' and the picker's tile icons, from the store's one read (D369)
-import { screenIcon } from '/vendor/mobile-screens.js';
+import { screenIcon, iconText } from '/vendor/mobile-screens.js';
 import { pageCssText } from '/vendor/mobile-screen-css.js';
 import { emojiCss } from '/vendor/bx-emoji.js';
 
@@ -53,7 +53,7 @@ class BxMobilePage extends LitElement {
   _row(s, org = '') {
     const icon = screenIcon(s);
     return html`<button class="it ${s.id === this._shown ? 'on' : ''}" data-screen=${s.id} aria-current=${s.id === this._shown ? 'page' : 'false'} @click=${() => this._open(s.id)}>
-      <span class="ic">${icon ? html`<span class="emo" data-bx-content>${icon}</span>` : html`<bx-icon name="device"></bx-icon>`}</span><span class="nm">${s.name}</span>${org ? html`<span class="ob">${org}</span>` : nothing}</button>`;
+      <span class="ic">${icon ? html`<span class="emo" data-bx-content>${iconText(icon)}</span>` : html`<bx-icon name="device"></bx-icon>`}</span><span class="nm">${s.name}</span>${org ? html`<span class="ob">${org}</span>` : nothing}</button>`;
   }
 
   render() {

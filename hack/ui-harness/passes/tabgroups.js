@@ -153,10 +153,17 @@ async function tabGroups(browser) {
   const by = await page.locator('bx-emoji-picker .pop').boundingBox(), hb = await boxOf(head('Ship'));
   check(by.y < 80 && by.x >= hb.x - 1 && by.x < hb.x + hb.width + 340, `the picker opens where the menu was (${JSON.stringify(by)})`);
   await emoji('rocket');
+  // drawn in the chrome's own font, in the text's colour: not one coloured pixel; a joined one is one drawing, its U+FE0F left out
+  const drawn = async (l) => { await page.evaluate(() => document.fonts.ready); await page.mouse.move(800, 600); return page.evaluate(async (b) => { const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${b}`)).blob()), c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); const d = c.getImageData(0, 0, i.width, i.height).data; let most = 0, lo = 255, hi = 0; for (let k = 0; k < d.length; k += 4) { const m = Math.max(d[k], d[k + 1], d[k + 2]), n = Math.min(d[k], d[k + 1], d[k + 2]); most = Math.max(most, m - n); lo = Math.min(lo, m); hi = Math.max(hi, m); } return { colour: most, ink: hi - lo, font: [...document.fonts].find((f) => /OpenMoji/.test(f.family))?.status }; }, (await l.screenshot()).toString('base64')); };
+  const ink = await drawn(head('Ship').locator('.emo'));
+  check(ink.font === 'loaded' && ink.colour < 40 && ink.ink > 60, `an icon is drawn in the text's colour (${JSON.stringify(ink)})`);
   check(await head('Ship').locator('.emo').textContent() === '🚀' && await head('Ship').locator('bx-icon[name="tabs"]').count() === 1 && (await groups())[0].icon === '🚀', 'a group\'s icon stands beside its glyph');
   await head('Ship').click();
   await menu(tab('tb'), 'Icon…'); await emoji('package');
   check(await tab('tb').locator('.emo').textContent() === '📦', 'a tab\'s too');
+  await menu(tab('tb'), 'Icon…'); await emoji('heart on fire');
+  const joined = await tab('tb').locator('.emo').evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return { text: [...e.textContent].map((c) => c.codePointAt(0).toString(16)).join(' '), w: r.getBoundingClientRect().width }; }), fire = await drawn(tab('tb').locator('.emo'));
+  check(joined.text === '2764 200d 1f525' && joined.w < 24 && fire.colour < 60 && (await layout()).screens.find((x) => x.id === 'tb').icon === '❤️\u200d🔥', `a joined emoji is one drawing in it, and kept as it was picked (${JSON.stringify({ ...joined, ...fire })})`);
   await menu(tab('tb'), 'Icon…'); await page.locator('bx-emoji-picker .rm').click(); await settle(page);
   check(await tab('tb').locator('.emo').count() === 0, 'and Remove takes it away');
   await menu(head('Ship'), 'Ungroup');

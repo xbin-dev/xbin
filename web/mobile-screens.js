@@ -50,6 +50,12 @@ const ICON_RE = new RegExp(`^(?:\\p{Regional_Indicator}{2}|[#*0-9]\\uFE0F?\\u20E
 export const validIcon = (v) => (typeof v === 'string' && v !== '' && new TextEncoder().encode(v).length <= SCREEN_ICON_MAX && ICON_RE.test(v) ? v : '');
 /** screenIcon(screen) → its emoji, or '' (none, or a value that isn't one emoji). */
 export const screenIcon = (s) => validIcon(s?.icon);
+/**
+ * iconText(emoji) → how the chrome writes it, for the one-colour font it draws emoji in (--bx-emoji-font): without
+ * U+FE0F, which has a browser take the system's colour font instead, and without a skin tone, which that font draws
+ * alike. A flag that U+FE0F is part of keeps it: flags are the system's (hack/emoji-font.py).
+ */
+export const iconText = (e) => (/^[\u{1F3F3}\u{1F3F4}]\uFE0F?\u200D/u.test(e) ? e : String(e ?? '').replace(/[\uFE0E\uFE0F\u{1F3FB}-\u{1F3FF}]/gu, '')); // theme-ok: code points (flags, skin tones), never an emoji in the UI
 
 /** cleanName(v) → a screen name: trimmed, control characters out, at most 80 characters. */
 export const cleanName = (v) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80);

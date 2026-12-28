@@ -8,13 +8,27 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import { GROUPS, VERSIONS } from '../web/vendor/emoji-data.js';
 import { parseGroups, search, nameOf, recents, remember, RECENT_KEY, RECENT_MAX, gridOf, itemAt, boxOf, step } from '../web/emoji-model.js';
-import { validIcon } from '../web/mobile-screens.js';
-import { screenIcon } from '../workspace-template/shell/modes.js';
+import { validIcon, iconText } from '../web/mobile-screens.js';
+import { screenIcon, iconText as shellText } from '../workspace-template/shell/modes.js';
 import { build, source } from './gen-emoji-data.mjs';
 
 const groups = parseGroups(GROUPS), all = groups.flatMap((g) => g.items);
 const found = (q, n = 8) => search(groups, q).slice(0, n).map((it) => it.e);
 
+test('how the chrome writes one for its one-colour font: no U+FE0F, no skin tone, a flag as it is; the shell and xbind alike', () => {
+  assert.deepEqual(['🛠️', '❤️\u200d🔥', '👍🏽', '👩🏿\u200d🚒', '#️⃣', '🏳️\u200d🌈', '🏴\u200d☠️', '🇵🇱', ''].map(iconText), ['🛠', '❤\u200d🔥', '👍', '👩\u200d🚒', '#⃣', '🏳️\u200d🌈', '🏴\u200d☠️', '🇵🇱', '']);
+  const written = new Map();
+  for (const it of all) {
+    assert.equal(iconText(it.e), shellText(it.e), it.n);
+    assert.ok(!written.has(iconText(it.e)), `${it.n} and ${written.get(iconText(it.e))} would be one`);
+    written.set(iconText(it.e), it.n);
+  }
+  // the font is served with its licence, and theme.css asks for it by its own version (internal/server TestVendorFonts)
+  const css = readFileSync(new URL('../web/theme.css', import.meta.url), 'utf8');
+  assert.match(css, /--bx-emoji-font: "OpenMoji Black"/);
+  assert.match(css, /font-family: "OpenMoji Black"[^}]*fonts\/openmoji-black\.woff2\?v=/);
+  assert.match(readFileSync(new URL('../web/vendor/fonts/LICENSE-openmoji.txt', import.meta.url), 'utf8'), /changed copy of OpenMoji[\s\S]*CC BY-SA 4\.0[\s\S]*Attribution-ShareAlike 4\.0 International/);
+});
 test('the list: every emoji may be a screen\'s icon, once, named, without a skin tone', () => {
   assert.deepEqual(groups.map((g) => g.key), ['smileys', 'people', 'nature', 'food', 'travel', 'activities', 'objects', 'symbols', 'flags']);
   assert.ok(all.length > 1800, `${all.length} emoji`);

@@ -38,7 +38,7 @@ import '/vendor/bx-frame.js';
 | `/vendor/bx-theme.js` | a document's appearance, for code that paints or follows the person (§Theme): `appearance()`, `setAppearance()`, `follows()`, `scheme()`, `token(name, el)`, `onAppearance(cb)`. Dependency-free |
 | `/vendor/bx-icons.js` | `<bx-icon name="lock">` and `iconSvg(name, {size, label})`: the workspace's drawn glyphs, 16px in `currentColor` (§Theme › Icons). Dependency-free |
 | `/vendor/bx-tile-icon.js` | `<bx-tile-icon tile="apps/x" size="16">` — a tile's icon, the plate xbind serves (§Theme › A tile's icon), with a grey square while it loads and its children (your glyph, or nothing) where there is no picture; `feedTileIcons(rows)` hands it the `/components` listing your page already reads |
-| `/vendor/fonts/` | Atkinson Hyperlegible Next and Atkinson Hyperlegible Mono (variable woff2, upright and italic) and JetBrains Mono 400 and 700, which the mono stack continues in for what Atkinson Mono, Latin only, has no glyph for: box drawing, arrows, Greek, Cyrillic; and the faces from before D305 (Instrument Sans, Bricolage Grotesque, JetBrains Mono 500), which nothing of the workspace's draws in and which stay for a document that names them (all SIL OFL 1.1, the licences beside them); `theme.css` loads them, each URL with its version, which xbind serves as immutable — a reload draws them from the cache. Use the `--bx-sans`, `--bx-mono` and `--bx-display` tokens rather than naming them |
+| `/vendor/fonts/` | Atkinson Hyperlegible Next and Atkinson Hyperlegible Mono (variable woff2, upright and italic) and JetBrains Mono 400 and 700, which the mono stack continues in for what Atkinson Mono, Latin only, has no glyph for: box drawing, arrows, Greek, Cyrillic; and the faces from before D305 (Instrument Sans, Bricolage Grotesque, JetBrains Mono 500), which nothing of the workspace's draws in and which stay for a document that names them (all SIL OFL 1.1, the licences beside them); OpenMoji's black set, which the chrome draws a person's emoji in (CC BY-SA 4.0, §The emoji picker); `theme.css` loads them, each URL with its version, which xbind serves as immutable — a reload draws them from the cache. Use the `--bx-sans`, `--bx-mono` and `--bx-display` tokens rather than naming them |
 | `/vendor/bx-scroll.js` | the scrollbar CSS for **shadow roots** (a document stylesheet does not reach them): `scrollCssText`, the same rules `theme.css` carries — a lit element puts `unsafeCSS(scrollCssText)` (or `/vendor/scroll-css.js`'s shared `scrollCss`) in its `static styles`. Importing it installs `installScrollFocus()` once per document: it keeps `data-bx-scroll` on the scroller the next scroll would move — the innermost scrollable under the mouse, the one a wheel actually latches onto (at its end, the next one out), or the focused element's on a scroll key — and hands off to/from framed documents (`xbin:scroll-focus`, [protocol.md](/docs/protocol.md)). Dependency-free |
 | `/vendor/bx-facts.js` | the row of facts' CSS for **shadow roots**: `factsCssText`, the same rules `theme.css` carries for documents — `.bx-facts` (an inline flex row on the line it sits on: its children on one baseline, 12px apart, nothing drawn between them, each one line that ellipsizes when the row is short of room) and `.bx-facts.wrap` (a fact that doesn't fit goes to the next line whole). Two facts side by side are two elements in it, never one string with a separator glyph (§Rules). A lit element puts `unsafeCSS(factsCssText)` in its `static styles`; a document that links `theme.css` just uses the classes. Dependency-free |
 | `/vendor/bx-live.js` | the live marks' CSS for **shadow roots** (D313): `liveCssText`, the same rules `theme.css` carries for documents — `.bx-working` (a 2px line that keeps moving along the element's top edge: work goes on in the background for what it stands for; `agent` beside it puts the line in the agent field) and `.bx-needs-you` (a warning rule on the left edge over the warning's tint: it waits for the person). A lit element puts `unsafeCSS(liveCssText)` in its `static styles`; a document that links `theme.css` just uses the classes ([design.md](/docs/design.md) §Components, "Live marks"). Dependency-free |
@@ -919,9 +919,20 @@ one a screen may have ([protocol/workspace.md](/docs/protocol/workspace.md)
 search is taken as it is.
 
 `emojiCss` is the `.emo` class, a lit `css` to put among an element's styles:
-**whatever draws an emoji in the chrome wears it**, so that its font
-(`--bx-emoji-font`, else the system's) and its filter (`--bx-emoji-filter`,
-else none) are set in one place.
+**whatever draws an emoji in the chrome wears it**, so that its font, its size
+and its filter are set in one place. The font, `--bx-emoji-font`, is OpenMoji's
+black set: line drawings in the text's colour, beside the drawn glyphs and as
+quiet as they are. Write the emoji as `iconText(emoji)` of
+`/vendor/mobile-screens.js`: with U+FE0F in it a browser takes the system's
+colour font, whatever is asked for. Flags (and 🆕) are the system's: that set has
+empty frames for them. What is saved is the emoji as it was picked, so the xbin app
+draws it as the phone does. For a colour font in its place set both tokens;
+`--bx-emoji-filter` quietens it.
+
+All emojis designed by [OpenMoji](https://openmoji.org), the open-source emoji
+and icon project. License: CC BY-SA 4.0; `/vendor/fonts/openmoji-black.woff2` is a
+changed copy under the same licence, which is beside it
+(`LICENSE-openmoji.txt`).
 
 The list is `/vendor/emoji-data.js` (Unicode's emoji and CLDR's English names
 and keywords, under the Unicode licence, `/vendor/LICENSE-unicode.txt`), read

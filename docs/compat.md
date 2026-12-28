@@ -298,7 +298,8 @@ in `hack/mobile-screens.test.mjs`:
   `shell/tab-groups.js`, `tab-drag.js`, `shell-tabgroups.js` and
   `shell-icon-pick.js` are siblings (rule 4). A current shell on an older xbind
   draws a group with the folder's glyph, and asks for an icon in a text field
-  where there is no `/vendor/bx-emoji.js`.
+  where there is no `/vendor/bx-emoji.js`; its emoji are the system's there. An
+  older shell on this xbind draws them in the system's font, as it did.
 - **A current shell on an older xbind** (a downgrade) finds no
   `/vendor/bx-mobile-screen.js`: the group still lists the mobile screens
   (they are in the layout), and opening one says the editor needs a newer

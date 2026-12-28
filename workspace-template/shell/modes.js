@@ -92,3 +92,10 @@ export function screenIcon(s) {
   const i = s?.icon;
   return typeof i === 'string' && i !== '' && new TextEncoder().encode(i).length <= SCREEN_ICON_MAX && ICON_RE.test(i) ? i : '';
 }
+
+/**
+ * iconText(emoji) → how the chrome writes it, for the one-colour font it draws emoji in (--bx-emoji-font): without
+ * U+FE0F, which has a browser take the system's colour font instead, and without a skin tone, which that font draws
+ * alike. A flag that U+FE0F is part of keeps it: flags are the system's (hack/emoji-font.py).
+ */
+export const iconText = (e) => (/^[\u{1F3F3}\u{1F3F4}]\uFE0F?\u200D/u.test(e) ? e : String(e ?? '').replace(/[\uFE0E\uFE0F\u{1F3FB}-\u{1F3FF}]/gu, '')); // theme-ok: code points (flags, skin tones), never an emoji in the UI

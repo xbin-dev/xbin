@@ -226,6 +226,6 @@ ${controls}
   .cols { flex-direction: column; }
   .list { display: none; }
   .pick-row { display: flex; gap: 8px; align-items: center; padding: 8px; border-bottom: 1px solid ${F.border}; background: ${F.side}; }
-  .pick-row select { flex: 1 1 auto; font-family: var(--bx-sans, system-ui, sans-serif), var(--bx-emoji-font, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); } /* (its options are words with a person's emoji: no element for .emo) */
+  .pick-row select { flex: 1 1 auto; } /* (its options are words with a person's emoji: no element for .emo, so the system draws them) */
 }
 `;

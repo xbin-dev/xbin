@@ -42,7 +42,7 @@ import { sideCss } from './side-css.js';
 import { flaggedIn, promptWords } from './prompts.js';
 import { titleOf, iconOf, nameOf } from '/vendor/tile-meta.js';
 import { hasIcon } from '/vendor/bx-icons.js';
-import { screenIcon, screenMode, MODE_INFO } from './modes.js';
+import { screenIcon, iconText, screenMode, MODE_INFO } from './modes.js';
 import { tileIcon, iconCss } from './shell-icons.js'; // the tile's icon in place of its glyph (D369)
 import { GROUP } from './tab-groups.js';
 import { GROUP_ICON } from './shell-icon-pick.js';
@@ -480,7 +480,7 @@ export class BxSide extends LitElement {
            @dragover=${(e) => { if (e.dataTransfer.types.includes(VIEW)) return; e.preventDefault(); this._dropFolder = ctx.canEdit ? f.id : null; }}
            @dragleave=${() => { if (this._dropFolder === f.id) this._dropFolder = null; }}
            @drop=${(e) => { if (e.dataTransfer.types.includes(VIEW)) return; this._dropFolder = null; this._a.dropOnFolder?.(e, f, ctx); }}>
-        <i></i>${f.icon ? html`<span class="ic emo" data-bx-content>${f.icon}</span>` : nothing}<span class="nm">${f.name}</span><i class="run"></i>
+        <i></i>${f.icon ? html`<span class="ic emo" data-bx-content>${iconText(f.icon)}</span>` : nothing}<span class="nm">${f.name}</span><i class="run"></i>
         ${fst ? statusIcon(fst) : nothing}
         ${fpq ? html`<span class="pqn" data-prompts=${fpq} title=${`${fpq} ${fpq === 1 ? 'tile has' : 'tiles have'} decisions waiting for you — open the folder`}><bx-icon name="key"></bx-icon>${fpq}</span>` : nothing}
         ${menu ? this._more(menu, f.name) : nothing}
@@ -531,7 +531,7 @@ export class BxSide extends LitElement {
            @dragover=${(e) => { if (joins(e)) { e.preventDefault(); e.stopPropagation(); this._dropFolder = item; } }}
            @dragleave=${() => { if (here) this._dropFolder = null; }}
            @drop=${(e) => { this._dropFolder = null; if (joins(e)) this._dropOnItem(e, '', null, { group: g.id }); }}>
-        <i></i><span class="ic"><bx-icon name=${GROUP_ICON}></bx-icon></span>${g.icon ? html`<span class="ic emo" data-bx-content>${g.icon}</span>` : nothing}<span class="nm">${g.name}</span><i class="run"></i>
+        <i></i><span class="ic"><bx-icon name=${GROUP_ICON}></bx-icon></span>${g.icon ? html`<span class="ic emo" data-bx-content>${iconText(g.icon)}</span>` : nothing}<span class="nm">${g.name}</span><i class="run"></i>
         ${st ? statusIcon(st) : nothing}
         ${g.closed ? html`<button class="ib more all" tabindex="-1" title="open all its tabs" aria-label=${`open all the tabs of ${g.name}`} @pointerdown=${(e) => e.stopPropagation()}
           @click=${(e) => { e.stopPropagation(); this._a.openGroup?.(g.id); }}><bx-icon name="window"></bx-icon></button>` : nothing}
@@ -564,7 +564,7 @@ export class BxSide extends LitElement {
            @dragleave=${() => { if (this._dropBefore === item) this._dropBefore = null; }}
            @drop=${(e) => { if (folderId || group) this._dropOnItem(e, item, folderId, group ? { group } : 'top'); }}
            @click=${go}>
-        <span class="ic">${emoji ? html`<span class="emo" data-bx-content>${emoji}</span>` : html`<bx-icon name=${mobile ? 'device' : MODE_INFO[mode].icon}></bx-icon>`}</span>
+        <span class="ic">${emoji ? html`<span class="emo" data-bx-content>${iconText(emoji)}</span>` : html`<bx-icon name=${mobile ? 'device' : MODE_INFO[mode].icon}></bx-icon>`}</span>
         <span class="nm">${sc.name}</span>
         ${dirty ? html`<bx-icon class="dirty" name="pencil" label="unsaved draft"></bx-icon>` : nothing}
         ${st === 'warn' || st === 'error' ? statusIcon(st) : nothing}

@@ -15,7 +15,8 @@
  *   One at a time: a second call dismisses the first. The focus goes back where it was.
  *
  *   emojiCss   css`` with .emo, the class of whatever draws an emoji in the chrome: the one place its font
- *              (--bx-emoji-font, else the system's) and filter (--bx-emoji-filter) are set
+ *              (--bx-emoji-font: OpenMoji's line drawings, in the text's colour), size (16 px) and filter are
+ *              set. Its text is iconText(emoji) of /vendor/mobile-screens.js, or a browser draws the system's
  *
  * The keys: typing searches (names, keywords, or an emoji itself), the
  * arrows, Page Up/Down, Home and End walk the grid while the search keeps
@@ -27,11 +28,12 @@
 import { LitElement, html, css, nothing, unsafeCSS } from '/vendor/lit-all.min.js';
 import { scrollCssText } from '/vendor/bx-scroll.js';
 import { deepActive } from '/vendor/bx-kit.js';
+import { iconText } from '/vendor/mobile-screens.js';
 import '/vendor/bx-icons.js';
 
 export const emojiCss = css`
-  .emo { font-family: var(--bx-emoji-font, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif); filter: var(--bx-emoji-filter, none);
-    font-style: normal; font-weight: 400; letter-spacing: 0; line-height: 1; text-transform: none; }
+  .emo { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1em; height: 1em; font-family: var(--bx-emoji-font, "OpenMoji Black", sans-serif);
+    filter: var(--bx-emoji-filter, none); font-size: 16px; font-style: normal; font-weight: 400; font-synthesis: none; letter-spacing: 0; line-height: 1; text-transform: none; white-space: pre; }
 `;
 
 // the grid's measures in px: a menu's rows, or a finger's (the cells share the width, so a sheet's columns follow the window)
@@ -296,7 +298,7 @@ export class BxEmojiPicker extends LitElement {
         rows.push(html`<div class="row" role="row" style="top:${s.head + r * g.row}px">${s.items.slice(at, at + g.cols).map((it, k) => {
           const i = s.at + at + k;
           return html`<button class="c ${i === this._at ? 'on' : ''} ${it.e === this.value ? 'now' : ''}" id="c${i}" data-i=${i} role="gridcell" tabindex="-1" aria-label=${it.n}
-            aria-selected=${it.e === this.value ? 'true' : 'false'}><span class="emo" data-bx-content>${it.e}</span></button>`;
+            aria-selected=${it.e === this.value ? 'true' : 'false'}><span class="emo" data-bx-content>${iconText(it.e)}</span></button>`;
         })}</div>`);
       }
       return html`<div class="sec" role="rowgroup" aria-label=${s.label || 'Found'} data-key=${s.key} style="height:${s.height}px">${s.label ? html`<div class="hd" role="presentation">${s.label}</div>` : nothing}${rows}</div>`;
@@ -315,11 +317,11 @@ export class BxEmojiPicker extends LitElement {
     const btn = (key, label, face) => html`<button class="cat" data-key=${key} aria-label=${label} aria-current=${key === shown ? 'true' : 'false'} tabindex=${key === (shown || first) ? 0 : -1}
       @click=${() => this._toGroup(key)} @pointerenter=${() => { this._tip = label; }} @pointerleave=${() => { this._tip = ''; }} @focus=${() => { this._tip = label; }} @blur=${() => { this._tip = ''; }}>${face}</button>`;
     return html`<div class="cats" role="toolbar" aria-label="Groups">${has ? btn('recent', 'Recent', html`<bx-icon name="clock"></bx-icon>`) : nothing}
-      ${groups.map((x) => btn(x.key, x.label, html`<span class="emo" data-bx-content>${x.rep}</span>`))}${this._lib ? nothing : html`<span class="cat"></span>`}</div>`;
+      ${groups.map((x) => btn(x.key, x.label, html`<span class="emo" data-bx-content>${iconText(x.rep)}</span>`))}${this._lib ? nothing : html`<span class="cat"></span>`}</div>`;
   }
   _foot() {
     const it = this._lib && (this._lib.model.itemAt(this._grid(), this._at) ?? (this.value ? { e: this.value, n: this._lib.model.nameOf(this._lib.groups, this.value) } : null));
-    return html`<div class="foot">${this._tip || !it ? nothing : html`<span class="emo" data-bx-content>${it.e}</span>`}<span class="nm">${this._tip || it?.n || ''}</span>
+    return html`<div class="foot">${this._tip || !it ? nothing : html`<span class="emo" data-bx-content>${iconText(it.e)}</span>`}<span class="nm">${this._tip || it?.n || ''}</span>
       ${this.value && this.clear ? html`<button class="btn rm" @click=${() => this._done('')}>Remove emoji</button>` : nothing}</div>`;
   }
   render() {
@@ -351,7 +353,7 @@ export class BxEmojiPicker extends LitElement {
       get drawn() { return el.renderRoot.querySelectorAll('.c').length; },
       results: (n = 20) => (el._lib ? el._grid().sections.flatMap((s) => s.items).slice(0, n).map((it) => it.e) : []),
       get focus() { const a = el.renderRoot.activeElement; return a?.matches('.q') ? 'search' : a?.matches('.pop') ? 'panel' : a?.getAttribute('aria-label') || a?.textContent.trim() || ''; },
-      cell: (e) => [...el.renderRoot.querySelectorAll('.c')].find((c) => c.textContent === e) ?? null,
+      cell: (e) => [...el.renderRoot.querySelectorAll('.c')].find((c) => c.textContent === iconText(e)) ?? null,
     };
   }
 }

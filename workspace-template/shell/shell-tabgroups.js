@@ -10,7 +10,7 @@
  */
 import { html, nothing } from 'lit';
 import { worstStatus, statusIcon } from './shell-kit.js';
-import { screenIcon, screenMode, MODE_INFO } from './modes.js';
+import { screenIcon, iconText, screenMode, MODE_INFO } from './modes.js';
 import { closeMobile, mobileTabs, openMobile } from './shell-mobile.js';
 import { mobileTabIds, orderTabs } from './side-model.js';
 import { GROUP, NAME_MAX, readGroups, groupOf, byId, freeName, place, make, landing } from './tab-groups.js';
@@ -212,7 +212,7 @@ export function groupTab(s, g, tabs, start) {
       @keydown=${(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleGroup(s, g.id); } }}
       @auxclick=${(e) => { if (e.button === 1) { e.preventDefault(); closeGroup(s, g.id); } }}
       @contextmenu=${(e) => { e.preventDefault(); e.stopPropagation(); showMenu(s, g.id, e); }} @dragstart=${(e) => start(e, { group: g.id })}>
-    <bx-icon class="mode" name=${GROUP_ICON}></bx-icon>${icon ? html`<span class="emo" data-bx-content>${icon}</span>` : nothing}<span class="gn">${g.name}</span>
+    <bx-icon class="mode" name=${GROUP_ICON}></bx-icon>${icon ? html`<span class="emo" data-bx-content>${iconText(icon)}</span>` : nothing}<span class="gn">${g.name}</span>
     ${on ? html`<span class="gs">${shown.s.name}</span>` : nothing}
     ${dirty ? html`<bx-icon class="dirty" name="pencil" label="unsaved draft" title="unsaved draft"></bx-icon>` : nothing}
     ${st === 'warn' || st === 'error' ? statusIcon(st) : nothing}

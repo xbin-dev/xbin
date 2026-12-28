@@ -4,6 +4,7 @@
 // hack/vendor.sh fetches them (`hack/vendor.sh emoji`; the versions are
 // pinned there, the result in hack/vendor.sha256):
 //
+//   node hack/gen-emoji-data.mjs --list      the emoji the list has now, one a line
 //   node hack/gen-emoji-data.mjs <dir> <emoji version> <cldr version> > web/vendor/emoji-data.js
 //     <dir>/emoji-test.txt      Unicode's emoji-test.txt: the emoji, their order, groups and names
 //     <dir>/annotations.json    npm cldr-annotations-full, annotations/en: names and keywords
@@ -89,7 +90,10 @@ ${groups.map((g) => `['${g.key}', '${g.label}', '${g.rep}', \`${g.lines.map((l) 
 `;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href && process.argv[2] === '--list') { // the emoji of the list as it is, one a line (hack/emoji-font.py)
+  const [{ GROUPS: made }, { parseGroups }] = await Promise.all(['../web/vendor/emoji-data.js', '../web/emoji-model.js'].map((m) => import(m)));
+  console.log(parseGroups(made).flatMap((g) => g.items.map((i) => i.e)).join('\n'));
+} else if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const [dir, emoji, cldr] = process.argv.slice(2);
   if (!cldr) { console.error('gen-emoji-data.mjs <dir> <emoji version> <cldr version>'); process.exit(2); }
   const read = (f) => readFileSync(join(dir, f), 'utf8');

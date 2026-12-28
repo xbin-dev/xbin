@@ -141,4 +141,6 @@ See [docs/install.md](docs/install.md).
 ## License
 
 Dual-licensed MIT ([LICENSE-MIT](LICENSE-MIT)) or Apache-2.0
-([LICENSE-APACHE](LICENSE-APACHE)), at your option.
+([LICENSE-APACHE](LICENSE-APACHE)), at your option. What is vendored
+(`web/vendor/`) keeps its own licence, beside it: the fonts are SIL OFL 1.1, and
+the emoji are [OpenMoji](https://openmoji.org)'s, CC BY-SA 4.0.

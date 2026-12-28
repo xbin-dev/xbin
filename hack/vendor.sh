@@ -5,7 +5,7 @@
 # (D286). Run from the repo root; commit the results. These are the only
 # third-party frontend deps — keep it that way (no-build rule, decision D12).
 # `hack/vendor.sh cm` fetches CodeMirror alone (then the pins),
-# `hack/vendor.sh emoji` the emoji picker's list alone.
+# `hack/vendor.sh emoji` the emoji picker's list and the emoji's font.
 set -eu
 
 V="web/vendor"
@@ -190,6 +190,52 @@ vendor_emoji() {
   echo "vendored: emoji-data.js from Unicode Emoji $EMOJI and CLDR $CLDR ($(wc -c < "$V/emoji-data.js") bytes)"
 }
 
+# --- the emoji's font -------------------------------------------------------
+# web/vendor/fonts/openmoji-black.woff2: OpenMoji's black set (CC BY-SA 4.0),
+# cut to the picker's list by hack/emoji-font.py, which says why. Its tools are
+# Python's, in a venv thrown away after; the same input gives the same bytes.
+OPENMOJI=17.0.0
+FONTTOOLS=4.69.1
+UHARFBUZZ=0.57.0
+BROTLI=1.2.1
+vendor_emoji_font() {
+  E=$(mktemp -d)
+  O="https://raw.githubusercontent.com/hfg-gmuend/openmoji/$OPENMOJI"
+  curl -fsSL "$O/font/OpenMoji-black-glyf/OpenMoji-black-glyf.woff2" -o "$E/full.woff2"
+  curl -fsSL "$O/LICENSE.txt" -o "$E/licence.txt"
+  python3 -m venv "$E/venv"
+  "$E/venv/bin/pip" install -q "fonttools==$FONTTOOLS" "uharfbuzz==$UHARFBUZZ" "brotli==$BROTLI"
+  node hack/gen-emoji-data.mjs --list > "$E/list.txt"
+  "$E/venv/bin/python" -I hack/emoji-font.py "$E/full.woff2" "$E/list.txt" "$V/fonts/openmoji-black.woff2"
+  cat - "$E/licence.txt" > "$V/fonts/LICENSE-openmoji.txt" <<TXT
+openmoji-black.woff2 is a changed copy of OpenMoji's black font, version $OPENMOJI:
+cut to one drawing for each emoji of the workspace's picker, without the flags,
+and with rules of its own for joining sequences (hack/emoji-font.py in xbin's
+sources).
+
+All emojis designed by OpenMoji, the open-source emoji and icon project:
+https://openmoji.org. License: CC BY-SA 4.0, for this copy too. Its text:
+
+TXT
+  rm -r "$E"
+  font_versions
+}
+
+# Each font's url() in web/theme.css carries its version (?v=, the first 8
+# hex digits of its SHA-256): xbind serves a font asked for with its own
+# version as immutable (internal/server/vendor.go), so the URL changes with
+# the bytes. internal/server TestVendorFonts checks they agree. The name's
+# dots are escaped with sed, not ${n//…}: this is /bin/sh, and dash has no
+# such expansion.
+font_versions() {
+  for f in "$V"/fonts/*.woff2; do
+    n=$(basename "$f")
+    v=$(sha256sum "$f" | cut -c1-8)
+    re=$(printf '%s\n' "$n" | sed 's/[.]/\\./g')
+    sed -i -E 's|(url\("fonts/'"$re"')(\?v=[0-9a-f]*)?"\)|\1?v='"$v"'")|' web/theme.css
+  done
+}
+
 if [ "${1:-}" = cm ]; then
   vendor_cm
   pin
@@ -197,6 +243,7 @@ if [ "${1:-}" = cm ]; then
 fi
 if [ "${1:-}" = emoji ]; then
   vendor_emoji
+  vendor_emoji_font
   pin
   exit 0
 fi
@@ -274,21 +321,9 @@ done
 curl -fsSL "$IS/LICENSE" -o "$F/OFL-instrument-sans.txt"
 curl -fsSL "$BG/LICENSE" -o "$F/OFL-bricolage-grotesque.txt"
 
-# Each font's url() in web/theme.css carries its version (?v=, the first 8
-# hex digits of its SHA-256): xbind serves a font asked for with its own
-# version as immutable (internal/server/vendor.go), so the URL changes with
-# the bytes. internal/server TestVendorFonts checks they agree. The name's
-# dots are escaped with sed, not ${n//…}: this is /bin/sh, and dash has no
-# such expansion.
-for f in "$F"/*.woff2; do
-  n=$(basename "$f")
-  v=$(sha256sum "$f" | cut -c1-8)
-  re=$(printf '%s\n' "$n" | sed 's/[.]/\\./g')
-  sed -i -E 's|(url\("fonts/'"$re"')(\?v=[0-9a-f]*)?"\)|\1?v='"$v"'")|' web/theme.css
-done
-
 vendor_cm
 vendor_emoji
+vendor_emoji_font # (and every font's version in theme.css)
 pin
 
 echo "vendored: lit@$LIT xterm@$XTERM addon-fit@$XTERM_FIT addon-web-links@$XTERM_WEBLINKS marked@$MARKED highlight.js@$HLJS qrcode-generator@$QRCODE"

@@ -158,8 +158,8 @@ document opts in to Day, and the rules for using them:
 | `--bx-sans` | type | `"Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif` |  |  |  |
 | `--bx-mono` | type | `"Atkinson Hyperlegible Mono", "JetBrains Mono Fit", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace` |  |  |  |
 | `--bx-display` | type | `"Atkinson Hyperlegible Next Display", "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif` |  |  |  |
-| `--bx-emoji-font` | type | `"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif` |  |  | an emoji beside a name in the chrome (.emo, bx-emoji.js) |
-| `--bx-emoji-filter` | type | `none` |  |  | how loud it is there |
+| `--bx-emoji-font` | type | `"OpenMoji Black", sans-serif` |  |  | an emoji beside a name in the chrome (.emo, bx-emoji.js), drawn in the text's colour |
+| `--bx-emoji-filter` | type | `none` |  |  | over it: for a colour font, to quieten it |
 | `--bx-font` | type | `var(--bx-text-size)/var(--bx-text-line) var(--bx-sans)` |  |  |  |
 | `--bx-font-micro` | type | `800 13px/14px var(--bx-sans)` |  |  |  |
 | `--bx-font-meta` | type | `450 14px/16px var(--bx-sans)` |  |  |  |

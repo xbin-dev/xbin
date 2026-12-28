@@ -56,7 +56,7 @@ import { liveCssText } from '/vendor/bx-live.js';
 import { dragPointer } from '/vendor/bx-kit.js';
 import { infoFor, frameSource } from '/vendor/frame-info.js';
 import { GRID, colsFor, colWidth, flow, cellBox, screenHeight, snapSpan, snapRows, cardParam, rowsFor } from '/vendor/xb/card-grid.js';
-import { cardsOf, cardRange, clampCard, moveCard, resizeCard, removeCard, addCard, withCards, screenIcon, cleanName, switchedOff, deletedRecord, cardKind, cardWords } from '/vendor/mobile-screens.js';
+import { cardsOf, cardRange, clampCard, moveCard, resizeCard, removeCard, addCard, withCards, screenIcon, iconText, cleanName, switchedOff, deletedRecord, cardKind, cardWords } from '/vendor/mobile-screens.js';
 import { mobileCssText } from '/vendor/mobile-screen-css.js';
 import { pickEmoji, emojiCss } from '/vendor/bx-emoji.js';
 import { pickerTpl, pickerKey, pickerRows } from '/vendor/mobile-picker.js';
@@ -459,7 +459,7 @@ export class BxMobileScreen extends LitElement {
     return html`<div class="bar">
       <div class="ident">
         <button class="emoji" ?disabled=${!metaOk} title=${metaOk ? 'Choose an emoji' : nothing} aria-label=${icon ? `Change the emoji, ${icon} now` : 'Choose an emoji'} aria-haspopup="dialog"
-          @click=${(e) => this._pickIcon(e.currentTarget)}>${icon ? html`<span class="emo" data-bx-content>${icon}</span>` : html`<bx-icon name="device"></bx-icon>`}</button>
+          @click=${(e) => this._pickIcon(e.currentTarget)}>${icon ? html`<span class="emo" data-bx-content>${iconText(icon)}</span>` : html`<bx-icon name="device"></bx-icon>`}</button>
         <input class="name" aria-label="Screen name" .value=${s?.name ?? ''} ?readonly=${!metaOk}
           @change=${(e) => this._nameChange(e)} @keydown=${(e) => this._fieldKey(e, s?.name ?? '')}>
         ${this.data?.kind === 'org' ? html`<span class="kind" title="an organisation's mobile screen"><bx-icon name="org"></bx-icon>${org?.org}</span>` : nothing}
@@ -580,7 +580,7 @@ export class BxMobileScreen extends LitElement {
         <div class="stage ${this._stack ? 'stack' : ''}"><div class="devcol" style="max-width:${Math.max((W + 2) * k, 280)}px">
           <div class="scaled" style="width:${(W + 2) * k}px;height:${devH * k}px">
             <div class="device ${ed ? 'edit' : ''}" style="width:${W + 2}px;height:${devH}px;transform:scale(${k});--m-title:${GRID.title}px;--m-inset:${GRID.inset}px">
-              <div class="nav"><span class="back"><bx-icon name="chevron-left"></bx-icon></span>${screenIcon(s) ? html`<span class="emo" data-bx-content>${screenIcon(s)}</span>` : nothing}<span class="nm">${s.name}</span></div>
+              <div class="nav"><span class="back"><bx-icon name="chevron-left"></bx-icon></span>${screenIcon(s) ? html`<span class="emo" data-bx-content>${iconText(screenIcon(s))}</span>` : nothing}<span class="nm">${s.name}</span></div>
               <div class="grid ${d || this._size ? 'busy' : ''}" role="list" aria-label=${`the cards of ${s.name}`} style="height:${gridH}px">
                 ${Array.from({ length: cols }, (_, i) => html`<div class="col" style="left:${GRID.margin + i * (cw + GRID.gap)}px;width:${cw}px"></div>`)}
                 ${slotAt ? html`<div class="slot" style=${(() => { const b = cellBox(slotAt, W); return `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px`; })()}></div>` : nothing}

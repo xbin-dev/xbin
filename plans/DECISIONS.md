@@ -8671,5 +8671,11 @@ here: cut from the old end, never reword.
   - Every emoji beside a name is `.emo`, in `--bx-emoji-font` and `--bx-emoji-filter`: which set, and how loud, is one line of the theme.
   - A tab group keeps its own glyph beside its emoji, as a mobile screen does: an emoji alone would look like a screen's.
   - The shell loads the picker when it is asked for one: on an older xbind it asks in a text field, and nothing else of it depends on the file.
+  - The set is OpenMoji's black one (the owner, of six on a page in the workspace's own tabs and sidebar: "Let's use OpenMoji black"): line drawings in
+    the text's colour, as the drawn glyphs are. Cut to the picker's list (0.42 of 0.53 MB), fetched by the first emoji drawn. CC BY-SA 4.0: the copy is
+    changed, says so, and stays under it; it is a file beside the code, not part of it.
+  - It has rules of its own for joined emoji. U+FE0F makes a browser take the system's colour font over the one asked for (365 of 1,906 in Chromium), and
+    without it OpenMoji's own font drew 146 joined ones as two. All of the list was drawn in Chromium, Firefox and WebKitGTK to see it.
+  - Flags are the system's: in that set all of them are one empty frame. So are "new", which is blank, and the black flag, which the regions' build on.
   Rejected: xbin's own drawn glyphs as icons (a few dozen, and a screen's icon is one emoji to xbind and the app), a picker of a library's (a dependency
   with its own look).
