@@ -16,6 +16,7 @@ package llm
 //	XBIN_NOTIFY_REAL_DOCS     another checkout's root, whose AGENTS.md and
 //	                          sdk.md it reads (default this one's)
 //	XBIN_NOTIFY_REAL_EFFORT   reasoning_effort (default none; "-" names none)
+//	XBIN_NOTIFY_REAL_AGAIN=1  no model: the code that is in …OUT already is led again
 
 import (
 	"bufio"
@@ -36,7 +37,7 @@ import (
 )
 
 // notifyRounds is how often it may write its code.
-const notifyRounds = 4
+const notifyRounds = 6
 
 // notifyDocs is what a tile's coding agent has read when it writes the code.
 func notifyDocs(t *testing.T) string {
@@ -72,7 +73,11 @@ func TestNotifyBuildReal(t *testing.T) {
 	if out == "" {
 		t.Skip("no XBIN_NOTIFY_REAL_OUT: the real-model run of notifications is manual")
 	}
-	u := realUpstream(t, "notify-build", out).needed(t)
+	again := os.Getenv("XBIN_NOTIFY_REAL_AGAIN") != ""
+	u := realUpstream(t, "notify-build", out)
+	if !again {
+		u = u.needed(t)
+	}
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +91,20 @@ func TestNotifyBuildReal(t *testing.T) {
 				id := fmt.Sprintf("%s%d", ask.id, i+1)
 				t.Run(id, func(t *testing.T) {
 					t.Parallel()
-					notifyBuildRun(&taRun{rig: rig, t: t, sc: taScenario{id: id}, row: taRow{Scenario: id, Provider: "chat", What: "a tile that notifies"}}, u, docs, ask)
+					s := &taRun{rig: rig, t: t, sc: taScenario{id: id}, row: taRow{Scenario: id, Provider: "chat", What: "a tile that notifies"}}
+					defer s.finish()
+					bin, code := "", ""
+					if again {
+						if b, err := os.ReadFile(filepath.Join(out, id+".go.txt")); err == nil {
+							code = string(b)
+							bin, _ = notifyBuild(t, t.TempDir(), code)
+						}
+					} else if bin, code = notifyWrites(s, u, docs, ask); bin != "" {
+						rig.keep(id+".go.txt", []byte(code))
+					}
+					if s.must(bin != "", "it writes a backend that works") {
+						notifyLead(s, bin, code, ask)
+					}
 				})
 			}
 		}
@@ -94,12 +112,12 @@ func TestNotifyBuildReal(t *testing.T) {
 	rig.writeTable()
 }
 
-func notifyBuildRun(s *taRun, u realLLM, docs string, ask notifyAsk) {
-	defer s.finish()
+// notifyWrites has the model write the backend until it works ("": it never does).
+func notifyWrites(s *taRun, u realLLM, docs string, ask notifyAsk) (bin, code string) {
 	start := time.Now()
+	defer func() { s.row.TurnSec = int(time.Since(start).Seconds()) }()
 	msgs := []map[string]string{{"role": "system", "content": docs}, {"role": "user", "content": ask.text}}
-	bin, code := "", ""
-	for round := 1; ; round++ {
+	for round := 1; round <= notifyRounds; round++ {
 		said := askModel(s.t, u, msgs)
 		s.rig.keep(fmt.Sprintf("%s.%d.md", s.sc.id, round), []byte(said))
 		problem := "I found no complete backend/main.go in a ```go block."
@@ -111,26 +129,24 @@ func notifyBuildRun(s *taRun, u realLLM, docs string, ask notifyAsk) {
 				g := &notifyGrader{notifyTile: newNotifyTile(s.t, ask.tile, bin, false, ask.people...)}
 				ask.try(g)
 				if g.broken == "" {
-					break
+					return bin, code
 				}
 				problem = "It builds. I tried its routes: " + g.broken
 			}
 		}
 		s.note("round %d: %s", round, clip(problem, 300))
-		if round == notifyRounds {
-			s.must(false, "it writes a backend that works")
-			return
-		}
 		msgs = append(msgs, map[string]string{"role": "assistant", "content": said},
 			map[string]string{"role": "user", "content": problem + "\n\nCorrect it, and give me the whole of backend/main.go again."})
 	}
-	s.row.TurnSec = int(time.Since(start).Seconds())
-	s.rig.keep(s.sc.id+".go.txt", []byte(code))
+	return "", ""
+}
+
+// notifyLead leads the tile through its two weeks and says how it was.
+func notifyLead(s *taRun, bin, code string, ask notifyAsk) {
 	g := &notifyGrader{notifyTile: newNotifyTile(s.t, ask.tile, bin, false, ask.people...)}
 	ask.lead(g)
 	g.end()
 	s.rig.keep(s.sc.id+".led.txt", []byte(g.log.String()))
-	s.row.WallSec = int(time.Since(start).Seconds())
 	s.note("by %s", notifyWords(code))
 	for _, x := range g.titles() {
 		s.note("%s", x)

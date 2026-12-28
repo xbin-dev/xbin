@@ -13,12 +13,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
 
 func taScenarios() []taScenario {
-	return append(append(taFanScenarios(), taLongScenarios()...), []taScenario{
+	return append(slices.Concat(taFanScenarios(), taLongScenarios(), taTellScenarios()), []taScenario{
 		{id: "go", what: "Go tile: an endpoint and the page showing it", coding: true, files: taGoTile, run: taCodingRun("go")},
 		{id: "python", what: "Python tile: the same", coding: true, files: taPyTile, run: taCodingRun("python")},
 		{id: "frontend", what: "frontend-only tile: a filter on the page", coding: true, files: taWebTile, run: taFrontendRun},

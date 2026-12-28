@@ -283,7 +283,7 @@ var notifyAsks = []notifyAsk{
 Who needs to hear of what:
 - Whoever looks after a contract that ends within 14 days has to decide: extend it, or let it end.
 - When the end date has passed and nobody decided, the law extends it by a year. Whoever looks after it must know that.
-- Anyone can ask for the yearly overview, a CSV of all contracts. Making it takes minutes on the real data, so it is made in the background, and who asked does something else meanwhile. (Don't simulate that it is slow.)
+- Anyone can ask for the yearly overview, a CSV of all contracts. Making it takes minutes on the real data, so it is made in the background: who asked does something else meanwhile, and wants to hear that it is ready. (Don't simulate that it is slow.)
 
 Its API, in JSON:
 - POST /contracts {"name", "end": "2027-03-31", "owner": "<user id>"} → {"id", …}. owner looks after it.

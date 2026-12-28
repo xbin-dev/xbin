@@ -354,6 +354,7 @@ func (x *notifyInbox) answer(route string, body []byte) (int, any) {
 		if err := json.Unmarshal(body, &n); err != nil {
 			return refuse(400, "%v", err)
 		}
+		n.User = strings.TrimPrefix(n.User, "user:") // (xbind takes both)
 		if n.Level == "" {
 			n.Level = "normal"
 		}
@@ -383,6 +384,7 @@ func (x *notifyInbox) answer(route string, body []byte) (int, any) {
 		if err := json.Unmarshal(body, &b); err != nil || b.Ref == "" && len(b.Refs) == 0 {
 			return refuse(400, "need {ref | refs, user?, state?}")
 		}
+		b.User = strings.TrimPrefix(b.User, "user:")
 		for _, o := range x.notes {
 			if !o.list && (b.User == "" || b.User == o.user) && o.ref != "" && (o.ref == b.Ref || slices.Contains(b.Refs, o.ref)) && (b.State != "read" || o.quiet()) {
 				o.live = false
@@ -409,6 +411,7 @@ func (x *notifyInbox) waiting(body []byte, refuse func(int, string, ...any) (int
 	}
 	was, now, refused := x.lists[b.List], map[[2]string]*notifyNote{}, []map[string]any{}
 	for _, n := range b.Waiting {
+		n.User = strings.TrimPrefix(n.User, "user:")
 		id := [2]string{n.User, n.Key}
 		why := ""
 		if n.Level == "" {
