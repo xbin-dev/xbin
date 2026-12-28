@@ -5,9 +5,9 @@
 // from this tree (test/xbindtest), a Go backend that allocates on demand
 // and writes a blob, and everything through xbind's HTTP API as the owner.
 //
-//   - memory: XBIN_LIMIT_MEM=96M. A backend OOM-killed at its cap leaves
+//   - memory: XBIN_LIMIT_MEM=256M. A backend OOM-killed at its cap leaves
 //     the backend log's line, and a sticky oom alert with a raise action;
-//     POST /limits +100 % with restart brings it back onto 192 MiB, where
+//     POST /limits +100 % with restart brings it back onto 512 MiB, where
 //     the allocation that killed it succeeds; a raise on a running backend
 //     resizes its leaf live, the same generation serving.
 //   - disk: XBIN_LIMIT_DISK=8M. A scope over its quota is write-blocked
@@ -293,34 +293,39 @@ func raise(t *testing.T, d *xbindtest.Daemon, tile, kind string, value int64, re
 
 // ---- memory ----
 
+// memLimit is the tiles' memory limit here, MiB. What a tile allocates is held
+// well away from it and from twice of it: a Go process alone takes up to 60 MiB
+// more where the kernel hands out huge pages.
+const memLimit = 256
+
 // covers D203 — a backend's memory cap, end to end: the OOM path (an
-// allocation past 96 MiB kills the backend; the backend log says so; a
-// sticky oom alert offers +25/+50/+100 %; a raise to 192 MiB with restart
+// allocation past the limit kills the backend; the backend log says so; a
+// sticky oom alert offers +25/+50/+100 %; a raise to twice with restart
 // clears it, the backend comes back onto the raised leaf, and the
 // allocation succeeds), the live raise (the leaf grows at once, the
-// same process serving), and a save of a tile that uses most of its limit
-// (overlap_test.go).
+// same process serving), and a save of a tile that uses most of its limit, or
+// of one that has outgrown it (overlap_test.go).
 func TestMemoryLimits(t *testing.T) {
 	a := xbindtest.Require(t)
 	base := xbindCgroup(t)
-	d := xbindtest.Start(t, a, xbindtest.Options{Cgroup: base, Env: []string{"XBIN_LIMIT_MEM=96M"}})
+	d := xbindtest.Start(t, a, xbindtest.Options{Cgroup: base, Env: []string{fmt.Sprintf("XBIN_LIMIT_MEM=%dM", memLimit)}})
 
 	t.Run("oom, raise, restart", func(t *testing.T) {
 		const tile = "apps/hog"
 		writeHog(t, d, tile, false)
 		first := nonce(t, d, tile)
 		leaf := leafDir(t, d, base, tile)
-		if got := readStr(filepath.Join(leaf, "memory.max")); got != strconv.Itoa(96<<20) {
-			t.Fatalf("the leaf's memory.max: %s, want 96 MiB", got)
+		if got := readStr(filepath.Join(leaf, "memory.max")); got != strconv.Itoa(memLimit<<20) {
+			t.Fatalf("the leaf's memory.max: %s, want %d MiB", got, memLimit)
 		}
 		// past the cap: OOM-killed (no soft ceiling under it, D306)
-		if r := d.Call(t, http.MethodGet, "/api/"+tile+"/hog?mb=150", nil); r.Status == 200 {
-			t.Fatalf("150 MiB in a 96 MiB leaf answered %d %s", r.Status, r)
+		if r := d.Call(t, http.MethodGet, "/api/"+tile+"/hog?mb=350", nil); r.Status == 200 {
+			t.Fatalf("350 MiB in a %d MiB leaf answered %d %s", memLimit, r.Status, r)
 		}
 		logFile := filepath.Join(d.WS, ".xbin", "log", util.CompKey(tile)+".log")
 		xbindtest.Eventually(t, 30*time.Second, "the backend log's OOM line", func() (bool, string) {
 			b := readStr(logFile)
-			return strings.Contains(b, ": OOM-killed at memory.max 96 MiB ---"), b
+			return strings.Contains(b, ": OOM-killed at memory.max 256 MiB ---"), b
 		})
 		for _, ln := range strings.Split(readStr(logFile), "\n") {
 			if strings.HasPrefix(ln, "--- ") {
@@ -338,10 +343,10 @@ func TestMemoryLimits(t *testing.T) {
 		switch act := oom.Action; {
 		case act == nil:
 			t.Fatalf("the oom alert has no action: %+v", *oom)
-		case act.Action != "raise-limit" || act.Kind != "memMiB" || act.Unit != "MiB" || act.Current != 96 || act.Tile != tile:
+		case act.Action != "raise-limit" || act.Kind != "memMiB" || act.Unit != "MiB" || act.Current != memLimit || act.Tile != tile:
 			t.Errorf("the action: %+v", *act)
-		case len(act.Choices) != 3 || act.Choices[2].Pct != 100 || act.Choices[2].Value != 192:
-			t.Errorf("the choices: %+v, want +25/+50/+100 %%, +100 %% at 192 MiB", act.Choices)
+		case len(act.Choices) != 3 || act.Choices[2].Pct != 100 || act.Choices[2].Value != 2*memLimit:
+			t.Errorf("the choices: %+v, want +25/+50/+100 %%, +100 %% at %d MiB", act.Choices, 2*memLimit)
 		case !strings.Contains(oom.Message, "/xbin/limits") || !strings.Contains(oom.Message, "bx limits raise "+tile+" memory"):
 			t.Errorf("the message names no way to raise it: %q", oom.Message)
 		}
@@ -349,8 +354,8 @@ func TestMemoryLimits(t *testing.T) {
 			t.Error("the oom alert isn't sticky")
 		}
 
-		r := raise(t, d, tile, "memMiB", 192, true)
-		if l := r.Limits["memMiB"]; l.Effective != 192 || l.Default != 96 || l.Hit != nil {
+		r := raise(t, d, tile, "memMiB", 2*memLimit, true)
+		if l := r.Limits["memMiB"]; l.Effective != 2*memLimit || l.Default != memLimit || l.Hit != nil {
 			t.Errorf("the row after the raise: %+v", l)
 		}
 		if findAlert(alerts(t, d), "oom", tile) != nil {
@@ -360,29 +365,31 @@ func TestMemoryLimits(t *testing.T) {
 			t.Error("the backend didn't restart")
 		}
 		raised := filepath.Join(leafDir(t, d, base, tile), "memory.max")
-		xbindtest.Eventually(t, 40*time.Second, "the restarted leaf at 192 MiB", func() (bool, string) { // more while an old version still lives in it (D440)
+		xbindtest.Eventually(t, 40*time.Second, "the restarted leaf at twice the limit", func() (bool, string) { // more while an old version still lives in it (D440)
 			got := readStr(raised)
-			return got == strconv.Itoa(192<<20), got
+			return got == strconv.Itoa(2*memLimit<<20), got
 		})
-		if r := d.Call(t, http.MethodGet, "/api/"+tile+"/hog?mb=150", nil); r.Status != 200 {
-			t.Errorf("150 MiB under the raised 192: %d %s", r.Status, r)
+		if r := d.Call(t, http.MethodGet, "/api/"+tile+"/hog?mb=350", nil); r.Status != 200 {
+			t.Errorf("350 MiB under the raised %d: %d %s", 2*memLimit, r.Status, r)
 		}
 	})
 
 	t.Run("a save of a tile that uses most of its limit", func(t *testing.T) { saveOverHalf(t, d, base) })
+
+	t.Run("a save of a tile that has outgrown its limit", func(t *testing.T) { saveOverTheLimit(t, d) })
 
 	t.Run("a live raise keeps the generation", func(t *testing.T) {
 		const tile = "apps/live"
 		writeHog(t, d, tile, false)
 		first := nonce(t, d, tile)
 		leaf := leafDir(t, d, base, tile)
-		r := raise(t, d, tile, "memMiB", 160, false)
-		if l := r.Limits["memMiB"]; l.Effective != 160 || l.Applied != 0 && l.Applied != 160 {
+		r := raise(t, d, tile, "memMiB", 384, false)
+		if l := r.Limits["memMiB"]; l.Effective != 384 || l.Applied != 0 && l.Applied != 384 {
 			t.Errorf("the row: %+v", l)
 		}
 		xbindtest.Eventually(t, 10*time.Second, "the live leaf raised", func() (bool, string) {
 			got := readStr(filepath.Join(leaf, "memory.max"))
-			return got == strconv.Itoa(160<<20), got
+			return got == strconv.Itoa(384<<20), got
 		})
 		if got := readStr(filepath.Join(leaf, "memory.high")); got != "max" {
 			t.Errorf("memory.high: %s, want max: no soft ceiling under the cap (D306)", got)

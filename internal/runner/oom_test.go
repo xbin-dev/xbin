@@ -54,13 +54,13 @@ func TestNoteExitReadsOOMBeforeRemove(t *testing.T) {
 	r := &Runner{cgOps: cg, LimitHooks: LimitHooks{OnOOM: tape.on}}
 	c := &registry.Component{Path: "apps/x"}
 
-	r.joinLeaf("apps/x", "main", ckX, "a.sock", fakePid)
+	seat := r.joinLeaf("apps/x", "main", ckX, "a.sock", fakePid)
 	cg.mu.Lock()
 	cg.order, cg.kills[ckX], cg.usage[ckX] = nil, 2, cgroup.Usage{MemMax: 2 << 30}
 	cg.mu.Unlock()
 	cg.exit(ckX, fakePid)
 	var log bytes.Buffer
-	inst := &instance{gen: 4, leaf: ckX, sock: "a.sock"}
+	inst := &instance{gen: 4, leaf: ckX, sock: "a.sock", seat: seat}
 	r.noteExit(c, "main", inst, &log)
 
 	if want := []string{"oom " + ckX, "remove " + ckX}; !reflect.DeepEqual(cg.order, want) {
@@ -95,10 +95,10 @@ func TestNoteExitReadsOOMBeforeRemove(t *testing.T) {
 	}
 
 	// a generation without kills: no line, no event, no OOM words
-	r.joinLeaf("apps/x", "main", ckX, "b.sock", fakePid+1)
+	seat = r.joinLeaf("apps/x", "main", ckX, "b.sock", fakePid+1)
 	cg.exit(ckX, fakePid+1)
 	log.Reset()
-	other := &instance{gen: 5, leaf: ckX, sock: "b.sock"}
+	other := &instance{gen: 5, leaf: ckX, sock: "b.sock", seat: seat}
 	r.noteExit(c, "main", other, &log)
 	if log.Len() != 0 || len(tape.take()) != 0 {
 		t.Errorf("an exit without kills: log %q", log.String())
@@ -131,9 +131,9 @@ func TestOOMSharedLeafDelta(t *testing.T) {
 
 	g1 := &instance{gen: 1, leaf: leafXdev, sock: "g1.sock"}
 	g2 := &instance{gen: 2, leaf: leafXdev, sock: "g2.sock"}
-	r.joinLeaf("apps/x", "dev", leafXdev, g1.sock, fakePid)
+	g1.seat = r.joinLeaf("apps/x", "dev", leafXdev, g1.sock, fakePid)
 	setKills(leafXdev, 2)
-	r.joinLeaf("apps/x", "dev", leafXdev, g2.sock, fakePid+1) // the leaf exists: its count stays where it was
+	g2.seat = r.joinLeaf("apps/x", "dev", leafXdev, g2.sock, fakePid+1) // the leaf exists: its count stays where it was
 	hits := r.AtLimitTile("apps/x")
 	if len(hits) != 1 || hits[0].OOMKills != 2 || hits[0].LimitMiB != 1024 || hits[0].Deployment != "dev" {
 		t.Fatalf("the poll: %+v, want dev's leaf with its 2 kills at 1 GiB", hits)
@@ -159,7 +159,7 @@ func TestOOMSharedLeafDelta(t *testing.T) {
 
 	// the leaf made fresh again counts from its own start
 	g3 := &instance{gen: 3, leaf: leafXdev, sock: "g3.sock"}
-	r.joinLeaf("apps/x", "dev", leafXdev, g3.sock, fakePid+2)
+	g3.seat = r.joinLeaf("apps/x", "dev", leafXdev, g3.sock, fakePid+2)
 	setKills(leafXdev, 1)
 	cg.exit(leafXdev, fakePid+2)
 	r.noteExit(c, "dev", g3, &log)
@@ -181,10 +181,10 @@ func TestOOMSharedLeafDelta(t *testing.T) {
 	// a person's partition's exit
 	pl := partitionLeaf("apps/x", "main", "u-0123456789abcdef0123456789abcdef")
 	pv := partitionView(c, "user:alice", "u-0123456789abcdef0123456789abcdef")
-	r.joinLeaf("apps/x", "main", pl, "p.sock", fakePid+4)
+	seat := r.joinLeaf("apps/x", "main", pl, "p.sock", fakePid+4)
 	setKills(pl, 1)
 	cg.exit(pl, fakePid+4)
-	r.noteExit(pv, "main", &instance{gen: 1, leaf: pl, sock: "p.sock"}, &log)
+	r.noteExit(pv, "main", &instance{gen: 1, leaf: pl, sock: "p.sock", seat: seat}, &log)
 	if got := tape.take(); len(got) != 1 || !got[0].Partition || got[0].Tile != "apps/x" {
 		t.Errorf("a person's partition's exit: %+v", got)
 	}
@@ -193,7 +193,7 @@ func TestOOMSharedLeafDelta(t *testing.T) {
 	r.vms.res = map[string]vmRes{"vm.sock": {release: func() {}, leafMiB: 704, memMiB: 512}}
 	vmLeaf := cgroup.DeploymentLeaf(ckX, "vm")
 	vmInst := &instance{gen: 7, leaf: vmLeaf, sock: "vm.sock"}
-	r.joinLeaf("apps/x", "vm", vmLeaf, vmInst.sock, fakePid+5)
+	vmInst.seat = r.joinLeaf("apps/x", "vm", vmLeaf, vmInst.sock, fakePid+5)
 	setKills(vmLeaf, 1)
 	cg.exit(vmLeaf, fakePid+5)
 	log.Reset()
@@ -207,7 +207,7 @@ func TestOOMSharedLeafDelta(t *testing.T) {
 
 	// a running VM generation's leaf: the poll takes its kills, tells none
 	r.states = map[string]*state{stateKey("apps/x", "vm"): {comp: "apps/x", dep: "vm", cur: vmInst}}
-	r.joinLeaf("apps/x", "vm", vmLeaf, vmInst.sock, fakePid+6)
+	vmInst.seat = r.joinLeaf("apps/x", "vm", vmLeaf, vmInst.sock, fakePid+6)
 	setKills(vmLeaf, 3)
 	for _, h := range r.AtLimitTile("apps/x") {
 		if h.Leaf == vmLeaf && h.OOMKills != 0 {

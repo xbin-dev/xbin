@@ -1367,9 +1367,12 @@ backend is capped so it degrades *itself*, not the box:
   from before the new one joins until the old one is gone, then the tile's own
   again. It adds up three at most, however fast a tile is saved. What you see
   as the limit is the tile's own number all along; the memory in use counts
-  every version. A new version that alone holds more than the limit before it
-  answers is stopped, and the old one goes on (where the machine can swap it
-  is let through, slow). `pids.max` and the CPU share stay one for all.
+  every version. A new version that needs more than the limit before it
+  answers, all its processes together, is stopped, and the old one goes on:
+  the backend log says so, the approvers get the same alert as for a kill, and
+  a raise starts it. Where the machine can swap it is let through, slow; and
+  where no old one serves, it is started and the kernel judges it. `pids.max`
+  and the CPU share stay one for all.
 - **Processes** — `pids.max` `max(512, ncpu×8)`: a fork bomb hits its own
   ceiling. This is also the practical cap on **namespace/mount exhaustion** —
   every user/mount/pid namespace needs a process, so `pids.max` bounds how many
@@ -1516,8 +1519,8 @@ backend's `"vm"` sizes above the VM policy ([elements.md](/docs/elements.md))
 the tile up to the org's per-tile ceiling ([auth.md](/docs/auth.md)
 §Ownership). Until then the default applies; an org admin sees an ask
 above the org's ceiling greyed, with the ceiling named. A tile that meets a cap (an
-OOM kill, a full quota, a sandbox refused or stopped at its tile's total)
-gets an alert that offers to raise it by +25 %, +50 % (pre-selected) or
+OOM kill, a new version too large for the memory limit, a full quota, a
+sandbox refused or stopped at its tile's total) gets an alert that offers to raise it by +25 %, +50 % (pre-selected) or
 +100 %. The prompt shows on the tile's window, the shell's banner, its ⚙ →
 Limits, the admin console's runtime → limits tab, the `/xbin/limits` page
 (served by xbind, so it works with any scaffold) and `bx limits`. The hit
@@ -1532,8 +1535,9 @@ stays until a decision on that kind or an approver dismisses it.
   may override it. vCPUs only meet the host's count: they are shared by
   weight. Every decision is re-checked under the store's lock.
 - **When it applies.** A memory raise resizes the running backend's leaf
-  at once (`memory.max`); a crash-looping tile
-  restarts. A lower value — a revert — waits for the backend's next start,
+  at once (`memory.max`); a crash-looping tile restarts, and so does one whose
+  new version was stopped for its size (a deploy that failed for it is asked
+  for again). A lower value — a revert — waits for the backend's next start,
   so an edit never OOM-kills it. Every deployment and every person's
   partition gets the raised cap, each its own (never one shared cap). A
   disk raise lifts the `507` within seconds (the disk monitor rescans). A

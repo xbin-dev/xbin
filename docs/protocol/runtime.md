@@ -894,10 +894,12 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    it), dismiss (POST /limits/dismiss…)
                                    for approvers only. Kinds oom (warn,
                                    sticky: OOM-killed at its memory
-                                   limit), sbx-cap (tile sandboxes at
-                                   their total), quota (a scope at its
-                                   disk quota), quota-near (warn, from 90 %
-                                   of it, with the action), tile-limits
+                                   limit, or a new version stopped
+                                   because it needs more), sbx-cap (tile
+                                   sandboxes at their total), quota (a
+                                   scope at its disk quota), quota-near
+                                   (warn, from 90 % of it, with the
+                                   action), tile-limits
                                    (crit, admins: data/tile-limits.json
                                    can't be read). Kind memory (warn,
                                    passing): a backend under memory

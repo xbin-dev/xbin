@@ -10,12 +10,15 @@
 package runner
 
 import (
+	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -24,9 +27,14 @@ import (
 	"github.com/xbin-dev/xbin/internal/sbx"
 )
 
-// depHelperHold names the MiB a helper backend takes once it is in its leaf,
-// before it listens, and again at each SIGUSR1.
-const depHelperHold = "RUNNER_DEPLOYMENTS_HOLD"
+const (
+	// depHelperHold names the MiB a helper backend takes once it is in its
+	// leaf, before it listens, and again at each SIGUSR1.
+	depHelperHold = "RUNNER_DEPLOYMENTS_HOLD"
+	// depHelperWith names how many more processes the backend starts first,
+	// each taking as much; in such a process it is "child".
+	depHelperWith = "RUNNER_DEPLOYMENTS_WITH"
+)
 
 func init() {
 	depHelperStart = func() {
@@ -43,6 +51,25 @@ func init() {
 		}
 		take := func() {
 			if _, err := syscall.Mmap(-1, 0, n<<20, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_ANON|syscall.MAP_PRIVATE|syscall.MAP_POPULATE); err != nil {
+				os.Exit(4)
+			}
+		}
+		if os.Getenv(depHelperWith) == "child" {
+			take()
+			_, _ = os.NewFile(3, "taken").Write([]byte("x"))
+			_, _ = io.Copy(io.Discard, os.Stdin) // until its parent is gone
+			os.Exit(0)
+		}
+		with, _ := strconv.Atoi(os.Getenv(depHelperWith))
+		for range with {
+			child := exec.Command("/proc/self/exe", os.Args[1:]...)
+			child.Env = append(os.Environ(), depHelperWith+"=child")
+			taken, w, err := os.Pipe()
+			child.ExtraFiles = []*os.File{w}
+			if _, perr := child.StdinPipe(); err != nil || perr != nil || child.Start() != nil {
+				os.Exit(4)
+			}
+			if _, err := taken.Read(make([]byte, 1)); err != nil {
 				os.Exit(4)
 			}
 		}
@@ -158,19 +185,29 @@ func TestLeafRoomOnCgroupfs(t *testing.T) {
 // covers D440 — a new version that takes more than the tile's limit before it
 // serves anybody is refused beside the old one, which goes on: without that
 // the room for two would let it take over, and the kernel would end it, with
-// nobody behind it, as soon as the old one was gone.
+// nobody behind it, as soon as the old one was gone. What it takes counts over
+// all its processes. A raise above what it took starts it.
 func TestLeafRoomRefusesAGiant(t *testing.T) {
+	t.Run("one process", func(t *testing.T) { refusesAGiant(t, "300", "0") })
+	t.Run("three processes", func(t *testing.T) { refusesAGiant(t, "100", "2") })
+}
+
+func refusesAGiant(t *testing.T, each, with string) {
 	cg, _ := delegatedCgroup(t)
-	const limit = 256 // MiB
+	var limit atomic.Int64
+	limit.Store(256 << 20)
 	h := newHostWorld(t, 0)
 	t.Setenv(depHelperHold, "60")
 	h.r.Cgroup = cg
-	h.r.LimitsFor = func(tile, dep string) cgroup.Limits { return cgroup.Limits{MemMax: limit << 20, PidsMax: 512} }
+	h.r.LimitsFor = func(tile, dep string) cgroup.Limits { return cgroup.Limits{MemMax: limit.Load(), PidsMax: 512} }
+	var told oomTape
+	h.r.OnOOM = told.on
 	if got := h.ensure(); got != "g1" {
 		t.Fatalf("ensure: %s", got)
 	}
 	g1 := curOf(t, h.r, "apps/x", "main")
-	t.Setenv(depHelperHold, "300")
+	t.Setenv(depHelperHold, each)
+	t.Setenv(depHelperWith, with)
 	h.r.Changed(h.c)
 	failed := func() string { e, _ := h.r.Status()["apps/x"].(map[string]any)["error"].(string); return e }
 	waitUntil(t, "g2's start decided", func() bool { return failed() != "" || curOf(t, h.r, "apps/x", "main") != g1 })
@@ -180,7 +217,13 @@ func TestLeafRoomRefusesAGiant(t *testing.T) {
 	if !alive(g1) || curOf(t, h.r, "apps/x", "main") != g1 || cg.OOMKills(ckX) != 0 {
 		t.Errorf("the old version alive %v, serving %v, %d kills", alive(g1), curOf(t, h.r, "apps/x", "main") == g1, cg.OOMKills(ckX))
 	}
-	waitUntil(t, "the leaf back at one version's", func() bool { u, _ := cg.Usage(ckX); return u.MemMax == limit<<20 })
+	waitUntil(t, "the leaf back at one version's", func() bool { u, _ := cg.Usage(ckX); return u.MemMax == limit.Load() })
+	if evs := told.take(); len(evs) != 1 || evs[0].HeldMiB < 300 || evs[0].HeldMiB > 512 || evs[0].Kills != 0 || evs[0].LimitMiB != 256 {
+		t.Errorf("the approvers hear of %+v, want one version that holds 300 MiB and more", evs)
+	}
+	limit.Store(1 << 30)
+	h.r.ApplyLimits("apps/x", false)
+	waitUntil(t, "the raise starts it", func() bool { return statusOf(h.r, "apps/x") == "healthy g3" })
 }
 
 func procsIn(cg *cgroup.Manager, leaf string) []int { pids, _ := cg.Procs(leaf); return pids }

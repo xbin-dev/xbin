@@ -136,7 +136,7 @@ func TestPartitionBuildOnce(t *testing.T) {
 
 	w.r.StopPartition("apps/x", "main", "user:p0")
 	w.f.takeLog()
-	if g := w.ensure("user:p0"); g != "g1" {
+	if g := w.ensure("user:p0"); g != "g4" { // its numbers go on (nextGen)
 		t.Fatalf("p0 after its stop: %s", g)
 	}
 	if log := w.f.takeLog(); count(log, "build ") != 1 {
@@ -169,7 +169,7 @@ func TestPartitionStartRetried(t *testing.T) {
 	if got := w.ensure("user:alice"); !strings.Contains(got, "did not become healthy") {
 		t.Fatalf("alice's first start: %s", got)
 	}
-	if got := w.ensure("user:alice"); got != "g1" {
+	if got := w.ensure("user:alice"); got != "g2" {
 		t.Errorf("alice's next request: %s, want a fresh start", got)
 	}
 	w.f.failNext("build", "apps/x", "main", 1)

@@ -108,8 +108,10 @@ func (r *Runner) waitingOnXbind(inst *instance) func() bool {
 // its calls are still in flight. Never the log's content: the error reaches
 // every build-error subscriber, and output can carry secrets.
 func (r *Runner) unhealthy(v *registry.Component, inst *instance, err error) error {
-	if errors.Is(err, errTooBig) {
+	var big *tooBigError
+	if errors.As(err, &big) {
 		stoppedLine(inst, err)
+		r.tellTooBig(v, inst, big)
 	}
 	if !errors.Is(err, errNeverListened) {
 		return fmt.Errorf("backend did not become healthy: %w", err)

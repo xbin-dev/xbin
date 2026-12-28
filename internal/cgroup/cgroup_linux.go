@@ -397,12 +397,13 @@ func writeLimitsTo(write func(path, val string) error, leaf string, l Limits) {
 // a cut writes memory.high first, so a soft ceiling is never above the hard
 // one in between. The kernel takes either on a populated cgroup at once: a
 // raise frees a leaf that was reclaiming, a cap below memory.current
-// reclaims and then OOM-kills — callers cut a live leaf only to the limit of
+// reclaims and then OOM-kills, before the write returns or, on newer kernels,
+// when the leaf next allocates — callers cut a live leaf only to the limit of
 // what still lives there (runner/leafroom.go). A zero
 // MemMax lifts the cap ("max"), the cap a leaf made without one has. nil
 // when cgroups are off; an error when the leaf doesn't exist. The caller
-// orders one leaf's Resizes: the manager's lock isn't held, since a cut
-// returns once the kernel has reclaimed, and every other start would wait.
+// orders one leaf's Resizes: the manager's lock isn't held, since a cut may
+// return only once the kernel has reclaimed, and every other start would wait.
 func (m *Manager) Resize(name string, l Limits) error {
 	if !m.Enabled() {
 		return nil

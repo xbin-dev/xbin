@@ -177,6 +177,11 @@ func (f *fakeCgroup) Usage(name string) (cgroup.Usage, bool) {
 	return f.usage[name], ok
 }
 
+func (f *fakeCgroup) ReadCaps(name string) (cgroup.Caps, bool) {
+	u, ok := f.Usage(name)
+	return cgroup.Caps{MemMax: u.MemMax}, ok
+}
+
 func (f *fakeCgroup) sum(leaves []string) cgroup.Usage {
 	u := cgroup.Usage{MemMax: -1}
 	for _, l := range leaves {
@@ -344,7 +349,7 @@ func TestCgroupLeafPerDeployment(t *testing.T) {
 	if devLeaf != leafXdev {
 		t.Fatalf("dev's leaf %q, want %q", devLeaf, leafXdev)
 	}
-	h.r.joinLeaf("apps/x", "dev", devLeaf, "no-vm.sock", fakePid)
+	seat := h.r.joinLeaf("apps/x", "dev", devLeaf, "no-vm.sock", fakePid)
 	want = []string{"add " + leafXdev + " mem=268435456 pids=64 weight=50"}
 	if got := cg.takeLog(); !reflect.DeepEqual(got, want) {
 		t.Errorf("dev's join:\n got %q\nwant %q", got, want)
@@ -364,7 +369,7 @@ func TestCgroupLeafPerDeployment(t *testing.T) {
 
 	// dev exits: its leaf alone goes; main's next generation stays nested.
 	cg.exit(devLeaf, fakePid)
-	h.r.leaveLeaf(cg, devLeaf, "no-vm.sock")
+	h.r.leaveLeaf(cg, devLeaf, seat)
 	if cg.has(leafXdev) || !cg.has(leafXmn) {
 		t.Errorf("dev's exit: dev leaf left %v, main's leaf kept %v", cg.has(leafXdev), cg.has(leafXmn))
 	}

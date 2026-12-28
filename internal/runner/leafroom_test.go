@@ -9,6 +9,7 @@ package runner
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -64,7 +65,7 @@ func newRoomRig(t *testing.T, memMiB int64) *roomRig {
 		g.pids[gen] = pid
 		unlist[inst] = g.r.sbxAddLeaf(c, gen, inst.sock, pid, inst.leaf)
 		g.mu.Unlock()
-		g.r.joinLeaf(c.Path, "main", inst.leaf, inst.sock, pid)
+		inst.seat = g.r.joinLeaf(c.Path, "main", inst.leaf, inst.sock, pid)
 		return inst, err
 	}
 	g.r.engine.stop = func(inst *instance, d time.Duration) {
@@ -105,6 +106,15 @@ func (g *roomRig) release(gen int) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	close(g.held[gen])
+}
+
+// full has the tile's leaf read as holding memMiB, on a host that can't swap.
+func (g *roomRig) full(memMiB int64) {
+	g.cg.mu.Lock()
+	defer g.cg.mu.Unlock()
+	u := g.cg.usage[ckX]
+	u.MemCurrent, g.cg.noSwap = memMiB*mib, true
+	g.cg.usage[ckX] = u
 }
 
 func (g *roomRig) limit(memMiB int64) {
@@ -176,6 +186,9 @@ func (g *roomRig) told(what string, memMiB int64) {
 			if u.MemMax != memMiB*mib {
 				g.t.Errorf("%s: %s's usage says a limit of %d MiB, want %d", what, e.ID, u.MemMax/mib, memMiB)
 			}
+		}
+		if c, ok := g.r.LeafCaps(e); !ok || c.MemMax != memMiB*mib {
+			g.t.Errorf("%s: %s's caps say %d MiB, want %d", what, e.ID, c.MemMax/mib, memMiB)
 		}
 	}
 	for _, h := range g.r.AtLimitTile("apps/x") {
@@ -287,7 +300,9 @@ func TestLeafRoomForThreeAtOnce(t *testing.T) {
 }
 
 // covers D440 — a tile without a memory limit: its leaf has none with one
-// version and with two, and nothing is written when one goes.
+// version and with two, and nothing is written when one goes. One whose limit
+// is taken away while a version lives: the leaf's is lifted before the next
+// joins, and is not back when the old one goes.
 func TestLeafRoomWithoutALimit(t *testing.T) {
 	g := newRoomRig(t, 0)
 	g.r.Ensure(t.Context(), g.c)
@@ -297,6 +312,16 @@ func TestLeafRoomWithoutALimit(t *testing.T) {
 	waitUntil(t, "g1 gone", func() bool { pids, _ := g.cg.Procs(ckX); return len(pids) == 1 })
 	g.r.Stop("apps/x")
 	g.wrote("no limit", "join 0", "join 0", "remove")
+
+	g.limit(1024)
+	g.r.Ensure(t.Context(), g.c)
+	g.hold(3)
+	g.limit(0)
+	g.save("g4")
+	g.release(3)
+	waitUntil(t, "g3 gone", func() bool { pids, _ := g.cg.Procs(ckX); return len(pids) == 1 })
+	g.r.Stop("apps/x")
+	g.wrote("the limit taken away", "join 1024", "set 0", "join 0", "remove")
 }
 
 // covers D440 D203 — a limit changed while two live. A raise is both's at
@@ -359,7 +384,7 @@ func TestLeafRoomPerPartition(t *testing.T) {
 	leafOf := func(who string) string { return partitionLeaf("apps/x", "main", "u-"+strings.Repeat(who, 32)) }
 	join := func(who string, gen int) *instance {
 		inst := &instance{gen: gen, leaf: leafOf(who), sock: fmt.Sprintf("%s/g%d.sock", who, gen), cmd: nil}
-		g.r.joinLeaf("apps/x", "main", inst.leaf, inst.sock, fakePid+gen)
+		inst.seat = g.r.joinLeaf("apps/x", "main", inst.leaf, inst.sock, fakePid+gen)
 		return inst
 	}
 	writes := func(who string) []string {
@@ -407,7 +432,7 @@ func TestLeafRoomWithVMs(t *testing.T) {
 	insts := map[string]*instance{}
 	join := func(sock string) {
 		insts[sock] = &instance{gen: len(insts) + 1, leaf: ckX, sock: sock}
-		g.r.joinLeaf("apps/x", "main", ckX, sock, fakePid+len(insts))
+		insts[sock].seat = g.r.joinLeaf("apps/x", "main", ckX, sock, fakePid+len(insts))
 	}
 	exit := func(sock string) {
 		g.cg.exit(ckX, fakePid+insts[sock].gen)
@@ -433,9 +458,9 @@ func TestLeafRoomWithVMs(t *testing.T) {
 }
 
 // covers D440 — a new version that holds more than the tile's limit before it
-// serves is refused while the old one goes on; not where it is alone, where the
-// kernel can swap, where the two are under the limit together, or where it
-// can't be said for sure (one process under the limit).
+// serves is refused while the old one goes on, and the approvers are told of
+// it; not where it is alone, where the kernel can swap, where the two are
+// under the limit together, or where what it holds could be reclaimed.
 func TestLeafRoomTooBigToTakeOver(t *testing.T) {
 	g := newRoomRig(t, 1024)
 	held := map[int]int64{1: 1500, 2: 1500, 3: 1500, 4: 900, 5: 1500}
@@ -454,11 +479,14 @@ func TestLeafRoomTooBigToTakeOver(t *testing.T) {
 	g.wrote("alone", "join 1024")
 	g.r.Changed(g.c)
 	g.wrote("g2 refused", "join 2048", "set 1024")
-	const want = "backend did not become healthy: it needs more memory than the tile may have: 1500 MiB before it answers anybody, and the tile's memory limit is 1 GiB" +
+	const want = "backend did not become healthy: it needs more memory than the tile may have: 1.5 GiB before it answers anybody, and the tile's memory limit is 1 GiB" +
 		" — raise it (the tile's ⚙ → Limits, /xbin/limits, `bx limits raise apps/x memory`)"
 	waitUntil(t, "the refusal", func() bool { return strings.Contains(statusOf(g.r, "apps/x"), " · ") })
 	if s := statusOf(g.r, "apps/x"); s != "healthy g2 · "+want {
 		t.Errorf("the refusal: %s", s)
+	}
+	if evs, want := g.oom.take(), []OOMEvent{{Tile: "apps/x", Deployment: "main", Gen: 2, LimitMiB: 1024, HeldMiB: 1500}}; !reflect.DeepEqual(evs, want) {
+		t.Errorf("the approvers hear of %+v, want %+v", evs, want)
 	}
 	if a := answer(g.r.Ensure(t.Context(), g.c)); a != "g1" {
 		t.Errorf("who serves: %s, want g1", a)
@@ -477,21 +505,129 @@ func TestLeafRoomTooBigToTakeOver(t *testing.T) {
 	g.save("g5")
 }
 
+// covers D440 — a version refused for its size starts by itself once the
+// limit is above the one it was refused at; a decision that leaves the limit,
+// or lowers it, restarts nothing.
+func TestLeafRoomRaiseStartsTheRefused(t *testing.T) {
+	g := newRoomRig(t, 1024)
+	g.r.room.held = func(inst *instance) int64 { return map[int]int64{2: 1500, 4: 1500}[inst.gen] * mib }
+	g.r.Ensure(t.Context(), g.c)
+	g.full(1500)
+	refused := func(gen int) {
+		t.Helper()
+		g.r.Changed(g.c)
+		waitUntil(t, fmt.Sprintf("g%d refused", gen), func() bool {
+			evs := g.oom.take()
+			return len(evs) == 1 && evs[0].Gen == gen && evs[0].HeldMiB == 1500
+		})
+		waitUntil(t, "its start over", func() bool { busy, _ := g.r.Activity(); return !busy })
+	}
+	refused(2)
+	_, before := g.r.Activity()
+	g.r.ApplyLimits("apps/x", false)
+	g.limit(512)
+	g.r.ApplyLimits("apps/x", false)
+	if _, now := g.r.Activity(); now != before {
+		t.Error("a decision that leaves the limit, or lowers it, restarted the tile")
+	}
+	g.limit(2048)
+	g.r.ApplyLimits("apps/x", false)
+	waitUntil(t, "the new version serves", func() bool { return statusOf(g.r, "apps/x") == "healthy g3" })
+
+	g.limit(1024)
+	refused(4)
+	g.limit(0)
+	g.r.ApplyLimits("apps/x", false)
+	waitUntil(t, "the new version serves without a limit", func() bool { return statusOf(g.r, "apps/x") == "healthy g5" })
+}
+
+// covers D440 — with nobody serving, a new version isn't refused for its
+// size: the old one beside it only ends. A refusal would keep the tile down.
+func TestLeafRoomNobodyServesNobodyRefused(t *testing.T) {
+	g := newRoomRig(t, 1024)
+	g.r.room.held = func(inst *instance) int64 { return 1500 * mib }
+	g.r.Ensure(t.Context(), g.c)
+	g.hold(1)
+	g.save("g2") // the two are under the limit together
+	g.full(1700)
+	g.end(curOf(t, g.r, "apps/x", "main"))
+	g.f.crash("apps/x", "main")
+	waitUntil(t, "the crash seen", func() bool {
+		s := g.r.existingState("apps/x")
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.cur == nil
+	})
+	if a := answer(g.r.Ensure(t.Context(), g.c)); a != "g3" {
+		t.Errorf("a request while only g1 drains: %s, want g3", a)
+	}
+	g.release(1)
+	if evs := g.oom.take(); len(evs) != 0 {
+		t.Errorf("told of %+v", evs)
+	}
+}
+
+// covers D440 — whom a new version too large for the limit is refused for:
+// the one that serves beside it, and nobody else.
+func TestLeafRoomRefusedForWhom(t *testing.T) {
+	g := newRoomRig(t, 1024)
+	g.r.room.held = func(inst *instance) int64 { return 1024*mib + 1 }
+	join := func(leaf string, gen int) *instance {
+		inst := &instance{gen: gen, leaf: leaf, waitCh: make(chan struct{})}
+		inst.seat = g.r.joinLeaf("apps/x", "main", leaf, "", fakePid+gen)
+		return inst
+	}
+	serves, retired, ended, elsewhere := join(ckX, 1), join(ckX, 2), join(ckX, 3), join(leafXmn, 4)
+	retired.retired.Store(true)
+	close(ended.waitCh)
+	inst := join(ckX, 5)
+	g.full(1500)
+	for what, old := range map[string]*instance{"nobody": nil, "one being stopped": retired, "one that ended": ended, "one in a leaf of its own": elsewhere} {
+		if err := g.r.tooBig(g.c, inst, old); err != nil {
+			t.Errorf("beside %s: %v", what, err)
+		}
+	}
+	var e *tooBigError
+	if err := g.r.tooBig(g.c, inst, serves); !errors.As(err, &e) || e.heldMiB() != 1025 {
+		t.Errorf("beside the one that serves: %v, want a refusal that names more than the limit", err)
+	}
+}
+
+// covers D440 — a version's place in its leaf is its own, whatever its
+// socket is called: of two with one name, the older one's end leaves the newer
+// one its room and its limit.
+func TestLeafRoomTwoOfOneName(t *testing.T) {
+	g := newRoomRig(t, 1024)
+	a := &instance{gen: 1, leaf: ckX, sock: "g1.sock"}
+	b := &instance{gen: 1, leaf: ckX, sock: "g1.sock"}
+	a.seat = g.r.joinLeaf("apps/x", "main", ckX, a.sock, fakePid+1)
+	b.seat = g.r.joinLeaf("apps/x", "main", ckX, b.sock, fakePid+2)
+	g.cg.exit(ckX, fakePid+1)
+	g.r.noteExit(g.c, "main", a, &g.log)
+	g.wrote("the older one gone", "join 1024", "join 2048", "set 1024")
+	g.limit(2048)
+	g.r.ApplyLimits("apps/x", false)
+	g.wrote("raised", "set 2048")
+	g.cg.exit(ckX, fakePid+2)
+	g.r.noteExit(g.c, "main", b, &g.log)
+	g.wrote("both gone", "remove")
+}
+
 // covers D440 D306 — a soft ceiling follows the same rule as the hard one,
 // where every version has one; none otherwise, and none for a VM.
 func TestSumRoomSoftCeiling(t *testing.T) {
-	v := func(mem, high int64, vm bool) leafVersion { return leafVersion{mem: mem, high: high, vm: vm} }
+	v := func(mem, high int64, vm bool) *leafVersion { return &leafVersion{mem: mem, high: high, vm: vm} }
 	for _, c := range []struct {
 		name      string
-		vs        []leafVersion
+		vs        []*leafVersion
 		mem, high int64
 	}{
-		{"one", []leafVersion{v(8, 7, false)}, 8, 7},
-		{"two", []leafVersion{v(8, 7, false), v(4, 3, false)}, 12, 10},
-		{"one of two has none", []leafVersion{v(8, 7, false), v(4, 0, false)}, 12, 0},
-		{"four: the three largest", []leafVersion{v(1, 1, false), v(8, 7, false), v(4, 3, false), v(2, 2, false)}, 14, 12},
-		{"no limit on one", []leafVersion{v(8, 7, false), v(0, 0, false)}, 0, 0},
-		{"a VM", []leafVersion{v(8, -1, true)}, 16, 0},
+		{"one", []*leafVersion{v(8, 7, false)}, 8, 7},
+		{"two", []*leafVersion{v(8, 7, false), v(4, 3, false)}, 12, 10},
+		{"one of two has none", []*leafVersion{v(8, 7, false), v(4, 0, false)}, 12, 0},
+		{"four: the three largest", []*leafVersion{v(1, 1, false), v(8, 7, false), v(4, 3, false), v(2, 2, false)}, 14, 12},
+		{"no limit on one", []*leafVersion{v(8, 7, false), v(0, 0, false)}, 0, 0},
+		{"a VM", []*leafVersion{v(8, -1, true)}, 16, 0},
 		{"nobody", nil, 0, 0},
 	} {
 		if got := sumRoom(c.vs); got.MemMax != c.mem || got.MemHigh != c.high {

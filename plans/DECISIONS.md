@@ -8817,11 +8817,16 @@ here: cut from the old end, never reword.
     not "twice": a lowered limit is the new version's alone, a raise is everyone's, and a third version that comes while two still answer (25 s, since `Serve` waits) has its room.
     Three at most, or a tile could take many times its limit by saving itself. A VM's leaf keeps its two when alone.
     The sum never leaves the runner: Runtime, `bx status`, the limits page, a kill's words and alert name the tile's own number. While it was one number for both, a new version too
-    large for the limit was killed at its start and the old one stayed; with room it would have taken over and died with the old one gone. So one that alone holds more than the limit
-    before it answers is refused, only where that is certain (one process's private memory, no swap).
+    large for the limit was killed at its start and the old one stayed; with room it would have taken over and died with the old one gone. So one that holds more than the limit before
+    it answers is refused while the old one serves, only where that is certain (its processes' private memory, no swap). It is told as a kill is, to the approvers, and a raise starts
+    it: without a kill there was no alert, and nothing that tried again. With nobody serving it is started: a refusal kept the tile down until the next save (the review; ran).
+    A version's place in the leaf's books is its own, not its socket's path: a person's partition that is stopped and asked for again counted from g1 once more while the old g1 still
+    ended, and kept twice its limit for good. Numbers now go on while xbind runs (`nextGen`), since the socket was shared as well: the old one's end removed it under the new one, and
+    55 of 64 calls at once got a 502 (ran, on a real xbind; older than this decision).
     `pids.max` stays shared: nobody met it, and a fork bomb's ceiling is not to double by itself.
     Rejected: a cgroup for each version under the leaf (exact, but every reader of a leaf's processes, the kill route and the sweep would change), ending the oldest version when a
-    third starts (its answers are lost on tiles with room to spare), lowering the cap by `memory.high` first (D306).
+    third starts (its answers are lost on tiles with room to spare), lowering the cap by `memory.high` first (D306), judging a new version by the leaf's memory less the old one's
+    (page cache and shared pages belong to nobody: only `Pss_Anon` is a version's own).
   Rejected: ending a person's running sessions when their level sinks (docs/overview/09-terminals.md says they live on; a change of its own), a level check on every call of a page
   (each request, for the last 15 minutes), the workspace's 79 KB in Codex's and OpenCode's context by configuration (Codex cuts at 32 KB; a pointer costs a sentence), a `CLAUDE.md` written
   into people's tiles.

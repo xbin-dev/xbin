@@ -310,10 +310,9 @@ func (r *Runner) restorePrevious(c *registry.Component, s *state, dep string, ol
 	var inst *instance
 	if err == nil {
 		s.mu.Lock()
-		s.gen++
-		gen := s.gen
+		gen := r.nextGen(s)
 		s.mu.Unlock()
-		if inst, err = r.spawnFor(g.view, dep, g.bin, gen); err != nil {
+		if inst, err = r.spawnFor(g.view, dep, g.bin, gen, nil); err != nil {
 			g.release()
 		}
 	}

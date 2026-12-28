@@ -68,6 +68,7 @@ type instance struct {
 	started      time.Time        // for uptime
 	waitCh       chan struct{}    // closed when the process exits
 	out          logRef           // its log, for a failed health check's message (health.go)
+	seat         *leafVersion     // its place in its leaf's books (leafroom.go); nil without cgroups
 	// Per deployment (deploy.go); zero values mean today's generation: the
 	// work tree bound at c.Dir, the tile's one bin, its flat CompKey leaf.
 	dep      string // its deployment's name
@@ -341,9 +342,7 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 	}
 
 	s.mu.Lock()
-	s.gen++
-	gen := s.gen
-	old := s.cur
+	gen, old := r.nextGen(s), s.cur
 	first := old != nil && r.stopFirst(v) // vm.go: no two guests on one sqlite
 	if first {
 		s.cur = nil
@@ -367,7 +366,7 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 		return err
 	}
 	inst.code, inst.root, inst.artifact = code, g.root, g.artifact
-	if err := r.awaitHealthy(v, inst); err != nil {
+	if err := r.awaitHealthy(v, inst, old); err != nil {
 		if !errors.Is(err, errExited) && r.wantsVM(v) {
 			r.dumpVM(inst) // vm.go: what the guest was doing, into the log
 			r.sbxFail(v, sbx.Health, fmt.Errorf("the VM backend never listened: %w — what the VM was doing is in %s", err, deploymentLog(v.Path, r.viewDeployment(v))))
@@ -516,14 +515,14 @@ func (r *Runner) startDeployment(c *registry.Component, dep, bin string, gen int
 	leaf := r.leafOf(c, dep)
 	mode, unlist := r.modeOf(c, sock), r.sbxAddLeaf(c, gen, sock, cmd.Process.Pid, r.listedLeaf(leaf))
 	r.registerGen(token, c, dep) // a person's partition's with its partition (partitions.go)
-	r.joinLeaf(c.Path, dep, leaf, sock, cmd.Process.Pid)
+	seat := r.joinLeaf(c.Path, dep, leaf, sock, cmd.Process.Pid)
 	// Range-uid sandbox: map the child's uids and release its init (which is
 	// blocked waiting) before anything reads back from it (e.g. the TUN fd).
 	if err := sb.SetupUserns(); err != nil {
 		fmt.Fprintf(logf, "userns setup: %v\n", err)
 	}
 
-	inst := &instance{gen: gen, sock: sock, listen: listen, token: token, cmd: cmd, started: time.Now(), egress: pol.Strings(), waitCh: make(chan struct{}), leaf: leaf, out: out}
+	inst := &instance{gen: gen, sock: sock, listen: listen, token: token, cmd: cmd, started: time.Now(), egress: pol.Strings(), waitCh: make(chan struct{}), leaf: leaf, seat: seat, out: out}
 
 	// Network setup: the init handed back its TUN fd(s) — egress first, then one
 	// per provider client-link, then this component's own lan-ingress legs. The

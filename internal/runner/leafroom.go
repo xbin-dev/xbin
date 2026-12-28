@@ -44,26 +44,27 @@ const roomVersions = 3
 type leafRoom struct {
 	mu     sync.Mutex // the map and every leaf's versions; never held over a write
 	leaves map[string]*leafVersions
-	// held is a test's: what a generation's processes hold (largestAnon)
+	// held is a test's: what a generation's processes hold (privateMem)
 	held func(inst *instance) int64
 }
 
 type leafVersions struct {
 	// writing is held from a change of versions to the end of the write it
 	// asks for, so the last write is the newest sum. It is each leaf's own:
-	// under a lowered cap the kernel first reclaims what is above it, which
-	// can take seconds.
+	// many kernels reclaim what is above a lowered cap before the write
+	// returns, which can take seconds (newer ones at the next allocation).
 	writing sync.Mutex
 	users   int // who holds writing or waits for it: the entry stays for them
 
 	tile, dep string
-	versions  []leafVersion // in the order they joined
-	wrote     cgroup.Limits // memory.max and memory.high as last written
+	versions  []*leafVersion // in the order they joined
+	wrote     cgroup.Limits  // memory.max and memory.high as last written
 }
 
-// leafVersion is one living generation and what it may have for itself.
+// leafVersion is one living generation's place in its leaf (instance.seat) and
+// what it may have for itself. The place is its name in these books: a number
+// or a socket's path can come again while the one that had it still ends.
 type leafVersion struct {
-	sock      string // the generation
 	pid       int
 	mem, high int64 // memory.max and memory.high, bytes; 0 = none
 	vm        bool
@@ -73,18 +74,18 @@ type leafVersion struct {
 // them has no limit. A soft ceiling (memory.high), where every one has one, is
 // added up the same way. A VM's guest holds its memory by design, so its leaf
 // keeps room for two also while it is alone.
-func sumRoom(vs []leafVersion) cgroup.Limits {
-	if slices.ContainsFunc(vs, func(v leafVersion) bool { return v.mem <= 0 }) {
+func sumRoom(vs []*leafVersion) cgroup.Limits {
+	if slices.ContainsFunc(vs, func(v *leafVersion) bool { return v.mem <= 0 }) {
 		return cgroup.Limits{}
 	}
-	vs = slices.SortedStableFunc(slices.Values(vs), func(a, b leafVersion) int { return cmp.Compare(b.mem, a.mem) })
+	vs = slices.SortedStableFunc(slices.Values(vs), func(a, b *leafVersion) int { return cmp.Compare(b.mem, a.mem) })
 	vs = vs[:min(len(vs), roomVersions)]
 	var room cgroup.Limits
 	for _, v := range vs {
 		room.MemMax += v.mem
 		room.MemHigh += max(v.high, 0)
 	}
-	if slices.ContainsFunc(vs, func(v leafVersion) bool { return v.high <= 0 }) {
+	if slices.ContainsFunc(vs, func(v *leafVersion) bool { return v.high <= 0 }) {
 		room.MemHigh = 0
 	}
 	for _, v := range vs {
@@ -124,7 +125,7 @@ func (o *leafRoom) done(leaf string, l *leafVersions) {
 
 // add puts v into l, of deployment dep of tile, and answers the leaf's room
 // with it.
-func (o *leafRoom) add(l *leafVersions, tile, dep string, v leafVersion) cgroup.Limits {
+func (o *leafRoom) add(l *leafVersions, tile, dep string, v *leafVersion) cgroup.Limits {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	l.tile, l.dep = tile, dep
@@ -133,11 +134,11 @@ func (o *leafRoom) add(l *leafVersions, tile, dep string, v leafVersion) cgroup.
 	return l.wrote
 }
 
-// take takes generation sock out of l and answers how many live on.
-func (o *leafRoom) take(l *leafVersions, sock string) int {
+// take takes v out of l and answers how many live on.
+func (o *leafRoom) take(l *leafVersions, v *leafVersion) int {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	l.versions = slices.DeleteFunc(l.versions, func(v leafVersion) bool { return v.sock == sock })
+	l.versions = slices.DeleteFunc(l.versions, func(o *leafVersion) bool { return o == v })
 	return len(l.versions)
 }
 
@@ -160,24 +161,24 @@ func (o *leafRoom) of(tile string) map[string]string {
 func (o *leafRoom) raise(l *leafVersions, own cgroup.Limits) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	for i, v := range l.versions {
+	for _, v := range l.versions {
 		if !v.vm && v.mem > 0 && (own.MemMax <= 0 || own.MemMax > v.mem) {
-			l.versions[i].mem, l.versions[i].high = max(own.MemMax, 0), own.MemHigh
+			v.mem, v.high = max(own.MemMax, 0), own.MemHigh
 		}
 	}
 }
 
-// own is the limit of the version of leaf that sock or pid names, or of the
+// own is the limit of the version of leaf that seat or pid names, or of the
 // one longest in it; ok=false when the runner has none there. A VM's is what
 // its leaf has while it is alone.
-func (o *leafRoom) own(leaf, sock string, pid int) (mem int64, ok bool) {
+func (o *leafRoom) own(leaf string, seat *leafVersion, pid int) (mem int64, ok bool) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	l := o.leaves[leaf]
 	if l == nil || len(l.versions) == 0 {
 		return 0, false
 	}
-	i := slices.IndexFunc(l.versions, func(v leafVersion) bool { return v.sock == sock || pid > 0 && v.pid == pid })
+	i := slices.IndexFunc(l.versions, func(v *leafVersion) bool { return v == seat || pid > 0 && v.pid == pid })
 	v := l.versions[max(i, 0)]
 	if v.vm {
 		return 2 * v.mem, true
@@ -186,10 +187,11 @@ func (o *leafRoom) own(leaf, sock string, pid int) (mem int64, ok bool) {
 }
 
 // fitLeaf writes leaf's cap when it isn't what the versions living there add
-// up to: one is gone, or was given more. Lowering it below what they hold
-// makes the kernel reclaim, and kill when that isn't enough: a version left
-// alone that outgrew the tile's limit while there was room for more ends as
-// it would have without it, and its exit tells of the kill.
+// up to: one is gone, or was given more. Lowered below what they hold, it
+// makes the kernel reclaim, at once or when they next allocate, and kill when
+// that isn't enough: a version left alone that outgrew the tile's limit while
+// there was room for more ends as it would have without it, and its exit
+// tells of the kill.
 func (r *Runner) fitLeaf(cg cgroupOps, leaf string, own *cgroup.Limits) {
 	l := r.room.begin(leaf)
 	defer r.room.done(leaf, l)
@@ -209,77 +211,98 @@ func (r *Runner) fitLeaf(cg cgroupOps, leaf string, own *cgroup.Limits) {
 	l.wrote = room
 }
 
-// errTooBig is a new version that takes more than the tile's memory limit
-// before it serves anybody.
-var errTooBig = errors.New("it needs more memory than the tile may have")
+// tooBigError is a new version stopped before it served anybody: it holds
+// more than the tile's memory limit.
+type tooBigError struct {
+	tile      string
+	own, held int64 // its limit and what it held, bytes
+}
 
-// tooBig refuses a new version, up beside another one, that already holds
-// more than its own limit: it lives by the other's room, and would be killed
-// once that is gone, with nobody left to serve. Refused, the one that serves
-// goes on, as it does under one shared limit, where the kernel ends the larger.
-// Only what is certain counts: one process of it holds that much in memory
-// that can't be reclaimed. Where the kernel can swap it would live, slowly, and
-// is let through; a VM's guest has its size.
-func (r *Runner) tooBig(c *registry.Component, inst *instance) error {
+func (e *tooBigError) Error() string {
+	return fmt.Sprintf("it needs more memory than the tile may have: %s before it answers anybody, and the tile's memory limit is %s%s",
+		limits.Format(limits.MemMiB, e.heldMiB()), limits.Format(limits.MemMiB, e.own>>20), raiseWords(e.tile))
+}
+
+// heldMiB is held in whole MiB, never the limit's own number.
+func (e *tooBigError) heldMiB() int64 { return (e.held + 1<<20 - 1) >> 20 }
+
+// tooBig refuses a new version, up beside old, which serves, that already
+// holds more than its own limit: it lives by the other's room, and would be
+// killed once that is gone, with nobody left to serve. Refused, old goes on,
+// as it does under one shared limit, where the kernel ends the larger. Where
+// old serves nobody any more (crashed, stopped) there is nothing to save: the
+// new one is the kernel's to judge, as one that starts alone is.
+// Only what is certain counts: memory that can't be reclaimed, on a host that
+// can't swap it out. Elsewhere it would live, slowly, and is let through; a
+// VM's guest has its size.
+func (r *Runner) tooBig(c *registry.Component, inst, old *instance) error {
 	cg := r.cgroups()
-	if cg == nil || inst.leaf == "" {
+	if cg == nil || inst.seat == nil || inst.seat.vm || old == nil || old.leaf != inst.leaf || old.retired.Load() || !alive(old) {
 		return nil
 	}
-	own := r.room.beside(inst.leaf, inst.sock)
+	own, _ := r.room.own(inst.leaf, inst.seat, 0)
 	if u, _ := cg.Usage(inst.leaf); own <= 0 || u.MemCurrent <= own || cg.MaySwap(inst.leaf) {
 		return nil
 	}
 	held := r.room.held
 	if held == nil {
-		held = largestAnon
+		held = privateMem
 	}
-	n := held(inst)
-	if n <= own {
-		return nil
+	if n := held(inst); n > own {
+		return &tooBigError{tile: c.Path, own: own, held: n}
 	}
-	return fmt.Errorf("%w: %d MiB before it answers anybody, and the tile's memory limit is %s%s",
-		errTooBig, n>>20, limits.Format(limits.MemMiB, own>>20), raiseWords(c.Path))
+	return nil
 }
 
-// beside is the limit of version sock of leaf while another version lives
-// there too; 0 when it is alone, has no limit, or is a VM's.
-func (o *leafRoom) beside(leaf, sock string) int64 {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	l := o.leaves[leaf]
-	if l == nil || len(l.versions) < 2 {
-		return 0
+// tellTooBig tells the limits plane of a version tooBig refused, as of a kill
+// at the tile's limit: the approvers are asked to raise it.
+func (r *Runner) tellTooBig(c *registry.Component, inst *instance, e *tooBigError) {
+	if f := r.OnOOM; f != nil {
+		f(OOMEvent{Tile: c.Path, Deployment: r.viewDeployment(c), Partition: c.Partition != "", Gen: inst.gen, LimitMiB: e.own >> 20, HeldMiB: e.heldMiB()})
 	}
-	if i := slices.IndexFunc(l.versions, func(v leafVersion) bool { return v.sock == sock }); i >= 0 && !l.versions[i].vm {
-		return l.versions[i].mem
-	}
-	return 0
 }
 
-// largestAnon is the most private memory (RssAnon) one process of inst's
-// tree holds, bytes. Not their sum: forked processes share pages, which each
-// of them counts.
-func largestAnon(inst *instance) int64 {
+// fitsNow reports whether err refused a version of deployment dep of tile for
+// its size (tooBig) and the limit has grown since. It asks LimitsFor: no
+// state's lock may be held.
+func (r *Runner) fitsNow(cg cgroupOps, tile, dep string, err error) bool {
+	var e *tooBigError
+	if cg == nil || !errors.As(err, &e) {
+		return false
+	}
+	now := r.leafLimits(cg, tile, dep).MemMax
+	return now <= 0 || now > e.own
+}
+
+// privateMem is what inst's processes hold in memory only a swap could take
+// from them, bytes. A page that forked processes share counts once
+// (Pss_Anon), one they gave back but still have (LazyFree) not at all, and a
+// process that can't be read as nothing.
+func privateMem(inst *instance) int64 {
 	if inst.cmd == nil || inst.cmd.Process == nil {
 		return 0
 	}
-	var most int64
+	var n int64
 	for _, pid := range procDescendants(procChildren(), inst.cmd.Process.Pid) {
-		b, _ := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/status")
-		_, rest, _ := strings.Cut(string(b), "\nRssAnon:")
-		var kib int64
-		_, _ = fmt.Sscan(rest, &kib)
-		most = max(most, kib<<10)
+		b, _ := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/smaps_rollup")
+		n += max(0, kibOf(b, "Pss_Anon")-kibOf(b, "LazyFree")) << 10
 	}
-	return most
+	return n
 }
 
-// ownMem is the memory limit to show and tell for generation sock or pid of
-// leaf ("" and 0: for the leaf), whose memory.max reads has: the tile's own.
-// has itself where the kernel holds the leaf to nothing, or the runner put no
-// version there.
-func (r *Runner) ownMem(leaf, sock string, pid int, has int64) int64 {
-	if mem, ok := r.room.own(leaf, sock, pid); ok && mem > 0 && has > 0 {
+// kibOf is field's number in a /proc file of "Field:   123 kB" lines.
+func kibOf(b []byte, field string) (kib int64) {
+	_, rest, _ := strings.Cut(string(b), "\n"+field+":")
+	_, _ = fmt.Sscan(rest, &kib)
+	return kib
+}
+
+// ownMem is the memory limit to show and tell for the generation of leaf that
+// seat or pid names (nil and 0: for the leaf), whose memory.max reads has: the
+// tile's own. has itself where the kernel holds the leaf to nothing, or the
+// runner put no version there.
+func (r *Runner) ownMem(leaf string, seat *leafVersion, pid int, has int64) int64 {
+	if mem, ok := r.room.own(leaf, seat, pid); ok && mem > 0 && has > 0 {
 		return mem
 	}
 	return has
@@ -288,9 +311,14 @@ func (r *Runner) ownMem(leaf, sock string, pid int, has int64) int64 {
 // LeafCaps reads what e's cgroup leaf holds it to, a backend's memory as the
 // tile's own limit (ownMem); ok=false without a leaf.
 func (r *Runner) LeafCaps(e sbx.Entry) (cgroup.Caps, bool) {
-	c, ok := r.LeafCgroup(e).ReadCaps(e.Leaf)
-	if ok && e.Kind == sbx.Backend {
-		c.MemMax = r.ownMem(e.Leaf, "", e.PID, c.MemMax)
+	if e.Kind != sbx.Backend {
+		return r.LeafCgroup(e).ReadCaps(e.Leaf)
 	}
+	cg := r.cgroups()
+	if cg == nil {
+		return cgroup.Caps{}, false
+	}
+	c, ok := cg.ReadCaps(e.Leaf)
+	c.MemMax = r.ownMem(e.Leaf, nil, e.PID, c.MemMax)
 	return c, ok
 }

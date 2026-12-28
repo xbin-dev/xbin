@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/xbin-dev/xbin/internal/limits"
+	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/vm"
 )
 
@@ -104,6 +105,14 @@ func TestTileLimitsWiring(t *testing.T) {
 	}
 	if h = st.oomHit("apps/zsnode", "", true, 1, 512, ""); !h.Partition || h.Deployment != "" {
 		t.Errorf("a person's partition's hit: %+v", h)
+	}
+	h = st.memHit(runner.OOMEvent{Tile: "apps/zsnode", Deployment: "dev", Kills: 1, LimitMiB: 512})
+	if h.Detail != "OOM-killed (1 process)" || h.Value != 512 || h.Deployment != "dev" {
+		t.Errorf("an exit's hit: %+v", h)
+	}
+	h = st.memHit(runner.OOMEvent{Tile: "apps/zsnode", Deployment: "main", LimitMiB: 512, HeldMiB: 700}) // covers D440
+	if h.Detail != "a new version needs 700 MiB and may have 512 MiB; it was stopped, the old one goes on" || h.Value != 512 || h.Count != 1 {
+		t.Errorf("the hit of a version refused for its size: %+v", h)
 	}
 	src.Apply("apps/zsnode", limits.MemMiB, false)
 	src.Apply("apps/zsnode", limits.SbxMemMiB, true)

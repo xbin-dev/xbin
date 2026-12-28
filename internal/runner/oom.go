@@ -24,8 +24,9 @@ import (
 // (stepTileLimits); each nil-safe (Runner embeds them).
 type LimitHooks struct {
 	// OnOOM is told of an exited generation whose leaf the OOM killer took
-	// processes in since the runner last looked. It runs on the exit's
-	// goroutine before the crash watch sees the exit: it must not block.
+	// processes in since the runner last looked, and of a new version refused
+	// for its size (OOMEvent). It runs on the exit's goroutine before the
+	// crash watch sees the exit, or on the start's: it must not block.
 	OnOOM func(OOMEvent)
 	// VMGrant is what decisions raise tile's VM backend to (vmMemMiB,
 	// vmVCPUs; 0 = nothing raised): a guest's ceiling is the larger of the
@@ -34,8 +35,9 @@ type LimitHooks struct {
 	VMGrant func(tile string) (memMiB, vcpus int)
 }
 
-// OOMEvent is one exit after the OOM killer took processes in the leaf of
-// a backend generation.
+// OOMEvent is a backend generation that met the tile's memory limit: one
+// exit after the OOM killer took processes in its leaf, or a new version
+// stopped because it holds more than the limit before it serves (tooBig).
 type OOMEvent struct {
 	Tile       string
 	Deployment string // its deployment's name ("main" included)
@@ -43,6 +45,7 @@ type OOMEvent struct {
 	Gen        int
 	Kills      int64 // processes killed since the runner last looked
 	LimitMiB   int64 // the tile's memory limit it ran with (ownMem); 0 when it had none or it couldn't be read
+	HeldMiB    int64 // what a version stopped for its size held, with Kills 0; 0 for a kill
 }
 
 // oomState is the runner's view of its leaves' oom_kill counters.
@@ -147,7 +150,7 @@ func (r *Runner) noteExit(c *registry.Component, dep string, inst *instance, log
 	}
 	u, _ := cg.Usage(inst.leaf)
 	if kills := r.oom.delta(inst.leaf, cg.OOMKills(inst.leaf), true); kills > 0 {
-		limitMiB := max(r.ownMem(inst.leaf, inst.sock, 0, u.MemMax), 0) >> 20
+		limitMiB := max(r.ownMem(inst.leaf, inst.seat, 0, u.MemMax), 0) >> 20
 		fmt.Fprintf(log, "--- gen %d: OOM-killed at memory.max %s ---\n", inst.gen, memWords(limitMiB))
 		if _, isVM := r.vmLeafBytes(inst.sock); !isVM {
 			r.oom.mark(inst.leaf, r.now(), limitMiB)
@@ -156,7 +159,7 @@ func (r *Runner) noteExit(c *registry.Component, dep string, inst *instance, log
 			}
 		}
 	}
-	r.leaveLeaf(cg, inst.leaf, inst.sock)
+	r.leaveLeaf(cg, inst.leaf, inst.seat)
 }
 
 // memWords is a memory cap in MiB for people: "2 GiB"; "its limit" when
@@ -212,7 +215,7 @@ func crashLooped(err error) bool {
 // a VM generation's leaf's are taken and told as none, as at its exit.
 func (r *Runner) oomOf(cg cgroupOps, tile, leaf string) (kills, limitMiB int64) {
 	u, _ := cg.Usage(leaf)
-	limitMiB = max(r.ownMem(leaf, "", 0, u.MemMax), 0) >> 20
+	limitMiB = max(r.ownMem(leaf, nil, 0, u.MemMax), 0) >> 20
 	if kills = r.oom.delta(leaf, cg.OOMKills(leaf), false); kills > 0 && r.vmLeaf(tile, leaf) {
 		kills = 0
 	}

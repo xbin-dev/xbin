@@ -54,9 +54,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   often the one that served. Now each version has the limit for itself while
   more than one runs, and the tile's own limit holds again once the old one is
   gone. The number you see and set is the same as before. A new version that
-  alone holds more than the limit before it answers is stopped with a message
-  that says how to raise it, and the old one goes on. Nothing to do
+  needs more than the limit before it answers is stopped, and the old one goes
+  on: the approvers get the alert with its raise button, and the raise starts
+  it. Nothing to do
   ([isolation.md](isolation.md#resource-limits-blast-radius-containment)).
+- **A partition you stop and open again answers.** On a partitioned tile the
+  new instance had the old one's socket name. If it came up while the old one
+  still ended, that end took the name away, and calls got `502` until the
+  instance was started anew. It now has a name of its own. Nothing to do.
 - **A page left open stops when its person loses the tile.** A tile's page
   renewed its own token as long as the sign-in lived, also after every right on
   the tile was taken away. Each renewal now asks the person's level at that

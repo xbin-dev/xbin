@@ -165,7 +165,7 @@ func (r *Runner) inspectStates(states []*state, named bool) []Backend {
 					leaf = util.CompKey(b.Path) // the flat leaf (07-runtime §10.3)
 				}
 				if u, ok := cg.Usage(leaf); ok {
-					u.MemMax = r.ownMem(leaf, inst.sock, 0, u.MemMax)
+					u.MemMax = r.ownMem(leaf, inst.seat, 0, u.MemMax)
 					b.Cgroup = &u
 				}
 			}

@@ -194,7 +194,7 @@ func (r *Runner) GenUsage(es []sbx.Entry, key func(sbx.Entry) string) map[string
 		}
 		if e.Leaf != "" && cg != nil {
 			if u, ok := cg.Usage(e.Leaf); ok {
-				u.MemMax = r.ownMem(e.Leaf, "", e.PID, u.MemMax)
+				u.MemMax = r.ownMem(e.Leaf, nil, e.PID, u.MemMax)
 				out[k], byLeaf[k] = u, true
 				continue
 			}

@@ -30,6 +30,7 @@ type cgroupOps interface {
 	TileProcs(compKey string) ([]int, bool)
 	TileUsage(compKey string) (cgroup.Usage, bool)
 	TileLeaves(compKey string) []cgroup.Leaf
+	ReadCaps(name string) (cgroup.Caps, bool)
 	OOMKills(name string) int64                // read before Remove: the counter goes with the leaf (oom.go)
 	Resize(name string, l cgroup.Limits) error // a live leaf's memory caps (leafroom.go)
 	MaySwap(name string) bool                  // whether what a leaf holds may be swapped out
@@ -62,18 +63,20 @@ func (r *Runner) chooseLeaf(tile, dep string) string {
 	return leafFor(key, dep, nested) // sbx.go: the one leaf rule
 }
 
-// joinLeaf puts pid, of generation sock of deployment dep of tile, into leaf
-// with that deployment's caps: LimitsFor's, which default to the tile's and
-// never exceed its ceilings (D127n), with the primary's node weighted first
-// (D127q). The leaf's memory is the room of every version that lives in it,
-// this one included, written before pid is in it (leafroom.go).
-func (r *Runner) joinLeaf(tile, dep, leaf, sock string, pid int) {
+// joinLeaf puts pid, of the generation of deployment dep of tile that listens
+// on sock, into leaf with that deployment's caps: LimitsFor's, which default
+// to the tile's and never exceed its ceilings (D127n), with the primary's node
+// weighted first (D127q). The leaf's memory is the room of every version that
+// lives in it, this one included, written before pid is in it (leafroom.go).
+// It answers the generation's place there, which its exit gives back; nil
+// without cgroups.
+func (r *Runner) joinLeaf(tile, dep, leaf, sock string, pid int) *leafVersion {
 	cg := r.cgroups()
 	if cg == nil {
-		return
+		return nil
 	}
 	l := r.leafLimits(cg, tile, dep)
-	v := leafVersion{sock: sock, pid: pid, mem: max(l.MemMax, 0), high: l.MemHigh}
+	v := &leafVersion{pid: pid, mem: max(l.MemMax, 0), high: l.MemHigh}
 	if b, isVM := r.vmLeafBytes(sock); isVM {
 		v.mem, v.high, v.vm = b, -1, true
 	}
@@ -94,6 +97,7 @@ func (r *Runner) joinLeaf(tile, dep, leaf, sock string, pid int) {
 	// A raise that landed after the limit was read above and before this
 	// version was in the leaf's books passed it by (ApplyLimits).
 	r.raiseLeaf(cg, tile, dep, leaf)
+	return v
 }
 
 // leafLimits are deployment dep of tile's caps, one version's, and its node's
@@ -108,15 +112,16 @@ func (r *Runner) leafLimits(cg cgroupOps, tile, dep string) cgroup.Limits {
 	return l
 }
 
-// leaveLeaf takes generation sock, whose process is gone, out of its leaf.
-// The last one's leaf is removed, and then its empty parents; never another
-// deployment's (cgroup.Remove). While others live in it the leaf stays, with
-// its kill counter, and its cap comes down to their room. That runs on its own:
-// it can take the kernel a while, and the exit isn't to be told later for it.
+// leaveLeaf takes the generation at seat, whose process is gone, out of its
+// leaf. The last one's leaf is removed, and then its empty parents; never
+// another deployment's (cgroup.Remove). While others live in it the leaf
+// stays, with its kill counter, and its cap comes down to their room. That
+// runs on its own: it can take the kernel a while, and the exit isn't to be
+// told later for it.
 // Once xbind is stopping the others too, nothing is lowered under them.
-func (r *Runner) leaveLeaf(cg cgroupOps, leaf, sock string) {
+func (r *Runner) leaveLeaf(cg cgroupOps, leaf string, seat *leafVersion) {
 	in := r.room.begin(leaf)
-	left := r.room.take(in, sock)
+	left := r.room.take(in, seat)
 	if left == 0 {
 		cg.Remove(leaf)
 		if _, live := cg.Usage(leaf); !live {
@@ -184,22 +189,24 @@ func (r *Runner) AtLimitTile(tile string) []LimitHit {
 // partition's, one still starting, one draining — has its memory limit raised
 // live, and its leaf with it. A lower limit than a living one has waits for
 // the next start: a decision never OOM-kills. A state the crash watch's
-// breaker stopped, or restart (a VM's size, which applies at a start;
+// breaker stopped, one whose new version was refused for its size under a
+// lower limit (tooBig), or restart (a VM's size, which applies at a start;
 // "restart now"), restarts the tile's generations as a change does
 // (ChangedTile), and each new one joins with the new caps.
 func (r *Runner) ApplyLimits(tile string, restart bool) {
-	if cg := r.cgroups(); cg != nil {
+	cg := r.cgroups()
+	if cg != nil {
 		for leaf, dep := range r.room.of(tile) {
 			r.raiseLeaf(cg, tile, dep, leaf)
 		}
 	}
-	looped := false
 	for _, s := range append(r.allStates(tile), r.partStates(tile)...) {
 		s.mu.Lock()
-		looped = looped || s.cur == nil && crashLooped(s.lastErr)
+		down, err := s.cur == nil, s.lastErr
 		s.mu.Unlock()
+		restart = restart || down && crashLooped(err) || r.fitsNow(cg, tile, s.dep, err)
 	}
-	if !looped && !restart || r.Reg == nil {
+	if !restart || r.Reg == nil {
 		return
 	}
 	if c, ok := r.Reg.Component(tile); ok {
@@ -256,7 +263,7 @@ func (r *Runner) AppliedMem(tile string) int64 {
 		return 0
 	}
 	u, ok := cg.Usage(inst.leaf)
-	has := r.ownMem(inst.leaf, inst.sock, 0, u.MemMax)
+	has := r.ownMem(inst.leaf, inst.seat, 0, u.MemMax)
 	if !ok || has <= 0 || has == r.leafLimits(cg, tile, dep).MemMax {
 		return 0
 	}
