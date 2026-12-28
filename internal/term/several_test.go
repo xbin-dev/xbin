@@ -670,6 +670,36 @@ func TestSeveralStopWaitsForAnOpen(t *testing.T) {
 	}
 }
 
+// A layer that is replaced waits for an open that has the tile beside its
+// first — and for no other's, which only finds the layer held.
+func TestSeveralHeldLayerWaitsForItsOwn(t *testing.T) {
+	m := NewManager(t.TempDir(), nil)
+	ordinary, several := &openOpts{}, &openOpts{}
+	m.parts.inflight = map[*openOpts][]sessionPart{ordinary: {{tile: "apps/a"}}}
+	release, err := m.HoldEnv("apps/a")
+	if err != nil {
+		t.Fatalf("held up by an ordinary open: %v", err)
+	}
+	release()
+	m.mu.Lock()
+	m.parts.inflight[several] = []sessionPart{{tile: "apps/x"}, {tile: "apps/a", beside: true}}
+	m.mu.Unlock()
+	held := make(chan struct{})
+	go func() {
+		defer close(held)
+		if release, err := m.HoldEnv("apps/a"); err == nil {
+			release()
+		}
+	}()
+	select {
+	case <-held:
+		t.Error("it didn't wait for an open that will write in the tile")
+	case <-time.After(150 * time.Millisecond):
+	}
+	m.partOpened(several)
+	<-held
+}
+
 // A primary that is protected moves the sessions that target it, on another
 // tile as on the first: an agent's restarts with its tiles onto the live
 // reload target.
@@ -915,6 +945,40 @@ func TestSeveralRestart(t *testing.T) {
 	}
 }
 
+// A restart by the terminal that opened the session goes on with its
+// conversation, though no terminal's token reads a past session on several
+// tiles; and what such a terminal opens counts once, whichever of its tokens
+// it used.
+func TestSeveralRestartByItsTerminal(t *testing.T) {
+	r := newSeveralRig(t, "apps/x", "apps/a")
+	m := r.m
+	shell := fakeSession(t, m, ownerHomeKey, "apps/x") // (the root token's: every tile is its to open)
+	m.mu.Lock()
+	shell.token, shell.others = r.toks.MintTerminal("apps/x", ""), []otherTile{{tile: "apps/a", token: r.toks.MintTerminal("apps/a", "")}}
+	m.mu.Unlock()
+	var as []auth.Principal
+	for _, tok := range shell.tokens() {
+		p, _ := r.toks.TerminalPrincipal(tok)
+		as = append(as, p)
+	}
+	info := r.open(t, as[0], AgentOpen{Tiles: []string{"apps/x", "apps/a"}})
+	r.turn(t, info.ID, "hello")
+	next, resumed, code, err := m.RestartAgentWith(as[1], info.ID, AgentRestart{API: true})
+	if err != nil || !resumed || len(next.Tiles) != 2 {
+		t.Fatalf("resumed %v on %v: %d %v", resumed, next.Tiles, code, err)
+	}
+	r.up(t, next.ID)
+	lim := newFakeLimits()
+	lim.change(func(f *sesslimits.File) { f.Workspace.PerPerson = &sesslimits.Setting{Value: 2} })
+	m.SessionLimits = lim
+	for _, p := range as { // one is open already: the most this terminal may have
+		var met *TokenLimitError
+		if _, err := m.admitTokenOpen(p, nil); !errors.As(err, &met) || !met.Live {
+			t.Errorf("%s's token has a share of its own: %v", p.Component, err)
+		}
+	}
+}
+
 // An agent session holds all of its tiles, each with the reference of its
 // own token, and lets go of all in one word.
 func TestSeveralHolds(t *testing.T) {
@@ -1116,4 +1180,35 @@ func writable(binds []sandbox.Bind) []string {
 		}
 	}
 	return out
+}
+
+// leafCgroup records the leaves a session is put in.
+type leafCgroup struct{ calls []string }
+
+func (c *leafCgroup) Add(name string, _ int) { c.calls = append(c.calls, "one") }
+func (c *leafCgroup) AddTimes(name string, _, times int) {
+	c.calls = append(c.calls, fmt.Sprintf("times %d", times))
+}
+func (c *leafCgroup) AddMem(name string, _ int, memMax int64) { c.calls = append(c.calls, "vm") }
+func (c *leafCgroup) Remove(string)                           {}
+
+// A member's session has the memory cap of as many tiles as it is on, four
+// at most; an admin's has none, as ever.
+func TestSeveralMemoryCap(t *testing.T) {
+	m := NewManager(t.TempDir(), nil)
+	for n, want := range map[int]string{1: "one", 2: "times 2", 4: "times 4", 9: "times 4"} {
+		c := &leafCgroup{}
+		m.Cgroup = c
+		o := openOpts{restricted: true}
+		for i := range n - 1 {
+			o.others = append(o.others, otherTile{tile: fmt.Sprint("apps/", i)})
+		}
+		m.startLeaf(o, "s", &os.Process{Pid: 1})
+		if !reflect.DeepEqual(c.calls, []string{want}) {
+			t.Errorf("%d tiles: %v, want %s", n, c.calls, want)
+		}
+		if o.restricted = false; m.startLeaf(o, "s", &os.Process{Pid: 1}) != "" {
+			t.Errorf("%d tiles: an unrestricted session got a leaf", n)
+		}
+	}
 }

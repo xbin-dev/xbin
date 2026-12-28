@@ -189,10 +189,7 @@ func pushRefusal(status int, b []byte) error {
 	if msg == "" {
 		msg = strings.TrimSpace(string(b))
 	}
-	hint := ""
-	if c := os.Getenv("XBIN_COMPONENT"); status == http.StatusForbidden && c != "" {
-		hint = fmt.Sprintf(" — this terminal is scoped to %s; turning push on or off needs bx from the host or the devices page", c)
-	}
+	hint := scopeHint(status, "turning push on or off needs bx from the host or the devices page")
 	return fmt.Errorf("%s (%d %s)%s", msg, status, http.StatusText(status), hint)
 }
 

@@ -1,0 +1,143 @@
+# Sessions on several tiles
+
+A terminal or a coding agent's session can have several tiles instead of one
+(D441). It is for one change that has to fit in all of them at once: an API
+that three other tiles call, a name that six tiles show. The agent has the
+source of every one of them, writable, and what it changes goes live together.
+
+Everything else is what a session on one tile does. This page says what is
+different.
+
+- The **first** tile is the one the session starts in, the one it was started
+  from. The **others** stand beside it.
+- There is no list of tiles that is kept or has a name. The set belongs to the
+  session and doesn't change while it runs. *Add tiles* opens the session again
+  with its conversation and one tile more.
+- At most 50 tiles.
+
+## Starting one
+
+- **In a tile's window**: *Add tiles* on the start screen, then Bash or a coding
+  agent as always. The list offers last time's tiles, the ones this tile calls
+  and the ones that call it. A running session has *Add tiles* in its head.
+- **From a shell**: `bx agent run --tile apps/orders --tile apps/shop
+  --tile apps/stock "<prompt>"`. The session starts in the first one.
+- **Your workspace agent** starts one when you ask it for a change across tiles.
+  You approve it once, with every tile and what the agent may do in it on the
+  one approval.
+- **Over HTTP**: `tiles` on `POST /api/xbin/term/sessions`, or repeated on
+  `/ws/term` ([protocol/agents.md](/docs/protocol/agents.md),
+  [protocol/terminals.md](/docs/protocol/terminals.md)).
+
+It works on every tile you may open a terminal on, and only while you may: each
+tile is asked for when the session starts and whenever you come back to it. One
+that doesn't pass refuses the whole start, by name. Nothing opens in part.
+
+The session is yours alone. An admin sees that it runs, whose it is and on what,
+and can end it. Nobody else reads, answers or drives it, and no other session on
+one of its tiles either.
+
+## What the session has
+
+- **The files.** Each tile lies at its usual path, `$XBIN_WORKSPACE/<tile>`, and is
+  writable. The rest of the workspace is read-only, as in every session. Each
+  tile is a git repository of its own, so a change is a commit in each.
+- **A token for each tile.** `$XBIN_COMPONENT`, `$XBIN_TOKEN` and
+  `$XBIN_DEPLOYMENT` are the first tile's, so what is written for one tile works.
+  `$XBIN_TILES` holds them all: a JSON object from each tile to its token, `""`
+  for a tile whose API the session doesn't have. It isn't set in a session on one
+  tile. Each token acts as its own tile and as no other, and can do what a session
+  on that tile alone could.
+- **Your home**, when each tile is yours alone or one whose source you trust. Else
+  the fresh home of the first tile. The question at the start names every tile that
+  others can edit, and one answer holds for all of them
+  ([agent-signins.md](/docs/agent-signins.md)).
+- **The network, coding agents and models** that every one of the tiles allows.
+
+A session counts once for you and once for the workspace, and once for each
+organisation that owns one of its tiles ([isolation.md](/docs/isolation.md#sessions-per-person-d320)).
+
+## bx
+
+A command is for one tile, with that tile's token:
+
+1. the tile it names: `bx logs apps/shop`
+2. else the tile whose directory you stand in: `cd "$XBIN_WORKSPACE/apps/shop" && bx build`
+3. else the first tile.
+
+Where a command has no place for a tile, `-t` names it: `bx -t apps/shop code prs
+--from`. A refusal says which tile the command acted as.
+
+`bx token apps/shop` prints that tile's token, for `curl`:
+
+```
+curl -H "Authorization: Bearer $(bx token apps/shop)" "$XBIN_URL/api/apps/shop/items"
+```
+
+A call from one of the tiles to another is worth trying as the caller, with the
+caller's token: it needs the caller's grant, as it does in the running backend.
+
+## When it goes live
+
+As with one tile: when the agent's turn ends, by itself.
+
+- From the moment the agent has its prompt until its turn ends, all of its tiles
+  are held: nothing it saves reloads or rebuilds.
+- Then every tile it changed is built, all at once. Each new version starts beside
+  the old one, and they take over together when the last is ready: a new version
+  meets another tile's old one for milliseconds, not for as long as the slowest
+  build takes. The pages reload after that.
+- A tile that doesn't build or start keeps the version it had, and the others go
+  live. xbin tells the agent what the compiler said, and it goes on by itself, twice
+  in a row at most.
+- A tile whose live reload is paused, that follows a branch or that another agent is
+  working on does what it does in any session, and the answers say so.
+- A terminal holds nothing: what you save in a shell is live at once, tile by tile.
+
+Before its turn ends, an agent tries its work with `tile_build`: without a tile it
+builds every tile with changes, together, with an answer for each. A call with the
+session's own token to one of its tiles builds what it saved first, in all of them.
+
+## For the agent
+
+The agent is told its tiles at the start: their directories, their names, who calls
+whom among them, and that each tile's own `AGENTS.md` holds in that tile. It gets the
+others as further directories in its own setting, so it doesn't ask before it reads
+or changes a file there where it wouldn't in the first one.
+
+- Name files by their whole path.
+- Read a tile's own `AGENTS.md` before you change that tile.
+- `tile_status` says a line on each tile. `tile_logs`, `tile_deploy` and
+  `tile_deployment` take a `tile`; without one they mean the first
+  ([agent-tools.md](/docs/agent-tools.md)).
+- A sub-agent has the same tiles as the session that started it.
+- In xbin Agent, "Always allow edits in apps/shop" holds for that tile. Searches
+  without a path look in every tile.
+
+## What follows from it
+
+- **The code of each tile runs in the session**: its tests, its build scripts, its git
+  hooks. It runs with write access to the other tiles and with their tokens. Whoever
+  can edit one of the tiles can reach the others through it. Put together what you
+  would trust together.
+- **While the agent's turn runs, everybody's saves in all of its tiles wait**, as they
+  do on one tile. *Reload now* in a tile's window lets that tile go.
+- **An agent that stops in the middle to ask you something lets go**, and what it has
+  written so far goes live. An agent that works without asking doesn't stop.
+- **Taking a change back is git's**, tile by tile. There is no single press for all of
+  them.
+- **It ends like a session on one tile, when any of its tiles would end it**: a tile
+  deleted, its source no longer trusted, its partition switched.
+- On partitioned tiles the session's conversation is deleted with your partition of any
+  of them.
+
+## Limits
+
+- 50 tiles.
+- A person's session has the memory limit of a session on one tile, times the number of
+  its tiles, four at most. An admin's has none, as on one tile.
+- One session has one network scope, one coding agent and one model: what one of the
+  tiles forbids isn't offered.
+- Scheduled jobs run on one tile.
+- When some of the tiles don't build, the others still go live. There is no holding all
+  of them back for one.

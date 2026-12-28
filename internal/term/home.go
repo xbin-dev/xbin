@@ -529,6 +529,11 @@ func (m *Manager) homeNote(o openOpts) (lines []string, ok bool) {
 	} else {
 		lines = append(lines, "More: "+HomeDocs)
 	}
+	if len(o.others) > 0 { // each of its tiles keeps the real home out until it is trusted (homePlanOn)
+		for i := range lines {
+			lines[i] = strings.ReplaceAll(lines[i], "this tile", "its tiles")
+		}
+	}
 	return lines, true
 }
 

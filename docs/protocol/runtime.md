@@ -13,7 +13,7 @@ of a row say who may call it.
 ## Status, runtime and logs
 
 ```
-GET    /status                     admin. terminals ({id,cwd,net,kind,vm,user,
+GET    /status                     admin. terminals ({id,cwd,tiles?,net,kind,vm,user,
                                    …}), component count, host
                                    {cpuBusy,cpuTotal,memTotal,memAvail,
                                    diskTotal,diskFree}, traffic

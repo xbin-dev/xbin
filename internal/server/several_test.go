@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -387,6 +388,9 @@ func TestSeveralTilesArePersonsAlone(t *testing.T) {
 				t.Errorf("she without terminal level on %s: %s %s: %d %s", lost, rt[0], rt[1], code, body)
 			}
 		}
+		if code, _, body := w.call(carol, "GET", "/term/sessions/"+id+"/signin/device", ""); code != 403 {
+			t.Errorf("she without terminal level on %s signs its agent in: %d %s", lost, code, body)
+		}
 		if slices.Contains(ids(w.rows(carol, "/term/sessions")), id) {
 			t.Errorf("listed without terminal level on %s", lost)
 		}
@@ -397,6 +401,14 @@ func TestSeveralTilesArePersonsAlone(t *testing.T) {
 	w.levels(carolsLevels())
 	if code, _, body := w.call(carol, "GET", "/term/sessions/"+id, ""); code != 200 {
 		t.Errorf("hers again: %d %s", code, body)
+	}
+	// signing its coding agent in: hers, signed in as herself
+	for who, c := range strangers {
+		for _, m := range []string{"POST", "GET", "DELETE"} {
+			if code, _, body := w.call(c, m, "/term/sessions/"+id+"/signin/device", ""); code != 403 {
+				t.Errorf("%s: %s its sign-in: %d %s", who, m, code, body)
+			}
+		}
 	}
 	// ending it: no tile's credential, but any admin
 	for who, c := range strangers {
@@ -556,5 +568,31 @@ func TestSeveralTilesOpenedWithASessionsToken(t *testing.T) {
 	w.levels(lv)
 	if code, out, body := open(toks[0], `{"cwd":"apps/x","kind":"agent","provider":"fake","tiles":["apps/x","apps/y"]}`); code != 403 || out["tile"] != "apps/y" {
 		t.Errorf("without her level there any more: %d %s", code, body)
+	}
+}
+
+// A start on several tiles that names no coding agent takes one every tile
+// allows, and what may run says which tile keeps one out.
+func TestSeveralTilesProviders(t *testing.T) {
+	w := newSeveralWorld(t)
+	w.m.AgentGate = func(_ auth.Principal, tile, harness string) error {
+		if tile == "apps/y" && harness != "fake" {
+			return errors.New("Acme allows the fake agent only")
+		}
+		return nil
+	}
+	carol := asCaller{cookie: w.carol}
+	for _, r := range w.rows(carol, "/agent/providers?cwd=apps/x&all=1&tiles=apps/x&tiles=apps/y&tiles=apps/secret") {
+		why, _ := r["unavailable"].(string)
+		switch {
+		case r["id"] == "fake" && (why != "" || r["default"] != true):
+			t.Errorf("the one every tile allows: %v", r)
+		case r["id"] == "claude" && why != "apps/y: Acme allows the fake agent only":
+			t.Errorf("one that apps/y keeps out: %q", why)
+		}
+	}
+	code, out, body := w.call(carol, "POST", "/term/sessions", `{"cwd":"apps/x","kind":"agent","tiles":["apps/x","apps/y"]}`)
+	if code != 200 || out["provider"] != "fake" {
+		t.Errorf("a start that names none: %d %s", code, body)
 	}
 }

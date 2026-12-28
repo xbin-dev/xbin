@@ -113,7 +113,7 @@ func (m *Manager) deviceSession(p auth.Principal, id string) (*Session, *agentSt
 	}
 	d := st.provider.Device
 	switch {
-	case !devicePerson(p, s):
+	case !devicePerson(p, s) || s.several() && m.severalBar(s, p) != "":
 		// first: no hint of the code, of whether one waits, nor of which
 		// coding agent someone else's session runs
 		return nil, nil, nil, 403, fmt.Errorf("%w: only the session's own person signs its coding agent in, in their own signed-in session — never an admin, view-as, a workspace agent, a session's or a tile's token", ErrForbidden)

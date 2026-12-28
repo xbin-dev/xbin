@@ -157,7 +157,8 @@ var errEndedAtStart = errors.New("the session was ended before its coding agent 
 // none set up, switched off for coding agents, no model the person may use
 // there (the connector's own rules, as they are judged for the other
 // coding agents). One sentence, with what an admin does about it.
-func (m *Manager) ConnectorOnlyWhyNot(userID, tile string, prov agent.Provider) string {
+// others: the tiles beside tile, for a session on several.
+func (m *Manager) ConnectorOnlyWhyNot(userID, tile string, prov agent.Provider, others ...string) string {
 	if !prov.ConnectorOnly {
 		return ""
 	}
@@ -170,7 +171,7 @@ func (m *Manager) ConnectorOnlyWhyNot(userID, tile string, prov agent.Provider) 
 	if m.LLM == nil {
 		return prov.Name + none
 	}
-	offer, ok := m.LLM.Offer(context.Background(), llmUser(openOpts{userID: userID}), tile, kindLaunch)
+	offer, ok := m.llmOffer(context.Background(), openOpts{userID: userID, tile: tile, others: tileSet{others: others}.fresh()}, tile, kindLaunch)
 	switch {
 	case !ok: // the connector is not ready: no upstream, or its settings say it is off
 		return prov.Name + none
@@ -195,7 +196,7 @@ func (m *Manager) connectorOnlyGate(o openOpts, tile string, prov agent.Provider
 	if choice == sdkacp.UseOwn {
 		return 409, errors.New(prov.Name + " has no sign-in of its own: it runs on the workspace's LLM connector (leave llm out, or say connector)")
 	}
-	if why := m.ConnectorOnlyWhyNot(o.userID, tile, prov); why != "" {
+	if why := m.ConnectorOnlyWhyNot(o.userID, tile, prov, otherNames(o.others)...); why != "" {
 		return 409, errors.New(why)
 	}
 	if why := m.llmNoKey(o); why != "" {

@@ -47,7 +47,7 @@ func (m *Manager) HoldEnv(rel string) (release func(), err error) {
 	if err != nil {
 		return nil, err
 	}
-	err = m.stopWhere(func(sp sessionPart) bool { return sp.tile == rel }, func(s *Session) bool { return s.other(rel) != nil }, rel)
+	err = m.stopWhere(func(sp sessionPart) bool { return sp.beside && sp.tile == rel }, func(s *Session) bool { return s.other(rel) != nil }, rel)
 	if err != nil {
 		release()
 		return nil, err

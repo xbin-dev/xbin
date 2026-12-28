@@ -147,7 +147,7 @@ func (m *Manager) restartAgent(p auth.Principal, id string, r AgentRestart, aske
 	// else it starts fresh, its transcript kept)
 	resume := ""
 	for _, cand := range []string{id, reopened} {
-		if meta, fromPart, err := m.historyMetaFrom(HistoryOf(p), cand); cand != "" && err == nil && meta.Loadable && meta.ACPSessionID != "" && probe.continues(fromPart) &&
+		if meta, fromPart, err := m.historyMetaFrom(AgentOpen{replaces: s}.history(p), cand); cand != "" && err == nil && meta.Loadable && meta.ACPSessionID != "" && probe.continues(fromPart) &&
 			m.ResumeGone(p, meta.on(set)) == "" {
 			resume = cand
 			break

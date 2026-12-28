@@ -2,6 +2,7 @@ package acp
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -68,8 +69,10 @@ func TestXbinAgentEntry(t *testing.T) {
 	if p.Login != "" || p.LoginCmd != "" || p.Signin != nil || p.Mint != nil || p.Keys != nil || p.AuthFile != "" || p.KeyHome != nil || p.LoginFiles != nil {
 		t.Errorf("a sign-in: %+v", p)
 	}
-	if p.Reach != nil || p.OptionModes != nil || p.SessionMeta != nil {
-		t.Errorf("reach %v option modes %v session meta %v", p.Reach != nil, p.OptionModes, p.SessionMeta)
+	// a session on one tile is told nothing of directories (on several: TestReachSetupTiles)
+	reach := p.ReachSetup(SandboxDirs{Workspace: "/ws", Binds: []string{"/sdk"}, Tmp: "/tmp", Home: "/ws/homes/a", Confined: true})
+	if !reflect.DeepEqual(reach, ReachSetup{}) || p.OptionModes != nil || p.SessionMeta != nil {
+		t.Errorf("reach %+v option modes %v session meta %v", reach, p.OptionModes, p.SessionMeta)
 	}
 	if p.HasOwnLogin([]string{"ANTHROPIC_API_KEY=x", "OPENAI_API_KEY=y"}, func(string) bool { return true }) {
 		t.Error("an own login was found for a coding agent that has none")

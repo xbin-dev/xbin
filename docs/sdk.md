@@ -430,7 +430,9 @@ err = c.Prompt(ctx, acp.Prompt{Text: "fix the build"}) // acp.ErrBusy while a tu
   that advertises `sessionCapabilities.additionalDirectories`, and to no
   other — and `SessionMeta`: when set, the session's `_meta` in place of
   `p.SessionMeta` (the provider's own with this setup's additions merged
-  in; a fresh map). Set `Confined` only when the whole filesystem the CLI
+  in; a fresh map). `SandboxDirs.Tiles` are directories the session may
+  write beside its working directory (the other tiles of a session on
+  several): every CLI is told them, before the rest. Set `Confined` only when the whole filesystem the CLI
   sees is your sandbox's own — read-only binds, masks and a root layer of
   the session's, nothing of the host's it could write to — as in xbind's
   sandboxes. opencode: every directory as `Dirs` (2.5.1 takes them as
