@@ -147,13 +147,13 @@ const offerModelsWait = 4 * time.Second
 // exactly as without a connector. models false leaves Models out and asks
 // no upstream for its list — a terminal's open, a launcher's listing —
 // unless the workspace set no default model: then the first listed is it.
-func (s *Service) Offer(ctx context.Context, user, component string, models bool) (SessionOffer, bool) {
+func (s *Service) Offer(ctx context.Context, user, component string, models bool, also ...string) (SessionOffer, bool) {
 	snap := s.current()
 	if ready(snap) != nil {
 		return SessionOffer{}, false
 	}
 	o := SessionOffer{Agents: snap.sessions.Agents, Terminals: snap.sessions.Terminals, OpenAIEnv: snap.sessions.OpenAIEnv, Keep: snap.sessions.Keep}
-	c := Caller{User: user, Component: component, Via: "key"}
+	c := Caller{User: user, Component: component, Also: also, Via: "key"} // also: the other tiles of a session on several (KeyGrant.Also)
 	if u, m, err := snap.resolve(pseudoUpstream + "/" + RoleHarness); err == nil && !s.refusedByPolicy(c, u, m) {
 		o.Model = publicName(u, m)
 	}

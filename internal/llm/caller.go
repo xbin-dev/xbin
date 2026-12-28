@@ -48,6 +48,9 @@ type Caller struct {
 	User string
 	// Component is the calling tile ("" for a person's direct call).
 	Component string
+	// Also are the other tiles of a session on several (KeyGrant.Also): the
+	// policy asks each.
+	Also []string
 	// Via says how the caller was identified: person, component, key.
 	Via string
 	// Admin: a workspace admin's own call (sees upstream detail in errors).
@@ -129,7 +132,7 @@ func (s *Service) identify(r *http.Request, snap *snapshot) (Caller, *refusal) {
 			return Caller{}, refuse(http.StatusUnauthorized, "invalid_api_key",
 				"this LLM key is not valid (it expired or was revoked, its session ended, or its owner no longer has the access it was made under)")
 		}
-		c := Caller{User: g.User, Component: g.Component, Via: "key", Label: g.Label, Deployment: g.Deployment, Session: g.Session}
+		c := Caller{User: g.User, Component: g.Component, Also: g.Also, Via: "key", Label: g.Label, Deployment: g.Deployment, Session: g.Session}
 		// a key a tile's backend asked for is held to the tile's edge policy
 		// for the deployment it was minted in, on every call: a policy that
 		// changes, or a deployment that goes, takes its keys along. (A
@@ -261,6 +264,11 @@ func (s *Service) keyHolds(g KeyGrant) bool {
 	// everyone — stands on its binding alone)
 	if g.User != "" && g.User != OwnerUser && s.opt.KeyOwner != nil && !s.opt.KeyOwner(g.User, g.Component) {
 		return false
+	}
+	for _, t := range g.Also { // a session on several tiles: each of them
+		if g.User != "" && g.User != OwnerUser && s.opt.KeyOwner != nil && !s.opt.KeyOwner(g.User, t) {
+			return false
+		}
 	}
 	if g.Bound && (s.opt.Bound == nil || !s.opt.Bound(g.Component)) {
 		return false

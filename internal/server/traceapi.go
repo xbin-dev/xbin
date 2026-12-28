@@ -79,7 +79,7 @@ func (s *Server) apiHistoryTrace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h, id := term.HistoryOf(p), r.PathValue("id")
-	if meta, err := s.Term.HistoryMeta(h, id); err == nil && !p.IsAdmin() && !p.CanTerminalTileVia(s.sessionTile(meta.Cwd)) {
+	if meta, err := s.Term.HistoryMeta(h, id); err == nil && !p.IsAdmin() && !s.Term.HistoryMay(meta, p.CanTerminalTileVia) {
 		writeTraceErr(w, tracewire.Errorf(tracewire.NotFound, "no such past session")) // the level of the tile it ran on
 		return
 	}

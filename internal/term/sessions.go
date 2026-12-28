@@ -10,6 +10,7 @@ package term
 // (OnChange → a `term` event), and a tab's name lives on the session.
 
 import (
+	"slices"
 	"sort"
 	"time"
 
@@ -18,27 +19,30 @@ import (
 
 // SessionInfo is one row of the directory (GET /api/xbin/term/sessions).
 type SessionInfo struct {
-	ID         string  `json:"id"`
-	Cwd        string  `json:"cwd"`
-	Net        string  `json:"net"`
-	Label      string  `json:"label"`
-	Scopes     []Scope `json:"scopes"`
-	GPU        string  `json:"gpu"`
-	API        bool    `json:"api"`
-	Deployment string  `json:"deployment,omitempty"` // the session's target, echoed (Manager.echoOf); absent: it follows the primary, or has no API
-	Name       string  `json:"name"`
-	Created    string  `json:"created"`
-	LastActive string  `json:"lastActive"`
-	Clients    int     `json:"clients"` // sockets attached right now (another browser, a second tab)
-	EnvHeld    bool    `json:"envHeld"` // this session holds the tile's persistent layer
-	Kind       string  `json:"kind"`    // shell | agent (agent.go, D74)
-	VM         bool    `json:"vm"`      // a VM sandbox (vm.go)
-	Provider   string  `json:"provider,omitempty"`
-	Mode       string  `json:"mode,omitempty"`
-	Model      string  `json:"model,omitempty"`     // the agent's current model option, when it exposes one
-	Status     string  `json:"status,omitempty"`    // starting | idle | running | waiting_permission | error | exited
-	Pending    int     `json:"pending,omitempty"`   // unanswered permission requests
-	Questions  int     `json:"questions,omitempty"` // unanswered questions (elicitation.request)
+	ID  string `json:"id"`
+	Cwd string `json:"cwd"`
+	// Tiles: every tile of a session on several (several.go), the first —
+	// Cwd's — first, the others sorted; absent for one on a single tile
+	Tiles      []string `json:"tiles,omitempty"`
+	Net        string   `json:"net"`
+	Label      string   `json:"label"`
+	Scopes     []Scope  `json:"scopes"`
+	GPU        string   `json:"gpu"`
+	API        bool     `json:"api"`
+	Deployment string   `json:"deployment,omitempty"` // the session's target, echoed (Manager.echoOf); absent: it follows the primary, or has no API
+	Name       string   `json:"name"`
+	Created    string   `json:"created"`
+	LastActive string   `json:"lastActive"`
+	Clients    int      `json:"clients"` // sockets attached right now (another browser, a second tab)
+	EnvHeld    bool     `json:"envHeld"` // this session holds the tile's persistent layer
+	Kind       string   `json:"kind"`    // shell | agent (agent.go, D74)
+	VM         bool     `json:"vm"`      // a VM sandbox (vm.go)
+	Provider   string   `json:"provider,omitempty"`
+	Mode       string   `json:"mode,omitempty"`
+	Model      string   `json:"model,omitempty"`     // the agent's current model option, when it exposes one
+	Status     string   `json:"status,omitempty"`    // starting | idle | running | waiting_permission | error | exited
+	Pending    int      `json:"pending,omitempty"`   // unanswered permission requests
+	Questions  int      `json:"questions,omitempty"` // unanswered questions (elicitation.request)
 	// NeedsSignin: a session the person's workspace agent started whose
 	// coding agent says it is signed out — it waits for its person to sign
 	// in, the brief held until they do (signinwait.go, D267)
@@ -81,12 +85,13 @@ type SessionInfo struct {
 	// Job is set by xbind only: the scheduled job this session is a run of
 	// (D346, GET /agent/jobs/<id>); absent on every other session.
 	Job      string `json:"job,omitempty"`
-	personal bool   // a person's session on a partitioned tile (Personal)
+	personal bool   // a person's session on a partitioned tile, or on several (Personal)
 }
 
 // Personal reports a person's session on a partitioned tile — in their
-// partition, or in global when it targets a non-primary deployment: its
-// name stays out of every listing but its person's own (PD-09).
+// partition, or in global when it targets a non-primary deployment — or on
+// several tiles: its name stays out of every listing but its person's own
+// (PD-09).
 func (si SessionInfo) Personal() bool { return si.personal }
 
 func (s *Session) info() SessionInfo {
@@ -97,12 +102,12 @@ func (s *Session) info() SessionInfo {
 		scopes = []Scope{}
 	}
 	si := SessionInfo{
-		ID: s.ID, Cwd: s.Cwd, Net: s.Net, Label: s.Label, Scopes: scopes,
+		ID: s.ID, Cwd: s.Cwd, Tiles: s.set().named(), Net: s.Net, Label: s.Label, Scopes: scopes,
 		GPU: s.gpu, API: s.api, Name: s.name, Kind: KindShell, VM: s.vm, Purpose: s.purpose, Origin: originOf(s.origin),
 		Created:    s.born.UTC().Format(time.RFC3339),
 		LastActive: s.hub.LastActive().UTC().Format(time.RFC3339),
 		Clients:    s.hub.Clients(), EnvHeld: s.envKey != "",
-		Partition: s.part.part, personal: s.part.personal(),
+		Partition: s.part.part, personal: s.part.personal() || s.several(),
 	}
 	if s.kind == KindAgent {
 		si.Signin = s.signinView()
@@ -143,12 +148,35 @@ func (m *Manager) sorted() []*Session {
 // a terminal on (`may` is the caller's CanTerminalTile; nil = no filter, for
 // an admin listing another user's sessions). Never nil.
 func (m *Manager) ListFor(homeKey, cwd string, may func(rel string) bool) []SessionInfo {
+	return m.listFor(homeKey, cwd, false, func(s *Session) bool {
+		if may == nil {
+			return true
+		}
+		return !slices.ContainsFunc(m.setOf(s).all(), func(t string) bool { return !may(t) }) // the tile's level, not its directory's (sessiondir.go)
+	})
+}
+
+// ListSeen is ListFor for the reader p, of homeKey's sessions: a session on
+// several tiles is there for its person alone (severalBar) — and, named by
+// nothing (Personal), for an admin who lists another's sessions, or views
+// as them: that it runs, whose it is and on what is an admin's to know.
+// several: with cwd, also those that have cwd's tile among their others.
+func (m *Manager) ListSeen(p auth.Principal, homeKey, cwd string, several bool, may func(rel string) bool) []SessionInfo {
+	return m.listFor(homeKey, cwd, several, func(s *Session) bool {
+		switch {
+		case s.several():
+			return m.severalBar(s, p) == "" || p.Agent == "" && (p.IsAdmin() && homeKey != HomeKey(p) || p.ViewAs())
+		case may == nil:
+			return true
+		}
+		return may(m.tileOf(s))
+	})
+}
+
+func (m *Manager) listFor(homeKey, cwd string, several bool, shown func(*Session) bool) []SessionInfo {
 	out := []SessionInfo{}
 	for _, s := range m.sorted() {
-		if s.homeKey != homeKey || (cwd != "" && s.Cwd != cwd) {
-			continue
-		}
-		if may != nil && !may(m.tileOf(s)) { // the tile's level, not its directory's (sessiondir.go)
+		if s.homeKey != homeKey || cwd != "" && s.Cwd != cwd && !(several && s.other(cwd) != nil) || !shown(s) {
 			continue
 		}
 		out = append(out, m.row(s))
@@ -177,6 +205,9 @@ func (m *Manager) List() []map[string]any {
 		}
 		if s.part.personal() { // a person's session on a partitioned tile: no name in an admin's listing (PD-09)
 			row["partition"], row["name"] = s.part.part, ""
+		}
+		if s.several() { // that it runs, whose it is and on what; its name is its person's
+			row["tiles"], row["name"] = s.set().named(), ""
 		}
 		out = append(out, row)
 	}
@@ -223,6 +254,13 @@ func (m *Manager) Owner(id string) string {
 // pass into another person's session, nor view-as into any (PD-09). "" =
 // allowed, else the refusal. The level is the tile's s is on, never the
 // one of the directory it opened in (sessiondir.go).
+func (m *Manager) mayReattach(s *Session, p auth.Principal) string {
+	if s.several() { // its person's alone, on each of its tiles (several.go)
+		return m.severalBar(s, p)
+	}
+	return s.mayReattach(p, m.partitioned(s))
+}
+
 func (s *Session) mayReattach(p auth.Principal, partitioned bool) string {
 	tile := s.onTileOrCwd()
 	if partitioned && p.ReadOnly() {
@@ -266,6 +304,9 @@ func (s *Session) mayReattach(p auth.Principal, partitioned bool) string {
 // renamed. Nil-safe; never called under m.mu.
 func (m *Manager) changed(op string, s *Session) {
 	if m.OnChange != nil {
+		if s.several() { // whoever is told asks who may see it (SeveralOf), of a closed one too
+			defer m.leave(s)()
+		}
 		m.OnChange(op, s.homeKey, s.ID, m.tileOf(s)) // announced on its tile (a shell token's events are its tile's)
 	}
 }

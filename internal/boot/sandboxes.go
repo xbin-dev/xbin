@@ -426,7 +426,11 @@ func sessionWhat(e sbx.Entry) string {
 	if e.User != "" {
 		s += " of " + e.User
 	}
-	return s + " on " + e.Tile
+	s += " on " + e.Tile
+	if n := len(e.Tiles) - 1; n > 0 { // (how many, not which: the first tile's readers may not know the others)
+		s += fmt.Sprintf(" and %d more tile%s", n, map[bool]string{true: "", false: "s"}[n == 1])
+	}
+	return s
 }
 
 // tileSandboxHealth is the tile sandboxes' part of the health (§3.10): why

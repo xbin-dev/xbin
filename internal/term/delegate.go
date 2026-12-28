@@ -137,7 +137,7 @@ func (m *Manager) DelegateEffective(p auth.Principal, a AgentOpen) (EffectiveSta
 		switch {
 		case err != nil:
 			return EffectiveStart{}, 404, fmt.Errorf("no such past session %q", a.Resume)
-		case meta.Cwd != rel:
+		case meta.Cwd != rel || len(meta.Tiles) > 0:
 			return EffectiveStart{}, 400, errors.New("a past session resumes on the tile it ran on")
 		case meta.Agent != p.Agent:
 			return EffectiveStart{}, 403, errors.New(resumeOwn)

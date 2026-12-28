@@ -71,7 +71,7 @@ func (m *Manager) startLeaf(o openOpts, id string, p *os.Process) string {
 	case o.vm && o.launch != nil:
 		m.Cgroup.AddMem(leaf, p.Pid, int64(o.launch.memMiB+m.VM.OverheadMiB())<<20)
 	case o.restricted:
-		m.Cgroup.Add(leaf, p.Pid)
+		m.severalLeaf(leaf, p.Pid, 1+len(o.others)) // the memory of as many tiles as it has, up to four (severalenv.go)
 	default:
 		return ""
 	}
@@ -124,7 +124,7 @@ func (m *Manager) register(s *Session, o openOpts, leaf string) func() {
 	if m.Sandboxes == nil {
 		return func() {}
 	}
-	e := sbx.Entry{ID: s.ID, Kind: sbxKind(s.kind), Tile: m.tileOf(s), User: s.homeKey, Mode: m.sbxMode(o.vm),
+	e := sbx.Entry{ID: s.ID, Kind: sbxKind(s.kind), Tile: m.tileOf(s), Tiles: m.setOf(s).named(), User: s.homeKey, Mode: m.sbxMode(o.vm),
 		Started: s.born, Leaf: leaf, Net: s.Net, Restricted: o.restricted}
 	if s.cmd != nil && s.cmd.Process != nil {
 		e.PID = s.cmd.Process.Pid

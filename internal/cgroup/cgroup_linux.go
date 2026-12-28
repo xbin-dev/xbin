@@ -261,6 +261,14 @@ func osWrite(path, val string) error { return os.WriteFile(path, []byte(val), 0o
 // lifetime. Safe no-op when disabled.
 func (m *Manager) Add(name string, pid int) { m.AddLimited(name, pid, m.limits) }
 
+// AddTimes is Add with times the memory: the leaf of a session that works on
+// several tiles at once. A leaf without a memory cap stays without.
+func (m *Manager) AddTimes(name string, pid, times int) {
+	l := m.limits
+	l.MemMax *= int64(max(times, 1))
+	m.AddLimited(name, pid, l)
+}
+
 // AddLimited is Add with l as the leaf's caps instead of the installed ones:
 // a deployment's own limits, which default to the tile's (D127n). Like Add, it
 // joins a leaf that exists (a deployment's generations share theirs), where

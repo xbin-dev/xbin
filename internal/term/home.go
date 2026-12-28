@@ -36,10 +36,12 @@ package term
 // xbind's own user with the real home, and nothing is protected.
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/agent"
@@ -141,6 +143,7 @@ type homePlan struct {
 	// on this scope instead (setHome)
 	netInstead string
 	src        signins.Source // the tile, as the rule saw it: a fresh home is keyed by its identity
+	others     []string       // the session's tiles beside it (homePlanOn): the home is each of theirs to allow
 	trust      *SigninTrust
 	// admin: the person is a workspace admin (or the root token): on a
 	// fresh home their session is confined like a member's all the same
@@ -343,7 +346,7 @@ func (m *Manager) homePlanFor(p auth.Principal, tile string, keep bool) homePlan
 // person's, and has the real home.
 func (m *Manager) minterHasRealHome(p auth.Principal, tile string) bool {
 	s := m.minterOf(p) // sessiontoken.go
-	return s != nil && s.homeKey == HomeKey(p) && m.tileOf(s) == tile && s.home.plan.mode == HomeOwn
+	return s != nil && s.homeKey == HomeKey(p) && m.setOf(s).has(tile) && s.home.plan.mode == HomeOwn
 }
 
 // HistoryHomeFilter answers, for a session's own token (a terminal's or
@@ -362,6 +365,19 @@ func (m *Manager) HistoryHomeFilter(p auth.Principal) func(HistoryMeta) bool {
 	s := m.minterOf(p) // sessiontoken.go
 	fresh := s != nil && s.home.plan.guarded && s.home.plan.mode == HomeFresh
 	return func(h HistoryMeta) bool { return s != nil && keepsHome(h.Home) == fresh }
+}
+
+// refuseOpen answers a terminal's dial that is refused with err: in words —
+// as JSON, with the tile it is about, where the terminal is on several.
+func refuseOpen(w http.ResponseWriter, err error, code int) {
+	var about *TileRefusal
+	if !errors.As(err, &about) {
+		http.Error(w, err.Error(), code)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error(), "tile": about.Tile})
 }
 
 // refusedUnasked answers a terminal's dial that says its client asks which
@@ -606,19 +622,17 @@ func (m *Manager) homeJudge(s *Session) bool {
 		return false
 	}
 	user := s.home.plan.user
-	tile, ok := m.TileOf(s.Cwd) // judged afresh, on the tile as the registry has it now
-	var src signins.Source
-	if ok {
-		src, ok = m.SigninSource(user, tile)
-	}
+	srcs, gone := m.sourcesNow(s, user) // judged afresh, each of its tiles as the registry has it now
 	why := ""
-	switch {
-	case !ok:
-		why = s.Cwd + " is no longer a registered tile, so this session — which had your real home — was ended."
+	switch i := slices.IndexFunc(srcs, func(src signins.Source) bool {
+		return src.NeedsTrust() && !(m.Signins != nil && m.Signins.Trusts(user, src))
+	}); {
+	case gone != "":
+		why = gone + " is no longer a registered tile, so this session — which had your real home — was ended."
+	case i < 0:
+		return false
 	default:
-		if !src.NeedsTrust() || (m.Signins != nil && m.Signins.Trusts(user, src)) {
-			return false
-		}
+		src := srcs[i]
 		why = sourcePhrase(src) + " — and you haven't said you trust its source as it is now, so this session — which had your real home — was ended. A new one there has a fresh home for this tile, nothing of your real one."
 	}
 	if s.claimEnd() {

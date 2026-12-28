@@ -77,7 +77,7 @@ func (m *Manager) switchWho(p auth.Principal, id string) (*Session, *agentState,
 		return nil, nil, 403, errSwitchWho
 	}
 	s, st, err := m.agentOf(id)
-	if err != nil || s.homeKey != HomeKey(p) {
+	if err != nil || s.homeKey != HomeKey(p) || s.several() && m.severalBar(s, p) != "" {
 		return nil, nil, 404, errSwitchNone
 	}
 	return s, st, 0, nil
@@ -198,7 +198,7 @@ func (m *Manager) SigninSwitchOf(p auth.Principal, id string) (*SigninSwitch, in
 		o := SwitchOption{Use: sg.ID, Source: SigninSaved, Name: sg.Name, Kind: sg.Kind, Default: sg.Default,
 			Current: out.Current == sg.ID, Usage: m.snapshotAt(person, AccountSaved+":"+sg.ID)}
 		if !o.Current {
-			o.OK, o.State, o.Why, o.Trust = m.switchSaved(p, tile, prov, sg, homeWins)
+			o.OK, o.State, o.Why, o.Trust = m.switchSaved(p, tile, prov, sg, homeWins, otherNames(s.others)...)
 		}
 		out.Options = append(out.Options, o)
 	}
@@ -225,14 +225,14 @@ func (m *Manager) SigninSwitchOf(p auth.Principal, id string) (*SigninSwitch, in
 
 // switchSaved judges a switch to saved sign-in sg as the restart will
 // (signinChoice), saying why not in the menu's terms.
-func (m *Manager) switchSaved(p auth.Principal, tile string, prov agent.Provider, sg signins.Signin, homeWins bool) (bool, string, string, *SigninTrust) {
+func (m *Manager) switchSaved(p auth.Principal, tile string, prov agent.Provider, sg signins.Signin, homeWins bool, others ...string) (bool, string, string, *SigninTrust) {
 	switch {
 	case sg.RefusedAt != 0:
 		return false, "refused", prov.Name + " refused it when a session last used it — sign in again", nil
 	case sg.Expired(time.Now()):
 		return false, "expired", "it expired on " + time.UnixMilli(sg.ExpiresAt).UTC().Format("2006-01-02") + " — sign in again", nil
 	}
-	if why, trust := m.SigninRule(p, tile, prov); why != "" {
+	if why, trust := m.SigninRule(p, tile, prov, others...); why != "" {
 		if trust != nil && trust.Allowed {
 			return false, "trust", why, trust
 		}
@@ -251,12 +251,12 @@ func (m *Manager) switchGate(p auth.Principal, s *Session, tile string, prov age
 	s.mu.Lock()
 	net, gpu, api := s.Net, s.gpu, s.api
 	s.mu.Unlock()
-	return m.switchGateWith(p, s, tile, prov, use, net, gpu, api)
+	return m.switchGateWith(p, s, tile, prov, use, net, gpu, api, otherNames(s.others)...)
 }
 
 // switchGateWith is switchGate with the restart's own pickers.
-func (m *Manager) switchGateWith(p auth.Principal, s *Session, tile string, prov agent.Provider, use, net, gpu string, api bool) (bool, string, string) {
-	o := m.openOptsFor(p, tile, s.Cwd, normalizeNet(net), gpu, api)
+func (m *Manager) switchGateWith(p auth.Principal, s *Session, tile string, prov agent.Provider, use, net, gpu string, api bool, others ...string) (bool, string, string) {
+	o := m.openOptsFor(p, tile, s.Cwd, normalizeNet(net), gpu, api, others...)
 	if _, err := m.llmGate(&o, tile, prov, use, nil); err != nil {
 		return false, "unavailable", err.Error()
 	}
@@ -281,22 +281,23 @@ func (s *Session) signinNow() string {
 	return SigninNoneYet
 }
 
-// switchTo checks a restart's switch (use) before the session ends and
+// switchTo checks a restart's switch (use) on the tiles the session will
+// have before it ends and
 // answers the sign-in and the LLM choice the new session opens with. The
 // int is the HTTP status of a refusal.
-func (m *Manager) switchTo(p auth.Principal, s *Session, tile string, prov agent.Provider, use, net, gpu string, api bool) (signin, llm string, code int, err error) {
+func (m *Manager) switchTo(p auth.Principal, s *Session, set tileSet, prov agent.Provider, use, net, gpu string, api bool) (signin, llm string, code int, err error) {
 	switch use {
 	case SwitchHome, SwitchConnector:
 		llm = sdkacp.UseOwn
 		if use == SwitchConnector {
 			llm = sdkacp.UseConnector
 		}
-		if ok, _, why := m.switchGateWith(p, s, tile, prov, llm, net, gpu, api); !ok {
+		if ok, _, why := m.switchGateWith(p, s, set.first, prov, llm, net, gpu, api, set.others...); !ok {
 			return "", "", 409, errors.New(why)
 		}
 		return SigninNone, llm, 0, nil
 	}
-	if code, err := m.signinChoice(p, tile, prov, use); err != nil {
+	if code, err := m.signinChoice(p, set.first, prov, use, set.others...); err != nil {
 		return "", "", code, err
 	}
 	return use, sdkacp.UseOwn, 0, nil // its own sign-in, whatever the person's standing choice for new sessions

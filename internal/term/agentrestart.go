@@ -30,7 +30,29 @@ func (m *Manager) RestartAgent(p auth.Principal, id, net, gpu string, api bool, 
 // refused one (403 a protected primary, 404 unknown, 400 not a name) leaves
 // the session running.
 func (m *Manager) RestartAgentOnto(p auth.Principal, id, net, gpu string, api bool, vm *bool, deployment string) (info SessionInfo, resumed bool, code int, err error) {
-	return m.restartAgent(p, id, net, gpu, api, vm, deployment, "", false)
+	return m.restartAgent(p, id, AgentRestart{Net: net, GPU: gpu, API: api, VM: vm, Deployment: deployment}, false)
+}
+
+// AgentRestart is what a restart opens the session again with.
+type AgentRestart struct {
+	Net, GPU   string
+	API        bool
+	VM         *bool // nil keeps the session's sandbox kind
+	Deployment string
+	Signin     string // the saved sign-in its person chose for this session ("": it keeps what it was opened with)
+	// Tiles: every tile of the session from here on (several.go), its own
+	// first among them or not; nil keeps the ones it has — without those no
+	// longer there, which the new session says.
+	Tiles []string
+	// HomeAsk: as AgentOpen's — a tile it is given may need the question
+	// which home first; the session keeps running then.
+	HomeAsk bool
+}
+
+// RestartAgentWith is a restart a client asked for (RestartAgentSignin says
+// of which checks).
+func (m *Manager) RestartAgentWith(p auth.Principal, id string, r AgentRestart) (info SessionInfo, resumed bool, code int, err error) {
+	return m.restartAgent(p, id, r, true)
 }
 
 // RestartAgentSignin is RestartAgentOnto naming use, the saved sign-in its
@@ -42,10 +64,11 @@ func (m *Manager) RestartAgentOnto(p auth.Principal, id, net, gpu string, api bo
 // before the session ends too — where xbind's own (RestartAgent, a
 // protected primary's: target.go) doesn't.
 func (m *Manager) RestartAgentSignin(p auth.Principal, id, net, gpu string, api bool, vm *bool, deployment, use string) (info SessionInfo, resumed bool, code int, err error) {
-	return m.restartAgent(p, id, net, gpu, api, vm, deployment, use, true)
+	return m.restartAgent(p, id, AgentRestart{Net: net, GPU: gpu, API: api, VM: vm, Deployment: deployment, Signin: use}, true)
 }
 
-func (m *Manager) restartAgent(p auth.Principal, id, net, gpu string, api bool, vm *bool, deployment, use string, asked bool) (info SessionInfo, resumed bool, code int, err error) {
+func (m *Manager) restartAgent(p auth.Principal, id string, r AgentRestart, asked bool) (info SessionInfo, resumed bool, code int, err error) {
+	net, gpu, api, vm, deployment, use := r.Net, r.GPU, r.API, r.VM, r.Deployment, r.Signin
 	if use != "" { // a switch (D361) or the card's choice (D267): the person themselves FIRST, another's session reads as none
 		if _, _, code, err := m.switchWho(p, id); err != nil {
 			return SessionInfo{}, false, code, err
@@ -61,14 +84,18 @@ func (m *Manager) restartAgent(p auth.Principal, id, net, gpu string, api bool, 
 	st.mu.Lock()
 	mode, provider, reopened := st.mode, st.provider.ID, st.resumed
 	st.mu.Unlock()
-	llm := m.llmRestart(p, s, st, net, gpu, api, deployment) // its choice of who serves it, while that can still be had (llmhook.go)
+	set, gone, code, err := m.restartSet(p, s, r) // its tiles from here on, each asked before it ends (several.go)
+	if err != nil {
+		return SessionInfo{}, false, code, err
+	}
+	llm := m.llmRestart(p, s, st, net, gpu, api, deployment, set.others...) // its choice of who serves it, while that can still be had (llmhook.go)
 	s.mu.Lock()
 	name, inVM := s.name, s.vm
 	s.mu.Unlock()
 	// a harness the tile's orgs no longer allow can't open again: refused
 	// before the session ends, so it keeps running as it is (D229)
 	tile := m.tileOf(s) // the rules are its tile's; the new session opens in the same directory
-	if err := m.HarnessAllowed(p, tile, provider); err != nil {
+	if err := m.harnessesAllowed(p, set, provider); err != nil {
 		return SessionInfo{}, false, 403, fmt.Errorf("this session keeps running, but can't restart: %w", err)
 	}
 	if vm != nil {
@@ -80,7 +107,7 @@ func (m *Manager) restartAgent(p auth.Principal, id, net, gpu string, api bool, 
 			return SessionInfo{}, false, 409, fmt.Errorf("this session keeps running: %s", why)
 		}
 		prov, _ := agent.Lookup(provider)
-		_, want, c, err := m.switchTo(p, s, tile, prov, use, net, gpu, api)
+		_, want, c, err := m.switchTo(p, s, set, prov, use, net, gpu, api)
 		if err != nil {
 			return SessionInfo{}, false, c, fmt.Errorf("this session keeps running: %w", err)
 		}
@@ -89,7 +116,7 @@ func (m *Manager) restartAgent(p auth.Principal, id, net, gpu string, api bool, 
 	options := currentOptions(st.log)
 	signin, by := m.signinRestart(s, provider, use) // what it was opened with, never more — or its person's choice (signin.go)
 	masks := s.redactor().clone()                   // what the old process printed stays masked in the new session (D361)
-	probe := openOpts{api: api}
+	probe := openOpts{api: api, others: set.fresh()}
 	if c, err := m.pickTarget(p, &probe, tile, deployment); err != nil {
 		return SessionInfo{}, false, c, err
 	}
@@ -120,17 +147,21 @@ func (m *Manager) restartAgent(p auth.Principal, id, net, gpu string, api bool, 
 	// else it starts fresh, its transcript kept)
 	resume := ""
 	for _, cand := range []string{id, reopened} {
-		if meta, fromPart, err := m.historyMetaFrom(HistoryOf(p), cand); cand != "" && err == nil && meta.Loadable && meta.ACPSessionID != "" && fromPart == probe.part.personal() &&
-			m.ResumeGone(p, meta) == "" {
+		if meta, fromPart, err := m.historyMetaFrom(HistoryOf(p), cand); cand != "" && err == nil && meta.Loadable && meta.ACPSessionID != "" && probe.continues(fromPart) &&
+			m.ResumeGone(p, meta.on(set)) == "" {
 			resume = cand
 			break
 		}
 	}
-	info, code, err = m.OpenAgentWith(p, AgentOpen{Cwd: s.Cwd, Net: net, GPU: gpu, NoAPI: !api, VM: inVM,
+	open := AgentOpen{Cwd: s.Cwd, Net: net, GPU: gpu, NoAPI: !api, VM: inVM,
 		Provider: provider, Mode: mode, Name: name, Resume: resume, Options: options, Deployment: deployment, LLM: llm, Signin: signin, signinBy: by, masks: masks,
 		origin:   s.origin,         // still the session the person's agent started (delegate.go)
 		home:     s.home.plan.mode, // on the tile's fresh home it stays on it (home.go)
-		replaces: s})               // admitted above, or xbind's own; a session token's ceiling when its terminal is gone (sessiontoken.go)
+		replaces: s}                // admitted above, or xbind's own; a session token's ceiling when its terminal is gone (sessiontoken.go)
+	if s.several() || set.several() {
+		open.Tiles, open.gone = set.all(), gone
+	}
+	info, code, err = m.OpenAgentWith(p, open)
 	if err == nil && brief != nil {
 		m.carryBrief(info.ID, *brief)
 	}

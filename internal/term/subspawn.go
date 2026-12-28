@@ -120,7 +120,7 @@ func (m *Manager) SubSpawn(callerID string, req SubSpawnReq) (SubView, error) {
 	if out.Use == SubUseSignin {
 		llm = sdkacp.UseOwn
 	}
-	info, _, err := m.OpenAgentWith(p, AgentOpen{Cwd: parent.Cwd, Net: parent.Net, Provider: prov.ID, Mode: prov.WorkMode(), Name: label,
+	info, _, err := m.OpenAgentWith(p, AgentOpen{Cwd: parent.Cwd, Tiles: parent.set().named(), Net: parent.Net, Provider: prov.ID, Mode: prov.WorkMode(), Name: label,
 		Deployment: parent.target.Deployment, LLM: llm, sub: so})
 	if err != nil {
 		return SubView{}, SubRefusal(prov.Name + " didn't start as a sub-agent: " + err.Error())
@@ -166,7 +166,7 @@ func (m *Manager) subHarness(parent *Session, p auth.Principal, tile string, req
 		if !ok {
 			return prov, subSigninOut{}, SubRefusal(fmt.Sprintf("there is no coding agent %q here (harness: one of %s)", id, strings.Join(subHarnessIDs(), ", ")))
 		}
-		if err := m.HarnessAllowed(p, tile, id); err != nil {
+		if err := m.harnessesAllowed(p, m.setOf(parent), id); err != nil {
 			return prov, subSigninOut{}, SubRefusal(prov.Name + " can't start as a sub-agent here: " + err.Error())
 		}
 		out := decideSubSignin(m.subSigninFacts(parent, prov, req.Prefs.On, req.Prefs.Use[id]))

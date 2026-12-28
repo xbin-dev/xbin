@@ -8,6 +8,8 @@ package term
 import (
 	"context"
 	"net/url"
+	"slices"
+	"strings"
 
 	"github.com/gorilla/websocket"
 
@@ -24,7 +26,8 @@ import (
 // clamp), are present only for a session that has a target to state: every
 // other session's frame is today's. On a partitioned tile the frame adds
 // partition (what the session acts in), partitionNote (a line to print like
-// targetNote) and api:false when PD-10 took the tile API away.
+// targetNote) and api:false when PD-10 took the tile API away. A session on
+// several tiles adds tiles, the first first.
 func (s *Session) helloFields(deployment string) map[string]any {
 	h := map[string]any{
 		"id": s.ID, "net": s.Net, "baseOutdated": s.baseOld,
@@ -33,6 +36,9 @@ func (s *Session) helloFields(deployment string) map[string]any {
 	}
 	if deployment != "" {
 		h["deployment"] = deployment
+	}
+	if s.several() {
+		h["tiles"] = s.set().named()
 	}
 	if s.target.apiOff {
 		h["api"] = false
@@ -86,8 +92,10 @@ func (m *Manager) StillAt(q url.Values, p auth.Principal) bool {
 		m.mu.Lock()
 		s := m.sessions[id]
 		m.mu.Unlock()
-		return s == nil || s.mayReattach(p, m.partitioned(s)) == "" // (gone: its own end closes the socket)
+		return s == nil || m.mayReattach(s, p) == "" // (gone: its own end closes the socket)
 	}
 	_, why := m.noTerminal(p, q.Get("cwd"))
-	return why == ""
+	return why == "" && !slices.ContainsFunc(q["tiles"], func(t string) bool { // each tile of one on several that is still there
+		return m.tileThere(strings.Trim(t, "/")) && !p.CanTerminalTile(strings.Trim(t, "/"))
+	})
 }
