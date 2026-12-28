@@ -53,7 +53,11 @@ const OwnerUser = "owner"
 // change each; starts and ends are not counted — a turn has one of each).
 type Limits struct {
 	Tile, TileQuiet, User, Agent, Session, Test, Register Rate
-	Activities, ActivityPush                              Rate
+	// Waiting bounds the new entries of a tile's lists of what waits
+	// (waiting.go): a bucket of its own, for a morning's check finds many at
+	// once, each is told once, and past it none may go quiet.
+	Waiting                  Rate
+	Activities, ActivityPush Rate
 }
 
 // DefaultLimits are the limits when Options.Limits is zero.
@@ -61,6 +65,7 @@ var DefaultLimits = Limits{
 	Tile: Rate{PerHour: 120, Burst: 20},
 	// the inbox's quiet budget for one source (inbox.DefaultBudgets.Quiet)
 	TileQuiet: Rate{PerHour: 120, Burst: 120},
+	Waiting:   Rate{PerHour: 120, Burst: 100},
 	User:      Rate{PerHour: 240, Burst: 40},
 	Agent:     Rate{PerHour: 240, Burst: 40},
 	Session:   Rate{PerHour: 120, Burst: 20},
@@ -173,8 +178,14 @@ type Service struct {
 	sess  *limiter
 	self  *limiter
 	reg   *limiter
-	// POST /notify/resolve, per tile (and person for a frontend)
+	// POST /notify/resolve and /notify/waiting, per tile (and person for a
+	// frontend, a partition)
 	resolveLim *limiter
+	// a tile's lists of what waits (waiting.go): whose turn it is, what is new
+	// on them, and whom the tile was told can't read it
+	lists   listLocks
+	waitNew *limiter
+	unread  unreadUsers
 	// the agent sessions' inbox rows, written in order off the event pump
 	// (later); nil without an inbox
 	work     chan func()
@@ -271,7 +282,8 @@ func New(o Options) (*Service, error) {
 		actReg: newLimiter(o.Limits.Activities, o.Now), actPush: newLimiter(o.Limits.ActivityPush, o.Now), ended: map[string]endedRef{},
 		tile: newLimiter(o.Limits.Tile, o.Now), quiet: quietLimiter(o.Limits.TileQuiet, o.Now), user: newLimiter(o.Limits.User, o.Now), agent: newLimiter(o.Limits.Agent, o.Now),
 		sess: newLimiter(o.Limits.Session, o.Now), self: newLimiter(o.Limits.Test, o.Now), reg: newLimiter(o.Limits.Register, o.Now),
-		resolveLim: newLimiter(Rate{PerHour: 1200, Burst: 120}, o.Now)}
+		resolveLim: newLimiter(Rate{PerHour: 1200, Burst: 120}, o.Now),
+		waitNew:    newLimiter(o.Limits.Waiting, o.Now), unread: unreadUsers{now: o.Now, at: map[string]time.Time{}}}
 	s.since = o.Now().Unix()
 	o.Inbox.SetPushStale(pendingFor) // a pending trail older was cut off by a restart (a nil inbox: no-op)
 	s.tw = newTrailWriter(s)

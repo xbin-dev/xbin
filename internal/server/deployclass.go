@@ -95,6 +95,7 @@ var routeClasses = map[string]RouteClass{
 	"PUT /ingress-hosts":               DeploymentScoped,
 	"GET /ingress-routes":              DeploymentScoped,
 	"POST /notify":                     DeploymentScoped,
+	"POST /notify/waiting":             DeploymentScoped, // a non-primary deployment tells nobody: listed as would-notify (D438)
 	"POST /notify/resolve":             DeploymentScoped, // a non-primary deployment made no rows: answered suppressed (D347)
 	// namespaced: the deployment's own (scope, name) data (08-data.md)
 	"POST /bus/publish":      DeploymentScoped,

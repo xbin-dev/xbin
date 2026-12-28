@@ -57,6 +57,19 @@ func (st *State) setupAgentJobs(srv *server.Server) {
 				st.Push.JobDone(user, tile, job, ref, all)
 			}
 		},
+		Told: func(user, tile, job string) (open, quiet []agentjobs.Told) {
+			if st.Push == nil {
+				return nil, nil
+			}
+			of := func(in []push.JobTold) (out []agentjobs.Told) {
+				for _, x := range in {
+					out = append(out, agentjobs.Told(x))
+				}
+				return out
+			}
+			o, q := st.Push.JobTold(user, tile, job)
+			return of(o), of(q)
+		},
 		Changed: func(e agentjobs.Event) {
 			if st.Hub != nil {
 				st.Hub.Publish(events.Event{Type: "agent-jobs", Component: e.Tile, Data: e})

@@ -6,8 +6,8 @@ index of these topic pages. This page: the **notification inbox** xbind
 keeps for each person (D347) — the rows, their two kinds and what ends each
 (D438), the routes a person's web shell and app read and change them with,
 the `notifications` event, an app's sweep, pictures, the budgets and
-preferences, and `POST /notify/resolve`, by which a tile says what it told
-someone is done. How a tile sends one (`POST /notify`, the push
+preferences, `POST /notify/waiting`, by which a tile says what waits for
+people, and `POST /notify/resolve`, by which it says that one thing is done. How a tile sends one (`POST /notify`, the push
 plane): [devices.md](/docs/protocol/devices.md) §Push notifications; the
 SDK: [sdk.md](/docs/sdk.md) §Notifying a person.
 
@@ -51,6 +51,7 @@ POST   /notifications/page/dismiss      the person, or the shell they drive. the
 GET    /notifications/prefs             a person, their own. → {sources, quietHours?, phoneQuiet, caps, known}
 PUT    /notifications/prefs             a person, their own. {sources?, quietHours?, phoneQuiet?} (replaces) → as GET
 GET    /push/picture/<token>            nobody signed in: the token is the credential, for a day. the picture of one notification, for a phone's notification extension (§Pictures) → image/png | image/jpeg; 404; 429
+POST   /notify/waiting                  element: a tile's backend (a person's partition for its own person). {list, waiting: [{user, key, title, body?, link?, kind?, level?, group?, actions?, picture?, person?}]}: everything of that name that waits for people now (§What waits) → {ok, told, standing, changed, done, refused?, retryAfter?, hint?}
 POST   /notify/resolve                  element: a tile (its backend; a frontend, terminal or person's partition for its own person). {ref | refs, user?, state?: resolved|read} → {ok: true}
 ```
 
@@ -583,6 +584,64 @@ past that `more: true` and none: list again). A client that keeps rows
 re-reads the named ones (`?since=` its last `seq`) or the list; the counts
 are inline.
 
+## What waits (a tile's list)
+
+`POST /notify/waiting` says **everything of one name that waits for people at
+this moment**, for all of them (the SDK's `NotifyWaiting`):
+
+```jsonc
+{ "list": "approvals",            // what waits: 1–32 of A–Z a–z 0–9 . _ -, a kind of thing, no date and no id
+  "waiting": [                    // all of it, now; [] when nothing does (absent: 400, never "nothing")
+    { "user": "alice", "key": "req-17",   // who it waits for, and the thing's id: 1–64 of A–Z a–z 0–9 . _ : -
+      "title": "Approve or reject: Trip to Oslo", "body": "It lapses on 3 January.", "link": "#requests/17",
+      "level": "important",               // the default here; or normal; never quiet
+      "actions": [ … ], "group": { … }, "kind": "…", "picture": "…", "person": { … } } ] }   // as POST /notify's
+→ { "ok": true, "told": 1, "standing": 4, "changed": 0, "done": 2,
+    "refused": [ { "user": "bob", "key": "req-9", "why": "that user cannot read this tile" },
+                 { "user": "ann", "key": "req-31", "why": "too many new ones at once: the next call tells it", "later": true } ],
+    "retryAfter": 30 }
+```
+
+xbind holds it against what it told of this list before:
+
+| an entry (a `user` and a `key`) | |
+|---|---|
+| is new | a row that waits (`needs`) and its push, as `POST /notify` makes them: the person's cap, their budgets, a push trail |
+| was on the list already | stays **as it is**, whatever became of its row: standing, opened, put away, deleted from history since. Another `title`, `body` or `link` is written into the row where it is (its `seq` moves, its `count` and `updated` don't); nothing is pushed and nothing pops up. Everything else of it stays as it was told: its buttons do what the person was shown |
+| is on the list no more | **done**: `resolved`, on every surface, and forgotten: with the same key again it is new |
+
+- **Nobody is told twice, and no end is lost.** The calls of one list run one at
+  a time, in the order they came; the last is what holds. That a person was told
+  is written with their row.
+- **An entry that can't be told costs the others nothing**, and is `refused`
+  with its `why`. It still is on the list: what stands of it stands. Only where its
+  person can no longer read the tile does it go from their screens. `later`: nothing
+  is wrong with it; it is told by the next call (`retryAfter`: seconds until the
+  first can be). A person who turned the tile off is told nothing, and it isn't
+  said; what still waits when they turn it on again is new.
+- **Bounds.** Of new entries 100 at once and 120 an hour per tile are told, of
+  their own bucket (a list's never go quiet: they wait). 1,000 entries are read of
+  one list; those past them are `refused` and not ended. A body over 4 MB is
+  refused unread and changes nothing (413): give pictures as paths. 20 lists of a tile
+  may have something on them (400 past it: a name with a date in it is a new list
+  every day, and the old ones would stand). Calls share `/notify/resolve`'s rate
+  (429, nothing changed).
+- **Its rows are the list's**: they have a `ref` no tile can name, so `POST
+  /notify` and `/notify/resolve` with the same key never touch them, nor the other
+  way round. A press of a button that answers 2xx takes its row away as ever; on
+  the list still, the thing isn't told again.
+- **Who.** A tile's backend (403 for a frontend and a terminal, which know one
+  person's part and would end the rest). A person's partition has lists of its own,
+  for its person alone, beside the global instance's of the same name. From a
+  non-primary deployment `{ok: true, suppressed: true}`: listed as would-notify, each
+  thing once. A tile made anew at the path of a deleted one has told nobody. 503
+  without an inbox: nothing would remember who was told.
+- The counts are the list's own arithmetic: nothing says whether anyone opened
+  or put away an entry.
+
+An xbind before this route answers 404: the SDK's `ErrNotificationsUnsupported`,
+and nobody is told.
+
 ## Resolve (a tile)
 
 `POST /notify/resolve {ref | refs, user?, state?}` — `refs` are the
@@ -598,16 +657,19 @@ person's only (403 naming anyone else). Answers `{ok: true}` whatever it
 found. From a non-primary deployment: `{ok: true, suppressed: true}` (it
 made no rows); 410 for a deployment that no longer exists; 429 +
 `Retry-After` past 1,200 an hour (burst 120) per tile (per tile and person
-for a frontend). An xbind without the inbox answers 404 (no such route) —
+for a frontend), lists of what waits (above) counted with them. An xbind without the inbox answers 404 (no such route) —
 the SDK's `ErrNotificationsUnsupported`.
 
 What a tile told someone they must act on it resolves when that is done,
 wherever it was done: in the tile, by another person, by itself. Nothing else
 but the person takes it from in front of them (sdk.md §Notifying a person:
-`NotifyNeeds` and `NotifyDone`). xbind resolves its own (§xbind's own).
+`NotifyNeeds` and `NotifyDone`; what a list says needs no resolve). One the
+person had put away already says so in history: how it ended is that it was
+done. xbind resolves its own (§xbind's own).
 A resolve ends what was notified before it: one that overtakes its `notify`
 finds nothing, and the notification then stands. A tile that notifies in the
-background looks, once `notify` answered, whether it still holds.
+background looks, once `notify` answered, whether it still holds; a list
+(§What waits) has no such order to keep.
 
 **A hint.** `POST /notify`'s answer carries `hint` when the notification was
 taken but could be better: a sentence or two for whoever writes the tile. It

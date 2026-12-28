@@ -1,0 +1,306 @@
+package xbin
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"runtime/debug"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Waiting is one thing that waits for one person, as it is now
+// (NotifyWaiting).
+type Waiting struct {
+	User string // who it waits for; a thing that waits for two is on the list twice
+	// Key is the thing's id (A–Z a–z 0–9 . _ : -, at most 64), with no date
+	// and no count in it: another key is another thing, and is told.
+	Key   string
+	Title string // what they can do about it: "Approve deploy v2.3 to prod?"
+	Body  string // the one or two facts they need
+	Link  string // where they do it, in this tile: "#approvals/17"
+
+	// The rest is as in UserNotification, and stays what it was when the
+	// thing was told.
+	Actions           []NotificationAction // its buttons
+	Level             string               // "": NotificationImportant; NotificationNormal when it can wait
+	Kind              string
+	Group, GroupTitle string
+	Picture           []byte // sent with every call: prefer PicturePath
+	PicturePath       string
+	Person            string
+}
+
+// NotifyWaiting tells people what waits for them. waiting says everything of
+// this list that does at the moment it is called, for everyone, from the
+// tile's own data; xbind works out the rest. What is new is told, once, and
+// stays in front of its person, on the web and on their phones; what was on
+// the list already stays as it is, put away or not, with a changed title,
+// body or link changed in place; what isn't on it any more is done, and goes
+// from every screen.
+//
+// So call it after every change and from the timer, always with the same
+// function. Nothing else keeps track:
+//
+//	err := xbin.NotifyWaiting(ctx, "approvals", a.waiting)
+//
+//	func (a *app) waiting(ctx context.Context) ([]xbin.Waiting, error) {
+//		a.mu.Lock()
+//		defer a.mu.Unlock()
+//		var out []xbin.Waiting
+//		for _, q := range a.requests {
+//			if q.State == "open" {
+//				out = append(out, xbin.Waiting{User: q.Approver, Key: q.ID,
+//					Title: "Approve or reject: " + q.Title, Link: "#requests/" + q.ID})
+//			}
+//		}
+//		return out, nil
+//	}
+//
+// list names what waits (A–Z a–z 0–9 . _ -, at most 32), one for each kind of
+// thing and not one a day; none of it waits where the function returns none.
+// Its error is returned, and nothing is sent.
+//
+// The function is called when it is this call's turn on the list, so what it
+// reads is never older than a list sent before it; calls that wait for their
+// turn together become one. So don't hold a lock that it takes when you call
+// NotifyWaiting: the call then answers an error after a few seconds, and
+// sends the list once the lock is free.
+//
+// It goes on when ctx is cancelled (a handler's is, when its page closes): a
+// list that isn't sent stands until the next call. Call it from the backend;
+// a person's partition says what waits for its person.
+//
+// A thing that couldn't be told costs the others nothing: the error is then
+// a *WaitingError which names each, and why. An xbind before this call tells
+// nobody and the error wraps ErrNotificationsUnsupported.
+func NotifyWaiting(ctx context.Context, list string, waiting func(context.Context) ([]Waiting, error)) error {
+	if waiting == nil {
+		return errors.New("notify waiting: needs the function that says what waits")
+	}
+	v, _ := waitingLists.LoadOrStore(list, &waitingList{name: list, turn: make(chan struct{}, 1)})
+	l := v.(*waitingList)
+	return l.wait(l.call(context.WithoutCancel(ctx), waiting))
+}
+
+var waitingLists sync.Map // name → *waitingList
+
+// waitingList is the turns of one list's calls: one builds and sends, at
+// most one waits to, and whoever comes meanwhile shares that one, which
+// builds later than now.
+type waitingList struct {
+	name string
+	turn chan struct{} // held by the call that builds and sends
+
+	mu    sync.Mutex
+	next  *waitingCall // waits for its turn
+	since time.Time    // when the function now running was called (zero: none is)
+}
+
+type waitingCall struct {
+	ctx   context.Context
+	build func(context.Context) ([]Waiting, error)
+	done  chan struct{}
+	err   error // once done
+}
+
+// How long a call waits: for the function that builds the list, before it
+// says that it may be stuck; for all of it. And how long one may take.
+var (
+	waitingPatience = 5 * time.Second
+	waitingLimit    = time.Minute
+)
+
+// call is a call that builds later than now: the one that waits for its turn
+// already, by the function given last, or a new one.
+func (l *waitingList) call(ctx context.Context, build func(context.Context) ([]Waiting, error)) *waitingCall {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.next == nil {
+		l.next = &waitingCall{done: make(chan struct{})}
+		go l.run(l.next)
+	}
+	l.next.ctx, l.next.build = ctx, build
+	return l.next
+}
+
+func (l *waitingList) run(c *waitingCall) {
+	l.turn <- struct{}{}
+	l.mu.Lock()
+	l.next = nil // what changes from here on needs a call after this one
+	build, from := c.build, c.ctx
+	l.since = time.Now()
+	l.mu.Unlock()
+	ctx, cancel := context.WithTimeout(from, waitingLimit)
+	defer cancel()
+	things, err := l.built(ctx, build)
+	l.mu.Lock()
+	l.since = time.Time{}
+	l.mu.Unlock()
+	if err == nil {
+		err = sendWaiting(ctx, l.name, things)
+	}
+	c.err = err
+	<-l.turn
+	close(c.done)
+}
+
+// built is what the function returns; it runs on a goroutine of the SDK's,
+// where a panic would end the tile.
+func (l *waitingList) built(ctx context.Context, build func(context.Context) ([]Waiting, error)) (things []Waiting, err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			log.Printf("xbin: what waits (%s): its function panicked: %v\n%s", l.name, v, debug.Stack())
+			things, err = nil, fmt.Errorf("notify waiting: the function of the list %q panicked: %v", l.name, v)
+		}
+	}()
+	return build(ctx)
+}
+
+// wait waits for c, but not for ever: a function that takes a lock its
+// caller holds returns only once the caller did.
+func (l *waitingList) wait(c *waitingCall) error {
+	t := time.NewTicker(waitingPatience / 5)
+	defer t.Stop()
+	for start := time.Now(); ; {
+		select {
+		case <-c.done:
+			return c.err
+		case <-t.C:
+		}
+		l.mu.Lock()
+		stuck := !l.since.IsZero() && time.Since(l.since) >= waitingPatience && time.Since(start) >= waitingPatience
+		l.mu.Unlock()
+		switch {
+		case stuck:
+			return fmt.Errorf("notify waiting: the function of the list %q hasn't returned in %v. Does it take a lock that you hold while you call NotifyWaiting? Release it first. The list is sent once the function returns", l.name, waitingPatience)
+		case time.Since(start) >= 2*waitingLimit:
+			return fmt.Errorf("notify waiting: the list %q isn't sent after %v: xbind doesn't answer", l.name, 2*waitingLimit)
+		}
+	}
+}
+
+// sendWaiting says the whole list to xbind.
+func sendWaiting(ctx context.Context, list string, waiting []Waiting) error {
+	things := make([]map[string]any, len(waiting)) // (none is [], which says that nothing waits)
+	pictures := false
+	for i, x := range waiting {
+		things[i] = x.wire()
+		pictures = pictures || len(x.Picture) > 0
+	}
+	code, msg, err := waitingPost(ctx, list, things)
+	if err == nil && code == http.StatusRequestEntityTooLarge && pictures {
+		for i, x := range waiting { // what waits before what it looks like
+			if len(x.Picture) > 0 {
+				delete(things[i], "picture")
+			}
+		}
+		code, msg, err = waitingPost(ctx, list, things)
+	}
+	switch {
+	case err != nil:
+		return err
+	case code/100 == 2:
+		var out struct {
+			Refused []WaitingRefused `json:"refused"`
+		}
+		if json.Unmarshal(msg, &out) == nil && len(out.Refused) > 0 {
+			return &WaitingError{List: list, Refused: out.Refused}
+		}
+		return nil
+	case code == http.StatusNotFound || code == http.StatusMethodNotAllowed:
+		return fmt.Errorf("%w for lists of what waits (%d): it is older than NotifyWaiting, and told nobody", ErrNotificationsUnsupported, code)
+	case code == http.StatusTooManyRequests:
+		return fmt.Errorf("%w: %s", ErrNotifyRateLimited, errorText(msg))
+	}
+	return fmt.Errorf("notify waiting: %d: %s", code, errorText(msg))
+}
+
+// WaitingError says which things of a list weren't told; every other was, or
+// stands as it was.
+type WaitingError struct {
+	List    string
+	Refused []WaitingRefused
+}
+
+// WaitingRefused is one of them.
+type WaitingRefused struct {
+	User string `json:"user"`
+	Key  string `json:"key"`
+	Why  string `json:"why"`
+	// Later: nothing is wrong with it (too many new ones at once); the next
+	// call tells it.
+	Later bool `json:"later"`
+}
+
+func (e *WaitingError) Error() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "notify waiting: %d of the list %q not told: ", len(e.Refused), e.List)
+	for i, r := range e.Refused {
+		if i == 3 {
+			fmt.Fprintf(&b, "; and %d more", len(e.Refused)-i)
+			break
+		}
+		if i > 0 {
+			b.WriteString("; ")
+		}
+		fmt.Fprintf(&b, "%s for %s: %s", r.Key, r.User, r.Why)
+	}
+	return b.String()
+}
+
+// Is reports ErrNotifyRateLimited where the next call tells what is missing.
+func (e *WaitingError) Is(target error) bool {
+	if !errors.Is(target, ErrNotifyRateLimited) {
+		return false
+	}
+	for _, r := range e.Refused {
+		if r.Later {
+			return true
+		}
+	}
+	return false
+}
+
+func (x Waiting) wire() map[string]any {
+	m := map[string]any{"user": x.User, "key": x.Key, "title": x.Title}
+	for k, v := range map[string]string{"body": x.Body, "link": x.Link, "level": x.Level, "kind": x.Kind, "picture": x.PicturePath} {
+		if v != "" {
+			m[k] = v
+		}
+	}
+	if x.Group != "" {
+		m["group"] = map[string]string{"key": x.Group, "title": x.GroupTitle}
+	}
+	if len(x.Actions) > 0 {
+		m["actions"] = actionsWire(x.Actions)
+	}
+	if len(x.Picture) > 0 {
+		m["picture"] = "data:;base64," + base64.StdEncoding.EncodeToString(x.Picture)
+	}
+	if x.Person != "" {
+		m["person"] = map[string]string{"name": x.Person}
+	}
+	return m
+}
+
+// waitingPost is POST /notify/waiting, and what it answered.
+func waitingPost(ctx context.Context, list string, things []map[string]any) (code int, msg []byte, err error) {
+	b, err := json.Marshal(map[string]any{"list": list, "waiting": things})
+	if err != nil {
+		return 0, nil, err
+	}
+	resp, err := notifyCall(ctx, "http://xbin/api/xbin/notify/waiting", b)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	msg, _ = io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	return resp.StatusCode, msg, nil
+}
