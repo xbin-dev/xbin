@@ -23,7 +23,8 @@
  * one last clicked or typed in; a tab already open shows where it is.
  * Tabs drag: onto another pane's middle to move there, onto a pane's right
  * or bottom edge to split it. Dividers drag (and take the arrow keys);
- * a double-click evens them. An empty pane offers the launcher.
+ * a double-click evens them. An empty pane shows the start screen
+ * (frame-start.js).
  *
  * The sessions never move in the DOM: a <bx-terminal> or <bx-agent> lives
  * in one layer over the panes (the stage), keyed by session, in an order
@@ -46,7 +47,8 @@
 import { html, css, nothing, repeat } from 'lit';
 import '/vendor/bx-icons.js';
 import { dragPointer, clampBox } from '/vendor/bx-kit.js';
-import { launcher, handoff, resumeHistory, restartAgent, providerName } from '/vendor/frame-launcher.js';
+import { resumeHistory, restartAgent, providerName } from '/vendor/frame-launcher.js';
+import { launcher, handoff } from '/vendor/frame-start.js';
 import { hasLayout } from '/vendor/frame-deploy.js';
 import { sessionTarget } from '/vendor/deploy-state.js';
 import { layoutToPref, uid } from '/vendor/term-sessions.js';
@@ -372,7 +374,7 @@ function paneTpl(f, r, n) {
       ${n > 1 ? html`<button class="ib" title="close this pane (its tabs move to the pane beside it)" aria-label="close this pane"
         @click=${() => closePane(f, id)}><bx-icon name="minus"></bx-icon></button>` : nothing}
     </div>
-    <div class="pbody" @bx-import-editable=${(e) => { e.stopPropagation(); importEditable(f); }}>${!a ? launcher(f) : M.isSession(a) ? nothing : view(f, a)}</div>
+    <div class="pbody" @bx-import-editable=${(e) => { e.stopPropagation(); importEditable(f); }}>${!a ? launcher(f, () => focusPane(f, id)) : M.isSession(a) ? nothing : view(f, a)}</div>
   </section>`;
 }
 

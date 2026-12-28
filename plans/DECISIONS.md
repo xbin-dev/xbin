@@ -8755,3 +8755,26 @@ here: cut from the old end, never reword.
     nobody who writes. The simulator draws no thumbnail for it on the closed alert; whether a phone does is still to be seen.
   Rejected: one `dismissed` for both surfaces with a list of exceptions, a dismissal by time instead of `count` (two clocks), a 400 for a bad picture (a
   sender's broken avatar would lose the message), the workspace's address in the push (the app has it).
+- **D439 The start screen: one grid by its pane, one start at a time (2026-12-28).** The owner: "Tile terminal/agent 'Start a session in ..' screen is a bit
+  jank, can overflow etc, the agent tile list should arrange more neatly and be more responsive." In the default window with five agents 181 px of it lay
+  above what scrolls, Bash and the first agent among them, and the hand-off's "not your words" line too. `web/frame-start.js`, words in `web/start-cells.js`.
+  - Every size is asked of the pane (container queries), never of the window: a split window's pane is as narrow as a small window. It starts at its top and
+    has no sideways scroll at all; what doesn't fit a line is cut there and whole in its title.
+  - What one came for is first: heading, grid, then notices, recent sessions, jobs. The notices stood above and filled a small window alone; the status bar
+    says both of them as well.
+  - A cell has only what tells it from its neighbours. "coding agent" is gone, and so are "in a VM" and the target: they are one answer for the whole tile, so
+    they stand once beside the heading (the switch, "target: main") and in every cell's title. On the cells they pushed out the word that differs. Where
+    nothing differs a cell is its name.
+  - Two columns from 720 px, not at the default window's 697: there one column holds the six cells and the recent sessions whole, with their agent, turns and
+    age; two would cut the titles.
+  - What isn't offered is a cell, last, `aria-disabled`: the arrows and a screen reader reach it and its reason. xbind's sentences have short forms in the page,
+    and a test compares them with the Go source; one it doesn't know is shown as it is, cut.
+  - One start at a time in a window (`begin`): between the click and the tab stands xbind's word on the home and perhaps the person's, and a double click was
+    two sessions. The `+` menu keeps to it; what a program starts (a session's Restart, `/clear`) doesn't. The hand-off keeps its words until the session is there.
+  - The listing: a failure is kept by nobody, and it is asked again when a session of the tile starts or ends and when a sign-in changes on the page, what is
+    shown staying meanwhile (it was asked once for the page's life). Loading is grey cells; the jobs' table comes last and draws nothing until it has something.
+  - The hand-off's line is outside what scrolls, not sticky in it: no length of the draft and no size of the window takes it away. Its cells don't take the
+    focus when it opens: a page asked for it, and Enter would start.
+  - A cell is data and what it does a function: one that leads to a step of its own draws it in `startBody`'s place.
+  Rejected: `justify-content: safe center` alone (reachable, still one ragged cell a row), the cells' own widths with a minimum (four cut cells in the default
+  window), hiding what isn't offered (people ask where it went), a guard in `_startKind` (a program may start two at once). The app's own screen stays.

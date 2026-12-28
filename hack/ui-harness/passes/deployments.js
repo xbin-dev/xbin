@@ -342,8 +342,8 @@ async function stepAdd(X) {
   // the launcher (an empty pane: the Deployments tab closed) says what a new session calls
   await fr(P, TILE, (f) => { f.ide.close('deploy'); f.open('term'); }); // its last tab closed shuts the window: open it again
   await settle(P);
-  const launcher = await P.locator(`${sel} .launcher .lcard .lsub.bx-facts`).first().locator(':scope > span').allInnerTexts().catch(() => []);
-  check(launcher.includes('target: main'), `the launcher's card line has target: main, a fact of its own (${JSON.stringify(launcher)})`);
+  const launcher = await P.locator(`${sel} .launcher [data-target]`).allInnerTexts().catch(() => []), titles = await P.locator(`${sel} .launcher .lcard:not(.lnot)`).evaluateAll((l) => l.map((e) => e.title));
+  check(JSON.stringify(launcher) === '["target: main"]' && titles.length > 1 && titles.every((t) => /target: main$/.test(t)), `the start screen says target: main once, beside its heading, and in each cell's title (${JSON.stringify([launcher, titles])})`);
   // a new tab: the tile API select's entries, D127p's default
   const i = await newShell(P);
   const opts = await fr(P, TILE, (f, t, idx) => f.deploy.apiOptions(idx).map((o) => [o.value, o.label]), i);

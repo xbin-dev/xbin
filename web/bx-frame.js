@@ -78,7 +78,8 @@ import '/vendor/bx-deploy.js';
 import { deepActive, clampBox, dragWindow, anchorBox, anchorOffsets, followBox } from '/vendor/bx-kit.js';
 import { makeStore, activeIndex, uid, visibleRows, newest } from '/vendor/term-sessions.js';
 import { titlebar, titlebarCss } from '/vendor/frame-titlebar.js';
-import { agentProviders, reloadProviders, rememberKind, launcherItems, launcherCss, loadEnvStatus, loadTileState, restartAgent, wantVM, openSession, openNew, askOpenSession, listed, gotSession } from '/vendor/frame-launcher.js';
+import { loadProviders, reloadProviders, rememberKind, launcherItems, loadEnvStatus, loadTileState, restartAgent, wantVM, openSession, openNew, askOpenSession, listed, gotSession } from '/vendor/frame-launcher.js';
+import { startCss } from '/vendor/frame-start.js'; // an empty pane's start screen (D439)
 import { onHoldEvent } from '/vendor/frame-hold.js';
 import { emptyIde } from '/vendor/frame-ide.js';
 import { ideBody, ideCss, ideSync, ideRestore, idePref, ideHasTabs, ideLayout, openLayout, revealTabs } from '/vendor/frame-ide-view.js';
@@ -178,7 +179,7 @@ export class BxFrame extends LitElement {
     popBounds: { attribute: false },
   };
 
-  static styles = [scrollCss, frameBaseCss, titlebarCss, launcherCss, deployCss, ideCss, statusCss, frameCss, resizeCss, noteCss];
+  static styles = [scrollCss, frameBaseCss, titlebarCss, startCss, deployCss, ideCss, statusCss, frameCss, resizeCss, noteCss];
 
   constructor() {
     super();
@@ -323,7 +324,7 @@ export class BxFrame extends LitElement {
   // open from the pref (which never went through _toggleTerm).
   _loadWindowState() {
     if (this._gpus.length === 0) gpuInventory().then((g) => { this._gpus = g; });
-    if (!this._providers) agentProviders(this.src).then((p) => { this._providers = p; });
+    if (!this._providers) loadProviders(this);
     loadTileState(this);
     this._loadPRCount();
     importOpen(this); // an imported tile with nothing to restore opens on Deploy (D290)
@@ -847,7 +848,7 @@ export class BxFrame extends LitElement {
 
   // open the + menu anchored under the button
   _openLauncher(e) {
-    if (!this._providers) agentProviders(this.src).then((p) => { this._providers = p; });
+    if (!this._providers) loadProviders(this);
     this._menu = { items: launcherItems(this), anchor: e.currentTarget.getBoundingClientRect(), sheet: SHEET.matches };
   }
 

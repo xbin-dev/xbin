@@ -69,9 +69,9 @@ async function xbinAgent(browser) {
     await fr(page, TILE, (f) => f.open('term'));
     await page.locator(`${FRAME} .launcher .lcard[data-provider]`).first().waitFor({ timeout: 15000 });
     await settle(page);
-    const cards = await page.locator(`${FRAME} .launcher > .lcards .lcard[data-provider]`).evaluateAll((bs) => bs.map((b) => b.dataset.provider));
+    const cards = await page.locator(`${FRAME} .launcher [data-start-cells] .lcard[data-provider]`).evaluateAll((bs) => bs.map((b) => b.dataset.provider));
     const first = (await page.locator(`${FRAME} .launcher .lcard[data-provider="xbin"]`).innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
-    check(cards[0] === 'xbin' && /^xbin Agent coding agent/.test(first) && !first.includes('·  ·'), `the launcher: xbin Agent's card first (${cards}; ${first})`);
+    check(cards[0] === 'xbin' && /^xbin Agent (last )?workspace connector$/.test(first), `the launcher: xbin Agent's card first (${cards}; ${first})`);
     await shotEl(page, `${FRAME} .pop`, `xbin-agent-launcher-${THEME}`);
     await fr(page, TILE, (f) => f.newAgent()); // the + of a window with no coding agent named: the default
     await until(async () => (await fr(page, TILE, (f) => f.agent()?.provider)) === 'xbin', 'the default picked').catch(() => {});
@@ -143,9 +143,10 @@ async function xbinAgent(browser) {
     await fr(page, TILE, (f) => f.open('term'));
     await page.locator(`${FRAME} .launcher .lnot`).waitFor({ timeout: 15000 }).catch(() => {});
     await settle(page);
-    const not = (await page.locator(`${FRAME} .launcher .lnot`).innerText().catch(() => '')).replace(/\s+/g, ' ');
-    const cards2 = await page.locator(`${FRAME} .launcher > .lcards .lcard[data-provider]`).evaluateAll((bs) => bs.map((b) => b.dataset.provider));
-    check(/xbin Agent isn’t offered here: xbin Agent runs on the workspace's language models, and none is connected/.test(not) && !cards2.includes('xbin'), `the launcher names it, with why, and offers the rest (${not.slice(0, 160)}; ${cards2})`);
+    const off = page.locator(`${FRAME} .launcher .lnot[data-not-offered="xbin"]`);
+    const not = `${await off.getAttribute('title').catch(() => '')} (${(await off.innerText().catch(() => '')).replace(/\s+/g, ' ')})`;
+    const cards2 = await page.locator(`${FRAME} .launcher [data-start-cells] .lcard[data-provider]`).evaluateAll((bs) => bs.map((b) => b.dataset.provider));
+    check(/xbin Agent isn’t offered here: xbin Agent runs on the workspace's language models, and none is connected.*\(xbin Agent no model connected\)$/.test(not) && !cards2.includes('xbin'), `the launcher shows it, not to be pressed, with why, and offers the rest (${not}; ${cards2})`);
     await shotEl(page, `${FRAME} .pop`, `xbin-agent-unavailable-${THEME}`);
     check(errs.length === 0, `no page errors (${errs.join(' | ')})`);
   } finally {
