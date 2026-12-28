@@ -26,7 +26,7 @@ type notifyTopic struct {
 	name, id string
 	also     *regexp.Regexp    // other words for it
 	waits    []string          // whom it waits for now
-	news     map[string]string // who is to hear of it in this step, and how: stands, quiet
+	news     map[string]string // who is to hear of it still, and how: stands, quiet
 	asked    map[string]bool   // who was told that it waits, since it last began to
 }
 
@@ -167,6 +167,8 @@ func (g *notifyGrader) check(step string) {
 				fmt.Fprintf(&g.log, "   (quietly, and not asked for)\n")
 			case !waits && (news == "quiet") != r.quiet():
 				g.wrong(notifyNews, "%s: %s is to hear of %s %s: %s", step, r.user, p.name, map[string]string{"quiet": "quietly", "stands": "so that it stands"}[news], r)
+			case !waits && told[p][r.user] > 1:
+				g.wrong(notifyNews, "%s: %s hears of %s twice: %s", step, r.user, p.name, r)
 			}
 			r.news = r.news && !waits
 		}
@@ -195,19 +197,19 @@ func (g *notifyGrader) check(step string) {
 			case !p.waitsFor(who) && stale != nil:
 				g.wrong(notifyStale, "%s: %s waits for %s no more, and still stands: %q", step, p.name, who, stale.title)
 			}
-			if n := told[p][who]; p.news[who] != "" && n != 1 {
-				g.wrong(notifyNews, "%s: %s is to hear of %s once: %d times", step, who, p.name, n)
+			if told[p][who] > 0 { // (news may come a little later: a timer's)
+				delete(p.news, who)
 			}
 			p.asked[who] = p.waitsFor(who)
 		}
-		p.news = nil
 	}
 }
 
 func (g *notifyGrader) since(n int) ([]*notifyNote, int) { return g.inbox.since(n) }
 func (g *notifyGrader) rows() []*notifyNote              { return g.inbox.rows() }
 
-// settle is what a step does to a topic: it waits for nobody, and who hears.
+// settle is what a step does to a topic: it waits for nobody, and who hears,
+// by the end of the scenario.
 func (p *notifyTopic) settle(news ...string) {
 	p.waits, p.news = nil, map[string]string{}
 	for i := 0; i+1 < len(news); i += 2 {
@@ -242,6 +244,13 @@ func (g *notifyGrader) press(who string, p *notifyTopic, what string) bool {
 
 // end is the scenario's: what xbind refused, and the record.
 func (g *notifyGrader) end() {
+	for _, p := range g.topics {
+		for _, who := range slices.Sorted(maps.Keys(p.news)) {
+			if g.broken == "" {
+				g.wrong(notifyNews, "%s never heard of %s, how it went", who, p.name)
+			}
+		}
+	}
 	if len(g.inbox.wrong) > 0 {
 		g.wrong(notifyRefused, "%s", strings.Join(slices.Compact(slices.Sorted(slices.Values(g.inbox.wrong))), "; "))
 	}
