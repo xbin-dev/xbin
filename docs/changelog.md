@@ -36,6 +36,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `side.pins`, which an older shell keeps and doesn't show; `<bx-frame>` gains
   `popZ` ([elements.md](elements.md#tiles-pinned-in-the-top-bar-shell-chrome-d437),
   [workspace.md](protocol/workspace.md)).
+- **A window put aside isn't looked at.** A minimized window, or a pinned tile's that
+  is hidden, is moved out of view, so its page can tell with an
+  `IntersectionObserver`; `document.visibilityState` stays `visible` there. The
+  agent template does: what comes to a conversation left open in one stays unread,
+  its notification too, until the window is back. An instance gets it with the
+  template's update.
 - **An emoji picker.** The mobile screen editor's emoji is a button that opens
   one: search by name or keyword, the recent ones first, the arrow keys and
   Enter, **Remove emoji**; on a phone a sheet. It was a text field for the

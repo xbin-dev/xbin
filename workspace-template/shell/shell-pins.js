@@ -318,7 +318,7 @@ export const pinsCss = css`
   .pins .pin[data-dragged], .pinghost { opacity: 0.55; outline: 1px dashed var(--bx-accent, #8C9BFF); outline-offset: -1px; }
   .pinghost { position: absolute; top: calc(50% - var(--bx-control-h, 28px) / 2); pointer-events: none; }
   .spawn.pinw { min-width: 240px; min-height: 160px; }
-  .spawn.pinw.minned { visibility: hidden; }
+  .spawn.pinw.minned { visibility: hidden; translate: -200vw 0; } /* (win-max.js: out of view, so its page knows) */
   .spawn.pinw.maxw .shead { padding-left: 10px; }
   .spawn.pinw.sheet { border: 0; border-radius: 0; box-shadow: none; min-width: 0; }
   .spawn.pinw.sheet .shead { cursor: default; }

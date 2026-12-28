@@ -10,9 +10,12 @@
 //   3. a triggered check likewise (POST /triggers/{id}/test);
 //   4. admin opening the run: the card says what was sent, to whom, at what
 //      level — and the row is read in the inbox (POST /runs/{id}/read →
-//      xbin.ResolveNotification).
+//      xbin.ResolveNotification);
+//   5. a conversation open in a window put aside (the tile pinned in the
+//      top bar, hidden: D437) isn't looked at: what comes stays unread, and
+//      is read once the window is back.
 // Screenshot: agent-notify-card.png.
-const { URL, login, sleep, shot, checker, noGocryptfs } = require('../lib');
+const { URL, login, sleep, sh, openShell, shot, checker, noGocryptfs } = require('../lib');
 
 const API = `${URL}/api/xbin`;
 const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -123,6 +126,36 @@ async function agentNotify(browser) {
       return r && r.state === 'read' ? r : null;
     }, 'the row read once admin opened the run', 20000).catch(() => null);
     check(!!read, 'opening the run read its notification in the inbox');
+    // ---- 5. a conversation in a window put aside ----
+    const P = 'apps/agent', layout = await (await ctx.request.get(`${API}/prefs/layout`)).json();
+    await ctx.request.put(`${API}/prefs/layout`, { data: { ...layout, side: { ...layout.side, pins: [{ path: P }] } } });
+    const S = await ctx.newPage();
+    try {
+      const asked = await api('/ask', json('POST', { text: 'hello from the window' }));
+      const id = asked.body?.runId ?? asked.body?.id;
+      const conv = async () => (await api(`/runs/${id}/view?limit=20`)).body, unread = async () => { const b = (await api('/conversations?limit=100')).body, r = (Array.isArray(b) ? b : b?.items || b?.runs || []).find((x) => x.id === id); return r ? (r.activityMs || 0) > (r.readMs || 0) : null; };
+      const quiet = (n) => until(async () => { const v = await conv(); return v?.run?.status === 'idle' && (v.messages || []).filter((m) => m.role === 'assistant').length >= n ? v : null; }, `answer ${n}`, 60000);
+      await quiet(1);
+      await openShell(S);
+      const pin = S.locator(`.pins .pin[data-pin="${P}"]`);
+      await pin.click();
+      const src = await until(() => sh(S, (t, p) => t.pinFrame(p)?.shadowRoot.querySelector('iframe')?.src, P), 'its window');
+      const frame = await until(async () => S.frames().find((f) => f.url().split('#')[0] === src.split('#')[0]), 'its page');
+      await frame.waitForSelector('#msg', { timeout: 30000 });
+      await frame.evaluate((id) => { location.hash = `#c=${id}`; }, id);
+      await until(async () => (await unread()) === false, 'read, open in the window');
+      await pin.click();
+      await until(async () => !(await sh(S, (t) => t.pinWindows[0].shown)), 'the window hidden');
+      check(await S.locator('.pinw').evaluate((e) => e.getBoundingClientRect().right <= 0), 'a hidden window is out of view, not only undrawn');
+      const sent = await api(`/runs/${id}/message`, json('POST', { text: 'and again' }));
+      await quiet(2);
+      await until(() => frame.evaluate(() => /and again/.test(document.body.textContent)), 'the hidden page has the message too');
+      await sleep(600); // (what it did wrongly it did at once: the event that says the answer is there)
+      check(sent.status < 300 && (await unread()) === true, 'what comes while it is hidden stays unread');
+      await pin.click();
+      const back = await until(async () => (await unread()) === false, 'read once the window is back', 15000).catch(() => false);
+      check(!!back, 'and is read once the window is back');
+    } finally { await S.close(); await ctx.request.put(`${API}/prefs/layout`, { data: layout }); }
     check(errors.length === 0, `no page errors (${errors.join(' | ')})`);
   } finally {
     for (const id of made.schedules) await api(`/schedules/${id}`, { method: 'DELETE' }).catch(() => {});

@@ -82,12 +82,17 @@ const num = (v) => Number(v) || 0;
 // A long conversation (D130): drafts stream as deltas, the open conversation
 // is read in pages (VIEW_PAGE), and the timeline renders a window of its
 // blocks (chat-window.js), letting go of what lies far from the reader.
+// on screen: the page is, and this tile's window in it: one that was put aside (a minimized window, a tile pinned in
+// the top bar and hidden) stays open out of view, and its page isn't told
+let inView = true;
 const app = createApp({
   Session, AutoPage,
   route: (h) => setHash(h),
-  visible: () => document.visibilityState === 'visible',
+  visible: () => inView && document.visibilityState === 'visible',
   deltas: true, ...VIEW_PAGE,
 });
+if (typeof IntersectionObserver === 'function') new IntersectionObserver((es) => { inView = es[es.length - 1].isIntersecting; app.looked(); }).observe(document.documentElement);
+document.addEventListener('visibilitychange', () => app.looked());
 const { session, convs, autos } = app;
 Object.assign(extCtx, { app, paint: () => paint() }); // what the seams' modules share (web-ext.js)
 const win = new ChatWindow(session);

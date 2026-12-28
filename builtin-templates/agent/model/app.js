@@ -55,7 +55,8 @@ import { createCI } from './ci.js';
  *   Session    the Session class to use (a view may add its own drawing: chat-view.js)
  *   AutoPage   the AutoPage class to use (automations.js asks before deleting)
  *   route(h)   keep the address: h is 'c=<id>', 'auto…' or '' (home) — the web writes the hash
- *   visible()  is the tile on screen (an unread conversation you look at is read)
+ *   visible()  is the tile on screen (an unread conversation you look at is read);
+ *              app.looked() once it is again
  *   frame(fn)  the repaint batcher (default: requestAnimationFrame)
  *   deltas     stream drafts as deltas (the native view; API.md "Deltas")
  *   page       read the open conversation in pages of this many messages (Session.loadOlder)…
@@ -438,6 +439,13 @@ export function createApp(opts = {}) {
 
     // --- the stream ----------------------------------------------------------------------
 
+    // looked: what is open is in front of you: read, when it isn't (what came
+    // while the tile was out of sight waits for this).
+    looked() {
+      const r = app.root != null && visible() ? app.convs.find(app.root) : null;
+      if (r && r.unread) app.convs.read(app.root);
+    },
+
     // event sees every stream event: the list keeps itself current, and the
     // conversation you are looking at stays read.
     event(ev) {
@@ -453,7 +461,7 @@ export function createApp(opts = {}) {
       }
       if (ev.type === 'run' && ev.run === ev.root) {
         const r = app.convs.find(ev.run);
-        if (r && r.unread && ev.run === app.root && visible()) app.convs.read(ev.run);
+        if (r && r.unread && ev.run === app.root) app.looked();
         if (app.sel == null) { clearTimeout(needsT); needsT = setTimeout(() => app.loadNeeds(), 300); }
       }
       // a CI result or a task's change: a pull request that passed CI joins Needs you (reason review)

@@ -332,11 +332,14 @@ export const winCss = css`
   .minrow .wtab:last-child { border-right: 0; }
 `;
 // A maximized card: over <main>'s box, everything else on the canvas hidden
-// (visibility: nothing unmounts, nothing reflows, nothing takes the focus).
+// (visibility: nothing unmounts, nothing reflows, nothing takes the focus). One put aside is moved out of view as
+// well: a page can't tell that it isn't drawn, and it can see (IntersectionObserver) that it isn't in view: a chat
+// left open in one would count what comes as read.
 const over = css`position: fixed; left: var(--max-l, 0px); top: var(--max-t, 0px); width: var(--max-w, 100vw); height: var(--max-h, 100vh); box-sizing: border-box; border: 0; border-radius: 0; box-shadow: none; visibility: visible;`;
 export const maxCardCss = css`
   :host([data-max]) .canvas, :host([data-max]) .doc, :host([data-max]) .tiled, :host([data-max]) .float, :host([data-max]) > .empty, .float.minned { visibility: hidden; }
   :host([data-max]) .empty { visibility: hidden; }
+  .float.minned { translate: -200vw 0; }
   .card.maxw { ${over} z-index: 90; }
   .card.maxw .head, .card.maxw .head:active { cursor: default; padding-left: 0; }
   .card.maxw .cbody { flex: 1; overflow: hidden; position: relative; }
@@ -345,6 +348,7 @@ export const maxCardCss = css`
 `;
 export const maxSpawnCss = css`
   .spawn.under, .spawn.minned { visibility: hidden; }
+  .spawn.minned { translate: -200vw 0; }
   .spawn.maxw { ${over} z-index: 90; }
   .spawn.maxw .shead, .spawn.maxw .shead:active { cursor: default; padding-left: 0; }
   .spawn.maxw > .rsz { display: none; }

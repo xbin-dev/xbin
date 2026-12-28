@@ -8703,6 +8703,8 @@ here: cut from the old end, never reword.
   - The pin of a covered window brings it to the front. Hidden, it would look as if the click did nothing.
   - A second one opens beside the first: under their pins, 30 px apart, one would lie on the other.
   - The tabs keep 240 px before the pins do, and nothing pushes the chips out; an end with more past it fades.
+  - A window put aside, a minimized one too (D397), is out of view and not only undrawn: its page goes on, and one that marks what it shows as read (an
+    agent's conversation) can't know otherwise. Behind a maximized window a page still counts as in view: only Chromium could tell, and not surely.
   - No terminal and no agent panel: the tile's window on a screen has those, and Open on this screen is in the menu.
   Rejected: a window on the screen, floating (it would be in that tab's layout, and gone in the next); a panel hung under the pin that closes at a click
   elsewhere (it couldn't be used beside the tab); a screen of favourites (what the owner has, and it takes them off the tab they are in).
