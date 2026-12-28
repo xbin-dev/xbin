@@ -9,8 +9,10 @@ package term
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 	"syscall"
 	"time"
 
@@ -116,7 +118,11 @@ func (s *Session) noteOOM(m *Manager) {
 		s.agent.exit.oom.Store(n) // a start it ended says so (agentstart.go)
 	}
 	slog.Warn("agent session: the kernel's OOM killer ended a process at the session's memory cap", "id", s.ID, "tile", s.tile, "kills", n)
-	s.logEvent(m, agent.New(EvNotice, noticeData{Text: oomNotice}))
+	text := oomNotice
+	if n := min(1+len(s.others), maxCapTiles); n > 1 { // (severalLeaf)
+		text = strings.Replace(text, "the workspace's default for a sandbox (", fmt.Sprintf("%d times the workspace's default for a sandbox, as it is on %d tiles (", n, 1+len(s.others)), 1)
+	}
+	s.logEvent(m, agent.New(EvNotice, noticeData{Text: text}))
 }
 
 // register lists a started session until the returned remove.

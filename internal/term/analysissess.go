@@ -133,7 +133,7 @@ func (m *Manager) startAnalysisSession(ctx context.Context, a *analysisRun) (*an
 		return nil, tracewire.Errorf(tracewire.Unsupported, "this xbind has no xbin Agent to run an analysis")
 	}
 	o := openOpts{cwd: a.of.tile, tile: a.of.tile, net: NetNone, homeKey: a.of.home, userID: a.p.UserID, pin: pinOf(a.p), restricted: true,
-		kind: KindAgent}
+		kind: KindAgent, others: a.of.others} // (for its models alone: the hidden session has none of their source, analysisCmd)
 	o.sessionID = a.sid
 	if _, err := m.llmGate(&o, a.of.tile, prov, sdkacp.UseConnector, nil); err != nil {
 		return nil, tracewire.Errorf(tracewire.Unsupported, "an analysis runs on the workspace's LLM connector, and "+err.Error())
