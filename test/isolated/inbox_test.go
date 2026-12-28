@@ -28,14 +28,36 @@ import (
 const inboxTileSource = `package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"sync"
 
 	xbin "github.com/xbin-dev/xbin/sdk"
 )
 
 func main() {
 	mux := http.NewServeMux()
+	// what waits for alice: the handlers only change it
+	var mu sync.Mutex
+	open := map[string]string{} // key -> title
+	xbin.Waits("asks", func(context.Context) (out []xbin.Waiting, _ error) {
+		mu.Lock()
+		defer mu.Unlock()
+		for k, title := range open {
+			out = append(out, xbin.Waiting{User: "alice", Key: k, Title: title, Link: "#ask=" + k})
+		}
+		return out, nil
+	})
+	mux.HandleFunc("POST /ask", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if q := r.URL.Query(); q.Get("title") == "" {
+			delete(open, q.Get("key"))
+		} else {
+			open[q.Get("key")] = q.Get("title")
+		}
+	})
 	mux.HandleFunc("POST /notify", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		res, err := xbin.NotifyUserResult(r.Context(), xbin.UserNotification{User: q.Get("user"), Title: q.Get("title"),
@@ -246,6 +268,59 @@ func TestNotificationInboxEndToEnd(t *testing.T) {
 	waitEvent("the resolve", func(e map[string]any) bool { return e["op"] == "state" && names(e, nid) })
 	if row, ok := find(list(web, "history"), func(r inboxRow) bool { return r.ID == nid }); !ok || row.State != "resolved" || row.Via != "source" {
 		t.Fatalf("resolved: %+v", row)
+	}
+
+	// ---- what waits, named once (xbin.Waits): told once, put away for good, its words changed in place, done when it is off the list ----
+	ask := func(key, title string) {
+		t.Helper()
+		d.Must(t, "POST", "/api/"+tile+"/ask?"+url.Values{"key": {key}, "title": {title}}.Encode(), nil, 200)
+	}
+	asked := func(view, title, state string) inboxRow {
+		t.Helper()
+		var row inboxRow
+		xbindtest.Eventually(t, 30*time.Second, title+": "+state, func() (bool, string) {
+			p := list(web, view)
+			r, ok := find(p, func(r inboxRow) bool { return r.Title == title })
+			row = r
+			return ok && r.State == state, fmt.Sprintf("%+v", p.Items)
+		})
+		return row
+	}
+	ask("contract/1", "Extend contract 1 or let it end")
+	one := asked("inbox", "Extend contract 1 or let it end", "unread")
+	if one.Sender != "tile" || one.Tile != tile || one.Level != "important" || !one.Needs || one.Link != "c/"+tile+"/#ask=contract/1" {
+		t.Fatalf("what waits: %+v", one)
+	}
+	xbindtest.Eventually(t, 30*time.Second, "its push", func() (bool, string) {
+		for _, p := range relay.payloads(t, devKey) {
+			if p.ID == one.ID {
+				return p.Level == "important", fmt.Sprintf("%+v", p)
+			}
+		}
+		return false, "none"
+	})
+	d.Must(t, "POST", "/api/xbin/notifications/dismiss", map[string]any{"ids": []string{one.ID}}, 200, web)
+	ask("2", "Extend contract 2 or let it end")
+	two := asked("inbox", "Extend contract 2 or let it end", "unread")
+	ask("2", "Extend contract 2 or let it end: 3 days left") // the list is said twice more, with the first on it
+	if r := asked("inbox", "Extend contract 2 or let it end: 3 days left", "unread"); r.ID != two.ID || r.Count != two.Count {
+		t.Fatalf("new words are a new notification: %+v, was %+v", r, two)
+	}
+	if r, ok := find(list(web, "inbox"), func(r inboxRow) bool { return r.ID == one.ID }); ok {
+		t.Fatalf("put away, still on the list, and told again: %+v", r)
+	}
+	ask("2", "")
+	ask("contract/1", "")
+	asked("history", "Extend contract 2 or let it end: 3 days left", "resolved")
+	asked("history", "Extend contract 1 or let it end", "resolved")
+	n := 0
+	for _, p := range relay.payloads(t, devKey) {
+		if strings.HasPrefix(p.Title, "Extend contract") {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Fatalf("two things that waited were pushed %d times", n)
 	}
 
 	// ---- an agent session's question: its row, resolved when answered ----
