@@ -51,7 +51,9 @@ const (
 	tellTalk    = "talk"
 	tellState   = "state" // failed, changes and ready under one name, before they had each their own end
 
-	tellWords = 280 // characters of a comment shown; a longer one is cut, and has no Reply
+	tellAtWork = 4   // at once
+	tellWaits  = 200 // more than this waiting, and what only tells is left out
+	tellWords  = 280 // characters of a comment shown; a longer one is cut, and has no Reply
 )
 
 // tellPrefs is what a person is told of (state "tell/<person>" at global).
@@ -83,21 +85,27 @@ type teller struct {
 	wait    func(time.Duration) // between two looks at what GitHub still works out
 	sync    bool                // tests: in line
 
-	sem chan struct{}
-	mu  sync.Mutex
-	was map[string]string // ref → what was last said (the commit and the state), so it is said once
+	sem   chan struct{}
+	mu    sync.Mutex
+	was   map[string]string        // ref → what was last said (the commit and the state), so it is said once
+	lines map[string]chan struct{} // what (a pull request) → closed once the last that was asked about it is over
+	waits int
 }
 
 func newTeller() *teller {
 	return &teller{
 		send:    xbin.NotifyUserWith,
 		resolve: func(ctx context.Context, user, ref string) error { return xbin.ResolveNotification(ctx, user, ref, "") },
-		wait:    time.Sleep, sem: make(chan struct{}, 4), was: map[string]string{},
+		wait:    time.Sleep, sem: make(chan struct{}, tellAtWork), was: map[string]string{},
 	}
 }
 
-// run does f after the request, unless too much waits already.
-func (t *teller) run(f func(ctx context.Context), limit time.Duration) {
+// run does f after the request, a few at once. What is asked about one thing
+// (a pull request) goes one after another, in the order GitHub told of it: a
+// slow look at one that is merged meanwhile never tells of it after its end,
+// where nothing would end it again. ends: f may end something, and is never
+// left out; what only tells is, when far too much waits.
+func (t *teller) run(what string, ends bool, f func(ctx context.Context), limit time.Duration) {
 	do := func() {
 		ctx, cancel := context.WithTimeout(context.Background(), limit)
 		defer cancel()
@@ -107,13 +115,41 @@ func (t *teller) run(f func(ctx context.Context), limit time.Duration) {
 		do()
 		return
 	}
-	select {
-	case t.sem <- struct{}{}:
-		go func() { defer func() { <-t.sem }(); do() }()
-	default:
-		log.Print("notifications: four at work already, one left out")
+	mine := make(chan struct{})
+	t.mu.Lock()
+	if !ends && t.waits >= tellWaits {
+		t.mu.Unlock()
+		log.Printf("notifications: %d wait already, one left out", tellWaits)
+		return
 	}
+	if t.lines == nil {
+		t.lines = map[string]chan struct{}{}
+	}
+	before := t.lines[what]
+	t.lines[what] = mine
+	t.waits++
+	t.mu.Unlock()
+	go func() {
+		defer func() {
+			t.mu.Lock()
+			if t.lines[what] == mine {
+				delete(t.lines, what)
+			}
+			t.waits--
+			t.mu.Unlock()
+			close(mine)
+		}()
+		if before != nil {
+			<-before
+		}
+		t.sem <- struct{}{}
+		defer func() { <-t.sem }()
+		do()
+	}()
 }
+
+// tellAbout is the line (run) of what is asked about one pull request or issue.
+func tellAbout(repo string, n int) string { return strings.ToLower(repo) + "#" + strconv.Itoa(n) }
 
 // once says whether ref was not yet told in these words.
 func (t *teller) once(ref, words string) bool {
@@ -218,32 +254,33 @@ func (s *srv) tellHook(ghEvent string, h *ghHook) {
 	if h.Sender != nil {
 		by, bot = cleanLogin(h.Sender.Login), h.Sender.Type == "Bot"
 	}
-	later := func(f func(ctx context.Context)) { s.tell.run(f, time.Minute) }
+	tells := func(n int, f func(ctx context.Context)) { s.tell.run(tellAbout(repo, n), false, f, time.Minute) }
+	ends := func(n int, f func(ctx context.Context)) { s.tell.run(tellAbout(repo, n), true, f, time.Minute) }
 	switch p := h.PullRequest; {
 	case ghEvent == "pull_request" && p != nil && h.Action == "review_requested" && h.RequestedReviewer != nil:
 		login := cleanLogin(h.RequestedReviewer.Login)
 		if strings.EqualFold(login, by) {
 			return
 		}
-		later(func(ctx context.Context) {
+		tells(p.Number, func(ctx context.Context) {
 			s.say(ctx, login, repo, private, p.Number, tellReview, p.Head.SHA, func(t tellPrefs) bool { return t.Reviews }, xbin.UserNotification{
 				Title: "Review asked: " + cleanName(p.Title, titleMax), Body: fmt.Sprintf("%s #%d, by %s", repo, p.Number, cleanLogin(p.User.Login)), Needs: true})
 		})
 	case ghEvent == "pull_request" && p != nil && (h.Action == "review_request_removed" && h.RequestedReviewer != nil):
-		later(func(ctx context.Context) {
+		ends(p.Number, func(ctx context.Context) {
 			s.unsay(ctx, cleanLogin(h.RequestedReviewer.Login), repo, p.Number, tellReview)
 		})
 	case ghEvent == "pull_request" && p != nil && h.Action == "closed":
-		later(func(ctx context.Context) {
+		ends(p.Number, func(ctx context.Context) {
 			s.over(ctx, "", repo, p.Number, append([]string{tellReview, tellTalk}, tellMine...)...)
 		})
 	case ghEvent == "pull_request" && p != nil && h.Action == "synchronize":
-		later(func(ctx context.Context) { s.over(ctx, "", repo, p.Number, tellMine...) })
+		ends(p.Number, func(ctx context.Context) { s.over(ctx, "", repo, p.Number, tellMine...) })
 	case ghEvent == "pull_request_review" && p != nil && h.Action == "dismissed":
-		later(func(ctx context.Context) { s.tellHowItStands(ctx, repo, private, p.Number) })
+		ends(p.Number, func(ctx context.Context) { s.tellHowItStands(ctx, repo, private, p.Number) })
 	case ghEvent == "pull_request_review" && p != nil && h.Review != nil && h.Action == "submitted":
 		author, state := cleanLogin(p.User.Login), cleanWord(strings.ToLower(h.Review.State))
-		later(func(ctx context.Context) {
+		ends(p.Number, func(ctx context.Context) {
 			s.unsay(ctx, by, repo, p.Number, tellReview)
 			if strings.EqualFold(author, by) {
 				s.unsay(ctx, by, repo, p.Number, tellTalk) // (a reply on a line comes as a review of theirs)
@@ -274,16 +311,16 @@ func (s *srv) tellHook(ghEvent string, h *ghHook) {
 			return
 		}
 		if strings.EqualFold(author, by) { // they wrote back, here or on GitHub
-			later(func(ctx context.Context) { s.unsay(ctx, by, repo, n, tellTalk) })
+			ends(n, func(ctx context.Context) { s.unsay(ctx, by, repo, n, tellTalk) })
 			return
 		}
-		later(func(ctx context.Context) {
+		tells(n, func(ctx context.Context) {
 			s.talk(ctx, cleanLogin(author), by, repo, private, n, link, cleanName(title, titleMax), cleanText(h.Comment.Body, bodyMax), reply)
 		})
 	case ghEvent == "check_suite" && h.CheckSuite != nil && h.Action == "completed":
 		for i, pr := range h.CheckSuite.PullRequests {
 			if i < 3 && pr.Number > 0 && pr.Base.in(h.Repository.ID) {
-				later(func(ctx context.Context) { s.tellHowItStands(ctx, repo, private, pr.Number) })
+				ends(pr.Number, func(ctx context.Context) { s.tellHowItStands(ctx, repo, private, pr.Number) })
 			}
 		}
 	}
@@ -425,6 +462,9 @@ func (s *srv) say(ctx context.Context, login, repo string, private bool, n int, 
 		if err := s.tell.send(ctx, note); err != nil {
 			log.Printf("notify: %v", err)
 		}
+		if !slices.Contains(s.told(login, want), person) { // no longer wanted, as it went out (untell)
+			s.over(ctx, person, repo, n, kind)
+		}
 	}
 }
 
@@ -476,7 +516,7 @@ func (s *srv) untell(person string, want tellPrefs) {
 	if len(refs) == 0 {
 		return
 	}
-	s.tell.run(func(ctx context.Context) {
+	s.tell.run("person "+person, true, func(ctx context.Context) {
 		for _, ref := range refs {
 			s.tell.forget(person, ref)
 			_ = s.tell.resolve(ctx, person, ref)
