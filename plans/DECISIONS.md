@@ -8729,5 +8729,13 @@ here: cut from the old end, never reword.
   - A picture never costs the notification: what can't be used is left out, and the sender is told in `hint`. xbind decodes PNG and JPEG and keeps its own
     128 px; no WebP (D416: there is no decoder of it in the daemon). The phone's extension has no session, so its link is a random token for a day.
   - `NotifyFinished`, `NotifyNeeds`, `NotifyKnow`, `NotifyDone`, in Go and in a page: the sender says what it asks of the person, the level follows.
+  - On the web what stands is whole for eight seconds, then a line: six whole ones would cover the work they are about. Three at most, "N more" opens the
+    list. Its pop-up is held back only while the exact thing it links to can be seen (not its tile, not a window under another): a tile left open all day
+    would have hidden everything it sends. They hang one title bar below the top bar, beside the dock and beside a pinned tile's window, never over either:
+    the first cut covered the dock's Approvals, which is where such a thing is answered. A press is ignored for 350 ms after a line comes or goes.
+  - The agent template: each of its notifications ends by something that came about, never by the absence of a sign. A schedule's failures are one. A
+    person's `needs` is important unless the model says less, and no budget of the agent's makes it quiet. A chat's turn that ended unseen is told, quiet:
+    that is the "running in the background has finished" of the owner's words. `notify_user` ends what it told with `key` and `done`, in a later run too;
+    the person does it on the call's card. The rule is one sentence, `push.NotifyRule`, in every prompt and doc, and a test compares them.
   Rejected: one `dismissed` for both surfaces with a list of exceptions, a dismissal by time instead of `count` (two clocks), a 400 for a bad picture (a
   sender's broken avatar would lose the message), the workspace's address in the push (the app has it).

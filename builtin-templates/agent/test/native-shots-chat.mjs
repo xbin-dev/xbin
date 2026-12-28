@@ -24,7 +24,7 @@ export function chatScenes({ NOW }) {
       work: (text, calls, x = {}) => {
         const tc = calls.map(([name, args]) => T(`k${id}-${++c}`, name, args));
         row('assistant', text, { toolCalls: tc, ...x });
-        calls.forEach(([name, , res], i) => { t += 2; row('tool', res === null ? '(running…)' : res ?? 'ok', { toolCallId: tc[i].id, name, ...(calls[i][3] ? { acp: calls[i][3] } : {}) }); });
+        calls.forEach(([name, , res], i) => { t += 2; row('tool', res === null ? '(running…)' : res ?? 'ok', { toolCallId: tc[i].id, name, ...(calls[i][3] ? { acp: calls[i][3] } : {}), ...(calls[i][4] ? { notice: calls[i][4] } : {}) }); });
         return tc;
       },
       step: (kind, detail) => { n++; steps.push({ id: id * 1000 + n, runId: id, kind, detail: JSON.stringify(detail), created: t }); },
@@ -98,7 +98,17 @@ export function chatScenes({ NOW }) {
   const folded = (name, status = 'idle') => [{ hash: 'c=50' }, [], (s) => { const run = { id: 50, title: 'Late orders', status, activityMs: NOW - 60000, readMs: NOW }, d = Math.floor(Date.now() / 1000) - now, v = COMPACTED[name]();
     const at = (x) => ({ ...x, runId: 50, created: x.created - d });
     return { ...s, runs: [run], views: { 50: { ...v, run, messages: v.messages.filter((m) => !m.compacted).map(at), steps: v.steps.map(at) } } }; }];
+  // an automation's run that told its person something: what they come here for from the notification
+  const told = (notice, args = { title: 'Pay invoice 17 by Friday', body: '4 200 € to Acme, 31 days late.', needs: true, key: 'invoice-17' }) => [{ hash: 'c=54' }, [], conv(54, { title: 'Late invoices', origin: 'schedule', originId: 3, ago: 7200 }, (a) => {
+    a.user('Look for invoices that are late and tell me.', { origin: 'schedule', label: 'Late invoices', sender: '' }); a.wait(3);
+    a.work('', [['xbin_call', { method: 'GET', path: '/api/apps/books/invoices?open=1', summary: 'Look up open invoices' }, 'HTTP 200\n[{"id":17}]']]); a.wait(4);
+    a.work('', [['notify_user', args, 'Listed in admin\'s notifications as important. Opening it opens this conversation.', undefined, notice]]); a.wait(2);
+    a.say('Invoice 17 from Acme is 31 days late: 4 200 €. The others are paid.');
+  })];
   return {
+    'told': told({ id: 9, state: 'open', level: 'important', needs: true }),
+    'told-know': told({ id: 9, state: 'open', level: 'normal', needs: false }, { title: 'The import of orders was switched off', body: 'It failed five times since Monday.' }),
+    'told-done': told({ id: 9, state: 'done', level: 'important', needs: true, by: 'agent', at: NOW - 60000 }),
     'compacted': folded('asked'),
     'compacted-cannot': folded('cannot'),
     'compacted-undone': folded('undone'),

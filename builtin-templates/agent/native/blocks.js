@@ -19,6 +19,7 @@ import { givenWords } from '../model/given.js'; // what a subagent was given of 
 import { sizeChip, shotsTpl } from './media.js'; // the pictures a call showed the model (D398)
 import { flowTpl } from './flow.js'; // a workflow's card (D411)
 import { crowded } from '../model/crowd.js'; // subagents started together: a line each
+import { toldTpl } from './told.js'; // what notify_user told: is it done?
 import { whyItem } from './why.js'; // an agent message's Why? (D356): o.why on a row of the conversation itself
 
 export const CUT = 1200; // a long result is cut here; the card's ↗ opens all of it
@@ -135,7 +136,7 @@ export function toolTpl(b, depth = 0, draw = blockTpl, o = {}) {
     ${done ? html`<code text=${long ? b.result.slice(0, CUT) + '…' : b.result}/>` : nothing}
     ${done && long ? html`<text style="footnote" tone="muted">${`first ${CUT} of ${b.result.length} characters`}</text>` : nothing}
     ${b.kids ? html`<transcript>${repeat(b.kids, (x) => x.id, (x) => draw(x, depth + 1))}</transcript>` : nothing}
-  </toolcard>`;
+  </toolcard>${toldTpl(b)}`;
 }
 
 // a count of tokens in xbind's words ("48k"), '' where it has none or none were spent

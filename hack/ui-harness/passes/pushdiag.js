@@ -25,7 +25,8 @@
 //      notification: each phone's answer in the 202's words, the iPhone
 //      accepted, the iPad refused with Apple's reason; each phone's last
 //      result, the log, the last errors (GET /push/config);
-//   4. a tile's notification pushed to the iPhone, read on the web, taken
+//   4. a tile's notification pushed to the iPhone, put away on the web (the
+//      phone keeps its own, D438), then said done by its tile and taken
 //      back (the relay's background push): its trail cleared, said in the
 //      devices page's log on its row — and nothing in the inbox (the
 //      normal course); one that both phones refuse (the relay refusing
@@ -157,9 +158,10 @@ async function notify(page, body) {
     return { status: r.status, body: await r.json().catch(() => null) };
   }, { user: 'admin', ...body });
 }
-async function inboxTrail(page, id) {
+async function inboxTrail(page, id, history = false) {
   await page.goto(`${URL}/xbin/inbox`);
   await page.waitForFunction(() => document.querySelector('bx-inbox')?.testApi().state === 'ready', null, { timeout: 15000 });
+  if (history) await page.evaluate(() => document.querySelector('bx-inbox').testApi().showHistory());
   return until(() => page.evaluate((i) => document.querySelector('bx-inbox').testApi().drawn().find((d) => d.id === i)?.trail || null, id), `the inbox draws ${id}`);
 }
 
@@ -311,20 +313,23 @@ async function flow(browser, A, relay, S, check) {
   check(typeof cfg1?.stats?.since === 'number', `the counts say since when (${cfg1?.stats?.since})`);
   await shots(page, 'admin');
 
-  // ---- 4. a tile's notification: pushed, read on the web, taken back from the phone ----
+  // ---- 4. a tile's notification: pushed, put away on the web, taken back from the phone once it is done ----
   const sp = await A.ctx.newPage();
   await openShell(sp);
   await usePersonalScreen(sp);
   await openTile(sp, TILE);
-  const n1 = await notify(sp, { title: 'Lead assigned to you', body: 'Acme Corp, 40 seats', link: '#lead/7' });
+  const n1 = await notify(sp, { title: 'Lead assigned to you', body: 'Acme Corp, 40 seats', link: '#lead/7', collapseId: 'lead-7' });
   check(n1.status === 202 && n1.body?.id, `the tile's notify made a row (${JSON.stringify(n1)})`);
   const pushed = await soft(until(async () => { const r = await rowOf(R, n1.body?.id); return r?.push?.state === 'pushed' ? r : null; }, 'pushed'));
   check(!!pushed && pushed.push.delivered >= 1, `its trail says pushed (${JSON.stringify(pushed?.push)})`);
-  await R.post(`${URL}/api/xbin/notifications/read`, { data: { ids: [n1.body?.id] } });
+  await R.post(`${URL}/api/xbin/notifications/dismiss`, { data: { ids: [n1.body?.id] } });
+  const kept = await rowOf(R, n1.body?.id);
+  check(kept?.state === 'dismissed' && !kept.push?.cleared, `put away on the web, the phone keeps its own (${kept?.state}, ${JSON.stringify(kept?.push)})`);
+  await (await tileFrame(sp, TILE)).evaluate(() => window.xbin.fetch('/api/xbin/notify/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: 'lead-7' }) }));
   const cleared = await soft(until(async () => { const r = await rowOf(R, n1.body?.id); return r?.push?.cleared ? r : null; }, 'cleared', 20000));
-  check(!!cleared && cleared.push.cleared.via === 'web', `read on the web, it was taken back (${JSON.stringify(cleared?.push)})`);
+  check(!!cleared && cleared.push.cleared.via === 'source', `done, its tile says: it was taken back (${JSON.stringify(cleared?.push)})`);
   check(relay.pushes.some((p) => p.type === 'background'), `through the relay's background push (${JSON.stringify(relay.pushes.map((p) => p.type))})`);
-  const tr1 = await inboxTrail(sp, n1.body?.id).catch(() => null);
+  const tr1 = await inboxTrail(sp, n1.body?.id, true).catch(() => null);
   check(Array.isArray(tr1) && tr1.length === 0, `the inbox row says nothing of it: taken back is the normal course (${JSON.stringify(tr1)})`);
   await page.goto(`${URL}/xbin/devices`);
   await waitPush(page, { state: 'on' });

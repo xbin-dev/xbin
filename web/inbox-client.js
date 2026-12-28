@@ -14,25 +14,27 @@
  *     .start()               read and follow (once); → a promise, settled when the first read is in
  *     .state                 'idle' | 'loading' | 'ready' | 'off' (no inbox for this person here: why) | 'error'
  *     .inbox                 the Inbox (inbox-model.js): live rows, history, counts, seq
- *     .popups                the Popups; .closePopup(id), .holdPopup(id, on)
+ *     .popups                the Popups (inbox-model.js); .standing() → {items, more}: what they draw now
+ *     .holdPopups(on)        the pointer or the keyboard is on them: what is whole stays whole
+ *     .putAway(row)          their ×: dismissed on the web, the send as it was seen
  *     .subscribe(cb)         cb(store) now and after every change → off
- *     .open(row)             the person opened it: read (POST /notifications/<id>/read, kept alive across a navigation)
+ *     .open(row)             the person opened it (POST /notifications/<id>/read, kept alive across a navigation): it ends a quiet one, another stands
  *     .act(row, action, text)  press a tile's button on it (POST /notifications/<id>/act, D423) → {ok, error?}
  *     .actsNow(row)          what this page knows of its press: {busy, why, count} | null (inbox-model.js actOf)
  *     .change(op, selector)  read | dismiss | restore, drawn first; → {ok, changed, ids, error?}
  *     .loadHistory(more)     a page of history (100), or the next one
  *     .prefs() / .setPrefs(p)  GET / PUT /notifications/prefs
- *     .atSource              the host's (row) → the person is already at its source (no short popup)
- *     .chip()                {shown, unread, needsYou, important, label}: the top bar's chip
+ *     .chip()                {shown, unread, needsYou, important, label}: the top bar's chip; unread: how many stand on the web
  */
 import { onEvent, onReconnect } from '/vendor/events-socket.js';
-import { Inbox, Popups, needsYou, select } from '/vendor/inbox-model.js';
-import { isShown, setOracle, refresh } from '/vendor/inbox-seen.js';
+import { Inbox, Popups, needsYou, select, stands } from '/vendor/inbox-model.js';
+import { shownOf, setOracle, onLook, refresh } from '/vendor/inbox-seen.js';
 
 const API = '/api/xbin/notifications';
-const CLOSED = 'xbin-inbox-closed'; // the popups closed in this browser ("<id>:<updated>", the last 300)
 const OFF = { 404: 'This xbind has no notification inbox.', 403: 'Notifications are a signed-in person\'s own: not in a view of someone else.', 503: 'The inbox is unavailable on this xbind right now (its store could not be opened).' };
 
+const num = (v) => Number(v) || 0;
+const plural = (n) => `${n} notification${n === 1 ? '' : 's'}`;
 const getJSON = async (url, init) => {
   const r = await fetch(url, { credentials: 'same-origin', ...init });
   const body = await r.json().catch(() => null);
@@ -40,26 +42,19 @@ const getJSON = async (url, init) => {
 };
 const post = (path, data, extra = {}) => getJSON(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data), ...extra });
 
-function loadClosed() {
-  try { const v = JSON.parse(localStorage.getItem(CLOSED) || '[]'); return new Set(Array.isArray(v) ? v.slice(-300) : []); } catch { return new Set(); }
-}
-function saveClosed(set) {
-  try { localStorage.setItem(CLOSED, JSON.stringify([...set].slice(-300))); } catch { /* storage off: this page only */ }
-}
-
 class InboxStore {
   constructor() {
     this.inbox = new Inbox();
-    this.popups = new Popups({ closed: loadClosed() });
+    this.popups = new Popups();
     this.state = 'idle';
     this.why = '';
     this.error = '';
     this.prefsV = null;
-    this.atSource = () => false;
     this._subs = new Set();
     this._syncing = null;
     this._again = false;
     this._timer = 0;
+    this._ended = 0; // the latest expiry xbind was asked about
     this._started = null;
     this._acts = new Map(); // row id → {busy, why, count}: this page's presses of its buttons
     this.calls = []; // the routes this page called, for the harness: [method path]
@@ -84,14 +79,17 @@ class InboxStore {
     this._started = this._load();
     onEvent((e) => { if (e && e.type === 'notifications') this._event(e.data); });
     onReconnect(() => { if (this.state === 'ready') this.sync(); else if (this.state === 'error') this._load(); });
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && this.state === 'ready') this.sync(); });
-    // a popup closed in another tab of this browser closes here too
-    addEventListener('storage', (e) => {
-      if (e.key !== CLOSED) return;
-      for (const k of loadClosed()) if (!this.popups.closed.has(k)) { this.popups.closed.add(k); const p = this.popups.list.find((x) => x.key === k); if (p) this.popups.close(p.id); }
-      this._emit();
+    document.addEventListener('visibilitychange', () => {
+      this._hold(); // nobody sees the page: what comes meanwhile is whole when they are back
+      if (document.visibilityState !== 'visible' || this.state !== 'ready') return;
+      if (this._place()) this._emit();
+      this.sync();
     });
-    setOracle((sel) => (this.state === 'ready' ? select(this.inbox.live(), sel).filter((r) => r.state === 'unread').map((r) => r.id) : undefined));
+    this._hold();
+    // what is quiet of a place on screen is read there; of what stands, the pop-up is held back while its own place is
+    setOracle((place) => (this.state === 'ready' ? select(this.inbox.live(), place).filter((r) => r.state === 'unread' && r.level === 'quiet') : []));
+    onLook(() => { if (this._place()) this._emit(); });
+    try { localStorage.removeItem('xbin-inbox-closed'); } catch { /* (what was closed in one browser alone, before D438) */ }
     return this._started;
   }
 
@@ -115,7 +113,7 @@ class InboxStore {
       }
       this.state = 'ready';
       this.why = '';
-      this.popups.pin(this.inbox.live()); // important and unread when the page opens: they stay until read
+      this._place();
       this._emit();
       if (this._again) this.sync();
     } catch (e) {
@@ -148,27 +146,45 @@ class InboxStore {
           fresh = fresh.concat(this.inbox.applySweep(a.body).fresh);
           if (!a.body || !a.body.more) break;
         }
-        for (const r of fresh) this.popups.arrive(r, { atSource: this._at(r), shownHere: isShown(r) });
+        this._place();
+        for (const r of fresh) this.popups.arrive(r);
         if (fresh.length) refresh(); // a place on screen reads its new rows
-        this.popups.sync(this.inbox);
         this._emit();
       } while (this._again);
     })();
     try { await this._syncing; } finally { this._syncing = null; }
   }
 
-  _at(r) { try { return !!this.atSource(r); } catch { return false; } }
-
-  _schedule() {
-    clearTimeout(this._timer);
-    const at = this.popups.next();
-    if (at) this._timer = setTimeout(() => { if (this.popups.sync(this.inbox)) this._emit(); else this._schedule(); }, Math.max(50, at - Date.now() + 20));
+  // the rows whose own place is on screen now: no pop-up for them meanwhile (inbox-seen.js); true when they changed
+  _place() {
+    if (document.visibilityState !== 'visible') return false;
+    const held = shownOf(this.inbox.live().filter(stands)), was = this.popups.held;
+    this.popups.held = held;
+    return held.size !== was.size || [...held].some((id) => !was.has(id));
   }
 
-  /** open(row): the person opened it — read now, here and everywhere (kept alive: the page may navigate). */
+  // the next thing that happens by itself: a whole pop-up becomes a line; a row's time is over (xbind ends it as it is asked)
+  _schedule() {
+    clearTimeout(this._endT);
+    const end = Math.min(...this.inbox.live().map((r) => num(r.expires) * 1000 || Infinity).filter((t) => t > this._ended));
+    if (Number.isFinite(end)) this._endT = setTimeout(() => { if (Date.now() >= end) { this._ended = end; this.sync(); } else this._schedule(); }, Math.min(864e5, Math.max(0, end - Date.now()) + 1000));
+    clearTimeout(this._timer);
+    const at = this.popups.next();
+    if (at) this._timer = setTimeout(() => { this.popups.tick(); this._emit(); }, Math.max(50, at - Date.now() + 20));
+  }
+
+  /** standing(): the pop-ups as they are drawn now: {items: [{id, row, whole}], more}. */
+  standing() { return this.state === 'ready' ? this.popups.shown(this.inbox.live()) : { items: [], more: 0 }; }
+
+  _hold() { this.popups.hold(!!this._on || document.visibilityState !== 'visible'); this._schedule(); }
+  holdPopups(on) { this._on = on; this._hold(); }
+
+  putAway(row) { return this.change('dismiss', { ids: [row.id], seen: { [row.id]: row.count } }); }
+
+  /** open(row): the person opened it, said at once (kept alive: the page may navigate). */
   async open(row) {
     if (!row || !row.id) return;
-    if (row.state === 'unread') { this.inbox.local([row.id], 'read'); this.popups.sync(this.inbox); this._emit(); }
+    if (this.inbox.local([row.id], 'read').length) this._emit();
     const path = `/${encodeURIComponent(row.id)}/read`;
     this._log('POST', path);
     try {
@@ -176,7 +192,6 @@ class InboxStore {
       if (a.ok && a.body) { if (a.body.row) this.inbox.put({ ...a.body.row, seq: a.body.row.seq }); this.inbox.applyCounts(a.body); }
       else this.inbox.revert([row.id]);
     } catch { /* navigated away, or offline: the next sweep says */ }
-    this.popups.sync(this.inbox);
     this._emit();
   }
 
@@ -202,7 +217,6 @@ class InboxStore {
     const failed = a.ok && b.row?.acted?.state === 'failed';
     const why = a.ok ? '' : b.error || (a.status ? `That didn't go through (HTTP ${a.status}).` : 'xbin can\'t be reached.');
     if (why) this._acts.set(id, { busy: '', why, count }); else this._acts.delete(id);
-    this.popups.sync(this.inbox);
     this._emit();
     return { ok: a.ok && !failed, error: why || (failed ? b.row.acted.why : '') };
   }
@@ -212,7 +226,6 @@ class InboxStore {
     const pool = op === 'restore' ? this.inbox.past() : this.inbox.live();
     const ids = this.inbox.local(select(pool, sel).map((r) => r.id), op);
     this.error = '';
-    this.popups.sync(this.inbox);
     this._emit();
     this._log('POST', `/${op}`);
     let a;
@@ -275,19 +288,11 @@ class InboxStore {
     return this.setPrefs({ sources, ...(p.quietHours ? { quietHours: p.quietHours } : {}), ...(p.phoneQuiet ? { phoneQuiet: p.phoneQuiet } : {}) });
   }
 
-  closePopup(id) {
-    const k = this.popups.close(id);
-    if (k) saveClosed(this.popups.closed);
-    this._emit();
-  }
-
-  holdPopup(id, on) { this.popups.hold(id, on); this._schedule(); }
-
   /** chip(): what the top bar's chip shows — shown once the inbox is there for this person. */
   chip() {
     const c = this.inbox.counts, live = this.inbox.live(), need = needsYou(live);
-    const label = `Notifications: ${c.unread ? `${c.unread} unread` : 'nothing unread'}${need ? ', something waits for you' : ''}`;
-    return { shown: this.state === 'ready', unread: c.unread, important: c.important, needsYou: need, label };
+    const label = `${c.web ? plural(c.web) : 'Notifications'}${need ? ', something needs you' : ''}`;
+    return { shown: this.state === 'ready', unread: c.web, important: c.important, needsYou: need, label };
   }
 }
 

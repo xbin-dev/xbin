@@ -193,6 +193,7 @@ func adoptHosted(from, id int64, moved, seen audience) (*hostedRow, error) {
 	}
 	if !tr.ackTeamHost(id, "user:"+runUser, state, reason, teamPend) {
 		_, _ = agent.db.q.Exec(`UPDATE hosted SET state='dropped', pending='' WHERE conversation=?`, id)
+		hostAsked(id)
 		dropHostingMove(from)
 		return nil, errHostingLost
 	}

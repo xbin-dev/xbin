@@ -66,10 +66,41 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   when it is answered anywhere, a failed job when a run goes through, a deleted
   tile's when it is restored. **If your tile notifies**: use the word that says
   what it asks, `xbin.NotifyFinished`, `NotifyNeeds` with a key, `NotifyKnow`,
-  and say `xbin.NotifyDone(ctx, key)` wherever the thing gets done; what is
-  never said done, its person must clear by hand. `ResolveNotification(…,
+  and say `xbin.NotifyDone(ctx, key)` everywhere the thing is settled, by itself
+  too; what is never said done, its person must clear by hand. The key is the
+  thing's id, with no date in it, and one send is enough: the same key again shows
+  it again. `ResolveNotification(…,
   NotificationRead)` ends only a quiet one now
   ([sdk.md](sdk.md#notifying-a-person--their-inbox-and-their-phone)).
+- **On the web a notification stays in front until it is dealt with** (D438). Each
+  that isn't quiet has a pop-up under the bell, in every tab and over reloads,
+  until it is done or its × is pressed, which puts it away in all browsers and
+  leaves the phone's. It comes whole and becomes one line; three at most, then
+  "N more"; held back while the very thing it leads to is on screen, and there
+  again if that is left undone. The stack can be dragged along its edge. The list
+  has three parts, **Needs you**, **Take note** and **Quiet**; History says how each
+  ended; the bell counts what stands. **If your tile links a place** (`link:
+  "#lead/42"`), its page at that fragment is that place, so set it as people move.
+  Settings › Notifications: quiet ones reach your phone without a sound, or not at
+  all. In a workspace of yours: `bx builtin update scaffold:shell`
+  ([elements.md](elements.md#the-notification-inbox-shell-chrome-d347)).
+- **What the agent template tells you stays until it is done** (D438). An approval
+  goes when it is given, a question with its answer, a failed schedule with a run
+  that goes through or once you start it again, a stuck CI when its checks pass:
+  in the chat, from the notification, or by someone else. Opening the conversation
+  ends none of them. An automation says itself when what it told you is settled: its
+  `notify_user` takes `done` with the key, and a later run reads what still
+  stands, and what was told quietly, so that it isn't told twice. A check that finds
+  nothing tells nothing. A coding agent's `notify_user` says so too, and where `done`
+  comes with a title it answers that the title wasn't sent. You can too: **Mark as done** under the call in the chat, or in words.
+  What finished is quiet: a chat's turn you weren't looking at tells you now,
+  without a sound. A schedule that keeps failing is one notification, a task that
+  waits for a sign-in at its repository's host is told, and what waits for you is
+  never dropped by the agent's own limits. An instance gets it with the template's
+  update; its API-notifications.md has each kind and its end. **scm-github** ends what it told
+  by what GitHub says (checks pass, changes approved, you wrote back), also after
+  its restart, and names who wrote a comment; **egress-approver** v11 ends a
+  destination's for everyone it asked.
 - **Notifications show whose they are** (D438). A phone gets the tile's icon with
   each. A tile may send a picture of its own, a sender's face or a camera's
   frame, and say whom it shows: `Picture` or `PicturePath`, and `Person`

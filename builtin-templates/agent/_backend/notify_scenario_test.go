@@ -150,7 +150,7 @@ func TestNotifyUserProjectTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := ag.toolNotify(context.Background(), coord, defaultConfig(), map[string]any{"title": "Two tasks wait for review"})
-	if err != nil || out != "Listed in alice's notifications as normal. Opening it opens this project." {
+	if err != nil || out != "Listed in alice's notifications as normal. Opening it opens this project."+stays("_1") {
 		t.Fatalf("the coordinator's answer: %q %v", out, err)
 	}
 	n := l.notes("notify")[0]

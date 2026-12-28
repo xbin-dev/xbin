@@ -65,6 +65,7 @@ type inboxRow struct {
 	Group                                                               *struct{ Key, Title string }
 	Needs                                                               bool
 	Count                                                               int
+	Opened                                                              int64
 }
 
 type inboxPage struct {
@@ -207,23 +208,23 @@ func TestNotificationInboxEndToEnd(t *testing.T) {
 		return false, "no push yet"
 	})
 
-	// ---- read in one session is read in the other: the event arrives ----
+	// ---- opened in one browser: said to the other, and it stands in both (D438; a phone's own surface: internal/boot TestAttentionOnEachSurface) ----
 	d.Must(t, "POST", "/api/xbin/notifications/"+id+"/read", nil, 200, web)
 	waitEvent("the read", func(e map[string]any) bool { return e["op"] == "state" && names(e, id) })
-	if row, _ := find(list(phone, "inbox"), func(r inboxRow) bool { return r.ID == id }); row.State != "read" || row.Via != "web" {
-		t.Fatalf("read on the web, on the phone: %+v", row)
+	if row, _ := find(list(phone, "inbox"), func(r inboxRow) bool { return r.ID == id }); row.State != "unread" || row.Opened == 0 {
+		t.Fatalf("opened in one browser, in the other: %+v", row)
 	}
 
-	// ---- dismiss, history, restore ----
+	// ---- dismissed in one browser it is gone from the other; history, restore ----
 	d.Must(t, "POST", "/api/xbin/notifications/dismiss", map[string]any{"ids": []string{id}}, 200, phone)
 	if _, ok := find(list(web, "inbox"), func(r inboxRow) bool { return r.ID == id }); ok {
 		t.Fatal("a dismissed row is in the inbox")
 	}
-	if row, ok := find(list(web, "history"), func(r inboxRow) bool { return r.ID == id }); !ok || row.State != "dismissed" || row.Via != "device:phone" && row.Via != "web" {
+	if row, ok := find(list(web, "history"), func(r inboxRow) bool { return r.ID == id }); !ok || row.State != "dismissed" || row.Via != "web" {
 		t.Fatalf("history: %+v", row)
 	}
 	d.Must(t, "POST", "/api/xbin/notifications/restore", map[string]any{"ids": []string{id}}, 200, web)
-	if row, ok := find(list(phone, "inbox"), func(r inboxRow) bool { return r.ID == id }); !ok || row.State != "read" {
+	if row, ok := find(list(phone, "inbox"), func(r inboxRow) bool { return r.ID == id }); !ok || row.State != "unread" {
 		t.Fatalf("restored: %+v", row)
 	}
 

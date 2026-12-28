@@ -472,7 +472,7 @@ chooses the words and the level; nothing else:
 
 | Argument | |
 |---|---|
-| `title` | what they can do about it, or what happened, plain text (required unless `done`; 80 characters, cut beyond) |
+| `title` | what to do, its verb first, or what is ready or happened, plain text (required unless `done`; 80 characters, cut beyond) |
 | `body` | the one or two facts they need (400 characters) |
 | `level` | `quiet` (something finished: no sound, ends when they open it), `normal` (the default: they must act on it, or must know it; it stays on their web and their phones until it is done or they put it away), `important` (the same, and acting late would cost them) |
 | `key` | `a–z 0–9 -`, at most 40: what `done` names; a later call with the same key replaces the notification instead of adding one (ref `agent:<session>:<key>`; a scheduled job's runs share theirs: `job:<job>:<key>`) |

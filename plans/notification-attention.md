@@ -1,6 +1,6 @@
 # Notifications: seen for certain, or not in the way
 
-> Status: live. The wire contract is docs/protocol/notifications.md (D438; amends D347, D391, D423); xbind and the SDK are on `wp/b`, the web and the app are built on it, all in the release after v0.3.109. Where this page and that one differ, that one is right: D438 says why.
+> Status: live, in v0.3.110. The wire contract is docs/protocol/notifications.md; the decisions and what was rejected are D438 (amends D347, D391, D423).
 
 The owner: "can we make 'mark as read' on non-quite notifications only happen if
 the user dismisses the notification pop-up in the webui explicitly? This should be

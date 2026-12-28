@@ -178,8 +178,8 @@ export function notificationsRows(s) {
   const d = s._dismissed || {}, n = dismissedCount(s);
   const chips = KINDS.map((k) => [k, Object.keys(d[k] || {}).length]).filter(([, c]) => c);
   return html`<div class="bxs-row" data-setting="dismissed">
-    <div class="bxs-label"><span class="bxs-name" id="nt-dis">Dismissed</span>
-      <span class="bxs-about">What you dismiss stays hidden on all your devices, and shows again if its words change. This brings all of it back.</span></div>
+    <div class="bxs-label"><span class="bxs-name" id="nt-dis">Dismissed prompts</span>
+      <span class="bxs-about">Warnings and prompts you dismiss stay hidden on all your devices until their words change. This brings them all back.</span></div>
     <div class="bxs-ctl" role="group" aria-labelledby="nt-dis">${n ? html`${chips.map(([k, c]) => html`<span class="bxs-chip" data-kind=${k}>${c} ${(KIND_WORDS[k] || [k, k])[c === 1 ? 0 : 1]}</span>`)}${dismissedRow(s)}`
       : html`<span class="bxs-note" data-none>Nothing dismissed</span>`}</div></div>`;
 }

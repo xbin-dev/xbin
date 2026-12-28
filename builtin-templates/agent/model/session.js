@@ -61,6 +61,7 @@ export class Session {
     this.folds = new Map();  // run id → its FoldCache (fold.js): blocks rebuilt only when they change
     this.loading = new Set();
     this.undos = new Map();   // run id → a compaction's undo asked for here: {step, busy, err} (model/compacted.js)
+    this.notices = new Map(); // a notification's id → "it is done", said here: {busy, done, err} (model/told.js)
     this.rereads = new Map(); // run id → the events the stream brought while its view was read again (reread)
     this.failed = new Failures(); // a card's child whose view read failed: not read again at every paint
     this.flows = new Flows(this); // the workflows the conversations held started: their views
@@ -748,6 +749,21 @@ export class Session {
     } catch (e) {
       say({ err: String((e && e.message) || e || 'It was not undone.') });
       await this.refresh(run).catch(() => {});
+    }
+  }
+
+  // noticeDone: what the agent told is done (API-notifications.md "Telling a person"): it goes from everyone's notifications, and its
+  // card says so as the answer comes, before its event does.
+  async noticeDone(id) {
+    const k = String(id), v = this.current(), say = (x) => { this.notices.set(k, x); this.changed(); };
+    if (!v || (this.notices.get(k) || {}).busy) return;
+    say({ busy: true });
+    try {
+      await api(`/runs/${v.run.id}/notices/${id}/done`, { method: 'POST' });
+      say({ done: true });
+    } catch (e) {
+      say({ err: String((e && e.message) || e || 'It was not marked as done.') });
+      await this.refresh(v.run.id).catch(() => {});
     }
   }
 

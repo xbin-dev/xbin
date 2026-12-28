@@ -60,8 +60,8 @@ func TestJudgeUnfinishedTurn(t *testing.T) {
 	if n := needs(); len(n) != 1 || n[0]["reason"] != needUnfinished {
 		t.Fatalf("needs: %+v", n)
 	}
-	hwait(t, "a push", func() bool { return len(log.all()) == 1 })
-	if p := log.all()[0]; p.Kind != needUnfinished || p.User != "alice" || !strings.Contains(p.Body, "stopped before finishing: it only made a plan") {
+	hwait(t, "a push", func() bool { return len(log.asked()) == 1 })
+	if p := log.asked()[0]; p.Kind != needUnfinished || p.User != "alice" || !strings.Contains(p.Body, "stopped before finishing: it only made a plan") {
 		t.Fatalf("the push: %+v", p)
 	}
 	// dismissed: for everyone, the row and Needs you clear

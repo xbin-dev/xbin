@@ -71,7 +71,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
        workspace's own title, then the chips; nothing coloured but the
        mark and focus ---- */
     .top {
-      display: flex; align-items: center; gap: 8px; flex: none; box-sizing: border-box;
+      position: relative; display: flex; align-items: center; gap: 8px; flex: none; box-sizing: border-box;
       height: var(--bx-topbar-h, 40px); padding: 0 12px;
       background: linear-gradient(to bottom, var(--bx-pane-bar, #1F2028), var(--bx-pane-bar-to, #26272F));
       border-bottom: 1px solid var(--bx-pane-edge, #41434E);

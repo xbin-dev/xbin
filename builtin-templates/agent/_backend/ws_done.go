@@ -9,17 +9,14 @@
 // to it since the last time they were told about it. The push goes through
 // POST /api/xbin/notify like every need of this agent's (kind "done", the
 // conversation as `#c=<run>`); xbind writes its words — a workspace agent's
-// title and body never reach a screen.
+// title and body never reach a screen. It is quiet, and over when they look at
+// the conversation or ask for something else.
 package main
 
 import (
-	"context"
 	"fmt"
-	"log"
 	"sync"
 	"time"
-
-	xbin "github.com/xbin-dev/xbin/sdk"
 )
 
 // wsDoneTold: run → the person's last message id they were told "finished"
@@ -81,12 +78,7 @@ func (ag *Agent) wsDoneCheck(runID int64) {
 	if err != nil || !person(acl.owner) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	n := xbin.UserNotification{User: acl.owner, Title: "Workspace agent finished", Body: "The report is ready.",
-		Link: fmt.Sprintf("#c=%d", runID), Kind: "done", CollapseID: fmt.Sprintf("needs:%d", runID),
-		Level: xbin.NotificationNormal} // xbind words it (D241); a done is normal (D347)
-	if err := ag.needs.send(ctx, n); err != nil {
-		log.Printf("ws done push: run %d to %s: %v", runID, acl.owner, err)
-	}
+	// quiet (D438): it is there to be read when they like; xbind words it (D241)
+	ag.needs.deliver(ag, needsPush{state: pushFinished, user: acl.owner, title: "Workspace agent finished", body: "The report is ready.",
+		link: fmt.Sprintf("#c=%d", runID), ref: needsRef(runID), run: runID, root: runID})
 }

@@ -238,6 +238,9 @@ func handleChannelUpdate(w http.ResponseWriter, r *http.Request) {
 		_, _ = agent.db.q.Exec(`UPDATE sessions SET visibility=? WHERE origin='channel' AND origin_id=?`, ch.Visibility, ch.ID)
 		agent.acl.flush(0)
 	}
+	if switchedOff(prevState == chActive, ch.State == chActive, ch.access(c)) {
+		agent.db.automationOver("channel", ch.ID, c.user) // its failures are dealt with (notify_ends.go)
+	}
 	emitAutomation("channel", ch.ID)
 	if ch.State != prevState {
 		outChannel(ch, ch.State)
@@ -271,6 +274,7 @@ func handleChannelDelete(w http.ResponseWriter, r *http.Request) {
 		xbin.WriteError(w, 500, err.Error())
 		return
 	}
+	agent.db.automationOver("channel", ch.ID, c.user) // (notify_ends.go)
 	emitAutomation("channel", ch.ID)
 	outChannel(ch, "removed")
 	xbin.WriteJSON(w, 200, map[string]string{"ok": "true"})

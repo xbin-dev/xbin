@@ -1,32 +1,28 @@
-// notify_log.go — what this agent has notified, kept so it can be taken
-// back (D347). Every notification it sends — a run waiting for a person, a
-// turn stopped part-way, an automation's failure, a project's digest, a
-// notify_user call — is a row of notify_log: its ref (the collapse id it was
-// sent with), its person, the conversation it opens, whether it waits for
-// them. Then:
+// notify_log.go — what this agent has notified, kept so it can end what it
+// said (D347, D438). Every notification it sends — a run waiting for a
+// person, a turn that stopped or finished while nobody looked, an
+// automation's failure, a project's digest, a notify_user call — is a row of
+// notify_log: its ref (the collapse id it was sent with), its person, the
+// conversation it opens, whether it waits for them, the level xbind keeps it
+// at. Then:
 //
 //   - a conversation its person reads (POST /runs/{id}/read, or their own
-//     message in it) marks theirs read in their inbox, on every device
-//     (xbin.ResolveNotification … read) — a waiting one stays in the inbox,
-//     as xbind keeps it, until it is resolved;
-//   - a run that stops waiting for a person — answered, stopped, a new turn
-//     — resolves its waiting one for everyone it reached (… resolved);
-//   - a deleted conversation resolves all of its own.
+//     message in it) is told to xbind as seen (xbin.ResolveNotification …
+//     read): that ends a quiet one, and only marks any other opened. Seeing
+//     a thing isn't doing it;
+//   - what isn't quiet ends when it is done, and nowhere else here: which is
+//     when is said for each kind in notify_ends.go;
+//   - the person's own hand puts it away in xbind, which tells nobody.
 //
-// Only what was sent and is still live is resolved, once: nothing is asked
-// of xbind for a conversation that notified nobody. On an xbind without the
-// inbox (no "inbox/1"; a resolve answers ErrNotificationsUnsupported) the
-// pushes stay as they were and nothing is asked again for a while — that is
-// not a failure. The rows live 30 days (xbind's history), pruned as rows are
-// added.
+// Only what was sent and still stands is ended, once, and xbind is told
+// until it has heard (notify_wire.go): nothing is asked of it for a
+// conversation that notified nobody. The rows live 30 days (xbind's
+// history), pruned as rows are added; one that stands is kept.
 package main
 
 import (
-	"context"
-	"encoding/json"
-	"errors"
+	"database/sql"
 	"log"
-	"net/http"
 	"time"
 
 	xbin "github.com/xbin-dev/xbin/sdk"
@@ -43,7 +39,7 @@ const notifyLogSchema = `CREATE TABLE IF NOT EXISTS notify_log (
   asked TEXT    NOT NULL DEFAULT '',  -- notify_user: the level the model asked
   level TEXT    NOT NULL,             -- the level it was sent at ('' not sent)
   needs INTEGER NOT NULL DEFAULT 0,   -- it waits for the person
-  state TEXT    NOT NULL DEFAULT '',  -- '' live | read | resolved | over (a later send with its ref took it over) | unsent | refused (xbind's flood bound: unsent)
+  state TEXT    NOT NULL DEFAULT '',  -- '' live | pending (on its way: live too) | read (seen) | resolved (done) | over (a later send with its ref took it over) | unsent | refused (xbind's flood bound: unsent)
   at_ms INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS notify_log_root ON notify_log(root, user, state);
@@ -52,14 +48,35 @@ CREATE INDEX IF NOT EXISTS notify_log_ref ON notify_log(ref, user, state);
 CREATE INDEX IF NOT EXISTS notify_log_place ON notify_log(kind, place, at_ms);
 CREATE INDEX IF NOT EXISTS notify_log_user ON notify_log(kind, user, at_ms);`
 
+// notifyLogMore are the columns since D438 (an older build writes rows
+// without them: each has a default that says "not known").
+var notifyLogMore = []string{
+	`title TEXT NOT NULL DEFAULT ''`,    // what it said, for what still stands (standingNote)
+	`call TEXT NOT NULL DEFAULT ''`,     // notify_user: the call, whose card says how it is (noteOnCard)
+	`kept TEXT NOT NULL DEFAULT ''`,     // the level xbind stored it at ('' not known: level)
+	`fp TEXT NOT NULL DEFAULT ''`,       // what it is about: another question of the same run is another thing
+	`ended_by TEXT NOT NULL DEFAULT ''`, // who ended it: a person, 'agent' (notify_user done), '' (it came about)
+	`ended_ms INTEGER NOT NULL DEFAULT 0`,
+	`owed INTEGER NOT NULL DEFAULT 0`, // it is over and xbind hasn't heard (notify_wire.go)
+}
+
+// keptSQL is the level a row is kept at in the person's inbox.
+const keptSQL = `(CASE WHEN kept='' THEN level ELSE kept END)`
+
 // notifyKeep is how long a row is kept: xbind's history of a person's
 // notifications (docs/protocol/notifications.md §Lifetime).
 const notifyKeep = 30 * 24 * time.Hour
 
 func init() {
-	schemaAdds = append(schemaAdds, func(d *DB) error { _, err := d.q.Exec(notifyLogSchema); return err })
-	runStatusHooks = append(runStatusHooks, notifyStatusChanged)
-	runDeletedHooks = append(runDeletedHooks, notifyRunDeleted)
+	schemaAdds = append(schemaAdds, func(d *DB) error {
+		if _, err := d.q.Exec(notifyLogSchema); err != nil {
+			return err
+		}
+		for _, c := range notifyLogMore {
+			_, _ = d.q.Exec(`ALTER TABLE notify_log ADD COLUMN ` + c) // fails harmlessly when there
+		}
+		return nil
+	})
 }
 
 // notifyRow is one notification as notify_log keeps it.
@@ -68,15 +85,17 @@ type notifyRow struct {
 	Root, Run    int64
 	Place, Kind  string
 	Asked, Level string
+	Kept         string // as xbind stored it
+	Title, FP    string
+	Call         string // notify_user: the call
 	Needs        bool
-	State        string // '' (sent) or unsent
+	State        string
 	AtMs         int64
 }
 
-// logNotify records n as sent, in d's handle: an earlier live row of the
-// same ref and person is taken over (as xbind's collapse takes its row
-// over), and rows past notifyKeep go. A handle without the feature tables
-// (team: a hosted conversation's) records nothing.
+// logNotify writes n's row, in d's handle, before it is sent (state pending:
+// settleNotify says what became of it), and rows past notifyKeep go. A handle
+// without the feature tables (team: a hosted conversation's) records nothing.
 func (d *DB) logNotify(n notifyRow) int64 {
 	if !d.features {
 		return 0
@@ -84,22 +103,34 @@ func (d *DB) logNotify(n notifyRow) int64 {
 	if n.AtMs == 0 {
 		n.AtMs = nowMs()
 	}
-	_, _ = d.q.Exec(`UPDATE notify_log SET state='over' WHERE ref=? AND user=? AND state IN ('', 'read')`, n.Ref, n.User)
 	var id int64
-	if err := d.q.QueryRow(`INSERT INTO notify_log (ref, user, root, run, place, kind, asked, level, needs, state, at_ms)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		n.Ref, n.User, n.Root, n.Run, n.Place, n.Kind, n.Asked, n.Level, b2i(n.Needs), n.State, n.AtMs).Scan(&id); err != nil {
+	if err := d.q.QueryRow(`INSERT INTO notify_log (ref, user, root, run, place, kind, asked, level, kept, title, fp, needs, state, at_ms)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		n.Ref, n.User, n.Root, n.Run, n.Place, n.Kind, n.Asked, n.Level, n.Kept, n.Title, n.FP, b2i(n.Needs), n.State, n.AtMs).Scan(&id); err != nil {
 		log.Printf("notify log: %s to %s: %v", n.Ref, n.User, err)
 		return 0
 	}
-	_, _ = d.q.Exec(`DELETE FROM notify_log WHERE at_ms<?`, n.AtMs-notifyKeep.Milliseconds())
+	d.pruneNotes(n.AtMs)
 	return id
 }
 
-// liveRefs is the distinct refs of the rows where (and args) lets through
-// that are still live, with their people.
-func (d *DB) liveRefs(where string, args ...any) []notifyRef {
-	rows, err := d.q.Query(`SELECT DISTINCT ref, user FROM notify_log WHERE state='' AND `+where, args...)
+// takeOver: the send with ref to user whose row is id takes the earlier ones
+// over, as xbind's collapse does — and stands, whatever those were about to be
+// told.
+func (d *DB) takeOver(ref, user string, id int64) {
+	_, _ = d.q.Exec(`UPDATE notify_log SET state='over' WHERE ref=? AND user=? AND id<? AND `+liveNote, ref, user, id)
+	_, _ = d.q.Exec(`UPDATE notify_log SET owed=0 WHERE ref=? AND user=? AND id<? AND owed=1`, ref, user, id)
+}
+
+// pruneNotes drops the rows past notifyKeep — what stands only after a year:
+// it may still be ended, and nobody tells this agent what the person put away.
+func (d *DB) pruneNotes(at int64) {
+	_, _ = d.q.Exec(`DELETE FROM notify_log WHERE at_ms<? AND (at_ms<? OR owed=0 AND NOT (`+liveNote+` AND `+keptSQL+`<>?))`,
+		at-notifyKeep.Milliseconds(), at-(365*24*time.Hour).Milliseconds(), xbin.NotificationQuiet)
+}
+
+// scanRefs reads (ref, user) rows.
+func scanRefs(rows *sql.Rows, err error) []notifyRef {
 	if err != nil {
 		return nil
 	}
@@ -114,11 +145,9 @@ func (d *DB) liveRefs(where string, args ...any) []notifyRef {
 	return out
 }
 
-// notifyRef is one notification of one person, by its ref.
-type notifyRef struct{ ref, user string }
-
-// notifyRead: user read the conversation root — its notifications of
-// theirs that are still unread are read in their inbox, on every device.
+// notifyRead: user read the conversation root — xbind is told that its
+// notifications of theirs were seen, once each: a quiet one is over with it,
+// any other stands on, marked opened (D438; on an xbind before it, over too).
 // The caller is the person themselves (never an admin viewing as them).
 func (ag *Agent) notifyRead(root int64, user string) { ag.notifyReadWhere(user, `root=?`, root) }
 
@@ -131,7 +160,7 @@ func (ag *Agent) notifyReadWhere(user, where string, args ...any) {
 	args = append([]any{user}, args...)
 	var refs []notifyRef
 	_ = ag.db.Tx(func(t *DB) error {
-		refs = t.liveRefs(`user=? AND `+where, args...)
+		refs = scanRefs(t.q.Query(`SELECT DISTINCT ref, user FROM notify_log WHERE state='' AND user=? AND `+where, args...))
 		if len(refs) > 0 {
 			_, err := t.q.Exec(`UPDATE notify_log SET state='read' WHERE state='' AND user=? AND `+where, args...)
 			return err
@@ -140,173 +169,3 @@ func (ag *Agent) notifyReadWhere(user, where string, args ...any) {
 	})
 	ag.needs.resolveRefs(refs, xbin.NotificationRead)
 }
-
-// takeAsks takes run's asks down: the live notifications that wait for its
-// people, and the one that offers to go on with a turn that stopped part-way
-// (it waits for nobody, but a new turn is its answer as well). They read as
-// resolved here from now on; the caller resolves the refs at xbind.
-func (d *DB) takeAsks(runID int64) []notifyRef {
-	const asks = `run=? AND (needs=1 OR kind='` + needUnfinished + `')`
-	refs := d.liveRefs(asks+` OR state='read' AND `+asks, runID, runID)
-	if len(refs) > 0 {
-		_, _ = d.q.Exec(`UPDATE notify_log SET state='resolved' WHERE state IN ('', 'read') AND `+asks, runID)
-	}
-	return refs
-}
-
-// notifyStatusChanged (runStatusHooks): a run that starts a new turn or is
-// stopped no longer waits for what its waiting notification asked — that
-// one is resolved for everyone it reached, once this commits.
-func notifyStatusChanged(t *DB, runID int64, status string) {
-	switch status {
-	case statusRunning, statusQueued, statusCanceled:
-	default:
-		return
-	}
-	if refs := t.takeAsks(runID); len(refs) > 0 {
-		t.AfterCommit(func() { resolveLater(refs) })
-	}
-}
-
-// turnBegan: a resting run starts a new turn — written past setStatus
-// (startTurn, a coding agent's prompt), so past its hooks. The last turn's
-// "not finished" goes before the row says it runs, and what asked its people
-// is answered.
-func turnBegan(t *DB, runID int64) {
-	if hooksOn(t, runID) {
-		judgeStatusChanged(t, runID, statusRunning)
-		notifyStatusChanged(t, runID, statusRunning)
-	}
-}
-
-// notifyRunDeleted (runDeletedHooks): a deleted conversation's notifications
-// no longer stand — read or not, they are resolved.
-func notifyRunDeleted(t *DB, runID int64) error {
-	rows, err := t.q.Query(`SELECT DISTINCT ref, user FROM notify_log WHERE state IN ('', 'read') AND (root=? OR run=?)`, runID, runID)
-	if err != nil {
-		return nil
-	}
-	var refs []notifyRef
-	for rows.Next() {
-		var r notifyRef
-		if rows.Scan(&r.ref, &r.user) == nil {
-			refs = append(refs, r)
-		}
-	}
-	rows.Close()
-	if len(refs) == 0 {
-		return nil
-	}
-	if _, err := t.q.Exec(`UPDATE notify_log SET state='resolved' WHERE state IN ('', 'read') AND (root=? OR run=?)`, runID, runID); err != nil {
-		return err
-	}
-	t.AfterCommit(func() { resolveLater(refs) })
-	return nil
-}
-
-// resolveLater resolves refs through the agent's pusher (a hook has no
-// agent of its own: the project worker's, as the digests use).
-func resolveLater(refs []notifyRef) {
-	if ag := projAg(); ag != nil && ag.needs != nil {
-		ag.needs.resolveRefs(refs, xbin.NotificationResolved)
-	}
-}
-
-// resolveRefs tells xbind, in the background, that refs no longer stand
-// (resolved: for everyone it reached) or were read by their person (read).
-// An xbind without the inbox is asked nothing more for noInboxPause.
-func (p *needsPusher) resolveRefs(refs []notifyRef, state string) {
-	if p == nil || p.resolve == nil || len(refs) == 0 || p.inboxGone() {
-		return
-	}
-	p.wg.Add(1)
-	go func() {
-		defer p.wg.Done()
-		for _, r := range refs {
-			user := r.user
-			if state == xbin.NotificationResolved {
-				user = "" // everyone it reached (xbind keeps who holds the ref)
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			err := p.resolve(ctx, user, r.ref, state)
-			cancel()
-			switch {
-			case errors.Is(err, xbin.ErrNotificationsUnsupported):
-				p.markInboxGone()
-				return
-			case err != nil:
-				log.Printf("notify resolve: %s (%s): %v", r.ref, state, err)
-			}
-		}
-	}()
-}
-
-// noInboxPause is how long an xbind that answered "no inbox" is asked
-// nothing (an upgrade under a running agent is noticed after it).
-const noInboxPause = 10 * time.Minute
-
-func (p *needsPusher) markInboxGone() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.inboxAt, p.inboxUp = p.now(), false
-}
-
-// inboxGone: xbind said, lately, that it keeps no inbox.
-func (p *needsPusher) inboxGone() bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return !p.inboxAt.IsZero() && !p.inboxUp && p.now().Sub(p.inboxAt) < noInboxPause
-}
-
-// hasInbox: xbind keeps each person's notification inbox ("inbox/1"),
-// asked at most once per noInboxPause (p.probe; nil: assumed).
-func (p *needsPusher) hasInbox(ctx context.Context) bool {
-	p.mu.Lock()
-	if !p.inboxAt.IsZero() && p.now().Sub(p.inboxAt) < noInboxPause {
-		up := p.inboxUp
-		p.mu.Unlock()
-		return up
-	}
-	probe := p.probe
-	p.mu.Unlock()
-	up := true
-	if probe != nil {
-		var ok bool
-		if up, ok = probe(ctx); !ok {
-			return true // not known (xbind didn't answer): as if it did; asked again next time
-		}
-	}
-	p.mu.Lock()
-	p.inboxAt, p.inboxUp = p.now(), up
-	p.mu.Unlock()
-	return up
-}
-
-// probeInbox asks xbind's GET /whoami whether it keeps the inbox
-// (features "inbox/1"); ok false: it didn't answer.
-func probeInbox(ctx context.Context) (up, ok bool) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://xbin/api/xbin/whoami", nil)
-	if err != nil {
-		return false, false
-	}
-	resp, err := xbin.Client().Do(req)
-	if err != nil {
-		return false, false
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return false, false
-	}
-	var who struct {
-		Features []string `json:"features"`
-	}
-	if json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 1<<20)).Decode(&who) != nil {
-		return false, false
-	}
-	return hasStr(who.Features, "inbox/1"), true
-}
-
-// notifyWait waits for the pusher's background resolves (tests).
-func (p *needsPusher) notifyWait() { p.wg.Wait() }

@@ -333,6 +333,7 @@ func handleMessage(w http.ResponseWriter, r *http.Request) {
 			agent.interruptHarness(run)
 		}
 	}
+	told := agent.db.lastNote()
 	iid, dup, err := agent.queue(id, kind, in, body.ClientID)
 	if c := callerOf(r); err == nil && !dup && run.Engine == engineHarness && run.ParentID != 0 && c.kind == whoUser && c.viewedBy == "" {
 		// a person's word to a coding agent the agent started: its parent is
@@ -342,7 +343,8 @@ func handleMessage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err == nil && !dup {
-		projectHumanMessage(run, callerOf(r)) // a person wrote to a project's task directly (project_events.go)
+		agent.db.notifyRetried(run, sender, told) // what failed is in hand (notify_ends.go)
+		projectHumanMessage(run, callerOf(r))     // a person wrote to a project's task directly (project_events.go)
 	}
 	if err == nil {
 		agent.db.bumpActivity(id)
@@ -513,17 +515,20 @@ func handleCancel(w http.ResponseWriter, r *http.Request) {
 // after an interrupt).
 func handleResume(w http.ResponseWriter, r *http.Request) {
 	id := pathID(r)
-	if _, err := agent.db.getRun(id); err != nil {
+	run, err := agent.db.getRun(id)
+	if err != nil {
 		xbin.WriteError(w, 404, "no such run")
 		return
 	}
 	if haltBlocks(w, r, id) {
 		return
 	}
+	told := agent.db.lastNote()
 	if _, _, err := agent.queue(id, inboxWake, inboxBody{}, ""); err != nil {
 		xbin.WriteError(w, 500, err.Error())
 		return
 	}
+	agent.db.notifyRetried(run, callerOf(r).user, told) // what failed is in hand (notify_ends.go)
 	xbin.WriteJSON(w, 200, map[string]string{"ok": "true"})
 }
 

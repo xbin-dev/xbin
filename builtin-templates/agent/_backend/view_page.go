@@ -145,6 +145,7 @@ func (e *Engine) wholeTranscript(ctx context.Context, id int64) *transcriptPart 
 	}
 	p.files = e.db.messageFiles(id)
 	e.addPictures(ctx, id, msgs, p.messages, p.files, true)
+	e.addNotices(id, msgs, p.messages) // notify_done.go
 	return p
 }
 
@@ -200,6 +201,7 @@ func (e *Engine) pagedTranscript(ctx context.Context, id int64, pg *viewPage) *t
 		}
 	}
 	e.addPictures(ctx, id, msgs, p.messages, p.files, true)
+	e.addNotices(id, msgs, p.messages) // notify_done.go
 	p.steps = d.stepsBetween(id, lo, hi)
 	for _, s := range p.steps {
 		if s.Kind == "spawn" {

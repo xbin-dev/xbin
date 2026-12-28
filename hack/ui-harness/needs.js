@@ -229,6 +229,7 @@ const PASSES = {
   ]])) },
   tileAgentNote: { on: ['plain', 'light'] }, // D301: the agent note and the loading bar (the scripted agent: unisolated)
   inbox: { on: ['plain', 'light'] }, // D347: the web inbox against the real routes (the Agent tab's step: the scripted agent, unisolated)
+  inboxStands: { on: ['plain', 'light', 'iso'], parts: { plain: ['rules', 'session'], light: ['rules'], iso: ['agent'] } }, // D438: what stands in front of a person, two browsers of theirs; the scripted agent's request (unisolated); the workspace agent's (the real holder: sandboxes)
   inboxActs: { on: ['plain', 'light'] }, // D423: a notification's buttons against the real routes and a node backend the pass writes into the workspace
   pushDiag: { on: ['plain', 'light'] }, // D393: /xbin/devices#push, the inbox row's trail and the preferences' row on the real routes (D391), the relay the pass's own fake on $PORT+8 (run.sh's XBIN_PUSH_RELAY); D396: Settings › Notifications' row, its Turn on, the navigation's mark; both themes
   appPush: { on: ['plain', 'light'] }, // D396: the admin console's phone notifications card, the fake relay on $PORT+8; both themes
@@ -236,7 +237,7 @@ const PASSES = {
   adminDeleted: {}, // D351/D352 (phase 3): the admin console's Deleted tiles — both themes inside the pass; the wipe's routes stood in for until they merge
   agentDanger: { on: ['plain', 'light'] }, // D353: a plan's line that deletes or disables a tile on xbin's review — faked; three sizes inside the pass, each theme a run of its own
   turnHold: { on: ['plain', 'light'] }, // D344: the hold's chip, Reload now, the setting's row (the scripted agent: unisolated)
-  agentNotify: { on: ['plain'] }, // D347: notify_user through the real stack and xbind's inbox (the scripted model on llm-gw)
+  agentNotify: { on: ['plain', 'light'] }, // D347, D438: what the agent tells a person, through the real stack and xbind's inbox (the scripted model on llm-gw): what stands until it is done, and what is quiet
   traceTile: { on: ['plain', 'light'] },
   agentMedia: { parts: { plain: ['desk', 'phone', 'big'] } }, // D398, D399: the images an agent read, in each adapter's shape; [big] thirty screenshots of 2 MB
   agentTemplateLight: { parts: { plain: ['phone', 'desk'] } }, // D417: the agent template's own day of screenshots on a phone's link, counted the same way

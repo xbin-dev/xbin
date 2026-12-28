@@ -446,6 +446,9 @@ func handlePatchRun(w http.ResponseWriter, r *http.Request) {
 			}
 		})
 		agent.emitUserState(root, c.user, s)
+		if body.Archived != nil && *body.Archived && c.viewedBy == "" {
+			agent.notifyArchived(root, c.user) // what it told them goes with it (notify_ends.go)
+		}
 	}
 	changedACL := false
 	err = agent.db.Tx(func(t *DB) error {

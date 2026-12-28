@@ -1007,11 +1007,14 @@ err = xbin.NotifyDone(ctx, "approval-17")
 ```
 
 **Every `NotifyNeeds` is paired with a `NotifyDone`** of the same key, called
-from wherever the thing gets done: the handler of your page's button, the
-webhook that says it was merged, the retry that went through. Nothing else
-takes it from in front of the person — not their opening it, not their
-looking at your tile, not time — so one that is never said done is a
-notification they must clear by hand.
+from everywhere the thing is settled: the handler of your page's button, its
+deletion, the webhook that says it was merged, the timer that settles it by
+itself once its deadline passed. So the key is the thing's id (`approval-17`),
+with no date or count in it. Nothing else takes it from in front of the
+person — not their opening it, not their looking at your tile, not time — so one
+that is never said done is a notification they must clear by hand. And tell them
+once: the same key again shows it again, so a check that runs every morning
+sends what it hasn't sent yet, or what changed.
 
 `NotifyNeeds` takes buttons after the link: `xbin.NotifyNeeds(ctx, u, key,
 title, body, link, xbin.NotificationAction{…})`. They are shorthands over

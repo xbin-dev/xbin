@@ -8,20 +8,21 @@
  *   <bx-inbox open .titleOf=${(tile) => title} .tileState=${(tile) => state}>   under the chip (full: the page under the top bar)
  *   <bx-inbox page>                               /xbin/inbox (full under 600 px: inbox-page.js)
  *
- * The list: what waits for the person first (Needs you, the needs-you
- * mark), then each source — a tile, xbind (agent sessions, scheduled
- * jobs), the workspace agent — and the places in it (a conversation, a
- * session, a job), important and unread first, then newest. A row is its
- * level's glyph (unread: filled), its title, one line of its body, a count
- * when later sends collapsed into it, its time, and Dismiss. Opening a row
- * reads it everywhere and goes to its place: the cancelable, composed
- * event bx-inbox-open {row, target} lets a shell land there itself
- * (inbox-model.js targetOf); untaken, the row's link is followed. Filters:
- * All, Unread, Needs you, Important, a source. Mark read and Dismiss act on
- * what is shown (everything, or the filter's rows), a source or a place;
- * dismissing many can be undone for a while. History (30 days): dismissed,
- * resolved and expired rows, each with Restore. Opening the panel reads
- * nothing: the count stays until rows are opened or marked read.
+ * The list has three parts (D438): what waits for the person (Needs you, the
+ * needs-you mark), what they must know (Take note), and what is quiet:
+ * finished, or muted. In the last two the rows are by source — a tile, xbind
+ * (agent sessions, scheduled jobs), the workspace agent — and by place (a
+ * conversation, a session, a job), important first, then newest. A row is its
+ * level's glyph (filled until it was opened), the picture its tile sent, its
+ * title, one line of its body, a count when later sends collapsed into it,
+ * its time, and Dismiss. Opening a row goes to its place, and ends it if it
+ * is quiet: another stays until it is done or dismissed. The cancelable,
+ * composed event bx-inbox-open {row, target} lets a shell land there itself
+ * (inbox-model.js targetOf); untaken, the row's link is followed. Filters: a
+ * part, a source. Dismiss acts on a row, a place, a source, everything quiet,
+ * or everything shown, for the web (the phone keeps its own); dismissing many
+ * can be undone for a while. History (30 days): how each ended (inbox-model.js
+ * endedOf), each with Restore. Opening the panel ends nothing.
  *
  * A tile's buttons (D423) stand under their row (inbox-acts.js); in History
  * a row says the one that settled it.
@@ -54,22 +55,22 @@
 import { LitElement, html, nothing, unsafeCSS, repeat } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { inboxStore } from '/vendor/inbox-client.js';
-import { groupRows, filterRows, sourcesOf, targetOf, actOf, ago, when, sourceTitle, FILTERS, reachOf, tileReach, reachWords, goneOf } from '/vendor/inbox-model.js';
+import { partsOf, kindOf, filterRows, sourcesOf, targetOf, actOf, ago, when, sourceTitle, aboutTitle, whoOf, endedOf, FILTERS, reachOf, tileReach, reachWords, goneOf } from '/vendor/inbox-model.js';
 import { inboxCssText } from '/vendor/inbox-css.js';
 import '/vendor/inbox-acts.js'; // <bx-inbox-acts>: a tile's buttons on its notification (D423)
 import '/vendor/inbox-popups.js'; // <bx-inbox-popups>, which a shell puts beside the panel
 import { feedTileIcons } from '/vendor/bx-tile-icon.js'; // a source tile's icon on its heading (D369)
+import { tileMark, pictureMark, marksCssText } from '/vendor/inbox-marks.js'; // whose it is (D438)
 import { trailMarks } from '/vendor/push-model.js'; // where a row's push went (D391, D393)
 
 const FOLD = 6;           // rows a place shows before "N more"
 const UNDO_MS = 10_000;   // how long Undo stays after dismissing many
 const FILTER_KEY = 'xbin-inbox-filter';
-const FILTER_WORDS = { all: 'All', unread: 'Unread', needs: 'Needs you', important: 'Important' };
-const STATE_WORDS = { dismissed: 'Dismissed', resolved: 'Resolved', expired: 'Expired' };
-const LEVEL_WORDS = { important: 'Important', normal: '', quiet: 'Quiet' };
-
+const WORDS = { all: 'All', needs: 'Needs you', know: 'Take note', quiet: 'Quiet' };
+const ENDED = { done: 'check', here: 'xmark', phone: 'device', expired: 'clock' };
 const remembered = () => { try { const f = localStorage.getItem(FILTER_KEY); return FILTERS.includes(f) ? f : 'all'; } catch { return 'all'; } };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const sends = (rows) => ({ ids: rows.map((r) => r.id).slice(0, 500), seen: Object.fromEntries(rows.map((r) => [r.id, r.count])) }); // these rows as they were seen: one sent again meanwhile stays
 const now = () => Date.now() / 1000;
 
 export class BxInbox extends LitElement {
@@ -88,7 +89,7 @@ export class BxInbox extends LitElement {
     _rev: { state: true },
   };
 
-  static styles = [unsafeCSS(inboxCssText)];
+  static styles = [unsafeCSS(inboxCssText), unsafeCSS(marksCssText)];
 
   constructor() {
     super();
@@ -223,7 +224,7 @@ export class BxInbox extends LitElement {
     const t = targetOf(r);
     this.store.open(r);
     this._cur = r.id;
-    if (e && (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1)) return; // a new tab or window: the browser's, the row read here
+    if (e && (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1)) return; // a new tab or window: the browser's, the row opened here
     this._note = null;
     const ask = new CustomEvent('bx-inbox-open', { cancelable: true, bubbles: true, composed: true, detail: { row: r, target: t } });
     this.dispatchEvent(ask);
@@ -231,12 +232,12 @@ export class BxInbox extends LitElement {
     // no host landed it (the page): a tile switched off or gone is said here, never followed (D351)
     const reach = reachOf(r, this._ts);
     if (reach?.opens) { e?.preventDefault(); this._note = { id: r.id, text: reachWords(reach).line }; return; }
-    if (!t.href) e?.preventDefault(); // nothing to go to: it is read, and that is all
+    if (!t.href) e?.preventDefault(); // nothing to go to
   }
 
-  async _change(op, sel, what) {
-    const res = await this.store.change(op, sel);
-    if (res.ok && op === 'dismiss' && res.ids.length > 1) this._undo = { ids: res.ids, text: `Dismissed ${plural(res.ids.length, 'notification', 'notifications')}${what ? ` ${what}` : ''}.`, until: Date.now() + UNDO_MS };
+  async _dismiss(rows, what = '') {
+    const res = await this.store.change('dismiss', sends(rows));
+    if (res.ok && res.ids.length > 1) this._undo = { ids: res.ids, text: `Dismissed ${plural(res.ids.length, 'notification', 'notifications')}${what ? ` ${what}` : ''}.`, until: Date.now() + UNDO_MS };
     clearTimeout(this._undoT);
     if (this._undo) this._undoT = setTimeout(() => { this._undo = null; }, UNDO_MS);
     return res;
@@ -249,7 +250,7 @@ export class BxInbox extends LitElement {
       this._cur = next ? next.dataset.id : '';
       this._focusNext = true;
     }
-    return this._change(this._view === 'history' ? 'restore' : 'dismiss', { ids: [r.id] });
+    return this._view === 'history' ? this.store.change('restore', { ids: [r.id] }) : this._dismiss([r]);
   }
 
   _undoIt() {
@@ -304,7 +305,7 @@ export class BxInbox extends LitElement {
   // ---- drawing ----
 
   _glyph(r) {
-    const words = [r.state === 'unread' ? 'Unread' : 'Read', LEVEL_WORDS[r.level], r.needs ? 'waits for you' : ''].filter(Boolean).join(', ');
+    const words = [r.opened || r.state === 'read' ? 'Opened' : 'New', r.level === 'important' ? 'important' : '', r.needs ? 'needs you' : ''].filter(Boolean).join(', ');
     return html`<span class="g" role="img" aria-label=${words} title=${words}>${r.level === 'important' ? html`<bx-icon name="bolt"></bx-icon>` : html`<span class="dot"></span>`}</span>`;
   }
 
@@ -323,48 +324,64 @@ export class BxInbox extends LitElement {
   // head: the tile whose mark the row's section heading wears (its rows don't repeat it)
   _row(r, cur, place, head = '') {
     const t = targetOf(r), hist = this._view === 'history', reach = reachOf(r, this._ts), marks = trailMarks(r.push);
-    const cls = `row ${r.state === 'unread' ? 'unread' : ''} ${r.level} ${r.needs && !hist ? 'bx-needs-you' : ''} ${hist ? 'hist' : ''}`;
+    const who = whoOf(r), end = hist && endedOf(r);
+    const cls = `row ${r.state === 'unread' && !r.opened ? 'unread' : ''} ${r.level} ${r.needs && !hist ? 'bx-needs-you' : ''} ${hist ? 'hist' : ''}`;
     const words = reach ? `${reachWords(reach).line} ` : '';
     const said = marks.map((m) => m.words || m.text).join(' ');
-    return html`<li class=${cls} data-row=${r.id}>
+    return html`<li class=${cls} data-row=${r.id} data-group=${r.group ? r.group.key : ''}>
       <a class="open" data-id=${r.id} href=${t.href || '#'} tabindex=${r.id === cur ? '0' : '-1'} aria-label=${`${r.title}${r.body ? `: ${r.body}` : ''}${reach ? `. ${reachWords(reach).line}` : ''}${said ? `. ${said}` : ''}`}
         title=${`${words}${r.title}${r.body ? `\n${r.body}` : ''}${said ? `\n${said}` : ''}`} @click=${(e) => this._activate(e, r)} @focus=${() => { this._cur = r.id; }}
         @auxclick=${(e) => { if (e.button === 1) this.store.open(r); }}>
-        ${hist ? html`<span class="st">${STATE_WORDS[r.state] || r.state}</span>` : this._glyph(r)}
-        <span class="t">${r.title || r.kind || 'Notification'}</span>
+        ${hist ? html`<span class="st" data-ended=${end.how} title=${end.about || nothing}><bx-icon name=${ENDED[end.how]}></bx-icon>${end.word}</span>` : this._glyph(r)}
+        <span class="t">${pictureMark(r)}${who ? html`<span class="by">${who}</span>` : nothing}${r.title || r.kind || 'Notification'}</span>
         <span class="b">${reach && reach.tile !== head ? this._mark(reach) : nothing}${this._trail(marks)}${hist && actOf(r).did ? html`<span class="did" data-did title="The button that settled it">${actOf(r).did}</span>` : nothing}${place ? html`<span class="pl">${place}</span> ` : nothing}${r.body}</span>
         ${r.count > 1 ? html`<span class="n" title=${`sent ${r.count} times: the latest is shown`}>${r.count}</span>` : html`<span></span>`}
         <time datetime=${new Date((hist ? r.at || r.updated : r.updated) * 1000).toISOString()} title=${when(hist ? r.at || r.updated : r.updated)}>${ago(hist ? r.at || r.updated : r.updated, now())}</time>
       </a>
       ${hist ? html`<button class="restore" data-restore=${r.id} tabindex="-1" @click=${() => this._dismissRow(r, false)}>Restore</button>`
-        : html`<button class="x" data-dismiss=${r.id} tabindex="-1" title="Dismiss: it goes to History" aria-label=${`Dismiss ${r.title}`}
+        : html`<button class="x" data-dismiss=${r.id} tabindex="-1" title="Dismiss" aria-label=${`Dismiss ${r.title}`}
           @click=${() => this._dismissRow(r, false)}><bx-icon name="xmark"></bx-icon></button>`}
       ${hist || !r.actions.length ? nothing : html`<bx-inbox-acts .row=${r} .quietTab=${r.id !== cur} .onOpen=${(e, x) => this._activate(e, x)}></bx-inbox-acts>`}
     </li>`;
   }
 
-  _rows(rows, key, cur, placeOf, head = '') {
+  // rows: [{row, place}]: place, a separate element before the body, says where a row is from (a tile's icon with its name)
+  _rows(rows, key, cur, head = '') {
     const wide = this._wide.has(key) || rows.length <= FOLD + 1;
     const shown = wide ? rows : rows.slice(0, FOLD);
-    return html`<ul class="rows">${repeat(shown, (r) => r.id, (r) => this._row(r, cur, placeOf ? placeOf(r) : '', head))}</ul>
+    return html`<ul class="rows">${repeat(shown, (x) => x.row.id, (x) => this._row(x.row, cur, x.place, head))}</ul>
       ${wide ? nothing : html`<div class="more"><button class="quiet" data-more=${key} @click=${() => { this._wide = new Set([...this._wide, key]); }}>${plural(rows.length - FOLD, 'more', 'more')}</button></div>`}`;
   }
 
+  // what a row is about, where its list says no source: the tile's icon and name, the workspace agent's
+  _about(r) { return html`${tileMark(r)}${aboutTitle(r, (t) => this._title(t))}`; }
+
   _sourceHead(s) {
     const cap = this.store.capOf(s.source), muted = cap === 'quiet' || cap === 'off';
-    const sel = { source: s.source };
     const path = s.tile && s.title !== s.tile ? s.tile : '';
     return html`<div class="sh" data-source=${s.source}>
-      ${s.tile ? html`<bx-tile-icon tile=${s.tile} size="16"></bx-tile-icon>` : nothing}<span class="name">${s.title}</span>${path ? html`<span class="path">${path}</span>` : nothing}${this._mark(tileReach(s.tile, this._ts))}
-      <span class=${`cnt ${s.unread ? 'on' : ''}`} title=${s.unread ? `${s.unread} unread` : plural(s.rows.length, 'notification', 'notifications')}>${s.unread || s.rows.length}</span>
-      ${muted ? html`<span class="cnt" title="Muted: its notifications are kept here, quiet, and never pushed to your phone">muted</span>` : nothing}
+      ${s.source === 'xbin' ? nothing : tileMark(s)}<span class="name">${s.title}</span>${path ? html`<span class="path">${path}</span>` : nothing}${this._mark(tileReach(s.tile, this._ts))}
+      ${muted ? html`<span class="cnt" title="Quiet, and never pushed to your phone">muted</span>` : nothing}
       <span class="acts">
-        ${s.unread ? html`<button class="quiet" data-read-source=${s.source} title=${`Mark everything from ${s.title} read`} @click=${() => this.store.change('read', sel)}><bx-icon name="check"></bx-icon>Read</button>` : nothing}
-        <button class="quiet icon" data-mute=${s.source} title=${muted ? `Unmute ${s.title}: its notifications count and reach your phone again` : `Mute ${s.title}: keep its notifications here, quiet — no count, no popup, nothing pushed to your phone`}
+        <button class="quiet icon" data-mute=${s.source} title=${muted ? 'Unmute' : 'Mute: quiet from now on, and never pushed to your phone'}
           aria-label=${muted ? `Unmute ${s.title}` : `Mute ${s.title}`} @click=${() => this._mute(s.source, !muted)}><bx-icon name=${muted ? 'bell' : 'bell-slash'}></bx-icon></button>
-        <button class="quiet icon" data-dismiss-source=${s.source} title=${`Dismiss everything from ${s.title}`} aria-label=${`Dismiss everything from ${s.title}`}
-          @click=${() => this._change('dismiss', sel, `from ${s.title}`)}><bx-icon name="xmark"></bx-icon></button>
+        <button class="quiet icon" data-dismiss-source=${s.source} title=${`Dismiss these from ${s.title}`} aria-label=${`Dismiss these from ${s.title}`}
+          @click=${() => this._dismiss(s.rows, `from ${s.title}`)}><bx-icon name="xmark"></bx-icon></button>
       </span></div>`;
+  }
+
+  // a part of the list: its heading, then its rows — what waits as one list, the others by source and place
+  _part(p, cur) {
+    return html`<section class=${`part ${p.kind}`} data-part=${p.kind} data-section=${p.kind}>
+      <div class=${`ph ${p.kind === 'needs' ? 'bx-needs-you' : ''}`}><span class="name">${WORDS[p.kind]}</span><span class=${`cnt ${p.kind === 'quiet' ? '' : 'on'}`}>${p.rows.length}</span>
+        ${p.kind === 'quiet' ? html`<button class="quiet" data-dismiss-quiet @click=${() => this._dismiss(p.rows)}>Dismiss</button>` : nothing}</div>
+      ${p.sources ? repeat(p.sources, (s) => s.source, (s) => html`<section class="sec" data-section=${s.source}>${this._sourceHead(s)}
+        ${s.blocks.map((b) => html`${b.key ? html`<div class="gh" data-group=${b.key}>${b.tile ? tileMark(b) : nothing}<span class="name">${b.title}</span>
+            <button class="quiet" data-dismiss-group=${b.key} title=${`Dismiss these in ${b.title}`} aria-label=${`Dismiss these in ${b.title}`}
+              @click=${() => this._dismiss(b.rows.map((x) => x.row), `in ${b.title}`)}><bx-icon name="xmark"></bx-icon></button></div>` : nothing}
+          ${this._rows(b.rows, `${p.kind}\n${s.source}\n${b.key}`, cur, tileReach(s.tile, this._ts) ? s.tile : '')}`)}</section>`)
+        : this._rows(p.rows.map((row) => ({ row, place: this._about(row) })), p.kind, cur)}
+    </section>`;
   }
 
   _list(rows, cur) {
@@ -375,37 +392,28 @@ export class BxInbox extends LitElement {
     if (st.state === 'off' || st.state === 'error') return html`<div class="empty" role="status"><p>${st.state === 'off' ? st.why : `The inbox didn't load: ${st.why}`}</p></div>`;
     if (this._view === 'history') {
       const past = st.inbox.past();
-      if (!past.length) return html`<div class="empty" role="status">${st.historyBusy ? html`<p>Loading…</p>` : html`<p>Nothing in History.</p><p>What you dismiss, what its source settles and what expires stays here for 30 days.</p>`}</div>`;
-      return html`${this._rows(past, 'history', cur, (r) => sourceTitle(r.source, (t) => this._title(t)))}
+      if (!past.length) return html`<div class="empty" role="status">${st.historyBusy ? html`<p>Loading…</p>` : html`<p>Nothing in History.</p>`}</div>`;
+      return html`${this._rows(past.map((row) => ({ row, place: this._about(row) })), 'history', cur)}
         ${st.inbox.historyCursor ? html`<div class="more"><button class="quiet" data-history-more ?disabled=${st.historyBusy} @click=${() => st.loadHistory(true)}>Load older</button></div>` : nothing}`;
     }
     if (!rows.length) {
       const any = st.inbox.rows.size > 0;
-      return html`<div class="empty" role="status" data-empty>${any ? html`<p>Nothing ${this._filter === 'all' ? 'here' : FILTER_WORDS[this._filter].toLowerCase()} ${this._source ? `from ${sourceTitle(this._source, (t) => this._title(t))}` : ''}.</p>
+      return html`<div class="empty" role="status" data-empty>${any ? html`<p>Nothing here${this._source ? ` from ${sourceTitle(this._source, (t) => this._title(t))}` : ''}.</p>
           <button class="quiet" @click=${() => { this._setFilter('all'); this._source = ''; }}>Show all</button>`
-        : html`<p>No notifications.</p><p>What tiles, their agents and xbind send you lands here, and stays until you dismiss it.</p>`}</div>`;
+        : html`<p>No notifications.</p>`}</div>`;
     }
-    const g = groupRows(rows, { titleOf: (t) => this._title(t) });
-    return html`
-      ${g.needs.length ? html`<section class="sec needs" data-section="needs">
-        <div class="sh needs bx-needs-you"><span class="name">Needs you</span><span class="cnt on">${g.needs.length}</span></div>
-        ${this._rows(g.needs, 'needs', cur, (r) => sourceTitle(r.source, (t) => this._title(t)))}</section>` : nothing}
-      ${repeat(g.sources, (s) => s.source, (s) => html`<section class="sec" data-section=${s.source}>${this._sourceHead(s)}
-        ${s.groups.map((grp) => html`${grp.key && grp.title !== s.title ? html`<div class="gh" data-group=${grp.key}><span class="name">${grp.title}</span>${grp.unread ? html`<span class="cnt">${grp.unread}</span>` : nothing}
-            <button class="quiet" data-dismiss-group=${grp.key} title=${`Dismiss everything in ${grp.title}`} aria-label=${`Dismiss everything in ${grp.title}`}
-              @click=${() => this._change('dismiss', { source: s.source, group: grp.key }, `in ${grp.title}`)}><bx-icon name="xmark"></bx-icon></button></div>` : nothing}
-          ${this._rows(grp.rows, `${s.source}\n${grp.key}`, cur, null, tileReach(s.tile, this._ts) ? s.tile : '')}`)}</section>`)}`;
+    return repeat(partsOf(rows, { titleOf: (t) => this._title(t) }), (p) => p.kind, (p) => this._part(p, cur));
   }
 
   _bar(live, acts) {
     const srcs = sourcesOf(live, (t) => this._title(t));
-    const n = { all: live.length, unread: live.filter((r) => r.state === 'unread').length, needs: live.filter((r) => r.needs).length, important: live.filter((r) => r.level === 'important').length };
+    const n = (f) => (f === 'all' ? live.length : live.filter((r) => kindOf(r) === f).length);
     return html`<div class="bar">
       <span class="seg" role="group" aria-label="Show">${FILTERS.map((f) => html`<button data-filter=${f} aria-pressed=${this._filter === f ? 'true' : 'false'}
-        @click=${() => this._setFilter(f)}>${FILTER_WORDS[f]}<span class="k">${n[f]}</span></button>`)}</span>
+        @click=${() => this._setFilter(f)}>${WORDS[f]}<span class="k">${n(f)}</span></button>`)}</span>
       <select aria-label="Source" data-source-filter @change=${(e) => { this._source = e.target.value; }}>
         <option value="" ?selected=${!this._source}>All sources</option>
-        ${srcs.map((s) => html`<option value=${s.source} ?selected=${this._source === s.source}>${s.title}${s.unread ? ` (${s.unread})` : ''}</option>`)}
+        ${srcs.map((s) => html`<option value=${s.source} ?selected=${this._source === s.source}>${s.title} (${s.n})</option>`)}
       </select>
       ${acts}
     </div>`;
@@ -414,28 +422,22 @@ export class BxInbox extends LitElement {
   render() {
     if (!this.open && !this.page) return nothing;
     void this._rev;
-    const st = this.store, live = st.inbox.live(), c = st.inbox.counts;
+    const st = this.store, live = st.inbox.live();
     if (this._source && !live.some((r) => r.source === this._source)) this._source = '';
     const rows = this._view === 'history' ? [] : filterRows(live, { filter: this._filter, source: this._source });
     const filtered = this._filter !== 'all' || !!this._source;
-    const shownIds = rows.map((r) => r.id);
     const cur = this._cur && (rows.some((r) => r.id === this._cur) || st.inbox.history.has(this._cur)) ? this._cur : (this._view === 'history' ? st.inbox.past()[0]?.id : rows[0]?.id) || '';
-    const unreadShown = rows.some((r) => r.state === 'unread');
     const hist = this._view === 'history';
-    // Read all and Dismiss all act on what is shown: in the header on a desktop, beside the filters on a phone
+    // Dismiss all acts on what is shown: in the header on a desktop, beside the filters on a phone
     const acts = hist || st.state !== 'ready' || !live.length ? nothing : html`<span class="acts">
-        <button class="quiet" data-read-all ?disabled=${!unreadShown} title=${filtered ? 'Mark the notifications shown read' : 'Mark every notification read'}
-          aria-label=${filtered ? 'Mark the notifications shown read' : 'Mark every notification read'}
-          @click=${() => this.store.change('read', filtered ? { ids: shownIds.slice(0, 500) } : { all: true })}><bx-icon name="check"></bx-icon><span class="lbl">${filtered ? 'Read shown' : 'Read all'}</span></button>
-        <button class="quiet" data-dismiss-all ?disabled=${!rows.length} title=${filtered ? 'Dismiss the notifications shown: they go to History' : 'Dismiss every notification: they go to History'}
-          aria-label=${filtered ? 'Dismiss the notifications shown' : 'Dismiss every notification'}
-          @click=${() => this._change('dismiss', filtered ? { ids: shownIds.slice(0, 500) } : { all: true })}><bx-icon name="xmark"></bx-icon><span class="lbl">${filtered ? 'Dismiss shown' : 'Dismiss all'}</span></button></span>`;
+        <button class="quiet" data-dismiss-all ?disabled=${!rows.length} aria-label=${filtered ? 'Dismiss those shown' : 'Dismiss all'} title=${filtered ? 'Dismiss those shown' : 'Dismiss all'}
+          @click=${() => this._dismiss(rows)}><bx-icon name="xmark"></bx-icon><span class="lbl">${filtered ? 'Dismiss shown' : 'Dismiss all'}</span></button></span>`;
     return html`<div class="win" role=${this.page ? 'main' : 'dialog'} aria-label="Notifications" tabindex="-1" @keydown=${(e) => this._key(e)}>
       <header>
         ${hist ? html`<button class="quiet" data-back @click=${() => this._history(false)}><bx-icon name="arrow-left"></bx-icon>Inbox</button><h1>History</h1>`
-          : html`<h1>Notifications</h1><span class="sum" data-sum>${c.unread ? `${c.unread} unread` : 'Nothing unread'}</span>`}
+          : html`<h1>Notifications</h1>`}
         <span class="grow"></span>${this.full ? nothing : acts}
-        ${hist ? nothing : html`<button class="quiet" data-history @click=${() => this._history(true)} title="Dismissed, resolved and expired notifications, 30 days" aria-label="History"><bx-icon name="clock"></bx-icon><span class="lbl">History</span></button>`}
+        ${hist ? nothing : html`<button class="quiet" data-history @click=${() => this._history(true)} title="The last 30 days" aria-label="History"><bx-icon name="clock"></bx-icon><span class="lbl">History</span></button>`}
         <button class="quiet icon" data-settings title="Notification settings" aria-label="Notification settings" @click=${() => this._settings()}><bx-icon name="settings"></bx-icon></button>
         ${this.page ? html`<a class="home" href="/" title="Back to the workspace" aria-label="Workspace"><bx-icon name="arrow-left"></bx-icon><span class="lbl">Workspace</span></a>`
           : html`<button class="quiet icon x" data-close title="Close (Esc)" aria-label="Close notifications" @click=${() => this.close()}><bx-icon name="xmark"></bx-icon></button>`}
@@ -452,7 +454,7 @@ export class BxInbox extends LitElement {
   // the harness's handle (hack/ui-harness/passes/inbox.js): what the panel shows, and acting as a person would
   testApi() {
     const s = this, st = this.store;
-    const rowOf = (r) => ({ id: r.id, title: r.title, body: r.body, state: r.state, level: r.level, needs: r.needs, source: r.source, group: r.group ? r.group.key : '', count: r.count, link: r.link });
+    const rowOf = (r) => ({ id: r.id, title: r.title, body: r.body, state: r.state, opened: r.opened, level: r.level, needs: r.needs, kind: kindOf(r), source: r.source, group: r.group ? r.group.key : '', count: r.count, link: r.link });
     return {
       get view() { return s._view; },
       get filter() { return s._filter; },
@@ -466,9 +468,10 @@ export class BxInbox extends LitElement {
       history: () => st.inbox.past().map(rowOf),
       // what the list draws, in order: [{section, row}]
       // (mark: the row's tile is switched off or gone — "switched off", "deleted", "no longer here" — drawn on the row or its source's heading)
-      drawn: () => [...s.renderRoot.querySelectorAll('.row .open')].map((a) => ({ id: a.dataset.id, section: a.closest('section')?.dataset.section ?? '', group: a.closest('.rows')?.previousElementSibling?.dataset?.group ?? '',
+      drawn: () => [...s.renderRoot.querySelectorAll('.row .open')].map((a) => ({ id: a.dataset.id, section: a.closest('[data-section]')?.dataset.section ?? '', group: a.closest('.row').dataset.group, place: a.querySelector('.pl')?.textContent.trim() ?? a.closest('.rows').previousElementSibling?.querySelector?.('.name')?.textContent ?? '',
         mark: reachWords(reachOf(s._byId(a.dataset.id), s._ts)).mark,
         markShown: (a.querySelector('[data-gone]') || a.closest('section')?.querySelector('.sh [data-gone]'))?.textContent ?? '',
+        ended: a.querySelector('[data-ended]')?.textContent ?? '', part: a.closest('[data-part]')?.dataset.part ?? '',
         // its buttons, as drawn (D423): their ids, the busy one, what the last press failed for
         acts: ((el) => (el ? { ids: [...el.renderRoot.querySelectorAll('[data-act]')].map((b) => b.dataset.act), busy: el.renderRoot.querySelector('.bx-working')?.dataset.act ?? '',
           why: el.renderRoot.querySelector('[data-act-why]')?.textContent ?? '' } : null))(a.closest('.row').querySelector('bx-inbox-acts')),

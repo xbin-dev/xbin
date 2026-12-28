@@ -92,7 +92,8 @@ func TestSettleAsksEverywhere(t *testing.T) {
 	k1, _ := d.taskByN(fx.p.ID, 1)
 	k3, _ := d.taskByN(fx.p.ID, 3)
 	for _, n := range log.all() {
-		if !strings.HasPrefix(n.Title, "Web — task ") || strings.Contains(n.Title, "REST") || strings.Contains(n.Title, "staging") {
+		what := map[string]string{needHanded: "Handed to you", needBlocked: "Blocked on you"}[n.Kind]
+		if !strings.HasPrefix(n.Title, what+" — Web — task ") || strings.Contains(n.Title, "REST") || strings.Contains(n.Title, "staging") {
 			t.Errorf("a push's title is the project's and the task's, never the coordinator's words: %q", n.Title)
 		}
 		switch n.Link {

@@ -29,6 +29,7 @@ import { PREVIEW } from '../model/shown.js';
 import { flowKit } from '../model/flows.js';
 import { flowTpl } from './flow.js';
 import { sizeChip, shotsTpl } from './media.js';
+import { toldTpl } from './told.js';
 import { whyItem } from './why.js';
 import { picked, MENU, quote, editAgain } from './said.js';
 import { rev } from './caps.js';
@@ -304,13 +305,14 @@ export function askTpl(r, o = {}) {
 const MIME = { xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', pdf: 'application/pdf', html: 'text/html', htm: 'text/html', md: 'text/markdown' };
 const extOf = (p) => String(p || '').split('.').pop().toLowerCase();
-/** madeTpl(r, o): what the work made: pages and documents as files (a tap opens them here, a long press shares), a live page as a card. */
+/** madeTpl(r, o): what the work made: pages and documents as files (a tap opens them here, a long press shares), a live page as a card, what it told its person as a banner. */
 export function madeTpl(r, o = {}) {
   const pages = r.items.filter((x) => x.b.kind === 'render'), live = r.items.filter((x) => x.b.kind === 'live');
   const run = (b) => b.run || ctx.app.sel, fileOf = (d) => d.doc || d.path;
   return html`${pages.length ? html`<files style="list" files=${pages.map(({ id, b }) => { const d = b.detail; return { id, name: base(fileOf(d)), mime: MIME[extOf(fileOf(d))] || '', src: raw(run(b), fileOf(d)), ...(!d.doc && d.bytes ? { size: d.bytes } : {}) }; })}
       @open=${(e) => { const x = pages.find((y) => y.id === e.id); if (x && o.openRender) { const d = x.b.detail; o.openRender(run(x.b), d.path, d.version, false, d.links); } }}/>` : nothing}
-    ${repeat(live, (x) => x.id, ({ b }) => html`<toolcard title=${`Live page on ${b.detail.name || b.detail.sandbox}:${b.detail.port}`} icon="globe" family="live" state="ok" @open=${() => o.openLive && o.openLive(run(b), b.detail, false)}/>`)}`;
+    ${repeat(live, (x) => x.id, ({ b }) => html`<toolcard title=${`Live page on ${b.detail.name || b.detail.sandbox}:${b.detail.port}`} icon="globe" family="live" state="ok" @open=${() => o.openLive && o.openLive(run(b), b.detail, false)}/>`)}
+    ${repeat(r.items.filter((x) => x.k === 'told'), (x) => x.id, (x) => toldTpl(x.b))}`;
 }
 
 // a compaction: its line opens to why; under it what the context came to and, on the newest, Undo (native/compacted.js)
@@ -361,7 +363,8 @@ function stampOf(r, o) {
     case 'user': return (r.b.files || []).length ? null : by;
     case 'steps': return (r.state === 'done' || r.state === 'error' || r.state === 'stopped') && !r.kids && !opened(r) && !(o.own && r.items.some((x) => x.k === 'notice')) ? by : null; // (a host's own line says more than its row)
     case 'ask': return `${by}|${isOpen(r.id, false)}`;
-    case 'made': case 'day': case 'new': return by;
+    case 'made': return r.items.some((x) => x.k === 'told') ? null : by; // (whether it is done moves)
+    case 'day': case 'new': return by;
   }
   return null;
 }

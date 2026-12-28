@@ -86,7 +86,7 @@ type approver struct {
 	now     func() time.Time
 	changed func()                            // what the views show changed (xbin.TileChanged)
 	notify  func(xbin.UserNotification) error // xbin.NotifyUserWith
-	resolve func(ref string)                  // xbin.ResolveNotification, for everyone
+	resolve func(user, ref string)            // xbin.ResolveNotification: it is done (user "": for everyone)
 	answers func(user string) bool            // whether user may answer now (xbin.AccessOf)
 }
 
@@ -94,7 +94,7 @@ func newApprover(kv store) *approver {
 	a := &approver{
 		approved: map[string]bool{}, denied: map[string]bool{},
 		seen: map[string]*stat{}, rdns: map[string]string{}, rdnsWIP: map[string]bool{}, names: map[string]string{},
-		kv: kv, now: time.Now, changed: func() {}, notify: func(xbin.UserNotification) error { return nil }, resolve: func(string) {},
+		kv: kv, now: time.Now, changed: func() {}, notify: func(xbin.UserNotification) error { return nil }, resolve: func(string, string) {},
 		answers: func(string) bool { return true },
 	}
 	a.load()
@@ -347,10 +347,10 @@ func main() {
 		acc, err := xbin.AccessOf(ctx, user)
 		return err == nil && acc.CanWrite()
 	}
-	a.resolve = func(ref string) {
+	a.resolve = func(user, ref string) {
 		ctx, stop := bye()
 		defer stop()
-		_ = xbin.ResolveNotification(ctx, "", ref, xbin.NotificationResolved)
+		_ = xbin.ResolveNotification(ctx, user, ref, xbin.NotificationResolved)
 	}
 
 	// Bring up the dataplane: find our links, enable forwarding, install the

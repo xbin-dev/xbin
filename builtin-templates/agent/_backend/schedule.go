@@ -530,6 +530,9 @@ func handleUpdateSchedule(w http.ResponseWriter, r *http.Request) {
 	} else {
 		agent.unregisterScheduleCron(id)
 	}
+	if switchedOff(keep.Enabled, cur.Enabled, lv) {
+		agent.db.scheduleOver(id, c.user) // its failures are dealt with (notify_ends.go)
+	}
 	xbin.WriteJSON(w, 200, cur)
 }
 
@@ -546,12 +549,13 @@ func handleDeleteSchedule(w http.ResponseWriter, r *http.Request) {
 		xbin.WriteError(w, 500, err.Error())
 		return
 	}
+	agent.db.scheduleOver(id, callerOf(r).user) // (notify_ends.go)
 	xbin.WriteJSON(w, 200, map[string]string{"ok": "true"})
 }
 
 // handleFireSchedule is the cron target; handleTriggerSchedule is a manual run.
 func handleFireSchedule(w http.ResponseWriter, r *http.Request) {
-	s, _, lv, ok := scheduleFor(w, r)
+	s, c, lv, ok := scheduleFor(w, r)
 	if !ok {
 		return
 	}
@@ -560,6 +564,9 @@ func handleFireSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.Enabled {
+		if c.kind == whoUser { // a person starts it again: what failed is in hand (notify_ends.go)
+			agent.db.scheduleOver(s.ID, c.user)
+		}
 		agent.fireSchedule(s)
 	}
 	xbin.WriteJSON(w, 200, map[string]string{"ok": "true"})

@@ -460,18 +460,18 @@ the kind out (xbind can't tell the two apart).
 own clients holds the session's event stream open (`GET
 /term/sessions/<id>/events?follow=1`: the app's session view, `bx agent
 follow`). The web's Agent tab reads its session from `/ws/events`, which
-carries all of the person's sessions, so a page showing a session marks its
-rows read itself: `POST /notifications/read {group: "agent/<session>"}`.
-xbind's web chrome does (docs/elements.md §The notification inbox): the
-Agent tab while a transcript is on screen (`{source: "xbin", group:
-"agent/<session>"}`, and `{source: <tile>, group: "agent/<session>"}` for
-what the session sent through the door's `notify_user`), the workspace
-agent's dock while open (`{source:
-"wsagent"}`), a tile's Scheduled tab (`{source: "xbin", tile, group:
-"agent-jobs/<job>"}`) and `/xbin/partitions` (`{source: "xbin", group:
-"xbin/partitions"}`) — by `ids` where the page holds the rows, which also
-reads a scheduled run's row that links the session on screen. For a row that
-isn't quiet that says `opened`, and ends nothing.
+carries all of the person's sessions, so a page showing a session says what
+was seen itself: it reads the **quiet** rows of that place (`POST
+/notifications/read {ids}`), and no other: a row that isn't quiet it leaves
+as it is, and holds its pop-up back meanwhile.
+xbind's web chrome does (docs/elements.md §The notification inbox), for what
+can be seen on the screen: the
+Agent tab while a transcript is there (source `xbin`, group
+`agent/<session>`; what the session sent through the door's `notify_user`,
+source the tile; a scheduled run's row that links the session), the workspace
+agent's dock while open (source `wsagent`), a tile's Scheduled tab (group
+`agent-jobs/<job>`), `/xbin/partitions` (group `xbin/partitions`), and a tile's
+page at a fragment (the rows that link exactly there).
 
 The iOS app does the same for the places its windows show (a session, a
 job, a tile at a fragment: the rows whose `link` names exactly that place,

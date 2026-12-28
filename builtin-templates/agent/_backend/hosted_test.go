@@ -387,15 +387,9 @@ func TestHostEngineDrivesOnlyItsOwn(t *testing.T) {
 
 	// a wider audience: carol joins at global — paused, the input not taken,
 	// the host told on their phone
-	var pushMu sync.Mutex
-	var pushes []xbin.UserNotification
-	ag.needs = newNeedsPusher(func(_ context.Context, n xbin.UserNotification) error {
-		pushMu.Lock()
-		pushes = append(pushes, n)
-		pushMu.Unlock()
-		return nil
-	})
+	l := withWire(ag, 0)
 	t.Cleanup(func() { ag.needs = nil })
+	asked := fmt.Sprintf("hosted hosted:%d", legit)
 	if _, err := tr.q.Exec(`INSERT INTO run_members (run_id, user, role, added_by, via, created) VALUES (?, 'carol', 'viewer', 'bob', 'invite', ?)`, legit, now()); err != nil {
 		t.Fatal(err)
 	}
@@ -418,12 +412,11 @@ func TestHostEngineDrivesOnlyItsOwn(t *testing.T) {
 		t.Fatal("BUG: a paused conversation ran for its wider audience")
 	}
 	waitFor(t, "the pause posted to the global instance", func() bool { return fwd.count(legit, "hosted") > 0 })
-	waitFor(t, "the host told", func() bool { pushMu.Lock(); defer pushMu.Unlock(); return len(pushes) == 1 })
-	pushMu.Lock()
-	if p := pushes[0]; p.User != "alice" || p.Link != fmt.Sprintf("#c=%d", legit) || !strings.Contains(p.Body, "carol") {
+	waitFor(t, "the host told", func() bool { return l.stands("alice") == asked })
+	if p := l.row("alice", fmt.Sprintf("hosted:%d", legit)); p.sends != 1 || p.Link != fmt.Sprintf("#c=%d", legit) || !strings.Contains(p.Body, "carol") ||
+		p.Level != xbin.NotificationImportant || !p.Needs {
 		t.Fatalf("the push to the host: %+v", p)
 	}
-	pushMu.Unlock()
 
 	// only the host confirms, and only what they were shown
 	viewed := alicesFrame("read")
@@ -432,6 +425,10 @@ func TestHostEngineDrivesOnlyItsOwn(t *testing.T) {
 	serveJSON(t, h, as("POST", fmt.Sprintf("/hosting/%d/confirm", legit), `{"seen":"something else"}`, alicesFrame("read")), 409, nil)
 	serveJSON(t, h, as("POST", fmt.Sprintf("/hosting/%d/confirm", legit), fmt.Sprintf(`{"seen":%q}`, row.PendingKey), alicesFrame("read")), 200, nil)
 	waitFor(t, "the answer after the confirmation", func() bool { return answered(tr, legit, "second answer") })
+	ag.needs.notifyWait()
+	if got := l.stands("alice"); got != "" { // it stood until she confirmed (D438)
+		t.Fatalf("confirmed, and still asked: %q", got)
+	}
 
 	// taking the resources back: dropped, nothing more runs
 	var list struct{ Items []hostedRow }
@@ -481,8 +478,31 @@ func TestHostedAudienceMail(t *testing.T) {
 	if row, _ := ag.db.hostedRow(id); row.State != hostActive {
 		t.Fatal("a ring from someone other than the global instance was taken")
 	}
+	l := withWire(ag, 0)
+	t.Cleanup(func() { ag.needs = nil })
+	asked := fmt.Sprintf("hosted hosted:%d", id)
 	ring("global")
 	waitFor(t, "the idle conversation to pause", func() bool { row, _ := ag.db.hostedRow(id); return row.State == hostPaused })
+	// what the host is asked stands until it is moot (dave leaves again), or answered (D438)
+	waitFor(t, "the host asked", func() bool { return l.stands("alice") == asked })
+	if _, err := tr.q.Exec(`DELETE FROM run_members WHERE run_id=? AND user='dave'`, id); err != nil {
+		t.Fatal(err)
+	}
+	ring("global")
+	waitFor(t, "active again, nothing asked", func() bool {
+		row, _ := ag.db.hostedRow(id)
+		return row.State == hostActive && l.stands("alice") == ""
+	})
+	if _, err := tr.q.Exec(`INSERT INTO run_members (run_id, user, role, added_by, via, created) VALUES (?, 'erin', 'viewer', 'bob', 'invite', ?)`, id, now()); err != nil {
+		t.Fatal(err)
+	}
+	ring("global")
+	waitFor(t, "asked about erin", func() bool { return l.stands("alice") == asked })
+	dropHosting(id, "declined")
+	ag.needs.notifyWait()
+	if got := l.stands("alice"); got != "" {
+		t.Fatalf("declined, and still asked: %q", got)
+	}
 }
 
 // TestHostEngineFencing: two host engines of one person over team (a

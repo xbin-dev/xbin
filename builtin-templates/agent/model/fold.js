@@ -259,7 +259,7 @@ export function fold(v, childView = () => null, depth = 0, cache = null) {
           state: acp ? acpState(acp, resultState(content)) : resultState(content), result: content, resultId: res ? res.id : 0, created: m.created,
           // a sandbox call (D115): its command under a summary, and what it came to
           sub: words.sub, outcome: outcome(name, content, acp),
-          ...(acp ? { acp } : {}), ...(images ? { images } : {}), ...(parent ? { parent } : {}), ...sum,
+          ...(acp ? { acp } : {}), ...(images ? { images } : {}), ...(parent ? { parent } : {}), ...(res && res.notice ? { notice: res.notice } : {}), ...sum, // (notice: model/told.js)
         };
       };
       if (isSpawn(name)) {

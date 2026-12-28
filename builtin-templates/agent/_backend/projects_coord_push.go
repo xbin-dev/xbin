@@ -7,8 +7,9 @@
 // green), task-failed (a task's turn or workspace failed), ci-stuck (CI
 // kept failing past the day's fixes), all-done (every task of the project
 // finished) — go to the person whose task it is, through the same pusher
-// (its per-person budget and dedupe), collapsed per project and kind on the
-// device (project:<id>:<kind>).
+// (its per-person budget and dedupe), one for each task and kind (projectRef;
+// all-done: the project's). That every task is done is quiet; what is theirs
+// to review, failed or is stuck stands until it no longer is (notify_ends.go).
 package main
 
 import (
@@ -81,8 +82,8 @@ func groupTitleOf(d *DB, root *Run) string {
 	return title
 }
 
-// Digest pushes' kinds (the notification's kind; CollapseID
-// project:<id>:<kind>).
+// Digest pushes' kinds (the notification's kind; its CollapseID:
+// projectRef).
 const (
 	pushPRReady    = "pr-ready"
 	pushTaskFailed = "task-failed"
@@ -118,15 +119,21 @@ func coordDigest(t *DB, p *Project, ev *ProjectEvent) {
 			n.run, n.root, n.link = k.RunID, k.RunID, fmt.Sprintf("#c=%d", k.RunID)
 		}
 	}
+	head := ""
 	switch {
 	case ev.Kind == pevPRReady && k != nil:
-		n.state, n.body, n.fingerprint = pushPRReady, "Its pull request's checks passed: ready for review.", fmt.Sprintf("%d:%s", k.N, body.SHA)
+		t.endNotes("", `run=? AND kind='`+pushCIStuck+`'`, k.RunID) // its checks pass
+		head, n.state, n.body, n.fingerprint = "Ready for review", pushPRReady, "Its pull request's checks passed: ready for review.", fmt.Sprintf("%d:%s", k.N, body.SHA)
 	case ev.Kind == pevCIStuck && k != nil:
-		n.state, n.body, n.fingerprint = pushCIStuck, orStr(text, "Its CI keeps failing."), fmt.Sprintf("%d:%s", k.N, body.SHA)
+		head, n.state, n.body, n.fingerprint = "CI needs you", pushCIStuck, orStr(text, "Its CI keeps failing."), fmt.Sprintf("%d:%s", k.N, body.SHA)
 	case k != nil && (ev.Kind == pevTaskState && body.Why == turnError && coordHarnessRun(t, k) || ev.Kind == pevWorkspace && ev.Wake && k.WS == wsFailed):
 		// a built-in task's failed turn has its push already (the run's
 		// "failed", needs_push.go); a coding agent's and a workspace's don't
-		n.state, n.body, n.fingerprint = pushTaskFailed, "It failed.", fmt.Sprintf("%d:%d", k.N, ev.ID)
+		of := "turn" // what makes it good: a turn that ends well, or the workspace made (notify_ends.go)
+		if ev.Kind == pevWorkspace {
+			of = "ws"
+		}
+		head, n.state, n.body, n.fingerprint = "Failed", pushTaskFailed, "It failed.", fmt.Sprintf("%s:%d:%d", of, k.N, ev.ID)
 		if text != "" {
 			n.body = "It failed: " + text
 		}
@@ -135,7 +142,7 @@ func coordDigest(t *DB, p *Project, ev *ProjectEvent) {
 		if !done {
 			return
 		}
-		n.state, n.title, n.link, n.run, n.root = pushAllDone, clip(p.Name, 60), fmt.Sprintf("#proj=%d", p.ID), 0, 0
+		head, n.state, n.title, n.link, n.run, n.root = "All done", pushAllDone, clip(p.Name, 60), fmt.Sprintf("#proj=%d", p.ID), 0, 0
 		n.body, n.fingerprint = fmt.Sprintf("All %d of its tasks are finished.", total), fmt.Sprintf("%d:%d", total, last)
 	default:
 		return
@@ -143,8 +150,12 @@ func coordDigest(t *DB, p *Project, ev *ProjectEvent) {
 	if t.projectLevel(coordWho(user), p.ID) < lvParticipant {
 		return
 	}
-	collapse := fmt.Sprintf("project:%d:%s", p.ID, n.state)
-	t.AfterCommit(func() { go sendDigest(n, collapse) })
+	n.title = headed(head, n.title)
+	n.ref = projectRef(p.ID, ev.N, n.state)
+	if n.state == pushAllDone {
+		n.ref = projectRef(p.ID, 0, n.state)
+	}
+	t.AfterCommit(func() { go sendDigest(n) })
 }
 
 // coordHarnessRun: task k's conversation is answered by a coding agent.
@@ -174,14 +185,12 @@ func projectAllDone(t *DB, p *Project) (bool, int, int64) {
 }
 
 // sendDigest sends one digest push through the pusher's budget and dedupe.
-func sendDigest(n needsPush, collapse string) {
+func sendDigest(n needsPush) {
 	ag := projAg()
 	if ag == nil || ag.needs == nil {
 		return
 	}
-	pu := ag.needs
-	if !pu.admit(n) {
-		return
+	if ag.needs.admit(&n) {
+		ag.needs.deliver(ag, n) // its level by its kind (autoLevel), its row in notify_log
 	}
-	pu.deliver(ag, n, collapse) // its level by its kind (autoLevel), its row in notify_log
 }

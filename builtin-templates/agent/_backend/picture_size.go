@@ -259,6 +259,9 @@ func namedPictures(m *Message, view map[string]any, carried []string) []string {
 // a person's message: what is known without reading a file.
 func (e *Engine) messageEvent(m *Message) map[string]any {
 	v := messageView(m)
+	if m.Role == "tool" && m.Name == "notify_user" { // …and how what it told stands (notify_done.go)
+		e.addNotices(m.RunID, []*Message{m}, []map[string]any{v})
+	}
 	if m.Role != "user" || !strings.Contains(m.Content, "[attached: ") {
 		return v
 	}

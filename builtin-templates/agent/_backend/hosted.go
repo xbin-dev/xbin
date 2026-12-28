@@ -290,6 +290,7 @@ func handleHostingConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = tr.setTeamHostState(id, hostActive, "", "")
+	hostAsked(id)
 	locked = false
 	unlock()
 	hostedChangedAtGlobal(id)
@@ -342,6 +343,7 @@ func dropHostingLocked(id int64, reason string) bool {
 		_, _ = tr.q.Exec(`UPDATE team_hosts SET state=?, reason=?, pending='', since=? WHERE run_id=? AND state IN ('pending','active','paused')`,
 			hostDropped, reason, now(), id)
 	}
+	hostAsked(id)
 	haltHosted(id)
 	if reason != "deleted" {
 		hostedChangedAtGlobal(id)
@@ -500,6 +502,7 @@ func resumeHosting(root int64) bool {
 		return false
 	}
 	logf("hosted conversation #%d: its audience is back within what %s confirmed — active again", root, runUser)
+	hostAsked(root)
 	if tr := teamRuns(); tr != nil {
 		_ = tr.setTeamHostState(root, hostActive, "", "")
 	}
@@ -510,27 +513,32 @@ func resumeHosting(root int64) bool {
 	return true
 }
 
-// askHost pushes the host's phone: they are the one who must answer.
+// askHost asks the host — in their notifications, where it stays until they
+// answer (hostAsked ends it) or nothing is left to answer: the conversation
+// stands still until they do.
 func askHost(tr *DB, root int64, joined string) {
 	p := agent.needs
 	if p == nil {
 		return
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		title, group := "A conversation using your private resources is paused", "Hosted conversation"
+		about, group := "a conversation using your private resources", "Hosted conversation"
 		if run, err := tr.getRun(root); err == nil && run.Title != "" {
-			title, group = "“"+clip(run.Title, 80)+"” is paused", run.Title
+			about, group = clip(run.Title, 80), run.Title
 		}
-		// normal and not waiting (D347): nothing here takes it back — the host answers on the conversation itself
-		if err := p.send(ctx, xbin.UserNotification{User: runUser, Title: title, Link: fmt.Sprintf("#c=%d", root), Kind: "hosted",
-			Body: joined + " can now read it. Confirm to let the agent keep using your private resources there, or decline.", CollapseID: fmt.Sprintf("hosted:%d", root),
-			Level: xbin.NotificationNormal, Group: fmt.Sprintf("c=%d", root), GroupTitle: clip(group, 100)}); err != nil {
-			logf("hosted conversation #%d: telling %s: %v", root, runUser, err)
+		p.deliver(agent, needsPush{state: needHosted, user: runUser, title: headed("Confirm who reads it", about), link: fmt.Sprintf("#c=%d", root), ref: hostedRef(root),
+			root: root, body: "Paused: " + joined + " can now read it. Confirm to let the agent keep using your private resources there, or decline.",
+			group: fmt.Sprintf("c=%d", root), groupTitle: group})
+		if row, err := agent.db.hostedRow(root); err == nil && row.State != hostPaused {
+			hostAsked(root) // answered as it went out
 		}
 	}()
 }
+
+func hostedRef(root int64) string { return fmt.Sprintf("hosted:%d", root) }
+
+// hostAsked: what the host was asked is answered, or moot.
+func hostAsked(root int64) { agent.db.endNotes("", `ref=?`, hostedRef(root)) }
 
 // teamHostPaused writes the pause into team, for the members' view: the
 // audience that waits (its key is what the host confirms) and who is new in it.

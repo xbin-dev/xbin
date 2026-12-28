@@ -16,7 +16,7 @@ import { chatCssText } from '/vendor/chat/css.js';
 import { html, nothing } from '/vendor/lit-all.min.js';
 import { rowView, innerView, blockView, noticeView } from '/vendor/chat/views.js';
 import * as kitBlocks from '/vendor/chat/blocks.js'; // (revision 13's crowded and markCrowd: asked for, an older kit has none)
-import { agentView } from '/vendor/chat/cards.js';
+import { agentView, toolView } from '/vendor/chat/cards.js';
 import { blockOf, blocksOf, busy, ownApproval } from './model/fold.js';
 import { cancelTree } from './model/actions.js';
 import { traceReady, onTraceReady, openDebug } from './debug-open.js'; // the context debugger (D355): kit revision 8's Diagnose, Inspect request, Why?
@@ -31,6 +31,8 @@ import { givenWords, givenTitle } from './model/given.js'; // the session files 
 import { loadImage, imageNow } from './page-media.js'; // the pictures a call showed (D398)
 import { didView, COMPACTED_CSS } from './compacted-line.js'; // what a compaction did to the context, and its undo
 import { undoKey } from './model/compacted.js';
+import { toldView, TOLD_CSS } from './told-line.js'; // what notify_user told: is it done?
+import { toldKey } from './model/told.js';
 import { ctx as page } from './web-ext.js';
 
 const SKIN = `
@@ -57,7 +59,7 @@ const SKIN = `
 {
   const style = document.createElement('style');
   style.dataset.of = 'chat-kit';
-  style.textContent = chatCssText + SKIN + COMPACTED_CSS;
+  style.textContent = chatCssText + SKIN + COMPACTED_CSS + TOLD_CSS;
   document.head.append(style);
 }
 
@@ -161,7 +163,7 @@ export function kitCtx(ui) {
     setOpen: (b, slot, open, dflt) => { if (ui.isOpen(slotKey(b, slot), !!dflt) !== !!open) ui.toggle(slotKey(b, slot), !!dflt); },
     // (…or the host's state for the block moved: a file's picture arrived, a subagent could not be read)
     rev: (b) => (b.step === 'compaction' && b.$src ? `${rev}:${undoKey(page.app.session, b.$src.run)}` : b.kind === 'user' && b.files && b.files.length && ui.file ? rev + ':' + b.files.map((f) => { const st = ui.file(b.ref, f); return `${st.linked ? 1 : 0}${st.thumb || ''}`; }).join()
-      : b.kind === 'agent' ? `${rev}:${ui.readError && b.ref ? ui.readError(b.ref) : ''}:${ui.approveNote && b.ref ? ui.approveNote(b.ref) : ''}` : b.workflow ? `${rev}:${page.app.session.flows.rev}` : rev),
+      : b.kind === 'agent' ? `${rev}:${ui.readError && b.ref ? ui.readError(b.ref) : ''}:${ui.approveNote && b.ref ? ui.approveNote(b.ref) : ''}` : b.workflow ? `${rev}:${page.app.session.flows.rev}` : b.$src && b.$src.notice ? `${rev}:${toldKey(page.app.session, b.$src)}` : rev),
     state: (b) => { let bag = bags.get(b.k); if (!bag) { if (bags.size > 40) bags.delete(bags.keys().next().value); bags.set(b.k, (bag = {})); } return bag; },
     copy: (text) => copyText(text), // (a tile's frame has no clipboard of its own: the embedding page writes it)
     repaint: () => page.paint(),
@@ -208,6 +210,7 @@ export function kitCtx(ui) {
       if (!b) return null;
       const x = depth ? ui.ext?.block(b, ui, depth) : null;
       if (x) return x;
+      if (b.notice) return html`${toolView(kb, c, depth, innerView)}${toldView(page.app.session, b)}`;
       if (kb.step === 'compaction') return compactionLine(b);
       if (kb.kind === 'step') return kb.step === 'render' && kb.detail && kb.detail.doc ? docStepTpl(b, ui.act || {}) : noticeView(lineOf(kb), c);
       if (kb.kind === 'agent') {
