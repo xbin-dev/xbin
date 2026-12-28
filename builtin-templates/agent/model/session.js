@@ -752,7 +752,7 @@ export class Session {
     }
   }
 
-  // noticeDone: what the agent told is done (API.md "Telling a person"): it goes from everyone's notifications, and its
+  // noticeDone: what the agent told is done (API-notifications.md "Telling a person"): it goes from everyone's notifications, and its
   // card says so as the answer comes, before its event does.
   async noticeDone(id) {
     const k = String(id), v = this.current(), say = (x) => { this.notices.set(k, x); this.changed(); };

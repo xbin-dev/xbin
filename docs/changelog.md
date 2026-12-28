@@ -55,6 +55,21 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   never said done, its person must clear by hand. `ResolveNotification(…,
   NotificationRead)` ends only a quiet one now
   ([sdk.md](sdk.md#notifying-a-person--their-inbox-and-their-phone)).
+- **What the agent template tells you stays until it is done** (D438). An approval
+  goes when it is given, a question with its answer, a failed schedule with a run
+  that goes through or once you start it again, a stuck CI when its checks pass:
+  in the chat, from the notification, or by someone else. Opening the conversation
+  ends none of them. An automation says itself when what it told you is settled: its
+  `notify_user` takes `done` with the key, and a later run reads what still
+  stands. You can too: **Mark as done** under the call in the chat, or in words.
+  What finished is quiet: a chat's turn you weren't looking at tells you now,
+  without a sound. A schedule that keeps failing is one notification, a task that
+  waits for a sign-in at its repository's host is told, and what waits for you is
+  never dropped by the agent's own limits. An instance gets it with the template's
+  update; its API-notifications.md has each kind and its end. **scm-github** ends what it told
+  by what GitHub says (checks pass, changes approved, you wrote back), also after
+  its restart, and names who wrote a comment; **egress-approver** v11 ends a
+  destination's for everyone it asked.
 - **Notifications show whose they are** (D438). A phone gets the tile's icon with
   each. A tile may send a picture of its own, a sender's face or a camera's
   frame, and say whom it shows: `Picture` or `PicturePath`, and `Person`

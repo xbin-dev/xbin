@@ -395,6 +395,19 @@ func TestNotifyCheckScript(t *testing.T) {
 	if p = script([]turn{user("Price watch. notify check: not met")}, unwatched); len(p.Calls) != 0 || p.Text != "ACME is at 120: nothing to tell." {
 		t.Fatalf("not met: %+v", p)
 	}
+	// one it told stands still, by the agent's closing note: not met, or seen to, it is over (D438)
+	note := `<task-reminder>
+You told admin, and it still stands in front of them: acme-below-100 ("ACME is below 100", 3 h ago). notify_user {"key": …, "done": true} ends one that is settled.
+</task-reminder>`
+	for _, said := range []string{"Price watch. notify check: not met", "Thanks, I saw to it."} {
+		p = script([]turn{{Role: "user", Text: said, Note: note}}, unwatched)
+		if len(p.Calls) != 1 || p.Calls[0].Name != "notify_user" || p.Calls[0].Args["key"] != "acme-below-100" || p.Calls[0].Args["done"] != true {
+			t.Fatalf("%s: %+v", said, p)
+		}
+	}
+	if p = script([]turn{user("I saw to it")}, unwatched); len(p.Calls) != 0 || p.Text != "Nothing stands." {
+		t.Fatalf("nothing stands: %+v", p)
+	}
 }
 
 // The end the agent appends to a call's last message: its live block, then

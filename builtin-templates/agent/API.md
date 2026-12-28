@@ -104,7 +104,7 @@ by the role gate alone; merge the template's update to get them.
 | `GET /asks/recent` | — | what you last started conversations of your own with, newest first, each once, at most five → `{asks: [{text, run, ms}]}`: the short ones (one line, up to 200 characters), to ask again |
 | `PATCH /runs/{id}` | `{title?, pinned?, archived?, unread?, visibility?, teamRole?, model?, effort?}` | pin, archive and `unread` (`true`: its last activity is news again; `false`: read up to now) are yours (any viewer); title and visibility are the owner's. Making an unowned run private claims it. `model` switches the conversation's model from its next turn (anyone who may talk in it; `""` = the agent's default); `effort` its reasoning effort, the same way (a ladder word, `"default"` for the model's own, `""` for its class's or the agent's default; 400 otherwise, and for a coding agent's or the workspace agent's conversation — D249) |
 | `POST /runs/{id}/read` | — | mark it read up to now |
-| `GET /needs` | — | what waits for you: conversations where the agent (or a subagent) asks a question or wants an approval — or a coding agent waits for you to sign in (`login`, D147 §4.3.9) — conversations you may talk to whose coding agent's or project's last turn stopped part-way (`unfinished`, D198, §Not finished), automations you own whose last run failed and you haven't looked at, and project tasks you may act in whose pull request passed CI — open, its checks `success`: it waits for you to review and merge it (`review`, §Projects and tasks) — or that were handed to you or are blocked on you (`handed`, `blocked`, with `by`: `coordinator` or `platform`, whose words `text` is; §Settling a task); a project task's approval is `action` — action required: its turn waits on it, and no one else watches a task (§Coding agents) → `{items:[{run, reason: question\|approval\|action\|login\|unfinished\|failed\|review\|handed\|blocked, subRun, harness?, project?, text?, since?, ws?, by?}]}`; `harness` is the waiting run's compact summary when a coding agent waits (as `/tree` nodes carry it); `text` is what it asks, in words, clipped to 240 characters — the question (a coding agent's form question: its questions, else its message; the built-in agent's `ask_user`: its question), the approval, the sign-in, a task's workspace park — or, for `failed`, what it said; `approve` `{run, park, title, says}`, on an approval that may be given where it is read (`null` on one that may not): `title` is what it is about in plain words, `says` all of what would run, a line each (§Buttons on a notification has the rule), and `POST /runs/{run}/approve {approve, park}` answers it; `since` is when it began waiting (unix ms; a park stored before this field: its run's last change; `failed`: when it failed); `ws`, on a task's workspace park (`reason` `project`), is its workspace's state (`signin`, `failed`, `blocked`) (#56); `pendingState`, where `subRun` is a run below the conversation, is what that run is parked on (`run.pendingState` is the conversation's own) |
+| `GET /needs` | — | what waits for you: conversations where the agent (or a subagent) asks a question or wants an approval — or a coding agent waits for you to sign in (`login`, D147 §4.3.9) — conversations you may talk to whose coding agent's or project's last turn stopped part-way (`unfinished`, D198, §Not finished), automations you own whose last run failed and you haven't looked at, and project tasks you may act in whose pull request passed CI — open, its checks `success`: it waits for you to review and merge it (`review`, §Projects and tasks) — or that were handed to you or are blocked on you (`handed`, `blocked`, with `by`: `coordinator` or `platform`, whose words `text` is; §Settling a task); a project task's approval is `action` — action required: its turn waits on it, and no one else watches a task (§Coding agents) → `{items:[{run, reason: question\|approval\|action\|login\|unfinished\|failed\|review\|handed\|blocked, subRun, harness?, project?, text?, since?, ws?, by?}]}`; `harness` is the waiting run's compact summary when a coding agent waits (as `/tree` nodes carry it); `text` is what it asks, in words, clipped to 240 characters — the question (a coding agent's form question: its questions, else its message; the built-in agent's `ask_user`: its question), the approval, the sign-in, a task's workspace park — or, for `failed`, what it said; `approve` `{run, park, title, says}`, on an approval that may be given where it is read (`null` on one that may not): `title` is what it is about in plain words, `says` all of what would run, a line each (`API-notifications.md` §Buttons on a notification has the rule), and `POST /runs/{run}/approve {approve, park}` answers it; `since` is when it began waiting (unix ms; a park stored before this field: its run's last change; `failed`: when it failed); `ws`, on a task's workspace park (`reason` `project`), is its workspace's state (`signin`, `failed`, `blocked`) (#56); `pendingState`, where `subRun` is a run below the conversation, is what that run is parked on (`run.pendingState` is the conversation's own) |
 | `POST /runs/{id}/unfinished/dismiss` | — | take the conversation's "not finished" mark down — for everyone, as an answered question is (anyone who may talk to it; D198) → `{ok}` |
 
 Items are run summaries plus `access`, `mine`, `members`, `pinnedAt`,
@@ -136,86 +136,13 @@ own message marks the conversation read for you. The stream sends `ustate`
 with `archivedAt` to those who have that conversation archived (it is not a
 new one for their list), and `revoked` (`{id}`) when you can no longer see a conversation.
 
-**Needs you on your phone** (D106). The moments `/needs` lists are also pushed to the
-xbin app of each person who would see them there (`xbin.NotifyUserWith` →
-`POST /api/xbin/notify`; xbind delivers only to people who can read this tile,
-sealed to their devices, and only when the workspace has push set up):
-
-| When | Who | Push | Buttons |
-|---|---|---|---|
-| a run (or a subagent) starts waiting on an `ask_user` question | its owner and participant members | kind `question` (the app sees `tile.question`), the question as the body | Reply… |
-| a run (or a subagent) parks a tool call for approval | its owner and participant members | kind `approval`, what it is about in plain words, and under it all of what would run where that is short ("Needs your approval: Put it live", then "$ make deploy") | Approve, Deny — only where the body says all of it |
-| a run asks its owner for a grant (D111) | its owner alone | kind `approval`, what it asks to read | — |
-| a coding agent parks a permission request or a question (D147 §4.3.9) | its owner and participant members | kind `approval` ("‹name› needs your approval: ‹title›", then "$ ‹command›", else "‹name› wants to run ‹title› — approve or deny.") or `question` (what its form asks, else its message) | Approve, Deny as above; a question's choices, at most three short ones, and Reply… where words answer it |
-| a coding agent waits for a sign-in | its owner and participant members | kind `login` ("‹name› needs you to sign in to it.") | — |
-| a coding agent's or project's turn ends cleanly but stopped part-way (the judge, §Not finished) | its owner and participant members | kind `unfinished` ("‹name› stopped before finishing: ‹reason›") | Go on |
-| an automation's run (schedule, watcher, channel, trigger) fails | its owner | kind `failed`, the error | — |
-
-The title is the conversation's; tapping it opens `#c=<run>` (the subagent's
-own run for a subagent's approval — where its card is); `collapseId`
-`needs:<run>` lets a later push for the same run replace an earlier one.
-
-Each is also a row in the person's **notification inbox** (D347, xbind's:
-[/docs/protocol/notifications.md](/docs/protocol/notifications.md)), which
-their web shell and every device of theirs share, at a level by its kind —
-what waits for them (`question`, `approval`, a grant's, `login`) is
-`important` and `needs` (it stays in the inbox until it is resolved); a
-task `handed` to its person or `blocked` on them waits at `normal`;
-`unfinished`, `failed`, `hosted`, `done` and the project digests `pr-ready`,
-`task-failed`, `ci-stuck` are `normal`; `all-done` is `quiet` (in the inbox,
-never pushed) — grouped by its conversation (`c=<root>`; a project's digest
-by its project, `proj=<id>`). The template takes its own back:
-
-- its person reading the conversation (`POST /runs/{id}/read`, their own
-  message in it, opening its automation — never an admin viewing as them)
-  marks theirs read in their inbox, on every device;
-- a run that stops waiting for a person — answered, a new turn, stopped —
-  resolves its waiting one for everyone it reached, and the one that offers to
-  go on with a turn that stopped part-way (a new turn, or someone marked it
-  finished); a deleted conversation resolves all of its own.
-
-Every notification it sends is a row of `notify_log` (its ref, person,
-conversation, whether it waits; kept 30 days), so only what was sent and is
-still live is resolved, once (`xbin.ResolveNotification`; `notify_log.go`).
-On an xbind without the inbox the level and group are ignored, the push
-goes out as before, and a resolve's `ErrNotificationsUnsupported` pauses
-resolving for 10 minutes — nothing fails.
-**Buttons on a notification** (D428; `needs_acts.go`,
-[/docs/protocol/notifications.md](/docs/protocol/notifications.md) §Buttons).
-They call the routes the page calls, as the person who pressed, so each may do
-what they may in the page; every one asks a phone to be unlocked first; a kind
-of notification has none until it is given some there, and a tap opens the
-conversation as ever.
-
-- **An approval's words** are two things, never mixed: what it is about — the
-  model's own summary where the call has one, as one short plain line, else a
-  word for the tool ("Run a command", "Call apps/mail", "2 actions"); the same
-  as over the composer (`model/waits.js`) — and, a line each, what would run: a
-  command as it is typed (`$ make deploy`), a request as it is sent (`POST
-  /api/apps/mail/send, body {…}`), any other call by its name.
-- **Approve** is there only where those lines say all of what would run,
-  whatever the summary says: at most three calls, 240 characters together,
-  every argument by its name and each one plain line (no line break, no hidden or direction character, no run
-  of spaces that pushes the rest away), no secret's shape in it. Of a coding
-  agent: a command and no more than that (an edit, a plan, another kind of
-  tool, one its agent would say no to are looked at), and an "allow once" to
-  answer with. A grant is given in the conversation.
-- **Too late** is a 409, which xbind words ("already decided, or changed
-  since"): every button names what it answers — `park`, the question
-  (`asked`), the mark (`at`) — so a press never lands on what came after.
-- The one who presses takes theirs back; the others' goes as the run moves on,
-  as below.
-
-Recipients come from the run's own access list only — never from a request —
-so an admin's view-as (D64) neither triggers nor receives one, and a
-team-wide role reaches nobody in particular (those people see it under Needs
-you when they look). It is best-effort: after a 3 s grace the run is read
-again and nothing is sent if it moved on (someone answered at once); a
-question or approval is sent once per 6 h (a new one in the same run is news
-again), a run that keeps failing once per 6 h; each person gets at most 10 at
-once, refilled one per 6 min, over the whole tile; xbind's own limits apply on
-top, and a refusal is logged, never retried. `needs_push.go`; an instance
-that wants none sets `agent.needs = nil` in `main.go`.
+**Needs you on your phone** (D106, D438). The moments `/needs` lists, and what else a
+person is to know or to pick up, are notifications too: a row of their inbox in
+xbin, and on their phone. One that isn't quiet stands in front of them until it is
+done, wherever it gets done; looking at the conversation ends only a quiet one.
+Which there are, to whom, their buttons, and what ends each:
+`API-notifications.md`, beside this file (read as `API-projects.md` is:
+§Projects, tasks, CI and team boards).
 
 ### Titles
 
@@ -249,62 +176,14 @@ and in Needs you — for everyone). Subagents are not judged (their answer is
 their parent's to read). Feature key `judge` (on by default; off: nothing is
 asked). `judge.go`.
 
-### Telling a person (D347)
+### Telling a person (D347, D438)
 
-`notify_user {title, body?, level?, key?}` tells the person a conversation
-belongs to something on purpose — a result they asked to be told about,
-something a scheduled or triggered check found, a deadline — in their
-notification inbox and, unless it is `quiet`, on their phone. The model
-chooses the words and the level; the tool fixes the rest:
-
-| | |
-|---|---|
-| who | the conversation's owner — a project task's person (who made the task), a schedule's, a watcher's or a trigger's owner; nobody when it belongs to no person (a team-wide legacy one, a tile's): the answer says so |
-| link and group | the conversation (`#c=<root>`, group `c=<root>`); a project coordinator's: its project (`#proj=<id>`, `proj=<id>`) |
-| level | `quiet` (in the inbox, never pushed), `normal` (the default), `important` (acting late would cost them) |
-| key | `a–z 0–9 -`, at most 40: a later call with the same key replaces the notification (`collapseId` `notify:<place>:<key>`; the place is the conversation, or an automation's across its runs); without one, every call is its own |
-| text | plain: title 80 characters, body 400 (cut, and the answer says so) |
-
-Offered to every top-level run of every class — never to a subagent, a
-channel's run or a trigger that answers into a chat (its answer is
-posted there), a hosted conversation, tile mode (xbind's door has its own
-`notify_user`) or the sealed workspace agent (its notices are xbind's
-words); refused if called anyway. A run of a schedule, a watcher or a
-trigger carries one line in its prompt: "Nobody watches this run:
-notify_user is how you tell the person something; your answer is kept under
-Automations either way." A watcher's round that calls it is kept, as with
-`state_changed`.
-
-**Budgets**, this agent's own, on top of xbind's per tile and person
-(`notifyBudgets`, `notify.go`): of the calls that interrupt (`normal` or
-`important`) at most 3 a turn and 6 an hour per place (a conversation, or
-an automation's runs together); of `important` ones at most 2 an hour per
-place and 6 a day per person. Over a budget the call is recorded as
-`quiet` — over an important budget as `normal` — and sent at that level:
-nothing is lost, and the answer names the budget with its numbers. A call
-that wasn't sent costs nothing.
-
-**The answer** says what was kept, in its first words: `Listed in
-<person>'s notifications as <level>.`, `Kept in <person>'s inbox as quiet:
-not pushed, not counted.`, `Handed to xbin for <person>…` (an xbind without
-the inbox) or `Not sent: <why>` — never whether a phone got it: that is the
-person's to read (D391), and an agent learns nothing of their devices —
-then, when the level is lower than asked, why: this agent's budget, xbind's budget for it (`limited`; past xbind's flood bound
-— 20 at once, 120 an hour — its `why`, in xbind's words with the numbers:
-kept quiet, not pushed), or the person's cap for this tile ("their settings
-hold this agent's notifications to normal"). Past the flood bound's quiet
-room xbind refuses the call: `Not sent: <xbind's words>. xbin has refused N
-notify_user calls of yours this turn: say what they held in your answer
-instead…` (such a call costs no budget; `notify_log` keeps it as
-`refused`).
-The chat's card reads it: its chip is `important → alice`, `quiet → alice`
-or `not sent` (`model/tool-heads.js`, the web page and the native view).
-
-`xbin_call` does not reach xbind's `POST /notify` (`/notify/resolve`) or
-`POST /tile-report`, however the path is spelled: a model would choose
-whom to tell and what opens, past these budgets — and a toast reaches every
-signed-in person. It answers with an error that names `notify_user`.
-Reading the tiles' reports (`GET /tile-report`) still works.
+`notify_user {title, body?, level?, needs?, key?, done?}` is how the model tells the
+person a conversation belongs to something on purpose, and says when it is done:
+by its key, later in the conversation or in a later run of the same automation.
+`POST /runs/{id}/notices/{nid}/done` (who may talk there) is the same said by a
+person, on the call's card. The arguments, who it reaches, the budgets and its
+answers: `API-notifications.md` §Telling a person.
 
 ### The card (D350)
 
@@ -1468,7 +1347,7 @@ their parent's, and **a schedule the agent creates gets the creating run's**.
 The core tools — `memory_set`/`memory_get`/`memory_delete`, `note`, `recall`,
 `message_get`, `finish`, `yield`, `ask_user`, `notify_user`, `state_changed`,
 `attach_to_reply` — are in every class (`notify_user` at a run's top level,
-outside a chat channel's runs: §Telling a person, D347).
+outside a chat channel's runs: §Telling a person).
 The Features menu can still switch an optional toolset off, and a run's
 `deny` list still hides tools.
 
@@ -1902,8 +1781,10 @@ your phone). One that finds what its goal is about tells them with
 `notify_user`, at the level it picks — the run's prompt says nobody watches
 it, and to call it only when the goal's condition is met (§Telling a
 person); one with nothing to tell notifies nobody, and its answer is kept
-here either way. A `conversation`-mode firing answers in its chat, which
-the person sees there.
+here either way. What a run told stands in front of its owner until it is done:
+a later run that finds it settled ends it, by its key. A `conversation`-mode
+firing answers in its chat: the person sees it there, or is told that it
+finished, quietly, as of any turn there they don't look at.
 
 ### Channels (D86)
 
@@ -4988,7 +4869,7 @@ orgs, reason, offer: {newSession: {model}}}`.
 | `GET /ws/notebook?session=` | `{pages: [{slug, title, summary, version, updatedBy, updatedMs, orgs, tile, rev, locked?, lockedWhy?}]}` — every page is the person's to see; `locked` says the session's model isn't allowed by an org on the page's stamp (`lockedWhy`: xbind's reason) |
 | `GET` / `PUT` / `DELETE /ws/notebook/{slug}` | read; write `{title?, body, summary?, base}` (`base`: the version seen, `0` for a new page; `409 {current}` when it moved; the page keeps its `orgs`: how they clear, below); delete makes the agent forget (history kept) |
 | `GET` / `PUT /ws/prefs` | `{model, harness, lastSession, idleCompact, idleCompactFrom?}`: the model new sessions start on and the session the page last showed. `harness` is kept for the page and decides nothing: a started tile agent's harness, mode and network are xbind's to resolve (`/agent/prefs`, the tile's org), or the person's pick on the brief. `lastSession` is also the page's word that its person opened that session (sent on each open or pick, by them alone): one idle past its mark is compacted then (§The task and compaction, After a pause; D317). `idleCompact`: after how long idle a session is compacted — `""` six hours, `"off"`, or a duration (`"90m"`, `"12h"`, `"2d"`; a minute to a year, else **400**). Its person's preference in xbin, where set, wins (D327): this field is then made to agree with it — `idleCompactFrom: "xbin"` says so, and an older backend after a downgrade still holds what they chose —, a `PUT` of another value is **409** `{code: "set-in-xbin", idleCompact, error}` (change it in Preferences, or `PUT /api/xbin/agent/prefs {idleCompact}`), and taking the preference back (`null`) takes back the value kept here from it. A value set here while the preference was never set (v0.3.95's only way) holds as before |
-| (out) `POST /api/xbin/notify` | the person's phone (needs_push.go, ws_done.go): kind `question` when the agent asks them something, `done` once per finished request — a turn of a workspace session that ended with nothing of it open (no sub-agent, workflow or tile agent starting or running, no request or proposal waiting) after the person wrote; xbind words both itself (D241) |
+| (out) `POST /api/xbin/notify` | the person's phone (needs_push.go, ws_done.go): kind `question` when the agent asks them something, `done` once per finished request — a turn of a workspace session that ended with nothing of it open (no sub-agent, workflow or tile agent starting or running, no request or proposal waiting) after the person wrote; xbind words both itself (D241), and keeps them as `agent-conv:<run>`. The question stands until the conversation's next turn; `done` is quiet (D438) |
 | `POST /delegate/notify` | xbind's notice path (`xbin.ReadHolderNotice`: partition mail's principal): `{partition, events: [{kind, id}]}`, never trusted — any notice asks for a reconcile that reads the state again through xbind. Coalescing and idempotent; everything open is also re-read at start-up and by a timer while anything is open |
 
 **Tools** (the profile's; each changing one takes `dry_run`):

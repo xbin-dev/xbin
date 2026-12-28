@@ -97,6 +97,7 @@ test('how it stands, for who reads: open with its button, done and by whom, told
   assert.equal(told(null).of(), null);
   const t = told(NOTICE).of();
   assert.deepEqual([t.state, t.words, t.can, t.needs], ['open', TOLD.open, true, true]);
+  assert.equal(told({ ...NOTICE, needs: false }).of().words, 'Still open', 'to know, not to do');
   assert.equal(told(NOTICE, { access: 'viewer' }).of().can, false);
   assert.deepEqual([['agent', 'Done'], ['alice', 'Done, by you'], ['carol', 'Done, by carol'], ['', 'Done']].map(([by]) => told({ ...NOTICE, state: 'done', by }).of().words), ['Done', 'Done, by you', 'Done, by carol', 'Done']);
   assert.deepEqual([told({ ...NOTICE, state: 'again' }).of().words, told({ ...NOTICE, state: 'again' }).of().can], [TOLD.again, false]);

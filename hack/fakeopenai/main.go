@@ -37,7 +37,11 @@
 //	             how you tell the person") — notify_user {title "ACME is
 //	             below 100", level important, key acme-below-100} → "Told:
 //	             <its answer's first line>"; not met → "ACME is at 120:
-//	             nothing to tell."
+//	             nothing to tell." — but where the agent's closing note says
+//	             one it told still stands (D438), it ends that one:
+//	             notify_user {key, done: true} → "Told: Ended …"
+//	i saw to it  the same, said by the person: ends what still stands, else
+//	             "Nothing stands."
 //	my schedules schedules_list (this conversation's, D111) → "Found: <its first line>"
 //	all my threads
 //	             threads_list scope all — the owner is asked to allow it
@@ -372,6 +376,20 @@ func purposeOf(system string) string {
 // turn is one message of the conversation, wire-independent.
 type turn struct {
 	Role, Text, Tool string // Tool: for a tool result, the name of the call it answers
+	Note             string // the agent's closing note on it (its task reminder)
+}
+
+// standsRe: the key of what the agent told its person and isn't done yet, as
+// its closing note names it (the agent's notify_done.go standingLine).
+var standsRe = regexp.MustCompile(`it still stands in front of them: ([a-z0-9_-]+) \(`)
+
+// settled ends what still stands (ok false: nothing does, as far as it was told).
+func settled(conv []turn) (plan, bool) {
+	m := standsRe.FindStringSubmatch(conv[len(conv)-1].Note)
+	if m == nil {
+		return plan{}, false
+	}
+	return plan{Calls: []call{{"notify_user", map[string]any{"key": m[1], "done": true, "summary": "Say that it is settled"}}}}, true
 }
 
 func script(conv []turn, system string) plan {
@@ -580,7 +598,15 @@ func script(conv []turn, system string) plan {
 		return plan{Text: "Quick answer."}
 	case strings.Contains(lastUser, "huge context"):
 		return plan{Text: "ok: " + lastUser, Prompt: 5_000_000}
+	case strings.Contains(lastUser, "i saw to it"):
+		if p, ok := settled(conv); ok {
+			return p
+		}
+		return plan{Text: "Nothing stands."}
 	case strings.Contains(lastUser, "notify check: not met"):
+		if p, ok := settled(conv); ok {
+			return p
+		}
 		return plan{Text: "ACME is at 120: nothing to tell."}
 	case strings.Contains(lastUser, "notify check: met") && strings.Contains(system, "notify_user is how you tell the person"):
 		return plan{Calls: []call{{"notify_user", map[string]any{"title": "ACME is below 100", "body": "It trades at 99.", "level": "important",
@@ -744,7 +770,7 @@ func chatCompletions(w http.ResponseWriter, r *http.Request) {
 				names[c.ID] = c.Function.Name
 			}
 		}
-		conv = append(conv, turn{Role: m.Role, Text: text, Tool: names[m.ToolCallID]})
+		conv = append(conv, turn{Role: m.Role, Text: text, Tool: names[m.ToolCallID], Note: rem})
 	}
 	if live != "" { // the system prompt's end
 		system += "\n\n" + live
@@ -886,7 +912,7 @@ func responses(w http.ResponseWriter, r *http.Request) {
 			if l != "" {
 				live = l
 			}
-			conv = append(conv, turn{Role: "tool", Text: text, Tool: names[it.CallID]})
+			conv = append(conv, turn{Role: "tool", Text: text, Tool: names[it.CallID], Note: rem})
 		case it.Type == "reasoning":
 		case it.Role == "system" || it.Role == "developer":
 			system += contentText(it.Content)
@@ -898,7 +924,7 @@ func responses(w http.ResponseWriter, r *http.Request) {
 			if l != "" {
 				live = l
 			}
-			conv = append(conv, turn{Role: it.Role, Text: text})
+			conv = append(conv, turn{Role: it.Role, Text: text, Note: rem})
 		}
 	}
 	if live != "" { // the system prompt's end

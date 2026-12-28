@@ -1,5 +1,5 @@
 // model/told.js — what the agent told its person and stays in front of them
-// until it is done (notify_user; API.md "Telling a person"): how it stands,
+// until it is done (notify_user; API-notifications.md "Telling a person"): how it stands,
 // and "it is done", as every view says it. A call's result carries it as
 // `notice` {id, state: open | done | again, level, needs, by?, at?}, on its
 // block too; one that is quiet, or wasn't sent, has none: it is over once it
@@ -7,6 +7,7 @@
 
 export const TOLD = Object.freeze({
   open: 'Not done yet',
+  know: 'Still open', // (nothing to do about it but to know it)
   done: 'Done',
   again: 'Told again since',
   act: 'Mark as done',
@@ -29,7 +30,7 @@ export function toldOf(session, b) {
   const by = state === 'done' && n.state !== 'done' ? me : n.by || '';
   const who = state !== 'done' || !by || by === 'agent' ? '' : by === me ? 'you' : by;
   const can = state === 'open' && !!v && v.access !== 'viewer' && String(b.run || v.run.id) === String(v.run.id);
-  return { state: state === 'open' && mine.busy ? 'busy' : state, id: n.id, words: state === 'done' && who ? `${TOLD.done}, by ${who}` : TOLD[state] || '', who, needs: !!n.needs, can, err: state === 'open' ? mine.err || '' : '' };
+  return { state: state === 'open' && mine.busy ? 'busy' : state, id: n.id, words: state === 'done' && who ? `${TOLD.done}, by ${who}` : state === 'open' && !n.needs ? TOLD.know : TOLD[state] || '', who, needs: !!n.needs, can, err: state === 'open' ? mine.err || '' : '' };
 }
 
 /** toldKey(session, b): moves whenever toldOf's answer may, for a view that keeps a drawn row. */

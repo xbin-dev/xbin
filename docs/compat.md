@@ -1412,6 +1412,13 @@ What existing senders and apps see:
     stay until they are answered or put away; the next template says
     `resolved`. A tile that never resolved what it sent leaves it to its
     person to put away: louder than before, never quieter.
+  - **The agent template** of this version on an xbind from before it: the
+    levels it always sent (a finished turn isn't told of, a pull request ready
+    for review and a non-secure conversation's question are `normal`), and what
+    was seen is over there, as it was. An older build of its backend on the same
+    database (a blue/green swap, an update taken back) ignores the columns
+    `notify_log` gained and ends what it knows how to; its chat's cards say
+    nothing of `notice`.
   - **A tile that sends no `level`** sends `normal`, as before.
   - **Rows from before.** Read then: read now, not counted, gone a week
     after. Unread then: they stand; xbind's own "finished" ones are read as

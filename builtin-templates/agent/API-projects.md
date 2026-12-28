@@ -1417,14 +1417,17 @@ updates' and frames' markers inside such text lose their bracket.
 coordinator's (its `ask_user`), with `text` and `since` as `/needs` has them;
 the project's page shows it as **Waiting for you** (§Projects in the UI);
 a task handed to you or blocked on you is in both (§Settling a task). A
-push about a task (a question, an approval, a failure, a hand or a block)
-is titled `‹project› — ‹task›`. The
-project's own pushes go to the person whose task it is, within the same
-per-person budget, collapsed on the device per project and kind
-(`project:‹id›:‹kind›`): `pr-ready` (a task's pull request is green),
+notification about a task (a question, an approval, a sign-in at its
+repository's host, a failure, a hand or a block)
+is titled with what it is, then `‹project› — ‹task›`. The
+project's own go to the person whose task it is, within the same
+per-person budget, one for each task and kind
+(`project:‹id›:‹n›:‹kind›`): `pr-ready` (a task's pull request is green:
+theirs to review and merge),
 `task-failed` (its workspace failed, or a coding agent's turn did),
-`ci-stuck` (CI kept failing past the day's fixes) and `all-done` (every
-task of the project finished).
+`ci-stuck` (CI kept failing past the day's fixes); and one for the project
+(`project:‹id›:all-done`: every task of it finished), which is quiet. What
+isn't quiet stands until it is done: `API-notifications.md` says what ends each.
 
 **Profiles (for whoever changes the backend).** Nothing above is a route
 or a behaviour of its own: it is how the coordinator is built. A
