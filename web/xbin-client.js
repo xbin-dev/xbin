@@ -35,6 +35,14 @@
  *                             the shell shows warn/error as a breathing sidebar
  *                             dot + tab tint. xbin.clearStatus() to clear.
  *   xbin.notify(level,msg) — one-shot user notification (toast)
+ *   xbin.notifyFinished(title, opts), notifyNeeds(key, title, opts),
+ *   notifyKnow(title, opts) — tell the person using this page something for
+ *                             when they are elsewhere: a row of their
+ *                             notifications and their phone. It finished
+ *                             (quiet); it is stuck on them, until
+ *                             notifyDone(key) or they put it away; they must
+ *                             know it. opts {body, link, group, kind,
+ *                             expires, actions, picture, person}
  *   xbin.copy({text,html}) — copy to the person's clipboard, text and HTML
  *                             (the embedder writes it; → Promise<boolean>)
  *   xbin.openSession({tile, session}) — show one of the person's terminal or
@@ -334,6 +342,35 @@ const status = (level, message) => report(level, message, false);
 const clearStatus = () => report('ok', '', false);
 /** One-shot notification (toast) — does not change the persistent status. */
 const notify = (level, message) => report(level, message, true);
+
+// --- notifying the person using this page (docs/elements.md §Status & notifications) ---
+// A row of their notifications, on the web and on their phones, which stays
+// after this page is gone. What isn't quiet stands before them until
+// notifyDone or they put it away.
+async function tellPerson(path, body) {
+  const r = await bfetch(`/api/xbin/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`notify: ${r.status} ${await r.text()}`);
+  return r.json();
+}
+async function dataURL(blob) {
+  const b = new Uint8Array(await blob.arrayBuffer());
+  let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return `data:${blob.type};base64,${btoa(s)}`;
+}
+const notifyAs = async (what, title, { body, link, group, kind, expires, actions, picture, person } = {}) =>
+  tellPerson('notify', { title, body, link, group, kind, expires, actions, person, picture: picture instanceof Blob ? await dataURL(picture) : picture, ...what });
+/** Something of theirs finished in the background: pick it up when you like. Quiet; opening it ends it. */
+const notifyFinished = (title, opts) => notifyAs({ level: 'quiet' }, title, opts);
+/** Something is stuck on them: say in title what they can do. It stays until notifyDone(key) or they put it away. */
+const notifyNeeds = async (key, title, opts) => {
+  if (!key) throw new Error('notifyNeeds(key, title): notifyDone names the key once the thing is done');
+  return notifyAs({ level: 'important', needs: true, collapseId: key }, title, opts);
+};
+/** Something happened they must know. It stays until they put it away. */
+const notifyKnow = (title, opts) => notifyAs({ level: 'normal' }, title, opts);
+/** What they were told under key is done. */
+const notifyDone = (key) => tellPerson('notify/resolve', { ref: key });
 
 // --- height reporting to the embedding bx-frame ---
 const framed = window.parent !== window;
@@ -705,4 +742,4 @@ if (document.querySelector('link[rel~="stylesheet"][href*="/vendor/theme.css"]')
 // /vendor/xb-native.js adds the methods (docs/frontend-kit.md).
 const nativeApi = (window.xbin && typeof window.xbin.native === 'object' && window.xbin.native) || (meta('xbin-native') ? {} : null);
 
-window.xbin = Object.freeze({ self, iface, fetch: bfetch, ws: bws, url: burl, download, bus, events, dialog, window: openWindow, copy, openSession, ...(appBridge ? {} : { openDocs }), status, clearStatus, notify, meta: setMeta, ready, ...(deployment ? { deployment } : {}), ...(partition ? { partition } : {}), ...(nativeApi ? { native: nativeApi } : {}) });
+window.xbin = Object.freeze({ self, iface, fetch: bfetch, ws: bws, url: burl, download, bus, events, dialog, window: openWindow, copy, openSession, ...(appBridge ? {} : { openDocs }), status, clearStatus, notify, notifyFinished, notifyNeeds, notifyKnow, notifyDone, meta: setMeta, ready, ...(deployment ? { deployment } : {}), ...(partition ? { partition } : {}), ...(nativeApi ? { native: nativeApi } : {}) });
