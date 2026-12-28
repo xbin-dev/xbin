@@ -109,7 +109,9 @@ import XbinRendererModel
         let tapped = try #require(URL(string: tag))
         #expect(MarkLook.id(of: tapped) == "due")
         #expect(at(25)[.link] != nil && at(25)[.textItemTag] == nil && at(25)[.backgroundColor] != nil, "a link in one stays a link")
-        #expect(at(25)[.foregroundColor] as? UIColor == at(5)[.foregroundColor] as? UIColor && v.linkTextAttributes.isEmpty, "in the text colour, as in SwiftUI's Text")
+        // (a colour that follows the scheme equals only itself)
+        let ink = [25, 5].map { (at($0)[.foregroundColor] as? UIColor)?.resolvedColor(with: v.traitCollection) }
+        #expect(ink[0] != nil && ink[0] == ink[1] && v.linkTextAttributes.isEmpty, "in the text colour, as in SwiftUI's Text")
         #expect(at(40)[.link] == nil && at(40)[.textItemTag] != nil)
         #expect(at(0)[.backgroundColor] == nil)
         let line = try #require(v.accessibilityElements?.first as? UIAccessibilityElement)
