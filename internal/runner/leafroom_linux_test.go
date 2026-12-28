@@ -36,6 +36,11 @@ const (
 	depHelperWith = "RUNNER_DEPLOYMENTS_WITH"
 )
 
+// depHelperKept keeps the children's inputs open for as long as the helper
+// lives: a file nobody refers to is closed by a collection, and a child whose
+// input ends goes, with what it holds.
+var depHelperKept []io.Closer
+
 func init() {
 	depHelperStart = func() {
 		n, _ := strconv.Atoi(os.Getenv(depHelperHold))
@@ -66,9 +71,11 @@ func init() {
 			child.Env = append(os.Environ(), depHelperWith+"=child")
 			taken, w, err := os.Pipe()
 			child.ExtraFiles = []*os.File{w}
-			if _, perr := child.StdinPipe(); err != nil || perr != nil || child.Start() != nil {
+			in, perr := child.StdinPipe()
+			if err != nil || perr != nil || child.Start() != nil {
 				os.Exit(4)
 			}
+			depHelperKept = append(depHelperKept, in)
 			if _, err := taken.Read(make([]byte, 1)); err != nil {
 				os.Exit(4)
 			}
