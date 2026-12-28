@@ -3,8 +3,8 @@
 // the editor in place of the canvas) and on /xbin/mobile.
 //
 //   1. + in the sidebar's group makes a mobile screen (in the layout pref:
-//      mode mobile, parked, never active), its name and its emoji (one
-//      emoji: anything else is refused), shown in the group
+//      mode mobile, parked, never active), its name and its emoji (from
+//      the picker), shown in the group
 //   2. tiles added with the shell's picker and from the sidebar; a live card
 //      (a tile's native card in its runtime document, &card=) draws and
 //      takes a tap; a tile without native code draws the default card
@@ -118,12 +118,12 @@ async function mobileEditor(browser) {
   check(await page.locator(`${ED} .name`).evaluate((el) => el === el.getRootNode().activeElement), 'the name field has the keyboard, its text selected for typing');
   await page.keyboard.type('Ops Q9');
   await page.keyboard.press('Enter');
-  await page.locator(`${ED} .emoji`).fill('ab');
-  await settle(page);
-  check(await page.locator(`${ED} .emoji`).getAttribute('aria-invalid') === 'true' && await page.locator(`${ED} .err-line`).count() === 1, 'an emoji field holding "ab" says it is not one emoji');
-  await page.locator(`${ED} .emoji`).press('Enter');
-  await page.locator(`${ED} .emoji`).fill('🚦');
-  await page.locator(`${ED} .emoji`).press('Enter');
+  await page.locator(`${ED} .ident .emoji`).click(); // the emoji picker (the pass emojiPicker is its own)
+  await page.waitForSelector('bx-emoji-picker .c', { timeout: 10000 });
+  await page.keyboard.type('vertical traffic light');
+  await page.waitForSelector('bx-emoji-picker .c.on[aria-label="vertical traffic light"]', { timeout: 5000 });
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(`${ED} .ident .emoji .emo`, { timeout: 5000 });
   await sh(page, (t) => t.flushSave());
   let l = await layoutOf(A.ctx), m = mobileIn(l, id);
   check(m?.mode === 'mobile' && m.parked === true && m.name === 'Ops Q9' && m.icon === '🚦', `in the layout pref: mode mobile, parked, the name and the emoji (${JSON.stringify(m && { mode: m.mode, parked: m.parked, name: m.name, icon: m.icon })})`);
@@ -229,27 +229,25 @@ async function mobileEditor(browser) {
   await snap(page, 'mobile-editor-ipad');
   await page.locator(`${ED} .seg button`, { hasText: 'Phone' }).click();
 
-  // ---- 5. a web screen's emoji (its tab's Emoji…), then its Mobile copy ----
-  const emojiVia = async (tabId, value) => {
+  // ---- 5. a web screen's icon (its tab's Icon…), then its Mobile copy ----
+  const emojiVia = async (tabId, words, value) => {
     await page.locator(`.tabs .tab[data-screen="${tabId}"]`).click({ button: 'right' });
     await page.waitForSelector('bx-menu[open]', { timeout: 5000 });
-    await page.locator('bx-menu[open] .panel.main .it').filter({ hasText: 'Emoji' }).first().click();
-    await page.waitForSelector('bx-dialog[open] input[name="icon"]', { timeout: 5000 });
-    await page.locator('bx-dialog[open] input[name="icon"]').fill(value);
-    await page.locator('bx-dialog[open] button', { hasText: /^Save$/ }).click();
+    await page.locator('bx-menu[open] .panel.main .it').filter({ hasText: 'Icon…' }).first().click();
+    await page.waitForSelector('bx-emoji-picker .c', { timeout: 10000 });
+    await page.keyboard.type(words);
+    await page.waitForFunction((v) => document.querySelector('bx-emoji-picker')?.testApi().active?.emoji === v, value, { timeout: 5000 });
+    await page.keyboard.press('Enter');
     await settle(page);
   };
-  await emojiVia(homeId, 'nope');
-  check(await page.locator('bx-dialog[open] .err[role="alert"]').count() === 1, 'Emoji… refuses what isn\'t one emoji, and says so');
-  await page.locator('bx-dialog[open] input[name="icon"]').fill('🧰');
-  await page.locator('bx-dialog[open] button', { hasText: /^Save$/ }).click();
+  await emojiVia(homeId, 'toolbox', '🧰');
   await waitFor(page, (t, i) => t.screens.find((x) => x.id === i)?.icon === '🧰', homeId, { label: 'the web screen has its emoji' });
   check(await page.locator(`.tabs .tab[data-screen="${homeId}"] .emo`).textContent() === '🧰', 'the tab shows the web screen\'s emoji');
   await sh(page, (t) => t.flushSave());
   check((await layoutOf(A.ctx)).screens.find((x) => x.id === homeId)?.icon === '🧰', 'and the layout pref has it');
   const devsHQ = (await sh(page, (t) => t.orgScreens.map((o) => ({ id: o.id, org: o.org, name: o.name })))).find((o) => o.name === 'Devs HQ');
   if (devsHQ) {
-    await emojiVia(devsHQ.id, '🔧');
+    await emojiVia(devsHQ.id, 'wrench', '🔧');
     let got = '';
     for (let i = 0; i < 50 && got !== '🔧'; i++) { got = ((await (await A.ctx.request.get(`${URL}/api/xbin/screens`)).json()).org ?? []).find((o) => o.id === devsHQ.id)?.icon ?? ''; if (got !== '🔧') await sleep(200); }
     check(got === '🔧', 'an org screen\'s emoji is set for everyone (meta-only PUT /screens/org)');
@@ -343,7 +341,7 @@ async function mobileEditor(browser) {
   await page.waitForSelector('bx-shell');
   await waitFor(page, (t, i) => t?.mobileOpen === i && !!t.mobileEditor(), id, { timeout: 15000, label: 'after a reload the editor shows the same screen' });
   check(JSON.stringify(await ed(page, (e) => e.cards.map((c) => `${c.path}:${c.span}x${c.rows}`))) === JSON.stringify(kept), 'a reload keeps the order and every size');
-  check(await page.locator(`${ED} .name`).inputValue() === 'Ops Q9' && await page.locator(`${ED} .emoji`).inputValue() === '🚦', 'and the name and emoji');
+  check(await page.locator(`${ED} .name`).inputValue() === 'Ops Q9' && await page.locator(`${ED} .ident .emoji .emo`).textContent() === '🚦', 'and the name and emoji');
 
   // ---- 9. /xbin/mobile, with every file of the shell unreachable ----
   const C = await login(browser, 'admin', 'admin', { viewport: { width: 1440, height: 900 } });

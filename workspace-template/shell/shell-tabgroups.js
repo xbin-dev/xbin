@@ -176,7 +176,7 @@ export function groupMenu(s, id, { at = {}, folder = null } = {}) {
     { kind: 'sep' },
     ...(list.some((t) => !t.open) ? [{ icon: 'window', label: 'Open all its tabs', action: () => openGroup(s, id) }] : []),
     { icon: 'pencil', label: 'Rename…', action: () => renameGroup(s, id) },
-    { icon: 'tag', label: 'Icon…', hint: screenIcon(g), action: () => setIcon(s, g, at) },
+    { icon: 'tag', label: 'Icon…', action: () => setIcon(s, g, at) },
     ...(folder ? [{ icon: 'folder', label: 'Take out of its folder', action: folder }] : []),
     g.listed ? { icon: 'minus', label: 'Take out of the sidebar', title: 'its screens stay there', action: () => listGroup(s, id, false) }
       : { icon: 'plus', label: 'Add to the sidebar', title: 'dragging its tab there does the same', action: () => listGroup(s, id) },
@@ -196,7 +196,7 @@ export function groupItems(s, id) {
   if (g) return [{ icon: GROUP_ICON, label: 'Take out of its group', hint: g.name, action: () => leave(s, id) }];
   return [{ icon: GROUP_ICON, label: 'Tab group', title: 'dragging the tab onto another does the same', items: [
     { icon: 'plus', label: 'New group…', action: () => newGroup(s, [id]) },
-    ...(groups.length ? [{ kind: 'sep' }, ...groups.map((x) => ({ icon: GROUP_ICON, label: x.name, hint: screenIcon(x), action: () => { openTabs(s, [id]); join(s, x.id, id); } }))] : []),
+    ...(groups.length ? [{ kind: 'sep' }, ...groups.map((x) => ({ icon: GROUP_ICON, label: x.name, action: () => { openTabs(s, [id]); join(s, x.id, id); } }))] : []),
   ] }];
 }
 
@@ -212,7 +212,7 @@ export function groupTab(s, g, tabs, start) {
       @keydown=${(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleGroup(s, g.id); } }}
       @auxclick=${(e) => { if (e.button === 1) { e.preventDefault(); closeGroup(s, g.id); } }}
       @contextmenu=${(e) => { e.preventDefault(); e.stopPropagation(); showMenu(s, g.id, e); }} @dragstart=${(e) => start(e, { group: g.id })}>
-    <bx-icon class="mode" name=${GROUP_ICON}></bx-icon>${icon ? html`<span class="emo">${icon}</span>` : nothing}<span class="gn">${g.name}</span>
+    <bx-icon class="mode" name=${GROUP_ICON}></bx-icon>${icon ? html`<span class="emo" data-bx-content>${icon}</span>` : nothing}<span class="gn">${g.name}</span>
     ${on ? html`<span class="gs">${shown.s.name}</span>` : nothing}
     ${dirty ? html`<bx-icon class="dirty" name="pencil" label="unsaved draft" title="unsaved draft"></bx-icon>` : nothing}
     ${st === 'warn' || st === 'error' ? statusIcon(st) : nothing}

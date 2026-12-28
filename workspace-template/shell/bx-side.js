@@ -480,7 +480,7 @@ export class BxSide extends LitElement {
            @dragover=${(e) => { if (e.dataTransfer.types.includes(VIEW)) return; e.preventDefault(); this._dropFolder = ctx.canEdit ? f.id : null; }}
            @dragleave=${() => { if (this._dropFolder === f.id) this._dropFolder = null; }}
            @drop=${(e) => { if (e.dataTransfer.types.includes(VIEW)) return; this._dropFolder = null; this._a.dropOnFolder?.(e, f, ctx); }}>
-        <i></i>${f.icon ? html`<span class="ic ficon" data-bx-content>${f.icon}</span>` : nothing}<span class="nm">${f.name}</span><i class="run"></i>
+        <i></i>${f.icon ? html`<span class="ic emo" data-bx-content>${f.icon}</span>` : nothing}<span class="nm">${f.name}</span><i class="run"></i>
         ${fst ? statusIcon(fst) : nothing}
         ${fpq ? html`<span class="pqn" data-prompts=${fpq} title=${`${fpq} ${fpq === 1 ? 'tile has' : 'tiles have'} decisions waiting for you — open the folder`}><bx-icon name="key"></bx-icon>${fpq}</span>` : nothing}
         ${menu ? this._more(menu, f.name) : nothing}

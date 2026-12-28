@@ -23,7 +23,7 @@ test('editing: drafts, dialogs, menus, pending saves and drags hold the reload',
   assert.equal(editing(idle, doc(false)), false);
   assert.equal(editing(idle, doc(true)), true, 'a drag');
   for (const busy of [{ _layoutLoaded: false }, { _saveTimer: 7 }, { _orgDrafts: { o1: {} } }, { _folderDrafts: { org: {} } },
-    { _create: {} }, { _folderEdit: {} }, { _conflict: {} }, { _menu: {} }, { _dialogs: [{}] }, { _canvas: { _drag: {} } }]) {
+    { _create: {} }, { _folderEdit: {} }, { _iconEdit: {} }, { _groupEdit: {} }, { _tabDrag: {} }, { _conflict: {} }, { _menu: {} }, { _dialogs: [{}] }, { _canvas: { _drag: {} } }]) {
     assert.equal(editing({ ...idle, ...busy }, doc(false)), true, JSON.stringify(busy));
   }
 });

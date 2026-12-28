@@ -6,6 +6,7 @@ import { addScreen, screenItems } from './shell-tabs.js';
 import { views, pullOut, putBack } from './side-model.js';
 import { newMobile, mobileCopy, mobileMenu } from './shell-mobile.js';
 import { groupItems } from './shell-tabgroups.js';
+import { askIcon } from './shell-icon-pick.js';
 
 function show(s, items, title, e, anchor) {
   s._menu = { items, x: e?.clientX ?? anchor?.left ?? 0, y: e?.clientY ?? anchor?.bottom ?? 0, anchor: anchor ?? null, sheet: s._mobile, title };
@@ -45,7 +46,9 @@ export function sectionMenu(s, sec, anchor, curated = []) {
 /** folderMenu(s, e, folder, ctx, section, anchor): a folder's ⋯, for who may change it. */
 export function folderMenu(s, e, f, ctx, sec, anchor) {
   show(s, [
-    { icon: 'pencil', label: 'Name and icon…', action: () => s._folderDialog(f, ctx) },
+    { icon: 'pencil', label: 'Rename…', action: () => s._folderDialog(f, ctx) },
+    { icon: 'tag', label: 'Icon…', action: () => askIcon(s, { value: f.icon ?? '', title: f.name, at: anchor ? { anchor } : { x: e?.clientX ?? 0, y: e?.clientY ?? 0 } },
+      (icon) => s._folderCtx(ctx.key).mutate((fs) => fs.map((x) => (x.id === f.id ? { ...x, icon } : x)))) },
     { icon: 'folder', label: 'New folder inside…', action: () => s._addFolder(ctx, { parent: f.id, ...(ctx.shared ? {} : { for: sec }) }) },
     ...((f.parent ?? null) ? [{ icon: 'arrow-left', label: 'Move to the top level', action: () => s._unnestFolder(f.id, ctx) }] : []),
     { kind: 'sep' },

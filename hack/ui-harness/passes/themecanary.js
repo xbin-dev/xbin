@@ -3,7 +3,7 @@
 // the source; this reads what the browser draws. Every document gets an
 // override that sets each colour token theme.css defines to a fingerprint,
 // rgb(1, 254, n), each font token to a family nobody has (CanarySans,
-// CanaryMono, CanaryDisplay) and the radius to an odd 1.75px, in both
+// CanaryMono, CanaryDisplay, CanaryEmoji) and the radius to an odd 1.75px, in both
 // colour schemes; then it walks every visible element, shadow roots and
 // ::before/::after/::placeholder included, and reports any colour, font or
 // corner that didn't come from a token — what a static scan can't see: UA
@@ -34,7 +34,6 @@ const RADIUS = '1.75px';
 const EXEMPT = [
   { el: /^textarea\.xterm-helper-textarea/, why: 'xterm\'s input proxy, styled by the vendored xterm.css and never visible (audit A22)' },
   { el: /\.qr\b/, why: 'a QR code stays dark on light for scanners' },
-  { el: /^span\.ficon\b/, prop: 'emoji', why: 'a folder\'s icon is what the person typed (the sidebar)' },
   { el: /^(rect|path)\.m-(tile|b|x)$/, prop: 'fill', why: 'xbin\'s mark keeps its own colours in both themes (D183); its word is in the text colour' },
 ];
 
@@ -54,8 +53,8 @@ async function canaryCss(scheme) {
     // accent's hover), or one Day sets to a value of its own (the accent's
     // ink, the title bars), is a token of its own: a fingerprint of its own.
     if (/var\(/.test(raw[name]) && !/color-mix\(/.test(raw[name]) && !inDay.has(name)) continue;
-    if (/^--bx-(sans|mono|display)$/.test(name)) {
-      decl.push(`${name}: "Canary${{ sans: 'Sans', mono: 'Mono', display: 'Display' }[name.slice(5)]}"`);
+    if (/^--bx-(sans|mono|display|emoji-font)$/.test(name)) {
+      decl.push(`${name}: "Canary${{ sans: 'Sans', mono: 'Mono', display: 'Display', 'emoji-font': 'Emoji' }[name.slice(5)]}"`);
     } else if (name === '--bx-radius') {
       decl.push(`${name}: ${RADIUS}`);
     } else if (COLOUR.test(value)) {
@@ -108,7 +107,7 @@ function auditDoc(RADIUS) {
   };
   const ownText = (el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').replace(/\s+/g, ' ').trim();
   const W = innerWidth, H = innerHeight;
-  const FONT_OK = /^"?Canary(Sans|Mono|Display)"?$/;
+  const FONT_OK = /^"?Canary(Sans|Mono|Display|Emoji)"?$/;
   const visit = (el, hosts, pseudo) => {
     const cs = getComputedStyle(el, pseudo || null);
     const where = { hosts: hosts.join(' > '), el: desc(el) + (pseudo || '') };

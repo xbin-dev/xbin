@@ -141,7 +141,7 @@ export class BxShell extends LitElement {
     _menu: { state: true },       // open context menu {items, x, y, anchor, sheet, title, tile} (null = closed)
     _adminPop: { state: true },   // the ⚙ admin popover {path, section, x, y, w, h} (null = closed)
     _create: { state: true },     // new-tile dialog spec (null = closed)
-    _folderEdit: { state: true }, // folder name/icon dialog (null = closed)
+    _folderEdit: { state: true }, // a folder's rename dialog (null = closed)
     _settings: { state: true },     // per-user workspace settings {fontSize} (shell-settings.js)
     _gridScale: { state: true },    // per-browser grid scale (D68): px per logical px, 0.5–1.5
     _settingsOpen: { state: true }, // the settings window (or, on an older xbind, the small menu) is open
@@ -1098,12 +1098,8 @@ export class BxShell extends LitElement {
   }
   _folderDialog(f, ctx) {
     this._folderEdit = { id: f.id, ctxKey: ctx.key, spec: {
-      title: 'Folder', message: 'Name and an optional emoji icon.',
-      fields: [
-        { name: 'name', label: 'Name', value: f.name },
-        { name: 'icon', label: 'Icon (emoji)', value: f.icon || '', placeholder: 'none: the folder glyph' },
-      ],
-      buttons: [{ label: 'Cancel', value: null }, { label: 'Save', value: 'save', primary: true }],
+      title: 'Rename the folder', fields: [{ name: 'name', label: 'Name', value: f.name }],
+      buttons: [{ label: 'Cancel', value: null }, { label: 'Rename', value: 'save', primary: true }],
     } };
   }
   _onFolderEdit({ button, values }) {
@@ -1111,9 +1107,7 @@ export class BxShell extends LitElement {
     this._folderEdit = null;
     if (!edit || button !== 'save') return;
     const name = (values.name || '').trim();
-    const icon = (values.icon || '').trim().slice(0, 4); // 1–2 emoji
-    this._folderCtx(edit.ctxKey ?? 'top').mutate((fs) => fs.map((f) =>
-      f.id === edit.id ? { ...f, name: name || f.name, icon } : f));
+    this._folderCtx(edit.ctxKey ?? 'top').mutate((fs) => fs.map((f) => (f.id === edit.id ? { ...f, name: name || f.name } : f)));
   }
 
   // Move a component into folderId, positioned before beforePath (or at the end).

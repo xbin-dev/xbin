@@ -56,11 +56,13 @@ import { liveCssText } from '/vendor/bx-live.js';
 import { dragPointer } from '/vendor/bx-kit.js';
 import { infoFor, frameSource } from '/vendor/frame-info.js';
 import { GRID, colsFor, colWidth, flow, cellBox, screenHeight, snapSpan, snapRows, cardParam, rowsFor } from '/vendor/xb/card-grid.js';
-import { cardsOf, cardRange, clampCard, moveCard, resizeCard, removeCard, addCard, withCards, validIcon, screenIcon, cleanName, switchedOff, deletedRecord, cardKind, cardWords } from '/vendor/mobile-screens.js';
+import { cardsOf, cardRange, clampCard, moveCard, resizeCard, removeCard, addCard, withCards, screenIcon, cleanName, switchedOff, deletedRecord, cardKind, cardWords } from '/vendor/mobile-screens.js';
 import { mobileCssText } from '/vendor/mobile-screen-css.js';
+import { pickEmoji, emojiCss } from '/vendor/bx-emoji.js';
 import { pickerTpl, pickerKey, pickerRows } from '/vendor/mobile-picker.js';
 import { openDock, dockTpl, dockWidth, cardTools, tileRow } from '/vendor/mobile-tile-dock.js'; // a card's tile: its controls, its window beside the phone (D407)
 
+const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)') : { matches: false }; // the phone sheet: menus open as sheets
 const WIDTHS = { phone: GRID.phone, ipad: GRID.ipad };
 const WIDTH_KEY = 'xbin-mobile-width'; // this browser's choice of the two
 const STATUS_ICON = { ok: 'ok', info: 'info', warn: 'warning', error: 'error' };
@@ -81,20 +83,19 @@ export class BxMobileScreen extends LitElement {
     _confirm: { state: true },    // Delete asks first
     _pick: { state: true },       // the editor's own tile picker {x, y, q, at}
     _say: { state: true },        // the bar's line {text, undo?, error?}
-    _iconBad: { state: true },    // the emoji field holds what isn't one emoji
     _shareOrg: { state: true },
     _dock: { state: true },       // the tile whose window is docked beside the phone ('' none)
     _dockW: { state: true },
     _stack: { state: true },      // the inspector under the device: a narrow window, or a docked tile window's rest
   };
-  static styles = [unsafeCSS(liveCssText), unsafeCSS(mobileCssText)];
+  static styles = [unsafeCSS(liveCssText), unsafeCSS(mobileCssText), emojiCss];
 
   constructor() {
     super();
     this.data = null; this.ops = {};
     this.width = remembered();
     this._sel = ''; this._drag = null; this._size = null; this._scale = 1; this._confirm = false; this._pick = null; this._say = null;
-    this._iconBad = false; this._shareOrg = ''; this._dock = ''; this._dockW = dockWidth();
+    this._shareOrg = ''; this._dock = ''; this._dockW = dockWidth();
     this._frames = new Map(); // path → {key, f: frameSource result | null, state, height}
     this._onMessage = (e) => this._message(e);
   }
@@ -115,7 +116,7 @@ export class BxMobileScreen extends LitElement {
     if (ch.has('width') || ch.has('data')) this._fit();
     if (ch.has('data')) {
       const id = this.data?.screen?.id;
-      if (id !== this._shown) { this._shown = id; this._sel = ''; this._confirm = false; this._pick = null; this._say = null; this._iconBad = false; this._dom = []; this._frames = new Map(); }
+      if (id !== this._shown) { this._shown = id; this._sel = ''; this._confirm = false; this._pick = null; this._say = null; this._dom = []; this._frames = new Map(); }
     }
     this._wantFrames();
   }
@@ -267,16 +268,14 @@ export class BxMobileScreen extends LitElement {
     if (!v) { e.target.value = this._screen?.name ?? ''; return; }
     if (v !== this._screen?.name) this._meta({ name: v });
   }
-  _iconInput(e) { const v = e.target.value.trim(); this._iconBad = v !== '' && !validIcon(v); }
-  _iconChange(e) {
-    const v = e.target.value.trim();
-    if (v !== '' && !validIcon(v)) { this._iconBad = true; return; }
-    this._iconBad = false;
-    if (v !== screenIcon(this._screen)) this._meta({ icon: v });
+  async _pickIcon(button) {
+    const id = this._screen?.id;
+    const v = await pickEmoji({ anchor: button.getBoundingClientRect(), value: screenIcon(this._screen), title: `Emoji for ${this._screen?.name ?? 'this screen'}`, sheet: SHEET.matches });
+    if (v !== null && this._screen?.id === id && v !== screenIcon(this._screen)) this._meta({ icon: v });
   }
   _fieldKey(e, revert) {
     if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
-    if (e.key === 'Escape') { e.preventDefault(); e.target.value = revert; this._iconBad = false; e.target.blur(); }
+    if (e.key === 'Escape') { e.preventDefault(); e.target.value = revert; e.target.blur(); }
   }
   async _delete() {
     this._confirm = false;
@@ -456,17 +455,15 @@ export class BxMobileScreen extends LitElement {
   }
 
   _bar() {
-    const s = this._screen, org = this.data?.org, metaOk = this.data?.kind !== 'org' || !!org?.canMeta;
+    const s = this._screen, org = this.data?.org, metaOk = this.data?.kind !== 'org' || !!org?.canMeta, icon = screenIcon(s);
     return html`<div class="bar">
       <div class="ident">
-        <input class="emoji" aria-label="Screen emoji" title=${metaOk ? 'one emoji, shown in the screens list (your system\'s emoji picker: Win + . or Ctrl+Cmd+Space)' : ''}
-          .value=${screenIcon(s)} ?readonly=${!metaOk} aria-invalid=${this._iconBad ? 'true' : 'false'} maxlength="16" placeholder="—"
-          @input=${(e) => this._iconInput(e)} @change=${(e) => this._iconChange(e)} @keydown=${(e) => this._fieldKey(e, screenIcon(s))}>
+        <button class="emoji" ?disabled=${!metaOk} title=${metaOk ? 'Choose an emoji' : nothing} aria-label=${icon ? `Change the emoji, ${icon} now` : 'Choose an emoji'} aria-haspopup="dialog"
+          @click=${(e) => this._pickIcon(e.currentTarget)}>${icon ? html`<span class="emo" data-bx-content>${icon}</span>` : html`<bx-icon name="device"></bx-icon>`}</button>
         <input class="name" aria-label="Screen name" .value=${s?.name ?? ''} ?readonly=${!metaOk}
           @change=${(e) => this._nameChange(e)} @keydown=${(e) => this._fieldKey(e, s?.name ?? '')}>
         ${this.data?.kind === 'org' ? html`<span class="kind" title="an organisation's mobile screen"><bx-icon name="org"></bx-icon>${org?.org}</span>` : nothing}
       </div>
-      ${this._iconBad ? html`<span class="err-line" role="alert">One emoji, or nothing.</span>` : nothing}
       <div class="seg" role="group" aria-label="Width">
         <button aria-pressed=${this.width === 'phone' ? 'true' : 'false'} title="a phone: 390 pt, 4 columns" @click=${() => this._setWidth('phone')}><bx-icon name="device"></bx-icon>Phone</button>
         <button aria-pressed=${this.width === 'ipad' ? 'true' : 'false'} title="an iPad: 820 pt, 8 columns" @click=${() => this._setWidth('ipad')}>iPad</button>
@@ -583,7 +580,7 @@ export class BxMobileScreen extends LitElement {
         <div class="stage ${this._stack ? 'stack' : ''}"><div class="devcol" style="max-width:${Math.max((W + 2) * k, 280)}px">
           <div class="scaled" style="width:${(W + 2) * k}px;height:${devH * k}px">
             <div class="device ${ed ? 'edit' : ''}" style="width:${W + 2}px;height:${devH}px;transform:scale(${k});--m-title:${GRID.title}px;--m-inset:${GRID.inset}px">
-              <div class="nav"><span class="back"><bx-icon name="chevron-left"></bx-icon></span>${screenIcon(s) ? html`<span>${screenIcon(s)}</span>` : nothing}<span class="nm">${s.name}</span></div>
+              <div class="nav"><span class="back"><bx-icon name="chevron-left"></bx-icon></span>${screenIcon(s) ? html`<span class="emo" data-bx-content>${screenIcon(s)}</span>` : nothing}<span class="nm">${s.name}</span></div>
               <div class="grid ${d || this._size ? 'busy' : ''}" role="list" aria-label=${`the cards of ${s.name}`} style="height:${gridH}px">
                 ${Array.from({ length: cols }, (_, i) => html`<div class="col" style="left:${GRID.margin + i * (cw + GRID.gap)}px;width:${cw}px"></div>`)}
                 ${slotAt ? html`<div class="slot" style=${(() => { const b = cellBox(slotAt, W); return `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px`; })()}></div>` : nothing}

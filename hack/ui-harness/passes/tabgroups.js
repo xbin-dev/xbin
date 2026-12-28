@@ -148,6 +148,17 @@ async function tabGroups(browser) {
   check((await groups())[0].name === 'Ship' && (await groups())[0].open === false, 'a double click renames it');
   await menu(head('Ship'), 'Inbox');
   check(await sh(page, (t) => t.activeScreen) === 'te', 'its menu goes to a screen of it');
+  const emoji = async (words) => { await page.waitForSelector('bx-emoji-picker .c'); await page.keyboard.type(words); await page.waitForFunction(() => document.querySelector('bx-emoji-picker')?.testApi().active); await page.keyboard.press('Enter'); await settle(page); };
+  await menu(head('Ship'), 'Icon…');
+  const by = await page.locator('bx-emoji-picker .pop').boundingBox(), hb = await boxOf(head('Ship'));
+  check(by.y < 80 && by.x >= hb.x - 1 && by.x < hb.x + hb.width + 340, `the picker opens where the menu was (${JSON.stringify(by)})`);
+  await emoji('rocket');
+  check(await head('Ship').locator('.emo').textContent() === '🚀' && await head('Ship').locator('bx-icon[name="tabs"]').count() === 1 && (await groups())[0].icon === '🚀', 'a group\'s icon stands beside its glyph');
+  await head('Ship').click();
+  await menu(tab('tb'), 'Icon…'); await emoji('package');
+  check(await tab('tb').locator('.emo').textContent() === '📦', 'a tab\'s too');
+  await menu(tab('tb'), 'Icon…'); await page.locator('bx-emoji-picker .rm').click(); await settle(page);
+  check(await tab('tb').locator('.emo').count() === 0, 'and Remove takes it away');
   await menu(head('Ship'), 'Ungroup');
   check(await strip() === 'Bugs Release Inbox Home Metrics' && (await groups()).length === 0, 'Ungroup: its tabs stand where they were');
   await take(tab('te')); await over(tab('tb'), 0.5); await page.mouse.up(); await name.fill('Ship'); await page.keyboard.press('Enter'); await settle(page);
@@ -174,6 +185,8 @@ async function tabGroups(browser) {
   await page.locator(`${S} .item[data-screen="td"]`).dragTo(page.locator(`${S} .sec[data-sec="screens"] .secb`), { targetPosition: { x: 80, y: list.height - 40 } }); await settle(page);
   check((await under('Ship')).join() === 'Release,Inbox' && /Inbox Metrics Home$/.test(await strip()), 'let go beside it, it is out, and beside it in the strip');
   await row('Ship').dragTo(page.locator(`${S} .group.folder[data-folder="fd"]`)); await settle(page);
+  await menu(page.locator(`${S} .group.folder[data-folder="fd"]`), 'Icon…'); await emoji('books');
+  check(await page.locator(`${S} .group.folder[data-folder="fd"] .emo`).textContent() === '📚', 'a folder takes its icon from the same picker');
   const g0 = (await groups())[0];
   check((await layout()).side.folders[0].items.join() === `#tabs:${g0.id}` && await row('Ship').getAttribute('aria-level') === '2', 'it files into a folder');
   await menu(row('Ship'), 'Close');

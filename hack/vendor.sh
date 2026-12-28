@@ -4,7 +4,8 @@
 # (D184), and CodeMirror 6 — the tile window's editor — into web/vendor/cm/
 # (D286). Run from the repo root; commit the results. These are the only
 # third-party frontend deps — keep it that way (no-build rule, decision D12).
-# `hack/vendor.sh cm` fetches CodeMirror alone (then the pins).
+# `hack/vendor.sh cm` fetches CodeMirror alone (then the pins),
+# `hack/vendor.sh emoji` the emoji picker's list alone.
 set -eu
 
 V="web/vendor"
@@ -169,8 +170,33 @@ EOF
   echo "vendored: codemirror state@$CM_STATE view@$CM_VIEW language@$CM_LANGUAGE ($(find "$C" -name '*.js' | wc -l) files, $(cat "$C"/*.js "$C"/legacy/*.js | wc -c) bytes)"
 }
 
+# --- the emoji picker's list ------------------------------------------------
+# web/vendor/emoji-data.js, made by hack/gen-emoji-data.mjs from Unicode's
+# emoji-test.txt and CLDR's English names and keywords (as npm carries them);
+# the licence of both is LICENSE-unicode.txt. The emoji version is one the
+# systems and the emoji fonts in use can draw, not the newest: an emoji
+# nobody's font has yet is an empty box in the grid.
+EMOJI=16.0
+CLDR=49.1.0
+vendor_emoji() {
+  E=$(mktemp -d)
+  curl -fsSL "https://unicode.org/Public/emoji/$EMOJI/emoji-test.txt" -o "$E/emoji-test.txt"
+  curl -fsSL "https://cdn.jsdelivr.net/npm/cldr-annotations-full@$CLDR/annotations/en/annotations.json" -o "$E/annotations.json"
+  curl -fsSL "https://cdn.jsdelivr.net/npm/cldr-annotations-derived-full@$CLDR/annotationsDerived/en/annotations.json" -o "$E/derived.json"
+  curl -fsSL "https://cdn.jsdelivr.net/npm/cldr-annotations-full@$CLDR/LICENSE" -o "$V/LICENSE-unicode.txt"
+  node hack/gen-emoji-data.mjs "$E" "$EMOJI" "$CLDR" > "$E/emoji-data.js"
+  mv "$E/emoji-data.js" "$V/emoji-data.js"
+  rm -r "$E"
+  echo "vendored: emoji-data.js from Unicode Emoji $EMOJI and CLDR $CLDR ($(wc -c < "$V/emoji-data.js") bytes)"
+}
+
 if [ "${1:-}" = cm ]; then
   vendor_cm
+  pin
+  exit 0
+fi
+if [ "${1:-}" = emoji ]; then
+  vendor_emoji
   pin
   exit 0
 fi
@@ -262,6 +288,7 @@ for f in "$F"/*.woff2; do
 done
 
 vendor_cm
+vendor_emoji
 pin
 
 echo "vendored: lit@$LIT xterm@$XTERM addon-fit@$XTERM_FIT addon-web-links@$XTERM_WEBLINKS marked@$MARKED highlight.js@$HLJS qrcode-generator@$QRCODE"

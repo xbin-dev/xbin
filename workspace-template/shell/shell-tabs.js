@@ -189,7 +189,7 @@ export function screenItems(s, kind, sc, { folder = null, at = {} } = {}) {
   return [
     ...(shown ? [] : [{ icon: 'window', label: 'Open', action: () => (os ? s._openOrgScreen(sc.id) : s._openScreen(sc.id)) }]),
     { icon: 'pencil', label: 'Rename…', disabled: !may, hint, action: () => renameScreen(s, sc.id) },
-    { icon: 'tag', label: 'Icon…', disabled: !may, hint: hint || screenIcon(sc), action: () => pickIcon(s, sc.id, at) },
+    { icon: 'tag', label: 'Icon…', disabled: !may, hint, action: () => pickIcon(s, sc.id, at) },
     ...add, { kind: 'sep' }, ...layoutItems(s, sc, kind), { kind: 'sep' }, ...groupItems(s, sc.id),
     ...(folder ? [{ icon: 'folder', label: 'Take out of its folder', action: folder }] : []),
     ...(shown ? [os ? { icon: 'eye-slash', label: 'Hide from my tabs', disabled: !many, action: () => hideOrgTab(s, sc.id) }
@@ -227,7 +227,7 @@ function mobileTab(s, sc, gid) {
       @click=${() => openMobile(s, sc.id)} @contextmenu=${(e) => tabMenu(s, e, 'mobile', sc)}
       @auxclick=${(e) => { if (e.button === 1) { e.preventDefault(); closeMobileTab(s, sc.id); } }}
       @dragstart=${(e) => tabStart(s)(e, { tab: sc.id, kind: 'mobile', from: gid })}>
-    ${emoji ? html`<span class="emo" title="mobile screen">${emoji}</span>` : nothing}<bx-icon class="mode" name="device" label="mobile screen" title="mobile screen"></bx-icon>
+    ${emoji ? html`<span class="emo" data-bx-content title="mobile screen">${emoji}</span>` : nothing}<bx-icon class="mode" name="device" label="mobile screen" title="mobile screen"></bx-icon>
     <span>${sc.name}</span>
     ${sc.org ? html`<span class="ob">${sc.org}</span>` : nothing}
     ${dirty ? html`<bx-icon class="dirty" name="pencil" label="unsaved draft" title="unsaved draft"></bx-icon>` : nothing}
@@ -252,7 +252,7 @@ function webTab(s, kind, sc, gid, many) {
        @contextmenu=${(e) => tabMenu(s, e, kind, sc)}
        @dragstart=${(e) => tabStart(s)(e, { tab: sc.id, kind, from: gid })}
        title=${title}>
-    ${emoji ? html`<span class="emo" title=${mode !== 'canvas' ? `${mi.label} layout` : ''}>${emoji}</span>`
+    ${emoji ? html`<span class="emo" data-bx-content title=${mode !== 'canvas' ? `${mi.label} layout` : ''}>${emoji}</span>`
       : mode !== 'canvas' ? html`<bx-icon class="mode" name=${mi.icon} label="${mi.label} layout" title="${mi.label} layout"></bx-icon>` : nothing}
     <span>${sc.name}</span>
     ${kind === 'org' ? html`<span class="ob">${sc.org}</span>` : nothing}

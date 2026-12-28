@@ -3,7 +3,7 @@
 <!-- Generated from web/theme.css by TestThemeTokensDoc (internal/docscheck/themetokens_test.go):
      edit the sheet, then UPDATE_DOCS=1 go test ./internal/docscheck -run TestThemeTokensDoc -->
 
-Every custom property `/vendor/theme.css` defines — 166 of them — with its
+Every custom property `/vendor/theme.css` defines — 168 of them — with its
 values. The page is generated from the sheet (`web/theme.css` in the xbin
 repo; `make check` fails when the two disagree), so a name that isn't in
 the list below is not a token of the theme. What the tokens are for, how a
@@ -158,6 +158,8 @@ document opts in to Day, and the rules for using them:
 | `--bx-sans` | type | `"Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif` |  |  |  |
 | `--bx-mono` | type | `"Atkinson Hyperlegible Mono", "JetBrains Mono Fit", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace` |  |  |  |
 | `--bx-display` | type | `"Atkinson Hyperlegible Next Display", "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif` |  |  |  |
+| `--bx-emoji-font` | type | `"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif` |  |  | an emoji beside a name in the chrome (.emo, bx-emoji.js) |
+| `--bx-emoji-filter` | type | `none` |  |  | how loud it is there |
 | `--bx-font` | type | `var(--bx-text-size)/var(--bx-text-line) var(--bx-sans)` |  |  |  |
 | `--bx-font-micro` | type | `800 13px/14px var(--bx-sans)` |  |  |  |
 | `--bx-font-meta` | type | `450 14px/16px var(--bx-sans)` |  |  |  |

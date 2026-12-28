@@ -1992,6 +1992,12 @@ screen's draft and publish, a reload, and `/xbin/mobile` with every
 `/c/shell/` request aborted and in a narrow window; it puts the layout
 back. Run it in both themes. `MOBILE_SHOTS=<dir>` also writes the review
 set (the theme in each name), with two shots at 2560 × 1440 at 1.5×.
+`emojiPicker` opens the emoji picker (`/vendor/bx-emoji.js`) with that
+editor's button and drives it through its `testApi()` (`ready`, `failed`,
+`query`, `active`, `foot`, `groups`, `group`, `results(n)`, `drawn`,
+`focus`): its list held back and failing, the keys, the search, Remove, each
+way to dismiss it, over a dialog, the recent ones over a reload, an org's
+refused save, and the phone's sheet by touch. It logs what an open costs.
 `inbox` (D347) drives the notification inbox against the real routes —
 a tile's own page notifies its person (`POST /api/xbin/notify` from the
 frame) — through the shell's `testApi()` (`inboxChip`, `inboxOpen`,
@@ -2578,7 +2584,11 @@ Offline (`make pins-offline`, part of `make check`):
   refreshes that set alone); `TestVendorCodeMirror` (internal/server) holds
   the same against what /vendor/ serves. A package that grows a new
   dependency is added to the script's list; a file dropped from it stays
-  (its URL is shipped).
+  (its URL is shipped). The emoji picker's list (`emoji-data.js`) is made
+  there too, by `hack/gen-emoji-data.mjs` from Unicode's emoji-test.txt and
+  CLDR's English annotations at the versions pinned in the script
+  (`hack/vendor.sh emoji` does that alone): the emoji version is one the
+  systems in use can draw, not the newest.
 - Go versions agree: `go.mod` and `deploy/install.sh` (`XBIN_GO_VERSION`)
   are equal; `ci.yml`'s `go-version` is go.mod's major.minor (gofmt output
   differs across minors); the rootfs-baked toolchain

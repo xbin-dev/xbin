@@ -142,6 +142,7 @@ const PASSES = {
   mobileCards: { on: ['plain', 'light'] }, // D350: the shipped tiles' cards, live, in both themes
   tabGroups: { on: ['plain', 'light'] }, // D434: tab groups in the strip and the sidebar
   sidebar: { on: ['plain', 'light'] }, // D405–D407: the sidebar and the mobile editor's docked tile window
+  emojiPicker: { on: ['plain', 'light'] }, // the emoji picker, in both themes
   mobileEditor: { on: ['plain', 'light', 'origins', 'tokens'] }, // D348: the mobile screen editor, in both themes, and its live cards on their tiles' own origins
   trace3d: { parts: { plain: ['budget', 'views'] }, alone: ['budget'], skips: { plain: [/this Chromium has no WebGL2/] } }, // [budget] (each view's first frame ≤ 400 ms on 5,000 calls, the bytes) alone; [views] the rest.  D355: the debugger's creative views on synth() — budgets, picking, keys, fallbacks, truth notes; its own screenshots in both themes (a machine with no WebGL2 says so and tests the 2D fallbacks)
   tileIcons: { on: ['plain', 'light'], skips: { plain: [/STANDIN/], light: [/STANDIN/] } }, // D369: until xbind draws the fallback (icons-system stream) the pass stands it in and says so

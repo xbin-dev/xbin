@@ -359,6 +359,8 @@
   --bx-sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --bx-mono: "Atkinson Hyperlegible Mono", "JetBrains Mono Fit", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --bx-display: "Atkinson Hyperlegible Next Display", "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --bx-emoji-font: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; /* an emoji beside a name in the chrome (.emo, bx-emoji.js) */
+  --bx-emoji-filter: none; /* how loud it is there */
   --bx-font: var(--bx-text-size)/var(--bx-text-line) var(--bx-sans);
   --bx-font-micro: 800 13px/14px var(--bx-sans);
   --bx-font-meta: 450 14px/16px var(--bx-sans);

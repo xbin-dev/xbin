@@ -27,6 +27,9 @@ export const baseCss = css`
     ::placeholder { color: var(--bx-subtle, #8E91A2); opacity: 1; }
     ::selection { background: var(--bx-selection, #262C5C); color: var(--bx-selection-text, #E9EAF0); }
     bx-icon { flex: none; }
+    /* an emoji beside a name: a screen's, a tab group's, a folder's (D348, D434); the font and how loud it is are the theme's */
+    .emo { flex: none; font-family: var(--bx-emoji-font, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif); filter: var(--bx-emoji-filter, none);
+      font-style: normal; font-weight: 400; letter-spacing: 0; line-height: 1; }
     /* facts side by side (a platform, when it was added, when it was last
        used): each its own element with a gap, never a separator glyph */
     .facts { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(var(--bx-grid, 4px) * 3); }
@@ -149,7 +152,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
       color: var(--bx-muted, #A3A6B6); border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
     }
     .tab .ro, .tab .mode { display: inline-flex; color: var(--bx-muted, #A3A6B6); }
-    .tab .emo { display: inline-flex; line-height: 1; } /* the screen's own emoji (D348) */
+    .tab .emo { display: inline-flex; }
     /* a tab group (D434): its own tab, and while it is unfolded one line under it and its tabs, the shown one's in the accent */
     .tab.group { color: var(--bx-text, #E9EAF0); }
     .tab.group .mode { color: inherit; }

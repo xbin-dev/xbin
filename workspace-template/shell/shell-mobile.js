@@ -92,7 +92,7 @@ export function mobileMenu(s, sc, { folder = null, group = [], at = {} } = {}) {
   return [
     ...(s._mobileOpen === sc.id ? [] : [{ icon: 'device', label: 'Open', action: () => openMobile(s, sc.id) }]),
     { icon: 'pencil', label: 'Rename…', disabled: !may, hint, action: rename },
-    { icon: 'tag', label: 'Icon…', disabled: !may, hint: hint || screenIcon(sc), action: () => askIcon(s, { value: screenIcon(sc), title: sc.name, at }, (icon) => run((ops) => ops.meta({ icon }))) },
+    { icon: 'tag', label: 'Icon…', disabled: !may, hint, action: () => askIcon(s, { value: screenIcon(sc), title: sc.name, at }, (icon) => run((ops) => ops.meta({ icon }))) },
     { kind: 'sep' }, ...group,
     ...(folder ? [{ icon: 'folder', label: 'Take out of its folder', action: folder }] : []),
     ...(open ? [{ icon: 'xmark', label: 'Close', title: 'closes the tab; the screen stays in the sidebar', action: () => closeMobileTab(s, sc.id) }] : []),

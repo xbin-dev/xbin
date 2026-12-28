@@ -8662,3 +8662,14 @@ here: cut from the old end, never reword.
     and a button opens it. A folder's own item for a screen stands beside that: both were asked for.
   Rejected: a second row of tabs for the group in front (a row of height for all), folding a group when another tab is picked (the tabs would move under the
   pointer), a count on it (the owner took those out as noise), tab groups for an organisation (its screens are shared, how one keeps them isn't).
+- **D435 An icon is an emoji, picked in xbind's own picker and drawn in one font token (2026-12-28).** The owner: "allow setting tab group (and tab) icons -
+  emoji picker probably, maybe pick some toned down emoji font? (I can also choose one just show some options)". A screen's emoji was typed into a text
+  field, with a hint at the system's picker.
+  - `/vendor/bx-emoji.js` is one pop-up for tabs, tab groups, folders and mobile screens: search by name and keyword, the recent ones, the keys. Its list
+    (Unicode's, with CLDR's English keywords, 90 KB) loads on its first open and holds only what xbind takes as a screen's icon. Emoji 16.0, not the
+    newest: a set older than the list draws boxes.
+  - Every emoji beside a name is `.emo`, in `--bx-emoji-font` and `--bx-emoji-filter`: which set, and how loud, is one line of the theme.
+  - A tab group keeps its own glyph beside its emoji, as a mobile screen does: an emoji alone would look like a screen's.
+  - The shell loads the picker when it is asked for one: on an older xbind it asks in a text field, and nothing else of it depends on the file.
+  Rejected: xbin's own drawn glyphs as icons (a few dozen, and a screen's icon is one emoji to xbind and the app), a picker of a library's (a dependency
+  with its own look).

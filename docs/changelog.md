@@ -17,10 +17,17 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   let go. A group is one tab with its own glyph that unfolds to its tabs, holds
   web, mobile and organisations' screens, and can be dragged into the sidebar,
   into a folder too, where it opens again as a whole. **Icon…** in the menu of a
-  tab or a group picks an emoji for it. In a workspace of yours: `bx builtin update
+  tab, a group or a folder picks an emoji for it (below). In a workspace of yours: `bx builtin update
   scaffold:shell`. The layout pref gains `side.tabGroups`; an older shell keeps it
   and shows the tabs one by one ([elements.md](elements.md#tab-groups-shell-chrome-d434),
   [workspace.md](protocol/workspace.md)). A new icon, `tabs`.
+- **An emoji picker.** The mobile screen editor's emoji is a button that opens
+  one: search by name or keyword, the recent ones first, the arrow keys and
+  Enter, **Remove emoji**; on a phone a sheet. It was a text field for the
+  system's own picker. For the shell and xbind's pages: `pickEmoji()` and the
+  `.emo` class of `/vendor/bx-emoji.js`, which draws an emoji in
+  `--bx-emoji-font` where that is set
+  ([frontend-kit.md](frontend-kit.md#the-emoji-picker-vendorbx-emojijs)).
 - **Highlighted words in the app** (D433). `text`, `markdown` and `message` take
   `highlights`: words, or in plain text a stretch, marked as with a highlighter,
   yellow or in a tone. Words are found as they are read, across bold, links and
