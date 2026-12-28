@@ -367,6 +367,40 @@ export function homeChoiceWords(q, all = false) {
 }
 
 /**
+ * homeSetWords(qs, all): the same question before a session on several tiles
+ * — asked once, for those of them that aren't only the person's and that
+ * they haven't trusted (qs: xbind's question for each, by several.js's
+ * short names as `at`). One row a tile: who else can change it, its owner
+ * first where that isn't the person. The answer is each one's.
+ */
+export function homeSetWords(qs, all = false) {
+  const beside = (id, name) => (name && name !== id ? `${id} (${name})` : `${id}`);
+  const n = qs.length, no = qs.find((t) => t.allowed === false);
+  let more = 0, people = 0;
+  const facts = qs.map((t) => {
+    const names = t.names || {}, via = t.through || {}, wasAdmin = new Set(t.pastAdmins || []);
+    const who = [...(t.ownerKind === 'org' ? [`org ${beside(t.owner || '', t.ownerName)}`] : t.ownerKind === 'person' ? [beside(t.owner || '', t.ownerName)] : []),
+      ...(t.editors || []).filter((id) => id !== t.owner || t.ownerKind !== 'person').map((id) => `${beside(id, names[id])}${via[id] ? ` through ${via[id]}` : ''}`),
+      ...(t.past || []).map((id) => `${beside(id, names[id])}${wasAdmin.has(id) ? ' (was a workspace admin)' : ' (before)'}`), ...(t.pastMore ? ['others (before)'] : [])];
+    const shown = all ? who : who.slice(0, 3);
+    more += who.length - shown.length; people += who.length;
+    return { key: `tile:${t.tile}`, tile: t.tile, label: t.at || t.tile, chips: shown.length ? shown : ['the workspace'] };
+  });
+  return {
+    title: 'Which home on these tiles?',
+    intro: `Someone else can change ${n === 1 ? `the code of ${facts[0].label}` : `the code of ${n} of them`}. What may it see of your home?`,
+    facts, more, showAll: `Show all ${people}`,
+    fresh: { label: 'Use a fresh home', line: 'Nothing from your home is visible to them' },
+    trust: {
+      label: no ? '' : n === 1 ? `Trust ${facts[0].label}` : `Trust these ${n} tiles`,
+      risk: `${n === 1 ? 'Its' : 'Their'} code, and whoever can change it, can read and change your home (git identity, SSH keys, logins) and use your saved sign-in.`,
+    },
+    forbidden: no ? `${no.forbidden || "Trusting a tile's source is switched off for this workspace"}.` : '',
+    cancel: 'Cancel',
+  };
+}
+
+/**
  * homeAboutWords(home, was, tile, row): the home chip's dialog (D255) — the
  * tile's home for the person now (GET /agent/signins/home → home), this
  * session's own (`was`, fixed at its start), the tile, and its fresh home

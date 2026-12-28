@@ -8,8 +8,9 @@
 // one legacy record (`localStorage['bx-term:<tile>']`, D66 and before) is
 // read once, adopted, and removed.
 //
-// Imports nothing and takes its fetch/storage as arguments, so
+// Imports only several.js (pure) and takes its fetch/storage as arguments, so
 // hack/term-sessions.test.mjs runs it under node (`make js-test`).
+import { tilesFields } from './several.js';
 
 export const legacyKey = (cwd) => `bx-term:${cwd}`;
 // the pref key is one path segment of /api/xbin/prefs/<key>: no slashes
@@ -77,8 +78,9 @@ export function makeStore({ fetch: f = globalThis.fetch, storage = globalThis.lo
     return t ? JSON.parse(t) : null;
   };
   return {
-    // the caller's live sessions on this tile, oldest first ([] on any failure)
-    list: (cwd) => json(`/api/xbin/term/sessions?cwd=${encodeURIComponent(cwd)}`).then((l) => (Array.isArray(l) ? l : [])).catch(() => []),
+    // the caller's live sessions on this tile, oldest first ([] on any failure) — with those of other tiles that work
+    // here too (several=1), whose tabs are in their first tile's window (several.js splitRows)
+    list: (cwd) => json(`/api/xbin/term/sessions?cwd=${encodeURIComponent(cwd)}&several=1`).then((l) => (Array.isArray(l) ? l : [])).catch(() => []),
     rename: (id, name) => f(`/api/xbin/term/sessions/${encodeURIComponent(id)}`, { method: 'PATCH', headers: JSON_HDR, body: JSON.stringify({ name }) }).catch(() => {}),
     // the window: {open, active, pop} per user (null = never saved)
     loadWindow: (cwd) => json(`/api/xbin/prefs/${encodeURIComponent(prefKey(cwd))}`).then((w) => (w && typeof w === 'object' ? w : null)).catch(() => null),
@@ -191,6 +193,7 @@ export function tabsFrom(server, local) {
       vm: s.vm ?? !!was?.vm,
       name: s.name || '', scopes: s.scopes ?? was?.scopes ?? null, label: s.label || '',
       ...(s.origin ? { origin: s.origin } : {}), // "agent": the person's workspace agent started it (D229)
+      ...tilesFields(s), // on several tiles: all of them, this window's first
       ...(s.parent ? { parent: s.parent } : {}), // a sub-agent of that session (D345): its tab sits after its parent's
       ...((s.home ?? was?.home) ? { home: s.home ?? was.home } : {}), // which home it mounts: theirs, or the tile's fresh home (D255)
       baseOutdated: !!was?.baseOutdated,
@@ -213,7 +216,7 @@ const withoutGuess = (t) => { if (!('guess' in t)) return t; const { guess, ...r
 // guessed(s, t, as) → spawning tab t (as it was: `as`) shown as row s's — with its home (D255): a claim that confirms the
 // guess brings no listing after it, so the status bar's home is the row's from here (without it, never said)
 const guessed = (s, t, as) => ({ ...t, id: s.id, name: s.name || t.name || '', label: s.label || t.label || '', status: s.status || t.status || '', scopes: s.scopes ?? t.scopes ?? null,
-  ...(s.home ? { home: s.home } : {}), guess: as });
+  ...(s.home ? { home: s.home } : {}), ...tilesFields(s), guess: as });
 
 // claimTab(tabs, key, id, fields) → the tabs once the element on tab `key`
 // said its session is `id` (bx-terminal's session frame, bx-agent's start,

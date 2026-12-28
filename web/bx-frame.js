@@ -86,7 +86,7 @@ import { ideBody, ideCss, ideSync, ideRestore, idePref, ideHasTabs, ideLayout, o
 import { statusCss, fitStatus } from '/vendor/frame-status.js';
 import '/vendor/bx-agent.js';
 import '/vendor/bx-dialog.js';
-import { askHome, homeSheet } from '/vendor/frame-home.js';
+import { askHome, homeSheet } from '/vendor/frame-home.js'; import { eventHere } from '/vendor/several.js'; import { pickerSheet, setMore } from '/vendor/frame-several.js'; // sessions on several tiles
 import '/vendor/bx-menu.js';
 import { infoFor, refreshFrameInfo, sandboxAttr, frameSource } from '/vendor/frame-info.js';
 import { testApi } from '/vendor/frame-testapi.js';
@@ -468,8 +468,8 @@ export class BxFrame extends LitElement {
     if (onHoldEvent(this, e)) return; // saves wait for a coding agent's turn: the status bar's chip (D344, frame-hold.js)
     if (!e.component) return;
     if (onBuildEvent(this, e)) return; // build-start, backend-starting, build-ok/error (D196, frame-build.js)
-    const mine = e.component === this.src || e.component.startsWith(this.src + '/');
-    if (!mine) return;
+    const mine = e.component === this.src || e.component.startsWith(this.src + '/'), here = e.type === 'term' && eventHere(e, this.src); // (here: another tile's session that works on this one too)
+    if (!mine && !here) return;
     switch (e.type) {
       case 'reload': // (the primary's: a window on another deployment hears its own in `deployments`)
         if (!this.deployment && isReloadTarget(this, e.component)) this._reload();
@@ -487,7 +487,7 @@ export class BxFrame extends LitElement {
         if (e.component === this.src && this._termOpen) this._loadPRCount();
         break;
       case 'term': // the session directory changed for this tile (D73); a status op carries its own row data (the agent note's, D301)
-        noteEvent(this, e); if (e.component === this.src && e.data?.op !== 'status') this._relist();
+        noteEvent(this, e); if ((here || e.component === this.src) && e.data?.op !== 'status') this._relist();
         break;
     }
   }
@@ -837,13 +837,14 @@ export class BxFrame extends LitElement {
   // Cancel starts nothing; the answer rides the start as "I asked".
   async _startKind(kind, provider, opts = {}) {
     // (a shell for an agent session's sign-in has that session's home, which xbind reads from it: nothing to ask)
-    const asked = kind === 'shell' && opts.for ? null : await askHome(this, opts.still);
+    const asked = kind === 'shell' && opts.for ? null : await askHome(this, opts.still, opts.tiles);
     if (asked === false) return false;
     opts.into?.(); // the pane it was started in (frame-launcher.js begin)
     rememberKind(provider ? { kind, provider } : { kind });
     const tab = { key: uid(), ref: uid(), id: null, kind, name: '', vm: opts.vm ?? wantVM(this), homeAsk: asked === true };
     if (kind === 'shell') { tab.net = null; tab.gpu = 'none'; if (opts.run) tab.run = opts.run; if (opts.for) tab.for = opts.for; }
     else { tab.provider = provider; if (opts.draft) tab.draft = opts.draft; } // draft: the composer's first words, unsent (openNew)
+    if (opts.tiles) { tab.tiles = opts.tiles; setMore(this, []); } // on several tiles (frame-several.js): the next start is on this one again
     this._sessions = [...this._sessions, tab]; // a tab in the focused pane (ideSync)
     this._setActive(this._sessions.length - 1);
     return true; // (false: the person turned the home question down — nothing was started)
@@ -985,7 +986,7 @@ export class BxFrame extends LitElement {
              @pointerdown=${this._popDown}>
           ${titlebar(this)}
           ${this._dialog ? html`<bx-dialog open .spec=${this._dialog.spec} @bx-dialog-resolve=${this._dialogDone}></bx-dialog>` : nothing}
-          ${homeSheet(this)}
+          ${homeSheet(this)}${pickerSheet(this)}
           ${this._menu ? html`<bx-menu open .items=${this._menu.items} .anchor=${this._menu.anchor} .x=${this._menu.x ?? 0} .y=${this._menu.y ?? 0} ?sheet=${this._menu.sheet}
               @bx-menu-close=${() => { this._menu = null; }}></bx-menu>` : nothing}
           ${ideBody(this)}

@@ -27,6 +27,8 @@
  *              omit it for the server's default (the primary, D127p).
  *              Changing it restarts the session; the server's echo is
  *              mirrored back without a restart, as net's is.
+ *   tiles    — a new session on several tiles: all of them, one a line, cwd's
+ *              first. Changing it on a terminal without a session starts one.
  *   for      — an agent session of the person's on the same tile that this
  *              new shell runs a coding agent's sign-in for: xbind gives the
  *              shell the home that session mounts (only ever the narrower;
@@ -73,6 +75,7 @@ import { TERM_THEMES, THEME_LABELS, themeName, paletteFor } from '/vendor/term-p
 import { token, onAppearance } from '/vendor/bx-theme.js';
 import { termShadowHTML, loadXterm, fontsLoaded } from '/vendor/term-chrome.js';
 import { refusalPath, refusalOf } from '/vendor/sesslimits-kit.js';
+import { tilesWord, refusedTile } from '/vendor/several.js';
 
 // A sandboxed tile frame (<bx-terminal src> in a tile) has no localStorage:
 // reading it throws there — the defaults then.
@@ -466,7 +469,7 @@ export class BxTerminal extends HTMLElement {
   // spawn), so a live change to `net` restarts the session: drop the current
   // session id and reconnect, which asks xbind for a fresh shell in the new
   // scope. (The caller is expected to have already ended the old session.)
-  static get observedAttributes() { return ['net', 'gpu', 'api', 'vm', 'deployment', 'src']; }
+  static get observedAttributes() { return ['net', 'gpu', 'api', 'vm', 'deployment', 'tiles', 'src']; }
   attributeChangedCallback(name, oldV, newV) {
     // another src is another terminal: start over there (after an exit too)
     if (name === 'src') {
@@ -477,7 +480,8 @@ export class BxTerminal extends HTMLElement {
     }
     if (!this.#term) return;
     // An absent target is the primary: its appearing or going is a change.
-    if (name === 'deployment' ? (oldV || '') === (newV || '') : oldV === null || oldV === newV) return;
+    if (name === 'deployment' || name === 'tiles' ? (oldV || '') === (newV || '') : oldV === null || oldV === newV) return;
+    if (name === 'tiles' && this.getAttribute('session')) return; // (what a listing says of the live one)
     // The server reports the EFFECTIVE scope, target and API in its session
     // frame (it may clamp what was asked — D54 — or fall back — D127p);
     // mirroring that into the attribute must not respawn the shell we just got.
@@ -488,6 +492,7 @@ export class BxTerminal extends HTMLElement {
       : name === 'vm' ? (newV === '1' ? 'starting a VM…' : 'leaving the VM…')
       : name === 'api' ? `${newV === '0' ? 'disabling' : 'enabling'} tile API…`
       : name === 'deployment' ? `switching the target → ${newV || 'the primary'}…`
+      : name === 'tiles' ? `restarting on ${tilesWord(Math.max(1, (newV || '').split('\n').length))}…`
         : `switching network → ${newV === 'org' || newV === 'personal' ? newV + ' network' : newV}…`;
     // One render may change several (the target and the API, the VM and the
     // network): one restart, named by the last.
@@ -725,11 +730,13 @@ export class BxTerminal extends HTMLElement {
   // window (#homeRefused); else it reads as before.
   #refusedStart(gen) {
     const live = () => !this.#closed && gen === this.#gen;
-    fetch(refusalPath(this.getAttribute('cwd') || ''), { credentials: 'same-origin' })
-      .then((r) => (r.ok ? r.json() : null), () => null).catch(() => null)
-      .then((mine) => {
+    const cwd = this.getAttribute('cwd') || '', tiles = (this.getAttribute('tiles') || '').split('\n').filter(Boolean);
+    const ask = (u) => fetch(u, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null), () => null).catch(() => null);
+    // (on several tiles, the one it can't have: the list of tiles says which)
+    Promise.all([ask(refusalPath(cwd)), tiles.length ? ask(`/api/xbin/term/sessions/tiles?cwd=${encodeURIComponent(cwd)}`) : null])
+      .then(([mine, list]) => {
         if (!live()) return;
-        const why = refusalOf(mine).replace(/[\x00-\x1f\x7f]/g, '');
+        const why = (refusalOf(mine) || refusedTile(list, tiles)).replace(/[\x00-\x1f\x7f]/g, '');
         if (why) { this.#term.write(`\r\n\x1b[31m[not started: ${why}]\x1b[0m\r\n`); return; }
         if (this.getAttribute('home') === 'ask' && this.#homeAsks < 2 && this.#homeRefused(gen)) return;
         this.#term.write('\r\n\x1b[31m[disconnected]\x1b[0m\r\n');
@@ -744,6 +751,7 @@ export class BxTerminal extends HTMLElement {
     const q = this.getAttribute('session')
       ? `session=${encodeURIComponent(this.getAttribute('session'))}`
       : `cwd=${encodeURIComponent(this.getAttribute('cwd') || '')}` +
+        (this.getAttribute('tiles') || '').split('\n').filter(Boolean).map((t) => `&tiles=${encodeURIComponent(t)}`).join('') +
         // net is sent only when chosen; absent = the server's default for this
         // tile (the org network on org-owned tiles, D54).
         (this.getAttribute('net') ? `&net=${encodeURIComponent(this.getAttribute('net'))}` : '') +

@@ -49,7 +49,7 @@ test('list asks the directory for this tile and tolerates failure', async () => 
   const { f, calls } = fakeFetch({ '/api/xbin/term/sessions': rows });
   const st = makeStore({ fetch: f });
   assert.deepEqual(await st.list('apps/x'), rows);
-  assert.equal(calls[0].url, '/api/xbin/term/sessions?cwd=apps%2Fx');
+  assert.equal(calls[0].url, '/api/xbin/term/sessions?cwd=apps%2Fx&several=1');
   const bad = makeStore({ fetch: async () => { throw new Error('offline'); } });
   assert.deepEqual(await bad.list('apps/x'), [], 'no listing → no tabs, never a throw');
   const old = makeStore({ fetch: fakeFetch({}).f });

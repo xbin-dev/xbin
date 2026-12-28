@@ -47,19 +47,21 @@
 import { html, css, nothing, repeat } from 'lit';
 import '/vendor/bx-icons.js';
 import { dragPointer, clampBox } from '/vendor/bx-kit.js';
-import { resumeHistory, restartAgent, providerName } from '/vendor/frame-launcher.js';
+import { resumeHistory, restartAgent } from '/vendor/frame-launcher.js';
 import { launcher, handoff } from '/vendor/frame-start.js';
 import { hasLayout } from '/vendor/frame-deploy.js';
 import { sessionTarget } from '/vendor/deploy-state.js';
 import { layoutToPref, uid } from '/vendor/term-sessions.js';
 import * as M from '/vendor/frame-ide.js';
-import { statusBar, sessionLabel } from '/vendor/frame-status.js';
+import { statusBar, labelOf } from '/vendor/frame-status.js';
 import { homeRefused } from '/vendor/frame-home.js';
 import { buffersFor } from '/vendor/code-buffers.js';
 import { assistHost, registerInline } from '/vendor/frame-assist.js';
 import { infoFor } from '/vendor/frame-info.js';
 import { importEditable } from '/vendor/frame-import.js';
 import { tabNeeds } from '/vendor/frame-agent-note.js';
+import { isSeveral, listWords } from '/vendor/several.js';
+import { tileWindow, addTilesTo } from '/vendor/frame-several.js';
 import { tabMenu, isMenuKey } from '/vendor/agent-trace.js'; // a tab's menu: Rename, Diagnose context (D355), End session or Close
 
 const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)') : { matches: false };
@@ -268,13 +270,13 @@ const base = (p) => p.slice(p.lastIndexOf('/') + 1) || p;
 function tabInfo(f, ref) {
   if (M.isSession(ref)) {
     const t = f._sessions[sessionAt(f, ref)];
-    const name = !t ? '…' : t.kind === 'agent' && !t.name && t.provider ? providerName(f, t.provider) : sessionLabel(t); // an unnamed agent tab: its coding agent's name ("xbin Agent"), not its id
+    const name = !t ? '…' : labelOf(f, t);
     const byAgent = t?.origin === 'agent'; // the person's workspace agent opened it (D229)
     // a sub-agent (D345) leads with ↳ after its parent's tab; what waits for the person — it, or a sub-agent of it — says so
     const sub = !!t?.parent, needs = t?.id && !t.ended ? tabNeeds(f, t.id) : '';
     return { label: name, icon: t?.kind === 'agent' ? 'agent' : 'terminal', ended: !!t?.ended, sub,
       note: needs ? 'needs you' : byAgent ? 'your agent' : undefined, mark: needs ? 'bx-needs-you' : '',
-      title: `${name}${t?.ended ? ' (ended)' : ''}${byAgent ? ' — started by your agent' : ''}${sub ? ' — a sub-agent of another session here' : ''}${needs === 'child' ? ' — a sub-agent of it needs you' : needs ? ' — it needs you' : ''} — double-click to rename, right-click for its menu; drag to another pane, or to a pane's edge to split` };
+      title: `${name}${t?.ended ? ' (ended)' : ''}${byAgent ? ' — started by your agent' : ''}${sub ? ' — a sub-agent of another session here' : ''}${needs === 'child' ? ' — a sub-agent of it needs you' : needs ? ' — it needs you' : ''} — double-click to rename, right-click for its menu; drag to another pane, or to a pane's edge to split${isSeveral(t) ? `\n${listWords(t.tiles)}` : ''}` };
   }
   if (ref.startsWith('f:')) {
     // the editor's word for a file that needs a look: unsaved, saving, conflict, not saved, proposed (D286);
@@ -338,7 +340,7 @@ function tabTpl(f, id, p, ref, on = p.active === ref) {
 }
 
 // what a tab's menu does (agent-trace.js tabMenu): the window's own rename and close
-const tabActs = (f, info) => ({ rename: (i) => f._renameTerm(i), close: (r) => closeRef(f, r), label: info.label });
+const tabActs = (f, info) => ({ rename: (i) => f._renameTerm(i), close: (r) => closeRef(f, r), label: info.label, addTiles: (i, at) => addTilesTo(f, i, at) });
 
 // a tab strip's keys (the ARIA tabs pattern): ←/→, Home and End move along
 // it, choosing as they go; Enter or Space chooses; the menu key (Shift+F10) opens the tab's menu
@@ -391,16 +393,17 @@ function stage(f, placed) {
     const focus = () => { const id = M.paneOf(f._ide, refOf(t)); if (id) activateTab(f, id, refOf(t)); };
     return t.kind === 'agent'
       ? html`<bx-agent style=${style} data-key=${t.key} .ask=${(spec) => f._ask(spec)} @pointerdown=${focus} @focusin=${focus}
-          component=${f.src} session=${told(t)} provider=${t.history || t.restarting ? nothing : (t.provider || nothing)} ?ended=${!!t.ended} ?restarting=${!!t.restarting} ?vm=${!!t.vm} ?home-ask=${!!t.homeAsk} .home=${t.home || null} ?by-agent=${t.origin === 'agent'}
+          component=${f.src} .tiles=${t.tiles || null} session=${told(t)} provider=${t.history || t.restarting ? nothing : (t.provider || nothing)} ?ended=${!!t.ended} ?restarting=${!!t.restarting} ?vm=${!!t.vm} ?home-ask=${!!t.homeAsk} .home=${t.home || null} ?by-agent=${t.origin === 'agent'}
           history=${t.history || nothing} resume=${t.resume || nothing} .draft=${t.draft || ''}
           @bx-session=${(ev) => f._gotSession(t.key, ev)}
-          @bx-resume=${(ev) => resumeHistory(f, ev.detail, t.key)} @bx-new-agent=${(ev) => { ev.preventDefault(); const from = ev.detail.replace ? t.key : ''; f._startKind('agent', ev.detail.provider).then((ok) => { if (ok && from) f._closeTerm(from); }); }}
+          @bx-resume=${(ev) => resumeHistory(f, ev.detail, t.key)} @bx-new-agent=${(ev) => { ev.preventDefault(); const from = ev.detail.replace ? t.key : ''; f._startKind('agent', ev.detail.provider, { tiles: t.tiles }).then((ok) => { if (ok && from) f._closeTerm(from); }); }}
           @bx-open-terminal=${(ev) => f._signIn(ev)} @bx-agent-open=${(ev) => f.open({ session: ev.detail.id })}
-          @bx-agent-restart=${(ev) => restartAgent(f, f._sessions.findIndex((s) => s.key === t.key), {}, ev.detail?.what || '', ev.detail?.quiet, ev.detail?.signin)}
+          @bx-agent-restart=${(ev) => restartAgent(f, f._sessions.findIndex((s) => s.key === t.key), ev.detail?.tiles ? { tiles: ev.detail.tiles } : {}, ev.detail?.what || '', ev.detail?.quiet, ev.detail?.signin)}
+          @bx-session-tile-open=${(ev) => tileWindow(f, ev.detail.tile)}
           @bx-home-refused=${(ev) => homeRefused(f, t.key, ev)}
           @bx-exit=${() => f._endTab(t.key)}></bx-agent>`
       : html`<bx-terminal style=${style} data-key=${t.key} @pointerdown=${focus} @focusin=${focus}
-          cwd=${f.src} session=${told(t)} net=${t.net || nothing} gpu=${t.gpu || 'none'} deployment=${t.deployment || nothing} api=${t.api === false ? '0' : '1'} vm=${t.vm ? '1' : '0'} run=${t.run || nothing} home=${t.homeAsk ? 'ask' : nothing} for=${t.for || nothing}
+          cwd=${f.src} session=${told(t)} net=${t.net || nothing} gpu=${t.gpu || 'none'} deployment=${t.deployment || nothing} api=${t.api === false ? '0' : '1'} vm=${t.vm ? '1' : '0'} run=${t.run || nothing} tiles=${t.tiles ? t.tiles.join('\n') : nothing} home=${t.homeAsk ? 'ask' : nothing} for=${t.for || nothing}
           @bx-session=${(ev) => f._gotSession(t.key, ev)}
           @bx-home-refused=${(ev) => homeRefused(f, t.key, ev)}
           @bx-exit=${() => f._closeTerm(t.key, true)}></bx-terminal>`;

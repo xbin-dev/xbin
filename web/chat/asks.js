@@ -24,7 +24,7 @@ import { md } from '/vendor/chat/md.js';
 import { cached } from '/vendor/chat/blocks.js';
 import { permission, decisions, permAnswer, optionConfirm, question, formContent, missingRequired } from '/vendor/chat/ask.js';
 import { headline, commandOf, rawText } from '/vendor/chat/tools.js';
-import { commandView, contentView, diffsView, prettyView } from '/vendor/chat/cards.js';
+import { commandView, contentView, diffsView, prettyView, placeView } from '/vendor/chat/cards.js';
 import { groupState, allowAnswer, denyAnswer, groupWords, allowLabel, settledWords } from '/vendor/chat/permgroup.js';
 
 // ---- who, and what they typed ------------------------------------------------------------
@@ -122,7 +122,7 @@ export function permView(b, ctx) {
   // a word with a rejection, where the host can send one
   const word = ctx.rejectWord && opts.some((o) => o.reject);
   return html`<div class="bxc-perm" data-pid=${b.pid || ''}>
-    <div class="bxc-q">${shown ? html`<span class="bxc-facts bxc-wrap"><b><bx-icon name="warning"></bx-icon>${card.lead}</b><span class="bxc-ptitle">${shown}</span></span>` : html`<b><bx-icon name="warning"></bx-icon>${card.lead}</b>`}
+    <div class="bxc-q">${shown ? html`<span class="bxc-facts bxc-wrap"><b><bx-icon name="warning"></bx-icon>${card.lead}</b><span class="bxc-ptitle">${shown}</span>${placeView(b, ctx)}</span>` : html`<b><bx-icon name="warning"></bx-icon>${card.lead}</b> ${placeView(b, ctx)}`}
       ${card.label && card.label !== shown ? html`<div class="bxc-desc">${card.label}</div>` : nothing}</div>
     ${calls.length ? html`<ul class="bxc-calls">${calls.map((c) => html`<li class="bxc-mono">${c}</li>`)}</ul>` : nothing}
     ${cmd ? commandView(cmd, ctx) : card.raw ? html`<pre class="bxc-cmd">${card.raw}</pre><div class="bxc-metarow"><span></span>${prettyView(() => tool.rawInput, `Asks to run: ${heading || tool.name || 'a tool'}`)}</div>` : nothing}
@@ -211,7 +211,7 @@ export function permGroupView(lines, ctx) {
       <div class="bxc-pgrow">
         <input type="checkbox" .checked=${r.ticked} ?disabled=${!can.answer || busy} aria-label=${`${r.verb}: ${r.what}`} @change=${(e) => tick(r, e.target.checked)}>
         ${r.late ? html`<span class="bxc-pgnew" title="arrived after this approval was shown">new</span>` : nothing}
-        <span class="bxc-pgverb">${r.verb}</span><span class="bxc-pgwhat bxc-mono" title=${r.what}>${r.what}</span>
+        <span class="bxc-pgverb">${r.verb}</span><span class="bxc-pgwhat bxc-mono" title=${r.what}>${r.what}</span>${placeView(r.b, ctx)}
         ${r.caution ? html`<bx-icon class="bxc-pgwarnic" name="warning" title=${r.caution}></bx-icon>` : nothing}
         <button class="bxc-pgmore" aria-expanded=${st.open[r.pid] ? 'true' : 'false'} title="what exactly it would do" @click=${() => toggle(r)}><bx-icon name=${st.open[r.pid] ? 'chevron-down' : 'chevron-right'}></bx-icon></button>
         ${can.answer ? html`<button class="bxc-deny" data-deny ?disabled=${busy} @click=${() => answerLines(lines, [r.pid], denyAnswer, 'reject', ctx, st)}>Deny</button>` : nothing}

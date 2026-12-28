@@ -163,7 +163,8 @@ export const TOOL_STATES = Object.freeze(['writing', 'pending', 'running', 'appr
 /**
  * One file of a change set.
  * @typedef {object} FileChange
- * @property {string} path
+ * @property {string} path       in its tile
+ * @property {string} [tile]     the tile it is in, where the session has several (revision 16)
  * @property {string} [oldPath]  a rename's
  * @property {string} status     added | modified | deleted | renamed | typechange
  * @property {number} add
@@ -653,6 +654,9 @@ export function cached(b, slot, fn) {
  *           /vendor/chat/permgroup.js permGroup groups them: two or more are ONE approval, drawn where the first waits
  *           (asks.js permGroupView), the others' rows a line that points at it. Absent: a card each (KIT 9)
  * @property {() => string} [where]   where the requests are from, for the group's heading (a tile's path)
+ * @property {(block: ToolBlock|PermBlock) => ({name: string, title?: string}|null)} [placeOf]  where the session has several
+ *           tiles: the tile a call or a request is about, in a word (title: its path, or all of them) — drawn beside its
+ *           headline (revision 16). null, or left out: nothing is
  * @property {(e: Event) => boolean} [mayAllow]  the host's misclick guard at a click on what allows (the group's Allow, its
  *           "Always allow"): the person's own click, on a control nothing covers, the window theirs. Absent: a trusted click
  * @property {() => number} [settledAt]  when the person's attention last came back (performance.now()): everything the

@@ -21,6 +21,7 @@
 import { html, nothing } from 'lit';
 import '/vendor/bx-home-choice.js';
 import { signinsApi, homeWords, homeAboutWords, isFresh, fmtBytes } from '/vendor/agent-signins.js';
+import { shortNames } from '/vendor/several.js';
 
 const CHANGED = 'This tile changed while you were deciding — who owns it or who can change it. Look again.';
 
@@ -30,11 +31,14 @@ const CHANGED = 'This tile changed while you were deciding — who owns it or wh
  * window can't ask (the route is refused here) — start as a client that
  * doesn't ask, which xbind gives the fresh home. still(): the start is still
  * wanted; one that was dropped while xbind was asked starts nothing, and
- * where none is left nothing is asked.
+ * where none is left nothing is asked. tiles: a session on several of them
+ * (or null) — asked once, for all it has to be asked for.
  */
-export function askHome(f, still = () => true) {
-  // one question at a time: a second start while it is open waits for the same answer
-  if (!f._homeAskP) { f._homeWants = []; f._homeAskP = ask(f).finally(() => { f._homeAskP = null; }); }
+export function askHome(f, still = () => true, tiles = null) {
+  // one question at a time: a second start while it is open waits for the same answer — or, on other tiles, for its turn
+  const of = (tiles || [f.src]).join('\n');
+  if (f._homeAskP && f._homeAskOf !== of) return f._homeAskP.then(() => (still() ? askHome(f, still, tiles) : false), () => askHome(f, still, tiles));
+  if (!f._homeAskP) { f._homeWants = []; f._homeAskOf = of; f._homeAskP = (tiles ? askSet(f, tiles) : ask(f)).finally(() => { f._homeAskP = null; }); }
   f._homeWants.push(still);
   return f._homeAskP.then((a) => (still() ? a : false));
 }
@@ -65,6 +69,36 @@ async function ask(f) {
   }
 }
 
+// ask for a session on several tiles, by xbind's own rule for one: their real home where each tile is theirs alone or
+// trusted; one tile they answered "a fresh home here" for settles it, and so does nobody to ask about. The answer goes to
+// each tile it was about.
+async function askSet(f, tiles) {
+  const api = signinsApi(), names = shortNames(tiles);
+  const read = async () => (await Promise.all(tiles.map((t) => api.home(t)))).map((v) => (v && v.home) || {});
+  const about = (homes) => {
+    if (!homes.some((h) => h.ask) || homes.some((h) => isFresh(h) && h.choice === 'fresh')) return null;
+    const qs = homes.filter((h) => isFresh(h) && h.trust).map((h) => ({ ...h.trust, at: names.get(h.trust.tile) }));
+    return qs.length ? { several: qs, basis: qs.map((q) => q.basis || '').join(' ') } : null;
+  };
+  let q, error = '';
+  try { q = about(await read()); } catch { return null; }
+  if (!q) return true;
+  if (!f._homeWants.some((still) => still())) return false;
+  if (!f._termOpen) f._toggleTerm(null, true);
+  for (;;) {
+    const choice = await new Promise((resolve) => { f._homeAsk = { question: q, error, resolve }; });
+    f._homeAsk = null;
+    if (!choice) return false;
+    try {
+      for (const t of q.several) await api.chooseHome(t.tile, choice, t.basis);
+      return true;
+    } catch (err) {
+      error = err.status === 409 && err.data && err.data.changed && !err.data.reload ? CHANGED : err.message || String(err);
+      try { q = about(await read()) || q; } catch { /* asked again as it was shown */ }
+    }
+  }
+}
+
 /**
  * homeRefused(f, key, ev): a tab's start that said it asked was refused —
  * xbind found no answer after all (its 409 needsHome: the tile changed
@@ -77,7 +111,14 @@ async function ask(f) {
  */
 export async function homeRefused(f, key, ev) {
   ev.preventDefault();
-  const { retry, fail, sure } = ev.detail || {};
+  const { retry, fail, sure } = ev.detail || {}, tiles = f._sessions.find((t) => t.key === key)?.tiles || null;
+  if (tiles) { // (askSet says true where there is nothing to ask: only a refusal that said so starts again on that, once)
+    const again = (f._homeAgain ??= new Set()), once = !again.has(key);
+    again.add(key);
+    const asked = await askHome(f, undefined, tiles);
+    if (asked === false) f._closeTerm(key, true); else if (asked && sure && once) retry(); else fail();
+    return;
+  }
   let view;
   try { view = await signinsApi().home(f.src); } catch { fail(); return; }
   const home = (view && view.home) || {};

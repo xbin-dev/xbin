@@ -18,20 +18,26 @@ import { fileDiffs } from './code-shared.js';
 // cut one — the chat kit's now (/vendor/chat/tools.js, D224), under their names
 export { DIFF_LINES, lineCount, headLines, diffBody } from './chat/tools.js';
 
-// inlinePart(parts, truncated, path): a file's part of an event's own patch
-// (parts: fileDiffs of it) → {text, cut} — cut when the patch was truncated
-// inside it (its last part) — or null when the patch does not reach it
-export function inlinePart(parts, truncated, path) {
-  const i = parts.findIndex((p) => p.path === path);
+// inlinePart(parts, truncated, path, tile): a file's part of an event's own
+// patch (parts: fileDiffs of it) → {text, cut} — cut when the patch was
+// truncated inside it (its last part) — or null when the patch does not
+// reach it. In a session on several tiles (tile: the file's) a patch may name
+// it with its tile before it; one that names the path alone says nothing of
+// which tile's it is where two of them changed that path (twice): null
+export function inlinePart(parts, truncated, path, tile = '', twice = false) {
+  let i = tile ? parts.findIndex((p) => p.path === `${tile}/${path}`) : -1;
+  if (i < 0 && !twice) i = parts.findIndex((p) => p.path === path);
   if (i < 0) return null;
   return { text: parts[i].text, cut: !!truncated && i === parts.length - 1 };
 }
 
-// diffURL(session, sel, path): the full-diff route for one file of a change
-// set; sel is {turn} (a turn's) or {toolCallId} (a call's)
-export function diffURL(session, sel, path) {
+// diffURL(session, sel, path, tile): the full-diff route for one file of a
+// change set; sel is {turn} (a turn's) or {toolCallId} (a call's); tile: the
+// file's, in a session on several
+export function diffURL(session, sel, path, tile = '') {
   const q = new URLSearchParams(sel.turn != null ? { turn: String(sel.turn) } : { toolCallId: sel.toolCallId || '' });
   q.set('path', path);
+  if (tile) q.set('tile', tile);
   return `/api/xbin/term/sessions/${encodeURIComponent(session)}/diff?${q}`;
 }
 
@@ -71,14 +77,15 @@ export class FileDiffs {
   // owner: the block the change set hangs on; f: its {changes, patch};
   // c: the file's row; sel: {turn} | {toolCallId}
   get(ctx, owner, f, c, sel) {
-    const key = `${ctx.session || ''}|${owner?.key ?? ''}|${sel.turn != null ? 't' + sel.turn : 'c' + sel.toolCallId}|${c.path}`;
+    const key = `${ctx.session || ''}|${owner?.key ?? ''}|${sel.turn != null ? 't' + sel.turn : 'c' + sel.toolCallId}|${c.tile ? `${c.tile}|` : ''}${c.path}`;
     const had = this._map.get(key);
     if (had) return this._put(key, had);
-    const part = inlinePart(this._partsOf(f), f.patch?.truncated, c.path);
+    const twice = !!c.tile && (f.files || f.changes || []).filter((x) => x.path === c.path).length > 1;
+    const part = inlinePart(this._partsOf(f), f.patch?.truncated, c.path, c.tile, twice);
     if (part && !part.cut) return this._put(key, { state: 'ok', text: part.text, cut: false, from: 'inline' });
     if (ctx.live && ctx.session) {
       const e = this._put(key, { state: 'loading' });
-      this._load(key, e, diffURL(ctx.session, sel, c.path), part, owner);
+      this._load(key, e, diffURL(ctx.session, sel, c.path, c.tile), part, owner);
       return e;
     }
     return this._put(key, part ? { state: 'ok', text: part.text, cut: true, from: 'inline' } : { state: 'none', note: NOT_KEPT });

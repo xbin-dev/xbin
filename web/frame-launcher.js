@@ -26,8 +26,11 @@ import { agentPrefs } from '/vendor/agent-prefs.js';
 import { loadDeployIfShown, targetQuery, targetRefused, keepTargets, sessionEcho } from '/vendor/frame-deploy.js';
 import { mountedFrames } from '/vendor/events-socket.js';
 import { focusPane, setSide } from '/vendor/frame-ide.js';
+import { askHome } from '/vendor/frame-home.js';
 import { plainDraft } from '/vendor/agent-chrome-words.js';
 import { splitHidden, openHarnessSettings, onPrefsChanged, HIDDEN } from '/vendor/harness-hidden.js';
+import { isSeveral, setName, splitRows, tilesWord } from '/vendor/several.js';
+import { startTiles, guestItems, openSeveral, resumeThere, isElsewhere } from '/vendor/frame-several.js'; // sessions on several tiles
 
 const prefs = makeStore();
 // the person changed what they are offered (the settings window's Coding agents): every launcher draws again
@@ -39,19 +42,21 @@ onPrefsChanged(() => { for (const f of mountedFrames) f.requestUpdate?.(); });
 // its frames. The harnesses that can't start there come along (&all=1), each
 // with the reason in `unavailable`: notOffered(cwd) has them, for the start
 // screen to say. A listing that failed is kept by nobody: the next one asks.
-const _provs = new Map(); // cwd → {p, busy, rows}: the newest ask, and the last answer
+// For a start on several tiles it is what every one of them allows (&tiles=).
+const _provs = new Map(); // cwd (and the tiles beside it) → {p, busy, rows}: the newest ask, and the last answer
 const offered = (rows) => rows.filter((p) => !p.unavailable);
-function askProviders(cwd, force) {
-  const was = _provs.get(cwd);
+const provKey = (cwd, tiles) => (tiles ? tiles.join('\n') : cwd);
+function askProviders(cwd, force, tiles = null) {
+  const key = provKey(cwd, tiles), was = _provs.get(key);
   if (was?.busy && !force) return was.p;
   const e = { busy: true, rows: was?.rows || null };
-  const mine = () => _provs.get(cwd) === e;
-  e.p = fetch(`/api/xbin/agent/providers${cwd ? `?cwd=${encodeURIComponent(cwd)}&all=1` : ''}`)
+  const mine = () => _provs.get(key) === e;
+  e.p = fetch(`/api/xbin/agent/providers${cwd ? `?cwd=${encodeURIComponent(cwd)}&all=1` : ''}${(tiles || []).map((t) => `&tiles=${encodeURIComponent(t)}`).join('')}`)
     .then((r) => { if (!r.ok) throw new Error(`agent/providers: ${r.status}`); return r.json(); })
     // (one overtaken by a newer ask answers what that one does)
-    .then((rows) => { if (!mine()) return _provs.get(cwd).p; e.busy = false; e.rows = rows || []; return offered(e.rows); },
-      (err) => { if (!mine()) return _provs.get(cwd).p; e.busy = false; throw err; });
-  _provs.set(cwd, e);
+    .then((rows) => { if (!mine()) return _provs.get(key).p; e.busy = false; e.rows = rows || []; return offered(e.rows); },
+      (err) => { if (!mine()) return _provs.get(key).p; e.busy = false; throw err; });
+  _provs.set(key, e);
   return e.p;
 }
 /** agentProviders(cwd): what may start there, asked once; [] where it couldn't be listed (asked again the next time). */
@@ -59,7 +64,7 @@ export function agentProviders(cwd = '') {
   const e = _provs.get(cwd);
   return e?.rows && !e.busy ? Promise.resolve(offered(e.rows)) : askProviders(cwd).catch(() => []);
 }
-export const notOffered = (cwd) => (_provs.get(cwd)?.rows || []).filter((p) => p.unavailable);
+export const notOffered = (cwd, tiles = null) => (_provs.get(provKey(cwd, tiles))?.rows || []).filter((p) => p.unavailable);
 /**
  * loadProviders(f, how): the frame's own (f._providers; null until they are
  * there, f._provFail: they couldn't be listed). how: '' what is known, else
@@ -68,10 +73,11 @@ export const notOffered = (cwd) => (_provs.get(cwd)?.rows || []).filter((p) => p
  * ask under way will do, it may be older than the rule that changed.
  */
 export function loadProviders(f, how = '') {
-  const cwd = f.src, e = _provs.get(cwd);
-  const ask = !how && e?.rows && !e.busy ? Promise.resolve(offered(e.rows)) : askProviders(cwd, how === 'rules');
-  return ask.then((rows) => { if (f.src === cwd) { f._provFail = false; f._providers = rows; } },
-    () => { if (f.src === cwd && !f._providers) { f._provFail = true; f.requestUpdate(); } });
+  const cwd = f.src, tiles = startTiles(f), key = provKey(cwd, tiles), e = _provs.get(key);
+  const now = () => f.src === cwd && provKey(cwd, startTiles(f)) === key; // (the ticks moved on meanwhile: their own ask answers)
+  const ask = !how && e?.rows && !e.busy ? Promise.resolve(offered(e.rows)) : askProviders(cwd, how === 'rules', tiles);
+  return ask.then((rows) => { if (now()) { f._provFail = false; f._providers = rows; } },
+    () => { if (now() && !f._providers) { f._provFail = true; f.requestUpdate(); } });
 }
 export function reloadProviders(f) { if (f._providers || f._provFail) loadProviders(f, 'rules'); }
 // a sign-in saved or removed on this page (the settings window's, a session's card): what the cells say of it is asked again
@@ -83,7 +89,7 @@ window.addEventListener('bx-signins-changed', () => {
 
 // The tile's past agent sessions, newest first — per frame, refetched when
 // the directory changes (a session that ended is history now).
-export const agentHistory = (cwd) => fetch(`/api/xbin/agent/history?cwd=${encodeURIComponent(cwd)}`).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+export const agentHistory = (cwd) => fetch(`/api/xbin/agent/history?cwd=${encodeURIComponent(cwd)}&several=1`).then((r) => (r.ok ? r.json() : [])).catch(() => []);
 export function loadHistory(f) { agentHistory(f.src).then((h) => { if (f.isConnected) f._history = h; }); }
 
 // The tile's persistent terminal layer: f._envOld when it was built on an
@@ -135,7 +141,7 @@ export function ago(iso) {
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   return `${Math.floor(s / 86400)}d ago`;
 }
-export const rowTitle = (r) => r.name || r.preview || `${r.provider} session`;
+export const rowTitle = (r) => r.name || r.preview || (isSeveral(r) ? setName(r.tiles) : `${r.provider} session`);
 // a harness's name: among the tile's, else in the whole catalog — a past
 // session of one the tile no longer allows still reads by its name
 let _catalog = [];
@@ -147,7 +153,7 @@ export const providerName = provName;
 // openHistory shows a past session read-only: a <bx-agent> in history mode
 // (no process, no id — never absorbed into a live row, term-sessions.js).
 export function openHistory(f, row) {
-  f._sessions = [...f._sessions, { key: uid(), ref: uid(), id: null, kind: 'agent', history: row.id, name: row.name || '', ended: true }];
+  f._sessions = [...f._sessions, { key: uid(), ref: uid(), id: null, kind: 'agent', history: row.id, name: row.name || '', ended: true, ...(isSeveral(row) ? { tiles: row.tiles } : {}) }];
   f._setActive(f._sessions.length - 1);
 }
 
@@ -165,6 +171,8 @@ export async function openSession(f, id) {
   const live = () => f._sessions.findIndex((t) => t.id === id && !t.ended);
   if (live() < 0) await f._relist();
   let i = live();
+  const guest = i < 0 && (f._guests || []).find((r) => r.id === id);
+  if (guest) return new Promise((ok) => { askOpenSession(f, { tile: guest.tiles[0], session: id }, ok); }); // its tab is in its first tile's window
   if (i < 0) i = f._sessions.findIndex((t) => t.id === id || t.history === id); // its tab stayed after it ended, or its transcript is open
   if (i < 0) {
     const row = (await agentHistory(f.src)).find((r) => r.id === id);
@@ -243,8 +251,11 @@ export function dropStart(f) { if (f._starting && !f._homeAsk) { f._starting = n
 
 // listed(f, rows): the tab list after a session listing (term-sessions.js
 // tabsFrom; each tab keeps its target, keepTargets). The listing is kept
-// (f._listedRows; how many, f._lists) for claimed() and the testApi.
-export function listed(f, rows) {
+// (f._listedRows; how many, f._lists) for claimed() and the testApi. The
+// sessions of other tiles that work here too are rows, never tabs (f._guests).
+export function listed(f, all) {
+  const { own: rows, guests } = splitRows(all, f.src);
+  if (guests.length || f._guests?.length) { f._guests = guests; f.requestUpdate(); }
   f._listedRows = rows; f._lists = (f._lists | 0) + 1;
   f._sessions = keepTargets(tabsFrom(rows, f._sessions), f._sessions, rows);
 }
@@ -274,7 +285,7 @@ export function gotSession(f, key, ev) {
     // this user may pick on this tile — the select renders that list (D54).
     const { run, draft, ...c } = cur;
     return { ...c, kind: d.kind || c.kind || 'shell', name: c.name || d.name || '', net: d.net || c.net || null, scopes: d.scopes || c.scopes || null,
-      label: d.label || '', baseOutdated: !!d.baseOutdated, ...sessionEcho(f, ev, key) };
+      label: d.label || '', baseOutdated: !!d.baseOutdated, ...(isSeveral(d) ? { tiles: d.tiles } : {}), ...sessionEcho(f, ev, key) };
   });
 }
 
@@ -282,9 +293,10 @@ export function gotSession(f, key, ev) {
 // the agent replays the earlier turns, then continues). replaceKey swaps the
 // read-only tab it was being viewed in for the live one, in place.
 export function resumeHistory(f, row, replaceKey) {
+  if (isElsewhere(f, row)) return resumeThere(f, row).then((why) => { if (!why && replaceKey) f._closeTerm(replaceKey, true); });
   const i = replaceKey ? f._sessions.findIndex((t) => t.key === replaceKey) : -1;
   // in place of the read-only tab it was viewed in: its ref, so it opens where that tab was (D202)
-  const tab = { key: uid(), ref: i >= 0 ? f._sessions[i].ref || uid() : uid(), id: null, kind: 'agent', provider: row.provider, resume: row.id, name: row.name || '', vm: wantVM(f) };
+  const tab = { key: uid(), ref: i >= 0 ? f._sessions[i].ref || uid() : uid(), id: null, kind: 'agent', provider: row.provider, resume: row.id, name: row.name || '', vm: wantVM(f), ...(isSeveral(row) ? { tiles: row.tiles } : {}) };
   f._sessions = i >= 0 ? f._sessions.map((t, j) => (j === i ? tab : t)) : [...f._sessions, tab];
   f._setActive(i >= 0 ? i : f._sessions.length - 1);
 }
@@ -308,7 +320,8 @@ export async function restartAgent(f, i, patch, what, quiet, signin) {
   const ok = quiet || await f._confirm(`Restart this agent ${what}?`,
     'Its sandbox restarts with the new setting. The conversation continues where the agent can reopen its own session (Claude Code, OpenCode); otherwise it starts fresh, and this conversation stays under Recent sessions.',
     'Restart');
-  if (!ok) return false;
+  // on more tiles: which home it has there is asked first, where there is no answer (their question, once for all)
+  if (!ok || (patch.tiles && (await askHome(f, undefined, patch.tiles.length > 1 ? patch.tiles : null)) === false)) return false;
   const key = uid();
   f._sessions = f._sessions.map((t, j) => (j === i ? { ...t, ...patch, key, id: null, restarting: true } : t));
   f._setActive(i);
@@ -316,7 +329,7 @@ export async function restartAgent(f, i, patch, what, quiet, signin) {
   try {
     const r = await fetch(`/api/xbin/term/sessions/${encodeURIComponent(cur.id)}/restart${targetQuery(want)}`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ net: want.net || undefined, api: want.api !== false, gpu: want.gpu || 'none', vm: !!want.vm, signin: signin || undefined }),
+      body: JSON.stringify({ net: want.net || undefined, api: want.api !== false, gpu: want.gpu || 'none', vm: !!want.vm, signin: signin || undefined, tiles: want.tiles || undefined }),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || `restart failed (${r.status})`);
@@ -324,7 +337,7 @@ export async function restartAgent(f, i, patch, what, quiet, signin) {
     const refused = targetRefused(f, want, s);
     if (refused) throw new Error(refused);
     // (a listing may already have shown the new row: one tab per session, this one)
-    claimed(f, key, s.id, (t) => ({ ...t, restarting: false, net: t.net ?? s.net ?? null, scopes: s.scopes ?? t.scopes, label: s.label || '' }));
+    claimed(f, key, s.id, ({ tiles, ...t }) => ({ ...t, ...(isSeveral(s) ? { tiles: s.tiles } : {}), restarting: false, net: t.net ?? s.net ?? null, scopes: s.scopes ?? t.scopes, label: s.label || '' }));
   } catch (e) {
     // refused before it ended (a sign-in switch the rule refused meanwhile, D361; a picker it can't have): the
     // session runs on — its tab back as it was; else ended, with its (now gone) id: a pending-looking tab would
@@ -342,11 +355,12 @@ export async function restartAgent(f, i, patch, what, quiet, signin) {
 export function launcherItems(f) {
   const provs = f._providers || [];
   const label = (k) => (k.kind === 'shell' ? 'Bash' : (provs.find((p) => p.id === k.provider)?.name || k.provider || 'Agent'));
-  const start = (k) => begin(f, kindKey(k), (o) => f._startKind(k.kind === 'shell' ? 'shell' : 'agent', k.kind === 'shell' ? null : k.provider, o));
+  const start = (k) => begin(f, kindKey(k), (o) => f._startKind(k.kind === 'shell' ? 'shell' : 'agent', k.kind === 'shell' ? null : k.provider, { ...o, tiles: startTiles(f) }));
   const agent = (p) => ({ label: p.name, icon: 'agent', action: () => start({ kind: 'agent', provider: p.id }) });
   const items = [];
   const { shown, hidden } = splitHidden(provs);
-  const last = lastKind();
+  const last = lastKind(), on = startTiles(f);
+  if (on) items.push({ kind: 'header', label: `On ${tilesWord(on.length)}` }); // (ticked on the start screen: what is started here is on them too)
   if (last && (last.kind === 'shell' || shown.some((p) => p.id === last.provider))) {
     items.push({ label: label(last), hint: 'last', icon: 'refresh', action: () => start(last) });
     items.push({ kind: 'sep' });
@@ -357,7 +371,9 @@ export function launcherItems(f) {
     items.push({ label: HIDDEN.fold, icon: 'eye-slash', hint: `${hidden.length}`, items: [...hidden.map(agent),
       { kind: 'sep' }, { label: HIDDEN.settings, icon: 'settings', action: () => openHarnessSettings() }] });
   }
-  const recent = recentRows(f);
+  items.push({ kind: 'sep' }, { label: 'Several tiles…', icon: 'grid', hint: on ? tilesWord(on.length) : '', action: () => openSeveral(f) });
+  const guests = guestItems(f), recent = recentRows(f);
+  if (guests.length) items.push({ kind: 'header', label: 'Running' }, ...guests);
   if (recent.length) {
     items.push({ kind: 'sep' });
     items.push({ label: 'Recent sessions', items: recent.map((r) => ({ label: rowTitle(r), hint: `${provName(f, r.provider)}, ${ago(r.ended)}`, action: () => openHistory(f, r) })) });

@@ -35,7 +35,7 @@ import { workflowView, viewOf } from '/vendor/chat/workflow.js';
 import { tokenWords } from '/vendor/chat/workflow-model.js';
 import {
   headline, subline, outcome, stateChip, commandOf, isPlanApproval, planText, stripAnsi, rawText, filesStat, unifiedDiff, diffPatch, patchLines,
-  placesOf, taskOf, OUTPUT_TAIL, DIFF_LINES, lineCount, headLines, diffBody,
+  placesOf, taskOf, OUTPUT_TAIL, DIFF_LINES, lineCount, headLines, diffBody, groupFiles,
 } from '/vendor/chat/tools.js';
 
 // ---- the diff highlighter (optional) ----------------------------------------------------
@@ -310,15 +310,26 @@ const FSTATUS = { added: 'A', modified: 'M', deleted: 'D', renamed: 'R', typecha
  * filesView(b, set, ctx, label): what a call or a turn changed on disk (a
  * ChangeSet), reviewed a file at a time: folded, its counts; open, its
  * files; a file's row opens that file's diff (ctx.fileDiff), its first
- * DIFF_LINES lines until "Show all" — never the whole patch at once.
+ * DIFF_LINES lines until "Show all" — never the whole patch at once. A
+ * session on several tiles says each file's `tile` (revision 16): the files
+ * stand under their tile, with its own counts.
  */
 export function filesView(b, set, ctx, label = '') {
-  const st = filesStat(set);
+  const st = filesStat(set), by = groupFiles(set), several = by.some((g) => g.tile);
   const open = ctx.isOpen(b, 'files', false);
   return html`<details class="bxc-files" @toggle=${(e) => toggled(e, b, ctx, 'files', false)}>
-    <summary>${label || 'Changed'} ${st.n} file${st.n === 1 ? '' : 's'} <span class="bxc-add">+${st.add}</span> <span class="bxc-del">−${st.del}</span></summary>
-    ${open ? html`<ul class="bxc-flist">${(set.files || []).map((c) => fileRow(b, set, c, ctx))}</ul>` : nothing}
+    <summary>${label || 'Changed'} ${st.n} file${st.n === 1 ? '' : 's'}${several ? html` in <span data-in title=${by.map((g) => g.tile).join('\n')}>${by.length === 1 ? by[0].tile : `${by.length} tiles`}</span>` : nothing} <span class="bxc-add">+${st.add}</span> <span class="bxc-del">−${st.del}</span></summary>
+    ${!open ? nothing : !several ? fileRows(b, set, set.files, ctx) : by.map((g) => html`<div class="bxc-ftile" data-tile=${g.tile}><span class="bxc-ftn" title=${g.tile}>${g.tile}</span><span class="bxc-add">+${g.add}</span><span class="bxc-del">−${g.del}</span></div>${fileRows(b, set, g.files, ctx)}`)}
   </details>`;
+}
+
+/** fileRows(b, set, files, ctx): some of a change set's files, a row each, as filesView lists them (revision 16). */
+export const fileRows = (b, set, files, ctx) => html`<ul class="bxc-flist">${(files || []).map((c) => fileRow(b, set, c, ctx))}</ul>`;
+
+/** placeView(b, ctx): the tile a call or a request is about, where its session has several (ChatCtx.placeOf; revision 16). */
+export function placeView(b, ctx) {
+  const at = ctx.placeOf ? ctx.placeOf(b) : null;
+  return at && at.name ? html`<span class="bxc-place" title=${at.title || at.name}>${at.name}</span>` : nothing;
 }
 
 function fileRow(b, set, c, ctx) {
@@ -326,7 +337,7 @@ function fileRow(b, set, c, ctx) {
     <span class="bxc-fp" title=${c.path}>${c.oldPath ? `${c.oldPath} → ` : ''}${c.path}</span>${c.binary ? html` <span class="bxc-muted">binary</span>` : html` <span class="bxc-add">+${c.add}</span> <span class="bxc-del">−${c.del}</span>`}
     ${ctx.openDiff ? html`<button class="bxc-more" title="open this file's diff" @click=${(e) => { e.preventDefault(); ctx.openDiff(b, set, c); }}>open</button>` : nothing}`;
   if (c.binary || !ctx.fileDiff) return html`<li><div class="bxc-frow-static">${head}</div></li>`;
-  const slot = 'f:' + c.path;
+  const slot = `f:${c.tile ? `${c.tile}:` : ''}${c.path}`;
   return html`<li><details class="bxc-frow" @toggle=${(e) => toggled(e, b, ctx, slot, false)}>
     <summary><bx-icon class="bxc-cr" name="caret-right"></bx-icon>${head}</summary>
     ${ctx.isOpen(b, slot, false) ? fileBody(b, ctx.fileDiff(b, set, c), ctx, slot, c.path) : nothing}
@@ -389,7 +400,7 @@ export function toolView(b, ctx, depth = 0, child = () => nothing) {
   const drawn = body.flat().some((x) => x !== nothing);
   return html`<details class="bxc-tool ${exec ? 'bxc-exec' : ''}" data-state=${b.state || ''} ?open=${open} @toggle=${(e) => toggled(e, b, ctx, 'body', dflt)}>
     <summary title=${exec ? cmd : rec.title || ''}>${callIcon(b)}
-      <span class="bxc-title">${depth === 0 && rec.parent && !b.$up ? html`<span class="bxc-under" title="under a subagent's call further up">↳ </span>` : nothing}${title}${sub ? html`<span class="bxc-sub">${sub}</span>` : nothing}</span>
+      <span class="bxc-title">${depth === 0 && rec.parent && !b.$up ? html`<span class="bxc-under" title="under a subagent's call further up">↳ </span>` : nothing}${title}${sub ? html`<span class="bxc-sub">${sub}</span>` : nothing}</span>${placeView(b, ctx)}
       ${lineEnd(b, nothing, ctx)}</summary>
     ${open ? html`<div class="bxc-body">${shot ? nothing : metaView(b, title, sub, cmd, ctx, inl)}${drawn ? body : pendingView(b)}</div>` : nothing}
   </details>`;

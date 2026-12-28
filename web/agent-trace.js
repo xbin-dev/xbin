@@ -60,9 +60,10 @@ export function diagnoseTab(f, t, extra = {}) {
 }
 
 /**
- * tabMenu(f, e, pane, ref, acts): a tab's menu. acts: {rename(i), close(ref)}
- * — the window's own actions (frame-ide-view.js). A session tab: Rename…,
- * and for an agent's, Diagnose context; then End session (a live one: as
+ * tabMenu(f, e, pane, ref, acts): a tab's menu. acts: {rename(i), close(ref),
+ * addTiles(i, rect)} — the window's own actions (frame-ide-view.js). A session
+ * tab: Rename…, for an agent's Diagnose context, for a live one Add tiles…;
+ * then End session (a live one: as
  * its × does) or Close (an ended one, a past one, any other tab).
  */
 export function tabMenu(f, e, ref, acts) {
@@ -73,8 +74,9 @@ export function tabMenu(f, e, ref, acts) {
   const items = [];
   if (t) items.push({ label: 'Rename…', icon: 'pencil', action: () => acts.rename(i) });
   if (traceOf(t)) items.push({ label: WORDS.item, icon: 'chart', hint: shortcutWord(), action: () => diagnoseTab(f, t, { title: acts.label || '' }) });
+  const live = t && t.id && !t.ended && !t.history, el = e.currentTarget;
+  if (live && acts.addTiles) items.push({ label: 'Add tiles…', icon: 'grid', action: () => acts.addTiles(i, el.isConnected ? el.getBoundingClientRect() : null) });
   if (items.length) items.push({ kind: 'sep' });
-  const live = t && t.id && !t.ended && !t.history;
   items.push(live ? { label: 'End session', icon: 'stop', danger: true, action: () => acts.close(ref) } : { label: 'Close', icon: 'xmark', action: () => acts.close(ref) });
   // a right-click opens at the pointer; the keyboard's menu key under the tab
   const at = e.type === 'contextmenu' && (e.clientX || e.clientY) ? { x: e.clientX, y: e.clientY } : { anchor: e.currentTarget.getBoundingClientRect() };
