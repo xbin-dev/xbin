@@ -10,11 +10,11 @@ import (
 )
 
 // covers D347 "each thing once" — a turn whose own notify_user (the door)
-// reached its person at normal or important raises no automatic "Agent
+// reached its person, a quiet one too (D438), raises no automatic "Agent
 // finished" row and no second push: the agent's opens the same session
 // (the real-model run's B5/B7: two pushes for one finish). A turn that sent
-// nothing, sent quiet, was lowered to quiet (a door budget, the person's
-// mute) or refused raises it as before; one that ends in an error still says
+// nothing, was lowered to quiet (a door budget, the person's mute) or
+// refused raises it as before; one that ends in an error still says
 // "Agent stopped"; a mark never outlives its turn.
 func TestDoorNotifyTakesTheTurnsEnd(t *testing.T) {
 	r := newDoorRig(t)
@@ -60,18 +60,18 @@ func TestDoorNotifyTakesTheTurnsEnd(t *testing.T) {
 	}
 	expectPushes(1, "a turn that sent nothing")
 
-	// quiet on purpose: the automatic end goes out
-	r.say(ses, map[string]any{"title": "FYI", "level": "quiet"})
+	// quiet, as a result it finished is told: that is the turn's end
+	r.say(ses, map[string]any{"title": "All 5 passed", "level": "quiet"})
 	end("end_turn")
-	if row, _ := turnRow(); row.Count != 2 {
+	if row, _ := turnRow(); row.Count != 1 {
 		t.Fatalf("after a quiet notify: %+v", row)
 	}
-	expectPushes(2, "a quiet notify, and its turn's end")
+	expectPushes(1, "a quiet notify, and its turn's end")
 
 	// a notify, then the turn ends in an error: "Agent stopped" is news the notification didn't carry
 	r.say(ses, map[string]any{"title": "Half done", "level": "important"})
 	end("error")
-	if row, _ := turnRow(); row.Count != 3 || row.Title != "Agent stopped — cal" {
+	if row, _ := turnRow(); row.Count != 2 || row.Title != "Agent stopped — cal" {
 		t.Fatalf("an error after a notify: %+v", row)
 	}
 	expectPushes(2, "an important notify, then an error")
@@ -81,7 +81,7 @@ func TestDoorNotifyTakesTheTurnsEnd(t *testing.T) {
 	end("cancelled")
 	expectPushes(1, "a notify, then cancelled")
 	end("end_turn")
-	if row, _ := turnRow(); row.Count != 4 {
+	if row, _ := turnRow(); row.Count != 3 {
 		t.Fatalf("the turn after a cancelled one: %+v", row)
 	}
 	expectPushes(1, "the turn after a cancelled one")
@@ -92,7 +92,7 @@ func TestDoorNotifyTakesTheTurnsEnd(t *testing.T) {
 	}
 	r.say(ses, map[string]any{"title": "muted"})
 	end("end_turn")
-	if row, _ := turnRow(); row.Count != 5 {
+	if row, _ := turnRow(); row.Count != 4 {
 		t.Fatalf("a muted tile's notify: %+v", row)
 	}
 	expectPushes(1, "a muted tile's turn end")
@@ -105,7 +105,7 @@ func TestDoorNotifyTakesTheTurnsEnd(t *testing.T) {
 		t.Fatalf("off: %s", res.Text)
 	}
 	end("end_turn")
-	if row, _ := turnRow(); row.Count != 6 {
+	if row, _ := turnRow(); row.Count != 5 {
 		t.Fatalf("an off tile's notify: %+v", row)
 	}
 	expectPushes(1, "an off tile's turn end")

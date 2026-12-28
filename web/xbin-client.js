@@ -347,8 +347,8 @@ const notify = (level, message) => report(level, message, true);
 // A row of their notifications, on the web and on their phones, which stays
 // after this page is gone. What isn't quiet stands before them until
 // notifyDone or they put it away.
-async function tellPerson(path, body) {
-  const r = await bfetch(`/api/xbin/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+async function tellPerson(url, body) {
+  const r = await bfetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error(`notify: ${r.status} ${await r.text()}`);
   return r.json();
 }
@@ -359,7 +359,7 @@ async function dataURL(blob) {
   return `data:${blob.type};base64,${btoa(s)}`;
 }
 const notifyAs = async (what, title, { body, link, group, kind, expires, actions, picture, person } = {}) =>
-  tellPerson('notify', { title, body, link, group, kind, expires, actions, person, picture: picture instanceof Blob ? await dataURL(picture) : picture, ...what });
+  tellPerson('/api/xbin/notify', { title, body, link, group, kind, expires, actions, person, picture: picture instanceof Blob ? await dataURL(picture) : picture, ...what });
 /** Something of theirs finished in the background: pick it up when you like. Quiet; opening it ends it. */
 const notifyFinished = (title, opts) => notifyAs({ level: 'quiet' }, title, opts);
 /** Something is stuck on them: say in title what they can do. It stays until notifyDone(key) or they put it away. */
@@ -370,7 +370,7 @@ const notifyNeeds = async (key, title, opts) => {
 /** Something happened they must know. It stays until they put it away. */
 const notifyKnow = (title, opts) => notifyAs({ level: 'normal' }, title, opts);
 /** What they were told under key is done. */
-const notifyDone = (key) => tellPerson('notify/resolve', { ref: key });
+const notifyDone = (key) => tellPerson('/api/xbin/notify/resolve', { ref: key });
 
 // --- height reporting to the embedding bx-frame ---
 const framed = window.parent !== window;

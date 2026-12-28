@@ -158,7 +158,10 @@ session calls (or `deployment`): running, building, failed with the error,
 its generation; **where saves go** (which deployment live reload rebuilds,
 or that someone paused it, with how many files changed since); the
 **hold** while an agent works; this session's target; each deployment's
-code, branch, backend and URL; deploys in progress; and what to do next.
+code, branch, backend and URL; deploys in progress; **how a notification
+this tile sent could be better** (it names no place to act, nothing can say
+it is done, its picture was left out: `notifyHint`, about the last one
+stored, never whom it went to); and what to do next.
 
 | Argument | |
 |---|---|
@@ -182,8 +185,8 @@ error, uptimeSec, restarts}, saves:{reach, paused, pausedBy, pausedAt,
 changedSincePause}, sessionDeployment, hasDeployments, primary,
 protectedPrimary, imported, partition, deployments:[{name, primary, code
 ("work-tree" or a checkpoint), branch, state, gen, error, url, api,
-deploying, lastDeploy}], tileAPI, hold:{enabled, held, changed, paths,
-sessions, since, building}}`. A code-only session's has `tileAPI: false`
+deploying, lastDeploy}], tileAPI, notifyHint, hold:{enabled, held, changed,
+paths, sessions, since, building}}`. A code-only session's has `tileAPI: false`
 and no deployments.
 
 ## tile_build
@@ -456,21 +459,24 @@ not touch what people use names a deployment (`dev`).
 
 ## notify_user
 
-Tells **the session's person** something they need to know while they are
-not watching — what a scheduled run found, a result they asked to be told
-about, a deadline (D347). It becomes a row of their [notification
-inbox](/docs/protocol/notifications.md), which their web shell and every
-device of theirs share, and — unless it is `quiet` — a push to their xbin
-app. Opening it opens **this session** (link `agent/<session>`); it joins
-the session's group in the inbox. The agent chooses the words and the
-level; nothing else:
+Tells **the session's person** something while they are not watching — what
+a scheduled run found, a result they asked to be told about, a deadline
+(D347). The rule its description gives is every sender's (D438): **notify
+only when the person can do something about it, say in the title what; quiet
+for what finished; otherwise it stays in front of them until it is done, so
+say when it is.** It becomes a row of their [notification
+inbox](/docs/protocol/notifications.md) and a push to their xbin app (a
+`quiet` one without a sound). Opening it opens **this session** (link
+`agent/<session>`); it joins the session's group in the inbox. The agent
+chooses the words and the level; nothing else:
 
 | Argument | |
 |---|---|
-| `title` | what happened, plain text (required; 80 characters, cut beyond) |
+| `title` | what they can do about it, or what happened, plain text (required unless `done`; 80 characters, cut beyond) |
 | `body` | the one or two facts they need (400 characters) |
-| `level` | `quiet` (in the inbox, never pushed), `normal` (the default), `important` (acting late would cost them) |
-| `key` | `a–z 0–9 -`, at most 40: a later call with the same key replaces the notification instead of adding one (ref `agent:<session>:<key>`; a scheduled job's runs share theirs: `job:<job>:<key>`) |
+| `level` | `quiet` (something finished: no sound, ends when they open it), `normal` (the default: they must act on it, or must know it; it stays on their web and their phones until it is done or they put it away), `important` (the same, and acting late would cost them) |
+| `key` | `a–z 0–9 -`, at most 40: what `done` names; a later call with the same key replaces the notification instead of adding one (ref `agent:<session>:<key>`; a scheduled job's runs share theirs: `job:<job>:<key>`) |
+| `done` | `true`, with a `key` and nothing else: what the person was told under it is done; it goes from their screens (`POST /notify/resolve`). It costs no budget |
 
 It is the session's own `POST /notify` — what `curl` with its terminal's
 `XBIN_TOKEN` could send, served in-process as that token
@@ -492,27 +498,29 @@ per person. Over a budget the call goes `quiet` — over an important one,
 refused costs nothing.
 
 **One finish, one notification.** A turn whose `notify_user` reached the
-person at `normal` or `important` raises no automatic "Agent finished" row
-of xbind's beside it when it ends: the agent's own opens the same session.
-One that went `quiet` (asked so, or lowered by a budget or the person's
-cap) or was not sent leaves xbind's as before, and a turn that ends in an
-error or another stop reason is still said.
+person raises no automatic "Agent finished" row of xbind's beside it when it
+ends: the agent's own opens the same session. One lowered to `quiet` by a
+budget or the person's cap, or not sent, leaves xbind's as before, and a turn
+that ends in an error or another stop reason is still said.
 
 **The answer** says what was kept: `Listed in <person>'s notifications as
 <level>.` or `Kept in <person>'s inbox as quiet…` — never whether a phone
 got it (that is the person's to read: protocol/devices.md §The trail) —
 then, when the level is lower than asked,
 why (this budget, xbind's flood bound or budget for the tile — in xbind's
-words with its numbers — or the person's settings) — or `Not sent: <why>`
-(past the flood bound: xbind's words and when it takes more). Its structured content: `{sentTo, level, asked, ref}`.
+words with its numbers — or the person's settings), and how it ends: with the
+key and `done: true`, or, without a key, only by the person — or `Not sent:
+<why>` (past the flood bound: xbind's words and when it takes more). Its
+structured content: `{sentTo, level, asked, ref}`; a done one's `{done, ref}`.
 
-The server's instructions carry one sentence: use it while the person is
-not watching, a few an hour, never for progress, questions or the end of a
-turn they watch. A [scheduled job](/docs/agent-jobs.md) on `notify:
+The server's instructions say the rule too, and: while the person is not
+watching, a few an hour, never for progress, questions or the end of a turn
+they watch. A [scheduled job](/docs/agent-jobs.md) on `notify:
 failures` (a new job's default) tells its person nothing of a run that
 finishes quietly: its run's prompt says to call `notify_user` when what
 the job looks for is there.
 
 ```json
-{"title": "ACME fell below 100", "body": "It trades at 99.20 (−4 % today).", "level": "important", "key": "acme-below-100"}
+{"title": "Sell ACME? It fell below 100", "body": "It trades at 99.20 (−4 % today).", "level": "important", "key": "acme-below-100"}
+{"key": "acme-below-100", "done": true}
 ```
