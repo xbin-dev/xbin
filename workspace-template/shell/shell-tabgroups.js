@@ -181,7 +181,7 @@ export function groupMenu(s, id, { at = {}, folder = null } = {}) {
     g.listed ? { icon: 'minus', label: 'Take out of the sidebar', title: 'its screens stay there', action: () => listGroup(s, id, false) }
       : { icon: 'plus', label: 'Add to the sidebar', title: 'dragging its tab there does the same', action: () => listGroup(s, id) },
     { kind: 'sep' },
-    { icon: 'expand', label: 'Ungroup', title: 'its tabs stay, each on its own', action: () => ungroup(s, id) },
+    { icon: 'split', label: 'Ungroup', title: 'its tabs stay, each on its own', action: () => ungroup(s, id) },
     ...(list.some((t) => t.open) ? [{ icon: 'xmark', label: 'Close', disabled: !othersLeft(s, g), title: 'closes its tabs; the screens stay in the sidebar', action: () => closeGroup(s, id) }] : []),
   ];
 }

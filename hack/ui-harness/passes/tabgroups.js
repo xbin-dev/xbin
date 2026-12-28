@@ -179,6 +179,8 @@ async function tabGroups(browser) {
   await menu(row('Ship'), 'Close');
   check(await strip() === 'Bugs Metrics Home' && (await under('Ship')).join() === 'Release,Inbox', `closed, it stays in the sidebar (${await strip()})`);
   await row('Ship').hover();
+  const clear = await row('Ship').evaluate((e) => { const r = (s) => e.querySelector(s).getBoundingClientRect(); return [r('.run').right, r('.all').left, r('.all').right, r('.more:not(.all)').left].map(Math.round); });
+  check(clear[0] <= clear[1] && clear[2] <= clear[3], `under the pointer its line ends before its two buttons (${clear})`);
   await row('Ship').locator('.all').click(); await settle(page);
   check((await strip()).includes('[Ship] Release Inbox') && await sh(page, (t) => ['tb', 'te'].includes(t.activeScreen)), `its button brings all of it back, one of them shown (${await strip()})`);
   check(await row('Ship').locator('.all').count() === 0, 'and goes when nothing of it is closed');

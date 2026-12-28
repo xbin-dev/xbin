@@ -112,14 +112,15 @@ export const sideCss = [scrollCss, baseCss, css`
     /* a tab group (D434): its glyph before its name; the list lights up under one dragged to it */
     .tabgroup { gap: 5px; }
     .sec.taking > .secb { box-shadow: inset 0 0 0 2px var(--bx-accent, #8C9BFF); }
-    .group .more.all { right: 19px; }
-    .group:has(.all):hover, .group:has(.all):focus-within { padding-right: 44px; }
-    :host(.drawer) .group:has(.all) { padding-right: 68px; }
-    :host(.drawer) .group .more.all { right: 31px; }
     /* its one button comes out at the line's end, which makes room */
     .group .more { position: absolute; right: -5px; top: 50%; translate: 0 -50%; }
     .group:has(.more):hover, .group:has(.more):focus-within { padding-right: 20px; }
     :host(.drawer) .group:has(.more) { padding-right: 32px; }
+    /* (a tab group with closed tabs has a second one, which opens them) */
+    .group .more.all { right: 19px; }
+    .group:has(.all):hover, .group:has(.all):focus-within { padding-right: 44px; }
+    :host(.drawer) .group:has(.all) { padding-right: 68px; }
+    :host(.drawer) .group .more.all { right: 31px; }
     .more { opacity: 0; }
     .item:hover .more, .group:hover .more, .item:focus-within .more, .group:focus-within .more, :host(.drawer) .more { opacity: 1; }
     /* the marks a row carries, before its ⋯ */
