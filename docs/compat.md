@@ -1368,10 +1368,14 @@ What existing senders and apps see:
 - **The web reads what it shows.** The Agent tab with a session's
   transcript on screen, the workspace agent's dock open, a tile's
   Scheduled tab and `/xbin/partitions` mark the rows of what they show
-  read (`POST /notifications/read`, the person's own session): a page
+  read (`POST /notifications/read`, the person's own session; from D438 the
+  quiet ones alone): a page
   tells xbind, which can't know what a tab shows. Two new browser keys:
-  `localStorage['xbin-inbox-filter']` (the panel's filter) and
-  `['xbin-inbox-closed']` (the popups closed in this browser).
+  `localStorage['xbin-inbox-filter']` (the panel's filter; a filter it no
+  longer has shows all) and `['xbin-inbox-down']` (how far the pop-ups were
+  dragged down, D438). `['xbin-inbox-closed']` is gone with what it held, the
+  pop-ups closed in one browser alone: such a row is still unread, so it
+  stands again once, until it is done or dismissed.
 - **Additive wire.** New routes `/notifications…` and `/notify/resolve`,
   the page `GET /xbin/inbox` (rule 2) and its modules under `/vendor/`
   (rule 3), the `notifications` event, `inbox/1` in `GET /devices/push`
@@ -1395,7 +1399,11 @@ What existing senders and apps see:
     upgrade): it draws by `state` and counts by `counts.unread`, both of
     which are now answered for the web, so it stays right: a row it marks
     read stays `unread`, counted, in place; a row it dismisses goes from the
-    web. `away`, `opened`, `picture`, `counts.web`, `counts.app` it ignores.
+    web. An older scaffold on the new chrome (the usual case: the shell is the
+    workspace's copy, the chrome xbind's) has all of it but two places: the
+    pop-ups stand under the window's own top edge, not under a banner that
+    moved the bar, and over a tile's pop-out rather than beside it. Its
+    `atSource` is asked no more. `away`, `opened`, `picture`, `counts.web`, `counts.app` it ignores.
   - **The app from before it** (`inbox/1`): `state`, `counts` and `badge` are
     answered for the app. Opening a notification that isn't quiet no longer
     takes the others' copies away or lowers the badge; dismissing the row in

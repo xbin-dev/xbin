@@ -178,7 +178,7 @@ async function inboxActs(browser) {
     const id5 = (await notify(page, { title: 'Ed: photos', body: '8 pictures', link: '#thread=5', collapseId: 'm-5', actions: MAIL(5) })).body?.id;
     await page.locator(`${PANEL} .row[data-row="${id5}"] [data-act="thread"]`).click();
     check(!!(await until(async () => sh(page, (t, p) => t.frameFor(p)?.hash === 'thread=5', TILE), 'landed')), 'See the thread lands on the tile at its place');
-    check((await heard(page)).length === before && (await row(ctx, id5)).state === 'read', 'it called nothing; the row is read');
+    check((await heard(page)).length === before && (await row(ctx, id5)).opened > 0 && (await row(ctx, id5)).state === 'unread', 'it called nothing; the row is opened, and stands');
 
     // ---- 6. switched off ----
     await ctx.request.post(`${URL}/api/xbin/lifecycle`, { data: { component: TILE, state: 'disabled' } });

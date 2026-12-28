@@ -1,25 +1,28 @@
-// hack/ui-harness/passes/inbox.js — covers D347's web inbox: xbind's
-// <bx-inbox> (/vendor/bx-inbox.js) hooked by the shell (shell/shell-inbox.js)
-// and /xbin/inbox, against the real routes (a tile's own page notifies its
-// person: POST /api/xbin/notify from the frame):
-//   1. a tile notifies → the chip counts it and a short popup is raised (a
-//      row from the tile in front raises none); a collapse counts sends;
-//   2. opening the row lands on its tile at the link's fragment, the panel
-//      closes, the row is opened (on the server) and stands: counted (D438);
-//   3. a second browser of the same person: an important row's popup stays
-//      in both (past the short popup's time), opened in the second it stays
-//      in the first, dismissed there it closes and the count drops;
-//   4. dismiss one (gone, in History as Dismissed), History, Restore (back,
-//      unread); dismissing a source, Undo;
-//   5. quiet raises nothing and isn't counted;
-//   6. filters: Unread, Needs you, Important, a source;
+// hack/ui-harness/passes/inbox.js — covers D347's web inbox as D438 has it:
+// xbind's <bx-inbox> (/vendor/bx-inbox.js) hooked by the shell
+// (shell/shell-inbox.js) and /xbin/inbox, against the real routes (a tile's
+// own page notifies its person: POST /api/xbin/notify from the frame). What
+// stands in front of the person is inbox-stands.js's; here, the list:
+//   1. a collapse counts sends, a count beside the row; opening the panel
+//      changes nothing;
+//   2. opening a row lands on its tile at the link's fragment, the panel
+//      closes, the row is opened (on the server) and still counted;
+//   3. its three parts, in their order: Needs you, Take note, Quiet; a place
+//      with one row is said beside it;
+//   4. dismiss one (gone, in History as Dismissed, away on the web), History
+//      says how each ended (done, expired, on the phone), Restore (back, and
+//      standing); dismissing a source, only what is shown under it, Undo;
+//      Quiet's own Dismiss, which leaves what waits; Dismiss all, which leaves
+//      what came since;
+//   6. filters: the parts, a source;
 //   7. the keyboard: the chip's panel takes focus, ↓ moves, Delete
 //      dismisses, Enter opens, Esc closes with focus back on the chip;
 //   8. Settings › Notifications: xbind's rows joined with the shell's
 //      Dismissed row; a source capped Quiet (the next row from it quiet,
-//      uncounted), Unmute; quiet hours stored and said not to act yet;
+//      uncounted), Unmute; quiet ones on the phone; quiet hours stored and
+//      said not to act yet;
 //   9. the Agent tab tells xbind what was seen: a turn of the scripted agent
-//      ends while its transcript is on screen → the session's row is read
+//      ends while its transcript is on screen → the session's quiet row is read
 //      (unisolated: the scripted agent is a host path);
 //  10. /xbin/inbox lists the rows and opens one into the workspace;
 //  11. 390×844: the panel is the page under the top bar;
@@ -35,226 +38,135 @@
 // row, a hundred rows in several groups, sticky popups, history, the
 // settings section, 390×844).
 const path = require('path');
-const { URL, OUT, fs, sleep, log, THEME, login, closeCtx, sh, fr, waitFor, openShell, usePersonalScreen, openTile, tileFrame, shot, checker } = require('../lib');
+const { URL, OUT, fs, sleep, log, THEME, login, closeCtx, sh, fr, waitFor, openShell, openTile, shot, checker } = require('../lib');
 const places = require('./inbox-places');
 
 const A = 'apps/pinned', B = 'apps/leads', C = 'apps/offline';
-const CHIP = 'bx-shell .top button.chip.inbox';
-const PANEL = 'bx-shell bx-inbox';
-const ib = (page, fn, arg) => sh(page, (t, a) => new Function('i', 'arg', `return (${a.f})(i, arg)`)(t.inbox(), a.arg), { f: fn.toString(), arg: arg ?? null });
-const pops = (page) => sh(page, (t) => t.inboxPopups()?.shown() ?? []);
-const chipCount = async (page) => { const c = page.locator(`${CHIP} [data-inbox-count]`); return (await c.count()) ? Number((await c.innerText()).trim()) : 0; };
-async function until(fn, label, timeout = 10000) {
-  const end = Date.now() + timeout;
-  for (;;) {
-    const v = await fn().catch(() => null);
-    if (v) return v;
-    if (Date.now() > end) throw new Error(`timed out: ${label}`);
-    await sleep(100);
-  }
-}
-const soft = (p) => p.then((v) => v, () => null);
-
-// notify(page, tile, body): the tile's own page notifies its person (a frontend's POST /notify)
-async function notify(page, tile, body) {
-  const f = await tileFrame(page, tile);
-  // its page's client first (a fresh instance builds and loads the tile while the pass goes on); polled, not on
-  // animation frames: a frame below the fold gets none
-  await f.waitForFunction(() => !!(window.xbin && window.xbin.fetch), null, { timeout: 20000, polling: 100 });
-  return f.evaluate(async (b) => {
-    const r = await window.xbin.fetch('/api/xbin/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
-    return { status: r.status, body: await r.json().catch(() => null) };
-  }, { user: 'admin', ...body });
-}
-// rows(ctx, q): the person's rows on the server
-async function rows(ctx, q = 'view=all&limit=500') {
-  const r = await ctx.request.get(`${URL}/api/xbin/notifications?${q}`);
-  return r.ok() ? (await r.json()).items || [] : [];
-}
-const row = async (ctx, id) => (await rows(ctx)).find((x) => x.id === id) || null;
-const clean = (ctx) => ctx.request.post(`${URL}/api/xbin/notifications/dismiss`, { data: { all: true } });
-
-async function shell(browser, opts = {}) {
-  const S = await login(browser, 'admin', 'admin', { viewport: { width: 1440, height: 900 }, ...opts });
-  await openShell(S.page);
-  await usePersonalScreen(S.page);
-  await waitFor(S.page, (t) => t.inboxChip !== 'loading', null, { timeout: 15000, label: 'the inbox chip decided' });
-  return S;
-}
+const { CHIP, PANEL, until, soft, notify, rows, row, clean, shell, ib, pops, chipCount, toFront, call, counts } = require('./inbox-kit');
 
 async function flow(browser, check) {
   const S = await shell(browser);
   const { ctx, page } = S;
+  const send = async (tile, body) => { const n = await notify(page, tile, body); if (n.status !== 202 || !n.body?.id) throw new Error(`notify: ${JSON.stringify(n)}`); return n.body.id; };
+  const drawn = () => ib(page, (i) => i.drawn()), live = () => ib(page, (i) => i.live());
+  const listed = (id) => until(async () => (await live()).some((r) => r.id === id), 'the row is in the list');
+  const open = async () => { if (!(await page.locator(`${PANEL} .win`).count())) await page.locator(CHIP).click(); await page.locator(`${PANEL} .win`).waitFor(); };
   try {
     await clean(ctx);
     await ctx.request.put(`${URL}/api/xbin/notifications/prefs`, { data: {} });
-    check(await sh(page, (t) => t.inboxChip) === 'shown' && await page.locator(CHIP).count() === 1, 'the top bar has the inbox chip');
-    await waitFor(page, (t) => t.inbox()?.state === 'ready', null, { label: 'the inbox read' });
+    check(await page.locator(CHIP).count() === 1, 'the top bar has the inbox chip');
     for (const p of [A, B, C]) await openTile(page, p);
-    // C in front (its title bar pressed): A's and B's rows are from elsewhere
-    const toFront = async (p) => { await page.locator(`.card[data-path="${p}"] .head`).first().dispatchEvent('pointerdown', { button: 0, isPrimary: true, pointerId: 1 }); await page.mouse.up(); };
-    await toFront(C);
+    await toFront(page, C);
 
-    // ---- 1. a tile notifies: the count and a short popup ----
-    const before = await chipCount(page);
-    const n1 = await notify(page, A, { title: 'Lead assigned to you', body: 'Acme Corp, 40 seats', link: '#lead/42', group: { key: 'lead=42', title: 'Acme Corp' }, collapseId: 'lead-42' });
-    check(n1.status === 202 && n1.body?.id, `the tile's notify made a row (${JSON.stringify(n1)})`);
-    const id1 = n1.body?.id;
-    const counted = await soft(until(async () => (await chipCount(page)) === before + 1, 'the chip counts it'));
-    check(!!counted, `the chip counts the new row (${before} → ${await chipCount(page)})`);
-    const p1 = await soft(until(async () => (await pops(page)).find((p) => p.id === id1), 'its popup'));
-    check(p1 && !p1.sticky, `a normal row raises a short popup (${JSON.stringify(p1)})`);
-    await shot(page, `inbox-popup-${THEME}`, { fullPage: false });
-    // a row from the tile in front: counted, no popup
-    const nC = await notify(page, C, { title: 'Crawl finished', body: 'C is in front' });
-    await soft(until(async () => (await ib(page, (i) => i.live())).some((r) => r.id === nC.body?.id), 'C row read by the page'));
-    await sleep(300);
-    const pc = (await pops(page)).find((p) => p.id === nC.body?.id);
-    check(!!nC.body?.id && !pc, `a normal row from the tile in front raises no popup (${JSON.stringify(await pops(page))})`);
-    // a collapse: the same collapseId takes the row over, its count chip
-    const k0 = (await row(ctx, id1))?.count || 0;
-    await notify(page, A, { title: 'Lead assigned to you', body: 'Acme Corp, 45 seats now', link: '#lead/42', group: { key: 'lead=42', title: 'Acme Corp' }, collapseId: 'lead-42' });
-    const col = await soft(until(async () => { const r = await row(ctx, id1); return r && r.count === k0 + 1 ? r : null; }, 'collapsed'));
-    check(col && col.body.includes('45'), `a send with the same collapseId takes the row over (count ${k0} → ${col?.count})`);
+    // ---- 1. sends of one row; the panel open changes nothing ----
+    const lead = (n) => ({ title: 'Lead assigned to you', body: `Acme Corp, ${n} seats`, link: '#lead/42', group: { key: 'lead=42', title: 'Acme Corp' }, collapseId: 'lead-42' });
+    const id1 = await send(A, lead(40));
+    await until(async () => (await chipCount(page)) === 1, 'counted');
+    await send(A, lead(45));
+    const col = await until(async () => { const r = await row(ctx, id1); return r?.count === 2 && r; }, 'collapsed');
+    check(col.body.includes('45') && await chipCount(page) === 1, 'a send with the same collapseId takes the row over: one row, counted once');
+    await open();
+    await until(async () => (await page.locator(`${PANEL} .row .open[data-id="${id1}"] .n`).innerText()).trim() === '2', 'a count of sends');
+    const d1 = (await drawn()).find((x) => x.id === id1);
+    check(d1.part === 'know' && d1.section === A && d1.group === 'lead=42' && d1.place === 'Acme Corp', `listed under its source, its place beside it (${JSON.stringify([d1.part, d1.section, d1.group, d1.place])})`);
+    check(await chipCount(page) === 1 && !(await row(ctx, id1)).opened, 'the panel open changes nothing');
+    check((await pops(page)).length === 0 && !(await page.locator('bx-shell bx-inbox-popups .stack').isVisible()), 'it takes the pop-ups\' place meanwhile');
 
-    // ---- 2. open it: the tile, at the fragment; opened, and it stands (D438) ----
-    const closedCount = await chipCount(page);
-    await page.locator(CHIP).click();
-    await page.locator(`${PANEL} .win`).waitFor();
-    const drawnN = await soft(until(async () => (await page.locator(`${PANEL} .row .open[data-id="${id1}"] .n`).count()) === 1, 'count chip'));
-    check(!!drawnN && (await page.locator(`${PANEL} .row .open[data-id="${id1}"] .n`).innerText()).trim() === String(k0 + 1), `the row wears a count chip: ${k0 + 1} sends`);
-    await sleep(300);
-    check(closedCount > 0 && await chipCount(page) === closedCount, `opening the panel does not clear the count (${closedCount} → ${await chipCount(page)})`);
-    await shot(page, `inbox-panel-${THEME}`, { fullPage: false });
-    const unread0 = await chipCount(page);
+    // ---- 2. open it: the tile, at the fragment; opened, still there ----
     await page.locator(`${PANEL} .row .open[data-id="${id1}"]`).click();
-    const landed = await soft(waitFor(page, (t, p) => t.frameFor(p)?.hash === 'lead/42', A, { timeout: 10000, label: 'landed' }).then(() => true));
-    check(!!landed, `opening the row lands on ${A} at #lead/42 (${await sh(page, (t, p) => t.frameFor(p)?.hash, A)})`);
-    check(await page.locator(`${PANEL} .win`).count() === 0, 'the panel closed');
-    const r1 = await soft(until(async () => { const r = await row(ctx, id1); return r && r.opened ? r : null; }, 'opened on the server'));
-    check(r1?.state === 'unread', `the row is opened on the server, and stands (${r1?.state}, opened ${r1?.opened})`);
-    check(await chipCount(page) === unread0, `opening it moves no count (${unread0} → ${await chipCount(page)})`);
+    await waitFor(page, (t, p) => t.frameFor(p)?.hash === 'lead/42', A, { label: 'landed' });
+    check(await page.locator(`${PANEL} .win`).count() === 0, `opening the row lands on ${A} at #lead/42, the panel closed`);
+    const r1 = await until(async () => { const r = await row(ctx, id1); return r?.opened && r; }, 'opened on the server');
+    check(r1.state === 'unread' && await chipCount(page) === 1, `it is opened, and stays, counted (${r1.state})`);
     check(await sh(page, (t) => t.routeMessage) == null, 'no "can\'t be shown" strip');
 
-    // ---- 3. a second browser: an important row stays in both; read there, gone here ----
-    const T = await shell(browser);
-    try {
-      const nI = await notify(page, B, { title: 'Contract expires today', body: 'Sign before 17:00', link: '#contract/9', level: 'important' });
-      const idI = nI.body?.id;
-      check(nI.body?.level === 'important', `the important row is stored important (${JSON.stringify(nI.body)})`);
-      const both = await soft(until(async () => (await pops(page)).some((p) => p.id === idI && p.sticky) && (await pops(T.page)).some((p) => p.id === idI && p.sticky), 'sticky in both'));
-      check(!!both, 'an important row raises a popup in both browsers');
-      const nS = await notify(page, A, { title: 'Short one', body: 'goes by itself' });
-      await soft(until(async () => (await pops(page)).some((p) => p.id === nS.body?.id), 'short one shown'));
-      await shot(page, `inbox-sticky-${THEME}`, { fullPage: false });
-      await sleep(7200);
-      const after = await pops(page);
-      check(after.some((p) => p.id === idI) && !after.some((p) => p.id === nS.body?.id), `past the short popup's time the important one stays, the short one is gone (${JSON.stringify(after.map((p) => p.title))})`);
-      const cBefore = await chipCount(page);
-      // opened in the second browser: its panel, the row
-      await T.page.locator(CHIP).click();
-      await T.page.locator(`${PANEL} .row .open[data-id="${idI}"]`).click();
-      const seenI = await soft(until(async () => { const r = await row(ctx, idI); return r?.opened ? r : null; }, 'opened there'));
-      check(seenI?.state === 'unread' && (await pops(page)).some((p) => p.id === idI), 'opened in the second browser, it still stands in the first');
-      // put away there: its panel, Dismiss
-      await T.page.locator(CHIP).click();
-      await T.page.locator(`${PANEL} .row[data-row="${idI}"] button.x`).click();
-      const gone = await soft(until(async () => !(await pops(page)).some((p) => p.id === idI), 'closed in the first'));
-      check(!!gone, 'dismissed in the second browser, the popup closes in the first');
-      check(!!(await soft(until(async () => (await chipCount(page)) === cBefore - 1, 'count drops in the first'))), `…and the count drops there (${cBefore} → ${await chipCount(page)})`);
-      check(!(await pops(T.page)).some((p) => p.id === idI), 'the second browser\'s popup closed as it opened the row');
-    } finally { await closeCtx(T.ctx, T.page); }
+    // ---- 3. the three parts ----
+    const idQ = await send(A, { title: 'Index rebuilt', body: 'ready again', level: 'quiet' });
+    const idN = await send(C, { title: 'Approve the export?', body: 'The crawler waits for you', needs: true, link: '#ask/1', collapseId: 'ask-1' });
+    const idI = await send(B, { title: 'Contract expires today', body: 'Sign before 17:00', link: '#contract/9', level: 'important' });
+    await Promise.all([idQ, idN, idI].map(listed));
+    await open();
+    const parts = await until(async () => { const d = await drawn(); return d.length === 4 && d; }, 'all four drawn');
+    check(JSON.stringify(parts.map((x) => [x.part, x.id])) === JSON.stringify([['needs', idN], ['know', idI], ['know', id1], ['quiet', idQ]]), `what waits, then what to know (the important one first), then what is quiet (${JSON.stringify(parts.map((x) => [x.part, x.section]))})`);
+    check(await page.locator(`${PANEL} .part.needs .ph.bx-needs-you`).count() === 1 && await page.locator(`${CHIP}.bx-needs-you`).count() === 1, 'what waits wears the needs-you mark, the chip too');
+    const text = await page.locator(`${PANEL} .win`).innerText();
+    check(!text.includes('·') && !/unread/i.test(text), 'no "·" in the panel, and nothing calls what stands unread');
+    await shot(page, `inbox-panel-${THEME}`, { fullPage: false });
 
-    // ---- 4. dismiss, History, Restore; a source and Undo ----
-    const d1 = await notify(page, B, { title: 'Weekly digest', body: '12 new leads', link: '#digest' });
-    const idD = d1.body?.id;
-    await page.locator(CHIP).click();
-    await page.locator(`${PANEL} .row .open[data-id="${idD}"]`).waitFor();
-    await page.locator(`${PANEL} .row[data-row="${idD}"] button.x`).click();
-    check(!!(await soft(until(async () => (await page.locator(`${PANEL} .row[data-row="${idD}"]`).count()) === 0, 'gone'))), 'Dismiss takes the row out of the list');
-    check(!!(await soft(until(async () => (await row(ctx, idD))?.state === 'dismissed', 'dismissed on the server'))), 'the row is dismissed on the server');
+    // ---- 4. dismiss, History, Restore; a source; what is quiet; all ----
+    await page.locator(`${PANEL} .row[data-row="${idI}"] button.x`).click();
+    await until(async () => (await page.locator(`${PANEL} .row[data-row="${idI}"]`).count()) === 0, 'gone');
+    const away = await until(async () => { const r = await row(ctx, idI); return r?.state === 'dismissed' && r; }, 'dismissed on the server');
+    await until(async () => (await chipCount(page)) === 2, 'counted no more');
+    check(away.away?.web > 0 && !away.away?.app, `Dismiss puts it away on the web (${JSON.stringify(away.away)}), counted no more`);
+    const idD = await send(A, { title: 'Payment failed', body: 'Card declined', collapseId: 'pay' });
+    await until(async () => (await live()).some((r) => r.id === idD), 'one more');
+    await call(page, A, '/notify/resolve', { ref: 'pay' });
+    await until(async () => (await row(ctx, idD)).state === 'resolved', 'done');
     await page.locator(`${PANEL} [data-history]`).click();
-    const inHist = await soft(until(async () => (await page.locator(`${PANEL} .row.hist .open[data-id="${idD}"]`).count()) === 1, 'in history'));
-    check(!!inHist && (await page.locator(`${PANEL} .row.hist .open[data-id="${idD}"] .st`).innerText()).trim().toLowerCase() === 'dismissed', 'History lists it as Dismissed');
+    const ended = await until(async () => { const d = Object.fromEntries((await drawn()).map((x) => [x.id, x.ended])); return d[idI] && d[idD] && d; }, 'both in History');
+    check(ended[idI] === 'Dismissed' && ended[idD] === 'Done', `History says how each ended (${ended[idI]}, ${ended[idD]})`);
     await shot(page, `inbox-history-${THEME}`, { fullPage: false });
-    await page.locator(`${PANEL} [data-restore="${idD}"]`).click();
-    const back = await soft(until(async () => { const r = await row(ctx, idD); return r && r.state === 'unread' ? r : null; }, 'restored'));
-    check(!!back, `Restore brings it back, and it stands (${(await row(ctx, idD))?.state})`);
+    await page.locator(`${PANEL} [data-restore="${idI}"]`).click();
+    await until(async () => (await row(ctx, idI))?.state === 'unread', 'restored');
+    check(!(await row(ctx, idI)).away?.web && await until(async () => (await chipCount(page)) === 3, 'counted again'), 'Restore brings it back: it stands again');
     await page.locator(`${PANEL} [data-back]`).click();
-    check(!!(await soft(until(async () => (await page.locator(`${PANEL} .row .open[data-id="${idD}"]`).count()) === 1, 'listed again'))), 'the restored row is in the inbox again');
-    // everything from a source, and Undo (offered for more than one row)
-    const d2 = await notify(page, B, { title: 'Lead went cold', body: 'no answer in 30 days', link: '#lead/7' });
-    await page.locator(`${PANEL} .row .open[data-id="${d2.body?.id}"]`).waitFor();
-    const liveB = (await rows(ctx, `view=inbox&source=${encodeURIComponent(B)}`)).length;
-    await page.locator(`${PANEL} [data-dismiss-source="${B}"]`).click();
-    const undo = await soft(until(async () => (await page.locator(`${PANEL} [data-undo]`).count()) === 1, 'undo line'));
-    check(!!undo && liveB > 1, `dismissing a source offers Undo (${liveB} rows; ${undo ? await page.locator(`${PANEL} [data-undo]`).innerText() : ''})`);
-    check(!!(await soft(until(async () => (await rows(ctx, `view=inbox&source=${encodeURIComponent(B)}`)).length === 0, 'source gone'))), 'everything from the source is dismissed');
+    // a source's Dismiss: what is under it in that part, not what of it is quiet
+    await page.locator(`${PANEL} .part.know [data-dismiss-source="${A}"]`).click();
+    await until(async () => (await row(ctx, id1))?.state === 'dismissed', 'the source\'s, there');
+    check((await row(ctx, idQ)).state === 'unread', 'a source\'s Dismiss takes what stands under it there, not what else is from it');
+    await page.locator(`${PANEL} .part.quiet [data-dismiss-quiet]`).click();
+    await until(async () => (await row(ctx, idQ))?.state === 'dismissed', 'the quiet ones');
+    check((await row(ctx, idN)).state === 'unread' && (await row(ctx, idI)).state === 'unread', 'Quiet\'s Dismiss leaves what waits and what to know');
+    // Dismiss all: what is shown, as it is shown (one sent again since is another), and Undo
+    await ctx.route('**/api/xbin/notifications/dismiss', async (r) => { await send(C, { title: 'Approve the export now?', needs: true, link: '#ask/1', collapseId: 'ask-1' }); await r.continue(); });
+    await page.locator(`${PANEL} [data-dismiss-all]`).click();
+    await until(async () => (await row(ctx, idI))?.state === 'dismissed', 'all');
+    await ctx.unroute('**/api/xbin/notifications/dismiss');
+    check((await row(ctx, idN)).state === 'unread' && !!(await until(async () => (await live()).some((r) => r.id === idN && r.count === 2), 'listed')), 'Dismiss all takes what was shown: one sent again as it was pressed stands');
+    check((await page.locator(`${PANEL} [data-undo]`).innerText()).includes('Dismissed 2 notifications'), 'dismissing many offers Undo');
     await page.locator(`${PANEL} [data-undo-btn]`).click();
-    check(!!(await soft(until(async () => (await rows(ctx, `view=inbox&source=${encodeURIComponent(B)}`)).length === liveB, 'undone'))), 'Undo brings them back');
-
-    // ---- 5. quiet raises nothing ----
-    // (what Undo brought back counts again: the page's count is xbind's before the next is sent)
-    const standing = async () => (await (await ctx.request.get(`${URL}/api/xbin/notifications?limit=1`)).json()).counts.unread;
-    await soft(until(async () => (await chipCount(page)) === await standing(), 'the count is the server\'s'));
-    const cQ = await chipCount(page);
-    const nQ = await notify(page, A, { title: 'Index rebuilt', body: 'nothing to do', level: 'quiet' });
-    await soft(until(async () => (await ib(page, (i) => i.live())).some((r) => r.id === nQ.body?.id), 'quiet listed'));
-    await sleep(500);
-    check((await ib(page, (i) => i.live())).some((r) => r.id === nQ.body?.id && r.level === 'quiet'), 'a quiet row is in the inbox');
-    check(!(await pops(page)).some((p) => p.id === nQ.body?.id), 'a quiet row raises no popup');
-    check(await chipCount(page) === cQ, `a quiet row isn't counted (${cQ} → ${await chipCount(page)})`);
+    await until(async () => (await row(ctx, idI))?.state === 'unread', 'undone');
+    check(true, 'Undo brings them back');
 
     // ---- 6. filters ----
-    await notify(page, C, { title: 'Approve the export?', body: 'The crawler waits for you', needs: true, link: '#ask/1' });
-    await soft(until(async () => (await ib(page, (i) => i.live())).some((r) => r.needs), 'needs row'));
-    const shown = async () => (await ib(page, (i) => i.drawn())).map((d) => d.id);
-    const live = async () => ib(page, (i) => i.live());
-    await ib(page, (i) => i.setFilter('unread'));
-    const L = await live();
-    const u = await shown();
-    check(u.length > 0 && u.every((id) => L.find((r) => r.id === id)?.state === 'unread'), `Unread: only unread rows (${u.length})`);
-    await ib(page, (i) => i.setFilter('needs'));
-    const nd = await shown();
-    check(nd.length === L.filter((r) => r.needs).length && nd.length > 0, `Needs you: the waiting rows (${nd.length})`);
-    check(await page.locator(`${PANEL} .sh.needs.bx-needs-you`).count() === 1, 'the Needs you heading wears the needs-you mark');
-    await ib(page, (i) => i.setFilter('important'));
-    const im = await shown();
-    check(im.every((id) => L.find((r) => r.id === id)?.level === 'important'), `Important: only important rows (${im.length})`);
-    await ib(page, (i) => i.setFilter('all'));
+    await send(A, { title: 'Weekly digest', body: '12 new leads', level: 'quiet' });
+    await until(async () => new Set((await drawn()).map((x) => x.part)).size === 3, 'all three parts');
+    for (const f of ['needs', 'know', 'quiet']) {
+      await page.locator(`${PANEL} [data-filter="${f}"]`).click();
+      const d = await drawn(), n = (await live()).filter((r) => r.kind === f).length, k = await page.locator(`${PANEL} [data-filter="${f}"] .k`).innerText();
+      check(d.length === n && n > 0 && d.every((x) => x.part === f) && Number(k) === n, `the filter ${f}: that part alone (${n})`);
+    }
+    await page.locator(`${PANEL} [data-filter="all"]`).click();
     await page.locator(`${PANEL} select[data-source-filter]`).selectOption(A);
-    const sa = await shown();
-    check(sa.length > 0 && sa.every((id) => L.find((r) => r.id === id)?.source === A), `a source: only its rows (${sa.length})`);
+    const L = await live(), sa = await drawn();
+    check(sa.length > 0 && sa.every((x) => L.find((r) => r.id === x.id)?.source === A), `a source: only its rows (${sa.length})`);
     await page.locator(`${PANEL} select[data-source-filter]`).selectOption('');
-    check(await sh(page, () => !!document.querySelector('bx-shell').shadowRoot.querySelector('.top button.chip.inbox.bx-needs-you')), 'an unread row that waits: the chip wears the needs-you mark');
-    const text = await page.locator(`${PANEL} .win`).innerText();
-    check(!text.includes('·'), 'no "·" in the panel');
     await page.keyboard.press('Escape');
 
     // ---- 7. the keyboard ----
+    const at = () => ib(page, () => { const a = document.querySelector('bx-shell').shadowRoot.querySelector('bx-inbox').shadowRoot.activeElement; return a && a.classList.contains('open') ? a.dataset.id : null; });
     await page.locator(CHIP).focus();
     await page.keyboard.press('Enter');
     await page.locator(`${PANEL} .win`).waitFor();
-    const f0 = await soft(until(async () => ib(page, () => { const a = document.querySelector('bx-shell').shadowRoot.querySelector('bx-inbox').shadowRoot.activeElement; return a && a.classList.contains('open') ? a.dataset.id : null; }), 'a row has focus'));
-    check(!!f0, `the panel's first row has the keyboard (${f0})`);
+    const f0 = await until(at, 'a row has focus');
+    check(f0 === (await drawn())[0].id, 'the panel\'s first row has the keyboard');
     await page.keyboard.press('ArrowDown');
-    const f1 = await ib(page, () => document.querySelector('bx-shell').shadowRoot.querySelector('bx-inbox').shadowRoot.activeElement?.dataset.id);
-    check(f1 && f1 !== f0, `↓ moves to the next row (${f0} → ${f1})`);
+    const f1 = await at();
+    check(f1 === (await drawn())[1].id, '↓ moves to the next row');
     await page.keyboard.press('Delete');
-    check(!!(await soft(until(async () => (await row(ctx, f1))?.state === 'dismissed', 'Delete dismissed'))), 'Delete dismisses the row with the keyboard');
-    const f2 = await soft(until(async () => ib(page, () => document.querySelector('bx-shell').shadowRoot.querySelector('bx-inbox').shadowRoot.activeElement?.dataset.id), 'focus moved on'));
-    check(!!f2 && f2 !== f1, `…and the keyboard moves to a neighbour (${f2})`);
+    await until(async () => (await row(ctx, f1))?.state === 'dismissed', 'Delete dismissed');
+    const f2 = await until(at, 'focus moved on');
+    check(f2 !== f1, 'Delete dismisses the row, and the keyboard moves to a neighbour');
     await page.keyboard.press('Escape');
-    check(await page.locator(`${PANEL} .win`).count() === 0, 'Esc closes the panel');
-    const onChip = await sh(page, () => document.querySelector('bx-shell').shadowRoot.activeElement?.matches('.top button.chip.inbox'));
-    check(!!onChip, 'the chip has the keyboard again');
+    check(await page.locator(`${PANEL} .win`).count() === 0 && await sh(page, () => !!document.querySelector('bx-shell').shadowRoot.activeElement?.matches('.top button.chip.inbox')), 'Esc closes the panel, the chip has the keyboard again');
     await page.keyboard.press('Enter');
     await page.locator(`${PANEL} .win`).waitFor();
-    const target = await soft(until(async () => ib(page, () => document.querySelector('bx-shell').shadowRoot.querySelector('bx-inbox').shadowRoot.activeElement?.dataset.id), 'row focus'));
+    const target = await until(at, 'row focus');
     await page.keyboard.press('Enter');
-    check(!!(await soft(until(async () => !!(await row(ctx, target))?.opened, 'Enter opened'))), 'Enter opens the row');
-    if (await page.locator(`${PANEL} .win`).count()) await page.keyboard.press('Escape');
-  } finally { await closeCtx(ctx, page); }
+    await until(async () => { const r = await row(ctx, target); return r?.opened || r?.state === 'read'; }, 'Enter opened it');
+    check(true, 'Enter opens the row');
+  } finally { await clean(ctx); await closeCtx(ctx, page); }
 }
 
 async function settings(browser, check) {
@@ -267,6 +179,13 @@ async function settings(browser, check) {
     const W = 'bx-shell bx-settings';
     const joined = await soft(until(async () => (await page.locator(`${W} bx-inbox-prefs tr[data-source="${A}"]`).count()) === 1 && (await page.locator(`${W} [data-setting="dismissed"]`).count()) === 1, 'joined section'));
     check(!!joined, 'Settings › Notifications: xbind\'s sources, then the shell\'s Dismissed row, in one section');
+    const phone = () => ctx.request.get(`${URL}/api/xbin/notifications/prefs`).then((r) => r.json()).then((p) => p.phoneQuiet), pressed = () => page.locator(`${W} [data-phone-quiet][aria-pressed="true"]`).innerText();
+    check(await phone() === 'silent' && await pressed() === 'Without a sound', `quiet ones reach the phone without a sound, for one who never chose (${await phone()}, ${await pressed()})`);
+    await page.locator(`${W} [data-phone-quiet="none"]`).click();
+    await until(async () => await phone() === 'none' && await pressed() === 'Not at all', 'none kept');
+    await page.locator(`${W} [data-phone-quiet="silent"]`).click();
+    await until(async () => await phone() === 'silent', 'and back');
+    check(true, '…or not at all, as it is clicked');
     const navN = await page.locator(`${W} nav button.item[data-id="notifications"]`).count();
     check(navN === 1, `one Notifications in the navigation (${navN})`);
     const qhText = await page.locator(`${W} [data-setting="quiet-hours"] .bxs-about`).innerText();
@@ -327,22 +246,23 @@ async function agentSeen(browser, check, skip) {
 }
 
 async function inboxPage(browser, check) {
-  const S = await login(browser, 'admin', 'admin', { viewport: { width: 1440, height: 900 } });
+  const S = await shell(browser);
   const { ctx, page } = S;
   try {
+    await openTile(page, A);
+    const id = (await notify(page, A, { title: 'Lead assigned to you', body: 'Acme Corp', link: '#lead/7' })).body.id;
     await page.goto(`${URL}/xbin/inbox`);
     await page.locator('bx-inbox[page] .win').waitFor();
     const n = await soft(until(async () => (await page.locator('bx-inbox[page] .row .open').count()) > 0, 'page rows'));
     check(!!n, `/xbin/inbox lists the rows (${await page.locator('bx-inbox[page] .row .open').count()})`);
     check(await page.locator('bx-inbox[page] [data-close]').count() === 0 && await page.locator('bx-inbox[page] a.home').count() === 1, 'the page has no Close, a way back to the workspace');
+    const web = (await counts(ctx)).web;
+    check(await page.title() === `(${web}) Notifications — xbin`, `its title counts what stands on the web (${await page.title()})`);
     await shot(page, `inbox-page-${THEME}`, { fullPage: false });
-    const first = page.locator(`bx-inbox[page] .row .open[href*="tile=${A}"]`).first();
-    if (await first.count()) {
-      const id = await first.getAttribute('data-id');
-      await Promise.all([page.waitForURL(/\/c\/root\/\?.*tile=apps\/pinned|\/\?tile=apps\/pinned/, { timeout: 15000 }).catch(() => {}), first.click()]);
-      check(/tile=apps\/pinned/.test(page.url()), `opening a row goes to the workspace at the tile (${page.url()})`);
-      check(!!(await soft(until(async () => !!(await row(ctx, id))?.opened, 'opened from the page'))), 'and it is opened');
-    } else check(false, `no row of ${A} on the page`);
+    const link = page.locator(`bx-inbox[page] .row .open[data-id="${id}"]`);
+    await Promise.all([page.waitForURL(/tile=apps\/pinned/, { timeout: 15000 }), link.click()]);
+    await until(async () => (await row(ctx, id))?.opened, 'opened from the page');
+    check((await row(ctx, id)).state === 'unread', `opening a row goes to the workspace at the tile (${page.url()}), and leaves it standing`);
   } finally { await closeCtx(ctx, page); }
 }
 
@@ -428,7 +348,7 @@ async function reviewShots(browser, dir) {
       for (const [tag, items, openPanel] of sets) {
         const S = await login(browser, 'admin', 'admin', { viewport: sz.viewport, deviceScaleFactor: sz.deviceScaleFactor, colorScheme: scheme });
         try {
-          await S.page.addInitScript(() => { try { localStorage.removeItem('xbin-inbox-closed'); localStorage.removeItem('xbin-inbox-filter'); } catch { /* */ } });
+          await S.page.addInitScript(() => { try { localStorage.removeItem('xbin-inbox-filter'); } catch { /* */ } });
           await fakeInbox(S.ctx, items, hist);
           await openShell(S.page);
           await waitFor(S.page, (t) => t.inboxChip === 'shown', null, { timeout: 15000 });

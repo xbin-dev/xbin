@@ -206,8 +206,7 @@ async function door(browser, check) {
     await page.locator(`${PANEL} .row .open[data-id="${d.id}"]`).waitFor();
     const drawn = (await sh(page, (t) => t.inbox().drawn())).find((x) => x.id === d.id);
     check(drawn && drawn.section === JOB_TILE && drawn.group === 'agent/s_door77', `a door row is listed under its tile, the session its place (${JSON.stringify(drawn)})`);
-    const place = await page.locator(`${PANEL} .gh[data-group="agent/s_door77"] .name`).innerText().catch(() => '');
-    check(place === 'fix the export', `…the place named as the session (${place})`);
+    check(drawn.place === 'fix the export', `…the place beside it, named as the session (${drawn.place})`);
     await page.locator(`${PANEL} [data-mute="${JOB_TILE}"]`).click();
     const capped = await soft(until(async () => ((await (await ctx.request.get(`${API}/notifications/prefs`)).json()).sources || {})[JOB_TILE] === 'quiet', 'capped'));
     check(!!capped, 'Mute on its source caps the tile (quiet), as for any of the tile\'s rows');
@@ -261,7 +260,7 @@ async function topBar(browser, check) {
       const D = await fakeDelegation(ctx);
       D.state.agent = PAGE_TILE;
       D.requests.push({ id: 'aaaaaaaaaaaaaaaaaaaaaaa1', user: 'admin', agent: 'system/agent', kind: 'call', method: 'POST', target: '/api/apps/crawler/x', tile: JOB_TILE, summary: 'x', state: 'pending', created: new Date().toISOString(), expires: new Date(Date.now() + 864e5).toISOString() });
-      await serve(ctx, () => [], { unread: 120, needs: 2 }); // the bell at its widest: 99+, the needs-you mark
+      await serve(ctx, () => [], { unread: 120, web: 120, needs: 2 }); // the bell at its widest: 99+, the needs-you mark
       await ready(page);
       await page.waitForSelector('bx-shell button.chip.agent');
       await sleep(400);
@@ -361,7 +360,7 @@ async function pointer(browser, check) {
 // Two fresh tiles notify admin; one is disabled, the other deleted (POST /tiles/delete as an admin). Their rows
 // stay listed and readable, each marked beside its source — "switched off", "deleted" (an admin reads the
 // record). In the shell opening one lands as any row does: no card and no frame of the tile, the route strip
-// says why. On /xbin/inbox opening one says it in one line and stays on the page, the row read. xbind's row
+// says why. On /xbin/inbox opening one says it in one line and stays on the page, the row opened. xbind's row
 // about a deleted tile (link c/tiles/admin/#deleted=<id>, served beside the real ones) opens the admin
 // console at that fragment.
 const rowsOf = async (ctx) => { const r = await ctx.request.get(`${URL}/api/xbin/notifications?view=all&limit=500`); return r.ok() ? (await r.json()).items || [] : []; };

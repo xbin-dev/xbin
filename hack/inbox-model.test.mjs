@@ -3,13 +3,15 @@
 // keeps them; the list, the sweep (?since=) and the event reconciled —
 // answers that cross on the wire, an event older than what is held, a
 // sweep's reset, the person's own change drawn first and taken back when
-// refused; which rows are new (a popup's cue) and which aren't (the first
-// list, a restore); the panel's grouping and filters; where every link
-// form leads; the popups by level (short, sticky, quiet, at the source,
-// three and "N more", closed here, a new send raising one again).
+// refused, by a row's level (D438: what isn't quiet stands until it is done
+// or put away); which rows are new and which aren't (the first list, a
+// restore); the panel's three parts and filters; how each row in the history
+// ended; where every link form leads, and which place on screen is a row's
+// own; the pop-ups: who has one, whole and then a line, three and "N more",
+// held back, one being answered.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Inbox, Popups, actOf, countsOf, needsYou, groupRows, filterRows, sourcesOf, select, targetOf, placeOf, ago, cleanRow } from '../web/inbox-model.js';
+import { Inbox, Popups, actOf, countsOf, needsYou, stands, kindOf, partsOf, filterRows, sourcesOf, aboutTitle, select, targetOf, atPlace, endedOf, whoOf, ago, cleanRow } from '../web/inbox-model.js';
 
 let n = 0;
 const row = (o = {}) => {
@@ -19,14 +21,23 @@ const row = (o = {}) => {
 };
 const ids = (rows) => rows.map((r) => r.id);
 
-test('counts: unread leaves quiet out, needs counts waiting rows read or not, badge counts each row once', () => {
+test('counts: what stands on the web, opened or not; quiet left out; needs and badge as xbind keeps them', () => {
   const rows = [
-    row({ state: 'unread' }), row({ state: 'unread', level: 'quiet' }), row({ state: 'read', needs: true }),
-    row({ state: 'unread', needs: true, level: 'important' }), row({ state: 'dismissed' }), row({ state: 'read' }),
+    row({}), row({ level: 'quiet' }), row({ level: 'quiet', state: 'read', needs: true }), row({ opened: 5 }),
+    row({ needs: true, level: 'important', away: { app: 9 } }), row({ state: 'dismissed' }), row({ state: 'read' }),
   ].map(cleanRow);
-  assert.deepEqual(countsOf(rows), { unread: 2, needs: 2, important: 1, badge: 3 });
-  assert.equal(needsYou(rows), true, 'a waiting row is unread');
-  assert.equal(needsYou(rows.filter((r) => !(r.needs && r.state === 'unread'))), false, 'only a read waiting row: no mark');
+  assert.deepEqual(countsOf(rows), { unread: 3, web: 3, needs: 2, important: 1, app: 2, badge: 3 }, 'one put away on the phone still stands here');
+  assert.equal(needsYou(rows), true);
+  assert.equal(needsYou(rows.filter((r) => !(r.needs && r.state === 'unread'))), false, 'only a read quiet one waits: no mark');
+  assert.deepEqual(rows.map(stands), [true, false, false, true, true, false, false], '(a row that isn\'t quiet and reads "read" was read before D438: over)');
+});
+
+test('the bell\'s number is counts.web; an xbind with one state for both surfaces: its unread', () => {
+  const ib = new Inbox();
+  ib.applyCounts({ counts: { unread: 4, needs: 1, important: 0, badge: 6, web: 4, app: 6 }, seq: 3 });
+  assert.equal(ib.counts.web, 4);
+  ib.applyCounts({ counts: { unread: 2, needs: 1, important: 0, badge: 2 }, seq: 4 });
+  assert.equal(ib.counts.web, 2);
 });
 
 test('the first list is held as it is, raises nothing, and its counts and seq are taken', () => {
@@ -105,15 +116,15 @@ test('a reconnect: the sweep from the last seq, paged with more, catches up what
   assert.deepEqual(new Set(ids(ib.live())), new Set([a.id, b.id, c.id]));
   assert.equal(ib.rows.get(a.id).state, 'read');
   assert.deepEqual(ids(out.fresh), [c.id]);
-  assert.deepEqual(ib.counts, { unread: 2, needs: 0, important: 1, badge: 2 });
+  assert.deepEqual([ib.counts.unread, ib.counts.important, ib.counts.badge], [2, 1, 2]);
 });
 
 test('the person\'s own change is drawn at once; an answer from before it does not undo it; a refusal takes it back', () => {
   const ib = new Inbox();
-  const a = row({ seq: 2 }), b = row({ seq: 3 });
+  const a = row({ seq: 2, level: 'quiet' }), b = row({ seq: 3 });
   ib.applyList({ items: [a, b], seq: 3 });
   assert.deepEqual(ib.local([a.id], 'read'), [a.id]);
-  assert.equal(ib.rows.get(a.id).state, 'read');
+  assert.equal(ib.rows.get(a.id).state, 'read', 'a quiet one is read once it was opened');
   ib.applySweep({ items: [a], seq: 3 }); // a sweep that left before the change
   assert.equal(ib.rows.get(a.id).state, 'read', 'the same seq is the old state: the drawn change stays');
   ib.applySweep({ items: [{ ...a, state: 'read', seq: 4 }], seq: 4 });
@@ -124,10 +135,20 @@ test('the person\'s own change is drawn at once; an answer from before it does n
   assert.equal(ib.rows.has(b.id), false, 'an older answer still holding it live doesn\'t bring it back');
   ib.revert([b.id]);
   assert.equal(ib.rows.get(b.id).state, 'unread', 'refused: as it was');
-  ib.applyHistory({ items: [{ ...row(), id: 'n_h', state: 'resolved', seq: 1 }] });
-  ib.local(['n_h'], 'restore');
-  assert.equal(ib.rows.get('n_h').state, 'read', 'restored rows come back read');
+  ib.applyHistory({ items: [{ ...row({ level: 'quiet' }), id: 'n_q', state: 'resolved', seq: 1 }, { ...row(), id: 'n_h', state: 'dismissed', away: { web: 7, app: 8 }, seq: 1 }] });
+  ib.local(['n_q', 'n_h'], 'restore');
+  assert.equal(ib.rows.get('n_q').state, 'read', 'a quiet row comes back read');
+  assert.equal(ib.rows.get('n_h').state, 'unread', 'any other stands again');
+  assert.deepEqual(ib.rows.get('n_h').away, { web: 0, app: 8 }, '…here: the phone keeps its own');
   assert.equal(ib.history.has('n_h'), false);
+});
+
+test('opening one that isn\'t quiet says so and ends nothing; a second opening changes nothing', () => {
+  const ib = new Inbox(), a = row({ seq: 2 });
+  ib.applyList({ items: [a], seq: 2 });
+  assert.deepEqual(ib.local([a.id], 'read', 50), [a.id]);
+  assert.deepEqual([ib.rows.get(a.id).state, ib.rows.get(a.id).opened, stands(ib.rows.get(a.id))], ['unread', 50, true]);
+  assert.deepEqual(ib.local([a.id], 'read', 60), []);
 });
 
 test('history: a page of history rows held apart; a row brought back since is not listed twice', () => {
@@ -142,35 +163,43 @@ test('history: a page of history rows held apart; a row brought back since is no
   assert.equal(ib.history.get(live.id).state, 'dismissed', 'once history is held, a row that leaves the inbox goes there');
 });
 
-test('grouping: what waits first, then sources and the places in them — important and unread before read, newest first', () => {
+test('the list: what waits, then what to know, then what is quiet; the last two by source and place, important first', () => {
   const rows = [
-    row({ id: 'a', source: 'apps/cal', tile: 'apps/cal', group: { key: 'c=1', title: 'Offsite' }, updated: 10, state: 'read' }),
-    row({ id: 'b', source: 'apps/cal', tile: 'apps/cal', group: { key: 'c=1', title: 'Offsite' }, updated: 20 }),
-    row({ id: 'c', source: 'apps/cal', tile: 'apps/cal', updated: 5 }),
+    row({ id: 'a', group: { key: 'c=1', title: 'Offsite' }, updated: 10, opened: 11 }),
+    row({ id: 'b', group: { key: 'c=1', title: 'Offsite' }, updated: 20 }),
+    row({ id: 'c', updated: 5 }),
     row({ id: 'd', source: 'xbin', sender: 'xbin', tile: 'apps/x', group: { key: 'agent/s1', title: 'fix the build' }, needs: true, updated: 1 }),
-    row({ id: 'e', source: 'wsagent', sender: 'wsagent', tile: '', group: { key: 'xbin/agent', title: 'Your workspace agent' }, updated: 30, state: 'read' }),
+    row({ id: 'e', source: 'wsagent', sender: 'wsagent', tile: '', group: { key: 'xbin/agent', title: 'Your workspace agent' }, updated: 30, level: 'quiet', state: 'read' }),
     row({ id: 'f', source: 'apps/mail', tile: 'apps/mail', level: 'important', updated: 2 }),
-    row({ id: 'g', source: 'xbin', sender: 'xbin', tile: 'apps/x', group: { key: 'agent/s2', title: '' }, updated: 25 }),
+    row({ id: 'g', source: 'xbin', sender: 'xbin', tile: 'apps/x', group: { key: 'agent/s2', title: '' }, updated: 25, level: 'quiet' }),
+    row({ id: 'h', needs: true, level: 'quiet', updated: 90 }),
+    row({ id: 'i', needs: true, level: 'important', updated: 3 }),
+    row({ id: 'j', level: 'quiet', updated: 40, state: 'read' }),
+    row({ id: 'k', state: 'read', updated: 41 }),
   ].map(cleanRow);
-  const g = groupRows(rows, { titleOf: (p) => ({ 'apps/cal': 'Calendar' }[p] || '') });
-  assert.deepEqual(ids(g.needs), ['d'], 'the waiting row is under Needs you, and only there');
-  assert.deepEqual(g.sources.map((s) => s.source), ['apps/mail', 'xbin', 'apps/cal', 'wsagent'],
-    'a source with an unread important row first, then sources with unread rows by their newest, then read ones');
-  const cal = g.sources.find((s) => s.source === 'apps/cal');
+  const [needs, know, quiet, ...no] = partsOf(rows, { titleOf: (p) => ({ 'apps/cal': 'Calendar' }[p] || '') });
+  assert.deepEqual([needs.kind, know.kind, quiet.kind, no], ['needs', 'know', 'quiet', []]);
+  assert.deepEqual(ids(needs.rows), ['i', 'h', 'd'], 'what waits is one list, a muted tile\'s too, important first');
+  assert.equal(needs.sources, null);
+  assert.deepEqual(know.sources.map((s) => s.source), ['apps/mail', 'apps/cal'], 'a source with an important row first');
+  const cal = know.sources[1];
   assert.equal(cal.title, 'Calendar');
-  assert.equal(cal.unread, 2);
-  assert.deepEqual(cal.groups.map((x) => [x.key, x.title, ids(x.rows)]), [['c=1', 'Offsite', ['b', 'a']], ['', '', ['c']]]);
-  assert.equal(g.sources.find((s) => s.source === 'apps/mail').title, 'mail', 'no title: the path\'s last part');
-  assert.equal(g.sources.find((s) => s.source === 'wsagent').title, 'Your workspace agent');
-  assert.equal(g.sources.find((s) => s.source === 'xbin').groups[0].title, 'agent/s2', 'a group without a title is named by its key');
-  assert.deepEqual(sourcesOf(rows, () => '').map((s) => [s.source, s.n]), [['apps/cal', 3], ['apps/mail', 1], ['xbin', 2], ['wsagent', 1]], 'by title: cal, mail, xbin, Your workspace agent');
+  const drawn = (s) => s.blocks.map((b) => [b.key, b.title, b.rows.map((x) => [x.row.id, x.place].filter(Boolean).join(' '))]);
+  assert.deepEqual(drawn(cal), [['c=1', 'Offsite', ['b', 'a']], ['', '', ['c']]], 'a place with several rows is a block of its own');
+  assert.equal(know.sources[0].title, 'mail', 'no title: the path\'s last part');
+  assert.deepEqual(quiet.sources.map((s) => [s.source, ids(s.rows)]), [['xbin', ['g']], ['apps/cal', ['k', 'j']], ['wsagent', ['e']]], 'what is quiet: not opened yet first; with it one read before D438');
+  assert.deepEqual(drawn(quiet.sources[0]), [['', '', ['g agent/s2']]], 'a place with one row is said beside it; one without a title by its key');
+  assert.deepEqual(drawn(quiet.sources[2]), [['', '', ['e']]], '…and not when it is the source\'s own name');
+  assert.deepEqual([aboutTitle(rows[3], () => 'Export'), aboutTitle(rows[4], () => 'x')], ['Export', 'Your workspace agent'], 'xbind\'s row about a tile is told by the tile');
+  assert.deepEqual(partsOf(rows.filter((r) => kindOf(r) === 'quiet')).map((p) => p.kind), ['quiet'], 'a part with nothing in it isn\'t there');
+  assert.deepEqual(sourcesOf(rows, () => '').map((s) => [s.source, s.n]), [['apps/cal', 7], ['apps/mail', 1], ['xbin', 2], ['wsagent', 1]], 'by title: cal, mail, xbin, Your workspace agent');
 });
 
 test('filters and selectors', () => {
   const rows = [row({ id: 'u' }), row({ id: 'r', state: 'read' }), row({ id: 'w', needs: true, state: 'read', source: 'xbin', group: { key: 'agent/s' } }), row({ id: 'i', level: 'important', source: 'apps/b' })].map(cleanRow);
-  assert.deepEqual(ids(filterRows(rows, { filter: 'unread' })), ['u', 'i']);
   assert.deepEqual(ids(filterRows(rows, { filter: 'needs' })), ['w']);
-  assert.deepEqual(ids(filterRows(rows, { filter: 'important' })), ['i']);
+  assert.deepEqual(ids(filterRows(rows, { filter: 'know' })), ['u', 'i']);
+  assert.deepEqual(ids(filterRows(rows, { filter: 'quiet' })), ['r']);
   assert.deepEqual(ids(filterRows(rows, { filter: 'all', source: 'apps/b' })), ['i']);
   assert.deepEqual(ids(select(rows, { source: 'xbin', group: 'agent/s' })), ['w']);
   assert.deepEqual(ids(select(rows, { ids: ['r', 'zz'] })), ['r']);
@@ -201,54 +230,106 @@ test('where each link form leads, in the shell and as a plain link', () => {
   assert.deepEqual(targetOf({ sender: 'tile', source: 'apps/crm', link: 'agent/s_77', tile: 'apps/crm' }), { kind: 'session', tile: 'apps/crm', session: 's_77', href: '/?tile=apps/crm&session=s_77' });
   assert.equal(targetOf({ link: 'https://evil.example/' }).kind, 'none', 'nothing but the workspace-relative forms');
   assert.equal(targetOf({ link: '' }).kind, 'none');
-  assert.deepEqual(placeOf(cleanRow(row({ link: 'agent/s9', tile: 'apps/x', source: 'xbin' }))), { source: 'xbin', group: 'agent/s9' });
 });
 
-test('popups: normal is short and not at its source, important stays, quiet raises nothing', () => {
+test('a place on screen is a row\'s own only when it is what the row leads to', () => {
+  const r = (o) => cleanRow(row(o)), ask = r({ link: 'agent/s9', source: 'xbin', group: { key: 'agent/s9' } });
+  assert.equal(atPlace({ source: 'xbin', group: 'agent/s9' }, ask), true, 'the session\'s transcript');
+  assert.equal(atPlace({ source: 'apps/cal', group: 'agent/s9' }, ask), false, 'another source\'s rows there');
+  assert.equal(atPlace({ link: 'agent/s9' }, ask), true);
+  const run = r({ link: 'agent/s9', source: 'xbin', tile: 'apps/x', group: { key: 'agent-jobs/0a1b2c3d' } });
+  assert.equal(atPlace({ source: 'xbin', tile: 'apps/x', group: 'agent-jobs/0a1b2c3d' }, run), false, 'the job\'s line in a list, when it leads to the run\'s session');
+  assert.equal(atPlace({ source: 'xbin', tile: 'apps/x', group: 'agent-jobs/0a1b2c3d' }, r({ ...run, link: 'agent-jobs/0a1b2c3d' })), true);
+  const req = r({ link: 'xbin/agent#r=ff01', sender: 'wsagent', source: 'wsagent' });
+  assert.equal(atPlace({ source: 'wsagent' }, req), false, 'the agent\'s dock being open isn\'t the request being there');
+  assert.equal(atPlace({ link: 'xbin/agent#r=ff01' }, req), true);
+  const at = r({ link: 'c/apps/cal/#c=42' });
+  assert.equal(atPlace({ link: 'c/apps/cal/#c=42' }, at), true);
+  assert.equal(atPlace({ link: 'c/apps/cal/#c=42&m=7' }, at), true, 'further in there');
+  assert.equal(atPlace({ link: 'c/apps/cal/#c=421' }, at), false);
+  assert.equal(atPlace({ link: 'c/apps/cal/#c=42' }, r({ link: 'c/apps/cal/' })), false, 'one that names no place in its tile: nobody can say it is seen');
+  assert.equal(atPlace({ link: '' }, r({ link: '' })), false);
+});
+
+test('pop-ups: everything that isn\'t quiet and wasn\'t put away has one, whatever happens but its end', () => {
+  const p = new Popups({ max: 3, ttl: 1000 }), at = (rows, now = 0) => p.shown(rows.map(cleanRow), now).items.map((x) => x.id);
+  const normal = row({ id: 'n' }), quiet = row({ id: 'q', level: 'quiet' }), know = row({ id: 'k', opened: 3, updated: 1 });
+  assert.deepEqual(at([normal, quiet, know]), ['n', 'k'], 'as a page opens: opened ones too, never a quiet one');
+  assert.deepEqual(at([normal, know], 9e9), ['n', 'k'], 'time ends none');
+  for (const state of ['dismissed', 'resolved', 'expired', 'read']) assert.deepEqual(at([{ ...normal, state }]), [], state);
+  p.held = new Set(['n']);
+  assert.deepEqual(at([normal, know]), ['k'], 'its place on screen: held back');
+  assert.equal(p.shown([normal, know].map(cleanRow)).more, 0, '…and not counted among the rest');
+  p.held = new Set();
+  assert.deepEqual(at([normal, know]), ['n', 'k'], '…and there again');
+});
+
+test('pop-ups: one that came is whole, then a line; a pointer on them, or a page nobody sees, keeps it whole', () => {
+  const p = new Popups({ ttl: 1000 }), r = cleanRow(row({ id: 'n' })), whole = (now) => p.shown([r], now).items[0].whole;
+  assert.equal(whole(0), false, 'there when the page opened: a line');
+  assert.equal(p.arrive(r, 10), true);
+  assert.equal(p.next(), 1010);
+  assert.equal(whole(1000), true);
+  assert.equal(whole(1010), false);
+  assert.equal(p.next(), 0);
+  p.arrive(r, 2000);
+  p.hold(true, 2100);
+  assert.equal(p.next(), 0);
+  assert.equal(whole(99_000), true);
+  p.arrive({ ...r, id: 'x' }, 99_000);
+  p.hold(false, 100_000);
+  assert.equal(p.next(), 101_000, 'both have their time again');
+  assert.equal(whole(101_000), false);
+  assert.equal(p.arrive(cleanRow(row({ level: 'quiet' }))), false);
+  p.held = new Set(['n']);
+  assert.equal(p.arrive(r), false, 'it came where the person is looking: a line when they leave');
+});
+
+test('pop-ups: three at most, important first, then what waits, then the newest; the rest counted', () => {
   const p = new Popups({ max: 3, ttl: 1000 });
-  const now = 10_000;
-  assert.equal(p.arrive(cleanRow(row({ level: 'quiet' })), { now }), false, 'quiet: nothing');
-  assert.equal(p.arrive(cleanRow(row()), { atSource: true, now }), false, 'normal, already there: nothing');
-  const shortOne = cleanRow(row());
-  assert.equal(p.arrive(shortOne, { now }), true);
-  const sticky = cleanRow(row({ level: 'important' }));
-  assert.equal(p.arrive(sticky, { atSource: true, now }), true, 'important pops even at its tile (the tile may not read it)');
-  assert.equal(p.arrive(cleanRow(row({ level: 'important' })), { shownHere: true, now }), false, 'the place on screen reads it at once: nothing');
-  const ib = new Inbox();
-  ib.applyList({ items: [shortOne, sticky], seq: 99 });
-  p.sync(ib, now + 500);
-  assert.equal(p.list.length, 2);
-  p.hold(shortOne.id, true, now + 600);
-  p.sync(ib, now + 5000);
-  assert.equal(p.list.length, 2, 'held by the pointer: it waits');
-  p.hold(shortOne.id, false, now + 5000);
-  p.sync(ib, now + 6001);
-  assert.deepEqual(p.list.map((x) => x.id), [sticky.id], 'its time up, the short one goes; the important one stays');
-  ib.applySweep({ items: [{ ...sticky, state: 'read', seq: 100 }], seq: 100 });
-  p.sync(ib, now + 7000);
-  assert.equal(p.list.length, 0, 'read elsewhere: the popup closes here');
+  const rows = [row({ id: 'k1', updated: 50 }), row({ id: 'k2', updated: 60 }), row({ id: 'w', needs: true, updated: 5 }), row({ id: 'i', level: 'important', updated: 4 }), row({ id: 'iw', level: 'important', needs: true, updated: 3 }), row({ id: 'q', level: 'quiet' })].map(cleanRow);
+  const at = (now = 0) => { const s = p.shown(rows, now); return [...s.items.map((x) => x.id + (x.whole ? '!' : '')), s.more].join(' '); };
+  assert.equal(at(), 'iw i w 2');
+  p.arrive(rows[0], 0);
+  assert.equal(at(1), 'iw i k1! 2', 'one that just came is seen, in the last one\'s place…');
+  p.arrive(rows[1], 0);
+  assert.equal(at(1), 'iw i k2! 2', '…one of them: the newest');
+  assert.equal(at(1000), 'iw i w 2', '…and is one of the rest after');
+  p.busy.add('w');
+  p.arrive(cleanRow(row({ id: 'i2', level: 'important', updated: 99 })), 1000);
+  rows.push(cleanRow(row({ id: 'i2', level: 'important', updated: 99, count: 1 })));
+  assert.equal(at(1001), 'iw i2! w 3', 'one the person is answering is taken from them by nothing');
+  p.held = new Set(['w']);
+  assert.equal(at(1001), 'iw i2! w 3');
+  rows.find((r) => r.id === 'w').state = 'resolved';
+  p.shown(rows, 5000);
+  assert.equal(p.busy.size, 0, 'done: nobody answers it any more');
 });
 
-test('popups: three at most, the rest counted; closed here stays closed until a new send', () => {
-  const p = new Popups({ max: 3 });
-  const rows = [1, 2, 3, 4, 5].map((i) => cleanRow(row({ level: 'important', updated: 100 + i })));
-  p.pin(rows);
-  const s = p.shown();
-  assert.equal(s.items.length, 3);
-  assert.equal(s.more, 2, '"2 more in your inbox"');
-  assert.deepEqual(s.items.map((x) => x.id), [rows[4].id, rows[3].id, rows[2].id], 'newest first');
-  const key = p.close(rows[4].id);
-  assert.equal(key, `${rows[4].id}:105`);
-  p.pin(rows);
-  assert.equal(p.list.some((x) => x.id === rows[4].id), false, 'closed here: not pinned again (a reload)');
-  assert.equal(p.arrive({ ...rows[4], count: 2, updated: 300 }), true, 'a new send into it raises it again');
-  const q = new Popups({ closed: new Set([key]) });
-  q.pin(rows);
-  assert.equal(q.list.length, 4, 'the closed set the host keeps per browser holds across pages');
-  const mixed = new Popups({ max: 3 });
-  mixed.arrive(cleanRow(row({ updated: 900 })), { now: 1 });
-  mixed.pin([cleanRow(row({ level: 'important', updated: 10 }))]);
-  assert.equal(mixed.shown().items[0].sticky, true, 'important ones before short ones');
+test('how a row in the web\'s history ended', () => {
+  const how = (o) => { const e = endedOf(cleanRow(row(o))); return [e.how, e.word]; };
+  assert.deepEqual(how({ state: 'resolved', via: 'source' }), ['done', 'Done']);
+  assert.deepEqual(how({ state: 'resolved', via: 'device:ph-1' }), ['done', 'Done'], 'its button pressed on the phone');
+  assert.deepEqual(how({ state: 'expired', via: 'auto' }), ['expired', 'Expired']);
+  assert.deepEqual(how({ state: 'dismissed', via: 'web', away: { web: 5 } }), ['here', 'Dismissed']);
+  assert.deepEqual(how({ state: 'dismissed', via: 'device:ph-1', level: 'quiet' }), ['phone', 'On the phone'], 'a quiet one is one for both');
+  assert.deepEqual(how({ state: 'dismissed', via: 'device:ph-1', away: { web: 5, app: 6 } }), ['here', 'Dismissed'], 'here, then on the phone');
+  assert.equal(endedOf(cleanRow(row({ state: 'dismissed', via: 'device:ph-1', away: { web: 5, app: 6 } }))).about, 'Dismissed here and on the phone');
+  assert.deepEqual(how({ state: 'dismissed', via: 'auto', level: 'quiet' }), ['expired', 'Expired'], 'a quiet one\'s week');
+  assert.deepEqual(how({ state: 'dismissed', via: 'limit' }), ['expired', 'Expired']);
+});
+
+test('a picture comes from xbind\'s own route for that row, or not at all; the name beside it once', () => {
+  const pic = (picture, o = {}) => cleanRow(row({ id: 'n_0p6v', picture, ...o })).picture;
+  assert.equal(pic('/api/xbin/notifications/n_0p6v/picture?c=3'), '/api/xbin/notifications/n_0p6v/picture?c=3');
+  assert.equal(pic('/api/xbin/notifications/n_0p6v/picture'), '/api/xbin/notifications/n_0p6v/picture');
+  for (const bad of ['https://evil.example/p.png', '//evil.example/', 'data:image/png;base64,AA', '/api/xbin/notifications/n_other/picture', '/api/xbin/notifications/n_0p6v/picture?c=3&x=1',
+    '/api/xbin/notifications/n_0p6v/picture/../../x', '/api/apps/mail/p.png', 7, null]) assert.equal(pic(bad), '', String(bad));
+  assert.equal(pic('/api/xbin/notifications/../../api/apps/x/picture', { id: '../../api/apps/x' }), '');
+  const who = (title, name) => whoOf(cleanRow(row({ title, person: { name } })));
+  assert.equal(who('Lunch on Friday?', 'Ann Smith'), 'Ann Smith');
+  assert.equal(who('Ann Smith: lunch on Friday?', 'Ann Smith'), '');
+  assert.equal(who('Lunch?', undefined), '');
 });
 
 test('ago: a short age, then the date', () => {
@@ -318,9 +399,9 @@ test('a deleted tile\'s rows stay listed, grouped under it, titled by its path, 
   const ib = new Inbox();
   ib.applyList({ items: rows, counts: countsOf(rows), seq: 99 });
   assert.equal(ib.live().length, 2, 'nothing drops a row whose tile is gone');
-  const g = groupRows(ib.live(), { titleOf: () => '' });
-  assert.deepEqual(g.sources.map((s) => [s.source, s.title, s.tile]), [['apps/gone', 'gone', 'apps/gone']], 'no title known: its last part (the heading shows the path beside it)');
-  assert.equal(filterRows(ib.live(), { filter: 'unread' }).length, 1);
+  const [know, quiet] = partsOf(ib.live(), { titleOf: () => '' });
+  assert.deepEqual(know.sources.map((s) => [s.source, s.title, s.tile]), [['apps/gone', 'gone', 'apps/gone']], 'no title known: its last part (the heading shows the path beside it)');
+  assert.equal(quiet.rows.length, 1);
 });
 
 // a tile's buttons (D423)

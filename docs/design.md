@@ -62,7 +62,8 @@ both themes (Settings → Appearance → Theme: Light, then Dark) before you cal
    coding agent's work the live line below), what is idle or ended is a
    hollow square in `--bx-muted`, and only what went wrong is danger.
 4. **Square corners.** `border-radius: var(--bx-radius)` (2px) or 0. No
-   pills, no circles: a status dot is an 8px square, an avatar a square.
+   pills, no circles: a status dot is an 8px square, an avatar a square (the
+   one round picture is of the person a notification is from, as phones draw it).
 5. **Small, steady type.** `font: var(--bx-font)` for UI text (14.5px on
    an 18px line). Nothing goes below 13px: 13px is the caps section label
    (`.bx-label`) and the mono beside UI text, 14px timestamps and meta

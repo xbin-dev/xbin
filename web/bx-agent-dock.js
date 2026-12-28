@@ -157,7 +157,20 @@ export class BxAgentDock extends LitElement {
     window.addEventListener('resize', this._onResize);
     this._onResize();
     call(PREF).then((r) => { if (r.ok && r.data && Number(r.data.w)) this._w = clampDock(r.data.w, window.innerWidth); });
-    this._offSeen = seenWhile(this, () => (this.open ? { source: 'wsagent' } : null)); // open and on screen: the agent's notifications are read (D347)
+    this._offSeen = seenWhile(this, () => this._places());
+  }
+
+  // while it is open: the agent's quiet notifications are read (D347), and the exact things before the person here (what
+  // Approvals lists, the approvals in the foot, the sheet, a plan's review, the conversation) hold their pop-ups back (D438)
+  _places() {
+    if (!this.open) return null;
+    const over = this._framing(), run = over && this._waits?.run, set = this._dialog?.set;
+    const to = (kind, id) => (kind === 'session' ? `agent/${id}` : `xbin/agent#${kind === 'changeset' ? 'cs' : 'r'}=${id}`);
+    const shown = (this._view === 'approvals' ? batch(this.store) : over ? this._items() : []).map((x) => to(x.kind, x.id));
+    if (this._view === 'approvals') shown.push('xbin/agent#needs');
+    if (this._sheet) shown.push(to('request', this._sheet.req.id));
+    return [{ source: 'wsagent' }, ...shown.map((link) => ({ link })), ...(set ? [{ link: to('changeset', set.id), el: this._dialog }] : []),
+      ...(run ? [{ link: `xbin/agent#c=${run}`, el: this.renderRoot.querySelector('iframe') }] : [])];
   }
 
   disconnectedCallback() {
@@ -423,6 +436,9 @@ export class BxAgentDock extends LitElement {
   // what the foot may show: nothing while the dock is closed, or a view of the chrome's covers the page — an approval
   // drawn in it then would wait out its arming unseen, and be live the moment it is back (D302 S3)
   _items() { return this.open && this._view === 'chat' ? this._listed() : []; }
+
+  /** what the dock shows asks for a decision, or widens what the agent may do: on a phone nothing stands over it (inbox-popups.js, D438) */
+  get deciding() { return this._view === 'approvals' || this._view === 'prefs' || this._now?.state === 'expanded' || !!(this._sheet || this._dialog); }
 
   _overlay() { return !!(this._sheet || this._menu || this._dialog); }
 

@@ -8,9 +8,12 @@
  *                 set a cap for): its name, when it last sent, how many of
  *                 its notifications are kept, and its cap — All (as it
  *                 sends), Up to normal (an important one comes as normal),
- *                 Quiet (kept, not counted, no popup, never pushed), Off
- *                 (nothing kept or pushed). A tile muted from the phone is a
+ *                 Quiet (in the list only: no pop-up, not counted, never
+ *                 pushed), Off (nothing kept or pushed). A tile muted from the phone is a
  *                 tile capped Quiet: Unmute lifts it.
+ *   Quiet ones on your phone   phoneQuiet (D438): Without a sound, in its
+ *                 Notification Center (silent, what xbind answers for one
+ *                 who never chose), or Not at all (none).
  *   Quiet hours   stored with the preferences; nothing follows them yet,
  *                 and the row says so.
  *   Phone notifications   first, whenever GET /push/status answers (D393,
@@ -43,10 +46,10 @@ import { ago, when, sourceTitle } from '/vendor/inbox-model.js';
 import { statusOf, testOf } from '/vendor/push-model.js';
 
 const CAPS = [
-  ['all', 'All', 'As its source sends them: important ones pop up until you open them'],
-  ['normal', 'Up to normal', 'An important one comes as normal: counted, a short popup'],
-  ['quiet', 'Quiet', 'Kept in your inbox, not counted: no popup, never pushed to your phone'],
-  ['off', 'Off', 'Nothing kept or pushed from it'],
+  ['all', 'All', 'As it sends them'],
+  ['normal', 'Up to normal', 'An important one comes as normal: it waits for a Focus on your phone to end'],
+  ['quiet', 'Quiet', 'In the list only: no pop-up, no count, nothing on your phone'],
+  ['off', 'Off', 'Nothing from it'],
 ];
 const SENDER_WORDS = { xbin: 'Agent sessions and scheduled jobs', wsagent: 'Requests, questions and reports', tile: '' };
 const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } };
@@ -196,6 +199,8 @@ export class BxInboxPrefs extends LitElement {
     return this._save(p, 'quiet');
   }
 
+  _phone(v) { return this._save(this._full({ phoneQuiet: v }), 'phone'); }
+
   _row(k) {
     const v = this._v || {}, cap = (v.sources || {})[k.source] || 'all', muted = cap === 'quiet' || cap === 'off';
     const title = k.sender === 'tile' || (k.tile && k.source === k.tile) ? (this._titles.get(k.source) || sourceTitle(k.source, () => '')) : sourceTitle(k.source, () => '');
@@ -226,6 +231,10 @@ export class BxInboxPrefs extends LitElement {
         <p class="bxs-note">Muting a tile on your phone caps it Quiet. xbind's own notices about your partitions and your account always come as they are sent.</p></div>`
         : html`<div class="bxs-row" data-setting="sources"><div class="bxs-label"><span class="bxs-name">Sources</span>
           <span class="bxs-about">No source has sent you a notification yet. Each one that does is listed here, with what reaches you from it.</span></div><div class="bxs-ctl"></div></div>`}
+      <div class="bxs-row" data-setting="phone-quiet">
+        <div class="bxs-label"><span class="bxs-name" id="nt-pq">Quiet ones on your phone</span></div>
+        <div class="bxs-ctl"><span class="bxs-seg" role="group" aria-labelledby="nt-pq">${[['silent', 'Without a sound'], ['none', 'Not at all']].map(([id, word]) => html`<button data-phone-quiet=${id}
+          aria-pressed=${(v.phoneQuiet === 'none') === (id === 'none') ? 'true' : 'false'} ?disabled=${this._busy === 'phone'} @click=${() => this._phone(id)}>${word}</button>`)}</span></div></div>
       <div class="bxs-row bxs-start" data-setting="quiet-hours">
         <div class="bxs-label"><span class="bxs-name" id="nt-qh">Quiet hours</span>
           <span class="bxs-about">Kept with your settings. Nothing follows them yet: notifications still reach your phone at any hour.</span></div>
