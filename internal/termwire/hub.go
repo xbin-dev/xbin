@@ -52,10 +52,21 @@ const (
 // pings are answered while input waits, and ctx ends when the socket does,
 // so a wait held for a client that went away gives up rather than holding
 // the terminal's input for the next one.
+//
+// Gone, when set, is called once this socket is through with the terminal,
+// whoever ended it: a caller that has to stay until then (Attach returns at
+// once) waits for it.
 type Terminal struct {
 	Write    func(b []byte) error
 	WriteCtx func(ctx context.Context, b []byte) error
 	Resize   func(cols, rows uint16)
+	Gone     func()
+}
+
+func (t Terminal) gone() {
+	if t.Gone != nil {
+		t.Gone()
+	}
 }
 
 // inputQueue is how many input frames (keys, resizes) a WriteCtx socket
@@ -312,6 +323,7 @@ func (h *Hub) Attach(conn *websocket.Conn, hello map[string]any, t Terminal) {
 		exit := h.exit
 		h.mu.Unlock()
 		go func() { // off the caller, like the live writer: a slow client must not hold it
+			defer t.gone()
 			defer conn.Close()
 			if write(conn, frame{text: true, b: helloB}) != nil {
 				return
@@ -372,6 +384,7 @@ func (h *Hub) Attach(conn *websocket.Conn, hello map[string]any, t Terminal) {
 
 	// Reader: input → the terminal; control frames.
 	go func() {
+		defer t.gone()
 		defer h.detach(c)
 		for {
 			mt, data, err := conn.ReadMessage()
@@ -451,6 +464,7 @@ func (h *Hub) readQueued(c *client, t Terminal) {
 			cancel()
 			close(inputs)
 			h.detach(c)
+			t.gone()
 		}()
 		queue := func(in input) bool {
 			select {

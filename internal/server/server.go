@@ -354,7 +354,7 @@ func (s *Server) Handler() http.Handler {
 	handle("/api/", s.authedAPI(http.HandlerFunc(s.handleAPI)))
 
 	handle("GET /ws/term", s.authedTerminal(http.HandlerFunc(s.Term.ServeWS)))
-	handle("DELETE /ws/term", s.authedTerminal(http.HandlerFunc(s.handleTermKill)))
+	handle("DELETE /ws/term", s.authed(http.HandlerFunc(s.handleTermKill))) // (term.MayKill is its gate)
 	handle("DELETE /ws/term/env", s.authedTerminal(http.HandlerFunc(s.handleTermReset)))
 	handle("GET /ws/term/env", s.authedTerminal(http.HandlerFunc(s.handleTermEnv)))
 	handle("GET /ws/events", s.authed(http.HandlerFunc(s.handleEventsWS)))
@@ -433,7 +433,7 @@ func (s *Server) authed(next http.Handler) http.Handler {
 			return
 		}
 		if s.admit(w, r, p) {
-			next.ServeHTTP(w, r.WithContext(auth.WithPrincipal(r.Context(), p)))
+			s.serveWhileItStands(next, w, r, p)
 		}
 	})
 }

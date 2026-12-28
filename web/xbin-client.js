@@ -137,21 +137,29 @@ if (sandboxTokens && !sandboxTokens.split(' ').includes('allow-popups')) {
 // A token is bound to the sign-in that opened the page: a 401 here means
 // that sign-in ended (signed out, device removed, expired), a 403 that its
 // person may no longer open the tile — say so once.
-let ended = false;
+const TOKEN_LIVES = 15 * 60 * 1000, RENEW = 10 * 60 * 1000, AGAIN = 60 * 1000;
+let ended = false, held = Date.now(), again = 0;
 async function refreshToken() {
+  clearTimeout(again);
   try {
     const r = await fetch(`/api/xbin/frame-token?component=${encodeURIComponent(self)}`, {
       headers: frameToken ? { 'X-XBin-Frame-Token': frameToken } : {},
     });
-    if (r.ok) frameToken = (await r.json()).token;
-    else if ((r.status === 401 || r.status === 403) && !ended) {
+    if (r.ok) {
+      frameToken = (await r.json()).token;
+      held = Date.now(); ended = false;
+      return;
+    }
+    if ((r.status === 401 || r.status === 403) && !ended) {
       ended = true;
       console.warn(r.status === 401 ? `[xbin] ${self}: the sign-in this page was opened under has ended — reload to continue (docs/auth.md).`
         : `[xbin] ${self}: this page's token isn't renewed — ${(await r.json().catch(() => ({}))).error || 'access to the tile ended'} (docs/auth.md).`);
     }
-  } catch { /* transient; next interval retries */ }
+  } catch { /* transient */ }
+  // the network was away, or a right is back in a minute: a token is renewed only while it lives
+  if (Date.now() - held < TOKEN_LIVES) again = setTimeout(refreshToken, AGAIN);
 }
-if (frameToken) setInterval(refreshToken, 10 * 60 * 1000);
+if (frameToken) setInterval(refreshToken, RENEW);
 
 // --- attributed fetch ---
 // opts.partition: 'global' reaches the tile's global instance from a user

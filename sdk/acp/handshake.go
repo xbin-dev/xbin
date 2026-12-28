@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -83,8 +85,10 @@ func (c *Client) openSession(ctx context.Context) error {
 		}
 		var ld SessionLoadResult
 		c.replaying.Store(true) // cleared by the read loop on the load's answer
-		err := c.conn.CallCtx(ctx, MSessionLoad, SessionLoadParams{SessionID: c.cfg.ResumeID, Cwd: c.cfg.Cwd, AdditionalDirectories: dirs,
-			MCPServers: c.mcpServers(), Meta: c.cfg.Provider.SessionMeta}, &ld)
+		err := c.withMeta(func(meta map[string]any) error {
+			return c.conn.CallCtx(ctx, MSessionLoad, SessionLoadParams{SessionID: c.cfg.ResumeID, Cwd: c.cfg.Cwd, AdditionalDirectories: dirs,
+				MCPServers: c.mcpServers(), Meta: meta}, &ld)
+		})
 		if err != nil {
 			c.replaying.Store(false)
 			if re := (*Error)(nil); errors.As(err, &re) && !IsAuthRequired(err) && !IsAuthRefused(err) {
@@ -94,8 +98,9 @@ func (c *Client) openSession(ctx context.Context) error {
 			return fmt.Errorf("session/load: %w", c.authHint(deadlineHint(err, "reopen the session")))
 		}
 		sess = SessionNewResult{SessionID: c.cfg.ResumeID, Modes: ld.Modes, ConfigOptions: ld.ConfigOptions}
-	} else if err := c.conn.CallCtx(ctx, MSessionNew, SessionNewParams{Cwd: c.cfg.Cwd, AdditionalDirectories: dirs, MCPServers: c.mcpServers(),
-		Meta: c.cfg.Provider.SessionMeta}, &sess); err != nil {
+	} else if err := c.withMeta(func(meta map[string]any) error {
+		return c.conn.CallCtx(ctx, MSessionNew, SessionNewParams{Cwd: c.cfg.Cwd, AdditionalDirectories: dirs, MCPServers: c.mcpServers(), Meta: meta}, &sess)
+	}); err != nil {
 		return fmt.Errorf("session/new: %w", c.authHint(deadlineHint(err, "open a session")))
 	}
 	c.mu.Lock()
@@ -394,3 +399,27 @@ func (c *Client) authHint(err error) error {
 // defaultAuthHint is the agent's message and the one sign-in sentence
 // (authstate.go).
 func defaultAuthHint(cfg Config, msg string) string { return msg + ": " + cfg.Provider.SignInHint("") }
+
+// withMeta opens a session with the provider's _meta, and once more without
+// the settings in it for a Claude Code that takes none: the adapter refuses
+// the whole session then ("… is too old: it cannot take a session's MCP
+// servers and settings over stdin"), where CLAUDE_CODE_EXECUTABLE names one
+// before 2.1.328. What the settings say is worth less than the session.
+func (c *Client) withMeta(open func(meta map[string]any) error) error {
+	meta := c.cfg.Provider.SessionMeta
+	err := open(meta)
+	if err == nil || !strings.Contains(err.Error(), "settings over stdin") {
+		return err
+	}
+	cc, _ := meta["claudeCode"].(map[string]any)
+	opts, _ := cc["options"].(map[string]any)
+	if _, has := opts["settings"]; !has {
+		return err
+	}
+	opts = maps.Clone(opts)
+	delete(opts, "settings")
+	cc, meta = maps.Clone(cc), maps.Clone(meta)
+	cc["options"], meta["claudeCode"] = opts, cc
+	c.logf("this Claude Code takes no settings of a session's: opened without them (%v)", err)
+	return open(meta)
+}

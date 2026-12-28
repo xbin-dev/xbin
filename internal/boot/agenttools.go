@@ -4,10 +4,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/xbin-dev/xbin/internal/agent"
 	"github.com/xbin-dev/xbin/internal/agenttools"
 	"github.com/xbin-dev/xbin/internal/push"
+	sdkacp "github.com/xbin-dev/xbin/sdk/acp"
 )
 
 // agentTools is the door's tools (D343): what every agent session's one
@@ -22,38 +24,45 @@ func (st *State) agentTools() *agenttools.Registry {
 	st.jobTools(r)                                                     // schedule_propose, schedule_list, schedule_remove (D346, agentjobs.go)
 	st.notifyTool(r)                                                   // notify_user (D347, below)
 	r.AddNote(st.rulesNote)                                            // where the rules are that this coding agent doesn't read by itself (below)
-	r.AddNote(st.iconNote)                                             // a tile without an icon is told so (D369, below)
+	r.AddLastNote(st.iconNote)                                         // a tile without an icon is told so (D369, below)
 	return r
 }
 
-// rulesNote names the AGENTS.md a session starts without. The workspace's
-// lies above the tile, which is a git repository of its own: Codex and
-// OpenCode read their repository's alone and Gemini CLI reads GEMINI.md
-// (agent.Provider.RootDocs), so none of them knew how a tile is built here.
-// The tile's own is above nothing a session reads that starts in its $HOME
-// (a partitioned tile's). It comes first of the notes: Claude Code keeps
-// only the first 4096 characters of these instructions (2048 before 2.1.341
-// or so).
+// rulesNote names the AGENTS.md a session's coding agent starts without
+// (agent.Provider.Docs). The workspace's lies above the tile, which is a git
+// repository of its own: Codex and OpenCode read their repository's alone and
+// Gemini CLI neither, so none of them knew how a tile is built here. The
+// tile's own is read by none that starts in its $HOME (a partitioned tile's
+// session), and never by Gemini. What an agent may have been given in part
+// (Codex keeps 32 KB, and reads the workspace's from a $HOME that lies in the
+// root's repository) isn't called missing.
+//
+// It is the first of what these instructions say after what the server is:
+// Claude Code keeps their first 4096 characters, 2048 before 2.1.341 or so.
 func (st *State) rulesNote(s agenttools.Session) string {
+	// (named, not read: a link is fine)
 	has := func(p string) bool {
 		fi, err := os.Lstat(p)
-		return err == nil && fi.Mode().IsRegular()
+		return err == nil && (fi.Mode().IsRegular() || fi.Mode()&os.ModeSymlink != 0)
 	}
-	var said string
-	if p, ok := agent.Lookup(s.Provider); ok && !p.RootDocs {
-		if f := filepath.Join(st.WS, "AGENTS.md"); has(f) {
-			said = "How a tile is built and changed in this workspace is written in " + f + ", which you were not given: read it before you build or change anything here."
-		}
+	docs := sdkacp.DocsUp // an agent the catalog doesn't know: nothing is said
+	if p, ok := agent.Lookup(s.Provider); ok {
+		docs = p.Docs
 	}
-	if s.AtHome && s.Tile != "" {
-		if f := filepath.Join(st.WS, filepath.FromSlash(s.Tile), "AGENTS.md"); has(f) {
-			if said != "" {
-				said += " "
+	var said []string
+	if f := filepath.Join(st.WS, "AGENTS.md"); docs != sdkacp.DocsUp && has(f) {
+		said = append(said, "How a tile is built and changed in this workspace is written in "+f+". You may have been given none of it, or only its beginning: read it before you build or change anything here.")
+	}
+	if s.Tile != "" && (s.AtHome || docs == "") {
+		dir := filepath.Join(st.WS, filepath.FromSlash(s.Tile))
+		for _, name := range []string{"AGENTS.md", "CLAUDE.md"} {
+			if f := filepath.Join(dir, name); has(f) {
+				said = append(said, "What holds for this tile alone is in "+f+", which you were not given: read it before you work on the tile.")
+				break
 			}
-			said += "What holds for this tile alone is in " + f + ", which you were not given, as you start in your $HOME: read it before you work on the tile."
 		}
 	}
-	return said
+	return strings.Join(said, " ")
 }
 
 // iconNote is the line a session's instructions carry when its tile has

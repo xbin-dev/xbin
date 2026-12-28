@@ -177,6 +177,9 @@ func (s *Server) nudgeJudge(p auth.Principal, id string, b nudgeBody) (nudgeTarg
 	case status != "idle" && status != "error":
 		return refuse(http.StatusConflict, "working", "nothing was sent: it is "+orWords(status, "not at rest")+" — a preset goes only to a tile agent at rest")
 	}
+	if why := s.levelOffAt(id); why != "" {
+		return refuse(http.StatusForbidden, "level", "nothing was sent: "+why)
+	}
 	if why := s.sendRefusal(p, s.liveTarget(id, t.info)); why != "" { // what a message is held to beyond its approval (delegatesend.go)
 		return refuse(http.StatusForbidden, "taint", "nothing was sent: "+why)
 	}

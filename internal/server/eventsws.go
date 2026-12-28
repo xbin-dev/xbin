@@ -110,6 +110,8 @@ func serveEventsWS(w http.ResponseWriter, r *http.Request, hub *events.Hub, filt
 			}
 		case <-done:
 			return
+		case <-r.Context().Done(): // the access it was opened with is over (stands.go)
+			return
 		}
 	}
 }

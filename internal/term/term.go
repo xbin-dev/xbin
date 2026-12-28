@@ -400,7 +400,7 @@ func (m *Manager) ServeWS(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	s.attach(conn, m.echoOf(s))
+	s.attach(r.Context(), conn, m.echoOf(s))
 }
 
 // openOpts carries a new session's parameters from the WS gate to the spawn.

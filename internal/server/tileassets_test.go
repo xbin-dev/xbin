@@ -136,8 +136,25 @@ func (w *assetWS) session(uid string) reqOpt {
 	return cookie(name, w.a.NewSession(uid, "192.0.2.1"))
 }
 
+// frame is the token of comp's page that uid opened, signed in in a browser.
 func (w *assetWS) frame(comp, uid string) reqOpt {
-	return hdr(auth.FrameTokenHeader, w.a.MintFrameToken(comp, uid, time.Minute))
+	return hdr(auth.FrameTokenHeader, w.a.MintFrameTokenFor(w.signedIn(uid), comp, time.Minute))
+}
+
+// signedIn is uid's principal by a new browser session; "" the root token's.
+func (w *assetWS) signedIn(uid string) auth.Principal {
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "192.0.2.1:1"
+	if uid == "" {
+		r.Header.Set("Authorization", "Bearer "+w.a.OwnerTokenValue())
+	} else {
+		r.AddCookie(&http.Cookie{Name: w.a.SessionCookieName(r), Value: w.a.NewSession(uid, "192.0.2.1")})
+	}
+	p, ok := w.a.FromRequest(r)
+	if !ok {
+		panic("fixture: " + uid + " isn't signed in")
+	}
+	return p
 }
 
 var baseHref = regexp.MustCompile(`<base href="/c/~([^/"]+)/([^"]*)" data-xbin-assets>`)

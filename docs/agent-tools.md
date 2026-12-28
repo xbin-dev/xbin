@@ -35,11 +35,12 @@ Nothing is configured: xbind names the server in the session's start
 resumed and restarted session, beside whatever MCP servers the agent's own
 settings in your `$HOME` add. Each agent presents the tools to its model
 its own way, with the server's instructions: what this server is; where the
-`AGENTS.md` is that this agent doesn't read by itself (below); on a tile
-without a usable icon of its own, that it has none and how one is drawn (a
-sub-agent with [tile-icon-brief.md](/docs/tile-icon-brief.md), D369; not for
-a sub-agent or a scheduled job's run); and the rules of each tool offered,
-which reach agents in workspaces whose `AGENTS.md` predates the tools:
+`AGENTS.md` is that this agent doesn't read by itself (below); the rules of
+each tool offered, which reach agents in workspaces whose `AGENTS.md`
+predates the tools; and, on a tile without a usable icon of its own, that it
+has none and how one is drawn (a sub-agent with
+[tile-icon-brief.md](/docs/tile-icon-brief.md), D369; not for a sub-agent or a
+scheduled job's run):
 
 | Agent | The tools, to its model |
 |---|---|
@@ -56,11 +57,18 @@ root. What a coding agent reads of them at the start of a session on a tile:
 | Claude Code | yes, beside a `CLAUDE.md` of the tile's; each file once, also where one links to or imports the other | yes |
 | xbin Agent | yes | yes |
 | Codex, OpenCode | yes | no: it lies above the tile's own git repository. The instructions name it |
-| Gemini CLI | no: it reads `GEMINI.md` | no; the instructions name it |
+| Gemini CLI | no: it reads `GEMINI.md`. The instructions name it | no; the instructions name it |
 
 On a partitioned tile a session starts in your `$HOME`, so the instructions
-name the tile's file too. A session on an older base image has Claude Code
-read the tile's `CLAUDE.md` only.
+name the tile's file to every agent (its `CLAUDE.md` where it has no
+`AGENTS.md`).
+
+Claude Code reads an `AGENTS.md` beside a `CLAUDE.md` because its agent
+sessions are started with its own setting for it (`instructionFiles`), which
+stands above one in your `~/.claude/settings.json`. To have it leave them out,
+put `"enabledPlugins": {"cc-plugin-agents-md@builtin": false}` there, or name
+the files in `claudeMdExcludes`. A session on an older base image, and a
+`claude` you start in a terminal yourself, read the `CLAUDE.md`s only.
 
 Gemini CLI starts no MCP server in a folder it doesn't trust, so xbind
 starts it with `GEMINI_CLI_TRUST_WORKSPACE=true`: the tile is trusted, as

@@ -91,9 +91,14 @@ and renew into bound ones, so pages left open across the upgrade keep
 working. Frontends never parse the token; a renewal that 401s means the
 login ended — reload the page (it signs in again). **Every renewal asks the
 person's level on the tile at that moment**: a page somebody left open after
-they lost the tile renews nothing (403), and what it holds ends within 15
-minutes. What a terminal or agent session's token mints for its own tile (a
-page `bx` or the agent's browser opens) ends with that session. A frame token also names
+they lost the tile renews nothing (403), and its token ends within 15
+minutes. (Not the shell's: it is every signed-in person's page, whatever
+their levels.) What a terminal or agent session's token mints for its own
+tile (a page `bx` or the agent's browser opens) ends with that session.
+**What stays open is asked again every minute**: a WebSocket to a tile, the
+event socket, a terminal's, a call that runs on. It ends when the sign-in,
+the session or the account it was opened with is over, or its person may no
+longer open the tile (sit at the terminal, for `/ws/term`). A frame token also names
 the tile deployment its document belongs to: a person gets one only for a
 deployment they may open (read for the primary, write for any other), a
 tile's own credential only for the deployment it is bound to, and the

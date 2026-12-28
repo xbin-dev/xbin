@@ -151,6 +151,7 @@ type Registry struct {
 	mu    sync.RWMutex
 	tools []Tool
 	notes []func(Session) string
+	last  []func(Session) string // … that come after the tools' rules
 }
 
 // AddNote adds a line the server's instructions carry for a session when
@@ -163,10 +164,21 @@ func (r *Registry) AddNote(note func(Session) string) {
 	r.notes = append(r.notes, note)
 }
 
-// notesFor are the notes for s, in the order they were added.
-func (r *Registry) notesFor(s Session) []string {
+// AddLastNote is AddNote for a line that comes after the tools' rules: what
+// a client that keeps only the beginning of the instructions may lose first.
+func (r *Registry) AddLastNote(note func(Session) string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.last = append(r.last, note)
+}
+
+// notesFor are those of notes that say something for s, in their order.
+func (r *Registry) notesFor(s Session, last bool) []string {
 	r.mu.RLock()
 	notes := r.notes
+	if last {
+		notes = r.last
+	}
 	r.mu.RUnlock()
 	var out []string
 	for _, n := range notes {
@@ -268,13 +280,16 @@ func (r *Registry) Instructions(s Session) string {
 		b.WriteString(" (on the tile " + s.Tile + ")")
 	}
 	b.WriteString(". Its tools act as this session, with exactly the rights the `bx` command has in its terminal, and work in every network scope, offline included.")
-	for _, n := range r.notesFor(s) {
+	for _, n := range r.notesFor(s, false) {
 		b.WriteString("\n\n" + n)
 	}
 	for _, t := range r.offered(s) {
 		if t.Rules != "" {
 			b.WriteString("\n\n" + strings.TrimSpace(t.Rules))
 		}
+	}
+	for _, n := range r.notesFor(s, true) {
+		b.WriteString("\n\n" + n)
 	}
 	return b.String()
 }

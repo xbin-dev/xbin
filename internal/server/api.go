@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
@@ -420,7 +421,7 @@ func (s *Server) apiFrameToken(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, http.StatusNotFound, "no such component: "+comp)
 		return
 	}
-	ok := comp != "" && !backendPrincipal(p) && (p.Component == comp || (p.Component == "" && p.CanReadTile(comp)))
+	ok := comp != "" && !backendPrincipal(p) && (p.Component == comp || (p.Component == "" && p.CanReadTile(s.levelPath(comp))))
 	if !ok {
 		apiErr(w, http.StatusForbidden, "cannot mint frame token for this tile")
 		return
@@ -467,8 +468,10 @@ func (s *Server) frameTokenOf(p auth.Principal, comp, dep string) (tok string, c
 	if p.Component != "" {
 		bound, err := s.boundDeployment(p, tile)
 		switch {
-		case !readsTile(p, comp):
-			return "", http.StatusForbidden, "your access to " + tile + " ended"
+		case !s.stillOpens(p, comp):
+			return "", http.StatusForbidden, "your access to " + s.levelPath(comp) + " ended"
+		case strings.HasPrefix(p.Gen, "u."): // bound to an account alone: a session's, from before they were bound to it (D440); that one is over
+			return "", http.StatusUnauthorized, "the session this page was opened in is over"
 		case errors.Is(err, util.ErrNoDeployment):
 			return "", http.StatusNotFound, err.Error()
 		case err != nil:

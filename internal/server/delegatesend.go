@@ -14,6 +14,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/agentpolicy"
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/term"
 	sdkacp "github.com/xbin-dev/xbin/sdk/acp"
 )
@@ -77,7 +78,10 @@ func (s *Server) sendsRefusal(p auth.Principal, id, text string) (why, refusal s
 	if !live {
 		return "", "" // the handler answers 404
 	}
-	why, refusal = harnessCommand(text), "command"
+	why, refusal = s.levelOffAt(id), "level"
+	if why == "" {
+		why, refusal = harnessCommand(text), "command"
+	}
 	if why == "" {
 		why, refusal = s.sessionModeRefusal(id, info, p.UserID), "mode"
 	}
@@ -96,6 +100,9 @@ func (s *Server) sendsRefusalPast(p auth.Principal, id, text string) (why, refus
 	info, live := s.Term.Info(id)
 	if !live {
 		return "", ""
+	}
+	if why := s.levelOffAt(id); why != "" {
+		return why, "level"
 	}
 	if why := harnessCommand(text); why != "" {
 		return why, "command"
@@ -329,4 +336,21 @@ func (s *Server) startsUnasked(p auth.Principal, ask sessionAsk) bool {
 	def := s.startDefaults(p, ask.Cwd)
 	h, ok := def.of(cmp.Or(provider, def.Harness))
 	return ok && !h.NeedsTicket
+}
+
+// levelOffAt is why a person's agent sends nothing more to the tile agent of
+// live session id: its tile's agent level is "off" now, which refuses the
+// start of another one there as well (the session may have been started
+// before). "" otherwise. Stopping it, and ending it, stay possible.
+func (s *Server) levelOffAt(id string) string {
+	info, live := s.Term.Info(id)
+	if !live {
+		return "" // the handler answers 404
+	}
+	if c, _, ok := s.Reg.Resolve(info.Cwd); ok {
+		if level, _ := s.agentLevelOf(c); level == registry.AgentOff {
+			return c.Path + " doesn't let a person's agent use it (its agent level is \"off\")"
+		}
+	}
+	return ""
 }

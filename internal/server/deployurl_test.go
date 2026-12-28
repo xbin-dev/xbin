@@ -210,7 +210,7 @@ func (w *depWS) today(url string, opts ...reqOpt) *httptest.ResponseRecorder {
 }
 
 func (w *depWS) devFrame(uid string) reqOpt {
-	return hdr(auth.FrameTokenHeader, w.a.MintFrameTokenDeployment("apps/a", uid, "dev", time.Minute))
+	return hdr(auth.FrameTokenHeader, w.a.MintFrameTokenForDeployment(w.signedIn(uid), "apps/a", "dev", time.Minute))
 }
 
 func (w *depWS) terminal(uid, target string) reqOpt {

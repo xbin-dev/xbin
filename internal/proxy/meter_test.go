@@ -2,6 +2,8 @@ package proxy
 
 import (
 	"bufio"
+	"context"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -166,6 +168,52 @@ func TestMeterCountsAWebSocketOnceAtItsEnd(t *testing.T) {
 	v := h.View("apps/pg", 0)
 	if v.Series.Req[v.N-1] != 1 && v.Series.Req[v.N-2] != 1 { // the bucket it ended in
 		t.Fatalf("the tile's buckets: %v", v.Series.Req[v.N-2:])
+	}
+}
+
+// A socket through the proxy ends with its request's context, both its ends:
+// what the server ends it by when the access it was opened with is over
+// (server stands.go).
+func TestASocketEndsWithItsRequestsContext(t *testing.T) {
+	backendGone := make(chan struct{})
+	px, _ := meterRig(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer close(backendGone)
+		conn, brw, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_, _ = brw.WriteString("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
+		_ = brw.Flush()
+		_, _ = brw.ReadByte() // until the proxy closes its side
+	}))
+	over := make(chan struct{})
+	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithCancel(auth.WithPrincipal(r.Context(), auth.Principal{UserID: "bob", Via: "session"}))
+		defer cancel()
+		go func() { <-over; cancel() }()
+		px.ServeHTTP(w, r.WithContext(ctx))
+	}))
+	defer front.Close()
+	conn, err := net.Dial("tcp", strings.TrimPrefix(front.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_, _ = conn.Write([]byte("GET /api/apps/pg/ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n"))
+	br := bufio.NewReader(conn)
+	if resp, err := http.ReadResponse(br, nil); err != nil || resp.StatusCode != http.StatusSwitchingProtocols {
+		t.Fatalf("upgrade: %v %v", resp, err)
+	}
+	close(over)
+	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	if _, err := br.ReadByte(); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("the client's end: %v", err)
+	}
+	select {
+	case <-backendGone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the backend's end is still open")
 	}
 }
 

@@ -5,6 +5,12 @@ import (
 	"strings"
 )
 
+// Provider.Docs.
+const (
+	DocsUp   = "up"   // up to the filesystem's root
+	DocsRepo = "repo" // up to its git repository's (codex; opencode, which goes on to $HOME for one that lies in it)
+)
+
 // Provider is one coding-agent CLI a client can drive through its ACP
 // adapter. Auth is the CLI's own: the adapter signs in from the $HOME it
 // runs with, so a login done once there (LoginCmd in a terminal, or Signin
@@ -31,12 +37,11 @@ type Provider struct {
 	// SessionMeta rides session/new and session/load as _meta: per-adapter
 	// knobs the protocol has no field for (claude: the thinking display).
 	SessionMeta map[string]any `json:"-"`
-	// RootDocs: the CLI reads the AGENTS.md (or CLAUDE.md) of every directory
-	// above the one it starts in. false: those of the git repository it starts
-	// in alone (codex, opencode), or a file of its own name (gemini's
-	// GEMINI.md) — a host whose rules lie above the repository has to say
-	// where they are.
-	RootDocs bool `json:"-"`
+	// Docs is which AGENTS.md (or CLAUDE.md) the CLI reads by itself, from the
+	// directory it starts in up: DocsUp every one, DocsRepo those of its git
+	// repository, "" none (Gemini CLI's own GEMINI.md is another file). A
+	// host whose rules lie further up has to say where they are.
+	Docs string `json:"-"`
 	// LoginCmd is a shell command line that signs the CLI in, run in a
 	// terminal where the agent runs (its $HOME keeps the login); it prints a
 	// URL or a code rather than opening a browser.
@@ -236,7 +241,7 @@ var catalog = []Provider{
 		Modes:       []Mode{{ID: "auto", Name: "Work without asking"}, {ID: "ask", Name: "Ask before changes"}},
 		DefaultMode: "ask", AutoMode: "auto", ApproveMode: "ask",
 		Env:         map[string]string{"XBIN_AGENT_MODE": "tile"},
-		HostProgram: true, ConnectorOnly: true, Connector: xbinConnector, RootDocs: true,
+		HostProgram: true, ConnectorOnly: true, Connector: xbinConnector, Docs: DocsUp,
 		InSandbox: &InSandbox{DefaultMode: "auto"}},
 	// No CLAUDE_CODE_REMOTE in Env (D178): it made the adapter offer its
 	// full-screen `--cli` sign-in, and it puts Claude Code itself — which
@@ -246,7 +251,7 @@ var catalog = []Provider{
 	{ID: "claude", Name: "Claude Code", Driver: "acp", Argv: []string{"claude-agent-acp"}, Login: "claude auth login",
 		Modes: []Mode{{ID: "default", Name: "Ask before acting"}, {ID: "acceptEdits", Name: "Accept edits"}, {ID: "plan", Name: "Plan"},
 			{ID: "auto", Name: "Auto"}, {ID: "bypassPermissions", Name: "Bypass permissions", Explicit: true}},
-		DefaultMode: "default", Signin: claudeSignin, RootDocs: true,
+		DefaultMode: "default", Signin: claudeSignin, Docs: DocsUp,
 		// recent models default thinking.display to "omitted" (signature-only
 		// blocks, no text → no thought chunks); summarized makes it stream.
 		// Claude Code reads an AGENTS.md only where no CLAUDE.md is in or above
@@ -305,7 +310,7 @@ var catalog = []Provider{
 	{ID: "codex", Name: "Codex", Driver: "acp", Argv: []string{"codex-acp"}, Login: "codex login --device-auth",
 		Modes: []Mode{{ID: "read-only", Name: "Ask for approval"}, {ID: "workspace-write", Name: "Workspace access"},
 			{ID: "agent", Name: "Approve for me"}, {ID: "agent-full-access", Name: "Full access", Explicit: true}},
-		DefaultMode: "read-only", Env: map[string]string{"NO_BROWSER": "1"},
+		DefaultMode: "read-only", Docs: DocsRepo, Env: map[string]string{"NO_BROWSER": "1"},
 		LoginCmd: "codex login --device-auth", Logout: "codex logout", Bins: []string{"codex-acp", "codex"}, AutoMode: "agent",
 		Device: codexDevice,
 		// codex's app-server reads no CODEX_API_KEY at start: a key goes
@@ -334,7 +339,7 @@ var catalog = []Provider{
 		ApproveMode: "default", PlanMode: "plan", Reach: geminiReach,
 		MCPEnv: map[string]string{"GEMINI_CLI_TRUST_WORKSPACE": "true"}},
 	{ID: "opencode", Name: "OpenCode", Driver: "acp", Argv: []string{"opencode", "acp"}, Login: "opencode auth login",
-		LoginCmd: "opencode auth login", Bins: []string{"opencode"},
+		LoginCmd: "opencode auth login", Bins: []string{"opencode"}, Docs: DocsRepo,
 		// opencode 1.x's login file; 2.5.1 imports it once and keeps a
 		// sign-in as a row of opencode.db beside its sessions, with no file
 		// of its own — so a 2.5.1 login is neither seen (HasOwnLogin) nor

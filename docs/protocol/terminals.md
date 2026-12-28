@@ -212,6 +212,10 @@ end any; its person theirs, in their own login also after they lost the tile. A
 tile's credential (another session's token) ends only sessions of its own tile,
 and a tile's page none: `403`.
 
+An attached socket is asked again every minute what attaching asks: once its
+person signed out, was disabled or lost the terminal level on the tile it closes
+without an exit frame, and attaching again answers `403`. The session runs on.
+
 **On a partitioned tile** ([partitions.md](/docs/partitions.md) §Terminals and
 agent sessions) a new session belongs to its opener's partition: its
 `XBIN_TOKEN` acts there (protocol.md §Authentication), `XBIN_PARTITION=user:<id>` is set

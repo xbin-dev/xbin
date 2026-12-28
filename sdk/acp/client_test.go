@@ -36,6 +36,7 @@ type fakeAgent struct {
 	attachGate chan struct{}       // answer Drop only once this is closed (a slow hand-off)
 	nprompts   int                 // session/prompt calls seen
 	newErr     *Error              // session/new answers this error (seams_test.go)
+	noSettings bool                // refuse a session that brings settings (a Claude Code before 2.1.328)
 	// inEffect: asked for a mode, it reports another in a
 	// current_mode_update before it answers (claude-agent-acp's Auto
 	// fallback), and is in that one
@@ -94,6 +95,9 @@ func (f *fakeAgent) onRequest(m *Message) (any, *Error) {
 		f.meta = p.Meta
 		newErr := f.newErr
 		f.mu.Unlock()
+		if f.noSettings && strings.Contains(string(p.Meta), `"settings"`) {
+			return nil, &Error{Code: -32603, Message: "Claude Code 2.1.280 is too old: it cannot take a session's MCP servers and settings over stdin. Update it to 2.1.328 or newer"}
+		}
 		if newErr != nil {
 			return nil, newErr
 		}
@@ -943,6 +947,35 @@ func TestClientAndSessionMeta(t *testing.T) {
 	}
 	if meta != `{"claudeCode":{"options":{"settings":{"pluginConfigs":{"cc-plugin-agents-md@builtin":{"options":{"instructionFiles":"claude-md-and-agents-md"}}}},"thinking":{"display":"summarized","type":"adaptive"}}}}` {
 		t.Fatalf("session/new _meta: %s", meta)
+	}
+}
+
+// A Claude Code too old to take a session's settings still opens: once more,
+// without them, everything else of the _meta as it was. The catalog's own
+// entry isn't changed by it.
+func TestAnOldClaudeCodeOpensWithoutSettings(t *testing.T) {
+	f, spawn := newFake(standard)
+	f.noSettings = true
+	claude, _ := Lookup("claude")
+	var said []string
+	c := New()
+	cfg := Config{Provider: Provider{ID: "fake", SessionMeta: claude.SessionMeta}, Cwd: "/w/apps/x", Spawn: spawn,
+		Perms: NewPermissions(), Version: "test", Log: func(s string) { said = append(said, s) }}
+	if err := c.Start(context.Background(), cfg); err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	f.mu.Lock()
+	meta := string(f.meta)
+	f.mu.Unlock()
+	if meta != `{"claudeCode":{"options":{"thinking":{"display":"summarized","type":"adaptive"}}}}` {
+		t.Fatalf("the second session/new's _meta: %s", meta)
+	}
+	if b, _ := json.Marshal(claude.SessionMeta); !strings.Contains(string(b), "instructionFiles") {
+		t.Fatalf("the catalog's own _meta was changed: %s", b)
+	}
+	if !strings.Contains(strings.Join(said, "\n"), "opened without them") {
+		t.Fatalf("nothing said of it: %q", said)
 	}
 }
 

@@ -17,7 +17,8 @@ import (
 
 // DELETE /ws/term?session= over HTTP, on a live shell: carol's credential of
 // another tile (a session there, that tile's page) doesn't end it; a session
-// of hers on its own tile does. The rule itself, whole: term's
+// of hers on its own tile does, and she herself, also once she has no
+// terminal level left at all. The rule itself, whole: term's
 // TestWhoMayEndASession.
 func TestTermKillThroughATilesCredential(t *testing.T) {
 	h, s := impServer(t)
@@ -100,6 +101,12 @@ func TestTermKillThroughATilesCredential(t *testing.T) {
 		t.Fatalf("a session of hers on apps/x: %d", got)
 	}
 	waitClosed(onX)
+	// she lost every terminal level she had: her process is still hers to end
+	u, _ := s.Auth.Users.Get("carol")
+	u.Tiles = map[string]string{}
+	if _, err := s.Auth.Users.Upsert(*u, ""); err != nil {
+		t.Fatal(err)
+	}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, withCookie("DELETE", "/ws/term?session="+onY, "", carol))
 	if w.Code != http.StatusNoContent {

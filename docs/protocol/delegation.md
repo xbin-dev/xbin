@@ -3490,7 +3490,9 @@ tile — its bindings, a grant, creating it, starting its own coding agent —
 is governed by the person's rights and their approval on xbin's review
 (§Change sets, §Plans): a plan's line about a `read` tile is proposed, and
 says "this tile's author marked it read-only for agents: this changes how
-it is wired, not its data". `off` refuses both, on either side of a line.
+it is wired, not its data". `off` refuses both, on either side of a line, and
+anything more said to a coding agent already at work there (`403`, refusal
+`level`); stopping it and ending it stay possible.
 
 The level is a line of the tile's own manifest,
 which its terminals and tile agents can write. So the manifest alone never

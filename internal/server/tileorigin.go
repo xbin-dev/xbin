@@ -274,7 +274,9 @@ func (s *Server) serveTileOriginAuthed(w http.ResponseWriter, r *http.Request, i
 		s.cleanRedirect(w, r)
 		return
 	}
-	r = r.WithContext(context.WithValue(auth.WithPrincipal(r.Context(), pr), tileOriginKey{}, tile))
+	r, done := s.whileItStands(r, pr)
+	defer done()
+	r = r.WithContext(context.WithValue(r.Context(), tileOriginKey{}, tile))
 	switch p := r.URL.Path; {
 	case strings.HasPrefix(p, "/c/"):
 		w.Header().Set("Content-Security-Policy", s.tileFrameAncestors())

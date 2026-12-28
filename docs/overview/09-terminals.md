@@ -130,7 +130,8 @@ out), while another user on the same browser sees only their own. The
 window's state (open, active tab, geometry, and its panes and tabs —
 D202) is a per-user pref. Reattaching
 re-checks the tile's terminal level: a creator whose level was withdrawn is
-refused (403) — the session lives on until it ends or is reaped. Sessions
+refused (403), and a socket already attached is closed within a minute — the
+session lives on until it ends or is reaped; they may still end it. Sessions
 are in-memory: an xbind restart ends them, directory included.
 
 ### The masks

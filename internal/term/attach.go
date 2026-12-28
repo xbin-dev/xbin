@@ -6,8 +6,12 @@ package term
 // adapter gives it the session frame and the PTY.
 
 import (
+	"context"
+	"net/url"
+
 	"github.com/gorilla/websocket"
 
+	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/pty"
 	"github.com/xbin-dev/xbin/internal/termwire"
 )
@@ -56,13 +60,34 @@ func (s *Session) hello(deployment string) []byte {
 	return termwire.SessionFrame(s.helloFields(deployment))
 }
 
-// attach serves one WebSocket client of the session; deployment is what
-// its session frame echoes (helloFields).
-func (s *Session) attach(conn *websocket.Conn, deployment string) {
+// attach serves one WebSocket client of the session, until it leaves or ctx
+// ends (the access it was let in on is over: the socket closes, the session
+// runs on); deployment is what its session frame echoes (helloFields).
+func (s *Session) attach(ctx context.Context, conn *websocket.Conn, deployment string) {
+	gone := make(chan struct{})
+	defer context.AfterFunc(ctx, func() { _ = conn.Close() })()
 	s.hub.Attach(conn, s.helloFields(deployment), termwire.Terminal{
 		Write: func(b []byte) error { _, err := s.pty.Write(b); return err },
 		Resize: func(cols, rows uint16) {
 			_ = pty.Setsize(s.pty, &pty.Winsize{Cols: cols, Rows: rows})
 		},
+		Gone: func() { close(gone) },
 	})
+	<-gone
+}
+
+// StillAt reports whether p may still sit at the terminal a /ws/term socket
+// was opened on — q, its query: a session, or a directory for a new one. It
+// is the rule of attaching again (mayReattach), asked while the socket is
+// open: whoever would be refused at the door doesn't stay inside. The
+// session itself runs on.
+func (m *Manager) StillAt(q url.Values, p auth.Principal) bool {
+	if id := q.Get("session"); id != "" {
+		m.mu.Lock()
+		s := m.sessions[id]
+		m.mu.Unlock()
+		return s == nil || s.mayReattach(p, m.partitioned(s)) == "" // (gone: its own end closes the socket)
+	}
+	_, why := m.noTerminal(p, q.Get("cwd"))
+	return why == ""
 }

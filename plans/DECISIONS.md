@@ -8795,11 +8795,19 @@ here: cut from the old end, never reword.
     and so does the token put into the tile's own document, which a page can fetch as well. In `legacy` a page's own static files still pass (as before): they end with its token.
   - *A session's token mints for the session, not for its person.* Its generation is `x.<TermRef>`, live while that terminal token is; one without a person carries the owner
     token's hash too, so a rotation still ends it. `u.` and `t.` were alive for as long as the person's credentials were. An asset token and a path ticket follow their page's.
+    A page that holds a `u.` token from before renews nothing (401): the session it came from is over since the restart.
+  - *The shell's page is asked no level.* It is every signed-in person's (`isChrome`). Refused, a shell left open while its person's levels were narrowed answered every
+    `xbin.fetch` with 401 a quarter of an hour later and lost the layouts they saved (the review; ran). An `xbin.window` sub-path asks its tile, for the renewal and for a login.
+  - *What stays open is asked again* (`whileItStands`, `Auth.Still`): every request runs under a context that ends when its credential doesn't stand any more, looked at once a
+    minute; the proxy, the event socket and a terminal's socket end with it. A socket outlived "sign out everywhere", a stolen laptop's shell among them. The credential's
+    generation is asked, never the token's age: a page's token lives 15 minutes and its socket longer. A person's running session isn't ended, only who sits at it.
   - *Ending a session has one rule*, `MayKill`, on both routes: an admin; the person in their own login whatever level is left, since it is their process and it runs on
     otherwise; a tile's credential by the drive rule. `CanTouch` compared persons only and is gone.
-  - *Which rules an agent reads is a fact of its CLI* (`Provider.RootDocs`), and where it doesn't read the workspace's `AGENTS.md` xbind's tool server names the file: the one
-    road every one of them shows its model (run: Claude Code, Codex, OpenCode). Claude Code's own setting makes it read a tile's `AGENTS.md` beside the root's `CLAUDE.md`.
-    Asked of a real model (deepseek flash, three tasks, OpenCode and Codex): with the note the first thing either did was to open that file, 3 of 3; without it, never, 0 of 3.
+  - *Which rules an agent reads is a fact of its CLI* (`Provider.Docs`), and an `AGENTS.md` it doesn't read is named by xbind's tool server: the one road every one of them shows
+    its model (run: all four). Claude Code's own setting makes it read a tile's `AGENTS.md` beside the root's `CLAUDE.md`; it stands above the person's file, which has two ways
+    to switch it off, and a Claude Code too old for it is opened without.
+    Asked of a real model (deepseek flash, two tasks each with OpenCode and Codex): with the note opening that file was the first thing done, 4 of 4; without it 0 of 4, and one of
+    the four came upon it halfway.
   - *`xbin.Serve` returns when what it was answering is over.* `http.Server.Serve` returns as soon as a shutdown begins, and the process went with it: eight POSTs on their way, one
     save, eight 502s. A client's event stream is ended at once (a GET that asks for one: `EventSource` always says so), or a page would listen to the old generation for the 25 s it
     never did before; other GETs after 5 s, POSTs never. AgTT's engine hands its lock over after that, so its successor finds in the db what the last requests wrote.

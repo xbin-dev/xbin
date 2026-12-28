@@ -11,6 +11,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/agent"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/delegation"
+	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/users"
 )
 
@@ -298,6 +299,13 @@ func TestDelegateNudgeRefusals(t *testing.T) {
 	if rec := w.do(w.full, "PUT", "/api/xbin/delegate/state", `{"paused":false}`, tw.person); rec.Code != 200 {
 		t.Fatalf("resume: %d %s", rec.Code, rec.Body.String())
 	}
+
+	// the tile's agent level is off now: no message to its session, no preset either
+	w.s.AgentLevel = func(*registry.Component) (string, string) { return registry.AgentOff, "" }
+	if code, ref, _ := nudgeRefusalOf(t, w.nudge(c, failed, `{"preset":"resume"}`)); code != 403 || ref != "level" {
+		t.Errorf("a tile whose agent level is off now: %d %s", code, ref)
+	}
+	w.s.AgentLevel = nil
 
 	// the taint: a conversation that read Finance's data sends nothing to a session on a model Finance doesn't allow
 	w.s.AgentWorld = fakeWorld{}

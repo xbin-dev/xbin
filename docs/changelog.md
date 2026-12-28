@@ -26,13 +26,17 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   a tile's agent, the line that says they are not yours is always in sight, and
   nothing under it can be reached with the keyboard
   ([elements.md](elements.md#bx-frame)).
-- **Every coding agent knows the rules of the tile it works on.** Claude Code
-  now reads a tile's own `AGENTS.md`: it left it out wherever a `CLAUDE.md` lies
-  above, and every workspace root has one. Codex, OpenCode and Gemini CLI, which
-  never see the workspace's `AGENTS.md` from a tile that is a git repository of
-  its own, are told where it is and to read it first; so is every agent on a
+- **Every coding agent knows the rules of the tile it works on.** In an agent
+  session Claude Code now reads a tile's own `AGENTS.md`: it left it out
+  wherever a `CLAUDE.md` lies above, and every workspace root has one. Codex,
+  OpenCode and Gemini CLI, which never see the workspace's `AGENTS.md` from a
+  tile that is a git repository of its own, are told where it is and to read it
+  first; so are Gemini CLI, which reads no `AGENTS.md`, and every agent on a
   partitioned tile, where a session starts in your `$HOME`, about the tile's.
-  Nothing to do; a session on an older base image keeps what it did
+  Nothing to do. If your own `~/.claude/settings.json` sets `instructionFiles`,
+  the session's setting now stands above it, and there is a way to switch it
+  off; Claude Code on an older base image keeps what it did. The agent
+  template's Claude Code reads both files of a repository too
   ([agent-tools.md](agent-tools.md#how-an-agent-sees-it)).
 - **A Go tile finishes what it is answering.** `xbin.Serve` returned the moment
   its backend was told to stop, so the process ended with the requests it held:
@@ -46,8 +50,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - **A page left open stops when its person loses the tile.** A tile's page
   renewed its own token as long as the sign-in lived, also after every right on
   the tile was taken away. Each renewal now asks the person's level at that
-  moment and is refused with `403` without one, so what the page holds ends
-  within 15 minutes ([auth.md](auth.md)).
+  moment and is refused with `403` without one, so its token ends within 15
+  minutes. A renewal that failed is tried again each minute while the token
+  lives ([auth.md](auth.md)).
+- **An open connection ends with the access it was opened with.** A WebSocket
+  was checked once, when it was opened: a terminal, a tile's live connection or
+  the event socket went on after its person signed out everywhere, was disabled
+  or lost the tile. xbind now asks again every minute and closes it. A shell or
+  agent session runs on, as before; only its window closes
+  ([auth.md](auth.md), [terminals.md](protocol/terminals.md)).
 - **What a session's token makes ends with the session.** A page token, asset
   token or path ticket a terminal's or an agent's `$XBIN_TOKEN` made for its own
   tile could go on being renewed after the session was over.
@@ -59,7 +70,7 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - **A tile whose `"agent"` is `off` takes no start from a person's workspace
   agent either.** A plan's line on such a tile was refused, as documented; a
   single request to start its coding agent was not, and reached the person's
-  approval. The consoles (`tiles/admin`, `tiles/organisations`,
+  approval; nor was a message to one already at work there. The consoles (`tiles/admin`, `tiles/organisations`,
   `tiles/manager`) are such tiles
   ([delegation.md](protocol/delegation.md#a-tiles-agent-level)).
 

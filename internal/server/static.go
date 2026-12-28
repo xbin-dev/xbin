@@ -714,7 +714,7 @@ func (s *Server) headInjection(r *http.Request, comp *registry.Component, compPa
 // (boundToPrimary). A dev frame fetching /c/<tile>/ gets no primary token,
 // and a primary frame no dev token.
 func (s *Server) mayMintFrameToken(r *http.Request, p auth.Principal, compPath string) bool {
-	if backendPrincipal(p) || !p.CanReadTile(compPath) || p.Component != "" && !readsTile(p, compPath) {
+	if backendPrincipal(p) || !p.CanReadTile(compPath) || p.Component != "" && !s.stillOpens(p, compPath) {
 		return false // (an element passes CanReadTile on its own tile whoever is behind it)
 	}
 	if may, decided := s.mayOpenServed(r, p, compPath); decided {

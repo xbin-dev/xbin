@@ -12,6 +12,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/agentpolicy"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/delegation"
+	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/term"
 	"github.com/xbin-dev/xbin/internal/users"
 )
@@ -329,6 +330,15 @@ func TestDelegateSendsLive(t *testing.T) {
 		t.Fatalf("the agent's prompt once the session asks again: %d %s", c, b)
 	}
 	idle()
+
+	// the tile says "off" since: what refuses another start refuses the session that runs
+	w.s.AgentLevel = func(*registry.Component) (string, string) { return registry.AgentOff, "" }
+	both("a tile whose agent level is off now", "one more thing", "level", "its agent level is")
+	if c, b := send("prompt", "one more thing", person); c != 200 {
+		t.Fatalf("the person's own prompt on that tile: %d %s", c, b)
+	}
+	idle()
+	w.s.AgentLevel = nil
 
 	// 3: reading the session's output puts its tile's orgs in the taint…
 	id, _ := testHandles.Load("d-alice")
