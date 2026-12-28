@@ -42,7 +42,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   agent template does: what comes to a conversation left open in one stays unread,
   its notification too, until the window is back. An instance gets it with the
   template's update.
-- **Notifications stand until they are done** (D438). One that isn't quiet no
+- **BREAKING for tiles that notify: a notification stands until it is done** (D438,
+  [what to change](changes/2026-12-28-notifications-stand.md)). One that isn't quiet no
   longer goes because it was opened, was on screen or was read elsewhere: it
   stays, on the web and on the phone, until the tile says it is done, its time
   passes, or its person puts it away, on the web and on their phones each for
