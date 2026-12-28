@@ -163,9 +163,9 @@ Everything a pinned deployment serves and runs comes from its checkpoint:
   what it uses itself. One save does take it away: deleting `scope.json`. The
   folder alone says whether the tile has a scope of its own, so the kv, blob,
   bus and cron calls of the code that runs answer 404 at once, and it can't
-  restart until the file is back (the data stays). To ship a version without
-  any resource, save `{"resources": {}}` and delete the file once that version
-  runs.
+  restart until the file is back (the data stays). To ship code without
+  any resource, save `{"resources": {}}` and delete the file once that
+  checkpoint runs.
   `/api/xbin/components` follows the same split: `runtime`, `hasIndex`,
   `native`, `chrome` and `template` describe the primary's code; `roles`,
   `uses`, `deps` and `manifestError` the work tree.

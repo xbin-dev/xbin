@@ -797,8 +797,8 @@ that have a deployment of the same name.
   `swap`, before its backend starts; until the swap only that backend's own
   calls reach it. A deploy whose resources can't be made ends `failed` with
   `component <tile> is held: …`, naming the resource and why, and one that
-  changes a type in a way that takes the data from the running version with
-  `component <tile> can't start this version: it declares <res> as <type>, …`
+  changes a type in a way that takes the data from the running code with
+  `component <tile> can't start this checkpoint: it declares <res> as <type>, …`
   ([resources.md](/docs/resources.md#changing-a-resources-type)).
 - Other scopes' data, and the workspace's, are read-only to non-primary
   deployments: 403 `<tile>+<name> may not write <res>: non-primary

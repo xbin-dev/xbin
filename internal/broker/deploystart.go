@@ -100,7 +100,7 @@ func (b *Broker) takesVolume(scope, dep string, next map[string]registry.Resourc
 		default:
 			continue
 		}
-		return fmt.Sprintf("can't start this version: it declares %s as %s, the version that runs has it as %s and would lose it, because %s. Declare it under a new name", rt, now, was, why)
+		return fmt.Sprintf("can't start this checkpoint: it declares %s as %s, the code that runs has it as %s and would lose it, because %s. Declare it under a new name", rt, now, was, why)
 	}
 	return ""
 }
