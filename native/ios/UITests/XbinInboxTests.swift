@@ -435,7 +435,7 @@ final class XbinInboxTests: XCTestCase {
         e.goHome()
         var stack: [String] = []
         for i in 1...3 {
-            stack.append(try await e.server.tileNotify("apps/welcome", title: "E2E stack \(i)", body: "of three", group: "stack", groupTitle: "Stack", collapse: "st\(i)"))
+            stack.append(try await e.server.tileNotify("apps/counter", title: "E2E stack \(i)", body: "of three", group: "stack", groupTitle: "Stack", collapse: "st\(i)"))
         }
         let left = try await e.server.tileNotify("apps/agent", title: "E2E left there", body: "alone", collapse: "alone")
         XCTAssertTrue(e.until(120) { ["E2E stack 1|", "E2E stack 2|", "E2E stack 3|", "E2E left there|"].allSatisfy { e.probe().contains($0) } }, "all delivered: \(e.probe())")
@@ -465,7 +465,7 @@ final class XbinInboxTests: XCTestCase {
         try await e.server.inboxPrepare()
         try await e.inboxPushReady(relay)
         e.goHome()
-        let row = try await e.server.tileNotify("apps/welcome", title: "E2E swiped offline", body: "no network", collapse: "off1")
+        let row = try await e.server.tileNotify("apps/counter", title: "E2E swiped offline", body: "no network", collapse: "off1")
         _ = try await e.server.tileNotify("apps/agent", title: "E2E stays offline", body: "no network", collapse: "off2")
         XCTAssertTrue(e.until(90) { e.probe().contains("E2E swiped offline|") && e.probe().contains("E2E stays offline|") && e.probe().contains("badge=2") }, "both: \(e.probe())")
         e.app.terminate()
@@ -505,14 +505,14 @@ final class XbinInboxTests: XCTestCase {
         try await Task.sleep(nanoseconds: 6_000_000_000) // (the banner goes up)
 
         // the notification's own
-        let own = try await e.server.tileNotify("apps/welcome", title: "Door bell at 14:02", body: "Front door", collapse: "p2", picture: chart)
+        let own = try await e.server.tileNotify("apps/buttons", title: "Door bell at 14:02", body: "Front door", collapse: "p2", picture: chart)
         e.expect(e.notifyBanner("Door bell at 14:02"), 90, "the second banner")
         XCTAssertTrue(e.until(10) { e.probe().contains("drawn=Door bell at 14:02|1|") }, "its own picture is attached: \(e.probe())")
         e.shotSettled("inbox-16-own-picture-banner")
         try await Task.sleep(nanoseconds: 6_000_000_000)
 
         // a person's: their name where the title was, the title's words under it, buttons and row kept
-        let from = try await e.server.tileNotify("apps/welcome", title: "Ann Smith: lunch on Friday?", body: "The place by the canal, 12:30?", collapse: "p3",
+        let from = try await e.server.tileNotify("apps/buttons", title: "Ann Smith: lunch on Friday?", body: "The place by the canal, 12:30?", collapse: "p3",
                                                  actions: #"[{"id":"archive","label":"Archive","call":{"path":"messages/42/archive"}}]"#, picture: ann, person: "Ann Smith")
         e.expect(e.notifyBanner("The place by the canal"), 90, "the person's banner")
         e.shotSettled("inbox-17-person-banner")
@@ -563,10 +563,10 @@ final class XbinInboxTests: XCTestCase {
         e.app.launchArguments += ["-XbinPictureAddress", "http://127.0.0.1:9"] // (nobody listens there)
         try await e.inboxPushReady(relay)
         e.goHome()
-        let own = try await e.server.tileNotify("apps/welcome", title: "E2E no picture", body: "Front door", collapse: "np1", picture: E2EPictures.chart)
+        let own = try await e.server.tileNotify("apps/counter", title: "E2E no picture", body: "Front door", collapse: "np1", picture: E2EPictures.chart)
         XCTAssertTrue(e.until(90) { e.probe().contains("drawn=E2E no picture|1|") }, "it comes, with its tile's icon: \(e.probe())")
         try await Task.sleep(nanoseconds: 6_000_000_000) // (the banner goes up)
-        let from = try await e.server.tileNotify("apps/welcome", title: "Ann Smith: are you there?", body: "By the canal", collapse: "np2",
+        let from = try await e.server.tileNotify("apps/counter", title: "Ann Smith: are you there?", body: "By the canal", collapse: "np2",
                                                  actions: #"[{"id":"archive","label":"Archive","call":{"path":"messages/42/archive"}}]"#, picture: E2EPictures.avatar, person: "Ann Smith")
         e.expect(e.notifyBanner("are you there?"), 90, "the person's banner")
         e.notifyActions("are you there?", until: "Archive")
@@ -597,7 +597,7 @@ final class XbinInboxTests: XCTestCase {
         try await e.inboxPushReady(relay)
         e.goHome()
         let quiet = try await e.server.tileNotify("apps/agent", title: "E2E quiet beside none", body: "waits", level: "quiet", collapse: "b0")
-        _ = try await e.server.tileNotify("apps/welcome", title: "E2E the only counted", body: "gets done", collapse: "b1")
+        _ = try await e.server.tileNotify("apps/buttons", title: "E2E the only counted", body: "gets done", collapse: "b1")
         XCTAssertTrue(e.until(90) { ["E2E quiet beside none|", "E2E the only counted|", "badge=1"].allSatisfy { e.probe().contains($0) } }, "both, one counted: \(e.probe())")
         XCTAssertTrue(e.probe().contains("drawn=E2E quiet beside none|1|Agent in 127.0.0.1|-"),
                       "an alert never carries a 0: it would empty Notification Center: \(e.probe())")
@@ -606,7 +606,7 @@ final class XbinInboxTests: XCTestCase {
         XCTAssertTrue(e.until(10) { (e.springboard.icons["xbin"].value as? String ?? "").contains("1") }, "on the icon: \(e.springboard.icons["xbin"].value ?? "none")")
         e.app.activate()
         // the counted one is done: the app sets 0
-        try await e.server.tileResolve("apps/welcome", "b1")
+        try await e.server.tileResolve("apps/buttons", "b1")
         XCTAssertTrue(e.until(30) { !e.probe().contains("E2E the only counted|") && e.probe().contains("badge=0") }, "done, and nothing counted: \(e.probe())")
         e.toBackground()
         XCTAssertTrue(e.until(10) { !(e.springboard.icons["xbin"].value as? String ?? "").contains("1") }, "off the icon: \(e.springboard.icons["xbin"].value ?? "none")")
@@ -876,6 +876,8 @@ extension E2EServer {
         if !picture.isEmpty { body["picture"] = picture }
         if !person.isEmpty { body["person"] = ["name": person] }
         let o = try await asTile(tile, "/api/xbin/notify", body)
+        // (one source has a budget, 10 at once and 30 an hour that aren't quiet: past it a banner never comes)
+        if o["limited"] as? Bool == true { throw Failure(description: "xbind lowered \(tile)'s \(title): \(o["why"] ?? "") — let another tile send some") }
         return try XCTUnwrap(o["id"] as? String, "the row's id (\(o))")
     }
 
