@@ -211,6 +211,7 @@ func TestSeveralDeployment(t *testing.T) {
 		{"apps/orders", "t-orders GET /deployments/log?deployment=dev&tile=apps%2Forders"},
 		{"apps/shop", "t-shop GET /deployments/log?deployment=next&tile=apps%2Fshop"},
 		{"tools/stock", "t-stock GET /deployments/log?tile=tools%2Fstock"},
+		{"apps/shop/admin", "- GET /deployments/log?tile=apps%2Fshop%2Fadmin"}, // no token to ask with, and not the first one's
 	} {
 		_, errs, _, reqs := rig.run(c.dir, true, "deployment", "log")
 		if len(reqs) == 0 || reqs[len(reqs)-1] != c.want {

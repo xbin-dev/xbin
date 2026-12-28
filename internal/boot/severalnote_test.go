@@ -89,7 +89,11 @@ func TestSeveralNote(t *testing.T) {
 			}
 			text, _, _ := strings.Cut(in[list+2:], "\n\n")
 			end := list + 2 + len(text)
-			if room := noteRoom(s); end > room {
+			room := 12 << 10
+			if p.ID == "claude" { // what the oldest one here keeps of these instructions
+				room = 2048
+			}
+			if end > room {
 				t.Errorf("%s, %d tiles: the list ends at %d, past %d", p.ID, k, end, room)
 			}
 			named := 0
