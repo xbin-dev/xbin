@@ -8765,16 +8765,26 @@ here: cut from the old end, never reword.
   - A cell has only what tells it from its neighbours. "coding agent" is gone, and so are "in a VM" and the target: they are one answer for the whole tile, so
     they stand once beside the heading (the switch, "target: main") and in every cell's title. On the cells they pushed out the word that differs. Where
     nothing differs a cell is its name.
-  - Two columns from 720 px, not at the default window's 697: there one column holds the six cells and the recent sessions whole, with their agent, turns and
-    age; two would cut the titles.
+  - Two columns from 800 px, not from about 700 as asked: at 720 a recent title had 124 px where one column gives it 349, so a wider window told less. The
+    right column has the larger share; the agent and the turns are columns only while the title keeps about 260 px. There are two columns there whatever the
+    right one turns out to hold: an empty history that arrived made three cells a row four, under the pointer.
+  - "last" is on the line of the cell's fact, which gives way to it. On the name's line it cut the name of the cell that is pressed most.
+  - One primary button per view is the status bar's: the notices' buttons are plain. The warning colour is for files that changed, a failed deploy, a branch to
+    resume on; "paused, no changes" waits for nobody.
+  - Opened by the person, the window has the keyboard on the cell started last where it is in sight, else on Bash (nothing scrolls by itself). Not when it
+    restores itself, not for the hand-off, not while they type somewhere; a key held down since before starts nothing.
   - What isn't offered is a cell, last, `aria-disabled`: the arrows and a screen reader reach it and its reason. xbind's sentences have short forms in the page,
     and a test compares them with the Go source; one it doesn't know is shown as it is, cut.
   - One start at a time in a window (`begin`): between the click and the tab stands xbind's word on the home and perhaps the person's, and a double click was
     two sessions. The `+` menu keeps to it; what a program starts (a session's Restart, `/clear`) doesn't. The hand-off keeps its words until the session is there.
+    A start has its pane: the mark is there alone, and the session opens there wherever the focus went. It is dropped, and its question with it, by Not now and
+    by closing the window (`dropStart`), unless the question is already before the person.
   - The listing: a failure is kept by nobody, and it is asked again when a session of the tile starts or ends and when a sign-in changes on the page, what is
     shown staying meanwhile (it was asked once for the page's life). Loading is grey cells; the jobs' table comes last and draws nothing until it has something.
   - The hand-off lies over the panes and the logs dock, and its line is outside what scrolls, not sticky in it: no length of the draft and no size of the window takes it away. Its cells don't take the
-    focus when it opens: a page asked for it, and Enter would start.
+    focus when it opens: a page asked for it, and Enter would start. What it covers is `inert`: the focus stayed on a covered Bash, and Enter started it unseen.
+    A narrow window's side panel lies over the panes: it is shut for the hand-off, and while one is opened later the hand-off waits whole, line and cells.
   - A cell is data and what it does a function: one that leads to a step of its own draws it in `startBody`'s place.
   Rejected: `justify-content: safe center` alone (reachable, still one ragged cell a row), the cells' own widths with a minimum (four cut cells in the default
-  window), hiding what isn't offered (people ask where it went), a guard in `_startKind` (a program may start two at once). The app's own screen stays.
+  window), hiding what isn't offered (people ask where it went), a guard in `_startKind` (a program may start two at once), raising the hand-off over the side panel (its
+  tool would then do nothing one sees). The app's own screen stays.

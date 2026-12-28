@@ -2090,7 +2090,8 @@ measures the tile window's start screen in both themes, over panes of 220 to
 1400 px by 150 to 700 px with little, usual and everything on it: all of it
 within what scrolls, equal cells, one column width or two, what has to be in
 sight in the default and the smallest window; and the double click, the failed
-listing, the keys, the hand-off's line and a phone. A rule of its goes in
+listing, listings and starts answered in another order than asked, the keys,
+the hand-off's line and what lies under it, and a phone. A rule of its goes in
 `wrong()`, over what `measure()` reads. `harnessReal` runs on the
 `isoharness` profile: `--isolate` on an xbind built with `-tags
 harnessfixture`, whose store knows a fifth harness, "fake", installed from

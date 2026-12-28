@@ -25,6 +25,7 @@ import { uid, makeStore, tabsFrom, claimTab } from '/vendor/term-sessions.js';
 import { agentPrefs } from '/vendor/agent-prefs.js';
 import { loadDeployIfShown, targetQuery, targetRefused, keepTargets, sessionEcho } from '/vendor/frame-deploy.js';
 import { mountedFrames } from '/vendor/events-socket.js';
+import { focusPane, setSide } from '/vendor/frame-ide.js';
 import { plainDraft } from '/vendor/agent-chrome-words.js';
 import { splitHidden, openHarnessSettings, onPrefsChanged, HIDDEN } from '/vendor/harness-hidden.js';
 
@@ -74,7 +75,11 @@ export function loadProviders(f, how = '') {
 }
 export function reloadProviders(f) { if (f._providers || f._provFail) loadProviders(f, 'rules'); }
 // a sign-in saved or removed on this page (the settings window's, a session's card): what the cells say of it is asked again
-window.addEventListener('bx-signins-changed', () => { for (const f of mountedFrames) if (f._termOpen && f._providers) loadProviders(f, 'again'); });
+// (an ask under way may be older than the sign-in: a new one, which the tile's other frames share)
+window.addEventListener('bx-signins-changed', () => {
+  const asked = new Set();
+  for (const f of mountedFrames) if (f._termOpen && f._providers) { loadProviders(f, asked.has(f.src) ? 'again' : 'rules'); asked.add(f.src); }
+});
 
 // The tile's past agent sessions, newest first — per frame, refetched when
 // the directory changes (a session that ended is history now).
@@ -207,6 +212,8 @@ export function askOpenSession(f, d, reply) {
 export async function openNew(f, draft) {
   await f._restoring?.catch(() => { });
   if (!f._providers) loadProviders(f);
+  await f.updateComplete; // (drawn: its width is known)
+  if (f._popEl?.offsetWidth < 640) f._ide = setSide(f._ide, null); // a side panel would lie over it there (frame-ide-view.js)
   f._handoff = { draft: plainDraft(draft) };
   await f.updateComplete;
   return true;
@@ -216,18 +223,23 @@ export async function openNew(f, draft) {
 export const recentRows = (f) => (f._history || []).filter((r) => !r.job).slice(0, 8);
 
 /**
- * begin(f, key, go): one start at a time from the window's start screen and
- * its + menu (key: 'shell' or 'agent:<id>'). f._starting says which until
- * go() is done — the session's tab is there, or the person turned the home
- * question down — and a second click, on this one or another, starts
- * nothing: a start may wait for xbind's word on the home, and for the
- * person's (D255).
+ * begin(f, key, go, pane): one start at a time from the window's start
+ * screens and its + menu (key: 'shell' or 'agent:<id>'; pane: the one it was
+ * pressed in, or 'handoff'). f._starting says which and where until go() is
+ * done — the session's tab is there, or the person turned the home question
+ * down — and a second click, on this one or another, starts nothing: a start
+ * may wait for xbind's word on the home, and for the person's (D255). go gets
+ * {still, into}: whether it is still wanted (dropStart), and its pane taking
+ * the session wherever the focus went meanwhile.
  */
-export async function begin(f, key, go) {
+export async function begin(f, key, go, pane = f._ide.focus) {
   if (f._starting) return false;
-  f._starting = key; f.requestUpdate();
-  try { return await go(); } finally { f._starting = ''; f.requestUpdate(); }
+  const me = f._starting = { key, pane }; f.requestUpdate();
+  const still = () => f._starting === me;
+  try { return await go({ still, into: () => { f._ide = focusPane(f._ide, pane); } }); } finally { if (still()) f._starting = null; f.requestUpdate(); }
 }
+/** dropStart(f): the start under way isn't wanted any more (Not now; the window was shut), unless its question is before the person already. */
+export function dropStart(f) { if (f._starting && !f._homeAsk) { f._starting = null; f.requestUpdate(); } }
 
 // listed(f, rows): the tab list after a session listing (term-sessions.js
 // tabsFrom; each tab keeps its target, keepTargets). The listing is kept
@@ -330,7 +342,7 @@ export async function restartAgent(f, i, patch, what, quiet, signin) {
 export function launcherItems(f) {
   const provs = f._providers || [];
   const label = (k) => (k.kind === 'shell' ? 'Bash' : (provs.find((p) => p.id === k.provider)?.name || k.provider || 'Agent'));
-  const start = (k) => begin(f, kindKey(k), () => (k.kind === 'shell' ? f._startKind('shell') : f._startKind('agent', k.provider)));
+  const start = (k) => begin(f, kindKey(k), (o) => f._startKind(k.kind === 'shell' ? 'shell' : 'agent', k.kind === 'shell' ? null : k.provider, o));
   const agent = (p) => ({ label: p.name, icon: 'agent', action: () => start({ kind: 'agent', provider: p.id }) });
   const items = [];
   const { shown, hidden } = splitHidden(provs);

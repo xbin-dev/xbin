@@ -8,12 +8,15 @@
  * One grid of equal cells, Bash and the coding agents, 1 to 4 columns by the
  * width of the PANE (container queries: a pane is not the window); under it
  * the notices, a line each; and the recent sessions and scheduled jobs —
- * beside the grid from about 700 px, below it in anything narrower. The
- * screen starts at its top at every size and scrolls down only.
+ * beside the grid from 800 px, where a session's title has room there, below
+ * it in anything narrower. The screen starts at its top at every size and
+ * scrolls down only.
  *
  * A click is answered at once (begin): the cell wears the working mark and
  * nothing else can be started until it is a tab — or the person turned the
- * home question down, and the screen is as it was.
+ * home question down, and the screen is as it was, the keyboard on that cell.
+ * Opened by the person, the screen has the keyboard on the cell started last
+ * (focusStart).
  *
  * What a cell does is its `run`. A cell that leads to a step of its own
  * (not a start) draws that step in place of startBody(f), under the same
@@ -23,29 +26,33 @@ import { html, css, nothing, unsafeCSS } from 'lit';
 import '/vendor/bx-icons.js';
 import '/vendor/bx-agent-jobs.js'; // the start page's Scheduled table (D346)
 import { liveCssText } from '/vendor/bx-live.js';
+import { deepActive } from '/vendor/bx-kit.js';
+import { agentPrefs } from '/vendor/agent-prefs.js';
 import { prettyLink } from '/vendor/agent-pretty.js'; // Show Pretty (D364)
 import { DRAFT_FROM } from '/vendor/agent-chrome-words.js';
 import { splitHidden, openHarnessSettings, HIDDEN } from '/vendor/harness-hidden.js';
 import { launchBanner, launchTarget } from '/vendor/frame-deploy.js';
 import { recentMenu, openSessionTrace, TRACE_WORDS } from '/vendor/agent-trace.js'; // a recent session's Diagnose context (D355)
 import { startCells, gridStep, kindKey } from '/vendor/start-cells.js';
-import { notOffered, loadProviders, lastKind, wantVM, rememberVM, recentRows, rowTitle, providerName, ago, openHistory, resumeHistory, begin } from '/vendor/frame-launcher.js';
+import { notOffered, loadProviders, lastKind, wantVM, rememberVM, recentRows, rowTitle, providerName, ago, openHistory, resumeHistory, begin, dropStart } from '/vendor/frame-launcher.js';
 
 // ---- the screen ----
 
-/** launcher(f, focus): an empty pane's start screen; focus() makes that pane the one a start opens in. */
-export function launcher(f, focus = () => {}) {
-  return html`<div class="launcher" data-start>${startBody(f, focus)}</div>`;
+/** launcher(f, pane, focus): an empty pane's start screen; focus() makes that pane the one a start opens in. */
+export function launcher(f, pane, focus = () => {}) {
+  return html`<div class="launcher" data-start>${startBody(f, pane, focus)}</div>`;
 }
 
-function startBody(f, focus) {
+const tileName = (f) => f.src.split('/').pop() || f.src; // (what tells it from its folder's others, where the whole path would be cut)
+
+function startBody(f, pane, focus) {
   const vm = wantVM(f), target = launchTarget(f); // what a new session calls (10-ux §2.7); '' in the zero state
-  const opts = { vm, target, last: kindKey(lastKind()) };
-  const run = (c) => { focus(); begin(f, c.key, () => (c.provider ? f._startKind('agent', c.provider) : f._startKind('shell'))); };
+  const opts = { vm, target, last: kindKey(lastKind()), pane };
+  const run = (c) => { focus(); press(f, c, pane, (o) => f._startKind(c.provider ? 'agent' : 'shell', c.provider || null, o)); };
   const recent = recentRows(f), asking = !f._history;
   return html`<div class="lgrid">
     <div class="lstart">
-      <div class="ltop"><div class="lhead" role="heading" aria-level="2" title=${`Start a session in ${f.src}`}>Start a session<span class="lin"> in ${f.src}</span></div>${target ? html`<span class="lsub ltarget" data-target title=${`What a new session’s tile API calls: ${target}`}>${target}</span>` : nothing}${vmSwitch(f, vm)}</div>
+      <div class="ltop"><div class="lhead" role="heading" aria-level="2" title=${`Start a session in ${f.src}`}>Start a session<span class="lin"> in ${tileName(f)}</span></div>${target ? html`<span class="lsub ltarget" data-target title=${`What a new session’s tile API calls: ${target}`}>${target}</span>` : nothing}${vmSwitch(f, vm)}</div>
       ${agentGrid(f, opts, run)}
       <div class="lnotes">${baseNotice(f)}${launchBanner(f)}</div>
     </div>
@@ -63,28 +70,68 @@ function startBody(f, focus) {
  * not the person's is said above what scrolls: no length of the words and no
  * size of the window takes it out of sight.
  */
+const HANDOFF = 'handoff'; // its place for begin(), as a pane's id is
 export function handoff(f) {
   const h = f._handoff;
   if (!h) return nothing;
   // the words stay until the session is there: Cancel on the home question gives this screen back
-  const run = (c) => begin(f, c.key, async () => {
-    const ok = await f._startKind('agent', c.provider, { draft: h.draft });
+  const run = (c) => press(f, c, HANDOFF, async (o) => {
+    const ok = await f._startKind('agent', c.provider, { ...o, draft: h.draft });
     if (ok && f._handoff === h) f._handoff = null;
     return ok;
   });
-  const title = `A new session of ${f.src}’s own agent`;
+  // turned away: a start under way with it is too. By the keyboard, that goes on at the screen below
+  const away = (e) => { f._handoff = null; dropStart(f); if (!e.detail) focusStart(f); };
+  const title = `New session in ${f.src}`;
   return html`<div class="launcher lhandoff" role="dialog" aria-label=${title} data-handoff>
     <div class="lfixed">
-      <div class="ltop"><div class="lhead" role="heading" aria-level="2" title=${title}>${title}</div>
-        <button class="lresume" data-handoff-cancel @click=${() => { f._handoff = null; }}>Not now</button></div>
-      ${h.draft ? html`<div class="lsub lfrom" data-draft-from><b>${DRAFT_FROM.label}.</b> ${DRAFT_FROM.text}</div>` : nothing}
+      <div class="ltop"><div class="lhead" role="heading" aria-level="2" title=${title}>New session in ${tileName(f)}</div>
+        <button class="lresume" data-handoff-cancel @click=${away}>Not now</button></div>
+      ${h.draft ? html`<div class="lsub lfrom" data-draft-from title=${`${DRAFT_FROM.label}. ${DRAFT_FROM.text}`}><b>${DRAFT_FROM.label}</b><span class="lmore">. ${DRAFT_FROM.text}</span></div>` : nothing}
     </div>
     <div class="lscroll"><div class=${`lgrid${h.draft ? '' : ' one'}`}>
       ${h.draft ? html`<div class="ldraft"><div class="ltext" data-draft tabindex="0" role="group" aria-label=${DRAFT_FROM.label}>${h.draft}</div>
         <div class="lsub">${prettyLink(() => h.draft, DRAFT_FROM.label, 'lpretty')}</div></div>` : nothing}
-      <div class="lstart">${agentGrid(f, { shell: false, last: kindKey(lastKind()) }, run)}</div>
+      <div class="lstart">${agentGrid(f, { shell: false, last: kindKey(lastKind()), pane: HANDOFF }, run)}</div>
     </div></div>
   </div>`;
+}
+
+// ---- a press, and the keyboard ----
+
+// one start (begin), in its pane; turned down, the keyboard is back on the cell the question took it from
+async function press(f, c, pane, go) {
+  const ok = await begin(f, c.key, go, pane);
+  await f.updateComplete;
+  if (!ok && !f._starting && deepActive() === document.body) focusCell(f, pane, c.key);
+}
+
+// the keyboard on a cell of a pane's screen: that one where it is in sight, else the first. Nothing scrolls.
+function focusCell(f, pane, key) {
+  const L = f.renderRoot?.querySelector(pane === HANDOFF ? '[data-handoff] .lscroll' : `.pane[data-pane="${pane}"] .launcher`);
+  if (!L) return;
+  const end = L.getBoundingClientRect().bottom, cells = [...L.querySelectorAll('.lcard:not([aria-disabled])')];
+  const seen = (c) => { const b = c.getBoundingClientRect(); return b.height > 0 && b.bottom <= end + 1; };
+  (cells.find((c) => c.dataset.cell === key && seen(c)) || cells[0])?.focus({ preventScroll: true });
+}
+
+/**
+ * focusStart(f): the person opened the window: once its start screen is
+ * there, the keyboard is on the cell started last — unless it went somewhere
+ * else meanwhile, or was in a field or a page. Never for the hand-off (a page
+ * asked for it, and Enter would start), nor a window that restores itself.
+ */
+export async function focusStart(f) {
+  const busy = (e) => !!e?.matches?.('input, textarea, select, iframe, [contenteditable]');
+  const had = deepActive();
+  if (busy(had)) return;
+  await f._restoring?.catch(() => { });
+  await Promise.allSettled([loadProviders(f), agentPrefs().load()]);
+  await f.updateComplete;
+  const at = deepActive(), pane = f._ide.focus;
+  if (!f._termOpen || f._handoff || f._homeAsk || f._starting || f._menu || f._dialog || f._ide.panes[pane]?.active) return;
+  if (busy(at) || (at !== had && at !== document.body && had?.isConnected)) return;
+  focusCell(f, pane, kindKey(lastKind()));
 }
 
 // ---- the grid ----
@@ -99,30 +146,33 @@ function agentGrid(f, opts, run) {
   const cells = startCells(shown, off, { ...opts, lines: asking });
   const none = !!f._providers && !f._providers.length && !off.length;
   return html`<div class="lcards" data-start-cells role="group" aria-label=${opts.shell === false ? 'Coding agents' : 'Start a session'} aria-busy=${asking ? 'true' : nothing} @keydown=${gridKey}>
-      ${cells.map((c) => cell(f, c, run))}
+      ${cells.map((c) => cell(f, c, run, opts.pane))}
       ${asking ? html`${GREYS.map(() => html`<div class="lghost" aria-hidden="true"><i></i><i></i></div>`)}<span class="lvh" role="status">Loading the coding agents</span>` : nothing}
       ${!f._providers && f._provFail ? html`<div class="lsay" role="alert" data-agents-failed><span>The coding agents couldn’t be listed</span><button class="lresume" data-again @click=${() => { f._provFail = false; f.requestUpdate(); loadProviders(f); }}>Try again</button></div>` : nothing}
       ${none ? html`<div class="lsay" data-agents-none>No coding agent is offered on this tile</div>` : nothing}
     </div>
     ${hidden.length ? html`<details class="lhidden" data-hidden-by-you><summary title=${HIDDEN.tip}><bx-icon name="eye-slash"></bx-icon>${HIDDEN.fold}<span class="lcount">${hidden.length}</span></summary>
-      <div class="lfold"><div class="lcards" role="group" aria-label=${HIDDEN.fold} @keydown=${gridKey}>${startCells(hidden, [], { ...opts, shell: false }).map((c) => cell(f, c, run))}</div>
+      <div class="lfold"><div class="lcards" role="group" aria-label=${HIDDEN.fold} @keydown=${gridKey}>${startCells(hidden, [], { ...opts, shell: false }).map((c) => cell(f, c, run, opts.pane))}</div>
         <button class="lresume" data-hidden-settings @click=${() => openHarnessSettings()}><bx-icon name="settings"></bx-icon>${HIDDEN.settings}</button></div></details>` : nothing}`;
 }
 
 // one cell. What can't be pressed is aria-disabled, not disabled: the arrows and a screen reader still reach it, and why.
-function cell(f, c, run) {
-  const starting = f._starting === c.key, no = !!c.off || (!!f._starting && !starting);
-  const fact = starting && c.fact ? 'starting' : c.fact, hint = starting && !c.fact ? 'starting' : c.last ? 'last' : ''; // (said where there is room: nothing moves)
-  return html`<button class=${`lcard${c.off ? ' lnot' : ''}${starting ? ` bx-working${c.provider ? ' agent' : ''}` : ''}`} title=${c.title}
+// "last" is on the line of its fact, which gives way to it (it is whole in the title); on the name's where there is none.
+function cell(f, c, run, pane) {
+  const on = f._starting, starting = on?.key === c.key && on.pane === pane, no = !!c.off || (!!on && !starting);
+  const fact = starting && c.fact ? 'starting' : c.fact, last = c.last ? html`<span class="lhint" data-hint="last">last</span>` : nothing;
+  return html`<button class=${`lcard${c.off ? ' lnot' : ''}${starting ? ` bx-working${c.provider ? ' agent' : ''}` : ''}`} title=${c.title} data-cell=${c.key}
       data-provider=${c.provider && !c.off ? c.provider : nothing} data-not-offered=${c.off ? c.provider : nothing}
       aria-disabled=${no || starting ? 'true' : nothing} aria-busy=${starting ? 'true' : nothing}
       @click=${() => { if (!c.off && !f._starting) run(c); }}>
-    <span class="lhd"><span class="lname"><bx-icon name=${c.icon}></bx-icon><span class="lt">${c.name}</span></span>${hint ? html`<span class="lhint" data-hint=${hint}>${hint}</span>` : nothing}</span>
-    ${fact ? html`<span class="lsub lf">${fact}</span>` : nothing}</button>`;
+    <span class="lhd"><span class="lname"><bx-icon name=${c.icon}></bx-icon><span class="lt">${c.name}</span></span>${fact ? nothing : last}</span>
+    ${fact ? html`<span class="lsub lf"><span class="lft">${fact}</span> ${last}</span>` : nothing}</button>`;
 }
 
-// the arrow keys (Home, End) move in the grid; Tab goes through it as through any buttons
+// the arrow keys (Home, End) move in the grid; Tab goes through it as through any buttons. A key held down since
+// before the screen was there (the Enter that opened it) starts nothing.
 function gridKey(e) {
+  if (e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return; }
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
   const cells = [...e.currentTarget.querySelectorAll('.lcard')], i = cells.indexOf(e.target.closest?.('.lcard'));
   if (i < 0) return;
@@ -208,20 +258,23 @@ export const startCss = css`
   .launcher .lcards { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; gap: 8px; }
   @container cells (min-width: 290px) { .launcher .lcards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @container cells (min-width: 510px) { .launcher .lcards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-  @container cells (min-width: 700px) { .launcher .lcards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @container cells (min-width: 790px) { .launcher .lcards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   .launcher .lcard, .launcher .lghost { display: flex; flex-direction: column; justify-content: center; gap: 2px; box-sizing: border-box; min-width: 0; padding: 5px 9px;
+    min-height: calc(1lh + 30px); /* a name and its fact, also where there is none: loading, failed and listed are one height */
     border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); text-align: left; }
   .launcher .lcard { cursor: pointer; }
   .launcher .lcard:focus-visible { z-index: 1; position: relative; } /* its ring over its neighbours */
   .launcher .lcard:hover { background: var(--bx-hover, #2A2B34); }
   .launcher .lcard[aria-disabled] { cursor: default; background: var(--bx-panel, #1F2028); }
   .launcher .lcard[aria-disabled]:not([aria-busy]) { border-color: var(--bx-border, #33353F); color: var(--bx-subtle, #8E91A2); }
+  .launcher .lcard[aria-disabled]:not([aria-busy]) .lname bx-icon, .launcher .lcard[aria-disabled]:not([aria-busy], .lnot) :is(.lf, .lhint) { color: inherit; }
   .launcher .lcard.lnot { background: var(--bx-panel-2, #262730); }
   .launcher .lhd { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .launcher .lcard .lname { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; }
   .launcher .lcard .lt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .launcher .lcard .lname bx-icon { color: var(--bx-muted, #A3A6B6); }
-  .launcher .lf { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .launcher .lf { display: flex; gap: 8px; min-width: 0; }
+  .launcher .lft { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .launcher .ltarget { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .launcher .lhint { flex: none; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .launcher .lghost { border-color: var(--bx-border, #33353F); }
@@ -248,17 +301,19 @@ export const startCss = css`
   .launcher .lnote > bx-icon { color: var(--bx-muted, #A3A6B6); }
   .launcher .lnote > .lw { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .launcher .lnote.lbase > bx-icon { color: var(--bx-info, #A9B4C6); }
-  .launcher .lnote.paused { border-color: var(--bx-warn, #F2994A); background: var(--bx-warn-bg, #382F2C); }
-  .launcher .lnote.paused > bx-icon { color: var(--bx-warn, #F2994A); }
+  .launcher .lnote.waits { border-color: var(--bx-warn, #F2994A); background: var(--bx-warn-bg, #382F2C); }
+  .launcher .lnote.waits > bx-icon { color: var(--bx-warn, #F2994A); }
+  /* (not the view's primary: what one came for is the grid) */
   .launcher .lact { flex: none; display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; height: 22px; padding: 0 8px; cursor: pointer; font-weight: 600; white-space: nowrap;
-    color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent, #8C9BFF); border: 1px solid var(--bx-accent, #8C9BFF); border-radius: var(--bx-radius, 2px); }
-  .launcher .lact:hover { background: var(--bx-accent-hover, #A9B4FF); border-color: var(--bx-accent-hover, #A9B4FF); }
+    color: var(--bx-text, #E9EAF0); background: none; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); }
+  .launcher .lact:hover { background: var(--bx-control-hover, #33353F); }
 
   /* the VM sandbox switch, beside the heading */
   .launcher .lvm { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 2px 0 6px; border: 0; border-radius: var(--bx-radius, 2px);
     background: none; color: var(--bx-muted, #A3A6B6); cursor: pointer; white-space: nowrap; }
   .launcher .lvm:hover, .launcher .lvm.on { color: var(--bx-text, #E9EAF0); }
   .launcher .lvm .lslow { display: none; }
+  @container cells (min-width: 510px) { .launcher .lvm .lslow { display: inline; } }
   .launcher .ltrack { position: relative; flex: none; box-sizing: border-box; width: 28px; height: 16px; background: var(--bx-panel-2, #262730);
     border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); }
   .launcher .ltrack::before { content: ''; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; background: var(--bx-muted, #A3A6B6);
@@ -266,8 +321,9 @@ export const startCss = css`
   .launcher .lvm.on .ltrack { background: var(--bx-accent, #8C9BFF); border-color: var(--bx-accent, #8C9BFF); }
   .launcher .lvm.on .ltrack::before { transform: translateX(12px); background: var(--bx-accent-ink, #0B0C12); }
 
-  /* the recent sessions: rows of one list, every row's columns the list's (subgrid). In a narrow one the turns give
-     way first, then the agent, the diagnose button and the age: the title and Resume stay */
+  /* the recent sessions: rows of one list, every row's columns the list's (subgrid). The agent and the turns are there
+     while the title keeps about 260 px beside them; in a narrow list the diagnose button and the age give way too: the
+     title and Resume stay */
   .lrecent { container: recent / inline-size; min-width: 0; }
   .launcher .lrows { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, auto); font-variant-numeric: tabular-nums; }
   .launcher .lrow { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; min-height: var(--bx-row, 28px); border-top: 1px solid var(--bx-border, #33353F); }
@@ -276,38 +332,45 @@ export const startCss = css`
     color: var(--bx-text, #E9EAF0); cursor: pointer; text-align: left; }
   .launcher .lopen .lname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .launcher .lopen .lsub { padding-left: 12px; white-space: nowrap; }
-  .launcher .lopen .la { max-width: 132px; overflow: hidden; text-overflow: ellipsis; }
+  .launcher .lopen .la { max-width: 104px; overflow: hidden; text-overflow: ellipsis; }
   .launcher .lopen .ln, .launcher .lopen .lg { text-align: right; }
-  .launcher .lr { display: flex; justify-content: flex-end; padding-left: 8px; white-space: nowrap; }
+  .launcher .lr { display: flex; justify-content: flex-end; padding-left: 12px; white-space: nowrap; }
+  .launcher .lr > .lsub { padding-right: 9px; font: inherit; letter-spacing: inherit; } /* its words end where Resume's do */
   .launcher .lresume { display: inline-flex; align-items: center; gap: 6px; flex: none; box-sizing: border-box; height: 24px; padding: 0 8px; cursor: pointer; font-weight: 600; white-space: nowrap;
     color: var(--bx-text, #E9EAF0); background: none; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); }
   .launcher .lresume:hover:not(:disabled) { background: var(--bx-control-hover, #33353F); }
   .launcher .lresume:disabled { cursor: default; color: var(--bx-subtle, #8E91A2); }
-  .launcher .lrow .lresume { border-color: transparent; }
-  .launcher .ldiag { padding: 0 6px; color: var(--bx-muted, #A3A6B6); }
+  /* (what repeats is quieter than the titles, until its row is the one) */
+  .launcher .lrow .lresume { border-color: transparent; font-weight: inherit; }
+  .launcher .lrow .lresume:not(:disabled) { color: var(--bx-muted, #A3A6B6); }
+  .launcher .lrow:is(:hover, :focus-within) .lresume:not(:disabled) { color: var(--bx-text, #E9EAF0); }
+  .launcher .lrow .ldiag { padding: 0 6px; }
   .launcher .lgrey i { grid-column: 1 / -1; width: 72%; height: 10px; border-radius: var(--bx-radius, 2px); background: var(--bx-border, #33353F); }
   .launcher .lgrey:nth-child(2) i { width: 54%; }
-  @container recent (max-width: 520px) { .launcher .lopen .ln { display: none; } }
-  @container recent (max-width: 440px) { .launcher .lopen .la { display: none; } }
+  @container recent (max-width: 660px) { .launcher .lopen .ln { display: none; } }
+  @container recent (max-width: 580px) { .launcher .lopen .la { display: none; } }
   @container recent (max-width: 290px) { .launcher .ldiag { display: none; } }
   @container recent (max-width: 230px) { .launcher .lopen .lg { display: none; } }
 
   /* the hand-off: whose words these are stands above what scrolls */
-  .launcher.lhandoff { container: none; display: flex; flex-direction: column; position: absolute; inset: 0; z-index: 25; overflow: hidden; scrollbar-gutter: auto; }
+  .launcher.lhandoff { container: hand / size; display: flex; flex-direction: column; position: absolute; inset: 0; z-index: 25; overflow: hidden; scrollbar-gutter: auto; }
   .launcher .lfixed { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 8px 12px 6px; border-bottom: 1px solid var(--bx-border, #33353F); }
   .launcher .lfrom b { color: var(--bx-text, #E9EAF0); }
   .launcher .lscroll { flex: 1; min-height: 0; }
   .launcher .ldraft { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
-  .launcher .ltext { box-sizing: border-box; max-height: clamp(30px, 36cqh, 240px); overflow: hidden auto; padding: 6px 9px; white-space: pre-wrap; overflow-wrap: anywhere;
+  /* (whole lines, however low: 10 px are its edges) */
+  .launcher .ltext { box-sizing: border-box; max-height: calc(round(down, clamp(1lh, 36cqh - 10px, 13lh), 1lh) + 10px); overflow: hidden auto; padding: 6px 9px; white-space: pre-wrap; overflow-wrap: anywhere;
     border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); color: var(--bx-text, #E9EAF0); }
   .launcher .lpretty { border: 0; background: none; padding: 0; cursor: pointer; color: var(--bx-link, #8C9BFF); font: inherit; letter-spacing: inherit; }
   .launcher .lpretty:hover { text-decoration: underline; }
 
-  /* the pane's size: two columns from about 720 px (the default window's, 697 px, holds it all in one); a low pane's edges are thinner, a narrow one's buttons their icon */
-  @container start (min-width: 714px) {
-    .lgrid:not(.one):not(:has(> .lside.bare > bx-agent-jobs[empty])) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
-    .launcher .ltext { max-height: max(48px, calc(100cqh - 40px)); }
-    .launcher .lvm .lslow { display: inline; }
+  /* the pane's size: two columns from 800 px, whatever the right one turns out to hold (the cells don't move when an
+     empty history arrives); the right one has the larger share, for the titles. A low pane's edges are thinner, a
+     narrow one's buttons their icon */
+  @container start (min-width: 792px) {
+    .lgrid:not(.one) { grid-template-columns: minmax(0, min(46%, 540px)) minmax(0, 1fr); }
+    .lhandoff .lgrid:not(.one) { grid-template-columns: minmax(0, 1fr) minmax(340px, 1fr); }
+    .launcher .ltext { max-height: calc(round(down, max(2lh, 100cqh - 60px), 1lh) + 10px); }
   }
   @container start (max-width: 300px) { .launcher .lin, .launcher .lvm bx-icon { display: none; } .launcher .ltop { flex-wrap: wrap; gap: 0 8px; } .launcher .lhead { flex-basis: 0; } .launcher .ltarget { order: 1; flex-basis: 100%; max-width: 100%; } }
   @container start (max-width: 360px) {
@@ -321,10 +384,16 @@ export const startCss = css`
     .lgrid { padding-top: 4px; padding-bottom: 6px; }
     .lstart { gap: 4px; }
     .launcher .lcards { gap: 4px; }
-    .launcher .lcard, .launcher .lghost { padding-top: 2px; padding-bottom: 2px; }
+    .launcher .lcard, .launcher .lghost { padding-top: 2px; padding-bottom: 2px; min-height: calc(1lh + 24px); }
+    .lhandoff .lgrid { row-gap: 6px; }
+    .launcher .ldraft { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+    .launcher .ltext { max-height: calc(round(down, clamp(1lh, 46cqh - 10px, 4lh), 1lh) + 10px); }
   }
-  /* a finger's rows */
+  @container hand (max-width: 360px) { .launcher .lfixed { padding-left: 8px; padding-right: 8px; } }
+  @container hand (max-height: 280px) { .launcher .lfixed { gap: 2px; padding-top: 4px; padding-bottom: 4px; } .launcher .lmore { display: none; } .launcher .lfrom { letter-spacing: 0; } .launcher .lfrom b { font-weight: inherit; } } /* (one line of the smallest window's) */
+  /* a finger's rows; no room is held for a bar there */
   @media (pointer: coarse) {
+    .lgrid { padding-right: 8px; }
     .launcher .lrow { min-height: 40px; }
     .launcher .lresume, .launcher .lvm, .launcher .lact { height: 32px; }
     .launcher .lhidden > summary { min-height: 32px; }

@@ -374,7 +374,7 @@ function paneTpl(f, r, n) {
       ${n > 1 ? html`<button class="ib" title="close this pane (its tabs move to the pane beside it)" aria-label="close this pane"
         @click=${() => closePane(f, id)}><bx-icon name="minus"></bx-icon></button>` : nothing}
     </div>
-    <div class="pbody" @bx-import-editable=${(e) => { e.stopPropagation(); importEditable(f); }}>${!a ? launcher(f, () => focusPane(f, id)) : M.isSession(a) ? nothing : view(f, a)}</div>
+    <div class="pbody" @bx-import-editable=${(e) => { e.stopPropagation(); importEditable(f); }}>${!a ? launcher(f, id, () => focusPane(f, id)) : M.isSession(a) ? nothing : view(f, a)}</div>
   </section>`;
 }
 
@@ -499,7 +499,7 @@ function dockTpl(f) {
   const open = f._ide.dock.open;
   return html`<div class="hdiv" style=${open ? '' : 'display:none'} role="separator" aria-orientation="horizontal" aria-label="resize the logs"
       title="drag to resize" @pointerdown=${(e) => dockStart(f, e)}></div>
-    <div class="dock" style=${open ? `height:${f._ide.dock.h}px` : 'display:none'}>
+    <div class="dock" ?inert=${!!f._handoff} style=${open ? `height:${f._ide.dock.h}px` : 'display:none'}>
       <div class="dhead"><bx-icon name="list"></bx-icon><span>Logs</span><span class="sub">the backend's output, read-only</span><span class="grow"></span>
         <button class="ib" title="hide the logs" aria-label="hide the logs" @click=${() => dock(f, false)}><bx-icon name="chevron-down"></bx-icon></button></div>
       <bx-logs component=${f.src}></bx-logs>
@@ -591,7 +591,10 @@ function bindBuffers(f) {
   reg.hold(M.allTabs(f._ide).filter((r) => r.startsWith('f:')).map((r) => r.slice(2)));
 }
 
-// ideBody(f): everything under the title bar.
+// ideBody(f): everything under the title bar. The hand-off (a new session's
+// start screen with somebody else's words) lies over the panes and the dock,
+// which can't be reached under it; where a side panel would lie over the
+// hand-off (a narrow window) it waits, whole, until the panel is shut.
 export function ideBody(f) {
   const ide = f._ide;
   bindBuffers(f);
@@ -607,15 +610,15 @@ export function ideBody(f) {
   // the editor's Ctrl/Cmd+L and a file's Assistant button (bx-assist-open)
   return html`<div class=${`ide${f._narrow ? ' narrow' : ''}`} @bx-assist-open=${(e) => openAssist(f, e.detail || {})}>
       ${toolsTpl(f)}${sideTpl(f)}
-      <div class="center">
-        <div class="panes">
+      <div class="center" @pointerdown=${() => { if (f._handoff) unveil(f); }}>
+        <div class="panes" ?inert=${!!f._handoff}>
           ${repeat(ordered, (r) => r.id, (r) => paneTpl(f, r, panes.length))}
           ${stage(f, placed)}
           ${dividers.map((d) => divTpl(f, d))}
           ${f._ideDrag ? dropLayer(f, panes) : nothing}
         </div>
         ${dockTpl(f)}
-        ${handoff(f)}
+        ${f._narrow && ide.side ? nothing : handoff(f)}
       </div>
     </div>
     ${statusBar(f)}`;

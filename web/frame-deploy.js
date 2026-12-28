@@ -440,13 +440,13 @@ export function launchBanner(f) {
   const b = l.banner;
   const icon = b?.icon || (b?.tone === 'paused' ? 'pause' : '');
   // each a line of the start screen's notices (frame-start.js .lnote): what doesn't fit is in its tip
-  return html`${b ? html`<div class=${'lnote ldep ' + b.tone} title=${b.text}>${icon ? html`<bx-icon name=${icon}></bx-icon>` : nothing}<span class="lw">${b.text}</span>${b.reloadNow ? html`
+  return html`${b ? html`<div class=${`lnote ldep ${b.tone}${b.waits ? ' waits' : ''}`} title=${b.text}>${icon ? html`<bx-icon name=${icon}></bx-icon>` : nothing}<span class="lw">${b.text.replace(/\.$/, '')}</span>${b.reloadNow ? html`
       <button class="lact lreload" aria-label="Reload now" title="Reload now" @click=${() => act(f, 'reloadNow')}><bx-icon name="reload"></bx-icon><span class="lbl">Reload now</span></button>` : nothing}
     </div>` : nothing}${l.note ? html`<div class="lnote ldepnote" title=${l.note}><span class="lw">${l.note}</span></div>` : nothing}`;
 }
 
-// launchTarget(f): what a new session calls, for the launcher's session
-// cards ("· target: main", 10-ux §2.7), or '' (the zero state, a reader).
+// launchTarget(f): what a new session calls, for the start
+// screen ("target: main", 10-ux §2.7), or '' (the zero state, a reader).
 export const launchTarget = (f) => vmOf(f).launcher?.subtitle || '';
 
 // ---- the frame's test names (frame-testapi.js `deploy`) ----

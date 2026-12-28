@@ -960,14 +960,17 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   the heading: the deployment a new session calls (once the tile has a
   deployments record) and, where VMs can run, the VM switch. The notices (an
   older base image, live reload paused) are a line each under the grid. Recent
-  sessions and scheduled jobs stand beside the grid in a pane from about
-  720 px, below it in a narrower one, where their columns give way before the
-  title and Resume do. A click is answered at once by the working mark on its
-  cell, and nothing else can be started until the session is there or its
-  question is cancelled. The arrow keys move in the grid. A listing of the
-  coding agents that failed says so, with Try again. A new session the
-  workspace agent hands words to (`open({session: "new", draft})`) uses the
-  same grid over the panes, with whose words they are above what scrolls.
+  sessions and scheduled jobs stand beside the grid in a pane from 800 px,
+  below it in a narrower one; the agent and the turns are columns only where
+  the title keeps its room. A click is answered at once by the working mark
+  on its cell, and nothing else can be started until the session is there,
+  its question is cancelled or the window is shut. When you open the window
+  the keyboard is on the cell started last, so Enter starts it again; the
+  arrow keys move in the grid. A listing of the coding agents that failed
+  says so, with Try again. A new session the workspace agent hands words to
+  (`open({session: "new", draft})`) uses the same grid over the panes, with
+  whose words they are above what scrolls; what it covers can't be reached
+  meanwhile, and **Not now** also drops a start of it under way.
 - **Runtime** (D388): the tool opens the tile's Runtime as a tab (one a
   window, never saved in the pref's tabs), `<bx-tile-runtime tile>`, a
   process manager for the tile. Top to bottom: a bar — the range (`1h`,
