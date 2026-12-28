@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -783,7 +785,7 @@ func TestBuildNowAfterAFailureAnothersBuild(t *testing.T) {
 	go func() { _, _ = g.r.Ensure(context.Background(), g.cs["a"]) }()
 	reached()
 	got := make(chan BuildResult, 1)
-	go func() { got <- g.r.buildAnswer(context.Background(), g.cs["a"], "main", func() {}, time.Now()) }()
+	go func() { got <- g.r.buildAnswer(context.Background(), g.cs["a"], "main", nil, func() {}, time.Now()) }()
 	open()
 	if res := <-got; !res.OK || res.Gen != 1 {
 		t.Fatalf("answered %+v", res)
@@ -809,6 +811,132 @@ func TestTogetherMarksAndTakesInOneStep(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 	settle(t, g.r, g.f)
+}
+
+// together starts a Together; told is closed after its last answer.
+func (f *depFake) together(now bool, cs ...Change) (res map[string]BuildResult, told chan struct{}) {
+	res, told = map[string]BuildResult{}, make(chan struct{})
+	go func() {
+		defer close(told)
+		f.r.Together(context.Background(), cs, now, func(i int, b BuildResult) { res[cs[i].C.Path] = b })
+	}()
+	return res, told
+}
+
+func (f *depFake) got(what string, c <-chan struct{}) {
+	f.t.Helper()
+	select {
+	case <-c:
+	case <-time.After(10 * time.Second):
+		f.t.Fatalf("waited 10 s for %s; log %q", what, f.takeLog())
+	}
+}
+
+// depWaits returns once the new version of deployment dep of tile waits.
+func (f *depFake) depWaits(tile, dep string) {
+	f.t.Helper()
+	s := f.r.existingStateOf(tile, dep)
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		s.mu.Lock()
+		ok := s.tog.inst != nil
+		s.mu.Unlock()
+		if ok {
+			return
+		}
+		if time.Now().After(deadline) {
+			f.t.Fatalf("%s %s never waited; log %q", tile, dep, f.takeLog())
+		}
+	}
+}
+
+// Live reload may follow another deployment than the primary: that one is
+// the member. Removed while it waits, it keeps nobody waiting and nothing of
+// it runs on.
+func TestTogetherOnADeploymentThatIsRemoved(t *testing.T) {
+	for _, removed := range []bool{false, true} {
+		f, _ := newDepFake(t, "apps/a", "apps/b")
+		f.set("apps/a", "dev", "worktree")
+		for _, d := range [][2]string{{"apps/a", "main"}, {"apps/a", "dev"}, {"apps/b", "main"}} {
+			f.ensure(d[0], d[1])
+		}
+		f.settle()
+		hold := make(chan struct{})
+		f.mu.Lock()
+		f.hold, f.holdFor = hold, dk("apps/b", "main")
+		f.mu.Unlock()
+		res, told := f.together(false, Change{C: f.comps["apps/a"], Dep: "dev", Rebuild: true}, Change{C: f.comps["apps/b"], Dep: "main", Rebuild: true})
+		f.depWaits("apps/a", "dev")
+		if got := f.ensure("apps/a", "dev"); got != "g1" {
+			t.Fatalf("dev answers %s", got)
+		}
+		if removed {
+			f.mu.Lock()
+			delete(f.code, dk("apps/a", "dev")) // the record first, as the plane does
+			f.mu.Unlock()
+			f.r.StopDeployment("apps/a", "dev")
+			f.mu.Lock()
+			for _, g := range f.gens {
+				if g.dep == "dev" && !g.closed {
+					t.Errorf("dev g%d runs after its removal", g.gen)
+				}
+			}
+			f.mu.Unlock()
+		}
+		close(hold)
+		f.got("the answers", told)
+		if a, b := res["apps/a"], res["apps/b"]; !b.OK || b.Gen != 2 || a.OK == removed || a.Deployment != "dev" || !removed && a.Gen != 2 {
+			t.Errorf("removed %v: %+v, %+v", removed, a, b)
+		}
+		if got := f.ensure("apps/a", "main"); got != "g1" {
+			t.Errorf("main, which nothing was saved for, answers %s", got)
+		}
+	}
+}
+
+// A VM with files stops its old version before the new one starts: nobody
+// serves the tile then, so it doesn't wait. The others wait for it.
+func TestTogetherAVMWithFiles(t *testing.T) {
+	f, _ := newDepFake(t, "apps/x", "apps/b", "apps/c")
+	vmBooks(t, f, 4, true)
+	db := filepath.Join(f.root, ".xbin", "resenc", "workspace", "db")
+	if err := os.MkdirAll(db, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	setMounted(t, db, true)
+	f.r.EnvForComponent = func(c *registry.Component) []string {
+		if c.Path == "apps/x" {
+			return []string{"XBIN_RES_DB=" + filepath.Join(db, "db.sqlite")}
+		}
+		return nil
+	}
+	x, _ := f.r.Reg.Component("apps/x") // its manifest says vm
+	f.comps["apps/x"] = x
+	if !f.r.stopFirst(x) {
+		t.Fatal("the fixture isn't a VM with files")
+	}
+	for _, tile := range []string{"apps/x", "apps/b", "apps/c"} {
+		f.ensure(tile, "main")
+	}
+	f.settle()
+	hold := make(chan struct{})
+	f.mu.Lock()
+	f.hold, f.holdFor = hold, dk("apps/c", "main")
+	f.mu.Unlock()
+	res, told := f.together(false, Change{C: x, Dep: "main", Rebuild: true}, Change{C: f.comps["apps/b"], Dep: "main", Rebuild: true}, Change{C: f.comps["apps/c"], Dep: "main", Rebuild: true})
+	f.depWaits("apps/b", "main")
+	if got := f.ensure("apps/x", "main"); got != "g2" { // while c still builds
+		t.Fatalf("the VM answers %s", got)
+	}
+	if got := f.ensure("apps/b", "main"); got != "g1" {
+		t.Fatalf("b answers %s", got)
+	}
+	close(hold)
+	f.got("the answers", told)
+	for tile, r := range res {
+		if !r.OK || r.Gen != 2 {
+			t.Errorf("%s: %+v", tile, r)
+		}
+	}
 }
 
 // The compilers of a group's members run a few at a time; another tile's

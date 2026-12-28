@@ -95,9 +95,7 @@ func (r *Runner) dropState(s *state) {
 	s.mu.Lock()
 	s.gone = true
 	resetRetryLocked(s) // retry.go
-	s.wakeLocked()      // together.go
 	s.mu.Unlock()
-	r.tog.leave(s)
 }
 
 // install makes inst s's current generation, unless s's deployment was

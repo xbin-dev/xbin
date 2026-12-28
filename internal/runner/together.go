@@ -56,7 +56,7 @@ type waiting struct {
 
 // wakeLocked makes a version of s that waits look again whether it still
 // has to; the caller holds s.mu and changed what that depends on: the old
-// version, dirty, gone, a deploy that wants its turn.
+// version, dirty, a deploy that wants its turn.
 func (s *state) wakeLocked() {
 	if s.tog.wake != nil {
 		close(s.tog.wake)
@@ -339,7 +339,7 @@ func (t *together) turn(s *state) (done func()) {
 // Why a version that waited doesn't take over.
 var (
 	errBuildAgain  = errors.New("its tile changed while it waited: it is built again")
-	errStoppedWait = fmt.Errorf("%w: it was stopped while it waited for the tiles that changed with it", errRetryStart)
+	errStoppedWait = fmt.Errorf("%w: it was stopped as it was about to take over", errRetryStart)
 	errEndedWait   = fmt.Errorf("the new backend ended by itself before it took over: %w", errExited)
 )
 
@@ -365,7 +365,7 @@ func (r *Runner) awaitTogether(s *state, inst *instance) error {
 			return errStopping
 		case s.tog.inst != inst:
 			return errStoppedWait
-		case s.gone, s.cur == nil, s.tog.turns > 0:
+		case s.cur == nil, s.tog.turns > 0:
 			return nil
 		}
 		select {
@@ -553,7 +553,8 @@ func (r *Runner) Together(ctx context.Context, cs []Change, now bool, each func(
 func (r *Runner) beginChange(ctx context.Context, ch Change, now bool, began time.Time) (start func(), answer func() BuildResult) {
 	c, dep, primary := ch.C, ch.Dep, ch.Dep == r.primary(ch.C.Path)
 	start, done := func() {}, func() {}
-	wait := func() BuildResult { return r.buildAnswer(ctx, c, dep, done, began) }
+	var taken *state
+	wait := func() BuildResult { return r.buildAnswer(ctx, c, dep, taken, done, began) }
 	nothing := func() BuildResult {
 		res := BuildResult{Tile: c.Path, Backend: c.HasBackend(), OK: true}
 		if dep != util.MainDeployment {
@@ -583,7 +584,7 @@ func (r *Runner) beginChange(ctx context.Context, ch Change, now bool, began tim
 		builds = now || (s.cur != nil || s.building || s.lastErr != nil) && r.shouldRun(c.Path, dep)
 		s.markLocked()
 		if builds && refused == nil && !s.building {
-			run = r.takeLocked(ctx, c, s)
+			run, taken = r.takeLocked(ctx, c, s), s
 		}
 		s.mu.Unlock()
 	}

@@ -69,7 +69,7 @@ type BuildResult struct {
 func (r *Runner) BuildNow(ctx context.Context, c *registry.Component, dep string) BuildResult {
 	began := time.Now()
 	if !c.HasBackend() {
-		return r.buildAnswer(ctx, c, dep, func() {}, began)
+		return r.buildAnswer(ctx, c, dep, nil, func() {}, began)
 	}
 	// what a save does to the state (changedAt, changedState): dirty, its
 	// crash history and retries cleared, the people's partitions following
@@ -86,12 +86,13 @@ func (r *Runner) BuildNow(ctx context.Context, c *registry.Component, dep string
 		s.markLocked() // together.go
 		s.mu.Unlock()
 	}
-	return r.buildAnswer(ctx, c, dep, done, began)
+	return r.buildAnswer(ctx, c, dep, nil, done, began)
 }
 
 // buildAnswer waits for the build a change marked deployment dep of c for
-// (taking it when nobody has) and answers how it went; done: once it ended.
-func (r *Runner) buildAnswer(ctx context.Context, c *registry.Component, dep string, done func(), began time.Time) (res BuildResult) {
+// and answers how it went; done: once it ended. taken: the state whose build
+// the caller has taken itself (nil: it is taken here when nobody has).
+func (r *Runner) buildAnswer(ctx context.Context, c *registry.Component, dep string, taken *state, done func(), began time.Time) (res BuildResult) {
 	res = BuildResult{Tile: c.Path, Backend: c.HasBackend()}
 	if dep != util.MainDeployment {
 		res.Deployment = dep
@@ -108,7 +109,7 @@ func (r *Runner) buildAnswer(ctx context.Context, c *registry.Component, dep str
 		res.OK = true
 		return res
 	}
-	inst, s, err := r.buildOutcome(ctx, c, dep)
+	inst, s, err := r.buildOutcome(ctx, c, dep, taken)
 	done()
 	if err == nil {
 		res.OK, res.Gen = true, inst.gen
@@ -143,13 +144,16 @@ func (r *Runner) buildAnswer(ctx context.Context, c *registry.Component, dep str
 }
 
 // buildOutcome waits until the build c's deployment dep was marked for has
-// ended, whoever took it, and answers its generation or its error.
-func (r *Runner) buildOutcome(ctx context.Context, c *registry.Component, dep string) (*instance, *state, error) {
-	s, err := r.runnable(c, dep)
-	if err != nil {
-		return nil, r.existingStateOf(c.Path, dep), err
+// ended, whoever took it, and answers its generation or its error. One the
+// caller took (taken) is only waited for: where it was stopped, another would
+// start what whoever stopped it wants down.
+func (r *Runner) buildOutcome(ctx context.Context, c *registry.Component, dep string, taken *state) (inst *instance, s *state, err error) {
+	if s = taken; s == nil {
+		if s, err = r.runnable(c, dep); err != nil {
+			return nil, r.existingStateOf(c.Path, dep), err
+		}
+		inst, err = r.ensureState(ctx, c, s)
 	}
-	inst, err := r.ensureState(ctx, c, s)
 	// While another caller's build runs, that is the generation that serves
 	// meanwhile, or the error of the build before it. A build taken after
 	// this one was asked for reads its saves: its end is the answer. And a
@@ -165,6 +169,8 @@ func (r *Runner) buildOutcome(ctx context.Context, c *registry.Component, dep st
 		return nil, s, s.lastErr
 	case s.cur != nil:
 		return s.cur, s, nil
+	case inst == nil && err == nil:
+		return nil, s, errStoppedWait // it was up, and is stopped again
 	}
 	return inst, s, err
 }
