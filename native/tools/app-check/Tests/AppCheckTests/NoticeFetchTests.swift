@@ -57,7 +57,8 @@ import Darwin
 
     /// Too large by its own word, and with none: read no further than the bound.
     @Test func tooLarge() async throws {
-        let said = try OneAnswerServer(Self.head("200 OK", length: 10 << 20), hold: true) // (closed at once, Darwin says the connection was lost)
+        // (with the start of a body: Darwin says nothing of an answer until some of it came)
+        let said = try OneAnswerServer(Self.head("200 OK", length: 10 << 20) + Self.png + Data(count: 4096), hold: true)
         #expect(await get(said) == .failure(.init(.size)))
         let endless = try OneAnswerServer(Self.head("200 OK") + Self.png, then: Data(count: 32 << 10))
         #expect(await get(endless) == .failure(.init(.size)))
