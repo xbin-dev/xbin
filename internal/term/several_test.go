@@ -751,6 +751,20 @@ func TestSeveralHistory(t *testing.T) {
 			t.Errorf("%s lists it", who)
 		}
 	}
+	// the last such session she started from its first tile — remembered, and after a restart of xbind read from there
+	again := NewManager(r.root, nil)
+	again.TileAt = m.TileAt
+	for who, mg := range map[string]*Manager{"while it runs": m, "a new xbind": again} {
+		if got := mg.LastTiles(ana, "apps/x"); !reflect.DeepEqual(got, info.Tiles) {
+			t.Errorf("%s: the last set from apps/x: %v", who, got)
+		}
+		if got := mg.LastTiles(ana, "apps/a"); got != nil {
+			t.Errorf("%s: the last set from apps/a: %v", who, got)
+		}
+		if got := mg.LastTiles(viewed, "apps/x"); got != nil {
+			t.Errorf("%s: viewing as her: %v", who, got)
+		}
+	}
 	// her level on one of them: not hers to read now
 	if got := m.ListHistoryOf(h, "", true, terminalOn("ana", "apps/x", "apps/a").CanTerminalTile); len(got) != 0 {
 		t.Errorf("listed without her level on one of its tiles")

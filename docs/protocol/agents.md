@@ -124,6 +124,24 @@ GET    /term/sessions             authenticated. the caller's live terminal
                                    scheduled job <id>, which xbind started
                                    with nobody connected
                                    (protocol/agent-jobs.md, D346)
+GET    /term/sessions/tiles       a person's own (not a tile's credential's,
+                                   nor their workspace agent's: 403), with
+                                   terminal level on ?cwd=<p>. What a picker
+                                   of a session on several tiles shows
+                                   (§Sessions on several tiles): {tiles:
+                                   [{tile, name, can, why?, calls?,
+                                   calledBy?, near?, others?, trusted?}],
+                                   last}. tiles: the tiles the caller can
+                                   read, cwd's left out; those that may call
+                                   it (calls) or that it may call (calledBy)
+                                   first, then those in its folder (near),
+                                   then the rest by name. can: a session of
+                                   theirs may have it; why: why not. others:
+                                   who else can change its code, account ids,
+                                   its owner first; trusted: the caller
+                                   trusts it all the same. last: the tiles of
+                                   the last such session they started from
+                                   cwd's, cwd's first ([]: none)
 PATCH  /term/sessions/<id>        creator or admin (on a partitioned tile
                                    the creator only: 403 for an admin on
                                    another person's session). {name}: name

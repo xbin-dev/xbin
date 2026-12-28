@@ -134,6 +134,7 @@ func boundaryReqs() map[string][]boundaryReq {
 		"POST /code/pr/comment":           {{body: map[string]any{"target": P, "n": 1, "body": "c"}}},
 		"POST /code/pr/state":             {{body: map[string]any{"target": P, "n": 1, "state": "rejected"}}},
 		"GET /term-net":                   {{path: "/term-net?tile=" + P}},
+		"GET /term/sessions/tiles":        {{path: "/term/sessions/tiles?cwd=" + P, other: "your account doesn't have terminal access to this tile"}},
 		"GET /tile-build":                 {{path: "/tile-build?tile=" + P}},
 		"POST /tile-build":                {{path: "/tile-build?tile=" + P}},
 		"POST /term/sessions": {{body: map[string]any{"cwd": P, "kind": "agent", "provider": "claude"}},

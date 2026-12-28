@@ -213,6 +213,7 @@ GET /templates/updates	no-tile
 GET /templates/{repo}/{rest...}	no-tile
 GET /term-net	refused	?tile
 GET /term/sessions	handled
+GET /term/sessions/tiles	refused	?cwd
 GET /term/sessions/{id}	no-tile
 GET /term/sessions/{id}/diff	no-tile
 GET /term/sessions/{id}/events	no-tile

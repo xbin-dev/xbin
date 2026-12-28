@@ -303,6 +303,9 @@ func (s *Session) mayReattach(p auth.Principal, partitioned bool) string {
 // event to the owner's browsers) that a session was opened, closed or
 // renamed. Nil-safe; never called under m.mu.
 func (m *Manager) changed(op string, s *Session) {
+	if op == "open" {
+		m.noteSet(s)
+	}
 	if m.OnChange != nil {
 		if s.several() { // whoever is told asks who may see it (SeveralOf), of a closed one too
 			defer m.leave(s)()
