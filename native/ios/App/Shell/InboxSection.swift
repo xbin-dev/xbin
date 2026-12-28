@@ -5,7 +5,8 @@ import XbinRenderer
 
 /// The notification inbox (D347, D438) in Needs you: one section per
 /// workspace that has it — what waits for the person, what they must know,
-/// what finished, important ones first in each. A row is the picture of what
+/// what finished (the web's words: Needs you, Take note, Quiet), important
+/// ones first in each. A row is the picture of what
 /// it is from (its tile's icon, the picture its tile sent, a person's), its
 /// title, a line of its body, where it is from, its age. Dismiss, by a swipe,
 /// puts it away on the person's phones and nowhere else; a row that isn't
@@ -177,7 +178,9 @@ struct InboxPicture: View {
         Group {
             if let image = image ?? InboxPictures.shared.kept(row.picture, in: workspace) {
                 Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
-                    .frame(width: side, height: side).clipShape(.xbinPlate)
+                    .frame(width: side, height: side)
+                    // (whom it is from is round, as the phone draws them: docs/design.md rule 4)
+                    .clipShape(RoundedRectangle(cornerRadius: row.person.isEmpty ? XbinShapes.radius : side / 2))
                     .overlay(alignment: .bottomTrailing) {
                         if !row.tile.isEmpty { TilePlate(workspace: workspace, path: row.tile, points: 13, relativeTo: .callout, place: "inbox-from").offset(x: 3, y: 3) }
                     }

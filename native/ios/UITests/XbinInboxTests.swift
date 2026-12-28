@@ -44,8 +44,9 @@ import XCTest
 ///   all of it gone when it next runs — by a tap, which isn't among them.
 /// - test11: swiped with no connection: off the badge at once, told later.
 /// - test12: pictures: the tile's icon at the alert's end, the notification's
-///   own, a person's as their message; one that is gone falls back to the
-///   icon and the notification is whole; the same in the list; Diagnostics.
+///   own, a person's as their message; the same in the list; Diagnostics.
+/// - test13: a picture that can't be fetched: the notification is whole, with
+///   the tile's icon; Diagnostics says why.
 /// - test07Gallery: the section, History and Sources, light and dark
 ///   (`inbox-<light|dark>-NN-<what>.png`).
 final class XbinInboxTests: XCTestCase {
@@ -340,12 +341,12 @@ final class XbinInboxTests: XCTestCase {
             return src["apps/welcome"] == nil && !muted.contains("apps/welcome")
         }
         e.shot("inbox-09-sources-unmuted")
-        // finished work: on the phones silently, or not at all
+        // quiet ones: on the phones without a sound, or not at all
         let finished = e.app.descendants(matching: .any).matching(identifier: "inbox-phone-quiet").firstMatch
         e.inboxScrollTo(finished)
-        e.expect(finished, 10, "Finished work")
+        e.expect(finished, 10, "Quiet ones on your phone")
         finished.tap()
-        let not = e.app.buttons["Not on your phones"]
+        let not = e.app.buttons["Not at all"]
         e.expect(not, 10, "its choices")
         not.tap()
         await e.eventually("kept for the person", timeout: 20) { try await e.server.inboxPrefs()["phoneQuiet"] as? String == "none" }
@@ -441,8 +442,14 @@ final class XbinInboxTests: XCTestCase {
         e.shot("inbox-14-stack")
         e.notifyClear("E2E stack")
         // the other one is tapped: gone from there too, as the three are
-        e.notifyCell("E2E tapped one").tap()
-        XCTAssertTrue(e.until(30) { e.app.state == .runningForeground && !e.probe().contains("E2E tapped one|") }, "tapped: \(e.probe())")
+        let other = e.notifyListed("E2E tapped one")
+        e.expect(other, 10, "the other one")
+        // (a tap while the list closes the gap goes by: made again)
+        for _ in 0..<3 where e.app.state != .runningForeground && other.exists {
+            other.tap()
+            _ = e.until(5) { e.app.state == .runningForeground }
+        }
+        XCTAssertTrue(e.until(30) { e.app.state == .runningForeground && !e.probe().isEmpty && !e.probe().contains("E2E tapped one|") }, "tapped: \(e.probe())")
         await e.eventually("opened on xbind", timeout: 30) { (try await e.server.inboxRow(tapped)?["opened"] as? Int ?? 0) > 0 }
         let ids = stack
         await e.eventually("all three put away on the phones", timeout: 60) {
@@ -549,6 +556,37 @@ final class XbinInboxTests: XCTestCase {
             for w in words { XCTAssertTrue(line.label.contains(w), "\(w): \(line.label)") }
         }
         e.shot("inbox-21-diagnostics-pictures")
+    }
+
+    /// The workspace doesn't answer where its picture is fetched: the
+    /// notification comes all the same, whole — a person's with the tile's icon
+    /// for a face, its words, its button, its row.
+    @MainActor
+    func test13APictureThatCantBeFetched() async throws {
+        try XCTSkipIf(relay.isEmpty, "XBIN_E2E_PUSH unset: no push relay spooling to the simulator (e2e-xbind.sh)")
+        let e = try E2E(self)
+        try await e.server.inboxPrepare()
+        e.app.launchArguments += ["-XbinPictureAddress", "http://127.0.0.1:9"] // (nobody listens there)
+        try await e.inboxPushReady(relay)
+        e.goHome()
+        let own = try await e.server.tileNotify("apps/welcome", title: "E2E no picture", body: "Front door", collapse: "np1", picture: E2EPictures.chart)
+        let from = try await e.server.tileNotify("apps/welcome", title: "Ann Smith: are you there?", body: "By the canal", collapse: "np2",
+                                                 actions: #"[{"id":"archive","label":"Archive","call":{"path":"messages/42/archive"}}]"#, picture: E2EPictures.avatar, person: "Ann Smith")
+        XCTAssertTrue(e.until(90) { e.probe().contains("drawn=E2E no picture|1|") && e.probe().contains("Ann Smith|") }, "both, the first with its tile's icon: \(e.probe())")
+        XCTAssertTrue(e.probeLine("Ann Smith").hasSuffix("|\(from)"), "with its row: \(e.probe())")
+        e.notifyActions("are you there?", until: "Archive")
+        XCTAssertTrue(e.springboard.buttons["Archive"].exists, "with its button")
+        e.shot("inbox-22-person-tile-icon")
+        XCUIDevice.shared.press(.home)
+        e.app.activate()
+        e.pdOpenNotifications()
+        e.pdOpenDiagnostics()
+        for (id, words) in [(from, ["As a person's message"]), (own, [])] {
+            let line = e.app.descendants(matching: .any).matching(identifier: "pd-received:\(id)").firstMatch
+            e.inboxScrollTo(line)
+            for w in ["With the tile's icon", "Its own picture: the workspace couldn't be reached"] + words { XCTAssertTrue(line.label.contains(w), "\(w): \(line.label)") }
+        }
+        e.shot("inbox-23-diagnostics-no-picture")
     }
 
     @MainActor
@@ -672,11 +710,16 @@ extension E2E {
             .press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
     }
 
+    /// The notification whose text has `title` in Notification Center's list.
+    func notifyListed(_ title: String) -> XCUIElement {
+        springboard.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "ListCell", title)).firstMatch
+    }
+
     /// Clears the notification whose text has `title`, as a person does: in
     /// Notification Center a swipe to the left, then Clear (a stack's: all of
     /// it at once).
     func notifyClear(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
-        let cell = springboard.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "ListCell", title)).firstMatch
+        let cell = notifyListed(title)
         expect(cell, 10, "\(title) in Notification Center", file: file, line: line)
         let clear = springboard.buttons.matching(NSPredicate(format: "identifier CONTAINS[c] %@ OR label BEGINSWITH %@", "clear", "Clear")).firstMatch
         // (a drag made while the list still settles scrolls it: made again until Clear is there)

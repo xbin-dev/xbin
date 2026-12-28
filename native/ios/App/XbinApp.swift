@@ -121,7 +121,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                    await NoticeCategories.registered(c, symbol: { XbinIcons.symbols[$0] }) { content.categoryIdentifier = c.identifier }
                 // its picture (D438), and what is recorded of both
                 let id = PushReceipt.drawnPrefix + notification.request.identifier
-                let (png, found) = await NoticePictures.find(opened.payload, address: opened.address)
+                // (-XbinPictureAddress <origin>: where the UI tests have it fetched instead, for a workspace that isn't there)
+                let (png, found) = await NoticePictures.find(opened.payload, address: UserDefaults.standard.string(forKey: "XbinPictureAddress") ?? opened.address)
                 PushDraw.freshen(content, group: AppInfo.sharedKeychainGroup)
                 let (dressed, person) = await NoticePictures.dress(content, opened.payload, app: ws, png: png)
                 var drawn = found

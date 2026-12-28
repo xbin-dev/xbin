@@ -547,7 +547,7 @@ import Testing
         #expect(ended(.dismissed, via: "device:me", away: InboxAway(web: 4, app: 5)) == ["Dismissed on this iPhone"])
         #expect(ended(.dismissed, via: "device:other", away: InboxAway(web: 4, app: 5)) == ["Dismissed on another device"])
         #expect(ended(.dismissed, via: "web", level: .quiet) == ["Dismissed on the web"])
-        #expect(ended(.dismissed, via: "auto", level: .quiet) == ["Ended after a week"])
+        #expect(ended(.dismissed, via: "auto", level: .quiet) == ["Expired"])
         #expect(ended(.dismissed) == ["Dismissed"] && ended(.resolved, via: "source") == ["Done"] && ended(.expired) == ["Expired"])
     }
 
@@ -564,8 +564,8 @@ import Testing
         #expect(InboxWords.quietHours(nil).value == "Not set")
         let q = InboxWords.quietHours(InboxPrefs.QuietHours(from: "22:00", to: "07:00", tz: ""))
         #expect(q.value == "22:00–07:00 UTC" && q.note.contains("don't follow them yet"))
-        #expect(InboxWords.spoken(InboxRow(id: "x", level: .important, needs: true)) == "Unread, Important, waits for you")
-        #expect(InboxWords.spoken(InboxRow(id: "x", opened: 4)) == "Opened" && InboxWords.spoken(InboxRow(id: "x", state: .read)) == "Read")
+        #expect(InboxWords.spoken(InboxRow(id: "x", level: .important, needs: true)) == "New, Important, needs you")
+        #expect(InboxWords.spoken(InboxRow(id: "x", opened: 4)) == "Opened" && InboxWords.spoken(InboxRow(id: "x", state: .read)) == "Opened")
         #expect(InboxWords.cap("normal").name == "Up to normal" && InboxWords.cap("all").name == "All" && InboxWords.cap("off").name == "Off")
         // no middot anywhere the inbox draws
         for s in [InboxWords.historyFooter, InboxWords.quietHours(nil).note, InboxWords.cap("quiet").means, q.value] { #expect(!s.contains("·")) }

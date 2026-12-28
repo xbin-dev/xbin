@@ -2219,7 +2219,7 @@ was (opening one ends it, a swipe says nothing):
   presented, which delivered notifications a sweep takes back
   (`InboxSweepRule`), the clearing push (`InboxClear`), the badge
   (`InboxBadge`: the phones' own count), the section's three parts
-  (`InboxList`: waits, to know, finished) and words. `PushPayload` reads
+  (`InboxList`: Needs you, Take note, Quiet, as the web's) and words. `PushPayload` reads
   `id`, `level`, `group`, `badge`, `count`, `person`, `picture`, `icon`.
   `InboxTests` hold all of it, against push-vectors.json too.
 - **Put away on the phone: XbinCore `Client/PhoneAlerts.swift`** — iOS tells

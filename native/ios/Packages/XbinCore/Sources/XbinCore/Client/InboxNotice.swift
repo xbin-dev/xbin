@@ -419,21 +419,21 @@ public enum InboxWords {
         }
     }
 
-    /// A part's heading.
+    /// A part's heading (web/bx-inbox.js's filters).
     public static func part(_ s: InboxSort) -> String {
         switch s {
-        case .waits: return "Waits for you"
-        case .know: return "To know"
-        case .finished: return "Finished"
+        case .waits: return "Needs you"
+        case .know: return "Take note"
+        case .finished: return "Quiet"
         }
     }
 
     /// A row's level and state, spoken (its glyph's label).
     public static func spoken(_ r: InboxRow) -> String {
-        var parts = [r.isNew ? "Unread" : r.isUnread ? "Opened" : "Read"]
+        var parts = [r.isNew ? "New" : "Opened"]
         if r.level == .important { parts.append("Important") }
         if r.level == .quiet { parts.append("Quiet") }
-        if r.needs { parts.append("waits for you") }
+        if r.needs { parts.append("needs you") }
         return parts.joined(separator: ", ")
     }
 
@@ -456,8 +456,7 @@ public enum InboxWords {
         var out: [String] = []
         switch r.state {
         case .dismissed:
-            if r.via == "auto" { out.append("Ended after a week") }
-            else if r.via == "limit" { out.append("Let go: too many") }
+            if r.via == "auto" || r.via == "limit" { out.append("Expired") } // (a quiet one's week, or room for newer ones)
             else if r.via == "web" { out.append("Dismissed on the web") }
             else if !device.isEmpty, r.via == "device:" + device { out.append("Dismissed on this \(noun.name)") }
             else if r.via.hasPrefix("device") { out.append("Dismissed on another device") }
@@ -470,7 +469,7 @@ public enum InboxWords {
     }
 
     /// How quiet rows come to the phones, as the person picks it.
-    public static let phoneQuiet: [(value: String, name: String)] = [("silent", "In Notification Center"), ("none", "Not on your phones")]
+    public static let phoneQuiet: [(value: String, name: String)] = [("silent", "Without a sound"), ("none", "Not at all")]
 
     /// A cap, as the person picks it: its name and what it means.
     public static func cap(_ c: String) -> (name: String, means: String) {
