@@ -211,10 +211,14 @@ func NotifyKnow(ctx context.Context, user, title, body, link string) error {
 // NotifyDone says that what this tile notified people of under key is done —
 // answered here, by someone else, or by itself: it goes from every screen of
 // everyone who was told. It is ResolveNotification for everyone, on an older
-// xbind too (there the error may wrap ErrNotificationsUnsupported).
+// xbind too (there the error may wrap ErrNotificationsUnsupported), and it
+// goes on when ctx is cancelled (a handler's is, when its page closes): an
+// end that isn't said leaves the thing in front of them.
 //
 //	_ = xbin.NotifyDone(ctx, "approval-17")
 func NotifyDone(ctx context.Context, key string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
 	return ResolveNotification(ctx, "", key, NotificationResolved)
 }
 

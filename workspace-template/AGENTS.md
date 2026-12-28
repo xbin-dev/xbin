@@ -836,13 +836,14 @@ the browser tab's title; `info`/`ok` show on the sidebar entry only.
   thing. **Notify only when the person can do something about it, say in the
   title what; quiet for what finished; otherwise it stays in front of them until
   it is done, so say when it is.** From your backend (Go SDK):
-  - `xbin.NotifyWaiting(ctx, "approvals", []xbin.Waiting{{User, Key, Title, Body,
-    Link}, …})`: **everything that waits for people right now** ("Approve or
-    reject: Trip to Oslo"). Build the list in one function from your data, and
-    call it after every change and from the timer. What is new is told once and
-    stands on its person's web and phone; what isn't on the list any more is done
-    and goes. No account of who was told, no end to forget. `Key` is the thing's
-    id, no date in it.
+  - `xbin.NotifyWaiting(ctx, "approvals", a.waiting)`: **everything that waits for
+    people right now** ("Approve or reject: Trip to Oslo"). `a.waiting` is one
+    function, `func(context.Context) ([]xbin.Waiting, error)`, that builds the list
+    (`{User, Key, Title, Body, Link}` each) from your data; call it after every
+    change and from the timer, with no lock held that it takes. What is new is told
+    once and stands on its person's web and phone; what isn't on the list any more
+    is done and goes. No account of who was told, no end to forget. `Key` is the
+    thing's id, no date in it.
   - `xbin.NotifyFinished(ctx, user, title, body, link)`: something of theirs
     finished in the background ("Your export is ready"). No sound, ends when they
     open it.

@@ -986,40 +986,58 @@ in front of them until it is done, so say when it is.** "Deploy v2.3 needs
 your approval" is a notification; "Sync ran" is not one.
 
 **What waits for people: `NotifyWaiting`.** An approval, a question, a decision
-with a deadline: say *everything that waits right now*, each time something
-changed. xbind tells each person what is new to them, once, keeps it in front of
-them, and takes it off every screen when it isn't on the list any more. You keep
-no account of who was told what, and there is no end to forget.
+with a deadline: write one function that says *everything that waits right now*,
+and call `NotifyWaiting` with it after every change and from the timer. xbind
+tells each person what is new to them, once, keeps it in front of them, and takes
+it off every screen when it isn't on the list any more. You keep no account of
+who was told what, and there is no end to forget.
 
 ```go
-// tellWaiting says every request that waits for its approver now. Whatever
-// changes a request calls it, and so does the daily check.
-func (a *app) tellWaiting(ctx context.Context) error {
-	reqs, err := a.load()
-	if err != nil {
-		return err // not known isn't "nothing waits": an empty list ends them all
-	}
-	var waiting []xbin.Waiting
-	for _, q := range reqs {
+// waiting is every request that waits for its approver now.
+func (a *app) waiting(ctx context.Context) ([]xbin.Waiting, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []xbin.Waiting
+	for _, q := range a.requests {
 		if q.State != "open" {
-			continue // approved, rejected, lapsed: off the list is done
+			continue // approved, rejected, lapsed: not on the list is done
 		}
-		waiting = append(waiting, xbin.Waiting{User: q.Approver, Key: q.ID,
+		out = append(out, xbin.Waiting{User: q.Approver, Key: q.ID,
 			Title: "Approve or reject: " + q.Title, Body: "It lapses on " + q.Due.Format("2 January") + ".",
 			Link: "#requests/" + q.ID})
 	}
-	return xbin.NotifyWaiting(ctx, "approvals", waiting)
+	return out, nil
 }
 
-func (a *app) add(w http.ResponseWriter, r *http.Request)     { /* … save it */ a.tellWaiting(r.Context()) }
-func (a *app) approve(w http.ResponseWriter, r *http.Request) { /* … save it */ a.tellWaiting(r.Context()) }
-func (a *app) remove(w http.ResponseWriter, r *http.Request)  { /* … save it */ a.tellWaiting(r.Context()) }
-func (a *app) daily(w http.ResponseWriter, r *http.Request)   { /* … lapse what is due */ a.tellWaiting(r.Context()) }
+// tellWaiting is the last line of whatever changes a request.
+func (a *app) tellWaiting(ctx context.Context) {
+	if err := xbin.NotifyWaiting(ctx, "approvals", a.waiting); err != nil {
+		log.Print(err)
+	}
+}
+
+func (a *app) approve(w http.ResponseWriter, r *http.Request) {
+	a.change(r.PathValue("id"), func(q *request) { q.State = "approved" }) // takes a.mu, saves, releases it
+	a.tellWaiting(r.Context())
+}
+
+// …and so do add, reject and remove; and the daily check, which lapses what is due
+func (a *app) daily(w http.ResponseWriter, r *http.Request) {
+	a.lapse(time.Now())
+	a.tellWaiting(r.Context())
+}
 ```
 
-- **One function, the whole list, every time.** It reads what waits from your
-  data and leaves out nothing: what you leave out is done, for everyone. One name
-  (`"approvals"`) for each kind of thing that waits, each with one such function.
+- **One function, the whole list.** It leaves out nothing: what isn't on the list
+  is done, for everyone. If it can't read your data it returns the error, and
+  nothing is sent. One name (`"approvals"`) for each kind of thing that waits,
+  each with one such function.
+- **Call it without your locks held.** The function runs when it is the call's
+  turn, so that a list is never older than the one before it, and calls that come
+  together become one. Where you hold a lock that it takes, `NotifyWaiting`
+  answers an error after 5 seconds, and sends the list once you released it.
+- **It goes on when the page closes.** The end of `r.Context()` stops neither it
+  nor `NotifyDone`.
 - **On the list means told once.** The next call tells nobody again: a changed
   title, body or link is changed where it stands, silently, and what the person
   put away stays put away. A thing that left the list and is back is new again.
