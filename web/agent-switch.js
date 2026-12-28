@@ -109,7 +109,7 @@ export class BxAgentSwitch extends LitElement {
   }
 
   _choose(r) {
-    if (r.trust) { this._trust = { use: r.use, label: r.label }; return; } // the card asks first; its answer switches
+    if (r.trust) { this._trust = { use: r.use, label: r.label, tile: r.trust.tile }; return; } // the card asks first; its answer switches
     if (this.busy) { this._pending = { use: r.use, label: r.label }; return; }
     this._go(r.use, r.label);
   }
@@ -145,7 +145,7 @@ export class BxAgentSwitch extends LitElement {
         <button class="link" @click=${() => this._now()}>${SWITCH.now}</button></span>` : nothing}
       ${this._err ? html`<span class="err">${this._err}</span>` : nothing}
       <bx-agent-signin class="list" view="list" harness=${this.harness || ''} component=${this.component || ''}></bx-agent-signin>
-      ${this._trust ? html`<div class="card"><bx-agent-signin view="trust" harness=${this.harness || ''} provider=${this.provider || ''} component=${this.component || ''}
+      ${this._trust ? html`<div class="card"><bx-agent-signin view="trust" harness=${this.harness || ''} provider=${this.provider || ''} component=${this._trust.tile || this.component || ''}
         @bx-signin-trusted=${() => this._choose({ use: this._trust.use, label: this._trust.label })}
         @bx-signin-declined=${() => { this._trust = null; }}></bx-agent-signin></div>` : nothing}
       ${this._menu ? html`<bx-menu open .items=${this._menu.items} .anchor=${this._menu.anchor} ?sheet=${this._menu.sheet}

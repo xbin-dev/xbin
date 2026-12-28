@@ -24,6 +24,7 @@ import { mountedFrames } from '/vendor/events-socket.js';
 import { askOpenSession, loadProviders, providerName } from '/vendor/frame-launcher.js';
 import { noteState } from '/vendor/frame-agent-note.js';
 import { askHome } from '/vendor/frame-home.js';
+import { focusCells } from '/vendor/frame-start.js';
 import { isSeveral, isGuest, firstOf, setOf, setName, tilesWord, listWords, baseOf } from '/vendor/several.js';
 
 const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)') : { matches: false };
@@ -69,12 +70,13 @@ export function openPicker(f, from) {
 export function pickerSheet(f) {
   const p = f._picker;
   if (!p) return nothing;
-  const shut = () => {
+  const shut = (e) => {
+    const start = e.detail.done && moreOf(f).length; // done: Enter starts, on the cell started last; else back on the button
     f._picker = null;
     // opened for it alone, and nothing was ticked: the start screen it brought goes too
     if (f._handoff?.several && !moreOf(f).length) f._handoff = null;
     f.requestUpdate();
-    f.updateComplete.then(() => (p.from?.isConnected ? p.from : f.renderRoot?.querySelector('[data-add-tiles]'))?.focus({ preventScroll: true }));
+    f.updateComplete.then(() => { const b = p.from?.isConnected ? p.from : f.renderRoot?.querySelector('[data-add-tiles]'); if (start) focusCells(f, b); else b?.focus({ preventScroll: true }); });
   };
   return html`<bx-tile-picker first=${f.src} .ticked=${moreOf(f)} .anchor=${p.anchor} ?sheet=${SHEET.matches}
     @bx-tile-picker-change=${(e) => setMore(f, e.detail.ticked)} @bx-tile-picker-close=${shut}></bx-tile-picker>`;

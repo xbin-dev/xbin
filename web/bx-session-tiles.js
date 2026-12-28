@@ -92,6 +92,7 @@ export class BxSessionTiles extends LitElement {
     .t { display: grid; grid-template-columns: 16px minmax(0, 1fr) 118px; align-items: center; gap: 8px; min-width: 0; padding: 0 8px; border: 0; border-radius: var(--bx-radius, 2px); background: none; text-align: left; cursor: pointer; }
     .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .first .nm { font-weight: 600; }
+    :host(:not([agent])) .panel { width: min(340px, calc(100vw - 16px)); }
     .st { display: grid; grid-template-columns: 14px auto; align-items: center; justify-content: start; gap: 6px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     .st bx-icon { width: 14px; height: 14px; }
     .st.failed { color: var(--bx-danger, #FF7A7A); }
@@ -227,8 +228,8 @@ export class BxSessionTiles extends LitElement {
         <button class="t" title=${tile} aria-label=${`${tile}: ${s.word}. Open its window`} @click=${() => this._window(tile)}>
           <bx-tile-icon tile=${tile} size="16"><bx-icon name="window"></bx-icon></bx-tile-icon><span class="nm">${name}</span>
           <span class=${`st ${s.key}`} title=${s.title || nothing}>${ICONS[s.key] ? html`<bx-icon name=${ICONS[s.key]}></bx-icon>` : html`<i></i>`}<span>${s.word}</span></span></button>
-        <button class="df" data-lines ?disabled=${!can} aria-expanded=${can ? (open ? 'true' : 'false') : nothing} title=${c ? `${c.files} file${c.files === 1 ? '' : 's'} changed ${ch.sofar ? 'in this turn so far' : 'in the last turn'}` : ''}
-          @click=${() => { this._open = open ? '' : tile; }}>${c ? html`<span class="bxc-add">+${c.add}</span><span class="bxc-del">−${c.del}</span>${can ? html`<bx-icon name=${open ? 'chevron-down' : 'chevron-right'}></bx-icon>` : nothing}` : nothing}</button>
+        ${!this.agent ? nothing : html`<button class="df" data-lines ?disabled=${!can} aria-expanded=${can ? (open ? 'true' : 'false') : nothing} title=${c ? `${c.files} file${c.files === 1 ? '' : 's'} changed ${ch.sofar ? 'in this turn so far' : 'in the last turn'}` : ''}
+          @click=${() => { this._open = open ? '' : tile; }}>${c ? html`<span class="bxc-add">+${c.add}</span><span class="bxc-del">−${c.del}</span>${can ? html`<bx-icon name=${open ? 'chevron-down' : 'chevron-right'}></bx-icon>` : nothing}` : nothing}</button>`}
       </div>${files.length ? html`<div class="files">${fileRows(ch.block, ch.set, files, this.ctx)}</div>` : nothing}`;
   }
 
@@ -238,7 +239,7 @@ export class BxSessionTiles extends LitElement {
     return {
       get n() { return s._several ? s.tiles.length : 1; },
       get open() { return !!s._list; },
-      get rows() { return s._list ? [...s.renderRoot.querySelectorAll('.row')].map((r) => ({ tile: r.dataset.tile, state: r.dataset.state, word: r.querySelector('.st').textContent.trim(), lines: r.querySelector('.df').textContent.replace(/\s+/g, ' ').trim() })) : []; },
+      get rows() { return s._list ? [...s.renderRoot.querySelectorAll('.row')].map((r) => ({ tile: r.dataset.tile, state: r.dataset.state, word: r.querySelector('.st').textContent.trim(), lines: (r.querySelector('.df')?.textContent || '').replace(/\s+/g, ' ').trim() })) : []; },
       get pending() { return s._pending ? [...s._pending] : null; },
       get picker() { return s.renderRoot.querySelector('bx-tile-picker')?.testApi() ?? null; },
       show: () => s.renderRoot.querySelector('.chip')?.click(),

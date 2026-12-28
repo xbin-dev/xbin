@@ -111,6 +111,11 @@ async function press(f, c, pane, go) {
   if (!ok && !f._starting && deepActive() === document.body) focusCell(f, pane, c.key);
 }
 
+/** focusCells(f, from): the keyboard on the cell started last, of the screen that has `from` (the list of tiles is done: Enter starts). */
+export function focusCells(f, from) {
+  focusCell(f, from?.closest?.('[data-handoff]') ? HANDOFF : from?.closest?.('.pane')?.dataset.pane, kindKey(lastKind()));
+}
+
 // the keyboard on a cell of a pane's screen: that one where it is in sight, else the first. Nothing scrolls.
 function focusCell(f, pane, key) {
   const L = f.renderRoot?.querySelector(pane === HANDOFF ? '[data-handoff] .lscroll' : `.pane[data-pane="${pane}"] .launcher`);
@@ -223,7 +228,7 @@ function recentList(f, rows, focus) {
       const agent = providerName(f, r.provider), turns = `${r.turns} turn${r.turns === 1 ? '' : 's'}`, when = ago(r.ended), by = r.origin === 'agent';
       return html`<div class="lrow" @contextmenu=${(e) => recentMenu(f, e, r, { open, resume })}>
         <button class="lopen" title=${`${rowTitle(r)}\n${[agent, turns, when, by ? 'started by your agent' : ''].filter(Boolean).join(', ')}\nOpen the transcript (read-only)`} @click=${() => open(r)}>
-          ${isSeveral(r) ? html`<span class="lnm"><span class="lname">${rowTitle(r)}</span><span class="lsub lt6" title=${listWords(r.tiles)}>${tilesWord(r.tiles.length)}</span></span>` : html`<span class="lname">${rowTitle(r)}</span>`}<span class="lsub la">${agent}</span><span class="lsub ln">${turns}</span><span class="lsub lg">${when}</span></button>
+          ${isSeveral(r) ? html`<span class="lnm"><span class="lname">${rowTitle(r)}</span><span class="lsub lt6" title=${listWords(r.tiles)} aria-label=${tilesWord(r.tiles.length)}><bx-icon name="grid"></bx-icon>${r.tiles.length}<span class="lw"> tiles</span></span></span>` : html`<span class="lname">${rowTitle(r)}</span>`}<span class="lsub la">${agent}</span><span class="lsub ln">${turns}</span><span class="lsub lg">${when}</span></button>
         <span class="lr">${r.loadable && !r.resumeGone
           ? html`<button class="lresume" title="Continue this conversation: the agent reopens it and replays the turns" ?disabled=${!!f._starting} @click=${() => resume(r)}>Resume</button>`
           : r.resumeGone // xbind says why its coding agent's own copy isn't where a session would run now (D271): no Resume that could only be refused
@@ -341,6 +346,7 @@ export const startCss = css`
   .launcher .lrows { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, auto); font-variant-numeric: tabular-nums; }
   .launcher .lrow { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; min-height: var(--bx-row, 28px); border-top: 1px solid var(--bx-border, #33353F); }
   .launcher .lrow:hover { background: var(--bx-hover, #2A2B34); }
+  .launcher .lrow.bx-needs-you > .lopen { padding-left: 8px; } /* (its rule is on the row's edge) */
   .launcher .lopen { display: grid; grid-template-columns: subgrid; grid-column: 1 / span 4; align-items: baseline; align-content: center; align-self: stretch; min-width: 0; padding: 0; border: 0; background: none;
     color: var(--bx-text, #E9EAF0); cursor: pointer; text-align: left; }
   .launcher .lopen .lname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -349,7 +355,7 @@ export const startCss = css`
   .launcher .lopen .ln, .launcher .lopen .lg, .launcher .lopen .lt6 { text-align: right; }
   /* a past session on several tiles: how many, beside its title */
   .launcher .lnm { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-  .launcher .lnm .lt6 { flex: none; padding: 0 5px; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); }
+  .launcher .lnm .lt6 { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 5px; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); --bx-icon-size: 12px; }
   .launcher .lr { display: flex; justify-content: flex-end; padding-left: 12px; white-space: nowrap; }
   .launcher .lr > .lsub { padding-right: 9px; font: inherit; letter-spacing: inherit; } /* its words end where Resume's do */
   .launcher .lresume { display: inline-flex; align-items: center; gap: 6px; flex: none; box-sizing: border-box; height: 24px; padding: 0 8px; cursor: pointer; font-weight: 600; white-space: nowrap;
@@ -365,6 +371,7 @@ export const startCss = css`
   .launcher .lgrey:nth-child(2) i { width: 54%; }
   @container recent (max-width: 660px) { .launcher .lopen .ln { display: none; } }
   @container recent (max-width: 580px) { .launcher .lopen .la { display: none; } }
+  @container recent (max-width: 400px) { .launcher .lnm .lw, .launcher [data-guests] .lr { display: none; } } /* (a press on the row does it) */
   @container recent (max-width: 290px) { .launcher .ldiag { display: none; } }
   @container recent (max-width: 230px) { .launcher .lopen .lg { display: none; } }
 

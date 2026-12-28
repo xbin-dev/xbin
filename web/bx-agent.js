@@ -750,7 +750,7 @@ export class BxAgent extends LitElement {
   }
 
   _trustCard(t) {
-    return html`<bx-agent-signin view="trust" harness=${this.provider || this._provider || ''} provider=${this._provName()} component=${this.component}
+    return html`<bx-agent-signin view="trust" harness=${this.provider || this._provider || ''} provider=${this._provName()} component=${t.tile || this.component /* (on several tiles: the one that asks) */}
       @bx-signin-trusted=${() => this._trusted()} @bx-signin-declined=${() => this._setDeclined(trustPrint(t))}></bx-agent-signin>`;
   }
 

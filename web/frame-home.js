@@ -21,7 +21,7 @@
 import { html, nothing } from 'lit';
 import '/vendor/bx-home-choice.js';
 import { signinsApi, homeWords, homeAboutWords, isFresh, fmtBytes } from '/vendor/agent-signins.js';
-import { shortNames } from '/vendor/several.js';
+import { isSeveral, shortNames } from '/vendor/several.js';
 
 const CHANGED = 'This tile changed while you were deciding — who owns it or who can change it. Look again.';
 
@@ -163,26 +163,35 @@ export function homeChip(f, cur) {
 // question is (the tile's rows, one line per fact); the one that trusts is
 // warned and armed (not Enter, not a script's click, not before the person
 // could read it), for the question as shown (its basis). Nothing is copied
-// either way.
+// either way. A session on several tiles has its home by all of them: the
+// dialog is about the first that decided it — what it asks, or what the
+// person trusts there.
 export async function aboutHome(f) {
   const api = signinsApi();
   const title = 'Your home on this tile';
   const fail = (err) => f._ask({ title, error: err.message || String(err), buttons: [{ label: 'Close', value: null }] });
-  let home;
-  try { home = (await api.home(f.src)).home || {}; } catch (err) { await fail(err); return; }
   const cur = f._sessions[f._active];
+  let home, tile = f.src; // (on several tiles, the one it is as it is for: below)
+  try {
+    home = (await api.home(tile)).home || {};
+    if (isSeveral(cur)) for (const t of cur.tiles.slice(1)) {
+      if (isFresh(cur.home) ? isFresh(home) : home.trusted) break;
+      const h = (await api.home(t)).home || {};
+      if (isFresh(cur.home) ? isFresh(h) : h.trusted) { home = h; tile = t; }
+    }
+  } catch (err) { await fail(err); return; }
   const was = cur && cur.home; // this session's own, fixed at its start
   const shown = isFresh(home) && was && was.netInstead ? { ...home, confined: was.confined, netInstead: was.netInstead } : home;
   const row = home.fresh;
-  const words = homeAboutWords(shown, was, f.src, row);
+  const words = homeAboutWords(shown, was, tile, row);
   if (!f._termOpen) f._toggleTerm(null, true); // drawn in the window
   const choice = await new Promise((resolve) => { f._homeAbout = { words, basis: home.trust?.basis || '', resolve }; });
   f._homeAbout = null;
   if (choice === 'forget') return forgetHome(f, api, row);
-  if (choice === 'fresh') return toFresh(f, api);
+  if (choice === 'fresh') return toFresh(f, api, tile);
   if (choice !== 'trust') return;
   try {
-    await api.chooseHome(f.src, 'trust', home.trust.basis); // for the question as it was shown: its basis
+    await api.chooseHome(tile, 'trust', home.trust.basis); // for the question as it was shown: its basis
     await f._ask({ title, message: homeWords(shown).trusted, buttons: [{ label: 'OK', value: 'ok', primary: true }] });
   } catch (err) {
     await f._ask({ title, error: err.status === 409 && err.data && err.data.changed && !err.data.reload ? CHANGED : (err.message || String(err)),
@@ -191,11 +200,11 @@ export async function aboutHome(f) {
 }
 
 // back from trust to a fresh home: the sessions with the real home there end — said first
-async function toFresh(f, api) {
+async function toFresh(f, api, tile) {
   const real = f._sessions.filter((s) => !s.ended && !s.history && s.home && !isFresh(s.home)).length;
   const ends = real > 0 ? ` Your ${real === 1 ? 'session' : `${real} sessions`} here with your real home ${real === 1 ? 'is' : 'are'} ended — this one too.` : '';
   if (!(await f._confirm('Use a fresh home here?', `Nothing from your home will be visible to this tile, and xbin stops using your saved sign-in here.${ends} You can trust the tile again later.`, 'Use a fresh home here'))) return;
-  try { await api.chooseHome(f.src, 'fresh'); } catch (err) { await f._ask({ title: 'Your home on this tile', error: err.message || String(err), buttons: [{ label: 'Close', value: null }] }); }
+  try { await api.chooseHome(tile, 'fresh'); } catch (err) { await f._ask({ title: 'Your home on this tile', error: err.message || String(err), buttons: [{ label: 'Close', value: null }] }); }
 }
 
 async function forgetHome(f, api, row) {
