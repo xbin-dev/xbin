@@ -123,7 +123,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 let id = PushReceipt.drawnPrefix + notification.request.identifier
                 // (-XbinPictureAddress <origin>: where the UI tests have it fetched instead, for a workspace that isn't there)
                 let (png, found) = await NoticePictures.find(opened.payload, address: UserDefaults.standard.string(forKey: "XbinPictureAddress") ?? opened.address)
-                PushDraw.freshen(content, group: AppInfo.sharedKeychainGroup)
+                PushDraw.freshen(content, opened.payload, group: AppInfo.sharedKeychainGroup)
                 let (dressed, person) = await NoticePictures.dress(content, opened.payload, app: ws, png: png)
                 var drawn = found
                 drawn.person = person

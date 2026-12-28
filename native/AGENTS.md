@@ -2256,8 +2256,8 @@ was (opening one ends it, a swipe says nothing):
 - **Debug hooks**: `-XbinDrawPushInApp` draws every sealed push with
   PushDraw (any kind, not only the agent's); `-XbinInboxProbe YES` puts an
   element `inbox-probe` over each window whose label lists the delivered
-  notifications (`title|thread|level|nid`, and `drawn=<title>|<n>|<subtitle>`,
-  `<n>` the pictures at its end) and `badge=<n>`: Springboard says
+  notifications (`title|thread|level|nid`, and `drawn=<title>|<n>|<subtitle>|<badge>`,
+  `<n>` the pictures at its end, `-` no badge) and `badge=<n>`: Springboard says
   neither a thread nor an interruption level. `-XbinUnreachable YES` is a
   phone with no connection, `-XbinPictureAddress <origin>` where a picture is
   fetched instead of at the workspace. A simulator (iOS 27.0) draws no

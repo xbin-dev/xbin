@@ -344,6 +344,13 @@ public enum InboxBadge {
     /// things without a row, rows that stand for one thing): never below 0.
     public static func adjusted(server: Int, adjust: Int) -> Int { AgentBadge.clamp(server + adjust) }
 
+    /// The badge an alert may carry for `total`: never 0. An alert that says 0
+    /// makes iOS empty the app's Notification Center as it takes the number off
+    /// the icon (iOS 27, measured; `setBadgeCount(0)` doesn't) — and 0 is
+    /// the usual count beside a quiet one, which would go with all the others,
+    /// and be taken for put away. nil: the icon is set to none another way.
+    public static func carried(_ total: Int) -> Int? { total > 0 ? AgentBadge.clamp(total) : nil }
+
     /// Whether a push's `badge` is older than the one last taken (`newest`: its
     /// row): pushes may arrive in another order than they were sent, and the
     /// first send of a row has the row's own time, which its id sorts by.

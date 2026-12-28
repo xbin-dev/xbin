@@ -47,6 +47,8 @@ import XCTest
 ///   own, a person's as their message; the same in the list; Diagnostics.
 /// - test13: a picture that can't be fetched: the notification is whole, with
 ///   the tile's icon; Diagnostics says why.
+/// - test14: the badge set from 1 to 0 with a quiet one in Notification
+///   Center: iOS leaves it there, and nothing takes it for put away.
 /// - test07Gallery: the section, History and Sources, light and dark
 ///   (`inbox-<light|dark>-NN-<what>.png`).
 final class XbinInboxTests: XCTestCase {
@@ -581,6 +583,41 @@ final class XbinInboxTests: XCTestCase {
             for w in ["With the tile's icon", "Its own picture: the workspace couldn't be reached"] + words { XCTAssertTrue(line.label.contains(w), "\(w): \(line.label)") }
         }
         e.shot("inbox-23-diagnostics-no-picture")
+    }
+
+    /// An alert that carries a badge of 0 empties the app's Notification
+    /// Center, and `applicationIconBadgeNumber` did; `setBadgeCount(0)` doesn't.
+    /// What is quiet isn't counted: 0 is the usual badge beside it, and what
+    /// went would be taken for put away.
+    @MainActor
+    func test14ABadgeOfNoneLeavesTheQuietOnes() async throws {
+        try XCTSkipIf(relay.isEmpty, "XBIN_E2E_PUSH unset: no push relay spooling to the simulator (e2e-xbind.sh)")
+        let e = try E2E(self)
+        try await e.server.inboxPrepare()
+        try await e.inboxPushReady(relay)
+        e.goHome()
+        let quiet = try await e.server.tileNotify("apps/agent", title: "E2E quiet beside none", body: "waits", level: "quiet", collapse: "b0")
+        _ = try await e.server.tileNotify("apps/welcome", title: "E2E the only counted", body: "gets done", collapse: "b1")
+        XCTAssertTrue(e.until(90) { ["E2E quiet beside none|", "E2E the only counted|", "badge=1"].allSatisfy { e.probe().contains($0) } }, "both, one counted: \(e.probe())")
+        XCTAssertTrue(e.probe().contains("drawn=E2E quiet beside none|1|Agent in 127.0.0.1|-"),
+                      "an alert never carries a 0: it would empty Notification Center: \(e.probe())")
+        // the icon has its 1 (a badge that isn't there takes nothing with it)
+        e.toBackground()
+        XCTAssertTrue(e.until(10) { (e.springboard.icons["xbin"].value as? String ?? "").contains("1") }, "on the icon: \(e.springboard.icons["xbin"].value ?? "none")")
+        e.app.activate()
+        // the counted one is done: the app sets 0
+        try await e.server.tileResolve("apps/welcome", "b1")
+        XCTAssertTrue(e.until(30) { !e.probe().contains("E2E the only counted|") && e.probe().contains("badge=0") }, "done, and nothing counted: \(e.probe())")
+        e.toBackground()
+        XCTAssertTrue(e.until(10) { !(e.springboard.icons["xbin"].value as? String ?? "").contains("1") }, "off the icon: \(e.springboard.icons["xbin"].value ?? "none")")
+        e.notifyCenterOpen()
+        e.expect(e.notifyContaining("E2E quiet beside none"), 5, "it still waits in Notification Center")
+        XCUIDevice.shared.press(.home)
+        e.app.activate()
+        // (long enough for the app to look what is missing, twice)
+        XCTAssertFalse(e.until(12) { !e.probe().contains("E2E quiet beside none|") }, "…and stays: \(e.probe())")
+        let r = try await e.server.inboxRow(quiet)
+        XCTAssertTrue(r?["state"] as? String == "unread" && e.server.away(r).isEmpty, "nobody put it away: \(r ?? [:])")
     }
 
     @MainActor

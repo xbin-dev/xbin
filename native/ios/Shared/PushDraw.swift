@@ -53,13 +53,21 @@ enum PushDraw {
         } else if p.badge != nil {
             content.badge = NSNumber(value: AgentBadge.total(AgentNoticeStore.counts(group: group))) // (a later one came first)
         }
+        if let n = content.badge?.intValue { carry(n, content) }
+    }
+
+    /// `total` on `content` — and none, never as a 0 it carries
+    /// (InboxBadge.carried): the icon's is taken off by itself.
+    private static func carry(_ total: Int, _ content: UNMutableNotificationContent) {
+        content.badge = InboxBadge.carried(total).map { NSNumber(value: $0) }
+        if content.badge == nil { UNUserNotificationCenter.current().setBadgeCount(0) { _ in } }
     }
 
     /// The badge as it is now, for a notification that waited on its picture:
     /// one drawn after it may have gone before it, with a later count.
-    static func freshen(_ content: UNMutableNotificationContent, group: String?) {
-        guard content.badge != nil else { return }
-        content.badge = NSNumber(value: AgentBadge.total(AgentNoticeStore.counts(group: group)))
+    static func freshen(_ content: UNMutableNotificationContent, _ p: PushPayload, group: String?) {
+        guard p.badge != nil || p.agent?["badge"] != nil else { return }
+        carry(AgentBadge.total(AgentNoticeStore.counts(group: group)), content)
     }
 
     /// The category a tile's own buttons need (D423), for a payload that

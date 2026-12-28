@@ -35,6 +35,7 @@ public let UNNotificationAttachmentOptionsTypeHintKey = "UNNotificationAttachmen
 
 public class UNNotificationContent: NSObject, @unchecked Sendable {
     public var attachments: [UNNotificationAttachment] { [] }
+    public var badge: NSNumber? { nil }
     public var body: String { "" }
     public var subtitle: String { "" }
     override public func copy() -> Any { self }
@@ -56,7 +57,8 @@ public final class UNMutableNotificationContent: UNNotificationContent, @uncheck
     override public var body: String { get { mutableBody } set { mutableBody = newValue } }
     public var mutableAttachments: [UNNotificationAttachment] = []
     override public var attachments: [UNNotificationAttachment] { get { mutableAttachments } set { mutableAttachments = newValue } }
-    public var badge: NSNumber?
+    public var mutableBadge: NSNumber?
+    override public var badge: NSNumber? { get { mutableBadge } set { mutableBadge = newValue } }
     public var sound: UNNotificationSound?
     public var mutableCategoryIdentifier = ""
     override public var categoryIdentifier: String { get { mutableCategoryIdentifier } set { mutableCategoryIdentifier = newValue } }

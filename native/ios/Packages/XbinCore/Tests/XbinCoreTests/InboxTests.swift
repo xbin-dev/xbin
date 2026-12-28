@@ -507,6 +507,11 @@ import Testing
         #expect(!InboxBadge.isOutdated(row: a, count: 0, newest: b), "an older xbind's")
     }
 
+    /// An alert that carries a 0 empties Notification Center.
+    @Test func anAlertNeverCarriesNone() {
+        #expect(InboxBadge.carried(0) == nil && InboxBadge.carried(-1) == nil && InboxBadge.carried(1) == 1 && InboxBadge.carried(20_000) == 9999)
+    }
+
     @Test func needsOfRows() {
         #expect(InboxNeed.of(InboxRow(id: "n", link: "agent/s1", needs: true)) == .session("s1"))
         #expect(InboxNeed.of(InboxRow(id: "n", link: "agent/s1")) == nil, "only a waiting row stands for a need")

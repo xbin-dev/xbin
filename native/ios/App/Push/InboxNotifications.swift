@@ -200,7 +200,8 @@ final class InboxNotifications {
     #if DEBUG
     /// The UI tests' reading of the phone (`-XbinInboxProbe YES`): each
     /// delivered notification as `title|thread|level|nid`, one a line, then
-    /// `drawn=<title>|<pictures at its end>|<subtitle>` of each, and
+    /// `drawn=<title>|<pictures at its end>|<subtitle>|<the badge it carries>`
+    /// of each, and
     /// `badge=<the count the app sets>`. A simulator's Springboard doesn't say a notification's thread or
     /// interruption level.
     func probe() async -> String {
@@ -216,7 +217,7 @@ final class InboxNotifications {
                     default: level = "active"
                     }
                     let line = "\(ct.title)|\(ct.threadIdentifier)|\(level)|\(ct.userInfo["nid"] as? String ?? "")"
-                    return line + "\ndrawn=\(ct.title)|\(ct.attachments.count)|\(ct.subtitle)"
+                    return line + "\ndrawn=\(ct.title)|\(ct.attachments.count)|\(ct.subtitle)|\(ct.badge.map { "\($0)" } ?? "-")"
                 })
             }
         }
