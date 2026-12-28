@@ -233,6 +233,34 @@ final class XbinSeveralTilesTests: XCTestCase {
 }
 
 extension XbinSeveralTilesTests {
+    /// What it asks and what it looked at say which of its tiles they are about.
+    @MainActor
+    func test07AsksAndPictures() async throws {
+        let e = try E2E(self)
+        try await clean(e.server)
+        let id = try await e.server.startSeveral(Self.three)
+        try await e.server.prompt(id, "perm-edit")
+        start(e, "light")
+        e.app.open(URL(string: "xbin://\(e.server.authority)/agent/\(id)")!)
+        e.expect(e.app.buttons["Reject"], 30, "the edit's card")
+        XCTAssertTrue(e.element("tile-tag:\(Self.first)").exists, "the tile it is about")
+        e.shot("severaltiles-20-permission-light")
+        e.app.buttons["Reject"].tap()
+        _ = try await e.server.waitForTurn(id, 1, timeout: 30)
+        try await e.server.prompt(id, "media")
+        _ = try await e.server.waitForTurn(id, 2, timeout: 30)
+        e.element("More", in: e.app.buttons).tap()
+        button(e, "recent-media").tap()
+        let item = e.app.buttons.matching(identifier: "media-item:shots/board-before.png").firstMatch
+        e.expect(item, 20, "a picture, by its path in the tile")
+        e.shot("severaltiles-21-media-light")
+        item.tap()
+        XCTAssertTrue(e.until(10) { e.containing("wide, 1600").exists }, "the large view's facts begin with the tile")
+        e.shot("severaltiles-22-picture-light")
+        button(e, "media-large-done").tap()
+        try await clean(e.server)
+    }
+
     /// Tiles others can change (or could): which home, asked once for all of
     /// them. Needs an xbind with sandboxes (XBIN_E2E_XBIND_ARGS="--isolate
     /// --rootfs …"); without them every home is the person's own and nobody
