@@ -702,6 +702,7 @@ var partitionClasses = map[string]PartitionClass{
 	"POST /push/test":                                      PartitionNeutral,
 	"GET /push/status":                                     PartitionNeutral,
 	"GET /term/sessions":                                   PartitionNeutral,
+	"GET /term/sessions/tiles":                             PartitionNeutral,
 	"PATCH /term/sessions/{id}":                            PartitionNeutral,
 	"GET /term/sessions/{id}":                              PartitionNeutral,
 	"DELETE /term/sessions/{id}":                           PartitionNeutral,
