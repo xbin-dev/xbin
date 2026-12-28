@@ -14013,7 +14013,7 @@
    "dock": "page",
    "chip": {
     "shown": true,
-    "label": "workspace agent",
+    "label": "workspace",
     "spoken": "Workspace agent, 3 need you",
     "count": 3,
     "paused": false
@@ -14156,7 +14156,7 @@
    "dock": "setup",
    "chip": {
     "shown": true,
-    "label": "set up workspace agent",
+    "label": "set up agent",
     "spoken": "Set up the workspace agent",
     "count": 0,
     "paused": false
@@ -14196,7 +14196,7 @@
    "dock": "setup",
    "chip": {
     "shown": true,
-    "label": "set up workspace agent",
+    "label": "set up agent",
     "spoken": "Set up the workspace agent",
     "count": 0,
     "paused": false
@@ -14237,7 +14237,7 @@
    "dock": "off",
    "chip": {
     "shown": true,
-    "label": "workspace agent",
+    "label": "workspace",
     "spoken": "Workspace agent, 3 need you",
     "count": 3,
     "paused": false
@@ -14291,7 +14291,7 @@
    "dock": "setup",
    "chip": {
     "shown": true,
-    "label": "set up workspace agent",
+    "label": "set up agent",
     "spoken": "Set up the workspace agent",
     "count": 0,
     "paused": false
@@ -14338,7 +14338,7 @@
    "dock": "page",
    "chip": {
     "shown": true,
-    "label": "workspace agent",
+    "label": "workspace",
     "spoken": "Workspace agent, 3 need you",
     "count": 3,
     "paused": false
@@ -14379,7 +14379,7 @@
    "dock": "unavailable",
    "chip": {
     "shown": true,
-    "label": "workspace agent",
+    "label": "workspace",
     "spoken": "Workspace agent, 3 need you",
     "count": 3,
     "paused": false
@@ -14429,7 +14429,7 @@
    "dock": "paused",
    "chip": {
     "shown": true,
-    "label": "workspace agent",
+    "label": "workspace",
     "spoken": "Workspace agent, paused",
     "count": 3,
     "paused": true
@@ -14479,7 +14479,7 @@
    "dock": "held",
    "chip": {
     "shown": true,
-    "label": "workspace agent",
+    "label": "workspace",
     "spoken": "Workspace agent, 3 need you",
     "count": 3,
     "paused": false
@@ -14529,7 +14529,7 @@
    "dock": "held",
    "chip": {
     "shown": true,
-    "label": "workspace agent",
+    "label": "workspace",
     "spoken": "Workspace agent, 3 need you",
     "count": 3,
     "paused": false
@@ -14580,7 +14580,7 @@
    "dock": "held",
    "chip": {
     "shown": true,
-    "label": "workspace agent",
+    "label": "workspace",
     "spoken": "Workspace agent, 3 need you",
     "count": 3,
     "paused": false
@@ -14627,7 +14627,7 @@
    "dock": "soon",
    "chip": {
     "shown": true,
-    "label": "workspace agent",
+    "label": "workspace",
     "spoken": "Workspace agent, 3 need you",
     "count": 3,
     "paused": false
@@ -14727,7 +14727,7 @@
    "dock": "page",
    "chip": {
     "shown": true,
-    "label": "workspace agent",
+    "label": "workspace",
     "spoken": "Workspace agent, 3 need you",
     "count": 3,
     "paused": false

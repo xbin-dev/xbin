@@ -902,9 +902,9 @@ export function chip(x) {
   const st = dockState(x);
   if (st === 'hidden') return { shown: false, label: '', spoken: '', count: 0, paused: false };
   const count = Number(x.count) || 0;
-  if (st === 'setup') return { shown: true, label: 'set up workspace agent', spoken: 'Set up the workspace agent', count: 0, paused: false };
+  if (st === 'setup') return { shown: true, label: 'set up agent', spoken: 'Set up the workspace agent', count: 0, paused: false };
   const paused = st === 'paused';
-  return { shown: true, label: 'workspace agent', spoken: paused ? 'Workspace agent, paused' : count ? `Workspace agent, ${count} need${count === 1 ? 's' : ''} you` : 'Workspace agent', count, paused };
+  return { shown: true, label: 'workspace', spoken: paused ? 'Workspace agent, paused' : count ? `Workspace agent, ${count} need${count === 1 ? 's' : ''} you` : 'Workspace agent', count, paused };
 }
 
 /** needCount(state): what waits for the person because of the agent, from GET /delegate/state. */

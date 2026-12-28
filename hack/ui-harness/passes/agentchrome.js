@@ -496,7 +496,7 @@ async function agentChrome(browser) {
     await page.waitForSelector('bx-shell');
     await page.waitForSelector('bx-shell button.chip.agent');
     const chip = await page.textContent('bx-shell button.chip.agent');
-    check(/Workspace agent/.test(chip) && /2/.test(chip) && (await page.getAttribute('bx-shell button.chip.agent', 'aria-label')) === 'Workspace agent, 2 need you', `the shell's chip: its label and count (${chip.replace(/\s+/g, ' ').trim()})`);
+    check(/^\s*Workspace\s*2/.test(chip) && /2/.test(chip) && (await page.getAttribute('bx-shell button.chip.agent', 'aria-label')) === 'Workspace agent, 2 need you', `the shell's chip: its label and count (${chip.replace(/\s+/g, ' ').trim()})`);
     check(!(await page.$('bx-shell bx-agent-dock')), 'the dock is not loaded until the chip is pressed');
     const before = await page.$eval('bx-shell main', (m) => m.getBoundingClientRect().width);
     await page.click('bx-shell button.chip.agent');
@@ -523,13 +523,13 @@ async function agentChrome(browser) {
     S.state.paused = false; S.state.workspace = false;
     await page.reload();
     await page.waitForSelector('bx-shell button.chip.agent');
-    check(/Set up workspace agent/.test(await page.textContent('bx-shell button.chip.agent')), 'an admin before setup: "Set up workspace agent"');
+    check(/Set up agent/.test(await page.textContent('bx-shell button.chip.agent')), 'an admin before setup: "Set up agent"');
     await unroutedAll(ctx); await ctx.close(); // (the reload's /alerts may still be out through the route above: let go before the close)
     const U = await login(browser, 'dev1', 'devpass123', { viewport: { width: 1400, height: 900 } });
     const S2 = await fakeDelegation(U.ctx);
     S2.state.workspace = false; S2.state.canAdminChanges = false;
     await U.page.goto(`${URL}/`);
-    await U.page.waitForSelector('bx-shell button.chip.settings');
+    await U.page.waitForSelector('bx-shell button.chip.me');
     await U.page.waitForTimeout(500); // (a negative: the chip must not appear)
     check(!(await U.page.$('bx-shell button.chip.agent')), 'a non-admin before setup sees no chip');
     // a tile dev1 can read: the passes before this one leave dev1 a Home with
@@ -840,7 +840,7 @@ async function realHolderRun(browser, check, skip) {
   await openShell(page);
   await usePersonalScreen(page);
   await page.waitForSelector('bx-shell button.chip.agent');
-  check(/Workspace agent/.test(await page.textContent('bx-shell button.chip.agent')) && (await page.getAttribute('bx-shell button.chip.agent', 'aria-label')) === 'Workspace agent', '[real] the shell\'s chip, from xbind\'s state');
+  check((await page.textContent('bx-shell button.chip.agent')).trim() === 'Workspace' && (await page.getAttribute('bx-shell button.chip.agent', 'aria-label')) === 'Workspace agent', '[real] the shell\'s chip, from xbind\'s state');
   check(!(await page.locator('bx-shell .alerts').allInnerTexts()).join(' ').includes('/xbin/agent') && !!(await agentAlert(call)), '[real] xbind sends the admin the notice that names /xbin/agent (for a shell without the chip); this shell leaves it out');
   await openTile(page, R.NOTE);
   await page.click(`.card[data-path="${R.NOTE}"]`, { position: { x: 80, y: 12 } }); // its title bar: the window in front
@@ -856,7 +856,7 @@ async function realHolderRun(browser, check, skip) {
 
   // ---- a person who is no admin: nothing until they are given one; then the chip, their own agent, the notice ----
   await D.page.goto(`${URL}/`);
-  await D.page.waitForSelector('bx-shell button.chip.settings');
+  await D.page.waitForSelector('bx-shell button.chip.me');
   const everyone = !!(await state(dcall)).access;
   if (!everyone) {
     await D.page.waitForTimeout(500); // (a negative: the chip must not appear)

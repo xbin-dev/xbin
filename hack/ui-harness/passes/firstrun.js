@@ -539,7 +539,8 @@ async function stateF(browser, check) {
     const fs1 = await firstScreen(page);
     check(fs1.screens[0].mode === 'tiled' && fs1.screens[0].tiles.join(' ') === 'apps/welcome', 'F: the phone\'s first screen: the welcome tile');
     // on to the app, from this phone: settings → Devices → Add a device — its code is for this phone, so a tap opens the app with it
-    await page.locator('bx-shell .top button.chip.settings').tap();
+    await page.locator('bx-shell .top button.chip.me').tap();
+    await page.locator('bx-shell bx-menu[open] .it', { hasText: 'Settings' }).tap();
     await page.locator('bx-shell bx-settings nav button.item[data-id="devices"]').tap(); // the window is the whole page here: its sections first (D341)
     await page.locator('bx-shell bx-settings [data-add-device]').tap();
     const app = page.locator('bx-devices a[data-open-app]').first();

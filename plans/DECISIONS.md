@@ -8679,3 +8679,13 @@ here: cut from the old end, never reword.
   - Flags are the system's: in that set all of them are one empty frame. So are "new", which is blank, and the black flag, which the regions' build on.
   Rejected: xbin's own drawn glyphs as icons (a few dozen, and a screen's icon is one emoji to xbind and the app), a picker of a library's (a dependency
   with its own look).
+- **D436 Pinned tabs, and a top bar with the room for them (2026-12-28).** The owner: "All tabs in the tab bar: Add support for pinning tabs which just shows
+  the tab icon (like pinning browser tabs); Tabs bar: Collapse 'Settings/Docs/Sign out' into a dropdown menu, 'Workspace Agent' - give it some
+  agent-looking icon and shorter name to just 'Workspace'; … remove the 'WORKSPACE' label, that just eats space in the bar."
+  - Pinned is `side.pinnedTabs`, or a group's own `pinned`; they are drawn first and the saved order has them first, for a shell that knows no pins. As in a
+    browser a pinned tab is in no group, has no ×, and a drag stops where the pinned end: crossing it by accident would undo the pin.
+  - Without an icon of its own a pinned tab shows a letter: its layout's glyph would be the same on most of them.
+  - The agent's glyph is the pointer on the agent tile's icon, everywhere an agent is named, not on this button alone: two marks for one thing would be
+    worse than the old one. No robot, no sparkle (D184).
+  - Before setup an admin's button says what it does, "Set up agent". A root page's own name for its shell stays; "workspace" was the scaffold's.
+  Rejected: an avatar with initials for the menu (one more coloured thing), pinning by dragging to the front (nothing would say it had happened).

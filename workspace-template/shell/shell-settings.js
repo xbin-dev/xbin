@@ -1,6 +1,7 @@
 /**
- * shell-settings.js — the shell's one hook for its settings (D341): the
- * top bar's `settings` chip, and what it opens.
+ * shell-settings.js — the shell's one hook for its settings (D341): what
+ * Settings opens, and the top bar's last button, whose menu has it with the
+ * docs and the way out (meChip, D436).
  *
  * The window is xbind's own chrome, served with xbind
  * (/vendor/bx-settings.js and what it loads; docs/elements.md §The
@@ -169,14 +170,23 @@ export function openSettings(shell, section = '') {
 export function closeSettings(shell) {
   shell._settingsOpen = false;
   shell._settingsEls?.account?.querySelector('form.pw')?.reset(); // a typed password doesn't wait in a closed window
-  shell.updateComplete.then(() => shell.renderRoot.querySelector('.top button.chip.settings')?.focus());
+  shell.updateComplete.then(() => shell.renderRoot.querySelector('.top button.chip.me')?.focus());
 }
 
-export function settingsChip(shell) {
-  const open = !!shell._settingsOpen;
-  return html`<button class="chip settings glyph ${open ? 'on' : ''}" title="your settings: appearance, account, devices, sign-ins" aria-haspopup="dialog"
-    aria-expanded=${open ? 'true' : 'false'} @pointerenter=${() => loadWindow(shell)}
-    @click=${() => (open ? closeSettings(shell) : openSettings(shell))}><bx-icon class="alone" name="settings"></bx-icon><span class="lbl phone-sr">Settings</span></button>`;
+// meChip(shell): the bar's last button: the person's menu, with their settings, the docs and the way out (D436)
+export function meChip(shell) {
+  const open = !!shell._menu?.me, w = shell._who, name = w?.kind === 'user' ? w.name || w.id : '';
+  const signOut = () => fetch('/logout', { method: 'POST' }).then(() => location.reload());
+  const menu = (e) => {
+    const anchor = e.currentTarget.getBoundingClientRect();
+    shell._menu = { me: true, x: anchor.left, y: anchor.bottom, anchor, sheet: shell._mobile, title: name, items: [
+      ...(name && !shell._mobile ? [{ kind: 'header', label: name }] : []),
+      { icon: 'settings', label: 'Settings', action: () => openSettings(shell) },
+      { icon: 'doc', label: 'Docs', title: 'in a new tab', action: () => window.open('/docs/', '_blank', 'noopener') },
+      { kind: 'sep' }, { icon: 'power', label: 'Sign out', action: signOut }] };
+  };
+  return html`<button class="chip me ${open || shell._settingsOpen ? 'on' : ''}" title="settings, docs, sign out" aria-label=${`${name ? `${name}: ` : ''}settings, docs, sign out`} aria-haspopup="menu"
+    aria-expanded=${open ? 'true' : 'false'} @pointerenter=${() => loadWindow(shell)} @click=${(e) => (open ? (shell._menu = null) : menu(e))}><bx-icon name="person"></bx-icon></button>`;
 }
 
 // ---- the shell's sections ----

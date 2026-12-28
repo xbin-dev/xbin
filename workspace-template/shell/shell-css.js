@@ -95,8 +95,9 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
       color: var(--bx-muted, #A3A6B6); border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px);
     }
     .top .spacer { flex: 1; }
+    .top button.chip.me { width: var(--bx-control-h, 28px); padding: 0; }
     .top a.chip, .top button.chip {
-      display: inline-flex; align-items: center; gap: 6px; flex: none; box-sizing: border-box;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; box-sizing: border-box;
       height: var(--bx-control-h, 28px); padding: 0 10px; white-space: nowrap; cursor: pointer; text-decoration: none;
       font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); font-weight: 600;
       color: var(--bx-text, #E9EAF0); background: transparent;
@@ -158,6 +159,13 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .tab.group .gn { font-weight: 600; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; }
     .tab.group .gs { max-width: 20ch; overflow: hidden; text-overflow: ellipsis; color: var(--bx-muted, #A3A6B6); }
     .tab.group.open, .tab[data-in]:not(.on, [data-into="out"]), .tab[data-into="in"]:not(.on), .tabghost[data-into="in"] { box-shadow: inset 0 -2px 0 var(--bx-border-strong, #666A7E); }
+    /* pinned (D436): the icon alone, first in the strip; a draft not saved is a dot on it, a status its colour */
+    .tab.pin { justify-content: center; width: 36px; padding: 0; }
+    .tab.pin .ltr { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 18px; height: 18px; border: 1px solid currentColor; border-radius: var(--bx-radius, 2px);
+      font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: 0; }
+    .tab.pin .dot { position: absolute; right: 6px; top: 8px; width: 6px; height: 6px; border-radius: var(--bx-radius, 2px); background: var(--bx-warn, #F2994A); }
+    .tab.pin:has(+ .tab:not(.pin, [data-in]))::after { content: ''; position: absolute; right: 0; top: 10px; bottom: 10px; width: 1px; background: var(--bx-border-strong, #666A7E); } /* where the pinned end */
+    .tabs[data-dragging] .tab.pin::after { content: none; }
     /* dragging (tab-drag.js): the tabs move apart to the order a drop makes; the one it would be grouped with lights up */
     .tabs[data-dragging] .tab { transition: translate var(--bx-dur-ui, 120ms) var(--bx-ease-out, cubic-bezier(0.16, 1, 0.3, 1)); }
     .tabs[data-dragging] .tab:not([data-onto]) { background: none; }
@@ -340,7 +348,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .toast b { font-family: var(--bx-mono, ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-weight: 600; }
     @keyframes bx-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
-    /* ---- the small settings menu: a popover off the settings chip, where
+    /* ---- the small settings menu: a popover off the bar's last button, where
        xbind has no settings window (D341) — the window's sections stacked,
        each a heading and its rows (.bxs-*: shell-settings.js), compact:
        the rows' explanations are the window's ---- */
@@ -451,6 +459,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
       .top a.chip, .top button.chip { padding: 0 8px; }
       .tabs { height: 40px; }                   /* larger tap targets */
       .tab { padding: 0 14px; }
+      .tab.pin { width: 44px; padding: 0; }
       main { padding: 8px; }
       .grants { margin-bottom: 8px; }
 
@@ -478,19 +487,14 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
         resize: none; border-radius: 0; border: 0;
       }
     }
-    /* a text chip's glyph (settings, docs, sign out): shown in its word's place on a phone only */
-    .top .chip > bx-icon.alone { display: none; }
     @media (max-width: 480px) {
       /* a phone (320–480 px): every chip fits, nothing clips — the mark alone (no wordmark, no title: the tab
-         carries the workspace's name), and the text chips as their glyph, still named for a screen reader */
+         carries the workspace's name) */
       .top { gap: 4px; padding: 0 6px; }
       .top .ws-chip { display: none; }
       .top a.chip, .top button.chip { padding: 0 6px; }
       .logo svg.lockup { width: 24px; }
       .logo svg.word, .logo .ws-title { display: none; }
-      .top .chip > bx-icon.alone { display: inline-flex; }
-      .top .chip > .lbl.phone-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-      .top a.chip.glyph, .top button.chip.glyph { width: var(--bx-control-h, 28px); padding: 0; justify-content: center; }
     }
 `];
 

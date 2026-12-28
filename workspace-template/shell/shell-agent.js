@@ -15,9 +15,9 @@
  *
  *   followAgent(shell)  start: read the state, follow the `delegate` events;
  *                       → stop()
- *   agentChip(shell)    the chip, left of `settings`: hidden for a person
+ *   agentChip(shell)    the chip, left of the person's menu: hidden for a person
  *                       with no agent (and for everyone but admins before
- *                       setup — an admin's reads "set up workspace agent");
+ *                       setup — an admin's reads "Set up agent");
  *                       its count is what waits for the person; a pause
  *                       glyph while their agent is paused
  *   agentDock(shell)    the dock, after <main>: it pushes the canvas; on a

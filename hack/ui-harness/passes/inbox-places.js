@@ -268,8 +268,8 @@ async function topBar(browser, check) {
       const b = await barNow(page);
       const bad = barProblems(b);
       check(!bad.length && b.mark && b.mark.w === 24 && b.mark.h === 24 && b.words === 0, `${width} px: the mark alone, every chip whole, nothing clipped or overlapping (${bad.join('; ') || 'ok'}; mark ${JSON.stringify(b.mark)}, ${b.items.length} items: ${b.items.map((x) => x.what.split('.').slice(0, 3).join('.')).join(' ')})`);
-      const names = await sh(page, () => [...document.querySelector('bx-shell').shadowRoot.querySelectorAll('.top a.chip.glyph, .top button.chip.glyph')].map((e) => e.textContent.trim()));
-      check(JSON.stringify(names) === '["Settings","Docs","Sign out"]', `${width} px: settings, docs and sign out drawn as their glyphs, still named for a screen reader (${JSON.stringify(names)})`);
+      const me = await page.locator('bx-shell .top button.chip.me').evaluate((e) => ({ named: /settings, docs, sign out$/.test(e.getAttribute('aria-label')), w: Math.round(e.getBoundingClientRect().width) }));
+      check(me.named && me.w >= 28, `${width} px: settings, docs and sign out are one button, named for a screen reader (${JSON.stringify(me)})`);
       await page.screenshot({ path: path.join(dir, `w${width}-${THEME}.png`), clip: { x: 0, y: 0, width, height: 120 } });
       if (width === 320) { // a workspace's own long title: it goes too, the workspace's mark stays
         await ctx.request.put(`${URL}/api/xbin/branding`, { data: { title: 'Northwind Trading Company Operations Workspace' } });
@@ -284,13 +284,12 @@ async function topBar(browser, check) {
       }
     } finally { await closeCtx(ctx, page); }
   }
-  // the desktop keeps its words: the lockup whole, the chips' labels
+  // the desktop keeps the lockup whole
   const W = await shell(browser);
   try {
     await ready(W.page);
     const b = await barNow(W.page);
-    const words = await sh(W.page, () => [...document.querySelector('bx-shell').shadowRoot.querySelectorAll('.top .chip.glyph')].map((e) => { const l = e.querySelector('.lbl'); return l && l.getBoundingClientRect().width > 8 && getComputedStyle(e.querySelector('bx-icon')).display === 'none'; }));
-    check(b.mark && b.mark.w > 60 && words.length === 3 && words.every(Boolean), `1440 px: the mark and wordmark, the chips in words (${JSON.stringify(b.mark)}, ${JSON.stringify(words)})`);
+    check(b.mark && b.mark.w > 60, `1440 px: the mark and wordmark (${JSON.stringify(b.mark)})`);
   } finally { await closeCtx(W.ctx, W.page); }
 }
 

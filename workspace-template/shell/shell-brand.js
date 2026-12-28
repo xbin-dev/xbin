@@ -3,10 +3,10 @@
  * them. An admin sets both from the admin tile (GET/PUT /api/xbin/branding):
  * the title replaces the word "workspace" in the header and the tab title,
  * the icon replaces xbin's mark as the favicon and the header logo. Nothing
- * set = xbin's own (the mark and wordmark, the "workspace" chip). Extracted
- * from bx-shell, which is at its size budget.
+ * set = xbin's own mark and wordmark. Extracted from bx-shell, which is at
+ * its size budget.
  */
-import { html, svg } from 'lit';
+import { html, nothing, svg } from 'lit';
 
 const DEFAULT_ICON = '/vendor/favicon.svg';
 
@@ -66,13 +66,14 @@ export function applyFavicon(brand) {
   if (brand?.icon) link.removeAttribute('type'); else link.setAttribute('type', 'image/svg+xml');
 }
 
-// brandLogo: the header's logo block. Unbranded: xbin's mark and wordmark,
-// then the "workspace" chip. Branded: the workspace's icon (xbin's tile
-// when it set none) and its title, replacing the lockup and the chip; an
-// icon set without a title stands beside xbin's word, with the chip.
+// brandLogo: the header's logo block. Unbranded: xbin's mark and wordmark.
+// Branded: the workspace's icon (xbin's tile when it set none) and its
+// title, replacing the lockup; an icon set without a title stands beside
+// xbin's word. A root page that names its shell (<bx-shell name="…">, every
+// one the scaffold wrote says "workspace") has that name in a chip after it.
 export function brandLogo(shell) {
   const b = shell._brand || {};
   const icon = b.icon ? html`<img class="mark" src=${b.icon} alt="" width="20" height="20">` : null;
   if (b.title) return html`<span class="logo">${icon || markOnly()}<span class="ws-title">${b.title}</span></span>`;
-  return html`<span class="logo">${icon ? html`${icon}${wordOnly()}` : lockup()}</span><span class="ws-chip">${shell.name}</span>`;
+  return html`<span class="logo">${icon ? html`${icon}${wordOnly()}` : lockup()}</span>${shell.name && shell.name !== 'workspace' ? html`<span class="ws-chip">${shell.name}</span>` : nothing}`;
 }

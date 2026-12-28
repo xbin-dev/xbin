@@ -205,8 +205,8 @@ function stageHTML() {
     <span class="s-brand"></span>
     <span class="s-tabs"><span class="s-tab on" data-k="tab"><span class="mode">${I('tiling')}</span><span>Home</span></span></span>
     <span class="sp"></span>
-    <span class="s-chips" data-k="chips"><span class="s-chip agent" data-k="chip">${I('agent')}<span class="lbl">workspace agent</span><i class="cnt"></i></span>
-    <span class="s-chip">Settings</span><span class="s-chip blank"></span><span class="s-chip blank wide"></span></span>
+    <span class="s-chips" data-k="chips"><span class="s-chip agent" data-k="chip">${I('agent')}<span class="lbl">Workspace</span><i class="cnt"></i></span>
+    <span class="s-chip blank"></span></span>
   </div>
   <div class="s-tabrow"><span class="s-tab on" data-k="tab-p"><span class="mode">${I('tiling')}</span><span>Home</span></span></div>
   <div class="s-body" data-k="body">

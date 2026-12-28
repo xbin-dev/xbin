@@ -201,7 +201,7 @@ const SCENES = [
     title: 'Open your agent',
     cap: (c) => (c.phone
       ? 'The agent’s button in the top bar opens your workspace agent. On a phone it is the whole page; the same button closes it.'
-      : 'The workspace agent chip in the top bar opens your agent beside the screen. Ctrl+J (⌘J on a Mac) does the same.'),
+      : 'The Workspace button in the top bar opens your agent beside the screen. Ctrl+J (⌘J on a Mac) does the same.'),
     async run(t, c) {
       await t.wait(800); // the empty screen, at rest
       t.ptrAt('main');
@@ -799,9 +799,9 @@ class Tour {
     const c = this.ctx();
     r.querySelector('.tour-end [data-ways]').innerHTML = framed
       ? (c.phone
-        ? 'Or tap its button in the top bar — the agent’s glyph, beside settings. No button there? Workspace agents aren’t set up for you yet: an admin turns them on.'
-        : 'Or use the <b>workspace agent</b> chip in the top bar, or <kbd>Ctrl+J</kbd> (<kbd>⌘J</kbd> on a Mac). No chip there? Workspace agents aren’t set up for you yet: an admin turns them on.')
-      : 'Open your agent from your workspace: the <b>workspace agent</b> chip in the top bar, or <kbd>Ctrl+J</kbd> (<kbd>⌘J</kbd> on a Mac). In the xbin app, it has a button of its own at the end of each bar.';
+        ? 'Or tap its button in the top bar — the agent’s glyph, at the right. No button there? Workspace agents aren’t set up for you yet: an admin turns them on.'
+        : 'Or use the <b>Workspace</b> button in the top bar, or <kbd>Ctrl+J</kbd> (<kbd>⌘J</kbd> on a Mac). No button there? Workspace agents aren’t set up for you yet: an admin turns them on.')
+      : 'Open your agent from your workspace: the <b>Workspace</b> button in the top bar, or <kbd>Ctrl+J</kbd> (<kbd>⌘J</kbd> on a Mac). In the xbin app, it has a button of its own at the end of each bar.';
   }
 
   // still(i): scene i as a picture, waiting for the person (reduced motion's slideshow)

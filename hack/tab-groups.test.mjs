@@ -1,17 +1,18 @@
 // hack/tab-groups.test.mjs — tab groups (D434): workspace-template/shell/tab-groups.js, pure (`make js-test`).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readGroups, groupOf, freeName, gather, strip, place, make, hit, landing, preview, EDGE } from '../workspace-template/shell/tab-groups.js';
+import { readGroups, readPins, pin, groupOf, freeName, gather, strip, place, make, hit, landing, preview, EDGE } from '../workspace-template/shell/tab-groups.js';
 
 const G = (id, tabs, x = {}) => ({ id, name: id.toUpperCase(), tabs, ...x });
 const show = ({ ids, groups }) => `${ids.join('')} ${groups.map((g) => `${g.id}[${g.tabs.join('')}]`).join(' ')}`.trim();
-// a strip drawn from a word: 'a (g b c) d' unfolded, 'a <g b c> d' folded; every box 100 px, from 10
+// a strip drawn from a word: 'a (g b c) d' unfolded, 'a <g b c> d' folded, '!a !(g b) c' pinned; every box 100 px, a pinned one 40, from 10
 function draw(words) {
   const out = [];
-  let on = '', open = true, l = 10;
+  let on = '', open = true, pin = false, l = 10;
   for (const w of words.split(' ')) {
-    const m = /^([(<]?)(\w+)([)>]?)$/.exec(w);
-    if (m[1]) { on = m[2]; open = m[1] === '('; out.push({ kind: 'group', id: m[2], in: '', open, l, w: 100 }); l += 100; } else if (!on || open) { out.push({ kind: 'tab', id: m[2], in: on, l, w: 100 }); l += 100; }
+    const m = /^!?([(<]?)(\w+)([)>]?)$/.exec(w), wide = w[0] === '!' ? 40 : 100;
+    if (!on) pin = w[0] === '!';
+    if (m[1]) { on = m[2]; open = m[1] === '('; out.push({ kind: 'group', id: m[2], in: '', open, pin, l, w: wide }); l += wide; } else if (!on || open) { out.push({ kind: 'tab', id: m[2], in: on, pin, l, w: wide }); l += wide; }
     if (m[3]) on = '';
   }
   return out;
@@ -105,25 +106,59 @@ test('a drop onto a group\'s tab comes after it, onto the group at its end', () 
   assert.deepEqual(landing({ on: { group: 'g' }, group: 'g' }, g), { before: null, group: 'g' });
   assert.deepEqual(landing({ before: null, group: '' }, null), { before: null, group: '' });
 });
+test('pinned tabs: first in the strip, a tab in a group is none, a pinned group stands with them', () => {
+  const groups = [G('g', ['b', 'c'], { pinned: true }), G('h', ['e'])];
+  assert.deepEqual(readPins({ pinnedTabs: ['d', 'd', 3, 'b', 'gone'] }, groups), ['d', 'gone']);
+  assert.deepEqual(readPins({}, groups), []);
+  assert.equal(gather([...'abcdef'], groups, ['d']).join(''), 'bcdaef');
+  const m = { ids: [...'abcd'], groups: [G('g', ['b', 'c'])], pins: ['d'] };
+  const on = pin(m, { tab: 'a' }, true);
+  assert.deepEqual([on.ids.join(''), on.pins.join('')], ['dabc', 'da'], 'last of the pinned');
+  const off = pin(on, { tab: 'd' }, false);
+  assert.deepEqual([off.ids.join(''), off.pins.join('')], ['adbc', 'a'], 'first of the others');
+  assert.equal(show(pin(m, { tab: 'b' }, true)), 'dbac g[c]', 'out of its group');
+  assert.equal(show(pin(m, { group: 'g' }, true)), 'bcda g[bc]');
+  const into = place(m, { tab: 'd' }, { before: null, group: 'g' });
+  assert.deepEqual([show(into), into.pins], ['abcd g[bcd]', []], 'into a group it is pinned no more');
+  assert.deepEqual(make(m, G('n', ['a', 'd']), 'a').pins, []);
+});
+test('a drag keeps to its side of the pinned; a pinned group is joined all the same', () => {
+  const b = draw('!p !q a b'), line = { before: { tab: 'a' }, group: '' };
+  assert.deepEqual(hit(b, at(b, 'q', 0.5), { tab: 'b' }), line, 'over a pinned one: first of the others');
+  assert.deepEqual(hit(b, at(b, 'b', 0.5), { tab: 'p', pin: true }), line, 'a pinned one over the others: last of the pinned');
+  assert.deepEqual(hit(b, 900, { tab: 'p', pin: true }), line);
+  assert.deepEqual(hit(b, at(b, 'q', 0.4), { tab: 'p', pin: true }), { before: { tab: 'q' }, group: '' }, 'among the pinned: halves, no group');
+  assert.deepEqual(hit(b, at(b, 'q', 0.6), { tab: 'p', pin: true }), line);
+  assert.deepEqual(hit(draw('!p !q'), 900, { tab: 'p', pin: true }), { before: null, group: '' });
+  const g = draw('!p !(g c) a b');
+  assert.deepEqual(hit(g, at(g, 'g', 0.5), { tab: 'b' }), { on: { group: 'g' }, group: 'g' });
+  assert.deepEqual(hit(g, at(g, 'c', 0.5), { tab: 'b' }), { on: { tab: 'c' }, group: 'g' });
+  assert.deepEqual(hit(g, at(g, 'g', 0.05), { tab: 'b' }), line);
+  assert.deepEqual(hit(g, at(g, 'b', 0.5), { group: 'g', pin: true }), line);
+});
 // what the preview shows is the order the drop makes: every place of every drag, against place()
-test('the preview is the order the drop makes', () => {
-  const groups = [G('g', ['b', 'c'], { open: true }), G('h', ['e'], { open: true })], ids = [...'abcdef'];
-  const boxes = draw('a (g b c) d (h e) f');
-  const seen = (list, gs) => strip(list.map((id) => ({ id })), gs).flatMap((u) => (u.tab ? [u.tab.id] : [u.group.id, ...u.tabs.map((t) => t.id)])).join('');
+for (const [name, words, pinned] of [['', 'a (g b c) d (h e) f', []], [', pinned ones among them', '!f !(h e) a (g b c) d', ['f']]]) test(`the preview is the order the drop makes${name}`, () => {
+  const groups = [G('g', ['b', 'c'], { open: true }), G('h', ['e'], { open: true, pinned: !!pinned.length })];
+  const boxes = draw(words), ids = boxes.filter((b) => b.kind === 'tab').map((b) => b.id), end = boxes.at(-1).l + boxes.at(-1).w;
+  const seen = (list, gs) => strip(list.map((id) => ({ id })), gs, pinned).flatMap((u) => (u.tab ? [u.tab.id] : [u.group.id, ...u.tabs.map((t) => t.id)])).join('');
+  assert.equal(seen(ids, groups), boxes.map((b) => b.id).join(''));
   let n = 0;
-  for (const drag of [...ids.map((tab) => ({ tab, from: groupOf(groups, tab)?.id ?? '' })), { group: 'g' }, { group: 'h' }]) {
-    for (let x = 0; x < 960; x += 3) {
+  for (const drag of [...ids.map((tab) => ({ tab, from: groupOf(groups, tab)?.id ?? '', pin: pinned.includes(tab) })), { group: 'g', pin: false }, { group: 'h', pin: !!pinned.length }]) {
+    for (let x = 0; x < end + 60; x += 3) {
       const to = hit(boxes, x, drag);
       if (!to || to.on) { assert.deepEqual(preview(boxes, drag, to).dx, boxes.map(() => 0)); continue; }
-      const { dx } = preview(boxes, drag, to), now = boxes.map((b, i) => ({ id: b.id, l: b.l + dx[i] })).sort((p, q) => p.l - q.l);
-      assert.deepEqual(now.map((b) => b.l), boxes.map((b) => b.l), 'no gap, nothing over another');
-      const after = place({ ids, groups }, drag, to);
+      const { dx } = preview(boxes, drag, to), now = boxes.map((b, i) => ({ id: b.id, l: b.l + dx[i], w: b.w })).sort((p, q) => p.l - q.l);
+      now.forEach((b, i) => assert.equal(b.l, i ? now[i - 1].l + now[i - 1].w : boxes[0].l, 'no gap, nothing over another'));
+      const after = place({ ids, groups, pins: pinned }, drag, to);
       const gone = groups.filter((g) => !after.groups.some((y) => y.id === g.id)).map((g) => g.id); // a group emptied by it: its head goes with the drop
-      assert.equal(now.map((b) => b.id).filter((id) => !gone.includes(id)).join(''), seen(after.ids, after.groups), JSON.stringify({ drag, to }));
+      const joined = drag.pin && to.group ? strip(after.ids.map((id) => ({ id })), after.groups, after.pins).flatMap((u) => (u.tab ? [u.tab.id] : [u.group.id, ...u.tabs.map((t) => t.id)])).join('') : seen(after.ids, after.groups);
+      assert.equal(now.map((b) => b.id).filter((id) => !gone.includes(id)).join(''), joined, JSON.stringify({ drag, to }));
       n++;
     }
   }
-  assert.ok(n > 1000);
-  const p = preview(boxes, { tab: 'new' }, { before: { tab: 'c' }, group: 'g' }, 80);
-  assert.deepEqual([p.ghost, p.dx.join()], [310, '0,0,0,80,80,80,80,80'], 'a screen from the sidebar: a gap as wide as its tab');
+  assert.ok(n > 700, `${n}`);
+});
+test('a screen from the sidebar: a gap as wide as its tab', () => {
+  const boxes = draw('a (g b c) d (h e) f'), p = preview(boxes, { tab: 'new' }, { before: { tab: 'c' }, group: 'g' }, 80);
+  assert.deepEqual([p.ghost, p.dx.join()], [310, '0,0,0,80,80,80,80,80']);
 });

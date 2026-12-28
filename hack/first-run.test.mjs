@@ -217,7 +217,7 @@ test('a refusal is shown next to its field', () => {
 test('the sheet\'s directions name the admin console\'s real groups (tiles/admin GROUPS) and the chip\'s words', () => {
   assert.match(F.WORDS.token, /admin console, user management → sign-in\.$/);
   assert.match(F.WORDS.vaultLeft('x'), /admin console: vault\.$/);
-  assert.match(F.WORDS.agentLeft('x'), /“set up workspace agent”/, 'the chip\'s label before setup (agent-chrome-words.js chip)');
+  assert.match(F.WORDS.agentLeft('x'), /“set up agent”/, 'the chip\'s label before setup (agent-chrome-words.js chip)');
 });
 
 test('the host\'s locks in the setup steps: "Set by your host", no buttons; off says the host did it', () => {

@@ -92,8 +92,8 @@ async function branding(browser) {
   });
   await waitFor(A.page, () => /workspace — xbin$/.test(document.title), null, { timeout: 10000, label: 'the unbranded tab title' });
   let h = await hdr();
-  check(h.logo === 'xbin' && lockupOK(h.lockup, 24) && !h.img && h.chip === 'workspace' && h.icon === '/vendor/favicon.svg',
-    `unbranded: xbin's mark and wordmark, the workspace chip, xbin's favicon (${JSON.stringify(h)})`);
+  check(h.logo === 'xbin' && lockupOK(h.lockup, 24) && !h.img && h.chip === undefined && h.icon === '/vendor/favicon.svg',
+    `unbranded: xbin's mark and wordmark and nothing after them, xbin's favicon (${JSON.stringify(h)})`);
   await shot(A.page, 'branding-shell-xbin', { fullPage: false });
 
   // set a title + icon over the API; the open shell follows on the branding event
@@ -118,7 +118,7 @@ async function branding(browser) {
   await put({ title: '' });
   await waitFor(A.page, () => /workspace — xbin$/.test(document.title), null, { timeout: 10000, label: 'the title cleared, the icon kept' });
   h = await hdr();
-  check(h.img && h.word && h.logo === 'xbin' && !h.lockup && h.chip === 'workspace' && (h.icon || '').startsWith('data:image/png'),
+  check(h.img && h.word && h.logo === 'xbin' && !h.lockup && h.chip === undefined && (h.icon || '').startsWith('data:image/png'),
     `an icon alone: the icon, xbin's word, the chip (${JSON.stringify(h)})`);
   await p.reload();
   lp = { title: await p.title(), ...(await signIn(p)) };
@@ -133,7 +133,7 @@ async function branding(browser) {
   await put({ title: '', icon: '' });
   await waitFor(A.page, () => document.querySelector('link[rel="icon"]')?.getAttribute('href') === '/vendor/favicon.svg', null, { timeout: 10000, label: 'cleared: the favicon is back' });
   h = await hdr();
-  check(h.logo === 'xbin' && lockupOK(h.lockup, 24) && !h.img && !h.word && h.chip === 'workspace' && h.icon === '/vendor/favicon.svg', `cleared: xbin's own again (${JSON.stringify(h)})`);
+  check(h.logo === 'xbin' && lockupOK(h.lockup, 24) && !h.img && !h.word && h.chip === undefined && h.icon === '/vendor/favicon.svg', `cleared: xbin's own again (${JSON.stringify(h)})`);
   await closeCtx(A.ctx, A.page);
   done();
 }

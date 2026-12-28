@@ -140,8 +140,8 @@ another to group them);
 **maximize** a window over the whole canvas (its square, or a double click on
 its title bar: the screen's other windows become tabs there) and **minimize**
 a floating one to the canvas's foot — both for this browser tab only; your whole layout is **saved per user** (server-side, so
-it follows you across browsers and devices). The **Settings** button in the top
-bar has a **grid scale** slider for *this browser*: it changes how large the layout renders
+it follows you across browsers and devices). **Settings**, in the menu of the top
+bar's last button, has a **grid scale** slider for *this browser*: it changes how large the layout renders
 on this device (a screen laid out on a 32-inch display runs at 0.7× on a
 laptop) and leaves the layout itself, and everyone else's view, alone. Zoom the
 browser instead and the shell points you at it once. The `<bx-frame>` pins in

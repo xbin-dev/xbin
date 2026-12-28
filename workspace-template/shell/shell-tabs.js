@@ -1,12 +1,13 @@
 /**
  * shell-tabs.js — the shell's screen tabs (D187): the strip, its gestures
  * and the screen actions behind them. On a wide screen the strip sits in
- * the top bar, between the mark and the settings chip, scrolling sideways
+ * the top bar, between the mark and the bar's buttons, scrolling sideways
  * when the tabs don't fit and keeping the active one in view; the xbin app's
  * mobile screens are tabs among them (D405); below 820px it
  * stays a row of its own under the bar (which holds the menu button and the
  * mark). Drag a tab beside others to reorder it, onto one to group them (D434:
  * shell-tabgroups.js, tab-drag.js), or into a sidebar folder to file it;
+ * pinned (D436) it is its icon alone, first in the strip, without a ×;
  * closing one leaves its screen in the sidebar; double-click to rename; right-click for its menu — Rename…, Add heading /
  * Add text (D192, shell-blocks.js), the screen's Layout (Canvas · Fixed
  * width · Document · Tiled, D187/D193, modes.js, and Mobile copy: a new
@@ -26,7 +27,7 @@ import { MODES, MODE_INFO, screenMode, screenIcon, iconText } from './modes.js';
 import { closeMobile, mobileCopy, mobileTabs, openMobile, closeMobileTab, mobileMenu } from './shell-mobile.js';
 import { orderTabs } from './side-model.js';
 import { strip } from './tab-groups.js';
-import { groupsOf, groupTab, groupItems, groupDialogTpl, untouched, forget, drop, noteFront } from './shell-tabgroups.js';
+import { groupsOf, pinsOf, groupTab, tabItems, groupDialogTpl, untouched, forget, drop, noteFront } from './shell-tabgroups.js';
 import { stripOver, stripLeave, stripDrop, tabStart } from './tab-drag.js';
 import { askIcon, iconDialogTpl } from './shell-icon-pick.js';
 
@@ -190,7 +191,7 @@ export function screenItems(s, kind, sc, { folder = null, at = {} } = {}) {
     ...(shown ? [] : [{ icon: 'window', label: 'Open', action: () => (os ? s._openOrgScreen(sc.id) : s._openScreen(sc.id)) }]),
     { icon: 'pencil', label: 'Rename…', disabled: !may, hint, action: () => renameScreen(s, sc.id) },
     { icon: 'tag', label: 'Icon…', disabled: !may, hint, action: () => pickIcon(s, sc.id, at) },
-    ...add, { kind: 'sep' }, ...layoutItems(s, sc, kind), { kind: 'sep' }, ...groupItems(s, sc.id),
+    ...add, { kind: 'sep' }, ...layoutItems(s, sc, kind), { kind: 'sep' }, ...tabItems(s, sc.id),
     ...(folder ? [{ icon: 'folder', label: 'Take out of its folder', action: folder }] : []),
     ...(shown ? [os ? { icon: 'eye-slash', label: 'Hide from my tabs', disabled: !many, action: () => hideOrgTab(s, sc.id) }
       : { icon: 'xmark', label: 'Close', disabled: !many, title: 'closes the tab; the screen stays in the sidebar', action: () => closeScreen(s, sc.id) }] : []),
@@ -200,7 +201,7 @@ export function screenItems(s, kind, sc, { folder = null, at = {} } = {}) {
 function tabMenu(s, e, kind, sc) {
   e.preventDefault(); e.stopPropagation();
   const at = { x: e.clientX, y: e.clientY };
-  s._menu = { items: kind === 'mobile' ? mobileMenu(s, sc, { group: groupItems(s, sc.id), at }) : screenItems(s, kind, sc, { at }), x: e.clientX, y: e.clientY, anchor: null, sheet: s._mobile, title: sc.name };
+  s._menu = { items: kind === 'mobile' ? mobileMenu(s, sc, { group: tabItems(s, sc.id), at }) : screenItems(s, kind, sc, { at }), x: e.clientX, y: e.clientY, anchor: null, sheet: s._mobile, title: sc.name };
 }
 
 // revealActiveTab(s): after a render, scroll the strip so the active tab is
@@ -219,24 +220,27 @@ export function revealActiveTab(s) {
   else if (b > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = b - bar.clientWidth;
 }
 
+// what a pinned tab without an icon of its own shows: the first letter or digit of its name (else the first character)
+const letter = (name) => html`<span class="ltr" aria-hidden="true">${(/[\p{L}\p{N}]/u.exec(name ?? '')?.[0] ?? [...(name || '?')][0]).toUpperCase()}</span>`;
+
 // a mobile screen's tab (D348, D405): the phone, or its emoji; the editor under it is xbind's
-function mobileTab(s, sc, gid) {
+function mobileTab(s, sc, gid, pin) {
   const on = s._mobileOpen === sc.id, emoji = screenIcon(sc), dirty = s._mobileDrafts?.[sc.id]?.dirty;
-  return html`<div class="tab mobile ${on ? 'on' : ''} ${sc.org ? 'org' : ''}" draggable="true" role="tab" aria-selected=${on ? 'true' : 'false'} data-tab=${sc.id} data-mobile=${sc.id} data-in=${gid || nothing}
-      title="a mobile screen: what the xbin app shows; drag it beside a tab, or onto one to group them"
+  return html`<div class="tab mobile ${on ? 'on' : ''} ${pin ? 'pin' : ''} ${sc.org ? 'org' : ''}" draggable="true" role="tab" aria-selected=${on ? 'true' : 'false'} aria-label=${pin ? sc.name : nothing} data-tab=${sc.id} data-mobile=${sc.id} data-in=${gid || nothing}
+      title=${`${pin ? `${sc.name}: ` : ''}a mobile screen: what the xbin app shows; drag it beside a tab${pin ? '' : ', or onto one to group them'}`}
       @click=${() => openMobile(s, sc.id)} @contextmenu=${(e) => tabMenu(s, e, 'mobile', sc)}
-      @auxclick=${(e) => { if (e.button === 1) { e.preventDefault(); closeMobileTab(s, sc.id); } }}
-      @dragstart=${(e) => tabStart(s)(e, { tab: sc.id, kind: 'mobile', from: gid })}>
-    ${emoji ? html`<span class="emo" data-bx-content title="mobile screen">${iconText(emoji)}</span>` : nothing}<bx-icon class="mode" name="device" label="mobile screen" title="mobile screen"></bx-icon>
-    <span>${sc.name}</span>
+      @auxclick=${(e) => { if (e.button === 1) { e.preventDefault(); if (!pin) closeMobileTab(s, sc.id); } }}
+      @dragstart=${(e) => tabStart(s)(e, { tab: sc.id, kind: 'mobile', from: gid, pin })}>
+    ${emoji ? html`<span class="emo" data-bx-content title="mobile screen">${iconText(emoji)}</span>` : nothing}${pin ? (emoji ? nothing : letter(sc.name)) : html`<bx-icon class="mode" name="device" label="mobile screen" title="mobile screen"></bx-icon>`}
+    ${pin ? (dirty ? html`<i class="dot" title="unsaved draft"></i>` : nothing) : html`<span>${sc.name}</span>
     ${sc.org ? html`<span class="ob">${sc.org}</span>` : nothing}
     ${dirty ? html`<bx-icon class="dirty" name="pencil" label="unsaved draft" title="unsaved draft"></bx-icon>` : nothing}
-    <button class="x" title="close: it stays in the sidebar" aria-label=${`close ${sc.name}`} @click=${(e) => { e.stopPropagation(); closeMobileTab(s, sc.id); }}><bx-icon name="xmark"></bx-icon></button>
+    <button class="x" title="close: it stays in the sidebar" aria-label=${`close ${sc.name}`} @click=${(e) => { e.stopPropagation(); closeMobileTab(s, sc.id); }}><bx-icon name="xmark"></bx-icon></button>`}
   </div>`;
 }
 
-// a web screen's tab; gid: the group it is in, or ''
-function webTab(s, kind, sc, gid, many) {
+// a web screen's tab; gid: the group it is in, or ''; pin: its icon alone (its emoji, else a letter)
+function webTab(s, kind, sc, gid, pin, many) {
   const tst = worstStatus(s._status, (sc.tiles ?? []).map((t) => t.path));
   const draft = kind === 'org' ? s._orgDrafts?.[sc.id] : null;
   const mode = screenMode(sc), mi = MODE_INFO[mode], emoji = screenIcon(sc);
@@ -244,35 +248,36 @@ function webTab(s, kind, sc, gid, many) {
     : kind === 'org'
       ? `org screen — shared with ${sc.org}${sc.canEdit ? ' (edit layout to change it for everyone)' : ' (read-only for you)'}${orgMeta(s, sc) ? '; double-click to rename' : '; managed by org admins'}; drag it beside a tab, or onto one to group them; close hides it for you; right-click for its layout`
       : 'drag it beside a tab, onto one to group them, or into a sidebar folder; double-click to rename; right-click for its layout';
+  const close = () => (kind === 'org' ? hideOrgTab(s, sc.id) : closeScreen(s, sc.id));
   return html`
-  <div class="tab ${sc.id === s._active && !s._mobileOpen ? 'on' : ''} ${tst ? 'st-' + tst : ''} ${kind === 'org' ? 'org' : ''}" draggable="true"
-       role="tab" aria-selected=${sc.id === s._active && !s._mobileOpen ? 'true' : 'false'} data-tab=${sc.id} data-screen=${sc.id} data-in=${gid || nothing}
+  <div class="tab ${sc.id === s._active && !s._mobileOpen ? 'on' : ''} ${pin ? 'pin' : ''} ${tst ? 'st-' + tst : ''} ${kind === 'org' ? 'org' : ''}" draggable="true"
+       role="tab" aria-selected=${sc.id === s._active && !s._mobileOpen ? 'true' : 'false'} aria-label=${pin ? sc.name : nothing} data-tab=${sc.id} data-screen=${sc.id} data-in=${gid || nothing}
        @click=${() => { s._active = sc.id; closeMobile(s); s._save(); }}
-       @dblclick=${() => renameScreen(s, sc.id)} @auxclick=${(e) => { if (e.button === 1 && many) { e.preventDefault(); kind === 'org' ? hideOrgTab(s, sc.id) : closeScreen(s, sc.id); } }}
+       @dblclick=${() => renameScreen(s, sc.id)} @auxclick=${(e) => { if (e.button === 1 && many) { e.preventDefault(); if (!pin) close(); } }}
        @contextmenu=${(e) => tabMenu(s, e, kind, sc)}
-       @dragstart=${(e) => tabStart(s)(e, { tab: sc.id, kind, from: gid })}
-       title=${title}>
+       @dragstart=${(e) => tabStart(s)(e, { tab: sc.id, kind, from: gid, pin })}
+       title=${pin && !tst ? `${sc.name}: ${title}` : title}>
     ${emoji ? html`<span class="emo" data-bx-content title=${mode !== 'canvas' ? `${mi.label} layout` : ''}>${iconText(emoji)}</span>`
-      : mode !== 'canvas' ? html`<bx-icon class="mode" name=${mi.icon} label="${mi.label} layout" title="${mi.label} layout"></bx-icon>` : nothing}
-    <span>${sc.name}</span>
+      : pin ? letter(sc.name) : mode !== 'canvas' ? html`<bx-icon class="mode" name=${mi.icon} label="${mi.label} layout" title="${mi.label} layout"></bx-icon>` : nothing}
+    ${pin ? (draft?.dirty ? html`<i class="dot" title="unsaved draft"></i>` : nothing) : html`<span>${sc.name}</span>
     ${kind === 'org' ? html`<span class="ob">${sc.org}</span>` : nothing}
     ${kind === 'org' && !sc.canEdit ? html`<bx-icon class="ro" name="lock" label="read-only for you" title="read-only for you"></bx-icon>` : nothing}
     ${draft?.dirty ? html`<bx-icon class="dirty" name="pencil" label="unsaved draft" title="unsaved draft — Save and update for everyone"></bx-icon>` : nothing}
     ${tst === 'warn' || tst === 'error' ? statusIcon(tst) : nothing}
     ${many ? html`<button class="x" title=${kind === 'org' ? 'hide this org screen from my tabs (reopen it from the sidebar)' : 'close: it stays in the sidebar'}
       aria-label=${kind === 'org' ? `hide ${sc.name}` : `close ${sc.name}`}
-      @click=${(e) => { e.stopPropagation(); kind === 'org' ? hideOrgTab(s, sc.id) : closeScreen(s, sc.id); }}><bx-icon name="xmark"></bx-icon></button>` : nothing}
+      @click=${(e) => { e.stopPropagation(); close(); }}><bx-icon name="xmark"></bx-icon></button>` : nothing}`}
   </div>`;
 }
 // tabStrip(s): the strip — every visible tab, a group's after the group's own while it is unfolded, then +.
 export function tabStrip(s) {
-  const many = s._visibleTabs().length > 1, one = ({ kind, s: sc }, gid = '') => (kind === 'mobile' ? mobileTab(s, sc, gid) : webTab(s, kind, sc, gid, many));
+  const many = s._visibleTabs().length > 1, one = ({ kind, s: sc }, gid = '', pin = false) => (kind === 'mobile' ? mobileTab(s, sc, gid, pin) : webTab(s, kind, sc, gid, pin, many));
   return html`<div class="tabs" role="tablist" aria-label="screens" @dragenter=${(e) => stripOver(s, e)} @dragover=${(e) => stripOver(s, e)} @dragleave=${(e) => stripLeave(s, e)}
       @drop=${(e) => stripDrop(s, e, (d, to) => drop(s, d, to))} @wheel=${(e) => {
       const el = e.currentTarget; // a mouse wheel scrolls the strip sideways
       if (!e.deltaX && e.deltaY && el.scrollWidth > el.clientWidth) { el.scrollLeft += e.deltaY; e.preventDefault(); }
     }}>
-    ${strip(stripTabs(s), groupsOf(s)).map((u) => (u.tab ? one(u.tab) : html`${groupTab(s, u.group, u.tabs, tabStart(s))}${u.group.open ? u.tabs.map((t) => one(t, u.group.id)) : nothing}`))}
+    ${strip(stripTabs(s), groupsOf(s), pinsOf(s)).map((u) => (u.tab ? one(u.tab, '', u.pin) : html`${groupTab(s, u.group, u.tabs, tabStart(s))}${u.group.open ? u.tabs.map((t) => one(t, u.group.id)) : nothing}`))}
     <div class="tab add" role="button" tabindex="0" aria-label="new screen" @click=${() => addScreen(s)}
          @keydown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); addScreen(s); } }} title="new screen"><bx-icon name="plus"></bx-icon></div>
   </div>${iconDialogTpl(s)}${groupDialogTpl(s)}`;

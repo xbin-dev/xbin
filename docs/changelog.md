@@ -21,6 +21,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   scaffold:shell`. The layout pref gains `side.tabGroups`; an older shell keeps it
   and shows the tabs one by one ([elements.md](elements.md#tab-groups-shell-chrome-d434),
   [workspace.md](protocol/workspace.md)). A new icon, `tabs`.
+- **The top bar has more room** (D436). **Pin** in a tab's or a group's menu: its icon
+  alone, first in the bar. Settings, Docs and Sign out are one menu, the bar's last
+  button. The workspace agent's button is called **Workspace** and has the pointer of
+  the agent tile's icon, which every agent has in the workspace now (`bx-icon`
+  `agent`). The word "workspace" after xbin's mark is gone; a name a root page gives
+  its shell (`<bx-shell name="…">`) or a title set in the admin console stays.
 - **An emoji picker.** The mobile screen editor's emoji is a button that opens
   one: search by name or keyword, the recent ones first, the arrow keys and
   Enter, **Remove emoji**; on a phone a sheet. It was a text field for the

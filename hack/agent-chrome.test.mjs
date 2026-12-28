@@ -190,8 +190,8 @@ test('the dock\'s states and the chip', () => {
   assert.match(other.text, /here now: this install has no build of its backend\. Your conversations/);
   assert.equal(W.dockState({ state: on, error: 'offline' }), 'offline');
   assert.deepEqual(W.chip({ state: { workspace: false }, me: {} }), { shown: false, label: '', spoken: '', count: 0, paused: false });
-  assert.equal(W.chip({ state: { workspace: false }, me: admin }).label, 'set up workspace agent');
-  assert.deepEqual(W.chip({ state: on, count: 2 }), { shown: true, label: 'workspace agent', spoken: 'Workspace agent, 2 need you', count: 2, paused: false });
+  assert.equal(W.chip({ state: { workspace: false }, me: admin }).label, 'set up agent');
+  assert.deepEqual(W.chip({ state: on, count: 2 }), { shown: true, label: 'workspace', spoken: 'Workspace agent, 2 need you', count: 2, paused: false });
   assert.equal(W.chip({ state: { ...on, paused: true }, count: 2 }).spoken, 'Workspace agent, paused');
   assert.match(W.stateWords('paused', { at: '2026-11-16T10:31:00Z' }).title, /^Paused by you at \d\d:31\.$/);
   assert.equal(W.stateWords('unavailable', { admins: ['Mira Okafor', 'Jonas Lind', 'A', 'B', 'C'] }).more, 'An admin can fix this: Mira Okafor or Jonas Lind and 3 more.');

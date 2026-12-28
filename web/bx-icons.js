@@ -73,7 +73,7 @@ const GLYPHS = {
   // ---- the parts (brand 9) ----
   window: p(`${FRAME}M2.75 5.75h10.5`),
   terminal: p('M3.25 4.25l3.5 3.5-3.5 3.5M8.75 11.75h4.5'),
-  agent: p('M2.75 2.75h5.5v5.5h-5.5zM9.75 9.75h3.5v3.5h-3.5zM5.5 8.25v3.25h4.25'),
+  agent: `<path d="M4 1.5v11l2.25-2.25L8.25 14.5h2.25L8.5 10h4z" ${F}/>`, // a pointer at work: the agent tile's own mark (D436)
   key: p('M2.75 5.25h5v5h-5zM7.75 7.75h5.5M10.75 7.75v2.5M13.25 7.75v3'),
   server: p(`${FRAME}M2.75 6.25h10.5M2.75 9.75h10.5`) + sq(10.25, 3.75, 1.5) + sq(10.25, 7.25, 1.5) + sq(10.25, 10.75, 1.5),
 

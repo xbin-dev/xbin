@@ -260,7 +260,9 @@ in `hack/mobile-screens.test.mjs` (`web/mobile-screens.js`
   in the list; `shut`: folded there; `last`: the screen of it shown last.
   `tabOrder` keeps a group's ids side by side, so a client that knows no groups
   shows the same tabs in the same order; an order it saved leaves the group
-  where its first tab stands.
+  where its first tab stands. **Pinned** (D436): a tab by its id in
+  `side.pinnedTabs` (one in a group counts for nothing there), a group by
+  `pinned: true` of its own; `tabOrder` has them first.
 
 ### Screens a plan writes (D362, D363)
 

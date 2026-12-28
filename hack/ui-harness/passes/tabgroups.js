@@ -14,6 +14,8 @@
 //      button opens what is closed; a closed screen dragged to the strip
 //   6. org and mobile screens in a group; the last web tab can't be closed
 //      with its group; an older shell's save keeps the groups
+//   7. pinned tabs (D436): the icon alone, first; no ×; dragging keeps to its
+//      side; a pinned group; over a reload; unpinned
 const { URL, login, closeCtx, settle, sh, waitFor, openShell, shot, checker, sleep } = require('../lib');
 
 const S = 'bx-side';
@@ -243,6 +245,39 @@ async function tabGroups(browser) {
   await api('PUT', '/prefs/layout', { ...l, tabOrder: [...l.tabOrder].reverse() });
   await reload();
   check(/^\[Ship\] Release|\[Ship\] Release/.test(await strip()), `an order such a shell saved leaves the group whole (${await strip()})`);
+
+
+  // ---- 7. pinned: the icon alone, first ----
+  await put();
+  await reload();
+  const icons = () => page.locator('.tabs .tab:not(.add)').evaluateAll((l) => l.map((e) => (e.classList.contains('pin') ? `(${e.getAttribute('aria-label').replace('tab group ', '')})` : e.dataset.group ? `[${e.querySelector('.gn').textContent}]` : e.querySelector('span:not(.emo)').textContent)).join(' '));
+  await menu(tab('td'), 'Pin');
+  await menu(tab('tb'), 'Pin');
+  check(await icons() === '(Metrics) (Release) Home Bugs Inbox', `pinned, a tab goes to the front, after those that are (${await icons()})`);
+  const look = await tab('td').evaluate((e) => ({ w: e.offsetWidth, text: e.textContent.trim(), x: e.querySelectorAll('.x').length, title: e.title }));
+  check(look.w === 36 && look.text === 'M' && look.x === 0 && look.title.startsWith('Metrics'), `its icon alone, a letter where it has none; no ×; its name on hover (${JSON.stringify(look)})`);
+  await tab('td').click({ button: 'middle' });
+  check(await tab('td').count() === 1, 'a middle click doesn\'t close it');
+  await menu(tab('td'), 'Icon…'); await emoji('bar chart');
+  check(await tab('td').locator('.emo').count() === 1 && await tab('td').locator('.ltr').count() === 0 && (await tab('td').evaluate((e) => e.offsetWidth)) === 36, 'its own icon in the letter\'s place');
+  await take(tab('ta')); await over(tab('td'), 0.5);
+  check(!(await onto(tab('td'))) && await seen() === await page.locator('.tabs .tab:not(.add)').evaluateAll((l) => l.map((e) => e.querySelector('span')?.textContent).join(' ')), 'a tab dragged over the pinned stays where the others begin');
+  await page.mouse.up(); await settled();
+  await take(tab('td')); await over(tab('te'), 0.5);
+  check(!(await onto(tab('te'))), 'a pinned one over the others: no group');
+  await page.mouse.up(); await settled();
+  check(await icons() === '(Release) (Metrics) Home Bugs Inbox', `it goes to the pinned ones\' end (${await icons()})`);
+  await take(tab('te')); await over(tab('tc'), 0.5); await page.mouse.up(); await name.fill('Mail'); await page.keyboard.press('Enter'); await settle(page);
+  await menu(head('Mail'), 'Pin');
+  check(await icons() === '(Release) (Metrics) (Mail) Bugs Inbox Home', `a group pins too, unfolded in place (${await icons()})`);
+  await page.locator('.tabs .tab.group.pin').click(); await settle(page);
+  await reload();
+  check(await icons() === '(Release) (Metrics) (Mail) Home' && (await layout()).tabOrder.slice(0, 4).join() === 'tb,td,tc,te', `kept over a reload, the saved order theirs (${await icons()})`);
+  await shot(page, 'tabgroups-pinned', { fullPage: false });
+  await take(tab('ta')); await over(page.locator('.tabs .tab.group.pin'), 0.5); await page.mouse.up(); await settled();
+  check((await groups())[0].tabs.join() === 'tc,te,ta', 'a tab dropped on a pinned group joins it');
+  await menu(tab('td'), 'Unpin');
+  check(await icons() === '(Release) (Mail) Metrics', `unpinned it is a tab again, first of the others (${await icons()})`);
 
   await api('PUT', '/prefs/layout', was);
   await closeCtx(ctx, page);

@@ -1,5 +1,5 @@
 // hack/ui-harness/passes/devices.js — device login (docs/auth.md §Device
-// login): the top bar's settings chip (a chip like docs / sign out, words
+// login): the top bar's menu (Settings, Docs, Sign out: one button, no words
 // alone) opens the settings window, whose Devices section (D341) lists the
 // devices in a table and draws "Add a device"'s code in place; the panel
 // (openDevices, the small settings menu's — the same element as a modal)
@@ -29,7 +29,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { URL, OUT, THEME, login, closeCtx, settle, waitSel, openShell, gotoTab, shot, shotEl, checker, log, sh } = require('../lib');
+const { URL, OUT, THEME, login, closeCtx, settle, waitSel, openShell, gotoTab, shot, shotEl, checker, log, sh, ME, meMenu } = require('../lib');
 const { fakeRelay, ourRelay } = require('../fakerelay');
 
 const SHOTS = process.env.DEVICES_SHOTS || '';
@@ -72,7 +72,6 @@ async function whoamiStatus(bearer) {
   return (await fetch(`${URL}/api/xbin/whoami`, { headers: { Authorization: `Bearer ${bearer}` } })).status;
 }
 
-const SETTINGS = 'bx-shell .top button.chip.settings';
 const linkOf = (page) => page.locator('bx-devices [data-enroll] input[data-link]').inputValue();
 function qrText(name) {
   try { return execFileSync('zbarimg', ['-q', '--raw', `${OUT}/${name}.png`], { encoding: 'utf8' }).trim(); } catch (e) {
@@ -84,19 +83,17 @@ function qrText(name) {
 const WIN = 'bx-shell bx-settings';
 const panel = (page, add = false) => page.evaluate((a) => import('/c/shell/bx-devices.js').then((m) => m.openDevices({ add: a })), add);
 
-// The settings chip, the window's Devices and its "Add a device", and the
+// Settings in the top bar's menu, the window's Devices and its "Add a device", and the
 // phone address in the panel: custom → link + QR, refused when not an
 // http(s) origin, remembered, the enrollment's origin unchanged, reset.
 async function addDeviceFlow(page, ctx, check) {
-  const chip = await page.locator(SETTINGS).evaluate((b) => {
-    const docs = b.parentNode.querySelector('a.chip');
-    const st = (e) => { const c = getComputedStyle(e); return [c.fontSize, c.padding, c.borderRadius, c.borderTopWidth, Math.round(e.getBoundingClientRect().height)].join(' '); };
-    return { text: b.textContent.trim(), dots: b.parentNode.querySelectorAll('.chip .c').length, me: st(b), docs: st(docs) };
-  });
-  // the top bar's chips are words alone: no status-coloured dots (D184, A17)
-  check(chip.text === 'Settings' && chip.dots === 0, `the settings chip reads "Settings", and no chip carries a coloured dot (${JSON.stringify(chip)})`);
-  check(chip.me === chip.docs, `the settings chip is styled like the docs chip (${chip.me} vs ${chip.docs})`);
-  await page.locator(SETTINGS).click();
+  // the top bar's chips carry no status-coloured dots (D184, A17); settings, the docs and the way out are one menu (D436)
+  const dots = await page.locator(ME).evaluate((b) => b.parentNode.querySelectorAll('.chip .c').length);
+  await page.locator(ME).click();
+  const lines = await page.locator('bx-shell bx-menu[open] .it').allInnerTexts();
+  check(dots === 0 && lines.map((x) => x.trim()).join() === 'Settings,Docs,Sign out', `one menu: Settings, Docs, Sign out; no chip carries a coloured dot (${JSON.stringify({ lines, dots })})`);
+  await page.keyboard.press('Escape');
+  await meMenu(page);
   await page.locator(`${WIN} nav button.item[data-id="devices"]`).click();
   await waitSel(page, `${WIN} bx-devices[inline] [data-add-device]`);
   await page.locator(`${WIN} [data-add-device]`).click();
@@ -430,8 +427,8 @@ async function devicesFlow(browser, check) {
   const box = await phone.page.locator('bx-devices .box').boundingBox();
   check(box && box.x >= 0 && box.x + box.width <= 390, `the panel fits the phone width (${JSON.stringify(box)})`);
   const top = await phone.page.locator('bx-shell .top').evaluate((t) => ({ over: t.scrollWidth - t.clientWidth,
-    right: Math.round(t.querySelector('button.chip.settings').getBoundingClientRect().right) }));
-  check(top.over <= 0 && top.right <= 390, `the top bar with the settings chip fits the phone width (${JSON.stringify(top)})`);
+    right: Math.round(t.querySelector('button.chip.me').getBoundingClientRect().right) }));
+  check(top.over <= 0 && top.right <= 390, `the top bar with its menu button fits the phone width (${JSON.stringify(top)})`);
   await shot(phone.page, 'devices-phone', { fullPage: false });
   await phone.ctx.request.patch(`${URL}/api/xbin/users/admin`, { data: { maxDevices: null } });
   await phone.ctx.request.delete(`${URL}/api/xbin/push/config`); // push off again, as the pass found it

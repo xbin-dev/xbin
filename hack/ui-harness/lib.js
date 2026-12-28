@@ -179,6 +179,12 @@ async function sideView(page, key) {
   if (await t.count()) await t.click(); // (pulled out: shown already)
   await settle(page);
 }
+// meMenu(page, label, how): the top bar's last button (settings, docs, sign out: D436), and that line of its menu
+const ME = 'bx-shell .top button.chip.me';
+async function meMenu(page, label = 'Settings', how = 'click') {
+  await page.locator(ME)[how]();
+  await page.locator('bx-shell bx-menu[open] .it', { hasText: label })[how]();
+}
 async function openTile(page, p) {
   await sh(page, (t, p) => t.openTile(p), p);
   await waitSel(page, `.card[data-path="${p}"] bx-frame`, { state: 'attached' });
@@ -305,4 +311,4 @@ const PICKERS = '.status';
 // those tiles skip on it rather than time out.
 const noGocryptfs = () => process.env.HARNESS_NO_GOCRYPTFS || '';
 
-module.exports = { pw, launch, URL, OUT, fs, sleep, log, THEME, themed, login, navWatch, privateHosts, closeCtx, unroutedAll, settle, sh, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, sideView, foldPrompts, closeTile, tileFrame, gotoTab, shot, shotEl, dumpSelects, checker, showPickers, PICKERS, noGocryptfs };
+module.exports = { pw, launch, URL, OUT, fs, sleep, log, THEME, themed, login, navWatch, privateHosts, closeCtx, unroutedAll, settle, sh, fr, waitFor, waitSel, openShell, usePersonalScreen, ME, meMenu, openTile, sideView, foldPrompts, closeTile, tileFrame, gotoTab, shot, shotEl, dumpSelects, checker, showPickers, PICKERS, noGocryptfs };

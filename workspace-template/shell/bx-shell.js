@@ -76,7 +76,7 @@ import { follow as followLayout, editing as layoutEditing, readLayout } from './
 import { framedTile } from './partition-mode.js';
 import { followAppearance, paneFallback } from './shell-appearance.js';
 import { alertsTpl, loadDismissals } from './shell-alerts.js'; // banners, dismissals (D188)
-import { followSettings, settingsChip, settingsLayer, shareToOrg, settingsTestApi } from './shell-settings.js'; // the settings window (xbind's) and the shell's sections in it (D341)
+import { followSettings, meChip, settingsLayer, shareToOrg, settingsTestApi } from './shell-settings.js'; // the settings window (xbind's) and the shell's sections in it (D341)
 import { tabStrip, revealActiveTab, addScreen, closeScreen, deleteScreen, hideOrgTab, screenMode, setScreenMode, layoutItems, orgMeta } from './shell-tabs.js'; // the screen tabs, in the top bar (D187)
 import { writeRich } from '/vendor/copy-rich.js'; // a tile's selection copied with its HTML (D199)
 import { sideGroups, groupActions, listGroup } from './shell-tabgroups.js'; // tab groups in the sidebar (D434)
@@ -1603,9 +1603,7 @@ export class BxShell extends LitElement {
         ${brandLogo(this)}
         ${this._mobile ? html`<span class="spacer"></span>` : tabStrip(this)}
         ${inboxChip(this)}${agentChip(this)}
-        ${settingsChip(this)}${settingsLayer(this)}${inboxLayer(this)}
-        <a class="chip glyph" href="/docs/" target="_blank" title="docs"><bx-icon class="alone" name="doc"></bx-icon><span class="lbl phone-sr">Docs</span></a>
-        <a class="chip glyph" href="/logout" title="sign out" @click=${(e) => { e.preventDefault(); fetch('/logout', { method: 'POST' }).then(() => location.reload()); }}><bx-icon class="alone" name="power"></bx-icon><span class="lbl phone-sr">Sign out</span></a>
+        ${meChip(this)}${settingsLayer(this)}${inboxLayer(this)}
       </div>
 
       ${this._mobile ? tabStrip(this) : nothing}

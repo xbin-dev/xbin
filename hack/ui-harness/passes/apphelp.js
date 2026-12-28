@@ -9,7 +9,7 @@
 // copies the two PNGs into native/ios/App/Resources/Help/ (native/AGENTS.md
 // → "The help screenshots").
 const { execFileSync } = require('child_process');
-const { OUT, login, closeCtx, settle, sh, waitSel, openShell, usePersonalScreen, checker, log } = require('../lib');
+const { OUT, login, closeCtx, settle, sh, waitSel, openShell, usePersonalScreen, checker, log, meMenu } = require('../lib');
 
 const ORIGIN = 'https://xbin.example.com';
 const CODE = 'XBINHELPSCREENSHOTXBINHELP'; // 26 × [A-Z2-7], like a real code
@@ -49,10 +49,8 @@ async function appHelp(browser) {
   await sh(page, (t) => { t.setGeom(() => []); return t.flushSave(); });
   await settle(page);
 
-  // 1. the settings chip → the window; Devices, "Add a device"
-  const chip = page.locator('bx-shell .top button.chip.settings');
-  check((await chip.textContent()).trim() === 'Settings', 'the top bar has the settings chip');
-  await chip.click();
+  // 1. Settings → the window; Devices, "Add a device"
+  await meMenu(page);
   await waitSel(page, 'bx-shell bx-settings nav button.item[data-id="devices"]');
   await page.locator('bx-shell bx-settings nav button.item[data-id="devices"]').click();
   await waitSel(page, 'bx-shell bx-settings [data-add-device]');

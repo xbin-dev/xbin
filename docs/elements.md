@@ -1733,7 +1733,8 @@ view opens it on the conversation in view.
 A person's settings are one window, `<bx-settings>`: xbind's own chrome,
 served at `/vendor/bx-settings.js`, so every workspace gets it with xbind.
 A shell hooks it — the scaffold's `shell/shell-settings.js` opens it from
-the top bar's **settings** chip and hands it the shell's own sections —
+**Settings** in the menu of the top bar's last button (with Docs and Sign out,
+D436) and hands it the shell's own sections —
 and `/xbin/settings` shows it as a page, with xbind's sections alone, for
 any shell ([protocol/core.md](/docs/protocol/core.md); `#<section>` opens
 one: `/xbin/settings#sign-ins`). It is shell-only: it works where the
@@ -1943,6 +1944,13 @@ screens and has Rename…, Icon…, Add to the sidebar, Ungroup (the tabs stay)
 and Close (the screens stay, D405; the group comes back with them). A group
 holds web, mobile and organisations' screens alike, and is the person's own: an
 organisation's screen is in a group for whoever put it there.
+
+**Pinned tabs** (D436). *Pin* in a tab's menu, or a group's: it is its icon
+alone, first in the bar, with its name on hover. It has no ×, a middle click
+doesn't close it, and dragging keeps it among the pinned; Close is in its menu,
+and it comes back pinned. A screen without an icon of its own shows the first
+letter of its name. A tab pinned leaves its group; a pinned group unfolds in
+place.
 
 **In the sidebar.** Drag the group's tab there, or pick Add to the sidebar: it
 is a bracket around its screens in Screens (its mobile ones in Mobile), which
@@ -2207,7 +2215,7 @@ the preferences and said to do nothing yet. The settings window's
 navigation marks Notifications needs-you while push is off, the person may
 turn it on and a phone of theirs is registered (their phone waits for
 them); its note is xbind's sentence, and Turn on takes the mark away. The
-top bar's settings chip carries no mark of its own.
+top bar's menu button carries no mark of its own.
 
 ## Deleting a tile (shell chrome, D351)
 

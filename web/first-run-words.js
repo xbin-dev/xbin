@@ -93,7 +93,7 @@ export const WORDS = Object.freeze({
   leftTitle: 'Your account is ready',
   leftText: (id) => `This browser is signed in as ${id}. Left to do:`,
   vaultLeft: (why) => `The vault isn't set up (${why}). Set it up in the admin console: vault.`,
-  agentLeft: (why) => `Your workspace agent isn't on (${why}). Use “set up workspace agent” in the top bar.`,
+  agentLeft: (why) => `Your workspace agent isn't on (${why}). Use “set up agent” in the top bar.`,
   continueLeft: 'Continue',
   madeTitle: 'Your account is made',
   madeText: (id, why) => `This browser couldn't switch to it (${why}). Sign in as ${id} with the password you chose.`,

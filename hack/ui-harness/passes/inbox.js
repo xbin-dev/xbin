@@ -364,7 +364,7 @@ async function older(browser, check) {
       await waitFor(S.page, (t) => t.inboxChip !== 'loading', null, { timeout: 15000, label: 'decided' });
       await sleep(300);
       const k = await sh(S.page, (t) => t.inboxChip);
-      check(k === 'hidden' && await S.page.locator(CHIP).count() === 0 && await S.page.locator('bx-shell .top button.chip.settings').count() === 1, `an older xbind (${what}): no chip, the rest of the top bar as it was (${k})`);
+      check(k === 'hidden' && await S.page.locator(CHIP).count() === 0 && await S.page.locator('bx-shell .top button.chip.me').count() === 1, `an older xbind (${what}): no chip, the rest of the top bar as it was (${k})`);
     } finally { await closeCtx(S.ctx, S.page); }
   }
 }

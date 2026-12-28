@@ -7,17 +7,20 @@
  * with a glyph of its own that unfolds to its tabs beside it. Closing a tab
  * keeps its place in the group; the group goes with its last screen, or by
  * Ungroup. In the sidebar it is where the person put it: the list, or a folder.
+ * Pinned tabs and groups (D436) are kept here too, as they share the order.
  */
 import { html, nothing } from 'lit';
 import { worstStatus, statusIcon } from './shell-kit.js';
 import { screenIcon, iconText, screenMode, MODE_INFO } from './modes.js';
 import { closeMobile, mobileTabs, openMobile } from './shell-mobile.js';
 import { mobileTabIds, orderTabs } from './side-model.js';
-import { GROUP, NAME_MAX, readGroups, groupOf, byId, freeName, place, make, landing } from './tab-groups.js';
+import { GROUP, NAME_MAX, readGroups, readPins, groupOf, byId, freeName, place, make, pin, landing } from './tab-groups.js';
 import { askIcon, GROUP_ICON } from './shell-icon-pick.js';
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 export const groupsOf = (s) => readGroups(s._side);
+/** pinsOf(s) → the ids of the pinned tabs (D436), the layout's side.pinnedTabs. */
+export const pinsOf = (s) => readPins(s._side, groupsOf(s));
 /** frontId(s) → the screen shown: the mobile one over the web one. */
 export const frontId = (s) => s._mobileOpen || s._active;
 const mobileAll = (s) => [...(s._mobileScreens ?? []), ...(s._orgMobile ?? [])];
@@ -36,10 +39,10 @@ const screensOf = (s, g) => g.tabs.map((id) => screenOf(s, id)).filter(Boolean);
 export const untouched = (s, sc) => !sc.tiles.length && !sc.blocks?.length && !sc.icon && /^Screen \d+$/.test(sc.name ?? '') && !s._isTracked(sc.id);
 
 // ---- writing: the groups are side.tabGroups, the order the layout's tabOrder ----
-const model = (s) => ({ ids: orderTabs([...s._tabList(), ...mobileTabs(s)], s._tabOrder).map((t) => t.id), groups: groupsOf(s) });
-function keep(s, { ids, groups }) {
+const model = (s) => ({ ids: orderTabs([...s._tabList(), ...mobileTabs(s)], s._tabOrder).map((t) => t.id), groups: groupsOf(s), pins: pinsOf(s) });
+function keep(s, { ids, groups, pins }) {
   const gone = groupsOf(s).filter((g) => !groups.some((x) => x.id === g.id)).map((g) => GROUP + g.id);
-  s._side = { ...s._side, tabGroups: groups,
+  s._side = { ...s._side, tabGroups: groups, ...(pins && (pins.length || s._side.pinnedTabs) ? { pinnedTabs: pins } : {}),
     ...(gone.length ? { folders: (s._side.folders ?? []).map((f) => ({ ...f, items: f.items.filter((it) => !gone.includes(it)) })) } : {}) };
   if (ids) s._tabOrder = ids;
   s._save();
@@ -107,6 +110,8 @@ export function closeGroup(s, id) {
   for (const i of empty) forget(s, i);
   s._save();
 }
+/** setPin(s, {tab} | {group}, on): pinned, its icon alone at the strip's start; or a tab like the others again. */
+export function setPin(s, what, on) { if (what.tab) openTabs(s, [what.tab]); keep(s, pin(model(s), what, on)); }
 /** ungroup(s, id): its tabs stand on their own, where they were. */
 export const ungroup = (s, id) => keep(s, { ...model(s), groups: groupsOf(s).filter((g) => g.id !== id) });
 /** join(s, id, tab, before): a tab into a group, before one of its tabs or at its end. */
@@ -125,7 +130,7 @@ export function drop(s, drag, to) {
   if (drag.side) openTabs(s, ids);
   if (to.on && !to.group) { newGroup(s, [to.on.tab, drag.tab]); return; }
   const m = model(s), next = place(m, drag, landing(to, to.group ? byId(m.groups, to.group) : null));
-  if (next.ids.join('\n') !== m.ids.join('\n') || JSON.stringify(next.groups) !== JSON.stringify(m.groups)) keep(s, next);
+  if (next.ids.join('\n') !== m.ids.join('\n') || JSON.stringify([next.groups, next.pins]) !== JSON.stringify([m.groups, m.pins])) keep(s, next);
 }
 
 // ---- its name ----
@@ -177,6 +182,7 @@ export function groupMenu(s, id, { at = {}, folder = null } = {}) {
     ...(list.some((t) => !t.open) ? [{ icon: 'window', label: 'Open all its tabs', action: () => openGroup(s, id) }] : []),
     { icon: 'pencil', label: 'Rename…', action: () => renameGroup(s, id) },
     { icon: 'tag', label: 'Icon…', action: () => setIcon(s, g, at) },
+    { icon: 'pin', label: g.pinned ? 'Unpin' : 'Pin', title: g.pinned ? '' : 'its icon alone, at the start of the tabs', action: () => setPin(s, { group: id }, !g.pinned) },
     ...(folder ? [{ icon: 'folder', label: 'Take out of its folder', action: folder }] : []),
     g.listed ? { icon: 'minus', label: 'Take out of the sidebar', title: 'its screens stay there', action: () => listGroup(s, id, false) }
       : { icon: 'plus', label: 'Add to the sidebar', title: 'dragging its tab there does the same', action: () => listGroup(s, id) },
@@ -190,11 +196,12 @@ export function showMenu(s, id, e, anchor = null, folder = null) {
   const x = e?.clientX ?? anchor?.left ?? 0, y = e?.clientY ?? anchor?.bottom ?? 0;
   s._menu = { items: groupMenu(s, id, { at: anchor ? { anchor } : { x, y }, folder }), x, y, anchor, sheet: s._mobile, title: byId(groupsOf(s), id)?.name ?? '' };
 }
-/** groupItems(s, id) → a tab's own lines about groups: into one, or out of the one it is in. */
-export function groupItems(s, id) {
-  const groups = groupsOf(s), g = groupOf(groups, id);
-  if (g) return [{ icon: GROUP_ICON, label: 'Take out of its group', hint: g.name, action: () => leave(s, id) }];
-  return [{ icon: GROUP_ICON, label: 'Tab group', title: 'dragging the tab onto another does the same', items: [
+/** tabItems(s, id) → a tab's own lines about where it stands: pinned or not, into a group or out of the one it is in. */
+export function tabItems(s, id) {
+  const groups = groupsOf(s), g = groupOf(groups, id), pinned = pinsOf(s).includes(id);
+  const pins = { icon: 'pin', label: pinned ? 'Unpin' : 'Pin', title: pinned ? '' : 'its icon alone, at the start of the tabs', action: () => setPin(s, { tab: id }, !pinned) };
+  if (g) return [pins, { icon: GROUP_ICON, label: 'Take out of its group', hint: g.name, action: () => leave(s, id) }];
+  return [pins, { icon: GROUP_ICON, label: 'Tab group', title: 'dragging the tab onto another does the same', items: [
     { icon: 'plus', label: 'New group…', action: () => newGroup(s, [id]) },
     ...(groups.length ? [{ kind: 'sep' }, ...groups.map((x) => ({ icon: GROUP_ICON, label: x.name, action: () => { openTabs(s, [id]); join(s, x.id, id); } }))] : []),
   ] }];
@@ -206,15 +213,16 @@ export function groupTab(s, g, tabs, start) {
   const shown = tabs.find((t) => t.id === frontId(s)), on = !g.open && shown, icon = screenIcon(g);
   const st = g.open ? null : worstStatus(s._status, tabs.flatMap((t) => (t.s.tiles ?? []).map((x) => x.path)));
   const dirty = !g.open && tabs.some((t) => (t.kind === 'mobile' ? s._mobileDrafts?.[t.id]?.dirty : s._orgDrafts?.[t.id]?.dirty));
-  return html`<div class="tab group ${g.open ? 'open' : ''} ${on ? 'on' : ''} ${st ? `st-${st}` : ''}" draggable="true" role="button" tabindex="0" data-group=${g.id}
+  const pinned = !!g.pinned; // (its icon alone: its own, else the group's glyph; the line under it while it is unfolded)
+  return html`<div class="tab group ${g.open ? 'open' : ''} ${on ? 'on' : ''} ${pinned ? 'pin' : ''} ${st ? `st-${st}` : ''}" draggable="true" role="button" tabindex="0" data-group=${g.id}
       aria-expanded=${g.open ? 'true' : 'false'} aria-label=${`tab group ${g.name}`} title=${`${g.name}: ${tabs.map((t) => t.s.name).join(', ')}`}
       @click=${(e) => { if (e.detail < 2) toggleGroup(s, g.id); }} @dblclick=${() => renameGroup(s, g.id)}
       @keydown=${(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleGroup(s, g.id); } }}
       @auxclick=${(e) => { if (e.button === 1) { e.preventDefault(); closeGroup(s, g.id); } }}
-      @contextmenu=${(e) => { e.preventDefault(); e.stopPropagation(); showMenu(s, g.id, e); }} @dragstart=${(e) => start(e, { group: g.id })}>
-    <bx-icon class="mode" name=${GROUP_ICON}></bx-icon>${icon ? html`<span class="emo" data-bx-content>${iconText(icon)}</span>` : nothing}<span class="gn">${g.name}</span>
-    ${on ? html`<span class="gs">${shown.s.name}</span>` : nothing}
-    ${dirty ? html`<bx-icon class="dirty" name="pencil" label="unsaved draft" title="unsaved draft"></bx-icon>` : nothing}
-    ${st === 'warn' || st === 'error' ? statusIcon(st) : nothing}
+      @contextmenu=${(e) => { e.preventDefault(); e.stopPropagation(); showMenu(s, g.id, e); }} @dragstart=${(e) => start(e, { group: g.id, pin: pinned })}>
+    ${pinned && icon ? nothing : html`<bx-icon class="mode" name=${GROUP_ICON}></bx-icon>`}${icon ? html`<span class="emo" data-bx-content>${iconText(icon)}</span>` : nothing}${pinned ? nothing : html`<span class="gn">${g.name}</span>`}
+    ${on && !pinned ? html`<span class="gs">${shown.s.name}</span>` : nothing}
+    ${dirty && pinned ? html`<i class="dot" title="unsaved draft"></i>` : dirty ? html`<bx-icon class="dirty" name="pencil" label="unsaved draft" title="unsaved draft"></bx-icon>` : nothing}
+    ${(st === 'warn' || st === 'error') && !pinned ? statusIcon(st) : nothing}
   </div>`;
 }

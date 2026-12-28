@@ -37,11 +37,10 @@
 // review set there — every section, dark and light, 2560×1440 compact and
 // comfortable, 1440×900, 390×844, the filter, the small menu.
 const path = require('path');
-const { URL, OUT, fs, login, closeCtx, openShell, usePersonalScreen, settle, sleep, sh, shot, checker, log } = require('../lib');
+const { URL, OUT, fs, login, closeCtx, openShell, usePersonalScreen, settle, sleep, sh, shot, checker, log, meMenu } = require('../lib');
 const { fakeDelegation } = require('./agentchrome');
 
 const WIN = 'bx-shell bx-settings';
-const CHIP = 'bx-shell .top button.chip.settings';
 const ITEM = (id) => `${WIN} nav button.item[data-id="${id}"]`;
 // xbind's own sections here (no workspace agent in the seed); Notifications is xbind's joined by the shell's (D347)
 const OWN = ['coding-agents', 'sign-ins', 'notifications', 'workspace-coding-agents', 'admin-console'];
@@ -89,7 +88,7 @@ async function desktop(browser, check) {
     await openShell(page);
     await usePersonalScreen(page);
     // ---- 1. the chip opens the window ----
-    await page.locator(CHIP).click();
+    await meMenu(page);
     await page.locator(`${WIN} .win`).waitFor({ timeout: 15000 });
     await tw(page, (w) => w.whenReady());
     await settle(page);
@@ -97,7 +96,7 @@ async function desktop(browser, check) {
     check(box && Math.round(box.width) === 1120 && Math.round(box.height) === 780 && Math.abs(box.x - 720) <= 1 && Math.abs(box.y - 330) <= 1,
       `the window is 1120 × 780 in the middle of a 2560 × 1440 page (${JSON.stringify(box)})`);
     const aria = await page.locator(`${WIN} .win`).evaluate((w) => [w.getAttribute('role'), w.getAttribute('aria-modal'), w.getAttribute('aria-label')].join(' '));
-    check(aria === 'dialog true Settings' && await page.locator(CHIP).getAttribute('aria-expanded') === 'true', `a modal dialog named Settings, the chip expanded (${aria})`);
+    check(aria === 'dialog true Settings' && await page.locator('bx-menu[open]').count() === 0, `a modal dialog named Settings, the menu it came from gone (${aria})`);
     const f0 = await focused(page);
     check(f0.inWindow && f0.type === 'search', `the filter has the keyboard (${f0.path})`);
     const secs = await sections(page);
@@ -227,13 +226,13 @@ async function desktop(browser, check) {
     await page.keyboard.press('Escape');
     await settle(page);
     const fc = await focused(page);
-    check(await page.locator(`${WIN} .win`).count() === 0 && /chip\.settings/.test(fc.path) && await page.locator(CHIP).getAttribute('aria-expanded') === 'false',
-      `Esc closes it, the chip has the focus (${fc.path})`);
-    await page.locator(CHIP).click();
+    check(await page.locator(`${WIN} .win`).count() === 0 && /chip\.me/.test(fc.path),
+      `Esc closes it, the button it came from has the focus (${fc.path})`);
+    await meMenu(page);
     await page.locator(`${WIN} .win`).waitFor();
     await page.locator(`${WIN} .scrim`).click({ position: { x: 10, y: 10 } });
     await settle(page);
-    check(await page.locator(`${WIN} .win`).count() === 0 && /chip\.settings/.test((await focused(page)).path), 'a click on the scrim closes it, the chip has the focus');
+    check(await page.locator(`${WIN} .win`).count() === 0 && /chip\.me/.test((await focused(page)).path), 'a click on the scrim closes it, that button has the focus');
     await open(page, 'account');
     await page.locator(`${WIN} input[name=cur]`).fill('half typed');
     await page.locator(`${WIN} input[name=cur]`).press('Escape');
@@ -244,7 +243,7 @@ async function desktop(browser, check) {
     await page.keyboard.press('Escape');
     await settle(page);
     check(await page.locator(`${WIN} .win`).count() === 0, '…a second Esc closes it');
-    await page.locator(CHIP).click();
+    await meMenu(page);
     await page.locator(`${WIN} .win`).waitFor();
     check(await current(page) === 'account', 'it opens again on the last section');
     await page.locator(`${WIN} header .find input`).focus();
@@ -384,7 +383,7 @@ async function phone(browser, check) {
   const A = await login(browser, 'admin', 'admin', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   try {
     await openShell(A.page);
-    await A.page.locator(CHIP).tap();
+    await meMenu(A.page, undefined, 'tap');
     await A.page.locator(`${WIN} .win`).waitFor();
     await tw(A.page, (w) => w.whenReady());
     await settle(A.page);
@@ -410,7 +409,7 @@ async function fallback(browser, check) {
   try {
     await A.ctx.route('**/vendor/bx-settings.js', (r) => r.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' }));
     await openShell(A.page);
-    await A.page.locator(CHIP).click();
+    await meMenu(A.page);
     const menu = 'bx-shell .wsmenu[data-settings-menu]';
     const shown = await A.page.locator(menu).waitFor({ timeout: 10000 }).then(() => true, () => false);
     check(shown, 'the chip opens the small menu');
@@ -493,7 +492,7 @@ async function reviewShots(browser, dir) {
     try {
       await fakeDelegation(P.ctx);
       await openShell(P.page);
-      await P.page.locator(CHIP).tap();
+      await meMenu(P.page, undefined, 'tap');
       await P.page.locator(`${WIN} nav`).waitFor();
       await sleep(500);
       await P.page.screenshot({ path: path.join(dir, `w390-list-${scheme}-390x844.png`) });

@@ -19,7 +19,7 @@ export const NOTES = [
       works across the whole workspace: it looks at what you can see, plans,
       hands building to each tile's own coding agent, and reports back. It acts
       with your access and never more.</p>
-      <p>Open it with the <strong>workspace agent</strong> chip in the top bar
+      <p>Open it with the <strong>Workspace</strong> button in the top bar
       or <strong>Ctrl+J</strong> (<strong>⌘J</strong> on a Mac); on a phone it is
       the agent's button in the top bar. Say what you want and how you'll know
       it's done — it works out the steps.</p>
@@ -27,16 +27,16 @@ export const NOTES = [
       side effect waits for your approval on xbin's own sheet, never in the
       agent's page, and the dock's <em>Approvals</em> lists what waits.
       Until an admin connects a language model and turns workspace agents on,
-      an admin's chip reads <em>set up workspace agent</em> and nobody else has
+      an admin's button reads <em>Set up agent</em> and nobody else has
       one.</p>`,
     docs: 'workspace-agent.md',
     children: [
       {
         id: 'open', title: 'opening it',
-        teaser: 'the chip, Ctrl+J, or a tile\u2019s menu',
+        teaser: 'the button, Ctrl+J, or a tile\u2019s menu',
         body: html`
-          <p>The <strong>workspace agent</strong> chip sits in the top bar, left
-          of <em>settings</em>, with the number of things that wait for you.
+          <p>The <strong>Workspace</strong> button sits at the right of the top
+          bar, with the number of things that wait for you.
           It opens the dock beside the screen; <strong>Ctrl+J</strong> /
           <strong>⌘J</strong> does the same unless a field or a terminal has the
           keys.</p>

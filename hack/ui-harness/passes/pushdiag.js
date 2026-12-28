@@ -441,9 +441,9 @@ async function flow(browser, A, relay, S, check) {
 async function settingsFlow(sp, R, relay, phone, check) {
   await sp.setViewportSize({ width: 1440, height: 1000 });
   await settle(sp);
-  // the top bar's settings chip: whether it carries the mark (reported, not required)
-  const gear = await sp.locator('bx-shell .top button.chip.settings').evaluate((b) => ({ text: b.textContent.trim(), marked: b.matches('.bx-needs-you') || !!b.querySelector('.bx-needs-you') }));
-  log(`pushDiag: the top bar's settings chip with Notifications waiting: ${JSON.stringify(gear)}`);
+  // the top bar's menu button: whether it carries the mark (reported, not required)
+  const gear = await sp.locator('bx-shell .top button.chip.me').evaluate((b) => ({ text: b.textContent.trim(), marked: b.matches('.bx-needs-you') || !!b.querySelector('.bx-needs-you') }));
+  log(`pushDiag: the top bar's menu button with Notifications waiting: ${JSON.stringify(gear)}`);
   await shotEl(sp, 'bx-shell .top', `pushdiag-gear-${THEME}`);
   keep(`pushdiag-gear-${THEME}`);
   await prefsOpen(sp);
