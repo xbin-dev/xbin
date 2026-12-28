@@ -58,7 +58,7 @@ const liveNote = `state IN ('', 'read', 'pending')`
 
 // endNotes ends the notifications where (and args) lets through that still
 // stand: they read as done here from now on, and xbind is told once this
-// commits. by: who did it (” nobody in particular). It answers how many.
+// commits. by: who did it ("": nobody in particular). It answers how many.
 func (d *DB) endNotes(by, where string, args ...any) int {
 	return d.endNotesOf(by, false, where, args...)
 }
