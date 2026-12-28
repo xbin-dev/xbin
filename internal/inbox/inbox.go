@@ -30,6 +30,8 @@
 //	refusers        sender \0 tile \0 ref \0 user — who holds a row of a
 //	                ref, so a tile's backend can resolve it for everyone who
 //	                got it without visiting every person
+//	waiting         what waits for people by their tiles' lists: whom a tile
+//	                told of what (waiting.go)
 //	piclinks        a picture link's hash → whose picture it opens, until
 //	                when; piclinkends the same by that time (picture.go)
 //
@@ -255,6 +257,11 @@ type Note struct {
 	// what it made quiet for a budget of its own, or tells too often to push
 	// (WhyBudget). "": it is pushed as its level is.
 	QuietWhy string
+	// List is the tile's list it is on, under ListKey (waiting.go: Ref is the
+	// list's for it): that its person was told is kept with the row. nil: it
+	// is on none.
+	List    *List
+	ListKey string
 	// Picture is the picture its tile sent, as xbind encoded it (nil: none),
 	// and Person whom it shows ("": nobody).
 	Picture *Picture

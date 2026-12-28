@@ -836,16 +836,17 @@ the browser tab's title; `info`/`ok` show on the sidebar entry only.
   thing. **Notify only when the person can do something about it, say in the
   title what; quiet for what finished; otherwise it stays in front of them until
   it is done, so say when it is.** From your backend (Go SDK):
+  - **Whatever waits for people** (an approval, a question, a decision with a
+    deadline): `xbin.Waits("approvals", a.waiting)`, once in `main`, before
+    `xbin.Serve`. `a.waiting` is a `func(context.Context) ([]xbin.Waiting, error)`
+    that returns everything that waits right now, from your data: `{User, Key,
+    Title, Body, Link}` each ("Approve or reject: Trip to Oslo"). That is all: xbin
+    asks it after every request that isn't a GET and every minute, tells what is new
+    once, keeps it on its person's web and phone, and ends what isn't on the list any
+    more. `Key` is the thing's id, no date in it.
   - `xbin.NotifyFinished(ctx, user, title, body, link)`: something of theirs
     finished in the background ("Your export is ready"). No sound, ends when they
     open it.
-  - `xbin.NotifyNeeds(ctx, user, key, title, body, link, actions…)`: something is
-    stuck on them ("Approve deploy v2.3?"). It stands on their web and their
-    phone until `xbin.NotifyDone(ctx, key)` or they put it away. **Write the
-    `NotifyDone` with it**, under the same key (`deploy-23`: the thing's id, no
-    date in it), everywhere the thing is settled: your page's button, its
-    deletion, and where it settles by itself (merged, its deadline passed). Tell
-    them once: the same key again shows it again.
   - `xbin.NotifyKnow(ctx, user, title, body, link)`: something happened that they
     must know ("Your card was declined"). It stands until they put it away.
 
@@ -854,7 +855,8 @@ the browser tab's title; `info`/`ok` show on the sidebar entry only.
   icon is on each; `Picture` and `Person` (`NotifyUserWith`) add a sender's face,
   `Actions` up to 4 buttons that call your own API from the lock screen. Only
   people who can read your tile, rate-limited, and each person can turn yours
-  down. Other runtimes: `POST /api/xbin/notify` and `/api/xbin/notify/resolve`;
+  down. Other runtimes: `POST /api/xbin/notify/waiting` with `{list, waiting:
+  [{user, key, title, body, link}]}`, `/api/xbin/notify`, `/api/xbin/notify/resolve`;
   your page, for the person using it: `xbin.notifyFinished`, `notifyNeeds`,
   `notifyKnow`, `notifyDone`. `bx status` says how one you sent could be better.
   /docs/sdk.md §Notifying a person.

@@ -502,17 +502,7 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 		accepted()
 		return
 	}
-	t := rowTrail(res, gate, held, s.o.Now().Unix())
-	n.trail = s.trailStart(user, res.ID, n.kind, tile, t, false, false)
-	if held != "" || t.State != inbox.PushPending {
-		accepted() // nothing would reach a device: spend nothing of the person's budget
-		return
-	}
-	// what every tile together sends this person, a relay post per device;
-	// over it the notification is dropped quietly — a 429 would tell this
-	// tile how much the others send (the tile's own limit above is its
-	// backpressure)
-	s.spend(n, s.user, user, t.Devices)
+	s.pushRow(n, tile, res, gate, held)
 	accepted()
 }
 

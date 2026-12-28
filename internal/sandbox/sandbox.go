@@ -529,6 +529,16 @@ type Spec struct {
 	// (the preview browser, D234); 0 keeps today's mounts byte for byte.
 	TmpfsBytes int64 `json:"tmpfsBytes,omitempty"`
 
+	// NoCore: a process of the sandbox that crashes dumps no core
+	// (noCoreDumps, before the init starts anything). Set for every confined
+	// run (internal/confine): what xbind waits for. The kernel holds a
+	// crashing process until the host's core handler has done with it, and
+	// whoever waits for the process waits with it: on a busy machine
+	// systemd was seen to take 20 s to start systemd-coredump. And a tool's
+	// memory (a sign-in's token in git's) is no file for the host to keep.
+	// Not for terminals and backends: a core is their owner's to want.
+	NoCore bool `json:"noCore,omitempty"`
+
 	// FileCaps (only meaningful with Unprivileged) is the profile of xbind's
 	// own confined file tools on trees sandboxes wrote — du, rm -rf, cp -a of
 	// an upper (internal/confine's Cmd.FSCaps). Instead of dropping every

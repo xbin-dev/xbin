@@ -287,10 +287,7 @@ func doorPost(ctx context.Context, path string, body []byte, p auth.Principal, s
 // (job:<job>:<key>) — or the call's own. xbind's ids are 16 hex digits, so
 // a 40-character key fits the 64 a ref may have; a longer id cuts the key.
 func doorRef(ses agenttools.Session, key string) string {
-	scope := "agent:" + ses.ID
-	if ses.Job != "" {
-		scope = "job:" + ses.Job
-	}
+	scope := doorScope(ses.ID, ses.Job)
 	if key == "" {
 		key = "n-" + util.RandomToken(4)
 	}
@@ -298,6 +295,14 @@ func doorRef(ses agenttools.Session, key string) string {
 		key = key[:room]
 	}
 	return scope + ":" + key
+}
+
+// doorScope is where a key holds: a scheduled job's runs, or one session.
+func doorScope(session, job string) string {
+	if job != "" {
+		return "job:" + job
+	}
+	return "agent:" + session
 }
 
 // doorBudget is the door's budgets, in memory: a session's calls, and a

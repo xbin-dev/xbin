@@ -64,12 +64,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   itself. What finished is quiet: on the phone too now, without a sound, and
   gone once opened. xbind's own follow: an approval or an agent's question goes
   when it is answered anywhere, a failed job when a run goes through, a deleted
-  tile's when it is restored. **If your tile notifies**: use the word that says
-  what it asks, `xbin.NotifyFinished`, `NotifyNeeds` with a key, `NotifyKnow`,
-  and say `xbin.NotifyDone(ctx, key)` everywhere the thing is settled, by itself
-  too; what is never said done, its person must clear by hand. The key is the
-  thing's id, with no date in it, and one send is enough: the same key again shows
-  it again. `ResolveNotification(…,
+  tile's when it is restored. **If your tile notifies**: what waits for people is
+  `xbin.Waits` (below), what finished `xbin.NotifyFinished`, what they must know
+  `xbin.NotifyKnow`. What you go on sending with `NotifyUser` stands until you say
+  `xbin.NotifyDone(ctx, collapseID)` or its person clears it by hand.
+  `ResolveNotification(…,
   NotificationRead)` ends only a quiet one now
   ([sdk.md](sdk.md#notifying-a-person--their-inbox-and-their-phone)).
 - **On the web a notification stays in front until it is dealt with** (D438). Each
@@ -100,7 +99,24 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   update; its API-notifications.md has each kind and its end. **scm-github** ends what it told
   by what GitHub says (checks pass, changes approved, you wrote back), also after
   its restart, and names who wrote a comment; **egress-approver** v11 ends a
-  destination's for everyone it asked.
+  destination's for everyone it asked. What is over before it was told is not
+  told, or is taken back at once.
+- **`xbin.Waits`: say once what waits for people** (D438). For approvals, decisions,
+  questions: one function of yours returns everything that waits right now, and
+  `xbin.Waits("approvals", a.waiting)` before `xbin.Serve` is all there is to
+  call. Serve asks it after every request that isn't a GET and every minute; xbind
+  tells what is new, once, changes a title, body or link in place, and ends what
+  isn't on the list any more, for everyone. You keep no account of who was told, and
+  there is no end to forget. `xbin.NotifyWaiting` says a list at once, for a
+  change that comes from no request; `NotifyNeeds` and `NotifyDone` are for a
+  single thing that ends in one place. `POST /notify/waiting` for other runtimes
+  ([sdk.md](sdk.md#notifying-a-person--their-inbox-and-their-phone),
+  [notifications.md](protocol/notifications.md#what-waits-a-tiles-list)).
+  `NotifyDone` goes on when the page whose handler called it is closed.
+- **A scheduled job's run knows what earlier runs told you** (D438): its prompt
+  names what none of them has said is done, with its key, and what they told you
+  quietly in the last week, so that it ends the one and doesn't repeat the other
+  ([agent-jobs.md](agent-jobs.md)).
 - **Notifications show whose they are** (D438). A phone gets the tile's icon with
   each. A tile may send a picture of its own, a sender's face or a camera's
   frame, and say whom it shows: `Picture` or `PicturePath`, and `Person`
@@ -127,6 +143,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   hits and noted passages, instead of a canvas. Soft: an older app draws the
   words without marks
   ([native-patterns.md](native-patterns.md#words-marked-as-with-a-highlighter)).
+- **A git import no longer trips over a crash of git's own.** Where a version was
+  looked for in a branch's history after the whole repository had been fetched (a
+  tile that is a repository's root; a host that hands out no commit by its id),
+  git aborted: the history came again with every file in it, and on a machine
+  whose core dump handler was busy the check waited for that, up to "didn't
+  answer in time". The commits come alone now, at once. And a tool xbind runs in
+  its throwaway sandbox dumps no core: a crash ends there
+  ([isolation.md](isolation.md)).
 
 ## 2026-12-27
 

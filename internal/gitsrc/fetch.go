@@ -282,6 +282,9 @@ func (r *Remote) fetch(ctx context.Context, st Stage, url string, stdin []byte, 
 	if !slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "--depth=") }) {
 		return "", errors.New("gitsrc: a fetch that isn't shallow")
 	}
+	if err := promised(st.Dir); err != nil {
+		return "", fmt.Errorf("gitsrc: the stage's packs: %w", err)
+	}
 	out, _, err := r.talk(ctx, url, func(ctx context.Context, at string) ([]byte, error) {
 		argv := append([]string{"-c", "remote.origin.url=" + at, "-c", "fetch.negotiationAlgorithm=consecutive",
 			"fetch", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--no-auto-gc", "origin"}, args...)

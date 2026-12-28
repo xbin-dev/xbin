@@ -252,6 +252,7 @@ var partitionClasses = map[string]PartitionClass{
 	"GET /frame-token":                 PartitionScoped, // the token names the person; the partition follows
 	"POST /path-tickets":               PartitionScoped,
 	"POST /notify":                     PartitionScoped,
+	"POST /notify/waiting":             PartitionScoped, // a person's partition: its own lists, its person alone (D438)
 	"POST /notify/resolve":             PartitionScoped, // a person's partition resolves its person's rows only (D347)
 	"POST /term/sessions":              PartitionScoped,
 	"POST /term/sessions/{id}/restart": PartitionScoped,

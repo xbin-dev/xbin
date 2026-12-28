@@ -8729,6 +8729,17 @@ here: cut from the old end, never reword.
   - A picture never costs the notification: what can't be used is left out, and the sender is told in `hint`. xbind decodes PNG and JPEG and keeps its own
     128 px; no WebP (D416: there is no decoder of it in the daemon). The phone's extension has no session, so its link is a random token for a day.
   - `NotifyFinished`, `NotifyNeeds`, `NotifyKnow`, `NotifyDone`, in Go and in a page: the sender says what it asks of the person, the level follows.
+  - `NotifyWaiting`: a tile says everything that waits right now, and xbind works out what is new and what is over. Real models that built a tile with
+    NotifyNeeds paired every end in one build of seven, while their daily check knew the whole truth each time. It takes the function, not a list: one
+    built before its turn could bring back what was settled meanwhile. Who was told is kept beside the rows, not in them: a row put away is deleted in a
+    month, and the thing isn't new. Its buttons stay those a person was shown, so a press answers what they read. New entries have a bucket of their own
+    (100 at once): a morning's check finds many, and past it they wait for the next call, never quiet. A backend's alone: a page knows one person's part.
+    A person's partition has lists of its own, or the global instance's, which sees no partition's data, would end them.
+  - And declared once: `Waits(list, function)` before `Serve`, which asks the function after every request that isn't a GET and every minute, and sends
+    what differs. With `NotifyWaiting` alone the models built the right list and then forgot the call: of 12 tiles for contracts with a deadline, 6 told
+    and ended everything right, 2 had the list right and said it in the daily check alone, 3 went back to `NotifyNeeds` by hand, all wrong. So the call is
+    the SDK's, `NotifyNeeds` left AGENTS.md, and `NotifyWaiting` stays for what no request changes. The function's own error ends nobody's.
+  - A scheduled job's run is told what earlier ones told and never said done, not whether its person put it away: a sender doesn't learn that.
   - On the web what stands is whole for eight seconds, then a line: six whole ones would cover the work they are about. Three at most, "N more" opens the
     list. Its pop-up is held back only while the exact thing it links to can be seen (not its tile, not a window under another): a tile left open all day
     would have hidden everything it sends. They hang one title bar below the top bar, beside the dock and beside a pinned tile's window, never over either:

@@ -1183,7 +1183,9 @@ func TestHomeForgetDuringAStart(t *testing.T) {
 		t.Fatalf("a start on a copy being forgotten: %v", err)
 	}
 	s := fakeSession(t, m, "alice", "apps/bob")
+	m.mu.Lock()
 	s.home = sessionHome{plan: o.home, dir: b.dir}
+	m.mu.Unlock()
 	go func() { // (its sandbox goes when it ends: its count is released)
 		for alive(m, s.ID) {
 			time.Sleep(time.Millisecond)
@@ -1192,7 +1194,8 @@ func TestHomeForgetDuringAStart(t *testing.T) {
 	}()
 	m.registered(s)
 	waitGone(t, m, s.ID)
-	if got := string(s.hub.Tail(4096)); !strings.Contains(got, "being forgotten while this session started") {
+	// the forget looks for such sessions too: whichever ends it first says why (what registering says: TestHomeRegisteredDuringAForget)
+	if got := string(s.hub.Tail(4096)); !strings.Contains(got, "forgotten") {
 		t.Fatalf("the session that started during a forget was not told: %q", got)
 	}
 	if err := <-forgot; err != nil {
@@ -1200,6 +1203,27 @@ func TestHomeForgetDuringAStart(t *testing.T) {
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Fatalf("the forgotten layer is still there: %v", err)
+	}
+}
+
+// A session that registers while its home is being forgotten ends as it does,
+// and is told why, whether or not the forget has seen it.
+func TestHomeRegisteredDuringAForget(t *testing.T) {
+	m, _, _ := homeRig(t)
+	s := fakeSession(t, m, "alice", "apps/bob")
+	const dir = "a home being forgotten" // (no forget runs: nobody else ends it)
+	m.copies.mu.Lock()
+	m.copies.removing = map[string]bool{dir: true}
+	m.copies.mu.Unlock()
+	m.mu.Lock()
+	s.home = sessionHome{dir: dir}
+	m.mu.Unlock()
+	if !m.registered(s) {
+		t.Fatal("it was not ended")
+	}
+	waitGone(t, m, s.ID)
+	if got := string(s.hub.Tail(4096)); !strings.Contains(got, "being forgotten while this session started") {
+		t.Fatalf("it was not told: %q", got)
 	}
 }
 

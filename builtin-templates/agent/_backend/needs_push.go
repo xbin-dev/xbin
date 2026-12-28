@@ -125,6 +125,10 @@ type needsPush struct {
 	group, groupTitle                           string
 	ref, place                                  string
 	quieted                                     bool // over the person's budget here (admit)
+	// its row, when that was written with what raised it (notify_log, pending):
+	// it goes only if nothing ended it since. 0: deliver writes one, and what
+	// is told is looked at again after it went (stillNeeds)
+	id int64
 }
 
 func (n needsPush) key() string {
@@ -185,11 +189,16 @@ func (p *needsPusher) deliver(ag *Agent, n needsPush) bool {
 	un := n.note(inbox)
 	if n.quieted && inbox == inboxNone { // no levels there: it would interrupt after all
 		log.Printf("notify: %s is over %d per %s; dropped %s (%s)", n.user, p.userBurst, p.userEvery, n.ref, n.state)
+		ag.db.dropNote(n.id)
 		return false
 	}
 	// kept before it goes: what ends it while it is on its way finds it, and is told after it (inLine)
-	id := ag.db.logNotify(notifyRow{Ref: n.ref, User: n.user, Root: n.root, Run: n.run, Place: n.place, Kind: n.state,
-		Level: un.Level, Needs: un.Needs, Title: n.title, FP: n.fingerprint, State: "pending"})
+	id := n.id
+	if id == 0 {
+		id = ag.db.logNotify(n.row(un, noteSending))
+	} else if !ag.db.claimNote(id, n.row(un, noteSending)) {
+		return false // over before it went: it would have stood for good
+	}
 	res, err := p.sendWithResult(ctx, un)
 	kept := orStr(res.Level, un.Level)
 	if err != nil || res.Suppressed { // (suppressed: nobody was told)
@@ -202,17 +211,31 @@ func (p *needsPusher) deliver(ag *Agent, n needsPush) bool {
 	return err == nil
 }
 
+// row is n as notify_log keeps it.
+func (n needsPush) row(un xbin.UserNotification, state string) notifyRow {
+	return notifyRow{Ref: n.ref, User: n.user, Root: n.root, Run: n.run, Place: n.place, Kind: n.state,
+		Level: un.Level, Needs: un.Needs, Title: n.title, FP: n.fingerprint, State: state}
+}
+
 // check reads the run as it is now and pushes what it needs, to whom.
 func (p *needsPusher) check(ag *Agent, runID int64) {
 	for _, n := range ag.needsPushes(runID) {
+		if n.state == needFailed {
+			// its run alone doesn't say whether it still stands (another run of the schedule may have gone well
+			// since, or the schedule is gone): its row does, written as it failed (noteFailure)
+			if n.id = ag.db.pendingFailure(runID, n.user); n.id == 0 {
+				continue
+			}
+		}
 		if !p.admit(&n) {
+			ag.db.dropNote(n.id)
 			continue
 		}
 		if !p.deliver(ag, n) {
 			p.sendAgain(ag, runID, n)
 			continue
 		}
-		if !ag.stillNeeds(runID, n) {
+		if n.id == 0 && !ag.stillNeeds(runID, n) {
 			// answered while it went out (the status hook saw no row yet): take it back now
 			ag.db.endNotes("", `run=? AND kind=? AND user=?`, runID, n.state, n.user)
 			continue
@@ -375,9 +398,7 @@ func (ag *Agent) needsPushes(runID int64) []needsPush {
 	buttons := acts.actions()
 	ref, place := needsRef(run.ID), ""
 	if state == needFailed {
-		if place = autoPlace(run); place != "" { // hourly failures are one, not one an hour
-			ref = "failed:" + place
-		}
+		ref, place = failureRef(run)
 	}
 	out := make([]needsPush, 0, len(users))
 	for _, u := range users {

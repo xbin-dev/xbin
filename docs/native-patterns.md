@@ -984,7 +984,8 @@ once.
   is an action with `Open`: "#m=42&forward".
 - Say it is done yourself (`xbin.NotifyDone`, with the `CollapseID`) when the
   same thing is done in your view: until then it stands on their phone and on
-  the web. `xbin.NotifyNeeds` takes the same buttons, for what waits on them.
+  the web. The things of an `xbin.Waits` list take the same buttons, and end by
+  themselves once they are off it.
 - A `Picture` and the `Person` it shows make a mail or a chat message look like
   one: the sender's face, with your tile's icon on its corner.
 

@@ -75,7 +75,7 @@ func TestPinCommitMustBePublished(t *testing.T) {
 			refused := func(what string, err error) {
 				t.Helper()
 				if !errors.Is(err, ErrNoRef) {
-					t.Errorf("%s: %v, want ErrNoRef", what, err)
+					t.Errorf("%s: %s, want ErrNoRef", what, said(err))
 					return
 				}
 				for _, want := range []string{tc.commit[:7], "Pin a tag", "main"} {

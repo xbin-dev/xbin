@@ -664,6 +664,7 @@ var sealedRules = map[string]SealedRule{
 	"POST /tile-names/release":                             {Class: SealedHandled, What: "400: a sealed component's path is no tile path"},
 	"POST /login":                                          {Class: SealedNoTile},
 	"POST /notify":                                         {Class: SealedNoTile},
+	"POST /notify/waiting":                                 {Class: SealedNoTile},
 	"POST /notify/resolve":                                 {Class: SealedNoTile},
 	"POST /tile-changed":                                   {Class: SealedNoTile}, // the caller's own tile; a sealed one's backend alone (obs/changed.go)
 	"POST /partitions/credential-confirm":                  {Class: SealedNoTile},

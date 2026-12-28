@@ -104,6 +104,7 @@ func StartTTY(c Cmd, cols, rows int) (*Proc, error) {
 			Unprivileged: true,
 			FileCaps:     c.FSCaps,
 			TmpfsBytes:   c.TmpfsBytes,
+			NoCore:       true, // (as Run's)
 		}
 		switch c.Net {
 		case NetHost:

@@ -69,7 +69,10 @@ alone. What ended and comes about again is told again.
 
 Every notification is a row of `notify_log` (its ref, person, conversation,
 what it is about, the level xbind kept it at), written before it is sent, so
-that what ends it on its way finds it. An end xbind didn't take is said again,
+that what ends it on its way finds it; a failure's and a project's with what
+raised it, and it is sent only if nothing ended it since. What a conversation
+waits for is looked at again once it was sent. So nothing is told after its end,
+where it would stand for good. An end xbind didn't take is said again,
 also when the backend next starts, and nothing said about one overtakes what was
 said before it (`notify_wire.go`). At its start the backend also ends what is no
 longer so and tells of what began to wait in the last seconds before the stop.
@@ -212,7 +215,7 @@ stands, "Not done yet" and **Mark as done**, then "Done" and by whom
 outside the turn's folded work: a person comes there from the notification.
 
 **Agents that build tiles** are told the same rule, and the SDK's words for it
-(`NotifyFinished`, `NotifyNeeds` with `NotifyDone`, `NotifyKnow`): a tile's coding
+(`Waits`, `NotifyFinished`, `NotifyKnow`): a tile's coding
 agent in its prompt (`tile_prompt.go`), the workspace agent for the briefs it
 writes (`ws_prompt.go`), any other coding agent by the workspace's `AGENTS.md`.
 

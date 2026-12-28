@@ -383,6 +383,7 @@ POST /notifications/{id}/act	never
 POST /notifications/{id}/read	never
 POST /notify	never
 POST /notify/resolve	never
+POST /notify/waiting	never
 POST /orgs	never
 POST /owner	never
 POST /partitions/binds	never

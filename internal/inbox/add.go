@@ -46,10 +46,6 @@ func (s *Store) Add(n Note) (Result, error) {
 			grp.Key = grp.Key[:maxGroupKey]
 		}
 	}
-	link := n.Link
-	if len(link) > maxLink {
-		link = ""
-	}
 	kind := n.Kind
 	if len(kind) > maxKind {
 		kind = kind[:maxKind]
@@ -62,7 +58,7 @@ func (s *Store) Add(n Note) (Result, error) {
 	if !n.Expires.IsZero() {
 		exp = n.Expires.Unix()
 	}
-	title, body := oneLine(n.Title, maxTitle), clean(n.Body, maxBody)
+	title, body, link := texts(n.Title, n.Body, n.Link)
 
 	var res Result
 	counts, err := s.update(n.User, created, func(p *person) error {
@@ -181,6 +177,11 @@ func (s *Store) Add(n Note) (Result, error) {
 		if err := p.putCalls(r, buttons, n.TileIs); err != nil {
 			return err
 		}
+		if n.List != nil {
+			if err := p.putMark(*n.List, Listed{User: n.User, Key: n.ListKey, Title: n.Title, Body: n.Body, Link: n.Link}); err != nil {
+				return err
+			}
+		}
 		res = Result{Stored: true, ID: r.ID, Level: r.Level, Group: grp, Told: a.told, ToldLimited: a.own || flood, Push: held == "",
 			Trail: r.Push.clone(), Count: r.Count, Actions: r.Actions, PictureLink: opens}
 		return nil
@@ -190,6 +191,14 @@ func (s *Store) Add(n Note) (Result, error) {
 	}
 	res.Counts = counts.On(App)
 	return res, nil
+}
+
+// texts are a notification's words and link as a row holds them.
+func texts(title, body, link string) (string, string, string) {
+	if len(link) > maxLink {
+		link = ""
+	}
+	return oneLine(title, maxTitle), clean(body, maxBody), link
 }
 
 // Words xbind's senders use for a source (Note.SourceTitle).

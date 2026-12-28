@@ -80,6 +80,7 @@ func TestIsolated(t *testing.T) {
 		{"notes", TestFetchNotes},
 		{"read and list", TestReadFileAndList},
 		{"publishes", TestPublishes},
+		{"history after a whole fetch", TestHistoryAfterAWholeFetch}, // the image's git
 		{"serialises", TestStageSerialises},
 		{"after a crash", TestStageAfterCrash},
 		{"remove", TestRemoveStage},

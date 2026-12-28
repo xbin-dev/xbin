@@ -493,10 +493,24 @@ func TestHostedAudienceMail(t *testing.T) {
 		row, _ := ag.db.hostedRow(id)
 		return row.State == hostActive && l.stands("alice") == ""
 	})
-	if _, err := tr.q.Exec(`INSERT INTO run_members (run_id, user, role, added_by, via, created) VALUES (?, 'erin', 'viewer', 'bob', 'invite', ?)`, id, now()); err != nil {
+	join := func(user string) {
+		if _, err := tr.q.Exec(`INSERT INTO run_members (run_id, user, role, added_by, via, created) VALUES (?, ?, 'viewer', 'bob', 'invite', ?)`, id, user, now()); err != nil {
+			t.Fatal(err)
+		}
+		ring("global")
+	}
+	// moot before it went out: told after its end, it would stand for good
+	queued, let := hold(ag.needs, hostedRef(id))
+	join("frank")
+	waitFor(t, "frank's on its way", queued)
+	if _, err := tr.q.Exec(`DELETE FROM run_members WHERE run_id=? AND user='frank'`, id); err != nil {
 		t.Fatal(err)
 	}
 	ring("global")
+	waitFor(t, "active again", func() bool { row, _ := ag.db.hostedRow(id); return row.State == hostActive })
+	let()
+	waitFor(t, "frank left, and nothing asked", func() bool { return l.stands("alice") == "" })
+	join("erin")
 	waitFor(t, "asked about erin", func() bool { return l.stands("alice") == asked })
 	dropHosting(id, "declined")
 	ag.needs.notifyWait()

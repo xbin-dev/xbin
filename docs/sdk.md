@@ -985,36 +985,98 @@ about it, say in the title what; quiet for what finished; otherwise it stays
 in front of them until it is done, so say when it is.** "Deploy v2.3 needs
 your approval" is a notification; "Sync ran" is not one.
 
-So there are three words, and one that ends them:
+**What waits for people: `Waits`.** An approval, a question, a decision with a
+deadline: write one function that says *everything that waits right now*, and
+name it once, before `Serve`. xbind tells each person what is new to them, once,
+keeps it in front of them, and takes it off every screen when it isn't on the list
+any more. There is nothing else to call: no account of who was told what, no end
+to forget.
+
+```go
+func main() {
+	a := load()
+	xbin.Waits("approvals", a.waiting)
+	xbin.Serve(a.routes())
+}
+
+// waiting is every request that waits for its approver now.
+func (a *app) waiting(ctx context.Context) ([]xbin.Waiting, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []xbin.Waiting
+	for _, q := range a.requests {
+		if q.State != "open" {
+			continue // approved, rejected, withdrawn, lapsed: not on the list is done
+		}
+		out = append(out, xbin.Waiting{User: q.Approver, Key: q.ID,
+			Title: "Approve or reject: " + q.Title, Body: "It lapses on " + q.Due.Format("2 January") + ".",
+			Link: "#requests/" + q.ID})
+	}
+	return out, nil
+}
+```
+
+Your handlers only change the data. `Serve` asks the function when the tile
+starts, after every request that isn't a GET (a person's change, a webhook, a
+cron job, a button of the notification), and every minute, for what time alone
+changes; what it returns is sent where it differs from the last.
+
+- **One function, the whole list, from your own data.** It leaves out nothing:
+  what isn't on the list is done, for everyone. If it can't read your data it
+  returns the error: that is "not known", nobody's notification ends, and it is
+  asked again. It is asked often, so it reads nothing far away. One name
+  (`"approvals"`) for each kind of thing that waits, each with one function.
+- **On the list means told once.** A changed title, body or link is changed where
+  it stands, silently, and what the person put away stays put away. A thing that
+  left the list and is back is new again.
+- **`Key` is the thing's id**, with no date or count in it: another key is
+  another thing, and is told. One that waits for two people is on the list twice,
+  once for each `User`.
+- `Level` is important unless you say `NotificationNormal`; `Actions`, `Group`,
+  `Picture` and `Person` are as below. Those stay as they were when the thing was
+  told: where a button's meaning changes (another version to approve), that is
+  another key.
+- **What goes wrong is in your log** (`bx logs`), and costs the other things
+  nothing: no such reader of this tile, no title. A list that xbind couldn't take
+  whole, since it was too much at once or xbind was restarting, is said again by
+  itself. An older xbind tells nobody, and the log says that once.
+- **Sooner than a minute, for what no request changed** (a goroutine, a socket's
+  message), and in a backend that doesn't use `Serve`:
+  `err := xbin.NotifyWaiting(ctx, "approvals", a.waiting)`, with no lock held that
+  the function takes (it answers an error after 5 seconds then, and the list is
+  sent once the lock is free). It goes on when the page that `ctx` is of closes; a
+  `*xbin.WaitingError` names what wasn't told.
+
+**A single thing whose end is in one place: `NotifyNeeds`, and `NotifyDone`
+there.** It is on you to end it: from everywhere it is settled, with the same
+key. Where that is more than one place, or a check finds what waits, use
+`Waits`.
 
 ```go
 u := xbin.Caller(r).User // the person who started it
 
-// something of theirs finished in the background: pick it up when you like.
-// Quiet: in their list, on their phone without a sound; opening it ends it.
-err := xbin.NotifyFinished(ctx, u, "Your export is ready", "orders-2026.csv, 4 MB", "#exports/9")
-
 // something is stuck on them. It stays in front of them, on the web and on
 // their phones, until you say it is done or they put it away. key names it.
-err = xbin.NotifyNeeds(ctx, u, "approval-17", "Approve deploy v2.3 to prod?", "3 services, 1 migration", "#approvals/17")
+err := xbin.NotifyNeeds(ctx, u, "import-17", "Choose what to do with 3 duplicates", "The import waits for it.", "#imports/17")
+
+// it is done: off every screen of everyone who was told
+err = xbin.NotifyDone(ctx, "import-17")
+```
+
+Nothing else takes it from in front of the person: not their opening it, not
+their looking at your tile, not time. The key is the thing's id, and one send is
+enough: the same key again shows it again.
+
+**Nothing waits: two words more.**
+
+```go
+// something of theirs finished in the background: pick it up when you like.
+// Quiet: in their list, on their phone without a sound; opening it ends it.
+err = xbin.NotifyFinished(ctx, u, "Your export is ready", "orders-2026.csv, 4 MB", "#exports/9")
 
 // something happened that they must know. It stays until they put it away.
 err = xbin.NotifyKnow(ctx, u, "Your card was declined", "Orders are paused until it is replaced.", "#billing")
-
-// it is done — answered here, by someone else, or by itself: off every
-// screen of everyone who was told
-err = xbin.NotifyDone(ctx, "approval-17")
 ```
-
-**Every `NotifyNeeds` is paired with a `NotifyDone`** of the same key, called
-from everywhere the thing is settled: the handler of your page's button, its
-deletion, the webhook that says it was merged, the timer that settles it by
-itself once its deadline passed. So the key is the thing's id (`approval-17`),
-with no date or count in it. Nothing else takes it from in front of the
-person — not their opening it, not their looking at your tile, not time — so one
-that is never said done is a notification they must clear by hand. And tell them
-once: the same key again shows it again, so a check that runs every morning
-sends what it hasn't sent yet, or what changed.
 
 `NotifyNeeds` takes buttons after the link: `xbin.NotifyNeeds(ctx, u, key,
 title, body, link, xbin.NotificationAction{…})`. They are shorthands over
@@ -1023,6 +1085,7 @@ xbind made of it:
 
 | | level | needs | collapse id |
 |---|---|---|---|
+| `Waits` | `important` | yes | (its own: the list and the key) |
 | `NotifyFinished` | `quiet` | | |
 | `NotifyNeeds` | `important` | yes | the key |
 | `NotifyKnow` | `normal` | | |
@@ -1043,7 +1106,8 @@ kept by xbind, with 30 days of history — and a push to their xbin app
 devices. It is the platform's `POST /api/xbin/notify`
 (docs/protocol/notifications.md; the push: docs/protocol/devices.md §Push
 notifications), so node/python backends call that route with the same body,
-and `POST /api/xbin/notify/resolve` for the end. Notify from the **backend**;
+`POST /api/xbin/notify/waiting` for a list of what waits, and `POST
+/api/xbin/notify/resolve` for the end of one. Notify from the **backend**;
 a tile's frontend notifies only the person using it, with the same words:
 `xbin.notifyFinished`, `notifyNeeds`, `notifyKnow`, `notifyDone`
 ([elements.md](/docs/elements.md) §Status & notifications).
@@ -1133,7 +1197,7 @@ wire: [protocol/notifications.md](/docs/protocol/notifications.md) §Buttons.
 - Plain text only, short: titles over 120 characters and bodies over 1000
   are cut. The content is sealed end to end to the device; the push relay
   never sees it.
-- **On an older xbind** everything still sends: one before `inbox/2` ignores
+- **On an older xbind** everything but `Waits` and `NotifyWaiting` still sends: one before `inbox/2` ignores
   the picture, `person` and answers no hint, shows a quiet one in the inbox
   alone, and has every notification end when it is opened; `NotifyDone`
   works there as `ResolveNotification` does. One before `inbox/1` ignores the
