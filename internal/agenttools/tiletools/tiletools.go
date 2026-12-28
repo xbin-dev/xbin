@@ -61,7 +61,8 @@ type Deps struct {
 	// assigned a branch). nil: a code-only session isn't offered tile_build.
 	BareBuild func(ctx context.Context, person, tile string) (runner.BuildResult, error)
 	// BuildSeveral is tile_build of a session on several tiles that names
-	// none: every one with changes, as one build, each judged as its own
+	// none: every one with changes, or that failed last time, as one build,
+	// each judged as its own
 	// build would be (POST /tile-build with that tile's token; BareBuild for
 	// a code-only session). One answer for each of the session's tiles, in
 	// their order.

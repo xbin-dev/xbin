@@ -29,7 +29,7 @@ import (
 const (
 	tileOrFirst = "Which of this session's tiles this is about, by its path (apps/orders). Default: the one the session starts in."
 	tileOrLines = "One of this session's tiles, by its path (apps/orders), in full. Default: a line for each of them."
-	tileOrAll   = "One of this session's tiles, by its path (apps/orders), to build alone. Default: every one with changes, together."
+	tileOrAll   = "One of this session's tiles, by its path (apps/orders), to build alone. Default: every one that has changes or failed last time, together."
 )
 
 const (
@@ -39,7 +39,7 @@ const (
 		"effect. For a backend's output use tile_logs."
 	severalStatusRules = "Where saves go: on a tile without deployments, saves reach what people use. tile_status has a line for each of the session's " +
 		"tiles, and with tile the whole of one; check it before deciding a fix didn't work. A backend's output is tile_logs with tile."
-	severalBuildDescription = "Build and reload now every tile of this session that has changes, together, and answer how each went: ok with the new " +
+	severalBuildDescription = "Build and reload now every tile of this session that has changes or failed last time, together, and answer how each went: ok with the new " +
 		"generation, or the phase that failed (build or start) with the compiler's output or the start error and the first log lines. They take over " +
 		"at once when all are up, so none of the new versions meets an old one; one that fails keeps its version from before. Use it when you need to " +
 		"run or test what you wrote before your turn ends. A build still running when it answers says so: call it again to join it."

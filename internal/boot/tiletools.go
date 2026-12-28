@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/xbin-dev/xbin/internal/agenttools"
 	"github.com/xbin-dev/xbin/internal/agenttools/tiletools"
@@ -65,8 +66,9 @@ func (st *State) bareTileBuild(ctx context.Context, person, tile string) (runner
 }
 
 // buildSessionTiles is tile_build of a session on several tiles that names
-// none: every one with changes as one build (turnhold.Tracker.BuildAll),
-// each judged as its own build now is. What can't be built says why, also
+// none: every one with changes, and every one whose last build or start
+// failed, as one build (turnhold.Tracker.BuildAll), each judged as its own
+// build now is. What can't be built says why, also
 // where nothing is known to have changed: a paused tile's saves reach
 // nothing, so nobody counts them.
 func (st *State) buildSessionTiles(ctx context.Context, s agenttools.Session) ([]tiletools.TileBuilt, error) {
@@ -88,6 +90,11 @@ func (st *State) buildSessionTiles(ctx context.Context, s agenttools.Session) ([
 		may = append(may, tile)
 	}
 	waits := st.turnHold.Waits(may)
+	for _, tile := range may { // one that failed is tried again: what it needed may be there by now
+		if !slices.Contains(waits, tile) && st.Run.DeploymentStatus(tile, liveReloadOf(gate, tile)).Error != "" {
+			waits = append(waits, tile)
+		}
+	}
 	res, err := st.turnHold.BuildAll(ctx, waits)
 	if err != nil {
 		return nil, err
@@ -113,6 +120,12 @@ func (st *State) buildSessionTiles(ctx context.Context, s agenttools.Session) ([
 		}
 	}
 	return out, nil
+}
+
+// liveReloadOf is the deployment tile's saves reach.
+func liveReloadOf(gate liveGate, tile string) string {
+	dep, _ := gate.LiveReload(tile)
+	return dep
 }
 
 // mayBuildFor judges a build now of tile for session s: with that tile's own
