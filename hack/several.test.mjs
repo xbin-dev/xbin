@@ -7,6 +7,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../web/several.js';
 import { changesOf, TileStates } from '../web/several-live.js';
+import { placeOf } from '../web/several-place.js';
+import { needs } from '../web/agent-chrome-words.js';
 import { groupFiles } from '../web/chat/tools.js';
 import { FileDiffs, inlinePart, diffURL } from '../web/agent-diffs.js';
 import { tabsFrom, claimTab } from '../web/term-sessions.js';
@@ -189,6 +191,26 @@ test('the lines each tile changed: the last turn that changed something; while o
   assert.equal(changesOf([last, { kind: 'user' }, tool({}), { kind: 'turn' }], SIX).block, last);
   assert.equal(changesOf([tool({ changed: { files: [F('apps/stock', 'x', 5)] } }), { kind: 'turn' }, tool({ changed: { files: [F('apps/shop', 'x', 1)] } })], SIX).by.size, 1);
   assert.equal(changesOf([], SIX).by.size, 0);
+});
+
+test('which tile a card is about: what it changed, else what it names; a request says how many a command may reach', () => {
+  const row = { tiles: SIX }, call = (rec) => ({ kind: 'tool', rec: { locations: [], diffs: [], rawInput: null, ...rec } }), perm = (tool) => ({ kind: 'perm', tool });
+  assert.deepEqual(placeOf(row, call({ kind: 'read', rawInput: { file_path: '/ws/lib/items/API.md' } })), { name: 'items', title: 'lib/items' });
+  assert.deepEqual(placeOf(row, call({ kind: 'edit', diffs: [{ path: '../shop/a.go' }] })), { name: 'shop', title: 'apps/shop' });
+  assert.deepEqual(placeOf(row, call({ kind: 'execute', rawInput: { command: 'cat ../shop/a' }, changed: { files: [F('apps/stock', 'a'), F('apps/orders', 'b')] } })), { name: '2 tiles', title: 'apps/stock\napps/orders' });
+  assert.equal(placeOf(row, call({ kind: 'execute', rawInput: { command: 'make' } })), null);
+  assert.equal(placeOf(row, call({ kind: 'read', rawInput: { file_path: '/tmp/x' } })), null);
+  assert.deepEqual(placeOf(row, perm({ kind: 'execute', command: 'make', rawInput: { command: 'make' } })), { name: '6 tiles', title: SIX.join('\n') });
+  assert.equal(placeOf(row, perm({ kind: 'execute', command: 'cd ../shop && make', rawInput: {} })).name, 'shop');
+  assert.equal(placeOf(row, perm({ kind: 'edit', rawInput: { file_path: 'main.go' } })).name, 'orders');
+  assert.equal(placeOf(row, { kind: 'user' }), null);
+  for (const one of [{}, { tiles: null }, { tiles: ['apps/x'] }, null]) assert.equal(placeOf(one, perm({ kind: 'execute', command: 'make' })), null, 'a session on one tile says nothing');
+  assert.equal(placeOf({ tiles: ['a/x', 'crm/shop', 'team/shop'] }, call({ kind: 'read', rawInput: { file_path: '/ws/team/shop/a' } })).name, 'team/shop', 'two of one name: the end of the path that tells them apart');
+});
+
+test('what waits for the person says it by its tiles', () => {
+  const rows = needs({ requests: [], changesets: [], sessions: [{ id: 's', cwd: 'apps/orders', tiles: SIX, providerName: 'Claude Code', pending: 1, created: '2026-12-29T10:00:00Z' }] });
+  assert.equal(rows[0].title, 'Orders and 5 more: Claude Code asks permission');
 });
 
 test('a change set by tile; one of a session on one tile is one group that names none', () => {

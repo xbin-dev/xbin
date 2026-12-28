@@ -96,7 +96,7 @@ const STATES = { answer: ['needs you', 'bx-needs-you'], signin: ['sign in', 'bx-
 
 /** guestRows(f) → [{row, name, agent, tiles, state, mark, title}]: them, as the start screen and the + menu say them. */
 export function guestRows(f) {
-  return (f._guests || []).map((r) => {
+  return (f._guests || []).filter((r) => !r.parent).map((r) => { // (a sub-agent of one is in its parent's window)
     const agent = r.kind === 'agent' ? providerName(f, r.provider) : 'Bash';
     const [state, mark] = STATES[r.kind === 'agent' ? noteState(f, r.id) : ''] || [r.kind === 'agent' ? 'idle' : 'running', ''];
     return { row: r, name: r.name || setName(r.tiles), agent, tiles: tilesWord(r.tiles.length), state, mark, title: `${r.name || setName(r.tiles)}\n${agent}, in ${baseOf(firstOf(r))}’s window\n${listWords(r.tiles)}` };

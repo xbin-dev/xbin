@@ -20,6 +20,7 @@
 import { clipText, clipNote, briefParts } from './agent-brief-words.js';
 import { KNOWS_END, endRows, endTitle, endLabel } from './agent-end-words.js';
 import { waitWhat } from './agent-result-words.js';
+import { isSeveral, setName } from './several.js';
 import { grantWords, underWords, asking } from './agent-log-words.js'; // (the log's small words, split for the size budget)
 
 /** The design's recommendations, where the owner has not decided otherwise. */
@@ -660,7 +661,7 @@ export function needs({ requests = [], changesets = [], sessions = [] } = {}, no
   }
   for (const s of sessions) {
     if (!(s.pending > 0 || s.questions > 0 || s.status === 'waiting_permission')) continue;
-    const t = lastOf(s.cwd || s.tile) || 'A tile';
+    const t = isSeveral(s) ? setName(s.tiles).replace(/^./, (c) => c.toUpperCase()) : lastOf(s.cwd || s.tile) || 'A tile';
     rows.push({ kind: 'session', id: s.id, tile: s.cwd || s.tile || '', title: `${t}: ${s.providerName || s.provider || 'the tile agent'} ${s.questions > 0 ? 'asks a question' : 'asks permission'}`,
       parts: s.origin === 'agent' ? ['started by your agent'] : [], action: 'Open', at: toMs(s.waitingSince || s.updated || s.created),
       // a permission request is answered right here (bx-agent-permits.js); a question still opens the tile's window

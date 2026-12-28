@@ -35,7 +35,7 @@ import { launchBanner, launchTarget } from '/vendor/frame-deploy.js';
 import { recentMenu, openSessionTrace, TRACE_WORDS } from '/vendor/agent-trace.js'; // a recent session's Diagnose context (D355)
 import { startCells, gridStep, kindKey } from '/vendor/start-cells.js';
 import { isSeveral, tilesWord, listWords } from '/vendor/several.js';
-import { startTiles, setMore, headWords, addButton, tileChips, guestList } from '/vendor/frame-several.js';
+import { startTiles, setMore, headWords, addButton, tileChips, guestRows, guestList } from '/vendor/frame-several.js';
 import { notOffered, loadProviders, lastKind, wantVM, rememberVM, recentRows, rowTitle, providerName, ago, openHistory, resumeHistory, begin, dropStart } from '/vendor/frame-launcher.js';
 
 // ---- the screen ----
@@ -49,7 +49,7 @@ function startBody(f, pane, focus) {
   const vm = wantVM(f), target = launchTarget(f); // what a new session calls (10-ux §2.7); '' in the zero state
   const opts = { vm, target, last: kindKey(lastKind()), pane };
   const run = (c) => { focus(); press(f, c, pane, (o) => f._startKind(c.provider ? 'agent' : 'shell', c.provider || null, { ...o, tiles: startTiles(f) })); };
-  const recent = recentRows(f), asking = !f._history, guests = (f._guests || []).length;
+  const recent = recentRows(f), asking = !f._history, guests = guestRows(f).length;
   const { where, title, several } = headWords(f); // the tile's own name, and how many more (a session on several)
   return html`<div class="lgrid">
     <div class="lstart">
@@ -371,7 +371,7 @@ export const startCss = css`
   .launcher .lgrey:nth-child(2) i { width: 54%; }
   @container recent (max-width: 660px) { .launcher .lopen .ln { display: none; } }
   @container recent (max-width: 580px) { .launcher .lopen .la { display: none; } }
-  @container recent (max-width: 400px) { .launcher .lnm .lw, .launcher [data-guests] .lr { display: none; } } /* (a press on the row does it) */
+  @container recent (max-width: 400px) { .launcher .lnm .lw, .launcher [data-guests] .lr { display: none; } .launcher [data-guests] .lg { padding-right: 6px; } } /* (a press on the row does it) */
   @container recent (max-width: 290px) { .launcher .ldiag { display: none; } }
   @container recent (max-width: 230px) { .launcher .lopen .lg { display: none; } }
 

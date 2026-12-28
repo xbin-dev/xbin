@@ -76,7 +76,7 @@ import { agentDiagnose, agentKey, diagnoseButton } from '/vendor/agent-trace.js'
 import { topRows, readingRows, topCss } from '/vendor/agent-top.js'; // the transcript's top: the kept log's line, the earlier entries, loading
 import { AgentMedia } from '/vendor/agent-media.js'; // the images it read (D398): Recent media, a picture large, the file as it is now
 import { guardCtx } from '/vendor/agent-armed.js'; // the misclick guard of what allows (several requests as one approval)
-import { tilesChip, whereWords, placeOf } from '/vendor/agent-tiles.js'; // a session on several tiles
+import { tilesChip, whereWords } from '/vendor/agent-tiles.js'; import { placeOf } from '/vendor/several-place.js'; // a session on several tiles
 
 // localStorage: the trust question a person answered "Start without my sign-in" on a tile — kept so the card
 // doesn't ask at every start; a question that changed (another owner, someone new) is asked again
