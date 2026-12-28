@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/agent"
+	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/term"
 )
 
@@ -439,4 +441,161 @@ func TestSeveralTilesGoLiveTogether(t *testing.T) {
 		}
 		report("one by one", apart)
 	}
+}
+
+// openSeveral opens a fake-agent session on tiles, the first first.
+func (x *holdE2E) openSeveral(t *testing.T, tiles ...string) string {
+	t.Helper()
+	info, code, err := x.st.Term.OpenAgentWith(auth.Principal{Owner: true}, term.AgentOpen{Cwd: tiles[0], Tiles: tiles, Provider: "fake", Mode: "yolo"})
+	if err != nil {
+		t.Fatalf("open on %v: %d %v", tiles, code, err)
+	}
+	if !slices.Equal(info.Tiles, tiles) {
+		t.Fatalf("the session has %v, want %v", info.Tiles, tiles)
+	}
+	x.waitFor(t, "the session to be idle", func() bool {
+		i, ok := x.st.Term.Info(info.ID)
+		return ok && i.Status == agent.StatusIdle
+	})
+	t.Cleanup(func() { x.st.Term.Kill(info.ID) })
+	return info.ID
+}
+
+// toldBy is what went into session id from sender since mark.
+func (x *holdE2E) toldBy(mark int, id, sender string) (out []string) {
+	for _, e := range x.since(mark) {
+		if ae, ok := session(e, id); ok && ae.Type == agent.EvMessageDelta {
+			if d := evData(ae); d["role"] == "user" && d["from"] == sender {
+				s, _ := d["text"].(string)
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+// covers D441 — a coding agent's session on three tiles, end to end: what it
+// writes goes live together at its turn's end, what doesn't start is told to
+// it by xbind, its own requests and tile_build see all it wrote.
+func TestSeveralTilesSession(t *testing.T) {
+	if testing.Short() {
+		t.Skip("boots a workspace and runs coding-agent sessions")
+	}
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("no python3: the fixtures' backends are python ones")
+	}
+	x := bootHold(t)
+	three := func(t *testing.T, name string) (a, b, c string) {
+		a, b, c = "apps/"+name+"-a", "apps/"+name+"-b", "apps/"+name+"-c"
+		for _, tile := range []string{a, b, c} {
+			x.pyTile(t, tile, "v0")
+		}
+		return a, b, c
+	}
+	in := func(tile string) string { return `"$XBIN_WORKSPACE/` + tile + `"` }
+
+	t.Run("a turn's tiles go live together, and the agent is told of the one that doesn't", func(t *testing.T) {
+		t.Parallel()
+		a, b, c := three(t, "sv-turn")
+		id := x.openSeveral(t, a, b, c)
+		mark := x.mark()
+		g := x.gate(t)
+		x.prompt(t, id, "fakeacp-steps: printf v1 > "+in(a)+"/marker.txt; printf v1 > "+in(b)+"/marker.txt; printf 'raise SystemExit(\"no table\")' > "+in(c)+"/backend/server.py; "+g.wait)
+		for _, tile := range []string{a, b, c} {
+			x.waitHold(t, tile, 1)
+			if st := x.st.turnHold.StatusOf(tile); st.Tiles != 3 {
+				t.Errorf("%s says the session has %d tiles", tile, st.Tiles)
+			}
+		}
+		g.open(t)
+		x.waitFor(t, "xbind's message", func() bool { return len(x.toldBy(mark, id, term.FromXbin)) == 1 })
+		x.turnEnds(t, id, 2) // its turn's end, and the end of the one xbind started
+		x.settle(t)
+		told := x.toldBy(mark, id, term.FromXbin)
+		if len(told) != 1 || !strings.Contains(told[0], "except in "+c+".") || !strings.Contains(told[0], c+" doesn't start; its version from before serves on, beside the new versions of the others.") || !strings.Contains(told[0], "no table") {
+			t.Fatalf("told %q", told)
+		}
+		x.served(t, a, "v1")
+		x.served(t, b, "v1")
+		x.served(t, c, "v0")
+		failed := x.index(mark, "build-error", c)
+		for _, tile := range []string{a, b, c} {
+			if n := x.count(mark, "reload", tile); n != 1 {
+				t.Errorf("%s reloaded %d times", tile, n)
+			}
+			if tile != c && (x.index(mark, "build-ok", tile) < failed || x.count(mark, "build-ok", tile) != 1) {
+				t.Errorf("%s took over before %s had failed", tile, c)
+			}
+		}
+	})
+
+	t.Run("a request to one tile builds all of them first", func(t *testing.T) {
+		t.Parallel()
+		a, b, _ := three(t, "sv-first")
+		id := x.openSeveral(t, a, b)
+		mark := x.mark()
+		g1, g2 := x.gate(t), x.gate(t)
+		tok := `$(python3 -c 'import json,os; print(json.loads(os.environ["XBIN_TILES"])["` + b + `"])')`
+		x.prompt(t, id, "fakeacp-steps: printf v1 > "+in(a)+"/marker.txt; printf v1 > "+in(b)+"/marker.txt; "+g1.wait+
+			` ||| curl -s -D - -H "Authorization: Bearer `+tok+`" "$XBIN_URL/api/`+b+`/"; `+g2.wait)
+		x.waitHold(t, a, 1)
+		x.waitHold(t, b, 1)
+		g1.open(t)
+		x.waitFor(t, "both builds", func() bool { return x.count(mark, "build-ok", a) == 1 && x.count(mark, "build-ok", b) == 1 })
+		x.served(t, a, "v1") // while the turn runs
+		g2.open(t)
+		x.turnEnds(t, id, 1)
+		x.settle(t)
+		said := x.said(id)
+		if !strings.Contains(said, "tiles="+a+","+b) || !strings.HasSuffix(strings.TrimSpace(said), "v1") {
+			t.Errorf("its request was answered with %q", said)
+		}
+		if n := x.count(mark, "build-start", a) + x.count(mark, "build-start", b); n != 2 {
+			t.Errorf("%d builds, want one of each", n)
+		}
+		if told := x.toldBy(mark, id, term.FromXbin); len(told) != 0 {
+			t.Errorf("told %q", told)
+		}
+	})
+
+	t.Run("tile_build and tile_status", func(t *testing.T) {
+		t.Parallel()
+		a, b, c := three(t, "sv-tool")
+		id := x.openSeveral(t, a, b, c)
+		mark := x.mark()
+		x.hold("other", false, true, a, b, c) // the saves wait for the call
+		x.write(t, a, "marker.txt", "v1")
+		x.write(t, c, "marker.txt", "v1") // taken in by the watcher or not: the call waits for them
+		text := x.door(t, id, "tile_build", `{}`)
+		for _, want := range []string{"Built and reloaded together", "  " + a + ": generation ", "  " + c + ": generation ", "Nothing saved since their last build: " + b + ".", "2 agent sessions work on " + a} {
+			if !strings.Contains(text, want) {
+				t.Errorf("tile_build: no %q in %q", want, text)
+			}
+		}
+		x.served(t, a, "v1")
+		x.served(t, c, "v1")
+		if n := x.count(mark, "build-start", b); n != 0 {
+			t.Errorf("%s was built %d times with nothing saved in it", b, n)
+		}
+		x.write(t, b, "marker.txt", "v1")
+		x.waitHold(t, b, 1)
+		text = x.door(t, id, "tile_status", `{}`)
+		for _, want := range []string{"This session's 3 tiles:", a, b, c, "1 file(s) wait"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("tile_status: no %q in %q", want, text)
+			}
+		}
+		text = x.door(t, id, "tile_build", `{"tile":"`+b+`"}`)
+		if !strings.Contains(text, "Built and reloaded "+b+": generation") {
+			t.Errorf("tile_build of one: %q", text)
+		}
+		text = x.door(t, id, "tile_logs", `{"tile":"`+b+`","filter":"started"}`)
+		if !strings.Contains(text, "started v1") {
+			t.Errorf("tile_logs of the second: %q", text)
+		}
+		if text := x.door(t, id, "tile_logs", `{"tile":"apps/sv-turn-a"}`); !strings.Contains(text, "isn't one of this session's tiles") {
+			t.Errorf("tile_logs of another's: %q", text)
+		}
+		x.hold("other", false, false, a, b, c)
+	})
 }

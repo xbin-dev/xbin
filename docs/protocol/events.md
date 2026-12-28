@@ -30,7 +30,8 @@ required). JSON text frames:
  "data":{"attempt":2,"of":3,"at":"2026-11-16T10:42:13Z","inSec":60}} //   a deployment's is in its status row): build-start follows when it does
 {"type":"build-ok","component":"apps/thing"}
 {"type":"hold","component":"apps/thing",             // D344: the tile's hold moved — a coding agent works on it (held), the files saved
- "data":{"held":true,"changed":3,"sessions":1}}      //   and not built since (changed), the sessions working, building: a build now runs;
+ "data":{"held":true,"changed":3,"sessions":1}}      //   and not built since (changed), the sessions working, building: a build now runs,
+                                                     //   tiles: how many the session has that holds it, when it has several (D441);
                                                      //   to the tile's readers, coalesced (protocol/runtime.md §Build now and the turn hold)
 {"type":"grants"}                                    // grant table changed
 {"type":"branding"}                                  // the workspace title/icon changed (D76): re-read GET /branding

@@ -336,10 +336,9 @@ func (r *Registry) Instructions(s Session) string {
 		return b.String()
 	}
 	b.WriteString("This server is xbind's own, the xbin workspace this coding session runs in")
-	switch {
-	case s.Several():
+	if len(s.Tiles) > 1 {
 		fmt.Fprintf(&b, " (on %d tiles)", len(s.Tiles))
-	case s.Tile != "":
+	} else if s.Tile != "" {
 		b.WriteString(" (on the tile " + s.Tile + ")")
 	}
 	b.WriteString(". Its tools act as this session, with exactly the rights the `bx` command has in its terminal, and work in every network scope, offline included.")
