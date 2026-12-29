@@ -169,8 +169,10 @@ part('documents', async () => { // --- a PDF, a Word document, what has no view
   await page.$eval('#conv .pg[data-page="30"]', (e) => e.scrollIntoView());
   await page.waitForFunction(() => document.querySelector('#conv .pg[data-page="30"] img')?.complete);
   ok('…another when it comes near; where you are is said', (await page.textContent('#conv .pgn')).trim() === '30 / 40' && !(await asked(page)).some((x) => { const n = +x.split(' ')[1]; return n > 8 && n < 24; }));
+  await page.evaluate(() => { document.documentElement.style.cssText = '--bx-bg: #0B0C12; --bx-muted: rgb(163 166 182)'; });
   await go(page, 'letter.docx');
   await page.waitForSelector('#conv .fvw iframe');
+  ok('…on a desk of this page\'s own colour', (await page.$eval('#conv .fvw iframe', (e) => e.srcdoc)).includes('<style>:root{--desk:#0B0C12;--desk-ink:rgb(163 166 182)}</style>'));
   const fr = await page.$eval('#conv .fvw iframe', (e) => ({ box: e.getAttribute('sandbox'), src: e.srcdoc.slice(0, 120) }));
   ok('a Word document is a page in a frame that may do nothing', fr.box === '' && fr.src.startsWith('<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\''), JSON.stringify(fr));
   ok('…it is read', (await page.frameLocator('#conv .fvw iframe').locator('#p').textContent()) === 'Dear Ada');

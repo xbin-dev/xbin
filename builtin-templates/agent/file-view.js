@@ -34,7 +34,7 @@ import { ended, failure, keeping, saysTpl, SAYS_CSS } from './file-says.js';
 const CSS = `
 .fvw { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; border-top: 1px solid var(--bx-border); }
 .fvw[aria-busy=true] { background: linear-gradient(var(--bx-panel-2), var(--bx-panel-2)) 12px 12px / calc(100% - 24px) 40% no-repeat; }
-.fvw iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; color-scheme: light; } /* theme-ok: a document is white paper in either theme */
+.fvw iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--bx-bg); color-scheme: light; }
 .fvw .fvpic { flex: 1; min-height: 0; overflow: auto; display: flex; padding: 12px; box-sizing: border-box; }
 .fvw .fvpic img { margin: auto; max-width: 100%; max-height: 100%; object-fit: contain; }
 .fvw audio { width: calc(100% - 24px); margin: 12px; }
@@ -58,6 +58,12 @@ export function style() {
 // page is the backend's, from a stranger's file; it has no script, and none
 // would run.)
 const FRAME = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'";
+// What it lies on, and is written on that, in this page's colours: the paper is white in either theme, the desk around it
+// isn't. (As they are when it is opened: a frame that runs nothing can't be told of another theme.)
+function desk() {
+  const s = getComputedStyle(document.documentElement), of = (name) => s.getPropertyValue(name).trim();
+  return `<style>:root{${[['--desk', of('--bx-bg')], ['--desk-ink', of('--bx-muted')]].filter(([, c]) => /^[#\w(),.%/ -]+$/.test(c)).map(([k, c]) => `${k}:${c}`).join(';')}}</style>`;
+}
 
 export function makeView(run, file, host = {}) {
   const kind = viewOf(file);
@@ -90,7 +96,7 @@ export function makeView(run, file, host = {}) {
         fr.setAttribute('sandbox', '');
         fr.setAttribute('referrerpolicy', 'no-referrer');
         fr.title = f.path;
-        fr.srcdoc = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${FRAME}">${String(d.html || '').replace(/^\s*<!doctype[^>]*>/i, '')}`;
+        fr.srcdoc = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${FRAME}">${desk()}${String(d.html || '').replace(/^\s*<!doctype[^>]*>/i, '')}`;
         render(fr, el);
       };
     },
