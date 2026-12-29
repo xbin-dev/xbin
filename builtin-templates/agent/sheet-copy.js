@@ -3,7 +3,8 @@
 // long text only by its beginning, and a formula that isn't calculated yet by
 // itself, so what is missing is asked for first; a range with blanks where
 // that was, or with formulas that count other cells where they are pasted,
-// would be a wrong table that looks right.
+// would be a wrong table that looks right. As in a spreadsheet, rows a filter
+// leaves out stay out, and what somebody hid goes along (and is said).
 //
 //   makeCopy(v) → {copy(e), moved(), note}   note: what the line over the grid
 //     says of it; moved: something else is selected (a copy that runs goes on)
@@ -54,11 +55,15 @@ export function makeCopy(v) {
 
   // here: the rows of a page, as they are to be copied
   const here = (b, from) => (b.late.has(from) ? null : b.pages.get(from));
+  // has: is row r copied? many: how many cells of a range are
+  const has = (b) => (b.layout.filter ? (r) => b.rows.size(r) > 0 : () => true);
+  const many = (b, s) => (b.layout.filter ? b.rows.shown(s.r1, s.r2) : s.r2 - s.r1 + 1) * (s.c2 - s.c1 + 1);
 
   // cut: the cells of a range whose text is here only by its beginning; null: some of its rows aren't here
   function cut(b, s, page) {
-    const out = [];
+    const out = [], is = has(b);
     for (let r = s.r1; r <= s.r2; r++) {
+      if (!is(r)) continue;
       const p = page(pageOf(b, r));
       if (!p) return null;
       const row = p[r - pageOf(b, r)];
@@ -69,12 +74,16 @@ export function makeCopy(v) {
   const textOf = (b, s, page, whole = new Map()) => copied({ r: s.r1, c: s.c1, r2: s.r2, c2: s.c2 }, (r, c) => {
     const t = whole.get(`${r} ${c}`) ?? v.wholeAt(b, r, c);
     return t != null ? { t } : ((page(pageOf(b, r)) || [])[r - pageOf(b, r)] || [])[c - 1];
-  });
+  }, has(b));
 
   // gather: the text of a range, once all of it is here
   async function gather(b, s, still) {
     const n = b.layout.page, pages = new Map(), todo = [], whole = new Map(), page = (from) => pages.get(from);
-    for (let from = pageOf(b, s.r1); from <= s.r2; from += n) { const p = here(b, from); if (p) pages.set(from, p); else todo.push(from); }
+    for (let from = pageOf(b, s.r1); from <= s.r2; from += n) {
+      if (b.layout.filter && !b.rows.shown(Math.max(from, s.r1), Math.min(from + n - 1, s.r2))) continue;
+      const p = here(b, from);
+      if (p) pages.set(from, p); else todo.push(from);
+    }
     let done = 0;
     const tell = (all) => { if (still() && runs) say(`Copying ${Math.floor((100 * done++) / all)}%`); }; // (one may still arrive after another failed)
     tell(1);
@@ -104,13 +113,11 @@ export function makeCopy(v) {
     return t.length <= BY_PAGE && typeof globalThis.xbin?.copy === 'function' && !!await globalThis.xbin.copy({ text: t }).catch(() => false);
   }
 
-  // wordsOf: what is said of a range that is copied. Its hidden rows and columns go along, as in a spreadsheet: a sum of
-  // what is pasted isn't one of what was seen then
+  // wordsOf: what is said of a range that is copied; what is hidden and goes along as well: a sum of what is pasted isn't one
+  // of what was seen then
   function wordsOf(b, s) {
-    if (s.n === 1) return 'Copied';
-    const shown = (ax, a, z) => { let n = 0; for (let i = a; i <= z; i++) if (ax.size(i)) n++; return n; };
-    const hidden = s.n - shown(b.rows, s.r1, s.r2) * shown(b.cols, s.c1, s.c2);
-    return `Copied ${s.n.toLocaleString('en')} cells${hidden ? `, ${hidden.toLocaleString('en')} of them hidden` : ''}`;
+    const n = many(b, s), hidden = n - b.rows.shown(s.r1, s.r2) * b.cols.shown(s.c1, s.c2);
+    return n === 1 ? 'Copied' : `Copied ${n.toLocaleString('en')} cells${hidden ? `, ${hidden.toLocaleString('en')} of them hidden` : ''}`;
   }
 
   function copy(e) {
@@ -120,7 +127,7 @@ export function makeCopy(v) {
     e.preventDefault(); // (or it would copy what it takes for selected; when nothing is written, the clipboard keeps what it has)
     const s = span(b.sel), key = `${v.at} ${place(b.sel)}`, page = (from) => here(b, from);
     const again = kept && kept.b === b && kept.key === key ? kept.text : null;
-    if (again == null && s.n > MOST) { say(MUCH, SAID); return; }
+    if (again == null && many(b, s) > MOST) { say(MUCH, SAID); return; }
     const missing = again == null ? cut(b, s, page) : [];
     const mine = ++turn, still = () => mine === turn && v.holds(b);
     if (missing && !missing.length) {

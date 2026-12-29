@@ -1,9 +1,10 @@
 // sheet-grid.mjs — a sheet as a grid (D442, sheet-view.js), a part for each
 // way it was found wrong once: numbers that have no room or are cut at an
-// edge, results of formulas, frozen parts, merged cells, long texts, the keys
-// and the pointer, many sheets, very long ones, copying what isn't here yet,
-// answers that don't come, versions of the file. How one gets to it:
-// file-views.mjs.
+// edge, results of formulas, frozen parts, headings below other rows, merged
+// cells, long texts, also past the last column, the keys and the pointer, many
+// sheets, very long ones, those the file has more of, rows a filter leaves out,
+// copying what isn't here yet, answers that don't come, versions of the file.
+// How one gets to it: file-views.mjs.
 //
 //   node test/sheet-grid.mjs [part …]     (needs playwright + a chromium build)
 import { ok, open, go, sheet, cell, bar, note, noted, asked, left, settle, to, at, write, copied, part, run } from './file-views-stub.mjs';
@@ -142,6 +143,47 @@ part('frozen', async () => {
   await ctx.close();
 });
 
+part('headings below other rows', async () => {
+  const { ctx, page, errors } = await open();
+  await sheet(page, 'bank.xlsx');
+  const row = (r) => page.evaluate((r) => { const e = document.querySelector(`#conv .shrow[aria-rowindex="${r}"]`), g = document.querySelector('#conv .shgrid').getBoundingClientRect(); return e && Math.round(e.getBoundingClientRect().top - g.top - 1); }, r); // (from the top of the letters: they are 22 high)
+  const stands = async () => page.evaluate(() => { const g = document.querySelector('#conv .shgrid').getBoundingClientRect(), e = document.elementFromPoint(g.left + 80, g.top + 34).closest('.shrow'); return +e.ariaRowIndex; }); // whose cell is under the letters
+  ok('what a bank writes over its table is there, the headings under it', (await row(1)) === 22 && (await row(17)) === 22 * 17 && (await cell(page, 17, 1)) === 'Date');
+  // (looked at in each frame, drawn or not: they don't jump there)
+  await page.evaluate(() => { const g = document.querySelector('#conv .shgrid'), t = () => (document.querySelector('#conv .shrow[aria-rowindex="17"]') || g).getBoundingClientRect().top - g.getBoundingClientRect().top - 1; window.__at = []; g.addEventListener('scroll', () => window.__at.push([g.scrollTop, Math.round(t())]), { capture: true }); });
+  for (const y of [100, 330, 351, 352, 353, 400, 9000, 353, 351, 200]) await to(page, y);
+  const at = await page.evaluate(() => window.__at.splice(0));
+  ok('…they come up with the rest, and stay once they are under the letters', at.length > 8 && at.every(([y, t]) => t === Math.max(22, 22 * 17 - y)), at.map((x) => x.join(':')).join(' '));
+  await to(page, 22 * 300);
+  ok('…over three hundred rows on, the rows before them are gone', (await stands()) === 17 && (await cell(page, 17, 3)) === 'Sum' && !(await page.$('#conv .shrow[aria-rowindex="16"]')) && (await page.$$('#conv .shrow.shfz[aria-rowindex="17"]')).length === 1 && (await page.$$('#conv .shrow[aria-rowindex="17"]')).length === 1);
+  // the keys: from below up to them, over them, to the first row; none of the rows gone to is under them
+  await page.click('#conv .shc[data-r="305"][data-c="2"]');
+  const seen = async () => page.evaluate(() => { const c = document.querySelector('#conv .shc.shat').getBoundingClientRect(), g = document.querySelector('#conv .shgrid').getBoundingClientRect(), h = document.querySelector('#conv .shrow[aria-rowindex="17"]'), b = h.getBoundingClientRect(); return c.top >= g.top + 22 && c.bottom <= g.bottom + 1 && (h.contains(document.querySelector('#conv .shc.shat')) || c.top >= b.bottom - 1 || c.bottom <= b.top + 1); });
+  const under = [];
+  for (let i = 0; i < 20; i++) { await page.keyboard.press('PageUp'); if (!(await seen())) under.push(await bar(page)); }
+  const first = await bar(page);
+  await page.keyboard.press('Control+End'); await page.keyboard.press('PageUp');
+  for (let i = 0; i < 40; i++) { await page.keyboard.press(i % 9 ? 'ArrowUp' : 'PageUp'); if (!(await seen())) under.push(await bar(page)); }
+  await to(page, 22 * 24); await page.click('#conv .shc[data-r="26"][data-c="2"]');
+  for (let i = 0; i < 14; i++) { await page.keyboard.press('ArrowUp'); if (!(await seen())) under.push(await bar(page)); }
+  ok('…with the keys every row is in sight when one is on it, before and after them', under.length === 0 && first.startsWith('B1|') && (await bar(page)).startsWith('B12|'), `${under.join('; ')} | ${first} ${await bar(page)}`);
+  await to(page, 22 * 300);
+  const p = await page.$eval('#conv .shc[data-r="17"][data-c="3"]', (e) => { const b = e.getBoundingClientRect(); return [b.x + 20, b.y + 10, b.x + 20, b.bottom + 34, b.x + 140]; });
+  await page.mouse.click(p[0], p[1]); const on = await bar(page), still = await page.$eval('#conv .shgrid', (g) => g.scrollTop);
+  await page.mouse.move(p[0], p[1]); await page.mouse.down(); await page.mouse.move(p[4], p[1], { steps: 3 }); await page.mouse.up(); const along = await bar(page);
+  await page.mouse.move(p[2], p[3]); await page.mouse.down(); await page.mouse.move(p[2], p[3] + 44, { steps: 3 }); await page.mouse.up();
+  ok('…a click and a drag on them are on them, one under them on the rows there', on.startsWith('C17|Sum') && still === 22 * 300 && along.startsWith('C17:D17|') && /^C3\d\d:C3\d\d\|/.test(await bar(page)), `${on}; ${along}; ${await bar(page)}`);
+  // of a sheet longer than an element can be, whose last rows are hidden
+  await page.click('#conv .shtab[data-sheet="1"]'); await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="17"][data-c="1"]')?.textContent === 'A');
+  const tall = []; for (const y of [100, 1e6, 4e6, 1e9]) { await to(page, y); tall.push([await row(17), await stands()].join()); }
+  ok('…also where the sheet is longer than an element can be; its end says that there is more', /^1\d\d,(8|9|10) 22,17 22,17 22,17$/.test(tall.join(' ')) && await page.evaluate(() => { const e = document.querySelector('#conv .shrow.shrest').getBoundingClientRect(), g = document.querySelector('#conv .shgrid'), b = g.getBoundingClientRect(); return Math.abs(e.bottom - b.top - g.clientHeight - 1) < 1.5 && !!document.querySelector('#conv .shrow[aria-rowindex="699979"]'); }), tall.join(' '));
+  await page.click('#conv .shtab[data-sheet="0"]'); await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="17"][data-c="3"]')?.textContent === 'Sum');
+  await page.setViewportSize({ width: 1300, height: 230 }); await to(page, 22 * 300);
+  ok('…in a grid too low for them they scroll away as the rest', (await stands()) > 290);
+  ok('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
 part('merged', async () => {
   const { ctx, page, errors } = await open();
   await sheet(page, 'merged.xlsx');
@@ -198,6 +240,37 @@ part('texts that run on', async () => {
   await page.mouse.click(...btn);
   await page.keyboard.press('Escape');
   ok('…Escape does as well, and only that', !(await page.$eval('#conv .shbar', (e) => e.classList.contains('shopen'))) && await page.isVisible('#conv .shgrid'));
+  ok('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
+part('beside the sheet', async () => {
+  const { ctx, page, errors } = await open();
+  await page.addStyleTag({ content: ':root { --bx-font-meta: 450 14px/16px sans-serif; }' }); // (the theme's own: web/theme.css)
+  await sheet(page, 'list.xlsx');
+  const span = (r, c) => page.evaluate(([r, c]) => { const e = document.querySelector(`#conv .shc[data-r="${r}"][data-c="${c}"]:not([aria-hidden]) span`); if (!e) return null; const b = e.getBoundingClientRect(), g = document.querySelector('#conv .shgrid').getBoundingClientRect(); return { left: Math.round(b.left - g.left), right: Math.round(b.right - g.left), whole: e.scrollWidth <= e.clientWidth + 1, text: e.textContent }; }, [r, c]);
+  const wide = () => page.$eval('#conv .shgrid', (g) => [g.scrollWidth, g.clientWidth]);
+  const one = await span(3, 1);
+  ok('a list in one column is read: its texts go on over the empty paper beside it', one.right > 250 && one.whole && one.text === 'somebody.3@a-long-domain.example.org', JSON.stringify(one));
+  const early = await wide();
+  await to(page, 22 * 100); const mid = await wide();
+  await to(page, 22 * 345); const late = await wide(), last = await span(350, 1);
+  ok('…as far as the longest that was read needs: the bar moves only when a longer one comes, and never back', mid[0] === early[0] && late[0] > late[1] && last.whole && (await to(page, 0), (await wide())[0]) === late[0], `${early} ${mid} ${late}`);
+  await to(page, 22 * 345, 1e4);
+  const end = await page.evaluate(() => { const s = [...document.querySelectorAll('#conv .shc[data-r="350"][data-c="1"] span')].at(-1).getBoundingClientRect(), g = document.querySelector('#conv .shgrid'), b = g.getBoundingClientRect(); return Math.round(b.left + g.clientWidth - s.right); });
+  ok('…all the way there is its end', end >= 0 && end < 20, String(end));
+  await to(page, 0, 0);
+  await page.click('#conv .shtab[data-sheet="1"]'); await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="3"][data-c="3"]')); await settle(page);
+  const title = await span(1, 1), lastOf = await span(3, 3), mid3 = await span(4, 3), x = await span(5, 1), edge = await span(7, 1), box = await span(9, 1);
+  ok('a title longer than its table, and a text in its last column', title.whole && title.right > 500 && lastOf.whole && lastOf.right > 300, JSON.stringify([title, lastOf]));
+  ok('…not one that something stands beside, one in the middle of its cell or in a merged one; and a number is #### there', [mid3, x, edge, box].every((s) => !s.whole || s.text.length < 3) && /^#+$/.test(await cell(page, 6, 3)), JSON.stringify([mid3, x, edge, box]));
+  const at = await page.evaluate(() => { const l = document.querySelector('#conv .shl[data-l="3"]').getBoundingClientRect(); return [l.right + 40, l.bottom + 10]; });
+  await page.click('#conv .shc[data-r="3"][data-c="1"]'); await page.mouse.click(...at);
+  const on = await bar(page);
+  await page.click('#conv .shc[data-r="3"][data-c="1"]'); await page.mouse.click(at[0], at[1] + 22 * 7);
+  ok('a click on it there is on its own cell; one on the paper on none', on.startsWith('A1|') && (await bar(page)).startsWith('A3|'), `${on}; ${await bar(page)}`);
+  await page.click('#conv .shtab[data-sheet="2"]'); await page.waitForFunction(() => document.querySelector('#conv .shtab[data-sheet="2"]').ariaSelected === 'true' && document.querySelector('#conv .shrest')); await settle(page);
+  ok('where the file has more columns nothing goes on over what isn\'t known', !(await span(2, 1)).whole);
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 });
@@ -282,6 +355,15 @@ part('many sheets', async () => {
   await settle(page);
   ok('…a list has them all, and goes to one', list.length === 40 && list[29] === 'Region 30' && await seen(6), `${list.length} ${list[29]}`);
   ok('…a name that is cut has a tip', await page.$eval('#conv .shtab[data-sheet="6"]', (e) => /^WWW/.test(e.dataset.tip)) && !(await page.$eval('#conv .shtab[data-sheet="5"]', (e) => e.dataset.tip)));
+  // tabs that just fit, until something is said beside them
+  await page.evaluate(() => { window.__opens = 0; });
+  await sheet(page, 'part.xlsx', 4);
+  const room = await page.evaluate(() => { const t = document.querySelector('#conv .shtabs'); return [t.scrollWidth, t.clientWidth, document.querySelector('#conv').offsetWidth]; });
+  await page.addStyleTag({ content: `#conv { width: ${room[2] - room[1] + room[0] + 2}px !important; flex: none !important; }` }); await settle(page);
+  const fits = !(await page.$('#conv .shlist'));
+  await page.click('#conv .shtab[data-sheet="0"]'); await page.waitForFunction(() => /First/.test(document.querySelector('#conv .shleft')?.textContent || '')); await settle(page);
+  ok('…tabs that no longer fit, now that more is said beside them, have their list', fits && !!(await page.$('#conv .shlist')) && await page.$eval('#conv .shtabs', (t) => t.scrollWidth > t.clientWidth), `${room.join()} ${fits}`);
+  await sheet(page, 'sheets.xlsx', 6);
   await page.focus('#conv .shtab[data-sheet="6"]'); await page.keyboard.press('ArrowRight');
   ok('…the ring of a tab is inside it', await page.$eval('#conv .shtab[data-sheet="7"]', (e) => e === document.activeElement && parseFloat(getComputedStyle(e).outlineOffset) < 0));
   ok('no page errors', errors.length === 0, errors.join(' | '));
@@ -305,6 +387,57 @@ part('very long', async () => {
   const spot = await page.evaluate((r) => { const e = document.querySelector(`#conv .shrow[aria-rowindex="${r}"]`), b = e.getBoundingClientRect(); return [b.x + 120, b.y + 20, r]; }, mid[0] + 9);
   await page.mouse.click(spot[0], spot[1]);
   ok('…where a click is on the row it is on', (await bar(page)).startsWith(`A${spot[2]}|`), `${spot[2]} ${await bar(page)}`);
+  ok('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
+part('more in the file', async () => {
+  const { ctx, page, errors } = await open();
+  await sheet(page, 'part.xlsx');
+  const foot = () => page.$$eval('#conv .shleft > span', (e) => e.map((x) => `${x.dataset.left}: ${x.textContent.trim()}`).join('; '));
+  const go = async (i) => { await page.click(`#conv .shtab[data-sheet="${i}"]`); await page.waitForFunction((i) => document.querySelector(`#conv .shtab[data-sheet="${i}"]`).ariaSelected === 'true' && document.querySelector('#conv .shgrid:not(.shghost)'), i); await settle(page); };
+  const warn = await page.evaluate(() => { document.documentElement.style.setProperty('--bx-warn', 'rgb(1, 2, 3)'); return getComputedStyle(document.querySelector('#conv [data-left=cut]')).color; });
+  ok('a sheet that is cut says so in words, in the colour of a warning', (await foot()) === 'cut: First 187,500 rows' && warn === 'rgb(1, 2, 3)', `${await foot()} ${warn}`);
+  const rest = () => page.evaluate(() => { const g = document.querySelector('#conv .shgrid'), b = g.getBoundingClientRect(), e = [...g.querySelectorAll('.shrest')].map((x) => x.getBoundingClientRect()).filter((r) => r.top >= b.top - 1 && r.bottom <= b.top + g.clientHeight + 1 && r.right <= b.left + g.clientWidth + 1); return e.length; });
+  const before = await page.$$eval('#conv .shrest', (e) => e.length);
+  await page.focus('#conv .shgrid'); await page.keyboard.press('Control+End'); await settle(page);
+  ok('…and at its end stands a row that isn\'t one: Ctrl+End brings it into sight', before === 0 && (await bar(page)).startsWith('C187500|') && (await rest()) === 1 && await page.$eval('#conv .shgrid', (g) => g.ariaRowCount === '-1' && g.ariaColCount === '3'), `${before} ${await rest()}`);
+  await page.click('#conv .shrow.shrest', { position: { x: 60, y: 10 } });
+  ok('…a click on it changes nothing', (await bar(page)).startsWith('C187500|'));
+  await go(1);
+  ok('columns that are cut are what is counted, not the rows, all of which are there', (await foot()) === 'cut: First 1,024 columns', await foot());
+  await page.focus('#conv .shgrid'); await page.keyboard.press('End'); await settle(page);
+  const tops = await page.$$eval('#conv .shrest', (e) => e.map((x) => Math.round(x.getBoundingClientRect().left)));
+  ok('…with a column after the last, under the letters and the frozen row alike', (await bar(page)).startsWith('AMJ1|') && tops.length === 3 && new Set(tops).size === 1 && await page.evaluate(() => { const g = document.querySelector('#conv .shgrid'), r = document.querySelector('#conv .shrest').getBoundingClientRect(); return r.right <= g.getBoundingClientRect().left + g.clientWidth + 1; }), `${tops.join()} ${await bar(page)}`);
+  // more to say than there is room for: the tabs keep some, and what is said is whole or isn't there
+  await go(5);
+  const room = async (width) => { await page.setViewportSize({ width, height: 700 }); await settle(page); return page.evaluate(() => { const t = document.querySelector('#conv .shtabs'), l = document.querySelector('#conv .shleft').getBoundingClientRect(), e = [...document.querySelectorAll('#conv .shleft > span')].map((x) => [x.dataset.left, x.getBoundingClientRect(), x.scrollWidth <= x.clientWidth + 1]).filter(([, r]) => r.top < l.bottom - 2); return { tabs: t.clientWidth, list: !!document.querySelector('#conv .shlist'), said: e.map((x) => x[0]).join(), whole: e.every(([, r, w]) => w && r.left >= l.left && r.right <= l.right + 1 && r.bottom <= l.bottom + 1) }; }); };
+  const wide = await room(1500), small = await room(950);
+  ok('…with more to say than there is room for the tabs stay, and what is said is whole', [wide, small].every((x) => x.tabs >= 72 && x.list && x.said.startsWith('cut')) && wide.whole && wide.said.length > small.said.length, JSON.stringify([wide, small]));
+  await page.setViewportSize({ width: 1300, height: 800 });
+  await go(2); const both = await foot(); await go(3); const one = await foot(); await go(4);
+  ok('both, and one row alone', both === 'cut: First 300,000 rows, 1,024 columns' && one === 'cut: First row' && (await foot()) === 'chart: 1' && !(await page.$('#conv .shrest')), `${both}; ${one}; ${await foot()}`);
+  ok('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
+part('a filter', async () => {
+  const { ctx, page, errors } = await open();
+  await sheet(page, 'orders.xlsx');
+  const foot = () => page.$$eval('#conv .shleft > span', (e) => e.map((x) => `${x.querySelector('bx-icon')?.getAttribute('name')} ${x.textContent.trim()} (${x.dataset.tip})`).join('; '));
+  ok('rows a filter leaves out are counted under the sheet, and a hidden column', (await foot()) === 'filter 29 rows (Left out by a filter); eye-slash 1 column (Hidden in the workbook)', await foot());
+  await page.click('#conv .shc[data-r="2"][data-c="1"]'); await page.click('#conv .shc[data-r="8"][data-c="2"]', { modifiers: ['Shift'] });
+  const some = await copied(page); await noted(page, /^Copied/);
+  ok('a copy has the rows that are seen, not those the filter leaves out', some === '2\tNorth\n4\tNorth\n6\tNorth\n8\tNorth' && (await note(page)) === 'Copied 8 cells', `${JSON.stringify(some)} ${await note(page)}`);
+  await page.focus('#conv .shgrid'); await page.keyboard.press('Control+a');
+  const all = await copied(page); await noted(page, /^Copied 1/);
+  ok('…all of it too; a column somebody hid goes along, and is said', all.split('\n').length === 31 && !/South/.test(all) && all.split('\n').every((l) => l.split('\t').length === 4) && (await note(page)) === 'Copied 124 cells, 31 of them hidden', await note(page));
+  await page.click('#conv .shtab[data-sheet="1"]'); await page.waitForFunction(() => /5 rows/.test(document.querySelector('#conv .shleft')?.textContent || ''));
+  const hand = await foot();
+  await page.click('#conv .shc[data-r="4"][data-c="1"]'); await page.click('#conv .shc[data-r="10"][data-c="1"]', { modifiers: ['Shift'] });
+  ok('…rows somebody hid are copied along, as in a spreadsheet', hand === 'eye-slash 5 rows, 2 columns (Hidden in the workbook)' && (await copied(page)) === '4\n5\n6\n7\n8\n9\n10' && (await noted(page, /hidden/), await note(page)) === 'Copied 7 cells, 5 of them hidden', `${hand}; ${await note(page)}`);
+  await page.click('#conv .shtab[data-sheet="2"]'); await page.waitForFunction(() => /12/.test(document.querySelector('#conv .shleft')?.textContent || ''));
+  ok('comments are counted as pictures are', (await foot()) === 'photo 1 (1 picture not shown); chat 12 (12 comments not shown)', await foot());
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 });

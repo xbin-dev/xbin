@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dropped, makeAsks } from '../builtin-templates/agent/model/asks.js';
 import { both, fileIcon, gone, lasts, pause, pictureType, said, scaled, scan, viewOf } from '../builtin-templates/agent/model/file-views.js';
-import { axis, colours, copied, figure, leap, letters, over, place, reach, room, span, step } from '../builtin-templates/agent/model/sheet.js';
+import { axis, colours, copied, cut, figure, leap, letters, over, place, reach, room, span, step, unseen } from '../builtin-templates/agent/model/sheet.js';
 
 const bin = (path, mime = '', bytes = 9) => ({ path, mime, bytes, binary: true }), txt = (path, mime = '') => ({ path, mime, bytes: 9 });
 
@@ -152,6 +152,27 @@ test('a text runs over what is empty beside it, and no further', () => {
   assert.equal(room([{ t: '123', k: 'n' }, null], 1, {}, cols, 6, 400), 50);
   assert.equal(room([t, null], 1, { w: true }, cols, 6, 400), 50);
   assert.equal(room([t, null], 1, { h: 'center' }, cols, 6, 400), 50);
+  // past the last column there is paper, as far as it goes; not where something stands before it
+  assert.deepEqual([room([t, null, null], 1, {}, cols, 6, 1000, 5000), room([t, null, null], 1, {}, cols, 6, 1000, 200), room([t, null, null], 1, {}, cols, 6, 120, 200)], [1000, 500, 150]);
+  assert.deepEqual([room([t, null, null, null, null, { t: 'x' }], 1, {}, cols, 6, 1000, 5000), room([t, null, null, null, null, { t: '', s: '4' }], 1, {}, cols, 6, 1000, 5000), room([null, null, null, null, null, t], 6, {}, cols, 6, 300, 5000), room([null, null, null, null, null, { t: '1', k: 'n' }], 6, {}, cols, 6, 300, 5000)], [250, 250, 300, 50]);
+});
+
+test('what there is of a sheet that isn\'t seen is said', () => {
+  const says = (l, rows = [], cols = []) => unseen({ rows: 63, cols: 5, ...l }, axis(l.rows || 63, 20, rows), axis(l.cols || 5, 64, cols)).map((x) => [x.of, x.icon, x.say, x.tip].join('|'));
+  assert.deepEqual(says({}), []);
+  assert.deepEqual([{ cut: true }, { cut: 'rows' }, { cut: 'cols' }, { cut: 'rows cols' }, {}].map(cut), [{ rows: true, cols: false }, { rows: true, cols: false }, { rows: false, cols: true }, { rows: true, cols: true }, { rows: false, cols: false }]);
+  assert.deepEqual([says({ rows: 187500, cut: 'rows' }), says({ rows: 4, cols: 1024, cut: 'cols' }), says({ rows: 300000, cols: 1024, cut: 'rows cols' }), says({ rows: 1, cut: true })].flat().map((s) => s.split('|')[2]),
+    ['First 187,500 rows', 'First 1,024 columns', 'First 300,000 rows, 1,024 columns', 'First row']);
+  assert.deepEqual(says({}, [[3, 31, 0]], [[2, 2, 0]]), ['hidden|eye-slash|29 rows, 1 column|Hidden in the workbook']);
+  // a filter's rows are its own; a column can only be hidden by hand
+  assert.deepEqual(says({ filter: true }, [[3, 31, 0]], [[2, 3, 0]]), ['filter|filter|29 rows|Left out by a filter', 'hidden|eye-slash|2 columns|Hidden in the workbook']);
+  assert.deepEqual(says({ charts: 1, pictures: 2, shapes: 3, comments: 12 }), ['chart|chart|1|1 chart not shown', 'picture|photo|2|2 pictures not shown', 'shape|maximize|3|3 shapes not shown', 'comment|chat|12|12 comments not shown']);
+});
+
+test('how many of some rows are shown is known without going through them', () => {
+  const a = axis(20, 20, [[2, 3, 0], [5, 5, 40], [9, 12, 0], [20, 20, 0]]), one = (x, z) => { let n = 0; for (let i = x; i <= z; i++) if (a.size(i)) n++; return n; };
+  for (let x = 1; x <= 20; x++) for (let z = x; z <= 20; z++) assert.equal(a.shown(x, z), one(x, z), `${x} to ${z}`);
+  assert.deepEqual([a.hidden, axis(5, 0, [[2, 2, 10]]).hidden, axis(5, 20).hidden, axis(0, 20).hidden], [7, 4, 0, 0]);
 });
 
 test('what is read as a number is known, so that none is ever cut', () => {
@@ -168,6 +189,7 @@ test('a copied range is what a spreadsheet takes', () => {
   assert.equal(copied({ r: 1, c: 1, r2: 3, c2: 2 }, at), 'a\t1,5\n\t"two\nlines"\n"say ""x"""\t');
   assert.equal(copied({ r: 3, c: 2, r2: 1, c2: 1 }, at), copied({ r: 1, c: 1, r2: 3, c2: 2 }, at));
   assert.equal(copied({ r: 2, c: 2, r2: 2, c2: 2 }, at), 'two\nlines'); // one cell: its text as it is
+  assert.equal(copied({ r: 1, c: 1, r2: 3, c2: 2 }, at, (r) => r !== 2), 'a\t1,5\n"say ""x"""\t'); // without the rows a filter leaves out
   assert.deepEqual([place({ r: 4, c: 2, r2: 4, c2: 2 }), place({ r: 9, c: 28, r2: 4, c2: 2 })], ['B4', 'B4:AB9']);
   assert.deepEqual(span({ r: 9, c: 3, r2: 4, c2: 2 }), { r1: 4, r2: 9, c1: 2, c2: 3, n: 12 });
 });

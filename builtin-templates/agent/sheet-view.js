@@ -26,7 +26,7 @@ import { openMenu } from './menu.js';
 import { hideTip } from './tooltips.js';
 import { dropped, makeAsks } from './model/asks.js';
 import { lasts, said } from './model/file-views.js';
-import { axis, letters, place, step } from './model/sheet.js';
+import { axis, cut, letters, place, step, unseen } from './model/sheet.js';
 import { forget, gridTpl, pageOf, wide } from './sheet-draw.js';
 import { makeCopy } from './sheet-copy.js';
 import { makeKeys } from './sheet-keys.js';
@@ -38,7 +38,6 @@ const AT_ONCE = 3;    // pages asked for at once
 const LATE = 6;       // how often a page is asked for again whose formulas weren't all calculated, a second apart
 const ROW_K = 1.1;    // Excel's pixels to ours, down: its rows are for a font of 11 points (across: a digit there is 7 wide)
 const HOW = { c: 'Calculated here', o: 'As the file was saved: it may be out of date' };
-const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 let made = 0;
 
 export function makeSheet(ask, host = {}) {
@@ -50,7 +49,7 @@ export function makeSheet(ask, host = {}) {
   let whole = null, open = false; // the text of the cell you are on that a page has only the beginning of; the line shows all of it
   let gen = 0, asking = 0, frame = 0, dead = false;
   const asks = makeAsks();        // of the workbook; what is asked of one of its sheets is the sheet's own (b.asks)
-  let tabsCut = false, tabsNew = true; // more tabs than fit; which of them are in sight is to be looked at again
+  let tabsCut = false, tabsNew = true, beside = ''; // more tabs than fit; which of them are in sight is to be looked at again; what is said beside them
   let jumped = 0, calm = 0;       // when the grid last went on by several of its heights; until when nothing is asked for
   const v = {
     el, id: `sh${++made}`, sheets: null, at: 0, // the workbook's sheets, the one shown
@@ -67,6 +66,8 @@ export function makeSheet(ask, host = {}) {
   function axes(b) {
     const l = b.layout, k = Math.max(1, v.digit / 7);
     b.digit = v.digit;
+    b.more = cut(l);
+    b.paper = 0; b.seen = new WeakSet(); // (sheet-draw.js paper)
     b.rows = axis(l.rows, l.height, l.heights, ROW_K, 20);
     b.cols = axis(l.cols, l.width, l.widths, k);
     b.num = Math.ceil(String(l.rows || 1).length * v.digit) + 14;
@@ -109,7 +110,7 @@ export function makeSheet(ask, host = {}) {
     const tall = (i, j) => rows.start(j) + rows.size(j) > rows.start(i); // (are any of them shown?)
     for (let from = pageOf(b, a); from <= z; from += l.page) if (tall(Math.max(from, a), Math.min(from + l.page - 1, z))) out.add(from);
     for (let r = 1; r <= s.fr; r += l.page) out.add(pageOf(b, r));
-    if (s.fr) out.add(pageOf(b, s.fr));
+    for (const r of [s.fr, s.head]) if (r) out.add(pageOf(b, r));
     for (const m of b.merges) if (m[1] < a && m[3] >= a) out.add(pageOf(b, m[1]));
     out.add(pageOf(b, b.sel.r));
     return out;
@@ -251,9 +252,10 @@ export function makeSheet(ask, host = {}) {
     return html`<span class="shnote ${why && !copying.note ? 'shbad' : ''}" role="status" data-tip=${why || nothing}>${say}</span>${bad && !copying.note ? wayTpl(bad.e, { again: () => { ended(bad); bad.again(); }, current: host.current }, 'shact') : nothing}`;
   }
 
-  function footTpl(l) {
-    const { sheets, at } = v, left = l ? [['chart', l.charts, 'chart'], ['photo', l.pictures, 'picture'], ['maximize', l.shapes, 'shape']].filter(([, n]) => n) : [];
-    if (!sheets || (sheets.length < 2 && !left.length && !(l && l.cut))) return nothing;
+  function footTpl(b) {
+    const { sheets, at } = v, left = b ? unseen(b.layout, b.rows, b.cols) : [], say = left.map((x) => x.of + x.say).join();
+    if (say !== beside) { beside = say; tabsNew = true; } // (the tabs have another width)
+    if (!sheets || (sheets.length < 2 && !left.length)) return nothing;
     const icon = (s) => (s.hidden ? 'eye-slash' : s.chart ? 'chart' : '');
     const list = (e) => {
       const menu = openMenu(e.currentTarget, sheets.map((s, i) => ({ label: s.name, icon: i === at ? 'check' : icon(s), action: `sheet-${i}`, tip: s.hidden ? 'Hidden in the workbook' : '', run: () => { go(i); focus(); } })), { label: 'Sheets' });
@@ -266,7 +268,7 @@ export function makeSheet(ask, host = {}) {
     return html`<div class="shfoot">${sheets.length > 1 && tabsCut ? html`<button class="shlist" aria-label="All sheets" aria-haspopup="menu" data-tip="All sheets" @click=${list}><bx-icon name="list"></bx-icon></button>` : nothing}
       ${sheets.length > 1 ? html`<div class="shtabs" role="tablist" aria-label="Sheets" @keydown=${tabKeys} @wheel=${wheel}>${sheets.map((s, i) => html`<button class="shtab" role="tab" data-sheet=${i} aria-selected=${i === at ? 'true' : 'false'} tabindex=${i === at ? '0' : '-1'} data-tip-title=${s.hidden ? s.name : nothing}
         data-tip=${s.hidden ? 'Hidden in the workbook' : wide(v, s.name) > 180 ? s.name : nothing} @click=${() => go(i)}>${icon(s) ? html`<bx-icon name=${icon(s)}></bx-icon>` : nothing}<span>${s.name}</span></button>`)}</div>` : html`<div class="shtabs"></div>`}
-      ${left.length || (l && l.cut) ? html`<div class="shleft">${left.map(([name, n, word]) => html`<span data-left=${word} data-tip=${`${plural(n, word)} not shown`}><bx-icon name=${name}></bx-icon>${n}</span>`)}${l && l.cut ? html`<span data-left="cut" data-tip="The file has more"><bx-icon name="ellipsis"></bx-icon>${l.rows.toLocaleString('en')} rows</span>` : nothing}</div>` : nothing}</div>`;
+      ${left.length ? html`<div class="shleft">${left.map((x) => html`<span data-left=${x.of} data-tip=${x.tip} aria-description=${x.tip}>${x.icon ? html`<bx-icon name=${x.icon}></bx-icon>` : nothing}${x.say}</span>`)}</div>` : nothing}</div>`;
   }
   function tabKeys(e) {
     const n = v.sheets.length, i = { ArrowRight: (v.at + 1) % n, ArrowLeft: (v.at - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
@@ -298,8 +300,8 @@ export function makeSheet(ask, host = {}) {
     if (!b.ghost && !say) askWhole(b);
     el.setAttribute('aria-busy', real || err ? 'false' : 'true');
     render(html`<i class="shdig" aria-hidden="true">0000000000</i>${say || html`${barTpl(b)}
-      <div class="shgrid ${b.layout.noLines ? 'shplain' : ''} ${b.ghost ? 'shghost' : ''}" role="grid" tabindex="0" aria-readonly="true" aria-multiselectable="true" aria-label=${(sheet && sheet.name) || 'Sheet'} aria-rowcount=${b.ghost ? nothing : b.layout.rows} aria-colcount=${b.ghost ? nothing : b.layout.cols}
-        @scroll=${scrolled} @focus=${() => getSelection()?.removeAllRanges()} @keydown=${keys.key} @mousedown=${keys.hold} @pointerdown=${keys.down} @pointermove=${keys.move} @pointerup=${keys.up} @pointercancel=${keys.up}>${gridTpl(v, b, g)}</div>`}${footTpl(real && real.layout)}`, el);
+      <div class="shgrid ${b.layout.noLines ? 'shplain' : ''} ${b.ghost ? 'shghost' : ''}" role="grid" tabindex="0" aria-readonly="true" aria-multiselectable="true" aria-label=${(sheet && sheet.name) || 'Sheet'} aria-rowcount=${b.ghost ? nothing : b.more.rows ? -1 : b.layout.rows} aria-colcount=${b.ghost ? nothing : b.more.cols ? -1 : b.layout.cols}
+        @scroll=${scrolled} @focus=${() => getSelection()?.removeAllRanges()} @keydown=${keys.key} @mousedown=${keys.hold} @pointerdown=${keys.down} @pointermove=${keys.move} @pointerup=${keys.up} @pointercancel=${keys.up}>${gridTpl(v, b, g)}</div>`}${footTpl(real)}`, el);
     if (tabsNew) tabs();
     const now = grid();
     if (now && !g && now.clientWidth) { paint(); return; } // (there was no box to measure before)

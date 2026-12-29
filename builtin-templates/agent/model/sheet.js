@@ -2,8 +2,9 @@
 // answers are GET /runs/{id}/sheet's, D442): where each row and column
 // begins and where a key goes from one, which merged cells reach where, how a
 // cell's own colours read on this page in either theme, how far a text runs
-// over the empty cells beside it and what is a figure, which is never cut, and
-// what a copied range is. Pure: no DOM, no calls.
+// over the empty cells beside it and what is a figure, which is never cut, what
+// there is of the sheet that isn't seen, and what a copied range is. Pure: no
+// DOM, no calls.
 
 /** letters(27): "AA". */
 export function letters(c) {
@@ -16,20 +17,22 @@ export function letters(c) {
  * axis(n, def, spans, k, least): n rows (or columns) of def, but for the
  * spans [first, last, size]; k: Excel's pixels to ours, least: the smallest a
  * shown one gets. 0 stays 0: hidden.
- *   start(i)  where i begins     size(i)   its size
- *   at(px)    the one at px      total     all of them
+ *   start(i)  where i begins     size(i)      its size
+ *   at(px)    the one at px      total        all of them
+ *   hidden    how many are       shown(a, z)  how many of a to z aren't
  */
 export function axis(n, def, spans = [], k = 1, least = 0) {
   const px = (v) => (v > 0 ? Math.max(least, Math.round(v * k)) : 0);
   const base = px(def), runs = []; // [the first of it, where it begins, the size of each]
-  let next = 1, y = 0;
-  const add = (to, s) => { if (to < next) return; runs.push([next, y, s]); y += (to - next + 1) * s; next = to + 1; };
+  let next = 1, y = 0, hidden = 0;
+  const add = (to, s) => { if (to < next) return; runs.push([next, y, s]); y += (to - next + 1) * s; if (!s) hidden += to - next + 1; next = to + 1; };
   for (const [a, b, v] of spans) { if (a > n) break; add(a - 1, base); add(Math.min(b, n), px(v)); }
   add(n, base);
   const find = (j, v) => { let lo = 0, hi = runs.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (runs[m][j] <= v) lo = m; else hi = m - 1; } return Math.max(0, lo); };
   const run = (i) => runs[find(0, i)] || [1, 0, base];
   return {
-    n, total: y,
+    n, total: y, hidden,
+    shown: (a, z) => { let k = 0; for (let j = find(0, a); runs[j] && runs[j][0] <= z; j++) if (runs[j][2]) k += Math.min(z, runs[j + 1] ? runs[j + 1][0] - 1 : n) - Math.max(a, runs[j][0]) + 1; return k; },
     start: (i) => { const [a, at, s] = run(i); return at + (i - a) * s; },
     size: (i) => run(i)[2],
     at: (px) => {
@@ -134,18 +137,41 @@ export const runs = (cell, look) => !!cell && !!cell.t && !cell.k && !look.w && 
 export const figure = (cell) => cell.k === 'n' || (!cell.k && !cell.q && /^[-+(]?\s*[^\p{L}\d\s]?\s*\d[\d\s.,'’]*[^\p{L}\d]{0,3}$/u.test(cell.t));
 
 /**
- * room(row, c, look, cols, last, need): how wide a text in column c may be:
- * its column's width, and that of the empty ones after it while it needs them.
+ * room(row, c, look, cols, last, need, free): how wide a text in column c may
+ * be: its column's width, and that of the empty ones after it while it needs
+ * them; after the last one the paper beside the sheet, so much of it.
  */
-export function room(row, c, look, cols, last, need) {
+export function room(row, c, look, cols, last, need, free = 0) {
   let w = cols.size(c);
   if (!runs(row[c - 1], look)) return w;
   for (let k = c + 1; k <= last && w < need; k++) {
     const x = row[k - 1];
-    if (x && (x.t || x.s)) break;
+    if (x && (x.t || x.s)) return w;
     w += cols.size(k);
   }
-  return w;
+  return w < need ? Math.min(need, w + free) : w;
+}
+
+// --- what isn't seen -----------------------------------------------------------------------------
+
+/** cut(layout): of which there is more in the file than was read: {rows, cols}. */
+export const cut = (l) => ({ rows: !!l.cut && l.cut !== 'cols', cols: /cols/.test(l.cut) });
+
+/**
+ * unseen(layout, rows, cols): what there is of a sheet that isn't seen, for
+ * the line under it: [{of, icon, say, tip}]. A sheet that is cut says how much
+ * of it there is; rows a filter leaves out aren't those somebody hid. (rows,
+ * cols: its axes.)
+ */
+export function unseen(l, rows, cols) {
+  const many = (n, one) => `${n.toLocaleString('en')} ${one}${n === 1 ? '' : 's'}`, both = (r, c) => [r, c].filter(Boolean).join(', ');
+  const first = (n, one) => (n === 1 ? one : many(n, one)), part = cut(l), out = [];
+  if (part.rows || part.cols) out.push({ of: 'cut', icon: '', say: `First ${both(part.rows && first(l.rows, 'row'), part.cols && first(l.cols, 'column'))}`, tip: 'The file has more' });
+  const r = rows.hidden && many(rows.hidden, 'row'), c = cols.hidden && many(cols.hidden, 'column');
+  if (r && l.filter) out.push({ of: 'filter', icon: 'filter', say: r, tip: 'Left out by a filter' });
+  if (c || (r && !l.filter)) out.push({ of: 'hidden', icon: 'eye-slash', say: both(!l.filter && r, c), tip: 'Hidden in the workbook' });
+  for (const [n, of, icon] of [[l.charts, 'chart', 'chart'], [l.pictures, 'picture', 'photo'], [l.shapes, 'shape', 'maximize'], [l.comments, 'comment', 'chat']]) if (n) out.push({ of, icon, say: String(n), tip: `${many(n, of)} not shown` });
+  return out;
 }
 
 /** span(sel): the corners of a selection {r, c, r2, c2} in order, and how many cells it has. */
@@ -154,12 +180,13 @@ export const span = (s) => {
   return { r1, r2, c1, c2, n: (r2 - r1 + 1) * (c2 - c1 + 1) };
 };
 
-/** copied(sel, cell): the range as text a spreadsheet takes: tabs, lines, quotes where a cell has either in it. */
-export function copied(sel, cell) {
+/** copied(sel, cell, has): the range as text a spreadsheet takes: tabs, lines, quotes where a cell has either in it; without the rows has(r) leaves out. */
+export function copied(sel, cell, has = () => true) {
   const { r1, r2, c1, c2, n } = span(sel), out = [];
   if (n === 1) return (cell(r1, c1) || {}).t || '';
   const say = (t) => (/[\t\n\r"]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t);
   for (let r = r1; r <= r2; r++) {
+    if (!has(r)) continue;
     const row = [];
     for (let c = c1; c <= c2; c++) row.push(say((cell(r, c) || {}).t || ''));
     out.push(row.join('\t'));
