@@ -58,6 +58,7 @@ web/agent-signin-device.js  error  Not the provider's own sign-in page (…). Do
 web/agent-signin-list.js  loss  Remove …? Coding agents running on it are ended. The … [...]
 web/agent-signin-list.js  loss  Delete …'s home on ……? It can't be brought back.
 web/agent-signins.js  approval  Your sign-in is used here, and this tile's code can read [...]
+web/agent-signins.js  approval  Your sign-in is used here, and these tiles' code can read [...]
 web/agent-signins.js  state  Until you trust this tile, sessions here are confined like [...]
 web/agent-signins.js  approval  Someone else could change this tile's code before. What may [...]
 web/agent-signins.js  approval  Someone else can change this tile's code. What may it see [...]

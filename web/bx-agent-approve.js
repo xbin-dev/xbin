@@ -61,7 +61,7 @@
  * saved sign-in a new session runs on, the trust line, reading the web,
  * hidden text) is said in the body.
  */
-import { LitElement, html, css, nothing, keyed } from '/vendor/lit-all.min.js';
+import { LitElement, html, css, unsafeCSS, nothing, keyed } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import '/vendor/bx-tile-icon.js'; // the Tile row names the tile with its icon (D369)
 import { chromeCss } from '/vendor/agent-chrome-css.js';
@@ -74,9 +74,11 @@ import { trustWords, offerWords, SHOW_FIRST } from '/vendor/agent-signins.js';
 import { agentPrefs } from '/vendor/agent-prefs.js';
 import { isHidden, onPrefsChanged, HIDDEN } from '/vendor/harness-hidden.js';
 import { homeRow, homeBody, homeQuestion } from '/vendor/agent-home-line.js';
+import { isSet } from '/vendor/agent-several-words.js';
+import { SeveralStart, tilesRow, severalCssText } from '/vendor/agent-several-rows.js';
 import { NOTE, noteOf } from '/vendor/agent-decide-words.js';
 import { HOLD } from '/vendor/agent-foot-words.js';
-import { pickOf, picked, startView, choose, contChoice, messageView, askedParts, sheetBody, sheetHeading, SHEET, signedOutStart, offerSaved, SIGNED_OUT, allowBase, signinWith } from '/vendor/agent-start-words.js';
+import { pickOf, repick, picked, startView, choose, contChoice, messageView, askedParts, sheetBody, sheetHeading, SHEET, signedOutStart, offerSaved, SIGNED_OUT, allowBase, signinWith } from '/vendor/agent-start-words.js';
 import {
   CHOICES, DURATIONS, tile, levelWords, sends, undoWords, grantChoices, allowLabel, allowSpoken, approveBody, widerWords, sessionRows, settled,
   stopRefusal, stopWords, reveal, HIDDEN_NOTE, clipText, clipNote, ownerWords, webRows, mcpRows, READ_WEB, TRY_AGAIN, STANDING, standingLines, briefShown,
@@ -98,6 +100,7 @@ export const shown = (text) => reveal(text).parts.map((p) => (p.hidden ? html`<s
 /** hiddenLine(text): above text that holds a hidden character, the line that says so (nothing for text that holds none). */
 export const hiddenLine = (text) => (reveal(text).hidden ? html`<div class="small hidnote" data-hidden><bx-icon name="warning"></bx-icon><span>${HIDDEN_NOTE}</span></div>` : nothing);
 
+const TOLD = 'What it will be told';
 export { uncovered, onUnsettled }; // (/vendor/agent-armed.js: shared with the sign-in card's trust button, the plan's review, the permission cards)
 
 /**
@@ -263,7 +266,7 @@ export class BxAgentApprove extends LitElement {
     _kept: { state: true }, // an end's sessions the person unticked, by id (D321): every one starts ticked
   };
 
-  static styles = [chromeCss, css`
+  static styles = [chromeCss, unsafeCSS(severalCssText), css`
     :host { display: block; }
     .sheet { display: flex; flex-direction: column; max-height: 100%; background: var(--bx-panel-2, #262730); border: 2px solid var(--bx-text, #E9EAF0);
       box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6)); }
@@ -311,6 +314,13 @@ export class BxAgentApprove extends LitElement {
     this._timer = 0;
     this.store = agentStore();
     this._widen = new WidenGuard(this); // the wider standing choices
+    // a start on several tiles (D441): its ticks; drawn again, what the person picked stays where it can, and a trust
+    // they gave for other tiles than are asked about now is asked again
+    this._set = new SeveralStart(this, (drawn, asks) => {
+      this._pick = repick(this._pick, drawn);
+      if (asks) this._ticks = this._ticks.without ? { without: true } : {};
+      this._arm();
+    });
     this.addEventListener('bx-signin-done', (e) => this._signedHere(e)); // a sign-in made on this sheet's card (D267)
   }
 
@@ -318,16 +328,17 @@ export class BxAgentApprove extends LitElement {
   async _signedHere(e) {
     const sg = e.detail && e.detail.saved;
     if (!sg || !this.request || this.request.kind !== 'session') return;
-    const next = offerSaved(this.request, sg, e.detail.here), keep = this._pick;
+    const next = offerSaved(this.request, sg, e.detail.here), keep = this._pick, { off, seen, drawn } = this._set;
     if (next === this.request) return;
     this.request = next;
     await this.updateComplete;
     this._pick = keep;
+    Object.assign(this._set, { off, seen, drawn: drawn && offerSaved(drawn, sg, e.detail.here) });
   }
 
   willUpdate(ch) {
     if (ch.has('request')) {
-      this._choice = 'once'; this._duration = ''; this._step = 'main'; this._err = ''; this._all = false; this._allBrief = false; this._stopped = ''; this._ticks = {}; this._note = null; this._kept = {};
+      this._choice = 'once'; this._duration = ''; this._step = 'main'; this._err = ''; this._all = false; this._allBrief = false; this._stopped = ''; this._ticks = {}; this._note = null; this._kept = {}; this._set.reset();
       this._pick = this.request && this.request.kind === 'session' ? pickOf(this.request) : null;
       this._arm();
     }
@@ -401,8 +412,8 @@ export class BxAgentApprove extends LitElement {
 
   async _allow(e) {
     if (!this._may(e) || this.stopped) return;
-    const req = this.request;
-    if (this._unread(req)) return; // (its button says so, and isn't armed)
+    const req = this._set.req;
+    if (this._unread(req) || this._set.waits()) return; // (its button says so, and isn't armed)
     if (req.kind === 'call' && this._choice === 'tile' && this._step === 'main') { this._step = 'wider'; this._arm(); return; }
     this._busy = true; this._err = '';
     // the pick, and how much of the text was on screen when the person clicked: xbind allows only all of it (D251 review
@@ -414,7 +425,8 @@ export class BxAgentApprove extends LitElement {
       if (!ends.length) { this._busy = false; this._err = END.none; return; }
       base.end = ends;
     }
-    const body = sheetBody(req, this._pick, this._onScreen(req).text, continuing ? base : homeBody(req, this._ticks, base)); // the Home line's answer (D255)
+    // the Home line's answer (D255): a session it goes on in keeps its home, but where it gets more tiles they ask too
+    const body = this._set.body(sheetBody(req, this._pick, this._onScreen(req).text, continuing && !isSet(req) ? base : homeBody(req, this._ticks, base)), continuing);
     const r = req.state === 'failed' ? await this.store.retry(req.id, body) : await this.store.approve(req.id, body);
     this._busy = false;
     // stopped meanwhile: say why where Allow was — never send it again
@@ -451,14 +463,15 @@ export class BxAgentApprove extends LitElement {
   }
 
   render() {
-    const req = this.request;
+    const req = this._set.req;
     if (!req) return nothing;
     // a start that failed for a reason not the agent's: its person's Try again is decided here, like an approval —
     // its earlier picks preselected, the sign-in unticked, Allow armed late (D250 review L3)
     const retrying = req.state === 'failed' && !!(req.failure && req.failure.retry);
     const pending = req.state === 'pending' || retrying;
     const v = req.kind === 'session' && this._pick ? startView(req, this._pick) : null;
-    const h = sheetHeading(req, v); // (the app's sheet says the same: agent-start-words.js)
+    const set = this._set.on && pending;
+    const h = sheetHeading(set ? this.request : req, v, set ? this._set.count(!!(v && v.continuing)) : undefined); // (the app's sheet says the same: agent-start-words.js)
     return html`<div class="sheet" role="dialog" aria-modal=${this.docked ? nothing : 'true'} aria-labelledby="h" aria-roledescription="xbin approval" data-kind=${req.kind} data-step=${this._step} @keydown=${this._key}>
       <div class="xbar"><bx-icon name="shield"></bx-icon><span>xbin</span><span>approval</span>${this.position ? html`<span data-position>${this.position}</span>` : nothing}
         ${this.person ? html`<span class="who">asking ${this.person}</span>` : nothing}
@@ -481,6 +494,7 @@ export class BxAgentApprove extends LitElement {
   }
 
   _tileRow(req) {
+    if (isSet(req)) return tilesRow(req);
     const t = tile(req), p = req.preview || {};
     return html`<dt>Tile</dt><dd><span class="parts">${t.path ? html`<bx-tile-icon tile=${t.path} size="16"></bx-tile-icon>` : nothing}<b>${shown(t.name)}</b><span class="mono muted">${shown(t.path)}</span>${t.org ? html`<span class="muted" data-org>${shown(t.org)}</span>` : nothing}</span>
       ${levelWords(p.level) ? html`<div class="small muted">${levelWords(p.level)}</div>` : nothing}</dd>`;
@@ -537,11 +551,17 @@ export class BxAgentApprove extends LitElement {
       this._pick = choose(this._pick, req, field, value);
       if (field === 'harness') this._ticks = {}; // the sign-in offered is that coding agent's
     };
+    // what it is to do: under the tile on one, first on several (its tiles, a row each, come next)
+    const told = html`${r.briefBy ? html`<div class="small" data-row="brief-by">${r.briefBy}</div>` : nothing}${hiddenLine(r.brief)}<pre class="body brief" tabindex="-1" data-row="brief">${r.brief ? html`${shown(brief.box)}${brief.clipped ? '…' : ''}` : '(nothing: it starts without a message)'}</pre>
+          ${standingEl(brief.standing)}${this._set.told()}
+          <div class="small muted">${brief.clipped ? html`${clipNote(brief)} <button class="link" data-show-all @click=${() => this._showAll('_allBrief')}>Show all</button> ` : nothing}${SHEET.sent}${r.brief ? html` ${prettyLink(() => r.brief, 'What it will be told')}` : nothing}</div>`;
+    const several = this._set.on, keeps = !!(v && v.continuing) && !(several && homeQuestion(req)); // (keeps: its session's own home, nothing to ask)
     return html`${v && v.cont ? html`<div class="cont" role="radiogroup" aria-label=${SHEET.whereItGoes} data-continue>
         ${/* a switch drops a tick that was the other choice's (D250 review L1); continuing is one plain approval (D251) */ ''}<label class=${v.continuing ? 'on' : ''}><input type="radio" name="cont" data-cont="continue" .checked=${v.continuing} @change=${() => { this._pick = contChoice(this._pick, req, true); this._ticks = {}; }}>
           <span><b>${v.cont.label}</b><span class="chips" data-cont-chips>${v.cont.chips.map((c) => html`<span class="chip">${c}</span>`)}${signinName(v.cont.signInId)}</span></span></label>
         <label class=${v.continuing ? '' : 'on'}><input type="radio" name="cont" data-cont="new" .checked=${!v.continuing} @change=${() => { this._pick = contChoice(this._pick, req, false); this._ticks = {}; }}>
           <span>${v.cont.sub}</span></label></div>` : nothing}
+      ${several ? html`<div class="sv"><div class="svg"><section class="told"><h3>${TOLD}</h3>${told}</section><section>${this._set.rows(!!(v && v.continuing))}</section></div></div>` : nothing}
       <dl class="rows">
         ${v && v.pickers.length ? v.pickers.map((pk) => html`<dt data-tip=${pk.id === 'harness' ? r.tip : nothing}><label for=${`pick-${pk.id}`}>${pk.label}</label></dt><dd class="pick" data-pick=${pk.id}>
             ${/* a new select for new options: one whose options are swapped under it keeps the old (dirty) selection, and
@@ -558,17 +578,15 @@ export class BxAgentApprove extends LitElement {
         ${v && (v.pickers.length || v.continuing) ? nothing /* the Mode picker says it (and a continued session's chips): not a second Mode row */
           : html`<dt>Mode</dt><dd data-row="mode"><span class="chip" data-mode-chip>${r.mode.tag}</span>${r.mode.name ? html` <span class="mono muted">${r.mode.name}</span>` : nothing}<div class="small" data-mode-fact>${r.mode.text}</div>
             ${r.resumed ? html`<div class="small err" data-resumed>${r.resumed}</div>` : nothing}</dd>`}
-        ${this._tileRow(req)}
-        ${v && v.continuing ? nothing : homeRow(req, { ...this._ticks, guard: this._widen, set: (patch) => { this._ticks = { ...this._ticks, ...patch }; } })}
+        ${several ? nothing : this._tileRow(req)}
+        ${keeps ? nothing : homeRow(req, { ...this._ticks, guard: this._widen, set: (patch) => { this._ticks = { ...this._ticks, ...patch }; } })}
         ${/* with a Home line, trusting the tile is its question: the sign-in's own trust line is not drawn beside it (D255) */
           v && v.continuing ? nothing : signinRow(homeQuestion(req) && r.signin ? { ...r, signin: { ...r.signin, trust: null } } : r.signin && !r.signin.offer ? { ...r, signin: { ...r.signin, tile: req.tile || '' } } : r,
             { ...this._ticks, guard: this._widen, set: (patch) => { this._ticks = { ...this._ticks, ...patch }; }, rearm: () => this._arm() })}
         ${/* a new start's network and tile APIs: a continued session keeps its own, which its chips say (D253) */
           v && v.continuing ? nothing : html`<dt>Network</dt><dd>${r.network}</dd>
         <dt>Other tiles</dt><dd>${r.others}</dd>`}
-        <dt>What it will be told</dt><dd>${r.briefBy ? html`<div class="small" data-row="brief-by">${r.briefBy}</div>` : nothing}${hiddenLine(r.brief)}<pre class="body brief" tabindex="-1" data-row="brief">${r.brief ? html`${shown(brief.box)}${brief.clipped ? '…' : ''}` : '(nothing: it starts without a message)'}</pre>
-          ${standingEl(brief.standing)}
-          <div class="small muted">${brief.clipped ? html`${clipNote(brief)} <button class="link" data-show-all @click=${() => this._showAll('_allBrief')}>Show all</button> ` : nothing}${SHEET.sent}${r.brief ? html` ${prettyLink(() => r.brief, 'What it will be told')}` : nothing}</div></dd>
+        ${several ? nothing : html`<dt>${TOLD}</dt><dd>${told}</dd>`}
       </dl>
       <details class="call small" data-details><summary>${SHEET.details}</summary><div class="mono" data-call>${v ? v.details : `${req.method} ${req.target}`}</div></details>
       ${this._quote(req.summary)}`;
@@ -666,7 +684,7 @@ export class BxAgentApprove extends LitElement {
   // Deny on the left, the quiet secondary; Allow on the right, the ordinary primary — a mode is a fact, not a danger
   // (D251); never by promoting Deny (D250). The when: each fact an element of its own.
   _foot(req, v) {
-    const unread = this._unread(req);
+    const unread = this._unread(req) ? SHEET.unread : this._set.waits(); // (on several tiles: every row on screen, D441)
     const none = req.kind === 'end' && !this._ended(req).length; // (D321: nothing ticked, nothing to allow)
     const on = this._armed && !this._busy && !unread && !none;
     const when = req.kind === 'call' || req.kind === 'mcp' ? askedParts(req) : ['asked every time'];
@@ -683,7 +701,7 @@ export class BxAgentApprove extends LitElement {
       ${hold ? heldLine() : nothing}
       ${asks && this._note !== null && !hold ? noteBox({ id: 'note', text: this._note, set: (t) => { this._note = t; }, close: () => { this._note = null; this.renderRoot.querySelector('button[data-ask-changes]')?.focus(); },
         send: (e, note) => this._deny(e, note), label: NOTE.deny, busy: this._busy }) : nothing}<div class="foot">
-      <span class="when small muted">${unread ? html`<span data-unread>${SHEET.unread}</span>` : when.map((x) => html`<span>${x}</span>`)}</span>
+      <span class="when small muted">${unread ? html`<span data-unread>${unread}</span>` : when.map((x) => html`<span>${x}</span>`)}</span>
       ${/* the quiet one — filled only where nothing can be allowed and it is the sheet's one button (as the app's) */ ''}<button data-deny class=${this.stopped ? 'primary' : ''} ?disabled=${this._busy || hold} aria-describedby=${described(hold)} @click=${this._deny}>Deny</button>
       ${asks ? html`<button data-ask-changes aria-expanded=${this._note !== null ? 'true' : 'false'} ?disabled=${this._busy || hold} aria-describedby=${described(hold)} @click=${() => this._askChanges()}>${NOTE.ask}</button>` : nothing}
       ${this.stopped ? this._stop() : html`<button class=${out ? 'arming' : 'primary arming'} data-allow=${this._choice} data-signed-out=${out ? 'true' : nothing} ?disabled=${hold} aria-describedby=${described(hold)} aria-disabled=${on && !hold ? 'false' : 'true'} aria-label=${v || req.kind === 'message' || req.kind === 'end' || out ? label : allowSpoken(req, this._choice)}
@@ -700,7 +718,7 @@ export class BxAgentApprove extends LitElement {
 
   // Show all: the rest of the text, and focus — which was on the button that goes — on the text itself (Escape still closes)
   async _showAll(which) {
-    const at = this.renderRoot.activeElement && this.renderRoot.activeElement.closest('dd');
+    const at = this.renderRoot.activeElement && this.renderRoot.activeElement.closest('dd, section');
     this[which] = true;
     await this.updateComplete;
     (at && at.querySelector('pre') || this.renderRoot.querySelector('h2'))?.focus();

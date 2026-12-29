@@ -37,14 +37,16 @@ func wsAgentTools() []coordTool {
 	agent := strProp("the tile agent: its number as tile_agents lists it (#3)")
 	return []coordTool{
 		{Spec: toolSpec{Type: "function", Function: funcDef{Name: "tile_agent_brief",
-			Description: "Write the brief for a tile agent — a coding agent that works inside one tile — and show it to your person, who can edit it. This starts nothing. " +
+			Description: "Write the brief for a tile agent — a coding agent that works inside a tile, or inside several at once — and show it to your person, who can edit it. This starts nothing. " +
 				"Use it whenever an outcome needs something built, changed or fixed in a tile: you don't change code, a tile's agent does. " +
+				"ONE change that has to fit in several tiles at once (an API and all that call it): tiles instead of tile — one tile agent writes them all, one approval. " +
 				"Write the brief for someone who saw none of this conversation: the outcome wanted (not the steps), how anyone can tell it is done, what must not be touched, how to check, and what you already found out. " +
-				"For a tool an agent instance should get (an MCP server in a tile of its own, bound to the instance's mcp slot): template \"mcp-tool\" with tool {name, arguments, result} — it fills done_when, check_by, what is known and what to leave alone. " +
-				"For a tile's update (updates lists them: a tile made from a template, a builtin update filed as a proposal): template \"update\" with only the tile — the brief is xbin's, word for word. " +
+				"A tool for an agent instance: template \"mcp-tool\" with tool. A tile's update (updates lists them): template \"update\" with only the tile — the brief is xbin's. " +
 				"Its answer says which coding agent the start would run on. Next: tile_agent_start with the brief's number.",
-			Parameters: obj([]string{"tile"}, withBriefTemplate(map[string]any{
+			// (either tile or tiles: wsBriefTiles says which is missing)
+			Parameters: obj(nil, withBriefTemplate(map[string]any{
 				"tile":        strProp("the tile's path, as workspace_map lists it"),
+				"tiles":       wsTilesProp(),
 				"goal":        strProp("the outcome wanted, in the person's terms"),
 				"done_when":   strProp("what is true when it is done — something that can be checked"),
 				"leave_alone": strProp("what it must not change (data, other features, the look)"),
@@ -54,7 +56,7 @@ func wsAgentTools() []coordTool {
 			Run: wsTool(wsBriefTool)},
 		{Write: true, Spec: toolSpec{Type: "function", Function: funcDef{Name: "tile_agent_start",
 			Description: "Start a tile agent from a brief (or continue one that stopped, with resume). Your person is asked (rarely, their preference lets it start unasked: then Start on the brief's card is their go-ahead): xbin shows the brief exactly as sent, and they pick the coding agent, model and mode there — their pick runs. Tile agents normally act without asking, in their tile's sandbox: your person approving what you tell them is the check. It answers \"pending\": file it and carry on, don't ask in chat first; what ran, or their no, reaches you as an update. " +
-				"If a tile agent this conversation started is idle there, the brief goes to IT as a follow-up — one session, one approval — unless you pass new: true with a reason they see; never open a new session to avoid an approval. A follow-up to a working session is tile_agent_message. " +
+				"If a tile agent this conversation started is idle there (of a brief on several tiles: on these or fewer, which is then given the rest), the brief goes to IT as a follow-up, one approval, unless you pass new: true with a reason they see. A follow-up to a working session is tile_agent_message. " +
 				"Leave out harness, model and mode unless your person named one: xbin uses their own choice; one you pass, the approval preselects (mode after theirs). " +
 				"The session is theirs to see and answer; you are told when it ends a turn, fails, or asks them a question.",
 			Parameters: obj(nil, map[string]any{
@@ -97,7 +99,7 @@ func wsAgentTools() []coordTool {
 			Parameters:  obj([]string{"agent"}, map[string]any{"agent": agent})}},
 			Run: wsTool(wsAgentResultTool)},
 		{Spec: toolSpec{Type: "function", Function: funcDef{Name: "tile_agent_result",
-			Description: "Where a tile agent stands and what it left, in one read: its state now — starting, working, waiting for your person (and on what), ended its turn, failed or stopped — its last line and whether messages of yours are held behind your person's answer; and once a turn ended, its final answer, the files it changed as a count of lines (never the code), and the commands it ran to check with how each ended. A read. " +
+			Description: "Where a tile agent stands and what it left, in one read: its state now — starting, working, waiting for your person (and on what), ended its turn, failed or stopped — its last line and whether messages of yours are held behind your person's answer; and once a turn ended, its final answer, the files it changed as a count of lines (never the code) — on several tiles a line for each, with whether what changed there runs — and the commands it ran to check with how each ended. A read. " +
 				"You are told of changes anyway; use it when you need the state now, and before you tell your person the work is done — the report is the agent's own: check it against done-when, and say what you checked and what you didn't.",
 			Parameters: obj([]string{"agent"}, map[string]any{"agent": agent})}},
 			Run: wsTool(wsAgentResultTool)},
@@ -118,8 +120,23 @@ func wsAgentTools() []coordTool {
 // wsBriefText is the brief as the tile agent is told it: the objective,
 // what is known, the boundaries, how to verify, and the report wanted.
 func wsBriefText(b *wsBrief, person string) string {
+	if b.several() {
+		return wsSeveralBriefText(b, person) // (ws_several.go)
+	}
 	var s strings.Builder
 	fmt.Fprintf(&s, "This is a piece of work in this tile, handed to you by %s's workspace agent on their behalf.\n\n", orStr(person, "your person"))
+	s.WriteString(wsBriefBody(b))
+	s.WriteString("\nWork inside this tile only. When you are done, answer with: what you changed (each file in a sentence), what you ran to check it and how it ended, and anything you could not do or could not verify. " +
+		"If you need a decision or a permission, ask: your questions go to " + orStr(person, "the person") + ", not to the workspace agent.")
+	// xbin's standing lines, word for word (D270): xbind labels a brief that ends with them as the agent's text
+	// with xbin's block, so the person's review tells the two apart
+	s.WriteString("\n\n" + xbin.BriefStanding)
+	return s.String()
+}
+
+// wsBriefBody is a brief's fields, a paragraph each.
+func wsBriefBody(b *wsBrief) string {
+	var s strings.Builder
 	fmt.Fprintf(&s, "Goal: %s\n", strings.TrimSpace(b.Goal))
 	fmt.Fprintf(&s, "Done when: %s\n", strings.TrimSpace(b.DoneWhen))
 	if v := strings.TrimSpace(b.LeaveAlone); v != "" {
@@ -131,16 +148,11 @@ func wsBriefText(b *wsBrief, person string) string {
 	if v := strings.TrimSpace(b.Known); v != "" {
 		fmt.Fprintf(&s, "Already known: %s\n", v)
 	}
-	s.WriteString("\nWork inside this tile only. When you are done, answer with: what you changed (each file in a sentence), what you ran to check it and how it ended, and anything you could not do or could not verify. " +
-		"If you need a decision or a permission, ask: your questions go to " + orStr(person, "the person") + ", not to the workspace agent.")
-	// xbin's standing lines, word for word (D270): xbind labels a brief that ends with them as the agent's text
-	// with xbin's block, so the person's review tells the two apart
-	s.WriteString("\n\n" + xbin.BriefStanding)
 	return s.String()
 }
 
 func wsBriefWords(b *wsBrief) string {
-	out := fmt.Sprintf("Brief %d for %s (%s):\n- Goal: %s\n- Done when: %s", b.ID, b.Tile, b.State, b.Goal, b.DoneWhen)
+	out := fmt.Sprintf("Brief %d for %s (%s):\n- Goal: %s\n- Done when: %s", b.ID, wsNames(b.all()), b.State, b.Goal, b.DoneWhen)
 	if b.LeaveAlone != "" {
 		out += "\n- Leave alone: " + b.LeaveAlone
 	}
@@ -153,6 +165,7 @@ func wsBriefWords(b *wsBrief) string {
 func wsBriefTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (string, error) {
 	var a struct {
 		Tile       string          `json:"tile"`
+		Tiles      []wsNeed        `json:"tiles"` // several, in place of tile (ws_several.go)
 		Goal       string          `json:"goal"`
 		DoneWhen   string          `json:"done_when"`
 		LeaveAlone string          `json:"leave_alone"`
@@ -163,6 +176,9 @@ func wsBriefTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (str
 	}
 	if err := coordArgs(c.Args, &a); err != nil {
 		return "", err
+	}
+	if len(a.Tiles) > 0 && a.Template != "" {
+		return "", errors.New("template: for one tile — a brief on several says its work itself")
 	}
 	f := wsBriefFields{Goal: a.Goal, DoneWhen: a.DoneWhen, LeaveAlone: a.LeaveAlone, CheckBy: a.CheckBy, Known: a.Known}
 	xbinBrief := ""
@@ -180,7 +196,15 @@ func wsBriefTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (str
 		return "", err
 	}
 	a.Goal, a.DoneWhen, a.LeaveAlone, a.CheckBy, a.Known = f.Goal, f.DoneWhen, f.LeaveAlone, f.CheckBy, f.Known
-	t, err := wsFindTile(ctx, ag, s, a.Tile)
+	var t wsTile // where it starts
+	find := wsTileFinder(ctx, ag, s)
+	first, tiles, err := wsBriefTiles(a.Tile, a.Tiles, func(name string) (string, error) {
+		f, err := find(name)
+		if t.Path == "" {
+			t = f
+		}
+		return f.Path, err
+	})
 	if err != nil {
 		return "", err
 	}
@@ -196,22 +220,22 @@ func wsBriefTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (str
 			return "", fmt.Errorf("a field of a brief holds at most %d characters: put the detail in a notebook page and name it", wsBriefField)
 		}
 	}
-	b := &wsBrief{Run: s.Run, Tile: t.Path, Goal: a.Goal, DoneWhen: a.DoneWhen, LeaveAlone: strings.TrimSpace(a.LeaveAlone),
+	b := &wsBrief{Run: s.Run, Tile: first, Tiles: tiles, Goal: a.Goal, DoneWhen: a.DoneWhen, LeaveAlone: strings.TrimSpace(a.LeaveAlone),
 		CheckBy: strings.TrimSpace(a.CheckBy), Known: strings.TrimSpace(a.Known), State: "draft", CallID: toolCallOf(ctx), Created: nowMs(), Xbin: xbinBrief}
 	err = ag.db.Tx(func(tx *DB) error {
-		// a newer brief for the tile replaces drafts nobody started
-		if _, err := tx.q.Exec(`UPDATE ws_briefs SET state='replaced', updated_ms=? WHERE run_id=? AND tile=? AND state='draft'`, nowMs(), s.Run, t.Path); err != nil {
+		// a newer brief for the tile (on several: started in the same one) replaces drafts nobody started
+		if _, err := tx.q.Exec(`UPDATE ws_briefs SET state='replaced', updated_ms=? WHERE run_id=? AND tile=? AND (tiles='')=? AND state='draft'`, nowMs(), s.Run, first, !b.several()); err != nil {
 			return err
 		}
-		return tx.q.QueryRow(`INSERT INTO ws_briefs (run_id, tile, goal, done_when, leave_alone, check_by, known, state, call_id, created_ms, updated_ms, xbin)
-			VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?) RETURNING id`, s.Run, b.Tile, b.Goal, b.DoneWhen, b.LeaveAlone, b.CheckBy, b.Known, b.CallID, b.Created, b.Created, b.Xbin).Scan(&b.ID)
+		return tx.q.QueryRow(`INSERT INTO ws_briefs (run_id, tile, tiles, goal, done_when, leave_alone, check_by, known, state, call_id, created_ms, updated_ms, xbin)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?) RETURNING id`, s.Run, b.Tile, wsNeedsJSON(b.Tiles), b.Goal, b.DoneWhen, b.LeaveAlone, b.CheckBy, b.Known, b.CallID, b.Created, b.Created, b.Xbin).Scan(&b.ID)
 	})
 	if err != nil {
 		return "", err
 	}
 	ag.wsChanged(s.Run, "brief")
 	on := ""
-	w, signedOut := ag.wsStartLook(ctx, s, t.Path, "", "")
+	w, signedOut := ag.wsStartLook(ctx, s, first, "", "", wsNeeded(tiles)...)
 	if signedOut != "" {
 		w, _, _ = strings.Cut(w, " — it would start signed out") // said first, below
 	}
@@ -220,7 +244,7 @@ func wsBriefTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (str
 	}
 	return wsBriefSignedOut(signedOut) + fmt.Sprintf("Brief %d for %s is in front of your person, who can edit it. Nothing has started.%s "+
 		"Next: tile_agent_start {\"brief\": %d} — xbin shows them the brief as it will be sent and asks them to allow the start. "+
-		"If they ask you to change it, write a new brief — and if this one's start already waits for them, start the new one with replaces: that request's number, so the new one takes its place.", b.ID, t.name(), on, b.ID), nil
+		"If they ask you to change it, write a new brief — and if this one's start already waits for them, start the new one with replaces: that request's number, so the new one takes its place.", b.ID, map[bool]string{true: t.name(), false: fmt.Sprintf("%d tiles (%s)", len(tiles), wsNames(b.all()))}[!b.several()], on, b.ID), nil
 }
 
 // --- starting ------------------------------------------------------------------------
@@ -233,7 +257,8 @@ func wsStartOf(b *wsBrief, person string) wsAgentStart {
 	if b.Xbin != "" {
 		return wsAgentStart{Tile: b.Tile, Harness: b.Harness, Brief: b.Xbin, Name: clip(oneLineTitle(b.Goal), 60)}
 	}
-	return wsAgentStart{Tile: b.Tile, Harness: b.Harness, Prompt: wsBriefText(b, person), Name: clip(oneLineTitle(b.Goal), 60)}
+	tiles, reasons := wsStartTiles(b)
+	return wsAgentStart{Tile: b.Tile, Tiles: tiles, Reasons: reasons, Harness: b.Harness, Prompt: wsBriefText(b, person), Name: clip(oneLineTitle(b.Goal), 60)}
 }
 
 // wsStartSummary is the agent's own line beside a start's request. The
@@ -241,7 +266,7 @@ func wsStartOf(b *wsBrief, person string) wsAgentStart {
 // told first.
 func wsStartSummary(a wsAgentStart, b *wsBrief) string {
 	if a.Resume != "" || b == nil {
-		return "Continue the tile agent in " + a.Tile + " where it stopped."
+		return "Continue the tile agent " + wsOnWhere(a.all()) + " where it stopped."
 	}
 	return clip(b.Goal, 600)
 }
@@ -250,8 +275,8 @@ func wsStartSummary(a wsAgentStart, b *wsBrief) string {
 // Code, asks before acting"), by xbind's defaults and the person's pick —
 // picked the coding agent the start names, named its model; "" when xbind
 // doesn't say.
-func (ag *Agent) wsRunsOn(ctx context.Context, s *wsSession, tile, picked, named string) string {
-	on, _ := ag.wsStartLook(ctx, s, tile, picked, named)
+func (ag *Agent) wsRunsOn(ctx context.Context, s *wsSession, tile, picked, named string, others ...string) string {
+	on, _ := ag.wsStartLook(ctx, s, tile, picked, named, others...)
 	return on
 }
 
@@ -262,10 +287,10 @@ func (ag *Agent) wsRunsOn(ctx context.Context, s *wsSession, tile, picked, named
 // unasked or from an xbind that doesn't say, start-defaults' reading.
 func (ag *Agent) wsRunsOnDry(ctx context.Context, s *wsSession, start wsAgentStart, dry *wsDry) string {
 	if dry == nil || !dry.NeedsApproval || dry.Chosen == nil {
-		return ag.wsRunsOn(ctx, s, start.Tile, start.Harness, start.Model)
+		return ag.wsRunsOn(ctx, s, start.Tile, start.Harness, start.Model, start.Tiles...)
 	}
 	var d wsStartDefaults
-	if err := ag.wsWith(ctx, s, func(sid string) (err error) { d, err = wsX.StartDefaults(ctx, sid, start.Tile); return }); err != nil {
+	if err := ag.wsWith(ctx, s, func(sid string) (err error) { d, err = wsX.StartDefaults(ctx, sid, start.Tile, start.Tiles...); return }); err != nil {
 		return ""
 	}
 	d.Chosen = dry.Chosen
@@ -348,8 +373,8 @@ func wsSigninFirst(name string, offered bool) string {
 // would run on (picked, else the person's own choice, else xbind's
 // default) when xbind says it would begin signed out; "" otherwise, or when
 // xbind doesn't say.
-func (ag *Agent) wsSignedOutStart(ctx context.Context, s *wsSession, tile, picked string) string {
-	_, out := ag.wsStartLook(ctx, s, tile, picked, "")
+func (ag *Agent) wsSignedOutStart(ctx context.Context, s *wsSession, tile, picked string, others ...string) string {
+	_, out := ag.wsStartLook(ctx, s, tile, picked, "", others...)
 	return out
 }
 
@@ -380,10 +405,10 @@ func wsStartTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (st
 			return "", fmt.Errorf("tile agent #%d is still open (%s): message it instead of continuing it", old.ID, old.Status)
 		}
 		if old.Status == "stopped" { // xbind said so of a session it keeps no record of: no transcript a resume could reopen
-			return "", fmt.Errorf("tile agent #%d can't be continued: xbin keeps no transcript of its session (it stopped before xbin could save one), so a resume would find nothing. What it changed in %s stays. Brief a new tile agent with what matters instead (tile_agent_brief, then tile_agent_start), and tell your person why", old.ID, old.Tile)
+			return "", fmt.Errorf("tile agent #%d can't be continued: xbin keeps no transcript of its session (it stopped before xbin could save one), so a resume would find nothing. What it changed in %s stays. Brief a new tile agent with what matters instead (tile_agent_brief, then tile_agent_start), and tell your person why", old.ID, wsNames(old.all()))
 		}
-		start = wsAgentStart{Tile: old.Tile, Resume: old.Session}
-		title = fmt.Sprintf("continue tile agent #%d in %s", old.ID, old.Tile)
+		start = wsAgentStart{Tile: old.Tile, Tiles: old.Tiles.list(), Resume: old.Session}
+		title = fmt.Sprintf("continue tile agent #%d %s", old.ID, old.where())
 	} else {
 		id := int64(toInt(args["brief"]))
 		b, err := ag.db.wsBrief(s.Run, id)
@@ -400,11 +425,11 @@ func wsStartTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (st
 				return "", fmt.Errorf("brief %d already waits for your person's decision: don't ask twice — to change what was asked, start it with replaces: that request's number", b.ID)
 			}
 		case "replaced":
-			return "", fmt.Errorf("brief %d was replaced by a newer one for %s (tile_agents lists them)", b.ID, b.Tile)
+			return "", fmt.Errorf("brief %d was replaced by a newer one for %s (tile_agents lists them)", b.ID, wsNames(b.all()))
 		}
 		brief, start = b, wsStartOf(b, s.Owner)
-		title = fmt.Sprintf("start a tile agent in %s", b.Tile)
-		if r := ag.wsPlanCovers(s.Run, "", b.Tile); r != nil && args["dry_run"] != true {
+		title = "start a tile agent " + wsOnWhere(b.all())
+		if r := ag.wsPlanCovers(s.Run, "", b.all()...); r != nil && args["dry_run"] != true {
 			return wsPlanWaits(r), nil
 		}
 		// the agent's suggestion, where its person named one (D250): xbin's approval preselects its coding agent, and
@@ -414,9 +439,10 @@ func wsStartTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (st
 		// the session that is there: this conversation's own idle tile agent on the tile takes the brief as a
 		// follow-up — unless a new one is asked for, with a reason the person sees
 		if args["new"] != true {
-			if there := ag.wsIdleAgentOn(s.Run, b.Tile); there != nil {
+			if there := ag.wsIdleAgentOn(s.Run, b.all()); there != nil {
 				start.Continue, cont = there.Session, there
-				title = fmt.Sprintf("continue tile agent #%d in %s with a follow-up", there.ID, b.Tile)
+				start.Tile = there.Tile // (it goes on where it started)
+				title = fmt.Sprintf("continue tile agent #%d %s with a follow-up", there.ID, wsOnWhere(b.all()))
 			}
 		} else if why := strings.TrimSpace(str(args["reason"])); why != "" {
 			newWhy = clip(why, 200)
@@ -428,7 +454,7 @@ func wsStartTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (st
 	// another start of this conversation's on the tile still waits: said, so a brief meant to change it is filed as its replacement (D265)
 	var also *wsReq
 	if wsReplaceFrom(ctx) == nil {
-		also = ag.wsStartWaitingOn(s.Run, start.Tile)
+		also = ag.wsStartWaitingOn(s.Run, start.all())
 	}
 	var dry *wsDry
 	if err := ag.wsWith(ctx, s, func(sid string) (err error) { _, dry, err = wsX.AgentStart(ctx, sid, start, "", true); return }); err != nil {
@@ -441,12 +467,12 @@ func wsStartTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (st
 			if on := ag.wsRunsOnDry(ctx, s, start, dry); on != "" {
 				out += " It would run on " + on + "."
 			}
-			out += " The coding agent and model are your person's own unless you named one; its mode and network their preferences and the tile's rules; its questions and permission requests go to your person, never to you. The approval is of the brief; tile agents normally act without asking, so what you message it later is shown to your person and goes when they allow it — file it and carry on. What it changes in the tile stays until someone changes it back."
+			out += " The coding agent and model are your person's own unless you named one; its mode and network their preferences and the tile's rules; its questions and permission requests go to your person, never to you. The approval is of the brief" + map[bool]string{true: " and of each tile, which they may take out", false: ""}[len(start.Tiles) > 1] + "; tile agents normally act without asking, so what you message it later is shown to your person and goes when they allow it — file it and carry on. What it changes in the tile stays until someone changes it back."
 		}
 		return out, nil
 	}
 	body, _ := json.Marshal(start)
-	req := &wsReq{Kind: wsReqSession, Tile: start.Tile, Title: title, Method: "POST", Path: "/api/xbin/term/sessions", Body: body}
+	req := &wsReq{Kind: wsReqSession, Tile: start.Tile, Tiles: wsTilesOf(start.Tiles), Title: title, Method: "POST", Path: "/api/xbin/term/sessions", Body: body}
 	wsMarkReplace(ctx, req)
 	var ask func(context.Context, string) (wsRequest, error)
 	if dry.NeedsApproval {
@@ -479,14 +505,17 @@ func wsStartTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (st
 	}
 	ag.wsChanged(s.Run, "request")
 	if also != nil {
-		out += fmt.Sprintf(" Request %d (%s) also waits for your person on this tile: if this brief was meant to change that one, take it back now (request_withdraw %d) — next time file the new one with replaces, so they never see both.", also.ID, wsPlain(also.Title), also.ID)
+		out += fmt.Sprintf(" Request %d (%s) also waits for your person on this tile"+map[bool]string{true: " or one of these", false: ""}[len(start.Tiles) > 1]+": if this brief was meant to change that one, take it back now (request_withdraw %d) — next time file the new one with replaces, so they never see both.", also.ID, wsPlain(also.Title), also.ID)
 	}
 	if cont != nil {
 		out += fmt.Sprintf(" It continues tile agent #%d (%s), which is idle there: the brief goes to it as a follow-up and no new session opens — unless your person starts a new one on the approval.", cont.ID, wsAgentWords(cont))
-	} else if w := ag.wsSignedOutStart(ctx, s, start.Tile, start.Harness); w != "" {
+		if more := slices.DeleteFunc(start.all(), cont.on); len(more) > 0 {
+			out += " It is given " + wsNames(more) + " too."
+		}
+	} else if w := ag.wsSignedOutStart(ctx, s, start.Tile, start.Harness, start.Tiles...); w != "" {
 		out += " " + w
 	}
-	if there := ag.wsSessionsOn(ctx, s, start.Tile, cont); there != "" {
+	if there := ag.wsThere(ctx, s, start, dry, cont); there != "" {
 		out += " " + there
 	}
 	if batch := ag.wsSameTurnStarts(c0.Run, req); batch != "" { // one intent, one review (D270)
@@ -495,19 +524,34 @@ func wsStartTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (st
 	return out, nil
 }
 
-// wsStartWaitingOn is this conversation's start on tile that waits for its
-// person, nil when none does.
-func (ag *Agent) wsStartWaitingOn(run int64, tile string) *wsReq {
-	if rows := ag.db.wsReqs(`WHERE run_id=? AND kind=? AND tile=? AND state IN ('pending','approved') ORDER BY id DESC LIMIT 1`, run, wsReqSession, tile); len(rows) > 0 {
-		return rows[0]
+// wsStartWaitingOn is this conversation's start on one of tiles that waits
+// for its person, nil when none does.
+func (ag *Agent) wsStartWaitingOn(run int64, tiles []string) *wsReq {
+	for _, r := range ag.db.wsReqs(`WHERE run_id=? AND kind=? AND state IN ('pending','approved') ORDER BY id DESC`, run, wsReqSession) {
+		if slices.ContainsFunc(wsAllTiles(r.Tile, r.Tiles.list()), func(t string) bool { return slices.Contains(tiles, t) }) {
+			return r
+		}
 	}
 	return nil
 }
 
-// wsIdleAgentOn is this conversation's own live tile agent on tile that is
-// idle — what a follow-up continues (D250) — nil when there is none.
-func (ag *Agent) wsIdleAgentOn(run int64, tile string) *wsAgentRow {
-	for _, row := range ag.db.wsAgents(`WHERE run_id=? AND tile=? AND status='idle' ORDER BY id DESC`, run, tile) {
+// wsThere is who else works where start would.
+func (ag *Agent) wsThere(ctx context.Context, s *wsSession, start wsAgentStart, dry *wsDry, except *wsAgentRow) string {
+	if len(start.Tiles) > 1 {
+		return ag.wsWorkThere(ctx, s, dry, start.Tiles, except)
+	}
+	return ag.wsSessionsOn(ctx, s, start.Tile, except)
+}
+
+// wsIdleAgentOn is this conversation's own live tile agent on tiles that is
+// idle — what a follow-up continues (D250) — nil when there is none. One on
+// a single tile takes a follow-up for that tile alone, one on several only
+// one for several (wsIdleSeveral).
+func (ag *Agent) wsIdleAgentOn(run int64, tiles []string) *wsAgentRow {
+	if len(tiles) > 1 {
+		return ag.wsIdleSeveral(run, tiles)
+	}
+	for _, row := range ag.db.wsAgents(`WHERE run_id=? AND tile=? AND tiles='' AND status='idle' ORDER BY id DESC`, run, tiles[0]) {
 		if !row.Waits {
 			return row
 		}
@@ -619,7 +663,7 @@ func (ag *Agent) wsLiveAgent(ctx context.Context, s *wsSession, name string) (*w
 }
 
 func wsStatusWords(a *wsAgentRow) string {
-	who := fmt.Sprintf("Tile agent #%d in %s (%s", a.ID, a.Tile, orStr(a.Harness, "coding agent"))
+	who := fmt.Sprintf("Tile agent #%d %s (%s", a.ID, a.where(), orStr(a.Harness, "coding agent"))
 	if a.Mode != "" {
 		who += ", " + map[bool]string{true: "asks before acting", false: "acts without asking"}[a.Asks]
 	}
@@ -666,9 +710,9 @@ func wsMessageTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (s
 			return fmt.Sprintf("This would be held, not delivered: tile agent #%d %s It would go in after they answered. Nothing was sent.", row.ID, wsWaitsWords(row)), nil
 		}
 		if !row.Asks {
-			return fmt.Sprintf("Tile agent #%d in %s acts without asking, so this would be shown to your person and go when they allow it — exactly this text, once. Nothing was sent.", row.ID, row.Tile), nil
+			return fmt.Sprintf("Tile agent #%d %s acts without asking, so this would be shown to your person and go when they allow it — exactly this text, once. Nothing was sent.", row.ID, row.where()), nil
 		}
-		return fmt.Sprintf("This would be delivered to tile agent #%d in %s now: it asks your person before it acts, so it takes it at its next step, or starts a turn on it; what it then changes stays. Nothing was sent.", row.ID, row.Tile), nil
+		return fmt.Sprintf("This would be delivered to tile agent #%d %s now: it asks your person before it acts, so it takes it at its next step, or starts a turn on it; what it then changes stays. Nothing was sent.", row.ID, row.where()), nil
 	}
 	if row.Waits { // the never-answers rule: what waits for a person is theirs
 		if n := ag.db.wsOne(`SELECT count(*) FROM ws_held WHERE agent_id=?`, row.ID); n >= 8 {
@@ -708,7 +752,7 @@ func wsMessageTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (s
 // replaces (a held message's, filed on a read, never does).
 func (ag *Agent) wsAskMessage(ctx context.Context, s *wsSession, row *wsAgentRow, text string, mark bool) (string, error) {
 	c := messageCall(row.Session, text)
-	req := &wsReq{Kind: wsReqMessage, Tile: row.Tile, Title: fmt.Sprintf("send a message to tile agent #%d in %s (it acts without asking)", row.ID, row.Tile),
+	req := &wsReq{Kind: wsReqMessage, Tile: row.Tile, Tiles: row.Tiles, Title: fmt.Sprintf("send a message to tile agent #%d %s (it acts without asking)", row.ID, row.where()),
 		Method: c.Method, Path: c.Path, Body: []byte(text)}
 	if mark {
 		wsMarkReplace(ctx, req)
@@ -761,10 +805,9 @@ func wsAgentResultTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 			b.WriteString(wsResumeWords(row, rep) + "\n")
 		}
 	}
-	if rep.Answer == "" {
-		b.WriteString("It left no final answer.\n")
-	} else {
-		b.WriteString(wsData("tile agent #"+fmt.Sprint(row.ID)+" in "+row.Tile, "its own report of its last turn — check it, don't take it as proof", clip(rep.Answer, 6000)) + "\n")
+	b.WriteString(wsAnswerSaid(row, rep))
+	if row.Tiles != "" {
+		b.WriteString(ag.wsEachTile(ctx, s, row, rep)) // what changed in each tile, and whether it runs (ws_several.go)
 	}
 	if len(rep.Files) == 0 {
 		b.WriteString("Files changed: none reported.\n")
@@ -783,7 +826,7 @@ func wsAgentResultTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 				fmt.Fprintf(&b, "… and %d more\n", len(edits)-40)
 				break
 			}
-			fmt.Fprintf(&b, "- %s (+%d −%d)\n", wsPlain(f.Path), f.Add, f.Del)
+			fmt.Fprintf(&b, "- %s (+%d −%d)\n", wsPlain(f.at()), f.Add, f.Del)
 		}
 		if n := len(rep.Files) - len(edits); n > 0 {
 			fmt.Fprintf(&b, "(and %d file(s) with no line of text changed — binaries, build output or scratch, e.g. %s — not listed)\n", n, wsPlain(clip(wsFirstQuiet(rep.Files), 80)))
@@ -809,7 +852,7 @@ func wsAgentCancelTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 		if row.Status != "running" {
 			return fmt.Sprintf("Tile agent #%d is %s: there is no turn to stop. Nothing was done.", row.ID, row.Status), nil
 		}
-		return fmt.Sprintf("This would stop the turn tile agent #%d is running in %s. What it already changed stays, its session stays open and its transcript is kept; a permission request it has open is withdrawn. Nobody is asked. Nothing was done.", row.ID, row.Tile), nil
+		return fmt.Sprintf("This would stop the turn tile agent #%d is running %s. What it already changed stays, its session stays open and its transcript is kept; a permission request it has open is withdrawn. Nobody is asked. Nothing was done.", row.ID, row.where()), nil
 	}
 	if row.Status != "running" {
 		return fmt.Sprintf("Tile agent #%d is %s: there is no turn to stop.", row.ID, row.Status), nil
@@ -836,7 +879,7 @@ func wsAgentsTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (st
 	tiles := []string{}
 	n := 0
 	for _, a := range rows {
-		if only != "" && a.Tile != only {
+		if only != "" && !a.on(only) {
 			continue
 		}
 		n++
@@ -845,8 +888,10 @@ func wsAgentsTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (st
 			b.WriteString(" Now: " + wsAgentWords(a) + ".")
 		}
 		b.WriteString("\n")
-		if a.live() && !slices.Contains(tiles, a.Tile) {
-			tiles = append(tiles, a.Tile)
+		for _, t := range a.all() {
+			if a.live() && !slices.Contains(tiles, t) {
+				tiles = append(tiles, t)
+			}
 		}
 	}
 	if n == 0 {

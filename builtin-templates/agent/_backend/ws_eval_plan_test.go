@@ -430,9 +430,9 @@ func TestWsEvalPlanDryRunDescribes(t *testing.T) {
 // model once dropped here never reached the plan).
 func TestWsPlanStartNamesOnlyWhatWasNamed(t *testing.T) {
 	made := map[string]string{"dice": "apps/dice"}
-	line, tile, err := wsPlanStart(context.Background(), nil, &wsSession{}, map[string]any{"tile": "Dice", "goal": "g", "done_when": "d", "harness": "codex", "mode": "read-only", "model": " gpt-5 "}, made)
-	if err != nil || tile != "apps/dice" || line["harness"] != "codex" || line["mode"] != "read-only" || line["model"] != "gpt-5" {
-		t.Fatalf("a line whose coding agent, model and mode the person named: %v %v (%v)", line, tile, err)
+	line, on, err := wsPlanStart(context.Background(), nil, &wsSession{}, map[string]any{"tile": "Dice", "goal": "g", "done_when": "d", "harness": "codex", "mode": "read-only", "model": " gpt-5 "}, made)
+	if err != nil || len(on) != 1 || on[0] != "apps/dice" || line["harness"] != "codex" || line["mode"] != "read-only" || line["model"] != "gpt-5" {
+		t.Fatalf("a line whose coding agent, model and mode the person named: %v %v (%v)", line, on, err)
 	}
 	line, _, err = wsPlanStart(context.Background(), nil, &wsSession{}, map[string]any{"tile": "Dice", "goal": "g", "done_when": "d"}, made)
 	_, mode := line["mode"]

@@ -94,6 +94,10 @@ type DelegateStart struct {
 	// person chose to continue instead of opening one (D250): the start's
 	// first prompt goes to it.
 	Continue string
+	// Tiles is every tile the person approved the session on, where that is
+	// more than one (several.go): what they left ticked, whatever the body
+	// named. The open is refused on any other set (delegateSet).
+	Tiles []string
 	// Brief is the first prompt the person approved — the text their sheet
 	// showed, xbind's own reading of the body when it was filed — sent
 	// whatever the body says (D252). nil: the body's (a start xbind built
@@ -106,6 +110,7 @@ type DelegateStart struct {
 // approves.
 type EffectiveStart struct {
 	Tile     string
+	Tiles    []string // every tile, where it is more than one, the first first (several.go)
 	Provider agent.Provider
 	// Mode is resolved. It is "" only for a harness whose catalog entry
 	// names no default mode (OpenCode), started with none: it opens as it
@@ -132,19 +137,29 @@ func (m *Manager) DelegateEffective(p auth.Principal, a AgentOpen) (EffectiveSta
 		return EffectiveStart{}, 403, errors.New("a workspace agent starts no tile agent on a system component")
 	}
 	providerID, mode := a.Provider, a.Mode
+	var meta HistoryMeta
 	if a.Resume != "" {
-		meta, _, err := m.historyMetaFrom(HistoryOf(p), a.Resume)
-		switch {
-		case err != nil:
+		if meta, _, err = m.historyMetaFrom(HistoryOf(p), a.Resume); err != nil {
 			return EffectiveStart{}, 404, fmt.Errorf("no such past session %q", a.Resume)
-		case meta.Cwd != rel || len(meta.Tiles) > 0:
+		}
+		a.recorded(m, meta) // the tiles it had, when the start names none
+	}
+	set, err := m.effectiveSet(p, tile, a.Tiles)
+	if err != nil {
+		return EffectiveStart{}, 403, err
+	}
+	if a.Resume != "" {
+		switch {
+		case meta.Cwd != rel:
 			return EffectiveStart{}, 400, errors.New("a past session resumes on the tile it ran on")
+		case !m.resumesOn(meta, set):
+			return EffectiveStart{}, 400, errors.New("a past session resumes on the tiles it had, or on more of them")
 		case meta.Agent != p.Agent:
 			return EffectiveStart{}, 403, errors.New(resumeOwn)
 		case !meta.Loadable || meta.ACPSessionID == "":
 			return EffectiveStart{}, 409, agent.ErrResumeUnsupported
 		}
-		if why := m.ResumeGone(p, meta); why != "" { // its coding agent's own copy isn't where it would run (resumehome.go)
+		if why := m.ResumeGone(p, meta.on(set)); why != "" { // its coding agent's own copy isn't where it would run (resumehome.go)
 			return EffectiveStart{}, 409, resumeGoneErr(why)
 		}
 		providerID = meta.Provider
@@ -159,7 +174,7 @@ func (m *Manager) DelegateEffective(p auth.Principal, a AgentOpen) (EffectiveSta
 	if mode, err = prov.ResolveMode(mode); err != nil {
 		return EffectiveStart{}, 400, err
 	}
-	return EffectiveStart{Tile: tile, Provider: prov, Mode: mode, Resumes: a.Resume != ""}, 0, nil
+	return EffectiveStart{Tile: tile, Tiles: set.named(), Provider: prov, Mode: mode, Resumes: a.Resume != ""}, 0, nil
 }
 
 // resumeOwn: a delegate reopens only what it opened — a past session of
@@ -188,8 +203,12 @@ func (m *Manager) AgentOrigin(id string) string {
 // connector's default for a harness, which it runs on when the start names
 // none or the harness doesn't take the one named. Not held: nothing says
 // which model it will call (the person's own sign-in, or a choice).
-func (m *Manager) DelegateStartSource(userID, rel, harness, asked string) (held bool, models []string) {
-	rule := m.credentialRule(openOpts{userID: userID}, rel, harness, "")
+//
+// On several tiles (others) the first that holds its sessions so holds it,
+// and the models are the ones each tile's orgs allow.
+func (m *Manager) DelegateStartSource(userID, rel, harness, asked string, others ...string) (held bool, models []string) {
+	o := openOpts{userID: userID, others: tileSet{others: others}.fresh()}
+	rule := m.credentialRule(o, rel, harness, "")
 	if !rule.Forced {
 		return false, nil
 	}
@@ -197,7 +216,7 @@ func (m *Manager) DelegateStartSource(userID, rel, harness, asked string) (held 
 		models = append(models, asked)
 	}
 	if m.LLM != nil {
-		if offer, ok := m.LLM.Offer(context.Background(), llmUser(openOpts{userID: userID}), rel, KindAgent); ok && offer.Model != "" && offer.Model != asked {
+		if offer, ok := m.llmOffer(context.Background(), o, rel, KindAgent); ok && offer.Model != "" && offer.Model != asked {
 			models = append(models, offer.Model)
 		}
 	}
@@ -241,10 +260,10 @@ func (m *Manager) AgentConnectorModel(id string) string {
 }
 
 // delegateOpen applies the file comment's rules to delegate p's open a on
-// tile rel: the mode and network the session opens with (a.NoAPI is set in
-// place), or why it is refused. resumed is the past session being reopened,
-// if any.
-func (m *Manager) delegateOpen(p auth.Principal, a *AgentOpen, rel string, prov agent.Provider, mode, net string, resumed *HistoryMeta) (string, string, string) {
+// the tiles of set: the mode and network the session opens with (a.NoAPI is
+// set in place), or why it is refused. resumed is the past session being
+// reopened, if any.
+func (m *Manager) delegateOpen(p auth.Principal, a *AgentOpen, set tileSet, prov agent.Provider, mode, net string, resumed *HistoryMeta) (string, string, string) {
 	const who = "a workspace agent "
 	d := a.Delegate
 	switch {
@@ -253,13 +272,10 @@ func (m *Manager) delegateOpen(p auth.Principal, a *AgentOpen, rel string, prov 
 	case d == nil || !d.Approved && d.Prefs == nil:
 		return "", "", who + "starts a tile agent with its person's approval: ask for one (POST /api/xbin/delegate/requests), or the person allows starts without asking in their agent preferences"
 	}
-	if err := delegation.PolicyOr(m.AgentPolicy).SessionAllows(delegation.Subject{Holder: p.Agent, User: p.UserID, Tile: rel, Model: p.AgentModel}, prov.ID); err != nil {
+	if err := m.delegateSet(p, d, set, prov.ID); err != nil {
 		return "", "", err.Error()
 	}
-	switch {
-	case auth.HoldsDelegation(rel):
-		return "", "", who + "starts no tile agent on a system component"
-	case resumed != nil && resumed.Agent != p.Agent:
+	if resumed != nil && resumed.Agent != p.Agent {
 		return "", "", resumeOwn
 	}
 	if d.Approved {
@@ -308,11 +324,12 @@ func DelegateProvider(a AgentOpen) string {
 // and the default among them; ok false where the connector doesn't serve
 // prov there — its models are then the CLI's own, known once a session
 // runs (D250: the approval's Model picker).
-func (m *Manager) ConnectorModels(ctx context.Context, userID, tile string, prov agent.Provider) (models []string, def string, ok bool) {
+// On several tiles (others) they are the ones each tile's orgs allow.
+func (m *Manager) ConnectorModels(ctx context.Context, userID, tile string, prov agent.Provider, others ...string) (models []string, def string, ok bool) {
 	if m.LLM == nil || prov.Connector == nil || prov.Connector.ModelOption == "" {
 		return nil, "", false
 	}
-	offer, ok := m.LLM.Offer(ctx, llmUser(openOpts{userID: userID}), tile, KindAgent)
+	offer, ok := m.llmOffer(ctx, openOpts{userID: userID, others: tileSet{others: others}.fresh()}, tile, KindAgent)
 	if !ok || !offer.Agents || llmWhyNot(prov, offer) != "" {
 		return nil, "", false
 	}
@@ -350,8 +367,17 @@ func (m *Manager) AgentEnded(p auth.Principal, id string) (ended, last string, r
 // was approved with doesn't run: it is ended and the start fails.
 func (m *Manager) OpenAgentPrompted(ctx context.Context, p auth.Principal, a AgentOpen, prompt string) (SessionInfo, QueueResult, int, error) {
 	info, code, err := m.OpenAgentWith(p, a)
-	if err != nil || prompt == "" {
+	if err != nil {
 		return info, QueueResult{}, code, err
+	}
+	return m.brief(ctx, info, prompt, code)
+}
+
+// brief hands the session info, which just opened, the prompt it was
+// approved with ("": none).
+func (m *Manager) brief(ctx context.Context, info SessionInfo, prompt string, code int) (SessionInfo, QueueResult, int, error) {
+	if prompt == "" {
+		return info, QueueResult{}, code, nil
 	}
 	brief := agent.Prompt{Text: prompt, From: FromAgent} // the transcript says whose words they are (D334)
 	m.holdBrief(info.ID, brief)                          // refused signed out, it waits for the person's sign-in (signinwait.go)

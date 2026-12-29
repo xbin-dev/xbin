@@ -118,6 +118,10 @@ type Request struct {
 	// /api/: what the ticket is bound to.
 	Target string `json:"target"`
 	Tile   string `json:"tile,omitempty"`
+	// Tiles is every tile of a start on several, or of the session a message
+	// goes to — Tile the first; absent for one. Once its person allowed a
+	// start, the ones they left ticked (preview.session.leftOut: the others).
+	Tiles []string `json:"tiles,omitempty"`
 	// ContentType is the media type the call's body will be sent as ("" for
 	// none): bound like the body — the same bytes under another type are
 	// another call to the tile that parses them.
@@ -521,8 +525,11 @@ type Decision struct {
 	// Chosen: a tile agent start's coding agent, model and mode as the
 	// person picked them (D250); Preview, the request's preview redrawn for
 	// that pick (nil: kept as it was).
+	// Tiles goes with Preview: every tile of a start on several, as it was
+	// left ticked (Request.Tiles).
 	Chosen  *StartChoice
 	Preview map[string]any
+	Tiles   []string
 	// Ticked: an end's sessions the person left ticked (nil: all it names) —
 	// the caller checked they are among them (D321)
 	Ticked []string
@@ -600,7 +607,7 @@ func (s *Store) DecideAll(user, id string, d Decision) (Request, *Approval, []Re
 	if grant != "" && r.Kind == KindSession {
 		r.Chosen = d.Chosen
 		if d.Preview != nil {
-			r.Preview = d.Preview
+			r.Preview, r.Tiles = d.Preview, d.Tiles
 		}
 	}
 	var ap *Approval

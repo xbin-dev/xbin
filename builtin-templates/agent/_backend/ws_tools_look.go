@@ -98,14 +98,29 @@ func wsLookTools() []coordTool {
 // wsFindTile is the tile named name in the session's map: by its path, or
 // by the name people call it when exactly one tile has it.
 func wsFindTile(ctx context.Context, ag *Agent, s *wsSession, name string) (wsTile, error) {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return wsTile{}, errors.New("tile: the tile's path (workspace_map lists them)")
+	return wsTileFinder(ctx, ag, s)(name)
+}
+
+// wsTileFinder is wsFindTile for several names, the map read once.
+func wsTileFinder(ctx context.Context, ag *Agent, s *wsSession) func(name string) (wsTile, error) {
+	var m *wsMap
+	return func(name string) (wsTile, error) {
+		if name = strings.TrimSpace(name); name == "" {
+			return wsTile{}, errors.New("tile: the tile's path (workspace_map lists them)")
+		}
+		if m == nil {
+			var now wsMap
+			if err := ag.wsWith(ctx, s, func(sid string) (err error) { now, err = wsX.Map(ctx, sid); return }); err != nil {
+				return wsTile{}, err
+			}
+			m = &now
+		}
+		return ag.wsFindIn(ctx, s, *m, name)
 	}
-	var m wsMap
-	if err := ag.wsWith(ctx, s, func(sid string) (err error) { m, err = wsX.Map(ctx, sid); return }); err != nil {
-		return wsTile{}, err
-	}
+}
+
+// wsFindIn is the tile called name on map m.
+func (ag *Agent) wsFindIn(ctx context.Context, s *wsSession, m wsMap, name string) (wsTile, error) {
 	var byName []wsTile
 	for _, t := range m.Tiles {
 		if t.Path == name {

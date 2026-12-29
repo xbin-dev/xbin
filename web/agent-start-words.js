@@ -22,7 +22,8 @@
  */
 import { needTitle, heading, asked as askedJoined, left, toMs, clock, needChangeTitle, sessionRows, MODE_FACT, reveal, TRY_AGAIN, approveBody, SIGNIN_START, waitWhat } from './agent-chrome-words.js';
 import { DANGER, dangerOf } from './agent-danger-words.js';
-import { isSeveral, setName } from './several.js';
+import { isSeveral, setName, tilesWord } from './several.js';
+import { isSet, setHeading, SET } from './agent-several-words.js';
 
 /** FROM: where a start's choice came from, as the sheet says it under each picker. */
 export const FROM = Object.freeze({
@@ -58,6 +59,19 @@ export function pickOf(req) {
   const c = s.continue && s.continue.session ? s.continue : null;
   // a start that would continue the agent's own idle session there: continuing it is the first choice — that session's coding agent
   return { harness: String((c && c.provider) || s.provider || ''), model: String(s.model || ''), mode: String(s.mode ?? ''), remember: false, cont: !!c, changed: [] };
+}
+
+/**
+ * repick(pick, req): the pick once its start was drawn again on fewer tiles
+ * (D441) — what the person changed stays where it can still be had; else
+ * what the start preselects now. A new session they chose stays one.
+ */
+export function repick(pick, req) {
+  const s = sess(req), c = s.continue && s.continue.session ? s.continue : null;
+  if (pick.cont && c && pick.harness === c.provider) return pick;
+  const h = harnessesOf(s).find((x) => x.id === pick.harness), has = (list, id) => (list || []).some((x) => x.id === id);
+  if (!pick.cont && pick.changed.length && h && has(h.models, pick.model) && has(h.modes, pick.mode)) return pick;
+  return pick.cont ? pickOf(req) : contChoice(pickOf(req), req, false);
 }
 
 /** contChoice(pick, req, cont): the person continues the session there (true), or starts a new one — on what xbind preselected for a new one. */
@@ -216,11 +230,11 @@ export function startView(req, pick) {
     cont: c ? { session: c.session, label: `Continue the ${c.providerName || c.provider} session${c.started ? ` from ${clock(toMs(c.started))}` : ''} with this follow-up`,
       sub: 'Start a new session instead', chips: contChips(c), signInId: String(c.signInId || '') } : null,
     continuing,
-    // a resume picks its mode only; a Try again remembers nothing (a retry takes no remember: D253)
-    remember: s.resume || req.state === 'failed' ? NO_REMEMBER : rememberWords(continuing, hs, h, pick, agentsHarness(req, pick)),
+    // a resume picks its mode only; a Try again remembers nothing (a retry takes no remember: D253), nor a start on several tiles
+    remember: s.resume || req.state === 'failed' || isSet(req) ? NO_REMEMBER : rememberWords(continuing, hs, h, pick, agentsHarness(req, pick)),
     asks,
     modeChip: modeChip(asks),
-    fact: asks ? '' : MODE_FACT,
+    fact: asks ? '' : isSet(req) ? SET.acts : MODE_FACT,
     label: continuing ? 'Send' : 'Start',
     details: `${req.method || 'POST'} ${req.target || '/api/xbin/term/sessions'}`,
   };
@@ -608,10 +622,10 @@ export function rowSeen(d, all = false) {
  * move its opening line (rowText). null for anything else, and for one the
  * sheet must show:
  * text that holds hidden characters, a conversation that read the web, a
- * start xbind offers no choices for.
+ * start xbind offers no choices for, one on several tiles (each has a tick).
  */
 export function inPlace(req) {
-  if (!req || req.state !== 'pending' || (req.preview && req.preview.readWeb)) return null;
+  if (!req || req.state !== 'pending' || (req.preview && req.preview.readWeb) || (req.kind === 'session' && isSet(req))) return null;
   const tile = String(req.tile || '').split('/').filter(Boolean).pop() || 'the tile';
   if (req.kind === 'message') {
     const m = messageView(req);
@@ -645,7 +659,8 @@ export function batch({ requests = [], failed = [], changesets = [], sessions = 
     if (r.state !== 'pending') continue;
     const inline = inPlace(r);
     const title = inline ? inline.title : r.kind === 'message' ? messageView(r).title : needTitle(r);
-    rows.push({ kind: 'request', id: r.id, title, chips: inline ? inline.chips : startChips(r), signInId: signInIdOf(r), parts: askedParts(r, now), action: inline ? 'Send' : 'Review…', review: true,
+    const named = r.kind === 'session' && isSet(r) ? [String(sess(r).name || '')].filter(Boolean) : []; // (on several tiles: what it is called, beside how many)
+    rows.push({ kind: 'request', id: r.id, title, chips: inline ? inline.chips : startChips(r), signInId: signInIdOf(r), parts: [...named, ...askedParts(r, now)], action: inline ? 'Send' : 'Review…', review: true,
       at: toMs(r.created), ...(inline ? { inline } : {}) });
   }
   for (const r of failed) {
@@ -675,10 +690,10 @@ export function batch({ requests = [], failed = [], changesets = [], sessions = 
       continue;
     }
     if (!(s.pending > 0 || s.questions > 0 || s.status === 'waiting_permission')) continue;
-    const t = isSeveral(s) ? setName(s.tiles) : String(s.cwd || s.tile || '').split('/').filter(Boolean).pop() || 'A tile';
+    const t = isSeveral(s) ? s.name || setName(s.tiles) : String(s.cwd || s.tile || '').split('/').filter(Boolean).pop() || 'A tile';
     const name = s.providerName || s.provider || 'the tile agent';
     rows.push({ kind: 'session', id: s.id, tile: s.cwd || s.tile || '', title: `${t[0].toUpperCase()}${t.slice(1)}: ${name} ${s.questions > 0 ? 'asks a question' : 'asks permission'}`,
-      chips: s.origin === 'agent' ? ['started by your agent'] : [], parts: [], action: 'Open', review: false, at: toMs(s.waitingSince || s.updated || s.created),
+      chips: [...(isSeveral(s) ? [tilesWord(s.tiles.length)] : []), ...(s.origin === 'agent' ? ['started by your agent'] : [])], parts: [], action: 'Open', review: false, at: toMs(s.waitingSince || s.updated || s.created),
       permits: !(s.questions > 0) && (s.pending > 0 || s.status === 'waiting_permission'), agentName: name });
   }
   return rows.sort((a, b) => a.at - b.at);
@@ -711,7 +726,8 @@ export const SHEET = Object.freeze({
  * "Continue the session in …?"; a start that failed and may be tried again
  * "Try again to start a tile agent in …?"; else the request's own heading.
  */
-export function sheetHeading(req, view = null) {
+export function sheetHeading(req, view = null, on = undefined) {
+  if (isSet(req)) return setHeading(req, on, !!(view && view.continuing)); // (on: how many tiles are left ticked)
   const h = heading(req);
   if (req.kind !== 'session') return h;
   if (view && view.continuing) return { before: 'Continue the session in ', strong: h.strong, after: '?' };

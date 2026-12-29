@@ -244,7 +244,10 @@ POST   /delegate/sessions/<id>/taint
                                  403 for an org the person can't see; 409
                                  {code: "model_taint", orgs, reason} for
                                  one the session's model may not see
-GET    /delegate/start-defaults  the person's agent. [?tile=] → {tile,
+GET    /delegate/start-defaults  the person's agent. [?tile=[&tiles=…]]
+                                 (tiles, repeated: the tiles beside it of
+                                 a start on several, §A start on several
+                                 tiles) → {tile,
                                  harness, harnesses: [{id, name, mode,
                                  asks, net, api, needsTicket, noSignIn,
                                  signIn?, signInOffered?}], why?}: what a tile agent
@@ -562,7 +565,8 @@ brief: {goal, doneWhen, leaveAlone, checkBy, known, commands: [string]}
   tile: [tile-deployments.md](/docs/tile-deployments.md)), don't restart
   the live backend unless the task needs it and say so when it did, and
   end the last message with a line that sums up what was done and what is
-  left. The workspace agent writes them under its briefs; xbind ends its
+  left (`xbin.BriefStandingSeveral` says the same of all the tiles of a start
+  on several; xbind takes either). The workspace agent writes them under its briefs; xbind ends its
   own update brief with them. A brief sent as text that ends with them is
   `briefBy: "agent+xbin"` — the text above them the agent's, the block
   xbin's own (a sheet that doesn't know the value shows it as the
@@ -601,7 +605,7 @@ open after its turn, holding a slot. So the agent can see the person's open
 sessions and end the ones it started (D321):
 
 ```
-GET  /delegate/term-sessions      → {sessions: [{id, tile, kind: terminal |
+GET  /delegate/term-sessions      → {sessions: [{id, tile, tiles?, kind: terminal |
                                     agent, provider?, providerName?,
                                     by: "this agent" | "another agent" |
                                     person, name?, started, lastIO,
@@ -1248,7 +1252,8 @@ GET    /delegate/state          the person, their agent's page, or their
                                  D266), "signin-with-start" (approving a
                                  start accepts the sign-in its sheet
                                  named, D268), "deny-note" (a deny and a
-                                 reject take {note}, D269), "plan-seen" (a
+                                 reject take {note}, D269), "tiles" (§A
+                                 start on several tiles), "plan-seen" (a
                                  plan's apply takes seen {"<n>":
                                  {signInId}}, D268); absent on an
                                  older xbind. A
@@ -1500,7 +1505,10 @@ GET    /delegate/requests       the person, or their agent's page.
                                  again (failure.retry)
 GET    /delegate/requests/<id>  the person, their agent's page, or their
                                  agent (it polls: state approved = a
-                                 ticket)
+                                 ticket). ?tiles=<p>&tiles=<p>: a start on
+                                 several tiles as it would open on these
+                                 alone (§A start on several tiles); the
+                                 person's own session only
 POST   /delegate/requests/<id>/approve
                                  the person, in their own session, app or
                                  device — never the agent's page (403).
@@ -1513,8 +1521,10 @@ POST   /delegate/requests/<id>/approve
                                  knows?: ["continue", "seen-text",
                                  "signin-with-start"],
                                  seen?: {signInId?, net?, harness?, mode?,
-                                 textLen?}}
-                                 → {request, approval?, trust?}. harness,
+                                 textLen?, trust?}, tiles?: [<tile>]}
+                                 → {request, approval?, trust?}. tiles,
+                                 knows ["tiles"], seen.trust: §A start on
+                                 several tiles. harness,
                                  model, mode: a tile agent start's, as the
                                  person picked them on the sheet (D250,
                                  §The person's pick) — absent, what the
@@ -2048,6 +2058,73 @@ resumeModeNotTaken?: "<mode>",       // a resume whose last mode was a bypass on
   line's coding agent, model and mode, whatever the call's body named; to
   run others the agent asks for a single start's approval, where the
   person picks.
+
+### A start on several tiles
+
+One tile agent may work on several tiles at once
+([agents.md](/docs/protocol/agents.md) §Sessions on several tiles): one
+change that has to fit in all of them. Its start is an ordinary start whose
+body names the tiles:
+
+```jsonc
+{"cwd": "apps/orders", "kind": "agent", "prompt": "…",
+ "tiles": ["apps/orders", "apps/invoices", "apps/stock"], // all of them; cwd's belongs to it, named or not; at most 50
+ "reasons": {"apps/invoices": "it reads the orders API"}} // why each is needed, a line, the agent's words
+```
+
+- **Every rule is asked of each tile**, when it is filed, when its person
+  allows it and when it opens: the person's terminal level, the
+  conversation's scope, the tile's agent level, its orgs' rules for agents,
+  coding agents and models, the conversation's taint, the limit on open
+  sessions of each org that owns one. A tile that isn't there and one the
+  person can't read are refused alike, and no refusal names one the
+  conversation may not know of. A start on several tiles never goes unasked,
+  whatever the person's preference; `{"brief": {"template": "update"}}` is
+  one tile's (`400`).
+- **What its approval shows**: the request's `tiles` (the first, where the
+  session starts, then the others sorted) and `preview.session.tiles`, a row
+  for each:
+  `{tile, name, reason?, level, owner, others?: [id], trusted?, working?,
+  first?, has?}`. `others`: who else can change its code, its owner first;
+  `trusted`: the person trusts it all the same; `working`: how many agent
+  sessions, anybody's, work there now. The coding agents, models and network
+  it offers are those every tile allows. `home.trust` and `signInTrust` are
+  one question for all the tiles somebody else can change, each in the
+  question's `tiles`: `home: "trust"` trusts each of them, `"fresh"` is
+  the answer for each, and an approval that trusts says the bases of the
+  questions its sheet showed (`seen.trust: [basis, …]`; `409 {changed:
+  "trust"}` where one is another by now).
+- **The ticks.** The person may leave some out: the approve carries `tiles`,
+  the ones left ticked (absent: all). The first can't be left out (`400`).
+  A sheet draws the start again at each tick from `GET
+  /delegate/requests/<id>?tiles=…`: who is asked about, what may run and
+  which home it gets follow from the tiles left. What opens is a session on
+  those, with xbind's one line after the brief that says which were left out
+  (`preview.session.leftOut: {tiles, line}`); the request's `tiles` are then
+  the ones it has. With one left it is an ordinary session.
+- **`knows: ["tiles"]`** is said by a client that shows each tile with its
+  tick. Without it the approve, the Try again and a plan's apply of such a
+  start are `409 {error, review: true}`, nothing decided.
+- **A follow-up.** `continue` names a session of the agent's on the same
+  tiles, or on fewer of them: `preview.session.continue` then says the ones
+  it has (`tiles`) and the ones it would be given (`adds`); a row it has
+  already is `has`, and stays. Approved, the session is restarted with them
+  and handed the brief: the answer is the new session's row with
+  `continued: true`, `was` (the id it replaces), and `resumed` — false where
+  its home had to change (an added tile somebody else can change, not
+  trusted): it then starts from the brief alone. A start on one tile never
+  continues a session on several, nor one on several a session on one: what
+  the preview then offers is a new session.
+- **A resume** that names no tiles is on the ones that session had, those
+  still there.
+- **Its session is one session.** What the conversation may know of it and
+  do with it — its row, events, log, diff, a message, a preset, its end, its
+  transcript once it is past — it may only while it may know **every** tile
+  of it; else the session is hidden as a tile outside the scope is, or left
+  out and counted (`notListed`), and no answer names the tile that hides it.
+  That holds for the ones its person started too. One that is shown taints
+  the conversation with the orgs of all its tiles. Rows, a message's preview
+  and the log's rows carry `tiles`.
 
 **A refused ticket says what differed.** Beside `refusal: "ticket"` the
 answer carries `reason` — `missing`, `pending`, `denied`, `used`,
@@ -2891,7 +2968,7 @@ A plan may hold the kinds above and five more:
 | `tile.import` | `{source, name?, owner?, follow?}` — a tile from a git repository; no later line names it (§An imported tile's lines) | `POST /imports` |
 | `tile.disable` | `{tile}` — switch a tile off, as the person (§Lines that disable or delete a tile) | `POST /lifecycle {component, state: "disabled"}` |
 | `tile.delete` | `{tile}` — delete a tile, as the person: held 7 days, then wiped; there is no field for a wipe (§Lines that disable or delete a tile) | `POST /tiles/delete {tile, confirm}` |
-| `agent.start` | `{tile, brief, harness?, mode?}` — the brief is the session's first prompt, sent exactly as written; or `{"template": "update"}`, xbind's update brief for the tile, which xbind writes (§Updates) — the review labels it xbin's, and any text the agent's | `POST /term/sessions`, as the conversation that proposed the plan |
+| `agent.start` | `{tile, brief, harness?, model?, mode?, tiles?, reasons?}` — `tiles` and `reasons` as a single start's body (§A start on several tiles): the line says how many and which, its `start` a row for each, and a tile an earlier line makes may be among them (`new`); a review ticks the line, not its tiles. The brief is the session's first prompt, sent exactly as written; or `{"template": "update"}`, xbind's update brief for the tile, which xbind writes (§Updates) — the review labels it xbin's, and any text the agent's | `POST /term/sessions`, as the conversation that proposed the plan |
 
 and its items carry, beside a change set's:
 

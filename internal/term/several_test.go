@@ -770,9 +770,7 @@ func TestSeveralHistory(t *testing.T) {
 	tok := auth.Principal{Component: "apps/x", UserID: "ana", Via: "terminal", TermRef: "r", User: ana.User}
 	viewed := ana
 	viewed.Impersonator = "root"
-	delegate := ana
-	delegate.Agent = "xbin/wsagent"
-	for who, p := range map[string]auth.Principal{"a terminal's token": tok, "view-as": viewed, "a workspace agent": delegate,
+	for who, p := range map[string]auth.Principal{"a terminal's token": tok, "view-as": viewed,
 		"a page": {Component: "apps/x", UserID: "ana", Via: "frame", User: ana.User}} {
 		if _, err := m.HistoryMeta(HistoryOf(p), info.ID); !errors.Is(err, ErrNoSession) {
 			t.Errorf("%s reads it: %v", who, err)

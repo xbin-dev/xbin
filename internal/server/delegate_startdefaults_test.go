@@ -40,7 +40,7 @@ func TestDelegateStartDefaultsRunnable(t *testing.T) {
 	}
 	var llm map[string]*term.ProviderLLM
 	saved := startLLMOf
-	startLLMOf = func(_ *Server, _ auth.Principal, _ string, _ []agent.Provider) map[string]*term.ProviderLLM {
+	startLLMOf = func(_ *Server, _ auth.Principal, _ string, _ []agent.Provider, _ ...string) map[string]*term.ProviderLLM {
 		return llm
 	}
 	t.Cleanup(func() { startLLMOf = saved })
@@ -176,7 +176,7 @@ func TestDelegateStartDefaultRule(t *testing.T) {
 				}
 			}
 			saved := startLLMOf
-			startLLMOf = func(_ *Server, _ auth.Principal, _ string, _ []agent.Provider) map[string]*term.ProviderLLM {
+			startLLMOf = func(_ *Server, _ auth.Principal, _ string, _ []agent.Provider, _ ...string) map[string]*term.ProviderLLM {
 				return llm
 			}
 			t.Cleanup(func() { startLLMOf = saved })
@@ -235,7 +235,7 @@ func TestDelegateStartDefaultsNoTile(t *testing.T) {
 	}
 	var asked []string
 	saved := startLLMOf
-	startLLMOf = func(_ *Server, _ auth.Principal, tile string, _ []agent.Provider) map[string]*term.ProviderLLM {
+	startLLMOf = func(_ *Server, _ auth.Principal, tile string, _ []agent.Provider, _ ...string) map[string]*term.ProviderLLM {
 		asked = append(asked, tile)
 		return llm
 	}
@@ -314,7 +314,7 @@ func TestDelegateStartDefaultsSavedSignIn(t *testing.T) {
 		"codex": {Use: "own-first", Connector: true}, "opencode": {Use: "connector", Connector: true},
 	}
 	saved := startLLMOf
-	startLLMOf = func(_ *Server, _ auth.Principal, _ string, _ []agent.Provider) map[string]*term.ProviderLLM {
+	startLLMOf = func(_ *Server, _ auth.Principal, _ string, _ []agent.Provider, _ ...string) map[string]*term.ProviderLLM {
 		out := map[string]*term.ProviderLLM{}
 		for k, v := range llm {
 			c := *v

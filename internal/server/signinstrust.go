@@ -113,6 +113,9 @@ func (s *Server) approveTicksOn(w http.ResponseWriter, user, id string, preview 
 	if trust && !s.trustShown(w, b.Shown) { // the sheet said what trusting means, or it is an old page's
 		return "", false, false
 	}
+	if trust && !trustSeen(w, preview, seen) { // …and of which tiles, as they are (startseveral.go)
+		return "", false, false
+	}
 	basis, status, why := s.signinTicks(user, preview, use, trust)
 	if why != "" {
 		WriteJSON(w, status, map[string]any{"error": why, "changed": status == http.StatusConflict, "docs": agentSigninsDocs})
@@ -257,26 +260,14 @@ func (s *Server) signinTicks(user string, preview map[string]any, use, trust boo
 	case !trust:
 		return "", 0, ""
 	}
-	var line *struct { // (a stored preview holds the question as xbind made it, or as its JSON)
-		Basis string `json:"basis"`
-	}
-	if raw, err := json.Marshal(sess["signInTrust"]); err != nil || json.Unmarshal(raw, &line) != nil || line == nil {
-		line = nil
-	}
-	switch {
-	case line != nil:
-		basis = line.Basis
-	case homeQ != "":
-		basis = homeQ
-	default:
+	asks := trustOf(sess) // each tile's question, on several (startseveral.go)
+	if len(asks) == 0 {
 		return "", http.StatusBadRequest, "this start carried no trust line to tick"
 	}
-	tile, _ := sess["tile"].(string)
-	src, err := s.tileSource(user, tile)
-	if err != nil || src.Basis() != basis {
+	if s.trustStill(user, asks) != nil {
 		return "", http.StatusConflict, signins.ErrTrustChanged.Msg + " (your agent can ask again: the new request shows the tile as it is)"
 	}
-	return basis, 0, ""
+	return asks[0].Basis, 0, ""
 }
 
 // apiSigninsTrust — POST /agent/signins/trust {tile}: "I trust this tile's
@@ -399,6 +390,16 @@ func (s *Server) approvalTrust(out map[string]any, user string, req delegation.R
 	if sess["signInTrust"] == nil && homeQuestion(sess) == "" {
 		return
 	}
+	if asks := trustOf(sess); len(rowsOf(sess)) > 1 { // on several tiles: one press, kept for each (startseveral.go)
+		ids, err := s.trustEach(user, "approval", asks)
+		if err != nil {
+			out["trustError"] = err.Error()
+		}
+		if len(ids) > 0 {
+			out["trust"], out["trusts"] = ids[0], ids
+		}
+		return
+	}
 	tile, _ := sess["tile"].(string)
 	if t, _, err := s.trustTile(user, tile, "approval", basis); err != nil {
 		out["trustError"] = err.Error()
@@ -455,26 +456,22 @@ func (b signinTickBody) ticked() bool { return b.Signin != nil && *b.Signin }
 // isn't only the person's and they have not trusted it (preview.session.
 // home.trust) — "" where the sheet carried none.
 func homeQuestion(sess map[string]any) string {
-	var h *struct {
-		Trust *struct {
-			Basis string `json:"basis"`
-		} `json:"trust"`
+	if asks := homeAsks(sess); len(asks) > 0 {
+		return asks[0].Basis
 	}
-	if raw, err := json.Marshal(sess["home"]); err != nil || json.Unmarshal(raw, &h) != nil || h == nil || h.Trust == nil {
-		return ""
-	}
-	return h.Trust.Basis
+	return ""
 }
 
 // homeLine is a start's Home line for the person's sheet (D255): the home
 // its session would get — and, on a tile they have not trusted, the
 // question (its facts, basis-bound): "a fresh home here" preselected,
-// "Trust this tile" their armed pick. nil where xbind decides no home.
-func (s *Server) homeLine(p auth.Principal, tile string) any {
+// "Trust this tile" their armed pick. nil where xbind decides no home. On
+// several tiles (others) it is one line for all that want trust.
+func (s *Server) homeLine(p auth.Principal, tile string, others ...string) any {
 	if s.Term == nil {
 		return nil
 	}
-	h := s.Term.HomeRule(personOf(p), tile)
+	h := s.Term.HomeRule(personOf(p), tile, others...)
 	if h == nil {
 		return nil
 	}
@@ -502,15 +499,21 @@ func (s *Server) approvalHome(out map[string]any, user string, req delegation.Re
 		return
 	}
 	tile, _ := sess["tile"].(string)
-	src, err := s.tileSource(user, tile)
-	if err != nil || !src.NeedsTrust() || s.Signins.Trusts(user, src) {
-		return // nothing to answer now, or they trust it since (the sheet's fresh was the default, not a withdrawal)
+	asks := []trustAsk{{Tile: tile}}
+	if len(rowsOf(sess)) > 1 {
+		asks = homeAsks(sess) // on several tiles: the answer is each one's it was asked for
 	}
-	if err := s.Term.ChooseFreshHome(term.HomeKeyOf(user), src, "approval"); err != nil {
-		out["homeError"] = err.Error()
-		return
+	for _, q := range asks {
+		src, err := s.tileSource(user, q.Tile)
+		if err != nil || !src.NeedsTrust() || s.Signins.Trusts(user, src) {
+			continue // nothing to answer now, or they trust it since (the sheet's fresh was the default, not a withdrawal)
+		}
+		if err := s.Term.ChooseFreshHome(term.HomeKeyOf(user), src, "approval"); err != nil {
+			out["homeError"] = err.Error()
+			return
+		}
+		out["home"] = term.HomeChoseFresh
 	}
-	out["home"] = term.HomeChoseFresh
 }
 
 // trustShown holds a ticked trust line (an approval's, a plan's) to what

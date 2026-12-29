@@ -398,9 +398,10 @@ func (s *Session) realHome() bool {
 }
 
 // HomeRule answers, for a launcher or a status bar, the home a session p
-// opens on tile would get now (nil: this manager decides nothing).
-func (m *Manager) HomeRule(p auth.Principal, tile string) *SessionHome {
-	pl := m.homePlanFor(p, tile, false)
+// opens on tile — and on others beside it (several.go) — would get now
+// (nil: this manager decides nothing).
+func (m *Manager) HomeRule(p auth.Principal, tile string, others ...string) *SessionHome {
+	pl := m.homePlanOn(p, tile, others, false)
 	if pl.mode != "" && pl.refuse == "" {
 		// where the home would be kept (D254): a refusal a session would
 		// meet is said before the click — the vault sealed, a copy of an

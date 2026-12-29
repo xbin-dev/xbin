@@ -232,6 +232,7 @@ func (s *Store) MarkFailed(user, id, why string, retry bool) (Request, error) {
 type RetryDecision struct {
 	Chosen    *StartChoice
 	Preview   map[string]any
+	Tiles     []string // with Preview, as a Decision's
 	UseSignin bool
 }
 
@@ -265,7 +266,7 @@ func (s *Store) Retry(user, id string, d RetryDecision) (Request, error) {
 		r.Chosen = d.Chosen
 	}
 	if d.Preview != nil {
-		r.Preview = d.Preview
+		r.Preview, r.Tiles = d.Preview, d.Tiles
 	}
 	r.UseSignin = d.UseSignin
 	out := *r

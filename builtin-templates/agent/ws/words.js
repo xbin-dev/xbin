@@ -170,6 +170,11 @@ export const agentsSaid = (c) => [c.needs ? `${c.needs} ${needsWords(c.needs)}` 
 export const short = (model) => { const s = String(model || ''); return s.includes('/') ? s.slice(s.lastIndexOf('/') + 1) : s; };
 /** harness(id): a coding agent's name ("claude" → "Claude Code"). */
 export const harness = (id) => (id ? nameOf({ provider: id }) : 'Coding agent');
+/** setOf(x): every tile of something on several tiles (`tiles`, the first first: D441); [] for one. */
+export const setOf = (x) => (x && Array.isArray(x.tiles) && x.tiles.length > 1 ? x.tiles : []);
+/** tilesWord(n): "6 tiles". */
+export const tilesWord = (n) => `${n} tiles`;
+
 /** possessive(name): "Orders’", "Team calendar’s". */
 export const possessive = (name) => (/s$/i.test(name) ? `${name}’` : `${name}’s`);
 
@@ -186,7 +191,9 @@ const SIGNIN_WAIT = 'xbin:sign-in'; // what a tile agent's `waiting` says while 
 export function agentCard(a, now = Date.now(), tileName = (p) => p) {
   const live = ['starting', 'running', 'idle'].includes(a.status);
   const waits = !!a.waits && live;
-  const base = { tile: tileName(a.tile) || a.tile, path: a.tile, harness: harness(a.harness), waits, live, line: a.last || '', note: '', button: W.open };
+  const tile = tileName(a.tile) || a.tile, set = setOf(a);
+  // on several tiles it is called by its brief's goal, and says how many (D441): title and on; on one, by its tile
+  const base = { tile, title: set.length ? a.briefLine || `${tile} and ${set.length - 1} more` : tile, on: set.length ? tilesWord(set.length) : '', onTip: set.join('\n'), path: a.tile, harness: harness(a.harness), waits, live, line: a.last || '', note: '', button: W.open };
   // it came up signed out (xbind's needsSignin, D267 — the backend's `waiting: "xbin:sign-in"`): only its person signs it in
   if (waits && a.waiting === SIGNIN_WAIT) return { ...base, glyph: 'bell', word: 'waiting for your sign-in', tone: 'warn', line: `${base.harness} isn’t signed in here`, note: 'Its brief goes in once you sign in.', button: 'Sign in…' };
   if (waits) return { ...base, glyph: 'bell', word: 'waiting for you', tone: 'warn', line: a.waiting ? `Asks: ${a.waiting}` : '', note: W.onlyYou, button: W.answer };
@@ -291,10 +298,10 @@ const VIA = { app: 'in the app', device: 'on a device', page: 'on the brief' };
  * ("Dismissed") and `dismissedAt` (its time).
  */
 export function requestCard(r, now = Date.now(), tileName = (p) => p) {
-  const tile = r.tile ? tileName(r.tile) || r.tile : '';
+  const set = setOf(r), tile = set.length ? tilesWord(set.length) : r.tile ? tileName(r.tile) || r.tile : '';
   const kind = r.kind || 'call';
   const local = !r.ref || /^(brief|resume):/.test(r.ref);
-  const what = r.title || (kind === 'template' ? 'Create a tile' : `${KIND_WORD[kind] || 'a request'}${tile ? ' ' + tile : ''}`);
+  const what = r.title || (kind === 'template' ? 'Create a tile' : set.length ? `${kind === 'message' ? 'send a message to the tile agent' : 'start a tile agent'} on ${tile}` : `${KIND_WORD[kind] || 'a request'}${tile ? ' ' + tile : ''}`);
   const call = r.method && r.path ? `${r.method} ${r.path}` : '';
   const out = { kind, tile, what, call, local, ref: r.ref || '', waits: false, settled: true, button: '', glyph: 'shield', tone: '', head: '', line: '', result: '', parts: [] };
   // when it was decided and where: facts of the settled line, each its own element (`parts`; `line` the same in words, for
@@ -394,7 +401,7 @@ export const BRIEF_FIELDS = Object.freeze([['goal', 'Goal'], ['doneWhen', 'Done 
  * asks, and is its person's to allow where it acts without asking (D251).
  */
 export function briefCard(b, tileName = (p) => p, sd = null) {
-  const tile = tileName(b.tile) || b.tile;
+  const tile = tileName(b.tile) || b.tile, set = setOf(b);
   const st = b.state || 'draft';
   const words = { draft: '', asked: 'Waiting for your approval', started: 'Started', denied: 'Denied by you', replaced: 'Replaced by a newer brief', aside: W.insteadNotStarted };
   // xbind says which run on the workspace's model with no sign-in (noSignIn): the picker says so
@@ -409,7 +416,9 @@ export function briefCard(b, tileName = (p) => p, sd = null) {
   const q = b.request || null; // its latest request (ws/place.js): the one card a start
   const rc = q ? requestCard(q) : null;
   return {
-    title: `Brief for ${possessive(tile)} agent`, tile, state: st, status: words[st] ?? st,
+    title: set.length ? `Brief for ${tilesWord(set.length)}` : `Brief for ${possessive(tile)} agent`, tile,
+    // the tiles of one on several, why each is needed, the first where it starts (D441)
+    tiles: set.map((t) => ({ tile: t.tile, name: tileName(t.tile) || t.tile, why: t.why || '' })), state: st, status: words[st] ?? st,
     fields: BRIEF_FIELDS.map(([k, label]) => ({ key: k, label, value: b[k] || '' })),
     editable: st === 'draft' || st === 'asked',
     // the brief's own button: Review and start… (or Start where its person lets it start unasked) — once asked, the

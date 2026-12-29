@@ -271,7 +271,7 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 	}
 	if p.Agent != "" { // a person's workspace agent: narrowed beyond the person's own gates (delegate.go)
 		var why string
-		if mode, netMode, why = m.delegateOpen(p, &a, tile, prov, mode, netMode, resumeFrom); why != "" {
+		if mode, netMode, why = m.delegateOpen(p, &a, set, prov, mode, netMode, resumeFrom); why != "" {
 			return SessionInfo{}, 403, errors.New(why)
 		}
 	}

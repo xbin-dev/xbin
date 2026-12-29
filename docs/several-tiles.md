@@ -23,8 +23,9 @@ different.
 - **From a shell**: `bx agent run --tile apps/orders --tile apps/shop
   --tile apps/stock "<prompt>"`. The session starts in the first one.
 - **Your workspace agent** starts one when you ask it for a change across tiles.
-  You approve it once, with every tile and what the agent may do in it on the
-  one approval.
+  You approve it once: every tile stands on that one approval with why it is
+  needed, who else can change it and a tick you can take away
+  ([workspace-agent.md](/docs/workspace-agent.md#several-tiles)).
 - **Over HTTP**: `tiles` on `POST /api/xbin/term/sessions`, or repeated on
   `/ws/term` ([protocol/agents.md](/docs/protocol/agents.md),
   [protocol/terminals.md](/docs/protocol/terminals.md)).
@@ -37,7 +38,8 @@ The session is yours alone. An admin sees that it runs, whose it is and on what,
 and can end it: the group *Multi-tile* in the admin console's Sandboxes, with
 *Stop*, and the table of that name in its Resources. What it uses is counted
 there and in none of its tiles. Nobody else reads, answers or drives it, and no
-other session on one of its tiles either.
+other session on one of its tiles either. Your workspace agent sees it while its
+conversation may see every one of the tiles, and drives only one it started.
 
 ## What the session has
 

@@ -29,7 +29,7 @@ import { Session, VIEW_PAGE } from '../model/session.js';
 import { busy } from '../model/fold.js';
 import { ws, call, state as readState } from './api.js';
 import * as dock from './dock.js';
-import { W, CHOICES, quotaOf, composerState, clock, slug as slugOf, agentCard, requestCard, possessive } from './words.js';
+import { W, CHOICES, quotaOf, composerState, clock, slug as slugOf, agentCard, requestCard, possessive, setOf, tilesWord } from './words.js';
 import { compose, reviewable } from './place.js';
 import * as SM from './scope-model.js';
 
@@ -230,7 +230,7 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     }
     const was = new Map((before.agents || []).map((a) => [a.id, `${a.status}:${a.waits}`]));
     for (const a of after.agents || []) {
-      if (was.get(a.id) !== `${a.status}:${a.waits}`) { const w = agentCard(a, Date.now(), tileName); return announce(`${w.tile}: ${w.word}.`); }
+      if (was.get(a.id) !== `${a.status}:${a.waits}`) { const w = agentCard(a, Date.now(), tileName); return announce(`${w.title}: ${w.word}.`); }
     }
   }
 
@@ -695,7 +695,7 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
       const went = ag.filter((a) => ['starting', 'running', 'idle'].includes(a.status));
       const n = cut.length + went.length;
       out.push({ key: 'updated', tone: 'info', icon: 'refresh', bold: `xbin was updated at ${clock(S.afterUpdate.at)}.`,
-        text: n ? `${went.length} of ${n} tile agents continued.${cut.length ? ` ${cut.map((a) => possessive(tileName(a.tile))).join(', ')} could not.` : ''}` : '',
+        text: n ? `${went.length} of ${n} tile agents continued.${cut.length ? ` ${cut.map((a) => (setOf(a).length ? `the one on ${tilesWord(setOf(a).length)}` : possessive(tileName(a.tile)))).join(', ')} could not.` : ''}` : '',
         button: { label: 'OK', act: () => { S.afterUpdate = null; paint(); } } });
     }
     return out;

@@ -130,11 +130,21 @@ type delegateVerdict struct {
 	class   string // the audit row's class
 	pattern string // the /api/xbin route, "" for a tile call
 	row     delegateRow
-	tileAPI bool   // /api/<tile>/…
-	effect  bool   // a side effect
-	audit   bool   // a read the audit log keeps
-	tile    string // the tile the request is about, when the gate knows it
-	deny    string // the refusal; "" when the call may go on
+	tileAPI bool     // /api/<tile>/…
+	effect  bool     // a side effect
+	audit   bool     // a read the audit log keeps
+	tile    string   // the tile the request is about, when the gate knows it
+	beside  []string // …and the tiles beside it, of a session on several (delegateseveral.go)
+	deny    string   // the refusal; "" when the call may go on
+}
+
+// tiles is every tile the request is about ([] none): a session on several
+// has more than one.
+func (v delegateVerdict) tiles() []string {
+	if v.tile == "" {
+		return nil
+	}
+	return append([]string{v.tile}, v.beside...)
 }
 
 const (
@@ -176,7 +186,7 @@ func (s *Server) delegateVerdict(r *http.Request, p auth.Principal) delegateVerd
 		case delegateUnconverted[pattern] != "":
 			v.deny = "this route isn't available to a person's agent yet (" + delegateUnconverted[pattern] + ")"
 		case row.tile != nil:
-			v.tile = row.tile(s, p, r, strings.Trim(r2.URL.Path, "/"))
+			v.tile, v.beside = row.tile(s, p, r, strings.Trim(r2.URL.Path, "/")), s.besideOf(p, strings.Trim(r2.URL.Path, "/"))
 		}
 		return v
 	}
@@ -434,26 +444,6 @@ func IsDelegateAdminRead(r *http.Request) bool {
 	return v
 }
 
-// delegateHides reports whether a listing leaves tile out for p: p is a
-// delegate, and the tile's org's agent rules don't let the agent in (on the
-// model it is on). Everyone else sees every row they always did.
-func (s *Server) delegateHides(p auth.Principal, tile string) bool {
-	if p.Agent == "" {
-		return false
-	}
-	if h, ok := s.handleOf(p); ok && !s.inSessionScope(h, tile) {
-		return true // hidden by the person: outside the conversation's scope
-	}
-	if s.agentPolicy().TileAllows(delegation.Subject{Holder: p.Agent, User: p.UserID, Tile: tile, Model: p.AgentModel}) != nil {
-		return true
-	}
-	s.taint(p, tile) // a row that is shown is that tile's orgs' data in the conversation
-	return false
-}
-
-// DelegateHides is delegateHides for the listings other packages serve.
-func (s *Server) DelegateHides(p auth.Principal, tile string) bool { return s.delegateHides(p, tile) }
-
 // ---- the gate ----
 
 func delegateRefuse(w http.ResponseWriter, status int, refusal, class, msg string) {
@@ -511,7 +501,7 @@ func (s *Server) serveDelegate(w http.ResponseWriter, r *http.Request, next http
 	if r.URL.Query().Has("_method") && v.deny == "" {
 		v.deny = "a call that names another method in its query (_method) isn't made for a person: the method judged must be the method made"
 	}
-	row := delegation.Call{User: p.UserID, Agent: p.Agent, Method: r.Method, Path: r.URL.Path, Tile: v.tile, Class: v.class, Effect: v.effect, Session: handle.ID}
+	row := delegation.Call{User: p.UserID, Agent: p.Agent, Method: r.Method, Path: r.URL.Path, Tile: v.tile, Tiles: severalOnly(v.tiles()), Class: v.class, Effect: v.effect, Session: handle.ID}
 	refuse := func(status int, refusal, msg string) {
 		row.Status, row.Refused = status, msg
 		if _, words, ok := strings.Cut(msg, "\x00"); ok {
@@ -593,17 +583,12 @@ func (s *Server) serveDelegate(w http.ResponseWriter, r *http.Request, next http
 		}
 		run.Agent, run.AgentModel = "", "" // the person's own view of this one GET (delegateclass.go)
 	case v.tile != "":
-		if s.tileHidden(p, v.tile) { // at the person's level, whatever the handler asks
-			row.Tile = ""
-			refuse(http.StatusForbidden, "tile", noTileFor(p.UserID))
-			return
-		}
-		if hasHandle && !s.inSessionScope(handle, v.tile) {
-			refuse(http.StatusForbidden, "hidden", hiddenByScope(p.UserID))
-			return
-		}
-		if err := s.agentPolicy().TileAllows(delegation.Subject{Holder: p.Agent, User: p.UserID, Tile: v.tile, Model: p.AgentModel}); err != nil {
-			refuse(http.StatusForbidden, "tile", err.Error())
+		// at the person's level, whatever the handler asks — each tile's, of a session on several
+		if refusal, msg, hidden := s.tilesRefusal(p, handle, hasHandle, v.tiles()); msg != "" {
+			if hidden {
+				row.Tile, row.Tiles = "", nil
+			}
+			refuse(http.StatusForbidden, refusal, msg)
 			return
 		}
 		preview["tile"], preview["owner"] = v.tile, s.policy().OwnerOf(v.tile)
@@ -698,7 +683,9 @@ func (s *Server) serveDelegate(w http.ResponseWriter, r *http.Request, next http
 			}
 		}
 	}
-	s.taint(p, v.tile) // the conversation has touched this tile's orgs' data, reads included
+	for _, t := range v.tiles() {
+		s.taint(p, t) // the conversation has touched this tile's orgs' data, reads included
+	}
 	dw := &delegateWriter{ResponseWriter: w, status: http.StatusOK, tile: v.tileAPI}
 	if ticketedStart {
 		dw.hold = &bytes.Buffer{} // its answer is read before it is sent: a start that failed to open is said so
@@ -758,11 +745,13 @@ func (s *Server) delegateStill(recheck func() (auth.Principal, error), was auth.
 				}
 			}
 		case v.tile != "" && v.row.class != DelegateAdminRead:
-			if !p.CanReadTile(v.tile) {
-				return p.UserID + " can no longer read " + v.tile
-			}
-			if err := s.agentPolicy().TileAllows(delegation.Subject{Holder: p.Agent, User: p.UserID, Tile: v.tile, Model: p.AgentModel}); err != nil {
-				return err.Error()
+			for _, t := range v.tiles() {
+				if !p.CanReadTile(t) {
+					return p.UserID + " can no longer read " + t
+				}
+				if err := s.agentPolicy().TileAllows(delegation.Subject{Holder: p.Agent, User: p.UserID, Tile: t, Model: p.AgentModel}); err != nil {
+					return err.Error()
+				}
 			}
 		}
 		if id, ok := strings.CutPrefix(under, "approval:"); ok {
@@ -815,7 +804,7 @@ func (s *Server) delegateApproval(w http.ResponseWriter, r *http.Request, p auth
 	}
 	if session {
 		asked := sessionAskOf(body)
-		row.Tile = asked.Cwd
+		row.Tile, row.Tiles = asked.Cwd, severalOnly(s.askTiles(p, asked))
 		refuse := s.startRefusal
 		if asked.Continue != "" && ticket != "" {
 			// what opens is the person's choice on the approval — the session there, or a new one — judged as
@@ -888,7 +877,7 @@ func (s *Server) delegateApproval(w http.ResponseWriter, r *http.Request, p auth
 		return nil, 0, "", ""
 	case session:
 		asked := sessionAskOf(body)
-		provider, model, differs := s.unaskedStart(p, asked)
+		provider, model, differs := s.unaskedStart(p, asked) // (nor on several tiles: always asked)
 		if differs != "" {
 			return nil, http.StatusForbidden, "needs-approval", differs + ask
 		}

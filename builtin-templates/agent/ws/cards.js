@@ -56,7 +56,7 @@ function sessionCard(a, act) {
   const w = agentCard(a, act.now(), act.tileName);
   return html`<div class="wsc wsc-agent ${w.waits ? 'wsc-waits' : ''}" data-agent=${a.id} data-status=${a.status || ''} data-tile=${a.tile || ''}>
     <div class="wsc-row">
-      <span class="wsc-name">${tileIcon(a.tile, icon('grid'))}<b>${w.tile}</b><span class="wsc-chip wsc-harness">${w.harness}</span></span>
+      <span class="wsc-name">${tileIcon(a.tile, icon('grid'))}<b>${w.title}</b>${w.on ? html`<span class="wsc-chip" data-on data-tip=${w.onTip}>${w.on}</span>` : nothing}<span class="wsc-chip wsc-harness">${w.harness}</span></span>
       <span class="wsc-st ${w.tone ? 'wsc-' + w.tone : ''}">${icon(w.glyph)}${w.word}</span>
       <button class="wsc-open ${w.waits ? 'primary' : ''}" ?disabled=${!a.session} data-tip=${!a.session ? W.notOpenYet : w.waits ? w.note : `Show this session in ${w.tile}`}
         @click=${() => act.openSession(a)}>${w.button}${icon('external')}</button>
@@ -156,7 +156,7 @@ function briefView(blk, act) {
       ${w.status ? html`<span class="wsc-st">${w.status}</span>` : nothing}
       ${w.editable && !editing ? html`<button class="quiet wsc-edit" @click=${() => { bag.editing = true; act.repaint(); }} aria-label="Edit the brief">${icon('pencil')}Edit</button>` : nothing}</div>
     <div class="wsc-muted wsc-by" data-brief-by>${w.by}</div>
-    <dl class="wsc-fields">${w.fields.map((f) => html`<div class="wsc-field" data-field=${f.key}>
+    <dl class="wsc-fields">${w.tiles.length ? html`<div class="wsc-field" data-field="tiles"><dt>Tiles</dt><dd>${w.tiles.map((t) => html`<div class="wsc-tline" data-tile=${t.tile}>${tileIcon(t.tile)}<b data-tip=${t.tile}>${t.name}</b><span class="wsc-muted">${t.why}</span></div>`)}</dd></div>` : nothing}${w.fields.map((f) => html`<div class="wsc-field" data-field=${f.key}>
       <dt id=${`${id}-${f.key}`}>${f.label}</dt>
       <dd>${editing ? html`<textarea rows="2" aria-labelledby=${`${id}-${f.key}`} .value=${vals[f.key] || ''} @input=${(e) => { vals[f.key] = e.target.value; }}></textarea>`
         : f.value || html`<span class="wsc-muted">—</span>`}</dd></div>`)}</dl>

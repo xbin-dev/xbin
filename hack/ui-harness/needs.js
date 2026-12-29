@@ -193,6 +193,7 @@ const PASSES = {
   // without them
   homeChoice: { on: ['iso'] }, approvalHome: { on: ['plain', 'iso'] },
   approvalsUx: { on: ['own'] },
+  wsSeveral: { on: ['own'] }, // D441: the workspace agent starts one tile agent on several tiles
   // D302: the foot — faked on a plain instance ([fake]: both widths), the real holder isolated ([real])
   approvalDock: { on: ['plain', 'iso'], parts: { plain: ['fake'], iso: ['real'] } },
   approvalUnseen: {},

@@ -26,7 +26,7 @@ var tileReaders = map[string]string{
 	"agent.go OpenAgentWith": "each: the first here, the others in openSet; a resume's directory is the first's", "agentrestart.go restartAgent": "each: restartSet",
 	"agentmay.go MayDrive": "each: severalBar comes before", "sessions.go mayReattach": "each: severalBar comes before", "sessions.go ListSeen": "each: severalBar comes before",
 	"agentkept.go keptReader": "each: severalBar comes before", "llmtrace.go ConnectorTraceAdmit": "each: severalBar comes before", "trace.go ownsTrace": "each: severalBar comes before",
-	"partition.go viewAsBarred": "each: severalBar comes before", "delegate.go DelegateEffective": "none: a workspace agent has no session on several",
+	"partition.go viewAsBarred": "each: severalBar comes before", "delegate.go DelegateEffective": "each: effectiveSet",
 	"signin.go signinJudgeOne": "each: sourcesNow", "severalopen.go sourcesNow": "each", "severalopen.go severalRule": "each",
 	"resumehome.go homeHeldJudge": "each: homePlanOn", "resumehome.go ResumeJudge": "its words", "tracehold.go TraceHeld": "its words",
 	"signinswitch.go SigninSwitchOf": "each: the others go with it", "signinswitch.go switchGateWith": "each: the others go with it", "signinbind.go signinShellFor": "the first: the shell is an ordinary one, on its home",

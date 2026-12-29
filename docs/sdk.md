@@ -1398,7 +1398,8 @@ partition mail, anything a tile's API returns — is untrusted input.
 brief for a tile agent's start with it, after a blank line, and xbind's
 review labels the block xbin's (`briefBy: "agent+xbin"`,
 [delegation.md](/docs/protocol/delegation.md) §Updates); a brief that
-carries its first line anywhere else is refused.
+carries its first line anywhere else is refused. `xbin.BriefStandingSeveral`
+is the same block for a start on several tiles.
 
 ### Tile sandboxes, for manager tiles — `xbin.SandboxAPI()`
 

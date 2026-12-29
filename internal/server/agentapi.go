@@ -73,7 +73,7 @@ func (s *Server) SessionEvent(cwd string, ev term.SessionEvent) {
 // here is a delegate's too, never refused for it — D252).
 type agentCreateBody struct {
 	Cwd      string            `json:"cwd"`
-	Tiles    []string          `json:"tiles"` // a session on several tiles: all of them, cwd's among them or not (severalapi.go); never a workspace agent's (strictStart)
+	Tiles    []string          `json:"tiles"` // a session on several tiles: all of them, cwd's among them or not (severalapi.go; a workspace agent's: startseveral.go)
 	Kind     string            `json:"kind"`
 	Provider string            `json:"provider"`
 	Mode     string            `json:"mode"`
@@ -151,17 +151,13 @@ func (s *Server) apiAgentCreate(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, http.StatusBadRequest, `the member "home" is not a workspace agent's to send: its person chooses which home the session has, on the approval`)
 		return
 	}
-	if start != nil && body.Tiles != nil { // (its filing refused it already: strictStart)
-		apiErr(w, http.StatusBadRequest, noDelegateTiles)
-		return
-	}
 	open := term.AgentOpen{Signin: body.Signin, Cwd: body.Cwd, Tiles: body.Tiles, Net: body.Net, GPU: body.GPU,
 		NoAPI: body.API != nil && !*body.API, VM: body.VM, Provider: body.Provider, Mode: body.Mode, Name: body.Name, Resume: body.Resume, Options: body.Options,
 		Deployment: r.URL.Query().Get("deployment"), LLM: body.LLM, Delegate: start, HomeAsk: body.Home == "ask" && start == nil}
 	if start != nil && start.Picked {
 		// what its person picked on the approval — or what it showed them —
-		// whatever the body named: the agent's suggestion (D250)
-		open.Provider, open.Mode = start.Provider, start.Mode
+		// whatever the body named: the agent's suggestion (D250) — and on the tiles they left ticked
+		open.Provider, open.Mode, open.Tiles = start.Provider, start.Mode, start.Tiles
 		open.Options = maps.Clone(open.Options)
 		if open.Options == nil {
 			open.Options = map[string]string{}
@@ -194,7 +190,7 @@ func (s *Server) apiAgentCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if start != nil && start.Continue != "" { // its person chose to continue the session that is there (D250)
-		s.continueSession(w, r, start.Continue, body.Prompt)
+		s.continueStart(w, r, start, body.Prompt)
 		return
 	}
 	// the brief the person approved with the start (the ticket binds the
@@ -415,7 +411,7 @@ func (s *Server) apiAgentHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	rows := s.Term.ListHistoryOf(h, r.URL.Query().Get("cwd"), r.URL.Query().Get("several") == "1", may)
 	if p := auth.PrincipalOf(r); p.Agent != "" { // a person's agent: not the tiles whose org keeps it out
-		rows = slices.DeleteFunc(rows, func(m term.HistoryMeta) bool { return s.delegateHides(p, s.sessionTile(m.Cwd)) })
+		rows = slices.DeleteFunc(rows, func(m term.HistoryMeta) bool { return s.delegateHidesAny(p, s.pastTilesOf(m)) })
 	}
 	if f := s.Term.HistoryHomeFilter(auth.PrincipalOf(r)); f != nil { // a session's token: its own kind of home only (D255)
 		rows = slices.DeleteFunc(rows, func(m term.HistoryMeta) bool { return !f(m) })

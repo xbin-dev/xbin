@@ -565,12 +565,15 @@ func handleWsBriefPut(w http.ResponseWriter, r *http.Request) {
 		pick := strings.TrimSpace(*body.Harness)
 		if pick != "" {
 			var d wsStartDefaults
-			if err := agent.wsWith(r.Context(), s, func(sid string) (err error) { d, err = wsX.StartDefaults(r.Context(), sid, b.Tile); return }); err != nil {
+			if err := agent.wsWith(r.Context(), s, func(sid string) (err error) {
+				d, err = wsX.StartDefaults(r.Context(), sid, b.Tile, wsNeeded(b.Tiles)...)
+				return
+			}); err != nil {
 				wsWriteErr(w, err)
 				return
 			}
 			if _, allowed := d.of(pick); !allowed {
-				xbin.WriteError(w, http.StatusConflict, "that coding agent isn't allowed on "+b.Tile+": pick one of the ones listed")
+				xbin.WriteError(w, http.StatusConflict, "that coding agent isn't allowed on "+wsNames(b.all())+": pick one of the ones listed")
 				return
 			}
 		}
@@ -630,7 +633,10 @@ func handleWsBriefDefaults(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var d wsStartDefaults
-	if err := agent.wsWith(r.Context(), s, func(sid string) (err error) { d, err = wsX.StartDefaults(r.Context(), sid, b.Tile); return }); err != nil {
+	if err := agent.wsWith(r.Context(), s, func(sid string) (err error) {
+		d, err = wsX.StartDefaults(r.Context(), sid, b.Tile, wsNeeded(b.Tiles)...)
+		return
+	}); err != nil {
 		wsWriteErr(w, err)
 		return
 	}
@@ -760,7 +766,7 @@ func handleWsBriefStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	raw, _ := json.Marshal(start)
-	req := &wsReq{Run: s.Run, Kind: wsReqSession, Tile: b.Tile, Title: "start a tile agent in " + b.Tile, Method: "POST",
+	req := &wsReq{Run: s.Run, Kind: wsReqSession, Tile: b.Tile, Tiles: wsTilesOf(start.Tiles), Title: "start a tile agent " + wsOnWhere(b.all()), Method: "POST",
 		Path: "/api/xbin/term/sessions", Body: raw, Brief: b.ID, Ref: fmt.Sprintf("brief:%d:%d", s.Run, b.ID)}
 	if dry.NeedsApproval {
 		var xr wsRequest
@@ -821,12 +827,12 @@ func handleWsNeeds(w http.ResponseWriter, r *http.Request) {
 			if q.Kind == wsReqChangeSet {
 				kind = "changeset"
 			}
-			items = append(items, map[string]any{"kind": kind, "session": s.Run, "sessionName": name, "request": q.Ref, "id": q.ID,
-				"title": q.Title, "tile": q.Tile, "since": q.Created, "local": wsLocalRef(q.Ref), "brief": q.Brief})
+			items = append(items, q.Tiles.said(map[string]any{"kind": kind, "session": s.Run, "sessionName": name, "request": q.Ref, "id": q.ID,
+				"title": q.Title, "tile": q.Tile, "since": q.Created, "local": wsLocalRef(q.Ref), "brief": q.Brief}))
 		}
 		for _, a := range agent.db.wsAgents(`WHERE run_id=? AND waits=1 AND status IN ('starting','running','idle') ORDER BY id`, s.Run) {
-			it := map[string]any{"kind": "tile-agent", "session": s.Run, "sessionName": name, "agent": a.ID, "tileSession": a.Session,
-				"tile": a.Tile, "harness": a.Harness, "text": a.Waiting, "since": a.Updated}
+			it := a.Tiles.said(map[string]any{"kind": "tile-agent", "session": s.Run, "sessionName": name, "agent": a.ID, "tileSession": a.Session,
+				"tile": a.Tile, "harness": a.Harness, "text": a.Waiting, "since": a.Updated})
 			if a.Waiting == wsSigninWait { // its person's sign-in (D267): said in words, never the marker
 				it["text"], it["signin"] = "needs you to sign in to its coding agent", true
 			}

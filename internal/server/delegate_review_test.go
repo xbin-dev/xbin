@@ -515,7 +515,7 @@ func TestTheOwnersOpenCodeForATile(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved := startLLMOf
-	startLLMOf = func(_ *Server, _ auth.Principal, _ string, provs []agent.Provider) map[string]*term.ProviderLLM {
+	startLLMOf = func(_ *Server, _ auth.Principal, _ string, provs []agent.Provider, _ ...string) map[string]*term.ProviderLLM {
 		out := map[string]*term.ProviderLLM{}
 		for _, pv := range provs {
 			out[pv.ID] = &term.ProviderLLM{Use: "own"}

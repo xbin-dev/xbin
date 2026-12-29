@@ -83,6 +83,19 @@ func (f *fakeXbin) ticketedStart(sid string, a wsAgentStart, ticket string) (wsA
 		if ag == nil {
 			return wsAgent{}, &xbin.DelegateError{Status: 403, Refusal: "ticket", Reason: "session", Message: "the session your person chose to continue ended"}, true
 		}
+		if more := r.Tiles; len(more) > len(ag.Tiles) { // given more tiles: xbind restarts it with them, under another id
+			was := ag.ID
+			next := *ag
+			next.ID, next.Tiles, next.Turn = f.id("s"), more, 1
+			delete(f.agents, was)
+			f.agents[next.ID] = &next
+			f.said[next.ID] = []string{a.Prompt}
+			f.note("AgentGiven %s was=%s", next.ID, was)
+			out := next
+			out.Status, out.Continued, out.Was, out.Resumed = "running", true, was, !f.sess.startsOver
+			next.Status = "running"
+			return out, nil, true
+		}
 		ag.Status, ag.Continued = "running", true
 		f.said[ag.ID] = append(f.said[ag.ID], a.Prompt)
 		f.note("AgentContinue %s", ag.ID)
@@ -97,7 +110,7 @@ func (f *fakeXbin) ticketedStart(sid string, a wsAgentStart, ticket string) (wsA
 		}
 	}
 	asks := c.Mode == "default" || c.Mode == "plan" // (codex's read-only doesn't ask before every edit and command, D312)
-	ag := &wsAgent{ID: f.id("s"), Tile: a.Tile, Provider: c.Provider, Name: name, Mode: c.Mode, Asks: asks, Model: c.Model, Status: "running", Origin: "agent", Mine: true, Turn: 1}
+	ag := &wsAgent{ID: f.id("s"), Tile: a.Tile, Tiles: r.Tiles, Provider: c.Provider, Name: name, Mode: c.Mode, Asks: asks, Model: c.Model, Status: "running", Origin: "agent", Mine: true, Turn: 1}
 	f.agents[ag.ID] = ag
 	f.said[ag.ID] = append(f.said[ag.ID], a.Prompt)
 	f.note("AgentStart %s picked=%s/%s/%s", ag.ID, c.Provider, c.Mode, c.Model)

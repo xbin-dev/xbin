@@ -43,7 +43,7 @@ func TestPlanApplyAcceptsEachLinesSignIn(t *testing.T) {
 	}
 	now := sg.ID // the saved sign-in a start of alice's is offered at this moment
 	was := startSignIn
-	startSignIn = func(*Server, auth.Principal, string, agent.Provider, *term.ProviderLLM, bool) (string, string, *term.SigninTrust) {
+	startSignIn = func(*Server, auth.Principal, string, agent.Provider, *term.ProviderLLM, bool, ...string) (string, string, *term.SigninTrust) {
 		return "needed", now, nil
 	}
 	t.Cleanup(func() { startSignIn = was })
