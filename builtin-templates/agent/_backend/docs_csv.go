@@ -77,10 +77,10 @@ func readCSV(data []byte, name, rng string, offset, limit int) (string, error) {
 		return fmt.Sprintf("%s; there is no row %d\n", out, offset), nil
 	}
 	to = min(to, cols)
-	const room = docReadMaxChars - 600 // (of the table: there is more around it)
-	shown := to                        // the last column that is
-	if fit, all := colsThatFit(rows, room); !all {
-		shown = from + fit - 1
+	note += pageSaid(page, data)
+	room, shown := docReadMaxChars-200-len(note), to // (of the table: there is more around it); the last column that is shown
+	if fit, all := colsThatFit(rows, room-100); !all {
+		room, shown = room-100, from+fit-1
 		for i, r := range rows {
 			rows[i] = r[:min(len(r), fit)]
 		}
@@ -96,7 +96,7 @@ func readCSV(data []byte, name, rng string, offset, limit int) (string, error) {
 	if from > 1 || shown < cols {
 		out += fmt.Sprintf("; columns %s:%s", colName(from), colName(shown))
 	}
-	out += "\n\n" + note + pageSaid(page, data) + table
+	out += "\n\n" + note + table
 	if last < n {
 		out += fmt.Sprintf("\n(more: offset %d)\n", last+1)
 	}
