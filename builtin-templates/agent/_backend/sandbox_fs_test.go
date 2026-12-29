@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/xbin-dev/xbin/sdk/savefile"
 )
 
 // put writes a file into a fake sandbox (its paths are host paths).
@@ -104,13 +106,16 @@ func testSandboxWriteAndEdit(t *testing.T, side string) {
 			return func() int { return puts() - before }
 		}
 		var calls int
-		localBeforeWrite = func(p string) {
+		localWriteStep = func(p, step string) {
+			if step != savefile.StepChecked {
+				return
+			}
 			if calls++; calls <= n {
 				b, _ := os.ReadFile(p)
 				_ = os.WriteFile(p, append(b, "// elsewhere\n"...), 0o644)
 			}
 		}
-		t.Cleanup(func() { drainEngine(t, ag.eng); localBeforeWrite = nil }) // (its engine reads it: ended first)
+		t.Cleanup(func() { drainEngine(t, ag.eng); localWriteStep = nil }) // (its engine reads it: ended first)
 		return func() int { return calls }
 	}
 	if out := mustTool(t, ag, r, cfg, "w", "write", map[string]any{"path": "a/b/c.go", "content": "package c\n\n// x x x\nfunc A() int { return 1 }\n"}); !strings.HasPrefix(out, "wrote "+box.Workdir+"/a/b/c.go (") {
@@ -156,7 +161,7 @@ func testSandboxWriteAndEdit(t *testing.T, side string) {
 	got, _ := os.ReadFile(filepath.Join(box.Workdir, "a/b/c.go"))
 	want := "package c\n\n// y y y\nfunc A() int { return 3 }\n"
 	if m == nil { // the changes made "elsewhere" are in the file; the edit's isn't
-		localBeforeWrite = nil
+		localWriteStep = nil
 		want += "// elsewhere\n// elsewhere\n// elsewhere\n"
 	}
 	if string(got) != want {
