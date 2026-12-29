@@ -209,6 +209,23 @@ part('what doesn\'t come', async () => {
   await ctx.close();
 });
 
+part('a picture\'s preview', async () => {
+  const { ctx, page, errors } = await open();
+  const night = () => page.$eval('#fl-img', (e) => e.classList.contains('fvnight')).catch(() => null), fail = (v, status) => page.evaluate(([v, status]) => { window.__fail = (q) => (q === `thumb logo.png v${v}` ? { status } : null); }, [v, status]);
+  // (black in its first version, white then: on a dark sheet)
+  await page.evaluate(() => { window.__slow = (q) => (q === 'thumb logo.png v1' ? 500 : 0); });
+  await go(page, 'logo.png'); await page.waitForTimeout(50); await write(page, 'logo.png', 2); await page.waitForSelector('#fl-img.fvnight', { timeout: 2000 }).catch(() => {}); await page.waitForTimeout(600);
+  ok('an older one that comes late isn\'t taken for the newer', (await night()) === true, String(await night()));
+  await fail(3, 503); await write(page, 'logo.png', 3); await page.waitForFunction(() => document.querySelector('#fl-err')?.textContent, null, { timeout: 1500 }).catch(() => {});
+  const says = await page.textContent('#fl-err', { timeout: 100 }).catch(() => ''), kept = await night(); await fail(0);
+  await page.waitForFunction(() => !document.querySelector('#fl-err')?.textContent, null, { timeout: 4000 }).catch(() => {});
+  ok('…a newer one that doesn\'t come: what there is stays, and says so until it does', says === 'A newer version didn’t load' && kept === true && !(await page.$('#fl-err')) && (await night()) === true, `${says}, ${kept}`);
+  await fail(4, 422); await write(page, 'logo.png', 4); await page.waitForFunction(() => document.querySelector('#fl-pic').textContent.trim(), null, { timeout: 1500 }).catch(() => {});
+  ok('…one that can\'t be drawn isn\'t the one before it', (await night()) === null && !!(await page.textContent('#fl-pic')).trim(), `${await night()} ${await page.textContent('#fl-pic')}`);
+  ok('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
 part('a text beside its view', async () => {
   const { ctx, page, errors } = await open();
   await page.evaluate(() => { window.__texts = []; window.__fail = (q) => { if (/^file /.test(q)) window.__texts.push(q.slice(5)); return null; }; });

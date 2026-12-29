@@ -54,7 +54,8 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
     window.__route('GET', /\/runs\/1\/raw\?(.*)$/, async (m, o) => { const q = new URLSearchParams(m[1]), what = `raw ${q.get('path')} v${q.get('v') || ''}`; ask.push(what); return await wait(what, o) || (q.get('path') === 'call.mp3' ? new Response(wav, { headers: { 'Content-Type': 'audio/wav' } }) : new Response(q.get('path') === 'zero.mp3' ? '' : 'x')); });
     // (a black bar and a white one, on nothing)
     const bars = { 'logo.png': 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAYAAACzzX7wAAAAFUlEQVR42mNgIAAYkdj/sckxMVAKAFhbAQR+e457AAAAAElFTkSuQmCC', 'pale.png': 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAYAAACzzX7wAAAAIElEQVR42mNgIAAYYYz/////R5FgZGRkYGBgYGKgFAAAYzoEBLDdr6AAAAAASUVORK5CYII=' };
-    window.__route('GET', /\/runs\/1\/thumb\?(.*)$/, (m) => { const p = new URLSearchParams(m[1]).get('path'); return new Response(bars[p] ? Uint8Array.from(atob(bars[p]), (c) => c.charCodeAt(0)) : F[p].bytes ? 'no picture' : '', { headers: { 'Content-Type': 'image/png' } }); });
+    // (the black one is written white)
+    window.__route('GET', /\/runs\/1\/thumb\?(.*)$/, async (m, o) => { const q = new URLSearchParams(m[1]), p = q.get('path'), v = +(q.get('v') || F[p].version), a = bars[p === 'logo.png' && v > 1 ? 'pale.png' : p]; return await wait(`thumb ${p} v${v}`, o) || new Response(a ? Uint8Array.from(atob(a), (c) => c.charCodeAt(0)) : F[p].bytes ? 'no picture' : '', { headers: { 'Content-Type': 'image/png' } }); });
     const LONG = 'long '.repeat(300), n = (t, more) => ({ t: String(t), k: 'n', ...more }), page = 200, many = (k, f) => Array.from({ length: k }, (_, i) => f(i + 1));
     // the workbooks: of each sheet its layout, and what a cell holds in version v (null: nothing)
     const B = window.__books = {

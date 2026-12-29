@@ -59,7 +59,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
   let list = null;          // the files, null until read
   let late = null;          // why they aren't here, or aren't those there are now (failure)
   let err = '';             // what else went wrong
-  let sel = null;           // the one open: {path (null: a new one), file, name, img, word (instead of it), busy, err, stale, late (failure: why its text isn't here), view, there (a promise: it was loaded, or wasn't), text (shown as its text), at (where one was in that)}
+  let sel = null;           // the one open: {path (null: a new one), file, name, img (its preview), word (instead of it, or of a newer one), pic (which was asked for last), busy, err, stale, late (failure: why its text isn't here), view, there (a promise: it was loaded, or wasn't), text (shown as its text), at (where one was in that)}
   let folds = { shut: new Set(), open: new Set() }; // the directories the reader closed and opened, in this conversation
   let flat = false;         // one list instead of the tree: the person's pick
   actions.loadFilesFlat().then((on) => { if (on !== flat) { flat = on; changed(); } }).catch(() => {});
@@ -175,8 +175,16 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
   const imgOf = (id, f) => ({ run: id, path: f.path, version: f.version || 0, sha: (f.sha256 || '').slice(0, 12), mime: f.mime || '', bytes: f.bytes || 0, w: f.w || 0, h: f.h || 0, standing: 'now' });
   function picture(s, id, whole, n = 1) {
     const w = whole ? 0 : WIDTHS.find((x) => x === PREVIEW || x >= boxOf(s.file)[0] * (globalThis.devicePixelRatio || 1)); // (one picture, looked at: never less than its pixels)
-    loadImage(imgOf(id, s.file), w ? { w } : {}).then((b) => { if (sel !== s) return; if (s.img) URL.revokeObjectURL(s.img); s.img = URL.createObjectURL(b); s.word = ''; changed(); })
-      .catch((e) => { if (sel !== s) return; s.word = e.word || said(e); if (e.again) s.again = setTimeout(() => picture(s, id, whole, n + 1), pause(n)); changed(); });
+    const mine = s.pic = {}, on = () => sel === s && s.pic === mine; // (an older one may come after a newer)
+    const show = (url, word) => { if (s.img) URL.revokeObjectURL(s.img); s.img = url; s.word = word; };
+    clearTimeout(s.again);
+    loadImage(imgOf(id, s.file), w ? { w } : {}).then((b) => { if (on()) { show(URL.createObjectURL(b), ''); changed(); } })
+      .catch((e) => {
+        if (!on()) return;
+        // (what there is stays while the newer one may still come)
+        if (e.again) { s.word = e.word || said(e); s.again = setTimeout(() => picture(s, id, whole, n + 1), pause(n)); } else show('', e.word || said(e));
+        changed();
+      });
   }
   const large = (s) => { if (!(page.media && page.media.openFile(imgOf(run, s.file)))) picture(s, run, true); }; // (an older xbind has no large view)
   // openBig: large, with the view it has here; the panel goes back to its list then
@@ -355,7 +363,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
       const now = viewOf(f) === 'sheet' && (list || []).find((x) => x.path === s.path);
       if (s.text ? f.content == null : now && now.version > f.version) read(s);
     };
-    const say = s.err || (here && s.late ? staleWords(s.late.e) : '');
+    const say = s.err || (here && s.late ? staleWords(s.late.e) : s.img && s.word ? 'A newer version didn’t load' : '');
     const type = (e) => { drafts.set(key(s.path), { text: e.target.value, base: draft ? draft.base : f ? f.version : 0 }); changed(); };
     return html`<div class="cvbar">
         <button class="btn ghost btnsm icon" id="fl-back" aria-label="All files" data-tip="All files" @click=${back}><bx-icon name="arrow-left"></bx-icon></button>
