@@ -199,9 +199,10 @@ func askedCorner(s string) (c, r int, ok bool) {
 }
 
 // unfilled is a cell that an array formula too large to be laid out fills
-// (fillArrays), where the file doesn't have it itself: nil elsewhere.
-func (d *sheetData) unfilled(c, r int) *viewCell {
-	for _, h := range d.holes {
+// (fillArrays: these are such areas), where the file doesn't have it itself:
+// nil elsewhere.
+func (d *sheetData) unfilled(holes []rect, c, r int) *viewCell {
+	for _, h := range holes {
 		if !h.has(c, r) {
 			continue
 		}
@@ -248,12 +249,7 @@ func (b *viewBook) sheetMarkdown(ctx context.Context, data []byte, i int, rng st
 		}
 		return out.String()
 	}
-	var over []rect // the merged cells among them
-	for _, m := range d.Merges {
-		if m.meets(rect{view.c1, view.r1, view.c2, view.r2}) {
-			over = append(over, m)
-		}
-	}
+	over := view.among(d.Merges)
 	said := b.table(&out, d.sheetData, view, over)
 	if said.old {
 		out.WriteString("\n(old?: the result the file was saved with, which may be out of date)\n")
@@ -288,6 +284,16 @@ func (b *viewBook) sheetMarkdown(ctx context.Context, data []byte, i int, rng st
 	}
 	out.WriteString("\n")
 	return out.String()
+}
+
+// among are those of all that have a cell in r.
+func (r xlsxRange) among(all []rect) (some []rect) {
+	for _, m := range all {
+		if m.meets(rect{r.c1, r.r1, r.c2, r.r2}) {
+			some = append(some, m)
+		}
+	}
+	return some
 }
 
 // unseen names the columns of view, and the rows with something in them, that
@@ -345,13 +351,14 @@ func (b *viewBook) table(out *strings.Builder, d *sheetData, view xlsxRange, ove
 	}
 	out.WriteString("\n|---|" + strings.Repeat("---|", view.c2-view.c1+1) + "\n")
 	line := strings.NewReplacer("\r", "", "\n", " ") // (a text of several would read as another row, or another formula)
-	var more []int                                   // the rows of the formulas that aren't listed
+	holes := view.among(d.holes)
+	var more []int // the rows of the formulas that aren't listed
 	for r := view.r1; r <= view.r2; r++ {
 		fmt.Fprintf(out, "| %d |", r)
 		for c := view.c1; c <= view.c2; c++ {
 			x := d.at(c, r)
 			if x == nil || x.v == "" && x.f == 0 {
-				x = d.unfilled(c, r)
+				x = d.unfilled(holes, c, r)
 			}
 			if x == nil {
 				out.WriteString("  |")

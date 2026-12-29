@@ -6,6 +6,7 @@ import (
 	"maps"
 	"strings"
 	"testing"
+	"time"
 )
 
 // bookSaid is what doc_read says of a workbook.
@@ -287,5 +288,22 @@ func TestDocsRichValues(t *testing.T) {
 		if keep > 0 {
 			mustContain(t, "what is calculated", out, "- D1 =IFERROR(A1,0) → not calculated here\n- E1 =IFERROR(C1,0) → 0\n")
 		}
+	}
+}
+
+// Array formulas over areas too large to be laid out are looked for in each
+// empty cell that is shown: only those that reach into what is shown. (A file
+// of 6 MB with 600,000 of them kept doc_read until its time was over.)
+func TestDocsManyLargeAreas(t *testing.T) {
+	var b strings.Builder
+	for r := 1; r <= 30_000; r++ {
+		fmt.Fprintf(&b, `<row r="%d"><c r="Z%d"><f t="array" ref="Z%d:AZ%d">NOSUCH(%d)</f><v>1</v></c></row>`, r, r, r, r+3000, r)
+	}
+	data := packed(t, "<sheetData>"+b.String()+"</sheetData>")
+	begun := time.Now()
+	mustContain(t, "beside them", bookSaid(t, data, "", "A1:Y200"), "(used A1:AZ33000, 33000 rows × 52 columns)", "| 200 |  |  |")
+	mustContain(t, "among them", bookSaid(t, data, "", "Z1:AB1"), "| 1 | 1 | =NOSUCH(1) | =NOSUCH(1) |\n")
+	if took := time.Since(begun); took > 6*time.Second && !raceOn {
+		t.Errorf("it took %v", took)
 	}
 }
