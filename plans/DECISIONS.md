@@ -8857,9 +8857,12 @@ here: cut from the old end, never reword.
   - *An ordinary session with more tiles*, not a new thing beside sessions: `kind` and `cwd` stay, `tiles` is added. The tile it starts in stands for it wherever one tile has to; each tile has to pass
     whatever admits, any tile matches whatever ends.
   - *One token for each tile*, each acting as its tile as today, and all of them known as the session's. A principal that is a set has no answer at about 200 places (whose grant, whose vault, `X-XBin-From`).
+  - *A tile nested in a session's own directory that was set apart* (an owner of its own, or `none` for this person) is masked now, in sessions on one tile too, and isn't read through the outer one's path
+    (`broker/codeapart.go`): D257's "known and left (3)" no longer holds for those (2026-12-29). For the others it does: they are the outer tile's own pages and builds.
   - *It is its person's alone.* No admin's pass, no other session's token, not even one on its first tile: a shell there could drive an agent that writes all the others.
   - *What is said around going live is said in one tile's order, and is so* (2026-12-29): a tile that fails has its pages reloaded right before its `build-error`, since a `reload` ends a failure for whoever shows one;
-    what a question in the middle of a turn let go of is a build that `tile_build` waits for; the let-go that is done last tells the agent. A page whose event socket was closed gets the reloads it missed, by
+    what a question in the middle of a turn let go of is a build that `tile_build` waits for; the let-go that is done last tells the agent. A build now of one tile said its failure before the `reload`, in
+    any session: the same code does both now. A page whose event socket was closed gets the reloads it missed, by
     their number (`/ws/events?reloads=`). Rejected: the same `build-error` twice, before and after the reload (a retry's countdown is lost, and who counts them counts two); every page reloading after every
     reconnect (each time a laptop wakes); a queue without a bound for a page that doesn't read.
   - *The changed tiles take over together*: one wait before a new version is installed. With today's release each tile switches when its own build is done, and the first meets the last one's old version for as

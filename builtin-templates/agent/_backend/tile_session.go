@@ -329,6 +329,7 @@ func (ss *tileSession) reopen(env tileEnv, cwd string, mcp []json.RawMessage) er
 		ss.mode.Store(tileModeAsk)
 	}
 	ss.loadRules()
+	ss.files.load(ss.db, root)
 	ss.mcpServers(mcp)
 	return nil
 }
@@ -402,7 +403,9 @@ func (ss *tileSession) prompt(ctx context.Context, params json.RawMessage) (any,
 		return nil, &acp.Error{Code: acp.CodeInternal, Message: "queueing the prompt: " + err.Error()}
 	}
 	ss.kickTurn()
-	return map[string]any{"stopReason": ss.runTurn(ctx, cancelCh)}, nil
+	reason := ss.runTurn(ctx, cancelCh)
+	ss.files.keep(ss.db, ss.root)
+	return map[string]any{"stopReason": reason}, nil
 }
 
 // refreshMCP brings the prompt's MCP section up to date before a turn: a

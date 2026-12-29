@@ -28,6 +28,7 @@ type sevFake struct {
 	asked []string // "<method> <route> <tile> as <token's tile>"
 	fail  map[string]string
 	slow  chan struct{} // apps/x's build waits for it
+	ended chan func()   // non-nil: each build's `forget`, once it has ended
 }
 
 func (f *sevFake) serve(w http.ResponseWriter, r *http.Request, p auth.Principal) {
@@ -90,12 +91,23 @@ func sevRig(t *testing.T, f *sevFake, build func(context.Context, agenttools.Ses
 	t.Helper()
 	r := agenttools.New("test")
 	r.MustRegister(agenttools.Docs(func() fs.FS { return fstest.MapFS{"index.md": {Data: []byte("# Docs\n")}} }))
-	Register(r, Deps{Serve: f.serve, BuildSeveral: build, Told: func(session string, built ...runner.BuildResult) {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		for _, b := range built {
-			f.told = append(f.told, fmt.Sprintf("%s %s %v", session, b.Tile, b.OK))
+	Register(r, Deps{Serve: f.serve, BuildSeveral: build, Builds: func(session string) (func(func(), ...runner.BuildResult), func(...runner.BuildResult)) {
+		say := func(what string, built []runner.BuildResult) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			for _, b := range built {
+				f.told = append(f.told, fmt.Sprintf("%s %s %s %v", session, what, b.Tile, b.OK))
+			}
 		}
+		say("builds", make([]runner.BuildResult, 1))
+		return func(forget func(), built ...runner.BuildResult) {
+				say("ended", built)
+				if f.ended != nil {
+					f.ended <- forget
+				}
+			}, func(built ...runner.BuildResult) {
+				say("told", built)
+			}
 	}})
 	as := func(tile string) (auth.Principal, bool) {
 		return auth.Principal{Component: tile, Via: "terminal"}, true
@@ -281,36 +293,56 @@ func TestBuildSeveralAnswers(t *testing.T) {
 	}
 }
 
-// xbind hears what the session has been answered: how the builds went, when a
-// call has the answer and not before. A session on one tile has no such news.
+// xbind hears that the session builds, how that went, also when no call is
+// there for it, and when one has been answered. Once somebody else tells the
+// session, that answer is no call's any more: the next one builds. A session
+// on one tile has no such news.
 func TestToldOfItsBuilds(t *testing.T) {
-	release, over := make(chan struct{}), make(chan struct{})
-	f := &sevFake{}
+	started, release, builds := make(chan struct{}, 1), make(chan struct{}, 1), 0
+	f := &sevFake{ended: make(chan func(), 1)}
 	r, s := sevRig(t, f, func(ctx context.Context, _ agenttools.Session) ([]TileBuilt, error) {
+		builds++
+		started <- struct{}{}
 		<-release
-		go func() { <-ctx.Done(); close(over) }() // the build is over once this has returned
 		return []TileBuilt{{Tile: "apps/x", BuildResult: runner.BuildResult{OK: true}}, {Tile: "apps/yy"}, {Tile: "apps/zzz", Refused: "paused"}, {Tile: "apps/same", Unchanged: true}}, nil
 	})
-	told := func(want ...string) {
+	is := func(when string, want ...string) {
 		t.Helper()
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		slices.Sort(f.told) // whether a call has the answer or xbind hears of it first is open
 		if !slices.Equal(f.told, want) {
-			t.Errorf("told %q, want %q", f.told, want)
+			t.Errorf("%s: %q, want %q", when, f.told, want)
 		}
 		f.told = nil
 	}
-	callTool(t, context.Background(), r, s, "tile_build", `{"wait_seconds":0}`) // its turn may end now
-	close(release)
-	<-over
-	told()
+	unanswered := func() (forget func()) {
+		t.Helper()
+		callTool(t, context.Background(), r, s, "tile_build", `{"wait_seconds":0}`) // its turn may end now
+		<-started
+		is("it still builds", "s1 builds  false")
+		release <- struct{}{}
+		forget = <-f.ended
+		is("it has ended, and nobody is there", "s1 ended apps/x true", "s1 ended apps/yy false")
+		return forget
+	}
+	unanswered()
 	callTool(t, context.Background(), r, s, "tile_build", `{}`)
-	told("s1 apps/x true", "s1 apps/yy false")
+	is("the same call has the answer", "s1 told apps/x true", "s1 told apps/yy false")
+	unanswered()()
+	release <- struct{}{}
+	if text, _, _ := callTool(t, context.Background(), r, s, "tile_build", `{}`); strings.Contains(text, "Joined") || builds != 3 {
+		t.Errorf("after somebody else told it, the same call says %q (%d builds)", text, builds)
+	}
+	<-started
+	<-f.ended
+	is("a build of its own", "s1 builds  false", "s1 ended apps/x true", "s1 ended apps/yy false", "s1 told apps/x true", "s1 told apps/yy false")
 	callTool(t, context.Background(), r, s, "tile_build", `{"tile":"apps/yy"}`)
-	told("s1 apps/yy true")
+	<-f.ended
+	is("one of them", "s1 builds  false", "s1 ended apps/yy true", "s1 told apps/yy true")
 	s.Tiles = nil
 	callTool(t, context.Background(), r, s, "tile_build", `{}`)
-	told()
+	is("a session on one tile")
 }
 
 // One tile's build under way isn't what a call for all, or for another tile,

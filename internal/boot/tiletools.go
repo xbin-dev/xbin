@@ -41,10 +41,8 @@ func (st *State) registerTileTools(r *agenttools.Registry) {
 		Bare:         st.bareTileFacts,
 		BareBuild:    st.bareTileBuild,
 		BuildSeveral: st.buildSessionTiles,
-		Told: func(session string, built ...runner.BuildResult) {
-			if st.several != nil {
-				st.several.heard(session, built...)
-			}
+		Builds: func(session string) (ended func(func(), ...runner.BuildResult), told func(...runner.BuildResult)) {
+			return st.several.builds(session)
 		},
 	})
 }

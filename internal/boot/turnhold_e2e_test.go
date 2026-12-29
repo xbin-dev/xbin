@@ -482,10 +482,21 @@ func TestTurnHoldEndToEnd(t *testing.T) {
 		}
 		x.turnEnds(t, id, 1)
 		// a failed build answers ok false, its phase and the compiler's or start's words
+		mark := x.mark()
+		letGo := x.st.watcher.Hold() // the build alone drives this save
+		defer letGo()
 		x.write(t, tile, "backend/server.py", "this is not python\n")
+		x.taken(t)
 		code, body = x.post(t, "/api/xbin/tile-build?tile="+tile, nil)
 		if err := json.Unmarshal(body, &res); code != 200 || err != nil || res.OK || res.Phase != "start" || res.Error == "" || res.Gen == 0 {
 			t.Fatalf("a failed build now: %d %s", code, body)
+		}
+		letGo()
+		x.settle(t)
+		// a reload after the failure would say that it is over
+		if r, e := x.count(mark, "reload", tile), x.count(mark, "build-error", tile); r != 1 || e != 1 || x.index(mark, "reload", tile) > x.index(mark, "build-error", tile) {
+			t.Fatalf("a failed build now said %d reloads and %d failures, the reload at %d, the failure at %d; want one each, the reload first",
+				r, e, x.index(mark, "reload", tile), x.index(mark, "build-error", tile))
 		}
 		x.write(t, tile, "backend/server.py", pyServer)
 		x.served(t, tile, "v1")

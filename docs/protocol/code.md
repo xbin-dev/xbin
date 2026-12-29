@@ -22,7 +22,9 @@ GET    /code/tree                  read on the tile, admin OR code[:<component>]
                                    edited in) — the tile window's New file
                                    and the assistant's edits are offered by
                                    it; each file's own GET still says its
-                                   writable. With writable: false also
+                                   writable. A tile nested in it that was
+                                   set apart is left out (below the table).
+                                   With writable: false also
                                    readonly, the word for why: access (not
                                    a person with terminal on the tile),
                                    path (a directory nothing is edited in),
@@ -33,7 +35,9 @@ GET    /code/tree                  read on the tile, admin OR code[:<component>]
                                    from that checkpoint, since the
                                    directory holds nothing.
 GET    /code/file                  read on the tile, admin OR code[:<component>]. ?component=<path>&file=<rel> →
-                                   {path, content|binary|truncated}; a link out of the tile: 404.
+                                   {path, content|binary|truncated}; a link out of the tile, or
+                                   a file of a nested tile that was set
+                                   apart (below the table): 404.
                                    With content also rev — the lowercase
                                    hex SHA-256 of the file's bytes, and the
                                    answer's strong ETag "<rev>":
@@ -265,3 +269,12 @@ POST   /code/pr/state              {target, n, state, comment?}. merged and
                                    the PR's meta names them: pending
                                    [paths] (absent when none).
 ```
+
+**A tile that lies in another tile's directory** is read with the outer one: a page's
+directory, a build's output, whatever nobody decided anything about. One that was set
+apart isn't, for who may not read it: it has an owner of its own, or this person has
+`none` on it by name. `/code/tree`, `/code/file` (also `at=head`, and by a link that
+leads there), `/git/diff` and `/git/log` of the outer tile leave its files out, and so
+does a copy (`POST /clone`, `POST /templates/new`), as a session on the outer tile does
+([isolation.md](/docs/isolation.md)). The outer tile's own page and backend read its
+whole directory.

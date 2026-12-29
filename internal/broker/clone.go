@@ -150,7 +150,7 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 		server.WriteJSON(w, code, payload)
 	}
 
-	if err := tc.wrote(cloneTree(b.Reg.Root, src.Path, dst)); err != nil {
+	if err := tc.wrote(cloneTree(b.Reg.Root, src.Path, dst, b.copyApart(p, src.Path))); err != nil {
 		fail(http.StatusInternalServerError, map[string]any{"error": "copy failed: " + err.Error()})
 		return
 	}
@@ -215,14 +215,15 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 
 // cloneTree copies the tile at from (workspace-relative) into dst, the new
 // tile's directory: directories, regular files (mode preserved) and symbolic
-// links, as links, whatever they name; other node types are left out. The
+// links, as links, whatever they name; other node types are left out, and so
+// are the directories in skip (codeapart.go). The
 // source is opened beneath root with no link on the way and walked by
 // descriptor: each entry opened in its directory's descriptor without
 // following a link (openEntry), so a directory its writers swap for a link
 // mid-walk is never entered — the copy stops (errChanged) — and nothing
 // outside the source is read. Written through dst, nothing lands outside
 // the new tile.
-func cloneTree(root, from string, dst *os.Root) error {
+func cloneTree(root, from string, dst *os.Root, skip apart) error {
 	d, err := fsutil.OpenNoSymlinks(root, from)
 	if err != nil {
 		return err
@@ -231,11 +232,11 @@ func cloneTree(root, from string, dst *os.Root) error {
 	if fi, err := d.Stat(); err != nil || !fi.IsDir() {
 		return cmpErr(err, fmt.Errorf("%s is not a directory", from))
 	}
-	return copyDirTree(d, dst, "")
+	return copyDirTree(d, dst, "", skip)
 }
 
 // copyDirTree copies the opened directory d into dst at rel ("" = dst's top).
-func copyDirTree(d *os.File, dst *os.Root, rel string) error {
+func copyDirTree(d *os.File, dst *os.Root, rel string, skip apart) error {
 	ents, err := listDir(d)
 	if err != nil {
 		return err
@@ -257,13 +258,16 @@ func copyDirTree(d *os.File, dst *os.Root, rel string) error {
 				return err
 			}
 		case unix.S_IFDIR:
+			if skip.has(r) {
+				continue
+			}
 			sub, _, err := openEntry(dfd, d.Name(), e.name, unix.S_IFDIR)
 			if err != nil {
 				return err
 			}
 			err = dst.Mkdir(r, perm)
 			if err == nil {
-				err = copyDirTree(sub, dst, r)
+				err = copyDirTree(sub, dst, r, skip)
 			}
 			sub.Close()
 			if err != nil {

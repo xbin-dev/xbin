@@ -282,14 +282,14 @@ func sbxWriteTool(ctx context.Context, use *sbxUse, args map[string]any) (string
 	if err != nil {
 		return "", err
 	}
-	note, err := tileWriteOver(ctx, p, func(w sbxWrite) error { // never over another run's change it hasn't seen (tile_kids_files.go)
+	err = tileWriteOver(ctx, p, func(w sbxWrite) error { // never over a change this run hasn't seen (tile_kids_files.go)
 		_, err := use.env().WriteFile(ctx, use.ID, p, strings.NewReader(content), w)
 		return err
 	})
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("wrote %s (%s)", p, humanBytes(len(content))) + note, nil
+	return fmt.Sprintf("wrote %s (%s)", p, humanBytes(len(content))), nil
 }
 
 func sbxEdit(ctx context.Context, use *sbxUse, args map[string]any) (string, error) {

@@ -92,17 +92,33 @@ func (r *sevRun) Together(_ context.Context, cs []runner.Change, now bool, each 
 		r.during(len(r.asked))
 	}
 	for i, c := range cs {
-		if !res[i].OK && !res[i].Stopped && !res[i].Held && !r.quiet[c.C.Path] {
-			if do := r.leads[c.C.Path+"@"+c.Dep]; do != nil {
-				do()
-			}
-			r.hub.Publish(events.Event{Type: "build-error", Component: c.C.Path, Text: res[i].Error})
-		}
+		r.say(c.C.Path, c.Dep, res[i])
 	}
 	r.before = append(r.before, published(r.t, r.ch)...)
 	for i := range cs {
 		each(i, res[i])
 	}
+}
+
+// say publishes a failure, as the runner does.
+func (r *sevRun) say(tile, dep string, res runner.BuildResult) {
+	if res.OK || res.Stopped || res.Held || r.quiet[tile] {
+		return
+	}
+	if do := r.leads[tile+"@"+dep]; do != nil {
+		do()
+	}
+	r.hub.Publish(events.Event{Type: "build-error", Component: tile, Text: res.Error})
+}
+
+func (r *sevRun) BuildNow(_ context.Context, c *registry.Component, dep string) runner.BuildResult {
+	res, ok := r.res[c.Path]
+	if !ok {
+		res = runner.BuildResult{OK: true, Gen: 2, Backend: true}
+	}
+	r.say(c.Path, dep, res)
+	r.before = append(r.before, published(r.t, r.ch)...)
+	return res
 }
 
 // published is lrDrain, in the order they were published.
@@ -255,6 +271,24 @@ func TestReloadComesBeforeTheFailure(t *testing.T) {
 			t.Errorf("%s: a later failure would still be led by this one's reload", name)
 		}
 	}
+	// a build now of one tile, whoever's session asked for it
+	one := func(tile string) {
+		run.before = nil
+		if _, err := buildNowFor(context.Background(), sv.reg, sv.gate, sv.hub, run, sv.failing, tile); err != nil {
+			t.Fatal(err)
+		}
+	}
+	one("apps/b")
+	if want := []string{lrReloadEv("apps/b"), fails}; !slices.Equal(run.before, want) || len(run.leads) != 0 {
+		t.Errorf("one tile, as it failed %q, want %q (%d leads left)", run.before, want, len(run.leads))
+	}
+	if got := events(); got != nil {
+		t.Errorf("one tile, after it failed %q", got)
+	}
+	one("apps/a")
+	if got := events(); run.before != nil || !slices.Equal(got, []string{lrReloadEv("apps/a")}) {
+		t.Errorf("one tile that goes well: %q, then %q", run.before, got)
+	}
 	// it failed before, for somebody who asked for it: said again after the reload
 	run.quiet["apps/b"], run.before = true, nil
 	why := "it doesn't build"
@@ -262,6 +296,10 @@ func TestReloadComesBeforeTheFailure(t *testing.T) {
 	sv.release(letGo(nil, changedTiles("apps/b")...))
 	if got, want := events(), []string{lrReloadEv("apps/b"), `{"type":"build-error","component":"apps/b","text":"it doesn't build"}`}; !slices.Equal(got, want) || run.before != nil {
 		t.Errorf("a failure from before: %q, then %q, want %q", run.before, got, want)
+	}
+	one("apps/b")
+	if got, want := events(), []string{lrReloadEv("apps/b"), `{"type":"build-error","component":"apps/b","text":"it doesn't build"}`}; !slices.Equal(got, want) || run.before != nil {
+		t.Errorf("one tile's failure from before: %q, then %q, want %q", run.before, got, want)
 	}
 	// …or it only may not run now
 	why = ""

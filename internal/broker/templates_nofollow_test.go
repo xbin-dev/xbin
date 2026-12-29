@@ -45,7 +45,7 @@ func TestInstantiateWorkspaceNeverReadsThroughALink(t *testing.T) {
 	}
 	done := make(chan res, 1)
 	go func() {
-		p, w, s, err := instantiateWorkspace(root, "apps/tpl", "apps/copy", builtins.InstanceOpts{})
+		p, w, s, err := instantiateWorkspace(root, "apps/tpl", "apps/copy", builtins.InstanceOpts{}, nil)
 		done <- res{p, w, s, err}
 	}()
 	var r res

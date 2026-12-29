@@ -117,15 +117,13 @@ func TestLocalWriteSaysWhatItWrote(t *testing.T) {
 		if err := os.WriteFile(path, []byte("theirs, after"), 0o644); err != nil {
 			t.Error(err)
 		}
-		f.saw(1, path, c.tag, true)
+		f.changed(1, path, c.was, c.tag)
 	}
 	t.Cleanup(func() { localWrote = nil })
-	f.ran(2) // another run uses commands
 	if _, err := (&localEnv{}).WriteFile(ctx, "", p, strings.NewReader("mine"), sbxWrite{}); err != nil {
 		t.Fatal(err)
 	}
-	f.ran(2)
-	if _, _, unknown := f.before(1, p); !unknown {
+	if _, _, changed := f.before(1, p); !changed {
 		t.Error("the run is told it has seen what was saved after its write")
 	}
 }

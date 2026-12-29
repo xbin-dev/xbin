@@ -149,6 +149,11 @@ export async function focusMessage(f, key) {
   line.focus({ preventScroll: true });
 }
 
+/** messageAgain(f, key): what opened tab key's session again is gone from the screen: the keyboard is on its message line again, where it was before that (agent-goes-on.js keyboard). */
+export function messageAgain(f, key) {
+  if (f.renderRoot?.querySelector(`bx-agent[data-key="${key}"]`)?.hadLine) focusMessage(f, key);
+}
+
 /**
  * focusStart(f): the person opened the window: once its start screen is
  * there, the keyboard is on the cell started last — unless it went somewhere

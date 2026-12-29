@@ -665,6 +665,7 @@ func (st *State) stepBroker() error {
 	// builtin template instances merge xbin.json by keys (templaterepo_driver.go); off the boot path
 	go brk.EnsureTemplateMergeDrivers()
 	brk.Users = userStore
+	brk.TileApart = st.tileApart // whose files the outer tile's path doesn't show (nestedtiles.go)
 	// a person's partition token authenticates only while covered (plans/partitions/02 §2)
 	st.Auth.SetPartitionCoverage(brk.PartitionCovered)
 	// D54: a terminal's network on an org-owned tile is the org's network

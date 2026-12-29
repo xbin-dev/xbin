@@ -67,6 +67,9 @@ type prep struct {
 	entry  *depEntry          // the deploy xbind accepted (queued or running), and
 	finish func(ctx context.Context, p auth.Principal, e depEntry) agenttools.Result
 	given  func() // called when a call has answered res (nil: nothing)
+	// ended is called once res is there, whether a call waits for it or not
+	// (nil: nothing); forget ends the flight, whose answer nobody comes for.
+	ended func(forget func())
 }
 
 func done(r agenttools.Result) prep { return prep{res: &r} }
@@ -152,9 +155,14 @@ func (t *tools) flightAt(key, what, args, again, busy string, run func(ctx conte
 	f := &flight{key: key, what: what, args: args, again: again, busy: busy, start: now, stop: stop, done: make(chan struct{})}
 	t.flights[key] = f
 	go func() {
-		defer close(f.done)
 		defer stop()
 		pr := run(ctx)
+		defer func() {
+			close(f.done)
+			if pr.ended != nil {
+				pr.ended(func() { t.land(f) })
+			}
+		}()
 		switch {
 		case pr.res != nil:
 			f.res, f.given = pr.res, pr.given

@@ -321,18 +321,19 @@ func (t *tools) buildSeveral(ctx context.Context, s agenttools.Session, args jso
 	key := "build|" + s.ID + "|" + strings.Join(s.Tiles, "|")
 	return t.fly(ctx, auth.Principal{}, key, fmt.Sprintf("a build of this session's %d tiles", len(s.Tiles)), "{}", "tile_build", "is still building", budget,
 		func(ctx context.Context) prep {
-			built, err := t.d.BuildSeveral(ctx, s)
-			if err != nil {
-				return done(agenttools.Errorf("stopped waiting for the build; it goes on: tile_status shows how it stands (%v)", err))
-			}
-			var ran []runner.BuildResult
-			for _, b := range built {
-				if b.Refused == "" && !b.Unchanged {
-					b.BuildResult.Tile = b.Tile
-					ran = append(ran, b.BuildResult)
+			return t.told(s, func() (r agenttools.Result, ran []runner.BuildResult) {
+				built, err := t.d.BuildSeveral(ctx, s)
+				if err != nil {
+					return agenttools.Errorf("stopped waiting for the build; it goes on: tile_status shows how it stands (%v)", err), nil
 				}
-			}
-			return t.given(s, done(severalAnswer(built)), ran...)
+				for _, b := range built {
+					if b.Refused == "" && !b.Unchanged {
+						b.BuildResult.Tile = b.Tile
+						ran = append(ran, b.BuildResult)
+					}
+				}
+				return severalAnswer(built), ran
+			})
 		}), nil
 }
 
