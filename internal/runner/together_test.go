@@ -1396,6 +1396,33 @@ func TestTogetherATurnIsNotForWhoIsAsked(t *testing.T) {
 	}
 }
 
+// Who waited for a build has its answer once that is compiled, from the
+// version before: nobody waits for it then, and it starts on a turn.
+func TestTogetherWhoWasServedWaitsNoMore(t *testing.T) {
+	g := newTogRig(t, "a", "b")
+	g.up("a", "b")
+	starts := make(chan struct{}, 1)
+	g.r.tog.starts = starts
+	ms := g.r.tog.enter(&group{members: map[*state]*groupMember{}}, []*state{g.r.state("apps/a"), g.r.state("apps/b")})
+	reached, open := g.park("health a")
+	a := make(chan BuildResult, 1)
+	go func() { a <- g.r.BuildNow(context.Background(), g.cs["a"], "main") }() // takes the build, and waits for it
+	g.waits("build", "a")
+	g.r.arrive(g.r.state("apps/b"), compiled)
+	reached()
+	if n := len(starts); n != 1 {
+		t.Errorf("a starts with %d turns taken", n)
+	}
+	open()
+	g.waits("health", "a")
+	g.r.tog.done(ms[1]) // b, which nobody builds here, leaves
+	if res := <-a; !res.OK || res.Gen != 2 {
+		t.Errorf("a: %+v", res)
+	}
+	g.r.tog.done(ms[0])
+	settle(t, g.r, g.f)
+}
+
 // What has started may have moved its data already: it waits for no
 // compile, whoever's. Others compile, and take every turn to.
 func TestTogetherStartsBesideOthersCompiles(t *testing.T) {
