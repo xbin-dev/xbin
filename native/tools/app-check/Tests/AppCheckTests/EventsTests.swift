@@ -82,13 +82,43 @@ struct NoKeys: DeviceKeyStore {
 }
 
 @Suite @MainActor struct EventsDriverTests {
+    /// Away (the phone in the background closes the socket), a tile changed: the next socket comes with the last mark,
+    /// and what it brings reloads that tile and no other.
+    @Test func comesBackForTheReloadsItMissed() async {
+        let (events, sockets, _, _) = await makeEvents()
+        var hits: [String] = []
+        let follow = ["apps/a", "apps/b"].map { t in Task { for await _ in events.reloads(of: t) { hits.append(t) } } }
+        defer { follow.forEach { $0.cancel() } }
+        await until("both followed") { events.followedTiles.count == 2 }
+        events.setWanted(true)
+        await until("a socket") { sockets.opened.count == 1 }
+        #expect(sockets.opened[0].url.query == "skip=session&images=ref&reloads=")
+        sockets.opened[0].signal(.opened)
+        sockets.opened[0].signal(.text(#"{"type":"mark","mark":"h.1"}"#))
+        sockets.opened[0].signal(.text(#"{"type":"reload","component":"apps/a","mark":"h.2"}"#))
+        sockets.opened[0].signal(.text(#"{"type":"branding"}"#))
+        await until("a reload") { hits == ["apps/a"] }
+        events.setWanted(false)
+        events.setWanted(true)
+        await until("the next") { sockets.opened.count == 2 }
+        #expect(sockets.opened[1].url.query == "skip=session&images=ref&reloads=h.2")
+        sockets.opened[1].signal(.opened)
+        sockets.opened[1].signal(.text(#"{"type":"reload","component":"apps/b","mark":"h.5"}"#))
+        sockets.opened[1].signal(.text(#"{"type":"mark","mark":"h.6"}"#))
+        await until("the one missed") { hits.count == 2 }
+        #expect(hits == ["apps/a", "apps/b"])
+        sockets.opened[1].signal(.closed(.dropped))
+        await until("a third") { sockets.opened.count == 3 }
+        #expect(sockets.opened[2].url.query?.hasSuffix("&reloads=h.6") == true)
+    }
+
     @Test func connectsWithTheWorkspaceSessionOnlyWhileWanted() async {
         let (events, sockets, _, _) = await makeEvents()
         #expect(sockets.opened.isEmpty)
         events.setWanted(true)
         await until("a socket") { sockets.opened.count == 1 }
         let s = sockets.opened[0]
-        #expect(s.url.absoluteString == "wss://ws.example.com/ws/events?skip=session&images=ref")
+        #expect(s.url.absoluteString == "wss://ws.example.com/ws/events?skip=session&images=ref&reloads=")
         #expect(s.bearer == "tok-1")
         s.signal(.opened)
         #expect(events.isConnected)

@@ -74,6 +74,9 @@ final class WorkspaceEvents {
     private var pending: Task<Void, Never>?
     /// The bearer the current socket was opened with (a 401 replaces it).
     private var token: String?
+    /// The last mark the workspace gave (docs/protocol/events.md §Missed
+    /// reloads): the next socket brings the reloads since, and no others.
+    private var mark = ""
     /// The way to the workspace failed since a socket was last open
     /// (``onReachable``).
     private var failedSinceOpen = false
@@ -352,7 +355,7 @@ final class WorkspaceEvents {
             return
         }
         guard gen == generation, !Task.isCancelled else { return }
-        guard let cred, let url = EventsRoute.url(on: origin) else {
+        guard let cred, let url = EventsRoute.url(on: origin, mark: mark) else {
             lastClose = nil
             perform(policy.reauthFailed())
             if early, isOpen() { nudge() }
@@ -406,7 +409,8 @@ final class WorkspaceEvents {
 
     /// One frame (public for tests: the socket calls it).
     func receive(_ text: String) {
-        guard let e = AppEvent.parse(text) else { return }
+        guard let (e, mark) = AppEvent.read(text) else { return }
+        if let mark { self.mark = mark }
         onEvent?(e)
         switch e {
         case .reload(let component):

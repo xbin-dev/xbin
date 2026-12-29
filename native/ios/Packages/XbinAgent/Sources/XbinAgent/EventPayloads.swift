@@ -79,6 +79,8 @@ public struct QueueUpdate: Sendable, Hashable {
     public var sent: [String]
     public var dropped: Int
     public var reason: String
+    /// It names messages of the workspace agent that went back to it.
+    var gaveBack = false
 
     public init(items: [QueuedMessage] = [], sent: [String] = [], dropped: Int = 0, reason: String = "") {
         self.items = items
@@ -91,7 +93,62 @@ public struct QueueUpdate: Sendable, Hashable {
         items = QueuedMessage.list(d["items"])
         sent = (d["sent"]?.array ?? []).compactMap { $0.string ?? $0.compactString }
         dropped = d["dropped"]?.int ?? 0
+        gaveBack = !(d["returned"]?.array ?? []).isEmpty
         reason = d["reason"]?.string ?? ""
+    }
+}
+
+/// A restart that waits for the running turn's end (docs/protocol/agents.md
+/// §A session opened again), kept by xbind with the session and said by its
+/// row, its tail page and its `restart` events: `{at, tiles?, signin?}`.
+public struct RestartWait: Sendable, Hashable {
+    /// The sign-in the session runs on then: `use` as a restart's `signin`
+    /// names it (a saved one's id, "home", "connector"), `name` a saved one's.
+    public struct Signin: Sendable, Hashable {
+        public var use: String
+        public var name: String
+
+        public init(use: String, name: String = "") {
+            self.use = use
+            self.name = name
+        }
+    }
+
+    /// Unix ms it was asked for.
+    public var at: Int64
+    /// Every tile it has then, the first first ([]: the ones it has).
+    public var tiles: [String]
+    public var signin: Signin?
+
+    public init(at: Int64 = 0, tiles: [String] = [], signin: Signin? = nil) {
+        self.at = at
+        self.tiles = tiles
+        self.signin = signin
+    }
+
+    /// nil: none waits.
+    init?(json d: JSONValue?) {
+        guard let d, d.object != nil else { return nil }
+        at = d["at"]?.int64 ?? 0
+        tiles = tileList(d["tiles"])
+        signin = d["signin"]?["use"]?.string.flatMap { $0.isEmpty ? nil : Signin(use: $0, name: d["signin"]?["name"]?.string ?? "") }
+    }
+}
+
+/// A `restart` event: what waits after a change (nil: nothing any more) and,
+/// on a session's last event, the session it was opened again as ("" none).
+public struct RestartUpdate: Sendable, Hashable {
+    public var waits: RestartWait?
+    public var to: String
+
+    public init(waits: RestartWait? = nil, to: String = "") {
+        self.waits = waits
+        self.to = to
+    }
+
+    init(json d: JSONValue) {
+        waits = RestartWait(json: d["waits"])
+        to = d["to"]?.string ?? ""
     }
 }
 
