@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -18,13 +19,36 @@ import (
 // nobody's view. (bx preview --native <tile> is the native runtime's
 // reference picture: native.go.)
 
-const previewUsage = `  bx preview [<tile>] [--viewport WxH] [--out f.png] [--text]   the tile as you see it: a picture + a text rendering
+const previewUsage = `  bx preview [<tile>[?query]] [--viewport WxH] [--out f.png] [--text]   the tile as you see it: a picture + a text rendering
      bx preview --screen <name|id> [--tile <tile>] …  a screen of the shell   --shell: the tile on its screen
      --wait <ms>  --full (whole page)  --json (the whole answer)  --status (can this xbind render?)
 `
 
+// previewLink takes a link to a tile's page apart: apps/x?order=17#top, also
+// as the address bar has it (/c/apps/x/?order=17).
+func previewLink(s string) (tile, query, at string) {
+	if u := strings.TrimRight(os.Getenv("XBIN_URL"), "/"); u != "" {
+		s = strings.TrimPrefix(s, u)
+	}
+	s, at, _ = strings.Cut(s, "#")
+	s, query, _ = strings.Cut(s, "?")
+	return strings.Trim(strings.TrimPrefix(s, "/c/"), "/"), query, at
+}
+
 func cmdPreviewPage(args []string) error {
 	body := map[string]any{}
+	link := func(s string) {
+		tile, query, at := previewLink(s)
+		if tile != "" || query == "" && at == "" { // (?order=17 alone: this terminal's tile)
+			body["tile"] = tile
+		}
+		if query != "" {
+			body["query"] = query
+		}
+		if at != "" {
+			body["at"] = at
+		}
+	}
 	out, text, asJSON := "", false, false
 	for i := 0; i < len(args); i++ {
 		next := func() (string, error) {
@@ -37,9 +61,13 @@ func cmdPreviewPage(args []string) error {
 		var err error
 		var v string
 		switch a := args[i]; a {
-		case "--screen", "--tile", "--at":
+		case "--screen", "--at":
 			if v, err = next(); err == nil {
 				body[strings.TrimPrefix(a, "--")] = v
+			}
+		case "--tile":
+			if v, err = next(); err == nil {
+				link(v)
 			}
 		case "--viewport", "--size":
 			if v, err = next(); err == nil {
@@ -81,7 +109,7 @@ func cmdPreviewPage(args []string) error {
 			if strings.HasPrefix(a, "-") {
 				return fmt.Errorf("bx preview: unknown flag %s\n%s", a, previewUsage)
 			}
-			body["tile"] = strings.Trim(a, "/")
+			link(a)
 		}
 		if err != nil {
 			return err
@@ -97,6 +125,9 @@ func cmdPreviewPage(args []string) error {
 	var raw json.RawMessage
 	apiTimeout = 3 * time.Minute // a render takes up to xbind's own limit (45 s by default)
 	if err := apiJSON("POST", "/api/xbin/preview", body, &raw); err != nil {
+		if body["query"] != nil && strings.Contains(err.Error(), `unknown field "query"`) {
+			return fmt.Errorf("bx preview: this xbind is older than bx and can't open a page with a ?query: name the tile alone")
+		}
 		return err
 	}
 	var res struct {
@@ -113,26 +144,15 @@ func cmdPreviewPage(args []string) error {
 	if err != nil {
 		return fmt.Errorf("bx preview: the picture is unreadable: %v", err)
 	}
-	if out == "" {
-		name, _ := body["tile"].(string)
-		if name == "" {
-			name, _ = body["screen"].(string)
-		}
-		// in the current directory, never a guessable name in a shared /tmp
-		out = "preview-" + strings.Map(func(r rune) rune {
-			if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '_' {
-				return r
-			}
-			return '-'
-		}, name) + ".png"
+	name, _ := body["tile"].(string)
+	if name == "" {
+		name, _ = body["screen"].(string)
 	}
-	// the picture is what the person sees: theirs alone to read (0600), and
-	// never written through a link someone left at the name
-	_ = os.Remove(out)
-	f, err := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	f, err := previewFile(out, name)
 	if err != nil {
-		return fmt.Errorf("bx preview: writing %s: %v", out, err)
+		return err
 	}
+	out = f.Name()
 	if _, err := f.Write(png); err != nil {
 		f.Close()
 		return err
@@ -158,4 +178,48 @@ func cmdPreviewPage(args []string) error {
 		}
 	}
 	return nil
+}
+
+// previewFile makes the picture's file: at out, else where it is in nobody's
+// way. The directory one stands in is that, except in the workspace: there
+// it is a tile's, and a picture left in it is a change of the tile. So from
+// there it goes to the temp directory, as a native UI's does (previewOut).
+//
+// The picture is what the person sees: theirs alone to read (0600), and
+// never written through a link someone left at the name.
+func previewFile(out, name string) (*os.File, error) {
+	name = strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '_' {
+			return r
+		}
+		return '-'
+	}, name)
+	if out == "" && inWorkspace() {
+		out, err := previewOut(name)
+		if err == nil {
+			out, err = filepath.Abs(out)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("bx preview: %w", err)
+		}
+		return os.OpenFile(out, os.O_WRONLY, 0)
+	}
+	out = firstOf(out, "preview-"+name+".png")
+	_ = os.Remove(out)
+	f, err := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("bx preview: writing %s: %v", out, err)
+	}
+	return f, nil
+}
+
+// inWorkspace reports whether the current directory lies in the workspace.
+func inWorkspace() bool {
+	root := workspaceRoot()
+	wd, err := os.Getwd()
+	if root == "" || err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(realPath(root), realPath(wd))
+	return err == nil && filepath.IsLocal(rel)
 }

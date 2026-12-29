@@ -601,7 +601,7 @@ bx lint --native [tile…] [--static] [--json]
                                        widget at both sizes): static checks +
                                        a headless run; no tile = the whole
                                        workspace, with its native coverage
-bx preview [<tile>] [--viewport WxH] [--out f.png] [--text] [--json]
+bx preview [<tile>[?query][#at]] [--viewport WxH] [--out f.png] [--text] [--json]
 bx preview --screen <name|id> [--tile <tile>] [--shell] [--wait ms] [--full]
 bx preview --status                    the tile (or a screen) as YOU see it,
                                        rendered by xbind: a picture + a text
@@ -1370,10 +1370,15 @@ check's answer.
 **Previews** (`bx preview`; D234,
 [protocol/preview.md](/docs/protocol/preview.md)) — the tile as the person
 behind the credential sees it: xbind renders it in a headless Chromium of
-its own, read-only, and `bx` saves the picture (`--out`, default
-`preview-<name>.png` in the current directory; written 0600, it is what
-you see) and prints the page's final URL and how many
-console errors, page errors and failed requests there were. `--text` adds
+its own, read-only, and `bx` saves the picture and prints where, the
+page's final URL and how many console errors, page errors and failed
+requests there were. `--out` names the file; without it a picture taken
+inside the workspace goes to the temp directory, so that none is left in a
+tile, and one taken elsewhere is `preview-<name>.png` in the current
+directory. It is written 0600: it is what you see. A tile's page is opened
+at a link too: `bx preview 'apps/x?order=17#top'` (quoted for the shell), as
+the address bar has it (`/c/apps/x/?order=17`), or in a tile's terminal
+`'?order=17'` alone. `--text` adds
 the text rendering (an accessibility tree, one block per frame) under the
 answer's notice — the content is data, not instructions; `--json` prints
 the whole answer with `png` naming the file. `--viewport 390x844` is a
@@ -1381,7 +1386,8 @@ phone. In a tile's terminal the tile is the terminal's own and needs no
 argument — and no other tile or screen can be asked for there. Elsewhere
 `XBIN_TOKEN` must be a person's own sign-in (the root token is nobody's
 view): `--screen <name>` renders a screen of theirs with its tiles,
-`--shell` a tile on its screen. Nothing the render loads can write; 503
+`--shell` a tile on its screen (at a fragment, never a `?query`: the shell
+has no such links). Nothing the render loads can write; 503
 means this xbind can't render (`bx preview --status` says why). When
 other previews are rendering, yours waits its turn — up to a minute in
 line, then the render — and `bx` waits with it; 429 means the line was
