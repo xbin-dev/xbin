@@ -303,4 +303,6 @@ test('the home question for several tiles: one row each, everyone who can change
 test('the app\'s ports are held to these words (node native/tools/several-words.mjs)', async () => {
   const { FILES, text } = await import('../native/tools/several-words.mjs');
   for (const k of Object.keys(FILES)) assert.equal(readFileSync(FILES[k], 'utf8'), text[k](), 'run: node native/tools/several-words.mjs');
+  const start = await import('../native/tools/several-start-words.mjs'), file = 'native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/several-start-words.json';
+  assert.equal(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'), start.text(), `run: node native/tools/several-start-words.mjs > ${file}`);
 });

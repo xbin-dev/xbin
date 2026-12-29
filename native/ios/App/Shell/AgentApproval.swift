@@ -544,6 +544,11 @@ struct AgentApprovalSheet: View {
 
     // MARK: On several tiles
 
+    /// The question about tiles others can change, where this start asks it.
+    private func homeAsked(_ r: DelegateRequest) -> SeveralWords.Trust? {
+        SeveralWords.asksHome(r, continuing: continues) ? SeveralWords.trust(picked(r)) : nil
+    }
+
     /// The rows; none for a start on one tile, or anything else.
     private var tileRows: [SeveralWords.Tile] { (whole ?? request).map(SeveralWords.tiles) ?? [] }
     private var continues: Bool { request.map { r in pick.map { StartWords.startView(r, $0).continuing } ?? false } ?? false }
@@ -570,9 +575,9 @@ struct AgentApprovalSheet: View {
         let want = tilesLeft
         guard want.count > 0, want != drawnFor, let r = request, r.isDecidable else { return }
         arming.disarm()
-        let next = await workspace.agent.request(id, tiles: want)
+        let (next, why) = await workspace.agent.request(id, tiles: want)
         guard want == tilesLeft else { return } // (another tick since: its own answer comes)
-        guard let next else { problem = "xbin couldn't be read. Tick it again."; return }
+        guard let next else { problem = why; return } // (Allow waits: another tick asks again)
         problem = nil
         if let p = pick { pick = StartWords.repick(p, next) }
         request = next
@@ -586,6 +591,8 @@ struct AgentApprovalSheet: View {
             if let r = request {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) { content(r) }
+                        // (the trust answer changes the sign-in's row over it: at once, no choice sliding over the other)
+                        .animation(nil, value: trusts)
                         .padding(.horizontal, 14).padding(.vertical, 14)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -689,6 +696,9 @@ struct AgentApprovalSheet: View {
         }
         if r.preview["readWeb"]?.boolValue == true { AgentReadWebBanner() }
         if let line = r.replaces?.line, !line.isEmpty { AgentReplacesBanner(line: line) }
+        // (on several tiles what it is for comes first: the rows say what of it each tile is)
+        let first = tileRows.count > 1 && !r.summary.isEmpty
+        if first { AgentQuote(label: "The agent's own words, not checked by xbin", text: r.summary) }
         switch r.kind {
         case .session: sessionRows(r)
         case .message: messageRows(r)
@@ -697,7 +707,7 @@ struct AgentApprovalSheet: View {
         case .end: endRows(r)
         case .unknown: EmptyView() // a newer xbind's kind: said above, never decided here
         }
-        if !r.summary.isEmpty { AgentQuote(label: "The agent's own words, not checked by xbin", text: r.summary) }
+        if !r.summary.isEmpty, !first { AgentQuote(label: "The agent's own words, not checked by xbin", text: r.summary) }
         if r.kind == .call || r.kind == .mcp, r.isPending { choices(r) }
         if let problem {
             Label { Text(verbatim: problem) } icon: { Image(systemName: "exclamationmark.octagon") }
@@ -809,7 +819,7 @@ struct AgentApprovalSheet: View {
         let v = StartWords.startView(r, p)
         let s = DelegationWords.sessionRows(StartWords.picked(r, p))
         let t = DelegationWords.tile(r)
-        let several = tileRows, trust = v.continuing ? nil : SeveralWords.trust(StartWords.picked(r, p))
+        let several = tileRows, trust = homeAsked(r)
         if let cont = v.cont, r.isDecidable { AgentContinueChoice(cont: cont, continuing: v.continuing, signInName: workspace.agent.signInName(cont.signInId),
                                                                   signInRefused: workspace.agent.signInRefused(cont.signInId)) { yes in
             pick = StartWords.contChoice(p, r, yes)
@@ -944,9 +954,13 @@ struct AgentApprovalSheet: View {
         let t = DelegationWords.tile(r)
         let text = DelegationWords.clipText(m.text, all: showAll)
         VStack(alignment: .leading, spacing: 0) {
-            ApprovalRow(label: "Tile") {
-                Text(AgentReveal.attributed(t.name, font: .body.weight(.semibold)))
-                Text(AgentReveal.attributed(t.path, font: XbinFont.code)).foregroundStyle(XbinColor.muted)
+            if r.tiles.count > 1 {
+                ApprovalRow(label: SeveralWords.legend) { Text(AgentReveal.attributed(r.tiles.joined(separator: ", "), font: XbinFont.code)) }
+            } else {
+                ApprovalRow(label: "Tile") {
+                    Text(AgentReveal.attributed(t.name, font: .body.weight(.semibold)))
+                    Text(AgentReveal.attributed(t.path, font: XbinFont.code)).foregroundStyle(XbinColor.muted)
+                }
             }
             AgentLabelledChips(label: StartWords.Sheet.agentRow, chips: m.agent, signInName: workspace.agent.signInName(m.signInId),
                                signInRefused: workspace.agent.signInRefused(m.signInId))
@@ -1127,7 +1141,7 @@ struct AgentApprovalSheet: View {
         var body = StartWords.sheetBody(r, pick: pick, onScreen: onScreen(r).text, base: base, takes: takes)
         if tileRows.count > 1 {
             guard tilesHold.isEmpty else { working = false; return }
-            if !continues { body = SeveralWords.answer(body, SeveralWords.trust(picked(r)), trusted: trusts) }
+            body = SeveralWords.answer(body, homeAsked(r), trusted: trusts)
             body = SeveralWords.body(body, left: tilesLeft, of: tileRows)
         }
         Task {

@@ -10,7 +10,7 @@ import Testing
     static let shop = #"{"tile":"apps/shop","name":"Shop","reason":"It lists the invoices","level":"write","others":["bob","ann","eve"]}"#
     static let stock = #"{"tile":"apps/stock","level":"write","trusted":true,"others":["bob"],"working":1}"#
     static let question = #"{"tile":"apps/shop","name":"Shop","basis":"b1","ownerKind":"person","owner":"bob","editors":["bob","ann"],"past":["eve"],"allowed":true}"#
-    static let choices = #"{"harnesses":[{"id":"claude","name":"Claude Code","defaultMode":"auto","modes":[{"id":"auto","asks":false}],"models":[{"id":"sonnet"}],"signIn":"needed","signInId":"si_1"},{"id":"codex","name":"Codex","defaultMode":"auto","modes":[{"id":"auto","asks":false}]}]}"#
+    static let choices = #"{"harnesses":[{"id":"claude","name":"Claude Code","defaultMode":"auto","modes":[{"id":"auto","asks":false}],"models":[{"id":"sonnet"}],"signIn":"needed","signInId":"si_1"},{"id":"codex","name":"Codex","defaultMode":"auto","modes":[{"id":"auto","asks":false}],"models":[{"id":""}]}]}"#
 
     static func start(_ tiles: [String], state: String = "pending", session: String = "", more: String = "") throws -> DelegateRequest {
         let json = #"{"id":"rq_1","kind":"session","method":"POST","target":"xbin/term/sessions","tile":"apps/orders","tiles":["apps/orders","apps/shop","apps/stock"],"user":"ana","state":"\#(state)","preview":{"session":{"tile":"apps/orders","provider":"claude","providerName":"Claude Code","mode":"auto","asks":false,"model":"sonnet","net":"internet","prompt":"Goal: one API.","choices":\#(choices),"signInId":"si_1","signIn":"needed","signInWithStart":true,"tiles":[\#(tiles.joined(separator: ","))]\#(session)}}\#(more)}"#
@@ -155,6 +155,10 @@ import Testing
         gone.harness = "gemini"
         #expect(StartWords.repick(gone, r).harness == "claude")
         #expect(StartWords.repick(StartWords.pickOf(r), r) == StartWords.pickOf(r))
+        var asWas = StartWords.pickOf(r)
+        asWas.harness = "codex"
+        asWas.model = ""
+        #expect(StartWords.repick(asWas, r).harness == "claude", "what nobody changed is what xbind preselects now")
         #expect(!StartWords.startView(r, changed).remember.shown, "nothing of a start on several is kept for a tile")
     }
 
@@ -169,6 +173,8 @@ import Testing
     @Test func itsRowSaysWhatItIsCalled() throws {
         let r = try Self.three(#","name":"Orders by customer id""#)
         #expect(StartWords.batch(requests: [r], failed: []).first?.parts.first == "Orders by customer id")
+        let need = AgentNeed.rows(requests: [r], changesets: []).first
+        #expect(need?.parts.first == "Orders by customer id" && need?.allow == nil && need?.inline == nil && need?.deny == "Deny")
         let waits = StartWords.signinRow(["id": "ts_1", "cwd": "apps/orders", "tiles": ["apps/orders", "apps/shop"], "provider": "claude", "needsSignin": true, "origin": "agent"])
         #expect(waits?.title == "Claude Code on apps/orders and 1 more needs you to sign in")
     }

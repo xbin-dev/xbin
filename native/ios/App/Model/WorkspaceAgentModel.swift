@@ -332,10 +332,13 @@ final class WorkspaceAgentModel {
         return req
     }
 
-    /// A start on several tiles as it would be on these of them (nil: it couldn't be read).
-    func request(_ id: String, tiles: [String]) async -> DelegateRequest? {
-        guard let r = try? await send(DelegateRoute.request(id, tiles: tiles)), r.isSuccess else { return nil }
-        return DelegateRequest(json: try? r.json()).map { SeveralWords.drawn($0, for: tiles) }
+    /// A start on several tiles as it would be on these of them, or why it
+    /// can't be read so (xbind's words).
+    func request(_ id: String, tiles: [String]) async -> (request: DelegateRequest?, why: String) {
+        guard let r = try? await send(DelegateRoute.request(id, tiles: tiles)) else { return (nil, "It couldn't be read again: xbin can't be reached") }
+        let j = try? r.json()
+        guard r.isSuccess, let req = DelegateRequest(json: j) else { return (nil, j?["error"]?.stringValue ?? "It couldn't be read again") }
+        return (SeveralWords.drawn(req, for: tiles), "")
     }
 
     @discardableResult

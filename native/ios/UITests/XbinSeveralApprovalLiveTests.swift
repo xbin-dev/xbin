@@ -41,7 +41,10 @@ final class XbinSeveralApprovalLiveTests: XCTestCase {
         let e = try E2E(self), s = e.server
         let mode = e.isPad ? "light" : "dark" // (each look on one of them)
         let run = try await s.wsPrepare("E2E several \(mode)")
-        for t in [Self.first, Self.phone, Self.welcome, Self.things, Self.report] { for x in try await s.several(on: t) { await s.end(x.id) } }
+        for t in [Self.first, Self.phone, Self.welcome, Self.things, Self.report] {
+            for x in try await s.several(on: t) { await s.end(x.id) }
+            for x in try await s.sessions(cwd: t) { await s.end(x.id) }
+        }
         // another person can change one of them: whose code it is, is asked
         _ = try? await s.send("POST", "/api/xbin/users", json: ["id": "e2e-bob", "name": "Bob B."])
         _ = try await s.send("PUT", "/api/xbin/access", json: ["tile": Self.phone, "kind": "user", "id": "e2e-bob", "level": "terminal"])
@@ -49,6 +52,7 @@ final class XbinSeveralApprovalLiveTests: XCTestCase {
             _ = try? await s.send("PUT", "/api/xbin/access", json: ["tile": Self.phone, "kind": "user", "id": "e2e-bob", "level": ""])
             _ = try? await s.send("DELETE", "/api/xbin/users/e2e-bob")
             for x in (try? await s.several(on: Self.first)) ?? [] { await s.end(x.id) }
+            for x in (try? await s.sessions(cwd: Self.things)) ?? [] { await s.end(x.id) }
         }
         // another agent at work on one
         let other = try await s.startAgent(cwd: Self.things)
@@ -110,8 +114,12 @@ final class XbinSeveralApprovalLiveTests: XCTestCase {
         // "also the report": one more tile for the session it has
         let more = try await s.wsFileSeveral(run, goal: "The report too: fakeacp-steps: \(XbinSeveralTilesTests.work([Self.report]))", tiles: [
             (Self.first, "it starts the family"), (Self.phone, "it reads the notes"), (Self.welcome, "it links to them"), (Self.report, "it counts them")])
-        review(e, more)
-        button(e, "inbox-request:\(more)").tap()
+        // (the conversation is still up, over the session: what waits is docked in it)
+        let dock = button(e, "agent-dock-review:\(more)")
+        e.expect(dock, 30, "docked in the conversation")
+        XCTAssertEqual(dock.label, "Review: Give an agent 1 more tile")
+        e.shot("severallive-06b-docked-\(mode)")
+        dock.tap()
         e.expect(heading, 30, "its sheet")
         XCTAssertEqual(heading.label, "Give this agent 1 more tile?")
         XCTAssertFalse(phone.exists, "what it has stays")
@@ -175,7 +183,8 @@ extension E2EServer {
         let cards = try await wsCall("GET", "/ws/sessions/\(run)/cards")
         let brief = try XCTUnwrap((cards["briefs"] as? [[String: Any]] ?? []).compactMap { $0["id"] as? Int }.max(), "the brief's id")
         _ = try await wsCall("PUT", "/ws/sessions/\(run)/briefs/\(brief)", json: ["harness": "fake"])
-        _ = try await wsCall("POST", "/ws/sessions/\(run)/briefs/\(brief)/start", json: [:])
+        // (the agent's own start: it goes on in a session it has on fewer of them, where the brief's button starts anew)
+        try await wsSay(run, "Go.", script: "tile_agent_start {\"brief\": \(brief)}")
         for _ in 0..<60 {
             if let id = try await pending().subtracting(before).first { return id }
             try await Task.sleep(for: .milliseconds(500))

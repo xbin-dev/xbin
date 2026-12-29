@@ -191,7 +191,7 @@ struct TilesHomeSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(verbatim: TilesHomeQuestion.Words.intro(n, now: q?.changeable ?? true)).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: TilesHomeQuestion.Words.intro(q?.tiles ?? [], now: q?.changeable ?? true)).font(.callout).fixedSize(horizontal: false, vertical: true)
                     ForEach(q?.tiles ?? []) { t in tile(t) }
                     if !model.problem.isEmpty {
                         Label { Text(verbatim: model.problem) } icon: { Image(systemName: XbinGlyphs.symbol("error")) }
@@ -204,9 +204,9 @@ struct TilesHomeSheet: View {
                             .accessibilityIdentifier("tiles-home-fresh")
                     }
                     if let q, q.forbidden.isEmpty {
-                        choice(TilesHomeQuestion.Words.risk, warn: true) {
+                        choice(TilesHomeQuestion.Words.risk(n), warn: true) {
                             Button { if arming.armed { model.answer(.trust) } } label: {
-                                Label(TilesHomeQuestion.Words.trust(n), systemImage: "exclamationmark.triangle").frame(maxWidth: .infinity, minHeight: 34)
+                                Label(TilesHomeQuestion.Words.trust(q.tiles), systemImage: "exclamationmark.triangle").frame(maxWidth: .infinity, minHeight: 34)
                             }
                             .xbinSecondary().tint(XbinColor.warn)
                             .widens(armed: arming.armed)

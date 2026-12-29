@@ -534,9 +534,10 @@ struct AgentInlineRow: View {
             if let a = need.allow { allowed(a) }
             if let inline = need.inline { text(inline.text, label: "", byXbin: inline.byXbin, empty: "", standing: inline.standing) }
             // when it was asked and expires, and that it replaces an earlier request: each its own element
-            AgentChipFlow(spacing: 12) {
+            AgentChipFlow(spacing: 12, wraps: true) {
                 ForEach(Array(need.parts.enumerated()), id: \.offset) { _, p in
-                    Text(verbatim: p).font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted)
+                    // (one may be what the agent calls a start: its words, nothing hidden in them)
+                    Text(AgentReveal.attributed(p, font: .caption.monospacedDigit())).foregroundStyle(XbinColor.muted)
                 }
             }
             // filed in the conversation on screen while its turn still runs (D381): the agent may still change it — said
