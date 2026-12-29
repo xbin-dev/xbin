@@ -8900,7 +8900,7 @@ here: cut from the old end, never reword.
     them by the page, from a layout it has from the start: nothing moves while it loads. Colours are the file's where a cell has a fill, and made to read on the page's own paper where it has none.
   - *A reader of our own for the cells, excelize for the colours and for writing.* excelize holds a sheet as a tree: 100,000 rows of ten took it 8.5 s and 600 MB, and a 17 MB workbook was past its limits. Streamed
     into a flat list it is 1 s and 50 MB. Number formats are ours too (`sheet_format.go`): excelize has no section for a zero (every accounting sheet), no condition, no K or M, one scientific format, and no 1904. 104
-    workbooks with LibreOffice's answers (740,138 cells) differ in @@DIFF@@, all on purpose: a short date is year-month-day for everybody, a whole number without a format keeps its digits.
+    workbooks with LibreOffice's answers (740,138 cells) differ in 48, all on purpose: a short date is year-month-day for everybody, a whole number without a format keeps its digits.
   - *A calculator of our own, which would rather say nothing* (`sheet_calc*.go`). excelize's was wrong for everyday formulas (ROUNDDOWN(10,2) is 9.99, SUMPRODUCT with a condition takes the first row alone), and since D201
     `doc_read` told the model its answers as the sheet's. A missing result is a small loss, a wrong one is believed: so there is one only where it is certainly Excel's, and a formula that reads a cell without one has
     none. The grid, `doc_read` and `sheet_write` say the same. `sheet_write` also stores the results (`sheet_store.go`): Apple's viewer, which is the app's, calculates nothing, and showed every total of a workbook of
