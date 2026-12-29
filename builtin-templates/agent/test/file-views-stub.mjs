@@ -77,7 +77,7 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
       // more in the file than was read: rows, columns, both; and of one row alone (as it was said before it said which)
       'part.xlsx': [{ name: 'Rows', layout: { rows: 187500, cols: 3, width: 90, height: 20, cut: 'rows' }, cell: (r, c) => n(r * c) }, { name: 'Columns', layout: { rows: 4, cols: 1024, width: 60, height: 20, freeze: [0, 1], cut: 'cols' }, cell: (r, c) => n(r * c) },
         { name: 'Both', layout: { rows: 300000, cols: 1024, width: 60, height: 20, cut: 'rows cols' }, cell: (r, c) => n(r * c) }, { name: 'One', layout: { rows: 1, cols: 2, width: 60, height: 20, cut: true }, cell: (r, c) => n(r * c) }, { name: 'All', layout: { rows: 9, cols: 2, width: 60, height: 20, charts: 1 }, cell: (r, c) => n(r * c) },
-        { name: 'Much', layout: { rows: 300000, cols: 1024, width: 60, height: 20, cut: 'rows cols', filter: true, heights: [[4, 9, 0]], widths: [[2, 2, 0]], charts: 1, pictures: 2, shapes: 3, comments: 4 }, cell: (r, c) => n(r * c) }],
+        { name: 'Much', layout: { rows: 900, cols: 20, width: 60, height: 20, cut: 'rows', filter: true, heights: [[4, 9, 0]], widths: [[2, 2, 0]], charts: 1, pictures: 2, shapes: 3, comments: 4 }, cell: (r, c) => n(r * c) }],
       // two sheets of short names with much to say of them, and one with a name of its own
       'two.xlsx': ['Q1', 'Q2', 'Costs 2026', 'Income statement, as planned'].map((name) => ({ name, layout: { rows: 60, cols: 4, width: 60, height: 20, filter: true, heights: [[4, 32, 0]], widths: [[2, 2, 0]], charts: 1, pictures: 2, shapes: 3, comments: 12 }, cell: (r, c) => n(r * c) })),
       // what a bank writes before its table, whose headings are the 17th row

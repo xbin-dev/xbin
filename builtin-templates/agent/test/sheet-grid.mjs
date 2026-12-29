@@ -465,7 +465,7 @@ part('a filter', async () => {
   const { ctx, page, errors } = await open();
   await sheet(page, 'orders.xlsx');
   const foot = () => page.$$eval('#conv .shleft > span', (e) => e.map((x) => `${x.querySelector('bx-icon')?.getAttribute('name')} ${x.textContent.trim()} (${x.dataset.tip})`).join('; '));
-  ok('rows a filter leaves out are counted under the sheet, and a hidden column', (await foot()) === 'filter 29 rows (Left out by a filter); eye-slash 1 column (Hidden in the workbook)', await foot());
+  ok('how many rows a filter lets through is said under the sheet, and a hidden column', (await foot()) === 'filter 31 of 60 rows (A filter leaves out 29 rows); eye-slash 1 column (Hidden in the workbook)', await foot());
   await page.click('#conv .shc[data-r="2"][data-c="1"]'); await page.click('#conv .shc[data-r="8"][data-c="2"]', { modifiers: ['Shift'] });
   const some = await copied(page); await noted(page, /^Copied/);
   ok('a copy has the rows that are seen, not those the filter leaves out', some === '2\tNorth\n4\tNorth\n6\tNorth\n8\tNorth' && (await note(page)) === 'Copied 8 cells', `${JSON.stringify(some)} ${await note(page)}`);

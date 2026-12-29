@@ -179,7 +179,7 @@ export function unseen(l, rows, cols) {
   if (part.rows || part.cols) out.push({ of: 'cut', icon: '', say: `First ${both(part.rows && first(l.rows, 'row'), part.cols && first(l.cols, 'column'))}`, tip: 'The file has more' });
   if (part.texts) out.push({ of: 'texts', icon: '', say: 'Texts missing', tip: 'The file is damaged: some cells have lost their text' });
   const r = rows.hidden && many(rows.hidden, 'row'), c = cols.hidden && many(cols.hidden, 'column');
-  if (r && l.filter) out.push({ of: 'filter', icon: 'filter', say: r, tip: 'Left out by a filter' });
+  if (r && l.filter) out.push({ of: 'filter', icon: 'filter', say: `${(rows.n - rows.hidden).toLocaleString('en')} of ${many(rows.n, 'row')}`, tip: `A filter leaves out ${r}` }); // (one number alone would be read as that of those it finds)
   if (c || (r && !l.filter)) out.push({ of: 'hidden', icon: 'eye-slash', say: both(!l.filter && r, c), tip: 'Hidden in the workbook' });
   for (const [n, of, icon] of [[l.charts, 'chart', 'chart'], [l.pictures, 'picture', 'photo'], [l.shapes, 'shape', 'maximize'], [l.comments, 'comment', 'chat']]) if (n) out.push({ of, icon, say: String(n), tip: `${many(n, of)} not shown` });
   return out;

@@ -192,8 +192,8 @@ test('what there is of a sheet that isn\'t seen is said', () => {
   assert.deepEqual(says({}, [[3, 31, 0]], [[2, 2, 0]]), ['hidden|eye-slash|29 rows, 1 column|Hidden in the workbook']);
   // all its rows are there, and some of their texts aren't: the file is damaged
   assert.deepEqual([says({ cut: 'texts' }), says({ cols: 1024, cut: 'cols texts' })], [['texts||Texts missing|The file is damaged: some cells have lost their text'], ['cut||First 1,024 columns|The file has more', 'texts||Texts missing|The file is damaged: some cells have lost their text']]);
-  // a filter's rows are its own; a column can only be hidden by hand
-  assert.deepEqual(says({ filter: true }, [[3, 31, 0]], [[2, 3, 0]]), ['filter|filter|29 rows|Left out by a filter', 'hidden|eye-slash|2 columns|Hidden in the workbook']);
+  // a filter's rows are its own: how many it lets through, of how many; a column can only be hidden by hand
+  assert.deepEqual(says({ filter: true }, [[3, 31, 0]], [[2, 3, 0]]), ['filter|filter|34 of 63 rows|A filter leaves out 29 rows', 'hidden|eye-slash|2 columns|Hidden in the workbook']);
   assert.deepEqual(says({ charts: 1, pictures: 2, shapes: 3, comments: 12 }), ['chart|chart|1|1 chart not shown', 'picture|photo|2|2 pictures not shown', 'shape|maximize|3|3 shapes not shown', 'comment|chat|12|12 comments not shown']);
 });
 
