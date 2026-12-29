@@ -20,6 +20,9 @@ import (
 const (
 	xlsxMaxRows = 200 // rows doc_read shows per call (range pages through)
 	xlsxMaxCols = 40
+	xlsxMaxForm = 200 // formulas it lists of a sheet
+
+	oldResult = " (old?)" // after a result the file was saved with, and says itself that it may be from before a change
 )
 
 // readXlsx: each sheet (or the one named) as a table — column letters
@@ -119,8 +122,10 @@ func (b *viewBook) sheetMarkdown(i int, rng string) string {
 		out.WriteString(" " + colName(c) + " |")
 	}
 	out.WriteString("\n|---|" + strings.Repeat("---|", view.c2-view.c1+1) + "\n")
+	escape := strings.NewReplacer("|", `\|`, "\r", "", "\n", " ")
 	var formulas []string
-	more := 0
+	var more []int // the rows of those that aren't listed
+	old := false
 	for r := view.r1; r <= view.r2; r++ {
 		fmt.Fprintf(&out, "| %d |", r)
 		var cells []viewCell
@@ -144,23 +149,30 @@ func (b *viewBook) sheetMarkdown(i int, rng string) string {
 						// (never an empty cell: that would read as nothing being there)
 						v, is = "="+clip(fx, 80), "not calculated here"
 					case x.how == fromBefore:
-						is += " (as the file was saved: it may be out of date)"
+						v += oldResult
+						is, old = v, true
 					}
-					if len(formulas) < 200 {
+					if len(formulas) < xlsxMaxForm {
 						formulas = append(formulas, fmt.Sprintf("%s =%s → %s", cellName(c, r), fx, is))
 					} else {
-						more++
+						more = append(more, r)
 					}
 				}
 			}
-			out.WriteString(" " + strings.NewReplacer("|", `\|`, "\r", "", "\n", " ").Replace(v) + " |")
+			out.WriteString(" " + escape.Replace(v) + " |")
 		}
 		out.WriteString("\n")
 	}
+	if old {
+		out.WriteString("\n(old?: the result the file was saved with, which may be out of date)\n")
+	}
 	if view.r2 < rows || view.c2 < cols {
+		next := xlsxRange{view.c1, view.r2 + 1, view.c2, min(view.r2+xlsxMaxRows, rows)}
+		if view.r2 >= rows { // only columns are missing
+			next = xlsxRange{view.c2 + 1, view.r1, min(view.c2+xlsxMaxCols, cols), view.r2}
+		}
 		fmt.Fprintf(&out, "\n(showing %s:%s — pass range to read others, e.g. %s:%s)\n",
-			cellName(view.c1, view.r1), cellName(view.c2, view.r2),
-			cellName(view.c1, view.r2+1), cellName(view.c2, min(view.r2+xlsxMaxRows, max(view.r2+1, rows))))
+			cellName(view.c1, view.r1), cellName(view.c2, view.r2), cellName(next.c1, next.r1), cellName(next.c2, next.r2))
 	}
 	if d.Cut {
 		out.WriteString("\n(the sheet has more than is read here)\n")
@@ -170,8 +182,12 @@ func (b *viewBook) sheetMarkdown(i int, rng string) string {
 		for _, l := range formulas {
 			out.WriteString("- " + l + "\n")
 		}
-		if more > 0 {
-			fmt.Fprintf(&out, "- … and %d more\n", more)
+		if n := len(more); n > 0 {
+			rows := fmt.Sprintf("row %d", more[0])
+			if more[n-1] > more[0] {
+				rows = fmt.Sprintf("rows %d–%d", more[0], more[n-1])
+			}
+			fmt.Fprintf(&out, "- … and %d more in %s\n", n, rows)
 		}
 	}
 	if len(d.Merges) > 0 {
