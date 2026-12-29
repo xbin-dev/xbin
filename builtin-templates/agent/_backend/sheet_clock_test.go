@@ -105,7 +105,10 @@ func TestSheetClockChains(t *testing.T) {
 	mustContain(t, "chains", bookSaid(t, data, "", "A2:D399"), "| 2 | 1 (old?) | 2 (old?) | 3 | 4 |\n", "| 200 | 1 (old?) | 2 (old?) | 3 | 4 |\n")
 	mustContain(t, "their ends", bookSaid(t, data, "", "A399:D400"), "| 399 | 1 (old?) | 2 (old?) | 3 | 4 |\n", " | 3 | 4 |\n\n")
 	keepOnly(t, 40)
-	mustContain(t, "past what is kept", bookSaid(t, data, "", "A9:D12"), "| 10 | 1 (old?) | 2 | 3 | 4 |\n| 11 | 1 (old?) | 2 (old?) | 3 (old?) | 4 |\n")
+	mustContain(t, "past what is kept", bookSaid(t, data, "", "A9:D12"), "| 10 | 1 (old?) | 2 (old?) | 3 (old?) | 4 |\n| 11 | 1 (old?) | 2 (old?) | 3 (old?) | 4 |\n")
+	// a sum over such a sheet, whose last row has today's date
+	sum := bookOf(t, []string{`<sheetData><row r="1"><c r="A1"><f>SUM(Sheet2!A:A)</f><v>9</v></c><c r="B1"><f>SUM(C1:D1)</f><v>8</v></c></row></sheetData>`, strings.Replace(counted(60), "<v>60</v>", "<f>TODAY()</f><v>60</v>", 1)})
+	mustContain(t, "a sum", bookSaid(t, sum, "Sheet1", ""), "| 1 | 9 (old?) | 8 |\n")
 }
 
 // A formula that is copied down a column reads other cells in each row, and a

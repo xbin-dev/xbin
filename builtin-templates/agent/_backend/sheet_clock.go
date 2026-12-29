@@ -51,7 +51,7 @@ func asksClock[T string | []byte](text T) bool {
 
 // clockCells are the cells of a sheet whose results count on the clock.
 type clockCells struct {
-	all  bool                // any may: it wasn't looked through
+	all  bool                // any may: it wasn't looked through, or not to its end
 	rows map[uint32]uint64   // for each 64 rows of a column a bit each
 	cols map[int32]*[2]int32 // the first and the last row of each column
 }
@@ -405,7 +405,7 @@ func (s *clockSearch) follow() {
 	var left []clockCell
 	for _, n := range s.group {
 		sh := s.b.sheets[n]
-		sh.clock = &clockCells{}
+		sh.clock = &clockCells{all: sh.data.Cut} // (one that asks for the time may be among those that aren't kept)
 		for i := range sh.data.rows {
 			row := &sh.data.rows[i]
 			for _, c := range sh.data.cellsOf(row) {
