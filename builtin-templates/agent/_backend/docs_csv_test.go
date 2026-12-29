@@ -211,6 +211,7 @@ func TestDocsCSVWide(t *testing.T) {
 	mustContain(t, "some columns", csvColumns(t, "t.csv", []byte("a,b,c,d\n1,2,3,4\n5,6\n"), "b:C", 0, 0), "2 data row(s), 4 column(s); showing rows 1–2; columns B:C\n\n| b | c |\n| --- | --- |\n| 2 | 3 |\n| 6 |  |\n")
 	mustContain(t, "rows in the range", csvColumns(t, "t.csv", []byte("a,b\n1,2\n"), "A2:A9", 0, 0), "; columns A:A\n\n(offset and limit say which rows are shown, and the range only which columns)\n\n| a |\n")
 	mustContain(t, "no range", csvColumns(t, "t.csv", []byte("a,b\n1,2\n"), "all", 0, 0), "showing rows 1–1\n\n(\"all\" names no columns, as C:F does: these are the first)\n\n| a | b |\n")
+	mustContain(t, "a column that others have", csvColumns(t, "t.csv", []byte("a,b\n1,2\n3,4,5\n"), "C:C", 0, 1), "3 column(s); showing rows 1–1; columns C:C\n\n(there is nothing in these columns in these rows)\n\n(more: offset 2)\n")
 	mustContain(t, "past the last", csvColumns(t, "t.csv", []byte("a,b\n1,2\n"), "C:D", 0, 0), "1 data row(s), 2 column(s); there is no column C\n")
 	// (a row far below is wider than those that are shown)
 	mustContain(t, "all of what is shown", csvSaid(t, "t.csv", []byte("a,b\n1,2\n3,4,5\n"), 0, 1), "2 data row(s), 3 column(s); showing rows 1–1\n\n| a | b |\n")
