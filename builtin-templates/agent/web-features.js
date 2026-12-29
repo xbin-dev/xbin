@@ -131,6 +131,7 @@ export const IMPLEMENTS = {
   'tools.files': 'conv-files.js — listTpl, in the panel This conversation (conv-panel.js): the tree of model/file-tree.js, #fl-flat one list',
   'tools.files.editor': 'conv-files.js — fileTpl',
   'tools.files.attachments': 'conv-files.js — fileTpl',
+  'tools.files.view': 'file-view.js — makeView (model/file-views.js viewOf): sheet-view.js, pages-view.js, a frame; conv-files.js — see, #fl-view, #fl-large; file-pane.js — the pane beside the chat (agent.js openFile, openDoc)',
   'tools.media': 'page-media.js — makeMedia: the ⋯\'s Recent media (the kit\'s openMedia)',
   'tools.files.download': 'conv-files.js — each row\'s download button (data-fdl), its ⋯, an open file\'s #fl-dl',
   'tools.files.select': 'conv-files.js — the ticks, select all, Zip, Delete; gone() closes the preview',

@@ -472,7 +472,7 @@ func (b *viewBook) whole(i, c, r int) *pageCell {
 // text up to fitMax), and widens the others where a number would be cut off,
 // which Excel shows as ####. A row of one text is a title: it runs over the
 // columns beside it and counts for none. A row whose height the file doesn't
-// say has room for the lines its wrapped texts take.
+// say has room for its largest letters and the lines its wrapped texts take.
 func (b *viewBook) fit(d *sheetData) {
 	if d.fitted {
 		return
@@ -559,6 +559,9 @@ func (b *viewBook) fit(d *sheetData) {
 		if h < 0 {
 			h = d.Height
 			for _, c := range d.cellsOf(row) {
+				if z := b.looks.of(int(c.s)).out.Size; c.v != "" && z > 12 {
+					h = max(h, int(z*4/3*1.3))
+				}
 				if c.v == "" || int(c.c) > d.Cols || !b.looks.of(int(c.s)).out.Wrap || merged[[2]int{int(c.c), r}] {
 					continue
 				}

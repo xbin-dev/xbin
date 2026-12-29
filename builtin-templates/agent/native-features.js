@@ -144,6 +144,7 @@ export const IMPLEMENTS = {
   'tools.files': 'native/files.js — filesTpl: the tree of its directories (model/file-tree.js, model/files.js), a folder of pictures as a grid, a search, the kinds there are, or one list (the ⋯; actions.loadFilesFlat)',
   'tools.files.editor': 'native/file.js — fileTpl: read first, Edit with the caret in it; what is typed is kept until it is saved; a version that came meanwhile: compare, keep mine, take it; versionsTpl, versionTpl',
   'tools.files.attachments': 'native/files.js — look: the app\'s own viewer (`preview`), its swipe among the files beside it; native/file.js binaryTpl in an app without one; the + adds photos, paper and files (`attach`)',
+  'tools.files.view': 'native/files.js — look: the app\'s own viewer (`preview`: Quick Look for workbooks, Word, PowerPoint and PDF); native/file.js readTpl: CSV as a table, Markdown as it reads, "As text" in the ⋯',
   'tools.media': 'native/media.js — ⋯ → Recent media: the media screen (thumbnails, whose, Load older) and the shot screen (a page a picture: the newer and the older a swipe away; Share, the call that looked)',
   'tools.files.download': 'native/files.js — filesTpl: a row\'s Share, by swipe or held (native/ui.js dl)',
   'tools.files.select': 'native/files.js — filesTpl: Select with the app\'s own circles (`list` rev 3; before it boxes), Select all, Share as zip and Delete at the foot (native/ui.js zip), fileGone; a delete is taken back (actions.putAside, bringBack)',

@@ -171,6 +171,7 @@ export const FEATURES = {
   'tools.files': 'a run\'s session files: list, delete',
   'tools.files.editor': 'edit a text file (the version you loaded is sent back: a conflicting write is a visible 409)',
   'tools.files.attachments': 'an attachment: image preview, download',
+  'tools.files.view': 'a file looked at as what it is (D442): a workbook as its sheets, CSV as a table, a PDF as its pages, a Word document, a PowerPoint deck, pictures, sound, film; large; a text that has a view too goes from one to the other',
   'tools.media': 'Recent media (D398): the images the conversation\'s agent and its subagents looked at, newest first, by whose, older ones on demand, each large with the newer and the older beside it',
   'tools.files.download': 'download any session file, text or attachment, from its row (the app: Share — the file by its own name, GET /runs/{id}/dl/…)',
   'tools.files.select': 'pick several session files, or all of them, to download as one zip (the app: Share as zip — GET /runs/{id}/zip) or delete with one confirmation; a deleted file\'s open preview closes (D207)',

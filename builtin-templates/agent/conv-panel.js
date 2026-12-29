@@ -12,7 +12,7 @@
 //     share it between themselves and never the panel's, and where the panel
 //     lies over that column it goes when one of them is opened.
 //
-//   makePanel({app, session, rawBlob, openPreview, closePreview, preview, paint})
+//   makePanel({app, session, rawBlob, openPreview, openLarge, closePreview, preview, paint})
 //     open(tab, from) · toggle(tab, from) · close() · openFile(path)
 //     shown, tab, over; draw(v) with the page's paint
 import { html, nothing, render, repeat } from '/vendor/lit-all.min.js';
@@ -26,7 +26,7 @@ import { closeDock, dockTab } from './harness-board.js';
 const narrow = globalThis.matchMedia ? matchMedia('(max-width: 919px)') : { matches: false };
 const REREAD = 700; // ms: what the agent does is read again at most this often
 
-export function makePanel({ app, session, rawBlob, openPreview, closePreview, preview, paint }) {
+export function makePanel({ app, session, rawBlob, openPreview, openLarge, closePreview, preview, paint }) {
   const el = document.getElementById('conv');
   let shown = false, tab = 'files', run = null, from = null;
   let mem = null, memErr = '', saved = ''; // the memory blocks, null until read; the key just saved
@@ -34,6 +34,7 @@ export function makePanel({ app, session, rawBlob, openPreview, closePreview, pr
 
   const files = makeFiles({ app, rawBlob, closePreview, preview,
     openPreview: (...a) => { if (over()) close(); openPreview(...a); },
+    openLarge: (f) => { const of = run; if (over()) close(); openLarge(f, of); },
     // (a list just read is the head's count too)
     changed: (list) => { if (list && run != null) session.tell(run, { files: list }); else paint(); } });
   const over = () => shown && narrow.matches;

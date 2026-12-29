@@ -48,6 +48,7 @@ import * as actions from './model/actions.js';
 import { liveURL, liveFrame, liveLabel } from './live.js';
 import { mountLive, unmountLive } from './live-status.js';
 import { makePorts } from './ports.js';
+import { docFile, makeFilePane } from './file-pane.js'; // a file itself in the pane: a workbook (D442)
 import { makeZoom, watchFrame } from './preview-frame.js'; // the preview's zoom, and its file links' watch (D207)
 import { stepLinks, frameLinks, dropTicket } from './model/report-links.js';
 import { mountPartitionUI } from './partition-ui.js';
@@ -158,7 +159,7 @@ app.on('home', () => {
 app.on('page', () => { paintSide(); paint(); });
 app.on('projects', () => { paintSide(); if (app.page || app.sel != null) paint(); }); // app.projects
 session.ui.act.openFile = (path) => panel.openFile(path);
-Object.assign(session.ui.act, { openPreview: (path, ver, run, links) => openPreview(path, ver, false, run, links), openLive, downloadFile: async (run, path) => xbin.download(path.split('/').pop(), await rawBlob(run || app.sel, path)) }); // the rendered / live lines (a subagent's: its run); a written document's download (D201)
+Object.assign(session.ui.act, { openPreview: (path, ver, run, links) => openPreview(path, ver, false, run, links), openDoc: (det, run) => openDoc(det, false, run), openLive, downloadFile: async (run, path) => xbin.download(path.split('/').pop(), await rawBlob(run || app.sel, path)) }); // the rendered / live lines (a subagent's: its run); a written document's download (D201)
 
 // --- the conversation list -------------------------------------------------
 //
@@ -282,7 +283,7 @@ $('msel').onchange = () => app.pickModel($('msel').value).catch((e) => { alert(e
 const wf = makeWorkflow({ selectRun });
 
 // The conversation's panel and the head. Who has which room: conv-panel.js.
-const panel = makePanel({ app, session, rawBlob: (run, path) => rawBlob(run, path), openPreview: (path, ver, live) => openPreview(path, ver, live), closePreview: () => closePreview(), preview: () => preview, paint: () => paint() });
+const panel = makePanel({ app, session, rawBlob: (run, path) => rawBlob(run, path), openPreview: (path, ver, live) => openPreview(path, ver, live), openLarge: (f, run) => { openFile(f, false, run); maximize(true); }, closePreview: () => closePreview(), preview: () => preview, paint: () => paint() });
 const head = makeHead({ app, session, convs, control: (a) => control(a), media, sbxUI, wf, panel, paint: () => paint(), atEnd: () => win.atBottom });
 
 // app.me is who the tile is talking for (GET /me, D83): settings, the brake
@@ -385,20 +386,47 @@ let prevDismissed = 0;  // render step seq the user closed on
 function closePreview() {
   preview = null;
   $('preview').hidden = true;
-  $('main').classList.remove('prev-max');
+  maximize(false);
   dropLive();
   // prevSig and .srcdoc stay put, so reopening the same file is instant.
 }
 
 // dropLive ends a live page (its scripts and connections go with its
-// frame) and puts the static pane's controls back.
+// frame), or a file's view, and puts the static pane's controls back.
 function dropLive() {
   unmountLive();
+  filePane.drop();
   $('livefr')?.remove();
   $('prevframe').hidden = false;
   $('prev-src').hidden = $('prev-zoom').hidden = false;
   $('prev-reload').hidden = true;
   $('prev-icon').setAttribute('name', 'photo');
+}
+
+// openFile shows a session file itself (file-pane.js): f as Files has it;
+// live: it follows what the run writes next, as a render does.
+const filePane = makeFilePane($);
+function openFile(f, live, run) {
+  if (app.sel == null) return;
+  const of = run || app.sel, same = preview?.kind === 'file' && preview.path === f.path && preview.run === of;
+  if (!same) dropLive();
+  preview = { runId: app.sel, run: of, kind: 'file', path: f.path, ver: num(f.version), live: !!live };
+  $('preview').hidden = false;
+  $('prev-path').textContent = $('prev-path').dataset.tip = f.path;
+  $('prev-ver').textContent = f.version ? 'v' + f.version : '';
+  $('prev-ver').dataset.tip = '';
+  $('prev-warn').hidden = true;
+  if (win.atBottom) win.toBottom();
+  filePane.show(of, f);
+}
+// openDoc: a document the agent wrote (its render step's detail): the workbook itself, any other as the snapshot drawn then
+async function openDoc(det, live, run) {
+  const f = await docFile(run || app.sel, det);
+  return f ? openFile(f, live, run) : openPreview(det.path, num(det.version), live, run, det.links);
+}
+function maximize(on) {
+  $('main').classList.toggle('prev-max', on);
+  $('prev-max').querySelector('bx-icon')?.setAttribute('name', on ? 'restore' : 'maximize');
 }
 
 // openLive shows a preview_port step's page, live (live.js); run: the step's
@@ -449,7 +477,7 @@ async function openPreview(path, ver, live, run, links) {
 // poll from thrashing it.
 async function paintPreview() {
   const p = preview;
-  if (!p || p.kind === 'live') return;
+  if (!p || p.kind) return;
   const sig = `${p.run}\u0000${p.path}\u0000${p.ver}`;
   if (sig === prevSig) return;
   let f, fl; // the file, and its links' download URLs (D207: the step's, else the newest render's of it)
@@ -501,12 +529,12 @@ function syncPreview(d) {
   if (document.visibilityState !== 'visible') return;
   if (preview && !preview.live) return;            // the user pinned an older chip
   if (last.kind === 'live') return openLive(det);  // preview_port (live.js, D135)
-  openPreview(det.path, num(det.version), true, undefined, det.links);
+  openDoc(det, true);
 }
 // A file link that answered with a page (an expired ticket, a file deleted
 // since) took the frame away from the report: show it again, with a fresh link.
 const frameWatch = watchFrame($('prevframe'), () => {
-  if (!preview || preview.kind === 'live' || !prevSig) return;
+  if (!preview || preview.kind || !prevSig) return;
   dropTicket(preview.run); preview.away = true; prevSig = ''; paintPreview();
 });
 makeZoom($); // the header's − % + (#49)
@@ -618,11 +646,11 @@ $('halt').onclick = () => setHalt(!app.halted);
 // poll doesn't immediately reopen the same one.
 $('prev-close').onclick = () => { prevDismissed = prevSeen; closePreview(); };
 $('prev-max').onclick = () => {
-  const max = $('main').classList.toggle('prev-max');
-  $('prev-max').querySelector('bx-icon')?.setAttribute('name', max ? 'restore' : 'maximize');
+  maximize(!$('main').classList.contains('prev-max'));
   if (win.atBottom) win.toBottom();
 };
 $('prev-reload').onclick = () => { if (preview?.kind === 'live') openLive(preview.det, preview.run); };
+$('prev-dl').onclick = () => { if (preview) session.ui.act.downloadFile(preview.run, preview.path); };
 $('prev-src').onclick = () => {
   if (preview) panel.openFile(preview.path);
 };

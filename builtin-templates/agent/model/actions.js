@@ -295,6 +295,13 @@ export const deleteMemory = (runId, key) => api(`/runs/${runId}/memory?key=${enc
 export const files = async (runId) => (await api(`/runs/${runId}/files`)) || [];
 // (v: an earlier version still kept, 0 the current one)
 export const file = (runId, path, v = 0) => api(`/runs/${runId}/file?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`);
+// What the page draws a file from (file-view.js): a workbook's or a table's
+// sheets and some of its rows ({sheets, sheet, layout?, from, cells, styles}; o:
+// v, sheet, from, cell), how large a PDF's pages are ({pages, sizes}), a Word
+// document or a deck as one page ({html}).
+export const sheet = (runId, path, o = {}) => api(`/runs/${runId}/sheet?${new URLSearchParams({ path, ...o })}`);
+export const pdfPages = (runId, path, v = 0) => api(`/runs/${runId}/pages?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`);
+export const drawn = (runId, path, v = 0) => api(`/runs/${runId}/drawn?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`);
 // fileVersions: the versions kept of one file, the current one first:
 // {path, version, versions: [{version, bytes, updated, mime?, binary?, w?, h?, sha256?, source?}]}
 export const fileVersions = (runId, path) => api(`/runs/${runId}/file/versions?path=${encodeURIComponent(path)}`);

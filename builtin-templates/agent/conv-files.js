@@ -5,6 +5,10 @@
 // back; and, for several picked or a directory, one zip and one Delete
 // (D207).
 //
+// A file opens as what it is (file-view.js, D442): a workbook as its sheets, a
+// PDF as its pages, a picture; large, in the pane beside the chat. A text that
+// has a view too (a table, a drawing, Markdown) goes from one to the other.
+//
 // Editable on purpose: fixing a typo and Render is the fastest debug loop
 // there is. A save sends back the version that was read, so a write the
 // agent made in between comes back as a 409, said with the way on, and
@@ -17,29 +21,32 @@ import { zipName } from './model/report-links.js';
 import { openMenu, SEP } from './menu.js';
 import { fileTree, hasDirs, toggled } from './model/file-tree.js';
 import { loadImage } from './page-media.js';
+import { both, fileIcon, scaled, viewOf } from './model/file-views.js';
+import { makeView } from './file-view.js';
 import { WIDTHS, PREVIEW } from './model/shown.js';
 import { ctx as page } from './web-ext.js';
 
 const isHtml = (p) => /\.html?$/i.test(p || '');
-const isImg = (f) => !!f && f.binary && /^image\/(png|jpeg|gif|webp)$/.test(f.mime || '');
+const isImg = scaled;
 const baseName = (p) => String(p).split('/').pop();
 const dirName = (p) => String(p).slice(0, String(p).length - baseName(p).length);
-const iconOf = (f) => (/^image\//.test(f.mime || '') ? 'photo' : isHtml(f.path) ? 'window' : /\.(js|mjs|ts|py|go|css|sh|json|sql)$/i.test(f.path) ? 'code' : f.binary ? 'file' : 'doc');
+const iconOf = (f) => fileIcon(f) || (isHtml(f.path) ? 'window' : /\.(js|mjs|ts|py|go|css|sh|json|sql)$/i.test(f.path) ? 'code' : f.binary ? 'file' : 'doc');
 // a picture's box in the panel: its own shape, never enlarged, at most TALL; not known: a fixed one it is fitted into
 const TALL = 360;
 const boxOf = (f) => (f.w && f.h ? [Math.max(24, Math.round(f.w * Math.min(1, TALL / f.h))), `${f.w} / ${f.h}`] : [TALL, '4 / 3']);
 const isNew = (sel) => !!sel && sel.path == null;
 
 /**
- * makeFiles({app, rawBlob, openPreview, closePreview, preview, changed}):
- * preview() is the open render pane; changed() draws the panel again.
+ * makeFiles({app, rawBlob, openPreview, openLarge, closePreview, preview, changed}):
+ * preview() is the open render pane, openLarge(file) shows one in it;
+ * changed() draws the panel again.
  * Answers {tpl(can), open(path | null), load(), reset(run), list}.
  */
-export function makeFiles({ app, rawBlob, openPreview, closePreview, preview, changed }) {
+export function makeFiles({ app, rawBlob, openPreview, openLarge, closePreview, preview, changed }) {
   let run = null;
   let list = null;          // the files, null until read
   let err = '';
-  let sel = null;           // the one open: {path (null: a new one), file, name, img, busy, err, stale}
+  let sel = null;           // the one open: {path (null: a new one), file, name, img, busy, err, stale, view, text (shown as its text)}
   let folds = { shut: new Set(), open: new Set() }; // the directories the reader closed and opened, in this conversation
   let flat = false;         // one list instead of the tree: the person's pick
   actions.loadFilesFlat().then((on) => { if (on !== flat) { flat = on; changed(); } }).catch(() => {});
@@ -47,8 +54,10 @@ export function makeFiles({ app, rawBlob, openPreview, closePreview, preview, ch
   const drafts = new Map(); // `${run}:${path}` → what is typed and not saved: {text, base: the version it was typed over}
   const key = (p) => `${run}:${p ?? ''}`;
 
+  const shut = () => { if (sel && sel.view) sel.view.close(); if (sel && sel.img) URL.revokeObjectURL(sel.img); sel = null; };
   function reset(id) {
-    run = id; list = null; err = ''; sel = null; picked.clear(); folds = { shut: new Set(), open: new Set() };
+    shut();
+    run = id; list = null; err = ''; picked.clear(); folds = { shut: new Set(), open: new Set() };
   }
 
   async function load() {
@@ -63,13 +72,14 @@ export function makeFiles({ app, rawBlob, openPreview, closePreview, preview, ch
       for (const p of [...picked]) if (!l.some((f) => f.path === p)) picked.delete(p); // gone since
       // the one open changed under us and nothing is typed in it: as it is now
       const f = sel && !isNew(sel) && l.find((x) => x.path === sel.path);
-      if (f && sel.file && !sel.file.binary && f.version > sel.file.version && !drafts.has(key(sel.path))) read(sel);
+      if (f && sel.file && f.version > sel.file.version && !drafts.has(key(sel.path))) read(sel);
     }
     changed(l);
   }
 
   // open: one of them (null: a new one); it is read when it is text
   function open(path) {
+    shut();
     sel = { path, file: null, name: '', img: '', busy: false, err: '', stale: false };
     changed();
     if (path != null) read(sel);
@@ -84,9 +94,18 @@ export function makeFiles({ app, rawBlob, openPreview, closePreview, preview, ch
       if (sel !== s) return;
       s.file = { ...(f || {}), ...full, path: s.path };
       s.err = ''; s.stale = false;
-      if (isImg(s.file)) picture(s, id, false);
+      if (isImg(s.file)) picture(s, id, false); else see(s);
     } catch (e) { s.err = e.message; }
     changed();
+  }
+  // see: the open file's view, where it has one and isn't shown as its text; what is typed and not saved is what is seen
+  function see(s) {
+    const k = viewOf(s.file), d = drafts.get(key(s.path));
+    if (s.text === undefined) s.text = both(s.file) === 'text' || !!d;
+    if (s.view && s.view.kind !== k) { s.view.close(); s.view = null; }
+    if (!k || s.text) return;
+    if (!s.view) s.view = makeView(run, s.file);
+    s.view.load(d ? { ...s.file, content: d.text } : s.file);
   }
   // picture: the open file as a preview for its box; whole: the file itself, in its place
   const imgOf = (id, f) => ({ run: id, path: f.path, version: f.version || 0, sha: (f.sha256 || '').slice(0, 12), mime: f.mime || '', bytes: f.bytes || 0, w: f.w || 0, h: f.h || 0, standing: 'now' });
@@ -96,7 +115,9 @@ export function makeFiles({ app, rawBlob, openPreview, closePreview, preview, ch
       .catch((e) => { if (sel === s) { s.word = e.word || e.message; changed(); } });
   }
   const large = (s) => { if (!(page.media && page.media.openFile(imgOf(run, s.file)))) picture(s, run, true); }; // (an older xbind has no large view)
-  const back = () => { if (sel && sel.img) URL.revokeObjectURL(sel.img); sel = null; changed(); };
+  // openBig: large; the panel goes back to its list then, the file's view being beside it
+  const openBig = (f) => { if (isImg(f) && page.media && page.media.openFile(imgOf(run, f))) return; if (sel && !isNew(sel) && sel.path === f.path) back(); openLarge(f); };
+  const back = () => { shut(); changed(); };
 
   async function save() {
     const s = sel, id = run, path = isNew(s) ? s.name.trim() : s.path;
@@ -126,7 +147,7 @@ export function makeFiles({ app, rawBlob, openPreview, closePreview, preview, ch
   // gone: files just deleted: the pane closes when it showed one of them
   function gone(paths) {
     for (const p of paths) { picked.delete(p); drafts.delete(key(p)); }
-    if (sel && paths.includes(sel.path)) sel = null;
+    if (sel && paths.includes(sel.path)) shut();
     const pv = preview();
     if (pv && pv.kind !== 'live' && pv.run === run && paths.includes(pv.path)) closePreview();
   }
@@ -159,6 +180,7 @@ export function makeFiles({ app, rawBlob, openPreview, closePreview, preview, ch
     openMenu(at, [
       { label: f.binary || !can ? 'Open' : 'Edit', icon: iconOf(f), action: 'open', run: () => open(f.path) },
       isHtml(f.path) && { label: 'Render', icon: 'eye', action: 'render', run: () => openPreview(f.path, f.version, false) },
+      viewOf(f) && { label: 'Show large', icon: 'maximize', action: 'large', run: () => openBig(f) },
       { label: 'Download', icon: 'download', action: 'download', run: () => download(f) },
       SEP,
       can && { label: 'Delete', icon: 'trash', action: 'delete', danger: true, run: () => remove(f) },
@@ -231,20 +253,24 @@ export function makeFiles({ app, rawBlob, openPreview, closePreview, preview, ch
     const draft = drafts.get(key(s.path));
     const text = draft ? draft.text : (f && f.content) ?? '';
     const dirty = isNew(s) ? !!(text || s.name) : !!draft && draft.text !== (f && f.content);
+    const seen = !!s.view && !s.text, other = f && both(f); // the view is what is drawn; there is a text beside it
+    const turn = () => { s.text = !s.text; see(s); changed(); };
     const type = (e) => { drafts.set(key(s.path), { text: e.target.value, base: draft ? draft.base : f ? f.version : 0 }); changed(); };
     return html`<div class="cvbar">
         <button class="btn ghost btnsm icon" id="fl-back" aria-label="All files" data-tip="All files" @click=${back}><bx-icon name="arrow-left"></bx-icon></button>
         ${isNew(s) ? html`<input id="fl-path" class="mono" aria-label="Path" placeholder="report.html" .value=${s.name} @input=${(e) => { s.name = e.target.value; changed(); }}>`
       : html`<span class="mono fpath" id="fl-name" data-tip=${f ? factsOf(f) : nothing}>${s.path}</span><span class="hsp"></span>
           ${f && isHtml(s.path) ? html`<button class="btn ghost btnsm" id="fl-render" @click=${() => openPreview(s.path, f.version, false)}>Render</button>` : nothing}
+          ${other ? html`<button class="btn ghost btnsm" id="fl-view" @click=${turn}><bx-icon name=${seen ? 'edit' : 'eye'}></bx-icon>${seen ? (can ? 'Edit' : 'Text') : 'Preview'}</button>` : nothing}
+          ${seen ? html`<button class="btn ghost btnsm icon" id="fl-large" aria-label="Show large" data-tip="Show large" @click=${() => openBig(f)}><bx-icon name="maximize"></bx-icon></button>` : nothing}
           ${f ? html`<button class="btn ghost btnsm icon" id="fl-dl" aria-label="Download" data-tip="Download" @click=${() => download(f)}><bx-icon name="download"></bx-icon></button>` : nothing}
           ${f && can ? html`<button class="btn ghost btnsm icon" id="fl-del" aria-label="Delete" data-tip="Delete" @click=${() => remove(f)}><bx-icon name="trash"></bx-icon></button>` : nothing}`}
       </div>
-      ${bin ? html`<div class="cvpad">${isImg(f) ? html`<button class="fprev" id="fl-pic" style=${`width:${boxOf(f)[0]}px;aspect-ratio:${boxOf(f)[1]}`} data-tip="Show it large" aria-label="Show it large" @click=${() => large(s)}>${s.img ? html`<img id="fl-img" alt=${s.path} src=${s.img}>` : s.word || nothing}</button>` : nothing}
+      ${seen ? s.view.el : bin ? html`<div class="cvpad">${isImg(f) ? html`<button class="fprev" id="fl-pic" style=${`width:${boxOf(f)[0]}px;aspect-ratio:${boxOf(f)[1]}`} data-tip="Show it large" aria-label="Show it large" @click=${() => large(s)}>${s.img ? html`<img id="fl-img" alt=${s.path} src=${s.img}>` : s.word || nothing}</button>` : nothing}
           <div class="muted" data-tip=${`The agent ${whoReads(s.path, f.mime, isImg(f))}.`}>${f.mime || 'binary'}, ${actions.fmtBytes(Number(f.bytes) || 0)}</div></div>`
       : !f && !isNew(s) ? (s.err ? nothing : html`<div class="empty">Loading…</div>`)
       : html`<textarea id="fl-body" class="mono" aria-label="Content" spellcheck="false" ?readonly=${!can} .value=${text} @input=${type}></textarea>`}
-      ${s.err || (can && !bin && (f || isNew(s))) ? html`<div class="cvbar cvft"><span class="err" id="fl-err">${s.err}</span>${s.stale ? html`<button class="btn ghost btnsm" id="fl-theirs" @click=${() => { drafts.delete(key(s.path)); read(s); }}>Load the new version</button>` : nothing}<span class="hsp"></span>
+      ${s.err || (can && !bin && !seen && (f || isNew(s))) ? html`<div class="cvbar cvft"><span class="err" id="fl-err">${s.err}</span>${s.stale ? html`<button class="btn ghost btnsm" id="fl-theirs" @click=${() => { drafts.delete(key(s.path)); read(s); }}>Load the new version</button>` : nothing}<span class="hsp"></span>
         ${can && !bin && (f || isNew(s)) ? html`<button class="btn btnsm" id="fl-save" ?disabled=${!dirty || s.busy} @click=${save}>${s.busy ? 'Saving…' : 'Save'}</button>` : nothing}</div>` : nothing}`;
   }
 

@@ -464,6 +464,7 @@
     .preview .pwarn { display: inline-flex; align-items: center; gap: 4px; color: var(--bx-warn); white-space: nowrap; overflow: hidden;
                       text-overflow: ellipsis; }
     .preview .pbody { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+    .preview .pbody > div { position: absolute; inset: 0; border-top: 0; } /* a file's own view (file-pane.js) */
     .preview .pzoom { display: inline-flex; align-items: center; gap: 0; }
     .preview .pzoom #prev-zreset { min-width: 4.2em; font-variant-numeric: tabular-nums; }
     .preview .pzoom[hidden] { display: none; }
@@ -597,6 +598,7 @@
     .card .ch .nm { font-weight: 600; flex: 1; min-width: 80px; }
     .tblwrap { overflow-x: auto; }
     /* This conversation (conv-panel.js): its files and memory beside the transcript; over it under 920px; all of a phone's page */
+    @media (max-width: 560px) { .bx .cvbar #fl-large { display: none; } } /* (the panel is the page's width already) */
     .conv { flex: none; width: clamp(320px, 32vw, 460px); box-sizing: border-box; display: flex; flex-direction: column; min-height: 0; background: var(--bx-panel); border-left: 1px solid var(--bx-border); }
     @media (max-width: 919px) { .conv { position: absolute; top: 0; right: 0; bottom: 0; z-index: 20; width: min(420px, 100%); box-shadow: var(--bx-shadow-pop); } }
     @media (max-width: 560px) { .conv { width: 100%; border-left: 0; box-shadow: none; } }
@@ -778,6 +780,7 @@
             <button class="btn ghost btnsm icon" id="prev-zin" aria-label="Zoom in"><bx-icon name="plus"></bx-icon></button>
           </span>
           <button class="btn ghost btnsm" id="prev-src" data-tip="The file itself, in Files">Source</button>
+          <button class="btn ghost btnsm icon" id="prev-dl" aria-label="Download" data-tip="Download" hidden><bx-icon name="download"></bx-icon></button>
           <button class="btn ghost btnsm icon" id="prev-max" aria-label="Maximize or restore" data-tip="Maximize or restore"><bx-icon name="maximize"></bx-icon></button>
           <button class="btn ghost btnsm icon" id="prev-close" aria-label="Close"><bx-icon name="xmark"></bx-icon></button>
         </div>
