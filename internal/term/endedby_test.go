@@ -2,7 +2,8 @@ package term
 
 // covers D441 — endedby.go: a session that somebody else than its person
 // ends says who in its last words, an agent's and a terminal's, on one tile
-// and on several; its person hears of it once. Their own end says nothing.
+// and on several; its person hears of it once. Their own end says nothing
+// more than that it is over, where an agent that ended by itself says so.
 
 import (
 	"encoding/json"
@@ -25,6 +26,7 @@ func TestAnAgentSessionSaysWhoEndedIt(t *testing.T) {
 		"the console's page":     {auth.Principal{Component: "tiles/admin", Via: "frame", UserID: "root"}, "root, an admin, ended this session."},
 		"a tile with xbin:admin": {auth.Principal{Component: "tiles/admin", Via: "instance"}, "tiles/admin ended this session."},
 		"its own person":         {auth.Principal{UserID: "owner"}, ""},
+		"nobody":                 {},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newAgentRig(t)
@@ -39,7 +41,9 @@ func TestAnAgentSessionSaysWhoEndedIt(t *testing.T) {
 				s.homeKey = "bob"
 			}
 			owner := s.homeKey
-			if !r.m.KillBy(id, c.p) {
+			if name == "nobody" {
+				s.kill() // (its process ends)
+			} else if !r.m.KillBy(id, c.p) {
 				t.Fatal("there is no such session")
 			}
 			<-s.agent.gone
@@ -52,7 +56,8 @@ func TestAnAgentSessionSaysWhoEndedIt(t *testing.T) {
 				}
 			}
 			if c.says == "" {
-				if last.Status != agent.StatusExited || last.Why != "" || !strings.HasPrefix(last.Detail, "the agent process ended") || len(heard) != 0 {
+				crash := strings.HasPrefix(last.Detail, "the agent process ended")
+				if last.Status != agent.StatusExited || last.Why != "" || crash != (name == "nobody") || !crash && last.Detail != "" || len(heard) != 0 {
 					t.Fatalf("its last status %+v, told of %+v", last, heard)
 				}
 				return
