@@ -96,7 +96,8 @@ func routeTable() []routeDef {
 		{"GET /runs/{id}/dl/{path...}", needViewer, handleDownload},
 		{"GET /runs/{id}/zip", needViewer, handleZip},
 		{"GET /runs/{id}/thumb", needViewer, handleThumb},
-		{"GET /runs/{id}/sheet", needViewer, handleSheet}, // a workbook to look at (sheet_http.go, D442)
+		{"GET /runs/{id}/sheet", needViewer, handleSheet},     // a workbook to look at (sheet_http.go, D442)
+		{"GET /runs/{id}/drawn", needViewer, handleDrawnPptx}, // a deck to look at (docs_pptx_view.go, D442)
 		{"GET /config", needManager, handleGetConfig},
 		{"PUT /config", needManager, handlePutConfig},
 		{"PATCH /config", needManager, handlePatchConfig}, // one change of it (config_patch.go)

@@ -51,6 +51,36 @@ func FuzzPptxRead(f *testing.F) {
 	})
 }
 
+// The page a deck is drawn as: whatever its parts say, nothing in it but what
+// the drawing writes, and no more than it may be. The parts are fuzzed, not
+// the package around them. (The seeds are long, and making one that finds
+// something shorter takes a minute by itself: -fuzzminimizetime 20x.)
+func FuzzPptxDrawn(f *testing.F) {
+	table := pvFrame("table", `<a:tbl><a:tblPr firstRow="1"><a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr><a:tblGrid><a:gridCol w="99"/></a:tblGrid><a:tr h="9"><a:tc gridSpan="2"><a:txBody><a:p/></a:txBody></a:tc></a:tr></a:tbl>`)
+	chart := pvFrame("chart", `<c:chart xmlns:c="c" r:id="rId2"/>`)
+	group := `<p:grpSp><p:grpSpPr><a:xfrm rot="60000" flipH="1"><a:off x="1" y="1"/><a:ext cx="9" cy="9"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="3"/></a:xfrm></p:grpSpPr>` + pvShape("cube", pvAt(1, 1, 9, 9), `<a:ln w="9"><a:solidFill><a:srgbClr val="112233"/></a:solidFill><a:custDash><a:ds d="1" sp="1"/></a:custDash></a:ln>`, "x") + `</p:grpSp>`
+	free := `<p:sp><p:spPr>` + pvAt(0, 0, 99, 99) + `<a:custGeom><a:gdLst><a:gd name="g" fmla="at2 w h"/></a:gdLst><a:pathLst><a:path w="0" h="9"><a:arcTo wR="g" hR="9" stAng="5" swAng="-99999999"/><a:close/></a:path></a:pathLst></a:custGeom><a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="112233"/></a:gs><a:gs pos="9"><a:hslClr hue="9" sat="9" lum="9"/></a:gs></a:gsLst><a:path path="circle"/></a:gradFill></p:spPr></p:sp>`
+	f.Add(pvSlideXML("", pvPh(`idx="7"`, `<a:p><a:pPr lvl="8"><a:buAutoNum type="romanLcPeriod" startAt="9"/></a:pPr><a:r><a:rPr sz="1" baseline="9"/><a:t>x</a:t></a:r></a:p>`)+table), pvLayout, pvChartXML("barChart", ""))
+	f.Add(pvSlideXML("", chart), pvLayout, pvChartXML("pieChart", ""))
+	f.Add(pvSlideXML("", chart+group), pvMaster, pvChartXML("areaChart", `<c:grouping val="percentStacked"/>`))
+	f.Add(pvSlideXML("", free), pvTheme, pvChartXML("lineChart", ""))
+	was := pvBroke
+	pvBroke = func(why any) { panic(why) } // (it would only be a slide that can't be read)
+	f.Cleanup(func() { pvBroke = was })
+	f.Fuzz(func(t *testing.T, slide, layout, chart string) {
+		data := pvDeckOf(t, []string{slide}, [][3]string{{"rId2", "chart", "../charts/chart1.xml"}, {"rId3", "image", "../media/image1.gif"}},
+			[2]string{"ppt/slideLayouts/slideLayout1.xml", layout}, [2]string{"ppt/charts/chart1.xml", chart}, [2]string{"ppt/media/image1.gif", "GIF89a\x01\x00\x01\x00"})
+		page, err := pptxDrawnHTML(fuzzCtx(t), data, "f.pptx")
+		if err != nil {
+			t.Fatal(err) // (the parts around the slide are whole: at worst it can't be read)
+		}
+		if len(page) > pvMaxHTML+pvMaxPictures+1<<20 {
+			t.Fatalf("a page of %d bytes", len(page))
+		}
+		pvHarmless(t, page)
+	})
+}
+
 func FuzzXlsxRead(f *testing.F) {
 	var ops []sheetOp
 	ops = append(ops, sheetOp{Op: "set", Cell: "A1", Values: [][]any{{"a", 1.0}, {"b", "=B1*2"}}})
