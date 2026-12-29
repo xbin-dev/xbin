@@ -326,6 +326,34 @@ final class XbinGoesOnTests: XCTestCase {
 }
 
 extension XbinGoesOnTests {
+    /// The one that is to take its place doesn't start: it says that it is on its way, then why it has ended, and what was
+    /// said stays readable. (The scripted agent's next start fails 10 s in, by a file its `run:` leaves.)
+    @MainActor
+    func test10TheNextOneDoesNotStart() async throws {
+        for mode in ["light", "dark"] {
+            let e = try await world(mode)
+            let id = try await e.server.startAgent(cwd: Self.first)
+            try await e.server.prompt(id, "remember the word okra")
+            let said = try await e.server.waitForTurn(id, 1, timeout: 60)
+            XCTAssertTrue(said)
+            try await e.server.prompt(id, "run: mkdir -p \"$HOME/.fakeacp\" && printf '%s' 'fakeacp: this start is the one the test breaks' > \"$HOME/.fakeacp/start-dies\" && echo armed")
+            open(e, id)
+            XCTAssertTrue(e.containing("run: armed").waitForExistence(timeout: 60), "the next start will fail")
+            _ = try await e.server.send("POST", "/api/xbin/term/sessions/\(id)/restart", json: ["tiles": [Self.first, Self.phone]])
+            let going = e.element("agent-restarting")
+            e.expect(going, 20, "it says that it is on its way")
+            XCTAssertTrue(e.containing("okra").exists && e.agentComposer().isEnabled, "what was said stays, and a message can be written")
+            e.shot("goeson-11-restarting-\(mode)")
+            e.expect(e.element("agent-ended"), 60, "none took its place")
+            XCTAssertFalse(going.exists)
+            let why = e.element("agent-ended-why")
+            XCTAssertTrue(why.exists && why.label.contains("the one the test breaks"), "why: \(why.exists ? why.label : "nothing")")
+            XCTAssertTrue(e.containing("okra").exists, "what was said is readable")
+            e.shot("goeson-12-did-not-start-\(mode)")
+            e.app.terminate()
+        }
+    }
+
     /// Another admin stops it: the conversation's end says who did.
     @MainActor
     func test08EndedByAnAdmin() async throws {
