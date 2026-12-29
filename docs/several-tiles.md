@@ -19,9 +19,12 @@ different.
 
 - **In a tile's window**: *Add tiles* on the start screen, then Bash or a coding
   agent as always. The list offers last time's tiles, the ones this tile calls
-  and the ones that call it. A running session has *Add tiles* in its head. The
-  iOS app has the same: *Add tiles* where a new session starts, and behind the
-  tiles' icons at a session's head.
+  and the ones that call it, and says of each who else can edit it. A running
+  session on several tiles has *Add tiles* in its head, behind the chip that says
+  how many. One on a single tile has it in its tab's menu (a right click on the
+  tab) and, in a narrow window, among its settings in the status bar. The iOS app
+  has the same: *Add tiles* where a new session starts, and behind the tiles' icons
+  at a session's head.
 - **From a shell**: `bx agent run --tile apps/orders --tile apps/shop
   --tile apps/stock "<prompt>"`. The session starts in the first one.
 - **Your workspace agent** starts one when you ask it for a change across tiles.
@@ -56,8 +59,9 @@ conversation may see every one of the tiles, and drives only one it started.
   on that tile alone could.
 - **Your home**, when each tile is yours alone or one whose source you trust. Else
   the fresh home of the first tile. The question at the start names every tile that
-  others can edit, and one answer holds for all of them
-  ([agent-signins.md](/docs/agent-signins.md)).
+  others can edit, and one answer holds for all of them. So does the home chip in the
+  session's status bar: it lists the tiles that keep your home out, and one press
+  trusts them all ([agent-signins.md](/docs/agent-signins.md)).
 - **The network, coding agents and models** that every one of the tiles allows.
 
 A session counts once for you and once for the workspace, and once for each

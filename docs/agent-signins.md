@@ -527,6 +527,9 @@ shows the same rows (the tile, its owner, who can change its code), one
 line on what this session sees, and **Trust this tile** (the same
 warning, on that button alone), or, on a tile you trust, **Use a fresh
 home here** — which ends your sessions there that have your real home.
+In a session on several tiles the chip's dialog lists each of its tiles
+that keeps your home out, with who can change it, and one press trusts
+all of them.
 If the tile changes between the question and the start (someone new can
 change it, your answer was forgotten), xbin doesn't start the session:
 the window asks again, then starts it. Your workspace agent's starts

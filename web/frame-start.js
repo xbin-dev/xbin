@@ -378,7 +378,7 @@ export const startCss = css`
   .launcher .lopen .ln, .launcher .lopen .lg, .launcher .lopen .lt6 { text-align: right; }
   /* a past session on several tiles: how many, beside its title */
   .launcher .lnm { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-  .launcher .lnm .lt6 { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 5px; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); --bx-icon-size: 12px; }
+  .launcher .lnm .lt6 { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 5px; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); --bx-icon-size: 12px; margin: -2px 0; } /* (its edges make the line no higher: the title stays where the row's other words are) */
   .launcher .lr { display: flex; justify-content: flex-end; padding-left: 12px; white-space: nowrap; }
   .launcher .lr > .lsub { padding-right: 9px; font: inherit; letter-spacing: inherit; } /* its words end where Resume's do */
   .launcher .lresume { display: inline-flex; align-items: center; gap: 6px; flex: none; box-sizing: border-box; height: 24px; padding: 0 8px; cursor: pointer; font-weight: 600; white-space: nowrap;

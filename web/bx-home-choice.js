@@ -90,8 +90,8 @@ export class BxHomeChoice extends LitElement {
     :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px); }
     @media (max-width: 520px) {
       .box { top: auto; bottom: 0; left: 0; right: 0; transform: none; width: 100%; max-height: 92vh; border-left: 0; border-right: 0; border-bottom: 0; }
-      .facts { grid-template-columns: 1fr; gap: 2px; }
-      dd { margin-bottom: 6px; }
+      .facts:not(:has(dt.tile)) { grid-template-columns: 1fr; gap: 2px; }
+      .facts:not(:has(dt.tile)) dd { margin-bottom: 6px; }
       button.act { width: 100%; justify-content: center; }
     }
   `];

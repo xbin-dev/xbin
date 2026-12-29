@@ -141,6 +141,8 @@ async function screen(browser, check) {
     check(rows[0].t === 'One order number everywhere in the family of tiles that read it Claude Code 4 tiles working Open' && /bx-working agent/.test(rows[0].mark) && rows[1].t === 'shop and 1 more Codex 2 tiles needs you Open' && /bx-needs-you/.test(rows[1].mark) && rows[2].t === 'shop and 1 more Bash 2 tiles running Open',
       `Running: the other tiles' sessions that work here, each with what it is, its tiles and its state (${JSON.stringify(rows)})`);
     check((await text('.lrecent:not([data-guests]) .lrow')).replace(/\s+/g, ' ').startsWith('Rename the field 3 tiles'), 'a past session on several says how many');
+    const lines = await page.locator(`${FR} .lrecent:not([data-guests]) .lrow`).evaluateAll((l) => l.map((e) => { const top = (q) => { const r = document.createRange(), w = document.createTreeWalker(e.querySelector(q), NodeFilter.SHOW_TEXT); while (w.nextNode()) if (w.currentNode.data.trim()) { r.selectNodeContents(w.currentNode); return r.getBoundingClientRect().top; } return 0; }; return Math.round((top('.lname') - top('.lresume')) * 100) / 100; }));
+    check(new Set(lines).size === 1, `its title stands to Resume as every row's does (${lines})`);
     const items = await T('(t) => t.launcherItems()');
     check(items[0] === 'On 50 tiles' && items.includes('Several tiles…') && items.indexOf('Running') > 0 && items.filter((x) => x === 'shop and 1 more').length === 2, `the + menu: what it starts on, Several tiles, the running ones (${items})`);
 
@@ -290,6 +292,9 @@ async function small(browser, check) {
     if (Math.abs(r(conv).bottom - foot.top) > 0.5) bad.push('the foot is over the conversation');
     for (const [n, e] of [['the conversation', conv], ['the foot', $('.foot')], ['the pane', a]]) if (e.scrollWidth > e.clientWidth) bad.push(`${n} scrolls sideways`);
     for (const e of [$('.bxc-send'), $('.bxc-compose textarea'), $('.bxc-attach'), $('.bxc-stop'), ...R.querySelectorAll('.status button, .status select')]) if (e && r(e).width && !hit(e)) bad.push(`something is over ${e.className || e.localName}`);
+    const nm = R.querySelector('.status .who .lbl'), ends = [...A.querySelectorAll('.status .tail > *')].map(r).filter((b) => b.height).map((b) => Math.round((b.top + b.bottom) / 2));
+    if (nm.scrollWidth > nm.clientWidth) bad.push(`the session's name is cut on the bar: ${nm.textContent}`);
+    if (ends.length && Math.max(...ends) - Math.min(...ends) > 1) bad.push(`Sign-ins and Diagnose are on two lines (${ends})`);
     return { pop: `${pop.width}x${pop.height}`, conv: Math.round(conv.clientHeight), box: Math.round(r($('.bxc-compose textarea')).width), bad };
   }, TILE);
   // whether a part of the foot, or of the conversation, can be seen whole

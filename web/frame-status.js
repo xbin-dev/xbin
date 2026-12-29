@@ -30,7 +30,7 @@ import { homeChip } from '/vendor/frame-home.js';
 import { importChip, importHidesLive } from '/vendor/frame-import.js';
 import { holdChip } from '/vendor/frame-hold.js';
 import '/vendor/bx-session-tiles.js';
-import { isSeveral, setName } from '/vendor/several.js';
+import { isSeveral, setName, setShort } from '/vendor/several.js';
 import { tileWindow, restartShell, addTilesTo } from '/vendor/frame-several.js';
 
 const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)') : { matches: false };
@@ -77,10 +77,10 @@ export function fitStatus(f) {
 export function statusBar(f) {
   const cur = f._sessions[f._active];
   const live = cur && !cur.ended && !cur.history;
-  const name = !cur ? '' : labelOf(f, cur);
+  const whole = !cur ? '' : labelOf(f, cur), name = cur && !cur.name && isSeveral(cur) ? setShort(cur.tiles) : whole; // (its tab says it whole)
   const fold = folded(f);
   return html`<div class="status" role="toolbar" aria-label="session settings">
-    ${cur ? html`<span class=${`who${name.length > SHORT_NAME ? ' long' : ''}`} title=${`${name}: ${cur.ended ? 'this session has ended' : 'the session in view, these settings are its'}`}>
+    ${cur ? html`<span class=${`who${name.length > SHORT_NAME ? ' long' : ''}`} title=${`${whole}: ${cur.ended ? 'this session has ended' : 'the session in view, these settings are its'}`}>
         <bx-icon name=${cur.kind === 'agent' ? 'agent' : 'terminal'}></bx-icon><span class="lbl">${name}</span>${cur.ended ? html`<span class="ended">ended</span>` : nothing}</span>`
       : html`<span class="who none">no session</span>`}
     ${live && cur.kind !== 'agent' ? shellTiles(f, cur) : nothing}${live ? homeChip(f, cur) : nothing}${live ? encChip(f, cur) : nothing}
