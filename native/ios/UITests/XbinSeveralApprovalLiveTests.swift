@@ -179,7 +179,8 @@ extension E2EServer {
         let cards = try await wsCall("GET", "/ws/sessions/\(run)/cards")
         let brief = try XCTUnwrap((cards["briefs"] as? [[String: Any]] ?? []).compactMap { $0["id"] as? Int }.max(), "the brief's id")
         _ = try await wsCall("PUT", "/ws/sessions/\(run)/briefs/\(brief)", json: ["harness": "fake"])
-        _ = try await wsCall("POST", "/ws/sessions/\(run)/briefs/\(brief)/start", json: [:])
+        // (the agent's own start: it goes on in a session it has on fewer of them, where the brief's button starts anew)
+        try await wsSay(run, "Go.", script: "tile_agent_start {\"brief\": \(brief)}")
         for _ in 0..<60 {
             if let id = try await pending().subtracting(before).first { return id }
             try await Task.sleep(for: .milliseconds(500))
