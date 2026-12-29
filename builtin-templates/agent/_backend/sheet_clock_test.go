@@ -109,6 +109,15 @@ func TestSheetClockChains(t *testing.T) {
 	// a sum over such a sheet, whose last row has today's date
 	sum := bookOf(t, []string{`<sheetData><row r="1"><c r="A1"><f>SUM(Sheet2!A:A)</f><v>9</v></c><c r="B1"><f>SUM(C1:D1)</f><v>8</v></c></row></sheetData>`, strings.Replace(counted(60), "<v>60</v>", "<f>TODAY()</f><v>60</v>", 1)})
 	mustContain(t, "a sum", bookSaid(t, sum, "Sheet1", ""), "| 1 | 9 (old?) | 8 |\n")
+	// it is looked through once, however often its page is asked for
+	b, _, err := openWhole(context.Background(), sum)
+	if err != nil || !b.sheets[1].data.Cut {
+		t.Fatal(err)
+	}
+	was := b.sheets[1].clock
+	if b.findClock(context.Background(), sum, 1); b.sheets[1].clock != was || !was.all {
+		t.Error("a sheet that is known in part is looked through again")
+	}
 }
 
 // A formula that is copied down a column reads other cells in each row, and a
