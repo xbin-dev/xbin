@@ -342,16 +342,16 @@ part('a PDF\'s pages', async () => {
   ok('…one whose version is gone says so, with the way to the one there is', !(await page.$('#conv .pg[data-page="1"] img')) && (await page.textContent('#conv .pgsays button')) === 'Show the current one');
   await page.evaluate(() => { window.__fail = () => null; });
   // pages that went by before they were drawn
-  await page.evaluate(() => { window.__slow = (q) => (/^page /.test(q) ? 250 : 0); });
+  await page.evaluate(() => { window.__slow = (q) => (/^page (19|20|21) /.test(q) ? 60000 : 0); });
   const see = (n) => page.$eval(`#conv .pg[data-page="${n}"]`, (e) => { e.parentElement.scrollTop = e.offsetTop; });
   await left(page); await asked(page);
   await see(20); await page.waitForFunction(() => window.__asked.some((q) => q.startsWith('page 20 ')));
   await see(33); await page.waitForFunction(() => document.querySelector('#conv .pg[data-page="33"] img'));
   const went = await left(page);
   ok('a page that went by before it was drawn is given up, and those in sight come at once', went.includes('page 20 v3') && !went.some((q) => /page 3\d/.test(q)) && !(await page.$('#conv .pg:is([data-page="19"], [data-page="20"]) .pgw')), went.join());
+  await page.evaluate(() => { window.__slow = () => 0; });
   await see(20); await page.waitForFunction(() => document.querySelector('#conv .pg[data-page="20"] img'));
   ok('…it comes when one is back', true);
-  await page.evaluate(() => { window.__slow = () => 0; });
   // wide, low pages: several are whole in sight at the end
   await page.evaluate(() => { window.__wide = true; });
   await write(page, 'paper.pdf', 4);

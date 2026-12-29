@@ -28,7 +28,7 @@ import { fileTree, hasDirs, toggled } from './model/file-tree.js';
 import { loadImage } from './page-media.js';
 import { both, fileIcon, pause, said, scaled, viewOf } from './model/file-views.js';
 import { ground, makeView, style } from './file-view.js';
-import { ended, failure, keeping, saysTpl, staleWords } from './file-says.js';
+import { ended, failure, saysTpl, staleWords } from './file-says.js';
 import { WIDTHS, PREVIEW } from './model/shown.js';
 import { ctx as page } from './web-ext.js';
 
@@ -51,8 +51,8 @@ const isNew = (sel) => !!sel && sel.path == null;
  * it, with the view it has here (draft: of what is typed and not saved);
  * written(run, file) tells it that one was saved; changed() draws the panel again.
  * Answers {tpl(can), open(path | null, {text}), load(), reset(run), list} and,
- * for the panel around it, where its list is: scrolled(el), placed(el), and
- * rowTo(path), which has the keys.
+ * for the panel around it, where its list is, scrolled(el), placed(el), and who
+ * has the keys: rowTo(path), a file's row; keysOn(), whatever is there now.
  */
 export function makeFiles({ app, rawBlob, openPreview, openLarge, written, closePreview, preview, changed }) {
   let run = null;
@@ -91,7 +91,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
       const f = sel && !isNew(sel) && l.find((x) => x.path === sel.path);
       if (f && sel.file && f.version > sel.file.version && (!drafts.has(key(sel.path)) || (sel.view && !sel.text))) read(sel);
     }
-    drawn(l);
+    changed(l);
   }
 
   // The list's place: noted as it is scrolled, and it is there again when it is drawn after something else was
@@ -118,8 +118,11 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
   // on the page by now (someone is typing)
   const keysHere = () => { const a = document.activeElement; return !a || a === document.body || !!a.closest('#conv'); };
   const keysTo = (at) => { if (keysHere()) document.querySelector(`#conv ${at}`)?.focus({ preventScroll: true }); };
-  // drawn: the panel, after something came or didn't
-  const drawn = (l) => keeping(document.getElementById('conv'), () => changed(l), () => keysTo(sel ? '#fl-back' : '.fopen'));
+  // keysOn: what they were on is gone from the panel: on the way back, or in the list on the first row that is seen
+  function keysOn() {
+    const top = document.querySelector('#conv .cvbd')?.getBoundingClientRect().top || 0;
+    if (sel) keysTo('#fl-back'); else [...document.querySelectorAll('#conv .fopen')].find((e) => e.getBoundingClientRect().top >= top)?.focus({ preventScroll: true });
+  }
   // words: is it its text that is shown?
   const words = (s, f) => !both(f) || (s.text ?? (both(f) === 'text' || drafts.has(key(s.path))));
   async function read(s, n = 1) {
@@ -139,7 +142,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
       if (sel !== s || dropped(e)) return;
       s.late = failure(e, () => read(s, n + 1), n);
     }
-    drawn();
+    changed();
   }
   // now: the open file as it is now, where the version that was read isn't kept any more
   async function now(s) {
@@ -227,7 +230,8 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     if (!confirm(`Delete "${f.path}"?`)) return;
     try { await actions.deleteFile(run, f.path); } catch (e) { alert(said(e)); return; }
     gone([f.path]);
-    load();
+    await load();
+    if (!sel && document.activeElement === document.body) keysOn(); // (the menu it was chosen in is closed)
   }
   async function zip(paths) {
     const all = paths.length === list.length;
@@ -359,5 +363,5 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
         ${can && !bin && here ? html`<button class="btn btnsm" id="fl-save" ?disabled=${!dirty || s.busy} @click=${save}>${s.busy ? 'Saving…' : 'Save'}</button>` : nothing}</div>` : nothing}`;
   }
 
-  return { tpl: (can) => (sel ? fileTpl(can) : listTpl(can)), open, load, reset, scrolled, placed, rowTo, get list() { return list; } };
+  return { tpl: (can) => (sel ? fileTpl(can) : listTpl(can)), open, load, reset, scrolled, placed, rowTo, keysOn, get list() { return list; } };
 }

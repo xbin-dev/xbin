@@ -11,11 +11,11 @@ import { ok, open, row, files, go, bar, asked, left, write, again, part, run } f
 part('one after the other', async () => {
   const { ctx, page, errors } = await open();
   await files(page);
-  await page.evaluate(() => { window.__slow = () => 400; });
-  for (const p of ['book.xlsx', 'paper.pdf', 'letter.docx', 'scan.tif', 'mark.svg', 'ledger.xlsx', 'numbers.xlsx']) { await go(page, p); await page.waitForTimeout(40); }
+  await page.evaluate(() => { window.__slow = (q) => (/^numbers/.test(q) ? 0 : 60000); });
+  for (const p of ['book.xlsx', 'paper.pdf', 'letter.docx', 'scan.tif', 'mark.svg', 'notes.md', 'call.mp3', 'ledger.xlsx', 'numbers.xlsx']) { await go(page, p); await page.waitForTimeout(40); }
   await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="2"][data-c="1"]')?.textContent.trim() === '12.5');
   const of = await left(page);
-  ok('files that were clicked through are given up: the backend reads none of them for nobody', ['book.xlsx 0 1 v1', 'pages v1', 'drawn', 'ledger.xlsx 0 1 v1'].every((q) => of.includes(q)) && !of.some((q) => /^numbers/.test(q)), of.join('; '));
+  ok('files that were clicked through are given up: the backend reads none of them for nobody', of.join('; ') === 'book.xlsx 0 1 v1; pages v1; drawn; pages scan.tif v3; file mark.svg; file notes.md; raw call.mp3 v1; ledger.xlsx 0 1 v1', of.join('; '));
   ok('…and of that nothing is said: the last one is there', !(await page.$('#conv .shsay')) && (await page.textContent('#fl-name')).includes('numbers.xlsx'));
   // large, and closed while it loads
   await page.click(`#fl-back`);
@@ -45,6 +45,14 @@ part('back in the list', async () => {
   const other = await page.$eval('#conv .cvbd', (e) => e.scrollTop);
   await page.click('#conv-close'); await page.click('#top [data-key=files]');
   ok('…and after the other tab, and when the panel is opened again', other === 200 && (await page.$eval('#conv .cvbd', (e) => e.scrollTop)) === 200, String(other));
+  // one that is deleted, from its head and from its menu: the keys go on in the list, on what is seen of it
+  const on = () => page.evaluate(() => { const b = document.querySelector('#conv .cvbd').getBoundingClientRect(), r = document.activeElement.closest('.frow')?.getBoundingClientRect(); return !!r && r.top >= b.top - 1 && r.bottom <= b.bottom + 1; });
+  await page.evaluate(() => { window.__route('DELETE', /\/runs\/1\/file\?path=(.*)$/, (m) => { delete window.__files[decodeURIComponent(m[1])]; return window.__json({}); }); });
+  const [a, b] = await page.evaluate(() => { const v = document.querySelector('#conv .cvbd').getBoundingClientRect(); return [...document.querySelectorAll('#conv .frow')].filter((e) => { const r = e.getBoundingClientRect(); return r.top > v.top + 30 && r.bottom < v.bottom; }).slice(1, 3).map((e) => e.dataset.path); });
+  await page.focus(`${row(a)} [data-fe]`); await page.keyboard.press('Enter'); await page.waitForSelector('#fl-del'); await page.focus('#fl-del'); await page.keyboard.press('Enter'); await page.waitForFunction((p) => document.querySelector('#conv .frow') && !document.querySelector(`#conv .frow[data-path="${p}"]`), a);
+  const fromHead = await on();
+  await page.focus(`${row(b)} [data-fm]`); await page.keyboard.press('Enter'); await page.focus('.rowmenu [data-action=delete]'); await page.keyboard.press('Enter'); await page.waitForFunction((p) => !document.querySelector(`#conv .frow[data-path="${p}"]`), b);
+  ok('…and when one is deleted they go on in the list, on a row that is seen', fromHead && await page.waitForFunction(() => document.activeElement.closest('.frow'), null, { timeout: 1000 }).then(on, () => false), `${a}: ${fromHead}; ${b}`);
   // over the chat, where the panel goes when a file is shown large
   await page.setViewportSize({ width: 860, height: 420 });
   await page.click(`${row(p)} [data-fe]`); await page.waitForSelector('#conv .shgrid:not(.shghost)'); await page.click('#fl-large'); await page.waitForSelector('#preview .shc'); await page.focus('#preview .shgrid'); await page.keyboard.press('Escape');

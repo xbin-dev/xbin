@@ -23,6 +23,7 @@ import { access, topBar } from './model/rules.js';
 import { busy } from './model/fold.js';
 import { runApi } from './model/home-api.js';
 import { makeFiles } from './conv-files.js';
+import { keeping } from './file-says.js';
 import { closeDock, dockTab } from './harness-board.js';
 
 const narrow = globalThis.matchMedia ? matchMedia('(max-width: 919px)') : { matches: false };
@@ -140,8 +141,8 @@ export function makePanel({ app, session, rawBlob, openPreview, openLarge, writt
       seen = at;
     }
     el.hidden = !shown;
-    render(shown ? tpl(v) : nothing, el);
-    files.placed(shown && tab === 'files' ? el.querySelector('.cvbd') : null);
+    // (what the keys were on may go with what is drawn now: a file's row, the button that was pressed)
+    keeping(el, () => { render(shown ? tpl(v) : nothing, el); files.placed(shown && tab === 'files' ? el.querySelector('.cvbd') : null); }, () => { if (shown && tab === 'files') files.keysOn(); });
   }
 
   // Escape in the panel is the panel's; elsewhere the page asks (agent.js: closed first where it lies over the chat)
