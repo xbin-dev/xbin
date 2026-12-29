@@ -52,10 +52,11 @@ final class XbinSeveralTilesStatesTests: XCTestCase {
     """
     static func b64(_ s: String) -> String { Data(s.utf8).base64EncodedString() }
 
-    /// Five tiles with backends, one state each, before the app is there: it
-    /// hears no build and has to be told — one that doesn't start though its
-    /// version from before serves, one that is starting, one with changes
-    /// that wait for the turn, one another agent works on, one that is live.
+    /// Five tiles with backends, before the app is there: it hears no build
+    /// and has to be told — one that doesn't start though its version from
+    /// before serves, one with changes that wait for the turn, one another
+    /// agent works on, two that are live. Then one of those is built, for the
+    /// four seconds its start takes, while the list is open.
     @MainActor
     func test01EveryStateReadNotHeard() async throws {
         let s = try XCTUnwrap(E2EServer.fromEnvironment())
@@ -74,9 +75,8 @@ final class XbinSeveralTilesStatesTests: XCTestCase {
         // a turn that breaks one: xbind tells the agent, which answers that
         try await s.prompt(id, "run: " + file(broken, "raise SystemExit('no table orders_v2')"))
         _ = try await s.waitForTurn(id, 2, timeout: 60)
-        // one whose new version waits: for a file nobody writes until the end
-        let gate = "../../\(slow)/go"
-        try await s.prompt(id, "run: " + file(slow, "import os, time\nwhile not os.path.exists('go'): time.sleep(0.2)\n" + Self.server))
+        // one that takes its time to start (xbind waits five seconds for a backend)
+        try await s.prompt(id, "run: " + file(slow, "import time\ntime.sleep(4)\n" + Self.server))
         _ = try await s.waitForTurn(id, 3, timeout: 60)
         // another agent on one of them, at work
         let other = try await s.startAgent(cwd: shared)
@@ -98,16 +98,22 @@ final class XbinSeveralTilesStatesTests: XCTestCase {
             XCTAssertTrue(e.hittableInWindow(from), "it says who sent it")
             e.shot("severalstates-01b-from-xbin-\(mode)")
             head.tap()
-            for (t, word) in [(first, "not live yet"), (broken, "failed"), (slow, "building"), (shared, "another agent works on it"), (live, "live")] {
+            for (t, word) in [(first, "not live yet"), (broken, "failed"), (slow, "live"), (shared, "another agent works on it"), (live, "live")] {
                 let row = button(e, "session-tile:\(t)")
                 e.expect(row, 15, "\(t) in the list")
                 XCTAssertTrue(e.until(15) { row.label.contains(", \(word)") }, "\(t) is \(word): \(row.label)")
             }
             XCTAssertTrue(e.containing("no table orders_v2").exists || e.containing("exited").exists, "and why it failed")
             e.shot("severalstates-02-list-\(mode)")
+            let row = button(e, "session-tile:\(slow)")
+            async let built = s.send("POST", "/api/xbin/tile-build?tile=\(slow)")
+            XCTAssertTrue(e.until(4) { row.label.contains(", building") }, "built while the list is open: \(row.label)")
+            e.shot("severalstates-02b-building-\(mode)")
+            _ = try await built
+            XCTAssertTrue(e.until(10) { row.label.contains(", live") }, "and live again: \(row.label)")
             e.app.terminate()
         }
-        _ = try await s.shell(first, "touch \(gate) done")
+        _ = try await s.shell(first, "touch done")
         await s.end(other)
         await s.end(id)
     }

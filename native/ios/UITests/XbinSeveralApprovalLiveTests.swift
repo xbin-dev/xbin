@@ -54,7 +54,7 @@ final class XbinSeveralApprovalLiveTests: XCTestCase {
         let other = try await s.startAgent(cwd: Self.things)
         try await s.prompt(other, "stall here")
 
-        let ref = try await s.wsFileSeveral(run, goal: "Add a line to each note", tiles: [
+        let ref = try await s.wsFileSeveral(run, goal: "A line in each: fakeacp-steps: \(XbinSeveralTilesTests.work([Self.first, Self.phone, Self.welcome]))", tiles: [
             (Self.first, "it starts the family"), (Self.phone, "it reads the notes"), (Self.welcome, "it links to them"), (Self.things, "it lists them")])
         e.app.launchArguments += ["-XbinAppearance", mode]
         e.launch()
@@ -92,7 +92,8 @@ final class XbinSeveralApprovalLiveTests: XCTestCase {
         let id = try XCTUnwrap(started)
         let homes = try await s.homes(on: Self.first)
         XCTAssertEqual(homes, ["own"], "trusted: the person's own home")
-        _ = try await s.waitForTurnEnd(id, timeout: 60)
+        let ended = try await s.waitForTurnEnd(id, timeout: 60)
+        XCTAssertTrue(ended, "it did its work, asking nobody")
 
         // the conversation's card opens it; it is a session as any
         e.goHome()
@@ -107,7 +108,7 @@ final class XbinSeveralApprovalLiveTests: XCTestCase {
         e.shot("severallive-06-session-\(mode)")
 
         // "also the report": one more tile for the session it has
-        let more = try await s.wsFileSeveral(run, goal: "The report reads the notes too", tiles: [
+        let more = try await s.wsFileSeveral(run, goal: "The report too: fakeacp-steps: \(XbinSeveralTilesTests.work([Self.report]))", tiles: [
             (Self.first, "it starts the family"), (Self.phone, "it reads the notes"), (Self.welcome, "it links to them"), (Self.report, "it counts them")])
         review(e, more)
         button(e, "inbox-request:\(more)").tap()
@@ -127,7 +128,8 @@ final class XbinSeveralApprovalLiveTests: XCTestCase {
 
         let now = try await s.several(on: Self.first).first?.id
         let last = try XCTUnwrap(now)
-        _ = try await s.waitForTurnEnd(last, timeout: 60)
+        let done = try await s.waitForTurnEnd(last, timeout: 60)
+        XCTAssertTrue(done, "the brief went to it")
         await s.end(last)
         await s.end(other)
     }

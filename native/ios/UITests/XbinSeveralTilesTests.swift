@@ -16,7 +16,10 @@ final class XbinSeveralTilesTests: XCTestCase {
 
     /// `line` for the scripted agent: a line more in a file of each of `tiles`.
     static func writes(_ tiles: [String], _ file: String = "note.txt") -> String {
-        "run: " + tiles.map { "echo $RANDOM >> ../../\($0)/\(file)" }.joined(separator: "; ")
+        "run: " + work(tiles, file)
+    }
+    static func work(_ tiles: [String], _ file: String = "note.txt") -> String {
+        tiles.map { "echo $RANDOM >> ../../\($0)/\(file)" }.joined(separator: "; ")
     }
 
     @MainActor
