@@ -89,7 +89,7 @@ As with one tile: when the agent's turn ends, by itself.
   build takes. The pages reload after that.
 - Pages that are open don't change before that. Somebody who opens or reloads one
   while the agent works gets its files as they are saved then, with the backends
-  from before: the agent is told to write the pages last, right before it builds.
+  from before.
 - A tile that doesn't build or start keeps the version it had, and the others go
   live. xbin tells the agent what the compiler said, and it goes on by itself, twice
   in a row at most.
@@ -110,9 +110,8 @@ or changes a file there where it wouldn't in the first one.
 
 - Name files by their whole path.
 - Read a tile's own `AGENTS.md` before you change that tile.
-- Write the change in every tile first, then call `tile_build`: what it builds is live
-  for everybody, as at the end of the turn. A page is served as it is saved, so write
-  the pages last, right before that.
+- Write the whole change first, in every tile and its pages, then call `tile_build`:
+  what it builds is live for everybody, as at the end of the turn.
 - `bx preview apps/shop --text --out /tmp/page.png` says what a tile's page shows, and
   saves a picture of it ([bx.md](/docs/bx.md)). It opens the page without a `?query`
   and presses nothing. Without `--out` the picture lies in the directory you stand in.

@@ -40,10 +40,8 @@ func (st *State) severalNote(s agenttools.Session) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "You work on %d tiles at once in this session and can change all of them; they are listed below. ", len(s.Tiles))
 	b.WriteString("When your turn ends, every tile you changed is built and they go live together, by themselves. ")
-	// what a build in between does to the people who use the tiles, and that a
-	// page's files are served as they lie there, held or not
-	b.WriteString("tile_build does the same at once: write the change in all of them first, then call it. ")
-	b.WriteString("Only pages don't wait: whoever opens one gets it as it is saved, so write them last, right before that. ")
+	// (a build in between is live for the people who use the tiles)
+	b.WriteString("tile_build does the same at once: write the whole change first, in every tile and its pages, then call it. ")
 	fmt.Fprintf(&b, "Each is a git repository of its own. Name files by their whole path (%s/…), never relative to a directory. ", at)
 	b.WriteString("What a tile's own AGENTS.md says holds in that tile: read it before you change that tile. ")
 	b.WriteString("Before your turn ends, call tile_build without a tile: it builds all you changed and says what doesn't compile.")

@@ -107,8 +107,8 @@ by their whole path. Read a tile's own `AGENTS.md` before you change that tile.
 the first (`$XBIN_COMPONENT`); `bx -t <tile> …` where a command has no place for
 one, `bx token <tile>` for `curl`. Commit in each tile you changed. `tile_build`
 without a tile builds all you changed and puts it live together, as the end of
-your turn does: write every tile's part first, the pages last (whoever opens one
-gets it as it is saved), then build. Never print `$XBIN_TILES`: it holds the tokens.
+your turn does: write the whole change first, in every tile and its pages. Never
+print `$XBIN_TILES`: it holds the tokens.
 
 **Editing in the tile window:** a person with terminal level on a tile can
 also edit its files in the tile window's editor, and its Assistant proposes
