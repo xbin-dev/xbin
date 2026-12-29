@@ -140,6 +140,10 @@ func handleThumb(w http.ResponseWriter, r *http.Request) {
 		xbin.WriteError(w, http.StatusUnsupportedMediaType, errThumbFormat.Error())
 		return
 	}
+	if f.Bytes == 0 {
+		docRefuse(w, errDocEmpty)
+		return
+	}
 	key := fmt.Sprintf("%s|%d|%d|%s", f.Blob, tr.w, tr.h, tr.fmt)
 	sum := sha256.Sum256([]byte(key))
 	etag := `"th-` + hex.EncodeToString(sum[:12]) + `"`

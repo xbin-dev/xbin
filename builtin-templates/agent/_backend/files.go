@@ -150,7 +150,7 @@ func (ag *Agent) runFileTool(ctx context.Context, run *Run, cfg Config, name str
 		path := f.Path
 		content := f.Content
 		docErr := ""
-		if f.Binary && isDocFile(f) && cfg.feature("docs") {
+		if f.Binary && docKind(f.Path, f.Mime, nil) != "" && cfg.feature("docs") {
 			// a document reads as its Markdown, as doc_read gives it
 			out, err := readDocument(ctx, ag.asDoc(f), map[string]any{})
 			if err == nil {

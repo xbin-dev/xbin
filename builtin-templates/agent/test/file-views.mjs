@@ -15,7 +15,7 @@ part('panel', async () => { // --- a workbook in the panel
   const { ctx, page, errors } = await open();
   await files(page);
   const icon = (p) => page.$eval(`${row(p)} .fopen bx-icon`, (e) => e.getAttribute('name'));
-  ok('its icon says what a file is', (await Promise.all(['book.xlsx', 'table.csv', 'paper.pdf', 'mark.svg', 'old.doc'].map(icon))).join() === 'grid,grid,doc,photo,file', await icon('book.xlsx'));
+  ok('its icon says what a file is', (await Promise.all(['book.xlsx', 'table.csv', 'paper.pdf', 'mark.svg', 'old.doc', 'pack.zip'].map(icon))).join() === 'grid,grid,doc,photo,doc,file', await icon('book.xlsx'));
   await go(page, 'book.xlsx');
   await page.waitForSelector('#conv .shc[data-r="5"]');
   ok('a workbook opens as its first sheet: letters, numbers, cells', (await cell(page, 5, 1)) === '5' && (await cell(page, 2, 4)) === 'text' && (await page.$$eval('#conv .shl', (e) => e.map((x) => x.textContent).join(''))) === 'ABCD');
@@ -189,7 +189,10 @@ part('documents', async () => { // --- a PDF, a Word document, what has no view
   ok('a PDF shown large before it was scrolled is at its very beginning', (await page.$eval('#preview .pgs', (e) => e.scrollTop)) === 0, String(await page.$eval('#preview .pgs', (e) => e.scrollTop)));
   await page.click('#prev-close');
   await go(page, 'old.doc');
-  await page.waitForFunction(() => /application\/msword/.test(document.querySelector('#conv .cvpad')?.textContent || ''));
+  await page.waitForSelector('#conv .shsay');
+  ok('a document of before 2007 says so, in place of its type', (await page.textContent('#conv .shsay')).trim() === 'An older .doc document: save it as .docx to see it here' && !(await page.$('#conv .cvpad')), await page.textContent('#conv .shsay'));
+  await go(page, 'pack.zip');
+  await page.waitForFunction(() => /application\/zip/.test(document.querySelector('#conv .cvpad')?.textContent || ''));
   ok('a file nothing shows says its type and size', !(await page.$('#fl-large')));
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
@@ -287,7 +290,7 @@ part('the keyboard', async () => {
   await page.waitForFunction(() => document.activeElement.matches('.shgrid'));
   await page.focus('#fl-back'); await page.keyboard.press('Enter');
   ok('back in the list they are on the file one comes from', (await on()) === 'table.csv', await on());
-  await page.focus(`${row('old.doc')} [data-fe]`); await page.keyboard.press('Enter');
+  await page.focus(`${row('pack.zip')} [data-fe]`); await page.keyboard.press('Enter');
   ok('a file without a view: on the way back', (await on()) === 'fl-back', await on());
   // someone who types meanwhile keeps the keys
   await files(page);

@@ -20,7 +20,10 @@ test('every kind has its view, by its type and else its name', () => {
     [bin('a.png', 'image/png'), 'picture'], [bin('a.heic', 'image/heic'), 'picture'], [bin('a.tif', 'application/octet-stream'), 'picture'], [bin('a.bmp'), 'picture'], [txt('a.svg', 'image/svg+xml'), 'picture'],
     [bin('a.mp3', 'audio/mpeg'), 'sound'], [bin('a.mp4', 'video/mp4'), 'film'],
     [txt('a.md', 'text/markdown'), 'prose'], [bin('long.md', 'text/markdown'), 'words'], [bin('a.log', 'text/plain', 1 << 20), 'words'], [bin('a.log', 'text/plain', 3 << 20), ''],
-    [txt('a.js', 'text/javascript'), ''], [txt('a.txt'), ''], [bin('a.xls', 'application/vnd.ms-excel'), ''], [bin('a.zip', 'application/zip'), ''], [bin('x'), ''], [null, ''],
+    [txt('a.js', 'text/javascript'), ''], [txt('a.txt'), ''], [bin('a.zip', 'application/zip'), ''], [bin('x'), ''], [null, ''],
+    // the formats before 2007: the backend says what they are; a table that Windows sends as one is a table
+    [bin('a.xls', 'application/vnd.ms-excel'), 'sheet'], [bin('a.XLS', 'application/octet-stream'), 'sheet'], [bin('a', 'application/msword'), 'drawn'], [bin('a.doc'), 'drawn'], [bin('a.pps'), 'drawn'], [bin('a.csv', 'application/vnd.ms-excel'), 'sheet'],
+    [bin('a.xlsb', 'application/vnd.ms-excel.sheet.binary.macroenabled.12'), ''], [txt('a.doc'), ''], [txt('dot'), ''],
     // a text by that name is no workbook, and no picture
     [txt('a.xlsx'), ''], [txt('a.png'), ''],
   ]) assert.equal(viewOf(f), want, JSON.stringify(f));

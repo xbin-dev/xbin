@@ -256,6 +256,13 @@ func TestDrawnRoute(t *testing.T) {
 	put("sheet.docx", mimeDocx, zipOf(t, [2]string{"_rels/.rels", `<Relationships><Relationship Id="a" Type="x/officeDocument" Target="xl/workbook.xml"/></Relationships>`}, [2]string{"xl/workbook.xml", "<workbook/>"}))
 	put("locked.docx", mimeDocx, older("EncryptedPackage"))
 	put("old.docx", mimeDocx, older("WordDocument"))
+	put("minutes.doc", "application/octet-stream", older("WordDocument"))
+	put("minutes", "application/msword", older("WordDocument"))
+	put("show.pps", "application/vnd.ms-powerpoint", older("PowerPoint Document"))
+	put("letter.doc", "application/msword", []byte("{\\rtf1 a letter}")) // (as many programs name what isn't one)
+	whole := docxOf("<w:p><w:r><w:t>a letter that comes in part</w:t></w:r></w:p>")
+	put("cut.docx", mimeDocx, whole[:len(whole)*2/3])
+	put("none.docx", mimeDocx, nil)
 	if _, err := ag.db.replPutFile(id, "text.docx", "written as text", 0); err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +322,13 @@ func TestDrawnRoute(t *testing.T) {
 		"zip.docx":         {422, "not a Word document"},
 		"sheet.docx":       {422, "not a Word document"},
 		"locked.docx":      {422, "protected by a password"},
-		"junk.pptx":        {422, "not a PowerPoint deck"},
+		"junk.pptx":        {422, "damaged: it can't be read"},
+		"cut.docx":         {422, "damaged: it can't be read"},
+		"none.docx":        {422, "empty"},
+		"minutes.doc":      {422, "an older .doc document: save it as .docx to see it here"},
+		"minutes":          {422, "an older .doc document: save it as .docx to see it here"},
+		"show.pps":         {422, "an older .ppt deck: save it as .pptx to see it here"},
+		"letter.doc":       {422, "not a Word document"},
 		"none.pptx":        {422, "it has no slides"},
 		"old.docx":         {422, "an older .doc document: save it as .docx to see it here"},
 		"out/r.docx&sha=0": {200, ""}, // (a sum is asked about with a version)

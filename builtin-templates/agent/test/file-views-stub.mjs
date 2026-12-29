@@ -30,7 +30,7 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
       'table.csv': { bytes: 8, version: 1, mime: 'text/csv', content: 'a,b\n1,2\n' }, 'paper.pdf': { bytes: 900, version: 1, mime: 'application/pdf', binary: true },
       'letter.docx': { bytes: 900, version: 1, mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', binary: true },
       'mark.svg': { bytes: 90, version: 1, mime: 'image/svg+xml', content: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><script>window.top.__ran = 1</script><rect width="40" height="20" fill="red"/></svg>' },
-      'notes.md': { bytes: 9, version: 1, mime: 'text/markdown', content: '# Title' }, 'old.doc': { bytes: 5, version: 1, mime: 'application/msword', binary: true },
+      'notes.md': { bytes: 9, version: 1, mime: 'text/markdown', content: '# Title' }, 'old.doc': { bytes: 5, version: 1, mime: 'application/msword', binary: true }, 'pack.zip': { bytes: 5, version: 1, mime: 'application/zip', binary: true },
       'scan.tif': { bytes: 9e6, version: 3, mime: 'image/tiff', binary: true }, 'odd.tif': { bytes: 9e6, version: 3, mime: 'image/tiff', binary: true },
     };
     const j = window.__json, ask = window.__asked = [];
@@ -103,7 +103,7 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
     });
     window.__route('GET', /\/runs\/1\/pages\?(.*)$/, async (m) => { const v = F['paper.pdf'].version; return await wait(`pages v${v}`) || j({ version: v, pages: 40, sizes: many(40, (k) => (k === 2 ? [792, 612] : window.__wide ? [792, 300] : [612, 792])) }); });
     window.__route('GET', /\/runs\/1\/page\?(.*)$/, async (m) => { const q = new URLSearchParams(m[1]); ask.push(`page ${q.get('n')} ${q.get('w')}`); return await wait(`page ${q.get('n')} v${q.get('v')}`) || (+q.get('n') === 3 ? j({ error: 'this page can’t be drawn' }, 422) : new Response(png, { headers: { 'Content-Type': 'image/png' } })); });
-    window.__route('GET', /\/runs\/1\/drawn\?(.*)$/, () => j({ version: 1, kind: 'docx', html: '<!doctype html><html><body><p id="p">Dear Ada</p><script>window.top.__ran = 1</script><img src="https://x.test/beacon"></body></html>' }));
+    window.__route('GET', /\/runs\/1\/drawn\?(.*)$/, (m) => /old\.doc/.test(m[1]) ? j({ error: 'an older .doc document: save it as .docx to see it here' }, 422) : j({ version: 1, kind: 'docx', html: '<!doctype html><html><body><p id="p">Dear Ada</p><script>window.top.__ran = 1</script><img src="https://x.test/beacon"></body></html>' }));
     window.__downloads = [];
     window.xbin.download = (name) => { window.__downloads.push(name); };
     window.confirm = () => true;

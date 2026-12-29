@@ -105,7 +105,8 @@ var (
 	errDocSlow   = &docError{"it takes too long to read", http.StatusUnprocessableEntity}
 	errDocFailed = &docError{"it can't be read: its reader failed", http.StatusUnprocessableEntity}
 
-	errDocBroken = &docError{"damaged: it can't be read", http.StatusUnprocessableEntity} // (its reader panicked over it)
+	errDocBroken = &docError{"damaged: it can't be read", http.StatusUnprocessableEntity} // (or its reader panicked over it)
+	errDocEmpty  = &docError{"empty", http.StatusUnprocessableEntity}
 
 	// What isn't the document's fault, and passes.
 	errDocBusy  = &docError{"other documents are being read: try again", http.StatusServiceUnavailable}

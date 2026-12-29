@@ -114,3 +114,46 @@ func TestStoreIsLost(t *testing.T) {
 		t.Errorf("%d bytes are taken", docRoom.taken)
 	}
 }
+
+// A workbook that isn't one: why.
+func TestSheetRefusesInWords(t *testing.T) {
+	ag, mux := accessFixture(t)
+	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
+	run, err := ag.db.getRun(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	older := append(append([]byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}, make([]byte, 600)...), utf16le("Workbook")...)
+	whole := bookOf(t, []string{`<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>`})
+	const old = "an older .xls workbook: save it as .xlsx to see it here"
+	for _, c := range []struct {
+		name, mime string
+		data       []byte
+		want, tool string
+	}{
+		{"plan.xls", "application/octet-stream", older, old, old},
+		{"plan", "application/vnd.ms-excel", older, old, old},
+		{"plan.xlt", "application/vnd.ms-excel", older, old, old},
+		{"older.xlsx", mimeXlsx, older, old, old},
+		{"table.xls", "application/vnd.ms-excel", []byte("<html><table><tr><td>1</td></tr></table>"), "not an Excel workbook", "not an Excel workbook"},
+		{"cut.xlsx", mimeXlsx, whole[:len(whole)*3/4], "damaged: it can't be read", "damaged: it can't be read"},
+		{"spoilt.xlsx", mimeXlsx, zipOf(t, [2]string{"xl/workbook.xml", "<workbook"}), "damaged: it can't be read", "damaged: it can't be read"},
+		{"photos.xlsx", mimeXlsx, zipOf(t, [2]string{"a.jpg", "x"}), "not an Excel workbook", "not an Excel workbook"},
+		{"none.xlsx", mimeXlsx, nil, "empty", "empty"},
+		{"none.csv", "text/csv", nil, "empty", ""},                             // (to the agent it is a table without a row)
+		{"sent.csv", "application/vnd.ms-excel", []byte("a,b\n1,2\n"), "", ""}, // (as Windows sends one)
+	} {
+		f := upload(t, ag, id, c.name, c.mime, c.data)
+		w := callAs(t, mux, asAlice, "GET", fmt.Sprintf("/runs/%d/sheet?path=%s", id, c.name), nil)
+		if code := map[bool]int{true: 200, false: 422}[c.want == ""]; w.Code != code || whyRefused(w) != c.want {
+			t.Errorf("%s: %d %s, want %q", c.name, w.Code, w.Body.String(), c.want)
+		}
+		_, err := ag.runTool(context.Background(), run, Config{}, "doc_read", map[string]any{"path": c.name})
+		if c.tool == "" && f.Binary && err != nil || c.tool != "" && (err == nil || err.Error() != c.name+": "+c.tool) {
+			t.Errorf("doc_read %s: %v, want %q", c.name, err, c.tool)
+		}
+		if note := attachmentNote([]*ReplFile{f}); strings.Contains(note, "doc_read reads it") != (c.name != "plan.xls" && c.name != "plan" && c.name != "plan.xlt" && c.name != "table.xls") {
+			t.Errorf("the note: %s", note)
+		}
+	}
+}
