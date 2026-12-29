@@ -20,7 +20,8 @@
 // was withheld; BuildFirst is the same for a holding session's own request
 // to its tile, when saves wait. Concurrent callers share one build. The
 // workspace setting agentTurnHold (Enabled) turns the whole behaviour off:
-// a save then drives what it drives today.
+// a save then drives what it drives today. A session that has several tiles
+// holds and lets go of all of them in one step (several.go).
 package turnhold
 
 import (
@@ -58,6 +59,15 @@ type Tracker struct {
 	// means nothing was built (the tile is gone, its live reload is
 	// paused…): those saves still wait.
 	Build func(ctx context.Context, tile string, w Withheld) (runner.BuildResult, error)
+	// ReleaseAll is Release for a session that had several tiles: what each
+	// of those it let go of withheld, driven as one change; empty when it
+	// saved nothing since. tiles is all the session's (several.go).
+	ReleaseAll func(id string, tiles []string, changed []Changed)
+	// BuildEach is Build for several tiles as one build, answered for each.
+	BuildEach func(ctx context.Context, changed []Changed) map[string]Built
+	// Settle returns once every save made before it has reached Withhold;
+	// nil: at once (several.go).
+	Settle func()
 	// Publish sends a hold event; nil = none.
 	Publish func(events.Event)
 	// Delay coalesces a tile's changes into one event; 0 = 200 ms.
@@ -67,6 +77,8 @@ type Tracker struct {
 	tiles  map[string]*tileHold
 	drove  map[string]drive // a tile's last drive by the tracker itself (covered)
 	closed chan struct{}    // Follow's end (Close)
+
+	sessions map[string]*session // the sessions that hold several tiles, by id (several.go)
 
 	// what Activity reads: releases and events decided under the lock and
 	// not yet driven, and a count of every change of a hold, event and
@@ -116,9 +128,8 @@ type Withheld struct {
 // flight is one build now, shared by every caller that joins it.
 type flight struct {
 	done  chan struct{}
-	began time.Time // before the build read anything (covered)
-	res   runner.BuildResult
-	err   error
+	began time.Time        // before the build read anything (covered)
+	res   map[string]Built // each of its tiles', once done closed
 }
 
 // shown is a tile's hold as its event says it.
@@ -127,16 +138,20 @@ type shown struct {
 	changed  int
 	sessions int
 	building bool
+	tiles    int
 }
 
 // Event is the data of a hold event, {"type":"hold","component":<tile>,
-// "data":{held, changed, sessions, building?}}: to the tile's readers.
+// "data":{held, changed, sessions, building?, tiles?}}: to the tile's readers.
 type Event struct {
 	Held     bool `json:"held"`
 	Changed  int  `json:"changed"`
 	Sessions int  `json:"sessions"`
 	Building bool `json:"building,omitempty"`
-	tile     string
+	// Tiles is how many tiles the session has that holds this one, when it
+	// has several (the most, with several such sessions).
+	Tiles int `json:"tiles,omitempty"`
+	tile  string
 }
 
 // VisibleTo: the tile's readers (its own credentials, people who can read
@@ -152,6 +167,7 @@ type Status struct {
 	Sessions int      `json:"sessions"`           // agent sessions working on it
 	Since    string   `json:"since,omitempty"`    // when it became held, RFC 3339
 	Building bool     `json:"building,omitempty"` // a build now runs
+	Tiles    int      `json:"tiles,omitempty"`    // the tiles of the session that holds it, when it has several
 }
 
 func (t *Tracker) enabled() bool { return t.Enabled == nil || t.Enabled() }
@@ -288,6 +304,9 @@ func (t *Tracker) droveLocked(tile string, at time.Time, restart bool) {
 	if t.drove == nil {
 		t.drove = map[string]drive{}
 	}
+	if d, ok := t.drove[tile]; ok && d.at.After(at) && (d.restart || !restart) {
+		return // a later drive took in more
+	}
 	t.drove[tile] = drive{at: at, restart: restart}
 }
 
@@ -397,6 +416,7 @@ func (t *Tracker) StatusOf(tile string) Status {
 	st.Changed = th.w.count()
 	st.Paths = th.w.sorted()
 	st.Building = th.flight != nil
+	st.Tiles = t.sessionTilesLocked(th)
 	if !th.since.IsZero() && st.Held {
 		st.Since = th.since.UTC().Format(time.RFC3339)
 	}
@@ -458,8 +478,8 @@ func (t *Tracker) build(ctx context.Context, tile, ref string) (runner.BuildResu
 			case <-ctx.Done():
 				return runner.BuildResult{}, true, ctx.Err()
 			}
-			if fresh {
-				return f.res, true, f.err
+			if b, ok := f.res[tile]; fresh && ok {
+				return b.BuildResult, true, b.Err
 			}
 			continue
 		}
@@ -475,7 +495,8 @@ func (t *Tracker) build(ctx context.Context, tile, ref string) (runner.BuildResu
 		go t.fly(tile, th, f, w)
 		select {
 		case <-f.done:
-			return f.res, true, f.err
+			b := f.res[tile]
+			return b.BuildResult, true, b.Err
 		case <-ctx.Done():
 			return runner.BuildResult{}, true, ctx.Err()
 		}
@@ -487,14 +508,14 @@ func (t *Tracker) build(ctx context.Context, tile, ref string) (runner.BuildResu
 func (t *Tracker) fly(tile string, th *tileHold, f *flight, w withheld) {
 	ctx, cancel := context.WithTimeout(context.Background(), buildTimeout)
 	defer cancel()
-	if t.Build == nil {
-		f.err = errNoBuild
-	} else {
-		f.res, f.err = t.Build(ctx, tile, w.export())
+	b := Built{Err: errNoBuild}
+	if t.Build != nil {
+		b.BuildResult, b.Err = t.Build(ctx, tile, w.export())
 	}
+	f.res = map[string]Built{tile: b}
 	t.mu.Lock()
 	th.flight = nil
-	if f.err != nil {
+	if b.Err != nil {
 		th.w.merge(w)
 	} else {
 		t.droveLocked(tile, f.began, true) // it built and reloaded what was saved before it began
@@ -604,7 +625,7 @@ func (t *Tracker) flush(tile string) {
 		return
 	}
 	th.timer = nil
-	now := shown{held: on && len(th.holders) > 0, changed: th.w.count(), sessions: len(th.holders), building: th.flight != nil}
+	now := shown{held: on && len(th.holders) > 0, changed: th.w.count(), sessions: len(th.holders), building: th.flight != nil, tiles: t.sessionTilesLocked(th)}
 	changed := now != th.pub
 	th.pub = now
 	t.gcLocked(tile, th)
@@ -615,7 +636,7 @@ func (t *Tracker) flush(tile string) {
 	t.mu.Unlock()
 	if changed {
 		t.Publish(events.Event{Type: EventType, Component: tile,
-			Data: Event{Held: now.held, Changed: now.changed, Sessions: now.sessions, Building: now.building, tile: tile}})
+			Data: Event{Held: now.held, Changed: now.changed, Sessions: now.sessions, Building: now.building, Tiles: now.tiles, tile: tile}})
 		t.done()
 	}
 }

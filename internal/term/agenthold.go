@@ -42,6 +42,7 @@ type turnHold struct {
 	pending int        // prompts being handed to the agent whose turn's first status isn't logged yet (under the agentState's mu)
 	holding bool       // what TurnHold was last told
 	ended   bool       // the session ended: it never holds again
+	tell    tellState  // what xbind tells the agent by itself after a turn (agenttell.go; under the agentState's mu)
 }
 
 // worksLocked reports whether the session works on its tile (st.mu held):

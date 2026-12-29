@@ -56,6 +56,9 @@ type BuildResult struct {
 	// the failed generation's), at most 30 lines and 8 KiB.
 	Log        []string `json:"log,omitempty"`
 	DurationMs int64    `json:"durationMs"`
+	// Stopped: it isn't OK because the backend was stopped or may not run
+	// now (its tile was disabled or deleted), whatever its code is like.
+	Stopped bool `json:"-"`
 }
 
 // BuildNow builds and starts deployment dep of c now, whether or not a
@@ -63,16 +66,10 @@ type BuildResult struct {
 // build another caller waits on too goes on). A build already under way is
 // followed by another, which reads every save made before this call. A tile
 // without a backend has nothing to build: OK at once.
-func (r *Runner) BuildNow(ctx context.Context, c *registry.Component, dep string) (res BuildResult) {
+func (r *Runner) BuildNow(ctx context.Context, c *registry.Component, dep string) BuildResult {
 	began := time.Now()
-	res = BuildResult{Tile: c.Path, Backend: c.HasBackend()}
-	if dep != util.MainDeployment {
-		res.Deployment = dep
-	}
-	defer func() { res.DurationMs = time.Since(began).Milliseconds() }()
-	if !res.Backend {
-		res.OK = true
-		return res
+	if !c.HasBackend() {
+		return r.buildAnswer(ctx, c, dep, nil, func() {}, began)
 	}
 	// what a save does to the state (changedAt, changedState): dirty, its
 	// crash history and retries cleared, the people's partitions following
@@ -86,9 +83,24 @@ func (r *Runner) BuildNow(ctx context.Context, c *registry.Component, dep string
 	}
 	if s != nil {
 		s.mu.Lock()
-		s.dirty, s.crashes = true, nil
-		resetRetryLocked(s)
+		s.markLocked() // together.go
 		s.mu.Unlock()
+	}
+	return r.buildAnswer(ctx, c, dep, nil, done, began)
+}
+
+// buildAnswer waits for the build a change marked deployment dep of c for
+// and answers how it went; done: once it ended. taken: the state whose build
+// the caller has taken itself (nil: it is taken here when nobody has).
+func (r *Runner) buildAnswer(ctx context.Context, c *registry.Component, dep string, taken *state, done func(), began time.Time) (res BuildResult) {
+	res = BuildResult{Tile: c.Path, Backend: c.HasBackend()}
+	if dep != util.MainDeployment {
+		res.Deployment = dep
+	}
+	defer func() { res.DurationMs = time.Since(began).Milliseconds() }()
+	if !res.Backend {
+		res.OK = true
+		return res
 	}
 	if r.noGlobal(c.Path, dep) {
 		// only people's partitions run: each follows onto its own next
@@ -97,35 +109,15 @@ func (r *Runner) BuildNow(ctx context.Context, c *registry.Component, dep string
 		res.OK = true
 		return res
 	}
-	inst, err := r.ensureDeployment(ctx, c, dep)
+	inst, s, err := r.buildOutcome(ctx, c, dep, taken)
 	done()
-	if s == nil {
-		s = r.existingStateOf(c.Path, dep) // another deployment's first build made it
-	}
-	if err == nil && s != nil {
-		// Ensure answers the generation that serves while another caller's
-		// build runs — one that caller took after this call marked the state
-		// dirty, so it reads these saves: its end is this call's answer.
-		// And a failed rebuild leaves the generation before it serving,
-		// which Ensure answers too: the state's sticky error says it failed.
-		if werr := waitBuilt(ctx, s); werr != nil {
-			err = werr
-		} else {
-			s.mu.Lock()
-			if s.lastErr != nil {
-				err = s.lastErr
-			} else if s.cur != nil {
-				inst = s.cur
-			}
-			s.mu.Unlock()
-		}
-	}
 	if err == nil {
 		res.OK, res.Gen = true, inst.gen
 		res.Log = logLines(inst.out.path, inst.out.at)
 		return res
 	}
 	res.Error = err.Error()
+	res.Stopped = errors.Is(err, errStoppedWait) || errors.Is(err, errStopping) || !r.shouldRun(c.Path, dep)
 	var be *BuildError
 	if errors.As(err, &be) {
 		res.Error = be.Output
@@ -149,6 +141,38 @@ func (r *Runner) BuildNow(ctx context.Context, c *registry.Component, dep string
 		res.Log = genLogLines(filepath.Join(r.Root, filepath.FromSlash(deploymentLog(c.Path, dep))), failed)
 	}
 	return res
+}
+
+// buildOutcome waits until the build c's deployment dep was marked for has
+// ended, whoever took it, and answers its generation or its error. One the
+// caller took (taken) is only waited for: where it was stopped, another would
+// start what whoever stopped it wants down.
+func (r *Runner) buildOutcome(ctx context.Context, c *registry.Component, dep string, taken *state) (inst *instance, s *state, err error) {
+	if s = taken; s == nil {
+		if s, err = r.runnable(c, dep); err != nil {
+			return nil, r.existingStateOf(c.Path, dep), err
+		}
+		inst, err = r.ensureState(ctx, c, s)
+	}
+	// While another caller's build runs, that is the generation that serves
+	// meanwhile, or the error of the build before it. A build taken after
+	// this one was asked for reads its saves: its end is the answer. And a
+	// failed rebuild leaves the generation before it serving; the state's
+	// sticky error says it failed.
+	if werr := waitBuilt(ctx, s); werr != nil {
+		return nil, s, werr
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case s.lastErr != nil:
+		return nil, s, s.lastErr
+	case s.cur != nil:
+		return s.cur, s, nil
+	case inst == nil && err == nil:
+		return nil, s, errStoppedWait // it was up, and is stopped again
+	}
+	return inst, s, err
 }
 
 // waitBuilt waits until no build of s runs (ctx bounds the wait).

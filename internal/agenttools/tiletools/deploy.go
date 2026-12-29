@@ -58,8 +58,9 @@ func (t *tools) deployTool() agenttools.Tool {
 			"resetting a deployment's data, are the person's decision: set person_asked only when they asked for it in this conversation. A " +
 			"refusal (a protected primary, an imported tile) is not yours to work around: tell the person who can. A long call answers before " +
 			"it ends; the same call again joins it.",
+		Several: &agenttools.Words{Schema: withTile(deploySchema, tileOrFirst)},
 		Offered: withAPI,
-		Handle:  t.deploy,
+		Handle:  t.several("tile_deploy", t.deploy, nil),
 	}
 }
 
@@ -142,10 +143,10 @@ func (t *tools) deploy(ctx context.Context, s agenttools.Session, args json.RawM
 		pr := t.deployRun(ctx, p, s, a)
 		return *pr.res, nil
 	}
-	key := "deploy|" + s.ID + "|" + a.To
+	key := "deploy|" + flightOf(s) + "|" + a.To
 	op := a
 	op.WaitSeconds = nil
-	return t.fly(ctx, p, key, a.what(), canon(op), "tile_deploy "+a.line(), "", budget, func(ctx context.Context) prep {
+	return t.fly(ctx, p, key, a.what()+ofTile(s), canon(op), "tile_deploy "+tileArg(s, "")+a.line(), "", budget, func(ctx context.Context) prep {
 		return t.deployRun(ctx, p, s, a)
 	}), nil
 }

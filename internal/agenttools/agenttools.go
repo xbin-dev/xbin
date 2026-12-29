@@ -17,6 +17,7 @@
 package agenttools
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,6 +25,7 @@ import (
 	"log/slog"
 	"regexp"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -71,6 +73,32 @@ type Session struct {
 	PrincipalOn func(tile string) (auth.Principal, bool)
 }
 
+// Several says whether the session has more than one tile.
+func (s Session) Several() bool { return len(s.Tiles) > 1 }
+
+// On is the session as if it ran on tile alone, one of its tiles: what a
+// tool that is about one tile is handed. ok false: it isn't one of them.
+func (s Session) On(tile string) (on Session, ok bool) {
+	if tile == s.Tile {
+		return s, true
+	}
+	if !slices.Contains(s.Tiles, tile) {
+		return s, false
+	}
+	of := s.PrincipalOn
+	s.Tile, s.Cwd, s.Deployment = tile, tile, ""
+	s.Principal = func() (auth.Principal, bool) {
+		if of == nil {
+			return auth.Principal{}, false
+		}
+		return of(tile)
+	}
+	if p, ok := s.Principal(); ok {
+		s.Deployment = p.Deployment
+	}
+	return s, true
+}
+
 // Who is the session's principal, resolved now (Session.Principal).
 func (s Session) Who() (auth.Principal, bool) {
 	if s.Principal == nil {
@@ -93,6 +121,10 @@ type Tool struct {
 	// Rules is a paragraph for the server's instructions while the tool is
 	// offered ("" none): what an agent must know before it relies on it.
 	Rules string
+	// Several is what a session on several tiles reads in place of
+	// Description, Schema and Rules (each: where it isn't empty); nil: the
+	// same as every session.
+	Several *Words
 	// Offered says whether a session is given the tool (nil: every one).
 	// A tool not offered is neither listed nor callable.
 	Offered func(Session) bool
@@ -105,6 +137,24 @@ type Tool struct {
 	// none came); decode it with DecodeArgs. An error is the call's error,
 	// shown to the model as the tool's answer (the session goes on).
 	Handle func(ctx context.Context, s Session, args json.RawMessage) (Result, error)
+}
+
+// Words is what the model reads of a tool.
+type Words struct {
+	Description string
+	Schema      json.RawMessage
+	Rules       string
+}
+
+// as is t as s reads it.
+func (t Tool) as(s Session) Tool {
+	if w := t.Several; w != nil && s.Several() {
+		t.Description, t.Rules = cmp.Or(w.Description, t.Description), cmp.Or(w.Rules, t.Rules)
+		if len(w.Schema) > 0 {
+			t.Schema = w.Schema
+		}
+	}
+	return t
 }
 
 // Result is a tool's answer.
@@ -215,9 +265,15 @@ func (r *Registry) Register(t Tool) error {
 	if t.Handle == nil || strings.TrimSpace(t.Description) == "" {
 		return fmt.Errorf("agenttools: tool %s needs a description and a handler", t.Name)
 	}
-	var schema map[string]any
-	if json.Unmarshal(t.Schema, &schema) != nil || schema["type"] != "object" {
-		return fmt.Errorf("agenttools: tool %s: its schema must be a JSON Schema object of type object", t.Name)
+	schemas := []json.RawMessage{t.Schema}
+	if t.Several != nil && len(t.Several.Schema) > 0 {
+		schemas = append(schemas, t.Several.Schema)
+	}
+	for _, raw := range schemas {
+		var schema map[string]any
+		if json.Unmarshal(raw, &schema) != nil || schema["type"] != "object" {
+			return fmt.Errorf("agenttools: tool %s: its schema must be a JSON Schema object of type object", t.Name)
+		}
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -244,7 +300,7 @@ func (r *Registry) offered(s Session) []Tool {
 	var out []Tool
 	for _, t := range r.tools {
 		if offeredTo(t, s) {
-			out = append(out, t)
+			out = append(out, t.as(s))
 		}
 	}
 	return out

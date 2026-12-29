@@ -301,12 +301,25 @@ func (r *Runner) ensureDeployment(ctx context.Context, c *registry.Component, de
 	if dep != r.primary(c.Path) {
 		return r.ensureOther(ctx, c, dep)
 	}
+	s, err := r.runnable(c, dep)
+	if err != nil {
+		return nil, err
+	}
+	return r.ensureState(ctx, c, s)
+}
+
+// runnable is the state deployment dep of c runs in, or why it may not run
+// now: what every start asks before it takes a build.
+func (r *Runner) runnable(c *registry.Component, dep string) (*state, error) {
+	if dep != r.primary(c.Path) {
+		return r.runnableOther(c, dep)
+	}
 	if c.HasBackend() {
 		if err := r.heldWithoutIsolation(c.Path, dep); err != nil {
 			return nil, err
 		}
 	}
-	return r.ensurePrimary(ctx, c, dep)
+	return r.runnablePrimary(c, dep)
 }
 
 // TrackDeployment marks one in-flight connection to deployment dep of tile,
@@ -341,9 +354,7 @@ func (r *Runner) ChangedDeployment(c *registry.Component, dep string) {
 // changedState is Changed for a non-primary deployment's state s.
 func (r *Runner) changedState(c *registry.Component, s *state) {
 	s.mu.Lock()
-	s.dirty = true
-	s.crashes = nil
-	resetRetryLocked(s) // retry.go
+	s.markLocked() // together.go
 	hadProcess := s.cur != nil || s.building || s.lastErr != nil
 	s.mu.Unlock()
 	if hadProcess && r.shouldRun(c.Path, s.dep) {

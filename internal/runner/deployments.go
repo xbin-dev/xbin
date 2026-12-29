@@ -162,6 +162,16 @@ func (r *Runner) ensureOther(ctx context.Context, c *registry.Component, dep str
 		}
 		s.mu.Unlock()
 	}
+	s, err := r.runnableOther(c, dep)
+	if err != nil {
+		return nil, err
+	}
+	return r.ensureState(ctx, c, s)
+}
+
+// runnableOther is the state ensureOther runs dep in, or why it may not run
+// now.
+func (r *Runner) runnableOther(c *registry.Component, dep string) (*state, error) {
 	code, err := r.codeFor(c.Path, dep)
 	if err != nil {
 		return nil, err
@@ -182,7 +192,7 @@ func (r *Runner) ensureOther(ctx context.Context, c *registry.Component, dep str
 	if !r.shouldRun(c.Path, dep) {
 		return nil, fmt.Errorf("component %s is not enabled", c.Path)
 	}
-	return r.ensureState(ctx, c, r.stateOf(c.Path, dep))
+	return r.stateOf(c.Path, dep), nil
 }
 
 // viewOf is the component a generation of deployment dep of c running code
@@ -448,10 +458,16 @@ func (r *Runner) Reassign(ctx context.Context, c *registry.Component, from, to s
 // request starts one again).
 func (r *Runner) stopState(s *state) {
 	s.mu.Lock()
-	inst := s.cur
-	s.cur = nil
-	resetRetryLocked(s) // retry.go: a stopped backend isn't started by a timer
+	inst, waits := s.cur, s.tog.inst
+	s.cur, s.tog.inst = nil, nil // together.go: one that waits to take over stops with it
+	resetRetryLocked(s)          // retry.go: a stopped backend isn't started by a timer
+	s.wakeLocked()
 	s.mu.Unlock()
+	r.tog.leave(s)
+	if waits != nil {
+		r.revoke(waits.token)
+		defer r.stopGen(waits, 5*time.Second)
+	}
 	if inst != nil {
 		r.histStopped(s, tilehist.CauseStop)
 		r.stopGen(inst, 5*time.Second)

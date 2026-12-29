@@ -247,6 +247,7 @@ func (r *Runner) retirePrimary(tile string) {
 	if s.building {
 		s.dirty = true
 	}
+	s.wakeLocked() // together.go
 	s.mu.Unlock()
 	if inst != nil {
 		r.revoke(inst.token)

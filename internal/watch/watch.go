@@ -73,6 +73,7 @@ type Watcher struct {
 	tracks        map[*Track]bool // who asks which directories were written (track.go)
 	held          int             // Hold: batches are kept until it is let go
 	heldFlush     bool            // a debounce ran out while held: flush once let go
+	moved         chan struct{}   // closed at the next batch handled (HandOver)
 
 	// C carries the batches; Close closes it, so a consumer ranging over it
 	// ends — after the batch it holds, never with one more a debounce timer

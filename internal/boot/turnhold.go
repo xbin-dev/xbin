@@ -8,7 +8,8 @@ package boot
 //     remembered instead (heldBatch); the manifest handling, deps and
 //     go.work the loop runs before routing run for it as for any batch;
 //   - the terminal manager tells the tracker when an agent session starts
-//     and stops working (term.Manager.TurnHold);
+//     and stops working (term.Manager.TurnHold); a session on several tiles
+//     holds and lets go of all of them at once (turnhold_several.go);
 //   - when the last working session lets go, routeBatch drives the saves
 //     once, for the target live reload names then (releaseHeld) — a paused
 //     tile's notice, a guarded target's branch check, as any batch;
@@ -38,7 +39,6 @@ import (
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/server"
-	"github.com/xbin-dev/xbin/internal/term"
 	"github.com/xbin-dev/xbin/internal/turnhold"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -71,13 +71,7 @@ func (st *State) setupTurnHold(srv *server.Server) {
 		return hub.Subscribe(func(e events.Event) bool { return e.Type == "workspace-settings" })
 	})
 	st.turnHold = t
-	if st.Term != nil {
-		st.Term.TurnHold = func(id string, tiles []term.HeldTile, on bool) {
-			for _, h := range tiles {
-				t.Hold(h.Tile, id, h.Ref, on)
-			}
-		}
-	}
+	st.wireSeveral(t, gate) // sessions on several tiles; and what the terminal manager tells (turnhold_several.go)
 	if st.Proxy != nil {
 		st.Proxy.BuildFirst = buildFirstHook(t, gate)
 	}
@@ -167,7 +161,13 @@ func buildTarget(gate liveGate, c *registry.Component) (liveTarget, error) {
 // (a failed build serves the generation before it, as today).
 func buildFirstHook(t *turnhold.Tracker, gate liveGate) func(ctx context.Context, p auth.Principal, tile, dep string) http.Header {
 	return func(ctx context.Context, p auth.Principal, tile, dep string) http.Header {
-		if p.Via != "terminal" || p.Component != tile || !t.Waiting(tile, p.TermRef) || gate == nil {
+		if p.Via != "terminal" || gate == nil {
+			return nil
+		}
+		if h := buildSeveralFirst(ctx, t, p, tile); h != nil {
+			return h
+		}
+		if p.Component != tile || !t.Waiting(tile, p.TermRef) {
 			return nil
 		}
 		if lr, ok := gate.LiveReload(tile); !ok || lr != dep {
@@ -235,6 +235,9 @@ func (st *State) holdBrief(tile string) any {
 	out := map[string]any{"held": s.Held, "changed": s.Changed, "sessions": s.Sessions}
 	if s.Building {
 		out["building"] = true
+	}
+	if s.Tiles > 0 {
+		out["tiles"] = s.Tiles
 	}
 	return out
 }

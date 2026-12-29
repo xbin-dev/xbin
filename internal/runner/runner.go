@@ -77,6 +77,7 @@ type instance struct {
 	artifact string // its built artifact
 	leaf     string // its cgroup leaf
 	envHash  string // its env layer's hash
+	member   bool   // it waited for the tiles that changed with it (together.go)
 	// retired is set once xbind stops the generation (stopGen): a swap
 	// replaced it, or a stop, a reap or a shutdown ended it. Never set by
 	// the process's own exit (a crash). The proxy resends a request whose
@@ -106,6 +107,7 @@ type state struct {
 	crashes []time.Time
 	retry   startRetry // a failed start's retries (retry.go)
 	pt      *partInfo  // a person's partition's (partitions.go); nil for every other state
+	tog     waiting    // a new version that waits for the tiles that changed with it (together.go)
 }
 
 type Runner struct {
@@ -214,6 +216,7 @@ type Runner struct {
 	stats  statsState // live per-tile resource stats (stats.go)
 	long   longState  // the running sandboxes by class over the day (statslong.go)
 	act    activity   // activity.go: builds and the rebuilds changes asked for, for tests
+	tog    together   // together.go: tiles that changed together take over together
 	hist   histState  // hist.go: what a tile's history is told (D384, D386)
 }
 
@@ -259,22 +262,9 @@ func (r *Runner) ensureState(ctx context.Context, c *registry.Component, s *stat
 				return nil, ctx.Err()
 			}
 		}
-		// We take the build.
-		s.building = true
-		s.dirty = false
-		s.readAt = time.Now() // the wall clock the watcher's batches carry (watch.Event.At)
-		s.buildDone = make(chan struct{})
-		epoch := s.retry.epoch
-		r.histCause(ctx, s) // hist.go: why it starts (D386)
+		run := r.takeLocked(ctx, c, s) // together.go
 		s.mu.Unlock()
-		r.moved() // activity.go
-
-		err := r.runCurrent(c, s)
-
-		retry := s.built(err)
-		r.moved()
-		r.startEnded(s, err, epoch) // retry.go: a failure that can clear by itself is tried again later
-		if retry {
+		if err := run(); err != nil {
 			return nil, err // a start to try again: this request's answer, never a loop here (sealed.go)
 		}
 		// Loop: re-check (another change may have arrived mid-build).
@@ -329,7 +319,9 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 	r.setPhase(s, "compile")
 	r.emitState(s, "build-start", "")
 
+	turn := r.tog.turn(s) // together.go
 	g, err := r.resolveGenFor(c, dep, code)
+	turn()
 	if err != nil {
 		r.emitState(s, "build-error", err.Error())
 		return err
@@ -377,6 +369,9 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 		r.emitState(s, "build-error", err.Error())
 		return err
 	}
+	if err := r.awaitTogether(s, inst); err != nil { // together.go: up, it waits for the tiles that changed with it
+		return r.notTogether(s, inst, g.release, err)
+	}
 	if code.WorkTree && r.workTreeLeft(c.Path, dep) {
 		// Live reload left the deployment while its work tree built (a pause
 		// committed): what this generation read may postdate the pause's
@@ -395,37 +390,10 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 		return r.notInstalled(s, c.Path, dep) // removed or stopped while it built
 	}
 	if old != nil {
-		go r.stopGen(old, drainDeadline)
+		go r.stopReplaced(old, inst) // together.go
 	}
 
-	// Crash watch: if the healthy process dies without being replaced, mark
-	// the state so the next request rebuilds (and break crash loops).
-	go func() {
-		<-inst.waitCh
-		g.release() // it binds its tree and runs its artifact no more
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if s.cur != inst {
-			return // replaced normally
-		}
-		s.cur = nil
-		r.histCrashed(s, inst) // hist.go: crash or oom (D386)
-		s.crashes = append(s.crashes, r.now())
-		recent := 0
-		for _, t := range s.crashes {
-			if r.now().Sub(t) < crashWindow*time.Duration(crashLimit) {
-				recent++
-			}
-		}
-		r.partitionExited(s, recent >= crashLimit)
-		if recent >= crashLimit { // a save never reaches pinned code (07-runtime §7)
-			s.lastErr = r.looped(r.crashLoop(s, code, recent), c.Path, inst) // oom.go: an OOM kill says so
-			r.emitState(s, "build-error", s.lastErr.Error())
-		} else {
-			s.dirty = true       // transparent restart on next request
-			go r.afterExit(c, s) // alwaysOn: each deployment's own (alwayson.go); never a partition's
-		}
-	}()
+	go r.watchOwn(c, s, code, inst, g.release) // states.go
 
 	r.emitState(s, "build-ok", "")
 	slog.Info("backend up", "component", c.Path, "gen", gen, "took", time.Since(began).Round(time.Millisecond))

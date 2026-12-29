@@ -29,6 +29,16 @@ func (r *Runner) EnsureGen(ctx context.Context, c *registry.Component) (Gen, err
 // ensurePrimary is Ensure for deployment dep, c's primary, whose code the
 // registry's component describes (07-runtime §5.1).
 func (r *Runner) ensurePrimary(ctx context.Context, c *registry.Component, dep string) (*instance, error) {
+	s, err := r.runnablePrimary(c, dep)
+	if err != nil {
+		return nil, err
+	}
+	return r.ensureState(ctx, c, s)
+}
+
+// runnablePrimary is the state ensurePrimary runs dep in, or why it may not
+// run now.
+func (r *Runner) runnablePrimary(c *registry.Component, dep string) (*state, error) {
 	if err := registry.ValidateRuntime(c.Manifest); err != nil {
 		return nil, fmt.Errorf("component %s: %w", c.Path, err) // runtime "cgi" (D117): never runs
 	}
@@ -44,7 +54,7 @@ func (r *Runner) ensurePrimary(ctx context.Context, c *registry.Component, dep s
 	if r.noGlobal(c.Path, dep) { // only people's partitions run (partitions.go)
 		return nil, globalRefusal(c.Path)
 	}
-	return r.ensureState(ctx, c, r.stateOf(c.Path, dep))
+	return r.stateOf(c.Path, dep), nil
 }
 
 // notRunning is why shouldRun refuses deployment dep of tile: HoldReason's
