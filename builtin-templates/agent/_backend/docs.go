@@ -34,6 +34,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -41,10 +42,7 @@ import (
 // same input gives the same bytes.
 var docEpoch = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
-const (
-	docReadMaxChars = 48 << 10
-	docToolTime     = 90 * time.Second // for one document
-)
+const docReadMaxChars = 48 << 10
 
 var docToolNames = map[string]bool{
 	"doc_read": true, "doc_view": true, "sheet_write": true, "doc_write": true, "slides_write": true,
@@ -216,36 +214,26 @@ func (ag *Agent) runDocTool(ctx context.Context, run *Run, cfg Config, name stri
 	return "", fmt.Errorf("unknown document tool %q", name)
 }
 
-// docFile resolves a reading tool's path (copying a sandbox file in) and
-// loads its bytes.
-func (ag *Agent) docFile(ctx context.Context, run *Run, cfg Config, args map[string]any, tool string) (*ReplFile, []byte, string, error) {
+// docArg resolves a reading tool's path (copying a sandbox file in). The
+// file isn't loaded here: several large ones at once would be too much.
+func (ag *Agent) docArg(ctx context.Context, run *Run, cfg Config, args map[string]any, tool string) (*ReplFile, string, error) {
 	r, err := fileArg(cfg, args, "path")
 	if err != nil {
-		return nil, nil, "", err
+		return nil, "", err
 	}
-	var f *ReplFile
-	note := ""
 	if r.sandbox {
-		f, note, err = ag.sessionCopy(ctx, run, cfg, r, tool)
-	} else {
-		f, err = ag.sessionFile(ctx, run, cfg, r)
+		return ag.sessionCopy(ctx, run, cfg, r, tool)
 	}
-	if err != nil {
-		return nil, nil, "", err
-	}
-	data, err := ag.fileBytes(ctx, f)
-	if err != nil {
-		return nil, nil, "", fmt.Errorf("loading %s failed: %v", f.Path, err)
-	}
-	return f, data, note, nil
+	f, err := ag.sessionFile(ctx, run, cfg, r)
+	return f, "", err
 }
 
 func (ag *Agent) toolDocRead(ctx context.Context, run *Run, cfg Config, args map[string]any) (string, error) {
-	f, data, note, err := ag.docFile(ctx, run, cfg, args, "doc_read")
+	f, note, err := ag.docArg(ctx, run, cfg, args, "doc_read")
 	if err != nil {
 		return "", err
 	}
-	out, err := readDocument(ctx, f.Path, f.Mime, data, args)
+	out, err := readDocument(ctx, ag.asDoc(f), args)
 	if err != nil {
 		return "", err
 	}
@@ -255,35 +243,64 @@ func (ag *Agent) toolDocRead(ctx context.Context, run *Run, cfg Config, args map
 	return out, nil
 }
 
+// kind is docKind, by the first bytes where neither the name nor the type
+// says anything (the file is loaded for them in its turn, and let go of).
+func (f docFile) kind(ctx context.Context) (string, error) {
+	if k := docKind(f.Name, f.Mime, f.data[:min(len(f.data), 8)]); k != "" || f.load == nil {
+		return k, nil
+	}
+	n := 2 * f.size
+	if err := docRoom.take(ctx, n, toolsTurn); err != nil {
+		return "", err
+	}
+	defer func() {
+		docRoom.give(n, true)
+		books.makeWay()
+	}()
+	b, err := f.bytes(ctx)
+	return docKind(f.Name, f.Mime, b[:min(len(b), 8)]), err
+}
+
 // readDocument renders one document for doc_read (and for file_read on a
 // document, with no arguments), in a process of its own (docproc.go) — but
 // a PDF, whose reader is a sandbox already (docs_pdf.go).
-func readDocument(ctx context.Context, name, mime string, data []byte, args map[string]any) (string, error) {
-	switch docKind(name, mime, data[:min(len(data), 8)]) {
-	case "":
-		return "", fmt.Errorf("%s isn't a document doc_read reads (PDF, .docx, .xlsx, .pptx, CSV) — file_read reads text, file_view images", name)
-	case "pdf":
-		ctx, cancel := context.WithTimeout(ctx, docToolTime)
-		defer cancel()
-		return readDocumentHere(ctx, name, mime, data, args)
+func readDocument(ctx context.Context, f docFile, args map[string]any) (string, error) {
+	kind, err := f.kind(ctx)
+	switch {
+	case err != nil:
+		return "", err
+	case kind == "":
+		return "", fmt.Errorf("%s isn't a document doc_read reads (PDF, .docx, .xlsx, .pptx, CSV) — file_read reads text, file_view images", f.Name)
+	case kind == "pdf":
+		return readPDFDocument(ctx, f, args)
 	}
 	var out string
-	if _, err := docAsked(ctx, docFile{Name: name, Mime: mime, data: data}, "text", args, &out); err != nil {
+	if _, err := docAsked(ctx, f, "text", args, &out); err != nil {
 		return "", err
 	}
 	return out, nil
 }
 
-// docAsked is docOnce for a tool: in docToolTime, and with the file's name in
-// what its process ending says (what the reader itself says has it already).
+// docAsked is docOnce for a tool, with the file's name in what its process
+// ending says (what the reader itself says has it already).
 func docAsked(ctx context.Context, f docFile, op string, args, out any) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, docToolTime)
-	defer cancel()
-	file, err := docOnce(ctx, f, op, args, out)
+	file, err := docOnce(ctx, f, toolsTurn, op, args, out)
 	if docEnded(err) || errors.Is(err, errDocBusy) {
 		err = fmt.Errorf("%s: %w", f.Name, err)
 	}
 	return file, err
+}
+
+// readPDFDocument is readDocument of a PDF.
+func readPDFDocument(ctx context.Context, f docFile, args map[string]any) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, toolsTurn.wait+toolsTurn.read)
+	defer cancel()
+	want, label := pickPages(str(args["pages"]))
+	body, n, err := readPDF(ctx, &f, want)
+	if err != nil {
+		return "", fmt.Errorf("%s: %v", f.Name, err)
+	}
+	return fmt.Sprintf("%s — PDF, %d page(s)%s, %s\n\n", f.Name, n, label, humanBytes(f.size)) + docClip(body), nil
 }
 
 // readDocumentHere is readDocument in the process it is called in.
@@ -293,11 +310,6 @@ func readDocumentHere(ctx context.Context, name, mime string, data []byte, args 
 	var body string
 	var err error
 	switch kind {
-	case "pdf":
-		want, label := pickPages(str(args["pages"]))
-		var n int
-		body, n, err = readPDF(ctx, data, want)
-		lead = fmt.Sprintf("%s — PDF, %d page(s)%s, %s\n\n", name, n, label, humanBytes(len(data)))
 	case "pptx":
 		want, label := pickPages(str(args["slides"]))
 		var n int
@@ -316,15 +328,19 @@ func readDocumentHere(ctx context.Context, name, mime string, data []byte, args 
 	if err != nil {
 		return "", fmt.Errorf("%s: %v", name, err)
 	}
-	if len(body) > docReadMaxChars {
-		cut := strings.LastIndex(body[:docReadMaxChars], "\n")
-		if cut < docReadMaxChars/2 {
-			cut = docReadMaxChars
-		}
-		more := "pass pages/slides/range/offset to read the rest"
-		body = body[:cut] + "\n\n…[cut at " + humanBytes(docReadMaxChars) + " — " + more + "]"
+	return lead + docClip(body), nil
+}
+
+// docClip is as much of a document as one call answers with.
+func docClip(body string) string {
+	if len(body) <= docReadMaxChars {
+		return body
 	}
-	return lead + body, nil
+	cut := strings.LastIndex(body[:docReadMaxChars], "\n")
+	if cut < docReadMaxChars/2 {
+		cut = docReadMaxChars
+	}
+	return body[:cut] + "\n\n…[cut at " + humanBytes(docReadMaxChars) + " — pass pages/slides/range/offset to read the rest]"
 }
 
 // pickPages reads "1-3,7" into a predicate (nil: all) and a label.
@@ -432,19 +448,23 @@ func (ag *Agent) toolDocView(ctx context.Context, run *Run, cfg Config, args map
 	if !cfg.feature("vision") {
 		return "", fmt.Errorf("vision is turned off for this run, so pages cannot be shown")
 	}
-	f, data, note, err := ag.docFile(ctx, run, cfg, args, "doc_view")
+	f, note, err := ag.docArg(ctx, run, cfg, args, "doc_view")
 	if err != nil {
 		return "", err
 	}
-	head := data[:min(len(data), 8)]
-	if docKind(f.Path, f.Mime, head) != "pdf" {
+	doc := ag.asDoc(f)
+	kind, err := doc.kind(ctx)
+	if err != nil {
+		return "", err
+	}
+	if kind != "pdf" {
 		if visionMimes[f.Mime] {
 			return "", fmt.Errorf("%s is an image — file_view shows it", f.Path)
 		}
 		return "", fmt.Errorf("doc_view shows PDF pages; %s isn't a PDF — doc_read reads it as text", f.Path)
 	}
 	page := max(toInt(args["page"]), 1)
-	img, total, err := renderPDFPage(ctx, data, page)
+	img, total, err := renderPDFPage(ctx, &doc, page)
 	if err != nil {
 		return "", fmt.Errorf("%s: %v", f.Path, err)
 	}
@@ -514,9 +534,9 @@ func (ag *Agent) sessionImages(ctx context.Context, run *Run, names []string) ma
 
 // showDoc stores what a writer made and its preview, and opens the preview
 // in the render pane (a render step naming the document, so the chat
-// offers its download).
-func (ag *Agent) showDoc(ctx context.Context, run *Run, tool, key, mime string, data []byte, preview string) (*ReplFile, string, error) {
-	f, prev, unchanged, err := ag.putFileData(ctx, run.ID, key, data, mime, toolSource(ctx, tool))
+// offers its download). of: the version it was made from (putFileDataAt).
+func (ag *Agent) showDoc(ctx context.Context, run *Run, tool, key, mime string, of int, data []byte, preview string) (*ReplFile, string, error) {
+	f, prev, unchanged, err := ag.putFileDataAt(ctx, run.ID, key, of, data, mime, toolSource(ctx, tool))
 	if err != nil {
 		return nil, "", err
 	}
@@ -566,21 +586,32 @@ func (ag *Agent) toolSheetWrite(ctx context.Context, run *Run, cfg Config, args 
 	if len(ops) > 500 {
 		return "", fmt.Errorf("at most 500 ops per call")
 	}
-	var data []byte
-	if f, err := ag.db.replFile(run.ID, key); err == nil {
-		if data, err = ag.fileBytes(ctx, f); err != nil {
-			return "", fmt.Errorf("loading %s failed: %v", key, err)
-		}
-	}
-	// (excelize, which changes it in place, holds a workbook as a tree: more
-	// than any reader takes, and less than a tile has, 2 GiB by default)
-	mem := min(3<<29, 512<<20+160*len(data))
-	var res sheetMade
-	out, err := docAsked(ctx, docFile{Name: key, Mime: mimeXlsx, data: data, mem: mem}, "sheetWrite", ops, &res)
+	// One call at a time changes a file, and what it changes is the file as
+	// it is once it is its turn.
+	done, err := ag.fileTurn(ctx, run.ID, key)
 	if err != nil {
 		return "", err
 	}
-	_, what, err := ag.showDoc(ctx, run, "sheet_write", key, mimeXlsx, out, res.Preview)
+	defer done()
+	of := 0
+	doc := docFile{Name: key, Mime: mimeXlsx, mem: sheetWriteMem(0)}
+	if f, err := ag.db.replFile(run.ID, key); err == nil {
+		doc.mem = sheetWriteMem(f.Bytes)
+		doc.load = func(ctx context.Context) ([]byte, error) {
+			f, err := ag.db.replFile(run.ID, key)
+			if err != nil {
+				return nil, err
+			}
+			of = f.Version
+			return ag.fileBytes(ctx, f)
+		}
+	}
+	var res sheetMade
+	out, err := docAsked(ctx, doc, "sheetWrite", ops, &res)
+	if err != nil {
+		return "", err
+	}
+	_, what, err := ag.showDoc(ctx, run, "sheet_write", key, mimeXlsx, of, out, res.Preview)
 	if err != nil {
 		return "", err
 	}
@@ -596,6 +627,29 @@ func (ag *Agent) toolSheetWrite(ctx context.Context, run *Run, cfg Config, args 
 		}
 	}
 	return strings.TrimSpace(b.String()), nil
+}
+
+// sheetWriteMem is what changing a workbook may take: excelize, which does
+// it in place, holds a workbook as a tree. That is more than any reader
+// takes, and less than a tile has (2 GiB by default).
+func sheetWriteMem(size int) int { return min(3<<29, 320<<20+160*size) }
+
+var fileTurns sync.Map // run and path → chan struct{}
+
+// fileTurn waits until no other call is changing a file: of two that had
+// both read it, the second to write would undo what the first did.
+func (ag *Agent) fileTurn(ctx context.Context, runID int64, key string) (done func(), err error) {
+	if runID, err = ag.db.writeHome(runID, key); err != nil {
+		return nil, err
+	}
+	c, _ := fileTurns.LoadOrStore(fmt.Sprintf("%d %s", runID, key), make(chan struct{}, 1))
+	turn := c.(chan struct{})
+	select {
+	case turn <- struct{}{}:
+		return func() { <-turn }, nil
+	case <-ctx.Done():
+		return nil, fmt.Errorf("%s is being changed by another call: try again", key)
+	}
 }
 
 func (ag *Agent) toolDocWrite(ctx context.Context, run *Run, cfg Config, args map[string]any) (string, error) {
@@ -625,7 +679,7 @@ func (ag *Agent) toolDocWrite(ctx context.Context, run *Run, cfg Config, args ma
 	if err != nil {
 		return "", err
 	}
-	_, what, err := ag.showDoc(ctx, run, "doc_write", key, mimeDocx, out, docxPreviewHTML(blocks, orStr(title, key), images))
+	_, what, err := ag.showDoc(ctx, run, "doc_write", key, mimeDocx, anyVersion, out, docxPreviewHTML(blocks, orStr(title, key), images))
 	if err != nil {
 		return "", err
 	}
@@ -653,7 +707,7 @@ func (ag *Agent) toolSlidesWrite(ctx context.Context, run *Run, cfg Config, args
 	if err != nil {
 		return "", err
 	}
-	_, what, err := ag.showDoc(ctx, run, "slides_write", key, mimePptx, out, deckPreviewHTML(d, images))
+	_, what, err := ag.showDoc(ctx, run, "slides_write", key, mimePptx, anyVersion, out, deckPreviewHTML(d, images))
 	if err != nil {
 		return "", err
 	}

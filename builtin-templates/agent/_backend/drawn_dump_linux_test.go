@@ -35,7 +35,7 @@ func TestDrawnDump(t *testing.T) {
 			defer wg.Done()
 			turn <- struct{}{}
 			defer func() { <-turn }()
-			ctx, cancel := context.WithTimeout(context.Background(), 2*drawnTime) // (its turn to have memory in it)
+			ctx, cancel := context.WithTimeout(context.Background(), 2*personsTurn.read) // (its turn to have memory in it)
 			defer cancel()
 			at := time.Now()
 			p, err := startDoc(ctx, docFile{Name: f, data: b})

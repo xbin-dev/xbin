@@ -47,6 +47,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"net/http"
+	"path"
 	"regexp"
 	"sort"
 	"strconv"
@@ -54,7 +55,7 @@ import (
 
 	xbin "github.com/xbin-dev/xbin/sdk"
 	_ "golang.org/x/image/bmp" // …and these: otherPicture
-	_ "golang.org/x/image/tiff"
+	"golang.org/x/image/tiff"
 	_ "golang.org/x/image/webp"
 )
 
@@ -81,6 +82,7 @@ var (
 
 	errThumbFormat = errors.New("not an image this backend can scale (PNG, JPEG, GIF, WebP, TIFF or BMP)")
 	errThumbLarge  = errors.New("image too large to scale")
+	errThumbLoad   = errors.New("the picture can't be loaded")
 )
 
 // thumbReq is one request, normalized.
@@ -149,37 +151,17 @@ func handleThumb(w http.ResponseWriter, r *http.Request) {
 	}
 	out, ok := thumbs.get(key)
 	if !ok {
-		src, err := agent.readBlob(r.Context(), f.Blob)
-		if err != nil {
-			xbin.WriteError(w, 502, err.Error())
-			return
-		}
-		select {
-		case thumbSem <- struct{}{}:
-		case <-r.Context().Done():
-			return
-		}
 		var asIs bool
-		if out, asIs, err = makeThumb(src, tr); err != nil && tr.fmt == "auto" {
-			out, asIs, err = plainPicture(src, err)
-		}
-		<-thumbSem
-		if err != nil && otherPicture(src) {
-			var ok bool
-			other, e := docOnce(r.Context(), docFile{Name: f.Path, Mime: f.Mime, data: src}, "picture", pictureArgs{tr.w, tr.h, tr.fmt}, &ok)
-			switch {
-			case e == nil:
-				out, err = other, nil
-			case errors.Is(e, errDocBusy):
-				err = e
-			} // (else it is what it was: a browser may show it, a WebP that moves for one)
-		}
+		out, asIs, err = makeShown(r.Context(), f, tr)
 		switch {
-		case errors.Is(err, errDocBusy):
+		case errors.Is(err, errDocBusy), errors.Is(err, errDocShort):
 			docRefuse(w, err)
 			return
 		case errors.Is(err, errThumbFormat):
 			xbin.WriteError(w, http.StatusUnsupportedMediaType, err.Error())
+			return
+		case errors.Is(err, errThumbLoad):
+			xbin.WriteError(w, 502, err.Error())
 			return
 		case err != nil:
 			xbin.WriteError(w, http.StatusUnprocessableEntity, err.Error())
@@ -194,6 +176,42 @@ func handleThumb(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cache-Control", "private, no-cache")
 	h.Set("X-Content-Type-Options", "nosniff")
 	_, _ = w.Write(out)
+}
+
+// makeShown makes the copy of a picture that tr asks for, here or where
+// documents are read. A picture for there is loaded in its turn: a scan is a
+// hundred megabytes. What can't be decoded there is what it was before it
+// was tried: a browser may show it (a WebP that moves, for one).
+func makeShown(ctx context.Context, f *ReplFile, tr thumbReq) (out []byte, asIs bool, err error) {
+	webp := f.Mime == "image/webp" || strings.EqualFold(path.Ext(f.Path), ".webp")
+	if !(webp && tr.fmt == "auto" && f.Bytes <= thumbAutoPlain) && (otherPictureName.MatchString(f.Path) || otherPictureMime[f.Mime]) {
+		var ok bool
+		out, err = docOnce(ctx, agent.asDoc(f), personsTurn, "picture", pictureArgs{tr.w, tr.h, tr.fmt}, &ok)
+		var e *docError
+		switch {
+		case err == nil, errors.Is(err, errDocBusy), errors.Is(err, errDocShort):
+			return out, false, err
+		case !errors.As(err, &e):
+			return nil, false, fmt.Errorf("%w: %w", errThumbLoad, err)
+		case webp && tr.fmt == "auto":
+			return nil, false, errThumbLarge
+		}
+		return nil, false, errThumbFormat
+	}
+	src, err := agent.readBlob(ctx, f.Blob)
+	if err != nil {
+		return nil, false, fmt.Errorf("%w: %w", errThumbLoad, err)
+	}
+	select {
+	case thumbSem <- struct{}{}:
+		defer func() { <-thumbSem }()
+	case <-ctx.Done():
+		return nil, false, errDocBusy
+	}
+	if out, asIs, err = makeThumb(src, tr); err != nil && tr.fmt == "auto" {
+		out, asIs, err = plainPicture(src, err)
+	}
+	return out, asIs, err
 }
 
 // plainPicture is a picture fmt=auto can't scale (why), as it is where it is
@@ -227,11 +245,14 @@ func opaque(m *image.RGBA) bool {
 // process that reads documents has those decoders at work (docProcHere):
 // there is no need for them beside everybody's conversations.
 func otherPicture(b []byte) bool {
-	return bytes.HasPrefix(b, []byte("II*\x00")) || bytes.HasPrefix(b, []byte("MM\x00*")) || bytes.HasPrefix(b, []byte("BM")) ||
+	return isTIFF(b) || bytes.HasPrefix(b, []byte("BM")) ||
 		len(b) >= 12 && string(b[:4]) == "RIFF" && string(b[8:12]) == "WEBP"
 }
 
-var otherPictureName = regexp.MustCompile(`(?i)\.(tiff?|bmp|webp)$`)
+var (
+	otherPictureName = regexp.MustCompile(`(?i)\.(tiff?|bmp|webp)$`)
+	otherPictureMime = map[string]bool{"image/tiff": true, "image/bmp": true, "image/x-ms-bmp": true, "image/webp": true}
+)
 
 type pictureArgs struct {
 	W   int    `json:"w"`
@@ -249,6 +270,29 @@ func docOpPicture(_ context.Context, d *docHand, raw json.RawMessage) (any, []by
 	return true, out, err
 }
 
+// pictureConfig and decodePicture are image's, but for a TIFF: what image
+// hands to its reader can't be read from any place, and it copies all of a
+// scan of a hundred megabytes, twice.
+func pictureConfig(src []byte) (cfg image.Config, format string, err error) {
+	if isTIFF(src) {
+		cfg, err = tiff.DecodeConfig(bytes.NewReader(src))
+		return cfg, "tiff", err
+	}
+	return image.DecodeConfig(bytes.NewReader(src))
+}
+
+func decodePicture(src []byte) (m image.Image, err error) {
+	if isTIFF(src) {
+		return tiff.Decode(bytes.NewReader(src))
+	}
+	m, _, err = image.Decode(bytes.NewReader(src))
+	return m, err
+}
+
+func isTIFF(b []byte) bool {
+	return bytes.HasPrefix(b, []byte("II*\x00")) || bytes.HasPrefix(b, []byte("MM\x00*"))
+}
+
 // makeThumb scales an encoded image into tr's box. asIs: it already fit, and
 // out is src.
 func makeThumb(src []byte, tr thumbReq) (out []byte, asIs bool, err error) {
@@ -258,7 +302,7 @@ func makeThumb(src []byte, tr thumbReq) (out []byte, asIs bool, err error) {
 	} else if otherPicture(src) {
 		return nil, false, errThumbFormat
 	}
-	cfg, format, err := image.DecodeConfig(bytes.NewReader(src))
+	cfg, format, err := pictureConfig(src)
 	if err != nil {
 		if errors.Is(err, image.ErrFormat) {
 			return nil, false, errThumbFormat
@@ -303,7 +347,7 @@ func makeThumb(src []byte, tr thumbReq) (out []byte, asIs bool, err error) {
 			return src, true, nil // already small enough, and in the wanted format
 		}
 	}
-	img, _, err := image.Decode(bytes.NewReader(src))
+	img, err := decodePicture(src)
 	if err != nil {
 		return nil, false, fmt.Errorf("undecodable image: %w", err)
 	}

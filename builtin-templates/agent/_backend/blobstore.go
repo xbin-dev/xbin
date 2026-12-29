@@ -92,6 +92,13 @@ func (g gatewayBlobs) Get(ctx context.Context, path string) ([]byte, error) {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		return nil, fmt.Errorf("blob get: %s: %s", resp.Status, bytes.TrimSpace(b))
 	}
+	if n := resp.ContentLength; n > 0 && n <= maxBinaryFileBytes { // (ReadAll takes more than twice what a large file has)
+		b := make([]byte, n)
+		if _, err := io.ReadFull(resp.Body, b); err != nil {
+			return nil, err
+		}
+		return b, nil
+	}
 	return io.ReadAll(io.LimitReader(resp.Body, maxBinaryFileBytes+1))
 }
 

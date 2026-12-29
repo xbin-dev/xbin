@@ -462,7 +462,7 @@ func init() {
 			}
 			return e.lose()
 		}},
-		"TODAY": {args: "v", do: func(e *calcEval, _ []calcVal) calcVal { return numV(math.Floor(e.now)) }},
-		"NOW":   {args: "v", do: func(e *calcEval, _ []calcVal) calcVal { return numV(e.now) }},
+		"TODAY": {args: "v", do: func(e *calcEval, _ []calcVal) calcVal { return numV(math.Floor(e.clock())) }},
+		"NOW":   {args: "v", do: func(e *calcEval, _ []calcVal) calcVal { return numV(e.clock()) }},
 	})
 }

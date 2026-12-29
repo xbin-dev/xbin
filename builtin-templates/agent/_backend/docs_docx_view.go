@@ -124,16 +124,16 @@ type wdCtx struct {
 	inBox  bool      // in a cell, a text box, a note
 }
 
-func drawDocx(ctx context.Context, data []byte, name string) (string, error) {
+func drawDocx(ctx context.Context, data []byte, name string) (page string, said drawnSaid, err error) {
 	if !bytes.HasPrefix(data, []byte("PK")) {
-		return "", wdNotDocx(data)
+		return "", said, wdNotDocx(data)
 	}
 	p, err := openOOX(ctx, data)
 	if errors.Is(err, errDocTooBig) {
-		return "", err
+		return "", said, err
 	}
 	if err != nil {
-		return "", errWdNot
+		return "", said, errWdNot
 	}
 	main := "word/document.xml"
 	for _, r := range p.rels("") {
@@ -143,10 +143,10 @@ func drawDocx(ctx context.Context, data []byte, name string) (string, error) {
 	}
 	src, err := p.read(main)
 	if errors.Is(err, errDocTooBig) || ctx.Err() != nil {
-		return "", err
+		return "", said, err
 	}
 	if err != nil {
-		return "", errWdNot
+		return "", said, errWdNot
 	}
 	d := &wdView{ctx: ctx, pkg: p, chains: map[string][]*wdStyle{}, counts: map[string]*wdCount{}, classes: map[string]string{},
 		rels: p.rels(main)}
@@ -167,12 +167,12 @@ func drawDocx(ctx context.Context, data []byte, name string) (string, error) {
 	d.readLists(part("numbering", "word/numbering.xml"))
 	d.notes.parts = map[string][]byte{"foot": part("footnotes", "word/footnotes.xml"), "end": part("endnotes", "word/endnotes.xml")}
 	if err := d.readSections(src); err != nil {
-		return "", err
+		return "", said, err
 	}
 	if err := d.drawBody(src); err != nil {
-		return "", err
+		return "", said, err
 	}
-	return d.finish(name), nil
+	return d.finish(name), drawnSaid{Late: d.images.late}, nil
 }
 
 // wdNotDocx says what bytes that are no zip package are.

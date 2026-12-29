@@ -8,10 +8,8 @@
 package main
 
 import (
-	"bytes"
 	"encoding/base64"
 	"fmt"
-	"image"
 	"math"
 	"regexp"
 	"strconv"
@@ -132,7 +130,8 @@ func (d *pvDeck) makePicture(part string, wide int) (p pvPicture) {
 	}
 	// Pictures have a count of their own: a deck of photos must not use up
 	// what its slides' text is read with.
-	if d.inflated > pvMaxInflated || d.pictureRoom <= 0 || !d.pictureUntil.IsZero() && time.Now().After(d.pictureUntil) {
+	late := !d.pictureUntil.IsZero() && time.Now().After(d.pictureUntil)
+	if d.late = d.late || late; late || d.inflated > pvMaxInflated || d.pictureRoom <= 0 {
 		return pvPicture{why: "Picture not shown"}
 	}
 	used := d.pkg.used
@@ -156,7 +155,7 @@ func (d *pvDeck) makePicture(part string, wide int) (p pvPicture) {
 	}()
 	_, w, h := sniffPicture(src)
 	if otherPicture(src) {
-		if c, _, err := image.DecodeConfig(bytes.NewReader(src)); err == nil {
+		if c, _, err := pictureConfig(src); err == nil {
 			w, h = c.Width, c.Height
 		}
 	}

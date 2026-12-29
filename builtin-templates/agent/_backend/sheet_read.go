@@ -67,9 +67,10 @@ type viewBook struct {
 	xmlSize  uint64   // what the sheets' parts say they are inflated: how much a calculation has to load
 	looks    *sheetLooks
 
-	names []definedName
-	calc  *sheetCalc // the calculation that isn't done yet (sheet_calc.go)
-	now   time.Time  // what NOW() is: the same for all of its formulas
+	names   []definedName
+	calc    *sheetCalc // the calculation that isn't done yet (sheet_calc.go)
+	now     time.Time  // what NOW() is: the same for all of its formulas
+	clocked bool       // one of them asked for it
 }
 
 // definedName is a name the workbook gives to cells, a value or a formula.

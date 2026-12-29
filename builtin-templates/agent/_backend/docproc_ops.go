@@ -44,19 +44,20 @@ func docOpSheetWrite(ctx context.Context, d *docHand, raw json.RawMessage) (any,
 
 // drawnSaid is what is said of a drawn page beside the page.
 type drawnSaid struct {
-	Count int `json:"count,omitempty"` // a deck's slides
+	Count int  `json:"count,omitempty"` // a deck's slides
+	Late  bool `json:"late,omitempty"`  // something was left out because there was no time for it: the same question again may say more
 }
 
-// docOpDrawn draws a Word document or a deck as a page. (A deck leaves out
-// what its deadline has no time for.)
+// docOpDrawn draws a Word document or a deck as a page. (It leaves out what
+// its deadline has no time for.)
 func docOpDrawn(ctx context.Context, d *docHand, _ json.RawMessage) (any, []byte, error) {
 	var said drawnSaid
 	var page string
 	var err error
 	if name := path.Base(d.Name); docKind(d.Name, d.Mime, nil) == "pptx" {
-		page, said.Count, err = pptxDrawn(ctx, d.data, name)
+		page, said, err = pptxDrawn(ctx, d.data, name)
 	} else {
-		page, err = drawDocx(ctx, d.data, name)
+		page, said, err = drawDocx(ctx, d.data, name)
 	}
 	if errors.Is(err, errDocTooBig) {
 		err = errDrawnBig
@@ -79,10 +80,11 @@ type sheetAsk struct {
 // sheetSaid is the answer: a page or a cell, as the route answers it.
 type sheetSaid struct {
 	Answer json.RawMessage `json:"answer"`
-	Late   bool            `json:"late,omitempty"` // it isn't the last word: formulas are still to be calculated
-	Sheet  int             `json:"sheet"`          // which one it is about
-	Read   []int           `json:"read"`           // the sheets that are read now: a page of one costs next to nothing
-	Size   int             `json:"size"`           // about what they take in memory
+	Late   bool            `json:"late,omitempty"`  // it isn't the last word: formulas are still to be calculated
+	Clock  bool            `json:"clock,omitempty"` // some of it is what the clock says (TODAY)
+	Sheet  int             `json:"sheet"`           // which one it is about
+	Read   []int           `json:"read"`            // the sheets that are read now: a page of one costs next to nothing
+	Size   int             `json:"size"`            // about what they take in memory
 }
 
 // open reads what the workbook is made of, once.
@@ -106,6 +108,9 @@ func docOpSheet(ctx context.Context, d *docHand, raw json.RawMessage) (any, []by
 		return nil, nil, err
 	}
 	b := d.book
+	if y, m, day := time.Now().Date(); b.clocked && time.Date(y, m, day, 0, 0, 0, 0, time.Local).After(b.now) {
+		b.newDay()
+	}
 	if q.Sheet < 0 {
 		q.Sheet = b.active
 	}
@@ -115,7 +120,10 @@ func docOpSheet(ctx context.Context, d *docHand, raw json.RawMessage) (any, []by
 	said := sheetSaid{Sheet: q.Sheet}
 	sh := b.sheets[q.Sheet]
 	if sh.data == nil {
-		defer debug.FreeOSMemory() // (what the reading itself took is the tile's again)
+		// (what the reading itself took is the tile's again, and little is
+		// piled up while its pages are asked for)
+		defer func() { debug.SetGCPercent(25); debug.FreeOSMemory() }()
+		debug.SetGCPercent(100)
 	}
 	if err := b.readSheet(ctx, d.data, sh); err != nil {
 		return nil, nil, err
@@ -136,7 +144,7 @@ func docOpSheet(ctx context.Context, d *docHand, raw json.RawMessage) (any, []by
 	if err != nil {
 		return nil, nil, err
 	}
-	said.Size = b.held(q.Sheet)
+	said.Size, said.Clock = b.held(q.Sheet), b.clocked
 	for i, x := range b.sheets {
 		if x.data != nil {
 			said.Read = append(said.Read, i)

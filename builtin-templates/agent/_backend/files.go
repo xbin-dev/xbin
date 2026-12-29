@@ -151,12 +151,9 @@ func (ag *Agent) runFileTool(ctx context.Context, run *Run, cfg Config, name str
 		docErr := ""
 		if f.Binary && isDocFile(f) && cfg.feature("docs") {
 			// a document reads as its Markdown, as doc_read gives it
-			data, err := ag.fileBytes(ctx, f)
+			out, err := readDocument(ctx, ag.asDoc(f), map[string]any{})
 			if err == nil {
-				var out string
-				if out, err = readDocument(ctx, f.Path, f.Mime, data, map[string]any{}); err == nil {
-					return sliceLines(out, toInt(args["offset"]), toInt(args["limit"])), nil
-				}
+				return sliceLines(out, toInt(args["offset"]), toInt(args["limit"])), nil
 			}
 			docErr = " — and as a document it doesn't read: " + err.Error()
 		}

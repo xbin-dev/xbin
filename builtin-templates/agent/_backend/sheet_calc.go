@@ -409,6 +409,21 @@ func numberSource(n float64) string {
 	return strconv.FormatFloat(n, 'E', -1, 64)
 }
 
+// clock is what time it is, the same for all formulas of a workbook. What
+// comes of it isn't to be kept.
+func (k *sheetCalc) clock() float64 {
+	k.b.clocked = true
+	return k.now
+}
+
+// newDay forgets what was read and calculated on another day.
+func (b *viewBook) newDay() {
+	for _, sh := range b.sheets {
+		sh.data = nil
+	}
+	b.calc, b.now, b.clocked = nil, time.Time{}, false
+}
+
 // serialTime is a moment as a workbook counts it, by the clock on the wall.
 func serialTime(t time.Time, d1904 bool) float64 {
 	n, _ := serialOf(t.Year(), int(t.Month()), t.Day(), d1904)

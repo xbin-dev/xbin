@@ -11,6 +11,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"runtime"
 	"strings"
@@ -28,25 +29,32 @@ type docFitT struct {
 
 // isOpen says whether a reader is to go without the filter.
 func (d *docFitT) isOpen(ctx context.Context) (bool, error) {
-	d.mu.Lock()
+	if !lockWithin(ctx, &d.mu) {
+		return false, errDocBusy
+	}
 	defer d.mu.Unlock()
 	if d.known {
 		return d.open, nil
 	}
-	var err, why error
-	for _, open := range []bool{false, false, true} { // (twice: the first may have been ended for want of memory)
-		if err = docTry(ctx, open); err == nil {
-			d.known, d.open = true, open
-			if open {
-				logf("documents are read by a process without a filter of system calls: with it, it can't read (%v)", why)
+	// with it, without it, and with it again: that the first try failed may
+	// have been for want of memory, which has passed by the third
+	why := docTry(ctx, false)
+	if why != nil {
+		if err := docTry(ctx, true); err != nil {
+			if e := (*docError)(nil); errors.As(err, &e) && !errors.Is(err, errDocBusy) {
+				err = errDocShort // (no document is at fault: this one is ours)
 			}
-			return open, nil
+			return false, err
 		}
-		if why = err; ctx.Err() != nil {
-			break
-		}
+		why = docTry(ctx, false)
 	}
-	return false, err
+	if ctx.Err() != nil {
+		return false, whyOver(ctx)
+	}
+	if d.known, d.open = true, why != nil; d.open {
+		logf("documents are read by a process without a filter of system calls: with it, it can't read (%v)", why)
+	}
+	return d.open, nil
 }
 
 func docTry(ctx context.Context, open bool) error {

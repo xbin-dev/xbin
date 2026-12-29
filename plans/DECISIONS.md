@@ -8907,7 +8907,7 @@ here: cut from the old end, never reword.
     ours as an empty cell.
   - *A process for each document.* The readers are memory-safe (Go; PDFium only as WebAssembly), and the tile's sandbox is around them. It wasn't enough: formulas that wait for each other 100,000 deep overflow Go's
     stack, which nothing catches, and `doc_read` of such a workbook ended the backend with everybody's conversations (since D201). So the backend starts itself again for a document: no environment, no file, no
-    connection, no program, nothing executable, two minutes of processor time, the memory its size asks for out of a gigabyte that all of them share, and an end at the asker's deadline. It starts in 10 ms. A PDF stays
+    connection, no program, nothing executable, two minutes of processor time, the memory its size asks for out of a gigabyte that all of them share (`docroom.go`: whose turn it is), and an end. It starts in 10 ms. A PDF stays
     in the backend: WebAssembly is that sandbox already, and compiling PDFium takes two seconds. So do PNG, JPEG and GIF, which Go's own library decodes, their size looked at first; TIFF, BMP and WebP
     (golang.org/x/image) are decoded in that process.
   - *The filter is a list of the calls it keeps, not of those it gives up.* It was the other way round for a day, and a reviewer found what was missing in an hour (extended attributes, another process's priority, a

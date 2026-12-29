@@ -149,7 +149,9 @@ func drawnText(t testing.TB, page string) string {
 // drawnHere draws a document the way its process does, in this one.
 func drawnHere(ctx context.Context, name string, data []byte) (string, error) {
 	q := docQuestion{Op: "drawn"}
-	q.Until, _ = ctx.Deadline()
+	if end, ok := ctx.Deadline(); ok {
+		q.Left = time.Until(end)
+	}
 	a, page := (&docHand{docFile: docFile{Name: name, data: data}}).answer(q)
 	if a.Error != "" {
 		return "", &docError{a.Error, a.Code}
@@ -163,11 +165,12 @@ func closeBooks(t *testing.T) int {
 	t.Helper()
 	books.mu.Lock()
 	defer books.mu.Unlock()
-	held := len(books.books)
+	held, idle := len(books.books), books.idleLocked("")
+	for _, k := range idle {
+		books.endLocked(k)
+	}
 	for k := range books.books {
-		if !books.letGoLocked(k) {
-			t.Errorf("%s is still being asked", k)
-		}
+		t.Errorf("%s is still being asked", k)
 	}
 	return held
 }
@@ -176,21 +179,27 @@ func closeBooks(t *testing.T) int {
 // that ended and were never waited for too.
 func readers(t *testing.T) (n int) {
 	t.Helper()
-	all, err := os.ReadDir("/proc")
-	if err != nil {
+	if _, err := os.ReadDir("/proc"); err != nil {
 		t.Skip("no /proc")
 	}
+	return len(procsOf(""))
+}
+
+// procsOf are this process's own, of the program named ("" any).
+func procsOf(name string) (pids []int) {
+	all, _ := os.ReadDir("/proc")
 	for _, d := range all {
+		pid, no := strconv.Atoi(d.Name())
 		b, err := os.ReadFile("/proc/" + d.Name() + "/stat")
-		if _, no := strconv.Atoi(d.Name()); no != nil || err != nil {
+		if no != nil || err != nil {
 			continue
 		}
-		_, rest, _ := strings.Cut(string(b), ") ")
-		if f := strings.Fields(rest); len(f) > 1 && f[1] == strconv.Itoa(os.Getpid()) {
-			n++
+		head, rest, _ := strings.Cut(string(b), ") ")
+		if f := strings.Fields(rest); len(f) > 1 && f[1] == strconv.Itoa(os.Getpid()) && (name == "" || strings.HasSuffix(head, "("+name)) {
+			pids = append(pids, pid)
 		}
 	}
-	return n
+	return pids
 }
 
 func TestDrawnRoute(t *testing.T) {

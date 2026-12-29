@@ -453,9 +453,9 @@ func TestDocsPptxDrawnOwnDeck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, n, err := pptxDrawn(context.Background(), data, "q3.pptx")
-	if err != nil || n != 4 {
-		t.Fatalf("%d slides, %v", n, err)
+	page, said, err := pptxDrawn(context.Background(), data, "q3.pptx")
+	if err != nil || said.Count != 4 {
+		t.Fatalf("%d slides, %v", said.Count, err)
 	}
 	pvHarmless(t, page)
 	mustContain(t, "our own deck", page, "<title>q3.pptx</title>", "Q3 review", "Numbers &amp; next", "font-weight:700", "three", "say it", "Region", "EU", "data:image/png;base64,", `aria-label="Slide 4"`)

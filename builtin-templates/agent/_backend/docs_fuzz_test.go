@@ -40,7 +40,7 @@ func FuzzDocxRead(f *testing.F) {
 // A document drawn as a page (D442) is a page whatever it is made of: its
 // markup closed, nothing in it that runs or loads, no longer than it may be.
 func fuzzDrawn(t *testing.T, data []byte) {
-	page, err := drawDocx(fuzzCtx(t), data, "f.docx")
+	page, _, err := drawDocx(fuzzCtx(t), data, "f.docx")
 	if err != nil {
 		return
 	}

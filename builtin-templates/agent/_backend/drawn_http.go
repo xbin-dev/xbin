@@ -11,13 +11,13 @@
 // in it is asked of the network.
 //
 // It is drawn (docs_docx_view.go, docs_pptx_view.go) by a process that has
-// the one document and can reach nothing (docproc.go), within drawnTime. It
-// isn't kept here: its ETag comes from the file's blob, which never changes,
-// so a client that has it already is answered 304 before anything is read.
+// the one document and can reach nothing (docproc.go). It isn't kept here:
+// its ETag comes from the file's blob, which never changes, so a client that
+// has it already is answered 304 before anything is read. One that left
+// something out for want of time (late) has none.
 package main
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -25,14 +25,12 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	xbin "github.com/xbin-dev/xbin/sdk"
 )
 
 const (
-	drawnTime = 25 * time.Second
-	drawnRev  = 1 // counts what the same file is drawn as: a page kept from before is then asked for again
+	drawnRev = 1 // counts what the same file is drawn as: a page kept from before is then asked for again
 
 	drawnMaxHTML     = 4 << 20 // of one page, without its pictures
 	drawnMaxPictures = 6 << 20 // of the pictures in one page, as they are written there
@@ -70,13 +68,13 @@ func handleDrawn(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), drawnTime)
-	defer cancel()
 	out := drawnPage{Version: f.Version, Kind: kind}
-	page, err := docOnce(ctx, agent.asDoc(f), "drawn", nil, &out.drawnSaid)
-	if err != nil {
+	page, err := docOnce(r.Context(), agent.asDoc(f), personsTurn, "drawn", nil, &out.drawnSaid)
+	if err != nil || out.Late {
 		h.Del("ETag")
 		h.Set("Cache-Control", "no-store")
+	}
+	if err != nil {
 		docRefuse(w, err)
 		return
 	}

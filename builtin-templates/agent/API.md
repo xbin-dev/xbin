@@ -3084,7 +3084,9 @@ read: try again`), **502** when the file store didn't give the file.
   one. What isn't calculated within three seconds comes later: the answer has
   `late` and isn't to be kept, and the same question says more.
 
-A workbook that was read stays read for five minutes, four of them at most.
+A workbook that was read stays read for five minutes, twelve of them at most. An
+answer that isn't the last word (`late`), or in which a formula asked for the time
+(TODAY), has no `ETag` and `Cache-Control: no-store`.
 100,000 rows of ten columns take about a second, then a millisecond a page.
 
 **A PDF's pages.** `/pages` has the sizes, for a reader to lay all pages out
@@ -3099,7 +3101,9 @@ that was asked for are drawn ahead.
 srcdoc>` under `default-src 'none'; style-src 'unsafe-inline'; img-src data:;
 font-src data:`: no script, no link that goes anywhere, its pictures in it. It is
 4 MB and 6 MB of pictures at most (a deck 6 and 10), and says so where it ends
-early; `count` is how many slides the deck has. A Word document isn't cut into
+early; `count` is how many slides the deck has. With `late` something was left out
+because there was no time for it: it isn't to be kept, and the same question may
+say more. A Word document isn't cut into
 pages: a new sheet begins where it has a page break or a new section, with that
 section's header and footer. A deck is a box per slide, its number and its notes
 under it. What can't be drawn stands as a grey box that names it: EMF and WMF
@@ -3114,14 +3118,19 @@ program started again, with an empty environment. Before it sees the first byte
 it gives up every system call but those a program needs to compute and to answer
 (seccomp: it opens no file and no connection, starts no program, signals nobody,
 and has no shared and no executable memory), and takes limits: two minutes of
-processor time and the memory its document's size asks for, from 384 MiB to
-1 GiB (1.5 where `sheet_write` changes a large workbook in place). It ends with
-its answer, or at the asker's deadline.
+processor time and the memory its document's size asks for, from 288 to 640 MiB
+(1.5 GiB where `sheet_write` changes a large workbook in place). It ends with its
+answer.
 
-All of them have 1 GiB together. Who comes when that is taken waits for it; a
-workbook somebody scrolls counts for what it really takes, and makes way when
-nobody is asking it anything. A file that breaks its reader is one that isn't
-shown, and nobody else notices.
+**Whose turn it is** (`_backend/docroom.go`). All readers have 1 GiB together, and
+the agents' tools at most 640 MiB of it, so that a person who opens a file finds
+some. Who comes when it is taken waits, 20 seconds at most (a tool 40), and the
+file is loaded only then; the reading has 25 seconds of its own (a tool's 70). One
+that has gone on for 20 ends when somebody waits, and so does one whose asker has
+left. A workbook somebody scrolls counts for what it really takes, and is let go of
+when that lets the next one begin. A file that breaks its reader is one that isn't
+shown, and nobody else notices; one whose reader the tile had no memory or threads
+for is read once more, and then answered **503**.
 
 Before the first document the backend tries a reader with a workbook of its own.
 Where one can't read under that filter (a Go to come may need another call) or the

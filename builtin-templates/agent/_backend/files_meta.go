@@ -376,6 +376,15 @@ func (d *DB) fileVersion(runID int64, path string, v int) (*ReplFile, error) {
 // Where acceptUpload finds a free name for a person's upload, this is the
 // agent keeping one file up to date.
 func (ag *Agent) putFileData(ctx context.Context, runID int64, name string, data []byte, declared string, src *fileSource) (f, prev *ReplFile, unchanged bool, err error) {
+	return ag.putFileDataAt(ctx, runID, name, anyVersion, data, declared, src)
+}
+
+const anyVersion = -1
+
+// putFileDataAt is putFileData for data that was made from version of of the
+// file (0: there was none): it takes no other's place. A version somebody
+// else has put there meanwhile is an error, and stays.
+func (ag *Agent) putFileDataAt(ctx context.Context, runID int64, name string, of int, data []byte, declared string, src *fileSource) (f, prev *ReplFile, unchanged bool, err error) {
 	p, err := normReplPath(name)
 	if err != nil {
 		return nil, nil, false, err
@@ -391,6 +400,13 @@ func (ag *Agent) putFileData(ctx context.Context, runID int64, name string, data
 	src = byRun(src, asked, runID).sized(data)
 	sum := shaHex(data)
 	cur, curErr := ag.db.replFileAt(runID, p)
+	switch {
+	case of == anyVersion:
+	case curErr != nil && of != 0:
+		return nil, nil, false, fmt.Errorf("%s was deleted while it was being changed: nothing was written", p)
+	case curErr == nil && cur.Version != of:
+		return nil, nil, false, fmt.Errorf("%s was changed by somebody else meanwhile (it is v%d now): nothing was written. Read it again and make the change on that", p, cur.Version)
+	}
 	if curErr == nil && ag.fileSHA(ctx, cur) == sum {
 		if src != nil { // where it is up to date with now
 			_, _ = ag.db.q.Exec(`UPDATE repl_files SET sha256=?, source=?, meta_ver=version WHERE run_id=? AND path=? AND version=?`,

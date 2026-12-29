@@ -433,17 +433,17 @@ func TestSheetShelf(t *testing.T) {
 	}
 	have := func() string { return strings.Join(docKeys(s.books), " ") }
 	for i := range bookMost {
-		ask(fmt.Sprint(i), time.Duration(bookMost-i)*time.Minute)
+		ask(fmt.Sprintf("%02d", i), time.Duration(bookMost-i)*time.Second)
 	}
-	oldest := s.books["0"]
+	oldest := s.books["00"]
 	oldest.mu.Lock()
 	ask("a", 0)
-	if have() != "0 2 3 a" {
+	if len(s.books) != bookMost || !strings.HasPrefix(have(), "00 02 03 ") || !strings.HasSuffix(have(), " a") {
 		t.Fatalf("the oldest is being asked something: %s are held", have())
 	}
 	oldest.mu.Unlock()
 	ask("b", 0)
-	if have() != "2 3 a b" {
+	if len(s.books) != bookMost || !strings.HasPrefix(have(), "02 03 ") || !strings.HasSuffix(have(), " a b") {
 		t.Fatalf("too many: %s", have())
 	}
 	// one that was let go of while somebody waited for it isn't theirs to start

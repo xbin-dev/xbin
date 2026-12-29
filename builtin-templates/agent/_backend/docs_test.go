@@ -352,7 +352,7 @@ func TestDocsPDF(t *testing.T) {
 	}
 	data := tinyPDF("Hello PDF", "Second page here")
 	ctx := context.Background()
-	got, n, err := readPDF(ctx, data, nil)
+	got, n, err := readPDF(ctx, &docFile{data: data}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -360,11 +360,11 @@ func TestDocsPDF(t *testing.T) {
 		t.Fatalf("pages: %d", n)
 	}
 	mustContain(t, "pdf", got, "## Page 1", "Hello PDF", "## Page 2", "Second page here")
-	one, _, _ := readPDF(ctx, data, func(i int) bool { return i == 2 })
+	one, _, _ := readPDF(ctx, &docFile{data: data}, func(i int) bool { return i == 2 })
 	if strings.Contains(one, "Hello PDF") {
 		t.Fatal("page filter")
 	}
-	img, total, err := renderPDFPage(ctx, data, 1)
+	img, total, err := renderPDFPage(ctx, &docFile{data: data}, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -375,10 +375,10 @@ func TestDocsPDF(t *testing.T) {
 	if err != nil || cfg.Width < 300 || cfg.Height < 200 {
 		t.Fatalf("page picture: %v %+v", err, cfg)
 	}
-	if _, _, err := renderPDFPage(ctx, data, 9); err == nil {
+	if _, _, err := renderPDFPage(ctx, &docFile{data: data}, 9); err == nil {
 		t.Fatal("a page out of range should say so")
 	}
-	if _, _, err := readPDF(ctx, []byte("%PDF-1.4 broken"), nil); err == nil {
+	if _, _, err := readPDF(ctx, &docFile{data: []byte("%PDF-1.4 broken")}, nil); err == nil {
 		t.Fatal("a broken PDF should not read")
 	}
 	// the module mounts no filesystem: a PDF naming a host file reads nothing of it

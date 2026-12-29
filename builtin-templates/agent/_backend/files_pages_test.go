@@ -254,7 +254,7 @@ func TestPagesDrawn(t *testing.T) {
 		t.Fatalf("a wide page: %v", b)
 	}
 	// the agent (doc_view) sees what a person does
-	seen, _, err := renderPDFPage(ctx, data, 1)
+	seen, _, err := renderPDFPage(ctx, &docFile{data: data}, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +263,7 @@ func TestPagesDrawn(t *testing.T) {
 	}
 	at(m, "half red on paper, seen by the agent", 30, 123, color.RGBA{255, 128, 128, 255})
 	at(m, "a form's field, seen by the agent", 214, 123, color.RGBA{0, 255, 0, 255})
-	if seen, _, err = renderPDFPage(ctx, data, 3); err != nil {
+	if seen, _, err = renderPDFPage(ctx, &docFile{data: data}, 3); err != nil {
 		t.Fatal(err)
 	}
 	if m, err = png.Decode(bytes.NewReader(seen)); err != nil || m.Bounds() != image.Rect(0, 0, 12, 1680) {
@@ -460,7 +460,7 @@ func TestPagesGiveWay(t *testing.T) {
 		t.Fatalf("a request that is gone: %v", err)
 	}
 	until(t, "out of the line", func() bool { return pdfInLine.Load() == 0 && d.idle() })
-	if _, _, err := renderPDFPage(gone, tinyPDF("x"), 1); !errors.Is(err, context.Canceled) {
+	if _, _, err := renderPDFPage(gone, &docFile{data: tinyPDF("x")}, 1); !errors.Is(err, context.Canceled) {
 		t.Fatalf("the agent's own, cancelled: %v", err)
 	}
 
@@ -515,7 +515,7 @@ func TestPagesTooSlow(t *testing.T) {
 	if _, err := d.ask(ctx, ag, "b", 1, 256); err != nil {
 		t.Fatalf("with time: %v", err)
 	}
-	if _, n, err := renderPDFPage(ctx, tinyPDF("x"), 1); err != nil || n != 1 {
+	if _, n, err := renderPDFPage(ctx, &docFile{data: tinyPDF("x")}, 1); err != nil || n != 1 {
 		t.Fatalf("the agent's own after it: %v", err)
 	}
 	until(t, "done", d.idle)
@@ -671,7 +671,7 @@ func TestPDFMemoryHeld(t *testing.T) {
 		t.Skip("compiles the PDFium module (seconds)")
 	}
 	was, open := debug.SetMemoryLimit(-1), int64(0)
-	if err := withPDF(context.Background(), tinyPDF("x"), func(pdfium.Pdfium, references.FPDF_DOCUMENT, int) error {
+	if err := withPDF(context.Background(), &docFile{data: tinyPDF("x")}, func(pdfium.Pdfium, references.FPDF_DOCUMENT, int) error {
 		open = debug.SetMemoryLimit(-1)
 		return nil
 	}); err != nil {

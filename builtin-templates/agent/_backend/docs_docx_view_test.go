@@ -71,7 +71,7 @@ func drawnDocx(t testing.TB, data []byte) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	page, err := drawDocx(ctx, data, "a <b> & c.docx")
+	page, _, err := drawDocx(ctx, data, "a <b> & c.docx")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -433,12 +433,12 @@ func TestDocsDrawnLimits(t *testing.T) {
 	if len(bomb) > 1<<20 {
 		t.Fatalf("a bomb of %d bytes", len(bomb))
 	}
-	if _, err := drawDocx(ctx, bomb, "b"); err != errDocTooBig {
+	if _, _, err := drawDocx(ctx, bomb, "b"); err != errDocTooBig {
 		t.Fatalf("the bomb: %v", err)
 	}
 	gone, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := drawDocx(gone, docxOf(line), "g"); err == nil {
+	if _, _, err := drawDocx(gone, docxOf(line), "g"); err == nil {
 		t.Fatal("drawn for nobody")
 	}
 	if got := drawnText(t, drawnDocx(t, docxOf(""))); got != "" {

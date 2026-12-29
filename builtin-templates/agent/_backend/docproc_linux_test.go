@@ -68,6 +68,9 @@ var _ = func() bool {
 		case "wait": // (as a reader that looks at its deadline does)
 			<-ctx.Done()
 			return nil, nil, ctx.Err()
+		case "left":
+			end, _ := ctx.Deadline()
+			return time.Until(end).Milliseconds(), nil, nil
 		case "zone":
 			z, _ := time.Now().Zone()
 			return z, nil, nil
@@ -151,7 +154,7 @@ func probeReach() map[string]string {
 }
 
 func probe(ctx context.Context, what string, out any) error {
-	_, err := docOnce(ctx, docFile{Name: "x", data: []byte("abc")}, "probe", what, out)
+	_, err := docOnce(ctx, docFile{Name: "x", data: []byte("abc")}, personsTurn, "probe", what, out)
 	return err
 }
 
@@ -222,10 +225,10 @@ func TestDocProcReachesNothing(t *testing.T) {
 		was := docCommand
 		defer func() { docCommand = was }()
 		docCommand = func() []string {
-			return []string{"/bin/sh", "-c", `ulimit -d 350000 && ulimit -t 90 && exec ` + self}
+			return []string{"/bin/sh", "-c", `ulimit -d 250000 && ulimit -t 90 && exec ` + self}
 		}
 		reachesNothing(t)
-		limited(t, 350000<<10, 90)
+		limited(t, 250000<<10, 90)
 	})
 	p, err := startDoc(context.Background(), docFile{})
 	if err != nil {
@@ -257,7 +260,7 @@ func TestDocProcStartsLast(t *testing.T) {
 // A Go that needs a call the filter doesn't have reads documents all the
 // same; one that can't read at all says so, and is tried again.
 func TestDocProcFits(t *testing.T) {
-	was, how := docCommand, docFit.known
+	was, how, open := docCommand, docFit.known, docFit.open
 	fresh := func(env string) {
 		self, err := os.Executable()
 		if err != nil {
@@ -266,7 +269,7 @@ func TestDocProcFits(t *testing.T) {
 		docCommand = func() []string { return []string{"/usr/bin/env", env, self} }
 		docFit.known, docFit.open = false, false
 	}
-	defer func() { docCommand, docFit.known, docFit.open = was, how, false }()
+	defer func() { docCommand, docFit.known, docFit.open = was, how, open }()
 	var n int
 	fresh("DOC_PROC_TEST=lame")
 	if err := probe(context.Background(), "", &n); err == nil || docFit.known {
@@ -280,6 +283,26 @@ func TestDocProcFits(t *testing.T) {
 	if err := probe(context.Background(), "", &n); err != nil || n != 3 || docFit.open || !docFit.known {
 		t.Fatalf("read with the filter: %d %v, open: %v", n, err, docFit.open)
 	}
+	// a first try that failed for something that has passed isn't the filter's fault
+	fresh("DOC_PROC_TEST=")
+	real, tries := docCommand, 0
+	docCommand = func() []string {
+		if tries++; tries == 1 {
+			return []string{"/bin/false"}
+		}
+		return real()
+	}
+	if err := probe(context.Background(), "", &n); err != nil || docFit.open || !docFit.known {
+		t.Fatalf("the filter is off for good: %v, open: %v", err, docFit.open)
+	}
+	// whoever waits for the try waits no longer than their time
+	docFit.mu.Lock()
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := docFit.isOpen(ctx); err != errDocBusy {
+		t.Fatalf("%v", err)
+	}
+	docFit.mu.Unlock()
 }
 
 // Whatever a document does to the process that reads it, this one gets an
@@ -291,12 +314,12 @@ func TestDocProcEndsAlone(t *testing.T) {
 		}
 		t.Run(what, func(t *testing.T) {
 			t.Parallel()
-			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+			turn := docTurn{read: 60 * time.Second}
 			if what == "spin" {
-				cancel()
-				ctx, cancel = context.WithTimeout(context.Background(), 300*time.Millisecond)
+				turn.read = 300 * time.Millisecond
 			}
-			defer cancel()
+			ctx, done := reading(context.Background(), turn, func() bool { return false })
+			defer done()
 			p, err := startDoc(ctx, docFile{Name: "x"})
 			if err != nil {
 				t.Fatal(err)
@@ -324,15 +347,13 @@ func TestDocProcEndsAlone(t *testing.T) {
 // What a reader answers is not taken on its word: one that promises more than
 // it sends costs nothing, and one that names a status gets a refusal's.
 func TestDocProcIsNotBelieved(t *testing.T) {
-	was, known := docCommand, docFit.known
-	defer func() { docCommand, docFit.known = was, known }()
-	docFit.known = true
+	was, known, turn := docCommand, docFit.known, personsTurn
+	defer func() { docCommand, docFit.known, personsTurn = was, known, turn }()
+	docFit.known, personsTurn.read = true, 2*time.Second
 	says := func(script string) error {
 		docCommand = func() []string { return []string{"/bin/sh", "-c", script} }
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
 		var out any
-		return probe(ctx, "", &out)
+		return probe(context.Background(), "", &out)
 	}
 	for _, code := range []string{"000", "101", "200", "999"} {
 		err := says(`printf '\030\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0{"error":"x","code":` + code + `}'; cat > /dev/null`)
@@ -374,13 +395,21 @@ func TestDocProcAnswersOneAfterTheOther(t *testing.T) {
 	}
 }
 
-// What reads knows how long the one who asked waits, and may say by itself
-// that it was too long: the two are the same to who reads it.
+// What reads knows how long it may, and may say by itself that it was too
+// long: the two are the same to who reads it. Where who asked had less time
+// than that, it isn't the document that was slow.
 func TestDocProcKnowsItsDeadline(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
+	was := personsTurn
+	defer func() { personsTurn = was }()
+	personsTurn.read = 500 * time.Millisecond
 	var out any
-	if err := probe(ctx, "wait", &out); err == nil || err.Error() != errDocSlow.Msg {
+	if err := probe(context.Background(), "wait", &out); err == nil || err.Error() != errDocSlow.Msg {
+		t.Fatal(err)
+	}
+	personsTurn.read = time.Minute
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if err := probe(ctx, "spin", &out); err != errDocBusy {
 		t.Fatal(err)
 	}
 	// somebody who leaves has no answer to read
@@ -397,38 +426,6 @@ func TestDocProcHasTheZone(t *testing.T) {
 	var z string
 	if err := probe(context.Background(), "zone", &z); err != nil || z != "JST" {
 		t.Fatalf("%q %v", z, err)
-	}
-}
-
-// Memory is handed out in the order it was asked for, given back whatever
-// becomes of who asked, and what isn't used makes way.
-func TestDocRoom(t *testing.T) {
-	r := &docRoomT{size: 10}
-	bg := context.Background()
-	none := func() {}
-	if err := r.take(bg, 6, none); err != nil {
-		t.Fatal(err)
-	}
-	short := false
-	ctx, cancel := context.WithTimeout(bg, 20*time.Millisecond)
-	defer cancel()
-	if err := r.take(ctx, 5, func() { short = true }); err != errDocBusy || !short || r.taken != 6 || len(r.line) != 0 {
-		t.Fatalf("5 of 4: %v, %d taken, %d wait", err, r.taken, len(r.line))
-	}
-	got := make(chan int, 2)
-	for i, n := range []int{8, 1} { // (the small one behind the large one waits its turn)
-		go func() { _ = r.take(bg, n, none); got <- n }()
-		for !func() bool { r.mu.Lock(); defer r.mu.Unlock(); return len(r.line) == i+1 }() {
-			time.Sleep(time.Millisecond)
-		}
-	}
-	r.give(6)
-	if a, b := <-got, <-got; a+b != 9 || r.taken != 9 {
-		t.Fatalf("%d and %d, %d taken", a, b, r.taken)
-	}
-	r.give(8)
-	if err := r.take(bg, 1000, func() { r.give(1) }); err != nil || r.taken != 10 { // more than there is: all of it
-		t.Fatalf("%v, %d taken", err, r.taken)
 	}
 }
 
@@ -531,75 +528,12 @@ func TestSheetProcessStays(t *testing.T) {
 		t.Fatalf("somebody left, and the process with them: %v", err)
 	}
 	var n int
-	if _, err := docOnce(context.Background(), docFile{Name: "x", mem: docRoomSize}, "probe", "", &n); err != nil {
+	if _, err := docOnce(context.Background(), docFile{Name: "x", mem: roomSize}, personsTurn, "probe", "", &n); err != nil {
 		t.Fatal(err)
 	}
 	books.mu.Lock()
 	defer books.mu.Unlock()
 	if len(books.books) != 0 {
 		t.Fatal("it kept memory that somebody waited for")
-	}
-}
-
-// Large workbooks need all the memory there is, one after the other. Two that
-// go to another sheet at once don't wait for each other, and one that is just
-// being asked something makes way as soon as it has answered.
-func TestSheetsMakeWay(t *testing.T) {
-	ag, _ := accessFixture(t)
-	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
-	closeBooks(t)
-	defer closeBooks(t)
-	var files []*ReplFile
-	for i := range 2 {
-		sheet := func(n int) string {
-			return fmt.Sprintf(`<sheetData><row r="1"><c r="A1"><v>%d</v></c></row></sheetData>`, n)
-		}
-		f := *upload(t, ag, id, fmt.Sprintf("big%d.xlsx", i), mimeXlsx, bookOf(t, []string{sheet(10 * i), sheet(10*i + 1), sheet(10*i + 2)}))
-		f.Bytes = 100 << 20 // (as if)
-		files = append(files, &f)
-	}
-	for sheet := range 3 {
-		var wg sync.WaitGroup
-		for i, f := range files {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				out, _, err := books.answer(context.Background(), f.Blob, f, sheetAsk{Kind: "xlsx", Sheet: sheet, From: 1})
-				if err != nil || !strings.Contains(string(out), fmt.Sprintf(`"t":"%d"`, 10*i+sheet)) {
-					t.Errorf("sheet %d of the %d. workbook: %v %s", sheet, i+1, err, clip(string(out), 200))
-				}
-			}()
-		}
-		wg.Wait()
-	}
-	h, err := books.have(context.Background(), files[0].Blob) // (it is being asked something)
-	if err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error)
-	go func() {
-		var n int
-		_, err := docOnce(context.Background(), docFile{Name: "x", mem: docRoomSize}, "probe", "", &n)
-		done <- err
-	}()
-	for !docRoom.short() {
-		time.Sleep(time.Millisecond)
-	}
-	h.mu.Unlock()
-	books.tidy(files[0].Blob) // (as its asker does, once it has its answer)
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("a workbook nobody asks anything keeps the memory another waits for")
-	}
-	// one that can't be started gives back what it took
-	was := docCommand
-	docCommand = func() []string { return []string{"/no/such/program"} }
-	defer func() { docCommand = was }()
-	if _, _, err := books.answer(context.Background(), files[1].Blob, files[1], sheetAsk{Kind: "xlsx", Sheet: 0, From: 1}); err == nil || docRoom.taken != 0 {
-		t.Fatalf("%v, %d bytes are taken", err, docRoom.taken)
 	}
 }

@@ -106,14 +106,15 @@ func pdfiumPool() (pdfium.Pool, error) {
 	return pdfPool, pdfErr
 }
 
-// withPDF opens data in a fresh PDFium instance and runs fn on it, under
+// withPDF opens f in a fresh PDFium instance and runs fn on it, under
 // ctx and pdfCallTimeout; a call still running at the deadline has its
-// instance killed. It waits for its turn first, no longer than ctx.
+// instance killed. It waits for its turn first, no longer than ctx, and
+// loads the file then: of those that wait none is held.
 //
 // After an error fn may still be running (a killed call returns when it
 // notices): what fn writes is only to be read after a nil error, or under a
 // lock.
-func withPDF(ctx context.Context, data []byte, fn func(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, pages int) error) error {
+func withPDF(ctx context.Context, f *docFile, fn func(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, pages int) error) error {
 	if _, err := pdfiumPool(); err != nil {
 		return err
 	}
@@ -121,6 +122,10 @@ func withPDF(ctx context.Context, data []byte, fn func(inst pdfium.Pdfium, doc r
 		return err
 	}
 	defer leavePDF()
+	data, err := f.bytes(ctx)
+	if err != nil {
+		return err
+	}
 	return onPDF(ctx, data, fn)
 }
 
@@ -226,10 +231,10 @@ func pdfOpenErr(err error) error {
 
 // readPDF returns the text of the wanted pages (1-based; nil: all, up to
 // pdfMaxPages) as "## Page N" sections, and the page count.
-func readPDF(ctx context.Context, data []byte, want func(int) bool) (string, int, error) {
+func readPDF(ctx context.Context, f *docFile, want func(int) bool) (string, int, error) {
 	var b strings.Builder
 	total := 0
-	err := withPDF(ctx, data, func(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, pages int) error {
+	err := withPDF(ctx, f, func(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, pages int) error {
 		total = pages
 		empty := 0
 		for i := 0; i < min(pages, pdfMaxPages); i++ {
@@ -263,10 +268,10 @@ func readPDF(ctx context.Context, data []byte, want func(int) bool) (string, int
 // renderPDFPage draws page (1-based) as a PNG for the model, its longer side
 // at most pdfViewMaxPx: as a person is shown it (drawPage), what a form's
 // fields hold too.
-func renderPDFPage(ctx context.Context, data []byte, page int) ([]byte, int, error) {
+func renderPDFPage(ctx context.Context, f *docFile, page int) ([]byte, int, error) {
 	var img *image.RGBA
 	total := 0
-	err := withPDF(ctx, data, func(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, pages int) error {
+	err := withPDF(ctx, f, func(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, pages int) error {
 		total = pages
 		if page < 1 || page > pages {
 			return fmt.Errorf("page %d is out of range (the PDF has %d)", page, pages)

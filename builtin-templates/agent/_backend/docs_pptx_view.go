@@ -52,6 +52,7 @@ type pvDeck struct {
 	ctx          context.Context
 	until        time.Time // when it stops drawing and ends the page
 	pictureUntil time.Time // when it leaves pictures out, for the slides to be there
+	late         bool      // it left something out for that
 	pkg          *ooxPkg
 	w, h         float64 // a slide, in EMU
 	relsOf       map[string]map[string]ooxRel
@@ -75,14 +76,14 @@ type pvDeck struct {
 	over    bool
 }
 
-// pptxDrawn is the page and how many slides the deck has.
-func pptxDrawn(ctx context.Context, data []byte, name string) (page string, count int, err error) {
+// pptxDrawn is the page, and how many slides the deck has.
+func pptxDrawn(ctx context.Context, data []byte, name string) (page string, said drawnSaid, err error) {
 	pkg, err := openOOX(ctx, data)
 	switch {
 	case errors.Is(err, errDocTooBig):
-		return "", 0, errDrawnBig
+		return "", said, errDrawnBig
 	case err != nil:
-		return "", 0, pvNotDeck(data)
+		return "", said, pvNotDeck(data)
 	}
 	d := &pvDeck{ctx: ctx, pkg: pkg, w: 9144000, h: slideH, relsOf: map[string]map[string]ooxRel{}, kept: map[string]*pvNode{}, holders: map[string][]pvHolder{}, looks: map[string]*pvLook{},
 		keptLeft: pvMaxKept, tables: map[string]*pvNode{}, defined: map[string]string{}, fonts: map[string]string{}, pictures: map[string]pvPicture{}, pictureRoom: pvMaxPictures}
@@ -95,10 +96,10 @@ func pptxDrawn(ctx context.Context, data []byte, name string) (page string, coun
 		if errors.Is(err, errDocTooBig) {
 			err = errDrawnBig
 		}
-		return "", 0, err
+		return "", said, err
 	}
 	if len(order) == 0 {
-		return "", 0, errDeckEmpty
+		return "", said, errDeckEmpty
 	}
 	var body strings.Builder
 	for i, part := range order {
@@ -109,18 +110,18 @@ func pptxDrawn(ctx context.Context, data []byte, name string) (page string, coun
 			break
 		}
 		if err := ctx.Err(); err != nil {
-			return "", 0, err
+			return "", said, err
 		}
 		body.WriteString(d.section(part, i+1))
 		d.written = body.Len()
 	}
 	if err := ctx.Err(); err != nil {
-		return "", 0, err
+		return "", said, err
 	}
 	if d.over {
 		body.WriteString(`<p class="r">The rest is not shown.</p>`)
 	}
-	return d.head(name) + `<svg class="q" aria-hidden="true"><defs>` + d.defs.String() + `</defs></svg>` + body.String() + "</body></html>", len(order), nil
+	return d.head(name) + `<svg class="q" aria-hidden="true"><defs>` + d.defs.String() + `</defs></svg>` + body.String() + "</body></html>", drawnSaid{Count: len(order), Late: d.late}, nil
 }
 
 // pvNotDeck says what bytes that are no zip package are.
@@ -228,7 +229,8 @@ func (d *pvDeck) length(more int) int {
 
 // full: the page is as long as it gets, or there is no time for more.
 func (d *pvDeck) full(more int) bool {
-	if d.length(more) >= pvMaxHTML || d.ctx.Err() != nil || !d.until.IsZero() && time.Now().After(d.until) {
+	late := d.ctx.Err() != nil || !d.until.IsZero() && time.Now().After(d.until)
+	if d.late = d.late || late; late || d.length(more) >= pvMaxHTML {
 		d.over = true
 	}
 	return d.over

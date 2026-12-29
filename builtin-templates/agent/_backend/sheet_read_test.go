@@ -188,7 +188,7 @@ func TestSheetInItsProcess(t *testing.T) {
 		t.Helper()
 		var said sheetSaid
 		var p sheetPage
-		if _, err := docOnce(context.Background(), docFile{Name: name, data: data}, "sheet", sheetAsk{Kind: kind, Sheet: -1, From: 1}, &said); err != nil {
+		if _, err := docOnce(context.Background(), docFile{Name: name, data: data}, personsTurn, "sheet", sheetAsk{Kind: kind, Sheet: -1, From: 1}, &said); err != nil {
 			t.Fatal(err)
 		}
 		if err := json.Unmarshal(said.Answer, &p); err != nil {

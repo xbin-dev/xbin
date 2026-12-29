@@ -31,6 +31,7 @@ const wdPictureTime = 12 * time.Second
 // wdPictures are the pictures of one page.
 type wdPictures struct {
 	until time.Time
+	late  bool // some were left out for that
 	used  int
 	made  map[string]string // part and width → data: URI
 }
@@ -51,7 +52,8 @@ func (d *wdView) uri(rid string, px float64) (uri, why string) {
 	}
 	key := strconv.Itoa(wide) + " " + r.Target
 	if uri, ok = d.images.made[key]; !ok {
-		if d.images.used >= drawnMaxPictures || time.Now().After(d.images.until) || d.ctx.Err() != nil {
+		late := time.Now().After(d.images.until) || d.ctx.Err() != nil
+		if d.images.late = d.images.late || late; late || d.images.used >= drawnMaxPictures {
 			return "", "Picture left out: too many for one page"
 		}
 		b, err := d.pkg.read(r.Target)
