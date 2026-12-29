@@ -205,8 +205,8 @@ import Testing
     @MainActor @Test func theRowsKeepTheirNames() throws {
         let old = [Self.say(1, "user", "one"), Self.call(2, "c1"), Self.say(3, "agent", "done"), ev(4, "turn.end", j(#"{"turn":1,"stopReason":"end_turn"}"#)),
                    Self.say(5, "user", "go on"), Self.say(6, "agent", "done"), Self.say(7, "user", "go on"), Self.say(8, "agent", "more")]
-        // the next log: what xbin says first, the same conversation under other seqs, what came since
-        let new = [ev(1, "notice", j(#"{"text":"now on 2 tiles"}"#)), Self.say(2, "user", "one"), Self.call(3, "c1"), Self.say(4, "agent", "done"), Self.say(5, "user", "go on"),
+        // the next log: something first, the same conversation under other seqs, what came since
+        let new = [Self.say(1, "agent", "now on 2 tiles"), Self.say(2, "user", "one"), Self.call(3, "c1"), Self.say(4, "agent", "done"), Self.say(5, "user", "go on"),
                    Self.say(6, "agent", "done"), Self.say(7, "user", "go on"), Self.say(8, "agent", "more"), Self.say(9, "user", "go on")]
         let rows = AgentRows()
         rows.apply(AgentWindow(events: old))
@@ -242,6 +242,16 @@ import Testing
         rows.goOn(AgentWindow(events: new))
         #expect(rows.rows[2].id == was[1].id && rows.rows[2].isOpen)
         #expect(Set(rows.rows.map(\.id)).count == new.count)
+    }
+
+    /// The same conversation to the row: the list draws the new log's rows all the same, and nothing ends in between.
+    @MainActor @Test func theNextLogIsDrawn() {
+        let rows = AgentRows()
+        rows.apply(AgentWindow(events: [Self.say(1, "user", "one"), Self.say(2, "agent", "two"), ev(3, "restart", j(#"{"waits":{"at":1}}"#)), ev(4, "status", j(#"{"status":"exited"}"#))]))
+        #expect(!rows.ended, "another takes its place in a moment")
+        let was = rows.shown.map(\.id)
+        rows.goOn(AgentWindow(events: [Self.say(5, "user", "one"), Self.say(6, "agent", "two")]))
+        #expect(rows.shown.map(\.id) == was && rows.shown.count == 2 && zip(rows.shown, rows.rows).allSatisfy { $0 === $1 })
     }
 
     /// The reader is up in the conversation: the next log's tail may not reach down to what they see.

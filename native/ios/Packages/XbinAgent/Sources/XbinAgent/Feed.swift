@@ -423,7 +423,7 @@ public actor AgentSessionFeed {
     /// of can look open for a minute; the new one starts at the cursor, so
     /// nothing is lost and nothing comes twice.
     public func reconnect() async {
-        guard !ended, !past, next == nil else { return }
+        guard !ended, !past else { return }
         guard let turn else { return await catchUp() }
         again = true
         turn.cancel()
