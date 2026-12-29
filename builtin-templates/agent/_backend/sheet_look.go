@@ -259,6 +259,9 @@ func (l *sheetLooks) exact(c viewCell, shown string) string {
 	if err != nil {
 		return ""
 	}
+	if math.Abs(f) < 0x1p-1022 { // (so small a number is 0 to Excel, and so is the -0 that Python writes)
+		f = 0
+	}
 	out := ""
 	if num := l.of(int(c.s)).num; num != nil && num.showsDate(f) {
 		var ok bool

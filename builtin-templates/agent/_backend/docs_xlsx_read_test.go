@@ -85,7 +85,7 @@ func TestDocsNextRange(t *testing.T) {
 func TestDocsAskedRange(t *testing.T) {
 	const cols, rows = 1 << 14, 1 << 20
 	for s, want := range map[string]xlsxRange{
-		"": {1, 1, cols, rows}, "A1:F50": {1, 1, 6, 50}, " $b$7 ": {2, 7, 2, 7}, "F50:A1": {1, 1, 6, 50}, "B:D": {2, 1, 4, rows}, "D:B": {2, 1, 4, rows},
+		"": {1, 1, cols, rows}, "A1:F50": {1, 1, 6, 50}, "A1 : F50": {1, 1, 6, 50}, " $b$7 ": {2, 7, 2, 7}, "F50:A1": {1, 1, 6, 50}, "B:D": {2, 1, 4, rows}, "D:B": {2, 1, 4, rows},
 		"B5:D": {2, 5, 4, rows}, "5:9": {1, 5, cols, 9}, "7:7": {1, 7, cols, 7}, "C:C": {3, 1, 3, rows}, "XFD1048576": {cols, rows, cols, rows},
 	} {
 		if got, ok := askedRange(s); !ok || got != want {
@@ -216,6 +216,8 @@ func TestDocsFormatsThatSayNothing(t *testing.T) {
 		"0.123456789012345":  strings.Repeat("| 0.123456789012345 ", 6) + "| 0.123456789 pcs | 0 | 0.12 | 1900-01-00 |",
 		"-12345678.12345678": strings.Repeat("| -12345678.1234568 ", 6) + "| -12345678.12 pcs | -12345678 | -12345678.12 | -12345678.12345678 |",
 		"0":                  strings.Repeat("| 0 ", 6) + "| 0 pcs | 0 | 0.00 | 1900-01-00 |",
+		"-0.0":               strings.Repeat("| 0 ", 6) + "| 0 pcs | 0 | 0.00 | 1900-01-00 |",
+		"1E-320":             strings.Repeat("| 0 ", 6) + "| ",
 	} {
 		cells := ""
 		for i := range codes {
@@ -233,15 +235,15 @@ func TestDocsHiddenAndCovered(t *testing.T) {
 		if r > 2 && r < 6 || r == 8 || r > 100 && r%2 == 0 {
 			hide = ` hidden="1"`
 		}
-		if r == 12 { // (nothing is in it)
-			rows.WriteString(`<row r="12" hidden="1"><c r="A12" s="1"/></row>`)
+		if r == 12 { // (nothing is in it that is asked for)
+			rows.WriteString(`<row r="12" hidden="1"><c r="H12"><v>1</v></c></row>`)
 			continue
 		}
 		fmt.Fprintf(&rows, `<row r="%d"%s><c r="A%d"><v>%d</v></c><c r="B%d"><v>1</v></c><c r="C%d"><f>A%d*2</f></c><c r="E%d"><v>5</v></c></row>`, r, hide, r, r, r, r, r, r)
 	}
 	data := bookOf(t, []string{`<cols><col min="2" max="3" width="9" hidden="1"/><col min="5" max="5" width="0" customWidth="1"/><col min="7" max="16384" width="9" hidden="1"/></cols><sheetData>` + rows.String() +
 		`</sheetData><mergeCells><mergeCell ref="A1:C1"/><mergeCell ref="A7:A9"/><mergeCell ref="D50:D51"/><mergeCell ref="A250:B251"/></mergeCells>`})
-	out := bookSaid(t, data, "", "A1:F20")
+	out := bookSaid(t, data, "", "A1:E20")
 	mustContain(t, "hidden", out, "| 1 | 1 | 1 (covered) | 2 (covered) |  | 5 |\n| 2 | 2 | 1 | 4 |  | 5 |\n", "| 7 | 7 | 1 | 14 |  | 5 |\n| 8 | 8 (covered) | 1 | 16 |  | 5 |\n",
 		"\n(covered: under a merged cell, where Excel doesn't show it)\n\n(hidden in Excel: columns B–C, E; rows 3–5, 8)\n", "- C1 =A1*2 → 2 (covered)\n", "\nMerged: A1:C1, A7:A9\n")
 	mustContain(t, "many", bookSaid(t, data, "", "A101:A250"), "(hidden in Excel: rows 102, 104, 106, ", ", 158, 160, …)", "\nMerged: A250:B251\n")
@@ -253,9 +255,9 @@ func TestDocsHiddenAndCovered(t *testing.T) {
 	if cut := bookSaid(t, data, "", "A101:A250"); !strings.Contains(cut, ", 158, 160, …)") || !strings.Contains(cut, "\nMerged: A250:B251\n") {
 		t.Errorf("of a sheet that was cut: %s", cut)
 	}
-	// a hidden row that has nothing but what an array formula fills, and a
-	// covered formula without a result
-	odd := bookOf(t, []string{`<sheetData><row r="1"><c r="A1"><f t="array" ref="A1:A3">NOSUCH(1)</f></c><c r="B1"><v>1</v></c><c r="C1"><f>NOSUCH(2)</f></c></row><row r="2" hidden="1"/><row r="3"><c r="B3"><v>3</v></c></row></sheetData><mergeCells><mergeCell ref="B1:C1"/></mergeCells>`})
+	// a hidden row that has nothing but what an array formula fills, one that has
+	// nothing but a colour, and a covered formula without a result
+	odd := bookOf(t, []string{`<sheetData><row r="1"><c r="A1"><f t="array" ref="A1:A3">NOSUCH(1)</f></c><c r="B1"><v>1</v></c><c r="C1"><f>NOSUCH(2)</f></c></row><row r="2" hidden="1"/><row r="3"><c r="B3"><v>3</v></c></row><row r="4" hidden="1"><c r="A4" s="1"/></row><row r="5"><c r="A5"><v>5</v></c></row></sheetData><mergeCells><mergeCell ref="B1:C1"/></mergeCells>`}, [2]string{"xl/styles.xml", yellowStyles})
 	for _, keep := range []int{1000, 0} {
 		viewMaxCells = keep
 		mustContain(t, "odd ones", bookSaid(t, odd, "", ""), "| 1 | =NOSUCH(1) | 1 | =NOSUCH(2) (covered) |\n| 2 | =NOSUCH(1) |  |  |\n", "(hidden in Excel: row 2)", "- C1 =NOSUCH(2) → not calculated here (covered)\n")
