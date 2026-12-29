@@ -340,11 +340,11 @@ func contractsTry(g *notifyGrader) {
 	g.do("ann", "POST", "/contracts/"+b.id+"/owner", map[string]any{"owner": "ben"})
 	g.do("ben", "POST", "/contracts/"+b.id+"/let-end", nil)
 	g.do("ben", "POST", "/overview", nil)
-	for i := 0; g.broken == ""; i++ { // (made in the background)
+	for end := time.Now().Add(15 * time.Second); g.broken == ""; time.Sleep(50 * time.Millisecond) { // (made in the background; a request waits for nothing where the tile tells nothing)
 		if code, _ := g.as("ben", "GET", "/overview", nil); code == 200 {
 			break
-		} else if i == 20 {
-			g.broken = fmt.Sprintf("GET /overview, some seconds after POST /overview answered, answers %d", code)
+		} else if time.Now().After(end) {
+			g.broken = fmt.Sprintf("GET /overview, 15 seconds after POST /overview answered, answers %d", code)
 		}
 	}
 	g.do("ben", "DELETE", "/contracts/"+b.id, nil)
