@@ -247,11 +247,10 @@ export function signinCount(cs, ticks, lines = {}) {
 /** SIGNIN_FOOT(n): the footer's words, beside Apply, for n ticked lines that run on the person's sign-in. */
 export const SIGNIN_FOOT = (n) => `${n} of the ticked lines ${n === 1 ? 'runs' : 'run'} on your sign-in`;
 
-/** startRows(item): an agent.start line as a single start's sheet draws it (sessionRows) — from xbind's `start`. */
-export function startRows(item) {
-  const s = (item && item.start) || {};
-  return sessionRows({ kind: 'session', tile: s.tile, preview: { tile: s.tile, session: s } });
-}
+/** startReq(item): an agent.start line as the request a single start would be — from xbind's `start`. */
+export const startReq = (item) => { const s = (item && item.start) || {}; return { kind: 'session', tile: s.tile, preview: { tile: s.tile, session: s } }; };
+/** startRows(item): an agent.start line as a single start's sheet draws it (sessionRows). */
+export const startRows = (item) => sessionRows(startReq(item));
 
 /** planNeed(cs): a plan (or a request from another person) as a row of Needs you — {danger, title, parts}: its notes each their own fact; danger: 'delete' | 'disable' | '' (D353: the row says what is asked, in the danger tone). */
 export function planNeed(cs) {

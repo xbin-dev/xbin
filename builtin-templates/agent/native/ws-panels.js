@@ -82,11 +82,12 @@ export function agentsSheet() {
     const btns = html`<button role=${w.waits ? 'primary' : nothing} icon="external" ?disabled=${!a.session} @tap=${() => open(a)}>${w.button}</button>
       <button role="plain" @tap=${() => showCard(a)}>${W.showInConversation}</button>`;
     if (!has('card')) {
-      return html`<section title=${w.tile} footer=${a.session ? nothing : W.notOpenYet}>
-        <row title=${w.word} subtitle=${w.line || nothing} detail=${w.harness} icon=${ico(w.glyph)} tone=${tone(w.tone)}/>${btns}</section>`;
+      return html`<section title=${w.title} footer=${a.session ? nothing : W.notOpenYet}>
+        <row title=${w.word} subtitle=${[w.on ? `On ${w.on}` : '', w.line].filter(Boolean).join('. ') || nothing} detail=${w.harness} icon=${ico(w.glyph)} tone=${tone(w.tone)}/>${btns}</section>`;
     }
-    return html`<card icon="box" title=${w.tile} subtitle=${w.harness} badge=${w.word} tone=${w.waits ? 'warn' : nothing}
+    return html`<card icon="box" title=${w.title} subtitle=${w.harness} badge=${w.word} tone=${w.waits ? 'warn' : nothing}
         note=${a.session ? (w.note || nothing) : W.notOpenYet} live=${has('card', 2) ? (w.waits ? 'needs' : 'agent') : nothing}>
+      ${w.on ? html`<text style="footnote" tone="muted">${w.on}</text>` : nothing}
       ${w.line ? html`<text style="footnote">${w.line}</text>` : nothing}
       ${btns}
     </card>`;

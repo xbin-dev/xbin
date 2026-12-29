@@ -21,6 +21,7 @@ import { clipText, clipNote, briefParts } from './agent-brief-words.js';
 import { KNOWS_END, endRows, endTitle, endLabel } from './agent-end-words.js';
 import { waitWhat } from './agent-result-words.js';
 import { isSeveral, setName } from './several.js';
+import { isSet, setNeed, setHeading, SET } from './agent-several-words.js'; // a start on several tiles (D441)
 import { grantWords, underWords, asking } from './agent-log-words.js'; // (the log's small words, split for the size budget)
 
 /** The design's recommendations, where the owner has not decided otherwise. */
@@ -106,6 +107,7 @@ function msgOf(req) {
 /** needTitle(req): a request as a row of Needs you. */
 export function needTitle(req) {
   if (req.kind === 'end') return endTitle(req);
+  if (isSet(req)) return setNeed(req);
   if (req.kind === 'message') return `Send a message to ${msgOf(req).agent} in ${msgOf(req).tile}`;
   if (req.kind === 'web') return `Read a web page on ${webOf(req).host || 'the web'}`;
   if (req.kind === 'mcp') return `Run ${mcpOf(req).tool || 'a tool'} on ${mcpOf(req).server}`;
@@ -118,6 +120,7 @@ export function needTitle(req) {
 /** heading(req): the sheet's heading — {before, strong, after}: the tile's name is the strong part. */
 export function heading(req) {
   if (req.kind === 'end') { const n = endRows(req).length; return { before: 'Your agent wants to end ', strong: n === 1 ? 'one of your sessions' : `${n} of your sessions`, after: '' }; }
+  if (isSet(req)) return setHeading(req);
   if (req.kind === 'message') return { before: `Send this message to the ${msgOf(req).agent} session in `, strong: msgOf(req).tile, after: '?' };
   if (req.kind === 'web') return { before: 'Your agent wants to read a page on ', strong: webOf(req).host || 'the web', after: '' };
   if (req.kind === 'mcp') return { before: 'Your agent wants to run ', strong: mcpOf(req).tool || 'a tool', after: ` on ${mcpOf(req).server}${mcpOf(req).outside ? ', outside this workspace' : ''}` };
@@ -335,9 +338,9 @@ export function sessionRows(req) {
         ...(s.signInWithStart === true ? { withStart: true } : {}) } // (D268: the start's Start accepts it — a warning, no tick)
       : s.signIn === 'needed' && typeof s.provider === 'string' ? { harness: s.provider, name: who, text: `Starts signed out without your ${who} sign-in` } : null,
     mode: asks ? { tag: 'asks before acting', tone: '', text: 'Asks you before each edit and command', name: s.mode || '' }
-      : { tag: 'acts without asking', tone: '', text: MODE_FACT, name: s.mode || '' },
+      : { tag: 'acts without asking', tone: '', text: isSet(req) ? SET.acts : MODE_FACT, name: s.mode || '' },
     network: !s.net || s.net === 'none' ? 'Its model only. No internet.' : `Network: ${s.net}`,
-    others: s.api === false ? 'It can call no other tile.' : 'It can call the tile APIs this tile is granted',
+    others: s.api === false ? 'It can call no other tile.' : isSet(req) ? SET.calls : 'It can call the tile APIs this tile is granted',
     brief,
     // who wrote it, as xbind says (D248 review): xbind's update brief is xbin's; any other text the agent's, whatever it says
     // ("agent+xbin": the agent's text with xbin's standing block at its end — the agent's words all the same; any other

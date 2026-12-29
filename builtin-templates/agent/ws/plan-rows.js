@@ -13,7 +13,7 @@
 // whose parts aren't there — an older record, a kind with no row of parts,
 // a binding with a route, an import — keeps the table's columns and shows
 // xbind's sentence where the parts would be. No line is dropped.
-import { planLines } from './words.js';
+import { planLines, setOf } from './words.js';
 
 // a line's action: its glyph (web/bx-icons.js; the app maps them) and what it does, said
 const ACT = Object.freeze({
@@ -56,8 +56,9 @@ export function rowParts(l) {
       if (!tile) return null;
       // what it started on, as xbind resolved it (`start`): none for a line xbind didn't resolve — nothing guessed
       const s = l.start && typeof l.start === 'object' ? l.start : {};
-      const name = str(s.providerName) || str(s.provider);
+      const name = str(s.providerName) || str(s.provider), on = setOf(s).length || setOf(a).length;
       return { tile, els: [
+        ...(on ? [{ t: 'chip', part: 'tiles', text: `and ${on - 1} more tile${on === 2 ? '' : 's'}` }] : []), // (one agent on several: D441)
         ...(name ? [{ t: 'chip', part: 'harness', text: name }] : []),
         ...(str(s.model) ? [{ t: 'chip', part: 'model', text: `model ${s.model}` }] : []),
         ...(str(s.mode) ? [{ t: 'chip', part: 'mode', text: `mode ${s.mode}` }] : []),
