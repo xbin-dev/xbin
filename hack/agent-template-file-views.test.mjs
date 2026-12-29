@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dropped, makeAsks } from '../builtin-templates/agent/model/asks.js';
-import { both, fileIcon, gone, lasts, pause, pictureType, said, scaled, scan, viewOf } from '../builtin-templates/agent/model/file-views.js';
+import { both, fileIcon, gone, lasts, pale, pause, pictureType, said, scaled, scan, viewOf } from '../builtin-templates/agent/model/file-views.js';
 import { axis, colours, copied, cut, figure, leap, letters, over, place, reach, room, span, step, unseen } from '../builtin-templates/agent/model/sheet.js';
 
 const bin = (path, mime = '', bytes = 9) => ({ path, mime, bytes, binary: true }), txt = (path, mime = '') => ({ path, mime, bytes: 9 });
@@ -34,6 +34,18 @@ test('a text that has a view opens as the one people come for', () => {
   assert.deepEqual([fileIcon(bin('a.xlsx')), fileIcon(bin('a.ppsm')), fileIcon(bin('a.dotm')), fileIcon(txt('a.js')), fileIcon(bin('a.tiff')), fileIcon(bin('a.pdf'))], ['grid', 'chart', 'doc', '', 'photo', 'doc']);
   assert.deepEqual([scan(bin('a.TIF')), scan(bin('a', 'image/tiff')), scan(bin('a.png', 'image/png')), scan(txt('a.tif')), scan(null)], [true, true, false, false, false]);
   assert.equal(said(new Error('protected by a password')), 'Protected by a password');
+});
+
+test('a picture that is lost on white paper is known by its pixels', () => {
+  const NONE = [0, 0, 0, 0], WHITE = [255, 255, 255, 255], BLACK = [0, 0, 0, 255], BLUE = [68, 114, 196, 255], px = (...of) => of.flatMap(([c, n]) => Array(n).fill(c).flat());
+  assert.equal(pale(px([NONE, 70], [WHITE, 30])), true);                             // a white logo
+  assert.equal(pale(px([NONE, 60], [WHITE, 20], [BLUE, 20])), true);                 // …with a mark in a colour
+  assert.equal(pale(px([NONE, 60], [WHITE, 5], [[255, 255, 255, 90], 5])), true);    // …thin, its edges half there
+  assert.equal(pale(px([NONE, 70], [BLACK, 30])), false);                            // a black one
+  assert.equal(pale(px([NONE, 60], [BLUE, 38], [BLACK, 2])), false);                 // a chart, its figures black
+  assert.equal(pale(px([NONE, 10], [WHITE, 86], [BLACK, 4])), false);                // a white window with letters in it, with a shadow around it
+  assert.equal(pale(px([WHITE, 100])), false);                                       // white all over: it has a ground of its own
+  assert.equal(pale(px([NONE, 100])), false);
 });
 
 test('why a file isn\'t shown, and whether asking again helps', () => {

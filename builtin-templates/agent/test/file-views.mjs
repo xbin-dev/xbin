@@ -153,6 +153,10 @@ part('texts', async () => { // --- texts that have a view too
   await go(page, 'mark.svg');
   await page.waitForFunction(() => document.querySelector('#conv .fvpic img')?.naturalWidth === 40);
   ok('a drawing is a picture: nothing in it runs', !(await page.evaluate(() => window.__ran)));
+  // what isn't drawn in a picture is paper, whatever the page's own colour is; and a dark sheet where it would be lost on that
+  const paper = async (p, at) => { await go(page, p); await page.waitForFunction((at) => document.querySelector(at)?.naturalWidth, at); return page.$eval(at, (e) => getComputedStyle(e).backgroundColor); };
+  const of = [await paper('mark.svg', '#conv .fvpic img'), await paper('logo.png', '#fl-img'), await paper('white.svg', '#conv .fvpic img'), await paper('pale.png', '#fl-img')];
+  ok('behind a picture without a ground of its own is white paper; behind a white logo a dark sheet', of.join(' ') === 'rgb(255, 255, 255) rgb(255, 255, 255) rgb(31, 32, 40) rgb(31, 32, 40)', of.join(' '));
 
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();

@@ -354,6 +354,7 @@
     /* a picture among the files: its box, its preview in it once it is there */
     .bx .fprev { box-sizing: border-box; max-width: 100%; height: auto; min-height: 0; display: block; padding: 0; margin: 0 0 8px; cursor: zoom-in; overflow: hidden; background: var(--bx-code-bg); color: var(--bx-muted); border: 1px solid var(--bx-border); border-radius: var(--bx-radius); }
     .fprev img { display: block; width: 100%; height: 100%; object-fit: contain; }
+    .fprev img, .fvpic img { background: #fff; } .fprev img.fvnight, .fvpic img.fvnight { background: #1F2028; } /* theme-ok: a picture's own paper, in either theme (file-view.js ground) */
     .bx textarea { resize: vertical; }
     .bx input.mono, .bx textarea.mono { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); }
     /* buttons (product-ui 6): .btn is the primary — the accent with its ink —,

@@ -25,7 +25,7 @@ import { html, render, unsafeHTML } from '/vendor/lit-all.min.js';
 import * as actions from './model/actions.js';
 import { makeAsks } from './model/asks.js';
 import { md } from './chat-md.js';
-import { pictureType, scan, viewOf } from './model/file-views.js';
+import { pale, pictureType, scan, viewOf } from './model/file-views.js';
 import { makeSheet } from './sheet-view.js';
 import { SHEET_CSS } from './sheet-css.js';
 import { makePages, PAGES_CSS } from './pages-view.js';
@@ -52,6 +52,21 @@ export function style() {
   const s = document.createElement('style');
   s.textContent = SAYS_CSS + CSS + SHEET_CSS + PAGES_CSS;
   document.head.append(s);
+}
+
+/**
+ * ground(e): a picture is there (its load event). What isn't drawn in it is
+ * paper, white in either theme (index.html .fvpic img): a drawing has black
+ * figures and no ground of its own. One that is lost on that, a white logo,
+ * has a dark sheet.
+ */
+export function ground({ target: img }) {
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = c.height = 64;
+  let on = false;
+  // (each of so many of its pixels as it is, not what they come to together: the letters in a white window are black)
+  try { x.imageSmoothingEnabled = false; x.drawImage(img, 0, 0, 64, 64); on = pale(x.getImageData(0, 0, 64, 64).data); } catch { /* it may not be looked at here */ }
+  img.classList.toggle('fvnight', on);
 }
 
 // What a drawn document's frame may do: show its own styles and pictures. (The
@@ -102,7 +117,7 @@ export function makeView(run, file, host = {}) {
     },
     async picture(signal) {
       const b = f.binary ? await raw(signal) : new Blob([await text(signal)]);
-      return () => { free(); url = URL.createObjectURL(b.slice(0, b.size, pictureType(f))); render(html`<div class="fvpic" tabindex="0"><img alt=${f.path} src=${url} @error=${cannot}></div>`, el); };
+      return () => { free(); url = URL.createObjectURL(b.slice(0, b.size, pictureType(f))); render(html`<div class="fvpic" tabindex="0"><img alt=${f.path} src=${url} @load=${ground} @error=${cannot}></div>`, el); };
     },
     async sound(signal) { const b = await raw(signal); return () => { free(); url = URL.createObjectURL(b); render(html`<audio controls src=${url} aria-label=${f.path} @error=${cannot}></audio>`, el); }; },
     async film(signal) { const b = await raw(signal); return () => { free(); url = URL.createObjectURL(b); render(html`<video controls playsinline src=${url} aria-label=${f.path} @error=${cannot}></video>`, el); }; },

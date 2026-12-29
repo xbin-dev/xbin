@@ -55,6 +55,21 @@ export const scaled = (f) => !!f && !!f.binary && /^image\/(png|jpeg|gif|webp)$/
 export const scan = (f) => !!f && !!f.binary && (/^image\/tiff$/i.test(f.mime || '') || /\.tiff?$/i.test(f.path || ''));
 /** both(f): '' or how a text that has a view opens: 'view' (a table, a drawing), 'text' (prose, which is mostly here to be written). */
 export const both = (f) => (!f || f.binary || !viewOf(f) ? '' : viewOf(f) === 'prose' ? 'text' : 'view');
+/**
+ * pale(px): is a picture (its pixels, RGBA) lost on white paper? A white logo is that has no ground of its own: some of it
+ * is too light to be seen there, and none of it too dark to be seen on a dark sheet.
+ */
+export function pale(px) {
+  let clear = 0, all = 0, light = 0, dark = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3] < 250) clear++;
+    if (px[i + 3] < 64) continue;
+    const l = 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+    all++;
+    if (l > 190) light++; else if (l < 75) dark++;
+  }
+  return clear > 0 && light > all * 0.15 && dark < all * 0.02;
+}
 /** pictureType(f): the type its bytes are drawn as (a text's own route says text). */
 export const pictureType = (f) => (svg(f) ? 'image/svg+xml' : /^image\//.test(f.mime || '') ? f.mime : { bmp: 'image/bmp', avif: 'image/avif', ico: 'image/x-icon', heic: 'image/heic', heif: 'image/heif', tif: 'image/tiff', tiff: 'image/tiff' }[String(f.path).split('.').pop().toLowerCase()] || 'application/octet-stream');
 /** gone(e): this version of the file isn't kept any more: there is a later one. */
