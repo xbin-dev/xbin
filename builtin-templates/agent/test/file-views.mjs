@@ -325,6 +325,8 @@ part('the keyboard', async () => {
   ok('back in the list they are on the file one comes from', (await on()) === 'table.csv', await on());
   await page.focus(`${row('old.doc')} [data-fe]`); await page.keyboard.press('Enter');
   ok('a file without a view: on the way back', (await on()) === 'fl-back', await on());
+  const taken = []; for (const p of ['mark.svg', 'call.mp3']) { await files(page); await page.focus(`${row(p)} [data-fe]`); await page.keyboard.press('Enter'); await page.waitForSelector('#conv .fvw[aria-busy=false]'); await page.waitForTimeout(30); taken.push(await on()); }
+  ok('…one that takes them once it is there has them then', taken.join() === 'fvpic,AUDIO', taken.join());
   // someone who types meanwhile keeps the keys
   await files(page);
   await page.evaluate(() => { window.__slow = () => 300; });

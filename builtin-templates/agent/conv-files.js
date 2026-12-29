@@ -59,7 +59,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
   let list = null;          // the files, null until read
   let late = null;          // why they aren't here, or aren't those there are now (failure)
   let err = '';             // what else went wrong
-  let sel = null;           // the one open: {path (null: a new one), file, name, img, word (instead of it), busy, err, stale, late (failure: why its text isn't here), view, text (shown as its text)}
+  let sel = null;           // the one open: {path (null: a new one), file, name, img, word (instead of it), busy, err, stale, late (failure: why its text isn't here), view, there (a promise: it was loaded, or wasn't), text (shown as its text)}
   let folds = { shut: new Set(), open: new Set() }; // the directories the reader closed and opened, in this conversation
   let flat = false;         // one list instead of the tree: the person's pick
   actions.loadFilesFlat().then((on) => { if (on !== flat) { flat = on; changed(); } }).catch(() => {});
@@ -111,8 +111,10 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     if (path == null) return;
     await read(s);
     if (sel !== s || !keysHere()) return;
-    if (s.view && !s.text) s.view.focus();
-    else if (text) { keysTo('#fl-body'); document.querySelector('#conv #fl-body')?.setSelectionRange(0, 0); }
+    if (s.view && !s.text) {
+      // (one that takes no keys before it is there: then, where one goes by the keys and they are still on the way back)
+      if (!s.view.focus()) s.there.then(() => { if (sel === s && s.view && document.activeElement?.matches('#fl-back:focus-visible')) s.view.focus(); });
+    } else if (text) { keysTo('#fl-body'); document.querySelector('#conv #fl-body')?.setSelectionRange(0, 0); }
   }
   // The keys: what was pressed is gone from the panel, and they go on at what took its place, unless they are elsewhere
   // on the page by now (someone is typing)
@@ -157,7 +159,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     if (s.view && s.view.kind !== k) { s.view.close(); s.view = null; }
     if (!k || s.text) return;
     if (!s.view) s.view = makeView(run, s.file, { current: () => now(s), keys: () => keysTo('#fl-back') });
-    s.view.load(d ? { ...s.file, content: d.text } : s.file);
+    s.there = s.view.load(d ? { ...s.file, content: d.text } : s.file);
   }
   // picture: the open file as a preview for its box; whole: the file itself, in its place
   const imgOf = (id, f) => ({ run: id, path: f.path, version: f.version || 0, sha: (f.sha256 || '').slice(0, 12), mime: f.mime || '', bytes: f.bytes || 0, w: f.w || 0, h: f.h || 0, standing: 'now' });
