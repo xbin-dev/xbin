@@ -18,6 +18,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	xbin "github.com/xbin-dev/xbin/sdk"
 )
@@ -59,8 +61,14 @@ func wsAllTiles(tile string, tiles []string) []string {
 	return tiles
 }
 
-func (a *wsAgentRow) all() []string       { return wsAllTiles(a.Tile, a.Tiles.list()) }
-func (a *wsAgentRow) where() string       { return wsOnWhere(a.all()) }
+func (a *wsAgentRow) all() []string { return wsAllTiles(a.Tile, a.Tiles.list()) }
+func (a *wsAgentRow) where() string { return wsOnWhere(a.all()) }
+func (a *wsAgentRow) its() string {
+	if n := len(a.all()); n > 1 { // ("what it changed in …": where it changed what is its report's)
+		return fmt.Sprintf("its %d tiles", n)
+	}
+	return a.Tile
+}
 func (a *wsAgentRow) on(tile string) bool { return slices.Contains(a.all(), tile) }
 func (b *wsBrief) all() []string          { return wsAllTiles(b.Tile, wsNeeded(b.Tiles)) }
 func (b *wsBrief) several() bool          { return len(b.Tiles) > 1 }
@@ -131,7 +139,7 @@ func wsBriefTiles(tile string, asked []wsNeed, find func(string) (string, error)
 		if err != nil {
 			return "", nil, fmt.Errorf("tiles[%d]: %w", i, err)
 		}
-		why := oneLineTitle(strings.TrimSpace(t.Why))
+		why := oneLineTitle(strings.Map(shownRune, t.Why)) // (xbind takes none that hides something)
 		switch {
 		case slices.ContainsFunc(tiles, func(n wsNeed) bool { return n.Tile == p }):
 			continue
@@ -144,6 +152,18 @@ func wsBriefTiles(tile string, asked []wsNeed, find func(string) (string, error)
 		return tiles[0].Tile, nil, nil
 	}
 	return tiles[0].Tile, tiles, nil
+}
+
+// shownRune is r where a line shows it, a space where it ends one, and
+// nothing (-1) for any other control or format character.
+func shownRune(r rune) rune {
+	switch {
+	case unicode.IsSpace(r):
+		return ' '
+	case notPlainRune(r) || r == utf8.RuneError:
+		return -1
+	}
+	return r
 }
 
 // wsStartTiles is what a start of b sends xbind of its tiles: all of them,
@@ -260,65 +280,6 @@ func (ag *Agent) wsWorkThere(ctx context.Context, s *wsSession, dry *wsDry, tile
 }
 
 // --- its report ------------------------------------------------------------------------
-
-// wsLiveLooks bounds how many of a report's tiles are looked at for whether
-// what changed there runs.
-const wsLiveLooks = 12
-
-// wsEachTile is a report's part for a tile agent on several tiles, from
-// xbind's record: a line a tile, what changed there and whether it runs.
-func (ag *Agent) wsEachTile(ctx context.Context, s *wsSession, row *wsAgentRow, rep wsAgentReport) string {
-	type sum struct{ files, add, del int }
-	by := map[string]sum{}
-	for _, f := range rep.Files {
-		t := by[f.Tile]
-		t.files, t.add, t.del = t.files+1, t.add+f.Add, t.del+f.Del
-		by[f.Tile] = t
-	}
-	var b strings.Builder
-	b.WriteString("Each tile, by xbin's record:\n")
-	var quiet []string
-	looked := 0
-	for _, t := range row.all() {
-		c := by[t]
-		if c.files == 0 {
-			quiet = append(quiet, t)
-			continue
-		}
-		fmt.Fprintf(&b, "- %s: %d %s (+%d −%d)", t, c.files, map[bool]string{true: "file", false: "files"}[c.files == 1], c.add, c.del)
-		if looked++; looked <= wsLiveLooks {
-			b.WriteString(ag.wsRunsNow(ctx, s, t))
-		}
-		b.WriteString("\n")
-	}
-	if len(quiet) > 0 {
-		b.WriteString("- nothing changed in " + wsNames(quiet) + "\n")
-	}
-	if looked > wsLiveLooks {
-		fmt.Fprintf(&b, "(whether the last %d run: tile_status)\n", looked-wsLiveLooks)
-	}
-	return b.String()
-}
-
-// wsRunsNow is whether what a tile has saved runs, in a clause, from xbind's
-// standing of it: its backend's error, first line, else that it is live.
-func (ag *Agent) wsRunsNow(ctx context.Context, s *wsSession, tile string) string {
-	var st wsTileView
-	if err := ag.wsWith(ctx, s, func(sid string) (err error) { st, err = wsX.TileStanding(ctx, sid, tile); return }); err != nil {
-		return ""
-	}
-	if st.Backend == nil {
-		return ""
-	}
-	if why := strings.TrimSpace(st.Backend.Error); why != "" {
-		line, _, _ := strings.Cut(why, "\n")
-		return ", not live: " + wsPlain(clip(line, 200))
-	}
-	if st.Backend.Lifecycle != "" {
-		return ", the tile is " + st.Backend.Lifecycle
-	}
-	return ", live"
-}
 
 // wsFromXbin is whose words a session's prompt is where xbind itself told a
 // tile agent on several tiles what of them doesn't build or start.

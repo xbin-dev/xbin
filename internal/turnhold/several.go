@@ -297,6 +297,24 @@ func (t *Tracker) waitingLocked(tiles []string) (out []string) {
 	return out
 }
 
+// Going reports whether what is saved in tile is on its way: a build of it
+// that somebody asked for runs, or that of what a session let go of, or a
+// session is about to let go of it.
+func (t *Tracker) Going(tile string) bool {
+	if t == nil {
+		return false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, s := range t.sessions {
+		if s.going && slices.Contains(s.tiles, tile) {
+			return true
+		}
+	}
+	th := t.tiles[tile]
+	return th != nil && (th.flight != nil || th.goes != nil || len(th.holders) == 0 && !th.w.empty())
+}
+
 // Waits is the tiles among tiles whose saves wait for a build, or are being
 // built, in their order, once every save made so far is known.
 func (t *Tracker) Waits(tiles []string) []string {

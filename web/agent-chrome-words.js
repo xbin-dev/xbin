@@ -22,6 +22,7 @@ import { KNOWS_END, endRows, endTitle, endLabel } from './agent-end-words.js';
 import { waitWhat } from './agent-result-words.js';
 import { isSeveral, setName } from './several.js';
 import { isSet, setNeed, setHeading, SET } from './agent-several-words.js'; // a start on several tiles (D441)
+import { networkWords } from './agent-net-words.js';
 import { grantWords, underWords, asking } from './agent-log-words.js'; // (the log's small words, split for the size budget)
 
 /** The design's recommendations, where the owner has not decided otherwise. */
@@ -339,7 +340,7 @@ export function sessionRows(req) {
       : s.signIn === 'needed' && typeof s.provider === 'string' ? { harness: s.provider, name: who, text: `Starts signed out without your ${who} sign-in` } : null,
     mode: asks ? { tag: 'asks before acting', tone: '', text: 'Asks you before each edit and command', name: s.mode || '' }
       : { tag: 'acts without asking', tone: '', text: isSet(req) ? SET.acts : MODE_FACT, name: s.mode || '' },
-    network: !s.net || s.net === 'none' ? 'Its model only. No internet.' : `Network: ${s.net}`,
+    network: networkWords(s),
     others: s.api === false ? 'It can call no other tile.' : isSet(req) ? SET.calls : 'It can call the tile APIs this tile is granted',
     brief,
     // who wrote it, as xbind says (D248 review): xbind's update brief is xbin's; any other text the agent's, whatever it says

@@ -56,7 +56,7 @@ function sessionCard(a, act) {
   const w = agentCard(a, act.now(), act.tileName);
   return html`<div class="wsc wsc-agent ${w.waits ? 'wsc-waits' : ''}" data-agent=${a.id} data-status=${a.status || ''} data-tile=${a.tile || ''}>
     <div class="wsc-row">
-      <span class="wsc-name">${tileIcon(a.tile, icon('grid'))}<b>${w.title}</b>${w.on ? html`<span class="wsc-chip" data-on data-tip=${w.onTip}>${w.on}</span>` : nothing}<span class="wsc-chip wsc-harness">${w.harness}</span></span>
+      <span class="wsc-name"><span class="wsc-ttl">${tileIcon(a.tile, icon('grid'))}<b>${w.title}</b></span>${w.on ? html`<span class="wsc-chip" data-on data-tip=${w.onTip}>${w.on}</span>` : nothing}<span class="wsc-chip wsc-harness">${w.harness}</span></span>
       <span class="wsc-st ${w.tone ? 'wsc-' + w.tone : ''}">${icon(w.glyph)}${w.word}</span>
       <button class="wsc-open ${w.waits ? 'primary' : ''}" ?disabled=${!a.session} data-tip=${!a.session ? W.notOpenYet : w.waits ? w.note : `Show this session in ${w.tile}`}
         @click=${() => act.openSession(a)}>${w.button}${icon('external')}</button>

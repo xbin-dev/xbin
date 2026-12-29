@@ -21,7 +21,7 @@
 import { html, css, nothing } from '/vendor/lit-all.min.js';
 import { warning } from '/vendor/agent-chrome-words.js';
 import { DANGER, dangerTile, dangerConfirmed } from '/vendor/agent-danger-words.js';
-import { shown, hiddenLine } from '/vendor/bx-agent-approve.js';
+import { shown, hiddenLine } from '/vendor/agent-shown.js';
 
 const BAND = 14; // how many times a band says DANGER: wider than any dock or screen holds, clipped
 

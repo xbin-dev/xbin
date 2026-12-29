@@ -126,10 +126,10 @@ func TestWsSeveralBriefToReport(t *testing.T) {
 	fx.x.mu.Lock()
 	fx.x.reports[ag.Session] = wsAgentReport{Status: "end_turn", Before: "Currency is in both.", Told: "Your turn ended and what you changed went live, except in apps/invoices.\nmain.go:3: undefined: Money", Answer: "Mended the import.",
 		Files: []wsFileStat{{Tile: "apps/invoices", Path: "backend/main.go", Add: 9, Del: 2}, {Tile: "apps/orders", Path: "backend/main.go", Add: 30, Del: 1}, {Tile: "apps/orders", Path: "API.md", Add: 4}}}
-	fx.x.access.views = map[string]*wsTileView{"apps/invoices": {Backend: &wsTileViewBackend{State: "running", Error: "backend/main.go:7: undefined: Rate\nmore"}}}
+	fx.x.access.views = map[string]*wsTileView{"apps/invoices": {Saved: &wsTileSaved{State: "failed", Serves: true, Why: "build failed:\n# invoices/backend\nbackend/main.go:7: undefined: Rate\nmore"}}}
 	fx.x.mu.Unlock()
 	got = fx.tool(t, s, "tile_agent_result", map[string]any{"agent": "#1"})
-	for _, want := range []string{"- apps/orders: 2 files (+34 −1), live\n", "- apps/invoices: 1 file (+9 −2), not live: backend/main.go:7: undefined: Rate\n", "- apps/invoices/backend/main.go (+9 −2)",
+	for _, want := range []string{"- apps/orders: 2 files (+34 −1), live\n", "- apps/invoices: 1 file (+9 −2), not live: it doesn't build: «backend/main.go:7: undefined: Rate»; the version before serves on\n", "- apps/invoices/backend/main.go (+9 −2)",
 		"Currency is in both.", "Then xbin told it by itself", "Mended the import."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the result lacks %q:\n%s", want, got)
@@ -137,6 +137,7 @@ func TestWsSeveralBriefToReport(t *testing.T) {
 	}
 	fx.x.mu.Lock()
 	fx.x.reports[ag.Session] = wsAgentReport{Status: "end_turn", Answer: "Done.", Files: []wsFileStat{{Tile: "apps/orders", Path: "API.md", Add: 1}}}
+	fx.x.access.views = nil
 	fx.x.mu.Unlock()
 	if got = fx.tool(t, s, "tile_agent_result", map[string]any{"agent": "#1"}); !strings.Contains(got, "- nothing changed in apps/invoices\n") {
 		t.Errorf("a tile nothing changed in is not said: %s", got)

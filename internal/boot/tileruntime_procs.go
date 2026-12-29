@@ -170,7 +170,7 @@ func (st *State) serveTileKill(w http.ResponseWriter, r *http.Request) {
 		LeafPids: st.leafPids,
 		Proc:     tileProcs.lister.Proc,
 		Pidfds:   tileProcs.pidfds,
-		Stop:     st.stopSandbox,
+		Stop:     func(e sbx.Entry) error { return st.stopSandbox(e, auth.PrincipalOf(r)) },
 		Record:   st.recordRuntimeAct,
 	})
 	if refused != nil {
@@ -188,10 +188,11 @@ func (st *State) serveTileKill(w http.ResponseWriter, r *http.Request) {
 // end (term.Manager.Kill, the end the session's close takes, with its
 // bookkeeping), a tile sandbox's stop (its state kept, as its manager's
 // stop keeps it), a backend's asked-for stop (the runner's, never a crash).
-func (st *State) stopSandbox(e sbx.Entry) error {
+// by is who asked: somebody else's session says so in its last words.
+func (st *State) stopSandbox(e sbx.Entry, by auth.Principal) error {
 	switch e.Kind {
 	case sbx.Terminal, sbx.Agent:
-		if st.Term == nil || !st.Term.Kill(e.ID) {
+		if st.Term == nil || !st.Term.KillBy(e.ID, by) {
 			return errors.New("that session ended already")
 		}
 		return nil

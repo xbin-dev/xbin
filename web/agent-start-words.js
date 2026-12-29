@@ -102,7 +102,7 @@ export function picked(req, pick) {
   if (!h) return req;
   const mode = (h.modes || []).find((m) => m.id === pick.mode);
   const same = h.id === s.provider;
-  return { ...req, preview: { ...req.preview, session: { ...s, provider: h.id, providerName: h.name, mode: pick.mode, asks: !!(mode && mode.asks), model: pick.model, net: h.net ?? s.net,
+  return { ...req, preview: { ...req.preview, session: { ...s, provider: h.id, providerName: h.name, mode: pick.mode, asks: !!(mode && mode.asks), model: pick.model, net: h.net ?? s.net, netLabel: h.netLabel ?? s.netLabel,
     signIn: h.signIn ?? (same ? s.signIn : ''), signInId: h.signInId || (same ? s.signInId || '' : ''), signInTrust: h.signInTrust || (same ? s.signInTrust || null : null) } } };
 }
 

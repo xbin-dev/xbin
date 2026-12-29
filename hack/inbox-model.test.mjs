@@ -11,7 +11,7 @@
 // held back, one being answered.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Inbox, Popups, actOf, countsOf, needsYou, stands, kindOf, partsOf, filterRows, sourcesOf, aboutTitle, select, targetOf, atPlace, endedOf, whoOf, ago, cleanRow } from '../web/inbox-model.js';
+import { Inbox, Popups, actOf, countsOf, needsYou, stands, kindOf, partsOf, filterRows, sourcesOf, aboutTitle, select, targetOf, atPlace, saidThere, endedOf, whoOf, ago, cleanRow } from '../web/inbox-model.js';
 
 let n = 0;
 const row = (o = {}) => {
@@ -211,6 +211,9 @@ test('where each link form leads, in the shell and as a plain link', () => {
   assert.deepEqual(targetOf({ link: 'c/apps/cal/', tile: 'apps/cal' }), { kind: 'tile', tile: 'apps/cal', at: '', href: '/?tile=apps/cal' });
   assert.equal(targetOf({ link: 'c/apps/cal/inbox?x=1#m/7', tile: 'apps/cal' }).at, 'm/7', 'a path inside the tile: its fragment is the place');
   assert.equal(targetOf({ link: 'c/apps/cal/inbox?x=1#m/7', tile: 'apps/cal' }).tile, 'apps/cal', 'the row names its tile');
+  assert.equal('query' in targetOf({ link: 'c/apps/cal/inbox?x=1#m/7', tile: 'apps/cal' }), false, 'a query of a path inside it is not its page\'s');
+  assert.deepEqual(targetOf({ link: 'c/apps/cal/?order=17&by=a%2Fb#top', tile: 'apps/cal' }), { kind: 'tile', tile: 'apps/cal', at: 'top', query: 'order=17&by=a%2Fb', href: '/?tile=apps/cal&q=order%3D17%26by%3Da%252Fb&at=top' });
+  assert.equal(targetOf({ link: 'c/apps/cal?order=17', tile: '' }).query, 'order=17');
   assert.equal(targetOf({ link: 'c/apps/../x/', tile: '' }).kind, 'none', 'dot segments: nothing');
   assert.deepEqual(targetOf({ link: 'agent/s_1-x', tile: 'apps/x' }), { kind: 'session', tile: 'apps/x', session: 's_1-x', href: '/?tile=apps/x&session=s_1-x' });
   assert.equal(targetOf({ link: 'agent/s1', tile: '' }).kind, 'none', 'a session link without its tile');
@@ -230,6 +233,12 @@ test('where each link form leads, in the shell and as a plain link', () => {
   assert.deepEqual(targetOf({ sender: 'tile', source: 'apps/crm', link: 'agent/s_77', tile: 'apps/crm' }), { kind: 'session', tile: 'apps/crm', session: 's_77', href: '/?tile=apps/crm&session=s_77' });
   assert.equal(targetOf({ link: 'https://evil.example/' }).kind, 'none', 'nothing but the workspace-relative forms');
   assert.equal(targetOf({ link: '' }).kind, 'none');
+});
+
+test('somebody else ended a session: the row its own window says as well, and no other', () => {
+  const row = { sender: 'xbin', link: 'agent/s1', ref: 'agent:s1:ended', kind: 'agent.turn' };
+  assert.equal(saidThere(row), true);
+  for (const x of [{ ref: 'agent:s1:turn' }, { ref: 'agent:s2:ended' }, { sender: 'tile' }, { link: 'c/apps/x/' }]) assert.equal(saidThere({ ...row, ...x }), false, JSON.stringify(x));
 });
 
 test('a place on screen is a row\'s own only when it is what the row leads to', () => {

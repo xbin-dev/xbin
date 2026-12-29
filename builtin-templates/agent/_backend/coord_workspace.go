@@ -202,7 +202,7 @@ func wsAgentLine(a *wsAgentRow) string {
 }
 
 func wsAgentState(a *wsAgentRow) string {
-	who := fmt.Sprintf("tile agent #%d in %s (%s)", a.ID, a.Tile, orStr(a.Harness, "coding agent"))
+	who := fmt.Sprintf("tile agent #%d %s (%s)", a.ID, a.where(), orStr(a.Harness, "coding agent"))
 	switch {
 	case a.Waits && a.live() && a.Waiting == wsSigninWait:
 		return who + " " + wsWaitsWords(a)
@@ -220,7 +220,7 @@ func wsAgentState(a *wsAgentRow) string {
 		return who + " failed" + wsLast(a) + ". " + wsFailedNext(a)
 	case a.Status == "stopped":
 		// xbind says a restart ended it when it keeps no record of its end: no transcript, nothing a resume reopens
-		return who + " was cut off by an xbin restart before it finished, and xbin kept no transcript of it: it can't be continued. What it changed in " + a.Tile + " stays. Tell your person, and offer to brief a new tile agent with what matters."
+		return who + " was cut off by an xbin restart before it finished, and xbin kept no transcript of it: it can't be continued. What it changed in " + a.its() + " stays. Tell your person, and offer to brief a new tile agent with what matters."
 	}
 	return who + " ended" + wsLast(a) + ". tile_agent_result reads what it left."
 }

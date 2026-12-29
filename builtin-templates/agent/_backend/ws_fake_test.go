@@ -1484,5 +1484,8 @@ func (f *fakeXbin) Preview(_ context.Context, sid string, p wsPreviewAsk) (wsPre
 		return wsPreview{}, err
 	}
 	f.note("Preview %s phone=%v", p.Tile, p.Phone)
+	if p.Query != "" {
+		f.note("Preview at ?%s and #%s", p.Query, p.At)
+	}
 	return wsPreview{Notice: fakePreviewNotice, Title: p.Tile, Snapshot: f.pages[p.Tile], Picture: true}, nil
 }

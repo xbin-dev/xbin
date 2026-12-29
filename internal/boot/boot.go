@@ -121,6 +121,7 @@ type State struct {
 	watchDone        chan struct{}     // closed when the watch loop has returned (stepWatch, serve's stopWatch)
 	turnHold         *turnhold.Tracker // tiles held while an agent works (D344, turnhold.go)
 	several          *several          // …and sessions that have several (turnhold_several.go)
+	settling         *settling         // the turns that are over and whose saves are on their way (turnsettle.go)
 	priv             Privileges
 	rootfs           string // --isolate's rootfs, absolute (stepConfine)
 	uidRange         bool   // sandboxes map a delegated sub-id range (stepIsolation)
@@ -668,7 +669,7 @@ func (st *State) stepBroker() error {
 	st.Auth.SetPartitionCoverage(brk.PartitionCovered)
 	// D54: a terminal's network on an org-owned tile is the org's network
 	// sets; the broker knows ownership + sets, the term manager asks.
-	st.Term.TermNet = brk.TermNetFor
+	st.Term.TermNet, st.Term.TermNetOwned = brk.TermNetFor, brk.TermNetOwned
 	st.Term.TileRepo = brk.EnsureTileRepo // a tile written by hand since the start
 	// D320: the limits on open sessions are the governors' (the broker's
 	// store); the term manager counts what is open

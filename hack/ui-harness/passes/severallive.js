@@ -72,6 +72,7 @@ async function severalLive(browser) {
     check(await serves(B, 'v1'), 'the one that failed goes on with its version from before');
     await reads({ list: 'live failed', chip: 'failed', cards: 'page failed' }, 'after the turn its list, the chip and its own card say so', 0);
     await page.screenshot({ path: `${OUT}/several-live-failed-${THEME}.png` });
+    await until(async () => JSON.stringify((await api('GET', '/prefs/layout')).body || '').includes(A), 'the shell to save that they are open'); // (it does a moment after the last change: a page loaded before that has none of them)
     await page.reload(); await waitFor(page, (t) => !!t && t.screens.length > 0, null, { timeout: 15000, label: 'the shell' }); await show();
     await reads({ list: 'live failed', chip: 'failed' }, 'a page that is loaded later is told too');
     await work([[B, 'backend/server.js', SERVER('v2')]]); await until(() => serves(B, 'v2'), 'it to run again');

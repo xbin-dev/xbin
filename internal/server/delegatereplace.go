@@ -105,5 +105,6 @@ func (s *Server) apiDelegateRequestWithdraw(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	s.delegateEvent(a.user, "request", req.ID)
+	s.markRequest(a, req)
 	WriteJSON(w, http.StatusOK, a.shown(req))
 }

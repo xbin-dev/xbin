@@ -345,6 +345,9 @@ func TestWsLookingAndCreating(t *testing.T) {
 		!strings.Contains(got, "button \"Export\"") || strings.Count(got, "[end of untrusted text]") != 1 || !strings.Contains(got, "you have its text, not the picture") || fx.x.count("Preview apps/orders phone=true") != 1 {
 		t.Fatalf("preview: %q", got)
 	}
+	if tool("preview", map[string]any{"tile": "apps/orders", "at": "?order=17&by=a#lines"}); fx.x.count("Preview at ?order=17&by=a and #lines") != 1 {
+		t.Fatal("a place with a query isn't asked for")
+	}
 	if got := tool("preview", map[string]any{"tile": "Ledger"}); !strings.Contains(got, `no tile "Ledger" is connected`) {
 		t.Fatalf("a preview of an unconnected tile: %q", got)
 	}
