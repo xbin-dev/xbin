@@ -94,6 +94,7 @@ func TestSeveralWhichTile(t *testing.T) {
 		{"tools/stock", "code prs", "t-stock GET /code/prs?target=tools/stock&state=open"},
 		{"apps/shop", "code prs --from", "t-shop GET /code/prs?from=1&state=open"},
 		{"apps/shop", "icon", "t-shop GET /tile-icon/check?tile=apps%2Fshop"},
+		{"tools/stock", "logs", "t-stock GET /deployments?tile=tools%2Fstock"}, // (as status)
 		// neither: the first
 		{"homes/alice", "build", "t-orders POST /tile-build"},
 		{"apps/shop-old", "build", "t-orders POST /tile-build"},
@@ -112,6 +113,8 @@ func TestSeveralWhichTile(t *testing.T) {
 		{"apps/orders", "build -t apps/shop/", "t-shop POST /tile-build"},
 		{"apps/orders", "-t @/tools/stock code prs --from", "t-stock GET /code/prs?from=1&state=open"},
 		{"tools/stock", "-t apps/orders vault ls apps/shop", "t-orders GET /vault/apps/shop"},
+		{"apps/orders", "-t tools/stock logs -f", "t-stock GET /deployments?tile=tools%2Fstock"},
+		{"apps/orders", "logs apps/elsewhere", "t-orders GET /logs?component=apps%2Felsewhere&tail=1048576"},
 	} {
 		args := strings.Fields(strings.ReplaceAll(c.cmd, "@", rig.ws))
 		_, errOut, _, reqs := rig.run(c.dir, true, args...)

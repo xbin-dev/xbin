@@ -292,7 +292,7 @@ bx access <tile> [set|rm user:…|org:…=level | request [level] | approve <use
                                        a human access request, approve grants
                                        it (D36; pending requests show in the
                                        plain listing)
-bx logs [-f] <component>               backend logs (tail -f style with -f);
+bx logs [-f] [<component>]             backend logs (tail -f style with -f);
                                        <tile>+<name> or --deployment <name>: a
                                        tile deployment's log; on a partitioned
                                        tile --global (the global instance's) or
@@ -1510,7 +1510,8 @@ bx native tree apps/counter --card 2x3             # its card on a phone's mobil
 bx preview --native apps/counter --card 4xauto --width 820 --dark --out /tmp/card-ipad.png
 ```
 
-**`bx logs`** — reads `.xbin/log/<compkey>.log` directly where it can see
+**`bx logs`** — of the tile it names, else of the terminal's own, as every
+command. It reads `.xbin/log/<compkey>.log` directly where it can see
 it; in an isolated terminal, where `.xbin` is masked, it streams `GET
 /api/xbin/logs` instead (the whole log up to 1 MiB; `-f` the last 64 KiB,
 then everything appended). Each backend generation is delimited by a
