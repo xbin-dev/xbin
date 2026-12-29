@@ -180,7 +180,7 @@ func (e *realEnv) severalRest(c *wsConv, person string, start time.Time, most ti
 				ID, State, Kind, Summary, Tile string
 				Tiles                          []string
 				Preview                        struct {
-					Session struct{ Prompt, Provider string }
+					Session struct{ Prompt, Provider, SignInID, Net string }
 				}
 			}
 		}
@@ -189,7 +189,9 @@ func (e *realEnv) severalRest(c *wsConv, person string, start time.Time, most ti
 			if r.State != "pending" || refused[r.ID] {
 				continue
 			}
-			body := map[string]any{"grant": "once", "knows": []string{"seen-text", "tiles"}, "seen": map[string]any{"textLen": len(r.Preview.Session.Prompt)}}
+			// as the sheet does: all of the brief was on screen, and what it said the session runs on
+			sess := r.Preview.Session
+			body := map[string]any{"grant": "once", "knows": []string{"seen-text", "tiles"}, "seen": map[string]any{"textLen": len(sess.Prompt), "signInId": sess.SignInID, "net": sess.Net}}
 			res := e.d.Call(e.t, "POST", "/api/xbin/delegate/requests/"+r.ID+"/approve", body, e.as(person)...)
 			p := severalPress{At: time.Since(start).Round(time.Second).String(), Kind: r.Kind, What: r.Summary, Tiles: orOne(r.Tiles, r.Tile), Prompt: r.Preview.Session.Prompt, Provider: r.Preview.Session.Provider}
 			if res.Status != 200 {
