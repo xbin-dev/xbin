@@ -34,8 +34,10 @@ tile is asked for when the session starts and whenever you come back to it. One
 that doesn't pass refuses the whole start, by name. Nothing opens in part.
 
 The session is yours alone. An admin sees that it runs, whose it is and on what,
-and can end it. Nobody else reads, answers or drives it, and no other session on
-one of its tiles either.
+and can end it: the group *Multi-tile* in the admin console's Sandboxes, with
+*Stop*, and the table of that name in its Resources. What it uses is counted
+there and in none of its tiles. Nobody else reads, answers or drives it, and no
+other session on one of its tiles either.
 
 ## What the session has
 

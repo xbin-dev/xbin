@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import {
   CLASSES, classOf, countClasses, activeOf, total, currentGens, stateOf, statRows, aggregate, filterRows, groupRows, groupStats, sortGroups, GROUP_AT,
   RANGES, rangeOf, windowOf, peakOf, captionOf, everyWords, LongCache,
+  SEVERAL, isSeveral, isSession, placeOf, stopAsk, sortRows,
 } from '../workspace-template/tiles/admin/tabs/sbx-model.js';
 
 test('every kind has one class, as xbind maps it', () => {
@@ -117,6 +118,63 @@ test('groups and their orders', () => {
   assert.equal(keys('-up'), 'apps/web apps/api apps/dev apps/x');
   assert.equal(keys('pids'), 'apps/x apps/api apps/web apps/dev');
   assert.equal(sortGroups(byTile, 'bogus'), byTile);
+});
+
+// a session on several tiles (D441): one sandbox, in a group of its own
+const SIX = ['apps/web', 'apps/api', 'apps/dev', 'apps/x', 'lib/a', 'lib/b'];
+const several = () => [...fixture(),
+  { id: 'm1', kind: 'agent', class: 'terminals', tile: 'apps/web', tiles: SIX, owners: ['org:dev', 'user:alice', 'workspace'], owner: 'org:dev', user: 'bob', label: 'claude', mode: 'vm', memMiB: 2048, uptimeSec: 50, personal: true, memMax: 8 << 30,
+    stats: { cpu: 90, mem: 300 * MiB, pids: 7, scope: 'sandbox' } },
+  { id: 'm2', kind: 'terminal', tile: 'apps/x', tiles: ['apps/x', 'crm/leads'], owners: ['workspace'], user: 'cy', mode: 'namespace', uptimeSec: 9000, stats: { cpu: 1, mem: 10 * MiB, pids: 1, scope: 'sandbox' } }];
+
+test('a session on several tiles: one row, in its own group whatever the grouping, first in every order', () => {
+  const rows = several();
+  for (const by of ['tile', 'org']) {
+    const gs = groupRows(rows, by);
+    assert.deepEqual(gs.filter((g) => g.rows.some(isSeveral)).map((g) => [g.key, g.rows.map((e) => e.id).join(' ')]), [[SEVERAL, 'm1 m2']], by);
+    assert.equal(gs.reduce((n, g) => n + g.rows.length, 0), rows.length, `${by}: each row once`);
+    for (const s of ['', '-name', '-mem', 'mem', '-up', 'up', 'n']) assert.equal(sortGroups(gs, s)[0].key, SEVERAL, `${by} ${s}`);
+  }
+  assert.equal(groupStats(groupRows(rows, 'tile').find((g) => g.key === 'apps/web').rows).mem, 120 * MiB, "none of its use is its first tile's");
+  assert.equal(groupStats(groupRows(rows, 'tile').find((g) => g.key === SEVERAL).rows).mem, 310 * MiB);
+  const order = (s) => sortRows(rows.filter(isSeveral), s).map((e) => e.id).join(' ');
+  assert.deepEqual([order(''), order('-name'), order('-mem'), order('mem'), order('-up'), order('n')], ['m1 m2', 'm2 m1', 'm1 m2', 'm2 m1', 'm2 m1', 'm1 m2']);
+});
+
+test('a session on several tiles is counted once in every total, and in no org\'s', () => {
+  const before = aggregate(fixture(), {}), a = aggregate(several(), {});
+  assert.equal(a.total, before.total + 2);
+  assert.equal(a.classes.terminals, before.classes.terminals + 2);
+  assert.equal(a.states.running, before.states.running + 2);
+  assert.equal(a.memBytes, before.memBytes + 310 * MiB);
+  assert.equal(a.reservedMiB, before.reservedMiB + 2048);
+  assert.deepEqual(a.orgs, before.orgs);
+  assert.equal(a.several, 2);
+  assert.equal(a.orgs.reduce((n, [, k]) => n + k, 0) + a.several, a.total, "the orgs' figures and theirs are every row");
+  assert.equal(placeOf(a.oldest), 'x and 1 more');
+});
+
+test('the search finds a session by each of its tiles, and by who owns them', () => {
+  const rows = several(), ids = (q, f = {}) => filterRows(rows, { q, ...f }).filter(isSeveral).map((e) => e.id).join(' ');
+  for (const t of SIX) assert.match(ids(t), /m1/, t);
+  assert.equal(ids('crm/'), 'm2');
+  assert.equal(ids('user:alice'), 'm1');
+  assert.equal(ids('multi-tile'), 'm1 m2');
+  assert.equal(ids('bob'), 'm1');
+  assert.equal(filterRows(rows, { org: SEVERAL }).map((e) => e.id).join(' '), 'm1 m2', 'their figure is a filter as an org\'s is');
+  assert.equal(filterRows(rows, { org: 'org:dev' }).some(isSeveral), false, 'and an org\'s figure counts what it filters to');
+});
+
+test('Stop: on a person\'s sessions, and it says whose it is', () => {
+  assert.equal(several().filter(isSession).map((e) => e.id).join(' '), 't1 a1 h1 m1 m2');
+  assert.equal(stopAsk({ kind: 'terminal', tile: 'apps/x', user: 'alice' }), "Stop alice's terminal on apps/x? It ends now, with whatever runs in it. What it has written stays.");
+  assert.match(stopAsk({ kind: 'agent', tile: 'apps/x', user: 'bob', label: 'claude' }), /^Stop bob's agent session \(claude\) on apps\/x\? /);
+  const ask = stopAsk(several().find((e) => e.id === 'm1'));
+  assert.match(ask, /^Stop bob's agent session \(claude\) on apps\/web and 5 more tiles\? /);
+  for (const t of SIX) assert.ok(ask.includes(`\n${t}`), `it names ${t}`);
+  assert.match(stopAsk({ kind: 'agent', tile: 'a', tiles: Array.from({ length: 50 }, (_, i) => `t/${i}`), user: 'bob' }), /t\/11\nand 38 more$/);
+  assert.match(stopAsk({ kind: 'terminal', tile: 'a', tiles: ['a', 'b'], user: 'bob' }), /on a and 1 more tile\?/);
+  assert.doesNotMatch(ask, /\u00b7/);
 });
 
 test('a few thousand rows: every figure, filter, group and order', () => {

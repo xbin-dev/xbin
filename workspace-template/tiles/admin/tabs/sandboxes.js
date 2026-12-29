@@ -17,7 +17,9 @@
  * isolation and org, the memory in use, the oldest — each a filter of the
  * listing (sbx-model.js), composed, in the hash (#sandboxes/cls=terminals);
  * the listing sorts its groups and, past GROUP_AT rows, opens folded by tile
- * or org. Polls GET
+ * or org. The sessions on several tiles (D441) are a group of their own, first
+ * however it is grouped (several.js); Stop, on every terminal's and agent
+ * session's row, ends it. Polls GET
  * /sandboxes every 2 s; the editor saves through PUT /vm/policy what the
  * admin set (zero = the default), never the effective values — the server
  * merges it onto the stored policy. Reports through bx-admin-err /
@@ -25,13 +27,14 @@
  */
 import { LitElement, html, nothing } from 'lit';
 import { xbinApi as api, jbody } from '/vendor/bx-kit.js';
-import { base, runtimeCss, sandboxesCss, activeCss, listsCss } from '../admin-css.js';
+import { base, runtimeCss, sandboxesCss, activeCss, listsCss, severalCss } from '../admin-css.js';
 import { fmtBytes, fmtDur, guardLines, rebootCell, rebootLines, WithRouter } from '../shared.js';
-import { CLASSES, GROUP_AT, MODES, OPEN_ROWS, SORTS, LongCache, activeOf, aggregate, filterRows, groupRows, groupStats, sortGroups } from './sbx-model.js';
+import { CLASSES, GROUP_AT, MODES, OPEN_ROWS, SEVERAL, SEVERAL_WORD, SORTS, LongCache, activeOf, aggregate, filterRows, groupRows, groupStats, isSession, isSeveral, placeOf, sortGroups, sortRows } from './sbx-model.js';
 import { nextSort, readState, writeState } from './runtime-model.js';
 import './tilesbx.js';
 import './active-chart.js';
 import { GROUPS } from './charts.js';
+import { ended, ofMax, sinceWords, stopButton, tilesOf } from './several.js';
 
 // a mode in words with its glyph (D184): a VM, the namespace sandbox, the host
 const MODE_ICON = { vm: 'vm', namespace: 'lock', host: 'warning' };
@@ -45,7 +48,7 @@ const onOff = (b) => (b ? html`<bx-icon name="check"></bx-icon> on` : html`<bx-i
 export const SBX_STATE = { cls: '', state: '', mode: '', org: '', q: '', group: '', sort: '', range: '' };
 // the orgs the band names before "N more orgs"
 const TOP_ORGS = 5;
-const COLS = 10;
+const COLS = 11;
 const FILTER_DIMS = ['cls', 'state', 'mode', 'org', 'q'];
 const MODE_TITLE = {
   vm: 'a VM: its own kernel (D89)',
@@ -59,7 +62,7 @@ const MODE_TITLE = {
 const PERSON_DISK = "a person's own terminal layer on a partitioned tile (the person isn't named)";
 const partLabel = (e) => (e.partition ? html` <span class="pill sbx-part" data-sbx-partition=${e.partition}
     title="a person's partition's own instance: metadata only, never what it holds">${e.partition}</span>`
-  : e.personal ? html` <span class="muted" data-sbx-personal title="a person's session on a partitioned tile: its name is theirs">a person's session</span>` : nothing);
+  : e.personal && !isSeveral(e) ? html` <span class="muted" data-sbx-personal title="a person's session on a partitioned tile: its name is theirs">a person's session</span>` : nothing);
 // what a shared stat measures; a tile that runs no other deployment keeps one title
 const scopeTitle = (s, split) => (s.scope === 'deployment' ? "this deployment's cgroup: every generation in it"
   : s.scope !== 'tile' ? '' : split ? "main's cgroup: every generation in it" : "the tile's cgroup: every generation");
@@ -115,9 +118,10 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
     _all: { state: true },      // groups drawing every row, past OPEN_ROWS
     _allOrgs: { state: true },  // the band names every org
     _openFail: { state: true }, // failure rows opened to their whole error
+    _ending: { state: true },   // sessions stopped here that a listing still has (several.js)
     _err: { state: true },
   };
-  static styles = [base, runtimeCss, sandboxesCss, activeCss, listsCss];
+  static styles = [base, runtimeCss, sandboxesCss, activeCss, listsCss, severalCss];
 
   constructor() {
     super();
@@ -165,6 +169,7 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
       if (this._long.need(this._f.range, d.active)) this._long.take((await api('/sandboxes?long=1')).active);
       if (d.active) d.active = this._long.merge(d.active);
       this._d = d;
+      ended(this, (d.sandboxes || []).map((e) => e.id));
     } catch (e) { this._fail(e); }
   }
   refresh() { return this.load(); }
@@ -232,7 +237,7 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
     const p = v.policy, used = v.used || { vms: 0, memMiB: 0 }, tiles = v.usedTiles || { vms: 0, memMiB: 0 };
     const over = used.memMiB > p.budgetMiB || used.vms > p.maxVMs;
     const overTiles = tiles.memMiB > p.tilesBudgetMiB;
-    const by = Object.entries(v.usedBy || {}).sort((a, b) => b[1].memMiB - a[1].memMiB);
+    const by = [...Object.entries(v.usedBy || {}), ...(v.usedSeveral ? [[SEVERAL_WORD, v.usedSeveral]] : [])].sort((a, b) => b[1].memMiB - a[1].memMiB);
     return html`<div class="sbx-budget" ?data-over=${over}>
       <div class="bar">${by.map(([t, u], i) => html`<span class="seg c${i % 6}"
         style="width:${Math.min(100, (u.memMiB / Math.max(1, p.budgetMiB)) * 100)}%"
@@ -333,13 +338,14 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
         ${orgs.map(([o, n]) => fig('org', o, n, o))}
         ${more > 0 ? html`<button class="fig" data-sbx-fig="more-orgs" @click=${() => { this._allOrgs = true; }}><b class="n">${more}</b><span class="w">more orgs</span></button>`
           : this._allOrgs && a.orgs.length > TOP_ORGS ? html`<button class="act quiet" @click=${() => { this._allOrgs = false; }}>Fewer</button>` : nothing}
-        ${!a.orgs.length ? html`<span class="muted">nothing runs</span>` : nothing}
+        ${a.several ? fig('org', SEVERAL, a.several, SEVERAL_WORD, nothing, 'the sessions on several tiles: no one org\'s') : nothing}
+        ${!a.orgs.length && !a.several ? html`<span class="muted">nothing runs</span>` : nothing}
       </div>
       <span class="lbl">Resources</span><div class="figs">
         <span class="fig plain" data-sbx-fig="mem" title=${a.measured ? "the memory the sampler measured, each cgroup leaf once" : 'nothing measured yet'}><b class="n">${a.measured ? fmtBytes(a.memBytes) : '—'}</b><span class="w">in use</span></span>
         ${a.reservedMiB ? html`<span class="fig plain" data-sbx-fig="reserved" title="the guest memory VMs reserve"><b class="n">${mib(a.reservedMiB)}</b><span class="w">reserved for VMs</span></span>` : nothing}
         ${old ? html`<button class="fig" data-sbx-fig="oldest" title="the sandbox up longest: order the listing by uptime" @click=${() => this._set({ sort: '-up' })}>
-          <span class="w">Oldest</span><b class="n">${fmtDur(old.uptimeSec)}</b><span class="w mono">${old.tile}</span></button>` : nothing}
+          <span class="w">Oldest</span><b class="n">${fmtDur(old.uptimeSec)}</b><span class="w mono">${placeOf(old)}</span></button>` : nothing}
       </div>
     </div>`;
   }
@@ -350,13 +356,14 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
     const f = this._f;
     const rows = filterRows(all, f);
     const folded = rows.length > GROUP_AT;
-    const tiles = new Set(rows.map((e) => e.tile)).size;
+    const tiles = new Set(rows.filter((e) => !isSeveral(e)).map((e) => e.tile)).size;
     const by = f.group || (folded && tiles > GROUP_AT ? 'org' : 'tile');
     const groups = sortGroups(groupRows(rows, by), f.sort);
     const isOpen = (k) => (folded ? this._open.has(k) : !this._open.has(k)); // folded: opened ones; short: all but closed ones
     const toggle = (k) => { const s = new Set(this._open); s.has(k) ? s.delete(k) : s.add(k); this._open = s; };
     const any = FILTER_DIMS.some((k) => f[k]);
-    const words = { cls: (v) => CLASSES.find((c) => c.id === v)?.word || v, mode: (v) => (v === 'namespace' ? 'namespace' : MODE_WORD[v] || v) };
+    const nGroups = groups.filter((g) => g.key !== SEVERAL).length;
+    const words = { org: (v) => (v === SEVERAL ? SEVERAL_WORD : v), cls: (v) => CLASSES.find((c) => c.id === v)?.word || v, mode: (v) => (v === 'namespace' ? 'namespace' : MODE_WORD[v] || v) };
     const th = (col, label, cls = '') => {
       const on = f.sort === col || f.sort === `-${col}` || (col === 'name' && !f.sort), desc = f.sort === `-${col}`;
       return html`<th class="sortable ${cls}" data-sbx-sort=${col} aria-sort=${on ? (desc ? 'descending' : 'ascending') : 'none'}
@@ -377,15 +384,15 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
           ${Object.entries(SORTS).flatMap(([k, w]) => (k === 'name' ? [['', 'By name'], ['-name', 'By name, reversed']] : [[`-${k}`, `Most ${w} first`], [k, `Least ${w} first`]]))
             .map(([v, w]) => html`<option value=${v} ?selected=${(f.sort || '') === v}>${w}</option>`)}
         </select>
-        <span class="count-note" data-sbx-count>${rows.length} of ${all.length}${folded ? `, in ${groups.length} ${by === 'org' ? 'orgs' : 'tiles'}` : ''}</span>
+        <span class="count-note" data-sbx-count>${rows.length} of ${all.length}${folded ? `, in ${nGroups} ${by === 'org' ? 'orgs' : 'tiles'}${nGroups < groups.length ? ` and ${SEVERAL_WORD}` : ''}` : ''}</span>
       </div>
       ${any ? html`<div class="filtered" data-sbx-filtered>filtered by
         ${FILTER_DIMS.filter((k) => f[k]).map((k) => html`<span class="pill" data-sbx-filter=${k}>${k === 'q' ? `“${f.q}”` : (words[k] || ((v) => v))(f[k])}</span>`)}
         <button class="act quiet" data-sbx-clear @click=${() => this._set({ cls: '', state: '', mode: '', org: '', q: '' })}><bx-icon name="xmark"></bx-icon> Clear filters</button></div>` : nothing}
       ${folded ? html`<p class="muted hint" data-sbx-folded>${rows.length} sandboxes: folded by ${by}. Open a ${by} to see its sandboxes, or narrow the listing with a figure or the filter.</p>` : nothing}
       <table class="sbx">
-        <tr>${th('name', by === 'org' ? 'org, tile, kind' : 'tile, kind')}<th>mode</th><th>user</th><th>reserved</th>
-          ${th('cpu', 'cpu', 'num')}${th('mem', 'mem', 'num')}${th('pids', 'pids', 'num')}${th('up', 'up', 'num')}<th class="gapl">pid</th><th>leaf</th></tr>
+        <tr>${th('name', by === 'org' ? 'org, tile, kind' : 'tile, kind')}<th class="no-phone">mode</th><th>user</th><th class="no-phone">reserved</th>
+          ${th('cpu', 'cpu', 'num')}${th('mem', 'mem', 'num')}${th('pids', 'pids', 'num no-phone')}${th('up', 'up', 'num')}<th class="gapl no-phone">pid</th><th class="no-phone">leaf</th><th></th></tr>
         ${groups.map((g) => this._groupBlock(g, by, isOpen(g.key), () => toggle(g.key)))}
         ${rows.length === 0 ? html`<tr><td class="muted" colspan=${COLS}>${all.length ? 'no matching sandboxes' : 'nothing is running in a sandbox right now'}</td></tr>` : nothing}
       </table>`;
@@ -394,24 +401,25 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
   // One group: its heading (a button: open or fold it) and, open, its rows —
   // a tile's nested as they belong (_tileRows), an org's under each tile.
   _groupBlock(g, by, open, toggle) {
-    const st = groupStats(g.rows);
-    const owner = by === 'tile' ? g.rows.find((e) => e.owner)?.owner : '';
-    const head = html`<tr class="sbx-group ${by === 'tile' ? 'sbx-tile' : 'sbx-org'}" data-sbx-tile=${by === 'tile' ? g.key : nothing} data-sbx-org=${by === 'org' ? g.key : nothing}><td colspan=${COLS}>
+    const st = groupStats(g.rows), several = g.key === SEVERAL, name = several ? SEVERAL_WORD : g.key;
+    const owner = by === 'tile' && !several ? g.rows.find((e) => e.owner)?.owner : '';
+    const head = html`<tr class="sbx-group ${several ? 'sbx-several' : by === 'tile' ? 'sbx-tile' : 'sbx-org'}" data-sbx-tile=${!several && by === 'tile' ? g.key : nothing} data-sbx-org=${!several && by === 'org' ? g.key : nothing} ?data-sbx-several=${several}><td colspan=${COLS}>
       <button class="grp" aria-expanded=${open ? 'true' : 'false'} data-sbx-group-key=${g.key} @click=${toggle}>
         <bx-icon name=${open ? 'caret-down' : 'caret-right'}></bx-icon>
-        <span class="mono gname">${g.key}</span>${owner ? html` <span class="muted">${owner}</span>` : nothing}
-        <span class="muted parts"><span>${st.n} sandbox${st.n === 1 ? '' : 'es'}</span> ${st.reservedMiB ? html` <span>${mib(st.reservedMiB)} reserved</span>` : nothing}${st.mem ? html` <span>${fmtBytes(st.mem)} in use</span>` : nothing}${by === 'org' ? html` <span>${new Set(g.rows.map((e) => e.tile)).size} tiles</span>` : nothing}</span>
+        <span class="${several ? '' : 'mono'} gname">${name}</span>${owner ? html` <span class="muted">${owner}</span>` : nothing}
+        <span class="muted parts"><span>${st.n} sandbox${st.n === 1 ? '' : 'es'}</span> ${st.reservedMiB ? html` <span>${mib(st.reservedMiB)} reserved</span>` : nothing}${st.mem ? html` <span>${fmtBytes(st.mem)} in use</span>` : nothing}${by === 'org' && !several ? html` <span>${new Set(g.rows.map((e) => e.tile)).size} tiles</span>` : nothing}</span>
       </button></td></tr>`;
     if (!open) return head;
     let body;
-    if (by === 'tile') body = this._tileRows(g.key, g.rows);
+    if (several) body = sortRows(g.rows, this._f.sort).map((e) => this._row(e, 0, { curGen: () => 0, statsOn: new Set(), split: false }));
+    else if (by === 'tile') body = this._tileRows(g.key, g.rows);
     else {
       body = groupRows(g.rows, 'tile').flatMap((t) => [html`<tr class="sbx-tile sbx-sub" data-sbx-tile=${t.key}><td colspan=${COLS} style="padding-left:18px">
         <span class="mono">${t.key}</span> <span class="muted">${t.rows.length} sandbox${t.rows.length === 1 ? '' : 'es'}</span></td></tr>`, ...this._tileRows(t.key, t.rows)]);
     }
     const cap = this._all.has(g.key) ? Infinity : OPEN_ROWS;
     return html`${head}${body.slice(0, cap)}${body.length > cap ? html`<tr class="more-row"><td colspan=${COLS}>
-      <button class="act" data-sbx-more=${g.key} @click=${() => { this._all = new Set([...this._all, g.key]); }}>Show all ${body.length} rows of ${g.key}</button></td></tr>` : nothing}`;
+      <button class="act" data-sbx-more=${g.key} @click=${() => { this._all = new Set([...this._all, g.key]); }}>Show all ${body.length} rows of ${name}</button></td></tr>` : nothing}`;
   }
 
   // a tile's rows: main's first, then each other deployment's under its
@@ -471,22 +479,24 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
     const showStats = s && (!shared(s) || at.statsOn.has(e.id));
     const named = dep || (at.split ? 'main' : '');
     const m = (x) => (x ? html` <span class="muted">${x}</span>` : nothing);
-    const kind = e.kind === 'backend' ? html`<span class="parts"><span>backend</span> ${m(named)}${m(`g${e.gen}`)}${cur ? nothing : m('draining')}</span> ${partLabel(e)}`
+    const kind = isSeveral(e) ? html`<span class="mtname"><span class="parts"><span>${e.kind}</span> ${m(e.label)}</span><span>${e.name || placeOf(e)}</span>${tilesOf(e.tiles)}${m(e.status)}</span>`
+      : e.kind === 'backend' ? html`<span class="parts"><span>backend</span> ${m(named)}${m(`g${e.gen}`)}${cur ? nothing : m('draining')}</span> ${partLabel(e)}`
       : e.kind === 'agent' ? html`<span class="parts"><span>agent</span> ${m(e.label)}${m(e.name)}${m(e.status)}</span> ${partLabel(e)}`
       : e.kind === 'tile' ? html`<span class="parts"><span>tile sandbox</span> ${m(e.name)}${m(e.for && `for ${e.for}`)}${m(e.forUser)}</span>`
       : html`<span class="parts"><span>${e.kind}</span> ${m(e.name)}</span> ${partLabel(e)}`;
     return html`<tr data-sbx-id=${e.id} data-sbx-kind=${e.kind} data-sbx-mode=${e.mode} data-depth=${depth}
       data-sbx-deployment=${dep || nothing}>
       <td style="padding-left:${depth * 18}px">${depth ? html`<span class="muted">↳ </span>` : nothing}${kind}</td>
-      <td><span class="sbx-mode ${e.mode}" title=${MODE_TITLE[e.mode] || ''}>${modeLabel(e.mode)}</span>${e.accel === 'emulate' ? html` <span class="pill" title="QEMU's software emulation: no KVM here">emulated</span>` : nothing}${e.restricted ? html` <span class="pill" title="a restricted user's session: the D17d limits">limited</span>` : nothing}</td>
+      <td class="no-phone"><span class="sbx-mode ${e.mode}" title=${MODE_TITLE[e.mode] || ''}>${modeLabel(e.mode)}</span>${e.accel === 'emulate' ? html` <span class="pill" title="QEMU's software emulation: no KVM here">emulated</span>` : nothing}${e.restricted ? html` <span class="pill" title="a restricted user's session: the D17d limits">limited</span>` : nothing}</td>
       <td class="mono">${e.user || '—'}</td>
-      <td class="mono">${e.memMiB ? html`<span class="parts"><span>${mib(e.memMiB)}</span> <span>${e.vcpus} vCPU</span></span>` : '—'}</td>
+      <td class="mono no-phone">${e.memMiB ? html`<span class="parts"><span>${mib(e.memMiB)}</span> <span>${e.vcpus} vCPU</span></span>` : '—'}</td>
       <td class="num">${showStats ? s.cpu.toFixed(1) + '%' : ''}</td>
-      <td class="num" title=${showStats ? scopeTitle(s, at.split) : ''}>${showStats ? fmtBytes(s.mem) : ''}</td>
-      <td class="num">${showStats ? s.pids : ''}</td>
-      <td class="num">${fmtDur(e.uptimeSec)}</td>
-      <td class="mono muted gapl">${e.pid || '—'}</td>
-      <td class="mono muted" title=${e.disk ? 'disk ' + e.disk : ''}>${e.leaf || ''}${e.disk ? html` <bx-icon name="database" label="has a disk"></bx-icon>` : ''}</td>
+      <td class="num" title=${showStats ? scopeTitle(s, at.split) : ''}>${showStats ? html`${fmtBytes(s.mem)}${ofMax(e.memMax)}` : ''}</td>
+      <td class="num no-phone">${showStats ? s.pids : ''}</td>
+      <td class="num" title=${sinceWords(e.started)}>${fmtDur(e.uptimeSec)}</td>
+      <td class="mono muted gapl no-phone">${e.pid || '—'}</td>
+      <td class="mono muted no-phone" title=${e.disk ? 'disk ' + e.disk : ''}>${e.leaf || ''}${e.disk ? html` <bx-icon name="database" label="has a disk"></bx-icon>` : ''}</td>
+      <td class="acts">${isSession(e) ? stopButton(this, e) : nothing}</td>
     </tr>`;
   }
 

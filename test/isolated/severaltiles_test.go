@@ -261,4 +261,18 @@ func TestSessionOnSeveralTilesInAVM(t *testing.T) {
 	if out, _ := s.run(t, `echo "$XBIN_TILES"; git config --get remote.xbin-deploy.url; uname -r`, time.Minute); strings.Count(out, `":"`) != 3 {
 		t.Errorf("its tokens: %s", out)
 	}
+	// in the VM budget it is no tile's
+	var list struct {
+		Health struct {
+			VM struct {
+				Used, UsedSeveral struct{ VMs, MemMiB int }
+				UsedBy            map[string]any
+			}
+		}
+	}
+	raw := d.Must(t, "GET", "/api/xbin/sandboxes", nil, 200)
+	raw.Decode(t, &list)
+	if v := list.Health.VM; v.UsedSeveral.VMs != 1 || v.UsedSeveral.MemMiB == 0 || v.Used != v.UsedSeveral || len(v.UsedBy) != 0 {
+		t.Errorf("its VM is booked to %+v, by tile %v", v.UsedSeveral, v.UsedBy)
+	}
 }

@@ -997,6 +997,9 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   see its runtime." and nothing more (the tool is in every window's strip:
   the window doesn't know the person's level). A non-admin sees the shared
   backends and their own sandboxes; others' are counted, not described.
+  A session on several tiles is a row in each of them ("6 tiles") without
+  CPU, memory and processes: what it uses is none of the tiles' alone, and
+  in none of their charts.
   **What an admin can do**: End a process (TERM), then Kill it (KILL; Shift
   with End asks Kill at once), and Restart or Stop a backend (a person's
   partition of it: Stop only) — each asked in a row under the one it is

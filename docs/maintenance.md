@@ -1688,7 +1688,10 @@ this xbind started, said so; the peak figure equal to the drawn data's, and
 to a routed day's known spike), no middle dot in any of those views, and a scale check
 (3000 routed components and sandboxes: the paint and a filter keystroke
 timed, reported, not asserted); its shots are every view in both themes
-at 1600 and 720 px. The `adminDeployments`
+at 1600 and 720 px. The `adminSeveral` pass
+(`hack/ui-harness/passes/adminseveral.js`, D441) runs sessions on several
+tiles and checks their group in the sandboxes tab, their table in resources,
+*Stop*, and what a tile's Runtime says of them. The `adminDeployments`
 pass (`hack/ui-harness/passes/admindeploy.js`) drives the deployments tab
 inside the shell on the deployments pass's fixture: protect, deliveries,
 unprotect and the reassign confirmation, each through the admin tile's
