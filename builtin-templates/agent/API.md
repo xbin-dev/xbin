@@ -2967,9 +2967,9 @@ agent reads and writes Office files with **no coding sandbox**:
 
 | Tool | What it does |
 |---|---|
-| `doc_read(path, pages?, slides?, sheet?, range?, offset?, limit?)` | a document as Markdown: a PDF's text per page (`## Page N`, a page with no text says so), a .pptx per slide (`## Slide N: title`, bullets with their level, tables, `[image: …]`, `Notes: …`), an .xlsx as tables with column letters and row numbers (the first 200 × 40 cells of each sheet, or `range`), its formulas listed with their computed results, merged cells; a .docx as headings, lists, quotes, code, tables and `[image: …]` (`offset`/`limit` lines); a CSV/TSV as a table (`offset`/`limit` rows, 200 by default; the delimiter guessed). At most 48 KiB per call — the result says how to read on |
+| `doc_read(path, pages?, slides?, sheet?, range?, offset?, limit?)` | a document as Markdown: a PDF's text per page (`## Page N`, a page with no text says so), a .pptx per slide (`## Slide N: title`, bullets with their level, tables, `[image: …]`, `Notes: …`), an .xlsx as tables with column letters and row numbers (the first 200 × 40 cells of each sheet, or `range`), its formulas listed with their results (`not calculated here` where none is certain, and one that may be from before a change says so), merged cells; a .docx as headings, lists, quotes, code, tables and `[image: …]` (`offset`/`limit` lines); a CSV/TSV as a table (`offset`/`limit` rows, 200 by default; the delimiter guessed). At most 48 KiB per call — the result says how to read on |
 | `doc_view(path, page)` (with `vision`) | a PDF page drawn as a PNG (110 dpi, ≤ 1800 px), stored as `<name>.p<N>.png` and shown to the model as `file_view`'s images are |
-| `sheet_write(path, ops)` | changes an .xlsx **in place** (formatting it doesn't touch is kept) or creates it: `set` (a block of values; `=…` is a formula), `formula`, `style` (bold, italic, colour, fill, number format, alignment, wrap, border, size), `width`, `height`, `freeze`, `merge`, `clear`, `filter`, `add_sheet`, `rename_sheet`, `delete_sheet`, `chart` (col, bar, line, pie, area, scatter, doughnut, stacked). Formulas are computed (excelize's engine) and reported; the workbook is marked to recalculate on open |
+| `sheet_write(path, ops)` | changes an .xlsx **in place** (formatting it doesn't touch is kept) or creates it: `set` (a block of values; `=…` is a formula), `formula`, `style` (bold, italic, colour, fill, number format, alignment, wrap, border, size), `width`, `height`, `freeze`, `merge`, `clear`, `filter`, `add_sheet`, `rename_sheet`, `delete_sheet`, `chart` (col, bar, line, pie, area, scatter, doughnut, stacked). What the formulas come to is reported, and stored in the file beside them for programs that calculate nothing (a phone's preview), where it is certain; the workbook is marked to recalculate on open. Letters that only stand in a number format (`0.0 kg`) are put in the quotes Excel wants |
 | `doc_write(path, markdown, title?)` | a .docx from Markdown: headings, paragraphs with bold/italic/code/links, nested bullet and numbered lists, quotes, code blocks, rules, pipe tables, `![caption](chart.png)` images from the session files |
 | `slides_write(path, slides, title?, theme?)` | a 16:9 .pptx: layouts `title`, `content` (bullets, with a table or an image beside them), `two`, `image`, `section`; speaker `notes`; `theme {accent, font, dark}` (Base Two by default) |
 
@@ -2988,7 +2988,8 @@ one, read it and write it again); an xlsx is edited in place.
 How it runs, and what bounds it:
 
 - **Office formats** — pure Go: `archive/zip` + `encoding/xml` for .docx
-  and .pptx (our own reader and writer), excelize (BSD-3) for .xlsx.
+  and .pptx (our own reader and writer); an .xlsx is read and calculated by
+  our own code too (`sheet_*.go`), and written by excelize (BSD-3).
   An archive is read with at most 4000 entries, 32 MiB per part and 96 MiB
   in all **decompressed** (counted while reading, not taken from the zip's
   headers), XML at most 256 deep and 2 M elements, and a 90-second deadline
@@ -3007,7 +3008,8 @@ How it runs, and what bounds it:
   text for a cell, but a number without a format with all its digits, and by
   its value one that Excel shows as `###` or, by its format, as nothing.
 - Tests: `go test ./_backend -run TestDocs` (round trips through our writers,
-  a foreign .docx, a PDF made in the test, a zip bomb, deep XML), fuzz
+  a foreign .docx, a PDF made in the test, a zip bomb, deep XML),
+  `-run 'TestSheet|TestNumber|TestDrawn|TestPages|TestDocProc'`, fuzz
   targets `FuzzDocxRead`, `FuzzPptxRead`, `FuzzXlsxRead`, `FuzzCSVRead`,
   `FuzzMarkdownDocx`; `DOCS_DUMP=dir go test -run TestDocsDump` writes
   samples to open in an office suite.
@@ -3073,8 +3075,14 @@ read: try again`), **502** when the file store didn't give the file.
   too, and a cell's text is what is written there. UTF-8 and UTF-16 are read
   (with their marks or without), and Windows-1250 and 1252. A row of words over
   figures or dates is its headings: they have `t` and stay in sight.
-- Formulas the file has no result for (openpyxl's, `sheet_write`'s), or none to
-  believe (`fullCalcOnLoad`), are calculated, for four seconds at most.
+- A formula's result is the file's. Where the file has none (openpyxl's), or none
+  to believe (`fullCalcOnLoad`, the 0 some programs put there), it is calculated
+  here and says so with `e: "c"` — but only where it is certainly the one Excel
+  gives: a function that isn't known here, a question of the computer's language
+  or of the last digit gives none, and neither does a formula that reads such a
+  cell. That cell has `q`, or what the file says with `e: "o"`: it may be an old
+  one. What isn't calculated within three seconds comes later: the answer has
+  `late` and isn't to be kept, and the same question says more.
 
 A workbook that was read stays read for five minutes, four of them at most.
 100,000 rows of ten columns take about a second, then a millisecond a page.
