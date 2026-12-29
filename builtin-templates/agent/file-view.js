@@ -33,7 +33,7 @@ import { ended, failure, keeping, saysTpl, SAYS_CSS } from './file-says.js';
 
 const CSS = `
 .fvw { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; border-top: 1px solid var(--bx-border); }
-.fvw[aria-busy=true] { background: linear-gradient(var(--bx-panel-2), var(--bx-panel-2)) 12px 12px / calc(100% - 24px) 40% no-repeat; }
+.fvw[aria-busy=true]:empty { background: linear-gradient(var(--bx-panel-2), var(--bx-panel-2)) 12px 12px / calc(100% - 24px) 40% no-repeat; }
 .fvw iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--bx-bg); color-scheme: light; }
 .fvw .fvpic { flex: 1; min-height: 0; overflow: auto; display: flex; padding: 12px; box-sizing: border-box; }
 .fvw .fvpic img { margin: auto; max-width: 100%; max-height: 100%; object-fit: contain; }

@@ -38,8 +38,8 @@ const baseName = (p) => String(p).split('/').pop();
 const dirName = (p) => String(p).slice(0, String(p).length - baseName(p).length);
 /** pathTpl(path): a file in a head: its own name first to the eye, whole; its directory after it, muted, which is what is cut (index.html .fpath). In the page the path is in its order. */
 export const pathTpl = (path) => html`<span class="fdir">${dirName(path)}</span><span class="fn">${baseName(path)}</span>`;
-const iconTpl = (f) => html`<bx-icon name=${iconOf(f)} class=${iconOf(f) === 'play' ? 'fplay' : nothing}></bx-icon>`;
 const iconOf = (f) => fileIcon(f) || (isHtml(f.path) ? 'window' : /\.(js|mjs|ts|py|go|css|sh|json|sql)$/i.test(f.path) ? 'code' : f.binary ? 'file' : 'doc');
+const iconTpl = (f) => html`<bx-icon name=${iconOf(f)} class=${iconOf(f) === 'play' ? 'fplay' : nothing}></bx-icon>`;
 // a picture's box in the panel: its own shape, never enlarged, at most TALL; not known: a fixed one it is fitted into
 const TALL = 360;
 const boxOf = (f) => (f.w && f.h ? [Math.max(24, Math.round(f.w * Math.min(1, TALL / f.h))), `${f.w} / ${f.h}`] : [TALL, '4 / 3']);

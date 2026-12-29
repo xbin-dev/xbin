@@ -6,7 +6,7 @@
 import { html, nothing } from '/vendor/lit-all.min.js';
 import { gone, lasts, pause, said } from './model/file-views.js';
 
-/* in place of the file; what it stands in has a line over it already where that is no list of files or a sheet's tabs */
+/* In place of the file. The line over it is its own only where what it stands in has none: a sheet's view, a text in the panel. */
 export const SAYS_CSS = `
 .shsay { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: center; gap: 8px 12px; padding: 24px; color: var(--bx-muted); text-align: center; border-top: 1px solid var(--bx-border); }
 .shsay > span { min-width: 0; overflow-wrap: anywhere; }

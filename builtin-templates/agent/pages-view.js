@@ -1,11 +1,11 @@
 // pages-view.js — a PDF, or a scan of several pages (TIFF), as its pages, one
 // under another (file-view.js): each a picture the backend draws
-// (GET /runs/{id}/page), as wide as it is shown
-// here. How large every page is comes first (/pages), so they all have their
-// place at once; a page is asked for when it comes near, those far away are
-// let go of, and one that went by before it was drawn is given up
-// (model/asks.js). When the file changes, a page's old picture stays until the
-// new one is here; one that didn't come is asked for again.
+// (GET /runs/{id}/page), as wide as it is shown here. How large every page is
+// comes first (/pages), so they all have their place at once; a page is asked
+// for when it comes near, those far away are let go of, and one that went by
+// before it was drawn is given up (model/asks.js). When the file changes, a
+// page's old picture stays until the new one is here; one that didn't come is
+// asked for again.
 //
 //   makePages({pages(signal), page(n, w, v, signal), scan?(signal)}, host) → {el, load(), moved(), focus(), close()}
 //     v: the version of the file the pages are of; scan: it is one: the file
