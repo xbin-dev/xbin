@@ -197,6 +197,20 @@ func TestCalcFitsResults(t *testing.T) {
 	}
 }
 
+// A summary of more sheets than there is memory for has what the first of them
+// say.
+func TestCalcReadsSoManySheets(t *testing.T) {
+	defer func(n int) { calcMostLoaded = n }(calcMostLoaded)
+	calcMostLoaded = 300
+	b := calculated(t, bookOf(t, []string{calcSheetXML(map[string]any{"A1": "=Sheet2!A1", "A2": "=Sheet3!A1", "A3": "=Sheet4!A1", "A4": "=1+1"}),
+		calcSheetXML(map[string]any{"A1": 2}), calcSheetXML(map[string]any{"A1": 3}), calcSheetXML(map[string]any{"A1": 4})}))
+	wantResults(t, b, 0, map[string]string{"A1": "none", "A4": "2"})
+	calcMostLoaded = 450
+	b = calculated(t, bookOf(t, []string{calcSheetXML(map[string]any{"A1": "=Sheet2!A1", "A2": "=Sheet3!A1", "A3": "=Sheet4!A1", "A4": "=1+1"}),
+		calcSheetXML(map[string]any{"A1": 2}), calcSheetXML(map[string]any{"A1": 3}), calcSheetXML(map[string]any{"A1": 4})}))
+	wantResults(t, b, 0, map[string]string{"A1": "2", "A2": "3", "A3": "none", "A4": "2"})
+}
+
 // Formulas over many rows: what takes a time that grows with rows times
 // formulas would be noticed here.
 func TestCalcIsFast(t *testing.T) {

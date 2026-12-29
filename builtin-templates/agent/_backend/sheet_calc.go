@@ -40,6 +40,12 @@ const (
 	calcMostKept = 1 << 17         // values of what is kept for the next formula that asks for the same
 )
 
+// calcMostLoaded is how many bytes the sheets may take that formulas refer to:
+// where a summary reads fifty large ones, each read whole, the process that has
+// the workbook would run out of memory, and nothing of it could be shown. (A
+// variable for the test.)
+var calcMostLoaded = 300 << 20
+
 // The states of a cell while formulas are calculated.
 const (
 	calcReady  byte = iota // its value is there
@@ -84,6 +90,7 @@ type sheetCalc struct {
 	stack  []calcFrame
 	next   int // no cell before this one is calcTodo
 	texts  int // bytes of calculated texts
+	loaded int // and of the sheets that were read
 
 	ctx        context.Context
 	data       []byte
@@ -121,7 +128,7 @@ func (b *viewBook) calculate(ctx context.Context, data []byte, i int, until time
 		for n, s := range b.sheets {
 			k.byName[strings.ToLower(s.Name)] = n
 		}
-		k.sheets[i] = newCalcSheet(d)
+		k.sheets[i] = k.newSheet(d)
 		b.calc = k
 	}
 	k.ctx, k.data, k.until = ctx, data, until
@@ -130,11 +137,15 @@ func (b *viewBook) calculate(ctx context.Context, data []byte, i int, until time
 	}
 	k.now = serialTime(b.now, b.d1904)
 	defer func() {
-		if x := recover(); x != nil {
-			if x != errCalcLate {
-				panic(x)
-			}
+		x := recover()
+		switch {
+		case x == errCalcLate:
 			done = false
+		case x != nil: // a mistake here: the sheet is shown with what results it has
+			if calcBroke != nil {
+				calcBroke(x)
+			}
+			d.calcDone, b.calc, done = true, nil, true
 		}
 	}()
 	k.look = k.seen // (the clock first: the time may be over already)
@@ -153,7 +164,7 @@ func (c viewCell) wantsResult() bool {
 	return c.f > 0 && !c.tried && (c.kind == cellNone || c.how == fromBefore)
 }
 
-func newCalcSheet(d *sheetData) *calcSheet {
+func (k *sheetCalc) newSheet(d *sheetData) *calcSheet {
 	s := &calcSheet{d: d, nums: make([]float64, len(d.cells)), state: make([]byte, len(d.cells)), rowOf: make([]int32, len(d.cells)),
 		sums: map[calcArea]*calcSums{}, finds: map[int32]*calcFinder{}}
 	most := int32(0)
@@ -190,8 +201,10 @@ func newCalcSheet(d *sheetData) *calcSheet {
 				s.nums[j] = 1
 			}
 			s.used = max(s.used, row.r)
+			k.loaded += len(c.v)
 		}
 	}
+	k.loaded += len(d.cells) * 80
 	return s
 }
 
@@ -199,7 +212,7 @@ func newCalcSheet(d *sheetData) *calcSheet {
 func (k *sheetCalc) sheet(i int) *calcSheet {
 	if k.sheets[i] == nil {
 		sh := k.b.sheets[i]
-		if sh.Chart {
+		if sh.Chart || k.loaded > calcMostLoaded {
 			return nil
 		}
 		if err := k.b.readSheet(k.ctx, k.data, sh); err != nil {
@@ -208,7 +221,7 @@ func (k *sheetCalc) sheet(i int) *calcSheet {
 			}
 			return nil
 		}
-		k.sheets[i] = newCalcSheet(sh.data)
+		k.sheets[i] = k.newSheet(sh.data)
 		k.look = k.seen // (reading it took its time)
 		k.spend(1)
 	}
