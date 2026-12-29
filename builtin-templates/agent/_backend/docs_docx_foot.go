@@ -6,6 +6,8 @@
 package main
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -24,17 +26,42 @@ var wdPageWords = func() map[string]bool {
 }()
 
 // wdUnpaged is blocks of a header or a footer without the paragraphs that
-// have nothing but page numbers. In the others what stands between two tabs
-// or breaks goes where it is nothing else.
+// have nothing but page numbers, and without the shapes that had nothing else
+// on them (Word offers a page's number in a circle, or on a ribbon). In the
+// other paragraphs what stands between two tabs or breaks goes where it is
+// nothing else.
 func wdUnpaged(kids []*wdNode) []*wdNode {
 	out := kids[:0]
 	for _, k := range kids {
-		k.kids = wdUnpaged(k.kids) // (a cell's, a text box's)
-		if k.name != "p" || !k.unpage() {
-			out = append(out, k)
+		written := wdWritten(k.onShape())
+		k.kids = wdUnpaged(k.kids) // (a cell's, a shape's)
+		if k.name == "p" && k.unpage() || written && !wdWritten(k.onShape()) {
+			continue
 		}
+		out = append(out, k)
 	}
 	return out
+}
+
+// onShape is what is written on a shape (nil: it is none, or has nothing).
+func (n *wdNode) onShape() *wdNode {
+	if box := n.kid("wps:txbx"); box != nil {
+		return box.kid("txbxContent")
+	}
+	return n.kid("v:textbox").kid("txbxContent")
+}
+
+// wdWritten: there is something to see in n.
+func wdWritten(n *wdNode) bool {
+	switch {
+	case n == nil, n.name == "":
+		return false
+	case n.name == "t":
+		return strings.TrimSpace(n.text) != ""
+	case n.name == "drawing", n.name == "pict", n.name == "object", n.name == "sym":
+		return true
+	}
+	return slices.ContainsFunc(n.kids, wdWritten)
 }
 
 // wdStrip is what stands between two tabs or breaks of a paragraph.
@@ -92,6 +119,8 @@ func (n *wdNode) unpage() (gone bool) {
 					fields[i].code += k.text
 					codes[i] = append(codes[i], k)
 				}
+			case "pgNum": // (as Word 95 had it)
+				at.paged = true
 			case "tab", "ptab", "br", "cr":
 				if !inCode {
 					strips = append(strips, &wdStrip{})
@@ -125,16 +154,20 @@ func (n *wdNode) unpage() (gone bool) {
 	return gone && !left
 }
 
-// wdOnlyPage: the words beside a page's number say nothing else.
+// wdOnlyPage: the words beside a page's number say nothing else. How many
+// pages there are may be typed: "of 12".
 func wdOnlyPage(s string) bool {
 	words := strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 	if wdPageWords[strings.Join(words, "")] { // (P a g e, as one of Word's own footers has it)
 		return true
 	}
+	typed, named := false, false
 	for _, w := range words {
-		if !wdPageWords[w] {
+		if n, err := strconv.Atoi(w); err == nil && n < 1000 {
+			typed = true
+		} else if named = true; !wdPageWords[w] {
 			return false
 		}
 	}
-	return len(words) <= 4
+	return len(words) <= 4 && (named || !typed)
 }
