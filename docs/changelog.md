@@ -15,11 +15,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - **The agent's Files show a file as what it is** (D442, [agent-chat.md](agent-chat.md)).
   A workbook opened from the list said its type and its size. It opens as a grid now:
   its sheets, what each cell shows in Excel, its formula, the rows of a large one as you
-  scroll. So does a CSV; a PDF opens as its pages, Word and PowerPoint as pages, and SVG,
-  BMP, AVIF, scans in TIFF, sound, film and long logs as themselves. **Show large** puts
-  any of them beside the chat, and a workbook the agent wrote opens there as the workbook,
-  not as a picture of its first rows. The app shows the same files with its own viewer, as
-  before.
+  scroll. So does a CSV; a PDF opens as its pages, a Word document and PowerPoint slides as
+  they are drawn, and SVG, BMP, AVIF, scans in TIFF, sound, film and long logs as
+  themselves. **Show large** gives a file the place of the messages, and a workbook the
+  agent wrote opens there as the workbook, not as a picture of its first rows. The app
+  shows the same files with its own viewer, as before.
 - **What the agent says a sheet comes to is right, or isn't said.** `doc_read` and
   `sheet_write` calculated formulas with a library that was wrong for everyday ones
   (`ROUNDDOWN(10,2)` was 9.99, a `SUMPRODUCT` with a condition added up its first row alone),
@@ -29,14 +29,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - **A workbook the agent wrote has its totals on a phone too.** Its formulas were in the file
   without what they come to, and a preview that calculates nothing (the app's, a mail
   program's) showed those cells empty. The results are stored with them.
-- **The agent sees what is filled in a form.** A page of a PDF it looked at (`doc_view`) was
-  drawn without the contents of its form fields.
+- **The agent can see what is filled in on a form.** A page of a PDF it looked at (`doc_view`)
+  was drawn without the contents of its form fields.
 - **A document can no longer end the agent that reads it.** Formulas that wait for each
   other a hundred thousand deep overflowed the stack of the program that read them, and
   with it went the agent's backend, for everybody who used it: `doc_read` on such a
   workbook was enough. Office files and CSV are now read by a process of their own that
   can open no file, make no connection and start no program, for the agent's tools and for
-  Files alike ("Files looked at" in the agent's own API.md).
+  Files alike ("Files looked at" in the agent's own API-documents.md).
 - An agent tile you have already gets all of it with the template's update
   (`bx template updates` lists it).
 

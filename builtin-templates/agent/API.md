@@ -817,7 +817,7 @@ background tab doesn't keep a partition running.
 | `GET /runs/{id}/dl/<path…>` | — | a file as a download (D207): its bytes and type with `Content-Disposition: attachment; filename=<its base name>`, `nosniff`, `Cache-Control: no-store`. Path-shaped, so an xbind path ticket for `runs/{id}/dl` covers every file of the run — the preview's file links (**Session files + render**). **400** a bad key, **404** no such file |
 | `GET /runs/{id}/zip?path=…&path=…&name=` | — | several files as one zip (D207), each under its key, streamed — one file in memory at a time. No `path`: every file of the run. `name` names the archive (`.zip` added; default `run-<id>-files.zip`). Every path is checked before the first byte: **400** a bad one or more than 64, **404** a missing one (or a run with no files); a file that fails to read later aborts the response, never a short archive that looks whole |
 | `GET /runs/{id}/thumb?path=&v=&sha=&w=&h=&fmt=` | — | a sized copy of an image file (PNG, JPEG, WebP, BMP, a GIF's first frame, a TIFF's first page) — see **Thumbnails** |
-| `GET /runs/{id}/sheet?path=&v=&sha=&sheet=&from=&cell=` | — | a workbook (.xlsx, .xlsm, .xltx, .xltm) or a CSV/TSV to look at: its sheets, the layout of one and some of its rows — see **Files looked at** |
+| `GET /runs/{id}/sheet?path=&v=&sha=&sheet=&from=&cell=` | — | a workbook (.xlsx, .xlsm, .xltx, .xltm) or a CSV/TSV to look at: its sheets, the layout of one and some of its rows — see `API-documents.md` §Files looked at |
 | `GET /runs/{id}/pages?path=&v=&sha=` | — | how large a PDF's pages are: `{version, pages, sizes: [[width, height], …]}`, in points, as they are shown |
 | `GET /runs/{id}/page?path=&v=&sha=&n=&w=` | — | page `n` of a PDF as a picture at least `w` pixels wide |
 | `GET /runs/{id}/drawn?path=&v=&sha=` | — | a Word document or a PowerPoint deck as one static page: `{version, kind, count?, html}` |
@@ -1066,9 +1066,9 @@ private, no-cache` — revalidate with `If-None-Match` for a **304**. **415**
 for what it cannot scale (a text file, SVG, a WebP that moves, HEIC, AVIF —
 fall back to `/raw` or a file chip), **422** for an image too large to decode
 here (over 50 megapixels or ~100 MiB decoded) or a broken one. Access is
-`/raw`'s: a viewer of the run. WebP, BMP and TIFF, which a browser doesn't show
-at all, come as PNG or JPEG; they are decoded (golang.org/x/image, BSD-3) by the
-process that reads documents (**Files looked at**).
+`/raw`'s: a viewer of the run. WebP, BMP and TIFF (which only Safari shows) come as
+PNG or JPEG; they are decoded (golang.org/x/image, BSD-3) by the
+process that reads documents (`API-documents.md` §Files looked at).
 
 `v=` and `sha=` name a version, as on `/raw`.
 
@@ -2959,185 +2959,13 @@ closes (D207). The app deletes at once and offers Undo (`undo=1`, and
 shows one against the current one and puts it back, and shows a report's
 earlier versions.
 
-### Documents (D201)
+### Documents, and files looked at (D201, D442)
 
-Feature key `docs` (on by default), offered with the session files in every
-class that has them — both lanes; zero egress; not `sideEffect()` tools. The
-agent reads and writes Office files with **no coding sandbox**:
-
-| Tool | What it does |
-|---|---|
-| `doc_read(path, pages?, slides?, sheet?, range?, offset?, limit?)` | a document as Markdown: a PDF's text per page (`## Page N`, a page with no text says so), a .pptx per slide (`## Slide N: title`, bullets with their level, tables, `[image: …]`, `Notes: …`), an .xlsx as tables with column letters and row numbers (the first 200 × 40 cells of each sheet, or `range`), its formulas listed with their results (`not calculated here` where none is certain, and one that may be from before a change says so), merged cells; a .docx as headings, lists, quotes, code, tables and `[image: …]` (`offset`/`limit` lines); a CSV/TSV as a table (`offset`/`limit` rows, 200 by default; the delimiter guessed). At most 48 KiB per call — the result says how to read on |
-| `doc_view(path, page)` (with `vision`) | a PDF page drawn as a PNG (110 dpi, ≤ 1800 px), stored as `<name>.p<N>.png` and shown to the model as `file_view`'s images are |
-| `sheet_write(path, ops)` | changes an .xlsx **in place** (formatting it doesn't touch is kept) or creates it: `set` (a block of values; `=…` is a formula), `formula`, `style` (bold, italic, colour, fill, number format, alignment, wrap, border, size), `width`, `height`, `freeze`, `merge`, `clear`, `filter`, `add_sheet`, `rename_sheet`, `delete_sheet`, `chart` (col, bar, line, pie, area, scatter, doughnut, stacked). What the formulas come to is reported, and stored in the file beside them for programs that calculate nothing (a phone's preview), where it is certain; the workbook is marked to recalculate on open. Letters that only stand in a number format (`0.0 kg`) are put in the quotes Excel wants |
-| `doc_write(path, markdown, title?)` | a .docx from Markdown: headings, paragraphs with bold/italic/code/links, nested bullet and numbered lists, quotes, code blocks, rules, pipe tables, `![caption](chart.png)` images from the session files |
-| `slides_write(path, slides, title?, theme?)` | a 16:9 .pptx: layouts `title`, `content` (bullets, with a table or an image beside them), `two`, `image`, `section`; speaker `notes`; `theme {accent, font, dark}` (Base Two by default) |
-
-A write stores the file as a session file (a new version when it exists —
-the earlier one kept, D136) and an HTML preview beside it (`<path>.html`),
-and journals a `render` step `{path, version, bytes, doc, docVersion,
-docBytes, docMime, links?, skipped?}`: the preview opens in the render pane
-like `render_html`'s, and the chat's line names the document (web:
-**download**; the app: **Share / export**). The pictures in the preview are
-copies as wide as its page (≤ 1024 px); the document keeps its own. A Markdown link to a session
-file (`[the data](data.csv)`, relative to the document, or `session:<key>`)
-stays a link in the preview, recorded in `links` and downloaded from it
-like a report's (D207); the .docx/.pptx itself keeps web links only. docx and pptx are written whole (to revise
-one, read it and write it again); an xlsx is edited in place.
-
-How it runs, and what bounds it:
-
-- **Office formats** — pure Go: `archive/zip` + `encoding/xml` for .docx
-  and .pptx (our own reader and writer); an .xlsx is read and calculated by
-  our own code too (`sheet_*.go`), and written by excelize (BSD-3).
-  An archive is read with at most 4000 entries, 32 MiB per part and 96 MiB
-  in all **decompressed** (counted while reading, not taken from the zip's
-  headers), XML at most 256 deep and 2 M elements, and a 90-second deadline
-  per call.
-- **PDF** — PDFium compiled to WebAssembly (go-pdfium's webassembly mode,
-  MIT; PDFium BSD-3/Apache-2.0) run by wazero (Apache-2.0): no cgo, no
-  subprocess. The module gets **no filesystem** (an empty mount config —
-  go-pdfium's default would mount `/`), no network (WASI has none), at most
-  384 MiB of memory, and each call a 60-second deadline that closes its
-  instance. Each document gets a fresh instance; one PDF at a time.
-  Compiling the ~6 MB module happens once, on first use (about 2 s).
-- The Office formats and CSV are read in a process of their own, which can
-  reach nothing (**Files looked at**, below), in the tile's sandbox (one
-  backend per person in a partitioned instance).
-- `doc_read` reads a workbook with the reader of the grid people see: the same
-  text for a cell, but a number without a format with all its digits, and by
-  its value one that Excel shows as `###` or, by its format, as nothing.
-- Tests: `go test ./_backend -run TestDocs` (round trips through our writers,
-  a foreign .docx, a PDF made in the test, a zip bomb, deep XML),
-  `-run 'TestSheet|TestNumber|TestDrawn|TestPages|TestDocProc'`, fuzz
-  targets `FuzzDocxRead`, `FuzzPptxRead`, `FuzzXlsxRead`, `FuzzCSVRead`,
-  `FuzzMarkdownDocx`; `DOCS_DUMP=dir go test -run TestDocsDump` writes
-  samples to open in an office suite.
-
-### Files looked at (D442)
-
-This conversation → Files opens a file as what it is, in the panel and, with
-**Show large**, in the pane beside the chat (`file-view.js`; which view a file
-has: `model/file-views.js` `viewOf`): a workbook or a CSV as a grid
-(`sheet-view.js`), a PDF as its pages (`pages-view.js`), a .docx or .pptx as a
-page in a frame that runs and loads nothing, pictures, sound and film as the
-browser shows them, Markdown as it reads. A text that has a view too (CSV, SVG,
-Markdown) goes from one to the other. The app opens the same files in its own
-viewer (Quick Look).
-
-| Kind | Files |
-|---|---|
-| `/sheet` | .xlsx .xlsm .xltx .xltm, .csv .tsv |
-| `/pages`, `/page` | .pdf |
-| `/drawn` | .docx .docm .dotx .dotm, .pptx .pptm .potx .potm .ppsx .ppsm |
-
-The four routes have `/raw`'s access, take `v=` and `sha=` as it does, and carry
-an `ETag` with `Cache-Control: private, no-cache`. They refuse with
-`{error: "a few words"}`: **415** for another kind of file, **422** for one that
-can't be shown (`protected by a password`, `damaged: it can't be read`, `it takes
-too long to read`), **503** where asking again helps (`other documents are being
-read: try again`), **502** when the file store didn't give the file.
-
-`GET /runs/{id}/sheet` answers
-
-```json
-{"version": 3, "sheet": 0, "from": 1,
- "sheets": [{"name": "Budget"}, {"name": "Old", "hidden": true}, {"name": "Chart1", "chart": true}],
- "layout": {"rows": 1200, "cols": 8, "page": 200, "width": 64, "widths": [[1, 1, 131]], "height": 20, "heights": [[3, 3, 28], [9, 12, 0]],
-            "freeze": [1, 3], "noLines": true, "merges": [[1, 26, 8, 27]], "charts": 1, "pictures": 1, "shapes": 0, "cut": true},
- "cells": [[{"t": "Region", "s": "4"}, null, {"t": "1,234.50", "k": "n", "s": "7", "f": "SUM(B4:E4)", "v": "1234.5"}]],
- "styles": {"4": {"b": true, "bg": "#1F3864", "c": "#FFFFFF", "h": "center"}}}
-```
-
-- Without `sheet`, the sheet the workbook opens at. `layout` comes with the
-  first rows; the rest by `from=` 1 + a multiple of `layout.page`.
-- `widths` and `heights` are `[first, last, size]` in Excel's pixels (a digit is
-  7 wide), 0 is hidden; a column nobody gave a width fits what it holds.
-  `freeze` is columns, rows; `merges` are `[column, row, column, row]`. `charts`,
-  `pictures` and `shapes` are on the sheet and aren't in the answer. `cut`: the
-  file has more than is read (1.5 million cells, 800,000 rows, 1,024 columns; a
-  sheet that is forty times as large once inflated, and 16 MB more).
-- A cell is `null` or `t`, the text as Excel shows it — a date in the
-  computer's own short format as year-month-day, a whole number without a
-  format with all its digits —, `k` (`n` a number, `c` TRUE, FALSE or an error),
-  `s` its style, `c` the colour its number format gives this value, `f` its
-  formula, `v` the value where the text says less of it, `m` when the text is
-  cut (`cell=B4` answers that cell whole), `q` when it has a formula and no
-  result (`t` is the formula then).
-- A style: `b` `i` `u` `x` (bold, italic, underlined, struck out), `c` `bg`
-  (#RRGGBB), `z` (points, unless about 11), `h` `v` (across, down), `w` wraps, `n`
-  indent, `e` edges (`t r b l`, a capital: heavy), `t` a table's header row.
-- No number is another one for being shown: a column is at least as wide as the
-  longest of its numbers as they are shown, a number below zero keeps its minus
-  unless its format has a section for such numbers alone, and a time is never
-  rounded into the next day (`v` has it to the millisecond).
-- A text file: what stands between its cells is found by looking at many lines,
-  or said by a first line `sep=;`, which is no row. One column of `12,50` is not
-  two. A row is a line, an empty one too, and a cell's text is what is written
-  there, without the quotes around it (one within is doubled, or `\"` where the
-  rows say so). UTF-8 and UTF-16 are read (with their marks or without), and
-  Windows-1250 and 1252. A row of words over figures or dates is its headings,
-  also below what a bank writes first: they have `t` and stay in sight.
-- A formula's result is the file's. Where the file has none (openpyxl's), or none
-  to believe (`fullCalcOnLoad`, the 0 some programs put there), it is calculated
-  here and says so with `e: "c"` — but only where it is certainly the one Excel
-  gives: a function that isn't known here, a question of the computer's language
-  or of the last digit gives none, and neither does a formula that reads such a
-  cell. That cell has `q`, or what the file says with `e: "o"`: it may be an old
-  one. What isn't calculated within three seconds comes later: the answer has
-  `late` and isn't to be kept, and the same question says more.
-
-A workbook that was read stays read for five minutes, twelve of them at most. An
-answer that isn't the last word (`late`), or in which a formula asked for the time
-(TODAY), has no `ETag` and `Cache-Control: no-store`.
-100,000 rows of ten columns take about a second, then a millisecond a page.
-
-**A PDF's pages.** `/pages` has the sizes, for a reader to lay all pages out
-before it has one: of 2,000 pages at most (those after them are as large as the
-last), and never 0. `/page` has page `n` (from 1) as a PNG or a JPEG, `w` pixels
-wide (1024 by default; it goes up to the next of 256, 512, 1024, 1536, 2048) on
-white paper, with its annotations and what is filled in a form. A very long page
-comes narrower than asked, so lay it out by its size. The two pages after one
-that was asked for are drawn ahead.
-
-**A document or a deck as a page.** `html` is a whole page for an `<iframe sandbox
-srcdoc>` under `default-src 'none'; style-src 'unsafe-inline'; img-src data:;
-font-src data:`: no script, no link that goes anywhere, its pictures in it. It is
-4 MB and 6 MB of pictures at most (a deck 6 and 10), and says so where it ends
-early; `count` is how many slides the deck has. With `late` something was left out
-because there was no time for it: it isn't to be kept, and the same question may
-say more. A Word document isn't cut into
-pages: a new sheet begins where it has a page break or a new section, with that
-section's header and footer. A deck is a box per slide, its number and its notes
-under it. What can't be drawn stands as a grey box that names it: EMF and WMF
-pictures, SmartArt without its drawing, the rarer kinds of chart, and in a Word
-document every chart.
-
-**What reads a stranger's file.** Every reader is memory-safe code: Go, or
-PDFium as WebAssembly, which is given no file and no connection. And every
-document but a PDF, for the views and for the agent's `doc_read` and
-`sheet_write` alike, is read by a process of its own (`_backend/docproc.go`): this
-program started again, with an empty environment. Before it sees the first byte
-it gives up every system call but those a program needs to compute and to answer
-(seccomp: it opens no file and no connection, starts no program, signals nobody,
-and has no shared and no executable memory), and takes limits: two minutes of
-processor time and the memory its document's size asks for, from 288 to 640 MiB
-(1.5 GiB where `sheet_write` changes a large workbook in place). It ends with its
-answer.
-
-**Whose turn it is** (`_backend/docroom.go`). All readers have 1 GiB together, and
-the agents' tools at most 640 MiB of it, so that a person who opens a file finds
-some. Who comes when it is taken waits, 20 seconds at most (a tool 40), and the
-file is loaded only then; the reading has 25 seconds of its own (a tool's 70). One
-that has gone on for 20 ends when somebody waits, and so does one whose asker has
-left. A workbook somebody scrolls counts for what it really takes, and is let go of
-when that lets the next one begin. A file that breaks its reader is one that isn't
-shown, and nobody else notices; one whose reader the tile had no memory or threads
-for is read once more, and then answered **503**.
-
-Before the first document the backend tries a reader with a workbook of its own.
-Where one can't read under that filter (a Go to come may need another call) or the
-kernel has none, documents are read without it, and the log says so.
+The document tools (`doc_read`, `doc_view`, `sheet_write`, `doc_write`,
+`slides_write`), what a workbook's formulas come to, the answers of `/sheet`,
+`/pages`, `/page` and `/drawn`, which process reads a stranger's file, and whose turn
+it is: `API-documents.md`, beside this file (read as `API-projects.md` is:
+§Projects, tasks, CI and team boards).
 
 ### Hashes, sources and earlier versions (D136)
 

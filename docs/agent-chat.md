@@ -41,13 +41,14 @@ on a narrow one. It follows the conversation you open and closes with it.
   **Load the new version** shows its. Tick several for one zip.
 - **A file opens as what it is**: an Excel workbook or a CSV as a grid with its
   sheets, a PDF as its pages, a Word document, PowerPoint slides, pictures,
-  sound, film. **Show large** puts it beside the chat. In a grid the arrow keys go
+  sound, film. **Show large** gives it the place of the messages. In a grid the arrow keys go
   from cell to cell, with the cell's formula and exact value over it; Shift or a
   drag selects, and Ctrl/⌘+C copies as a spreadsheet takes it. **Edit** and
   **Preview** go between a CSV, an SVG or Markdown and its text. A workbook's
-  charts and pictures aren't drawn: a count at its foot says there are some. A
+  charts and pictures aren't drawn: a count at its foot says there are some. Colours
+  that a rule gives (conditional formats, table styles) aren't there either. A
   formula whose result the file doesn't have is calculated, or shown as itself.
-  Older .xls, .doc and .ppt files can only be downloaded.
+  Older .xls, .doc and .ppt files, and OpenDocument's, can only be downloaded.
 - **Memory**: the short notes the agent keeps in its sight for this
   conversation. A value is saved when you leave it.
 
