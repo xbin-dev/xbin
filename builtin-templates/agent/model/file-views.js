@@ -9,6 +9,7 @@
 //                words    a text too large to be edited here
 //                ''       nothing: its type and size
 //   scaled(f)    a picture the backend makes previews of (/thumb)
+//   scan(f)      a TIFF, which is shown as the picture the backend makes of it
 //   both(f)      a text that has a view as well: the reader goes from one to
 //                the other; first: which of them it opens as
 //   said(e), lasts(e), gone(e), pause(n)   why one isn't shown, whether asking
@@ -17,7 +18,7 @@ const EXT = {
   sheet: /\.(xlsx|xlsm|xltx|xltm)$/i,
   table: /\.(csv|tsv)$/i,
   pages: /\.pdf$/i,
-  drawn: /\.(docx|docm|dotx|pptx|pptm|potx)$/i,
+  drawn: /\.(docx|docm|dotx|dotm|pptx|pptm|potx|potm|ppsx|ppsm)$/i,
   picture: /\.(png|jpe?g|gif|webp|svg|bmp|avif|ico|heic|heif|tiff?)$/i,
   sound: /\.(mp3|m4a|aac|wav|ogg|oga|flac|opus)$/i,
   film: /\.(mp4|mov|m4v|webm|ogv)$/i,
@@ -27,7 +28,7 @@ const MIME = [
   [/^application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.(sheet|template)$|^application\/vnd\.ms-excel\.(sheet|template)\.macroenabled/, 'sheet'],
   [/^(text\/(csv|tab-separated-values)|application\/csv)$/, 'table'],
   [/^application\/pdf$/, 'pages'],
-  [/^application\/vnd\.openxmlformats-officedocument\.(wordprocessingml\.(document|template)|presentationml\.(presentation|template))$|^application\/vnd\.ms-(word|powerpoint)\.\w+\.macroenabled/, 'drawn'],
+  [/^application\/vnd\.openxmlformats-officedocument\.(wordprocessingml\.(document|template)|presentationml\.(presentation|template|slideshow))$|^application\/vnd\.ms-(word|powerpoint)\.\w+\.macroenabled/, 'drawn'],
   [/^image\//, 'picture'], [/^audio\//, 'sound'], [/^video\//, 'film'],
 ];
 const TEXT = /^text\/|^application\/(json|xml|javascript|x-javascript|ecmascript|x-ndjson|yaml|x-yaml|toml|sql)$|\+(json|xml)$/;
@@ -50,6 +51,8 @@ export function viewOf(f) {
 const svg = (f) => /^image\/svg/i.test(f.mime || '') || /\.svg$/i.test(f.path || '');
 /** scaled(f): the backend makes a preview of it at any width. */
 export const scaled = (f) => !!f && !!f.binary && /^image\/(png|jpeg|gif|webp)$/.test(f.mime || '');
+/** scan(f): a picture only Safari shows: the backend makes one of it that every browser does. */
+export const scan = (f) => !!f && !!f.binary && (/^image\/tiff$/i.test(f.mime || '') || /\.tiff?$/i.test(f.path || ''));
 /** both(f): '' or how a text that has a view opens: 'view' (a table, a drawing), 'text' (prose, which is mostly here to be written). */
 export const both = (f) => (!f || f.binary || !viewOf(f) ? '' : viewOf(f) === 'prose' ? 'text' : 'view');
 /** pictureType(f): the type its bytes are drawn as (a text's own route says text). */
@@ -68,4 +71,4 @@ export const said = (e) => {
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 /** fileIcon(f): its icon in the list. */
-export const fileIcon = (f) => ({ sheet: 'grid', pages: 'doc', drawn: /\.(pptx|pptm|potx)$/i.test(f.path) || /presentationml|powerpoint/.test(f.mime || '') ? 'chart' : 'doc', picture: 'photo', sound: 'play', film: 'play' })[viewOf(f)] || '';
+export const fileIcon = (f) => ({ sheet: 'grid', pages: 'doc', drawn: /\.(pp[ts]x|pp[ts]m|pot[xm])$/i.test(f.path) || /presentationml|powerpoint/.test(f.mime || '') ? 'chart' : 'doc', picture: 'photo', sound: 'play', film: 'play' })[viewOf(f)] || '';

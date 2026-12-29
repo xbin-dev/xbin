@@ -19,7 +19,7 @@
 import { html, render, unsafeHTML } from '/vendor/lit-all.min.js';
 import * as actions from './model/actions.js';
 import { md } from './chat-md.js';
-import { pictureType, viewOf } from './model/file-views.js';
+import { lasts, pictureType, scan, viewOf } from './model/file-views.js';
 import { makeSheet } from './sheet-view.js';
 import { SHEET_CSS } from './sheet-css.js';
 import { makePages, PAGES_CSS } from './pages-view.js';
@@ -83,8 +83,10 @@ export function makeView(run, file, host = {}) {
       };
     },
     async picture() {
-      const b = f.binary ? await raw() : new Blob([await text()]);
-      return () => { free(); url = URL.createObjectURL(b.slice(0, b.size, pictureType(f))); render(html`<div class="fvpic" tabindex="0"><img alt=${f.path} src=${url} @error=${cannot}></div>`, el); };
+      // (a scan the backend can't read either: this browser may)
+      const made = scan(f) ? await actions.pictureFile(base, run, f.path, f.version).catch((e) => { if (e.status === 410 || !lasts(e)) throw e; }) : null;
+      const b = made || (f.binary ? await raw() : new Blob([await text()]));
+      return () => { free(); url = URL.createObjectURL(made || b.slice(0, b.size, pictureType(f))); render(html`<div class="fvpic" tabindex="0"><img alt=${f.path} src=${url} @error=${cannot}></div>`, el); };
     },
     async sound() { const b = await raw(); return () => { free(); url = URL.createObjectURL(b); render(html`<audio controls src=${url} aria-label=${f.path} @error=${cannot}></audio>`, el); }; },
     async film() { const b = await raw(); return () => { free(); url = URL.createObjectURL(b); render(html`<video controls playsinline src=${url} aria-label=${f.path} @error=${cannot}></video>`, el); }; },

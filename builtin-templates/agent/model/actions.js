@@ -350,6 +350,8 @@ async function bytes(url) {
 // rawFile is a file's bytes (an attachment's preview, a download); v: an
 // earlier version still kept, 0 the current one.
 export const rawFile = (base, runId, path, v = 0) => bytes(`${base}/runs/${runId}/raw?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`);
+// pictureFile is a picture as the backend draws it, as large as it makes one.
+export const pictureFile = (base, runId, path, v = 0) => bytes(`${base}/runs/${runId}/thumb?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}&w=2048&fmt=auto`);
 
 // zipFiles is several session files as one zip Blob (GET /runs/{id}/zip,
 // D207; paths empty: every file of the run).

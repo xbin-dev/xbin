@@ -38,6 +38,7 @@ async function open(viewport = { width: 1300, height: 800 }, before = null, them
       'letter.docx': { bytes: 900, version: 1, mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', binary: true },
       'mark.svg': { bytes: 90, version: 1, mime: 'image/svg+xml', content: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><script>window.top.__ran = 1</script><rect width="40" height="20" fill="red"/></svg>' },
       'notes.md': { bytes: 9, version: 1, mime: 'text/markdown', content: '# Title' }, 'old.doc': { bytes: 5, version: 1, mime: 'application/msword', binary: true },
+      'scan.tif': { bytes: 9e6, version: 3, mime: 'image/tiff', binary: true }, 'odd.tif': { bytes: 9e6, version: 3, mime: 'image/tiff', binary: true },
     };
     const j = window.__json, ask = window.__asked = [];
     window.__slow = () => 0; window.__fail = () => null; // of a question (its path and what it asks): ms until it is answered; {status, error} or 'net' instead of an answer
@@ -270,6 +271,17 @@ part('texts', async () => { // --- texts that have a view too
   await go(page, 'mark.svg');
   await page.waitForFunction(() => document.querySelector('#conv .fvpic img')?.naturalWidth === 40);
   ok('a drawing is a picture: nothing in it runs', !(await page.evaluate(() => window.__ran)));
+  await page.evaluate(() => {
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+    window.__route('GET', /\/runs\/1\/thumb\?(.*)$/, (m) => { const q = new URLSearchParams(m[1]); window.__asked.push(`thumb ${q.get('path')} v${q.get('v')} ${q.get('w')}`); return q.get('path') === 'odd.tif' ? window.__json({ error: 'not an image' }, 415) : new Response(png, { headers: { 'Content-Type': 'image/png' } }); });
+    window.__asked.length = 0;
+  });
+  await go(page, 'scan.tif');
+  await page.waitForFunction(() => document.querySelector('#conv .fvpic img')?.naturalWidth === 1);
+  ok('a scan is shown as the picture the backend makes of it', (await page.evaluate(() => window.__asked.filter((x) => /tif/.test(x)).join())) === 'thumb scan.tif v3 2048');
+  await go(page, 'odd.tif');
+  await page.waitForFunction(() => /This browser can’t show it/.test(document.querySelector('#conv .fvw')?.textContent || ''));
+  ok('…one it can’t read is left to the browser, and what that can’t show is said', (await page.evaluate(() => window.__asked.filter((x) => /odd/.test(x)).join())) === 'thumb odd.tif v3 2048,raw odd.tif v3');
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 });
@@ -845,4 +857,4 @@ await Promise.all(Array.from({ length: 6 }, async () => {
   while (todo.length) { const [name, fn] = todo.shift(); await fn().catch((e) => ok(`${name} got to its end`, false, e.stack.split('\n').slice(0, 9).join('\n'))); }
 }));
 await browser.close();
-done();
+done('file view');

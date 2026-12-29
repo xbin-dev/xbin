@@ -5,7 +5,7 @@
 // (D442).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { both, fileIcon, gone, lasts, pause, pictureType, said, scaled, viewOf } from '../builtin-templates/agent/model/file-views.js';
+import { both, fileIcon, gone, lasts, pause, pictureType, said, scaled, scan, viewOf } from '../builtin-templates/agent/model/file-views.js';
 import { axis, colours, copied, figure, leap, letters, over, place, reach, room, span, step } from '../builtin-templates/agent/model/sheet.js';
 
 const bin = (path, mime = '', bytes = 9) => ({ path, mime, bytes, binary: true }), txt = (path, mime = '') => ({ path, mime, bytes: 9 });
@@ -15,7 +15,8 @@ test('every kind has its view, by its type and else its name', () => {
     [bin('a.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), 'sheet'], [bin('a.XLSM', 'application/octet-stream'), 'sheet'], [bin('book', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), 'sheet'],
     [txt('a.csv', 'text/csv'), 'sheet'], [bin('large.tsv', 'text/tab-separated-values'), 'sheet'], [txt('a.csv'), 'sheet'],
     [bin('a.pdf', 'application/pdf'), 'pages'], [bin('a.docx'), 'drawn'], [bin('a.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'), 'drawn'],
-    [bin('a.png', 'image/png'), 'picture'], [bin('a.heic', 'image/heic'), 'picture'], [bin('a.bmp'), 'picture'], [txt('a.svg', 'image/svg+xml'), 'picture'],
+    [bin('a.dotm', 'application/octet-stream'), 'drawn'], [bin('a.ppsx', 'application/vnd.openxmlformats-officedocument.presentationml.slideshow'), 'drawn'], [bin('a.potm'), 'drawn'],
+    [bin('a.png', 'image/png'), 'picture'], [bin('a.heic', 'image/heic'), 'picture'], [bin('a.tif', 'application/octet-stream'), 'picture'], [bin('a.bmp'), 'picture'], [txt('a.svg', 'image/svg+xml'), 'picture'],
     [bin('a.mp3', 'audio/mpeg'), 'sound'], [bin('a.mp4', 'video/mp4'), 'film'],
     [txt('a.md', 'text/markdown'), 'prose'], [bin('long.md', 'text/markdown'), 'words'], [bin('a.log', 'text/plain', 1 << 20), 'words'], [bin('a.log', 'text/plain', 3 << 20), ''],
     [txt('a.js', 'text/javascript'), ''], [txt('a.txt'), ''], [bin('a.xls', 'application/vnd.ms-excel'), ''], [bin('a.zip', 'application/zip'), ''], [bin('x'), ''], [null, ''],
@@ -28,7 +29,8 @@ test('a text that has a view opens as the one people come for', () => {
   assert.deepEqual([both(txt('a.csv')), both(txt('a.svg')), both(txt('a.md')), both(txt('a.js')), both(bin('a.xlsx')), both(null)], ['view', 'view', 'text', '', '', '']);
   assert.deepEqual([scaled(bin('a.png', 'image/png')), scaled(bin('a.bmp', 'image/bmp')), scaled(txt('a.svg', 'image/svg+xml'))], [true, false, false]);
   assert.deepEqual([pictureType(txt('a.svg', 'text/plain')), pictureType(bin('a.bmp')), pictureType(bin('a.avif', 'image/avif'))], ['image/svg+xml', 'image/bmp', 'image/avif']);
-  assert.deepEqual([fileIcon(bin('a.xlsx')), fileIcon(bin('a.pptx')), fileIcon(bin('a.docx')), fileIcon(txt('a.js'))], ['grid', 'chart', 'doc', '']);
+  assert.deepEqual([fileIcon(bin('a.xlsx')), fileIcon(bin('a.ppsm')), fileIcon(bin('a.dotm')), fileIcon(txt('a.js'))], ['grid', 'chart', 'doc', '']);
+  assert.deepEqual([scan(bin('a.TIF')), scan(bin('a', 'image/tiff')), scan(bin('a.png', 'image/png')), scan(txt('a.tif')), scan(null)], [true, true, false, false, false]);
   assert.equal(said(new Error('protected by a password')), 'Protected by a password');
 });
 
