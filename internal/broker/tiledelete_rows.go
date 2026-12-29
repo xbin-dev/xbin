@@ -130,9 +130,8 @@ func takeWorkspaceRows(c *delCtx, s *tiledelete.Step) error {
 		}
 		changed := false
 		err := b.Reg.MutateWorkspace(func(ws *registry.WorkspaceManifest) {
-			if !sameJSON(wsRowsOf(ws, t.Tile, t.RootsScope), want) {
-				changed = true // read again and record what is there now
-				return
+			if changed = !sameJSON(wsRowsOf(ws, t.Tile, t.RootsScope), want); changed {
+				return // read again and record what is there now
 			}
 			ws.Grants = slices.DeleteFunc(ws.Grants, func(g registry.Grant) bool { return grantNames(g, t.Tile, t.RootsScope) })
 			delete(ws.Bindings, t.Tile)

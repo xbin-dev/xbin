@@ -86,10 +86,14 @@ are inert until the owner approves the matching grant or binding
 
 ### Workspace `xbin.json` — machine-managed
 
-Rewritten **whole** (marshal → temp file → atomic rename) by xbind on every
-change; comments do not survive, and hand-edits, while honored on the next
-scan, are still capped by policy ceilings at evaluation (D20). Its fields are
-the approval record:
+Rewritten **whole** by xbind on every change (in place, through a journal
+under `.xbin/`: open terminals keep reading it, and a crash leaves the old one
+or the new one); comments do not survive. Hand-edits are honored on the next
+scan, and by a change xbind makes before that: it starts from the file as you
+saved it. While the file doesn't parse, such a change (a grant, a binding, a
+lifecycle state) is refused with what is wrong, and your text stays. What a
+hand-edit grants is still capped by policy ceilings at evaluation (D20). The
+file's fields are the approval record:
 
 | Field | Holds | Changed by |
 |---|---|---|

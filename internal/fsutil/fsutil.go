@@ -5,9 +5,14 @@
 package fsutil
 
 import (
+	"bytes"
+	"errors"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"syscall"
+	"time"
 )
 
 // WriteFileAtomic writes data to path so that a reader sees either the old
@@ -73,17 +78,77 @@ func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
 // WriteFileAtomic's to create or replace: a link is replaced, never
 // followed.
 func WriteFileInPlace(path string, data []byte, perm os.FileMode) error {
-	fd, err := syscall.Open(path, syscall.O_WRONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	_, err := writeInPlace(path, data, perm, nil)
+	return err
+}
+
+// RewriteFileInPlace is WriteFileInPlace while the file still holds was;
+// changed, and nothing written, when it doesn't or is gone. The file that was
+// looked at is the one that is written: one renamed over the path meanwhile
+// stays as it is. A program that comes to open this one waits until it is
+// written (a lease), and one that has it open for writing already is waited
+// for, a moment. Where the file can't be leased, or somebody reads it just
+// then, a save made in it between the look and the write is lost.
+func RewriteFileInPlace(path string, was, data []byte, perm os.FileMode) (changed bool, err error) {
+	for wait := 0; ; wait++ {
+		busy := false
+		changed, err = writeInPlace(path, data, perm, func(f *os.File, size int64) (bool, error) {
+			if !leaseAlone(f) && wait < rewriteWaits { // (until f is closed)
+				busy = true
+				return false, nil
+			}
+			b, err := io.ReadAll(io.NewSectionReader(f, 0, size+1))
+			return bytes.Equal(b, was), err
+		})
+		switch {
+		case !busy:
+			return changed, err
+		case openForWriting(path):
+			if rewriteWait != nil {
+				rewriteWait()
+			}
+			time.Sleep(time.Millisecond << wait)
+		default:
+			wait = rewriteWaits // somebody reads it, or it can't be leased: without
+		}
+	}
+}
+
+// rewriteWaits is how many times RewriteFileInPlace waits for a program that has
+// the file open for writing, 1 ms and then twice as long each time: 63 ms in
+// all. One that keeps it open longer doesn't keep the file from being written.
+const rewriteWaits = 6
+
+// rewriteWait (tests) runs before each of these waits.
+var rewriteWait func()
+
+// writeInPlace writes data as path keeping its inode, when same (nil: always)
+// says so of the file, open for reading too.
+func writeInPlace(path string, data []byte, perm os.FileMode, same func(f *os.File, size int64) (bool, error)) (changed bool, err error) {
+	how := syscall.O_WRONLY
+	if same != nil {
+		how = syscall.O_RDWR
+	}
+	fd, err := syscall.Open(path, how|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	if err != nil {
-		return WriteFileAtomic(path, data, perm)
+		if same != nil && errors.Is(err, fs.ErrNotExist) {
+			return true, nil
+		}
+		return false, WriteFileAtomic(path, data, perm)
 	}
 	var st syscall.Stat_t
 	if err := syscall.Fstat(fd, &st); err != nil || st.Mode&syscall.S_IFMT != syscall.S_IFREG {
 		_ = syscall.Close(fd)
-		return WriteFileAtomic(path, data, perm)
+		return false, WriteFileAtomic(path, data, perm)
 	}
 	_ = syscall.SetNonblock(fd, false)
 	f := os.NewFile(uintptr(fd), path)
+	if same != nil {
+		if ok, err := same(f, st.Size); !ok || err != nil {
+			_ = f.Close()
+			return err == nil, err
+		}
+	}
 	buf := data
 	if pad := st.Size - int64(len(data)); pad > 0 {
 		buf = make([]byte, st.Size)
@@ -102,7 +167,7 @@ func WriteFileInPlace(path string, data []byte, perm os.FileMode) error {
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
-	return err
+	return false, err
 }
 
 // WriteFileAtomicIn is WriteFileAtomic after creating the parent directory

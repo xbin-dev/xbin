@@ -373,6 +373,7 @@ func (b *Broker) executeTransferEffects(tile string, rep transferReport) []strin
 			}
 		}
 		_ = b.Reg.MutateWorkspace(func(ws *registry.WorkspaceManifest) {
+			unbound = unbound[:0]
 			for _, d := range rep.DeadBind {
 				if slots := ws.Bindings[tile]; slots != nil {
 					if _, ok := slots[d.Slot]; ok {
