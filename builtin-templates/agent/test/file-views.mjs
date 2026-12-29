@@ -380,6 +380,11 @@ part('a PDF\'s pages', async () => {
   await page.$eval('#conv .pgs', (e) => { e.scrollTop = e.scrollHeight; });
   await page.waitForFunction(() => document.querySelector('#conv .pgn[data-n]').textContent.trim() === '40 / 40');
   ok('at the very end it is the last page, however many are in sight', true);
+  // (of a very long one the answer has the sizes of the first pages; one that isn't right may say that it has millions)
+  const many = async (n, v) => { await page.evaluate((n) => { window.__pages = n; }, n); await write(page, 'paper.pdf', v); await page.waitForFunction((n) => document.querySelector('#conv .pgn[data-n]')?.textContent.trim().endsWith(`/ ${n}`), n, { timeout: 4000 }).catch(() => {}); return page.evaluate(() => { const e = document.querySelectorAll('#conv .pg'); return `${e.length} ${e[e.length - 1].offsetHeight === e[39].offsetHeight} ${document.querySelector('#conv .pgn[data-n]').textContent.trim().split(' ').at(-1)}`; }); };
+  const long = [await many(60, 5), await many(5e6, 6)];
+  ok('all pages of a long one are there, those whose size isn\'t said as large as the last that is', long.join('; ') === '60 true 60; 10000 true 5000000', long.join('; '));
+  await many(40, 7);
   await page.$eval('#conv .pg[data-page="12"]', (e) => { e.parentElement.scrollTop = e.offsetTop + 20; });
   await page.waitForFunction(() => document.querySelector('#conv .pg[data-page="12"] img'));
   await page.click('#fl-large');

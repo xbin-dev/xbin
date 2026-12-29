@@ -34,11 +34,15 @@ const PAPER = 595;   // points: how wide A4 is
 const AT_ONCE = 2;   // pages asked for at once: the backend draws one at a time
 const KEEP = 24;     // pictures kept
 const WIDTHS = [256, 512, 1024, 1536, 2048];
+const MOST = 10000;  // pages laid out: a file that isn't right may say that it has millions
+
+// sizesOf: of every page: the answer has those of the first ones, and the last of them stands for the others
+const sizesOf = ({ pages, sizes }) => { const has = sizes || [], rest = has.length ? Math.max(0, Math.min(MOST, pages || 0) - has.length) : 0; return rest ? has.concat(Array(rest).fill(has.at(-1))) : has; };
 
 export function makePages(ask, host = {}) {
   const el = document.createElement('div');
   el.className = 'pgv';
-  let sizes = null, version = 0, err = null, stale = null, at = 1, gen = 0, busy = 0, timer = 0, dead = false;
+  let sizes = null, total = 0, version = 0, err = null, stale = null, at = 1, gen = 0, busy = 0, timer = 0, dead = false;
   let place = null;       // once it was scrolled: the page at the top, and how far into it. Kept when the pages have another width
   let whole = '';         // the URL of a scan that is shown by itself
   const got = new Map();  // page → {url, w, of: its picture, how wide, of which version; asked; bad, n: why it didn't come, how often; hold: not to be asked for (now)}
@@ -59,7 +63,7 @@ export function makePages(ask, host = {}) {
       if (g !== gen) return;
       free();
       if (p.file) whole = URL.createObjectURL(p.file.slice(0, p.file.size, 'image/tiff'));
-      sizes = p.sizes || []; version = p.version || 0; err = stale = null;
+      sizes = sizesOf(p); total = Math.max(sizes.length, p.pages || 0); version = p.version || 0; err = stale = null;
       for (const [i, x] of [...got]) if (i > sizes.length || !x.url) drop(i); else { asks.drop(i); x.hold = false; x.bad = null; x.n = 0; }
       for (const i of near) if (i > sizes.length) near.delete(i);
       at = Math.min(at, sizes.length || 1);
@@ -128,7 +132,7 @@ export function makePages(ask, host = {}) {
     render(html`<div class="pgs" tabindex="0" role="document" aria-label="Pages" @scroll=${scrolled}>${(sizes || [[612, 792]]).map(([pw, ph], i) => {
       const x = sizes && got.get(i + 1), wide = ask.scan && sizes ? Math.min(w, Math.round((pw || PAPER) * WIDEST / PAPER)) : w;
       return html`<div class="pg" data-page=${i + 1} style=${`width:${wide}px;aspect-ratio:${pw || 612} / ${ph || 792}`}>${x && x.url ? html`<img alt=${`Page ${i + 1}`} src=${x.url}>` : x && x.bad ? html`<div class="pgw">${said(x.bad)}</div>` : nothing}</div>`;
-    })}</div>${bad ? staleTpl(bad, way) : nothing}${sizes && sizes.length > 1 ? html`<div class="pgn" data-n aria-live="off">${at} / ${sizes.length}</div>` : nothing}`, el);
+    })}</div>${bad ? staleTpl(bad, way) : nothing}${sizes && sizes.length > 1 ? html`<div class="pgn" data-n aria-live="off">${at} / ${total}</div>` : nothing}`, el);
     watch();
   }
 
