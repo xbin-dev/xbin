@@ -132,6 +132,26 @@ func TestLongTextsAreMeasuredOnce(t *testing.T) {
 	}
 }
 
+// There is an end to writing numbers out to measure them. A column whose
+// numbers weren't all measured has the most room there is: none is cut.
+func TestFitWork(t *testing.T) {
+	l := newSheetLooks(nil, nil, false)
+	l.known[1] = &styleLook{num: parseFormat("0.##")}
+	f, work := colFit{}, l.known[1].num.work+generalWork
+	f.addNumber(l, viewCell{s: 1, kind: cellNumber, v: "12345"}, &work)
+	if f.number != 6*7 || work != 0 { // (12345.)
+		t.Errorf("the first takes %d, %d left", f.number, work)
+	}
+	f.addNumber(l, viewCell{s: 1, kind: cellNumber, v: "1"}, &work)
+	if f.number != numMax {
+		t.Errorf("what isn't measured gets %d", f.number)
+	}
+	// a sheet of a million and a half dates with their times is measured
+	if per := parseFormat(`dd\.mm\.yyyy\ hh:mm:ss`).work + generalWork; per*viewMaxCells > fitWork*11/10 {
+		t.Errorf("a date with a time takes %d", per)
+	}
+}
+
 // Asked again, once more of its formulas are known, a sheet gets wider
 // columns and nothing twice.
 func TestFitTwice(t *testing.T) {

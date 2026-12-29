@@ -227,6 +227,23 @@ func TestNumberFormatLength(t *testing.T) {
 	}
 }
 
+// @@@… says a cell's text two hundred times: 3 KB of a file with a long one
+// kept its reader busy until it was ended.
+func TestNumberFormatRepeats(t *testing.T) {
+	f := parseFormat(strings.Repeat("@", maxFormat))
+	long := strings.Repeat("x", 4*viewMaxText)
+	if got := f.words(long); got != long {
+		t.Errorf("a long text is %d bytes, was %d", len(got), len(long))
+	}
+	if got := f.words("ab"); got != strings.Repeat("ab", maxFormat) {
+		t.Errorf("a short one: %q", got)
+	}
+	if got := parseFormat(`"<"@"/"@">"`).words("ab"); got != "<ab/ab>" {
+		t.Errorf("one said twice: %q", got)
+	}
+	wantShown(t, []shownCase{{"@ @", -1.5, "-1.5 1.5"}, {`General" of "General`, 2, "2 of 2"}})
+}
+
 func FuzzNumberFormat(f *testing.F) {
 	for _, c := range []string{"0.00", `_("$"* #,##0.00_);_("$"* (#,##0.00);_("$"* "-"??_);_(@_)`, "# ??/??", "[h]:mm:ss.000", "##0.0E+0", "[>=1000]0.0,\"K\";0", "yyyy-mm-dd AM/PM", "[$-415]mmmm", "?/16", "\\", "[<-5]0.0 kg;[$-pl-PL]d mmmm", "General%;aaaa"} {
 		f.Add(c, 1234.5)

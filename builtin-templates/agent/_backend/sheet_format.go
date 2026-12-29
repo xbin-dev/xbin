@@ -97,6 +97,7 @@ type numFormat struct {
 	text    *fmtSection // for a text (nil: as it is)
 	date    bool        // some of it is a date or a time
 	steady  bool        // of two numbers on one side of zero, the larger is never shown shorter
+	work    int         // about how much it is to write a number by it, in parts
 }
 
 func parseFormat(code string) *numFormat {
@@ -124,6 +125,13 @@ func parseFormat(code string) *numFormat {
 		}
 	}
 	f.steady = !slices.ContainsFunc(f.numbers, func(s *fmtSection) bool { return !s.steady() })
+	for _, s := range f.numbers {
+		for _, p := range s.parts {
+			if f.work++; p.kind == fpGeneral || p.kind == fpText {
+				f.work += generalWork
+			}
+		}
+	}
 	return f
 }
 
@@ -398,20 +406,16 @@ func (f *numFormat) number(v float64, d1904 bool) (text, ink string) {
 		return text, s.ink
 	}
 	if !s.digits {
-		out := ""
 		for _, p := range s.parts {
 			if p.kind == fpPercent {
 				v *= 100
 			}
 		}
-		for _, p := range s.parts {
-			switch p.kind {
-			case fpGeneral, fpText:
-				out += generalText(strconv.FormatFloat(v, 'f', -1, 64))
-			default:
-				out += p.s
-			}
+		plain := ""
+		if hasPart(s, fpGeneral) || hasPart(s, fpText) {
+			plain = generalText(strconv.FormatFloat(v, 'f', -1, 64))
 		}
+		out := s.around(plain)
 		if minus && out != "" {
 			out = "-" + out
 		}
@@ -691,18 +695,25 @@ func nearest(v float64, most int) (num, den int) {
 
 // words is a text by the format's section for texts.
 func (f *numFormat) words(v string) string {
-	if f.text == nil {
+	if f.text == nil || len(f.text.parts) == 1 && f.text.parts[0].kind == fpText {
 		return v
 	}
-	out := ""
-	for _, p := range f.text.parts {
-		if p.kind == fpText || p.kind == fpGeneral {
-			out += v
-		} else {
-			out += p.s
+	return f.text.around(v)
+}
+
+// around is v with what the section says before and after it. It can say v two
+// hundred times over: no more often than a cell may be long.
+func (s *fmtSection) around(v string) string {
+	var b strings.Builder
+	for _, p := range s.parts {
+		switch {
+		case p.kind != fpText && p.kind != fpGeneral:
+			b.WriteString(p.s)
+		case b.Len() < maxFormat || b.Len()+len(v) <= viewMaxText:
+			b.WriteString(v)
 		}
 	}
-	return out
+	return b.String()
 }
 
 // generalText is a number without a format: a whole one with all its digits,
