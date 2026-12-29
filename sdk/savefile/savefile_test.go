@@ -320,6 +320,20 @@ func TestWriteWithoutAnExchange(t *testing.T) {
 			return is("editor")(dir, name, fi)
 		})
 		d.want(err, errSaved, "agent")
+		// … and one while it is found out that nothing can be exchanged here
+		d.at(map[string]func(){"checked 1": func() { d.put("f.js", "agent 2") }})
+		d.want(d.write("editor 3", is("agent")), errSaved, "agent 2")
+		// a file that is gone by the last look, and made just after it
+		if !noLink {
+			d.at(map[string]func(){"checked 1": func() { _ = os.Remove(d.path("f.js")) }, "checked 2": func() { d.put("f.js", "agent 3") }})
+			d.want(d.write("editor 4", func(dir Dir, name string, fi os.FileInfo) error {
+				if fi == nil {
+					return nil
+				}
+				return is("agent 2")(dir, name, fi)
+			}), errSaved, "agent 3")
+		}
+		d.step = nil
 		_ = os.Remove(d.path("f.js"))
 		d.want(d.write("new", is("-")), nil, "new")
 		_ = os.Remove(d.path("f.js"))

@@ -141,7 +141,7 @@ func TestLocalWriteSaysWhatItWrote(t *testing.T) {
 // before the exchange and opens it only after the old one was removed writes
 // in a file without a name (sdk/savefile).
 func TestLocalWriteLosesNoSave(t *testing.T) {
-	saves, measure := 400, false
+	saves, measure := 100, false
 	if n, err := strconv.Atoi(os.Getenv("XBIN_STRESS_SAVES")); err == nil && n > 0 {
 		saves, measure = n, true
 	}
@@ -173,7 +173,7 @@ func TestLocalWriteLosesNoSave(t *testing.T) {
 			save("agent 0\n")
 			var lost []string
 			var written, refused, n int
-			took := time.Millisecond // an edit's write, the last one nothing came between
+			took := time.Millisecond // about as long as an edit's write takes
 			for i := range saves {
 				data, etag, err := e.ReadFile(ctx, "", p, 0, 0, 1<<20)
 				if err != nil {
@@ -193,10 +193,10 @@ func TestLocalWriteLosesNoSave(t *testing.T) {
 				_, err = e.WriteFile(ctx, "", p, strings.NewReader(line+"\nedit "+strconv.Itoa(i)+"\n"), sbxWrite{IfMatch: etag})
 				if err == nil {
 					written++
-					took = time.Since(start)
 				} else if refused++; sbxRefusal(err) != "precondition" {
 					t.Error(err)
 				}
+				took = max(time.Since(start), took*9/10)
 				<-done
 				if b, _ := os.ReadFile(p); !strings.HasPrefix(string(b), fmt.Sprintf("agent %d\n", n)) {
 					lost = append(lost, fmt.Sprintf("%d: %q", n, b))

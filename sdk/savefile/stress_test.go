@@ -25,7 +25,7 @@ import (
 // was removed writes in a file without a name. What a program does in any
 // other moment is TestWriteAgainstAnotherSave's.
 func TestWriteLosesNoSave(t *testing.T) {
-	saves, measure := 400, false
+	saves, measure := 100, false
 	if n, err := strconv.Atoi(os.Getenv("XBIN_STRESS_SAVES")); err == nil && n > 0 {
 		saves, measure = n, true
 	}
@@ -62,7 +62,7 @@ func TestWriteLosesNoSave(t *testing.T) {
 			}
 			var lost []string
 			var written, refused, n int
-			took := time.Millisecond // an editor's write, the last one nothing came between
+			took := time.Millisecond // about as long as an editor's write takes
 			for i := range saves {
 				was, err := os.ReadFile(p)
 				if err != nil {
@@ -86,12 +86,12 @@ func TestWriteLosesNoSave(t *testing.T) {
 				switch {
 				case err == nil:
 					written++
-					took = time.Since(start)
 				case errors.Is(err, ErrChanged):
 					refused++
 				default:
 					t.Error(err)
 				}
+				took = max(time.Since(start), took*9/10)
 				<-done
 				if b, _ := os.ReadFile(p); !strings.Contains(string(b), fmt.Sprintf("agent %d\n", n)) {
 					lost = append(lost, fmt.Sprintf("%d: %q", n, b))

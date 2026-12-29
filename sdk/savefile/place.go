@@ -111,6 +111,7 @@ type placing struct {
 	dress    dress       // … and what the one it was dressed for looked like
 	sum      uint64      // … and its bytes, by seed
 	seed     maphash.Seed
+	noSwap   bool // this file system can't exchange two names
 	moved    bool // the directory's names were changed
 	unsynced bool // … and that isn't on the disk yet
 }
@@ -220,7 +221,7 @@ func (p *placing) write(body io.Reader) (os.FileInfo, error) {
 			continue
 		}
 		p.step(StepChecked)
-		if p.o.Check == nil { // whatever is there is to be replaced
+		if p.o.Check == nil || p.noSwap && fi != nil { // whatever is there is to be replaced, or was looked at just now
 			return p.renameOver()
 		}
 		if fi == nil {
@@ -248,7 +249,8 @@ func (p *placing) write(body io.Reader) (os.FileInfo, error) {
 		case errors.Is(err, fs.ErrNotExist):
 			continue // someone removed the file meanwhile
 		case errors.Is(err, errNoSwap):
-			return p.renameOver()
+			p.noSwap = true
+			continue // look once more, and rename right after that
 		default:
 			return nil, err
 		}
