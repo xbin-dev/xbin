@@ -1,76 +1,71 @@
 // docs_csv.go — a table in a text file (CSV, TSV) as the model reads it
-// (doc_read, D201).
+// (doc_read, D201): a Markdown table of some of its rows, and how many there
+// are. Its cells are those of the grid people see (sheet_csv.go, D442): the
+// same letters, the same thing between the cells, the same rows. The first one
+// is taken for the headings, the others are counted from 1, and a line with
+// nothing in it isn't counted.
 package main
 
 import (
-	"bytes"
-	"encoding/csv"
 	"fmt"
-	"io"
+	"slices"
 	"strings"
 )
 
 // readCSV draws rows [offset, offset+limit) of a CSV (or TSV) as a table, the
-// first row as its header.
+// first row as its header: as many of them as one answer has room for.
 func readCSV(data []byte, name string, offset, limit int) (string, error) {
 	if limit <= 0 {
 		limit = 200
 	}
-	if offset <= 0 {
-		offset = 1
-	}
-	delim := ','
-	first := data[:min(len(data), 4096)]
-	if i := bytes.IndexByte(first, '\n'); i >= 0 {
-		first = first[:i]
-	}
-	firstLine := string(first)
-	if strings.HasSuffix(strings.ToLower(name), ".tsv") || strings.Count(firstLine, "\t") > strings.Count(firstLine, ",") {
-		delim = '\t'
-	} else if strings.Count(firstLine, ";") > strings.Count(firstLine, ",") {
-		delim = ';'
-	}
-	cr := csv.NewReader(bytes.NewReader(data))
-	cr.Comma = delim
-	cr.LazyQuotes = true
-	cr.FieldsPerRecord = -1
-	cr.ReuseRecord = false
-	var header []string
-	var rows [][]string
-	n := 0
-	for {
-		rec, err := cr.Read()
-		if err == io.EOF {
-			break
+	offset = max(offset, 1)
+	t := newCellReader(tableText(data), name)
+	var rows [][]string // the header, and those that are shown
+	var cells []string
+	n, cols, size := -1, 0, 0 // (n: of the row just read, 0 the header)
+	for t.at < len(t.text) {
+		cells = cells[:0]
+		for last := false; !last; {
+			var v string
+			v, last = t.next()
+			cells = append(cells, v)
 		}
-		if err != nil {
-			return "", fmt.Errorf("the CSV doesn't parse at row %d: %v", n+1, err)
-		}
-		if header == nil {
-			header = rec
+		if len(cells) == 1 && cells[0] == "" && !t.quoted {
 			continue
 		}
-		n++
-		if n >= offset && n < offset+limit {
-			rows = append(rows, rec)
+		n, cols = n+1, max(cols, len(cells))
+		if n > 0 && (n < offset || n-offset >= limit || size > docReadMaxChars) {
+			continue
 		}
+		most := 200 // bytes that are said of a cell
+		if n == 0 {
+			most = 80
+		}
+		for i, v := range cells {
+			cells[i] = clip(v, most)
+			size += len(cells[i]) + len(" |")
+		}
+		rows = append(rows, slices.Clone(cells))
 	}
-	if header == nil {
+	size = docReadMaxChars - 200
+	out := fmt.Sprintf("%d data row(s), %d column(s)", n, cols)
+	switch {
+	case n < 0:
 		return "(empty)\n", nil
+	case n == 0:
+		return out + "\n\n" + mdTable(rows), nil
+	case offset > n:
+		return fmt.Sprintf("%s; there is no row %d\n", out, offset), nil
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "%d data row(s), %d column(s); showing rows %d–%d\n\n", n, len(header), offset, min(n, offset+limit-1))
-	for i := range header {
-		header[i] = clip(header[i], 80)
-	}
-	for _, r := range rows {
-		for i := range r {
-			r[i] = clip(r[i], 200)
+	table, last := mdTable(rows), offset+len(rows)-2
+	if len(table) > size { // (what is cut off isn't said to be shown, and the next call goes on from there)
+		if whole := table[:strings.LastIndexByte(table[:size], '\n')+1]; strings.Count(whole, "\n") > 2 {
+			table, last = whole, offset+strings.Count(whole, "\n")-3
 		}
 	}
-	b.WriteString(mdTable(append([][]string{header}, rows...)))
-	if offset+limit-1 < n {
-		fmt.Fprintf(&b, "\n(more: offset %d)\n", offset+limit)
+	out += fmt.Sprintf("; showing rows %d–%d\n\n%s", offset, last, table)
+	if last < n {
+		out += fmt.Sprintf("\n(more: offset %d)\n", last+1)
 	}
-	return b.String(), nil
+	return out, nil
 }

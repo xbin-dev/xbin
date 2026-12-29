@@ -1,5 +1,6 @@
 // sheet_csv.go — a table in a text file (CSV, TSV) as a workbook of one sheet,
-// for the viewer that shows workbooks (sheet_http.go, D442). What a cell says
+// for the viewer that shows workbooks (sheet_http.go, D442), and its cells for
+// the model (docs_csv.go). What a cell says
 // is shown as it is written, blanks and all; a figure stands to the right as
 // numbers do. A row is a line of the file, an empty one too, so that a row's
 // number is the one a spreadsheet gives it.
@@ -38,17 +39,11 @@ func isFigure(s string) bool {
 // openTable reads the table in data; name's ending says what stands between
 // the cells where the file leaves it open.
 func openTable(ctx context.Context, data []byte, name string) (*viewBook, error) {
-	text := tableText(data)
+	t := newCellReader(tableText(data), name)
+	text := t.text
 	d := &sheetData{Width: 64, Height: 20}
 	b := &viewBook{looks: newSheetLooks(nil, nil, false), textSize: len(text)}
 	b.sheets = []*viewSheet{{Name: path.Base(name), data: d}}
-	t := &cellReader{text: text}
-	if m := tableSay.FindStringSubmatch(text); m != nil && len(m[1]) == 1 { // Excel's own way to say it: no row of the table
-		t.sep, t.at = m[1][0], len(m[0])
-	} else {
-		t.sep = tableSep(text, name)
-	}
-	t.slash = slashQuotes(text, t.sep)
 	for r := 1; t.at < len(text); r++ {
 		if r&0x3FF == 0 && ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -226,6 +221,18 @@ type cellReader struct {
 	at     int
 	quoted bool // the cell just read stood in quotes
 	stray  bool // and had one in it that nobody doubled
+}
+
+// newCellReader finds out what stands between the cells of the table in text.
+func newCellReader(text, name string) *cellReader {
+	t := &cellReader{text: text}
+	if m := tableSay.FindStringSubmatch(text); m != nil && len(m[1]) == 1 { // Excel's own way to say it: no row of the table
+		t.sep, t.at = m[1][0], len(m[0])
+	} else {
+		t.sep = tableSep(text, name)
+	}
+	t.slash = slashQuotes(text, t.sep)
+	return t
 }
 
 // next is the text of the next cell, and whether its row ends with it.
