@@ -56,6 +56,10 @@ func TestStartNetIsWhatOpens(t *testing.T) {
 					if !ok || got != (StartNet{o.net, o.label, o.api}) {
 						t.Errorf("%s: said %+v %v, opens %s %q API %v", what, got, ok, o.net, o.label, o.api)
 					}
+					// an approved start opens with what was shown named: the same session
+					if o2 := m.openOptsFor(p, on[0], on[0], normalizeNet(got.Net), "", got.API, on[1:]...); o2.net != o.net || o2.label != o.label || o2.api != o.api {
+						t.Errorf("%s: named as it was shown (%q) it opens %s %q API %v, not %s %q API %v", what, got.Net, o2.net, o2.label, o2.api, o.net, o.label, o.api)
+					}
 					if asked == NetHost && p.IsAdmin() && o.home.confines() {
 						confined++
 					}
