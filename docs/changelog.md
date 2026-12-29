@@ -119,6 +119,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   couldn't be started says why every time; now and then its session said only that the
   agent's process had ended. Messages to an agent go in in the order they were written,
   also one that is sent just as a turn ends and earlier ones go in.
+- **In a workspace of yours** some of this comes with its own copies: `bx builtin update
+  scaffold:tiles/admin --safe` for the group *Multi-tile* and **Stop** in the admin
+  console, `bx builtin update scaffold:shell --safe` for a notification's link with a
+  `?query` and for the mark of a tile without a window. `--safe` keeps changes of your
+  own.
 
 ## 2026-12-28 (evening)
 

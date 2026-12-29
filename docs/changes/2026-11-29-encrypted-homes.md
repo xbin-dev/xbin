@@ -61,7 +61,9 @@ an operator made (to another disk) is never replaced.
    the home (a `claude login`, a Codex or Gemini subscription login), SSH
    keys, git config, shell history, anything else they kept in `~`. **Still
    there**: saved sign-ins (sign-in settings, kept in the vault), coding
-   agents' transcripts (`data/agent-history/`), everything in tiles.
+   agents' transcripts (`data/agent-history/`), everything in tiles. A past
+   session can be read and not resumed: its agent kept the conversation in the
+   old home. Its row says so.
 2. **Installs that unseal the vault by hand**: while the vault is sealed —
    after every restart, until an admin unseals it — **no terminal and no
    agent session starts** for anyone whose home is encrypted or is about to
