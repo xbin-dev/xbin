@@ -55,7 +55,7 @@ type HistoryScope struct {
 
 // HistoryOf is p's history scope.
 func HistoryOf(p auth.Principal) HistoryScope {
-	return HistoryScope{Home: HomeKey(p), ViewAs: p.ViewAs(), notSeveral: p.ViewAs() || p.Agent != "" || p.Component != ""} // a preview reads the person's own history (D234)
+	return HistoryScope{Home: HomeKey(p), ViewAs: p.ViewAs(), notSeveral: p.ViewAs() || p.Component != ""} // a preview reads the person's own history (D234)
 }
 
 // OwnHistory is home's scope as the person themselves.

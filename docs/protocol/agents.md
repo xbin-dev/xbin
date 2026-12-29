@@ -858,7 +858,8 @@ same. At most 50. Each entry is a registered tile (one that names a directory
 inside a tile is that tile), named once however often. Names that add up to
 the one tile are an ordinary session. The answer's row echoes `tiles`: no echo
 means an xbind from before this, which opened a session on `cwd`'s tile alone. A
-person's workspace agent can't send `tiles` (400). A `resume` that names no `tiles` opens on the ones the past
+person's workspace agent starts one with its person's approval of every tile
+([delegation.md](/docs/protocol/delegation.md) §A start on several tiles). A `resume` that names no `tiles` opens on the ones the past
 session had; those no longer there are left out, and the session's first
 notice says which (`notice` `{text, tiles}`). A restart without `tiles` keeps
 the set the same way, and one with them gives the session that set, resuming
@@ -891,8 +892,9 @@ fetches each tile's checkpoint repository with that tile's token, and the remote
 
 **Who may.** It is its person's. Only they, signed in as themselves, see,
 attach to, prompt, answer, read and resume it, and only while they have
-terminal level on each of its tiles that is still there. No admin and nobody
-viewing as them does; an admin sees that it runs, whose it is and on what
+terminal level on each of its tiles that is still there — and their workspace
+agent, as far as its conversation may know every one of the tiles. No admin and
+nobody viewing as them does; an admin sees that it runs, whose it is and on what
 (`GET /term/sessions?user=`, `GET /status`, `GET /sandboxes`: no name), and may
 end it, as its person may whatever levels they have left. No tile's credential
 reaches it: not another session's token on any of its tiles, not a page's, not

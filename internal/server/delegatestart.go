@@ -54,8 +54,12 @@ func ticketStart(r delegation.Request) (*term.DelegateStart, string) {
 	// (term.OpenAgentWith refuses another), its mode the card's, never a bypass one it ran in last (D251 review M2)
 	// — and is told what the card showed (D252)
 	brief, _ := shown["prompt"].(string)
-	return &term.DelegateStart{Approved: true, Picked: true, Provider: prov, Mode: mode, Model: model, Net: net, Signin: signin, TrustAsked: shown["signInTrust"] != nil, Continue: cont,
-		Brief: &brief}, ""
+	if l := leftOutOf(shown); l != nil { // the tiles its person took out of it, in xbind's line (startseveral.go)
+		brief += "\n\n" + l.Line
+	}
+	return &term.DelegateStart{Approved: true, Picked: true, Provider: prov, Mode: mode, Model: model, Net: net, Signin: signin, Continue: cont, Tiles: namesOf(rowsOf(shown)),
+		TrustAsked: shown["signInTrust"] != nil || cont != "" && homeQuestion(shown) != "", // (a session continued on more tiles asks on its Home line)
+		Brief:      &brief}, ""
 }
 
 // startStill is why an approved start can't open as its person approved
@@ -78,7 +82,12 @@ func (s *Server) startStill(p auth.Principal, r delegation.Request, st *term.Del
 			tile = t
 		}
 	}
-	if err := s.agentPolicy().SessionAllows(delegation.Subject{Holder: p.Agent, User: p.UserID, Tile: tile, Model: p.AgentModel}, st.Provider); err != nil {
+	asked.Tiles = st.Tiles // what its person left ticked: every rule is asked of those, as they are now
+	tiles := []string{tile}
+	if len(st.Tiles) > 1 {
+		tiles = st.Tiles
+	}
+	if err := s.sessionAllows(p, tiles, st.Provider); err != nil {
 		return "ticket", delegation.ReasonChoice, "the coding agent your person picked, " + st.Provider + ", may no longer run on " + tile + " (" + err.Error() + "): file the start again"
 	}
 	eff := asked
@@ -93,7 +102,7 @@ func (s *Server) startStill(p auth.Principal, r delegation.Request, st *term.Del
 	if st.Continue != "" {
 		approved, _ := r.Preview["session"].(map[string]any)
 		was, _ := approved["continue"].(map[string]any)
-		c, why := s.continuable(p, st.Continue, tile)
+		c, why := s.continuable(p, st.Continue, tile, tiles[1:]...)
 		switch {
 		case why != "":
 			return "ticket", delegation.ReasonSession, "the session your person chose to continue can't take it now (" + why + "): file the start again"
@@ -117,6 +126,9 @@ func (s *Server) startStill(p auth.Principal, r delegation.Request, st *term.Del
 // model named where the person had none of their own — the workspace's
 // default — started unasked on what was named.)
 func (s *Server) unaskedStart(p auth.Principal, asked sessionAsk) (provider, model, differs string) {
+	if len(s.askTiles(p, asked)) > 1 {
+		return "", "", "a start on several tiles is approved by its person each time: what it reaches is theirs to see first"
+	}
 	pick, why := s.startPick(p, asked.Cwd, startSuggestion{}, nil)
 	if why != "" {
 		return cmp.Or(asked.Provider, s.startDefaults(p, asked.Cwd).Harness), cmp.Or(asked.Model, asked.Options["model"]), ""
@@ -202,6 +214,7 @@ func (s *Server) sessionPreviewFor(p auth.Principal, body []byte, person *delega
 		VM                                                                 bool
 		Options                                                            map[string]string
 		Prompt                                                             string
+		Reasons                                                            map[string]string
 	}
 	if json.Unmarshal(body, &b) != nil || b.Cwd == "" {
 		return nil, "a session start names its tile: {cwd, kind:\"agent\", provider?, …}"
@@ -210,12 +223,14 @@ func (s *Server) sessionPreviewFor(p auth.Principal, body []byte, person *delega
 		return nil, fmt.Sprintf("a start's first prompt is at most %d KiB", maxStartPrompt>>10)
 	}
 	ask := sessionAskOf(body)
+	tiles := s.askTiles(p, ask) // every tile of it, the first first (startseveral.go)
+	others := tiles[1:]
 	refuse := s.startRefusal
 	if ask.Continue != "" && (person == nil || person.Continue != "") {
 		// a start the request preselects as a follow-up into the agent's session there: judged as the decide judges
 		// it — the brief's scope here, the session's own live source (continuable) — not as a new start that may
 		// never be made (D250 re-review item 6). A new session the person picks instead is judged then, in full.
-		if _, why := s.continuable(p, ask.Continue, strings.Trim(ask.Cwd, "/")); why == "" {
+		if _, why := s.continuable(p, ask.Continue, ask.Cwd, others...); why == "" {
 			refuse = s.startScopeRefusal
 		}
 	}
@@ -237,7 +252,7 @@ func (s *Server) sessionPreviewFor(p auth.Principal, body []byte, person *delega
 	sug := startSuggestion{Harness: b.Provider, Model: options["model"], Mode: b.Mode}
 	if b.Resume == "" {
 		var why string
-		if pick, why = s.startPick(p, tile, sug, person); why != "" {
+		if pick, why = s.startPick(p, tile, sug, person, others...); why != "" {
 			return nil, why
 		}
 		b.Provider, b.Mode = pick.Harness, pick.Mode
@@ -247,30 +262,31 @@ func (s *Server) sessionPreviewFor(p auth.Principal, body []byte, person *delega
 			delete(options, "model")
 		}
 		if b.Net == "" {
-			b.Net = s.startDefaults(p, tile).netFor(b.Provider)
+			b.Net = s.startDefaults(p, tile, others...).netFor(b.Provider)
 		}
 	}
 	if s.Term == nil {
 		return nil, "terminals are not enabled"
 	}
-	eff, _, err := s.Term.DelegateEffective(p, term.AgentOpen{Cwd: b.Cwd, Provider: b.Provider, Mode: b.Mode, Resume: b.Resume})
+	eff, _, err := s.Term.DelegateEffective(p, term.AgentOpen{Cwd: b.Cwd, Tiles: ask.Tiles, Provider: b.Provider, Mode: b.Mode, Resume: b.Resume})
 	if err != nil {
 		return nil, err.Error()
 	}
-	resumedIn := "" // a resume whose mode — its history's, or the agent's word — is a bypass one: never taken (D251 review M2)
+	var has []string // the tiles the session it would continue has already
+	resumedIn := ""  // a resume whose mode — its history's, or the agent's word — is a bypass one: never taken (D251 review M2)
 	if eff.Resumes && !eff.Provider.Safe(eff.Mode) {
 		resumedIn, eff.Mode = eff.Mode, workMode(eff.Provider)
 	}
-	if err := s.agentPolicy().SessionAllows(delegation.Subject{Holder: p.Agent, User: p.UserID, Tile: eff.Tile, Model: p.AgentModel}, eff.Provider.ID); err != nil {
+	if err := s.sessionAllows(p, tiles, eff.Provider.ID); err != nil {
 		return nil, err.Error()
 	}
 	// signIn: what it runs on as things are; signInId NAMES the person's saved sign-in that a session of theirs there
 	// would carry (the label is drawn from their list) — approving the start accepts it (signInWithStart, D268: a
 	// client that knows "signin-with-start"); signInTrust: the trust line that goes with it (signinstrust.go)
-	signIn, signInID, trust := s.approvalSignIn(p, eff.Tile, eff.Provider)
+	signIn, signInID, trust := s.approvalSignIn(p, eff.Tile, eff.Provider, others...)
 	out := map[string]any{
 		"signIn": signIn, "signInId": signInID, "signInTrust": trustLine(trust), "signInWithStart": true,
-		"home": s.homeLine(p, eff.Tile), // the Home line (D255): fresh preselected, trust the person's armed pick
+		"home": s.homeLine(p, eff.Tile, others...), // the Home line (D255): fresh preselected, trust the person's armed pick
 		"tile": eff.Tile, "provider": eff.Provider.ID, "providerName": eff.Provider.Name, "mode": eff.Mode,
 		// false: this mode lets the tile agent act without asking. The mode
 		// alone decides it: a delegate's start is strict (acp.Config.Strict)
@@ -314,10 +330,14 @@ func (s *Server) sessionPreviewFor(p auth.Principal, body []byte, person *delega
 			out["modeHeld"] = pick.ModeHeld
 		}
 		if b.Continue != "" { // the agent's own idle session there: continued unless the person starts a new one
-			if c, why := s.continuable(p, b.Continue, eff.Tile); why == "" {
+			if c, why := s.continuable(p, b.Continue, eff.Tile, others...); why == "" {
 				out["continue"] = c
+				has, _ = c["tiles"].([]string)
 			}
 		}
+	}
+	if len(eff.Tiles) > 1 {
+		out["tiles"] = s.startTiles(p, eff.Tiles, b.Reasons, has)
 	}
 	return out, ""
 }
@@ -339,6 +359,7 @@ func (s *Server) apiDelegateRequestRetry(w http.ResponseWriter, r *http.Request)
 	var body struct {
 		signinTickBody
 		Harness, Model, Mode *string
+		Tiles                *[]string // a start's on several, the ones left ticked (startTicks)
 		// Continue: the sheet continues the session the start offers (true) or
 		// starts a new one (false). A Try again continues only when it says so,
 		// held to the session its sheet showed (seen harness, mode); a body that
@@ -349,7 +370,7 @@ func (s *Server) apiDelegateRequestRetry(w http.ResponseWriter, r *http.Request)
 		Seen     *seenBasis
 	}
 	if r.ContentLength != 0 && DecodeJSON(r, &body) != nil {
-		WriteError(w, http.StatusBadRequest, `need {harness?, model?, mode?, continue?, signin?: true | false, trust?: true, shown?, knows?, seen?}`, delegationDocs)
+		WriteError(w, http.StatusBadRequest, `need {harness?, model?, mode?, continue?, tiles?: [..], signin?: true | false, trust?: true, shown?, knows?, seen?}`, delegationDocs)
 		return
 	}
 	cont := body.Continue != nil && *body.Continue
@@ -370,6 +391,10 @@ func (s *Server) apiDelegateRequestRetry(w http.ResponseWriter, r *http.Request)
 		WriteError(w, http.StatusConflict, delegation.ErrNotRetryable.Error(), delegationDocs)
 		return
 	}
+	keep, ok := startTicks(w, cur, true, body.Tiles, body.Knows)
+	if !ok {
+		return
+	}
 	app := heldByApp(a.p)
 	// all of the brief on screen, said — or one an older client showed whole (D252; D253, the re-review's 2)
 	if status, why := seenTextRefusal(cur, body.Seen, body.Knows, app); why != "" {
@@ -387,7 +412,7 @@ func (s *Server) apiDelegateRequestRetry(w http.ResponseWriter, r *http.Request)
 	}
 	var chosen *delegation.StartChoice
 	var redrawn map[string]any
-	if pb := (pickBody{Harness: body.Harness, Model: body.Model, Mode: body.Mode, Continue: &cont, Knows: body.Knows, Seen: body.Seen}); pb.picks() || cont {
+	if pb := (pickBody{Harness: body.Harness, Model: body.Model, Mode: body.Mode, Continue: &cont, Knows: body.Knows, Seen: body.Seen, Tiles: keep}); pb.picks() || cont {
 		var status int
 		var why string
 		if chosen, redrawn, status, why = s.startPickFor(a, cur, pb); why != "" {
@@ -401,12 +426,12 @@ func (s *Server) apiDelegateRequestRetry(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	req, err := s.Delegation.Retry(a.user, cur.ID, delegation.RetryDecision{Chosen: chosen, Preview: redrawn, UseSignin: use})
+	req, err := s.Delegation.Retry(a.user, cur.ID, delegation.RetryDecision{Chosen: chosen, Preview: redrawn, Tiles: redrawnTiles(redrawn), UseSignin: use})
 	if err != nil {
 		WriteError(w, http.StatusConflict, err.Error(), delegationDocs)
 		return
 	}
-	s.delegateAudit(delegation.Call{User: a.user, Agent: req.Agent, Method: req.Method, Path: req.Path(), Tile: req.Tile,
+	s.delegateAudit(delegation.Call{User: a.user, Agent: req.Agent, Method: req.Method, Path: req.Path(), Tile: req.Tile, Tiles: req.Tiles,
 		Class: "decision:retry", Effect: true, Status: http.StatusOK, Ticket: req.ID, Under: "once"})
 	out := map[string]any{"request": req}
 	s.approvalHome(out, a.user, req, body.signinTickBody, basis) // the trust line ticked, or the Home line's answer (signinstrust.go)

@@ -655,6 +655,9 @@ func (s *Server) requestPush(r delegation.Request) AgentPush {
 	switch r.Kind {
 	case delegation.KindSession:
 		body = "Your workspace agent wants to start a tile agent in the tile " + quoted + "."
+		if n := len(r.Tiles); n > 1 {
+			body = fmt.Sprintf("Your workspace agent wants to start an agent on %d tiles: %s and %d more.", n, quoted, n-1)
+		}
 	case delegation.KindTemplate:
 		body = "Your workspace agent wants to create a tile."
 	case delegation.KindWeb:
@@ -670,6 +673,9 @@ func (s *Server) requestPush(r delegation.Request) AgentPush {
 		body += " Open to see exactly what."
 	}
 	req := map[string]any{"id": r.ID, "kind": r.Kind, "tile": r.Tile, "tileName": name, "expires": r.Expires.Unix(), "offer": ""}
+	if len(r.Tiles) > 1 {
+		req["tiles"] = len(r.Tiles) // how many: which, the sheet says
+	}
 	if ok, _ := delegation.LockScreenOffer(r); ok {
 		req["offer"] = "once"
 		req["method"], req["target"], req["contentType"] = r.Method, r.Target, r.ContentType

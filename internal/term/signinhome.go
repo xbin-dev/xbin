@@ -76,10 +76,11 @@ func loginKey(homeKey string, pl homePlan) string {
 // loginKey is the key of the home s mounts.
 func (s *Session) loginKey() string { return loginKey(s.homeKey, s.home.plan) }
 
-// LoginKey is the key of the home a new session of p's on tile would mount
-// now (homePlanFor): what HomeLogin and AgentLLM are asked with.
-func (m *Manager) LoginKey(p auth.Principal, tile string) string {
-	return loginKey(HomeKey(p), m.homePlanFor(p, tile, false))
+// LoginKey is the key of the home a new session of p's on tile, and on
+// others beside it, would mount now (homePlanOn): what HomeLogin and
+// AgentLLM are asked with.
+func (m *Manager) LoginKey(p auth.Principal, tile string, others ...string) string {
+	return loginKey(HomeKey(p), m.homePlanOn(p, tile, others, false))
 }
 
 // HomeLogin reports whether an agent session last found provider's own

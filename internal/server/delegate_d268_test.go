@@ -29,7 +29,7 @@ func d268World(t *testing.T, rule string) (w *dWorld, ask func() delegation.Requ
 	w.s.Term.Signins, w.s.Term.SigninDev = w.s.Signins, true
 	w.s.Term.SigninSource = testSource(&owner, &editors)
 	saved := startLLMOf
-	startLLMOf = func(_ *Server, _ auth.Principal, _ string, provs []agent.Provider) map[string]*term.ProviderLLM {
+	startLLMOf = func(_ *Server, _ auth.Principal, _ string, provs []agent.Provider, _ ...string) map[string]*term.ProviderLLM {
 		out := map[string]*term.ProviderLLM{}
 		for _, p := range provs {
 			// the home was seen signed out: under own-first the row says the connector serves, though a

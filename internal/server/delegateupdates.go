@@ -348,11 +348,13 @@ func keepBriefLabel(to, shown map[string]any) {
 // delegatedStart is a delegated start's body as xbind reads it: these keys,
 // each once, written so (StrictDecode, D252) — what POST /term/sessions
 // takes (agentCreateBody, embedded: the one field list), and a workspace
-// agent's "brief" and "continue".
+// agent's "brief", "continue" and "reasons" (why each of its tiles is
+// needed: startseveral.go).
 type delegatedStart struct {
 	agentCreateBody
-	Continue string          `json:"continue"`
-	Brief    json.RawMessage `json:"brief"`
+	Continue string            `json:"continue"`
+	Brief    json.RawMessage   `json:"brief"`
+	Reasons  map[string]string `json:"reasons"`
 }
 
 // strictStart is why a delegated start's body can be read more than one
@@ -365,8 +367,11 @@ func strictStart(body []byte) (delegatedStart, error) {
 	if sb.Home != "" { // a member POST /term/sessions takes that is never a workspace agent's (D255)
 		return sb, errors.New(`the member "home" is not a workspace agent's to send: its person chooses which home the session has, on the approval`)
 	}
-	if sb.Tiles != nil {
-		return sb, errors.New(noDelegateTiles)
+	if err := checkReasons(sb); err != nil {
+		return sb, err
+	}
+	if sb.Brief != nil && len(sb.Tiles) > 0 {
+		return sb, errors.New(`xbin's update brief is for one tile: a start on several sends its text as "prompt"`)
 	}
 	if sb.Brief != nil {
 		var r struct {

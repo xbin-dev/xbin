@@ -153,7 +153,7 @@ func (s *Server) apiTermSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	rows := s.Term.ListSeen(p, homeKey, r.URL.Query().Get("cwd"), r.URL.Query().Get("several") == "1", may)
 	if p.Agent != "" { // a person's agent: not the tiles whose org keeps it out (delegate.go)
-		rows = slices.DeleteFunc(rows, func(si term.SessionInfo) bool { return s.delegateHides(p, s.sessionTile(si.Cwd)) })
+		rows = slices.DeleteFunc(rows, func(si term.SessionInfo) bool { return s.delegateHidesAny(p, s.tilesOf(si)) })
 	}
 	q := r.URL.Query()
 	if q.Get("origin") == term.OriginAgent {

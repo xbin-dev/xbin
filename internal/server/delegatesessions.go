@@ -392,8 +392,11 @@ func (s *Server) apiDelegateMap(w http.ResponseWriter, r *http.Request) {
 	running := map[string]int{}
 	if s.Term != nil {
 		for _, si := range s.Term.ListFor(term.HomeKey(personOf(p)), "", nil) {
-			if si.Kind == term.KindAgent {
-				running[s.sessionTile(si.Cwd)]++ // a session inside a tile is that tile's
+			if si.Kind != term.KindAgent || len(si.Tiles) > 0 && slices.ContainsFunc(si.Tiles, func(t string) bool { return s.hidesFor(p, t) }) {
+				continue
+			}
+			for _, t := range s.tilesOf(si) {
+				running[t]++ // a session inside a tile is that tile's; one on several tiles is each one's
 			}
 		}
 	}
@@ -533,16 +536,21 @@ func (d startDefaultsView) netFor(id string) string  { h, _ := d.of(id); return 
 // place: the preview of a start request, the unasked start, a plan's start
 // line, the approval's preselection (startPick) and
 // GET /delegate/start-defaults all read it. The default is defaultHarness's,
-// then the person's own choices win over it (D250).
-func (s *Server) startDefaults(p auth.Principal, tile string) startDefaultsView {
+// then the person's own choices win over it (D250). On several tiles
+// (others: startseveral.go) a harness is one each allows; no such start goes
+// unasked, and what the person keeps for a tile is the first's.
+func (s *Server) startDefaults(p auth.Principal, tile string, others ...string) startDefaultsView {
 	out := startDefaultsView{Tile: tile, Harnesses: []startHarness{}}
 	pol := s.agentPolicy()
 	sub := delegation.Subject{Holder: p.Agent, User: p.UserID, Tile: tile, Model: p.AgentModel}
 	provs := agent.Providers()
-	llm := startLLMOf(s, p, tile, provs)
+	llm := startLLMOf(s, p, tile, provs, others...)
 	for _, prov := range provs {
 		err := pol.SessionAllows(sub, prov.ID)
 		if why := s.connectorOnlyWhyNot(p, tile, prov); err == nil && why != "" { // xbin Agent, where the connector can't serve the person (D342)
+			err = errors.New(why)
+		}
+		if why := s.harnessWhyNot(p, others, prov); err == nil && why != "" { // …and each tile beside it
 			err = errors.New(why)
 		}
 		if err != nil {
@@ -555,7 +563,7 @@ func (s *Server) startDefaults(p auth.Principal, tile string) startDefaultsView 
 		// a start with no sheet: only in a mode that asks — the preference's, else its asking one, as the open
 		// takes it (term/delegate.go); anything else is approved on the sheet, where it opens by default in the
 		// coding agent's work mode (D251)
-		if prefs, ok := pol.StartPrefs(p.UserID, tile, prov.ID); ok && prov.Asks(cmp.Or(prefs.Mode, prov.AskingMode())) {
+		if prefs, ok := pol.StartPrefs(p.UserID, tile, prov.ID); ok && len(others) == 0 && prov.Asks(cmp.Or(prefs.Mode, prov.AskingMode())) {
 			h.Mode, h.Net, h.API, h.NeedsTicket = cmp.Or(prefs.Mode, prov.AskingMode()), prefs.Net, prefs.API, false
 		} else {
 			h.Mode = workMode(prov)
@@ -563,7 +571,7 @@ func (s *Server) startDefaults(p auth.Principal, tile string) startDefaultsView 
 		h.Asks = prov.Asks(h.Mode)
 		h.NoSignIn = noSignIn(llm[prov.ID])
 		// (never a saved sign-in by itself: the sheet offers one, unticked — the id is the preview's, not this answer's)
-		h.SignIn, h.signInID, _ = startSignIn(s, p, tile, prov, llm[prov.ID], h.NeedsTicket)
+		h.SignIn, h.signInID, _ = startSignIn(s, p, tile, prov, llm[prov.ID], h.NeedsTicket, others...)
 		h.SignInOffered = h.signInID != ""
 		out.Harnesses = append(out.Harnesses, h)
 	}
@@ -587,12 +595,12 @@ func (s *Server) startDefaults(p auth.Principal, tile string) startDefaultsView 
 // startLLMOf is what a new agent session of p's on tile would run on, per
 // harness (term's AgentLLM: the connector, their own sign-in, or neither);
 // nil when sessions get nothing of the connector. A var for tests.
-var startLLMOf = func(s *Server, p auth.Principal, tile string, provs []agent.Provider) map[string]*term.ProviderLLM {
+var startLLMOf = func(s *Server, p auth.Principal, tile string, provs []agent.Provider, others ...string) map[string]*term.ProviderLLM {
 	if s.Term == nil {
 		return nil
 	}
 	person := personOf(p)
-	return s.Term.AgentLLM(person.UserID, s.Term.LoginKey(p, tile), tile, provs) // the home a session it starts there mounts (term/signinhome.go)
+	return s.Term.AgentLLM(person.UserID, s.Term.LoginKey(p, tile, others...), tile, provs, others...) // the home a session it starts there mounts (term/signinhome.go)
 }
 
 // startSignIn is what a session of prov started for p — a person's agent —
@@ -607,7 +615,7 @@ var startLLMOf = func(s *Server, p auth.Principal, tile string, provs []agent.Pr
 // the tile's source isn't only theirs. With no tile (start-defaults'
 // workspace view, D300) the offer is the one an approval on a tile of the
 // person's own, which nobody else changes, would make. A var for tests.
-var startSignIn = func(s *Server, p auth.Principal, tile string, prov agent.Provider, row *term.ProviderLLM, approved bool) (signIn, offer string, need *term.SigninTrust) {
+var startSignIn = func(s *Server, p auth.Principal, tile string, prov agent.Provider, row *term.ProviderLLM, approved bool, others ...string) (signIn, offer string, need *term.SigninTrust) {
 	if s.Term == nil {
 		return "", "", nil
 	}
@@ -617,11 +625,11 @@ var startSignIn = func(s *Server, p auth.Principal, tile string, prov agent.Prov
 			if sg := s.Term.SigninForPlanned(p, prov, own, row != nil && row.Forced); sg != nil {
 				offer = sg.ID
 			}
-		} else if sg, trust := s.Term.SigninForStart(p, tile, prov, row != nil && row.Forced); sg != nil {
+		} else if sg, trust := s.Term.SigninForStart(p, tile, prov, row != nil && row.Forced, others...); sg != nil {
 			offer, need = sg.ID, trust
 		}
 	}
-	signedIn, known := s.Term.HomeLogin(s.Term.LoginKey(p, tile), prov.ID) // that home's own login, as a session last saw it
+	signedIn, known := s.Term.HomeLogin(s.Term.LoginKey(p, tile, others...), prov.ID) // that home's own login, as a session last saw it
 	switch {
 	case noSignIn(row) && !(known && signedIn && row.Use == "own-first"):
 		return "connector", offer, need
@@ -635,8 +643,8 @@ var startSignIn = func(s *Server, p auth.Principal, tile string, prov agent.Prov
 
 // approvalSignIn is startSignIn for a start the person is about to approve
 // (a request's preview, a plan's start line).
-func (s *Server) approvalSignIn(p auth.Principal, tile string, prov agent.Provider) (signIn, offer string, need *term.SigninTrust) {
-	return startSignIn(s, p, tile, prov, startLLMOf(s, p, tile, []agent.Provider{prov})[prov.ID], true)
+func (s *Server) approvalSignIn(p auth.Principal, tile string, prov agent.Provider, others ...string) (signIn, offer string, need *term.SigninTrust) {
+	return startSignIn(s, p, tile, prov, startLLMOf(s, p, tile, []agent.Provider{prov}, others...)[prov.ID], true, others...)
 }
 
 // plannedSignIn is the saved sign-in a start line NAMES (as approvalSignIn's:
@@ -746,11 +754,12 @@ func byTileQuery(_ *Server, _ auth.Principal, r *http.Request, _ string) string 
 	return strings.Trim(r.URL.Query().Get("tile"), "/")
 }
 
-// apiStartDefaults — GET /delegate/start-defaults?tile=: what a tile agent
+// apiStartDefaults — GET /delegate/start-defaults?tile=[&tiles=…]: what a tile agent
 // started there by the person's agent would open with — {tile, harness,
 // harnesses: [{id, name, mode, asks, net, api, needsTicket}], why?} — so
 // the agent can say it truthfully before it asks. The person's terminal
-// level on the tile is needed to start one at all (403 otherwise).
+// level on the tile is needed to start one at all (403 otherwise). tiles,
+// repeated, the tiles beside it of a start on several.
 //
 // With no ?tile= (D300): the same answer for no tile — the workspace's
 // rules alone (no org's), the connector as it serves the person, the
@@ -772,8 +781,18 @@ func (s *Server) apiStartDefaults(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusForbidden, p.UserID+" doesn't have terminal access there: their agent can't start a tile agent", delegationDocs)
 		return
 	}
-	out := s.startDefaults(p, tile)
-	if pick, why := s.startPick(p, tile, startSuggestion{}, nil); why == "" {
+	others := s.askTiles(p, sessionAsk{Cwd: tile, Tiles: r.URL.Query()["tiles"]})[1:]
+	h, has := s.handleOf(p)
+	if refusal, why, _ := s.tilesRefusal(p, h, has, others); why != "" {
+		delegateRefuse(w, http.StatusForbidden, refusal, DelegateRead.String(), why)
+		return
+	}
+	if i := slices.IndexFunc(others, func(t string) bool { return !p.CanTerminalTileVia(t) }); i >= 0 {
+		WriteError(w, http.StatusForbidden, p.UserID+" doesn't have terminal access to "+others[i]+": their agent can't start a tile agent there", delegationDocs)
+		return
+	}
+	out := s.startDefaults(p, tile, others...)
+	if pick, why := s.startPick(p, tile, startSuggestion{}, nil, others...); why == "" {
 		prov, _ := agent.Lookup(pick.Harness)
 		out.Chosen = &startChosen{Harness: pick.Harness, Model: pick.Model, Mode: pick.Mode, Asks: prov.Asks(pick.Mode), From: pick.From}
 	}

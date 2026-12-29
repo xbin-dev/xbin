@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -86,7 +87,7 @@ func (s *Server) sendsRefusal(p auth.Principal, id, text string) (why, refusal s
 		why, refusal = s.sessionModeRefusal(id, info, p.UserID), "mode"
 	}
 	if why == "" {
-		why, refusal = s.sendRefusal(p, s.liveTarget(id, info)), "taint"
+		why, refusal = s.liveRefusal(p, id, info), "taint"
 	}
 	if why == "" {
 		return "", ""
@@ -107,10 +108,15 @@ func (s *Server) sendsRefusalPast(p auth.Principal, id, text string) (why, refus
 	if why := harnessCommand(text); why != "" {
 		return why, "command"
 	}
-	if why := s.sendRefusal(p, s.liveTarget(id, info)); why != "" {
+	if why := s.liveRefusal(p, id, info); why != "" {
 		return why, "taint"
 	}
 	return "", ""
+}
+
+// liveRefusal is sendRefusal for live session id, on all of its tiles.
+func (s *Server) liveRefusal(p auth.Principal, id string, info term.SessionInfo) string {
+	return s.sendRefusal(p, s.liveTarget(id, info), s.tilesOf(info)[1:]...)
 }
 
 // liveTarget is live session id as what is sent to it reaches a model: its
@@ -191,14 +197,20 @@ func sendTargetOf(info term.SessionInfo) sendTarget {
 // model — which must satisfy each of those orgs' model rules
 // (AgentWorld.AgentBriefAllowed). A session on the person's own sign-in is
 // refused wherever a tainted org has a rule other than "any": nobody can
-// say which model it calls.
-func (s *Server) sendRefusal(p auth.Principal, t sendTarget) string {
+// say which model it calls. others: the tiles beside t's, of a session on
+// several, which is held to the rules of each: one tile whose rules satisfy
+// an org's is enough.
+func (s *Server) sendRefusal(p auth.Principal, t sendTarget, others ...string) string {
 	h, ok := s.handleOf(p)
 	if !ok || s.AgentWorld == nil {
 		return ""
 	}
 	for _, o := range h.Tainted {
-		if err := s.AgentWorld.AgentBriefAllowed(o, t.tile, t.served, t.model); err != nil {
+		err := s.AgentWorld.AgentBriefAllowed(o, t.tile, t.served, t.model)
+		if err != nil && slices.ContainsFunc(others, func(tile string) bool { return s.AgentWorld.AgentBriefAllowed(o, tile, t.served, t.model) == nil }) {
+			err = nil
+		}
+		if err != nil {
 			return "this conversation holds data of " + o + ", so a tile agent it briefs must be on a model that org allows — " + err.Error()
 		}
 	}
@@ -233,16 +245,20 @@ func (s *Server) startScopeRefusal(p auth.Principal, ask sessionAsk) (refusal, w
 	if !modelIDOK(ask.Model) || !modelIDOK(ask.Options["model"]) { // the agent's text, never anything but a model id (D380)
 		return "model", modelIDWords
 	}
-	// a start is on a tile: one hidden from the person, or outside what they
-	// let this conversation see, is no place for it to start a tile agent
-	// (the gate's rule for every other request that names a tile) — except
-	// a plan's start on a tile an earlier line of the plan makes (planned)
-	if h, ok := s.handleOf(p); ok && ask.Cwd != "" && !ask.planned {
+	// a start is on a tile, or several: one hidden from the person, or
+	// outside what they let this conversation see, is no place for it to
+	// start a tile agent (the gate's rule for every other request that names
+	// a tile) — except a plan's start on a tile an earlier line of the plan
+	// makes (planned)
+	if h, ok := s.handleOf(p); ok && ask.Cwd != "" {
+		tiles := s.askTiles(p, ask)
+		n := len(tiles)
+		tiles = slices.DeleteFunc(tiles, func(t string) bool { return slices.Contains(ask.planned, t) })
 		switch {
-		case s.tileHidden(p, ask.Cwd): // not there, or not theirs to read: one answer
+		case slices.ContainsFunc(tiles, func(t string) bool { return s.tileHidden(p, t) }): // not there, or not theirs to read: one answer
 			return "tile", noTileFor(p.UserID)
-		case !s.inSessionScope(h, ask.Cwd):
-			return "hidden", hiddenByScope(p.UserID)
+		case slices.ContainsFunc(tiles, func(t string) bool { return !s.inSessionScope(h, t) }):
+			return "hidden", hiddenByScopeOf(p.UserID, n)
 		}
 	}
 	return "", ""
@@ -268,13 +284,13 @@ func (s *Server) startTaintRefusal(p auth.Principal, ask sessionAsk) (refusal, w
 	if h, ok := s.handleOf(p); !ok || len(h.Tainted) == 0 {
 		return "", "" // nothing to hold it to: don't resolve a harness for it
 	}
-	targets := []sendTarget{{tile: ask.Cwd}}
+	targets, others := []sendTarget{{tile: ask.Cwd}}, s.askTiles(p, ask)[1:]
 	if s.Term != nil {
 		harness := ask.Provider
 		if harness == "" {
-			harness = s.startDefaults(p, ask.Cwd).Harness
+			harness = s.startDefaults(p, ask.Cwd, others...).Harness
 		}
-		if held, models := s.Term.DelegateStartSource(p.UserID, ask.Cwd, harness, cmp.Or(ask.Model, ask.Options["model"])); held {
+		if held, models := s.Term.DelegateStartSource(p.UserID, ask.Cwd, harness, cmp.Or(ask.Model, ask.Options["model"]), others...); held {
 			targets = targets[:0]
 			for _, m := range models {
 				targets = append(targets, sendTarget{tile: ask.Cwd, served: agentpolicy.ServedConnector, model: m})
@@ -285,7 +301,7 @@ func (s *Server) startTaintRefusal(p auth.Principal, ask sessionAsk) (refusal, w
 		}
 	}
 	for _, t := range targets {
-		if why := s.sendRefusal(p, t); why != "" {
+		if why := s.sendRefusal(p, t, others...); why != "" {
 			return "taint", why
 		}
 	}
@@ -297,20 +313,24 @@ func (s *Server) startTaintRefusal(p auth.Principal, ask sessionAsk) (refusal, w
 // names a mode or a sandbox picker of its own.
 type sessionAsk struct {
 	Cwd, Provider, Prompt, Mode, Net string
-	API                              *bool
-	VM                               bool
-	Resume                           string
-	Model                            string
-	Options                          map[string]string
+	// Tiles: every tile it names of a session on several, Reasons why each is
+	// needed (startseveral.go; askTiles reads them)
+	Tiles   []string
+	Reasons map[string]string
+	API     *bool
+	VM      bool
+	Resume  string
+	Model   string
+	Options map[string]string
 	// Continue: the agent's own idle session on the tile, which the start
 	// continues unless its person starts a new one (D250) — always asked
 	Continue string
 	// Kind and Signin: what the body says it is, and a saved sign-in it
 	// names — neither is a workspace agent's to get wrong or to pick
 	Kind, Signin string
-	// planned: the tile is one an earlier line of the same plan makes
-	// (previewStart): it isn't there yet, by design. Never read from a body.
-	planned bool
+	// planned: those of its tiles an earlier line of the same plan makes
+	// (previewStart): not there yet, by design. Never read from a body.
+	planned []string
 }
 
 func sessionAskOf(body []byte) sessionAsk {
@@ -326,7 +346,7 @@ func sessionAskOf(body []byte) sessionAsk {
 // and the body names no mode or picker of its own (naming one is asking
 // for something else). What a dry run of a start answers.
 func (s *Server) startsUnasked(p auth.Principal, ask sessionAsk) bool {
-	if ask.Mode != "" || ask.Net != "" || ask.API != nil || ask.VM || ask.Resume != "" || ask.Continue != "" {
+	if ask.Mode != "" || ask.Net != "" || ask.API != nil || ask.VM || ask.Resume != "" || ask.Continue != "" || len(s.askTiles(p, ask)) > 1 {
 		return false
 	}
 	provider, _, differs := s.unaskedStart(p, ask) // the person's own choice of coding agent and model wins (D250)
@@ -339,17 +359,19 @@ func (s *Server) startsUnasked(p auth.Principal, ask sessionAsk) bool {
 }
 
 // levelOffAt is why a person's agent sends nothing more to the tile agent of
-// live session id: its tile's agent level is "off" now, which refuses the
-// start of another one there as well (the session may have been started
-// before). "" otherwise. Stopping it, and ending it, stay possible.
+// live session id: the agent level of its tile — of one of them — is "off"
+// now, which refuses the start of another one there as well (the session may
+// have been started before). "" otherwise. Stopping it, and ending it, stay possible.
 func (s *Server) levelOffAt(id string) string {
 	info, live := s.Term.Info(id)
 	if !live {
 		return "" // the handler answers 404
 	}
-	if c, _, ok := s.Reg.Resolve(info.Cwd); ok {
-		if level, _ := s.agentLevelOf(c); level == registry.AgentOff {
-			return c.Path + " doesn't let a person's agent use it (its agent level is \"off\")"
+	for _, t := range s.tilesOf(info) {
+		if c, _, ok := s.Reg.Resolve(t); ok {
+			if level, _ := s.agentLevelOf(c); level == registry.AgentOff {
+				return c.Path + " doesn't let a person's agent use it (its agent level is \"off\")"
+			}
 		}
 	}
 	return ""

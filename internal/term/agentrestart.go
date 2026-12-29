@@ -47,6 +47,11 @@ type AgentRestart struct {
 	// HomeAsk: as AgentOpen's — a tile it is given may need the question
 	// which home first; the session keeps running then.
 	HomeAsk bool
+	// Delegate: the restart is a start its person approved on the sheet — a
+	// session their workspace agent started, continued on more tiles
+	// (ContinueAgent, severaldelegate.go). nil for everyone else, and a
+	// workspace agent's restart without it is refused.
+	Delegate *DelegateStart
 }
 
 // RestartAgentWith is a restart a client asked for (RestartAgentSignin says
@@ -153,7 +158,7 @@ func (m *Manager) restartAgent(p auth.Principal, id string, r AgentRestart, aske
 			break
 		}
 	}
-	open := AgentOpen{Cwd: s.Cwd, Net: net, GPU: gpu, NoAPI: !api, VM: inVM,
+	open := AgentOpen{Delegate: r.Delegate, Cwd: s.Cwd, Net: net, GPU: gpu, NoAPI: !api, VM: inVM,
 		Provider: provider, Mode: mode, Name: name, Resume: resume, Options: options, Deployment: deployment, LLM: llm, Signin: signin, signinBy: by, masks: masks,
 		origin:   s.origin,         // still the session the person's agent started (delegate.go)
 		home:     s.home.plan.mode, // on the tile's fresh home it stays on it (home.go)

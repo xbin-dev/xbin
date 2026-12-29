@@ -30,7 +30,7 @@ func TestApprovalHomeLine(t *testing.T) {
 	w.s.Term.SigninSource = testSource(&owner, &others)
 	w.s.Term.Isolate = true // the home rule judges (nothing starts here)
 	saved := startLLMOf
-	startLLMOf = func(_ *Server, _ auth.Principal, _ string, provs []agent.Provider) map[string]*term.ProviderLLM {
+	startLLMOf = func(_ *Server, _ auth.Principal, _ string, provs []agent.Provider, _ ...string) map[string]*term.ProviderLLM {
 		out := map[string]*term.ProviderLLM{}
 		for _, p := range provs {
 			out[p.ID] = &term.ProviderLLM{Use: "own"}

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,13 +48,11 @@ func (s *Server) planStart(ctx context.Context, a planAgent, pv delegation.Chang
 		return http.StatusConflict, "the start names no coding agent and mode: ask your agent to propose it again", nil
 	}
 	var named struct {
-		SignInID    string `json:"signInId"` // the saved sign-in the approved line offered
-		SignInTrust *struct {
-			Basis string `json:"basis"`
-		} `json:"signInTrust"` // …and the trust line it carried
+		SignInID    string          `json:"signInId"`    // the saved sign-in the approved line offered
+		SignInTrust json.RawMessage `json:"signInTrust"` // …and the trust line it carried (trustAsks)
 	}
 	_ = json.Unmarshal(approved, &named)
-	trustAsked := named.SignInTrust != nil
+	trustAsked := len(trustAsks(named.SignInTrust)) > 0
 	if !use {
 		named.SignInID = "" // not ticked: this session has no saved sign-in
 	}
@@ -63,12 +62,12 @@ func (s *Server) planStart(ctx context.Context, a planAgent, pv delegation.Chang
 	// registered as the gate registers a single start (serveDelegate, step
 	// 7): a pause, the switch going off or the tile turning the agent away
 	// cuts it, and it is judged once more after it is registered
-	tile := shownTile(pv)
+	tiles := shownTiles(pv.Start)
 	still := func() string {
 		if _, why := s.decideRefusal(a.p.UserID, a.p.Agent); why != "" {
 			return why
 		}
-		return s.lineAgentRefusal(a, []string{tile})
+		return s.lineAgentRefusal(a, tiles)
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -76,22 +75,24 @@ func (s *Server) planStart(ctx context.Context, a planAgent, pv delegation.Chang
 	if why := still(); why != "" {
 		return http.StatusForbidden, why, nil
 	}
-	if use && trustAsked && trusted { // the line's trust tick: the person's own answer, kept before the open — for the tile as the line showed it
-		if _, _, err := s.trustTile(a.p.UserID, tile, "plan", named.SignInTrust.Basis); err != nil {
-			slog.Info("a plan's trust line could not be kept: the start runs without the sign-in", "tile", tile, "err", err)
+	if use && trustAsked && trusted { // the line's trust tick: the person's own answer, kept before the open — for each tile as the line showed it
+		if _, err := s.trustEach(a.p.UserID, "plan", trustAsks(named.SignInTrust)); err != nil {
+			slog.Info("a plan's trust line could not be kept: the start runs without the sign-in", "tiles", tiles, "err", err)
 		}
 	}
 	// what the review showed is what opens (D250 review H1): the coding agent, mode and model the line resolved
 	// — Picked, so the open takes them whatever the call body names (the agent's own suggestion, which the
 	// chain may have outranked: the person's choice for the tile, a suggested mode that doesn't ask)
 	ctx = context.WithValue(auth.WithPrincipal(ctx, a.p), delegateStartKey{}, &term.DelegateStart{Approved: true, Picked: true, Provider: shown.Provider, Mode: shown.Mode, Model: shown.Model, Net: shown.Net,
-		Signin: named.SignInID, TrustAsked: trustAsked})
+		Signin: named.SignInID, TrustAsked: trustAsked, Tiles: severalOnly(tiles)})
 	if s.PlanStarter != nil { // (tests: the open itself, authorised as above)
 		id, status, refusal := s.PlanStarter(ctx, a.p, pv.Call.Body)
 		if refusal != "" {
 			return status, refusal, nil
 		}
-		s.taint(a.p, tile)
+		for _, t := range tiles {
+			s.taint(a.p, t)
+		}
 		out, _ := json.Marshal(map[string]string{"session": id})
 		return http.StatusOK, "", out
 	}
@@ -115,7 +116,9 @@ func (s *Server) planStart(ctx context.Context, a planAgent, pv delegation.Chang
 	}
 	var info struct{ ID string }
 	_ = json.Unmarshal(rec.body.Bytes(), &info)
-	s.taint(a.p, tile) // the conversation now follows a session on that tile
+	for _, t := range tiles {
+		s.taint(a.p, t) // the conversation now follows a session on that tile
+	}
 	out, _ := json.Marshal(map[string]string{"session": info.ID})
 	return rec.status, "", out
 }
@@ -133,10 +136,24 @@ func noDefaultMode(harness string) bool {
 	return err == nil && mode == ""
 }
 
-func shownTile(pv delegation.ChangePreview) string {
-	var v struct{ Tile string }
-	_ = json.Unmarshal(pv.Start, &v)
-	return v.Tile
+// shownTiles is every tile a line's start is on, as its person was shown it
+// (ChangeItem.Start), the one it starts in first; nil for none.
+func shownTiles(start json.RawMessage) []string {
+	var v struct {
+		Tile  string
+		Tiles []struct{ Tile string }
+	}
+	if json.Unmarshal(start, &v) != nil || v.Tile == "" {
+		return nil
+	}
+	if len(v.Tiles) < 2 {
+		return []string{v.Tile}
+	}
+	var out []string
+	for _, t := range v.Tiles {
+		out = append(out, t.Tile)
+	}
+	return out
 }
 
 // A conversation's share of its person's acts for plan dry runs: a burst,
@@ -182,24 +199,33 @@ func (d *delegateRuntime) allowDry(user, conv string) (ok bool, wait time.Durati
 // brief is the agent's text, or {"template": "update"}: xbind's update
 // brief for the tile, which xbind writes here — so the review labels the
 // one xbin's and the other the agent's, whatever the text says (D248
-// review, finding 7).
+// review, finding 7). tiles and reasons: a start on several tiles, as a
+// single start's (startseveral.go); its review shows each and picks none.
 func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []delegation.PlannedTile) (delegation.ChangePreview, error) {
 	var in struct {
-		Tile     string          `json:"tile"`
-		BriefRaw json.RawMessage `json:"brief"`
-		Harness  string          `json:"harness"`
-		Model    string          `json:"model"`
-		Mode     string          `json:"mode"`
-		Brief    string          `json:"-"`
+		Tile     string            `json:"tile"`
+		Tiles    []string          `json:"tiles"`
+		Reasons  map[string]string `json:"reasons"`
+		BriefRaw json.RawMessage   `json:"brief"`
+		Harness  string            `json:"harness"`
+		Model    string            `json:"model"`
+		Mode     string            `json:"mode"`
+		Brief    string            `json:"-"`
 	}
 	if err := StrictDecode(op.Args, &in); err != nil { // one reading of them only (D252)
 		return delegation.ChangePreview{}, fmt.Errorf("its arguments don't parse: %w", err)
 	}
 	in.Tile = strings.Trim(in.Tile, "/")
+	if err := checkReasons(delegatedStart{agentCreateBody: agentCreateBody{Cwd: in.Tile, Tiles: in.Tiles}, Reasons: in.Reasons}); err != nil {
+		return delegation.ChangePreview{}, err
+	}
 	briefBy := BriefByAgent
 	if err := json.Unmarshal(in.BriefRaw, &in.Brief); err != nil && len(in.BriefRaw) > 0 {
 		if !nameOK(in.Tile) {
 			return delegation.ChangePreview{}, errors.New("tile, harness and mode are names")
+		}
+		if len(in.Tiles) > 0 {
+			return delegation.ChangePreview{}, errors.New(`the brief {"template": "update"} is for one tile's update: a start on several says its work in its own words`)
 		}
 		for _, t := range planned {
 			if t.Path == in.Tile {
@@ -225,7 +251,7 @@ func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []del
 	switch {
 	case in.Tile == "" || strings.TrimSpace(in.Brief) == "":
 		return delegation.ChangePreview{}, errors.New("agent.start names a tile and the brief the tile agent is told first")
-	case !nameOK(in.Tile) || !nameOK(in.Harness) || !nameOK(in.Mode):
+	case !nameOK(in.Tile) || !nameOK(in.Harness) || !nameOK(in.Mode) || slices.ContainsFunc(in.Tiles, func(t string) bool { return !nameOK(t) }):
 		return delegation.ChangePreview{}, errors.New("tile, harness, model and mode are names")
 	case !modelIDOK(in.Model): // the agent's text, never anything but a model id (D380)
 		return delegation.ChangePreview{}, errors.New(modelIDWords)
@@ -242,10 +268,19 @@ func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []del
 	if in.Model != "" {
 		call["model"] = in.Model
 	}
+	tiles := s.askTiles(a.p, sessionAsk{Cwd: in.Tile, Tiles: in.Tiles})
+	others, reasons := tiles[1:], map[string]string(nil)
+	if len(others) > 0 {
+		reasons = in.Reasons
+		call["tiles"], call["reasons"] = tiles, reasons
+	}
 	body, _ := json.Marshal(call)
-	pv := delegation.ChangePreview{Line: "Start a tile agent in " + in.Tile,
+	pv := delegation.ChangePreview{Line: "Start a tile agent " + onTiles(tiles),
 		Call:       delegation.AdminCall{Method: http.MethodPost, Path: "/term/sessions", Body: body},
 		UndoByHand: "xbin doesn't undo what a tile agent did: ending its session, and reverting what it changed, is yours to do in " + in.Tile}
+	if len(others) > 0 {
+		pv.UndoByHand = "xbin doesn't undo what a tile agent did: ending its session, and reverting what it changed, is yours to do in each tile"
+	}
 	if a.gone != "" {
 		pv.Blocked = a.gone
 		return pv, nil
@@ -253,32 +288,43 @@ func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []del
 	p := a.p
 	var shown map[string]any
 	n, owner := 0, ""
+	var made []delegation.PlannedTile // those of its tiles earlier lines make
 	for _, t := range planned {
 		if t.Path == in.Tile {
 			n, owner = t.N, t.Owner
 		}
+		if slices.Contains(tiles, t.Path) {
+			made = append(made, t)
+		}
 	}
-	if n == 0 {
+	if len(made) == 0 {
 		var why string
 		if shown, why = s.sessionPreview(p, body); why != "" {
 			pv.Blocked = why
 			return pv, nil
 		}
 		delete(shown, "choices") // a plan's review picks nothing: the line is what the chain resolved (D250)
-		pv.Tiles = []string{in.Tile}
+		pv.Tiles = tiles
 	} else {
-		pv.Uses, pv.Deferred = []int{n}, true
+		pv.Deferred = true
 		ask := sessionAskOf(body)
-		ask.planned = true
+		for _, t := range made {
+			pv.Uses, ask.planned = append(pv.Uses, t.N), append(ask.planned, t.Path)
+		}
+		pv.Tiles = slices.DeleteFunc(slices.Clone(tiles), func(t string) bool { return slices.Contains(ask.planned, t) })
 		if _, why := s.startRefusal(p, ask); why != "" {
 			pv.Blocked = why
 			return pv, nil
 		}
-		def := s.startDefaults(p, in.Tile)
+		if i := slices.IndexFunc(pv.Tiles, func(t string) bool { return !p.CanTerminalTileVia(t) }); i >= 0 {
+			pv.Blocked = p.UserID + " doesn't have terminal access to " + pv.Tiles[i] + ": their agent can't start a tile agent there"
+			return pv, nil
+		}
+		def := s.startDefaults(p, in.Tile, others...)
 		if _, ok := agent.Lookup(in.Harness); in.Harness != "" && !ok {
 			return delegation.ChangePreview{}, fmt.Errorf("unknown coding agent %q", in.Harness)
 		}
-		pick, why := s.startPick(p, in.Tile, startSuggestion{Harness: in.Harness, Model: in.Model, Mode: in.Mode}, nil)
+		pick, why := s.startPick(p, in.Tile, startSuggestion{Harness: in.Harness, Model: in.Model, Mode: in.Mode}, nil, others...)
 		if why != "" {
 			pv.Blocked = why
 			return pv, nil
@@ -314,8 +360,11 @@ func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []del
 		if h, _ := def.of(harness); h.SignIn != "" {
 			shown["signIn"] = h.SignIn
 		}
-		if id := s.plannedSignIn(p, in.Tile, owner, prov); id != "" {
+		if id := s.plannedSignIn(p, in.Tile, owner, prov); n != 0 && id != "" && len(others) == 0 { // (several: each would have to be theirs alone — it starts without)
 			shown["signInId"] = id
+		}
+		if len(others) > 0 {
+			shown["tiles"] = plannedRows(s.startTiles(p, tiles, reasons, nil), made)
 		}
 	}
 	name, _ := shown["providerName"].(string)
@@ -327,7 +376,7 @@ func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []del
 	if mode == "" {
 		inMode = "in its own default mode"
 	}
-	pv.Line = fmt.Sprintf("Start a tile agent in %s — %s, %s", in.Tile, name, inMode)
+	pv.Line = fmt.Sprintf("Start a tile agent %s — %s, %s", onTiles(tiles), name, inMode)
 	// what the mode means, beside its name (D246; the feedback's E: "read-only" was read as the file permissions) — a
 	// fact either way, never a warning (D251)
 	if asks {
@@ -345,13 +394,26 @@ func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []del
 	if briefBy == BriefByXbin {
 		pinned = append(pinned, delegation.BodyHash([]byte(in.Brief)))
 	}
+	if len(others) > 0 {
+		pinned = append(pinned, tiles)
+	}
 	pin, _ := json.Marshal(pinned)
 	pv.Pin = delegation.BodyHash(pin)
 	// the review picks nothing: the line is what runs, and where another is picked (D250 review H1)
 	pv.Effects = append(pv.Effects, "What runs is this line's coding agent, model and mode. To run others, ask your agent for a single start's approval, where you pick them, or change your choice for the tile in your preferences.")
-	if n == 0 && s.Term != nil { // the home it gets on a tile there now, as things are (D255) — a fact line
-		if h := s.Term.HomeRule(personOf(p), in.Tile); h != nil && h.Mode == term.HomeFresh {
+	if len(tiles) > maxNamed {
+		pv.Effects = append(pv.Effects, "Its tiles: "+strings.Join(tiles, ", "))
+	}
+	if len(made) == 0 && s.Term != nil { // the home it gets on a tile there now, as things are (D255) — a fact line
+		if h := s.Term.HomeRule(personOf(p), in.Tile, others...); h != nil && h.Mode == term.HomeFresh {
 			e := "It gets a fresh home on " + in.Tile + ", as you have not trusted the tile: nothing of your home is visible to it, and what it sets up there stays there."
+			if h.Trust != nil && len(h.Trust.Tiles) > 0 {
+				var not []string
+				for _, q := range h.Trust.Tiles {
+					not = append(not, q.Tile)
+				}
+				e = "It gets a fresh home on " + in.Tile + ", as you have not trusted " + strings.Join(not, ", ") + ": nothing of your home is visible to it, and what it sets up there stays there."
+			}
 			if h.Confined {
 				e += " Its sandbox is confined like a member's, as an admin's session on a tile not trusted is."
 			}
@@ -372,7 +434,11 @@ func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []del
 		pv.Effects = append(pv.Effects, "Asks you before each edit and command")
 	} else {
 		// a fact, not a warning: an ordinary line, ticked like the others (D251)
-		pv.Effects = append(pv.Effects, "Edits files and runs commands in this tile's sandbox")
+		does := "Edits files and runs commands in this tile's sandbox"
+		if len(others) > 0 {
+			does = "Edits files and runs commands in all of these tiles"
+		}
+		pv.Effects = append(pv.Effects, does)
 	}
 	return pv, nil
 }

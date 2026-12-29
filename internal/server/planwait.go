@@ -85,7 +85,7 @@ func startsOf(items []delegation.ChangeItem, n int, applied bool) []delegation.P
 		if it.N >= n || it.Kind != delegation.KindAgentStart || it.Blocked != "" || it.NeedsAdmin || applied && it.Result != delegation.ItemApplied {
 			continue
 		}
-		if tile := shownTile(delegation.ChangePreview{Start: it.Start}); tile != "" {
+		for _, tile := range shownTiles(it.Start) { // each of a start's on several
 			out = append(out, delegation.PlannedStart{N: it.N, Tile: tile})
 		}
 	}
