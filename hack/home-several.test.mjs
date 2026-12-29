@@ -4,15 +4,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { keepOut, homeSetTip, homeSetAboutWords } from '../web/home-several.js';
+import { shortNames } from '../web/several.js';
 
-const TILES = ['apps/orders', 'apps/shop', 'crm/shop'];
+const TILES = ['apps/orders', 'apps/shop', 'crm/shop'], NAMES = shortNames(TILES);
 const own = { mode: 'own' }, trusted = { mode: 'own', trusted: true };
 const fresh = (tile, x = {}, trust = {}) => ({ mode: 'fresh', choice: 'fresh', ...x, trust: { tile, basis: `b:${tile}`, ownerKind: 'you', editors: ['bob'], allowed: true, ...trust } });
 
 test('the tiles that keep it out: not the person\'s own, nor one they trust', () => {
-  assert.deepEqual(keepOut([own, fresh('apps/shop'), trusted], TILES).map((q) => [q.tile, q.at]), [['apps/shop', 'apps/shop']]);
-  assert.deepEqual(keepOut([fresh('apps/orders'), own, fresh('crm/shop')], TILES).map((q) => q.at), ['orders', 'crm/shop']);
-  assert.deepEqual(keepOut([own, trusted, {}], TILES), []);
+  assert.deepEqual(keepOut([own, fresh('apps/shop'), trusted], NAMES).map((q) => [q.tile, q.at]), [['apps/shop', 'apps/shop']]);
+  assert.deepEqual(keepOut([fresh('apps/orders'), own, fresh('crm/shop')], NAMES).map((q) => q.at), ['orders', 'crm/shop']);
+  assert.deepEqual(keepOut([own, trusted, {}], NAMES), []);
 });
 
 test('its dialog lists them as the question does, and its one press is for all of them', () => {

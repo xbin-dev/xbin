@@ -11,9 +11,8 @@
 import { isFresh, homeSetWords, HOME_DOCS } from './agent-signins.js';
 import { shortNames } from './several.js';
 
-/** keepOut(homes, tiles) → the question of each tile that keeps the person's home out (GET /agent/signins/home's `trust`), by its short name (`at`). homes: the tiles' answers. */
-export function keepOut(homes, tiles) {
-  const names = shortNames(tiles);
+/** keepOut(homes, names) → the question of each tile that keeps the person's home out (GET /agent/signins/home's `trust`), by its short name (`at`). homes: the tiles' answers; names: several.js shortNames of them. */
+export function keepOut(homes, names) {
   return (homes || []).filter((h) => isFresh(h) && h.trust).map((h) => ({ ...h.trust, at: names.get(h.trust.tile) }));
 }
 
@@ -33,14 +32,14 @@ export function homeSetTip(home) {
  * to say once they are trusted.
  */
 export function homeSetAboutWords(homes, was, tiles) {
-  const h = was || {}, ask = keepOut(homes, tiles), n = ask.length, all = tiles.length, w = homeSetWords(ask, true), row = homes[0]?.fresh || null;
+  const h = was || {}, names = shortNames(tiles), ask = keepOut(homes, names), n = ask.length, all = tiles.length, w = homeSetWords(ask, true), row = homes[0]?.fresh || null;
   const out = {
     ask, basis: ask.map((q) => q.basis || '').join(' '), row,
     title: `Your home on these tiles: ${n ? 'fresh' : 'yours'}`,
-    intro: '', facts: [{ key: 'tiles', label: 'Tiles', chips: [...shortNames(tiles).values()] }],
+    intro: '', facts: [{ key: 'tiles', label: 'Tiles', chips: [...names.values()] }],
     lines: ['This session keeps the fresh home; new ones have your real home'],
     trust: null, forbidden: '', toFresh: null, trusted: '',
-    forget: row ? `Forget the home on ${shortNames(tiles).get(tiles[0])}` : '', docs: h.docs || HOME_DOCS,
+    forget: row ? `Forget the home on ${names.get(tiles[0])}` : '', docs: h.docs || HOME_DOCS,
   };
   if (!n) return out;
   return { ...out,

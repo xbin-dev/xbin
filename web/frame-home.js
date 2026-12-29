@@ -24,7 +24,7 @@
 import { html, nothing } from 'lit';
 import '/vendor/bx-home-choice.js';
 import { signinsApi, homeWords, homeAboutWords, isFresh, fmtBytes } from '/vendor/agent-signins.js';
-import { isSeveral } from '/vendor/several.js';
+import { isSeveral, shortNames } from '/vendor/several.js';
 import { keepOut, homeSetTip, homeSetAboutWords } from '/vendor/home-several.js';
 
 const CHANGED = 'This tile changed while you were deciding — who owns it or who can change it. Look again.';
@@ -81,10 +81,10 @@ const setChanged = (err) => (err.status === 409 && err.data && err.data.changed 
 // trusted; one tile they answered "a fresh home here" for settles it, and so does nobody to ask about. The answer goes to
 // each tile it was about.
 async function askSet(f, tiles) {
-  const api = signinsApi();
+  const api = signinsApi(), names = shortNames(tiles);
   const about = (homes) => {
     if (!homes.some((h) => h.ask) || homes.some((h) => isFresh(h) && h.choice === 'fresh')) return null;
-    const qs = keepOut(homes, tiles);
+    const qs = keepOut(homes, names);
     return qs.length ? { several: qs, basis: qs.map((q) => q.basis || '').join(' ') } : null;
   };
   let q, error = '';
