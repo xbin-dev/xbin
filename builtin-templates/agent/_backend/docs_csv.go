@@ -47,7 +47,6 @@ func readCSV(data []byte, name string, offset, limit int) (string, error) {
 		}
 		rows = append(rows, slices.Clone(cells))
 	}
-	size = docReadMaxChars - 200
 	out := fmt.Sprintf("%d data row(s), %d column(s)", n, cols)
 	switch {
 	case n < 0:
@@ -57,9 +56,10 @@ func readCSV(data []byte, name string, offset, limit int) (string, error) {
 	case offset > n:
 		return fmt.Sprintf("%s; there is no row %d\n", out, offset), nil
 	}
+	const room = docReadMaxChars - 200 // (of the table: there is more around it)
 	table, last := mdTable(rows), offset+len(rows)-2
-	if len(table) > size { // (what is cut off isn't said to be shown, and the next call goes on from there)
-		if whole := table[:strings.LastIndexByte(table[:size], '\n')+1]; strings.Count(whole, "\n") > 2 {
+	if len(table) > room { // (what is cut off isn't said to be shown, and the next call goes on from there)
+		if whole := table[:strings.LastIndexByte(table[:room], '\n')+1]; strings.Count(whole, "\n") > 2 {
 			table, last = whole, offset+strings.Count(whole, "\n")-3
 		}
 	}
