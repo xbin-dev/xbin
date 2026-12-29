@@ -28,6 +28,10 @@ import (
 // and without. Before a replaced version took connections for a moment more
 // (internal/runner/linger.go), each save lost some. XBIN_SWAP_ROUNDS=40
 // saves that often and logs what was lost, by kind of request.
+//
+// python-at-once ends the moment it is told to stop, as many Python backends
+// do: what it is still answering that had a body can't be sent again, so it
+// isn't told before that is answered.
 func TestASaveLosesNoRequest(t *testing.T) {
 	a := xbindtest.Require(t)
 	rounds := 3
@@ -43,11 +47,12 @@ func TestASaveLosesNoRequest(t *testing.T) {
 				o.Args = []string{"--isolate=false"}
 			}
 			d := xbindtest.Start(t, a, o)
-			for _, runtime := range []string{"go", "node", "python"} {
+			for _, runtime := range []string{"go", "node", "python", "python-at-once"} {
 				t.Run(runtime, func(t *testing.T) {
 					t.Parallel()
 					tile := "apps/swap-" + runtime
-					files := map[string]string{"xbin.json": `{"runtime":"` + runtime + `"}`}
+					lang, _, _ := strings.Cut(runtime, "-")
+					files := map[string]string{"xbin.json": `{"runtime":"` + lang + `"}`}
 					if runtime == "go" {
 						files["go.mod"] = "module swap\n\ngo 1.24\n\nrequire github.com/xbin-dev/xbin/sdk v0.0.0\n"
 					}
@@ -231,6 +236,10 @@ signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown).s
 srv.serve_forever()
 srv.server_close()
 `}
-	rel = map[string]string{"go": "backend/main.go", "node": "backend/server.js", "python": "backend/server.py"}[runtime]
-	return rel, strings.ReplaceAll(src[runtime], "@V@", strconv.Itoa(v))
+	rel = map[string]string{"go": "backend/main.go", "node": "backend/server.js", "python": "backend/server.py", "python-at-once": "backend/server.py"}[runtime]
+	body = src[runtime]
+	if runtime == "python-at-once" {
+		body = strings.Replace(src["python"], "threading.Thread(target=srv.shutdown).start()", "os._exit(0)", 1)
+	}
+	return rel, strings.ReplaceAll(body, "@V@", strconv.Itoa(v))
 }

@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -25,8 +26,9 @@ type fakeGen struct {
 	retired bool
 }
 
-func (g fakeGen) Sock() string  { return g.sock }
-func (g fakeGen) Retired() bool { return g.retired }
+func (g fakeGen) Sock() string      { return g.sock }
+func (g fakeGen) Retired() bool     { return g.retired }
+func (g fakeGen) Answering() func() { return func() {} }
 func (g fakeGen) Dial(ctx context.Context) (net.Conn, error) {
 	return fsutil.DialUnixIn(ctx, filepath.Dir(g.sock), filepath.Base(g.sock))
 }
@@ -152,5 +154,107 @@ func TestRerouteRetiredGeneration(t *testing.T) {
 				t.Errorf("asked for the deployment's generation %d times, want %d", n, tc.asked)
 			}
 		})
+	}
+}
+
+// countGen counts what it is said to be answering.
+type countGen struct {
+	fakeGen
+	n *atomic.Int64
+}
+
+func (g countGen) Answering() func() {
+	g.n.Add(1)
+	return sync.OnceFunc(func() { g.n.Add(-1) })
+}
+
+// A request that would be lost with its generation is said to be answered
+// from before it is sent until its answer has been read. One that could be
+// sent again isn't counted, nor is a stream of events once it has begun.
+func TestWhatAGenerationIsAnswering(t *testing.T) {
+	var n atomic.Int64
+	var begun int64 // while the backend had it
+	more, begin := make(chan struct{}), make(chan struct{})
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		begun = n.Load()
+		if t := r.Header.Get("X-Type"); t != "" {
+			w.Header().Set("Content-Type", t)
+		}
+		fmt.Fprint(w, "one ")
+		_ = http.NewResponseController(w).Flush()
+		if r.Header.Get("X-Slow") != "" {
+			begin <- struct{}{}
+			<-more
+		}
+		fmt.Fprint(w, "two")
+	})}
+	sock := filepath.Join(t.TempDir(), "s.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go srv.Serve(ln)
+	defer srv.Close()
+	gen := countGen{fakeGen{sock: sock}, &n}
+	px := &Proxy{}
+	for _, tc := range []struct {
+		name, method, body string
+		header             map[string]string
+		counted            int64 // while it is being answered
+		streamed           int64 // once the answer has begun
+	}{
+		{name: "a GET", method: "GET"},
+		{name: "a DELETE, which could have been done", method: "DELETE", counted: 1, streamed: 1},
+		{name: "a POST without a body", method: "POST", counted: 1, streamed: 1},
+		{name: "one that says it may be sent again", method: "POST", header: map[string]string{"Idempotency-Key": "x"}},
+		{name: "a POST", method: "POST", body: "x", counted: 1, streamed: 1},
+		{name: "a GET with a body, which was read", method: "GET", body: "x", counted: 1, streamed: 1},
+		{name: "a POST answered by a stream of events", method: "POST", body: "x", header: map[string]string{"X-Type": "text/event-stream; charset=utf-8"}, counted: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var body io.Reader
+			if tc.body != "" {
+				body = strings.NewReader(tc.body)
+			}
+			req, _ := http.NewRequest(tc.method, "http://xbin/", body)
+			req.Header.Set("X-Slow", "1")
+			for k, v := range tc.header {
+				req.Header.Set(k, v)
+			}
+			tr := &rerouting{px: px, gen: gen}
+			res, err := tr.RoundTrip(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			<-begin
+			if begun != tc.counted || n.Load() != tc.streamed {
+				t.Errorf("counted %d as it was sent and %d once its answer began, want %d and %d", begun, n.Load(), tc.counted, tc.streamed)
+			}
+			more <- struct{}{}
+			if b, err := io.ReadAll(res.Body); string(b) != "one two" || err != nil || n.Load() != 0 {
+				t.Errorf("answered %q, %v; %d are counted after it", b, err, n.Load())
+			}
+			res.Body.Close()
+			if n.Load() != 0 {
+				t.Errorf("%d after its end", n.Load())
+			}
+		})
+	}
+	// one whose reader leaves in the middle, and one that is never answered
+	req, _ := http.NewRequest("POST", "http://xbin/", strings.NewReader("x"))
+	req.Header.Set("X-Slow", "1")
+	res, err := (&rerouting{px: px, gen: gen}).RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-begin
+	go func() { more <- struct{}{} }()
+	if res.Body.Close(); n.Load() != 0 {
+		t.Errorf("%d are counted after its reader left", n.Load())
+	}
+	req, _ = http.NewRequest("POST", "http://xbin/", strings.NewReader("x"))
+	if _, err := (&rerouting{px: px, gen: countGen{fakeGen{sock: cutting(t)}, &n}}).RoundTrip(req); err == nil || n.Load() != 0 {
+		t.Errorf("cut off: %v; %d are counted after it", err, n.Load())
 	}
 }

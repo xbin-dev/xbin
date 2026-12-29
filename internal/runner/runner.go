@@ -82,7 +82,8 @@ type instance struct {
 	// the process's own exit (a crash). The proxy resends a request whose
 	// generation failed it only because xbind retired it (Gen.Retired).
 	retired atomic.Bool
-	lone    func() // ends the turn of a start that has the room to itself (together_room.go); nil: it has none
+	answers answering // the requests it is answering that are lost with it (linger.go)
+	lone    func()    // ends the turn of a start that has the room to itself (together_room.go); nil: it has none
 }
 
 type state struct {
