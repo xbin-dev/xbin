@@ -217,7 +217,12 @@ in the changelog of 2026-12-29:
 **With real models** (2026-12-29; "order ids become text" in six tiles in Go, Node and Python, without a
 word on how): xbin Agent twice, OpenCode and Codex, each with nothing pressed and 36 of 36 checks that it
 didn't see; the backends changed within 51 to 76 ms of each other. From one sentence to the workspace
-agent: one agent on all six, one approval, 62 ms, and none of 32,000 requests failed.
+agent, twice: one agent on all six and one approval, all six live within 62 and 60 ms, in the second run
+3 min 47 s after the sentence, and an answer that says of each tile what was checked and what is taken on
+trust. People used the shop all the while: none of 32,415 requests failed in the first run and 4 of 28,017 in
+the second, all in the tenth of a second after Orders' new version had replaced its table and before it
+took over. The note of such a session says since that a column which changes its type is a new column: the
+next model wrote that, with a trigger for what the old version still inserted, and none failed by it.
 
 Known and left: pages are served as saved while the turn runs, as with one tile, here for as long as the
 agent takes for the rest; a file system without exchange (NFS, CephFS) keeps a short moment in which a

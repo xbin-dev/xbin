@@ -8880,6 +8880,9 @@ here: cut from the old end, never reword.
   - *More tiles, or another sign-in, during a turn wait at xbind* (2026-12-29; `when: "idle"`), not in the page that asked: a closed window lost it, and what others wrote in between went into a session about to end.
     The one that takes over keeps the tab, the place and what was held. Where it starts in a fresh home its agent is told the conversation as text. Rejected: carrying the coding agent's own store of it over, which is
     a file of a home that other people's tiles must not reach.
+  - *The agent is told to leave in place what the old versions read* (2026-12-29), in the note of a session on several tiles and in the workspace's guide. A new version that replaces a table as it starts breaks the
+    old one until the switch, here for as long as the slowest start: 4 of 28,017 requests in a run with a real model. "Add, don't replace" was read and reasoned past ("SQLite can't alter a column's type"), "a column that
+    changes its type is a new column" was followed. Rejected: holding every request from a version's start to the switch, which each save on each tile would pay for.
   - *A save is an exchange, not a compare and a replace* (2026-12-29; `sdk/savefile`, so that Go tiles have it): what lay there is looked at after it was taken, and put back when it isn't what was read. The same for
     what xbind writes into the workspace's `xbin.json`, which is refused while that file doesn't parse. Rejected: locks, which no editor and no `git` asks for.
   - *A stop ends what is on its way* (2026-12-29): a state counts its stops, and what was taken before one is neither started nor installed. A disabled tile that was compiling ran until it was idle. A restart or a
