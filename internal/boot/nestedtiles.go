@@ -10,7 +10,9 @@ import (
 // own, or an entry of p's account names it with no access. Any directory
 // with an index.html in it is a tile, so one that nobody decided anything
 // about is mostly a page or a build's output of the outer tile, which its
-// people made there and go on changing.
+// people made there and go on changing. A session on the outer tile asks it
+// (term.Manager.TileApart), and what reads that one's files by their path
+// (broker/codeapart.go).
 func (st *State) tileApart(p auth.Principal, tile string) bool {
 	if st.Users == nil {
 		return false

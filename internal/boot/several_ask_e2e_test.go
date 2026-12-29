@@ -160,6 +160,47 @@ func TestSeveralTilesAsk(t *testing.T) {
 		}
 	})
 
+	// The agent asks for a build, is answered that it goes on, and ends its
+	// turn. b, which fails after that, is said by nobody else.
+	for _, args := range []string{`{"wait_seconds":0}`, `{"tile":"$b","wait_seconds":0}`} {
+		name := map[bool]string{true: "one", false: "all"}[strings.Contains(args, "tile")]
+		t.Run("what tile_build was still building when the turn ended is told: "+name, func(t *testing.T) {
+			t.Parallel()
+			a, b := two(t, "sa-tool-"+name)
+			args := strings.ReplaceAll(args, "$b", b)
+			id := x.openSeveral(t, a, b)
+			g := x.gate(t)
+			letGo := x.st.watcher.Hold() // the build that the agent asks for is the only one
+			t.Cleanup(letGo)
+			x.write(t, b, "backend/server.py", startsAt(g.path, `raise SystemExit("no table")`))
+			x.taken(t)
+			if name == "all" { // which of them were saved is what it goes by
+				letGo()
+			}
+			mark := x.mark()
+			if text := x.door(t, id, "tile_build", args); !strings.Contains(text, "is still building") {
+				t.Fatalf("tile_build: %q", text)
+			}
+			if told := x.toldBy(mark, id, term.FromXbin); len(told) != 0 {
+				t.Errorf("told before it failed: %q", told)
+			}
+			g.open(t)
+			x.waitFor(t, "xbind's message", func() bool { return len(x.toldBy(mark, id, term.FromXbin)) > 0 })
+			x.turnEnds(t, id, 2)
+			letGo()
+			x.settle(t)
+			if told := x.toldBy(mark, id, term.FromXbin); len(told) != 1 || !strings.HasPrefix(told[0], "Your turn ended. What you changed in "+b+" isn't live.\n") || !strings.Contains(told[0], "no table") {
+				t.Errorf("told %q", told)
+			}
+			// it mends b, and the same call builds that
+			x.write(t, b, "backend/server.py", pyServer)
+			x.served(t, b, "v0")
+			if text := x.door(t, id, "tile_build", strings.ReplaceAll(args, "0}", "30}")); strings.Contains(text, "Joined") || strings.Contains(text, "no table") {
+				t.Errorf("tile_build, once b is mended: %q", text)
+			}
+		})
+	}
+
 	// b is being built for a save that isn't the session's: that is no
 	// "nothing saved", and is built again after it, as on one tile.
 	t.Run("tile_build waits for what somebody else's save builds", func(t *testing.T) {

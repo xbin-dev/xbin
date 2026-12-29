@@ -8857,9 +8857,12 @@ here: cut from the old end, never reword.
   - *An ordinary session with more tiles*, not a new thing beside sessions: `kind` and `cwd` stay, `tiles` is added. The tile it starts in stands for it wherever one tile has to; each tile has to pass
     whatever admits, any tile matches whatever ends.
   - *One token for each tile*, each acting as its tile as today, and all of them known as the session's. A principal that is a set has no answer at about 200 places (whose grant, whose vault, `X-XBin-From`).
+  - *A tile nested in a session's own directory that was set apart* (an owner of its own, or `none` for this person) is masked now, in sessions on one tile too, and isn't read through the outer one's path
+    (`broker/codeapart.go`): D257's "known and left (3)" no longer holds for those (2026-12-29). For the others it does: they are the outer tile's own pages and builds.
   - *It is its person's alone.* No admin's pass, no other session's token, not even one on its first tile: a shell there could drive an agent that writes all the others.
   - *What is said around going live is said in one tile's order, and is so* (2026-12-29): a tile that fails has its pages reloaded right before its `build-error`, since a `reload` ends a failure for whoever shows one;
-    what a question in the middle of a turn let go of is a build that `tile_build` waits for; the let-go that is done last tells the agent. A page whose event socket was closed gets the reloads it missed, by
+    what a question in the middle of a turn let go of is a build that `tile_build` waits for; the let-go that is done last tells the agent. A build now of one tile said its failure before the `reload`, in
+    any session: the same code does both now. A page whose event socket was closed gets the reloads it missed, by
     their number (`/ws/events?reloads=`). Rejected: the same `build-error` twice, before and after the reload (a retry's countdown is lost, and who counts them counts two); every page reloading after every
     reconnect (each time a laptop wakes); a queue without a bound for a page that doesn't read.
   - *The changed tiles take over together*: one wait before a new version is installed. With today's release each tile switches when its own build is done, and the first meets the last one's old version for as
@@ -8872,6 +8875,16 @@ here: cut from the old end, never reword.
     hold for nothing; a bound on how many tiles a session changes at once.
   - *A replaced version is told to stop once it has answered* (2026-12-29), ten seconds after its 250 ms at most, by the proxy's own count of the requests that can't be sent again. The documents ask a backend to finish them
     itself; one that ends at once lost 34 of 344 answers of 300 ms over 40 saves, and none of 297 since.
+  - *A changed tile that isn't running is built and started too* (2026-12-29), and nobody waits for it: else its new code is first tried by whoever opens it next, and an agent that has ended its turn never hears
+    that it doesn't build. It costs a start that wasn't asked for; the idle stop takes it down again. In a session on one tile it starts with its next request, as always.
+  - *More tiles, or another sign-in, during a turn wait at xbind* (2026-12-29; `when: "idle"`), not in the page that asked: a closed window lost it, and what others wrote in between went into a session about to end.
+    The one that takes over keeps the tab, the place and what was held. Where it starts in a fresh home its agent is told the conversation as text. Rejected: carrying the coding agent's own store of it over, which is
+    a file of a home that other people's tiles must not reach.
+  - *A save is an exchange, not a compare and a replace* (2026-12-29; `sdk/savefile`, so that Go tiles have it): what lay there is looked at after it was taken, and put back when it isn't what was read. The same for
+    what xbind writes into the workspace's `xbin.json`, which is refused while that file doesn't parse. Rejected: locks, which no editor and no `git` asks for.
+  - *A stop ends what is on its way* (2026-12-29): a state counts its stops, and what was taken before one is neither started nor installed. A disabled tile that was compiling ran until it was idle. A restart or a
+    deploy that was asked for goes on after a stop that only stopped.
+  - *The workspace agent hears of a turn when what it saved has settled*, two minutes at most: it told its person "done" of tiles that were still being built.
   - Rejected by the owner: copies of the tiles, with a trial and a merge (two versions of the plan; four prototypes said it works). What they were for, other people's saves not waiting and new and old never meeting
     in front of users, is what one tile lives with today, and the wait above takes the second down to milliseconds.
 

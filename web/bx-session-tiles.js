@@ -86,29 +86,31 @@ export class BxSessionTiles extends LitElement {
       border-radius: var(--bx-radius, 2px); box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6)); }
     .panel.hidden { visibility: hidden; }
     .sheet .panel { left: 0; right: 0; bottom: 0; width: auto; max-height: 88dvh; border-width: 1px 0 0; padding-bottom: env(safe-area-inset-bottom, 0); }
-    .rows { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 4px; }
-    .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; min-height: var(--bx-row, 28px); white-space: nowrap; border-radius: var(--bx-radius, 2px); }
+    /* every row's columns are the list's (subgrid): the icon, the name, its figures, its state. A row without figures gives their column to its name */
+    .rows { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 4px 12px; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto minmax(118px, auto); column-gap: 8px; align-content: start; }
+    .row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; margin: 0 -8px; padding: 0 8px; min-height: var(--bx-row, 28px); white-space: nowrap; border-radius: var(--bx-radius, 2px); }
     .row:hover { background: var(--bx-pane-menu-hover, #353740); }
-    .t { display: grid; grid-template-columns: 16px minmax(0, 1fr) 118px; align-items: center; gap: 8px; min-width: 0; padding: 0 8px; border: 0; border-radius: var(--bx-radius, 2px); background: none; text-align: left; cursor: pointer; }
-    .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .t { display: grid; grid-template-columns: subgrid; grid-area: 1 / 1 / 2 / -1; align-items: center; min-width: 0; margin: 0 -8px; padding: 0 8px; border: 0; border-radius: var(--bx-radius, 2px); background: none; text-align: left; cursor: pointer; }
+    .nm { grid-column: 2 / 4; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .lines .nm { grid-column: 2; }
     .first .nm { font-weight: 600; }
     :host(:not([agent])) .panel { width: min(340px, calc(100vw - 16px)); }
-    .st { display: grid; grid-template-columns: 14px auto; align-items: center; justify-content: start; gap: 6px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
+    .st { grid-column: 4; display: grid; grid-template-columns: 14px auto; align-items: center; justify-content: start; gap: 6px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     .st bx-icon { width: 14px; height: 14px; }
     .st.failed { color: var(--bx-danger, #FF7A7A); }
     .st.building, .st.starting, .st.held, .st.other { color: var(--bx-text, #E9EAF0); }
-    .df { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; box-sizing: border-box; min-width: 116px; padding: 0 8px; border: 0; border-radius: var(--bx-radius, 2px); background: none; font-variant-numeric: tabular-nums; cursor: pointer; }
+    .df { grid-area: 1 / 3; display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; box-sizing: border-box; margin: 0 -4px; padding: 0 4px; border: 0; border-radius: var(--bx-radius, 2px); background: none; font-variant-numeric: tabular-nums; cursor: pointer; }
     .df[disabled] { cursor: default; }
     .df:not([disabled]):hover { background: var(--bx-control-hover, #33353F); }
     .df bx-icon { width: 12px; height: 12px; color: var(--bx-muted, #A3A6B6); }
-    .files { padding: 0 8px 6px 28px; min-width: 0; }
+    .files { grid-column: 1 / -1; padding: 0 0 6px 20px; min-width: 0; }
     .files .bxc-flist { margin: 0; }
     .end { flex: none; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px 0 12px; border-top: 1px solid var(--bx-pane-edge, #41434E); }
     .end .grow { flex: 1; }
     .b { flex: none; display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; height: 28px; padding: 0 11px; cursor: pointer; font-weight: 600; white-space: nowrap;
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: none; }
     .b:hover { background: var(--bx-pane-menu-hover, #353740); }
-    @container tiles (max-width: 400px) { .t { gap: 6px; padding: 0 6px; grid-template-columns: 16px minmax(0, 1fr) auto; } .df { min-width: 96px; padding: 0 4px; gap: 4px; } .st { gap: 4px; } }
+    @container tiles (max-width: 400px) { .rows { column-gap: 6px; grid-template-columns: 16px minmax(0, 1fr) auto auto; } .df { gap: 4px; } .st { gap: 4px; } }
     @media (max-height: 320px) { .end { min-height: 34px; } .b { height: 24px; } }
     @media (pointer: coarse) { .row { min-height: 40px; } .b { height: 36px; } .end { min-height: 48px; } .chip { height: 28px; } }
   `];
@@ -222,12 +224,12 @@ export class BxSessionTiles extends LitElement {
   _row(tile, i, name, ch) {
     const c = ch.by.get(tile), s = this._states.of(tile, this.busy), open = this._open === tile && !!ch.set, can = !!c && !!ch.set && !!this.ctx, live = s.key === 'building' || s.key === 'starting';
     const files = can && open ? ch.set.files.filter((f) => (f.tile || this.tiles[0]) === tile) : [];
-    return html`<div class=${`row${i ? '' : ' first'}${live ? ' bx-working' : ''}`} data-tile=${tile} data-state=${s.key}>
+    return html`<div class=${`row${i ? '' : ' first'}${live ? ' bx-working' : ''}${c && this.agent ? ' lines' : ''}`} data-tile=${tile} data-state=${s.key}>
         <button class="t" title=${tile} aria-label=${`${tile}: ${s.word}. Open its window`} @click=${() => this._window(tile)}>
           <bx-tile-icon tile=${tile} size="16"><bx-icon name="window"></bx-icon></bx-tile-icon><span class="nm">${name}</span>
           <span class=${`st ${s.key}`} title=${s.title || nothing}>${ICONS[s.key] ? html`<bx-icon name=${ICONS[s.key]}></bx-icon>` : html`<i></i>`}<span>${s.word}</span></span></button>
-        ${!this.agent ? nothing : html`<button class="df" data-lines ?disabled=${!can} aria-expanded=${can ? (open ? 'true' : 'false') : nothing} title=${c ? `${c.files} file${c.files === 1 ? '' : 's'} changed ${ch.sofar ? 'in this turn so far' : 'in the last turn'}` : ''}
-          @click=${() => { this._open = open ? '' : tile; }}>${c ? html`<span class="bxc-add">+${c.add}</span><span class="bxc-del">−${c.del}</span>${can ? html`<bx-icon name=${open ? 'chevron-down' : 'chevron-right'}></bx-icon>` : nothing}` : nothing}</button>`}
+        ${!this.agent || !c ? nothing : html`<button class="df" data-lines ?disabled=${!can} aria-expanded=${can ? (open ? 'true' : 'false') : nothing} title=${`${c.files} file${c.files === 1 ? '' : 's'} changed ${ch.sofar ? 'in this turn so far' : 'in the last turn'}`}
+          @click=${() => { this._open = open ? '' : tile; }}><span class="bxc-add">+${c.add}</span><span class="bxc-del">−${c.del}</span>${can ? html`<bx-icon name=${open ? 'chevron-down' : 'chevron-right'}></bx-icon>` : nothing}</button>`}
       </div>${files.length ? html`<div class="files">${fileRows(ch.block, ch.set, files, this.ctx)}</div>` : nothing}`;
   }
 

@@ -990,8 +990,9 @@ workspace agent, a message is judged as it goes in, as ever.
 **Who shows the old session goes on with the new one.** The old one's last
 event is `restart {to: <id>}`; the new one's row has `was`, the sessions it
 goes on from, the newest first (at most 8), so a listing alone says it. The new
-one is there a moment after the event. If it can't be opened after all, an
-empty `restart` event and an `exited` status with `why` follow. A message, a
+one is there a moment after the event. So a past session whose log ends in `restart
+{to}` didn't fail, whatever the status before it says: its conversation is in that
+one. If it can't be opened after all, an empty `restart` event and an `exited` status with `why` follow. A message, a
 cancel, a `DELETE` of held messages or of the session that names the old one is
 the new one's; any other route answers `404 {error, to}`. All of it as long as
 this xbind runs. (A person's workspace agent has to name the new session

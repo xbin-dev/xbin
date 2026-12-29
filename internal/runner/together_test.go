@@ -50,6 +50,9 @@ func newTogRig(t *testing.T, tiles ...string) *togRig {
 		all = append(all, g.cs[n])
 	}
 	g.r, g.f, g.tp = newSeamRunner(t, all...)
+	// The orders of a group, not how many go at once: with two processors a
+	// parked build or start would be a turn that another one waits for.
+	g.r.tog.compiles, g.r.tog.starts = make(chan struct{}, 16), make(chan struct{}, 16)
 	e := g.r.engine
 	build, healthy := e.build, e.healthy
 	e.build = func(c *registry.Component) (string, error) {
@@ -726,6 +729,10 @@ func TestTogetherStopped(t *testing.T) {
 			g.until("the others to take over", func() bool { return g.ask("a") == "g2" && g.ask("b") == "g2" })
 			open()
 			g.got("Together to return", run.done)
+			settle(t, g.r, g.f)
+			if n := g.runs("c"); n != 0 {
+				t.Fatalf("%d versions of a stopped tile run", n)
+			}
 		})
 		t.Run("while it waits", func(t *testing.T) {
 			g := newTogRig(t, "a", "b", "c")

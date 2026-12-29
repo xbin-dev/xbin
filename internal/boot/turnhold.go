@@ -31,6 +31,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -65,8 +66,8 @@ func (st *State) setupTurnHold(srv *server.Server) {
 		t.Enabled = st.settings.AgentTurnHold
 	}
 	t.Release = func(tile string, w turnhold.Withheld) { releaseHeld(reg, gate, hub, run.ChangedSaved, tile, w) }
-	t.Build = func(ctx context.Context, tile string, w turnhold.Withheld) (runner.BuildResult, error) {
-		return buildNowFor(ctx, reg, gate, hub, run, tile, w)
+	t.Build = func(ctx context.Context, tile string, _ turnhold.Withheld) (runner.BuildResult, error) {
+		return buildNowFor(ctx, reg, gate, hub, run, st.buildFailure, tile)
 	}
 	t.Follow(func() (<-chan events.Event, func()) {
 		return hub.Subscribe(func(e events.Event) bool { return e.Type == "workspace-settings" })
@@ -127,9 +128,9 @@ func releaseHeld(reg *registry.Registry, gate liveGate, hub *events.Hub, changed
 // buildNowFor builds and reloads tile now: the deployment live reload
 // follows (refused while it is paused, and for a target with an assigned
 // branch, whose builds wait for the branch check: D131), its build waited
-// for, then the reload its frames get after a save. An error: nothing was
-// built.
-func buildNowFor(ctx context.Context, reg *registry.Registry, gate liveGate, hub *events.Hub, run *runner.Runner, tile string, _ turnhold.Withheld) (runner.BuildResult, error) {
+// for, and its frames reloaded onto what it serves then (reloading). An
+// error: nothing was built.
+func buildNowFor(ctx context.Context, reg *registry.Registry, gate liveGate, hub *events.Hub, run buildsNow, failing func(tile, dep string) string, tile string) (runner.BuildResult, error) {
 	c, ok := reg.Component(tile)
 	if !ok || c.Sealed || gate == nil {
 		return runner.BuildResult{}, &dpe{Status: http.StatusNotFound, Msg: "no such tile: " + tile}
@@ -138,9 +139,48 @@ func buildNowFor(ctx context.Context, reg *registry.Registry, gate liveGate, hub
 	if err != nil {
 		return runner.BuildResult{}, err
 	}
+	built, cancel := lt.reloading(run, hub, failing)
+	defer cancel()
 	res := run.BuildNow(ctx, c, lt.dep)
-	hub.Publish(lt.event()) // its frames reload onto what it serves now
+	built(ctx, res)
 	return res, nil
+}
+
+// buildsNow is what a build now asks of the runner.
+type buildsNow interface {
+	saysErrors
+	BuildNow(ctx context.Context, c *registry.Component, dep string) runner.BuildResult
+}
+
+// saysErrors is a runner that says when it is about to say a failure.
+type saysErrors interface {
+	BeforeError(tile, dep string, do func()) (cancel func())
+}
+
+// reloading has the pages of t reload once, for a build that is asked for
+// from here until cancel: built says how it went. They reload onto what it
+// serves then, but where it fails right before that is said, which is the
+// order after any save: a reload that came later would say that all is well.
+// A failure that was said before this began, by a build that somebody asked
+// for, is said again after the reload (failing: why the last one failed).
+func (t liveTarget) reloading(run saysErrors, hub *events.Hub, failing func(tile, dep string) string) (built func(context.Context, runner.BuildResult), cancel func()) {
+	var said atomic.Bool
+	cancel = run.BeforeError(t.c.Path, t.dep, func() {
+		said.Store(true)
+		hub.Publish(t.event())
+	})
+	return func(ctx context.Context, res runner.BuildResult) {
+		if !res.OK && said.Load() {
+			return
+		}
+		hub.Publish(t.event())
+		if res.OK || res.Stopped || ctx.Err() != nil || failing == nil {
+			return
+		}
+		if why := failing(t.c.Path, t.dep); why != "" {
+			hub.Publish(t.failure(why))
+		}
+	}, cancel
 }
 
 // buildTarget is what a build now of c drives: live reload's target, as a
@@ -352,6 +392,12 @@ func (st *State) tileHoldAs(p auth.Principal, tile string) (tileHold, error) {
 		h.Failed = headline(st.Run.DeploymentStatus(c.Path, cmp.Or(dep, util.MainDeployment)).Error)
 	}
 	return h, nil
+}
+
+// buildFailure is why the last build or start of tile's deployment dep failed;
+// "" when it didn't.
+func (st *State) buildFailure(tile, dep string) string {
+	return st.Run.DeploymentStatus(tile, dep).Error
 }
 
 // headline is an error's first line, 200 characters of it at most.

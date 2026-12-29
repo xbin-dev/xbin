@@ -361,7 +361,6 @@ func (ag *Agent) toolBash(ctx context.Context, run *Run, cfg Config, args map[st
 		if err := ag.jobRoom(ctx, root, cfg); err != nil {
 			return "", err
 		}
-		tileRan(ctx) // it may change any file (tile_kids_files.go)
 		j = &sbxJob{Root: root, Run: run.ID, Call: toolCallOf(ctx), Ref: use.Binding.Ref, Command: command, Cwd: cwd, FG: !bg, Created: nowMs()}
 		if err := ag.db.newJob(j); err != nil {
 			return "", err

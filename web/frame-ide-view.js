@@ -48,7 +48,7 @@ import { html, css, nothing, repeat } from 'lit';
 import '/vendor/bx-icons.js';
 import { dragPointer, clampBox } from '/vendor/bx-kit.js';
 import { resumeHistory, restartAgent, goesOnTab, openPast } from '/vendor/frame-launcher.js';
-import { launcher, handoff } from '/vendor/frame-start.js';
+import { launcher, handoff, messageAgain } from '/vendor/frame-start.js';
 import { hasLayout } from '/vendor/frame-deploy.js';
 import { sessionTarget } from '/vendor/deploy-state.js';
 import { layoutToPref, uid, standsFor } from '/vendor/term-sessions.js';
@@ -398,7 +398,7 @@ function stage(f, placed) {
           @bx-session=${(ev) => f._gotSession(t.key, ev)}
           @bx-resume=${(ev) => resumeHistory(f, ev.detail, t.key)} @bx-new-agent=${(ev) => { ev.preventDefault(); const from = ev.detail.replace ? t.key : ''; f._startKind('agent', ev.detail.provider, { tiles: t.tiles }).then((ok) => { if (ok && from) f._closeTerm(from); }); }}
           @bx-open-terminal=${(ev) => f._signIn(ev)} @bx-agent-open=${(ev) => (ev.detail.past ? openPast(f, ev.detail.id) : f.open({ session: ev.detail.id }))}
-          @bx-agent-restart=${(ev) => restartAgent(f, f._sessions.findIndex((s) => s.key === t.key), ev.detail?.tiles ? { tiles: ev.detail.tiles } : {}, ev.detail)}
+          @bx-agent-restart=${(ev) => restartAgent(f, f._sessions.findIndex((s) => s.key === t.key), ev.detail?.tiles ? { tiles: ev.detail.tiles } : {}, { ...ev.detail, asked: () => messageAgain(f, t.key) })}
           @bx-agent-goes-on=${(ev) => goesOnTab(f, t.key, ev.detail.to)}
           @bx-session-tile-open=${(ev) => tileWindow(f, ev.detail.tile)}
           @bx-home-refused=${(ev) => homeRefused(f, t.key, ev)}

@@ -99,15 +99,16 @@ func (r *Runner) dropState(s *state) {
 }
 
 // install makes inst s's current generation, unless s's deployment was
-// removed meanwhile, or s's person's partition stopped, or s is the primary
-// of a tile that runs no global instance now (a mode change landed while it
-// started, partitions.go): then inst stops — its token revoked first — and
+// removed meanwhile, or s was stopped (stopped.go; a person's partition), or
+// s is the primary of a tile that runs no global instance now (a mode change
+// landed while it started, partitions.go): then inst stops — its token revoked first — and
 // install reports false. stamp counts the swap as a request (a deploy's),
 // for the idle reaper.
 func (r *Runner) install(s *state, inst *instance, stamp bool) bool {
 	noGlobal := s.pt == nil && r.noGlobal(s.comp, s.dep)
 	s.mu.Lock()
-	gone := s.gone || noGlobal
+	refused := r.refusedLocked(s, stamp) // stopped.go
+	gone := s.gone || noGlobal || refused
 	replaced := s.cur != nil
 	if !gone {
 		s.cur = inst
@@ -464,15 +465,16 @@ func (r *Runner) Reassign(ctx context.Context, c *registry.Component, from, to s
 // request starts one again).
 func (r *Runner) stopState(s *state) {
 	s.mu.Lock()
-	inst, waits := s.cur, s.tog.at
-	s.cur, s.tog.at = nil, nil // together.go: one that waits to take over stops with it
-	resetRetryLocked(s)        // retry.go: a stopped backend isn't started by a timer
+	inst, comes := s.cur, s.stops.comes
+	s.cur, s.stops.comes, s.tog.at = nil, nil, nil // together.go: one that waits to take over stops with it
+	s.stops.n++                                    // stopped.go: what is being built of it isn't started
+	resetRetryLocked(s)                            // retry.go: a stopped backend isn't started by a timer
 	s.wakeLocked()
 	s.mu.Unlock()
 	r.tog.leave(s)
-	if waits != nil && waits.inst != nil {
-		r.revoke(waits.inst.token)
-		defer r.stopGen(waits.inst, 5*time.Second)
+	if comes != nil {
+		r.revoke(comes.token)
+		defer r.stopGen(comes, 5*time.Second)
 	}
 	if inst != nil {
 		r.histStopped(s, tilehist.CauseStop)

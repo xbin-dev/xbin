@@ -315,8 +315,9 @@ export function resumeHistory(f, row, replaceKey) {
 // target changed restarts onto it (?deployment=); one the server doesn't echo
 // ends (targetRefused, 11-contract §7.4). Resolves false when declined (the
 // picker snaps back). signin: the saved sign-in the person chose for this
-// session on its own card (D267).
-export async function restartAgent(f, i, patch, { what = '', quiet = false, signin = '', idle = false } = {}) {
+// session on its own card (D267). asked: called once nothing of it is asked
+// (any more), whatever the answer was.
+export async function restartAgent(f, i, patch, { what = '', quiet = false, signin = '', idle = false, asked: over = null } = {}) {
   const cur = f._sessions[i];
   if (!cur?.id || cur.ended || cur.restarting) return false;
   // quiet: the person just asked for what needs it (a sign-in they saved, D230)
@@ -326,6 +327,7 @@ export async function restartAgent(f, i, patch, { what = '', quiet = false, sign
   // on more tiles: which home it has there is asked first, where there is no answer (their question, once for all)
   const several = patch.tiles?.length > 1 ? patch.tiles : null, talk = cur.home?.mode === 'own';
   let asked = ok && patch.tiles ? await askHome(f, undefined, several, talk) : null;
+  over?.();
   if (!ok || asked === false) return false;
   const want = { ...cur, ...patch }, key = cur.key, { tiles: _, ...picked } = patch;
   const mark = (x) => { f._sessions = f._sessions.map((t) => (t.key === key ? { ...t, ...x } : t)); };
@@ -342,7 +344,7 @@ export async function restartAgent(f, i, patch, { what = '', quiet = false, sign
       const j = await r.json().catch(() => ({}));
       if (again < 3 && r.status === 404 && j.to) { id = j.to; continue; } // opened again as that one meanwhile
       if (again < 3 && r.status === 409 && j.needsHome) { // a tile changed since it was answered
-        asked = await askHome(f, undefined, several, talk);
+        asked = await askHome(f, undefined, several, talk); over?.();
         if (asked === false) { mark({ ...cur, tiles: cur.tiles, restarting: false }); return false; }
         continue;
       }

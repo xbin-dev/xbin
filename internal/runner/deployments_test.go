@@ -519,18 +519,8 @@ func TestDeploymentSeamRows(t *testing.T) {
 		f.mu.Unlock()
 		f.r.StopDeployment("apps/x", "dev") // then stops it, while it builds
 		close(f.hold)
-		waitUntil(t, "the generation built for the removed dev stopped", func() bool {
-			f.mu.Lock()
-			defer f.mu.Unlock()
-			for _, g := range f.gens {
-				if g.dep == "dev" && g.gen == 2 && g.closed {
-					return true
-				}
-			}
-			return false
-		})
-		f.settle()
-		if got, want := f.takeLog(), []string{"build apps/x dev@worktree", "start apps/x dev g2 @worktree", "stop apps/x dev g1", "stop apps/x dev g2"}; !equalStrings(got, want) {
+		f.settle() // (its build ends, and nothing of it is started: stopped.go)
+		if got, want := f.takeLog(), []string{"build apps/x dev@worktree", "stop apps/x dev g1"}; !equalStrings(got, want) {
 			t.Errorf("effects:\n got %q\nwant %q", got, want)
 		}
 		if s := f.r.existingStateOf("apps/x", "dev"); s != nil {

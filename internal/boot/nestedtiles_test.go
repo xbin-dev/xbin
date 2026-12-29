@@ -1,6 +1,7 @@
 package boot
 
 import (
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -51,9 +52,20 @@ func TestTileApart(t *testing.T) {
 	if apart(bob, page) {
 		t.Error("a page of the tile's own that nobody decided anything about is set apart")
 	}
+	reads := func() bool { // through the outer tile's path
+		w := httptest.NewRecorder()
+		d.st.Server.ServeAPIAs(w, httptest.NewRequest("GET", "/api/xbin/code/file?component=apps/zs&file=settings/index.html", nil), bob)
+		return w.Code == 200
+	}
+	if !reads() {
+		t.Error("he can't read it with the tile it is part of")
+	}
 	own("user:carol")
 	if !apart(bob, page) {
 		t.Error("one with an owner of its own isn't")
+	}
+	if reads() {
+		t.Error("he still reads it with the tile it lies in")
 	}
 	own("")
 	if apart(bob, page) {
