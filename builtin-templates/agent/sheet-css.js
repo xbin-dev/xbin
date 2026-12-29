@@ -18,6 +18,7 @@ export const SHEET_CSS = `
 .shbar.shopen .shval { position: absolute; top: 0; left: 0; right: 0; max-height: 40vh; overflow: auto; padding: 5px 40px 8px 12px; background: var(--bx-panel); border-bottom: 1px solid var(--bx-border-strong); box-shadow: var(--bx-shadow-pop); white-space: pre-wrap; overflow-wrap: anywhere; }
 .shval.shfx { font-family: var(--bx-mono); font-size: var(--bx-mono-size); letter-spacing: var(--bx-tracking-code); }
 .shbar .shex { flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bx-muted); font-variant-numeric: tabular-nums; }
+.shval.shfig { flex: 1 0 auto; } .shbar .shex.shfig { flex: none; } /* (a number is whole here too: what is said beside it gives way) */
 .shbar .shnote { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bx-muted); font-variant-numeric: tabular-nums; }
 .shbar .shnote.shbad { color: var(--bx-warn); }
 .bx .shbar button { flex: none; box-sizing: border-box; height: 22px; min-height: 0; margin-top: -3px; }
