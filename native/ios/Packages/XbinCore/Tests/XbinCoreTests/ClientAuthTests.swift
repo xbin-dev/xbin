@@ -257,13 +257,12 @@ import Testing
     }
 
     @Test func expiredSessionIsRenewedBeforeUse() async throws {
-        let s = FakeServer()
-        await deviceLoginRoutes(s)
+        let s = FakeServer(), clock = TestClock()
+        await deviceLoginRoutes(s, now: { clock.now })
         await s.on("GET /x") { r in json(r.header("Authorization") == "Bearer tok-1" ? 200 : 401, [:]) }
         let keys = FakeKeys()
         await keys.add(enrolledRecord().id)
         let store = MemorySessionStore()
-        let clock = TestClock()
         await store.saveSession(SessionCredential(token: "old", kind: .device, expiresMax: clock.now.addingTimeInterval(-1)),
                                 workspace: enrolledRecord().id)
         let auth = WorkspaceAuth(record: enrolledRecord(), transport: s, keys: keys, sessions: store, clientHeader: "x",
@@ -275,7 +274,7 @@ import Testing
     /// A session used all day lives on: its idle end moves with its use, here as on the workspace, and is kept.
     @Test func aUsedSessionDoesNotLapse() async throws {
         let s = FakeServer(), clock = TestClock(), keys = FakeKeys(), store = MemorySessionStore(), id = enrolledRecord().id
-        await deviceLoginRoutes(s) // (its expiresIdle: 1_790_043_200, 12 h on from the clock's start)
+        await deviceLoginRoutes(s, now: { clock.now })
         await s.on("GET /x") { r in json(r.header("Authorization") == "Bearer tok-1" ? 200 : 401, [:]) }
         await s.on("GET /api/xbin/whoami") { r in json(r.header("Authorization") == "Bearer tok-1" ? 200 : 401, ["id": "alice"]) }
         await keys.add(id)
@@ -301,7 +300,7 @@ import Testing
         clock.advance(13 * 3600)
         await s.on("GET /api/xbin/whoami") { r in json(r.header("Authorization") == "Bearer tok-2" ? 200 : 401, ["id": "alice"]) }
         let logins = Box(1)
-        await deviceLoginRoutes(s, logins: logins)
+        await deviceLoginRoutes(s, logins: logins, now: { clock.now })
         #expect(try await app().signInIfNeeded())
         #expect(await keys.prompts == 2)
     }

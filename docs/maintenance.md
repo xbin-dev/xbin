@@ -211,7 +211,11 @@ order, and the next as each one ends:
 Each step runs in a session of its own (`setsid`), its output in
 `<logs>/<name>.log` (integration's per-process logs in `<logs>/
 integration/`); what a step leaves running when it ends is stopped and
-said; every step runs even after one failed. A line as each step starts
+said. A step that stands still, nothing in its log and no CPU time for 20
+minutes (`PREPUSH_STUCK`, seconds), hangs: its processes are listed in
+`<logs>/<name>.stuck` and it is stopped, so it fails by name (a Swift test
+that waits for what never comes has no time limit of its own). Every step
+runs even after one failed. A line as each step starts
 and ends, a table by end time with the wall time and the sum of the
 steps' times, `<logs>/results.txt` (`name=rc (Ns)`); the exit status is
 non-zero when any failed. It refuses a tree with changes (`--dirty`

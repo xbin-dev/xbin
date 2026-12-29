@@ -16,8 +16,10 @@
 // with the two-core steps on the first pair; --list, --only, an unknown
 // step; a dirty tree refused unless --dirty; --failed refused on the same
 // unchanged commit and, after a fix, running only what failed; what a step
-// leaves running stopped and said; SIGTERM stopping every step's session
-// (exit 130); too few CPUs for the pairs; the real table's steps.
+// leaves running stopped and said; a step that stands still stopped, listed
+// and failed, one that writes or uses its CPU left alone; SIGTERM stopping
+// every step's session (exit 130); too few CPUs for the pairs; the real
+// table's steps.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -60,6 +62,14 @@ exit 0
 echo "taskset $PREPUSH_STEP $2" >> "$EV"
 shift 2
 exec "$@"
+`,
+  // the real ps, but that the step \`works\` has used more CPU at every look
+  ps: `#!/usr/bin/env bash
+if [ "$1" = -s ] && [ "$3" = -o ] && tr '\\0' '\\n' < "/proc/$2/environ" | grep -qx PREPUSH_STEP=works; then
+  echo "$2 $(date +%s%N)"; exit 0
+fi
+PATH=\${PATH#*:}
+exec ps "$@"
 `,
 };
 
@@ -241,6 +251,25 @@ test('what a step leaves running is stopped, and said', { skip }, () => {
   let gone = false;
   for (let k = 0; k < 100 && !(gone = !alive(left)); k++) spawnSync('sleep', ['0.02']);
   assert.ok(gone, `pid ${left} still runs`);
+});
+
+// `works` says nothing and `talks` uses no CPU; both wait until `hang` was stopped, and are looked at before it.
+test('a step that stands still is stopped, listed and fails; one that writes or works is left alone', { skip }, () => {
+  const f = fixture(`works | beside-quiet | cat "$EVDIR/fifo" | silent, but its CPU time grows
+talks | beside-quiet | exec 3<>"$EVDIR/idle"; while [ ! -e "$EVDIR/stopped" ]; do echo .; read -r -t 0.05 -u 3; done; true | no CPU to speak of, but its log grows
+hang  | beside-quiet | trap 'touch "$EVDIR/stopped"; echo go > "$EVDIR/fifo"; exit 1' TERM; sleep 600 & wait | waits for what never comes
+fine  | beside-quiet | trap 'exit 0' TERM; sleep 600 & wait | the same, and says all is well once stopped
+deaf  | beside-quiet | trap '' TERM; sleep 600 | the same, and doesn't hear that it is to stop
+`);
+  for (const fifo of ['fifo', 'idle']) execFileSync('mkfifo', [join(f.env.EVDIR, fifo)]);
+  const { code, out, err } = f.run([], { PREPUSH_STUCK: '2' });
+  assert.equal(code, 1, out + err);
+  const rc = Object.fromEntries([...f.results().matchAll(/^(\w+)=(\d+) /gm)].map((m) => [m[1], Number(m[2])]));
+  assert.deepEqual(rc, { hang: 1, fine: 124, deaf: 137, works: 0, talks: 0 }, out);
+  assert.match(out, /stuck hang .*no output and no CPU time for 2s: stopped/);
+  assert.match(out, /^hang .* FAIL \(exit 1\); stood still for 2s \(stopped\)/m);
+  assert.doesNotMatch(out, /stuck (works|talks)/);
+  assert.match(readFileSync(join(f.env.PREPUSH_LOGS, 'hang.stuck'), 'utf8'), /\bsleep 600$/m);
 });
 
 test('SIGTERM stops every running step, its children with it', { skip }, async () => {

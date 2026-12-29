@@ -23,9 +23,12 @@
 # A step runs in a session of its own (setsid), stdin from /dev/null, its
 # output in <logs>/<name>.log, with $STEP_DIR (<logs>/<name>/) for logs of its
 # own; what it leaves running when it ends is listed (<logs>/<name>.left),
-# stopped and said. Every step runs even after one failed; the exit status is
-# 1 when any failed, 2 when the run was refused, 130 when interrupted. A line
-# as each step starts and ends,
+# stopped and said. A step that stands still (nothing in its log and no CPU
+# time for PREPUSH_STUCK seconds) hangs: its processes are listed
+# (<logs>/<name>.stuck) and it is stopped, so it fails by name instead of
+# holding what waits for it for good. Every step runs even after one failed;
+# the exit status is 1 when any failed, 2 when the run was refused, 130 when
+# interrupted. A line as each step starts and ends,
 # then a table by end time with the wall time and the sum of the steps' times
 # (what they took one after another), and <logs>/results.txt: `name=rc (Ns)`.
 #
@@ -55,6 +58,7 @@
 #   PREPUSH_PAIRS      reserved CPU pairs (one per two-core step, at most one per
 #                      16 cores; --serial: one)
 #   PREPUSH_LOGS       the logs (~/.cache/xbin-dev/prepush/<commit>-<time>)
+#   PREPUSH_STUCK      after how long without a sign of life a step is stopped (1200 s)
 # Linux, bash 5.1 or later (wait -n -p), util-linux's taskset and setsid.
 set -uo pipefail
 
@@ -400,6 +404,7 @@ start() {
 finish() {
   local i=$1 code=$2 n=${names[$1]}
   now
+  [ -z "${sig[i]:-}" ] || [ "$code" != 0 ] || code=124 # stopped for standing still, whatever it made of that
   t1[i]=$NOW rc[i]=$code st[i]=ended
   running=$((running - 1)) finished=$((finished + 1))
   [ -z "${pair_of[i]:-}" ] || pair_busy[pair_of[i]]=""
@@ -409,12 +414,37 @@ finish() {
   if kill -0 -- "-${pid[i]}" 2>/dev/null; then
     ps -eo pid=,ppid=,pgid=,stat=,etime=,args= 2>/dev/null | awk -v g="${pid[i]}" '$3 == g' >"$logs/$n.left" || true
     kill -TERM -- "-${pid[i]}" 2>/dev/null
-    note[i]="left processes running (stopped)"
+    note[i]="${note[i]:+${note[i]}; }left processes running (stopped)"
   fi
   local secs=$(((t1[i] - t0[i] + 500) / 1000)) word=ok why=""
   [ "$code" = 0 ] || word=FAIL why=" exit $code: $logs/$n.log"
   printf '%s=%s (%ss)\n' "$n" "$code" "$secs" >>"$res"
   say "$(printf '%-5s %-16s %5ss' "$word" "$n" "$secs")$why${note[i]:+ — ${note[i]}}"
+}
+# look: which running step has given no sign of life since it was last looked
+# at — its log's size, its session's processes and their CPU seconds — for
+# $stuck seconds. A test that waits for what never comes looks like that: a
+# Swift one stood for 80 minutes, with the harness waiting behind it.
+stuck=${PREPUSH_STUCK:-1200}
+tick=$((stuck / 20))
+((tick >= 1)) || tick=1
+((tick <= 60)) || tick=60
+life=() since=() sig=()
+look() {
+  local i n l
+  now
+  for ((i = 0; i < nsteps; i++)); do
+    [ "${st[i]}" = running ] || continue
+    n=${names[i]}
+    if [ -n "${sig[i]:-}" ]; then kill -KILL -- "-${pid[i]}" 2>/dev/null; continue; fi # told to stop a look ago
+    l="$(stat -c %s "$logs/$n.log" 2>/dev/null) $(ps -s "${pid[i]}" -o pid=,cputimes= 2>/dev/null | cksum)"
+    if [ "$l" != "${life[i]:-}" ]; then life[i]=$l since[i]=$NOW; continue; fi
+    [ $((NOW - since[i])) -ge $((stuck * 1000)) ] || continue
+    ps -s "${pid[i]}" -Lo pid,lwp,ppid,stat,etime,cputime,wchan:24,args >>"$logs/$n.stuck" 2>/dev/null
+    say "stuck $(printf '%-16s' "$n") no output and no CPU time for ${stuck}s: stopped; what it was doing: $logs/$n.log, its processes: $logs/$n.stuck"
+    note[i]="stood still for ${stuck}s (stopped)" sig[i]=TERM
+    kill -TERM -- "-${pid[i]}" 2>/dev/null
+  done
 }
 stop_all() {
   trap '' INT TERM HUP
@@ -427,6 +457,7 @@ stop_all() {
 }
 trap stop_all INT TERM HUP
 
+ticker=""
 while [ "$finished" -lt "$nsel" ]; do
   if [ "$interrupted" = 0 ]; then
     for ((i = 0; i < nsteps; i++)); do
@@ -438,12 +469,16 @@ while [ "$finished" -lt "$nsel" ]; do
     [ "$interrupted" = 1 ] && break
     die "nothing can start: the table's needs can never be met (a pair step with no pairs?)"
   fi
+  if [ -z "$ticker" ]; then sleep "$tick" & ticker=$!; fi
   wpid=""
   wait -n -p wpid
   code=$?
+  if [ "${wpid:-}" = "$ticker" ]; then ticker=""; look; continue; fi
   [ -n "${wpid:-}" ] && [ -n "${pid2i[$wpid]:-}" ] || continue # a signal, not a step
   finish "${pid2i[$wpid]}" "$code"
 done
+
+[ -z "$ticker" ] || kill "$ticker" 2>/dev/null
 
 # --- the table, by end time
 now

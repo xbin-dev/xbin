@@ -93,7 +93,7 @@ import Testing
         let u = app.front()
         await app.keys.shows(2)
         await app.keys.answer(true)
-        #expect(await u.value["b"] == Array(repeating: "200", count: 4))
+        #expect(await u.value == ["a": Array(repeating: "200", count: 4), "b": Array(repeating: "200", count: 4)])
         #expect(await app.keys.shown == ["a", "b"])
     }
 
@@ -229,7 +229,7 @@ import Testing
     /// A prompt left standing past the challenge's minute isn't sent as a wrong key.
     @Test func anOldChallengeIsNotSent() async throws {
         let s = FakeServer(), clock = TestClock(), keys = Prompts()
-        await deviceLoginRoutes(s)
+        await deviceLoginRoutes(s, now: { clock.now })
         let auth = WorkspaceAuth(record: Self.record("a"), transport: s, keys: keys, sessions: MemorySessionStore(), clientHeader: "app/1",
                                  gate: SignInGate(), now: { clock.now })
         let t = Task { try await auth.signIn() }
