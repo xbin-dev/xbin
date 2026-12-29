@@ -35,7 +35,7 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
       'zero.png': { bytes: 0, version: 1, mime: 'image/png', binary: true, w: 8, h: 4 }, 'bad.png': { bytes: 9, version: 1, mime: 'image/png', binary: true, w: 8, h: 4 }, 'zero.mp3': { bytes: 0, version: 1, mime: 'audio/mpeg', binary: true },
       'broken.svg': { bytes: 9, version: 1, mime: 'image/svg+xml', content: '<svg xmlns="http://www.w3.org/2000/svg"><rect' },
       'logo.png': { bytes: 90, version: 1, mime: 'image/png', binary: true, w: 8, h: 4 }, 'pale.png': { bytes: 90, version: 1, mime: 'image/png', binary: true, w: 8, h: 4 },
-      'notes.md': { bytes: 9, version: 1, mime: 'text/markdown', content: '# Title' }, 'call.mp3': { bytes: 9, version: 1, mime: 'audio/mpeg', binary: true }, 'old.doc': { bytes: 5, version: 1, mime: 'application/msword', binary: true }, 'empty.txt': { bytes: 0, version: 1, mime: 'text/plain', content: '' }, 'empty.csv': { bytes: 0, version: 1, mime: 'text/csv', content: '' },
+      'notes.md': { bytes: 9, version: 1, mime: 'text/markdown', content: '# Title' }, 'call.mp3': { bytes: 9, version: 1, mime: 'audio/mpeg', binary: true }, 'pack.zip': { bytes: 5, version: 1, mime: 'application/zip', binary: true }, 'empty.txt': { bytes: 0, version: 1, mime: 'text/plain', content: '' }, 'empty.csv': { bytes: 0, version: 1, mime: 'text/csv', content: '' },
       'scan.tif': { bytes: 9e6, version: 3, mime: 'image/tiff', binary: true }, 'odd.tif': { bytes: 9e6, version: 3, mime: 'image/tiff', binary: true },
     };
     const j = window.__json, ask = window.__asked = [];

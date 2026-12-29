@@ -176,7 +176,7 @@ part('what doesn\'t come', async () => {
   }));
   ok('a newer version that doesn\'t come: the one that is shown stays, and says so', Object.values(newer).every((s) => s === 'A newer version didn’t load: other documents are being readTry again | true | true | Damaged: it can’t be read | true'), JSON.stringify(newer));
   // one that is left doesn't ask any more
-  await go(page, 'old.doc'); await page.evaluate(() => { window.__n = 0; window.__fail = (q) => { if (q === 'drawn') window.__n++; return null; }; }); await page.waitForTimeout(1700);
+  await go(page, 'pack.zip'); await page.evaluate(() => { window.__n = 0; window.__fail = (q) => { if (q === 'drawn') window.__n++; return null; }; }); await page.waitForTimeout(1700);
   ok('…and one that was left isn\'t asked for again', (await page.evaluate(() => window.__n)) === 0);
   // for good: said, and no button
   await page.evaluate(() => { delete window.__files['notes.md'].content; window.__fail = (q) => (/^file notes/.test(q) ? { status: 404, error: 'no such file' } : null); });

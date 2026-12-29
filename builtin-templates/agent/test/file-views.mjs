@@ -15,7 +15,7 @@ part('panel', async () => { // --- a workbook in the panel
   const { ctx, page, errors } = await open();
   await files(page);
   const icon = (p) => page.$eval(`${row(p)} .fopen bx-icon`, (e) => e.getAttribute('name'));
-  ok('its icon says what a file is', (await Promise.all(['book.xlsx', 'table.csv', 'paper.pdf', 'mark.svg', 'old.doc'].map(icon))).join() === 'grid,grid,doc,photo,file', await icon('book.xlsx'));
+  ok('its icon says what a file is', (await Promise.all(['book.xlsx', 'table.csv', 'paper.pdf', 'mark.svg', 'pack.zip'].map(icon))).join() === 'grid,grid,doc,photo,file', await icon('book.xlsx'));
   // (a bare triangle in that column is a directory that is closed)
   const framed = (at) => page.$eval(at, (e) => `${e.getAttribute('name')} ${getComputedStyle(e).boxShadow !== 'none'} ${e.offsetWidth + parseFloat(getComputedStyle(e).marginLeft) * 2}`);
   const play = [await framed(`${row('call.mp3')} .fopen bx-icon`), await framed(`${row('paper.pdf')} .fopen bx-icon`)];
@@ -227,8 +227,8 @@ part('documents', async () => { // --- a PDF, a Word document, what has no view
   await go(page, 'odd.tif');
   await page.waitForFunction(() => document.querySelector('#conv .pgs > img')?.naturalWidth === 1);
   ok('…and what it can is shown', !(await page.$('#conv .shsay')));
-  await go(page, 'old.doc');
-  await page.waitForFunction(() => /application\/msword/.test(document.querySelector('#conv .cvpad')?.textContent || ''));
+  await go(page, 'pack.zip');
+  await page.waitForFunction(() => /application\/zip/.test(document.querySelector('#conv .cvpad')?.textContent || ''));
   ok('a file nothing shows says its type and size', !(await page.$('#fl-large')));
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
@@ -326,7 +326,7 @@ part('the keyboard', async () => {
   await page.waitForFunction(() => document.activeElement.matches('.shgrid'));
   await page.focus('#fl-back'); await page.keyboard.press('Enter');
   ok('back in the list they are on the file one comes from', (await on()) === 'table.csv', await on());
-  await page.focus(`${row('old.doc')} [data-fe]`); await page.keyboard.press('Enter');
+  await page.focus(`${row('pack.zip')} [data-fe]`); await page.keyboard.press('Enter');
   ok('a file without a view: on the way back', (await on()) === 'fl-back', await on());
   const taken = []; for (const p of ['mark.svg', 'call.mp3']) { await files(page); await page.focus(`${row(p)} [data-fe]`); await page.keyboard.press('Enter'); await page.waitForSelector('#conv .fvw[aria-busy=false]'); await page.waitForTimeout(30); taken.push(await on()); }
   ok('…one that takes them once it is there has them then', taken.join() === 'fvpic,AUDIO', taken.join());
