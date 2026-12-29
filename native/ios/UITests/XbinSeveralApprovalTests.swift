@@ -40,7 +40,7 @@ final class XbinSeveralApprovalTests: XCTestCase {
             e.expect(heading, 30, "its sheet")
             XCTAssertEqual(heading.label, "Start an agent on 6 tiles?")
             let allow = button(e, "approval-allow"), note = e.element("approval-note")
-            XCTAssertEqual(allow.label, "Start")
+            XCTAssertEqual(allow.label, "Start signed out", "two of them are not only the person's: the saved sign-in waits for their trust")
             let first = e.element("approval-tile-apps/orders"), shop = button(e, "approval-tile-apps/shop"), stock = button(e, "approval-tile-apps/stock")
             e.expect(first, 10, "the tile it starts in")
             XCTAssertTrue(first.label.contains("starts here") && !button(e, "approval-tile-apps/orders").exists, "it has no tick: \(first.label)")
