@@ -260,44 +260,35 @@ func readPDF(ctx context.Context, data []byte, want func(int) bool) (string, int
 	return b.String(), total, nil
 }
 
-// renderPDFPage draws page (1-based) as a PNG, its longer side at most
-// pdfViewMaxPx.
+// renderPDFPage draws page (1-based) as a PNG for the model, its longer side
+// at most pdfViewMaxPx: as a person is shown it (drawPage), what a form's
+// fields hold too.
 func renderPDFPage(ctx context.Context, data []byte, page int) ([]byte, int, error) {
-	var out []byte
+	var img *image.RGBA
 	total := 0
 	err := withPDF(ctx, data, func(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, pages int) error {
 		total = pages
 		if page < 1 || page > pages {
 			return fmt.Errorf("page %d is out of range (the PDF has %d)", page, pages)
 		}
-		p := requests.Page{ByIndex: &requests.PageByIndex{Document: doc, Index: page - 1}}
-		sz, err := inst.GetPageSize(&requests.GetPageSize{Page: p})
+		sz, err := inst.GetPageSize(&requests.GetPageSize{Page: requests.Page{ByIndex: &requests.PageByIndex{Document: doc, Index: page - 1}}})
 		if err != nil {
 			return err
 		}
-		dpi := pdfViewDPI
-		if long := max(sz.Width, sz.Height) * float64(dpi) / 72; long > pdfViewMaxPx {
-			dpi = max(36, int(float64(dpi)*pdfViewMaxPx/long))
+		dpi := float64(pdfViewDPI)
+		if long := max(sz.Width, sz.Height) * dpi / 72; long > pdfViewMaxPx {
+			dpi *= pdfViewMaxPx / long
 		}
-		r, err := inst.RenderPageInDPI(&requests.RenderPageInDPI{Page: p, DPI: dpi})
-		if err != nil {
-			return err
-		}
-		defer r.Cleanup()
-		var img image.Image = r.Result.Image
-		if r.Result.RenderedImage != nil {
-			img = r.Result.RenderedImage
-		}
-		var buf bytes.Buffer
-		enc := png.Encoder{CompressionLevel: png.BestSpeed}
-		if err := enc.Encode(&buf, img); err != nil {
-			return err
-		}
-		out = buf.Bytes()
-		return nil
+		img, err = drawPage(inst, doc, page-1, max(1, int(sz.Width*dpi/72)))
+		return err
 	})
 	if err != nil {
 		return nil, 0, err
 	}
-	return out, total, nil
+	var buf bytes.Buffer
+	enc := png.Encoder{CompressionLevel: png.BestSpeed}
+	if err := enc.Encode(&buf, img); err != nil {
+		return nil, 0, err
+	}
+	return buf.Bytes(), total, nil
 }

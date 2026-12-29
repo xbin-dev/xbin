@@ -15,6 +15,7 @@ import (
 	"image/color"
 	"image/draw"
 	_ "image/jpeg"
+	"image/png"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -251,6 +252,22 @@ func TestPagesDrawn(t *testing.T) {
 	}
 	if b := draw(4, 256).Bounds(); b != image.Rect(0, 0, 256, 1) {
 		t.Fatalf("a wide page: %v", b)
+	}
+	// the agent (doc_view) sees what a person does
+	seen, _, err := renderPDFPage(ctx, data, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m, err = png.Decode(bytes.NewReader(seen)); err != nil || m.Bounds() != image.Rect(0, 0, 305, 153) { // 110 dots an inch
+		t.Fatalf("the agent's page: %v %v", m.Bounds(), err)
+	}
+	at(m, "half red on paper, seen by the agent", 30, 123, color.RGBA{255, 128, 128, 255})
+	at(m, "a form's field, seen by the agent", 214, 123, color.RGBA{0, 255, 0, 255})
+	if seen, _, err = renderPDFPage(ctx, data, 3); err != nil {
+		t.Fatal(err)
+	}
+	if m, err = png.Decode(bytes.NewReader(seen)); err != nil || m.Bounds() != image.Rect(0, 0, 12, 1680) {
+		t.Fatalf("a long page for the agent: %v %v", m.Bounds(), err)
 	}
 	// a page is laid out by its sides, so none is 0 or too short to divide by
 	out, err := pageDesks.ask(ctx, ag, "drawn", 0, 0)
