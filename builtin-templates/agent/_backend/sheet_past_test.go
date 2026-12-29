@@ -245,16 +245,18 @@ func TestPastTheGrid(t *testing.T) {
 	mustContain(t, "tall", bookSaid(t, data, "", "A899999:B900000"), "| 900000 |  | 7 |\n")
 }
 
-// hugeBook is a workbook of one sheet with 1,048,576 rows, all there can be.
-func hugeBook(tb testing.TB) []byte {
-	var out bytes.Buffer
-	zw := zip.NewWriter(&out)
-	zw.RegisterCompressor(zip.Deflate, func(w io.Writer) (io.WriteCloser, error) { return flate.NewWriter(w, flate.BestSpeed) })
-	small, err := zip.NewReader(bytes.NewReader(bookOf(tb, []string{"<sheetData/>"})), int64(len(bookOf(tb, []string{"<sheetData/>"}))))
+// packed is a workbook of one sheet as bookOf makes one, quickly: its XML is
+// large.
+func packed(tb testing.TB, sheet string) []byte {
+	small := bookOf(tb, []string{"<sheetData/>"})
+	zr, err := zip.NewReader(bytes.NewReader(small), int64(len(small)))
 	if err != nil {
 		tb.Fatal(err)
 	}
-	for _, f := range small.File {
+	var out bytes.Buffer
+	zw := zip.NewWriter(&out)
+	zw.RegisterCompressor(zip.Deflate, func(w io.Writer) (io.WriteCloser, error) { return flate.NewWriter(w, flate.BestSpeed) })
+	for _, f := range zr.File {
 		if f.Name != "xl/worksheets/sheet1.xml" {
 			if err := zw.Copy(f); err != nil {
 				tb.Fatal(err)
@@ -265,7 +267,6 @@ func hugeBook(tb testing.TB) []byte {
 	if err != nil {
 		tb.Fatal(err)
 	}
-	sheet := counted(1 << 20)
 	if _, err := io.WriteString(w, "<worksheet>"+sheet+"</worksheet>"); err != nil {
 		tb.Fatal(err)
 	}
@@ -275,21 +276,36 @@ func hugeBook(tb testing.TB) []byte {
 	return out.Bytes()
 }
 
-// The tallest sheet there can be, through the tool: within the memory and the
-// time its reader has.
-func TestDocReadTallest(t *testing.T) {
+// Sheets with as many rows as there can be, and with more cells than are kept
+// in a file of a few hundred kilobytes, through the tool: within the memory
+// and the time their readers have.
+func TestDocReadLargestSheets(t *testing.T) {
 	ag, _ := accessFixture(t)
 	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
-	upload(t, ag, id, "log.xlsx", mimeXlsx, hugeBook(t))
-	run, err := ag.db.getRun(id)
-	if err != nil {
-		t.Fatal(err)
+	r := rand.New(rand.NewSource(1))
+	var dense strings.Builder
+	for range 80_000 {
+		dense.WriteString("<row><c><v>" + strconv.Itoa(r.Intn(1e6)) + "</v></c>" + strings.Repeat("<c><v>7</v></c>", 19) + "</row>")
 	}
-	begun := time.Now()
-	out, err := ag.runDocTool(context.Background(), run, Config{}, "doc_read", map[string]any{"path": "log.xlsx", "range": "A1048575:C1048576"})
-	if err != nil {
-		t.Fatal(err)
+	for name, c := range map[string]struct {
+		sheet, rng string
+		want       []string
+	}{
+		"tall.xlsx":  {counted(1 << 20), "A1048575:C1048576", []string{"(used A1:B1048576, 1048576 rows × 2 columns)", "| 1048575 | 1048575 | 3 |\n| 1048576 | 1048576 | 4 |\n"}},
+		"dense.xlsx": {"<sheetData>" + dense.String() + "</sheetData>", "T80000", []string{"(used A1:T80000, 80000 rows × 20 columns)", "| 80000 | 7 |\n"}},
+	} {
+		upload(t, ag, id, name, mimeXlsx, packed(t, c.sheet))
+		run, err := ag.db.getRun(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		begun := time.Now()
+		out, err := ag.runDocTool(context.Background(), run, Config{}, "doc_read", map[string]any{"path": name, "range": c.rng})
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		t.Logf("%s: read in %v", name, time.Since(begun))
+		mustContain(t, name, out, c.want...)
 	}
-	t.Logf("read in %v", time.Since(begun))
-	mustContain(t, "the last rows", out, "(used A1:B1048576, 1048576 rows × 2 columns)", "| 1048575 | 1048575 | 3 |\n| 1048576 | 1048576 | 4 |\n")
 }
