@@ -368,10 +368,14 @@ person can write meanwhile — so Stop stops them all, and the tile's reloads
 and builds wait for them (D344). In "Ask before changes" each asks for its
 own changes, and the request says whose it is.
 
-They share the files. A sub-agent's `write` over a file another of them
-changed since it last read it is refused, saying who changed it; an `edit`
-is made against the file as it is. What a command changed can't be told
-apart, so xbin Agent is told never to give two of them one file. Commands a
+They share the files. A `write`, which replaces a file whole, is refused over
+one that changed since the agent that writes last read it, until it reads it
+again, and says who changed it where that is known: another of them, or
+somebody else, a person in the editor or another session on the tile. A command
+counts as somebody else, also one of its own. That holds in every session, with
+or without sub-agents, and on in one that is resumed. An `edit` is made against
+the file as it is, and a file the agent never read is written as asked. xbin
+Agent is told never to give two sub-agents one file. Commands a
 sub-agent leaves running are stopped when it ends, which its answer says.
 
 ## Sub-agents: agent_spawn, agent_message, agent_status, agent_cancel

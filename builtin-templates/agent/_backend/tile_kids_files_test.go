@@ -92,9 +92,9 @@ func TestTileKidsDiffsAreTheirOwn(t *testing.T) {
 
 // TestTileKidsWriteOver: the conversation read a file, a sub-agent changed
 // it, and the conversation writes it whole: refused, with whose change it
-// would undo; read again, the same write is made. Over a file another run's
-// command changed, the write is made and says so. One's own changes, and
-// new files, are never in the way.
+// would undo; read again, the same write is made. So is one over a file that
+// a sub-agent's command changed, though nobody knows whose that was. One's
+// own changes, and new files, are never in the way.
 func TestTileKidsWriteOver(t *testing.T) {
 	tileTest(t)
 	cwd := t.TempDir()
@@ -119,6 +119,8 @@ func TestTileKidsWriteOver(t *testing.T) {
 		call("write", map[string]any{"path": "a.txt", "content": "mine\n"}),
 		call("write", map[string]any{"path": "a.txt", "content": "mine again\n"}),
 		call("write", map[string]any{"path": "b.txt", "content": "mine\n"}),
+		call("read", map[string]any{"path": "b.txt"}),
+		call("write", map[string]any{"path": "b.txt", "content": "mine\n"}),
 		call("write", map[string]any{"path": "c.txt", "content": "new\n"}),
 		{Text: "End."},
 	}
@@ -133,19 +135,15 @@ func TestTileKidsWriteOver(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.prompt("go")
-	turns := f.calls("turn")
-	last := turns[len(turns)-1]
-	var res []string
-	for _, m := range last.Msgs {
-		if m["role"] == "tool" {
-			res = append(res, stripReminder(msgText(m)))
-		}
-	}
+	res := toolResults(f)
 	if !strings.HasPrefix(res[3], "error: not written: your sub-agent #2 (helper) changed "+filepath.Join(cwd, "a.txt")) {
 		t.Fatalf("the first write: %q", res[3])
 	}
-	for i := 5; i <= 8; i++ {
-		if !strings.HasPrefix(res[i], "wrote ") || strings.Contains(res[i], "had changed") != (i == 7) {
+	if !strings.HasPrefix(res[7], "error: not written: somebody else, or a command, changed "+filepath.Join(cwd, "b.txt")) {
+		t.Fatalf("the write over what a command changed: %q", res[7])
+	}
+	for _, i := range []int{5, 6, 9, 10} {
+		if !strings.HasPrefix(res[i], "wrote ") {
 			t.Errorf("write %d: %q", i, res[i])
 		}
 	}
@@ -154,6 +152,114 @@ func TestTileKidsWriteOver(t *testing.T) {
 			t.Errorf("%s is %q", name, b)
 		}
 	}
+}
+
+// toolResults are the answers to the conversation's tool calls so far.
+func toolResults(f *tileFakeModel) (res []string) {
+	turns := f.calls("turn")
+	for _, m := range turns[len(turns)-1].Msgs {
+		if m["role"] == "tool" {
+			res = append(res, stripReminder(msgText(m)))
+		}
+	}
+	return res
+}
+
+// TestTileWriteOverSomebodyElse: somebody outside the session changes a file
+// that the agent has read, and the agent writes it whole: refused until it is
+// read again, also after an edit of another part of it, and in the session's
+// next process. A file it never read, and one it has read as it is, are
+// written.
+func TestTileWriteOverSomebodyElse(t *testing.T) {
+	tileTest(t)
+	cwd := t.TempDir()
+	at := func(name string) string { return filepath.Join(cwd, name) }
+	for _, n := range []string{"a.txt", "b.txt", "c.txt", "d.txt"} {
+		writeFile(t, at(n), "one\ntwo\n")
+	}
+	type step struct {
+		first func() // what somebody does before it
+		reply tileReply
+	}
+	call := func(name string, args map[string]any) tileReply {
+		args["summary"] = "Do it"
+		return tileReply{Calls: []tileFakeCall{fcall("", name, args)}}
+	}
+	read := func(name string) tileReply { return call("read", map[string]any{"path": name}) }
+	write := func(name string) tileReply { return call("write", map[string]any{"path": name, "content": "mine\n"}) }
+	theirs := func(name string) func() { return func() { writeFile(t, at(name), "one\ntwo\nTHEIRS\n") } }
+	f := newTileFakeModel(t, nil)
+	run := func(h *tileHarness, steps []step) []string {
+		t.Helper()
+		was := 0
+		if len(f.calls("turn")) > 0 {
+			was = len(toolResults(f))
+		}
+		steps = append(steps, step{reply: tileReply{Text: "End."}})
+		f.script = func(r *tileReq) tileReply {
+			s := steps[r.results()-was]
+			if s.first != nil {
+				s.first()
+			}
+			return s.reply
+		}
+		h.prompt("go")
+		return toolResults(f)[was:]
+	}
+	env := tileTestEnv(t, f)
+	h, err := startTile(t, env, cwd, tileStart{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := func(what, got, name string) {
+		t.Helper()
+		if !strings.HasPrefix(got, "error: not written: somebody else, or a command, changed "+at(name)+" since you last read it") {
+			t.Errorf("%s: %q", what, got)
+		}
+		if b, _ := os.ReadFile(at(name)); !strings.Contains(string(b), "THEIRS") {
+			t.Errorf("%s: their change is gone: %q", what, b)
+		}
+	}
+	wrote := func(what, got string) {
+		t.Helper()
+		if !strings.HasPrefix(got, "wrote ") {
+			t.Errorf("%s: %q", what, got)
+		}
+	}
+
+	res := run(h, []step{
+		{reply: read("a.txt")},
+		{first: theirs("a.txt"), reply: write("a.txt")},
+		{reply: read("b.txt")},
+		{first: theirs("b.txt"), reply: call("edit", map[string]any{"path": "b.txt", "old_string": "one", "new_string": "ONE"})},
+		{reply: write("b.txt")},
+		{first: theirs("c.txt"), reply: write("c.txt")},
+		{reply: read("d.txt")},
+		{reply: write("d.txt")},
+		{reply: write("d.txt")},
+	})
+	refused("a changed file", res[1], "a.txt")
+	if b, _ := os.ReadFile(at("b.txt")); !strings.HasPrefix(res[3], "edited ") || string(b) != "ONE\ntwo\nTHEIRS\n" {
+		t.Errorf("an edit of a changed file: %q, it is %q", res[3], b)
+	}
+	refused("it has edited another part", res[4], "b.txt")
+	wrote("a file it never read", res[5])
+	wrote("a file as it read it", res[7])
+	wrote("a file as it wrote it", res[8])
+	res = run(h, []step{{reply: read("a.txt")}, {reply: write("a.txt")}})
+	wrote("read again", res[1])
+	sid, _ := h.c.Session()
+	h.close()
+
+	theirs("a.txt")()
+	if h, err = startTile(t, env, cwd, tileStart{resume: sid}); err != nil {
+		t.Fatal(err)
+	}
+	res = run(h, []step{{reply: write("a.txt")}, {reply: write("d.txt")}})
+	refused("changed while the session was closed", res[0], "a.txt")
+	wrote("not changed since", res[1])
+	res = run(h, []step{{reply: read("a.txt")}, {reply: write("a.txt")}})
+	wrote("read again in the new process", res[1])
 }
 
 // TestTileKidsImage: an image a sub-agent reads is shown to the sub-agent,

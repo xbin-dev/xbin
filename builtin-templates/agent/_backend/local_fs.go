@@ -191,6 +191,9 @@ func (e *localEnv) WriteFile(ctx context.Context, _, path string, body io.Reader
 			}
 			if localWrote != nil { // the last one asked about is the one that goes
 				c.old, c.had = textOf(at, cur)
+				if c.was = ""; cur != nil {
+					c.was = localMetaTag(cur)
+				}
 				c.text = c.had || cur == nil
 			}
 			return nil
