@@ -51,7 +51,7 @@ const isNew = (sel) => !!sel && sel.path == null;
  * it, with the view it has here (draft: of what is typed and not saved);
  * written(run, file) tells it that one was saved; changed() draws the panel again.
  * Answers {tpl(can), open(path | null, {text}), load(), reset(run), list} and,
- * for the panel around it, where its list is, scrolled(el), placed(el), and who
+ * for the panel around it, where its list is, leaving(el, on), placed(el), and who
  * has the keys: rowTo(path), a file's row; keysOn(), whatever is there now.
  */
 export function makeFiles({ app, rawBlob, openPreview, openLarge, written, closePreview, preview, changed }) {
@@ -94,8 +94,9 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     changed(l);
   }
 
-  // The list's place: noted as it is scrolled, and it is there again when it is drawn after something else was
-  const scrolled = (el) => { if (listed) top = el.scrollTop; };
+  // The list's place: noted when something else is about to be drawn where it is, and it is there again when it is drawn
+  // after that. (el: the box it scrolls in; on: are the files what is drawn next?)
+  const leaving = (el, on) => { if (listed && el && !(on && !sel && list)) top = el.scrollTop; };
   function placed(el) {
     const is = !!el && !sel && !!list;
     if (is && !listed) el.scrollTop = top;
@@ -365,5 +366,5 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
         ${can && !bin && here ? html`<button class="btn btnsm" id="fl-save" ?disabled=${!dirty || s.busy} @click=${save}>${s.busy ? 'Saving…' : 'Save'}</button>` : nothing}</div>` : nothing}`;
   }
 
-  return { tpl: (can) => (sel ? fileTpl(can) : listTpl(can)), open, load, reset, scrolled, placed, rowTo, keysOn, get list() { return list; } };
+  return { tpl: (can) => (sel ? fileTpl(can) : listTpl(can)), open, load, reset, leaving, placed, rowTo, keysOn, get list() { return list; } };
 }

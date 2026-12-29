@@ -116,7 +116,7 @@ export function makePanel({ app, session, rawBlob, openPreview, openLarge, writt
       @keydown=${(e) => { if (/^Arrow(Left|Right)$/.test(e.key)) { const o = e.currentTarget.parentElement.querySelector('[role=tab][aria-selected=false]'); if (o) { e.preventDefault(); go(o.dataset.conv); } } }}><bx-icon name=${icon}></bx-icon>${word}${n ? html`<span class="n"> ${n}</span>` : nothing}</button>`;
     return html`<div class="cvhd"><b class="cvt">${t.title}</b><button class="btn ghost btnsm icon" id="conv-close" aria-label="Close" @click=${close}><bx-icon name="xmark"></bx-icon></button></div>
       <div class="cvtabs" role="tablist">${tabTpl('files', 'file', 'Files', t.files)}${t.memory == null ? nothing : tabTpl('memory', 'database', 'Memory', t.memory)}</div>
-      <div class="cvbd" role="tabpanel" data-conv=${tab} @scroll=${(e) => files.scrolled(e.currentTarget)}>${tab === 'memory' ? memoryTpl(can) : files.tpl(can)}</div>`;
+      <div class="cvbd" role="tabpanel" data-conv=${tab}>${tab === 'memory' ? memoryTpl(can) : files.tpl(can)}</div>`;
   }
 
   // recount: how many files and memory blocks it has now, for the head (nothing else of the view is taken)
@@ -140,9 +140,11 @@ export function makePanel({ app, session, rawBlob, openPreview, openLarge, writt
       if (seen && at !== seen && !timer) timer = setTimeout(() => { timer = 0; if (shown) read(); }, REREAD);
       seen = at;
     }
+    const on = shown && tab === 'files', box = () => el.querySelector('.cvbd');
+    files.leaving(box(), on);
     el.hidden = !shown;
     // (what the keys were on may go with what is drawn now: a file's row, the button that was pressed)
-    keeping(el, () => { render(shown ? tpl(v) : nothing, el); files.placed(shown && tab === 'files' ? el.querySelector('.cvbd') : null); }, () => { if (shown && tab === 'files') files.keysOn(); });
+    keeping(el, () => { render(shown ? tpl(v) : nothing, el); files.placed(on ? box() : null); }, () => { if (on) files.keysOn(); });
   }
 
   // Escape in the panel is the panel's; elsewhere the page asks (agent.js: closed first where it lies over the chat)

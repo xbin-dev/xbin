@@ -45,6 +45,11 @@ part('back in the list', async () => {
   const other = await page.$eval('#conv .cvbd', (e) => e.scrollTop);
   await page.click('#conv-close'); await page.click('#top [data-key=files]');
   ok('…and after the other tab, and when the panel is opened again', other === 200 && (await page.$eval('#conv .cvbd', (e) => e.scrollTop)) === 200, String(other));
+  // (clicked while it still goes on: the page hasn't been told yet that it was scrolled)
+  await page.evaluate((p) => { document.querySelector('#conv .cvbd').scrollTop = 160; document.querySelector(`#conv .frow[data-path="${p}"] [data-fe]`).click(); }, p);
+  await page.waitForSelector('#conv .shgrid:not(.shghost)'); await page.click('#fl-back');
+  ok('…and when a file is opened while the list still scrolls', (await page.$eval('#conv .cvbd', (e) => e.scrollTop)) === 160, String(await page.$eval('#conv .cvbd', (e) => e.scrollTop)));
+  await page.$eval('#conv .cvbd', (e) => { e.scrollTop = 200; });
   // one that is deleted, from its head and from its menu: the keys go on in the list, on what is seen of it
   const on = () => page.evaluate(() => { const b = document.querySelector('#conv .cvbd').getBoundingClientRect(), r = document.activeElement.closest('.frow')?.getBoundingClientRect(); return !!r && r.top >= b.top - 1 && r.bottom <= b.bottom + 1; });
   await page.evaluate(() => { window.__route('DELETE', /\/runs\/1\/file\?path=(.*)$/, (m) => { delete window.__files[decodeURIComponent(m[1])]; return window.__json({}); }); });
