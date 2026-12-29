@@ -271,6 +271,7 @@ type Manager struct {
 	rmTree   func(dir string) error // tests: stands in for removeLayer's confined removal
 	parts    partState              // partition holds and opens in flight (partitionhold.go)
 	opens    tokenOpens             // the limits on what session tokens open (sessiontoken.go)
+	moves    moves                  // which session went on as which in a restart (restartmove.go)
 	copies   homeCopies             // the fresh homes of people on tiles they haven't trusted (homefresh.go)
 	ended    endedSessions          // agent sessions that ended this boot leaving no transcript (agentended.go)
 	traces   traceReaders           // past sessions' trace readers (tracehist.go, D354)
@@ -447,6 +448,7 @@ type openOpts struct {
 	traceRead  bool              // a past session's trace reader (tracehist.go): no session, no persistent layer, outside the session limits
 	origin     string            // "" or the sealed component opening it for its person (delegate.go)
 	byToken    string            // the TermRef of the session token opening it ("" = a person's own credential; sessiontoken.go)
+	from       *goesOnFrom       // a restart: what it takes over (restartmove.go)
 	llmOpts                      // its hold on the LLM connector, when it gets one (llmhook.go)
 }
 
@@ -826,6 +828,7 @@ func (m *Manager) Kill(id string) bool {
 	if s == nil {
 		return false
 	}
+	s.endedByHand()
 	s.kill()
 	return true
 }

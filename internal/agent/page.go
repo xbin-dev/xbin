@@ -109,6 +109,10 @@ type PageState struct {
 	// event carries. A client takes it before the page's events, whose
 	// queue events (newer) override it.
 	Queue json.RawMessage `json:"queue,omitempty"`
+	// Restart is the restart that waits for the running turn's end (the tail
+	// page of a live session; term's restartwish.go): a `restart` event's
+	// `waits`, and taken as Queue is.
+	Restart any `json:"restart,omitempty"`
 }
 
 // Open names what may still touch the log's cards: the tool calls and turns

@@ -81,7 +81,10 @@ GET    /term/sessions             authenticated. the caller's live terminal
                                    last, the line it ended on (its error;
                                    the caller's own listing only);
                                    restart when xbind has no record of it
-                                   (protocol/delegation.md). [] without
+                                   (protocol/delegation.md); to, the
+                                   session it was opened again as (§A
+                                   session opened again), where it was. []
+                                   without
                                    terminal rights; a tile the caller may no
                                    longer open a terminal on is omitted.
                                    ?user=<id> admin: another user's. Every
@@ -516,7 +519,7 @@ DELETE /term/sessions/<id>/queue/<qid>
                                    taken back elsewhere)
 POST   /term/sessions/<id>/restart
                                    the creator. {net?, api?, gpu?, tiles?,
-                                   home?} →
+                                   home?, when?} →
                                    {session, resumed}: the sandbox pickers
                                    are fixed at start, so the session ends
                                    and a new one opens — same tile,
@@ -524,8 +527,13 @@ POST   /term/sessions/<id>/restart
                                    resuming the conversation where the
                                    agent can (session/load; resumed true,
                                    its history entry superseded), else
-                                   fresh (the transcript stays in
-                                   /agent/history). Its saved sign-in is
+                                   fresh, told what was said (the
+                                   transcript stays in /agent/history).
+                                   when: "idle": not before the turn that
+                                   runs has ended, 202 {session, waits:
+                                   true} — both, and what clients that
+                                   show the old session do: §A session
+                                   opened again. Its saved sign-in is
                                    what it was started with, never more
                                    (none stays none) — unless {signin}
                                    names what it runs on next, its
@@ -573,6 +581,10 @@ POST   /term/sessions/<id>/restart
                                    unknown, 400 not a name — a refused
                                    target leaves the session running); the
                                    new SessionInfo echoes deployment
+DELETE /term/sessions/<id>/restart
+                                   the creator → ok: the restart that waits
+                                   for the turn's end is taken back. 404
+                                   when none waits (any more)
 POST   /term/sessions/<id>/cancel creator or admin → ok (the turn ends
                                    cancelled; pending permissions cancelled;
                                    a prompt still handing its files over
@@ -694,7 +706,7 @@ GET    /term/sessions/<id>/diff   creator or admin. ?toolCallId=<id> |
                                    git tile, or the session ended). One
                                    diff runs at a time per session and two
                                    across xbind: a request past that waits
-                                  (prompt, permissions, elicitations,
+                                  (prompt, queue, permissions, elicitations,
                                    options, restart and diff answer 403 to
                                    any agent session's own terminal token —
                                    an agent sandbox's XBIN_TOKEN, on every
@@ -866,7 +878,8 @@ session had; those no longer there are left out, and the session's first
 notice says which (`notice` `{text, tiles}`). A restart without `tiles` keeps
 the set the same way, and one with them gives the session that set, resuming
 its conversation as every restart does — all of it asked before the session
-ends, so a refusal leaves it running.
+ends, so a refusal leaves it running. While its turn runs, `when: "idle"` keeps
+the restart for the turn's end (§A session opened again).
 
 **Refusals** name the tile and open nothing: `403 {"error": "apps/shop: your
 account doesn't have terminal access to this tile", "tile": "apps/shop"}` — the
@@ -928,6 +941,59 @@ home or sign-in. A primary that is protected or reassigned restarts it.
 (`data/agent-history/<user>/.several/`, the newest 40; with the person's
 partitions when one of its tiles keeps each person's data apart, and gone when
 the partition of any of them is wiped). Deleting one of its tiles leaves it.
+
+### A session opened again
+
+A restart ends a session and opens another in its place: the tile, the coding
+agent, the mode, the settings and the name go on, and so does what it held.
+
+**When its turn ends.** `POST …/restart {when: "idle", …}` while a turn runs
+answers `202 {session, waits: true}`: xbind keeps the restart with the session,
+which runs on. It is judged when it is asked for (every refusal, `409
+{needsHome}` too, comes then) and again when it happens, for its person, or the
+terminal whose token asked, as they are then. It happens once the turn is over,
+however it ended, and waits for nobody. Refused then, the session goes on as it
+is, a `notice` says why, and what waited goes in. Where no turn runs it happens
+at once, and the answer is that of a restart.
+
+One waits at a time. A later one takes its place; what that one doesn't name
+of `tiles` and `signin` stays as it was asked for, and a restart at once takes
+the same from the one that waits. `DELETE …/restart` takes it back, and the end
+of the session ends it. A primary that is protected meanwhile restarts the
+session at once; what waited goes on waiting in the new one.
+
+Every client sees it: `restart` in the session's row and in the tail page's
+`state`, and a `restart` event `{waits?}` at each change: `{at, tiles?,
+signin?: {use, name?}}`, with `tiles` every tile the session has then, `use` as
+`signin` was given, `name` a saved sign-in's (left out in a session the
+person's workspace agent started).
+
+An xbind from before this doesn't read `when` and restarts at once: ask only
+where `GET /whoami` lists `restart-waits/1`.
+
+**Messages.** While a restart waits, a message (`POST …/queue`) is held, never
+steered into the running turn. What is held when a session is opened again,
+for any reason, goes into the new one, in its order, with its files and ids,
+before anything else: a `prompt` there answers 409 until it went. Held for a
+workspace agent, a message is judged as it goes in, as ever.
+
+**Who shows the old session goes on with the new one.** The old one's last
+event is `restart {to: <id>}`; the new one's row has `was`, the sessions it
+goes on from, the newest first (at most 8), so a listing alone says it. The new
+one is there a moment after the event. If it can't be opened after all, an
+empty `restart` event and an `exited` status with `why` follow. A message, a
+cancel, a `DELETE` of held messages or of the session that names the old one is
+the new one's; any other route answers `404 {error, to}`. All of it as long as
+this xbind runs. (A person's workspace agent has to name the new session
+itself: its approvals are for the one they name.)
+
+**The conversation.** An agent that can reopen it has it. One that can't,
+because the session's home changed or it reopens none, is told: its first
+prompt carries, before the person's words and marked as xbin's, what the person
+and the agent said, without tool output, the newest 40,000 characters. The log
+shows the person's words alone, and a `notice` `{text, from}` names the past
+session (`from`) the conversation is in. (Not where that conversation belongs
+to a partition the new session isn't in: the notice says so.)
 
 ### Agent preferences
 
@@ -1378,7 +1444,8 @@ before the page's events, whose `queue` events are newer), and `llm` —
 `"connector"` or `"own"`: who serves the session's model calls (D226;
 absent where the workspace's LLM connector isn't offered to it), with
 `llmOffered: true` when the connector is only offered (SessionInfo
-`llmOffered`). An older xbind
+`llmOffered`), and `restart`, the restart that waits for the turn's end
+(a `restart` event's `waits`; taken as `queue` is). An older xbind
 ignores both parameters and answers the whole replay — a client tells
 them apart by `hasOlder`.
 
@@ -1431,7 +1498,8 @@ events are missing. Past 64 MiB a session's oldest part goes
 | `subagent` | `{id, toolCallId?, label, task?, harness, harnessName, state, needs?, turn, runsOn, why?, stop?, error?, answer?, files?, filesKnown}` — xbin's, not the agent's (D345): a sub-agent of this session, logged when it is started and each time it moves. `id` its session; `toolCallId` the `agent_spawn` call of this log that started it, when xbind could tell (a client draws that call as the sub-agent's card; without it, a card of its own where the first event is); `state`: `starting` \| `working` \| `needs` (it waits for its person: `needs` `question` \| `approval` \| `signin`) \| `idle` (its turn is over: the result is there) \| `error` \| `ended`; `runsOn`: `signin` (its person's saved sign-in) \| `connector` (the workspace's models), `why` why the sign-in isn't used where it was chosen; with a result, `stop` (the turn's stopReason; `ended`: the session ended first), `error`, `answer` (its first 600 characters), `files` (how many changed, with `filesKnown`). Later events of a sub-agent replace the earlier one's fields. A client that doesn't know the type skips it |
 | `gap` | `{before}` — on a `?follow=1` stream: the cursor predated the log's ring; earlier events were dropped. `{from, to}` (its `seq` is `from`) — in a page: the kept log lacks those events (the disk fell behind; §The kept log) |
 | `queue` | `{items:[{id, text, files?, at}], sent?, dropped?, returned?, reason?}` — xbin's, not the agent's (D197): the messages held for the running turn's end after a change (`POST`/`DELETE …/queue`) — the whole list, replacing the last; `text` is a preview (200 characters), `files` the attachments' names. `sent` lists the ids that just went in as a prompt (its user `message.delta` follows); `dropped` counts held messages that went without being sent, with `reason` (the session ended; a prompt refused for good — a `notice` says so too); `returned` lists held messages of the person's workspace agent that were not delivered because the session was switched meanwhile to a mode that acts without asking — the one it reports, or one a client asked for that the agent hasn't answered yet (D250; `reason` says so, and a `notice`; that agent's compact read of its sessions carries them too) — the person's own held messages go in as ever. A client that doesn't know the type skips it |
-| `notice` | `{text, info?, llm?, offered?, signin?}` — a line xbin itself says in the session, not the agent; a client shows it muted, as its own row (the Agent tab does; a client that doesn't know the type skips it). `info: true` marks a line that is information alone — it asks nothing of the person and says nothing went wrong: who serves the session's model calls and why the connector doesn't, the saved sign-in it uses or why one isn't used (by a choice or a rule), a base image that moved, a new home that is encrypted — which a client may let its person hide: the Agent tab's × ("Don't show this again") hides the line by its words for the person, in every later session too (their `dismissed` pref, kind `notices`; [protocol/workspace.md](/docs/protocol/workspace.md) `/prefs`). A line without it — a trust question, a saved sign-in that failed or expired, a refusal, why a session ended, held messages not sent, a home that isn't encrypted, and every line of a log written before the mark — is never hidden. Today: the session's start moved the tile's terminal layer to a new base image, resetting everything outside the workspace files and `$HOME` (base auto-update, D175; the event is the session's first); held messages that were not sent (D197); who serves the session's model calls, when that needs saying (D226): the workspace's LLM connector serves it (`llm: "connector"`, among the session's first events — a client may show it in its header; `offered: true` when the connector is only the CLI's default, which its own or the project's configuration can leave out, as SessionInfo `llmOffered`), it can't have the connector it otherwise would (a session without network or on a non-primary deployment, no model), or the connector refused one of its model calls — the status, the error's code and its message, once per kind while the CLI retries (a CLI often shows nothing of a `429`); what the session signs in with, when the person has a saved sign-in (D230: `signin: {source, id?, name?, why?}`, among the session's first events — "Using your saved sign-in ‹name›", or why it isn't used here), and why a session on a saved sign-in was ended (the sign-in removed or replaced, someone else gaining terminal access to the tile, the account signed out); and, as a session ends, that the kernel ended one of its processes at the session's memory limit (D306: "This session ran out of memory…" — the agent itself, usually, which is then why it ended) |
+| `restart` | `{waits?, to?}` — xbin's, not the agent's: the restart that waits for the running turn's end after a change, `{at, tiles?, signin?}`, none when absent; `to`, on the session's last event, the session it was opened again as ([A session opened again](#a-session-opened-again)). A client that doesn't know the type skips it |
+| `notice` | `{text, info?, llm?, offered?, signin?, from?}` — a line xbin itself says in the session, not the agent; a client shows it muted, as its own row (the Agent tab does; a client that doesn't know the type skips it). `info: true` marks a line that is information alone — it asks nothing of the person and says nothing went wrong: who serves the session's model calls and why the connector doesn't, the saved sign-in it uses or why one isn't used (by a choice or a rule), a base image that moved, a new home that is encrypted — which a client may let its person hide: the Agent tab's × ("Don't show this again") hides the line by its words for the person, in every later session too (their `dismissed` pref, kind `notices`; [protocol/workspace.md](/docs/protocol/workspace.md) `/prefs`). A line without it — a trust question, a saved sign-in that failed or expired, a refusal, why a session ended, held messages not sent, a home that isn't encrypted, and every line of a log written before the mark — is never hidden. Today: the session's start moved the tile's terminal layer to a new base image, resetting everything outside the workspace files and `$HOME` (base auto-update, D175; the event is the session's first); held messages that were not sent (D197); who serves the session's model calls, when that needs saying (D226): the workspace's LLM connector serves it (`llm: "connector"`, among the session's first events — a client may show it in its header; `offered: true` when the connector is only the CLI's default, which its own or the project's configuration can leave out, as SessionInfo `llmOffered`), it can't have the connector it otherwise would (a session without network or on a non-primary deployment, no model), or the connector refused one of its model calls — the status, the error's code and its message, once per kind while the CLI retries (a CLI often shows nothing of a `429`); what the session signs in with, when the person has a saved sign-in (D230: `signin: {source, id?, name?, why?}`, among the session's first events — "Using your saved sign-in ‹name›", or why it isn't used here), and why a session on a saved sign-in was ended (the sign-in removed or replaced, someone else gaining terminal access to the tile, the account signed out); in a session opened again without its agent's memory, that its conversation goes on from an earlier one, the past session `from` (a client opens it at a press); why a restart that waited for the turn's end didn't happen; and, as a session ends, that the kernel ended one of its processes at the session's memory limit (D306: "This session ran out of memory…" — the agent itself, usually, which is then why it ended) |
 
 ### Images a call answered with (D398)
 

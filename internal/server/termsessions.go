@@ -216,6 +216,9 @@ func (s *Server) apiTermSessions(w http.ResponseWriter, r *http.Request) {
 					row["last"] = last
 				}
 			}
+			if to := s.Term.WentOn(p, id); to != "" { // it was opened again as that one (agentrestart.go)
+				row["to"] = to
+			}
 			out = append(out, row)
 		}
 		WriteJSON(w, http.StatusOK, out)
@@ -268,6 +271,9 @@ func (s *Server) handleTermKill(w http.ResponseWriter, r *http.Request) {
 	if p.ReadOnly() { // (view-as: the /ws/ plane has no gate of its own for it, authedTerminal)
 		http.Error(w, readOnlyMsg, http.StatusForbidden)
 		return
+	}
+	if _, live := s.Term.Info(id); !live {
+		id = s.Term.SessionNow(r.Context(), p, id) // it was opened again as another: that one ends (agentrestart.go)
 	}
 	if err := s.Term.MayKill(id, p); err != nil {
 		http.Error(w, err.Error(), agentStatus(err))

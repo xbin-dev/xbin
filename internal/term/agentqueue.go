@@ -20,6 +20,10 @@ package term
 // with interrupt (⌘/Ctrl+Enter in the tab) cancels the running turn and
 // goes in when that turn has ended. The session's end drops what is still
 // held, said in the log (a notice).
+//
+// Where a restart waits for the turn's end (restartwish.go) every message is
+// held, and none goes in here: they go into the session that takes this
+// one's place, before anything else.
 
 import (
 	"context"
@@ -237,8 +241,12 @@ func (m *Manager) ReserveQueue(id string) (release func(), err error) {
 // held): its status, the agent's own turn, what is held, a prompt on its
 // way. Steering is the caller's to say (the driver's).
 func (st *agentState) queueStateLocked() sdkacp.QueueState {
-	return sdkacp.QueueState{Status: st.status, Detached: st.det.Running(), Held: len(st.queue),
+	q := sdkacp.QueueState{Status: st.status, Detached: st.det.Running(), Held: len(st.queue),
 		Sending: st.flushing || st.prompting.Load()}
+	if st.move.wish != nil || st.move.to != "" { // what comes is held, and stays (restartwish.go)
+		q.Held, q.Sending = q.Held+1, true
+	}
+	return q
 }
 
 // AgentQueue takes a message for session id whatever it is doing — the
@@ -248,12 +256,21 @@ func (st *agentState) queueStateLocked() sdkacp.QueueState {
 // and nothing is held yet (QueueSteered), else it is held for the turn's
 // end (QueueHeld) — as it is while the agent runs a turn of its own
 // (agentdetached.go). interrupt holds it and cancels the running turn, so
-// it goes in once that turn has ended.
-func (m *Manager) AgentQueue(ctx context.Context, id string, p agent.Prompt, interrupt bool) (QueueResult, error) {
+// it goes in once that turn has ended. ErrMoved: the session is being opened
+// again as another, and what it held is on its way there (SessionNow).
+func (m *Manager) AgentQueue(ctx context.Context, id string, p agent.Prompt, interrupt bool) (res QueueResult, err error) {
 	s, st, err := m.agentOf(id)
 	if err != nil {
+		if m.moveOf(id) != nil {
+			err = ErrMoved
+		}
 		return QueueResult{}, err
 	}
+	defer func() {
+		if errors.Is(err, agent.ErrEnded) && st.closing() {
+			err = ErrMoved
+		}
+	}()
 	select {
 	case <-st.ready:
 	case <-st.done: // (after ready, when its start failed: agentstart.go)
@@ -268,7 +285,14 @@ func (m *Manager) AgentQueue(ctx context.Context, id string, p agent.Prompt, int
 	}
 	st.mu.Lock()
 	startErr, q := st.startErr, st.queueStateLocked()
+	st.move.taking++ // decided and taken in one step, for a restart that waits
 	st.mu.Unlock()
+	defer func() {
+		st.mu.Lock()
+		st.move.taking--
+		st.mu.Unlock()
+		m.kickQueue(s) // the turn may have ended while it was being held, or a restart waited for this
+	}()
 	if startErr != nil {
 		return QueueResult{}, fmt.Errorf("the agent did not start: %w", startErr)
 	}
@@ -323,7 +347,6 @@ func (m *Manager) AgentQueue(ctx context.Context, id string, p agent.Prompt, int
 			}
 		}
 	}
-	m.kickQueue(s) // the turn may have ended while it was being held
 	return QueueResult{Outcome: QueueHeld, ID: item.ID}, nil
 }
 
@@ -335,6 +358,10 @@ func (s *Session) hold(m *Manager, p agent.Prompt, by queuedBy) (Queued, error) 
 		q.Files = append(q.Files, a.Name)
 	}
 	st.mu.Lock()
+	if st.move.took { // the next session has the others already
+		st.mu.Unlock()
+		return Queued{}, ErrMoved
+	}
 	if len(st.queue) >= maxQueued {
 		st.mu.Unlock()
 		return Queued{}, ErrQueueFull
@@ -440,13 +467,21 @@ func (m *Manager) KickQueue(id string) {
 	}
 }
 
-// kickQueue starts a flush when something is held and no turn runs.
+// kickQueue starts a flush when something is held and no turn runs — or the
+// restart that waited for that, which takes what is held along.
 func (m *Manager) kickQueue(s *Session) {
 	st := s.agent
 	st.mu.Lock()
+	due := st.wishDueLocked()
+	if due {
+		m.beginMoveLocked(s)
+	}
 	go1 := st.queueStateLocked().Flush()
 	st.mu.Unlock()
-	if go1 {
+	switch {
+	case due:
+		go m.grantWish(s)
+	case go1:
 		go m.flushQueue(s)
 	}
 }
@@ -584,8 +619,12 @@ func joinPrompts(batch []queueItem) agent.Prompt {
 }
 
 // dropQueue: the session ended with messages held — they go, and the log
-// says so (the pump, before the session's teardown).
+// says so (the pump, before the session's teardown) — but for one that is
+// opened again as another, which gets them (restartmove.go).
 func (s *Session) dropQueue(m *Manager, why string) {
+	if s.handOver(m) {
+		return
+	}
 	st := s.agent
 	st.mu.Lock()
 	n := len(st.queue)

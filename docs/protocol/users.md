@@ -115,7 +115,10 @@ GET    /whoami                    any. caller identity + permissions; for
                                    archive, protocol/tiles.md §Deleting a
                                    tile) — the app shows its Diagnose
                                    context and Delete… only where they are
-                                   listed. Absent from an xbind older than
+                                   listed — and "restart-waits/1" (POST
+                                   /term/sessions/<id>/restart takes when:
+                                   "idle", protocol/agents.md §A session
+                                   opened again). Absent from an xbind older than
                                    them
 
 POST   /impersonate               admin. {user} → {url, user, expiresIn}:

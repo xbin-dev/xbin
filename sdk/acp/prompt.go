@@ -205,6 +205,9 @@ func (c *Client) refuseFiles(p Prompt, caps PromptCapabilities) error {
 // prompt).
 func (c *Client) promptBlocks(ctx context.Context, p Prompt, caps PromptCapabilities) ([]ContentBlock, []AttachmentInfo, error) {
 	var blocks []ContentBlock
+	if p.Before != "" {
+		blocks = append(blocks, ContentBlock{Type: "text", Text: p.Before})
+	}
 	if p.Text != "" || len(p.Attachments) == 0 {
 		blocks = append(blocks, ContentBlock{Type: "text", Text: p.Text})
 	}

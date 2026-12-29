@@ -94,7 +94,8 @@ func (m *Manager) trustOn(p auth.Principal, tiles []string, forced bool) *Signin
 // on several tiles, on more of them, as p approved it (d): the session is
 // restarted with them (RestartAgentWith) and handed prompt. resumed: it has
 // its conversation; not, where its home had to change (a tile somebody else
-// can change, which p didn't trust): it starts with prompt alone.
+// can change, which p didn't trust): it is told what was said, before prompt
+// (restarttalk.go).
 func (m *Manager) ContinueAgent(ctx context.Context, p auth.Principal, id, prompt string, d *DelegateStart) (info SessionInfo, resumed bool, res QueueResult, code int, err error) {
 	s, _, err := m.agentOf(id)
 	if err != nil {

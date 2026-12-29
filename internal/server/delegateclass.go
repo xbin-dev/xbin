@@ -420,6 +420,7 @@ var delegateClasses = map[string]delegateRow{
 	"DELETE /term/sessions/{id}/signin/device":    dNever(neverSignins),
 	"POST /term/sessions/{id}/options":            dNever(neverSettings),
 	"POST /term/sessions/{id}/restart":            dNever(neverSettings),
+	"DELETE /term/sessions/{id}/restart":          dNever(neverSettings),
 	"PATCH /term/sessions/{id}":                   dNever(neverSettings),
 	"DELETE /agent/history/{id}":                  dNever(neverDelete),
 
