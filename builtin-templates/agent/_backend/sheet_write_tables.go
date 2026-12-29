@@ -8,6 +8,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -16,6 +18,7 @@ type bookTable struct {
 	part, name string
 	on         xlsxRange
 	head       int // rows of its header
+	total      int // and of its totals
 	cols       []string
 }
 
@@ -40,6 +43,7 @@ func (b *bookParts) tables(sheetPart string) (out []*bookTable) {
 				if s.value("headerRowCount") == "0" {
 					t.head = 0
 				}
+				t.total, _ = strconv.Atoi(s.value("totalsRowCount"))
 			case s.is("tableColumn"):
 				t.cols = append(t.cols, cellString(s.value("name")))
 			}
@@ -65,6 +69,17 @@ func (st *sheetState) headOf(c, r int) *bookTable {
 func (st *sheetState) tableWith(at xlsxRange) *bookTable {
 	for _, t := range st.tables {
 		if t.on.meets(at) {
+			return t
+		}
+	}
+	return nil
+}
+
+// below is the table that ends right above some of these cells (nil: none).
+// Excel makes a table longer when somebody types there.
+func (st *sheetState) below(at xlsxRange) *bookTable {
+	for _, t := range st.tables {
+		if at.r1 == t.on.r2+1 && t.total == 0 && at.c1 <= t.on.c2 && at.c2 >= t.on.c1 {
 			return t
 		}
 	}
@@ -138,16 +153,19 @@ func (w *sheetWriter) renameColumns(ctx context.Context, b *viewBook, p *bookPar
 			if err != nil {
 				return false, err
 			}
-			patch, i := &partPatch{b: src}, 0
-			for s := (&tagScan{b: src}); s.next(); {
-				if s.is("tableColumn") {
-					if from, to := s.attr("name"); i < len(now) && now[i] != t.cols[i] {
-						patch.putAttr(from, to, strings.ReplaceAll(filedText(now[i]), "\n", "_x000a_"))
-					}
-					i++
+			p.put(t.part, t.withColumns(src, now, func(i int) (total string, is bool) {
+				at := xlsxRange{t.on.c1 + i, t.on.r2, t.on.c1 + i, t.on.r2}
+				if t.total == 0 || !slices.ContainsFunc(w.wrote, func(a sheetArea) bool { return strings.EqualFold(a.sheet, sh.Name) && a.meets(at) }) {
+					return "", false
 				}
-			}
-			p.put(t.part, patch.bytes())
+				c := sh.data.at(at.c1, at.r1)
+				if c == nil {
+					return "", true
+				} else if c.f > 0 {
+					return "=" + sh.data.formulas[c.f-1].text, true
+				}
+				return c.v, true
+			}))
 		}
 	}
 	if len(changed) == 0 {
@@ -156,6 +174,49 @@ func (w *sheetWriter) renameColumns(ctx context.Context, b *viewBook, p *bookPar
 	_, err := p.relink(ctx, &sheetMove{columns: changed})
 	return true, err
 }
+
+// withColumns is a table's part with the names its columns have now, and what
+// its totals row has: a table says that too, and Excel goes by it. total is
+// what was written there under a column, a formula with its =.
+func (t *bookTable) withColumns(src []byte, now []string, total func(i int) (string, bool)) []byte {
+	p := &partPatch{b: src}
+	i, anew, formula := -1, false, "" // the column, its total is another, and what of that isn't there yet
+	for s := (&tagScan{b: src}); s.next(); {
+		switch {
+		case s.is("tableColumn"):
+			i++
+			var to []string
+			if now[i] != t.cols[i] {
+				to = append(to, "name", headText(now[i]))
+			}
+			is, ok := total(i)
+			if anew, formula = ok, ""; ok {
+				adds, label := noAttr, noAttr
+				if f, a := strings.CutPrefix(is, "="); a {
+					adds, formula = "custom", "<"+string(s.prefix)+"totalsRowFormula>"+xmlTextMarks.Replace(f)+"</"+string(s.prefix)+"totalsRowFormula>"
+				} else if is != "" {
+					label = headText(is)
+				}
+				to = append(to, "totalsRowFunction", adds, "totalsRowLabel", label)
+			}
+			if s.set(p, to...); s.alone && formula != "" {
+				p.put(s.end-2, s.end, ">"+formula+"</"+string(s.prefix)+"tableColumn>")
+				formula = ""
+			}
+		case anew && s.is("totalsRowFormula"):
+			at := s.at
+			s.content()
+			p.put(at, s.end, "")
+		case formula != "" && (s.is("xmlColumnPr") || s.is("extLst") || s.ends("tableColumn")):
+			p.put(s.at, s.at, formula)
+			formula = ""
+		}
+	}
+	return p.bytes()
+}
+
+// headText is a header's text as a table has it.
+func headText(s string) string { return strings.ReplaceAll(filedText(s), "\n", "_x000a_") }
 
 // field is Sales[Qty], or Sales[[#This Row],[Qty]:[Price]], with the names its
 // columns have now.

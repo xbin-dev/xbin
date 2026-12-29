@@ -119,7 +119,7 @@ type sheetWriter struct {
 	ctx   context.Context
 	data  []byte         // it as it was when it was last opened (nil: a new one)
 	f     *excelize.File // open in excelize,
-	parts *bookParts     // or as its parts (of f: as they were before)
+	parts *bookParts     // or as its parts
 	ops   []sheetOp
 	did   excelizeDid // what they have changed of f
 
@@ -232,7 +232,7 @@ func (w *sheetWriter) excel() (*excelize.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	w.data = data
+	w.data, w.parts = data, nil // (they are as large as the sheets are)
 	w.f, err = openXlsx(data)
 	return w.f, err
 }

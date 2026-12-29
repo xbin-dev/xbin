@@ -43,3 +43,29 @@ func TestTableFieldRenamed(t *testing.T) {
 		}
 	}
 }
+
+// What a table says of its totals row is what stands there, and rows below a
+// table aren't its own, which the answer says.
+func TestSheetWriteTableTotals(t *testing.T) {
+	d := newSheetDesk(t)
+	table := func(total string) string {
+		return `<table xmlns="` + ooxMain + `" id="1" name="Sales" displayName="Sales" ref="A1:D3"` + total + `><tableColumns count="4"><tableColumn id="1" name="Item" totalsRowLabel="Total"/><tableColumn id="2" name="Qty" totalsRowFunction="sum"/>` +
+			`<tableColumn id="3" totalsRowFunction="custom" name="Sum"><calculatedColumnFormula>1</calculatedColumnFormula><totalsRowFormula>7</totalsRowFormula><extLst/></tableColumn><tableColumn id="4" name="D" totalsRowFunction="max"/></tableColumns></table>`
+	}
+	book := func(total string) []byte {
+		return bookOf(t, []string{rowsXML("Item ~ Qty ~ Sum ~ D", "a ~ 3 ~ 6 ~ 1", "Total ~ =SUBTOTAL(109,Sales[Qty])|3 ~ =7|7 ~ =SUBTOTAL(104,Sales[D])|1") + `<tableParts count="1"><tablePart r:id="rId1"/></tableParts>`},
+			[2]string{"xl/worksheets/_rels/sheet1.xml.rels", relsXML + relXML("rId1", "table", "../tables/table1.xml") + `</Relationships>`}, [2]string{"xl/tables/table1.xml", table(total)})
+	}
+	d.put("t.xlsx", book(` totalsRowCount="1"`))
+	d.write("t.xlsx", `[{"op":"set","cell":"A3","values":[["All & more","=AVERAGE(Sales[Qty])*1"]]},{"op":"set","cell":"C3","values":[["=SUM(C2:C2)<9"]]},{"op":"clear","range":"D3"}]`)
+	mustContain(t, "table", d.part("t.xlsx", "xl/tables/table1.xml"), `<tableColumn id="1" name="Item" totalsRowLabel="All &amp; more"/><tableColumn id="2" name="Qty" totalsRowFunction="custom"><totalsRowFormula>AVERAGE(Sales[Qty])*1</totalsRowFormula></tableColumn>`+
+		`<tableColumn id="3" totalsRowFunction="custom" name="Sum"><calculatedColumnFormula>1</calculatedColumnFormula><totalsRowFormula>SUM(C2:C2)&lt;9</totalsRowFormula><extLst/></tableColumn><tableColumn id="4" name="D"/>`)
+	d.put("t.xlsx", book(""))
+	mustContain(t, "below", d.write("t.xlsx", `[{"op":"set","cell":"A4","values":[["b",4,null]]}]`), "set Sheet1!A4:C4; that is below the table Sales (A1:D3), which doesn't grow by itself here")
+	for _, op := range []string{`{"op":"set","cell":"A4","values":[[null,""]]}`, `{"op":"set","cell":"F4","value":1}`, `{"op":"set","cell":"A5","value":1}`} {
+		mustLack(t, op, d.write("t.xlsx", `[`+op+`]`), "below the table")
+	}
+	if s := d.part("t.xlsx", "xl/tables/table1.xml"); s != table("") {
+		t.Error(s)
+	}
+}

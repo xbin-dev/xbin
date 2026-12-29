@@ -142,9 +142,9 @@ func (b *bookParts) prepare(part string, targets []xlsxRange) (*sheetState, erro
 	shared := map[string]*group{}
 	st := &sheetState{part: b.key(part), rich: map[[2]int]bool{}}
 	s, p := &cellTags{tagScan: tagScan{b: src}}, &partPatch{b: src}
-	var looks []span     // the columns that have a look of their own
-	row := false         // and so has this row
-	var filter xlsxRange // the sheet's filter
+	looks := make([]int, sheetMostCol+2) // how many looks of their own columns have, by where they begin and end
+	row := false                         // and this row has one
+	var filter xlsxRange                 // the sheet's filter
 	for s.next() {
 		c, r := s.c, s.r
 		switch {
@@ -152,13 +152,18 @@ func (b *bookParts) prepare(part string, targets []xlsxRange) (*sheetState, erro
 			if k, _ := strconv.Atoi(s.value("style")); k > 0 {
 				from, _ := strconv.Atoi(s.value("min"))
 				to, _ := strconv.Atoi(s.value("max"))
-				looks = append(looks, span{from, to})
+				looks[min(max(from, 1), sheetMostCol+1)]++
+				looks[min(max(to+1, from, 1), sheetMostCol+1)]--
+			}
+		case s.is("sheetData"):
+			for i := 1; i < len(looks); i++ {
+				looks[i] += looks[i-1]
 			}
 		case s.is("row"):
 			k, _ := strconv.Atoi(s.value("s"))
 			row = k > 0
 		case s.is("c"):
-			if k, _ := strconv.Atoi(s.value("s")); k == 0 && (row || slices.ContainsFunc(looks, func(l span) bool { return c >= l[0] && c <= l[1] })) {
+			if k, _ := strconv.Atoi(s.value("s")); k == 0 && (row || c <= sheetMostCol && looks[c] > 0) {
 				plain, err := b.plainStyle()
 				if err != nil {
 					return nil, err
@@ -387,6 +392,9 @@ func (w *sheetWriter) set(f *excelize.File, sheet string, op *sheetOp) error {
 		if len(x.cells) > 0 {
 			said += "; " + cellsNamed(x.cells) + " " + x.what
 		}
+	}
+	if t := st.below(at); t != nil && slices.ContainsFunc(rows, func(row []any) bool { return slices.ContainsFunc(row, func(v any) bool { return v != nil && v != "" }) }) {
+		said += fmt.Sprintf("; that is below the table %s (%s), which doesn't grow by itself here: what goes by its name doesn't count it", t.name, t.on.name())
 	}
 	w.say("set %s!%s:%s%s", sheet, cellName(at.c1, at.r1), cellName(at.c2, at.r2), said)
 	return nil
