@@ -200,8 +200,13 @@ func TestTableHeadings(t *testing.T) {
 		{"after names of another table", "PLN,in,out\nx,5,6\n\nDay,What,Whose,Kind,Sum\n2024-01-02,a,b,c,5\n", 4},
 	} {
 		_, d := tableRows(t, "t.csv", c.data)
-		if c.row == 0 && (d.heads != nil || d.Freeze != nil) || c.row > 0 && (!reflect.DeepEqual(d.Freeze, []int{0, c.row}) || len(d.heads) != 1 || d.heads[0][1] != c.row) {
-			t.Errorf("%s: headings in %v, frozen %v, want row %d", c.name, d.heads, d.Freeze, c.row)
+		// (the first row is frozen; one below others stays in sight alone, once it is reached)
+		stays := d.Head
+		if reflect.DeepEqual(d.Freeze, []int{0, 1}) {
+			stays++
+		}
+		if stays != c.row || len(d.heads) != min(c.row, 1) || c.row > 0 && d.heads[0][1] != c.row || d.Head > 0 && d.Freeze != nil {
+			t.Errorf("%s: headings in %v, frozen %v, %d stays, want row %d", c.name, d.heads, d.Freeze, d.Head, c.row)
 		}
 	}
 }

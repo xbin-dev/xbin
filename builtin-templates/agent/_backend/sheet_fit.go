@@ -35,6 +35,9 @@ const (
 	// parts on a million numbers would take a quarter of a minute.
 	fitWork     = 20_000_000
 	generalWork = 10 // of a number without a format
+
+	fitSpans    = 4000
+	hiddenSpans = 50_000 // (a filter leaves a row here and there out of a long list: one that is shown after all would be taken for a match)
 )
 
 // glyphs is how wide the letters from the blank to ~ are in the grid's font
@@ -284,9 +287,9 @@ func (b *viewBook) fit(d *sheetData) {
 	if d.noRows && next <= d.Rows {
 		d.Heights = append(d.Heights, span{next, d.Rows, 0})
 	}
-	if len(d.Heights) > 4000 { // (each row its own: only which are hidden)
+	if len(d.Heights) > fitSpans { // (each row its own: only which are hidden)
 		d.Heights = slices.DeleteFunc(d.Heights, func(h span) bool { return h[2] != 0 })
-		d.Heights = d.Heights[:min(len(d.Heights), 4000)]
+		d.Heights = d.Heights[:min(len(d.Heights), hiddenSpans)]
 	}
 }
 

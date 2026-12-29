@@ -49,7 +49,9 @@ func openTable(ctx context.Context, data []byte, name string) (*viewBook, error)
 			return nil, ctx.Err()
 		}
 		if r > viewMaxRows || len(d.cells) >= viewMaxCells {
-			d.Cut = strings.TrimSpace(text[t.at:]) != ""
+			if strings.TrimSpace(text[t.at:]) != "" {
+				d.lacks(&d.cutRows)
+			}
 			break
 		}
 		row := viewRow{r: int32(r), at: int32(len(d.cells)), h: -1}
@@ -59,7 +61,7 @@ func openTable(ctx context.Context, data []byte, name string) (*viewBook, error)
 				continue
 			}
 			if c > viewMaxCols {
-				d.Cut = true
+				d.lacks(&d.cutCols)
 				continue
 			}
 			x := viewCell{c: int32(c), v: clip(v, 4*viewMaxText)}
@@ -77,7 +79,11 @@ func openTable(ctx context.Context, data []byte, name string) (*viewBook, error)
 	d.Page = pageRows(d.Cols)
 	if h := d.headings(); h > 0 {
 		d.heads = []rect{{1, h, d.Cols, h}}
-		d.Freeze = []int{0, h}
+		if h == 1 {
+			d.Freeze = []int{0, 1}
+		} else { // (what stands over it, an address say, would take half of the grid)
+			d.Head = h
+		}
 	}
 	return b, nil
 }

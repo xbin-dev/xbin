@@ -93,7 +93,7 @@ type sheetData struct {
 
 	Rows    int    `json:"rows"`
 	Cols    int    `json:"cols"`
-	Cut     bool   `json:"cut,omitempty"`    // it has more than was read
+	More    string `json:"cut,omitempty"`    // what there is more of than is read (more): rows, cols, texts
 	Page    int    `json:"page"`             // how many rows one answer has
 	Width   int    `json:"width"`            // of a column, in Excel's pixels (a digit is 7 wide)
 	Widths  []span `json:"widths,omitempty"` // those of another width; 0: hidden
@@ -101,11 +101,18 @@ type sheetData struct {
 	Heights []span `json:"heights,omitempty"`
 	Freeze  []int  `json:"freeze,omitempty"` // columns, rows that stay in sight
 	NoLines bool   `json:"noLines,omitempty"`
+	Head    int    `json:"head,omitempty"` // the row that says what the columns are, where others stand over it: it stays in sight once it is reached
 	Merges  []rect `json:"merges,omitempty"`
+	Filter  bool   `json:"filter,omitempty"` // a filter is on, and leaves rows out: they are hidden
 	// what is on the sheet and isn't drawn
 	Charts   int `json:"charts,omitempty"`
 	Pictures int `json:"pictures,omitempty"`
 	Shapes   int `json:"shapes,omitempty"`
+	Comments int `json:"comments,omitempty"`
+
+	// it has more than was read, so that no sum over it is certain; and of what
+	Cut                        bool `json:"-"`
+	cutRows, cutCols, cutTexts bool
 
 	colStyles []int32 // by column (none: no column has one)
 	heads     []rect  // the header rows of its tables, which have their look by the table's style alone
@@ -204,9 +211,11 @@ func (b *viewBook) readSheet(ctx context.Context, data []byte, sh *viewSheet) er
 		case !errors.Is(err, errSheetBig) && len(d.rows) == 0:
 			return errSheetNot
 		}
-		d.Cut = true // what was read before it broke off, said to be a part
+		d.lacks(&d.cutRows) // what was read before it broke off, said to be a part
 	}
-	d.Cut = d.Cut || r.inData // (it ended before its rows did)
+	if r.inData { // (it ended before its rows did)
+		d.lacks(&d.cutRows)
+	}
 	r.finish()
 	if n := len(d.cells); cap(d.cells) > n+n/4 { // (most sheets have fewer than there was room for)
 		d.cells = append(make([]viewCell, 0, n), d.cells...)
@@ -423,7 +432,8 @@ func (r *sheetReader) startRow(t xml.StartElement) {
 	}
 	r.row, r.col = n, 0
 	if rows, _ := r.b.most(); n > rows || r.only == nil && len(r.d.cells) >= viewMaxCells {
-		r.d.Cut, r.full, r.inData = true, true, false
+		r.d.lacks(&r.d.cutRows)
+		r.full, r.inData = true, false
 		return
 	}
 	r.inRow, r.rowStyle = true, 0
@@ -490,8 +500,15 @@ func (r *sheetReader) endCell() {
 	if len(r.d.rows) == 0 {
 		return
 	}
-	if _, cols := r.b.most(); int(r.cell.c) > cols || r.only == nil && len(r.d.cells) >= viewMaxCells {
-		r.d.Cut = r.d.Cut || r.hasValue || r.hasFormula || r.text.Len() > 0
+	_, cols := r.b.most()
+	if past := int(r.cell.c) > cols; past || r.only == nil && len(r.d.cells) >= viewMaxCells {
+		switch {
+		case !r.hasValue && !r.hasFormula && r.text.Len() == 0:
+		case past:
+			r.d.lacks(&r.d.cutCols)
+		default:
+			r.d.lacks(&r.d.cutRows)
+		}
 		return
 	}
 	c := &r.cell
@@ -501,7 +518,7 @@ func (r *sheetReader) endCell() {
 		if i, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && i >= 0 && i < len(r.b.strings) {
 			c.v = r.b.strings[i]
 		} else if err == nil && r.b.lost {
-			if r.d.Cut = true; r.only != nil {
+			if r.d.lacks(&r.d.cutTexts); r.only != nil {
 				c.v = textLost
 			}
 		}
@@ -603,7 +620,7 @@ func (r *sheetReader) finish() {
 func pageRows(cols int) int { return min(200, max(20, 12_000/max(cols, 1))) }
 
 // readBeside reads what lies beside a sheet: its tables' header rows, and how
-// many charts, pictures and shapes are on it.
+// many charts, pictures, shapes and comments are on it.
 func (b *viewBook) readBeside(ctx context.Context, p *ooxPkg, sh *viewSheet, d *sheetData) {
 	seen := map[string]bool{} // (a file can name the same part again and again)
 	left := viewMaxShapes     // elements of all of them
@@ -630,6 +647,17 @@ func (b *viewBook) readBeside(ctx context.Context, p *ooxPkg, sh *viewSheet, d *
 				}
 				return nil
 			}, nil, nil)
+		case strings.HasSuffix(r.Type, "/comments"): // (a thread has one there too, for programs that know no threads)
+			src, _ := p.small(r.Target, 1<<20)
+			_ = walkXML(ctx, src, func(w *xmlWalk, se xml.StartElement) error {
+				if left--; left < 0 {
+					return io.EOF
+				}
+				if se.Name.Local == "comment" {
+					d.Comments++
+				}
+				return nil
+			}, nil, nil)
 		case strings.HasSuffix(r.Type, "/drawing"):
 			src, _ := p.small(r.Target, 1<<20)
 			_ = walkXML(ctx, src, func(w *xmlWalk, se xml.StartElement) error {
@@ -651,6 +679,23 @@ func (b *viewBook) readBeside(ctx context.Context, p *ooxPkg, sh *viewSheet, d *
 			}, nil, nil)
 		}
 	}
+}
+
+// lacks: the sheet has more of this (cutRows, cutCols, cutTexts) than is read.
+func (d *sheetData) lacks(of *bool) { *of, d.Cut = true, true }
+
+// more is what it has more of.
+func (d *sheetData) more() string {
+	var of []string
+	for _, x := range []struct {
+		cut  bool
+		what string
+	}{{d.cutRows, "rows"}, {d.cutCols, "cols"}, {d.cutTexts, "texts"}} {
+		if x.cut {
+			of = append(of, x.what)
+		}
+	}
+	return strings.Join(of, " ")
 }
 
 // row is the row r of the sheet (nil: nothing is in it).

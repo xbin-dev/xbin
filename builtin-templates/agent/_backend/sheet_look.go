@@ -323,7 +323,8 @@ func (b *viewBook) page(ctx context.Context, i, from int) (*sheetPage, error) {
 	b.fit(d)
 	p := &sheetPage{Sheets: b.sheets, Sheet: i, From: from, Cells: [][]*pageCell{}, Styles: map[string]cellLook{}}
 	if from == 1 {
-		p.Layout = d
+		p.Layout, d.More = d, d.more()
+		d.Filter = d.filtered && slices.ContainsFunc(d.rows, func(r viewRow) bool { return r.h == 0 })
 	}
 	for r := from; r < from+d.Page && r <= d.Rows; r++ {
 		if err := ctx.Err(); err != nil {

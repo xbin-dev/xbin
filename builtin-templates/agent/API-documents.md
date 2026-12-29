@@ -98,7 +98,7 @@ read: try again`), **502** when the file store didn't give the file.
 {"version": 3, "sheet": 0, "from": 1,
  "sheets": [{"name": "Budget"}, {"name": "Old", "hidden": true}, {"name": "Chart1", "chart": true}],
  "layout": {"rows": 1200, "cols": 8, "page": 200, "width": 64, "widths": [[1, 1, 131]], "height": 20, "heights": [[3, 3, 28], [9, 12, 0]],
-            "freeze": [1, 3], "noLines": true, "merges": [[1, 26, 8, 27]], "charts": 1, "pictures": 1, "shapes": 0, "cut": true},
+            "freeze": [1, 3], "noLines": true, "merges": [[1, 26, 8, 27]], "charts": 1, "pictures": 1, "comments": 3, "filter": true, "cut": "rows"},
  "cells": [[{"t": "Region", "s": "4"}, null, {"t": "1,234.50", "k": "n", "s": "7", "f": "SUM(B4:E4)", "v": "1234.5"}]],
  "styles": {"4": {"b": true, "bg": "#1F3864", "c": "#FFFFFF", "h": "center"}}}
 ```
@@ -108,9 +108,11 @@ read: try again`), **502** when the file store didn't give the file.
 - `widths` and `heights` are `[first, last, size]` in Excel's pixels (a digit is
   7 wide), 0 is hidden; a column nobody gave a width fits what it holds.
   `freeze` is columns, rows; `merges` are `[column, row, column, row]`. `charts`,
-  `pictures` and `shapes` are on the sheet and aren't in the answer. `cut`: the
-  file has more than is read (1.5 million cells, 800,000 rows, 1,024 columns; a
-  sheet that is forty times as large once inflated, and 16 MB more).
+  `pictures`, `shapes` and `comments` are on the sheet and aren't in the answer.
+  `filter`: one is on, and the rows it leaves out are hidden. `cut` is what the file
+  has more of than is read, `rows`, `cols` or both (1.5 million cells, 800,000 rows,
+  1,024 columns; a sheet that is forty times as large once inflated, and 16 MB more),
+  or `texts` where those its cells share break off.
 - A cell is `null` or `t`, the text as Excel shows it — a date in the
   computer's own short format as year-month-day, a whole number without a
   format with all its digits —, `k` (`n` a number, `c` TRUE, FALSE or an error),
@@ -132,7 +134,8 @@ read: try again`), **502** when the file store didn't give the file.
   there, without the quotes around it (one within is doubled, or `\"` where the
   rows say so). UTF-8 and UTF-16 are read (with their marks or without), and
   Windows-1250 and 1252. A row of words over figures or dates is its headings,
-  also below what a bank writes first: they have `t` and stay in sight.
+  and has `t`: the first row is frozen, and one below others (what a bank writes
+  first) is the layout's `head`, which stays in sight once it is reached.
 - A formula's result is the file's. Where the file has none (openpyxl's), or none
   to believe (`fullCalcOnLoad`, the 0 some programs put there), it is calculated
   here and says so with `e: "c"` — but only where it is certainly the one Excel
