@@ -8,8 +8,10 @@
  * much shorter while it shows, and the tile can't draw in it). It speaks of
  * the person's OWN agent sessions on the tile — GET /term/sessions?cwd=
  * <tile>&compact=1, the caller's sessions only, kind "agent" (a guided
- * sign-in's shell never is one) — seeded when the frame mounts on a tile
- * that has one, patched in place by `term` op `status` events, listed again
+ * sign-in's shell never is one); with several=1, so also those of another
+ * tile that work on this one too: they say on how many more they work, and
+ * their button goes to their tab, in that tile's window — seeded when the
+ * frame mounts on a tile that has one, patched in place by `term` op `status` events, listed again
  * on the directory's other ops, and asked again for the session's last line
  * when a status arrives that it doesn't hold already (a listing read after
  * the change said it: nothing to ask) and every few seconds while one works
@@ -42,6 +44,8 @@ import { liveCssText } from '/vendor/bx-live.js'; // the workspace's live marks 
 import { agentProviders } from '/vendor/frame-launcher.js';
 import { onReconnect } from '/vendor/events-socket.js';
 import { revealed } from '/vendor/agent-chrome-words.js'; // (hidden characters in text that isn't xbin's, shown)
+import { isSeveral, isGuest, eventHere, worksOn, tilesWord, listWords } from '/vendor/several.js';
+import { goTo } from '/vendor/frame-several.js';
 
 const POLL_MS = 4000;      // the last line, at most this often, while a session works and its tile is seen
 const FINISHED_MS = 60000; // "finished" leaves by itself after a minute
@@ -81,7 +85,7 @@ function storeFor(f) {
   return n;
 }
 
-const glance = (cwd) => fetch(`/api/xbin/term/sessions?cwd=${encodeURIComponent(cwd)}&compact=1`)
+const glance = (cwd) => fetch(`/api/xbin/term/sessions?cwd=${encodeURIComponent(cwd)}&compact=1&several=1`)
   .then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
 // refresh(s): the listing again — one at a time; asked while one is out, it
@@ -107,6 +111,7 @@ function apply(s, rows, asked) {
     if (!e) s.rows.set(r.id, (e = { id: r.id, ackTurn: Number(r.turn) || 0, turn: Number(r.turn) || 0, seenBusy: false, state: '', hidden: '', at: 0, last: '' }));
     e.provider = r.provider || '';
     e.origin = r.origin || '';
+    e.tiles = isSeveral(r) ? r.tiles : null; // all of them, the one whose window has its tab first
     e.parent = r.parent || ''; // a sub-agent of that session (D345): its parent's tab says it needs you too
     if (typeof r.last === 'string') e.last = r.last;
     if (!(e.at > asked)) patch(e, r); // a status event newer than this listing keeps its word
@@ -218,6 +223,16 @@ export function tabNeeds(f, id) {
   return '';
 }
 
+// noteState(f, id): what the strip would say of a session that works here — 'answer' | 'signin' | 'working' | 'error' |
+// 'finished' | '' (idle, or not known here) — for the rows of the start screen and the + menu (frame-several.js).
+export const noteState = (f, id) => storeFor(f).rows.get(id)?.state || '';
+
+// noteSet(f): the tiles of the person's session on several that works here now, or null (the "Reload held" chip's words).
+export function noteSet(f) {
+  for (const e of storeFor(f).rows.values()) if (e.tiles && (e.state === 'working' || e.state === 'answer')) return e.tiles;
+  return null;
+}
+
 // ---- the hooks bx-frame calls ----
 
 // noteMount(f): from connectedCallback, after the window's restore started
@@ -227,7 +242,7 @@ export function noteMount(f) {
   Promise.resolve(f._restoring).catch(() => { }).then(() => {
     if (!f.isConnected) return;
     const s2 = storeFor(f);
-    if (s2.rows.size || f._sessions.some((t) => t.kind === 'agent' && t.id && !t.ended && !t.history)) refresh(s2);
+    if (s2.rows.size || f._sessions.some((t) => t.kind === 'agent' && t.id && !t.ended && !t.history) || (f._guests || []).some((r) => r.kind === 'agent')) refresh(s2);
   });
   return s;
 }
@@ -247,7 +262,7 @@ export function noteUnmount(f) {
 // holds that status already); any other op lists again. One event reaches
 // each frame of the tile: handled once.
 export function noteEvent(f, e) {
-  if (e?.type !== 'term' || e.component !== f.src) return;
+  if (e?.type !== 'term' || (e.component !== f.src && !eventHere(e, f.src))) return;
   const s = storeFor(f), d = e.data || {};
   if (s.lastEv === e) return;
   s.lastEv = e;
@@ -292,7 +307,8 @@ function dismiss(f, e) {
 }
 
 function openOn(f, e) {
-  Promise.resolve(f.open({ session: e.id })).then((ok) => {
+  const there = isGuest(e, f.src); // its tab is in its first tile's window
+  Promise.resolve(there ? goTo(f, e) : f.open({ session: e.id })).then((ok) => {
     if (ok === false) return;
     if (e.state === 'finished') ack(e);
     changed(storeFor(f));
@@ -308,12 +324,14 @@ export function agentNote(f) {
   return html`<div class=${'agent-note ' + (v ? `${WORDS[v.e.state].tone} ${WORDS[v.e.state].mark || ''}` : 'none')} role="status" aria-live="polite" aria-atomic="false"
       data-state=${v?.e.state ?? nothing} data-session=${v?.e.id ?? nothing}>${v ? strip(f, v) : nothing}</div>`;
 }
+// what it says of the session's state, and in a narrow frame: one on several tiles says on how many it works
+const wordsOf = (e) => (e.tiles && e.state === 'working' ? { long: worksOn(e.tiles.length), short: `on ${tilesWord(e.tiles.length)}` } : { long: WORDS[e.state].word, short: WORDS[e.state].short });
 function strip(f, { e, count }) {
-  const w = WORDS[e.state], name = nameOf(e.provider);
-  return html`<div class="an-row">
+  const w = WORDS[e.state], name = nameOf(e.provider), say = wordsOf(e);
+  return html`<div class=${`an-row${e.tiles ? ' several' : ''}`}>
       <span class="an-mark" aria-hidden="true">${w.icon ? html`<bx-icon name=${w.icon}></bx-icon>` : html`<span class="an-pulse"></span>`}</span>
       <span class="an-name" title=${name}>${name}</span>
-      <span class="an-state"><span class="long">${w.word}</span><span class="short">${w.short}</span></span>
+      <span class="an-state" title=${e.tiles ? listWords(e.tiles) : nothing}><span class="long">${say.long}</span><span class="short">${say.short}</span></span>
       ${e.origin === 'agent' ? html`<span class="an-origin" title=${ORIGIN_WORDS}>${ORIGIN_WORDS}</span>` : nothing}
       ${e.last ? html`<span class="an-last" data-own-words title=${`The coding agent's own last line, not checked by xbin: ${revealed(e.last)}`} aria-hidden="true">“${revealed(e.last)}”</span>` : nothing}
       <span class="an-grow"></span>
@@ -353,7 +371,7 @@ export function noteTestApi(f) {
     state: v?.e.state ?? '',
     session: v?.e.id ?? null,
     name: v ? nameOf(v.e.provider) : '',
-    words: v ? WORDS[v.e.state].word : '',
+    words: v ? wordsOf(v.e).long : '',
     origin: v?.e.origin === 'agent' ? ORIGIN_WORDS : '',
     last: v?.e.last ?? '',
     count: v?.count ?? 0,
@@ -422,6 +440,7 @@ export const noteCss = css`
   /* narrower: the last line goes, then who started it; the name, the state and the button stay */
   @container bx-agent-note (max-width: 720px) { .agent-note .an-last { display: none; } }
   @container bx-agent-note (max-width: 600px) { .agent-note .an-origin { display: none; } }
+  @container bx-agent-note (max-width: 480px) { .agent-note .several .long { display: none; } .agent-note .several .short { display: inline; } }
   @container bx-agent-note (max-width: 440px) { .agent-note .an-count { display: none; } }
   @container bx-agent-note (max-width: 400px) { .agent-note .an-state .long { display: none; } .agent-note .an-state .short { display: inline; } .agent-note .an-name { flex-shrink: 1; } }
   /* the live marks (the line, the waiting rule and tint), the rules theme.css carries */

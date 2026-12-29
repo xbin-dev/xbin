@@ -20,6 +20,7 @@ import { buffersFor, setInlineProvider, inlineProvider } from '/vendor/code-buff
 import { realInline, registerInline } from '/vendor/frame-assist.js';
 import { noteTestApi, isLoading } from '/vendor/frame-agent-note.js';
 import { holdTestApi } from '/vendor/frame-hold.js';
+import { severalTestApi } from '/vendor/frame-several.js';
 
 // The layouts open(layout) takes (the shell's tile menu): 'deployments'
 // once the tile's deployments state has loaded (frame-deploy.js hasLayout);
@@ -119,6 +120,8 @@ export function testApi(f) {
     get loading() { return isLoading(f); }, // the document hasn't fired load: the loading bar is drawn (D301)
     // the agent note (D301): {shown, state, session, name, words, origin, last, count, button, sessions}
     get agentNote() { return noteTestApi(f); },
+    // sessions on several tiles (frame-several.js): the ticks, the list, the rows of other tiles' sessions that work here
+    get several() { return severalTestApi(f); },
     get terminalOpen() { return f._termOpen; },
     closeTerminal() { f._termOpen = false; },
     open: (layout) => f.open(layout),
@@ -128,7 +131,7 @@ export function testApi(f) {
     focusTerminal() { elOf(f, 'bx-terminal', f._sessions[f._active])?.shadowRoot?.querySelector('textarea')?.focus(); },
     // key: the tab's identity (its element's data-key); ref: where the layout places it (D202); guess: its id is a
     // listing's guess its element has not confirmed (term-sessions.js tabsFrom)
-    get tabs() { return f._sessions.map((s) => ({ key: s.key, ref: s.ref, guess: !!(s.id && s.guess), kind: s.kind || 'shell', id: s.id, name: s.name, provider: s.provider, status: s.status, ended: !!s.ended, history: s.history || null, resume: s.resume || null, net: s.net, api: s.api !== false, deployment: s.deployment || '', gpu: s.gpu, vm: !!s.vm, run: s.run || null, origin: s.origin || '', homeAsk: !!s.homeAsk, parent: s.parent || '' })); },
+    get tabs() { return f._sessions.map((s) => ({ key: s.key, ref: s.ref, guess: !!(s.id && s.guess), kind: s.kind || 'shell', id: s.id, name: s.name, provider: s.provider, status: s.status, ended: !!s.ended, history: s.history || null, resume: s.resume || null, net: s.net, api: s.api !== false, deployment: s.deployment || '', gpu: s.gpu, vm: !!s.vm, run: s.run || null, origin: s.origin || '', homeAsk: !!s.homeAsk, parent: s.parent || '', ...(s.tiles ? { tiles: s.tiles } : {}) })); },
     // the session listings the tab list took (frame-launcher.js listed): how many, and the last one's ids
     get listing() { return { n: f._lists | 0, ids: (f._listedRows || []).map((r) => r.id) }; },
     get history() { return f._history || []; }, openHistory(id) { const r = (f._history || []).find((x) => x.id === id); if (r) openHistory(f, r); }, resumeHistory(id) { const r = (f._history || []).find((x) => x.id === id); if (r) resumeHistory(f, r); },

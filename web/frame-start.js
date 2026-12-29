@@ -34,6 +34,8 @@ import { splitHidden, openHarnessSettings, HIDDEN } from '/vendor/harness-hidden
 import { launchBanner, launchTarget } from '/vendor/frame-deploy.js';
 import { recentMenu, openSessionTrace, TRACE_WORDS } from '/vendor/agent-trace.js'; // a recent session's Diagnose context (D355)
 import { startCells, gridStep, kindKey } from '/vendor/start-cells.js';
+import { isSeveral, tilesWord, listWords } from '/vendor/several.js';
+import { startTiles, setMore, headWords, addButton, tileChips, guestRows, guestList } from '/vendor/frame-several.js';
 import { notOffered, loadProviders, lastKind, wantVM, rememberVM, recentRows, rowTitle, providerName, ago, openHistory, resumeHistory, begin, dropStart } from '/vendor/frame-launcher.js';
 
 // ---- the screen ----
@@ -43,20 +45,21 @@ export function launcher(f, pane, focus = () => {}) {
   return html`<div class="launcher" data-start>${startBody(f, pane, focus)}</div>`;
 }
 
-const tileName = (f) => f.src.split('/').pop() || f.src; // (what tells it from its folder's others, where the whole path would be cut)
-
 function startBody(f, pane, focus) {
   const vm = wantVM(f), target = launchTarget(f); // what a new session calls (10-ux §2.7); '' in the zero state
   const opts = { vm, target, last: kindKey(lastKind()), pane };
-  const run = (c) => { focus(); press(f, c, pane, (o) => f._startKind(c.provider ? 'agent' : 'shell', c.provider || null, o)); };
-  const recent = recentRows(f), asking = !f._history;
+  const run = (c) => { focus(); press(f, c, pane, (o) => f._startKind(c.provider ? 'agent' : 'shell', c.provider || null, { ...o, tiles: startTiles(f) })); };
+  const recent = recentRows(f), asking = !f._history, guests = guestRows(f).length;
+  const { where, title, several } = headWords(f); // the tile's own name, and how many more (a session on several)
   return html`<div class="lgrid">
     <div class="lstart">
-      <div class="ltop"><div class="lhead" role="heading" aria-level="2" title=${`Start a session in ${f.src}`}>Start a session<span class="lin"> in ${tileName(f)}</span></div>${target ? html`<span class="lsub ltarget" data-target title=${`What a new session’s tile API calls: ${target}`}>${target}</span>` : nothing}${vmSwitch(f, vm)}</div>
+      <div class="ltop"><div class=${`lhead${several ? ' several' : ''}`} role="heading" aria-level="2" title=${`Start a session in ${title}`}>Start<span class="las"> a session</span><span class="lin"> in ${where}</span></div>${addButton(f)}<span class="lgrow"></span>${target ? html`<span class="lsub ltarget" data-target title=${`What a new session’s tile API calls: ${target}`}>${target}</span>` : nothing}${vmSwitch(f, vm)}</div>
+      ${tileChips(f)}
       ${agentGrid(f, opts, run)}
       <div class="lnotes">${baseNotice(f)}${launchBanner(f)}</div>
     </div>
-    <div class=${`lside${recent.length || asking ? '' : ' bare'}`}>
+    <div class=${`lside${recent.length || asking || guests ? '' : ' bare'}`}>
+      ${guestList(f)}
       ${asking ? recentGrey() : recent.length ? recentList(f, recent, focus) : nothing}
       <bx-agent-jobs class="ljobs" tile=${f.src} compact @bx-agent-jobs-open=${(e) => { f._jobOpen = e.detail?.id || ''; f.open({ layout: 'jobs' }); }}></bx-agent-jobs>
     </div>
@@ -68,7 +71,8 @@ function startBody(f, pane, focus) {
  * (frame-launcher.js openNew), while it is asked for: the coding agents, in
  * the same grid, beside the words. That the words are the agent's page's and
  * not the person's is said above what scrolls: no length of the words and no
- * size of the window takes it out of sight.
+ * size of the window takes it out of sight. Without words it is the + menu's
+ * Several tiles (frame-several.js openSeveral), and Bash starts from it too.
  */
 const HANDOFF = 'handoff'; // its place for begin(), as a pane's id is
 export function handoff(f) {
@@ -76,23 +80,24 @@ export function handoff(f) {
   if (!h) return nothing;
   // the words stay until the session is there: Cancel on the home question gives this screen back
   const run = (c) => press(f, c, HANDOFF, async (o) => {
-    const ok = await f._startKind('agent', c.provider, { ...o, draft: h.draft });
+    const ok = await f._startKind(c.provider ? 'agent' : 'shell', c.provider || null, { ...o, draft: h.draft, tiles: startTiles(f) });
     if (ok && f._handoff === h) f._handoff = null;
     return ok;
   });
   // turned away: a start under way with it is too. By the keyboard, that goes on at the screen below
-  const away = (e) => { f._handoff = null; dropStart(f); if (!e.detail) focusStart(f); };
-  const title = `New session in ${f.src}`;
+  const away = (e) => { f._handoff = null; dropStart(f); if (h.several) setMore(f, []); if (!e.detail) focusStart(f); };
+  const words = headWords(f), title = `New session in ${words.title}`;
   return html`<div class="launcher lhandoff" role="dialog" aria-label=${title} data-handoff>
     <div class="lfixed">
-      <div class="ltop"><div class="lhead" role="heading" aria-level="2" title=${title}>New session in ${tileName(f)}</div>
+      <div class="ltop"><div class="lhead" role="heading" aria-level="2" title=${title}>New session in ${words.where}</div>${addButton(f)}<span class="lgrow"></span>
         <button class="lresume" data-handoff-cancel @click=${away}>Not now</button></div>
       ${h.draft ? html`<div class="lsub lfrom" data-draft-from title=${`${DRAFT_FROM.label}. ${DRAFT_FROM.text}`}><b>${DRAFT_FROM.label}</b><span class="lmore">. ${DRAFT_FROM.text}</span></div>` : nothing}
+      ${tileChips(f)}
     </div>
     <div class="lscroll"><div class=${`lgrid${h.draft ? '' : ' one'}`}>
       ${h.draft ? html`<div class="ldraft"><div class="ltext" data-draft tabindex="0" role="group" aria-label=${DRAFT_FROM.label}>${h.draft}</div>
         <div class="lsub">${prettyLink(() => h.draft, DRAFT_FROM.label, 'lpretty')}</div></div>` : nothing}
-      <div class="lstart">${agentGrid(f, { shell: false, last: kindKey(lastKind()), pane: HANDOFF }, run)}</div>
+      <div class="lstart">${agentGrid(f, { shell: !!h.several, last: kindKey(lastKind()), pane: HANDOFF }, run)}</div>
     </div></div>
   </div>`;
 }
@@ -104,6 +109,11 @@ async function press(f, c, pane, go) {
   const ok = await begin(f, c.key, go, pane);
   await f.updateComplete;
   if (!ok && !f._starting && deepActive() === document.body) focusCell(f, pane, c.key);
+}
+
+/** focusCells(f, from): the keyboard on the cell started last, of the screen that has `from` (the list of tiles is done: Enter starts). */
+export function focusCells(f, from) {
+  focusCell(f, from?.closest?.('[data-handoff]') ? HANDOFF : from?.closest?.('.pane')?.dataset.pane, kindKey(lastKind()));
 }
 
 // the keyboard on a cell of a pane's screen: that one where it is in sight, else the first. Nothing scrolls.
@@ -142,7 +152,7 @@ const GREYS = [0, 1, 2, 3, 4];
 function agentGrid(f, opts, run) {
   const asking = !f._providers && !f._provFail;
   const { shown, hidden } = splitHidden(f._providers || []);
-  const off = notOffered(f.src);
+  const off = notOffered(f.src, startTiles(f));
   const cells = startCells(shown, off, { ...opts, lines: asking });
   const none = !!f._providers && !f._providers.length && !off.length;
   return html`<div class="lcards" data-start-cells role="group" aria-label=${opts.shell === false ? 'Coding agents' : 'Start a session'} aria-busy=${asking ? 'true' : nothing} @keydown=${gridKey}>
@@ -218,7 +228,7 @@ function recentList(f, rows, focus) {
       const agent = providerName(f, r.provider), turns = `${r.turns} turn${r.turns === 1 ? '' : 's'}`, when = ago(r.ended), by = r.origin === 'agent';
       return html`<div class="lrow" @contextmenu=${(e) => recentMenu(f, e, r, { open, resume })}>
         <button class="lopen" title=${`${rowTitle(r)}\n${[agent, turns, when, by ? 'started by your agent' : ''].filter(Boolean).join(', ')}\nOpen the transcript (read-only)`} @click=${() => open(r)}>
-          <span class="lname">${rowTitle(r)}</span><span class="lsub la">${agent}</span><span class="lsub ln">${turns}</span><span class="lsub lg">${when}</span></button>
+          ${isSeveral(r) ? html`<span class="lnm"><span class="lname">${rowTitle(r)}</span><span class="lsub lt6" title=${listWords(r.tiles)} aria-label=${tilesWord(r.tiles.length)}><bx-icon name="grid"></bx-icon>${r.tiles.length}<span class="lw"> tiles</span></span></span>` : html`<span class="lname">${rowTitle(r)}</span>`}<span class="lsub la">${agent}</span><span class="lsub ln">${turns}</span><span class="lsub lg">${when}</span></button>
         <span class="lr">${r.loadable && !r.resumeGone
           ? html`<button class="lresume" title="Continue this conversation: the agent reopens it and replays the turns" ?disabled=${!!f._starting} @click=${() => resume(r)}>Resume</button>`
           : r.resumeGone // xbind says why its coding agent's own copy isn't where a session would run now (D271): no Resume that could only be refused
@@ -248,7 +258,8 @@ export const startCss = css`
   .lside.bare:has(> bx-agent-jobs[empty]) { display: none; }
 
   .launcher .ltop { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 24px; }
-  .launcher .lhead { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .launcher .lgrow { flex: 1 1 0; min-width: 0; margin-left: -12px; }
+  .launcher .lhead { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .launcher .lsec { display: flex; align-items: center; min-height: 24px; color: var(--bx-muted, #A3A6B6);
     font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
   .launcher .lsub { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
@@ -308,6 +319,13 @@ export const startCss = css`
     color: var(--bx-text, #E9EAF0); background: none; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); }
   .launcher .lact:hover { background: var(--bx-control-hover, #33353F); }
 
+  /* more tiles for the start: beside the heading, as quiet as the switch */
+  .launcher .ladd { flex: none; display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; height: 24px; margin-left: -4px; padding: 0 6px; border: 0; border-radius: var(--bx-radius, 2px);
+    background: none; color: var(--bx-muted, #A3A6B6); cursor: pointer; white-space: nowrap; }
+  .launcher .ladd:hover:not(:disabled) { color: var(--bx-text, #E9EAF0); background: var(--bx-control-hover, #33353F); }
+  .launcher .ladd:disabled { cursor: default; color: var(--bx-subtle, #8E91A2); }
+  .launcher .ladd bx-icon { width: 14px; height: 14px; }
+
   /* the VM sandbox switch, beside the heading */
   .launcher .lvm { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 2px 0 6px; border: 0; border-radius: var(--bx-radius, 2px);
     background: none; color: var(--bx-muted, #A3A6B6); cursor: pointer; white-space: nowrap; }
@@ -328,12 +346,16 @@ export const startCss = css`
   .launcher .lrows { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, auto); font-variant-numeric: tabular-nums; }
   .launcher .lrow { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; min-height: var(--bx-row, 28px); border-top: 1px solid var(--bx-border, #33353F); }
   .launcher .lrow:hover { background: var(--bx-hover, #2A2B34); }
+  .launcher .lrow.bx-needs-you > .lopen { padding-left: 8px; } /* (its rule is on the row's edge) */
   .launcher .lopen { display: grid; grid-template-columns: subgrid; grid-column: 1 / span 4; align-items: baseline; align-content: center; align-self: stretch; min-width: 0; padding: 0; border: 0; background: none;
     color: var(--bx-text, #E9EAF0); cursor: pointer; text-align: left; }
   .launcher .lopen .lname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .launcher .lopen .lsub { padding-left: 12px; white-space: nowrap; }
   .launcher .lopen .la { max-width: 104px; overflow: hidden; text-overflow: ellipsis; }
-  .launcher .lopen .ln, .launcher .lopen .lg { text-align: right; }
+  .launcher .lopen .ln, .launcher .lopen .lg, .launcher .lopen .lt6 { text-align: right; }
+  /* a past session on several tiles: how many, beside its title */
+  .launcher .lnm { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .launcher .lnm .lt6 { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 5px; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); --bx-icon-size: 12px; }
   .launcher .lr { display: flex; justify-content: flex-end; padding-left: 12px; white-space: nowrap; }
   .launcher .lr > .lsub { padding-right: 9px; font: inherit; letter-spacing: inherit; } /* its words end where Resume's do */
   .launcher .lresume { display: inline-flex; align-items: center; gap: 6px; flex: none; box-sizing: border-box; height: 24px; padding: 0 8px; cursor: pointer; font-weight: 600; white-space: nowrap;
@@ -349,6 +371,7 @@ export const startCss = css`
   .launcher .lgrey:nth-child(2) i { width: 54%; }
   @container recent (max-width: 660px) { .launcher .lopen .ln { display: none; } }
   @container recent (max-width: 580px) { .launcher .lopen .la { display: none; } }
+  @container recent (max-width: 400px) { .launcher .lnm .lw, .launcher [data-guests] .lr { display: none; } .launcher [data-guests] .lg { padding-right: 6px; } } /* (a press on the row does it) */
   @container recent (max-width: 290px) { .launcher .ldiag { display: none; } }
   @container recent (max-width: 230px) { .launcher .lopen .lg { display: none; } }
 
@@ -372,7 +395,8 @@ export const startCss = css`
     .lhandoff .lgrid:not(.one) { grid-template-columns: minmax(0, 1fr) minmax(340px, 1fr); }
     .launcher .ltext { max-height: calc(round(down, max(2lh, 100cqh - 60px), 1lh) + 10px); }
   }
-  @container start (max-width: 300px) { .launcher .lin, .launcher .lvm bx-icon { display: none; } .launcher .ltop { flex-wrap: wrap; gap: 0 8px; } .launcher .lhead { flex-basis: 0; } .launcher .ltarget { order: 1; flex-basis: 100%; max-width: 100%; } }
+  @container start (max-width: 440px) { .launcher .ladd .lbl, .launcher .several .las { display: none; } }
+  @container start (max-width: 300px) { .launcher .lhead:not(.several) .lin, .launcher .lvm bx-icon { display: none; } .launcher .ltop { flex-wrap: wrap; gap: 0 8px; } .launcher .lhead { flex: 0 1 auto; } .launcher .ltarget { order: 1; flex-basis: 100%; max-width: 100%; } }
   @container start (max-width: 360px) {
     .lgrid { padding-left: 8px; padding-right: 2px; }
     .launcher .lcards { gap: 4px; }
@@ -395,7 +419,7 @@ export const startCss = css`
   @media (pointer: coarse) {
     .lgrid { padding-right: 8px; }
     .launcher .lrow { min-height: 40px; }
-    .launcher .lresume, .launcher .lvm, .launcher .lact { height: 32px; }
+    .launcher .lresume, .launcher .lvm, .launcher .lact, .launcher .ladd { height: 32px; }
     .launcher .lhidden > summary { min-height: 32px; }
   }
 `;

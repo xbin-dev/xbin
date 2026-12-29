@@ -163,6 +163,22 @@ export function changeSet(d) {
 }
 
 /**
+ * groupFiles(set) → [{tile, files, add, del}]: a change set's files by the
+ * tile each is in, in the set's order, with its counts (revision 16). One
+ * group with tile '' where the session has one tile: its files say none.
+ */
+export function groupFiles(set) {
+  const out = new Map();
+  for (const c of (set && set.files) || []) {
+    const k = c.tile || '';
+    let g = out.get(k);
+    if (!g) out.set(k, (g = { tile: k, files: [], add: 0, del: 0 }));
+    g.files.push(c); g.add += Number(c.add) || 0; g.del += Number(c.del) || 0;
+  }
+  return [...out.values()];
+}
+
+/**
  * ToolRecords folds a session's tool events into records, the id-reuse rule
  * included. apply(e) takes any event ({seq, type, data}) and answers the
  * entry it touched — {seq, turn, rec}: seq the event that began the call,

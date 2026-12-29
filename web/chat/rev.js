@@ -130,5 +130,9 @@
  *      alone) or `again` (worth asking once more). A picture's box is made
  *      before it, from w and h, or one that stays: ChatCtx.imageRead is no
  *      longer called
+ *  16  a session on several tiles (D441): a FileChange's `tile`, a change
+ *      set's files under their tile (tools.js groupFiles, cards.js filesView,
+ *      fileRows, placeView), and ChatCtx's placeOf: the tile a call or a
+ *      request is about, beside its headline
  */
-export const KIT = 15;
+export const KIT = 16;

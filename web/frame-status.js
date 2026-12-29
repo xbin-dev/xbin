@@ -29,11 +29,19 @@ import { encryptionWords } from '/vendor/agent-signins.js';
 import { homeChip } from '/vendor/frame-home.js';
 import { importChip, importHidesLive } from '/vendor/frame-import.js';
 import { holdChip } from '/vendor/frame-hold.js';
+import '/vendor/bx-session-tiles.js';
+import { isSeveral, setName } from '/vendor/several.js';
+import { tileWindow, restartShell, addTilesTo } from '/vendor/frame-several.js';
 
 const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)') : { matches: false };
 
 // a session's tab label (the tab strips say the same)
 export const sessionLabel = (s) => (s.kind === 'agent' ? s.name || s.provider || 'Agent' : s.name || 'Bash');
+/**
+ * labelOf(f, s): that, as the window knows it: without a name of its own a session on several tiles is called by them
+ * ("orders and 5 more"), an agent's by its coding agent's name ("xbin Agent"), never its id.
+ */
+export const labelOf = (f, s) => s.name || (isSeveral(s) ? setName(s.tiles) : s.kind === 'agent' && s.provider ? providerName(f, s.provider) : sessionLabel(s));
 
 // a name this short ("Bash", "left", "Claude Code") is never cut on the
 // bar: the pickers give way first; a longer one (an agent's title) may
@@ -69,20 +77,24 @@ export function fitStatus(f) {
 export function statusBar(f) {
   const cur = f._sessions[f._active];
   const live = cur && !cur.ended && !cur.history;
-  // an unnamed agent session is called by its coding agent's name ("xbin Agent"), never its id — as its tab is
-  const name = !cur ? '' : cur.kind === 'agent' && !cur.name && cur.provider ? providerName(f, cur.provider) : sessionLabel(cur);
+  const name = !cur ? '' : labelOf(f, cur);
   const fold = folded(f);
   return html`<div class="status" role="toolbar" aria-label="session settings">
     ${cur ? html`<span class=${`who${name.length > SHORT_NAME ? ' long' : ''}`} title=${`${name}: ${cur.ended ? 'this session has ended' : 'the session in view, these settings are its'}`}>
         <bx-icon name=${cur.kind === 'agent' ? 'agent' : 'terminal'}></bx-icon><span class="lbl">${name}</span>${cur.ended ? html`<span class="ended">ended</span>` : nothing}</span>`
       : html`<span class="who none">no session</span>`}
-    ${live ? homeChip(f, cur) : nothing}${live ? encChip(f, cur) : nothing}
+    ${live && cur.kind !== 'agent' ? shellTiles(f, cur) : nothing}${live ? homeChip(f, cur) : nothing}${live ? encChip(f, cur) : nothing}
     ${fold
       ? html`${importHidesLive(f) ? nothing : titleChip(f)}<span class="grow"></span>${live ? html`<button class="fold" title="this session's network, tile API, VM and GPU"
           aria-label="session settings" @click=${(e) => openFolded(f, e)}><bx-icon name="settings"></bx-icon><span class="lbl bx-facts">${summary(f, cur).map((p) => html`<span>${p}</span>`)}</span><bx-icon name="chevron-down"></bx-icon></button>` : nothing}${layerButtons(f, true)}`
       : html`${live ? pickers(f, cur) : nothing}<span class="grow"></span>${layerButtons(f, false)}`}
   </div>`;
 }
+
+// A shell's tiles, where it has several: the chip and its list (an agent's are in its own head, agent-tiles.js) — there
+// for a shell on one tile too, unseen, for its Add tiles.
+const shellTiles = (f, cur) => html`<bx-session-tiles cwd=${f.src} .tiles=${cur.tiles || null} .session=${cur.id || ''}
+  @bx-session-tiles=${(e) => restartShell(f, cur, e.detail)} @bx-session-tile-open=${(e) => tileWindow(f, e.detail.tile)}></bx-session-tiles>`;
 
 // The session's home (D255): "home: yours" — a link to what that means,
 // or on a tile the person trusts a button to change it — or "home: fresh
@@ -203,6 +215,7 @@ export function sandboxItems(f) {
       ...f._gpus.map((g) => ({ label: `GPU ${g.index}`, checked: gpu === String(g.index), action: () => f._setGpu(i, String(g.index)) })),
       ...(f._gpus.length > 1 ? [{ label: 'All GPUs', checked: gpu === 'all', action: () => f._setGpu(i, 'all') }] : [])] });
   }
+  items.push({ label: 'Add tiles…', icon: 'grid', action: () => addTilesTo(f, i) });
   return items;
 }
 function openFolded(f, e) {

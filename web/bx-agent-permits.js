@@ -39,6 +39,7 @@ import { permGroup } from '/vendor/chat/permgroup.js';
 import { uncovered, onUnsettled } from '/vendor/bx-agent-approve.js';
 import { CHOICES } from '/vendor/agent-chrome-words.js';
 import { chatCssText } from '/vendor/chat/css.js';
+import { placeOf } from '/vendor/several-place.js';
 
 const POLL_MS = 1500; // the next request of the same turn follows an answer; nothing pushes it here
 
@@ -93,6 +94,7 @@ export class BxAgentPermits extends LitElement {
       const r = await fetch(`/api/xbin/term/sessions/${encodeURIComponent(this.session)}`, { headers: { accept: 'application/json' } });
       if (!r.ok) { if (r.status === 404) this._perms = []; return; }
       const j = await r.json();
+      this._row = j; // (its tiles, where it has several: which one a request is about)
       const next = Array.isArray(j.permissions) ? j.permissions : [];
       if (JSON.stringify(next.map((p) => p.pid)) !== JSON.stringify((this._perms || []).map((p) => p.pid))) { this._perms = next; this.rearm(); } // another request: the buttons wait again
       else if (this._perms === null) this._perms = next;
@@ -113,6 +115,7 @@ export class BxAgentPermits extends LitElement {
       setOpen: (b, slot, open) => { self._open.set(`${b.k}:${slot}`, !!open); self.requestUpdate(); },
       state: (b) => { let bag = self._bags.get(b.k); if (!bag) self._bags.set(b.k, (bag = {})); return bag; },
       note: () => self._err,
+      placeOf: (b) => placeOf(self._row, b),
       // two or more waiting at once: one approval (/vendor/chat/permgroup.js), armed by the card and by the group alike
       permGroup: () => permGroup(self._blocks || []).lines,
       mayAllow: (e) => !!e && e.isTrusted && self.armed && document.hasFocus() && uncovered(e.currentTarget),

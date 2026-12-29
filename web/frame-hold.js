@@ -20,6 +20,7 @@
  */
 import { html, nothing } from 'lit';
 import '/vendor/bx-icons.js';
+import { noteSet } from '/vendor/frame-agent-note.js';
 
 const API = '/api/xbin/tile-build';
 const per = new WeakMap(); // f → {can, held, changed, sessions, building, busy, error, last}
@@ -87,9 +88,10 @@ export function holdChip(f) {
   if (!holdShown(f)) return nothing;
   const s = stateOf(f);
   const files = s.changed === 1 ? '1 file' : `${s.changed} files`;
-  const who = s.sessions > 1 ? `${s.sessions} coding agents work` : 'a coding agent works';
+  const who = s.sessions > 1 ? `${s.sessions} coding agents work` : 'a coding agent works', set = noteSet(f);
+  const more = set ? ` and on ${set.length - 1} more` : ''; // (the person's own session on several tiles)
   const working = s.building || s.busy;
-  const title = `${who} on this tile: saves wait for the end of the turn to reload and rebuild it (${files} changed). Reload now builds and reloads it at once.`
+  const title = `${who} on this tile${more}: saves wait for the end of the turn to reload and rebuild it (${files} changed). Reload now builds and reloads it at once.`
     + (s.error ? `\nThe last Reload now: ${s.error}` : '');
   return html`<span class=${'hold' + (working ? ' bx-working' : '') + (s.error ? ' bad' : '')} role="status" title=${title} data-hold>
       <bx-icon name=${s.error ? 'error' : 'pause'}></bx-icon><span class="lbl">Reload held</span><span class="n">${files}</span></span>

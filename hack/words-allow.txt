@@ -62,6 +62,8 @@ web/agent-signins.js  state  Until you trust this tile, sessions here are confin
 web/agent-signins.js  approval  Someone else could change this tile's code before. What may [...]
 web/agent-signins.js  approval  Someone else can change this tile's code. What may it see [...]
 web/agent-signins.js  approval  This tile's code, and whoever can change it, can read and [...]
+web/agent-signins.js  approval  Someone else can change …. What may it see of your home?
+web/agent-signins.js  approval  … code, and whoever can change it, can read and change [...]
 web/agent-signins.js  loss  Delete the unencrypted copy of …'s home kept on this host…? [...]
 web/agent-signins.js  loss  Delete the copy of your home kept from before for ……? It [...]
 web/agent-signins.js  loss  Delete …'s home for you…, with what you set up there? Your [...]

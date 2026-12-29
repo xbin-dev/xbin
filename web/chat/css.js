@@ -264,6 +264,12 @@ export const chatCssText = `
   .bxc-flist .bxc-cr { flex: none; align-self: center; --bx-icon-size: 12px; color: var(--bx-muted, #A3A6B6); transition: transform 0.1s; }
   .bxc-flist .bxc-frow[open] > summary .bxc-cr { transform: rotate(90deg); }
   .bxc-flist .bxc-fp { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* a session on several tiles: the files under their tile, and the tile a card is about beside its headline */
+  .bxc-ftile { display: flex; align-items: baseline; gap: 6px; min-width: 0; margin-top: 4px; padding: 0 4px; font: ${F.code}; font-weight: 600; }
+  .bxc-ftile + .bxc-flist { margin: 0; }
+  .bxc-ftn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bxc-place { flex: none; display: inline-block; vertical-align: bottom; box-sizing: border-box; max-width: 40%; padding: 0 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: ${F.meta}; color: var(--bx-muted, #A3A6B6);
+    border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); }
   .bxc-fs { flex: none; width: 1.2em; text-align: center; font-weight: 700; color: var(--bx-muted, #A3A6B6); }
   .bxc-fs.bxc-added { color: var(--bx-diff-add, #5EDBA5); } .bxc-fs.bxc-deleted { color: var(--bx-diff-del, #FF8F8F); }
   .bxc-fs.bxc-modified, .bxc-fs.bxc-renamed { color: var(--bx-warn, #F2994A); }

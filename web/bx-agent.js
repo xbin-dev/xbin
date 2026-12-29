@@ -76,6 +76,7 @@ import { agentDiagnose, agentKey, diagnoseButton } from '/vendor/agent-trace.js'
 import { topRows, readingRows, topCss } from '/vendor/agent-top.js'; // the transcript's top: the kept log's line, the earlier entries, loading
 import { AgentMedia } from '/vendor/agent-media.js'; // the images it read (D398): Recent media, a picture large, the file as it is now
 import { guardCtx } from '/vendor/agent-armed.js'; // the misclick guard of what allows (several requests as one approval)
+import { tilesChip, whereWords } from '/vendor/agent-tiles.js'; import { placeOf } from '/vendor/several-place.js'; // a session on several tiles
 
 // localStorage: the trust question a person answered "Start without my sign-in" on a tile — kept so the card
 // doesn't ask at every start; a question that changed (another owner, someone new) is asked again
@@ -88,6 +89,7 @@ export class BxAgent extends LitElement {
   static properties = {
     session: { type: String },
     component: { type: String },
+    tiles: { attribute: false }, // a session on several tiles: all of them, component first (else null)
     provider: { type: String }, // set by the launcher: create eagerly so the model picker loads before the first prompt
     mode: { type: String },
     history: { type: String }, // a PAST session id (GET /agent/history): its persisted transcript, read-only
@@ -155,7 +157,7 @@ export class BxAgent extends LitElement {
     this._signedSeq = null; // the log's end when a guided sign-in worked
     this._followUp = null;
     this._notOffered = [];
-    this.ask = null;
+    this.ask = null; this.tiles = null;
     this._started = false; // guard: create the eager session at most once
     this._off = null;
     this._poll = null;
@@ -510,7 +512,7 @@ export class BxAgent extends LitElement {
       const start = await this._startWith();
       const r = await fetch('/api/xbin/term/sessions', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ cwd: this.component, kind: 'agent', provider: this._provider, mode: start.mode, model: start.model, options: start.options, resume: this.resume || undefined, vm: this.vm || undefined, home: this.homeAsk && !this.resume ? 'ask' : undefined }),
+        body: JSON.stringify({ cwd: this.component, tiles: (!this.resume && this.tiles) || undefined, kind: 'agent', provider: this._provider, mode: start.mode, model: start.model, options: start.options, resume: this.resume || undefined, vm: this.vm || undefined, home: this.homeAsk && !this.resume ? 'ask' : undefined }),
       });
       const info = await r.json().catch(() => ({}));
       if (r.status === 409 && info.needsHome && this._homeRefused()) return false; // its window asks again, then starts it (D255)
@@ -519,7 +521,7 @@ export class BxAgent extends LitElement {
       this.session = info.id;
       this.setAttribute('session', info.id);
       this.dispatchEvent(new CustomEvent('bx-session', { detail: { id: info.id, kind: 'agent', provider: info.provider, name: info.name,
-        net: info.net, scopes: info.scopes, label: info.label, gpu: info.gpu, api: info.api }, bubbles: true }));
+        net: info.net, scopes: info.scopes, label: info.label, gpu: info.gpu, api: info.api, tiles: info.tiles }, bubbles: true }));
       this._reset();
       this._open();
       return true;
@@ -748,7 +750,7 @@ export class BxAgent extends LitElement {
   }
 
   _trustCard(t) {
-    return html`<bx-agent-signin view="trust" harness=${this.provider || this._provider || ''} provider=${this._provName()} component=${this.component}
+    return html`<bx-agent-signin view="trust" harness=${this.provider || this._provider || ''} provider=${this._provName()} component=${t.tile || this.component /* (on several tiles: the one that asks) */}
       @bx-signin-trusted=${() => this._trusted()} @bx-signin-declined=${() => this._setDeclined(trustPrint(t))}></bx-agent-signin>`;
   }
 
@@ -797,7 +799,7 @@ export class BxAgent extends LitElement {
       // an option's answer; a plan kept with a word: the word goes in as the next message
       permit: (b, ans) => (b.plan && ans.verdict === 'reject' ? a._rejectPlan(b.pid, ans.optionId, ans.feedback) : a._permit(b.pid, ans.decision || null, ans.optionId)),
       permGroup: () => waitingGroup(a._tx), // the requests that wait at once: one approval where the first waits (chat/permgroup.js)
-      where: () => a.component || '',
+      where: () => whereWords(a), placeOf: (b) => placeOf(a, b), // (on several tiles: which one a card is about)
       ...guardCtx(a), // its Allow: the person's own click, armed, uncovered, the window theirs (agent-armed.js)
       answer: (b, ans) => a._answer(b.eid, ans.action, ans.content),
       // an option that stops the agent asking is confirmed in the window's own dialog (bx-frame's), else the browser's
@@ -887,7 +889,7 @@ export class BxAgent extends LitElement {
         <div class="status">
           <span class="dot ${status}"></span>
           <span>${this.history ? 'past session' : this.session ? (status === 'waiting_permission' ? 'waiting for you' : status.replace('_', ' ')) : 'not started'}</span>
-          ${this._curMode() && !this._options().length ? html`<span>${this._curMode()}</span>` : nothing}
+          ${tilesChip(this, busy)}${this._curMode() && !this._options().length ? html`<span>${this._curMode()}</span>` : nothing}
           ${tx.st.usage ? html`${contextView(tx.st.usage)}` : nothing}
           ${this.session && llmLabel(tx.st) ? html`<span data-tip=${llmLabel(tx.st).tip}>${llmLabel(tx.st).text}</span>` : nothing}
           ${this.session && !this.ended && !this.history && this._savable() ? html`<bx-agent-switch session=${this.session} harness=${this.provider || this._provider || ''} provider=${this._provName()} component=${this.component} .sn=${tx.st.signin} ?busy=${busy}></bx-agent-switch>` /* the sign-in line is a menu (D361) */

@@ -22,6 +22,7 @@
  */
 import { needTitle, heading, asked as askedJoined, left, toMs, clock, needChangeTitle, sessionRows, MODE_FACT, reveal, TRY_AGAIN, approveBody, SIGNIN_START, waitWhat } from './agent-chrome-words.js';
 import { DANGER, dangerOf } from './agent-danger-words.js';
+import { isSeveral, setName } from './several.js';
 
 /** FROM: where a start's choice came from, as the sheet says it under each picker. */
 export const FROM = Object.freeze({
@@ -674,7 +675,7 @@ export function batch({ requests = [], failed = [], changesets = [], sessions = 
       continue;
     }
     if (!(s.pending > 0 || s.questions > 0 || s.status === 'waiting_permission')) continue;
-    const t = String(s.cwd || s.tile || '').split('/').filter(Boolean).pop() || 'A tile';
+    const t = isSeveral(s) ? setName(s.tiles) : String(s.cwd || s.tile || '').split('/').filter(Boolean).pop() || 'A tile';
     const name = s.providerName || s.provider || 'the tile agent';
     rows.push({ kind: 'session', id: s.id, tile: s.cwd || s.tile || '', title: `${t[0].toUpperCase()}${t.slice(1)}: ${name} ${s.questions > 0 ? 'asks a question' : 'asks permission'}`,
       chips: s.origin === 'agent' ? ['started by your agent'] : [], parts: [], action: 'Open', review: false, at: toMs(s.waitingSince || s.updated || s.created),
