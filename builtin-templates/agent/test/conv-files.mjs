@@ -127,6 +127,22 @@ part('what doesn\'t come', async () => {
   await page.evaluate(() => { window.__fail = (q) => (q === 'drawn' ? { status: 502, error: `the file can't be loaded: Get "http://unix/blob/${'c281af90'.repeat(20)}"` } : null); });
   await go(page, 'letter.docx'); await page.waitForSelector('#conv .shsay');
   ok('…words that are too long for a line are broken, not cut', await page.$eval('#conv .shsay', (e) => { const b = e.getBoundingClientRect(), r = e.querySelector('span').getBoundingClientRect(); return r.left >= b.left && r.right <= b.right && r.height > 60; }));
+  // a newer version that doesn't come: what is shown stays, and says so, until it does (each in a page of its own)
+  const newer = {}, seen = { 'letter.docx': 'iframe', 'mark.svg': '.fvpic img', 'call.mp3': 'audio', 'notes.md': '.fvmd' };
+  await Promise.all(Object.entries(seen).map(async ([p, at]) => {
+    const { ctx, page } = await open();
+    await go(page, p); if (p === 'notes.md') { await page.waitForSelector('#fl-body'); await page.click('#fl-view'); } await page.waitForSelector(`#conv ${at}`);
+    await page.evaluate(() => { window.__fail = () => ({ status: 503, error: 'other documents are being read: try again' }); });
+    await write(page, p, 2);
+    const says = await page.waitForSelector('#conv .pgsays', { timeout: 1500 }).then((e) => e.textContent(), () => 'nothing'), kept = !!(await page.$(`#conv ${at}`)) && !(await page.$('#conv .shsay'));
+    await page.evaluate(() => { window.__fail = () => null; });
+    const went = await page.waitForFunction(() => !document.querySelector('#conv .pgsays'), null, { timeout: 4000 }).then(() => true, () => false);
+    // one that is damaged now isn't the file any more
+    await page.evaluate(() => { window.__fail = () => ({ status: 422, error: 'damaged: it can’t be read' }); }); await write(page, p, 3); await page.waitForSelector('#conv .shsay', { timeout: 1500 }).catch(() => {});
+    newer[p] = [says, kept, went, await page.textContent('#conv .shsay').catch(() => ''), !(await page.$(`#conv ${at}`))].join(' | ');
+    await ctx.close();
+  }));
+  ok('a newer version that doesn\'t come: the one that is shown stays, and says so', Object.values(newer).every((s) => s === 'A newer version didn’t load: other documents are being readTry again | true | true | Damaged: it can’t be read | true'), JSON.stringify(newer));
   // one that is left doesn't ask any more
   await go(page, 'old.doc'); await page.evaluate(() => { window.__n = 0; window.__fail = (q) => { if (q === 'drawn') window.__n++; return null; }; }); await page.waitForTimeout(1700);
   ok('…and one that was left isn\'t asked for again', (await page.evaluate(() => window.__n)) === 0);

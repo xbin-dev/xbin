@@ -163,7 +163,8 @@ part('texts', async () => { // --- texts that have a view too
   const paper = async (p, at) => { await go(page, p); await page.waitForFunction((at) => document.querySelector(at)?.naturalWidth, at); return page.$eval(at, (e) => getComputedStyle(e).backgroundColor); };
   const of = [await paper('mark.svg', '#conv .fvpic img'), await paper('logo.png', '#fl-img'), await paper('white.svg', '#conv .fvpic img'), await paper('pale.png', '#fl-img')];
   ok('behind a picture without a ground of its own is white paper; behind a white logo a dark sheet', of.join(' ') === 'rgb(255, 255, 255) rgb(255, 255, 255) rgb(31, 32, 40) rgb(31, 32, 40)', of.join(' '));
-
+  await go(page, 'broken.svg'); await page.waitForSelector('#conv .shsay');
+  ok('…one with a mistake in it is damaged: it isn\'t the browser', (await page.textContent('#conv .shsay')).trim() === 'Damaged: it can’t be drawn', await page.textContent('#conv .shsay'));
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 });
@@ -188,6 +189,11 @@ part('documents', async () => { // --- a PDF, a Word document, what has no view
   ok('…it is read', (await page.frameLocator('#conv .fvw iframe').locator('#p').textContent()) === 'Dear Ada');
   await page.waitForTimeout(100);
   ok('…nothing in it ran, nothing was fetched', !(await page.evaluate(() => window.__ran)) && out.length === 0, out.join());
+  // written again while one looks at it: what one sees is a page that is there, never an empty frame
+  await page.evaluate(() => { document.addEventListener('load', (e) => { if (e.target.tagName === 'IFRAME') { e.target.__there = true; window.__loads = (window.__loads || 0) + 1; } }, true); document.querySelector('#conv iframe').__there = true; window.__blank = 0; const f = () => { const e = [...document.querySelectorAll('#conv iframe')].find((x) => x.checkVisibility({ visibilityProperty: true })); if (e && !e.__there) window.__blank++; requestAnimationFrame(f); }; f(); window.__files['letter.docx'].version = 2; });
+  await page.click('#conv .cvtab[data-conv=memory]'); await page.click('#conv .cvtab[data-conv=files]');
+  await page.waitForFunction(() => { const e = document.querySelectorAll('#conv iframe'); return e.length === 1 && e[0].srcdoc.includes('v2'); });
+  ok('…one that is written again takes the old one\'s place once it is loaded', (await page.evaluate(() => window.__blank)) === 0, String(await page.evaluate(() => window.__blank)));
   await go(page, 'paper.pdf');
   await page.waitForFunction(() => document.querySelector('#conv .pg[data-page="1"] img')?.complete);
   await page.click('#fl-large');
@@ -340,6 +346,9 @@ part('a PDF\'s pages', async () => {
   await write(page, 'paper.pdf', 3);
   await page.waitForFunction(() => /isn’t kept/.test(document.querySelector('#conv .pgsays')?.textContent || ''));
   ok('…one whose version is gone says so, with the way to the one there is', !(await page.$('#conv .pg[data-page="1"] img')) && (await page.textContent('#conv .pgsays button')) === 'Show the current one');
+  const lies = (width) => page.setViewportSize({ width, height: 800 }).then(() => page.waitForTimeout(60)).then(() => page.evaluate(() => { const [s, b, n, v] = ['.pgsays', '.pgsays button', '.pgn[data-n]', '.pgv'].map((q) => document.querySelector(`#conv ${q}`).getBoundingClientRect()), l = document.querySelector('#fl-dl').getBoundingClientRect(); return `${s.left >= v.left && s.right <= v.right} ${s.bottom <= n.top || s.right <= n.left} ${b.height <= l.height + 2} ${s.height < 80}`; }));
+  const lie = [await lies(950), await lies(1300)];
+  ok('…all of it to be read, over the count of the pages, in a narrow panel too', lie.every((l) => l === 'true true true true'), lie.join('; '));
   await page.evaluate(() => { window.__fail = () => null; });
   // pages that went by before they were drawn
   await page.evaluate(() => { window.__slow = (q) => (/^page (19|20|21) /.test(q) ? 60000 : 0); });

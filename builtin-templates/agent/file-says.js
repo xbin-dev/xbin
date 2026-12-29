@@ -27,6 +27,9 @@ export function wayTpl(e, { again, current } = {}, cls = '') {
 /** staleWords(e): what is shown isn't the file as it is now, and why. */
 export const staleWords = (e) => `A newer version didn’t load: ${said(e).replace(/^\p{Lu}(?!\p{Lu})/u, (s) => s.toLowerCase())}`;
 
+/** staleTpl(e, {again, current}): that, over what is shown (pages-view.js PAGES_CSS). */
+export const staleTpl = (e, way) => html`<div class="pgn pgsays" role="status">${gone(e) ? said(e) : staleWords(e)}${wayTpl(e, way)}</div>`;
+
 /** saysTpl(e, {again, current}): why, and the way on, in place of the file. */
 export const saysTpl = (e, way) => html`<div class="shsay" role="status"><span>${said(e)}</span>${wayTpl(e, way)}</div>`;
 

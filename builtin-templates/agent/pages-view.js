@@ -14,10 +14,10 @@
 import { html, nothing, render } from '/vendor/lit-all.min.js';
 import { dropped, makeAsks } from './model/asks.js';
 import { gone, lasts, pause, said } from './model/file-views.js';
-import { keeping, saysTpl, staleWords, wayTpl } from './file-says.js';
+import { keeping, saysTpl, staleTpl } from './file-says.js';
 
 export const PAGES_CSS = `
-.pgv { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; border-top: 1px solid var(--bx-border); background: var(--bx-bg); }
+.pgv { flex: 1; min-height: 0; position: relative; container-type: inline-size; display: flex; flex-direction: column; border-top: 1px solid var(--bx-border); background: var(--bx-bg); }
 .pgs { flex: 1; min-height: 0; overflow: auto; padding: 12px; box-sizing: border-box; overscroll-behavior: contain; }
 .bx .pgs:focus-visible { outline-offset: calc(-1 * var(--bx-focus-width)); box-shadow: none; }
 .pg { position: relative; margin: 0 auto 12px; background: var(--bx-panel-2); border: 1px solid var(--bx-border); box-sizing: border-box; overflow: hidden; max-width: 100%; }
@@ -25,7 +25,8 @@ export const PAGES_CSS = `
 .pgs > .pgone { display: block; max-width: 100%; margin: 0 auto; }
 .pg .pgw { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--bx-muted); }
 .pgn { position: absolute; right: 16px; bottom: 12px; display: flex; align-items: center; gap: 12px; padding: 2px 8px; border: 1px solid var(--bx-border); border-radius: var(--bx-radius); background: var(--bx-panel); color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); font-variant-numeric: tabular-nums; }
-.pgn.pgsays { right: auto; left: 16px; max-width: calc(100% - 120px); box-sizing: border-box; color: var(--bx-warn); }
+.pgn.pgsays { right: auto; left: 16px; max-width: calc(100% - 32px); box-sizing: border-box; color: var(--bx-warn); } .pgsays .btn { flex: none; white-space: nowrap; }
+.pgsays:has(+ .pgn) { bottom: 46px; } @container (min-width: 600px) { .pgsays:has(+ .pgn) { bottom: 12px; max-width: calc(100% - 140px); } } /* (over the count, beside it where there is room) */
 `;
 
 const WIDEST = 1100; // a page is shown no wider; a scan's that is smaller than a sheet of paper in proportion: it has only so many pixels
@@ -127,7 +128,7 @@ export function makePages(ask, host = {}) {
     render(html`<div class="pgs" tabindex="0" role="document" aria-label="Pages" @scroll=${scrolled}>${(sizes || [[612, 792]]).map(([pw, ph], i) => {
       const x = sizes && got.get(i + 1), wide = ask.scan && sizes ? Math.min(w, Math.round((pw || PAPER) * WIDEST / PAPER)) : w;
       return html`<div class="pg" data-page=${i + 1} style=${`width:${wide}px;aspect-ratio:${pw || 612} / ${ph || 792}`}>${x && x.url ? html`<img alt=${`Page ${i + 1}`} src=${x.url}>` : x && x.bad ? html`<div class="pgw">${said(x.bad)}</div>` : nothing}</div>`;
-    })}</div>${bad ? html`<div class="pgn pgsays" role="status">${gone(bad) ? said(bad) : staleWords(bad)}${wayTpl(bad, way)}</div>` : nothing}${sizes && sizes.length > 1 ? html`<div class="pgn" data-n aria-live="off">${at} / ${sizes.length}</div>` : nothing}`, el);
+    })}</div>${bad ? staleTpl(bad, way) : nothing}${sizes && sizes.length > 1 ? html`<div class="pgn" data-n aria-live="off">${at} / ${sizes.length}</div>` : nothing}`, el);
     watch();
   }
 

@@ -15,26 +15,29 @@
 //                      and nothing there takes them now
 //                      (host is who shows it: another one may take the view
 //                      over, el and all, and sets its own then)
-//     load(f)   (again), f as it is now: a grid keeps its sheet and its place;
-//               → a promise of why it isn't there, null when it is. Where it may
-//               be the next time it is asked for by itself
+//     load(f)   (again), f as it is now: a grid keeps its sheet and its place,
+//               and what is shown stays until that is here, and says so where it
+//               doesn't come; → a promise of why it isn't there, null when it
+//               is. Where it may be the next time it is asked for by itself
 //     moved()   el stands somewhere else on the page now
 //     focus()   the keys are its own; false: it takes none (yet)
 //     close()   it is over: what it still waits for is given up (model/asks.js)
-import { html, render, unsafeHTML } from '/vendor/lit-all.min.js';
+import { html, nothing, render, unsafeHTML } from '/vendor/lit-all.min.js';
 import * as actions from './model/actions.js';
 import { makeAsks } from './model/asks.js';
 import { md } from './chat-md.js';
-import { pale, pictureType, scan, viewOf } from './model/file-views.js';
+import { lasts, pale, pictureType, scan, viewOf } from './model/file-views.js';
 import { makeSheet } from './sheet-view.js';
 import { SHEET_CSS } from './sheet-css.js';
 import { makePages, PAGES_CSS } from './pages-view.js';
-import { ended, failure, keeping, saysTpl, SAYS_CSS } from './file-says.js';
+import { ended, failure, keeping, saysTpl, staleTpl, SAYS_CSS } from './file-says.js';
 
 const CSS = `
-.fvw { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; border-top: 1px solid var(--bx-border); }
+.fvw { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; border-top: 1px solid var(--bx-border); }
 .fvw[aria-busy=true]:empty { background: linear-gradient(var(--bx-panel-2), var(--bx-panel-2)) 12px 12px / calc(100% - 24px) 40% no-repeat; }
-.fvw iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--bx-bg); color-scheme: light; }
+.fvw .fvdoc { flex: 1; min-height: 0; position: relative; background: var(--bx-bg); }
+.fvdoc iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bx-bg); color-scheme: light; }
+.fvdoc iframe:not(:first-child) { visibility: hidden; } /* (as it is written now: seen once it is loaded and the one before is gone) */
 .fvw .fvpic { flex: 1; min-height: 0; overflow: auto; display: flex; padding: 12px; box-sizing: border-box; }
 .fvw .fvpic img { margin: auto; max-width: 100%; max-height: 100%; object-fit: contain; }
 .fvw audio { width: calc(100% - 24px); margin: 12px; }
@@ -91,37 +94,38 @@ export function makeView(run, file, host = {}) {
       scan: scan(f) && ((signal) => actions.rawFile(base, run, f.path, f.version, signal)) }, host));
   }
 
-  const el = document.createElement('div');
-  el.className = 'fvw';
-  const asks = makeAsks();
-  let gen = 0, url = '', late = null; // (late: why it isn't here)
+  const el = document.createElement('div'), doc = document.createElement('div'); // (doc: a drawn document's frames)
+  el.className = 'fvw'; doc.className = 'fvdoc';
+  const asks = makeAsks(), way = { again: () => load(), get current() { return host.current; } };
+  let gen = 0, url = '', body = null, late = null; // body: what is shown of it; late: why there is none, or isn't the newest
   const free = () => { if (url) URL.revokeObjectURL(url); url = ''; };
   const raw = (signal) => actions.rawFile(base, run, f.path, f.version, signal);
   const text = async (signal) => f.content ?? (await actions.file(run, f.path, f.version, signal)).content ?? '';
-  const put = (draw) => keeping(el, draw, () => { if (!focus()) host.keys?.(); });
-  const cannot = () => put(() => render(html`<div class="shsay">This browser can’t show it</div>`, el));
+  const draw = () => keeping(el, () => render(late && !body ? saysTpl(late.e, way) : html`${body}${late ? staleTpl(late.e, way) : nothing}`, el), () => { if (!focus()) host.keys?.(); });
+  const cannot = (why = 'This browser can’t show it') => { body = html`<div class="shsay">${why}</div>`; draw(); };
   let at = null; // what was scrolled last, and where to: an element that is put elsewhere forgets it
   el.addEventListener('scroll', (e) => { at = [e.target, e.target.scrollTop, e.target.scrollLeft]; }, true);
+  // (each asks for what it is made of, and answers what makes it, once that is here)
   const show = {
     async drawn(signal) {
-      const d = await actions.drawn(run, f.path, f.version, signal);
-      return () => {
-        const fr = document.createElement('iframe');
-        fr.setAttribute('sandbox', '');
-        fr.setAttribute('referrerpolicy', 'no-referrer');
-        fr.title = f.path;
-        fr.srcdoc = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${FRAME}">${desk()}${String(d.html || '').replace(/^\s*<!doctype[^>]*>/i, '')}`;
-        render(fr, el);
-      };
+      const d = await actions.drawn(run, f.path, f.version, signal), fr = document.createElement('iframe');
+      fr.setAttribute('sandbox', '');
+      fr.setAttribute('referrerpolicy', 'no-referrer');
+      fr.title = f.path;
+      fr.srcdoc = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${FRAME}">${desk()}${String(d.html || '').replace(/^\s*<!doctype[^>]*>/i, '')}`;
+      const was = [...doc.children];
+      doc.append(fr);
+      if (was.length) await new Promise((ok) => { fr.addEventListener('load', ok); signal.addEventListener('abort', () => { fr.remove(); ok(); }); }); // (one sees the one before until then)
+      return () => { for (const x of was) x.remove(); return doc; };
     },
     async picture(signal) {
-      const b = f.binary ? await raw(signal) : new Blob([await text(signal)]);
-      return () => { free(); url = URL.createObjectURL(b.slice(0, b.size, pictureType(f))); render(html`<div class="fvpic" tabindex="0"><img alt=${f.path} src=${url} @load=${ground} @error=${cannot}></div>`, el); };
+      const b = f.binary ? await raw(signal) : new Blob([await text(signal)]), type = pictureType(f);
+      return () => { free(); url = URL.createObjectURL(b.slice(0, b.size, type)); return html`<div class="fvpic" tabindex="0"><img alt=${f.path} src=${url} @load=${ground} @error=${() => cannot(/svg/.test(type) ? 'Damaged: it can’t be drawn' : undefined)}></div>`; };
     },
-    async sound(signal) { const b = await raw(signal); return () => { free(); url = URL.createObjectURL(b); render(html`<audio controls src=${url} aria-label=${f.path} @error=${cannot}></audio>`, el); }; },
-    async film(signal) { const b = await raw(signal); return () => { free(); url = URL.createObjectURL(b); render(html`<video controls playsinline src=${url} aria-label=${f.path} @error=${cannot}></video>`, el); }; },
-    async prose(signal) { const t = await text(signal); return () => render(html`<div class="fvmd md" tabindex="0">${unsafeHTML(md(t))}</div>`, el); },
-    async words(signal) { const t = await text(signal); return () => render(html`<textarea class="mono" readonly spellcheck="false" aria-label=${f.path} .value=${t}></textarea>`, el); },
+    async sound(signal) { const b = await raw(signal); return () => { free(); url = URL.createObjectURL(b); return html`<audio controls src=${url} aria-label=${f.path} @error=${() => cannot()}></audio>`; }; },
+    async film(signal) { const b = await raw(signal); return () => { free(); url = URL.createObjectURL(b); return html`<video controls playsinline src=${url} aria-label=${f.path} @error=${() => cannot()}></video>`; }; },
+    async prose(signal) { const t = await text(signal); return () => html`<div class="fvmd md" tabindex="0">${unsafeHTML(md(t))}</div>`; },
+    async words(signal) { const t = await text(signal); return () => html`<textarea class="mono" readonly spellcheck="false" aria-label=${f.path} .value=${t}></textarea>`; },
   }[kind];
   async function load(now, n = 1) {
     f = now || f;
@@ -129,15 +133,15 @@ export function makeView(run, file, host = {}) {
     if (!late) el.setAttribute('aria-busy', 'true');
     ended(late); // (what it says stays until there is an answer)
     try {
-      const draw = await show(asks.one());
+      const made = await show(asks.one());
       if (g !== gen) return null;
-      late = null;
-      put(draw);
+      late = null; body = made();
     } catch (e) {
       if (g !== gen) return null;
       late = failure(e, () => load(null, n + 1), n);
-      put(() => render(saysTpl(e, { again: () => load(), current: host.current }), el));
+      if (lasts(e)) { body = null; doc.replaceChildren(); free(); } // (what is shown isn't the file any more)
     }
+    draw();
     el.setAttribute('aria-busy', 'false');
     return late && late.e;
   }
