@@ -590,7 +590,10 @@ A file's `etag` changes whenever its content does (a content hash, or its
 modification time with nanoseconds, size and inode). `PUT content` replaces
 the file atomically (a temporary file renamed into place); `ifMatch` makes
 an edit safe against a concurrent one (`precondition` with the current
-`etag`), `ifNoneMatch=*` creates only. A file over `limits.fileMax` is
+`etag`), `ifNoneMatch=*` creates only. Programs in the sandbox save the same
+files, so to compare the etag and then rename loses what one saved between the
+two: a manager that writes the files itself, in Go, uses `sdk/savefile`
+([sdk.md](sdk.md)); xbind's sandboxes do. A file over `limits.fileMax` is
 `too-large` — use a ranged read, or `tar`.
 
 ## Ports (`ports`)

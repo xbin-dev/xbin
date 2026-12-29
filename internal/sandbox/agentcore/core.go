@@ -106,7 +106,9 @@ type Core struct {
 	ownOOMScore string
 
 	sendMu sync.Mutex // one event line at a time
-	wmu    sync.Mutex // file writes: a precondition and its rename are one step
+	wmu    sync.Mutex // moves: where a rename can't refuse a name that is taken, the look and the rename are one step
+
+	writeStep func(step string) // a test's: savefile.Options.At of every write
 }
 
 // New returns a core; it serves nothing until connections are handed to it.
