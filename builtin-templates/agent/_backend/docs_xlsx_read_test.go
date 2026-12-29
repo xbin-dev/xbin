@@ -224,3 +224,41 @@ func TestDocsFormatsThatSayNothing(t *testing.T) {
 		mustContain(t, v, bookSaid(t, bookOf(t, []string{"<sheetData><row>" + cells + "</row></sheetData>"}, numberStyles(codes...)), "", ""), "| 1 "+want)
 	}
 }
+
+// What Excel doesn't show of a sheet is said to be hidden, and only that.
+func TestDocsHiddenAndCovered(t *testing.T) {
+	var rows strings.Builder
+	for r := 1; r <= 300; r++ {
+		hide := ""
+		if r > 2 && r < 6 || r == 8 || r > 100 && r%2 == 0 {
+			hide = ` hidden="1"`
+		}
+		fmt.Fprintf(&rows, `<row r="%d"%s><c r="A%d"><v>%d</v></c><c r="B%d"><v>1</v></c><c r="C%d"><f>A%d*2</f></c><c r="E%d"><v>5</v></c></row>`, r, hide, r, r, r, r, r, r)
+	}
+	data := bookOf(t, []string{`<cols><col min="2" max="3" width="9" hidden="1"/><col min="5" max="5" width="0" customWidth="1"/><col min="7" max="16384" width="9" hidden="1"/></cols><sheetData>` + rows.String() +
+		`</sheetData><mergeCells><mergeCell ref="A1:C1"/><mergeCell ref="A7:A9"/><mergeCell ref="D50:D51"/><mergeCell ref="A250:B251"/></mergeCells>`})
+	out := bookSaid(t, data, "", "A1:F20")
+	mustContain(t, "hidden", out, "| 1 | 1 | 1 (covered) | 2 (covered) |  | 5 |\n| 2 | 2 | 1 | 4 |  | 5 |\n", "| 7 | 7 | 1 | 14 |  | 5 |\n| 8 | 8 (covered) | 1 | 16 |  | 5 |\n",
+		"\n(covered: under a merged cell, where Excel doesn't show it)\n\n(hidden in Excel: columns B–C, E; rows 3–5, 8)\n", "- C1 =A1*2 → 2 (covered)\n", "\nMerged: A1:C1, A7:A9\n")
+	mustContain(t, "many", bookSaid(t, data, "", "A101:A250"), "(hidden in Excel: rows 102, 104, 106, ", ", 158, 160, …)", "\nMerged: A250:B251\n")
+	if out = bookSaid(t, data, "", "A10:A40"); strings.Contains(out, "idden") || strings.Contains(out, "overed") || strings.Contains(out, "Merged") {
+		t.Errorf("none of it is there: %s", out)
+	}
+	// the same past what is kept of a sheet
+	keepOnly(t, 40)
+	if cut := bookSaid(t, data, "", "A101:A250"); !strings.Contains(cut, ", 158, 160, …)") || !strings.Contains(cut, "\nMerged: A250:B251\n") {
+		t.Errorf("of a sheet that was cut: %s", cut)
+	}
+	var many strings.Builder
+	for r := 1; r <= 60; r++ {
+		fmt.Fprintf(&many, `<mergeCell ref="A%d:B%d"/>`, r, r)
+	}
+	mustContain(t, "many merged", bookSaid(t, bookOf(t, []string{counted(60) + "<mergeCells>" + many.String() + "</mergeCells>"}), "", ""), ", A50:B50 … and 10 more\n")
+}
+
+// A result of several lines is one in the list of formulas, as it is in the
+// table: its second would read as the next formula.
+func TestDocsResultsOnOneLine(t *testing.T) {
+	out := bookSaid(t, bookOf(t, []string{`<sheetData><row r="1"><c r="A1" t="str"><f>T("x")</f><v>two` + "\n" + `- B7 =SUM(A1) → 500</v></c><c r="B1"><f>NOSUCH(` + "\n" + `1)</f></c></row></sheetData>`}), "", "")
+	mustContain(t, "lines", out, "| 1 | two - B7 =SUM(A1) → 500 | =NOSUCH( 1) |\n", "- A1 =T(\"x\") → two - B7 =SUM(A1) → 500\n")
+}

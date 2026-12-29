@@ -12,6 +12,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,7 +23,11 @@ const (
 	xlsxMaxCols = 40
 	xlsxMaxForm = 200 // formulas it lists of a sheet
 
-	oldResult = " (old?)" // after a result the file was saved with, and says itself that it may be from before a change
+	xlsxMaxMerged = 50 // merged cells
+	xlsxMaxUnseen = 30 // and stretches of hidden rows, or columns
+
+	oldResult   = " (old?)"    // after a result the file was saved with, and says itself that it may be from before a change
+	coveredCell = " (covered)" // after what a file still has under a merged cell
 )
 
 // readXlsx: each sheet (or the one named) as a table — column letters
@@ -152,7 +157,7 @@ func (d *sheetData) filled() (cols, rows int) {
 // so it is for what is none (!ok).
 func askedRange(s string) (r xlsxRange, ok bool) {
 	all := xlsxRange{1, 1, 1 << 14, 1 << 20}
-	if s = strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), "$", "")); s == "" {
+	if s = strings.ToUpper(strings.NewReplacer("$", "", " ", "").Replace(s)); s == "" {
 		return all, true
 	}
 	from, to, two := strings.Cut(s, ":")
@@ -195,7 +200,10 @@ func askedCorner(s string) (c, r int, ok bool) {
 // (fillArrays), where the file doesn't have it itself: nil elsewhere.
 func (d *sheetData) unfilled(c, r int) *viewCell {
 	for _, h := range d.holes {
-		if x := d.at(h[0], h[1]); h.has(c, r) && x != nil && x.f > 0 {
+		if !h.has(c, r) {
+			continue
+		}
+		if x := d.at(h[0], h[1]); x != nil && x.f > 0 {
 			return &viewCell{c: int32(c), f: x.f, kind: cellNone}
 		}
 	}
@@ -238,9 +246,21 @@ func (b *viewBook) sheetMarkdown(ctx context.Context, data []byte, i int, rng st
 		}
 		return out.String()
 	}
-	formulas, old := b.table(&out, d.sheetData, view)
-	if old {
+	var over []rect // the merged cells among them
+	for _, m := range d.Merges {
+		if m.meets(rect{view.c1, view.r1, view.c2, view.r2}) {
+			over = append(over, m)
+		}
+	}
+	said := b.table(&out, d.sheetData, view, over)
+	if said.old {
 		out.WriteString("\n(old?: the result the file was saved with, which may be out of date)\n")
+	}
+	if said.covered {
+		out.WriteString("\n(covered: under a merged cell, where Excel doesn't show it)\n")
+	}
+	if h := d.unseen(view); h != "" {
+		out.WriteString("\n(hidden in Excel: " + h + ")\n")
 	}
 	if view.r2 < d.rows || view.c2 < d.cols {
 		next := xlsxRange{view.c1, view.r2 + 1, view.c2, min(view.r2+xlsxMaxRows, d.rows)}
@@ -250,29 +270,75 @@ func (b *viewBook) sheetMarkdown(ctx context.Context, data []byte, i int, rng st
 		fmt.Fprintf(&out, "\n(showing %s:%s — pass range to read others, e.g. %s:%s)\n",
 			cellName(view.c1, view.r1), cellName(view.c2, view.r2), cellName(next.c1, next.r1), cellName(next.c2, next.r2))
 	}
-	out.WriteString(formulas)
-	if len(d.Merges) > 0 {
+	if len(said.formulas) > 0 {
+		out.WriteString("\nFormulas:\n" + strings.Join(said.formulas, ""))
+	}
+	if len(over) > 0 {
 		var ms []string
-		for _, m := range d.Merges[:min(len(d.Merges), 50)] {
+		for _, m := range over[:min(len(over), xlsxMaxMerged)] {
 			ms = append(ms, cellName(m[0], m[1])+":"+cellName(m[2], m[3]))
 		}
-		out.WriteString("\nMerged: " + strings.Join(ms, ", ") + "\n")
+		out.WriteString("\nMerged: " + strings.Join(ms, ", "))
+		if n := len(over) - xlsxMaxMerged; n > 0 {
+			fmt.Fprintf(&out, " … and %d more", n)
+		}
+		out.WriteString("\n")
 	}
 	out.WriteString("\n")
 	return out.String()
 }
 
-// table writes the cells of view, and returns the list of their formulas, and
-// whether a result among them may be an old one.
-func (b *viewBook) table(out *strings.Builder, d *sheetData, view xlsxRange) (formulas string, old bool) {
+// unseen names the columns and the rows of view that a person doesn't see in
+// Excel: hidden by hand, or by a filter.
+func (d *sheetData) unseen(view xlsxRange) string {
+	hidden := func(from, to int, is func(int) bool, name func(int) string) (n int, spans []string) {
+		for i := from; i <= to; i++ {
+			if !is(i) {
+				continue
+			}
+			a := i
+			for i < to && is(i+1) {
+				i++
+			}
+			if n += i - a + 1; i > a {
+				spans = append(spans, name(a)+"–"+name(i))
+			} else {
+				spans = append(spans, name(a))
+			}
+		}
+		if more := len(spans) - xlsxMaxUnseen; more > 0 {
+			spans = append(spans[:xlsxMaxUnseen], "…")
+		}
+		return n, spans
+	}
+	var out []string
+	if n, l := hidden(view.c1, view.c2, func(c int) bool {
+		return slices.ContainsFunc(d.Widths, func(w span) bool { return w[2] == 0 && c >= w[0] && c <= w[1] })
+	}, colName); n > 0 {
+		out = append(out, "column"+plural(n)+" "+strings.Join(l, ", "))
+	}
+	if n, l := hidden(view.r1, view.r2, func(r int) bool { row := d.row(r); return row != nil && row.h == 0 }, strconv.Itoa); n > 0 {
+		out = append(out, "row"+plural(n)+" "+strings.Join(l, ", "))
+	}
+	return strings.Join(out, "; ")
+}
+
+// tableSaid is what is to be said below a table of the cells in it.
+type tableSaid struct {
+	formulas []string // a line for each
+	old      bool     // a result among them may be an old one
+	covered  bool     // a value among them lies under a merged cell
+}
+
+// table writes the cells of view; over: the merged ones among them.
+func (b *viewBook) table(out *strings.Builder, d *sheetData, view xlsxRange, over []rect) (said tableSaid) {
 	out.WriteString("| |")
 	for c := view.c1; c <= view.c2; c++ {
 		out.WriteString(" " + colName(c) + " |")
 	}
 	out.WriteString("\n|---|" + strings.Repeat("---|", view.c2-view.c1+1) + "\n")
-	escape := strings.NewReplacer("|", `\|`, "\r", "", "\n", " ")
-	var list []string
-	var more []int // the rows of those that aren't listed
+	line := strings.NewReplacer("\r", "", "\n", " ") // (a text of several would read as another row, or another formula)
+	var more []int                                   // the rows of the formulas that aren't listed
 	for r := view.r1; r <= view.r2; r++ {
 		fmt.Fprintf(out, "| %d |", r)
 		for c := view.c1; c <= view.c2; c++ {
@@ -282,25 +348,29 @@ func (b *viewBook) table(out *strings.Builder, d *sheetData, view xlsxRange) (fo
 			}
 			v := ""
 			if x != nil {
-				v = b.cellSaid(*x)
+				v = line.Replace(b.cellSaid(*x))
+			}
+			if v != "" && slices.ContainsFunc(over, func(m rect) bool { return m.has(c, r) && (c != m[0] || r != m[1]) }) {
+				v += coveredCell
+				said.covered = true
 			}
 			if x != nil && x.f > 0 {
 				fx, is := d.formula(*x), v
 				switch {
 				case x.kind == cellNone:
 					// (never an empty cell: that would read as nothing being there)
-					v, is = "="+clip(fx, 80), "not calculated here"
+					v, is = "="+clip(line.Replace(fx), 80), "not calculated here"
 				case x.how == fromBefore:
 					v += oldResult
-					is, old = v, true
+					is, said.old = v, true
 				}
-				if len(list) < xlsxMaxForm {
-					list = append(list, fmt.Sprintf("- %s =%s → %s\n", cellName(c, r), fx, is))
+				if len(said.formulas) < xlsxMaxForm {
+					said.formulas = append(said.formulas, fmt.Sprintf("- %s =%s → %s\n", cellName(c, r), fx, is))
 				} else {
 					more = append(more, r)
 				}
 			}
-			out.WriteString(" " + escape.Replace(v) + " |")
+			out.WriteString(" " + strings.ReplaceAll(v, "|", `\|`) + " |")
 		}
 		out.WriteString("\n")
 	}
@@ -309,10 +379,7 @@ func (b *viewBook) table(out *strings.Builder, d *sheetData, view xlsxRange) (fo
 		if more[n-1] > more[0] {
 			rows = fmt.Sprintf("rows %d–%d", more[0], more[n-1])
 		}
-		list = append(list, fmt.Sprintf("- … and %d more in %s\n", n, rows))
+		said.formulas = append(said.formulas, fmt.Sprintf("- … and %d more in %s\n", n, rows))
 	}
-	if len(list) == 0 {
-		return "", false
-	}
-	return "\nFormulas:\n" + strings.Join(list, ""), old
+	return said
 }
