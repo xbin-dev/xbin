@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -692,8 +693,9 @@ func tileBase(tile string) string {
 // publisher): a permission request, a question or a turn end becomes the
 // session owner's inbox row (D347) and a push to their devices. Requests
 // wait out the grace period and are dropped when answered within it; one
-// answered later resolves its row. Never blocks.
-func (s *Service) AgentEvent(user, session, tile string, ev agent.Event) {
+// answered later resolves its row. Never blocks. others: a session's tiles
+// beside tile, its first, which stands for it: its title says how many.
+func (s *Service) AgentEvent(user, session, tile string, ev agent.Event, others ...string) {
 	s.activityEvent(user, session, ev)
 	told := ev.Type == agent.EvTurnEnd && s.told.take(session) // any end takes it: the next turn starts unmarked (turntold.go)
 	switch ev.Type {
@@ -730,6 +732,9 @@ func (s *Service) AgentEvent(user, session, tile string, ev agent.Event) {
 	_ = json.Unmarshal(ev.Data, &d)
 	link := "agent/" + session
 	base := tileBase(tile)
+	if len(others) > 0 {
+		base += " and " + strconv.Itoa(len(others)) + " more"
+	}
 	switch ev.Type {
 	case agent.EvPermissionRequest:
 		what := d.ToolCall.Title
