@@ -83,6 +83,8 @@ final class XbinSeveralTilesTests: XCTestCase {
 
             let tab = e.sessionTabs.matching(NSPredicate(format: "label BEGINSWITH %@", "wide and 2 more")).firstMatch
             e.expect(tab, 30, "its tab, named by its tiles")
+            // (a tab is up while its session opens: xbind lists it once it has)
+            await e.eventually("the session is listed", timeout: 40) { try await !e.server.several(on: Self.phone).isEmpty }
             let ids = try await e.server.several(on: Self.phone)
             XCTAssertEqual(ids.map(\.tiles), [Self.three], "one session, on the three")
             let head = button(e, "session-tiles")
