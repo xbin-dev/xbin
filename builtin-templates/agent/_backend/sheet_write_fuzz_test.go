@@ -72,7 +72,7 @@ func FuzzSheetTextChanged(f *testing.F) {
 // Whatever is written as a formula: it has its marks once, reads back as it
 // was written, and something is said of it or nothing.
 func FuzzFormulaGiven(f *testing.F) {
-	for _, s := range []string{"SUM(A1:B2)*1.1", "LET(x,A1:A9,SUM(x#)*_xlfn.XLOOKUP(1,B:B,C:C))", `IF(A1="a""b",{1,2;3,4},'My s'!$A$1)`, "Sales[@Qty]+[1]S!A1#", "BYROW(A1:C3,SUM)&@A1:A3", "SUM(A1;“x”", "Jan:Mar!A1:B2 A:A 1:1", "#REF!A1:B2+#N/A", "-2^2%%"} {
+	for _, s := range []string{"SUM(A1:B2)*1.1", "LET(x,A1:A9,SUM(x#)*_xlfn.XLOOKUP(1,B:B,C:C))", `IF(A1="a""b",{1,2;3,4},'My s'!$A$1)`, "Sales[@Qty]+[1]S!A1#", "BYROW(A1:C3,SUM)&@A1:A3", "SUM(A1;“x”", "Jan:Mar!A1:B2 A:A 1:1", "#REF!A1:B2+#N/A", "-2^2%%", "C:@A!A:A"} {
 		f.Add(s)
 	}
 	k := (*formulaCheck)(nil)

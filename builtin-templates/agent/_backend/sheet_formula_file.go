@@ -87,6 +87,9 @@ func filedFormula(f string) string {
 			out.WriteString(strings.Repeat(")", closes[from]))
 		}
 	}
+	if len(signs) > 0 { // (what stood before one and after it are beside each other now)
+		return filedFormula(out.String())
+	}
 	return out.String()
 }
 
