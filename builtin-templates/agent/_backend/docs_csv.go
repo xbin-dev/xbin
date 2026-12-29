@@ -32,7 +32,8 @@ func readCSV(data []byte, name, rng string, offset, limit int) (string, error) {
 	} else if !ok {
 		note = fmt.Sprintf("(%q names no columns, as C:F does: these are the first)\n\n", clip(rng, 80))
 	}
-	t := newCellReader(tableText(data), name)
+	text, page := tableTextOf(data)
+	t := newCellReader(text, name)
 	var rows [][]string       // the header, and those that are shown
 	var cells []string        // of the row just read, those of the range
 	n, cols, size := -1, 0, 0 // (n: which row it is, 0 the header)
@@ -95,7 +96,7 @@ func readCSV(data []byte, name, rng string, offset, limit int) (string, error) {
 	if from > 1 || shown < cols {
 		out += fmt.Sprintf("; columns %s:%s", colName(from), colName(shown))
 	}
-	out += "\n\n" + note + table
+	out += "\n\n" + note + pageSaid(page, data) + table
 	if last < n {
 		out += fmt.Sprintf("\n(more: offset %d)\n", last+1)
 	}
@@ -126,4 +127,37 @@ func colsThatFit(rows [][]string, room int) (n int, all bool) {
 		}
 	}
 	return most, true
+}
+
+// pageSaid is what is to be known of a text whose file doesn't say which code
+// page it is in (tableTextOf guesses): a name that looks odd may be another.
+func pageSaid(page string, data []byte) string {
+	switch {
+	case page == "":
+		return ""
+	case otherLetters(data):
+		return "(its letters are in a code page that isn't known here: read as " + page + " they are the wrong ones)\n\n"
+	}
+	return "(the file doesn't say what its letters are in: they are read as " + page + ")\n\n"
+}
+
+// otherLetters: the text isn't in Latin letters. Of the words that have a
+// letter beyond ASCII most have no other then; in a Polish or a French text
+// such a word is rare (żółć).
+func otherLetters(data []byte) bool {
+	some, whole := 0, 0
+	for i := 0; i < len(data); i++ {
+		n, high := 0, 0
+		for ; i < len(data) && (data[i] >= 0x80 || data[i]|0x20 >= 'a' && data[i]|0x20 <= 'z'); i++ {
+			if n++; data[i] >= 0x80 {
+				high++
+			}
+		}
+		if n > 2 && high > 0 {
+			if some++; high == n {
+				whole++
+			}
+		}
+	}
+	return 2*whole > some
 }

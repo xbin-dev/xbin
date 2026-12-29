@@ -138,7 +138,7 @@ func TestDocReadInItsProcess(t *testing.T) {
 		if out, err = tool("bank.csv"); err != nil {
 			t.Fatal(err)
 		}
-		mustContain(t, "the table", out, "1 data row(s), 2 column(s); showing rows 1–1\n\n| Opis | Kwota |\n| --- | --- |\n| Żabka | -12,50 |\n")
+		mustContain(t, "the table", out, "1 data row(s), 2 column(s); showing rows 1–1\n\n(the file doesn't say what its letters are in: they are read as windows-1250)\n\n| Opis | Kwota |\n| --- | --- |\n| Żabka | -12,50 |\n")
 	}
 }
 

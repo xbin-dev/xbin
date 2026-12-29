@@ -54,6 +54,10 @@ func TestDocsCSVAsInTheGrid(t *testing.T) {
 		"with bars":           []byte(strings.ReplaceAll(bank, ";", "|")),
 		"with an end of file": []byte(bank + "\x1a"),
 	} {
+		want := want
+		if name == "Windows-1250" {
+			want = strings.Replace(want, "\n\n", "\n\n(the file doesn't say what its letters are in: they are read as windows-1250)\n\n", 1)
+		}
 		if got := csvSaid(t, "wyciag.csv", data, 0, 0); got != want {
 			t.Errorf("%s:\n%s", name, got)
 		}
@@ -212,10 +216,27 @@ func TestDocsCSVWide(t *testing.T) {
 	mustContain(t, "all of what is shown", csvSaid(t, "t.csv", []byte("a,b\n1,2\n3,4,5\n"), 0, 1), "2 data row(s), 3 column(s); showing rows 1–1\n\n| a | b |\n")
 }
 
-// Through the tool.
+// A text in an older code page doesn't say which. It is read as the one it
+// looks like, that is said, and where it is in neither of the two that are
+// known, that its letters are wrong ones: they look like some of a language.
+func TestDocsCSVGuessedLetters(t *testing.T) {
+	for _, c := range []struct{ page, text, want string }{
+		{"windows-1250", "Imię;Miejsce\nŻółć;Łódź\nAnna;Gdańsk\n", "(the file doesn't say what its letters are in: they are read as windows-1250)\n\n| Imię | Miejsce |"},
+		{"windows-1252", "Nom;Ville\nZoé;Orléans\n", "(the file doesn't say what its letters are in: they are read as windows-1252)\n\n| Nom | Ville |"},
+		{"windows-1251", "Имя;Город\nИван;Москва\n", "(its letters are in a code page that isn't known here: read as windows-1252 they are the wrong ones)\n\n"},
+		{"gb2312", "名称;城市\n小明;北京\n", "they are the wrong ones)\n\n"},
+		{"windows-1253", "Όνομα;Πόλη\nΓιώργος;Αθήνα\n", "they are the wrong ones)\n\n"},
+		{"utf-8", "Имя;Город\nИван;Москва\n", "showing rows 1–1\n\n| Имя | Город |"},
+		{"utf-16le", "Имя;Город\nИван;Москва\n", "showing rows 1–1\n\n| Имя | Город |"},
+	} {
+		mustContain(t, c.page, csvSaid(t, "t.csv", encoded(t, c.page, c.text), 0, 0), c.want)
+	}
+}
+
+// Both through the tool.
 func TestDocReadColumnsOfATable(t *testing.T) {
-	read := throughTool(t, "a.csv", "text/csv", []byte("id;Имя;Город\n1;Иван;Москва\n"))
-	mustContain(t, "columns", read(map[string]any{"range": "B:B"}), "1 data row(s), 3 column(s); showing rows 1–1; columns B:B\n\n| Имя |\n| --- |\n| Иван |\n")
+	read := throughTool(t, "a.csv", "text/csv", encoded(t, "windows-1251", "id;Имя;Город\n1;Иван;Москва\n"))
+	mustContain(t, "columns", read(map[string]any{"range": "B:B"}), "1 data row(s), 3 column(s); showing rows 1–1; columns B:B\n\n(its letters are in a code page that isn't known here", "| Èìÿ |\n| --- |\n| Èâàí |\n")
 	if raceOn { // (which has no limit of memory)
 		return
 	}
