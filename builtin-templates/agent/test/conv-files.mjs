@@ -15,6 +15,13 @@ part('one after the other', async () => {
   for (const p of ['book.xlsx', 'paper.pdf', 'letter.docx', 'scan.tif', 'mark.svg', 'notes.md', 'call.mp3', 'ledger.xlsx', 'numbers.xlsx']) { await go(page, p); await page.waitForTimeout(40); }
   await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="2"][data-c="1"]')?.textContent.trim() === '12.5');
   const of = await left(page);
+  // (the list is read with each: an answer that comes after that to a later question isn't taken)
+  await files(page); const size = () => page.textContent(`${row('tall.xlsx')} .fsz`);
+  await page.evaluate(() => { let n = 0; window.__route('GET', /\/runs\/1\/files$/, async () => { const all = Object.entries(window.__files).map(([path, { content, ...f }]) => ({ path, ...f })), first = !n++; if (first) await new Promise((ok) => setTimeout(ok, 400)); return window.__json(all); }); });
+  await go(page, 'numbers.xlsx'); await page.evaluate(() => { window.__files['tall.xlsx'] = { ...window.__files['tall.xlsx'], bytes: 12000 }; }); await go(page, 'numbers.xlsx'); await files(page);
+  await page.waitForFunction((at) => /12 KB/.test(document.querySelector(at).textContent), `${row('tall.xlsx')} .fsz`, { timeout: 1000 }).catch(() => {}); const soon = await size(); await page.waitForTimeout(500);
+  ok('the list is the newest there is, in whatever order the answers come', soon === '12 KB' && (await size()) === soon, `${soon} then ${await size()}`);
+  await go(page, 'numbers.xlsx');
   ok('files that were clicked through are given up: the backend reads none of them for nobody', of.join('; ') === 'book.xlsx 0 1 v1; pages v1; drawn; pages scan.tif v3; file mark.svg; file notes.md; raw call.mp3 v1; ledger.xlsx 0 1 v1', of.join('; '));
   ok('…and of that nothing is said: the last one is there', !(await page.$('#conv .shsay')) && (await page.textContent('#fl-name')).includes('numbers.xlsx'));
   // written by somebody else, of whom the page isn't told: it is the one there is now all the same

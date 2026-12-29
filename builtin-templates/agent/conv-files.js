@@ -75,13 +75,15 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     run = id; list = late = null; err = ''; top = 0; drawn = ''; picked.clear(); folds = { shut: new Set(), open: new Set() };
   }
 
+  let asked = 0, taken = 0; // (several may be on their way: one that comes after that to a later question isn't taken)
   async function load(n = 1) {
-    const id = run;
+    const id = run, mine = ++asked;
     if (id == null) return;
     ended(late); // (what it says stays until there is an answer)
     let l = null, e = null;
     try { l = (await actions.files(id)) || []; } catch (x) { e = x; }
-    if (run !== id) return;
+    if (run !== id || mine < taken) return;
+    taken = mine;
     ended(late); // (of another question that didn't come meanwhile)
     late = e && failure(e, () => load(n + 1), n);
     err = '';
