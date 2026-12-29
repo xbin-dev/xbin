@@ -144,7 +144,7 @@ func probeReach() map[string]string {
 	// (what it still needs: threads, time, memory; in a build with cgo a
 	// thread's stack is 8 MB of what it may take)
 	var wg sync.WaitGroup
-	for range 16 {
+	for range 8 {
 		wg.Add(1)
 		go func() { defer wg.Done(); runtime.LockOSThread(); time.Sleep(time.Millisecond) }()
 	}
