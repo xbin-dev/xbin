@@ -49,6 +49,9 @@ type viewBook struct {
 	recalc   bool     // the results it holds for its formulas are not to be believed
 	asShown  bool     // it calculates with its numbers as they are shown, rounded
 	forModel bool     // it isn't read for a grid: rows and columns past what a page can show are kept too
+	byHand   bool     // Excel calculates it only when it is told to
+	scanned  bool     // its sheets were looked through for formulas (sheet_clock.go)
+	clock    bool     // and one asks for the time
 	strings  []string // the shared strings
 	lost     bool     // they break off before their end: some cells' texts aren't there
 	textSize int      // what they take together
@@ -73,6 +76,9 @@ type viewSheet struct {
 	Chart  bool   `json:"chart,omitempty"` // a chart alone, no cells
 	part   string
 	data   *sheetData // nil until it is read
+
+	forms, asks bool        // it has formulas, and one asks for the time (where scanned)
+	clock       *clockCells // which results count on that (nil: not known)
 }
 
 // openSheets reads what a workbook is made of: its sheets by name, its
@@ -126,6 +132,7 @@ func openSheets(ctx context.Context, data []byte) (*viewBook, error) {
 		case "calcPr":
 			b.recalc = xmlTrue(attr(se, "fullCalcOnLoad"))
 			b.asShown = attr(se, "fullPrecision") != "" && !xmlTrue(attr(se, "fullPrecision"))
+			b.byHand = attr(se, "calcMode") == "manual"
 		case "workbookView":
 			opens, _ = strconv.Atoi(attr(se, "activeTab"))
 		case "sheet":

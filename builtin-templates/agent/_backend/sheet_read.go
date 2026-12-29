@@ -216,6 +216,7 @@ func (b *viewBook) readSheet(ctx context.Context, data []byte, sh *viewSheet) er
 	}
 	b.readBeside(ctx, p, sh, d)
 	sh.data = d
+	sh.outdate()
 	return nil
 }
 

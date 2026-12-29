@@ -129,6 +129,7 @@ type calcFrame struct {
 // with ctx, and goes on from there when it is called again; true: it is done.
 func (b *viewBook) calculate(ctx context.Context, data []byte, i int, until time.Time) (done bool) {
 	d := b.sheets[i].data
+	b.findClock(ctx, data, i)
 	if d.calcDone || b.asShown || !slices.ContainsFunc(d.cells, viewCell.wantsResult) {
 		d.calcDone = true
 		return true
