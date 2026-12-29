@@ -57,6 +57,7 @@ var (
 // viewBook is a workbook opened to be looked at. Its methods are not for
 // several goroutines at once (sheet_http.go holds its lock).
 type viewBook struct {
+	calcTook time.Duration // what its calculations took together (sheet_calc.go)
 	sheets   []*viewSheet
 	active   int
 	d1904    bool     // its dates count from 1904
@@ -67,10 +68,9 @@ type viewBook struct {
 	xmlSize  uint64   // what the sheets' parts say they are inflated: how much a calculation has to load
 	looks    *sheetLooks
 
-	names    []definedName
-	calc     *sheetCalc    // the calculation that isn't done yet (sheet_calc.go)
-	calcTook time.Duration // what all of them took
-	now      time.Time     // what NOW() is: the same for all of its formulas
+	names []definedName
+	calc  *sheetCalc // the calculation that isn't done yet (sheet_calc.go)
+	now   time.Time  // what NOW() is: the same for all of its formulas
 }
 
 // definedName is a name the workbook gives to cells, a value or a formula.
