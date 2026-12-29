@@ -181,6 +181,11 @@ func (s *rowSieve) known(b []byte) (n, last int, ok bool) {
 
 // cell goes through what is in a cell of type kind, to its end.
 func (s *rowSieve) cell(t *sieveTags, kind string) (says, sure bool) {
+	switch kind {
+	case "", "n", "s", "str", "inlineStr", "b", "e", "d":
+	default: // (one that is another kind once it is read: &#115;)
+		return false, false
+	}
 	for valued := false; ; {
 		is := t.next()
 		if is == tagCloses {
@@ -220,7 +225,7 @@ func (s *rowSieve) cell(t *sieveTags, kind string) (says, sure bool) {
 			}
 			says = true
 		case "is":
-			if kind != "inlineStr" || is != tagOpens || t.next() == tagOdd || string(t.name) != "t" {
+			if kind != "inlineStr" || is != tagOpens || t.next() != tagOpens || string(t.name) != "t" {
 				return false, false
 			}
 			text, ok := t.text(tagOpens, "t")

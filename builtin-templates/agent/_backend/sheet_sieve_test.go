@@ -120,6 +120,9 @@ func TestSieveChangesNothing(t *testing.T) {
 		`<row r="90"><c r="Z90" t="str"><v>&amp;</v></c></row>`,
 		`<row r="90"><c r="Z90" t="s"><v>77</v></c></row>`,
 		`<row r="90"><c r="Z90" t="b"><v></v></c></row>`,
+		`<row r="90"><c r="Z90" t="&#115;"><v>1</v></c></row>`,      // (a shared text, which is empty)
+		"<row r=\"90\"><c r=\"Z90\" t=\"s\x01\"><v>1</v></c></row>", // (the same)
+		`<row r="90"><c r="Z90" t="inlineStr"><is></t>x</t></is></c></row>`,
 		`<row r="90"><c r="Z90"><v></v><v>1</v></c></row>`,
 		`<row r="90"><c x:r="Z90"><v>1</v></c></row>`,
 		`<row r="090"><c r="Z090"><v>1</v></c></row>`,
