@@ -97,7 +97,7 @@ function look(b, id, own) {
   const size = s.z ? +Math.min(2.6, Math.max(0.7, s.z / 11)).toFixed(2) : 1;
   if (s.z) st += `font-size:${size}em;line-height:1.2;`;
   if (s.n) st += s.h === 'right' ? `padding-right:${6 + s.n * 9}px;` : `padding-left:${5 + s.n * 9}px;`;
-  if (s.e) st += `box-shadow:${[...s.e].map((e) => `inset ${LINE[e.toLowerCase()](e < 'a' ? 2 : 1)} 0 var(--bx-text)`).join()},inset -1px -1px 0 var(--shl);`;
+  if (s.e) st += `box-shadow:${[...s.e].map((e) => `inset ${LINE[e.toLowerCase()](e < 'a' ? 2 : 1)} 0 ${c.line || 'var(--bx-text)'}`).join()},inset -1px -1px 0 var(--shl);`;
   if (s.t) cls += ' shth';
   if (s.v) cls += s.v === 'top' ? ' shvt' : ' shvm';
   const ink = c.ink ? `color:${c.ink};` : '';

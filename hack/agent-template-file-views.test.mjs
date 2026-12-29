@@ -115,15 +115,17 @@ test('…of a very long sheet, and of none', () => {
 });
 
 test('colours are read in both themes', () => {
-  assert.deepEqual(colours({}), { ink: '', fill: '', paper: false });
-  assert.deepEqual(colours({ bg: '#FFFFFF' }), { ink: '', fill: '', paper: true }); // painted white: paper
+  assert.deepEqual(colours({}), { ink: '', fill: '', line: '', paper: false });
+  assert.deepEqual(colours({ bg: '#FFFFFF' }), { ink: '', fill: '', line: '', paper: true }); // painted white: paper
   const blue = colours({ c: '#0000FF' }).ink;
   assert.match(blue, /^light-dark\(rgb\(0 0 255\), rgb\((\d+) \1 255\)\)$/);
   assert.ok(+blue.match(/, rgb\((\d+)/)[1] > 90, blue); // (lighter where the page is dark)
   assert.equal(colours({ c: '#F2F2F2' }).ink, '');        // white on white: written to be hidden, or for a fill that isn't there
-  assert.deepEqual(colours({ bg: '#1F3864', c: '#FFFFFF' }), { ink: 'rgb(255 255 255)', fill: 'rgb(31 56 100)', paper: false });
+  assert.deepEqual(colours({ bg: '#1F3864', c: '#FFFFFF' }), { ink: 'rgb(255 255 255)', fill: 'rgb(31 56 100)', line: 'light-dark(rgb(0 0 0), rgb(255 255 255))', paper: false });
   assert.equal(colours({ bg: '#1F3864' }).ink, 'rgb(255 255 255)');
   assert.equal(colours({ bg: '#FFFF00' }).ink, 'rgb(0 0 0)');
+  // a line on a pale fill is black in the dark theme too, whatever the cell's ink; on a dark one it is white there
+  assert.deepEqual([colours({ bg: '#FFF2CC', c: '#FF0000' }).line, colours({ bg: '#C00000' }).line], ['rgb(0 0 0)', 'light-dark(rgb(0 0 0), rgb(255 255 255))']);
   assert.match(colours({ c: '#0000FF' }, '#FF0000').ink, /rgb\(255 0 0\)/); // a number format's own colour counts first
 });
 

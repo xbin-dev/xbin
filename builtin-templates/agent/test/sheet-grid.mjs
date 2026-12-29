@@ -80,6 +80,12 @@ part('edges', async () => {
   await sheet(page, 'lines.xlsx');
   const feet = await page.evaluate(() => { const foot = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().bottom; }; const r = [...document.querySelectorAll('#conv .shc[data-r="3"] > span')]; return [...r, document.querySelector('#conv .shn[data-n="3"]')].map(foot); });
   ok('a row\'s numbers stand on one line, its own number too, whatever lines are around them', feet.length === 5 && Math.max(...feet) - Math.min(...feet) < 0.6, feet.join());
+  // …and are seen on a cell that is filled, in either theme
+  const inks = async (r) => page.$$eval(`#conv .shc[data-r="${r}"]`, (es) => es.slice(1, 3).map((e) => [...new Set(getComputedStyle(e).boxShadow.match(/rgba?\([^)]*\) 0px -?[1-9]/g).map((x) => x.replace(/ 0px.*/, '')))].join('+')).join(' '));
+  const light = await inks(5); await page.evaluate(() => { document.documentElement.style.cssText = 'color-scheme: dark; --bx-text: rgb(233, 234, 240)'; });
+  const dark = [await inks(5), await inks(3)];
+  await page.evaluate(() => { document.documentElement.style.cssText = ''; });
+  ok('…the lines of a filled total are seen in the dark theme: black on a pale fill, white on a dark one', light === 'rgb(0, 0, 0) rgb(0, 0, 0)' && dark[0] === 'rgb(0, 0, 0) rgb(255, 255, 255)' && dark[1].startsWith('rgb(233, 234, 240)'), `${light} | ${dark.join(' | ')}`);
   await page.emulateMedia({ forcedColors: 'active' });
   ok('…with the colours of the system, which draw no shadow, there are lines all the same', await page.$eval('#conv .shc[data-r="1"][data-c="1"]', (e) => { const s = getComputedStyle(e); return s.borderRightWidth === '1px' && s.borderRightStyle === 'solid' && s.boxShadow === 'none'; }));
   ok('no page errors', errors.length === 0, errors.join(' | '));
