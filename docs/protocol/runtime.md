@@ -753,6 +753,11 @@ sessions, their own partition's backend); every other sandbox is only
 counted, in `others.sandboxes`. An admin gets every sandbox; another
 person's session on a partitioned tile keeps its `owner` and has no
 `name` (PD-09), and so does one on several tiles.
+A session of the caller's own that its routes would refuse them
+([agents.md](/docs/protocol/agents.md)) is another's here: one on several
+tiles once they lost one of them, and, for an admin viewing as a person, that
+person's sessions on several tiles, on a partitioned tile, with their saved
+sign-in or with an encrypted home; their partition's backend too.
 
 A session on several tiles (D441) is in the listing of each of them, with
 `tiles`: all of them, its first one first. What it uses and its processes

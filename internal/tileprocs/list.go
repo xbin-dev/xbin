@@ -123,6 +123,9 @@ type Caller struct {
 	Admin     bool   // a workspace admin, in their own session (canKill)
 	Home      string // term.HomeKey of the caller: the sessions that are theirs
 	Partition string // "user:<id>": the caller's own partition of a partitioned tile
+	// Barred (nil: none) reports a session of Home's that the caller may not
+	// open — an admin viewing as its person, say: it is anybody else's here.
+	Barred func(id string) bool
 }
 
 // Mine reports whether c drives e: their own terminal or agent session,
@@ -130,7 +133,7 @@ type Caller struct {
 func (c Caller) Mine(e sbx.Entry) bool {
 	switch e.Kind {
 	case sbx.Terminal, sbx.Agent:
-		return e.User != "" && e.User == c.Home
+		return e.User != "" && e.User == c.Home && (c.Barred == nil || !c.Barred(e.ID))
 	case sbx.Backend:
 		return e.Partition != "" && e.Partition == c.Partition
 	}
