@@ -1,0 +1,248 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"unicode/utf16"
+
+	"golang.org/x/net/html"
+)
+
+// D442: GET /runs/{id}/drawn, and what every page it answers with holds to.
+
+// drawnTags are the elements a drawn page may have, drawnAttrs their
+// attributes.
+var (
+	drawnTags = strings.Fields(`html head meta title style body div p span h1 h2 h3 h4 h5 h6 br img table colgroup col tbody tr td ruby rt svg line path
+		math mrow mi mn mo mtext mfrac msup msub msubsup msqrt mroot munder mover munderover mmultiscripts mprescripts mtable mtr mtd`)
+	drawnAttrs = strings.Fields(`class style title alt src colspan rowspan dir charset name content aria-hidden viewBox preserveAspectRatio
+		x1 y1 x2 y2 d fill stroke stroke-width stroke-dasharray vector-effect display linethickness largeop stretchy accent mathvariant`)
+)
+
+func oneOf(list []string, s string) bool {
+	for _, x := range list {
+		if strings.EqualFold(x, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// drawnFault is what is wrong with a drawn page ("" nothing): something it
+// may not have, or markup that isn't closed where it was opened.
+func drawnFault(page string) string {
+	if !strings.HasPrefix(page, "<!doctype html>") || !strings.HasSuffix(page, "</html>\n") {
+		return "not a whole page"
+	}
+	z := html.NewTokenizer(strings.NewReader(page))
+	var open []string
+	pictures := 0
+	for {
+		switch tt := z.Next(); tt {
+		case html.ErrorToken:
+			if len(open) > 0 {
+				return fmt.Sprintf("never closed: %v", open)
+			}
+			if n := len(page) - pictures; n > drawnMaxHTML+256<<10 {
+				return fmt.Sprintf("%d bytes without its pictures", n)
+			}
+			if pictures > drawnMaxPictures {
+				return fmt.Sprintf("%d bytes of pictures", pictures)
+			}
+			return ""
+		case html.CommentToken:
+			return "a comment"
+		case html.StartTagToken, html.SelfClosingTagToken:
+			t := z.Token()
+			if !oneOf(drawnTags, t.Data) {
+				return "the element " + t.Data
+			}
+			for _, a := range t.Attr {
+				v := strings.ToLower(a.Val)
+				switch {
+				case !oneOf(drawnAttrs, a.Key):
+					return "the attribute " + a.Key
+				case a.Key == "src":
+					if !strings.HasPrefix(v, "data:image/") {
+						return "a picture from " + wdCut(a.Val, 60)
+					}
+					pictures += len(a.Val)
+				case a.Key == "style" && strings.ContainsAny(v, "(\\@"):
+					if v != "writing-mode:vertical-rl;transform:rotate(180deg)" {
+						return "the style " + a.Val
+					}
+				}
+			}
+			if tt == html.StartTagToken && !oneOf([]string{"meta", "br", "img", "col"}, t.Data) {
+				open = append(open, t.Data)
+			}
+			if t.Data == "style" {
+				z.Next()
+				if css := strings.ToLower(z.Token().Data); strings.Contains(css, "url(") || strings.Contains(css, "@import") || strings.Contains(css, "\\") || strings.Contains(css, "expression") {
+					return "a style that loads something"
+				} else if strings.Count(css, "{") != strings.Count(css, "}") {
+					return "a style that isn't closed"
+				}
+			}
+		case html.EndTagToken:
+			t := z.Token()
+			if len(open) == 0 || open[len(open)-1] != t.Data {
+				return fmt.Sprintf("</%s> within %v", t.Data, open)
+			}
+			open = open[:len(open)-1]
+		}
+	}
+}
+
+// drawnText is what a drawn page says: a line for each paragraph, cell and
+// break, without the styles.
+func drawnText(t testing.TB, page string) string {
+	t.Helper()
+	doc, err := html.Parse(strings.NewReader(page))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		block := false
+		if n.Type == html.TextNode {
+			b.WriteString(n.Data)
+		}
+		if n.Type == html.ElementNode {
+			switch n.Data {
+			case "head":
+				return
+			case "br", "p", "div", "td", "h1", "h2", "h3", "h4", "h5", "h6":
+				block = true
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+		if block {
+			b.WriteString("\n")
+		}
+	}
+	walk(doc)
+	var out []string
+	for _, l := range strings.Split(b.String(), "\n") {
+		if l = strings.Join(strings.Fields(l), " "); l != "" {
+			out = append(out, l)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+func TestDrawnRoute(t *testing.T) {
+	ag, mux := accessFixture(t)
+	ctx := context.Background()
+	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
+	put := func(path, mime string, data []byte) {
+		t.Helper()
+		if _, _, _, err := ag.putFileData(ctx, id, path, data, mime, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get := func(c caller, q string, match string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest("GET", fmt.Sprintf("/runs/%d/drawn?path=%s", id, q), nil)
+		r.Header.Set("X-XBin-From", c.from)
+		r.Header.Set("X-XBin-Role", "admin")
+		r.Header.Set("X-XBin-User", c.user)
+		r.Header.Set("X-XBin-User-Level", c.level)
+		if match != "" {
+			r.Header.Set("If-None-Match", match)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	// what an encrypted .docx and an old .doc are kept in: the names of their streams
+	older := func(stream string) []byte {
+		b := append([]byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}, make([]byte, 600)...)
+		for _, u := range utf16.Encode([]rune(stream)) {
+			b = binary.LittleEndian.AppendUint16(b, u)
+		}
+		return b
+	}
+	put("out/r.docx", mimeDocx, docxOf("<w:p><w:r><w:t>the first form</w:t></w:r></w:p>"))
+	put("out/r.docx", mimeDocx, docxOf("<w:p><w:r><w:t>the second form</w:t></w:r></w:p>"))
+	put("t.dotm", "application/octet-stream", docxOf("<w:p><w:r><w:t>a template</w:t></w:r></w:p>"))
+	put("shot.png", "image/png", tinyPNG(t, 4, 4))
+	put("junk.docx", mimeDocx, []byte("\x01\x02 no document"))
+	put("zip.docx", mimeDocx, zipOf(t, [2]string{"other.txt", "x"}))
+	put("sheet.docx", mimeDocx, zipOf(t, [2]string{"_rels/.rels", `<Relationships><Relationship Id="a" Type="x/officeDocument" Target="xl/workbook.xml"/></Relationships>`}, [2]string{"xl/workbook.xml", "<workbook/>"}))
+	put("locked.docx", mimeDocx, older("EncryptedPackage"))
+	put("old.docx", mimeDocx, older("WordDocument"))
+	if _, err := ag.db.replPutFile(id, "text.docx", "written as text", 0); err != nil {
+		t.Fatal(err)
+	}
+
+	w := get(asAlice, "out/r.docx", "")
+	var got drawnPage
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != 200 || got.Version != 2 || got.Kind != "docx" {
+		t.Fatalf("drawn: %d %v %+v", w.Code, err, got)
+	}
+	if s := drawnText(t, got.HTML); s != "the second form" || drawnFault(got.HTML) != "" {
+		t.Fatalf("what it says: %q %s", s, drawnFault(got.HTML))
+	}
+	etag := w.Header().Get("ETag")
+	if etag == "" || w.Header().Get("Cache-Control") != "private, no-cache" || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
+		t.Fatalf("headers: %v", w.Header())
+	}
+	if w := get(asAlice, "out/r.docx", etag); w.Code != 304 || w.Body.Len() != 0 || w.Header().Get("ETag") != etag {
+		t.Fatalf("asked again: %d %q", w.Code, w.Body.String())
+	}
+	w = get(asAlice, "out/r.docx&v=1", etag) // (another version is another page)
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != 200 || got.Version != 1 || drawnText(t, got.HTML) != "the first form" {
+		t.Fatalf("v1: %d %v %+v", w.Code, err, got)
+	}
+	if w := get(asAlice, "t.dotm", ""); w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte("a template")) {
+		t.Fatalf("a template: %d %s", w.Code, w.Body.String())
+	}
+	if w := get(asBob, "out/r.docx", ""); w.Code != 404 {
+		t.Fatalf("bob looks at alice's private document: %d", w.Code)
+	}
+	for q, want := range map[string]struct {
+		code int
+		says string
+	}{
+		"nope.docx":        {404, ""},
+		"..%2Fx.docx":      {400, ""},
+		"out/r.docx&v=x":   {400, "v must be a version"},
+		"out/r.docx&v=9":   {410, "not kept"},
+		"shot.png":         {415, "not a document that can be shown here"},
+		"text.docx":        {415, "not a document that can be shown here"},
+		"junk.docx":        {422, "not a Word document"},
+		"zip.docx":         {422, "not a Word document"},
+		"sheet.docx":       {422, "not a Word document"},
+		"locked.docx":      {422, "protected by a password"},
+		"old.docx":         {422, "an older .doc document: save it as .docx to see it here"},
+		"out/r.docx&sha=0": {200, ""}, // (a sum is asked about with a version)
+	} {
+		w := get(asAlice, q, "")
+		var e struct{ Error string }
+		_ = json.Unmarshal(w.Body.Bytes(), &e)
+		if w.Code != want.code || !strings.Contains(e.Error, want.says) {
+			t.Errorf("%s: %d %q, want %d %q", q, w.Code, e.Error, want.code, want.says)
+		}
+		if w.Code == 422 && (w.Header().Get("ETag") != "" || w.Header().Get("Cache-Control") != "no-store") {
+			t.Errorf("%s: a refusal that is kept: %v", q, w.Header())
+		}
+	}
+}
+
+func TestDrawnPanicIsABrokenFile(t *testing.T) {
+	drawnKinds["test"] = func(context.Context, []byte, string) (string, error) { panic("index out of range") }
+	defer delete(drawnKinds, "test")
+	if out, err := drawSafely(context.Background(), "test", nil, "x"); out != "" || err != errDrawnBroken {
+		t.Fatalf("%q %v", out, err)
+	}
+}
