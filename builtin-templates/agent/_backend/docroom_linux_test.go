@@ -100,6 +100,22 @@ func TestDocRoom(t *testing.T) {
 	r.give(400*mb, false)
 	r.give(300*mb, true)
 	<-got
+	// a person who comes after a tool goes before it
+	if err := r.take(bg, 400*mb, long); err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = r.take(bg, 40*mb, tool); got <- 4 }()
+	until(t, "a tool waits", line(1))
+	go func() { _ = r.take(bg, 300*mb, long); got <- 5 }()
+	until(t, "a person too", line(2))
+	r.give(300*mb, true)
+	if who := <-got; who != 5 {
+		t.Fatal("the tool went first")
+	}
+	r.give(700*mb, false)
+	<-got
+	r.give(40*mb, true)
+	r.add(300*mb, true)
 	r.give(600*mb, true)
 	if err := r.take(bg, 900*mb, tool); err != nil { // one by itself may have more
 		t.Fatal(err)

@@ -4,9 +4,9 @@
 //
 //   - A reader takes what its document's size asks for (docMem) before the
 //     file is loaded: one that waits costs nothing.
-//   - Who comes first is served first. Agents' tools have roomTools together
-//     at the most, so that a person who opens a file finds some; a tool that
-//     waits for other tools holds nobody up.
+//   - Who comes first is served first, people before the agents' tools. Those
+//     have roomTools together at the most (one by itself may have more), so
+//     that a person who opens a file finds some.
 //   - A workbook that somebody scrolls counts for what it really takes. Those
 //     that nobody is asking anything are ended when that lets the next in the
 //     line begin (bookShelf.makeWay), and left alone when it wouldn't.
@@ -122,35 +122,33 @@ func (r *docRoomT) addLocked(n int, tool bool) {
 }
 
 func (r *docRoomT) nextLocked() {
-	for i := 0; i < len(r.line); {
-		w := r.line[i]
-		switch {
-		case r.afterTools(w):
-			i++
-		case r.taken+w.n > r.size:
-			return // whoever comes later doesn't go past it
-		default:
-			r.addLocked(w.n, w.tool)
-			close(w.ok)
-			r.line = slices.Delete(r.line, i, i+1)
+	for {
+		i := r.firstLocked()
+		if i < 0 || r.taken+r.line[i].n > r.size { // (nobody goes past the first: it would never fit)
+			return
 		}
+		w := r.line[i]
+		r.addLocked(w.n, w.tool)
+		close(w.ok)
+		r.line = slices.Delete(r.line, i, i+1)
 	}
 }
 
-// afterTools: w waits for other tools, not for its turn. (One tool by itself
-// may take more than they have together.)
-func (r *docRoomT) afterTools(w *docWant) bool {
-	return w.tool && r.tools > 0 && r.tools+w.n > roomTools
+// firstLocked is whose turn is next (-1: nobody's): a person's, or else a
+// tool's, but for one that has to wait for other tools.
+func (r *docRoomT) firstLocked() int {
+	if i := slices.IndexFunc(r.line, func(w *docWant) bool { return !w.tool }); i >= 0 {
+		return i
+	}
+	return slices.IndexFunc(r.line, func(w *docWant) bool { return r.tools == 0 || r.tools+w.n <= roomTools })
 }
 
 // lacks is how much the next in the line still needs (0: nobody waits).
 func (r *docRoomT) lacks() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, w := range r.line {
-		if !r.afterTools(w) {
-			return max(0, w.n-(r.size-r.taken))
-		}
+	if i := r.firstLocked(); i >= 0 {
+		return max(0, r.line[i].n-(r.size-r.taken))
 	}
 	return 0
 }
