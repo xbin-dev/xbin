@@ -15,17 +15,19 @@ import (
 	"context"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
 const (
 	tableSample = 64 << 10 // how much of a file is looked at for what stands between its cells
-	tableTitles = 10       // rows of one cell that may stand over the row with the headings
+	tableTitles = 40       // rows among which the one with the headings is looked for: a bank's file begins with a letter
 )
 
 var (
 	figureRE = regexp.MustCompile(`^[\s(]*[-+−]?\s*[$€£¥]?\s*[-+−]?[\d.,'’\x{A0}\x{202F} ]*\d[\d.,'’\x{A0}\x{202F} ]*(?:[eE][-+]?\d+)?\s*(?:%|[$€£¥]|zł|[A-Z]{3})?[)\s]*$`)
 	whenRE   = regexp.MustCompile(`^\s*\d{1,4}[-./]\d{1,2}[-./]\d{1,4}(?:[T ]\d{1,2}:\d{2}.*)?\s*$|^\s*\d{1,2}:\d{2}(?::\d{2})?\s*$`)
+	commaRE  = regexp.MustCompile(`^[-+−(]?\s*[$€£]?\s*(?:\d+|\d{1,3}(?:([.'’\x{A0}\x{202F} ])\d{3})+),(\d+)\s*(%|[$€£]|zł|[A-Z]{3})?\)?$`) // a figure with its decimals after a comma
 	tableSay = regexp.MustCompile(`^(?i:"?sep=)([^"\r\n])"?(?:\r\n|\r|\n|$)`)
 )
 
@@ -46,6 +48,7 @@ func openTable(ctx context.Context, data []byte, name string) (*viewBook, error)
 	} else {
 		t.sep = tableSep(text, name)
 	}
+	t.slash = slashQuotes(text, t.sep)
 	for r := 1; t.at < len(text); r++ {
 		if r&0x3FF == 0 && ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -85,33 +88,36 @@ func openTable(ctx context.Context, data []byte, name string) (*viewBook, error)
 }
 
 // headings is the row that says what the columns are; 0: none does. It is the
-// first that fills more than one cell (those before it are titles), if it has
+// first that fills more than one cell, or a later one that fills half as many
+// again (over the table there may be who it is for, and since when), if it has
 // no figure and no date, and one stands under some word of it: a row of names
 // over rows of names may as well be the first of them.
-func (d *sheetData) headings() int {
-	at := 0
-	for at < len(d.rows) && at < tableTitles && d.rows[at].n < 2 {
-		at++
-	}
-	if at >= min(len(d.rows), tableTitles) {
-		return 0
-	}
+func (d *sheetData) headings() (at int) {
 	says := func(c viewCell) bool { return c.kind == cellFigure || whenRE.MatchString(c.v) }
-	words := map[int32]bool{}
-	for _, c := range d.cellsOf(&d.rows[at]) {
-		if says(c) {
-			return 0
-		}
-		words[c.c] = strings.TrimSpace(c.v) != ""
-	}
-	for i := at + 1; i < min(len(d.rows), at+100); i++ {
+	over := func(i int) bool {
+		words := map[int32]bool{}
 		for _, c := range d.cellsOf(&d.rows[i]) {
-			if words[c.c] && says(c) {
-				return int(d.rows[at].r)
+			if says(c) {
+				return false
+			}
+			words[c.c] = strings.TrimSpace(c.v) != ""
+		}
+		for k := i + 1; k < min(len(d.rows), i+100); k++ {
+			if slices.ContainsFunc(d.cellsOf(&d.rows[k]), func(c viewCell) bool { return words[c.c] && says(c) }) {
+				return true
+			}
+		}
+		return false
+	}
+	most := int32(1)
+	for i := range d.rows[:min(len(d.rows), tableTitles)] {
+		if n := d.rows[i].n; n > most && (most == 1 || 2*n > 3*most) {
+			if most = n; over(i) {
+				at = int(d.rows[i].r)
 			}
 		}
 	}
-	return 0
+	return at
 }
 
 // tableSep is what stands between the cells: of the four there are, the one
@@ -119,26 +125,60 @@ func (d *sheetData) headings() int {
 // some. A comma may be a decimal one, and stand in every row as often.
 func tableSep(text, name string) byte {
 	head := text[:min(len(text), tableSample)]
-	tabs := strings.EqualFold(path.Ext(name), ".tsv")
-	if tabs && strings.IndexByte(head, '\t') >= 0 {
+	if strings.EqualFold(path.Ext(name), ".tsv") && strings.IndexByte(head, '\t') >= 0 {
 		return '\t'
 	}
 	best, most := byte(','), 0.25 // (a comma is what the files are named after)
 	for _, sep := range []byte("\t;|,") {
-		if n := sepScore(head, sep, len(head) == len(text)); n > most {
+		if n := sepScore(cellReader{sep: sep}, text); n > most {
 			best, most = sep, n
 		}
+	}
+	if best == ',' && oneColumn(text) {
+		return ';' // (which isn't in it)
 	}
 	return best
 }
 
-// sepScore is which part of the rows has as many cells as most have (two or
-// more), times which part of the cells looks right; whole: text isn't cut off.
-func sepScore(text string, sep byte, whole bool) float64 {
-	t := &cellReader{text: text, sep: sep}
+// oneColumn: text is one column of figures, with a comma in some of them: each
+// line with one is a figure as a whole, and something says that it isn't two.
+func oneColumn(text string) bool {
+	t := cellReader{text: text[:min(len(text), tableSample)]}
+	some, sure, cents, zero := false, false, true, false
+	for first := true; t.at < len(t.text); {
+		row, _ := t.next()
+		if row = strings.TrimSpace(row); row == "" || t.at == len(t.text) && t.at < len(text) { // (the last is cut off)
+			continue
+		}
+		if m := commaRE.FindStringSubmatch(row); m != nil { // 1.234,50 and 12,50 zł are one, as is a column of 12,05 and 3,50
+			some = true
+			sure = sure || m[1] != "" || m[3] != ""
+			cents, zero = cents && len(m[2]) == 2, zero || m[2][0] == '0'
+		} else if strings.Contains(row, ",") {
+			return false
+		} else if first && !isFigure(row) { // what they are, in one cell
+			sure = true
+		}
+		first = false
+	}
+	return some && (sure || cents && zero)
+}
+
+// slashQuotes: a quote within a cell of this table is written \", as R and
+// MySQL do. Elsewhere such a quote ends a cell whose last letter is a
+// backslash ("C:\dir\",5): the rows tell.
+func slashQuotes(text string, sep byte) bool {
+	return strings.Contains(text[:min(len(text), tableSample)], `\"`) && sepScore(cellReader{sep: sep, slash: true}, text) > sepScore(cellReader{sep: sep}, text)
+}
+
+// sepScore is which part of the rows of text's beginning has as many cells as
+// most have (two or more), times which part of the cells looks right.
+func sepScore(t cellReader, text string) float64 {
+	t.text = text[:min(len(text), tableSample)]
+	whole := len(t.text) == len(text) // (or its last row is cut off)
 	rows, widths := 0, map[int]int{}
 	cells, odd := 0, 0
-	for t.at < len(text) {
+	for t.at < len(t.text) {
 		n, some, last := 0, false, false
 		for !last {
 			var v string
@@ -146,11 +186,11 @@ func sepScore(text string, sep byte, whole bool) float64 {
 			n++
 			some = some || v != ""
 			cells++
-			if !t.quoted && twoCells(v, sep) {
+			if t.stray || !t.quoted && (twoCells(v, t.sep) || strings.HasPrefix(v, `"`)) {
 				odd++
 			}
 		}
-		if some && (whole || t.at < len(text) || rows == 0) {
+		if some && (whole || t.at < len(t.text) || rows == 0) {
 			rows++
 			widths[n]++
 		}
@@ -182,8 +222,10 @@ func twoCells(v string, sep byte) bool {
 type cellReader struct {
 	text   string
 	sep    byte
+	slash  bool // a quote in a cell is written \", not ""
 	at     int
 	quoted bool // the cell just read stood in quotes
+	stray  bool // and had one in it that nobody doubled
 }
 
 // next is the text of the next cell, and whether its row ends with it.
@@ -193,9 +235,13 @@ func (t *cellReader) next() (cell string, last bool) {
 	for i < len(s) && s[i] == ' ' && t.sep != ' ' {
 		i++
 	}
-	if t.quoted = false; i < len(s) && s[i] == '"' {
-		if end := t.closing(i + 1); end >= 0 {
-			cell, i, t.quoted = strings.ReplaceAll(s[i+1:end], `""`, `"`), end+1, true
+	t.quoted, t.stray = false, false
+	if i < len(s) && s[i] == '"' {
+		if end, stray := t.closing(i + 1); end >= 0 {
+			cell, i, t.quoted, t.stray = strings.ReplaceAll(s[i+1:end], `""`, `"`), end+1, true, stray
+			if t.slash {
+				cell = strings.ReplaceAll(cell, `\"`, `"`)
+			}
 			for i < len(s) && s[i] == ' ' && t.sep != ' ' {
 				i++
 			}
@@ -222,14 +268,17 @@ func (t *cellReader) next() (cell string, last bool) {
 // should), but such a cell ends in its own line, and before another cell
 // begins with a quote. (So no part of a text is gone through for every cell
 // in it: a cell that isn't ended soon has nothing in it that begins one.)
-func (t *cellReader) closing(i int) int {
+// stray: it has a quote with more after it.
+func (t *cellReader) closing(i int) (end int, stray bool) {
 	s := t.text
-	odd, fresh := false, false // a quote with more after it was seen; only blanks since the last separator
+	fresh := false // only blanks since the last separator
 	for ; i < len(s); i++ {
 		switch c := s[i]; {
+		case c == '\\' && t.slash: // (what is after it is a letter)
+			i, fresh = i+1, false
 		case c == '"':
-			if odd && fresh {
-				return -1
+			if stray && fresh {
+				return -1, false
 			}
 			if i+1 < len(s) && s[i+1] == '"' {
 				i, fresh = i+1, false
@@ -240,15 +289,15 @@ func (t *cellReader) closing(i int) int {
 				j++
 			}
 			if j == len(s) || s[j] == t.sep || s[j] == '\n' || s[j] == '\r' {
-				return i
+				return i, stray
 			}
 			if fresh {
-				return -1
+				return -1, false
 			}
-			odd = true
+			stray = true
 		case c == '\n' || c == '\r':
-			if odd {
-				return -1
+			if stray {
+				return -1, false
 			}
 			fresh = true
 		case c == t.sep:
@@ -257,7 +306,7 @@ func (t *cellReader) closing(i int) int {
 			fresh = false
 		}
 	}
-	return -1
+	return -1, false
 }
 
 // shownText is a cell's text with its lines ended one way, and without the

@@ -75,7 +75,20 @@ func TestTableSeparator(t *testing.T) {
 		{"one column", "name\nann\nbob\n", "name\nann\nbob"},
 		{"a line that says it", "sep=;\na;b\n1,5;2\n", "a|b\n1,5|2"},
 		{"in quotes", "\"sep=\t\"\r\na,b\tc\r\n", "a,b|c"},
+		// one column of figures, whose comma is no separator
+		{"one column with its name", "Betrag\n12,50\n1.234,00\n3,75\n", "Betrag\n12,50\n1.234,00\n3,75"},
+		{"one column of money", "12,50 zł\n3,75 zł\n", "12,50 zł\n3,75 zł"},
+		{"one column of cents", "12,50\n3,05\n", "12,50\n3,05"},
+		{"one column of thousands", "Amount\n1,234\n999\n12,345\n", "Amount\n1,234\n999\n12,345"},
+		{"two columns of figures", "1,5\n2,5\n3,7\n", "1|5\n2|5\n3|7"},
+		{"two columns, points for decimals", "3061.40,4799\n44,6208\n", "3061.40|4799\n44|6208"},
+		{"two columns, their names", "x,y\n1,2\n", "x|y\n1|2"},
+		{"a title over dates", "Report\n02.07.2000,30771\n08.05.2000,10172\n", "Report\n02.07.2000|30771\n08.05.2000|10172"},
 	})
+	long := "Betrag\n" + strings.Repeat("1.234,50\n", tableSample/8) // (its beginning ends within a row)
+	if rows, _ := tableRows(t, "t.csv", long); len(rows[1]) != 1 {
+		t.Errorf("a long column: %q", rows[1])
+	}
 	wantTables(t, ".tsv", []tableCase{
 		{"tabs among commas", "1\tHello, world, again\n2\tOne, two\n", "1|Hello, world, again\n2|One, two"},
 	})
@@ -97,6 +110,17 @@ func TestTableQuotes(t *testing.T) {
 	if want := [][]string{{"first\nline", "b"}, {"x\ny", "2"}}; !reflect.DeepEqual(rows, want) {
 		t.Errorf("lines within a cell: %q", rows)
 	}
+}
+
+// R and MySQL write a quote within a cell as \", which elsewhere is the end of
+// a cell that ends in a backslash.
+func TestTableBackslashes(t *testing.T) {
+	wantTables(t, ".csv", []tableCase{
+		{"before quotes", "name,n\n\"Datsun \\\"710\\\", red\",5\n\"say \\\"hi\\\"\",6\n", "name|n\nDatsun \"710\", red|5\nsay \"hi\"|6"},
+		{"doubled at the end", "1,\"O\\\"Brien, Pat\",\\N\n2,\"C:\\\\dir\\\\\",5\n", "1|O\"Brien, Pat|\\N\n2|C:\\\\dir\\\\|5"},
+		{"of folders", "path,size\n\"C:\\Users\\\",12\n\"E:\\a, b\\\",7\n", "path|size\nC:\\Users\\|12\nE:\\a, b\\|7"},
+		{"without quotes", "a\\,b\nc\\,d\n", "a\\|b\nc\\|d"},
+	})
 }
 
 // A row's number is its line's, as in a spreadsheet.
@@ -149,6 +173,7 @@ func TestTableEncodings(t *testing.T) {
 		{"Windows-1252, French", in("windows-1252", "élève;où\nmère;5\n"), "élève|où\nmère|5"},
 		{"Windows-1252, Danish", in("windows-1252", "Århus;5\nKøbenhavn;ærø\n"), "Århus|5\nKøbenhavn|ærø"},
 		{"Windows-1252, Spanish", in("windows-1252", "¿Qué?;año\n¿Cómo?;5\n"), "¿Qué?|año\n¿Cómo?|5"},
+		{"Windows-1250, letters both pages have", in("windows-1250", "Müller;Kraków\nMüller;Łódź\nMüller;5\n"), "Müller|Kraków\nMüller|Łódź\nMüller|5"},
 		{"UTF-8 with a bad byte", "Imię,Miasto\nŁukasz,Łódź\nbad\xff,x\n", "Imię|Miasto\nŁukasz|Łódź\nbad\uFFFD|x"},
 	})
 }
@@ -166,6 +191,9 @@ func TestTableHeadings(t *testing.T) {
 		{"figures under nothing", "Ann,\nBob,6\n", 0},
 		{"after a title", "Report\n\nRegion,Q1\nNorth,5\n", 3},
 		{"one column", "amount\n5\n7\n", 0},
+		{"after whose it is", "Konto,DE12 5001\nStand,\"1,50\"\n\nDay,Name,Text,Sum\n2024-01-02,Ann,x,5\n", 4},
+		{"over rows with more", "Day,Sum\n2024-01-02,5,a,b,c\n", 1},
+		{"after names of another table", "PLN,in,out\nx,5,6\n\nDay,What,Whose,Kind,Sum\n2024-01-02,a,b,c,5\n", 4},
 	} {
 		_, d := tableRows(t, "t.csv", c.data)
 		if c.row == 0 && (d.heads != nil || d.Freeze != nil) || c.row > 0 && (!reflect.DeepEqual(d.Freeze, []int{0, c.row}) || len(d.heads) != 1 || d.heads[0][1] != c.row) {
@@ -185,11 +213,16 @@ func TestTableTakesNoLonger(t *testing.T) {
 		"doubled, on lines":                 "\"\"\"\"\n\"\",",
 		"blanks after a quote":              `"` + strings.Repeat(" ", 500),
 		"nothing":                           ",",
+		"backslashes":                       `"\",`,
+		"backslashes and quotes":            `""\",`,
 	} {
-		data := []byte(`x,"5` + "\n" + strings.Repeat(s, size/len(s)))
+		data := []byte("x,\"5\\\"b\"\n" + strings.Repeat(s, size/len(s)))
 		t0 := time.Now()
 		if _, err := openTable(context.Background(), data, "t.csv"); err != nil {
 			t.Errorf("%s: %v", name, err)
+		}
+		for r := (cellReader{text: string(data), sep: ',', slash: true}); r.at < len(r.text); {
+			r.next()
 		}
 		if took := time.Since(t0); took > 3*time.Second {
 			t.Errorf("%s: %v for %d bytes", name, took, len(data))

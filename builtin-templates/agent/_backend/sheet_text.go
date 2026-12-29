@@ -214,7 +214,8 @@ var pageLetters = map[string][]string{
 }
 
 // codePage tells which of the two data is written in: the one that has a
-// language whose letters are the most of its letters.
+// language whose letters are the most of its letters. Those that are the same
+// in both (ü, é, ó) say nothing: Müller is on a Polish list too.
 func codePage(data []byte) string {
 	letter := func(i int) bool { // (or a byte that is one in either page)
 		if i < 0 || i >= len(data) {
@@ -238,6 +239,11 @@ func codePage(data []byte) string {
 			continue
 		}
 		found[c]++
+	}
+	for c, k := range found {
+		if b := []byte{byte(c)}; k > 0 && textIn("windows-1250", b) == textIn("windows-1252", b) {
+			found[c] = 0
+		}
 	}
 	score := func(page string) (best int) {
 		for _, letters := range pageLetters[page] {
