@@ -468,13 +468,39 @@ type arrayMark struct {
 	spills bool
 }
 
+// cellsTaken are the cells that values go to, by their sheet: whose they are.
+type cellsTaken map[[3]int][2]int
+
+// take gives cells to the formula in by. Where another has one of them already
+// they stay as they are: it is that one.
+func (t cellsTaken) take(sheet int, on xlsxRange, by [2]int) [2]int {
+	for pass := range 2 {
+		for r := on.r1; r <= on.r2; r++ {
+			for c := on.c1; c <= on.c2; c++ {
+				at := [3]int{sheet, c, r}
+				if has, ok := t[at]; ok && pass == 0 {
+					return has
+				} else if pass == 1 {
+					t[at] = by
+				}
+			}
+		}
+	}
+	return by
+}
+
 // markArrays gives those of the formulas that were written the mark they need.
 // (true: the parts have changed.)
 func (w *sheetWriter) markArrays(b *viewBook, p *bookParts, data []byte) (bool, error) {
 	w.full = map[sheetCell]string{}
 	walk := &rangeWalk{b: b, names: (&sheetCalc{b: b, ctx: w.ctx, data: data, look: 1 << 30}).named()}
 	left := spillWork
-	of := w.outgrown(b, data)
+	of, taken := w.outgrown(b, data), cellsTaken{}
+	for i := range of {
+		for at, m := range of[i] {
+			taken.take(i, m.on, at)
+		}
+	}
 	for _, x := range w.formulas {
 		if x.one {
 			continue
@@ -506,8 +532,8 @@ func (w *sheetWriter) markArrays(b *viewBook, p *bookParts, data []byte) (bool, 
 		if e != oneValue {
 			on, other := walk.room(d, c.f, rect{x.c, x.r, x.c, x.r}, e, &left)
 			fits := on[2] >= m.on.c2 && on[3] >= m.on.r2
-			for o, y := range of[i] {
-				if fits && m.on.meets(y.on) {
+			if fits && m.on.cells() <= viewMaxFilled {
+				if o := taken.take(i, m.on, [2]int{x.c, x.r}); o != [2]int{x.c, x.r} {
 					other, fits = "those of "+cellName(o[0], o[1])+" go there too", false
 				}
 			}

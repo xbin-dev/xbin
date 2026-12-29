@@ -239,6 +239,28 @@ func (w *sheetWriter) state(sheet string) *sheetState {
 	return w.states[low]
 }
 
+// near is what of it these cells touch: most of a sheet's merged cells and
+// tables are elsewhere, and each cell asks for its own.
+func (st *sheetState) near(at xlsxRange) *sheetState {
+	is := &sheetState{part: st.part, rich: st.rich, filter: st.filter}
+	for _, a := range st.arrays {
+		if a.meets(at) {
+			is.arrays = append(is.arrays, a)
+		}
+	}
+	for _, m := range st.merged {
+		if m.meets(at) {
+			is.merged = append(is.merged, m)
+		}
+	}
+	for _, t := range st.tables {
+		if t.on.meets(at) {
+			is.tables = append(is.tables, t)
+		}
+	}
+	return is
+}
+
 // under is the merged cell that hides this one (nil: none does).
 func (st *sheetState) under(c, r int) *xlsxRange {
 	for i := range st.merged {
@@ -313,7 +335,7 @@ func (w *sheetWriter) set(f *excelize.File, sheet string, op *sheetOp) error {
 	if err := w.takes(f, sheet, func(c, r int) bool { return at.has(c, r) && c-at.c1 < len(rows[r-at.r1]) }); err != nil {
 		return err
 	}
-	st := w.state(sheet)
+	st := w.state(sheet).near(at)
 	var hidden, long, cut, heads []string // cells there is something to say about
 	for dr, row := range rows {
 		for dc, v := range row {
@@ -397,7 +419,7 @@ func (w *sheetWriter) set(f *excelize.File, sheet string, op *sheetOp) error {
 			said += "; " + cellsNamed(x.cells) + " " + x.what
 		}
 	}
-	if t := st.below(at); t != nil && slices.ContainsFunc(rows, func(row []any) bool { return slices.ContainsFunc(row, func(v any) bool { return v != nil && v != "" }) }) {
+	if t := w.state(sheet).below(at); t != nil && slices.ContainsFunc(rows, func(row []any) bool { return slices.ContainsFunc(row, func(v any) bool { return v != nil && v != "" }) }) {
 		said += fmt.Sprintf("; that is below the table %s (%s), which doesn't grow by itself here: what goes by its name doesn't count it", t.name, t.on.name())
 	}
 	w.say("set %s!%s:%s%s", sheet, cellName(at.c1, at.r1), cellName(at.c2, at.r2), said)
@@ -512,7 +534,7 @@ func (w *sheetWriter) clear(f *excelize.File, sheet string, op *sheetOp) error {
 	if err := w.takes(f, sheet, at.has); err != nil {
 		return err
 	}
-	st := w.state(sheet)
+	st := w.state(sheet).near(at)
 	var heads []string
 	for r := at.r1; r <= at.r2; r++ {
 		for c := at.c1; c <= at.c2; c++ {
@@ -565,10 +587,11 @@ func (w *sheetWriter) merge(f *excelize.File, sheet string, op *sheetOp) error {
 		return fmt.Errorf("%s is part of the table %s (%s), and a table has no merged cells", at.name(), t.name, t.on.name())
 	}
 	rest := func(c, r int) bool { return at.has(c, r) && (c != at.c1 || r != at.r1) }
+	had := st.near(at)
 	var lost []string
 	for r := at.r1; r <= at.r2; r++ {
 		for c := at.c1; c <= at.c2; c++ {
-			if !rest(c, r) || st.under(c, r) != nil {
+			if !rest(c, r) || had.under(c, r) != nil {
 				continue
 			}
 			name := cellName(c, r)

@@ -219,3 +219,23 @@ func letDoubles(n int) (s string) {
 	}
 	return s
 }
+
+// Values that would go to the same cells are told of each other, whose they
+// are, and what isn't given stays free for the next.
+func TestCellsTaken(t *testing.T) {
+	is := cellsTaken{}
+	a, b, c := [2]int{1, 1}, [2]int{3, 1}, [2]int{2, 4}
+	for i, x := range []struct {
+		sheet int
+		on    xlsxRange
+		by    [2]int
+		has   [2]int
+	}{{0, xlsxRange{1, 1, 2, 3}, a, a}, {0, xlsxRange{2, 3, 3, 5}, b, a}, {0, xlsxRange{2, 4, 3, 5}, c, c}, {1, xlsxRange{1, 1, 9, 9}, b, b}, {0, xlsxRange{3, 5, 3, 5}, b, c}} {
+		if got := is.take(x.sheet, x.on, x.by); got != x.has {
+			t.Errorf("%d: %v, want %v", i, got, x.has)
+		}
+	}
+	if len(is) != 6+4+81 {
+		t.Errorf("%d cells", len(is))
+	}
+}
