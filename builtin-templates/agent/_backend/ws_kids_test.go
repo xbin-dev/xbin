@@ -584,7 +584,11 @@ func TestWsLookChangesNothing(t *testing.T) {
 			}
 			args = append(args, v)
 		}
-		reflect.ValueOf(h).MethodByName(m.Name).Call(args)
+		if fn := reflect.ValueOf(h).MethodByName(m.Name); m.Type.IsVariadic() {
+			fn.CallSlice(args)
+		} else {
+			fn.Call(args)
+		}
 	}
 	for _, method := range []string{"POST", "PUT", "PATCH", "DELETE", "OPTIONS", "get", ""} {
 		_, _ = h.Call(ctx, "h1", wsCall{Method: method, Path: "/api/apps/invoices/free"})

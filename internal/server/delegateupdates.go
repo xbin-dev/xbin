@@ -288,7 +288,7 @@ const (
 // text may pass itself off as xbin's block.
 func briefByText(prompt string) (by, bad string) {
 	head, _, _ := strings.Cut(xbin.BriefStanding, "\n")
-	text, standing := strings.CutSuffix(prompt, "\n\n"+xbin.BriefStanding)
+	text, standing := cutStanding(prompt)
 	if strings.Contains(text, head) {
 		return "", `a brief carries the line "` + head + `" only as xbin's own block at its end, word for word: leave it out of the brief's text`
 	}
@@ -296,6 +296,17 @@ func briefByText(prompt string) (by, bad string) {
 		return BriefByAgentXbin, ""
 	}
 	return BriefByAgent, ""
+}
+
+// cutStanding is prompt without xbin's standing lines at its end — the
+// block for one tile or the one for several — and whether it had them.
+func cutStanding(prompt string) (text string, ok bool) {
+	for _, block := range []string{xbin.BriefStanding, xbin.BriefStandingSeveral} {
+		if text, ok = strings.CutSuffix(prompt, "\n\n"+block); ok {
+			return text, true
+		}
+	}
+	return prompt, false
 }
 
 // briefStandingOf is where xbin's standing lines are in prompt, as xbind
@@ -309,7 +320,7 @@ func briefByText(prompt string) (by, bad string) {
 // by its own search for the words.
 func briefStandingOf(prompt string) map[string]int {
 	head, _, _ := strings.Cut(xbin.BriefStanding, "\n")
-	text, ok := strings.CutSuffix(prompt, "\n\n"+xbin.BriefStanding)
+	text, ok := cutStanding(prompt)
 	if !ok || strings.Contains(text, head) {
 		return nil
 	}

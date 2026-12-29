@@ -24,9 +24,9 @@ import (
 // wsStartLook is what a start in tile would run on (wsRunsOn's clause) and,
 // when xbind says it would begin signed out, the words for that — one read
 // of xbind's start-defaults; both "" where xbind doesn't say.
-func (ag *Agent) wsStartLook(ctx context.Context, s *wsSession, tile, picked, named string) (on, signedOut string) {
+func (ag *Agent) wsStartLook(ctx context.Context, s *wsSession, tile, picked, named string, others ...string) (on, signedOut string) {
 	var d wsStartDefaults
-	if err := ag.wsWith(ctx, s, func(sid string) (err error) { d, err = wsX.StartDefaults(ctx, sid, tile); return }); err != nil {
+	if err := ag.wsWith(ctx, s, func(sid string) (err error) { d, err = wsX.StartDefaults(ctx, sid, tile, others...); return }); err != nil {
 		return "", ""
 	}
 	return wsRunsOnOf(d, picked, named), wsSignedOutOf(d, picked)
@@ -70,7 +70,7 @@ func (ag *Agent) wsSameTurnStarts(run *Run, req *wsReq) string {
 	}
 	ids = append(ids, fmt.Sprint(req.ID))
 	return fmt.Sprintf("This turn you also filed %s: your person now reviews %d starts one by one. Starts for one request are ONE review as a plan — "+
-		"file these as one plan so your person reviews once: take them back (request_withdraw %s) and propose one plan_propose with an agent.start line for each tile, its brief as specific as each start's. "+
+		"file these as one plan so your person reviews once: take them back (request_withdraw %s) and propose one plan_propose with an agent.start line for each tile, its brief as specific as each start's — or, for one change that has to fit in all of them, one tile agent on those tiles (tile_agent_brief with tiles). "+
 		"A start that isn't part of the same work can stay.", strings.Join(others, ", "), len(ids), strings.Join(ids, ", request_withdraw "))
 }
 

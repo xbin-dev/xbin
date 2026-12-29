@@ -80,31 +80,55 @@ func wsIconFor(line map[string]any) string {
 // wsWithSlots is brief with the slot paragraph before xbin's standing
 // lines, which stay its end (D270: xbind recognises them only there).
 func wsWithSlots(brief, para string) string {
-	if body, ok := strings.CutSuffix(brief, "\n\n"+xbin.BriefStanding); ok {
-		return body + "\n\n" + para + "\n\n" + xbin.BriefStanding
+	for _, standing := range []string{xbin.BriefStanding, xbin.BriefStandingSeveral} {
+		if body, ok := strings.CutSuffix(brief, "\n\n"+standing); ok {
+			return body + "\n\n" + para + "\n\n" + standing
+		}
 	}
 	return strings.TrimRight(brief, "\n") + "\n\n" + para
 }
 
-// wsSlotWaits are the slots each agent.start line of a described plan (cs)
-// is to declare: for every line xbind marks as a slot wait, the start line
-// in its tile that comes before it (starts: line → tile), as xbind's own
-// rule picks it — the first.
-func wsSlotWaits(cs wsChangeSet, starts map[int]string) map[int][]string {
-	out := map[int][]string{}
+// wsLineTile is one tile of an agent.start line: what a paragraph is about.
+type wsLineTile struct {
+	n    int
+	tile string
+}
+
+// wsLinesOf are starts' lines, in order.
+func wsLinesOf(starts map[int][]string) []int {
 	lines := make([]int, 0, len(starts))
 	for n := range starts {
 		lines = append(lines, n)
 	}
 	sort.Ints(lines)
+	return lines
+}
+
+// wsForTile is a paragraph written of "this tile's" for a brief on several
+// tiles: it names the one it is about.
+func wsForTile(para, tile string, several bool) string {
+	if !several {
+		return para
+	}
+	return strings.ReplaceAll(para, "this tile's", tile+"'s")
+}
+
+// wsSlotWaits are the slots each agent.start line of a described plan (cs)
+// is to declare, a tile at a time: for every line xbind marks as a slot
+// wait, the start line in its tile that comes before it (starts: line → its
+// tiles), as xbind's own rule picks it — the first.
+func wsSlotWaits(cs wsChangeSet, starts map[int][]string) map[wsLineTile][]string {
+	out := map[wsLineTile][]string{}
+	lines := wsLinesOf(starts)
 	for _, it := range cs.Items {
 		if it.Kind != "binding.set" || it.Blocked != "" || it.Wait == nil || it.Wait.On != "slot" && it.Wait.On != "both" || it.Wait.Slot == "" {
 			continue
 		}
 		for _, n := range lines {
-			if n < it.N && starts[n] == it.Wait.Component {
-				if !slices.Contains(out[n], it.Wait.Slot) {
-					out[n] = append(out[n], it.Wait.Slot)
+			if n < it.N && slices.Contains(starts[n], it.Wait.Component) {
+				at := wsLineTile{n, it.Wait.Component}
+				if !slices.Contains(out[at], it.Wait.Slot) {
+					out[at] = append(out[at], it.Wait.Slot)
 				}
 				break
 			}
@@ -117,20 +141,17 @@ func wsSlotWaits(cs wsChangeSet, starts map[int]string) map[int][]string {
 // (cs) is to declare: for every line xbind marks as a both-ends wait (D336),
 // the start line in its provider that comes before it — the first, as for
 // a slot. (wsProvideParagraph says each provide once.)
-func wsProvideWaits(cs wsChangeSet, starts map[int]string) map[int][]xbin.ChangeSetWait {
-	out := map[int][]xbin.ChangeSetWait{}
-	lines := make([]int, 0, len(starts))
-	for n := range starts {
-		lines = append(lines, n)
-	}
-	sort.Ints(lines)
+func wsProvideWaits(cs wsChangeSet, starts map[int][]string) map[wsLineTile][]xbin.ChangeSetWait {
+	out := map[wsLineTile][]xbin.ChangeSetWait{}
+	lines := wsLinesOf(starts)
 	for _, it := range cs.Items {
 		if it.Kind != "binding.set" || it.Blocked != "" || it.Wait == nil || it.Wait.On != "both" || it.Wait.Service == "" {
 			continue
 		}
 		for _, n := range lines {
-			if n < it.N && starts[n] == it.Wait.Tile {
-				out[n] = append(out[n], *it.Wait)
+			if n < it.N && slices.Contains(starts[n], it.Wait.Tile) {
+				at := wsLineTile{n, it.Wait.Tile}
+				out[at] = append(out[at], *it.Wait)
 				break
 			}
 		}
@@ -151,7 +172,7 @@ func wsPlanBlocked(cs wsChangeSet) bool {
 // whose brief it amended, with the paragraph. An xbind with
 // no dry run describes nothing: the plan is filed as it is (it binds
 // nothing ahead).
-func (ag *Agent) wsPlanSlots(ctx context.Context, s *wsSession, title string, items []xbin.Change, starts map[int]string) (*wsChangeSet, map[int]string, error) {
+func (ag *Agent) wsPlanSlots(ctx context.Context, s *wsSession, title string, items []xbin.Change, starts map[int][]string) (*wsChangeSet, map[int]string, error) {
 	var cs wsChangeSet
 	if err := ag.wsWith(ctx, s, func(sid string) (err error) { cs, err = wsX.DescribePlan(ctx, sid, title, items); return }); err != nil {
 		if errors.Is(err, errWsUnavailable) {
@@ -163,11 +184,17 @@ func (ag *Agent) wsPlanSlots(ctx context.Context, s *wsSession, title string, it
 		return &cs, nil, nil
 	}
 	paras := map[int][]string{} // a start's paragraphs: the slots its tile is to declare, then what it is to provide (D336)
-	for n, slots := range wsSlotWaits(cs, starts) {
-		paras[n] = append(paras[n], wsSlotParagraph(slots))
-	}
-	for n, waits := range wsProvideWaits(cs, starts) {
-		paras[n] = append(paras[n], wsProvideParagraph(waits))
+	slots, waits := wsSlotWaits(cs, starts), wsProvideWaits(cs, starts)
+	for _, n := range wsLinesOf(starts) {
+		several := len(starts[n]) > 1
+		for _, tile := range starts[n] { // its tiles in their order
+			if s := slots[wsLineTile{n, tile}]; len(s) > 0 {
+				paras[n] = append(paras[n], wsForTile(wsSlotParagraph(s), tile, several))
+			}
+			if w := waits[wsLineTile{n, tile}]; len(w) > 0 {
+				paras[n] = append(paras[n], wsForTile(wsProvideParagraph(w), tile, several))
+			}
+		}
 	}
 	amended := map[int]string{}
 	for n, ps := range paras {

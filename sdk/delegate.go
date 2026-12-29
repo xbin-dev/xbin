@@ -629,6 +629,13 @@ const BriefStanding = "xbin's standing lines, the same in every brief:\n" +
 	"- Don't restart the live backend unless the task needs it; when you did, say so in your report.\n" +
 	"- End your last message with one line that sums up what you did and what is left."
 
+// BriefStandingSeveral is BriefStanding for a tile agent on several tiles: the
+// same lines, said of all of its tiles. xbind recognises either.
+const BriefStandingSeveral = "xbin's standing lines, the same in every brief:\n" +
+	"- Keep test and fixture data out of the tiles' live data: work on a copy, or on a deployment of the tile (/docs/tile-deployments.md).\n" +
+	"- Don't restart a live backend unless the task needs it; when you did, say so in your report.\n" +
+	"- End your last message with one line that sums up what you did and what is left."
+
 // SessionScope is what a conversation may see: orgs (every tile under
 // them; "workspace" for the tiles in no org) and single tiles. A nil
 // *SessionScope is everything the person can see.

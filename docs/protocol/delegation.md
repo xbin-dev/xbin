@@ -565,7 +565,8 @@ brief: {goal, doneWhen, leaveAlone, checkBy, known, commands: [string]}
   tile: [tile-deployments.md](/docs/tile-deployments.md)), don't restart
   the live backend unless the task needs it and say so when it did, and
   end the last message with a line that sums up what was done and what is
-  left. The workspace agent writes them under its briefs; xbind ends its
+  left (`xbin.BriefStandingSeveral` says the same of all the tiles of a start
+  on several; xbind takes either). The workspace agent writes them under its briefs; xbind ends its
   own update brief with them. A brief sent as text that ends with them is
   `briefBy: "agent+xbin"` — the text above them the agent's, the block
   xbin's own (a sheet that doesn't know the value shows it as the
