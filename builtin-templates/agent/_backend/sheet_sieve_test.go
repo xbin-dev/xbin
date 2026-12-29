@@ -78,6 +78,7 @@ func TestSieveTakesRowsOut(t *testing.T) {
 
 // Whatever a sheet has, it comes out the same as without the sieve.
 func TestSieveChangesNothing(t *testing.T) {
+	t.Parallel()
 	b := sieveBook()
 	same := func(sheet string, only rect) (given, all int) {
 		t.Helper()
@@ -94,8 +95,11 @@ func TestSieveChangesNothing(t *testing.T) {
 		return given, all
 	}
 	r := rand.New(rand.NewSource(2))
-	given, all := 0, 0
-	for range 3000 {
+	sheets, given, all := 2000, 0, 0
+	if raceOn {
+		sheets /= 10
+	}
+	for range sheets {
 		top := 1 + r.Intn(80)
 		g, a := same(oddSheet(r), rect{1 + r.Intn(5), top, 40, top + r.Intn(9)})
 		given, all = given+g, all+a

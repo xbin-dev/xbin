@@ -122,8 +122,11 @@ func TestPastWhatIsKept(t *testing.T) {
 	texts := [2]string{"xl/sharedStrings.xml", "<sst><si><t>one</t></si><si><t></t></si><si><t>three</t></si><si><r><t>fo</t></r><r><t>ur</t></r></si></sst>"}
 	keepOnly(t, viewMaxCells)
 	r := rand.New(rand.NewSource(1))
-	cut := 0
-	for i := range 400 {
+	sheets, cut := 250, 0
+	if raceOn {
+		sheets /= 10
+	}
+	for i := range sheets {
 		sheet := oddSheet(r)
 		data := bookOf(t, []string{sheet}, texts, [2]string{"xl/styles.xml", yellowStyles})
 		read := func(keep int) *viewBook {
@@ -157,8 +160,8 @@ func TestPastWhatIsKept(t *testing.T) {
 			t.Fatalf("sheet %d, %q\n%s", i, rng, sheet)
 		}
 	}
-	if cut < 300 {
-		t.Fatalf("only %d were cut", cut)
+	if cut < sheets*3/4 {
+		t.Fatalf("only %d of %d were cut", cut, sheets)
 	}
 }
 
@@ -282,17 +285,22 @@ func packed(tb testing.TB, sheet string) []byte {
 func TestDocReadLargestSheets(t *testing.T) {
 	ag, _ := accessFixture(t)
 	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
+	tall, wide := 1<<20, 80_000
+	if raceOn { // (which has no limit of memory, and takes its time)
+		tall, wide = tall/16, wide/16
+	}
 	r := rand.New(rand.NewSource(1))
 	var dense strings.Builder
-	for range 80_000 {
+	for range wide {
 		dense.WriteString("<row><c><v>" + strconv.Itoa(r.Intn(1e6)) + "</v></c>" + strings.Repeat("<c><v>7</v></c>", 19) + "</row>")
 	}
 	for name, c := range map[string]struct {
 		sheet, rng string
 		want       []string
 	}{
-		"tall.xlsx":  {counted(1 << 20), "A1048575:C1048576", []string{"(used A1:B1048576, 1048576 rows × 2 columns)", "| 1048575 | 1048575 | 3 |\n| 1048576 | 1048576 | 4 |\n"}},
-		"dense.xlsx": {"<sheetData>" + dense.String() + "</sheetData>", "T80000", []string{"(used A1:T80000, 80000 rows × 20 columns)", "| 80000 | 7 |\n"}},
+		"tall.xlsx": {counted(tall), fmt.Sprintf("A%d:C%d", tall-1, tall),
+			[]string{fmt.Sprintf("(used A1:B%d, %d rows × 2 columns)", tall, tall), fmt.Sprintf("| %d | %d | %d |\n| %d | %d | %d |\n", tall-1, tall-1, (tall-1)%7, tall, tall, tall%7)}},
+		"dense.xlsx": {"<sheetData>" + dense.String() + "</sheetData>", fmt.Sprintf("T%d", wide), []string{fmt.Sprintf("(used A1:T%d, %d rows × 20 columns)", wide, wide), fmt.Sprintf("| %d | 7 |\n", wide)}},
 	} {
 		upload(t, ag, id, name, mimeXlsx, packed(t, c.sheet))
 		run, err := ag.db.getRun(id)

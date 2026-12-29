@@ -59,8 +59,8 @@ func readForm(ctx context.Context, data []byte, at []int, kind enums.FPDF_FORMTY
 	ctx, cancel := context.WithTimeout(ctx, pdfFormTime)
 	defer cancel()
 	until := time.Now().Add(pdfFormTime * 3 / 4)
-	said = map[int]string{}
-	some, missed := false, 0
+	// (what is written in there is nobody's to touch after an error: it may still be running)
+	list, some, missed := map[int]string{}, false, 0
 	err := onPDF(ctx, data, func(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, _ int) error {
 		form, done, err := openForm(inst, doc)
 		if err != nil {
@@ -70,7 +70,7 @@ func readForm(ctx context.Context, data []byte, at []int, kind enums.FPDF_FORMTY
 		r := &formReader{inst, form, until}
 		for _, i := range at {
 			fields, all := r.page(requests.Page{ByIndex: &requests.PageByIndex{Document: doc, Index: i}})
-			said[i] = formSaid(fields)
+			list[i] = formSaid(fields)
 			some = some || len(fields) > 0
 			if !all {
 				missed = i + 1
@@ -87,7 +87,7 @@ func readForm(ctx context.Context, data []byte, at []int, kind enums.FPDF_FORMTY
 	case !some && kind != enums.FPDF_FORMTYPE_ACRO_FORM: // (Adobe's own kind, which PDFium doesn't know)
 		note = "(it has an XFA form: what is filled in can't be read here, and doc_view may not show it either)\n\n"
 	}
-	return said, note
+	return list, note
 }
 
 // pdfField is a field with what is in it ("": nothing).

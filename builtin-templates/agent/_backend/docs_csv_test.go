@@ -137,8 +137,11 @@ func TestDocsCSVRoom(t *testing.T) {
 func TestDocReadLargestTable(t *testing.T) {
 	ag, _ := accessFixture(t)
 	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
-	row := encoded(t, "windows-1250", "Żółta gęś;łąka;12,50 zł;2026-01-01\n")
-	n := maxBinaryFileBytes/len(row) - 1
+	row, size := encoded(t, "windows-1250", "Żółta gęś;łąka;12,50 zł;2026-01-01\n"), maxBinaryFileBytes
+	if raceOn { // (which has no limit of memory either)
+		size /= 32
+	}
+	n := size/len(row) - 1
 	upload(t, ag, id, "big.csv", "text/csv", append(encoded(t, "windows-1250", "Imię;Miejsce;Kwota;Dzień\n"), bytes.Repeat(row, n)...))
 	run, err := ag.db.getRun(id)
 	if err != nil {
