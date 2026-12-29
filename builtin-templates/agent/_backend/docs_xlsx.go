@@ -113,6 +113,30 @@ func containsFold(list []string, s string) bool {
 	return false
 }
 
+// cellSaid is what the model reads for a cell: what Excel shows, but a number
+// nobody gave a format with all its digits, since it may count on with it,
+// and one that Excel shows as ### or, by its format, as nothing by its value.
+func (b *viewBook) cellSaid(x viewCell) string {
+	v, _ := b.looks.text(x)
+	if x.kind == cellNumber && (b.looks.of(int(x.s)).num == nil || v == tooWide || strings.TrimSpace(v) == "") {
+		return orStr(b.looks.exact(x, v), v)
+	}
+	return v
+}
+
+// filled is how far a sheet says something: a cell that only has a look
+// isn't worth a row of the table.
+func (d *sheetData) filled() (cols, rows int) {
+	for i := range d.rows {
+		for _, c := range d.cellsOf(&d.rows[i]) {
+			if c.v != "" || c.f > 0 {
+				cols, rows = max(cols, int(c.c)), max(rows, int(d.rows[i].r))
+			}
+		}
+	}
+	return cols, rows
+}
+
 func (b *viewBook) sheetMarkdown(i int, rng string) string {
 	sh := b.sheets[i]
 	d := sh.data
@@ -123,7 +147,8 @@ func (b *viewBook) sheetMarkdown(i int, rng string) string {
 	if sh.Chart {
 		return fmt.Sprintf("## Sheet: %s (%sa chart, no cells)\n\n", sh.Name, hidden)
 	}
-	view := xlsxRange{1, 1, min(d.Cols, xlsxMaxCols), min(d.Rows, xlsxMaxRows)}
+	cols, rows := d.filled()
+	view := xlsxRange{1, 1, min(cols, xlsxMaxCols), min(rows, xlsxMaxRows)}
 	if rng != "" {
 		if r, err := parseRange(rng); err == nil {
 			view = xlsxRange{r.c1, r.r1, min(r.c2, r.c1+xlsxMaxCols-1), min(r.r2, r.r1+xlsxMaxRows-1)}
@@ -131,8 +156,8 @@ func (b *viewBook) sheetMarkdown(i int, rng string) string {
 	}
 	var out strings.Builder
 	fmt.Fprintf(&out, "## Sheet: %s (%sused %s:%s, %d rows × %d columns)\n\n", sh.Name, hidden,
-		cellName(1, 1), cellName(max(d.Cols, 1), max(d.Rows, 1)), d.Rows, d.Cols)
-	if d.Rows == 0 {
+		cellName(1, 1), cellName(max(cols, 1), max(rows, 1)), rows, cols)
+	if rows == 0 {
 		out.WriteString("(empty)\n\n")
 		return out.String()
 	}
@@ -157,7 +182,7 @@ func (b *viewBook) sheetMarkdown(i int, rng string) string {
 			v := ""
 			if at < len(cells) && int(cells[at].c) == c {
 				x := cells[at]
-				v, _ = b.looks.text(x)
+				v = b.cellSaid(x)
 				if x.f > 0 {
 					fx := d.formula(x)
 					is := v
@@ -179,10 +204,10 @@ func (b *viewBook) sheetMarkdown(i int, rng string) string {
 		}
 		out.WriteString("\n")
 	}
-	if view.r2 < d.Rows || view.c2 < d.Cols {
+	if view.r2 < rows || view.c2 < cols {
 		fmt.Fprintf(&out, "\n(showing %s:%s — pass range to read others, e.g. %s:%s)\n",
 			cellName(view.c1, view.r1), cellName(view.c2, view.r2),
-			cellName(view.c1, view.r2+1), cellName(view.c2, min(view.r2+xlsxMaxRows, max(view.r2+1, d.Rows))))
+			cellName(view.c1, view.r2+1), cellName(view.c2, min(view.r2+xlsxMaxRows, max(view.r2+1, rows))))
 	}
 	if d.Cut {
 		out.WriteString("\n(the sheet has more than is read here)\n")
@@ -529,7 +554,7 @@ func formulaResults(ctx context.Context, data []byte, cells [][2]string) (out []
 				b.calculate(ctx, data, i, until)
 			}
 			if c := sh.data.at(cellRef(fc[1])); c != nil && c.kind != cellNone {
-				is, _ = b.looks.text(*c)
+				is = b.cellSaid(*c)
 			}
 		}
 		out = append(out, fmt.Sprintf("%s!%s → %s", fc[0], fc[1], is))

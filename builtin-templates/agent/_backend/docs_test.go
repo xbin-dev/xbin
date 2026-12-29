@@ -250,6 +250,23 @@ func TestDocsPptxRoundTrip(t *testing.T) {
 
 // --- Excel -------------------------------------------------------------------------
 
+// What the model reads of a workbook others made: a number without a format
+// with its digits, one whose format shows nothing as what it is, no rows for
+// cells that only have a look, and that a sheet is hidden.
+func TestDocsSheetSaid(t *testing.T) {
+	data := bookOf(t, []string{`<sheetData>` +
+		`<row r="1"><c r="A1"><v>3.14159265358979</v></c><c r="B1" s="1"><v>1234.5</v></c><c r="C1" s="2"><v>0</v></c><c r="D1" s="3"><v>-1</v></c></row>` +
+		`<row r="2"><c r="A2" t="inlineStr"><is><t></t></is></c><c r="F2" s="1"/></row><row r="9"><c r="A9" s="1"/></row></sheetData>`,
+		`<sheetData/>`}, [2]string{"xl/styles.xml", `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+		`<numFmts count="2"><numFmt numFmtId="170" formatCode="#,##0.00"/><numFmt numFmtId="171" formatCode="0;-0;"/></numFmts>` +
+		`<cellXfs count="4"><xf numFmtId="0"/><xf numFmtId="170"/><xf numFmtId="171"/><xf numFmtId="14"/></cellXfs></styleSheet>`})
+	out, err := readXlsx(context.Background(), data, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, "said", out, "(used A1:D1, 1 rows × 4 columns)", "| 1 | 3.14159265358979 | 1,234.50 | 0 | -1 |", "(used A1:A1, 0 rows × 0 columns)\n\n(empty)")
+}
+
 func TestDocsSheetWriteAndRead(t *testing.T) {
 	var ops []sheetOp
 	if err := json.Unmarshal([]byte(`[
