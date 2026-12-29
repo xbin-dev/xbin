@@ -6,7 +6,7 @@
  * at a start and the home chip of a session list those, and trust them all
  * with one answer.
  *
- * Pure: no DOM, no lit, no fetch (hack/several.test.mjs).
+ * Pure: no DOM, no lit, no fetch (hack/home-several.test.mjs).
  */
 import { isFresh, homeSetWords, HOME_DOCS } from './agent-signins.js';
 import { shortNames } from './several.js';
