@@ -143,7 +143,6 @@ func xmlText(b []byte) []byte {
 // or without, or one of the two code pages Windows programs still write in
 // this part of the world. A file that is UTF-8 but for some bytes stays that.
 func tableText(data []byte) string {
-	data = bytes.TrimSuffix(data, []byte{0x1A}) // (where DOS said that a file ends)
 	switch {
 	case bytes.HasPrefix(data, []byte("\uFEFF")):
 		data = data[len("\uFEFF"):]
