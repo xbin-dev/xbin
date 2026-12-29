@@ -248,14 +248,18 @@ func (w *wdLine) place(s wdSpot, width, height float64, draw func(wdBox) (string
 	if wrap == "side" && width > 0.8*wide {
 		wrap = "block"
 	}
+	lower := min(s.y, 24) // (further down than that, and the text above it would be kept from the room beside)
+	if byPage {
+		lower = 0
+	}
 	margins := func(t, r, b, l string) string { return "margin:" + t + " " + r + " " + b + " " + l }
 	px := func(v float64) string { return wdPx(max(v, 0)) + "px" }
 	to, box := &w.boxes, wdBox{}
 	switch {
 	case wrap == "side" && x+width/2 <= wide/2:
-		box = wdFlow("fl", width, height, ";float:left;clear:left;"+margins(px(min(s.y, 24)), px(max(s.dist[1], 8)), px(s.dist[2]), px(min(x, wide/3))))
+		box = wdFlow("fl", width, height, ";float:left;clear:left;"+margins(px(lower), px(max(s.dist[1], 8)), px(s.dist[2]), px(min(x, wide/3))))
 	case wrap == "side":
-		box = wdFlow("fl", width, height, ";float:right;clear:right;"+margins(px(min(s.y, 24)), px(min(wide-x-width, wide/3)), px(s.dist[2]), px(max(s.dist[3], 8))))
+		box = wdFlow("fl", width, height, ";float:right;clear:right;"+margins(px(lower), px(min(wide-x-width, wide/3)), px(s.dist[2]), px(max(s.dist[3], 8))))
 	case wrap == "block":
 		left := px(x)
 		if math.Abs(x+width/2-wide/2) < 12 || width >= wide {
@@ -348,7 +352,7 @@ func (d *wdView) partWords(b []byte, most int) string {
 	return strings.Join(out, ", ")
 }
 
-// turned is the CSS of a shape that is turned or mirrored.
+// wdTurned is the CSS of a shape that is turned or mirrored.
 func wdTurned(x *wdNode) string {
 	t := ""
 	if r, ok := wdNum(x.attr("rot"), 1e8); ok && r != 0 {

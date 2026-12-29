@@ -106,7 +106,7 @@ func handleDrawn(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Type", "application/json")
 	h.Set("X-Content-Type-Options", "nosniff")
 	e := json.NewEncoder(w)
-	e.SetEscapeHTML(false) // (a page of markup written as < is twice its weight)
+	e.SetEscapeHTML(false) // (a page of markup is twice its weight with \u003c for each <)
 	_ = e.Encode(drawnPage{Version: f.Version, Kind: kind, HTML: out})
 }
 

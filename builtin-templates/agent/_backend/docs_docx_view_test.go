@@ -328,6 +328,28 @@ func TestDocsDrawnParts(t *testing.T) {
 	}
 }
 
+// A cover without a header, then a section with one for its first page and
+// one for the others; and a section that says no more than that it goes on.
+func TestDocsDrawnSections(t *testing.T) {
+	hdr := func(s string) string { return `<w:hdr ` + wdNS + `>` + wdParaXML("", s) + `</w:hdr>` }
+	ends := func(s, sect string) string { return wdParaXML(`<w:sectPr>`+sect+`</w:sectPr>`, s) }
+	next := `<w:p><w:r><w:br w:type="page"/></w:r></w:p>`
+	page := drawnDocx(t, docxOf(
+		ends("cover", `<w:pgSz w:w="9000" w:h="9000"/><w:pgMar w:left="600" w:right="600"/>`)+
+			wdParaXML("", "one")+next+wdParaXML("", "two")+next+
+			ends("three", `<w:headerReference w:type="first" r:id="A"/><w:headerReference w:type="default" r:id="B"/><w:footerReference w:type="default" r:id="C"/><w:titlePg/>`)+
+			ends("goes on", `<w:type w:val="continuous"/>`)+wdParaXML("", "")+`<w:sectPr><w:pgSz w:w="15840" w:h="12240"/></w:sectPr>`,
+		[2]string{"rels", drawnRel("A", "header", "h1.xml") + drawnRel("B", "header", "h2.xml") + drawnRel("C", "footer", "f.xml")},
+		[2]string{"h1.xml", hdr("first header")}, [2]string{"h2.xml", hdr("header")}, [2]string{"f.xml", strings.ReplaceAll(hdr("footer"), "w:hdr", "w:ftr")}))
+	if got := drawnText(t, page); got != "cover\nfirst header\none\nheader\ntwo\nthree\ngoes on\nfooter" {
+		t.Fatalf("got:\n%s", got)
+	}
+	if n, narrow := strings.Count(page, `<div class="page `), strings.Count(page, ` h600">`); n != 5 || narrow != 4 {
+		t.Fatalf("%d sheets, %d of the first's paper", n, narrow)
+	}
+	mustContain(t, "the papers", page, "{max-width:600px;", "{max-width:1056px;")
+}
+
 func TestDocsDrawnEquation(t *testing.T) {
 	mr := func(s string) string { return `<m:r><m:t>` + s + `</m:t></m:r>` }
 	page := drawnDocx(t, docxOf(`<w:p><m:oMathPara><m:oMath>`+mr("x=")+`<m:f><m:num>`+mr("a+12.5")+`</m:num><m:den>`+mr("b")+`</m:den></m:f><m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg/><m:e><m:sSup><m:e>`+mr("c")+`</m:e><m:sup>`+mr("2")+`</m:sup></m:sSup></m:e></m:rad>`+

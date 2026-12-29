@@ -151,10 +151,11 @@ func (d *wdView) boxed(kids []*wdNode, box wdBox, look wdLook, cx *wdCtx) (strin
 		return "", false
 	}
 	d.marks++
-	css := box.css + ";min-height:" + strings.TrimPrefix(box.tall, "height:")
-	if strings.HasPrefix(box.tall, "aspect-ratio:") {
-		css = box.css + ";min-height:" + wdPx(box.h) + "px"
+	tall := strings.TrimPrefix(box.tall, "height:")
+	if strings.HasPrefix(tall, "aspect-ratio:") {
+		tall = wdPx(box.h) + "px"
 	}
+	css, text := box.css+";min-height:"+tall, in.String()
 	if look.fill != "" {
 		css += ";background:" + look.fill
 	}
@@ -170,11 +171,13 @@ func (d *wdView) boxed(kids []*wdNode, box wdBox, look wdLook, cx *wdCtx) (strin
 		if look.place != "" {
 			css += ";flex-direction:column;justify-content:" + look.place
 			box.how += " fx"
+			text = "<div>" + text + "</div>" // (one item: between several no margins would meet)
+			d.used += 11
 		}
 	}
 	var b strings.Builder
 	d.put(&b, `<div class="bx `, box.how, ` `, d.class(css), `">`)
-	b.WriteString(in.String())
+	b.WriteString(text)
 	d.put(&b, `</div>`)
 	return b.String(), true
 }

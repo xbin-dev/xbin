@@ -385,7 +385,7 @@ func wdPx(f float64) string {
 	return strings.TrimSuffix(strconv.FormatFloat(min(max(f, -9999), 9999), 'f', 1, 64), ".0")
 }
 
-// wdShade is the colour an element fills with (w:shd): its fill, or the
+// shade is the colour an element fills with (w:shd): its fill, or the
 // pattern over it as the one colour it looks like.
 func (d *wdView) shade(n *wdNode) string {
 	if n == nil {

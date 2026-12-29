@@ -59,8 +59,7 @@ type wdView struct {
 	images  wdPictures
 
 	rels   map[string]ooxRel // of the part being read
-	part   string
-	fields []wdField // the fields open where the reader is
+	fields []wdField         // the fields open where the reader is
 	notes  wdNotes
 
 	page     wdPage // of the section being read
@@ -75,7 +74,9 @@ type wdView struct {
 	broken   bool              // Word had more than one page of it
 	marks    int               // the things drawn that can be seen
 	ended    string            // why the document ends early
-	heads    map[string]string // the first section's headers and footers, by kind
+	heads    map[string]string // the headers and footers, by kind
+	headed   int               // the section they are of: the first that has some
+	since    int               // its sheets so far
 }
 
 // wdPage is the paper of a section, in pixels.
@@ -134,7 +135,7 @@ func drawDocx(ctx context.Context, data []byte, name string) (string, error) {
 		return "", errWdNot
 	}
 	d := &wdView{ctx: ctx, pkg: p, chains: map[string][]*wdStyle{}, counts: map[string]*wdCount{}, classes: map[string]string{},
-		part: main, rels: p.rels(main), heads: map[string]string{}}
+		rels: p.rels(main), heads: map[string]string{}}
 	d.images.until = time.Now().Add(wdPictureTime)
 	part := func(kind, usual string) []byte {
 		for _, r := range d.rels {
@@ -196,11 +197,17 @@ func (d *wdView) readSections(src []byte) error {
 			}
 			n.kids = append(n.kids, k)
 		}
-		if n.kid("pgSz") == nil && n.kid("pgMar") == nil && len(d.sections) > 0 {
-			d.sections = append(d.sections, d.sections[len(d.sections)-1])
-			continue
+		p := wdPageOf(n)
+		if i := len(d.sections) - 1; i >= 0 { // what one doesn't say of its paper is as before it
+			was := d.sections[i]
+			if n.kid("pgSz") == nil {
+				p.w, p.h = was.w, was.h
+			}
+			if n.kid("pgMar") == nil {
+				p.top, p.right, p.bottom, p.left, p.head, p.foot = was.top, was.right, was.bottom, was.left, was.head, was.foot
+			}
 		}
-		d.sections = append(d.sections, wdPageOf(n))
+		d.sections = append(d.sections, p)
 	}
 	if len(d.sections) == 0 {
 		d.sections = []wdPage{wdPageOf(nil)}
@@ -241,13 +248,18 @@ func wdPageOf(n *wdNode) wdPage {
 }
 
 func (d *wdView) drawBody(src []byte) error {
-	d.page = d.sections[0]
+	for i, p := range d.sections {
+		if len(p.heads) > 0 { // (a cover often has none, and is a section by itself)
+			d.headed, d.page = i, p
+			break
+		}
+	}
 	for k, id := range d.page.heads {
 		if r, ok := d.rels[id]; ok && !r.External {
 			d.heads[k] = d.story(r.Target)
 		}
 	}
-	d.y = 0
+	d.page, d.y = d.sections[0], 0
 	r := newWdReader(d.ctx, src)
 	if r.enter("body") != nil {
 		if err := d.ctx.Err(); err != nil {
@@ -322,13 +334,14 @@ func (d *wdView) endSection() {
 func (d *wdView) openSheet() {
 	p := d.page
 	head := ""
-	if d.drawn == 0 {
-		head = d.heads["header default"]
-		if p.first {
+	if d.at >= d.headed {
+		switch first := d.sections[d.headed].first; {
+		case d.since == 0 && first:
 			head = d.heads["header first"]
+		case d.since == 0 || d.since == 1 && first: // (once: the sheets aren't Word's pages)
+			head = d.heads["header default"]
 		}
-	} else if d.drawn == 1 && d.sections[0].first { // the first sheet had one of its own
-		head = d.heads["header default"]
+		d.since++
 	}
 	top := p.top
 	if head != "" {
@@ -441,12 +454,11 @@ func (d *wdView) finish(name string) string {
 		d.openSheet()
 	}
 	d.out.WriteString(d.drawNotes())
-	foot := d.heads["footer default"]
-	if d.sections[0].first && d.drawn == 1 && !d.broken {
+	p, foot := d.sections[d.headed], d.heads["footer default"]
+	if p.first && d.since == 1 && !d.broken {
 		foot = d.heads["footer first"]
 	}
 	if foot != "" {
-		p := d.sections[0]
 		pull := p.bottom - min(p.foot, p.bottom)
 		d.out.WriteString(`</div><div class="ft ` + d.class("margin-bottom:"+wdPx(-pull)+"px;padding-top:12px") + `">` + foot)
 	}
@@ -493,9 +505,9 @@ func (d *wdView) story(part string) string {
 
 // within reads another part for a while: its relationships, fields of its own.
 func (d *wdView) within(part string) (back func()) {
-	rels, was, fields, y := d.rels, d.part, d.fields, d.y
-	d.rels, d.part, d.fields = d.pkg.rels(part), part, nil
-	return func() { d.rels, d.part, d.fields, d.y = rels, was, fields, y }
+	rels, fields, y := d.rels, d.fields, d.y
+	d.rels, d.fields = d.pkg.rels(part), nil
+	return func() { d.rels, d.fields, d.y = rels, fields, y }
 }
 
 // --- notes -----------------------------------------------------------------
