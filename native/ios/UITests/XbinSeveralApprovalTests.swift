@@ -66,6 +66,7 @@ final class XbinSeveralApprovalTests: XCTestCase {
             XCTAssertEqual(allow.label, "Start signed out", "without the trust its sign-in doesn't go in")
             trust.tap()
             XCTAssertTrue(e.until(10) { trust.isSelected && allow.label == "Start" }, "with it, it does: \(allow.label)")
+            e.settled(trust)
             e.shot("severalapprove-04-trusted-\(mode)")
             let left = e.element("approval-left-out")
             e.wsScrollTo(left)

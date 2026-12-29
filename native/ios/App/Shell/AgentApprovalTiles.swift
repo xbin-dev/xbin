@@ -187,6 +187,7 @@ struct AgentTrustRows: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .animation(nil, value: on) // (the press fades; the pressed one doesn't slide to its new place over the other)
         .allowsHitTesting(set != nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(label). \(line)"))
