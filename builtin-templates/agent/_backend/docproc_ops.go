@@ -6,62 +6,38 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"runtime/debug"
 	"time"
 )
 
-type docTextArgs struct {
-	Args map[string]any `json:"args"`
-	Calc bool           `json:"calc"`
-}
-
-type docSheetArgs struct {
-	Ops  json.RawMessage `json:"ops,omitempty"`
-	Calc bool            `json:"calc"`
-}
-
-// docTry asks op about a document; where its reader ended over it, once more
-// without calculating formulas, which is what ends one.
-func docTry(ctx context.Context, f docFile, op string, args func(calc bool) any, blob []byte, out any) ([]byte, error) {
-	file, err := docOnce(ctx, f, op, args(true), blob, out)
-	if errors.Is(err, errDocStopped) && docKind(f.Name, f.Mime, nil) == "xlsx" {
-		file, err = docOnce(ctx, f, op, args(false), blob, out)
-	}
-	return file, err
-}
-
-func docOpText(ctx context.Context, d *docHand, raw json.RawMessage, _ []byte) (any, []byte, error) {
-	var a docTextArgs
-	if err := json.Unmarshal(raw, &a); err != nil {
+func docOpText(ctx context.Context, d *docHand, raw json.RawMessage) (any, []byte, error) {
+	var args map[string]any
+	if err := json.Unmarshal(raw, &args); err != nil {
 		return nil, nil, err
 	}
-	docNoCalc = !a.Calc
-	out, err := readDocumentHere(ctx, d.Name, d.Mime, d.data, a.Args)
+	out, err := readDocumentHere(ctx, d.Name, d.Mime, d.data, args)
 	return out, nil, err
 }
 
-func docOpSheetWrite(_ context.Context, d *docHand, raw json.RawMessage, _ []byte) (any, []byte, error) {
-	var a docSheetArgs
+// sheetMade is what sheet_write made beside the workbook itself.
+type sheetMade struct {
+	sheetResult
+	Preview string `json:"preview"` // the snapshot the chat's line falls back on ("" none)
+}
+
+// docOpSheetWrite changes the document, or makes a new one where it is empty.
+func docOpSheetWrite(ctx context.Context, d *docHand, raw json.RawMessage) (any, []byte, error) {
 	var ops []sheetOp
-	if err := json.Unmarshal(raw, &a); err != nil {
+	if err := json.Unmarshal(raw, &ops); err != nil {
 		return nil, nil, err
 	}
-	if err := json.Unmarshal(a.Ops, &ops); err != nil {
+	out, res, err := writeSheet(ctx, d.data, ops)
+	if err != nil {
 		return nil, nil, err
 	}
-	docNoCalc = !a.Calc
-	out, res, err := writeSheet(d.data, ops)
-	return res, out, err
-}
-
-func docOpSheetHTML(_ context.Context, d *docHand, raw json.RawMessage, _ []byte) (any, []byte, error) {
-	var a docSheetArgs
-	if err := json.Unmarshal(raw, &a); err != nil {
-		return nil, nil, err
-	}
-	docNoCalc = !a.Calc
-	out, err := xlsxPreviewHTML(d.data, d.Name)
-	return out, nil, err
+	made := sheetMade{sheetResult: res}
+	made.Preview, _ = xlsxPreviewHTML(ctx, out, d.Name)
+	return made, out, nil
 }
 
 // --- a workbook looked at -----------------------------------------------------------
@@ -80,7 +56,9 @@ type sheetAsk struct {
 type sheetSaid struct {
 	Answer json.RawMessage `json:"answer"`
 	Late   bool            `json:"late,omitempty"` // it isn't the last word: formulas are still to be calculated
-	Size   int             `json:"size"`           // about what the workbook takes in memory now
+	Sheet  int             `json:"sheet"`          // which one it is about
+	Read   []int           `json:"read"`           // the sheets that are read now: a page of one costs next to nothing
+	Size   int             `json:"size"`           // about what they take in memory
 }
 
 // open reads what the workbook is made of, once.
@@ -95,7 +73,7 @@ func (d *docHand) open(ctx context.Context, kind string) (err error) {
 	return err
 }
 
-func docOpSheet(ctx context.Context, d *docHand, raw json.RawMessage, _ []byte) (any, []byte, error) {
+func docOpSheet(ctx context.Context, d *docHand, raw json.RawMessage) (any, []byte, error) {
 	var q sheetAsk
 	if err := json.Unmarshal(raw, &q); err != nil {
 		return nil, nil, err
@@ -110,8 +88,11 @@ func docOpSheet(ctx context.Context, d *docHand, raw json.RawMessage, _ []byte) 
 	if q.Sheet >= len(b.sheets) {
 		return nil, nil, errSheetNone
 	}
-	said := sheetSaid{}
+	said := sheetSaid{Sheet: q.Sheet}
 	sh := b.sheets[q.Sheet]
+	if sh.data == nil {
+		defer debug.FreeOSMemory() // (what the reading itself took is the tile's again)
+	}
 	if err := b.readSheet(ctx, d.data, sh); err != nil {
 		return nil, nil, err
 	}
@@ -132,6 +113,11 @@ func docOpSheet(ctx context.Context, d *docHand, raw json.RawMessage, _ []byte) 
 		return nil, nil, err
 	}
 	said.Size = b.held(q.Sheet)
+	for i, x := range b.sheets {
+		if x.data != nil {
+			said.Read = append(said.Read, i)
+		}
+	}
 	said.Answer, err = json.Marshal(v)
 	return said, nil, err
 }

@@ -849,6 +849,20 @@ func (d *sheetData) row(r int) *viewRow {
 
 func (d *sheetData) cellsOf(r *viewRow) []viewCell { return d.cells[r.at : r.at+r.n] }
 
+// at is the cell in column c of row r (nil: nothing is there).
+func (d *sheetData) at(c, r int) *viewCell {
+	row := d.row(r)
+	if row == nil {
+		return nil
+	}
+	cells := d.cellsOf(row)
+	i := sort.Search(len(cells), func(i int) bool { return int(cells[i].c) >= c })
+	if i == len(cells) || int(cells[i].c) != c {
+		return nil
+	}
+	return &cells[i]
+}
+
 // size is about what the sheet takes in memory.
 func (d *sheetData) size() int {
 	return len(d.cells)*56 + len(d.rows)*20 + len(d.formulas)*48

@@ -54,14 +54,14 @@ func FuzzPptxRead(f *testing.F) {
 func FuzzXlsxRead(f *testing.F) {
 	var ops []sheetOp
 	ops = append(ops, sheetOp{Op: "set", Cell: "A1", Values: [][]any{{"a", 1.0}, {"b", "=B1*2"}}})
-	x, _, err := writeSheet(nil, ops)
+	x, _, err := writeSheet(context.Background(), nil, ops)
 	if err != nil {
 		f.Fatal(err)
 	}
 	f.Add(x)
 	f.Add([]byte("PK\x03\x04garbage"))
 	f.Fuzz(func(t *testing.T, data []byte) {
-		_, _ = readXlsx(data, "", "")
+		_, _ = readXlsx(fuzzCtx(t), data, "", "")
 	})
 }
 

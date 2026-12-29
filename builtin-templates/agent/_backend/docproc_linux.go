@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"runtime"
+	"strconv"
 	"strings"
 	"unsafe"
 
@@ -12,36 +13,52 @@ import (
 
 // sealDocProc takes from this process whatever a reader of one document has
 // no use for (docproc.go), for good: its open files but the three it talks
-// over, more memory and processor time than its limits, and the system calls
-// through which a program reaches anything outside itself. A tile's own
-// sandbox is around it all the same. It answers why it couldn't ("" it did):
-// a kernel without filters is no reason not to read, since what reads is
-// memory-safe code in the tile's sandbox.
-func sealDocProc() string {
+// over, more memory and processor time than its limits, and every system
+// call but those a program needs to compute and to answer. A tile's own
+// sandbox is around it all the same. It answers what it couldn't give up (""
+// nothing): a kernel without filters is no reason not to read, since what
+// reads is memory-safe code in the tile's sandbox.
+func sealDocProc(mem uint64) string {
+	var left []string
+	failed := func(what string, err error) {
+		if err != nil {
+			left = append(left, what+": "+err.Error())
+		}
+	}
 	// Memory short in the whole tile: this process goes first.
 	if f, err := os.OpenFile("/proc/self/oom_score_adj", os.O_WRONLY, 0); err == nil {
 		_, _ = f.WriteString("1000")
 		f.Close()
 	}
 	closeInherited()
-	for what, most := range map[int]uint64{
-		unix.RLIMIT_DATA: docProcMem, unix.RLIMIT_CPU: docProcCPU, unix.RLIMIT_FSIZE: 0,
-		unix.RLIMIT_CORE: 0, unix.RLIMIT_NOFILE: 64, unix.RLIMIT_MEMLOCK: 0,
+	for _, l := range []struct {
+		name string
+		what int
+		most uint64
+	}{
+		{"memory", unix.RLIMIT_DATA, mem}, {"processor time", unix.RLIMIT_CPU, docProcCPU}, {"files' size", unix.RLIMIT_FSIZE, 0},
+		{"core", unix.RLIMIT_CORE, 0}, {"open files", unix.RLIMIT_NOFILE, 64}, {"locked memory", unix.RLIMIT_MEMLOCK, 0},
 	} {
-		if err := unix.Setrlimit(what, &unix.Rlimit{Cur: most, Max: most}); err != nil {
-			return "a limit isn't taken: " + err.Error()
-		}
+		var is unix.Rlimit
+		failed(l.name, unix.Getrlimit(l.what, &is))
+		most := min(l.most, is.Max) // (a lower one may be there already)
+		failed(l.name, unix.Setrlimit(l.what, &unix.Rlimit{Cur: most, Max: most}))
 	}
+	failed("filter", filterDocProc())
+	return strings.Join(left, "; ")
+}
+
+func filterDocProc() error {
 	arch := map[string]uint32{"amd64": unix.AUDIT_ARCH_X86_64, "arm64": unix.AUDIT_ARCH_AARCH64}[runtime.GOARCH]
 	if arch == 0 {
-		return "no filter for " + runtime.GOARCH
+		return unix.ENOTSUP
 	}
 	raw, err := bpf.Assemble(docProcFilter(arch, uint32(os.Getpid())))
 	if err != nil {
-		return err.Error()
+		return err
 	}
 	if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
-		return "no_new_privs: " + err.Error()
+		return err
 	}
 	prog := make([]unix.SockFilter, len(raw))
 	for i, in := range raw {
@@ -49,12 +66,14 @@ func sealDocProc() string {
 	}
 	f := &unix.SockFprog{Len: uint16(len(prog)), Filter: &prog[0]}
 	// every thread of the process, those the runtime has started too
-	if left, _, e := unix.Syscall(unix.SYS_SECCOMP, unix.SECCOMP_SET_MODE_FILTER, unix.SECCOMP_FILTER_FLAG_TSYNC, uintptr(unsafe.Pointer(f))); e != 0 {
-		return "seccomp: " + e.Error()
-	} else if left != 0 {
-		return "seccomp: a thread was left out"
+	left, _, e := unix.Syscall(unix.SYS_SECCOMP, unix.SECCOMP_SET_MODE_FILTER, unix.SECCOMP_FILTER_FLAG_TSYNC, uintptr(unsafe.Pointer(f)))
+	switch {
+	case e != 0:
+		return e
+	case left != 0: // a thread it couldn't be put on
+		return unix.EAGAIN
 	}
-	return ""
+	return nil
 }
 
 // closeInherited closes what came with the process beside its three pipes:
@@ -68,71 +87,72 @@ func closeInherited() {
 	names, _ := d.Readdirnames(-1)
 	d.Close()
 	for _, n := range names {
-		fd := 0
-		for _, c := range n {
-			fd = fd*10 + int(c-'0')
+		fd, err := strconv.Atoi(n)
+		if err != nil || fd <= 2 {
+			continue
 		}
-		if to, err := os.Readlink("/proc/self/fd/" + n); fd > 2 && err == nil && !strings.HasPrefix(to, "anon_inode:") {
+		if to, err := os.Readlink("/proc/self/fd/" + n); err == nil && !strings.HasPrefix(to, "anon_inode:") {
 			_ = unix.Close(fd)
 		}
 	}
 }
 
-// docProcFilter refuses the calls of docProcDeny, every new process (a
-// thread is one of its own), a signal to anybody else and memory that could
-// be run as code. What a call of another ABI would be is not looked up: it
-// ends the process.
+// docProcCalls are the calls that are allowed whatever they are given: to
+// read and write what is open, to have memory, threads, locks, clocks and
+// signals of its own, and to end. A new kernel's calls are none of them, and
+// "there is no such call" is what an older kernel says: Go and C libraries
+// know what to do then.
+func docProcCalls() []uintptr {
+	return []uintptr{
+		unix.SYS_READ, unix.SYS_WRITE, unix.SYS_READV, unix.SYS_WRITEV, unix.SYS_PREAD64, unix.SYS_CLOSE, unix.SYS_FSTAT, unix.SYS_LSEEK,
+		unix.SYS_MUNMAP, unix.SYS_MADVISE, unix.SYS_MINCORE, unix.SYS_BRK, unix.SYS_MREMAP,
+		unix.SYS_RT_SIGACTION, unix.SYS_RT_SIGPROCMASK, unix.SYS_RT_SIGRETURN, unix.SYS_SIGALTSTACK,
+		unix.SYS_FUTEX, unix.SYS_GETTID, unix.SYS_GETPID, unix.SYS_SCHED_YIELD, unix.SYS_SCHED_GETAFFINITY, unix.SYS_RSEQ, unix.SYS_SET_ROBUST_LIST,
+		unix.SYS_NANOSLEEP, unix.SYS_CLOCK_NANOSLEEP, unix.SYS_CLOCK_GETTIME, unix.SYS_GETTIMEOFDAY, unix.SYS_RESTART_SYSCALL,
+		unix.SYS_TIMER_CREATE, unix.SYS_TIMER_SETTIME, unix.SYS_TIMER_DELETE, unix.SYS_SETITIMER,
+		unix.SYS_EPOLL_CREATE1, unix.SYS_EPOLL_CTL, unix.SYS_EPOLL_PWAIT, unix.SYS_EPOLL_PWAIT2, unix.SYS_EVENTFD2, unix.SYS_PIPE2,
+		unix.SYS_GETRANDOM, unix.SYS_EXIT, unix.SYS_EXIT_GROUP,
+	}
+}
+
+// docProcFilter allows docProcCalls, and by what they are given: a thread
+// but no process, a signal to itself alone, private memory that can't be run
+// as code, a look at a descriptor's flags. A call through another ABI ends
+// the process.
 func docProcFilter(arch, pid uint32) []bpf.Instruction {
-	const nr, abi, arg0, arg2 = 0, 4, 16, 16 + 2*8 // offsets into seccomp_data (each argument's low half)
-	no := bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ERRNO) | uint32(unix.EPERM)}
+	const nr, abi = 0, 4 // offsets into seccomp_data
+	arg := func(i uint32) uint32 { return 16 + 8*i }
 	yes := bpf.RetConstant{Val: unix.SECCOMP_RET_ALLOW}
+	no := bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ERRNO) | uint32(unix.EPERM)}
+	none := bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ERRNO) | uint32(unix.ENOSYS)}
+	is := func(v uint32, skip uint8) bpf.Instruction {
+		return bpf.JumpIf{Cond: bpf.JumpEqual, Val: v, SkipTrue: skip}
+	}
+	has := func(bits uint32, skip uint8) bpf.Instruction {
+		return bpf.JumpIf{Cond: bpf.JumpBitsSet, Val: bits, SkipTrue: skip}
+	}
 	p := []bpf.Instruction{
 		bpf.LoadAbsolute{Off: abi, Size: 4},
-		bpf.JumpIf{Cond: bpf.JumpEqual, Val: arch, SkipTrue: 1},
+		is(arch, 1),
 		bpf.RetConstant{Val: unix.SECCOMP_RET_KILL_PROCESS},
 		bpf.LoadAbsolute{Off: nr, Size: 4},
 		bpf.JumpIf{Cond: bpf.JumpGreaterOrEqual, Val: 0x40000000, SkipFalse: 1}, // amd64's x32 calls
-		no,
+		none,
 	}
-	// a call that is allowed by its argument alone: load it, look, answer
-	when := func(call uintptr, off uint32, test ...bpf.Instruction) {
-		p = append(p, bpf.JumpIf{Cond: bpf.JumpEqual, Val: uint32(call), SkipFalse: uint8(len(test) + 1)}, bpf.LoadAbsolute{Off: off, Size: 4})
+	// when: one call, answered by its argument i
+	when := func(call uintptr, i uint32, test ...bpf.Instruction) {
+		p = append(p, bpf.JumpIf{Cond: bpf.JumpEqual, Val: uint32(call), SkipFalse: uint8(len(test) + 1)}, bpf.LoadAbsolute{Off: arg(i), Size: 4})
 		p = append(p, test...)
 	}
-	// clone3's argument is in memory, where no filter looks: "there is no such
-	// call" makes a C library take clone, whose argument is seen
-	p = append(p, bpf.JumpIf{Cond: bpf.JumpEqual, Val: unix.SYS_CLONE3, SkipFalse: 1}, bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ERRNO) | uint32(unix.ENOSYS)})
-	when(unix.SYS_CLONE, arg0, bpf.JumpIf{Cond: bpf.JumpBitsSet, Val: unix.CLONE_THREAD, SkipFalse: 1}, yes, no)
-	when(unix.SYS_TGKILL, arg0, bpf.JumpIf{Cond: bpf.JumpEqual, Val: pid, SkipFalse: 1}, yes, no)
-	when(unix.SYS_MMAP, arg2, bpf.JumpIf{Cond: bpf.JumpBitsSet, Val: unix.PROT_EXEC, SkipTrue: 1}, yes, no)
-	when(unix.SYS_MPROTECT, arg2, bpf.JumpIf{Cond: bpf.JumpBitsSet, Val: unix.PROT_EXEC, SkipTrue: 1}, yes, no)
-	deny := append(docProcDeny(), docProcDenyArch()...)
-	for i, c := range deny {
-		p = append(p, bpf.JumpIf{Cond: bpf.JumpEqual, Val: uint32(c), SkipTrue: uint8(len(deny) - i)})
+	when(unix.SYS_CLONE, 0, has(unix.CLONE_THREAD, 1), no, yes)
+	when(unix.SYS_TGKILL, 0, is(pid, 1), no, yes)
+	when(unix.SYS_MPROTECT, 2, has(unix.PROT_EXEC, 1), yes, no)
+	when(unix.SYS_MMAP, 2, has(unix.PROT_EXEC, 3), bpf.LoadAbsolute{Off: arg(3), Size: 4}, has(unix.MAP_SHARED, 1), yes, no) // (a shared one counts for no limit)
+	when(unix.SYS_FCNTL, 1, is(unix.F_GETFL, 4), is(unix.F_SETFL, 3), is(unix.F_GETFD, 2), is(unix.F_DUPFD_CLOEXEC, 1), no, yes)
+	when(unix.SYS_PRCTL, 0, is(unix.PR_SET_VMA, 1), no, yes)
+	calls := docProcCalls()
+	for i, c := range calls {
+		p = append(p, is(uint32(c), uint8(len(calls)-i)))
 	}
-	return append(p, yes, no)
-}
-
-// docProcDeny: the calls that open, change or name a file, talk to anybody,
-// start or steer a program, or set up another way to do so. (Those only some
-// machines have are docProcDenyArch's.)
-func docProcDeny() []uintptr {
-	return []uintptr{
-		unix.SYS_OPENAT, unix.SYS_OPENAT2, unix.SYS_OPEN_BY_HANDLE_AT, unix.SYS_NAME_TO_HANDLE_AT, unix.SYS_OPEN_TREE,
-		unix.SYS_UNLINKAT, unix.SYS_RENAMEAT, unix.SYS_RENAMEAT2, unix.SYS_LINKAT, unix.SYS_SYMLINKAT, unix.SYS_MKDIRAT, unix.SYS_MKNODAT,
-		unix.SYS_FCHMOD, unix.SYS_FCHMODAT, unix.SYS_FCHMODAT2, unix.SYS_FCHOWN, unix.SYS_FCHOWNAT, unix.SYS_TRUNCATE, unix.SYS_FTRUNCATE, unix.SYS_FALLOCATE,
-		unix.SYS_UTIMENSAT, unix.SYS_SETXATTR, unix.SYS_LSETXATTR, unix.SYS_FSETXATTR, unix.SYS_CHDIR, unix.SYS_FCHDIR, unix.SYS_CHROOT,
-		unix.SYS_READLINKAT, unix.SYS_STATX, unix.SYS_FACCESSAT, unix.SYS_FACCESSAT2, unix.SYS_GETDENTS64,
-		unix.SYS_INOTIFY_INIT1, unix.SYS_FANOTIFY_INIT, unix.SYS_MEMFD_CREATE, unix.SYS_MEMFD_SECRET,
-		unix.SYS_SOCKET, unix.SYS_SOCKETPAIR, unix.SYS_CONNECT, unix.SYS_BIND, unix.SYS_LISTEN, unix.SYS_ACCEPT, unix.SYS_ACCEPT4,
-		unix.SYS_SENDTO, unix.SYS_SENDMSG, unix.SYS_SENDMMSG, unix.SYS_RECVMSG, unix.SYS_RECVMMSG,
-		unix.SYS_EXECVE, unix.SYS_EXECVEAT, unix.SYS_UNSHARE, unix.SYS_SETNS, unix.SYS_PTRACE,
-		unix.SYS_PROCESS_VM_READV, unix.SYS_PROCESS_VM_WRITEV, unix.SYS_PIDFD_OPEN, unix.SYS_PIDFD_GETFD, unix.SYS_PIDFD_SEND_SIGNAL,
-		unix.SYS_KILL, unix.SYS_TKILL, unix.SYS_RT_SIGQUEUEINFO, unix.SYS_RT_TGSIGQUEUEINFO, unix.SYS_KCMP,
-		unix.SYS_IO_URING_SETUP, unix.SYS_IO_URING_ENTER, unix.SYS_IO_URING_REGISTER, unix.SYS_IO_SETUP,
-		unix.SYS_BPF, unix.SYS_PERF_EVENT_OPEN, unix.SYS_USERFAULTFD, unix.SYS_KEYCTL, unix.SYS_ADD_KEY, unix.SYS_REQUEST_KEY,
-		unix.SYS_SHMGET, unix.SYS_SHMAT, unix.SYS_MSGGET, unix.SYS_SEMGET, unix.SYS_MQ_OPEN,
-		unix.SYS_MOUNT, unix.SYS_UMOUNT2, unix.SYS_PIVOT_ROOT, unix.SYS_MOVE_MOUNT, unix.SYS_FSOPEN, unix.SYS_FSMOUNT, unix.SYS_MOUNT_SETATTR,
-		unix.SYS_PKEY_MPROTECT, unix.SYS_PERSONALITY, unix.SYS_PRLIMIT64, unix.SYS_SETRLIMIT, unix.SYS_IOCTL,
-	}
+	return append(p, none, yes)
 }

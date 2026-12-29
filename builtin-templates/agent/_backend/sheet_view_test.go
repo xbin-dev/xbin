@@ -409,46 +409,66 @@ func TestSheetRoute(t *testing.T) {
 	}
 }
 
-// What is held for the next page is let go of: by how many there are, by how
-// much they take, by time; never while it is asked something.
+// What is held for the next page is let go of: the one asked longest ago when
+// there are too many, all of them in time; never while it is asked something.
 func TestSheetShelf(t *testing.T) {
 	s := &bookShelf{books: map[string]*heldBook{}}
-	put := func(k string, size int, ago time.Duration) *heldBook {
-		h := s.take(k)
+	ask := func(k string, ago time.Duration) *heldBook {
+		h, err := s.have(context.Background(), k)
+		if err != nil {
+			t.Fatal(err)
+		}
 		h.used = time.Now().Add(-ago)
-		s.keep(k, h, size)
+		h.mu.Unlock()
+		s.tidy(k)
 		return h
 	}
-	have := func() string {
-		return strings.Join(docKeys(s.books), " ")
+	have := func() string { return strings.Join(docKeys(s.books), " ") }
+	for i := range bookMost {
+		ask(fmt.Sprint(i), time.Duration(bookMost-i)*time.Minute)
 	}
-	put("a", bookMaxHeld/2, 3*time.Minute)
-	b := put("b", bookMaxHeld/3, 2*time.Minute)
-	put("c", bookMaxHeld/3, time.Minute)
-	if have() != "b c" {
-		t.Fatalf("too much between them: %s are held", have())
-	}
-	b.mu.Lock()
-	put("d", bookMaxHeld/2, 0)
-	if have() != "b d" {
+	oldest := s.books["0"]
+	oldest.mu.Lock()
+	ask("a", 0)
+	if have() != "0 2 3 a" {
 		t.Fatalf("the oldest is being asked something: %s are held", have())
 	}
-	b.mu.Unlock()
-	for i := range bookMost + 2 {
-		put(fmt.Sprintf("e%d", i), 1, 0)
-	}
-	if len(s.books) != bookMost {
+	oldest.mu.Unlock()
+	ask("b", 0)
+	if have() != "2 3 a b" {
 		t.Fatalf("too many: %s", have())
 	}
+	// one that was let go of while somebody waited for it isn't theirs to start
+	held := s.books["a"]
+	held.mu.Lock()
+	got := make(chan *heldBook)
+	go func() { h, _ := s.have(context.Background(), "a"); h.mu.Unlock(); got <- h }()
+	time.Sleep(20 * time.Millisecond)
+	s.mu.Lock()
+	delete(s.books, "a")
+	s.mu.Unlock()
+	held.mu.Unlock()
+	if h := <-got; h == held || s.books["a"] != h {
+		t.Fatal("it waited for one that is gone, and got it")
+	}
+	s.mu.Lock()
 	for _, h := range s.books {
 		h.used = time.Now().Add(-bookIdle)
 	}
-	put("f", 1, 0)
-	s.sweep()
-	if have() != "f" {
-		t.Fatalf("after a while: %s", have())
-	}
 	s.timer.Stop()
+	s.timer = nil
+	s.watchLocked() // (a second from now)
+	s.mu.Unlock()
+	for range 40 {
+		time.Sleep(50 * time.Millisecond)
+		s.mu.Lock()
+		n := len(s.books)
+		s.mu.Unlock()
+		if n == 0 {
+			return
+		}
+	}
+	t.Fatalf("after a while: %s", have())
 }
 
 func FuzzSheetView(f *testing.F) {

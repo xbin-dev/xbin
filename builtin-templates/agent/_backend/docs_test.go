@@ -262,13 +262,13 @@ func TestDocsSheetWriteAndRead(t *testing.T) {
 	]`), &ops); err != nil {
 		t.Fatal(err)
 	}
-	data, res, err := writeSheet(nil, ops)
+	data, res, err := writeSheet(context.Background(), nil, ops)
 	if err != nil {
 		t.Fatal(err)
 	}
 	joined := strings.Join(res.Results, "\n")
 	mustContain(t, "computed", joined, "Sales!D2 → 250", "Sales!D3 → 198.5", "Sales!D4 → 448.5")
-	got, err := readXlsx(data, "", "")
+	got, err := readXlsx(context.Background(), data, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,29 +277,29 @@ func TestDocsSheetWriteAndRead(t *testing.T) {
 	// a second write keeps what was there
 	var more []sheetOp
 	_ = json.Unmarshal([]byte(`[{"op":"set","cell":"A5","values":[["JP",10,20,"=B5+C5"]]},{"op":"add_sheet","name":"Notes"},{"op":"set","sheet":"Notes","cell":"A1","value":"hello"}]`), &more)
-	data2, _, err := writeSheet(data, more)
+	data2, _, err := writeSheet(context.Background(), data, more)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got2, _ := readXlsx(data2, "", "")
+	got2, _ := readXlsx(context.Background(), data2, "", "")
 	mustContain(t, "xlsx v2", got2, "Sales, Notes", "| 2 | EU | 120 | 130 | 250 |", "| 5 | JP | 10 | 20 | 30 |", "## Sheet: Notes", "hello")
-	only, _ := readXlsx(data2, "notes", "")
+	only, _ := readXlsx(context.Background(), data2, "notes", "")
 	if strings.Contains(only, "## Sheet: Sales") {
 		t.Fatal("sheet filter")
 	}
-	if _, err := readXlsx(data2, "nope", ""); err == nil {
+	if _, err := readXlsx(context.Background(), data2, "nope", ""); err == nil {
 		t.Fatal("an unknown sheet should say so")
 	}
-	part, _ := readXlsx(data2, "Sales", "B2:C3")
+	part, _ := readXlsx(context.Background(), data2, "Sales", "B2:C3")
 	mustContain(t, "range", part, "| | B | C |", "| 2 | 120 | 130 |")
-	html, err := xlsxPreviewHTML(data2, "s.xlsx")
+	html, err := xlsxPreviewHTML(context.Background(), data2, "s.xlsx")
 	if err != nil || !strings.Contains(html, "<h2>Sales</h2>") || !strings.Contains(html, "font-weight:700") {
 		t.Fatalf("preview: %v", err)
 	}
 	// bad ops fail with the op's number
 	var bad []sheetOp
 	_ = json.Unmarshal([]byte(`[{"op":"set","cell":"A1","value":1},{"op":"explode"}]`), &bad)
-	if _, _, err := writeSheet(nil, bad); err == nil || !strings.Contains(err.Error(), "op 2") {
+	if _, _, err := writeSheet(context.Background(), nil, bad); err == nil || !strings.Contains(err.Error(), "op 2") {
 		t.Fatalf("bad op: %v", err)
 	}
 	if _, err := openXlsx([]byte("not a zip")); err == nil {
@@ -661,11 +661,11 @@ func TestDocsDump(t *testing.T) {
 		{"op":"width","cols":"A:D","width":14},{"op":"freeze","cell":"A2"},
 		{"op":"chart","cell":"F2","type":"col","title":"By region","categories":"A2:A3","series":[{"name":"Q1","values":"B2:B3"},{"name":"Q2","values":"C2:C3"}]}
 	]`), &ops)
-	xlsx, _, err := writeSheet(nil, ops)
+	xlsx, _, err := writeSheet(context.Background(), nil, ops)
 	if err != nil {
 		t.Fatal(err)
 	}
-	html, _ := xlsxPreviewHTML(xlsx, "sales.xlsx")
+	html, _ := xlsxPreviewHTML(context.Background(), xlsx, "sales.xlsx")
 	for name, b := range map[string][]byte{"report.docx": docx, "deck.pptx": pptx, "sales.xlsx": xlsx,
 		"report.html": []byte(docxPreviewHTML(parseMarkdown(md), "Quarterly report", imgs)),
 		"deck.html":   []byte(deckPreviewHTML(deck, imgs)), "sales.html": []byte(html), "tiny.pdf": tinyPDF("Hello PDF", "Page two")} {

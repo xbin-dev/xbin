@@ -1,23 +1,27 @@
-// docs_xlsx.go — spreadsheets (D201) through excelize (BSD-3, pure Go): a
-// workbook read into Markdown tables with its cell addresses and formulas
-// (doc_read), changed in place by a list of operations that keeps every
-// formatting it doesn't touch (sheet_write), formulas computed by
-// excelize's own engine (CalcCellValue), and drawn as an HTML preview.
-// excelize's unzip limits bound what a hostile workbook can make it read;
-// a panic inside it is an error, and what no code can catch (formulas that
-// wait for each other a hundred thousand deep) ends the process that reads
-// this one document (docproc.go), never the backend.
+// docs_xlsx.go — the agent's spreadsheet tools (D201): a workbook read into
+// Markdown tables with its cell addresses and formulas (doc_read), changed in
+// place by a list of operations that keeps every formatting it doesn't touch
+// (sheet_write), and drawn as the HTML snapshot kept beside it.
+//
+// Reading is the viewer's (sheet_read.go, D442), so that the agent and the
+// person see the same: its values, its number formats, and what formulas come
+// to (sheet_calc.go), which is only said where it is certain. Writing is
+// excelize's (BSD-3, pure Go), whose unzip limits bound what a hostile
+// workbook can make it read. All of it runs in a process of its own
+// (docproc.go): what a workbook can do to it ends that process alone.
 package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"html"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/xuri/excelize/v2"
 )
@@ -26,21 +30,8 @@ const (
 	xlsxMaxRows  = 200 // rows doc_read shows per call (range pages through)
 	xlsxMaxCols  = 40
 	xlsxMaxCells = 200_000 // cells one sheet_write may touch
+	xlsxCalcTime = 20 * time.Second
 )
-
-// docNoCalc: this process, which reads one document, calculates no formula:
-// the one before it ended over them.
-var docNoCalc bool
-
-var errNoCalc = errors.New("not calculated: the workbook's formulas are too much for the reader")
-
-// calcValue is a formula's result.
-func calcValue(f *excelize.File, sheet, cell string) (string, error) {
-	if docNoCalc {
-		return "", errNoCalc
-	}
-	return f.CalcCellValue(sheet, cell)
-}
 
 // openXlsx opens a workbook from bytes, bounded.
 func openXlsx(data []byte) (f *excelize.File, err error) {
@@ -84,30 +75,33 @@ func colName(c int) string     { n, _ := excelize.ColumnNumberToName(c); return 
 // readXlsx: each sheet (or the one named) as a table — column letters
 // across, row numbers down — its formulas listed below it, at most
 // xlsxMaxRows × xlsxMaxCols cells per sheet unless a range asks for others.
-func readXlsx(data []byte, sheet, rng string) (out string, err error) {
-	f, err := openXlsx(data)
+func readXlsx(ctx context.Context, data []byte, sheet, rng string) (string, error) {
+	b, err := openSheets(ctx, data)
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("reading the workbook failed: %v", r)
-		}
-	}()
-	sheets := f.GetSheetList()
-	var b strings.Builder
-	fmt.Fprintf(&b, "Workbook: %d sheet(s): %s\n\n", len(sheets), strings.Join(sheets, ", "))
-	for _, sh := range sheets {
-		if sheet != "" && !strings.EqualFold(sh, sheet) {
+	var names []string
+	for _, sh := range b.sheets {
+		names = append(names, sh.Name)
+	}
+	if sheet != "" && !containsFold(names, sheet) {
+		return "", fmt.Errorf("no sheet %q (sheets: %s)", sheet, strings.Join(names, ", "))
+	}
+	var out strings.Builder
+	fmt.Fprintf(&out, "Workbook: %d sheet(s): %s\n\n", len(names), strings.Join(names, ", "))
+	until := time.Now().Add(xlsxCalcTime)
+	for i, sh := range b.sheets {
+		if sheet != "" && !strings.EqualFold(sh.Name, sheet) {
 			continue
 		}
-		b.WriteString(sheetMarkdown(f, sh, rng))
+		if err := b.readSheet(ctx, data, sh); err != nil {
+			return "", err
+		}
+		b.calculate(ctx, data, i, until)
+		out.WriteString(b.sheetMarkdown(i, rng))
+		b.held(i)
 	}
-	if sheet != "" && !containsFold(sheets, sheet) {
-		return "", fmt.Errorf("no sheet %q (sheets: %s)", sheet, strings.Join(sheets, ", "))
-	}
-	return b.String(), nil
+	return out.String(), nil
 }
 
 func containsFold(list []string, s string) bool {
@@ -119,86 +113,98 @@ func containsFold(list []string, s string) bool {
 	return false
 }
 
-// usedRange: the sheet's filled rectangle (from its dimension, else its rows).
-func usedRange(f *excelize.File, sh string) (xlsxRange, [][]string) {
-	rows, _ := f.GetRows(sh)
-	r := xlsxRange{1, 1, 1, len(rows)}
-	for _, row := range rows {
-		r.c2 = max(r.c2, len(row))
+func (b *viewBook) sheetMarkdown(i int, rng string) string {
+	sh := b.sheets[i]
+	d := sh.data
+	hidden := ""
+	if sh.Hidden {
+		hidden = "hidden, "
 	}
-	if dim, err := f.GetSheetDimension(sh); err == nil && dim != "" {
-		if d, err := parseRange(dim); err == nil && d.r2 >= len(rows) {
-			r.c2 = max(r.c2, d.c2)
-		}
+	if sh.Chart {
+		return fmt.Sprintf("## Sheet: %s (%sa chart, no cells)\n\n", sh.Name, hidden)
 	}
-	return r, rows
-}
-
-func sheetMarkdown(f *excelize.File, sh, rng string) string {
-	used, rows := usedRange(f, sh)
-	view := xlsxRange{1, 1, min(used.c2, xlsxMaxCols), min(used.r2, xlsxMaxRows)}
+	view := xlsxRange{1, 1, min(d.Cols, xlsxMaxCols), min(d.Rows, xlsxMaxRows)}
 	if rng != "" {
 		if r, err := parseRange(rng); err == nil {
 			view = xlsxRange{r.c1, r.r1, min(r.c2, r.c1+xlsxMaxCols-1), min(r.r2, r.r1+xlsxMaxRows-1)}
 		}
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "## Sheet: %s (used %s:%s, %d rows × %d columns)\n\n", sh,
-		cellName(1, 1), cellName(max(used.c2, 1), max(used.r2, 1)), used.r2, used.c2)
-	if used.r2 == 0 {
-		b.WriteString("(empty)\n\n")
-		return b.String()
+	var out strings.Builder
+	fmt.Fprintf(&out, "## Sheet: %s (%sused %s:%s, %d rows × %d columns)\n\n", sh.Name, hidden,
+		cellName(1, 1), cellName(max(d.Cols, 1), max(d.Rows, 1)), d.Rows, d.Cols)
+	if d.Rows == 0 {
+		out.WriteString("(empty)\n\n")
+		return out.String()
 	}
-	b.WriteString("| |")
+	out.WriteString("| |")
 	for c := view.c1; c <= view.c2; c++ {
-		b.WriteString(" " + colName(c) + " |")
+		out.WriteString(" " + colName(c) + " |")
 	}
-	b.WriteString("\n|---|" + strings.Repeat("---|", view.c2-view.c1+1) + "\n")
+	out.WriteString("\n|---|" + strings.Repeat("---|", view.c2-view.c1+1) + "\n")
 	var formulas []string
+	more := 0
 	for r := view.r1; r <= view.r2; r++ {
-		fmt.Fprintf(&b, "| %d |", r)
-		for c := view.c1; c <= view.c2; c++ {
-			v := ""
-			if r-1 < len(rows) && c-1 < len(rows[r-1]) {
-				v = rows[r-1][c-1]
-			}
-			name := cellName(c, r)
-			if fx, _ := f.GetCellFormula(sh, name); fx != "" {
-				if v == "" {
-					v, _ = calcValue(f, sh, name)
-				}
-				if len(formulas) < 200 {
-					is := v
-					if v == "" && docNoCalc {
-						is = "not calculated (its formulas are too much for the reader)"
-					}
-					formulas = append(formulas, fmt.Sprintf("%s =%s → %s", name, fx, is))
-				}
-			}
-			b.WriteString(" " + strings.ReplaceAll(strings.ReplaceAll(v, "|", `\|`), "\n", " ") + " |")
+		fmt.Fprintf(&out, "| %d |", r)
+		var cells []viewCell
+		if row := d.row(r); row != nil {
+			cells = d.cellsOf(row)
 		}
-		b.WriteString("\n")
+		at := 0
+		for c := view.c1; c <= view.c2; c++ {
+			for at < len(cells) && int(cells[at].c) < c {
+				at++
+			}
+			v := ""
+			if at < len(cells) && int(cells[at].c) == c {
+				x := cells[at]
+				v, _ = b.looks.text(x)
+				if x.f > 0 {
+					fx := d.formula(x)
+					is := v
+					switch {
+					case x.kind == cellNone:
+						// (never an empty cell: that would read as nothing being there)
+						v, is = "="+clip(fx, 80), "not calculated here"
+					case x.how == fromBefore:
+						is += " (as the file was saved: it may be out of date)"
+					}
+					if len(formulas) < 200 {
+						formulas = append(formulas, fmt.Sprintf("%s =%s → %s", cellName(c, r), fx, is))
+					} else {
+						more++
+					}
+				}
+			}
+			out.WriteString(" " + strings.NewReplacer("|", `\|`, "\r", "", "\n", " ").Replace(v) + " |")
+		}
+		out.WriteString("\n")
 	}
-	if view.r2 < used.r2 || view.c2 < used.c2 {
-		fmt.Fprintf(&b, "\n(showing %s:%s — pass range to read others, e.g. %s:%s)\n",
+	if view.r2 < d.Rows || view.c2 < d.Cols {
+		fmt.Fprintf(&out, "\n(showing %s:%s — pass range to read others, e.g. %s:%s)\n",
 			cellName(view.c1, view.r1), cellName(view.c2, view.r2),
-			cellName(view.c1, view.r2+1), cellName(view.c2, min(view.r2+xlsxMaxRows, used.r2)))
+			cellName(view.c1, view.r2+1), cellName(view.c2, min(view.r2+xlsxMaxRows, max(view.r2+1, d.Rows))))
+	}
+	if d.Cut {
+		out.WriteString("\n(the sheet has more than is read here)\n")
 	}
 	if len(formulas) > 0 {
-		b.WriteString("\nFormulas:\n")
+		out.WriteString("\nFormulas:\n")
 		for _, l := range formulas {
-			b.WriteString("- " + l + "\n")
+			out.WriteString("- " + l + "\n")
+		}
+		if more > 0 {
+			fmt.Fprintf(&out, "- … and %d more\n", more)
 		}
 	}
-	if m, _ := f.GetMergeCells(sh, true); len(m) > 0 {
+	if len(d.Merges) > 0 {
 		var ms []string
-		for _, x := range m[:min(len(m), 50)] {
-			ms = append(ms, x.GetStartAxis()+":"+x.GetEndAxis())
+		for _, m := range d.Merges[:min(len(d.Merges), 50)] {
+			ms = append(ms, cellName(m[0], m[1])+":"+cellName(m[2], m[3]))
 		}
-		b.WriteString("\nMerged: " + strings.Join(ms, ", ") + "\n")
+		out.WriteString("\nMerged: " + strings.Join(ms, ", ") + "\n")
 	}
-	b.WriteString("\n")
-	return b.String()
+	out.WriteString("\n")
+	return out.String()
 }
 
 // --- sheet_write -------------------------------------------------------------
@@ -250,7 +256,7 @@ type sheetResult struct {
 
 // writeSheet applies ops to the workbook (nil data: a new one) and returns
 // its bytes.
-func writeSheet(data []byte, ops []sheetOp) (out []byte, res sheetResult, err error) {
+func writeSheet(ctx context.Context, data []byte, ops []sheetOp) (out []byte, res sheetResult, err error) {
 	var f *excelize.File
 	if data == nil {
 		f = excelize.NewFile()
@@ -494,19 +500,41 @@ func writeSheet(data []byte, ops []sheetOp) (out []byte, res sheetResult, err er
 	// no cached results for its formulas
 	t := true
 	_ = f.SetCalcProps(&excelize.CalcPropsOptions{FullCalcOnLoad: &t})
-	for _, fc := range formulaCells[:min(len(formulaCells), 100)] {
-		v, err := calcValue(f, fc[0], fc[1])
-		if err != nil {
-			res.Results = append(res.Results, fmt.Sprintf("%s!%s → error: %v", fc[0], fc[1], err))
-		} else {
-			res.Results = append(res.Results, fmt.Sprintf("%s!%s → %s", fc[0], fc[1], v))
-		}
-	}
 	buf, err := f.WriteToBuffer()
 	if err != nil {
 		return nil, res, err
 	}
+	res.Results = formulaResults(ctx, buf.Bytes(), formulaCells[:min(len(formulaCells), 100)])
 	return buf.Bytes(), res, nil
+}
+
+// formulaResults says what the formulas in these cells (sheet, place) of a
+// workbook come to.
+func formulaResults(ctx context.Context, data []byte, cells [][2]string) (out []string) {
+	if len(cells) == 0 {
+		return nil
+	}
+	b, err := openSheets(ctx, data)
+	if err != nil {
+		return nil
+	}
+	until := time.Now().Add(xlsxCalcTime)
+	for _, fc := range cells {
+		is := "not calculated here"
+		for i, sh := range b.sheets {
+			if !strings.EqualFold(sh.Name, fc[0]) || b.readSheet(ctx, data, sh) != nil {
+				continue
+			}
+			if !sh.data.calcDone {
+				b.calculate(ctx, data, i, until)
+			}
+			if c := sh.data.at(cellRef(fc[1])); c != nil && c.kind != cellNone {
+				is, _ = b.looks.text(*c)
+			}
+		}
+		out = append(out, fmt.Sprintf("%s!%s → %s", fc[0], fc[1], is))
+	}
+	return out
 }
 
 func setCell(f *excelize.File, sh, name string, v any) error {
@@ -587,21 +615,16 @@ func addChart(f *excelize.File, sh string, op sheetOp) error {
 // --- the preview ---------------------------------------------------------------
 
 // xlsxPreviewHTML draws each sheet (at most 6, 120 rows × 30 columns) as a
-// table: bold and fills as the cells have them, numbers to the right.
-func xlsxPreviewHTML(data []byte, title string) (out string, err error) {
-	f, err := openXlsx(data)
+// table, with the looks its cells have: a snapshot of the version it is kept
+// with. (Files shows the workbook itself: sheet_http.go.)
+func xlsxPreviewHTML(ctx context.Context, data []byte, title string) (string, error) {
+	b, err := openSheets(ctx, data)
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("drawing the preview failed: %v", r)
-		}
-	}()
-	var b strings.Builder
-	b.WriteString(previewHead(title, `
-table{border-collapse:collapse;font:13px/1.35 Arial,sans-serif;margin:0 0 28px;background:#fff}
+	var out strings.Builder
+	out.WriteString(previewHead(title, `
+table{border-collapse:collapse;font:13px/1.35 Arial,sans-serif;margin:0 0 28px;background:#fff;width:auto}
 th,td{border:1px solid #CDD0D8;padding:3px 8px;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis}
 th{background:#E8E9EE;color:#4B4D5C;font-weight:600;position:sticky;top:0}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
@@ -610,85 +633,103 @@ td.fx{background:#F4F6FF}
 h2{font:600 15px Arial,sans-serif;margin:18px 0 8px}
 .wrap{overflow:auto}
 .more{color:#4B4D5C;font:12px Arial,sans-serif;margin:-20px 0 24px}`))
-	sheets := f.GetSheetList()
-	styleCache := map[int]*excelize.Style{}
-	for si, sh := range sheets {
-		if si >= 6 {
-			fmt.Fprintf(&b, `<p class="more">… and %d more sheet(s)</p>`, len(sheets)-si)
+	until := time.Now().Add(xlsxCalcTime)
+	for i, sh := range b.sheets {
+		if i >= 6 {
+			fmt.Fprintf(&out, `<p class="more">… and %d more sheet(s)</p>`, len(b.sheets)-i)
 			break
 		}
-		used, rows := usedRange(f, sh)
-		fmt.Fprintf(&b, "<h2>%s</h2>", html.EscapeString(sh))
-		if used.r2 == 0 {
-			b.WriteString(`<p class="more">(empty)</p>`)
+		fmt.Fprintf(&out, "<h2>%s</h2>", html.EscapeString(sh.Name))
+		if err := b.readSheet(ctx, data, sh); err != nil {
+			return "", err
+		}
+		d := sh.data
+		if d.Rows == 0 {
+			out.WriteString(`<p class="more">(empty)</p>`)
 			continue
 		}
-		nr, nc := min(used.r2, 120), min(used.c2, 30)
-		b.WriteString(`<div class="wrap"><table><thead><tr><th class="r"></th>`)
-		for c := 1; c <= nc; c++ {
-			b.WriteString("<th>" + colName(c) + "</th>")
-		}
-		b.WriteString("</tr></thead><tbody>")
-		for r := 1; r <= nr; r++ {
-			fmt.Fprintf(&b, `<tr><th class="r">%d</th>`, r)
-			for c := 1; c <= nc; c++ {
-				name := cellName(c, r)
-				v := ""
-				if r-1 < len(rows) && c-1 < len(rows[r-1]) {
-					v = rows[r-1][c-1]
-				}
-				fx, _ := f.GetCellFormula(sh, name)
-				if fx != "" && v == "" {
-					v, _ = calcValue(f, sh, name)
-				}
-				var cls []string
-				if _, err := strconv.ParseFloat(strings.NewReplacer(",", "", "%", "", "$", "", "€", "", "£", "").Replace(strings.TrimSpace(v)), 64); err == nil && v != "" {
-					cls = append(cls, "n")
-				}
-				if fx != "" {
-					cls = append(cls, "fx")
-				}
-				st := ""
-				if id, err := f.GetCellStyle(sh, name); err == nil && id > 0 {
-					s, ok := styleCache[id]
-					if !ok {
-						s, _ = f.GetStyle(id)
-						styleCache[id] = s
-					}
-					if s != nil {
-						if s.Font != nil && s.Font.Bold {
-							st += "font-weight:700;"
-						}
-						if s.Font != nil && s.Font.Italic {
-							st += "font-style:italic;"
-						}
-						if len(s.Fill.Color) > 0 && hexOf(s.Fill.Color[0]) != "" {
-							st += "background:#" + hexOf(s.Fill.Color[0]) + ";"
-						}
-						if s.Font != nil && hexOf(s.Font.Color) != "" {
-							st += "color:#" + hexOf(s.Font.Color) + ";"
-						}
-					}
-				}
-				attrs := ""
-				if len(cls) > 0 {
-					attrs += ` class="` + strings.Join(cls, " ") + `"`
-				}
-				if st != "" {
-					attrs += ` style="` + st + `"`
-				}
-				if fx != "" {
-					attrs += ` title="=` + html.EscapeString(fx) + `"`
-				}
-				b.WriteString("<td" + attrs + ">" + html.EscapeString(v) + "</td>")
-			}
-			b.WriteString("</tr>")
-		}
-		b.WriteString("</tbody></table></div>")
-		if nr < used.r2 || nc < used.c2 {
-			fmt.Fprintf(&b, `<p class="more">showing %s:%s of %s:%s</p>`, "A1", cellName(nc, nr), "A1", cellName(used.c2, used.r2))
-		}
+		b.calculate(ctx, data, i, until)
+		b.sheetHTML(&out, d, min(d.Rows, 120), min(d.Cols, 30))
 	}
-	b.WriteString("</body></html>")
-	return b.String(), nil
+	out.WriteString("</body></html>")
+	return out.String(), nil
+}
+
+func (b *viewBook) sheetHTML(out *strings.Builder, d *sheetData, nr, nc int) {
+	out.WriteString(`<div class="wrap"><table><thead><tr><th class="r"></th>`)
+	for c := 1; c <= nc; c++ {
+		out.WriteString("<th>" + colName(c) + "</th>")
+	}
+	out.WriteString("</tr></thead><tbody>")
+	styles := map[string]cellLook{}
+	for r := 1; r <= nr; r++ {
+		fmt.Fprintf(out, `<tr><th class="r">%d</th>`, r)
+		row := b.pageRow(d, r, styles)
+		for c := 1; c <= nc; c++ {
+			wide, tall := 1, 1
+			if i := slices.IndexFunc(d.Merges, func(m rect) bool { return c >= m[0] && c <= m[2] && r >= m[1] && r <= m[3] }); i >= 0 {
+				m := d.Merges[i]
+				if c != m[0] || r != m[1] {
+					continue
+				}
+				wide, tall = min(m[2], nc)-c+1, min(m[3], nr)-r+1
+			}
+			attrs := ""
+			if wide > 1 {
+				attrs += fmt.Sprintf(` colspan="%d"`, wide)
+			}
+			if tall > 1 {
+				attrs += fmt.Sprintf(` rowspan="%d"`, tall)
+			}
+			if c > len(row) || row[c-1] == nil {
+				out.WriteString("<td" + attrs + "></td>")
+				continue
+			}
+			x := row[c-1]
+			var cls []string
+			if x.Kind == "n" {
+				cls = append(cls, "n")
+			}
+			if x.Form != "" {
+				cls = append(cls, "fx")
+				attrs += ` title="=` + html.EscapeString(x.Form) + `"`
+			}
+			if len(cls) > 0 {
+				attrs += ` class="` + strings.Join(cls, " ") + `"`
+			}
+			if st := lookCSS(styles[x.Style], x.Ink); st != "" {
+				attrs += ` style="` + st + `"`
+			}
+			out.WriteString("<td" + attrs + ">" + html.EscapeString(x.Text) + "</td>")
+		}
+		out.WriteString("</tr>")
+	}
+	out.WriteString("</tbody></table></div>")
+	if nr < d.Rows || nc < d.Cols {
+		fmt.Fprintf(out, `<p class="more">showing %s:%s of %s:%s</p>`, "A1", cellName(nc, nr), "A1", cellName(d.Cols, d.Rows))
+	}
+}
+
+// lookCSS is a cell's look on white paper. (Every colour in it is a hexColour.)
+func lookCSS(l cellLook, ink string) string {
+	st := ""
+	if l.Bold || l.Heading {
+		st += "font-weight:700;"
+	}
+	if l.Italic {
+		st += "font-style:italic;"
+	}
+	if l.Fill != "" {
+		st += "background:" + l.Fill + ";"
+	}
+	if ink = orStr(ink, l.Ink); ink != "" {
+		st += "color:" + ink + ";"
+	}
+	if l.Across != "" {
+		st += "text-align:" + l.Across + ";"
+	}
+	if l.Wrap {
+		st += "white-space:pre-wrap;"
+	}
+	return st
 }

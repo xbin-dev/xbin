@@ -27,6 +27,7 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"path"
@@ -40,7 +41,10 @@ import (
 // same input gives the same bytes.
 var docEpoch = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
-const docReadMaxChars = 48 << 10
+const (
+	docReadMaxChars = 48 << 10
+	docToolTime     = 100 * time.Second // for one document
+)
 
 var docToolNames = map[string]bool{
 	"doc_read": true, "doc_view": true, "sheet_write": true, "doc_write": true, "slides_write": true,
@@ -243,11 +247,26 @@ func readDocument(ctx context.Context, name, mime string, data []byte, args map[
 	case "pdf":
 		return readDocumentHere(ctx, name, mime, data, args)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 100*time.Second)
-	defer cancel()
 	var out string
-	_, err := docTry(ctx, docFile{name, mime, data}, "text", func(calc bool) any { return docTextArgs{args, calc} }, nil, &out)
-	return out, err
+	if _, err := docAsked(ctx, docFile{Name: name, Mime: mime, data: data}, "text", args, &out); err != nil {
+		return "", err
+	}
+	return out, nil
+}
+
+// docAsked is docOnce for a tool: in docToolTime, and with the file's name in
+// what its process ending says (what the reader itself says has it already).
+func docAsked(ctx context.Context, f docFile, op string, args, out any) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, docToolTime)
+	defer cancel()
+	file, err := docOnce(ctx, f, op, args, out)
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		err = fmt.Errorf("%s: it takes longer than %v to read", f.Name, docToolTime)
+	case docEnded(err):
+		err = fmt.Errorf("%s: %w", f.Name, err)
+	}
+	return file, err
 }
 
 // readDocumentHere is readDocument in the process it is called in.
@@ -270,7 +289,7 @@ func readDocumentHere(ctx context.Context, name, mime string, data []byte, args 
 		body, n, err = readPptx(ctx, data, want)
 		lead = fmt.Sprintf("%s — PowerPoint deck, %d slide(s)%s, %s\n\n", name, n, label, humanBytes(len(data)))
 	case "xlsx":
-		body, err = readXlsx(data, str(args["sheet"]), str(args["range"]))
+		body, err = readXlsx(ctx, data, str(args["sheet"]), str(args["range"]))
 	case "docx":
 		body, err = readDocx(ctx, data)
 		if err == nil {
@@ -538,16 +557,14 @@ func (ag *Agent) toolSheetWrite(ctx context.Context, run *Run, cfg Config, args 
 			return "", fmt.Errorf("loading %s failed: %v", key, err)
 		}
 	}
-	res := sheetResult{}
-	out, err := docTry(ctx, docFile{key, mimeXlsx, data}, "sheetWrite", func(calc bool) any { return docSheetArgs{raw, calc} }, nil, &res)
+	// (excelize, which changes it in place, holds a workbook as a tree)
+	mem := min(3<<30, 512<<20+160*len(data))
+	var res sheetMade
+	out, err := docAsked(ctx, docFile{Name: key, Mime: mimeXlsx, data: data, mem: mem}, "sheetWrite", ops, &res)
 	if err != nil {
 		return "", err
 	}
-	preview := ""
-	if _, err := docTry(ctx, docFile{key, mimeXlsx, out}, "sheetHTML", func(calc bool) any { return docSheetArgs{nil, calc} }, nil, &preview); err != nil {
-		preview = ""
-	}
-	_, what, err := ag.showDoc(ctx, run, "sheet_write", key, mimeXlsx, out, preview)
+	_, what, err := ag.showDoc(ctx, run, "sheet_write", key, mimeXlsx, out, res.Preview)
 	if err != nil {
 		return "", err
 	}

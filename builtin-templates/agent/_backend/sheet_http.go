@@ -6,9 +6,10 @@
 //
 // A workbook is read by a process of its own (docproc.go), which stays for
 // the pages that follow: found by the file's blob, which never changes (a
-// text file: by what it holds), at most bookMost of them, bookMaxHeld of
-// memory between them, bookIdle after they were last asked. What is answered
-// goes to the client as that process wrote it.
+// text file: by what it holds), at most bookMost of them, bookIdle after they
+// were last asked, and less when others want for memory (docRoom): while it
+// reads it may take what its size asks for, and from then on it counts for
+// what it takes. What is answered goes to the client as that process wrote it.
 package main
 
 import (
@@ -20,6 +21,8 @@ import (
 	"fmt"
 	"net/http"
 	"path"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,11 +32,11 @@ import (
 )
 
 const (
-	bookMost    = 4
-	bookMaxHeld = 384 << 20
-	bookIdle    = 5 * time.Minute
-	bookTime    = 25 * time.Second // to open one and read a sheet of it
-	sheetRev    = 1                // counts what the same file is answered with: an answer kept from before is then asked for again
+	bookMost  = 4
+	bookIdle  = 5 * time.Minute
+	bookTime  = 25 * time.Second // to open one and read a sheet of it
+	bookLeast = 32 << 20         // what one counts for at least
+	sheetRev  = 2                // counts what the same file is answered with: an answer kept from before is then asked for again
 )
 
 var errSheetNone = &docError{"there is no such sheet", http.StatusNotFound}
@@ -42,8 +45,10 @@ var errSheetNone = &docError{"there is no such sheet", http.StatusNotFound}
 type heldBook struct {
 	mu   sync.Mutex // held while it is asked
 	p    *docProc   // nil: not started, or gone
-	size int        // what it takes, by its last answer
-	used time.Time
+	room int        // what it has of docRoom
+	read []int      // the sheets it has read
+	main int        // the sheet it opens at (-1: not known yet)
+	used time.Time  // (the shelf's lock)
 }
 
 type bookShelf struct {
@@ -52,53 +57,60 @@ type bookShelf struct {
 	timer *time.Timer
 }
 
-var (
-	books    = &bookShelf{books: map[string]*heldBook{}}
-	booksSem = make(chan struct{}, 4) // questions answered at a time
-)
+var books = &bookShelf{books: map[string]*heldBook{}}
 
-func (s *bookShelf) take(key string) *heldBook {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	h := s.books[key]
-	if h == nil {
-		h = &heldBook{}
-		s.books[key] = h
+// have is the workbook of key, there already or not, locked for a question.
+func (s *bookShelf) have(ctx context.Context, key string) (*heldBook, error) {
+	for {
+		s.mu.Lock()
+		h := s.books[key]
+		if h == nil {
+			h = &heldBook{main: -1}
+			s.books[key] = h
+		}
+		h.used = time.Now()
+		s.watchLocked()
+		s.mu.Unlock()
+		if !lockWithin(ctx, &h.mu) {
+			return nil, ctx.Err()
+		}
+		s.mu.Lock()
+		is := s.books[key] == h
+		s.mu.Unlock()
+		if is {
+			return h, nil
+		}
+		h.mu.Unlock() // (let go of while this waited: what was started there, nobody would end)
 	}
-	h.used = time.Now()
-	if s.timer == nil {
-		s.timer = time.AfterFunc(bookIdle, s.sweep)
-	}
-	return h
 }
 
-// keep notes what a workbook takes, and lets go of those looked at longest
-// ago while there are too many, or all of them take too much.
-func (s *bookShelf) keep(key string, h *heldBook, size int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	h.size = size
-	busy := map[string]bool{key: true}
-	for {
-		all, oldest := 0, ""
-		for k, x := range s.books {
-			all += x.size
-			if !busy[k] && (oldest == "" || x.used.Before(s.books[oldest].used)) {
-				oldest = k
+// watchLocked has the shelf looked through when the workbook that was asked
+// longest ago has been there long enough.
+func (s *bookShelf) watchLocked() {
+	if s.timer != nil || len(s.books) == 0 {
+		return
+	}
+	first := time.Now()
+	for _, h := range s.books {
+		if h.used.Before(first) {
+			first = h.used
+		}
+	}
+	s.timer = time.AfterFunc(max(time.Second, time.Until(first.Add(bookIdle))), func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for k, h := range s.books {
+			if time.Since(h.used) >= bookIdle {
+				s.letGoLocked(k)
 			}
 		}
-		if oldest == "" || len(s.books) <= bookMost && all <= bookMaxHeld {
-			return
-		}
-		if !s.letGo(oldest) {
-			busy[oldest] = true
-		}
-	}
+		s.timer = nil
+		s.watchLocked()
+	})
 }
 
-// letGo ends a workbook's process, unless it is being asked something. The
-// shelf is locked.
-func (s *bookShelf) letGo(key string) bool {
+// letGoLocked ends a workbook's process, unless it is being asked something.
+func (s *bookShelf) letGoLocked(key string) bool {
 	h := s.books[key]
 	if !h.mu.TryLock() {
 		return false
@@ -109,26 +121,84 @@ func (s *bookShelf) letGo(key string) bool {
 	return true
 }
 
+// tidy lets go of the workbooks asked longest ago while there are too many,
+// or while somebody waits for memory. keep: not this one.
+func (s *bookShelf) tidy(keep string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	order := docKeys(s.books)
+	sort.SliceStable(order, func(i, j int) bool { return s.books[order[i]].used.Before(s.books[order[j]].used) })
+	for _, k := range order {
+		if len(s.books) <= bookMost && !docRoom.short() {
+			return
+		}
+		if k != keep {
+			s.letGoLocked(k)
+		}
+	}
+}
+
+// room has the workbook count for n of what the readers have together.
+func (h *heldBook) take(ctx context.Context, n int) error {
+	if n <= h.room {
+		return nil
+	}
+	if err := docRoom.take(ctx, n-h.room, func() { books.tidy("") }); err != nil {
+		return err
+	}
+	h.room = n
+	return nil
+}
+
 func (h *heldBook) gone() {
 	if h.p != nil {
 		h.p.close()
 		h.p = nil
 	}
-	h.size = 0
+	docRoom.give(h.room)
+	h.room, h.read = 0, nil
 }
 
-func (s *bookShelf) sweep() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for k, h := range s.books {
-		if time.Since(h.used) >= bookIdle {
-			s.letGo(k)
+// ask puts a question to the workbook's process, which is started for the
+// first, and is gone after an answer that ended it.
+func (h *heldBook) ask(ctx context.Context, f *ReplFile, q sheetAsk) (said sheetSaid, err error) {
+	at := q.Sheet
+	if at < 0 {
+		at = h.main
+	}
+	if h.p == nil || !slices.Contains(h.read, at) {
+		if err := h.take(ctx, docMem(f.Bytes)); err != nil {
+			return said, err
 		}
 	}
-	s.timer = nil
-	if len(s.books) > 0 {
-		s.timer = time.AfterFunc(bookIdle, s.sweep)
+	if h.p == nil {
+		data, err := agent.fileBytes(ctx, f)
+		if err != nil {
+			return said, err
+		}
+		if h.p, err = startDoc(ctx, docFile{Name: f.Path, Mime: f.Mime, data: data}); err != nil {
+			h.p = nil
+			return said, err
+		}
 	}
+	if _, err = h.p.ask(ctx, "sheet", q, &said); err != nil {
+		if e := (*docError)(nil); !errors.As(err, &e) || docEnded(err) || len(h.read) == 0 {
+			h.gone() // (or it can't be opened: there is nothing to stay for)
+		}
+		return said, err
+	}
+	if h.read = said.Read; q.Sheet < 0 {
+		h.main = said.Sheet
+	}
+	takes := h.p.takes()
+	if takes == 0 {
+		takes = said.Size
+	}
+	if takes = max(bookLeast, takes); takes < h.room {
+		docRoom.give(h.room - takes)
+		h.room = takes
+	}
+	return said, nil
 }
 
 // sheetKind is what GET /sheet can show a session file as: "xlsx" (.xlsm,
@@ -220,66 +290,30 @@ func docRefuse(w http.ResponseWriter, err error) {
 	case errors.As(err, &e):
 		xbin.WriteError(w, e.Code, e.Msg)
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-		xbin.WriteError(w, http.StatusServiceUnavailable, "it took too long to read")
+		xbin.WriteError(w, http.StatusServiceUnavailable, "it takes too long to read")
 	default:
 		xbin.WriteError(w, http.StatusBadGateway, err.Error())
 	}
 }
 
-// answer is what q asks of file f, held under key, as its process says it.
+// answer is what q asks of file f, held under key, as its process says it;
+// late: it isn't the last word on it.
 func (s *bookShelf) answer(ctx context.Context, key string, f *ReplFile, q sheetAsk) (out json.RawMessage, late bool, err error) {
-	h := s.take(key)
-	if !lockWithin(ctx, &h.mu) {
-		return nil, false, ctx.Err()
-	}
-	defer h.mu.Unlock()
-	select {
-	case booksSem <- struct{}{}:
-		defer func() { <-booksSem }()
-	case <-ctx.Done():
-		return nil, false, ctx.Err()
-	}
-	doc := docFile{Name: f.Path, Mime: f.Mime}
-	load := func() (err error) {
-		if doc.data == nil {
-			doc.data, err = agent.fileBytes(ctx, f)
-		}
-		return err
-	}
-	ask := func() (said sheetSaid, err error) {
-		had := h.p != nil
-		for {
-			if h.p == nil {
-				if err = load(); err != nil {
-					return said, err
-				}
-				if h.p, err = startDoc(ctx, doc); err != nil {
-					h.p = nil
-					return said, err
-				}
-			}
-			if _, err = h.p.ask(ctx, "sheet", q, nil, &said); err == nil {
-				return said, nil
-			}
-			var e *docError
-			if !errors.As(err, &e) || errors.Is(err, errDocStopped) {
-				h.gone()
-			}
-			if !had || !errors.Is(err, errDocStopped) {
-				return said, err
-			}
-			had = false // (it was ended between two questions: the tile was short of memory. Once more)
-		}
-	}
-	said, err := ask()
+	h, err := s.have(ctx, key)
 	if err != nil {
-		if h.p != nil && said.Size == 0 && h.size == 0 {
-			h.gone() // (it was never opened: there is nothing to stay for)
-		}
 		return nil, false, err
 	}
-	s.keep(key, h, said.Size)
-	return said.Answer, said.Late, nil
+	defer s.tidy(key)
+	defer h.mu.Unlock()
+	// who asked may leave: the workbook is others' too, and finishes its answer
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), bookTime)
+	defer cancel()
+	was := h.p != nil
+	said, err := h.ask(ctx, f, q)
+	if was && docEnded(err) {
+		said, err = h.ask(ctx, f, q) // (it was ended between two questions: the tile was short of memory. Once more)
+	}
+	return said.Answer, said.Late, err
 }
 
 // held is about what the workbook takes in memory; its other sheets are let
@@ -292,7 +326,7 @@ func (b *viewBook) held(at int) int {
 		}
 	}
 	for i, sh := range b.sheets { // (a table has one sheet: it is never without)
-		if size > bookMaxHeld/2 && i != at && sh.data != nil {
+		if size > docRoomSize/4 && i != at && sh.data != nil {
 			size -= sh.data.size()
 			sh.data = nil
 		}
