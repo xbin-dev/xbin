@@ -1,7 +1,7 @@
-package fsutil
+package savefile
 
-// swap.go — how WriteAt and RemoveIn put a file in another's place without
-// throwing away one nobody looked at.
+// place.go — how a file is put in another's place without throwing away one
+// nobody looked at.
 //
 // Whoever else writes the file does it in one of two ways. It renames a new
 // file over the name: then what comes out of the exchange is another file
@@ -17,21 +17,18 @@ package fsutil
 //
 // A crash in between leaves the temporary file beside the name: the new
 // file before the exchange, the old one after it. The next write of the
-// same name removes it once it is staleTemp old (sweep). IsTemp's names are
-// no files of a tile: the watcher drives nothing by them, and the code
-// view doesn't list them.
+// same name removes it once it is staleTemp old (sweep).
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -40,7 +37,7 @@ var errNoSwap = errors.New("the file system can't exchange two names")
 
 const (
 	// placeTries bounds the rounds of one write: each is another writer's
-	// save that check accepted all the same (the same bytes again).
+	// save that Check accepted all the same (the same bytes again).
 	placeTries = 100
 	// writerWaits is how many times a program that has the file open for
 	// writing is waited for, 1 ms and then twice as long each time: half a
@@ -55,15 +52,12 @@ const (
 // it.
 var staleTemp = time.Hour
 
-// swapTest is what a test sets: at runs at each step of a placing, noSwap
-// makes the exchange answer as a file system without it, noLink the hard
-// link that stands in for a rename to a new name.
-var swapTest struct {
-	at             func(step string)
-	noSwap, noLink bool
-}
+// swapTest is what a test sets: noSwap makes the exchange answer as a file
+// system without it, noLink the hard link that stands in for a rename to a
+// new name.
+var swapTest struct{ noSwap, noLink bool }
 
-// The steps a test can act at (SetSwapHookForTests).
+// The steps Options.At is called at.
 const (
 	StepChecked = "checked" // what is there was looked at; next, the new file takes its place
 	StepSwapped = "swapped" // it has taken it; next, what came out is looked at
@@ -71,24 +65,16 @@ const (
 	StepWait    = "wait"    // a program has the file open for writing; next, a moment is let pass
 )
 
-// SetSwapHookForTests runs at at each step (Step…) of every WriteIn and
-// RemoveIn until restore: what another program does at that moment.
-func SetSwapHookForTests(at func(step string)) (restore func()) {
-	was := swapTest.at
-	swapTest.at = at
-	return func() { swapTest.at = was }
-}
-
 // letWrite lets the nth moment pass in which a program that has the file open
 // for writing may finish.
-func letWrite(n int) {
-	step(StepWait)
+func (p *placing) letWrite(n int) {
+	p.step(StepWait)
 	time.Sleep(time.Millisecond << n)
 }
 
-func step(s string) {
-	if swapTest.at != nil {
-		swapTest.at(s)
+func (p *placing) step(s string) {
+	if p.o.At != nil {
+		p.o.At(s)
 	}
 }
 
@@ -109,28 +95,53 @@ func placeLock(dir, name string) *sync.Mutex {
 
 // placing is one file being written or removed in the directory dir.
 type placing struct {
-	dir   *os.Root
-	d     *os.File // dir itself, for the renames an os.Root has no call for
-	name  string
-	check Check
-	lock  *sync.Mutex
+	dir  Dir
+	d    *os.File // dir itself, for the renames a Dir has no call for
+	name string
+	o    Options
+	lock *sync.Mutex
+
+	body  io.Reader
+	begun bool  // body was read from
+	start int64 // where it began, when it can be read again (-1: it can't)
 
 	tmp      string      // the name beside it; "" when no file of ours is there
-	ours     os.FileInfo // the new file, as written to tmp
-	data     []byte
+	own      *os.File    // the new file, open for reading (nil: none)
+	ours     os.FileInfo // … as it was written
+	dress    dress       // … and what the one it was dressed for looked like
+	sum      uint64      // … and its bytes, by seed
+	seed     maphash.Seed
 	moved    bool // the directory's names were changed
 	unsynced bool // … and that isn't on the disk yet
 }
 
-func newPlacing(dir *os.Root, name string, check Check) (*placing, error) {
-	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\x00") {
-		return nil, &os.PathError{Op: "open", Path: filepath.Join(dir.Name(), name), Err: ErrEscapes} // the renames take it as it is
+// dress is what a file has beside its text. The zero one is no file's.
+type dress struct {
+	mode     os.FileMode
+	uid, gid uint32
+}
+
+func dressOf(fi os.FileInfo) dress {
+	if fi == nil {
+		return dress{}
 	}
-	d, err := dir.Open(".")
+	d := dress{mode: fi.Mode()}
+	d.uid, d.gid = ownerOf(fi)
+	return d
+}
+
+func newPlacing(dir Dir, name string, o Options) (*placing, error) {
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\x00") {
+		return nil, &os.PathError{Op: "open", Path: filepath.Join(dir.Name(), name), Err: os.ErrInvalid} // the renames take it as it is
+	}
+	d, err := dir.OpenFile(".", os.O_RDONLY, 0)
+	if errors.Is(err, fs.ErrPermission) { // one may write in it and not list it: nothing is swept, nor its names synced
+		d, err = dir.OpenFile(".", openNames, 0)
+	}
 	if err != nil {
 		return nil, err
 	}
-	p := &placing{dir: dir, d: d, name: name, check: check, lock: placeLock(dir.Name(), name)}
+	p := &placing{dir: dir, d: d, name: name, o: o, lock: placeLock(dir.Name(), name), seed: maphash.MakeSeed()}
 	p.lock.Lock()
 	return p, nil
 }
@@ -160,10 +171,13 @@ func (p *placing) dropTemp() {
 	if p.tmp != "" {
 		_ = p.dir.Remove(p.tmp)
 	}
-	p.tmp, p.ours = "", nil
+	if p.own != nil {
+		_ = p.own.Close()
+	}
+	p.tmp, p.own = "", nil
 }
 
-// look is what is at the name (nil: nothing), once check has accepted it.
+// look is what is at the name (nil: nothing), once Check has accepted it.
 func (p *placing) look(op string) (os.FileInfo, error) {
 	fi, err := p.dir.Lstat(p.name)
 	switch {
@@ -174,35 +188,39 @@ func (p *placing) look(op string) (os.FileInfo, error) {
 	case fi.IsDir():
 		return nil, isDir(op, p.dir, p.name)
 	}
-	if p.check != nil {
-		if err := p.check(p.dir, p.name, fi); err != nil {
+	if p.o.Check != nil {
+		if err := p.o.Check(p.dir, p.name, fi); err != nil {
 			return nil, err
 		}
 	}
 	return fi, nil
 }
 
-// write puts data at the name; perm is a new file's mode.
-func (p *placing) write(data []byte, perm os.FileMode) error {
-	p.data = data
+// write puts what body holds at the name.
+func (p *placing) write(body io.Reader) (os.FileInfo, error) {
+	p.body = body
 	waited := 0
 	for range placeTries + writerWaits {
 		fi, err := p.look("write")
 		if err != nil {
-			return err
+			return nil, err
 		}
-		mode := perm
-		if fi != nil && fi.Mode().IsRegular() {
-			mode = fi.Mode().Perm()
-		}
-		if p.ours == nil || p.ours.Mode().Perm() != mode {
-			if err := p.writeTemp(mode); err != nil {
-				return err
+		// Writing the new file takes its time, and so may dressing it: look
+		// again after either, right before the exchange.
+		if p.own == nil {
+			if err := p.writeTemp(fi); err != nil {
+				return nil, err
 			}
-			continue // writing it took its time: look again, right before the exchange
+			continue
 		}
-		step(StepChecked)
-		if p.check == nil { // whatever is there is to be replaced
+		if p.dress != dressOf(fi) {
+			if err := p.redress(fi); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		p.step(StepChecked)
+		if p.o.Check == nil { // whatever is there is to be replaced
 			return p.renameOver()
 		}
 		if fi == nil {
@@ -210,18 +228,18 @@ func (p *placing) write(data []byte, perm os.FileMode) error {
 			case err == nil:
 				p.tmp = ""
 				p.named()
-				return nil
+				return p.ours, nil
 			case errors.Is(err, fs.ErrExist):
 				continue // someone made the file meanwhile
 			case errors.Is(err, errNoSwap):
 				return p.renameOver()
 			default:
-				return err
+				return nil, err
 			}
 		}
 		patient := waited < writerWaits
 		if patient && p.openForWriting(p.name, fi) {
-			letWrite(waited)
+			p.letWrite(waited)
 			waited++
 			continue
 		}
@@ -232,24 +250,24 @@ func (p *placing) write(data []byte, perm os.FileMode) error {
 		case errors.Is(err, errNoSwap):
 			return p.renameOver()
 		default:
-			return err
+			return nil, err
 		}
 		p.named()
-		step(StepSwapped)
+		p.step(StepSwapped)
 		out, err := p.dir.Lstat(p.tmp)
 		if errors.Is(err, fs.ErrNotExist) { // a file server that took the exchange for a rename
 			p.tmp = ""
-			return nil
+			return p.ours, nil
 		}
 		if err == nil && p.discard(fi, out, patient) {
-			return nil
+			return p.ours, nil
 		}
-		step(StepBack)
+		p.step(StepBack)
 		if err := p.putBack(); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return p.restless()
+	return nil, p.restless()
 }
 
 // restless is the end of a write or a removal that never found the file
@@ -258,18 +276,33 @@ func (p *placing) restless() error {
 	return fmt.Errorf("%s: something else keeps saving it", p.name)
 }
 
-// writeTemp writes the new file beside the name.
-func (p *placing) writeTemp(mode os.FileMode) error {
+// writeTemp writes the new file beside the name, dressed for the one it is to
+// replace (nil: none). The lock is let go meanwhile: a body may be long in
+// coming, and other files' writes wait for the same lock.
+func (p *placing) writeTemp(was os.FileInfo) error {
+	p.lock.Unlock()
+	defer p.lock.Lock()
 	p.dropTemp()
+	if err := p.rewind(); err != nil {
+		return err
+	}
 	tmp := tempName(p.name)
 	f, err := p.dir.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
 	p.tmp = tmp
-	err = f.Chmod(mode) // the umask doesn't decide it
+	// open for reading from here on, whatever its mode will let one do
+	if p.own, err = p.dir.OpenFile(tmp, os.O_RDONLY, 0); err != nil {
+		p.own = nil
+	}
+	sum := &maphash.Hash{}
+	sum.SetSeed(p.seed)
 	if err == nil {
-		_, err = f.Write(p.data)
+		_, err = io.CopyBuffer(io.MultiWriter(f, sum), p.body, make([]byte, 256<<10))
+	}
+	if err == nil {
+		err = p.o.dress(f, was)
 	}
 	if err == nil {
 		err = f.Sync()
@@ -278,37 +311,88 @@ func (p *placing) writeTemp(mode os.FileMode) error {
 		err = cerr
 	}
 	if err == nil {
-		p.ours, err = p.dir.Lstat(tmp)
+		p.ours, err = p.own.Stat()
 	}
+	p.sum, p.dress = sum.Sum64(), dressOf(was)
 	return err
 }
 
+// rewind goes back to where body began. One that can't (a connection) is
+// written once: when its file was saved over as it stood at the name for an
+// instant, and Check accepts what is there now, there is nothing left to write.
+func (p *placing) rewind() error {
+	s, ok := p.body.(io.Seeker)
+	if !p.begun {
+		p.begun, p.start = true, -1
+		if ok {
+			if at, err := s.Seek(0, io.SeekCurrent); err == nil {
+				p.start = at
+			}
+		}
+		return nil
+	}
+	if p.start < 0 {
+		return p.restless()
+	}
+	_, err := s.Seek(p.start, io.SeekStart)
+	return err
+}
+
+// redress is for a file whose mode or owner changed since the new one was
+// written to replace it, or that came or went.
+func (p *placing) redress(was os.FileInfo) error {
+	err := p.o.dress(p.own, was)
+	if err == nil {
+		err = p.own.Sync()
+	}
+	if err == nil {
+		p.ours, err = p.own.Stat()
+	}
+	p.dress = dressOf(was)
+	return err
+}
+
+// dress gives the new file f its mode and its owner.
+func (o Options) dress(f *os.File, was os.FileInfo) error {
+	if o.Dress != nil {
+		return o.Dress(f, was)
+	}
+	mode := o.Mode.Perm()
+	switch {
+	case was != nil && was.Mode().IsRegular():
+		mode = was.Mode().Perm()
+	case mode == 0:
+		mode = 0o644
+	}
+	return f.Chmod(mode) // the umask doesn't decide it
+}
+
 // renameOver renames the new file over whatever is at the name.
-func (p *placing) renameOver() error {
+func (p *placing) renameOver() (os.FileInfo, error) {
 	if err := p.dir.Rename(p.tmp, p.name); err != nil {
-		return err
+		return nil, err
 	}
 	p.tmp = ""
 	p.named()
-	return nil
+	return p.ours, nil
 }
 
 // discard removes the file out, which is under the temporary name now, when
-// it is still the one check accepted at the name (was): the same file, with
-// the same mode, that check accepts again and nobody is writing in. patient:
-// whether one that is only open for writing counts.
+// it is still the one Check accepted at the name (was): the same file, with
+// the same mode and owner, that Check accepts again and nobody is writing in.
+// patient: whether one that is only open for writing counts.
 //
 // The new names go to the disk before the old file goes away. That takes a
 // disk its milliseconds, in which a program that had found the old file just
 // before the exchange comes to open it: the lease shows it (without one, the
 // bytes are looked at once more).
 func (p *placing) discard(was, out os.FileInfo, patient bool) bool {
-	if !os.SameFile(was, out) || was.Mode() != out.Mode() {
+	if !os.SameFile(was, out) || dressOf(was) != dressOf(out) {
 		return false
 	}
 	h := holdStill(p.dir, p.tmp, out)
 	defer h.release()
-	same := func() bool { return p.check == nil || p.check(p.dir, p.tmp, out) == nil }
+	same := func() bool { return p.o.Check == nil || p.o.Check(p.dir, p.tmp, out) == nil }
 	if patient && h.busy || !same() || patient && !h.still() {
 		return false
 	}
@@ -324,7 +408,7 @@ func (p *placing) discard(was, out os.FileInfo, patient bool) bool {
 // at its name as before. What comes out this time is the new file, or a
 // save somebody made over it in between: that is the later one, and goes to
 // the name in turn. Afterwards the new file is at the temporary name again,
-// or gone (p.ours nil).
+// or gone (p.own nil).
 func (p *placing) putBack() error {
 	in, ours := p.ours, true // what is at the name, and whether it is the new file
 	for range placeTries {
@@ -363,7 +447,7 @@ func (p *placing) untouched(was os.FileInfo, ours bool) bool {
 	h := holdStill(p.dir, p.tmp, fi)
 	for i := 0; h.busy && i < writerWaits; i++ {
 		h.release()
-		letWrite(i)
+		p.letWrite(i)
 		h = holdStill(p.dir, p.tmp, fi)
 	}
 	defer h.release()
@@ -373,11 +457,10 @@ func (p *placing) untouched(was os.FileInfo, ours bool) bool {
 	if !ours {
 		return true
 	}
-	if h.f == nil {
-		return false
-	}
-	b, err := io.ReadAll(io.LimitReader(h.f, int64(len(p.data))+1))
-	return err == nil && bytes.Equal(b, p.data)
+	sum := &maphash.Hash{}
+	sum.SetSeed(p.seed)
+	n, err := io.Copy(sum, io.NewSectionReader(p.own, 0, was.Size()+1))
+	return err == nil && n == was.Size() && sum.Sum64() == p.sum
 }
 
 // remove takes the file away from the name.
@@ -388,10 +471,10 @@ func (p *placing) remove() error {
 		if err != nil || fi == nil {
 			return err
 		}
-		step(StepChecked)
+		p.step(StepChecked)
 		patient := waited < writerWaits
-		if p.check != nil && patient && p.openForWriting(p.name, fi) {
-			letWrite(waited)
+		if p.o.Check != nil && patient && p.openForWriting(p.name, fi) {
+			p.letWrite(waited)
 			waited++
 			continue
 		}
@@ -404,13 +487,13 @@ func (p *placing) remove() error {
 		}
 		p.tmp = tmp
 		p.named()
-		step(StepSwapped)
+		p.step(StepSwapped)
 		out, err := p.dir.Lstat(tmp)
-		if err == nil && (p.check == nil && !out.IsDir() || p.discard(fi, out, patient)) {
+		if err == nil && (p.o.Check == nil && !out.IsDir() || p.discard(fi, out, patient)) {
 			p.dropTemp()
 			return nil
 		}
-		step(StepBack)
+		p.step(StepBack)
 		err = renameNew(p.d, tmp, p.name)
 		if errors.Is(err, errNoSwap) {
 			err = p.dir.Rename(tmp, p.name)
@@ -447,11 +530,11 @@ type hold struct {
 	busy   bool
 }
 
-func holdStill(dir *os.Root, name string, fi os.FileInfo) hold {
+func holdStill(dir Dir, name string, fi os.FileInfo) hold {
 	if !fi.Mode().IsRegular() {
 		return hold{}
 	}
-	f, err := dir.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	f, err := dir.OpenFile(name, openStill, 0)
 	if err != nil {
 		return hold{}
 	}
@@ -477,7 +560,7 @@ func (h hold) release() {
 func (p *placing) sweep() {
 	names, _ := p.d.Readdirnames(sweepNames)
 	for _, n := range names {
-		if tempOf(n) != p.name {
+		if tempOf(n) != tempStem(p.name) {
 			continue
 		}
 		if fi, err := p.dir.Lstat(n); err == nil && fi.Mode().IsRegular() && time.Since(namedAt(fi)) > staleTemp {
