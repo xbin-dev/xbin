@@ -97,6 +97,8 @@ func routeTable() []routeDef {
 		{"GET /runs/{id}/zip", needViewer, handleZip},
 		{"GET /runs/{id}/thumb", needViewer, handleThumb},
 		{"GET /runs/{id}/sheet", needViewer, handleSheet}, // a workbook to look at (sheet_http.go, D442)
+		{"GET /runs/{id}/pages", needViewer, handlePages}, // a PDF to look at: its pages' sizes (files_pages.go)
+		{"GET /runs/{id}/page", needViewer, handlePage},   // …and one of them as a picture
 		{"GET /config", needManager, handleGetConfig},
 		{"PUT /config", needManager, handlePutConfig},
 		{"PATCH /config", needManager, handlePatchConfig}, // one change of it (config_patch.go)

@@ -25,6 +25,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/klippa-app/go-pdfium"
@@ -49,9 +50,36 @@ var (
 	pdfPool pdfium.Pool
 	pdfErr  error
 	// one PDF at a time: the pool holds one instance, and a second caller
-	// waits rather than growing the backend's memory
-	pdfMu sync.Mutex
+	// waits rather than growing the backend's memory. Whoever has put its
+	// token in pdfTurn has the reader; the others get it in the order they
+	// came (a channel's senders do), so nobody who asks again and again
+	// keeps another from it. pdfInLine is how many wait.
+	pdfTurn   = make(chan struct{}, 1)
+	pdfInLine atomic.Int32
 )
+
+var (
+	errPDFLocked = errors.New("the PDF is password-protected")
+	errPDFBusy   = errors.New("the PDF reader is busy")
+)
+
+// takePDF waits until the reader is free, or ctx is done: a caller that is
+// gone must not stand in line. Who gets it gives it back with leavePDF.
+func takePDF(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	pdfInLine.Add(1)
+	defer pdfInLine.Add(-1)
+	select {
+	case pdfTurn <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("%w: %w", errPDFBusy, ctx.Err())
+	}
+}
+
+func leavePDF() { <-pdfTurn }
 
 func pdfiumPool() (pdfium.Pool, error) {
 	pdfOnce.Do(func() {
@@ -75,19 +103,33 @@ func pdfiumPool() (pdfium.Pool, error) {
 
 // withPDF opens data in a fresh PDFium instance and runs fn on it, under
 // ctx and pdfCallTimeout; a call still running at the deadline has its
-// instance killed.
+// instance killed. It waits for its turn first, no longer than ctx.
+//
+// After an error fn may still be running (a killed call returns when it
+// notices): what fn writes is only to be read after a nil error, or under a
+// lock.
 func withPDF(ctx context.Context, data []byte, fn func(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, pages int) error) error {
+	if _, err := pdfiumPool(); err != nil {
+		return err
+	}
+	if err := takePDF(ctx); err != nil {
+		return err
+	}
+	defer leavePDF()
+	return onPDF(ctx, data, fn)
+}
+
+// onPDF is withPDF for one who has the reader already (takePDF).
+func onPDF(ctx context.Context, data []byte, fn func(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, pages int) error) error {
 	pool, err := pdfiumPool()
 	if err != nil {
 		return err
 	}
-	pdfMu.Lock()
-	defer pdfMu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, pdfCallTimeout)
 	defer cancel()
 	inst, err := pool.GetInstanceWithContext(ctx)
 	if err != nil {
-		return fmt.Errorf("the PDF reader is busy: %w", err)
+		return fmt.Errorf("%w: %w", errPDFBusy, err)
 	}
 	done := make(chan error, 1)
 	go pdfOn(inst, data, fn, done)
@@ -139,7 +181,7 @@ func pdfOpenErr(err error) error {
 	s := err.Error()
 	switch {
 	case strings.Contains(strings.ToLower(s), "password"):
-		return errors.New("the PDF is password-protected")
+		return errPDFLocked
 	case strings.Contains(strings.ToLower(s), "format"), strings.Contains(strings.ToLower(s), "file"):
 		return fmt.Errorf("not a readable PDF (%v)", err)
 	}
@@ -176,7 +218,10 @@ func readPDF(ctx context.Context, data []byte, want func(int) bool) (string, int
 		}
 		return nil
 	})
-	return b.String(), total, err
+	if err != nil {
+		return "", 0, err
+	}
+	return b.String(), total, nil
 }
 
 // renderPDFPage draws page (1-based) as a PNG, its longer side at most
@@ -215,5 +260,8 @@ func renderPDFPage(ctx context.Context, data []byte, page int) ([]byte, int, err
 		out = buf.Bytes()
 		return nil
 	})
-	return out, total, err
+	if err != nil {
+		return nil, 0, err
+	}
+	return out, total, nil
 }
