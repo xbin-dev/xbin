@@ -50,8 +50,8 @@ type viewBook struct {
 	asShown  bool     // it calculates with its numbers as they are shown, rounded
 	forModel bool     // it isn't read for a grid: rows and columns past what a page can show are kept too
 	byHand   bool     // Excel calculates it only when it is told to
-	scanned  bool     // its sheets were looked through for formulas (sheet_clock.go)
-	clock    bool     // and one asks for the time
+	scanned  bool     // its sheets were looked through for formulas, and for one that asks for the time (sheet_clock.go)
+	clock    bool     // there is one
 	strings  []string // the shared strings
 	lost     bool     // they break off before their end: some cells' texts aren't there
 	textSize int      // what they take together
@@ -77,8 +77,8 @@ type viewSheet struct {
 	part   string
 	data   *sheetData // nil until it is read
 
-	forms, asks bool        // it has formulas, and one asks for the time (where scanned)
-	clock       *clockCells // which results count on that (nil: not known)
+	forms bool        // it has formulas (where the workbook was scanned)
+	clock *clockCells // which results count on the clock (nil: not known)
 }
 
 // openSheets reads what a workbook is made of: its sheets by name, its
