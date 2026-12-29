@@ -354,7 +354,6 @@ func (r *Runner) awaitTogether(s *state, inst *instance) error {
 	if m == nil {
 		return nil
 	}
-	inst.member = true
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.tog.inst = inst
@@ -416,21 +415,6 @@ func (r *Runner) notTogether(s *state, inst *instance, release func(), why error
 		r.emitState(s, "build-error", why.Error())
 	}
 	return why
-}
-
-// linger is how long a version that was replaced together with others' still
-// takes connections. Several tiles that call each other switch at once under
-// whatever people do, and a request routed a moment before may not have
-// reached its version yet: a stop closes the socket under it, and one with a
-// body can't be sent again.
-var linger = 250 * time.Millisecond
-
-// stopReplaced ends old, which by has replaced.
-func (r *Runner) stopReplaced(old, by *instance) {
-	if by.member {
-		time.Sleep(linger)
-	}
-	r.stopGen(old, drainDeadline)
 }
 
 // takeLocked takes s's build for whoever holds s.mu, and answers what runs

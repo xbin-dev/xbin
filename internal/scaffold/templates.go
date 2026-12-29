@@ -68,7 +68,7 @@ process.on('SIGTERM', () => srv.close(() => process.exit(0)));
 `
 
 const pythonTpl = `# xbin python backend: HTTP over the unix socket xbind provides.
-import json, os, signal
+import json, os, signal, threading
 from http.server import BaseHTTPRequestHandler
 from socketserver import UnixStreamServer
 
@@ -88,7 +88,8 @@ class Server(UnixStreamServer):
         return req, ("xbin", 0)
 
 srv = Server(os.environ["XBIN_SOCKET"], Handler)
-signal.signal(signal.SIGTERM, lambda *_: os._exit(0))
+# Told to stop: finish the request being answered, then exit.
+signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown).start())
 srv.serve_forever()
 `
 
