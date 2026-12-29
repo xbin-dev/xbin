@@ -12,8 +12,8 @@
 //     share it between themselves and never the panel's, and where the panel
 //     lies over that column it goes when one of them is opened.
 //
-//   makePanel({app, session, rawBlob, openPreview, openLarge, closePreview, preview, paint})
-//     open(tab, from) · toggle(tab, from) · close() · openFile(path)
+//   makePanel({app, session, rawBlob, openPreview, openLarge, written, closePreview, preview, paint})
+//     open(tab, from) · toggle(tab, from) · close() · openFile(path) · focus()
 //     shown, tab, over; draw(v) with the page's paint
 import { html, nothing, render, repeat } from '/vendor/lit-all.min.js';
 import * as actions from './model/actions.js';
@@ -26,15 +26,15 @@ import { closeDock, dockTab } from './harness-board.js';
 const narrow = globalThis.matchMedia ? matchMedia('(max-width: 919px)') : { matches: false };
 const REREAD = 700; // ms: what the agent does is read again at most this often
 
-export function makePanel({ app, session, rawBlob, openPreview, openLarge, closePreview, preview, paint }) {
+export function makePanel({ app, session, rawBlob, openPreview, openLarge, written, closePreview, preview, paint }) {
   const el = document.getElementById('conv');
   let shown = false, tab = 'files', run = null, from = null;
   let mem = null, memErr = '', saved = ''; // the memory blocks, null until read; the key just saved
   let seen = '', timer = 0, wasBusy = null; // what the open run had done when it was last read
 
-  const files = makeFiles({ app, rawBlob, closePreview, preview,
+  const files = makeFiles({ app, rawBlob, closePreview, preview, written,
     openPreview: (...a) => { if (over()) close(); openPreview(...a); },
-    openLarge: (f) => { const of = run; if (over()) close(); openLarge(f, of); },
+    openLarge: (f, view, draft) => { const of = run; if (over()) close(); openLarge(f, of, view, draft); },
     // (a list just read is the head's count too)
     changed: (list) => { if (list && run != null) session.tell(run, { files: list }); else paint(); } });
   const over = () => shown && narrow.matches;
@@ -148,6 +148,7 @@ export function makePanel({ app, session, rawBlob, openPreview, openLarge, close
     open, close, draw,
     toggle: (t, by) => (shown && tab === t ? close() : open(t, by)),
     openFile: (path) => { open('files'); files.open(path); },
+    focus: () => el.querySelector('[role=tab][aria-selected=true]')?.focus({ preventScroll: true }),
     get shown() { return shown; }, get tab() { return tab; }, get over() { return over(); },
   };
 }

@@ -1,7 +1,9 @@
 // sheet-view.js — a workbook as its sheets, to look at (D442): a grid with
 // the letters and numbers a spreadsheet has, the value of the cell you are on
 // over it, the sheets as tabs under it. Used by file-view.js, in the panel
-// This conversation and in the pane beside the chat.
+// This conversation and in the pane beside the chat. Here is what it has and
+// what it asks for; the rows are drawn by sheet-draw.js, keys and pointer are
+// sheet-keys.js', Ctrl/⌘+C sheet-copy.js', the looks sheet-css.js'.
 //
 // A sheet may have hundreds of thousands of rows: only those in sight are
 // drawn, and only those near are asked for, a page of rows at a time
@@ -9,351 +11,311 @@
 // known from the first answer (model/sheet.js axis), so nothing moves when
 // the rest arrives.
 //
-// ↑ ↓ ← →, Page Up and Down, Home and End go from cell to cell, Shift (or a
-// drag) makes a range, Ctrl/⌘+C copies it as a spreadsheet takes it.
+// What is shown is one version of the file, whole: every question names it, a
+// newer one takes its place once the rows in sight are here, and where that
+// or a page of rows doesn't come, the line over the grid says so.
 //
-//   makeSheet(ask) → {el, load(), close()}
-//     ask({sheet?, from?, cell?}) → the route's answer; load: (again) from the
-//     start, keeping the sheet and the place
-import { html, nothing, render, repeat } from '/vendor/lit-all.min.js';
-import { said } from './model/file-views.js';
-import { axis, colours, copied, letters, place, room, span, step } from './model/sheet.js';
+//   makeSheet(ask, host) → {el, load(), moved(), focus(), close()}
+//     ask({v?, sheet?, from?, cell?}) → the route's answer; without v of the
+//     version the file is at for who shows it; the rest as file-view.js has it
+import { html, nothing, render } from '/vendor/lit-all.min.js';
+import { openMenu } from './menu.js';
+import { lasts, pause, said } from './model/file-views.js';
+import { axis, letters, place, step } from './model/sheet.js';
+import { forget, gridTpl, pageOf, wide } from './sheet-draw.js';
+import { makeCopy } from './sheet-copy.js';
+import { makeKeys } from './sheet-keys.js';
+import { saysTpl, staleWords, wayTpl } from './file-says.js';
 
-export const SHEET_CSS = `
-.shv { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--bx-panel); color: var(--bx-text); }
-.shbar { flex: none; position: relative; z-index: 5; display: flex; align-items: flex-start; gap: 12px; height: 28px; box-sizing: border-box; padding: 5px 12px 0; border-top: 1px solid var(--bx-border); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
-.shbar b { flex: none; min-width: 2.4em; font-weight: 600; color: var(--bx-muted); font-variant-numeric: tabular-nums; }
-.shval { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
-.shbar.open .shval { position: absolute; top: 0; left: 0; right: 0; max-height: 40vh; overflow: auto; padding: 5px 40px 8px 12px; background: var(--bx-panel); border-bottom: 1px solid var(--bx-border-strong); box-shadow: var(--bx-shadow-pop); white-space: pre-wrap; overflow-wrap: anywhere; }
-.bx .shbar .shmore { flex: none; position: relative; z-index: 1; width: 24px; height: 22px; min-height: 0; margin: -2px -6px 0 0; padding: 0; border: 0; background: none; color: var(--bx-muted); cursor: pointer; }
-.bx .shbar .shmore:hover { color: var(--bx-text); background: var(--bx-hover); }
-.shval.fx { font-family: var(--bx-mono); font-size: var(--bx-mono-size); letter-spacing: var(--bx-tracking-code); }
-.shbar .shex { flex: none; color: var(--bx-muted); font-variant-numeric: tabular-nums; }
-.shgrid { flex: 1; min-height: 0; overflow: auto; position: relative; outline: none; border-top: 1px solid var(--bx-border); font: var(--bx-font-meta); letter-spacing: 0; font-variant-numeric: tabular-nums; cursor: cell; user-select: none; overscroll-behavior: contain; --shl: var(--bx-border); }
-.shall { position: relative; }
-.shtop { position: sticky; top: 0; z-index: 4; background: var(--bx-panel); }
-.shtop.fz { box-shadow: 0 1px 0 var(--bx-border-strong); }
-.shrow { position: absolute; left: 0; right: 0; }
-.shfix { position: sticky; left: 0; z-index: 2; height: 100%; background: var(--bx-panel); }
-.shfix.up { z-index: 3; } /* (a merged cell of it reaches into the rows under it) */
-.shfix.fz { box-shadow: 1px 0 0 var(--bx-border-strong); }
-.shl, .shn { position: absolute; top: 0; box-sizing: border-box; height: 100%; display: flex; align-items: center; justify-content: center; background: var(--bx-panel-2); color: var(--bx-muted); border-right: 1px solid var(--bx-border); border-bottom: 1px solid var(--bx-border); overflow: hidden; }
-.shn { left: 0; justify-content: flex-end; padding-right: 6px; }
-.shl.on, .shn.on { background: var(--bx-selection); color: var(--bx-selection-text); }
-.shc { position: absolute; top: 0; box-sizing: border-box; height: 100%; padding: 1px 5px; display: flex; align-items: flex-end; overflow: hidden; border: 0 solid transparent; border-right: 1px solid var(--shl); border-bottom: 1px solid var(--shl); }
-.shgrid.plain { --shl: transparent; }
-.shc > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
-.shc.w > span { white-space: pre-wrap; overflow-wrap: anywhere; text-overflow: clip; max-height: 100%; }
-.shc.n { justify-content: flex-end; } .shc.c { justify-content: center; text-align: center; }
-.shc.vt { align-items: flex-start; } .shc.vm { align-items: center; }
-.shc.run { overflow: visible; z-index: 1; } .shc.run > span { flex: none; }
-.shc.run:not(.fl):not(.th) > span { background: var(--bx-panel); }
-.shc.th { background: var(--bx-panel-2); font-weight: 600; }
-.shc.pp { background: var(--bx-panel); }
-.shc.pp, .shc.fl { border-right-color: transparent; border-bottom-color: transparent; }
-.shc.no { color: var(--bx-muted); font-family: var(--bx-mono); font-size: var(--bx-mono-size); letter-spacing: var(--bx-tracking-code); }
-.shc.in::before { content: ''; position: absolute; inset: 0 -1px -1px 0; background: color-mix(in srgb, var(--bx-accent) 14%, transparent); pointer-events: none; }
-.shc.at { z-index: 1; } .shc.at::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--bx-border-strong); pointer-events: none; }
-.shgrid:focus-visible .shc.at::after, .shgrid:focus .shc.at::after { border-color: var(--bx-accent); }
-.shrow.wait .shc::before { content: ''; align-self: center; height: 8px; width: 60%; background: var(--bx-hover); }
-.shfoot { flex: none; display: flex; align-items: stretch; min-height: 28px; border-top: 1px solid var(--bx-border); }
-.shtabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; } .shtabs::-webkit-scrollbar { display: none; }
-.bx .shtab { flex: none; display: inline-flex; align-items: center; gap: 6px; max-width: 220px; min-height: 28px; padding: 0 12px; border: 0; border-right: 1px solid var(--bx-border); border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); cursor: pointer; }
-.shtab > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bx .shtab:hover { background: var(--bx-hover); color: var(--bx-text); }
-.bx .shtab[aria-selected=true] { color: var(--bx-text); font-weight: 600; border-bottom-color: var(--bx-accent); }
-.shleft { flex: none; display: flex; align-items: center; gap: 12px; padding: 0 12px; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); font-variant-numeric: tabular-nums; }
-.shleft > span { display: inline-flex; align-items: center; gap: 4px; }
-.shsay { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; color: var(--bx-muted); text-align: center; border-top: 1px solid var(--bx-border); }
-`;
-
-const HEAD = 22;      // the letters' row
-const OVER = 4;       // rows drawn past either edge of what is in sight
 const NEAR = 60;      // rows from the next page when it is asked for
 const PAGES = 48;     // pages of rows kept of one sheet
 const AT_ONCE = 3;    // pages asked for at once
-const ROW_K = 1.1;    // Excel's pixels to ours, down: its rows are for a font of 11 points
+const LATE = 6;       // how often a page is asked for again whose formulas weren't all calculated, a second apart
+const ROW_K = 1.1;    // Excel's pixels to ours, down: its rows are for a font of 11 points (across: a digit there is 7 wide)
+const HOW = { c: 'Calculated here: the file has no result', o: 'As the file was saved: it may be out of date' };
 const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+let made = 0;
 
-let digit = 0; // how wide a digit is here: a column's width is told in those of Excel's font, 7 pixels each
-function digitWidth(el) {
-  if (digit) return digit;
-  const x = document.createElement('canvas').getContext('2d'), s = getComputedStyle(el);
-  if (!s.fontSize || !el.isConnected) return 7.5;
-  x.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
-  return (digit = Math.min(12, Math.max(6, x.measureText('0000000000').width / 10)));
-}
-
-export function makeSheet(ask) {
+export function makeSheet(ask, host = {}) {
   const el = document.createElement('div');
   el.className = 'shv';
-  let sheets = null, at = 0;      // the workbook's sheets, the one shown
-  let books = new Map();          // sheet → {layout, rows, cols, num, pages: Map(first row → cells | null: asked for), styles, sel, x, y}
-  let err = '', gen = 0, asking = 0, frame = 0, dead = false, whole = null, wide = false;
-  const cur = () => books.get(at);
+  let books = new Map();          // sheet → what is here of it (bookOf), all of one version of the file
+  let version = 0, ghost = null;  // ghost: what is drawn while there is none yet: letters, numbers and grey rows
+  let err = null, stale = null;   // why there is no sheet; why a newer version isn't here (failure)
+  let whole = null, open = false; // the text of the cell you are on that a page has only the beginning of; the line shows all of it
+  let gen = 0, asking = 0, frame = 0, dead = false;
+  let many = false, fresh = true; // more tabs than fit; which are in sight is to be looked at again
+  let jumped = 0, calm = 0;       // when the grid last went on by several of its heights; until when nothing is asked for
+  const v = {
+    el, id: `sh${++made}`, sheets: null, at: 0, // the workbook's sheets, the one shown
+    digit: 8, fonts: { base: '14px sans-serif', mono: '13px monospace' }, // how wide a digit is here
+    cur: () => books.get(v.at), grid: () => el.querySelector('.shgrid'), draw, redraw, pick,
+    holds: (b) => books.get(b.at) === b,
+    wholeAt: (b, r, c) => (whole && whole.b === b && whole.r === r && whole.c === c ? whole.t : undefined),
+    scrollTo(x, y) { const g = v.grid(); g.scrollLeft = Math.max(0, x); g.scrollTop = Math.max(0, y) / v.cur().view.k; },
+  };
+  const keys = makeKeys(v), copying = makeCopy(v), { cur, grid } = v;
 
-  async function load() {
-    const g = ++gen, was = cur(), name = sheets && sheets[at] && sheets[at].name;
-    try {
-      let p = await ask(name ? { sheet: at } : {});
-      if (g !== gen) return;
-      if (name && (!p.sheets[at] || p.sheets[at].name !== name)) { // (the sheets are others now)
-        const i = p.sheets.findIndex((s) => s.name === name);
-        p = await ask(i >= 0 ? { sheet: i } : {});
-        if (g !== gen) return;
+  // failure: an answer that didn't come. Where the next one may, it is asked for by itself, later each time
+  const failure = (e, again, n) => ({ e, n, again, timer: lasts(e) ? 0 : setTimeout(again, pause(n)) });
+  const over = (x) => { if (x) clearTimeout(x.timer); return null; };
+
+  // --- what there is of a sheet ------------------------------------------------------------------
+
+  function axes(b) {
+    const l = b.layout, k = Math.max(1, v.digit / 7);
+    b.digit = v.digit;
+    b.rows = axis(l.rows, l.height, l.heights, ROW_K, 20);
+    b.cols = axis(l.cols, l.width, l.widths, k);
+    b.num = Math.ceil(String(l.rows || 1).length * v.digit) + 14;
+    return b;
+  }
+  const blank = (layout, more) => axes({ layout, merges: layout.merges || [], pages: new Map(), styles: {}, looks: new Map(), late: new Set(), x: 0, y: 0, ...more });
+
+  // bookOf: a sheet by its first answer; was: the same one before the file changed, whose place is kept
+  function bookOf(p, was) {
+    const l = p.layout, s = was && was.sel, b = blank(l, { at: p.sheet, version: p.version, back: true, x: was ? was.x : 0, y: was ? was.y : 0 }); // (back: it is to be scrolled there)
+    b.ask = (q) => ask({ v: b.version, sheet: b.at, ...q });
+    b.sel = s && s.r <= l.rows && s.c <= l.cols ? { ...s, r2: Math.min(s.r2, l.rows), c2: Math.min(s.c2, l.cols) } : null;
+    if (!b.sel) { const r = step(b.rows, 0, 1) || 1, c = step(b.cols, 0, 1) || 1; b.sel = { r, c, r2: r, c2: c }; }
+    books.set(b.at, b);
+    put(b, 1, p);
+    return b;
+  }
+
+  // put: a page of its rows. One whose formulas weren't all calculated in time is asked for again
+  function put(b, from, p, n = 0) {
+    if (n && p.layout) { b.layout = p.layout; axes(b); } // (its columns make room for the results)
+    b.pages.set(from, p.cells);
+    Object.assign(b.styles, p.styles);
+    b.late.delete(from);
+    if (!p.late || n >= LATE) return;
+    b.late.add(from);
+    setTimeout(() => {
+      if (!b.pages.get(from) || !v.holds(b)) { b.late.delete(from); redraw(); return; }
+      b.ask({ from }).then((q) => { if (v.holds(b)) put(b, from, q, n + 1); }, () => b.late.delete(from)).finally(redraw);
+    }, 1000);
+  }
+  const cellAt = (b, r, c) => { const p = b.pages.get(pageOf(b, r)); return p ? (p[r - pageOf(b, r)] || [])[c - 1] || null : null; };
+
+  // needs: the pages that what is drawn is made of: its rows, the frozen ones, where a merged cell begins that reaches
+  // in from above, and the cell you are on, whose value the line over the grid says
+  function needs(b) {
+    const { rows, layout: l, view: s } = b, out = new Set(), a = s.r0, z = s.r1;
+    const tall = (i, j) => rows.start(j) + rows.size(j) > rows.start(i); // (are any of them shown?)
+    for (let from = pageOf(b, a); from <= z; from += l.page) if (tall(Math.max(from, a), Math.min(from + l.page - 1, z))) out.add(from);
+    for (let r = 1; r <= s.fr; r += l.page) out.add(pageOf(b, r));
+    if (s.fr) out.add(pageOf(b, s.fr));
+    for (const m of b.merges) if (m[1] < a && m[3] >= a) out.add(pageOf(b, m[1]));
+    out.add(pageOf(b, b.sel.r));
+    return out;
+  }
+
+  // want: those that aren't here are asked for, and the next one once it is near; the farthest are let go of
+  function want(b) {
+    if (performance.now() < calm) return;
+    const need = needs(b), s = b.view, next = pageOf(b, Math.min(b.layout.rows, s.r1 + NEAR));
+    if (!b.miss || b.miss.now) {
+      for (const from of [...need, next]) {
+        if (b.pages.has(from) || asking >= AT_ONCE) continue;
+        asking++;
+        b.pages.set(from, null);
+        b.ask({ from }).then((p) => { if (v.holds(b)) { b.miss = over(b.miss); put(b, from, p); } }, (e) => {
+          b.pages.delete(from);
+          if (v.holds(b) && (!b.miss || b.miss.now)) b.miss = failure(e, () => { over(b.miss); b.miss.now = true; redraw(); }, (b.miss ? b.miss.n : 0) + 1);
+        }).finally(() => { asking--; redraw(); });
       }
-      sheets = p.sheets; at = p.sheet; err = '';
-      books = new Map();
-      take(p, was && name === sheets[at].name ? was : null);
-    } catch (e) { if (g !== gen) return; err = said(e); sheets = sheets || []; }
-    draw();
-  }
-
-  // take: a sheet's first answer; was: the same sheet before the file changed (its place is kept)
-  function take(p, was) {
-    const l = p.layout, k = Math.max(1, digitWidth(el) / 7);
-    const b = { layout: l, rows: axis(l.rows, l.height, l.heights, ROW_K, 20), cols: axis(l.cols, l.width, l.widths, k), num: Math.ceil(String(l.rows || 1).length * digitWidth(el)) + 14,
-      pages: new Map([[1, p.cells]]), styles: p.styles || {}, css: new Map(), x: was ? was.x : 0, y: was ? was.y : 0 };
-    const s = was && was.sel;
-    b.sel = s && s.r <= l.rows && s.c <= l.cols ? s : { r: step(b.rows, 0, 1) || 1, c: step(b.cols, 0, 1) || 1 };
-    b.sel.r2 = b.sel.r2 && b.sel.r2 <= l.rows ? b.sel.r2 : b.sel.r; b.sel.c2 = b.sel.c2 && b.sel.c2 <= l.cols ? b.sel.c2 : b.sel.c;
-    b.under = new Map(); // merged cells by the rows they reach into
-    for (const m of l.merges || []) for (let r = m[1]; r <= Math.min(m[3], l.rows, m[1] + 2000); r++) (b.under.get(r) || b.under.set(r, []).get(r)).push(m);
-    books.set(p.sheet, b);
-    b.back = true; // the place it is to be scrolled to
-  }
-
-  async function go(i) {
-    at = i; whole = null; err = '';
-    if (books.has(i)) { cur().back = true; draw(); return; }
-    draw();
-    const g = gen;
-    try { const p = await ask({ sheet: i }); if (g === gen) take(p, null); } catch (e) { if (g === gen && at === i) err = said(e); }
-    if (g === gen) draw();
-  }
-
-  const cellAt = (r, c) => { const b = cur(), n = b.layout.page, from = Math.floor((r - 1) / n) * n + 1, p = b.pages.get(from); return p && p[r - from] ? p[r - from][c - 1] || null : null; };
-  const grid = () => el.querySelector('.shgrid');
-
-  // want: the pages rows a to z are on, and the next once it is near
-  function want(b, a, z) {
-    const n = b.layout.page, i = at, g = gen;
-    const first = Math.floor((a - 1) / n) * n + 1;
-    for (let from = first; from <= Math.min(b.layout.rows, z + NEAR); from += n) {
-      if (b.pages.has(from) || asking >= AT_ONCE) continue;
-      asking++;
-      b.pages.set(from, null);
-      ask({ sheet: i, from }).then((p) => { if (g === gen) { b.pages.set(from, p.cells); Object.assign(b.styles, p.styles); } }, () => { setTimeout(() => { b.pages.delete(from); redraw(); }, 1500); })
-        .finally(() => { asking--; if (g === gen) redraw(); });
     }
     if (b.pages.size > PAGES) {
-      const far = [...b.pages].filter(([, p]) => p).sort(([x], [y]) => Math.abs(y - a) - Math.abs(x - a));
+      const a = b.rows.at(s.y), far = [...b.pages].filter(([from, p]) => p && !need.has(from)).sort(([x], [y]) => Math.abs(y - a) - Math.abs(x - a));
       for (const [from] of far.slice(0, b.pages.size - PAGES)) b.pages.delete(from);
     }
   }
 
+  // --- the file ------------------------------------------------------------------------------------
+
+  // first: the first answer about the file as it is now: the sheet of that name, wherever it is; else the one it opens at
+  async function first(at, name) {
+    if (name == null) return ask({});
+    const p = await ask({ sheet: at }).catch((e) => { if (e.status === 404) return null; throw e; }); // (it has fewer sheets now)
+    const i = p ? p.sheets.findIndex((s) => s.name === name) : -1;
+    return p && p.sheets[p.sheet].name === name ? p : ask(i >= 0 ? { sheet: i } : {});
+  }
+
+  async function load(n = 1) {
+    const g = ++gen, was = cur(), at = v.at, name = v.sheets?.[at]?.name;
+    over(err); over(stale); // (what they say stays until there is an answer)
+    draw();
+    const rows = was && was.view ? [...needs(was)].filter((from) => from > 1) : []; // (those in sight come with it: nothing turns grey)
+    let p, more;
+    try {
+      more = Promise.all(rows.map((from) => ask({ sheet: at, from }).then((q) => [from, q], () => null)));
+      p = await first(at, name);
+      more = await more;
+    } catch (e) {
+      if (g !== gen) return null;
+      const why = failure(e, () => load(n + 1), n);
+      if (cur() && !lasts(e)) stale = why; else { books = new Map(); v.sheets = null; v.at = 0; stale = null; err = why; }
+      draw();
+      return e;
+    }
+    if (g !== gen) return null;
+    if (v.at !== at) return load(); // (another sheet was chosen meanwhile)
+    const same = was && p.sheets[p.sheet].name === name;
+    v.sheets = p.sheets; v.at = p.sheet; version = p.version;
+    books = new Map(); err = stale = null; fresh = true;
+    const b = bookOf(p, same ? was : null);
+    if (same && p.sheet === at) for (const q of more) if (q && q[1].version === version && q[1].cells.length) put(b, q[0], q[1]);
+    copying.moved();
+    draw();
+    return null;
+  }
+
+  // sheetOf: another sheet of the version that is shown
+  async function sheetOf(i, n = 1) {
+    const g = gen;
+    try {
+      const p = await ask({ ...(version ? { v: version } : {}), sheet: i });
+      if (g !== gen) return;
+      bookOf(p, null);
+      if (v.at === i) err = over(err);
+    } catch (e) {
+      if (g !== gen || v.at !== i) return;
+      over(err); err = failure(e, () => sheetOf(i, n + 1), n);
+    }
+    draw();
+  }
+  function go(i) {
+    if (i === v.at && !err) return;
+    err = over(err); v.at = i; open = false; fresh = true;
+    copying.moved();
+    if (cur()) cur().back = true; else sheetOf(i);
+    draw();
+  }
+
+  // --- where you are ---------------------------------------------------------------------------------
+
+  function pick(sel) { cur().sel = sel; copying.moved(); }
+
+  // all: the text of the cell you are on, where a page has only its beginning
+  function all(b) {
+    const { r, c } = b.sel, x = cellAt(b, r, c);
+    if (!x || !x.m || (whole && whole.b === b && whole.r === r && whole.c === c)) return;
+    const mine = whole = { b, r, c };
+    b.ask({ cell: `${letters(c)}${r}` }).then((p) => { mine.t = p.t; redraw(); }, () => {});
+  }
+
   // (where it is scrolled to is kept here: a grid taken out of the page and put back is at its start again)
-  const scrolled = (e) => { const b = cur(); if (b && !b.back && e.currentTarget.clientHeight) { b.x = e.currentTarget.scrollLeft; b.y = e.currentTarget.scrollTop; } redraw(); };
-  const redraw = () => { if (!frame && !dead) frame = requestAnimationFrame(() => { frame = 0; draw(); }); };
-
-  // --- drawing ------------------------------------------------------------------------------------
-
-  function look(b, id, own) {
-    const key = `${id || ''} ${own || ''}`;
-    let x = b.css.get(key);
-    if (x) return x;
-    const s = b.styles[id] || {}, c = colours(s, own);
-    let st = '', cls = '';
-    if (c.fill) { st += `background:${c.fill};`; cls += ' fl'; } else if (c.paper) cls += ' pp';
-    if (c.ink) st += `color:${c.ink};`;
-    if (s.b) st += 'font-weight:700;';
-    if (s.i) st += 'font-style:italic;';
-    if (s.u || s.x) st += `text-decoration:${s.u ? 'underline' : ''} ${s.x ? 'line-through' : ''};`;
-    if (s.z) st += `font-size:${Math.min(2.6, Math.max(0.7, s.z / 11)).toFixed(2)}em;line-height:1.2;`;
-    if (s.n) st += `padding-${s.h === 'right' ? 'right' : 'left'}:${5 + s.n * 9}px;`;
-    for (const e of s.e || '') st += `border-${{ t: 'top', r: 'right', b: 'bottom', l: 'left' }[e.toLowerCase()]}:${e < 'a' ? 2 : 1}px solid var(--bx-text);`;
-    if (s.w) cls += ' w';
-    if (s.t) cls += ' th';
-    if (s.v) cls += s.v === 'top' ? ' vt' : ' vm';
-    b.css.set(key, (x = { st, cls, s, h: s.h === 'right' ? ' n' : s.h === 'center' ? ' c' : '', own: !!s.h }));
-    return x;
+  function scrolled(e) {
+    const b = cur(), g = e.currentTarget, y = b && b.view ? g.scrollTop * b.view.k : 0, now = performance.now();
+    if (b && b.view && !b.back && g.clientHeight) {
+      // (the bar is being dragged: what only flies past isn't asked for)
+      if (Math.abs(y - b.y) > 4 * g.clientHeight) { if (now - jumped < 60) { calm = now + 80; setTimeout(redraw, 90); } jumped = now; }
+      b.x = g.scrollLeft; b.y = y;
+    }
+    redraw();
   }
+  function redraw() { if (!frame && !dead) frame = requestAnimationFrame(() => { frame = 0; draw(); }); }
 
-  function cellTpl(b, row, r, c, cells, o) {
-    const x = cells && cells[c - 1], l = look(b, x && x.s, x && x.c);
-    const w = o.w || b.cols.size(c), text = x ? x.t : '';
-    const need = text ? text.length * digitWidth(el) * (l.s.z ? l.s.z / 11 : 1) + 12 : 0;
-    const wide = o.w ? w : text && o.run && need > w ? room(cells, c, l.s, b.cols, b.layout.cols, need) : w;
-    const sel = o.sel, inSel = r >= sel.r1 && r <= sel.r2 && c >= sel.c1 && c <= sel.c2, active = r === b.sel.r && c === b.sel.c;
-    const cls = `shc${l.cls}${l.own ? l.h : x && x.k === 'n' ? ' n' : x && x.k === 'c' ? ' c' : ''}${wide > w ? ' run' : ''}${x && x.q ? ' no' : ''}${inSel && !o.one ? ' in' : ''}${active ? ' at' : ''}`;
-    return html`<div class=${cls} role="gridcell" aria-colindex=${c} aria-selected=${inSel ? 'true' : 'false'} data-r=${r} data-c=${c}
-      style=${`left:${o.x}px;width:${w}px;${o.h ? `top:${o.y}px;height:${o.h}px;` : ''}${l.st}`}>${text ? html`<span dir="auto" style=${wide > w ? `max-width:${wide - 10}px` : nothing}>${text}</span>` : nothing}</div>`;
-  }
+  // --- drawing ----------------------------------------------------------------------------------------
 
-  // rowTpl: row r; c0 to c1: the columns in sight; fc: the frozen ones; first, frow: of the rows drawn in this part
-  function rowTpl(b, r, top, o) {
-    const n = b.layout.page, from = Math.floor((r - 1) / n) * n + 1, p = b.pages.get(from), cells = p ? p[r - from] || [] : null;
-    const under = b.under.get(r);
-    let up = false;
-    const part = (a, z, first) => {
-      const out = [];
-      for (let c = a; c <= z; c++) {
-        if (!b.cols.size(c)) continue;
-        const m = under && under.find((q) => c >= q[0] && c <= q[2]);
-        if (!m) { out.push(cellTpl(b, r, r, c, cells, { ...o, x: b.num + b.cols.start(c), run: !o.moved || first !== 1 })); continue; }
-        // a merged cell is drawn once: by the first of its rows and columns drawn here. One that begins in the
-        // frozen columns is theirs, but once the rest is scrolled: then it is both's, cut where the frozen ones end
-        if (c !== Math.max(m[0], a) || r !== Math.max(m[1], o.first) || (first !== 1 && m[0] <= o.fc && !o.moved)) continue;
-        if (first === 1 && m[3] > r) up = true;
-        const own = b.pages.get(Math.floor((m[1] - 1) / n) * n + 1), src = own ? own[(m[1] - 1) % n] || [] : null, z3 = Math.min(m[3], b.layout.rows);
-        out.push(cellTpl(b, r, m[1], m[0], src, { ...o, x: b.num + b.cols.start(m[0]), y: b.rows.start(m[1]) - b.rows.start(r), w: (first === 1 && o.moved ? Math.min(o.fixed, b.cols.start(m[2]) + b.cols.size(m[2])) : b.cols.start(m[2]) + b.cols.size(m[2])) - b.cols.start(m[0]), h: b.rows.start(z3) + b.rows.size(z3) - b.rows.start(m[1]) }));
-      }
-      return out;
-    };
-    const froze = part(1, o.fc, 1);
-    return html`<div class="shrow ${cells ? '' : 'wait'}" role="row" aria-rowindex=${r} style=${`top:${top}px;height:${b.rows.size(r)}px`}>
-      <div class="shfix ${o.fc ? 'fz' : ''} ${up ? 'up' : ''}" style=${`width:${b.num + o.fixed}px`}><div class="shn ${r >= o.sel.r1 && r <= o.sel.r2 ? 'on' : ''}" role="rowheader" data-n=${r} style=${`width:${b.num}px`}>${r}</div>${froze}</div>${part(Math.max(o.c0, o.fc + 1), o.c1, 2)}</div>`;
-  }
-
-  function gridTpl(b, g) {
-    const l = b.layout, W = g ? g.clientWidth : 400, H = g ? g.clientHeight : 400, y = b.back ? b.y : g ? g.scrollTop : 0, x = b.back ? b.x : g ? g.scrollLeft : 0;
-    // what is frozen stays in sight only where it leaves room for the rest
-    let [fc, fr] = l.freeze || [0, 0];
-    const wide = fc ? b.cols.start(Math.min(fc, l.cols)) + b.cols.size(Math.min(fc, l.cols)) : 0, tall = fr ? b.rows.start(Math.min(fr, l.rows)) + b.rows.size(Math.min(fr, l.rows)) : 0;
-    if (b.num + wide > W * 0.55) fc = 0;
-    if (HEAD + tall > H * 0.5) fr = 0;
-    fc = Math.min(fc, l.cols); fr = Math.min(fr, l.rows);
-    const fixed = fc ? wide : 0, froze = fr ? tall : 0;
-    const c0 = b.cols.at(x + fixed), c1 = b.cols.at(x + W - b.num), r0 = Math.max(fr + 1, b.rows.at(y + froze) - OVER), r1 = Math.min(l.rows, b.rows.at(y + H - HEAD) + OVER);
-    b.view = { c0, c1, r0, r1, fixed, froze, H, W };
-    const sel = span(b.sel), o = { sel, one: sel.r1 === sel.r2 && sel.c1 === sel.c2, c0, c1, fc, fixed, moved: x > 0 };
-    const rowsOf = (a, z, up) => { const out = []; for (let r = a; r <= z; r++) if (b.rows.size(r)) out.push([r, up + b.rows.start(r)]); return out; };
-    if (l.rows) { want(b, Math.max(1, b.rows.at(y + froze)), Math.max(1, b.rows.at(y + H))); }
-    const colsOf = (a, z) => { const out = []; for (let c = a; c <= z; c++) if (b.cols.size(c)) out.push(c); return out; };
-    const letter = (c) => html`<div class="shl ${c >= sel.c1 && c <= sel.c2 ? 'on' : ''}" role="columnheader" data-l=${c} style=${`left:${b.num + b.cols.start(c)}px;width:${b.cols.size(c)}px;height:${HEAD}px`}>${letters(c)}</div>`;
-    return html`<div class="shall" style=${`width:${b.num + b.cols.total}px;height:${HEAD + b.rows.total}px`}>
-      <div class="shtop ${fr ? 'fz' : ''}" style=${`height:${HEAD + froze}px`}>
-        <div class="shrow" role="row" style=${`top:0;height:${HEAD}px`}><div class="shfix ${fc ? 'fz' : ''}" style=${`width:${b.num + fixed}px`}><div class="shn" style=${`width:${b.num}px`}></div>${colsOf(1, fc).map(letter)}</div>${repeat(colsOf(Math.max(c0, fc + 1), c1), (c) => c, letter)}</div>
-        ${rowsOf(1, fr, HEAD).map(([r, top]) => rowTpl(b, r, top, { ...o, first: 1 }))}
-      </div>
-      ${repeat(rowsOf(r0, r1, HEAD), ([r]) => r, ([r, top]) => rowTpl(b, r, top, { ...o, first: r0 }))}</div>`;
-  }
-
-  // the value of the cell you are on: the text itself, or its formula and what it comes to
+  // the line over the grid: the value of the cell you are on, or its formula and what it comes to; and what goes on
   function barTpl(b) {
-    const s = b.sel, x = cellAt(s.r, s.c), t = whole && whole.at === `${at} ${s.r} ${s.c}` ? whole.t : x ? x.t : '';
-    const long = x && (x.f || x.v || t).length > 40; // (longer than a line of the narrowest there is)
-    if (!long) wide = false;
-    return html`<div class="shbar ${wide ? 'open' : ''}"><b>${place(s)}</b>${x && x.f ? html`<span class="shval fx">=${x.f}</span>${x.q ? nothing : html`<span class="shex">${x.v || t}</span>`}` : html`<span class="shval" dir="auto">${x && x.v ? x.v : t}</span>`}${long ? html`<button class="shmore" aria-expanded=${wide ? 'true' : 'false'} aria-label=${wide ? 'Less' : 'All of it'} data-tip=${wide ? 'Less' : 'All of it'} @click=${() => { wide = !wide; draw(); }}><bx-icon name=${wide ? 'chevron-up' : 'chevron-down'}></bx-icon></button>` : nothing}</div>`;
+    if (b.ghost) return html`<div class="shbar"><b></b></div>`;
+    const { r, c } = b.sel, x = cellAt(b, r, c), t = v.wholeAt(b, r, c) ?? (x ? x.t : ''), num = x && x.k === 'n' ? ' shfig' : '', wait = !x && !b.pages.get(pageOf(b, r));
+    const long = !!x && (x.f || x.v || t).length > 40; // (longer than a line of the narrowest there is)
+    if (!long) open = false;
+    const how = x && x.f && HOW[x.e] || nothing;
+    return html`<div class="shbar ${open ? 'shopen' : ''}"><b>${place(b.sel)}</b>${x && x.f ? html`<span class="shval shfx">=${x.f}</span>${x.q ? nothing : html`<span class="shex${num}" data-tip=${how} aria-description=${how} data-how=${x.e || nothing}>${x.v || t}</span>`}`
+      : html`<span class="shval${num}${wait ? ' shwait' : ''}" dir="auto">${(x && x.v) || t}</span>`}${noteTpl(b)}${long ? html`<button class="shmore" aria-expanded=${open ? 'true' : 'false'} aria-label=${open ? 'Less' : 'All of it'} data-tip=${open ? 'Less' : 'All of it'} @click=${() => { open = !open; draw(); }}><bx-icon name=${open ? 'chevron-up' : 'chevron-down'}></bx-icon></button>` : nothing}</div>`;
+  }
+
+  // what goes on: a copy; what didn't come (a page of rows: once it didn't a few times, or can't); a calculation
+  function noteTpl(b) {
+    const miss = b.miss && (b.miss.n > 2 || lasts(b.miss.e)) ? b.miss : null, bad = stale || miss;
+    const why = !bad ? '' : bad === stale ? staleWords(bad.e) : said(bad.e);
+    const say = copying.note || why || (b.late.size ? 'Calculating' : '');
+    return html`<span class="shnote ${why && !copying.note ? 'shbad' : ''}" role="status" data-tip=${why || nothing}>${say}</span>${bad && !copying.note ? wayTpl(bad.e, { again: () => { over(bad); bad.again(); }, current: host.current }, 'shact') : nothing}`;
   }
 
   function footTpl(l) {
-    const left = l ? [['chart', l.charts, 'chart'], ['photo', l.pictures, 'picture'], ['maximize', l.shapes, 'shape']].filter(([, n]) => n) : [];
+    const { sheets, at } = v, left = l ? [['chart', l.charts, 'chart'], ['photo', l.pictures, 'picture'], ['maximize', l.shapes, 'shape']].filter(([, n]) => n) : [];
     if (!sheets || (sheets.length < 2 && !left.length && !(l && l.cut))) return nothing;
-    return html`<div class="shfoot">${sheets.length > 1 ? html`<div class="shtabs" role="tablist" aria-label="Sheets" @keydown=${tabKeys}>${sheets.map((s, i) => html`<button class="shtab" role="tab" data-sheet=${i} aria-selected=${i === at ? 'true' : 'false'} tabindex=${i === at ? '0' : '-1'} data-tip=${s.hidden ? 'Hidden in the workbook' : nothing} @click=${() => { if (i !== at) go(i); }}>${s.hidden ? html`<bx-icon name="eye-slash"></bx-icon>` : s.chart ? html`<bx-icon name="chart"></bx-icon>` : nothing}<span>${s.name}</span></button>`)}</div>` : html`<div class="shtabs"></div>`}
-      ${left.length || (l && l.cut) ? html`<div class="shleft">${left.map(([icon, n, word]) => html`<span data-left=${word} data-tip=${`${plural(n, word)} not shown`}><bx-icon name=${icon}></bx-icon>${n}</span>`)}${l && l.cut ? html`<span data-left="cut" data-tip="The file has more"><bx-icon name="ellipsis"></bx-icon>${l.rows.toLocaleString('en')} rows</span>` : nothing}</div>` : nothing}</div>`;
+    const icon = (s) => (s.hidden ? 'eye-slash' : s.chart ? 'chart' : '');
+    const list = (e) => openMenu(e.currentTarget, sheets.map((s, i) => ({ label: s.name, icon: i === at ? 'check' : icon(s), action: `sheet-${i}`, tip: s.hidden ? 'Hidden in the workbook' : '', run: () => { go(i); focus(); } })), { label: 'Sheets' })
+      ?.querySelector(`[data-action="sheet-${at}"]`)?.scrollIntoView({ block: 'center' });
+    // (the wheel goes along them: a mouse has no other way there)
+    const wheel = (e) => { const d = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : 0; if (d) { e.preventDefault(); e.currentTarget.scrollLeft += e.deltaMode ? d * 40 : d; } };
+    return html`<div class="shfoot">${sheets.length > 1 && many ? html`<button class="shlist" aria-label="All sheets" aria-haspopup="menu" data-tip="All sheets" @click=${list}><bx-icon name="list"></bx-icon></button>` : nothing}
+      ${sheets.length > 1 ? html`<div class="shtabs" role="tablist" aria-label="Sheets" @keydown=${tabKeys} @wheel=${wheel}>${sheets.map((s, i) => html`<button class="shtab" role="tab" data-sheet=${i} aria-selected=${i === at ? 'true' : 'false'} tabindex=${i === at ? '0' : '-1'} data-tip-title=${s.hidden ? s.name : nothing}
+        data-tip=${s.hidden ? 'Hidden in the workbook' : wide(v, s.name) > 180 ? s.name : nothing} @click=${() => go(i)}>${icon(s) ? html`<bx-icon name=${icon(s)}></bx-icon>` : nothing}<span>${s.name}</span></button>`)}</div>` : html`<div class="shtabs"></div>`}
+      ${left.length || (l && l.cut) ? html`<div class="shleft">${left.map(([name, n, word]) => html`<span data-left=${word} data-tip=${`${plural(n, word)} not shown`}><bx-icon name=${name}></bx-icon>${n}</span>`)}${l && l.cut ? html`<span data-left="cut" data-tip="The file has more"><bx-icon name="ellipsis"></bx-icon>${l.rows.toLocaleString('en')} rows</span>` : nothing}</div>` : nothing}</div>`;
+  }
+  function tabKeys(e) {
+    const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key], n = v.sheets.length;
+    if (!d) return;
+    e.preventDefault();
+    const i = (v.at + d + n) % n;
+    go(i);
+    el.querySelector(`[data-sheet="${i}"]`)?.focus({ preventScroll: true });
+  }
+  // tabs: the marked one is brought into sight when it is another one or they have another width; and do they all fit?
+  function tabs() {
+    const t = el.querySelector('.shtabs'), on = t && t.querySelector('[aria-selected=true]');
+    if (!on || !t.clientWidth) return;
+    fresh = false;
+    const x = on.offsetLeft - t.offsetLeft, was = many;
+    if (x < t.scrollLeft) t.scrollLeft = x; else if (x + on.offsetWidth > t.scrollLeft + t.clientWidth) t.scrollLeft = x + on.offsetWidth - t.clientWidth;
+    many = t.scrollWidth > t.clientWidth;
+    if (many !== was) { fresh = true; redraw(); }
   }
 
   function draw() {
-    if (dead) return;
-    const b = cur(), say = err || (sheets && sheets[at] && sheets[at].chart ? 'A chart, which isn’t drawn here' : b && !b.layout.rows ? 'Empty' : '');
     const g = grid();
-    el.setAttribute('aria-busy', b || err ? 'false' : 'true');
-    const body = say ? html`<div class="shsay ${err ? 'err' : ''}">${say}</div>` : html`${b ? barTpl(b) : html`<div class="shbar"><b></b></div>`}
-      <div class="shgrid ${b && b.layout.noLines ? 'plain' : ''}" role="grid" tabindex="0" aria-label=${(sheets && sheets[at] && sheets[at].name) || 'Sheet'} aria-rowcount=${b ? b.layout.rows : nothing} aria-colcount=${b ? b.layout.cols : nothing}
-        @scroll=${scrolled} @keydown=${keys} @mousedown=${hold} @pointerdown=${down} @pointermove=${move} @pointerup=${up} @pointercancel=${up}>${b ? gridTpl(b, g) : nothing}</div>`;
-    render(html`${body}${footTpl(b && b.layout)}`, el);
+    if (dead || (g && !g.clientWidth)) return; // (it is out of the page: drawn when it is back)
+    cancelAnimationFrame(frame); frame = 0;
+    const sheet = v.sheets && v.sheets[v.at], real = cur(), once = () => { const { again } = err; err = over(err); again(); draw(); };
+    const say = err ? saysTpl(err.e, { again: once, current: host.current }) : sheet && sheet.chart ? html`<div class="shsay">A chart, which isn’t drawn here</div>` : real && !real.layout.rows ? html`<div class="shsay">Empty</div>` : null;
+    const b = real || (ghost ||= blank({ rows: 99, cols: 26, page: 99, width: 72, height: 20 }, { ghost: true, sel: { r: 0, c: 0, r2: 0, c2: 0 } }));
+    if (b.digit !== v.digit) axes(b);
+    if (!b.ghost && !say) all(b);
+    el.setAttribute('aria-busy', real || err ? 'false' : 'true');
+    render(html`<i class="shdig" aria-hidden="true">0000000000</i>${say || html`${barTpl(b)}
+      <div class="shgrid ${b.layout.noLines ? 'shplain' : ''} ${b.ghost ? 'shghost' : ''}" role="grid" tabindex="0" aria-readonly="true" aria-multiselectable="true" aria-label=${(sheet && sheet.name) || 'Sheet'} aria-rowcount=${b.ghost ? nothing : b.layout.rows} aria-colcount=${b.ghost ? nothing : b.layout.cols}
+        @scroll=${scrolled} @focus=${() => getSelection()?.removeAllRanges()} @keydown=${keys.key} @mousedown=${keys.hold} @pointerdown=${keys.down} @pointermove=${keys.move} @pointerup=${keys.up} @pointercancel=${keys.up}>${gridTpl(v, b, g)}</div>`}${footTpl(real && real.layout)}`, el);
+    if (fresh) tabs();
     const now = grid();
-    if (b && now && b.back) {
-      b.back = false;
-      now.scrollTop = b.y; now.scrollLeft = b.x;
-      redraw();
-    } else if (b && now && !g) redraw(); // (drawn before there was a box to measure)
+    if (!now || b.ghost) return;
+    if (b.back) { b.back = false; now.scrollTop = b.y / b.view.k; now.scrollLeft = b.x; redraw(); } else if (!g) redraw(); // (drawn before there was a box to measure)
+    const on = `${v.id}-${b.sel.r}-${b.sel.c}`; // (a screen reader says the cell you are on; none when it is out of sight)
+    if (now.querySelector(`#${on}`)) now.setAttribute('aria-activedescendant', on); else now.removeAttribute('aria-activedescendant');
+    want(b);
   }
 
-  // --- where you are ----------------------------------------------------------------------------
+  function focus() { const g = grid(); g?.focus({ preventScroll: true }); return !!g; }
 
-  function select(r, c, more) {
-    const b = cur();
-    if (!b || !b.layout.rows) return;
-    const m = !more && (b.under.get(r) || []).find((q) => c >= q[0] && c <= q[2]);
-    if (m) { r = m[1]; c = m[0]; }
-    b.sel = more ? { ...b.sel, r2: r, c2: c } : { r, c, r2: r, c2: c };
-    whole = null;
-    const x = cellAt(r, c);
-    if (!more && x && x.m) {
-      const at2 = `${at} ${r} ${c}`;
-      ask({ sheet: at, cell: `${letters(c)}${r}` }).then((p) => { if (cur() === b && b.sel.r === r && b.sel.c === c) { whole = { at: at2, t: p.t }; redraw(); } }, () => {});
-    }
-  }
+  el.addEventListener('copy', copying.copy);
+  el.addEventListener('keydown', (e) => { if (e.key !== 'Escape' || !open) return; e.preventDefault(); e.stopPropagation(); open = false; draw(); }); // (first that, then what the view stands in)
 
-  // reveal: scrolled just as far as it takes to see it
-  function reveal(r, c) {
-    const b = cur(), g = grid(), v = b.view;
-    const top = b.rows.start(r), left = b.cols.start(c);
-    if (r > 0 && top < g.scrollTop + v.froze) g.scrollTop = Math.max(0, top - v.froze);
-    else if (top + b.rows.size(r) > g.scrollTop + v.H - HEAD) g.scrollTop = top + b.rows.size(r) - v.H + HEAD;
-    if (left < g.scrollLeft + v.fixed) g.scrollLeft = Math.max(0, left - v.fixed);
-    else if (left + b.cols.size(c) > g.scrollLeft + v.W - b.num) g.scrollLeft = Math.min(left - v.fixed, left + b.cols.size(c) - v.W + b.num);
-  }
-
-  function keys(e) {
-    const b = cur();
-    if (!b || !b.layout.rows || e.altKey) return;
-    const s = b.sel, ctrl = e.ctrlKey || e.metaKey, r = e.shiftKey ? s.r2 : s.r, c = e.shiftKey ? s.c2 : s.c;
-    const m = !e.shiftKey && (b.under.get(r) || []).find((q) => c >= q[0] && c <= q[2]); // (past a merged cell, not into it)
-    const page = Math.max(1, Math.floor((b.view.H - HEAD - b.view.froze) / Math.max(1, b.rows.size(r))) - 1);
-    const to = {
-      ArrowDown: () => [ctrl ? step(b.rows, b.layout.rows + 1, -1) : step(b.rows, m ? m[3] : r, 1), c], ArrowUp: () => [ctrl ? step(b.rows, 0, 1) : step(b.rows, r, -1), c],
-      ArrowRight: () => [r, ctrl ? step(b.cols, b.layout.cols + 1, -1) : step(b.cols, m ? m[2] : c, 1)], ArrowLeft: () => [r, ctrl ? step(b.cols, 0, 1) : step(b.cols, c, -1)],
-      PageDown: () => [step(b.rows, r, page), c], PageUp: () => [step(b.rows, r, -page), c],
-      Home: () => [ctrl ? step(b.rows, 0, 1) : r, step(b.cols, 0, 1)], End: () => [ctrl ? step(b.rows, b.layout.rows + 1, -1) : r, step(b.cols, b.layout.cols + 1, -1)],
-    }[e.key];
-    if (to) { e.preventDefault(); const [a, z] = to(); select(a, z, e.shiftKey); reveal(a, z); draw(); } else if (ctrl && e.key.toLowerCase() === 'a') {
-      e.preventDefault(); b.sel = { ...b.sel, r: 1, c: 1, r2: b.layout.rows, c2: b.layout.cols }; draw();
-    }
-  }
-
-  let drag = 0, tap = null;
-  const hit = (e) => { const t = document.elementFromPoint(e.clientX, e.clientY), x = t && t.closest && t.closest('.shc, .shl, .shn'); return x && el.contains(x) ? x.dataset : null; };
-  function pick(d, more) {
-    const b = cur(), { rows, cols } = b.layout;
-    if (d.c) select(+d.r, +d.c, more);
-    else if (d.l) b.sel = { r: 1, r2: rows, c: more ? b.sel.c : +d.l, c2: +d.l };
-    else if (d.n) b.sel = { c: 1, c2: cols, r: more ? b.sel.r : +d.n, r2: +d.n };
-    draw();
-  }
-  const hold = (e) => { if (e.target !== e.currentTarget) { e.preventDefault(); e.currentTarget.focus({ preventScroll: true }); } };
-  function down(e) {
-    if (e.button || !cur()) return;
-    const d = hit(e);
-    if (!d) return;
-    if (e.pointerType !== 'mouse') { tap = { x: e.clientX, y: e.clientY }; return; } // (a finger may be about to scroll)
-    drag = 1;
-    pick(d, e.shiftKey);
-  }
-  function move(e) { if (drag && e.buttons & 1) { const d = hit(e); if (d && (d.c || d.l || d.n)) pick(d, true); } else drag = 0; }
-  function up(e) { drag = 0; if (tap && e.type === 'pointerup' && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8) { const d = hit(e); if (d) pick(d, false); } tap = null; }
-  function tabKeys(e) {
-    const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-    if (!d) return;
-    e.preventDefault();
-    const i = (at + d + sheets.length) % sheets.length;
-    go(i);
-    el.querySelector(`[data-sheet="${i}"]`)?.focus();
-  }
-  el.addEventListener('copy', (e) => {
-    const b = cur();
-    if (!b || String(getSelection()) || !b.layout.rows) return;
-    const s = span(b.sel);
-    if ((s.r2 - s.r1 + 1) * (s.c2 - s.c1 + 1) > 2e6) return;
-    e.clipboardData.setData('text/plain', whole && whole.at === `${at} ${b.sel.r} ${b.sel.c}` && s.r1 === s.r2 && s.c1 === s.c2 ? whole.t : copied(b.sel, cellAt));
-    e.preventDefault();
-  });
-
+  // Its box, and how wide a digit is: another width, a font that came later, a place where it has none (closed for now)
   let shown = true;
-  const box = new ResizeObserver(() => { const is = el.clientHeight > 0; if (is && !shown && cur()) cur().back = true; shown = is; redraw(); });
-  box.observe(el);
+  const fit = new ResizeObserver(() => {
+    const is = el.clientHeight > 0, w = el.querySelector('.shdig').getBoundingClientRect().width / 10;
+    if (is && !shown && cur()) cur().back = true;
+    shown = is;
+    if (w && w !== v.digit) {
+      const s = getComputedStyle(el.querySelector('.shdig')), css = (name) => s.getPropertyValue(name).trim();
+      v.digit = w; v.fonts = { base: `${s.fontSize} ${s.fontFamily}`, mono: `${css('--bx-mono-size') || s.fontSize} ${css('--bx-mono') || 'monospace'}` };
+      forget();
+    }
+    fresh = true;
+    if (is) draw();
+  });
   draw();
-  return { el, load, close() { dead = true; gen++; box.disconnect(); cancelAnimationFrame(frame); }, get sheet() { return at; } };
+  fit.observe(el); fit.observe(el.querySelector('.shdig'));
+  return {
+    el, focus, load: () => load(),
+    moved() { if (cur()) cur().back = true; fresh = true; draw(); },
+    close() { dead = true; gen++; over(err); over(stale); for (const b of books.values()) over(b.miss); books = new Map(); keys.stop(); fit.disconnect(); cancelAnimationFrame(frame); },
+  };
 }

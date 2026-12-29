@@ -11,6 +11,8 @@
 //   scaled(f)    a picture the backend makes previews of (/thumb)
 //   both(f)      a text that has a view as well: the reader goes from one to
 //                the other; first: which of them it opens as
+//   said(e), lasts(e), gone(e), pause(n)   why one isn't shown, whether asking
+//                again can change that, and when
 const EXT = {
   sheet: /\.(xlsx|xlsm|xltx|xltm)$/i,
   table: /\.(csv|tsv)$/i,
@@ -52,7 +54,18 @@ export const scaled = (f) => !!f && !!f.binary && /^image\/(png|jpeg|gif|webp)$/
 export const both = (f) => (!f || f.binary || !viewOf(f) ? '' : viewOf(f) === 'prose' ? 'text' : 'view');
 /** pictureType(f): the type its bytes are drawn as (a text's own route says text). */
 export const pictureType = (f) => (svg(f) ? 'image/svg+xml' : /^image\//.test(f.mime || '') ? f.mime : { bmp: 'image/bmp', avif: 'image/avif', ico: 'image/x-icon', heic: 'image/heic', heif: 'image/heif', tif: 'image/tiff', tiff: 'image/tiff' }[String(f.path).split('.').pop().toLowerCase()] || 'application/octet-stream');
+/** gone(e): this version of the file isn't kept any more: there is a later one. */
+export const gone = (e) => !!e && e.status === 410;
+/** lasts(e): asking again gives the same answer. (Not so where there was no connection, the backend is only starting, or it took too long.) */
+export const lasts = (e) => { const s = (e && e.status) || 0; return s >= 400 && s < 500 && s !== 408 && s !== 425 && s !== 429; };
+/** pause(n): ms until what didn't come n times is asked for once more by itself: later each time. */
+export const pause = (n) => Math.min(10000, 1500 * 2 ** (n - 1));
 /** said(e): why it isn't shown, as a line of its own. */
-export const said = (e) => { const s = String((e && e.message) || e); return s.charAt(0).toUpperCase() + s.slice(1); };
+export const said = (e) => {
+  const s = String((e && e.message) || e);
+  if (gone(e)) return 'This version isn’t kept any more';
+  if (/^(failed to fetch|load failed|networkerror)/i.test(s)) return 'No connection'; // (each browser's own words for it)
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
 /** fileIcon(f): its icon in the list. */
 export const fileIcon = (f) => ({ sheet: 'grid', pages: 'doc', drawn: /\.(pptx|pptm|potx)$/i.test(f.path) || /presentationml|powerpoint/.test(f.mime || '') ? 'chart' : 'doc', picture: 'photo', sound: 'play', film: 'play' })[viewOf(f)] || '';
