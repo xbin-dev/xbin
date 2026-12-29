@@ -11,9 +11,14 @@
 // process gives up what it could reach (docproc_linux.go: it opens no file,
 // makes no connection, starts no program, signals nobody, maps nothing
 // executable) and takes limits: as much memory as its document may need, and
-// docProcCPU of processor time. It ends with its document, when it is asked
-// to, or when it takes too long: what goes wrong in it is one document that
-// isn't shown. It starts in about 15 ms.
+// docProcCPU of processor time. (What the memory's limit doesn't count, page
+// tables for one, the tile's own does, and the kernel ends a reader before
+// this process then.) It ends with its document, when it is asked to, or when
+// it takes too long: what goes wrong in it is one document that isn't shown.
+// It starts in about 15 ms.
+//
+// Nothing it says is taken on its word: how long its answer is, what status
+// a route is to answer with.
 //
 //	docOnce(ctx, doc, op, args, out)   one question about one document
 //	startDoc(ctx, doc) → *docProc      …or several: ask, close (a workbook
@@ -24,6 +29,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -47,6 +53,7 @@ const (
 	docProcEnv    = "AGENT_DOC_PROC" // set: this process reads one document and nothing else. The memory it may take, and "open" where it has no filter: "402653184", "402653184 open"
 	docProcCPU    = 120              // seconds, of all its answers together
 	docProcStack  = 128 << 20        // of one goroutine: past it the process ends (Go's own limit is a gigabyte)
+	docProcThread = 200              // past it the process ends (Go's own limit is 10,000, and all of a tile may have 512)
 	docMaxHeader  = 32 << 20         // of a question or an answer
 	docMaxPayload = maxBinaryFileBytes + 1<<20
 	docNotSealed  = "not sealed: " // how it says that it couldn't give something up
@@ -156,6 +163,7 @@ func docProcMain(mem int, filter bool) {
 	docProcHere = true
 	log.SetFlags(0) // (what it says goes to the backend's log: heard)
 	debug.SetMaxStack(docProcStack)
+	debug.SetMaxThreads(docProcThread)
 	debug.SetMemoryLimit(int64(mem) * 7 / 10)
 	_, _ = time.Now().Zone() // (the zone's file is read now or never)
 	in, out := bufio.NewReaderSize(os.Stdin, 1<<20), bufio.NewWriterSize(os.Stdout, 1<<16)
@@ -239,18 +247,28 @@ func readDocMsg(r io.Reader, v any) ([]byte, error) {
 	if jn > docMaxHeader || bn > docMaxPayload {
 		return nil, errors.New("a message larger than any")
 	}
-	j := make([]byte, jn)
-	if _, err := io.ReadFull(r, j); err != nil {
+	j, err := readPart(r, int(jn))
+	if err != nil {
 		return nil, err
 	}
-	var blob []byte
-	if bn > 0 {
-		blob = make([]byte, bn)
-		if _, err := io.ReadFull(r, blob); err != nil {
-			return nil, err
-		}
+	blob, err := readPart(r, int(bn))
+	if err != nil {
+		return nil, err
 	}
 	return blob, json.Unmarshal(j, v)
+}
+
+// readPart reads n bytes, and takes memory for them as they come.
+func readPart(r io.Reader, n int) ([]byte, error) {
+	if n == 0 {
+		return nil, nil
+	}
+	var b bytes.Buffer
+	b.Grow(min(n, 1<<20))
+	if _, err := io.CopyN(&b, r, int64(n)); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
 }
 
 // --- the memory they have together -----------------------------------------------------
@@ -507,6 +525,9 @@ func (p *docProc) ask(ctx context.Context, op string, args, out any) (file []byt
 		return nil, err
 	}
 	if a.Error != "" {
+		if a.Code < 400 || a.Code > 599 {
+			a.Code = http.StatusUnprocessableEntity
+		}
 		return nil, &docError{a.Error, a.Code}
 	}
 	return file, json.Unmarshal(a.Out, out)

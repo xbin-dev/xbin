@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -316,6 +317,41 @@ func TestDocProcEndsAlone(t *testing.T) {
 	var e *docError
 	if err := probe(context.Background(), "panic", &n); !errors.As(err, &e) || *e != *errDocBroken {
 		t.Fatalf("a panic is the document's error, and what it says is for the log: %v", err)
+	}
+}
+
+// What a reader answers is not taken on its word: one that promises more than
+// it sends costs nothing, and one that names a status gets a refusal's.
+func TestDocProcIsNotBelieved(t *testing.T) {
+	was, known := docCommand, docFit.known
+	defer func() { docCommand, docFit.known = was, known }()
+	docFit.known = true
+	says := func(script string) error {
+		docCommand = func() []string { return []string{"/bin/sh", "-c", script} }
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		var out any
+		return probe(ctx, "", &out)
+	}
+	for _, code := range []string{"000", "101", "200", "999"} {
+		err := says(`printf '\030\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0{"error":"x","code":` + code + `}'; cat > /dev/null`)
+		if code == "000" { // (no number in JSON)
+			if err != errDocFailed {
+				t.Errorf("an answer that is none: %v", err)
+			}
+			continue
+		}
+		var e *docError
+		if !errors.As(err, &e) || e.Msg != "x" || e.Code != http.StatusUnprocessableEntity {
+			t.Errorf("a status of %s: %+v", code, err)
+		}
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	err := says(`printf '\0\0\0\001\0\0\0\0\0\0\0\007\0\0\0\0'; cat > /dev/null`)
+	runtime.ReadMemStats(&after)
+	if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; err != errDocSlow || mb > 8 {
+		t.Errorf("130 MB that are promised: %v, %d MB", err, mb)
 	}
 }
 

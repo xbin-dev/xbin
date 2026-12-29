@@ -138,7 +138,7 @@ func (s *bookShelf) tidy(keep string) {
 	}
 }
 
-// room has the workbook count for n of what the readers have together.
+// take has the workbook count for n of what the readers have together.
 func (h *heldBook) take(ctx context.Context, n int) error {
 	if n <= h.room {
 		return nil
@@ -183,7 +183,8 @@ func (h *heldBook) ask(ctx context.Context, f *ReplFile, q sheetAsk) (said sheet
 		}
 		return said, err
 	}
-	if h.read = said.Read; q.Sheet < 0 {
+	h.read = slices.Clone(said.Read[:min(len(said.Read), docMaxEntries)]) // (a workbook has no more sheets than parts)
+	if q.Sheet < 0 {
 		h.main = said.Sheet
 	}
 	takes := h.p.takes()
