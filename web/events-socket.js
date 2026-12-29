@@ -4,6 +4,11 @@
  * pictures come over it by reference (`images=ref`, D416): it carries every
  * session's events, whichever of them the page shows.
  *
+ * A `reload` that goes out while the socket is down isn't lost: every one has
+ * a mark, the page comes back with the last it had (`reloads=`), and xbind
+ * sends what came since as it sends any other. So a tile that changed
+ * meanwhile reloads, and no other does.
+ *
  * Also keeps the registry of mounted <bx-frame> elements used for
  * longest-prefix reload targeting: a change inside apps/calendar/widgets/x
  * reloads only the most specific mounted frame.
@@ -14,13 +19,15 @@ const reconnects = new Set();
 let ws = null;
 let backoff = 500;
 let opened = false;
+let mark = ''; // the last reload this page knows of
 
 function connect() {
   if (ws) return;
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  ws = new WebSocket(`${proto}//${location.host}/ws/events?images=ref`);
+  ws = new WebSocket(`${proto}//${location.host}/ws/events?images=ref&reloads=${encodeURIComponent(mark)}`);
   ws.onmessage = (m) => {
     let e; try { e = JSON.parse(m.data); } catch { return; }
+    if (e.mark) mark = e.mark;
     for (const h of handlers) { try { h(e); } catch (err) { console.error('bx event handler', err); } }
   };
   ws.onopen = () => {

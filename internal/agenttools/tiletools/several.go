@@ -325,7 +325,14 @@ func (t *tools) buildSeveral(ctx context.Context, s agenttools.Session, args jso
 			if err != nil {
 				return done(agenttools.Errorf("stopped waiting for the build; it goes on: tile_status shows how it stands (%v)", err))
 			}
-			return done(severalAnswer(built))
+			var ran []runner.BuildResult
+			for _, b := range built {
+				if b.Refused == "" && !b.Unchanged {
+					b.BuildResult.Tile = b.Tile
+					ran = append(ran, b.BuildResult)
+				}
+			}
+			return t.given(s, done(severalAnswer(built)), ran...)
 		}), nil
 }
 
@@ -361,6 +368,8 @@ func severalAnswer(built []TileBuilt) agenttools.Result {
 			switch {
 			case !b.Backend:
 				fmt.Fprintf(&w, "  %s: no backend; its pages reloaded\n", name(b))
+			case b.Gen == 0: // its backend had nothing to build, or runs for people alone
+				fmt.Fprintf(&w, "  %s: its pages reloaded\n", name(b))
 			default:
 				fmt.Fprintf(&w, "  %s: generation %d serves now\n", name(b), b.Gen)
 			}

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -132,22 +133,28 @@ func (w *Watcher) Handled() {
 	w.mu.Unlock()
 }
 
-// HandOver hands every change made in the workspace before it was called
-// over to the consumer now, whatever is left of the debounce, and returns
-// once the consumer handled it. For whoever is about to do one thing with
-// everything saved so far: a debounce that other tiles' saves keep going
-// can hold a save back for long.
-func (w *Watcher) HandOver(ctx context.Context) error {
+// HandOver hands every change made before it was called at a path that of
+// says yes to (nil: everywhere) over to the consumer now, whatever is left of
+// the debounce, and returns once the consumer handled it. For whoever is
+// about to do one thing with everything saved so far in a few tiles: a
+// debounce that other tiles' saves keep going can hold a save back for long.
+// All other changes keep their debounce: half of somebody's save, handed
+// over, would be built as it is.
+func (w *Watcher) HandOver(ctx context.Context, of func(path string) bool) error {
 	if err := w.Sync(ctx); err != nil {
 		return err
 	}
+	var paths []string
 	w.mu.Lock()
-	if w.timer != nil {
-		w.timer.Stop()
+	for p := range w.pending {
+		paths = append(paths, p)
 	}
 	w.mu.Unlock()
-	w.flush()
+	if of != nil { // asked without the lock: it may take others
+		paths = slices.DeleteFunc(paths, func(p string) bool { return !of(p) })
+	}
 	w.mu.Lock()
+	w.sendLocked(paths)
 	upto := w.sent
 	if w.heldFlush { // Hold: the batch it keeps is one more
 		upto++

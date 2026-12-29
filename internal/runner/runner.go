@@ -136,6 +136,7 @@ type Runner struct {
 
 	SealedHooks // a sealed component's backend: the release's build, or a development compile (sealed.go, D227)
 	StockHook   // an unchanged builtin tile's: the release's build (stock.go, D415)
+	errorLeads  // what goes out right before a build-error (errorlead.go)
 
 	// Isolate + Rootfs enable per-component sandboxing (auth tier 3): each
 	// backend runs in its own user/mount/pid/net namespaces over an overlay of

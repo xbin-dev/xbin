@@ -70,37 +70,47 @@ func (t *tools) build(ctx context.Context, s agenttools.Session, args json.RawMe
 		p = pp
 	}
 	return t.fly(ctx, p, "build|"+flightOf(s), "a build of "+s.Tile, "{}", "tile_build"+tileArg(s, " "), "is still building", budget, func(ctx context.Context) prep {
-		return done(t.buildRun(ctx, p, s))
+		r, res := t.buildRun(ctx, p, s)
+		return t.given(s, done(r), res...)
 	}), nil
 }
 
-// buildRun asks for the build and words its result.
-func (t *tools) buildRun(ctx context.Context, p auth.Principal, s agenttools.Session) agenttools.Result {
+// given is pr, which has xbind hear of built once the session has it as an
+// answer (Deps.Told).
+func (t *tools) given(s agenttools.Session, pr prep, built ...runner.BuildResult) prep {
+	if t.d.Told != nil && s.Several() && len(built) > 0 {
+		pr.given = func() { t.d.Told(s.ID, built...) }
+	}
+	return pr
+}
+
+// buildRun asks for the build and words its result; built: what was built.
+func (t *tools) buildRun(ctx context.Context, p auth.Principal, s agenttools.Session) (r agenttools.Result, built []runner.BuildResult) {
 	var res runner.BuildResult
 	if !s.API {
 		// a code-only session: boot builds its own tile for it (BareBuild)
 		r, err := t.d.BareBuild(ctx, s.Person, s.Tile)
 		if err != nil {
-			return failed(buildRefusal(&apiError{Status: http.StatusConflict, Msg: err.Error()}), buildFacts{Refused: true})
+			return failed(buildRefusal(&apiError{Status: http.StatusConflict, Msg: err.Error()}), buildFacts{Refused: true}), nil
 		}
 		res = r
 	} else {
 		r := t.call(ctx, p, http.MethodPost, "/api/xbin/tile-build?"+url.Values{"tile": {s.Tile}}.Encode(), nil, maxBody)
 		switch {
 		case r.status == http.StatusGatewayTimeout:
-			return agenttools.Errorf("stopped waiting for the build of %s; it goes on: tile_status shows how it stands", s.Tile)
+			return agenttools.Errorf("stopped waiting for the build of %s; it goes on: tile_status shows how it stands", s.Tile), nil
 		case !r.ok():
-			return failed(buildRefusal(r.err()), buildFacts{Refused: true})
+			return failed(buildRefusal(r.err()), buildFacts{Refused: true}), nil
 		}
 		if err := json.Unmarshal(r.body, &res); err != nil {
-			return agenttools.Errorf("xbind's build answer did not parse: %v", err)
+			return agenttools.Errorf("xbind's build answer did not parse: %v", err), nil
 		}
 	}
 	f := buildFacts{BuildResult: res}
 	if h, ok := t.hold(ctx, p, s); ok && h.Changed > 0 {
 		f.ChangedSince = h.Changed
 	}
-	return buildAnswer(f)
+	return buildAnswer(f), []runner.BuildResult{res}
 }
 
 // buildAnswer words a build's result: on a failure the phase and the

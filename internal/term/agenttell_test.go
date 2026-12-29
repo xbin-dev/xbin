@@ -192,3 +192,25 @@ func TestAgentTellWaitsForIdle(t *testing.T) {
 		t.Fatal("told after its person wrote")
 	}
 }
+
+// A turn that ended with messages held for the agent is followed by theirs:
+// it doesn't rest, and what there is to tell is that turn's.
+func TestAgentRestWithHeldMessages(t *testing.T) {
+	m := NewManager(t.TempDir(), nil)
+	st := &agentState{status: agent.StatusIdle, perms: agent.NewPermissions(), log: agent.NewLog(0, 0), ready: make(chan struct{}), done: make(chan struct{})}
+	m.sessions["s1"] = &Session{ID: "s1", tile: "apps/x", agent: st, hub: termwire.NewHub(0)}
+	st.hold.tell.well = true
+	is := func(when string, wantRests, wantTurn bool) {
+		t.Helper()
+		if _, rests, inTurn := m.AgentRest("s1"); rests != wantRests || inTurn != wantTurn {
+			t.Errorf("%s: rests %v, in a turn %v", when, rests, inTurn)
+		}
+	}
+	is("its turn ended", true, false)
+	st.queue = append(st.queue, queueItem{})
+	is("a message is held", false, true)
+	st.queue, st.flushing = nil, true
+	is("it is being handed over", false, true)
+	st.killed.Store(true)
+	is("it is killed", false, false)
+}

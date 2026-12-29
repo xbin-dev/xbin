@@ -41,6 +41,11 @@ func (st *State) registerTileTools(r *agenttools.Registry) {
 		Bare:         st.bareTileFacts,
 		BareBuild:    st.bareTileBuild,
 		BuildSeveral: st.buildSessionTiles,
+		Told: func(session string, built ...runner.BuildResult) {
+			if st.several != nil {
+				st.several.heard(session, built...)
+			}
+		},
 	})
 }
 
@@ -68,9 +73,10 @@ func (st *State) bareTileBuild(ctx context.Context, person, tile string) (runner
 // buildSessionTiles is tile_build of a session on several tiles that names
 // none: every one with changes, and every one whose last build or start
 // failed, as one build (turnhold.Tracker.BuildAll), each judged as its own
-// build now is. What can't be built says why, also
-// where nothing is known to have changed: a paused tile's saves reach
-// nothing, so nobody counts them.
+// build now is. Changes that are being built already, since the session let go
+// of them at a question, are waited for and answered. What can't be built says
+// why, also where nothing is known to have changed: a paused tile's saves reach
+// nothing.
 func (st *State) buildSessionTiles(ctx context.Context, s agenttools.Session) ([]tiletools.TileBuilt, error) {
 	if st.turnHold == nil {
 		return nil, errors.New("this xbind builds nothing on demand")
@@ -90,8 +96,14 @@ func (st *State) buildSessionTiles(ctx context.Context, s agenttools.Session) ([
 		may = append(may, tile)
 	}
 	waits := st.turnHold.Waits(may)
-	for _, tile := range may { // one that failed is tried again: what it needed may be there by now
-		if !slices.Contains(waits, tile) && st.Run.DeploymentStatus(tile, liveReloadOf(gate, tile)).Error != "" {
+	for _, tile := range may {
+		if slices.Contains(waits, tile) {
+			continue
+		}
+		// One that failed is tried again: what it needed may be there by now.
+		// One that somebody else's save has built is built after that, as
+		// tile_build on one tile does.
+		if d := st.Run.DeploymentStatus(tile, liveReloadOf(gate, tile)); d.Error != "" || d.State == "building" || d.State == "starting" {
 			waits = append(waits, tile)
 		}
 	}
