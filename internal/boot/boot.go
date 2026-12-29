@@ -484,6 +484,7 @@ func (st *State) stepTerminals() error {
 		}
 		return hide
 	}
+	tm.TileApart = st.tileApart // of one nested in another (nestedtiles.go)
 	// D40: restricted terminals mount an ALLOW-LIST view — only readable
 	// components are bound, and the workspace root files are replaced with
 	// redacted copies (xbin.json filtered to readable rows — the full file

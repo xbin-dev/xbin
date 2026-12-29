@@ -62,3 +62,35 @@ func TestListSeveralTiles(t *testing.T) {
 		t.Errorf("a session on one tile: %s", b)
 	}
 }
+
+// A session of theirs the caller may not open — an admin viewing as its
+// person, or the person after they lost one of its tiles — is anybody
+// else's: counted, with neither its name nor a command line; the others of
+// theirs stay as they are.
+func TestListBarredSession(t *testing.T) {
+	fx := newFixture(t)
+	carol := Caller{Reader: "carol", Home: "carol"}
+	before := fx.l.List("apps/x", carol, fx.src)
+	var mine []string
+	for _, s := range before.Sandboxes {
+		if s.Mine {
+			mine = append(mine, s.ID)
+		}
+	}
+	if len(mine) == 0 || sandboxOf(t, before, mine[0]).Procs[0].Cmd == nil {
+		t.Fatalf("the fixture has no session of carol's with a command line: %s", mustJSON(t, before))
+	}
+	carol.Barred = func(id string) bool { return id == mine[0] }
+	after := fx.l.List("apps/x", carol, fx.src)
+	if strings.Contains(ids(after), mine[0]) || after.Others.Sandboxes != before.Others.Sandboxes+1 {
+		t.Errorf("barred: %s, %d counted (before %s, %d)", ids(after), after.Others.Sandboxes, ids(before), before.Others.Sandboxes)
+	}
+	if len(after.Sandboxes) != len(before.Sandboxes)-1 {
+		t.Errorf("another row went too: %s, before %s", ids(after), ids(before))
+	}
+	admin := ada
+	admin.Home, admin.Barred = "carol", carol.Barred
+	if s := sandboxOf(t, fx.l.List("apps/x", admin, fx.src), mine[0]); s.Mine || s.Procs[0].Cmd != nil {
+		t.Errorf("an admin's row of it: %s", mustJSON(t, s))
+	}
+}

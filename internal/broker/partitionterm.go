@@ -124,7 +124,7 @@ func (b *Broker) PersonPartitionKey(userID string) string {
 // PartitionTerminals is the terminal manager's side of a mode switch, and
 // of one partition's end (*term.Manager).
 type PartitionTerminals interface {
-	StopTileSessions(tile string) error
+	StopTileSessions(tile string, why ...term.TileEnd) error
 	WipePartitionTile(tile string, dryRun bool) (term.PartitionTileWipe, error)
 	HoldPartition(tile, pkey string) (release func())
 	StopPartitionSessions(tile, pkey string) error
@@ -160,7 +160,7 @@ func (b *Broker) partitionTerminals() PartitionTerminals {
 // (TermPartition). A session that won't end fails the wipe step.
 func stopPersonTerminals(b *Broker, t wipeTarget) {
 	if tm := b.partitionTerminals(); tm != nil && t.Kind == wipeEverything {
-		_ = tm.StopTileSessions(t.Tile) // wipePersonTerminals asks again, and fails the switch on it
+		_ = tm.StopTileSessions(t.Tile, term.TileSwitched) // wipePersonTerminals asks again, and fails the switch on it
 	}
 }
 
@@ -175,7 +175,7 @@ func wipePersonTerminals(b *Broker, t wipeTarget, sum *wipeSummary) error {
 		return nil
 	}
 	if !t.DryRun {
-		if err := tm.StopTileSessions(t.Tile); err != nil {
+		if err := tm.StopTileSessions(t.Tile, term.TileSwitched); err != nil {
 			return err
 		}
 	}

@@ -1,6 +1,7 @@
 package term
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/auth"
@@ -26,6 +27,20 @@ func (m *Manager) noTerminal(p auth.Principal, cwd string) (tile, why string) {
 // noTerminalLevel is the refusal of a session on a tile the caller has no
 // terminal level on.
 const noTerminalLevel = "your account doesn't have terminal access to this tile"
+
+// notOnIts is the refusal of a session's own token on a tile that isn't one
+// of the session's. Whether its person may open one there isn't said: the
+// tile's code reads this.
+const notOnIts = "this session doesn't have that tile, and a session's token starts others on its own tiles alone: use Add tiles in xbin, or a bx that is signed in as you"
+
+// noLevel is why p may not open a session on tile; ceil is the session
+// whose token p carries, when it carries one.
+func (m *Manager) noLevel(p auth.Principal, tile string, ceil *Session) error {
+	if sessionToken(p) && p.Component != tile && !(ceil != nil && m.setOf(ceil).has(tile)) {
+		return errors.New(notOnIts)
+	}
+	return errors.New(noTerminalLevel)
+}
 
 // sessionTile is the tile a session whose directory is rel opens on, or why
 // it opens on none (sessionDir). Every level, owner, org, policy, target,

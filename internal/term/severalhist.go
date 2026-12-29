@@ -68,6 +68,21 @@ func (m *Manager) HistoryMay(meta HistoryMeta, may func(rel string) bool) bool {
 	return !slices.ContainsFunc(there, func(t string) bool { return !may(t) })
 }
 
+// mayResume is the refusal of p's resume of a past session on several tiles
+// they may not read: one of its tiles that is still there isn't theirs to
+// open a session on now (HistoryMay's question). It is asked of the tiles
+// the session had, whichever the start names: its conversation is about all
+// of them. ceil: see mayOpenOn.
+func (m *Manager) mayResume(p auth.Principal, meta HistoryMeta, ceil *Session) error {
+	there, _ := m.tilesThere(meta.Tiles)
+	for _, t := range there {
+		if !m.mayOpenOn(p, t, ceil) {
+			return &TileRefusal{Tile: t, Err: errors.New(noTerminalLevel)}
+		}
+	}
+	return nil
+}
+
 // wipeSeveral removes the entries of partition pkey whose session had tile
 // among its tiles, with their logs and what they sent their models; dry
 // only counts.

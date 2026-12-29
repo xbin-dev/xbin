@@ -700,7 +700,7 @@ func TestStopSeesAnOpenThatLandsMeanwhile(t *testing.T) {
 	err := m.stopWhere(func(sp sessionPart) bool { return sp.tile == "apps/a" }, func(s *Session) bool {
 		once.Do(func() { close(release); id = <-opened }) // it lands while the stop goes through the sessions there were
 		return s.onTile("apps/a")
-	}, "apps/a")
+	}, "apps/a", m.telling("apps/a"))
 	if err != nil {
 		t.Fatal(err)
 	}

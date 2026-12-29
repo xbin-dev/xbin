@@ -168,7 +168,9 @@ and a shell's terminal token for the sessions on its own tile — and admins
 session: never one that has its person's real home, a home in their
 encrypted volume or their saved sign-in — what the session's own routes
 refuse an admin, the stream doesn't carry to them; `term` events, which say
-that a session exists and its status, still do);
+that a session exists and its status, still do), nor, for the same reason,
+an admin viewing as a person that person's `session` events of a session with
+their saved sign-in or an encrypted home;
 never a tile (its frame token names the user it runs for, its backend's
 token no one: neither follows anybody's sessions). Of a session on several
 tiles both carry `data.tiles` (`component` is its first), and both reach its

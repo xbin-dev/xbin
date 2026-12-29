@@ -23,7 +23,9 @@ different.
   iOS app has the same: *Add tiles* where a new session starts, and behind the
   tiles' icons at a session's head.
 - **From a shell**: `bx agent run --tile apps/orders --tile apps/shop
-  --tile apps/stock "<prompt>"`. The session starts in the first one.
+  --tile apps/stock "<prompt>"`. The session starts in the first one. Run it in a
+  terminal that has all of these tiles, or from a `bx` that is signed in as you. A
+  terminal on one tile starts sessions on that tile alone: use *Add tiles* there.
 - **Your workspace agent** starts one when you ask it for a change across tiles.
   You approve it once: every tile stands on that one approval with why it is
   needed, who else can change it and a tick you can take away
@@ -153,7 +155,9 @@ or changes a file there where it wouldn't in the first one.
 - **Taking a change back is git's**, tile by tile. There is no single press for all of
   them.
 - **It ends like a session on one tile, when any of its tiles would end it**: a tile
-  deleted, its source no longer trusted, its partition switched.
+  deleted, its source no longer trusted, its partition switched. Before it ends it
+  says which tile and why. After a tile was deleted its conversation can be resumed
+  without that tile, unless it was the first.
 - On partitioned tiles the session's conversation is deleted with your partition of any
   of them.
 

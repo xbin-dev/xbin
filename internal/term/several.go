@@ -239,7 +239,7 @@ func (m *Manager) gateTile(p auth.Principal, name string, ceil *Session) (string
 	case why != "" || !p.CanReadTile(tile):
 		return "", errors.New(noSuchTile)
 	case !m.mayOpenOn(p, tile, ceil):
-		return "", errors.New(noTerminalLevel)
+		return "", m.noLevel(p, tile, ceil)
 	case !dirWithoutLink(m.Root, tile):
 		return "", errTileLink
 	}
