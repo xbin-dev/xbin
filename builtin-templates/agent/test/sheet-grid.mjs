@@ -86,7 +86,7 @@ part('edges', async () => {
   const light = await inks(5); await page.evaluate(() => { document.documentElement.style.cssText = 'color-scheme: dark; --bx-text: rgb(233, 234, 240)'; });
   const dark = [await inks(5), await inks(3)];
   await page.evaluate(() => { document.documentElement.style.cssText = ''; });
-  ok('…the lines of a filled total are seen in the dark theme: black on a pale fill, white on a dark one', light === 'rgb(0, 0, 0) rgb(0, 0, 0)' && dark[0] === 'rgb(0, 0, 0) rgb(255, 255, 255)' && dark[1].startsWith('rgb(233, 234, 240)'), `${light} | ${dark.join(' | ')}`);
+  ok('…the lines of a filled total are seen in the dark theme: grey between a pale fill and the page, white on a dark one', light === 'rgb(0, 0, 0) rgb(0, 0, 0)' && /^rgb\(1[012]\d, 1[012]\d, 1[012]\d\) rgb\(255, 255, 255\)$/.test(dark[0]) && dark[1].startsWith('rgb(233, 234, 240)'), `${light} | ${dark.join(' | ')}`);
   await page.emulateMedia({ forcedColors: 'active' });
   ok('…with the colours of the system, which draw no shadow, there are lines all the same', await page.$eval('#conv .shc[data-r="1"][data-c="1"]', (e) => { const s = getComputedStyle(e); return s.borderRightWidth === '1px' && s.borderRightStyle === 'solid' && s.boxShadow === 'none'; }));
   ok('no page errors', errors.length === 0, errors.join(' | '));

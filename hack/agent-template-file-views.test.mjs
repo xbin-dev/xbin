@@ -140,8 +140,6 @@ test('colours are read in both themes', () => {
   assert.deepEqual(colours({ bg: '#1F3864', c: '#FFFFFF' }), { ink: 'rgb(255 255 255)', fill: 'rgb(31 56 100)', line: 'light-dark(rgb(0 0 0), rgb(255 255 255))', paper: false, past: '' });
   assert.equal(colours({ bg: '#1F3864' }).ink, 'rgb(255 255 255)');
   assert.equal(colours({ bg: '#FFFF00' }).ink, 'rgb(0 0 0)');
-  // a line on a pale fill is black in the dark theme too, whatever the cell's ink; on a dark one it is white there
-  assert.deepEqual([colours({ bg: '#FFF2CC', c: '#FF0000' }).line, colours({ bg: '#C00000' }).line], ['rgb(0 0 0)', 'light-dark(rgb(0 0 0), rgb(255 255 255))']);
   assert.match(colours({ c: '#0000FF' }, '#FF0000').ink, /rgb\(255 0 0\)/); // a number format's own colour counts first
   // what of a text runs on past its fill has the ink it would have without one
   assert.deepEqual(['#FF0000', '#FFFFFF', ''].map((c) => colours({ bg: '#FFF2CC', c }).past), ['#FF0000', '#FFFFFF', ''].map((c) => colours({ c }).ink));
@@ -157,6 +155,16 @@ test('the red of a number that is less than nothing is read, and is red, on the 
     const ink = colours({ bg }, '#FF0000').ink.match(/\d+/g).map(Number);
     reads(ink, bg, 2.95);
     assert.ok(ink[0] > ink[1] + 60 && ink[0] > ink[2] + 60, `${ink} on ${bg} isn't red`);
+  }
+});
+
+test('the lines of a filled cell are seen on the dark page, from the fill and from beside it', () => {
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), panel = '#1F2028';
+  const lum = (c) => { const [r, g, b] = c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05; }, off = (a, b) => Math.max(lum(a), lum(b)) / Math.min(lum(a), lum(b));
+  for (const bg of ['#FFF2CC', '#E2EFDA', '#D9E2F3', '#FFFF00', '#A9D08E', '#A0A0A0', '#808080', '#C00000', '#1F3864', '#7F6000', '#000000']) {
+    const { line } = colours({ bg, c: '#FF0000' }), [, day, night] = line.match(/^light-dark\((rgb\([^)]*\)), (rgb\([^)]*\))\)$/), ink = night.match(/\d+/g).map(Number); // (whatever the cell's ink)
+    assert.equal(day, 'rgb(0 0 0)');                                          // as in the file
+    assert.ok(off(ink, hex(bg)) >= 2.5 && off(ink, hex(panel)) >= 2.5, `${line} on ${bg}: ${off(ink, hex(bg)).toFixed(2)}, ${off(ink, hex(panel)).toFixed(2)}`);
   }
 });
 

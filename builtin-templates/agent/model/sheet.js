@@ -106,12 +106,23 @@ function readable(ink, bg, least) {
 }
 
 /**
+ * between(bg): the grey a line has at the edge of that fill on the dark page, to be seen from both: a total has one over
+ * it and two under it, and black there would be the page, white the pale fill. White on a fill that isn't pale.
+ */
+function between(bg) {
+  const a = light(bg) + 0.05, b = light(NIGHT) + 0.05, y = Math.sqrt(a * b);
+  if (1.05 / a > a / y) return WHITE;
+  const v = 255 * (1.055 * (y - 0.05) ** (1 / 2.4) - 0.055);
+  return [v, v, v];
+}
+
+/**
  * colours(look, own): {ink, fill, paper, line, past} in CSS for a cell of that
  * look; own: the ink its number format has for this value. '' : the page's own.
  * A cell without a fill has the page's paper, so its ink is one for each theme;
  * on a fill of its own it is the file's, as far as it can be read there, and
- * its lines are black as in the file, but in the dark theme what of black and
- * white is seen on it (the page's own ink isn't, on a pale one). past: the ink
+ * its lines are black as in the file, but in the dark theme what is seen there
+ * (between; the page's own ink isn't, on a pale one). past: the ink
  * of what of its text runs on past the fill, over paper. A white fill is paper:
  * a sheet painted white is one without lines.
  */
@@ -119,7 +130,7 @@ export function colours(look = {}, own = '') {
   const ink = own || look.c || '', past = ink ? (contrast(parts(ink), WHITE) < 1.6 ? '' : `light-dark(${css(parts(ink))}, ${css(readable(parts(ink), NIGHT, 4.5))})`) : '';
   if (!look.bg || contrast(parts(look.bg), WHITE) < 1.03) return { fill: '', line: '', paper: !!look.bg, ink: past, past };
   const bg = parts(look.bg);
-  const line = onIt(bg) === BLACK ? css(BLACK) : `light-dark(${css(BLACK)}, ${css(WHITE)})`; // theme-ok: on a fill of the workbook's own
+  const line = `light-dark(${css(BLACK)}, ${css(between(bg))})`; // theme-ok: on a fill of the workbook's own
   return { fill: css(bg), line, paper: false, ink: css(ink ? readable(parts(ink), bg, 3) : onIt(bg)), past };
 }
 
