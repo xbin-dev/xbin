@@ -20,7 +20,11 @@ func openWhole(ctx context.Context, data []byte) (b *viewBook, pages [][]*sheetP
 		if err := b.readSheet(ctx, data, b.sheets[i]); err != nil {
 			return b, nil, err
 		}
-		b.calculate(ctx, data, i)
+		var found []foundCell
+		if at, _ := b.wants(b.sheets[i].data); len(at) > 0 {
+			_ = b.calcSheet(data, i, func(f foundCell) error { found = append(found, f); return ctx.Err() })
+		}
+		b.calculated(b.sheets[i].data, found)
 		var all []*sheetPage
 		for from := 1; ; {
 			p, err := b.page(ctx, i, from)

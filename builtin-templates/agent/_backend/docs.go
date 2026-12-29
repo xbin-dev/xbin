@@ -234,16 +234,25 @@ func (ag *Agent) toolDocRead(ctx context.Context, run *Run, cfg Config, args map
 }
 
 // readDocument renders one document for doc_read (and for file_read on a
-// document, with no arguments).
+// document, with no arguments), in a process of its own (docproc.go) — but
+// a PDF, whose reader is a sandbox already (docs_pdf.go).
 func readDocument(ctx context.Context, name, mime string, data []byte, args map[string]any) (string, error) {
-	head := data
-	if len(head) > 8 {
-		head = head[:8]
-	}
-	kind := docKind(name, mime, head)
-	if kind == "" {
+	switch docKind(name, mime, data[:min(len(data), 8)]) {
+	case "":
 		return "", fmt.Errorf("%s isn't a document doc_read reads (PDF, .docx, .xlsx, .pptx, CSV) — file_read reads text, file_view images", name)
+	case "pdf":
+		return readDocumentHere(ctx, name, mime, data, args)
 	}
+	ctx, cancel := context.WithTimeout(ctx, 100*time.Second)
+	defer cancel()
+	var out string
+	_, err := docTry(ctx, docFile{name, mime, data}, "text", func(calc bool) any { return docTextArgs{args, calc} }, nil, &out)
+	return out, err
+}
+
+// readDocumentHere is readDocument in the process it is called in.
+func readDocumentHere(ctx context.Context, name, mime string, data []byte, args map[string]any) (string, error) {
+	kind := docKind(name, mime, data[:min(len(data), 8)])
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	lead := fmt.Sprintf("%s — %s, %s\n\n", name, kindName[kind], humanBytes(len(data)))
@@ -529,12 +538,13 @@ func (ag *Agent) toolSheetWrite(ctx context.Context, run *Run, cfg Config, args 
 			return "", fmt.Errorf("loading %s failed: %v", key, err)
 		}
 	}
-	out, res, err := writeSheet(data, ops)
+	res := sheetResult{}
+	out, err := docTry(ctx, docFile{key, mimeXlsx, data}, "sheetWrite", func(calc bool) any { return docSheetArgs{raw, calc} }, nil, &res)
 	if err != nil {
 		return "", err
 	}
-	preview, perr := xlsxPreviewHTML(out, key)
-	if perr != nil {
+	preview := ""
+	if _, err := docTry(ctx, docFile{key, mimeXlsx, out}, "sheetHTML", func(calc bool) any { return docSheetArgs{nil, calc} }, nil, &preview); err != nil {
 		preview = ""
 	}
 	_, what, err := ag.showDoc(ctx, run, "sheet_write", key, mimeXlsx, out, preview)
@@ -543,12 +553,12 @@ func (ag *Agent) toolSheetWrite(ctx context.Context, run *Run, cfg Config, args 
 	}
 	var b strings.Builder
 	b.WriteString(what + "\n")
-	for _, l := range res.done {
+	for _, l := range res.Done {
 		b.WriteString("- " + l + "\n")
 	}
-	if len(res.results) > 0 {
+	if len(res.Results) > 0 {
 		b.WriteString("Computed:\n")
-		for _, l := range res.results {
+		for _, l := range res.Results {
 			b.WriteString("- " + l + "\n")
 		}
 	}

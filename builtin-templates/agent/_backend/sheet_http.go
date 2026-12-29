@@ -1,18 +1,21 @@
 // sheet_http.go — GET /runs/{id}/sheet: a workbook among the session files, or
-// a table in a text file (CSV, TSV), to look at (D442). The first answer has the workbook's sheets, the layout of
-// one of them and its first rows; `from` asks for the rows after those,
-// `sheet` for another sheet, `cell` for one cell with all of its text. Same
-// access as /raw: a viewer of the run.
+// a table in a text file (CSV, TSV), to look at (D442). The first answer has
+// the workbook's sheets, the layout of one of them and its first rows; `from`
+// asks for the rows after those, `sheet` for another sheet, `cell` for one
+// cell with all of its text. Same access as /raw: a viewer of the run.
 //
-// A workbook that was read stays read for the pages that follow: held by its
-// blob, which never changes (a text file: by what it holds), at most bookMaxHeld together and bookIdle after
-// it was last looked at. Two are read at a time.
+// A workbook is read by a process of its own (docproc.go), which stays for
+// the pages that follow: found by the file's blob, which never changes (a
+// text file: by what it holds), at most bookMost of them, bookMaxHeld of
+// memory between them, bookIdle after they were last asked. What is answered
+// goes to the client as that process wrote it.
 package main
 
 import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -26,17 +29,20 @@ import (
 )
 
 const (
-	bookMaxHeld = 192 << 20
+	bookMost    = 4
+	bookMaxHeld = 384 << 20
 	bookIdle    = 5 * time.Minute
 	bookTime    = 25 * time.Second // to open one and read a sheet of it
 	sheetRev    = 1                // counts what the same file is answered with: an answer kept from before is then asked for again
 )
 
-// heldBook is a workbook being looked at.
+var errSheetNone = &docError{"there is no such sheet", http.StatusNotFound}
+
+// heldBook is a workbook being looked at: the process that has it.
 type heldBook struct {
-	mu   sync.Mutex
-	b    *viewBook
-	size int // what it takes, by the last page made from it
+	mu   sync.Mutex // held while it is asked
+	p    *docProc   // nil: not started, or gone
+	size int        // what it takes, by its last answer
 	used time.Time
 }
 
@@ -48,17 +54,16 @@ type bookShelf struct {
 
 var (
 	books    = &bookShelf{books: map[string]*heldBook{}}
-	booksSem = make(chan struct{}, 2)
+	booksSem = make(chan struct{}, 4) // questions answered at a time
 )
 
-// take is the workbook of a blob, there already or not (its b is then nil).
-func (s *bookShelf) take(blob string) *heldBook {
+func (s *bookShelf) take(key string) *heldBook {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	h := s.books[blob]
+	h := s.books[key]
 	if h == nil {
 		h = &heldBook{}
-		s.books[blob] = h
+		s.books[key] = h
 	}
 	h.used = time.Now()
 	if s.timer == nil {
@@ -68,30 +73,48 @@ func (s *bookShelf) take(blob string) *heldBook {
 }
 
 // keep notes what a workbook takes, and lets go of those looked at longest
-// ago while all of them take too much.
-func (s *bookShelf) keep(blob string, h *heldBook, size int) {
+// ago while there are too many, or all of them take too much.
+func (s *bookShelf) keep(key string, h *heldBook, size int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	h.size = size
+	busy := map[string]bool{key: true}
 	for {
 		all, oldest := 0, ""
 		for k, x := range s.books {
 			all += x.size
-			if k != blob && x.size > 0 && (oldest == "" || x.used.Before(s.books[oldest].used)) {
+			if !busy[k] && (oldest == "" || x.used.Before(s.books[oldest].used)) {
 				oldest = k
 			}
 		}
-		if all <= bookMaxHeld || oldest == "" {
+		if oldest == "" || len(s.books) <= bookMost && all <= bookMaxHeld {
 			return
 		}
-		delete(s.books, oldest)
+		if !s.letGo(oldest) {
+			busy[oldest] = true
+		}
 	}
 }
 
-func (s *bookShelf) drop(blob string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.books, blob)
+// letGo ends a workbook's process, unless it is being asked something. The
+// shelf is locked.
+func (s *bookShelf) letGo(key string) bool {
+	h := s.books[key]
+	if !h.mu.TryLock() {
+		return false
+	}
+	defer h.mu.Unlock()
+	h.gone()
+	delete(s.books, key)
+	return true
+}
+
+func (h *heldBook) gone() {
+	if h.p != nil {
+		h.p.close()
+		h.p = nil
+	}
+	h.size = 0
 }
 
 func (s *bookShelf) sweep() {
@@ -99,7 +122,7 @@ func (s *bookShelf) sweep() {
 	defer s.mu.Unlock()
 	for k, h := range s.books {
 		if time.Since(h.used) >= bookIdle {
-			delete(s.books, k)
+			s.letGo(k)
 		}
 	}
 	s.timer = nil
@@ -120,13 +143,7 @@ func sheetKind(f *ReplFile) string {
 	return ""
 }
 
-// sheetReq is one request, read.
-type sheetReq struct {
-	sheet, from int // -1: the sheet the workbook opens at
-	c, r        int // one cell (0: rows)
-}
-
-func parseSheetReq(r *http.Request) (q sheetReq, err error) {
+func parseSheetAsk(r *http.Request) (q sheetAsk, err error) {
 	v := r.URL.Query()
 	num := func(name string, def, least int) int {
 		s := v.Get(name)
@@ -139,9 +156,9 @@ func parseSheetReq(r *http.Request) (q sheetReq, err error) {
 		}
 		return n
 	}
-	q.sheet, q.from = num("sheet", -1, 0), num("from", 1, 1)
+	q.Sheet, q.From = num("sheet", -1, 0), num("from", 1, 1)
 	if s := v.Get("cell"); s != "" {
-		if q.c, q.r = cellRef(s); q.c == 0 {
+		if q.C, q.R = cellRef(s); q.C == 0 {
 			err = fmt.Errorf("cell must be one cell, like B4")
 		}
 	}
@@ -149,7 +166,7 @@ func parseSheetReq(r *http.Request) (q sheetReq, err error) {
 }
 
 func handleSheet(w http.ResponseWriter, r *http.Request) {
-	q, err := parseSheetReq(r)
+	q, err := parseSheetAsk(r)
 	if err != nil {
 		xbin.WriteError(w, 400, err.Error())
 		return
@@ -158,8 +175,8 @@ func handleSheet(w http.ResponseWriter, r *http.Request) {
 	if f == nil {
 		return
 	}
-	kind := sheetKind(f)
-	if kind == "" {
+	q.Version = f.Version
+	if q.Kind = sheetKind(f); q.Kind == "" {
 		xbin.WriteError(w, http.StatusUnsupportedMediaType, errSheetNot.Error())
 		return
 	}
@@ -167,10 +184,10 @@ func handleSheet(w http.ResponseWriter, r *http.Request) {
 	if key == "" {
 		key = "text " + shaHex([]byte(f.Content))
 	}
-	if kind == "csv" {
+	if q.Kind == "csv" {
 		key += " " + strings.ToLower(path.Ext(f.Path)) // (which decides what stands between the cells)
 	}
-	sum := sha256.Sum256(fmt.Appendf(nil, "%d|%s|%d|%v", sheetRev, key, f.Version, q))
+	sum := sha256.Sum256(fmt.Appendf(nil, "%d|%s|%+v", sheetRev, key, q))
 	etag := `"sh-` + hex.EncodeToString(sum[:12]) + `"`
 	h := w.Header()
 	h.Set("ETag", etag)
@@ -181,87 +198,90 @@ func handleSheet(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), bookTime)
 	defer cancel()
-	out, code, err := books.answer(ctx, key, f, kind, q)
+	out, err := books.answer(ctx, key, f, q)
 	if err != nil {
 		h.Del("ETag")
 		h.Set("Cache-Control", "no-store")
-		xbin.WriteError(w, code, err.Error())
+		docRefuse(w, err)
 		return
 	}
-	if p, ok := out.(*sheetPage); ok {
-		p.Version = f.Version
-	}
-	xbin.WriteJSON(w, 200, out)
+	h.Set("Content-Type", "application/json")
+	_, _ = w.Write(out)
 }
 
-// answer is what q asks of file f, held under key, which is opened and read
-// as far as that needs.
-func (s *bookShelf) answer(ctx context.Context, key string, f *ReplFile, kind string, q sheetReq) (any, int, error) {
+// docRefuse answers with why a document isn't shown.
+func docRefuse(w http.ResponseWriter, err error) {
+	var e *docError
+	switch {
+	case errors.As(err, &e):
+		xbin.WriteError(w, e.Code, e.Msg)
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		xbin.WriteError(w, http.StatusServiceUnavailable, "it took too long to read")
+	default:
+		xbin.WriteError(w, http.StatusBadGateway, err.Error())
+	}
+}
+
+// answer is what q asks of file f, held under key, as its process says it.
+func (s *bookShelf) answer(ctx context.Context, key string, f *ReplFile, q sheetAsk) (json.RawMessage, error) {
 	h := s.take(key)
 	if !lockWithin(ctx, &h.mu) {
-		return nil, http.StatusServiceUnavailable, errors.New("still reading it: try again")
+		return nil, ctx.Err()
 	}
 	defer h.mu.Unlock()
-	var data []byte // the file, loaded where there is something to read in it
-	fail := func(err error) (any, int, error) {
-		if h.b == nil {
-			s.drop(key)
+	select {
+	case booksSem <- struct{}{}:
+		defer func() { <-booksSem }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	doc := docFile{Name: f.Path, Mime: f.Mime}
+	load := func() (err error) {
+		if doc.data == nil {
+			doc.data, err = agent.fileBytes(ctx, f)
 		}
-		if ctx.Err() != nil {
-			return nil, http.StatusServiceUnavailable, errors.New("it took too long to read")
+		return err
+	}
+	ask := func() (said sheetSaid, err error) {
+		had := h.p != nil
+		for {
+			if h.p == nil {
+				if err = load(); err != nil {
+					return said, err
+				}
+				if h.p, err = startDoc(ctx, doc); err != nil {
+					h.p = nil
+					return said, err
+				}
+			}
+			if _, err = h.p.ask(ctx, "sheet", q, nil, &said, nil); err == nil {
+				return said, nil
+			}
+			var e *docError
+			if !errors.As(err, &e) || errors.Is(err, errDocStopped) {
+				h.gone()
+			}
+			if !had || !errors.Is(err, errDocStopped) {
+				return said, err
+			}
+			had = false // (it was ended between two questions: the tile was short of memory. Once more)
 		}
-		return nil, http.StatusUnprocessableEntity, err
 	}
-	at := q.sheet
-	if h.b != nil && at < 0 {
-		at = h.b.active
-	}
-	if h.b == nil || at < len(h.b.sheets) && h.b.sheets[at].data == nil {
-		select {
-		case booksSem <- struct{}{}:
-			defer func() { <-booksSem }()
-		case <-ctx.Done():
-			return fail(ctx.Err())
-		}
-		var err error
-		if data, err = agent.fileBytes(ctx, f); err != nil {
-			s.drop(key)
-			return nil, http.StatusBadGateway, err
+	said, err := ask()
+	if err == nil && said.Calc {
+		if err = load(); err == nil {
+			q.Sheet, q.Calculated, q.Found = said.Sheet, true, sheetResults(ctx, doc, said.Sheet)
+			said, err = ask()
 		}
 	}
-	if h.b == nil {
-		open := openSheets
-		if kind == "csv" {
-			open = func(ctx context.Context, data []byte) (*viewBook, error) { return openTable(ctx, data, f.Path) }
-		}
-		b, err := open(ctx, data)
-		if err != nil {
-			return fail(err)
-		}
-		h.b = b
-	}
-	b := h.b
-	if at < 0 {
-		at = b.active
-	}
-	if at >= len(b.sheets) {
-		return nil, http.StatusNotFound, fmt.Errorf("it has %d sheets", len(b.sheets))
-	}
-	if b.sheets[at].data == nil {
-		if err := b.readSheet(ctx, data, b.sheets[at]); err != nil {
-			return fail(err)
-		}
-		b.calculate(ctx, data, at)
-	}
-	defer func() { s.keep(key, h, b.held(at)) }()
-	if q.c > 0 {
-		return b.whole(at, q.c, q.r), 0, nil
-	}
-	p, err := b.page(ctx, at, q.from)
 	if err != nil {
-		return fail(err)
+		if h.p != nil && said.Size == 0 && h.size == 0 {
+			h.gone() // (it was never opened: there is nothing to stay for)
+		}
+		return nil, err
 	}
-	return p, 0, nil
+	s.keep(key, h, said.Size)
+	return said.Answer, nil
 }
 
 // held is about what the workbook takes in memory; its other sheets are let

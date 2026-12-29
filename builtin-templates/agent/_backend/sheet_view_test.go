@@ -158,26 +158,15 @@ func TestSheetFormulas(t *testing.T) {
 	wantTexts(t, zero, []string{"4", "5"})
 }
 
-// A chain of formulas, each waiting for the next, is calculated or left
-// alone, but never takes the process down with it.
-func TestSheetFormulaChain(t *testing.T) {
+// chained is a workbook whose first cell waits for another sheet, where each
+// formula of n waits for the next.
+func chained(tb testing.TB, n int) []byte {
 	var b strings.Builder
-	n := calcMaxDeep
-	for r := 1; r <= n; r++ {
-		if r == n {
-			fmt.Fprintf(&b, `<row r="%d"><c r="A%d"><v>1</v></c></row>`, r, r)
-			break
-		}
+	for r := 1; r < n; r++ {
 		fmt.Fprintf(&b, `<row r="%d"><c r="A%d"><f>A%d+1</f></c></row>`, r, r, r+1)
 	}
-	t0 := time.Now()
-	b2, _, err := openWhole(context.Background(), bookOf(t, []string{"<sheetData>" + b.String() + "</sheetData>"}))
-	if err != nil || b2.sheets[0].data.Rows != n {
-		t.Fatal(err)
-	}
-	if d := time.Since(t0); d > calcBudget+20*time.Second {
-		t.Fatalf("it took %v", d)
-	}
+	fmt.Fprintf(&b, `<row r="%d"><c r="A%d"><v>1</v></c></row>`, n, n)
+	return bookOf(tb, []string{`<sheetData><row r="1"><c r="A1"><f>Sheet2!A1</f></c><c r="B1"><v>7</v></c></row></sheetData>`, "<sheetData>" + b.String() + "</sheetData>"})
 }
 
 func TestSheetLayout(t *testing.T) {
@@ -420,22 +409,44 @@ func TestSheetRoute(t *testing.T) {
 	}
 }
 
-// What is held for the next page is let go of: by how much, and by time.
+// What is held for the next page is let go of: by how many there are, by how
+// much they take, by time; never while it is asked something.
 func TestSheetShelf(t *testing.T) {
 	s := &bookShelf{books: map[string]*heldBook{}}
-	for i, size := range []int{bookMaxHeld / 2, bookMaxHeld / 3, bookMaxHeld / 3} {
-		k := fmt.Sprint(i)
+	put := func(k string, size int, ago time.Duration) *heldBook {
 		h := s.take(k)
-		h.used = time.Now().Add(time.Duration(i-9) * time.Minute)
+		h.used = time.Now().Add(-ago)
 		s.keep(k, h, size)
+		return h
 	}
-	if len(s.books) != 2 || s.books["0"] != nil {
-		t.Fatalf("%d are held", len(s.books))
+	have := func() string {
+		return strings.Join(docKeys(s.books), " ")
 	}
-	s.books["2"].used = time.Now()
+	put("a", bookMaxHeld/2, 3*time.Minute)
+	b := put("b", bookMaxHeld/3, 2*time.Minute)
+	put("c", bookMaxHeld/3, time.Minute)
+	if have() != "b c" {
+		t.Fatalf("too much between them: %s are held", have())
+	}
+	b.mu.Lock()
+	put("d", bookMaxHeld/2, 0)
+	if have() != "b d" {
+		t.Fatalf("the oldest is being asked something: %s are held", have())
+	}
+	b.mu.Unlock()
+	for i := range bookMost + 2 {
+		put(fmt.Sprintf("e%d", i), 1, 0)
+	}
+	if len(s.books) != bookMost {
+		t.Fatalf("too many: %s", have())
+	}
+	for _, h := range s.books {
+		h.used = time.Now().Add(-bookIdle)
+	}
+	put("f", 1, 0)
 	s.sweep()
-	if len(s.books) != 1 || s.books["2"] == nil {
-		t.Fatalf("after a while: %d", len(s.books))
+	if have() != "f" {
+		t.Fatalf("after a while: %s", have())
 	}
 	s.timer.Stop()
 }

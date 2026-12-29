@@ -130,12 +130,14 @@ type sheetData struct {
 	heads     []rect // the header rows of its tables, which have their look by the table's style alone
 	noRows    bool   // rows the file doesn't mention are hidden
 	fitted    bool   // Widths and Heights are complete (sheet_look.go fit)
+	calcDone  bool   // its formulas have what results there are to have (calculated)
 }
 
 type rect [4]int // columns and rows: c1, r1, c2, r2
 
 // openSheets reads what a workbook is made of: its sheets by name, its
-// shared strings and its styles. The cells are readSheet's.
+// shared strings and its styles. The cells are readSheet's. (All of it runs in
+// a process of its own: docproc.go.)
 func openSheets(ctx context.Context, data []byte) (*viewBook, error) {
 	if !bytes.HasPrefix(data, []byte("PK")) {
 		return nil, notSheets(data)

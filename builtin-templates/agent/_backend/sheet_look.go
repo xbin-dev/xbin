@@ -11,8 +11,9 @@
 // sheet_write's) has formulas and no results; one that says its results are
 // to be calculated again (fullCalcOnLoad: xlsxwriter puts 0 for each) has
 // none to believe. Those are calculated by excelize when the sheet is first
-// read, within calcBudget and on a workbook of at most calcMaxXML; a formula
-// that got no result is shown as itself.
+// read, in a process of their own (calcSheet), within calcBudget and on a
+// workbook of at most calcMaxXML; a formula that got no result is shown as
+// itself.
 package main
 
 import (
@@ -24,7 +25,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -33,8 +33,7 @@ import (
 
 const (
 	calcBudget  = 4 * time.Second
-	calcMaxXML  = 16 << 20 // what the sheets' parts take inflated: ten times that once loaded
-	calcMaxDeep = 20_000   // formulas to calculate: each may wait for the one before it, on one stack
+	calcMaxXML  = 24 << 20 // what the sheets' parts take inflated: ten times that once loaded
 	cellMaxSent = 600      // bytes of a cell's text in a page; the whole of it is asked for by itself
 	fitMin      = 40       // a fitted column, in Excel's pixels
 	fitMax      = 320
@@ -654,74 +653,67 @@ func isWordByte(c byte) bool {
 	return c == '_' || c == '\\' || c >= '0' && c <= '9' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= 0x80
 }
 
-// calcSem: how many calculations run at once. One that outlasts its budget
-// keeps its place until it ends, since nothing can stop it.
-var calcSem = make(chan struct{}, 2)
+// foundCell is a result that was calculated: which cell of the sheet (an
+// index into sheetData.cells), its value and that one's kind.
+type foundCell struct {
+	At   int    `json:"a"`
+	V    string `json:"v,omitempty"`
+	Kind byte   `json:"k,omitempty"`
+}
 
-// calculate finds the results sheet i doesn't hold. What it can't find in
-// its time stays without one.
-func (b *viewBook) calculate(ctx context.Context, data []byte, i int) {
-	d := b.sheets[i].data
-	type need struct {
-		at   int
-		name string
-	}
-	var needs []need
+// wants are the cells of a sheet whose results have to be calculated: the
+// file has none, or none to believe.
+func (b *viewBook) wants(d *sheetData) (at []int, names []string) {
 	for k := range d.rows {
 		row := &d.rows[k]
 		for j := row.at; j < row.at+row.n; j++ {
 			if c := &d.cells[j]; c.f > 0 && (b.recalc || c.kind == cellNone) {
-				needs = append(needs, need{int(j), cellName(int(c.c), int(row.r))})
+				at, names = append(at, int(j)), append(names, cellName(int(c.c), int(row.r)))
 			}
 		}
 	}
-	if len(needs) == 0 {
-		return
+	return at, names
+}
+
+// calcSheet calculates what sheet i wants, from its top, and says each
+// result as it has it. It runs in a process of its own (docproc.go), which
+// is ended after calcBudget: nothing else stops excelize in the middle of a
+// formula, and formulas that wait for each other deep enough end their
+// process by themselves. What was said until then counts.
+func (b *viewBook) calcSheet(data []byte, i int, say func(foundCell) error) error {
+	at, names := b.wants(b.sheets[i].data)
+	f, err := excelize.OpenReader(bytes.NewReader(data), excelize.Options{UnzipSizeLimit: docMaxUnzipped, UnzipXMLSizeLimit: docMaxPart, RawCellValue: true})
+	if err != nil {
+		return err
 	}
-	found := map[int]viewCell{}
-	var mu sync.Mutex // found's: a calculation that outlasts its time goes on beside us
-	if b.xmlSize <= calcMaxXML && len(needs) <= calcMaxDeep {
-		wait, stop := context.WithTimeout(ctx, calcBudget)
-		defer stop()
-		select {
-		case <-wait.Done():
-		case calcSem <- struct{}{}:
-			done := make(chan struct{})
-			name := b.sheets[i].Name
-			go func() {
-				defer func() { _ = recover(); <-calcSem; close(done) }()
-				f, err := excelize.OpenReader(bytes.NewReader(data), excelize.Options{UnzipSizeLimit: docMaxUnzipped, UnzipXMLSizeLimit: docMaxPart, RawCellValue: true})
-				if err != nil {
-					return
-				}
-				defer f.Close()
-				for _, n := range needs {
-					if wait.Err() != nil {
-						return
-					}
-					if v, ok := calcCell(f, name, n.name); ok {
-						mu.Lock()
-						found[n.at] = v
-						mu.Unlock()
-					}
-				}
-			}()
-			select {
-			case <-done:
-			case <-wait.Done():
+	defer f.Close()
+	for k, n := range names {
+		if v, ok := calcCell(f, b.sheets[i].Name, n); ok {
+			if err := say(foundCell{at[k], v.v, v.kind}); err != nil {
+				return err
 			}
 		}
 	}
-	mu.Lock()
-	defer mu.Unlock()
-	for _, n := range needs {
-		c := &d.cells[n.at]
-		if v, ok := found[n.at]; ok {
-			c.v, c.kind = v.v, v.kind
+	return nil
+}
+
+// calculated puts the results that were found into the sheet; a formula
+// still without one is shown as itself.
+func (b *viewBook) calculated(d *sheetData, found []foundCell) {
+	have := make(map[int]foundCell, len(found))
+	for _, f := range found {
+		have[f.At] = f
+	}
+	at, _ := b.wants(d)
+	for _, j := range at {
+		c := &d.cells[j]
+		if f, ok := have[j]; ok && f.Kind <= cellError {
+			c.v, c.kind = f.V, f.Kind
 		} else if c.v == "" || c.v == "0" {
 			c.v, c.kind = "", cellNone // (a 0 not to be believed is what a program writes that calculates nothing)
 		}
 	}
+	d.calcDone = true
 }
 
 func calcCell(f *excelize.File, sheet, name string) (out viewCell, ok bool) {

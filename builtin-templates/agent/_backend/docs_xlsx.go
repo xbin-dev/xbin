@@ -4,12 +4,15 @@
 // formatting it doesn't touch (sheet_write), formulas computed by
 // excelize's own engine (CalcCellValue), and drawn as an HTML preview.
 // excelize's unzip limits bound what a hostile workbook can make it read;
-// a panic inside it is an error, never a crashed backend.
+// a panic inside it is an error, and what no code can catch (formulas that
+// wait for each other a hundred thousand deep) ends the process that reads
+// this one document (docproc.go), never the backend.
 package main
 
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"math"
@@ -24,6 +27,20 @@ const (
 	xlsxMaxCols  = 40
 	xlsxMaxCells = 200_000 // cells one sheet_write may touch
 )
+
+// docNoCalc: this process, which reads one document, calculates no formula:
+// the one before it ended over them.
+var docNoCalc bool
+
+var errNoCalc = errors.New("not calculated: the workbook's formulas are too much for the reader")
+
+// calcValue is a formula's result.
+func calcValue(f *excelize.File, sheet, cell string) (string, error) {
+	if docNoCalc {
+		return "", errNoCalc
+	}
+	return f.CalcCellValue(sheet, cell)
+}
 
 // openXlsx opens a workbook from bytes, bounded.
 func openXlsx(data []byte) (f *excelize.File, err error) {
@@ -148,10 +165,14 @@ func sheetMarkdown(f *excelize.File, sh, rng string) string {
 			name := cellName(c, r)
 			if fx, _ := f.GetCellFormula(sh, name); fx != "" {
 				if v == "" {
-					v, _ = f.CalcCellValue(sh, name)
+					v, _ = calcValue(f, sh, name)
 				}
 				if len(formulas) < 200 {
-					formulas = append(formulas, fmt.Sprintf("%s =%s → %s", name, fx, v))
+					is := v
+					if v == "" && docNoCalc {
+						is = "not calculated (its formulas are too much for the reader)"
+					}
+					formulas = append(formulas, fmt.Sprintf("%s =%s → %s", name, fx, is))
 				}
 			}
 			b.WriteString(" " + strings.ReplaceAll(strings.ReplaceAll(v, "|", `\|`), "\n", " ") + " |")
@@ -223,8 +244,8 @@ type chartSeries struct {
 
 // sheetResult is what sheet_write reports.
 type sheetResult struct {
-	done    []string // one line per op
-	results []string // computed formula cells
+	Done    []string `json:"done"`    // one line per op
+	Results []string `json:"results"` // computed formula cells
 }
 
 // writeSheet applies ops to the workbook (nil data: a new one) and returns
@@ -260,7 +281,7 @@ func writeSheet(data []byte, ops []sheetOp) (out []byte, res sheetResult, err er
 				if _, err := f.NewSheet(sh); err != nil {
 					return nil, res, fmt.Errorf("op %d: %v", i+1, err)
 				}
-				res.done = append(res.done, "added sheet "+sh)
+				res.Done = append(res.Done, "added sheet "+sh)
 			}
 		}
 		fail := func(e error) ([]byte, sheetResult, error) {
@@ -307,7 +328,7 @@ func writeSheet(data []byte, ops []sheetOp) (out []byte, res sheetResult, err er
 				}
 				end = cellName(c0+max(w, 1)-1, r0+len(vals)-1)
 			}
-			res.done = append(res.done, fmt.Sprintf("set %s!%s:%s", sh, start, end))
+			res.Done = append(res.Done, fmt.Sprintf("set %s!%s:%s", sh, start, end))
 		case "formula":
 			fx := strings.TrimPrefix(strings.TrimSpace(op.Formula), "=")
 			if fx == "" || op.Cell == "" {
@@ -317,7 +338,7 @@ func writeSheet(data []byte, ops []sheetOp) (out []byte, res sheetResult, err er
 				return fail(err)
 			}
 			formulaCells = append(formulaCells, [2]string{sh, strings.ToUpper(op.Cell)})
-			res.done = append(res.done, fmt.Sprintf("formula %s!%s =%s", sh, strings.ToUpper(op.Cell), fx))
+			res.Done = append(res.Done, fmt.Sprintf("formula %s!%s =%s", sh, strings.ToUpper(op.Cell), fx))
 		case "style":
 			r, err := parseRange(orStr(op.Range, op.Cell))
 			if err != nil {
@@ -358,7 +379,7 @@ func writeSheet(data []byte, ops []sheetOp) (out []byte, res sheetResult, err er
 			if err := f.SetCellStyle(sh, cellName(r.c1, r.r1), cellName(r.c2, r.r2), id); err != nil {
 				return fail(err)
 			}
-			res.done = append(res.done, fmt.Sprintf("styled %s!%s:%s", sh, cellName(r.c1, r.r1), cellName(r.c2, r.r2)))
+			res.Done = append(res.Done, fmt.Sprintf("styled %s!%s:%s", sh, cellName(r.c1, r.r1), cellName(r.c2, r.r2)))
 		case "width":
 			a, b, _ := strings.Cut(strings.ToUpper(orStr(op.Cols, op.Range)), ":")
 			if b == "" {
@@ -367,7 +388,7 @@ func writeSheet(data []byte, ops []sheetOp) (out []byte, res sheetResult, err er
 			if err := f.SetColWidth(sh, a, b, math.Max(1, math.Min(op.Width, 255))); err != nil {
 				return fail(err)
 			}
-			res.done = append(res.done, fmt.Sprintf("width %s:%s = %g", a, b, op.Width))
+			res.Done = append(res.Done, fmt.Sprintf("width %s:%s = %g", a, b, op.Width))
 		case "height":
 			a, b, _ := strings.Cut(orStr(op.Rows, op.Range), ":")
 			r1, err1 := strconv.Atoi(strings.TrimSpace(a))
@@ -380,7 +401,7 @@ func writeSheet(data []byte, ops []sheetOp) (out []byte, res sheetResult, err er
 					return fail(err)
 				}
 			}
-			res.done = append(res.done, fmt.Sprintf("height rows %s = %g", orStr(op.Rows, op.Range), op.Height))
+			res.Done = append(res.Done, fmt.Sprintf("height rows %s = %g", orStr(op.Rows, op.Range), op.Height))
 		case "freeze":
 			c, r, err := excelize.CellNameToCoordinates(strings.ToUpper(orStr(op.Cell, "A2")))
 			if err != nil {
@@ -395,7 +416,7 @@ func writeSheet(data []byte, ops []sheetOp) (out []byte, res sheetResult, err er
 			if err := f.SetPanes(sh, &excelize.Panes{Freeze: true, XSplit: c - 1, YSplit: r - 1, TopLeftCell: cellName(c, r), ActivePane: pane}); err != nil {
 				return fail(err)
 			}
-			res.done = append(res.done, "froze above/left of "+cellName(c, r))
+			res.Done = append(res.Done, "froze above/left of "+cellName(c, r))
 		case "merge":
 			r, err := parseRange(op.Range)
 			if err != nil {
@@ -404,7 +425,7 @@ func writeSheet(data []byte, ops []sheetOp) (out []byte, res sheetResult, err er
 			if err := f.MergeCell(sh, cellName(r.c1, r.r1), cellName(r.c2, r.r2)); err != nil {
 				return fail(err)
 			}
-			res.done = append(res.done, "merged "+op.Range)
+			res.Done = append(res.Done, "merged "+op.Range)
 		case "clear":
 			r, err := parseRange(orStr(op.Range, op.Cell))
 			if err != nil {
@@ -419,7 +440,7 @@ func writeSheet(data []byte, ops []sheetOp) (out []byte, res sheetResult, err er
 					_ = f.SetCellValue(sh, cellName(cc, rr), nil)
 				}
 			}
-			res.done = append(res.done, "cleared "+orStr(op.Range, op.Cell))
+			res.Done = append(res.Done, "cleared "+orStr(op.Range, op.Cell))
 		case "filter":
 			r, err := parseRange(op.Range)
 			if err != nil {
@@ -428,7 +449,7 @@ func writeSheet(data []byte, ops []sheetOp) (out []byte, res sheetResult, err er
 			if err := f.AutoFilter(sh, cellName(r.c1, r.r1)+":"+cellName(r.c2, r.r2), nil); err != nil {
 				return fail(err)
 			}
-			res.done = append(res.done, "filter on "+op.Range)
+			res.Done = append(res.Done, "filter on "+op.Range)
 		case "add_sheet":
 			name := orStr(op.Name, op.Sheet)
 			if name == "" {
@@ -437,13 +458,13 @@ func writeSheet(data []byte, ops []sheetOp) (out []byte, res sheetResult, err er
 			if _, err := f.NewSheet(name); err != nil {
 				return fail(err)
 			}
-			res.done = append(res.done, "added sheet "+name)
+			res.Done = append(res.Done, "added sheet "+name)
 			cur = name
 		case "rename_sheet":
 			if err := f.SetSheetName(orStr(op.From, sh), op.To); err != nil {
 				return fail(err)
 			}
-			res.done = append(res.done, fmt.Sprintf("renamed sheet %s → %s", orStr(op.From, sh), op.To))
+			res.Done = append(res.Done, fmt.Sprintf("renamed sheet %s → %s", orStr(op.From, sh), op.To))
 			if strings.EqualFold(cur, orStr(op.From, sh)) {
 				cur = op.To
 			}
@@ -455,13 +476,13 @@ func writeSheet(data []byte, ops []sheetOp) (out []byte, res sheetResult, err er
 			if err := f.DeleteSheet(name); err != nil {
 				return fail(err)
 			}
-			res.done = append(res.done, "deleted sheet "+name)
+			res.Done = append(res.Done, "deleted sheet "+name)
 			cur = f.GetSheetName(f.GetActiveSheetIndex())
 		case "chart":
 			if err := addChart(f, sh, op); err != nil {
 				return fail(err)
 			}
-			res.done = append(res.done, fmt.Sprintf("%s chart at %s!%s", orStr(op.Type, "col"), sh, strings.ToUpper(orStr(op.Cell, "H2"))))
+			res.Done = append(res.Done, fmt.Sprintf("%s chart at %s!%s", orStr(op.Type, "col"), sh, strings.ToUpper(orStr(op.Cell, "H2"))))
 		default:
 			return fail(fmt.Errorf("unknown op (set, formula, style, width, height, freeze, merge, clear, filter, add_sheet, rename_sheet, delete_sheet, chart)"))
 		}
@@ -474,11 +495,11 @@ func writeSheet(data []byte, ops []sheetOp) (out []byte, res sheetResult, err er
 	t := true
 	_ = f.SetCalcProps(&excelize.CalcPropsOptions{FullCalcOnLoad: &t})
 	for _, fc := range formulaCells[:min(len(formulaCells), 100)] {
-		v, err := f.CalcCellValue(fc[0], fc[1])
+		v, err := calcValue(f, fc[0], fc[1])
 		if err != nil {
-			res.results = append(res.results, fmt.Sprintf("%s!%s → error: %v", fc[0], fc[1], err))
+			res.Results = append(res.Results, fmt.Sprintf("%s!%s → error: %v", fc[0], fc[1], err))
 		} else {
-			res.results = append(res.results, fmt.Sprintf("%s!%s → %s", fc[0], fc[1], v))
+			res.Results = append(res.Results, fmt.Sprintf("%s!%s → %s", fc[0], fc[1], v))
 		}
 	}
 	buf, err := f.WriteToBuffer()
@@ -618,7 +639,7 @@ h2{font:600 15px Arial,sans-serif;margin:18px 0 8px}
 				}
 				fx, _ := f.GetCellFormula(sh, name)
 				if fx != "" && v == "" {
-					v, _ = f.CalcCellValue(sh, name)
+					v, _ = calcValue(f, sh, name)
 				}
 				var cls []string
 				if _, err := strconv.ParseFloat(strings.NewReplacer(",", "", "%", "", "$", "", "€", "", "£", "").Replace(strings.TrimSpace(v)), 64); err == nil && v != "" {

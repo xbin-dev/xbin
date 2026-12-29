@@ -266,7 +266,7 @@ func TestDocsSheetWriteAndRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	joined := strings.Join(res.results, "\n")
+	joined := strings.Join(res.Results, "\n")
 	mustContain(t, "computed", joined, "Sales!D2 → 250", "Sales!D3 → 198.5", "Sales!D4 → 448.5")
 	got, err := readXlsx(data, "", "")
 	if err != nil {
