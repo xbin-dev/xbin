@@ -573,6 +573,9 @@ func TestContinuingASeveralSession(t *testing.T) {
 	if got, _ := json.Marshal(c["adds"]); string(got) != `["apps/b","apps/mail"]` {
 		t.Fatalf("what it adds: %v", c)
 	}
+	if si, _ := w.s.Term.Info(s.ID); si.Home == nil || c["home"] != si.Home.Mode {
+		t.Fatalf("its home: %v, of %+v", c["home"], si.Home)
+	}
 	if rows := rowsShown(t, req); !rows["apps/a"].Has || rows["apps/b"].Has {
 		t.Fatalf("its rows: %+v", rows)
 	}

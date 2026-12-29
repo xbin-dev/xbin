@@ -214,7 +214,9 @@ async function wsSeveral(browser) {
     log(`wsSeveral: the report's turn: ${t3.slice(0, 700)}`);
     const agent = ((await cards()).agents || [])[0];
     check(agent && (agent.tiles || []).length === 5, `the conversation's tile agent, on its five tiles (${JSON.stringify(agent && agent.tiles)})`);
-    check(FIRST.filter((t) => t !== RETURNS).every((t) => t3.includes(t)), 'its result says what changed, tile by tile');
+    const told = await until(async () => (((await call('GET', `/api/${R.AGENT}/runs/${sid}/view?limit=40`)).data || {}).messages || []).map((m) => String(m.content || '')).filter((c) => c.includes('Each tile, by xbin'))[0], 20000);
+    log(`wsSeveral: what its result says:\n${told}`);
+    check(!!told && FIRST.filter((t) => t !== RETURNS).every((t) => new RegExp(`^- ${t}: 1 file \\(\\+\\d+ −\\d+\\)`, 'm').test(told)) && !told.includes(RETURNS + ':'), 'its result says what changed, a line a tile');
 
     // ---- "also invoices": the same session, one approval that shows what is added ----
     const t4 = await R.say(pf, ws('also the invoices', [j('tile_agent_brief', ALSO)]), 120000);
@@ -244,6 +246,7 @@ async function wsSeveral(browser) {
     await page.waitForSelector(`${SHEET} [data-tiles]`);
     const added = await rowsOf(page);
     check(await heading(page) === 'Give this agent 1 more tile?' && added[0].tile === INVOICES && !added[0].locked && added[0].facts[0] === 'new to it' && added.slice(1).every((r) => r.locked && r.on), `what is added comes first, what it has stays (${await heading(page)} ${JSON.stringify(added.map((r) => [r.tile, r.locked, r.facts]))})`);
+    check(!(await page.$(`${SHEET} [data-row="home"]`)), 'it is on a fresh home and stays there: no question which');
     await toEnd(page);
     await until(async () => (await allow(page)).on, 5000, 50);
     await page.click(`${SHEET} button[data-allow]`);

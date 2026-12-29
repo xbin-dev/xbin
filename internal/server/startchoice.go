@@ -566,6 +566,9 @@ func (s *Server) continuable(p auth.Principal, sid, tile string, others ...strin
 	}
 	if len(info.Tiles) > 0 {
 		out["tiles"] = info.Tiles
+		if info.Home != nil {
+			out["home"] = info.Home.Mode // a fresh one stays what it is, whatever it is given
+		}
 		if adds := slices.DeleteFunc(slices.Clone(others), func(t string) bool { return slices.Contains(info.Tiles, t) }); len(adds) > 0 {
 			out["adds"] = adds
 		}
