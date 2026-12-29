@@ -241,8 +241,18 @@ import Testing
     }
 
     @Test func eventsURL() throws {
-        #expect(EventsRoute.url(on: try ServerOrigin(string: "https://ws.example.com"))?.absoluteString == "wss://ws.example.com/ws/events?skip=session&images=ref")
-        #expect(EventsRoute.url(on: try ServerOrigin(string: "http://127.0.0.1:9461"))?.absoluteString == "ws://127.0.0.1:9461/ws/events?skip=session&images=ref")
+        #expect(EventsRoute.url(on: try ServerOrigin(string: "https://ws.example.com"))?.absoluteString == "wss://ws.example.com/ws/events?skip=session&images=ref&reloads=")
+        #expect(EventsRoute.url(on: try ServerOrigin(string: "http://127.0.0.1:9461"))?.absoluteString == "ws://127.0.0.1:9461/ws/events?skip=session&images=ref&reloads=")
+        #expect(EventsRoute.url(on: try ServerOrigin(string: "https://ws.example.com"), mark: "h 1.7&x")?.absoluteString.hasSuffix("&reloads=h%201.7%26x") == true)
+    }
+
+    /// Every reload has a mark, and the socket begins with one.
+    @Test func framesGiveMarks() throws {
+        let r = try #require(AppEvent.read(#"{"type":"reload","component":"apps/a","mark":"h.7"}"#))
+        #expect(r.event == .reload(component: "apps/a") && r.mark == "h.7")
+        let first = try #require(AppEvent.read(#"{"type":"mark","mark":"h.3"}"#))
+        #expect(first.event == .other(type: "mark") && first.mark == "h.3")
+        #expect(AppEvent.read(#"{"type":"branding"}"#)?.mark == nil && AppEvent.read(#"{"type":"mark","mark":""}"#)?.mark == nil)
     }
 
     // MARK: The reconnect policy

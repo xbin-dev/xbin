@@ -30,7 +30,12 @@ extension AgentScreenModel {
             }
             attach(id)
             await lastPage()
+            if !rows.loaded, let next = await feed?.next { // it was opened again as another: that one
+                goesOn(as: next)
+                await goTask?.value
+            }
             if !rows.loaded, feedEnded { return await loadGone(id) }
+            let id = sessionID ?? id
             async let row = session(id)
             async let prefs = client.prefs()
             if cwd == nil { cwd = await row?.cwd } // (what may run is the tile's)
@@ -88,7 +93,7 @@ extension AgentScreenModel {
             g.addTask {
                 for await s in await feed.followStates() {
                     switch s {
-                    case .failing, .ended: return
+                    case .failing, .ended, .goesOn: return
                     case .connecting, .live: break
                     }
                 }
@@ -196,8 +201,10 @@ extension AgentScreenModel {
 
     func attach(_ id: String) { attach(feed(id)) }
 
-    private func attach(_ f: AgentSessionFeed) {
+    /// `goingOn`: its rows took the last session's place already (``goesOn(as:row:)``).
+    func attach(_ f: AgentSessionFeed, goingOn: Bool = false) {
         stop()
+        if !goingOn { rows.startOver() }
         media.reset()
         tiles.reset()
         awaited = nil
@@ -225,8 +232,7 @@ extension AgentScreenModel {
                 self.media.take(w.items)
                 self.tiles.take(w.items)
                 if f.past { continue }
-                self.signinSwitch.follow(busy: w.state.isBusy, ended: self.rows.ended) // a switch that waits for the turn's end
-                self.tiles.follow(busy: w.state.isBusy, ended: self.rows.ended) // …or tiles that do
+                self.followOwnWait()
                 if self.rows.ended { self.saidSeen(ended: id) } // /clear's "Starting…" goes with a start that died
                 let login = w.state.signIn(provider: self.provider, lastError: nil)
                 if self.signInCommand != login { self.signInCommand = login }
@@ -239,15 +245,18 @@ extension AgentScreenModel {
                 switch s {
                 case .failing(let why): self.streamProblem = "Can't follow the session (\(why)). Trying again"
                 case .live: self.streamProblem = nil
+                case .goesOn(let next):
+                    self.streamProblem = nil
+                    self.goesOn(as: next)
                 case .ended:
+                    if self.goesOnInDirectory() { break }
                     // gone (ended here, elsewhere, by the person's workspace agent, D321): the tab is in its ended state
                     // even when its last status never said so — xbind's answer was a 404
                     self.streamProblem = nil
                     self.feedEnded = true
                     self.rows.apply(self.rows.window, ended: true)
                     self.saidSeen(ended: id)
-                    self.signinSwitch.follow(busy: false, ended: true)
-                    self.tiles.follow(busy: false, ended: true)
+                    self.ownWait = nil
                 case .connecting: break
                 }
             }
@@ -299,6 +308,7 @@ extension AgentScreenModel {
     /// The rows on screen (reported at rest): pages far from them unload
     /// (once there are enough rows for that to matter).
     func visible(_ ids: [String]) {
+        onScreen = ids
         if let a = awaited {
             guard ids.contains(a) else { return }
             awaited = nil

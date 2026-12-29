@@ -8884,6 +8884,9 @@ here: cut from the old end, never reword.
     what xbind writes into the workspace's `xbin.json`, which is refused while that file doesn't parse. Rejected: locks, which no editor and no `git` asks for.
   - *A stop ends what is on its way* (2026-12-29): a state counts its stops, and what was taken before one is neither started nor installed. A disabled tile that was compiling ran until it was idle. A restart or a
     deploy that was asked for goes on after a stop that only stopped.
+  - *A start shows its whole brief at once, up to 16,000 characters* (2026-12-29), with its length under the box, on the web and in the app. A sheet showed the first 4,000 of any text and held Start until "Show all"
+    was pressed. The three briefs a real model wrote for six tiles had 6,800 to 8,200, so each took two presses. The box scrolls either way, and xbind still allows only the whole length (D252). Messages and bodies
+    keep the 4,000. Rejected: counting only what the tiles' rows don't say again, which the first version did (the rest was too long as well).
   - *The workspace agent hears of a turn when what it saved has settled*, two minutes at most: it told its person "done" of tiles that were still being built.
   - Rejected by the owner: copies of the tiles, with a trial and a merge (two versions of the plan; four prototypes said it works). What they were for, other people's saves not waiting and new and old never meeting
     in front of users, is what one tile lives with today, and the wait above takes the second down to milliseconds.

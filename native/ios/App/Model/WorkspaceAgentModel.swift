@@ -74,6 +74,9 @@ final class WorkspaceAgentModel {
     /// Requests and change sets the conversation's cards show, by id, as
     /// xbind read them last.
     private(set) var known: [String: DelegateRequest] = [:]
+    /// The tiles its person took out of a start on several they haven't
+    /// decided, by request: they stay out when its sheet is opened again.
+    @ObservationIgnored var takenOut: [String: Set<String>] = [:]
     private(set) var knownSets: [String: AdminChangeSet] = [:]
     /// Ids a card asked for that xbind doesn't have (not the person's, or gone).
     private(set) var missing: Set<String> = []

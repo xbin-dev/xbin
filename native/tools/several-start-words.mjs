@@ -11,9 +11,10 @@ process.env.TZ = 'UTC';
 import { pathToFileURL } from 'node:url';
 const at = (p) => new URL(`../../web/${p}`, import.meta.url).href;
 const V = await import(at('agent-several-words.js'));
+const { briefShown, lengthNote } = await import(at('agent-brief-words.js'));
 const S = await import(at('agent-start-words.js'));
 const W = await import(at('agent-chrome-words.js'));
-const { homeBody } = await import(at('agent-signins.js'));
+const { homeBody, homePeopleWords, homeSetWords } = await import(at('agent-signins.js'));
 
 const T = (tile, o = {}) => ({ tile, name: tile.split('/').pop(), level: 'terminal', ...o });
 const ORDERS = T('apps/orders', { reason: 'it owns the order', first: true }), SHOP = T('apps/shop', { reason: 'it creates orders', others: ['bob', 'ann', 'eve'] });
@@ -56,6 +57,24 @@ function one(req) {
   }));
   return out;
 }
-export const severalStartWords = { words: V.SET, knows: V.KNOWS_TILES, requests: REQS.map(one) };
+// who can change the tiles a start asks about, each person once: `at` is what the row calls the tile
+const q = (tile, editors, x = {}) => ({ tile, name: tile.split('/').pop(), basis: `b:${tile}`, ownerKind: 'you', editors, names: { mia: 'Mia', bob: 'Bob Tran' }, allowed: true, ...x });
+const PEOPLE = [
+  [q('apps/orders', ['mia']), q('apps/returns', ['mia']), q('apps/shop', ['bob', 'mia']), q('apps/stock', ['bob', 'carol', 'dan', 'mia'])],
+  [q('apps/a', ['org-ana'], { ownerKind: 'org', owner: 'fin', ownerName: 'Finance', through: { 'org-ana': 'org fin' }, past: ['gus', 'bob'], pastAdmins: ['gus'], pastMore: true }), q('apps/b', [], { ownerKind: 'workspace' })],
+  [q('apps/a', ['ann', 'bob'], { ownerKind: 'person', owner: 'bob', ownerName: 'Bob Tran' }), q('apps/b', ['ann'], { ownerKind: 'person', owner: 'bob', ownerName: 'Bob Tran' }), q('apps/c', ['ann', 'bob'], { through: { ann: 'org ops' } })],
+  [q('apps/a', ['ann'], { through: { ann: 'org ops' } }), q('apps/b', ['ann'], { through: { ann: 'org ops' } }), q('apps/c', ['ann'], { through: { ann: 'org ops' } })],
+  [q('apps/a', ['ann'], { name: '' })],
+];
+const people = PEOPLE.map((tiles) => ({ tiles, people: homePeopleWords(tiles.map((t) => ({ ...t, at: t.name || t.tile })), true).facts.map((f) => ({ who: f.label, what: f.chips })) }));
+
+// a start's brief as the sheets show it, by its length (é, so that bytes aren't characters), without and with xbin's standing lines
+const LINES = '\n\nThe standing lines.';
+const long = [4000, 4001, 16000, 16001].flatMap((n) => [false, true].flatMap((standing) => [false, true].map((all) => {
+  const text = 'é'.repeat(n), b = briefShown(standing ? { brief: text + LINES, briefText: text, standing: LINES } : { brief: text }, all);
+  return { n, standing, all, clipped: b.clipped, shown: b.shown, total: b.total, box: b.box.length, text: b.text.length, note: lengthNote(b) };
+})));
+
+export const severalStartWords = { words: V.SET, knows: V.KNOWS_TILES, requests: REQS.map(one), people, lines: LINES, long, fresh: [false, true].map((talk) => homeSetWords(PEOPLE[0], false, talk).fresh.line) };
 export const text = () => `${JSON.stringify(severalStartWords, null, 1)}\n`;
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) process.stdout.write(text());

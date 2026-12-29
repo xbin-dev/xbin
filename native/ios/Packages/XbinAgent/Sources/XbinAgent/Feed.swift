@@ -55,6 +55,10 @@ public actor AgentSessionFeed {
     /// The session is gone server-side (404) or reported exited/error: no
     /// more polling; the transcript stays readable.
     public private(set) var ended = false
+    /// The session it was opened again as (docs/protocol/agents.md §A session
+    /// opened again), by its own last word or by xbind's to a read of it. It
+    /// isn't read or followed any more, and hasn't ended.
+    public private(set) var next: String?
     /// The last refusal an action or a catch-up hit (shown in the status line).
     public private(set) var lastError: AgentAPIError?
     /// Plan feedback waiting for the rejected turn to settle.
@@ -79,6 +83,8 @@ public actor AgentSessionFeed {
         case failing(String)
         /// The session is gone: nothing more to follow.
         case ended
+        /// It was opened again as another session, whose log goes on.
+        case goesOn(String)
     }
 
     /// The live stream's state now.
@@ -209,7 +215,7 @@ public actor AgentSessionFeed {
         do {
             try await readTail()
         } catch let e as AgentAPIError {
-            if e.isNotFound { markEnded() } else { lastError = e }
+            refused(e)
             publish()
         } catch {
             publish()
@@ -220,6 +226,7 @@ public actor AgentSessionFeed {
     /// return to the foreground); before anything was read, the tail. A 404
     /// ends the feed.
     public func catchUp() async {
+        if next != nil { return }
         guard window.isOpen else { return await openTail() }
         if past { return }
         let v = window.version, hadError = lastError != nil
@@ -230,7 +237,7 @@ public actor AgentSessionFeed {
             lastError = nil
             afterApply(changed: window.version != v || hadError)
         } catch let e as AgentAPIError {
-            if e.isNotFound { markEnded() } else { lastError = e }
+            refused(e)
             publish()
         } catch {
             publish()
@@ -274,7 +281,13 @@ public actor AgentSessionFeed {
             try? await sleep(backoff)
             backoff = min(backoff * 2, .seconds(15))
         }
-        while !Task.isCancelled, !ended {
+        var missing = 0 // reads that found it gone while another was to take its place
+        while !Task.isCancelled, !ended, next == nil {
+            // its agent is gone and what waited has begun: which session goes on is said in a moment, or by nobody
+            if window.state.goesOn {
+                missing += 1
+                if missing > Self.nextAsked { markEnded(); return publish() }
+            }
             let wait = backoff
             let t = Task { await self.follow(thenWait: wait) }
             turn = t
@@ -316,7 +329,7 @@ public actor AgentSessionFeed {
                 if Task.isCancelled { return .nothing }
                 // the server ends the stream when the session goes; a proxy may cut it too
                 await catchUp()
-                if window.state.isEnded, !ended { markEnded(); publish() }
+                if window.state.isEnded, !window.state.goesOn, !ended { markEnded(); publish() }
             case .dropped(let some):
                 // A drop (an idle stream timing out included): reconnect
                 // quietly — the stream was open, and the next one replays
@@ -324,13 +337,13 @@ public actor AgentSessionFeed {
                 flowed = some
             }
         } catch let e as AgentAPIError where e.isNotFound {
-            markEnded()
+            refused(e)
             publish()
         } catch {
             // Not opened: the screen says why while it retries.
             if !Task.isCancelled { setFollow(.failing((error as? AgentAPIError)?.description ?? error.localizedDescription)) }
         }
-        if ended || Task.isCancelled { return .nothing }
+        if ended || next != nil || Task.isCancelled { return .nothing }
         try? await sleep(flowed ? .milliseconds(500) : wait)
         return flowed ? .flowed : .nothing
     }
@@ -462,7 +475,7 @@ public actor AgentSessionFeed {
             if window.version != v { publish() }
             return true
         } catch let e as AgentAPIError {
-            if e.isNotFound { markEnded() } else { lastError = e }
+            refused(e)
             publish()
             return false
         } catch {
@@ -488,7 +501,7 @@ public actor AgentSessionFeed {
             afterApply(changed: window.version != v)
             return true
         } catch let e as AgentAPIError {
-            if e.isNotFound { markEnded() } else { lastError = e }
+            refused(e)
             publish()
             return false
         } catch {
@@ -519,17 +532,40 @@ public actor AgentSessionFeed {
         if window.version != v { publish() }
     }
 
+    /// A read of its log was refused: 404 — it is another session now, or
+    /// gone (said by nobody yet while another is to take its place: `run()`
+    /// asks again).
+    private func refused(_ e: AgentAPIError) {
+        guard e.isNotFound else { lastError = e; return }
+        if !e.to.isEmpty { goesOn(as: e.to) } else if next == nil, !window.state.goesOn { markEnded() }
+    }
+
+    /// How often it is asked which session goes on when none was named.
+    static let nextAsked = 8
+
+    private func goesOn(as id: String) {
+        guard !past, id != next, id != sessionID else { return } // (a past session's log ends with that word: it is read all the same)
+        next = id
+        ended = false // (its last status said so a moment before its last word)
+        setFollow(.goesOn(id))
+        giveBack()
+    }
+
+    /// Plan feedback that waited for its turn isn't lost: back to the composer.
+    private func giveBack() {
+        guard let f = followUp else { return }
+        followUp = nil
+        returnedDraft = f.text
+    }
+
     private func markEnded() {
         ended = true
         setFollow(.ended)
-        if let f = followUp { // not lost: back to the composer
-            followUp = nil
-            returnedDraft = f.text
-        }
+        giveBack()
     }
 
     private func afterApply(changed: Bool) {
-        if window.state.isEnded, !ended { markEnded() }
+        if !window.state.to.isEmpty { goesOn(as: window.state.to) } else if window.state.isEnded, !window.state.goesOn, !ended { markEnded() }
         guard changed else { return }
         publish()
         splitIfLong()

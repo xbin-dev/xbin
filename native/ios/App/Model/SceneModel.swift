@@ -225,7 +225,7 @@ final class SceneModel: Identifiable {
                 await presentAfterOpening(.changeset(id))
             case .tileSession(let id):
                 showAgent = false
-                w.open(.agent(cwd: w.sessions.first { $0.id == id }?.cwd, session: id), in: nav(for: w))
+                w.open(.agent(cwd: w.session(id)?.cwd, session: id), in: nav(for: w))
             case .conversation(let id):
                 // the view's own address for a notification's conversation (D347: `c=<id>`): shown as a pick in
                 // its switcher shows it, its list read again when it doesn't hold it, said when it is gone

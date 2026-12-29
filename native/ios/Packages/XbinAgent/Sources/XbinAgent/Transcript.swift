@@ -586,7 +586,7 @@ private struct Reducer: Sendable, Hashable {
 
     mutating func fold(_ e: AgentEvent, into items: inout [TranscriptItem], state: inout AgentSessionState) {
         // a top-level thought ends when anything else arrives: that is its duration
-        if e.type != "thought.delta", e.type != "status", e.type != "files.changed", e.type != "queue", e.type != "subagent", isThought(items, cur) {
+        if e.type != "thought.delta", e.type != "status", e.type != "files.changed", e.type != "queue", e.type != "restart", e.type != "subagent", isThought(items, cur) {
             endThought(&items, cur!, ts: e.ts)
         }
         switch e.payload {
@@ -688,11 +688,13 @@ private struct Reducer: Sendable, Hashable {
             state.apply(s, ts: e.ts)
         case .queue(let q): // the held messages (D197): state, not a row
             state.queue = q.items
+        case .restart(let r): // what waits for the turn's end: state too
+            (state.restart, state.to) = (r.waits, r.to)
         case .subagent(let d): // a sub-agent as xbind follows it (D345): the spawn call's card, else a card of its own
             subagent(&items, e, d)
         case .notice(let n): // xbin's own line (the web's agent-fold: a block of its own; a run of text ends at it)
             setCur(&items, box: nil, to: nil)
-            items.append(.notice(NoticeLine(id: "notice\(e.seq)", text: n.text, info: n.info)))
+            items.append(.notice(NoticeLine(id: "notice\(e.seq)", text: n.text, info: n.info, from: n.from)))
         case .unknown:
             break
         }

@@ -441,7 +441,7 @@ struct AgentChangeSetSheet: View {
             }
             Text(verbatim: r.network).font(.callout)
             // (the box: the text above xbin's standing lines where xbind marked them, D270)
-            let brief = DelegationWords.briefShown(r, all: wholeBriefs.contains(item.n))
+            let brief = DelegationWords.briefShown(r, all: wholeBriefs.contains(item.n)), long = DelegationWords.lengthNote(brief)
             Text("What it will be told, sent exactly like this").font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
             if !r.briefBy.isEmpty { Text(verbatim: r.briefBy).font(.caption).accessibilityIdentifier("changeset-brief-by-\(item.n)") }
             AgentHiddenNote(text: r.brief)
@@ -452,8 +452,10 @@ struct AgentChangeSetSheet: View {
                 .accessibilityIdentifier("changeset-brief-\(item.n)")
             AgentStandingLines(standing: brief.standing, id: "changeset-\(item.n)")
             if brief.clipped {
-                Button { wholeBriefs.insert(item.n) } label: { Text(verbatim: DelegationWords.clipNote((brief.box, brief.clipped, brief.shown, brief.total)) + ". Show all") }
+                Button { wholeBriefs.insert(item.n) } label: { Text(verbatim: long + ". Show all") }
                     .font(.caption).frame(minHeight: 44)
+            } else if !long.isEmpty {
+                Text(verbatim: long).font(.caption).foregroundStyle(XbinColor.muted)
             }
         }
         .accessibilityElement(children: .contain)

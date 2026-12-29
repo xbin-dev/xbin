@@ -45,7 +45,8 @@ const STANDING_BLOCK = "xbin's standing lines, the same in every brief:\n"
   + "- Don't restart the live backend unless the task needs it; when you did, say so in your report.\n"
   + '- End your last message with one line that sums up what you did and what is left.';
 const u8 = (x) => Buffer.byteLength(x);
-export const withStanding = (text) => ({ prompt: `${text}\n\n${STANDING_BLOCK}`, briefStanding: { at: u8(text), len: u8(`\n\n${STANDING_BLOCK}`) } });
+export const shownOf = (r, all) => { const b = W.briefShown(r, all); return { ...b, note: W.lengthNote(b) }; }; // a brief as a sheet shows it, and what stands under it
+const withStanding = (text) => ({ prompt: `${text}\n\n${STANDING_BLOCK}`, briefStanding: { at: u8(text), len: u8(`\n\n${STANDING_BLOCK}`) } });
 
 const call = (o = {}) => ({ id: 'rq_call', user: 'ana', agent: 'xbin/wsagent', kind: 'call', method: 'POST', target: 'apps/invoices/links/rebuild?dry=0',
   tile: 'apps/invoices', contentType: 'application/json', body: '{"customer":"acme","notify":true}', bodyShown: true, bodySize: 34,
@@ -425,10 +426,10 @@ const HS = [
   { id: 'claude', name: 'Claude Code', defaultMode: 'auto', modelsKnown: false, signIn: 'connector', signInId: 'si_9',
     modes: [{ id: 'default', name: 'Manual', asks: true }, { id: 'auto', name: 'Auto', asks: false }, { id: 'bypassPermissions', name: 'Bypass permissions', asks: false, explicit: true }],
     models: [{ id: '' }, { id: 'opus', from: 'preference' }, { id: 'sonnet', from: 'agent' }] },
-  { id: 'codex', name: 'Codex', defaultMode: 'agent', modelsKnown: true, noSignIn: true, signIn: 'connector', net: 'none',
+  { id: 'codex', name: 'Codex', defaultMode: 'agent', modelsKnown: true, noSignIn: true, signIn: 'connector', net: 'none', netLabel: 'offline',
     modes: [{ id: 'read-only', name: 'Ask for approval', asks: true }, { id: 'agent', name: 'Approve for me', asks: false }, { id: 'agent-full-access', name: 'Full access', asks: false, explicit: true }],
     models: [{ id: '' }, { id: 'xbin/big', from: 'connector' }] },
-  { id: 'gemini', name: 'Gemini CLI', defaultMode: 'autoEdit', modelsKnown: false, signIn: 'needed', signInId: 'si_1', net: 'internet',
+  { id: 'gemini', name: 'Gemini CLI', defaultMode: 'autoEdit', modelsKnown: false, signIn: 'needed', signInId: 'si_1', net: 'internet', netLabel: 'internet',
     signInTrust: { tile: 'apps/eui', basis: 'tb_1', ownerKind: 'person', owner: 'bob', ownerName: 'Bob B.', editors: ['carol'], allowed: true },
     modes: [{ id: 'default', name: 'Ask before acting', asks: true }, { id: 'autoEdit', name: 'Auto edit', asks: false }, { id: 'yolo', name: 'YOLO', asks: false, explicit: true }], models: [{ id: '' }] },
   { id: 'opencode', name: 'OpenCode', defaultMode: '', modelsKnown: true, noSignIn: true,
@@ -502,7 +503,7 @@ export const startCases = [
   [st({ provider: 'gemini', providerName: 'Gemini CLI', mode: 'autoEdit', signIn: 'needed', signInId: '', net: 'internet',
     choices: { harnesses: [{ ...HS[2], signInId: undefined, signInTrust: undefined }, HS[1]] }, from: { harness: 'agent', model: 'default', mode: 'default' } }, { id: 'rq_st_signed_out' }),
     [['harness', 'codex'], ['harness', 'gemini']]],
-  // a long brief: clipped on the sheet until Show all
+  // a long brief: whole at once, with its length (one longer than BRIEF_ROOM: several-start-words.mjs)
   [st({ prompt: `Goal: ${'é'.repeat(4100)}` }, { id: 'rq_st_long', body: '{"cwd":"apps/eui","kind":"agent"}' }), []], // (the sheet reads preview.session.prompt, never the body: D252)
   // approving the start accepts the sign-in it names (D268): Claude Code's, a warning — then Codex (the connector serves
   // it: none named), Gemini CLI (its sign-in with the tile's trust line), back; continuing a session carries its own
@@ -809,7 +810,7 @@ for (const c of plans) {
   const every = c.items.filter((it) => P.canTick(c, c.items.map((x) => x.n), it)).map((it) => it.n);
   out.plans.push({ json: c, need: W.needChangeTitle(c), askedWords: P.askedWords(c), waitingWords: P.waitingWords(c),
     items: c.items.map((it) => ({ tag: W.kindTag(it.kind), known: P.knownKind(it.kind), result: W.resultOf(it), before: W.stateText(it, 'before'), after: W.stateText(it, 'after'), neededBy: P.neededBy(c, it.n),
-      start: it.kind === 'agent.start' ? P.startRows(it) : null, briefShown: it.kind === 'agent.start' ? [false, true].map((all) => W.briefShown(P.startRows(it), all)) : null })),
+      start: it.kind === 'agent.start' ? P.startRows(it) : null, briefShown: it.kind === 'agent.start' ? [false, true].map((all) => shownOf(P.startRows(it), all)) : null })),
     ticks, words: P.planWords(c, ticks), none: P.planWords(c, []).apply,
     // the app's words for a pick (D280): its plan sheet's footer line, a picked line's word — only where there is one
     ...(P.appPickFoot(c) || c.items.some((it) => it.picked) ? { pick: { foot: P.appPickFoot(c), words: c.items.map((it) => P.appPickWord(it)), proposed: c.items.map((it) => (it.picked ? P.proposedOf(it) : '')) } } : {}),
@@ -834,7 +835,7 @@ function requestVector(r) {
     // the app's Allow of a start (no picks): with its brief as the sheet shows it — clipped, and after Show all (D252)
     seenBodies: r.kind === 'session' ? [false, true].map((all) => withSeenText(W.approveBody(r, 'once'), W.briefShown(W.sessionRows(r), all).text)) : null,
     // the brief as the sheet draws it (D270): the box, clipped; xbin's standing lines under it; how much is on screen
-    briefShown: r.kind === 'session' ? [false, true].map((all) => W.briefShown(W.sessionRows(r), all)) : null,
+    briefShown: r.kind === 'session' ? [false, true].map((all) => shownOf(W.sessionRows(r), all)) : null,
     net: r.kind === 'web' ? W.webRows(r) : r.kind === 'mcp' ? W.mcpRows(r) : null,
     wider: W.widerWords(r), session: r.kind === 'session' ? { ...W.sessionRows(r), runs: W.sessionRows(r).signin?.offer ? offerWords(W.sessionRows(r).signin).runs : '', trustWhose: r.preview?.session?.signInTrust ? trustWords(r.preview.session.signInTrust, '', '', true).whose : '' } : null, settled: W.settled(r), asked: W.asked(r, NOW), card: W.requestCard(r, NOW) };
 }
@@ -907,10 +908,13 @@ out.small = {
   ].flatMap((row, i) => [['Orders', 'Claude Code'], ['', ''], ['Orders', '']].slice(0, i < 2 ? 3 : 1).map(([tileName, harnessName]) => ({ row, tileName, harnessName, card: W.sessionCard(row, tileName, harnessName) }))),
   homeStatus: ['page', 'paused', 'setup', 'off', 'unavailable', 'held', 'soon', 'offline', 'hidden'].flatMap((dock) => [[0, 0, 0], [2, 1, 2], [1, 0, 1], [3, 3, 0]]
     .map(([tileAgents, working, count]) => ({ dock, tileAgents, working, count, out: W.homeStatus(dock, { tileAgents, working, count }) }))),
-  clip: W.CLIP,
+  clip: W.CLIP, briefRoom: W.BRIEF_ROOM,
   clips: ['', 'short', 'x'.repeat(4000), 'x'.repeat(4001), '😀'.repeat(4002), `${'a'.repeat(3999)}😀b`].map((input) => ({ input, ...W.clipText(input), note: W.clipNote(W.clipText(input)) })),
   // the Preferences of the web and MCP tools (D239), from GET /delegate/state: what the person set, what the policy lets them
   readWeb: W.READ_WEB,
+  // the network a start's session gets, by xbind's name for it; asked for and not named (an older xbind); the default there
+  networks: [{ net: 'none', netLabel: 'offline' }, { net: 'internet', netLabel: 'internet' }, { net: 'org', netLabel: 'org network (devs)' }, { net: 'org' }, { net: '' }, {}]
+    .map((s) => ({ session: s, says: W.sessionRows({ kind: 'session', preview: { session: s } }).network })),
   netPrefs: [
     {}, { web: true, mcp: true, mcpReadOnly: true },
     { web: true, net: { web: { policy: 'read' }, mcp: { policy: 'off', why: 'Using MCP tools is off for this workspace — an admin can change it (the workspace agent’s settings)' } } },

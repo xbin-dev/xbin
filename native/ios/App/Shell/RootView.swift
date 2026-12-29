@@ -302,7 +302,7 @@ struct WorkspaceView: View {
                 .id("term|" + cwd + "|" + (session ?? ""))
         case .agent(let cwd, let session):
             AgentScreen(workspace: workspace, cwd: cwd, sessionID: session)
-                .id("agent|" + (cwd ?? "") + "|" + (session ?? ""))
+                .id("agent|" + (cwd ?? "") + "|" + (session.map(nav.screen(of:)) ?? ""))
         case .build(let tile):
             BuildChooser(workspace: workspace, tile: tile)
                 .id("build|" + tile)

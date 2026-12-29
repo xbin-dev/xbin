@@ -11,6 +11,7 @@
  * note) that a view lays out as separate elements.
  */
 import { binding, planWords } from './agent-usage-words.js';
+import { tilesWord } from './several.js';
 
 export const SWITCH = Object.freeze({
   title: 'Sign in with',
@@ -87,3 +88,9 @@ export function switchMenu(sw, { provider = 'The agent', now = Date.now() } = {}
  * docs/protocol/agents.md), after "with" and "to" — a saved sign-in's name, or what it is ('' none).
  */
 export const waitsWith = (signin) => (!signin ? '' : signin.name || (signin.use === 'home' ? 'its own login' : signin.use === 'connector' ? 'the workspace’s models' : 'another sign-in'));
+
+/** RESTART: what is said while a session waits to be opened again on n tiles (and with another sign-in), and before "now", which stops the turn. */
+export const RESTART = Object.freeze({
+  pending: (n, signin = '') => `Restarts on ${tilesWord(n)}${signin ? ` with ${signin}` : ''} when this turn ends`, cancel: 'Cancel', now: 'Restart now',
+  title: (n) => `Stop the turn and restart on ${tilesWord(n)}?`, body: 'What the turn already did stays; the rest of it is lost', ok: 'Stop and restart', waits: 'when the turn ends',
+});

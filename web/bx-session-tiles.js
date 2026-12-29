@@ -40,15 +40,10 @@ import { fileRows } from '/vendor/chat/cards.js';
 import { onEvent, onReconnect } from '/vendor/events-socket.js';
 import { isSeveral, setOf, shortNames, tilesWord, listWords } from '/vendor/several.js';
 import { TileStates, changesOf } from '/vendor/several-live.js';
-import { waitsWith } from '/vendor/agent-switch-words.js';
+import { waitsWith, RESTART as WORDS } from '/vendor/agent-switch-words.js';
 
 const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)') : { matches: false };
 
-/** WORDS: what the head says while the tiles wait for the turn, and the confirmation of "now" (agent-switch-words.js's own way of saying it). */
-export const WORDS = Object.freeze({
-  pending: (n, signin = '') => `Restarts on ${tilesWord(n)}${signin ? ` with ${signin}` : ''} when this turn ends`, cancel: 'Cancel', now: 'Restart now',
-  title: (n) => `Stop the turn and restart on ${tilesWord(n)}?`, body: 'What the turn already did stays; the rest of it is lost', ok: 'Stop and restart', waits: 'when the turn ends',
-});
 const ICONS = { failed: 'error', other: 'agent', held: 'pause', paused: 'pause' };
 
 export class BxSessionTiles extends LitElement {

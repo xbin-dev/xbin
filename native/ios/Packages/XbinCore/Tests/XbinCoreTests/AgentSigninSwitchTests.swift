@@ -64,6 +64,24 @@ import Testing
         #expect(cases.contains { !($0["menu"]?["fixed"]?.stringValue ?? "").isEmpty && $0["menu"]?["rows"]?.arrayValue?.isEmpty == true })
     }
 
+    /// What waits for the turn's end, on more tiles, with another sign-in, or both: the web's words.
+    @Test func whatWaits() throws {
+        let cases = try #require(v["waits"]?.arrayValue)
+        #expect(cases.count >= 8)
+        for c in cases {
+            let w = RestartWords(tiles: c["tiles"]?.arrayValue?.count ?? 0, use: c["signin"]?["use"]?.stringValue ?? "", name: c["signin"]?["name"]?.stringValue ?? "")
+            let says = c["says"]
+            #expect([w.line, w.now, w.title, w.body, w.ok, RestartWords.cancel] == ["line", "now", "title", "body", "ok", "cancel"].map { says?[$0]?.stringValue ?? "?" })
+        }
+    }
+
+    /// A past session that went on, and the one a conversation goes on from: the words of the web's views.
+    @Test func whereItWentOn() throws {
+        let web = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../../../web")
+        let tiles = try String(contentsOf: web.appendingPathComponent("agent-tiles.js"), encoding: .utf8), fold = try String(contentsOf: web.appendingPathComponent("agent-fold.js"), encoding: .utf8)
+        #expect(tiles.contains(">\(RestartWords.wentOn)<") && tiles.contains(">\(RestartWords.openLater)<") && fold.contains("'\(RestartWords.openEarlier)'"))
+    }
+
     /// The server's `ok` alone decides; a trust row is choosable only while trusting is allowed (the web's own cases).
     @Test func serverDecides() throws {
         func sw(_ s: String) throws -> SigninSwitch? { SigninSwitch(json: try JSONValue(parsing: s)) }

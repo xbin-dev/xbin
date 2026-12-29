@@ -8,6 +8,13 @@ import Testing
 [{"id":"766d985801b967a2","cwd":"apps/welcome","net":"internet","label":"internet","scopes":[{"id":"internet","label":"internet","desc":"public internet through the egress relay (no LAN)"},{"id":"host","label":"host net","desc":"the host's own network stack — LAN and host services, no relay, no metering"},{"id":"none","label":"offline","desc":"no network at all (xbind unreachable)"}],"gpu":"none","api":true,"name":"","created":"2026-09-26T07:51:01Z","lastActive":"2026-09-26T07:51:01Z","clients":1,"envHeld":false,"kind":"shell","vm":false}]
 """#
 
+    /// The sessions a row goes on from: who shows one of them shows this one.
+    @Test func whatItGoesOnFrom() throws {
+        let rows = TermDirectory.decode(Data(#"[{"id":"n","cwd":"a","kind":"agent","was":["o","p"]},{"id":"x","cwd":"a","was":3}]"#.utf8))
+        #expect(rows.map(\.was) == [["o", "p"], []])
+        #expect(rows[0].stands(for: "n") && rows[0].stands(for: "p") && !rows[0].stands(for: "q") && !rows[0].stands(for: ""))
+    }
+
     @Test func decodesTheServersList() throws {
         let list = TermDirectory.decode(Data(Self.captured.utf8))
         #expect(list.count == 1)

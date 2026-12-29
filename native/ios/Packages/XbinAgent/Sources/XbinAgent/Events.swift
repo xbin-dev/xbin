@@ -87,6 +87,10 @@ public enum AgentEventType: String, Sendable, CaseIterable {
     /// A line xbin itself says in the session, not the agent
     /// (docs/protocol/agents.md → `notice`): a quiet row of its own.
     case notice
+    /// The session is opened again: what waits for the running turn's end,
+    /// and at the last the session it went on as (docs/protocol/agents.md §A
+    /// session opened again). State, not a row.
+    case restart
 }
 
 public enum AgentEventPayload: Sendable, Hashable {
@@ -110,6 +114,7 @@ public enum AgentEventPayload: Sendable, Hashable {
     /// xbin's own line in the session (`notice {text, info?}`); `info`: it
     /// is information alone, which its person may hide by its words.
     case notice(NoticeLine)
+    case restart(RestartUpdate)
     /// A type this client does not know, or a known type whose data is unreadable.
     case unknown(type: String, data: JSONValue)
 
@@ -131,7 +136,8 @@ public enum AgentEventPayload: Sendable, Hashable {
         case .gap: self = .gap(before: d["before"]?.uint64 ?? d["from"]?.uint64.map { $0 > 0 ? $0 - 1 : 0 } ?? 0, by: d["by"]?.string ?? "")
         case .queue: self = .queue(QueueUpdate(json: d))
         case .subagent: self = (d["id"]?.string ?? "").isEmpty ? .unknown(type: type, data: d) : .subagent(SubagentInfo(json: d))
-        case .notice: self = .notice(NoticeLine(id: "", text: d["text"]?.string ?? "", info: d["info"]?.bool == true))
+        case .notice: self = .notice(NoticeLine(id: "", text: d["text"]?.string ?? "", info: d["info"]?.bool == true, from: d["from"]?.string ?? ""))
+        case .restart: self = .restart(RestartUpdate(json: d))
         case nil: self = .unknown(type: type, data: d)
         }
     }

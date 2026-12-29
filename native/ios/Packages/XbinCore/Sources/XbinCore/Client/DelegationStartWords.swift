@@ -392,7 +392,7 @@ public enum StartWords {
         o["mode"] = .string(pick.mode)
         o["asks"] = .bool(mode?["asks"]?.boolValue == true)
         o["model"] = .string(pick.model)
-        if let n = h["net"], !n.isNull { o["net"] = n } // (else the start's own)
+        for k in ["net", "netLabel"] { if let n = h[k], !n.isNull { o[k] = n } } // (else the start's own)
         if let si = h["signIn"], !si.isNull { o["signIn"] = si } else if !same { o["signIn"] = .string("") }
         o["signInId"] = .string(nonEmpty(str(h["signInId"])) ?? (same ? str(s["signInId"]) : ""))
         if let t = h["signInTrust"], truthy(t) { o["signInTrust"] = t } else if same, let t = s["signInTrust"], truthy(t) { o["signInTrust"] = t } else { o["signInTrust"] = .null }

@@ -115,6 +115,8 @@ final class TileWorkspaceModel: SessionTabHost {
     /// A new shell's options, until its tab learns its session.
     @ObservationIgnored private(set) var newShells: [String: TermNewSession] = [:]
     @ObservationIgnored private var focus: SessionsFocus
+    /// The tabs whose view starts a session in the old one's place.
+    @ObservationIgnored private var startsAnother: Set<String> = []
     /// The tile's sessions in the last listing.
     @ObservationIgnored private var listed: Set<String> = []
 
@@ -200,6 +202,7 @@ final class TileWorkspaceModel: SessionTabHost {
     /// A listing of the caller's sessions arrived (the `term` events keep
     /// the workspace's directory live).
     func sync() {
+        guard startsAnother.isEmpty else { return } // (read again once the tab has its new session)
         let live = Set(workspace.sessions.filter { $0.on.has(tile) }.map(\.id))
         let gone = !listed.subtracting(live).isEmpty
         listed = live
@@ -223,10 +226,10 @@ final class TileWorkspaceModel: SessionTabHost {
             openJob = id
             pane = .tool(.scheduled)
         case .session(let id):
-            let row = workspace.sessions.first { $0.id == id }
+            let row = workspace.session(id)
             // (one of another tile that has this one too: its row is on the launcher)
             if let row, row.cwd != tile { if row.on.has(tile) { pane = .launcher }; return }
-            select(tabs.open(session: id, kind: row?.kind == .agent ? .agent : .shell, provider: row?.provider ?? "",
+            select(tabs.open(session: row?.id ?? id, kind: row?.kind == .agent ? .agent : .shell, provider: row?.provider ?? "",
                              name: row?.name ?? ""))
         }
     }
@@ -284,6 +287,10 @@ final class TileWorkspaceModel: SessionTabHost {
     func tab(_ key: String, showsSession id: String) {
         tabs.bind(key, session: id)
         newShells[key] = nil
+    }
+
+    func tab(_ key: String, startsAnother on: Bool) {
+        if on { startsAnother.insert(key) } else if startsAnother.remove(key) != nil { sync() }
     }
 
     func tab(_ key: String, title: String) {
@@ -421,6 +428,7 @@ final class TileWorkspaceModel: SessionTabHost {
         let next = tabs.close(key)
         mounted.remove(key)
         links[key] = nil
+        startsAnother.remove(key)
         titles[key] = nil
         newShells[key] = nil
         if pane == .tab(key) {

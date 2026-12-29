@@ -141,6 +141,8 @@ public enum SeveralWords {
     public static let legend = "Tiles"
     public static let unseen = "Scroll to the last tile to allow it"
     public static let reading = "Reading it again"
+    /// …where that failed: the press that asks again (the app's own; the web puts the tick back).
+    public static let unread = "It couldn't be read for these tiles. Try again"
     /// …of a plan's Apply, while a ticked line's tiles were not all on screen.
     public static let unseenPlan = "Scroll to the last tile to apply it"
     public static let addsLine = "and, from xbin:"
@@ -179,7 +181,7 @@ public enum SeveralWords {
         public var line: String { "Others can change \(names(question.tiles.map { $0.name.isEmpty ? $0.tile : $0.name }))" }
         /// The two answers, the first one ready.
         public var fresh: (label: String, line: String) {
-            home ? (TilesHomeQuestion.Words.fresh, "Nothing from your home is visible to these tiles") : ("Start without my sign-in", "It starts signed out, or on the workspace's model")
+            home ? (TilesHomeQuestion.Words.fresh, TilesHomeQuestion.Words.freshLine()) : ("Start without my sign-in", "It starts signed out, or on the workspace's model")
         }
     }
 

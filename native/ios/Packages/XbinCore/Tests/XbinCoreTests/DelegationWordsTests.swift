@@ -76,7 +76,7 @@ import Testing
                 for (all, w) in zip([false, true], c["briefShown"]?.arrayValue ?? []) {
                     let b = DelegationWords.briefShown(DelegationWords.sessionRows(r), all: all)
                     #expect(b.text == s(w, "text") && b.box == s(w, "box") && b.standing == s(w, "standing") && b.clipped == w["clipped"]?.boolValue
-                        && Int64(b.shown) == w["shown"]?.intValue && Int64(b.total) == w["total"]?.intValue, "\(id) briefShown \(all)")
+                        && Int64(b.shown) == w["shown"]?.intValue && Int64(b.total) == w["total"]?.intValue && DelegationWords.lengthNote(b) == s(w, "note"), "\(id) briefShown \(all)")
                 }
             }
             if let want = c["net"], !want.isNull {
@@ -219,6 +219,10 @@ import Testing
         #expect(DelegationWords.Standing.label == st?["label"]?.stringValue && DelegationWords.Standing.note == st?["tip"]?.stringValue)
         #expect(DelegationWords.standingLines("\n\n" + (st?["block"]?.stringValue ?? "")) == st?["lines"]?.stringValue)
         #expect(DelegationWords.readWeb == v["small"]?["readWeb"]?.stringValue)
+        // what a start's session reaches: no internet only of one that is offline
+        let nets = try #require(v["small"]?["networks"]?.arrayValue)
+        #expect(nets.count >= 6)
+        for n in nets { #expect(DelegationWords.networkWords(n["session"] ?? .null) == n["says"]?.stringValue, "\(n)") }
         // the Preferences of the web and MCP tools (D239): what the person set, what the policy lets them
         let prefs = try #require(v["small"]?["netPrefs"]?.arrayValue)
         #expect(prefs.count >= 5)
@@ -304,7 +308,7 @@ import Testing
         }
         #expect(DelegationWords.hiddenNote == small["hiddenNote"]?.stringValue)
         // one clip length for both chromes, counted the same way
-        #expect(DelegationWords.clip == Int(small["clip"]?.intValue ?? 0))
+        #expect(DelegationWords.clip == Int(small["clip"]?.intValue ?? 0) && DelegationWords.briefRoom == Int(small["briefRoom"]?.intValue ?? 0))
         for c in small["clips"]?.arrayValue ?? [] {
             let got = DelegationWords.clipText(s(c, "input"))
             #expect(got.text == s(c, "text"))

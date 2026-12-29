@@ -12,7 +12,9 @@ import Observation
 // properties, each set only when it changed, so a row never depends on them
 // unless it reads them (a streaming message reads `status`).
 
-/// One transcript row.
+/// One transcript row. Its `id` is its name in the list: its item's, or —
+/// in a session that goes on from another — the one it had there
+/// (``AgentRows/goOn(_:)``).
 @MainActor
 @Observable
 public final class AgentRow: Identifiable {
@@ -24,8 +26,8 @@ public final class AgentRow: Identifiable {
     /// A sub-agent's: something of it waits for the person (D409).
     public fileprivate(set) var waits = false
 
-    init(item: TranscriptItem, isOpen: Bool) {
-        id = item.id
+    init(_ id: String, item: TranscriptItem, isOpen: Bool) {
+        self.id = id
         self.item = item
         self.isOpen = isOpen
     }
@@ -69,6 +71,10 @@ public final class AgentRows {
     @ObservationIgnored private var chosen: [String: Bool] = [:]
     /// The window last applied.
     @ObservationIgnored public private(set) var window = AgentWindow()
+    /// Which log of the conversation this is (0 the first shown), and its
+    /// items whose rows have another name in the list.
+    @ObservationIgnored private var log = 0
+    @ObservationIgnored private var names: [String: String] = [:]
 
     public init() {}
 
@@ -79,7 +85,7 @@ public final class AgentRows {
         let items = w.items
         var same = items.count == rows.count
         if same {
-            for i in items.indices where rows[i].id != items[i].id {
+            for i in items.indices where rows[i].item.id != items[i].id {
                 same = false
                 break
             }
@@ -97,7 +103,8 @@ public final class AgentRows {
                     if old.item != it { old.item = it }
                     r = old
                 } else {
-                    r = AgentRow(item: it, isOpen: chosen[it.id] ?? false)
+                    let id = listID(it.id)
+                    r = AgentRow(id, item: it, isOpen: chosen[id] ?? false)
                 }
                 keep[it.id] = r
                 index[it.id] = i
@@ -109,8 +116,8 @@ public final class AgentRows {
         }
         sync(items)
         let visible = rows.indices.filter { !folds(at: $0) }.map { rows[$0] }
-        if visible.map(\.id) != shown.map(\.id) { shown = visible }
-        let end = feedEnded || w.state.isEnded
+        if visible.count != shown.count || zip(visible, shown).contains(where: { $0 !== $1 }) { shown = visible }
+        let end = feedEnded || w.state.isEnded && !w.state.goesOn
         if status != w.state.status { status = w.state.status }
         if ended != end { ended = end }
         let name = w.state.agent.flatMap { $0.name.isEmpty ? nil : $0.name }
@@ -122,6 +129,36 @@ public final class AgentRows {
         if activity != a { activity = a }
         if state != w.state { state = w.state }
         if !loaded, w.isOpen { loaded = true }
+    }
+
+    /// An item's name in the list: what a jump goes to and what the list says
+    /// is on screen.
+    public func listID(_ item: String) -> String { names[item] ?? (log == 0 ? item : "\(log)/\(item)") }
+
+    /// Another conversation is shown from here on: nothing of the last one's
+    /// rows is said of its.
+    public func startOver() {
+        (log, names, chosen) = (0, [:], [:])
+    }
+
+    /// `w` is the conversation's next log (the session was opened again as
+    /// another): its rows take the place of the ones here, and the ones that
+    /// are the same keep their name in the list, so the list holds the
+    /// reader's place and what they opened stays open.
+    public func goOn(_ w: AgentWindow, ended: Bool = false) {
+        let kept = SameRows.pairs(old: rows.map(\.item), new: w.items).mapValues { listID($0) }
+        log += 1
+        names = kept
+        byID = [:]
+        rows = []
+        apply(w, ended: ended)
+    }
+
+    /// The rows of those on screen that the next log `w` has, as far as it is
+    /// loaded: none, and its older pages are wanted first.
+    public func finds(_ onScreen: [String], in w: AgentWindow) -> Bool {
+        let kept = Set(SameRows.pairs(old: rows.map(\.item), new: w.items).values.map { listID($0) })
+        return onScreen.contains { kept.contains($0) }
     }
 
     /// Opens or folds a row's card (remembered by id: an unloaded row comes
@@ -145,14 +182,14 @@ public final class AgentRows {
         let calls = waiting.map(\.toolCall)
         for r in rows {
             guard case .tool(let t) = r.item, t.isSubagent || t.workflow != nil else { continue }
-            let open = chosen[r.id] ?? t.opensByItself(crowded: crowd.contains(r.id)), waits = t.waits(on: calls)
+            let open = chosen[r.id] ?? t.opensByItself(crowded: crowd.contains(r.item.id)), waits = t.waits(on: calls)
             if r.isOpen != open { r.isOpen = open }
             if r.waits != waits { r.waits = waits }
         }
     }
 
-    /// A row's place (nil: not loaded).
-    public func index(of id: String) -> Int? { indexByID[id] ?? rows.firstIndex { $0.id == id } }
+    /// The place of an item's row (nil: not loaded).
+    public func index(of id: String) -> Int? { indexByID[id] ?? rows.firstIndex { $0.item.id == id } }
 
     /// Row `i` is a thought right before an agent message with text: that
     /// message's meta line carries it.
@@ -180,13 +217,16 @@ public final class AgentRows {
         return asked.first { $0.toolCall.id.hasPrefix("\(run)-") && ($0.toolCall.parent.isEmpty || $0.toolCall.parent == call) }
     }
 
-    /// The first and last of these rows in order (the rows the reader sees).
+    /// The first and last of these rows in order, as items (`ids`: the rows
+    /// the reader sees, by their names in the list).
     public func span(_ ids: some Sequence<String>) -> (first: String, last: String)? {
         var lo: (Int, String)?, hi: (Int, String)?
+        let at = log == 0 ? indexByID : Dictionary(rows.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
         for id in ids {
-            guard let i = index(of: id) else { continue }
-            if lo == nil || i < lo!.0 { lo = (i, id) }
-            if hi == nil || i > hi!.0 { hi = (i, id) }
+            guard let i = at[id], rows.indices.contains(i) else { continue }
+            let item = rows[i].item.id
+            if lo == nil || i < lo!.0 { lo = (i, item) }
+            if hi == nil || i > hi!.0 { hi = (i, item) }
         }
         guard let lo, let hi else { return nil }
         return (lo.1, hi.1)

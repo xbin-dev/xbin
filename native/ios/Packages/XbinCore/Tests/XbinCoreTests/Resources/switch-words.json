@@ -505,5 +505,123 @@
    "switch": null,
    "menu": null
   }
+ ],
+ "waits": [
+  {
+   "tiles": [
+    "apps/a",
+    "apps/b",
+    "apps/c"
+   ],
+   "says": {
+    "line": "Restarts on 3 tiles when this turn ends",
+    "now": "Restart now",
+    "title": "Stop the turn and restart on 3 tiles?",
+    "body": "What the turn already did stays; the rest of it is lost",
+    "ok": "Stop and restart",
+    "cancel": "Cancel"
+   }
+  },
+  {
+   "tiles": [
+    "apps/a"
+   ],
+   "says": {
+    "line": "Restarts on 1 tile when this turn ends",
+    "now": "Restart now",
+    "title": "Stop the turn and restart on 1 tile?",
+    "body": "What the turn already did stays; the rest of it is lost",
+    "ok": "Stop and restart",
+    "cancel": "Cancel"
+   }
+  },
+  {
+   "tiles": [
+    "apps/a",
+    "apps/b"
+   ],
+   "signin": {
+    "use": "si_2",
+    "name": "Work"
+   },
+   "says": {
+    "line": "Restarts on 2 tiles with Work when this turn ends",
+    "now": "Restart now",
+    "title": "Stop the turn and restart on 2 tiles?",
+    "body": "What the turn already did stays; the rest of it is lost",
+    "ok": "Stop and restart",
+    "cancel": "Cancel"
+   }
+  },
+  {
+   "tiles": [
+    "apps/a",
+    "apps/b"
+   ],
+   "signin": {
+    "use": "home"
+   },
+   "says": {
+    "line": "Restarts on 2 tiles with its own login when this turn ends",
+    "now": "Restart now",
+    "title": "Stop the turn and restart on 2 tiles?",
+    "body": "What the turn already did stays; the rest of it is lost",
+    "ok": "Stop and restart",
+    "cancel": "Cancel"
+   }
+  },
+  {
+   "signin": {
+    "use": "si_2",
+    "name": "Work"
+   },
+   "says": {
+    "line": "Switches to Work when this turn ends",
+    "now": "Switch now",
+    "title": "Stop the turn and switch to Work?",
+    "body": "What the turn already did stays; the rest of it is lost",
+    "ok": "Stop and switch",
+    "cancel": "Cancel"
+   }
+  },
+  {
+   "signin": {
+    "use": "si_9"
+   },
+   "says": {
+    "line": "Switches to another sign-in when this turn ends",
+    "now": "Switch now",
+    "title": "Stop the turn and switch to another sign-in?",
+    "body": "What the turn already did stays; the rest of it is lost",
+    "ok": "Stop and switch",
+    "cancel": "Cancel"
+   }
+  },
+  {
+   "signin": {
+    "use": "home"
+   },
+   "says": {
+    "line": "Switches to its own login when this turn ends",
+    "now": "Switch now",
+    "title": "Stop the turn and switch to its own login?",
+    "body": "What the turn already did stays; the rest of it is lost",
+    "ok": "Stop and switch",
+    "cancel": "Cancel"
+   }
+  },
+  {
+   "signin": {
+    "use": "connector"
+   },
+   "says": {
+    "line": "Switches to the workspace’s models when this turn ends",
+    "now": "Switch now",
+    "title": "Stop the turn and switch to the workspace’s models?",
+    "body": "What the turn already did stays; the rest of it is lost",
+    "ok": "Stop and switch",
+    "cancel": "Cancel"
+   }
+  }
  ]
 }

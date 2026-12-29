@@ -86,12 +86,6 @@ export function setRows(req, off = {}, continuing = !!contOf(req)) {
   return adds.length ? [...out.filter((r) => adds.includes(r.tile)), ...out.filter((r) => !adds.includes(r.tile))] : out; // (what it is given, then what it has)
 }
 
-/** saidInRows(req, brief): how many characters of the brief say again what the rows say: its lines of why each tile is needed ("- apps/a: why"). */
-export function saidInRows(req, brief) {
-  const said = new Set(rowsOf(req).filter((r) => r.reason && !(r.has && contOf(req))).map((r) => `- ${r.tile}: ${r.reason}`));
-  return said.size ? String(brief ?? '').split('\n').reduce((n, l) => (said.has(l) ? n + [...l].length + 1 : n), 0) : 0;
-}
-
 /** ticked(req, off, continuing): the tiles left ticked, in the request's order. */
 export const ticked = (req, off = {}, continuing = !!contOf(req)) => { const on = setRows(req, off, continuing).filter((r) => r.on).map((r) => r.tile); return rowsOf(req).map((r) => r.tile).filter((t) => on.includes(t)); };
 

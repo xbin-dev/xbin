@@ -258,7 +258,7 @@ extension AgentScreenModel {
     /// A picture's call, opened and in view: older pages are read until it
     /// is held; one below what is loaded comes with the tail.
     func show(call it: MediaItem) async {
-        awaited = it.row
+        awaited = rows.listID(it.row)
         guard let feed else { return reveal(it) }
         if rows.index(of: it.row) == nil, let seq = UInt64(it.row.dropFirst(4)), seq > rows.window.firstSeq { await feed.jumpToLatest() }
         for _ in 0..<200 {
@@ -273,7 +273,7 @@ extension AgentScreenModel {
         guard let i = rows.index(of: it.row) else { awaited = nil; return }
         rows.setOpen(rows.rows[i], true)
         if it.call != it.row { openNested.insert(it.call) }
-        jump = TranscriptJump(token: UUID().uuidString, target: .row(it.row))
+        jump = TranscriptJump(token: UUID().uuidString, target: .row(rows.listID(it.row)))
     }
 }
 

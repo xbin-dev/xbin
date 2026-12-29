@@ -374,6 +374,10 @@ final class WorkspaceModel: Identifiable {
         sessions = TermDirectory.decode(r.body)
     }
 
+    /// Session `id`'s row — or that of the one it was opened again as, for a
+    /// link or a notification from before.
+    func session(_ id: String) -> TermDirectoryEntry? { sessions.first { $0.id == id } ?? sessions.first { $0.stands(for: id) } }
+
     /// Agent sessions waiting on this user (the Needs-you inbox).
     var needsYou: [TermDirectoryEntry] { sessions.filter(\.needsYou) }
 

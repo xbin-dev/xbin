@@ -41,4 +41,43 @@ import Testing
             }
         }
     }
+
+    private func vectors() throws -> JSONValue {
+        let url = try #require(Bundle.module.url(forResource: "several-start-words", withExtension: "json", subdirectory: "Resources"))
+        return try JSONValue(parsing: String(contentsOf: url, encoding: .utf8))
+    }
+
+    /// Who can change the tiles a start asks about: each person once, with what they can change.
+    @Test func eachPersonOnce() throws {
+        let sets = try vectors()["people"]?.arrayValue ?? []
+        #expect(sets.count >= 5)
+        for s in sets {
+            let tiles = (s["tiles"]?.arrayValue ?? []).compactMap { TileHomeQuestion(trust: $0, tile: $0["tile"]?.stringValue ?? "") }
+            let want = (s["people"]?.arrayValue ?? []).map { TilesHomeQuestion.Person(who: $0["who"]?.stringValue ?? "", what: ($0["what"]?.arrayValue ?? []).compactMap(\.stringValue)) }
+            #expect(TilesHomeQuestion(tiles)?.people == want)
+        }
+    }
+
+    /// What a fresh home means, also for a conversation that runs; and who answered it for one of the tiles isn't asked.
+    @Test func aFreshHome() throws {
+        #expect([false, true].map { TilesHomeQuestion.Words.freshLine(talk: $0) } == (try vectors()["fresh"]?.arrayValue ?? []).map(\.stringValue))
+        func home(_ s: String) throws -> JSONValue { try JSONValue(parsing: #"{"home":\#(s)}"#) }
+        #expect(try TileHomeQuestion.settles(home(#"{"mode":"fresh","choice":"fresh"}"#)) && TileHomeQuestion.settles(home(#"{"mode":"copy","choice":"fresh"}"#)))
+        #expect(try !TileHomeQuestion.settles(home(#"{"mode":"fresh","ask":true}"#)) && !TileHomeQuestion.settles(home(#"{"mode":"own","choice":"fresh"}"#)) && !TileHomeQuestion.settles(nil))
+    }
+
+    /// A start's brief, by its length: whole up to 16,000 characters, with its length under it (the web's briefShown).
+    @Test func aBriefByItsLength() throws {
+        let v = try vectors(), lines = v["lines"]?.stringValue ?? "", all = v["long"]?.arrayValue ?? []
+        #expect(all.count == 16 && !lines.isEmpty)
+        var r = DelegationWords.sessionRows(try #require(DelegateRequest(json: v["requests"]?[0]?["request"])))
+        for c in all {
+            func n(_ k: String) -> Int { Int(c[k]?.intValue ?? -1) }
+            let text = String(repeating: "é", count: n("n")), standing = c["standing"]?.boolValue == true
+            (r.brief, r.briefText, r.standing) = standing ? (text + lines, text, lines) : (text, "", "")
+            let b = DelegationWords.briefShown(r, all: c["all"]?.boolValue == true)
+            #expect(b.clipped == c["clipped"]?.boolValue && b.shown == n("shown") && b.total == n("total") && b.box.count == n("box") && b.text.count == n("text")
+                && DelegationWords.lengthNote(b) == c["note"]?.stringValue, "\(c)")
+        }
+    }
 }

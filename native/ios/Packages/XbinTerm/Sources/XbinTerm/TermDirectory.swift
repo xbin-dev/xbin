@@ -69,6 +69,9 @@ public struct TermDirectoryEntry: Equatable, Sendable, Identifiable {
     public var parent: String = ""
     /// A scheduled job's run (D346): the job's id ("" none).
     public var job: String = ""
+    /// The sessions it goes on from, the newest first (docs/protocol/agents.md
+    /// §A session opened again): what showed one of them shows this one.
+    public var was: [String] = []
 
     public init(id: String, cwd: String, net: String = "", label: String = "", scopes: [TermScope] = [], gpu: String = "none",
                 api: Bool = true, name: String = "", created: Date? = nil, lastActive: Date? = nil, clients: Int = 0,
@@ -85,6 +88,9 @@ public struct TermDirectoryEntry: Equatable, Sendable, Identifiable {
 
     /// The tiles it is on.
     public var on: SessionTiles { SessionTiles(cwd, tiles) }
+
+    /// It is session `id`, or the one that was opened again as.
+    public func stands(for id: String) -> Bool { !id.isEmpty && (self.id == id || was.contains(id)) }
 
     /// It waits for its person's sign-in (D267): started by their agent, and
     /// its coding agent says it is signed out — only they can sign it in.
@@ -241,7 +247,7 @@ public enum TermDirectory {
 
         enum K: String, CodingKey {
             case id, cwd, net, label, scopes, gpu, api, name, created, lastActive, clients, envHeld, kind, vm
-            case provider, mode, model, status, pending, questions, deployment, purpose, origin, home, needsSignin, parent, job, tiles
+            case provider, mode, model, status, pending, questions, deployment, purpose, origin, home, needsSignin, parent, job, tiles, was
         }
 
         /// `home: {mode, …}` — only the mode is read here.
@@ -268,6 +274,7 @@ public enum TermDirectory {
             entry?.parent = s(.parent)
             entry?.job = s(.job)
             entry?.tiles = ((try? c.decodeIfPresent([String].self, forKey: .tiles)) ?? nil) ?? []
+            entry?.was = ((try? c.decodeIfPresent([String].self, forKey: .was)) ?? nil) ?? []
         }
     }
 

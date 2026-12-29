@@ -160,6 +160,8 @@ final class WorkspaceNav {
     /// panel slides in or out). Unset: at once.
     @ObservationIgnored var animate: ((() -> Void) -> Void)?
     @ObservationIgnored private var serial = 0
+    /// Sessions that took another's place on its screen (``restarted(from:to:)``).
+    @ObservationIgnored private var screens: [String: String] = [:]
 
     private func animated(_ change: () -> Void) {
         if let animate { animate(change) } else { change() }
@@ -306,11 +308,16 @@ final class WorkspaceNav {
         return true
     }
 
-    /// The session this window shows was restarted — its person's sign-in
-    /// went into it (D267) — so the new one is in its place: back, restore
-    /// and Handoff name the session that runs.
+    /// The session this window shows was opened again as another — given more
+    /// tiles, another sign-in — so the new one is in its place: back, restore
+    /// and Handoff name the session that runs. The screen is the same one.
     func restarted(from old: String, to new: String) {
         guard case .agent(let c, let s?)? = surface, s == old else { return }
+        screens[new] = screen(of: old)
         entries[depth - 1].panel = .surface(.agent(cwd: c, session: new))
     }
+
+    /// The session the screen that shows `session` was opened on: what the
+    /// view is identified by.
+    func screen(of session: String) -> String { screens[session] ?? session }
 }

@@ -13,6 +13,18 @@ import XbinCore
     /// Two windows on one workspace (Stage Manager): window A, in front,
     /// shows tile X; window B, behind, tile Y. Y's `xbin.window` (after a
     /// fetch, no gesture) and its close land in B only.
+    /// A session opened again as another: the window names the one that runs, and its screen is the same view.
+    @Test func theScreenStaysThroughARestart() {
+        let nav = WorkspaceNav(workspaceID: "w")
+        nav.open(.agent(cwd: "apps/a", session: "s1"), on: nil)
+        nav.restarted(from: "s1", to: "s2")
+        nav.restarted(from: "s2", to: "s3")
+        #expect(nav.surface == .agent(cwd: "apps/a", session: "s3"))
+        #expect(nav.screen(of: "s3") == "s1" && nav.screen(of: "s1") == "s1")
+        nav.restarted(from: "s2", to: "s9") // (another window's)
+        #expect(nav.surface == .agent(cwd: "apps/a", session: "s3") && nav.screen(of: "s9") == "s9")
+    }
+
     @Test func aTilesWindowPushesOntoItsOwnWindow() {
         let a = WorkspaceNav(workspaceID: "w1")
         let b = WorkspaceNav(workspaceID: "w1")
