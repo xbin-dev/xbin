@@ -81,5 +81,5 @@ export const SHEET_CSS = `
 .shleft { flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 12px; height: 28px; overflow: hidden; box-sizing: border-box; padding: 0 12px; color: var(--bx-muted); font: var(--bx-font-meta); line-height: 28px; letter-spacing: var(--bx-tracking-meta); font-variant-numeric: tabular-nums; }
 .shleft > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shleft bx-icon { margin-right: 4px; }
-.shleft > [data-left=cut] { color: var(--bx-warn); }
+.shleft > :is([data-left=cut], [data-left=texts]) { color: var(--bx-warn); }
 `;

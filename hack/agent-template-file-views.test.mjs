@@ -173,10 +173,12 @@ test('a text runs over what is empty beside it, and no further', () => {
 test('what there is of a sheet that isn\'t seen is said', () => {
   const says = (l, rows = [], cols = []) => unseen({ rows: 63, cols: 5, ...l }, axis(l.rows || 63, 20, rows), axis(l.cols || 5, 64, cols)).map((x) => [x.of, x.icon, x.say, x.tip].join('|'));
   assert.deepEqual(says({}), []);
-  assert.deepEqual([{ cut: true }, { cut: 'rows' }, { cut: 'cols' }, { cut: 'rows cols' }, {}].map(cut), [{ rows: true, cols: false }, { rows: true, cols: false }, { rows: false, cols: true }, { rows: true, cols: true }, { rows: false, cols: false }]);
+  assert.deepEqual([{ cut: true }, { cut: 'rows' }, { cut: 'cols' }, { cut: 'rows cols' }, { cut: 'texts' }, { cut: 'cols texts' }, {}].map(cut).map((c) => Object.keys(c).filter((k) => c[k]).join(' ')), ['rows', 'rows', 'cols', 'rows cols', 'texts', 'cols texts', '']);
   assert.deepEqual([says({ rows: 187500, cut: 'rows' }), says({ rows: 4, cols: 1024, cut: 'cols' }), says({ rows: 300000, cols: 1024, cut: 'rows cols' }), says({ rows: 1, cut: true })].flat().map((s) => s.split('|')[2]),
     ['First 187,500 rows', 'First 1,024 columns', 'First 300,000 rows, 1,024 columns', 'First row']);
   assert.deepEqual(says({}, [[3, 31, 0]], [[2, 2, 0]]), ['hidden|eye-slash|29 rows, 1 column|Hidden in the workbook']);
+  // all its rows are there, and some of their texts aren't: the file is damaged
+  assert.deepEqual([says({ cut: 'texts' }), says({ cols: 1024, cut: 'cols texts' })], [['texts||Texts missing|The file is damaged: some cells have lost their text'], ['cut||First 1,024 columns|The file has more', 'texts||Texts missing|The file is damaged: some cells have lost their text']]);
   // a filter's rows are its own; a column can only be hidden by hand
   assert.deepEqual(says({ filter: true }, [[3, 31, 0]], [[2, 3, 0]]), ['filter|filter|29 rows|Left out by a filter', 'hidden|eye-slash|2 columns|Hidden in the workbook']);
   assert.deepEqual(says({ charts: 1, pictures: 2, shapes: 3, comments: 12 }), ['chart|chart|1|1 chart not shown', 'picture|photo|2|2 pictures not shown', 'shape|maximize|3|3 shapes not shown', 'comment|chat|12|12 comments not shown']);

@@ -154,8 +154,8 @@ export function room(row, c, look, cols, last, need, free = 0) {
 
 // --- what isn't seen -----------------------------------------------------------------------------
 
-/** cut(layout): of which there is more in the file than was read: {rows, cols}. */
-export const cut = (l) => ({ rows: !!l.cut && l.cut !== 'cols', cols: /cols/.test(l.cut) });
+/** cut(layout): of which there is more in the file than was read: {rows, cols}; texts: those its cells share break off, and some aren't there. */
+export const cut = (l) => { const of = l.cut === true ? 'rows' : l.cut || ''; return { rows: /rows/.test(of), cols: /cols/.test(of), texts: /texts/.test(of) }; };
 
 /**
  * unseen(layout, rows, cols): what there is of a sheet that isn't seen, for
@@ -167,6 +167,7 @@ export function unseen(l, rows, cols) {
   const many = (n, one) => `${n.toLocaleString('en')} ${one}${n === 1 ? '' : 's'}`, both = (r, c) => [r, c].filter(Boolean).join(', ');
   const first = (n, one) => (n === 1 ? one : many(n, one)), part = cut(l), out = [];
   if (part.rows || part.cols) out.push({ of: 'cut', icon: '', say: `First ${both(part.rows && first(l.rows, 'row'), part.cols && first(l.cols, 'column'))}`, tip: 'The file has more' });
+  if (part.texts) out.push({ of: 'texts', icon: '', say: 'Texts missing', tip: 'The file is damaged: some cells have lost their text' });
   const r = rows.hidden && many(rows.hidden, 'row'), c = cols.hidden && many(cols.hidden, 'column');
   if (r && l.filter) out.push({ of: 'filter', icon: 'filter', say: r, tip: 'Left out by a filter' });
   if (c || (r && !l.filter)) out.push({ of: 'hidden', icon: 'eye-slash', say: both(!l.filter && r, c), tip: 'Hidden in the workbook' });
