@@ -194,6 +194,12 @@ func (d *DB) addWsSchema() error {
 		`ALTER TABLE ws_sessions ADD COLUMN kept_plans INTEGER NOT NULL DEFAULT 0`,
 		// filed by a turn, to be announced when it ends (xbin D383, ws_announce.go): 1 until xbind took the word
 		`ALTER TABLE ws_requests ADD COLUMN announce INTEGER NOT NULL DEFAULT 0`,
+		// every tile of one on several, the first first ('': one, which tile says; ws_several.go): a line each, a
+		// brief's with why each is needed (JSON). A backend from before reads the first alone, and xbind lets no
+		// start on one tile go into such a session
+		`ALTER TABLE ws_agents ADD COLUMN tiles TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE ws_requests ADD COLUMN tiles TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE ws_briefs ADD COLUMN tiles TEXT NOT NULL DEFAULT ''`,
 	} {
 		_, _ = d.q.Exec(q)
 	}
@@ -378,23 +384,24 @@ const (
 
 // wsReq is one request and what came of it.
 type wsReq struct {
-	ID      int64  `json:"id"`
-	Run     int64  `json:"run"`
-	Kind    string `json:"kind"`
-	Ref     string `json:"ref"`              // xbind's id: what the approval chrome is opened with
-	CallID  string `json:"callId,omitempty"` // the tool call that filed it, for its life ("": the page's Start filed it)
-	Tile    string `json:"tile,omitempty"`
-	Title   string `json:"title"`
-	Method  string `json:"method,omitempty"`
-	Path    string `json:"path,omitempty"`
-	Body    []byte `json:"-"`
-	CType   string `json:"-"`
-	Brief   int64  `json:"brief,omitempty"`
-	State   string `json:"state"`
-	Outcome string `json:"outcome,omitempty"`
-	Owed    bool   `json:"-"`
-	Created int64  `json:"createdMs"`
-	Decided int64  `json:"decidedMs,omitempty"`
+	ID      int64   `json:"id"`
+	Run     int64   `json:"run"`
+	Kind    string  `json:"kind"`
+	Ref     string  `json:"ref"`              // xbind's id: what the approval chrome is opened with
+	CallID  string  `json:"callId,omitempty"` // the tool call that filed it, for its life ("": the page's Start filed it)
+	Tile    string  `json:"tile,omitempty"`
+	Tiles   wsTiles `json:"tiles,omitempty"` // every tile of one about several (ws_several.go)
+	Title   string  `json:"title"`
+	Method  string  `json:"method,omitempty"`
+	Path    string  `json:"path,omitempty"`
+	Body    []byte  `json:"-"`
+	CType   string  `json:"-"`
+	Brief   int64   `json:"brief,omitempty"`
+	State   string  `json:"state"`
+	Outcome string  `json:"outcome,omitempty"`
+	Owed    bool    `json:"-"`
+	Created int64   `json:"createdMs"`
+	Decided int64   `json:"decidedMs,omitempty"`
 	// The outcome in fields, for the page (Outcome is the same in the words
 	// the model is told): how it was allowed — Grant once | call | tile, a
 	// standing one until GrantUntil (0: until taken back) —, By whom it was
@@ -477,13 +484,13 @@ func (r *wsReq) open() bool {
 }
 
 const wsReqCols = `id, run_id, kind, ref, call_id, tile, title, method, path, body, ctype, brief_id, state, outcome, owed, created_ms, decided_ms,
-	grant_scope, grant_until_ms, decided_by, decided_via, result_status, result, expires_ms, replaces, replaced_by, dismissed_ms`
+	grant_scope, grant_until_ms, decided_by, decided_via, result_status, result, expires_ms, replaces, replaced_by, dismissed_ms, tiles`
 
 func scanWsReq(scan func(...any) error) (*wsReq, error) {
 	var r wsReq
 	err := scan(&r.ID, &r.Run, &r.Kind, &r.Ref, &r.CallID, &r.Tile, &r.Title, &r.Method, &r.Path, &r.Body, &r.CType, &r.Brief,
 		&r.State, &r.Outcome, &r.Owed, &r.Created, &r.Decided, &r.Grant, &r.GrantUntil, &r.By, &r.Via, &r.ResultStatus, &r.Result, &r.Expires, &r.Replaces, &r.ReplacedBy,
-		&r.Dismissed)
+		&r.Dismissed, &r.Tiles)
 	return &r, err
 }
 
@@ -525,31 +532,32 @@ func (d *DB) wsReq(id int64) (*wsReq, error) {
 
 func (d *DB) wsAddReq(r *wsReq) error {
 	r.Created = nowMs()
-	return d.q.QueryRow(`INSERT INTO ws_requests (run_id, kind, ref, call_id, tile, title, method, path, body, ctype, brief_id, state, created_ms, expires_ms, replaces, announce)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		r.Run, r.Kind, r.Ref, r.CallID, r.Tile, r.Title, r.Method, r.Path, r.Body, r.CType, r.Brief, orStr(r.State, "pending"), r.Created, r.Expires, r.Replaces, r.Announce).Scan(&r.ID)
+	return d.q.QueryRow(`INSERT INTO ws_requests (run_id, kind, ref, call_id, tile, tiles, title, method, path, body, ctype, brief_id, state, created_ms, expires_ms, replaces, announce)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		r.Run, r.Kind, r.Ref, r.CallID, r.Tile, r.Tiles, r.Title, r.Method, r.Path, r.Body, r.CType, r.Brief, orStr(r.State, "pending"), r.Created, r.Expires, r.Replaces, r.Announce).Scan(&r.ID)
 }
 
 // --- tile agents -------------------------------------------------------------------
 
 // wsAgentRow is a tile agent the agent started, as last seen.
 type wsAgentRow struct {
-	ID      int64  `json:"id"`
-	Run     int64  `json:"run"`
-	Session string `json:"session"` // xbind's session id: what Open opens
-	Tile    string `json:"tile"`
-	Harness string `json:"harness"`
-	Mode    string `json:"mode,omitempty"`
-	Asks    bool   `json:"asks"`
-	Brief   int64  `json:"brief,omitempty"`
-	Request int64  `json:"request,omitempty"` // the request that started it (ws_requests.id; 0: a row from before the field)
-	CallID  string `json:"callId,omitempty"`  // … and the tile_agent_start call that filed that request ("": the brief's Start did)
-	Status  string `json:"status"`            // starting | running | idle | ended | failed | stopped | lost
-	Waiting string `json:"waiting,omitempty"`
-	Waits   bool   `json:"waits"`
-	Last    string `json:"last,omitempty"`
-	Turn    int    `json:"turn,omitempty"`
-	Told    string `json:"-"`
+	ID      int64   `json:"id"`
+	Run     int64   `json:"run"`
+	Session string  `json:"session"` // xbind's session id: what Open opens
+	Tile    string  `json:"tile"`
+	Tiles   wsTiles `json:"tiles,omitempty"` // every tile of one on several (ws_several.go)
+	Harness string  `json:"harness"`
+	Mode    string  `json:"mode,omitempty"`
+	Asks    bool    `json:"asks"`
+	Brief   int64   `json:"brief,omitempty"`
+	Request int64   `json:"request,omitempty"` // the request that started it (ws_requests.id; 0: a row from before the field)
+	CallID  string  `json:"callId,omitempty"`  // … and the tile_agent_start call that filed that request ("": the brief's Start did)
+	Status  string  `json:"status"`            // starting | running | idle | ended | failed | stopped | lost
+	Waiting string  `json:"waiting,omitempty"`
+	Waits   bool    `json:"waits"`
+	Last    string  `json:"last,omitempty"`
+	Turn    int     `json:"turn,omitempty"`
+	Told    string  `json:"-"`
 	// ToldTurn is the turn the conversation was last told of: a turn that
 	// begins and ends between two reads leaves the state as it was told, and
 	// only this says it happened (wsSeen)
@@ -596,12 +604,12 @@ func (a *wsAgentRow) state() string {
 }
 
 const wsAgentCols = `id, run_id, session, tile, harness, mode, asks, brief_id, request_id, call_id, status, waiting, waits, last, turn, told, owed, wake, started_ms, updated_ms, refused, told_turn, model,
-	ended_by, ended_ms`
+	ended_by, ended_ms, tiles`
 
 func scanWsAgent(scan func(...any) error) (*wsAgentRow, error) {
 	var a wsAgentRow
 	err := scan(&a.ID, &a.Run, &a.Session, &a.Tile, &a.Harness, &a.Mode, &a.Asks, &a.Brief, &a.Request, &a.CallID, &a.Status, &a.Waiting, &a.Waits, &a.Last, &a.Turn,
-		&a.Told, &a.Owed, &a.Wake, &a.Started, &a.Updated, &a.Refused, &a.ToldTurn, &a.Model, &a.EndedBy, &a.EndedMs)
+		&a.Told, &a.Owed, &a.Wake, &a.Started, &a.Updated, &a.Refused, &a.ToldTurn, &a.Model, &a.EndedBy, &a.EndedMs, &a.Tiles)
 	return &a, err
 }
 
@@ -671,18 +679,19 @@ func (d *DB) wsHeld(agentID int64) (ids []int64, texts []string) {
 
 // wsBrief is what a tile agent will be told, as its person may edit it.
 type wsBrief struct {
-	ID         int64  `json:"id"`
-	Run        int64  `json:"run"`
-	Tile       string `json:"tile"`
-	Goal       string `json:"goal"`
-	DoneWhen   string `json:"doneWhen"`
-	LeaveAlone string `json:"leaveAlone"`
-	CheckBy    string `json:"checkBy"`
-	Known      string `json:"known,omitempty"`
-	Harness    string `json:"harness,omitempty"` // the person's pick ("": what xbind resolves)
-	State      string `json:"state"`
-	Session    string `json:"session,omitempty"`
-	Edited     bool   `json:"edited,omitempty"`
+	ID         int64    `json:"id"`
+	Run        int64    `json:"run"`
+	Tile       string   `json:"tile"`
+	Tiles      []wsNeed `json:"tiles,omitempty"` // every tile of one on several, the first Tile, and why each (ws_several.go)
+	Goal       string   `json:"goal"`
+	DoneWhen   string   `json:"doneWhen"`
+	LeaveAlone string   `json:"leaveAlone"`
+	CheckBy    string   `json:"checkBy"`
+	Known      string   `json:"known,omitempty"`
+	Harness    string   `json:"harness,omitempty"` // the person's pick ("": what xbind resolves)
+	State      string   `json:"state"`
+	Session    string   `json:"session,omitempty"`
+	Edited     bool     `json:"edited,omitempty"`
 	// Xbin is the brief template xbind writes it from ("update"), word for
 	// word; "" for the agent's words or a person's edit of xbind's. A start
 	// of such a brief names the template, and xbind writes the text.
@@ -692,11 +701,15 @@ type wsBrief struct {
 	Updated int64  `json:"updatedMs"`
 }
 
-const wsBriefCols = `id, run_id, tile, goal, done_when, leave_alone, check_by, known, state, session, edited, created_ms, updated_ms, harness, call_id, xbin`
+const wsBriefCols = `id, run_id, tile, goal, done_when, leave_alone, check_by, known, state, session, edited, created_ms, updated_ms, harness, call_id, xbin, tiles`
 
 func scanWsBrief(scan func(...any) error) (*wsBrief, error) {
 	var b wsBrief
-	err := scan(&b.ID, &b.Run, &b.Tile, &b.Goal, &b.DoneWhen, &b.LeaveAlone, &b.CheckBy, &b.Known, &b.State, &b.Session, &b.Edited, &b.Created, &b.Updated, &b.Harness, &b.CallID, &b.Xbin)
+	var tiles string
+	err := scan(&b.ID, &b.Run, &b.Tile, &b.Goal, &b.DoneWhen, &b.LeaveAlone, &b.CheckBy, &b.Known, &b.State, &b.Session, &b.Edited, &b.Created, &b.Updated, &b.Harness, &b.CallID, &b.Xbin, &tiles)
+	if err == nil && tiles != "" {
+		_ = json.Unmarshal([]byte(tiles), &b.Tiles)
+	}
 	return &b, err
 }
 

@@ -190,7 +190,7 @@ func wsSessionsTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (
 				oldest = t
 			}
 		}
-		if only != "" && o.Tile != only {
+		if only != "" && !o.on(only) {
 			continue
 		}
 		byTile[o.Tile] = append(byTile[o.Tile], o)
@@ -235,6 +235,9 @@ func wsSessionsTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (
 				label = fmt.Sprintf("#%d", row.ID)
 			}
 			fmt.Fprintf(&b, "- %s: %s, %s", label, wsSessionKind(o), who)
+			if len(o.Tiles) > 1 {
+				b.WriteString(", " + wsOnWhere(o.Tiles))
+			}
 			if o.Name != "" {
 				b.WriteString(", named " + wsQuote(o.Name))
 			}
@@ -249,7 +252,7 @@ func wsSessionsTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (
 		}
 	}
 	for _, o := range l.Sessions {
-		if o.Kind != "agent" && (only == "" || o.Tile == only) {
+		if o.Kind != "agent" && (only == "" || o.on(only)) {
 			b.WriteString("\n" + wsTerminalWords)
 			break
 		}
@@ -274,7 +277,7 @@ func wsEndWords(t wsEndTarget) string {
 	if t.o.Tile == "" {
 		return t.label
 	}
-	w := wsSessionKind(t.o) + " on " + t.o.Tile
+	w := wsSessionKind(t.o) + " on " + wsNames(wsAllTiles(t.o.Tile, t.o.Tiles))
 	if t.o.Name != "" {
 		w += ", named " + wsQuote(t.o.Name)
 	}
@@ -381,7 +384,7 @@ func wsSessionEndTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall)
 		// the card's words, read by the person and the model alike: what ends, never an id (D321)
 		var what []string
 		for _, t := range others {
-			w := wsSessionKind(t.o) + " on " + t.o.Tile
+			w := wsSessionKind(t.o) + " on " + wsNames(wsAllTiles(t.o.Tile, t.o.Tiles))
 			if t.o.Name != "" {
 				w += " named " + wsQuote(t.o.Name)
 			}
@@ -434,7 +437,7 @@ func (ag *Agent) wsEndedWords(s *wsSession, asked []wsEndTarget, res wsEnded, he
 			t = wsEndTarget{label: e.ID}
 		}
 		if t.o.Tile == "" { // (an approved end knows its sessions by id: xbind's answer says where each was)
-			t.o.ID, t.o.Tile, t.o.Kind = e.ID, e.Tile, e.Kind
+			t.o.ID, t.o.Tile, t.o.Tiles, t.o.Kind = e.ID, e.Tile, e.Tiles, e.Kind
 		}
 		w := wsEndWords(t)
 		if e.Interrupted != "" {

@@ -19,9 +19,9 @@ type workspaceViewX struct {
 	refuse bool
 }
 
-func (x workspaceViewX) StartDefaults(ctx context.Context, sid, tile string) (wsStartDefaults, error) {
+func (x workspaceViewX) StartDefaults(ctx context.Context, sid, tile string, others ...string) (wsStartDefaults, error) {
 	if tile != "" {
-		return x.fakeXbin.StartDefaults(ctx, sid, tile)
+		return x.fakeXbin.StartDefaults(ctx, sid, tile, others...)
 	}
 	x.reads.Add(1)
 	if x.refuse {

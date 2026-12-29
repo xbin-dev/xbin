@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -49,7 +50,7 @@ func wsPlanTools() []coordTool {
 				"changes": map[string]any{"type": "array", "minItems": 1, "maxItems": 20, "items": obj([]string{"kind", "args", "why"}, map[string]any{
 					"kind": map[string]any{"type": "string", "enum": wsPlanKinds,
 						"description": "tile.create {template, name} — a new tile, your person's (name: \"Dice\" or a path, apps/dice); " +
-							"agent.start {tile, goal, done_when, leave_alone?, check_by?, known?} or {tile, template: \"mcp-tool\", tool: {name, arguments, result}} — a tile agent with that brief (tile: an existing tile, or one this plan creates; harness, model and mode normally left out — xbin uses your person's own choice; one they named is what the review runs (a model if offered, a mode after theirs)); " +
+							"agent.start {tile, goal, done_when, leave_alone?, check_by?, known?} or {tile, template: \"mcp-tool\", tool: {name, arguments, result}} — a tile agent with that brief (tile: an existing tile, or one this plan creates; tiles: [{tile, why}] in its place for ONE change that has to fit in several tiles at once — one tile agent on all of them, never one each that have to agree; harness, model and mode normally left out — xbin uses your person's own choice; one they named is what the review runs (a model if offered, a mode after theirs)); " +
 							"binding.set {component, slot, provider, provides?} — provider a tile's path, or xbin:llm for the workspace's LLM connector; a slot the tile's agent is still to add (a tile this plan creates, or one it starts a tile agent in) is bound in this same plan after that start — xbin adds its declaration to the brief, and a second plan is only for what the tile turned out to need beyond what was approved; provides {service, role?} only when the provider is a tile this plan's own tile agent is still to build too: what it is to provide (role reader if left out) — the line goes after both starts, waits for both ends, and xbin adds to each brief what to declare; access.set {tile, user, level} — one person's own level on a tile (user: their account id — account_lookup — or the name your person gave; level none, read, write or terminal: terminal starts unticked); builtin.update {id} — a builtin's update as updates lists it, only the id (an admin's line; xbin applies it only where it merges cleanly, else files it as a proposal on the tile); agent.start {tile, template: \"update\"} — a tile's agent on xbin's brief for its update; " +
 							"tile.import {source, name?, follow?} — a new tile whose code is a git repository's, kept up to date by xbin (source as your person gave it: github.com/acme/tiles/calendar, @v1.2.0 pins a tag; repo_look first when you can read the web): xbin's line says it runs that repository's code (CODE:), and a line of its own — what uses the new tile is planned once it is there; " +
 							"tile.disable {tile} — switch a tile off: its backend stops and it leaves the tile listing, its terminals stay (its managers or an admin turn it back on); tile.delete {tile} — delete it: held 7 days, restorable until then, then wiped. Both only when your person asked for exactly that, never as a fix; xbin writes what goes with it (what uses it, who loses access) and your person approves it by typing the tile's path. At most one tile.delete a plan, never a tile the plan makes; " +
@@ -71,10 +72,12 @@ func wsPlanTools() []coordTool {
 // wsPlanMeta is what a plan's request row keeps beside xbind's id: the
 // tile each agent.start line names, for the tile agents it starts.
 type wsPlanMeta struct {
-	Plan    bool           `json:"plan"`
-	Starts  map[int]string `json:"starts,omitempty"`  // line → tile
-	Creates []string       `json:"creates,omitempty"` // the tiles it creates
-	Lines   []wsPlanLine   `json:"lines,omitempty"`   // each line's outcome, once the plan is decided
+	Plan   bool           `json:"plan"`
+	Starts map[int]string `json:"starts,omitempty"` // line → tile
+	// StartTiles: of a start on several, every tile (Starts has the first)
+	StartTiles map[int][]string `json:"startTiles,omitempty"`
+	Creates    []string         `json:"creates,omitempty"` // the tiles it creates
+	Lines      []wsPlanLine     `json:"lines,omitempty"`   // each line's outcome, once the plan is decided
 	// Templates: the templates its tile.create lines name, by id, with
 	// their titles as xbind listed them when it was proposed (the card's
 	// row names a template by its title, D337).
@@ -127,6 +130,8 @@ type wsPlanLineStart struct {
 	Mode         string `json:"mode,omitempty"`
 	Asks         *bool  `json:"asks,omitempty"`
 	Model        string `json:"model,omitempty"`
+	// Tiles: every tile of a start on several, the first first
+	Tiles []string `json:"tiles,omitempty"`
 }
 
 // wsLineArgKeys are the arguments of a line a card's row draws: a
@@ -179,8 +184,16 @@ func wsLineArgs(raw json.RawMessage) map[string]any {
 // (nil: xbind sent none — the line is an admin's, blocked, or older).
 func wsLineStart(raw json.RawMessage) *wsPlanLineStart {
 	var s wsPlanLineStart
-	if len(raw) == 0 || json.Unmarshal(raw, &s) != nil || s.Provider == "" && s.ProviderName == "" {
+	var all struct {
+		Tiles []struct{ Tile string }
+	}
+	_ = json.Unmarshal(raw, &all)
+	// (xbind's start has a row a tile; the card's, their names)
+	if len(raw) == 0 || json.Unmarshal(wsWithoutKey(raw, "tiles"), &s) != nil || s.Provider == "" && s.ProviderName == "" {
 		return nil
+	}
+	for _, t := range all.Tiles {
+		s.Tiles = append(s.Tiles, t.Tile)
 	}
 	s.Provider, s.ProviderName, s.Mode, s.Model = clip(s.Provider, 100), clip(s.ProviderName, 100), clip(s.Mode, 100), clip(s.Model, 200)
 	return &s
@@ -274,10 +287,11 @@ func wsWaitsFor(w xbin.ChangeSetWait) string {
 }
 
 // wsPlanCovers is the open plan of run that already holds this step — a
-// creation at path, or a start in tile — or nil. A step of a plan that
+// creation at path, or a start in tile, or on tiles all of which one line of
+// it starts a tile agent on — or nil. A step of a plan that
 // waits for its person is not filed again as a single request: that is the
 // chain of sheets the plan is there to replace.
-func (ag *Agent) wsPlanCovers(run int64, create, start string) *wsReq {
+func (ag *Agent) wsPlanCovers(run int64, create string, start ...string) *wsReq {
 	for _, r := range ag.db.wsReqs(`WHERE run_id=? AND kind=? AND state IN ('proposed','applying') ORDER BY id`, run, wsReqChangeSet) {
 		var meta wsPlanMeta
 		if json.Unmarshal(r.Body, &meta) != nil || !meta.Plan {
@@ -286,8 +300,8 @@ func (ag *Agent) wsPlanCovers(run int64, create, start string) *wsReq {
 		if create != "" && hasStr(meta.Creates, create) {
 			return r
 		}
-		for _, t := range meta.Starts {
-			if start != "" && t == start {
+		for _, on := range meta.starts() {
+			if len(start) > 0 && start[0] != "" && !slices.ContainsFunc(start, func(t string) bool { return !slices.Contains(on, t) }) {
 				return r
 			}
 		}
@@ -304,9 +318,10 @@ func wsPlanWaits(r *wsReq) string {
 // wsPlanStart turns an agent.start line's arguments — a brief's fields —
 // into what xbind is sent: the tile and the brief as the tile agent is
 // told it. made: the tiles earlier lines of this plan create.
-func wsPlanStart(ctx context.Context, ag *Agent, s *wsSession, args map[string]any, made map[string]string) (map[string]any, string, error) {
+func wsPlanStart(ctx context.Context, ag *Agent, s *wsSession, args map[string]any, made map[string]string) (map[string]any, []string, error) {
 	var a struct {
 		Tile       string          `json:"tile"`
+		Tiles      []wsNeed        `json:"tiles"` // several, in place of tile (ws_several.go)
 		Goal       string          `json:"goal"`
 		DoneWhen   string          `json:"done_when"`
 		LeaveAlone string          `json:"leave_alone"`
@@ -319,50 +334,66 @@ func wsPlanStart(ctx context.Context, ag *Agent, s *wsSession, args map[string]a
 		Model      string          `json:"model"`   // the same: the line runs it where its coding agent offers it (D380)
 	}
 	if err := coordArgs(args, &a); err != nil {
-		return nil, "", err
+		return nil, nil, err
+	}
+	if len(a.Tiles) > 0 && a.Template != "" {
+		return nil, nil, errors.New("template: for one tile — a brief on several says its work itself")
 	}
 	f := wsBriefFields{Goal: a.Goal, DoneWhen: a.DoneWhen, LeaveAlone: a.LeaveAlone, CheckBy: a.CheckBy, Known: a.Known}
 	named := false                           // xbind's own brief: the line names it, and xbind writes the text (D248 review, finding 7)
 	if a.Template == wsBriefTemplateUpdate { // xbind's brief for the tile's update, word for word (ws_tools_updates.go)
 		t, err := wsFindTile(ctx, ag, s, a.Tile)
 		if err != nil {
-			return nil, "", err
+			return nil, nil, err
 		}
 		if f, err = wsUpdateBriefFor(ctx, ag, s, t.Path); err != nil {
-			return nil, "", err
+			return nil, nil, err
 		}
 		a.Template, a.Tool, named = "", nil, true
 	}
 	if err := wsApplyBriefTemplate(a.Template, a.Tool, &f); err != nil {
-		return nil, "", err
+		return nil, nil, err
 	}
-	tile := strings.Trim(strings.TrimSpace(a.Tile), "/")
-	p, newTile := made[strings.ToLower(tile)]
-	if newTile {
-		tile = p
-	} else {
-		t, err := wsFindTile(ctx, ag, s, tile)
-		if err != nil {
-			return nil, "", fmt.Errorf("%w — or name the path of a tile an earlier tile.create line of this plan makes", err)
+	var newTiles []string // those an earlier line of this plan makes
+	find := wsTileFinder(ctx, ag, s)
+	tile, tiles, err := wsBriefTiles(a.Tile, a.Tiles, func(name string) (string, error) {
+		name = strings.Trim(strings.TrimSpace(name), "/")
+		if p, ok := made[strings.ToLower(name)]; ok {
+			newTiles = append(newTiles, p)
+			return p, nil
 		}
-		tile = t.Path
+		t, err := find(name)
+		if err != nil {
+			return "", fmt.Errorf("%w — or name the path of a tile an earlier tile.create line of this plan makes", err)
+		}
+		return t.Path, nil
+	})
+	if err != nil {
+		return nil, nil, err
 	}
 	f.Goal, f.DoneWhen = strings.TrimSpace(f.Goal), strings.TrimSpace(f.DoneWhen)
 	switch {
 	case f.Goal == "":
-		return nil, "", errors.New("goal: the outcome wanted")
+		return nil, nil, errors.New("goal: the outcome wanted")
 	case f.DoneWhen == "":
-		return nil, "", errors.New("done_when: what is true when it is done — something that can be checked")
+		return nil, nil, errors.New("done_when: what is true when it is done — something that can be checked")
 	}
 	for _, v := range []string{f.Goal, f.DoneWhen, f.LeaveAlone, f.CheckBy, f.Known} {
 		if len(v) > wsBriefField {
-			return nil, "", fmt.Errorf("a field of a brief holds at most %d characters", wsBriefField)
+			return nil, nil, fmt.Errorf("a field of a brief holds at most %d characters", wsBriefField)
 		}
 	}
-	b := &wsBrief{Tile: tile, Goal: f.Goal, DoneWhen: f.DoneWhen, LeaveAlone: strings.TrimSpace(f.LeaveAlone), CheckBy: strings.TrimSpace(f.CheckBy), Known: strings.TrimSpace(f.Known)}
+	b := &wsBrief{Tile: tile, Tiles: tiles, Goal: f.Goal, DoneWhen: f.DoneWhen, LeaveAlone: strings.TrimSpace(f.LeaveAlone), CheckBy: strings.TrimSpace(f.CheckBy), Known: strings.TrimSpace(f.Known)}
 	line := map[string]any{"tile": tile, "brief": wsBriefText(b, s.Owner)}
-	if newTile { // a tile this plan makes: its agent has its icon drawn (D369), before xbin's standing lines
-		line["brief"] = wsWithSlots(wsBriefText(b, s.Owner), wsIconParagraph)
+	if on, reasons := wsStartTiles(b); on != nil {
+		line["tiles"], line["reasons"] = on, reasons
+	}
+	if len(newTiles) > 0 { // a tile this plan makes: its agent has its icon drawn (D369), before xbin's standing lines
+		icon := wsIconParagraph
+		if b.several() {
+			icon = "New here: " + strings.Join(newTiles, ", ") + ". " + icon
+		}
+		line["brief"] = wsWithSlots(wsBriefText(b, s.Owner), icon)
 	}
 	if named {
 		line["brief"] = map[string]string{"template": wsBriefTemplateUpdate}
@@ -376,7 +407,7 @@ func wsPlanStart(ctx context.Context, ag *Agent, s *wsSession, args map[string]a
 	if m := strings.TrimSpace(a.Model); m != "" {
 		line["model"] = m
 	}
-	return line, tile, nil
+	return line, b.all(), nil
 }
 
 func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (string, error) {
@@ -496,11 +527,17 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 			}
 			args = wsScreenArgs(ch.Args, scm, made)
 		case "agent.start":
-			line, tile, err := wsPlanStart(ctx, ag, s, ch.Args, made)
+			line, on, err := wsPlanStart(ctx, ag, s, ch.Args, made)
 			if err != nil {
 				return "", fmt.Errorf("line %d: %w", n, err)
 			}
-			args, meta.Starts[n] = line, tile
+			args, meta.Starts[n] = line, on[0]
+			if len(on) > 1 {
+				if meta.StartTiles == nil {
+					meta.StartTiles = map[int][]string{}
+				}
+				meta.StartTiles[n] = on
+			}
 			switch {
 			case strings.TrimSpace(str(ch.Args["template"])) != "": // a brief it did not write itself: shown to it, below
 				briefs[n] = fmt.Sprintf("Line %d's brief, as the template wrote it — what its tile agent is told first, and what your person reads (and may edit) on the review:\n%s\n", n, wsBriefShown(str(line["brief"]), wsIconFor(line)))
@@ -542,7 +579,7 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 	}
 	// xbind's dry run first (D279): which lines bind a slot a tile agent is still to declare — that tile's brief then
 	// says exactly what to declare —, and whether a line is dead: such a plan is not put in front of anyone
-	dry, slots, err := ag.wsPlanSlots(ctx, s, a.Title, items, meta.Starts)
+	dry, slots, err := ag.wsPlanSlots(ctx, s, a.Title, items, meta.starts())
 	if wsLimitRefused(err, nil) { // a start line would meet the person's session limit: said before anyone reviews it (D329)
 		return wsPlanLimitWords, nil
 	}
@@ -703,12 +740,12 @@ func (ag *Agent) wsPlanDecided(ctx context.Context, s *wsSession, r *wsReq, cs w
 		}
 		var a wsAgent
 		if err := ag.wsWith(ctx, s, func(sid string) (err error) { a, err = wsX.Agent(ctx, sid, out.Session); return }); err != nil {
-			a = wsAgent{ID: out.Session, Tile: meta.Starts[it.N], Status: "starting", Asks: true, Mine: true}
+			a = wsAgent{ID: out.Session, Tile: meta.Starts[it.N], Tiles: meta.StartTiles[it.N], Status: "starting", Asks: true, Mine: true}
 		}
 		row := ag.wsAddAgent(s, &wsReq{ID: r.ID, Run: r.Run, Tile: orStr(a.Tile, meta.Starts[it.N]), CallID: r.CallID}, a)
 		started++
-		fmt.Fprintf(&b, "\nLine %d started tile agent #%d in %s (%s, %s) and it was told the brief. It is your person's session: only they answer its questions. You are told when it ends its turn, fails or asks them a question (a permission it asks them for doesn't wake you).",
-			it.N, row.ID, row.Tile, orStr(row.Harness, "coding agent"), map[bool]string{true: "asks before acting", false: "acts without asking"}[row.Asks])
+		fmt.Fprintf(&b, "\nLine %d started tile agent #%d %s (%s, %s) and it was told the brief. It is your person's session: only they answer its questions. You are told when it ends its turn, fails or asks them a question (a permission it asks them for doesn't wake you).",
+			it.N, row.ID, row.where(), orStr(row.Harness, "coding agent"), map[bool]string{true: "asks before acting", false: "acts without asking"}[row.Asks])
 	}
 	for _, it := range cs.Items {
 		b.WriteString(wsPickedWords(it))

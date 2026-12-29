@@ -26,6 +26,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/signins"
 	"github.com/xbin-dev/xbin/internal/term"
 	"github.com/xbin-dev/xbin/internal/users"
+	xbin "github.com/xbin-dev/xbin/sdk"
 )
 
 const severalStart = "/api/xbin/term/sessions"
@@ -783,5 +784,20 @@ func TestResumingASeveralSession(t *testing.T) {
 	rec := w.do(w.full, "POST", severalStart, body, w.agent, header(HeaderTicket, req.ID))
 	if rec.Code != 200 || !slices.Equal(decode[opened](t, rec).Tiles, []string{"apps/x", "apps/a", "apps/b"}) {
 		t.Fatalf("resumed: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// A brief for several tiles ends with xbin's standing lines for several: the
+// same block to xbind, marked where it is, and no text of its own may carry
+// its first line.
+func TestStandingLinesOfASeveralBrief(t *testing.T) {
+	prompt := "Goal: x.\n\n" + xbin.BriefStandingSeveral
+	by, bad := briefByText(prompt)
+	at := briefStandingOf(prompt)
+	if by != BriefByAgentXbin || bad != "" || at["at"] != len("Goal: x.") || at["at"]+at["len"] != len(prompt) {
+		t.Fatalf("%q %q %v", by, bad, at)
+	}
+	if by, bad := briefByText(xbin.BriefStandingSeveral + "\nMore."); bad == "" {
+		t.Fatalf("inside the text: %q", by)
 	}
 }

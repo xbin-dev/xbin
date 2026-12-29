@@ -13,8 +13,8 @@ import (
 // out (start-defaults signIn "needed", D267).
 type signedOutX struct{ *fakeXbin }
 
-func (x signedOutX) StartDefaults(ctx context.Context, sid, tile string) (wsStartDefaults, error) {
-	d, err := x.fakeXbin.StartDefaults(ctx, sid, tile)
+func (x signedOutX) StartDefaults(ctx context.Context, sid, tile string, others ...string) (wsStartDefaults, error) {
+	d, err := x.fakeXbin.StartDefaults(ctx, sid, tile, others...)
 	for i := range d.Harnesses {
 		d.Harnesses[i].SignIn = "needed"
 	}

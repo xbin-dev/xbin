@@ -79,14 +79,15 @@ type wsTileView struct {
 	PRs      []wsTilePR `json:"prs"`
 	PRsOpen  int        `json:"prsOpen"`
 	Sessions []struct {
-		ID       string `json:"id"`
-		By       string `json:"by"`
-		Status   string `json:"status"`
-		Mode     string `json:"mode"`
-		Provider string `json:"provider"`
-		Waits    int    `json:"waits"`
-		Turn     int    `json:"turn"`
-		Last     string `json:"last"`
+		ID       string   `json:"id"`
+		Tiles    []string `json:"tiles"` // every tile of one on several, this one among them
+		By       string   `json:"by"`
+		Status   string   `json:"status"`
+		Mode     string   `json:"mode"`
+		Provider string   `json:"provider"`
+		Waits    int      `json:"waits"`
+		Turn     int      `json:"turn"`
+		Last     string   `json:"last"`
 		// D250: its model, whether its mode asks, when it started and last did something
 		Model   string `json:"model"`
 		Asks    bool   `json:"asks"`
