@@ -1,0 +1,11 @@
+{
+  "title": "Orders",
+  "runtime": "go",
+  "expose": {
+    "roles": { "reader": "Read orders", "writer": "Place orders and change their status" }
+  },
+  "uses": [
+    { "target": "res:apps/orders/db", "role": "writer" },
+    { "target": "apps/shipping", "role": "writer" }   // told of each new order
+  ]
+}

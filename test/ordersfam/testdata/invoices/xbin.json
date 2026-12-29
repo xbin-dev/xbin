@@ -1,0 +1,11 @@
+{
+  "title": "Invoices",
+  "runtime": "go",
+  "expose": {
+    "roles": { "reader": "Read invoices", "writer": "Issue invoices" }
+  },
+  "uses": [
+    { "target": "res:apps/invoices/issued", "role": "writer" },
+    { "target": "apps/orders", "role": "reader" }
+  ]
+}

@@ -106,8 +106,9 @@ by their whole path. Read a tile's own `AGENTS.md` before you change that tile.
 `bx` acts as the tile you name, else the one whose directory you are in, else
 the first (`$XBIN_COMPONENT`); `bx -t <tile> …` where a command has no place for
 one, `bx token <tile>` for `curl`. Commit in each tile you changed. `tile_build`
-without a tile builds all you changed; when your turn ends they go live
-together. Never print `$XBIN_TILES`: it holds the tokens.
+without a tile builds all you changed and puts it live together, as the end of
+your turn does: write the whole change first, in every tile and its pages. Never
+print `$XBIN_TILES`: it holds the tokens.
 
 **Editing in the tile window:** a person with terminal level on a tile can
 also edit its files in the tile window's editor, and its Assistant proposes
@@ -1244,6 +1245,8 @@ offline subscribers miss messages.
 bx ls | status | doctor
 bx new <path> [--runtime go|node|python] [--expose]
 bx logs [-f] <component>
+bx preview [<tile>] --text --out /tmp/page.png   # the page as your person sees it: its text, and a
+                                        # picture. No browser to install; no ?query, no presses
 bx code prs [--from] | pr <target> --title <t> -m <msg> <patch>…
 bx code pr show|fetch|comment|close <n>   # cross-tile PRs (§Suggesting changes)
 bx api <component>                      # roles + API.md of anything

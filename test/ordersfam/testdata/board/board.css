@@ -1,0 +1,4 @@
+#board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: var(--bx-pad); }
+.card { border: 1px solid var(--bx-border); padding: 6px 8px; margin-bottom: 6px; }
+.card.open { outline: 2px solid var(--bx-accent); }
+.card b { font: var(--bx-font-code); }

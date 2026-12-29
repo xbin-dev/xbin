@@ -1,0 +1,4 @@
+{
+  "title": "Order board",
+  "uses": [{ "target": "apps/orders", "role": "writer" }]
+}

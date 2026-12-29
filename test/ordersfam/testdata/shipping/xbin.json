@@ -1,0 +1,9 @@
+{
+  "title": "Shipping",
+  "runtime": "node",
+  "expose": { "roles": { "reader": "See parcels", "writer": "Pack and send" } },
+  "uses": [
+    { "target": "res:apps/shipping/store", "role": "writer" },
+    { "target": "apps/orders", "role": "writer" }   // says when an order was sent
+  ]
+}

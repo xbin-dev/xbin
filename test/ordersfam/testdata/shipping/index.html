@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" data-bx-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <title>Shipping</title>
+  <link rel="stylesheet" href="/vendor/theme.css">
+</head>
+<body class="bx">
+  <h3>Parcels to send</h3>
+  <table><tbody id="list"></tbody></table>
+  <script type="module">
+    const list = document.getElementById('list');
+    const load = async () => {
+      const { parcels } = await (await xbin.fetch(`/api/${xbin.self}/parcels`)).json();
+      list.innerHTML = parcels.filter((p) => p.state === 'waiting').map((p) =>
+        `<tr><td>${p.label}</td><td>order ${p.order}</td><td>${p.qty} × ${p.sku}</td><td><button data-send="${p.order}">Send</button></td></tr>`).join('');
+    };
+    list.onclick = async (ev) => {
+      const order = ev.target.dataset.send;
+      if (!order) return;
+      const r = await xbin.fetch(`/api/${xbin.self}/parcels/${order}/send`, { method: 'POST' });
+      if (!r.ok) xbin.notify('error', (await r.json()).error);
+      await load();
+    };
+    await load();
+    document.body.dataset.ready = '1';
+  </script>
+</body>
+</html>

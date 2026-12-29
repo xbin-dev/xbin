@@ -1,0 +1,6 @@
+{
+  "title": "Reports",
+  "runtime": "python",
+  "expose": { "roles": { "reader": "Read the figures" } },
+  "uses": [{ "target": "apps/orders", "role": "reader" }]
+}
