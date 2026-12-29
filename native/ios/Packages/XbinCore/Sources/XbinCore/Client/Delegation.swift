@@ -150,8 +150,8 @@ public struct DelegateRequest: Sendable, Equatable, Identifiable {
     /// The call's path under /api/, with its query.
     public var target: String
     public var tilePath: String
-    /// All tiles of a start (or of a session a message goes to), the first
-    /// first; empty for one tile.
+    /// All tiles of a start (decided: the ones its person left ticked), or
+    /// of a session a message goes to, the first first; empty for one tile.
     public var tiles: [String]
     public var contentType: String
     /// The body's text while the request is pending or approved, when it is text.
@@ -202,8 +202,8 @@ public struct DelegateRequest: Sendable, Equatable, Identifiable {
     /// Needs you (D269) — never a turn, which xbind doesn't record.
     public var conversation: String
     /// An end's sessions its person left ticked when they approved it
-    /// (xbind's `ticked`, D321), and a start's tiles: empty while it waits,
-    /// and where they left every one ticked.
+    /// (xbind's `ticked`, D321): empty while it waits, and where they left
+    /// every one ticked.
     public var ticked: [String]
 
     public init?(json: JSONValue?) {
@@ -214,7 +214,7 @@ public struct DelegateRequest: Sendable, Equatable, Identifiable {
         method = json["method"]?.stringValue ?? ""
         target = json["target"]?.stringValue ?? ""
         tilePath = json["tile"]?.stringValue ?? ""
-        tiles = (json["tiles"]?.arrayValue ?? []).compactMap(\.stringValue)
+        tiles = (json["tiles"]?.arrayValue ?? json["preview"]?["message"]?["tiles"]?.arrayValue ?? []).compactMap(\.stringValue)
         contentType = json["contentType"]?.stringValue ?? ""
         body = json["body"]?.stringValue ?? ""
         bodyShown = json["bodyShown"]?.boolValue ?? false

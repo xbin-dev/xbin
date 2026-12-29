@@ -91,8 +91,11 @@ final class XbinSeveralTilesStatesTests: XCTestCase {
             let head = button(e, "session-tiles")
             e.expect(head, 30, "its tiles at its head")
             XCTAssertEqual(head.label, "5 tiles")
-            XCTAssertTrue(e.containing("sent by xbin").waitForExistence(timeout: 10), "what xbind told the agent says who sent it")
             e.shot("severalstates-01-session-\(mode)")
+            // (what xbind told the agent when the turn ended; the turns since stand below it)
+            for _ in 0..<12 where !e.containing("sent by xbin").exists { e.app.swipeDown() }
+            XCTAssertTrue(e.containing("sent by xbin").exists, "it says who sent it")
+            e.shot("severalstates-01b-from-xbin-\(mode)")
             head.tap()
             for (t, word) in [(first, "not live yet"), (broken, "failed"), (slow, "building"), (shared, "another agent works on it"), (live, "live")] {
                 let row = button(e, "session-tile:\(t)")
@@ -142,12 +145,14 @@ extension XbinSeveralTilesStatesTests {
         button(f, "launcher-add-tiles").tap()
         f.expect(button(f, "add-tiles-group:near"), 30, "Same folder")
         button(f, "add-tiles-group:near").tap()
-        XCTAssertTrue(f.element("50 tiles", in: f.app.navigationBars.staticTexts).waitForExistence(timeout: 5), "as many as there is room for")
+        XCTAssertTrue(f.element("50 tiles, the most", in: f.app.navigationBars.staticTexts).waitForExistence(timeout: 5), "as many as there is room for")
         f.shot("severalstates-05-fifty-light")
-        let out = button(f, "add-tile:\(family[52])")
-        for _ in 0..<30 where !f.hittableInWindow(out) { f.app.swipeUp(velocity: .fast) }
+        let field = f.app.searchFields.firstMatch
+        field.tap()
+        field.typeText("t5")
+        let out = f.element("add-tile:\(family[52])")
         f.expect(out, 5, "the last of the folder")
-        XCTAssertFalse(out.isSelected)
+        XCTAssertFalse(button(f, "add-tile:\(family[52])").exists, "nothing to press")
         XCTAssertTrue(out.label.contains("50 tiles at most"), "it says why it can't: \(out.label)")
         f.shot("severalstates-06-fifty-full-light")
         button(f, "add-tiles-done").tap()

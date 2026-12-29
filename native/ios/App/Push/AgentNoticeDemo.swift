@@ -101,6 +101,7 @@ enum AgentNoticeDemo {
             guard let r = await w.agent.readForNotice(id).request else { return nil }
             var req: [String: JSONValue] = ["id": .string(r.id), "kind": .string(r.kind.rawValue), "tile": .string(r.tilePath),
                                             "tileName": .string(w.agent.tileName(r.tilePath)), "offer": ""]
+            if r.tiles.count > 1 { req["tiles"] = .int(Int64(r.tiles.count)) }
             var probe = AgentNoticeData.Request()
             probe.id = r.id; probe.kind = r.kind.rawValue; probe.tile = r.tilePath; probe.offer = "once"
             probe.method = r.method; probe.target = r.target; probe.contentType = r.contentType

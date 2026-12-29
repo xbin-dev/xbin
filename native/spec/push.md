@@ -160,7 +160,8 @@ doesn't know the link opens the workspace.
 `badge` is what waits for the person in this workspace (requests, change
 sets, their agent sessions that wait). `request` (`agent.approval`): `id`,
 `kind` (`call` | `session` | `template` | `web` | `mcp`), `tile`,
-`tileName` (xbind's name), `expires` (unix s), `offer` — and, **only when
+`tileName` (xbind's name), `tiles` (how many, for a start on several tiles:
+`tile` is the first of them; absent for one), `expires` (unix s), `offer` — and, **only when
 `offer` is `once`**, the call itself: `method`, `target`, `contentType`,
 `body` (whole), `bodySize`, `bodySha256`. `offer: "once"` is xbind's
 lock-screen rule (protocol/delegation.md §Events and pushes): the app may

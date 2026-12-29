@@ -8,7 +8,7 @@ import Testing
 @Suite struct SeveralStartTests {
     static let orders = #"{"tile":"apps/orders","name":"Orders","level":"write","owner":"user:ana","first":true}"#
     static let shop = #"{"tile":"apps/shop","name":"Shop","reason":"It lists the invoices","level":"write","others":["bob","ann","eve"]}"#
-    static let stock = #"{"tile":"apps/stock","level":"write","trusted":true,"others":["bob"],"busy":{"agents":1,"yours":1}}"#
+    static let stock = #"{"tile":"apps/stock","level":"write","trusted":true,"others":["bob"],"working":1}"#
     static let question = #"{"tile":"apps/shop","name":"Shop","basis":"b1","ownerKind":"person","owner":"bob","editors":["bob","ann"],"past":["eve"],"allowed":true}"#
     static let choices = #"{"harnesses":[{"id":"claude","name":"Claude Code","defaultMode":"auto","modes":[{"id":"auto","asks":false}],"models":[{"id":"sonnet"}],"signIn":"needed","signInId":"si_1"},{"id":"codex","name":"Codex","defaultMode":"auto","modes":[{"id":"auto","asks":false}]}]}"#
 
@@ -68,6 +68,12 @@ import Testing
         var one = try Self.start([Self.orders])
         one.tiles = []
         #expect(RowWords.appRowAllow(one)?.label == "Start")
+        let c = #","continue":{"session":"ts_1","provider":"claude","tiles":["apps/orders"],"adds":["apps/shop","apps/stock"]}"#
+        let more = try Self.three(c)
+        #expect(StartWords.inPlace(more) == nil && StartWords.appInPlace(more) == nil, "one tile more is a row on the sheet, never a Send here")
+        var cont = try Self.start([Self.orders], session: c)
+        cont.tiles = []
+        #expect(StartWords.appInPlace(cont) != nil, "a follow-up on one tile as before")
         #expect(RowWords.rowDeny(kind: "request", review: true, request: r) == "Deny", "denying needs no reading")
     }
 
@@ -97,16 +103,31 @@ import Testing
         #expect(t.home && t.question.tiles.map(\.tile) == ["apps/shop", "apps/stock"] && t.line == "Others can change Shop and Stock")
         #expect(t.question.tiles.map(\.who) == ["bob, ann, eve before", "bob"], "everyone who can, or could")
         #expect(SeveralWords.answer(["grant": "once"], t, trusted: false) == ["grant": "once", "home": "fresh"])
-        #expect(SeveralWords.answer(["grant": "once"], t, trusted: true) == ["grant": "once", "home": "trust", "shown": "signin+home"])
+        #expect(SeveralWords.answer(["grant": "once"], t, trusted: true) == ["grant": "once", "home": "trust", "shown": "signin+home", "seen": ["trust": ["b1", "b2"]]])
+        let seen = SeveralWords.answer(["seen": ["net": "internet"]], t, trusted: true)["seen"]
+        #expect(seen?["net"]?.stringValue == "internet" && seen?["trust"]?.arrayValue?.count == 2, "beside what else the sheet showed")
         // no home question: the sign-in alone waits for it
         let s = try #require(SeveralWords.trust(try Self.three(#","home":{"mode":"own"},"signInTrust":\#(Self.question)"#)))
         #expect(!s.home && s.question.tiles.count == 1)
-        #expect(SeveralWords.answer(["grant": "once"], s, trusted: true) == ["grant": "once", "trust": true, "shown": "signin+home"])
+        #expect(SeveralWords.answer(["grant": "once"], s, trusted: true) == ["grant": "once", "trust": true, "shown": "signin+home", "seen": ["trust": ["b1"]]])
         #expect(SeveralWords.answer(["grant": "once"], s, trusted: false) == ["grant": "once"])
         #expect(SeveralWords.trust(try Self.three()) == nil && SeveralWords.answer(["grant": "once"], nil, trusted: true) == ["grant": "once"])
         var one = try Self.start([Self.orders], session: #","home":{"mode":"fresh","trust":\#(Self.question)}"#)
         one.tiles = []
         #expect(SeveralWords.trust(one) == nil, "on one tile it is the web's, as it was")
+    }
+
+    /// The notification says how many, and offers no Allow whatever it is told.
+    @Test func theNotification() throws {
+        let agent = try JSONValue(parsing: #"{"v":1,"request":{"id":"0123456789abcdef01234567","kind":"session","tile":"apps/orders","tileName":"Orders","tiles":6,"offer":"once","method":"POST","target":"/api/x","body":"","bodySize":0}}"#)
+        let data = try #require(AgentNoticeData(json: agent))
+        let r = try #require(data.request)
+        #expect(r.tiles == 6 && !AgentNotice.eligible(r))
+        #expect(AgentNotice.words(kind: "session", tile: "“Orders”", tiles: 6) == "Your workspace agent wants to start an agent on 6 tiles: “Orders” and 5 more. Open to see exactly what.")
+        #expect(AgentNotice.words(kind: "session", tile: "“Orders”", tiles: 1) == AgentNotice.words(kind: "session", tile: "“Orders”"))
+        var prefs = AgentNotifyPrefs()
+        prefs.lockAllowOnce = true
+        #expect(!AgentNotice.offersAllow(AgentNotice.category(kind: "agent.approval", data: data, prefs: prefs, device: AgentNoticeDevice())))
     }
 
     /// Read again for the tiles left: a pick that is still offered stands.
@@ -117,5 +138,9 @@ import Testing
         #expect(StartWords.kept(p, r) == p)
         let less = try #require(DelegateRequest(json: try JSONValue(parsing: #"{"id":"rq_1","kind":"session","tile":"apps/orders","state":"pending","preview":{"session":{"provider":"claude","mode":"auto","model":"","choices":{"harnesses":[{"id":"claude","name":"Claude Code","modes":[{"id":"auto"}]}]}}}}"#)))
         #expect(StartWords.kept(p, less) == StartWords.pickOf(less), "one of the tiles left doesn't allow it")
+        var q = StartWords.pickOf(r)
+        #expect(StartWords.kept(q, r) == q)
+        q.model = "opus"
+        #expect(StartWords.kept(q, r) == StartWords.pickOf(r), "nor its model")
     }
 }

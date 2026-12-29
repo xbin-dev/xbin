@@ -953,7 +953,7 @@ public enum StartWords {
     /// that continues the agent's own session there (D251 B2) — nil for
     /// anything else, and for one the sheet must show: text that holds
     /// hidden characters, a conversation that read the web, a start xbind
-    /// offers no choices for.
+    /// offers no choices for, one on several tiles (each is a row there).
     public static func inPlace(_ r: DelegateRequest) -> InPlace? {
         guard r.state == .pending, !truthy(r.preview["readWeb"]) else { return nil }
         if r.kind == .message {
@@ -962,7 +962,7 @@ public enum StartWords {
             return InPlace(kind: "message", title: m.title, chips: m.agent, text: m.text, byXbin: false, body: ["grant": "once"])
         }
         let s = session(r)
-        guard r.kind == .session, let c = contOf(s), !DelegateRequest.resumes(s), !harnesses(s).isEmpty else { return nil }
+        guard r.kind == .session, SeveralWords.on(r) < 2, let c = contOf(s), !DelegateRequest.resumes(s), !harnesses(s).isEmpty else { return nil }
         let rows = DelegationWords.sessionRows(r), text = rows.brief
         guard !text.isEmpty, DelegationWords.reveal(text).hidden == 0 else { return nil }
         let tile = r.tilePath.split(separator: "/", omittingEmptySubsequences: true).last.map(String.init) ?? "the tile"

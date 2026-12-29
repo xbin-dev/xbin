@@ -36,7 +36,7 @@ enum AgentDemoSeveral {
           "tiles":[{"tile":"apps/orders","name":"Orders","level":"write","owner":"user:ana","reason":"it owns the order and its API","first":true},
            {"tile":"apps/invoices","name":"Invoices","level":"write","owner":"user:ana","reason":"it prints the customer's name on each invoice"},
            {"tile":"apps/shop","name":"Shop","level":"write","owner":"user:bob","others":["bob","carol"],"reason":"it creates orders"},
-           {"tile":"apps/stock","name":"Stock","level":"write","owner":"user:ana","busy":{"agents":1,"yours":1},"reason":"it reads open orders at night"},
+           {"tile":"apps/stock","name":"Stock","level":"write","owner":"user:ana","working":1,"reason":"it reads open orders at night"},
            {"tile":"crm/leads","name":"Leads","level":"write","owner":"org:sales","others":["dave"],"reason":"it links a lead to its orders"},
            {"tile":"lib/items","name":"Items","level":"write","owner":"user:ana","reason":"the shared order type lives there"}]}}}
         """#
@@ -84,7 +84,7 @@ enum AgentDemoSeveral {
         func has(_ t: JSONValue) -> Bool { left.contains(t["tile"]?.stringValue ?? "") }
         s["tiles"] = .array(rows.filter(has))
         let out = rows.filter { !has($0) }.compactMap { $0["tile"]?.stringValue }
-        if !out.isEmpty { s["leftOut"] = ["tiles": .array(out.map { .string($0) }), "line": .string("Not on this session: \(out.joined(separator: ", ")). Leave them as they are.")] }
+        if !out.isEmpty { s["leftOut"] = ["tiles": .array(out.map { .string($0) }), "line": .string("ana left \(out.joined(separator: ", ")) out of this session: you can't change \(out.count == 1 ? "it" : "them"). Where the work needed \(out.count == 1 ? "it" : "them"), say so in your report.")] }
         if var home = s["home"]?.objectValue, var q = home["trust"]?.objectValue {
             let open = (q["tiles"]?.arrayValue ?? []).filter(has)
             q["tiles"] = .array(open)

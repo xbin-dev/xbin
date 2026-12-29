@@ -554,13 +554,12 @@ struct AgentApprovalSheet: View {
         return drawnFor != tilesLeft ? SeveralWords.reading : tileRows.allSatisfy { seenTiles.contains($0.tile) } ? "" : SeveralWords.unseen
     }
 
-    /// The request as it came: every tile it asks for, or — tried again — those it was allowed for.
+    /// The request as it came, every tile of it ticked (tried again: those it was allowed for).
     private func take(_ r: DelegateRequest?) {
         request = r
         whole = r
-        let rows = r.map(SeveralWords.tiles) ?? []
-        off = r?.ticked.isEmpty == false ? Set(rows.map(\.tile)).subtracting(r?.ticked ?? []) : []
-        drawnFor = rows.map(\.tile)
+        off = []
+        drawnFor = r.map(SeveralWords.tiles)?.map(\.tile) ?? []
         seenTiles = []
         trusts = false
     }

@@ -323,7 +323,10 @@ final class AgentDemo {
                 // …and for a start whose Start accepts the sign-in it names: the one its sheet showed (D268)
                 if let refused = Self.signinRefusal(requests[i], body) { return err(refused.status, refused.body) }
                 if let refused = AgentDemoSeveral.refusal(requests[i], body) { return err(refused.status, refused.body) }
-                if let left = body["tiles"] { requests[i]["ticked"] = left }
+                if let left = body["tiles"]?.arrayValue { // (it has the ones left ticked from then on)
+                    requests[i] = AgentDemoSeveral.on(left.compactMap(\.stringValue), requests[i])
+                    requests[i]["tiles"] = left.count > 1 ? .array(left) : nil
+                }
                 let grant = body["grant"]?.stringValue ?? "once"
                 requests[i]["state"] = "approved"
                 requests[i]["grant"] = .string(grant)

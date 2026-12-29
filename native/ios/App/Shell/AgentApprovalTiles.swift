@@ -28,7 +28,7 @@ struct AgentTileRows: View {
             VStack(spacing: 0) {
                 ForEach(rows) { t in
                     if t.id != rows.first?.id { Rectangle().fill(XbinColor.border).frame(height: 1) }
-                    AgentTileRow(tile: t, on: !without.contains(t.tile), continuing: continuing,
+                    AgentTileRow(tile: t, on: !without.contains(t.tile), continuing: continuing, marks: toggle != nil,
                                  toggle: toggle != nil && SeveralWords.ticks(t, continuing: continuing) ? { toggle?(t.tile) } : nil)
                     if let seen {
                         Color.clear.frame(height: 1)
@@ -51,6 +51,8 @@ struct AgentTileRow: View {
     let tile: SeveralWords.Tile
     let on: Bool
     var continuing = false
+    /// The rows have ticks (a list that is only shown has none).
+    var marks = true
     var toggle: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -59,9 +61,11 @@ struct AgentTileRow: View {
     var body: some View {
         Button { toggle?() } label: {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: on ? "checkmark.square.fill" : "square")
-                    .foregroundStyle(on && toggle != nil ? XbinColor.accent : XbinColor.muted)
-                    .font(.title3)
+                if marks {
+                    Image(systemName: on ? "checkmark.square.fill" : "square")
+                        .foregroundStyle(on && toggle != nil ? XbinColor.accent : XbinColor.muted)
+                        .font(.title3)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     let head = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
                                                             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
@@ -91,7 +95,7 @@ struct AgentTileRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: ([DelegationWords.revealed(tile.name), DelegationWords.revealed(tile.tile)]
             + (tile.reason.isEmpty ? [] : ["“\(DelegationWords.revealed(tile.reason))”"]) + facts).joined(separator: ", ")))
-        .accessibilityValue(Text(on ? "Ticked: it may change it" : "Unticked: left out"))
+        .accessibilityValue(!marks ? Text(verbatim: "") : Text(on ? "Ticked: it may change it" : "Unticked: left out"))
         .accessibilityAddTraits(toggle == nil ? [] : on ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("approval-tile-\(tile.tile)")
     }

@@ -36,6 +36,8 @@ public enum SeveralWords {
         public var first: Bool
         /// The session it continues has it already.
         public var has: Bool
+        /// An earlier line of its plan makes it.
+        public var new: Bool
         public var id: String { tile }
     }
 
@@ -49,8 +51,8 @@ public enum SeveralWords {
             let name = t["name"]?.stringValue ?? ""
             return Tile(tile: path, name: name.isEmpty ? DelegationWords.lastOf(path) : name, reason: t["reason"]?.stringValue ?? "",
                         level: t["level"]?.stringValue ?? "", others: (t["others"]?.arrayValue ?? []).compactMap(\.stringValue),
-                        trusted: t["trusted"]?.boolValue == true, agents: Int(t["busy"]?["agents"]?.intValue ?? 0),
-                        first: t["first"]?.boolValue == true, has: t["has"]?.boolValue == true)
+                        trusted: t["trusted"]?.boolValue == true, agents: Int(t["working"]?.intValue ?? 0),
+                        first: t["first"]?.boolValue == true, has: t["has"]?.boolValue == true, new: t["new"]?.boolValue == true)
         }
         return rows.count > 1 ? rows : []
     }
@@ -66,7 +68,7 @@ public enum SeveralWords {
 
     /// A row's facts, each an element of its own.
     public static func facts(_ t: Tile, continuing: Bool = false) -> [String] {
-        [t.first ? "starts here" : t.has && continuing ? "it has it already" : "",
+        [t.first ? "starts here" : t.has && continuing ? "it has it already" : "", t.new ? "this plan makes it" : "",
          t.agents > 0 ? (t.agents == 1 ? "another agent works on it" : "\(t.agents) other agents work on it") : "",
          t.others.isEmpty ? "" : "\(names(t.others)) can change it"].filter { !$0.isEmpty }
     }
@@ -159,11 +161,17 @@ public enum SeveralWords {
     }
 
     /// The answer in the approval's body (the web's homeBody): the home the
-    /// person chose — or, where only the sign-in waits for it, their trust.
+    /// person chose — or, where only the sign-in waits for it, their trust —
+    /// and, trusting, the questions this sheet showed: each tile as it stood.
     public static func answer(_ body: JSONValue, _ t: Trust?, trusted: Bool) -> JSONValue {
         guard let t, var o = body.objectValue else { return body }
         if t.home { o["home"] = trusted ? "trust" : "fresh" } else if trusted { o["trust"] = true }
-        if trusted { o["shown"] = .string(TilesHomeQuestion.shown) }
+        if trusted {
+            o["shown"] = .string(TilesHomeQuestion.shown)
+            var seen = o["seen"]?.objectValue ?? [:]
+            seen["trust"] = .array(t.question.tiles.map { .string($0.basis) })
+            o["seen"] = .object(seen)
+        }
         return .object(o)
     }
 }

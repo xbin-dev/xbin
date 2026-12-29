@@ -47,7 +47,7 @@ final class XbinSeveralApprovalTests: XCTestCase {
             XCTAssertTrue(shop.isSelected && shop.label.contains("it creates orders") && shop.label.contains("bob and carol can change it"), shop.label)
             e.shot("severalapprove-01-six-\(mode)")
             // the whole of it has to be on screen: nothing is allowed before
-            if note.label == "Scroll through all of the tiles to allow it" { XCTAssertFalse(allow.isEnabled) }
+            if note.exists, note.label == "Scroll through all of the tiles to allow it" { XCTAssertFalse(allow.isEnabled) }
             let last = button(e, "approval-tile-lib/items")
             e.wsScrollTo(last)
             XCTAssertTrue(e.until(10) { allow.isEnabled }, "every row was on screen: \(note.exists ? note.label : "")")
