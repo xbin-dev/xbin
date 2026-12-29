@@ -172,6 +172,12 @@ part('a text beside its view', async () => {
   await page.evaluate(() => { window.__fail = () => null; });
   await page.waitForFunction(() => document.querySelector('#fl-body').value === 'a,b\n1,10\n', null, { timeout: 4000 });
   ok('…one that doesn\'t come: said beside the one there is, until it does', why === 'A newer version didn’t load: no connection' && kept === 'a,b\n1,9\n' && (await page.textContent('#fl-err')) === '', why);
+  // one with nothing in it is to be written in, too
+  const empty = async () => page.waitForSelector('#fl-body', { timeout: 1500 }).then(async () => (await page.inputValue('#fl-body')) === '' && page.isEditable('#fl-body') && !!(await page.$('#fl-save')), () => false);
+  await go(page, 'empty.txt'); const plain = await empty();
+  await go(page, 'empty.csv'); await page.waitForSelector('#conv .shsay'); const says = (await page.textContent('#conv .shsay')).trim();
+  await page.click('#fl-view'); const table = await empty();
+  ok('an empty text opens, and so does that of an empty table', plain && says === 'Empty' && table, `${plain} ${says} ${table}`);
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 });

@@ -33,7 +33,7 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
       'mark.svg': { bytes: 90, version: 1, mime: 'image/svg+xml', content: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><script>window.top.__ran = 1</script><rect width="40" height="20" fill="red"/></svg>' },
       'white.svg': { bytes: 90, version: 1, mime: 'image/svg+xml', content: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect x="10" y="5" width="20" height="10" fill="white"/></svg>' },
       'logo.png': { bytes: 90, version: 1, mime: 'image/png', binary: true, w: 8, h: 4 }, 'pale.png': { bytes: 90, version: 1, mime: 'image/png', binary: true, w: 8, h: 4 },
-      'notes.md': { bytes: 9, version: 1, mime: 'text/markdown', content: '# Title' }, 'call.mp3': { bytes: 9, version: 1, mime: 'audio/mpeg', binary: true }, 'old.doc': { bytes: 5, version: 1, mime: 'application/msword', binary: true },
+      'notes.md': { bytes: 9, version: 1, mime: 'text/markdown', content: '# Title' }, 'call.mp3': { bytes: 9, version: 1, mime: 'audio/mpeg', binary: true }, 'old.doc': { bytes: 5, version: 1, mime: 'application/msword', binary: true }, 'empty.txt': { bytes: 0, version: 1, mime: 'text/plain', content: '' }, 'empty.csv': { bytes: 0, version: 1, mime: 'text/csv', content: '' },
       'scan.tif': { bytes: 9e6, version: 3, mime: 'image/tiff', binary: true }, 'odd.tif': { bytes: 9e6, version: 3, mime: 'image/tiff', binary: true },
     };
     const j = window.__json, ask = window.__asked = [];
@@ -46,7 +46,7 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
     const wait = async (q, o) => { const ms = window.__slow(q); if (ms) await late(ms, q, o?.signal); const f = window.__fail(q); if (f === 'net') throw new TypeError('Failed to fetch'); return f ? j({ error: f.error || 'the backend is not there' }, f.status || 502) : null; };
     window.__route('GET', /\/runs\/1\/files$/, () => j(Object.entries(F).map(([path, { content, ...f }]) => ({ path, ...f }))));
     window.__route('GET', /\/runs\/1\/view\?limit=1$/, () => j({ run: { id: 1 }, messages: [], steps: [], links: [], memory: {}, files: Object.keys(F).map((path) => ({ path })) }));
-    window.__route('GET', /\/runs\/1\/file\?path=([^&]*)/, async (m, o) => { const p = decodeURIComponent(m[1]); return await wait(`file ${p}`, o) || (F[p] ? j({ path: p, ...F[p] }) : j({ error: 'no such file' }, 404)); });
+    window.__route('GET', /\/runs\/1\/file\?path=([^&]*)/, async (m, o) => { const p = decodeURIComponent(m[1]); return await wait(`file ${p}`, o) || (F[p] ? j({ path: p, ...F[p], content: F[p].content || undefined }) : j({ error: 'no such file' }, 404)); }); // (an empty text comes without its content)
     window.__route('PUT', /\/runs\/1\/file$/, (m, o) => { const b = JSON.parse(o.body), f = F[b.path] ||= { version: 0, bytes: 0, mime: '' }; f.content = b.content; f.version++; return j({ path: b.path, version: f.version, bytes: b.content.length }); });
 
     window.__route('GET', /\/runs\/1\/raw\?(.*)$/, async (m, o) => { const q = new URLSearchParams(m[1]), what = `raw ${q.get('path')} v${q.get('v') || ''}`; ask.push(what); return await wait(what, o) || (q.get('path') === 'call.mp3' ? new Response(wav, { headers: { 'Content-Type': 'audio/wav' } }) : new Response('x')); });
@@ -116,7 +116,7 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
       if (!F[path]) return j({ error: 'no such file' }, 404);
       if (v < (window.__kept[path] || 1)) return j({ error: `${path} v${v} is not kept (it is at v${F[path].version})` }, 410);
       if (q.get('cell')) return j({ t: path === 'ledger.xlsx' ? `v${v} the whole note of ${q.get('cell')} ${'word '.repeat(200)}` : LONG });
-      const rows = path.endsWith('.csv') ? (F[path].was?.[v] ?? F[path].content).trim().split('\n').map((l) => l.split(',')) : null;
+      const rows = path.endsWith('.csv') ? (F[path].was?.[v] ?? F[path].content).trim().split('\n').filter(Boolean).map((l) => l.split(',')) : null;
       const book = rows ? [{ name: path, layout: { rows: rows.length, cols: 2, width: 64, height: 20 }, cell: (r, c) => ({ t: rows[r - 1][c - 1] }) }] : typeof B[path] === 'function' ? B[path](v) : B[path], s = book[i];
       if (!s) return j({ error: 'there is no such sheet' }, 404);
       const late = window.__late && window.__late(what);

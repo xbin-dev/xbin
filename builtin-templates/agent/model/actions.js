@@ -296,8 +296,9 @@ export const deleteMemory = (runId, key) => api(`/runs/${runId}/memory?key=${enc
 // binary?}]); file: one text file with its content ({content, version}). A
 // refusal carries e.status.
 export const files = async (runId) => (await refusing(`/runs/${runId}/files`)) || [];
-// (v: an earlier version still kept, 0 the current one; signal: who asked may give it up, here and below)
-export const file = (runId, path, v = 0, signal) => refusing(`/runs/${runId}/file?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`, until(signal));
+// (v: an earlier version still kept, 0 the current one; signal: who asked may give it up, here and below. An empty text comes
+// without its content)
+export const file = async (runId, path, v = 0, signal) => { const f = await refusing(`/runs/${runId}/file?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`, until(signal)); return f.binary ? f : { content: '', ...f }; };
 // What the page draws a file from (file-view.js): a workbook's or a table's
 // sheets and some of its rows ({sheets, sheet, layout?, from, cells, styles}; o:
 // v, sheet, from, cell), how large a PDF's pages are ({pages, sizes}) and one of
