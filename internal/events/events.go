@@ -88,7 +88,7 @@ func NewHub() *Hub {
 
 // buffer is how many events a subscriber may be behind. When 50 tiles go live
 // at once a page that reads as fast as it can is up to 134 behind. A place is
-// 136 bytes, the event's data is shared: 200 subscribers take 14 MB.
+// 136 bytes, the event's data is shared: 200 subscribers take 15 MB.
 const buffer = 512
 
 // Subscribe registers a subscriber. The returned channel is buffered; a
