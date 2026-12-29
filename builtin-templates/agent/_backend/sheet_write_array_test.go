@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A formula that goes through a range where one value is wanted is an array
@@ -121,6 +123,9 @@ func TestArrayExtents(t *testing.T) {
 		"INDEX(A1:C9,0,2)": {9, 1}, "INDEX(A1:C9,2,2)": {1, 1}, "INDEX(A1:C9,2)": {1, 3}, "INDEX(A1:A9,2)": {1, 1}, "OFFSET(A1,1,1)": {1, 1}, "OFFSET(A1,1,1,3,2)": {3, 2}, "ROW(A1:A9)": {9, 1}, "ROW()": {1, 1}, "MMULT(A1:B2,C1:E2)": {2, 3},
 		"LET(x,A1:A4,x*2)": {4, 1}, "LET(x,A1:A4,SUM(x*2))": {1, 1}, "MAP(A1:A4,LAMBDA(v,v+1))": {4, 1}, "BYROW(A1:C4,SUM)": {4, 1}, "{1,2;3,4}": {2, 2}, "LARGE(A1:A9,{1,2,3})": {1, 3}, "COUNTIF(A1:A9,A1:A9)": {9, 1}, "A:A*2": {1 << 20, 1}, "FREQUENCY(A1:A9,B1:B3)": {4, 1},
 		"VLOOKUP(A1:A3,B:C,2,0)": {3, 1}, "MAX(A1:A9)-MIN(A1:A9)": {1, 1}, "SUMIFS(A:A,B:B,1)": {1, 1}, "MYOWN(A1:A9)": {1, 1}, "NORM.DIST(A1:A3,0,1,TRUE)": {3, 1}, "XNPV(0.1,A1:A9,B1:B9)": {1, 1},
+		"SCAN(0,A1:B4,LAMBDA(a,b,a+b))": {4, 2}, "SCAN(,A1:A4,LAMBDA(a,b,a+b))": {4, 1}, "TREND(B1:B9,A1:A9)": {9, 1}, "TREND(B1:B9,A1:A9,C1:C3)": {3, 1}, "GROWTH(B1:B9,,C1:C2)": {2, 1}, "MAKEARRAY(3,2,LAMBDA(r,c,r*c))": {3, 2}, "MAKEARRAY(A1,2,LAMBDA(r,c,r*c))": {0, 2},
+		"REDUCE(0,UNIQUE(A1:A9),LAMBDA(a,b,a+b))": {1, 1}, "REDUCE(\"\",A1:A9,LAMBDA(a,b,VSTACK(a,b)))": {0, 0}, "INDIRECT(\"A1\")": {1, 1}, "INDIRECT(\"A1:A\"&B1)": {0, 0}, "SUM(INDIRECT(\"A1:A9\"))": {1, 1}, "TWICE(A1)": {1, 1}, "TWICE(A1:A3)": {0, 0},
+		"LET(x,A1:A3,x,x+x,x)": {3, 1}, "LET(x,1,y,x,y)": {1, 1},
 	} {
 		tree := parseFormula(filedFormula(fx))
 		if tree == nil {
@@ -133,6 +138,7 @@ func TestArrayExtents(t *testing.T) {
 		}
 	}
 	for fx, want := range map[string]bool{
+		"SUM(LARGE(A1:A9,ROW(INDIRECT(\"1:3\"))))": true, "SUMPRODUCT(LARGE(A1:A9,ROW(INDIRECT(\"1:3\"))))": false, "LARGE(A1:A9,SUM(OFFSET(B1,0,0,3)*2))": true, "MAX(LARGE(A1:A9,OFFSET(B1,0,0,3)))": true, "SUM(INDIRECT(\"A1:A9\"))": false,
 		"SUM(A1:A9)": false, "SUM(A1:A9*2)": true, "SUMPRODUCT(A1:A9*2)": false, "SUMPRODUCT(--(LEFT(A1:A9,1)=\"x\"))": false, "SUMPRODUCT(IF(A1:A9>1,1,0))": true, "SUM(SUMIFS(A:A,B:B,{1,2}))": false, "SUM(SUMIFS(A:A,B:B,C1:C2))": true,
 		"MAX(IF(A1:A9>1,B1:B9))": true, "INDEX(A1:A9,MATCH(1,(B1:B9=1)*(C1:C9=2),0))": true, "INDEX(A1:A9,MATCH(1,B1:B9,0))": false, "SUM({1,2,3}*2)": false, "SUM({1,2,3}*A1:C1)": true, "SUM(ROW(A1:A9))": true, "SUM(ROW(A1:C1))": false, "SUMPRODUCT(ROW(A1:A9)*1)": false, "SUM(ROW(A1:A9)*2)": true,
 		"AND(A1:A9>1)": true, "LOOKUP(2,1/(A1:A9>1),B1:B9)": false, "AGGREGATE(14,6,A1:A9/(B1:B9=1),1)": false, "TEXTJOIN(\",\",TRUE,IF(A1:A9>1,A1:A9,\"\"))": true, "LET(x,A1:A4,SUM(x))": false, "LET(x,A1:A4,SUM(x*2))": true, "SUM(FILTER(A1:A9,A1:A9>1))": true,
@@ -166,4 +172,50 @@ func TestDynamicMark(t *testing.T) {
 			t.Errorf("%v: %d, want %d", err, n, want)
 		}
 	}
+}
+
+// A running total fills as many cells as what it goes through has, and what
+// finds its cells by a text goes through a range where the text has one.
+func TestSheetWriteRunningTotal(t *testing.T) {
+	d := newSheetDesk(t)
+	d.write("r.xlsx", `[{"op":"set","sheet":"S","cell":"A1","values":[["n","m"],[1,10],[2,20],[3,30],[4,40]]}]`)
+	out := d.write("r.xlsx", `[{"op":"formula","cell":"D2","formula":"=SCAN(0,A2:A5,LAMBDA(a,b,a+b))"},{"op":"formula","cell":"F2","formula":"=SUM(LARGE(A2:A5,ROW(INDIRECT(\"1:3\"))))"},{"op":"formula","cell":"G2","formula":"=INDIRECT(\"A3\")"}]`)
+	mustContain(t, "answer", out, "S!D2 → not calculated here: Excel does when it opens the workbook (it fills D2:D5)", "S!F2 → 9", "S!G2 → 2")
+	mustContain(t, "file", d.part("r.xlsx", "xl/worksheets/sheet1.xml"), `<c r="D2" cm="1"><f t="array" ref="D2:D5">_xlfn.SCAN(`, `<c r="F2"><f t="array" ref="F2">SUM(LARGE(`, `<c r="G2"><f>INDIRECT(`)
+}
+
+// Brackets in brackets cost no more than as many formulas beside each other,
+// and a name, or a variable, that is made of itself comes to an end.
+func TestArrayExtentsOfNested(t *testing.T) {
+	k := checkedBook(t)
+	names := &sheetNames{defs: map[string][]*definedName{}}
+	for i := range 60 {
+		names.defs[fmt.Sprintf("n_%d", i)] = []*definedName{{text: fmt.Sprintf("N_%d+N_%d", (i+1)%60, (i+1)%60), sheet: -1}}
+	}
+	for fx, want := range map[string]valueExtent{
+		"A1:A3" + strings.Repeat("+B1:B3", 500):                                       {3, 1},
+		strings.Repeat("(1+", 70) + "A1:A3" + strings.Repeat(")", 70):                 {3, 1},
+		strings.Repeat("IF(A1:A3>1,1,", 60) + "A1:A3" + strings.Repeat(")", 60):       {3, 1},
+		"LET(a,A1:A3" + strings.Repeat(",a,a+a", 50) + ",a)":                          {3, 1},
+		"LET(v_0,A1:A3" + letDoubles(50) + ",v_50)":                                   {3, 1},
+		"SUM(" + strings.Repeat("ABS(", 50) + "A1:A3" + strings.Repeat(")", 50) + ")": {1, 1},
+		"N_0": {1, 1},
+	} {
+		w := &rangeWalk{b: k.b, names: names}
+		from := time.Now()
+		if got := w.formula(parseFormula(filedFormula(fx)), 0); got != want {
+			t.Errorf("%s: %v, want %v", clip(fx, 40), got, want)
+		}
+		if took := time.Since(from); took > time.Second {
+			t.Errorf("%s took %v", clip(fx, 40), took)
+		}
+	}
+}
+
+// letDoubles is ,v_1,v_0+v_0,v_2,v_1+v_1 and so on.
+func letDoubles(n int) (s string) {
+	for i := 1; i <= n; i++ {
+		s += fmt.Sprintf(",v_%d,v_%d+v_%d", i, i-1, i-1)
+	}
+	return s
 }

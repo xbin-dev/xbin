@@ -42,8 +42,7 @@ func (b *viewBook) mayGrow(ctx context.Context, data []byte, sh *viewSheet, all 
 		}
 		e := valueExtent{}
 		if t := parseFormula(d.formulas[f-1].text); t != nil {
-			w.deep = 0
-			e = w.of(t, useOne)
+			e = w.formula(t, w.sheet)
 		}
 		if e.rows > 0 && e.cols > 0 && (m[0] != m[2] || m[1] != m[3] || e == oneValue) {
 			continue // (it fills what the file says: that was Excel's to count)
