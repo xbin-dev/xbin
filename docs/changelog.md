@@ -35,6 +35,7 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   before the figures were there. They run in the order the agent wrote them now, and what
   only looks at that file waits for them. A change of a workbook is refused, too, when somebody
   has put another file in its place meanwhile.
+- **The agent can look at a scan.** `doc_view` shows it the pages of a TIFF as it does a PDF's.
 - **The agent can see what is filled in on a form.** A page of a PDF it looked at (`doc_view`)
   was drawn without the contents of its form fields.
 - **A document can no longer end the agent that reads it.** Formulas that wait for each

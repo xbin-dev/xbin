@@ -337,11 +337,17 @@ func (p *scanPage) shape() (w, h int) {
 // --- what is asked of it --------------------------------------------------------------
 
 type scanAsk struct {
-	N int `json:"n"` // which page, 1-based; 0: the sizes of all
-	W int `json:"w"` // how wide, at most
+	N    int `json:"n"`              // which page, 1-based; 0: the sizes of all
+	W    int `json:"w"`              // how wide, at most
+	Most int `json:"most,omitempty"` // how long its longer side is at most (0: as it comes)
 }
 
-// docOpScan answers GET /pages and GET /page for a TIFF.
+// scanSaid comes with a page's picture.
+type scanSaid struct {
+	Pages int `json:"pages"`
+}
+
+// docOpScan answers GET /pages and GET /page for a TIFF, and doc_view.
 func docOpScan(ctx context.Context, d *docHand, raw json.RawMessage) (any, []byte, error) {
 	var q scanAsk
 	if err := json.Unmarshal(raw, &q); err != nil {
@@ -364,6 +370,9 @@ func docOpScan(ctx context.Context, d *docHand, raw json.RawMessage) (any, []byt
 	}
 	w, h := p.size()
 	w, h = pageSide(w, h), pageSide(h, w)
+	if q.Most > 0 {
+		q.W = min(q.W, max(1, int(float64(q.Most)*w/max(w, h))))
+	}
 	dw, dh := pagePixels(w, h, min(q.W, p.wide())) // (never wider than it is)
 	m, err := p.draw(ctx, dw, dh)
 	if err != nil {
@@ -371,7 +380,7 @@ func docOpScan(ctx context.Context, d *docHand, raw json.RawMessage) (any, []byt
 	}
 	flattenOnWhite(m)
 	out, err := encodePage(m)
-	return true, out, err
+	return scanSaid{len(s.pages)}, out, err
 }
 
 // sizes is GET /pages. A page that can't be read is as large as the one

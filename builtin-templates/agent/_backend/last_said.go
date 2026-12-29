@@ -61,7 +61,7 @@ var engineNotice = regexp.MustCompile(`^\[(subagent results|results of the runs|
 // attachedNote is what attachmentNote adds to a message, and a file in it.
 var (
 	attachedNote = regexp.MustCompile(`\n*\[attached: ([^\n]*)\]$`)
-	attachedFile = regexp.MustCompile(`([^,\s][^,]*?) \([^()]*\)(?: — doc_read reads it)?(?:, |$)`)
+	attachedFile = regexp.MustCompile(`([^,\s][^,]*?) \([^()]*\)(?: — doc_(?:read reads it|view shows its pages))?(?:, |$)`)
 )
 
 // saidOf is m as the last thing said, or false when nobody said it.

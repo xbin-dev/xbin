@@ -123,9 +123,9 @@ func TestScanLargeFits(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer p.close()
-	for op, args := range map[string]any{"scan": scanAsk{1, 2048}, "picture": pictureArgs{2048, 2048, "auto"}} {
-		var ok bool
-		out, err := p.ask(context.Background(), op, args, &ok)
+	for op, args := range map[string]any{"scan": scanAsk{N: 1, W: 2048}, "picture": pictureArgs{2048, 2048, "auto"}} {
+		var said any
+		out, err := p.ask(context.Background(), op, args, &said)
 		if err != nil {
 			t.Fatalf("%s: %v", op, err)
 		}
@@ -133,5 +133,60 @@ func TestScanLargeFits(t *testing.T) {
 		if err != nil || m.Bounds().Dy() < 2000 || !nearColour(m, 700, 1000, color.RGBA{200, 100, 50, 255}) {
 			t.Errorf("%s: %v %v", op, err, m.Bounds())
 		}
+	}
+}
+
+// The agent looks at a scan's pages with the tool it has for a PDF's: small
+// enough to be sent, and told how many there are.
+func TestScanIsSeenByTheAgent(t *testing.T) {
+	ag, _ := accessFixture(t)
+	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
+	run, err := ag.db.getRun(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := func(w, h, samples int, px ...byte) tiffDir {
+		bits, ink := make([]int, samples), inkIsLess
+		for i := range bits {
+			bits[i] = 8
+		}
+		if samples == 3 {
+			ink = inkRGB
+		}
+		return tiffDir{map[int]any{256: w, 257: h, 258: bits, 277: samples, 262: ink, 278: h}, [][]byte{bytes.Repeat(px, w*h)}}
+	}
+	f := upload(t, ag, id, "contract.tif", "image/tiff", tiffOf(binary.LittleEndian, page(300, 200, 1, 255), page(2000, 3000, 1, 10), page(400, 300, 3, 200, 100, 50)))
+	see := func(n int) (string, error) {
+		return ag.runDocTool(context.Background(), run, Config{}, "doc_view", map[string]any{"path": "contract.tif", "page": float64(n)})
+	}
+	out, err := see(2)
+	if err != nil || !strings.HasPrefix(out, fileViewOK+"contract.p2.png (image/png") || !strings.Contains(out, "page 2 of 3 of contract.tif") {
+		t.Fatalf("%v %s", err, out)
+	}
+	pf, err := ag.db.replFile(id, "contract.p2.png")
+	if err != nil || pf.W != 1200 || pf.H != 1800 {
+		t.Fatalf("%v: %+v", err, pf)
+	}
+	if out, err = see(3); err != nil {
+		t.Fatal(err)
+	}
+	call := toolCall{}
+	call.Function.Name = "doc_view"
+	if got := shownImages(call, out); len(got) != 1 || !strings.HasPrefix(got[0], "contract.p3.") {
+		t.Errorf("shown: %v of %s", got, out)
+	}
+	if _, err = see(4); err == nil || !strings.Contains(err.Error(), "3") {
+		t.Errorf("a page that isn't there: %v", err)
+	}
+	upload(t, ag, id, "torn.tif", "image/tiff", []byte("II*\x00\x08\x00\x00\x00"))
+	if _, err = ag.runDocTool(context.Background(), run, Config{}, "doc_view", map[string]any{"path": "torn.tif", "page": 1.0}); err == nil || !strings.Contains(err.Error(), "damaged") {
+		t.Errorf("a damaged one: %v", err)
+	}
+	note := attachmentNote([]*ReplFile{f, {Path: "a.txt", Bytes: 3}})
+	if !strings.Contains(note, "doc_view shows its pages") {
+		t.Error(note)
+	}
+	if got := attachedNames(strings.TrimSuffix(strings.TrimPrefix(note, "\n\n[attached: "), "]")); got != "contract.tif, a.txt" {
+		t.Errorf("the names in it: %q", got)
 	}
 }

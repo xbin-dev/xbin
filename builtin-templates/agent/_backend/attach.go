@@ -199,6 +199,8 @@ func attachmentNote(files []*ReplFile) string {
 		parts[i] = fmt.Sprintf("%s (%s, %s)", f.Path, m, humanBytes(f.Bytes))
 		if isDocFile(f) {
 			parts[i] += " — doc_read reads it"
+		} else if isScan(f) {
+			parts[i] += " — doc_view shows its pages"
 		}
 	}
 	return "\n\n[attached: " + strings.Join(parts, ", ") + "]"

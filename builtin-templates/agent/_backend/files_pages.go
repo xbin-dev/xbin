@@ -490,7 +490,7 @@ func pageAnswer(ctx context.Context, f *ReplFile, n, w int) ([]byte, error) {
 		return out, nil
 	}
 	var said json.RawMessage
-	out, err := docOnce(ctx, agent.asScan(f), personsTurn, "scan", scanAsk{n, w}, &said)
+	out, err := docOnce(ctx, agent.asScan(f), personsTurn, "scan", scanAsk{N: n, W: w}, &said)
 	if err != nil {
 		return nil, err
 	}

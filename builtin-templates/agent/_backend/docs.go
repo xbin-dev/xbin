@@ -10,7 +10,7 @@
 //	    with its notes, a workbook as tables with cell addresses and
 //	    formulas, a Word document as headings, lists and tables, a CSV
 //	    by rows
-//	doc_view(path, page)        a PDF page as a picture the model sees
+//	doc_view(path, page)        a page of a PDF or a scan as a picture the model sees
 //	sheet_write(path, ops)      change (or create) an .xlsx in place
 //	doc_write(path, markdown)   write a .docx from Markdown
 //	slides_write(path, deck)    write a .pptx from a deck
@@ -28,6 +28,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"path"
 	"sort"
 	"strconv"
@@ -118,7 +119,7 @@ func docToolSpecs(cfg Config) []toolSpec {
 	if cfg.feature("vision") {
 		specs = append(specs, toolSpec{Type: "function", Function: funcDef{
 			Name: "doc_view",
-			Description: "Look at one page of a PDF as a picture — for charts, figures, scanned pages, what is filled in on a form, and layout that its text (doc_read) doesn't carry. " +
+			Description: "Look at one page of a PDF or of a scan (TIFF) as a picture — for charts, figures, scanned pages, what is filled in on a form, and layout that its text (doc_read) doesn't carry. " +
 				"The picture is attached after this tool's result; only the few most recent pictures stay visible.",
 			Parameters: obj([]string{"path", "page"}, map[string]any{
 				"path": strProp(anyPath),
@@ -407,27 +408,40 @@ func (ag *Agent) toolDocView(ctx context.Context, run *Run, cfg Config, args map
 	if err != nil {
 		return "", err
 	}
-	doc := ag.asDoc(f)
-	kind, err := doc.kind(ctx)
+	page := max(toInt(args["page"]), 1)
+	var img []byte
+	var total int
+	if isScan(f) {
+		var said scanSaid
+		img, err = docAsked(ctx, ag.asScan(f), "scan", scanAsk{N: page, W: pdfViewMaxPx, Most: pdfViewMaxPx}, &said)
+		total = said.Pages
+	} else {
+		doc := ag.asDoc(f)
+		kind, err := doc.kind(ctx)
+		switch {
+		case err != nil:
+			return "", err
+		case kind != "pdf" && visionMimes[f.Mime]:
+			return "", fmt.Errorf("%s is an image — file_view shows it", f.Path)
+		case kind != "pdf":
+			return "", fmt.Errorf("doc_view shows the pages of a PDF or a scan; %s is neither — doc_read reads it as text", f.Path)
+		}
+		img, total, err = renderPDFPage(ctx, &doc, page)
+		if err != nil {
+			return "", fmt.Errorf("%s: %v", f.Path, err)
+		}
+	}
 	if err != nil {
 		return "", err
-	}
-	if kind != "pdf" {
-		if visionMimes[f.Mime] {
-			return "", fmt.Errorf("%s is an image — file_view shows it", f.Path)
-		}
-		return "", fmt.Errorf("doc_view shows PDF pages; %s isn't a PDF — doc_read reads it as text", f.Path)
-	}
-	page := max(toInt(args["page"]), 1)
-	img, total, err := renderPDFPage(ctx, &doc, page)
-	if err != nil {
-		return "", fmt.Errorf("%s: %v", f.Path, err)
 	}
 	if len(img) > maxInlineImageBytes {
 		return "", fmt.Errorf("page %d of %s draws to %s, over the %s limit for showing a picture", page, f.Path, humanBytes(len(img)), humanBytes(maxInlineImageBytes))
 	}
-	key := pageImageKey(f.Path, page)
-	pf, _, _, err := ag.putFileData(ctx, run.ID, key, img, "image/png", toolSource(ctx, "doc_view"))
+	key, mime := pageImageKey(f.Path, page), http.DetectContentType(img)
+	if mime == "image/jpeg" { // (a scan's page with a photo on it, or in colour)
+		key = strings.TrimSuffix(key, ".png") + ".jpg"
+	}
+	pf, _, _, err := ag.putFileData(ctx, run.ID, key, img, mime, toolSource(ctx, "doc_view"))
 	if err != nil {
 		return "", err
 	}
