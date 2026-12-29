@@ -59,6 +59,9 @@ func readXlsx(ctx context.Context, data []byte, sheet, rng string) (string, erro
 		}
 		b.calculate(ctx, data, i, until)
 		out.WriteString(b.sheetMarkdown(ctx, data, i, rng))
+		if b.calc = nil; sh.data.size() > 32<<20 { // (a formula further on that needs it has it read again)
+			sh.data = nil
+		}
 		b.held(i)
 	}
 	return out.String(), nil
