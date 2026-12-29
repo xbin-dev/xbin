@@ -291,8 +291,8 @@ func (b *viewBook) sheetMarkdown(ctx context.Context, data []byte, i int, rng st
 	return out.String()
 }
 
-// unseen names the columns and the rows of view that a person doesn't see in
-// Excel: hidden by hand, or by a filter.
+// unseen names the columns of view, and the rows with something in them, that
+// a person doesn't see in Excel: hidden by hand, or by a filter.
 func (d *sheetData) unseen(view xlsxRange) string {
 	hidden := func(from, to int, is func(int) bool, name func(int) string) (n int, spans []string) {
 		for i := from; i <= to; i++ {
@@ -320,7 +320,12 @@ func (d *sheetData) unseen(view xlsxRange) string {
 	}, colName); n > 0 {
 		out = append(out, "column"+plural(n)+" "+strings.Join(l, ", "))
 	}
-	if n, l := hidden(view.r1, view.r2, func(r int) bool { row := d.row(r); return row != nil && row.h == 0 }, strconv.Itoa); n > 0 {
+	if n, l := hidden(view.r1, view.r2, func(r int) bool {
+		row := d.row(r)
+		return row != nil && row.h == 0 && slices.ContainsFunc(d.cellsOf(row), func(c viewCell) bool {
+			return int(c.c) >= view.c1 && int(c.c) <= view.c2 && (c.v != "" || c.f > 0) // (one with nothing in it is nobody's to miss)
+		})
+	}, strconv.Itoa); n > 0 {
 		out = append(out, "row"+plural(n)+" "+strings.Join(l, ", "))
 	}
 	return strings.Join(out, "; ")
@@ -349,31 +354,28 @@ func (b *viewBook) table(out *strings.Builder, d *sheetData, view xlsxRange, ove
 			if x == nil || x.v == "" && x.f == 0 {
 				x = d.unfilled(c, r)
 			}
-			v := ""
-			if x != nil {
-				v = line.Replace(b.cellSaid(*x))
+			if x == nil {
+				out.WriteString("  |")
+				continue
+			}
+			v, is, mark := line.Replace(b.cellSaid(*x)), "", ""
+			switch is = v; {
+			case x.kind == cellNone:
+				// (never an empty cell: that would read as nothing being there)
+				v, is = "="+clip(line.Replace(d.formula(*x)), 80), "not calculated here"
+			case x.f > 0 && x.how == fromBefore:
+				mark, said.old = oldResult, true
 			}
 			if v != "" && slices.ContainsFunc(over, func(m rect) bool { return m.has(c, r) && (c != m[0] || r != m[1]) }) {
-				v += coveredCell
+				mark += coveredCell
 				said.covered = true
 			}
-			if x != nil && x.f > 0 {
-				fx, is := d.formula(*x), v
-				switch {
-				case x.kind == cellNone:
-					// (never an empty cell: that would read as nothing being there)
-					v, is = "="+clip(line.Replace(fx), 80), "not calculated here"
-				case x.how == fromBefore:
-					v += oldResult
-					is, said.old = v, true
-				}
-				if len(said.formulas) < xlsxMaxForm {
-					said.formulas = append(said.formulas, fmt.Sprintf("- %s =%s → %s\n", cellName(c, r), fx, is))
-				} else {
-					more = append(more, r)
-				}
+			if x.f > 0 && len(said.formulas) < xlsxMaxForm {
+				said.formulas = append(said.formulas, fmt.Sprintf("- %s =%s → %s%s\n", cellName(c, r), d.formula(*x), is, mark))
+			} else if x.f > 0 {
+				more = append(more, r)
 			}
-			out.WriteString(" " + strings.ReplaceAll(v, "|", `\|`) + " |")
+			out.WriteString(" " + strings.ReplaceAll(v, "|", `\|`) + mark + " |")
 		}
 		out.WriteString("\n")
 	}

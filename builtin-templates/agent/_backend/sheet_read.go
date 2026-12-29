@@ -476,7 +476,9 @@ func (r *sheetReader) end(t xml.EndElement) {
 	case "row":
 		r.inRow = false
 		if k := len(r.d.rows) - 1; r.inData && k >= 0 {
-			if r.d.rows[k].n = int32(len(r.d.cells)) - r.d.rows[k].at; r.only != nil && r.d.rows[k].n == 0 {
+			row := &r.d.rows[k]
+			row.n = int32(len(r.d.cells)) - row.at
+			if r.only != nil && row.n == 0 && !(int(row.r) >= r.only[1] && int(row.r) <= r.only[3]) { // (one of those asked for says whether it is hidden)
 				r.d.rows = r.d.rows[:k]
 			}
 		}

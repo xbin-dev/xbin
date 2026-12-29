@@ -233,6 +233,10 @@ func TestDocsHiddenAndCovered(t *testing.T) {
 		if r > 2 && r < 6 || r == 8 || r > 100 && r%2 == 0 {
 			hide = ` hidden="1"`
 		}
+		if r == 12 { // (nothing is in it)
+			rows.WriteString(`<row r="12" hidden="1"><c r="A12" s="1"/></row>`)
+			continue
+		}
 		fmt.Fprintf(&rows, `<row r="%d"%s><c r="A%d"><v>%d</v></c><c r="B%d"><v>1</v></c><c r="C%d"><f>A%d*2</f></c><c r="E%d"><v>5</v></c></row>`, r, hide, r, r, r, r, r, r)
 	}
 	data := bookOf(t, []string{`<cols><col min="2" max="3" width="9" hidden="1"/><col min="5" max="5" width="0" customWidth="1"/><col min="7" max="16384" width="9" hidden="1"/></cols><sheetData>` + rows.String() +
@@ -248,6 +252,13 @@ func TestDocsHiddenAndCovered(t *testing.T) {
 	keepOnly(t, 40)
 	if cut := bookSaid(t, data, "", "A101:A250"); !strings.Contains(cut, ", 158, 160, …)") || !strings.Contains(cut, "\nMerged: A250:B251\n") {
 		t.Errorf("of a sheet that was cut: %s", cut)
+	}
+	// a hidden row that has nothing but what an array formula fills, and a
+	// covered formula without a result
+	odd := bookOf(t, []string{`<sheetData><row r="1"><c r="A1"><f t="array" ref="A1:A3">NOSUCH(1)</f></c><c r="B1"><v>1</v></c><c r="C1"><f>NOSUCH(2)</f></c></row><row r="2" hidden="1"/><row r="3"><c r="B3"><v>3</v></c></row></sheetData><mergeCells><mergeCell ref="B1:C1"/></mergeCells>`})
+	for _, keep := range []int{1000, 0} {
+		viewMaxCells = keep
+		mustContain(t, "odd ones", bookSaid(t, odd, "", ""), "| 1 | =NOSUCH(1) | 1 | =NOSUCH(2) (covered) |\n| 2 | =NOSUCH(1) |  |  |\n", "(hidden in Excel: row 2)", "- C1 =NOSUCH(2) → not calculated here (covered)\n")
 	}
 	var many strings.Builder
 	for r := 1; r <= 60; r++ {
