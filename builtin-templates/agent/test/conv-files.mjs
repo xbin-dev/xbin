@@ -1,7 +1,9 @@
 // conv-files.mjs — going through a conversation's files (conv-files.js, D442):
-// one after the other, with what the one before still asked for given up; what
-// doesn't come; a text beside its view; where the keys are. What is in the
-// files: file-views.mjs; the panel around them, saving, zips: panel.mjs.
+// one after the other, with what the one before still asked for given up, and
+// back in the list where one was; what doesn't come; a text beside its view;
+// where the keys are; what a head says of a file far down in its directories;
+// the large view in a low tile. What is in the files: file-views.mjs; the panel
+// around them, saving, zips: panel.mjs.
 //
 //   node test/conv-files.mjs [part …]     (needs playwright + a chromium build)
 import { ok, open, row, files, go, bar, asked, left, write, again, part, run } from './file-views-stub.mjs';
@@ -74,6 +76,20 @@ part('heads and menus', async () => {
   const svg = await menu('mark.svg'); await page.click('.rowmenu [data-action=open]'); await page.waitForSelector('#conv .fvpic img');
   ok('Edit in a table\'s menu opens its text, to be typed in; Open its view', csv === 'Open,Edit,Show large,Download,Delete' && svg === csv && text === 'a,b\n1,2\n' && keys === 'fl-body,0', `${csv}; ${keys}`);
   ok('…a text that opens as one has Edit alone, a workbook Open', md === 'Edit,Show large,Download,Delete' && book === 'Open,Show large,Download,Delete', `${md}; ${book}`);
+  ok('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
+part('a low tile', async () => {
+  const { ctx, page, errors } = await open({ width: 566, height: 316 }); // (as the shell opens one)
+  await go(page, 'book.xlsx'); await page.waitForSelector('#conv .shc');
+  const high = (at) => page.$eval(`${at} .shgrid`, (e) => e.clientHeight), was = await high('#conv');
+  await page.click('#fl-large'); await page.waitForSelector('#preview .shc');
+  const large = await high('#preview'), box = await page.isVisible('#msg');
+  await page.setViewportSize({ width: 566, height: 700 }); const tall = await page.isVisible('#msg');
+  await page.focus('#msg'); await page.setViewportSize({ width: 566, height: 316 }); const typing = await page.isVisible('#msg');
+  await page.click('#prev-close');
+  ok('in a low tile large is larger: the message box makes room, but while somebody writes in it', large > was + 20 && !box && tall && typing && await page.isVisible('#msg'), `${was} then ${large}; ${[box, tall, typing].join()}`);
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 });

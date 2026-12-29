@@ -458,6 +458,8 @@
     .bx .preview:focus-visible { outline: none; box-shadow: none; } /* (a file's view that takes no keys of its own: file-pane.js) */
     .main.prev-max #timeline { display: none; }
     .main.prev-max .preview { flex: 1 1 auto; }
+    /* A file that is large in a low tile (file-pane.js) has the message box's room too: with it, it had less than in the panel. (Not a report: one looks at it and asks for a change.) */
+    @media (max-height: 500px) { .main.prev-max.prev-file :is(.queue, .attach, .composer):not(:focus-within) { display: none; } }
     .preview .phd { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 12px;
                     border-bottom: 1px solid var(--bx-border); }
     .preview .phd > bx-icon { color: var(--bx-muted); }
