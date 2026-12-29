@@ -199,6 +199,19 @@ func (e *calcEval) orderOf(l calcLine) *calcOrder {
 // nearest finds the last value that isn't more than v (-1: there is none), or
 // with down, in values that go down, the last that isn't less.
 func (e *calcEval) nearest(v calcVal, l calcLine, down bool) int {
+	if v.kind == vNumber && v.n > 1e300 && !down { // the last number of a column, in whatever order: it is less, as all are
+		last := -1
+		e.eachOf(l, func(i int, x calcVal) bool {
+			if x.kind == vNumber {
+				last = i
+			}
+			if x.kind == vError || x.n > 1e300 {
+				e.lose() // (whether errors are passed over, as in LOOKUP(2,1/…))
+			}
+			return true
+		})
+		return last
+	}
 	o := e.orderOf(l)
 	if v.kind == vEmpty || v.off > 0 && v.kind == vText || len(o.v) == 0 || o.v[0].kind != v.kind || !down && !o.up || down && !o.down {
 		e.lose()

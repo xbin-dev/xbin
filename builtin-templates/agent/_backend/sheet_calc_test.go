@@ -235,7 +235,7 @@ func TestFormulasLikeExcel(t *testing.T) {
 		{"B1:B6", "#VALUE!"}, {"ABS(B1:B6)", "#VALUE!"}, {"SUM(B1:B6*2)", "#VALUE!"}, {"+A1", `"North"`}, {"D1", "0"}, {"D5", `""`}, {"IF(TRUE,D1)", "0"},
 		// what isn't looked at doesn't matter
 		{"IF(TRUE,1,NOSUCH(2))", "1"}, {"IFERROR(1,NOSUCH(2))", "1"}, {`IF(D1="","-",XIRR(B1:B6,H1:H6))`, `"-"`}, {"CHOOSE(1,5,RAND())", "5"},
-		{"LOOKUP(2,1/(A1:A6=\"North\"),B1:B6)", "99.99"}, {"SUM(LARGE(B1:B6,{1,2}))", "2000.5"}, {"SUMPRODUCT(SUMIF(A1:A6,{\"North\",\"West\"},B1:B6))", "1150.24"},
+		{"LOOKUP(2,1/(A1:A6=\"North\"),B1:B6)", "99.99"}, {"LOOKUP(9.99E+307,B1:B9)", "45"}, {"MATCH(1E+306,H:H)", "3"}, {"LOOKUP(9.99E+307,D1:D4)", "#N/A"}, {"SUM(LARGE(B1:B6,{1,2}))", "2000.5"}, {"SUMPRODUCT(SUMIF(A1:A6,{\"North\",\"West\"},B1:B6))", "1150.24"},
 		{"SUM(B1:B3 A2:C2)", "800"}, {"SUM(B1:B2 C1:C2)", "#NULL!"}, {"SUM((B1:B2,B6))", "2045.5"}, {"SUM(B1:INDEX(B1:B6,2))", "2000.5"},
 		{"COUNTIF(A1:A6,\"<>North\")", "3"}, {"COUNTIF(D1:D6,\"<>\")", "4"}, {"COUNTIF(D1:D6,\"=\")", "2"}, {"COUNTIF(B1:B6,\"<>0\")", "5"}, {"COUNTIF(A1:A6,\"*o*\")", "4"}, {"COUNTIF(A:A,\"\")", "1048570"},
 		{"SUMIF(A1:A6,\"North\",B1)", "1150.24"}, {"TODAY()-INT(NOW())", "0"}, {"ISBLANK(D5)", "FALSE"}, {"ISBLANK(D1)", "TRUE"},
