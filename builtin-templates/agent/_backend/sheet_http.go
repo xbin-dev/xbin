@@ -1,11 +1,11 @@
-// sheet_http.go — GET /runs/{id}/sheet: a workbook among the session files, to
-// look at (D442). The first answer has the workbook's sheets, the layout of
+// sheet_http.go — GET /runs/{id}/sheet: a workbook among the session files, or
+// a table in a text file (CSV, TSV), to look at (D442). The first answer has the workbook's sheets, the layout of
 // one of them and its first rows; `from` asks for the rows after those,
 // `sheet` for another sheet, `cell` for one cell with all of its text. Same
 // access as /raw: a viewer of the run.
 //
 // A workbook that was read stays read for the pages that follow: held by its
-// blob, which never changes, at most bookMaxHeld together and bookIdle after
+// blob, which never changes (a text file: by what it holds), at most bookMaxHeld together and bookIdle after
 // it was last looked at. Two are read at a time.
 package main
 
@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -107,9 +108,16 @@ func (s *bookShelf) sweep() {
 	}
 }
 
-// isBook: a session file GET /sheet shows (.xlsx, .xlsm, .xltx, .xltm).
-func isBook(f *ReplFile) bool {
-	return f.Binary && (docKind(f.Path, f.Mime, nil) == "xlsx" || strings.HasSuffix(strings.ToLower(f.Path), ".xltm"))
+// sheetKind is what GET /sheet can show a session file as: "xlsx" (.xlsm,
+// .xltx and .xltm too), "csv" (.tsv), or "" where it can't.
+func sheetKind(f *ReplFile) string {
+	switch k := docKind(f.Path, f.Mime, nil); {
+	case k == "csv", k == "xlsx" && f.Binary:
+		return k
+	case f.Binary && strings.HasSuffix(strings.ToLower(f.Path), ".xltm"):
+		return "xlsx"
+	}
+	return ""
 }
 
 // sheetReq is one request, read.
@@ -150,11 +158,19 @@ func handleSheet(w http.ResponseWriter, r *http.Request) {
 	if f == nil {
 		return
 	}
-	if !isBook(f) {
+	kind := sheetKind(f)
+	if kind == "" {
 		xbin.WriteError(w, http.StatusUnsupportedMediaType, errSheetNot.Error())
 		return
 	}
-	sum := sha256.Sum256(fmt.Appendf(nil, "%d|%s|%d|%v", sheetRev, f.Blob, f.Version, q))
+	key := f.Blob
+	if key == "" {
+		key = "text " + shaHex([]byte(f.Content))
+	}
+	if kind == "csv" {
+		key += " " + strings.ToLower(path.Ext(f.Path)) // (which decides what stands between the cells)
+	}
+	sum := sha256.Sum256(fmt.Appendf(nil, "%d|%s|%d|%v", sheetRev, key, f.Version, q))
 	etag := `"sh-` + hex.EncodeToString(sum[:12]) + `"`
 	h := w.Header()
 	h.Set("ETag", etag)
@@ -165,7 +181,7 @@ func handleSheet(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), bookTime)
 	defer cancel()
-	out, code, err := books.answer(ctx, f.Blob, q)
+	out, code, err := books.answer(ctx, key, f, kind, q)
 	if err != nil {
 		h.Del("ETag")
 		h.Set("Cache-Control", "no-store")
@@ -178,24 +194,18 @@ func handleSheet(w http.ResponseWriter, r *http.Request) {
 	xbin.WriteJSON(w, 200, out)
 }
 
-// answer is what q asks of the workbook in blob, which is opened and read as
-// far as that needs.
-func (s *bookShelf) answer(ctx context.Context, blob string, q sheetReq) (any, int, error) {
-	h := s.take(blob)
+// answer is what q asks of file f, held under key, which is opened and read
+// as far as that needs.
+func (s *bookShelf) answer(ctx context.Context, key string, f *ReplFile, kind string, q sheetReq) (any, int, error) {
+	h := s.take(key)
 	if !lockWithin(ctx, &h.mu) {
 		return nil, http.StatusServiceUnavailable, errors.New("still reading it: try again")
 	}
 	defer h.mu.Unlock()
 	var data []byte // the file, loaded where there is something to read in it
-	load := func() (err error) {
-		if data == nil {
-			data, err = agent.readBlob(ctx, blob)
-		}
-		return err
-	}
 	fail := func(err error) (any, int, error) {
 		if h.b == nil {
-			s.drop(blob)
+			s.drop(key)
 		}
 		if ctx.Err() != nil {
 			return nil, http.StatusServiceUnavailable, errors.New("it took too long to read")
@@ -213,13 +223,18 @@ func (s *bookShelf) answer(ctx context.Context, blob string, q sheetReq) (any, i
 		case <-ctx.Done():
 			return fail(ctx.Err())
 		}
-		if err := load(); err != nil {
-			s.drop(blob)
+		var err error
+		if data, err = agent.fileBytes(ctx, f); err != nil {
+			s.drop(key)
 			return nil, http.StatusBadGateway, err
 		}
 	}
 	if h.b == nil {
-		b, err := openSheets(ctx, data)
+		open := openSheets
+		if kind == "csv" {
+			open = func(ctx context.Context, data []byte) (*viewBook, error) { return openTable(ctx, data, f.Path) }
+		}
+		b, err := open(ctx, data)
 		if err != nil {
 			return fail(err)
 		}
@@ -238,7 +253,7 @@ func (s *bookShelf) answer(ctx context.Context, blob string, q sheetReq) (any, i
 		}
 		b.calculate(ctx, data, at)
 	}
-	defer func() { s.keep(blob, h, b.held(at)) }()
+	defer func() { s.keep(key, h, b.held(at)) }()
 	if q.c > 0 {
 		return b.whole(at, q.c, q.r), 0, nil
 	}
@@ -258,7 +273,7 @@ func (b *viewBook) held(at int) int {
 			size += sh.data.size()
 		}
 	}
-	for i, sh := range b.sheets {
+	for i, sh := range b.sheets { // (a table has one sheet: it is never without)
 		if size > bookMaxHeld/2 && i != at && sh.data != nil {
 			size -= sh.data.size()
 			sh.data = nil

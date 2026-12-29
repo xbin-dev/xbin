@@ -79,7 +79,8 @@ const (
 	cellNumber
 	cellBool
 	cellError
-	cellNone // a formula the file has no result of
+	cellNone   // a formula the file has no result of
+	cellFigure // a number as a text file writes it
 )
 
 type viewCell struct {
@@ -522,7 +523,7 @@ func (r *sheetReader) start(t xml.StartElement) {
 			r.startCell(t)
 		}
 	case "v":
-		if r.inCell {
+		if r.inCell && !r.hasValue { // (a second is an alternative to the first)
 			r.hasValue = true
 			r.into = &r.value
 		}
@@ -778,8 +779,11 @@ func (r *sheetReader) finish() {
 			d.Cols, d.Rows = max(d.Cols, m[2]), max(d.Rows, min(m[3], r.lastRow+60))
 		}
 	}
-	d.Page = min(200, max(20, 12_000/max(d.Cols, 1)))
+	d.Page = pageRows(d.Cols)
 }
+
+// pageRows: how many rows of a sheet this wide one answer has.
+func pageRows(cols int) int { return min(200, max(20, 12_000/max(cols, 1))) }
 
 // readBeside reads what lies beside a sheet: its tables' header rows, and how
 // many charts, pictures and shapes are on it.

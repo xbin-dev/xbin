@@ -1,0 +1,370 @@
+# What a value shows by a number format (sheet_format_test.go): set, format, value, shown.
+# From LibreOffice, with what Excel does otherwise; "ours" where the viewer differs on purpose.
+accounting	id 41	1234.5	 1,235 
+accounting	id 41	-1234.5	 (1,235)
+accounting	id 41	0	 - 
+accounting	id 42	1234.5	 $1,235 
+accounting	id 42	-1234.5	 $(1,235)
+accounting	id 42	0	 $- 
+accounting	id 43	1234.5	 1,234.50 
+accounting	id 43	-1234.5	 (1,234.50)
+accounting	id 43	0	 -   
+accounting	id 44	1234.5	 $1,234.50 
+accounting	id 44	-1234.5	 $(1,234.50)
+accounting	id 44	0	 $-   
+accounting	_("$"* #,##0.00_);_("$"* \(#,##0.00\);_("$"* "-"??_);_(@_)	1234.5	 $1,234.50 
+accounting	_("$"* #,##0.00_);_("$"* \(#,##0.00\);_("$"* "-"??_);_(@_)	-1234.5	 $(1,234.50)
+accounting	_("$"* #,##0.00_);_("$"* \(#,##0.00\);_("$"* "-"??_);_(@_)	0	 $-   
+accounting	_("$"* #,##0.00_);_("$"* \(#,##0.00\);_("$"* "-"??_);_(@_)	abc	 abc 
+accounting	_(* #,##0.00_);_(* \(#,##0.00\);_(* "-"??_);_(@_)	1234567.891	 1,234,567.89 
+accounting	_("$"* #,##0_);_("$"* \(#,##0\);_("$"* "-"_);_(@_)	1234.5	 $1,235 
+accounting	_(* #,##0_);_(* \(#,##0\);_(* "-"_);_(@_)	0	 - 
+accounting	_-* #,##0.00\ [$€-407]_-;\-* #,##0.00\ [$€-407]_-;_-* "-"??\ [$€-407]_-;_-@_-	1234.5	 1,234.50 € 
+accounting	_-* #,##0.00\ [$€-407]_-;\-* #,##0.00\ [$€-407]_-;_-* "-"??\ [$€-407]_-;_-@_-	-1234.5	-1,234.50 € 
+accounting	_-* #,##0.00\ [$€-407]_-;\-* #,##0.00\ [$€-407]_-;_-* "-"??\ [$€-407]_-;_-@_-	0	 -   € 
+basic	id 1	1234.5	1235
+basic	id 1	-1234.5	-1235
+basic	id 1	0.5	1
+basic	id 1	2.5	3
+basic	id 1	0	0
+basic	id 1	0.4	0
+basic	id 2	1234.5	1234.50
+basic	id 2	1.005	1.01
+basic	id 2	-0.001	0.00	ours
+basic	id 2	1E+20	100000000000000000000.00
+basic	id 3	1234567.891	1,234,568
+basic	id 3	999	999
+basic	id 3	-1000	-1,000
+basic	id 4	1234567.891	1,234,567.89
+basic	id 4	0	0.00
+basic	id 4	-0.5	-0.50
+basic	0.0	1.25	1.3
+basic	0.0	0.05	0.1
+basic	00000	123	00123
+basic	00000	-123	-00123
+basic	#	0
+basic	#	7	7
+basic	#.##	1234.5	1234.5
+basic	#.##	1	1.
+basic	#.##	0	.
+basic	#.##	0.25	.25
+basic	0.0##	1.5	1.5
+basic	0.0##	1.23456	1.235
+basic	0.??	1.5	1.5 
+basic	??0	5	  5
+basic	#,##0.00##	1234.5678	1,234.5678
+basic	#,##0.00##	1234.5	1,234.50
+basic	000-00-0000	123456789	123-45-6789
+basic	(###) ###-####	5551234567	(555) 123-4567
+basic	0000 0000	12345678	1234 5678
+basic	#,##0	0.4	0
+basic	#,###	0
+basic	0,000	12	0,012
+basic	0.000000000000000	0.1	0.100000000000000
+basic	0	12345678901234567	12345678901234600
+basic	0.00	True	TRUE
+basic	0	False	FALSE
+basic	0.00	abc	abc
+currency	"$"#,##0.00	1234.5	$1,234.50
+currency	"$"#,##0.00	-1234.5	-$1,234.50
+currency	$#,##0	1234.5	$1,235
+currency	"$"#,##0.00_);[Red]\("$"#,##0.00\)	-1234.5	($1,234.50)
+currency	"$"#,##0.00_);[Red]\("$"#,##0.00\)	1234.5	$1,234.50 
+currency	id 5	1234.5	$1,235 
+currency	id 6	-1234.5	($1,235)
+currency	id 7	1234.5	$1,234.50 
+currency	id 8	-1234.5	($1,234.50)
+currency	#,##0.00\ [$€-407]	1234.5	1,234.50 €
+currency	#,##0.00\ [$€-407];[Red]\-#,##0.00\ [$€-407]	-1234.5	-1,234.50 €
+currency	[$€-2]\ #,##0.00	1234.5	€ 1,234.50
+currency	[$£-809]#,##0.00	1234.5	£1,234.50
+currency	[$¥-411]#,##0	1234.5	¥1,235
+currency	#,##0.00\ [$zł-415]	1234.5	1,234.50 zł
+currency	[$USD]\ #,##0.00	1234.5	USD 1,234.50
+currency	[$$-409]#,##0.00	1234.5	$1,234.50
+currency	[$CHF-807]\ #,##0.00	-1234.5	-CHF 1,234.50
+currency	#,##0.00\ "€"	1234.5	1,234.50 €
+currency	€#,##0	1234	€1,234
+currency	[$₹-4009]\ #,##0.00	1234567	₹ 1,234,567.00
+currency	[$BTC] 0.0000	0.5	BTC 0.5000
+date-builtin	id 14	45356.567361111112	2024-03-05	ours
+date-builtin	id 15	45356.567361111112	5-Mar-24
+date-builtin	id 16	45356.567361111112	5-Mar
+date-builtin	id 17	45356.567361111112	Mar-24
+date-builtin	id 18	45356.567361111112	1:37 PM
+date-builtin	id 19	45356.567361111112	1:37:00 PM
+date-builtin	id 20	45356.567361111112	13:37
+date-builtin	id 21	45356.567361111112	13:37:00
+date-builtin	id 22	45356.567361111112	2024-03-05 13:37	ours
+date-builtin	id 45	45356.567361111112	37:00
+date-builtin	id 46	45356.567361111112	1088557:37:00
+date-builtin	id 47	45356.567361111112	37:00.0
+date-builtin	id 14	45291	2023-12-31	ours
+date-builtin	id 15	45291	31-Dec-23
+date-builtin	id 16	45291	31-Dec
+date-builtin	id 17	45291	Dec-23
+date-builtin	id 18	0	12:00 AM
+date-builtin	id 18	0.5	12:00 PM
+date-builtin	id 19	45356.567881944444	1:37:45 PM
+date-builtin	id 20	45356.567881944444	13:37
+date-builtin	id 21	45356.567881944444	13:37:45
+date-builtin	id 22	45291	2023-12-31 00:00	ours
+date-builtin	id 45	45356.567881944444	37:45
+date-builtin	id 46	1.5	36:00:00
+date-builtin	id 47	0.0005	00:43.2
+date-custom	yyyy-mm-dd	45356.567361111112	2024-03-05
+date-custom	yyyy\-mm\-dd	45356.567361111112	2024-03-05
+date-custom	dd/mm/yyyy	45356.567361111112	05/03/2024
+date-custom	d\.m\.yyyy	45356.567361111112	5.3.2024
+date-custom	dd.mm.yy	45356.567361111112	05.03.24
+date-custom	mmm d, yyyy	45356.567361111112	Mar 5, 2024
+date-custom	mmmm d, yyyy	45291	December 31, 2023
+date-custom	mmmm	45356.567361111112	March
+date-custom	mmmmm	45356.567361111112	M
+date-custom	mmm-yy	45291	Dec-23
+date-custom	ddd	45291	Sun
+date-custom	dddd	45291	Sunday
+date-custom	dddd, mmmm dd, yyyy	45356.567361111112	Tuesday, March 05, 2024
+date-custom	ddd d mmm	45356.567361111112	Tue 5 Mar
+date-custom	yy	45356.567361111112	24
+date-custom	d	45356.567361111112	5
+date-custom	m	45356.567361111112	3
+date-custom	yyyy\-mm\-dd\ hh:mm:ss	45356.567881944444	2024-03-05 13:37:45
+date-custom	yyyy-mm-dd"T"hh:mm:ss	45356.567881944444	2024-03-05T13:37:45
+date-custom	m/d/yy h:mm	45356.567361111112	3/5/24 13:37
+date-custom	h:mm	45356.567881944444	13:37
+date-custom	hh:mm	0.25	06:00
+date-custom	h:mm AM/PM	45356.567361111112	1:37 PM
+date-custom	hh:mm AM/PM	45356.567361111112	01:37 PM
+date-custom	h AM/PM	45356.567361111112	1 PM
+date-custom	h:mm a/p	45356.567361111112	1:37 p
+date-custom	h:mm:ss AM/PM	0.25	6:00:00 AM
+date-custom	hh:mm:ss.000	45356.567881944444	13:37:45.000
+date-custom	mm:ss	45356.567881944444	37:45
+date-custom	mm:ss.0	0.0005	00:43.2
+date-custom	h"h "mm"m"	45356.567361111112	13h 37m
+date-custom	d "of" mmmm	45356.567361111112	5 of March
+date-custom	yyyy"年"m"月"d"日"	45356.567361111112	2024年3月5日
+date-custom	dd/mm/yyyy;@	45356.567361111112	05/03/2024
+date-custom	[$-409]d-mmm-yyyy;@	45356.567361111112	5-Mar-2024
+date-custom	[$-409]h:mm AM/PM;@	45356.567361111112	1:37 PM
+date-custom	[$-407]d\. mmmm yyyy	45356.567361111112	5. März 2024
+date-custom	[$-407]dddd	45356.567361111112	Dienstag
+date-custom	[$-40C]dddd d mmmm yyyy	45356.567361111112	mardi 5 mars 2024
+date-custom	[$-415]d mmmm yyyy	45356.567361111112	5 marzec 2024	ours
+date-custom	[$-F800]dddd\,\ mmmm\ dd\,\ yyyy	45356.567361111112	Tuesday, March 05, 2024	ours
+date-custom	[$-F400]h:mm:ss\ AM/PM	45356.567881944444	1:37:45 PM
+date-custom	yyyy/mm/dd	45291	2023/12/31
+date-custom	MM/DD/YYYY	45356.567361111112	03/05/2024
+date-custom	YYYY-MM-DD HH:MM:SS	45356.567881944444	2024-03-05 13:37:45
+date-custom	dd-mmm-yyyy hh:mm	45291	31-Dec-2023 00:00
+date-custom	yyyy-mm-dd	not a date	not a date
+date-custom	yyyy-mm-dd	True	TRUE
+date-custom	s	45356.567881944444	45
+date-custom	ss	45356.567881944444	45
+date-custom	h	45356.567361111112	13
+date-custom	mmmm\ yyyy	45356.567361111112	March 2024
+date-custom	yyyymmdd	45356.567361111112	20240305
+date-early-negative	yyyy-mm-dd	0	1900-01-00
+date-early-negative	yyyy-mm-dd	1	1900-01-01
+date-early-negative	yyyy-mm-dd	59	1900-02-28
+date-early-negative	yyyy-mm-dd	60	1900-02-29
+date-early-negative	yyyy-mm-dd	61	1900-03-01
+date-early-negative	id 14	1	1900-01-01	ours
+date-early-negative	id 22	0.5	1900-01-00 12:00	ours
+date-early-negative	dddd	1	Sunday
+date-early-negative	dddd	60	Wednesday
+date-early-negative	dddd	61	Thursday
+date-early-negative	mmm d, yyyy	32	Feb 1, 1900
+date-early-negative	yyyy-mm-dd	-1	########
+date-early-negative	id 14	-45356	########
+date-early-negative	h:mm	-0.25	########
+date-early-negative	[h]:mm	-0.25	########
+date-early-negative	yyyy-mm-dd	2958465	9999-12-31
+date-early-negative	yyyy-mm-dd	2958466	########
+date-early-negative	h:mm	0	0:00
+date-early-negative	yyyy	366	1900
+date-early-negative	yyyy	367	1901
+date1904	yyyy-mm-dd	0	1904-01-01
+date1904	yyyy-mm-dd	1	1904-01-02
+date1904	yyyy-mm-dd	43894	2024-03-05
+date1904	id 14	43894	2024-03-05	ours
+date1904	id 22	43894.567361111112	2024-03-05 13:37	ours
+date1904	dddd	43894	Tuesday
+date1904	mmm d, yyyy	366	Jan 1, 1905
+date1904	h:mm	0.25	6:00
+date1904	[h]:mm	1.5	36:00
+date1904	id 46	-0.5	########	ours
+date1904	yyyy-mm-dd	-1	########	ours
+date1904	General	43894	43894
+elapsed	[h]:mm:ss	1.5	36:00:00
+elapsed	[h]:mm	100.25	2406:00
+elapsed	[hh]:mm	0.125	03:00
+elapsed	[mm]:ss	0.0423611111111111	61:00
+elapsed	[m]	0.5	720
+elapsed	[s]	0.5	43200
+elapsed	[ss].00	0.0005	43.20
+elapsed	[h]	2	48
+elapsed	[h]:mm:ss	0	0:00:00
+elapsed	[h]"h "mm"m"	1.0625	25h 30m
+elapsed	d "d" h "h"	1.5	1 d 12 h
+elapsed	h:mm:ss	1.5	12:00:00
+elapsed	[h]:mm:ss	0.0416666666666667	1:00:00
+general	General	0	0
+general	General	1	1
+general	General	-1	-1
+general	General	42	42
+general	General	1234567890	1234567890
+general	General	12345678901	12345678901
+general	General	123456789012	123456789012	ours
+general	General	-123456789012	-123456789012	ours
+general	General	123456789012345	123456789012345	ours
+general	General	1234567890123456	1.23457E+15
+general	General	0.1	0.1
+general	General	0.30000000000000004	0.3
+general	General	3.14159265358979	3.141592654
+general	General	0.123456789012345	0.123456789
+general	General	-0.123456789012345	-0.123456789
+general	General	0.333333333333333	0.333333333
+general	General	66.666666666666671	66.66666667
+general	General	1234.56789012345	1234.56789
+general	General	1234567.891234	1234567.891
+general	General	12345678.912345	12345678.91
+general	General	9.99999999999	10
+general	General	1E+20	1E+20
+general	General	1.5E+300	1.5E+300
+general	General	1E-300	1E-300
+general	General	1E-9	0.000000001
+general	General	1.23456789E-7	1.23457E-07
+general	General	0.0001	0.0001
+general	General	1E-5	0.00001
+general	General	-0	0
+general	General	5.0	5
+general	General	1.0E3	1000
+general	General	007	7
+general	General	0.5	0.5
+general	General	-1234.5	-1234.5
+general	General	100000000000	100000000000	ours
+general	General	99999999999	99999999999
+general	General	12.5	12.5
+general	General;-General	-3	-3
+general	General" units"	5	5 units
+negative	id 37	1234.5	1,235 
+negative	id 37	-1234.5	(1,235)
+negative	id 37	0	0 
+negative	id 38	1234.5	1,235 
+negative	id 38	-1234.5	(1,235)
+negative	id 39	1234.5	1,234.50 
+negative	id 39	-1234.5	(1,234.50)
+negative	id 40	1234.5	1,234.50 
+negative	id 40	-1234.5	(1,234.50)
+negative	0.00;[Red]-0.00	-1.5	-1.50
+negative	0.00;[Red]-0.00	1.5	1.50
+negative	0.00;[Red]0.00	-1.5	1.50
+negative	0.00;[Red](0.00)	-1.5	(1.50)
+negative	#,##0_);[Red]\(#,##0\)	-1234	(1,234)
+negative	#,##0_);[Red]\(#,##0\)	1234	1,234 
+negative	#,##0.00_);\(#,##0.00\)	-1234.5	(1,234.50)
+negative	0;0	-5	5
+negative	0;;	-5
+negative	0;;	5	5
+negative	0;;	0
+negative	0.0;(0.0);"-"	0	-
+negative	0.0;(0.0);"-"	-2	(2.0)
+negative	#,##0;[Red]-#,##0	-1234567	-1,234,567
+negative	0" CR";0" DR"	-7	7 DR
+negative	0" CR";0" DR"	7	7 CR
+negative	[Red]0.00	-3	-3.00
+negative	0.0%;[Red]-0.0%	-0.123	-12.3%
+negative	-0;0	5	-5
+negative	-0;0	-5	5
+percent-scientific-fraction	id 9	0.256	26%
+percent-scientific-fraction	id 9	1	100%
+percent-scientific-fraction	id 9	0	0%
+percent-scientific-fraction	id 10	0.2567	25.67%
+percent-scientific-fraction	id 10	-0.05	-5.00%
+percent-scientific-fraction	0.0%	12.3456	1234.6%
+percent-scientific-fraction	0 %	0.5	50 %
+percent-scientific-fraction	0.###%	0.5	50.%
+percent-scientific-fraction	id 11	12345.678	1.23E+04
+percent-scientific-fraction	id 11	0.00012	1.20E-04
+percent-scientific-fraction	id 11	0	0.00E+00
+percent-scientific-fraction	id 11	-1E+100	-1.00E+100
+percent-scientific-fraction	id 48	12345.678	12.3E+3
+percent-scientific-fraction	id 48	0.00012	120.0E-6
+percent-scientific-fraction	id 48	1	1.0E+0
+percent-scientific-fraction	0.00E-00	12345	1.23E04
+percent-scientific-fraction	0E+0	12345	1E+4
+percent-scientific-fraction	0.0E+000	12345	1.2E+004
+percent-scientific-fraction	id 12	1.5	1 1/2
+percent-scientific-fraction	id 12	0.5	 1/2
+percent-scientific-fraction	id 12	2	2    
+percent-scientific-fraction	id 12	-1.25	-1 1/4
+percent-scientific-fraction	id 12	0.3333	 1/3
+percent-scientific-fraction	id 12	0	 0   
+percent-scientific-fraction	id 13	5.25	5  1/4 
+percent-scientific-fraction	id 13	0.04	  1/25
+percent-scientific-fraction	id 13	3.0625	3  1/16
+percent-scientific-fraction	# ?/8	2.375	2 3/8
+percent-scientific-fraction	# ??/16	1.5	1  8/16
+percent-scientific-fraction	# ??/100	1.5	1 50/100
+percent-scientific-fraction	?/?	1.5	3/2
+percent-scientific-fraction	# ???/???	0.125	   1/8  
+percent-scientific-fraction	# ?/2	1.5	1 1/2
+scaling	#,##0,	1234567	1,235
+scaling	#,##0.0,	1234567	1,234.6
+scaling	0.0,,"M"	1234567	1.2M
+scaling	0.00,,,"B"	1234567890	1.23B
+scaling	0,	499	0
+scaling	0,	500	1
+scaling	#,	499
+scaling	#,##0,	-1234567	-1,235
+scaling	"$"#,##0.0,,\ "m"	12500000	$12.5 m
+scaling	0,000	1234567	1,234,567
+scaling	0.0,"K";-0.0,"K"	-1500	-1.5K
+scaling	0,,	1500000	2
+text-sections	id 49	abc	abc
+text-sections	id 49	123	123
+text-sections	id 49	007	007
+text-sections	@" (t)"	abc	abc (t)
+text-sections	"Value: "0.00	1.5	Value: 1.50
+text-sections	0.00" kg"	1.5	1.50 kg
+text-sections	0\ "units"	3	3 units
+text-sections	"pos";"neg";"zero";"text: "@	1	pos
+text-sections	"pos";"neg";"zero";"text: "@	-1	neg
+text-sections	"pos";"neg";"zero";"text: "@	0	zero
+text-sections	"pos";"neg";"zero";"text: "@	x	text: x
+text-sections	0;-0;;@	0
+text-sections	0;-0;;@	-4	-4
+text-sections	0;-0;;@	t	t
+text-sections	;;;	5
+text-sections	;;;	hidden
+text-sections	;;	5
+text-sections	;;	shown	shown
+text-sections	[Blue]0.0;[Red]-0.0;[Green]"nil"	0	nil
+text-sections	[Blue]0.0;[Red]-0.0;[Green]"nil"	2	2.0
+text-sections	[Color5]0	6	6
+text-sections	[Color 10]0	6	6
+text-sections	[>=1000]#,##0,"K";0	1234	1K
+text-sections	[>=1000]#,##0,"K";0	999	999
+text-sections	[<1]0.00%;0.0	0.25	25.00%
+text-sections	[<1]0.00%;0.0	2.5	2.5
+text-sections	[=1]"yes";[=0]"no";"other"	1	yes
+text-sections	[=1]"yes";[=0]"no";"other"	0	no
+text-sections	[=1]"yes";[=0]"no";"other"	5	other
+text-sections	[>=1000000]0.0,,"M";[>=1000]0.0,"K";0	2500000	2.5M
+text-sections	[>=1000000]0.0,,"M";[>=1000]0.0,"K";0	2500	2.5K
+text-sections	[>=1000000]0.0,,"M";[>=1000]0.0,"K";0	25	25
+text-sections	\Q0	3	Q3
+text-sections	0.0\°	21.5	21.5°
+text-sections	0"x"	2	2x
+text-sections	"a;b "0	1	a;b 1
+text-sections	0.00	n/a	n/a
+text-sections	+0;-0;0	5	+5
+text-sections	+0;-0;0	0	0
+text-sections	0 "of 10"	3	3 of 10
+text-sections	"Total"	99	Total
+text-sections	0/0	5	5/1
+text-sections	[Red]"▲"0;[Blue]"▼"0	-3	▼3
+text-sections	*-0	5	5
+text-sections	_(0_)	5	 5 

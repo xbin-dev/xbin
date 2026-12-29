@@ -2,10 +2,10 @@
 // a number is shown as, a cell's colours and edges, the widths of columns
 // nobody set, and the results a workbook doesn't hold.
 //
-// Formats and colours are excelize's (docs_xlsx.go), asked of a workbook that
-// has the file's styles and theme and one cell: a cell to be shown is put
-// there, and read back as text. Only what is shown is asked for, a page of
-// rows at a time.
+// Colours and edges are excelize's to say (docs_xlsx.go), asked of a workbook
+// that has the file's styles and theme and one empty sheet; numbers are
+// sheet_format.go's. Only what is shown is asked for, a page of rows at a
+// time.
 //
 // A workbook that no spreadsheet program has saved (openpyxl's, our own
 // sheet_write's) has formulas and no results; one that says its results are
@@ -42,19 +42,17 @@ const (
 
 // sheetLooks answers for the styles of one workbook.
 type sheetLooks struct {
-	f     *excelize.File
-	d1904 bool
-	known map[int]*styleLook
+	f       *excelize.File
+	d1904   bool
+	known   map[int]*styleLook
+	formats map[int]string // the file's own number formats
 }
 
 // styleLook is one of a workbook's cell styles.
 type styleLook struct {
 	out   cellLook
-	shows bool     // an empty cell of it can be seen: a fill, an edge
-	code  string   // its number format; "" is General
-	date  bool     // which is a date's or a time's
-	onTxt bool     // which has something to say to a text too
-	parts []string // the format's sections
+	shows bool       // an empty cell of it can be seen: a fill, an edge
+	num   *numFormat // its number format (nil: General)
 }
 
 // cellLook is how cells of a style are drawn, on the wire.
@@ -78,13 +76,18 @@ const lookSheet = "S"
 
 // newSheetLooks opens a workbook of one empty sheet with these styles.
 func newSheetLooks(styles, theme []byte, d1904 bool) *sheetLooks {
-	l := &sheetLooks{d1904: d1904, known: map[int]*styleLook{}}
+	l := &sheetLooks{d1904: d1904, known: map[int]*styleLook{}, formats: map[int]string{}}
 	if len(styles) > 0 {
 		l.f = lookBook(styles, theme, d1904)
 	}
 	if l.f == nil { // without styles, or with some that don't read: the plain look
 		l.f = excelize.NewFile()
 		_ = l.f.SetSheetName("Sheet1", lookSheet)
+	}
+	if s := l.f.Styles; s != nil && s.NumFmts != nil {
+		for _, n := range s.NumFmts.NumFmt {
+			l.formats[n.NumFmtID] = n.FormatCode
+		}
 	}
 	return l
 }
@@ -129,8 +132,6 @@ func lookBook(styles, theme []byte, d1904 bool) (f *excelize.File) {
 	}
 	f, err := excelize.OpenReader(bytes.NewReader(buf.Bytes()), excelize.Options{
 		UnzipSizeLimit: docMaxUnzipped, UnzipXMLSizeLimit: docMaxPart,
-		// what a computer's own settings decide in Excel: the same for everybody here
-		ShortDatePattern: "yyyy-mm-dd", LongDatePattern: "d mmmm yyyy", LongTimePattern: "hh:mm:ss",
 	})
 	if err != nil {
 		return nil
@@ -152,7 +153,7 @@ func (l *sheetLooks) of(s int) *styleLook {
 }
 
 func (l *sheetLooks) shows(s int) bool  { return l.of(s).shows }
-func (l *sheetLooks) isDate(s int) bool { return l.of(s).date }
+func (l *sheetLooks) isDate(s int) bool { n := l.of(s).num; return n != nil && n.date }
 
 func (l *sheetLooks) read(s int) (k *styleLook) {
 	k = &styleLook{}
@@ -208,18 +209,11 @@ func (l *sheetLooks) read(s int) (k *styleLook) {
 		k.out.Wrap, k.out.Indent = a.WrapText, min(max(a.Indent, 0), 15)
 	}
 	k.shows = k.out.Fill != "" || k.out.Edges != ""
-	switch {
-	case st.CustomNumFmt != nil:
-		k.code = *st.CustomNumFmt
-	case st.NumFmt != 0:
-		k.code = "#" + strconv.Itoa(st.NumFmt)
+	if c := l.f.Styles.CellXfs; c != nil && s < len(c.Xf) && c.Xf[s].NumFmtID != nil {
+		if code := formatCode(*c.Xf[s].NumFmtID, l.formats); code != "" {
+			k.num = parseFormat(code)
+		}
 	}
-	if strings.EqualFold(k.code, "general") {
-		k.code = ""
-	}
-	k.date = dateFormat(k.code)
-	k.parts = sections(k.code)
-	k.onTxt = len(k.parts) > 3 || len(k.parts) > 0 && strings.Contains(k.code, "@") && strings.TrimSpace(k.code) != "@"
 	return k
 }
 
@@ -244,97 +238,36 @@ func hexColour(s string) string {
 	return ""
 }
 
-// --- number formats ------------------------------------------------------------
-
-// sections splits a number format at its semicolons: for a number above
-// nothing, below it, nothing itself, and a text.
-func sections(code string) []string {
-	if code == "" || code[0] == '#' && builtinCode(code) {
-		return nil
-	}
-	var out []string
-	var quoted bool
-	at := 0
-	for i := 0; i < len(code); i++ {
-		switch c := code[i]; {
-		case c == '\\' && !quoted:
-			i++
-		case c == '"':
-			quoted = !quoted
-		case c == ';' && !quoted:
-			out = append(out, code[at:i])
-			at = i + 1
-		}
-	}
-	return append(out, code[at:])
-}
-
-// builtinCode: "#14" is how styleLook writes a format that has a number and no text.
-func builtinCode(code string) bool {
-	return len(code) > 1 && strings.Trim(code[1:], "0123456789") == ""
-}
-
-var (
-	formatNoise = regexp.MustCompile(`"[^"]*"|\\.|_.|\*.|\[(?:[^hmsHMS\]][^\]]*|[hmsHMS]+[^hmsHMS\]][^\]]*)\]`)
-	formatNamed = regexp.MustCompile(`(?i)\[(black|white|red|green|blue|yellow|magenta|cyan)\]`)
-	namedInk    = map[string]string{"white": "#FFFFFF", "red": "#FF0000", "green": "#00FF00", "blue": "#0000FF", "yellow": "#FFFF00", "magenta": "#FF00FF", "cyan": "#00FFFF"}
-)
-
-// dateFormat: the format is a date's or a time's.
-func dateFormat(code string) bool {
-	if code == "" {
-		return false
-	}
-	if code[0] == '#' && builtinCode(code) {
-		n, _ := strconv.Atoi(code[1:])
-		return n >= 14 && n <= 22 || n >= 27 && n <= 36 || n >= 45 && n <= 47 || n >= 50 && n <= 58
-	}
-	return strings.ContainsAny(strings.ToLower(formatNoise.ReplaceAllString(code, "")), "ymdhs")
-}
+// --- values --------------------------------------------------------------------
 
 // text is what a cell shows, and the ink its number format has for it.
 func (l *sheetLooks) text(c viewCell) (text, ink string) {
-	k := l.of(int(c.s))
-	switch c.kind {
-	case cellNumber:
-		if len(k.parts) > 0 {
-			f, _ := strconv.ParseFloat(c.v, 64)
-			i := 0
-			if f < 0 && len(k.parts) > 1 {
-				i = 1
-			} else if f == 0 && len(k.parts) > 2 {
-				i = 2
-			}
-			if m := formatNamed.FindStringSubmatch(k.parts[i]); m != nil {
-				ink = namedInk[strings.ToLower(m[1])]
-			}
+	num := l.of(int(c.s)).num
+	switch {
+	case c.kind == cellNumber && num == nil:
+		return generalText(c.v), ""
+	case c.kind == cellNumber:
+		f, _ := strconv.ParseFloat(c.v, 64)
+		text, ink = num.number(f, l.d1904)
+		if num.named && text != tooWide {
+			text = l.formatted(c)
 		}
-		if k.code == "" {
-			return generalText(c.v), ink
-		}
-	case cellText:
-		if !k.onTxt || c.v == "" {
-			return c.v, ""
-		}
-	default:
-		return c.v, ""
+		return text, ink
+	case c.kind == cellText && num != nil && c.v != "":
+		return num.words(c.v), ""
 	}
-	return l.formatted(c), ink
+	return c.v, ""
 }
 
-// formatted is a value as excelize formats it.
+// formatted is a date as excelize writes it, which knows what the months are
+// called in the languages a format can name.
 func (l *sheetLooks) formatted(c viewCell) (out string) {
 	defer func() {
 		if recover() != nil {
 			out = c.v
 		}
 	}()
-	var err error
-	if c.kind == cellText {
-		err = l.f.SetCellStr(lookSheet, "A1", c.v)
-	} else {
-		err = l.f.SetCellDefault(lookSheet, "A1", c.v)
-	}
+	err := l.f.SetCellDefault(lookSheet, "A1", c.v)
 	if err == nil {
 		err = l.f.SetCellStyle(lookSheet, "A1", "A1", int(c.s))
 	}
@@ -347,33 +280,7 @@ func (l *sheetLooks) formatted(c viewCell) (out string) {
 	return out
 }
 
-// generalText is a number without a format: whole ones as they are, others
-// with up to ten digits, as Excel does in a cell that is wide enough.
-func generalText(v string) string {
-	f, err := strconv.ParseFloat(v, 64)
-	a := math.Abs(f)
-	switch {
-	case err != nil:
-		return v
-	case f == 0:
-		return "0"
-	case f == math.Trunc(f) && a < 1e15:
-		return strconv.FormatFloat(f, 'f', -1, 64)
-	case a >= 1e15 || a < 1e-9:
-		s := strconv.FormatFloat(f, 'E', 5, 64)
-		m, e, _ := strings.Cut(s, "E")
-		if strings.Contains(m, ".") {
-			m = strings.TrimRight(strings.TrimRight(m, "0"), ".")
-		}
-		return m + "E" + e
-	}
-	digits := 10
-	if whole := len(strconv.FormatFloat(math.Trunc(a), 'f', 0, 64)); whole >= digits {
-		digits = whole + 1
-	}
-	g, _ := strconv.ParseFloat(strconv.FormatFloat(f, 'g', digits, 64), 64)
-	return strconv.FormatFloat(g, 'f', -1, 64)
-}
+var wholeDate, justDate, justTime = parseFormat("yyyy-mm-dd hh:mm:ss"), parseFormat("yyyy-mm-dd"), parseFormat("hh:mm:ss")
 
 // exact is the value behind what a number shows, where that says less: a
 // date with its time, a number with all its digits ("" where it says it all).
@@ -387,20 +294,18 @@ func (l *sheetLooks) exact(c viewCell, shown string) string {
 	}
 	out := ""
 	if l.isDate(int(c.s)) {
-		t, err := excelize.ExcelDateToTime(f, l.d1904)
-		switch {
-		case err != nil || f >= 2958466: // (past the year 9999)
-			return ""
-		case f < 1:
-			out = t.Format("15:04:05")
-		case f == math.Trunc(f):
-			out = t.Format("2006-01-02")
-		default:
-			out = t.Round(time.Second).Format("2006-01-02 15:04:05")
+		code := wholeDate
+		if f < 1 {
+			code = justTime
+		} else if f == math.Trunc(f) {
+			code = justDate
+		}
+		if out, _ = code.number(f, l.d1904); out == tooWide {
+			return c.v
 		}
 	} else {
 		out = strconv.FormatFloat(f, 'g', 15, 64)
-		if g, err := strconv.ParseFloat(out, 64); err == nil && math.Abs(g) < 1e15 && math.Abs(g) >= 1e-6 || f == 0 {
+		if g, err := strconv.ParseFloat(out, 64); err == nil && (g == 0 || math.Abs(g) < 1e15 && math.Abs(g) >= 1e-6) {
 			out = strconv.FormatFloat(g, 'f', -1, 64)
 		}
 	}
@@ -475,9 +380,18 @@ func (b *viewBook) pageRow(d *sheetData, r int, styles map[string]cellLook) []*p
 	}
 	out := make([]*pageCell, d.Cols)
 	last := 0
+	var over []rect // merged cells that reach into this row
+	for _, m := range d.Merges {
+		if r >= m[1] && r <= m[3] {
+			over = append(over, m)
+		}
+	}
 	for c, at := 1, 0; c <= d.Cols; c++ {
 		for at < len(cells) && int(cells[at].c) < c {
 			at++
+		}
+		if slices.ContainsFunc(over, func(m rect) bool { return c >= m[0] && c <= m[2] && (c != m[0] || r != m[1]) }) {
+			continue // under a merged cell: what the file still has there isn't shown
 		}
 		var pc *pageCell
 		head := d.heading(c, r)
@@ -518,6 +432,8 @@ func (b *viewBook) pageCell(d *sheetData, c viewCell, head bool, styles map[stri
 	case cellNumber:
 		pc.Kind = "n"
 		pc.Exact = b.looks.exact(c, pc.Text)
+	case cellFigure:
+		pc.Kind = "n"
 	case cellBool, cellError:
 		pc.Kind = "c"
 	}
@@ -816,6 +732,8 @@ func calcCell(f *excelize.File, sheet, name string) (out viewCell, ok bool) {
 	}()
 	v, err := f.CalcCellValue(sheet, name, excelize.Options{RawCellValue: true})
 	switch {
+	case err != nil && strings.Contains(err.Error(), "not support"):
+		return viewCell{}, false // (a function excelize doesn't have, which it calls #VALUE!)
 	case strings.HasPrefix(v, "#"):
 		return viewCell{v: v, kind: cellError}, true
 	case err != nil:
