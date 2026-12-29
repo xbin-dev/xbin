@@ -5,9 +5,11 @@
 // stored: a workbook of ours had no totals there, and one that was changed
 // kept the old ones.
 //
-// No result is stored that isn't certain (sheet_calc.go): a formula whose
-// result can't be told here keeps the one it has. The workbook is marked to
-// be calculated when it is opened.
+// No result is stored that isn't certain (sheet_calc.go), and none that
+// contradicts another. A formula whose result can't be told here keeps the
+// one it has where the change doesn't reach it (sheet_write_reach.go), and
+// has none where it does, or may: Excel gives it one when it opens the
+// workbook, which is marked for that.
 //
 // Only those cells' type and value are replaced, in the text of the sheet as
 // it is: everything else, of whatever program, stays byte for byte.
@@ -137,6 +139,9 @@ func (w *sheetWriter) results(b *viewBook, p *bookParts, data []byte) error {
 			}
 		}
 	}
+	if changed {
+		w.reach(b, data, fates, held)
+	}
 	for i, sh := range b.sheets {
 		if sh.Chart || sh.data == nil {
 			continue
@@ -222,23 +227,36 @@ func putResults(part []byte, d *sheetData, fates []byte, wrote []xlsxRange, chan
 	if s.name == nil || s.alone {
 		return part, nil
 	}
+	f := &arrayFill{d: d, fates: fates, prefix: string(s.prefix)}
+	f.list()
 	row, col := 0, 0
 	for s.next() {
 		switch {
 		case s.ends("sheetData"):
+			f.rows(p, s.at, sheetMostRow+1)
 			return p.bytes(), nil
 		case s.is("row"):
 			n, _ := strconv.Atoi(s.value("r"))
 			if n < 1 {
 				n = row + 1
 			}
+			f.rows(p, s.at, n)
 			row, col = n, 0
+			if s.alone && f.waits(row) {
+				p.put(s.end-2, s.end, ">")
+				f.cells(p, s.end, row, sheetMostCol+1)
+				p.put(s.end, s.end, "</"+f.prefix+"row>")
+			}
+		case s.ends("row"):
+			f.cells(p, s.at, row, sheetMostCol+1)
 		case s.is("c"):
 			col++
 			from, to := s.attr("r")
 			if c, r := cellRef(string(part[from:to])); c > 0 {
 				row, col = r, c
 			}
+			f.cells(p, s.at, row, col)
+			f.here(row, col)
 			ours := slices.ContainsFunc(wrote, func(w xlsxRange) bool { return w.has(col, row) })
 			putResult(s, p, d, fates, col, row, ours, changed)
 		}
@@ -326,6 +344,68 @@ func putResult(s *tagScan, p *partPatch, d *sheetData, fates []byte, col, row in
 			valueEnd = value
 		}
 		p.put(value, valueEnd, v)
+	}
+}
+
+// arrayFill puts the cells into a sheet that an array formula fills and that
+// the file doesn't have: a library writes the first of them alone.
+type arrayFill struct {
+	d      *sheetData
+	fates  []byte
+	prefix string
+	left   []sheetCell // those that have a result, in their order: the ones not met yet
+	at     []int       // where each is among d's cells
+	last   [2]int
+}
+
+func (f *arrayFill) list() {
+	if len(f.d.arrays) == 0 {
+		return
+	}
+	for _, row := range f.d.rows {
+		for j := row.at; j < row.at+row.n; j++ {
+			if c := &f.d.cells[j]; c.f > 0 && int(j) < len(f.fates) && f.fates[j] == fatePut {
+				if m, ok := f.d.arrays[c.f]; ok && (m[0] != m[2] || m[1] != m[3]) {
+					f.left, f.at = append(f.left, sheetCell{c: int(c.c), r: int(row.r)}), append(f.at, int(j))
+				}
+			}
+		}
+	}
+}
+
+func (f *arrayFill) waits(row int) bool { return len(f.left) > 0 && f.left[0].r == row }
+
+// here: the file has this cell. (One whose cells are in no order gets none.)
+func (f *arrayFill) here(r, c int) {
+	if len(f.left) == 0 {
+		return
+	}
+	if now := [2]int{r, c}; slices.Compare(now[:], f.last[:]) <= 0 {
+		f.left = nil
+	} else if f.last = now; len(f.left) > 0 && f.left[0].r == r && f.left[0].c == c {
+		f.left, f.at = f.left[1:], f.at[1:]
+	}
+}
+
+// cells writes those of a row that stand before column c.
+func (f *arrayFill) cells(p *partPatch, at, row, c int) {
+	for len(f.left) > 0 && f.left[0].r == row && f.left[0].c < c {
+		kind, v := storedAs(f.d.cells[f.at[0]])
+		if kind != "" {
+			kind = ` t="` + kind + `"`
+		}
+		p.put(at, at, "<"+f.prefix+`c r="`+cellName(f.left[0].c, row)+`"`+kind+"><"+f.prefix+"v>"+xmlTextMarks.Replace(filedText(v))+"</"+f.prefix+"v></"+f.prefix+"c>")
+		f.left, f.at = f.left[1:], f.at[1:]
+	}
+}
+
+// rows writes the rows above row r that the file doesn't have.
+func (f *arrayFill) rows(p *partPatch, at, r int) {
+	for len(f.left) > 0 && f.left[0].r < r {
+		row := f.left[0].r
+		p.put(at, at, "<"+f.prefix+`row r="`+strconv.Itoa(row)+`">`)
+		f.cells(p, at, row, sheetMostCol+1)
+		p.put(at, at, "</"+f.prefix+"row>")
 	}
 }
 
