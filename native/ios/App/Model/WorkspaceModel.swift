@@ -529,6 +529,20 @@ final class WorkspaceModel: Identifiable {
         }
     }
 
+    /// The builds under way as the tiles' listing says them (`GET
+    /// /components`, a row's `backend.state`), for the tiles whose events
+    /// said nothing since the socket opened: one that began before that.
+    func hearBuilds(_ listing: XbinCore.JSONValue) {
+        for r in listing.arrayValue ?? [] {
+            guard let t = r["path"]?.stringValue, building[t] == nil, buildHeard[t] == nil else { continue }
+            switch r["backend"]?["state"]?.stringValue {
+            case "building": building[t] = .start
+            case "starting": building[t] = .starting
+            default: break
+            }
+        }
+    }
+
     /// Re-reads the catalog once for a burst of changes (`partitions` mode
     /// events, D181), then Home and whether the partitions page is linked.
     func scheduleCatalog() { catalogReads.schedule() }
