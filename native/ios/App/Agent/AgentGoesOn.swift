@@ -28,8 +28,9 @@ struct AgentGoing: Equatable {
 }
 
 extension AgentScreenModel {
-    /// It is between two sessions: neither ended nor to be read.
-    var between: Bool { going != nil || historyID == nil && rows.state.goesOn }
+    /// It is between two sessions: neither ended nor to be read. (Where none
+    /// took its place after all it has ended, whatever its last words were.)
+    var between: Bool { going != nil || historyID == nil && !feedEnded && rows.state.goesOn }
 
     /// The messages held for later, as the composer shows them.
     var held: [QueuedMessage] { going?.held ?? Self.held(rows.state) }
