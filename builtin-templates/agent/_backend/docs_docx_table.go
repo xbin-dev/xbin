@@ -311,19 +311,26 @@ func (d *wdView) table(n *wdNode, cx *wdCtx, b *strings.Builder) {
 		sum = 0
 	}
 	d.marks++
-	css, wide := "max-width:100%", cx.wide
+	// around it is a box as wide as it was, which is scrolled where the frame leaves too little room
+	around, css, wide, room := "", "max-width:100%", cx.wide, "100%"
+	if t.indent > 0 && t.indent < cx.wide/2 && t.jc != "center" && t.jc != "right" && t.jc != "end" {
+		in := d.fluid(t.indent)
+		around, room = ";margin-inline-start:"+in, "100% - "+in
+	}
 	w := pr.kid("tblW")
 	switch px, part := wdWidth(w, cx.wide), w.attr("type") == "pct" || strings.HasSuffix(w.attr("w"), "%"); {
 	case part && px > 0:
 		wide = min(px, cx.wide)
-		css = "width:" + wdPx(wide/cx.wide*100) + "%"
+		around, css = "width:"+wdPx(wide/cx.wide*100)+"%"+around, "width:100%"
 	default:
 		if sum == 0 {
 			sum = px
 		}
 		if sum > 0 {
 			wide = min(sum, cx.wide)
-			css = "width:min(" + wdPx(sum) + "px,max(100%," + wdPx(min(sum, 52*float64(len(cols)))) + "px))"
+			around, css = "width:min("+wdPx(sum)+"px,"+room+")"+around, "width:max(100%,"+wdPx(min(sum, 52*float64(len(cols))))+"px)"
+		} else {
+			around = "width:fit-content" + around
 		}
 	}
 	if pr.kid("tblLayout").attr("type") == "fixed" && sum > 0 {
@@ -331,15 +338,11 @@ func (d *wdView) table(n *wdNode, cx *wdCtx, b *strings.Builder) {
 	}
 	switch t.jc {
 	case "center":
-		css += ";margin:0 auto"
+		around += ";margin:0 auto"
 	case "right", "end":
-		css += ";margin-inline-start:auto"
-	default:
-		if t.indent > 0 && t.indent < cx.wide/2 {
-			css += ";margin-inline-start:" + d.fluid(t.indent)
-		}
+		around += ";margin-inline-start:auto"
 	}
-	d.put(b, `<div class="tw"><table class="`, d.class(css), `"`)
+	d.put(b, `<div class="tw `, d.class(around), `"><table class="`, d.class(css), `"`)
 	if pr.kid("bidiVisual").on() {
 		d.put(b, ` dir="rtl"`)
 	}

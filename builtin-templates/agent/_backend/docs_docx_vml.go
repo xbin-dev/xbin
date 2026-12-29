@@ -143,6 +143,7 @@ func (d *wdView) vmlShape(k *wdNode, box wdBox, cx *wdCtx) (string, bool) {
 		}
 	}
 	look.place = map[string]string{"middle": "center", "bottom": "flex-end"}[st["v-text-anchor"]]
+	look.grows = wdStyleOf(text.attr("style"))["mso-fit-shape-to-text"] == "t"
 	return d.boxed(text.kid("txbxContent").all(), box, look, cx)
 }
 

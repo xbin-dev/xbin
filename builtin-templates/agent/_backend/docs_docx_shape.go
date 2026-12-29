@@ -86,6 +86,7 @@ func (d *wdView) shape(n *wdNode, box wdBox, cx *wdCtx) (string, bool) {
 		}
 	}
 	look.place = map[string]string{"ctr": "center", "b": "flex-end"}[bp.attr("anchor")]
+	look.grows = bp.kid("a:spAutoFit") != nil
 	return d.boxed(body.all(), box, look, cx)
 }
 
@@ -125,6 +126,7 @@ type wdLook struct {
 	text  string // the colour of its text
 	pads  [4]float64
 	place string // of its text, from above: center, flex-end
+	grows bool   // it is as high as its text
 }
 
 // boxed draws a box with paragraphs in it, or none.
@@ -156,6 +158,9 @@ func (d *wdView) boxed(kids []*wdNode, box wdBox, look wdLook, cx *wdCtx) (strin
 		tall = wdPx(box.h) + "px"
 	}
 	css, text := box.css+";min-height:"+tall, in.String()
+	if (box.how == "ab" || box.how == "at") && !look.grows { // (one that grew would cover what is below it)
+		css += ";max-height:" + tall + ";overflow:visible"
+	}
 	if look.fill != "" {
 		css += ";background:" + look.fill
 	}

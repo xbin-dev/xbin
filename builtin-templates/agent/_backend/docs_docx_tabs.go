@@ -8,6 +8,7 @@
 package main
 
 import (
+	"math"
 	"strings"
 )
 
@@ -20,30 +21,30 @@ func (w *wdLine) tabTo(r wdRun) {
 	if len(part.lines) == 1 && len(w.parts) == 1 {
 		x = w.p.first
 	}
-	for _, s := range line {
+	for i, s := range line {
 		switch s.tab.kind {
 		case "center":
 			x = s.tab.pos + s.wide/2
+			continue
 		case "right":
 			x = max(x, s.tab.pos)
-		default:
-			x = max(x, s.tab.pos) + s.wide
+			continue
+		case "left":
+			x = max(x, s.tab.pos)
+		}
+		if x += s.wide; i == len(line)-1 && x > w.room() { // it went on on another line
+			x = math.Mod(x, w.room())
 		}
 	}
-	for _, t := range w.p.tabs {
-		if at := t.pos - w.p.start; at > x+1 {
-			if t.leader == "" && r.under != "" { // a line to write on, made of an underlined tab
-				t.leader = "underscore"
-			}
-			w.tab(wdTab{at, t.kind, t.leader})
-			return
+	t, set := w.stop(x)
+	if set {
+		if t.leader == "" && r.under != "" { // a line to write on, made of an underlined tab
+			t.leader = "underscore"
 		}
-	}
-	if w.p.first < 0 && x < 0 { // a hanging indent is a stop too
-		w.tab(wdTab{0.01, "left", ""})
+		w.tab(t)
 		return
 	}
-	room := (float64(int(max(x, 0)/48))+1)*48 - x
+	room := t.pos - x
 	if r.under == "" {
 		w.d.put(w.style(r, ""), "\t")
 	} else { // (browsers draw no line under a tab: one of about its length)
@@ -52,6 +53,21 @@ func (w *wdLine) tabTo(r wdRun) {
 		w.shown = true
 	}
 	w.now().wide += room
+}
+
+// stop is the tab stop that comes after x (both from where the paragraph's
+// lines begin): one that was set, or of those at every so many inches.
+func (w *wdLine) stop(x float64) (t wdTab, set bool) {
+	for _, t := range w.p.tabs {
+		if t.pos -= w.p.start; t.pos > x+1 && (x >= 0 || t.pos <= 0) {
+			return t, true
+		}
+	}
+	if x < 0 { // what hangs out has a stop where the lines begin
+		return wdTab{kind: "left"}, true
+	}
+	every := w.d.every
+	return wdTab{pos: (math.Floor((x+w.p.start)/every)+1)*every - w.p.start}, false
 }
 
 // layout is the HTML of one part: its lines, and in those with tab stops the

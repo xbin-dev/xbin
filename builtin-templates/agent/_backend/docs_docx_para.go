@@ -8,6 +8,7 @@ package main
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -26,10 +27,16 @@ func (d *wdView) list(kids []*wdNode, cx *wdCtx, b *strings.Builder) {
 	}, cx, b)
 }
 
+// wdBeside is what stands above and below a paragraph.
+type wdBeside struct {
+	before, below *wdPara // the paragraphs there, if they are some
+	above         float64 // the space the one above leaves below it
+	first, last   bool    // there is nothing above it, below it
+}
+
 // blocks draws paragraphs and tables one below the other.
 func (d *wdView) blocks(next func() *wdNode, cx *wdCtx, b *strings.Builder) {
-	var before *wdPara // the paragraph above, if it is one
-	above := 0.0       // the space it leaves below it
+	at := wdBeside{first: true}
 	var held []*wdNode // of paragraphs that run into the next
 	n := next()
 	for n != nil && !d.full() {
@@ -50,25 +57,21 @@ func (d *wdView) blocks(next func() *wdNode, cx *wdCtx, b *strings.Builder) {
 				n, held = m, nil
 			}
 			p := d.look(n, cx)
-			var below *wdPara
+			at.below, at.last = nil, after == nil && cx.inBox
 			if after != nil && after.name == "p" {
-				below = d.look(after, cx)
+				at.below = d.look(after, cx)
 			}
-			if space, drawn := d.paragraph(n, p, before, below, above, cx, b); drawn {
-				before, above = p, space
+			if space, drawn := d.paragraph(n, p, at, cx, b); drawn {
+				at = wdBeside{before: p, above: space}
 			}
 		case "tbl":
 			d.table(n, cx, b)
-			before, above = nil, 0
-		case "sectPr":
-			if after != nil { // (the last one of the document is drawBody's to end)
-				break
-			}
+			at = wdBeside{}
 		case "altChunk":
 			d.put(b, `<p class="end">`, "A document kept inside this one isn't shown.", `</p>`)
 		case "m:oMathPara", "m:oMath": // (between paragraphs, as some programs write it)
 			d.put(b, `<p>`, d.math(n), `</p>`)
-			before = nil
+			at = wdBeside{}
 		}
 		n = after
 	}
@@ -95,19 +98,60 @@ func wdInline(n *wdNode) []*wdNode {
 
 // alike: two paragraphs, one below the other, that Word draws one box around.
 func (p *wdPara) alike(q *wdPara) bool {
-	if q == nil || p.start != q.start || p.end != q.end || p.fill != q.fill {
+	if q == nil || !p.boxed() || p.fill != q.fill || p.edges != q.edges || p.end != q.end {
 		return false
 	}
-	return p.edges == q.edges && (p.fill != "" || p.edges[wdTop].seen() || p.edges[wdBottom].seen() || p.edges[wdStart].seen() || p.edges[wdEnd].seen())
+	a, _ := p.sides()
+	b, _ := q.sides()
+	return a == b
+}
+
+// boxed: it has a ground or an edge, so that one sees where it begins.
+func (p *wdPara) boxed() bool {
+	return p.fill != "" || p.edges[wdTop].seen() || p.edges[wdBottom].seen() || p.edges[wdStart].seen() || p.edges[wdEnd].seen()
+}
+
+// sides is where the box of a paragraph begins, and how far in from there
+// its lines do: what hangs out of the text is in a box with it.
+func (p *wdPara) sides() (box, in float64) {
+	if p.first < 0 && p.boxed() {
+		return p.start + p.first, -p.first
+	}
+	return p.start, 0
+}
+
+// spaces are what Word leaves above and below a paragraph. The space it
+// chooses itself, as a browser does for a text that came from one, isn't
+// there where the text begins and ends, and not between the items of a list.
+func (d *wdView) spaces(p *wdPara, at wdBeside) (top, bottom float64) {
+	item := func(q *wdPara) bool { return q != nil && p.num != "" && q.num == p.num }
+	auto := 14.0 * 4 / 3
+	if d.adds {
+		auto = 5.0 * 4 / 3
+	}
+	top, bottom = p.before, p.after
+	if p.beforeAuto {
+		top = wdIf(!at.first && !item(at.before), auto)
+	}
+	if p.afterAuto {
+		bottom = wdIf(!at.last && !item(at.below), auto)
+	}
+	if p.tight && at.before != nil && at.before.style == p.style {
+		top = 0
+	}
+	if p.tight && at.below != nil && at.below.style == p.style {
+		bottom = 0
+	}
+	return top, bottom
 }
 
 // paragraph draws one, and tells the space it leaves below it; false: there
 // was nothing of it to draw.
-func (d *wdView) paragraph(n *wdNode, p, before, below *wdPara, above float64, cx *wdCtx, b *strings.Builder) (float64, bool) {
+func (d *wdView) paragraph(n *wdNode, p *wdPara, at wdBeside, cx *wdCtx, b *strings.Builder) (float64, bool) {
 	section := n.get("pPr", "sectPr")
 	if p.newPage && cx.body && b.Len() > 0 {
 		d.newSheet()
-		before, above = nil, 0
+		at.before, at.above = nil, 0
 	}
 	w := &wdLine{d: d, p: p, cx: cx, ground: p.base.ground()}
 	w.parts = []*wdPart{{}}
@@ -124,25 +168,13 @@ func (d *wdView) paragraph(n *wdNode, p, before, below *wdPara, above float64, c
 			d.endSection()
 			cx.wide = d.page.wide()
 		}
-		return above, false
+		return at.above, false
 	}
 	if w.shown || p.edges[wdTop].seen() || p.edges[wdBottom].seen() {
 		d.marks++
 	}
-	top, bottom := p.before, p.after
-	if p.beforeAuto {
-		top = max(18.7-above, 0)
-	}
-	if p.afterAuto {
-		bottom = 18.7
-	}
-	if p.tight && before != nil && before.style == p.style {
-		top = 0
-	}
-	if p.tight && below != nil && below.style == p.style {
-		bottom = 0
-	}
-	same := [2]bool{p.alike(before), p.alike(below)}
+	top, bottom := d.spaces(p, at)
+	same := [2]bool{p.alike(at.before), p.alike(at.below)}
 	tag := "p"
 	if p.level > 0 && w.shown {
 		tag = "h" + strconv.Itoa(min(p.level, 6))
@@ -162,12 +194,9 @@ func (d *wdView) paragraph(n *wdNode, p, before, below *wdPara, above float64, c
 			d.used += 4
 		}
 		if inside != "" || i == 0 && !last && w.boxes.Len() > 0 {
-			css := d.paraCSS(p, cx, wdIf(i == 0, top), wdIf(last, bottom), above, [2]bool{same[0] && i == 0, same[1] && last})
+			css := d.paraCSS(p, cx, wdIf(i == 0, top), wdIf(last, bottom), at.above, [2]bool{same[0] && i == 0, same[1] && last})
 			if p.drop > 0 {
 				css += "float:left;margin:0 6px 0 0;line-height:.85;"
-			}
-			if i > 0 && w.parts[i-1].broke == "column" {
-				css += "break-before:column;"
 			}
 			class := d.class(css)
 			if w.block {
@@ -189,11 +218,14 @@ func (d *wdView) paragraph(n *wdNode, p, before, below *wdPara, above float64, c
 		}
 		if part.broke == "page" && cx.body {
 			d.newSheet()
-			above = 0
+			at.above = 0
+		} else if part.broke == "column" && cx.body {
+			d.turns = append(d.turns, b.Len())
+			d.used += 60
 		}
 	}
 	size := p.base.size * 2 / 3 * 1.17
-	d.y += top + bottom + size*float64(1+int(w.wide/max(cx.wide-p.start-p.end, 40)))
+	d.y += d.lead(top, at.above) + bottom + size*float64(1+int(w.wide/w.room()))
 	if section != nil && cx.body {
 		d.endSection()
 		cx.wide = d.page.wide()
@@ -274,9 +306,16 @@ func (w *wdLine) shut() {
 	}
 }
 
+// room is how wide its lines are.
+func (w *wdLine) room() float64 { return max(w.cx.wide-w.p.start-w.p.end, 40) }
+
 // style opens the span for text of look r, unless it is open.
 func (w *wdLine) style(r wdRun, link string) *strings.Builder {
-	class := w.d.class(w.d.runCSS(r, w.ground, w.cx.dark || wdDark(w.p.fill)))
+	css := w.d.runCSS(r, w.ground, w.cx.dark || wdDark(w.p.fill))
+	if w.p.rule == "atLeast" && r.used().size > w.ground.size && !strings.Contains(css, "line-height") {
+		css += ";line-height:" + w.p.least()
+	}
+	class := w.d.class(css)
 	tag := ""
 	if link != "" {
 		tag = `<span class="lk ` + class + `" title="` + link + `">`
@@ -298,11 +337,7 @@ func (w *wdLine) write(s string, r wdRun, link string) {
 	s = wdSigns(s[:min(len(s), max(drawnMaxHTML-w.d.used, 0)+utf8.UTFMax)], r.font) // (no more of it than the page has room for)
 	w.d.text(w.style(r, link), s)
 	w.shown = w.shown || strings.TrimSpace(s) != ""
-	each := r.used().size * 2 / 3 * 0.5
-	if r.caps || r.bold {
-		each *= 1.15
-	}
-	n := float64(runeLen(s)) * each
+	n := r.wide(s)
 	w.now().wide += n
 	w.wide += n
 }
@@ -315,8 +350,31 @@ func (w *wdLine) raw(s string, wide float64) {
 	w.shown = true
 }
 
-// marker writes the number or bullet of a list's item, in the room the
-// item's text hangs over.
+// wide is about how wide text of this look is, in pixels.
+func (r wdRun) wide(s string) float64 {
+	n := 0.0
+	for _, c := range s {
+		switch {
+		case strings.ContainsRune(" .,:;'|!()[]/-ijltfrI‘’“”", c):
+			n += 0.3
+		case c >= 0x2E80 && c < 0xFB00 || c >= 0xFF00 && c < 0xFF60: // (East Asian: a square each)
+			n++
+		case strings.ContainsRune("mwMW—%@", c):
+			n += 0.83
+		case c >= 'A' && c <= 'Z' || r.caps:
+			n += 0.66
+		default:
+			n += 0.52
+		}
+	}
+	if r = r.used(); r.bold {
+		n *= 1.08
+	}
+	return n * r.size * 2 / 3
+}
+
+// marker writes the number or bullet of a list's item, in the room before
+// the item's text.
 func (w *wdLine) marker(s string, l *wdLevel) {
 	r := w.p.mark
 	r.under, r.strike, r.vert = "", false, ""
@@ -328,34 +386,46 @@ func (w *wdLine) marker(s string, l *wdLevel) {
 	if css != "" {
 		css += ";"
 	}
-	hang := -w.p.first
-	switch {
-	case l.suff == "nothing":
-	case l.suff == "space" || hang <= 0 && s != "":
+	wide, right := r.wide(s), l.jc == "right" || l.jc == "end"
+	switch l.suff {
+	case "nothing":
+	case "space":
 		s += " "
-		if l.suff == "tab" {
-			css += "padding-inline-end:.4em;"
+	default: // a tab
+		if s == "" && w.p.first >= 0 {
+			return
 		}
-	case hang > 0:
-		css += "min-width:" + w.d.fluid(hang) + ";padding-inline-end:.3em;"
+		from := w.p.first
+		if right { // it ends where another one begins
+			from, wide = from-wide, wide*1.3+8
+			css += "margin-inline-start:" + wdPx(-wide) + "px;text-align:end;"
+		}
+		to, _ := w.stop(from + 0.92*r.wide(s)) // (rather a little close to its text than half an inch away)
+		room := to.pos - w.p.first
+		if css += "min-width:"; right {
+			css += "calc(" + wdPx(wide) + "px + " + w.d.fluid(room) + ");padding-inline-end:" + w.d.fluid(room) + ";"
+		} else {
+			css += w.d.fluid(room) + ";padding-inline-end:.3em;"
+		}
+		wide = room
 	}
-	if s == "" && hang <= 0 {
+	if s == "" && l.suff != "tab" {
 		return
 	}
 	b := &w.now().b
 	w.d.put(b, `<span class="m `, w.d.class(css), `">`)
 	w.d.text(b, s)
 	w.d.put(b, `</span>`)
-	w.now().wide += max(hang, 6*float64(runeLen(s)))
+	w.now().wide += wide
 	w.shown = w.shown || strings.TrimSpace(s) != ""
 }
 
 // wdField is a field the reader is in.
 type wdField struct {
-	code   strings.Builder
+	code   string
 	result bool // its result has begun
 	link   string
-	box    string // of a form: a check box, as it is
+	box    string // what stands for it: a check box as it is
 }
 
 func (w *wdLine) inline(kids []*wdNode, link string) {
@@ -376,6 +446,9 @@ func (w *wdLine) inline(kids []*wdNode, link string) {
 			to := link
 			if l := wdLinkField(k.attr("instr")); l != "" {
 				to = w.d.address(l)
+			}
+			if len(k.kids) == 0 && wdPageCode.MatchString(k.attr("instr")) {
+				w.write("#", w.p.base, "")
 			}
 			w.inline(k.kids, to)
 		case "m:oMath", "m:oMathPara":
@@ -405,7 +478,7 @@ func (w *wdLine) run(n *wdNode, link string) {
 	d := w.d
 	r := w.p.base
 	pr := n.kid("rPr")
-	if s := pr.kid("rStyle").val(); s != "" {
+	if s := pr.kid("rStyle").val(); s != "" && !(d.isLink(s) && d.isContents(w.p.style)) {
 		d.styled(&r, s)
 	}
 	d.runProps(&r, pr)
@@ -415,27 +488,44 @@ func (w *wdLine) run(n *wdNode, link string) {
 			w.fieldMark(k, r)
 			return
 		case "instrText":
-			if i := len(d.fields) - 1; i >= 0 && !d.fields[i].result && d.fields[i].code.Len() < 4000 {
-				d.fields[i].code.WriteString(wdCut(k.text, 4000))
+			if i := len(d.fields) - 1; i >= 0 && !d.fields[i].result && len(d.fields[i].code) < 4000 {
+				d.fields[i].code += wdCut(k.text, 4000)
 			}
 			return
 		case "lastRenderedPageBreak":
 			d.broken = true
 			return
 		}
-		if r.hidden {
+		if r.hidden || d.inCode() {
 			return
 		}
 		to := link
-		for i := range d.fields {
-			if !d.fields[i].result {
-				return // the field's code, not what it says
-			}
-			to = orStr(d.fields[i].link, to)
+		for _, f := range d.fields {
+			to = orStr(f.link, to)
 		}
 		w.piece(k, r, to)
 	})
 }
+
+// inCode: the reader is in the code of a field, not in what it says.
+func (d *wdView) inCode() bool {
+	return slices.ContainsFunc(d.fields, func(f wdField) bool { return !f.result })
+}
+
+// isLink, isContents: Word has the look of a link on every line of a table
+// of contents, and doesn't show it.
+func (d *wdView) isLink(style string) bool {
+	s := d.styles[style]
+	return s != nil && s.name == "hyperlink"
+}
+
+func (d *wdView) isContents(style string) bool {
+	s := d.styles[style]
+	return s != nil && (strings.HasPrefix(s.name, "toc ") || s.name == "table of figures")
+}
+
+// wdPageCode: a field that is a page's number, or how many there are.
+var wdPageCode = regexp.MustCompile(`(?i)^\s*(PAGE|NUMPAGES|SECTIONPAGES)\b`)
 
 // fieldMark: a field begins, its result does, or it ends.
 func (w *wdLine) fieldMark(k *wdNode, r wdRun) {
@@ -456,16 +546,19 @@ func (w *wdLine) fieldMark(k *wdNode, r wdRun) {
 	case "separate":
 		if i >= 0 {
 			d.fields[i].result = true
-			if l := wdLinkField(d.fields[i].code.String()); l != "" {
+			if l := wdLinkField(d.fields[i].code); l != "" {
 				d.fields[i].link = d.address(l)
 			}
 		}
 	case "end":
 		if i >= 0 {
-			box := d.fields[i].box
+			f := d.fields[i]
 			d.fields = d.fields[:i]
-			if box != "" && !r.hidden {
-				w.write(box, r, "")
+			if !f.result && wdPageCode.MatchString(f.code) { // (written by a program that leaves its result to Word)
+				f.box = "#"
+			}
+			if f.box != "" && !r.hidden && !d.inCode() {
+				w.write(f.box, r, "")
 			}
 		}
 	}
@@ -509,7 +602,7 @@ func (w *wdLine) piece(k *wdNode, r wdRun, link string) {
 		case "page":
 			w.breaks("page")
 		case "column":
-			w.breaks("column")
+			w.breaks(map[bool]string{true: "column", false: "page"}[w.d.page.cols > 1])
 		default:
 			w.tab(wdTab{})
 		}

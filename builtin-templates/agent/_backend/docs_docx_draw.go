@@ -61,16 +61,7 @@ func (d *wdView) uri(rid string, px float64) (uri, why string) {
 		if err != nil {
 			return "", "Picture can't be read"
 		}
-		select { // (what decodes pictures for the page of a conversation takes its turns with this)
-		case thumbSem <- struct{}{}:
-		case <-d.ctx.Done():
-			return "", ""
-		}
-		small, _, err := makeThumb(b, thumbReq{w: wide, h: thumbMaxSide, fmt: "auto"})
-		<-thumbSem
-		if err == nil {
-			b = small
-		}
+		b = d.small(b, wide)
 		mime, _, _ := sniffPicture(b)
 		if mime == "" {
 			return "", "Picture not shown (" + strings.ToUpper(wdKindName(r.Target)) + ")"
@@ -88,6 +79,23 @@ func (d *wdView) uri(rid string, px float64) (uri, why string) {
 	}
 	d.images.used += len(uri)
 	return uri, ""
+}
+
+// small is a picture as a copy at most wide pixels wide, or as it is where
+// none can be made. What decodes pictures for the page of a conversation
+// takes its turns with this (thumb.go): one that makes the decoder fail
+// altogether must not keep its turn.
+func (d *wdView) small(b []byte, wide int) []byte {
+	select {
+	case thumbSem <- struct{}{}:
+		defer func() { <-thumbSem }()
+	case <-d.ctx.Done():
+		return b
+	}
+	if out, _, err := makeThumb(b, thumbReq{w: wide, h: thumbMaxSide, fmt: "auto"}); err == nil {
+		return out
+	}
+	return b
 }
 
 func wdKindName(part string) string {
@@ -163,6 +171,11 @@ func (w *wdLine) drawing(n *wdNode) {
 		alt := d.attrText(orStr(about.attr("descr"), about.attr("title")))
 		data := k.get("a:graphic", "a:graphicData")
 		draw := func(box wdBox) (string, bool) { return d.graphic(data.all(), box, alt, w.cx) }
+		side := wdOnSide(data)
+		if side {
+			draw = d.onSide(draw)
+			width, height = height, width
+		}
 		if k.name == "wp:inline" {
 			w.inLine(width, height, draw)
 			continue
@@ -171,21 +184,59 @@ func (w *wdLine) drawing(n *wdNode) {
 		for i, side := range [...]string{"distT", "distR", "distB", "distL"} {
 			s.dist[i] = min(max(wdEMU(k.attr(side)), 0), 60)
 		}
+		// (a share of the page is written beside the offset it came to: that is the one read)
+		spot := func(p *wdNode) (float64, string, string) {
+			off := wdEMU(p.words("wp:posOffset", 20))
+			return off, strings.TrimSpace(p.words("wp:align", 20)), p.attr("relativeFrom")
+		}
 		for _, p := range k.kids {
-			// (a share of the page is written beside the offset it came to: that is the one read)
-			at, off := strings.TrimSpace(p.words("wp:align", 20)), wdEMU(p.words("wp:posOffset", 20))
 			switch p.name {
 			case "wp:positionH":
-				s.x, s.xAlign, s.xFrom = off, at, p.attr("relativeFrom")
+				s.x, s.xAlign, s.xFrom = spot(p)
 			case "wp:positionV":
-				s.y, s.yAlign, s.yFrom = off, at, p.attr("relativeFrom")
+				s.y, s.yAlign, s.yFrom = spot(p)
 			case "wp:wrapSquare", "wp:wrapTight", "wp:wrapThrough":
 				s.wrap = "side"
 			case "wp:wrapTopAndBottom":
 				s.wrap = "block"
 			}
 		}
+		if side { // (it was measured before it was turned about its middle)
+			s.x, s.y = s.x+(height-width)/2, s.y+(width-height)/2
+		}
 		w.place(s, width, height, draw)
+	}
+}
+
+// wdOnSide: what is drawn was turned by about a quarter, so that it is as
+// wide as it was high.
+func wdOnSide(data *wdNode) bool {
+	x := data.get("pic:pic", "pic:spPr", "a:xfrm")
+	if x == nil {
+		x = data.get("wps:wsp", "wps:spPr", "a:xfrm")
+	}
+	if x == nil {
+		x = data.get("wpg:wgp", "wpg:grpSpPr", "a:xfrm")
+	}
+	turn, _ := wdNum(x.attr("rot"), 1e8)
+	turn = math.Mod(math.Abs(turn/60000), 180)
+	return turn > 45 && turn < 135
+}
+
+// onSide draws such a thing in the room it takes: CSS turns what is there
+// without making room for it.
+func (d *wdView) onSide(draw func(wdBox) (string, bool)) func(wdBox) (string, bool) {
+	return func(box wdBox) (string, bool) {
+		s, block := draw(wdPartOf((box.w-box.h)/2, (box.h-box.w)/2, box.h, box.w, box.w, box.h, box))
+		if s == "" {
+			return "", false
+		}
+		tag := map[bool]string{true: "div", false: "span"}[block]
+		var b strings.Builder
+		d.put(&b, `<`, tag, ` class="gr `, box.how, ` `, d.class(box.css+";"+box.tall), `">`)
+		b.WriteString(s)
+		d.put(&b, `</`, tag, `>`)
+		return b.String(), block
 	}
 }
 
@@ -248,19 +299,27 @@ func (w *wdLine) place(s wdSpot, width, height float64, draw func(wdBox) (string
 	if wrap == "side" && width > 0.8*wide {
 		wrap = "block"
 	}
-	lower := min(s.y, 24) // (further down than that, and the text above it would be kept from the room beside)
+	lower := s.y // how far down from here
 	if byPage {
-		lower = 0
+		lower = y - pg.top - d.y
+	}
+	band := wrap == "block" && byPage && !w.cx.inBox && lower < 60 // it is across the page about here
+	if lower = min(max(lower, 0), 1000); byPage && lower > 200 {
+		lower = 0 // (where the text is by now is a guess)
 	}
 	margins := func(t, r, b, l string) string { return "margin:" + t + " " + r + " " + b + " " + l }
 	px := func(v float64) string { return wdPx(max(v, 0)) + "px" }
 	to, box := &w.boxes, wdBox{}
+	beside := "" // the text above it has the room beside it still
+	if lower > 24 {
+		beside = ";shape-outside:margin-box inset(" + px(lower) + " 0 0 0)"
+	}
 	switch {
 	case wrap == "side" && x+width/2 <= wide/2:
-		box = wdFlow("fl", width, height, ";float:left;clear:left;"+margins(px(lower), px(max(s.dist[1], 8)), px(s.dist[2]), px(min(x, wide/3))))
+		box = wdFlow("fl", width, height, ";float:left;clear:left;"+margins(px(lower), px(max(s.dist[1], 8)), px(s.dist[2]), px(min(x, wide/3)))+beside)
 	case wrap == "side":
-		box = wdFlow("fl", width, height, ";float:right;clear:right;"+margins(px(lower), px(min(wide-x-width, wide/3)), px(s.dist[2]), px(max(s.dist[3], 8))))
-	case wrap == "block":
+		box = wdFlow("fl", width, height, ";float:right;clear:right;"+margins(px(lower), px(min(wide-x-width, wide/3)), px(s.dist[2]), px(max(s.dist[3], 8)))+beside)
+	case wrap == "block" && !band:
 		left := px(x)
 		if math.Abs(x+width/2-wide/2) < 12 || width >= wide {
 			left = "auto"
@@ -270,6 +329,9 @@ func (w *wdLine) place(s wdSpot, width, height float64, draw func(wdBox) (string
 		left := (x + pg.left) / pg.w * 100
 		box = wdFlow("ab", width, height, ";left:"+wdPx(left)+"%;top:"+d.fluid(y)+";max-width:"+wdPx(max(width/pg.w*100, 1))+"%;z-index:"+map[bool]string{true: "-1", false: "1"}[s.behind])
 		to = &w.before
+		if room := y + height + s.dist[2] - pg.top - d.y; band && room > 0 { // the text goes on below it
+			d.put(&w.boxes, `<span class="sp `, d.class("height:"+wdPx(room)+"px"), `"></span>`)
+		}
 	default:
 		if s.yFrom == "" && s.yAlign != "" {
 			y = 0

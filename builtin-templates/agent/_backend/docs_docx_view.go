@@ -9,7 +9,8 @@
 //
 // It is the document as it reads, not as it prints: white paper as wide as
 // the section's page with its margins, one sheet for each page break
-// somebody put in, never broken by itself. Tracked changes are shown as
+// somebody put in, never broken by itself. A header stands on the first of
+// the sheets that have it, a footer on the last. Tracked changes are shown as
 // accepted, fields by the result Word left in them, comments not at all.
 //
 // The document is a stranger's. All of its text is escaped; a style gets
@@ -26,6 +27,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -48,6 +50,8 @@ type wdView struct {
 	usual     map[string]string // the default style of each kind
 	chains    map[string][]*wdStyle
 	families  map[string]string // a font's name → roman, swiss…
+	adds      bool              // the spaces below one paragraph and above the next add up
+	every     float64           // pixels from one tab stop to the next, where none is set
 	lists     map[string]*wdList
 	nums      map[string]*wdListUse
 	counts    map[string]*wdCount
@@ -64,19 +68,27 @@ type wdView struct {
 
 	page     wdPage // of the section being read
 	sections []wdPage
-	at       int               // which of them it is
-	body     strings.Builder   // of the sheet being filled
-	sheets   []string          // of this section, filled before it
-	out      strings.Builder   // the sections that are finished
-	open     bool              // out ends within a sheet, not yet closed
-	drawn    int               // the sheets so far
-	y        float64           // about how far down its sheet the text is
-	broken   bool              // Word had more than one page of it
-	marks    int               // the things drawn that can be seen
-	ended    string            // why the document ends early
-	heads    map[string]string // the headers and footers, by kind
-	headed   int               // the section they are of: the first that has some
-	since    int               // its sheets so far
+	at       int             // which of them it is
+	body     strings.Builder // of the sheet being filled
+	turns    []int           // where in it a column was ended
+	sheets   []wdSheet       // of this section, filled before it
+	since    int             // those of them that were put out
+	broken   bool            // Word had more than one page of this section
+	out      strings.Builder // the sections that are finished
+	open     bool            // out ends within a sheet, not yet closed
+	paper    wdPage          // of that one
+	foot     string          // the part that is its footer
+	head     string          // the part that was the last header
+	drawn    int             // the sheets so far
+	y        float64         // about how far down its sheet the text is
+	marks    int             // the things drawn that can be seen
+	ended    string          // why the document ends early
+}
+
+// wdSheet is one, filled.
+type wdSheet struct {
+	html  string
+	turns []int
 }
 
 // wdPage is the paper of a section, in pixels.
@@ -86,11 +98,13 @@ type wdPage struct {
 	head, foot               float64 // where the header and the footer are, from its edge
 	cols                     int
 	gap                      float64
-	edges                    [4]wdEdge // around the page
-	byText                   bool      // those are measured from the text, not from the paper's edge
-	joins                    bool      // it goes on on the sheet of the one before
-	first                    bool      // its first page has a header of its own
-	heads                    map[string]string
+	uneven                   []float64    // the columns' widths, where they differ
+	ruled                    bool         // a line stands between them
+	edges                    [4]wdEdge    // around the page
+	byText                   bool         // those are measured from the text, not from the paper's edge
+	joins                    bool         // it goes on on the sheet of the one before
+	first                    bool         // its first page has a header and a footer of its own
+	parts                    [2][2]string // the headers and the footers: the usual one, the first page's
 }
 
 func (p wdPage) wide() float64 {
@@ -135,7 +149,7 @@ func drawDocx(ctx context.Context, data []byte, name string) (string, error) {
 		return "", errWdNot
 	}
 	d := &wdView{ctx: ctx, pkg: p, chains: map[string][]*wdStyle{}, counts: map[string]*wdCount{}, classes: map[string]string{},
-		rels: p.rels(main), heads: map[string]string{}}
+		rels: p.rels(main)}
 	d.images.until = time.Now().Add(wdPictureTime)
 	part := func(kind, usual string) []byte {
 		for _, r := range d.rels {
@@ -146,6 +160,7 @@ func drawDocx(ctx context.Context, data []byte, name string) (string, error) {
 		b, _ := p.read(usual)
 		return b
 	}
+	d.readSettings(part("settings", "word/settings.xml"))
 	d.readTheme(part("theme", "word/theme/theme1.xml"))
 	d.readFonts(part("fontTable", "word/fontTable.xml"))
 	d.readStyles(part("styles", "word/styles.xml"))
@@ -179,8 +194,8 @@ func wdNotDocx(data []byte) error {
 // and its text is to be drawn on it.
 func (d *wdView) readSections(src []byte) error {
 	r := newWdReader(d.ctx, src)
-	if r.enter("document") != nil {
-		if err := d.ctx.Err(); err != nil {
+	if err := r.enter("document"); err != nil {
+		if errors.Is(err, errDocTooBig) || d.ctx.Err() != nil {
 			return err
 		}
 		return errWdNot
@@ -190,7 +205,7 @@ func (d *wdView) readSections(src []byte) error {
 			break
 		}
 		n := &wdNode{}
-		for {
+		for len(n.kids) < wdMaxProps {
 			k, err := r.block()
 			if err != nil || k == nil {
 				break
@@ -198,8 +213,22 @@ func (d *wdView) readSections(src []byte) error {
 			n.kids = append(n.kids, k)
 		}
 		p := wdPageOf(n)
+		for _, k := range n.kids {
+			i, name := 0, k.name
+			if name == "footerReference" {
+				i, name = 1, "headerReference"
+			}
+			if r, ok := d.rels[k.attr("r:id")]; ok && !r.External && name == "headerReference" && k.attr("type") != "even" {
+				p.parts[i][wdBit(k.attr("type") == "first")] = r.Target
+			}
+		}
 		if i := len(d.sections) - 1; i >= 0 { // what one doesn't say of its paper is as before it
 			was := d.sections[i]
+			for i := range p.parts {
+				for k := range p.parts[i] {
+					p.parts[i][k] = orStr(p.parts[i][k], was.parts[i][k])
+				}
+			}
 			if n.kid("pgSz") == nil {
 				p.w, p.h = was.w, was.h
 			}
@@ -227,39 +256,43 @@ func wdPageOf(n *wdNode) wdPage {
 	most := p.w * 0.4
 	p.left = in(mar, "left", 96, 0, most) + in(mar, "gutter", 0, 0, 100)
 	p.right = in(mar, "right", 96, 0, most)
-	p.top = max(in(mar, "top", 96, -400, 400), -in(mar, "top", 96, -400, 400)) // (below nothing: exactly that far, whatever the header)
-	p.bottom = max(in(mar, "bottom", 96, -400, 400), -in(mar, "bottom", 96, -400, 400))
+	p.top = math.Abs(in(mar, "top", 96, -400, 400)) // (below nothing: exactly that far, whatever the header)
+	p.bottom = math.Abs(in(mar, "bottom", 96, -400, 400))
 	p.head, p.foot = in(mar, "header", 48, 0, 400), in(mar, "footer", 48, 0, 400)
 	p.cols = wdInt(cols.attr("num"), 1, 1, 6)
 	p.gap = in(cols, "space", 48, 0, 200)
+	p.ruled = xmlTrue(cols.attr("sep"))
+	if v := cols.attr("equalWidth"); v != "" && !xmlTrue(v) && p.cols > 1 {
+		for _, k := range cols.all() {
+			if w, _ := wdTwips(k.attr("w")); k.name == "col" && w > 0 {
+				if len(p.uneven) == 0 {
+					p.gap = in(k, "space", 48, 0, 200)
+				}
+				p.uneven = append(p.uneven, w)
+			}
+		}
+		if len(p.uneven) != p.cols {
+			p.uneven = nil
+		}
+	}
 	p.joins = n.kid("type").val() == "continuous"
 	p.first = n.kid("titlePg").on()
 	var edges [6]wdEdge
 	wdEdges(&edges, n.kid("pgBorders"))
 	copy(p.edges[:], edges[:4])
 	p.byText = n.kid("pgBorders").attr("offsetFrom") != "page"
-	p.heads = map[string]string{}
-	for _, k := range n.all() {
-		if k.name == "headerReference" || k.name == "footerReference" {
-			p.heads[k.name[:6]+" "+orStr(k.attr("type"), "default")] = k.attr("r:id")
-		}
-	}
 	return p
 }
 
+func wdBit(on bool) int {
+	if on {
+		return 1
+	}
+	return 0
+}
+
 func (d *wdView) drawBody(src []byte) error {
-	for i, p := range d.sections {
-		if len(p.heads) > 0 { // (a cover often has none, and is a section by itself)
-			d.headed, d.page = i, p
-			break
-		}
-	}
-	for k, id := range d.page.heads {
-		if r, ok := d.rels[id]; ok && !r.External {
-			d.heads[k] = d.story(r.Target)
-		}
-	}
-	d.page, d.y = d.sections[0], 0
+	d.page = d.sections[0]
 	r := newWdReader(d.ctx, src)
 	if r.enter("body") != nil {
 		if err := d.ctx.Err(); err != nil {
@@ -304,45 +337,75 @@ func (d *wdView) drawBody(src []byte) error {
 
 // newSheet: a page break.
 func (d *wdView) newSheet() {
-	d.sheets = append(d.sheets, d.body.String())
+	d.sheets = append(d.sheets, wdSheet{d.body.String(), d.turns})
 	d.body.Reset()
-	d.y = 0
+	d.turns, d.y = nil, 0
+	d.used += 80 // (what is around it)
 }
 
 // endSection puts what was drawn of a section on its paper.
 func (d *wdView) endSection() {
 	d.newSheet()
 	for i, s := range d.sheets {
-		if s == "" && d.drawn > 0 {
+		if s.html == "" && d.drawn > 0 {
 			continue // (an empty page tells nothing)
 		}
 		if i > 0 || !d.page.joins || !d.open {
-			d.closeSheet()
 			d.openSheet()
 		}
-		if d.page.cols > 1 && s != "" {
-			s = `<div class="cols ` + d.class("column-count:"+strconv.Itoa(d.page.cols)+";column-gap:"+wdPx(d.page.gap)+"px") + `">` + s + `</div>`
+		if d.page.cols > 1 && s.html != "" {
+			d.columns(s)
+			continue
 		}
-		d.out.WriteString(s)
+		d.out.WriteString(s.html)
 	}
-	d.sheets = nil
+	d.sheets, d.since, d.broken = nil, 0, false
 	if d.at++; d.at < len(d.sections) {
 		d.page = d.sections[d.at]
 	}
 }
 
-func (d *wdView) openSheet() {
+// columns puts a sheet out whose text is in several: as many as there are
+// side by side, and where it was broken more often, again below them. CSS
+// makes them equal; uneven ones it can't fill, only have beside each other
+// where the text says itself what is in each.
+func (d *wdView) columns(s wdSheet) {
 	p := d.page
-	head := ""
-	if d.at >= d.headed {
-		switch first := d.sections[d.headed].first; {
-		case d.since == 0 && first:
-			head = d.heads["header first"]
-		case d.since == 0 || d.since == 1 && first: // (once: the sheets aren't Word's pages)
-			head = d.heads["header default"]
-		}
-		d.since++
+	css := "column-count:" + strconv.Itoa(p.cols) + ";column-gap:" + wdPx(p.gap) + "px"
+	if p.ruled {
+		css += ";column-rule:1px solid #000"
 	}
+	var parts []string
+	from := 0
+	for _, to := range append(s.turns, len(s.html)) {
+		parts, from = append(parts, s.html[from:to]), to
+	}
+	for len(parts) > 0 {
+		row := parts[:min(p.cols, len(parts))]
+		parts = parts[len(row):]
+		if len(p.uneven) == 0 || len(row) == 1 {
+			d.out.WriteString(`<div class="cols ` + d.class(css) + `">` + strings.Join(row, `<div class="tn"></div>`) + `</div>`)
+			continue
+		}
+		d.out.WriteString(`<div class="beside ` + d.class("gap:"+wdPx(p.gap)+"px") + `">`)
+		for i, x := range row {
+			d.out.WriteString(`<div class="` + d.class("flex:"+wdPx(p.uneven[i])+" 1 0") + `">` + x + `</div>`)
+		}
+		d.out.WriteString(`</div>`)
+	}
+}
+
+func (d *wdView) openSheet() {
+	p, head, first := d.page, "", wdBit(d.page.first && d.since == 0)
+	foot := p.parts[1][first]
+	if d.broken && len(d.sheets) == 1 { // the end of it was on a later page than its first
+		foot = p.parts[1][0]
+	}
+	d.closeSheet(foot)
+	if part := p.parts[0][first]; part != "" && part != d.head {
+		head, d.head = d.story(part, p.head-p.top), part
+	}
+	d.since++
 	top := p.top
 	if head != "" {
 		top = min(p.head, p.top)
@@ -370,7 +433,7 @@ func (d *wdView) openSheet() {
 		d.out.WriteString(`<div class="hd ` + d.class("min-height:"+wdPx(p.top-top)+"px") + `">` + head + `</div>`)
 	}
 	d.out.WriteString(`<div class="bd">`)
-	d.open = true
+	d.open, d.paper, d.foot = true, p, foot
 	d.drawn++
 }
 
@@ -383,11 +446,23 @@ func (d *wdView) tall(h, w int) {
 	}
 }
 
-func (d *wdView) closeSheet() {
-	if d.open {
-		d.out.WriteString(`</div></div>`)
-		d.open = false
+// closeSheet ends the sheet that is open; next is the footer of the one after it.
+func (d *wdView) closeSheet(next string) {
+	if !d.open {
+		return
 	}
+	d.out.WriteString(`</div>`)
+	if d.foot != "" && d.foot != next {
+		now := d.page
+		d.page = d.paper
+		if foot := d.story(d.foot, d.page.h-d.page.bottom-d.page.top); foot != "" {
+			pull := d.page.bottom - min(d.page.foot, d.page.bottom)
+			d.out.WriteString(`<div class="ft ` + d.class("margin-bottom:"+wdPx(-pull)+"px;padding-top:12px") + `">` + foot + `</div>`)
+		}
+		d.page = now
+	}
+	d.out.WriteString(`</div>`)
+	d.open = false
 }
 
 // wdPageCSS is what every page has. The desk around the paper is the one the
@@ -410,6 +485,9 @@ p,h1,h2,h3,h4,h5,h6,.p{margin:0;font-size:inherit;font-weight:400;white-space:pr
 .ln>*{min-width:0}
 .ul{display:inline-block;border-bottom:1px solid;vertical-align:-2px}
 .ld{flex:1;align-self:stretch;min-width:12px;margin:0 2px .28em}
+.tn{break-before:column}
+.beside{display:flex}
+.beside>*{min-width:0}
 .tw{overflow-x:auto;max-width:100%}
 table{border-collapse:collapse;border-spacing:0;font-size:inherit}
 td{text-align:start;overflow-wrap:break-word}
@@ -420,6 +498,7 @@ td{text-align:start;overflow-wrap:break-word}
 .ab,.at{display:block;position:absolute}
 .gr{position:relative}
 .gr.ab,.gr.at{position:absolute}
+.sp{display:block;clear:both}
 .no{display:flex;align-items:center;justify-content:center;padding:4px;border:1px dashed #9A9CA8;background:#F6F6F8;color:#4B4D5C;font:12px/1.3 Arial,Helvetica,sans-serif;text-align:center;white-space:normal;overflow:hidden}
 .no.in{display:inline-flex}
 .cr{position:relative;overflow:hidden}
@@ -437,9 +516,11 @@ body{padding:0}
 .page{padding:18px 14px!important;margin-bottom:10px;box-shadow:none}
 .hd{min-height:0!important}
 .ft{margin-bottom:0!important}
-.cols{column-count:1!important}
+.cols{columns:auto!important}
+.beside{display:block}
 .fl{float:none!important;margin:8px auto!important}
-.ab{position:static;margin:8px auto;transform:none!important;max-width:100%!important}
+.ab{position:static;margin:8px auto;transform:none!important;max-width:100%!important;max-height:none!important}
+.sp{display:none}
 .ab.gr,.ab.cr{position:relative;inset:auto!important}
 .wm,.pb{display:none}
 }
@@ -454,15 +535,7 @@ func (d *wdView) finish(name string) string {
 		d.openSheet()
 	}
 	d.out.WriteString(d.drawNotes())
-	p, foot := d.sections[d.headed], d.heads["footer default"]
-	if p.first && d.since == 1 && !d.broken {
-		foot = d.heads["footer first"]
-	}
-	if foot != "" {
-		pull := p.bottom - min(p.foot, p.bottom)
-		d.out.WriteString(`</div><div class="ft ` + d.class("margin-bottom:"+wdPx(-pull)+"px;padding-top:12px") + `">` + foot)
-	}
-	d.closeSheet()
+	d.closeSheet("")
 	if d.ended != "" {
 		d.out.WriteString(`<p class="end">` + html.EscapeString(d.ended) + `</p>`)
 	}
@@ -470,9 +543,9 @@ func (d *wdView) finish(name string) string {
 		html.EscapeString(wdCut(name, 200)) + "</title><style>\n" + wdPageCSS + d.rules.String() + "</style></head><body>\n" + d.out.String() + "\n</body></html>\n"
 }
 
-// story draws a part that stands beside the text: a header, a footer. ""
-// where there is nothing to see in it.
-func (d *wdView) story(part string) string {
+// story draws a part that stands beside the text: a header, a footer; y is
+// how far down from where the text begins. "" where there is nothing to see in it.
+func (d *wdView) story(part string, y float64) string {
 	b, err := d.pkg.read(part)
 	if err != nil {
 		return ""
@@ -495,6 +568,7 @@ func (d *wdView) story(part string) string {
 	}
 	var out strings.Builder
 	done, marks := d.within(part), d.marks
+	d.y = y
 	d.list(kids, &wdCtx{wide: d.page.w - d.page.left - d.page.right}, &out)
 	done()
 	if d.marks == marks {

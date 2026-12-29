@@ -21,7 +21,7 @@ type wdRun struct {
 	size, sizeCs                                  float64
 	vert                                          string // superscript, subscript
 	gap, raise                                    float64
-	boxed                                         bool
+	box                                           wdEdge // around it
 }
 
 // wdPara is how a paragraph looks.
@@ -86,10 +86,39 @@ type wdLayer struct {
 
 type wdStyle struct {
 	id, name, kind, based string
-	p, r                  *wdNode
-	tbl, row, cell        *wdNode
+	p, r, tbl, cell       *wdNode
 	parts                 map[string]*wdNode // a table style's: firstRow, band1Horz…
 }
+
+// readSettings reads what word/settings.xml says of the look. Between two
+// paragraphs Word leaves the larger of their spaces, but for a document (one
+// that comes from an older version, mostly) that asks for both.
+func (d *wdView) readSettings(b []byte) {
+	d.every = 48
+	r := newWdReader(d.ctx, b)
+	if r.enter("settings") != nil {
+		return
+	}
+	for {
+		n, err := r.block()
+		if n == nil || err != nil {
+			return
+		}
+		switch n.name {
+		case "defaultTabStop":
+			if px, ok := wdTwips(n.val()); ok && px >= 4 {
+				d.every = px
+				d.rules.WriteString("body{tab-size:" + wdPx(px) + "px}\n")
+			}
+		case "compat":
+			d.adds = n.kid("doNotUseHTMLParagraphAutoSpacing").on()
+		}
+	}
+}
+
+// wdParts are the parts of a table that its style says something of by itself.
+var wdParts = map[string]bool{"wholeTable": true, "firstRow": true, "lastRow": true, "firstCol": true, "lastCol": true, "band1Vert": true, "band2Vert": true,
+	"band1Horz": true, "band2Horz": true, "nwCell": true, "neCell": true, "swCell": true, "seCell": true}
 
 // readStyles reads word/styles.xml; a document without one is drawn plain.
 func (d *wdView) readStyles(b []byte) {
@@ -108,9 +137,9 @@ func (d *wdView) readStyles(b []byte) {
 			d.byDefault = wdLayer{p: n.get("pPrDefault", "pPr"), r: n.get("rPrDefault", "rPr")}
 		case "style":
 			s := &wdStyle{id: n.attr("styleId"), name: strings.ToLower(n.kid("name").val()), kind: orStr(n.attr("type"), "paragraph"),
-				based: n.kid("basedOn").val(), p: n.kid("pPr"), r: n.kid("rPr"), tbl: n.kid("tblPr"), row: n.kid("trPr"), cell: n.kid("tcPr")}
+				based: n.kid("basedOn").val(), p: n.kid("pPr"), r: n.kid("rPr"), tbl: n.kid("tblPr"), cell: n.kid("tcPr")}
 			for _, k := range n.kids {
-				if k.name == "tblStylePr" {
+				if k.name == "tblStylePr" && wdParts[k.attr("type")] {
 					if s.parts == nil {
 						s.parts = map[string]*wdNode{}
 					}
@@ -134,13 +163,15 @@ func (d *wdView) chain(id, kind string) []*wdStyle {
 		return c
 	}
 	var out []*wdStyle
-	for s := d.styles[id]; s != nil && len(out) < 20; s = d.styles[s.based] {
+	s := d.styles[id]
+	for range 20 { // (they may go round in a circle)
+		if s == nil {
+			break
+		}
 		if s.kind == kind {
 			out = append([]*wdStyle{s}, out...)
 		}
-		if s.based == s.id {
-			break
-		}
+		s = d.styles[s.based]
 	}
 	d.chains[kind+" "+id] = out
 	return out
@@ -226,7 +257,7 @@ func (d *wdView) listProps(p *wdPara, n *wdNode, style string) {
 
 // paraProps puts what a w:pPr says over p.
 func (d *wdView) paraProps(p *wdPara, n *wdNode) {
-	for _, k := range n.props() {
+	for _, k := range n.all() {
 		switch k.name {
 		case "jc":
 			switch k.val() {
@@ -363,7 +394,7 @@ func wdEdgeOf(n *wdNode) wdEdge {
 
 // runProps puts what a w:rPr says over r.
 func (d *wdView) runProps(r *wdRun, n *wdNode) {
-	for _, k := range n.props() {
+	for _, k := range n.all() {
 		switch k.name {
 		case "b":
 			r.bold = k.on()
@@ -449,7 +480,7 @@ func (d *wdView) runProps(r *wdRun, n *wdNode) {
 			v, _ := wdMeasure(k.val(), 2)
 			r.raise = v * 4 / 3
 		case "bdr":
-			r.boxed = wdEdgeOf(k).seen()
+			r.box = wdEdgeOf(k)
 		}
 	}
 }

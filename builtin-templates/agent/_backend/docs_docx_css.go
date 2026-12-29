@@ -141,8 +141,9 @@ func (d *wdView) runCSS(r, g wdRun, dark bool) string {
 	if r.raise != 0 && r.vert != "superscript" && r.vert != "subscript" {
 		put("position:relative;top:", wdPx(min(max(-r.raise, -60), 60)), "px")
 	}
-	if r.boxed {
-		put("border:1px solid")
+	if r.box.seen() {
+		ink := orStr(r.box.ink, "currentColor")
+		put("border:", wdPx(r.box.width), "px ", r.box.style, " ", ink)
 	}
 	return b.String()
 }
@@ -208,8 +209,22 @@ func (d *wdView) readFonts(b []byte) {
 	}
 }
 
-// paraCSS is a paragraph's own rule. above: what is left of the space after
-// the paragraph before it, for Word adds the two up and CSS takes the larger.
+// lead is what the space before a paragraph adds to the one above it.
+func (d *wdView) lead(before, above float64) float64 {
+	if d.adds {
+		return before
+	}
+	return max(before-above, 0)
+}
+
+// least is the height of a line that is to have so much at least. (It is
+// worked out where it stands: larger text within the paragraph has to say it
+// again for itself.)
+func (p *wdPara) least() string { return "max(" + wdPx(p.line/15) + "px,1.17em)" }
+
+// paraCSS is a paragraph's own rule. above: the space the one before it
+// leaves. Of two that meet CSS takes the larger, as Word does; for a document
+// that wants them added up (wdView.adds) the first is in the second.
 func (d *wdView) paraCSS(p *wdPara, cx *wdCtx, before, after, above float64, same [2]bool) string {
 	var b strings.Builder
 	put := func(k, v string) { b.WriteString(k + ":" + v + ";") }
@@ -219,25 +234,25 @@ func (d *wdView) paraCSS(p *wdPara, cx *wdCtx, before, after, above float64, sam
 		put("background", p.fill)
 		dark = wdDark(p.fill)
 	}
-	if before > 0 {
-		before += above
-	}
 	// beside a paragraph with the same edges or ground the two are one box
 	if same[0] {
-		pads[wdTop], before = max(before-above, 0), 0
+		pads[wdTop], before = d.lead(before, above), 0
+	} else if d.adds && before > 0 {
+		before += above
 	}
 	if same[1] {
 		pads[wdBottom], after = after, 0
 	}
 	put("margin", wdPx(before)+"px 0 "+wdPx(after)+"px")
-	start, end := p.start, p.end
+	end := p.end
+	start, in := p.sides()
 	if e := p.edges[wdStart]; e.seen() { // (a box is drawn around the text's own place)
 		start -= e.space + e.width
 	}
 	if e := p.edges[wdEnd]; e.seen() {
 		end -= e.space + e.width
 	}
-	switch hang := -p.first; {
+	switch hang := -p.first - in; {
 	case hang > 0 && start > hang: // what hangs out has its room in a narrow frame too
 		put("margin-inline-start", "calc("+d.fluid(hang)+" + "+d.fluid(start-hang)+")")
 	case start != 0:
@@ -264,7 +279,9 @@ func (d *wdView) paraCSS(p *wdPara, cx *wdCtx, before, after, above float64, sam
 			put("border-"+side, e.css())
 			pads[i] += e.space
 		}
-		if pads[i] > 0 {
+		if i == wdStart && in > 0 {
+			put("padding-"+side, "calc("+d.fluid(in)+" + "+wdPx(pads[i])+"px)")
+		} else if pads[i] > 0 {
 			put("padding-"+side, wdPx(pads[i])+"px")
 		}
 	}
@@ -272,7 +289,7 @@ func (d *wdView) paraCSS(p *wdPara, cx *wdCtx, before, after, above float64, sam
 	case "exact":
 		put("line-height", wdPx(p.line/15)+"px")
 	case "atLeast":
-		put("line-height", "max("+wdPx(p.line/15)+"px,1.17em)")
+		put("line-height", p.least())
 	default:
 		put("line-height", strconv.FormatFloat(p.line/240*1.17, 'f', 2, 64))
 	}

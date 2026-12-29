@@ -4,6 +4,8 @@
 // the paragraphs beside it, which a stream alone doesn't tell; a whole
 // document as one tree would take too much. A block holds wdMaxNodes
 // elements at most: what is past them is read and dropped (wdReader.cut).
+// A list of properties holds wdMaxProps: a style's are read again by every
+// paragraph that has it.
 //
 // Also here: the units, colours and switches those elements are written in.
 package main
@@ -19,10 +21,10 @@ import (
 )
 
 const (
-	wdMaxNodes = 400_000 // a table of some 5000 rows by 8 columns
+	wdMaxNodes = 400_000 // a table of some 5000 rows by 8 columns; four attributes count as an element
 	wdMaxAttrs = 40      // of one element; Word writes a dozen at most
 	wdMaxValue = 8 << 10 // bytes of an attribute's value
-	wdMaxProps = 200     // properties in one w:pPr or w:rPr: each paragraph of a style reads all of them
+	wdMaxProps = 64      // more than any of those lists has different ones, and as many as a paragraph has tab stops
 )
 
 // wdNode is one element. Every method of it answers for nil too: an element
@@ -72,12 +74,6 @@ func (n *wdNode) all() []*wdNode {
 		return nil
 	}
 	return n.kids
-}
-
-// props are what a list of properties has, as far as anybody writes one.
-func (n *wdNode) props() []*wdNode {
-	k := n.all()
-	return k[:min(len(k), wdMaxProps)]
 }
 
 // on: a switch that is there, and isn't turned off.
@@ -168,13 +164,19 @@ func wdForm(n *wdNode) []*wdNode {
 var wdIdle = map[string]bool{"proofErr": true, "bookmarkStart": true, "bookmarkEnd": true, "lang": true, "noProof": true, "kern": true,
 	"commentRangeStart": true, "commentRangeEnd": true, "permStart": true, "permEnd": true, "widowControl": true, "keepNext": true, "keepLines": true}
 
+// wdLists are the lists of properties.
+var wdLists = map[string]bool{"pPr": true, "rPr": true, "tblPr": true, "trPr": true, "tcPr": true, "tabs": true, "pBdr": true,
+	"tblBorders": true, "tcBorders": true, "tblCellMar": true, "tcMar": true}
+
 // wdTexts are the elements whose text is kept.
 var wdTexts = map[string]bool{"t": true, "instrText": true, "m:t": true, "a:t": true, "wp:align": true, "wp:posOffset": true}
 
 type wdReader struct {
 	ctx   context.Context
 	dec   *xml.Decoder
+	fits  bool // no tag of it is one that can't be read (tagsFit)
 	seen  int  // elements so far
+	open  int  // those not ended yet
 	left  int  // elements the block being read may still hold
 	deep  int  // wrappers block has gone into
 	cut   bool // a block was larger than that
@@ -182,20 +184,26 @@ type wdReader struct {
 }
 
 func newWdReader(ctx context.Context, b []byte) *wdReader {
-	d := xml.NewDecoder(bytes.NewReader(xmlText(b)))
+	b = xmlText(b)
+	d := xml.NewDecoder(bytes.NewReader(b))
 	d.Strict = false
 	d.Entity = xml.HTMLEntity
 	d.CharsetReader = func(_ string, r io.Reader) (io.Reader, error) { return r, nil }
-	return &wdReader{ctx: ctx, dec: d, left: wdMaxNodes, names: map[xml.Name]string{}}
+	return &wdReader{ctx: ctx, dec: d, fits: tagsFit(b), left: wdMaxNodes, names: map[xml.Name]string{}}
 }
 
 func (r *wdReader) token() (xml.Token, error) {
+	if !r.fits {
+		return nil, errDocTooBig
+	}
 	tok, err := r.dec.Token()
 	if err != nil {
 		return nil, err
 	}
-	if _, ok := tok.(xml.StartElement); ok {
-		if r.seen++; r.seen > docMaxElements {
+	switch tok.(type) {
+	case xml.StartElement:
+		r.seen++
+		if r.open++; r.seen > docMaxElements || r.open > docMaxDepth {
 			return nil, errDocTooBig
 		}
 		if r.seen%4096 == 0 {
@@ -203,8 +211,20 @@ func (r *wdReader) token() (xml.Token, error) {
 				return nil, err
 			}
 		}
+	case xml.EndElement:
+		r.open--
 	}
 	return tok, nil
+}
+
+// skip goes to the end of the element that was just begun.
+func (r *wdReader) skip() error {
+	for end := r.open - 1; r.open > end; {
+		if _, err := r.token(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // enter goes to the first element of that name, wherever it is; its content
@@ -236,7 +256,7 @@ func (r *wdReader) block() (*wdNode, error) {
 				r.deep++
 				continue
 			default:
-				return r.tree(t, name, 1)
+				return r.tree(t, name)
 			}
 		case xml.EndElement:
 			if r.deep == 0 {
@@ -247,11 +267,8 @@ func (r *wdReader) block() (*wdNode, error) {
 	}
 }
 
-func (r *wdReader) tree(se xml.StartElement, name string, depth int) (*wdNode, error) {
-	if depth > docMaxDepth {
-		return nil, errDocTooBig
-	}
-	n := &wdNode{name: name}
+func (r *wdReader) tree(se xml.StartElement, name string) (*wdNode, error) {
+	n := &wdNode{name: name, attrs: make([]wdAttr, 0, min(len(se.Attr), wdMaxAttrs))}
 	for _, a := range se.Attr {
 		if len(n.attrs) == wdMaxAttrs {
 			break
@@ -267,6 +284,7 @@ func (r *wdReader) tree(se xml.StartElement, name string, depth int) (*wdNode, e
 			n.attrs = append(n.attrs, wdAttr{k, a.Value})
 		}
 	}
+	r.left -= len(n.attrs) / 4
 	var text []byte
 	for {
 		tok, err := r.token()
@@ -276,15 +294,15 @@ func (r *wdReader) tree(se xml.StartElement, name string, depth int) (*wdNode, e
 		switch t := tok.(type) {
 		case xml.StartElement:
 			sub := r.name(t.Name)
-			if idle := wdIdle[sub]; idle || r.left <= 1 {
+			if idle := wdIdle[sub] || wdLists[name] && len(n.kids) >= wdMaxProps; idle || r.left <= 1 {
 				r.cut = r.cut || !idle
-				if err := r.dec.Skip(); err != nil {
+				if err := r.skip(); err != nil {
 					return nil, err
 				}
 				continue
 			}
 			r.left--
-			k, err := r.tree(t, sub, depth+1)
+			k, err := r.tree(t, sub)
 			if err != nil {
 				return nil, err
 			}

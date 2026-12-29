@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 	"unicode/utf16"
 
 	"golang.org/x/net/html"
@@ -236,6 +238,45 @@ func TestDrawnRoute(t *testing.T) {
 		if w.Code == 422 && (w.Header().Get("ETag") != "" || w.Header().Get("Cache-Control") != "no-store") {
 			t.Errorf("%s: a refusal that is kept: %v", q, w.Header())
 		}
+	}
+}
+
+// Many ask at once and half of them go away: everybody who waits is answered,
+// and nobody's turn is kept.
+func TestDrawnMany(t *testing.T) {
+	ag, mux := accessFixture(t)
+	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
+	doc := docxOf(strings.Repeat(wdParaXML("", "some words"), 2000)+`<w:p>`+wdPicXML(`r:embed="P"`, 300, 200, "")+`</w:p>`,
+		[2]string{"rels", drawnRel("P", "image", "p.png")}, [2]string{"p.png", string(drawnNoise(t, 500, 400))})
+	if _, _, _, err := ag.putFileData(context.Background(), id, "d.docx", doc, mimeDocx, nil); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := range 16 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			leaves := i%2 == 0
+			if leaves {
+				time.AfterFunc(time.Duration(i)*2*time.Millisecond, cancel)
+			}
+			r := httptest.NewRequest("GET", fmt.Sprintf("/runs/%d/drawn?path=d.docx", id), nil).WithContext(ctx)
+			r.Header.Set("X-XBin-From", asAlice.from)
+			r.Header.Set("X-XBin-Role", "admin")
+			r.Header.Set("X-XBin-User", asAlice.user)
+			r.Header.Set("X-XBin-User-Level", asAlice.level)
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, r)
+			if w.Code != 200 && !leaves {
+				t.Errorf("one who waits: %d %s", w.Code, w.Body.String())
+			}
+		}()
+	}
+	wg.Wait()
+	if len(drawnSem) != 0 || len(thumbSem) != 0 {
+		t.Fatalf("turns still taken: %d of drawing, %d of pictures", len(drawnSem), len(thumbSem))
 	}
 }
 
