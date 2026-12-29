@@ -23,10 +23,13 @@ import Testing
         #expect(r.tiles.count == 3 && rows.map(\.tile) == ["apps/orders", "apps/shop", "apps/stock"] && rows.map(\.name) == ["Orders", "Shop", "Stock"])
         #expect(SeveralWords.facts(rows[0]) == ["starts here"])
         #expect(SeveralWords.facts(rows[1]) == ["bob, ann and eve can change it"], "everyone, never cut")
-        #expect(SeveralWords.facts(rows[2]) == ["another agent works on it", "bob can change it"])
+        #expect(SeveralWords.facts(rows[2]) == ["another agent works on it", "bob can change it, and you trust it"])
         #expect(rows.map { SeveralWords.ticks($0, continuing: false) } == [false, true, true])
         #expect(SeveralWords.left(rows, without: ["apps/orders", "apps/stock"]) == ["apps/orders", "apps/shop"], "the tile it starts in stays")
         #expect(SeveralWords.left(rows, without: []) == ["apps/orders", "apps/shop", "apps/stock"])
+        // read again for fewer: the request goes on asking for all three
+        #expect(try StartWords.sheetHeading(SeveralWords.drawn(Self.start([Self.orders, Self.shop]), for: ["apps/orders", "apps/shop"])).plain == "Start an agent on 2 tiles?")
+        #expect(try StartWords.sheetHeading(SeveralWords.drawn(Self.start([]), for: ["apps/orders"])).plain == "Start a tile agent in Orders?")
         // one tile: nothing of this
         #expect(SeveralWords.tiles(try Self.start([Self.orders])) == [])
         #expect(SeveralWords.tiles(start: .null) == [])

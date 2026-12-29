@@ -41,6 +41,14 @@ public enum SeveralWords {
         public var id: String { tile }
     }
 
+    /// A start read again for `tiles` of its tiles: xbind draws its preview
+    /// for them; the request itself still asks for all.
+    public static func drawn(_ r: DelegateRequest, for tiles: [String]) -> DelegateRequest {
+        var out = r
+        out.tiles = tiles.count > 1 ? tiles : []
+        return out
+    }
+
     /// The rows of a start request's sheet; none for a start on one tile.
     public static func tiles(_ r: DelegateRequest) -> [Tile] { r.kind == .session ? tiles(start: r.session) : [] }
 
@@ -70,7 +78,7 @@ public enum SeveralWords {
     public static func facts(_ t: Tile, continuing: Bool = false) -> [String] {
         [t.first ? "starts here" : t.has && continuing ? "it has it already" : "", t.new ? "this plan makes it" : "",
          t.agents > 0 ? (t.agents == 1 ? "another agent works on it" : "\(t.agents) other agents work on it") : "",
-         t.others.isEmpty ? "" : "\(names(t.others)) can change it"].filter { !$0.isEmpty }
+         t.others.isEmpty ? "" : "\(names(t.others)) can change it\(t.trusted ? ", and you trust it" : "")"].filter { !$0.isEmpty }
     }
 
     /// "bob", "bob and ann", "bob, ann and eve": everyone, never cut.

@@ -335,7 +335,7 @@ final class WorkspaceAgentModel {
     /// A start on several tiles as it would be on these of them (nil: it couldn't be read).
     func request(_ id: String, tiles: [String]) async -> DelegateRequest? {
         guard let r = try? await send(DelegateRoute.request(id, tiles: tiles)), r.isSuccess else { return nil }
-        return DelegateRequest(json: try? r.json())
+        return DelegateRequest(json: try? r.json()).map { SeveralWords.drawn($0, for: tiles) }
     }
 
     @discardableResult
