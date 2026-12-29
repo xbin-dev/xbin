@@ -521,37 +521,31 @@ func writeSheet(ctx context.Context, data []byte, ops []sheetOp) (out []byte, re
 			cur = sh
 		}
 	}
-	// Excel and LibreOffice recompute on open: a workbook written here has
-	// no cached results for its formulas
+	// Excel and LibreOffice recompute on open, whatever results are stored
 	t := true
 	_ = f.SetCalcProps(&excelize.CalcPropsOptions{FullCalcOnLoad: &t})
 	buf, err := f.WriteToBuffer()
 	if err != nil {
 		return nil, res, err
 	}
-	res.Results = formulaResults(ctx, buf.Bytes(), formulaCells[:min(len(formulaCells), 100)])
-	return buf.Bytes(), res, nil
+	out, res.Results = buf.Bytes(), nil
+	if b, err := openSheets(ctx, out); err == nil {
+		until := time.Now().Add(xlsxCalcTime)
+		if with, err := b.storeResults(ctx, out, until); err == nil { // (else it is as good as it was)
+			out = with
+		}
+		res.Results = b.formulaResults(formulaCells[:min(len(formulaCells), 100)])
+	}
+	return out, res, nil
 }
 
-// formulaResults says what the formulas in these cells (sheet, place) of a
-// workbook come to.
-func formulaResults(ctx context.Context, data []byte, cells [][2]string) (out []string) {
-	if len(cells) == 0 {
-		return nil
-	}
-	b, err := openSheets(ctx, data)
-	if err != nil {
-		return nil
-	}
-	until := time.Now().Add(xlsxCalcTime)
+// formulaResults says what the formulas in these cells (sheet, place) come to.
+func (b *viewBook) formulaResults(cells [][2]string) (out []string) {
 	for _, fc := range cells {
 		is := "not calculated here"
-		for i, sh := range b.sheets {
-			if !strings.EqualFold(sh.Name, fc[0]) || b.readSheet(ctx, data, sh) != nil {
+		for _, sh := range b.sheets {
+			if sh.data == nil || !strings.EqualFold(sh.Name, fc[0]) {
 				continue
-			}
-			if !sh.data.calcDone {
-				b.calculate(ctx, data, i, until)
 			}
 			if c := sh.data.at(cellRef(fc[1])); c != nil && c.kind != cellNone {
 				is = b.cellSaid(*c)
