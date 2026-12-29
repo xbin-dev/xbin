@@ -355,8 +355,11 @@ extension E2EServer {
     }
 
     /// A session of the scripted agent on `tiles`, the first first.
-    func startSeveral(_ tiles: [String]) async throws -> String {
-        let d = try await send("POST", "/api/xbin/term/sessions", json: ["kind": "agent", "cwd": tiles[0], "tiles": tiles, "provider": "fake"])
+    /// (`mode` "yolo": it asks nobody before a step).
+    func startSeveral(_ tiles: [String], mode: String = "") async throws -> String {
+        var body: [String: Any] = ["kind": "agent", "cwd": tiles[0], "tiles": tiles, "provider": "fake"]
+        if !mode.isEmpty { body["mode"] = mode }
+        let d = try await send("POST", "/api/xbin/term/sessions", json: body)
         let o = try JSONSerialization.jsonObject(with: d) as? [String: Any]
         return try XCTUnwrap(o?["id"] as? String, "the new session's id")
     }

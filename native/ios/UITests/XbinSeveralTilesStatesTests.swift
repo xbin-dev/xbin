@@ -70,7 +70,7 @@ final class XbinSeveralTilesStatesTests: XCTestCase {
             let answer = try await s.send("GET", "/api/\(t)/")
             XCTAssertEqual(String(decoding: answer, as: UTF8.self), "ok", "\(t) serves")
         }
-        let id = try await s.startSeveral(all)
+        let id = try await s.startSeveral(all, mode: "yolo")
         // a turn that breaks one: xbind tells the agent, which answers that
         try await s.prompt(id, "run: " + file(broken, "raise SystemExit('no table orders_v2')"))
         _ = try await s.waitForTurn(id, 2, timeout: 60)
@@ -93,8 +93,9 @@ final class XbinSeveralTilesStatesTests: XCTestCase {
             XCTAssertEqual(head.label, "5 tiles")
             e.shot("severalstates-01-session-\(mode)")
             // (what xbind told the agent when the turn ended; the turns since stand below it)
-            for _ in 0..<12 where !e.containing("sent by xbin").exists { e.app.swipeDown() }
-            XCTAssertTrue(e.containing("sent by xbin").exists, "it says who sent it")
+            let from = e.containing("sent by xbin")
+            for _ in 0..<12 where !e.hittableInWindow(from) { e.app.swipeDown() }
+            XCTAssertTrue(e.hittableInWindow(from), "it says who sent it")
             e.shot("severalstates-01b-from-xbin-\(mode)")
             head.tap()
             for (t, word) in [(first, "not live yet"), (broken, "failed"), (slow, "building"), (shared, "another agent works on it"), (live, "live")] {
