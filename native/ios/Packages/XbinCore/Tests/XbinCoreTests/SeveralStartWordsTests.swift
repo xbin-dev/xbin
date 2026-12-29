@@ -58,6 +58,14 @@ import Testing
         }
     }
 
+    /// What a fresh home means, also for a conversation that runs; and who answered it for one of the tiles isn't asked.
+    @Test func aFreshHome() throws {
+        #expect([false, true].map { TilesHomeQuestion.Words.freshLine(talk: $0) } == (try vectors()["fresh"]?.arrayValue ?? []).map(\.stringValue))
+        func home(_ s: String) throws -> JSONValue { try JSONValue(parsing: #"{"home":\#(s)}"#) }
+        #expect(try TileHomeQuestion.settles(home(#"{"mode":"fresh","choice":"fresh"}"#)) && TileHomeQuestion.settles(home(#"{"mode":"copy","choice":"fresh"}"#)))
+        #expect(try !TileHomeQuestion.settles(home(#"{"mode":"fresh","ask":true}"#)) && !TileHomeQuestion.settles(home(#"{"mode":"own","choice":"fresh"}"#)) && !TileHomeQuestion.settles(nil))
+    }
+
     /// The brief's lines that the rows say aren't text that waits to be read.
     @Test func whatTheRowsSayAgain() throws {
         let v = try vectors(), brief = v["brief"]?.stringValue ?? ""

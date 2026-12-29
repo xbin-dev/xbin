@@ -189,7 +189,7 @@ public enum SeveralWords {
         public var line: String { "Others can change \(names(question.tiles.map { $0.name.isEmpty ? $0.tile : $0.name }))" }
         /// The two answers, the first one ready.
         public var fresh: (label: String, line: String) {
-            home ? (TilesHomeQuestion.Words.fresh, "Nothing from your home is visible to these tiles") : ("Start without my sign-in", "It starts signed out, or on the workspace's model")
+            home ? (TilesHomeQuestion.Words.fresh, TilesHomeQuestion.Words.freshLine()) : ("Start without my sign-in", "It starts signed out, or on the workspace's model")
         }
     }
 

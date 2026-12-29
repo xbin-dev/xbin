@@ -74,6 +74,12 @@ public struct TileHomeQuestion: Sendable, Equatable, Identifiable {
         return TileHomeQuestion(trust: answer?["home"]?["trust"], tile: tile)
     }
 
+    /// The person answered "a fresh home" for that tile: a session on it and
+    /// others has one, and nobody is asked (the web's askSet).
+    public static func settles(_ answer: JSONValue?) -> Bool {
+        ["fresh", "copy"].contains(answer?["home"]?["mode"]?.stringValue ?? "") && answer?["home"]?["choice"]?.stringValue == "fresh"
+    }
+
     /// Its facts, a row each.
     public var facts: [(label: String, people: [String])] {
         [("Owner", [owner]), ("Can change its code", editors), ("Could change it before", past)].filter { !$0.people.isEmpty }
@@ -86,6 +92,9 @@ public struct TilesHomeQuestion: Sendable, Equatable, Identifiable {
 
     public var tiles: [TileHomeQuestion]
     public var id: String { tiles.map { "\($0.tile) \($0.basis)" }.joined(separator: "|") }
+    /// The tiles are given to a running conversation in the person's own
+    /// home, where its coding agent has its own copy of it.
+    public var talk = false
 
     public init?(_ tiles: [TileHomeQuestion]) {
         guard !tiles.isEmpty else { return nil }
@@ -155,7 +164,9 @@ public struct TilesHomeQuestion: Sendable, Equatable, Identifiable {
             return (now ? "Someone else can change \(what)." : "Someone else could change \(what) before.") + " What may it see of your home?"
         }
         public static let fresh = "Use a fresh home"
-        public static let freshLine = "Nothing from your home is visible to these tiles"
+        public static func freshLine(talk: Bool = false) -> String {
+            "Nothing from your home is visible to them" + (talk ? ". The agent starts anew and is told what was said" : "")
+        }
         public static func trust(_ tiles: [TileHomeQuestion]) -> String { tiles.count == 1 ? "Trust \(name(tiles.first))" : "Trust these \(tiles.count) tiles" }
         public static func risk(_ n: Int) -> String { "\(n == 1 ? "Its" : "Their") code, and whoever can change it, can read and change your home (git identity, SSH keys, logins) and use your saved sign-in." }
         public static let changed = "A tile changed while you were deciding. Look again."

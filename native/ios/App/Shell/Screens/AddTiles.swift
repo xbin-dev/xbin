@@ -198,7 +198,7 @@ struct TilesHomeSheet: View {
                             .font(.footnote).foregroundStyle(XbinColor.danger)
                             .accessibilityIdentifier("tiles-home-problem")
                     }
-                    choice(TilesHomeQuestion.Words.freshLine) {
+                    choice(TilesHomeQuestion.Words.freshLine(talk: q?.talk ?? false)) {
                         Button { model.answer(.fresh) } label: { Text(verbatim: TilesHomeQuestion.Words.fresh).frame(maxWidth: .infinity, minHeight: 34) }
                             .xbinPrimary()
                             .accessibilityIdentifier("tiles-home-fresh")

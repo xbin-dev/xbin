@@ -219,6 +219,10 @@ import Testing
         #expect(DelegationWords.Standing.label == st?["label"]?.stringValue && DelegationWords.Standing.note == st?["tip"]?.stringValue)
         #expect(DelegationWords.standingLines("\n\n" + (st?["block"]?.stringValue ?? "")) == st?["lines"]?.stringValue)
         #expect(DelegationWords.readWeb == v["small"]?["readWeb"]?.stringValue)
+        // what a start's session reaches: no internet only of one that is offline
+        let nets = try #require(v["small"]?["networks"]?.arrayValue)
+        #expect(nets.count >= 6)
+        for n in nets { #expect(DelegationWords.networkWords(n["session"] ?? .null) == n["says"]?.stringValue, "\(n)") }
         // the Preferences of the web and MCP tools (D239): what the person set, what the policy lets them
         let prefs = try #require(v["small"]?["netPrefs"]?.arrayValue)
         #expect(prefs.count >= 5)

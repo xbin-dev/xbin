@@ -1729,6 +1729,7 @@ enum AgentDemoData {
         "noSignIn": true,
         "signIn": "connector",
         "net": "none",
+        "netLabel": "offline",
         "modes": [
          {
           "id": "read-only",
@@ -1765,6 +1766,7 @@ enum AgentDemoData {
         "signIn": "needed",
         "signInId": "si_1",
         "net": "internet",
+        "netLabel": "internet",
         "signInTrust": {
          "tile": "apps/eui",
          "basis": "tb_1",
@@ -1951,6 +1953,7 @@ enum AgentDemoData {
         "noSignIn": true,
         "signIn": "connector",
         "net": "none",
+        "netLabel": "offline",
         "modes": [
          {
           "id": "read-only",
@@ -1987,6 +1990,7 @@ enum AgentDemoData {
         "signIn": "needed",
         "signInId": "si_1",
         "net": "internet",
+        "netLabel": "internet",
         "signInTrust": {
          "tile": "apps/eui",
          "basis": "tb_1",
@@ -2315,6 +2319,7 @@ enum AgentDemoData {
         "noSignIn": true,
         "signIn": "connector",
         "net": "none",
+        "netLabel": "offline",
         "modes": [
          {
           "id": "read-only",
@@ -2351,6 +2356,7 @@ enum AgentDemoData {
         "signIn": "needed",
         "signInId": "si_1",
         "net": "internet",
+        "netLabel": "internet",
         "signInTrust": {
          "tile": "apps/eui",
          "basis": "tb_1",
@@ -2556,6 +2562,7 @@ enum AgentDemoData {
         "noSignIn": true,
         "signIn": "connector",
         "net": "none",
+        "netLabel": "offline",
         "modes": [
          {
           "id": "read-only",
@@ -2592,6 +2599,7 @@ enum AgentDemoData {
         "signIn": "needed",
         "signInId": "si_1",
         "net": "internet",
+        "netLabel": "internet",
         "signInTrust": {
          "tile": "apps/eui",
          "basis": "tb_1",
@@ -2917,6 +2925,7 @@ enum AgentDemoData {
         "noSignIn": true,
         "signIn": "connector",
         "net": "none",
+        "netLabel": "offline",
         "modes": [
          {
           "id": "read-only",
@@ -2953,6 +2962,7 @@ enum AgentDemoData {
         "signIn": "needed",
         "signInId": "si_1",
         "net": "internet",
+        "netLabel": "internet",
         "signInTrust": {
          "tile": "apps/eui",
          "basis": "tb_1",
@@ -3139,6 +3149,7 @@ enum AgentDemoData {
         "noSignIn": true,
         "signIn": "connector",
         "net": "none",
+        "netLabel": "offline",
         "modes": [
          {
           "id": "read-only",
@@ -3175,6 +3186,7 @@ enum AgentDemoData {
         "signIn": "needed",
         "signInId": "si_1",
         "net": "internet",
+        "netLabel": "internet",
         "signInTrust": {
          "tile": "apps/eui",
          "basis": "tb_1",
@@ -3361,6 +3373,7 @@ enum AgentDemoData {
         "noSignIn": true,
         "signIn": "connector",
         "net": "none",
+        "netLabel": "offline",
         "modes": [
          {
           "id": "read-only",
@@ -3397,6 +3410,7 @@ enum AgentDemoData {
         "signIn": "needed",
         "signInId": "si_1",
         "net": "internet",
+        "netLabel": "internet",
         "signInTrust": {
          "tile": "apps/eui",
          "basis": "tb_1",
@@ -3576,6 +3590,7 @@ enum AgentDemoData {
         "modelsKnown": false,
         "signIn": "needed",
         "net": "internet",
+        "netLabel": "internet",
         "modes": [
          {
           "id": "default",
@@ -3608,6 +3623,7 @@ enum AgentDemoData {
         "noSignIn": true,
         "signIn": "connector",
         "net": "none",
+        "netLabel": "offline",
         "modes": [
          {
           "id": "read-only",
@@ -3907,6 +3923,7 @@ enum AgentDemoData {
         "noSignIn": true,
         "signIn": "connector",
         "net": "none",
+        "netLabel": "offline",
         "modes": [
          {
           "id": "read-only",
@@ -3943,6 +3960,7 @@ enum AgentDemoData {
         "signIn": "needed",
         "signInId": "si_1",
         "net": "internet",
+        "netLabel": "internet",
         "signInTrust": {
          "tile": "apps/eui",
          "basis": "tb_1",
@@ -4232,6 +4250,7 @@ enum AgentDemoData {
         "noSignIn": true,
         "signIn": "connector",
         "net": "none",
+        "netLabel": "offline",
         "modes": [
          {
           "id": "read-only",
@@ -4268,6 +4287,7 @@ enum AgentDemoData {
         "signIn": "needed",
         "signInId": "si_1",
         "net": "internet",
+        "netLabel": "internet",
         "signInTrust": {
          "tile": "apps/eui",
          "basis": "tb_1",
@@ -4416,6 +4436,7 @@ enum AgentDemoData {
         "signIn": "needed",
         "signInId": "si_1",
         "net": "internet",
+        "netLabel": "internet",
         "modes": [
          {
           "id": "default",
@@ -4448,6 +4469,7 @@ enum AgentDemoData {
         "noSignIn": true,
         "signIn": "connector",
         "net": "none",
+        "netLabel": "offline",
         "modes": [
          {
           "id": "read-only",
@@ -4566,6 +4588,7 @@ enum AgentDemoData {
         "noSignIn": true,
         "signIn": "connector",
         "net": "none",
+        "netLabel": "offline",
         "modes": [
          {
           "id": "read-only",
@@ -4602,6 +4625,7 @@ enum AgentDemoData {
         "signIn": "needed",
         "signInId": "si_1",
         "net": "internet",
+        "netLabel": "internet",
         "signInTrust": {
          "tile": "apps/eui",
          "basis": "tb_1",
@@ -4795,6 +4819,7 @@ enum AgentDemoData {
         "noSignIn": true,
         "signIn": "connector",
         "net": "none",
+        "netLabel": "offline",
         "modes": [
          {
           "id": "read-only",
@@ -4831,6 +4856,7 @@ enum AgentDemoData {
         "signIn": "needed",
         "signInId": "si_1",
         "net": "internet",
+        "netLabel": "internet",
         "signInTrust": {
          "tile": "apps/eui",
          "basis": "tb_1",
@@ -5060,6 +5086,7 @@ enum AgentDemoData {
         "noSignIn": true,
         "signIn": "connector",
         "net": "none",
+        "netLabel": "offline",
         "modes": [
          {
           "id": "read-only",
@@ -5096,6 +5123,7 @@ enum AgentDemoData {
         "signIn": "needed",
         "signInId": "si_1",
         "net": "internet",
+        "netLabel": "internet",
         "signInTrust": {
          "tile": "apps/eui",
          "basis": "tb_1",
@@ -5284,6 +5312,7 @@ enum AgentDemoData {
         "noSignIn": true,
         "signIn": "connector",
         "net": "none",
+        "netLabel": "offline",
         "modes": [
          {
           "id": "read-only",
@@ -5403,6 +5432,7 @@ enum AgentDemoData {
         "noSignIn": true,
         "signIn": "connector",
         "net": "none",
+        "netLabel": "offline",
         "modes": [
          {
           "id": "read-only",
@@ -5439,6 +5469,7 @@ enum AgentDemoData {
         "signIn": "needed",
         "signInId": "si_1",
         "net": "internet",
+        "netLabel": "internet",
         "signInTrust": {
          "tile": "apps/eui",
          "basis": "tb_1",
@@ -5627,6 +5658,7 @@ enum AgentDemoData {
         "noSignIn": true,
         "signIn": "connector",
         "net": "none",
+        "netLabel": "offline",
         "modes": [
          {
           "id": "read-only",
@@ -5663,6 +5695,7 @@ enum AgentDemoData {
         "signIn": "needed",
         "signInId": "si_1",
         "net": "internet",
+        "netLabel": "internet",
         "signInTrust": {
          "tile": "apps/eui",
          "basis": "tb_1",

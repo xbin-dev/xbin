@@ -124,9 +124,6 @@ export const requests = [
   session(),
   // the default of a start the agent asks for: its coding agent's work mode, which acts without asking (D251)
   session({ asks: false, mode: 'auto', net: 'internet', api: false, model: '', credentials: 'own' }, { id: 'rq_never' }),
-  // the network its session gets, by xbind's name for it; asked for and not named (an older xbind); the default there
-  session({ net: 'internet', netLabel: 'internet' }, { id: 'rq_net' }), session({ net: 'org', netLabel: 'org network (devs)' }, { id: 'rq_net_org' }),
-  session({ net: 'org' }, { id: 'rq_net_bare' }), session({ net: '' }, { id: 'rq_net_default' }), session({ net: 'none', netLabel: 'offline' }, { id: 'rq_net_none' }),
   session({ resume: 'ses_1', providerName: '', model: '' }, { id: 'rq_resume' }),
   // a resume whose last mode was a bypass one: never taken — it resumes in the work mode, and says so (D251 review M2)
   session({ resume: 'ses_2', providerName: '', model: '', mode: 'auto', asks: false, resumeModeNotTaken: 'bypassPermissions' }, { id: 'rq_resume_bypass' }),
@@ -914,6 +911,9 @@ out.small = {
   clips: ['', 'short', 'x'.repeat(4000), 'x'.repeat(4001), '😀'.repeat(4002), `${'a'.repeat(3999)}😀b`].map((input) => ({ input, ...W.clipText(input), note: W.clipNote(W.clipText(input)) })),
   // the Preferences of the web and MCP tools (D239), from GET /delegate/state: what the person set, what the policy lets them
   readWeb: W.READ_WEB,
+  // the network a start's session gets, by xbind's name for it; asked for and not named (an older xbind); the default there
+  networks: [{ net: 'none', netLabel: 'offline' }, { net: 'internet', netLabel: 'internet' }, { net: 'org', netLabel: 'org network (devs)' }, { net: 'org' }, { net: '' }, {}]
+    .map((s) => ({ session: s, says: W.sessionRows({ kind: 'session', preview: { session: s } }).network })),
   netPrefs: [
     {}, { web: true, mcp: true, mcpReadOnly: true },
     { web: true, net: { web: { policy: 'read' }, mcp: { policy: 'off', why: 'Using MCP tools is off for this workspace — an admin can change it (the workspace agent’s settings)' } } },

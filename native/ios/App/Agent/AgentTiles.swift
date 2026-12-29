@@ -56,7 +56,7 @@ final class AgentTilesModel {
         let all = p.tiles.all
         // others can change one of them: which home, asked once, before anything ends
         attempt {
-            guard await self.home.settle(s.workspace, SessionTiles(s.cwd ?? "", all)) else { return }
+            guard await self.home.settle(s.workspace, SessionTiles(s.cwd ?? "", all), talk: !s.homeIsFresh) else { return }
             try await s.reopen(RestartOptions(tiles: all, homeAsk: true), wait: RestartWait(tiles: all))
         }
     }

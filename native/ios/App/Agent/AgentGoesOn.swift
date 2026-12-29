@@ -224,7 +224,7 @@ extension AgentScreenModel {
                 id = e.to // opened again meanwhile
             } catch let e as AgentAPIError where again < 4 && e.needsHome {
                 // a tile changed since it was answered
-                guard let t = options.tiles, await tiles.home.settle(workspace, SessionTiles(cwd ?? "", t)) else { return false }
+                guard let t = options.tiles, await tiles.home.settle(workspace, SessionTiles(cwd ?? "", t), talk: !homeIsFresh) else { return false }
             }
         }
     }

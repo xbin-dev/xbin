@@ -13,7 +13,7 @@ const at = (p) => new URL(`../../web/${p}`, import.meta.url).href;
 const V = await import(at('agent-several-words.js'));
 const S = await import(at('agent-start-words.js'));
 const W = await import(at('agent-chrome-words.js'));
-const { homeBody, homePeopleWords } = await import(at('agent-signins.js'));
+const { homeBody, homePeopleWords, homeSetWords } = await import(at('agent-signins.js'));
 
 const T = (tile, o = {}) => ({ tile, name: tile.split('/').pop(), level: 'terminal', ...o });
 const ORDERS = T('apps/orders', { reason: 'it owns the order', first: true }), SHOP = T('apps/shop', { reason: 'it creates orders', others: ['bob', 'ann', 'eve'] });
@@ -70,6 +70,6 @@ const people = PEOPLE.map((tiles) => ({ tiles, people: homePeopleWords(tiles.map
 const WHY = `Goal: one API.\nWhy each tile:\n${[ORDERS, SHOP].map((t) => `- ${t.tile}: ${t.reason}`).join('\n')}\n- apps/stock: another`;
 const again = REQS.filter((r) => r.kind === 'session').map((r) => ({ id: r.id, said: V.saidInRows(r, WHY) }));
 
-export const severalStartWords = { words: V.SET, knows: V.KNOWS_TILES, requests: REQS.map(one), people, brief: WHY, again };
+export const severalStartWords = { words: V.SET, knows: V.KNOWS_TILES, requests: REQS.map(one), people, brief: WHY, again, fresh: [false, true].map((talk) => homeSetWords(PEOPLE[0], false, talk).fresh.line) };
 export const text = () => `${JSON.stringify(severalStartWords, null, 1)}\n`;
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) process.stdout.write(text());
