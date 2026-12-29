@@ -64,9 +64,11 @@ async function open(viewport = { width: 1300, height: 800 }, before = null, them
       'numbers.xlsx': [{ name: 'Numbers', layout: { rows: 12, cols: 6, width: 90, height: 20, widths: [[1, 1, 50], [3, 3, 50], [5, 5, 50]], merges: [[1, 9, 2, 9], [1, 10, 1, 11]] },
         cell: (r, c) => ({ 1: [n('1250000.5'), { t: 'x' }, { t: '1250000.5' }, { t: 'x' }, { t: 'a long word here' }], 2: [n('12.5'), null, { t: '1250000.5' }], 3: [n('-1,250,000.50', { s: '1' }), null, { t: '4400 1250 0000', s: '2' }], 4: [n('1250000.5', { s: '2' }), null, n('2026-01-02')], 5: [n('0.5'), null, n('1,250', { s: '3' })],
           9: [n('123456789012')], 10: [n('1250000.5')] })[r]?.[c - 1] || null, styles: { 1: { b: true }, 2: { w: true }, 3: { z: 24 } } }],
+      // …and one that is merged over the edge of what is frozen
+      'edge.xlsx': [{ name: 'Edge', layout: { rows: 40, cols: 12, width: 60, height: 20, freeze: [2, 1], merges: [[1, 3, 4, 3], [2, 5, 5, 5]] }, cell: (r, c) => (r === 3 && c === 1 ? n('123456789012') : r === 5 && c === 2 ? n('1234567890123') : c === 12 ? n(r) : null) }],
       // merged cells: over the frozen heading and its column, groups in a frozen column, some that begin in what is hidden
       'merged.xlsx': [
-        { name: 'Groups', layout: { rows: 300, cols: 8, width: 80, height: 20, freeze: [2, 1], merges: [[1, 1, 1, 2], [5, 1, 5, 3], [2, 1, 3, 1], ...many(20, (i) => [1, 3 + (i - 1) * 6, 1, 2 + i * 6])] }, cell: (r, c) => (c === 1 && r > 2 && (r - 3) % 6 ? null : { t: r <= 2 && c === 1 ? 'Region' : c === 1 ? `Group ${1 + (r - 3) / 6}` : c === 5 && r === 1 ? 'Sum' : `${'ABCDEFGH'[c - 1]}${r}`, ...(c === 1 ? { s: '1' } : {}) }), styles: { 1: { v: 'center' } } },
+        { name: 'Groups', layout: { rows: 300, cols: 8, width: 80, height: 20, freeze: [2, 1], merges: [[1, 1, 1, 2], [5, 1, 5, 3], [2, 1, 3, 1], ...many(20, (i) => [1, 3 + (i - 1) * 6, 1, 2 + i * 6]), ...many(60, (i) => [2, 1 + i * 2, 2, 2 + i * 2])] }, cell: (r, c) => ((c === 1 && r > 2 && (r - 3) % 6) || (c === 2 && r > 2 && !(r % 2)) ? null : { t: r <= 2 && c === 1 ? 'Region' : c === 1 ? `Group ${1 + (r - 3) / 6}` : c === 5 && r === 1 ? 'Sum' : `${'ABCDEFGH'[c - 1]}${r}`, ...(c === 1 ? { s: '1' } : {}) }), styles: { 1: { v: 'center' } } },
         { name: 'Hidden', layout: { rows: 100, cols: 12, width: 60, height: 20, widths: [[2, 2, 0]], heights: [[5, 5, 0], [20, 30, 0]], merges: [[2, 2, 5, 2], [7, 5, 7, 9], [10, 10, 11, 60]] }, cell: (r, c) => ({ '2 2': { t: 'over a hidden column' }, '5 7': { t: 'from a hidden row' }, '10 10': { t: 'with hidden rows in it' } })[`${r} ${c}`] || (c === 12 ? { t: String(r) } : null) },
         { name: 'Label', layout: { rows: 9000, cols: 3, width: 90, height: 20, merges: [[1, 380, 1, 640], [2, 1, 2, 9000]] }, cell: (r, c) => ({ '380 1': { t: 'a label', s: '1' }, '1 2': { t: 'all the way', s: '1' } })[`${r} ${c}`] || (c === 3 ? n(r) : null), styles: { 1: { bg: '#FFE699', v: 'top' } } }],
       // long texts beside empty cells
@@ -79,7 +81,7 @@ async function open(viewport = { width: 1300, height: 800 }, before = null, them
       'huge.xlsx': [{ name: 'Huge', layout: { rows: 800000, cols: 2, width: 90, height: 40 }, cell: (r, c) => n(r * c) }],
       'filtered.xlsx': [{ name: 'None', layout: { rows: 20, cols: 3, width: 64, height: 20, heights: [[1, 20, 0]] }, cell: (r, c) => n(r * c) }],
       // formulas: calculated here, as the file was saved, without a result
-      'sums.xlsx': [{ name: 'Sums', layout: { rows: 400, cols: 4, width: 90, height: 20 }, cell: (r, c) => (c === 1 ? n(r) : c === 2 ? n(r * 2, { f: `A${r}*2`, e: 'c' }) : c === 3 ? n(r * 3, { f: `A${r}*3`, e: 'o' }) : { t: `=A${r}*4`, f: `A${r}*4`, q: true }) }],
+      'sums.xlsx': [{ name: 'Sums', layout: { rows: 400, cols: 4, width: 90, height: 20 }, cell: (r, c) => (c === 1 ? n(r) : c === 2 ? n(r * 2, { f: `A${r}*2`, e: 'c' }) : c === 3 ? n(r * 3, { f: `A${r}*3`, e: 'o', ...(r === 6 ? { c: '#FF0000' } : {}) }) : { t: `=A${r}*4`, f: `A${r}*4`, q: true }) }],
     };
     B['locked.xlsx'] = B['out.xlsx'] = B['book.xlsx'];
     for (const path of Object.keys(B)) F[path] ||= x();
@@ -321,6 +323,12 @@ part('numbers', async () => {
   ok('…a text of digits too, but where it can go on over an empty cell', /^#+$/.test(await c(1, 3)) && (await c(2, 3)) === '1250000.5' && /…|shfig/.test(`${await c(1, 5)}…`), `${await c(1, 3)} ${await c(2, 3)}`);
   ok('…and one that wraps isn\'t broken in two', /^#+$/.test(await c(4, 1)) && /^#+$/.test(await c(3, 3)), `${await c(4, 1)} ${await c(3, 3)}`);
   ok('…over merged cells: the room is all of theirs', (await c(9, 1)) === '123456789012' && /^#+$/.test(await c(10, 1)), `${await c(9, 1)} ${await c(10, 1)}`);
+  await sheet(page, 'edge.xlsx');
+  const whole = await c(3, 1);
+  await to(page, 0, 30);
+  const parts = await page.$$eval('#conv .shrow:not(.shtop .shrow) .shc[data-c="1"], #conv .shc[data-c="2"]', (es) => es.map((e) => e.textContent).filter(Boolean));
+  ok('…not one half of it in the frozen part and the other in the rest', whole === '123456789012' && (await c(3, 1)) === '123456789012' && parts.length === 2 && /^#+$/.test(parts[1]), `${whole}; ${parts.join(' | ')}`);
+  await sheet(page, 'numbers.xlsx');
   await page.click('#conv .shc[data-r="1"][data-c="1"]');
   ok('…the line over the grid says the number, a tip and a screen reader as well', (await bar(page)) === 'A1|1250000.5' && await page.$eval('#conv .shc[data-r="1"][data-c="1"]', (e) => e.dataset.tip === '1250000.5' && e.ariaLabel === '1250000.5'), await bar(page));
   ok('no page errors', errors.length === 0, errors.join(' | '));
@@ -333,6 +341,8 @@ part('results', async () => {
   const how = async (c) => { await page.click(`#conv .shc[data-r="4"][data-c="${c}"]`); return page.$eval('#conv .shbar', (e) => [e.querySelector('.shval').textContent, e.querySelector('.shex')?.textContent || '', e.querySelector('.shex')?.dataset.tip || ''].join('|')); };
   ok('a result that was calculated here says so in a tip', (await how(2)) === '=A4*2|8|Calculated here: the file has no result', await how(2));
   ok('…one the file had says that it may be old, and is muted', (await how(3)) === '=A4*3|12|As the file was saved: it may be out of date' && await page.evaluate(() => { const c = (k) => getComputedStyle(document.querySelector(`#conv .shc[data-r="4"][data-c="${k}"]`)).color; return c(3) !== c(2) && c(1) === c(2); }), await how(3));
+  const ink = (r) => page.$eval(`#conv .shc[data-r="${r}"][data-c="3"]`, (e) => [getComputedStyle(e).color, getComputedStyle(e.querySelector('span')).opacity].join('/'));
+  ok('…but keeps the red its number format gives it, which may be all that says it is less than nothing', (await ink(6)) === 'rgb(255, 0, 0)/0.7' && (await ink(4)).endsWith('/1'), `${await ink(6)} ${await ink(4)}`);
   ok('…a formula without one is shown as itself, and nothing is said to be its result', (await how(4)) === '=A4*4||', await how(4));
   // not all of them were calculated in time
   await page.evaluate(() => { window.__lates = 2; const s = window.__books['sums.xlsx'][0], full = s.cell; s.cell = (r, c, v, late) => (late && c === 2 ? { t: `=A${r}*2`, f: `A${r}*2`, q: true } : full(r, c)); });
@@ -349,12 +359,13 @@ part('results', async () => {
 part('frozen', async () => {
   const { ctx, page, errors } = await open();
   await sheet(page, 'ledger.xlsx');
-  await page.click('#conv .shc[data-r="5"][data-c="2"]');
+  await to(page, 22 * 300);
+  await page.click('#conv .shc[data-r="305"][data-c="2"]');
   const value = await bar(page);
   await page.evaluate(async () => { const g = document.querySelector('#conv .shgrid'), wait = () => new Promise((ok) => setTimeout(ok, 12)); for (let r = 1; r < 30000; r += 380) { g.scrollTop = r * 22; for (let n = 0; n < 40 && (n < 2 || document.querySelector('#conv .shrow.shwait')); n++) await wait(); } });
   await to(page, 1e9);
   ok('the frozen heading stays through thirty thousand rows', (await cell(page, 1, 2)) === 'Debit' && (await cell(page, 30000, 2)) === '60000.1' && (await cell(page, 1, 3)) === 'Credit', `${await cell(page, 1, 2)} ${await cell(page, 30000, 2)}`);
-  ok('…and so does the value of the cell you are on, in the line over the grid', value === 'B5|10.1' && (await bar(page)) === value, `${value} then ${await bar(page)}`);
+  ok('…and so does the value of the cell you are on, in the line over the grid', value === 'B305|610.1' && (await bar(page)) === value, `${value} then ${await bar(page)}`);
   // in a frozen column one goes down without the rest going back to its beginning
   await to(page, 0, 90);
   await page.click('#conv .shc[data-r="6"][data-c="1"]');
@@ -368,7 +379,8 @@ part('merged', async () => {
   const { ctx, page, errors } = await open();
   await sheet(page, 'merged.xlsx');
   const x = async (r, c, dx, dy) => at(page, r, c, dx, dy);
-  ok('a group in a frozen column lies over all of its rows', (await x(3, 1, 30, 10)) === '3,1' && (await x(3, 1, 30, 66)) === '3,1' && (await x(3, 1, 30, 120)) === '3,1' && (await x(9, 1, 30, 30)) === '9,1');
+  const down = []; for (let r = 0; r < 6; r++) down.push(await x(3, 1, 30, r * 22 + 10)); // (the smaller groups beside it begin on its third and fifth row)
+  ok('a group in a frozen column lies over all of its rows', down.every((d) => d === '3,1') && (await x(9, 1, 30, 30)) === '9,1' && (await x(5, 2, 30, 30)) === '5,2', down.join(' '));
   await to(page, 22 * 8, 60);
   // (not the frozen row's any more, once it is scrolled: the rows under it are to be read)
   const over = await page.evaluate(() => { const g = document.querySelector('#conv .shgrid').getBoundingClientRect(), t = document.querySelector('#conv .shtop').getBoundingClientRect(), of = (x, y) => { const e = document.elementFromPoint(x, y)?.closest('.shc'); return e && `${e.dataset.r},${e.dataset.c}`; }; const a = document.querySelector('#conv .shn[data-n="10"]').getBoundingClientRect(), s = document.querySelector('#conv .shl[data-l="5"]').getBoundingClientRect(); return { group: of(g.left + 60, a.top + 10), sum: of(s.left + 20, a.top + 10), top: of(s.left + 20, t.bottom - 6), low: [...document.querySelectorAll('#conv .shtop .shc')].filter((e) => !e.style.clipPath && e.getBoundingClientRect().bottom > t.bottom + 1).length }; });
@@ -570,7 +582,9 @@ part('copying, with a clipboard', async () => {
   const { ctx, page, errors } = await open({ width: 1300, height: 800 }, () => {
     window.__board = [];
     window.ClipboardItem = class { constructor(of) { this.of = of; } };
-    Object.defineProperty(navigator, 'clipboard', { value: { write: async ([item]) => { window.__board.push('asked'); if (window.__noPromise) throw new DOMException('no'); window.__board.push(await (await item.of['text/plain']).text()); }, writeText: async (t) => { window.__board.push(`text ${t}`); } } });
+    let inIt = false; // (is the copy event still being answered?)
+    document.addEventListener('copy', () => { inIt = true; }, true); document.addEventListener('copy', () => { inIt = false; });
+    Object.defineProperty(navigator, 'clipboard', { value: { write: async ([item]) => { window.__board.push(inIt ? 'asked in it' : 'asked later'); if (window.__noPromise) throw new DOMException('no'); window.__board.push(await (await item.of['text/plain']).text()); }, writeText: async (t) => { window.__board.push(`text ${t}`); } } });
   });
   await sheet(page, 'ledger.xlsx');
   await page.evaluate(() => { window.__slow = (q) => (/ 4\d1 /.test(q) ? 60 : 0); });
@@ -578,10 +592,9 @@ part('copying, with a clipboard', async () => {
   await to(page, 22 * 600);
   await page.click('#conv .shc[data-r="605"][data-c="1"]', { modifiers: ['Shift'] });
   await copied(page);
-  const early = await page.evaluate(() => window.__board.length);
   await noted(page, /Copied/);
   const got = await page.evaluate(() => window.__board);
-  ok('the clipboard is asked in the copy itself, with a promise of the text', early === 1 && got.length === 2 && got[1].split('\n').length === 604 && got[1].split('\n').every((l, i) => l === `${i + 2 + 0.1}`), `${early} ${got.length}`);
+  ok('the clipboard is asked in the copy itself, with a promise of the text', got.length === 2 && got[0] === 'asked in it' && got[1].split('\n').length === 604 && got[1].split('\n').every((l, i) => l === `${i + 2 + 0.1}`), `${got[0]} ${got.length}`);
   await page.evaluate(() => { window.__board.length = 0; window.__noPromise = true; });
   await page.click('#conv .shc[data-r="1"][data-c="2"]').catch(() => {});
   await to(page, 22 * 2000);
@@ -601,7 +614,7 @@ part('answers that don\'t come', async () => {
   // before the first one: the grid is there, grey
   await page.evaluate(() => { window.__slow = (q) => (/ledger/.test(q) ? 700 : 0); });
   await go(page, 'ledger.xlsx');
-  await page.waitForFunction(() => { const g = document.querySelector('#conv .shgrid.shghost'); return g && getComputedStyle(g.querySelector('.shall')).visibility === 'visible' && g.querySelector('.shl').textContent === 'A' && g.querySelectorAll('.shrow.shwait').length > 15; });
+  await page.waitForFunction(() => { const g = document.querySelector('#conv .shgrid.shghost'); return g && getComputedStyle(g.querySelector('.shall')).visibility === 'visible' && g.querySelector('.shl').offsetWidth > 40 && g.querySelector('.shl').textContent === 'A' && g.querySelectorAll('.shrow.shwait').length > 15; });
   ok('while a workbook loads: letters, numbers and grey rows', (await page.getAttribute('#conv .shv', 'aria-busy')) === 'true');
   await page.waitForSelector('#conv .shgrid:not(.shghost)');
   // the first one fails once

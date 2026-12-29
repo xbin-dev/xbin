@@ -108,6 +108,11 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     } catch (e) { s.err = e.message; }
     changed();
   }
+  // now: the open file as it is now, where the version that was read isn't kept any more
+  async function now(s) {
+    try { const l = await actions.files(run); if (sel !== s) return; list = l || []; } catch (e) { s.err = e.message; changed(); return; }
+    read(s);
+  }
   // see: the open file's view, where it has one and isn't shown as its text; what is typed and not saved is what is seen,
   // but in a table
   function see(s) {
@@ -115,7 +120,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     if (s.text === undefined) s.text = both(s.file) === 'text' || !!d;
     if (s.view && s.view.kind !== k) { s.view.close(); s.view = null; }
     if (!k || s.text) return;
-    if (!s.view) s.view = makeView(run, s.file, { current: () => { list = null; read(s); } });
+    if (!s.view) s.view = makeView(run, s.file, { current: () => now(s) });
     s.view.load(d ? { ...s.file, content: d.text } : s.file);
   }
   // picture: the open file as a preview for its box; whole: the file itself, in its place

@@ -53,7 +53,7 @@ export const SHEET_CSS = `
 .shc.shpp { background: var(--bx-panel); }
 .shc.shpp, .shc.shfl { border-right-color: transparent; border-bottom-color: transparent; }
 .shc.shno { color: var(--bx-muted); font-family: var(--bx-mono); font-size: var(--bx-mono-size); letter-spacing: var(--bx-tracking-code); }
-.shc.shold { color: var(--bx-muted); } .shc.shold.shfl > span { opacity: 0.7; }
+.shc.shold { color: var(--bx-muted); } .shc.shpale > span { opacity: 0.7; }
 .shc.shin::before { content: ''; position: absolute; inset: 0 -1px -1px 0; background: color-mix(in srgb, var(--bx-accent) 14%, transparent); pointer-events: none; }
 .shc.shat { z-index: 1; } .shc.shat::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--bx-border-strong); pointer-events: none; }
 .shgrid:focus .shc.shat::after { border-color: var(--bx-accent); }

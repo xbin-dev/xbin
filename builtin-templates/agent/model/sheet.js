@@ -148,7 +148,7 @@ export const span = (s) => {
 export function copied(sel, cell) {
   const { r1, r2, c1, c2, n } = span(sel), out = [];
   if (n === 1) return (cell(r1, c1) || {}).t || '';
-  const say = (t) => (/[\t\n"]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t);
+  const say = (t) => (/[\t\n\r"]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t);
   for (let r = r1; r <= r2; r++) {
     const row = [];
     for (let c = c1; c <= c2; c++) row.push(say((cell(r, c) || {}).t || ''));

@@ -94,8 +94,10 @@ function look(b, id, own) {
   if (s.t) cls += ' shth';
   if (s.v) cls += s.v === 'top' ? ' shvt' : ' shvm';
   const ink = c.ink ? `color:${c.ink};` : '';
-  // (a result that may be out of date is muted, whatever ink it has; on a fill it is only paler: sheet-css.js)
-  x = { s, cls, size, st: st + ink, old: c.fill ? st + ink : st, side: (s.n || 0) * 9, face: `${s.i ? 'italic ' : ''}${s.b ? 700 : s.t ? 600 : 450}`,
+  // (a result that may be out of date is muted; only paler on a fill, and in an ink that its number format gives it: a red
+  // one may be how it says that it is less than nothing)
+  const pale = !!(c.fill || own);
+  x = { s, cls, size, st: st + ink, old: pale ? st + ink : st, muted: pale ? ' shold shpale' : ' shold', side: (s.n || 0) * 9, face: `${s.i ? 'italic ' : ''}${s.b ? 700 : s.t ? 600 : 450}`,
     across: s.h ? (s.h === 'right' ? ' shnum' : s.h === 'center' ? ' shmid' : '') : null };
   b.looks.set(key, x);
   return x;
@@ -133,17 +135,17 @@ export function gridTpl(v, b, g) {
     let text = x ? x.t : '', far = w, most = 0, cls = `shc${k.cls}`, tip = nothing; // (far: where its text ends; most: how much room that is)
     if (text) {
       let num = x.k === 'n' || (k.s.w && figure(x)); // (one doesn't wrap: half of it would be on another line)
-      const own = k.s.w && !num ? 0 : wide(v, text, x.q ? 'mono' : k.face, FAR / k.size) * k.size + k.side;
-      if (own + (num ? FIGURE : TEXT) > w) {
-        if (at.row && runs(x, k.s)) far = room(at.row, c, k.s, cols, l.cols, own + TEXT);
+      const all = k.s.w && !num ? 0 : wide(v, text, x.q ? 'mono' : k.face, FAR / k.size) * k.size + k.side;
+      if (all + (num ? FIGURE : TEXT) > w) {
+        if (at.row && runs(x, k.s)) far = room(at.row, c, k.s, cols, l.cols, all + TEXT);
         const cut = at.edge && far > at.edge;
         if (cut) far = at.edge;
-        num ||= far < own + TEXT && figure(x);
-        if (num) { far = w; if (own + FIGURE > w) { tip = text; text = hashes(w, k); } } else if (cut) { cls += ' shcut'; most = far - 6; }
+        num ||= far < all + TEXT && figure(x);
+        if (num) { far = w; if (all + FIGURE > w) { tip = text; text = hashes(w, k); } } else if (cut) { cls += ' shcut'; most = far - 6; }
       }
       cls += num ? ' shfig' : k.s.w ? ' shwr' : far > w ? ' shov' : '';
       if (far > w) most ||= far - TEXT + 1;
-      if (x.q) cls += ' shno'; else if (x.e === 'o') cls += ' shold';
+      if (x.q) cls += ' shno'; else if (x.e === 'o') cls += k.muted;
     }
     cls += k.across ?? (x && x.k === 'n' ? ' shnum' : x && x.k === 'c' ? ' shmid' : '');
     if (at.wait) cls += ' shwait';
@@ -184,10 +186,11 @@ export function gridTpl(v, b, g) {
         // it, at its place, cut at the edge of what is frozen. While nothing is scrolled the part it begins in has it alone
         if (c !== shown(cols, Math.max(q[0], a)) || r !== shown(rows, Math.max(q[1], first)) || (!still && !right && q[0] <= fc) || (!top && !down && q[1] <= fr)) continue;
         if (still && q[3] > r) over = true;
-        const own = b.pages.get(pageOf(b, q[1])), z2 = Math.min(q[2], l.cols), z3 = Math.min(q[3], l.rows), x0 = cols.start(q[0]), y0 = rows.start(q[1]);
-        const w = cols.start(z2) + cols.size(z2) - x0, h = rows.start(z3) + rows.size(z3) - y0;
-        const cx = still && right ? Math.max(0, x0 + w - fixed) : 0, cy = top && down ? Math.max(0, y0 + h - froze) : 0;
-        out[(c - at0) % n] = cellTpl(own ? (own[q[1] - pageOf(b, q[1])] || [])[q[0] - 1] : null, q[1], q[0], { x: b.num + x0, w, y: y0 - rows.start(r), h, cut: cx || cy ? `clip-path:inset(0 ${cx}px ${cy}px 0);` : '', over: q, wait: !own && !!cells, twin: (!still && q[0] <= fc) || (!top && q[1] <= fr) });
+        const p0 = b.pages.get(pageOf(b, q[1])), z2 = Math.min(q[2], l.cols), z3 = Math.min(q[3], l.rows), x0 = cols.start(q[0]), y0 = rows.start(q[1]);
+        let x = p0 ? (p0[q[1] - pageOf(b, q[1])] || [])[q[0] - 1] : null, w = cols.start(z2) + cols.size(z2) - x0, cx = right && q[0] <= fc ? Math.max(0, x0 + w - fixed) : 0;
+        const h = rows.start(z3) + rows.size(z3) - y0, cy = top && down ? Math.max(0, y0 + h - froze) : 0;
+        if (cx && x && figure(x)) { if (still) { w -= cx; cx = 0; } else x = { ...x, t: '' }; } // (a number is whole in the frozen part, or #### there: not one half here and one there)
+        out[(c - at0) % n] = cellTpl(x, q[1], q[0], { x: b.num + x0, w, y: y0 - rows.start(r), h, cut: (still && cx) || cy ? `clip-path:inset(0 ${still ? cx : 0}px ${cy}px 0);` : '', over: q, wait: !p0 && !!cells, twin: (!still && q[0] <= fc) || (!top && q[1] <= fr) });
       }
       return out;
     };
