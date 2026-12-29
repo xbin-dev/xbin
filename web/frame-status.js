@@ -252,7 +252,7 @@ export const statusCss = css`
   .status button:hover { color: var(--bx-text, #E9EAF0); background: var(--bx-control-hover, #33353F); }
   .status button.on { color: var(--bx-selection-text, #E9EAF0); background: var(--bx-selection, #262C5C); }
   .status button:disabled { opacity: 0.45; cursor: default; background: transparent; }
-  .status button.fold { min-width: calc(48px + 4ch); flex: 0 1 auto; border: 1px solid var(--bx-border, #33353F); } /* its two glyphs and 4 characters at least */
+  .status button.fold { min-width: 48px; flex: 0 1 auto; border: 1px solid var(--bx-border, #33353F); } /* its two glyphs at least: with more, the buttons at the end left the smallest window, under its corner */
   .status button.fold .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .status button.upgrade, .status button.offer {
     height: 22px; padding: 0 8px; font-weight: 600;
