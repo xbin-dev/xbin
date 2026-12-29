@@ -156,14 +156,17 @@ func (r *Runner) registerGen(token string, c *registry.Component, dep string) {
 
 // notInstalled is buildAndStart's error for a generation install refused:
 // a person's partition stopped while it started, the primary of a tile
-// that runs no global instance now (a mode change landed meanwhile), or a
-// deployment removed while it built.
+// that runs no global instance now (a mode change landed meanwhile), a
+// deployment removed while it built, or a backend that was stopped.
 func (r *Runner) notInstalled(s *state, tile, dep string) error {
 	switch {
 	case s.pt != nil:
 		return stoppedErr(s)
 	case r.noGlobal(tile, dep):
 		return globalRefusal(tile)
+	}
+	if why := r.unwanted(s); why != nil {
+		return why // stopped.go
 	}
 	return util.NoDeployment(tile, dep)
 }

@@ -109,6 +109,7 @@ type state struct {
 	retry   startRetry // a failed start's retries (retry.go)
 	pt      *partInfo  // a person's partition's (partitions.go); nil for every other state
 	tog     waiting    // a new version that waits for the tiles that changed with it (together.go)
+	stops   stops      // its stops, and what they end (stopped.go)
 	asked   int        // rebuilds a save asked for that haven't ended (settling.go; under mu)
 }
 
@@ -260,6 +261,9 @@ func (r *Runner) ensureState(ctx context.Context, c *registry.Component, s *stat
 			s.mu.Unlock()
 			select {
 			case <-done:
+				if s.pt == nil && !r.shouldRun(s.comp, s.dep) { // stopped.go: disabled while this request waited
+					return nil, r.notRunning(s.comp, s.dep)
+				}
 				continue
 			case <-ctx.Done():
 				return nil, ctx.Err()
@@ -337,6 +341,9 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 	if err != nil {
 		return r.notTogether(s, nil, g.release, err)
 	}
+	if err := r.unwanted(s); err != nil { // stopped.go: it was stopped while it compiled
+		return r.notTogether(s, nil, g.release, err)
+	}
 	v, bin := g.view, g.bin
 	if v, err = r.partBegin(s, v); err != nil { // a person's partition: its own view, its gates again (partstart.go)
 		g.release()
@@ -371,7 +378,16 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 		return r.notStarted(s, err) // together_again.go
 	}
 	inst.code, inst.root, inst.artifact = code, g.root, g.artifact
+	if err := r.spawned(s, inst); err != nil { // stopped.go
+		turnOver()
+		return r.notTogether(s, inst, g.release, err)
+	}
+	defer s.cameOver(inst)
 	if err := r.awaitHealthy(v, inst, old); err != nil {
+		if s.stoppedOf(inst) { // stopped.go
+			turnOver()
+			return r.notTogether(s, inst, g.release, errStoppedWait)
+		}
 		if !errors.Is(err, errExited) && r.wantsVM(v) {
 			r.dumpVM(inst) // vm.go: what the guest was doing, into the log
 			r.sbxFail(v, sbx.Health, fmt.Errorf("the VM backend never listened: %w — what the VM was doing is in %s", err, deploymentLog(v.Path, r.viewDeployment(v))))

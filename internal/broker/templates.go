@@ -253,7 +253,7 @@ func (b *Broker) apiTemplatesNew(w http.ResponseWriter, r *http.Request) {
 		builtinName = body.Source
 		installed, files, err = b.templates.Instantiate(b.Reg.Root, body.Source, target, opts)
 	default:
-		installed, files, notCopied, err = instantiateWorkspace(b.Reg.Root, srcComp.Path, target, opts)
+		installed, files, notCopied, err = instantiateWorkspace(b.Reg.Root, srcComp.Path, target, opts, b.copyApart(p, srcComp.Path))
 	}
 	if err = tc.wrote(err); err != nil {
 		tc.refuse(w, http.StatusBadRequest, err.Error())
@@ -317,16 +317,16 @@ func templateExists(s *builtins.TemplateSet, name string) bool {
 
 // instantiateWorkspace copies a workspace template component (at srcPath) into
 // a named instance, stripping the template marker; it starts in the partition
-// mode opts allows. Default target basename is the template's DefaultName
+// mode opts allows. skip isn't copied (codeapart.go). Default target basename is the template's DefaultName
 // under apps/.
-func instantiateWorkspace(root, srcPath, targetPath string, opts builtins.InstanceOpts) (string, []string, []string, error) {
+func instantiateWorkspace(root, srcPath, targetPath string, opts builtins.InstanceOpts, skip apart) (string, []string, []string, error) {
 	if targetPath == "" {
 		targetPath = "apps/" + path.Base(srcPath)
 	}
 	// The template is a tile someone writes: its files are read as they
 	// are, never through a link (to a home, to another tile) or from a
 	// FIFO; such a file is not copied, and said (skipped).
-	written, skipped, err := builtins.CopyTreeSkipping(fsutil.NoSymlinksFS(root), srcPath, root, targetPath, srcPath, &opts)
+	written, skipped, err := builtins.CopyTreeSkipping(skip.without(fsutil.NoSymlinksFS(root), srcPath), srcPath, root, targetPath, srcPath, &opts)
 	if err != nil {
 		return "", written, skipped, err
 	}

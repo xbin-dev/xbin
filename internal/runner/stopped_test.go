@@ -1,0 +1,175 @@
+package runner
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/xbin-dev/xbin/internal/registry"
+)
+
+// onItsWay runs f for each place a new version of tile a can be in when its
+// backend is stopped: it compiles, or it was spawned and isn't up yet, where
+// its process ends with the stop, or has just come up. reached returns once it
+// is there, open lets it go on.
+func onItsWay(t *testing.T, f func(t *testing.T, g *togRig, reached, open func())) {
+	for _, at := range []string{"build", "health", "health, which its end cuts short"} {
+		t.Run(at, func(t *testing.T) {
+			g := newTogRig(t, "a")
+			kind, cut, _ := strings.Cut(at, ",")
+			if cut != "" {
+				healthy := g.r.engine.healthy
+				g.r.engine.healthy = func(c *registry.Component, inst *instance) error {
+					if err := healthy(c, inst); !closed(inst.waitCh) {
+						return err
+					}
+					return errExited
+				}
+			}
+			reached, open := g.park(kind + " a")
+			f(t, g, reached, open)
+		})
+	}
+}
+
+func (g *togRig) down(when string) {
+	g.t.Helper()
+	if n := g.runs("a"); n != 0 {
+		g.t.Fatalf("%s %d versions of a run; log %q", when, n, g.f.takeLog())
+	}
+}
+
+// A backend that is stopped while a new version of it is on its way is down
+// when the stop returns, and stays down: that is no failure, whoever heard of
+// the build hears of its end, and the next request starts it.
+func TestStoppedOnItsWay(t *testing.T) {
+	onItsWay(t, func(t *testing.T, g *togRig, reached, open func()) {
+		go func() { _ = g.ask("a") }() // (a first start, so that the tile ran when it was saved)
+		reached()
+		open()
+		g.until("a to run", func() bool { return statusOf(g.r, "apps/a") == "healthy g1" })
+		settle(t, g.r, g.f)
+		for _, kind := range bothWaits {
+			reached, open := g.park(kind + " a")
+			g.tp.take()
+			g.r.Changed(g.cs["a"])
+			reached()
+			if !g.r.StopAsked("apps/a", "main") {
+				t.Fatal("nothing was running")
+			}
+			g.down("after the stop")
+			open()
+			settle(t, g.r, g.f)
+			g.down("later")
+			if got := statusOf(g.r, "apps/a"); !strings.HasPrefix(got, "idle") || strings.Contains(got, "·") {
+				t.Errorf("a after its stop: %s", got)
+			}
+			if got, want := g.tp.take(), []string{"build-start apps/a", "build-ok apps/a"}; !slices.Equal(got, want) {
+				t.Errorf("told %q, want %q", got, want)
+			}
+			if got := g.ask("a"); !strings.HasPrefix(got, "g") {
+				t.Fatalf("the next request is answered %s", got)
+			}
+			settle(t, g.r, g.f)
+		}
+	})
+}
+
+// A tile that is disabled while a first request starts it doesn't start, for
+// that request or for the ones that wait with it: they are refused, and
+// nothing is built once more for them. Allowed again, it starts.
+func TestDisabledOnItsWay(t *testing.T) {
+	onItsWay(t, func(t *testing.T, g *togRig, reached, open func()) {
+		got := make(chan string, 2)
+		request := func() { got <- g.ask("a") }
+		go request()
+		reached()
+		s := g.r.state("apps/a")
+		s.mu.Lock()
+		s.tog.asked = false // askedLocked: the second one waits, too
+		s.mu.Unlock()
+		go request()
+		g.until("the second request to wait", func() bool {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return s.tog.asked
+		})
+		g.f.seal("apps/a", true)
+		g.r.Stop("apps/a")
+		g.down("after the stop")
+		open()
+		for range 2 {
+			if a := <-got; !strings.HasPrefix(a, "error: ") || !strings.Contains(a, "is not enabled") && !strings.Contains(a, "was stopped") {
+				t.Errorf("a request that waited is answered %s", a)
+			}
+		}
+		settle(t, g.r, g.f)
+		g.down("later")
+		if n := g.logged("build", "a"); n != 1 {
+			t.Errorf("built %d times", n)
+		}
+		g.f.seal("apps/a", false)
+		if a := g.ask("a"); !strings.HasPrefix(a, "g") {
+			t.Errorf("allowed again: %s", a)
+		}
+		settle(t, g.r, g.f)
+	})
+}
+
+// Whoever disables a tile stops it a moment after: what was compiled in
+// between isn't started either, and it keeps no error for later.
+func TestDisabledBeforeItsStop(t *testing.T) {
+	g := newTogRig(t, "a")
+	reached, open := g.park("build a")
+	got := make(chan string, 1)
+	go func() { got <- g.ask("a") }()
+	reached()
+	g.f.seal("apps/a", true)
+	open()
+	if a := <-got; !strings.Contains(a, "is not enabled") {
+		t.Errorf("answered %s", a)
+	}
+	settle(t, g.r, g.f)
+	g.down("disabled")
+	g.f.seal("apps/a", false)
+	g.serves("g1", "a")
+	settle(t, g.r, g.f)
+}
+
+// A restart that was asked for, or a deploy, goes on after a stop that only
+// stopped; where the tile may not run any more its version doesn't serve, also
+// when that is said while it starts.
+func TestStoppedDuringARestart(t *testing.T) {
+	for _, disabled := range []bool{false, true} {
+		g := newTogRig(t, "a")
+		g.up("a")
+		reached, open := g.park("health a")
+		done := make(chan error, 1)
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			done <- g.r.Restart(ctx, g.cs["a"], "main", nil)
+		}()
+		reached()
+		g.f.seal("apps/a", disabled)
+		g.r.Stop("apps/a")
+		open()
+		err := <-done
+		settle(t, g.r, g.f)
+		if !disabled {
+			if err != nil {
+				t.Errorf("stopped: %v", err)
+			}
+			g.serves("g2", "a")
+			settle(t, g.r, g.f)
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), "is not enabled") || errors.Is(err, errExited) {
+			t.Errorf("disabled: %v", err)
+		}
+		g.down("disabled")
+	}
+}

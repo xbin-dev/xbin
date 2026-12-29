@@ -70,17 +70,23 @@ func (t *tools) build(ctx context.Context, s agenttools.Session, args json.RawMe
 		p = pp
 	}
 	return t.fly(ctx, p, "build|"+flightOf(s), "a build of "+s.Tile, "{}", "tile_build"+tileArg(s, " "), "is still building", budget, func(ctx context.Context) prep {
-		r, res := t.buildRun(ctx, p, s)
-		return t.given(s, done(r), res...)
+		return t.told(s, func() (agenttools.Result, []runner.BuildResult) { return t.buildRun(ctx, p, s) })
 	}), nil
 }
 
-// given is pr, which has xbind hear of built once the session has it as an
-// answer (Deps.Told).
-func (t *tools) given(s agenttools.Session, pr prep, built ...runner.BuildResult) prep {
-	if t.d.Told != nil && s.Several() && len(built) > 0 {
-		pr.given = func() { t.d.Told(s.ID, built...) }
+// told runs a build of a session on several tiles, and has xbind hear that it
+// runs, how it went, and when the session has that as an answer
+// (Deps.Builds): a build outlasts its call, and the turn too.
+func (t *tools) told(s agenttools.Session, build func() (agenttools.Result, []runner.BuildResult)) prep {
+	if !s.Several() || t.d.Builds == nil {
+		r, _ := build()
+		return done(r)
 	}
+	ended, told := t.d.Builds(s.ID)
+	r, built := build()
+	pr := done(r)
+	pr.ended = func(forget func()) { ended(forget, built...) }
+	pr.given = func() { told(built...) }
 	return pr
 }
 

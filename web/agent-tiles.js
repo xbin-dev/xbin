@@ -9,6 +9,9 @@
  *                        until a tile is added
  *   addTiles(a, anchor)  the list of tiles to add (the tab's menu asks)
  *   whereWords(a)        what a request for several approvals is headed with
+ *   wentOn(a)            a past session that was opened again (on more tiles,
+ *                        with another sign-in): its conversation is in a later
+ *                        one, and the press to that; null for any other
  *
  * Which tile a card is about is several-place.js's.
  */
@@ -29,5 +32,11 @@ export function tilesChip(a, busy) {
 }
 
 export const addTiles = (a, anchor = null) => a.renderRoot?.querySelector('bx-session-tiles')?.add(anchor);
+
+export function wentOn(a) {
+  const to = a.history && a._tx.st.to;
+  return to ? html`<span>This conversation went on in a later session</span>
+    <button data-went-on @click=${() => a.dispatchEvent(new CustomEvent('bx-agent-open', { bubbles: true, detail: { id: to } }))}>Open that session</button>` : null;
+}
 
 export const whereWords = (a) => (isSeveral(a) ? setName(a.tiles) : a.component || '');

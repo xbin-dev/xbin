@@ -240,6 +240,7 @@ func takeTurn(ctx context.Context, s *state) error {
 		if !s.building {
 			s.building = true
 			s.readAt = time.Time{} // a deploy's code, not the work tree's (ChangedSaved)
+			s.takenLocked()        // stopped.go
 			s.buildDone = make(chan struct{})
 			s.mu.Unlock()
 			return nil
@@ -378,7 +379,7 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 	rep.step(PhaseSwap)
 	if !r.install(s, inst, true) {
 		g.release()
-		return rep.failed(util.NoDeployment(tile, dep)) // removed while it deployed
+		return rep.failed(r.notInstalled(s, tile, dep)) // removed, or disabled, while it deployed
 	}
 	if err := commit(); err != nil {
 		// The record didn't take the new code: its previous generation keeps

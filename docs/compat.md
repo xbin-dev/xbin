@@ -1190,6 +1190,10 @@ changed files and offers **Reload now**, one click. Nothing else changes:
   /workspace-settings` and its event (old consoles and `bx settings` list
   the settings they know), and `bx build` (rule 6). Old clients that ignore
   the event still get the `reload` at the turn's end.
+- **A build now that fails** sends its `reload` right before the
+  `build-error`, in the order of a save. It sent it last, which every
+  client takes as the end of the failure: the card showed the page as if
+  all were well. The two events and what they carry are the same.
 - **The setting.** `agentTurnHold` (on by default; `bx settings set
   agent-turn-hold off`, or the settings window's Workspace → Coding agents)
   restores the old behaviour: every save reloads and rebuilds at once,
@@ -1816,6 +1820,18 @@ of its own, or the member has `none` on it by name. A hole that is closed at onc
 - **Who doesn't:** admins, and everybody whose tile has directories with an
   `index.html` or an `xbin.json` that nobody gave an owner or an access of its own.
   Those stay as writable as the tile around them.
+
+The same tiles' files aren't read through the outer tile's path any more
+(`GET /code/tree`, `/code/file`, `/git/diff`, `/git/log` with the outer tile as
+`component`): the tree doesn't list them, a file of theirs is a `404`, also where a
+link in the outer tile leads to it, and a diff or a history leaves them out. A copy of
+the outer tile (`POST /clone`, `POST /templates/new`) comes without them.
+
+- **Who notices:** a person, their terminal, their workspace agent or another tile with
+  a `code` grant, who may read the outer tile and not the nested one. They ask for the
+  nested tile by its own path, and are told what they need for it.
+- **Who doesn't:** who may read the nested tile, admins, and the outer tile's own pages,
+  backend and build, which read its whole directory as before.
 
 ## An agent session opened again
 

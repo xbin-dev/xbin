@@ -2,7 +2,7 @@
 // the window is told once, what was said stays until the new session's agent is up, and only then is its log read.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { heard, gone, goesOn, between, takeBackRestart } from '../web/agent-goes-on.js';
+import { heard, gone, goesOn, between, keyboard, takeBackRestart } from '../web/agent-goes-on.js';
 
 globalThis.CustomEvent ??= class { constructor(type, o) { this.type = type; Object.assign(this, o); } };
 const tab = (o = {}) => ({ told: [], opened: 0, forgot: 0, isConnected: true, session: 's1', _tx: { st: { to: '' } }, dispatchEvent(e) { this.told.push(e.detail.to); },
@@ -55,4 +55,25 @@ test('Cancel takes the restart that waits back; one that is gone by then is no e
     assert.equal(a._error, said);
   }
   assert.deepEqual(calls[0], ['DELETE', '/api/xbin/term/sessions/s1/restart']);
+});
+
+test('the message line had the keyboard, or had it until the person went to what opens the session again', () => {
+  const heard = {}, root = (name) => ({ name, addEventListener: (t, f) => { (heard[name] ??= {})[t] = f; }, removeEventListener: (t) => { delete heard[name][t]; } });
+  const own = root('own'), frame = root('frame'); globalThis.document = root('document');
+  const a = { renderRoot: own, getRootNode: () => frame }, stop = keyboard(a);
+  const el = (localName, field = false) => ({ localName, matches: () => field }), line = [el('textarea', true), el('bx-chat-composer'), own];
+  // (what a listener is given: the path as far as the event goes, and that is where its last root is)
+  const at = (type, ...path) => { heard[path.at(-1).name][type]({ type, composedPath: () => path }); return !!a.hadLine; };
+  assert.equal(at('focusin', ...line), true);
+  assert.equal(at('pointerdown', el('button'), el('bx-session-tiles'), own, frame, document), true, 'a press on "6 tiles"');
+  assert.equal(at('focusin', el('input', true), el('bx-tile-picker'), el('bx-session-tiles'), own), true, 'the list\'s own search');
+  assert.equal(at('focusin', el('button'), el('bx-dialog'), frame), true, 'a question of the window');
+  assert.equal(at('focusin', el('textarea', true), el('bx-terminal'), frame), false, 'the shell beside it');
+  for (const [what, ...path] of [['the conversation', el('div'), own, frame, document], ['another tile', el('bx-frame'), document], ['Send', el('button'), el('bx-chat-composer'), own]]) {
+    at('focusin', ...line);
+    assert.equal(at(what === 'Send' ? 'focusin' : 'pointerdown', ...path), false, what);
+  }
+  stop();
+  assert.deepEqual(Object.values(heard), [{}, {}, {}]);
+  delete globalThis.document;
 });

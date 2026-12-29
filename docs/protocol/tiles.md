@@ -404,7 +404,9 @@ POST   /clone                      same authority as /create (the
                                    owner?}
                                    → {path, from, rewritten, pendingGrants}.
                                    Forks a component: copies it (git history
-                                   included), rewrites old-path references
+                                   included; a nested tile that was set
+                                   apart and the human may not read is
+                                   left out, protocol/code.md), rewrites old-path references
                                    across its files, registers it fresh; a
                                    template instance's copy gets its
                                    manifest's merge driver for its own path

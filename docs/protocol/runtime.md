@@ -792,7 +792,9 @@ primary; `partition` (`user:<id>`) names a person's partition of it, which
 takes `stop` only. `stop` is the runner's own stop: the backend's
 generation ends as an idle stop ends it — no crash is counted, no retry is
 kept — and **it starts again on its next request**, as an idle-stopped one
-does (`stopped` says whether one was running). `restart` starts a new
+does (`stopped` says whether one was running). A new version that a save had
+put on its way ends with it, compiling or starting; a restart or a deploy that
+is under way goes on. `restart` starts a new
 generation of the deployment's current code and clears its crash breaker
 (`gen` is the new one's number); 409 with the reason when it fails. 400
 for a tile without a backend, 404 for no such tile or deployment.
@@ -829,6 +831,8 @@ shows **Reload held** with the number of changed files and **Reload now**.
 - **Build now** (`POST /tile-build`, `bx build`, Reload now) builds and
   reloads the tile at once, held or not, waits, and answers the result;
   what the hold withheld is built and cleared, and the tile stays held.
+  Its `reload` comes when the new version serves; one that fails has it
+  right before its `build-error`, so the failure stays on the tile's card.
   Concurrent calls share one build. It is judged as reload now is (the
   deployments authority table's `live-reload/now` row): a person with
   terminal level on the tile, or the tile's own terminal and agent
@@ -943,8 +947,10 @@ the turn ends. What it changed is then one change:
   assigned a branch, another session works there. Only to a session whose turn ended
   by itself and that waits for nobody, and twice in a row at most. Where it let go more
   than once, it is told when the last of these builds has ended; where somebody wrote
-  meanwhile, when that turn has ended, of what fails then. What `tile_build` has
-  answered it isn't told again.
+  meanwhile, when that turn has ended, of what fails then. A build that its
+  `tile_build` was answered "still building" about is one of these: an agent that
+  ends its turn instead of calling again is told when that fails. What `tile_build`
+  has answered it isn't told again.
 
 ## Alerts
 

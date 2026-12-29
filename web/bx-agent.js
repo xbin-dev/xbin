@@ -72,12 +72,12 @@ import { splitHidden, onPrefsChanged } from '/vendor/harness-hidden.js';
 import { hiddenLine } from '/vendor/harness-hidden-line.js';
 import { jobOther } from '/vendor/agent-job-card.js'; // a proposed scheduled job's card under its tool call (D346)
 import { draftKey, loadDraft, saveDraft } from '/vendor/agent-draft.js'; // the unsent words, kept per session in this browser
-import { agentNotices } from '/vendor/agent-notices.js'; /* "Don't show this again" on xbin's informational lines */ import { heard, gone, goesOn, between, takeBackRestart } from '/vendor/agent-goes-on.js'; // it is opened again as another session
+import { agentNotices } from '/vendor/agent-notices.js'; /* "Don't show this again" on xbin's informational lines */ import { heard, gone, goesOn, between, keyboard, takeBackRestart } from '/vendor/agent-goes-on.js'; // it is opened again as another session
 import { agentDiagnose, agentKey, diagnoseButton } from '/vendor/agent-trace.js'; // the context debugger (D355): the status row's Diagnose, the kit's Diagnose, Inspect request, Why?; Ctrl/⌘+Shift+D
 import { topRows, readingRows, topCss } from '/vendor/agent-top.js'; // the transcript's top: the kept log's line, the earlier entries, loading
 import { AgentMedia } from '/vendor/agent-media.js'; // the images it read (D398): Recent media, a picture large, the file as it is now
 import { guardCtx } from '/vendor/agent-armed.js'; // the misclick guard of what allows (several requests as one approval)
-import { tilesChip, whereWords } from '/vendor/agent-tiles.js'; import { placeOf } from '/vendor/several-place.js'; // a session on several tiles
+import { tilesChip, whereWords, wentOn } from '/vendor/agent-tiles.js'; import { placeOf } from '/vendor/several-place.js'; // a session on several tiles
 
 // localStorage: the trust question a person answered "Start without my sign-in" on a tile — kept so the card
 // doesn't ask at every start; a question that changed (another owner, someone new) is asked again
@@ -172,7 +172,7 @@ export class BxAgent extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     if (this.history) this._loadHistory(); else if (this.session) this._open(); // the conversation before all else: what follows waits for a place on a slow link
-    this._off = onEvent((e) => this._live(e));
+    this._off = onEvent((e) => this._live(e)); this._offKeys = keyboard(this);
     this._offPrefs = onPrefsChanged(() => this.requestUpdate()); // the person changed what they are offered (D340)
     this._notices.connect(); // the lines the person hid (agent-notices.js)
     document.addEventListener('visibilitychange', this._onVisible);
@@ -193,7 +193,7 @@ export class BxAgent extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._syncDraft(); // (a keystroke whose update had not run yet)
-    this._off?.(); this._offPrefs?.(); this._offSeen?.(); this._notices.disconnect();
+    this._off?.(); this._offKeys?.(); this._offPrefs?.(); this._offSeen?.(); this._notices.disconnect();
     document.removeEventListener('visibilitychange', this._onVisible);
     clearInterval(this._poll); this._poll = null;
     this._win.detach(); leaveFirst(this);
@@ -857,7 +857,7 @@ export class BxAgent extends LitElement {
   // the transcript's blocks: the log folded incrementally (agent-fold.js)
   _blocks() { return this._tx.blocks(); }
 
-  _status() { return this._tx.st.status || (this.session ? 'starting' : 'new'); } _statusDetail() { return this._tx.st.detail; }
+  _status() { return this._tx.st.status || (this.session ? 'starting' : 'new'); } _statusDetail() { return this.history && this._tx.st.to ? '' : this._tx.st.detail; } // (that its process ended is no news of one that went on)
   _curMode() { return this._tx.st.currentMode || this._mode; }
 
   // ---- render ----
@@ -882,11 +882,11 @@ export class BxAgent extends LitElement {
       <div class="over">${pill ? html`<button class="bxc-pill" @click=${() => this._jumpLatest()}><bx-icon name="chevron-down"></bx-icon>${pill}</button>` : nothing}</div>
       <div class="foot">
         ${this.ended ? html`<div class="status ended"><span class="dot exited"></span>
-          <span>${this.history ? 'a past session, read-only' : 'this session has ended'}</span>
+          ${wentOn(this) || html`<span>${this.history ? 'a past session, read-only' : 'this session has ended'}</span>`}
           ${tx.st.why ? html`<p class="why" data-why>${tx.st.why}</p>` : nothing}
-          ${this.history && this._historyMeta?.loadable && !this._historyMeta.resumeGone ? html`<button @click=${this._doResume} data-tip="Reopens this conversation: the agent replays its turns, then goes on.">Resume</button>` : nothing}
-          ${this.history && this._historyMeta?.resumeGone ? html`<span class="bxc-muted" data-resume-gone>${this._historyMeta.resumeGone}</span>` : nothing}
-          ${this.history && this._historyMeta && (!this._historyMeta.loadable || this._historyMeta.resumeGone) ? html`<button @click=${this._doNewHere} data-tip=${this._historyMeta.resumeGone ? nothing : 'This agent can’t reopen a session.'}>Start a new session here</button>` : nothing}
+          ${this.history && !tx.st.to && this._historyMeta?.loadable && !this._historyMeta.resumeGone ? html`<button @click=${this._doResume} data-tip="Reopens this conversation: the agent replays its turns, then goes on.">Resume</button>` : nothing}
+          ${this.history && !tx.st.to && this._historyMeta?.resumeGone ? html`<span class="bxc-muted" data-resume-gone>${this._historyMeta.resumeGone}</span>` : nothing}
+          ${this.history && !tx.st.to && this._historyMeta && (!this._historyMeta.loadable || this._historyMeta.resumeGone) ? html`<button @click=${this._doNewHere} data-tip=${this._historyMeta.resumeGone ? nothing : 'This agent can’t reopen a session.'}>Start a new session here</button>` : nothing}
         </div>` : nothing}
         <div class="status">
           <span class="dot ${status}"></span>

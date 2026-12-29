@@ -554,10 +554,9 @@ func (s *state) wantedLocked() bool { return s.tog.asked || s.tog.turns > 0 }
 
 // Why a version that waited doesn't take over.
 var (
-	errBuildAgain  = errors.New("its tile changed while it waited: it is built again")
-	errStoppedWait = fmt.Errorf("%w: it was stopped as it was about to take over", errRetryStart)
-	errEndedWait   = fmt.Errorf("the new backend ended by itself before it took over: %w", errExited)
-	errGivenBack   = errors.New("its tile is being changed again: it is built when that is let go") // turn
+	errBuildAgain = errors.New("its tile changed while it waited: it is built again")
+	errEndedWait  = fmt.Errorf("the new backend ended by itself before it took over: %w", errExited)
+	errGivenBack  = errors.New("its tile is being changed again: it is built when that is let go") // turn
 )
 
 // awaitCompiled is a new version of s, view v, compiled and about to be
@@ -700,10 +699,10 @@ func closed(c <-chan struct{}) bool {
 // answer.
 func (r *Runner) notTogether(s *state, inst *instance, release func(), why error) error {
 	defer release()
-	switch why {
-	case errGivenBack:
+	switch {
+	case why == errGivenBack:
 		return why
-	case errStopping, errStoppedWait: // who stops the others stops it (StopAll, stopState)
+	case why == errStopping, errors.Is(why, errStoppedWait): // who stops the others stops it (StopAll, stopState)
 		if inst != nil && inst.waitCh != nil {
 			<-inst.waitCh
 		}
@@ -730,6 +729,7 @@ func (r *Runner) takeLocked(ctx context.Context, c *registry.Component, s *state
 	s.readAt = time.Now() // the wall clock the watcher's batches carry (watch.Event.At)
 	s.buildDone = make(chan struct{})
 	s.tog.asked, s.tog.said = false, false
+	s.takenLocked() // stopped.go
 	epoch, up := s.retry.epoch, make(chan struct{})
 	s.tog.up = up
 	r.histCause(ctx, s) // hist.go: why it starts (D386)

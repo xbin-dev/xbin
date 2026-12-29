@@ -2609,8 +2609,10 @@ escaped (`\u202e`): a name can't pass for another account's id.
   counts as a raise (`ENTRY REMOVED: …`, its result unknown).
 - **Warned**, so it starts unticked — a personal line too: write or
   terminal reached (`WRITE: …`, `TERMINAL: …` — a tile's writers change
-  its code and every nested tile's: a terminal on it binds its whole
-  directory read-write, nested tiles included), a tile its code calls
+  its code and that of the tiles nested in it: a terminal on it binds its
+  whole directory read-write, with every tile in there but those that were
+  set apart, by an owner of their own or `none` for this person, which are
+  counted here too: that can change), a tile its code calls
   that holds power (`REACHES POWER: …` — the callee's API mediates it),
   a system component (`SYSTEM COMPONENT: …`) and the person's own level
   (`YOUR OWN ACCESS: …`). A line that reaches write lists what the level

@@ -6,24 +6,30 @@
 //     what, taken as the file was replaced (localWrote) — not the file as it
 //     stood when the call was written and as it stands when it is told, which
 //     would credit a neighbour's edit in between to it;
-//   - a write replaces a file whole, so one over a file another run changed
-//     since this run last saw it is refused: it would undo that change, and
-//     neither would know. The refusal says whose it was; after a read the
-//     same write goes through. (An edit needs none of this: it is made
-//     against the file as it is now, or fails.) What another run's command
-//     changed isn't known as its: then the write is made and its result says
-//     the file had changed;
+//   - a write replaces a file whole, so one over a file that changed since
+//     this run last saw it is refused: it would undo that change, and nobody
+//     would know. Another run made it, or somebody outside the session: a
+//     person in the editor, another session on the tile. The refusal says
+//     whose it was where that is known; after a read the same write goes
+//     through. A command's change is nobody's by name, also one of the run's
+//     own. (An edit needs none of this: it is made against the file as it is
+//     now, or fails. It doesn't make the rest of the file seen, though.) A
+//     file the run never read is written as asked;
 //   - a job's output is read from where this run got to (jobReadOff), not
 //     from where another did;
 //   - a sub-agent's commands end with it (tileLeftJobs).
 package main
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"log"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -35,7 +41,8 @@ type tileChange struct {
 	had  bool // it was there
 	now  string
 	text bool   // both are texts a diff can show
-	tag  string // the file the call left (localMetaTag)
+	was  string // the file the call replaced (localMetaTag; "" none)
+	tag  string // the file the call left
 }
 
 // tileFiles is what a session's runs did to its files, by path. An order,
@@ -43,9 +50,9 @@ type tileChange struct {
 type tileFiles struct {
 	mu    sync.Mutex
 	clock int64
+	kept  int64                         // the clock when keep last wrote
 	wrote map[string]tileWriteBy        // who changed a file last with write or edit
 	seen  map[int64]map[string]tileSeen // by run
-	shell map[int64]int64               // a run's last command
 	off   map[[2]int64]int64            // {run, job}: how far a run that didn't start the job read it
 }
 
@@ -64,33 +71,77 @@ func fileTag(path string) string {
 	return localMetaTag(fi)
 }
 
-// saw: run has the file as it was at tag (it read it, or wrote it). Never as
-// it is by now: what somebody saved since, the run hasn't seen.
-func (f *tileFiles) saw(run int64, path, tag string, wrote bool) {
+// saw: run has read the file as it was at tag. Never as it is by now: what
+// somebody saved since, the run hasn't seen.
+func (f *tileFiles) saw(run int64, path, tag string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.sawLocked(run, path, tag)
+}
+
+func (f *tileFiles) sawLocked(run int64, path, tag string) {
 	f.clock++
 	if f.seen == nil {
-		f.seen, f.wrote = map[int64]map[string]tileSeen{}, map[string]tileWriteBy{}
+		f.seen = map[int64]map[string]tileSeen{}
 	}
 	if f.seen[run] == nil {
 		f.seen[run] = map[string]tileSeen{}
 	}
 	f.seen[run][path] = tileSeen{at: f.clock, tag: tag}
-	if wrote {
-		f.wrote[path] = tileWriteBy{run: run, at: f.clock}
-	}
 }
 
-// ran: run starts a command, which may change any file.
-func (f *tileFiles) ran(run int64) {
+// changed: a call of run replaced the file that was at was by the one at
+// tag. An edit is made in a file that may have changed since run saw it: that
+// change is still one it hasn't seen.
+func (f *tileFiles) changed(run int64, path, was, tag string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.clock++
-	if f.shell == nil {
-		f.shell = map[int64]int64{}
+	if s := f.seen[run][path]; s.tag == "" || was == "" || s.tag == was {
+		f.sawLocked(run, path, tag)
 	}
-	f.shell[run] = f.clock
+	if f.wrote == nil {
+		f.wrote = map[string]tileWriteBy{}
+	}
+	f.wrote[path] = tileWriteBy{run: run, at: f.clock}
+}
+
+// setTileSeen is what the conversation had seen when its last turn ended.
+const (
+	setTileSeen = "tile_seen" // {path: tag}
+	tileSeenMax = 1000        // the newest of them
+)
+
+// keep has the session's next process know what the conversation has seen.
+func (f *tileFiles) keep(db *DB, root int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.kept == f.clock {
+		return
+	}
+	f.kept = f.clock
+	seen := f.seen[root]
+	paths := slices.SortedFunc(maps.Keys(seen), func(a, b string) int { return cmp.Compare(seen[b].at, seen[a].at) })
+	tags := map[string]string{}
+	for _, p := range paths[:min(len(paths), tileSeenMax)] {
+		tags[p] = seen[p].tag
+	}
+	b, _ := json.Marshal(tags)
+	if err := db.putSetting(setTileSeen, string(b)); err != nil {
+		log.Printf("xbin agent: what the conversation has read isn't kept: %v", err)
+	}
+}
+
+// load is what keep kept.
+func (f *tileFiles) load(db *DB, root int64) {
+	var tags map[string]string
+	if json.Unmarshal([]byte(db.getSetting(setTileSeen)), &tags) != nil {
+		return
+	}
+	for p, tag := range tags {
+		f.saw(root, p, tag)
+	}
+	f.kept = f.clock
 }
 
 // forked: a fork has seen what the conversation it was forked from had.
@@ -108,9 +159,9 @@ func (f *tileFiles) forked(from, run int64) {
 }
 
 // before is what stands between run and a write over path (tag: the file as
-// it is, "" none): the run that changed it since run last saw it (0: none), or — changed, but by no
-// write or edit known here, while another run used commands — unknown.
-func (f *tileFiles) before(run int64, path string) (tag string, by int64, unknown bool) {
+// it is, "" none): that it changed since run last saw it, and by which other
+// run (0: not by a write or an edit of one).
+func (f *tileFiles) before(run int64, path string) (tag string, by int64, changed bool) {
 	if tag = fileTag(path); tag == "" {
 		return "", 0, false // a new file
 	}
@@ -118,17 +169,9 @@ func (f *tileFiles) before(run int64, path string) (tag string, by int64, unknow
 	defer f.mu.Unlock()
 	s := f.seen[run][path]
 	if w := f.wrote[path]; w.run != 0 && w.run != run && w.at > s.at {
-		return tag, w.run, false
+		return tag, w.run, true
 	}
-	if s.tag == "" || s.tag == tag {
-		return tag, 0, false
-	}
-	for r, at := range f.shell {
-		if r != run && at > s.at {
-			return tag, 0, true
-		}
-	}
-	return tag, 0, false
+	return tag, 0, s.tag != "" && s.tag != tag
 }
 
 // --- the tools' hooks ---------------------------------------------------------------
@@ -136,14 +179,7 @@ func (f *tileFiles) before(run int64, path string) (tag string, by int64, unknow
 // tileSaw: a file tool gave the calling run a file's content, read after st.
 func tileSaw(ctx context.Context, path string, st *sbxStat) {
 	if ss := tileSessOf(ctx); ss != nil {
-		ss.files.saw(ss.callRun(ctx), path, st.ETag, false)
-	}
-}
-
-// tileRan: the calling run starts a command.
-func tileRan(ctx context.Context) {
-	if ss := tileSessOf(ctx); ss != nil {
-		ss.files.ran(ss.callRun(ctx))
+		ss.files.saw(ss.callRun(ctx), path, st.ETag)
 	}
 }
 
@@ -156,29 +192,30 @@ func (ss *tileSession) callRun(ctx context.Context) int64 {
 }
 
 // tileWriteOver is a whole-file write in a session: refused when it would
-// undo another run's change the calling run hasn't seen; note is what the
-// result of one that is made should say. The write is made against the file
-// that was looked at (its etag), so a change in between is looked at again.
-func tileWriteOver(ctx context.Context, path string, write func(w sbxWrite) error) (note string, err error) {
+// undo a change the calling run hasn't seen. The write is made against the
+// file that was looked at (its etag), so a change in between is looked at
+// again.
+func tileWriteOver(ctx context.Context, path string, write func(w sbxWrite) error) error {
 	ss := tileSessOf(ctx)
 	if ss == nil {
-		return "", write(sbxWrite{Mkdirs: true})
+		return write(sbxWrite{Mkdirs: true})
 	}
 	run := ss.callRun(ctx)
 	for try := 0; ; try++ {
-		tag, by, unknown := ss.files.before(run, path)
-		if by != 0 {
-			return "", fmt.Errorf("not written: %s changed %s since you last read it, and this write would undo that. Read it, then write it again (or edit just your part)",
-				ss.runName(by, run), path)
+		tag, by, changed := ss.files.before(run, path)
+		if changed {
+			who := "somebody else, or a command,"
+			if by != 0 {
+				who = ss.runName(by, run)
+			}
+			return fmt.Errorf("not written: %s changed %s since you last read it, and this write would undo that. Read it, then write it again (or edit just your part)",
+				who, path)
 		}
-		err = write(sbxWrite{Mkdirs: true, IfMatch: tag, IfNoneMatch: tag == ""})
+		err := write(sbxWrite{Mkdirs: true, IfMatch: tag, IfNoneMatch: tag == ""})
 		if sbxRefusal(err) == "precondition" && try < 3 {
 			continue
 		}
-		if err == nil && unknown {
-			note = fmt.Sprintf("\nNote: %s had changed since you last read it, probably by another agent's command, and this write replaced that version: check that nothing of it is lost.", path)
-		}
-		return note, err
+		return err
 	}
 }
 
@@ -201,7 +238,7 @@ func tileWrote(ctx context.Context, path string, c tileChange) {
 		return
 	}
 	run := ss.callRun(ctx)
-	ss.files.saw(run, path, c.tag, true)
+	ss.files.changed(run, path, c.was, c.tag)
 	if !c.text {
 		return
 	}

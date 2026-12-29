@@ -115,6 +115,7 @@ type Broker struct {
 	obs *obs.Plane // tile status, prefs, logs (internal/obs)
 
 	partitionSlot                  // each tile's recorded partition mode (partitionmode.go)
+	apartSlot                      // tiles nested in others, set apart from them (codeapart.go)
 	partRun       partitionRunSlot // the runner's side of people's partitions (partitionwire.go)
 	pbind         personalBindSlot // people's personal binds (personalbind.go, PD-54)
 

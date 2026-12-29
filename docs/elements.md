@@ -2478,7 +2478,8 @@ Lifecycle facts that matter when writing backends:
   still reaches it. The SIGTERM waits up to 10 s longer while it is still
   answering a request that can't be sent again (a `POST`, say; not a stream of
   events). A stop that is no swap (an idle or a disabled tile's)
-  gives its SIGTERM at once. A request that a stop cut off before any
+  gives its SIGTERM at once, also to a new version that is starting; one that
+  is still being compiled isn't started then. A request that a stop cut off before any
   answer goes to the generation that serves next when sending it again is
   safe: it has no body and is a `GET`, `HEAD`, `OPTIONS` or `TRACE` (or
   carries an `Idempotency-Key` header), or nothing of it reached the old

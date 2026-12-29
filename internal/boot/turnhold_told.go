@@ -9,9 +9,12 @@ package boot
 // A session can let go more than once while its tiles are built: its turn
 // stops at a question, goes on and ends. What each let-go did is noted here
 // tile by tile, and the one that is done last tells it all, if the agent
-// rests by then; if a turn runs, that turn's end does. What the agent was
-// answered by tile_build isn't news. A session that is opened again on more
-// tiles takes along what its agent hasn't been told.
+// rests by then; if a turn runs, that turn's end does. A build that
+// tile_build began counts as one of them: it goes on where its call was
+// answered that it still runs, and the agent may end its turn instead of
+// calling again. What the agent was answered by tile_build isn't news. A
+// session that is opened again on more tiles takes along what its agent
+// hasn't been told.
 
 import (
 	"cmp"
@@ -29,9 +32,17 @@ import (
 
 // news is what became of a session's changes since its agent was last told.
 type news struct {
-	n       int // the let-gos so far
+	n       int // the let-gos so far, and the builds of tile_build
 	driving int // those of them whose tiles are still built
 	at      map[string]outcome
+	forget  []func() // drop what tile_build has to say of builds that nobody came back for
+}
+
+// put keeps o, unless a later let-go or build has said how tile stands.
+func (s *news) put(tile string, o outcome) {
+	if s.at[tile].n <= o.n {
+		s.at[tile] = o
+	}
 }
 
 // outcome is what became of the changes in one tile.
@@ -87,11 +98,7 @@ func (sv *several) note(l turnhold.LetGo, n int, built map[string]turnhold.Built
 	sv.mu.Lock()
 	defer sv.mu.Unlock()
 	s := sv.newsLocked(l.ID)
-	put := func(tile string, o outcome) {
-		if o.n = n; s.at[tile].n <= n {
-			s.at[tile] = o
-		}
-	}
+	put := func(tile string, o outcome) { o.n = n; s.put(tile, o) }
 	for _, ch := range l.Changed {
 		switch b, ok := built[ch.Tile]; {
 		case !ok:
@@ -123,6 +130,53 @@ func (sv *several) note(l turnhold.LetGo, n int, built map[string]turnhold.Built
 	}
 }
 
+// builds counts a build that the agent of session id asks for (tile_build).
+// ended notes how it went, as a let-go's: if the agent has no answer when its
+// turn ends, or later, it is told. forget is called before it is, and at a
+// turn's end that has nothing to tell: what tile_build would still answer is
+// of code from before that. told says that the agent has been answered so:
+// that isn't told again, also when a let-go from before still builds it.
+func (sv *several) builds(id string) (ended func(forget func(), built ...runner.BuildResult), told func(built ...runner.BuildResult)) {
+	if sv == nil {
+		return func(func(), ...runner.BuildResult) {}, func(...runner.BuildResult) {}
+	}
+	n := sv.begin(id)
+	ended = func(forget func(), built ...runner.BuildResult) {
+		sv.mu.Lock()
+		s := sv.newsLocked(id)
+		s.forget = append(s.forget, forget)
+		for _, res := range built {
+			o := outcome{n: n, kind: wentLive, res: res}
+			if !res.OK {
+				o.kind = wentWrong
+			}
+			if s.at[res.Tile].n < n { // else the agent has been answered already
+				s.at[res.Tile] = o
+			}
+		}
+		sv.mu.Unlock()
+		if sv.end(id) {
+			sv.tellNews(id)
+		}
+	}
+	told = func(built ...runner.BuildResult) {
+		sv.mu.Lock()
+		defer sv.mu.Unlock()
+		s := sv.news[id]
+		if s == nil {
+			return
+		}
+		for _, res := range built {
+			o := outcome{n: n, kind: answered, res: res}
+			if res.OK {
+				o.kind = wentLive
+			}
+			s.put(res.Tile, o)
+		}
+	}
+	return ended, told
+}
+
 // passedCheck says that tile, of let-go n, went live by itself: its branch
 // was the right one. Whether it runs is for its own events to say.
 func (sv *several) passedCheck(id string, n int, tile string) {
@@ -130,25 +184,6 @@ func (sv *several) passedCheck(id string, n int, tile string) {
 	defer sv.mu.Unlock()
 	if s := sv.news[id]; s != nil && s.at[tile].n <= n {
 		s.at[tile] = outcome{n: n, kind: answered}
-	}
-}
-
-// heard says that the agent of session id has been answered how these builds
-// went (tile_build): that isn't told again, also when a let-go from before
-// is still building them.
-func (sv *several) heard(id string, built ...runner.BuildResult) {
-	sv.mu.Lock()
-	defer sv.mu.Unlock()
-	s := sv.news[id]
-	if s == nil {
-		return
-	}
-	for _, res := range built {
-		o := outcome{n: s.n + 1, kind: answered, res: res}
-		if res.OK {
-			o.kind = wentLive
-		}
-		s.at[res.Tile] = o
 	}
 }
 
@@ -171,7 +206,12 @@ func (sv *several) tellNews(id string) {
 			return
 		}
 		delete(sv.news, id)
+		forget := s.forget
+		s.forget = nil
 		sv.mu.Unlock()
+		for _, f := range forget {
+			f()
+		}
 		if to != id { // asked again for that one: its turn may have ended before this was there
 			sv.keep(to, s)
 			id = to
