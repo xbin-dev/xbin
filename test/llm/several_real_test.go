@@ -186,11 +186,6 @@ func svPlay(t *testing.T, sv svScenario, provider, out string) {
 	if v.seeded, err = ordersfam.Seed(call); err != nil {
 		t.Fatalf("filling the shop: %v\n%s", err, r.d.LogTail(40))
 	}
-	for _, tile := range ordersfam.Tiles { // as xbind does for a tile that is made in it
-		if said, code := r.d.RunInSession(t, tile, "git init -q -b main && git add -A && git -c user.name=xbin -c user.email=xbin@localhost commit -q -m 'initial commit'", r.who); code != 0 {
-			t.Fatalf("a repository for %s: %s", tile, said)
-		}
-	}
 	before := svCopy(t, r, out, sc.id+".before")
 
 	s := &taRun{rig: r, t: t, sc: sc, tile: sc.tile(), row: taRow{Scenario: sc.id, Provider: provider, What: sv.what}}

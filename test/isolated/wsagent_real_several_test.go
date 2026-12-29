@@ -81,11 +81,6 @@ func TestWsRealModelSeveral(t *testing.T) {
 	if err != nil {
 		t.Fatalf("filling the shop: %v\n%s", err, d.LogTail(40))
 	}
-	for _, tile := range ordersfam.Tiles { // as xbind does for a tile that is made in it
-		if said, code := d.RunInSession(t, tile, "git init -q -b main && git add -A && git -c user.name=xbin -c user.email=xbin@localhost commit -q -m 'initial commit'", e.as("alice")...); code != 0 {
-			t.Fatalf("a repository for %s: %s", tile, said)
-		}
-	}
 
 	e.scenario(t, realSeveralID, "One change across six tiles, from one message (D441)", func(t *testing.T) (string, string, []*wsConv) {
 		c := e.session("alice", "several", nil)

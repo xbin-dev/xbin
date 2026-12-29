@@ -135,6 +135,18 @@ func (b *Broker) claimCreation(tile string) (release func(), ok bool) {
 	}, true
 }
 
+// creatingAt reports a creation under way at tile, or at a path it lies in.
+func (b *Broker) creatingAt(tile string) bool {
+	b.creatingMu.Lock()
+	defer b.creatingMu.Unlock()
+	for q := range b.creating {
+		if q == tile || strings.HasPrefix(tile, q+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // creationBusy is claimCreation's refusal.
 func creationBusy(tile string) string {
 	return "can't create " + tile + ": another creation at that path is under way — try again when it is done"

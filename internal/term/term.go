@@ -223,6 +223,7 @@ type Manager struct {
 	// sessions get today's env.
 	HasDeploymentRecord func(tile string) bool
 	TileAt              func(rel string) (tile string, ok bool) // the registered tile a path is or lies in (sessiondir.go)
+	TileRepo            func(tile string)                       // makes a tile a git repository where it isn't one: each of a session's, before it opens (prepare)
 	NotTileWhy          func(rel string) string                 // why a path in no registered tile takes no terminal, when the registry knows (an inert directory)
 	// TileDeployments answers what a session's target choice needs to know
 	// of a tile (D127p, target.go); nil: the zero state for every tile.

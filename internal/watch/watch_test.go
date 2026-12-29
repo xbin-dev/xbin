@@ -86,6 +86,7 @@ func TestIgnoreRules(t *testing.T) {
 		// Ignored directories at any depth.
 		{".git/HEAD", true},
 		{"apps/counter/.git/index", true},
+		{"apps/counter/.git", true}, // git init in a tile is no change of it
 		{"apps/counter/.git/objects/ab/cdef0123", true},
 		{"node_modules/lodash/index.js", true},
 		{"apps/counter/node_modules/lodash/index.js", true},
