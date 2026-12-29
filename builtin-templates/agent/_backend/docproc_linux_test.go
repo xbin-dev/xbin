@@ -21,6 +21,16 @@ import (
 // (a variable of the package is there before any init, and so in the process
 // that init turns into a document's reader)
 var _ = func() bool {
+	how := os.Getenv("DOC_PROC_TEST")
+	docSeal = func(mem uint64, filter bool) string {
+		switch {
+		case how == "lame", how == "newer" && filter: // (as if what it needs next weren't allowed)
+			os.Exit(9)
+		case docRace:
+			return ""
+		}
+		return sealDocProc(mem, filter)
+	}
 	docProbe = func(ctx context.Context, d *docHand, raw json.RawMessage) (any, []byte, error) {
 		var what string
 		_ = json.Unmarshal(raw, &what)
@@ -224,6 +234,34 @@ func TestDocProcReachesNothing(t *testing.T) {
 	p.close()
 	if said := p.said.out().Head; said != "" {
 		t.Fatalf("it had something to say: %s", said)
+	}
+}
+
+// A Go that needs a call the filter doesn't have reads documents all the
+// same; one that can't read at all says so, and is tried again.
+func TestDocProcFits(t *testing.T) {
+	was, how := docCommand, docFit.known
+	fresh := func(env string) {
+		self, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		docCommand = func() []string { return []string{"/usr/bin/env", env, self} }
+		docFit.known, docFit.open = false, false
+	}
+	defer func() { docCommand, docFit.known, docFit.open = was, how, false }()
+	var n int
+	fresh("DOC_PROC_TEST=lame")
+	if err := probe(context.Background(), "", &n); err == nil || docFit.known {
+		t.Fatalf("no reader works: %v, decided: %v", err, docFit.known)
+	}
+	fresh("DOC_PROC_TEST=newer")
+	if err := probe(context.Background(), "", &n); err != nil || n != 3 || !docFit.open {
+		t.Fatalf("read without the filter: %d %v, open: %v", n, err, docFit.open)
+	}
+	fresh("DOC_PROC_TEST=")
+	if err := probe(context.Background(), "", &n); err != nil || n != 3 || docFit.open || !docFit.known {
+		t.Fatalf("read with the filter: %d %v, open: %v", n, err, docFit.open)
 	}
 }
 

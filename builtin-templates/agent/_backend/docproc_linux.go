@@ -17,8 +17,9 @@ import (
 // call but those a program needs to compute and to answer. A tile's own
 // sandbox is around it all the same. It answers what it couldn't give up (""
 // nothing): a kernel without filters is no reason not to read, since what
-// reads is memory-safe code in the tile's sandbox.
-func sealDocProc(mem uint64) string {
+// reads is memory-safe code in the tile's sandbox. filter: whether it gives
+// up the calls (docproc_fit.go).
+func sealDocProc(mem uint64, filter bool) string {
 	var left []string
 	failed := func(what string, err error) {
 		if err != nil {
@@ -44,7 +45,9 @@ func sealDocProc(mem uint64) string {
 		most := min(l.most, is.Max) // (a lower one may be there already)
 		failed(l.name, unix.Setrlimit(l.what, &unix.Rlimit{Cur: most, Max: most}))
 	}
-	failed("filter", filterDocProc())
+	if filter {
+		failed("filter", filterDocProc())
+	}
 	return strings.Join(left, "; ")
 }
 

@@ -44,7 +44,7 @@ import (
 )
 
 const (
-	docProcEnv    = "AGENT_DOC_PROC" // set: this process reads one document and nothing else; its value is the memory it may take
+	docProcEnv    = "AGENT_DOC_PROC" // set: this process reads one document and nothing else. The memory it may take, and "open" where it has no filter: "402653184", "402653184 open"
 	docProcCPU    = 120              // seconds, of all its answers together
 	docProcStack  = 128 << 20        // of one goroutine: past it the process ends (Go's own limit is a gigabyte)
 	docMaxHeader  = 32 << 20         // of a question or an answer
@@ -132,23 +132,25 @@ func init() {
 		"sheetWrite": docOpSheetWrite,
 		"sheet":      docOpSheet,
 		"drawn":      docOpDrawn,
+		"try":        docOpTry,
 		"probe":      docProbe,
 	}
-	if mem, _ := strconv.Atoi(os.Getenv(docProcEnv)); mem > 0 {
-		docProcMain(mem) // (before anything else of this program begins, a test's too)
+	n, how, _ := strings.Cut(os.Getenv(docProcEnv), " ")
+	if mem, _ := strconv.Atoi(n); mem > 0 {
+		docProcMain(mem, how != "open") // (before anything else of this program begins, a test's too)
 		os.Exit(0)
 	}
 }
 
 // --- the process that reads ---------------------------------------------------------
 
-func docProcMain(mem int) {
+func docProcMain(mem int, filter bool) {
 	log.SetFlags(0) // (what it says goes to the backend's log: heard)
 	debug.SetMaxStack(docProcStack)
 	debug.SetMemoryLimit(int64(mem) * 7 / 10)
 	_, _ = time.Now().Zone() // (the zone's file is read now or never)
 	in, out := bufio.NewReaderSize(os.Stdin, 1<<20), bufio.NewWriterSize(os.Stdout, 1<<16)
-	if why := docSeal(uint64(mem)); why != "" {
+	if why := docSeal(uint64(mem), filter); why != "" {
 		fmt.Fprintln(os.Stderr, docNotSealed+why)
 	}
 	d := &docHand{}
@@ -347,6 +349,15 @@ var (
 // startDoc starts a process and gives it the document. Its memory is the
 // caller's to take from docRoom, and the process the caller's to close.
 func startDoc(ctx context.Context, f docFile) (*docProc, error) {
+	open, err := docFit.isOpen(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return startReader(ctx, f, open)
+}
+
+// startReader is startDoc; open: without the filter (docproc_fit.go).
+func startReader(ctx context.Context, f docFile, open bool) (*docProc, error) {
 	if f.load != nil {
 		var err error
 		if f.data, err = f.load(ctx); err != nil {
@@ -358,6 +369,9 @@ func startDoc(ctx context.Context, f docFile) (*docProc, error) {
 		p.mem = docMem(len(f.data))
 	}
 	env := []string{docProcEnv + "=" + strconv.Itoa(p.mem), "GOMAXPROCS=2", "GOTRACEBACK=none"}
+	if open {
+		env[0] += " open"
+	}
 	if tz, ok := os.LookupEnv("TZ"); ok {
 		env = append(env, "TZ="+tz)
 	}
