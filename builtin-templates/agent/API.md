@@ -820,7 +820,7 @@ background tab doesn't keep a partition running.
 | `GET /runs/{id}/sheet?path=&v=&sha=&sheet=&from=&cell=` | — | a workbook (.xlsx, .xlsm, .xltx, .xltm) or a CSV/TSV to look at: its sheets, the layout of one and some of its rows — see **Files looked at** |
 | `GET /runs/{id}/pages?path=&v=&sha=` | — | how large a PDF's pages are: `{version, pages, sizes: [[width, height], …]}`, in points, as they are shown |
 | `GET /runs/{id}/page?path=&v=&sha=&n=&w=` | — | page `n` of a PDF as a picture at least `w` pixels wide |
-| `GET /runs/{id}/drawn?path=&v=&sha=` | — | a Word document or a PowerPoint deck as one static page: `{version, kind, html}` |
+| `GET /runs/{id}/drawn?path=&v=&sha=` | — | a Word document or a PowerPoint deck as one static page: `{version, kind, count?, html}` |
 
 Content and metadata are separate routes on purpose: a run's detail and view
 must never carry file bodies.
@@ -2990,7 +2990,7 @@ How it runs, and what bounds it:
   An archive is read with at most 4000 entries, 32 MiB per part and 96 MiB
   in all **decompressed** (counted while reading, not taken from the zip's
   headers), XML at most 256 deep and 2 M elements, and a 90-second deadline
-  per call; a panic inside excelize is an error.
+  per call.
 - **PDF** — PDFium compiled to WebAssembly (go-pdfium's webassembly mode,
   MIT; PDFium BSD-3/Apache-2.0) run by wazero (Apache-2.0): no cgo, no
   subprocess. The module gets **no filesystem** (an empty mount config —
@@ -2999,9 +2999,11 @@ How it runs, and what bounds it:
   instance. Each document gets a fresh instance; one PDF at a time.
   Compiling the ~6 MB module happens once, on first use (about 2 s).
 - The Office formats and CSV are read in a process of their own, which can
-  reach nothing (**Files looked at**, below); a workbook whose formulas ended it
-  is read again without calculating them, and says so. All of it runs in the
-  tile's sandbox (one backend per person in a partitioned instance).
+  reach nothing (**Files looked at**, below), in the tile's sandbox (one
+  backend per person in a partitioned instance).
+- `doc_read` reads a workbook with the reader of the grid people see: the same
+  text for a cell, but a number without a format with all its digits, and by
+  its value one that Excel shows as `###` or, by its format, as nothing.
 - Tests: `go test ./_backend -run TestDocs` (round trips through our writers,
   a foreign .docx, a PDF made in the test, a zip bomb, deep XML), fuzz
   targets `FuzzDocxRead`, `FuzzPptxRead`, `FuzzXlsxRead`, `FuzzCSVRead`,
@@ -3017,11 +3019,20 @@ has: `model/file-views.js` `viewOf`): a workbook or a CSV as a grid
 page in a frame that runs and loads nothing, pictures, sound and film as the
 browser shows them, Markdown as it reads. A text that has a view too (CSV, SVG,
 Markdown) goes from one to the other. The app opens the same files in its own
-viewer (Quick Look). The four routes have `/raw`'s access, take `v=` and `sha=`
-as it does, carry an `ETag` with `Cache-Control: private, no-cache`, and
-answer **415** for another kind of file, **422** with a few words
-(`{error: "protected by a password"}`) for one that can't be shown, **503** when
-it took too long.
+viewer (Quick Look).
+
+| Kind | Files |
+|---|---|
+| `/sheet` | .xlsx .xlsm .xltx .xltm, .csv .tsv |
+| `/pages`, `/page` | .pdf |
+| `/drawn` | .docx .docm .dotx .dotm, .pptx .pptm .potx .potm .ppsx .ppsm |
+
+The four routes have `/raw`'s access, take `v=` and `sha=` as it does, and carry
+an `ETag` with `Cache-Control: private, no-cache`. They refuse with
+`{error: "a few words"}`: **415** for another kind of file, **422** for one that
+can't be shown (`protected by a password`, `damaged: it can't be read`, `it takes
+too long to read`), **503** where asking again helps (`other documents are being
+read: try again`), **502** when the file store didn't give the file.
 
 `GET /runs/{id}/sheet` answers
 
@@ -3057,15 +3068,45 @@ it took too long.
 A workbook that was read stays read for five minutes, four of them at most.
 100,000 rows of ten columns take about a second, then a millisecond a page.
 
+**A PDF's pages.** `/pages` has the sizes, for a reader to lay all pages out
+before it has one: of 2,000 pages at most (those after them are as large as the
+last), and never 0. `/page` has page `n` (from 1) as a PNG or a JPEG, `w` pixels
+wide (1024 by default; it goes up to the next of 256, 512, 1024, 1536, 2048) on
+white paper, with its annotations and what is filled in a form. A very long page
+comes narrower than asked, so lay it out by its size. The two pages after one
+that was asked for are drawn ahead.
+
+**A document or a deck as a page.** `html` is a whole page for an `<iframe sandbox
+srcdoc>` under `default-src 'none'; style-src 'unsafe-inline'; img-src data:;
+font-src data:`: no script, no link that goes anywhere, its pictures in it. It is
+4 MB and 6 MB of pictures at most (a deck 6 and 10), and says so where it ends
+early; `count` is how many slides the deck has. A Word document isn't cut into
+pages: a new sheet begins where it has a page break or a new section, with that
+section's header and footer. A deck is a box per slide, its number and its notes
+under it. What can't be drawn stands as a grey box that names it: EMF, WMF and
+TIFF pictures, SmartArt without its drawing, the rarer kinds of chart, and in a
+Word document every chart.
+
 **What reads a stranger's file.** Every reader is memory-safe code: Go, or
-PDFium as WebAssembly. And each document but a PDF — for the agent's own
-`doc_read` and `sheet_write` as well — is read by a process of its own
-(`_backend/docproc.go`): this program started again with an empty environment,
-which before the first byte gives up opening files, connections, starting
-programs and executable memory (seccomp), with 1 GiB of memory and two minutes
-of processor time. It is ended with its document, or at the asker's deadline. A
-file that breaks its reader is one that isn't shown; formulas that wait for
-each other too deep cost their results, and the rest is shown.
+PDFium as WebAssembly, which is given no file and no connection. And every
+document but a PDF, for the views and for the agent's `doc_read` and
+`sheet_write` alike, is read by a process of its own (`_backend/docproc.go`): this
+program started again, with an empty environment. Before it sees the first byte
+it gives up every system call but those a program needs to compute and to answer
+(seccomp: it opens no file and no connection, starts no program, signals nobody,
+and has no shared and no executable memory), and takes limits: two minutes of
+processor time and the memory its document's size asks for, from 384 MiB to
+1 GiB (1.5 where `sheet_write` changes a large workbook in place). It ends with
+its answer, or at the asker's deadline.
+
+All of them have 1 GiB together. Who comes when that is taken waits for it; a
+workbook somebody scrolls counts for what it really takes, and makes way when
+nobody is asking it anything. A file that breaks its reader is one that isn't
+shown, and nobody else notices.
+
+Before the first document the backend tries a reader with a workbook of its own.
+Where one can't read under that filter (a Go to come may need another call) or the
+kernel has none, documents are read without it, and the log says so.
 
 ### Hashes, sources and earlier versions (D136)
 

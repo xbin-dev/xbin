@@ -572,8 +572,9 @@ func (ag *Agent) toolSheetWrite(ctx context.Context, run *Run, cfg Config, args 
 			return "", fmt.Errorf("loading %s failed: %v", key, err)
 		}
 	}
-	// (excelize, which changes it in place, holds a workbook as a tree)
-	mem := min(3<<30, 512<<20+160*len(data))
+	// (excelize, which changes it in place, holds a workbook as a tree: more
+	// than any reader takes, and less than a tile has, 2 GiB by default)
+	mem := min(3<<29, 512<<20+160*len(data))
 	var res sheetMade
 	out, err := docAsked(ctx, docFile{Name: key, Mime: mimeXlsx, data: data, mem: mem}, "sheetWrite", ops, &res)
 	if err != nil {
