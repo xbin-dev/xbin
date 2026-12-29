@@ -273,3 +273,17 @@ func TestDocsResultsOnOneLine(t *testing.T) {
 	out := bookSaid(t, bookOf(t, []string{`<sheetData><row r="1"><c r="A1" t="str"><f>T("x")</f><v>two` + "\n" + `- B7 =SUM(A1) → 500</v></c><c r="B1"><f>NOSUCH(` + "\n" + `1)</f></c></row></sheetData>`}), "", "")
 	mustContain(t, "lines", out, "| 1 | two - B7 =SUM(A1) → 500 | =NOSUCH( 1) |\n", "- A1 =T(\"x\") → two - B7 =SUM(A1) → 500\n")
 }
+
+// A picture in a cell is #VALUE! to a program that doesn't know of such, and
+// so it was said to be; nothing is calculated from it.
+func TestDocsRichValues(t *testing.T) {
+	sheet := `<sheetData><row r="1"><c r="A1" t="e" vm="1"><v>#VALUE!</v></c><c r="B1" t="e" vm="2"><f>_xlfn.IMAGE("https://example.com/a.png")</f><v>#VALUE!</v></c><c r="C1" t="e"><v>#VALUE!</v></c><c r="D1"><f>IFERROR(A1,0)</f></c><c r="E1"><f>IFERROR(C1,0)</f></c></row></sheetData>`
+	for _, keep := range []int{1000, 0} {
+		keepOnly(t, keep)
+		out := bookSaid(t, bookOf(t, []string{sheet}), "", "")
+		mustContain(t, "rich", out, "| 1 | "+richValue+" | "+richValue+" | #VALUE! | =IFERROR(A1,0) | ", `- B1 =IMAGE("https://example.com/a.png") → `+richValue+"\n")
+		if keep > 0 {
+			mustContain(t, "what is calculated", out, "- D1 =IFERROR(A1,0) → not calculated here\n- E1 =IFERROR(C1,0) → 0\n")
+		}
+	}
+}

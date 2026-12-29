@@ -44,6 +44,12 @@ const (
 // variable for the test.)
 var viewMaxCells = 1_500_000
 
+// richValue is said of a cell whose value older programs don't know: a picture
+// placed in it (IMAGE too), a share or a country with its data, an error that
+// came after 2007. The file has #VALUE! for them there, which Excel doesn't
+// show.
+const richValue = "(not read here: a picture, linked data, or an error like #SPILL!)"
+
 // The kinds a cell's value has.
 const (
 	cellText byte = iota
@@ -59,7 +65,7 @@ type viewCell struct {
 	kind    byte
 	how     byte   // where a formula's result is from: fromFile, fromCalc, fromBefore
 	tried   bool   // its formula was calculated here, with a result or without
-	hollow  bool   // a text without characters, which isn't an empty cell to every function; a date kept as a text
+	hollow  bool   // a text without characters, which isn't an empty cell to every function; one that isn't the cell's value (a date kept as a text, richValue)
 	v       string // as the file holds it (a shared string: its text)
 }
 
@@ -274,6 +280,7 @@ type sheetReader struct {
 	rowStyle              int32
 	cell                  viewCell
 	cellType              string
+	rich                  bool // what it shows stands elsewhere in the file
 	hasValue              bool
 	value, formula, text  strings.Builder
 	into                  *strings.Builder // where the characters being read go (nil: nowhere)
@@ -458,6 +465,7 @@ func (r *sheetReader) startCell(t xml.StartElement) {
 	s, _ := strconv.Atoi(attr(t, "s"))
 	r.cell = viewCell{c: int32(c), s: int32(max(s, 0))}
 	r.cellType = attr(t, "t")
+	r.rich = r.cellType == "e" && attr(t, "vm") != ""
 	r.value.Reset()
 	r.formula.Reset()
 	r.text.Reset()
@@ -520,7 +528,9 @@ func (r *sheetReader) endCell() {
 			c.v = ""
 		}
 	case "e":
-		c.kind, c.v = cellError, strings.TrimSpace(v)
+		if c.kind, c.v = cellError, strings.TrimSpace(v); r.rich {
+			c.kind, c.v, c.hollow = cellText, richValue, true
+		}
 	case "d":
 		if n, ok := isoSerial(strings.TrimSpace(v), r.b.d1904); ok && r.b.looks.isDate(int(c.s)) {
 			c.kind, c.v = cellNumber, n
