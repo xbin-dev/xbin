@@ -8875,6 +8875,16 @@ here: cut from the old end, never reword.
     hold for nothing; a bound on how many tiles a session changes at once.
   - *A replaced version is told to stop once it has answered* (2026-12-29), ten seconds after its 250 ms at most, by the proxy's own count of the requests that can't be sent again. The documents ask a backend to finish them
     itself; one that ends at once lost 34 of 344 answers of 300 ms over 40 saves, and none of 297 since.
+  - *A changed tile that isn't running is built and started too* (2026-12-29), and nobody waits for it: else its new code is first tried by whoever opens it next, and an agent that has ended its turn never hears
+    that it doesn't build. It costs a start that wasn't asked for; the idle stop takes it down again. In a session on one tile it starts with its next request, as always.
+  - *More tiles, or another sign-in, during a turn wait at xbind* (2026-12-29; `when: "idle"`), not in the page that asked: a closed window lost it, and what others wrote in between went into a session about to end.
+    The one that takes over keeps the tab, the place and what was held. Where it starts in a fresh home its agent is told the conversation as text. Rejected: carrying the coding agent's own store of it over, which is
+    a file of a home that other people's tiles must not reach.
+  - *A save is an exchange, not a compare and a replace* (2026-12-29; `sdk/savefile`, so that Go tiles have it): what lay there is looked at after it was taken, and put back when it isn't what was read. The same for
+    what xbind writes into the workspace's `xbin.json`, which is refused while that file doesn't parse. Rejected: locks, which no editor and no `git` asks for.
+  - *A stop ends what is on its way* (2026-12-29): a state counts its stops, and what was taken before one is neither started nor installed. A disabled tile that was compiling ran until it was idle. A restart or a
+    deploy that was asked for goes on after a stop that only stopped.
+  - *The workspace agent hears of a turn when what it saved has settled*, two minutes at most: it told its person "done" of tiles that were still being built.
   - Rejected by the owner: copies of the tiles, with a trial and a merge (two versions of the plan; four prototypes said it works). What they were for, other people's saves not waiting and new and old never meeting
     in front of users, is what one tile lives with today, and the wait above takes the second down to milliseconds.
 

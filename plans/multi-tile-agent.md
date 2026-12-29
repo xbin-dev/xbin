@@ -1,6 +1,6 @@
 # Sessions on several tiles (the multi-tile agent)
 
-> Status: live (third version, after the owner's answers of 2026-12-28; being built on `mt/several`, D441)
+> Status: live (third version, after the owner's answers of 2026-12-28; built on `mt/several` by 2026-12-29, D441, not released)
 
 The owner, 2026-12-28: "Both workspace agent and from a tile terminal screen it should be
 possible to spawn a new type of agent session, 'multi-tile agent', essentially a tile agent
@@ -104,11 +104,16 @@ As with one tile: when the agent's turn ends, by itself, with nothing to press.
   installed. Where the tiles don't fit into memory twice they start one after the other, once compiled.
 - Who doesn't wait: a tile whose old version isn't running (nobody is served by it, and another tile's
   start may be asking it), a person's partition, and at the second wait a VM backend with files (its
-  old version has to stop before it starts).
+  old version has to stop before it starts). One that isn't running is built and started all the same:
+  else its new code would first be tried by whoever opens it next. Nobody waits for it.
+- A tile that the next turn takes and saves again before it was compiled goes live with that turn. A
+  tile that is stopped, or disabled, leaves the others and doesn't start.
 - A tile that fails to build or start keeps its old version, as today, and the others go live. One that
   doesn't start is started once more beside their new versions before it counts as failed.
   **xbin tells the agent in a message of its own** ("apps/stock doesn't build since your turn ended",
-  with the compiler's words), and it goes on by itself, twice in a row at most.
+  with the compiler's words), and it goes on by itself, twice in a row at most. It is told once, by the
+  let-go that is done last; a build that outlasts the `tile_build` that asked for it is told when it
+  fails; and what a session wasn't told goes along to the one that takes its place.
 - `tile_build` without `tile` builds every tile with changes, together, one answer for each. A request
   with the session's own token to one of its tiles builds all changed ones first: what it calls is what
   it wrote.
@@ -146,6 +151,12 @@ builds, failed or is live, a press opens its window or its differences, and `Add
 the session again with its conversation. An ordinary session offers `Add tiles` too. Its name is the
 agent's title, else "orders and 5 more".
 
+**While its turn runs** `Add tiles` waits for the turn's end, at xbind and not in the page (`when: "idle"`),
+as another sign-in does: every browser shows it and can take it back, what is written meanwhile goes to
+the session that takes over, and that one keeps the tab, the place and the message line. Where the new
+set takes the person's own home away, the agent starts without its memory and is told what was said, as
+text, 40,000 characters of it at most.
+
 **Elsewhere.** Its tab is in the first tile's window. In the others' windows it is a row under the
 running sessions of the start screen and in the `+` menu, and the strip on the tile says "Claude Code
 works here and on 5 more tiles"; a press opens it.
@@ -166,7 +177,8 @@ one line of trust where others can. It is allowed only once every row was on scr
 says it can draw it (`knows: ["tiles"]`). A plan's start line takes `tiles` the same way. Every rule
 it is held to for one tile is asked for each: hidden, scope, agents off, the organisations' models. It
 follows, messages and ends it as any other. "Also invoices" is a continue with more tiles, one
-approval.
+approval. It hears of a turn once what that turn saved runs or doesn't (two minutes at most), so that it
+never tells its person "done" of a tile that is still being built.
 
 ## 9. What follows from it
 
@@ -185,7 +197,33 @@ Copies of the tiles, trials beside the live ones, a list or a name for a family,
 back all tiles: the second version of this plan has them, in the repository's history on `mt/plan`.
 Scheduled jobs on several tiles. Holding all back when one of them fails: the others go live.
 
-## 11. Parts
+## 11. What building it found
+
+Faults that sessions on one tile had too, and that were mended with it. Each has its test, and its line
+in the changelog of 2026-12-29:
+
+- A replaced backend that was told to stop dropped what it was answering. It is told once it has answered.
+- Two who save one file lost one of the saves (compare, then replace). `sdk/savefile` exchanges the two
+  files and looks at what it got; the workspace's `xbin.json` is changed from the file as it is.
+- A `reload` after a `build-error` wiped it. The reload comes first.
+- A page whose event socket was closed missed the reloads. They are numbered, and asked for.
+- A machine without free memory ended xbind first. It ends a sandbox first.
+- A backend that was stopped, or disabled, while it compiled started all the same.
+- A nested tile that was set apart was readable through the outer one. Viewing the workspace as a person
+  showed the names and command lines of sessions it doesn't open.
+- An approval said "No internet" of a start that had it.
+- Who edited a file since the agent read it lost that to the agent's `write`.
+
+**With real models** (2026-12-29; "order ids become text" in six tiles in Go, Node and Python, without a
+word on how): xbin Agent twice, OpenCode and Codex, each with nothing pressed and 36 of 36 checks that it
+didn't see; the backends changed within 51 to 76 ms of each other. From one sentence to the workspace
+agent: one agent on all six, one approval, 62 ms, and none of 32,000 requests failed.
+
+Known and left: pages are served as saved while the turn runs, as with one tile, here for as long as the
+agent takes for the rest; a file system without exchange (NFS, CephFS) keeps a short moment in which a
+save can be lost.
+
+## 12. Parts
 
 | | Part | Where |
 |---|---|---|
