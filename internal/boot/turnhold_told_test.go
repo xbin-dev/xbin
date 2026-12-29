@@ -220,6 +220,16 @@ func TestOverlappingLetGos(t *testing.T) {
 	if len(r.sv.news) != 0 {
 		t.Errorf("kept %v", r.sv.news)
 	}
+
+	// another let-go begins just as the last one is to tell: that one does
+	r.sv.begin("s1")
+	r.sv.note(letGo(nil, changedTiles("apps/b")...), 1, map[string]turnhold.Built{"apps/b": {BuildResult: runner.BuildResult{Tile: "apps/b", Phase: runner.PhaseBuild, Error: "no table"}}})
+	r.sv.tellNews("s1")
+	is("a let-go has begun", r.take())
+	if r.sv.end("s1") {
+		r.sv.tellNews("s1")
+	}
+	is("it is done", r.take(), "What you changed in apps/b isn't live.")
 }
 
 // What tile_build has answered isn't news, whether the let-go it is about has

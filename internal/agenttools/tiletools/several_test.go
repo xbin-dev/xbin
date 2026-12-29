@@ -284,10 +284,11 @@ func TestBuildSeveralAnswers(t *testing.T) {
 // xbind hears what the session has been answered: how the builds went, when a
 // call has the answer and not before. A session on one tile has no such news.
 func TestToldOfItsBuilds(t *testing.T) {
-	release := make(chan struct{})
+	release, over := make(chan struct{}), make(chan struct{})
 	f := &sevFake{}
-	r, s := sevRig(t, f, func(context.Context, agenttools.Session) ([]TileBuilt, error) {
+	r, s := sevRig(t, f, func(ctx context.Context, _ agenttools.Session) ([]TileBuilt, error) {
 		<-release
+		go func() { <-ctx.Done(); close(over) }() // the build is over once this has returned
 		return []TileBuilt{{Tile: "apps/x", BuildResult: runner.BuildResult{OK: true}}, {Tile: "apps/yy"}, {Tile: "apps/zzz", Refused: "paused"}, {Tile: "apps/same", Unchanged: true}}, nil
 	})
 	told := func(want ...string) {
@@ -301,6 +302,7 @@ func TestToldOfItsBuilds(t *testing.T) {
 	}
 	callTool(t, context.Background(), r, s, "tile_build", `{"wait_seconds":0}`) // its turn may end now
 	close(release)
+	<-over
 	told()
 	callTool(t, context.Background(), r, s, "tile_build", `{}`)
 	told("s1 apps/x true", "s1 apps/yy false")

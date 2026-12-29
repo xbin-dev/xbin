@@ -94,8 +94,11 @@ func TestHandOverOfAFew(t *testing.T) {
 	if ev := <-got; !slices.Equal(ev.Paths, []string{"a/1.txt"}) || !ev.Last.Equal(ev.At["a/1.txt"]) || len(ev.At) != 1 {
 		t.Fatalf("handed over %+v", ev)
 	}
-	if busy, _ := w.Activity(); !busy {
-		t.Fatal("the other save is forgotten")
+	w.mu.Lock()
+	waits, timed := len(w.pending), w.timer != nil
+	w.mu.Unlock()
+	if waits != 1 || !timed {
+		t.Fatalf("the other save: %d wait, its debounce runs: %v", waits, timed)
 	}
 	if err := w.HandOver(context.Background(), ofA); err != nil { // nothing of it is left
 		t.Fatal(err)

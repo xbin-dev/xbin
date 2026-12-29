@@ -494,28 +494,32 @@ func (r *sevRig) ask(t *testing.T, tiles ...string) <-chan map[string]Built {
 // build did well is left alone.
 func TestBuildOfWhatWasLetGo(t *testing.T) {
 	r := newSevRig()
-	tiles := []string{"apps/a", "apps/b", "apps/c"}
+	tiles := []string{"apps/a", "apps/b", "apps/c", "apps/d"}
 	gate, built := make(chan struct{}), map[string]Built{
 		"apps/a": {BuildResult: runner.BuildResult{Tile: "apps/a", OK: true, Gen: 5}},
 		"apps/b": {BuildResult: runner.BuildResult{Tile: "apps/b", Error: "no table"}},
+		"apps/d": {BuildResult: runner.BuildResult{Tile: "apps/d", OK: true, Gen: 5}},
 	}
 	r.driving = func(l LetGo) { <-gate; l.Built(built) }
 	r.t.HoldAll("s1", held(tiles...), true)
-	r.save(t, "apps/a", "x.go")
-	r.save(t, "apps/b", "x.go")
+	for _, x := range []string{"apps/a", "apps/b", "apps/d"} {
+		r.save(t, x, "x.go")
+	}
 	r.t.HoldAll("s1", held(tiles...), false)
 	r.letGo(t)
 	r.t.HoldAll("s1", held(tiles...), true) // the answer came
-	if got := r.t.Waits(tiles); !slices.Equal(got, []string{"apps/a", "apps/b"}) {
+	gone := []string{"apps/a", "apps/b", "apps/d"}
+	if got := r.t.Waits(tiles); !slices.Equal(got, gone) {
 		t.Fatalf("while they are built %q wait", got)
 	}
-	if got := r.t.ChangedOf("apps/c", "ref-apps/c", "apps/a"); !slices.Equal(got, []string{"apps/a", "apps/b"}) {
+	if got := r.t.ChangedOf("apps/c", "ref-apps/c", "apps/a"); !slices.Equal(got, gone) {
 		t.Fatalf("a request of the session's waits for %q", got)
 	}
 	if st := r.t.StatusOf("apps/a"); st.Building || st.Changed != 0 {
 		t.Errorf("no build now runs and nothing waits, but it says %+v", st)
 	}
-	same := r.ask(t, "apps/a", "apps/b")
+	same := r.ask(t, gone...)
+	r.save(t, "apps/a", "y.go")
 	r.save(t, "apps/c", "y.go")
 	more := r.ask(t, tiles...)
 	close(gate)
@@ -523,17 +527,35 @@ func TestBuildOfWhatWasLetGo(t *testing.T) {
 		t.Errorf("answered %+v", got)
 	}
 	got := <-more
-	if a, b, c := got["apps/a"], got["apps/b"], got["apps/c"]; a.Gen != 5 || !b.OK || b.Gen != 2 || !c.OK {
+	if a, b, c, d := got["apps/a"], got["apps/b"], got["apps/c"], got["apps/d"]; a.Gen != 2 || !b.OK || b.Gen != 2 || !c.OK || d.Gen != 5 {
 		t.Errorf("answered %+v", got)
 	}
-	if !slices.Equal(r.each, []string{" apps/b(0) apps/c(1)"}) {
+	if !slices.Equal(r.each, []string{" apps/a(1) apps/b(0) apps/c(1)"}) {
 		t.Errorf("built %q: what failed and what was saved since, once", r.each)
 	}
 	if got := r.t.Waits(tiles); got != nil {
 		t.Errorf("after it %q wait", got)
 	}
+}
+
+// The same tiles, one of them saved again since: that one is built again.
+func TestBuildOfWhatWasLetGoAndSavedSince(t *testing.T) {
+	r := newSevRig()
+	tiles, gate := []string{"apps/a", "apps/b"}, make(chan struct{})
+	ok := Built{BuildResult: runner.BuildResult{OK: true, Gen: 5}}
+	r.driving = func(l LetGo) { <-gate; l.Built(map[string]Built{"apps/a": ok, "apps/b": ok}) }
+	r.t.HoldAll("s1", held(tiles...), true)
+	r.save(t, "apps/a", "x.go")
+	r.save(t, "apps/b", "x.go")
 	r.t.HoldAll("s1", held(tiles...), false)
 	r.letGo(t)
+	r.t.HoldAll("s1", held(tiles...), true)
+	r.save(t, "apps/b", "y.go")
+	c := r.ask(t, tiles...)
+	close(gate)
+	if got := <-c; got["apps/a"].Gen != 5 || got["apps/b"].Gen != 2 || !slices.Equal(r.each, []string{" apps/b(1)"}) {
+		t.Errorf("answered %+v, built %q", got, r.each)
+	}
 }
 
 // A later let-go of the same tiles is the build one waits for then; and one
