@@ -338,7 +338,7 @@ func docClip(body string) string {
 	if cut < docReadMaxChars/2 {
 		cut = docReadMaxChars
 	}
-	return body[:cut] + "\n\n…[cut at " + humanBytes(docReadMaxChars) + " — pass pages/slides/range/offset to read the rest]"
+	return body[:cut] + "\n\n…[cut at " + humanBytes(docReadMaxChars) + " — pass pages/slides/sheet/range/offset to read the rest]"
 }
 
 // pickPages reads "1-3,7" into a predicate (nil: all) and a label.

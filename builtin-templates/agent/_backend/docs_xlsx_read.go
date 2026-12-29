@@ -54,19 +54,32 @@ func (b *viewBook) markdown(ctx context.Context, data []byte, sheet, rng string)
 	var out strings.Builder
 	fmt.Fprintf(&out, "Workbook: %d sheet(s): %s\n\n", len(names), strings.Join(names, ", "))
 	until := time.Now().Add(xlsxCalcTime)
+	var bad error
+	read := 0
 	for i, sh := range b.sheets {
 		if sheet != "" && !strings.EqualFold(sh.Name, sheet) {
 			continue
 		}
-		if err := b.readSheet(ctx, data, sh); err != nil {
-			return "", err
+		if out.Len() > docReadMaxChars { // (an answer has no more: docClip)
+			break
 		}
+		if err := b.readSheet(ctx, data, sh); err != nil {
+			if bad = err; ctx.Err() != nil {
+				return "", err
+			}
+			fmt.Fprintf(&out, "## Sheet: %s (its part of the file is damaged or missing: it can't be read)\n\n", sh.Name)
+			continue
+		}
+		read++
 		b.calculate(ctx, data, i, until)
 		out.WriteString(b.sheetMarkdown(ctx, data, i, rng))
 		if b.calc = nil; sh.data.size() > 32<<20 { // (a formula further on that needs it has it read again)
 			sh.data = nil
 		}
 		b.held(i)
+	}
+	if read == 0 && bad != nil {
+		return "", bad
 	}
 	return out.String(), nil
 }

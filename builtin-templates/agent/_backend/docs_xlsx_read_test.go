@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 )
@@ -139,4 +140,68 @@ func TestDocReadInItsProcess(t *testing.T) {
 		}
 		mustContain(t, "the table", out, "1 data row(s), 2 column(s); showing rows 1–1\n\n| Opis | Kwota |\n| --- | --- |\n| Żabka | -12,50 |\n")
 	}
+}
+
+// throughTool is doc_read of a session file, by the tool: its reader is a
+// process of its own.
+func throughTool(t *testing.T, name, mime string, data []byte) func(args map[string]any) string {
+	t.Helper()
+	ag, _ := accessFixture(t)
+	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
+	upload(t, ag, id, name, mime, data)
+	run, err := ag.db.getRun(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(args map[string]any) string {
+		t.Helper()
+		all := map[string]any{"path": name}
+		maps.Copy(all, args)
+		out, err := ag.runDocTool(context.Background(), run, Config{}, "doc_read", all)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+}
+
+// One sheet that can't be read costs nobody the others.
+func TestDocsDamagedSheet(t *testing.T) {
+	one := func(v int) string {
+		return fmt.Sprintf(`<sheetData><row r="1"><c r="A1"><v>%d</v></c><c r="B1"><f>Sheet2!A1+1</f></c></row></sheetData>`, v)
+	}
+	const gone = "## Sheet: Sheet2 (its part of the file is damaged or missing: it can't be read)\n\n"
+	data := bookOf(t, []string{one(11), "<worksheet><<< &&", one(33)})
+	mustContain(t, "no XML", bookSaid(t, data, "", ""), "| 1 | 11 | =Sheet2!A1+1 |", gone, "| 1 | 33 | =Sheet2!A1+1 |")
+	if _, err := readXlsx(context.Background(), data, "Sheet2", ""); err == nil {
+		t.Error("the sheet alone is said to be read")
+	}
+	missing := bookOf(t, []string{one(11), one(22)}, [2]string{"xl/_rels/workbook.xml.rels", `<Relationships><Relationship Id="rId1" Type="http://x/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://x/worksheet" Target="worksheets/sheet9.xml"/></Relationships>`})
+	mustContain(t, "no such part", throughTool(t, "book.xlsx", mimeXlsx, missing)(nil), "| 1 | 11 | =Sheet2!A1+1 |", gone)
+}
+
+// What an answer has no room for isn't read: of a workbook of twelve large
+// sheets nine were, for nothing.
+func TestDocsReadsNoFurther(t *testing.T) {
+	var rows strings.Builder
+	for range 200 {
+		rows.WriteString("<row>" + strings.Repeat(`<c t="inlineStr"><is><t>some text</t></is></c>`, 12) + "</row>")
+	}
+	sheet := "<sheetData>" + rows.String() + "</sheetData>"
+	data := bookOf(t, []string{sheet, sheet, sheet, sheet, sheet})
+	b, err := openSheets(context.Background(), data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.forModel = true
+	out, err := b.markdown(context.Background(), data, "", "")
+	if err != nil || len(out) <= docReadMaxChars {
+		t.Fatalf("%d bytes, %v", len(out), err)
+	}
+	for i, sh := range b.sheets {
+		if was := strings.Contains(out, "## Sheet: "+sh.Name+" "); was != (sh.data != nil) || was != (i < 2) {
+			t.Errorf("%s: read %v, said %v", sh.Name, sh.data != nil, was)
+		}
+	}
+	mustContain(t, "the end", docClip(out), "Workbook: 5 sheet(s): Sheet1, Sheet2, Sheet3, Sheet4, Sheet5\n", "…[cut at 48.0 KB — pass pages/slides/sheet/range/offset to read the rest]")
 }
