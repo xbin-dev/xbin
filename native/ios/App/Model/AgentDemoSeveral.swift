@@ -23,8 +23,8 @@ enum AgentDemoSeveral {
     private static let sales = #"{"tile":"crm/leads","name":"Leads","basis":"tb_leads","ownerKind":"org","owner":"sales","editors":["carol","dave"],"names":{"carol":"Carol C."},"past":["erin"],"allowed":true}"#
     private static let prompt = #"Goal: orders carry the customer as {id, name} instead of a name alone.\n\nChange the API in orders, and everything that reads it.\nDone when: each tile's tests pass and the shop shows an order made before the change."#
 
-    /// A UI test's knob (`-XbinAgentDemoLongBrief YES`): the first start's brief is longer than a sheet shows at once.
-    private static let long = UserDefaults.standard.bool(forKey: "XbinAgentDemoLongBrief") ? (1...90).map { #"\nStep \#($0): read what the tile keeps, and change how it is written."# }.joined() : ""
+    /// A UI test's knob (`-XbinAgentDemoLongBrief 270`): that many lines more in the first start's brief, 66 characters each.
+    private static let long = (0..<UserDefaults.standard.integer(forKey: "XbinAgentDemoLongBrief")).map { #"\nStep \#($0 + 1): read what the tile keeps, and change how it is written."# }.joined() // (that many lines)
 
     /// The requests that wait, the oldest first.
     static func requests(now: Date) -> [[String: JSONValue]] {

@@ -28,13 +28,28 @@ final class XbinSeveralApprovalTests: XCTestCase {
     @MainActor
     private func button(_ e: E2E, _ id: String) -> XCUIElement { e.app.buttons.matching(identifier: id).firstMatch }
 
-    /// A brief longer than a sheet shows at once: where the foot says what holds Allow back, one press shows it.
+    /// A brief as long as six tiles' starts have it (6,000 characters and more) is there whole, with its length: once
+    /// every row was on screen it can be allowed. Of one longer than a sheet shows at once the foot says what holds
+    /// Allow back, and one press shows it.
     @MainActor
     func test05DemoShowAll() throws {
+        let e = try E2E(self)
+        e.wsDemo("several")
+        e.app.launchArguments += ["-XbinAppearance", "light", "-XbinAgentDemoLongBrief", "95"]
+        e.launch()
+        e.ensureWorkspace()
+        e.goHome()
+        e.wsInbox("inbox-request:rq_six")
+        e.expect(e.element("approval-heading"), 30, "its sheet")
+        e.wsScrollTo(button(e, "approval-tile-lib/items"))
+        XCTAssertTrue(e.until(10) { button(e, "approval-allow").isEnabled }, "whole at once: nothing holds it back")
+        let brief = e.element("approval-brief")
+        XCTAssertTrue(e.until(5) { brief.exists && brief.label.contains(" characters") && !brief.label.contains("first ") }, "its length: \(brief.label.suffix(60))")
+        e.app.terminate()
         for mode in ["light", "dark"] {
             let e = try E2E(self)
             e.wsDemo("several")
-            e.app.launchArguments += ["-XbinAppearance", mode, "-XbinAgentDemoLongBrief", "YES"]
+            e.app.launchArguments += ["-XbinAppearance", mode, "-XbinAgentDemoLongBrief", "270"]
             e.launch()
             e.ensureWorkspace()
             e.goHome()
