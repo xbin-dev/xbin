@@ -92,7 +92,7 @@ export function makePanel({ app, session, rawBlob, openPreview, openLarge, writt
     setKey(k.value.trim(), v.value).then(() => { k.value = v.value = ''; });
   }
   function memoryTpl(can) {
-    if (!mem) return memErr ? html`<div class="err cvpad">${memErr}</div>` : html`<div class="empty">Loading…</div>`;
+    if (!mem) return memErr ? html`<div class="err cvpad">${memErr}</div>` : html`<div class="empty cvload">Loading…</div>`;
     const keys = Object.keys(mem);
     return html`<div class="cvmem">
       ${memErr ? html`<div class="err">${memErr}</div>` : nothing}

@@ -314,7 +314,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
   const whyTpl = (e, again) => { style(); return saysTpl(e, { again }); };
 
   function listTpl(can) {
-    if (!list) return late ? whyTpl(late.e, () => load()) : html`<div class="empty">Loading…</div>`;
+    if (!list) return late ? whyTpl(late.e, () => load()) : html`<div class="empty cvload">Loading…</div>`;
     const n = picked.size, bad = err || (late && late.n > 2 ? said(late.e) : ''); // (the list there is stays: most often it is only a moment)
     const all = (e) => { picked.clear(); if (e.target.checked) for (const f of list) picked.add(f.path); changed(); };
     return html`<div class="cvbar">
@@ -359,7 +359,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
       </div>
       ${seen ? s.view.el : bin ? html`<div class="cvpad">${isImg(f) ? html`<button class="fprev" id="fl-pic" style=${`width:${boxOf(f)[0]}px;aspect-ratio:${boxOf(f)[1]}`} data-tip="Show it large" aria-label="Show it large" @click=${() => large(s)}>${s.img ? html`<img id="fl-img" alt=${s.path} src=${s.img} @load=${ground}>` : s.word || nothing}</button>` : nothing}
           <div class="muted" data-tip=${`The agent ${whoReads(s.path, f.mime, isImg(f))}.`}>${f.mime || 'binary'}, ${actions.fmtBytes(Number(f.bytes) || 0)}</div></div>`
-      : !here ? (s.late ? whyTpl(s.late.e, () => read(s)) : html`<div class="empty">Loading…</div>`)
+      : !here ? (s.late ? whyTpl(s.late.e, () => read(s)) : html`<div class="empty cvload">Loading…</div>`)
       : html`<textarea id="fl-body" class="mono" aria-label="Content" spellcheck="false" ?readonly=${!can} .value=${text} @input=${type}></textarea>`}
       ${say || (can && !bin && here && (!seen || dirty)) ? html`<div class="cvbar cvft"><span class="err" id="fl-err">${say}</span>${seen && dirty && !say ? html`<span class="muted" id="fl-draft">Not saved</span>` : nothing}${s.stale ? html`<button class="btn ghost btnsm" id="fl-theirs" @click=${() => { drafts.delete(key(s.path)); read(s); }}>Load the new version</button>` : nothing}<span class="hsp"></span>
         ${can && !bin && here ? html`<button class="btn btnsm" id="fl-save" ?disabled=${!dirty || s.busy} @click=${save}>${s.busy ? 'Saving…' : 'Save'}</button>` : nothing}</div>` : nothing}`;

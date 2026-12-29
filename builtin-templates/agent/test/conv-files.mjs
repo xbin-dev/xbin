@@ -168,9 +168,9 @@ part('a text beside its view', async () => {
   const texts = () => page.evaluate(() => window.__texts.splice(0).join());
   await go(page, 'table.csv'); await page.waitForSelector('#conv .shc[data-r="2"]');
   ok('a table is there without its text being asked for first', (await texts()) === '');
-  const early = await page.evaluate(() => { const has = (q) => !!document.querySelector(q); window.__slow = (q) => (/^file /.test(q) ? 50 : 0); document.querySelector('#fl-view').click(); return has('#fl-body') || has('#fl-save') || !has('#fl-dl'); });
+  const early = await page.evaluate(() => { const has = (q) => !!document.querySelector(q); window.__slow = (q) => (/^file /.test(q) ? 50 : 0); document.querySelector('#fl-view').click(); return has('#fl-body') || has('#fl-save') || !has('#fl-dl') || document.querySelector('#conv .empty').checkVisibility({ visibilityProperty: true }); });
   await page.waitForSelector('#fl-body');
-  ok('…it is when one wants to edit it; nothing can be typed before it is there', !early && (await page.inputValue('#fl-body')) === 'a,b\n1,2\n' && (await texts()) === 'table.csv');
+  ok('…it is when one wants to edit it; nothing can be typed before it is there, nor is it said that it loads where it comes at once', !early && (await page.inputValue('#fl-body')) === 'a,b\n1,2\n' && (await texts()) === 'table.csv');
   await page.click('#fl-view'); await page.waitForSelector('#conv .shc'); await page.click('#fl-view');
   ok('…once', (await page.inputValue('#fl-body')) === 'a,b\n1,2\n' && (await texts()) === '');
   await page.fill('#fl-body', 'a,b\n1,8\n'); await page.click('#fl-save'); await page.click('#fl-view');

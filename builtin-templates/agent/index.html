@@ -617,6 +617,7 @@
     .bx .cvtab[aria-selected=true] { color: var(--bx-text); font-weight: 600; border-bottom-color: var(--bx-accent); }
     .cvtab .n { font-weight: 400; color: var(--bx-muted); font-variant-numeric: tabular-nums; }
     .cvbd { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+    .cvload { animation: cvload 0.2s step-end; } @keyframes cvload { from { visibility: hidden; } } /* (what comes at once says nothing first) */
     .cvbar { flex: none; box-sizing: border-box; min-height: 36px; display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 12px; }
     .cvbar .muted { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
     .cvbar > input:not([type=checkbox]) { flex: 1; min-width: 0; }
