@@ -846,14 +846,15 @@ func (s *Server) apiAgentEvents(w http.ResponseWriter, r *http.Request) {
 	cursor := since
 	ctx := r.Context()
 	first := true
+	log, err := s.Term.AgentFollow(id) // (its own: the last events come as the session leaves the directory)
+	if err != nil {
+		return
+	}
 	for {
 		// the wait channel first, so an append between the replay and the
 		// wait still wakes us
-		wait, done, err := s.Term.AgentWait(id)
-		if err != nil {
-			return
-		}
-		evs, next, truncated, _ := s.Term.AgentEventsAs(id, cursor, ask.Refs)
+		wait, done := log.Wait()
+		evs, truncated := log.Since(cursor, ask.Refs)
 		if first && truncated { // the cursor predates the ring: say so before the first event
 			_ = enc.Encode(agent.Event{Type: agent.EvGap, Data: json.RawMessage(`{"before":` + strconv.FormatUint(cursor, 10) + `}`)})
 		}
@@ -863,8 +864,8 @@ func (s *Server) apiAgentEvents(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if len(evs) > 0 {
-			cursor = next
+		if n := len(evs); n > 0 {
+			cursor = evs[n-1].Seq
 			if fl != nil {
 				fl.Flush()
 			}
@@ -872,10 +873,9 @@ func (s *Server) apiAgentEvents(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-wait:
 		case <-done:
-			if evs, _, _, err := s.Term.AgentEventsAs(id, cursor, ask.Refs); err == nil { // the last words
-				for _, e := range evs {
-					_ = enc.Encode(e)
-				}
+			evs, _ := log.Since(cursor, ask.Refs) // the last words
+			for _, e := range evs {
+				_ = enc.Encode(e)
 			}
 			return
 		case <-ctx.Done():
