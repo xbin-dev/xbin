@@ -106,22 +106,21 @@ function readable(ink, bg, least) {
 }
 
 /**
- * colours(look, own): {ink, fill, paper, line} in CSS for a cell of that look;
- * own: the ink its number format has for this value. '' : the page's own. A
- * cell without a fill has the page's paper, so its ink is one for each theme;
+ * colours(look, own): {ink, fill, paper, line, past} in CSS for a cell of that
+ * look; own: the ink its number format has for this value. '' : the page's own.
+ * A cell without a fill has the page's paper, so its ink is one for each theme;
  * on a fill of its own it is the file's, as far as it can be read there, and
  * its lines are black as in the file, but in the dark theme what of black and
- * white is seen on it (the page's own ink isn't, on a pale one). A white fill
- * is paper: a sheet painted white is one without lines.
+ * white is seen on it (the page's own ink isn't, on a pale one). past: the ink
+ * of what of its text runs on past the fill, over paper. A white fill is paper:
+ * a sheet painted white is one without lines.
  */
 export function colours(look = {}, own = '') {
-  const ink = own || look.c || '';
-  if (!look.bg || contrast(parts(look.bg), WHITE) < 1.03) {
-    return { fill: '', line: '', paper: !!look.bg, ink: ink ? (contrast(parts(ink), WHITE) < 1.6 ? '' : `light-dark(${css(parts(ink))}, ${css(readable(parts(ink), NIGHT, 4.5))})`) : '' };
-  }
+  const ink = own || look.c || '', past = ink ? (contrast(parts(ink), WHITE) < 1.6 ? '' : `light-dark(${css(parts(ink))}, ${css(readable(parts(ink), NIGHT, 4.5))})`) : '';
+  if (!look.bg || contrast(parts(look.bg), WHITE) < 1.03) return { fill: '', line: '', paper: !!look.bg, ink: past, past };
   const bg = parts(look.bg);
   const line = onIt(bg) === BLACK ? css(BLACK) : `light-dark(${css(BLACK)}, ${css(WHITE)})`; // theme-ok: on a fill of the workbook's own
-  return { fill: css(bg), line, paper: false, ink: css(ink ? readable(parts(ink), bg, 3) : onIt(bg)) };
+  return { fill: css(bg), line, paper: false, ink: css(ink ? readable(parts(ink), bg, 3) : onIt(bg)), past };
 }
 
 // --- texts ------------------------------------------------------------------------------------

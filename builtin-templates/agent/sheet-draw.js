@@ -119,7 +119,7 @@ function look(b, id, own) {
   // (a result that may be out of date is muted; only paler on a fill, and in an ink that its number format gives it: a red
   // one may be how it says that it is less than nothing)
   const pale = !!(c.fill || own);
-  x = { s, cls, size, st: st + ink, old: pale ? st + ink : st, muted: pale ? ' shold shpale' : ' shold', side: (s.n || 0) * 9, face: `${s.i ? 'italic ' : ''}${s.b ? 700 : s.t ? 600 : 450}`,
+  x = { s, cls, size, st: st + ink, old: pale ? st + ink : st, muted: pale ? ' shold shpale' : ' shold', past: c.fill && [c.ink, c.past || 'var(--bx-text)'], side: (s.n || 0) * 9, face: `${s.i ? 'italic ' : ''}${s.b ? 700 : s.t ? 600 : 450}`,
     across: s.h ? (s.h === 'right' ? ' shnum' : s.h === 'center' ? ' shmid' : '') : null };
   b.looks.set(key, x);
   return x;
@@ -198,6 +198,8 @@ export function gridTpl(v, b, g) {
       run = far > w ? at.x + far : 0;
       if (far > w) most ||= far - TEXT + 1;
       if (most) own = `max-width:${most}px;`;
+      // (past its cell's fill it is on paper, where its ink there may not be seen: white, or black in the dark theme)
+      if (far > w && k.past) own += `color:transparent;background:linear-gradient(to right,${k.past[0]} ${w - LEFT - k.side}px,${k.past[1]} 0);-webkit-background-clip:text;background-clip:text;`;
       if (at.free && tip === nothing) own += fading(at, c <= fc, across, k.side, wraps ? Math.min(w - TEXT, wide(v, text, k.face, w / k.size) * k.size) : Math.min(all - k.side, num ? all : most || w - TEXT - k.side));
       if (x.q) cls += ' shno'; else if (x.e === 'o') cls += k.muted;
     }
@@ -217,7 +219,8 @@ export function gridTpl(v, b, g) {
     const begins = across === ' shnum' ? w - RIGHT - side - long : across ? (w + LEFT - RIGHT - long) / 2 : LEFT + side;
     const from = begun ? 0 : s.x + b.num + fixed - x - begins, to = s.x + s.W - x - begins; // what of it is in sight
     if ((from <= 1 && to >= long - 1) || from >= long || to <= 0) return '';
-    return `mask-image:linear-gradient(to right,${from > 1 ? `transparent ${from}px,currentcolor ${from + FADE}px` : 'currentcolor 0'},${to < long - 1 ? `currentcolor ${to - FADE}px,transparent ${to}px` : 'currentcolor 100%'})`;
+    const on = 'var(--bx-text)'; // (any colour that is one: its own may be none, above)
+    return `mask-image:linear-gradient(to right,${from > 1 ? `transparent ${from}px,${on} ${from + FADE}px` : `${on} 0`},${to < long - 1 ? `${on} ${to - FADE}px,transparent ${to}px` : `${on} 100%`})`;
   }
 
   // lead: the column, left of the first in sight, whose text runs on into it

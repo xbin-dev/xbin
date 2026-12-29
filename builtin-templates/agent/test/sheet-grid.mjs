@@ -7,7 +7,7 @@
 // file-views.mjs.
 //
 //   node test/sheet-grid.mjs [part …]     (needs playwright + a chromium build)
-import { ok, open, sheet, cell, bar, note, noted, asked, left, settle, to, at, write, copied, part, run } from './file-views-stub.mjs';
+import { ok, open, sheet, cell, bar, note, noted, asked, left, settle, to, at, ink, write, copied, part, run } from './file-views-stub.mjs';
 
 part('numbers', async () => {
   const { ctx, page, errors } = await open();
@@ -271,6 +271,12 @@ part('beside the sheet', async () => {
   ok('a click on it there is on its own cell; one on the paper on none', on.startsWith('A1|') && (await bar(page)).startsWith('A3|'), `${on}; ${await bar(page)}`);
   await page.click('#conv .shtab[data-sheet="2"]'); await page.waitForFunction(() => document.querySelector('#conv .shtab[data-sheet="2"]').ariaSelected === 'true' && document.querySelector('#conv .shrest')); await settle(page);
   ok('where the file has more columns nothing goes on over what isn\'t known', !(await span(2, 1)).whole);
+  // …past the fill of its cell as well, where white would be white on paper, and black black in the dark theme; also where it goes on out of sight
+  await page.click('#conv .shtab[data-sheet="3"]'); await page.waitForFunction(() => document.querySelector('#conv .shtab[data-sheet="3"]').ariaSelected === 'true' && document.querySelector('#conv .shc[data-r="3"]')); await settle(page);
+  const boxes = await page.$$eval('#conv .shc[data-c="1"]', (es) => es.map((e) => { const b = e.getBoundingClientRect(); return [[b.left + 1, b.top + 2, b.width - 2, b.height - 4], [b.right + 1, b.top + 2, 150, b.height - 4]]; }));
+  const read = async () => (await Promise.all(boxes.flat().map((b) => ink(page, b)))).join();
+  const day = await read(); await page.evaluate(() => { document.documentElement.style.cssText = 'color-scheme: dark; --bx-text: rgb(233, 234, 240); --bx-panel: rgb(31, 32, 40)'; }); const night = await read();
+  ok('a text that runs on past its cell\'s fill is read there too, in either theme', [day, night].every((d) => d.split(',').every((x) => +x > 90)), `${day} | ${night}`);
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 });
