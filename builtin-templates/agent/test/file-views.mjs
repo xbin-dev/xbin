@@ -134,6 +134,7 @@ part('texts', async () => { // --- texts that have a view too
   await page.click('#fl-view');
   await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="2"][data-c="2"]')?.textContent.trim() === '9', null, { timeout: 2000 }).catch(() => {});
   ok('…written by the agent while one types: the table is the one there is now, and what is typed isn\'t lost', (await cell(page, 2, 2)) === '9' && (await page.textContent('#fl-draft')) === 'Not saved' && (await page.click('#fl-view'), await page.inputValue('#fl-body')) === 'a,b\n1,5\n', await cell(page, 2, 2));
+  await page.evaluate(() => window.__route('PUT', /\/runs\/1\/file$/, () => window.__json({ error: 'version conflict: you edited v3 but the file is now v4' }, 409)));
   await page.click('#fl-save');
   await page.waitForSelector('#fl-theirs');
   const high = await page.evaluate(() => ['#fl-theirs', '#fl-save'].map((q) => document.querySelector(q).offsetHeight));

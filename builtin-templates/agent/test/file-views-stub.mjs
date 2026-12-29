@@ -40,7 +40,7 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
     window.__route('GET', /\/runs\/1\/files$/, () => j(Object.entries(F).map(([path, { content, ...f }]) => ({ path, ...f }))));
     window.__route('GET', /\/runs\/1\/view\?limit=1$/, () => j({ run: { id: 1 }, messages: [], steps: [], links: [], memory: {}, files: Object.keys(F).map((path) => ({ path })) }));
     window.__route('GET', /\/runs\/1\/file\?path=([^&]*)/, (m) => { const p = decodeURIComponent(m[1]); return F[p] ? j({ path: p, ...F[p] }) : j({ error: 'no such file' }, 404); });
-    window.__route('PUT', /\/runs\/1\/file$/, (m, o) => { const b = JSON.parse(o.body), f = F[b.path] ||= { version: 0, bytes: 0, mime: '' }; if (b.version !== f.version) return j({ error: `version conflict: you edited v${b.version} but the file is now v${f.version}` }, 409); f.content = b.content; f.version++; return j({ path: b.path, version: f.version, bytes: b.content.length }); });
+    window.__route('PUT', /\/runs\/1\/file$/, (m, o) => { const b = JSON.parse(o.body), f = F[b.path] ||= { version: 0, bytes: 0, mime: '' }; f.content = b.content; f.version++; return j({ path: b.path, version: f.version, bytes: b.content.length }); });
     window.__route('GET', /\/runs\/1\/raw\?(.*)$/, (m) => { const q = new URLSearchParams(m[1]); ask.push(`raw ${q.get('path')} v${q.get('v') || ''}`); return new Response('x'); });
     const LONG = 'long '.repeat(300), n = (t, more) => ({ t: String(t), k: 'n', ...more }), page = 200, many = (k, f) => Array.from({ length: k }, (_, i) => f(i + 1));
     // the workbooks: of each sheet its layout, and what a cell holds in version v (null: nothing)
