@@ -469,7 +469,9 @@ part('copying', async () => {
   await page.evaluate(() => { window.xbin.copy = async () => false; });
   await page.click('#conv .shl[data-l="2"]');
   await asked(page);
-  ok('a whole column: it takes a moment', (await copied(page)) === '' && /^Copying \d+%$/.test((await noted(page, /^Copying/), await note(page))));
+  await page.evaluate(() => { window.__slow = () => 5; });
+  ok('a whole column: it takes a moment', (await copied(page)) === '' && await noted(page, /^Copying \d+%$/).then(() => true));
+  await page.evaluate(() => { window.__slow = () => 0; });
   await noted(page, /again/);
   const second = await copied(page);
   ok('…and where the page can\'t write it, the next Ctrl+C has it all', (await noted(page, /^Copied/), await note(page)) === 'Copied 30,000 cells' && second.split('\n').length === 30000 && second.split('\n').every((l, i) => (i ? l === String((i + 1) * 2 + 0.1) : l === 'Debit')), `${(second || '').split('\n').length} ${await note(page)}`);
