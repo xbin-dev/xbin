@@ -53,6 +53,8 @@ type waiting struct {
 	wake  chan struct{} // closed when it should look again (wakeLocked)
 	up    chan struct{} // closed when the build under way is up and waits (servedLocked)
 	turns int           // deploys that wait for the state's turn
+	asked bool          // somebody waits for the build under way (askedLocked)
+	queue chan struct{} // closed then, while the build waits for its turn
 }
 
 // wakeLocked makes a version of s that waits look again whether it still
@@ -88,6 +90,7 @@ func (s *state) servedLocked() {
 func (s *state) wantTurn() (got func()) {
 	s.mu.Lock()
 	s.tog.turns++
+	s.askedLocked()
 	s.wakeLocked()
 	s.mu.Unlock()
 	return func() {
@@ -100,11 +103,11 @@ func (s *state) wantTurn() (got func()) {
 // together is the groups that haven't taken over yet (the zero value is
 // ready). Its lock is taken under a state's, never around one.
 type together struct {
-	mu      sync.Mutex
-	of      map[*state]*groupMember
-	compile chan struct{} // turn
-	late    chan struct{} // later
-	ahead   sync.Mutex    // later: a place is looked for and taken in one step
+	mu    sync.Mutex
+	of    map[*state]*groupMember
+	turns chan struct{} // turn
+	late  chan struct{} // later
+	ahead sync.Mutex    // later: a place is looked for and taken in one step
 }
 
 // group is tiles that take over together.
@@ -321,22 +324,48 @@ func (t *together) overOf(g *group) <-chan struct{} {
 	return c
 }
 
-// turn waits for a turn to compile, for a member of a group: a session can
-// have 50 tiles, and as many compilers at once would take a small machine's
-// memory. Any other build compiles at once.
+// turn waits for a turn to be built and started, for a member of a group: a
+// session can have 50 tiles, and as many compilers at once would take a
+// small machine's memory, as many starts at once its processors, so that
+// most of them miss their health deadline. The turn ends when done is
+// called, once. Whoever is waited for has no turn: a request has to wait
+// for its build, and that request may be the start of one that has a turn.
+// Any other build is built and started at once.
 func (t *together) turn(s *state) (done func()) {
 	t.mu.Lock()
-	if t.of[s] == nil {
-		t.mu.Unlock()
+	member, turns := t.of[s] != nil, t.turns
+	if turns == nil {
+		turns = make(chan struct{}, max(2, runtime.NumCPU()/2))
+		t.turns = turns
+	}
+	t.mu.Unlock()
+	if !member {
 		return func() {}
 	}
-	if t.compile == nil {
-		t.compile = make(chan struct{}, max(2, runtime.NumCPU()/2))
+	s.mu.Lock()
+	asked := make(chan struct{})
+	if s.tog.asked {
+		close(asked)
+	} else {
+		s.tog.queue = asked
 	}
-	c := t.compile
-	t.mu.Unlock()
-	c <- struct{}{}
-	return func() { <-c }
+	s.mu.Unlock()
+	select {
+	case turns <- struct{}{}:
+		return sync.OnceFunc(func() { <-turns })
+	case <-asked:
+		return func() {}
+	}
+}
+
+// askedLocked says that somebody waits for the build of s under way; the
+// caller holds s.mu.
+func (s *state) askedLocked() {
+	s.tog.asked = true
+	if s.tog.queue != nil {
+		close(s.tog.queue)
+		s.tog.queue = nil
+	}
 }
 
 // Why a version that waited doesn't take over.
@@ -431,6 +460,7 @@ func (r *Runner) takeLocked(ctx context.Context, c *registry.Component, s *state
 	s.lastReq = r.now()   // the idle reaper counts from here, whoever asked
 	s.readAt = time.Now() // the wall clock the watcher's batches carry (watch.Event.At)
 	s.buildDone = make(chan struct{})
+	s.tog.asked, s.tog.queue = false, nil
 	epoch, up := s.retry.epoch, make(chan struct{})
 	s.tog.up = up
 	r.histCause(ctx, s) // hist.go: why it starts (D386)

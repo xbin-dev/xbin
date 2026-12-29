@@ -829,10 +829,11 @@ D441. A session that has several tiles
 them from before its agent has a prompt, and lets go of all in one step when
 the turn ends. What it changed is then one change:
 
-- All tiles that were saved **build at once**. A new version starts beside the
-  one that serves, as after any save, and once it is up it **waits** until every
-  other one is up or has failed, five minutes at most; its phase is `starting`
-  until then. Then all take over within milliseconds, each with its `build-ok`.
+- All tiles that were saved **build at once**, on a small machine a few at a
+  time: two, or half of its processors where that is more. A new version starts
+  beside the one that serves, as after any save, and once it is up it **waits**
+  until every other one is up or has failed, five minutes at most; its phase is
+  `starting` until then. Then all take over within milliseconds, each with its `build-ok`.
   The `reload` events of all of them follow, also of the tiles that only have
   pages. On a tile by itself `reload` comes before the build, as ever.
 - A tile that doesn't build or start keeps its version (`build-error`), and the
