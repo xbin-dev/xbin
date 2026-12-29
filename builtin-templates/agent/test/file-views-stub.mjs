@@ -57,8 +57,8 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
       'numbers.xlsx': [{ name: 'Numbers', layout: { rows: 12, cols: 6, width: 90, height: 20, widths: [[1, 1, 50], [3, 3, 50], [5, 5, 50]], merges: [[1, 9, 2, 9], [1, 10, 1, 11]] },
         cell: (r, c) => ({ 1: [n('1250000.5'), { t: 'x' }, { t: '1250000.5' }, { t: 'x' }, { t: 'a long word here' }], 2: [n('12.5'), null, { t: '1250000.5' }], 3: [n('-1,250,000.50', { s: '1' }), null, { t: '4400 1250 0000', s: '2' }], 4: [n('1250000.5', { s: '2' }), null, n('2026-01-02')], 5: [n('0.5'), null, n('1,250', { s: '3' })],
           9: [n('123456789012')], 10: [n('1250000.5')] })[r]?.[c - 1] || null, styles: { 1: { b: true }, 2: { w: true }, 3: { z: 24 } } }],
-      // numbers of every length, some less than nothing, in more columns than are in sight
-      'wide.xlsx': [{ name: 'Wide', layout: { rows: 40, cols: 30, width: 90, height: 20, freeze: [1, 0] }, cell: (r, c) => (c === 1 ? { t: `row ${r}` } : n(`${r % 3 ? '' : '-'}${(r * 7919 * c) % 10 ** (1 + r % 9)}`, c === 3 ? { f: `SUM(D${r}:AD${r})*1.0000001` } : {})) }],
+      // numbers of every length, some less than nothing, in more columns than are in sight; a row of short texts that may wrap
+      'wide.xlsx': [{ name: 'Wide', layout: { rows: 40, cols: 30, width: 90, height: 20, freeze: [1, 0] }, cell: (r, c) => (c === 1 ? { t: `row ${r}` } : r === 12 ? { t: 'ok', s: 'w' } : n(`${r % 3 ? '' : '-'}${(r * 7919 * c) % 10 ** (1 + r % 9)}`, c === 3 ? { f: `SUM(D${r}:AD${r})*1.0000001` } : {})), styles: { w: { w: true } } }],
       // …with lines of its own around some
       'lines.xlsx': [{ name: 'Lines', layout: { rows: 6, cols: 4, width: 90, height: 20 }, cell: (r, c) => n(r * c, r === 3 && c > 1 ? { s: String(c) } : {}), styles: { 2: { e: 'tB' }, 3: { e: 'TRBL' }, 4: { e: 'b' } } }],
       // …and one that is merged over the edge of what is frozen

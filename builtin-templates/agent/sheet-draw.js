@@ -10,6 +10,10 @@
 // A cell in frozen columns or rows stays while the rest is scrolled under it,
 // so what reaches out of them (a merged cell, a long text) is drawn twice then:
 // in the frozen part, cut at its edge, and at its true place in the rest.
+//
+// No number is shown that could be read as another one: where a cell has no room
+// for it it is ####, and what of a text is out of sight, or under the frozen
+// columns, fades toward there.
 import { html, nothing } from '/vendor/lit-all.min.js';
 import { colours, figure, letters, reach, room, runs, span, step } from './model/sheet.js';
 
@@ -153,7 +157,7 @@ export function gridTpl(v, b, g) {
       cls += num ? ' shfig' : wraps ? ' shwr' : far > w ? ' shov' : '';
       if (far > w) most ||= far - TEXT + 1;
       if (most) own = `max-width:${most}px;`;
-      if (at.free && tip === nothing) own += fading(at, c <= fc, across, k.side, wraps ? w - TEXT : Math.min(all - k.side, num ? all : most || w - TEXT - k.side));
+      if (at.free && tip === nothing) own += fading(at, c <= fc, across, k.side, wraps ? Math.min(w - TEXT, wide(v, text, k.face, w / k.size) * k.size) : Math.min(all - k.side, num ? all : most || w - TEXT - k.side));
       if (x.q) cls += ' shno'; else if (x.e === 'o') cls += k.muted;
     }
     if (at.wait) cls += ' shwait';
