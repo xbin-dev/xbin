@@ -178,6 +178,7 @@ export function namesWords(names = [], more = 0) {
  */
 export function trustWords(trust, harness = 'coding agent', without = '', all = false) {
   const t = trust || {};
+  if (Array.isArray(t.tiles) && t.tiles.length > 1) return trustSetWords(t, harness, without, all);
   const beside = (id, name) => (name && name !== id ? `${id} (${name})` : `${id}`);
   const owner = beside(t.owner || '', t.ownerName);
   const whose = t.ownerKind === 'you' ? 'This tile is yours.' : t.ownerKind === 'person' ? `This tile belongs to ${owner}.`
@@ -212,6 +213,16 @@ export function trustWords(trust, harness = 'coding agent', without = '', all = 
     untrusted: 'Without it, it starts without your sign-in', // (D268: its Start accepts the sign-in, trust is this line)
     forbidden: t.allowed === false ? `${t.forbidden || "Trusting a tile's source is switched off for this workspace"}.` : '',
   };
+}
+
+// trustWords for a question about several tiles (`tiles`, D441): each with who can change it
+function trustSetWords(t, harness, without, all) {
+  const w = homeSetWords(t.tiles, all), n = t.tiles.length;
+  return { ...trustWords({ ...t, tiles: null }, harness, without, all),
+    title: `Use your ${harness} sign-in on these tiles?`, more: w.more, showAll: w.showAll,
+    whose: `Others can change ${n} of these tiles: ${w.facts.map((f) => `${f.label} (${f.chips.join(', ')})`).join(', ')}`,
+    risk: `Your sign-in is used here, and these tiles' code can read and change your home. Whoever can change them could use your ${harness} account.`,
+    trust: 'Trust these tiles and use my sign-in', line: "I trust these tiles' source", forbidden: w.forbidden };
 }
 
 /** SHOW_FIRST: what holds a trust choice back while some of those who can change the tile are not shown. */

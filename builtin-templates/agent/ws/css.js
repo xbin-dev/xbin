@@ -295,6 +295,8 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsc-field { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 4px 8px; }
 .wsc-field dt { font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted); }
 .wsc-field dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wsc-field[data-field="tiles"] dd { white-space: normal; }
+.wsc-tline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; } .wsc-tline > :first-child { align-self: center; }
 .wsc-field textarea { width: 100%; box-sizing: border-box; font: var(--bx-font-body); letter-spacing: var(--bx-tracking-body); color: var(--bx-text); }
 .bx .wsc-edit, .bx .wsc-start { display: inline-flex; gap: 4px; align-items: center; }
 .wsc-quiet { flex-direction: row; align-items: center; gap: 6px; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }

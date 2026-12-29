@@ -426,6 +426,7 @@ const fmtN = (n) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!
 export const fromWords = (b) => (b.from === 'subagent' ? 'from a sub-agent of this session, sent by xbin'
   : b.from === 'parent' ? 'from the session that started this sub-agent'
     : b.from === 'schedule' ? 'sent by your scheduled job'
+      : b.from === 'xbin' ? 'sent by xbin' // (a tile that didn't build or start once its turn ended: a session on several tiles, D441)
       : b.preset ? `xbin’s ${b.preset} words, sent by your workspace agent` : 'sent by your workspace agent');
 
 /**

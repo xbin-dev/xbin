@@ -10,6 +10,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/agent"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/delegation"
+	"github.com/xbin-dev/xbin/internal/signins"
 	"github.com/xbin-dev/xbin/internal/users"
 )
 
@@ -133,5 +134,60 @@ func TestSeveralAsDelegate(t *testing.T) {
 	r.unregister("apps/b")
 	if !m.resumesOn(meta, set("apps/x", "apps/a")) {
 		t.Error("a tile that is gone keeps it from being resumed on the others")
+	}
+}
+
+// A system component beside other tiles is none of a workspace agent's: not
+// shown on an approval, and not opened on one.
+func TestNoSystemComponentBesideOthers(t *testing.T) {
+	r := newSeveralRig(t, "apps/x", "apps/sealed")
+	level := users.LevelTerminal
+	ana := &users.User{ID: "ana", Role: users.RoleUser, Tiles: map[string]string{"apps/x": level, "apps/sealed": level}}
+	p := auth.Principal{UserID: "ana", User: ana, Via: "delegate", Agent: "xbin/wsagent"}
+	defer auth.TestSealDelegate("apps/sealed")()
+	r.m.AgentPolicy = sessionPolicy(func(delegation.Subject, string) error { return nil })
+	if _, _, err := r.m.DelegateEffective(p, AgentOpen{Cwd: "apps/x", Provider: "fake", Tiles: []string{"apps/sealed"}}); err == nil || !strings.Contains(err.Error(), "system component") {
+		t.Errorf("shown: %v", err)
+	}
+	d := &DelegateStart{Approved: true, Provider: "fake", Mode: "ask", Tiles: []string{"apps/x", "apps/sealed"}}
+	if err := r.m.delegateSet(p, d, tileSet{first: "apps/x", others: []string{"apps/sealed"}}, "fake"); err == nil || !strings.Contains(err.Error(), "system component") {
+		t.Errorf("opened: %v", err)
+	}
+}
+
+// A saved sign-in asks one question about the tiles somebody else can change
+// — and goes nowhere near a tile nobody can say whose it is.
+func TestTrustOnSeveral(t *testing.T) {
+	r, _, _ := signinRig(t, "")
+	r.m.SigninSource = func(user, tile string) (signins.Source, bool) {
+		src := signins.Source{Tile: tile, ID: "i-" + tile, Owner: "user:" + user, OwnerKind: "you"}
+		if tile != "apps/x" {
+			src.Editors = []string{"bob"}
+		}
+		return src, tile != "apps/lost"
+	}
+	r.m.TileAt = func(rel string) (string, bool) { return rel, true }
+	p := auth.Principal{UserID: "alice", User: &users.User{ID: "alice", Role: users.RoleUser}, Via: "session"}
+	asks := func(tiles ...string) (out []string) {
+		q := r.m.trustOn(p, tiles, false)
+		if q == nil {
+			return nil
+		}
+		for _, n := range q.Tiles {
+			out = append(out, n.Tile)
+		}
+		if q.Tile != out[0] || q.Basis != q.Tiles[0].Basis {
+			t.Errorf("its own question is the first tile's: %+v", q)
+		}
+		return out
+	}
+	if got := asks("apps/x"); got != nil {
+		t.Errorf("hers alone: %v", got)
+	}
+	if got := asks("apps/x", "apps/a", "apps/b"); !reflect.DeepEqual(got, []string{"apps/a", "apps/b"}) {
+		t.Errorf("two others can change: %v", got)
+	}
+	if got := asks("apps/x", "apps/a", "apps/lost"); got != nil {
+		t.Errorf("one nobody can say whose it is: %v", got)
 	}
 }

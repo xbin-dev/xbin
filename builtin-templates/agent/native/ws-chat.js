@@ -150,6 +150,9 @@ function requestTpl(q, o = {}) {
     : html`<notice tone=${w.tone === 'bad' ? 'danger' : w.tone === 'ok' ? 'ok' : 'muted'} title=${w.head} text=${[w.what, w.line, w.result].filter(Boolean).join('. ')}/>`;
 }
 
+// how many tiles it is on, a line of its own (null on one: D441)
+const onPart = (w) => (w.on ? { text: w.on, style: 'footnote', tone: 'muted' } : null);
+
 // sessionTpl: a tile agent the agent started. Its session is the app's to
 // draw (xbind's directory; Open goes to the app's agent screen); before it
 // has one, and in an app from before the node, its words.
@@ -161,13 +164,13 @@ function sessionTpl(a, o = {}) {
   if (a.session && SESSION() && !(endedHere && CARD())) return html`<session key=${'agent-' + a.id} id=${a.session} tile=${a.tile || nothing} muted=${mutedSession(o.muted)}/>`;
   const w = agentCard(a, Date.now(), st.tileName);
   if (a.session && endedHere) {
-    return cardTpl({ key: 'agent-' + a.id, icon: w.glyph, title: w.tile, subtitle: w.harness, badge: w.word, parts: [w.line ? { text: w.line } : null],
+    return cardTpl({ key: 'agent-' + a.id, icon: w.glyph, title: w.title, subtitle: w.harness, badge: w.word, parts: [onPart(w), w.line ? { text: w.line } : null],
       buttons: [{ label: w.button, icon: 'external', tap: () => st.chrome(dock.openSession(a.session, a.tile)) }], ...o });
   }
   // (before it has a session: its tile, and its coding agent apart — no "·" in new UI)
-  if (!a.session) return cardTpl({ key: 'agent-' + a.id, icon: w.glyph, tone: tone(w.tone), title: w.tile, subtitle: w.harness, badge: w.word, parts: [w.line ? { text: w.line } : null], note: w.note, ...o });
+  if (!a.session) return cardTpl({ key: 'agent-' + a.id, icon: w.glyph, tone: tone(w.tone), title: w.title, subtitle: w.harness, badge: w.word, parts: [onPart(w), w.line ? { text: w.line } : null], note: w.note, ...o });
   const fails = failureLines(a).map((l) => `${l.when} ${l.error}: ${[l.mark.word, l.mark.at, l.mark.how].filter(Boolean).join(', ')}.`); // (D334)
-  return html`<notice tone=${w.waits ? 'warn' : 'muted'} title=${`${w.tile} (${w.harness}): ${w.word}`} text=${[w.line, w.note, ...fails, 'Open it from the tile.'].filter(Boolean).join(' ')}/>`;
+  return html`<notice tone=${w.waits ? 'warn' : 'muted'} title=${`${w.title} (${w.harness}): ${w.word}`} text=${[w.on ? `On ${w.on}.` : '', w.line, w.note, ...fails, 'Open it from the tile.'].filter(Boolean).join(' ')}/>`;
 }
 
 // ---- the brief ("scope, then hand off") ----------------------------------------------------------
@@ -201,7 +204,7 @@ function briefTpl(blk, o = {}) {
       w.waiting ? { label: W.markerShow, role: 'plain', icon: 'shield', disabled: st.offline(), tap: () => st.review(w.request) } : null,
       w.editable && CARD() ? { label: 'Edit', icon: 'pencil', role: 'plain', tap: () => { bag.vals = Object.fromEntries(w.fields.map((f) => [f.key, f.value])); bag.editing = true; ctx.paint(); } } : null];
   return cardTpl({ icon: 'doc', title: w.title, badge: w.status,
-    parts: [{ caption: w.by }, ...fields, bag.err ? { notice: { tone: 'danger', text: bag.err } } : null,
+    parts: [{ caption: w.by }, ...(w.tiles.length ? [{ caption: 'Tiles' }, ...w.tiles.map((t) => ({ text: t.why ? `${t.name}: ${t.why}` : t.name }))] : []), ...fields, bag.err ? { notice: { tone: 'danger', text: bag.err } } : null,
       // what it would run on, a fact an element (D250: never one line joined with "·"); the person picks on the approval
       ...(w.editable && w.chips.length ? [{ caption: 'Runs on' }, ...w.chips.map((c) => ({ text: c.text, style: 'footnote', tone: c.tone === 'bad' ? 'danger' : c.tone === 'ok' ? 'ok' : 'muted' }))] : []),
       ...(w.waiting ? [{ text: W.marker, style: 'footnote', tone: 'warn' }, ...w.parts.map((p) => ({ text: p, style: 'footnote', tone: 'muted' }))] : []),
