@@ -13,7 +13,7 @@ const at = (p) => new URL(`../../web/${p}`, import.meta.url).href;
 const V = await import(at('agent-several-words.js'));
 const S = await import(at('agent-start-words.js'));
 const W = await import(at('agent-chrome-words.js'));
-const { homeBody } = await import(at('agent-signins.js'));
+const { homeBody, homePeopleWords } = await import(at('agent-signins.js'));
 
 const T = (tile, o = {}) => ({ tile, name: tile.split('/').pop(), level: 'terminal', ...o });
 const ORDERS = T('apps/orders', { reason: 'it owns the order', first: true }), SHOP = T('apps/shop', { reason: 'it creates orders', others: ['bob', 'ann', 'eve'] });
@@ -56,6 +56,20 @@ function one(req) {
   }));
   return out;
 }
-export const severalStartWords = { words: V.SET, knows: V.KNOWS_TILES, requests: REQS.map(one) };
+// who can change the tiles a start asks about, each person once: `at` is what the row calls the tile
+const q = (tile, editors, x = {}) => ({ tile, name: tile.split('/').pop(), basis: `b:${tile}`, ownerKind: 'you', editors, names: { mia: 'Mia', bob: 'Bob Tran' }, allowed: true, ...x });
+const PEOPLE = [
+  [q('apps/orders', ['mia']), q('apps/returns', ['mia']), q('apps/shop', ['bob', 'mia']), q('apps/stock', ['bob', 'carol', 'dan', 'mia'])],
+  [q('apps/a', ['org-ana'], { ownerKind: 'org', owner: 'fin', ownerName: 'Finance', through: { 'org-ana': 'org fin' }, past: ['gus', 'bob'], pastAdmins: ['gus'], pastMore: true }), q('apps/b', [], { ownerKind: 'workspace' })],
+  [q('apps/a', ['ann', 'bob'], { ownerKind: 'person', owner: 'bob', ownerName: 'Bob Tran' }), q('apps/b', ['ann'], { ownerKind: 'person', owner: 'bob', ownerName: 'Bob Tran' }), q('apps/c', ['ann', 'bob'], { through: { ann: 'org ops' } })],
+  [q('apps/a', ['ann'], { through: { ann: 'org ops' } }), q('apps/b', ['ann'], { through: { ann: 'org ops' } }), q('apps/c', ['ann'], { through: { ann: 'org ops' } })],
+  [q('apps/a', ['ann'], { name: '' })],
+];
+const people = PEOPLE.map((tiles) => ({ tiles, people: homePeopleWords(tiles.map((t) => ({ ...t, at: t.name || t.tile })), true).facts.map((f) => ({ who: f.label, what: f.chips })) }));
+// a brief that says again why each tile is needed
+const WHY = `Goal: one API.\nWhy each tile:\n${[ORDERS, SHOP].map((t) => `- ${t.tile}: ${t.reason}`).join('\n')}\n- apps/stock: another`;
+const again = REQS.filter((r) => r.kind === 'session').map((r) => ({ id: r.id, said: V.saidInRows(r, WHY) }));
+
+export const severalStartWords = { words: V.SET, knows: V.KNOWS_TILES, requests: REQS.map(one), people, brief: WHY, again };
 export const text = () => `${JSON.stringify(severalStartWords, null, 1)}\n`;
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) process.stdout.write(text());

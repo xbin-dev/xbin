@@ -2906,6 +2906,919 @@
   },
   {
    "json": {
+    "id": "rq_net",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "xbin/term/sessions",
+    "tile": "apps/orders",
+    "body": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "bodyShown": true,
+    "bodySize": 96,
+    "bodySha256": "cd34",
+    "summary": "Start Claude Code on the export.",
+    "state": "pending",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/orders",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "default",
+      "asks": true,
+      "net": "internet",
+      "api": true,
+      "model": "sonnet",
+      "prompt": "Goal: add CSV export.\nDone when: the export test passes.",
+      "netLabel": "internet"
+     }
+    }
+   },
+   "tile": {
+    "name": "Orders",
+    "path": "apps/orders",
+    "org": ""
+   },
+   "level": "",
+   "needTitle": "Start a tile agent in Orders",
+   "heading": {
+    "before": "Start a tile agent in ",
+    "strong": "Orders",
+    "after": "?"
+   },
+   "sends": {
+    "text": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "binary": false,
+    "clipped": false,
+    "note": "96 bytes, shown in full"
+   },
+   "sendsAll": {
+    "text": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "binary": false,
+    "clipped": false,
+    "note": "96 bytes, shown in full"
+   },
+   "undo": "xbin can't undo this",
+   "choices": [],
+   "allow": [
+    [
+     "Start",
+     "Start"
+    ],
+    [
+     "Start",
+     "Start"
+    ],
+    [
+     "Start",
+     "Start"
+    ]
+   ],
+   "bodies": [
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    }
+   ],
+   "tool": [
+    "Start",
+    "Start",
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    }
+   ],
+   "seenBodies": [
+    {
+     "grant": "once",
+     "knows": [
+      "seen-text"
+     ],
+     "seen": {
+      "textLen": 56
+     }
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "seen-text"
+     ],
+     "seen": {
+      "textLen": 56
+     }
+    }
+   ],
+   "briefShown": [
+    {
+     "text": "Goal: add CSV export.\nDone when: the export test passes.",
+     "clipped": false,
+     "shown": 56,
+     "total": 56,
+     "box": "Goal: add CSV export.\nDone when: the export test passes.",
+     "standing": ""
+    },
+    {
+     "text": "Goal: add CSV export.\nDone when: the export test passes.",
+     "clipped": false,
+     "shown": 56,
+     "total": 56,
+     "box": "Goal: add CSV export.\nDone when: the export test passes.",
+     "standing": ""
+    }
+   ],
+   "net": null,
+   "wider": {
+    "heading": "Allow every change to Orders?",
+    "means": "Your agent can then create, change and delete anything in Orders that you can, without asking",
+    "back": "Go back",
+    "allow": "Allow every change"
+   },
+   "session": {
+    "agent": "Claude Code (model sonnet), through the workspace's connector",
+    "signin": null,
+    "mode": {
+     "tag": "asks before acting",
+     "tone": "",
+     "text": "Asks you before each edit and command",
+     "name": "default"
+    },
+    "network": "Internet",
+    "others": "It can call the tile APIs this tile is granted",
+    "brief": "Goal: add CSV export.\nDone when: the export test passes.",
+    "briefBy": "Written by your agent",
+    "tip": "Its questions come to you. Your workspace agent can't answer them.",
+    "resumed": "",
+    "home": "",
+    "runs": "",
+    "trustWhose": ""
+   },
+   "settled": "Waiting for your approval",
+   "asked": [
+    "asked 10:02",
+    "expires in 23 h 46 min"
+   ],
+   "card": {
+    "head": "Waiting for your approval",
+    "what": "Start a tile agent in Orders",
+    "line": "",
+    "facts": [
+     "asked 10:02",
+     "expires in 23 h 46 min"
+    ],
+    "glyph": "shield",
+    "tone": "warn",
+    "waits": true,
+    "button": "Review…"
+   }
+  },
+  {
+   "json": {
+    "id": "rq_net_org",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "xbin/term/sessions",
+    "tile": "apps/orders",
+    "body": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "bodyShown": true,
+    "bodySize": 96,
+    "bodySha256": "cd34",
+    "summary": "Start Claude Code on the export.",
+    "state": "pending",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/orders",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "default",
+      "asks": true,
+      "net": "org",
+      "api": true,
+      "model": "sonnet",
+      "prompt": "Goal: add CSV export.\nDone when: the export test passes.",
+      "netLabel": "org network (devs)"
+     }
+    }
+   },
+   "tile": {
+    "name": "Orders",
+    "path": "apps/orders",
+    "org": ""
+   },
+   "level": "",
+   "needTitle": "Start a tile agent in Orders",
+   "heading": {
+    "before": "Start a tile agent in ",
+    "strong": "Orders",
+    "after": "?"
+   },
+   "sends": {
+    "text": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "binary": false,
+    "clipped": false,
+    "note": "96 bytes, shown in full"
+   },
+   "sendsAll": {
+    "text": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "binary": false,
+    "clipped": false,
+    "note": "96 bytes, shown in full"
+   },
+   "undo": "xbin can't undo this",
+   "choices": [],
+   "allow": [
+    [
+     "Start",
+     "Start"
+    ],
+    [
+     "Start",
+     "Start"
+    ],
+    [
+     "Start",
+     "Start"
+    ]
+   ],
+   "bodies": [
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    }
+   ],
+   "tool": [
+    "Start",
+    "Start",
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    }
+   ],
+   "seenBodies": [
+    {
+     "grant": "once",
+     "knows": [
+      "seen-text"
+     ],
+     "seen": {
+      "textLen": 56
+     }
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "seen-text"
+     ],
+     "seen": {
+      "textLen": 56
+     }
+    }
+   ],
+   "briefShown": [
+    {
+     "text": "Goal: add CSV export.\nDone when: the export test passes.",
+     "clipped": false,
+     "shown": 56,
+     "total": 56,
+     "box": "Goal: add CSV export.\nDone when: the export test passes.",
+     "standing": ""
+    },
+    {
+     "text": "Goal: add CSV export.\nDone when: the export test passes.",
+     "clipped": false,
+     "shown": 56,
+     "total": 56,
+     "box": "Goal: add CSV export.\nDone when: the export test passes.",
+     "standing": ""
+    }
+   ],
+   "net": null,
+   "wider": {
+    "heading": "Allow every change to Orders?",
+    "means": "Your agent can then create, change and delete anything in Orders that you can, without asking",
+    "back": "Go back",
+    "allow": "Allow every change"
+   },
+   "session": {
+    "agent": "Claude Code (model sonnet), through the workspace's connector",
+    "signin": null,
+    "mode": {
+     "tag": "asks before acting",
+     "tone": "",
+     "text": "Asks you before each edit and command",
+     "name": "default"
+    },
+    "network": "Org network (devs)",
+    "others": "It can call the tile APIs this tile is granted",
+    "brief": "Goal: add CSV export.\nDone when: the export test passes.",
+    "briefBy": "Written by your agent",
+    "tip": "Its questions come to you. Your workspace agent can't answer them.",
+    "resumed": "",
+    "home": "",
+    "runs": "",
+    "trustWhose": ""
+   },
+   "settled": "Waiting for your approval",
+   "asked": [
+    "asked 10:02",
+    "expires in 23 h 46 min"
+   ],
+   "card": {
+    "head": "Waiting for your approval",
+    "what": "Start a tile agent in Orders",
+    "line": "",
+    "facts": [
+     "asked 10:02",
+     "expires in 23 h 46 min"
+    ],
+    "glyph": "shield",
+    "tone": "warn",
+    "waits": true,
+    "button": "Review…"
+   }
+  },
+  {
+   "json": {
+    "id": "rq_net_bare",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "xbin/term/sessions",
+    "tile": "apps/orders",
+    "body": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "bodyShown": true,
+    "bodySize": 96,
+    "bodySha256": "cd34",
+    "summary": "Start Claude Code on the export.",
+    "state": "pending",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/orders",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "default",
+      "asks": true,
+      "net": "org",
+      "api": true,
+      "model": "sonnet",
+      "prompt": "Goal: add CSV export.\nDone when: the export test passes."
+     }
+    }
+   },
+   "tile": {
+    "name": "Orders",
+    "path": "apps/orders",
+    "org": ""
+   },
+   "level": "",
+   "needTitle": "Start a tile agent in Orders",
+   "heading": {
+    "before": "Start a tile agent in ",
+    "strong": "Orders",
+    "after": "?"
+   },
+   "sends": {
+    "text": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "binary": false,
+    "clipped": false,
+    "note": "96 bytes, shown in full"
+   },
+   "sendsAll": {
+    "text": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "binary": false,
+    "clipped": false,
+    "note": "96 bytes, shown in full"
+   },
+   "undo": "xbin can't undo this",
+   "choices": [],
+   "allow": [
+    [
+     "Start",
+     "Start"
+    ],
+    [
+     "Start",
+     "Start"
+    ],
+    [
+     "Start",
+     "Start"
+    ]
+   ],
+   "bodies": [
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    }
+   ],
+   "tool": [
+    "Start",
+    "Start",
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    }
+   ],
+   "seenBodies": [
+    {
+     "grant": "once",
+     "knows": [
+      "seen-text"
+     ],
+     "seen": {
+      "textLen": 56
+     }
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "seen-text"
+     ],
+     "seen": {
+      "textLen": 56
+     }
+    }
+   ],
+   "briefShown": [
+    {
+     "text": "Goal: add CSV export.\nDone when: the export test passes.",
+     "clipped": false,
+     "shown": 56,
+     "total": 56,
+     "box": "Goal: add CSV export.\nDone when: the export test passes.",
+     "standing": ""
+    },
+    {
+     "text": "Goal: add CSV export.\nDone when: the export test passes.",
+     "clipped": false,
+     "shown": 56,
+     "total": 56,
+     "box": "Goal: add CSV export.\nDone when: the export test passes.",
+     "standing": ""
+    }
+   ],
+   "net": null,
+   "wider": {
+    "heading": "Allow every change to Orders?",
+    "means": "Your agent can then create, change and delete anything in Orders that you can, without asking",
+    "back": "Go back",
+    "allow": "Allow every change"
+   },
+   "session": {
+    "agent": "Claude Code (model sonnet), through the workspace's connector",
+    "signin": null,
+    "mode": {
+     "tag": "asks before acting",
+     "tone": "",
+     "text": "Asks you before each edit and command",
+     "name": "default"
+    },
+    "network": "Network: org",
+    "others": "It can call the tile APIs this tile is granted",
+    "brief": "Goal: add CSV export.\nDone when: the export test passes.",
+    "briefBy": "Written by your agent",
+    "tip": "Its questions come to you. Your workspace agent can't answer them.",
+    "resumed": "",
+    "home": "",
+    "runs": "",
+    "trustWhose": ""
+   },
+   "settled": "Waiting for your approval",
+   "asked": [
+    "asked 10:02",
+    "expires in 23 h 46 min"
+   ],
+   "card": {
+    "head": "Waiting for your approval",
+    "what": "Start a tile agent in Orders",
+    "line": "",
+    "facts": [
+     "asked 10:02",
+     "expires in 23 h 46 min"
+    ],
+    "glyph": "shield",
+    "tone": "warn",
+    "waits": true,
+    "button": "Review…"
+   }
+  },
+  {
+   "json": {
+    "id": "rq_net_default",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "xbin/term/sessions",
+    "tile": "apps/orders",
+    "body": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "bodyShown": true,
+    "bodySize": 96,
+    "bodySha256": "cd34",
+    "summary": "Start Claude Code on the export.",
+    "state": "pending",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/orders",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "default",
+      "asks": true,
+      "net": "",
+      "api": true,
+      "model": "sonnet",
+      "prompt": "Goal: add CSV export.\nDone when: the export test passes."
+     }
+    }
+   },
+   "tile": {
+    "name": "Orders",
+    "path": "apps/orders",
+    "org": ""
+   },
+   "level": "",
+   "needTitle": "Start a tile agent in Orders",
+   "heading": {
+    "before": "Start a tile agent in ",
+    "strong": "Orders",
+    "after": "?"
+   },
+   "sends": {
+    "text": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "binary": false,
+    "clipped": false,
+    "note": "96 bytes, shown in full"
+   },
+   "sendsAll": {
+    "text": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "binary": false,
+    "clipped": false,
+    "note": "96 bytes, shown in full"
+   },
+   "undo": "xbin can't undo this",
+   "choices": [],
+   "allow": [
+    [
+     "Start",
+     "Start"
+    ],
+    [
+     "Start",
+     "Start"
+    ],
+    [
+     "Start",
+     "Start"
+    ]
+   ],
+   "bodies": [
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    }
+   ],
+   "tool": [
+    "Start",
+    "Start",
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    }
+   ],
+   "seenBodies": [
+    {
+     "grant": "once",
+     "knows": [
+      "seen-text"
+     ],
+     "seen": {
+      "textLen": 56
+     }
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "seen-text"
+     ],
+     "seen": {
+      "textLen": 56
+     }
+    }
+   ],
+   "briefShown": [
+    {
+     "text": "Goal: add CSV export.\nDone when: the export test passes.",
+     "clipped": false,
+     "shown": 56,
+     "total": 56,
+     "box": "Goal: add CSV export.\nDone when: the export test passes.",
+     "standing": ""
+    },
+    {
+     "text": "Goal: add CSV export.\nDone when: the export test passes.",
+     "clipped": false,
+     "shown": 56,
+     "total": 56,
+     "box": "Goal: add CSV export.\nDone when: the export test passes.",
+     "standing": ""
+    }
+   ],
+   "net": null,
+   "wider": {
+    "heading": "Allow every change to Orders?",
+    "means": "Your agent can then create, change and delete anything in Orders that you can, without asking",
+    "back": "Go back",
+    "allow": "Allow every change"
+   },
+   "session": {
+    "agent": "Claude Code (model sonnet), through the workspace's connector",
+    "signin": null,
+    "mode": {
+     "tag": "asks before acting",
+     "tone": "",
+     "text": "Asks you before each edit and command",
+     "name": "default"
+    },
+    "network": "The tile's default network",
+    "others": "It can call the tile APIs this tile is granted",
+    "brief": "Goal: add CSV export.\nDone when: the export test passes.",
+    "briefBy": "Written by your agent",
+    "tip": "Its questions come to you. Your workspace agent can't answer them.",
+    "resumed": "",
+    "home": "",
+    "runs": "",
+    "trustWhose": ""
+   },
+   "settled": "Waiting for your approval",
+   "asked": [
+    "asked 10:02",
+    "expires in 23 h 46 min"
+   ],
+   "card": {
+    "head": "Waiting for your approval",
+    "what": "Start a tile agent in Orders",
+    "line": "",
+    "facts": [
+     "asked 10:02",
+     "expires in 23 h 46 min"
+    ],
+    "glyph": "shield",
+    "tone": "warn",
+    "waits": true,
+    "button": "Review…"
+   }
+  },
+  {
+   "json": {
+    "id": "rq_net_none",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "xbin/term/sessions",
+    "tile": "apps/orders",
+    "body": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "bodyShown": true,
+    "bodySize": 96,
+    "bodySha256": "cd34",
+    "summary": "Start Claude Code on the export.",
+    "state": "pending",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/orders",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "default",
+      "asks": true,
+      "net": "none",
+      "api": true,
+      "model": "sonnet",
+      "prompt": "Goal: add CSV export.\nDone when: the export test passes.",
+      "netLabel": "offline"
+     }
+    }
+   },
+   "tile": {
+    "name": "Orders",
+    "path": "apps/orders",
+    "org": ""
+   },
+   "level": "",
+   "needTitle": "Start a tile agent in Orders",
+   "heading": {
+    "before": "Start a tile agent in ",
+    "strong": "Orders",
+    "after": "?"
+   },
+   "sends": {
+    "text": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "binary": false,
+    "clipped": false,
+    "note": "96 bytes, shown in full"
+   },
+   "sendsAll": {
+    "text": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "binary": false,
+    "clipped": false,
+    "note": "96 bytes, shown in full"
+   },
+   "undo": "xbin can't undo this",
+   "choices": [],
+   "allow": [
+    [
+     "Start",
+     "Start"
+    ],
+    [
+     "Start",
+     "Start"
+    ],
+    [
+     "Start",
+     "Start"
+    ]
+   ],
+   "bodies": [
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    }
+   ],
+   "tool": [
+    "Start",
+    "Start",
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    }
+   ],
+   "seenBodies": [
+    {
+     "grant": "once",
+     "knows": [
+      "seen-text"
+     ],
+     "seen": {
+      "textLen": 56
+     }
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "seen-text"
+     ],
+     "seen": {
+      "textLen": 56
+     }
+    }
+   ],
+   "briefShown": [
+    {
+     "text": "Goal: add CSV export.\nDone when: the export test passes.",
+     "clipped": false,
+     "shown": 56,
+     "total": 56,
+     "box": "Goal: add CSV export.\nDone when: the export test passes.",
+     "standing": ""
+    },
+    {
+     "text": "Goal: add CSV export.\nDone when: the export test passes.",
+     "clipped": false,
+     "shown": 56,
+     "total": 56,
+     "box": "Goal: add CSV export.\nDone when: the export test passes.",
+     "standing": ""
+    }
+   ],
+   "net": null,
+   "wider": {
+    "heading": "Allow every change to Orders?",
+    "means": "Your agent can then create, change and delete anything in Orders that you can, without asking",
+    "back": "Go back",
+    "allow": "Allow every change"
+   },
+   "session": {
+    "agent": "Claude Code (model sonnet), through the workspace's connector",
+    "signin": null,
+    "mode": {
+     "tag": "asks before acting",
+     "tone": "",
+     "text": "Asks you before each edit and command",
+     "name": "default"
+    },
+    "network": "Its model only. No internet.",
+    "others": "It can call the tile APIs this tile is granted",
+    "brief": "Goal: add CSV export.\nDone when: the export test passes.",
+    "briefBy": "Written by your agent",
+    "tip": "Its questions come to you. Your workspace agent can't answer them.",
+    "resumed": "",
+    "home": "",
+    "runs": "",
+    "trustWhose": ""
+   },
+   "settled": "Waiting for your approval",
+   "asked": [
+    "asked 10:02",
+    "expires in 23 h 46 min"
+   ],
+   "card": {
+    "head": "Waiting for your approval",
+    "what": "Start a tile agent in Orders",
+    "line": "",
+    "facts": [
+     "asked 10:02",
+     "expires in 23 h 46 min"
+    ],
+    "glyph": "shield",
+    "tone": "warn",
+    "waits": true,
+    "button": "Review…"
+   }
+  },
+  {
+   "json": {
     "id": "rq_resume",
     "user": "ana",
     "agent": "xbin/wsagent",
@@ -14969,6 +15882,51 @@
    {
     "kind": "request",
     "id": "rq_never",
+    "title": "Start a tile agent in Orders",
+    "parts": [
+     "asked 10:02",
+     "expires in 23 h 46 min"
+    ]
+   },
+   {
+    "kind": "request",
+    "id": "rq_net",
+    "title": "Start a tile agent in Orders",
+    "parts": [
+     "asked 10:02",
+     "expires in 23 h 46 min"
+    ]
+   },
+   {
+    "kind": "request",
+    "id": "rq_net_org",
+    "title": "Start a tile agent in Orders",
+    "parts": [
+     "asked 10:02",
+     "expires in 23 h 46 min"
+    ]
+   },
+   {
+    "kind": "request",
+    "id": "rq_net_bare",
+    "title": "Start a tile agent in Orders",
+    "parts": [
+     "asked 10:02",
+     "expires in 23 h 46 min"
+    ]
+   },
+   {
+    "kind": "request",
+    "id": "rq_net_default",
+    "title": "Start a tile agent in Orders",
+    "parts": [
+     "asked 10:02",
+     "expires in 23 h 46 min"
+    ]
+   },
+   {
+    "kind": "request",
+    "id": "rq_net_none",
     "title": "Start a tile agent in Orders",
     "parts": [
      "asked 10:02",

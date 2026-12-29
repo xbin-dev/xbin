@@ -124,6 +124,9 @@ export const requests = [
   session(),
   // the default of a start the agent asks for: its coding agent's work mode, which acts without asking (D251)
   session({ asks: false, mode: 'auto', net: 'internet', api: false, model: '', credentials: 'own' }, { id: 'rq_never' }),
+  // the network its session gets, by xbind's name for it; asked for and not named (an older xbind); the default there
+  session({ net: 'internet', netLabel: 'internet' }, { id: 'rq_net' }), session({ net: 'org', netLabel: 'org network (devs)' }, { id: 'rq_net_org' }),
+  session({ net: 'org' }, { id: 'rq_net_bare' }), session({ net: '' }, { id: 'rq_net_default' }), session({ net: 'none', netLabel: 'offline' }, { id: 'rq_net_none' }),
   session({ resume: 'ses_1', providerName: '', model: '' }, { id: 'rq_resume' }),
   // a resume whose last mode was a bypass one: never taken — it resumes in the work mode, and says so (D251 review M2)
   session({ resume: 'ses_2', providerName: '', model: '', mode: 'auto', asks: false, resumeModeNotTaken: 'bypassPermissions' }, { id: 'rq_resume_bypass' }),
@@ -425,10 +428,10 @@ const HS = [
   { id: 'claude', name: 'Claude Code', defaultMode: 'auto', modelsKnown: false, signIn: 'connector', signInId: 'si_9',
     modes: [{ id: 'default', name: 'Manual', asks: true }, { id: 'auto', name: 'Auto', asks: false }, { id: 'bypassPermissions', name: 'Bypass permissions', asks: false, explicit: true }],
     models: [{ id: '' }, { id: 'opus', from: 'preference' }, { id: 'sonnet', from: 'agent' }] },
-  { id: 'codex', name: 'Codex', defaultMode: 'agent', modelsKnown: true, noSignIn: true, signIn: 'connector', net: 'none',
+  { id: 'codex', name: 'Codex', defaultMode: 'agent', modelsKnown: true, noSignIn: true, signIn: 'connector', net: 'none', netLabel: 'offline',
     modes: [{ id: 'read-only', name: 'Ask for approval', asks: true }, { id: 'agent', name: 'Approve for me', asks: false }, { id: 'agent-full-access', name: 'Full access', asks: false, explicit: true }],
     models: [{ id: '' }, { id: 'xbin/big', from: 'connector' }] },
-  { id: 'gemini', name: 'Gemini CLI', defaultMode: 'autoEdit', modelsKnown: false, signIn: 'needed', signInId: 'si_1', net: 'internet',
+  { id: 'gemini', name: 'Gemini CLI', defaultMode: 'autoEdit', modelsKnown: false, signIn: 'needed', signInId: 'si_1', net: 'internet', netLabel: 'internet',
     signInTrust: { tile: 'apps/eui', basis: 'tb_1', ownerKind: 'person', owner: 'bob', ownerName: 'Bob B.', editors: ['carol'], allowed: true },
     modes: [{ id: 'default', name: 'Ask before acting', asks: true }, { id: 'autoEdit', name: 'Auto edit', asks: false }, { id: 'yolo', name: 'YOLO', asks: false, explicit: true }], models: [{ id: '' }] },
   { id: 'opencode', name: 'OpenCode', defaultMode: '', modelsKnown: true, noSignIn: true,

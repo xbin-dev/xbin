@@ -171,7 +171,11 @@ extension AgentScreenModel {
     func clear(provider: String) async -> String? {
         guard let old = sessionID, let cwd, !clearing, !between else { return nil }
         clearing = true
-        defer { clearing = false }
+        tabLink?.startsAnother(true)
+        defer {
+            clearing = false
+            tabLink?.startsAnother(false)
+        }
         let st = rows.state
         let model = st.options.first { $0.type == "select" && ($0.category == "model" || $0.id == "model") }?.currentValue
         let mode = st.currentMode.flatMap { m in st.availableModes(provider: self.provider).first { $0.id == m && !$0.explicit }?.id }

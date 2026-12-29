@@ -152,10 +152,16 @@ final class XbinGoesOnTests: XCTestCase {
         // once more from there, at its end this time: it follows
         let second = try await XCTUnwrapAsync(await e.server.goneOn(id))
         e.sendToAgent(" and so on")
-        XCTAssertTrue(e.containing("echo: not yet and so on").waitForExistence(timeout: 30), "it takes what is said")
+        await e.eventually("it takes what is said", timeout: 30) { try await e.server.said(second).contains { $0.contains("not yet") && $0.contains("and so on") } }
+        let end = e.app.buttons["transcript-jump"]
+        e.expect(end, 10, "the way back to the end")
+        end.tap()
+        let last = NSPredicate(format: "label BEGINSWITH 'echo: ' AND label CONTAINS 'and so on'")
+        let echo = e.app.staticTexts.matching(last).firstMatch
+        XCTAssertTrue(echo.waitForExistence(timeout: 20), "its answer")
         _ = try await e.server.send("POST", "/api/xbin/term/sessions/\(second)/restart", json: ["tiles": [Self.first, Self.phone, "apps/welcome"]])
         XCTAssertTrue(e.until(60) { self.button(e, "session-tiles").label == "3 tiles" }, "on three")
-        XCTAssertTrue(e.until(30) { !e.element("agent-restarting").exists && e.containing("echo: not yet and so on").exists }, "at its end")
+        XCTAssertTrue(e.until(30) { !e.element("agent-restarting").exists && echo.exists }, "at its end")
         // a link to the first of them leads to the one that runs
         e.app.terminate()
         e.launch()
@@ -163,7 +169,7 @@ final class XbinGoesOnTests: XCTestCase {
         open(e, id)
         e.expect(button(e, "session-tiles"), 60, "the old link")
         XCTAssertEqual(button(e, "session-tiles").label, "3 tiles")
-        XCTAssertTrue(e.containing("echo: not yet and so on").waitForExistence(timeout: 30))
+        XCTAssertTrue(echo.waitForExistence(timeout: 30))
     }
 
     /// In a tile's sessions screen its tab stays, the same one.
@@ -289,6 +295,31 @@ final class XbinGoesOnTests: XCTestCase {
             print("xbin-e2e ended: \(line.label)")
             XCTAssertTrue(e.containing("leek").exists, "what was said stays")
             e.shot("goeson-09-tile-gone-\(mode)")
+            e.app.terminate()
+        }
+    }
+}
+
+extension XbinGoesOnTests {
+    /// Another admin stops it: the conversation's end says who did.
+    @MainActor
+    func test08EndedByAnAdmin() async throws {
+        let n = Int.random(in: 100_000...999_999), server = try XCTUnwrap(E2EServer.fromEnvironment())
+        let admin = E2EServer(url: server.url, user: "e2estop\(n)", password: "e2e-stop-\(Int.random(in: 100_000...999_999))")
+        _ = try await server.send("POST", "/api/xbin/users", json: ["id": admin.user, "name": "Olga", "role": "admin", "password": admin.password])
+        addTeardownBlock { await server.removeUser(admin.user) }
+        for mode in ["dark", "light"] {
+            let e = try await world(mode)
+            let id = try await e.server.startSeveral([Self.first, Self.phone])
+            try await e.server.prompt(id, "remember the word chard")
+            open(e, id)
+            XCTAssertTrue(e.containing("chard").waitForExistence(timeout: 40), "the conversation")
+            _ = try await admin.send("DELETE", "/api/xbin/term/sessions/\(id)")
+            let why = e.element("agent-ended-why")
+            e.expect(why, 40, "why it ended")
+            XCTAssertEqual(why.label, "Olga, an admin, ended this session.")
+            XCTAssertTrue(e.containing("chard").exists, "what was said stays")
+            e.shot("goeson-10-by-an-admin-\(mode)")
             e.app.terminate()
         }
     }

@@ -13,6 +13,10 @@ protocol SessionTabHost: AnyObject {
     /// Shows another session of the tile in its tab (a sub-agent's card's
     /// Open, D345): whether the screen has it.
     func showSession(_ id: String) -> Bool
+    /// The tab's view starts a session in the place of the one it shows
+    /// (/clear), or has: until the tab is that one's, a listing that has it
+    /// already makes no tab for it.
+    func tab(_ key: String, startsAnother: Bool)
 }
 
 /// A terminal or agent hosted as a tab of a tile's sessions screen rather
@@ -55,6 +59,7 @@ final class SessionTabLink {
     }
 
     func shows(session id: String) { host?.tab(key, showsSession: id) }
+    func startsAnother(_ on: Bool) { host?.tab(key, startsAnother: on) }
     func titled(_ title: String) { host?.tab(key, title: title) }
     /// Another session of the tile in front, in its tab (false: not here).
     func show(other id: String) -> Bool { host?.showSession(id) ?? false }

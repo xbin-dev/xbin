@@ -111,10 +111,10 @@ import Testing
         let r = try Self.three(#","home":{"mode":"fresh","trust":\#(q)}"#)
         let t = try #require(SeveralWords.trust(r))
         #expect(t.home && t.question.tiles.map(\.tile) == ["apps/shop", "apps/stock"] && t.line == "Others can change Shop and Stock")
-        #expect(t.question.tiles.map(\.who) == [["bob", "ann", "eve (before)"], ["bob"]], "everyone who can, or could, each once")
+        #expect(t.question.tiles.map(\.said) == [["bob", "ann", "eve (before)"], ["bob"]], "everyone who can, or could, each once")
         let theirs = try #require(TileHomeQuestion(trust: JSONValue(parsing: #"{"basis":"b","ownerKind":"workspace","admin":true,"past":["adm"],"pastAdmins":["adm"],"pastMore":true}"#), tile: "a"))
-        #expect(theirs.who == ["adm (was a workspace admin)", "others (before)"])
-        #expect(TileHomeQuestion(trust: try JSONValue(parsing: #"{"basis":"b","ownerKind":"org","owner":"sales","editors":["bob"]}"#), tile: "a")?.who == ["org sales", "bob"])
+        #expect(theirs.said == ["adm (was a workspace admin)", "others (before)"])
+        #expect(TileHomeQuestion(trust: try JSONValue(parsing: #"{"basis":"b","ownerKind":"org","owner":"sales","editors":["bob"]}"#), tile: "a")?.said == ["org sales", "bob"])
         #expect(SeveralWords.answer(["grant": "once"], t, trusted: false) == ["grant": "once", "home": "fresh"])
         #expect(SeveralWords.answer(["grant": "once"], t, trusted: true) == ["grant": "once", "home": "trust", "shown": "signin+home", "seen": ["trust": ["b1", "b2"]]])
         let seen = SeveralWords.answer(["seen": ["net": "internet"]], t, trusted: true)["seen"]
@@ -178,4 +178,9 @@ import Testing
         let waits = StartWords.signinRow(["id": "ts_1", "cwd": "apps/orders", "tiles": ["apps/orders", "apps/shop"], "provider": "claude", "needsSignin": true, "origin": "agent"])
         #expect(waits?.title == "Claude Code on apps/orders and 1 more needs you to sign in")
     }
+}
+
+private extension TileHomeQuestion {
+    /// Who can change it, in words.
+    var said: [String] { can.map { $0.who + ($0.via.isEmpty ? "" : " through \($0.via)") + $0.was } }
 }

@@ -3468,5 +3468,382 @@
     "expires in 23 h 55 min"
    ]
   }
+ ],
+ "people": [
+  {
+   "tiles": [
+    {
+     "tile": "apps/orders",
+     "name": "orders",
+     "basis": "b:apps/orders",
+     "ownerKind": "you",
+     "editors": [
+      "mia"
+     ],
+     "names": {
+      "mia": "Mia",
+      "bob": "Bob Tran"
+     },
+     "allowed": true
+    },
+    {
+     "tile": "apps/returns",
+     "name": "returns",
+     "basis": "b:apps/returns",
+     "ownerKind": "you",
+     "editors": [
+      "mia"
+     ],
+     "names": {
+      "mia": "Mia",
+      "bob": "Bob Tran"
+     },
+     "allowed": true
+    },
+    {
+     "tile": "apps/shop",
+     "name": "shop",
+     "basis": "b:apps/shop",
+     "ownerKind": "you",
+     "editors": [
+      "bob",
+      "mia"
+     ],
+     "names": {
+      "mia": "Mia",
+      "bob": "Bob Tran"
+     },
+     "allowed": true
+    },
+    {
+     "tile": "apps/stock",
+     "name": "stock",
+     "basis": "b:apps/stock",
+     "ownerKind": "you",
+     "editors": [
+      "bob",
+      "carol",
+      "dan",
+      "mia"
+     ],
+     "names": {
+      "mia": "Mia",
+      "bob": "Bob Tran"
+     },
+     "allowed": true
+    }
+   ],
+   "people": [
+    {
+     "who": "mia (Mia)",
+     "what": [
+      "all of them"
+     ]
+    },
+    {
+     "who": "bob (Bob Tran)",
+     "what": [
+      "shop",
+      "stock"
+     ]
+    },
+    {
+     "who": "carol",
+     "what": [
+      "stock"
+     ]
+    },
+    {
+     "who": "dan",
+     "what": [
+      "stock"
+     ]
+    }
+   ]
+  },
+  {
+   "tiles": [
+    {
+     "tile": "apps/a",
+     "name": "a",
+     "basis": "b:apps/a",
+     "ownerKind": "org",
+     "editors": [
+      "org-ana"
+     ],
+     "names": {
+      "mia": "Mia",
+      "bob": "Bob Tran"
+     },
+     "allowed": true,
+     "owner": "fin",
+     "ownerName": "Finance",
+     "through": {
+      "org-ana": "org fin"
+     },
+     "past": [
+      "gus",
+      "bob"
+     ],
+     "pastAdmins": [
+      "gus"
+     ],
+     "pastMore": true
+    },
+    {
+     "tile": "apps/b",
+     "name": "b",
+     "basis": "b:apps/b",
+     "ownerKind": "workspace",
+     "editors": [],
+     "names": {
+      "mia": "Mia",
+      "bob": "Bob Tran"
+     },
+     "allowed": true
+    }
+   ],
+   "people": [
+    {
+     "who": "org fin (Finance)",
+     "what": [
+      "a"
+     ]
+    },
+    {
+     "who": "org-ana",
+     "what": [
+      "a through org fin"
+     ]
+    },
+    {
+     "who": "gus (was a workspace admin)",
+     "what": [
+      "a"
+     ]
+    },
+    {
+     "who": "bob (Bob Tran) (before)",
+     "what": [
+      "a"
+     ]
+    },
+    {
+     "who": "others (before)",
+     "what": [
+      "a"
+     ]
+    },
+    {
+     "who": "the workspace",
+     "what": [
+      "b"
+     ]
+    }
+   ]
+  },
+  {
+   "tiles": [
+    {
+     "tile": "apps/a",
+     "name": "a",
+     "basis": "b:apps/a",
+     "ownerKind": "person",
+     "editors": [
+      "ann",
+      "bob"
+     ],
+     "names": {
+      "mia": "Mia",
+      "bob": "Bob Tran"
+     },
+     "allowed": true,
+     "owner": "bob",
+     "ownerName": "Bob Tran"
+    },
+    {
+     "tile": "apps/b",
+     "name": "b",
+     "basis": "b:apps/b",
+     "ownerKind": "person",
+     "editors": [
+      "ann"
+     ],
+     "names": {
+      "mia": "Mia",
+      "bob": "Bob Tran"
+     },
+     "allowed": true,
+     "owner": "bob",
+     "ownerName": "Bob Tran"
+    },
+    {
+     "tile": "apps/c",
+     "name": "c",
+     "basis": "b:apps/c",
+     "ownerKind": "you",
+     "editors": [
+      "ann",
+      "bob"
+     ],
+     "names": {
+      "mia": "Mia",
+      "bob": "Bob Tran"
+     },
+     "allowed": true,
+     "through": {
+      "ann": "org ops"
+     }
+    }
+   ],
+   "people": [
+    {
+     "who": "bob (Bob Tran)",
+     "what": [
+      "all of them"
+     ]
+    },
+    {
+     "who": "ann",
+     "what": [
+      "a",
+      "b",
+      "c through org ops"
+     ]
+    }
+   ]
+  },
+  {
+   "tiles": [
+    {
+     "tile": "apps/a",
+     "name": "a",
+     "basis": "b:apps/a",
+     "ownerKind": "you",
+     "editors": [
+      "ann"
+     ],
+     "names": {
+      "mia": "Mia",
+      "bob": "Bob Tran"
+     },
+     "allowed": true,
+     "through": {
+      "ann": "org ops"
+     }
+    },
+    {
+     "tile": "apps/b",
+     "name": "b",
+     "basis": "b:apps/b",
+     "ownerKind": "you",
+     "editors": [
+      "ann"
+     ],
+     "names": {
+      "mia": "Mia",
+      "bob": "Bob Tran"
+     },
+     "allowed": true,
+     "through": {
+      "ann": "org ops"
+     }
+    },
+    {
+     "tile": "apps/c",
+     "name": "c",
+     "basis": "b:apps/c",
+     "ownerKind": "you",
+     "editors": [
+      "ann"
+     ],
+     "names": {
+      "mia": "Mia",
+      "bob": "Bob Tran"
+     },
+     "allowed": true,
+     "through": {
+      "ann": "org ops"
+     }
+    }
+   ],
+   "people": [
+    {
+     "who": "ann",
+     "what": [
+      "all of them through org ops"
+     ]
+    }
+   ]
+  },
+  {
+   "tiles": [
+    {
+     "tile": "apps/a",
+     "name": "",
+     "basis": "b:apps/a",
+     "ownerKind": "you",
+     "editors": [
+      "ann"
+     ],
+     "names": {
+      "mia": "Mia",
+      "bob": "Bob Tran"
+     },
+     "allowed": true
+    }
+   ],
+   "people": [
+    {
+     "who": "ann",
+     "what": [
+      "apps/a"
+     ]
+    }
+   ]
+  }
+ ],
+ "brief": "Goal: one API.\nWhy each tile:\n- apps/orders: it owns the order\n- apps/shop: it creates orders\n- apps/stock: another",
+ "again": [
+  {
+   "id": "six",
+   "said": 64
+  },
+  {
+   "id": "mine",
+   "said": 33
+  },
+  {
+   "id": "asks",
+   "said": 64
+  },
+  {
+   "id": "more",
+   "said": 0
+  },
+  {
+   "id": "homes",
+   "said": 31
+  },
+  {
+   "id": "fresh",
+   "said": 31
+  },
+  {
+   "id": "same",
+   "said": 0
+  },
+  {
+   "id": "resume",
+   "said": 64
+  },
+  {
+   "id": "again",
+   "said": 64
+  },
+  {
+   "id": "fewer",
+   "said": 64
+  }
  ]
 }
