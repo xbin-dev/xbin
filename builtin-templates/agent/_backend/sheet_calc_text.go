@@ -184,7 +184,10 @@ func (e *calcEval) shown(v calcVal, code string) calcVal {
 	case code == "":
 		return textV("")
 	case strings.EqualFold(code, "general"):
-		return textV(generalText(numberSource(n)))
+		if s := e.words(v); s == generalText(numberSource(n)) { // (one of more digits depends on the room it has)
+			return textV(s)
+		}
+		return e.lose()
 	case !plainFormat(code):
 		return e.lose()
 	}

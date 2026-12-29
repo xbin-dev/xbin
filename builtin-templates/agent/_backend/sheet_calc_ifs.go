@@ -217,7 +217,11 @@ var calcSeed = maphash.MakeSeed()
 func numberKey(n float64) uint64 { return math.Float64bits(n)>>10 + 16 }
 func textKey(s string) uint64    { return maphash.String(calcSeed, plainest(s)) | 1<<63 }
 
-const anyKey, trueKey, falseKey = 0, 1, 2 // any: it has to be looked at whatever is asked for
+const (
+	neverKey, trueKey, falseKey = 0, 1, 2 // never: a cell without a result, which matters whatever is asked for
+	perhapsKey                  = 3       // a text that may be a number
+	numberText                  = 1 << 60 // added to the key of a number kept as a text
+)
 
 // finder is column c's, once nothing in it is still to be calculated (nil:
 // it is, or it is soon looked through).
@@ -235,15 +239,17 @@ func (e *calcEval) finder(s *calcSheet, c int32) *calcFinder {
 		x := &s.d.cells[j]
 		switch {
 		case s.state[j] == calcNever:
-			add(anyKey, j)
+			add(neverKey, j)
 		case x.kind == cellNumber:
 			add(numberKey(s.nums[j]), j)
 		case x.kind == cellBool:
 			add(falseKey-uint64(s.nums[j]), j)
 		case x.kind == cellText && x.v != "":
 			add(textKey(x.v), j)
-			if _, is := textNumber(x.v, e.b.d1904); is != noNumberText {
-				add(anyKey, j)
+			if n, is := textNumber(x.v, e.b.d1904); is == isNumberText {
+				add(numberKey(n)+numberText, j)
+			} else if is == perhapsNumberText {
+				add(perhapsKey, j)
 			}
 		}
 	}
@@ -268,11 +274,11 @@ func (f *calcFinder) find(s *calcSheet, v calcVal, r1, r2 int32) []int32 {
 	switch v.kind {
 	case vNumber:
 		k := numberKey(v.n)
-		keys = []uint64{anyKey, k - 1, k, k + 1}
+		keys = []uint64{neverKey, perhapsKey, k - 1, k, k + 1, k + numberText - 1, k + numberText, k + numberText + 1}
 	case vText:
-		keys = []uint64{anyKey, textKey(v.s)}
+		keys = []uint64{neverKey, textKey(v.s)}
 	default:
-		keys = []uint64{anyKey, falseKey - uint64(v.n)}
+		keys = []uint64{neverKey, falseKey - uint64(v.n)}
 	}
 	var out []int32
 	runs := 0
@@ -425,31 +431,32 @@ func (e *calcEval) block(v calcVal) (calcArea, bool) {
 	return v.a.at, true
 }
 
+// (They are given errors too: an error is a condition, and counts its like.)
 func init() {
 	addFuncs(map[string]calcFunc{
-		"COUNTIF":  {least: 2, most: 2, args: "rv", do: func(e *calcEval, in []calcVal) calcVal { return e.countIfs(in) }},
-		"COUNTIFS": {least: 2, most: 254, args: ",rv", do: func(e *calcEval, in []calcVal) calcVal { return e.countIfs(in) }},
-		"SUMIF": {least: 2, most: 3, args: "rvr", do: func(e *calcEval, in []calcVal) calcVal {
+		"COUNTIF":  {least: 2, most: 2, args: "rv", errs: true, do: func(e *calcEval, in []calcVal) calcVal { return e.countIfs(in) }},
+		"COUNTIFS": {least: 2, most: 254, args: ",rv", errs: true, do: func(e *calcEval, in []calcVal) calcVal { return e.countIfs(in) }},
+		"SUMIF": {least: 2, most: 3, args: "rvr", errs: true, do: func(e *calcEval, in []calcVal) calcVal {
 			t := e.sumIf(in)
 			return t.total()
 		}},
-		"AVERAGEIF": {least: 2, most: 3, args: "rvr", do: func(e *calcEval, in []calcVal) calcVal {
+		"AVERAGEIF": {least: 2, most: 3, args: "rvr", errs: true, do: func(e *calcEval, in []calcVal) calcVal {
 			t := e.sumIf(in)
 			return t.average()
 		}},
-		"SUMIFS": {least: 3, most: 255, args: "r,rv", do: func(e *calcEval, in []calcVal) calcVal {
+		"SUMIFS": {least: 3, most: 255, args: "r,rv", errs: true, do: func(e *calcEval, in []calcVal) calcVal {
 			t := e.sumIfs(in)
 			return t.total()
 		}},
-		"AVERAGEIFS": {least: 3, most: 255, args: "r,rv", do: func(e *calcEval, in []calcVal) calcVal {
+		"AVERAGEIFS": {least: 3, most: 255, args: "r,rv", errs: true, do: func(e *calcEval, in []calcVal) calcVal {
 			t := e.sumIfs(in)
 			return t.average()
 		}},
-		"MAXIFS": {least: 3, most: 255, args: "r,rv", do: func(e *calcEval, in []calcVal) calcVal {
+		"MAXIFS": {least: 3, most: 255, args: "r,rv", errs: true, do: func(e *calcEval, in []calcVal) calcVal {
 			t := e.sumIfs(in)
 			return t.most(t.max)
 		}},
-		"MINIFS": {least: 3, most: 255, args: "r,rv", do: func(e *calcEval, in []calcVal) calcVal {
+		"MINIFS": {least: 3, most: 255, args: "r,rv", errs: true, do: func(e *calcEval, in []calcVal) calcVal {
 			t := e.sumIfs(in)
 			return t.most(t.min)
 		}},

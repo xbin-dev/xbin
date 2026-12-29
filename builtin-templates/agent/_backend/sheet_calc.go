@@ -97,6 +97,7 @@ type calcFrame struct {
 	s     *calcSheet
 	j     int32 // its cell
 	tries int32
+	spent int // what trying it has looked at
 	tree  *formulaNode
 	needs []calcArea
 	n     int   // which of them is looked through

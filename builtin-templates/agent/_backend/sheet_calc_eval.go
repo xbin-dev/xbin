@@ -78,8 +78,9 @@ func (e *calcEval) try(f *calcFrame) (v calcVal, needs []calcArea, ok bool) {
 		return v, nil, false
 	}
 	_, array := f.s.d.arrays[c.f]
-	*e = calcEval{sheetCalc: e.sheetCalc, s: f.s, c: c.c, r: f.s.rowOf[f.j], dc: m.dc, dr: m.dr, array: array, args: e.args[:0], begun: e.seen}
+	*e = calcEval{sheetCalc: e.sheetCalc, s: f.s, c: c.c, r: f.s.rowOf[f.j], dc: m.dc, dr: m.dr, array: array, args: e.args[:0], begun: e.seen - f.spent}
 	defer func() {
+		f.spent = e.seen - e.begun
 		if x := recover(); x != nil {
 			if x == errCalcLate {
 				panic(x)
@@ -496,6 +497,9 @@ func simply(op byte, a, b *calcVal) (v calcVal, ok bool) {
 
 func (e *calcEval) binary(op byte, a, b calcVal, last bool) calcVal {
 	if a.kind == vError {
+		if b.kind == vError && a.s != b.s {
+			return e.lose()
+		}
 		return a
 	}
 	if b.kind == vError {

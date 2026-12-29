@@ -116,8 +116,7 @@ func (t *calcSums) most(v calcVal) calcVal {
 	return v
 }
 
-// tally counts the numbers among arguments. With errs their errors are left
-// out.
+// tally is what SUM and its like know of all their arguments.
 func (e *calcEval) tally(in []calcVal) (t calcSums) {
 	for _, v := range in {
 		switch v.kind {
@@ -360,6 +359,9 @@ func (e *calcEval) rank(in []calcVal, mean bool) calcVal {
 	}
 	n := e.num(in, 0, 0)
 	l := e.ordered(in[1])
+	if e.fault != "" {
+		return e.lose() // (whether an error among them matters)
+	}
 	up := e.num(in, 2, 0) != 0
 	from := sort.Search(len(l), func(i int) bool { return l[i].n >= n })
 	to := from
@@ -710,10 +712,10 @@ func calcSubtotal(e *calcEval, in []calcVal) calcVal {
 			return true
 		})
 	}
-	if t.mixed {
-		e.lose()
-	}
 	if code != 2 && code != 3 && t.bad != "" {
+		if t.mixed {
+			e.lose()
+		}
 		return errV(t.bad)
 	}
 	list := calcVal{kind: vArray, a: &calcArray{rows: len(l), cols: 1}}

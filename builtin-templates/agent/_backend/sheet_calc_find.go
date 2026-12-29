@@ -37,7 +37,7 @@ func (e *calcEval) line(v calcVal) (l calcLine, ok bool) {
 	return l, false
 }
 
-// value is the one at place i, from 0.
+// lineValue is the one at place i, from 0.
 func (e *calcEval) lineValue(l calcLine, i int) calcVal {
 	switch {
 	case l.at.s == nil:
@@ -48,7 +48,7 @@ func (e *calcEval) lineValue(l calcLine, i int) calcVal {
 	return e.cell(l.at.s, l.at.c1, l.at.r1+int32(i))
 }
 
-// each gives f the values of a line that there are, from its beginning.
+// eachOf gives f the values of a line that there are, from its beginning.
 func (e *calcEval) eachOf(l calcLine, f func(i int, v calcVal) bool) {
 	if l.at.s == nil {
 		e.look(len(l.v))
@@ -225,10 +225,7 @@ func (e *calcEval) nearest(v calcVal, l calcLine, down bool) int {
 		}
 		return !down && c > 0 || down && c < 0
 	}
-	i := sort.Search(len(o.v), beyond) - 1
-	if i >= 0 && i < len(o.v)-1 {
-		beyond(i + 1) // (and see that it isn't only just beyond)
-	}
+	i := sort.Search(len(o.v), beyond) - 1 // (which looks at the one after it too)
 	if i < 0 {
 		return -1
 	}
@@ -238,7 +235,7 @@ func (e *calcEval) nearest(v calcVal, l calcLine, down bool) int {
 	return o.first + i
 }
 
-// lookup is VLOOKUP, and HLOOKUP across.
+// calcLookup is VLOOKUP, and HLOOKUP across.
 func calcLookup(across bool) calcFunc {
 	return calcFunc{least: 3, most: 4, args: "vrvv", once: true, gaps: true, do: func(e *calcEval, in []calcVal) calcVal {
 		v := in[1]
@@ -379,7 +376,7 @@ func calcMatch(e *calcEval, in []calcVal) calcVal {
 	return numV(float64(i + 1))
 }
 
-// calcFind is where XLOOKUP and XMATCH find something (-1: nowhere).
+// xfind is where XLOOKUP and XMATCH find something (-1: nowhere).
 func (e *calcEval) xfind(in []calcVal, l calcLine, mode, from int) int {
 	how, way := e.num(in, mode, 0), e.num(in, from, 1)
 	if way != 1 && way != -1 || how != 0 && how != -1 && how != 1 && how != 2 {
