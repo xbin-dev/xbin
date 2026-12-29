@@ -37,7 +37,7 @@ func sealDocProc(mem uint64, filter bool) string {
 		what int
 		most uint64
 	}{
-		{"memory", unix.RLIMIT_DATA, mem}, {"processor time", unix.RLIMIT_CPU, docProcCPU}, {"files' size", unix.RLIMIT_FSIZE, 0},
+		{"memory", unix.RLIMIT_DATA, mem + docProcStacks}, {"processor time", unix.RLIMIT_CPU, docProcCPU}, {"files' size", unix.RLIMIT_FSIZE, 0},
 		{"core", unix.RLIMIT_CORE, 0}, {"open files", unix.RLIMIT_NOFILE, 64}, {"locked memory", unix.RLIMIT_MEMLOCK, 0},
 	} {
 		var is unix.Rlimit

@@ -217,7 +217,7 @@ func TestDocProcReachesNothing(t *testing.T) {
 	}
 	t.Setenv("XBIN_TOKEN", "a-key-of-the-tile")
 	reachesNothing(t)
-	limited(t, docMem(0), docProcCPU)
+	limited(t, docMem(0)+docProcStacks, docProcCPU)
 	t.Run("nor where lower limits are there already", func(t *testing.T) {
 		self, err := os.Executable()
 		if err != nil {

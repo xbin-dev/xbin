@@ -200,10 +200,10 @@ func (b *viewBook) readSheet(ctx context.Context, data []byte, sh *viewSheet) er
 		return fmt.Errorf("the workbook has no %q any more", sh.Name)
 	}
 	defer done()
-	if f := p.find(sh.part); f != nil { // (a list that grows cell by cell takes three times its size. <c><v>1</v></c> is the least there is of one)
-		d.cells = make([]viewCell, 0, min(f.UncompressedSize64/16, uint64(viewMaxCells)))
-	}
 	r := sheetReader{b: b, d: d, shared: map[string]sharedFormula{}}
+	if f := p.find(sh.part); f != nil && f.UncompressedSize64 > 0 {
+		r.part = func() float64 { return float64(dec.InputOffset()) / float64(f.UncompressedSize64) }
+	}
 	if err := r.read(ctx, dec); err != nil {
 		switch {
 		case ctx.Err() != nil:
@@ -273,7 +273,8 @@ type sharedFormula struct {
 type sheetReader struct {
 	b    *viewBook
 	d    *sheetData
-	only *rect // the cells that are kept, where the others are counted (sheet_past.go); nil: all
+	only *rect          // the cells that are kept, where the others are counted (sheet_past.go); nil: all
+	part func() float64 // how much of the sheet has been read (nil: nobody knows)
 
 	inData, inRow, inCell bool
 	full                  bool // no more of its rows are kept, so none is read
@@ -495,6 +496,21 @@ func (r *sheetReader) end(t xml.EndElement) {
 	}
 }
 
+// keep adds a cell. A list that is left to grow leaves its earlier selves
+// behind, three times what it takes: here there is room for as many as the
+// sheet has if it goes on as it began.
+func (r *sheetReader) keep(c viewCell) {
+	if n := len(r.d.cells); n == cap(r.d.cells) {
+		room := 2 * n
+		if r.part != nil {
+			room = int(min(1.05*float64(n)/max(r.part(), 1e-6), 1e9))
+		}
+		room = max(n+1, min(max(room, n+n/4)+1024, viewMaxCells))
+		r.d.cells = append(make([]viewCell, 0, room), r.d.cells...)
+	}
+	r.d.cells = append(r.d.cells, c)
+}
+
 func (r *sheetReader) endCell() {
 	r.inCell, r.into = false, nil
 	if len(r.d.rows) == 0 {
@@ -573,7 +589,7 @@ func (r *sheetReader) endCell() {
 	case !c.hollow && r.rowStyle == 0 && r.b.colStyle(r.d, int(c.c)) == 0:
 		return
 	}
-	r.d.cells = append(r.d.cells, *c)
+	r.keep(*c)
 }
 
 // finish puts what was read in order and says how large the sheet is.

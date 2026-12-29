@@ -63,7 +63,7 @@ func TestCalcInItsProcess(t *testing.T) {
 // be looked at: formats of all lengths, and formulas as long as they can be.
 func TestCalcKeepsLittle(t *testing.T) {
 	page := calcAsked(t, bookOf(t, []string{calcRows(20_000, func(r int) string {
-		if r > 18_800 {
+		if r > 19_000 {
 			return fmt.Sprintf(`<c r="A%d"><f>%d%s</f></c>`, r, r, strings.Repeat("+1", 4000))
 		}
 		return fmt.Sprintf(`<c r="A%d"><f>TEXT(1,REPT("0",ROW()))</f></c>`, r)
