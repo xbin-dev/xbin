@@ -282,7 +282,7 @@ export function makeSheet(ask, host = {}) {
   // list's button they have less, and it would come and go)
   function tabs() {
     const t = el.querySelector('.shtabs'), on = t && t.querySelector('[aria-selected=true]');
-    if (!on || !t.clientWidth) return;
+    if (!on || !t.parentElement.clientWidth) return; // (they may have none yet: what is said takes all of it, until they say how much they need)
     tabsNew = false;
     t.style.minWidth = `${on.offsetWidth}px`;
     const x = on.offsetLeft - t.offsetLeft, was = tabsCut, last = t.lastElementChild;
