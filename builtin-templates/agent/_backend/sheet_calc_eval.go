@@ -8,7 +8,10 @@ package main
 
 import (
 	"math"
+	"slices"
 	"strings"
+	"sync"
+	"unicode/utf8"
 )
 
 // calcFunc is a function a formula can call.
@@ -28,7 +31,22 @@ type calcFunc struct {
 	once bool                                      // with an array for one value only an array formula goes through it
 }
 
+// calcFuncs has them by name. The first calculation fills it, and no init: the
+// process that reads a document begins and ends in docproc.go's, before the
+// files after that one have had theirs.
 var calcFuncs = map[string]*calcFunc{}
+
+var fillFuncs = sync.OnceFunc(func() {
+	for _, family := range []func(){logicFuncs, findFuncs, ifsFuncs, statsFuncs, mathFuncs, moneyFuncs, dateFuncs, textFuncs} {
+		family()
+	}
+})
+
+// calcNewer are those that came after 2007. A file marks them (_xlfn.IFNA),
+// and without the mark, as a script writes them that doesn't know of it, Excel
+// takes them for names it has never heard of.
+var calcNewer = strings.Fields(`CEILING.MATH CONCAT COVARIANCE.P COVARIANCE.S DAYS FLOOR.MATH FORECAST.LINEAR IFNA IFS ISOWEEKNUM MAXIFS MINIFS MODE.SNGL
+	PERCENTILE.EXC PERCENTILE.INC QUARTILE.EXC QUARTILE.INC RANK.AVG RANK.EQ STDEV.P STDEV.S SWITCH TEXTJOIN UNICHAR UNICODE VAR.P VAR.S XLOOKUP XMATCH XOR`)
 
 func addFuncs(m map[string]calcFunc) {
 	for name, f := range m {
@@ -71,10 +89,9 @@ var calcBroke func(any)
 func (e *calcEval) try(f *calcFrame) (v calcVal, needs []calcArea, ok bool) {
 	c := &f.s.d.cells[f.j]
 	m := &f.s.d.formulas[c.f-1]
-	if f.tree == nil {
-		f.tree = e.tree(m.text)
-	}
-	if f.tree == nil {
+	e.spend(8 + len(m.text)/8)
+	t := e.tree(m.text)
+	if t == nil {
 		return v, nil, false
 	}
 	_, array := f.s.d.arrays[c.f]
@@ -91,7 +108,7 @@ func (e *calcEval) try(f *calcFrame) (v calcVal, needs []calcArea, ok bool) {
 			needs, ok = nil, false
 		}
 	}()
-	v = e.top(f.tree)
+	v = e.top(t)
 	if e.lost {
 		return v, nil, false
 	}
@@ -101,8 +118,9 @@ func (e *calcEval) try(f *calcFrame) (v calcVal, needs []calcArea, ok bool) {
 func (k *sheetCalc) tree(text string) *formulaNode {
 	t, ok := k.trees[text]
 	if !ok {
-		if len(k.trees) > 1<<12 {
+		if k.wide += len(text); k.wide > calcMostTree {
 			clear(k.trees)
+			k.wide = len(text)
 		}
 		t = parseFormula(text)
 		k.trees[text] = t
@@ -217,6 +235,9 @@ func (e *calcEval) value(n *formulaNode) calcVal {
 
 func (e *calcEval) call(n *formulaNode) calcVal {
 	if n.fn == nil {
+		if slices.Contains(calcNewer, n.s) != (n.on != "") {
+			return e.lose()
+		}
 		if n.fn = calcFuncs[n.s]; n.fn == nil {
 			return e.lose()
 		}
@@ -236,7 +257,7 @@ func (e *calcEval) call(n *formulaNode) calcVal {
 		how := f.how(i)
 		switch {
 		case x.op == foGap:
-			if !f.gaps {
+			if v = gapV; !f.gaps {
 				return e.lose()
 			}
 		case how == 'a':
@@ -292,7 +313,9 @@ func (e *calcEval) call(n *formulaNode) calcVal {
 }
 
 // apply calls a function. Most answer an error with an error; which one, if
-// there are two, isn't certain.
+// there are two, isn't certain. Where a number isn't known to its last digit
+// the function is asked at both ends of what it may be: that says how far off
+// its answer is, and an answer that depends on it is none.
 func (e *calcEval) apply(f *calcFunc, in []calcVal) calcVal {
 	if !f.errs {
 		bad := ""
@@ -308,7 +331,41 @@ func (e *calcEval) apply(f *calcFunc, in []calcVal) calcVal {
 			return errV(bad)
 		}
 	}
-	return e.failed(f.do(e, in))
+	v := e.fits(e.failed(f.do(e, in)))
+	if strings.Trim(f.args, "vw,") != "" { // (what looks through cells sees to it itself)
+		return v
+	}
+	for i, x := range in {
+		if x.kind != vNumber || x.off == 0 {
+			continue
+		}
+		far := 0.0
+		for _, n := range [2]float64{x.n - x.off, x.n + x.off} {
+			in[i] = numV(n)
+			w := e.failed(f.do(e, in))
+			if w.kind != v.kind || w.s != v.s || v.kind == vBool && w.n != v.n {
+				e.lose()
+			}
+			far = max(far, math.Abs(w.n-v.n))
+		}
+		in[i] = x
+		if v.kind == vNumber {
+			v.off += far
+		}
+	}
+	return v
+}
+
+// fits: a number that is larger than any is an error, and so is a text longer
+// than a cell holds, inside of a formula too.
+func (e *calcEval) fits(v calcVal) calcVal {
+	switch {
+	case v.kind == vNumber && (math.IsInf(v.n, 0) || math.IsNaN(v.n)):
+		return errV(errNum)
+	case v.kind == vText && len(v.s) > viewMaxText && utf8.RuneCountInString(v.s) > viewMaxText:
+		return e.lose()
+	}
+	return v
 }
 
 // number is what a value counts for in a calculation.
@@ -320,7 +377,7 @@ func (e *calcEval) number(v calcVal) (n, off float64) {
 		return v.n, 0
 	case vText:
 		n, is := textNumber(v.s, e.b.d1904)
-		if is == perhapsNumberText || v.off > 0 {
+		if is == perhapsNumberText || v.off > 0 || strings.EqualFold(v.s, "true") || strings.EqualFold(v.s, "false") {
 			e.lose()
 		} else if is == noNumberText {
 			e.fault = errValue
@@ -509,11 +566,7 @@ func (e *calcEval) binary(op byte, a, b calcVal, last bool) calcVal {
 	}
 	switch op {
 	case foJoin:
-		s := e.words(a) + e.words(b)
-		if len(s) > 4*viewMaxText {
-			return e.lose()
-		}
-		return textV(s)
+		return e.fits(textV(e.words(a) + e.words(b)))
 	case foEq, foNe:
 		return boolV(e.compare(a, b, true) == 0 == (op == foEq))
 	case foLt:
@@ -560,10 +613,7 @@ func (e *calcEval) binary(op byte, a, b calcVal, last bool) calcVal {
 	case foPow:
 		return e.power(calcVal{n: x, off: xoff}, calcVal{n: y, off: yoff})
 	}
-	if math.IsInf(r, 0) || math.IsNaN(r) {
-		return errV(errNum)
-	}
-	return calcVal{kind: vNumber, n: r + 0, off: off}
+	return e.fits(calcVal{kind: vNumber, n: r + 0, off: off})
 }
 
 func (e *calcEval) power(a, b calcVal) calcVal {
@@ -579,9 +629,6 @@ func (e *calcEval) power(a, b calcVal) calcVal {
 		return e.lose()
 	}
 	r := precisePow(x, y)
-	if math.IsInf(r, 0) || math.IsNaN(r) {
-		return errV(errNum)
-	}
 	off := math.Abs(r) * 0x1p-51
 	if y == 1 || y == 2 || x == math.Trunc(x) && y == math.Trunc(y) && y > 0 && math.Abs(r) < 1<<53 {
 		off = 0
@@ -589,7 +636,7 @@ func (e *calcEval) power(a, b calcVal) calcVal {
 	if x != 0 {
 		off += math.Abs(r*y/x) * a.off
 	}
-	return calcVal{kind: vNumber, n: r, off: off}
+	return e.fits(calcVal{kind: vNumber, n: r, off: off})
 }
 
 // precisePow is x to the power of y, right to the last digit where y is a

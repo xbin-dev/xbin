@@ -270,9 +270,7 @@ func (e *calcEval) ordered(v calcVal) []calcVal {
 	e.look(len(l) * 4)
 	byNumber(l)
 	if v.kind == vArea && v.a.more == nil && len(l) > 32 && e.fault == "" && !e.lost && len(e.needs) == 0 {
-		if len(e.sorted) > 16 || len(l) > calcMostKept {
-			clear(e.sorted)
-		}
+		e.keep(len(l))
 		e.sorted[v.a.at] = l
 	}
 	return l
@@ -300,7 +298,9 @@ func (e *calcEval) spreadOf(l []float64) (sq, mean float64) {
 }
 
 func (e *calcEval) deviation(in []calcVal, all, root bool) calcVal {
-	l := e.list(in)
+	var l []float64
+	off := 0.0
+	e.numbers(in, func(v calcVal) { l, off = append(l, v.n), off+v.off })
 	n := float64(len(l))
 	if !all {
 		n--
@@ -308,11 +308,16 @@ func (e *calcEval) deviation(in []calcVal, all, root bool) calcVal {
 	if n <= 0 {
 		return errV(errDiv)
 	}
-	sq, _ := e.spreadOf(l)
-	if sq /= n; root {
-		sq = math.Sqrt(sq)
+	sq, mean := e.spreadOf(l)
+	if sq == 0 && off == 0 {
+		return numV(0)
 	}
-	return aboutV(sq)
+	sd := math.Sqrt(sq / n)
+	off += sd*0x1p-51 + math.Abs(mean)*0x1p-52 // (of large numbers close to each other fewer digits are left)
+	if root {
+		return calcVal{kind: vNumber, n: sd, off: off}
+	}
+	return calcVal{kind: vNumber, n: sq / n, off: 2 * sd * off}
 }
 
 // quantile is the number so far (0 to 1) along an ordered list, between two
@@ -386,7 +391,7 @@ func (e *calcEval) rank(in []calcVal, mean bool) calcVal {
 	return numV(place)
 }
 
-func init() {
+func statsFuncs() {
 	sums := func(do func(t *calcSums) calcVal) func(e *calcEval, in []calcVal) calcVal {
 		return func(e *calcEval, in []calcVal) calcVal {
 			t := e.tally(in)
@@ -424,20 +429,18 @@ func init() {
 		}},
 		"COUNTA": {least: 1, most: 255, args: "r", errs: true, do: calcCountA},
 		"PRODUCT": {least: 1, most: 255, args: "r", errs: true, do: func(e *calcEval, in []calcVal) calcVal {
-			p, n := 1.0, 0
+			p, n := numV(1), 0
 			e.numbers(in, func(v calcVal) {
-				if v.off > math.Abs(v.n)*0x1p-40 {
-					e.lose()
-				}
-				p, n = p*v.n, n+1
+				p.off = math.Abs(p.n)*v.off + math.Abs(v.n)*p.off
+				p.n, n = p.n*v.n, n+1
 			})
 			if n == 0 {
 				return numV(0)
 			}
-			if p == math.Trunc(p) && math.Abs(p) < 1<<53 || n <= 2 {
-				return numV(p)
+			if n > 2 && (p.n != math.Trunc(p.n) || math.Abs(p.n) >= 1<<53) {
+				p.off += math.Abs(p.n) * float64(n) * 0x1p-53
 			}
-			return calcVal{kind: vNumber, n: p, off: math.Abs(p) * float64(n) * 0x1p-53}
+			return p
 		}},
 		"SUMSQ": {least: 1, most: 255, args: "r", errs: true, do: func(e *calcEval, in []calcVal) calcVal {
 			var t calcSums
@@ -655,6 +658,19 @@ func (e *calcEval) paired(in []calcVal, do func(n, mx, my, sxx, syy, sxy float64
 	return calcVal{kind: vNumber, n: r, off: math.Abs(r) * 0x1p-44}
 }
 
+// subtotals: the formula is a SUBTOTAL, which another one leaves out. What
+// becomes of one that is a part of a formula isn't certain, nor of AGGREGATE.
+func (e *calcEval) subtotals(f string) bool {
+	up := strings.ToUpper(f)
+	if !strings.Contains(up, "SUBTOTAL(") && !strings.Contains(up, "AGGREGATE(") {
+		return false
+	}
+	if t := e.tree(f); t == nil || t.op != foCall || t.s != "SUBTOTAL" {
+		e.lose()
+	}
+	return true
+}
+
 // calcSubtotal is one of eleven functions, over the cells that aren't
 // subtotals themselves. From 101 on it leaves out rows somebody hid; rows a
 // filter hides it always leaves out, and the file doesn't say which of the two
@@ -691,13 +707,8 @@ func calcSubtotal(e *calcEval, in []calcVal) calcVal {
 				}
 			}
 			c := &s.d.cells[j]
-			if c.f > 0 {
-				if f := s.d.formulas[c.f-1].text; strings.Contains(f, "SUBTOTAL") || strings.Contains(f, "AGGREGATE") {
-					if t := e.tree(f); t == nil || t.op != foCall || t.s != "SUBTOTAL" && t.s != "AGGREGATE" {
-						e.lose() // (one that is a part of its formula)
-					}
-					return true
-				}
+			if c.f > 0 && e.subtotals(s.d.formulas[c.f-1].text) {
+				return true
 			}
 			if s.state[j] == calcHollow {
 				e.lose()

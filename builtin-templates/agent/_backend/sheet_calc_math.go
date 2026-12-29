@@ -16,11 +16,7 @@ import (
 // oneNumber is a function of a number that is exact but for its last digits.
 func oneNumber(f func(n float64) float64) calcFunc {
 	return calcFunc{least: 1, most: 1, args: "v", do: func(e *calcEval, in []calcVal) calcVal {
-		r := f(e.num(in, 0, 0))
-		if math.IsNaN(r) || math.IsInf(r, 0) {
-			return errV(errNum)
-		}
-		return aboutV(r)
+		return aboutV(f(e.num(in, 0, 0)))
 	}}
 }
 
@@ -33,9 +29,6 @@ func angled(f func(n float64) float64) calcFunc {
 			return e.lose()
 		}
 		r := f(n)
-		if math.IsNaN(r) || math.IsInf(r, 0) {
-			return errV(errNum)
-		}
 		if r == 0 && n == 0 {
 			return numV(0)
 		}
@@ -229,16 +222,13 @@ func factors(n, k float64) (p float64, exact bool) {
 }
 
 func exactly(n float64, exact bool) calcVal {
-	if math.IsInf(n, 0) {
-		return errV(errNum)
-	}
 	if exact {
 		return numV(n)
 	}
 	return calcVal{kind: vNumber, n: n, off: n * 0x1p-48}
 }
 
-func init() {
+func mathFuncs() {
 	pairs := func(f func(x, y float64) float64) calcFunc {
 		return calcFunc{least: 2, most: 2, args: "a", do: func(e *calcEval, in []calcVal) calcVal {
 			was := e.native
@@ -433,10 +423,10 @@ func init() {
 		}},
 		"PERMUT": {least: 2, most: 2, args: "vv", do: func(e *calcEval, in []calcVal) calcVal {
 			n, k := e.whole(in, 0, 0), e.whole(in, 1, 0)
-			if n <= 0 || k < 0 || n < k {
+			if n < 0 || k < 0 || n < k {
 				return errV(errNum)
 			}
-			if k > 1000 {
+			if k > 1000 || n == 0 { // (0 of 0: Microsoft's page says #NUM!, others 1)
 				return e.lose()
 			}
 			return exactly(factors(n, k))

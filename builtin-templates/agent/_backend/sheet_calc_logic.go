@@ -254,7 +254,7 @@ func ofFirst(f func(e *calcEval, v calcVal) calcVal) calcFunc {
 
 var errorNumbers = map[string]float64{errNull: 1, errDiv: 2, errValue: 3, errRef: 4, "#NAME?": 5, errNum: 6, errNA: 7}
 
-func init() {
+func logicFuncs() {
 	parity := func(odd bool) calcFunc {
 		return calcFunc{least: 1, most: 1, args: "w", do: func(e *calcEval, in []calcVal) calcVal {
 			if in[0].kind != vNumber {

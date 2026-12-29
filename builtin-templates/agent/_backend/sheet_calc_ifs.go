@@ -77,7 +77,7 @@ func (e *calcEval) want(v calcVal) (w calcWant) {
 		}
 	default:
 		if w.kind, w.s = vText, s; isWild(s) {
-			w.wild = []rune(strings.ToLower(s))
+			w.wild = e.pattern(s)
 			if w.op != foEq && w.op != foNe {
 				e.lose()
 			}
@@ -277,8 +277,8 @@ func (f *calcFinder) find(s *calcSheet, v calcVal, r1, r2 int32) []int32 {
 		keys = []uint64{neverKey, perhapsKey, k - 1, k, k + 1, k + numberText - 1, k + numberText, k + numberText + 1}
 	case vText:
 		keys = []uint64{neverKey, textKey(v.s)}
-	default:
-		keys = []uint64{neverKey, falseKey - uint64(v.n)}
+	default: // (and the text TRUE, which may count as one)
+		keys = []uint64{neverKey, falseKey - uint64(v.n), textKey([]string{"false", "true"}[int(v.n)])}
 	}
 	var out []int32
 	runs := 0
@@ -309,9 +309,10 @@ type calcCond struct {
 
 // meeting calls f for each place where all conditions are met: how many rows
 // and columns it is from the corners of their areas, which are all of one
-// size. more: so many places are met below all of the sheets' cells. false:
-// cells have to be calculated first.
-func (e *calcEval) meeting(conds []calcCond, f func(dr, dc int32) bool) (more int, ok bool) {
+// size, and of beside, the area that f looks at (without a sheet: none). more:
+// so many places are met below all of the sheets' cells. false: cells have to
+// be calculated first.
+func (e *calcEval) meeting(conds []calcCond, beside calcArea, f func(dr, dc int32) bool) (more int, ok bool) {
 	ok = true
 	at := func(but int, dr, dc int32) bool { // the conditions but one are met there
 		for i := range conds {
@@ -380,6 +381,9 @@ func (e *calcEval) meeting(conds []calcCond, f func(dr, dc int32) bool) (more in
 	// every place
 	rows, cols := conds[0].at.rows(), int32(conds[0].at.cols())
 	used := 0
+	if beside.s != nil { // (its sheet may go on where the conditions' ends)
+		used = int(beside.s.used-beside.r1) + 1
+	}
 	for i := range conds {
 		used = max(used, int(conds[i].at.s.used-conds[i].at.r1)+1)
 	}
@@ -432,7 +436,7 @@ func (e *calcEval) block(v calcVal) (calcArea, bool) {
 }
 
 // (They are given errors too: an error is a condition, and counts its like.)
-func init() {
+func ifsFuncs() {
 	addFuncs(map[string]calcFunc{
 		"COUNTIF":  {least: 2, most: 2, args: "rv", errs: true, do: func(e *calcEval, in []calcVal) calcVal { return e.countIfs(in) }},
 		"COUNTIFS": {least: 2, most: 254, args: ",rv", errs: true, do: func(e *calcEval, in []calcVal) calcVal { return e.countIfs(in) }},
@@ -483,7 +487,7 @@ func (e *calcEval) countIfs(in []calcVal) calcVal {
 		return errV("?")
 	}
 	n := 0
-	more, _ := e.meeting(conds, func(_, _ int32) bool { n++; return true })
+	more, _ := e.meeting(conds, calcArea{}, func(_, _ int32) bool { n++; return true })
 	return numV(float64(n + more))
 }
 
@@ -526,7 +530,7 @@ func (e *calcEval) sumWhere(a calcArea, conds []calcCond) (t calcSums) {
 		e.lose()
 		return t
 	}
-	e.meeting(conds, func(dr, dc int32) bool {
+	e.meeting(conds, a, func(dr, dc int32) bool {
 		e.look(1)
 		j := a.s.find(a.c1+dc, a.r1+dr)
 		if j < 0 {

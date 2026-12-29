@@ -39,9 +39,6 @@ func (e *calcEval) loan(in []calcVal) (l loan) {
 // aboutMoney is a result that went through a power: a small rate over few
 // periods leaves few digits of it, in Excel too.
 func aboutMoney(v, rate, periods float64) calcVal {
-	if math.IsNaN(v) || math.IsInf(v, 0) {
-		return errV(errNum)
-	}
 	few := 1.0
 	if k := math.Abs(rate * periods); k > 0 && k < 1 {
 		few = 1 / k
@@ -202,9 +199,6 @@ func calcNper(e *calcEval, in []calcVal) calcVal {
 		return errV(errNum)
 	}
 	n := math.Log(x/y) / math.Log1p(l.rate)
-	if math.IsNaN(n) || math.IsInf(n, 0) {
-		return errV(errNum)
-	}
 	return calcVal{kind: vNumber, n: n, off: (1+math.Abs(n))*0x1p-49 + 0x1p-52/math.Abs(l.rate)}
 }
 
@@ -226,7 +220,7 @@ func part(rest bool) calcFunc {
 			v = payment(r, n, pv, fv, first != 0) - v
 		}
 		out := aboutMoney(v, r, n)
-		out.off += (math.Abs(pv) + math.Abs(fv)) * n * 0x1p-52 * r
+		out.off += (math.Abs(pv) + math.Abs(fv)) * n * 0x1p-48 * r
 		return out
 	}}
 }
@@ -259,7 +253,7 @@ func parts(rest bool) calcFunc {
 	}}
 }
 
-func init() {
+func moneyFuncs() {
 	ofLoan := func(f func(l loan) (v, periods float64)) calcFunc {
 		return calcFunc{least: 3, most: 5, args: "v", gaps: true, do: func(e *calcEval, in []calcVal) calcVal {
 			l := e.loan(in)

@@ -132,12 +132,15 @@ func (e *calcEval) found(in []calcVal, wild bool) calcVal {
 		a, b = strings.ToLower(a), strings.ToLower(b)
 	}
 	what, text := e.units(a), e.units(b)
+	if wild && isWild(a) {
+		e.pattern(a)
+	}
 	from := int(max(min(e.whole(in, 2, 1), 1<<20), -1))
 	if from < 1 {
 		return errV(errValue)
 	}
 	if len(what) == 0 {
-		if from == 1 {
+		if from == 1 && len(text) > 0 {
 			return numV(1)
 		}
 		return e.lose()
@@ -188,11 +191,14 @@ func (e *calcEval) shown(v calcVal, code string) calcVal {
 			return textV(s)
 		}
 		return e.lose()
-	case !plainFormat(code):
+	case len(code) > excelMostText || !plainFormat(code):
 		return e.lose()
 	}
 	f := e.forms[code]
 	if f == nil {
+		if len(e.forms) > 1000 {
+			clear(e.forms)
+		}
 		f = parseFormat(code)
 		e.forms[code] = f
 	}
@@ -271,7 +277,7 @@ func plainFormat(code string) bool {
 	return true
 }
 
-func init() {
+func textFuncs() {
 	addFuncs(map[string]calcFunc{
 		"LEN": textFunc(1, 1, func(e *calcEval, s []rune, _ []calcVal) calcVal { return numV(float64(len(s))) }),
 		"LEFT": textFunc(1, 2, func(e *calcEval, s []rune, in []calcVal) calcVal {

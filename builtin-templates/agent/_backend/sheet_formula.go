@@ -397,7 +397,7 @@ const (
 	foSheets             // the same cells of all sheets from `on` to s
 	foName               // s, of the sheet `on` or of the workbook
 	foTable              // s: Sales[Amount]
-	foCall               // the function s of in
+	foCall               // the function s of in; on: the mark the file has before its name
 	foArray              // {1,2;3,4}: in, c1 to a row
 	foParen
 	foPlus
@@ -709,7 +709,8 @@ func (p *formulaParser) onSheet(on string) *formulaNode {
 }
 
 func (p *formulaParser) call(name string) *formulaNode {
-	n := &formulaNode{op: foCall, s: strings.ToUpper(plainName(name))}
+	plain := plainName(name)
+	n := &formulaNode{op: foCall, s: strings.ToUpper(plain), on: name[:len(name)-len(plain)]}
 	p.need("(")
 	if p.is(")") {
 		p.take()
