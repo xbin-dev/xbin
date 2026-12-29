@@ -807,7 +807,7 @@ background tab doesn't keep a partition running.
 | `GET /runs/{id}/workflow` | — | a workflow's view, with its script, its args and its agents' answers — see **Workflows**. **404** for a run that is none |
 | `GET /halt` · `PUT /halt` | `{on}` | the global brake: cancels live runs and blocks new spawns. `GET` also answers `pending: true` in a person's partition that hasn't read `conf` yet: the brake reads as on there, but nobody put it on ("The halt switch in a partition") — a page doesn't show that as halted, and asks again |
 | `GET /runs/{id}/files` | — | the run's session files: `[{path, bytes, version, updated, mime?, binary?, w?, h?}]`, no content |
-| `GET /runs/{id}/file?path=&v=` | — | one file with its content — a binary-stored text file up to 2 MiB too (a report over the text cap that `render_html` shows), still `binary: true`; a picture's `w` and `h` (§Thumbnails). `v`: that version of it, the current one or an earlier one still kept; **410** when it is not |
+| `GET /runs/{id}/file?path=&v=` | — | one file with its content — a binary-stored text file up to 2 MiB too (a report over the text cap that `render_html` shows), still `binary: true`; one that isn't UTF-8 comes decoded (UTF-16, Windows-1250 or 1252, or what an HTML page or an XML file says it is), to be read, not to be written back; a picture's `w` and `h` (§Thumbnails). `v`: that version of it, the current one or an earlier one still kept; **410** when it is not |
 | `GET /runs/{id}/file/versions?path=` | — | the versions kept of one file, the current one first: `{path, version, versions: [{version, bytes, mime?, binary?, w?, h?, sha256?, updated, source?}]}`. `source.kind`: `tool`, `sandbox`, `browser`, `upload`, `parent`, or `person` (with `by`) for one saved with `PUT …/file`; absent: not recorded. At most ten earlier ones are kept |
 | `PUT /runs/{id}/file` | `{path, content, version?}` | write a file; a non-zero `version` that no longer matches answers **409** |
 | `DELETE /runs/{id}/file?path=&undo=` | — | delete a file (and its blob, for an attachment). `undo=1`: it is put aside and the answer has `undo`, an id that brings it back (below) for fifteen minutes; everything else sees it gone at once |
@@ -1065,10 +1065,12 @@ format comes back as it is. The answer carries an `ETag` and `Cache-Control:
 private, no-cache` — revalidate with `If-None-Match` for a **304**. **415**
 for what it cannot scale (a text file, SVG, a WebP that moves, HEIC, AVIF —
 fall back to `/raw` or a file chip), **422** for an image too large to decode
-here (over 50 megapixels or ~100 MiB decoded) or a broken one. Access is
+here (over 50 megapixels or ~100 MiB decoded), a broken or an empty one, **502** when
+the file store didn't give it. Access is
 `/raw`'s: a viewer of the run. WebP, BMP and TIFF (which only Safari shows) come as
-PNG or JPEG; they are decoded (golang.org/x/image, BSD-3) by the
-process that reads documents (`API-documents.md` §Files looked at).
+PNG or JPEG; they are decoded by the process that reads documents
+(`API-documents.md` §Files looked at): WebP and BMP by golang.org/x/image (BSD-3), a
+TIFF's first page by the reader its pages have.
 
 `v=` and `sha=` name a version, as on `/raw`.
 
@@ -1699,7 +1701,7 @@ again]`. With `vision` off, nothing is inlined and `file_view` is not offered.
 `doc_read` reads it, and the attachment note says so; on other binary it
 returns a pointer to the REPL's byte API. Text over the 64 KiB text cap (held
 as a blob) reads as text, clipped at 64 KiB per call — page it with
-`offset`/`limit`. The REPL's `files.read` throws on binary
+`offset`/`limit`; so does a text that isn't UTF-8, decoded as `GET …/file` does. The REPL's `files.read` throws on binary
 (`files.readBytes` returns it), and `files.remove` refuses attachments
 (delete them in This conversation → Files) — files a tool wrote may be removed.
 

@@ -8900,7 +8900,7 @@ here: cut from the old end, never reword.
     them by the page, from a layout it has from the start: nothing moves while it loads. Colours are the file's where a cell has a fill, and made to read on the page's own paper where it has none.
   - *A reader of our own for the cells, excelize for the colours and for writing.* excelize holds a sheet as a tree: 100,000 rows of ten took it 8.5 s and 600 MB, and a 17 MB workbook was past its limits. Streamed
     into a flat list it is 1 s and 50 MB. Number formats are ours too (`sheet_format.go`): excelize has no section for a zero (every accounting sheet), no condition, no billions, one scientific format, and no 1904. 104
-    workbooks with LibreOffice's answers (740,138 cells) differ in 48, all on purpose: 40 short dates, which are year-month-day for everybody, whole numbers without a format, which keep their digits, and four of other kinds.
+    workbooks with LibreOffice's answers (740,138 cells) differ in 49, all on purpose: 40 short dates, which are year-month-day for everybody, whole numbers without a format, which keep their digits, and four of other kinds.
   - *A calculator of our own, which would rather say nothing* (`sheet_calc*.go`). excelize's was wrong for everyday formulas (ROUNDDOWN(10,2) is 9.99, SUMPRODUCT with a condition takes the first row alone), and since D201
     `doc_read` told the model its answers as the sheet's. A missing result is a small loss, a wrong one is believed: so there is one only where it is certainly Excel's, and a formula that reads a cell without one has
     none. The grid, `doc_read` and `sheet_write` say the same. `sheet_write` also stores the results (`sheet_store.go`): Apple's viewer, which is the app's, calculates nothing, and showed every total of a workbook of
@@ -8908,8 +8908,11 @@ here: cut from the old end, never reword.
   - *A process for each document.* The readers are memory-safe (Go; PDFium only as WebAssembly), and the tile's sandbox is around them. It wasn't enough: formulas that wait for each other 100,000 deep overflow Go's
     stack, which nothing catches, and `doc_read` of such a workbook ended the backend with everybody's conversations (since D201). So the backend starts itself again for a document: no environment, no file, no
     connection, no program, nothing executable, two minutes of processor time, the memory its size asks for out of a gigabyte that all of them share (`docroom.go`: whose turn it is), and an end. It starts in 10 ms. A PDF stays
-    in the backend: WebAssembly is that sandbox already, and compiling PDFium takes two seconds. So do PNG, JPEG and GIF, which Go's own library decodes, their size looked at first; TIFF, BMP and WebP
-    (golang.org/x/image) are decoded in that process.
+    in the backend: WebAssembly is that sandbox already, and compiling PDFium takes two seconds. So do PNG, JPEG and GIF, which Go's own library decodes, their size looked at first; BMP and WebP
+    (golang.org/x/image) and TIFF are decoded in that process.
+  - *A reader of our own for scans too* (`tiff_*.go`). golang.org/x/image has a TIFF's first page alone (a contract from an office scanner is all its pages in one file), shows a fax whose black is 0 as a
+    negative, knows neither JPEG nor CMYK in one, and held a page in colour at 600 dpi three times over: one in ten was refused, as the garbage collector would have it. Unpacked row by row and made smaller as it
+    comes, that page takes 180 MB, every time. About 550 files of other programs were compared with libtiff's and Pillow's pictures of them.
   - *A person goes first by ten seconds, not always.* People before tools without a bound starved the tools: with four people at large workbooks somebody nearly always waits, and an agent's change of one cell was
     refused after 40 s, again and again. Now it has its turn after 15. A workbook keeps its memory while somebody waits for another sheet of it: given back first, as it was, that click held up everybody else at the
     workbook, and giving up ended it for them. Calls of one step about one file run in the order the model wrote them (`actor_order.go`): side by side, totals were worked out before their figures were written.
@@ -8919,4 +8922,6 @@ here: cut from the old end, never reword.
     tile's sandbox (or VM) is there, and refusing would take `doc_read` away from it.
   - Rejected: readers in the browser (a phone would load 60 MB for the first page, and a second set of formats would have to agree with the agent's), pdf.js (the same, and 1.5 MB more to vendor), LibreOffice in the
     sandbox (C++, 700 MB, seconds a file), libheif as WebAssembly for the photos of an iPhone (LGPL, a megabyte: the owner's to say).
-  - Known and left: a workbook's charts and pictures are counted, not drawn; conditional formats and the colours of table styles aren't there; .xls, .doc, .ppt, OpenDocument and (but in Safari) HEIC have no view.
+  - Known and left: a workbook's charts, pictures and comments are counted, not drawn; conditional formats and the colours of table styles aren't there; .xls, .doc, .ppt (which say what they are), OpenDocument and
+    (but in Safari) HEIC have no view, nor have the rarer kinds of TIFF. Nothing finds words in a file: the browser's own search sees the rows that are drawn. A text in ISO 8859-2 or a DOS code page that doesn't say
+    so is read as Windows'. In the large view of pictures, which is the chat kit's, black on nothing is dark on dark.

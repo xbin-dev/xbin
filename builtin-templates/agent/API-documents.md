@@ -73,24 +73,30 @@ This conversation → Files opens a file as what it is, in the panel and, with
 small again (`file-view.js`; a PNG, JPEG, GIF or WebP in the large view of
 pictures instead; which view a file
 has: `model/file-views.js` `viewOf`): a workbook or a CSV as a grid
-(`sheet-view.js`), a PDF as its pages (`pages-view.js`), a .docx or .pptx as a
-page in a frame that runs and loads nothing, pictures, sound and film as the
-browser shows them, Markdown as it reads. A text that has a view too (CSV, SVG,
-Markdown) goes from one to the other. The app opens the same files in its own
-viewer (Quick Look).
+(`sheet-view.js`), a PDF and a scan as its pages (`pages-view.js`), a .docx or
+.pptx as a page in a frame that runs and loads nothing, pictures, sound and film
+as the browser shows them, Markdown as it reads. A text that has a view too (CSV,
+SVG, Markdown) goes from one to the other. What doesn't come is asked for again by
+itself, later each time; what was there stays, and is said to be the older. The
+page gives up what it no longer waits for (`model/asks.js`), and the backend then
+stops reading for it. The app opens the same files in its own viewer (Quick Look).
 
 | Kind | Files |
 |---|---|
 | `/sheet` | .xlsx .xlsm .xltx .xltm, .csv .tsv |
-| `/pages`, `/page` | .pdf |
+| `/pages`, `/page` | .pdf, .tif .tiff |
 | `/drawn` | .docx .docm .dotx .dotm, .pptx .pptm .potx .potm .ppsx .ppsm |
 
+An .xls goes to `/sheet`, a .doc and a .ppt to `/drawn`, to be told what they are.
 The four routes have `/raw`'s access, take `v=` and `sha=` as it does, and carry
 an `ETag` with `Cache-Control: private, no-cache`. They refuse with
 `{error: "a few words"}`: **415** for another kind of file, **422** for one that
-can't be shown (`protected by a password`, `damaged: it can't be read`, `it takes
-too long to read`), **503** where asking again helps (`other documents are being
-read: try again`), **502** when the file store didn't give the file.
+can't be shown (`protected by a password`, `damaged: it can't be read`, `empty`,
+`an older .xls workbook: save it as .xlsx to see it here`, and `not an .xlsx: save
+it as one…` for an .xls that is a web page inside, `it takes too long to read`),
+**503** where asking again helps (`other documents are being read: try again`),
+**502** when the file store didn't give the file (`the file can't be loaded now`:
+the log has the reason).
 
 `GET /runs/{id}/sheet` answers
 
@@ -162,15 +168,28 @@ white paper, with its annotations and what is filled in a form. A very long page
 comes narrower than asked, so lay it out by its size. The two pages after one
 that was asked for are drawn ahead.
 
+**A scan's pages** (TIFF, `_backend/tiff_*.go`) are asked for in the same way. They
+are the file's directories, but for a small copy or a mask of another one. A size is
+in points where the file says how many pixels are an inch, else in pixels, and in
+the shape the page has on paper (a fax has half as many rows as columns to an inch).
+A picture is never wider than the page is. What is missing of one is grey, a fax's
+row that was lost on the line is the one before it, and of a file that was cut off
+the page that isn't there counts, and says so. Read are black and white, grey,
+palette, RGB, YCbCr and CMYK of 1 to 16 bits, in strips and tiles, as they are or
+packed by a fax (Group 3 and 4), LZW, deflate, PackBits or JPEG. Another kind
+(BigTIFF, WebP or ZSTD inside, numbers with a point) is **415**, and the page then
+tries the file itself, which Safari shows.
+
 **A document or a deck as a page.** `html` is a whole page for an `<iframe sandbox
 srcdoc>` under `default-src 'none'; style-src 'unsafe-inline'; img-src data:;
 font-src data:`: no script, no link that goes anywhere, its pictures in it. It is
 4 MB and 6 MB of pictures at most (a deck 6 and 10), and says so where it ends
 early; `count` is how many slides the deck has. With `late` something was left out
 because there was no time for it: it isn't to be kept, and the same question may
-say more. A Word document isn't cut into
+say more. The desk around the paper is `var(--desk)`, and what stands on it
+`var(--desk-ink)`: the page sets both from its theme. A Word document isn't cut into
 pages: a new sheet begins where it has a page break or a new section, with that
-section's header and footer. A deck is a box per slide, its number and its notes
+section's header and footer, without what they say of page numbers. A deck is a box per slide, its number and its notes
 under it. What can't be drawn stands as a grey box that names it: EMF and WMF
 pictures, SmartArt without its drawing, the rarer kinds of chart, and in a Word
 document every chart.
@@ -184,7 +203,8 @@ it gives up every system call but those a program needs to compute and to answer
 (seccomp: it opens no file and no connection, starts no program, signals nobody,
 and has no shared and no executable memory), and takes limits: two minutes of
 processor time and the memory its document's size asks for, from 288 to 640 MiB
-(1.5 GiB where `sheet_write` changes a large workbook in place). It ends with its
+(a scan 512 at most, and 1.5 GiB where `sheet_write` changes a large workbook in
+place). It ends with its
 answer.
 
 **Whose turn it is** (`_backend/docroom.go`). All readers have 1 GiB together, and

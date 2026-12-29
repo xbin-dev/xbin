@@ -15,9 +15,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - **The agent's Files show a file as what it is** (D442, [agent-chat.md](agent-chat.md)).
   A workbook opened from the list said its type and its size. It opens as a grid now:
   its sheets, what each cell shows in Excel, its formula, the rows of a large one as you
-  scroll. So does a CSV; a PDF opens as its pages, a Word document and PowerPoint slides as
-  they are drawn, and SVG, BMP, AVIF, scans in TIFF, sound, film and long logs as
-  themselves. **Show large** gives a file the place of the messages, and a workbook the
+  scroll. So does a CSV; a PDF and a scan (TIFF, faxes too) open as their pages, a Word
+  document and PowerPoint slides as they are drawn, and SVG, BMP, AVIF, sound, film and
+  long logs as themselves. **Show large** gives a file the place of the messages, and a workbook the
   agent wrote opens there as the workbook, not as a picture of its first rows. The app
   shows the same files with its own viewer, as before.
 - **What the agent says a sheet comes to is right, or isn't said.** `doc_read` and
@@ -43,6 +43,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   workbook was enough. Office files and CSV are now read by a process of their own that
   can open no file, make no connection and start no program, for the agent's tools and for
   Files alike ("Files looked at" in the agent's own API-documents.md).
+- **A text from an older program can be read.** One in Windows-1250, Windows-1252 or UTF-16
+  had � for its letters in Files, and was a binary attachment to the agent. Both read it now,
+  and a text from Windows keeps its line ends when it is edited.
 - **A file keeps its name when it is brought into a conversation.** Every letter but a plain one
   became a dash: "październik.pdf" was `pa-dziernik.pdf`, and a workbook with a Cyrillic name
   was `xlsx`. Such letters are spelled in plain ones now (`pazdziernik.pdf`), and a name that

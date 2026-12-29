@@ -30,7 +30,7 @@ func TestTextsInOtherEncodings(t *testing.T) {
 	}
 	const polish, german = "Wyciąg z rachunku\nKwota: 1 234,56 zł\nŻółć\n", "Größe überschritten: 12,50 €\n"
 	const page = `<!doctype html><meta http-equiv="Content-Type" content="text/html; charset=iso-8859-2"><p>Zażółć gęślą jaźń</p>`
-	const xml = `<?xml version="1.0" encoding="ISO-8859-2"?><a>świąteczna źrebica</a>`
+	const xml = `<?xml version="1.0" encoding="iso-8859-2"?><a>świąteczna źrebica</a>`
 	long := strings.Repeat("a long line in UTF-8, żółć\n", 4000)
 	for _, c := range []struct {
 		name, mime string
