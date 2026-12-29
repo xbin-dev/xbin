@@ -7,10 +7,14 @@
 package main
 
 import (
+	"bytes"
 	"database/sql"
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode/utf8"
+
+	"golang.org/x/net/html/charset"
 )
 
 // Caps. Generous enough to hold a real script or a rendered page, small enough
@@ -32,11 +36,59 @@ const (
 	maxRenderBytes = 2 << 20
 )
 
+// keptAsText: a file is kept in the database, where people edit it and the
+// agent's file tools change it: a text in UTF-8, not too long. (One that has
+// zeros isn't that: mostly it is UTF-16 without its mark, and what an edit
+// left of it would be neither.)
+func keptAsText(m string, data []byte) bool {
+	return isTextMime(m) && len(data) <= maxReplFileBytes && utf8.Valid(data) && bytes.IndexByte(data, 0) < 0
+}
+
 // renderable: a binary-stored file render_html shows and GET /runs/{id}/file
 // answers with its content — HTML (or text) over the text cap, up to
 // maxRenderBytes. Anything else binary stays bytes (GET …/raw).
 func renderable(f *ReplFile) bool {
 	return f.Binary && isTextMime(f.Mime) && f.Mime != "image/svg+xml" && f.Bytes <= maxRenderBytes
+}
+
+// encodingSaid is where a page of HTML or an XML file says how it is written.
+var encodingSaid = regexp.MustCompile(`(?i)<\?xml\s[^>]*?\sencoding\s*=\s*["']([\w.:-]+)|<meta\s[^>]*?charset\s*=\s*["']?([\w.:-]+)`)
+
+// decodedText is what a text file that is kept as its bytes says, for people
+// and the agent to read. One that isn't UTF-8 is read as it says of itself,
+// or as a table is (sheet_text.go). The zeros a log has where the power went,
+// or where it was cut short, say nothing and are left out. It is for reading
+// alone: no editor here takes such a file (replPutFileAt refuses it), so that
+// none is ever saved in another encoding than it came in.
+func decodedText(data []byte) string {
+	text := ""
+	if m := encodingSaid.FindSubmatch(data[:min(len(data), 1024)]); m != nil && !utf8.Valid(data) {
+		label := string(m[1]) + string(m[2])
+		if e, name := charset.Lookup(label); e != nil && name != "replacement" && !strings.HasPrefix(name, "utf-") {
+			text = textIn(label, data)
+		}
+	}
+	if text == "" {
+		text = tableText(data)
+	}
+	return strings.ReplaceAll(text, "\x00", "")
+}
+
+// wordsOf is decodedText for the agent. false: the file only calls itself a
+// text. Of any other thing's bytes one in eight is a control character; one
+// that has zeros too may have hardly any of the others.
+func wordsOf(data []byte) (string, bool) {
+	s := decodedText(data)
+	head, odd := s[:min(len(s), 8<<10)], 0
+	for _, r := range head {
+		if r < ' ' && !strings.ContainsRune("\t\n\r\f\b\x1B", r) || r >= 0x7F && r < 0xA0 || r == utf8.RuneError {
+			odd++
+		}
+	}
+	if bytes.IndexByte(data, 0) >= 0 {
+		odd *= 10
+	}
+	return s, 12*odd <= len(head) && (s != "" || len(data) < 4)
 }
 
 type ReplFile struct {

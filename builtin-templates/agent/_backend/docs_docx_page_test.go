@@ -171,6 +171,59 @@ func TestDocsDrawnFields(t *testing.T) {
 	}
 }
 
+// The document isn't cut into pages, so the numbers Word stored for some page
+// aren't in its headers and footers, where they say nothing else.
+func TestDocsDrawnPageNumbers(t *testing.T) {
+	mark := func(kind string) string { return `<w:r><w:fldChar w:fldCharType="` + kind + `"/></w:r>` }
+	field := func(code, result string) string {
+		s := mark("begin") + `<w:r><w:instrText xml:space="preserve"> ` + code + ` \* MERGEFORMAT </w:instrText></w:r>`
+		if result != "" {
+			s += mark("separate") + wdRunXML("", result)
+		}
+		return s + mark("end")
+	}
+	n, of := field("PAGE", "1"), field("NUMPAGES", "3")
+	tab := `<w:r><w:tab/></w:r>`
+	para := func(runs ...string) string {
+		return `<w:p><w:pPr><w:tabs><w:tab w:val="center" w:pos="4680"/><w:tab w:val="right" w:pos="9360"/></w:tabs></w:pPr>` + strings.Join(runs, "") + `</w:p>`
+	}
+	say := func(s string) string { return wdRunXML("", s) }
+	shape := func(in string) string { // as Word has one, and once more for those that don't know its form
+		return `<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:inline><wp:extent cx="952500" cy="476250"/><wp:docPr id="1" name="s"/><a:graphic><a:graphicData><wps:wsp><wps:spPr><a:prstGeom prst="ellipse"/><a:solidFill><a:srgbClr val="1F3864"/></a:solidFill></wps:spPr><wps:txbx><w:txbxContent>` + in +
+			`</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></mc:Choice></mc:AlternateContent><w:pict><v:oval style="width:60pt;height:30pt" fillcolor="#1F3864"><v:textbox><w:txbxContent>` + in + `</w:txbxContent></v:textbox></v:oval></w:pict></w:r>`
+	}
+	for name, c := range map[string]struct{ foot, want string }{
+		"Page 1 of 3":                {para(say("Page "), n, say(" of "), of), ""},
+		"in other languages":         {para(say("Strona "), n, say(" z "), of) + para(say("Seite "), n, say(" von "), of) + para(say("第"), n, say("页 共"), of, say("页")), ""},
+		"a number and signs":         {para(say("- "), n, say(" -")) + para(n, say("/"), of) + para(tab, tab, n), ""},
+		"one of Word's own":          {para(n, say(" | "), say("P a g e")), ""},
+		"a field in one piece":       {para(say("p. "), `<w:fldSimple w:instr=" PAGE ">`+say("7")+`</w:fldSimple>`), ""},
+		"numbers left to Word":       {para(say("Page "), field("PAGE", ""), say(" of "), `<w:fldSimple w:instr="NUMPAGES"/>`), ""},
+		"in a table":                 {`<w:tbl><w:tr><w:tc>` + para(say("ACME")) + `</w:tc><w:tc>` + para(say("Page "), n) + `</w:tc></w:tr></w:tbl>`, "ACME"},
+		"a line by itself":           {para(say("ACME Ltd")) + para(say("Page "), n), "ACME Ltd"},
+		"beside a name, at a stop":   {para(say("ACME Ltd"), tab, say("Page "), n, say(" of "), of, tab, say("2026")), "ACME Ltd2026"},
+		"within a sentence":          {para(say("Contract 17, page "), n), "Contract 17, page 1"},
+		"beside a year":              {para(say("2026 "), n), "2026 1"},
+		"another field":              {para(field("DATE", "5 May")), "5 May"},
+		"a word that isn't a page's": {para(say("Annex "), n), "Annex 1"},
+		"a total that was typed":     {para(say("Page "), n, say(" of 12")), ""},
+		"a number that is no total":  {para(say("3 | "), n), "3 | 1"},
+		"as Word 95 had it":          {para(say("- "), `<w:r><w:pgNum/></w:r>`, say(" -")), ""},
+		"in a shape of its own":      {para(shape(para(say("Page "), n) + para())), ""},
+		"in a shape with a name":     {para(shape(para(say("ACME")) + para(n))), "ACME\nACME"},
+		"a shape without a word":     {para(shape(para())) + para(n), ""},
+	} {
+		page := drawnDocx(t, docxOf(wdParaXML("", "text, page 1")+`<w:sectPr><w:footerReference w:type="default" r:id="F"/><w:headerReference w:type="default" r:id="H"/></w:sectPr>`,
+			[2]string{"rels", drawnRel("F", "footer", "f.xml") + drawnRel("H", "header", "h.xml")}, [2]string{"f.xml", `<w:ftr ` + wdNS + `>` + c.foot + `</w:ftr>`}, [2]string{"h.xml", `<w:hdr ` + wdNS + `>` + para(n) + `</w:hdr>`}))
+		if got, _ := strings.CutPrefix(drawnText(t, page), "text, page 1"); strings.TrimSpace(got) != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+		if foot := strings.Contains(page, `<div class="ft `); foot != (c.want != "" || strings.HasPrefix(name, "a shape")) || strings.Contains(page, `<div class="hd `) {
+			t.Errorf("%s: a footer %v, or a header", name, foot)
+		}
+	}
+}
+
 // Word has every line of a table of contents in the look of a link, and
 // doesn't show it.
 func TestDocsDrawnContents(t *testing.T) {

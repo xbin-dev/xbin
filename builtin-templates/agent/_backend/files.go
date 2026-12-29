@@ -12,6 +12,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -149,23 +150,30 @@ func (ag *Agent) runFileTool(ctx context.Context, run *Run, cfg Config, name str
 		path := f.Path
 		content := f.Content
 		docErr := ""
-		if f.Binary && isDocFile(f) && cfg.feature("docs") {
+		if f.Binary && docKind(f.Path, f.Mime, nil) != "" && cfg.feature("docs") {
 			// a document reads as its Markdown, as doc_read gives it
 			out, err := readDocument(ctx, ag.asDoc(f), map[string]any{})
 			if err == nil {
 				return sliceLines(out, toInt(args["offset"]), toInt(args["limit"])), nil
+			}
+			if errors.Is(err, errNotLoaded) {
+				return "", err
 			}
 			docErr = " — and as a document it doesn't read: " + err.Error()
 		}
 		if f.Binary {
 			// Never paste binary into the transcript: it would ride every
 			// later call until compaction, and it is meaningless as text.
-			// Large text is held the same way and reads as text.
-			data, rerr := []byte(nil), error(nil)
+			// Text that is long, or not UTF-8, is held the same way and reads as text.
+			words := false
 			if isTextMime(f.Mime) {
-				data, rerr = ag.readBlob(ctx, f.Blob)
+				data, err := ag.readBlob(ctx, f.Blob)
+				if err != nil {
+					return "", fmt.Errorf("%s: %w", path, err)
+				}
+				content, words = wordsOf(data)
 			}
-			if data == nil || rerr != nil || !utf8.Valid(data) {
+			if !words {
 				hint := "it cannot be read as text"
 				switch {
 				case visionMimes[f.Mime]:
@@ -175,7 +183,6 @@ func (ag *Agent) runFileTool(ctx context.Context, run *Run, cfg Config, name str
 				}
 				return fmt.Sprintf("%s is a binary attachment (%s, %s) — %s%s.", path, f.Mime, humanBytes(f.Bytes), hint, docErr), nil
 			}
-			content = string(data)
 		}
 		return clipRead(sliceLines(content, toInt(args["offset"]), toInt(args["limit"]))), nil
 
@@ -312,7 +319,7 @@ func (ag *Agent) renderHTML(ctx context.Context, run *Run, cfg Config, args map[
 	src := f.Content
 	if f.Binary {
 		if data, err := ag.readBlob(ctx, f.Blob); err == nil {
-			src = string(data)
+			src = decodedText(data)
 		}
 	}
 	links, skipped, copied := ag.reportLinks(ctx, run, cfg, f, src, from, "render_html", sbx)

@@ -35,7 +35,7 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
       'zero.png': { bytes: 0, version: 1, mime: 'image/png', binary: true, w: 8, h: 4 }, 'bad.png': { bytes: 9, version: 1, mime: 'image/png', binary: true, w: 8, h: 4 }, 'zero.mp3': { bytes: 0, version: 1, mime: 'audio/mpeg', binary: true },
       'broken.svg': { bytes: 9, version: 1, mime: 'image/svg+xml', content: '<svg xmlns="http://www.w3.org/2000/svg"><rect' },
       'logo.png': { bytes: 90, version: 1, mime: 'image/png', binary: true, w: 8, h: 4 }, 'pale.png': { bytes: 90, version: 1, mime: 'image/png', binary: true, w: 8, h: 4 },
-      'notes.md': { bytes: 9, version: 1, mime: 'text/markdown', content: '# Title' }, 'call.mp3': { bytes: 9, version: 1, mime: 'audio/mpeg', binary: true }, 'pack.zip': { bytes: 5, version: 1, mime: 'application/zip', binary: true }, 'empty.txt': { bytes: 0, version: 1, mime: 'text/plain', content: '' }, 'empty.csv': { bytes: 0, version: 1, mime: 'text/csv', content: '' },
+      'notes.md': { bytes: 9, version: 1, mime: 'text/markdown', content: '# Title' }, 'call.mp3': { bytes: 9, version: 1, mime: 'audio/mpeg', binary: true }, 'old.doc': { bytes: 5, version: 1, mime: 'application/msword', binary: true }, 'pack.zip': { bytes: 5, version: 1, mime: 'application/zip', binary: true }, 'empty.txt': { bytes: 0, version: 1, mime: 'text/plain', content: '' }, 'empty.csv': { bytes: 0, version: 1, mime: 'text/csv', content: '' },
       'scan.tif': { bytes: 9e6, version: 3, mime: 'image/tiff', binary: true }, 'odd.tif': { bytes: 9e6, version: 3, mime: 'image/tiff', binary: true },
     };
     const j = window.__json, ask = window.__asked = [];
@@ -143,7 +143,7 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
       return j({ version: v, pages: window.__pages || 40, sizes: many(40, (k) => (k === 2 ? [792, 612] : window.__wide ? [792, 300] : [612, 792])) });
     });
     window.__route('GET', /\/runs\/1\/page\?(.*)$/, async (m, o) => { const q = new URLSearchParams(m[1]); ask.push(`page ${q.get('n')} ${q.get('w')}`); return await wait(`page ${q.get('n')} v${q.get('v')}`, o) || (+q.get('n') === 3 && q.get('path') === 'paper.pdf' ? j({ error: 'this page can’t be drawn' }, 422) : new Response(png, { headers: { 'Content-Type': 'image/png' } })); });
-    window.__route('GET', /\/runs\/1\/drawn\?(.*)$/, async (m, o) => await wait('drawn', o) || j({ version: 1, kind: 'docx', html: `<!doctype html><html><body><p id="p">Dear Ada</p><script>window.top.__ran = 1</script><img src="https://x.test/beacon"><p style="height:3000px">v${F['letter.docx'].version}</p>${F['letter.docx'].version > 1 ? '<p>and a great deal more</p>'.repeat(15000) : ''}</body></html>` })); // (a long one takes a moment to be laid out)
+    window.__route('GET', /\/runs\/1\/drawn\?(.*)$/, async (m, o) => await wait('drawn', o) || (/old\.doc/.test(m[1]) ? j({ error: 'an older .doc document: save it as .docx to see it here' }, 422) : null) || j({ version: 1, kind: 'docx', html: `<!doctype html><html><body><p id="p">Dear Ada</p><script>window.top.__ran = 1</script><img src="https://x.test/beacon"><p style="height:3000px">v${F['letter.docx'].version}</p>${F['letter.docx'].version > 1 ? '<p>and a great deal more</p>'.repeat(15000) : ''}</body></html>` })); // (a long one takes a moment to be laid out)
     window.__downloads = [];
     window.xbin.download = (name) => { window.__downloads.push(name); };
     window.confirm = () => true;

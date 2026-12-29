@@ -1,8 +1,11 @@
-// files_pages.go — a PDF among the session files, to look at: GET
-// /runs/{id}/pages answers how many pages it has and how large each is, so a
-// reader can lay them all out before it has one; GET /runs/{id}/page answers
-// one of them as a picture (pages_draw.go). Same access as /raw: a viewer of
-// the run.
+// files_pages.go — a PDF or a scan (TIFF) among the session files, to look
+// at: GET /runs/{id}/pages answers how many pages it has and how large each
+// is, so a reader can lay them all out before it has one; GET /runs/{id}/page
+// answers one of them as a picture (pages_draw.go). Same access as /raw: a
+// viewer of the run.
+//
+// A scan is read by a process of its own, a new one for each question
+// (tiff_read.go, docproc.go). What follows is about PDFs.
 //
 // The PDF reader takes one document at a time and is the agent's too
 // (doc_read, doc_view), and to open a document of a thousand pages takes a
@@ -35,6 +38,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -63,7 +67,7 @@ var pageWidths = []int{256, 512, 1024, 1536, 2048}
 var pageTime = 25 * time.Second
 
 var (
-	errPagesNot    = errors.New("not a PDF")
+	errPagesNot    = errors.New("not a PDF or a TIFF")
 	errPagesLocked = errors.New("protected by a password")
 	errPagesSealed = errors.New("protected: it can't be opened here")
 	errPagesBroken = errors.New("damaged, or not a PDF")
@@ -81,9 +85,8 @@ func (n errPageNone) Error() string {
 	return fmt.Sprintf("it has %d pages", int(n))
 }
 
-// errPagesLoad: the file isn't at fault. The store didn't give it, or there
-// is nothing to read it with.
-type errPagesLoad struct{ error }
+// errPagesNoReader: no file is at fault, there is nothing to read one with.
+var errPagesNoReader = &docError{"PDFs can't be read here: what reads them doesn't start", http.StatusBadGateway}
 
 // --- what is asked, and who sees to it --------------------------------------
 
@@ -324,12 +327,13 @@ func (d *pageDesk) load(ctx context.Context, doc *pageDoc) error {
 		d.file, d.fileOf = nil, "" // (the last one's, before there are two)
 		data, err := doc.ag.readBlob(ctx, doc.blob)
 		if err != nil {
-			return errPagesLoad{err}
+			return err
 		}
 		d.file, d.fileOf = data, doc.blob
 	}
 	if _, err := pdfiumPool(); err != nil {
-		return errPagesLoad{err}
+		logf("%v", err)
+		return errPagesNoReader
 	}
 	return nil
 }
@@ -457,14 +461,54 @@ func (d *pageDesk) draw(ctx context.Context, doc *pageDoc, j *pageJob, inst pdfi
 
 func isPDF(f *ReplFile) bool { return f.Binary && docKind(f.Path, f.Mime, nil) == "pdf" }
 
-// askedPDF is the PDF a request names, its answer's tag set; nil: it was
+func isScan(f *ReplFile) bool {
+	return f.Binary && (f.Mime == "image/tiff" || scanName.MatchString(f.Path))
+}
+
+var scanName = regexp.MustCompile(`(?i)\.tiff?$`)
+
+// asScan is a TIFF as a document. Who looks at one asks for two of its pages
+// at once, so its reader has half of the room at the most, and enough: it
+// holds the file, and of a page a row or a strip.
+func (ag *Agent) asScan(f *ReplFile) docFile {
+	d := ag.asDoc(f)
+	d.mem = min(d.mem, roomSize/2)
+	return d
+}
+
+// pageAnswer is page n of a file at width w as a picture, or with n 0 its
+// pageList.
+func pageAnswer(ctx context.Context, f *ReplFile, n, w int) ([]byte, error) {
+	switch {
+	case f.Bytes == 0:
+		return nil, errDocEmpty
+	case !isScan(f):
+		return pageDesks.ask(ctx, agent, f.Blob, n, w)
+	}
+	key := pageKey(f.Blob, n, w)
+	if out, ok := pageDesks.kept.get(key); ok {
+		return out, nil
+	}
+	var said json.RawMessage
+	out, err := docOnce(ctx, agent.asScan(f), personsTurn, "scan", scanAsk{n, w}, &said)
+	if err != nil {
+		return nil, err
+	}
+	if n == 0 {
+		out = said
+	}
+	pageDesks.kept.put(key, out)
+	return out, nil
+}
+
+// askedPages is the file a request names, its answer's tag set; nil: it was
 // answered (304 included).
-func askedPDF(w http.ResponseWriter, r *http.Request, what string) *ReplFile {
+func askedPages(w http.ResponseWriter, r *http.Request, what string) *ReplFile {
 	f := askedFile(w, r) // ?path=, and ?v= an earlier version (files_shown.go)
 	if f == nil {
 		return nil
 	}
-	if !isPDF(f) {
+	if !isPDF(f) && !isScan(f) {
 		xbin.WriteError(w, http.StatusUnsupportedMediaType, errPagesNot.Error())
 		return nil
 	}
@@ -480,8 +524,8 @@ func askedPDF(w http.ResponseWriter, r *http.Request, what string) *ReplFile {
 	return f
 }
 
-// refusePDF answers with why there is nothing to show.
-func refusePDF(w http.ResponseWriter, r *http.Request, err error) {
+// refusePages answers with why there is nothing to show.
+func refusePages(w http.ResponseWriter, r *http.Request, f *ReplFile, err error) {
 	if r.Context().Err() != nil {
 		return // the client is gone
 	}
@@ -490,12 +534,13 @@ func refusePDF(w http.ResponseWriter, r *http.Request, err error) {
 	h.Set("Cache-Control", "no-store")
 	code := http.StatusUnprocessableEntity
 	var none errPageNone
-	var load errPagesLoad
+	var said *docError
 	switch {
 	case errors.As(err, &none):
 		code = http.StatusNotFound
-	case errors.As(err, &load):
-		code = http.StatusBadGateway
+	case errors.As(err, &said), errors.Is(err, errNotLoaded), isScan(f):
+		docRefuse(w, err)
+		return
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, errPDFBusy):
 		code, err = http.StatusServiceUnavailable, errPagesBusy
 	case errors.Is(err, errPDFLocked):
@@ -510,20 +555,20 @@ func refusePDF(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func handlePages(w http.ResponseWriter, r *http.Request) {
-	f := askedPDF(w, r, "sizes")
+	f := askedPages(w, r, "sizes")
 	if f == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), pageWait)
 	defer cancel()
-	out, err := pageDesks.ask(ctx, agent, f.Blob, 0, 0)
+	out, err := pageAnswer(ctx, f, 0, 0)
 	if err != nil {
-		refusePDF(w, r, err)
+		refusePages(w, r, f, err)
 		return
 	}
 	var l pageList
 	if err := json.Unmarshal(out, &l); err != nil {
-		refusePDF(w, r, err)
+		refusePages(w, r, f, err)
 		return
 	}
 	l.Version = f.Version
@@ -553,15 +598,15 @@ func handlePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wide = pageWidths[min(sort.SearchInts(pageWidths, wide), len(pageWidths)-1)]
-	f := askedPDF(w, r, fmt.Sprintf("%d|%d", n, wide))
+	f := askedPages(w, r, fmt.Sprintf("%d|%d", n, wide))
 	if f == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), pageWait)
 	defer cancel()
-	out, err := pageDesks.ask(ctx, agent, f.Blob, n, wide)
+	out, err := pageAnswer(ctx, f, n, wide)
 	if err != nil {
-		refusePDF(w, r, err)
+		refusePages(w, r, f, err)
 		return
 	}
 	h := w.Header()

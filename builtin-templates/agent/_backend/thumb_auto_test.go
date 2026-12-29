@@ -163,8 +163,12 @@ func TestThumbOtherPictures(t *testing.T) {
 	if up, _, _, _ := m.At(256, 100).RGBA(); up > 0x1000 {
 		t.Errorf("the scan's upper half: %v", m.At(256, 100))
 	}
-	if w := thumbGet(t, id, "?path=broken.tiff&fmt=auto&w=64", nil); w.Code != http.StatusUnsupportedMediaType {
-		t.Errorf("a broken scan: %d", w.Code)
+	if w := thumbGet(t, id, "?path=broken.tiff&fmt=auto&w=64", nil); w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "undecodable image: damaged") {
+		t.Errorf("a broken scan: %d %s", w.Code, w.Body.String())
+	}
+	upload(t, ag, id, "map.tif", "image/tiff", tiffOf(binary.LittleEndian, greyPage(40, 30, 9, map[int]any{339: 3})))
+	if w := thumbGet(t, id, "?path=map.tif&fmt=auto&w=64", nil); w.Code != http.StatusUnsupportedMediaType {
+		t.Errorf("a scan of another kind: %d %s", w.Code, w.Body.String())
 	}
 	large := []byte("BM" + strings.Repeat("\x00", 12) + "\x28\x00\x00\x00") // a bitmap of 9000 by 9000 that ends after its head
 	large = append(binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(large, 9000), 9000), 1, 0, 24, 0)

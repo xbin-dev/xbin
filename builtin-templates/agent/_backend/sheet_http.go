@@ -336,8 +336,11 @@ func docRefuse(w http.ResponseWriter, err error) {
 		xbin.WriteError(w, e.Code, e.Msg)
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		xbin.WriteError(w, errDocBusy.Code, errDocBusy.Msg)
+	case errors.Is(err, errNotLoaded):
+		xbin.WriteError(w, http.StatusBadGateway, errNotLoaded.Error())
 	default:
-		xbin.WriteError(w, http.StatusBadGateway, err.Error())
+		logf("a document isn't shown: %v", err)
+		xbin.WriteError(w, errDocNoReader.Code, errDocNoReader.Msg)
 	}
 }
 

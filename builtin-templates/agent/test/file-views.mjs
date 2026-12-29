@@ -15,7 +15,7 @@ part('panel', async () => { // --- a workbook in the panel
   const { ctx, page, errors } = await open();
   await files(page);
   const icon = (p) => page.$eval(`${row(p)} .fopen bx-icon`, (e) => e.getAttribute('name'));
-  ok('its icon says what a file is', (await Promise.all(['book.xlsx', 'table.csv', 'paper.pdf', 'mark.svg', 'pack.zip'].map(icon))).join() === 'grid,grid,doc,photo,file', await icon('book.xlsx'));
+  ok('its icon says what a file is', (await Promise.all(['book.xlsx', 'table.csv', 'paper.pdf', 'mark.svg', 'old.doc', 'pack.zip'].map(icon))).join() === 'grid,grid,doc,photo,doc,file', await icon('book.xlsx'));
   // (a bare triangle in that column is a directory that is closed)
   const framed = (at) => page.$eval(at, (e) => `${e.getAttribute('name')} ${getComputedStyle(e).boxShadow !== 'none'} ${e.offsetWidth + parseFloat(getComputedStyle(e).marginLeft) * 2}`);
   const play = [await framed(`${row('call.mp3')} .fopen bx-icon`), await framed(`${row('paper.pdf')} .fopen bx-icon`)];

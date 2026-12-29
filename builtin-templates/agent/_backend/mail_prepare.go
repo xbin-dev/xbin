@@ -19,7 +19,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"unicode/utf8"
 )
 
 // preparedFiles are an item's files stored ahead: index → object (binary
@@ -108,5 +107,5 @@ func preparedBlob(ctx context.Context, i int) (string, error) {
 // the database (anything else goes to the blob store).
 func mailFileKind(f hoFile) (mime string, text bool) {
 	mime = normalizeMime(f.Mime, f.Data[:min(len(f.Data), 512)])
-	return mime, isTextMime(mime) && len(f.Data) <= maxReplFileBytes && utf8.Valid(f.Data)
+	return mime, keptAsText(mime, f.Data)
 }

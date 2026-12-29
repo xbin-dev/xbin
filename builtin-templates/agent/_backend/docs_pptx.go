@@ -26,6 +26,9 @@ import (
 // (bullets keep their level), tables, picture names and speaker notes.
 // slides limits it to some (1-based; nil: all).
 func readPptx(ctx context.Context, data []byte, want func(int) bool) (string, int, error) {
+	if !bytes.HasPrefix(data, []byte("PK")) {
+		return "", 0, pvNotDeck(data)
+	}
 	p, err := openOOX(ctx, data)
 	if err != nil {
 		return "", 0, err

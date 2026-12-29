@@ -12,6 +12,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -205,17 +206,29 @@ func (c *blobCache) touch(path string) {
 	}
 }
 
-// readBlob returns an object's bytes, from the cache when possible.
+// errNotLoaded is what people and the agent are told of a file the store
+// didn't give: it may the next time. What was wrong, with addresses that say
+// nothing to them, is in the log.
+var errNotLoaded = errors.New("the file can't be loaded now")
+
+// readBlob returns an object's bytes, from the cache when possible. Its error
+// is errNotLoaded, or that whoever asked has left, and never why ctx ended,
+// which net/http answers with: that of a reading ends since "it takes too
+// long to read", and a file that isn't here yet isn't being read.
 func (ag *Agent) readBlob(ctx context.Context, path string) ([]byte, error) {
 	if b, ok := ag.blobCache.get(path); ok {
 		return b, nil
 	}
 	b, err := ag.blobs.Get(ctx, path)
-	if err != nil {
-		return nil, err
+	switch {
+	case err == nil:
+		ag.blobCache.put(path, b)
+		return b, nil
+	case context.Cause(ctx) == context.Canceled:
+		return nil, context.Canceled
 	}
-	ag.blobCache.put(path, b)
-	return b, nil
+	logf("the file store doesn't give %s: %v", path, err)
+	return nil, errNotLoaded
 }
 
 // dropBlobs deletes objects after their rows are gone. Best effort and after

@@ -44,6 +44,8 @@ const iconTpl = (f) => html`<bx-icon name=${iconOf(f)} class=${iconOf(f) === 'pl
 const TALL = 360;
 const boxOf = (f) => (f.w && f.h ? [Math.max(24, Math.round(f.w * Math.min(1, TALL / f.h))), `${f.w} / ${f.h}`] : [TALL, '4 / 3']);
 const isNew = (sel) => !!sel && sel.path == null;
+// asItWas: a text as it was typed, with the line ends of the file it was (Windows'): the box it is typed in has none but \n
+const asItWas = (text, was) => (/\r\n/.test(was || '') && !/(^|[^\r])\n/.test(was) ? text.replace(/\r?\n/g, '\r\n') : text);
 
 /**
  * makeFiles({app, rawBlob, openPreview, openLarge, written, closePreview, preview, changed}):
@@ -217,11 +219,11 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     s.busy = true; s.err = ''; changed();
     const d = drafts.get(key(s.path)) || { text: (s.file && s.file.content) || '', base: s.file ? s.file.version : 0 };
     try {
-      const content = d.text;
+      const content = asItWas(d.text, s.file && s.file.content);
       const r = await actions.saveFile(id, { path, content, version: d.base });
       const typed = drafts.get(key(s.path));
       drafts.delete(key(s.path));
-      if (typed && typed.text !== content) drafts.set(key(path), { text: typed.text, base: r.version }); // (typed while it was saved)
+      if (typed && typed.text !== d.text) drafts.set(key(path), { text: typed.text, base: r.version }); // (typed while it was saved)
       const f = { ...(s.file || {}), path, content, version: r.version };
       if (sel === s) {
         if (isNew(s)) s.text = true; // (it was typed: that is what is on the screen)

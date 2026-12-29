@@ -24,6 +24,9 @@ import (
 
 // readDocx renders a Word document's body as Markdown.
 func readDocx(ctx context.Context, data []byte) (string, error) {
+	if !bytes.HasPrefix(data, []byte("PK")) {
+		return "", wdNotDocx(data)
+	}
 	p, err := openOOX(ctx, data)
 	if err != nil {
 		return "", err

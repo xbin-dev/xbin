@@ -131,8 +131,26 @@ func docToolSpecs(cfg Config) []toolSpec {
 
 // --- kinds ---------------------------------------------------------------------
 
-// docKind is what doc_read can read a file as ("" when nothing).
+// docKind is which kind of document a file is ("" none): what doc_read reads,
+// and what Office wrote until 2007 as the kind that took its place. Nothing
+// here reads those, but what is asked for one says then what it is.
 func docKind(name, mime string, head []byte) string {
+	if k := readKind(name, mime, head); k != "" || isTextMime(mime) { // (a .pot has a program's words to be translated, a .dot a graph)
+		return k
+	}
+	switch strings.ToLower(path.Ext(name)) {
+	case ".doc", ".dot":
+		return "docx"
+	case ".xls", ".xlt":
+		return "xlsx"
+	case ".ppt", ".pot", ".pps":
+		return "pptx"
+	}
+	return map[string]string{"application/msword": "docx", "application/vnd.ms-excel": "xlsx", "application/vnd.ms-powerpoint": "pptx"}[mime]
+}
+
+// readKind is what doc_read can read a file as ("" when nothing).
+func readKind(name, mime string, head []byte) string {
 	switch strings.ToLower(path.Ext(name)) {
 	case ".pdf":
 		return "pdf"
@@ -181,7 +199,7 @@ var officeMimes = map[string]string{
 var kindName = map[string]string{"pdf": "PDF", "docx": "Word document", "xlsx": "Excel workbook", "pptx": "PowerPoint deck", "csv": "CSV"}
 
 // isDocFile: a session file doc_read reads.
-func isDocFile(f *ReplFile) bool { return docKind(f.Path, f.Mime, nil) != "" }
+func isDocFile(f *ReplFile) bool { return readKind(f.Path, f.Mime, nil) != "" }
 
 // fileBytes is a session file's content, text or binary.
 func (ag *Agent) fileBytes(ctx context.Context, f *ReplFile) ([]byte, error) {
@@ -271,6 +289,8 @@ func readDocument(ctx context.Context, f docFile, args map[string]any) (string, 
 		return "", err
 	case kind == "":
 		return "", fmt.Errorf("%s isn't a document doc_read reads (PDF, .docx, .xlsx, .pptx, CSV) — file_read reads text, file_view images", f.Name)
+	case f.size == 0 && len(f.data) == 0 && kind != "csv": // (a table without a row is one)
+		return "", fmt.Errorf("%s: %w", f.Name, errDocEmpty)
 	case kind == "pdf":
 		return readPDFDocument(ctx, f, args)
 	}
@@ -285,7 +305,7 @@ func readDocument(ctx context.Context, f docFile, args map[string]any) (string, 
 // ending says (what the reader itself says has it already).
 func docAsked(ctx context.Context, f docFile, op string, args, out any) ([]byte, error) {
 	file, err := docOnce(ctx, f, toolsTurn, op, args, out)
-	if docEnded(err) || errors.Is(err, errDocBusy) {
+	if docEnded(err) || errors.Is(err, errDocBusy) || errors.Is(err, errNotLoaded) {
 		err = fmt.Errorf("%s: %w", f.Name, err)
 	}
 	return file, err
@@ -326,7 +346,7 @@ func readDocumentHere(ctx context.Context, name, mime string, data []byte, args 
 		body, err = readCSV(data, name, toInt(args["offset"]), toInt(args["limit"]))
 	}
 	if err != nil {
-		return "", fmt.Errorf("%s: %v", name, err)
+		return "", fmt.Errorf("%s: %v", name, whyNot(ctx, docFile{Name: name, Mime: mime, data: data}, err))
 	}
 	return lead + docClip(body), nil
 }

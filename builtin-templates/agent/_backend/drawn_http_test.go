@@ -256,6 +256,13 @@ func TestDrawnRoute(t *testing.T) {
 	put("sheet.docx", mimeDocx, zipOf(t, [2]string{"_rels/.rels", `<Relationships><Relationship Id="a" Type="x/officeDocument" Target="xl/workbook.xml"/></Relationships>`}, [2]string{"xl/workbook.xml", "<workbook/>"}))
 	put("locked.docx", mimeDocx, older("EncryptedPackage"))
 	put("old.docx", mimeDocx, older("WordDocument"))
+	put("minutes.doc", "application/octet-stream", older("WordDocument"))
+	put("minutes", "application/msword", older("WordDocument"))
+	put("show.pps", "application/vnd.ms-powerpoint", older("PowerPoint Document"))
+	put("letter.doc", "application/msword", []byte("{\\rtf1 a letter}")) // (as many programs name what isn't one)
+	whole := docxOf("<w:p><w:r><w:t>a letter that comes in part</w:t></w:r></w:p>")
+	put("cut.docx", mimeDocx, whole[:len(whole)*2/3])
+	put("none.docx", mimeDocx, nil)
 	if _, err := ag.db.replPutFile(id, "text.docx", "written as text", 0); err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +322,13 @@ func TestDrawnRoute(t *testing.T) {
 		"zip.docx":         {422, "not a Word document"},
 		"sheet.docx":       {422, "not a Word document"},
 		"locked.docx":      {422, "protected by a password"},
-		"junk.pptx":        {422, "not a PowerPoint deck"},
+		"junk.pptx":        {422, "damaged: it can't be read"},
+		"cut.docx":         {422, "damaged: it can't be read"},
+		"none.docx":        {422, "empty"},
+		"minutes.doc":      {422, "an older .doc document: save it as .docx to see it here"},
+		"minutes":          {422, "an older .doc document: save it as .docx to see it here"},
+		"show.pps":         {422, "an older .ppt deck: save it as .pptx to see it here"},
+		"letter.doc":       {422, "not a .docx: save it as one to see it here"},
 		"none.pptx":        {422, "it has no slides"},
 		"old.docx":         {422, "an older .doc document: save it as .docx to see it here"},
 		"out/r.docx&sha=0": {200, ""}, // (a sum is asked about with a version)
@@ -328,6 +341,30 @@ func TestDrawnRoute(t *testing.T) {
 		}
 		if w.Code == 422 && (w.Header().Get("ETag") != "" || w.Header().Get("Cache-Control") != "no-store") {
 			t.Errorf("%s: a refusal that is kept: %v", q, w.Header())
+		}
+	}
+}
+
+// The desk around the paper, and what is written on it, take the colours that
+// whoever shows the page has for them; the paper is white, and what is on it
+// has its own.
+func TestDrawnDesk(t *testing.T) {
+	kept := `<w:altChunk r:id="A"/>` // (says in the document that a part of it isn't shown)
+	page := drawnDocx(t, docxOf(wdParaXML("", "text")+kept))
+	deck, _, err := pptxDrawn(context.Background(), pvDeckOf(t, []string{pvSlideXML("", "")}, nil), "d.pptx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		page string
+		has  []string
+	}{
+		"a document": {page, []string{"html{color-scheme:light}", "background:var(--desk,#E8E9EE);color:#000", ".end{margin:20px auto;text-align:center;color:var(--desk-ink,#4B4D5C)", ".page .end{color:#4B4D5C}", ".page{color-scheme:light;", "background:#fff"}},
+		"a deck":     {deck, []string{"background:var(--desk,#E8E9EE);color:var(--desk-ink,#0B0C12)", ".c{display:flex;gap:10px;padding:6px 2px 0;color:var(--desk-ink,#4B4D5C)}.c b{color:var(--desk-ink,#0B0C12)}", ".r{text-align:center;color:var(--desk-ink,#4B4D5C)}", ".s{color-scheme:light;", "background:#fff;color:#000"}},
+	} {
+		mustContain(t, name, c.page, c.has...)
+		if strings.Contains(c.page, ":root") { // (the one who shows it says it there)
+			t.Errorf("%s has a :root of its own", name)
 		}
 	}
 }

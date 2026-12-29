@@ -55,7 +55,6 @@ import (
 
 	xbin "github.com/xbin-dev/xbin/sdk"
 	_ "golang.org/x/image/bmp" // …and these: otherPicture
-	"golang.org/x/image/tiff"
 	_ "golang.org/x/image/webp"
 )
 
@@ -82,7 +81,7 @@ var (
 
 	errThumbFormat = errors.New("not an image this backend can scale (PNG, JPEG, GIF, WebP, TIFF or BMP)")
 	errThumbLarge  = errors.New("image too large to scale")
-	errThumbLoad   = errors.New("the picture can't be loaded")
+	errThumbBroken = errors.New("undecodable image")
 )
 
 // thumbReq is one request, normalized.
@@ -140,6 +139,10 @@ func handleThumb(w http.ResponseWriter, r *http.Request) {
 		xbin.WriteError(w, http.StatusUnsupportedMediaType, errThumbFormat.Error())
 		return
 	}
+	if f.Bytes == 0 {
+		docRefuse(w, errDocEmpty)
+		return
+	}
 	key := fmt.Sprintf("%s|%d|%d|%s", f.Blob, tr.w, tr.h, tr.fmt)
 	sum := sha256.Sum256([]byte(key))
 	etag := `"th-` + hex.EncodeToString(sum[:12]) + `"`
@@ -154,17 +157,14 @@ func handleThumb(w http.ResponseWriter, r *http.Request) {
 		var asIs bool
 		out, asIs, err = makeShown(r.Context(), f, tr)
 		switch {
-		case errors.Is(err, errDocBusy), errors.Is(err, errDocShort):
-			docRefuse(w, err)
-			return
 		case errors.Is(err, errThumbFormat):
 			xbin.WriteError(w, http.StatusUnsupportedMediaType, err.Error())
 			return
-		case errors.Is(err, errThumbLoad):
-			xbin.WriteError(w, 502, err.Error())
-			return
-		case err != nil:
+		case errors.Is(err, errThumbLarge), errors.Is(err, errThumbBroken):
 			xbin.WriteError(w, http.StatusUnprocessableEntity, err.Error())
+			return
+		case err != nil: // (it isn't the picture)
+			docRefuse(w, err)
 			return
 		}
 		if !asIs && len(out) <= thumbMaxCached { // the source is in the blob cache already
@@ -185,22 +185,26 @@ func handleThumb(w http.ResponseWriter, r *http.Request) {
 func makeShown(ctx context.Context, f *ReplFile, tr thumbReq) (out []byte, asIs bool, err error) {
 	webp := f.Mime == "image/webp" || strings.EqualFold(path.Ext(f.Path), ".webp")
 	if !(webp && tr.fmt == "auto" && f.Bytes <= thumbAutoPlain) && (otherPictureName.MatchString(f.Path) || otherPictureMime[f.Mime]) {
+		doc := agent.asDoc(f)
+		if isScan(f) {
+			doc = agent.asScan(f)
+		}
 		var ok bool
-		out, err = docOnce(ctx, agent.asDoc(f), personsTurn, "picture", pictureArgs{tr.w, tr.h, tr.fmt}, &ok)
+		out, err = docOnce(ctx, doc, personsTurn, "picture", pictureArgs{tr.w, tr.h, tr.fmt}, &ok)
 		var e *docError
 		switch {
-		case err == nil, errors.Is(err, errDocBusy), errors.Is(err, errDocShort):
+		case !errors.As(err, &e), e.Code >= 500: // (it isn't the picture)
 			return out, false, err
-		case !errors.As(err, &e):
-			return nil, false, fmt.Errorf("%w: %w", errThumbLoad, err)
-		case webp && tr.fmt == "auto", e.Code == http.StatusRequestEntityTooLarge:
+		case webp && tr.fmt == "auto", e.Code == http.StatusRequestEntityTooLarge, e == errDocMemory, e == errDocSlow:
 			return nil, false, errThumbLarge
+		case isScan(f) && e.Code != http.StatusUnsupportedMediaType:
+			return nil, false, fmt.Errorf("%w: %v", errThumbBroken, err)
 		}
 		return nil, false, errThumbFormat
 	}
 	src, err := agent.readBlob(ctx, f.Blob)
 	if err != nil {
-		return nil, false, fmt.Errorf("%w: %w", errThumbLoad, err)
+		return nil, false, err
 	}
 	select {
 	case thumbSem <- struct{}{}:
@@ -267,29 +271,27 @@ func docOpPicture(_ context.Context, d *docHand, raw json.RawMessage) (any, []by
 		return nil, nil, err
 	}
 	out, _, err := makeThumb(d.data, thumbReq{w: q.W, h: q.H, fmt: q.Fmt})
-	if errors.Is(err, errThumbLarge) {
-		err = &docError{err.Error(), http.StatusRequestEntityTooLarge} // (makeShown knows it by that)
+	switch { // (makeShown knows it by that)
+	case errors.Is(err, errThumbLarge):
+		err = &docError{err.Error(), http.StatusRequestEntityTooLarge}
+	case errors.Is(err, errThumbFormat):
+		err = &docError{err.Error(), http.StatusUnsupportedMediaType}
 	}
 	return true, out, err
 }
 
-// pictureConfig and decodePicture are image's, but for a TIFF: what image
-// hands to its reader can't be read from any place, and it copies all of a
-// scan of a hundred megabytes, twice.
+// pictureConfig is image's, but for a TIFF: how large its first page is as it
+// is shown.
 func pictureConfig(src []byte) (cfg image.Config, format string, err error) {
-	if isTIFF(src) {
-		cfg, err = tiff.DecodeConfig(bytes.NewReader(src))
-		return cfg, "tiff", err
+	if !isTIFF(src) {
+		return image.DecodeConfig(bytes.NewReader(src))
 	}
-	return image.DecodeConfig(bytes.NewReader(src))
-}
-
-func decodePicture(src []byte) (m image.Image, err error) {
-	if isTIFF(src) {
-		return tiff.Decode(bytes.NewReader(src))
+	s, err := openScan(src)
+	if err == nil {
+		cfg.Width, cfg.Height = s.pages[0].shape()
+		err = s.pages[0].err
 	}
-	m, _, err = image.Decode(bytes.NewReader(src))
-	return m, err
+	return cfg, "tiff", err
 }
 
 func isTIFF(b []byte) bool {
@@ -305,21 +307,25 @@ func makeThumb(src []byte, tr thumbReq) (out []byte, asIs bool, err error) {
 	} else if otherPicture(src) {
 		return nil, false, errThumbFormat
 	}
-	cfg, format, err := pictureConfig(src)
+	if isTIFF(src) {
+		out, err = thumbOfScan(src, tr)
+		return out, false, err
+	}
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(src))
 	if err != nil {
 		if errors.Is(err, image.ErrFormat) {
 			return nil, false, errThumbFormat
 		}
-		return nil, false, fmt.Errorf("undecodable image: %w", err)
+		return nil, false, fmt.Errorf("%w: %v", errThumbBroken, err)
 	}
 	if cfg.Width <= 0 || cfg.Height <= 0 {
-		return nil, false, fmt.Errorf("undecodable image: %dx%d", cfg.Width, cfg.Height)
+		return nil, false, fmt.Errorf("%w: %dx%d", errThumbBroken, cfg.Width, cfg.Height)
 	}
 	px := int64(cfg.Width) * int64(cfg.Height)
 	if px > thumbMaxPixels || px*decodedBytesPerPixel(format, cfg) > most {
 		return nil, false, fmt.Errorf("%w: %dx%d", errThumbLarge, cfg.Width, cfg.Height)
 	}
-	unseen := format == "tiff" || format == "bmp" // (a browser shows no TIFF: never as it is)
+	unseen := format == "bmp" // (which is heavy: never as it is)
 	if unseen && tr.fmt == "" {
 		tr.fmt = "auto"
 	}
@@ -333,11 +339,8 @@ func makeThumb(src []byte, tr thumbReq) (out []byte, asIs bool, err error) {
 	// A photo's EXIF orientation says how it is shown (a viewer of the
 	// original applies it): fit what is shown, and turn the result so.
 	orient := 1
-	switch format {
-	case "jpeg":
+	if format == "jpeg" {
 		orient = jpegOrientation(src)
-	case "tiff":
-		orient = tiffOrientation(src)
 	}
 	sw, sh := cfg.Width, cfg.Height
 	if orient >= 5 {
@@ -350,9 +353,9 @@ func makeThumb(src []byte, tr thumbReq) (out []byte, asIs bool, err error) {
 			return src, true, nil // already small enough, and in the wanted format
 		}
 	}
-	img, err := decodePicture(src)
+	img, _, err := image.Decode(bytes.NewReader(src))
 	if err != nil {
-		return nil, false, fmt.Errorf("undecodable image: %w", err)
+		return nil, false, fmt.Errorf("%w: %v", errThumbBroken, err)
 	}
 	// A GIF's first frame may be smaller than its canvas: scale what decoded.
 	b := img.Bounds()
@@ -364,28 +367,52 @@ func makeThumb(src []byte, tr thumbReq) (out []byte, asIs bool, err error) {
 	if orient >= 5 {
 		dw, dh = dh, dw // scale the stored image, then turn it
 	}
-	dst := orientRGBA(boxDownscale(img, dw, dh), orient)
-	var buf bytes.Buffer
+	out, err = writePicture(orientRGBA(boxDownscale(img, dw, dh), orient), tr.fmt, want)
+	if err == nil && fits && len(out) >= len(src) {
+		return src, true, nil // as wide as it was asked for, and lighter as it is
+	}
+	return out, false, err
+}
+
+// thumbOfScan is makeThumb of a TIFF, which no browser but Safari shows as it
+// is: of its first page.
+func thumbOfScan(src []byte, tr thumbReq) ([]byte, error) {
+	var m *image.RGBA
+	s, err := openScan(src)
+	if err == nil {
+		w, h := s.pages[0].shape()
+		w, h = fitInside(max(w, 1), max(h, 1), tr.w, tr.h)
+		m, err = s.pages[0].draw(context.Background(), w, h)
+	}
+	switch err {
+	case nil:
+		return writePicture(m, orStr(tr.fmt, "auto"), tr.fmt)
+	case errScanLarge:
+		return nil, errThumbLarge
+	case errScanKind, errScanNot:
+		return nil, errThumbFormat
+	}
+	return nil, fmt.Errorf("%w: %v", errThumbBroken, err)
+}
+
+// writePicture is a scaled picture as a PNG or a JPEG: want, or what how
+// "auto" chooses.
+func writePicture(m *image.RGBA, how, want string) ([]byte, error) {
 	quality, level := thumbJPEGQuality, png.BestSpeed
-	if tr.fmt == "auto" {
+	if how == "auto" {
 		quality, level, want = thumbAutoQuality, png.DefaultCompression, "png"
-		if opaque(dst) {
+		if opaque(m) {
 			want = "jpeg"
 		}
 	}
-	if want == "jpeg" {
-		flattenOnWhite(dst)
-		err = jpeg.Encode(&buf, dst, &jpeg.Options{Quality: quality})
-	} else {
-		err = (&png.Encoder{CompressionLevel: level}).Encode(&buf, dst)
+	var buf bytes.Buffer
+	if want != "jpeg" {
+		err := (&png.Encoder{CompressionLevel: level}).Encode(&buf, m)
+		return buf.Bytes(), err
 	}
-	if err != nil {
-		return nil, false, err
-	}
-	if fits && buf.Len() >= len(src) {
-		return src, true, nil // as wide as it was asked for, and lighter as it is
-	}
-	return buf.Bytes(), false, nil
+	flattenOnWhite(m)
+	err := jpeg.Encode(&buf, m, &jpeg.Options{Quality: quality})
+	return buf.Bytes(), err
 }
 
 // decodedBytesPerPixel estimates what the decoder will allocate, from the

@@ -160,9 +160,15 @@ func askedFile(w http.ResponseWriter, r *http.Request) *ReplFile {
 			return nil
 		}
 	}
-	if sum := q.Get("sha"); v != 0 && sum != "" && !strings.HasPrefix(agent.fileSHA(r.Context(), f), sum) {
-		xbin.WriteError(w, http.StatusGone, fmt.Sprintf("%s v%d is not that content: the file was deleted and written again", p, v))
-		return nil
+	if sum := q.Get("sha"); v != 0 && sum != "" {
+		switch is := agent.fileSHA(r.Context(), f); {
+		case is == "": // (one kept before its sum was, and the store doesn't give it)
+			docRefuse(w, errNotLoaded)
+			return nil
+		case !strings.HasPrefix(is, sum):
+			xbin.WriteError(w, http.StatusGone, fmt.Sprintf("%s v%d is not that content: the file was deleted and written again", p, v))
+			return nil
+		}
 	}
 	return f
 }

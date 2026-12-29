@@ -88,7 +88,7 @@ func (f *docFile) bytes(ctx context.Context) ([]byte, error) {
 	if f.load != nil {
 		b, err := f.load(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("loading %s failed: %w", f.Name, err)
+			return nil, err
 		}
 		f.data, f.load = b, nil
 	}
@@ -111,7 +111,8 @@ var (
 	errDocSlow   = &docError{"it takes too long to read", http.StatusUnprocessableEntity}
 	errDocFailed = &docError{"it can't be read: its reader failed", http.StatusUnprocessableEntity}
 
-	errDocBroken = &docError{"damaged: it can't be read", http.StatusUnprocessableEntity} // (its reader panicked over it)
+	errDocBroken = &docError{"damaged: it can't be read", http.StatusUnprocessableEntity} // (or its reader panicked over it)
+	errDocEmpty  = &docError{"empty", http.StatusUnprocessableEntity}
 
 	// What isn't the document's fault, and passes.
 	errDocBusy  = &docError{"other documents are being read: try again", http.StatusServiceUnavailable}
@@ -165,6 +166,7 @@ func init() {
 		"sheet":      docOpSheet,
 		"drawn":      docOpDrawn,
 		"picture":    docOpPicture,
+		"scan":       docOpScan,
 		"try":        docOpTry,
 		"probe":      docProbe,
 	}
@@ -375,11 +377,11 @@ func startReader(ctx context.Context, f docFile, open bool) (*docProc, error) {
 	if err != nil {
 		inW.Close()
 		outR.Close()
+		logf("a document's reader can't start: %v", err)
 		if errors.Is(err, syscall.EAGAIN) || errors.Is(err, syscall.ENOMEM) {
-			logf("a document's reader can't start: %v", err)
 			return nil, errDocShort
 		}
-		return nil, fmt.Errorf("a document's reader can't start: %w", err)
+		return nil, errDocNoReader
 	}
 	p.in, p.inW, p.out, p.outR = bufio.NewWriterSize(inW, 1<<16), inW, bufio.NewReaderSize(outR, 1<<16), outR
 	go func() { // (waited for from the start: one that ends by itself leaves nothing behind)
