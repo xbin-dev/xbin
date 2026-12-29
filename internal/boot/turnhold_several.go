@@ -14,12 +14,16 @@ package boot
 //     one that wasn't running (runner.Together): the agent has gone, and its
 //     person looks at one of the tiles at most.
 //   - What of it doesn't build or start is told to the agent, which nobody
-//     else would tell (tellFailed, term.Manager.AgentTell).
+//     else would tell (turnhold_told.go).
 //   - A build now of all of them (buildEach): tile_build without a tile, and
 //     a request with one of the session's tokens to one of its tiles
 //     (buildSeveralFirst).
-//   - Before each, every save made so far is waited for (settleSaves): a
-//     tile saved in the last moment would go live by itself otherwise.
+//   - Before each, every save made in these tiles so far is waited for
+//     (settleSaves): a tile saved in the last moment would go live by itself
+//     otherwise.
+//   - A tile that fails has its pages reloaded right before that is said, as
+//     after any save (goTogether): a reload ends a failure for whoever shows
+//     one.
 
 import (
 	"cmp"
@@ -30,6 +34,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
@@ -38,7 +43,6 @@ import (
 	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/term"
 	"github.com/xbin-dev/xbin/internal/turnhold"
-	"github.com/xbin-dev/xbin/internal/util"
 )
 
 const (
@@ -53,6 +57,7 @@ const (
 type together interface {
 	Together(ctx context.Context, cs []runner.Change, now bool, each func(i int, res runner.BuildResult))
 	ChangedSaved(c *registry.Component, dep string, saved time.Time)
+	BeforeError(tile, dep string, do func()) (cancel func())
 }
 
 // several is what the hooks of a session on several tiles need.
@@ -61,21 +66,21 @@ type several struct {
 	gate    liveGate
 	hub     *events.Hub
 	run     together
-	failing func(tile, dep string) bool                                         // the deployment's last build or start failed
+	failing func(tile, dep string) string                                       // why the deployment's last build or start failed; ""
+	waits   func(tile string) bool                                              // saves of it wait for another session
 	rest    func(id string) (mark uint64, rests, inTurn bool)                   // term.Manager.AgentRest
 	tell    func(ctx context.Context, id string, mark uint64, text string) bool // term.Manager.AgentTell
 
-	mu sync.Mutex
-	// owed is what didn't build or start when a session let go of its tiles
-	// to ask its person something, and is told once its turn ends:
-	// session → tile
-	owed map[string]map[string]runner.BuildResult
+	mu   sync.Mutex
+	news map[string]*news // by session: what its agent hasn't been told (turnhold_told.go)
 }
 
 // wireSeveral is setupTurnHold's part for sessions on several tiles.
 func (st *State) wireSeveral(t *turnhold.Tracker, gate liveGate) {
 	sv := &several{reg: st.Reg, gate: gate, hub: st.Hub, run: st.Run,
-		failing: func(tile, dep string) bool { return st.Run.DeploymentStatus(tile, dep).Error != "" }}
+		failing: func(tile, dep string) string { return st.Run.DeploymentStatus(tile, dep).Error },
+		waits:   func(tile string) bool { h := t.StatusOf(tile); return h.Held && h.Changed > 0 }}
+	st.several = sv
 	t.Settle = st.settleSaves
 	t.ReleaseAll = sv.release
 	t.BuildEach = sv.buildEach
@@ -91,55 +96,72 @@ func (st *State) wireSeveral(t *turnhold.Tracker, gate liveGate) {
 	}
 }
 
-// settleSaves returns once the save router knows of every save made so far.
-func (st *State) settleSaves() {
+// settleSaves returns once the save router knows of every save made in tiles
+// so far. Everybody else's saves keep their debounce: a tile that has nothing
+// to do with the session isn't built from half of what somebody saves.
+func (st *State) settleSaves(tiles []string) {
 	if st.watcher == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), settleMax)
 	defer cancel()
-	if err := st.watcher.HandOver(ctx); err != nil {
+	err := st.watcher.HandOver(ctx, func(path string) bool {
+		c, _, ok := st.Reg.Resolve(path)
+		return ok && slices.Contains(tiles, c.Path)
+	})
+	if err != nil {
 		slog.Debug("the saves made so far were not waited for", "err", err)
 	}
 }
 
-// release drives what session id, which had tiles, let go of, as one change,
-// and tells its agent what of it doesn't run. changed may be empty.
-func (sv *several) release(id string, tiles []string, changed []turnhold.Changed) {
-	var mark uint64
-	rests, inTurn := false, false
-	if sv.rest != nil {
-		mark, rests, inTurn = sv.rest(id) // before anything is built: who writes meanwhile is heard
-	}
-	sv.owe(id, changed, sv.drive(changed))
-	for !inTurn { // else it waits for its person: told when the turn ends
-		owed := sv.settled(id)
-		if !rests || len(owed) == 0 || sv.tellFailed(id, mark, tiles, owed) {
-			return
+// notePaused tells hold of the tiles among reload whose live reload is
+// paused: their saves reach nothing, so the router never asks about them
+// (turnhold.Tracker.Passed).
+func notePaused(hold *turnhold.Tracker, gate liveGate, reload map[string]*registry.Component) {
+	var tiles []string
+	for tile := range reload {
+		if _, attached := gate.LiveReload(tile); !attached {
+			tiles = append(tiles, tile)
 		}
-		// Somebody wrote while the tiles were built: it is told once that
-		// turn has ended. Or it was told often enough.
-		sv.owe(id, nil, owed)
-		was := mark
-		mark, rests, inTurn = sv.rest(id)
-		rests = rests && mark != was
+	}
+	hold.Passed(tiles)
+}
+
+// release drives what a session that had several tiles let go of, as one
+// change, and tells its agent what of it doesn't run.
+func (sv *several) release(l turnhold.LetGo) {
+	n := sv.begin(l.ID)
+	built := sv.drive(l.Changed, func(tile string) { sv.passedCheck(l.ID, n, tile) })
+	sv.note(l, n, built)
+	l.Built(built)
+	if sv.end(l.ID) {
+		sv.tellNews(l.ID)
 	}
 }
 
 // drive is routeBatch for several tiles: the targets that nothing keeps are
-// one group, and their pages reload once it has taken over.
-func (sv *several) drive(changed []turnhold.Changed) (failed []runner.BuildResult) {
+// one group, and their pages reload once it has taken over. It answers for
+// each of changed; the one that nothing was built of says why. passed is
+// called for a tile that goes live by itself, once its branch was checked.
+func (sv *several) drive(changed []turnhold.Changed, passed func(tile string)) map[string]turnhold.Built {
+	out := map[string]turnhold.Built{}
 	reload, restart, saved := map[string]*registry.Component{}, map[string]bool{}, map[string]time.Time{}
 	for _, ch := range changed {
-		if c, ok := sv.reg.Component(ch.Tile); ok && !c.Sealed && sv.gate != nil {
-			reload[ch.Tile], restart[ch.Tile], saved[ch.Tile] = c, ch.Restart, ch.Saved
+		c, ok := sv.reg.Component(ch.Tile)
+		if !ok || c.Sealed || sv.gate == nil {
+			out[ch.Tile] = turnhold.Built{Err: noSuchTile(ch.Tile)}
+			continue
+		}
+		reload[ch.Tile], restart[ch.Tile], saved[ch.Tile] = c, ch.Restart, ch.Saved
+		if _, err := buildTarget(sv.gate, c); err != nil {
+			out[ch.Tile] = turnhold.Built{Err: err}
 		}
 	}
 	if len(reload) == 0 {
-		return nil
+		return out
 	}
 	var group []liveTarget
-	routeBatch(reload, restart, sv.gate, sv.hub, func(c *registry.Component, dep string) { sv.run.ChangedSaved(c, dep, saved[c.Path]) },
+	routeBatch(reload, restart, checkedGate{sv.gate, passed}, sv.hub, func(c *registry.Component, dep string) { sv.run.ChangedSaved(c, dep, saved[c.Path]) },
 		func(lt liveTarget) bool {
 			if _, guarded := sv.gate.Branches(lt.c.Path, lt.dep); guarded {
 				return false
@@ -147,134 +169,65 @@ func (sv *several) drive(changed []turnhold.Changed) (failed []runner.BuildResul
 			group = append(group, lt)
 			return true
 		})
-	cs := sv.group(group, func(lt liveTarget) runner.Change {
-		return runner.Change{C: lt.c, Dep: lt.dep, Rebuild: lt.restart, Saved: saved[lt.c.Path]}
-	})
 	ctx, cancel := context.WithTimeout(context.Background(), releaseMax)
 	defer cancel()
-	sv.run.Together(ctx, cs, false, func(i int, res runner.BuildResult) {
-		sv.hub.Publish(group[i].event())
-		if !res.OK && !res.Stopped {
-			failed = append(failed, res)
-		}
-		if aware, _ := sv.gate.Branches(group[i].c.Path, group[i].dep); aware {
-			sv.gate.NoteBranch(group[i].c.Path)
+	sv.goTogether(ctx, group, false, func(lt liveTarget) runner.Change {
+		return runner.Change{C: lt.c, Dep: lt.dep, Rebuild: lt.restart, Saved: saved[lt.c.Path]}
+	}, func(lt liveTarget, res runner.BuildResult) {
+		out[lt.c.Path] = turnhold.Built{BuildResult: res}
+		if aware, _ := sv.gate.Branches(lt.c.Path, lt.dep); aware {
+			sv.gate.NoteBranch(lt.c.Path)
 		}
 	})
-	slices.SortFunc(failed, func(a, b runner.BuildResult) int { return cmp.Compare(a.Tile, b.Tile) })
-	return failed
-}
-
-// group is targets, by path, as the runner's changes.
-func (sv *several) group(targets []liveTarget, as func(liveTarget) runner.Change) []runner.Change {
-	slices.SortFunc(targets, func(a, b liveTarget) int { return cmp.Compare(a.c.Path, b.c.Path) })
-	cs := make([]runner.Change, len(targets))
-	for i, lt := range targets {
-		cs[i] = as(lt)
-	}
-	return cs
-}
-
-// owe notes what of changed failed; a tile that built since is owed no more.
-func (sv *several) owe(id string, changed []turnhold.Changed, failed []runner.BuildResult) {
-	sv.mu.Lock()
-	defer sv.mu.Unlock()
-	owed := sv.owed[id]
-	for _, ch := range changed {
-		delete(owed, ch.Tile)
-	}
-	if len(failed) > 0 && owed == nil {
-		if sv.owed == nil {
-			sv.owed = map[string]map[string]runner.BuildResult{}
-		}
-		owed = map[string]runner.BuildResult{}
-		sv.owed[id] = owed
-	}
-	for _, res := range failed {
-		owed[res.Tile] = res
-	}
-	if len(owed) == 0 {
-		delete(sv.owed, id)
-	}
-}
-
-// settled takes what session id is owed, but for what runs by now: a start
-// that was tried again, or a save of somebody else's.
-func (sv *several) settled(id string) []runner.BuildResult {
-	sv.mu.Lock()
-	owed := sv.owed[id]
-	delete(sv.owed, id)
-	sv.mu.Unlock()
-	var out []runner.BuildResult
-	for _, res := range owed {
-		if sv.failing == nil || sv.failing(res.Tile, cmp.Or(res.Deployment, util.MainDeployment)) {
-			out = append(out, res)
-		}
-	}
-	slices.SortFunc(out, func(a, b runner.BuildResult) int { return cmp.Compare(a.Tile, b.Tile) })
 	return out
 }
 
-func (sv *several) tellFailed(id string, mark uint64, tiles []string, failed []runner.BuildResult) (told bool) {
-	if sv.tell == nil {
-		return false
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	told = sv.tell(ctx, id, mark, failedWords(tiles, failed))
-	slog.Info("a session's tiles went live, not all of them", "session", id, "failed", len(failed), "agentTold", told)
-	return told
+// checkedGate says when a tile passed the branch check it was handed to.
+type checkedGate struct {
+	liveGate
+	passed func(tile string)
 }
 
-// failedWords tells an agent which of the tiles it changed don't run, and
-// why.
-func failedWords(tiles []string, failed []runner.BuildResult) string {
-	names := make([]string, len(failed))
-	for i, res := range failed {
-		names[i] = res.Tile
+func (g checkedGate) GuardBatch(c *registry.Component, dep string, restart bool, deploy func(bool)) {
+	g.liveGate.GuardBatch(c, dep, restart, func(restart bool) {
+		deploy(restart)
+		g.passed(c.Path)
+	})
+}
+
+// goTogether builds targets as one change, has the pages of each reload once,
+// and calls each with how it went. The pages of all reload after they took
+// over. Those of one that fails reload right before that is said, which is
+// the order after any save: a reload that came later would say that all is
+// well. A failure that was said before this began, by a build that somebody
+// asked for, is said again after the reload.
+func (sv *several) goTogether(ctx context.Context, targets []liveTarget, now bool, as func(liveTarget) runner.Change, each func(liveTarget, runner.BuildResult)) {
+	slices.SortFunc(targets, func(a, b liveTarget) int { return cmp.Compare(a.c.Path, b.c.Path) })
+	cs := make([]runner.Change, len(targets))
+	said := make([]atomic.Bool, len(targets))
+	for i, lt := range targets {
+		cs[i] = as(lt)
+		defer sv.run.BeforeError(lt.c.Path, lt.dep, func() {
+			said[i].Store(true)
+			sv.hub.Publish(lt.event())
+		})()
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "Your turn ended and what you changed in this session's tiles went live, except in %s.\n", andList(names))
-	room := 12000 / len(failed)
-	for _, res := range failed {
-		what := "doesn't start"
-		if res.Phase == runner.PhaseBuild {
-			what = "doesn't build"
-		}
-		serves := "nothing serves it now, and a request to it gets this error"
-		if res.Gen > 0 {
-			serves = "its version from before serves on"
-			if len(tiles) > len(failed) {
-				serves += ", beside the new versions of the others"
+	sv.run.Together(ctx, cs, now, func(i int, res runner.BuildResult) {
+		lt := targets[i]
+		if res.OK || !said[i].Load() {
+			sv.hub.Publish(lt.event())
+			if !res.OK && !res.Stopped && ctx.Err() == nil && sv.failing != nil {
+				if why := sv.failing(lt.c.Path, lt.dep); why != "" {
+					sv.hub.Publish(lt.failure(why))
+				}
 			}
 		}
-		fmt.Fprintf(&b, "\n%s %s; %s.\n%s\n", res.Tile, what, serves, clipText(strings.TrimSpace(res.Error), room))
-		if len(res.Log) > 0 {
-			fmt.Fprintf(&b, "Its log:\n%s\n", clipText(strings.Join(res.Log, "\n"), room/2))
-		}
-	}
-	b.WriteString("\nMend this now. tile_build builds what you save and says how it went; what is saved when this turn ends goes live as before.")
-	return b.String()
+		each(lt, res)
+	})
 }
 
-// clipText is s, at most n bytes of it, cut at a line where one is near.
-func clipText(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	s = strings.ToValidUTF8(s[:n], "")
-	if i := strings.LastIndexByte(s, '\n'); i > n/2 {
-		s = s[:i]
-	}
-	return s + "\n[cut]"
-}
-
-// andList is names as a sentence has them.
-func andList(names []string) string {
-	if len(names) < 2 {
-		return strings.Join(names, "")
-	}
-	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+func noSuchTile(tile string) error {
+	return &dpe{Status: http.StatusNotFound, Msg: "no such tile: " + tile}
 }
 
 // buildEach builds and reloads several tiles now, as one change
@@ -287,7 +240,7 @@ func (sv *several) buildEach(ctx context.Context, changed []turnhold.Changed) ma
 	for _, ch := range changed {
 		c, ok := sv.reg.Component(ch.Tile)
 		if !ok || c.Sealed || sv.gate == nil {
-			out[ch.Tile] = turnhold.Built{Err: &dpe{Status: http.StatusNotFound, Msg: "no such tile: " + ch.Tile}}
+			out[ch.Tile] = turnhold.Built{Err: noSuchTile(ch.Tile)}
 			continue
 		}
 		lt, err := buildTarget(sv.gate, c)
@@ -297,11 +250,8 @@ func (sv *several) buildEach(ctx context.Context, changed []turnhold.Changed) ma
 		}
 		group = append(group, lt)
 	}
-	cs := sv.group(group, func(lt liveTarget) runner.Change { return runner.Change{C: lt.c, Dep: lt.dep, Rebuild: true} })
-	sv.run.Together(ctx, cs, true, func(i int, res runner.BuildResult) {
-		sv.hub.Publish(group[i].event())
-		out[group[i].c.Path] = turnhold.Built{BuildResult: res}
-	})
+	sv.goTogether(ctx, group, true, func(lt liveTarget) runner.Change { return runner.Change{C: lt.c, Dep: lt.dep, Rebuild: true} },
+		func(lt liveTarget, res runner.BuildResult) { out[lt.c.Path] = turnhold.Built{BuildResult: res} })
 	return out
 }
 

@@ -249,6 +249,11 @@ result `{text, tile, deployment, ok, backend, phase, error, gen, log,
 durationMs}`, with `changedSince` (files saved since the build began) or
 `refused`.
 
+In a session on several tiles, without `tile`, it builds every tile that has
+changes, or that failed last time, as one change, and answers for each. What the
+session let go of at a question and is still being built is waited for and answered,
+not built again ([several-tiles.md](/docs/several-tiles.md#when-it-goes-live)).
+
 ## tile_logs
 
 A backend's log — what it printed, and xbind's markers where each

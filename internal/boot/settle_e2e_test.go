@@ -96,7 +96,7 @@ func (x *holdE2E) settle(t *testing.T) {
 		return x.lost
 	})
 	if x.lost {
-		t.Fatal("settle: the hub dropped the rig's subscriber (it fell 64 events behind): its counts are not every event")
+		t.Fatal("settle: the hub dropped the rig's subscriber (it fell too far behind): its counts are not every event")
 	}
 }
 

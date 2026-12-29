@@ -184,38 +184,45 @@ func (o *Plane) publishStatus(comp string, rec statusRec, transient bool) {
 // statuses with it. An event stamped with a person's partition restarts
 // that partition alone (partitionstatus.go). Runs for the broker's lifetime.
 func (o *Plane) watchStatusRestarts() {
-	ch, _ := o.Hub.Subscribe(nil)
 	swapped := map[string]string{} // depKey(tile, deployment) → the checkpoint whose swap cleared it, or clearedByBuild
-	for e := range ch {
-		if e.Component == "" {
-			continue
+	for {
+		ch, cancel := o.Hub.Subscribe(nil)
+		for e := range ch {
+			o.statusRestarted(e, swapped)
 		}
-		if e.Partition != "" { // a person's partition's own: never the tile's (partitionstatus.go)
-			if partitionRestarted(e) {
-				o.clearPartitionStatus(e.Component, util.Partition(e.Partition))
-			}
-			continue
-		}
-		var dep string // the deployment whose status clears
-		switch f := statusFacts(e); {
-		case e.Type == "build-start":
-			o.clearPartitionStatuses(e.Component)
-			dep = o.primary(e.Component)
-			swapped[depKey(e.Component, dep)] = clearedByBuild
-		case f.Op == "record":
-			o.settlePrimary(e.Component)
-			o.pruneStatuses(e.Component)
-			continue
-		case f.Op == "build" && f.Phase == "start" && f.Deployment != "":
-			dep = f.Deployment
-			swapped[depKey(e.Component, dep)] = clearedByBuild
-		case deploySwap(e.Component, f, swapped):
-			dep = f.Deployment
-		default:
-			continue
-		}
-		o.clearStatus(e.Component, dep)
+		cancel() // the hub let go of it for falling behind: it listens again
 	}
+}
+
+func (o *Plane) statusRestarted(e events.Event, swapped map[string]string) {
+	if e.Component == "" {
+		return
+	}
+	if e.Partition != "" { // a person's partition's own: never the tile's (partitionstatus.go)
+		if partitionRestarted(e) {
+			o.clearPartitionStatus(e.Component, util.Partition(e.Partition))
+		}
+		return
+	}
+	var dep string // the deployment whose status clears
+	switch f := statusFacts(e); {
+	case e.Type == "build-start":
+		o.clearPartitionStatuses(e.Component)
+		dep = o.primary(e.Component)
+		swapped[depKey(e.Component, dep)] = clearedByBuild
+	case f.Op == "record":
+		o.settlePrimary(e.Component)
+		o.pruneStatuses(e.Component)
+		return
+	case f.Op == "build" && f.Phase == "start" && f.Deployment != "":
+		dep = f.Deployment
+		swapped[depKey(e.Component, dep)] = clearedByBuild
+	case deploySwap(e.Component, f, swapped):
+		dep = f.Deployment
+	default:
+		return
+	}
+	o.clearStatus(e.Component, dep)
 }
 
 // clearedByBuild marks a tile whose status a build-start cleared: the swap
