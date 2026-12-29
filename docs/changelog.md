@@ -78,9 +78,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   you weren't looking at it. One that you or your workspace agent ended no longer says
   in red that the agent's process ended, as after a crash. **Stop** stands on every
   session's row in the admin console's Sandboxes; the console could not end one before.
-- **A machine that runs out of memory loses a tile's backend, a terminal or a build,
-  never xbind** and with it the whole workspace. An alert says which tile it was
-  ([isolation.md](isolation.md)).
+- **A machine that runs out of memory loses a tile's backend, a terminal or a build
+  first**, where the kernel used to end xbind and with it the whole workspace. An alert
+  says which tile it was ([isolation.md](isolation.md)).
 - **A tile that is stopped or disabled while it compiles stays down.** Its new version
   started all the same a moment later, and a disabled tile ran until it was idle. Now
   what is on its way ends with the stop, and requests that waited for it are told why.
