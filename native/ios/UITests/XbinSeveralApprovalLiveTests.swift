@@ -114,8 +114,12 @@ final class XbinSeveralApprovalLiveTests: XCTestCase {
         // "also the report": one more tile for the session it has
         let more = try await s.wsFileSeveral(run, goal: "The report too: fakeacp-steps: \(XbinSeveralTilesTests.work([Self.report]))", tiles: [
             (Self.first, "it starts the family"), (Self.phone, "it reads the notes"), (Self.welcome, "it links to them"), (Self.report, "it counts them")])
-        review(e, more)
-        button(e, "inbox-request:\(more)").tap()
+        // (the conversation is still up, over the session: what waits is docked in it)
+        let dock = button(e, "agent-dock-review:\(more)")
+        e.expect(dock, 30, "docked in the conversation")
+        XCTAssertEqual(dock.label, "Review: Give an agent 1 more tile")
+        e.shot("severallive-06b-docked-\(mode)")
+        dock.tap()
         e.expect(heading, 30, "its sheet")
         XCTAssertEqual(heading.label, "Give this agent 1 more tile?")
         XCTAssertFalse(phone.exists, "what it has stays")
