@@ -36,6 +36,7 @@ const isHtml = (p) => /\.html?$/i.test(p || '');
 const isImg = scaled;
 const baseName = (p) => String(p).split('/').pop();
 const dirName = (p) => String(p).slice(0, String(p).length - baseName(p).length);
+const iconTpl = (f) => html`<bx-icon name=${iconOf(f)} class=${iconOf(f) === 'play' ? 'fplay' : nothing}></bx-icon>`;
 const iconOf = (f) => fileIcon(f) || (isHtml(f.path) ? 'window' : /\.(js|mjs|ts|py|go|css|sh|json|sql)$/i.test(f.path) ? 'code' : f.binary ? 'file' : 'doc');
 // a picture's box in the panel: its own shape, never enlarged, at most TALL; not known: a fixed one it is fitted into
 const TALL = 360;
@@ -274,7 +275,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     const more = (at) => menuOf(f, at, can);
     return html`<div class="frow" data-path=${f.path} @contextmenu=${(e) => { e.preventDefault(); more(e); }}>
       <input type="checkbox" data-fp aria-label=${`Select ${f.path}`} .checked=${picked.has(f.path)} @change=${(e) => { if (e.target.checked) picked.add(f.path); else picked.delete(f.path); changed(); }}>
-      <button class="fopen" data-fe style=${indent(depth, hasDirs(list) ? 18 : 4)} data-tip=${factsOf(f)} @click=${() => open(f.path)}><bx-icon name=${iconOf(f)}></bx-icon><span class="fn">${baseName(f.path)}</span>${depth == null && dirName(f.path) ? html`<span class="fdir">${dirName(f.path)}</span>` : nothing}</button>
+      <button class="fopen" data-fe style=${indent(depth, hasDirs(list) ? 18 : 4)} data-tip=${factsOf(f)} @click=${() => open(f.path)}>${iconTpl(f)}<span class="fn">${baseName(f.path)}</span>${depth == null && dirName(f.path) ? html`<span class="fdir">${dirName(f.path)}</span>` : nothing}</button>
       <span class="fsz">${actions.fmtBytes(Number(f.bytes) || 0)}</span>
       <button class="btn ghost btnsm icon" data-fdl aria-label=${`Download ${f.path}`} data-tip="Download" @click=${() => download(f)}><bx-icon name="download"></bx-icon></button>
       <button class="btn ghost btnsm icon" data-fm aria-label=${`More for ${f.path}`} aria-haspopup="menu" @click=${(e) => more(e.currentTarget)}><bx-icon name="ellipsis"></bx-icon></button></div>`;

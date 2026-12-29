@@ -16,6 +16,12 @@ part('panel', async () => { // --- a workbook in the panel
   await files(page);
   const icon = (p) => page.$eval(`${row(p)} .fopen bx-icon`, (e) => e.getAttribute('name'));
   ok('its icon says what a file is', (await Promise.all(['book.xlsx', 'table.csv', 'paper.pdf', 'mark.svg', 'old.doc'].map(icon))).join() === 'grid,grid,doc,photo,file', await icon('book.xlsx'));
+  // (a bare triangle in that column is a directory that is closed)
+  const framed = (at) => page.$eval(at, (e) => `${e.getAttribute('name')} ${getComputedStyle(e).boxShadow !== 'none'} ${e.offsetWidth + parseFloat(getComputedStyle(e).marginLeft) * 2}`);
+  const play = [await framed(`${row('call.mp3')} .fopen bx-icon`), await framed(`${row('paper.pdf')} .fopen bx-icon`)];
+  await go(page, 'call.mp3'); await page.waitForSelector('#conv .fvw audio'); await page.click('#fl-large'); await page.waitForSelector('#preview audio'); play.push(await framed('#prev-icon'));
+  await page.click('#prev-close'); await asked(page);
+  ok('…a sound\'s and a film\'s is the play mark in a frame, in the pane\'s head too', play.join() === 'play true 16,doc false 16,play true 16', play.join());
   await go(page, 'book.xlsx');
   await page.waitForSelector('#conv .shc[data-r="5"]');
   ok('a workbook opens as its first sheet: letters, numbers, cells', (await cell(page, 5, 1)) === '5' && (await cell(page, 2, 4)) === 'text' && (await page.$$eval('#conv .shl', (e) => e.map((x) => x.textContent).join(''))) === 'ABCD');

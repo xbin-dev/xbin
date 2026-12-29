@@ -8,7 +8,7 @@ import { makeView } from './file-view.js';
 /** makeFilePane($, current): current() shows the file as it is now, where the version shown isn't kept any more. */
 export function makeFilePane($, current) {
   let view = null, at = '';
-  const drop = () => { if (view) { view.close(); view.el.remove(); } view = null; at = ''; $('prev-dl').hidden = true; };
+  const drop = () => { if (view) { view.close(); view.el.remove(); } view = null; at = ''; $('prev-dl').hidden = true; $('prev-icon').classList.remove('fplay'); };
   return {
     drop,
     /**
@@ -29,6 +29,7 @@ export function makeFilePane($, current) {
       $('prevframe').hidden = $('prev-src').hidden = $('prev-zoom').hidden = true;
       $('prev-dl').hidden = false;
       $('prev-icon').setAttribute('name', fileIcon(f) || 'doc');
+      $('prev-icon').classList.toggle('fplay', fileIcon(f) === 'play');
       if (!given) return view.load(f);
       view.moved();
       return Promise.resolve(null);
