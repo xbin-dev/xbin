@@ -183,6 +183,14 @@ public enum SeveralWords {
         }
     }
 
+    /// The sheet asks which home the session gets (the web's asksHome). One
+    /// it goes on in has its home, and asks only where it is given a tile
+    /// more and is on the person's own: a fresh one stays fresh.
+    public static func asksHome(_ r: DelegateRequest, continuing: Bool) -> Bool {
+        guard continuing, let c = StartWords.contOf(r.session) else { return true }
+        return !adds(r).isEmpty && c["home"]?.stringValue != "fresh"
+    }
+
     /// The start's question, as picked; nil: nobody else can change its
     /// tiles, or its person trusts them.
     public static func trust(_ r: DelegateRequest) -> Trust? {

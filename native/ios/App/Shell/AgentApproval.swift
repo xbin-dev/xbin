@@ -544,6 +544,11 @@ struct AgentApprovalSheet: View {
 
     // MARK: On several tiles
 
+    /// The question about tiles others can change, where this start asks it.
+    private func homeAsked(_ r: DelegateRequest) -> SeveralWords.Trust? {
+        SeveralWords.asksHome(r, continuing: continues) ? SeveralWords.trust(picked(r)) : nil
+    }
+
     /// The rows; none for a start on one tile, or anything else.
     private var tileRows: [SeveralWords.Tile] { (whole ?? request).map(SeveralWords.tiles) ?? [] }
     private var continues: Bool { request.map { r in pick.map { StartWords.startView(r, $0).continuing } ?? false } ?? false }
@@ -812,7 +817,7 @@ struct AgentApprovalSheet: View {
         let v = StartWords.startView(r, p)
         let s = DelegationWords.sessionRows(StartWords.picked(r, p))
         let t = DelegationWords.tile(r)
-        let several = tileRows, trust = v.continuing ? nil : SeveralWords.trust(StartWords.picked(r, p))
+        let several = tileRows, trust = homeAsked(r)
         if let cont = v.cont, r.isDecidable { AgentContinueChoice(cont: cont, continuing: v.continuing, signInName: workspace.agent.signInName(cont.signInId),
                                                                   signInRefused: workspace.agent.signInRefused(cont.signInId)) { yes in
             pick = StartWords.contChoice(p, r, yes)
@@ -1134,7 +1139,7 @@ struct AgentApprovalSheet: View {
         var body = StartWords.sheetBody(r, pick: pick, onScreen: onScreen(r).text, base: base, takes: takes)
         if tileRows.count > 1 {
             guard tilesHold.isEmpty else { working = false; return }
-            if !continues { body = SeveralWords.answer(body, SeveralWords.trust(picked(r)), trusted: trusts) }
+            body = SeveralWords.answer(body, homeAsked(r), trusted: trusts)
             body = SeveralWords.body(body, left: tilesLeft, of: tileRows)
         }
         Task {

@@ -31,6 +31,8 @@ const REQS = [
   start('mine', [ORDERS, STOCK, MADE], { home: { mode: 'own' } }),
   start('asks', [ORDERS, SHOP], { asks: true, mode: 'default', api: false, signInTrust: Q('apps/shop', 'b1') }),
   start('more', [{ ...ORDERS, has: true }, { ...SHOP, has: true }, STOCK, ITEMS], cont(['apps/orders', 'apps/shop'], ['apps/stock', 'lib/items'])),
+  start('homes', [{ ...ORDERS, has: true }, SHOP], { ...cont(['apps/orders', 'apps/x'], ['apps/shop']), home: { mode: 'fresh', trust: Q('apps/shop', 'b1') } }),
+  start('fresh', [{ ...ORDERS, has: true }, SHOP], { continue: { ...cont(['apps/orders', 'apps/x'], ['apps/shop']).continue, home: 'fresh' }, home: { mode: 'fresh', trust: Q('apps/shop', 'b1') } }),
   start('same', [{ ...ORDERS, has: true }, { ...SHOP, has: true }], cont(['apps/orders', 'apps/shop'], [])),
   start('resume', [ORDERS, SHOP], { resume: 'ts_0' }),
   start('again', [ORDERS, SHOP, ITEMS], {}, { state: 'failed', failure: { why: 'no room', retry: true }, chosen: { provider: 'claude', model: 'opus', mode: 'auto' } }),
@@ -49,7 +51,7 @@ function one(req) {
     const p = c === pick.cont ? pick : S.contChoice(pick, req, false), left = V.ticked(req, off, c);
     const rs = V.setRows(req, off, c);
     const base = S.sheetBody(req, p, 'Goal: one API.', { grant: 'once' });
-    return { continuing: c, off: Object.keys(off), left, order: rs.map((r) => r.tile), locked: rs.filter((r) => r.locked).map((r) => r.tile), facts: rs.map((r) => r.facts.map((f) => f.text)),
+    return { continuing: c, off: Object.keys(off), left, asks: V.asksHome(req, c), order: rs.map((r) => r.tile), locked: rs.filter((r) => r.locked).map((r) => r.tile), facts: rs.map((r) => r.facts.map((f) => f.text)),
       heading: S.sheetHeading(req, S.startView(req, p), left.length), body: V.setBody(req, base, { off, continuing: c }), trusting: V.setBody(req, homeBody(req, { home: 'trust', trust: true }, base), { off, continuing: c }) };
   }));
   return out;

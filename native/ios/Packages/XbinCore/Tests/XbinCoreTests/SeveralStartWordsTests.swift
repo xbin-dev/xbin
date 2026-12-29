@@ -32,6 +32,7 @@ import Testing
                 #expect(left == words(s["left"]) && order.map(\.tile) == words(s["order"]), at)
                 #expect(order.filter { !SeveralWords.ticks($0, continuing: on) }.map(\.tile) == words(s["locked"]), at)
                 #expect(order.map { SeveralWords.facts($0, adds: adds, continuing: on) } == (s["facts"]?.arrayValue ?? []).map(words), at)
+                #expect(SeveralWords.asksHome(r, continuing: on) == s["asks"]?.boolValue, at)
                 #expect(SeveralWords.heading(r, left: left.count, continuing: on)?.plain == heading(s["heading"]), at)
                 let base = StartWords.sheetBody(r, pick: p, onScreen: "Goal: one API.", base: ["grant": "once"])
                 #expect(SeveralWords.body(base, left: left, of: rows) == s["body"], at)
