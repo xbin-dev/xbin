@@ -117,6 +117,21 @@ func TestSheetWriteOldResultOfSpilled(t *testing.T) {
 	}
 }
 
+// What reads more cells than it names, or the clock, has no old result either.
+func TestSheetWriteOldResultReadsMore(t *testing.T) {
+	d := newSheetDesk(t)
+	d.put("m.xlsx", bookOf(t, []string{rowsXML(`x ~ 1 ~ =XIRR(SUMIF(A1:A3,"x",B1),1)|.1 ~ =XIRR(SUMIF(A1:A3,"x",B1:B3),1)|.2 ~ =XIRR(SUMIF(A1:A3,"x"),1)|.3 ~ =XIRR(AVERAGEIF(Keys,"x",B$1:B$2),1)|.4 ~ =XIRR(D1,TODAY())|.5 ~ =XIRR(SUMIF(Keys,"x",C1:C3),1)|.6`, "y ~ 2", "x ~ 3")},
+		[2]string{"xl/workbook.xml", `<workbook xmlns="` + ooxMain + `" xmlns:r="` + ooxRels + `"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="Keys">Sheet1!$A$1:$A$3</definedName></definedNames></workbook>`}))
+	d.write("m.xlsx", `[{"op":"set","cell":"B3","value":9}]`)
+	if s := resultsIn(t, d.file("m.xlsx"), 1, "C1", "D1", "E1", "F1", "G1", "H1"); s != "- - .3 - - -" {
+		t.Error(s)
+	}
+	d.write("m.xlsx", `[{"op":"set","cell":"J9","value":9}]`)
+	if s := resultsIn(t, d.file("m.xlsx"), 1, "E1"); s != ".3" {
+		t.Error(s)
+	}
+}
+
 // Of a sheet that is larger than is read: a formula further on loses its
 // result, and so does what reads it.
 func TestSheetWriteOldResultsFurtherOn(t *testing.T) {
