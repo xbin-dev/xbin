@@ -5,180 +5,327 @@
 // stored: a workbook of ours had no totals there, and one that was changed
 // kept the old ones.
 //
+// No result is stored that isn't certain (sheet_calc.go): a formula whose
+// result can't be told here keeps the one it has. The workbook is marked to
+// be calculated when it is opened.
+//
 // Only those cells' type and value are replaced, in the text of the sheet as
-// it is: everything else, of whatever program, stays byte for byte. What the
-// calculator isn't certain of (sheet_calc.go) keeps what it had. The
-// workbook is still marked to be calculated when it is opened.
+// it is: everything else, of whatever program, stays byte for byte.
 package main
 
 import (
-	"archive/zip"
-	"bytes"
-	"context"
-	"encoding/xml"
 	"errors"
-	"io"
+	"fmt"
+	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// storeResults writes the results of a workbook's formulas into it, those
-// that were calculated by until; b is the workbook, opened.
-func (b *viewBook) storeResults(ctx context.Context, data []byte, until time.Time) ([]byte, error) {
-	parts := map[string][]byte{}
-	p, err := openOOX(ctx, data)
+// finish is the workbook as bytes, with the results its formulas have after
+// the ops; what they come to is in w.res.
+func (w *sheetWriter) finish() ([]byte, error) {
+	p, err := w.asParts()
 	if err != nil {
 		return nil, err
 	}
+	data, err := p.bytes()
+	if err != nil {
+		return nil, err
+	}
+	b, err := w.again(data)
+	if err != nil {
+		return nil, err
+	}
+	if err := w.results(b, p, data); err != nil {
+		return nil, err
+	}
+	return p.bytes()
+}
+
+// again opens the workbook as it was written.
+func (w *sheetWriter) again(data []byte) (*viewBook, error) {
+	b, err := openSheets(w.ctx, data)
+	if err == nil && len(b.sheets) == 0 {
+		err = errSheetNot
+	}
+	if err != nil && w.ctx.Err() != nil {
+		return nil, w.ctx.Err()
+	}
+	if err != nil {
+		return nil, fmt.Errorf("the changed workbook can't be opened again (%v), so nothing was stored", err)
+	}
+	return b, nil
+}
+
+// What becomes of the value a formula's cell has in the file.
+const (
+	fateStays byte = iota
+	fatePut        // it is another now
+	fateGoes       // it isn't certain any more, and what it is now can't be told here
+)
+
+// heldValue is what a file has for a formula, before it is calculated here.
+type heldValue struct {
+	kind byte
+	v    string
+}
+
+func (h heldValue) is(c *viewCell) bool {
+	if h.kind != c.kind || h.kind == cellNone {
+		return false
+	}
+	if h.kind != cellNumber || h.v == c.v {
+		return h.v == c.v
+	}
+	a, b := xmlFloat(h.v), xmlFloat(c.v)
+	return math.Abs(a-b) <= 1e-13*max(math.Abs(a), math.Abs(b)) // (17 digits by another program, 15 here)
+}
+
+// results calculates the formulas of b, which is the workbook that p has the
+// parts of, and puts what they come to into the parts.
+func (w *sheetWriter) results(b *viewBook, p *bookParts, data []byte) error {
+	changed := len(w.wrote) > 0 || w.regrouped || w.indirect
+	held := make([][]heldValue, len(b.sheets))
 	for i, sh := range b.sheets {
 		if sh.Chart {
 			continue
 		}
-		if err := b.readSheet(ctx, data, sh); err != nil {
-			return nil, err
-		}
-		if len(sh.data.formulas) == 0 {
+		if err := b.readSheet(w.ctx, data, sh); err != nil {
+			if w.ctx.Err() != nil {
+				return w.ctx.Err()
+			}
+			if slices.ContainsFunc(w.wrote, func(a sheetArea) bool { return strings.EqualFold(a.sheet, sh.Name) }) {
+				return fmt.Errorf("sheet %s can't be read after the change (%v), so nothing was stored", sh.Name, err)
+			}
 			continue
 		}
-		if !sh.data.calcDone {
-			b.calculate(ctx, data, i, until)
+		d := sh.data
+		if len(d.formulas) == 0 {
+			continue
+		}
+		held[i] = make([]heldValue, len(d.cells))
+		for j := range d.cells {
+			if c := &d.cells[j]; c.f > 0 {
+				held[i][j] = heldValue{c.kind, c.v}
+				if changed && c.kind != cellNone {
+					c.how = fromBefore // (to be calculated anew)
+				}
+			}
+		}
+	}
+	until := time.Now().Add(xlsxCalcTime)
+	for i := range b.sheets {
+		if held[i] != nil {
+			b.calculate(w.ctx, data, i, until)
+		}
+	}
+	if err := w.ctx.Err(); err != nil {
+		return err
+	}
+	fates := make([][]byte, len(b.sheets))
+	for i, sh := range b.sheets {
+		if held[i] == nil {
+			continue
+		}
+		fates[i] = make([]byte, len(sh.data.cells))
+		for j := range sh.data.cells {
+			if c := &sh.data.cells[j]; c.f > 0 && c.how == fromCalc && !held[i][j].is(c) {
+				fates[i][j] = fatePut
+			}
+		}
+	}
+	for i, sh := range b.sheets {
+		if sh.Chart || sh.data == nil {
+			continue
+		}
+		var wrote []xlsxRange
+		for _, a := range w.wrote {
+			if strings.EqualFold(a.sheet, sh.Name) {
+				wrote = append(wrote, a.xlsxRange)
+			}
+		}
+		if fates[i] == nil && len(wrote) == 0 {
+			continue
 		}
 		was, err := p.read(sh.part)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		is, err := putResults(was, sh.data)
-		if err != nil {
-			return nil, err
-		}
-		if !bytes.Equal(is, was) {
-			parts[strings.TrimPrefix(sh.part, "/")] = is
-		}
-	}
-	if len(parts) == 0 {
-		return data, nil
-	}
-	return withParts(data, parts)
-}
-
-// withParts is a zip package with some of its parts replaced.
-func withParts(data []byte, parts map[string][]byte) ([]byte, error) {
-	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
-	if err != nil {
-		return nil, err
-	}
-	var out bytes.Buffer
-	zw := zip.NewWriter(&out)
-	for _, f := range zr.File {
-		b, ok := parts[strings.TrimPrefix(strings.ReplaceAll(f.Name, `\`, "/"), "/")]
-		if !ok {
-			if err := zw.Copy(f); err != nil {
-				return nil, err
-			}
+		is, err := putResults(was, sh.data, fates[i], wrote, changed)
+		if err != nil && len(wrote) == 0 { // (it is damaged, and was before)
 			continue
+		} else if err != nil {
+			return fmt.Errorf("sheet %s: %v", sh.Name, err)
 		}
-		w, err := zw.CreateHeader(&zip.FileHeader{Name: f.Name, Method: zip.Deflate, Modified: f.Modified})
-		if err != nil {
-			return nil, err
-		}
-		if _, err := w.Write(b); err != nil {
-			return nil, err
+		if len(is) != len(was) || string(is) != string(was) {
+			p.put(p.key(sh.part), is)
 		}
 	}
-	if err := zw.Close(); err != nil {
-		return nil, err
+	if changed {
+		if err := p.recalculates(); err != nil {
+			return err
+		}
+		if err := p.unlink(func(_, kind string) bool { return strings.HasSuffix(kind, calcChain) }); err != nil {
+			return err
+		}
 	}
-	return out.Bytes(), nil
+	w.report(b)
+	return nil
 }
 
-var cellType = regexp.MustCompile(`\st\s*=\s*("[^"]*"|'[^']*')`)
+// recalculates marks the workbook to be calculated when it is opened: Excel
+// does it then, whatever results are stored.
+func (b *bookParts) recalculates() error {
+	src, err := b.read(b.main)
+	if err != nil {
+		return err
+	}
+	s, p := &tagScan{b: src}, &partPatch{b: src}
+	after, prefix := 0, ""
+	for s.next() {
+		if s.is("calcPr") {
+			s.set(p, "fullCalcOnLoad", "1")
+			b.put(b.main, p.bytes())
+			return nil
+		}
+		if s.closes || s.alone {
+			switch string(s.name) { // (what may stand before it)
+			case "sheets", "functionGroups", "externalReferences", "definedNames":
+				after, prefix = s.end, string(s.prefix)
+			}
+		}
+	}
+	if after > 0 {
+		p.put(after, after, "<"+prefix+`calcPr fullCalcOnLoad="1"/>`)
+		b.put(b.main, p.bytes())
+	}
+	return nil
+}
 
-// putResults is a sheet's text with what d says was calculated here as the
-// value of each formula's cell.
-func putResults(part []byte, d *sheetData) ([]byte, error) {
-	dec := xml.NewDecoder(bytes.NewReader(part))
-	dec.CharsetReader = func(string, io.Reader) (io.Reader, error) { return nil, errors.New("not UTF-8") }
-	var out bytes.Buffer
-	var (
-		kept            int64 // part is in out up to here
-		row, col        int
-		tag, tagEnd     int64 // the cell's own tag
-		formula         int64 // where its formula ends
-		value, valueEnd int64
-	)
-	for {
-		at := dec.InputOffset()
-		tok, err := dec.Token()
-		if err != nil {
-			return nil, err // (the end of the text too: that of the cells comes first)
+var (
+	cellType = regexp.MustCompile(`\st\s*=\s*("[^"]*"|'[^']*')`)
+	cellMeta = regexp.MustCompile(`\s[cv]m\s*=\s*("[^"]*"|'[^']*')`)
+)
+
+var errBreaksOff = errors.New("it breaks off")
+
+// putResults is a sheet's text with the results of its formulas in it, as d
+// has them and fates says. wrote: the cells ops have changed. changed: some
+// are, anywhere: a formula past what d has of the sheet has no result then.
+func putResults(part []byte, d *sheetData, fates []byte, wrote []xlsxRange, changed bool) ([]byte, error) {
+	s, p := &tagScan{b: part}, &partPatch{b: part}
+	for s.next() && !s.is("sheetData") {
+	}
+	if s.name == nil || s.alone {
+		return part, nil
+	}
+	row, col := 0, 0
+	for s.next() {
+		switch {
+		case s.ends("sheetData"):
+			return p.bytes(), nil
+		case s.is("row"):
+			n, _ := strconv.Atoi(s.value("r"))
+			if n < 1 {
+				n = row + 1
+			}
+			row, col = n, 0
+		case s.is("c"):
+			col++
+			from, to := s.attr("r")
+			if c, r := cellRef(string(part[from:to])); c > 0 {
+				row, col = r, c
+			}
+			ours := slices.ContainsFunc(wrote, func(w xlsxRange) bool { return w.has(col, row) })
+			putResult(s, p, d, fates, col, row, ours, changed)
 		}
-		switch t := tok.(type) {
-		case xml.StartElement:
-			switch t.Name.Local {
-			case "row":
-				row, col = row+1, 0
-				if n, err := strconv.Atoi(attr(t, "r")); err == nil {
-					row = n
-				}
-			case "c":
-				if col++; attr(t, "r") != "" {
-					col, _ = cellRef(attr(t, "r"))
-				}
-				tag, tagEnd, formula, value = at, dec.InputOffset(), 0, 0
-			case "f":
-				if err := dec.Skip(); err != nil {
-					return nil, err
-				}
-				formula = dec.InputOffset()
-			case "v":
-				if err := dec.Skip(); err != nil {
-					return nil, err
-				}
-				value, valueEnd = at, dec.InputOffset()
-			case "is", "extLst":
-				if err := dec.Skip(); err != nil {
-					return nil, err
-				}
+	}
+	return nil, errBreaksOff
+}
+
+// place is where the cell in column c of row r is among d's (-1: it has none).
+func (d *sheetData) place(c, r int) int {
+	row := d.row(r)
+	if row == nil {
+		return -1
+	}
+	i, ok := slices.BinarySearchFunc(d.cellsOf(row), int32(c), func(x viewCell, c int32) int { return int(x.c - c) })
+	if !ok {
+		return -1
+	}
+	return int(row.at) + i
+}
+
+// putResult does it for the cell s has just begun, and reads on to its end.
+func putResult(s *tagScan, p *partPatch, d *sheetData, fates []byte, col, row int, ours, changed bool) {
+	at, end, alone, prefix := s.at, s.end, s.alone, string(s.prefix)
+	formula, value, valueEnd := 0, 0, 0 // where its formula ends; its value
+	if !alone {
+		for s.next() && !s.ends("c") {
+			from := s.at
+			switch {
+			case s.is("f"):
+				s.content()
+				formula = s.end
+			case s.is("v") && value == 0, s.is("is"):
+				s.content()
+				value, valueEnd = from, s.end
+			case s.is("extLst"):
+				s.content()
 			}
-		case xml.EndElement:
-			if t.Name.Local == "sheetData" {
-				if kept == 0 {
-					return part, nil
-				}
-				out.Write(part[kept:])
-				return out.Bytes(), nil
-			}
-			if t.Name.Local != "c" || formula == 0 {
-				continue
-			}
-			c := d.at(col, row)
-			if c == nil || c.f == 0 || c.how != fromCalc || c.kind == cellNone {
-				continue
-			}
-			kind, v := storedAs(*c)
-			own := part[tag:tagEnd]
-			prefix, _, ok := strings.Cut(string(own[1:min(len(own), 40)]), ":") // (<x:c r="A1">)
-			if !ok || strings.ContainsAny(prefix, " \t\r\n>/") {
-				prefix = ""
-			} else {
-				prefix += ":"
-			}
-			out.Write(part[kept:tag])
-			own = cellType.ReplaceAll(own, nil)
-			out.Write(own[:len(own)-1])
-			if kind != "" {
-				out.WriteString(` t="` + kind + `"`)
-			}
-			out.WriteByte('>')
-			if value == 0 {
-				value, valueEnd = formula, formula
-			}
-			out.Write(part[tagEnd:value])
-			out.WriteString("<" + prefix + "v>" + xmlEsc(v) + "</" + prefix + "v>")
-			kept, formula = valueEnd, 0
 		}
+	}
+	fate := fateStays
+	var c *viewCell
+	if j := d.place(col, row); j >= 0 {
+		if c = &d.cells[j]; j < len(fates) {
+			fate = fates[j]
+		}
+	} else if formula > 0 && changed {
+		fate = fateGoes // (more than was read of the sheet)
+	}
+	own := p.b[at:end]
+	if ours && cellMeta.Match(own) { // what stood here before had a part of its value elsewhere, or filled other cells
+		if formula == 0 || !strings.Contains(string(p.b[end:formula]), "array") {
+			own = cellMeta.ReplaceAll(own, nil)
+		}
+	}
+	if fate == fateStays {
+		if len(own) != end-at {
+			p.put(at, end, string(own))
+		}
+		return
+	}
+	own = cellType.ReplaceAll(cellMeta.ReplaceAllFunc(own, func(m []byte) []byte {
+		if m[1] == 'v' { // (of the value that goes)
+			return nil
+		}
+		return m
+	}), nil)
+	open := strings.TrimSuffix(strings.TrimSuffix(string(own), ">"), "/")
+	v := ""
+	if fate == fatePut {
+		kind, is := storedAs(*c)
+		if kind != "" {
+			open += ` t="` + kind + `"`
+		}
+		v = "<" + prefix + "v>" + xmlTextMarks.Replace(filedText(is)) + "</" + prefix + "v>"
+	}
+	switch {
+	case alone && v == "":
+		p.put(at, end, open+"/>")
+	case alone:
+		p.put(at, end, open+">"+v+"</"+prefix+"c>")
+	default:
+		p.put(at, end, open+">")
+		if value == 0 {
+			value = max(formula, end)
+			valueEnd = value
+		}
+		p.put(value, valueEnd, v)
 	}
 }
 
@@ -196,4 +343,82 @@ func storedAs(c viewCell) (kind, v string) {
 		return "e", c.v
 	}
 	return "str", c.v
+}
+
+// filedText is a text as a cell has it: a character XML has no place for as
+// _x0007_, and a text that looks like one with its first _ so (cellString).
+func filedText(s string) string {
+	if strings.Contains(s, "_x") {
+		s = escapedRE.ReplaceAllString(s, "_x005F_x${1}_")
+	}
+	if strings.IndexFunc(s, noXML) < 0 {
+		return s
+	}
+	var out strings.Builder
+	for _, r := range s {
+		if noXML(r) {
+			fmt.Fprintf(&out, "_x%04X_", r)
+		} else {
+			out.WriteRune(r)
+		}
+	}
+	return out.String()
+}
+
+func noXML(r rune) bool {
+	return r < ' ' && r != '\t' && r != '\n' && r != '\r' || r == 0xFFFE || r == 0xFFFF
+}
+
+// An answer has a hundred results: the first of them, and those written last,
+// since a summary comes at the end.
+const reportedFirst, reportedLast = 30, 70
+
+// sheetAnswer is a formula that was written, for the answer.
+type sheetAnswer struct {
+	sheet, c, r int
+	name        string
+}
+
+// report says what the formulas that were written come to.
+func (w *sheetWriter) report(b *viewBook) {
+	var cells []sheetAnswer
+	seen := map[[3]int]bool{}
+	for _, x := range slices.Backward(w.formulas) { // (one that was written over since is the last one's)
+		i := slices.IndexFunc(b.sheets, func(s *viewSheet) bool { return strings.EqualFold(s.Name, x.sheet) })
+		if i < 0 || b.sheets[i].data == nil || seen[[3]int{i, x.c, x.r}] {
+			continue
+		}
+		seen[[3]int{i, x.c, x.r}] = true
+		if c := b.sheets[i].data.at(x.c, x.r); c != nil && c.f == 0 || c == nil && !b.sheets[i].data.Cut {
+			continue // (it has no formula any more)
+		}
+		cells = append(cells, sheetAnswer{i, x.c, x.r, x.sheet + "!" + cellName(x.c, x.r)})
+	}
+	slices.Reverse(cells)
+	for k, x := range cells {
+		if k < reportedFirst || k >= len(cells)-reportedLast {
+			w.res.Results = append(w.res.Results, x.name+" → "+b.comesTo(x))
+		} else if k == reportedFirst {
+			w.res.Results = append(w.res.Results, fmt.Sprintf("… %d more, which doc_read shows (sheet, range) …", len(cells)-reportedFirst-reportedLast))
+		}
+	}
+}
+
+const notCalculated = "not calculated here: Excel does when it opens the workbook"
+
+// comesTo is what a formula comes to.
+func (b *viewBook) comesTo(x sheetAnswer) string {
+	d := b.sheets[x.sheet].data
+	c := d.at(x.c, x.r)
+	if c == nil { // (further down than the sheet is read)
+		return notCalculated
+	}
+	is := notCalculated
+	if c.how == fromCalc && c.kind != cellNone {
+		is = clip(strings.ReplaceAll(b.cellSaid(*c), "\n", " "), 200)
+	}
+	if m := d.arrays[c.f]; m[0] != m[2] || m[1] != m[3] {
+		is += " (it fills " + xlsxRange{m[0], m[1], m[2], m[3]}.name() + ")"
+	}
+	return is
 }

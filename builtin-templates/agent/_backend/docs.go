@@ -615,18 +615,7 @@ func (ag *Agent) toolSheetWrite(ctx context.Context, run *Run, cfg Config, args 
 	if err != nil {
 		return "", err
 	}
-	var b strings.Builder
-	b.WriteString(what + "\n")
-	for _, l := range res.Done {
-		b.WriteString("- " + l + "\n")
-	}
-	if len(res.Results) > 0 {
-		b.WriteString("Computed:\n")
-		for _, l := range res.Results {
-			b.WriteString("- " + l + "\n")
-		}
-	}
-	return strings.TrimSpace(b.String()), nil
+	return res.words(what), nil
 }
 
 // sheetWriteMem is what changing a workbook may take: excelize, which does
