@@ -1,9 +1,11 @@
 // sheet_write_sheets.go — the sheets of a workbook (sheet_write): one comes
 // (add_sheet, or an op that names one there isn't), gets another name
-// (rename_sheet) or goes (delete_sheet).
+// (rename_sheet) or goes (delete_sheet). What names a sheet elsewhere in the
+// workbook is sheet_write_links.go's.
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -80,16 +82,20 @@ func (w *sheetWriter) renameSheet(op *sheetOp) error {
 	if strings.EqualFold(w.cur, have) {
 		w.cur = to
 	}
-	f, err := w.excel()
+	if w.unasked { // (nothing is on it, so nothing names it)
+		w.unasked = false
+		w.say("renamed sheet %s → %s", have, to)
+		return w.f.SetSheetName(have, to)
+	}
+	p, err := w.asParts()
 	if err != nil {
 		return err
 	}
-	if err := f.SetSheetName(have, to); err != nil {
+	r, err := p.rename(w.ctx, have, to)
+	if err != nil {
 		return err
 	}
-	w.unasked, w.regrouped = false, w.regrouped || !w.unasked
-	st := w.state(have)
-	w.states[strings.ToLower(to)] = st
+	w.indirect = w.indirect || r.indirect // (which has another result now, or none)
 	for i := range w.wrote {
 		if w.wrote[i].sheet == have {
 			w.wrote[i].sheet = to
@@ -100,7 +106,14 @@ func (w *sheetWriter) renameSheet(op *sheetOp) error {
 			w.formulas[i].sheet = to
 		}
 	}
-	w.say("renamed sheet %s → %s", have, to)
+	said := ""
+	if s := r.places(p.names()); s != "" {
+		said = ", also in " + s
+	}
+	if r.texts > 0 {
+		said += fmt.Sprintf("; %s the old name in a text (INDIRECT, HYPERLINK), which stays as it is, as in Excel", sheetCount(r.texts, "formula has", "formulas have"))
+	}
+	w.say("renamed sheet %s → %s%s", have, to, said)
 	return nil
 }
 
@@ -115,20 +128,34 @@ func (w *sheetWriter) deleteSheet(op *sheetOp) error {
 	case len(w.sheets()) <= 1:
 		return fmt.Errorf("a workbook keeps at least one sheet")
 	}
-	f, err := w.excel()
+	p, err := w.asParts()
 	if err != nil {
 		return err
 	}
-	if err := f.DeleteSheet(have); err != nil {
+	if !slices.ContainsFunc(p.sheets, func(s bookSheet) bool { return !s.hidden && s.name != have }) {
+		return fmt.Errorf("the sheets that would be left are all hidden: a workbook keeps one that can be seen")
+	}
+	r, err := p.remove(w.ctx, have)
+	if err != nil {
 		return err
 	}
 	w.wrote = slices.DeleteFunc(w.wrote, func(a sheetArea) bool { return a.sheet == have })
 	w.formulas = slices.DeleteFunc(w.formulas, func(c sheetCell) bool { return c.sheet == have })
 	w.unasked, w.regrouped = false, true
 	if w.cur == have {
-		w.cur = f.GetSheetName(f.GetActiveSheetIndex())
+		w.cur = p.sheets[p.opens].name
 	}
-	w.say("deleted sheet %s", have)
+	said := ""
+	if s := r.places(p.names()); s != "" {
+		said = ": what referred to it is #REF! now, " + s
+	}
+	if r.shorter > 0 {
+		said += fmt.Sprintf("; %s through several sheets without it now", sheetCount(r.shorter, "formula goes", "formulas go"))
+	}
+	if r.texts > 0 {
+		said += fmt.Sprintf("; %s its name in a text (INDIRECT, HYPERLINK)", sheetCount(r.texts, "formula has", "formulas have"))
+	}
+	w.say("deleted sheet %s%s", have, said)
 	return nil
 }
 
@@ -189,6 +216,63 @@ func sheetNameWrong(name string) error {
 		return fmt.Errorf("Excel keeps the name History for itself")
 	}
 	return nil
+}
+
+// rename gives a sheet another name.
+func (b *bookParts) rename(ctx context.Context, from, to string) (*relinked, error) {
+	i := b.sheet(from)
+	r, err := b.relink(ctx, &sheetMove{from: b.sheets[i].name, to: to})
+	if err != nil {
+		return nil, err
+	}
+	src, err := b.read(b.main)
+	if err != nil {
+		return nil, err
+	}
+	p := &partPatch{b: src}
+	for s, n, in := (&tagScan{b: src}), -1, false; s.next(); {
+		if string(s.name) == "sheets" {
+			in = !s.closes
+		} else if in && s.is("sheet") {
+			if n++; n == i {
+				if from, end := s.attr("name"); end > 0 {
+					p.putAttr(from, end, to)
+				}
+			}
+		}
+	}
+	b.put(b.main, p.bytes())
+	r.formulas[to], r.formulas[b.sheets[i].name] = r.formulas[b.sheets[i].name], 0
+	b.sheets[i].name = to
+	return r, nil
+}
+
+// remove takes a sheet out, with whatever belongs to it alone: its charts,
+// its tables, its comments.
+func (b *bookParts) remove(ctx context.Context, name string) (*relinked, error) {
+	i := b.sheet(name)
+	gone := b.sheets[i]
+	m := &sheetMove{from: gone.name, tables: map[string]bool{}}
+	for _, s := range b.sheets {
+		if s.cells {
+			m.order = append(m.order, s.name)
+		}
+	}
+	for _, r := range b.rels(gone.part) {
+		if src, _ := b.read(r.Target); !r.External && strings.HasSuffix(r.Type, "/table") {
+			if s := (&tagScan{b: src}); s.next() && s.is("table") {
+				m.tables[strings.ToLower(s.value("displayName"))] = true
+			}
+		}
+	}
+	if err := b.unlist(i); err != nil {
+		return nil, err
+	}
+	// (the order Excel calculates in names the cells of the sheet: it makes that anew)
+	if err := b.unlink(func(id, kind string) bool { return id == gone.id || strings.HasSuffix(kind, calcChain) }); err != nil {
+		return nil, err
+	}
+	return b.relink(ctx, m)
 }
 
 const calcChain = "/calcChain"
@@ -256,6 +340,57 @@ func (b *bookParts) reached() map[string]bool {
 	return out
 }
 
+// unlist takes sheet i out of the workbook's own part: its entry, the names
+// only it knows, and its number out of what counts the sheets.
+func (b *bookParts) unlist(i int) error {
+	src, err := b.read(b.main)
+	if err != nil {
+		return err
+	}
+	p := &partPatch{b: src}
+	opens, kept, list := 0, 0, 0 // which sheet it opens at; how many names stay; where their list begins
+	for s, n, in := (&tagScan{b: src}), -1, false; s.next(); {
+		at := s.at
+		switch {
+		case s.is("workbookView"):
+			if opens, _ = strconv.Atoi(s.value("activeTab")); opens >= i {
+				opens = b.opensNext(opens, i)
+			}
+			s.set(p, "activeTab", strconv.Itoa(opens), "firstSheet", "0")
+		case string(s.name) == "sheets":
+			in = !s.closes
+		case in && s.is("sheet"):
+			if n++; n == i {
+				s.content()
+				p.put(at, s.end, "")
+			}
+		case s.is("definedNames"):
+			list = at
+		case s.is("definedName"):
+			from, to := s.attr("localSheetId")
+			switch k, err := strconv.Atoi(string(src[from:to])); {
+			case to == 0 || err != nil || k < i:
+				kept++
+			case k == i:
+				s.content()
+				p.put(at, s.end, "")
+			default:
+				p.putAttr(from, to, strconv.Itoa(k-1))
+				kept++
+			}
+		case s.ends("definedNames") && kept == 0 && p.kept > list: // (a list of none isn't one)
+			if k := bytes.LastIndex(p.out, []byte("<"+string(s.prefix)+"definedNames")); k >= 0 {
+				p.out, p.kept = p.out[:k], s.end
+			}
+		}
+	}
+	b.put(b.main, p.bytes())
+	b.sheets = slices.Delete(b.sheets, i, i+1)
+	err = b.showSheet(opens)
+	b.opensAt(opens)
+	return err
+}
+
 // opensAt notes the sheet that ops are meant for that name none: the one the
 // workbook opens at, or another where that has no cells.
 func (b *bookParts) opensAt(i int) {
@@ -263,4 +398,43 @@ func (b *bookParts) opensAt(i int) {
 		i = max(0, slices.IndexFunc(b.sheets, func(s bookSheet) bool { return s.cells && !s.hidden }))
 	}
 	b.opens = i
+}
+
+// opensNext is which sheet a workbook opens at once sheet gone is out of it,
+// counted without it.
+func (b *bookParts) opensNext(opens, gone int) int {
+	if opens != gone {
+		return opens - 1
+	}
+	for _, i := range []int{1, -1} {
+		for k := gone + i; k >= 0 && k < len(b.sheets); k += i {
+			if !b.sheets[k].hidden {
+				if k > gone {
+					k--
+				}
+				return k
+			}
+		}
+	}
+	return 0
+}
+
+// showSheet marks sheet i as the one that is selected: there may be no other.
+func (b *bookParts) showSheet(i int) error {
+	if i >= len(b.sheets) || !b.sheets[i].cells {
+		return nil
+	}
+	src, err := b.read(b.sheets[i].part)
+	if err != nil {
+		return err
+	}
+	for s := (&tagScan{b: src}); s.next() && string(s.name) != "sheetData"; {
+		if s.is("sheetView") {
+			p := &partPatch{b: src}
+			s.set(p, "tabSelected", "1")
+			b.put(b.key(b.sheets[i].part), p.bytes())
+			break
+		}
+	}
+	return nil
 }

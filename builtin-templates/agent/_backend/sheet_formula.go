@@ -78,6 +78,9 @@ func nextPiece(f string) (kind byte, n int) {
 	case c == '#':
 		for _, e := range formulaErrors {
 			if strings.HasPrefix(f, e) {
+				if e == "#REF!" && len(f) > len(e) && (isWordByte(f[len(e)]) || f[len(e)] == '$') {
+					return ftSheet, len(e) // #REF!A1: the sheet was deleted
+				}
 				return ftError, len(e)
 			}
 		}
