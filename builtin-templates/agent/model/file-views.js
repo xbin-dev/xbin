@@ -56,19 +56,26 @@ export const scan = (f) => !!f && !!f.binary && (/^image\/tiff$/i.test(f.mime ||
 /** both(f): '' or how a text that has a view opens: 'view' (a table, a drawing), 'text' (prose, which is mostly here to be written). */
 export const both = (f) => (!f || f.binary || !viewOf(f) ? '' : viewOf(f) === 'prose' ? 'text' : 'view');
 /**
- * pale(px): is a picture (its pixels, RGBA) lost on white paper? A white logo is that has no ground of its own: some of it
- * is too light to be seen there, and none of it too dark to be seen on a dark sheet.
+ * pale(px, w): is a picture (its pixels, RGBA, w to a row) seen far better on a dark sheet than on white paper? What is seen
+ * is where two pixels beside each other differ, once they lie on it. A white logo without a ground of its own has next to
+ * nothing of that on paper, whatever the colour of a mark in it; the letters in a white window have it on both.
  */
-export function pale(px) {
-  let clear = 0, all = 0, light = 0, dark = 0;
-  for (let i = 0; i < px.length; i += 4) {
-    if (px[i + 3] < 250) clear++;
-    if (px[i + 3] < 64) continue;
-    const l = 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
-    all++;
-    if (l > 190) light++; else if (l < 75) dark++;
-  }
-  return clear > 0 && light > all * 0.15 && dark < all * 0.02;
+export function pale(px, w) {
+  const n = px.length / 4;
+  let clear = false;
+  const seen = (sheet) => {
+    const l = new Float32Array(n);
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      const [r, g, b, a] = [px[4 * i], px[4 * i + 1], px[4 * i + 2], px[4 * i + 3] / 255];
+      if (a < 0.98) clear = true;
+      l[i] = (0.2126 * r + 0.7152 * g + 0.0722 * b) * a + sheet * (1 - a);
+      if (i % w) sum += Math.abs(l[i] - l[i - 1]);
+      if (i >= w) sum += Math.abs(l[i] - l[i - w]);
+    }
+    return sum;
+  };
+  return seen(33) > 2.5 * seen(255) && clear; // (33: index.html .fvnight)
 }
 /** pictureType(f): the type its bytes are drawn as (a text's own route says text). */
 export const pictureType = (f) => (svg(f) ? 'image/svg+xml' : /^image\//.test(f.mime || '') ? f.mime : { bmp: 'image/bmp', avif: 'image/avif', ico: 'image/x-icon', heic: 'image/heic', heif: 'image/heif' }[String(f.path).split('.').pop().toLowerCase()] || 'application/octet-stream');

@@ -37,15 +37,18 @@ test('a text that has a view opens as the one people come for', () => {
 });
 
 test('a picture that is lost on white paper is known by its pixels', () => {
-  const NONE = [0, 0, 0, 0], WHITE = [255, 255, 255, 255], BLACK = [0, 0, 0, 255], BLUE = [68, 114, 196, 255], px = (...of) => of.flatMap(([c, n]) => Array(n).fill(c).flat());
-  assert.equal(pale(px([NONE, 70], [WHITE, 30])), true);                             // a white logo
-  assert.equal(pale(px([NONE, 60], [WHITE, 20], [BLUE, 20])), true);                 // …with a mark in a colour
-  assert.equal(pale(px([NONE, 60], [WHITE, 5], [[255, 255, 255, 90], 5])), true);    // …thin, its edges half there
-  assert.equal(pale(px([NONE, 70], [BLACK, 30])), false);                            // a black one
-  assert.equal(pale(px([NONE, 60], [BLUE, 38], [BLACK, 2])), false);                 // a chart, its figures black
-  assert.equal(pale(px([NONE, 10], [WHITE, 86], [BLACK, 4])), false);                // a white window with letters in it, with a shadow around it
-  assert.equal(pale(px([WHITE, 100])), false);                                       // white all over: it has a ground of its own
-  assert.equal(pale(px([NONE, 100])), false);
+  const INK = { '.': [0, 0, 0, 0], W: [255, 255, 255, 255], w: [255, 255, 255, 90], K: [0, 0, 0, 255], k: [0, 0, 0, 60], B: [31, 61, 255, 255], G: [200, 200, 204, 255], M: [150, 150, 150, 255] };
+  const lost = (...rows) => pale(rows.flatMap((r) => [...r].flatMap((c) => INK[c])), rows[0].length);
+  assert.equal(lost('........', '.WW..WW.', '.WW..WW.', '........'), true);      // a white logo
+  assert.equal(lost('........', '.BB..WW.', '.WW..WW.', '..W..WW.'), true);      // …with a mark in a dark colour, which is seen on either
+  assert.equal(lost('........', '.wWw.wW.', '.wWw.wW.', '........'), true);      // …thin, its edges half there
+  assert.equal(lost('........', '.GG..GG.', '.GG..GG.', '........'), true);      // …of a grey that is next to white
+  assert.equal(lost('........', '.KK..KK.', '.KK..KK.', '........'), false);     // a black one
+  assert.equal(lost('........', '.MM..MM.', '.MM..MM.', '........'), false);     // one that is seen on both
+  assert.equal(lost('K.K.K...', '....BB..', '.BB.BB..', 'KKKKKKKK'), false);     // a chart, its figures black
+  assert.equal(lost('kkkkkkkk', 'kWWWWWWk', 'kWKWKWWk', 'kWWWWWWk'), false);     // a white window with letters in it, in its shadow
+  assert.equal(lost('WWWWWWWW', 'WWWWWWWW', 'WWWWWWWW', 'WWWWWWWW'), false);     // white all over: it has a ground of its own
+  assert.equal(lost('........', '........', '........', '........'), false);
 });
 
 test('why a file isn\'t shown, and whether asking again helps', () => {

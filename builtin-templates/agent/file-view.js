@@ -61,11 +61,10 @@ export function style() {
  * has a dark sheet.
  */
 export function ground({ target: img }) {
-  const c = document.createElement('canvas'), x = c.getContext('2d');
-  c.width = c.height = 64;
+  const c = document.createElement('canvas'), x = c.getContext('2d'), w = c.width = c.height = 128;
   let on = false;
-  // (each of so many of its pixels as it is, not what they come to together: the letters in a white window are black)
-  try { x.imageSmoothingEnabled = false; x.drawImage(img, 0, 0, 64, 64); on = pale(x.getImageData(0, 0, 64, 64).data); } catch { /* it may not be looked at here */ }
+  // (each of so many of its pixels as it is, not what they come to together: a thin line would be grey)
+  try { x.imageSmoothingEnabled = false; x.drawImage(img, 0, 0, w, w); on = pale(x.getImageData(0, 0, w, w).data, w); } catch { /* it may not be looked at here */ }
   img.classList.toggle('fvnight', on);
 }
 
