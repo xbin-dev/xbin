@@ -1,0 +1,240 @@
+{
+ "sets": [
+  {
+   "tiles": [
+    "apps/orders"
+   ],
+   "name": "orders",
+   "count": "1 tile",
+   "works": "",
+   "labels": [
+    "orders"
+   ]
+  },
+  {
+   "tiles": [
+    "apps/orders",
+    "apps/shop"
+   ],
+   "name": "orders and 1 more",
+   "count": "2 tiles",
+   "works": "works here and on 1 more tile",
+   "labels": [
+    "orders",
+    "shop"
+   ]
+  },
+  {
+   "tiles": [
+    "apps/orders",
+    "apps/invoices",
+    "apps/shop",
+    "apps/stock",
+    "crm/leads",
+    "lib/items"
+   ],
+   "name": "orders and 5 more",
+   "count": "6 tiles",
+   "works": "works here and on 5 more tiles",
+   "labels": [
+    "orders",
+    "invoices",
+    "shop",
+    "stock",
+    "leads",
+    "items"
+   ]
+  },
+  {
+   "tiles": [
+    "apps/shop",
+    "crm/shop",
+    "team/shop",
+    "team/web"
+   ],
+   "name": "shop and 3 more",
+   "count": "4 tiles",
+   "works": "works here and on 3 more tiles",
+   "labels": [
+    "apps/shop",
+    "crm/shop",
+    "team/shop",
+    "web"
+   ]
+  },
+  {
+   "tiles": [
+    "a/x/shop",
+    "b/x/shop",
+    "shop",
+    "x/shop"
+   ],
+   "name": "shop and 3 more",
+   "count": "4 tiles",
+   "works": "works here and on 3 more tiles",
+   "labels": [
+    "a/x/shop",
+    "b/x/shop",
+    "shop",
+    "x/shop"
+   ]
+  },
+  {
+   "tiles": [
+    "shop",
+    "apps/shop"
+   ],
+   "name": "shop and 1 more",
+   "count": "2 tiles",
+   "works": "works here and on 1 more tile",
+   "labels": [
+    "shop",
+    "apps/shop"
+   ]
+  },
+  {
+   "tiles": [
+    "org/apps/shop",
+    "team/x/shop"
+   ],
+   "name": "shop and 1 more",
+   "count": "2 tiles",
+   "works": "works here and on 1 more tile",
+   "labels": [
+    "apps/shop",
+    "x/shop"
+   ]
+  }
+ ],
+ "list": {
+  "tiles": [
+   {
+    "tile": "apps/shop",
+    "name": "Shop",
+    "can": true,
+    "calls": true,
+    "near": true,
+    "others": [
+     "bob"
+    ]
+   },
+   {
+    "tile": "apps/stock",
+    "name": "",
+    "can": true,
+    "calledBy": true,
+    "near": true,
+    "others": [
+     "ann",
+     "bob",
+     "eve"
+    ]
+   },
+   {
+    "tile": "crm/leads",
+    "name": "",
+    "can": true,
+    "calls": true,
+    "calledBy": true,
+    "trusted": true,
+    "others": [
+     "ann"
+    ]
+   },
+   {
+    "tile": "apps/paid",
+    "name": "",
+    "can": false,
+    "near": true,
+    "why": "your account doesn't have terminal access to this tile"
+   },
+   {
+    "tile": "lib/items",
+    "name": "",
+    "can": true
+   }
+  ],
+  "last": [
+   "apps/orders",
+   "apps/shop",
+   "lib/items",
+   "apps/gone"
+  ]
+ },
+ "first": "apps/orders",
+ "most": 50,
+ "relations": [
+  "calls it",
+  "called by it",
+  "both ways",
+  "",
+  ""
+ ],
+ "others": [
+  "bob",
+  "ann +2",
+  "ann",
+  "",
+  ""
+ ],
+ "presses": [
+  {
+   "key": "last",
+   "label": "Last time",
+   "tiles": [
+    "apps/shop",
+    "lib/items"
+   ]
+  },
+  {
+   "key": "calls",
+   "label": "Calls it",
+   "tiles": [
+    "apps/shop",
+    "crm/leads"
+   ]
+  },
+  {
+   "key": "calledBy",
+   "label": "It calls",
+   "tiles": [
+    "apps/stock",
+    "crm/leads"
+   ]
+  },
+  {
+   "key": "near",
+   "label": "Same folder",
+   "tiles": [
+    "apps/shop",
+    "apps/stock"
+   ]
+  }
+ ],
+ "rows": [
+  {
+   "ticked": [],
+   "order": [
+    "apps/shop",
+    "apps/stock",
+    "crm/leads",
+    "apps/paid",
+    "lib/items"
+   ]
+  },
+  {
+   "ticked": [
+    "lib/items",
+    "apps/gone"
+   ],
+   "order": [
+    "lib/items",
+    "apps/gone",
+    "apps/shop",
+    "apps/stock",
+    "crm/leads",
+    "apps/paid"
+   ]
+  }
+ ]
+}

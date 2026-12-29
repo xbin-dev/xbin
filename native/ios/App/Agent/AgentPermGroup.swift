@@ -119,7 +119,7 @@ struct AgentPermGroupCard: View {
                         HStack(spacing: 6) {
                             if r.late { AgentTag(text: "new", symbol: "", tone: "info") }
                             Text(verbatim: r.verb).font(.caption).foregroundStyle(XbinColor.muted)
-                            TileTag(tile: r.tile)
+                            TileTag(tiles: r.tiles)
                         }
                         Text(verbatim: r.what).font(.footnote.monospaced()).foregroundStyle(XbinColor.text).lineLimit(3)
                         if !r.caution.isEmpty {

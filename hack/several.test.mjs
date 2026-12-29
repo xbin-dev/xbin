@@ -5,6 +5,7 @@
 // doing. What it looks like is the harness's severalTiles pass.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as M from '../web/several.js';
 import { changesOf, TileStates } from '../web/several-live.js';
 import { placeOf } from '../web/several-place.js';
@@ -297,4 +298,9 @@ test('the home question for several tiles: one row each, everyone who can change
   const off = homeSetWords([qs[0], { ...qs[1], allowed: false, forbidden: 'Your host switched it off' }]);
   assert.deepEqual([off.trust.label, off.forbidden], ['', 'Your host switched it off.']);
   assert.ok(!JSON.stringify([w, all, off]).includes('·'));
+});
+
+test('the app\'s ports are held to these words (node native/tools/several-words.mjs)', async () => {
+  const { FILES, text } = await import('../native/tools/several-words.mjs');
+  for (const k of Object.keys(FILES)) assert.equal(readFileSync(FILES[k], 'utf8'), text[k](), 'run: node native/tools/several-words.mjs');
 });

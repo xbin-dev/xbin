@@ -1,0 +1,571 @@
+[
+ {
+  "tiles": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "execute",
+   "title": "go test ./...",
+   "rawInput": {
+    "command": "go test ./..."
+   }
+  },
+  "name": "6 tiles",
+  "title": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "execute",
+   "title": "cat /ws/apps/shop/main.go",
+   "rawInput": {
+    "command": "cat /ws/apps/shop/main.go"
+   }
+  },
+  "name": "2 tiles",
+  "title": [
+   "apps/orders",
+   "apps/shop"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "execute",
+   "title": "cd ../shop && go build ./...",
+   "rawInput": {
+    "command": "cd ../shop && go build ./..."
+   }
+  },
+  "name": "shop",
+  "title": [
+   "apps/shop"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "execute",
+   "title": "cd ../shop && diff ./a ../stock/a",
+   "rawInput": {
+    "command": "cd ../shop && diff ./a ../stock/a"
+   }
+  },
+  "name": "2 tiles",
+  "title": [
+   "apps/shop",
+   "apps/stock"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "execute",
+   "title": "cd /ws/apps/stock; rm -rf build",
+   "rawInput": {
+    "command": "cd /ws/apps/stock; rm -rf build"
+   }
+  },
+  "name": "stock",
+  "title": [
+   "apps/stock"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "execute",
+   "title": "grep -r total 'apps/invoices/' apps/orders/main.go",
+   "rawInput": {
+    "command": "grep -r total 'apps/invoices/' apps/orders/main.go"
+   }
+  },
+  "name": "2 tiles",
+  "title": [
+   "apps/orders",
+   "apps/invoices"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "execute",
+   "title": "ls /tmp/x",
+   "rawInput": {
+    "command": "ls /tmp/x"
+   }
+  },
+  "name": "6 tiles",
+  "title": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "execute",
+   "title": "ls apps/shopping/x",
+   "rawInput": {
+    "command": "ls apps/shopping/x"
+   }
+  },
+  "name": "6 tiles",
+  "title": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "execute",
+   "title": "cp a ../../lib/items/",
+   "rawInput": {
+    "command": "cp a ../../lib/items/"
+   }
+  },
+  "name": "2 tiles",
+  "title": [
+   "apps/orders",
+   "lib/items"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "execute",
+   "title": "echo ../elsewhere/x",
+   "rawInput": {
+    "command": "echo ../elsewhere/x"
+   }
+  },
+  "name": "6 tiles",
+  "title": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/shop",
+   "apps/shop/admin",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "execute",
+   "title": "cat apps/shop/admin/a.js",
+   "rawInput": {
+    "command": "cat apps/shop/admin/a.js"
+   }
+  },
+  "name": "2 tiles",
+  "title": [
+   "apps/shop",
+   "apps/shop/admin"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/shop",
+   "apps/shop/admin",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "execute",
+   "title": "cd admin && ls",
+   "rawInput": {
+    "command": "cd admin && ls"
+   }
+  },
+  "name": "3 tiles",
+  "title": [
+   "apps/shop",
+   "apps/shop/admin",
+   "lib/items"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "execute",
+   "title": "make all"
+  },
+  "name": "6 tiles",
+  "title": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "execute",
+   "title": "x",
+   "rawInput": {
+    "command": [
+     "cat",
+     "../stock/a"
+    ]
+   }
+  },
+  "name": "2 tiles",
+  "title": [
+   "apps/orders",
+   "apps/stock"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "edit",
+   "rawInput": {
+    "file_path": "/ws/apps/shop/main.go"
+   }
+  },
+  "name": "shop",
+  "title": [
+   "apps/shop"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "edit",
+   "rawInput": {
+    "file_path": "main.go"
+   }
+  },
+  "name": "orders",
+  "title": [
+   "apps/orders"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "edit",
+   "rawInput": {
+    "path": "../stock/a.go"
+   }
+  },
+  "name": "stock",
+  "title": [
+   "apps/stock"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "read",
+   "rawInput": {
+    "file_path": "/etc/hosts"
+   }
+  },
+  "name": "6 tiles",
+  "title": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "read",
+   "rawInput": {
+    "file_path": "~/x"
+   }
+  },
+  "name": "6 tiles",
+  "title": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/shop",
+   "apps/shop/admin",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "edit",
+   "rawInput": {
+    "file_path": "admin/a.js"
+   }
+  },
+  "name": "admin",
+  "title": [
+   "apps/shop/admin"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "edit",
+   "content": [
+    {
+     "type": "diff",
+     "path": "/ws/crm/leads/a.py",
+     "newText": "x"
+    }
+   ]
+  },
+  "name": "leads",
+  "title": [
+   "crm/leads"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "edit",
+   "content": [
+    {
+     "type": "diff",
+     "path": "/ws/crm/leads/a.py",
+     "newText": "x"
+    },
+    {
+     "type": "diff",
+     "path": "b.go",
+     "newText": "x"
+    }
+   ]
+  },
+  "name": "6 tiles",
+  "title": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "fetch",
+   "rawInput": {
+    "url": "https://x.test/apps/shop/a"
+   }
+  },
+  "name": "6 tiles",
+  "title": [
+   "apps/orders",
+   "apps/invoices",
+   "apps/shop",
+   "apps/stock",
+   "crm/leads",
+   "lib/items"
+  ]
+ },
+ {
+  "tiles": [
+   "apps/shop"
+  ],
+  "tool": {
+   "id": "c",
+   "kind": "execute",
+   "title": "make",
+   "rawInput": {
+    "command": "make"
+   }
+  },
+  "name": "",
+  "title": []
+ }
+]

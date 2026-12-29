@@ -30,6 +30,7 @@ import Testing
         // two that end the same go by their whole path
         let twins = SessionTiles("apps/shop", ["team/shop", "apps/web"])
         #expect(twins.label(of: "apps/shop") == "apps/shop" && twins.label(of: "team/shop") == "team/shop" && twins.label(of: "apps/web") == "web")
+        #expect(twins.label(of: "crm/other") == "other", "one that is none of them")
     }
 
     @Test func theDirectorySaysItsTiles() {

@@ -114,7 +114,7 @@ struct AddTilesSheet: View {
             if !r.others.isEmpty {
                 HStack(spacing: 4) {
                     Image(systemName: "person.2")
-                    Text(verbatim: r.others.count == 1 ? r.others[0] : "\(r.others.count)").lineLimit(1)
+                    Text(verbatim: r.othersWord).lineLimit(1)
                 }
                 .font(.caption).foregroundStyle(XbinColor.muted).frame(maxWidth: 96, alignment: .trailing)
             }
