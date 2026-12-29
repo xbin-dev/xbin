@@ -863,7 +863,10 @@ means an xbind from before this, which opened a session on `cwd`'s tile alone. A
 person's workspace agent starts one with its person's approval of every tile
 ([delegation.md](/docs/protocol/delegation.md) §A start on several tiles). A `resume` that names no `tiles` opens on the ones the past
 session had; those no longer there are left out, and the session's first
-notice says which (`notice` `{text, tiles}`). A restart without `tiles` keeps
+notice says which (`notice` `{text, tiles}`). Whichever tiles it names, it is
+refused (403, by the tile) while its person may not open a session on one the
+past session had that is still there: its conversation is about all of them,
+and reading it is refused then too. A restart without `tiles` keeps
 the set the same way, and one with them gives the session that set, resuming
 its conversation as every restart does — all of it asked before the session
 ends, so a refusal leaves it running.
@@ -922,7 +925,9 @@ looked at, at a turn's end all.
 **What ends it**: whatever ends a session on any one of its tiles — the tile
 deleted, its partition switched, wiped or reset, its layer replaced by a restore
 or an offload, the trust in its source gone while the session has the person's
-home or sign-in. A primary that is protected or reassigned restarts it.
+home or sign-in. A primary that is protected or reassigned restarts it. Its
+last `notice`, or a terminal's last line, says which tile and why, and whether a
+resume goes on.
 
 **Its history** is kept apart from each tile's
 (`data/agent-history/<user>/.several/`, the newest 40; with the person's

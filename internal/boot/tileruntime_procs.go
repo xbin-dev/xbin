@@ -70,11 +70,23 @@ func (st *State) serveTileProcs(w http.ResponseWriter, r *http.Request) {
 	if !st.runtimeTile(w, p, tile) {
 		return
 	}
-	c := tileprocs.Caller{Reader: cmp.Or(p.UserID, "owner"), Admin: tileprocs.AdminPerson(p), Home: term.HomeKey(p)}
-	if p.UserID != "" {
+	c := tileprocs.Caller{Reader: cmp.Or(p.UserID, "owner"), Admin: tileprocs.AdminPerson(p), Home: term.HomeKey(p),
+		Barred: func(id string) bool { return st.sessionBarred(p, id) }}
+	if p.UserID != "" && !p.ViewAs() { // (viewing as someone opens no partition of theirs)
 		c.Partition = "user:" + p.UserID
 	}
 	server.WriteJSON(w, http.StatusOK, tileProcs.lister.List(tile, c, st.procSources(tile)))
+}
+
+// sessionBarred reports whether p, whose session id is by its person, may
+// not open it: what its own routes answer (term.Manager.MayDrive). One that
+// is only starting is its person's, and not a viewer's.
+func (st *State) sessionBarred(p auth.Principal, id string) bool {
+	if st.Term == nil {
+		return p.ViewAs()
+	}
+	err := st.Term.MayDrive(id, p)
+	return err != nil && (p.ViewAs() || errors.Is(err, term.ErrForbidden))
 }
 
 // procSources are the listing's answers: the registry's rows of tile, the

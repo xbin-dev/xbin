@@ -218,8 +218,8 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 			return SessionInfo{}, 403, errors.New(why)
 		}
 	}
-	if err != nil || rel == "" || !m.mayOpenOn(p, tile, m.minterOf(p)) {
-		return SessionInfo{}, 403, a.refused(tile, errors.New(noTerminalLevel))
+	if by := m.minterOf(p); err != nil || rel == "" || !m.mayOpenOn(p, tile, by) {
+		return SessionInfo{}, 403, a.refused(tile, m.noLevel(p, tile, by))
 	}
 	ceil, err := m.tokenCeiling(p, a.replaces) // a session's own token: no more than its session has (sessiontoken.go)
 	if err != nil {
@@ -239,6 +239,9 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 		}
 		if f := m.HistoryHomeFilter(p); f != nil && !f(meta) { // a session's own token: only its own kind of home (home.go)
 			return SessionInfo{}, 404, fmt.Errorf("no such past session %q", resume)
+		}
+		if err := m.mayResume(p, meta, ceil); err != nil { // of the tiles it had, whatever this start names (severalhist.go)
+			return SessionInfo{}, 403, err
 		}
 		if meta.Cwd != rel {
 			return SessionInfo{}, 400, errors.New("a past session resumes on the tile it ran on")

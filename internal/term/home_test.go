@@ -718,7 +718,7 @@ func TestHomeAdminPass(t *testing.T) {
 	}
 	// and what the routes refuse an admin, the events stream doesn't hand
 	// them: an event such a session publishes is marked as its person's alone
-	private := func(s *Session) bool {
+	published := func(s *Session) SessionEvent {
 		t.Helper()
 		var got []SessionEvent
 		m.OnEvent = func(_ string, ev SessionEvent) { got = append(got, ev) }
@@ -727,9 +727,9 @@ func TestHomeAdminPass(t *testing.T) {
 		if len(got) != 1 || got[0].ID != s.ID || got[0].Owner() != s.homeKey {
 			t.Fatalf("published: %+v", got)
 		}
-		return got[0].Private()
+		return got[0]
 	}
-	if !private(real) || private(onCopy) {
+	if !published(real).Private() || published(onCopy).Private() {
 		t.Fatal("events: a real-home session's must be its person's alone, a copy session's an admin may follow")
 	}
 	if err := m.MayDrive(real.ID, root); !errors.Is(err, ErrForbidden) {
@@ -756,10 +756,18 @@ func TestHomeAdminPass(t *testing.T) {
 	if why := encTile.mayReattach(root, false); why != encHomeRefusal {
 		t.Fatalf("an admin attaching to an encrypted person's tile-home session: %q", why)
 	}
+	// whoever views as her: her events there as its routes answer them
+	view := alice
+	view.Impersonator = "root"
+	for _, s := range []*Session{real, onCopy, encTile} {
+		if barred := m.MayDrive(s.ID, view) != nil; published(s).Unviewed() != barred || barred != (s == encTile) {
+			t.Errorf("viewing as her, the session on %s: barred %v, its events %v", s.Cwd, barred, published(s).Unviewed())
+		}
+	}
 	if m.adminPass(encTile, root) || m.MayKill(encTile.ID, root) != nil {
 		t.Fatal("an admin's pass into an encrypted person's tile-home session (or no end)")
 	}
-	if !private(encTile) {
+	if !published(encTile).Private() {
 		t.Fatal("an encrypted person's tile-home session's events aren't marked as theirs alone")
 	}
 	if why := encTile.mayReattach(alice, false); why != "" {

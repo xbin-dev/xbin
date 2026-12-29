@@ -256,7 +256,11 @@ func (m *Manager) Owner(id string) string {
 // one of the directory it opened in (sessiondir.go).
 func (m *Manager) mayReattach(s *Session, p auth.Principal) string {
 	if s.several() { // its person's alone, on each of its tiles (several.go)
-		return m.severalBar(s, p)
+		why := m.severalBar(s, p)
+		if why == "" && p.Component != "" { // a terminal is a person's to sit at: no token attaches, on one tile either
+			why = "a terminal is attached to by its person themselves, not with a session's token"
+		}
+		return why
 	}
 	return s.mayReattach(p, m.partitioned(s))
 }

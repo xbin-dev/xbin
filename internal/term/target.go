@@ -271,7 +271,7 @@ func (m *Manager) row(s *Session) SessionInfo {
 // record has committed, outside the plane's locks: it reads TileDeployments.
 func (m *Manager) PrimaryProtected(tile string) (restarted, ended int) {
 	primary := m.TileDeployments.deploymentsOf(tile).Primary
-	return m.retarget(tile, func(t Target) bool { return t.Deployment == "" || t.Deployment == primary })
+	return m.retarget(tile, primary+" of "+tile+", its primary deployment, was protected", func(t Target) bool { return t.Deployment == "" || t.Deployment == primary })
 }
 
 // PrimaryReassigned moves, the same way, the sessions on tile whose target
@@ -280,14 +280,15 @@ func (m *Manager) PrimaryProtected(tile string) (restarted, ended int) {
 // primary. Sessions that follow the primary follow the new one without a
 // restart. Called like PrimaryProtected, after the reassignment commits.
 func (m *Manager) PrimaryReassigned(tile, from, to string) (restarted, ended int) {
-	return m.retarget(tile, func(t Target) bool { return t.Deployment != "" && (t.Deployment == from || t.Deployment == to) })
+	return m.retarget(tile, tile+"'s primary deployment is "+to+" now", func(t Target) bool { return t.Deployment != "" && (t.Deployment == from || t.Deployment == to) })
 }
 
 // retarget restarts or ends the live sessions on tile whose target moved;
 // sessions without the tile API have no target and stay. An agent
 // session's restart runs in the background: it waits for the old session's
-// teardown, which saves the transcript it resumes from.
-func (m *Manager) retarget(tile string, moved func(Target) bool) (restarted, ended int) {
+// teardown, which saves the transcript it resumes from. why is said in one
+// on several tiles that ends (tileend.go).
+func (m *Manager) retarget(tile, why string, moved func(Target) bool) (restarted, ended int) {
 	def, _ := ChooseTarget(tile, m.TileDeployments.deploymentsOf(tile), true, "")
 	for _, s := range m.sorted() {
 		t, api := s.targetOn(tile)          // the session's target on this tile, of one on several (several.go)
@@ -300,6 +301,7 @@ func (m *Manager) retarget(tile string, moved func(Target) bool) (restarted, end
 				if _, _, _, err := m.RestartAgent(s.target.opener, s.ID, s.Net, s.gpu, true, &vm); err != nil {
 					slog.Warn("session target moved: the agent session did not restart", "id", s.ID, "tile", tile, "err", err)
 					if s.several() { // (refused before it ended: one of its other tiles is no longer its person's to open)
+						m.sayEnd(s, why+", and this session couldn't be started again: "+err.Error()+". It was ended.")
 						s.kill()
 					}
 				}
@@ -308,6 +310,7 @@ func (m *Manager) retarget(tile string, moved func(Target) bool) (restarted, end
 			continue
 		}
 		slog.Info("session target moved: ending the session", "id", s.ID, "tile", tile, "kind", s.kind)
+		m.sayEnd(s, why+", so this terminal was ended. Start it again.")
 		s.kill()
 		ended++
 	}
