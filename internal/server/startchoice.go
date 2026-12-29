@@ -548,8 +548,15 @@ func (s *Server) continuable(p auth.Principal, sid, tile string, others ...strin
 		return nil, "that session is busy (working, or waiting for its person)"
 	}
 	// what the follow-up tells it goes to THAT session's model: judged on its live source, as a message to it is
-	// (D250 review M3), never on what a new start there would run on
-	if why := s.liveRefusal(p, sid, info); why != "" {
+	// (D250 review M3), never on what a new start there would run on — but for one that is given more tiles: it is
+	// restarted on them before it is told anything, and runs on what their rules let a new one run on
+	adds, why := slices.DeleteFunc(slices.Clone(others), func(t string) bool { return slices.Contains(info.Tiles, t) }), ""
+	if len(adds) > 0 {
+		_, why = s.startTaintRefusal(p, sessionAsk{Cwd: tile, Tiles: others, Provider: info.Provider, Model: s.Term.AgentConnectorModel(sid)})
+	} else {
+		why = s.liveRefusal(p, sid, info)
+	}
+	if why != "" {
 		return nil, why
 	}
 	prov, _ := agent.Lookup(info.Provider)
@@ -569,7 +576,7 @@ func (s *Server) continuable(p auth.Principal, sid, tile string, others ...strin
 		if info.Home != nil {
 			out["home"] = info.Home.Mode // a fresh one stays what it is, whatever it is given
 		}
-		if adds := slices.DeleteFunc(slices.Clone(others), func(t string) bool { return slices.Contains(info.Tiles, t) }); len(adds) > 0 {
+		if len(adds) > 0 {
 			out["adds"] = adds
 		}
 	}

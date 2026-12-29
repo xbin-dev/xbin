@@ -96,6 +96,7 @@ func dryStart(s *Server, p auth.Principal, _ *http.Request, body []byte, row *de
 	}
 	if rows := rowsOf(shown); len(rows) > 1 {
 		preview["tiles"] = rows // who works there now, who else can change it: what the agent tells its person (startseveral.go)
+		s.markRows(p, rows)
 	}
 	if from, ok := shown["from"].(map[string]string); ok {
 		// what its approval would preselect, and from where — the coding agent and model it names first (D380): what

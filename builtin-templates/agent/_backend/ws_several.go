@@ -18,6 +18,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	xbin "github.com/xbin-dev/xbin/sdk"
 )
@@ -131,7 +133,7 @@ func wsBriefTiles(tile string, asked []wsNeed, find func(string) (string, error)
 		if err != nil {
 			return "", nil, fmt.Errorf("tiles[%d]: %w", i, err)
 		}
-		why := oneLineTitle(strings.TrimSpace(t.Why))
+		why := oneLineTitle(strings.Map(shownRune, t.Why)) // (xbind takes none that hides something)
 		switch {
 		case slices.ContainsFunc(tiles, func(n wsNeed) bool { return n.Tile == p }):
 			continue
@@ -144,6 +146,18 @@ func wsBriefTiles(tile string, asked []wsNeed, find func(string) (string, error)
 		return tiles[0].Tile, nil, nil
 	}
 	return tiles[0].Tile, tiles, nil
+}
+
+// shownRune is r where a line shows it, a space where it ends one, and
+// nothing (-1) for any other control or format character.
+func shownRune(r rune) rune {
+	switch {
+	case unicode.IsSpace(r):
+		return ' '
+	case notPlainRune(r) || r == utf8.RuneError:
+		return -1
+	}
+	return r
 }
 
 // wsStartTiles is what a start of b sends xbind of its tiles: all of them,

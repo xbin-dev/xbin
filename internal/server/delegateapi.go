@@ -672,6 +672,7 @@ func (s *Server) apiDelegateRequestNew(w http.ResponseWriter, r *http.Request) {
 	if out.Replaces != nil {
 		s.replaced(a, "request", out.Replaces.ID) // withdrawn in the same step: its notification goes, the log says so
 	}
+	s.markRequest(a, out)
 	if out.State == delegation.Approved { // a standing approval given since its call was refused allows it (delegation/sweep.go)
 		s.coveredDecision(a.user, out)
 		WriteJSON(w, http.StatusOK, out)
@@ -737,6 +738,7 @@ func (s *Server) apiDelegateRequest(w http.ResponseWriter, r *http.Request) {
 	if s.apiDelegateRequestOn(w, r, a, req) {                                                 // ?tiles=: a start on several, as the ones ticked would open (startseveral.go)
 		return
 	}
+	s.markRequest(a, req)
 	WriteJSON(w, http.StatusOK, a.shown(req))
 }
 

@@ -791,6 +791,9 @@ func (s *Server) apiStartDefaults(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusForbidden, p.UserID+" doesn't have terminal access to "+others[i]+": their agent can't start a tile agent there", delegationDocs)
 		return
 	}
+	for _, t := range others {
+		s.taint(p, t) // what may run there is its orgs' rules (the first's: the gate)
+	}
 	out := s.startDefaults(p, tile, others...)
 	if pick, why := s.startPick(p, tile, startSuggestion{}, nil, others...); why == "" {
 		prov, _ := agent.Lookup(pick.Harness)

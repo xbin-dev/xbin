@@ -55,7 +55,8 @@ import '/vendor/chat/tip.js'; // data-tip (D414)
 import '/vendor/bx-tile-icon.js'; // a standing approval's tile, named with its icon (D369)
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore } from '/vendor/agent-chrome-store.js';
-import { WidenGuard, shown, hiddenLine, signinName, noteBox, standingEl } from '/vendor/bx-agent-approve.js';
+import { WidenGuard, signinName, noteBox, standingEl } from '/vendor/bx-agent-approve.js';
+import { shown, hiddenLine } from '/vendor/agent-shown.js';
 import { NOTE, GROUP, pickable, pickSig, barFor, groupsOf, outcome, carries, selectAll, selectThese } from '/vendor/agent-decide-words.js';
 import { uncovered, onUnsettled } from '/vendor/agent-armed.js';
 import '/vendor/bx-agent-permits.js';

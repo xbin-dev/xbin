@@ -97,7 +97,8 @@ import { prettyLink } from '/vendor/agent-pretty.js'; // Show Pretty (D364)
 import '/vendor/bx-icons.js';
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore } from '/vendor/agent-chrome-store.js';
-import { uncovered, onUnsettled, shown, hiddenLine, signinRow, WidenGuard, noteBox, standingEl, heldLine, described } from '/vendor/bx-agent-approve.js';
+import { uncovered, onUnsettled, signinRow, WidenGuard, noteBox, standingEl, heldLine, described } from '/vendor/bx-agent-approve.js';
+import { shown, hiddenLine } from '/vendor/agent-shown.js';
 import { dangerCss, band, heading as dangerHeading, card as dangerCard } from '/vendor/agent-danger.js';
 import { DANGER, isDanger, dangerOf, dangerChosen, dangerBody, dangerArmed, dangerText } from '/vendor/agent-danger-words.js';
 import { NOTE } from '/vendor/agent-decide-words.js';

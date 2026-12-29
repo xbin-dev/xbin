@@ -119,6 +119,7 @@ func (s *Server) setFor(a delegateActor, cs delegation.ChangeSet) delegation.Cha
 	if a.own {
 		return cs
 	}
+	defer func() { s.markSet(a.p, cs) }() // (as it is told)
 	cs.Items = slices.Clone(cs.Items)
 	// A line that waits, whoever's it is — a personal line above all, the
 	// only kind that does: what it waits for is the line's own arguments,

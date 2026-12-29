@@ -2072,6 +2072,11 @@ body names the tiles:
  "reasons": {"apps/invoices": "it reads the orders API"}} // why each is needed, a line, the agent's words
 ```
 
+A reason is plain text of at most 300 characters: a line break, or any other
+control or format character (a bidirectional override, a zero-width space), is
+refused. An approval draws it as a quotation: xbind's own words of the tile
+stand beside it.
+
 - **Every rule is asked of each tile**, when it is filed, when its person
   allows it and when it opens: the person's terminal level, the
   conversation's scope, the tile's agent level, its orgs' rules for agents,
@@ -2088,7 +2093,11 @@ body names the tiles:
   first?, has?}`. `others`: who else can change its code, its owner first;
   `trusted`: the person trusts it all the same; `working`: how many agent
   sessions, anybody's, work there now. The coding agents, models and network
-  it offers are those every tile allows. `home.trust` and `signInTrust` are
+  it offers are those every tile allows. Such rows, and what may run on the
+  tiles, are their orgs' data wherever they are said — `GET
+  /delegate/start-defaults`, a dry run, a filed start, a plan's line — and
+  taint the conversation that reads them with the orgs of each tile.
+  `home.trust` and `signInTrust` are
   one question for all the tiles somebody else can change, each in the
   question's `tiles`: `home: "trust"` trusts each of them, `"fresh"` is
   the answer for each, and an approval that trusts says the bases of the
@@ -2101,21 +2110,25 @@ body names the tiles:
   which home it gets follow from the tiles left. What opens is a session on
   those, with xbind's one line after the brief that says which were left out
   (`preview.session.leftOut: {tiles, line}`); the request's `tiles` are then
-  the ones it has. With one left it is an ordinary session.
+  the ones it has. With one left it is an ordinary session. A tile left out
+  has tainted the conversation all the same: a coding agent its org forbids
+  can't take the brief on the others either (`409`).
 - **`knows: ["tiles"]`** is said by a client that shows each tile with its
   tick. Without it the approve, the Try again and a plan's apply of such a
   start are `409 {error, review: true}`, nothing decided.
 - **A follow-up.** `continue` names a session of the agent's on the same
-  tiles, or on fewer of them: `preview.session.continue` then says the ones
-  it has (`tiles`), the ones it would be given (`adds`) and its `home`
-  (`own` or `fresh`: a sheet asks which home only where it is given a tile
-  and is on the person's own); a row it has already is `has`, and stays. Approved, the session is restarted with them
-  and handed the brief: the answer is the new session's row with
-  `continued: true`, `was` (the id it replaces), and `resumed` — false where
-  its home had to change (an added tile somebody else can change, not
-  trusted): it then starts from the brief alone. A start on one tile never
-  continues a session on several, nor one on several a session on one: what
-  the preview then offers is a new session.
+  tiles, or on fewer of them: `preview.session.continue` then says the ones it
+  has (`tiles`), the ones it would be given (`adds`) and its `home` (`own` or
+  `fresh`: a sheet asks which home only where it is given a tile and is on the
+  person's own); a row it has already is `has`, and stays. Given tiles, it is
+  judged as a start on all of them, which is what it runs as from then: an
+  added tile's org rule holds it before it is told anything. Approved, the
+  session is restarted with them and handed the brief: the answer is the new
+  session's row with `continued: true`, `was` (the id it replaces), and
+  `resumed` — false where its home had to change (an added tile somebody else
+  can change, not trusted): it then starts from the brief alone. A start on
+  one tile never continues a session on several, nor one on several a session
+  on one: what the preview then offers is a new session.
 - **A resume** that names no tiles is on the ones that session had, those
   still there.
 - **Its session is one session.** What the conversation may know of it and

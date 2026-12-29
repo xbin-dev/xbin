@@ -582,7 +582,7 @@ func TestContinuingASeveralSession(t *testing.T) {
 	if code, why := w.allow(req.ID, map[string]any{"continue": true, "tiles": []string{"apps/x", "apps/b"}}); code != 409 {
 		t.Fatalf("a tile it has taken away: %d %s", code, why)
 	}
-	if code, why := w.allow(req.ID, map[string]any{"continue": true, "tiles": []string{"apps/x", "apps/a", "apps/b"}}); code != 200 {
+	if code, why := w.allow(req.ID, map[string]any{"continue": true, "tiles": []string{"apps/x", "apps/a", "apps/mail"}}); code != 200 {
 		t.Fatalf("allowed with one of the two: %d %s", code, why)
 	}
 	rec := w.do(w.full, "POST", severalStart, body, w.agent, header(HeaderTicket, req.ID))
@@ -590,12 +590,12 @@ func TestContinuingASeveralSession(t *testing.T) {
 		t.Fatalf("continued with more: %d %s", rec.Code, rec.Body.String())
 	}
 	more := decode[opened](t, rec)
-	if !more.Continued || !more.Resumed || more.Was != s.ID || more.ID == s.ID || !slices.Equal(more.Tiles, []string{"apps/x", "apps/a", "apps/b"}) {
+	if !more.Continued || !more.Resumed || more.Was != s.ID || more.ID == s.ID || !slices.Equal(more.Tiles, []string{"apps/x", "apps/a", "apps/mail"}) {
 		t.Fatalf("it is now %+v", more)
 	}
 	waitIdle(t, w.dWorld, more.ID)
 	told := w.told(more.ID)
-	if len(told) == 0 || !strings.HasPrefix(told[len(told)-1], "Also these.\n\nbob left apps/mail out") {
+	if len(told) == 0 || !strings.HasPrefix(told[len(told)-1], "Also these.\n\nbob left apps/b out") {
 		t.Fatalf("it was told %q", told)
 	}
 	if w.s.Term.AgentOrigin(more.ID) != dHolder {

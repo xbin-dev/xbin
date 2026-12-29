@@ -16,6 +16,7 @@
 import { html, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import '/vendor/bx-tile-icon.js';
+import { shown, quoted } from '/vendor/agent-shown.js';
 import { SET, isSet, setTiles, setRows, setBody, ticked, leftOut, trustOf } from '/vendor/agent-several-words.js';
 import { shortNames } from '/vendor/several.js';
 
@@ -112,9 +113,10 @@ export class SeveralStart {
   }
 }
 
-const rowText = (r) => html`<span class="tt"><span class="tn" data-see="name"><bx-tile-icon tile=${r.tile} size="16"></bx-tile-icon><span class="tp"><span class="muted">${r.tile.slice(0, r.tile.lastIndexOf('/') + 1)}</span><b>${r.tile.slice(r.tile.lastIndexOf('/') + 1)}</b></span>
+/** rowText(r): a row's words — the path and the agent's reason with what is hidden in them shown, the reason quoted: beside it stand xbin's own. */
+export const rowText = (r) => html`<span class="tt"><span class="tn" data-see="name"><bx-tile-icon tile=${r.tile} size="16"></bx-tile-icon><span class="tp"><span class="muted">${shown(r.tile.slice(0, r.tile.lastIndexOf('/') + 1))}</span><b>${shown(r.tile.slice(r.tile.lastIndexOf('/') + 1))}</b></span>
     ${r.facts.map((f) => html`<span class="chip" data-fact=${f.key} data-tip=${f.tip || nothing}>${f.text}</span>`)}</span>
-    <span class="tr small ${r.reason ? 'muted' : ''}" data-see="why">${r.reason}</span></span>`;
+    <span class="tr small ${r.reason ? 'muted' : ''}" data-see="why">${quoted(r.reason)}</span></span>`;
 
 /** planTiles(req, n): the tiles of line n of a plan, a start on several — read, not ticked: the line is taken or left whole. */
 export const planTiles = (req, n) => html`<dt>${SET.legend}</dt><dd><div class="tiles" data-tiles>${setRows(req).map((r) => html`<div class="tl" data-tile=${r.tile} data-row-key=${`${n}:${r.tile}`}>${rowText(r)}</div>`)}</div></dd>`;

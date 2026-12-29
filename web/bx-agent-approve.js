@@ -66,6 +66,7 @@ import '/vendor/bx-icons.js';
 import '/vendor/bx-tile-icon.js'; // the Tile row names the tile with its icon (D369)
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { prettyLink } from '/vendor/agent-pretty.js'; // Show Pretty (D364)
+import { shown, hiddenLine } from '/vendor/agent-shown.js';
 import '/vendor/chat/tip.js'; // data-tip (D414): what a fact means, on demand
 import { agentStore } from '/vendor/agent-chrome-store.js';
 import '/vendor/agent-signin.js';
@@ -81,7 +82,7 @@ import { HOLD } from '/vendor/agent-foot-words.js';
 import { pickOf, repick, picked, startView, choose, contChoice, messageView, askedParts, sheetBody, sheetHeading, SHEET, signedOutStart, offerSaved, SIGNED_OUT, allowBase, signinWith } from '/vendor/agent-start-words.js';
 import {
   CHOICES, DURATIONS, tile, levelWords, sends, undoWords, grantChoices, allowLabel, allowSpoken, approveBody, widerWords, sessionRows, settled,
-  stopRefusal, stopWords, reveal, HIDDEN_NOTE, clipText, clipNote, ownerWords, webRows, mcpRows, READ_WEB, TRY_AGAIN, STANDING, standingLines, briefShown,
+  stopRefusal, stopWords, clipText, clipNote, ownerWords, webRows, mcpRows, READ_WEB, TRY_AGAIN, STANDING, standingLines, briefShown,
   endRows, endLabel, END, BACK_TIP,
 } from '/vendor/agent-chrome-words.js';
 
@@ -94,11 +95,6 @@ export const HELD_ID = 'held';
 export const heldLine = () => html`<div class="banner held" id=${HELD_ID} role="status" data-held><bx-icon name="wait"></bx-icon><span class="hl"><b>${HOLD.line}</b> <span class="small muted">${HOLD.sub}</span></span></div>`;
 /** described(hold): the aria-describedby of a control the hold disables. */
 export const described = (hold) => (hold ? HELD_ID : nothing);
-
-/** shown(text): the agent's text as parts — each hidden character (bidi, zero-width, control) a chip, ⟨U+202E⟩, never interpreted. */
-export const shown = (text) => reveal(text).parts.map((p) => (p.hidden ? html`<span class="hid" data-tip=${`Hidden character ${p.hidden}`}>⟨${p.hidden}⟩</span>` : p.text));
-/** hiddenLine(text): above text that holds a hidden character, the line that says so (nothing for text that holds none). */
-export const hiddenLine = (text) => (reveal(text).hidden ? html`<div class="small hidnote" data-hidden><bx-icon name="warning"></bx-icon><span>${HIDDEN_NOTE}</span></div>` : nothing);
 
 const TOLD = 'What it will be told';
 export { uncovered, onUnsettled }; // (/vendor/agent-armed.js: shared with the sign-in card's trust button, the plan's review, the permission cards)
