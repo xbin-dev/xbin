@@ -108,11 +108,12 @@ export function makePages(ask, host = {}) {
     const way = { again: () => { load(); }, current: host.current };
     if (err) { render(saysTpl(err, way), el); return; }
     // what is said beside the pages: this version isn't kept, or what is seen isn't the newest one and that doesn't come
-    const w = widthOf(), old = [...got.values()].find((x) => x.bad && (gone(x.bad) || (x.url && x.of !== version && x.n > 2))), bad = stale || (old && old.bad), way2 = old && !stale ? { ...way, again: () => { old.hold = false; more(); } } : way;
+    const w = widthOf(), failed = stale ? null : [...got.values()].find((x) => x.bad && (gone(x.bad) || (x.url && x.of !== version && x.n > 2))), bad = stale || (failed && failed.bad);
+    if (failed) way.again = () => { failed.hold = false; more(); };
     render(html`<div class="pgs" tabindex="0" role="document" aria-label="Pages" @scroll=${scrolled}>${(sizes || [[612, 792]]).map(([pw, ph], i) => {
       const x = sizes && got.get(i + 1);
       return html`<div class="pg" data-page=${i + 1} style=${`width:${w}px;aspect-ratio:${pw || 612} / ${ph || 792}`}>${x && x.url ? html`<img alt=${`Page ${i + 1}`} src=${x.url}>` : x && x.bad ? html`<div class="pgw">${said(x.bad)}</div>` : nothing}</div>`;
-    })}</div>${bad ? html`<div class="pgn pgsays" role="status">${gone(bad) ? said(bad) : staleWords(bad)}${wayTpl(bad, way2)}</div>` : nothing}${sizes && sizes.length > 1 ? html`<div class="pgn" data-n aria-live="off">${at} / ${sizes.length}</div>` : nothing}`, el);
+    })}</div>${bad ? html`<div class="pgn pgsays" role="status">${gone(bad) ? said(bad) : staleWords(bad)}${wayTpl(bad, way)}</div>` : nothing}${sizes && sizes.length > 1 ? html`<div class="pgn" data-n aria-live="off">${at} / ${sizes.length}</div>` : nothing}`, el);
     watch();
   }
 

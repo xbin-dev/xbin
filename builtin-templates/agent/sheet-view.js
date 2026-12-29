@@ -45,7 +45,7 @@ export function makeSheet(ask, host = {}) {
   let err = null, stale = null;   // why there is no sheet; why a newer version isn't here (failure)
   let whole = null, open = false; // the text of the cell you are on that a page has only the beginning of; the line shows all of it
   let gen = 0, asking = 0, frame = 0, dead = false;
-  let many = false, fresh = true; // more tabs than fit; which are in sight is to be looked at again
+  let tabsCut = false, tabsNew = true; // more tabs than fit; which of them are in sight is to be looked at again
   let jumped = 0, calm = 0;       // when the grid last went on by several of its heights; until when nothing is asked for
   const v = {
     el, id: `sh${++made}`, sheets: null, at: 0, // the workbook's sheets, the one shown
@@ -59,7 +59,7 @@ export function makeSheet(ask, host = {}) {
 
   // failure: an answer that didn't come. Where the next one may, it is asked for by itself, later each time
   const failure = (e, again, n) => ({ e, n, again, timer: lasts(e) ? 0 : setTimeout(again, pause(n)) });
-  const over = (x) => { if (x) clearTimeout(x.timer); return null; };
+  const ended = (x) => { if (x) clearTimeout(x.timer); return null; };
 
   // --- what there is of a sheet ------------------------------------------------------------------
 
@@ -121,9 +121,9 @@ export function makeSheet(ask, host = {}) {
         if (b.pages.has(from) || asking >= AT_ONCE) continue;
         asking++;
         b.pages.set(from, null);
-        b.ask({ from }).then((p) => { if (v.holds(b)) { b.miss = over(b.miss); put(b, from, p); } }, (e) => {
+        b.ask({ from }).then((p) => { if (v.holds(b)) { b.miss = ended(b.miss); put(b, from, p); } }, (e) => {
           b.pages.delete(from);
-          if (v.holds(b) && (!b.miss || b.miss.now)) b.miss = failure(e, () => { over(b.miss); b.miss.now = true; redraw(); }, (b.miss ? b.miss.n : 0) + 1);
+          if (v.holds(b) && (!b.miss || b.miss.now)) b.miss = failure(e, () => { ended(b.miss); b.miss.now = true; redraw(); }, (b.miss ? b.miss.n : 0) + 1);
         }).finally(() => { asking--; redraw(); });
       }
     }
@@ -145,7 +145,7 @@ export function makeSheet(ask, host = {}) {
 
   async function load(n = 1) {
     const g = ++gen, was = cur(), at = v.at, name = v.sheets?.[at]?.name;
-    over(err); over(stale); // (what they say stays until there is an answer)
+    ended(err); ended(stale); // (what they say stays until there is an answer)
     draw();
     const rows = was && was.view ? [...needs(was)].filter((from) => from > 1) : []; // (those in sight come with it: nothing turns grey)
     let p, more;
@@ -165,7 +165,7 @@ export function makeSheet(ask, host = {}) {
     if (v.at !== at) return load(); // (another sheet was chosen meanwhile)
     const same = was && p.sheets[p.sheet].name === name;
     v.sheets = p.sheets; v.at = p.sheet; version = p.version;
-    books = new Map(); err = stale = null; fresh = true;
+    books = new Map(); err = stale = null; tabsNew = true;
     const b = bookOf(p, same ? was : null);
     if (same && p.sheet === at) for (const q of more) if (q && q[1].version === version && q[1].cells.length) put(b, q[0], q[1]);
     draw();
@@ -179,16 +179,16 @@ export function makeSheet(ask, host = {}) {
       const p = await ask({ ...(version ? { v: version } : {}), sheet: i });
       if (g !== gen) return;
       bookOf(p, null);
-      if (v.at === i) err = over(err);
+      if (v.at === i) err = ended(err);
     } catch (e) {
       if (g !== gen || v.at !== i) return;
-      over(err); err = failure(e, () => sheetOf(i, n + 1), n);
+      ended(err); err = failure(e, () => sheetOf(i, n + 1), n);
     }
     draw();
   }
   function go(i) {
     if (i === v.at && !err) return;
-    err = over(err); v.at = i; open = false; fresh = true;
+    err = ended(err); v.at = i; open = false; tabsNew = true;
     copying.moved();
     if (cur()) cur().back = true; else sheetOf(i);
     draw();
@@ -198,8 +198,8 @@ export function makeSheet(ask, host = {}) {
 
   function pick(sel) { cur().sel = sel; copying.moved(); }
 
-  // all: the text of the cell you are on, where a page has only its beginning
-  function all(b) {
+  // askWhole: the text of the cell you are on, where a page has only its beginning
+  function askWhole(b) {
     const { r, c } = b.sel, x = cellAt(b, r, c);
     if (!x || !x.m || (whole && whole.b === b && whole.r === r && whole.c === c)) return;
     const mine = whole = { b, r, c };
@@ -236,7 +236,7 @@ export function makeSheet(ask, host = {}) {
     const miss = b.miss && (b.miss.n > 2 || lasts(b.miss.e)) ? b.miss : null, bad = stale || miss;
     const why = !bad ? '' : bad === stale ? staleWords(bad.e) : said(bad.e);
     const say = copying.note || why || (b.late.size ? 'Calculating' : '');
-    return html`<span class="shnote ${why && !copying.note ? 'shbad' : ''}" role="status" data-tip=${why || nothing}>${say}</span>${bad && !copying.note ? wayTpl(bad.e, { again: () => { over(bad); bad.again(); }, current: host.current }, 'shact') : nothing}`;
+    return html`<span class="shnote ${why && !copying.note ? 'shbad' : ''}" role="status" data-tip=${why || nothing}>${say}</span>${bad && !copying.note ? wayTpl(bad.e, { again: () => { ended(bad); bad.again(); }, current: host.current }, 'shact') : nothing}`;
   }
 
   function footTpl(l) {
@@ -251,7 +251,7 @@ export function makeSheet(ask, host = {}) {
     };
     // (the wheel goes along them: a mouse has no other way there)
     const wheel = (e) => { const d = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : 0; if (d) { e.preventDefault(); e.currentTarget.scrollLeft += e.deltaMode ? d * 40 : d; } };
-    return html`<div class="shfoot">${sheets.length > 1 && many ? html`<button class="shlist" aria-label="All sheets" aria-haspopup="menu" data-tip="All sheets" @click=${list}><bx-icon name="list"></bx-icon></button>` : nothing}
+    return html`<div class="shfoot">${sheets.length > 1 && tabsCut ? html`<button class="shlist" aria-label="All sheets" aria-haspopup="menu" data-tip="All sheets" @click=${list}><bx-icon name="list"></bx-icon></button>` : nothing}
       ${sheets.length > 1 ? html`<div class="shtabs" role="tablist" aria-label="Sheets" @keydown=${tabKeys} @wheel=${wheel}>${sheets.map((s, i) => html`<button class="shtab" role="tab" data-sheet=${i} aria-selected=${i === at ? 'true' : 'false'} tabindex=${i === at ? '0' : '-1'} data-tip-title=${s.hidden ? s.name : nothing}
         data-tip=${s.hidden ? 'Hidden in the workbook' : wide(v, s.name) > 180 ? s.name : nothing} @click=${() => go(i)}>${icon(s) ? html`<bx-icon name=${icon(s)}></bx-icon>` : nothing}<span>${s.name}</span></button>`)}</div>` : html`<div class="shtabs"></div>`}
       ${left.length || (l && l.cut) ? html`<div class="shleft">${left.map(([name, n, word]) => html`<span data-left=${word} data-tip=${`${plural(n, word)} not shown`}><bx-icon name=${name}></bx-icon>${n}</span>`)}${l && l.cut ? html`<span data-left="cut" data-tip="The file has more"><bx-icon name="ellipsis"></bx-icon>${l.rows.toLocaleString('en')} rows</span>` : nothing}</div>` : nothing}</div>`;
@@ -267,27 +267,27 @@ export function makeSheet(ask, host = {}) {
   function tabs() {
     const t = el.querySelector('.shtabs'), on = t && t.querySelector('[aria-selected=true]');
     if (!on || !t.clientWidth) return;
-    fresh = false;
-    const x = on.offsetLeft - t.offsetLeft, was = many;
+    tabsNew = false;
+    const x = on.offsetLeft - t.offsetLeft, was = tabsCut;
     if (x < t.scrollLeft) t.scrollLeft = x; else if (x + on.offsetWidth > t.scrollLeft + t.clientWidth) t.scrollLeft = x + on.offsetWidth - t.clientWidth;
-    many = t.scrollWidth > t.clientWidth;
-    if (many !== was) { fresh = true; redraw(); }
+    tabsCut = t.scrollWidth > t.clientWidth;
+    if (tabsCut !== was) { tabsNew = true; redraw(); }
   }
 
   function draw() {
     const g = grid();
     if (dead || (g && !g.clientWidth)) return; // (it is out of the page: drawn when it is back)
     cancelAnimationFrame(frame); frame = 0;
-    const sheet = v.sheets && v.sheets[v.at], real = cur(), once = () => { const { again } = err; err = over(err); again(); draw(); };
+    const sheet = v.sheets && v.sheets[v.at], real = cur(), once = () => { const { again } = err; err = ended(err); again(); draw(); };
     const say = err ? saysTpl(err.e, { again: once, current: host.current }) : sheet && sheet.chart ? html`<div class="shsay">A chart, which isn’t drawn here</div>` : real && !real.layout.rows ? html`<div class="shsay">Empty</div>` : null;
     const b = real || (ghost ||= blank({ rows: 99, cols: 26, page: 99, width: 72, height: 20 }, { ghost: true, sel: { r: 0, c: 0, r2: 0, c2: 0 } }));
     if (b.digit !== v.digit) axes(b);
-    if (!b.ghost && !say) all(b);
+    if (!b.ghost && !say) askWhole(b);
     el.setAttribute('aria-busy', real || err ? 'false' : 'true');
     render(html`<i class="shdig" aria-hidden="true">0000000000</i>${say || html`${barTpl(b)}
       <div class="shgrid ${b.layout.noLines ? 'shplain' : ''} ${b.ghost ? 'shghost' : ''}" role="grid" tabindex="0" aria-readonly="true" aria-multiselectable="true" aria-label=${(sheet && sheet.name) || 'Sheet'} aria-rowcount=${b.ghost ? nothing : b.layout.rows} aria-colcount=${b.ghost ? nothing : b.layout.cols}
         @scroll=${scrolled} @focus=${() => getSelection()?.removeAllRanges()} @keydown=${keys.key} @mousedown=${keys.hold} @pointerdown=${keys.down} @pointermove=${keys.move} @pointerup=${keys.up} @pointercancel=${keys.up}>${gridTpl(v, b, g)}</div>`}${footTpl(real && real.layout)}`, el);
-    if (fresh) tabs();
+    if (tabsNew) tabs();
     const now = grid();
     if (now && !g && now.clientWidth) { draw(); return; } // (there was no box to measure before)
     if (!now || b.ghost) return;
@@ -313,14 +313,14 @@ export function makeSheet(ask, host = {}) {
       v.digit = w; v.fonts = { base: `${s.fontSize} ${s.fontFamily}`, mono: `${css('--bx-mono-size') || s.fontSize} ${css('--bx-mono') || 'monospace'}` };
       forget();
     }
-    fresh = true;
+    tabsNew = true;
     if (is) draw();
   });
   draw();
   fit.observe(el); fit.observe(el.querySelector('.shdig'));
   return {
     el, focus, load: () => load(),
-    moved() { if (cur()) cur().back = true; fresh = true; draw(); },
-    close() { dead = true; gen++; over(err); over(stale); for (const b of books.values()) over(b.miss); books = new Map(); keys.stop(); fit.disconnect(); cancelAnimationFrame(frame); },
+    moved() { if (cur()) cur().back = true; tabsNew = true; draw(); },
+    close() { dead = true; gen++; ended(err); ended(stale); for (const b of books.values()) ended(b.miss); books = new Map(); keys.stop(); fit.disconnect(); cancelAnimationFrame(frame); },
   };
 }

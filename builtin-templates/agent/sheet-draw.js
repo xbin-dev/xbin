@@ -10,6 +10,10 @@
 // A cell in frozen columns or rows stays while the rest is scrolled under it,
 // so what reaches out of them (a merged cell, a long text) is drawn twice then:
 // in the frozen part, cut at its edge, and at its true place in the rest.
+//
+// No number is shown that could be read as another one: where a cell has no room
+// for it it is ####, and what of a text is out of sight, or under the frozen
+// columns, fades toward there.
 import { html, nothing } from '/vendor/lit-all.min.js';
 import { colours, figure, letters, reach, room, runs, span, step } from './model/sheet.js';
 
@@ -121,8 +125,8 @@ export function gridTpl(v, b, g) {
   // elements of what went, and none of the others is touched. n: how many places (never fewer than there were); first: the
   // first of them all, so that they stand in their order while nothing is scrolled
   const slots = (list, n, first, fn) => { const out = Array(n).fill(nothing); for (const i of list) out[(i - first) % n] = fn(i); return out; };
-  const across = b.across = Math.max(b.across || 1, c1 - c0 + 1), all = those(rows, r0, r1), far = r1 - r0 + 1;
-  const deep = far < 400 ? (b.deep = Math.max(b.deep || 1, far)) : 0; // (0: most of them are hidden; those shown, in their order)
+  const across = b.across = Math.max(b.across || 1, c1 - c0 + 1), all = those(rows, r0, r1), many = r1 - r0 + 1;
+  const downward = many < 400 ? (b.downward = Math.max(b.downward || 1, many)) : 0; // (0: most of them are hidden; those shown, in their order)
 
   // hashes: what a number that has no room is shown as, as a spreadsheet does: cut, it would read as a smaller one
   const hashes = (w, k) => '#'.repeat(Math.max(1, Math.floor((w - TEXT - k.side) / (wide(v, '#', k.face) * k.size))));
@@ -153,7 +157,7 @@ export function gridTpl(v, b, g) {
       cls += num ? ' shfig' : wraps ? ' shwr' : far > w ? ' shov' : '';
       if (far > w) most ||= far - TEXT + 1;
       if (most) own = `max-width:${most}px;`;
-      if (at.free && tip === nothing) own += fading(at, c <= fc, across, k.side, wraps ? w - TEXT : Math.min(all - k.side, num ? all : most || w - TEXT - k.side));
+      if (at.free && tip === nothing) own += fading(at, c <= fc, across, k.side, wraps ? Math.min(w - TEXT, wide(v, text, k.face, w / k.size) * k.size) : Math.min(all - k.side, num ? all : most || w - TEXT - k.side));
       if (x.q) cls += ' shno'; else if (x.e === 'o') cls += k.muted;
     }
     if (at.wait) cls += ' shwait';
@@ -188,32 +192,42 @@ export function gridTpl(v, b, g) {
     return 0;
   }
 
+  // mergedTpl: merged cell q, which begins at row, column of a part: all of it, at its place, cut at the edge of what is frozen
+  //   still, top  the part is in the frozen columns, in the frozen rows
+  function mergedTpl(q, row, still, top, waits) {
+    const [c, r] = q, page = b.pages.get(pageOf(b, r)), c2 = Math.min(q[2], l.cols), r2 = Math.min(q[3], l.rows), x = cols.start(c), y = rows.start(r);
+    let cell = page ? (page[r - pageOf(b, r)] || [])[c - 1] : null, w = cols.start(c2) + cols.size(c2) - x;
+    let under = right && c <= fc ? Math.max(0, x + w - fixed) : 0; // how much of it is right of the frozen columns
+    const h = rows.start(r2) + rows.size(r2) - y, below = top && down ? Math.max(0, y + h - froze) : 0;
+    // (a number is whole in the frozen part, or #### there: not one half here and one there)
+    if (under && cell && figure(cell)) { if (still) { w -= under; under = 0; } else cell = { ...cell, t: '' }; }
+    return cellTpl(cell, r, c, { x: b.num + x, w, y: y - rows.start(row), h, over: q, wait: !page && waits, twin: (!still && c <= fc) || (!top && r <= fr), free: !still,
+      cut: (still && under) || below ? `clip-path:inset(0 ${still ? under : 0}px ${below}px 0);` : '' });
+  }
+
   // rowTpl: row r of the part of rows first to last (the frozen ones, or the rest)
   function rowTpl(r, first, last) {
     const page = b.pages.get(pageOf(b, r)), cells = page ? page[r - pageOf(b, r)] || [] : null, m = merged.get(r), top = r <= fr;
-    let over = false; // does a cell of the frozen columns reach into the rows under this one?
+    let deep = false; // does a cell of the frozen columns reach into the rows under this one?
     const part = (a, z, still) => {
-      const n = still ? z : across, at0 = still ? 1 : fc + 1, out = Array(n + 1).fill(nothing), from = !still && right && cells ? lead(cells, r, a) : 0;
+      const n = still ? z : across, base = still ? 1 : fc + 1, out = Array(n + 1).fill(nothing), from = !still && right && cells ? lead(cells, r, a) : 0;
       if (from) out[n] = cellTpl(cells[from - 1], r, from, { x: b.num + cols.start(from), w: cols.size(from), row: cells, twin: from <= fc, free: true });
       for (let c = a; c <= z; c++) {
         if (!cols.size(c)) continue;
         const q = m && m.find((x) => c >= x[0] && c <= x[2]);
-        if (!q) { out[(c - at0) % n] = cellTpl(cells && cells[c - 1], r, c, { x: b.num + cols.start(c), w: cols.size(c), row: cells, edge: still && right ? fixed - cols.start(c) : 0, free: !still }); continue; }
-        // a merged cell is drawn once in each part it reaches into, by the first of its rows and columns shown there: all of
-        // it, at its place, cut at the edge of what is frozen. While nothing is scrolled the part it begins in has it alone
-        if (c !== shown(cols, Math.max(q[0], a)) || r !== shown(rows, Math.max(q[1], first)) || (!still && !right && q[0] <= fc) || (!top && !down && q[1] <= fr)) continue;
-        if (still && q[3] > r) over = true;
-        const p0 = b.pages.get(pageOf(b, q[1])), z2 = Math.min(q[2], l.cols), z3 = Math.min(q[3], l.rows), x0 = cols.start(q[0]), y0 = rows.start(q[1]);
-        let x = p0 ? (p0[q[1] - pageOf(b, q[1])] || [])[q[0] - 1] : null, w = cols.start(z2) + cols.size(z2) - x0, cx = right && q[0] <= fc ? Math.max(0, x0 + w - fixed) : 0;
-        const h = rows.start(z3) + rows.size(z3) - y0, cy = top && down ? Math.max(0, y0 + h - froze) : 0;
-        if (cx && x && figure(x)) { if (still) { w -= cx; cx = 0; } else x = { ...x, t: '' }; } // (a number is whole in the frozen part, or #### there: not one half here and one there)
-        out[(c - at0) % n] = cellTpl(x, q[1], q[0], { x: b.num + x0, w, y: y0 - rows.start(r), h, cut: (still && cx) || cy ? `clip-path:inset(0 ${still ? cx : 0}px ${cy}px 0);` : '', over: q, wait: !p0 && !!cells, twin: (!still && q[0] <= fc) || (!top && q[1] <= fr), free: !still });
+        if (!q) out[(c - base) % n] = cellTpl(cells && cells[c - 1], r, c, { x: b.num + cols.start(c), w: cols.size(c), row: cells, edge: still && right ? fixed - cols.start(c) : 0, free: !still });
+        // a merged one is drawn once in each part it reaches into, by the first of its rows and columns shown there; while
+        // nothing is scrolled the part it begins in has it alone
+        else if (c === shown(cols, Math.max(q[0], a)) && r === shown(rows, Math.max(q[1], first)) && (still || right || q[0] > fc) && (top || down || q[1] > fr)) {
+          if (still && q[3] > r) deep = true;
+          out[(c - base) % n] = mergedTpl(q, r, still, top, !!cells);
+        }
       }
       return out;
     };
     const still = part(1, fc, true);
     return html`<div class="shrow ${cells ? '' : 'shwait'}" role="row" aria-rowindex=${r} style=${`top:${(top ? HEAD : up) + rows.start(r)}px;height:${rows.size(r)}px`}>
-      <div class="shfix ${fc ? 'shfz' : ''}" role="presentation" style=${`width:${b.num + fixed}px${over ? `;z-index:${3 + last - r}` : ''}`}><div class="shn ${r >= sel.r1 && r <= sel.r2 ? 'shon' : ''}" role="rowheader" data-n=${r} style=${`width:${b.num}px`}>${r}</div>${still}</div>${part(c0, c1, false)}</div>`;
+      <div class="shfix ${fc ? 'shfz' : ''}" role="presentation" style=${`width:${b.num + fixed}px${deep ? `;z-index:${3 + last - r}` : ''}`}><div class="shn ${r >= sel.r1 && r <= sel.r2 ? 'shon' : ''}" role="rowheader" data-n=${r} style=${`width:${b.num}px`}>${r}</div>${still}</div>${part(c0, c1, false)}</div>`;
   }
 
   const letter = (c) => html`<div class="shl ${c >= sel.c1 && c <= sel.c2 ? 'shon' : ''}" role="columnheader" data-l=${c} style=${`left:${b.num + cols.start(c)}px;width:${cols.size(c)}px;height:${HEAD}px`}>${letters(c)}</div>`;
@@ -222,5 +236,5 @@ export function gridTpl(v, b, g) {
       <div class="shrow" role="row" style=${`top:0;height:${HEAD}px`}><div class="shfix ${fc ? 'shfz' : ''}" role="presentation" style=${`width:${b.num + fixed}px`}><div class="shn" style=${`width:${b.num}px`}></div>${those(cols, 1, fc).map(letter)}</div>${slots(those(cols, c0, c1), across, fc + 1, letter)}</div>
       ${those(rows, 1, fr).map((r) => rowTpl(r, 1, fr))}
     </div>
-    ${deep ? slots(all, deep, fr + 1, (r) => rowTpl(r, r0, r1)) : all.map((r) => rowTpl(r, r0, r1))}</div>`;
+    ${downward ? slots(all, downward, fr + 1, (r) => rowTpl(r, r0, r1)) : all.map((r) => rowTpl(r, r0, r1))}</div>`;
 }
