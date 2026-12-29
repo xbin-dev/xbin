@@ -82,7 +82,7 @@ var (
 
 	errThumbFormat = errors.New("not an image this backend can scale (PNG, JPEG, GIF, WebP, TIFF or BMP)")
 	errThumbLarge  = errors.New("image too large to scale")
-	errThumbLoad   = errors.New("the picture can't be loaded")
+	errThumbBroken = errors.New("undecodable image")
 )
 
 // thumbReq is one request, normalized.
@@ -154,17 +154,14 @@ func handleThumb(w http.ResponseWriter, r *http.Request) {
 		var asIs bool
 		out, asIs, err = makeShown(r.Context(), f, tr)
 		switch {
-		case errors.Is(err, errDocBusy), errors.Is(err, errDocShort):
-			docRefuse(w, err)
-			return
 		case errors.Is(err, errThumbFormat):
 			xbin.WriteError(w, http.StatusUnsupportedMediaType, err.Error())
 			return
-		case errors.Is(err, errThumbLoad):
-			xbin.WriteError(w, 502, err.Error())
-			return
-		case err != nil:
+		case errors.Is(err, errThumbLarge), errors.Is(err, errThumbBroken):
 			xbin.WriteError(w, http.StatusUnprocessableEntity, err.Error())
+			return
+		case err != nil: // (it isn't the picture)
+			docRefuse(w, err)
 			return
 		}
 		if !asIs && len(out) <= thumbMaxCached { // the source is in the blob cache already
@@ -189,18 +186,16 @@ func makeShown(ctx context.Context, f *ReplFile, tr thumbReq) (out []byte, asIs 
 		out, err = docOnce(ctx, agent.asDoc(f), personsTurn, "picture", pictureArgs{tr.w, tr.h, tr.fmt}, &ok)
 		var e *docError
 		switch {
-		case err == nil, errors.Is(err, errDocBusy), errors.Is(err, errDocShort):
+		case !errors.As(err, &e), e.Code >= 500: // (it isn't the picture)
 			return out, false, err
-		case !errors.As(err, &e):
-			return nil, false, fmt.Errorf("%w: %w", errThumbLoad, err)
-		case webp && tr.fmt == "auto", e.Code == http.StatusRequestEntityTooLarge:
+		case webp && tr.fmt == "auto", e.Code == http.StatusRequestEntityTooLarge, e == errDocMemory, e == errDocSlow:
 			return nil, false, errThumbLarge
 		}
 		return nil, false, errThumbFormat
 	}
 	src, err := agent.readBlob(ctx, f.Blob)
 	if err != nil {
-		return nil, false, fmt.Errorf("%w: %w", errThumbLoad, err)
+		return nil, false, err
 	}
 	select {
 	case thumbSem <- struct{}{}:
@@ -310,10 +305,10 @@ func makeThumb(src []byte, tr thumbReq) (out []byte, asIs bool, err error) {
 		if errors.Is(err, image.ErrFormat) {
 			return nil, false, errThumbFormat
 		}
-		return nil, false, fmt.Errorf("undecodable image: %w", err)
+		return nil, false, fmt.Errorf("%w: %v", errThumbBroken, err)
 	}
 	if cfg.Width <= 0 || cfg.Height <= 0 {
-		return nil, false, fmt.Errorf("undecodable image: %dx%d", cfg.Width, cfg.Height)
+		return nil, false, fmt.Errorf("%w: %dx%d", errThumbBroken, cfg.Width, cfg.Height)
 	}
 	px := int64(cfg.Width) * int64(cfg.Height)
 	if px > thumbMaxPixels || px*decodedBytesPerPixel(format, cfg) > most {
@@ -352,7 +347,7 @@ func makeThumb(src []byte, tr thumbReq) (out []byte, asIs bool, err error) {
 	}
 	img, err := decodePicture(src)
 	if err != nil {
-		return nil, false, fmt.Errorf("undecodable image: %w", err)
+		return nil, false, fmt.Errorf("%w: %v", errThumbBroken, err)
 	}
 	// A GIF's first frame may be smaller than its canvas: scale what decoded.
 	b := img.Bounds()

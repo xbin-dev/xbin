@@ -12,6 +12,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -155,6 +156,9 @@ func (ag *Agent) runFileTool(ctx context.Context, run *Run, cfg Config, name str
 			if err == nil {
 				return sliceLines(out, toInt(args["offset"]), toInt(args["limit"])), nil
 			}
+			if errors.Is(err, errNotLoaded) {
+				return "", err
+			}
 			docErr = " — and as a document it doesn't read: " + err.Error()
 		}
 		if f.Binary {
@@ -163,9 +167,11 @@ func (ag *Agent) runFileTool(ctx context.Context, run *Run, cfg Config, name str
 			// Large text is held the same way and reads as text.
 			data, rerr := []byte(nil), error(nil)
 			if isTextMime(f.Mime) {
-				data, rerr = ag.readBlob(ctx, f.Blob)
+				if data, rerr = ag.readBlob(ctx, f.Blob); rerr != nil {
+					return "", fmt.Errorf("%s: %w", path, rerr)
+				}
 			}
-			if data == nil || rerr != nil || !utf8.Valid(data) {
+			if data == nil || !utf8.Valid(data) {
 				hint := "it cannot be read as text"
 				switch {
 				case visionMimes[f.Mime]:

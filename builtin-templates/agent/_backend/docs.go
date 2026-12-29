@@ -285,7 +285,7 @@ func readDocument(ctx context.Context, f docFile, args map[string]any) (string, 
 // ending says (what the reader itself says has it already).
 func docAsked(ctx context.Context, f docFile, op string, args, out any) ([]byte, error) {
 	file, err := docOnce(ctx, f, toolsTurn, op, args, out)
-	if docEnded(err) || errors.Is(err, errDocBusy) {
+	if docEnded(err) || errors.Is(err, errDocBusy) || errors.Is(err, errNotLoaded) {
 		err = fmt.Errorf("%s: %w", f.Name, err)
 	}
 	return file, err

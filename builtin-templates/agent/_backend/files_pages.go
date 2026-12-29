@@ -81,9 +81,8 @@ func (n errPageNone) Error() string {
 	return fmt.Sprintf("it has %d pages", int(n))
 }
 
-// errPagesLoad: the file isn't at fault. The store didn't give it, or there
-// is nothing to read it with.
-type errPagesLoad struct{ error }
+// errPagesNoReader: no file is at fault, there is nothing to read one with.
+var errPagesNoReader = &docError{"PDFs can't be read here: what reads them doesn't start", http.StatusBadGateway}
 
 // --- what is asked, and who sees to it --------------------------------------
 
@@ -324,12 +323,13 @@ func (d *pageDesk) load(ctx context.Context, doc *pageDoc) error {
 		d.file, d.fileOf = nil, "" // (the last one's, before there are two)
 		data, err := doc.ag.readBlob(ctx, doc.blob)
 		if err != nil {
-			return errPagesLoad{err}
+			return err
 		}
 		d.file, d.fileOf = data, doc.blob
 	}
 	if _, err := pdfiumPool(); err != nil {
-		return errPagesLoad{err}
+		logf("%v", err)
+		return errPagesNoReader
 	}
 	return nil
 }
@@ -490,12 +490,13 @@ func refusePDF(w http.ResponseWriter, r *http.Request, err error) {
 	h.Set("Cache-Control", "no-store")
 	code := http.StatusUnprocessableEntity
 	var none errPageNone
-	var load errPagesLoad
+	var said *docError
 	switch {
 	case errors.As(err, &none):
 		code = http.StatusNotFound
-	case errors.As(err, &load):
-		code = http.StatusBadGateway
+	case errors.As(err, &said), errors.Is(err, errNotLoaded):
+		docRefuse(w, err)
+		return
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, errPDFBusy):
 		code, err = http.StatusServiceUnavailable, errPagesBusy
 	case errors.Is(err, errPDFLocked):

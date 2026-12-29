@@ -537,7 +537,7 @@ func TestPagesBrokenForAll(t *testing.T) {
 		}
 	}
 	until(t, "done", d.idle)
-	if _, err := d.ask(context.Background(), ag, "nowhere", 1, 256); !errors.As(err, &errPagesLoad{}) {
+	if _, err := d.ask(context.Background(), ag, "nowhere", 1, 256); err != errNotLoaded {
 		t.Fatalf("no such blob: %v", err)
 	}
 }
