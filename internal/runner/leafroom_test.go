@@ -541,6 +541,21 @@ func TestLeafRoomRaiseStartsTheRefused(t *testing.T) {
 	waitUntil(t, "the new version serves without a limit", func() bool { return statusOf(g.r, "apps/x") == "healthy g5" })
 }
 
+// covers D440 — the approvers are told before the refused version has ended,
+// and it can take a while to: a raise that comes at once starts it too.
+func TestLeafRoomRaisedAsItIsRefused(t *testing.T) {
+	g := newRoomRig(t, 1024)
+	g.r.room.held = func(inst *instance) int64 { return map[int]int64{2: 1500}[inst.gen] * mib }
+	g.r.OnOOM = func(OOMEvent) {
+		g.limit(2048)
+		g.r.ApplyLimits("apps/x", false)
+	}
+	g.r.Ensure(t.Context(), g.c)
+	g.full(1500)
+	g.r.Changed(g.c)
+	waitUntil(t, "the new version serves", func() bool { return statusOf(g.r, "apps/x") == "healthy g3" })
+}
+
 // covers D440 — with nobody serving, a new version isn't refused for its
 // size: the old one beside it only ends. A refusal would keep the tile down.
 func TestLeafRoomNobodyServesNobodyRefused(t *testing.T) {

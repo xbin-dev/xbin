@@ -454,6 +454,9 @@ func (r *Runner) takenBuild(c *registry.Component, s *state, epoch int, up <-cha
 		retry := s.built(err)
 		r.moved()
 		r.startEnded(s, err, epoch) // retry.go: a failure that can clear by itself is tried again later
+		if r.fitsNow(r.cgroups(), c.Path, s.dep, err) {
+			r.ChangedTile(c) // raised as soon as its refusal was told: ApplyLimits found no refused version yet
+		}
 		if !retry {
 			err = nil
 		}
