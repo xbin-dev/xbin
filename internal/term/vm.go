@@ -82,7 +82,7 @@ func (m *Manager) applyVM(spec *sandbox.Spec, rel string, o openOpts, disk strin
 		return nil, sbx.Refuse(errors.New(why))
 	}
 	p := m.VM.Policy()
-	release, err = m.VM.Reserve(rel, p.MemMiB)
+	release, err = m.VM.Reserve(o.vmOwner(rel), p.MemMiB)
 	if err != nil {
 		return nil, err
 	}

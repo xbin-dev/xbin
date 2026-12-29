@@ -53,21 +53,25 @@ type Others struct {
 
 // Sandbox is one registry entry as the caller sees it.
 type Sandbox struct {
-	ID         string    `json:"id"`
-	Kind       sbx.Kind  `json:"kind"`
-	Name       string    `json:"name,omitempty"`
-	Deployment string    `json:"deployment,omitempty"` // absent for main
-	Partition  string    `json:"partition,omitempty"`  // "user:<id>": a person's partition's backend
-	Owner      string    `json:"owner,omitempty"`      // the person a session or a partition is for
-	Mine       bool      `json:"mine"`                 // the caller drives it
-	Mode       sbx.Mode  `json:"mode"`
-	Parent     string    `json:"parent,omitempty"`
-	Started    int64     `json:"started"` // unix seconds
-	Status     string    `json:"status"`
-	Usage      Usage     `json:"usage"`
-	Limit      Limit     `json:"limit"`
-	Procs      []Process `json:"procs"`
-	ProcsNote  string    `json:"procsNote,omitempty"`
+	ID         string   `json:"id"`
+	Kind       sbx.Kind `json:"kind"`
+	Name       string   `json:"name,omitempty"`
+	Deployment string   `json:"deployment,omitempty"` // absent for main
+	Partition  string   `json:"partition,omitempty"`  // "user:<id>": a person's partition's backend
+	Owner      string   `json:"owner,omitempty"`      // the person a session or a partition is for
+	Mine       bool     `json:"mine"`                 // the caller drives it
+	Mode       sbx.Mode `json:"mode"`
+	// Tiles is every tile of a session on several (D441), its first first.
+	// What it uses and its processes are on none of them alone: Usage's
+	// values are null, Limit and Procs empty (GET /sandboxes has its use).
+	Tiles     []string  `json:"tiles,omitempty"`
+	Parent    string    `json:"parent,omitempty"`
+	Started   int64     `json:"started"` // unix seconds
+	Status    string    `json:"status"`
+	Usage     Usage     `json:"usage"`
+	Limit     Limit     `json:"limit"`
+	Procs     []Process `json:"procs"`
+	ProcsNote string    `json:"procsNote,omitempty"`
 }
 
 // Usage is a sandbox's latest sample (the 2 s sampler's, as GET /sandboxes
@@ -183,19 +187,26 @@ func (l *Lister) now() time.Time {
 func (l *Lister) List(tile string, c Caller, src Sources) Answer {
 	now := l.now()
 	out := Answer{Tile: tile, At: now.Unix(), CanKill: c.Admin, Sandboxes: []Sandbox{}}
-	var shown []sbx.Entry
+	var shown, own []sbx.Entry // own: those whose processes are this tile's
 	for _, e := range src.Entries {
-		if c.Admin || Shared(e) || c.Mine(e) {
-			shown = append(shown, e)
-		} else {
+		switch {
+		case !c.Admin && !Shared(e) && !c.Mine(e):
 			out.Others.Sandboxes++
+			continue
+		case len(e.Tiles) == 0:
+			own = append(own, e)
 		}
+		shown = append(shown, e)
 	}
-	pids := l.assign(shown, src)
+	pids := l.assign(own, src)
 	prev, cur := l.readings(c.Reader, tile, now)
 	uptime := l.Proc.Uptime()
 	for _, e := range shown {
 		s := describe(e, c, src)
+		if len(e.Tiles) > 0 {
+			out.Sandboxes = append(out.Sandboxes, s)
+			continue
+		}
 		s.Procs, s.ProcsNote = l.procs(e, pids[e.ID], Shared(e) || c.Mine(e), uptime, prev, cur)
 		out.Sandboxes = append(out.Sandboxes, s)
 	}
@@ -230,6 +241,10 @@ func describe(e sbx.Entry, c Caller, src Sources) Sandbox {
 		s.Name = e.Name
 	case sbx.Backend:
 		s.Owner = strings.TrimPrefix(e.Partition, "user:")
+	}
+	if s.Tiles = e.Tiles; len(e.Tiles) > 0 {
+		s.Procs = []Process{}
+		return s
 	}
 	if src.Usage != nil {
 		s.Usage = src.Usage(e)

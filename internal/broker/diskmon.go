@@ -62,6 +62,29 @@ type Alert struct {
 	// Action offers raising the cap the alert is about (D203): set by the
 	// alert's source, its choices and approvers decorated per viewer.
 	Action *limits.Action `json:"action,omitempty"`
+	// Several is set for an alert about a session on several tiles (D441):
+	// Tile is the first of them, and Message says how many more.
+	Several *SeveralAlert `json:"-"`
+}
+
+// SeveralAlert is every tile an alert is about, and its words with all of
+// them named, for whoever may know each (Alert.forReader).
+type SeveralAlert struct {
+	Tiles   []string
+	Message string
+}
+
+// forReader is a as p reads it: one about a session on several tiles names
+// them all to an admin and to whoever can read each of them, its person
+// among those. Another reader of its first tile is told how many.
+func (a Alert) forReader(p auth.Principal, admin bool) Alert {
+	if a.Several == nil {
+		return a
+	}
+	if admin || p.Agent == "" && !slices.ContainsFunc(a.Several.Tiles, func(t string) bool { return !p.CanReadTile(t) }) {
+		a.Message = a.Several.Message
+	}
+	return a
 }
 
 type diskMon struct {
@@ -408,7 +431,7 @@ func (b *Broker) apiAlerts(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case a.Deployment != "" && !admin:
 		case a.System || admin || (a.Tile != "" && p.CanReadTile(a.Tile)):
-			out = append(out, a)
+			out = append(out, a.forReader(p, admin))
 		}
 	}
 	out = append(out, b.partitionAlerts(p, admin)...)      // switch requests: admins and the tile's readers (partitionswitch.go)

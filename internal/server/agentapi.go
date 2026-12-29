@@ -538,7 +538,7 @@ func (s *Server) apiAgentDelete(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, http.StatusNotImplemented, "terminals are not enabled")
 		return
 	}
-	if err := s.Term.MayKill(id, auth.PrincipalOf(r)); err != nil {
+	if err := s.Term.MayKill(id, auth.PrincipalOf(r)); err != nil && !(errors.Is(err, term.ErrForbidden) && s.admin(r)) { // (the admin console's page: xbin:admin)
 		apiErr(w, agentStatus(err), err.Error())
 		return
 	}
