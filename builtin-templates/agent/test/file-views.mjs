@@ -153,13 +153,7 @@ part('texts', async () => { // --- texts that have a view too
   await go(page, 'mark.svg');
   await page.waitForFunction(() => document.querySelector('#conv .fvpic img')?.naturalWidth === 40);
   ok('a drawing is a picture: nothing in it runs', !(await page.evaluate(() => window.__ran)));
-  const tif = () => page.evaluate(() => window.__asked.filter((x) => /tif/.test(x)).join());
-  await go(page, 'scan.tif');
-  await page.waitForFunction(() => document.querySelector('#conv .fvpic img')?.naturalWidth === 1);
-  ok('a scan is shown as the picture the backend makes of it', (await tif()) === 'thumb scan.tif v3 2048', await tif());
-  await go(page, 'odd.tif');
-  await page.waitForFunction(() => /This browser can’t show it/.test(document.querySelector('#conv .fvw')?.textContent || ''));
-  ok('…one it can’t read is left to the browser, and what that can’t show is said', (await tif()).endsWith('thumb odd.tif v3 2048,raw odd.tif v3'), await tif());
+
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 });
@@ -188,6 +182,23 @@ part('documents', async () => { // --- a PDF, a Word document, what has no view
   await page.waitForFunction(() => document.querySelector('#preview .pg[data-page="1"]')?.offsetWidth > 500);
   ok('a PDF shown large before it was scrolled is at its very beginning', (await page.$eval('#preview .pgs', (e) => e.scrollTop)) === 0, String(await page.$eval('#preview .pgs', (e) => e.scrollTop)));
   await page.click('#prev-close');
+  // a scan of several pages is pages as well
+  await asked(page);
+  await go(page, 'scan.tif');
+  await page.waitForFunction(() => document.querySelector('#conv .pg[data-page="1"] img')?.complete);
+  const count = (await page.textContent('#conv .pgn')).trim();
+  await page.$eval('#conv .pgs', (e) => { e.scrollTop = e.scrollHeight; });
+  await page.waitForFunction(() => [...document.querySelectorAll('#conv .pg img')].filter((i) => i.complete).length === 3);
+  const wide = await page.$$eval('#conv .pg', (e) => e.map((x) => x.offsetWidth)), of = await asked(page);
+  ok('a scan is its pages, the first of them and those after it; a slip of paper isn\'t blown up', of[0] === 'pages scan.tif v3' && of.filter((x) => /^page /.test(x)).length === 3 && count === '1 / 3' && wide[0] === wide[1] && wide[2] < wide[0] / 1.5, `${of.join()} ${wide.join()}`);
+  await go(page, 'odd.tif');
+  await page.waitForFunction(() => /This kind of TIFF can’t be shown/.test(document.querySelector('#conv .pgv')?.textContent || ''));
+  ok('…of a kind that isn’t read there the file itself is tried; what this browser can’t show is said, and can be downloaded', (await asked(page)).join() === 'pages odd.tif v3,raw odd.tif v3' && !(await page.$('#conv [data-way]')) && !!(await page.$('#fl-dl')));
+  // (Safari does show it: here a picture this browser knows stands in for one)
+  await page.evaluate(() => { window.__route('GET', /\/runs\/1\/raw\?path=odd/, () => fetch('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==')); });
+  await go(page, 'odd.tif');
+  await page.waitForFunction(() => document.querySelector('#conv .pgs > img')?.naturalWidth === 1);
+  ok('…and what it can is shown', !(await page.$('#conv .shsay')));
   await go(page, 'old.doc');
   await page.waitForFunction(() => /application\/msword/.test(document.querySelector('#conv .cvpad')?.textContent || ''));
   ok('a file nothing shows says its type and size', !(await page.$('#fl-large')));

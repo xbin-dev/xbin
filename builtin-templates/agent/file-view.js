@@ -25,7 +25,7 @@ import { html, render, unsafeHTML } from '/vendor/lit-all.min.js';
 import * as actions from './model/actions.js';
 import { makeAsks } from './model/asks.js';
 import { md } from './chat-md.js';
-import { lasts, pictureType, scan, viewOf } from './model/file-views.js';
+import { pictureType, scan, viewOf } from './model/file-views.js';
 import { makeSheet } from './sheet-view.js';
 import { SHEET_CSS } from './sheet-css.js';
 import { makePages, PAGES_CSS } from './pages-view.js';
@@ -66,7 +66,10 @@ export function makeView(run, file, host = {}) {
   let f = file;
   const base = `/api/${globalThis.xbin.self}`, own = (v) => ({ ...v, kind, host, load: (now) => { f = now || f; return v.load(); } });
   if (kind === 'sheet') return own(makeSheet((q, signal) => actions.sheet(run, f.path, { ...(f.version ? { v: f.version } : {}), ...q }, signal), host));
-  if (kind === 'pages') return own(makePages({ pages: (signal) => actions.pdfPages(run, f.path, f.version, signal), page: (n, w, v, signal) => actions.pdfPage(base, run, f.path, v || f.version, { n, w }, signal) }, host));
+  if (kind === 'pages') {
+    return own(makePages({ pages: (signal) => actions.pdfPages(run, f.path, f.version, signal), page: (n, w, v, signal) => actions.pdfPage(base, run, f.path, v || f.version, { n, w }, signal),
+      scan: scan(f) && ((signal) => actions.rawFile(base, run, f.path, f.version, signal)) }, host));
+  }
 
   const el = document.createElement('div');
   el.className = 'fvw';
@@ -92,10 +95,8 @@ export function makeView(run, file, host = {}) {
       };
     },
     async picture(signal) {
-      // (a scan the backend can't read either: this browser may)
-      const made = scan(f) ? await actions.pictureFile(base, run, f.path, f.version, signal).catch((e) => { if (e.status === 410 || !lasts(e)) throw e; }) : null;
-      const b = made || (f.binary ? await raw(signal) : new Blob([await text(signal)]));
-      return () => { free(); url = URL.createObjectURL(made || b.slice(0, b.size, pictureType(f))); render(html`<div class="fvpic" tabindex="0"><img alt=${f.path} src=${url} @error=${cannot}></div>`, el); };
+      const b = f.binary ? await raw(signal) : new Blob([await text(signal)]);
+      return () => { free(); url = URL.createObjectURL(b.slice(0, b.size, pictureType(f))); render(html`<div class="fvpic" tabindex="0"><img alt=${f.path} src=${url} @error=${cannot}></div>`, el); };
     },
     async sound(signal) { const b = await raw(signal); return () => { free(); url = URL.createObjectURL(b); render(html`<audio controls src=${url} aria-label=${f.path} @error=${cannot}></audio>`, el); }; },
     async film(signal) { const b = await raw(signal); return () => { free(); url = URL.createObjectURL(b); render(html`<video controls playsinline src=${url} aria-label=${f.path} @error=${cannot}></video>`, el); }; },

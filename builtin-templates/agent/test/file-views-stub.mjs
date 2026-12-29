@@ -46,7 +46,7 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
     window.__route('GET', /\/runs\/1\/view\?limit=1$/, () => j({ run: { id: 1 }, messages: [], steps: [], links: [], memory: {}, files: Object.keys(F).map((path) => ({ path })) }));
     window.__route('GET', /\/runs\/1\/file\?path=([^&]*)/, async (m, o) => { const p = decodeURIComponent(m[1]); return await wait(`file ${p}`, o) || (F[p] ? j({ path: p, ...F[p] }) : j({ error: 'no such file' }, 404)); });
     window.__route('PUT', /\/runs\/1\/file$/, (m, o) => { const b = JSON.parse(o.body), f = F[b.path] ||= { version: 0, bytes: 0, mime: '' }; f.content = b.content; f.version++; return j({ path: b.path, version: f.version, bytes: b.content.length }); });
-    window.__route('GET', /\/runs\/1\/thumb\?(.*)$/, (m) => { const q = new URLSearchParams(m[1]); ask.push(`thumb ${q.get('path')} v${q.get('v')} ${q.get('w')}`); return q.get('path') === 'odd.tif' ? j({ error: 'not an image' }, 415) : new Response(png, { headers: { 'Content-Type': 'image/png' } }); });
+
     window.__route('GET', /\/runs\/1\/raw\?(.*)$/, async (m, o) => { const q = new URLSearchParams(m[1]), what = `raw ${q.get('path')} v${q.get('v') || ''}`; ask.push(what); return await wait(what, o) || (q.get('path') === 'call.mp3' ? new Response(wav, { headers: { 'Content-Type': 'audio/wav' } }) : new Response('x')); });
     const LONG = 'long '.repeat(300), n = (t, more) => ({ t: String(t), k: 'n', ...more }), page = 200, many = (k, f) => Array.from({ length: k }, (_, i) => f(i + 1));
     // the workbooks: of each sheet its layout, and what a cell holds in version v (null: nothing)
@@ -118,8 +118,14 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
       return j({ version: v, sheets: book.map(({ name, hidden }) => ({ name, hidden })), sheet: i, from, ...(from === 1 ? { layout: { page, ...s.layout } } : {}), ...(late ? { late } : {}),
         cells: many(Math.max(0, Math.min(page, s.layout.rows + 1 - from)), (k) => many(s.layout.cols, (c) => s.cell(from + k - 1, c, v, late))), styles: s.styles || { 1: { b: true, z: 18 }, 2: { b: true, bg: '#1F3864', c: '#FFFFFF' } } });
     });
-    window.__route('GET', /\/runs\/1\/pages\?(.*)$/, async (m, o) => { const v = F['paper.pdf'].version; return await wait(`pages v${v}`, o) || j({ version: v, pages: 40, sizes: many(40, (k) => (k === 2 ? [792, 612] : window.__wide ? [792, 300] : [612, 792])) }); });
-    window.__route('GET', /\/runs\/1\/page\?(.*)$/, async (m, o) => { const q = new URLSearchParams(m[1]); ask.push(`page ${q.get('n')} ${q.get('w')}`); return await wait(`page ${q.get('n')} v${q.get('v')}`, o) || (+q.get('n') === 3 ? j({ error: 'this page can’t be drawn' }, 422) : new Response(png, { headers: { 'Content-Type': 'image/png' } })); });
+    window.__route('GET', /\/runs\/1\/pages\?(.*)$/, async (m, o) => {
+      const p = new URLSearchParams(m[1]).get('path'), v = F[p].version, no = await wait(`pages${p === 'paper.pdf' ? '' : ` ${p}`} v${v}`, o);
+      if (no) return no;
+      // (scans: a contract of three pages, one a slip of paper; and one of a kind that isn't read)
+      if (/tif$/.test(p)) { ask.push(`pages ${p} v${v}`); return p === 'odd.tif' ? j({ error: 'this kind of TIFF can\'t be shown' }, 415) : j({ version: v, pages: 3, sizes: [[595, 842], [595, 842], [120, 60]] }); }
+      return j({ version: v, pages: 40, sizes: many(40, (k) => (k === 2 ? [792, 612] : window.__wide ? [792, 300] : [612, 792])) });
+    });
+    window.__route('GET', /\/runs\/1\/page\?(.*)$/, async (m, o) => { const q = new URLSearchParams(m[1]); ask.push(`page ${q.get('n')} ${q.get('w')}`); return await wait(`page ${q.get('n')} v${q.get('v')}`, o) || (+q.get('n') === 3 && q.get('path') === 'paper.pdf' ? j({ error: 'this page can’t be drawn' }, 422) : new Response(png, { headers: { 'Content-Type': 'image/png' } })); });
     window.__route('GET', /\/runs\/1\/drawn\?(.*)$/, async (m, o) => await wait('drawn', o) || j({ version: 1, kind: 'docx', html: '<!doctype html><html><body><p id="p">Dear Ada</p><script>window.top.__ran = 1</script><img src="https://x.test/beacon"></body></html>' }));
     window.__downloads = [];
     window.xbin.download = (name) => { window.__downloads.push(name); };
