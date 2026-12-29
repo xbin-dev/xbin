@@ -83,9 +83,9 @@ func TestStoreIsLost(t *testing.T) {
 	}
 
 	ag.blobs = lostBlobs{memBlobs: newMemBlobs()}
-	routes("sheet?path=b.xlsx", "drawn?path=w.docx", "thumb?path=s.tif&fmt=auto", "thumb?path=p.png", "raw?path=p.png", "file?path=old.log", "dl/w.docx")
+	routes("sheet?path=b.xlsx", "drawn?path=w.docx", "pages?path=s.tif", "page?path=s.tif", "thumb?path=s.tif&fmt=auto", "thumb?path=p.png", "raw?path=p.png", "file?path=old.log", "dl/w.docx")
 	tools("doc_read b.xlsx", "file_read w.docx", "file_read old.log")
-	if n := strings.Count(logged.String(), "gateway.sock: connect: no such file"); n < 10 {
+	if n := strings.Count(logged.String(), "gateway.sock: connect: no such file"); n < 12 {
 		t.Errorf("the log has %d of them:\n%s", n, logged.String())
 	}
 	if !testing.Short() {
@@ -96,7 +96,7 @@ func TestStoreIsLost(t *testing.T) {
 	// one that hangs isn't the document's fault either, though its time to be read ends meanwhile
 	ag.blobs = lostBlobs{newMemBlobs(), true}
 	turns(t, docTurn{wait: 10 * time.Second, read: 50 * time.Millisecond}, docTurn{wait: 10 * time.Second, read: 50 * time.Millisecond, tool: true}, readFair)
-	routes("sheet?path=b.xlsx", "drawn?path=w.docx", "thumb?path=s.tif")
+	routes("sheet?path=b.xlsx", "drawn?path=w.docx", "pages?path=s.tif", "thumb?path=s.tif")
 	tools("doc_read b.xlsx", "file_read w.docx")
 	// …nor where it was ended for somebody who waits
 	ctx, end := context.WithCancelCause(context.Background())
