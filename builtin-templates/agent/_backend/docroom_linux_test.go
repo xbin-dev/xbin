@@ -226,7 +226,7 @@ func TestDrawnLateIsNotKept(t *testing.T) {
 	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
 	upload(t, ag, id, "d.pptx", mimePptx, []byte("PK"))
 	const says = `{"out":{"count":2,"late":true}}`
-	instead(t, []string{"/bin/sh", "-c", fmt.Sprintf(`printf '\%03o\0\0\0\0\0\0\0\004\0\0\0\0\0\0\0%s<hr>'; cat > /dev/null`, len(says), says)})
+	instead(t, []string{"/bin/sh", "-c", fmt.Sprintf(`printf '\%03o\0\0\0\0\0\0\0\004\0\0\0\0\0\0\0%s<hr>' >&4; cat <&3 > /dev/null`, len(says), says)})
 	w := callAs(t, mux, asAlice, "GET", fmt.Sprintf("/runs/%d/drawn?path=d.pptx", id), nil)
 	if w.Code != 200 || w.Header().Get("ETag") != "" || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Body.String(), `"count":2,"late":true,"html":"<hr>"`) {
 		t.Fatalf("%d %v %s", w.Code, w.Header(), w.Body.String())

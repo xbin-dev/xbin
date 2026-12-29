@@ -12,7 +12,7 @@ import (
 )
 
 // sealDocProc takes from this process whatever a reader of one document has
-// no use for (docproc.go), for good: its open files but the three it talks
+// no use for (docproc.go), for good: its open files but those it talks
 // over, more memory and processor time than its limits, and every system
 // call but those a program needs to compute and to answer. A tile's own
 // sandbox is around it all the same. It answers what it couldn't give up (""
@@ -79,7 +79,7 @@ func filterDocProc() error {
 	return nil
 }
 
-// closeInherited closes what came with the process beside its three pipes:
+// closeInherited closes what came with the process beside its pipes:
 // this backend opens everything close-on-exec, and so should whatever it
 // loads. The runtime's own (its poller) stay.
 func closeInherited() {
@@ -91,7 +91,7 @@ func closeInherited() {
 	d.Close()
 	for _, n := range names {
 		fd, err := strconv.Atoi(n)
-		if err != nil || fd <= 2 {
+		if err != nil || fd <= docProcOut {
 			continue
 		}
 		if to, err := os.Readlink("/proc/self/fd/" + n); err == nil && !strings.HasPrefix(to, "anon_inode:") {

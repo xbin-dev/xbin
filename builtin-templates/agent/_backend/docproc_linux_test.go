@@ -63,7 +63,8 @@ var _ = func() bool {
 		case "leave":
 			os.Exit(7)
 		case "nonsense":
-			_, _ = os.Stdout.WriteString(strings.Repeat("nonsense", 100))
+			fmt.Println("this is no answer")
+			_, _ = os.NewFile(docProcOut, "").WriteString(strings.Repeat("nonsense", 100))
 			select {}
 		case "wait": // (as a reader that looks at its deadline does)
 			<-ctx.Done()
@@ -272,7 +273,7 @@ func TestDocProcFits(t *testing.T) {
 	defer func() { docCommand, docFit.known, docFit.open = was, how, open }()
 	var n int
 	fresh("DOC_PROC_TEST=lame")
-	if err := probe(context.Background(), "", &n); err == nil || docFit.known {
+	if err := probe(context.Background(), "", &n); err != errDocNoReader || docFit.known {
 		t.Fatalf("no reader works: %v, decided: %v", err, docFit.known)
 	}
 	fresh("DOC_PROC_TEST=newer")
@@ -356,7 +357,7 @@ func TestDocProcIsNotBelieved(t *testing.T) {
 		return probe(context.Background(), "", &out)
 	}
 	for _, code := range []string{"000", "101", "200", "999"} {
-		err := says(`printf '\030\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0{"error":"x","code":` + code + `}'; cat > /dev/null`)
+		err := says(`echo a tile prints this; printf '\030\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0{"error":"x","code":` + code + `}' >&4; cat <&3 > /dev/null`)
 		if code == "000" { // (no number in JSON)
 			if err != errDocFailed {
 				t.Errorf("an answer that is none: %v", err)
@@ -370,7 +371,7 @@ func TestDocProcIsNotBelieved(t *testing.T) {
 	}
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	err := says(`printf '\0\0\0\001\0\0\0\0\0\0\0\007\0\0\0\0'; cat > /dev/null`)
+	err := says(`printf '\0\0\0\001\0\0\0\0\0\0\0\007\0\0\0\0' >&4; cat <&3 > /dev/null`)
 	runtime.ReadMemStats(&after)
 	if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; err != errDocSlow || mb > 8 {
 		t.Errorf("130 MB that are promised: %v, %d MB", err, mb)

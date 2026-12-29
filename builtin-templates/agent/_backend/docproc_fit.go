@@ -41,8 +41,9 @@ func (d *docFitT) isOpen(ctx context.Context) (bool, error) {
 	why := docTry(ctx, false)
 	if why != nil {
 		if err := docTry(ctx, true); err != nil {
-			if e := (*docError)(nil); errors.As(err, &e) && !errors.Is(err, errDocBusy) {
-				err = errDocShort // (no document is at fault: this one is ours)
+			if e := (*docError)(nil); errors.As(err, &e) && !errors.Is(err, errDocBusy) && !errors.Is(err, errDocShort) {
+				logf("%v: %v, and without the filter %v", errDocNoReader, why, err)
+				err = errDocNoReader // (no document is at fault: this one is ours)
 			}
 			return false, err
 		}

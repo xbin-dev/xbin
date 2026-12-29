@@ -7,7 +7,8 @@
 //
 // So the backend starts itself again for a document, with an empty
 // environment (no token, no gateway), hands it the bytes over a pipe and
-// takes the answer over another. Before it looks at the first of them that
+// takes the answer over another (docProcIn, docProcOut: what a tile's own
+// code prints at its start is no answer). Before it looks at the first of them that
 // process gives up what it could reach (docproc_linux.go: it opens no file,
 // makes no connection, starts no program, signals nobody, maps nothing
 // executable) and takes limits: as much memory as its document may need, and
@@ -57,6 +58,8 @@ const (
 	docMaxHeader  = 32 << 20         // of a question or an answer
 	docMaxPayload = maxBinaryFileBytes + 1<<20
 	docNotSealed  = "not sealed: " // how it says that it couldn't give something up
+
+	docProcIn, docProcOut = 3, 4 // its descriptors
 )
 
 // docFile is a document to be read: its bytes, and what says what it is.
@@ -107,6 +110,9 @@ var (
 	// What isn't the document's fault, and passes.
 	errDocBusy  = &docError{"other documents are being read: try again", http.StatusServiceUnavailable}
 	errDocShort = &docError{"there is too little memory for it just now: try again", http.StatusServiceUnavailable}
+
+	// Nor is this, which doesn't.
+	errDocNoReader = &docError{"documents can't be read here: what reads them doesn't start", http.StatusBadGateway}
 )
 
 // docEnded: after err the process is gone.
@@ -175,7 +181,7 @@ func docProcMain(mem int, filter bool) {
 	debug.SetMaxThreads(docProcThread)
 	debug.SetMemoryLimit(int64(mem) * 7 / 10)
 	_, _ = time.Now().Zone() // (the zone's file is read now or never)
-	in, out := bufio.NewReaderSize(os.Stdin, 1<<20), bufio.NewWriterSize(os.Stdout, 1<<16)
+	in, out := bufio.NewReaderSize(os.NewFile(docProcIn, "questions"), 1<<20), bufio.NewWriterSize(os.NewFile(docProcOut, "answers"), 1<<16)
 	if why := docSeal(uint64(mem), filter); why != "" {
 		fmt.Fprintln(os.Stderr, docNotSealed+why)
 	}
@@ -296,7 +302,7 @@ type docProc struct {
 	inW   *os.File
 	out   *bufio.Reader
 	outR  *os.File
-	said  *headTail     // what it wrote to stderr: why it ended
+	said  *headTail     // what it printed: why it ended
 	ended chan struct{} // closed once it is gone
 	stop  sync.Once
 }
@@ -353,7 +359,7 @@ func startReader(ctx context.Context, f docFile, open bool) (*docProc, error) {
 	}
 	// exec-ok: this very program, in the tile's sandbox it runs in, which then reads one document and nothing else
 	argv := docCommand()
-	p.cmd = &exec.Cmd{Path: argv[0], Args: append([]string{"agent-document"}, argv[1:]...), Dir: "/", Env: env, Stdin: inR, Stdout: outW, Stderr: p.said,
+	p.cmd = &exec.Cmd{Path: argv[0], Args: append([]string{"agent-document"}, argv[1:]...), Dir: "/", Env: env, ExtraFiles: []*os.File{inR, outW}, Stdout: p.said, Stderr: p.said,
 		SysProcAttr: mcpStdioSysProcAttr(), WaitDelay: time.Second}
 	err = mcpStdioStart(p.cmd)
 	inR.Close()
@@ -390,7 +396,7 @@ func (p *docProc) close() {
 	})
 }
 
-// heard logs what the process wrote to its stderr.
+// heard logs what the process printed.
 func (p *docProc) heard() {
 	said := p.said.out().Head
 	if rest, ok := strings.CutPrefix(said, docNotSealed); ok {
