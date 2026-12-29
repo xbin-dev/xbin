@@ -250,8 +250,8 @@ func TestPastTheGrid(t *testing.T) {
 
 // packed is a workbook of one sheet as bookOf makes one, quickly: its XML is
 // large.
-func packed(tb testing.TB, sheet string) []byte {
-	small := bookOf(tb, []string{"<sheetData/>"})
+func packed(tb testing.TB, sheet string, parts ...[2]string) []byte {
+	small := bookOf(tb, []string{"<sheetData/>"}, parts...)
 	zr, err := zip.NewReader(bytes.NewReader(small), int64(len(small)))
 	if err != nil {
 		tb.Fatal(err)
@@ -315,5 +315,37 @@ func TestDocReadLargestSheets(t *testing.T) {
 		}
 		t.Logf("%s: read in %v", name, time.Since(begun))
 		mustContain(t, name, out, c.want...)
+	}
+}
+
+// A large sheet isn't held once it has been said, so that a workbook of
+// several takes no more memory than one of them; a sheet further on that
+// counts on it has it read again.
+func TestPastLargeSheets(t *testing.T) {
+	const rows = 60_000 // (of ten cells: 34 MB)
+	r := rand.New(rand.NewSource(1))
+	var b strings.Builder
+	for range rows {
+		b.WriteString("<row><c><v>" + strconv.Itoa(r.Intn(1e6)) + "</v></c>" + strings.Repeat("<c><v>7</v></c>", 9) + "</row>")
+	}
+	data := packed(t, "<sheetData>"+b.String()+"</sheetData>",
+		[2]string{"xl/workbook.xml", `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="A" r:id="rId1"/><sheet name="B" r:id="rId1"/><sheet name="Sum" r:id="rId9"/></sheets></workbook>`},
+		[2]string{"xl/_rels/workbook.xml.rels", `<Relationships><Relationship Id="rId1" Type="http://x/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId9" Type="http://x/worksheet" Target="worksheets/sum.xml"/></Relationships>`},
+		[2]string{"xl/worksheets/sum.xml", `<worksheet><sheetData><row r="60000"><c r="J60000"><f>SUM(A!B:B)</f></c></row></sheetData></worksheet>`})
+	book, err := openSheets(context.Background(), data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	book.forModel = true
+	out, err := book.markdown(context.Background(), data, "", "J60000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(out, "| 60000 | 7 |"); n != 2 {
+		t.Errorf("%d sheets of 2 are read:\n%s", n, out)
+	}
+	mustContain(t, "the sum", out, "- J60000 =SUM(A!B:B) → 420000\n")
+	if d := book.sheets[1].data; d != nil {
+		t.Errorf("a sheet of %d MB is still held", d.size()>>20)
 	}
 }

@@ -34,6 +34,10 @@ func readXlsx(ctx context.Context, data []byte, sheet, rng string) (string, erro
 		return "", err
 	}
 	b.forModel = true
+	return b.markdown(ctx, data, sheet, rng)
+}
+
+func (b *viewBook) markdown(ctx context.Context, data []byte, sheet, rng string) (string, error) {
 	if i := strings.LastIndexByte(rng, '!'); i >= 0 { // 'Q1 sales'!A1:F50
 		if sheet == "" {
 			sheet = strings.ReplaceAll(strings.Trim(strings.TrimSpace(rng[:i]), "'"), "''", "'")
