@@ -236,6 +236,9 @@ func TestSheetWriteFirstSheet(t *testing.T) {
 		{`[{"op":"set","cell":"A1","value":1},{"op":"add_sheet","name":"Plan"}]`, "Sheet1, Plan"},
 		{`[{"op":"set","sheet":"Sheet1","cell":"A1","value":null},{"op":"add_sheet","name":"Plan"}]`, "Sheet1, Plan"},
 		{`[{"op":"rename_sheet","from":"Sheet1","to":"One"},{"op":"add_sheet","name":"Two"}]`, "One, Two"},
+		// Sheet1 is thought to be there still, as in every new workbook
+		{`[{"op":"add_sheet","name":"Data"},{"op":"set","cell":"A1","value":1},{"op":"add_sheet","name":"Sum"},{"op":"delete_sheet","name":"Sheet1"},{"op":"set","sheet":"Sum","cell":"A1","value":1}]`, "Data, Sum"},
+		{`[{"op":"set","sheet":"Data","cell":"A1","value":1},{"op":"rename_sheet","from":"sheet1","to":"Inputs"},{"op":"set","sheet":"Inputs","cell":"A1","value":1}]`, "Data, Inputs"},
 	} {
 		name := fmt.Sprintf("f%d.xlsx", i)
 		d.write(name, c.ops)

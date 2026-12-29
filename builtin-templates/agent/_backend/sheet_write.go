@@ -125,6 +125,7 @@ type sheetWriter struct {
 
 	cur       string                 // the sheet the op before used
 	unasked   bool                   // a new workbook's one sheet has neither a name somebody gave it nor anything on it
+	first     string                 // what that one was called, before it had the first name that was given to another
 	states    map[string]*sheetState // the sheets of f, by their names in small letters (sheet_write_cells.go)
 	touched   int                    // cells set or cleared
 	wrote     []sheetArea            // what this call has changed of the cells
