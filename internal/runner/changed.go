@@ -48,7 +48,7 @@ func (r *Runner) changedAt(c *registry.Component, saved time.Time) {
 	r.nextBuild(c.Path) // a partitioned tile's shared build is a new one, before the primary's (partadmit.go)
 	s := r.state(c.Path)
 	s.mu.Lock()
-	s.markLocked() // together.go
+	r.markLocked(s) // together.go
 	hadProcess := s.cur != nil || s.building || s.lastErr != nil
 	s.mu.Unlock()
 	// Don't respawn a disabled/offloaded component on a file change (Ensure would

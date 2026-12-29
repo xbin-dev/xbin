@@ -354,7 +354,7 @@ func (r *Runner) ChangedDeployment(c *registry.Component, dep string) {
 // changedState is Changed for a non-primary deployment's state s.
 func (r *Runner) changedState(c *registry.Component, s *state) {
 	s.mu.Lock()
-	s.markLocked() // together.go
+	r.markLocked(s) // together.go
 	hadProcess := s.cur != nil || s.building || s.lastErr != nil
 	s.mu.Unlock()
 	if hadProcess && r.shouldRun(c.Path, s.dep) {

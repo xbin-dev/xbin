@@ -59,13 +59,17 @@ type BuildResult struct {
 	// Stopped: it isn't OK because the backend was stopped or may not run
 	// now (its tile was disabled or deleted), whatever its code is like.
 	Stopped bool `json:"-"`
+	// Held: nothing was built. Its tile is being changed again, and the change
+	// goes live with that (Change.Back).
+	Held bool `json:"-"`
 }
 
 // BuildNow builds and starts deployment dep of c now, whether or not a
 // backend ran, and waits for it (ctx bounds the wait, not the build: a
 // build another caller waits on too goes on). A build already under way is
-// followed by another, which reads every save made before this call. A tile
-// without a backend has nothing to build: OK at once.
+// followed by another, which reads every save made before this call. One that
+// waits for other tiles' (together.go) waits no more: c takes over by itself.
+// A tile without a backend has nothing to build: OK at once.
 func (r *Runner) BuildNow(ctx context.Context, c *registry.Component, dep string) BuildResult {
 	began := time.Now()
 	if !c.HasBackend() {
@@ -83,7 +87,9 @@ func (r *Runner) BuildNow(ctx context.Context, c *registry.Component, dep string
 	}
 	if s != nil {
 		s.mu.Lock()
-		s.markLocked() // together.go
+		r.markLocked(s) // together.go
+		r.tog.leave(s)  // it is that tile's alone: it waits for no other
+		s.tog.with = nil
 		s.mu.Unlock()
 	}
 	return r.buildAnswer(ctx, c, dep, nil, done, began)

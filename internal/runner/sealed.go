@@ -20,6 +20,11 @@ var errRetryStart = errors.New("this start failed")
 func (s *state) built(err error) (retry bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err == errGivenBack { // together.go: nothing was built, all is as it was
+		s.building, s.phase = false, ""
+		close(s.buildDone)
+		return false
+	}
 	s.failedIn = ""
 	if err != nil {
 		s.failedIn = s.phase // the phase it failed in, for BuildNow's result (buildnow.go)
