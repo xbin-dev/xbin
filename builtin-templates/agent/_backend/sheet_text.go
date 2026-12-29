@@ -76,7 +76,8 @@ func (x *xmlStream) ReadByte() (byte, error) {
 		case err != nil:
 			return 0, err
 		case c == '&':
-			if n := x.noCharacter(); n > 0 {
+			p, _ := x.in.Peek(12)
+			if n := noCharacter(p); n > 0 {
 				_, _ = x.in.Discard(n)
 				continue
 			}
@@ -113,10 +114,10 @@ func (x *xmlStream) Read(p []byte) (n int, err error) {
 }
 
 // noCharacter is how long the rest of a reference is ("#11;" after its &)
-// that means a character XML has no place for; 0: it means another.
-func (x *xmlStream) noCharacter() int {
-	p, _ := x.in.Peek(12)
-	end := bytes.IndexByte(p, ';')
+// that means a character XML has no place for; 0: it means another. p is
+// what comes after the &.
+func noCharacter(p []byte) int {
+	end := bytes.IndexByte(p[:min(len(p), 12)], ';')
 	if end < 2 || p[0] != '#' {
 		return 0
 	}
@@ -131,10 +132,38 @@ func (x *xmlStream) noCharacter() int {
 	return 0
 }
 
-// xmlText is the XML of a part that is held whole, the same way.
+// xmlText is the XML of a part that is held whole, the same way: nearly
+// every part is as it should be, and is taken as it stands.
 func xmlText(b []byte) []byte {
-	out, _ := io.ReadAll(newXMLStream(bytes.NewReader(b)))
-	return out
+	head := b[:min(len(b), 512)]
+	d := xmlDeclRE.Find(head)
+	m := xmlEncRE.FindSubmatch(d)
+	if m == nil || strings.EqualFold(string(m[1]), "utf-8") {
+		if rest := bytes.TrimPrefix(b[len(d):], []byte("\uFEFF")); allXML(rest) {
+			return rest
+		}
+	}
+	var out bytes.Buffer
+	out.Grow(len(b) + bytes.MinRead)
+	_, _ = out.ReadFrom(newXMLStream(bytes.NewReader(b)))
+	return out.Bytes()
+}
+
+// allXML: text in UTF-8, of nothing but characters XML has a place for.
+func allXML(b []byte) bool {
+	for i := 0; i < len(b); i++ {
+		switch c := b[i]; {
+		case c >= utf8.RuneSelf:
+			r, n := utf8.DecodeRune(b[i:])
+			if r == utf8.RuneError && n == 1 || r == 0xFFFE || r == 0xFFFF {
+				return false
+			}
+			i += n - 1
+		case c == '&' && noCharacter(b[i+1:]) > 0, c < ' ' && c != '\n' && c != '\t' && c != '\r':
+			return false
+		}
+	}
+	return true
 }
 
 // --- a text file ---------------------------------------------------------------------

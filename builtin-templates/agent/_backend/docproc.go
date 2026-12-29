@@ -138,9 +138,14 @@ func init() {
 		"try":        docOpTry,
 		"probe":      docProbe,
 	}
+}
+
+// docProcStart ends here in a process that was started to read a document.
+// (Who calls it, and when: zz_docproc_start.go.)
+func docProcStart() {
 	n, how, _ := strings.Cut(os.Getenv(docProcEnv), " ")
 	if mem, _ := strconv.Atoi(n); mem > 0 {
-		docProcMain(mem, how != "open") // (before anything else of this program begins, a test's too)
+		docProcMain(mem, how != "open")
 		os.Exit(0)
 	}
 }

@@ -82,7 +82,7 @@ func pageOf(t *testing.T, w *httptest.ResponseRecorder) (image.Image, string) {
 	return m, kind
 }
 
-func near(m image.Image, x, y int, want color.RGBA) bool {
+func nearColour(m image.Image, x, y int, want color.RGBA) bool {
 	r, g, b, _ := m.At(x, y).RGBA()
 	got := uint32(r>>8) | uint32(g>>8)<<8 | uint32(b>>8)<<16
 	return apart(got, uint32(want.R)|uint32(want.G)<<8|uint32(want.B)<<16) <= 6
@@ -232,7 +232,7 @@ func TestPagesDrawn(t *testing.T) {
 	white := color.RGBA{255, 255, 255, 255}
 	at := func(m image.Image, what string, x, y int, want color.RGBA) {
 		t.Helper()
-		if !near(m, x, y, want) {
+		if !nearColour(m, x, y, want) {
 			t.Errorf("%s: %v at %d,%d, want %v", what, m.At(x, y), x, y, want)
 		}
 	}
@@ -326,12 +326,12 @@ func TestPageEncoding(t *testing.T) {
 	if k != "png" {
 		t.Fatalf("a page of text is a %s", k)
 	}
-	if !near(got, 300, 320, stripe) || got.At(300, 320) != color.Color(stripe) || got.At(300, 500) != color.Color(color.RGBA{255, 255, 255, 255}) {
+	if !nearColour(got, 300, 320, stripe) || got.At(300, 320) != color.Color(stripe) || got.At(300, 500) != color.Color(color.RGBA{255, 255, 255, 255}) {
 		t.Fatalf("the stripe is %v, the paper %v", got.At(300, 320), got.At(300, 500))
 	}
 	for y := range 800 {
 		for x := range 600 {
-			if !near(got, x, y, m.RGBAAt(x, y)) && apart(pixelOf(got, x, y), pixelOf(m, x, y)) > 8 {
+			if !nearColour(got, x, y, m.RGBAAt(x, y)) && apart(pixelOf(got, x, y), pixelOf(m, x, y)) > 8 {
 				t.Fatalf("%d,%d is %v, was %v", x, y, got.At(x, y), m.At(x, y))
 			}
 		}
@@ -592,7 +592,7 @@ func TestPagesAfterABadOne(t *testing.T) {
 	}
 	if a := <-got[1]; a.err != nil {
 		t.Errorf("the page after it: %v", a.err)
-	} else if m, _, err := image.Decode(bytes.NewReader(a.out)); err != nil || !near(m, 1000, 1000, color.RGBA{255, 0, 0, 255}) {
+	} else if m, _, err := image.Decode(bytes.NewReader(a.out)); err != nil || !nearColour(m, 1000, 1000, color.RGBA{255, 0, 0, 255}) {
 		t.Errorf("the page after it: %v", err)
 	}
 	until(t, "done", d.idle)

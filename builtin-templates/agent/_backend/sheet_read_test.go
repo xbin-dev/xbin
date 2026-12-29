@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -187,7 +188,7 @@ func TestSheetInItsProcess(t *testing.T) {
 		t.Helper()
 		var said sheetSaid
 		var p sheetPage
-		if _, err := docOnce(context.Background(), docFile{Name: name, data: data}, "sheet", sheetAsk{Kind: kind, Sheet: -1, From: 1}, nil, &said); err != nil {
+		if _, err := docOnce(context.Background(), docFile{Name: name, data: data}, "sheet", sheetAsk{Kind: kind, Sheet: -1, From: 1}, &said); err != nil {
 			t.Fatal(err)
 		}
 		if err := json.Unmarshal(said.Answer, &p); err != nil {
@@ -199,7 +200,62 @@ func TestSheetInItsProcess(t *testing.T) {
 	if c := p.Cells[0][1]; c.Text != "31 grudnia 2023" || c.Exact != "2023-12-31 23:59:59.997" {
 		t.Errorf("a date: %+v", c)
 	}
+	p = ask("a.xlsx", "xlsx", bookOf(t, []string{`<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2.5</v></c><c r="C1"><f>ROUND(SUM(A1:B1),0)</f></c><c r="D1"><f>IF(MOD(A1,2)=0,"even","odd")</f></c></row></sheetData>`}))
+	if c := p.Cells[0]; c[2].Text != "4" || c[3].Text != "odd" {
+		t.Errorf("formulas: %+v %+v", c[2], c[3])
+	}
 	if p := ask("a.csv", "csv", []byte("a;\xa3\xf3d\x9f\n1;2\n")); p.Cells[0][1].Text != "Łódź" {
 		t.Errorf("a table: %+v", p.Cells[0][1])
+	}
+}
+
+// One tag of millions of names is a few kilobytes in a file and gigabytes in
+// the decoder: nothing is read from there on.
+func TestSheetTagTooLarge(t *testing.T) {
+	row := `<row r="1"><c r="A1"><v>1</v></c></row>`
+	names := `<x ` + strings.Repeat("a ", 100*docMaxNames) + `/>`
+	for where, sheet := range map[string]string{
+		"after the cells":   `<sheetData>` + row + `</sheetData>` + names,
+		"among the cells":   `<sheetData>` + row + names + `<row r="2"/></sheetData>`,
+		"before the cells":  names + `<sheetData>` + row + `</sheetData>`,
+		"in the first cell": `<sheetData><row r="1"><c r="A1">` + names + `<v>1</v></c></row></sheetData>`,
+	} {
+		data := bookOf(t, []string{sheet})
+		var was, is runtime.MemStats
+		runtime.ReadMemStats(&was)
+		b, _, err := openWhole(context.Background(), data)
+		runtime.ReadMemStats(&is)
+		if mb := (is.TotalAlloc - was.TotalAlloc) >> 20; mb > 40 {
+			t.Errorf("%s: it took %d MB", where, mb)
+		}
+		if d := b.sheets[0].data; where == "after the cells" && (err != nil || len(d.cells) != 1) || where == "among the cells" && err == nil && (len(d.cells) != 1 || !d.Cut) {
+			t.Errorf("%s: %v %+v", where, err, d)
+		}
+	}
+	long := `<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>` + strings.Repeat("a ", 15000) + `</t></is></c></row></sheetData><x y="` + strings.Repeat("a", 3*docMaxNames) + `"/>`
+	if _, _, err := openWhole(context.Background(), bookOf(t, []string{long})); err != nil {
+		t.Fatalf("a long text and a long value are no long tag: %v", err)
+	}
+}
+
+// What is as it should be is taken as it stands, not copied; what isn't
+// comes out the same either way.
+func TestXMLText(t *testing.T) {
+	fine := []byte("<a b=\"&#10;&#x20AC;\">żółw \U0001F600&amp;</a>")
+	if got := xmlText(append([]byte("\uFEFF<?xml version='1.0' encoding='UTF-8'?>"), fine...)); string(got) != string(fine) {
+		t.Fatalf("%s", got)
+	}
+	if got := xmlText(fine); &got[0] != &fine[0] {
+		t.Error("it was copied")
+	}
+	for in, want := range map[string]string{
+		"<a>\x0bx&#11;y&#x1F;\uFFFE</a>": "<a>xy</a>",
+		"<a>\xc5</a>":                    "<a>\uFFFD</a>",
+		"<?xml version=\"1.0\" encoding=\"windows-1250\"?><a>\xb3\xf3d\x9f</a>": "<a>łódź</a>",
+		"\xff\xfe<\x00a\x00/\x00>\x00":                                          "<a/>",
+	} {
+		if got := string(xmlText([]byte(in))); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
 	}
 }

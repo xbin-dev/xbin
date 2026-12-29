@@ -8,7 +8,9 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -237,6 +239,19 @@ func TestDocProcReachesNothing(t *testing.T) {
 	}
 }
 
+// What reads a document begins after all else of this package: a table that
+// a file after it fills in would be empty there.
+func TestDocProcStartsLast(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil || len(files) == 0 {
+		t.Skip("not in the package's folder")
+	}
+	files = slices.DeleteFunc(files, func(f string) bool { return strings.HasSuffix(f, "_test.go") })
+	if last := slices.Max(files); last != "zz_docproc_start.go" {
+		t.Fatalf("%s is begun after zz_docproc_start.go", last)
+	}
+}
+
 // A Go that needs a call the filter doesn't have reads documents all the
 // same; one that can't read at all says so, and is tried again.
 func TestDocProcFits(t *testing.T) {
@@ -410,6 +425,21 @@ func TestDeepFormulasAreRead(t *testing.T) {
 	}
 }
 
+// closeBooks lets go of all the workbooks that are held, and says how many
+// there were.
+func closeBooks(t *testing.T) int {
+	t.Helper()
+	books.mu.Lock()
+	defer books.mu.Unlock()
+	held := len(books.books)
+	for k := range books.books {
+		if !books.letGoLocked(k) {
+			t.Errorf("%s is still being asked", k)
+		}
+	}
+	return held
+}
+
 // Several people at one workbook, others at others, some of whom leave
 // before they have their answer, and workbooks let go of beside them: all
 // who stay are answered, and nothing is left behind.
@@ -421,6 +451,7 @@ func TestSheetManyAtOnce(t *testing.T) {
 	for i := range n {
 		files = append(files, upload(t, ag, id, fmt.Sprintf("b%d.xlsx", i), mimeXlsx, bookOf(t, []string{fmt.Sprintf(`<sheetData><row r="1"><c r="A1"><v>%d</v></c></row></sheetData>`, i)})))
 	}
+	closeBooks(t)
 	before := readers(t)
 	var wg sync.WaitGroup
 	for k := range 160 {
@@ -443,15 +474,7 @@ func TestSheetManyAtOnce(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	books.mu.Lock()
-	held := len(books.books)
-	for k := range books.books {
-		if !books.letGoLocked(k) {
-			t.Errorf("%s is still being asked", k)
-		}
-	}
-	books.mu.Unlock()
-	if held > bookMost {
+	if held := closeBooks(t); held > bookMost {
 		t.Errorf("%d are held", held)
 	}
 	if now := readers(t); now != before {

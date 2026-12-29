@@ -24,6 +24,7 @@ import (
 	"io"
 	"path"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -219,8 +220,17 @@ func walkXML(ctx context.Context, b []byte, start func(*xmlWalk, xml.StartElemen
 // fifty times the size of a tag of nothing but short names: a file of 30 KB
 // would take gigabytes. (Values may be long: a drawing is kept in one.) A
 // "<" always begins a tag anew, for the decoder takes none within quotes.
-func tagsFit(b []byte) bool {
-	in, quote, n := false, byte(0), 0
+func tagsFit(b []byte) bool { return new(tagGauge).fit(b) }
+
+// tagGauge is that for a part that comes piece by piece.
+type tagGauge struct {
+	in    bool
+	quote byte
+	n     int
+}
+
+func (g *tagGauge) fit(b []byte) bool {
+	in, quote, n := g.in, g.quote, g.n
 	for _, c := range b {
 		switch {
 		case c == '<':
@@ -240,6 +250,7 @@ func tagsFit(b []byte) bool {
 			}
 		}
 	}
+	g.in, g.quote, g.n = in, quote, n
 	return true
 }
 
@@ -262,6 +273,15 @@ func attr(se xml.StartElement, local string) string {
 		}
 	}
 	return ""
+}
+
+// runeLen counts the characters of a text's longest line.
+func runeLen(s string) int {
+	n := 0
+	for l := range strings.SplitSeq(s, "\n") {
+		n = max(n, utf8.RuneCountInString(l))
+	}
+	return n
 }
 
 // xmlEsc escapes text for an XML part we write.
