@@ -573,6 +573,11 @@ part('copying', async () => {
   ok('a word selected in the chat before is not what Ctrl+C copies', (await copied(page)) === '6.1');
   await page.evaluate(() => { const t = document.querySelector('#conv .shval'); getSelection().setBaseAndExtent(t.firstElementChild || t.firstChild.nextSibling || t.firstChild, 0, t, t.childNodes.length); });
   ok('…some of the value over the grid, selected there, is', (await copied(page)) === null);
+  await page.click('#conv .shc[data-r="4"][data-c="2"]');
+  await copied(page); await noted(page, /^Copied/);
+  await write(page, 'ledger.xlsx', 2);
+  await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="4"][data-c="2"]')?.textContent === '8.2');
+  ok('a newer version of the file doesn\'t take away what was said of a copy', (await note(page)) === 'Copied', await note(page));
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 });
@@ -635,6 +640,12 @@ part('answers that don\'t come', async () => {
   await sheet(page, 'merged.xlsx');
   await page.evaluate(() => { window.__fail = (q) => (/merged.xlsx 1/.test(q) ? { status: 503, error: 'it took too long to read' } : null); });
   await page.click('#conv .shtab[data-sheet="1"]'); await page.waitForSelector('#conv .shsay');
+  // (back on the one that is here: all of the grid is drawn from its first frame on)
+  await page.evaluate(() => { window.__short = window.__whole = 0; const f = () => { const g = document.querySelector('#conv .shgrid'); if (g) { const low = Math.max(...[...g.querySelectorAll('.shall > .shrow')].map((e) => e.getBoundingClientRect().bottom)); if (low < g.getBoundingClientRect().bottom - 1) window.__short++; else window.__whole++; } requestAnimationFrame(f); }; f(); });
+  await page.click('#conv .shtab[data-sheet="0"]');
+  await page.waitForFunction(() => window.__whole > 5);
+  ok('a grid that takes the place of what was said is drawn to its foot at once', (await page.evaluate(() => window.__short)) === 0);
+  await page.click('#conv .shtab[data-sheet="1"]'); await page.waitForSelector('#conv .shsay');
   await page.evaluate(() => { window.__fail = () => null; });
   await page.click('#conv .shtab[data-sheet="1"]');
   await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="2"][data-c="2"]')?.textContent === 'over a hidden column', null, { timeout: 1200 });
@@ -683,14 +694,25 @@ part('versions', async () => {
   await page.click('#conv .shbar [data-way=again]');
   await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="9003"][data-c="2"]')?.textContent === '18006.3', null, { timeout: 1500 });
   ok('…until it does', (await note(page)) === '');
-  // the sheet one is on is gone; it has another place
-  await page.evaluate(() => { const [a, b, c] = window.__books['book.xlsx']; window.__books['book.xlsx'] = (v) => (v === 1 ? [a, b, c] : v === 2 ? [c, a, b] : [a]); });
-  await sheet(page, 'book.xlsx', 1);
+  // another sheet is chosen while a newer version is on its way, and that doesn't come
+  await sheet(page, 'book.xlsx');
+  await page.evaluate(() => { window.__versions.length = 0; let n = 0; window.__slow = (q) => (/book.xlsx 0 .* v2/.test(q) ? 80 : /book.xlsx 2 .* v1/.test(q) ? 240 : 0); window.__fail = (q) => (/book.xlsx 0 .* v2/.test(q) && n++ < 1 ? { status: 502 } : null); });
   await write(page, 'book.xlsx', 2);
+  await page.click('#conv .shtab[data-sheet="2"]');
+  await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="1"][data-c="1"]')?.textContent === 'old');
+  ok('a sheet chosen while a newer version doesn\'t come is there, among its others', (await page.$$('#conv .shtab')).length === 3 && await page.$eval('#conv .shtab[data-sheet="2"]', (e) => e.ariaSelected === 'true'));
+  await page.waitForFunction(() => window.__versions.filter((v) => v === 2).length > 1 && !document.querySelector('#conv .shnote').textContent);
+  await page.click('#conv .shtab[data-sheet="0"]');
+  await page.waitForFunction(() => /v2/.test(document.querySelector('#conv .shc[data-r="1"]')?.textContent || ''));
+  ok('…and the newer version comes after all', true);
+  // the sheet one is on is gone; it has another place
+  await page.evaluate(() => { window.__slow = () => 0; window.__fail = () => null; const [a, b, c] = window.__books['book.xlsx']; window.__books['book.xlsx'] = (v) => (v <= 2 ? [a, b, c] : v === 3 ? [c, a, b] : [a]); });
+  await sheet(page, 'book.xlsx', 1);
+  await write(page, 'book.xlsx', 3);
   await page.waitForFunction(() => document.querySelector('#conv .shtab[data-sheet="2"]')?.ariaSelected === 'true');
   ok('a sheet that has moved is followed', (await cell(page, 1, 1)) === 'a note');
-  await write(page, 'book.xlsx', 3);
-  await page.waitForFunction(() => /v3/.test(document.querySelector('#conv .shc[data-r="1"]')?.textContent || ''));
+  await write(page, 'book.xlsx', 4);
+  await page.waitForFunction(() => /v4/.test(document.querySelector('#conv .shc[data-r="1"]')?.textContent || ''));
   ok('…one that is gone gives way to the first', !(await page.$('#conv .shsay')) && !(await page.$('#conv .shtab')));
   // large: one version, which isn't kept for ever
   await sheet(page, 'ledger.xlsx');

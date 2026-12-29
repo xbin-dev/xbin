@@ -155,7 +155,8 @@ export function makeSheet(ask, host = {}) {
     } catch (e) {
       if (g !== gen) return null;
       const why = failure(e, () => load(n + 1), n);
-      if (cur() && !lasts(e)) stale = why; else { books = new Map(); v.sheets = null; v.at = 0; stale = null; err = why; }
+      if (lasts(e)) { gen++; books = new Map(); v.sheets = null; v.at = 0; } // (what was here isn't the file any more, nor is what is still on its way)
+      if (v.sheets) stale = why; else { stale = null; err = why; }
       draw();
       return e;
     }
@@ -166,7 +167,6 @@ export function makeSheet(ask, host = {}) {
     books = new Map(); err = stale = null; fresh = true;
     const b = bookOf(p, same ? was : null);
     if (same && p.sheet === at) for (const q of more) if (q && q[1].version === version && q[1].cells.length) put(b, q[0], q[1]);
-    copying.moved();
     draw();
     return null;
   }
@@ -285,8 +285,9 @@ export function makeSheet(ask, host = {}) {
         @scroll=${scrolled} @focus=${() => getSelection()?.removeAllRanges()} @keydown=${keys.key} @mousedown=${keys.hold} @pointerdown=${keys.down} @pointermove=${keys.move} @pointerup=${keys.up} @pointercancel=${keys.up}>${gridTpl(v, b, g)}</div>`}${footTpl(real && real.layout)}`, el);
     if (fresh) tabs();
     const now = grid();
+    if (now && !g && now.clientWidth) { draw(); return; } // (there was no box to measure before)
     if (!now || b.ghost) return;
-    if (b.back) { b.back = false; now.scrollTop = b.y / b.view.k; now.scrollLeft = b.x; redraw(); } else if (!g) redraw(); // (drawn before there was a box to measure)
+    if (b.back) { b.back = false; now.scrollTop = b.y / b.view.k; now.scrollLeft = b.x; redraw(); }
     const on = `${v.id}-${b.sel.r}-${b.sel.c}`; // (a screen reader says the cell you are on; none when it is out of sight)
     if (now.querySelector(`#${on}`)) now.setAttribute('aria-activedescendant', on); else now.removeAttribute('aria-activedescendant');
     want(b);
