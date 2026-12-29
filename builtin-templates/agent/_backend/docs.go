@@ -63,14 +63,14 @@ func docToolSpecs(cfg Config) []toolSpec {
 	specs := []toolSpec{
 		{Type: "function", Function: funcDef{
 			Name: "doc_read",
-			Description: "Read a document as Markdown: PDF (text per page, and what is filled in a form), Word .docx (headings, lists, tables), Excel .xlsx (each sheet as a table with column letters and row numbers, its formulas listed with their results; give no number for one that is 'not calculated here', nor for one marked (old?), which the file was saved with and may be out of date), PowerPoint .pptx (each slide's title, text, tables and speaker notes), CSV/TSV (as a table). " +
+			Description: "Read a document as Markdown: PDF (text per page, what is filled in a form or typed onto it), Word .docx (headings, lists, tables), Excel .xlsx (each sheet as a table with column letters and row numbers, its formulas listed with their results; give no number for one that is 'not calculated here', nor for one marked (old?), which the file was saved with and may be out of date; a value marked (covered) lies under a merged cell, and Excel doesn't show it), PowerPoint .pptx (each slide's title, text, tables and speaker notes), CSV/TSV (as a table). " +
 				"Long documents come in parts: pass pages (PDF), slides (pptx), sheet+range (xlsx) or offset/limit (lines of a docx, rows of a CSV) for the rest.",
 			Parameters: obj([]string{"path"}, map[string]any{
 				"path":   strProp(anyPath),
 				"pages":  pageSpec,
 				"slides": pageSpec,
 				"sheet":  strProp("xlsx: one sheet by name (default: all)"),
-				"range":  strProp("xlsx: cells to show, e.g. 'A1:H60', 'B:D' or '200:400' (default: the first 200 rows × 40 columns)"),
+				"range":  strProp("xlsx: cells to show, e.g. 'A1:H60', 'B:D' or '200:400' (default: the first 200 rows × 40 columns); CSV: columns, e.g. 'C:F'"),
 				"offset": map[string]any{"type": "integer", "description": "docx: first line; CSV: first data row (1-based)"},
 				"limit":  map[string]any{"type": "integer", "description": "docx: lines; CSV: rows (default 200)"},
 			}),

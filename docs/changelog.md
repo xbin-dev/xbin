@@ -33,7 +33,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   with a mistake is named to the agent, to be mended, instead of being written without a word.
 - **`doc_read` sees all of a workbook.** A sheet's size is its true one, and its last rows can be
   read however many there are. An order number of 16 digits is said in full; a result that may be
-  from before a change is marked; and `TODAY()` isn't the day the file was saved.
+  from before a change is marked, and so are values that Excel hides. What counts on today's
+  date is today's, in Files too: a bill that is late by now was "open", as on the day the file
+  was saved. A CSV of thousands of columns is read by its columns.
 - **A workbook the agent wrote has its totals on a phone too.** Its formulas were in the file
   without what they come to, and a preview that calculates nothing (the app's, a mail
   program's) showed those cells empty. The results are stored with them.
@@ -45,7 +47,7 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   has put another file in its place meanwhile.
 - **The agent can look at a scan.** `doc_view` shows it the pages of a TIFF as it does a PDF's.
 - **The agent can see what is filled in on a form.** A page of a PDF it looked at (`doc_view`)
-  was drawn without the contents of its form fields; and `doc_read` lists them now.
+  was drawn without the contents of its form fields; and `doc_read` lists them now, with what somebody typed onto a page.
 - **A document can no longer end the agent that reads it.** Formulas that wait for each
   other a hundred thousand deep overflowed the stack of the program that read them, and
   with it went the agent's backend, for everybody who used it: `doc_read` on such a

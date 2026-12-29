@@ -51,7 +51,8 @@ func asksClock[T string | []byte](text T) bool {
 
 // clockCells are the cells of a sheet whose results count on the clock.
 type clockCells struct {
-	all  bool                // any may: it wasn't looked through, or not to its end
+	done bool                // its formulas were looked through
+	all  bool                // any may: they weren't, or it isn't kept to its end
 	rows map[uint32]uint64   // for each 64 rows of a column a bit each
 	cols map[int32]*[2]int32 // the first and the last row of each column
 }
@@ -105,7 +106,8 @@ func (m *clockCells) in(c int32, l *[2]int32, r1, r2 int32) bool {
 	return false
 }
 
-func (m *clockCells) some() bool { return m != nil && (m.all || len(m.cols) > 0) }
+func (m *clockCells) some() bool   { return m != nil && (m.all || len(m.cols) > 0) }
+func (m *clockCells) isDone() bool { return m != nil && m.done }
 
 // outdate marks those of a sheet's results that count on the clock.
 func (sh *viewSheet) outdate() {
@@ -213,7 +215,7 @@ func (s *clockSearch) over(n int) bool {
 // by itself, and in a workbook that is to be calculated none is believed.)
 func (b *viewBook) findClock(ctx context.Context, data []byte, i int) {
 	sh := b.sheets[i]
-	if sh.clock != nil && !sh.clock.all || b.byHand || b.recalc || sh.data == nil {
+	if sh.clock.isDone() || b.byHand || b.recalc || sh.data == nil {
 		return
 	}
 	// (most workbooks have none, and nothing is taken apart to know that)
@@ -230,7 +232,7 @@ func (b *viewBook) findClock(ctx context.Context, data []byte, i int) {
 		return
 	}
 	if !asks {
-		sh.clock = &clockCells{}
+		sh.clock = &clockCells{done: true}
 		return
 	}
 	s := &clockSearch{b: b, ctx: ctx, data: data, defs: map[string][]*definedName{}, at: map[string]int{},
@@ -405,7 +407,7 @@ func (s *clockSearch) follow() {
 	var left []clockCell
 	for _, n := range s.group {
 		sh := s.b.sheets[n]
-		sh.clock = &clockCells{all: sh.data.Cut} // (one that asks for the time may be among those that aren't kept)
+		sh.clock = &clockCells{done: true, all: sh.data.Cut} // (one that asks for the time may be among those that aren't kept)
 		for i := range sh.data.rows {
 			row := &sh.data.rows[i]
 			for _, c := range sh.data.cellsOf(row) {
@@ -436,7 +438,7 @@ func (s *clockSearch) follow() {
 // something to find.
 func (s *clockSearch) reach(n int) {
 	sh := s.b.sheets[n]
-	if !sh.forms || sh.clock != nil && !sh.clock.all || s.says[n] != nil {
+	if !sh.forms || sh.clock.isDone() || s.says[n] != nil {
 		return
 	}
 	if s.some = s.some || !s.calc.fits(sh); s.some {

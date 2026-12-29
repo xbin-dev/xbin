@@ -96,7 +96,7 @@ func readCSV(data []byte, name, rng string, offset, limit int) (string, error) {
 	if from > 1 || shown < cols {
 		out += fmt.Sprintf("; columns %s:%s", colName(from), colName(shown))
 	}
-	out += "\n\n" + note + table
+	out += "\n\n" + note + orStr(table, "(there is nothing in these columns in these rows)\n")
 	if last < n {
 		out += fmt.Sprintf("\n(more: offset %d)\n", last+1)
 	}

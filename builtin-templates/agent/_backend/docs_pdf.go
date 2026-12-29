@@ -259,6 +259,7 @@ func readPDF(ctx context.Context, f *docFile, want func(int) bool) (string, int,
 	total, form := 0, enums.FPDF_FORMTYPE_NONE
 	var at, noted []int // the pages, from 0; those with more on them than what is printed
 	var texts, typed []string
+	look := pdfNotesMost
 	err = onPDF(ctx, data, func(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, pages int) error {
 		total = pages
 		if t, err := inst.FPDF_GetFormType(&requests.FPDF_GetFormType{Document: doc}); err == nil {
@@ -277,7 +278,8 @@ func readPDF(ctx context.Context, f *docFile, want func(int) bool) (string, int,
 			on := ""
 			if n, err := inst.FPDFPage_GetAnnotCount(&requests.FPDFPage_GetAnnotCount{Page: page}); err != nil || n.Count > 0 {
 				if noted = append(noted, i); err == nil {
-					on = typedOn(inst, page, n.Count)
+					on = typedOn(inst, page, min(n.Count, look))
+					look = max(0, look-n.Count)
 				}
 			}
 			typed = append(typed, on)

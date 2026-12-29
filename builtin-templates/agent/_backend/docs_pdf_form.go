@@ -20,9 +20,10 @@ import (
 )
 
 const (
-	pdfFormMost  = 200  // fields that are listed of a page
-	pdfFormEmpty = 40   // names of those without a value
-	pdfFormPicks = 1000 // options of a list that are gone through
+	pdfFormMost  = 200    // fields that are listed of a page
+	pdfFormEmpty = 40     // names of those without a value
+	pdfFormPicks = 1000   // options of a list that are gone through
+	pdfNotesMost = 80_000 // annotations of a document that are looked at for what was typed: two seconds
 	pdfPassword  = 1 << 13
 	pdfUnread    = "(not read: doc_view shows it)"
 )
@@ -31,7 +32,7 @@ const (
 // 40,000 fields. (A variable for the test.)
 var pdfFormTime = 8 * time.Second
 
-// typedOn says what was typed on top of a page that has n annotations.
+// typedOn says what was typed on top of a page, among its first n annotations.
 func typedOn(inst pdfium.Pdfium, page requests.Page, n int) string {
 	said := ""
 	for i := range n {

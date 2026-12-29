@@ -17,7 +17,7 @@ agent reads and writes Office files with **no coding sandbox**:
 
 | Tool | What it does |
 |---|---|
-| `doc_read(path, pages?, slides?, sheet?, range?, offset?, limit?)` | a document as Markdown: a PDF's text per page (`## Page N`, a page with no text says so), with its form's fields and what is filled in under it; a .pptx per slide (`## Slide N: title`, bullets with their level, tables, `[image: …]`, `Notes: …`); an .xlsx as tables with column letters and row numbers (the first 200 × 40 cells of each sheet, or `range`: `A1:F50`, `B:D`, `5:9`, also as `'Q1 sales'!A1:F50`), how large each sheet really is, 200 of its formulas with their results (`not calculated here` where none is certain; `(old?)` after one the file was saved with, which may be from before a change) and its merged cells; a .docx as headings, lists, quotes, code, tables and `[image: …]` (`offset`/`limit` lines); a CSV/TSV as the table Files shows (`offset`/`limit` rows, 200 by default). At most 48 KiB per call — the result says what it shows and how to read on |
+| `doc_read(path, pages?, slides?, sheet?, range?, offset?, limit?)` | a document as Markdown: a PDF's text per page (`## Page N`, a page with no text says so), with its form's fields and what is filled in, and what is typed onto it, under it; a .pptx per slide (`## Slide N: title`, bullets with their level, tables, `[image: …]`, `Notes: …`); an .xlsx as tables with column letters and row numbers (the first 200 × 40 cells of each sheet, or `range`: `A1:F50`, `B:D`, `5:9`, also as `'Q1 sales'!A1:F50`), how large each sheet really is, 200 of its formulas with their results (`not calculated here` where none is certain; `(old?)` after one the file was saved with, which may be from before a change), its merged cells, and which rows and columns are hidden (`(covered)` marks a value under a merged cell; a damaged sheet says so, and the others are read); a .docx as headings, lists, quotes, code, tables and `[image: …]` (`offset`/`limit` lines); a CSV/TSV as the table Files shows (`offset`/`limit` rows, 200 by default; `range` for columns, `C:F`), saying where its letters are a guess. At most 48 KiB per call — the result says what it shows and how to read on |
 | `doc_view(path, page)` (with `vision`) | a page of a PDF or of a scan (TIFF) as a picture (110 dpi, a scan's own; ≤ 1800 px), stored as `<name>.p<N>.png` (`.jpg` for a scan in colour) and shown to the model as `file_view`'s images are |
 | `sheet_write(path, ops)` | changes an .xlsx **in place** (formatting it doesn't touch is kept) or creates it: `set` (a block of values; `=…` is a formula), `formula`, `style` (bold, italic, colour, fill, number format, alignment, wrap, border, size), `width`, `height`, `freeze`, `merge`, `clear`, `filter`, `add_sheet`, `rename_sheet`, `delete_sheet`, `chart` (col, bar, line, pie, area, scatter, doughnut, stacked). See **What a change leaves true**, below |
 | `doc_write(path, markdown, title?)` | a .docx from Markdown: headings, paragraphs with bold/italic/code/links, nested bullet and numbered lists, quotes, code blocks, rules, pipe tables, `![caption](chart.png)` images from the session files |
@@ -90,7 +90,7 @@ How it runs, and what bounds it:
   for 20 seconds at most, and a formula past those has the file's result or none.
 - Tests: `go test ./_backend -run TestDocs` (round trips through our writers,
   a foreign .docx, a PDF made in the test, a zip bomb, deep XML),
-  `-run 'TestSheet|TestNumber|TestCalc|TestClock|TestPast|TestDeep|TestDrawn|TestPages|TestScan|TestDocProc|TestDocRoom'`,
+  `-run 'TestSheet|TestNumber|TestCalc|TestPast|TestDeep|TestDrawn|TestPages|TestScan|TestDocProc|TestDocRoom'`,
   fuzz targets `FuzzDocxRead`, `FuzzPptxRead`, `FuzzXlsxRead`, `FuzzCSVRead`, `FuzzRowSieve`,
   `FuzzScan`, `FuzzMarkdownDocx`; `DOCS_DUMP=dir go test -run TestDocsDump` writes
   samples to open in an office suite.
@@ -177,7 +177,8 @@ the log has the reason).
   gives: a function that isn't known here, a question of the computer's language
   or of the last digit gives none, and neither does a formula that reads such a
   cell. That cell has `q`, or what the file says with `e: "o"`: it may be an old
-  one. TEXT writes months, days and separators as an English Excel does. What isn't
+  one. What counts on TODAY, NOW or RAND is from the day the file was saved, and Excel
+  calculates it anew: it is taken for old, but in a workbook set to calculate by hand. TEXT writes months, days and separators as an English Excel does. What isn't
   calculated within three seconds comes later: the answer has `late` and isn't to
   be kept, and the same question says more, until a workbook has been calculated
   for 40 seconds in all.

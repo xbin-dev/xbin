@@ -150,4 +150,14 @@ func TestDocsPDFTyped(t *testing.T) {
 	if _, got, _ := strings.Cut(throughTool(t, "flat.pdf", mimePDF, data)(nil), "\n\n"); got != want {
 		t.Errorf("got %q", got)
 	}
+
+	// a page that names an annotation five million times costs nobody its text
+	data = rawPDF("", "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots ["+strings.Repeat("6 0 R ", 5_000_000)+"] >>",
+		pdfStream("", "BT /F1 18 Tf 30 100 Td (Name:) Tj ET"), "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", "<< "+on+"/Subtype /Link >>")
+	begun := time.Now()
+	out, _, err := readPDF(context.Background(), &docFile{data: data}, nil)
+	if took := time.Since(begun); err != nil || out != "## Page 1\n\nName:\n\n" || took > 30*time.Second {
+		t.Errorf("%v, after %v: %q", err, took, clip(out, 200))
+	}
 }
