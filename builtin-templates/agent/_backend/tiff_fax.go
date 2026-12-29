@@ -107,16 +107,22 @@ func (f *faxRows) next() bool {
 	case packedRLE: // (it has no marks: each row begins with a byte)
 		f.at = (f.at + 7) &^ 7
 	case packedG3:
-		marks := 0
+		marks, first := 0, f.at
 		for ; f.mark(); marks++ {
 			f.marks = true
+			if marks == 0 {
+				first = f.at
+			}
 			if f.mixed {
 				differs = f.peek(1) == 0
 				f.at++
 			}
 		}
-		if marks > 1 { // the end
+		switch {
+		case marks > 2: // the end
 			return false
+		case marks == 2: // a row was lost between them: there is none to read here
+			f.at, differs = first, false
 		}
 	}
 	if f.at >= 8*len(f.in) {

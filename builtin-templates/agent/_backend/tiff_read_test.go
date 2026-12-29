@@ -160,6 +160,12 @@ func TestScanFaxes(t *testing.T) {
 	if rows := wrong(drawnWhole(t, data, 1)); !slices.Equal(rows, []int{13}) {
 		t.Errorf("after a row that ends too soon the rows %v are wrong", rows)
 	}
+	// …and where nothing of it is left between two marks
+	data = unbase64(t, marked)
+	clear(data[202:244])
+	if rows := wrong(drawnWhole(t, data, 1)); !slices.Equal(rows, []int{13}) {
+		t.Errorf("after a row that was lost the rows %v are wrong", rows)
+	}
 }
 
 // What the samples of a pixel are, how many bits they have and how they are
