@@ -67,6 +67,10 @@ type Deps struct {
 	// a code-only session). One answer for each of the session's tiles, in
 	// their order.
 	BuildSeveral func(ctx context.Context, s agenttools.Session) ([]TileBuilt, error)
+	// Told hears how the builds went that a session on several tiles has
+	// been answered about, so that nobody tells it a second time; nil: nobody
+	// would.
+	Told func(session string, built ...runner.BuildResult)
 	// Now is the clock (nil: time.Now).
 	Now func() time.Time
 }

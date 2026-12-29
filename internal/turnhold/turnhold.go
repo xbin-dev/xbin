@@ -60,14 +60,13 @@ type Tracker struct {
 	// paused…): those saves still wait.
 	Build func(ctx context.Context, tile string, w Withheld) (runner.BuildResult, error)
 	// ReleaseAll is Release for a session that had several tiles: what each
-	// of those it let go of withheld, driven as one change; empty when it
-	// saved nothing since. tiles is all the session's (several.go).
-	ReleaseAll func(id string, tiles []string, changed []Changed)
+	// of those it let go of withheld, driven as one change (several.go).
+	ReleaseAll func(l LetGo)
 	// BuildEach is Build for several tiles as one build, answered for each.
 	BuildEach func(ctx context.Context, changed []Changed) map[string]Built
-	// Settle returns once every save made before it has reached Withhold;
-	// nil: at once (several.go).
-	Settle func()
+	// Settle returns once every save made in tiles before it has reached
+	// Withhold; nil: at once (several.go).
+	Settle func(tiles []string)
 	// Publish sends a hold event; nil = none.
 	Publish func(events.Event)
 	// Delay coalesces a tile's changes into one event; 0 = 200 ms.
@@ -101,6 +100,7 @@ type tileHold struct {
 	since   time.Time         // when the first holder came
 	w       withheld
 	flight  *flight     // a build now under way
+	goes    *flight     // the build of what a session on several tiles let go of (several.go)
 	pub     shown       // what the last event said
 	timer   *time.Timer // the coalesced event's
 }
@@ -125,7 +125,8 @@ type Withheld struct {
 	Saved   time.Time
 }
 
-// flight is one build now, shared by every caller that joins it.
+// flight is one build now, shared by every caller that joins it; or that of
+// what a session on several tiles let go of (tileHold.goes).
 type flight struct {
 	done  chan struct{}
 	began time.Time        // before the build read anything (covered)
@@ -644,7 +645,7 @@ func (t *Tracker) flush(tile string) {
 // gcLocked drops th when nothing is left of it: no holder, nothing
 // withheld, no build, its last event said so and none is pending.
 func (t *Tracker) gcLocked(tile string, th *tileHold) {
-	if len(th.holders) == 0 && th.w.empty() && th.flight == nil && th.pub == (shown{}) && th.timer == nil {
+	if len(th.holders) == 0 && th.w.empty() && th.flight == nil && th.goes == nil && th.pub == (shown{}) && th.timer == nil {
 		delete(t.tiles, tile)
 	}
 }

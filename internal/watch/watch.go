@@ -61,7 +61,6 @@ type Watcher struct {
 
 	mu      sync.Mutex
 	pending map[string]time.Time // path → its latest change seen (Event.At)
-	last    time.Time            // the pending batch's latest change
 	timer   *time.Timer
 	closed  bool // Close ran: no batch is sent any more, C is closed
 
@@ -202,7 +201,6 @@ func (w *Watcher) handle(ev fsnotify.Event) {
 	now := time.Now()
 	w.pending[rel] = now
 	w.trackLocked(rel)
-	w.last = now
 	w.seq++
 	if w.timer == nil {
 		w.timer = time.AfterFunc(w.debounce, w.flush)
@@ -211,34 +209,54 @@ func (w *Watcher) handle(ev fsnotify.Event) {
 	}
 }
 
-// flush sends the pending batch — under mu, so it never sends on the C
-// Close closed (the send never blocks: a slow consumer loses the batch).
+// flush sends the pending batch once its debounce ran out.
 func (w *Watcher) flush() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.closed {
-		return
-	}
-	if w.held > 0 { // Hold (activity.go): handed over once let go
-		w.timer, w.heldFlush = nil, true
-		return
-	}
+	w.timer = nil
 	paths := make([]string, 0, len(w.pending))
 	for p := range w.pending {
 		paths = append(paths, p)
 	}
-	last, at := w.last, w.pending
-	w.pending = map[string]time.Time{}
-	w.timer = nil
-	if len(paths) == 0 {
+	w.sendLocked(paths)
+}
+
+// sendLocked sends those of paths that are pending as one batch — under mu,
+// so it never sends on the C Close closed (the send never blocks: a slow
+// consumer loses the batch). What stays pending keeps its debounce.
+func (w *Watcher) sendLocked(paths []string) {
+	if w.closed || len(paths) == 0 {
+		return
+	}
+	if w.held > 0 { // Hold (activity.go): handed over, all of it, once let go
+		w.heldFlush = true
+		return
+	}
+	ev := Event{At: map[string]time.Time{}}
+	for _, p := range paths {
+		at, ok := w.pending[p]
+		if !ok {
+			continue // handed over meanwhile
+		}
+		delete(w.pending, p)
+		ev.Paths, ev.At[p] = append(ev.Paths, p), at
+		if at.After(ev.Last) {
+			ev.Last = at
+		}
+	}
+	if len(w.pending) == 0 && w.timer != nil {
+		w.timer.Stop()
+		w.timer = nil
+	}
+	if len(ev.Paths) == 0 {
 		return
 	}
 	w.seq++
 	select {
-	case w.C <- Event{Paths: paths, Last: last, At: at}:
+	case w.C <- ev:
 		w.sent++
 	default:
-		slog.Warn("watch: consumer slow, dropping batch", "n", len(paths))
+		slog.Warn("watch: consumer slow, dropping batch", "n", len(ev.Paths))
 	}
 }
 

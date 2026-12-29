@@ -262,6 +262,9 @@ type deployActivity struct {
 // type: its reload and build-* become a "deployments" event (op reload or
 // build) with the bare tile path, naming the deployment in data.
 func (r *Runner) emit(tile, dep, typ, text string) {
+	if typ == "build-error" {
+		r.leadError(tile, dep) // errorlead.go
+	}
 	if dep == r.primary(tile) {
 		r.Hub.Publish(events.Event{Type: typ, Component: tile, Text: text})
 		return

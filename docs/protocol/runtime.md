@@ -876,7 +876,16 @@ the turn ends. What it changed is then one change:
 - The `reload` events of all of them follow, also of the tiles that only have
   pages. On a tile by itself `reload` comes before the build, as ever.
 - A tile that doesn't build or start keeps its version (`build-error`), and the
-  others go live.
+  others go live. Its own `reload` comes right before the `build-error`, not with
+  theirs: as after a save, a `reload` after a failure means that the failure is over.
+- **Work a tile does by itself** (a timer, a poll, a chat connection it holds) is done
+  by both versions from the moment the new one starts until the old one ends. On a tile
+  by itself that is its own start and the 250 ms after it; here it is until the last of
+  the tiles has started, as a rule seconds, five minutes at most. Work that mustn't be
+  done twice needs a lock or a mark in the tile's data
+  ([elements.md](/docs/elements.md#runtimes--backend-lifecycle)).
+- Only the saves in these tiles are handed over when the turn ends. Everybody
+  else's keep the 300 ms in which a save's files are gathered.
 - **A backend that isn't running** is built and started as well, unless it may
   not run (disabled, offloaded, held). It takes over as soon as it is up, and
   the others don't wait for it. At most two of these are built at once, or a
@@ -898,6 +907,10 @@ the turn ends. What it changed is then one change:
   tile: nothing, the branch check, and going live when that session stops.
 - **Build now** of one of the tiles is that tile's alone. The coding agent's
   `tile_build` without a tile builds all of them that have changes as one change.
+- **A turn that stops to ask** its person something lets go as well, and goes on once
+  it is answered, while what it let go of may still be building. `tile_build` without
+  a tile then waits for that build and answers how it went, and so does the next
+  request that builds first; what was saved since is built after it.
 - **Build first**: a request with any of the session's tokens to any of its
   tiles builds all that changed first. The answer says it for all of them:
   `X-XBin-Build: ok; ms=<n>; tiles=<tile>,<tile>` or `X-XBin-Build: failed;
@@ -907,9 +920,13 @@ the turn ends. What it changed is then one change:
 - **What failed after the turn** is told to the agent, which nobody else would
   tell: xbind sends it a message of its own (`message.delta` with `from: "xbin"`)
   that names each tile and says why, whether its version from before serves on or
-  nothing does, and the agent goes on. Only to a session whose turn ended by itself
-  and that waits for nobody, and twice in a row at most. Where somebody wrote
-  meanwhile it is told when that turn has ended, of what fails then.
+  nothing does, and the agent goes on. It also says which of the tiles it changed are
+  live, and which are not for another reason: live reload is paused, the deployment is
+  assigned a branch, another session works there. Only to a session whose turn ended
+  by itself and that waits for nobody, and twice in a row at most. Where it let go more
+  than once, it is told when the last of these builds has ended; where somebody wrote
+  meanwhile, when that turn has ended, of what fails then. What `tile_build` has
+  answered it isn't told again.
 
 ## Alerts
 

@@ -182,3 +182,38 @@ func TestStatusClearsAtPrimarySwap(t *testing.T) {
 		deploy("main", "c:6666666", "running", "build", true), deploy("main", "c:6666666", "running", "swap", true)),
 		false, "")
 }
+
+// A watcher the hub let go of for falling behind (many tiles that restart at
+// once) listens again: else no restart would clear a status any more.
+func TestStatusWatcherFallsBehind(t *testing.T) {
+	o := testPlane(t)
+	go o.watchStatusRestarts()
+	cleared := func(tile string) bool {
+		o.statusMu.Lock()
+		o.statuses[tile] = statusRec{Level: "warn", Message: "x"}
+		o.statusMu.Unlock()
+		for range 500 { // until it listens
+			o.Hub.Publish(events.Event{Type: "build-start", Component: tile})
+			time.Sleep(5 * time.Millisecond)
+			o.statusMu.Lock()
+			_, still := o.statuses[tile]
+			o.statusMu.Unlock()
+			if !still {
+				return true
+			}
+		}
+		return false
+	}
+	if !cleared("apps/before") {
+		t.Fatal("it never listened")
+	}
+	slow, _ := o.Hub.Subscribe(nil) // reads nothing: the hub lets go of it once the watcher is as far behind
+	o.statusMu.Lock()               // the watcher waits
+	for n := 0; n <= cap(slow)+1; n++ {
+		o.Hub.Publish(events.Event{Type: "build-start", Component: "apps/calendar"})
+	}
+	o.statusMu.Unlock()
+	if !cleared("apps/after") {
+		t.Error("it doesn't listen any more: a restart left a tile's status")
+	}
+}

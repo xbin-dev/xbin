@@ -81,6 +81,8 @@ export class TileStates {
 
   /** event(e) → whether it said something of one of the tiles. */
   event(e) {
+    // the socket is open (again), its missed reloads told: events may have been lost, so what is asked for now is newer
+    if (e?.type === 'mark') for (const x of this.at.values()) x.said = false;
     const s = e && this.at.get(e.component);
     if (!s) return false;
     if (e.type === 'hold') return this.hold(e.component, e.data);

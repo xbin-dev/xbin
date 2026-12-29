@@ -30,7 +30,7 @@ func framesOf(t *testing.T, srv *httptest.Server, hdr http.Header, q string) fun
 		t.Fatalf("events socket: %v %v", err, resp)
 	}
 	t.Cleanup(func() { conn.Close() })
-	frames := make(chan string, 4096) // read as they come: the hub drops who falls 64 behind
+	frames := make(chan string, 4096) // read as they come: the hub drops who falls behind
 	go func() {
 		defer close(frames)
 		for {

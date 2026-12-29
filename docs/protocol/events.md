@@ -14,6 +14,8 @@ GET    /ws/events?frame=<token>    WebSocket upgrade → the event stream (below
                                    ?frame= only for elements — humans use the cookie)
                                    &images=ref &skip=<type,type>: lighter and
                                    fewer events (§Lighter and fewer events)
+                                   &reloads=<mark>: the reloads a page missed
+                                   while its socket was closed (§Missed reloads)
 ```
 
 Auth: cookie (owner), a bearer session (`Authorization: Bearer` — the xbin
@@ -211,8 +213,22 @@ audience and that deployment's own frame and backend tokens: never the
 primary's frame token (minted for readers too), never another tile. `status`
 events broadcast like the build events (the shell renders each only for tiles
 it shows; the `GET /tile-report` snapshot (protocol/tiles.md) is read-filtered per caller).
-Slow consumers are disconnected; reconnect with backoff (the bundled clients
-do).
+Slow consumers, 512 events behind, are disconnected; reconnect with backoff
+(the bundled clients do).
+
+**Missed reloads.** A page that shows tiles goes on with old pages against new
+backends when a `reload` went out while its socket was closed. With `reloads` in
+the upgrade's query (empty the first time) every reload, a bare `reload` or a
+`deployments` op `reload`, carries `"mark":"<opaque>"` beside its other members,
+and the socket begins with `{"type":"mark","mark":"<opaque>"}`. Keep the last
+mark you were given and come back with `reloads=<that mark>`: before the `mark`
+frame you get the reloads you missed, the last one of each tile (and of each of
+its deployments you may hear of), each with its mark, as if they went out now. A tile that
+didn't reload meanwhile has none, so nothing reloads for a connection that was
+only lost for a moment. A mark lives as long as this xbind: one from before its
+restart gets no reloads, only a new mark. Other events aren't kept: read again what
+you hold from them. An xbind that doesn't know `reloads` ignores it and sends no
+marks. `web/events-socket.js` does all of this for `<bx-frame>`.
 
 **Lighter and fewer events** (D416). A subscriber says at the upgrade what it
 is spared; without either parameter every frame is as it always was, and an
