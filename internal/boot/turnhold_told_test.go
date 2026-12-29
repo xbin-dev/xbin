@@ -238,30 +238,101 @@ func TestOverlappingLetGos(t *testing.T) {
 func TestToldByToolBuild(t *testing.T) {
 	r := newToldRig(t)
 	r.fail("apps/b", "no table")
-	r.sv.heard("s1", runner.BuildResult{Tile: "apps/b"}) // it has let go of nothing
-	answer := []runner.BuildResult{{Tile: "apps/b", Error: "no table"}, {Tile: "apps/c", OK: true}}
-	r.turn = "runs"
-	r.letGo("apps/a", "apps/b")
-	r.sv.heard("s1", answer...)
-	r.turn = "rests"
-	if got := r.letGo(); got != nil {
-		t.Fatalf("told again what tile_build said: %q", got)
+	failed, ok := runner.BuildResult{Tile: "apps/b", Error: "no table"}, runner.BuildResult{Tile: "apps/c", OK: true}
+	answers := func(saidFirst bool) {
+		ended, told := r.sv.builds("s1")
+		if saidFirst { // the call has it a moment before xbind hears of it
+			told(failed, ok)
+		}
+		ended(func() {}, failed, ok)
+		if !saidFirst {
+			told(failed, ok)
+		}
 	}
+	for _, first := range []bool{true, false} {
+		r.turn = "runs"
+		answers(first) // it has let go of nothing
+		r.letGo("apps/a", "apps/b")
+		answers(first)
+		r.turn = "rests"
+		if got := r.letGo(); got != nil {
+			t.Fatalf("told again what tile_build said: %q", got)
+		}
+		r.turn = "runs"
+		end := r.began("apps/b")
+		answers(first)
+		r.turn = "rests"
+		r.letGo()
+		end()
+		if got := r.take(); got != nil {
+			t.Fatalf("told again what tile_build said: %q", got)
+		}
+		r.turn = "runs"
+		r.letGo("apps/a")
+		answers(first)
+		r.turn = "rests"
+		if got := r.letGo("apps/b"); len(got) != 1 || !strings.HasPrefix(got[0], "Your turn ended. What you changed is live in apps/a and apps/c, but not in apps/b.\n") {
+			t.Fatalf("it saved b again: told %q", got)
+		}
+	}
+	if len(r.sv.news) != 0 {
+		t.Errorf("kept %v", r.sv.news)
+	}
+}
+
+// A build of tile_build that its call wasn't answered about, which ends after
+// the turn or before it: the agent is told of it with the rest, once, and the
+// next tile_build doesn't answer it.
+func TestToldOfAnUnansweredToolBuild(t *testing.T) {
+	r := newToldRig(t)
+	failed := runner.BuildResult{Tile: "apps/b", Phase: runner.PhaseStart, Error: "no table", Gen: 1}
+	r.broken["apps/b"] = true
+	forgot := 0
+	forget := func() {
+		if len(r.told) != 0 {
+			t.Error("the agent was told before the old answer was dropped")
+		}
+		forgot++
+	}
+	is := func(when string, got []string, want string, n int) {
+		t.Helper()
+		if want == "" && got != nil || want != "" && (len(got) != 1 || !strings.HasPrefix(got[0], want)) || forgot != n {
+			t.Fatalf("%s: told %q, dropped %d", when, got, forgot)
+		}
+		forgot = 0
+	}
+
 	r.turn = "runs"
-	end := r.began("apps/b")
-	r.sv.heard("s1", answer...)
+	ended, _ := r.sv.builds("s1")
+	r.turn = "rests"
+	is("the turn's end, b still building", r.letGo("apps/a"), "", 0)
+	ended(forget, failed)
+	is("b failed after it", r.take(), "Your turn ended. What you changed is live in apps/a, but not in apps/b.\n\napps/b doesn't start; its version from before serves on, beside the new version of apps/a.\n", 1)
+
+	r.turn = "runs"
+	ended, _ = r.sv.builds("s1")
+	ended(forget, failed)
+	is("b failed in the turn, and nobody came back for it", r.take(), "", 0)
+	r.turn = "rests"
+	is("the turn's end", r.letGo(), "Your turn ended. What you changed in apps/b isn't live.\n", 1)
+
+	r.turn = "runs"
+	ended, _ = r.sv.builds("s1")
+	r.turn = "rests"
+	r.letGo("apps/b") // saved again: what comes of that counts
+	r.broken["apps/b"] = true
+	ended(forget, failed)
+	is("a later build of b went well", r.take(), "", 1)
+
+	r.turn = "runs"
+	ended, _ = r.sv.builds("s1")
 	r.turn = "rests"
 	r.letGo()
-	end()
-	if got := r.take(); got != nil {
-		t.Fatalf("told again what tile_build said: %q", got)
-	}
-	r.turn = "runs"
-	r.letGo("apps/a")
-	r.sv.heard("s1", answer...)
-	r.turn = "rests"
-	if got := r.letGo("apps/b"); len(got) != 1 || !strings.HasPrefix(got[0], "Your turn ended. What you changed is live in apps/a and apps/c, but not in apps/b.\n") {
-		t.Fatalf("it saved b again: told %q", got)
+	r.broken["apps/b"] = false
+	ended(forget, runner.BuildResult{Tile: "apps/b", OK: true, Gen: 2})
+	is("it went well", r.take(), "", 1)
+	if len(r.sv.news) != 0 {
+		t.Errorf("kept %v", r.sv.news)
 	}
 }
 

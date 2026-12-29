@@ -927,8 +927,10 @@ the turn ends. What it changed is then one change:
   assigned a branch, another session works there. Only to a session whose turn ended
   by itself and that waits for nobody, and twice in a row at most. Where it let go more
   than once, it is told when the last of these builds has ended; where somebody wrote
-  meanwhile, when that turn has ended, of what fails then. What `tile_build` has
-  answered it isn't told again.
+  meanwhile, when that turn has ended, of what fails then. A build that its
+  `tile_build` was answered "still building" about is one of these: an agent that
+  ends its turn instead of calling again is told when that fails. What `tile_build`
+  has answered it isn't told again.
 
 ## Alerts
 

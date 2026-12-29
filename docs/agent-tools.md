@@ -253,6 +253,8 @@ In a session on several tiles, without `tile`, it builds every tile that has
 changes, or that failed last time, as one change, and answers for each. What the
 session let go of at a question and is still being built is waited for and answered,
 not built again ([several-tiles.md](/docs/several-tiles.md#when-it-goes-live)).
+A build that fails after the turn, because the agent was answered "still building"
+and didn't call again, xbind tells it by itself.
 
 ## tile_logs
 
