@@ -635,6 +635,74 @@ func TestTogetherGivenBackLater(t *testing.T) {
 	}
 }
 
+// What a compiler has read is right whatever is written since. A Python or
+// Node tile is read as it starts, which is once all others are compiled: by
+// then it is asked again.
+func TestTogetherGivenBackAtItsStart(t *testing.T) {
+	g := newTogRig(t, "go", "py", "slow")
+	g.cs["py"].Manifest.Runtime = "python"
+	g.up("go", "py", "slow")
+	_, open := g.park("build slow")
+	var held atomic.Bool
+	run := g.run(false, Change{C: g.cs["go"], Dep: "main", Rebuild: true, Back: held.Load}, Change{C: g.cs["py"], Dep: "main", Rebuild: true, Back: held.Load}, Change{C: g.cs["slow"], Dep: "main", Rebuild: true})
+	g.waits("build", "go", "py")
+	held.Store(true)
+	open()
+	run.ends(map[string]string{"go": "ok g2", "py": " g1", "slow": "ok g2"})
+	if n := g.started("py"); n != 0 || !run.res["py"].Held {
+		t.Errorf("py was started %d times: %+v", n, run.res["py"])
+	}
+	g.serves("g1", "py")
+	settle(t, g.r, g.f)
+	if got := g.told("py"); !slices.Equal(got, []string{"build-start", "build-ok"}) {
+		t.Errorf("told of py: %q", got)
+	}
+}
+
+// told is the types of the events about tile n since they were last taken.
+func (g *togRig) told(n string) (out []string) {
+	for _, e := range g.tp.take() {
+		if f := strings.Fields(strings.ReplaceAll(e, ":", " ")); f[1] == "apps/"+n {
+			out = append(out, f[0])
+		}
+	}
+	return out
+}
+
+// Nor is it started once more, or built for that, while the next turn writes
+// it; what failed was half of nothing, and nobody is told.
+func TestTogetherGivenBackBeforeTheStartOnceMore(t *testing.T) {
+	for _, idle := range []bool{false, true} { // at a turn's end that one is no member
+		g := newTogRig(t, "a", "b", "c")
+		g.up("a", "c")
+		gen := "g0"
+		if !idle {
+			g.up("b")
+			gen = "g1"
+		}
+		_, open := g.park("health c")
+		g.f.failNext("health", "apps/b", "main", 1)
+		var held atomic.Bool
+		run := g.run(false, Change{C: g.cs["a"], Dep: "main", Rebuild: true}, Change{C: g.cs["b"], Dep: "main", Rebuild: true, Back: held.Load}, Change{C: g.cs["c"], Dep: "main", Rebuild: true})
+		g.until("b's start to have failed", func() bool { return g.waitsAgain("b") })
+		held.Store(true)
+		open()
+		run.ends(map[string]string{"a": "ok g2", "b": " " + gen, "c": "ok g2"})
+		if n, m := g.builds("b"), g.started("b"); n != 1 || m != 1 || !run.res["b"].Held {
+			t.Errorf("b was built %d times and started %d times: %+v", n, m, run.res["b"])
+		}
+		if got := g.told("b"); !slices.Equal(got, []string{"build-start", "build-ok"}) {
+			t.Errorf("told of b: %q", got)
+		}
+		settle(t, g.r, g.f)
+		// a build later is its own again
+		g.serves(map[bool]string{true: "g2", false: "g1"}[idle], "b")
+		g.r.ChangedTile(g.cs["b"])
+		g.until("b's own build", func() bool { return g.ask("b") == "g3" })
+		settle(t, g.r, g.f)
+	}
+}
+
 // A failure from before is what the tile has again once its change went back.
 func TestTogetherGivenBackAfterAFailure(t *testing.T) {
 	g := newTogRig(t, "a", "b")

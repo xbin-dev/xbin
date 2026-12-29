@@ -21,11 +21,12 @@ package runner
 
 // onceMore is a state's part of it (under the state's mu).
 type onceMore struct {
-	with   *group // the group whose change its next start is part of; nil: none's
-	early  bool   // as the start under way began, others of it could have their old version
-	second bool   // the start under way is the one more
-	tight  bool   // …and its group had no room for all of it twice
-	failed error  // why it didn't start, while it waits for the one more
+	with   *group        // the group whose change its next start is part of; nil: none's
+	early  bool          // as the start under way began, others of it could have their old version
+	second bool          // the start under way is the one more
+	tight  bool          // …and its group had no room for all of it twice
+	backs  []func() bool // what gives the change back that it is of, where s is no member any more (Change.Back)
+	failed error         // why it didn't start, while it waits for the one more
 }
 
 // errLocked is what a request to s, which nothing serves, is answered without
@@ -39,6 +40,29 @@ func (s *state) errLocked() error {
 		return s.lastErr
 	}
 	return nil
+}
+
+// backsLocked is what gives back the changes that s is built for
+// (Change.Back), one for each; the caller holds s.mu.
+func (r *Runner) backsLocked(s *state) (out []func() bool) {
+	r.tog.mu.Lock()
+	defer r.tog.mu.Unlock()
+	m := r.tog.memberLocked(s)
+	if m == nil {
+		return s.tog.backs
+	}
+	for by := range m.backs {
+		out = append(out, m.backs[by])
+	}
+	return out
+}
+
+// sayStart publishes that a build of s begins.
+func (r *Runner) sayStart(s *state) {
+	s.mu.Lock()
+	s.tog.said = true
+	s.mu.Unlock()
+	r.emitState(s, "build-start", "")
 }
 
 // startsLocked says that a start of s begins; the caller holds s.mu.
@@ -96,6 +120,7 @@ func (r *Runner) awaitOver(s *state, why error) error {
 	if err != nil {
 		return err // saved again meanwhile: that is built
 	}
+	backs := r.backsLocked(s)
 	if m == nil { // it is built beside its group, or that has taken over
 		over = r.tog.overOf(g)
 	}
@@ -123,6 +148,7 @@ func (r *Runner) awaitOver(s *state, why error) error {
 			return nil // nobody it could have asked is new
 		case closed(over), closed(soon), s.cur == nil && soon == nil: // or its old version has ended
 			s.tog.with, s.tog.second, s.tog.tight = nil, true, r.tog.isTight(g)
+			s.tog.backs = backs
 			return errBuildAgain
 		}
 		woken := s.wokenLocked()

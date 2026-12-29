@@ -324,7 +324,7 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 		return err
 	}
 	defer turnOver()
-	r.emitState(s, "build-start", "")
+	r.sayStart(s)
 	g, err := r.resolveGenFor(c, dep, code)
 	if err != nil {
 		r.emitState(s, "build-error", err.Error())

@@ -92,8 +92,9 @@ func TestSeveralTilesAsk(t *testing.T) {
 			if want := map[string]string{"ok": "ok; ", "bad": "failed; phase=start; "}[name]; !strings.HasPrefix(h.Get(headerBuild), want) || !strings.Contains(h.Get(headerBuild), "tiles="+a+","+b) {
 				t.Errorf("the request is told %v", h)
 			}
-			if n := x.count(mark, "build-start", a) + x.count(mark, "build-start", b); n != 2 {
-				t.Errorf("%d builds, want one of each", n)
+			// b is started once more where it failed beside the old a
+			if n, m := x.count(mark, "build-start", a), x.count(mark, "build-start", b); n != 1 || m != map[string]int{"ok": 1, "bad": 2}[name] {
+				t.Errorf("%d and %d builds", n, m)
 			}
 			x.hold(id, false, false, a, b)
 			x.settle(t)

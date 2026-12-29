@@ -33,7 +33,7 @@ func (s *state) down() bool {
 // deployment that isn't the primary needs one of the places those share in
 // the workspace, and is left once half of them are taken. It stops again
 // when nobody comes, as any backend does.
-func (r *Runner) later(ctx context.Context, c *registry.Component, dep string, back func() bool) (taken *state, may bool) {
+func (r *Runner) later(ctx context.Context, c *registry.Component, dep string) (taken *state, may bool) {
 	t := &r.tog
 	t.mu.Lock()
 	if t.late == nil {
@@ -49,9 +49,6 @@ func (r *Runner) later(ctx context.Context, c *registry.Component, dep string, b
 	}
 	s, refused := r.runnable(c, dep)
 	if refused != nil { // disabled or removed since
-		return nil, false
-	}
-	if back != nil && back() { // as a member's (turn)
 		return nil, false
 	}
 	t.ahead.Lock()

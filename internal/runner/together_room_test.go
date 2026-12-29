@@ -222,6 +222,32 @@ func TestTogetherWithoutRoomIdleOnes(t *testing.T) {
 	settle(t, g.r, g.f)
 }
 
+// Those that have taken over there count, though each leaves as it is done:
+// one that failed has somebody new to ask.
+func TestTogetherWithoutRoomTookOver(t *testing.T) {
+	g := newTogRig(t, "a", "b")
+	g.up("a", "b")
+	grp := &group{members: map[*state]*groupMember{}}
+	a, b := g.r.state("apps/a"), g.r.state("apps/b")
+	ms := g.r.tog.enter(grp, []*state{a, b}, nil)
+	g.r.tog.marked(grp, true)
+	arrive := func(s *state, at stage) *groupMember {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		m, _, _ := g.r.arrive(s, at)
+		return m
+	}
+	if !g.r.tog.passes(arrive(a, up)) {
+		t.Error("a waits for the others")
+	}
+	g.r.tog.done(ms[0], grp)
+	arrive(b, out)
+	if !g.r.tog.isOver(grp) || !g.r.tog.tookOver(grp) {
+		t.Errorf("over %v, taken over by one %v", g.r.tog.isOver(grp), g.r.tog.tookOver(grp))
+	}
+	g.r.tog.done(ms[1], grp)
+}
+
 // A start that fails there is tried once more as well, in its turn.
 func TestTogetherWithoutRoomAStartAgain(t *testing.T) {
 	g := tightRig(t, 0, "a", "b", "c")

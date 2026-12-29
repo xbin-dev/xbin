@@ -17,10 +17,13 @@ var errRetryStart = errors.New("this start failed")
 // built records the end of the build s's caller took, and reports a
 // failure that is no verdict on the code (errRetryStart): the state is
 // left dirty, so the next request starts again.
-func (s *state) built(err error) (retry bool) {
+func (r *Runner) built(s *state, err error) (retry bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err == errGivenBack { // together.go: nothing was built, all is as it was
+		if s.tog.said {
+			r.emitState(s, "build-ok", "") // and whoever heard of a build hears of its end
+		}
 		s.building, s.phase = false, ""
 		close(s.buildDone)
 		return false

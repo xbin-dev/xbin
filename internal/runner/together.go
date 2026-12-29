@@ -82,6 +82,7 @@ type waiting struct {
 	up       chan struct{} // closed when the old version answers who took that build (servedLocked)
 	turns    int           // deploys that wait for the state's turn
 	asked    bool          // somebody waits for the build under way (askedLocked)
+	said     bool          // its build-start was published (sayStart)
 	lone     func()        // ends the only turn there is, which its start has (together_room.go)
 	onceMore               // together_again.go: a start that is tried once more
 }
@@ -476,12 +477,14 @@ func (t *together) overOf(g *group) <-chan struct{} {
 // By the time it has one the next turn may be writing its tile. Then nothing
 // is built (errGivenBack): its change is given back to who holds the tile
 // (Change.Back), its version from before serves on, and the group goes on
-// without it.
+// without it. A build that has begun goes on: a compiler reads the tile's own
+// files in its first moments, but the first time a tile has a large
+// dependency only once that is compiled.
 func (r *Runner) turn(s *state) (done func(), err error) {
-	if !r.tog.has(s) {
-		return func() {}, nil
+	done = func() {}
+	if r.tog.has(s) {
+		done = r.tog.take(s, r.tog.some(&r.tog.compiles))
 	}
-	done = r.tog.take(s, r.tog.some(&r.tog.compiles))
 	if r.givenBack(s) {
 		done()
 		return func() {}, errGivenBack
@@ -489,23 +492,16 @@ func (r *Runner) turn(s *state) (done func(), err error) {
 	return done, nil
 }
 
-// givenBack asks whether the change that s is about to be built for is given
-// back. It isn't where somebody waits for the build.
+// givenBack asks whether the change is given back for which s is about to be
+// built, or started where that reads its files. It isn't where somebody waits
+// for the build.
 func (r *Runner) givenBack(s *state) bool {
 	s.mu.Lock()
-	wanted := s.wantedLocked()
+	wanted, backs := s.wantedLocked(), r.backsLocked(s)
 	s.mu.Unlock()
 	if wanted {
 		return false
 	}
-	var backs []func() bool
-	r.tog.mu.Lock()
-	if m := r.tog.memberLocked(s); m != nil {
-		for i := range m.backs {
-			backs = append(backs, m.backs[i])
-		}
-	}
-	r.tog.mu.Unlock()
 	all := len(backs) > 0
 	for _, back := range backs { // each is a change of its own
 		all = (back != nil && back()) && all
@@ -606,6 +602,10 @@ func (r *Runner) awaitCompiled(s *state, v *registry.Component, turnOver func())
 		return func() {}, err
 	}
 	done = sync.OnceFunc(func() { <-starts })
+	if v.Manifest.Runtime != "go" && r.givenBack(s) { // it reads its files as it starts
+		done()
+		return func() {}, errGivenBack
+	}
 	if lone {
 		return s.keepLone(done), nil
 	}
@@ -701,6 +701,8 @@ func closed(c <-chan struct{}) bool {
 func (r *Runner) notTogether(s *state, inst *instance, release func(), why error) error {
 	defer release()
 	switch why {
+	case errGivenBack:
+		return why
 	case errStopping, errStoppedWait: // who stops the others stops it (StopAll, stopState)
 		if inst != nil && inst.waitCh != nil {
 			<-inst.waitCh
@@ -727,7 +729,7 @@ func (r *Runner) takeLocked(ctx context.Context, c *registry.Component, s *state
 	s.lastReq = r.now()   // the idle reaper counts from here, whoever asked
 	s.readAt = time.Now() // the wall clock the watcher's batches carry (watch.Event.At)
 	s.buildDone = make(chan struct{})
-	s.tog.asked = false
+	s.tog.asked, s.tog.said = false, false
 	epoch, up := s.retry.epoch, make(chan struct{})
 	s.tog.up = up
 	r.histCause(ctx, s) // hist.go: why it starts (D386)
@@ -739,7 +741,6 @@ func (r *Runner) takenBuild(c *registry.Component, s *state, epoch int, up <-cha
 	ended := make(chan error, 1)
 	go func() {
 		err := r.runCurrent(c, s)
-		again := err == errBuildAgain
 		for err == errBuildAgain {
 			s.mu.Lock()
 			epoch = s.retry.epoch
@@ -749,10 +750,7 @@ func (r *Runner) takenBuild(c *registry.Component, s *state, epoch int, up <-cha
 			}
 			err = r.runCurrent(c, s)
 		}
-		if again && err == errGivenBack {
-			r.emitState(s, "build-ok", "") // one was announced: the version before serves on
-		}
-		retry := s.built(err)
+		retry := r.built(s, err)
 		r.moved()
 		r.startEnded(s, err, epoch) // retry.go: a failure that can clear by itself is tried again later
 		if r.fitsNow(r.cgroups(), c.Path, s.dep, err) {
@@ -911,6 +909,9 @@ func (r *Runner) beginChange(ctx context.Context, ch Change, g *group, now, late
 		builds = builds || (s.cur != nil || s.building || s.lastErr != nil) && r.shouldRun(c.Path, dep)
 		r.markLocked(s)
 		s.tog.with = g // together_again.go
+		if late {
+			s.tog.backs = []func() bool{ch.Back} // it is no member, which would have it
+		}
 		if builds && !late && refused == nil && !s.building {
 			run, taken = r.takeLocked(ctx, c, s), s
 		}
@@ -922,7 +923,7 @@ func (r *Runner) beginChange(ctx context.Context, ch Change, g *group, now, late
 	switch {
 	case late:
 		return start, func() BuildResult {
-			if taken, may := r.later(ctx, c, dep, ch.Back); may {
+			if taken, may := r.later(ctx, c, dep); may {
 				return r.buildAnswer(ctx, c, dep, taken, done, began)
 			}
 			done()

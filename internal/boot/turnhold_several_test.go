@@ -77,6 +77,10 @@ func (r *sevRun) Together(_ context.Context, cs []runner.Change, now bool, each 
 	res := make([]runner.BuildResult, len(cs))
 	for i, c := range cs {
 		var ok bool
+		if c.Back != nil && c.Back() {
+			res[i] = runner.BuildResult{Tile: c.C.Path, Backend: true, Held: true, Gen: 1}
+			continue
+		}
 		if res[i], ok = r.res[c.C.Path]; !ok {
 			res[i] = runner.BuildResult{OK: true, Gen: 2, Backend: true, DurationMs: 7}
 		}
@@ -88,7 +92,7 @@ func (r *sevRun) Together(_ context.Context, cs []runner.Change, now bool, each 
 		r.during(len(r.asked))
 	}
 	for i, c := range cs {
-		if !res[i].OK && !res[i].Stopped && !r.quiet[c.C.Path] {
+		if !res[i].OK && !res[i].Stopped && !res[i].Held && !r.quiet[c.C.Path] {
 			if do := r.leads[c.C.Path+"@"+c.Dep]; do != nil {
 				do()
 			}
@@ -186,6 +190,45 @@ func TestReleaseSeveral(t *testing.T) {
 	sv.release(letGo(nil)) // a turn that saved nothing
 	if len(run.asked) != 1 || len(sv.news) != 0 {
 		t.Errorf("a turn without a save built %q, kept %v", run.asked, sv.news)
+	}
+}
+
+// A tile that is being changed again when its turn to be built comes keeps
+// what it was let go of (Tracker.TakeBack is asked with that). Its pages don't
+// reload, and nobody is told that it failed: it goes live with the saves
+// since.
+func TestReleaseGivesBack(t *testing.T) {
+	sv, _, _, events := newSeveral(t)
+	ch := changedTiles("apps/a", "apps/b")
+	ch[1].Paths = []string{"main.go"}
+	var asked []string
+	sv.back = func(tile string, w turnhold.Withheld) bool {
+		asked = append(asked, fmt.Sprintf("%s %v %v", tile, w.Paths, w.Restart))
+		return tile == "apps/b"
+	}
+	sv.waits = func(string) bool { return true }
+	var built map[string]turnhold.Built
+	sv.rest = func(string) (uint64, bool, bool) { return 1, false, true } // its turn goes on
+	sv.tell = func(context.Context, string, uint64, string) bool {
+		t.Error("told in the middle of a turn")
+		return true
+	}
+	sv.release(letGo(&built, ch...))
+	if want := []string{"apps/a [] true", "apps/b [main.go] true"}; !slices.Equal(asked, want) {
+		t.Errorf("asked %q, want %q", asked, want)
+	}
+	if got := events(); !slices.Equal(got, []string{lrReloadEv("apps/a")}) {
+		t.Errorf("published %q", got)
+	}
+	if b := built["apps/b"]; !b.Held || b.Err == nil || built["apps/a"].Err != nil {
+		t.Errorf("who waits hears %+v", built)
+	}
+	if o := sv.news["s1"].at["apps/b"]; o.kind != waiting {
+		t.Errorf("noted as %+v", o)
+	}
+	sv.back = nil // a build now is never asked, and gives nothing back
+	if res := sv.buildEach(context.Background(), ch); res["apps/b"].Held || !res["apps/b"].OK {
+		t.Errorf("built now: %+v", res)
 	}
 }
 
