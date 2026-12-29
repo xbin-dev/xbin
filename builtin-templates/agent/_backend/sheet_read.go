@@ -38,7 +38,7 @@ const (
 	viewMaxPart     = 256 << 20 // a sheet's XML, inflated: read as it comes, never held
 	viewMaxStrings  = 64 << 20  // the shared strings' XML
 	viewMaxTexts    = 4_000_000 // of them
-	viewMaxShapes   = 200_000   // elements of a sheet's drawings that are gone through to count what is on it
+	viewMaxShapes   = 200_000   // elements of a sheet's tables and drawings that are gone through
 	viewMaxStyles   = 1_000_000 // tags in the styles' part: the 64,000 a workbook can have are half a million
 	viewMaxCells    = 1_500_000
 	viewMaxRows     = 800_000 // (a taller grid is more than a browser's page can be)
@@ -836,7 +836,7 @@ func pageRows(cols int) int { return min(200, max(20, 12_000/max(cols, 1))) }
 // many charts, pictures and shapes are on it.
 func (b *viewBook) readBeside(ctx context.Context, p *ooxPkg, sh *viewSheet, d *sheetData) {
 	seen := map[string]bool{} // (a file can name the same part again and again)
-	left := viewMaxShapes
+	left := viewMaxShapes     // elements of all of them
 	for _, r := range p.rels(sh.part) {
 		if r.External || seen[r.Target] {
 			continue
@@ -845,11 +845,17 @@ func (b *viewBook) readBeside(ctx context.Context, p *ooxPkg, sh *viewSheet, d *
 		switch {
 		case strings.HasSuffix(r.Type, "/table"):
 			src, _ := p.small(r.Target, 1<<20)
-			_ = walkXML(ctx, src, func(_ *xmlWalk, se xml.StartElement) error {
-				if m, ok := rangeRef(attr(se, "ref")); ok && se.Name.Local == "table" && attr(se, "headerRowCount") != "0" {
+			_ = walkXML(ctx, src, func(w *xmlWalk, se xml.StartElement) error {
+				if left--; left < 0 {
+					return io.EOF
+				}
+				if se.Name.Local != "table" || len(w.stack) > 1 {
+					return nil
+				}
+				if m, ok := rangeRef(attr(se, "ref")); ok && attr(se, "headerRowCount") != "0" {
 					d.heads = append(d.heads, rect{m[0], m[1], m[2], m[1]})
 				}
-				return io.EOF // (all of it is said by its first element)
+				return nil
 			}, nil, nil)
 		case strings.HasSuffix(r.Type, "/drawing"):
 			src, _ := p.small(r.Target, 1<<20)

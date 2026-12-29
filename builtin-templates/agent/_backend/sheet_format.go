@@ -110,7 +110,10 @@ func parseFormat(code string) *numFormat {
 		s, n := parseSection(rest, true)
 		if s.date && (hasPart(s, fpDigit) || hasPart(s, fpText) || len(all) == 3) {
 			// (0.0 kg, #,##0 USD, @ kg: no date, which has no places for digits. Excel wants such letters in quotes, others write them so)
-			s, n = parseSection(rest, false)
+			both := s.surelyDate() && len(all) < 3
+			if s, n = parseSection(rest, false); both { // yyyy-mm-dd 00:00:00 can't be shown either way: 45357 would be 04:53:57
+				s.parts, s.digits = []fmtPart{{kind: fpGeneral}}, false
+			}
 		}
 		all = append(all, s)
 		f.date = f.date || s.date
@@ -161,10 +164,40 @@ func hasPart(s *fmtSection, kind byte) bool {
 	return false
 }
 
-// ofSecond: the last thing read are the seconds of a time.
-func (s *fmtSection) ofSecond() bool {
-	k := len(s.parts) - 1
-	return k >= 0 && s.parts[k].kind == fpDate && (s.parts[k].s[0] == 's' || strings.HasPrefix(s.parts[k].s, "[s"))
+// surelyDate: its letters are no unit, which has none of a date's twice over
+// (mm, bbl, USD), but a day, or a time, and more of it.
+func (s *fmtSection) surelyDate() bool {
+	n := 0
+	for _, p := range s.parts {
+		if p.kind != fpDate {
+			continue
+		}
+		if p.s[0] == '[' || p.s[0] == 'y' && p.s[1] > '2' {
+			return true
+		}
+		if strings.IndexByte("ymdhs", p.s[0]) >= 0 && p.s[1] > '1' {
+			n++
+		}
+	}
+	return n > 1
+}
+
+// ofSecond is how many places of a second r begins with, and how long that is:
+// .000, or after the seconds also ,000 and \.000, and .SSS and .fff, as Java
+// and C# write it. (0: it is something else)
+func (s *fmtSection) ofSecond(r []rune) (places, end int) {
+	k, at := len(s.parts)-1, 0
+	after := k >= 0 && s.parts[k].kind == fpDate && (s.parts[k].s[0] == 's' || strings.HasPrefix(s.parts[k].s, "[s"))
+	if after && r[0] == '\\' {
+		at = 1
+	}
+	if !s.date || at+1 >= len(r) || r[at] != '.' && (r[at] != ',' || !after) || r[at+1] != '0' && (!after || !strings.ContainsRune("sSfF", r[at+1])) {
+		return 0, 0
+	}
+	for end = at + 1; end < len(r) && r[end] == r[at+1]; end++ {
+		places++
+	}
+	return places, end
 }
 
 // parseSection reads a format up to its next semicolon, which is at end.
@@ -182,8 +215,17 @@ func parseSection(r []rune, dates bool) (s *fmtSection, end int) {
 	i := 0
 	for ; i < len(r) && r[i] != ';'; i++ {
 		c := r[i]
-		if c != ',' && strings.ContainsRune("0#?.", c) && commas > 0 && c != '.' {
+		if strings.ContainsRune("0#?", c) && commas > 0 {
 			s.group, commas = true, 0
+		}
+		if places, end := s.ofSecond(r[i:]); places > 0 {
+			point := "."
+			if c == ',' {
+				point = ","
+			}
+			s.parts = append(s.parts, fmtPart{fpDate, point + strconv.Itoa(min(places, 3))})
+			i += end - 1
+			continue
 		}
 		switch {
 		case c == '"':
@@ -232,19 +274,14 @@ func parseSection(r []rune, dates bool) (s *fmtSection, end int) {
 		case c == '0' || c == '#' || c == '?':
 			s.digits = true
 			s.parts = append(s.parts, fmtPart{fpDigit, string(c)})
-		case (c == '.' || c == ',' && s.ofSecond()) && s.date && i+1 < len(r) && r[i+1] == '0':
-			// (a comma: written by hand where that is the decimal one)
-			n := 0
-			for i+1 < len(r) && r[i+1] == '0' {
-				i, n = i+1, n+1
-			}
-			s.parts = append(s.parts, fmtPart{fpDate, string(c) + strconv.Itoa(min(n, 3))})
 		case c == ',':
 			if s.digits && !s.date {
 				commas++
 			} else {
 				lit(",")
 			}
+		case c == '.' && !s.digits && (i+1 == len(r) || !strings.ContainsRune("0#?", r[i+1])): // (Stk. 0)
+			lit(".")
 		case c == '.':
 			s.parts = append(s.parts, fmtPart{fpPoint, "."})
 			s.digits = true

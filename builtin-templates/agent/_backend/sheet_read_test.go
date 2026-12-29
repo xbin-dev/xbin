@@ -230,7 +230,7 @@ func TestSheetPartsOnce(t *testing.T) {
 		[2]string{"xl/sharedStrings.xml", "<sst><si><t>a</t></si><si><t>b</t></si></sst>"},
 		[2]string{"xl/worksheets/_rels/sheet1.xml.rels", "<Relationships>" + many("table", "../tables/table1.xml") + many("drawing", "../drawings/drawing1.xml") + "</Relationships>"},
 		[2]string{"xl/tables/table1.xml", `<table ref="A1:B4">` + strings.Repeat("<table/>", 1000) + `</table>`},
-		[2]string{"xl/drawings/drawing1.xml", `<wsDr><pic/><sp/><sp/>` + strings.Repeat("<a/>", viewMaxShapes) + `<sp/></wsDr>`})
+		[2]string{"xl/drawings/drawing1.xml", `<wsDr><pic/><sp/><sp/>` + strings.Repeat("<a/>", 1000) + `</wsDr>`})
 	b, _, err := openWhole(context.Background(), data)
 	if err != nil {
 		t.Fatal(err)
