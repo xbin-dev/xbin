@@ -28,7 +28,7 @@ func TestASessionSomebodyElseEnded(t *testing.T) {
 	r.s.SessionGone("alice", "s1", "apps/cal")
 	r.s.Flush()
 	row := r.byRef("agent:s1:ended")
-	if row.State != inbox.Unread || row.Level != inbox.Normal || row.Title != "Session ended — cal and 5 more" || row.Body != "“Two lines”: Ada, an admin, ended this session." || row.Link != "agent/s1" {
+	if row.State != inbox.Unread || row.Level != inbox.Normal || row.Title != "Session ended — cal and 5 more" || row.Body != "Ada, an admin, ended this session. “Two lines”" || row.Link != "agent/s1" {
 		t.Fatalf("her row: %+v", row)
 	}
 	r.s.SessionEnded(EndedSession{User: "alice", ID: "t1", Tile: "apps/cal", Why: "Ada, an admin, ended this session."})

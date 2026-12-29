@@ -207,10 +207,12 @@ func (ag *Agent) wsEachTile(row *wsAgentRow, rep wsAgentReport, runs map[string]
 
 // wsChangedIn is what an agent's log says changed, a turn at a time: xbind
 // says it after each call and once more for the whole turn, which is then
-// what the turn changed.
+// what the turn changed. A call's comes from a snapshot that is made beside
+// the agent: it can be told after its turn's end, and is that turn's still.
 type wsChangedIn struct {
 	turns []*wsTurnFiles // the last one runs, or nothing said that it ended
 	from  int            // the turn before the first of them
+	calls map[string]*wsTurnFiles
 }
 
 type wsTurnFiles struct {
@@ -224,6 +226,14 @@ func (c *wsChangedIn) last() *wsTurnFiles {
 		c.turns = append(c.turns, &wsTurnFiles{files: map[string]wsFileStat{}})
 	}
 	return c.turns[len(c.turns)-1]
+}
+
+// called: the turn that runs made this call.
+func (c *wsChangedIn) called(id string) {
+	if c.calls == nil {
+		c.calls = map[string]*wsTurnFiles{}
+	}
+	c.calls[id] = c.last()
 }
 
 // ended: turn n is over.
@@ -240,8 +250,9 @@ func (c *wsChangedIn) anew() {
 	c.turns = nil
 }
 
-// add takes one files.changed: a call's, or that of the whole of turn.
-func (c *wsChangedIn) add(turn int, changes []wsFileStat) {
+// add takes one files.changed: that of the whole of turn, or of a call. What
+// a call of an earlier piece of work changed goes with that one's turn.
+func (c *wsChangedIn) add(turn int, call string, changes []wsFileStat) {
 	if turn > 0 && turn <= c.from { // an earlier piece of work's, told late
 		return
 	}
@@ -251,8 +262,13 @@ func (c *wsChangedIn) add(turn int, changes []wsFileStat) {
 			t = c.turns[i]
 		}
 		t.whole, t.files = true, map[string]wsFileStat{}
-	} else if t.whole {
-		return
+	} else {
+		if of := c.calls[call]; of != nil {
+			t = of
+		}
+		if t.whole {
+			return
+		}
 	}
 	for _, f := range changes {
 		was := t.files[f.Tile+"\x00"+f.Path]

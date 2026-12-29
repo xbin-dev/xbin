@@ -201,6 +201,10 @@ func TestWsReportCountsALineOnce(t *testing.T) {
 	user := ev{"message.delta", map[string]any{"role": "user", "text": "go"}}
 	xbin := ev{"message.delta", map[string]any{"role": "user", "text": "apps/b doesn't build", "from": "xbin"}}
 	call := func(cs ...any) ev { return ev{"files.changed", map[string]any{"toolCallId": "c", "changes": cs}} }
+	made := func(id string) ev { return ev{"tool.call", map[string]any{"id": id, "kind": "execute"}} }
+	of := func(id string, cs ...any) ev {
+		return ev{"files.changed", map[string]any{"toolCallId": id, "changes": cs}}
+	}
 	whole := func(turn int, cs ...any) ev { return ev{"files.changed", map[string]any{"turn": turn, "changes": cs}} }
 	end := func(turn int) ev { return ev{"turn.end", map[string]any{"turn": turn, "stopReason": "end_turn"}} }
 	for name, c := range map[string]struct {
@@ -212,6 +216,10 @@ func TestWsReportCountsALineOnce(t *testing.T) {
 		"the turn's word before its end":             {[]ev{user, call(change("a", "x", 1, 1)), whole(1, change("a", "x", 1, 1)), end(1)}, "a/x +1 -1"},
 		"an earlier turn's word, told late":          {[]ev{user, end(1), user, whole(1, change("a", "old", 9, 9)), call(change("a", "x", 1, 1)), end(2), whole(2, change("a", "x", 1, 1))}, "a/x +1 -1"},
 		"the turn that xbind's message made as well": {[]ev{user, call(change("b", "y", 5, 0)), end(1), xbin, whole(1, change("b", "y", 5, 0)), call(change("b", "y", 1, 1)), end(2), whole(2, change("b", "y", 1, 1))}, "b/y +6 -1"},
+		"a call's told after its turn's end":         {[]ev{user, made("1"), end(1), of("1", change("a", "x", 1, 20)), whole(1, change("a", "x", 1, 20))}, "a/x +1 -20"},
+		"and before the turn's own word":             {[]ev{user, made("1"), end(1), of("1", change("a", "x", 1, 20))}, "a/x +1 -20"},
+		"and in the turn that follows":               {[]ev{user, made("1"), end(1), xbin, made("2"), of("1", change("a", "x", 1, 20)), whole(1, change("a", "x", 1, 20)), of("2", change("a", "x", 2, 1)), end(2), whole(2, change("a", "x", 2, 1))}, "a/x +3 -21"},
+		"one of an earlier piece of work":            {[]ev{user, made("1"), end(1), user, of("1", change("a", "old", 9, 9)), whole(1, change("a", "old", 9, 9)), made("2"), of("2", change("a", "x", 1, 1)), end(2)}, "a/x +1 -1"},
 		"one tile says no tile":                      {[]ev{user, call(change("", "x", 1, 1)), end(4), whole(4, change("", "x", 1, 1))}, "x +1 -1"},
 	} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

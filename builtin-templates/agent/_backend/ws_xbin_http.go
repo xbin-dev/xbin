@@ -1005,7 +1005,8 @@ type wsLogData struct {
 	Steered                 bool
 	ID, Title, Kind, Status string
 	ExitCode                *int         `json:"exitCode"`
-	Changes                 []wsFileStat `json:"changes"` // a call's; with Turn, all of that turn's
+	Changes                 []wsFileStat `json:"changes"` // a call's (ToolCallID); with Turn, all of that turn's
+	ToolCallID              string       `json:"toolCallId"`
 	Turn                    int
 	StopReason              string `json:"stopReason"`
 }
@@ -1191,6 +1192,7 @@ func (h wsHTTP) AgentReport(ctx context.Context, sid, id string) (wsAgentReport,
 		case "tool.call", "tool.update":
 			if ev.Type == "tool.call" {
 				text.Reset() // the answer is what it said after its last call
+				changed.called(d.ID)
 			}
 			c := calls[d.ID]
 			if c == nil {
@@ -1208,7 +1210,7 @@ func (h wsHTTP) AgentReport(ctx context.Context, sid, id string) (wsAgentReport,
 				rep.Verified = append(rep.Verified, fmt.Sprintf("%s → exit %d", clip(oneLineTitle(c.title), 160), *d.ExitCode))
 			}
 		case "files.changed":
-			changed.add(d.Turn, d.Changes)
+			changed.add(d.Turn, d.ToolCallID, d.Changes)
 		case "turn.end":
 			rep.Turn, rep.Status = d.Turn, d.StopReason
 			changed.ended(d.Turn)

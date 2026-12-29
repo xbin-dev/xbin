@@ -255,7 +255,7 @@ func (s *Service) SessionEnded(e EndedSession) {
 	}
 	n := note{user: e.User, tile: e.Tile, kind: KindAgentTurn, title: "Session ended — " + on, body: e.Why, link: "agent/" + e.ID, collapse: "agent:" + e.ID + ":ended"}
 	if e.Name != "" {
-		n.body = "“" + e.Name + "”: " + e.Why
+		n.body += " “" + e.Name + "”" // (who comes first: a pop-up has room for a few words)
 	}
 	if !e.Agent { // (a terminal keeps nothing to open)
 		n.title, n.link = "Terminal ended — "+on, "c/"+e.Tile+"/"
