@@ -34,13 +34,13 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
     };
     const j = window.__json, ask = window.__asked = [];
     window.__slow = () => 0; window.__fail = () => null; // of a question (its path and what it asks): ms until it is answered; {status, error} or 'net' instead of an answer
-    window.__kept = {};                                  // path → the earliest version still kept
+    window.__kept = {};                                  // path → the earliest version still kept (a table's own: what each of its versions was)
     const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
     const wait = async (q) => { const ms = window.__slow(q); if (ms) await new Promise((r) => setTimeout(r, ms)); const f = window.__fail(q); if (f === 'net') throw new TypeError('Failed to fetch'); return f ? j({ error: f.error || 'the backend is not there' }, f.status || 502) : null; };
     window.__route('GET', /\/runs\/1\/files$/, () => j(Object.entries(F).map(([path, { content, ...f }]) => ({ path, ...f }))));
     window.__route('GET', /\/runs\/1\/view\?limit=1$/, () => j({ run: { id: 1 }, messages: [], steps: [], links: [], memory: {}, files: Object.keys(F).map((path) => ({ path })) }));
     window.__route('GET', /\/runs\/1\/file\?path=([^&]*)/, (m) => { const p = decodeURIComponent(m[1]); return F[p] ? j({ path: p, ...F[p] }) : j({ error: 'no such file' }, 404); });
-    window.__route('PUT', /\/runs\/1\/file$/, (m, o) => { const b = JSON.parse(o.body), f = F[b.path] ||= { version: 0, bytes: 0, mime: '' }; f.content = b.content; f.version++; return j({ path: b.path, version: f.version, bytes: b.content.length }); });
+    window.__route('PUT', /\/runs\/1\/file$/, (m, o) => { const b = JSON.parse(o.body), f = F[b.path] ||= { version: 0, bytes: 0, mime: '' }; if (b.version !== f.version) return j({ error: `version conflict: you edited v${b.version} but the file is now v${f.version}` }, 409); f.content = b.content; f.version++; return j({ path: b.path, version: f.version, bytes: b.content.length }); });
     window.__route('GET', /\/runs\/1\/raw\?(.*)$/, (m) => { const q = new URLSearchParams(m[1]); ask.push(`raw ${q.get('path')} v${q.get('v') || ''}`); return new Response('x'); });
     const LONG = 'long '.repeat(300), n = (t, more) => ({ t: String(t), k: 'n', ...more }), page = 200, many = (k, f) => Array.from({ length: k }, (_, i) => f(i + 1));
     // the workbooks: of each sheet its layout, and what a cell holds in version v (null: nothing)
@@ -92,7 +92,7 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
       if (!F[path]) return j({ error: 'no such file' }, 404);
       if (v < (window.__kept[path] || 1)) return j({ error: `${path} v${v} is not kept (it is at v${F[path].version})` }, 410);
       if (q.get('cell')) return j({ t: path === 'ledger.xlsx' ? `v${v} the whole note of ${q.get('cell')} ${'word '.repeat(200)}` : LONG });
-      const rows = path.endsWith('.csv') ? F[path].content.trim().split('\n').map((l) => l.split(',')) : null;
+      const rows = path.endsWith('.csv') ? (F[path].was?.[v] ?? F[path].content).trim().split('\n').map((l) => l.split(',')) : null;
       const book = rows ? [{ name: path, layout: { rows: rows.length, cols: 2, width: 64, height: 20 }, cell: (r, c) => ({ t: rows[r - 1][c - 1] }) }] : typeof B[path] === 'function' ? B[path](v) : B[path], s = book[i];
       if (!s) return j({ error: 'there is no such sheet' }, 404);
       const late = window.__late && window.__late(what);

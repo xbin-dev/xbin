@@ -43,6 +43,7 @@ export const SHEET_CSS = `
 
 /* (all lines are shadows, the workbook's own over the grid's: a border takes room from the text, and where two of them meet both end in a slant) */
 .shc { position: absolute; top: 0; box-sizing: border-box; height: 100%; padding: 1px 6px 2px 5px; display: flex; align-items: flex-end; overflow: hidden; box-shadow: inset -1px -1px 0 var(--shl); }
+@media (forced-colors: active) { .shc { padding: 1px 5px; border: solid; border-width: 0 1px 1px 0; } } /* (there no shadow is drawn) */
 .shc > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
 .shc.shwr > span { white-space: pre-wrap; overflow-wrap: anywhere; text-overflow: clip; max-height: 100%; }
 .shc.shnum { justify-content: flex-end; } .shc.shmid { justify-content: center; text-align: center; }

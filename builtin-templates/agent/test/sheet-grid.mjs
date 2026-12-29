@@ -76,6 +76,8 @@ part('edges', async () => {
   await sheet(page, 'lines.xlsx');
   const feet = await page.evaluate(() => { const foot = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().bottom; }; const r = [...document.querySelectorAll('#conv .shc[data-r="3"] > span')]; return [...r, document.querySelector('#conv .shn[data-n="3"]')].map(foot); });
   ok('a row\'s numbers stand on one line, its own number too, whatever lines are around them', feet.length === 5 && Math.max(...feet) - Math.min(...feet) < 0.6, feet.join());
+  await page.emulateMedia({ forcedColors: 'active' });
+  ok('…with the colours of the system, which draw no shadow, there are lines all the same', await page.$eval('#conv .shc[data-r="1"][data-c="1"]', (e) => { const s = getComputedStyle(e); return s.borderRightWidth === '1px' && s.borderRightStyle === 'solid' && s.boxShadow === 'none'; }));
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 });
