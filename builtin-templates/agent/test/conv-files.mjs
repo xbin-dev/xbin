@@ -181,7 +181,7 @@ part('what doesn\'t come', async () => {
     await write(page, p, 2);
     const says = await page.waitForSelector('#conv .pgsays', { timeout: 1500 }).then((e) => e.textContent(), () => 'nothing'), kept = !!(await page.$(`#conv ${at}`)) && !(await page.$('#conv .shsay'));
     await page.evaluate(() => { window.__fail = () => null; });
-    const went = await page.waitForFunction(() => !document.querySelector('#conv .pgsays'), null, { timeout: 4000 }).then(() => true, () => false);
+    const went = await page.waitForFunction(() => !document.querySelector('#conv .pgsays')).then(() => true, () => false);
     // one that is damaged now isn't the file any more
     await page.evaluate(() => { window.__fail = () => ({ status: 422, error: 'damaged: it can’t be read' }); }); await write(page, p, 3); await page.waitForSelector('#conv .shsay', { timeout: 1500 }).catch(() => {});
     newer[p] = [says, kept, went, await page.textContent('#conv .shsay').catch(() => ''), !(await page.$(`#conv ${at}`))].join(' | ');

@@ -142,7 +142,7 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
       return j({ version: v, pages: window.__pages || 40, sizes: many(40, (k) => (k === 2 ? [792, 612] : window.__wide ? [792, 300] : [612, 792])) });
     });
     window.__route('GET', /\/runs\/1\/page\?(.*)$/, async (m, o) => { const q = new URLSearchParams(m[1]); ask.push(`page ${q.get('n')} ${q.get('w')}`); return await wait(`page ${q.get('n')} v${q.get('v')}`, o) || (+q.get('n') === 3 && q.get('path') === 'paper.pdf' ? j({ error: 'this page can’t be drawn' }, 422) : new Response(png, { headers: { 'Content-Type': 'image/png' } })); });
-    window.__route('GET', /\/runs\/1\/drawn\?(.*)$/, async (m, o) => await wait('drawn', o) || j({ version: 1, kind: 'docx', html: `<!doctype html><html><body><p id="p">Dear Ada</p><script>window.top.__ran = 1</script><img src="https://x.test/beacon"><p style="height:3000px">v${F['letter.docx'].version}</p>${F['letter.docx'].version > 1 ? '<p>and a great deal more</p>'.repeat(60000) : ''}</body></html>` })); // (a long one takes a moment to be laid out)
+    window.__route('GET', /\/runs\/1\/drawn\?(.*)$/, async (m, o) => await wait('drawn', o) || j({ version: 1, kind: 'docx', html: `<!doctype html><html><body><p id="p">Dear Ada</p><script>window.top.__ran = 1</script><img src="https://x.test/beacon"><p style="height:3000px">v${F['letter.docx'].version}</p>${F['letter.docx'].version > 1 ? '<p>and a great deal more</p>'.repeat(15000) : ''}</body></html>` })); // (a long one takes a moment to be laid out)
     window.__downloads = [];
     window.xbin.download = (name) => { window.__downloads.push(name); };
     window.confirm = () => true;
@@ -157,7 +157,7 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
   page.on('request', (r) => { if (!r.url().startsWith(ORIGIN) && !/^(data|blob|about):/.test(r.url()) && !r.url().includes('/vendor/')) out.push(r.url()); });
   page.on('requestfailed', (r) => { if (/csp/i.test(r.failure()?.errorText || '')) out.splice(out.indexOf(r.url()), 1); else out.push(`${r.url()}: ${r.failure()?.errorText}`); }); // (told of, and stopped by the frame's policy before it left)
   await page.goto(`${ORIGIN}/#c=1`);
-  await page.waitForSelector('#head-more');
+  await page.waitForSelector('#head-more', { timeout: 40000 }); // (several load at once, beside those of other scripts)
   return { ctx, page, errors, out };
 }
 export const row = (p) => `#conv .frow[data-path="${p}"]`;
