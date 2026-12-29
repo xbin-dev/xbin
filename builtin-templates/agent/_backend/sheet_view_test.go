@@ -118,6 +118,13 @@ func TestSheetFormulas(t *testing.T) {
 		{"SUM(A1:B1)/Table1[A1]", 0, 9, "SUM(A10:B10)/Table1[A1]"},
 		{"A1", 0, -1, "#REF!"},
 		{"1E5+A1", 0, 1, "1E5+A2"},
+		// whole columns and rows go with it too
+		{"SUM(A:A)", 2, 0, "SUM(C:C)"},
+		{"SUM(1:1)/$2:3", 0, 4, "SUM(5:5)/$2:7"},
+		{"SUMIF(A:$A,A2,Data!B:B)", 1, 1, "SUMIF(B:$A,B3,Data!C:C)"},
+		{"SUM(Jan:Mar!B2)+SUM('A:B'!C:C)", 1, 1, "SUM(Jan:Mar!C3)+SUM('A:B'!D:D)"},
+		{"XFD1+A:XFD", 1, 0, "#REF!+B:#REF!"},
+		{`_xlfn.XLOOKUP(A1,"_xlfn.A1",[1]Sheet1!A1)&"A:A"`, 0, 1, `XLOOKUP(A2,"_xlfn.A1",[1]Sheet1!A2)&"A:A"`},
 	} {
 		if got := moved(c.f, c.dc, c.dr); got != c.want {
 			t.Errorf("%s by %d,%d: %s, want %s", c.f, c.dc, c.dr, got, c.want)
@@ -142,11 +149,11 @@ func TestSheetFormulas(t *testing.T) {
 		want pageCell
 	}{
 		{2, 2, pageCell{Text: "22", Kind: "n", Form: "A2*2"}},
-		{3, 2, pageCell{Text: "24", Kind: "n", Form: "A3*2"}},                 // calculated: the file has no result
-		{1, 3, pageCell{Form: `IF(A1=1,"x","")`}},                             // an empty text is a result
-		{1, 4, pageCell{Text: "a10", Form: `CONCAT("a",A1)`}},                 // a newer function, by its name
+		{3, 2, pageCell{Text: "24", Kind: "n", Form: "A3*2", How: "c"}},       // calculated: the file has no result
+		{1, 3, pageCell{Form: `IF(A1=1,"x","")`, How: "c"}},                   // an empty text is a result
+		{1, 4, pageCell{Text: "a10", Form: `CONCAT("a",A1)`, How: "c"}},       // a newer function, by its name
 		{2, 4, pageCell{Text: "=NOSUCH(A1)", Form: "NOSUCH(A1)", None: true}}, // nothing calculates it
-		{3, 4, pageCell{Text: "010", Form: `TEXT(A1,"000")`}},                 // a text of digits stays one
+		{3, 4, pageCell{Text: "010", Form: `TEXT(A1,"000")`, How: "c"}},       // a text of digits stays one
 	} {
 		if got := cell(c.r, c.c); got != c.want {
 			t.Errorf("row %d column %d: %+v, want %+v", c.r, c.c, got, c.want)

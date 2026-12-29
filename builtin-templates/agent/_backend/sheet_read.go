@@ -43,6 +43,8 @@ const (
 	viewMaxText     = 32_767 // what Excel lets one cell hold
 	viewMaxMerges   = 5000
 	viewMaxFormulas = 1 << 20
+	viewMaxNames    = 10_000
+	viewMaxFilled   = 50_000 // cells one array formula may fill
 )
 
 var (
@@ -63,6 +65,16 @@ type viewBook struct {
 	textSize int      // what they take together
 	xmlSize  uint64   // what the sheets' parts say they are inflated: how much a calculation has to load
 	looks    *sheetLooks
+
+	names []definedName
+	calc  *sheetCalc // the calculation that isn't done yet (sheet_calc.go)
+	now   time.Time  // what NOW() is: the same for all of its formulas
+}
+
+// definedName is a name the workbook gives to cells, a value or a formula.
+type definedName struct {
+	name, text string
+	sheet      int // the only one it is known on (-1: all)
 }
 
 type viewSheet struct {
@@ -87,6 +99,8 @@ type viewCell struct {
 	c, s, f int32 // its column (1: A), its style, its formula (an index into formulas + 1; 0: none)
 	kind    byte
 	how     byte   // where a formula's result is from: fromFile, fromCalc, fromBefore
+	tried   bool   // its formula was calculated here, with a result or without
+	hollow  bool   // a text without characters, which isn't an empty cell to every function
 	v       string // as the file holds it (a shared string: its text)
 }
 
@@ -137,8 +151,15 @@ type sheetData struct {
 	colStyles []span
 	heads     []rect // the header rows of its tables, which have their look by the table's style alone
 	noRows    bool   // rows the file doesn't mention are hidden
+	filtered  bool   // a filter hides some of its rows
 	fitted    bool   // Widths and Heights are complete (sheet_look.go fit)
 	calcDone  bool   // its formulas have what results there are to have (sheet_calc.go)
+
+	arrays    map[int32]rect // of the formulas that fill several cells, or are array formulas: which ones they fill
+	holes     []rect         // cells such a formula fills that aren't in cells: there are too many
+	off       []float32      // for each cell, how far Excel's result may be from the one calculated here (nil: nowhere)
+	split     map[string][]formulaPiece
+	splitSize int
 }
 
 type rect [4]int // columns and rows: c1, r1, c2, r2
@@ -172,8 +193,22 @@ func openSheets(ctx context.Context, data []byte) (*viewBook, error) {
 	}
 	rels := p.rels(main)
 	b := &viewBook{}
+	var order []int // for each sheet the workbook counts, which one it is here (-1: left out)
+	var name *definedName
 	err = walkXML(ctx, xmlText(src), func(w *xmlWalk, se xml.StartElement) error {
 		switch se.Name.Local {
+		case "definedName":
+			if name = nil; len(b.names) < viewMaxNames {
+				b.names = append(b.names, definedName{name: attr(se, "name"), sheet: -1})
+				name = &b.names[len(b.names)-1]
+				if s := attr(se, "localSheetId"); s != "" {
+					if n, err := strconv.Atoi(s); err != nil || n < 0 || n >= len(order) || order[n] < 0 {
+						name.name = "" // (of a sheet that isn't shown)
+					} else {
+						name.sheet = order[n]
+					}
+				}
+			}
 		case "workbookPr":
 			b.d1904 = xmlTrue(attr(se, "date1904"))
 		case "calcPr":
@@ -181,8 +216,12 @@ func openSheets(ctx context.Context, data []byte) (*viewBook, error) {
 		case "workbookView":
 			b.active, _ = strconv.Atoi(attr(se, "activeTab"))
 		case "sheet":
+			if !w.in("sheets") {
+				return nil
+			}
+			order = append(order, -1)
 			r, ok := rels[relID(se)]
-			if !ok || r.External || !w.in("sheets") {
+			if !ok || r.External {
 				return nil
 			}
 			state := attr(se, "state")
@@ -197,10 +236,16 @@ func openSheets(ctx context.Context, data []byte) (*viewBook, error) {
 			default: // a macro sheet, a dialog
 				return nil
 			}
+			order[len(order)-1] = len(b.sheets)
 			b.sheets = append(b.sheets, sh)
 		}
 		return nil
-	}, nil, nil)
+	}, nil, func(w *xmlWalk, t []byte) error {
+		if name != nil && len(w.stack) > 0 && w.stack[len(w.stack)-1] == "definedName" && len(name.text)+len(t) <= formulaMost {
+			name.text += string(t)
+		}
+		return nil
+	})
 	if err != nil || len(b.sheets) == 0 {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -513,7 +558,9 @@ type sheetReader struct {
 	into                 *strings.Builder // where the characters being read go (nil: nowhere)
 	inReading            bool
 	fShared, fRef        string
+	fKind                string // shared, array, dataTable
 	hasFormula           bool
+	filling              []int32 // the formulas that fill cells further down, or right, too
 	shared               map[string]sharedFormula
 	unsorted             bool
 	lastRow, lastCol     int // of the last cell with something in it
@@ -540,9 +587,12 @@ func (r *sheetReader) start(t xml.StartElement) {
 	case "f":
 		if r.inCell {
 			r.hasFormula = true
-			r.fShared, r.fRef = "", attr(t, "ref")
-			if attr(t, "t") == "shared" {
+			r.fShared, r.fRef, r.fKind = "", attr(t, "ref"), attr(t, "t")
+			switch r.fKind {
+			case "shared":
 				r.fShared = attr(t, "si")
+			case "dataTable": // it has no text; Excel shows it as this
+				r.formula.WriteString("TABLE(" + attr(t, "r1") + "," + attr(t, "r2") + ")")
 			}
 			r.into = &r.formula
 		}
@@ -585,6 +635,8 @@ func (r *sheetReader) start(t xml.StartElement) {
 		}
 	case "col":
 		r.startCol(t)
+	case "filterColumn":
+		r.d.filtered = true
 	case "mergeCell":
 		if m, ok := rangeRef(attr(t, "ref")); ok && len(r.d.Merges) < viewMaxMerges && (m[0] != m[2] || m[1] != m[3]) && m[0] <= viewMaxCols {
 			m[2] = min(m[2], viewMaxCols)
@@ -737,38 +789,23 @@ func (r *sheetReader) endCell() {
 	}
 	if r.hasFormula && len(r.d.formulas) < viewMaxFormulas {
 		r.addFormula(c)
-		// (an empty text is a result: t="str" says so)
-		if c.f > 0 && c.v == "" && r.cellType != "str" {
-			c.kind = cellNone
-		}
+	} else if len(r.filling) > 0 {
+		r.filled(c)
 	}
-	if c.v == "" && c.f == 0 {
+	if c.f > 0 {
+		r.believe(c)
+	}
+	c.hollow = c.v == "" && c.f == 0 && (r.hasValue && (r.cellType == "s" || r.cellType == "str") || r.cellType == "inlineStr")
+	if c.v == "" && c.f == 0 && !c.hollow {
 		// an empty cell counts where it can be seen: by its fill, its edges
 		if c.s == 0 || !r.b.looks.shows(int(c.s)) {
 			return
 		}
 		r.lookRow, r.lookCol = max(r.lookRow, r.row), max(r.lookCol, int(c.c))
-	} else {
+	} else if !c.hollow {
 		r.lastRow, r.lastCol = max(r.lastRow, r.row), max(r.lastCol, int(c.c))
 	}
 	r.d.cells = append(r.d.cells, *c)
-}
-
-func (r *sheetReader) addFormula(c *viewCell) {
-	text := strings.TrimSpace(r.formula.String())
-	f := viewFormula{text: text}
-	if r.fShared != "" {
-		if text != "" && r.fRef != "" {
-			r.shared[r.fShared] = sharedFormula{text, c.c, int32(r.row)}
-		} else if m, ok := r.shared[r.fShared]; ok {
-			f = viewFormula{m.text, c.c - m.c, int32(r.row) - m.r}
-		}
-	}
-	if f.text == "" {
-		return
-	}
-	r.d.formulas = append(r.d.formulas, f)
-	c.f = int32(len(r.d.formulas))
 }
 
 // finish puts what was read in order and says how large the sheet is.
@@ -780,6 +817,7 @@ func (r *sheetReader) finish() {
 		}
 		sort.SliceStable(d.rows, func(i, j int) bool { return d.rows[i].r < d.rows[j].r })
 	}
+	r.fillArrays()
 	// a sheet formatted far past what it holds (a Google Sheets export has a
 	// thousand rows) ends soon after its last value
 	d.Rows = max(r.lastRow, min(r.lookRow, r.lastRow+60))
@@ -807,6 +845,9 @@ func (b *viewBook) readBeside(ctx context.Context, p *ooxPkg, sh *viewSheet, d *
 				continue
 			}
 			_ = walkXML(ctx, xmlText(src), func(w *xmlWalk, se xml.StartElement) error {
+				if se.Name.Local == "filterColumn" {
+					d.filtered = true
+				}
 				if se.Name.Local != "table" || len(w.stack) > 1 {
 					return nil
 				}

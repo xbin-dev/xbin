@@ -197,7 +197,8 @@ func TestDocProcAnswersOneAfterTheOther(t *testing.T) {
 
 // A workbook whose formulas wait for each other deeper than Go's stack goes
 // ended the program that read it: doc_read's, and everybody's conversations
-// with it. Now it costs the results of its formulas.
+// with it. Now it costs excelize, which the tools read with, the results of its
+// formulas; the viewer's own calculator has them.
 func TestDeepFormulasCostTheirResults(t *testing.T) {
 	ag, mux := accessFixture(t)
 	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
@@ -216,7 +217,7 @@ func TestDeepFormulasCostTheirResults(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &p); w.Code != 200 || err != nil {
 		t.Fatalf("the viewer: %d %s", w.Code, clip(w.Body.String(), 300))
 	}
-	if c := p.Cells[0]; !c[0].None || c[0].Text != "=Sheet2!A1" || c[1].Text != "7" {
+	if c := p.Cells[0]; c[0].Text != "120000" || c[0].How != "c" || c[1].Text != "7" || p.Late {
 		t.Fatalf("%+v %+v", c[0], c[1])
 	}
 	// a change of it is made, and says that it calculated nothing
