@@ -68,12 +68,13 @@ func FuzzDocxDrawnXML(f *testing.F) {
 		`<w:p><w:r><w:pict><v:group style="width:9pt;height:9pt" coordsize="9,9"><v:rect style="left:1;top:1;width:5;height:5" fillcolor="red"><v:textbox inset="1,,2"><w:txbxContent><w:p/></w:txbxContent></v:textbox></v:rect><v:line from="1,1" to="5,0"/></v:group></w:pict><w:pict><v:shape style="position:absolute;width:99pt;height:9pt"><v:textpath string="W"/></v:shape></w:pict></w:r></w:p>`,
 		`<w:p><w:r><w:drawing><wp:inline><wp:extent cx="99" cy="9"/><a:graphic><a:graphicData><wps:wsp><wps:spPr><a:ln w="9"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln><a:custGeom><a:pathLst><a:path w="9" h="9"><a:moveTo><a:pt x="0" y="1"/></a:moveTo><a:arcTo wR="4" hR="5" stAng="6" swAng="7"/><a:close/></a:path></a:pathLst></a:custGeom></wps:spPr></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p><w:sectPr><w:pgSz w:w="9999"/><w:pgBorders><w:left w:val="dotted" w:space="9"/></w:pgBorders></w:sectPr>`,
 		`<w:p><m:oMathPara><m:oMath><m:nary><m:e><m:r><m:t>1.5a</m:t></m:r></m:e></m:nary><m:d><m:e/><m:e/></m:d><m:m><m:mr><m:e/></m:mr></m:m></m:oMath></m:oMathPara><w:r><w:fldChar w:fldCharType="begin"/><w:instrText>HYPERLINK "http://x"</w:instrText><w:fldChar w:fldCharType="separate"/><w:t>y</w:t></w:r></w:p>`,
+		`<w:p><w:r><w:t>Page </w:t><w:fldChar w:fldCharType="begin"/><w:instrText>PAGE</w:instrText><w:fldChar w:fldCharType="separate"/><w:t>1</w:t><w:fldChar w:fldCharType="end"/></w:r><w:r><w:t> of 3</w:t><w:tab/><w:pgNum/></w:r><w:fldSimple w:instr="NUMPAGES"><w:r><w:t>3</w:t></w:r></w:fldSimple></w:p>`,
 	} {
 		f.Add(body, styles, numbering)
 	}
 	f.Fuzz(func(t *testing.T, body, styles, numbering string) {
-		fuzzDrawn(t, docxOf(body, [2]string{"styles", styles}, [2]string{"numbering", numbering},
-			[2]string{"footnotes", `<w:footnote w:id="1">` + body + `</w:footnote>`}))
+		fuzzDrawn(t, docxOf(body+`<w:sectPr><w:footerReference w:type="default" r:id="F"/></w:sectPr>`, [2]string{"styles", styles}, [2]string{"numbering", numbering},
+			[2]string{"footnotes", `<w:footnote w:id="1">` + body + `</w:footnote>`}, [2]string{"rels", drawnRel("F", "footer", "f.xml")}, [2]string{"f.xml", `<w:ftr ` + wdNS + `>` + body + `</w:ftr>`}))
 	})
 }
 
