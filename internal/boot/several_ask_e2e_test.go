@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/agent"
 	"github.com/xbin-dev/xbin/internal/agenttools"
@@ -100,6 +101,34 @@ func TestSeveralTilesAsk(t *testing.T) {
 			x.settle(t)
 		})
 	}
+
+	// a waits for b, which still starts. Reload now in a's window, or bx build,
+	// is a's alone: it is built, answers and takes over; b goes on by itself.
+	t.Run("a build now of one that waits for the others", func(t *testing.T) {
+		t.Parallel()
+		a, b := two(t, "sa-now")
+		g := x.gate(t)
+		x.hold("s-now", false, true, a, b)
+		x.write(t, a, "marker.txt", "v1")
+		x.write(t, b, "marker.txt", "v1")
+		x.write(t, b, "backend/server.py", startsAt(g.path, pyServer))
+		x.waitHold(t, a, 1)
+		x.waitHold(t, b, 2)
+		x.hold("s-now", false, false, a, b)
+		x.waitFor(t, "a to wait for b", func() bool { return x.st.Run.WaitsTogether(a) && building(b) })
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		res, err := x.st.tileBuildAs(ctx, auth.Principal{Owner: true}, a)
+		if err != nil || !res.OK {
+			t.Fatalf("built now: %+v, %v", res, err)
+		}
+		if _, got, _ := x.get(t, "/api/"+a+"/"); string(got) != "v1" || !building(b) {
+			t.Errorf("a answers %s while b is %s", got, x.st.Run.PrimaryState(b))
+		}
+		g.open(t)
+		x.served(t, b, "v1")
+		x.settle(t)
+	})
 
 	// b fails after the turn has ended, whose end built nothing.
 	t.Run("what fails after the turn is told, though a question let go of it", func(t *testing.T) {
