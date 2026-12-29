@@ -136,6 +136,7 @@ func calcIrr(e *calcEval, in []calcVal) calcVal {
 	} else if n > 1 || len(l) > 1200 {
 		return e.lose()
 	}
+	e.look(100 * len(l))
 	return e.yield(func(r float64) float64 {
 		sum := 0.0
 		for i := len(l) - 1; i >= 0; i-- {
@@ -175,6 +176,7 @@ func calcNpv(e *calcEval, in []calcVal) calcVal {
 	n := 0.0
 	if !e.numbers(in[1:], func(v calcVal) {
 		n++
+		e.look(8)
 		x := v.n / precisePow(1+r, n)
 		t.add(calcVal{n: x, off: v.off + math.Abs(x)*n*0x1p-52})
 	}) {
@@ -242,6 +244,7 @@ func parts(rest bool) calcFunc {
 		if from != math.Trunc(from) || to != math.Trunc(to) || n > 5000 {
 			return e.lose()
 		}
+		e.look(100 * int(to-from))
 		sum, pmt := 0.0, payment(r, n, pv, 0, first != 0)
 		for k := from; k <= to; k++ {
 			i := interest(r, k, n, pv, 0, first != 0)
@@ -287,6 +290,7 @@ func init() {
 			l, out, back := e.list(in[:1]), e.num(in, 1, 0), e.num(in, 2, 0)
 			n := float64(len(l))
 			plus, minus := 0.0, 0.0
+			e.look(16 * len(l))
 			for i, v := range l {
 				if v > 0 {
 					plus += v / precisePow(1+back, float64(i))

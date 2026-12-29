@@ -163,7 +163,7 @@ func (e *calcEval) meets(w *calcWant, s *calcSheet, j int32) bool {
 		if c.v == "" && wildMatch(w.wild, nil, true) {
 			e.lose()
 		}
-		e.look(len(c.v) / 16)
+		e.look(len(c.v) * len(w.wild) / 64)
 		return wildMatch(w.wild, []rune(strings.ToLower(c.v)), true) != other
 	}
 	if w.op == foEq || other {

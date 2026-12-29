@@ -263,6 +263,15 @@ func (e *calcEval) each(a calcArea, f func(s *calcSheet, j int32) bool) bool {
 	return true
 }
 
+// hold counts the values of an array that is made. One inside the other they
+// are all there at once.
+func (e *calcEval) hold(n int) {
+	e.look(n)
+	if e.held += n; e.held > calcMostHeld {
+		panic(errCalcDear)
+	}
+}
+
 // values are an area's as an array. Rows below all of the sheet's cells are
 // alike, so they are only counted.
 func (e *calcEval) values(a calcArea) calcVal {
@@ -275,10 +284,10 @@ func (e *calcEval) values(a calcArea) calcVal {
 	if out.rows*out.cols > calcMostGrid {
 		return e.lose()
 	}
-	if g := a.s.grids[a]; g != nil && g.tail == out.tail {
+	if g := e.grids[a]; g != nil && g.tail == out.tail {
 		return calcVal{kind: vArray, a: g}
 	}
-	e.look(out.rows * out.cols)
+	e.hold(out.rows * out.cols)
 	out.v = make([]calcVal, out.rows*out.cols)
 	if !e.each(a, func(s *calcSheet, j int32) bool {
 		out.v[int(s.rowOf[j]-a.r1)*out.cols+int(s.d.cells[j].c-a.c1)] = s.held(j)
@@ -286,11 +295,11 @@ func (e *calcEval) values(a calcArea) calcVal {
 	}) {
 		return errV("?")
 	}
-	if len(out.v) > 1000 { // (many formulas go through the same columns)
-		if len(a.s.grids) > 6 {
-			clear(a.s.grids)
+	if len(out.v) > 1000 && len(out.v) <= calcMostKept {
+		if len(e.grids) > 6 {
+			clear(e.grids)
 		}
-		a.s.grids[a] = out
+		e.grids[a] = out
 	}
 	return calcVal{kind: vArray, a: out}
 }
@@ -324,7 +333,7 @@ func (e *calcEval) flat(v calcVal) calcVal {
 	if n.rows*n.cols > calcMostGrid {
 		return e.lose()
 	}
-	e.look(n.rows * n.cols)
+	e.hold(n.rows * n.cols)
 	n.v = append(make([]calcVal, 0, n.rows*n.cols), v.a.v...)
 	last := n.v[len(n.v)-n.cols:]
 	for len(n.v) < n.rows*n.cols {
@@ -366,7 +375,7 @@ func (e *calcEval) spread(in []calcVal, each func(x []calcVal) calcVal) calcVal 
 	if out.rows*out.cols > calcMostGrid {
 		return e.lose()
 	}
-	e.look(out.rows * out.cols)
+	e.hold(out.rows * out.cols)
 	out.v = make([]calcVal, 0, out.rows*out.cols)
 	x := append([]calcVal(nil), in...)
 	for r := range out.rows {

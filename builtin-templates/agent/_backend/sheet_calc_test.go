@@ -239,7 +239,8 @@ func TestFormulasLikeExcel(t *testing.T) {
 		{"SUM(B1:B3 A2:C2)", "800"}, {"SUM(B1:B2 C1:C2)", "#NULL!"}, {"SUM((B1:B2,B6))", "2045.5"}, {"SUM(B1:INDEX(B1:B6,2))", "2000.5"},
 		{"COUNTIF(A1:A6,\"<>North\")", "3"}, {"COUNTIF(D1:D6,\"<>\")", "4"}, {"COUNTIF(D1:D6,\"=\")", "2"}, {"COUNTIF(B1:B6,\"<>0\")", "5"}, {"COUNTIF(A1:A6,\"*o*\")", "4"}, {"COUNTIF(A:A,\"\")", "1048570"},
 		{"SUMIF(A1:A6,\"North\",B1)", "1150.24"}, {"TODAY()-INT(NOW())", "0"}, {"ISBLANK(D5)", "FALSE"}, {"ISBLANK(D1)", "TRUE"},
-		{`"2024-03-05"+0`, "45356"}, {`"13:30"*24`, "13.5"}, {`"12%"+0`, "0.12"}, {`"abc"+1`, "#VALUE!"},
+		{"WORKDAY(45000,9999999)", "#NUM!"}, {`REPT("",1E+300)`, `""`}, {"RANK(MAX(B1:B6),B1:B6)", "1"}, {"INDEX(A1:A6,MATCH(LARGE(B1:B6,2),B1:B6,0))", `"South"`},
+		{`"2024-03-05"+0`, "45356"}, {`"13:30"*24`, "13.5"}, {`"12%"+0`, "0.12"}, {`"abc"+1`, "#VALUE!"}, {`"A-1"+1`, "#VALUE!"}, {`"Q3 2024"+1`, "#VALUE!"}, {`COUNTIF(A1:A6,"Q3")`, "0"},
 	} {
 		cells["K50"] = "=" + c.f
 		b := calculated(t, bookOf(t, []string{calcSheetXML(cells)}))
@@ -254,7 +255,7 @@ func TestFormulasWithoutResult(t *testing.T) {
 	cells := map[string]any{"A1": 4.35, "A2": "x", "A3": "3/5/2024", "A4": "$5", "A5": "=RAND()", "A6": "=A5*0", "A7": "", "A8": "Żuk", "A9": 5, "B1": "=NOSUCH(1)", "B2": 7, "B3": 0.1, "B4": 0.7, "B5": 1, "B6": 0.2,
 		"C1": 3, "C2": 1, "C3": 2, "D1": "5", "E1": "=0.1+0.2", "E2": "=SUM(B3:B6)-SUM(B6,B5,B4,B3)", "Z1": "=Z2", "Z2": "=Z1"}
 	for _, f := range []string{
-		"INT(A1*100)", "ROUNDDOWN(A1*100,0)", "MOD(1,B3)", "MROUND(6.05,0.1)", "(0.5-0.4-0.1)", "INT(LOG(8,2)*3)", "MATCH(E1,{0.3},0)", // the last digit
+		"INT(A1*100)", "ROUNDDOWN(A1*100,0)", "MOD(1,B3)", "MROUND(6.05,0.1)", "(0.5-0.4-0.1)", "INT(LOG(8,2)*3)", "45585.77430555555&\"\"", "LEFT(\"abcdef\",LOG(8,2))", "CEILING(SUM(B3,B4,B6)*10,5)", "MOD(SUM(B3,B4,B6),1)", "LOOKUP(SUM(B3,B4,B6),{0,1},{5,6})", "MATCH(E1,{0.3},0)", // the last digit
 		"NOSUCH(1)", "XIRR(B3:B6,C1:C3)", "CELL(\"row\",A1)", "RAND()", "RANDBETWEEN(1,1)", "[1]Sheet1!A1", "Missing", "Sheet9!A1", "Table9[x]", // nobody here knows
 		"A3+1", "A4+1", "VALUE(\"1,234.5\")", "DATEVALUE(\"5-Mar-2024\")", `TEXT(1,"[$-415]mmmm")`, `TEXT(1.5,"0 kg")`, `COUNTIF(A1:A9,">1/2/2024")`, "CHAR(200)", `"é">"f"`, `A8<"Z"`, // it depends on the computer
 		"B1", "B1+1", "SUM(B1:B2)", "IFERROR(B1,0)", "COUNT(B1:B2)", "A6", "Z1", "Z2+1", "SUM(Z1:Z2)", "K50", "SUM(K1:K60)", // a cell without one, a circle

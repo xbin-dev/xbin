@@ -43,14 +43,17 @@ func (e *calcEval) dayV(y, m, d int) calcVal {
 
 // day is argument i as a day. old: one from before March 1900 is all right.
 func (e *calcEval) day(in []calcVal, i int, old bool) int {
-	n := e.num(in, i, 0)
+	n, before := e.num(in, i, 0), 0.0
 	if n < 0 || n >= lastDay+1 {
 		if e.fault == "" {
 			e.fault = errNum
 		}
 		return 1
 	}
-	if n-math.Floor(n) > 1-1e-7 { // (all but the next one)
+	if i < len(in) {
+		before = in[i].off
+	}
+	if n-math.Floor(n) > 1-1e-7 || n-before < math.Floor(n) { // (all but the next one, or perhaps the one before)
 		e.lose()
 	}
 	if !old && !e.b.d1904 && n < realDays {
@@ -241,7 +244,11 @@ func calcWorkday(week bool) calcFunc {
 		args, most = "wwwr", 4
 	}
 	return calcFunc{least: 2, most: most, args: args, do: func(e *calcEval, in []calcVal) calcVal {
-		d, by := e.day(in, 0, false), int(max(min(e.signed(in, 1, 0), 1e6), -1e6))
+		d, days := e.day(in, 0, false), e.signed(in, 1, 0)
+		if math.Abs(days) > lastDay {
+			return errV(errNum)
+		}
+		by := int(days)
 		free, k := e.freeDays(nil, 0), 2
 		if week {
 			free, k = e.freeDays(in, 2), 3

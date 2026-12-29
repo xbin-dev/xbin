@@ -8,7 +8,6 @@ package main
 
 import (
 	"math"
-	"strconv"
 	"strings"
 )
 
@@ -62,6 +61,7 @@ type calcEval struct {
 	args   []calcVal  // of the functions being called, one after the other
 	deep   int        // names of names
 	begun  int        // how much was looked at before it
+	held   int        // values of the arrays it made
 }
 
 // calcBroke is told of a formula that broke this calculator (tests look at it).
@@ -136,8 +136,11 @@ func (e *calcEval) top(t *formulaNode) calcVal {
 	if !e.array && (t.op == foAdd || t.op == foSub) {
 		return first(e.operate(t, true))
 	}
-	v := e.one(e.value(t))
-	if e.array {
+	v := e.value(t)
+	if t.op == foCall && t.s == "XLOOKUP" && v.kind == vArea && !v.a.at.single() && !e.array {
+		return e.lose() // (it is newer than the rule that one of them is taken)
+	}
+	if v = e.one(v); e.array {
 		return e.flat(v)
 	}
 	return first(v)
@@ -346,15 +349,28 @@ func (e *calcEval) num(in []calcVal, i int, without float64) float64 {
 
 // whole is argument i without what is after its point.
 func (e *calcEval) whole(in []calcVal, i int, without float64) float64 {
-	n := e.num(in, i, without)
+	if i >= len(in) {
+		return without
+	}
+	n, off := e.number(in[i])
 	t := math.Trunc(n)
-	if n == t {
+	if n == t && off == 0 {
 		return n
 	}
-	if n < 0 || math.Abs(n-math.Round(n)) < 1e-9*max(1, math.Abs(n)) {
-		e.lose() // which way a negative one goes, and one just below the next
+	if n < 0 || math.Abs(n-math.Round(n)) <= max(off, 1e-9*max(1, math.Abs(n))) {
+		e.lose() // which way a negative one goes, and one that is just beside a whole one
 	}
 	return t
+}
+
+// signed is argument i, which may be below zero if it is a whole number.
+func (e *calcEval) signed(in []calcVal, i int, without float64) float64 {
+	if i < len(in) {
+		if n, off := e.number(in[i]); n < 0 && n == math.Trunc(n) && off == 0 {
+			return n
+		}
+	}
+	return e.whole(in, i, without)
 }
 
 // words is a value as a text.
@@ -362,8 +378,8 @@ func (e *calcEval) words(v calcVal) string {
 	switch v.kind {
 	case vNumber:
 		s := numberWords(v.n)
-		if a := math.Abs(v.n); a != 0 && (a < 1e-4 || a >= 1e15) || strings.HasSuffix(strconv.FormatFloat(a, 'e', 16, 64)[:18], "50") {
-			e.lose() // where it begins to write an exponent; which way it rounds a half after the last digit
+		if a := math.Abs(v.n); a != 0 && (a < 1e-4 || a >= 1e15 || halfway(a)) {
+			e.lose() // (where it begins to write an exponent isn't certain either)
 		}
 		if v.off > 0 && (numberWords(v.n-v.off) != s || numberWords(v.n+v.off) != s) {
 			e.lose()
@@ -488,7 +504,7 @@ func (e *calcEval) binary(op byte, a, b calcVal, last bool) calcVal {
 	switch op {
 	case foJoin:
 		s := e.words(a) + e.words(b)
-		if len(s) > viewMaxText {
+		if len(s) > 4*viewMaxText {
 			return e.lose()
 		}
 		return textV(s)

@@ -100,7 +100,7 @@ func (e *calcEval) exact(v calcVal, l calcLine, wild, last bool) int {
 			return x.n == v.n
 		}
 		if pattern != nil {
-			e.look(len(x.s) / 16)
+			e.look(len(x.s) * len(pattern) / 64)
 			return wildMatch(pattern, []rune(strings.ToLower(x.s)), true)
 		}
 		same, sure := sameText(x.s, v.s)
@@ -154,7 +154,7 @@ type calcOrder struct {
 // them does.
 func (e *calcEval) orderOf(l calcLine) *calcOrder {
 	if l.at.s != nil {
-		if o := l.at.s.orders[l.at]; o != nil {
+		if o := e.orders[l.at]; o != nil {
 			return o
 		}
 	}
@@ -175,7 +175,9 @@ func (e *calcEval) orderOf(l calcLine) *calcOrder {
 			default:
 				o.up, o.down = o.up && p.n <= v.n, o.down && p.n >= v.n
 			}
-			o.v = append(o.v, v)
+			if o.v = append(o.v, v); len(o.v)&1023 == 0 {
+				e.hold(1024)
+			}
 		case len(o.v) == 0 || len(o.v) == 1 && o.v[0].kind == vText && v.kind == vNumber:
 			o.first, o.v = i, append(o.v[:0], v)
 		default:
@@ -188,10 +190,10 @@ func (e *calcEval) orderOf(l calcLine) *calcOrder {
 		o.v = nil
 	}
 	if l.at.s != nil && !e.lost && len(e.needs) == 0 {
-		if len(l.at.s.orders) > 64 {
-			clear(l.at.s.orders)
+		if len(e.orders) > 32 || len(o.v) > calcMostKept {
+			clear(e.orders)
 		}
-		l.at.s.orders[l.at] = o
+		e.orders[l.at] = o
 	}
 	return o
 }
@@ -511,18 +513,6 @@ func calcOffset(e *calcEval, in []calcVal) calcVal {
 	return areaV(calcArea{a.s, int32(c1), int32(r1), int32(c2), int32(r2)})
 }
 
-// signed is argument i, which has to be a whole number.
-func (e *calcEval) signed(in []calcVal, i int, without float64) float64 {
-	n := e.num(in, i, without)
-	if n != math.Trunc(n) {
-		if n > 0 {
-			return e.whole(in, i, without)
-		}
-		e.lose()
-	}
-	return n
-}
-
 // calcIndirect is the reference a text names, written as A1.
 func calcIndirect(e *calcEval, in []calcVal) calcVal {
 	s := e.text(in, 0, "")
@@ -574,10 +564,7 @@ func placeOf(rows bool) calcFunc {
 		if n == 1 || !e.array && !e.native {
 			return numV(float64(from))
 		}
-		if n > calcMostGrid {
-			return e.lose()
-		}
-		e.look(n)
+		e.hold(n)
 		out := &calcArray{rows: 1, cols: n}
 		if rows {
 			out.rows, out.cols = n, 1

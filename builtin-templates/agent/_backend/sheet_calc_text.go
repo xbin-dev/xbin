@@ -67,7 +67,7 @@ func (e *calcEval) joined(in []calcVal, between string, skip bool) calcVal {
 			b.WriteString(between)
 		}
 		b.WriteString(s)
-		return b.Len() <= viewMaxText*2
+		return b.Len() <= 4*viewMaxText
 	}
 	var t calcSums
 	for _, v := range in {
@@ -122,9 +122,6 @@ func (e *calcEval) joined(in []calcVal, between string, skip bool) calcVal {
 	if t.bad != "" {
 		return errV(t.bad)
 	}
-	if b.Len() > viewMaxText {
-		return e.lose()
-	}
 	return textV(b.String())
 }
 
@@ -157,6 +154,9 @@ func (e *calcEval) found(in []calcVal, wild bool) calcVal {
 	}
 	for i := from - 1; i < len(text); i++ {
 		e.look(1 + len(what))
+		if strings.Contains(a, "*") {
+			e.look(len(text) - i)
+		}
 		if wildMatch(what, text[i:], false) {
 			return numV(float64(i + 1))
 		}
@@ -179,7 +179,7 @@ func (e *calcEval) shown(v calcVal, code string) calcVal {
 		}
 		v = numV(n)
 	}
-	n := e.num([]calcVal{v}, 0, 0)
+	n, off := e.num([]calcVal{v}, 0, 0), v.off
 	switch {
 	case code == "":
 		return textV("")
@@ -200,6 +200,13 @@ func (e *calcEval) shown(v calcVal, code string) calcVal {
 		}
 	}
 	s, _ := f.number(n, e.b.d1904)
+	if off > 0 {
+		a, _ := f.number(n-off, e.b.d1904)
+		b, _ := f.number(n+off, e.b.d1904)
+		if a != s || b != s {
+			return e.lose()
+		}
+	}
 	if s == tooWide {
 		return e.lose()
 	}
@@ -297,11 +304,11 @@ func init() {
 		}),
 		"REPT": textFunc(2, 2, func(e *calcEval, s []rune, in []calcVal) calcVal {
 			n := e.whole(in, 1, 0)
-			if n < 0 {
+			if n < 0 || float64(len(s))*n > viewMaxText {
 				return errV(errValue)
 			}
-			if float64(len(s))*n > viewMaxText/3 {
-				return e.lose()
+			if len(s) == 0 {
+				return textV("")
 			}
 			return textV(strings.Repeat(string(s), int(n)))
 		}),
@@ -328,7 +335,7 @@ func init() {
 				if old == "" {
 					return textV(s)
 				}
-				if strings.Count(s, old)*max(0, len(new)-len(old))+len(s) > viewMaxText {
+				if strings.Count(s, old)*max(0, len(new)-len(old))+len(s) > 4*viewMaxText {
 					return e.lose()
 				}
 				return textV(strings.ReplaceAll(s, old, new))
@@ -386,7 +393,7 @@ func init() {
 			if places > 0 {
 				code += "." + strings.Repeat("0", int(places))
 			}
-			return e.shown(numV(e.num(in, 0, 0)), code)
+			return e.shown(e.first(in), code)
 		}},
 		"CHAR": {least: 1, most: 1, args: "v", do: func(e *calcEval, in []calcVal) calcVal {
 			n := e.whole(in, 0, 0)

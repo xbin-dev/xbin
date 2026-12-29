@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -166,6 +168,35 @@ func TestCalcGoesOn(t *testing.T) {
 	wantResults(t, b, 1, map[string]string{"A1": "120000", "A119999": "2"})
 }
 
+// A page that was shown before its formulas had results has columns as wide
+// as what they held then; the next one fits what came of them.
+func TestCalcFitsResults(t *testing.T) {
+	const cells = `<cols><col min="2" max="2" width="6" customWidth="1"/></cols><sheetData><row r="1" ht="40"><c r="A1"><v>1234567.25</v></c><c r="B1"><f>A1*1000</f></c><c r="C1"><f>A1*1000</f></c></row><row r="2" hidden="1"/><row r="3"><c r="A3"><v>1</v></c></row></sheetData>`
+	data := bookOf(t, []string{cells})
+	ctx := context.Background()
+	layout := func(early bool) (widths, heights []span) {
+		b, err := openSheets(ctx, data)
+		if err == nil {
+			err = b.readSheet(ctx, data, b.sheets[0])
+		}
+		if err == nil && early {
+			_, err = b.page(ctx, 0, 1)
+		}
+		if err == nil && b.calculate(ctx, data, 0, time.Now().Add(time.Minute)) {
+			_, err = b.page(ctx, 0, 1)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.sheets[0].data.Widths, b.sheets[0].data.Heights
+	}
+	w1, h1 := layout(false)
+	w2, h2 := layout(true)
+	if !reflect.DeepEqual(w1, w2) || !reflect.DeepEqual(h1, h2) || len(w1) < 2 {
+		t.Errorf("shown at once: %v %v, shown before it was calculated: %v %v", w1, h1, w2, h2)
+	}
+}
+
 // Formulas over many rows: what takes a time that grows with rows times
 // formulas would be noticed here.
 func TestCalcIsFast(t *testing.T) {
@@ -221,6 +252,40 @@ func TestFormulaTextIsBounded(t *testing.T) {
 	if text := calculated(t, bookOf(t, []string{calcSheetXML(map[string]any{"A1": "=" + strings.Repeat("1+", 5000) + "1"})})); result(text, 0, "A1") != "none" {
 		t.Error("a formula longer than Excel takes has a result")
 	}
+}
+
+// Texts that come to more than is kept: some of the formulas have them, the
+// others are shown as themselves, and so is the rest of the sheet.
+func TestCalcTextsAreBounded(t *testing.T) {
+	cells := map[string]any{"B1": `=REPT("x",32768)`, "B2": `=B3&"x"`, "B3": `=REPT("é",32767)`, "B4": "=1+1"}
+	for r := 1; r <= 2500; r++ {
+		cells[fmt.Sprintf("A%d", r)] = `=REPT("x",32000)`
+	}
+	b := calculated(t, bookOf(t, []string{calcSheetXML(cells)}))
+	wantResults(t, b, 0, map[string]string{"B1": "#VALUE!", "B2": "none", "B3": strconv.Quote(strings.Repeat("é", 32767)), "B4": "2"})
+	have, size := 0, 0
+	for _, c := range b.sheets[0].data.cells {
+		if c.kind != cellNone {
+			have, size = have+1, size+len(c.v)
+		}
+	}
+	if have < 900 || have > 1100 || size > calcMostText {
+		t.Errorf("%d cells have %d bytes of text", have, size)
+	}
+}
+
+// Small files whose formulas ask for more than there is: they have no result,
+// soon, and what they took is given back.
+func TestCalcGivesUp(t *testing.T) {
+	deep := "A1:A800000"
+	for range 100 {
+		deep = "A1:A800000*(" + deep + ")"
+	}
+	b := calculated(t, bookOf(t, []string{calcSheetXML(map[string]any{
+		"A1": 1, "A800000": 2, "B1": "=SUMPRODUCT(" + deep + ")", "B2": "=SUMPRODUCT(A1:A800000*2)", "B3": strings.Repeat("a", 32000), "B4": `=SEARCH("*a*a*a*b",B3)`, "B5": `=COUNTIF(B3,"*a*a*a*b")`,
+		"B6": "=SUM(A1:XFD1048576)", "B7": "=WORKDAY(45000,9999999)", "B8": `=TEXTJOIN(",",FALSE,A:A)`, "B9": "=SUM(ROW(1:1048576)*COLUMN(A:XFD))", "C1": "{=SUM(ROW(1:1048576)*COLUMN(A:XFD))}",
+	})}))
+	wantResults(t, b, 0, map[string]string{"B1": "none", "B2": "6", "B4": "none", "B5": "0", "B7": "#NUM!", "B8": "none", "C1": "none"})
 }
 
 func FuzzFormula(f *testing.F) {
