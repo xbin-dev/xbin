@@ -242,14 +242,15 @@ func (s *Session) sayFrom(m *Manager) {
 	}
 }
 
-// endedByHand marks a session its person ends while it is being replaced
-// (Kill): nothing takes its place.
+// endedByHand marks a session that somebody ends (Kill): nothing takes its
+// place where it is being replaced, and its last status is no crash's
+// (lastWords).
 func (s *Session) endedByHand() {
 	if s.agent == nil {
 		return
 	}
 	s.agent.mu.Lock()
-	s.agent.move.stop = true
+	s.agent.move.stop, s.agent.ends.meant = true, true
 	s.agent.mu.Unlock()
 }
 

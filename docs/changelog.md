@@ -75,8 +75,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   reload comes first now. `GET /tile-build` has `failed`, the reason in one line, for who
   looks later ([protocol/runtime.md](protocol/runtime.md)).
 - **When somebody else ends your session, it says who**, and you get a notification if
-  you weren't looking at it. **Stop** stands on every session's row in the admin
-  console's Sandboxes; the console could not end one before.
+  you weren't looking at it. One that you or your workspace agent ended no longer says
+  in red that the agent's process ended, as after a crash. **Stop** stands on every
+  session's row in the admin console's Sandboxes; the console could not end one before.
 - **A machine that runs out of memory loses a tile's backend, a terminal or a build,
   never xbind** and with it the whole workspace. An alert says which tile it was
   ([isolation.md](isolation.md)).
@@ -108,7 +109,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   opens the tile's page at it, as the documents said; the workspace agent's preview and
   `PreviewPlace` in the Go SDK take one too. A memory limit raised right when a new
   version was refused for its size starts that version. A tile's reported problem is
-  cleared at its restart again after many tiles restarted at once.
+  cleared at its restart again after many tiles restarted at once. What an agent was
+  running when its session ended says *cancelled*, no longer *running*.
 
 ## 2026-12-28 (evening)
 

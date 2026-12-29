@@ -75,8 +75,9 @@ func enderName(p auth.Principal) string {
 
 // endWords is what an agent session's last status says of its end.
 type endWords struct {
-	said atomic.Bool // that somebody else ended it: once
-	why  string      // under the agentState's mu
+	said  atomic.Bool // that somebody else ended it: once
+	why   string      // under the agentState's mu
+	meant bool        // it was ended, it didn't end by itself (endedByHand); under it, too
 }
 
 // endsWith has the session's last status say why instead of what the driver
@@ -88,17 +89,22 @@ func (st *agentState) endsWith(why string) {
 }
 
 // lastWords is e, or, for the status that says that the session is over, the
-// one that says why where endsWith was told it.
+// one that says why where endsWith was told it, and that it is over alone
+// where somebody ended it: "the agent process ended" is what a crash says.
 func (st *agentState) lastWords(e agent.Event) agent.Event {
 	if e.Type != agent.EvStatus {
 		return e
 	}
 	st.mu.Lock()
-	why := st.ends.why
+	why, meant := st.ends.why, st.ends.meant
 	st.mu.Unlock()
 	var d struct{ Status string }
-	if why == "" || json.Unmarshal(e.Data, &d) != nil || d.Status != agent.StatusExited {
+	if why == "" && !meant || json.Unmarshal(e.Data, &d) != nil || d.Status != agent.StatusExited {
 		return e
 	}
-	return agent.New(agent.EvStatus, map[string]any{"status": agent.StatusExited, "why": why})
+	last := map[string]any{"status": agent.StatusExited}
+	if why != "" {
+		last["why"] = why
+	}
+	return agent.New(agent.EvStatus, last)
 }

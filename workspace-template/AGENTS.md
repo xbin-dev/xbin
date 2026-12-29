@@ -773,7 +773,10 @@ Lifecycle facts you must design around:
   workspace admin enabled VM backends; same files, network and gateway.
   Not with `setup` (install at start instead). Docs: /docs/isolation.md.
 - Blue/green swap: in-flight requests finish; long-lived WS/SSE die at the
-  30 s drain — clients must reconnect.
+  30 s drain — clients must reconnect. The new version starts while the old
+  one still answers, on the same data: a migration adds a column or a table.
+  One that replaces or drops what the old version reads makes it fail until
+  the switch; drop it in a later change.
 - 3 fast crashes ⇒ marked failed until you save a change (until the next
   deploy or restart, for a pinned tile deployment). `bx logs` first.
 - Start ⇒ `xbin.Serve` within **5 s**, or it is marked failed ("never
