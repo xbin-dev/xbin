@@ -20,7 +20,7 @@ import (
 // (a variable of the package is there before any init, and so in the process
 // that init turns into a document's reader)
 var _ = func() bool {
-	docProbe = func(_ context.Context, d *docHand, raw json.RawMessage, blob []byte, say func(any) error) (any, []byte, error) {
+	docProbe = func(_ context.Context, d *docHand, raw json.RawMessage, blob []byte) (any, []byte, error) {
 		var what string
 		_ = json.Unmarshal(raw, &what)
 		switch what {
@@ -46,13 +46,8 @@ var _ = func() bool {
 			return f(0), nil, nil
 		case "panic":
 			panic("oh")
-		case "parts":
-			for i := range 3 {
-				if err := say(i); err != nil {
-					return nil, nil, err
-				}
-			}
-			return "last", blob, nil
+		case "file":
+			return "made", blob, nil
 		}
 		return len(d.data), nil, nil
 	}
@@ -139,7 +134,7 @@ func TestDocProcReachesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	var n int
-	if _, err := p.ask(context.Background(), "probe", "", nil, &n, nil); err != nil {
+	if _, err := p.ask(context.Background(), "probe", "", nil, &n); err != nil {
 		t.Fatal(err)
 	}
 	p.close()
@@ -166,7 +161,7 @@ func TestDocProcEndsByItself(t *testing.T) {
 				t.Fatal(err)
 			}
 			var out any
-			if _, err := p.ask(ctx, "probe", what, nil, &out, nil); !errors.Is(err, want) {
+			if _, err := p.ask(ctx, "probe", what, nil, &out); !errors.Is(err, want) {
 				t.Fatalf("%v, want %v", err, want)
 			}
 			<-p.ended
@@ -185,18 +180,17 @@ func TestDocProcEndsByItself(t *testing.T) {
 	}
 }
 
-func TestDocProcAnswersInParts(t *testing.T) {
+func TestDocProcAnswersOneAfterTheOther(t *testing.T) {
 	p, err := startDoc(context.Background(), docFile{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer p.close()
-	for range 2 { // one question after the other
-		var parts []string
-		var last string
-		file, err := p.ask(context.Background(), "probe", "parts", []byte("bytes"), &last, func(r json.RawMessage) { parts = append(parts, string(r)) })
-		if err != nil || last != "last" || string(file) != "bytes" || strings.Join(parts, "") != "012" {
-			t.Fatalf("%v %q %q %v", parts, last, file, err)
+	for i := range 3 {
+		var out string
+		file, err := p.ask(context.Background(), "probe", "file", []byte(fmt.Sprint("bytes ", i)), &out)
+		if err != nil || out != "made" || string(file) != fmt.Sprint("bytes ", i) {
+			t.Fatalf("%q %q %v", out, file, err)
 		}
 	}
 }

@@ -7,13 +7,7 @@
 // sheet_format.go's. Only what is shown is asked for, a page of rows at a
 // time.
 //
-// A workbook that no spreadsheet program has saved (openpyxl's, our own
-// sheet_write's) has formulas and no results; one that says its results are
-// to be calculated again (fullCalcOnLoad: xlsxwriter puts 0 for each) has
-// none to believe. Those are calculated by excelize when the sheet is first
-// read, in a process of their own (calcSheet), within calcBudget and on a
-// workbook of at most calcMaxXML; a formula that got no result is shown as
-// itself.
+// What a formula comes to where the file doesn't say is sheet_calc.go's.
 package main
 
 import (
@@ -25,17 +19,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/xuri/excelize/v2"
 )
 
 const (
-	calcBudget  = 4 * time.Second
-	calcMaxXML  = 24 << 20 // what the sheets' parts take inflated: ten times that once loaded
-	cellMaxSent = 600      // bytes of a cell's text in a page; the whole of it is asked for by itself
-	fitMin      = 40       // a fitted column, in Excel's pixels
+	cellMaxSent = 600 // bytes of a cell's text in a page; the whole of it is asked for by itself
+	fitMin      = 40  // a fitted column, in Excel's pixels
 	fitMax      = 320
 )
 
@@ -324,6 +315,7 @@ type sheetPage struct {
 	Layout  *sheetData          `json:"layout,omitempty"` // with the first rows
 	From    int                 `json:"from"`
 	Cells   [][]*pageCell       `json:"cells"`
+	Late    bool                `json:"late,omitempty"` // not all formulas were calculated in time: the same question again says more
 	Styles  map[string]cellLook `json:"styles"`
 }
 
@@ -337,6 +329,7 @@ type pageCell struct {
 	Exact string `json:"v,omitempty"` // the value, where the text shows less of it
 	More  bool   `json:"m,omitempty"` // the text is cut: the whole of it by ?cell=
 	None  bool   `json:"q,omitempty"` // it has a formula and no result: the text is the formula
+	How   string `json:"e,omitempty"` // of a result: c: calculated here, the file has none; o: the file's, which may be an old one
 }
 
 // page is d.Page rows of sheet i from row `from` on.
@@ -425,6 +418,8 @@ func (b *viewBook) pageCell(d *sheetData, c viewCell, head bool, styles map[stri
 		pc.Form = clip(d.formula(c), 4096)
 		if c.kind == cellNone {
 			pc.Text, pc.None = "="+pc.Form, true
+		} else {
+			pc.How = []string{"", "c", "o"}[c.how]
 		}
 	}
 	switch c.kind {
@@ -654,92 +649,4 @@ func moved(f string, dc, dr int) string {
 
 func isWordByte(c byte) bool {
 	return c == '_' || c == '\\' || c >= '0' && c <= '9' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= 0x80
-}
-
-// foundCell is a result that was calculated: which cell of the sheet (an
-// index into sheetData.cells), its value and that one's kind.
-type foundCell struct {
-	At   int    `json:"a"`
-	V    string `json:"v,omitempty"`
-	Kind byte   `json:"k,omitempty"`
-}
-
-// wants are the cells of a sheet whose results have to be calculated: the
-// file has none, or none to believe.
-func (b *viewBook) wants(d *sheetData) (at []int, names []string) {
-	for k := range d.rows {
-		row := &d.rows[k]
-		for j := row.at; j < row.at+row.n; j++ {
-			if c := &d.cells[j]; c.f > 0 && (b.recalc || c.kind == cellNone) {
-				at, names = append(at, int(j)), append(names, cellName(int(c.c), int(row.r)))
-			}
-		}
-	}
-	return at, names
-}
-
-// calcSheet calculates what sheet i wants, from its top, and says each
-// result as it has it. It runs in a process of its own (docproc.go), which
-// is ended after calcBudget: nothing else stops excelize in the middle of a
-// formula, and formulas that wait for each other deep enough end their
-// process by themselves. What was said until then counts.
-func (b *viewBook) calcSheet(data []byte, i int, say func(foundCell) error) error {
-	at, names := b.wants(b.sheets[i].data)
-	f, err := excelize.OpenReader(bytes.NewReader(data), excelize.Options{UnzipSizeLimit: docMaxUnzipped, UnzipXMLSizeLimit: docMaxPart, RawCellValue: true})
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	for k, n := range names {
-		if v, ok := calcCell(f, b.sheets[i].Name, n); ok {
-			if err := say(foundCell{at[k], v.v, v.kind}); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// calculated puts the results that were found into the sheet; a formula
-// still without one is shown as itself.
-func (b *viewBook) calculated(d *sheetData, found []foundCell) {
-	have := make(map[int]foundCell, len(found))
-	for _, f := range found {
-		have[f.At] = f
-	}
-	at, _ := b.wants(d)
-	for _, j := range at {
-		c := &d.cells[j]
-		if f, ok := have[j]; ok && f.Kind <= cellError {
-			c.v, c.kind = f.V, f.Kind
-		} else if c.v == "" || c.v == "0" {
-			c.v, c.kind = "", cellNone // (a 0 not to be believed is what a program writes that calculates nothing)
-		}
-	}
-	d.calcDone = true
-}
-
-func calcCell(f *excelize.File, sheet, name string) (out viewCell, ok bool) {
-	defer func() {
-		if recover() != nil {
-			ok = false
-		}
-	}()
-	v, err := f.CalcCellValue(sheet, name, excelize.Options{RawCellValue: true})
-	switch {
-	case err != nil && strings.Contains(err.Error(), "not support"):
-		return viewCell{}, false // (a function excelize doesn't have, which it calls #VALUE!)
-	case strings.HasPrefix(v, "#"):
-		return viewCell{v: v, kind: cellError}, true
-	case err != nil:
-		return viewCell{}, false
-	case v == "TRUE" || v == "FALSE":
-		return viewCell{v: v, kind: cellBool}, true
-	}
-	// (a number comes back as this writes one; "007" is a text)
-	if n, err := strconv.ParseFloat(v, 64); err == nil && isNumber(v) &&
-		(v == strconv.FormatFloat(n, 'f', -1, 64) || v == strconv.FormatFloat(n, 'G', 15, 64)) {
-		return viewCell{v: v, kind: cellNumber}, true
-	}
-	return viewCell{v: v}, true
 }

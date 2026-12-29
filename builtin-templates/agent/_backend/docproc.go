@@ -79,7 +79,6 @@ type docAnswer struct {
 	Error string          `json:"error,omitempty"`
 	Code  int             `json:"code,omitempty"`
 	Out   json.RawMessage `json:"out,omitempty"`
-	More  bool            `json:"more,omitempty"` // a part; the last one hasn't it
 }
 
 // docHand is the document in the hands of the process that reads it.
@@ -89,9 +88,8 @@ type docHand struct {
 }
 
 // docOp answers one question: with a value that JSON carries and, where it
-// makes a file, that file's bytes. say sends a part of an answer before the
-// rest is there.
-type docOp func(ctx context.Context, d *docHand, args json.RawMessage, blob []byte, say func(any) error) (any, []byte, error)
+// makes a file, that file's bytes.
+type docOp func(ctx context.Context, d *docHand, args json.RawMessage, blob []byte) (any, []byte, error)
 
 var (
 	docOps   map[string]docOp
@@ -104,7 +102,6 @@ func init() {
 		"sheetWrite": docOpSheetWrite,
 		"sheetHTML":  docOpSheetHTML,
 		"sheet":      docOpSheet,
-		"sheetCalc":  docOpSheetCalc,
 		"probe":      docProbe,
 	}
 	if os.Getenv(docProcEnv) == "1" {
@@ -133,21 +130,14 @@ func docProcMain() {
 		if err != nil {
 			return // nobody asks any more
 		}
-		say := func(v any) error {
-			b, err := json.Marshal(v)
-			if err == nil {
-				err = writeDocMsg(out, docAnswer{Out: b, More: true}, nil)
-			}
-			return err
-		}
-		a, file := d.answer(q, blob, say)
+		a, file := d.answer(q, blob)
 		if writeDocMsg(out, a, file) != nil {
 			return
 		}
 	}
 }
 
-func (d *docHand) answer(q docQuestion, blob []byte, say func(any) error) (a docAnswer, file []byte) {
+func (d *docHand) answer(q docQuestion, blob []byte) (a docAnswer, file []byte) {
 	defer func() {
 		if r := recover(); r != nil {
 			a, file = docAnswer{Error: fmt.Sprintf("the document can't be read: %v", r), Code: http.StatusUnprocessableEntity}, nil
@@ -158,7 +148,7 @@ func (d *docHand) answer(q docQuestion, blob []byte, say func(any) error) (a doc
 		return docAnswer{Error: "no such question", Code: http.StatusInternalServerError}, nil
 	}
 	// (the asker has the deadline: past it this process is ended)
-	v, file, err := op(context.Background(), d, q.Args, blob, say)
+	v, file, err := op(context.Background(), d, q.Args, blob)
 	if err != nil {
 		a.Error, a.Code = err.Error(), http.StatusUnprocessableEntity
 		if e := (*docError)(nil); errors.As(err, &e) {
@@ -300,11 +290,10 @@ func (p *docProc) close() {
 	})
 }
 
-// ask puts a question to the process: the answer's value goes to out, parts
-// said before it to part (nil: there are none), and a file it made is
-// returned. An error is the document's (docError) or ctx's; after one of
+// ask puts a question to the process: the answer's value goes to out, and a
+// file it made is returned. An error is the document's (docError) or ctx's; after one of
 // ctx's, or errDocStopped, the process is gone.
-func (p *docProc) ask(ctx context.Context, op string, args any, blob []byte, out any, part func(json.RawMessage)) (file []byte, err error) {
+func (p *docProc) ask(ctx context.Context, op string, args any, blob []byte, out any) (file []byte, err error) {
 	raw, err := json.Marshal(args)
 	if err != nil {
 		return nil, err
@@ -314,15 +303,8 @@ func (p *docProc) ask(ctx context.Context, op string, args any, blob []byte, out
 		if err := writeDocMsg(p.in, docQuestion{Op: op, Args: raw}, blob); err != nil {
 			return err
 		}
-		for {
-			a = docAnswer{}
-			if file, err = readDocMsg(p.out, &a); err != nil || !a.More {
-				return err
-			}
-			if part != nil {
-				part(a.Out)
-			}
-		}
+		file, err = readDocMsg(p.out, &a)
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -351,5 +333,5 @@ func docOnce(ctx context.Context, f docFile, op string, args any, blob []byte, o
 		return nil, err
 	}
 	defer p.close()
-	return p.ask(ctx, op, args, blob, out, nil)
+	return p.ask(ctx, op, args, blob, out)
 }

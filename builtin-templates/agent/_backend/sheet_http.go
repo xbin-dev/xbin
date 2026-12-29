@@ -198,12 +198,16 @@ func handleSheet(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), bookTime)
 	defer cancel()
-	out, err := books.answer(ctx, key, f, q)
+	out, late, err := books.answer(ctx, key, f, q)
 	if err != nil {
 		h.Del("ETag")
 		h.Set("Cache-Control", "no-store")
 		docRefuse(w, err)
 		return
+	}
+	if late { // what comes of the same question a moment later is another answer
+		h.Del("ETag")
+		h.Set("Cache-Control", "no-store")
 	}
 	h.Set("Content-Type", "application/json")
 	_, _ = w.Write(out)
@@ -223,17 +227,17 @@ func docRefuse(w http.ResponseWriter, err error) {
 }
 
 // answer is what q asks of file f, held under key, as its process says it.
-func (s *bookShelf) answer(ctx context.Context, key string, f *ReplFile, q sheetAsk) (json.RawMessage, error) {
+func (s *bookShelf) answer(ctx context.Context, key string, f *ReplFile, q sheetAsk) (out json.RawMessage, late bool, err error) {
 	h := s.take(key)
 	if !lockWithin(ctx, &h.mu) {
-		return nil, ctx.Err()
+		return nil, false, ctx.Err()
 	}
 	defer h.mu.Unlock()
 	select {
 	case booksSem <- struct{}{}:
 		defer func() { <-booksSem }()
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, false, ctx.Err()
 	}
 	doc := docFile{Name: f.Path, Mime: f.Mime}
 	load := func() (err error) {
@@ -254,7 +258,7 @@ func (s *bookShelf) answer(ctx context.Context, key string, f *ReplFile, q sheet
 					return said, err
 				}
 			}
-			if _, err = h.p.ask(ctx, "sheet", q, nil, &said, nil); err == nil {
+			if _, err = h.p.ask(ctx, "sheet", q, nil, &said); err == nil {
 				return said, nil
 			}
 			var e *docError
@@ -268,20 +272,14 @@ func (s *bookShelf) answer(ctx context.Context, key string, f *ReplFile, q sheet
 		}
 	}
 	said, err := ask()
-	if err == nil && said.Calc {
-		if err = load(); err == nil {
-			q.Sheet, q.Calculated, q.Found = said.Sheet, true, sheetResults(ctx, doc, said.Sheet)
-			said, err = ask()
-		}
-	}
 	if err != nil {
 		if h.p != nil && said.Size == 0 && h.size == 0 {
 			h.gone() // (it was never opened: there is nothing to stay for)
 		}
-		return nil, err
+		return nil, false, err
 	}
 	s.keep(key, h, said.Size)
-	return said.Answer, nil
+	return said.Answer, said.Late, nil
 }
 
 // held is about what the workbook takes in memory; its other sheets are let

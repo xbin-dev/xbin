@@ -86,8 +86,16 @@ const (
 type viewCell struct {
 	c, s, f int32 // its column (1: A), its style, its formula (an index into formulas + 1; 0: none)
 	kind    byte
+	how     byte   // where a formula's result is from: fromFile, fromCalc, fromBefore
 	v       string // as the file holds it (a shared string: its text)
 }
+
+// Where a formula's result is from.
+const (
+	fromFile   byte = iota
+	fromCalc        // calculated here: the file has none, or none to believe
+	fromBefore      // the file's, which says itself that it may be an old one; it couldn't be calculated here
+)
 
 type viewRow struct {
 	r, s  int32 // which row (1-based), and the style all of it has (0: none of its own)
@@ -130,7 +138,7 @@ type sheetData struct {
 	heads     []rect // the header rows of its tables, which have their look by the table's style alone
 	noRows    bool   // rows the file doesn't mention are hidden
 	fitted    bool   // Widths and Heights are complete (sheet_look.go fit)
-	calcDone  bool   // its formulas have what results there are to have (calculated)
+	calcDone  bool   // its formulas have what results there are to have (sheet_calc.go)
 }
 
 type rect [4]int // columns and rows: c1, r1, c2, r2
