@@ -183,6 +183,14 @@ const rowOf = (p) => `#conv .frow[data-path="${p}"]`;
   await page.click('#fl-save');
   await page.waitForFunction(() => window.__store.files[1]['todo.md']);
   ok('New file: named and saved', (await S()).files[1]['todo.md'].content === '- one');
+  for (const [was, want] of [['one\r\ntwo\r\n', 'one\r\n2\r\n'], ['one\ntwo\r\n', 'one\n2\n']]) {
+    await page.evaluate((content) => { window.__store.files[1]['todo.md'] = { content, version: 5 }; }, was);
+    await page.click('#fl-back'); await page.click(`${rowOf('todo.md')} [data-fe]`);
+    await page.waitForFunction(() => document.getElementById('fl-body')?.value === 'one\ntwo\n');
+    await page.fill('#fl-body', 'one\n2\n'); await page.click('#fl-save');
+    await page.waitForFunction(() => window.__store.files[1]['todo.md'].version === 6);
+    ok(`a text from Windows is saved with its own line ends, where all are: ${JSON.stringify(was)}`, (await S()).files[1]['todo.md'].content === want, JSON.stringify((await S()).files[1]['todo.md'].content));
+  }
 
   // --- memory
   await page.click('#conv .cvtab[data-conv=memory]');
