@@ -1,7 +1,9 @@
 // sheet-copy.js — Ctrl/⌘+C in a sheet (sheet-view.js, D442): a range as text a
-// spreadsheet takes, all of it or none. Only the rows near are ever here, and
-// a long text only by its beginning, so what is missing is asked for first; a
-// range with blanks where that was would be a wrong table that looks right.
+// spreadsheet takes, all of it or none. Only the rows near are ever here, a
+// long text only by its beginning, and a formula that isn't calculated yet by
+// itself, so what is missing is asked for first; a range with blanks where
+// that was, or with formulas that count other cells where they are pasted,
+// would be a wrong table that looks right.
 //
 //   makeCopy(v) → {copy(e), moved(), note}   note: what the line over the grid
 //     says of it; moved: something else is selected (a copy that runs goes on)
@@ -17,6 +19,7 @@ import { pageOf } from './sheet-draw.js';
 const MOST = 200000;       // cells of a range
 const CUT_MOST = 1000;     // of its texts that are here only by their beginning: each is a question of its own
 const AT_ONCE = 6;         // questions at a time
+const LATE = 6;            // how often rows whose formulas aren't all calculated yet are asked for again, a second apart
 const BY_PAGE = 256 << 10; // xbin.copy takes no more, and doesn't say that it left the rest out
 const SAID = 4000;         // ms: how long the line says that it is done
 const MUCH = 'Too much to copy';
@@ -49,35 +52,43 @@ export function makeCopy(v) {
     }
   }
 
+  // here: the rows of a page, as they are to be copied
+  const here = (b, from) => (b.late.has(from) ? null : b.pages.get(from));
+
   // cut: the cells of a range whose text is here only by its beginning; null: some of its rows aren't here
-  function cut(b, s, pages) {
+  function cut(b, s, page) {
     const out = [];
     for (let r = s.r1; r <= s.r2; r++) {
-      const p = pages.get(pageOf(b, r));
+      const p = page(pageOf(b, r));
       if (!p) return null;
       const row = p[r - pageOf(b, r)];
       for (let c = s.c1; row && c <= Math.min(s.c2, row.length); c++) if (row[c - 1] && row[c - 1].m && !v.wholeAt(b, r, c)) out.push([r, c]);
     }
     return out;
   }
-  const textOf = (b, s, pages, whole = new Map()) => copied({ r: s.r1, c: s.c1, r2: s.r2, c2: s.c2 }, (r, c) => {
+  const textOf = (b, s, page, whole = new Map()) => copied({ r: s.r1, c: s.c1, r2: s.r2, c2: s.c2 }, (r, c) => {
     const t = whole.get(`${r} ${c}`) ?? v.wholeAt(b, r, c);
-    return t != null ? { t } : ((pages.get(pageOf(b, r)) || [])[r - pageOf(b, r)] || [])[c - 1];
+    return t != null ? { t } : ((page(pageOf(b, r)) || [])[r - pageOf(b, r)] || [])[c - 1];
   });
 
   // gather: the text of a range, once all of it is here
   async function gather(b, s, still) {
-    const n = b.layout.page, pages = new Map(), todo = [], whole = new Map();
-    for (let from = pageOf(b, s.r1); from <= s.r2; from += n) { const p = b.pages.get(from); if (p) pages.set(from, p); else todo.push(from); }
+    const n = b.layout.page, pages = new Map(), todo = [], whole = new Map(), page = (from) => pages.get(from);
+    for (let from = pageOf(b, s.r1); from <= s.r2; from += n) { const p = here(b, from); if (p) pages.set(from, p); else todo.push(from); }
     let done = 0;
     const tell = (all) => { if (still() && runs) say(`Copying ${Math.floor((100 * done++) / all)}%`); }; // (one may still arrive after another failed)
     tell(1);
-    await each(todo, async (from) => { pages.set(from, (await ask(b, { from }, still)).cells); tell(todo.length); });
-    const long = cut(b, s, pages) || [];
+    await each(todo, async (from) => {
+      let p = await ask(b, { from }, still);
+      for (let k = 0; p.late && k < LATE; k++) { await new Promise((ok) => setTimeout(ok, 1000)); p = await ask(b, { from }, still); }
+      pages.set(from, p.cells);
+      tell(todo.length);
+    });
+    const long = cut(b, s, page) || [];
     if (long.length > CUT_MOST) throw new Error(MUCH);
     await each(long, async ([r, c]) => { whole.set(`${r} ${c}`, (await ask(b, { cell: `${letters(c)}${r}` }, still)).t); });
     if (!still()) throw new Error('');
-    return textOf(b, s, pages, whole);
+    return textOf(b, s, page, whole);
   }
 
   // put: a text that isn't here yet on the clipboard; did it take?
@@ -93,20 +104,29 @@ export function makeCopy(v) {
     return t.length <= BY_PAGE && typeof globalThis.xbin?.copy === 'function' && !!await globalThis.xbin.copy({ text: t }).catch(() => false);
   }
 
+  // wordsOf: what is said of a range that is copied. Its hidden rows and columns go along, as in a spreadsheet: a sum of
+  // what is pasted isn't one of what was seen then
+  function wordsOf(b, s) {
+    if (s.n === 1) return 'Copied';
+    const shown = (ax, a, z) => { let n = 0; for (let i = a; i <= z; i++) if (ax.size(i)) n++; return n; };
+    const hidden = s.n - shown(b.rows, s.r1, s.r2) * shown(b.cols, s.c1, s.c2);
+    return `Copied ${s.n.toLocaleString('en')} cells${hidden ? `, ${hidden.toLocaleString('en')} of them hidden` : ''}`;
+  }
+
   function copy(e) {
     const b = v.cur(), own = getSelection();
     if (!b || b.ghost || !b.layout.rows) return;
     if (own && !own.isCollapsed && v.el.querySelector('.shbar')?.contains(own.anchorNode)) return; // some words of the line over the grid: the browser's own copy
     e.preventDefault(); // (or it would copy what it takes for selected; when nothing is written, the clipboard keeps what it has)
-    const s = span(b.sel), key = `${v.at} ${place(b.sel)}`, words = s.n > 1 ? `Copied ${s.n.toLocaleString('en')} cells` : 'Copied';
+    const s = span(b.sel), key = `${v.at} ${place(b.sel)}`, page = (from) => here(b, from);
     const again = kept && kept.b === b && kept.key === key ? kept.text : null;
     if (again == null && s.n > MOST) { say(MUCH, SAID); return; }
-    const missing = again == null ? cut(b, s, b.pages) : [];
+    const missing = again == null ? cut(b, s, page) : [];
     const mine = ++turn, still = () => mine === turn && v.holds(b);
     if (missing && !missing.length) {
-      e.clipboardData.setData('text/plain', again ?? textOf(b, s, b.pages));
+      e.clipboardData.setData('text/plain', again ?? textOf(b, s, page));
       runs = false;
-      say(words, SAID);
+      say(wordsOf(b, s), SAID);
       return;
     }
     kept = null; runs = true;
@@ -114,7 +134,7 @@ export function makeCopy(v) {
     put(text).then(async (ok) => {
       if (mine !== turn) return;
       runs = false;
-      if (!ok && `${v.at} ${place(b.sel)}` === key) { kept = { b, key, text: await text }; say(LATER); } else say(ok ? words : 'Not copied', SAID);
+      if (!ok && `${v.at} ${place(b.sel)}` === key) { kept = { b, key, text: await text }; say(LATER); } else say(ok ? wordsOf(b, s) : 'Not copied', SAID);
     }).catch((x) => {
       if (mine !== turn) return;
       runs = false;

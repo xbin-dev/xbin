@@ -97,6 +97,14 @@ part('results', async () => {
   await asked(page);
   await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="5"][data-c="2"]')?.textContent === '10');
   ok('a page that came before all was calculated is asked for again, until it has the results', first === '=A5*2' && (await asked(page)).filter((x) => x === 'sums.xlsx 0 1').length === 2 && (await note(page)) === '', first);
+  // …nor is it copied before that: a formula counts other cells where it is pasted
+  await page.evaluate(() => { window.__lates = 3; window.__copies = []; window.xbin.copy = async ({ text }) => { window.__copies.push(text); return true; }; });
+  await write(page, 'sums.xlsx', 3);
+  await noted(page, /Calculating/);
+  await page.click('#conv .shc[data-r="2"][data-c="1"]'); await page.click('#conv .shc[data-r="4"][data-c="2"]', { modifiers: ['Shift'] });
+  const none = await copied(page);
+  await noted(page, /^Copied/);
+  ok('what isn\'t calculated yet is copied once it is', none === '' && (await page.evaluate(() => window.__copies.join('|'))) === '2\t4\n3\t6\n4\t8', JSON.stringify([none, await page.evaluate(() => window.__copies)]));
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 });
@@ -328,6 +336,13 @@ part('copying', async () => {
   await page.focus('#conv .shgrid'); await page.keyboard.press('Control+a');
   await asked(page);
   ok('more than two hundred thousand cells: nothing is copied, and that is said', (await copied(page)) === '' && (await noted(page, /./), await note(page)) === 'Too much to copy' && (await asked(page)).length === 0, await note(page));
+  // what isn't shown goes along, and that is said
+  await sheet(page, 'merged.xlsx', 1);
+  await page.click('#conv .shc[data-r="1"][data-c="1"]'); await page.focus('#conv .shgrid');
+  await page.keyboard.down('Shift'); for (const k of ['End', 'PageDown', 'ArrowDown']) await page.keyboard.press(k); await page.keyboard.up('Shift');
+  const with2 = await copied(page); await noted(page, /^Copied/);
+  const [, r2] = (await bar(page)).match(/^A1:L(\d+)/), all2 = r2 * 12, shown2 = (r2 - 1 - Math.max(0, Math.min(30, r2) - 19)) * 11;
+  ok('hidden rows and columns are copied too, and said', with2.split('\n').length === +r2 && r2 > 30 && (await note(page)) === `Copied ${all2} cells, ${all2 - shown2} of them hidden`, `${r2}: ${await note(page)}`);
   // some of the rows don't come
   await sheet(page, 'ledger.xlsx');
   await page.evaluate(() => { window.__copies = []; window.__fail = (q) => (/ledger.xlsx 0 12201 /.test(q) ? { status: 422, error: 'it is damaged there' } : null); });
