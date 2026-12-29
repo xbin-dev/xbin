@@ -160,6 +160,10 @@ type Manager struct {
 	// see all source (fine for the single-admin workspace). Superseded by
 	// TermView when set — kept as the fallback plan.
 	HiddenTiles func(p auth.Principal) []string
+	// TileApart reports whether a tile that p may not read, and that lies in
+	// another tile's directory, was set apart from that one (nestedtiles.go):
+	// a view then shows it empty there. nil: none was.
+	TileApart func(p auth.Principal, tile string) bool
 
 	// TermView builds a RESTRICTED session's ALLOW-LIST workspace view (D40):
 	// the component paths the principal may read, plus the redacted root-file
@@ -434,6 +438,7 @@ type openOpts struct {
 	hide       []string          // component dirs masked out of the mount (D17a fallback)
 	readable   []string          // allow-list view: components bound into the mount (D40)
 	rootFiles  map[string][]byte // allow-list view: staged root-file contents (D40)
+	apart      []string          // allow-list view: tiles nested in one it binds, shown empty (nestedtiles.go)
 	kind       string            // KindShell (default) or KindAgent: the sandbox entry (agent.go)
 	vm         bool              // a VM sandbox (vm.go)
 	launch     *sbxLaunch        // what the setup learnt (sbx.go; set by create/createAgent)
@@ -627,14 +632,14 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 	binds := scopedBindsHome(m.Root, o.onTile(rel), rel, home, m.ExtraBinds, o.hide, others...) // decided on the tile; rel is the directory bound read-write
 	viewDir := ""
 	if o.restricted && rel != "" && o.rootFiles != nil { // D40 allow-list view
-		vd, err := m.stageView(rel, o.homeKey, append(slices.Clip(o.readable), others...), o.rootFiles)
+		vd, err := m.stageView(rel, o.homeKey, slices.Concat(o.readable, others, o.apart), o.rootFiles)
 		if err != nil {
 			releaseHome()
 			return nil, nil, nil, "", nil, fmt.Errorf("stage terminal view: %w", err)
 		}
 		viewDir = vd
 		m.trackView(viewDir, o.readable) // its go.work follows the workspace (RefreshViews)
-		binds = scopedBindsViewHome(m.Root, o.onTile(rel), rel, home, viewDir, o.readable, m.ExtraBinds, others...)
+		binds = append(scopedBindsViewHome(m.Root, o.onTile(rel), rel, home, viewDir, o.readable, m.ExtraBinds, others...), apartBinds(m.Root, viewDir, o.apart)...)
 	}
 	if o.kind == KindAgent { // the daemon's own bx, read-only, is the entry (agent.go)
 		binds = append(append(binds, sandbox.Bind{Src: m.BxPath, Dst: agentHostPath, RO: true}), o.program.binds()...) // bind-ok: the daemon's own bx, located at boot beside xbind; xbin Agent's program beside it (agentprog.go)
