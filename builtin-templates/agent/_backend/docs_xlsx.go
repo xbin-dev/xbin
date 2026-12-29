@@ -392,7 +392,7 @@ func writeSheet(ctx context.Context, data []byte, ops []sheetOp) (out []byte, re
 				st.Fill = excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{h}}
 			}
 			if op.NumFmt != "" {
-				nf := op.NumFmt
+				nf := soundFormat(op.NumFmt)
 				st.CustomNumFmt = &nf
 			}
 			if op.Align != "" || (op.Wrap != nil && *op.Wrap) {

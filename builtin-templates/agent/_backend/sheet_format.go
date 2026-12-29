@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/xuri/excelize/v2"
@@ -148,6 +149,61 @@ func hasPart(s *fmtSection, kind byte) bool {
 		}
 	}
 	return false
+}
+
+// soundFormat is a format as a file has to hold it: letters that only stand
+// there (0.0 kg, #,##0 USD, yyyy-mm-ddThh:mm) are in quotes. Models write
+// them without, and Excel calls a workbook with such a format damaged.
+func soundFormat(code string) string {
+	r := []rune(code)
+	var out strings.Builder
+	for i := 0; ; i++ {
+		s, n := parseSection(r[i:], true)
+		n = min(n, len(r)-i) // (a quote that isn't closed)
+		quoteLetters(&out, r[i:i+n], s.date && !hasPart(s, fpDigit) && !hasPart(s, fpText))
+		if i += n; i >= len(r) {
+			return out.String()
+		}
+		out.WriteByte(';')
+	}
+}
+
+func quoteLetters(out *strings.Builder, r []rune, dates bool) {
+	digits := false
+	for i := 0; i < len(r); {
+		c, n := r[i], 1 // n: how many characters stay as they are
+		is := func(w string) bool { return strings.EqualFold(string(r[i:min(i+len(w), len(r))]), w) }
+		to := func(end rune) int {
+			if k := slices.Index(r[i+1:], end); k >= 0 {
+				return k + 2
+			}
+			return len(r) - i
+		}
+		switch {
+		case c == '"':
+			n = to('"')
+		case c == '[':
+			n = to(']')
+		case c == '\\' || c == '_' || c == '*' || digits && (c == 'E' || c == 'e') && i+1 < len(r) && (r[i+1] == '+' || r[i+1] == '-'):
+			n = min(2, len(r)-i)
+		case is("general"):
+			n = 7
+		case dates && is("am/pm"):
+			n = 5
+		case dates && is("a/p"):
+			n = 3
+		case dates && strings.ContainsRune("ymdhsebgYMDHSEBG", c):
+		case unicode.IsLetter(c):
+			for n = 1; i+n < len(r) && unicode.IsLetter(r[i+n]) && !(dates && is("th")); n++ {
+			}
+			out.WriteString(`"` + string(r[i:i+n]) + `"`)
+			i += n
+			continue
+		}
+		digits = digits || c == '0' || c == '#' || c == '?'
+		out.WriteString(string(r[i : i+n]))
+		i += n
+	}
 }
 
 // parseSection reads a format up to its next semicolon, which is at end.
