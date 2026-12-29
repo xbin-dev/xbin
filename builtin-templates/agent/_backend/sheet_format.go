@@ -214,9 +214,8 @@ func quoteLetters(out *strings.Builder, r []rune, dates bool) {
 		case dates && is("a/p"):
 			n = 3
 		case dates && strings.ContainsRune("ymdhsebgYMDHSEBG", c):
-		case unicode.IsLetter(c):
-			for n = 1; i+n < len(r) && unicode.IsLetter(r[i+n]) && !(dates && is("th")); n++ {
-			}
+		case ofUnit(c):
+			n = unitLen(r[i:], dates)
 			out.WriteString(`"` + string(r[i:i+n]) + `"`)
 			i += n
 			continue
@@ -225,6 +224,35 @@ func quoteLetters(out *strings.Builder, r []rune, dates bool) {
 		out.WriteString(string(r[i : i+n]))
 		i += n
 	}
+}
+
+func ofUnit(c rune) bool { return unicode.IsLetter(c) || c == '°' || c == '²' || c == '³' }
+
+// unitLen is how long the letters are that r begins with. A slash between
+// them belongs to them (km/h, USD/kg, l/100 km): by itself it makes a
+// fraction of the number.
+func unitLen(r []rune, dates bool) int {
+	if dates && len(r) > 1 && strings.EqualFold(string(r[:2]), "th") { // (yyyy-mm-ddThh:mm)
+		return 1
+	}
+	n := 1
+	for n < len(r) && (ofUnit(r[n]) || r[n] == '/') {
+		if r[n] == '/' {
+			k := n + 1
+			for k < len(r) && r[k] >= '0' && r[k] <= '9' {
+				k++
+			}
+			if k > n+1 && k < len(r) && r[k] == ' ' {
+				k++
+			}
+			if k == len(r) || !ofUnit(r[k]) {
+				break
+			}
+			n = k
+		}
+		n++
+	}
+	return n
 }
 
 // surelyDate: its letters are no unit, which has none of a date's twice over
