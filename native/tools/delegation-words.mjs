@@ -162,7 +162,7 @@ export const requests = [
   ...[['rq_standing', 'agent+xbin', withStanding('Goal: add CSV export.\nDone when: the export test passes.')],
     ['rq_standing_multibyte', 'agent+xbin', withStanding('Goal: répare l’export 😀.\nDone when: it passes.')],
     ['rq_standing_xbin', 'xbin', withStanding("This is a piece of work in this tile, handed to you by ana's workspace agent on their behalf, with xbin's own brief for it.\n\nGoal: merge the template.")],
-    ['rq_standing_long', 'agent+xbin', withStanding(`Goal: ${'é'.repeat(4100)}`)],
+    ['rq_standing_long', 'agent+xbin', withStanding(`Goal: ${'é'.repeat(16100)}`)],
     ['rq_standing_unmarked', 'agent+xbin', { prompt: withStanding('Goal: x.').prompt }],
     ['rq_standing_by_agent', 'agent', withStanding('Goal: x.')],
     ['rq_standing_short', 'agent+xbin', { ...withStanding('Goal: x.'), briefStanding: { at: 8, len: 5 } }],
@@ -503,7 +503,9 @@ export const startCases = [
     choices: { harnesses: [{ ...HS[2], signInId: undefined, signInTrust: undefined }, HS[1]] }, from: { harness: 'agent', model: 'default', mode: 'default' } }, { id: 'rq_st_signed_out' }),
     [['harness', 'codex'], ['harness', 'gemini']]],
   // a long brief: clipped on the sheet until Show all
-  [st({ prompt: `Goal: ${'é'.repeat(4100)}` }, { id: 'rq_st_long', body: '{"cwd":"apps/eui","kind":"agent"}' }), []], // (the sheet reads preview.session.prompt, never the body: D252)
+  [st({ prompt: `Goal: ${'é'.repeat(16100)}` }, { id: 'rq_st_long', body: '{"cwd":"apps/eui","kind":"agent"}' }), []], // (the sheet reads preview.session.prompt, never the body: D252)
+  // …one as six tiles' starts have it: whole at once, with its length
+  [st({ prompt: `Goal: ${'é'.repeat(6825)}` }, { id: 'rq_st_six' }), []],
   // approving the start accepts the sign-in it names (D268): Claude Code's, a warning — then Codex (the connector serves
   // it: none named), Gemini CLI (its sign-in with the tile's trust line), back; continuing a session carries its own
   [st({ signInWithStart: true }, { id: 'rq_st_with' }), [['harness', 'codex'], ['harness', 'gemini'], ['harness', 'claude'], ['mode', 'default']]],
@@ -834,7 +836,7 @@ function requestVector(r) {
     // the app's Allow of a start (no picks): with its brief as the sheet shows it — clipped, and after Show all (D252)
     seenBodies: r.kind === 'session' ? [false, true].map((all) => withSeenText(W.approveBody(r, 'once'), W.briefShown(W.sessionRows(r), all).text)) : null,
     // the brief as the sheet draws it (D270): the box, clipped; xbin's standing lines under it; how much is on screen
-    briefShown: r.kind === 'session' ? [false, true].map((all) => W.briefShown(W.sessionRows(r), all)) : null,
+    briefShown: r.kind === 'session' ? [false, true].map((all) => { const b = W.briefShown(W.sessionRows(r), all); return { ...b, note: W.lengthNote(b) }; }) : null,
     net: r.kind === 'web' ? W.webRows(r) : r.kind === 'mcp' ? W.mcpRows(r) : null,
     wider: W.widerWords(r), session: r.kind === 'session' ? { ...W.sessionRows(r), runs: W.sessionRows(r).signin?.offer ? offerWords(W.sessionRows(r).signin).runs : '', trustWhose: r.preview?.session?.signInTrust ? trustWords(r.preview.session.signInTrust, '', '', true).whose : '' } : null, settled: W.settled(r), asked: W.asked(r, NOW), card: W.requestCard(r, NOW) };
 }
@@ -907,7 +909,7 @@ out.small = {
   ].flatMap((row, i) => [['Orders', 'Claude Code'], ['', ''], ['Orders', '']].slice(0, i < 2 ? 3 : 1).map(([tileName, harnessName]) => ({ row, tileName, harnessName, card: W.sessionCard(row, tileName, harnessName) }))),
   homeStatus: ['page', 'paused', 'setup', 'off', 'unavailable', 'held', 'soon', 'offline', 'hidden'].flatMap((dock) => [[0, 0, 0], [2, 1, 2], [1, 0, 1], [3, 3, 0]]
     .map(([tileAgents, working, count]) => ({ dock, tileAgents, working, count, out: W.homeStatus(dock, { tileAgents, working, count }) }))),
-  clip: W.CLIP,
+  clip: W.CLIP, briefRoom: W.BRIEF_ROOM,
   clips: ['', 'short', 'x'.repeat(4000), 'x'.repeat(4001), '😀'.repeat(4002), `${'a'.repeat(3999)}😀b`].map((input) => ({ input, ...W.clipText(input), note: W.clipNote(W.clipText(input)) })),
   // the Preferences of the web and MCP tools (D239), from GET /delegate/state: what the person set, what the policy lets them
   readWeb: W.READ_WEB,

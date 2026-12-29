@@ -104,7 +104,7 @@ import { DANGER, isDanger, dangerOf, dangerChosen, dangerBody, dangerArmed, dang
 import { NOTE } from '/vendor/agent-decide-words.js';
 import { SET, isSet } from '/vendor/agent-several-words.js';
 import { RowsSeen, planTiles, planKeys, severalCssText } from '/vendor/agent-several-rows.js';
-import { CHOICES, kindTag, warning, stateText, tickable, initialTicks, reviewWords, resultOf, resultsWords, stepUp, stopRefusal, stopWords, endedWords, knownState, UNKNOWN_STATE, clipNote, briefShown } from '/vendor/agent-chrome-words.js';
+import { CHOICES, kindTag, warning, stateText, tickable, initialTicks, reviewWords, resultOf, resultsWords, stepUp, stopRefusal, stopWords, endedWords, knownState, UNKNOWN_STATE, lengthNote, briefShown } from '/vendor/agent-chrome-words.js';
 import { lineState, canTick, planTicks, setTick, keepTicks, lineNotes, planWords, startReq, startRows, askedWords, waitingWords, closesItself, closingWords, PLAN_CLOSE_MS, signinLines, signinCount, SIGNIN_FOOT,
   PICK, pickable, proposedOf, withPicks, pickedTicks, pickBody, pickRow, createdTiles, appliedScreens } from '/vendor/agent-plan-words.js';
 
@@ -573,7 +573,7 @@ export class BxAgentChanges extends LitElement {
     rearm: () => this._arm() } : null)}
         <dt>Network</dt><dd>${r.network}</dd>
         <dt>What it will be told</dt><dd>${r.briefBy ? html`<div class="small" data-row="brief-by">${r.briefBy}</div>` : nothing}${hiddenLine(r.brief)}<pre class="brief mono" tabindex="-1" data-row="brief">${shown(brief.box)}${brief.clipped ? '…' : ''}</pre>
-          ${standingEl(brief.standing)}<div class="small muted"><span class="bx-facts wrap">${brief.clipped ? html`<span>${clipNote(brief)}</span><button class="link" data-show-all @click=${() => { this._briefs = [...this._briefs, it.n]; }}>Show all</button>` : nothing}<span>sent exactly like this</span>${r.brief ? prettyLink(() => r.brief, 'What it will be told') : nothing}</span></div></dd>
+          ${standingEl(brief.standing)}<div class="small muted"><span class="bx-facts wrap">${lengthNote(brief) ? html`<span>${lengthNote(brief)}</span>` : nothing}${brief.clipped ? html`<button class="link" data-show-all @click=${() => { this._briefs = [...this._briefs, it.n]; }}>Show all</button>` : nothing}<span>sent exactly like this</span>${r.brief ? prettyLink(() => r.brief, 'What it will be told') : nothing}</span></div></dd>
       </dl>`;
   }
 

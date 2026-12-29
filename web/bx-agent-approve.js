@@ -75,14 +75,14 @@ import { trustWords, offerWords, SHOW_FIRST } from '/vendor/agent-signins.js';
 import { agentPrefs } from '/vendor/agent-prefs.js';
 import { isHidden, onPrefsChanged, HIDDEN } from '/vendor/harness-hidden.js';
 import { homeRow, homeBody, homeQuestion } from '/vendor/agent-home-line.js';
-import { isSet, asksHome, saidInRows } from '/vendor/agent-several-words.js';
+import { isSet, asksHome } from '/vendor/agent-several-words.js';
 import { SeveralStart, tilesRow, severalCssText } from '/vendor/agent-several-rows.js';
 import { NOTE, noteOf } from '/vendor/agent-decide-words.js';
 import { HOLD } from '/vendor/agent-foot-words.js';
 import { pickOf, repick, picked, startView, choose, contChoice, messageView, askedParts, sheetBody, sheetHeading, SHEET, signedOutStart, offerSaved, SIGNED_OUT, allowBase, signinWith } from '/vendor/agent-start-words.js';
 import {
   CHOICES, DURATIONS, tile, levelWords, sends, undoWords, grantChoices, allowLabel, allowSpoken, approveBody, widerWords, sessionRows, settled,
-  stopRefusal, stopWords, CLIP, clipText, clipNote, ownerWords, webRows, mcpRows, READ_WEB, TRY_AGAIN, STANDING, standingLines, briefShown,
+  stopRefusal, stopWords, clipText, clipNote, lengthNote, ownerWords, webRows, mcpRows, READ_WEB, TRY_AGAIN, STANDING, standingLines, briefShown,
   endRows, endLabel, END, BACK_TIP,
 } from '/vendor/agent-chrome-words.js';
 
@@ -407,8 +407,7 @@ export class BxAgentApprove extends LitElement {
     // (a brief: the text above xbin's standing lines where xbind marked them, all of it once that is shown whole — D270)
     return req.kind === 'message' ? clipText(messageView(req).text, this._all) : this._brief(req);
   }
-  // …of a start: why each of several tiles is needed stands in its row as well, so the brief's lines of that count as read
-  _brief(req, r = sessionRows(this._pick ? picked(req, this._pick) : req)) { return briefShown(r, this._allBrief, CLIP + saidInRows(req, r.brief)); }
+  _brief(req, r = sessionRows(this._pick ? picked(req, this._pick) : req)) { return briefShown(r, this._allBrief); }
 
   async _allow(e) {
     if (!this._may(e) || this.stopped) return;
@@ -554,7 +553,7 @@ export class BxAgentApprove extends LitElement {
     // what it is to do: under the tile on one, first on several (its tiles, a row each, come next)
     const told = html`${r.briefBy ? html`<div class="small" data-row="brief-by">${r.briefBy}</div>` : nothing}${hiddenLine(r.brief)}<pre class="body brief" tabindex="-1" data-row="brief">${r.brief ? html`${shown(brief.box)}${brief.clipped ? '…' : ''}` : '(nothing: it starts without a message)'}</pre>
           ${standingEl(brief.standing)}${this._set.told()}
-          <div class="small muted">${brief.clipped ? html`${clipNote(brief)} <button class="link" data-show-all @click=${() => this._showAll('_allBrief')}>Show all</button> ` : nothing}${SHEET.sent}${r.brief ? html` ${prettyLink(() => r.brief, 'What it will be told')}` : nothing}</div>`;
+          <div class="small muted">${lengthNote(brief)} ${brief.clipped ? html`<button class="link" data-show-all @click=${() => this._showAll('_allBrief')}>Show all</button> ` : nothing}${SHEET.sent}${r.brief ? html` ${prettyLink(() => r.brief, 'What it will be told')}` : nothing}</div>`;
     const several = this._set.on, keeps = !asksHome(req, !!(v && v.continuing)) || (!!(v && v.continuing) && !homeQuestion(req)); // (keeps: the session's home, nothing to ask)
     return html`${v && v.cont ? html`<div class="cont" role="radiogroup" aria-label=${SHEET.whereItGoes} data-continue>
         ${/* a switch drops a tick that was the other choice's (D250 review L1); continuing is one plain approval (D251) */ ''}<label class=${v.continuing ? 'on' : ''}><input type="radio" name="cont" data-cont="continue" .checked=${v.continuing} @change=${() => { this._pick = contChoice(this._pick, req, true); this._ticks = {}; }}>

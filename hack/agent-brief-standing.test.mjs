@@ -129,16 +129,23 @@ test('a message carries no standing lines: its text is drawn whole, whatever it 
   assert.ok(!('standing' in m));
 });
 
-test('the sheet: the box shows the text above the lines (clipped as ever), the approval counts all of the brief once it is whole', () => {
+test('the sheet: the box shows the text above the lines, the approval counts all of the brief once it is whole', () => {
   const r = W.sessionRows(start(WITH, { briefBy: 'agent+xbin', briefStanding: mark(ABOVE) }));
   const b = W.briefShown(r, false);
   assert.deepEqual([b.box, b.clipped, b.text, b.standing], [ABOVE, false, WITH, `\n\n${BLOCK}`]);
-  const big = 'y'.repeat(W.CLIP + 10), rb = W.sessionRows(start(`${big}\n\n${BLOCK}`, { briefBy: 'agent+xbin', briefStanding: mark(big) }));
-  const c = W.briefShown(rb, false);
-  assert.deepEqual([c.clipped, c.box.length, c.text.length, c.total], [true, W.CLIP, W.CLIP, W.CLIP + 10], 'clipped: its first characters, the lines not counted');
+  assert.equal(W.lengthNote(b), '', 'a short one says nothing of its length');
+  // the brief of a start on six tiles is 6,000 to 9,000 characters: whole at once, so that its start is one press
+  const long = (n) => { const t = 'y'.repeat(n); return [t, W.sessionRows(start(`${t}\n\n${BLOCK}`, { briefBy: 'agent+xbin', briefStanding: mark(t) }))]; };
+  for (const n of [W.CLIP + 1, W.BRIEF_ROOM]) {
+    const [t, r1] = long(n), w = W.briefShown(r1, false);
+    assert.deepEqual([w.clipped, w.box, w.text], [false, t, `${t}\n\n${BLOCK}`], `${n} characters: whole`);
+    assert.equal(W.lengthNote(w), `${n} characters`, 'and its length stands under its box');
+  }
+  const [big, rb] = long(W.BRIEF_ROOM + 10), c = W.briefShown(rb, false);
+  assert.deepEqual([c.clipped, c.box.length, c.text.length, c.total], [true, W.CLIP, W.CLIP, W.BRIEF_ROOM + 10], 'a longer one is clipped: its first characters, the lines not counted');
   assert.equal(W.briefShown(rb, true).text, `${big}\n\n${BLOCK}`, 'Show all: all of the brief');
-  assert.equal(W.clipNote(c), `first ${W.CLIP} of ${W.CLIP + 10} characters`, 'the note counts the text\'s characters');
-  // no mark: the brief is one text, clipped and counted as before
+  assert.equal(W.lengthNote(c), `first ${W.CLIP} of ${W.BRIEF_ROOM + 10} characters`, 'the note counts the text\'s characters');
+  // no mark: the brief is one text
   const o = W.briefShown(W.sessionRows(start(WITH)), false);
   assert.deepEqual([o.box, o.text, o.standing], [WITH, WITH, '']);
 });

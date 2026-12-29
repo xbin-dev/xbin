@@ -135,7 +135,7 @@ export function heading(req) {
 }
 
 // a text as a sheet shows it — clipped, and a brief apart from xbin's standing lines (D270): its own module, re-exported
-export { CLIP, clipText, clipNote, STANDING, briefParts, standingLines, briefShown } from './agent-brief-words.js';
+export { CLIP, BRIEF_ROOM, clipText, clipNote, lengthNote, STANDING, briefParts, standingLines, briefShown } from './agent-brief-words.js';
 // an end of the person's sessions (D321): its own module, re-exported
 export { KNOWS_END, endRows, endTitle, endLabel, END } from './agent-end-words.js';
 

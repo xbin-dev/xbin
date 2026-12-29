@@ -6,8 +6,15 @@
  * agent-chrome-words.js, which the elements and node tests read.
  */
 
-/** CLIP: the most of a body or a brief a sheet shows before Show all, in characters (code points) — the app's too. */
+/** CLIP: the most of a body or a message a sheet shows before Show all, in characters (code points) — the app's too. */
 export const CLIP = 4000;
+/**
+ * BRIEF_ROOM: a start's brief up to this long is shown whole at once. Its
+ * box scrolls either way, and the start waits for all of it: cut at CLIP,
+ * nearly every start on several tiles took two presses (their briefs have
+ * 6,000 to 9,000 characters). A longer one shows its first CLIP.
+ */
+export const BRIEF_ROOM = 16000;
 
 /** clipText(text, all, room): {text, clipped, shown, total} — all of it where the person asked for all or it is no longer than room, else its first CLIP characters. */
 export function clipText(text, all = false, room = CLIP) {
@@ -18,6 +25,8 @@ export function clipText(text, all = false, room = CLIP) {
 
 /** clipNote(c): "first 4000 of 9321 characters" for clipped text ('' for text shown whole). */
 export const clipNote = (c) => (c.clipped ? `first ${c.shown} of ${c.total} characters` : '');
+/** lengthNote(c): what stands under a brief's box — clipNote, or how long a long one is ("6831 characters"); '' under a short one. */
+export const lengthNote = (c) => clipNote(c) || (c.total > CLIP ? `${c.total} characters` : '');
 
 /**
  * STANDING: xbin's standing lines as the chrome draws them under a brief's
@@ -56,14 +65,14 @@ export const standingLines = (standing) => String(standing ?? '').replace(/^\n+/
  * briefShown(r, all): a start's brief as a sheet shows it (r: sessionRows')
  * — clipText's {clipped, shown, total} of what its box draws, and box: that
  * text (the part above xbin's standing lines where xbind marked them, else
- * all of it, its first CLIP characters until all); standing: the lines,
+ * all of it; longer than BRIEF_ROOM, its first CLIP characters until all);
+ * standing: the lines,
  * drawn under the box as one element ('' none); text: how much of the brief
  * is on screen — all of it once the box shows its text whole (the element
  * is drawn with it, closed or open), else the part shown. withSeenText
- * counts text; xbind allows only all of it (D252, D270). room: CLIP and what
- * of the brief the sheet says elsewhere (agent-several-words.js saidInRows).
+ * counts text; xbind allows only all of it (D252, D270).
  */
-export function briefShown(r, all = false, room = CLIP) {
-  const c = clipText(r.standing ? r.briefText : r.brief, all, room);
+export function briefShown(r, all = false) {
+  const c = clipText(r.standing ? r.briefText : r.brief, all, BRIEF_ROOM);
   return { ...c, box: c.text, text: r.standing && !c.clipped ? r.brief : c.text, standing: r.standing || '' };
 }
