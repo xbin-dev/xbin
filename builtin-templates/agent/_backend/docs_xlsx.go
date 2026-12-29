@@ -340,7 +340,7 @@ func writeSheet(ctx context.Context, data []byte, ops []sheetOp) (out []byte, re
 					}
 					name := cellName(c0+dc, r0+dr)
 					if s, ok := v.(string); ok && strings.HasPrefix(s, "=") && len(s) > 1 {
-						if err := f.SetCellFormula(sh, name, s[1:]); err != nil {
+						if err := f.SetCellFormula(sh, name, filedFormula(s[1:])); err != nil {
 							return fail(err)
 						}
 						formulaCells = append(formulaCells, [2]string{sh, name})
@@ -365,7 +365,7 @@ func writeSheet(ctx context.Context, data []byte, ops []sheetOp) (out []byte, re
 			if fx == "" || op.Cell == "" {
 				return fail(fmt.Errorf("formula needs cell and formula"))
 			}
-			if err := f.SetCellFormula(sh, strings.ToUpper(op.Cell), fx); err != nil {
+			if err := f.SetCellFormula(sh, strings.ToUpper(op.Cell), filedFormula(fx)); err != nil {
 				return fail(err)
 			}
 			formulaCells = append(formulaCells, [2]string{sh, strings.ToUpper(op.Cell)})

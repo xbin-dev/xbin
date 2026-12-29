@@ -1,0 +1,62 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"strings"
+	"testing"
+)
+
+func TestFiledFormula(t *testing.T) {
+	for in, want := range map[string]string{
+		"SUM(A1:A3)":                                "SUM(A1:A3)",
+		"IFNA(xlookup(A1,B:B,C:C),0)":               "_xlfn.IFNA(_xlfn.XLOOKUP(A1,B:B,C:C),0)",
+		"_xlfn.IFNA(1,2)+STDEV.S(A1:A3)":            "_xlfn.IFNA(1,2)+_xlfn.STDEV.S(A1:A3)",
+		`"IFNA("&IFS(A1>1,"IFS(",TRUE,'IFS('!A1)`:   `"IFNA("&_xlfn.IFS(A1>1,"IFS(",TRUE,'IFS('!A1)`,
+		"SORT(FILTER(A1:A9,A1:A9>1))":               "_xlfn._xlws.SORT(_xlfn._xlws.FILTER(A1:A9,A1:A9>1))",
+		"DAYS+LET":                                  "DAYS+LET", // names somebody gave
+		"LET(tax, 0.23, net, A1, net*(1+tax))+tax_": "_xlfn.LET(_xlpm.tax, 0.23, _xlpm.net, A1, _xlpm.net*(1+_xlpm.tax))+tax_",
+		"MAP(A1:A3,LAMBDA(v,LET(w,v*2,w+Rate)))":    "_xlfn.MAP(A1:A3,_xlfn.LAMBDA(_xlpm.v,_xlfn.LET(_xlpm.w,_xlpm.v*2,_xlpm.w+Rate)))",
+		"LET(f,LAMBDA(x,x+1),f(2))":                 "_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.x,_xlpm.x+1),_xlpm.f(2))",
+		"LET(a,(1),b,SUM(a,Rate),b)":                "_xlfn.LET(_xlpm.a,(1),_xlpm.b,SUM(_xlpm.a,Rate),_xlpm.b)",
+		"IF(A1,(,":                                  "IF(A1,(,",
+	} {
+		if got := filedFormula(in); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+	}
+	// what sheet_write leaves is marked, calculated and read back as it was written
+	var ops []sheetOp
+	if err := json.Unmarshal([]byte(`[{"op":"set","sheet":"S","cell":"A1","values":[[1,2,"=IFNA(XLOOKUP(2,A1:B1,A1:B1),0)"]]},{"op":"formula","sheet":"S","cell":"D1","formula":"=STDEV.P(A1:B1)"}]`), &ops); err != nil {
+		t.Fatal(err)
+	}
+	out, res, err := writeSheet(context.Background(), nil, ops)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := strings.Join(res.Results, " "); !strings.Contains(s, "C1 → 2") || !strings.Contains(s, "D1 → 0.5") {
+		t.Errorf("results: %s", s)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(out), int64(len(out)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range zr.File {
+		if !strings.HasPrefix(f.Name, "xl/worksheets/sheet") {
+			continue
+		}
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := io.ReadAll(r); strings.Contains(string(b), "<f>") && !strings.Contains(string(b), "<f>_xlfn.IFNA(_xlfn.XLOOKUP(") {
+			t.Errorf("%s: %s", f.Name, b)
+		}
+	}
+	if s, err := readXlsx(context.Background(), out, "S", ""); err != nil || !strings.Contains(s, "C1 =IFNA(XLOOKUP(2,A1:B1,A1:B1),0) → 2") {
+		t.Errorf("%v %s", err, s)
+	}
+}
