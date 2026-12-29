@@ -127,7 +127,7 @@ export class BxTilePicker extends LitElement {
     .b:disabled { opacity: 0.45; cursor: default; }
 
     /* a phone's width: how many others edit it, for who they are */
-    @container list (max-width: 430px) { .rel, .row.no .rel, .who { flex-basis: auto; } .row.no .rel { max-width: 158px; text-align: right; } .who .w { display: none; } .who .n { display: inline; } }
+    @container list (max-width: 430px) { .rel, .who { flex-basis: auto; } .row.no .rel { flex: none; min-width: 0; max-width: 158px; } .who .w { display: none; } .who .n { display: inline; } }
     @container list (max-width: 330px) { .nm .dir { display: none; } .press { padding: 0 6px; } }
     @media (max-height: 320px) { .find { height: 30px; } .presses { padding: 4px 8px; flex-wrap: nowrap; overflow: auto hidden; } .press { flex: none; } .end { min-height: 34px; } .b { height: 24px; } .list { min-height: 56px; } }
     @media (pointer: coarse) { .row { min-height: 40px; } .press { height: 32px; } .b { height: 36px; } .end { min-height: 48px; } .find { height: 44px; } }
