@@ -128,8 +128,9 @@ async function agentHomes(browser) {
   await D.page.click('#sharedlg #sh-copy');
   const own = await until(D.page, (b) => { const m = /#c=(\d+)/.exec(location.hash); return m && +m[1] >= b && +m[1]; }, B, 30000).then((h) => h.jsonValue(), () => 0);
   check(own >= B, `Copy to my own space: a private copy (${own}) opens in dev1's partition`);
-  await until(D.page, () => [...document.querySelectorAll('#timeline .msg')].some((e) => e.textContent.includes('Paragraph 10')), null, 20000).catch(() => {});
-  check(await D.page.evaluate(() => [...document.querySelectorAll('#timeline .msg')].some((e) => e.textContent.includes('Paragraph 10'))), 'the copy carries the shared transcript');
+  // (the shared one, with the same words, is shown until the copy has come: a conversation of their own has no Share)
+  const carried = await until(D.page, () => !document.querySelector('#head-share') && [...document.querySelectorAll('#timeline .msg')].some((e) => e.textContent.includes('Paragraph 10')), null, 20000).then(() => true, () => false);
+  check(carried, 'the copy carries the shared transcript');
 
   // a copy names its writers only for who made it: dev1 shares their copy
   // back — the admin's message in it is "copied from admin", dev1's is dev1's

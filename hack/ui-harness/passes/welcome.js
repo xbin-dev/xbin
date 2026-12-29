@@ -285,7 +285,7 @@ async function planWordsCheck(f, check) {
   const planGo = read('internal/broker/plan.go'), startGo = read('internal/server/planstart.go'), csGo = read('internal/broker/changeset.go'), notifyGo = read('builtin-templates/agent/_backend/ws_notify.go');
   const slotGo = read('internal/broker/plan_slotwait.go'), planToolGo = read('builtin-templates/agent/_backend/ws_tools_plan.go');
   const tpl = /"title":\s*"([^"]+)"/.exec(read('builtin-templates/starter/xbin.json'))[1];
-  const F = { create: 'Create the tile %s from the template %s — %s', start: 'Start a tile agent in %s — %s, %s', mode: 'in its mode %q', bind: 'Bind %s to %s%s', head: '%d of %d changes applied',
+  const F = { create: 'Create the tile %s from the template %s — %s', start: 'Start a tile agent %s — %s, %s', mode: 'in its mode %q', bind: 'Bind %s to %s%s', head: '%d of %d changes applied',
     effect: 'applies once %s declares the slot %s; nothing is bound until then' }; // (a slot wait's first effect: plan_slotwait.go slotWaitWords)
   const byHand = (p) => `xbin doesn't delete tiles: deleting ${p} is yours to do, from its tile menu (Delete…)`;
   const lits = [[planGo, `"${F.create}"`], [planGo, 'whose := "yours"'], [planGo, 'BeforeText: "nothing at " + a.Path'], [planGo, '"a new tile, "+whose'],
@@ -301,7 +301,7 @@ async function planWordsCheck(f, check) {
   const missing = lits.filter(([src, l]) => !src.includes(l)).map(([, l]) => l);
   check(!missing.length, `the review's and the cards' fixed words and xbind's format strings the tour draws are in the product's sources (${JSON.stringify(missing)} missing)`);
   const agent = WS.harness('claude'), rows = CW.sessionRows({ preview: { session: { asks: false, mode: 'auto', providerName: agent } } });
-  const line = { create: (p) => go(F.create, p, `${tpl} (starter)`, 'yours'), start: (p) => `${go(F.start, p, agent, go(F.mode, 'auto'))}, which acts without asking`,
+  const line = { create: (p) => go(F.create, p, `${tpl} (starter)`, 'yours'), start: (p) => `${go(F.start, `in ${p}`, agent, go(F.mode, 'auto'))}, which acts without asking`,
     bind: (c, sl, to) => go(F.bind, `${c}'s ${sl}`, to, '') };
   const PLANS = {
     p1: [['tile.create', line.create('apps/new-users'), null, 'apps/new-users'], ['agent.start', line.start('apps/new-users'), [1]]],

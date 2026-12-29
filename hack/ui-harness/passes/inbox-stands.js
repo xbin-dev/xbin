@@ -110,7 +110,8 @@ async function rules(browser, check) {
     await P.evaluate(() => { location.hash = 'lead/42'; });
     await gone(page, i1, 'at the place in a pinned tile\'s window');
     const beside = async () => { const [b, w] = [await page.locator(`${K.POPS} .stack`).boundingBox(), await page.locator(`.pinw[data-pin-window="${A}"]`).boundingBox()]; return b.x + b.width <= w.x && Math.round(w.x - b.x - b.width); };
-    check((await until(beside, 'beside it')) === 12, 'the window open over the tab right where they stand: they stand beside it');
+    const at = await until(async () => { const d = await beside(); return d === 12 && d; }, '12 px beside it').catch(() => beside()); // (they get there in steps)
+    check(at === 12, `the window open over the tab right where they stand: they stand beside it (${at} px)`);
     await keep(page, 'pinned');
     await page.locator(`.pins [data-pin="${A}"]`).click();
     await there(page, i1, 'that window hidden');
