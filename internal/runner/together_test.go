@@ -729,6 +729,10 @@ func TestTogetherStopped(t *testing.T) {
 			g.until("the others to take over", func() bool { return g.ask("a") == "g2" && g.ask("b") == "g2" })
 			open()
 			g.got("Together to return", run.done)
+			settle(t, g.r, g.f)
+			if n := g.runs("c"); n != 0 {
+				t.Fatalf("%d versions of a stopped tile run", n)
+			}
 		})
 		t.Run("while it waits", func(t *testing.T) {
 			g := newTogRig(t, "a", "b", "c")

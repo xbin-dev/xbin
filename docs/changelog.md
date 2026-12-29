@@ -80,6 +80,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - **A machine that runs out of memory loses a tile's backend, a terminal or a build,
   never xbind** and with it the whole workspace. An alert says which tile it was
   ([isolation.md](isolation.md)).
+- **A tile that is stopped or disabled while it compiles stays down.** Its new version
+  started all the same a moment later, and a disabled tile ran until it was idle. Now
+  what is on its way ends with the stop, and requests that waited for it are told why.
+  After a stop the next request starts the tile, as before.
 - **`bx preview` opens a link**, `bx preview 'apps/orders?order=17#top'`, and leaves no
   picture in the tile: from inside the workspace it goes to the temporary directory, and
   the line it prints has the whole path. It no longer names a page error about

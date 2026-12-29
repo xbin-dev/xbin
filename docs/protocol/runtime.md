@@ -792,7 +792,9 @@ primary; `partition` (`user:<id>`) names a person's partition of it, which
 takes `stop` only. `stop` is the runner's own stop: the backend's
 generation ends as an idle stop ends it — no crash is counted, no retry is
 kept — and **it starts again on its next request**, as an idle-stopped one
-does (`stopped` says whether one was running). `restart` starts a new
+does (`stopped` says whether one was running). A new version that a save had
+put on its way ends with it, compiling or starting; a restart or a deploy that
+is under way goes on. `restart` starts a new
 generation of the deployment's current code and clears its crash breaker
 (`gen` is the new one's number); 409 with the reason when it fails. 400
 for a tile without a backend, 404 for no such tile or deployment.
