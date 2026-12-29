@@ -18,6 +18,9 @@ test('the window is told which session takes its place, once, and when none coul
   assert.equal(gone(b, { to: 's3' }) && gone(b, { to: 's3' }), true, 'one that is another now isn\'t');
   assert.deepEqual(b.told, ['s3']);
   assert.equal(gone(tab({ restarting: true }), {}), true, 'nor one on its way');
+  const st = (x, o) => between(tab({ _tx: { st: { to: '', status: 'idle', restart: null, ...x } }, ...o }));
+  assert.deepEqual([st({}), st({ to: 's2' }), st({ status: 'exited' }), st({ status: 'exited', restart: { tiles: ['a'] } }), st({ to: 's2' }, { history: 's1' })], [false, true, false, true, false],
+    'on its way from the moment its log says so, and a past session never');
 });
 
 test('what was said stays until the new one is up', async () => {

@@ -12,7 +12,8 @@ different.
   from. The **others** stand beside it.
 - There is no list of tiles that is kept or has a name. The set belongs to the
   session and doesn't change while it runs. *Add tiles* opens the session again
-  with its conversation and one tile more.
+  with its conversation and one tile more: when its turn ends, if one runs. xbin
+  sees to that whoever still watches, and what you write meanwhile goes in after it.
 - At most 50 tiles.
 
 ## Starting one
@@ -57,7 +58,9 @@ conversation may see every one of the tiles, and drives only one it started.
 - **Your home**, when each tile is yours alone or one whose source you trust. Else
   the fresh home of the first tile. The question at the start names every tile that
   others can edit, and one answer holds for all of them
-  ([agent-signins.md](/docs/agent-signins.md)).
+  ([agent-signins.md](/docs/agent-signins.md)). Where tiles added to a session move
+  it from your home to a fresh one, its agent starts without its memory and is told
+  what was said.
 - **The network, coding agents and models** that every one of the tiles allows.
 
 A session counts once for you and once for the workspace, and once for each

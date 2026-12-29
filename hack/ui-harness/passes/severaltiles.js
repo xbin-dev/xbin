@@ -428,7 +428,11 @@ async function real(browser, check, skip) {
     await page.locator(`${CH} .row[data-tile="${STOCK}"] .t`).click();
     await waitFor(page, (t, s) => t.frameFor(s)?.testApi().terminalOpen, STOCK, { label: 'a press opens that tile\'s window' }); await fr(page, STOCK, (f) => f.closeTerminal());
 
-    // ---- a tile more ----
+    // ---- a tile more; another browser of the same person shows the session meanwhile ----
+    const away = await login(browser, 'admin', 'admin', { viewport: { width: 1200, height: 800 } });
+    await openShell(away.page); await usePersonalScreen(away.page); await openTile(away.page, ORDERS); await fr(away.page, ORDERS, (f, t, id) => f.open({ session: id }), row.id);
+    await waitFor(away.page, (t, a) => t.frameFor(a.o).testApi().agent()?.sessionId === a.id && t.frameFor(a.o).testApi().agent().status === 'idle', { o: ORDERS, id: row.id }, { label: 'the session in the other browser' });
+    const awayTab = await fr(away.page, ORDERS, (f) => f.tabs.map((x) => x.key).join());
     await fr(page, ORDERS, (f) => { f.open('term'); }); await page.locator(`${CH} .chip`).click(); await page.locator(`${CH} [data-add-tiles]`).click();
     await until(() => page.locator(CH).evaluate((e) => !!e.testApi().picker?.loaded), 'the list'); await settle(page);
     await page.locator(CH).evaluate((e, t) => e.testApi().picker.tick(t), EXTRA); await page.locator(`${CH} bx-tile-picker [data-go]`).click();
@@ -437,6 +441,10 @@ async function real(browser, check, skip) {
     await waitFor(page, (t, a) => { const x = t.frameFor(a.o).testApi().tabs.filter((s) => !s.ended); return x.length === 1 && x[0].id === a.id && x[0].tiles.length === 4; }, { o: ORDERS, id: more.id }, { timeout: 20000, label: 'one tab, the new session\'s' });
     await waitFor(page, (t, o) => t.frameFor(o).testApi().agent()?.status === 'idle', ORDERS, { timeout: 20000, label: 'it is back' });
 
+    await waitFor(away.page, (t, a) => { const f = t.frameFor(a.o).testApi(); return f.agent()?.sessionId === a.id && f.agent().status === 'idle' && f.agent().blocks.some((b) => /resumed fake-1/.test(b.text || '')); }, { o: ORDERS, id: more.id }, { timeout: 20000, label: 'the other browser goes on with it' });
+    const then = await fr(away.page, ORDERS, (f) => f.tabs);
+    check(then.length === 1 && then[0].key === awayTab && !then[0].ended && then[0].id === more.id, `there it is the tab it was, no ended one beside it (${JSON.stringify(then.map((x) => [x.id, x.ended]))})`);
+    await closeCtx(away.ctx, away.page);
     const said = () => fr(page, ORDERS, (f) => f.agent().blocks.map((b) => b.text || '').join('\n'));
     await until(async () => /resumed fake-1/.test(await said()), 'its conversation, replayed (the scripted agent\'s own words for one)');
     await fr(page, ORDERS, (f) => f.agent().send('todo')); // (one that says nothing after a restart leaves no past session of its own)

@@ -1293,7 +1293,8 @@ either the command fails with the 429's reason), sends the
 prompt and follows the stream until the turn ends — exit 0 on `end_turn`,
 3 on a refusal or error, 130 when cancelled. Kill the client any time: the
 session keeps running, `bx agent attach <id>` replays it from the start
-(`--since <seq>` from a cursor) and continues live. A permission request
+(`--since <seq>` from a cursor) and continues live, also in the session that takes
+its place when it is opened again (more tiles, another sign-in). A permission request
 prints as a block naming the answer command — `bx agent permit <id> <pid>
 once|always|deny` — and, when stdin is a terminal, a line `a` / `s` / `d`
 answers the latest one. `always` is **allow for the session**: later

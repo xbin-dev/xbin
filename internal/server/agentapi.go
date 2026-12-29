@@ -599,9 +599,11 @@ func (s *Server) apiAgentQueue(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := s.Term.AgentQueue(ctx, id, p, interrupt)
 	for errors.Is(err, term.ErrMoved) && ctx.Err() == nil { // opened again as another while this was read: it is a message for that one
+		if s.now(r) == id { // (not for whom it is another, or it couldn't be)
+			break
+		}
 		release()
 		release = func() {}
-		s.now(r)
 		if id, ok = s.driveOther(w, r); !ok || !s.delegateDrives(w, r, id) {
 			return
 		}

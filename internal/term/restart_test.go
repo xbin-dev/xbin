@@ -192,6 +192,10 @@ func TestTalkIsCut(t *testing.T) {
 	if got, cut := newestTalk([]string{long("a", 39_900), long("b", 0), long("c", 39_800)}); !cut || len(got) != 2 {
 		t.Errorf("a stub of one: %v %d", cut, len(got))
 	}
+	st := &agentState{move: moveState{talk: talk{from: "s", parts: []string{"[you]\nhello"}, cut: true}}}
+	if got := st.before(agent.Prompt{Text: "go on"}); !strings.Contains(got, talkHead+talkCut+"\n\n[you]\nhello\n\n"+talkTail) {
+		t.Errorf("it doesn't say that it is cut: %s", got)
+	}
 	ev := func(d map[string]any) agent.Event { return agent.New(agent.EvMessageDelta, d) }
 	evs := []agent.Event{ev(map[string]any{"role": "user", "text": "do it", "attachments": []map[string]any{{"name": "a.png"}}}),
 		ev(map[string]any{"role": "agent", "text": "I will ", "messageId": "1"}), ev(map[string]any{"role": "agent", "text": "do it.", "messageId": "1"}),
@@ -333,5 +337,61 @@ func TestRestartAsksWhichHomeAtThePress(t *testing.T) {
 	defer s.agent.mu.Unlock()
 	if s.agent.move.wish != nil {
 		t.Error("it waits though nobody answered")
+	}
+}
+
+// What xbind has to tell an agent after its turn reaches the session that
+// took its place: a tile that didn't build, where the turn's end was also
+// when a tile was added.
+func TestRestartIsToldWhatDidNotBuild(t *testing.T) {
+	r := newSeveralRig(t, "apps/x", "apps/a")
+	m := r.m
+	ana := terminalOn("ana", "apps/x", "apps/a")
+	info := r.open(t, ana, AgentOpen{Tiles: []string{"apps/x"}})
+	r.turn(t, info.ID, "hello")
+	mark, rests, _ := m.AgentRest(info.ID)
+	if !rests {
+		t.Fatal("it doesn't rest after its turn")
+	}
+	r.up(t, info.ID)
+	next, _, code, err := m.RestartAgentWith(ana, info.ID, AgentRestart{API: true, Tiles: []string{"apps/a"}, WhenIdle: true})
+	if err != nil {
+		t.Fatal(code, err)
+	}
+	if !tellNow(r.agentRig, info.ID, mark) {
+		t.Fatal("nobody was told")
+	}
+	said := r.until(t, func(e SessionEvent) bool {
+		return e.Type == agent.EvMessageDelta && edata(e.Event)["from"] == FromXbin
+	})
+	if said.ID != next.ID {
+		t.Errorf("%s was told", said.ID)
+	}
+}
+
+// A prompt made while messages from the session before still wait doesn't go
+// in past them, and one to a session whose restart has begun not at all.
+func TestRestartsMessagesGoFirst(t *testing.T) {
+	m := NewManager(t.TempDir(), nil)
+	s := fakeSession(t, m, ownerHomeKey, "apps/x")
+	st := &agentState{log: agent.NewLog(0, 0), status: agent.StatusStarting}
+	(&goesOnFrom{id: s.ID, hold: []queueItem{{q: Queued{ID: "q", Text: "held"}}}}).into(st)
+	m.mu.Lock()
+	s.kind, s.agent = KindAgent, st
+	m.mu.Unlock()
+	if _, err := m.ReservePrompt(s.ID); !errors.Is(err, agent.ErrBusy) {
+		t.Errorf("before what waits: %v", err)
+	}
+	st.queue = nil
+	release, err := m.ReservePrompt(s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	st.mu.Lock()
+	m.beginMoveLocked(s)
+	st.mu.Unlock()
+	if _, err := m.ReservePrompt(s.ID); !errors.Is(err, agent.ErrBusy) {
+		t.Errorf("its restart has begun: %v", err)
 	}
 }

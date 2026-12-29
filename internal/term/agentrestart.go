@@ -230,6 +230,10 @@ func (m *Manager) replaceAgent(pl *restartPlan) (info SessionInfo, resumed bool,
 	}
 	if resume == "" { // it has no memory of the conversation: it is told (restarttalk.go)
 		m.tellOf(pl, next)
+	} else { // what it was told once is in its memory, and not in xbind's record of it
+		st.mu.Lock()
+		next.talk = st.move.talk
+		st.mu.Unlock()
 	}
 	open := AgentOpen{Delegate: r.Delegate, Cwd: s.Cwd, Net: r.Net, GPU: r.GPU, NoAPI: !r.API, VM: pl.vm,
 		Provider: pl.provider, Mode: pl.mode, Name: pl.name, Resume: resume, Options: pl.options, Deployment: r.Deployment, LLM: pl.llm, Signin: pl.signin, signinBy: pl.by, masks: pl.masks,

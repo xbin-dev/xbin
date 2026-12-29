@@ -432,7 +432,7 @@ func agentFollow(id string, since uint64, untilTurnEnd bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	r := newAgentRenderer(os.Stdout, id)
-	go agentKeys(ctx, id, r)
+	go agentKeys(ctx, r)
 	cursor := since
 	for {
 		code, err := agentStreamOnce(ctx, client, base, id, &cursor, r, untilTurnEnd)
@@ -440,7 +440,14 @@ func agentFollow(id string, since uint64, untilTurnEnd bool) error {
 			fmt.Fprintf(os.Stderr, "\ndetached; the session keeps running: bx agent attach %s --since %d\n", id, cursor)
 			os.Exit(130)
 		}
+		if err == nil && r.to != "" && !untilTurnEnd { // opened again as another (more tiles, another sign-in): that one is followed
+			id, cursor = r.to, 0
+			fmt.Fprintf(os.Stderr, "[the session goes on as %s]\n", id)
+			r.goOn(id)
+			continue
+		}
 		if err == nil {
+			r.sayExit()
 			if code != 0 {
 				os.Exit(code)
 			}
@@ -505,7 +512,7 @@ func agentStreamOnce(ctx context.Context, client *http.Client, base, id string, 
 // agentKeys answers the latest permission request from the keyboard when
 // stdin is a terminal: a line "a" (allow once), "s" (allow for the
 // session), "d" (deny).
-func agentKeys(ctx context.Context, id string, r *agentRenderer) {
+func agentKeys(ctx context.Context, r *agentRenderer) {
 	if fi, err := os.Stdin.Stat(); err != nil || fi.Mode()&os.ModeCharDevice == 0 {
 		return
 	}
@@ -526,7 +533,7 @@ func agentKeys(ctx context.Context, id string, r *agentRenderer) {
 		if ans == "" {
 			continue
 		}
-		if err := cmdAgentPermit([]string{id, pid, ans}); err != nil {
+		if err := cmdAgentPermit([]string{r.id, pid, ans}); err != nil {
 			fmt.Fprintln(os.Stderr, "bx:", err)
 		}
 	}
@@ -542,6 +549,21 @@ type agentRenderer struct {
 	role     string          // whose delta the open line is
 	ready    bool            // the first idle (with the agent's modes) was shown
 	exitCode int
+	exit     string // its end's line, said once the stream closed without another in its place
+	to       string // the session it was opened again as (a restart's last event)
+}
+
+// goOn has r go on with session id, which took the place of the one before.
+func (r *agentRenderer) goOn(id string) {
+	r.br()
+	r.id, r.to, r.exit, r.pending, r.exitCode = id, "", "", nil, 0
+}
+
+func (r *agentRenderer) sayExit() {
+	if r.exit != "" {
+		r.br()
+		fmt.Fprintln(r.w, r.exit)
+	}
 }
 
 func newAgentRenderer(w io.Writer, id string) *agentRenderer {
@@ -669,6 +691,8 @@ func (r *agentRenderer) render(e agentEvent, untilTurnEnd bool) (code int, done 
 			}
 		}
 		fmt.Fprintf(r.w, "  → %s: %s by %s\n", pid, orDash(str("optionId")), str("by"))
+	case "restart":
+		r.to = str("to")
 	case "turn.end":
 		r.br()
 		reason := str("stopReason")
@@ -692,12 +716,12 @@ func (r *agentRenderer) render(e agentEvent, untilTurnEnd bool) (code int, done 
 	case "status":
 		st := str("status")
 		switch st {
-		case "error", "exited":
+		case "exited": // the stream closes a moment later: its last event may name the session that takes its place
+			r.exit = "[exited] " + str("detail")
+		case "error":
 			r.br()
 			fmt.Fprintf(r.w, "[%s] %s\n", st, str("detail"))
-			if st == "error" {
-				r.exitCode = 3
-			}
+			r.exitCode = 3
 			return r.exitCode, true
 		case "idle":
 			if opts, ok := d["options"].([]any); ok && !r.ready {

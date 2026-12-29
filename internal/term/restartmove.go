@@ -56,6 +56,7 @@ type goesOnFrom struct {
 	hold []queueItem
 	wish *heldWish // xbind's own restart: what its person waits for still waits
 	talk talk
+	tell tellState // its last turn ended by itself: what xbind has to say goes to the new one (agenttell.go)
 }
 
 // moves are the restarts of this boot: which session went on as which.
@@ -184,7 +185,7 @@ func (m *Manager) goesOn(pl *restartPlan) (*goesOnFrom, error) {
 	if v.stop {
 		return nil, errors.New("the session was ended while it was being opened again")
 	}
-	from := &goesOnFrom{id: v.to, was: append([]string{pl.s.ID}, v.was...), hold: v.hand}
+	from := &goesOnFrom{id: v.to, was: append([]string{pl.s.ID}, v.was...), hold: v.hand, tell: tellState{well: st.hold.tell.well, row: st.hold.tell.row}}
 	from.was = from.was[:min(len(from.was), maxWas)]
 	if !pl.asked {
 		from.wish = v.wish
@@ -214,6 +215,7 @@ func (g *goesOnFrom) into(st *agentState) {
 	}
 	st.queue = g.hold
 	st.move.was, st.move.first, st.move.wish, st.move.talk = g.was, len(g.hold) > 0, g.wish, g.talk
+	st.hold.tell = g.tell
 }
 
 // newID is the id of the session o opens: the one a restart made for it.
@@ -251,51 +253,59 @@ func (s *Session) endedByHand() {
 	s.agent.mu.Unlock()
 }
 
-// WentOn is the session that p's session id went on as in a restart of this
-// boot ("" none, or it isn't p's).
-func (m *Manager) WentOn(p auth.Principal, id string) string {
-	at := ""
-	for range keptMove {
-		mv := m.moveOf(id)
-		if mv == nil || mv.home != HomeKey(p) {
-			break
-		}
-		select {
-		case <-mv.done:
-		default:
-			return at
-		}
-		if mv.to == "" || mv.to == id {
-			break
-		}
-		at, id = mv.to, mv.to
-	}
-	return at
-}
-
 func (m *Manager) moveOf(id string) *move {
 	m.moves.mu.Lock()
 	defer m.moves.mu.Unlock()
 	return m.moves.by[id]
 }
 
-// SessionNow is the session that stands for id now: itself, or the one it
-// went on as. It waits for a restart under way, as long as ctx lets it. For a
-// person and what acts as them alone: a workspace agent's approvals name the
-// session they were given for.
-func (m *Manager) SessionNow(ctx context.Context, p auth.Principal, id string) string {
-	if p.Agent != "" {
-		return id
-	}
-	if mv := m.moveOf(id); mv != nil && mv.home == HomeKey(p) {
+// standsFor is the session that stands for id now: itself, or the one it was
+// opened again as. wait: a restart under way is waited for, as long as ctx
+// lets it.
+func (m *Manager) standsFor(ctx context.Context, id string, wait bool) string {
+	for range keptMove {
+		mv := m.moveOf(id)
+		if mv == nil {
+			break
+		}
 		select {
 		case <-mv.done:
-		case <-ctx.Done():
-			return id
+		default:
+			if !wait {
+				return id
+			}
+			select {
+			case <-mv.done:
+			case <-ctx.Done():
+				return id
+			}
 		}
-	}
-	if to := m.WentOn(p, id); to != "" {
-		return to
+		if mv.to == "" {
+			break
+		}
+		id = mv.to
 	}
 	return id
+}
+
+// SessionNow is standsFor for a request of p's about session id, waiting for
+// a restart under way. For a person and what acts as them: a workspace
+// agent's approvals name the session they were given for.
+func (m *Manager) SessionNow(ctx context.Context, p auth.Principal, id string) string {
+	if mv := m.moveOf(id); mv == nil || mv.home != HomeKey(p) || p.Agent != "" {
+		return id
+	}
+	return m.standsFor(ctx, id, true)
+}
+
+// WentOn is the session that p's session id was opened again as ("": none,
+// or it isn't p's).
+func (m *Manager) WentOn(p auth.Principal, id string) string {
+	if mv := m.moveOf(id); mv == nil || mv.home != HomeKey(p) {
+		return ""
+	}
+	if to := m.standsFor(context.Background(), id, false); to != id {
+		return to
+	}
+	return ""
 }

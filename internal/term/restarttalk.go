@@ -32,6 +32,7 @@ const talkMax = 40_000
 type talk struct {
 	from  string // the session it was said in ("": the agent knows its conversation, or there was none)
 	parts []string
+	cut   bool // its beginning is left out
 	sent  bool // it went in with the turn that runs
 	knows bool // the agent has it
 }
@@ -54,12 +55,11 @@ func (st *agentState) before(p agent.Prompt) string {
 		return ""
 	}
 	t.sent = true
-	parts, cut := newestTalk(t.parts)
 	head := talkHead
-	if cut {
+	if t.cut {
 		head += talkCut
 	}
-	return strings.Join([]string{talkOpen, head, strings.Join(parts, "\n\n"), talkTail, talkClose}, "\n\n")
+	return strings.Join([]string{talkOpen, head, strings.Join(t.parts, "\n\n"), talkTail, talkClose}, "\n\n")
 }
 
 // noteTalk: the turn it went in with ended.
@@ -169,7 +169,7 @@ func (m *Manager) tellOf(pl *restartPlan, next *goesOnFrom) {
 	pl.st.mu.Lock()
 	was := pl.st.move.talk
 	pl.st.mu.Unlock()
-	next.talk = talk{from: was.from, parts: was.parts}
+	next.talk = talk{from: was.from, parts: was.parts, cut: was.cut}
 	h := OwnHistory(pl.s.homeKey)
 	for _, id := range []string{pl.s.ID, pl.reopened} {
 		if id == "" {
@@ -197,7 +197,9 @@ func (m *Manager) tellOf(pl *restartPlan, next *goesOnFrom) {
 				break
 			}
 		}
-		next.talk.parts, _ = newestTalk(append(next.talk.parts, parts...))
+		var cut bool
+		next.talk.parts, cut = newestTalk(append(next.talk.parts, parts...))
+		next.talk.cut = next.talk.cut || cut
 		return
 	}
 }

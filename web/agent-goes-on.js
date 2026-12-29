@@ -33,7 +33,11 @@ export function gone(a, err) {
   return true;
 }
 
-export const between = (a) => !!(a.restarting || a._going) || a._tx?.st.status === 'exited' && !!a._tx.st.restart; // (its agent is gone, and what waited has begun)
+export function between(a) {
+  if (a.restarting || a._going) return true;
+  const st = a.history ? null : a._tx?.st;
+  return !!st && (!!st.to || st.status === 'exited' && !!st.restart); // (its log says which one; or its agent is gone, and what waited has begun)
+}
 
 export async function goesOn(a) {
   const id = a.session, wait = (ms) => new Promise((next) => { a._moved = next; setTimeout(next, ms); }); // (an event of the new one says sooner)
