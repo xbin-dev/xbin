@@ -30,7 +30,7 @@ import (
 )
 
 const (
-	drawnRev = 1 // counts what the same file is drawn as: a page kept from before is then asked for again
+	drawnRev = 2 // counts what the same file is drawn as: a page kept from before is then asked for again
 
 	drawnMaxHTML     = 4 << 20 // of one page, without its pictures
 	drawnMaxPictures = 6 << 20 // of the pictures in one page, as they are written there

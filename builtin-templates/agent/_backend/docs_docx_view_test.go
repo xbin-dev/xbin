@@ -305,7 +305,7 @@ func TestDocsDrawnParts(t *testing.T) {
 		return `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ` + code + ` </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>` + result + `<w:r><w:fldChar w:fldCharType="end"/></w:r>`
 	}
 	hdr := `<w:hdr ` + wdNS + `><w:p><w:pPr><w:tabs><w:tab w:val="center" w:pos="4680"/><w:tab w:val="right" w:pos="9360"/></w:tabs></w:pPr>` + wdRunXML("", "Left") + `<w:r><w:tab/></w:r>` + wdRunXML("", "Middle") + `<w:r><w:tab/></w:r>` + wdRunXML("", "Right") + `</w:p></w:hdr>`
-	ftr := `<w:ftr ` + wdNS + `><w:p>` + wdRunXML("", "Page ") + field("PAGE", wdRunXML("", "3")) + `</w:p></w:ftr>`
+	ftr := `<w:ftr ` + wdNS + `><w:p>` + wdRunXML("", "Contract 17, page ") + field("PAGE", wdRunXML("", "3")) + `</w:p></w:ftr>`
 	notes := `<w:footnote w:type="separator" w:id="-1"><w:p/></w:footnote><w:footnote w:id="4"><w:p><w:r><w:footnoteRef/></w:r>` + wdRunXML("", " the second") + `</w:p></w:footnote><w:footnote w:id="9"><w:p><w:r><w:footnoteRef/></w:r>` + wdRunXML("", " the first") + `</w:p></w:footnote><w:footnote w:id="10"><w:p>` + wdRunXML("", "never asked for") + `</w:p></w:footnote>`
 	page := drawnDocx(t, docxOf(
 		`<w:p><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="9000"/></w:tabs></w:pPr>`+wdRunXML("", "A chapter")+`<w:r><w:tab/></w:r>`+field(`PAGEREF _Toc1 \h`, wdRunXML("", "12"))+`</w:p>`+
@@ -318,7 +318,7 @@ func TestDocsDrawnParts(t *testing.T) {
 			wdParaXML("", "in columns")+sect("", `<w:type w:val="continuous"/><w:cols w:num="2" w:space="400"/>`),
 		[2]string{"rels", drawnRel("H", "header", "header1.xml") + drawnRel("F", "footer", "footer1.xml") + drawnRelOut("L1", "hyperlink", "https://example.com/?a=1&amp;b=%22") + drawnRelOut("L2", "hyperlink", "javascript:alert(1)")},
 		[2]string{"header1.xml", hdr}, [2]string{"footer1.xml", ftr}, [2]string{"footnotes", notes}))
-	want := "LeftMiddleRight\nA chapter12\nNoted12a linka scriptinsideby a field\nkept added\njoined to this\nin a box\n☑α✓\nbefore\nafter a break\nשלום\nends the section\nin columns\n1 the first\n2 the second\nPage 3"
+	want := "LeftMiddleRight\nA chapter12\nNoted12a linka scriptinsideby a field\nkept added\njoined to this\nin a box\n☑α✓\nbefore\nafter a break\nשלום\nends the section\nin columns\n1 the first\n2 the second\nContract 17, page 3"
 	if got := drawnText(t, page); got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}

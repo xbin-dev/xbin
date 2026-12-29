@@ -10,7 +10,8 @@
 // It is the document as it reads, not as it prints: white paper as wide as
 // the section's page with its margins, one sheet for each page break
 // somebody put in, never broken by itself. A header stands on the first of
-// the sheets that have it, a footer on the last. Tracked changes are shown as
+// the sheets that have it, a footer on the last, without the numbers of pages
+// that aren't there (docs_docx_foot.go). Tracked changes are shown as
 // accepted, fields by the result Word left in them, comments not at all.
 //
 // The document is a stranger's. All of its text is escaped; a style gets
@@ -569,7 +570,7 @@ func (d *wdView) story(part string, y float64) string {
 	var out strings.Builder
 	done, marks := d.within(part), d.marks
 	d.y = y
-	d.list(kids, &wdCtx{wide: d.page.w - d.page.left - d.page.right}, &out)
+	d.list(wdUnpaged(kids), &wdCtx{wide: d.page.w - d.page.left - d.page.right}, &out)
 	done()
 	if d.marks == marks {
 		return ""
