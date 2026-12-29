@@ -626,3 +626,40 @@ func TestRecordAppliedAgainstALinkAndAFIFO(t *testing.T) {
 		t.Fatalf("pending: %v", pending)
 	}
 }
+
+// covers the same rule at the last moment — the agent saves the file after
+// the update has looked at it for the last time, as the merged one takes its
+// place (or as a file upstream dropped is taken away): the agent's save
+// stays, the update stops there and says so.
+func TestMergeNeverReplacesASaveInTheLastMoment(t *testing.T) {
+	for _, c := range []struct{ name, file, said string }{
+		{"written", "app.js", "tiles/x/app.js"},
+		{"made", "new.js", "tiles/x/new.js"},
+		{"removed", "sub/a.js", "tiles/x/sub/a.js"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root, tile, _, v2 := hostile(t)
+			v2["tiles/x/new.js"] = &fstest.MapFile{Data: []byte("new\n")}
+			delete(v2, "tiles/x/sub/a.js")
+			target := filepath.Join(tile, filepath.FromSlash(c.file))
+			current := ""
+			beforeWrite = func(full string) { current = full }
+			defer func() { beforeWrite = nil }()
+			defer fsutil.SetSwapHookForTests(func(step string) {
+				if step == fsutil.StepChecked && current == c.said {
+					current = ""
+					must(t, os.WriteFile(target+".agent", []byte("the agent's\n"), 0o644))
+					must(t, os.Rename(target+".agent", target))
+				}
+			})()
+			_, err := NewUpdater(root, nil, v2).ApplyMerge("scaffold:tiles/x")
+			var ce *ChangedError
+			if !errors.As(err, &ce) || ce.Path != c.said {
+				t.Errorf("want %s said to have changed, got %v", c.said, err)
+			}
+			if b, _ := os.ReadFile(target); string(b) != "the agent's\n" {
+				t.Errorf("the agent's save was lost: %q", b)
+			}
+		})
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/users"
 )
 
@@ -658,5 +659,48 @@ func TestCodeTreeWritable(t *testing.T) {
 			}
 			t.Errorf("%s: %d writable %s, want %v", tc.name, code, got, tc.want)
 		}
+	}
+}
+
+// covers D285 — an agent or a shell saves the file after the editor's write
+// has looked at it for the last time, in the moment the new file takes its
+// place: that save stays, and the editor is told as of any other (409
+// "changed" with the rev of what is there; "exists" for a file it was to
+// make). Nothing is left beside it, and the tree lists no write under way.
+func TestCodeWriteAgainstASaveInTheLastMoment(t *testing.T) {
+	c := newCodeWriter(t)
+	for _, tc := range []struct{ name, was, refusal string }{{"changed", "1\n", "changed"}, {"made", "", "exists"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := ""
+			if tc.was != "" {
+				c.file(tc.name+".js", tc.was, 0o644)
+				base = codeRev([]byte(tc.was))
+			}
+			saved := false
+			restore := fsutil.SetSwapHookForTests(func(step string) {
+				if step == fsutil.StepChecked && !saved {
+					saved = true
+					w := codeCall(t, c.b.apiCodeTree, codeOwner, "GET", "/code/tree?component=apps/calendar", "")
+					if w.Code != 200 || strings.Contains(w.Body.String(), ".tmp") {
+						t.Errorf("the tree while the write is under way: %d %s", w.Code, w.Body)
+					}
+					c.file("agent.new", "the agent's\n", 0o644)
+					if err := os.Rename(filepath.Join(c.tile, "agent.new"), filepath.Join(c.tile, tc.name+".js")); err != nil {
+						t.Error(err)
+					}
+				}
+			})
+			defer restore()
+			code, out := c.put(codeOwner, "apps/calendar", tc.name+".js", edit("the editor's\n", base))
+			if !saved || code != 409 || out.Refusal != tc.refusal || out.Rev == nil || *out.Rev != codeRev([]byte("the agent's\n")) {
+				t.Errorf("%d %+v, want 409 %s with the agent's rev", code, out, tc.refusal)
+			}
+			if got := c.read(tc.name + ".js"); got != "the agent's\n" {
+				t.Errorf("the agent's save was lost: %q", got)
+			}
+			if left, _ := filepath.Glob(filepath.Join(c.tile, ".*.tmp")); len(left) > 0 {
+				t.Errorf("left: %v", left)
+			}
+		})
 	}
 }

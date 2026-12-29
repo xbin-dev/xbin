@@ -80,8 +80,17 @@ PUT    /code/file                  a person with terminal on the tile (D285). ?c
                                    the file and the directories it needs:
                                    409 {error, refusal: "exists", rev}
                                    when something is there. content is written as sent
-                                   (CRLF stays CRLF), through a temporary
-                                   file beside it renamed over it; no link
+                                   (CRLF stays CRLF), to a temporary file
+                                   beside it that changes places with it in
+                                   one step; what came out is compared with
+                                   base again, and a save made in that very
+                                   moment goes back to its place (409, as
+                                   above). A file some program has open
+                                   for writing is waited for, half a second
+                                   at most. On a file system that can't
+                                   exchange two files (NFS, CephFS) the new
+                                   one is renamed over the old one right
+                                   after the last look at it. No link
                                    on the way is followed; an existing
                                    file keeps its mode bits, a new one is
                                    0644. Writing what the file holds
