@@ -169,6 +169,8 @@ import Testing
     @Test func itsRowSaysWhatItIsCalled() throws {
         let r = try Self.three(#","name":"Orders by customer id""#)
         #expect(StartWords.batch(requests: [r], failed: []).first?.parts.first == "Orders by customer id")
+        let need = AgentNeed.rows(requests: [r], changesets: []).first
+        #expect(need?.parts.first == "Orders by customer id" && need?.allow == nil && need?.inline == nil && need?.deny == "Deny")
         let waits = StartWords.signinRow(["id": "ts_1", "cwd": "apps/orders", "tiles": ["apps/orders", "apps/shop"], "provider": "claude", "needsSignin": true, "origin": "agent"])
         #expect(waits?.title == "Claude Code on apps/orders and 1 more needs you to sign in")
     }

@@ -1397,7 +1397,7 @@ public struct AgentNeed: Sendable, Equatable, Identifiable {
             rows.append(AgentNeed(kind: .request, id: r.id, title: inline?.title ?? DelegationWords.needTitle(r),
                                   at: r.created,
                                   inline: inline, chips: inline?.chips ?? allow?.chips ?? StartWords.startChips(r),
-                                  parts: StartWords.askedParts(created: r.created, expires: r.expires, replaces: r.replaces != nil, now: now, zone: zone),
+                                  parts: [SeveralWords.named(r)].filter { !$0.isEmpty } + StartWords.askedParts(created: r.created, expires: r.expires, replaces: r.replaces != nil, now: now, zone: zone),
                                   signInId: inline == nil ? "" : StartWords.signInIdOf(r), allow: allow,
                                   deny: RowWords.rowDeny(kind: "request", review: true, request: r), conversation: r.conversation))
         }

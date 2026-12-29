@@ -689,6 +689,9 @@ struct AgentApprovalSheet: View {
         }
         if r.preview["readWeb"]?.boolValue == true { AgentReadWebBanner() }
         if let line = r.replaces?.line, !line.isEmpty { AgentReplacesBanner(line: line) }
+        // (on several tiles what it is for comes first: the rows say what of it each tile is)
+        let first = tileRows.count > 1 && !r.summary.isEmpty
+        if first { AgentQuote(label: "The agent's own words, not checked by xbin", text: r.summary) }
         switch r.kind {
         case .session: sessionRows(r)
         case .message: messageRows(r)
@@ -697,7 +700,7 @@ struct AgentApprovalSheet: View {
         case .end: endRows(r)
         case .unknown: EmptyView() // a newer xbind's kind: said above, never decided here
         }
-        if !r.summary.isEmpty { AgentQuote(label: "The agent's own words, not checked by xbin", text: r.summary) }
+        if !r.summary.isEmpty, !first { AgentQuote(label: "The agent's own words, not checked by xbin", text: r.summary) }
         if r.kind == .call || r.kind == .mcp, r.isPending { choices(r) }
         if let problem {
             Label { Text(verbatim: problem) } icon: { Image(systemName: "exclamationmark.octagon") }
@@ -944,9 +947,13 @@ struct AgentApprovalSheet: View {
         let t = DelegationWords.tile(r)
         let text = DelegationWords.clipText(m.text, all: showAll)
         VStack(alignment: .leading, spacing: 0) {
-            ApprovalRow(label: "Tile") {
-                Text(AgentReveal.attributed(t.name, font: .body.weight(.semibold)))
-                Text(AgentReveal.attributed(t.path, font: XbinFont.code)).foregroundStyle(XbinColor.muted)
+            if r.tiles.count > 1 {
+                ApprovalRow(label: SeveralWords.legend) { Text(AgentReveal.attributed(r.tiles.joined(separator: ", "), font: XbinFont.code)) }
+            } else {
+                ApprovalRow(label: "Tile") {
+                    Text(AgentReveal.attributed(t.name, font: .body.weight(.semibold)))
+                    Text(AgentReveal.attributed(t.path, font: XbinFont.code)).foregroundStyle(XbinColor.muted)
+                }
             }
             AgentLabelledChips(label: StartWords.Sheet.agentRow, chips: m.agent, signInName: workspace.agent.signInName(m.signInId),
                                signInRefused: workspace.agent.signInRefused(m.signInId))

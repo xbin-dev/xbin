@@ -536,7 +536,8 @@ struct AgentInlineRow: View {
             // when it was asked and expires, and that it replaces an earlier request: each its own element
             AgentChipFlow(spacing: 12) {
                 ForEach(Array(need.parts.enumerated()), id: \.offset) { _, p in
-                    Text(verbatim: p).font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted)
+                    // (one may be what the agent calls a start: its words, nothing hidden in them)
+                    Text(AgentReveal.attributed(p, font: .caption.monospacedDigit())).foregroundStyle(XbinColor.muted)
                 }
             }
             // filed in the conversation on screen while its turn still runs (D381): the agent may still change it — said
