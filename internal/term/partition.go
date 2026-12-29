@@ -395,13 +395,15 @@ func (m *Manager) stopWhere(opening func(sessionPart) bool, on func(*Session) bo
 	deadline := time.Now().Add(stopWait)
 	killed := map[*Session]bool{}
 	for {
+		// who is opening first, then who is there: an open is in one of the two at every
+		// moment, and one that lands between the reads is among the sessions
+		inflight := m.inFlight(opening)
 		var live []*Session
 		for _, s := range m.sorted() {
 			if on(s) {
 				live = append(live, s)
 			}
 		}
-		inflight := m.inFlight(opening)
 		if len(live) == 0 && inflight == 0 {
 			return nil
 		}

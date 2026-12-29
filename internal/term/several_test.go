@@ -670,6 +670,45 @@ func TestSeveralStopWaitsForAnOpen(t *testing.T) {
 	}
 }
 
+// The stop reads who is opening before who is there: an open that registers
+// its session and leaves between the two reads would be in neither.
+func TestStopSeesAnOpenThatLandsMeanwhile(t *testing.T) {
+	r := newSeveralRig(t, "apps/x", "apps/a", "apps/y")
+	m := r.m
+	h := &partHooks{on: map[string]bool{}}
+	h.install(m)
+	if _, _, err := m.OpenAgentWith(terminalOn("ana", "apps/y"), AgentOpen{Cwd: "apps/y", Provider: "fake"}); err != nil {
+		t.Fatal(err)
+	}
+	asked, release, opened := make(chan struct{}, 8), make(chan struct{}), make(chan string, 1)
+	inner := m.SessionPartition
+	m.SessionPartition = func(p auth.Principal, tile, dep string) (Partition, error) {
+		asked <- struct{}{}
+		<-release
+		return inner(p, tile, dep)
+	}
+	go func() {
+		info, _, err := m.OpenAgentWith(terminalOn("ana", "apps/x", "apps/a"), AgentOpen{Cwd: "apps/x", Provider: "fake", Tiles: []string{"apps/a"}})
+		if err != nil {
+			t.Error(err)
+		}
+		opened <- info.ID
+	}()
+	<-asked
+	var once sync.Once
+	var id string
+	err := m.stopWhere(func(sp sessionPart) bool { return sp.tile == "apps/a" }, func(s *Session) bool {
+		once.Do(func() { close(release); id = <-opened }) // it lands while the stop goes through the sessions there were
+		return s.onTile("apps/a")
+	}, "apps/a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if alive(m, id) {
+		t.Error("the stop missed the session that was being opened when it began")
+	}
+}
+
 // A layer that is replaced waits for an open that has the tile beside its
 // first — and for no other's, which only finds the layer held.
 func TestSeveralHeldLayerWaitsForItsOwn(t *testing.T) {
