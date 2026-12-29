@@ -7,18 +7,42 @@ package main
 
 import "runtime/debug"
 
-const cellHeld = 80 // bytes a cell takes, with what its sheet's formulas are calculated with
+// What a cell takes, in bytes, and what more while formulas read its sheet.
+const cellHeld, cellCalc = 56, 24
 
-// fits: there is room for sheet sh beside what a calculation has read. As
-// measured, a process takes 60 MB, 1.7 times what its sheets count for (a part
-// is garbage, or lies empty between what is in use), and 1.6 times its file; a
-// tenth of what it is given is left alone.
+// fits: there is room for sheet sh beside what is held. As measured, a process
+// takes 60 MB, 1.7 times what its sheets count for (a part is garbage, or lies
+// empty between what is in use), and 1.6 times its file; a tenth of what it is
+// given is left alone.
 func (k *sheetCalc) fits(sh *viewSheet) bool {
 	most := int64(calcMostLoaded)
 	if l := debug.SetMemoryLimit(-1); l < 1<<40 { // (seven tenths of what it is given: docProcMain)
 		most = min(most, l*10/7*54/100-36<<20-int64(len(k.data)))
 	}
-	return int64(k.loaded)+int64(min(sh.xml/16, uint64(viewMaxCells)))*cellHeld <= most // (<c><v>1</v></c>)
+	need := int64(min(sh.xml/16, uint64(viewMaxCells))) * (cellHeld + cellCalc) // (<c><v>1</v></c>)
+	if sh.data != nil {
+		need = int64(len(sh.data.cells)) * cellCalc
+	}
+	return int64(k.loaded)+need <= most
+}
+
+// hold counts the sheets that are held already, by this calculation or not.
+func (k *sheetCalc) hold() {
+	for _, sh := range k.b.sheets {
+		if sh.data != nil {
+			k.loaded += sh.data.size()
+		}
+	}
+}
+
+// makeRoom lets go of the sheets that this calculation hasn't asked for.
+func (k *sheetCalc) makeRoom(but *viewSheet) {
+	for n, sh := range k.b.sheets {
+		if sh.data != nil && sh != but && k.sheets[n] == nil {
+			k.loaded -= sh.data.size()
+			sh.data = nil
+		}
+	}
 }
 
 // letGo lets go of the large sheets that were read, once one of them has been

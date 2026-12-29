@@ -282,10 +282,15 @@ func TestCalcReadsSoManySheets(t *testing.T) {
 		t.Fatal(err)
 	}
 	// (how many cells a sheet has isn't known before it is read: as many as its XML has room for)
-	next := int(b.sheets[1].xml/16) * cellHeld
-	calcMostLoaded = 4*cellHeld + next - 1
+	for _, sh := range b.sheets {
+		if err := b.readSheet(context.Background(), data, sh); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next, own, other := int(b.sheets[1].xml/16)*(cellHeld+cellCalc), b.sheets[0].data.size()+4*cellCalc, b.sheets[1].data.size()+cellCalc+1
+	calcMostLoaded = own + next - 1
 	wantResults(t, calculated(t, data), 0, map[string]string{"A1": "none", "A4": "2"})
-	calcMostLoaded = 5*cellHeld + next + 10
+	calcMostLoaded = own + other + next
 	wantResults(t, calculated(t, data), 0, map[string]string{"A1": "2", "A2": "3", "A3": "none", "A4": "2"})
 }
 

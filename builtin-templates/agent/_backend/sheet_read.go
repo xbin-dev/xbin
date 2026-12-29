@@ -693,5 +693,5 @@ func (d *sheetData) at(c, r int) *viewCell {
 
 // size is about what the sheet takes in memory.
 func (d *sheetData) size() int {
-	return len(d.cells)*56 + len(d.rows)*20 + len(d.formulas)*48
+	return len(d.cells)*cellHeld + len(d.rows)*20 + len(d.formulas)*48
 }

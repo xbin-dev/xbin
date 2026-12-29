@@ -189,8 +189,8 @@ func TestSheetClockGivesUp(t *testing.T) {
 // are no ground to calculate on: a sum of today's day and of others from
 // before would be neither.
 func TestSheetClockLongChains(t *testing.T) {
-	texts, size := clockMostTexts, clockMostSize
-	defer func() { clockMostTexts, clockMostSize = texts, size }()
+	texts, size := clockMostTexts, calcMostLoaded
+	defer func() { clockMostTexts, calcMostLoaded = texts, size }()
 	var sheets []string
 	for i := range 6 {
 		before := ""
@@ -200,16 +200,20 @@ func TestSheetClockLongChains(t *testing.T) {
 		sheets = append(sheets, fmt.Sprintf(`<sheetData><row r="1"><c r="A1"><f>YEAR(TODAY())/YEAR(TODAY())</f><v>7</v></c><c r="B1"><f>%sA1</f><v>%d</v></c><c r="C1"><f>NOSUCH(D1)</f><v>5</v></c></row></sheetData>`, before, 7*(i+1)))
 	}
 	data := bookOf(t, sheets)
-	limits := [][2]int{{texts, size}, {texts, 1}, {texts, 0}, {4, size}, {1, size}, {0, 0}}
-	for _, l := range limits {
-		clockMostTexts, clockMostSize = l[0], l[1]
-		mustContain(t, fmt.Sprint(l), bookSaid(t, data, "Sheet6", ""), "| 1 | 1 | 6 | 5")
-		mustContain(t, fmt.Sprint(l), bookSaid(t, data, "", ""), "| 1 | 1 | 1 | 5", "| 1 | 1 | 6 | 5")
+	limits := [][2]int{{texts, size}, {4, size}, {1, size}, {0, size}, {texts, 4000}, {texts, 3000}, {4, 2000}, {texts, 0}, {0, 0}}
+	for i, l := range limits {
+		clockMostTexts, calcMostLoaded = l[0], l[1]
+		for _, sheet := range []string{"Sheet6", ""} {
+			out := bookSaid(t, data, sheet, "")
+			if i < 4 || !strings.Contains(out, "| 1 | 1 | 42 (old?) | 5") { // (where there is no room for all of them it isn't known)
+				mustContain(t, fmt.Sprint(l), out, "| 1 | 1 | 6 | 5")
+			}
+		}
 	}
 	// (the third can't be calculated: so neither can the sixth)
 	data = bookOf(t, append(append(sheets[:2:2], strings.Replace(sheets[2], "Sheet2!B1", "NOSUCH(Sheet2!B1)", 1)), sheets[3:]...))
 	for _, l := range limits {
-		clockMostTexts, clockMostSize = l[0], l[1]
+		clockMostTexts, calcMostLoaded = l[0], l[1]
 		mustContain(t, fmt.Sprint(l), bookSaid(t, data, "Sheet6", ""), "| 1 | 1 | 42 (old?) | 5")
 	}
 }

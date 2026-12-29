@@ -26,10 +26,9 @@ const (
 	clockMostRounds = 100  // those that are left then may count on the clock
 )
 
-// How many formulas are taken apart (the others may refer to anything), and
-// what the sheets may take together that are read for this. (Variables for the
-// test.)
-var clockMostTexts, clockMostSize = 200_000, 150 << 20
+// clockMostTexts is how many formulas are taken apart: the others may refer to
+// anything. (A variable for the test.)
+var clockMostTexts = 200_000
 
 var clockCalls = map[string]bool{"TODAY": true, "NOW": true, "RAND": true, "RANDBETWEEN": true, "RANDARRAY": true}
 
@@ -186,14 +185,13 @@ type clockSearch struct {
 	b     *viewBook
 	ctx   context.Context
 	data  []byte
-	calc  *sheetCalc                // which knows tables by their names
+	calc  *sheetCalc                // which knows tables by their names, and what there is room for
 	defs  map[string][]*definedName // the workbook's other names, in lower case
 	at    map[string]int            // and its sheets'
 	texts map[string]*clockText
 	names map[*definedName]*clockText
 	group []int                // the sheets that are looked through
 	says  map[int][]*clockText // of their formulas
-	size  int                  // of those that were read, and of the file
 	found bool
 	some  bool // not all that they lead to is looked through
 
@@ -236,8 +234,9 @@ func (b *viewBook) findClock(ctx context.Context, data []byte, i int) {
 		return
 	}
 	s := &clockSearch{b: b, ctx: ctx, data: data, defs: map[string][]*definedName{}, at: map[string]int{},
-		texts: map[string]*clockText{}, names: map[*definedName]*clockText{}, says: map[int][]*clockText{}, size: len(data) + sh.data.size(), until: time.Now().Add(calcBudget)}
+		texts: map[string]*clockText{}, names: map[*definedName]*clockText{}, says: map[int][]*clockText{}, until: time.Now().Add(calcBudget)}
 	s.calc = &sheetCalc{b: b, ctx: ctx, data: data, until: s.until}
+	s.calc.hold()
 	for i := range b.names {
 		name := strings.ToLower(b.names[i].name)
 		s.defs[name] = append(s.defs[name], &b.names[i])
@@ -440,15 +439,17 @@ func (s *clockSearch) reach(n int) {
 	if !sh.forms || sh.clock != nil && !sh.clock.all || s.says[n] != nil {
 		return
 	}
-	if s.some = s.some || s.size > clockMostSize; s.some {
+	if s.some = s.some || !s.calc.fits(sh); s.some {
 		return
 	}
-	begun := time.Now()
+	begun, held := time.Now(), sh.data != nil
 	if s.b.readSheet(s.ctx, s.data, sh) != nil {
 		return
 	}
 	s.until = s.until.Add(time.Since(begun)) // (which is not the search's)
-	s.size += sh.data.size()
+	if !held {
+		s.calc.loaded += sh.data.size()
+	}
 	s.take(n)
 }
 
