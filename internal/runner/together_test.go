@@ -50,6 +50,9 @@ func newTogRig(t *testing.T, tiles ...string) *togRig {
 		all = append(all, g.cs[n])
 	}
 	g.r, g.f, g.tp = newSeamRunner(t, all...)
+	// The orders of a group, not how many go at once: with two processors a
+	// parked build or start would be a turn that another one waits for.
+	g.r.tog.compiles, g.r.tog.starts = make(chan struct{}, 16), make(chan struct{}, 16)
 	e := g.r.engine
 	build, healthy := e.build, e.healthy
 	e.build = func(c *registry.Component) (string, error) {
