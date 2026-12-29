@@ -1821,6 +1821,18 @@ of its own, or the member has `none` on it by name. A hole that is closed at onc
   `index.html` or an `xbin.json` that nobody gave an owner or an access of its own.
   Those stay as writable as the tile around them.
 
+The same tiles' files aren't read through the outer tile's path any more
+(`GET /code/tree`, `/code/file`, `/git/diff`, `/git/log` with the outer tile as
+`component`): the tree doesn't list them, a file of theirs is a `404`, also where a
+link in the outer tile leads to it, and a diff or a history leaves them out. A copy of
+the outer tile (`POST /clone`, `POST /templates/new`) comes without them.
+
+- **Who notices:** a person, their terminal, their workspace agent or another tile with
+  a `code` grant, who may read the outer tile and not the nested one. They ask for the
+  nested tile by its own path, and are told what they need for it.
+- **Who doesn't:** who may read the nested tile, admins, and the outer tile's own pages,
+  backend and build, which read its whole directory as before.
+
 ## An agent session opened again
 
 [protocol/agents.md](/docs/protocol/agents.md#a-session-opened-again).

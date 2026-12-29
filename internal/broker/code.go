@@ -277,13 +277,7 @@ func (b *Broker) requireCodeRead(w http.ResponseWriter, r *http.Request, comp st
 	if sealedRefused(w, sealedNone(tile, sealedNoSource)) {
 		return false
 	}
-	if b.IsAdmin(p) || (p.Component != "" && p.Component == tile) {
-		return true
-	}
-	if p.Component == "" && p.CanReadTile(tile) { // a person: the same rule as the tile's frame and /c/ plane
-		return true
-	}
-	if b.codeReadAllowed(p, tile) { // a non-primary principal's code edges through its edge policy
+	if b.mayReadCode(p, tile) {
 		return true
 	}
 	server.WriteJSON(w, http.StatusForbidden, map[string]string{
@@ -293,10 +287,18 @@ func (b *Broker) requireCodeRead(w http.ResponseWriter, r *http.Request, comp st
 	return false
 }
 
+// mayReadCode is requireCodeRead's rule for a registered tile.
+func (b *Broker) mayReadCode(p auth.Principal, tile string) bool {
+	return b.IsAdmin(p) || (p.Component != "" && p.Component == tile) ||
+		p.Component == "" && p.CanReadTile(tile) || // a person: the same rule as the tile's frame and /c/ plane
+		b.codeReadAllowed(p, tile) // a non-primary principal's code edges through its edge policy
+}
+
 // GET /code/tree?component=<path> — the component's files (flat, sorted).
 // Walked inside an os.Root at the component's directory: links are not
 // listed and never followed, and a directory swapped for one while the walk
-// runs lists nothing from outside the tile. writable: whether this caller
+// runs lists nothing from outside the tile. A tile nested in it that was set
+// apart is left out (codeapart.go), here and below. writable: whether this caller
 // could write files there now, and when not, readonly: the word for why
 // (codeTreeReadonly).
 func (b *Broker) apiCodeTree(w http.ResponseWriter, r *http.Request) {
@@ -325,13 +327,14 @@ func (b *Broker) apiCodeTree(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		defer root.Close()
+		apart := b.codeApart(auth.PrincipalOf(r), comp)
 		_ = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil
 			}
 			name := d.Name()
 			if d.IsDir() {
-				if p != "." && (name == ".git" || name == "node_modules" || name == "data") {
+				if p != "." && (name == ".git" || name == "node_modules" || name == "data" || apart.has(p)) {
 					return fs.SkipDir
 				}
 				return nil
@@ -395,9 +398,14 @@ func (b *Broker) apiCodeFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rel := r.URL.Query().Get("file")
+	apart := b.codeApart(auth.PrincipalOf(r), comp)
 	switch at := r.URL.Query().Get("at"); at {
 	case "":
 	case "head":
+		if clean, bad := codeFileRel(rel); bad == nil && apart.has(clean) {
+			server.WriteError(w, http.StatusNotFound, "no such file")
+			return
+		}
 		b.codeFileAtHead(w, r, rel, dir)
 		return
 	default:
@@ -429,7 +437,7 @@ func (b *Broker) apiCodeFile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer f.Close()
 	fi, err := f.Stat()
-	if err != nil || !fi.Mode().IsRegular() {
+	if err != nil || !fi.Mode().IsRegular() || apart.hasFile(b.Reg.Root, comp, clean, f) {
 		server.WriteError(w, http.StatusNotFound, "no such file")
 		return
 	}
@@ -485,11 +493,12 @@ func (b *Broker) apiGitLog(w http.ResponseWriter, r *http.Request) {
 	// "<add>\t<del>\t<path>" lines after the pretty line so we can total the
 	// churn (add/del/files) for a change-count summary in the UI.
 	root := b.Reg.Root
+	apart := b.codeApart(auth.PrincipalOf(r), comp)
 	// Shown, never decided on: past codeShownMax (a commit's file list is
 	// as long as its writer made it) the answer is cut, the commit it cut
 	// into left out — no churn counted short — and the note says so.
-	out, cut, err := tileGitShown(root, dir, codeShownMax, "log", "--no-color", "-n", strconv.Itoa(limit),
-		"--numstat", "--pretty=format:%x1e%H%x1f%h%x1f%an%x1f%aI%x1f%s")
+	out, cut, err := tileGitShown(root, dir, codeShownMax, apart.spec("log", "--no-color", "-n", strconv.Itoa(limit),
+		"--numstat", "--pretty=format:%x1e%H%x1f%h%x1f%an%x1f%aI%x1f%s")...)
 	if err != nil {
 		server.WriteJSON(w, http.StatusOK, map[string]any{"repo": true, "commits": []any{}, "note": err.Error(), "remote": componentRemote(root, dir)})
 		return
@@ -630,6 +639,7 @@ func (b *Broker) apiGitDiff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rev := r.URL.Query().Get("rev")
+	apart := b.codeApart(auth.PrincipalOf(r), comp)
 	var out string
 	var cut bool
 	var err error
@@ -640,16 +650,16 @@ func (b *Broker) apiGitDiff(w http.ResponseWriter, r *http.Request) {
 		// Uncommitted changes in this component (vs last commit).
 		// --no-ext-diff/--no-textconv: the panel shows git's own diff, not
 		// whatever the tile's config names as its diff tool
-		out, cut, err = tileGitShown(b.Reg.Root, dir, codeShownMax, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD")
+		out, cut, err = tileGitShown(b.Reg.Root, dir, codeShownMax, apart.spec("diff", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD")...)
 		if err != nil { // no commits yet
-			out, cut, err = tileGitShown(b.Reg.Root, dir, codeShownMax, "diff", "--no-color", "--no-ext-diff", "--no-textconv")
+			out, cut, err = tileGitShown(b.Reg.Root, dir, codeShownMax, apart.spec("diff", "--no-color", "--no-ext-diff", "--no-textconv")...)
 		}
 	} else {
 		if !revRE.MatchString(rev) {
 			server.WriteError(w, http.StatusBadRequest, "bad revision")
 			return
 		}
-		out, cut, err = tileGitShown(b.Reg.Root, dir, codeShownMax, "show", "--no-color", "--no-ext-diff", "--no-textconv", rev)
+		out, cut, err = tileGitShown(b.Reg.Root, dir, codeShownMax, apart.spec("show", "--no-color", "--no-ext-diff", "--no-textconv", rev)...)
 	}
 	if err != nil {
 		server.WriteJSON(w, http.StatusOK, map[string]any{"repo": true, "diff": "", "note": err.Error()})

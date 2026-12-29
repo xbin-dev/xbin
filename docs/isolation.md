@@ -398,7 +398,8 @@ user can `read` (read-only), their own component (read-write), and their own
 - **A tile inside another tile's directory** is not hidden for lying in one you
   may open. If it was set apart from that tile, with an owner of its own or
   with `none` for you on it, and you may not `read` it, its directory is there,
-  empty and read-only. If you may read it, it is read-only, unless it is one of
+  empty and read-only, and the outer tile's files as xbind reads them for you leave it
+  out ([protocol/code.md](/docs/protocol/code.md)). If you may read it, it is read-only, unless it is one of
   the session's tiles. If nobody decided anything about it, it is part of the
   tile around it and as writable: every directory with an `index.html` is a tile,
   a tile's own pages and builds among them. All of this is settled when the
