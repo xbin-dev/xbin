@@ -11,6 +11,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -58,9 +60,21 @@ func readXlsx(ctx context.Context, data []byte, sheet, rng string) (string, erro
 func (b *viewBook) cellSaid(x viewCell) string {
 	v, _ := b.looks.text(x)
 	if x.kind == cellNumber && (b.looks.of(int(x.s)).num == nil || v == tooWide || strings.TrimSpace(v) == "") {
-		return orStr(b.looks.exact(x, v), v)
+		return orStr(longWhole(x), orStr(b.looks.exact(x, v), v))
 	}
 	return v
+}
+
+// longWhole is a whole number with more than the 15 digits Excel shows ("" it
+// is another): the number of an order or a card, which is no other one for
+// being shown shorter. The file's own are all in a double as far as 2^53; of
+// what was calculated here the last may be off by some.
+func longWhole(x viewCell) string {
+	f, err := strconv.ParseFloat(x.v, 64)
+	if a := math.Abs(f); err != nil || f != math.Trunc(f) || a < 1e15 || a >= 1<<53 || x.how == fromCalc {
+		return ""
+	}
+	return strconv.FormatFloat(f, 'f', 0, 64)
 }
 
 // filled is how far a sheet says something: a cell that only has a look
