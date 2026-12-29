@@ -138,7 +138,7 @@ struct AgentTrustRows: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: trust.home ? "Home" : "Trust").font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
                 .accessibilityAddTraits(.isHeader)
-            Text(verbatim: trust.home ? TilesHomeQuestion.Words.intro(n, now: q.changeable) : trust.line + ".").font(.callout).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: trust.home ? TilesHomeQuestion.Words.intro(q.tiles, now: q.changeable) : trust.line + ".").font(.callout).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(q.tiles) { t in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -151,7 +151,7 @@ struct AgentTrustRows: View {
             }
             choice(trust.fresh.label, trust.fresh.line, on: !trusted, id: "fresh") { set?(false) }
             if q.forbidden.isEmpty {
-                choice(TilesHomeQuestion.Words.trust(n), TilesHomeQuestion.Words.risk, on: trusted, warned: true, id: "trust") {
+                choice(TilesHomeQuestion.Words.trust(q.tiles), TilesHomeQuestion.Words.risk(n), on: trusted, warned: true, id: "trust") {
                     if AgentWidening.takes(widening: !trusted, armed: armed) { set?(true) }
                 }
                 .widens(armed: trusted || armed)

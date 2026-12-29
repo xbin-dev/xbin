@@ -110,15 +110,19 @@ public struct TilesHomeQuestion: Sendable, Equatable, Identifiable {
 
     public enum Words {
         public static func title(_ n: Int) -> String { n == 1 ? "Which home for this session?" : "Which home for these tiles?" }
+        private static func name(_ t: TileHomeQuestion?) -> String {
+            guard let t else { return "this tile" }
+            return t.name.isEmpty ? t.tile.split(separator: "/").last.map(String.init) ?? t.tile : t.name
+        }
         /// `now`: somebody else can change one of them today, not only before.
-        public static func intro(_ n: Int, now: Bool) -> String {
-            let what = n == 1 ? "this tile's code" : "these tiles' code"
+        public static func intro(_ tiles: [TileHomeQuestion], now: Bool) -> String {
+            let what = tiles.count == 1 ? "the code of \(name(tiles.first))" : "these tiles' code"
             return (now ? "Someone else can change \(what)." : "Someone else could change \(what) before.") + " What may it see of your home?"
         }
         public static let fresh = "Use a fresh home"
         public static let freshLine = "Nothing from your home is visible to these tiles"
-        public static func trust(_ n: Int) -> String { n == 1 ? "Trust this tile" : "Trust these \(n) tiles" }
-        public static let risk = "Their code, and whoever can change it, can read and change your home (git identity, SSH keys, logins) and use your saved sign-in."
+        public static func trust(_ tiles: [TileHomeQuestion]) -> String { tiles.count == 1 ? "Trust \(name(tiles.first))" : "Trust these \(tiles.count) tiles" }
+        public static func risk(_ n: Int) -> String { "\(n == 1 ? "Its" : "Their") code, and whoever can change it, can read and change your home (git identity, SSH keys, logins) and use your saved sign-in." }
         public static let changed = "A tile changed while you were deciding. Look again."
     }
 }

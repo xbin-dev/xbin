@@ -498,7 +498,7 @@ struct AgentSessionCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Image(systemName: XbinGlyphs.symbol("agent")).foregroundStyle(XbinColor.partAgent)
-                        Text(verbatim: name).font(.subheadline.weight(.semibold)).foregroundStyle(Quiet.text(quiet)).lineLimit(1)
+                        Text(verbatim: name).font(.subheadline.weight(.semibold)).foregroundStyle(Quiet.text(quiet)).lineLimit(1).layoutPriority(1)
                         if let card { Text(verbatim: card.harness).font(.caption).foregroundStyle(Quiet.secondary(quiet)).lineLimit(1) }
                     }
                     if let card {

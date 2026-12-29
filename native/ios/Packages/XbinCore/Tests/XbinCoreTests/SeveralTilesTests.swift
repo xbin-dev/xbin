@@ -40,11 +40,12 @@ import Testing
         var later = a
         later.basis = "tb2_c"
         #expect(TilesHomeQuestion([later, b])?.id != q.id)
-        #expect(q.changeable && TilesHomeQuestion.Words.intro(2, now: true) == "Someone else can change these tiles' code. What may it see of your home?")
+        #expect(q.changeable && TilesHomeQuestion.Words.intro(q.tiles, now: true) == "Someone else can change these tiles' code. What may it see of your home?")
         let was = try #require(TileHomeQuestion.of(Self.answer(#"{"basis":"b","ownerKind":"workspace","past":["eve"]}"#), tile: "a"))
         #expect(TilesHomeQuestion([was])?.changeable == false)
-        #expect(TilesHomeQuestion.Words.intro(1, now: false) == "Someone else could change this tile's code before. What may it see of your home?")
-        #expect(TilesHomeQuestion.Words.title(1) == "Which home for this session?" && TilesHomeQuestion.Words.trust(2) == "Trust these 2 tiles")
+        #expect(TilesHomeQuestion.Words.intro([was], now: false) == "Someone else could change the code of a before. What may it see of your home?")
+        #expect(TilesHomeQuestion.Words.title(1) == "Which home for this session?" && TilesHomeQuestion.Words.trust(q.tiles) == "Trust these 2 tiles" && TilesHomeQuestion.Words.trust([a]) == "Trust Shop")
+        #expect(TilesHomeQuestion.Words.risk(1).hasPrefix("Its code, and whoever") && TilesHomeQuestion.Words.risk(2).hasPrefix("Their code"))
         // trusting is off here: said with the tile it is about
         let off = try #require(TileHomeQuestion.of(Self.answer(#"{"basis":"b","ownerKind":"you","allowed":false}"#), tile: "a"))
         #expect(TilesHomeQuestion([a, off])?.forbidden == "a: trusting a tile's source is switched off for this workspace")
