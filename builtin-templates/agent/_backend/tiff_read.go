@@ -281,14 +281,16 @@ func (p *scanPage) kind(depths []int, fax bool) error {
 			return errScanKind
 		}
 	}
-	before := p.one(317, 1)
+	before := 1 // (what a sample is written by: with these alone, the others have none, whatever they say)
+	if p.packed == packedLZW || p.packed == packedZip || p.packed == packedZip2 {
+		before = p.one(317, 1)
+	}
 	p.differs = before == 2
-	whole := p.packed == packedJPEG || fax // (kept by programs that have no such samples)
 	switch {
 	case p.samples < least || p.samples > scanMaxSamples || least > 1 && p.bits < 8,
 		p.bits != 1 && p.bits != 2 && p.bits != 4 && p.bits != 8 && p.bits != 16,
 		fax && (p.bits != 1 || p.samples != 1), p.packed == packedJPEG && p.bits != 8,
-		before > 2 || p.differs && (p.bits < 8 || whole),
+		before > 2 || p.differs && p.bits < 8,
 		p.across() > 1 && p.tw*p.bits%8 != 0:
 		return errScanKind
 	}
@@ -304,12 +306,10 @@ func (p *scanPage) kind(depths []int, fax bool) error {
 func (p *scanPage) size() (w, h float64) {
 	w, h = float64(p.w), float64(p.h)
 	if x, y := p.ratio(282), p.ratio(283); x > 0 && y > 0 && x < 8*y && y < 8*x {
-		switch p.one(296, 2) {
-		case 2:
-			w, h = w*72/x, h*72/y
-		case 3:
-			w, h = w*72/2.54/x, h*72/2.54/y
-		default: // (it says only which shape a pixel has)
+		points := map[int]float64{2: 72, 3: 72 / 2.54}[p.one(296, 2)] // (none: it says only which shape a pixel has)
+		if pw, ph := w*points/x, h*points/y; min(pw, ph) >= 5 {
+			w, h = pw, ph
+		} else { // (nor is a page as small as that: what a microscope saw, or a number nobody meant)
 			h *= x / y
 		}
 	}

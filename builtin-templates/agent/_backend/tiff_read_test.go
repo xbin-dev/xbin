@@ -288,6 +288,23 @@ func TestScanKinds(t *testing.T) {
 	}
 }
 
+// What some programs write beside the picture: that a sample is how far it is
+// from the one before, where only LZW and deflate have that; a length its one
+// strip hasn't.
+func TestScanSaysOtherwise(t *testing.T) {
+	d := greyPage(40, 30, 200, map[int]any{317: 2})
+	d.strips[0][1000] = 90
+	data := tiffOf(binary.LittleEndian, d)
+	at := bytes.Index(data, []byte{0x17, 1, 4, 0, 1, 0, 0, 0}) // (tag 279)
+	binary.LittleEndian.PutUint32(data[at+8:], 100)
+	m := drawnWhole(t, data, 1)
+	for p, want := range map[image.Point]uint8{{0, 25}: 90, {1, 25}: 200, {39, 29}: 200, {39, 2}: 0} {
+		if got := m.RGBAAt(p.X, p.Y); got.R != want {
+			t.Errorf("at %v it is %v, not %d", p, got, want)
+		}
+	}
+}
+
 // jpegParts are a picture as a JPEG, as a TIFF keeps one: what all of its
 // strips have in common, and the rest.
 func jpegParts(t *testing.T, m image.Image) (tables, rest []byte) {
@@ -382,6 +399,28 @@ func TestScanJPEG(t *testing.T) {
 	}
 }
 
+// One too large to be held is told as that, and one that isn't as large as the
+// directory says is damaged.
+func TestScanJPEGSizes(t *testing.T) {
+	tables, rest := jpegParts(t, image.NewGray(image.Rect(0, 0, 16, 16)))
+	size := bytes.Index(rest, []byte{0xFF, 0xC0}) + 5 // (its height, then its width)
+	for _, c := range []struct {
+		w, h, inW, inH int
+		want           error
+	}{{16, 16, 16, 16, nil}, {12000, 9000, 12000, 9000, errScanLarge}, {40, 16, 16, 16, errDocBroken}, {16, 16, 16, 200, errDocBroken}} {
+		one := bytes.Clone(rest)
+		binary.BigEndian.PutUint16(one[size:], uint16(c.inH))
+		binary.BigEndian.PutUint16(one[size+2:], uint16(c.inW))
+		s, err := openScan(tiffOf(binary.LittleEndian, tiffDir{map[int]any{256: c.w, 257: c.h, 258: 8, 259: packedJPEG, 262: inkIsLess, 278: c.h, 347: tables}, [][]byte{one}}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.pages[0].draw(context.Background(), 16, 16); err != c.want {
+			t.Errorf("%d by %d in a page of %d by %d: %v, want %v", c.inW, c.inH, c.w, c.h, err, c.want)
+		}
+	}
+}
+
 // A pixel that two others cover is shared between them, and a row may make
 // more than one.
 func TestScanScale(t *testing.T) {
@@ -434,12 +473,13 @@ func TestScanSizes(t *testing.T) {
 		greyPage(300, 200, 200, dots(1, 2, 1)), // only the shape of a pixel
 		greyPage(300, 200, 200, dots(0, 0, 2)),
 		greyPage(300, 200, 200, turned),
+		greyPage(300, 200, 200, dots(90_000, 180_000, 3)), // what a microscope saw: a tenth of a point
 	))
 	if err != nil {
 		t.Fatal(err)
 	}
 	l, err := s.sizes()
-	want := [][2]float64{{595.44, 841.68}, {304.94, 404.08}, {141.73, 70.87}, {300, 200}, {300, 100}, {300, 200}, {288, 216}}
+	want := [][2]float64{{595.44, 841.68}, {304.94, 404.08}, {141.73, 70.87}, {300, 200}, {300, 100}, {300, 200}, {288, 216}, {300, 100}}
 	if err != nil || l.Pages != len(want) || !slices.Equal(l.Sizes, want) {
 		t.Fatalf("%v %+v, want %v", err, l, want)
 	}

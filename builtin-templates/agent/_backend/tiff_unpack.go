@@ -131,6 +131,9 @@ func (p *scanPage) strip(i int) []byte {
 		return nil
 	}
 	b := p.s.data[p.from[i]:]
+	if len(p.from) == 1 && p.packed == packedNot { // (as long as its rows are: some say less)
+		return b
+	}
 	if i < len(p.n) && p.n[i] > 0 && p.n[i] < len(b) { // (some don't say how long one is)
 		b = b[:p.n[i]]
 	}
@@ -243,18 +246,22 @@ func jpegFault(err error) error {
 
 func (p *scanPage) jpeg(b []byte, rows int) (io.Reader, error) {
 	open, c, err := p.jpegOf(b)
-	if err == nil && (c.Width < p.tw || c.Height > max(rows, p.th)+64 || c.Width*c.Height > scanMaxJPEG) {
+	switch {
+	case err != nil:
+	case c.Width < p.tw || c.Height > max(rows, p.th)+64:
 		err = errDocBroken
+	case c.Width*c.Height > scanMaxJPEG:
+		err = errScanLarge
 	}
 	var m image.Image
 	if err == nil {
 		m, err = jpeg.Decode(open())
 		err = jpegFault(err)
 	}
-	if err == errScanKind {
-		return nil, err
-	} else if err != nil {
+	if err == errDocBroken {
 		return nil, nil
+	} else if err != nil {
+		return nil, err
 	}
 	if k, ok := m.(*image.CMYK); ok { // (which has Adobe's ink the other way round)
 		for i, v := range k.Pix {
