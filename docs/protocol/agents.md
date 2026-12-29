@@ -863,7 +863,10 @@ means an xbind from before this, which opened a session on `cwd`'s tile alone. A
 person's workspace agent starts one with its person's approval of every tile
 ([delegation.md](/docs/protocol/delegation.md) §A start on several tiles). A `resume` that names no `tiles` opens on the ones the past
 session had; those no longer there are left out, and the session's first
-notice says which (`notice` `{text, tiles}`). A restart without `tiles` keeps
+notice says which (`notice` `{text, tiles}`). Whichever tiles it names, it is
+refused (403, by the tile) while its person may not open a session on one the
+past session had that is still there: its conversation is about all of them,
+and reading it is refused then too. A restart without `tiles` keeps
 the set the same way, and one with them gives the session that set, resuming
 its conversation as every restart does — all of it asked before the session
 ends, so a refusal leaves it running.

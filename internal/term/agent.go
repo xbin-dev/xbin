@@ -240,6 +240,9 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 		if f := m.HistoryHomeFilter(p); f != nil && !f(meta) { // a session's own token: only its own kind of home (home.go)
 			return SessionInfo{}, 404, fmt.Errorf("no such past session %q", resume)
 		}
+		if err := m.mayResume(p, meta, ceil); err != nil { // of the tiles it had, whatever this start names (severalhist.go)
+			return SessionInfo{}, 403, err
+		}
 		if meta.Cwd != rel {
 			return SessionInfo{}, 400, errors.New("a past session resumes on the tile it ran on")
 		}
