@@ -23,6 +23,17 @@ func TestFiledFormula(t *testing.T) {
 		"LET(f,LAMBDA(x,x+1),f(2))":                 "_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.x,_xlpm.x+1),_xlpm.f(2))",
 		"LET(a,(1),b,SUM(a,Rate),b)":                "_xlfn.LET(_xlpm.a,(1),_xlpm.b,SUM(_xlpm.a,Rate),_xlpm.b)",
 		"IF(A1,(,":                                  "IF(A1,(,",
+		"_xlfn.LET(_xlpm.x,1,_xlpm.x+1)":            "_xlfn.LET(_xlpm.x,1,_xlpm.x+1)",
+		"SUM(E2#)+SUM('My data'!$B$3#,A1)":          "SUM(_xlfn.ANCHORARRAY(E2))+SUM(_xlfn.ANCHORARRAY('My data'!$B$3),A1)",
+		"_xlfn.SUM(1)+_xlfn.NETWORKDAYS.INTL(1,2)":  "SUM(1)+NETWORKDAYS.INTL(1,2)",
+		"_xlfn._xlws.SORT(A1:A2)+_xlfn.NEWEST(1)":   "_xlfn._xlws.SORT(A1:A2)+_xlfn.NEWEST(1)",
+		"SUM(Q1!A1:A2)+Data!B1+2026!C1+R1C1!A1#":    "SUM('Q1'!A1:A2)+Data!B1+'2026'!C1+_xlfn.ANCHORARRAY('R1C1'!A1)",
+		"SUM(Jan:Q1!A1)+[1]Q1!A1+'Q1'!A1+#REF!A1":   "SUM('Jan:Q1'!A1)+[1]Q1!A1+'Q1'!A1+#REF!A1",
+		"@A1:A9*@Rate":                              "A1:A9*Rate",
+		"Sales[@Qty]*Sales[@[Unit price]]":          "Sales[[#This Row],[Qty]]*Sales[[#This Row],[Unit price]]",
+		"SUM(Sales[@])+Sales[[#This Row],[Qty]]":    "SUM(Sales[#This Row])+Sales[[#This Row],[Qty]]",
+		"BYROW(A1:C9,SUM)+SUM(BYCOL(A1:C9,max))":    "_xlfn.BYROW(A1:C9,_xleta.SUM)+SUM(_xlfn.BYCOL(A1:C9,_xleta.MAX))",
+		"REGEXEXTRACT(A1,\"#[0-9]+\")":              "_xlfn.REGEXEXTRACT(A1,\"#[0-9]+\")",
 	} {
 		if got := filedFormula(in); got != want {
 			t.Errorf("%s: %s, want %s", in, got, want)
@@ -58,5 +69,25 @@ func TestFiledFormula(t *testing.T) {
 	}
 	if s, err := readXlsx(context.Background(), out, "S", ""); err != nil || !strings.Contains(s, "C1 =IFNA(XLOOKUP(2,A1:B1,A1:B1),0) → 2") {
 		t.Errorf("%v %s", err, s)
+	}
+}
+
+// How a formula names a sheet, and that it reads so.
+func TestSheetPrefix(t *testing.T) {
+	for in, want := range map[string]string{"Data": "Data!", "Raw data": "'Raw data'!", "Q1": "'Q1'!", "2026": "'2026'!", "R1C1": "'R1C1'!", "rc": "'rc'!", "It's": "'It''s'!", "True": "'True'!", "Łódź": "'Łódź'!", "_x1": "_x1!", "a.b": "'a.b'!"} {
+		if got := sheetPrefix(in, ""); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+		if p := splitFormula(sheetPrefix(in, "") + "A1"); len(p) != 2 || p[0].kind != ftSheet {
+			t.Errorf("%s: %v", in, p)
+		} else if name, last, ok := sheetsOf(p[0].s); !ok || last != "" || name != in {
+			t.Errorf("%s reads as %q %q", in, name, last)
+		}
+	}
+	if s := sheetPrefix("Jan", "Mar"); s != "Jan:Mar!" {
+		t.Error(s)
+	}
+	if s := sheetPrefix("Jan", "Q1"); s != "'Jan:Q1'!" {
+		t.Error(s)
 	}
 }

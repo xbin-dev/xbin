@@ -375,7 +375,7 @@ func plainName(s string) string {
 		switch {
 		case strings.HasPrefix(s, "_xlfn."), strings.HasPrefix(s, "_xlws."), strings.HasPrefix(s, "_xlpm."):
 			s = s[6:]
-		case strings.HasPrefix(s, "_xludf."):
+		case strings.HasPrefix(s, "_xludf."), strings.HasPrefix(s, "_xleta."): // (the last: one that is given to another by its name)
 			s = s[7:]
 		default:
 			return s
