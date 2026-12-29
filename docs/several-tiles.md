@@ -83,10 +83,15 @@ As with one tile: when the agent's turn ends, by itself.
 
 - From the moment the agent has its prompt until its turn ends, all of its tiles
   are held: nothing it saves reloads or rebuilds.
-- Then every tile it changed is built, all at once. Each new version starts beside
-  the old one, and they take over together when the last is ready: a new version
-  meets another tile's old one for milliseconds, not for as long as the slowest
-  build takes. The pages reload after that.
+- Then every tile it changed is built, all at once. When the last is compiled, each
+  new version starts beside the old one, and they take over together when the last is
+  up: a new version meets another tile's old one for milliseconds, not for as long as
+  the slowest build takes. The pages reload after that.
+- A new version that changes stored data when it starts, a new column in its database
+  say, does so while its old version still serves. On one tile that lasts for as long as
+  it takes to start; here until the last of the tiles has started, which is seconds as a
+  rule. Where that matters, write the change so that the old version can read what it
+  finds.
 - A tile whose backend isn't running is built and started too, so that you don't have
   to open it to learn whether it works. The others don't wait for it, and it stops
   again when nobody uses it. In a session on one tile it starts with its next request.

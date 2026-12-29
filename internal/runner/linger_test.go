@@ -146,8 +146,11 @@ func TestNoOtherStopLingers(t *testing.T) {
 			}
 			stop(r, f)
 			settle(t, r, f) // everything it started has ended, no timer fired
-			if n := len(ft.live()); n != 0 {
-				t.Errorf("%s, swapped before %v: %d timers left", name, swapped, n)
+			// the one that lingered hears of its successor's end by itself
+			for deadline := time.Now().Add(10 * time.Second); len(ft.live()) != 0; time.Sleep(time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatalf("%s, swapped before %v: %d timers left", name, swapped, len(ft.live()))
+				}
 			}
 		}
 	}

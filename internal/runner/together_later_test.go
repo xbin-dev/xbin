@@ -24,16 +24,7 @@ func oneLater(r *Runner) (free func()) {
 	return func() { <-r.tog.late }
 }
 
-func (g *togRig) builds(n string) (built int) {
-	g.f.mu.Lock()
-	defer g.f.mu.Unlock()
-	for _, l := range g.f.log {
-		if strings.HasPrefix(l, "build apps/"+n+" ") {
-			built++
-		}
-	}
-	return built
-}
+func (g *togRig) builds(n string) int { return g.logged("build", n) }
 
 func TestLaterStartsWhatDoesntRun(t *testing.T) {
 	g := newTogRig(t, "a", "b", "c")
