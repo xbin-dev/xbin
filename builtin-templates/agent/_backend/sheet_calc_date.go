@@ -378,7 +378,7 @@ func (e *calcEval) isoWeek(n int) int {
 	return w
 }
 
-func init() {
+func dateFuncs() {
 	addFuncs(map[string]calcFunc{
 		"DATE": {least: 3, most: 3, args: "vvv", do: func(e *calcEval, in []calcVal) calcVal {
 			y, m, d := e.signed(in, 0, 0), e.signed(in, 1, 1), e.signed(in, 2, 1)

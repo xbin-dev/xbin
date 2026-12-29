@@ -111,7 +111,10 @@ func (r *sheetReader) addFormula(c *viewCell) {
 		}
 	}
 	if f.text == "" {
-		return
+		if c.v != "" {
+			return
+		}
+		f.text = "…" // (a copy of a formula the file doesn't have: what it comes to isn't known, and it is no empty cell)
 	}
 	r.d.formulas = append(r.d.formulas, f)
 	c.f = int32(len(r.d.formulas))

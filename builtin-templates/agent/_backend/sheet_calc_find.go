@@ -77,11 +77,11 @@ func (e *calcEval) exact(v calcVal, l calcLine, wild, last bool) int {
 	found := -1
 	var pattern []rune
 	switch {
-	case v.kind == vEmpty || v.kind == vText && (v.off > 0 || v.s == "" || len(v.s) > excelMostText):
-		e.lose() // what an empty cell is looked up as isn't certain
+	case v.kind == vEmpty || v.kind == vText && (v.off > 0 || v.s == "" || len(v.s) > excelMostText) || v.kind == vNumber && v.off > math.Abs(v.n)*0x1p-40:
+		e.lose() // what an empty cell is looked up as isn't certain, nor what a number that may be another one finds
 		return -1
 	case v.kind == vText && wild && isWild(v.s):
-		pattern = []rune(strings.ToLower(v.s))
+		pattern = e.pattern(v.s)
 	}
 	same := func(x calcVal) bool {
 		if x.kind != v.kind {
@@ -190,9 +190,7 @@ func (e *calcEval) orderOf(l calcLine) *calcOrder {
 		o.v = nil
 	}
 	if l.at.s != nil && !e.lost && len(e.needs) == 0 {
-		if len(e.orders) > 32 || len(o.v) > calcMostKept {
-			clear(e.orders)
-		}
+		e.keep(len(o.v) + 8)
 		e.orders[l.at] = o
 	}
 	return o
@@ -201,6 +199,19 @@ func (e *calcEval) orderOf(l calcLine) *calcOrder {
 // nearest finds the last value that isn't more than v (-1: there is none), or
 // with down, in values that go down, the last that isn't less.
 func (e *calcEval) nearest(v calcVal, l calcLine, down bool) int {
+	if v.kind == vNumber && v.n > 1e300 && !down { // the last number of a column, in whatever order: it is less, as all are
+		last := -1
+		e.eachOf(l, func(i int, x calcVal) bool {
+			if x.kind == vNumber {
+				last = i
+			}
+			if x.kind == vError || x.n > 1e300 {
+				e.lose() // (whether errors are passed over, as in LOOKUP(2,1/…))
+			}
+			return true
+		})
+		return last
+	}
 	o := e.orderOf(l)
 	if v.kind == vEmpty || v.off > 0 && v.kind == vText || len(o.v) == 0 || o.v[0].kind != v.kind || !down && !o.up || down && !o.down {
 		e.lose()
@@ -422,10 +433,13 @@ func calcXlookup(e *calcEval, in []calcVal) calcVal {
 	}
 	i := e.xfind(in, l, 4, 5)
 	if i < 0 {
-		if len(in) > 3 && in[3].kind != vEmpty {
-			return in[3]
+		switch {
+		case len(in) < 4 || in[3] == gapV:
+			return errV(errNA)
+		case in[3].kind == vEmpty: // an empty cell is something else than nothing said
+			return e.lose()
 		}
-		return errV(errNA)
+		return in[3]
 	}
 	rows, cols := back.a.rows, back.a.cols
 	if back.kind == vArea {
@@ -513,7 +527,7 @@ func calcOffset(e *calcEval, in []calcVal) calcVal {
 // calcIndirect is the reference a text names, written as A1.
 func calcIndirect(e *calcEval, in []calcVal) calcVal {
 	s := e.text(in, 0, "")
-	if len(in) > 1 && !e.truth(in[1]) || s != strings.TrimSpace(s) || strings.ContainsAny(s, "[]") {
+	if len(in) > 1 && !e.truth(in[1]) || s != strings.TrimSpace(s) || strings.HasPrefix(s, "=") || strings.ContainsAny(s, "[]") {
 		return e.lose()
 	}
 	t := e.tree(s)
@@ -558,8 +572,11 @@ func placeOf(rows bool) calcFunc {
 		if rows {
 			from, n = int(a.r1), a.rows()
 		}
-		if n == 1 || !e.array && !e.native {
+		if n == 1 {
 			return numV(float64(from))
+		}
+		if !e.array && !e.native { // (the first of them, or all where a function takes several)
+			return e.lose()
 		}
 		e.hold(n)
 		out := &calcArray{rows: 1, cols: n}
@@ -591,7 +608,7 @@ func sizeOf(rows bool) calcFunc {
 	}}
 }
 
-func init() {
+func findFuncs() {
 	addFuncs(map[string]calcFunc{
 		"VLOOKUP":  calcLookup(false),
 		"HLOOKUP":  calcLookup(true),

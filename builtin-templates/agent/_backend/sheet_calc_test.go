@@ -203,7 +203,7 @@ func TestFormulasLikeExcel(t *testing.T) {
 		"A5": "North", "B5": 99.99, "C5": 5, "D5": `=IF(1=1,"","x")`,
 		"A6": "East", "B6": 45, "C6": nil, "D6": "x",
 		"F1": true, "F2": 3, "F3": "5", "F4": nil, "F5": false, "G1": "=1/0", "G2": "=NA()",
-		"H1": 45306, "H2": 45311, "H3": 45325.75,
+		"H1": 45306, "H2": 45311, "H3": 45325.75, "H4": `<c r="H4" t="inlineStr"><is><t>ab_x000D_&#10;cd</t></is></c>`,
 	}
 	for _, c := range []struct{ f, want string }{
 		// what excelize made of these was shown as the workbook's own
@@ -225,7 +225,7 @@ func TestFormulasLikeExcel(t *testing.T) {
 		{"LARGE(B1:B6,7)", "#NUM!"}, {"MODE(B1:B6)", "#N/A"}, {"MEDIAN(D1:D6)", "#NUM!"}, {"QUARTILE(B1:B6,5)", "#NUM!"}, {"MROUND(7,-2)", "#NUM!"}, {"FLOOR(7,0)", "#DIV/0!"}, {"CEILING(7,-2)", "#NUM!"},
 		{"DATEDIF(H2,H1,\"d\")", "#NUM!"}, {"FIND(\"z\",A1)", "#VALUE!"}, {"COMBIN(2,3)", "#NUM!"}, {"PMT(0.1,0,100)", "#NUM!"}, {"IRR(B1:B2)", "#NUM!"},
 		{`TEXT(12,"#.##")`, `"12."`}, {`FIND("",A1)`, "1"}, {`N("10")`, "0"}, {`""&1E+14`, `"100000000000000"`},
-		{"CEILING.MATH(-5.5,2,-1)", "-6"}, {"FLOOR.MATH(-5.5,2,-1)", "-4"},
+		{"_xlfn.CEILING.MATH(-5.5,2,-1)", "-6"}, {"_xlfn.FLOOR.MATH(-5.5,2,-1)", "-4"}, {`NETWORKDAYS.INTL(45000,45010,"0000011")`, "8"},
 		// the last digits: Excel compares 15, and takes what is left of a subtraction for nothing
 		{"0.1+0.2=0.3", "TRUE"}, {"1-0.9-0.1", "0"}, {"0.5-0.4-0.1", "0"}, {"43.1-43.2+1", "0.9"}, {"ROUND(2.675,2)", "2.68"}, {"ROUND(1.005,2)", "1.01"}, {"ROUND(4.35*100,0)", "435"}, {"ROUND((0.5-0.4-0.1),2)", "0"},
 		{"B1-B2-400.5", "0"}, {"SUM(0.1,0.2,0.3)=0.6", "TRUE"}, {"CEILING(1.1,0.1)", "1.1"}, {"FLOOR(0.6,0.2)", "0.6"},
@@ -235,11 +235,14 @@ func TestFormulasLikeExcel(t *testing.T) {
 		{"B1:B6", "#VALUE!"}, {"ABS(B1:B6)", "#VALUE!"}, {"SUM(B1:B6*2)", "#VALUE!"}, {"+A1", `"North"`}, {"D1", "0"}, {"D5", `""`}, {"IF(TRUE,D1)", "0"},
 		// what isn't looked at doesn't matter
 		{"IF(TRUE,1,NOSUCH(2))", "1"}, {"IFERROR(1,NOSUCH(2))", "1"}, {`IF(D1="","-",XIRR(B1:B6,H1:H6))`, `"-"`}, {"CHOOSE(1,5,RAND())", "5"},
-		{"LOOKUP(2,1/(A1:A6=\"North\"),B1:B6)", "99.99"}, {"SUM(LARGE(B1:B6,{1,2}))", "2000.5"}, {"SUMPRODUCT(SUMIF(A1:A6,{\"North\",\"West\"},B1:B6))", "1150.24"},
+		{"LOOKUP(2,1/(A1:A6=\"North\"),B1:B6)", "99.99"}, {"LOOKUP(9.99E+307,B1:B9)", "45"}, {"MATCH(1E+306,H:H)", "3"}, {"LOOKUP(9.99E+307,D1:D4)", "#N/A"}, {"SUM(LARGE(B1:B6,{1,2}))", "2000.5"}, {"SUMPRODUCT(SUMIF(A1:A6,{\"North\",\"West\"},B1:B6))", "1150.24"},
 		{"SUM(B1:B3 A2:C2)", "800"}, {"SUM(B1:B2 C1:C2)", "#NULL!"}, {"SUM((B1:B2,B6))", "2045.5"}, {"SUM(B1:INDEX(B1:B6,2))", "2000.5"},
 		{"COUNTIF(A1:A6,\"<>North\")", "3"}, {"COUNTIF(D1:D6,\"<>\")", "4"}, {"COUNTIF(D1:D6,\"=\")", "2"}, {"COUNTIF(B1:B6,\"<>0\")", "5"}, {"COUNTIF(A1:A6,\"*o*\")", "4"}, {"COUNTIF(A:A,\"\")", "1048570"},
 		{"SUMIF(A1:A6,\"North\",B1)", "1150.24"}, {"TODAY()-INT(NOW())", "0"}, {"ISBLANK(D5)", "FALSE"}, {"ISBLANK(D1)", "TRUE"},
 		{"WORKDAY(45000,9999999)", "#NUM!"}, {`REPT("",1E+300)`, `""`}, {"RANK(MAX(B1:B6),B1:B6)", "1"}, {"INDEX(A1:A6,MATCH(LARGE(B1:B6,2),B1:B6,0))", `"South"`},
+		{"LEN(H4)", "6"}, {`FIND("c",H4)`, "5"}, {`TEXT(-0.4,"0;(0)")`, `"(0)"`},
+		{`_xlfn.XLOOKUP("x",A1:A6,B1:B6,)`, "#N/A"}, {`_xlfn.XLOOKUP("x",A1:A6,B1:B6,"-")`, `"-"`}, {`COUNTIF(A1:A6,"N~*")`, "0"}, {`SEARCH("",A1)`, "1"},
+		{`IFERROR(PRODUCT(1E+200,1E+200),"too large")`, `"too large"`}, {"IF(EXP(1000)>1,1,2)", "#NUM!"}, {"SUM(MAX(1E+308,1),1E+308,1E+308)", "#NUM!"},
 		{`"2024-03-05"+0`, "45356"}, {`"13:30"*24`, "13.5"}, {`"12%"+0`, "0.12"}, {`"abc"+1`, "#VALUE!"}, {`"A-1"+1`, "#VALUE!"}, {`"Q3 2024"+1`, "#VALUE!"}, {`COUNTIF(A1:A6,"Q3")`, "0"},
 	} {
 		cells["K50"] = "=" + c.f
@@ -253,10 +256,15 @@ func TestFormulasLikeExcel(t *testing.T) {
 // What isn't certain has no result: neither does what reads it.
 func TestFormulasWithoutResult(t *testing.T) {
 	cells := map[string]any{"A1": 4.35, "A2": "x", "A3": "3/5/2024", "A4": "$5", "A5": "=RAND()", "A6": "=A5*0", "A7": "", "A8": "Żuk", "A9": 5, "B1": "=NOSUCH(1)", "B2": 7, "B3": 0.1, "B4": 0.7, "B5": 1, "B6": 0.2,
-		"C1": 3, "C2": 1, "C3": 2, "D1": "5", "E1": "=0.1+0.2", "E2": "=SUM(B3:B6)-SUM(B6,B5,B4,B3)", "Z1": "=Z2", "Z2": "=Z1"}
+		"C1": 3, "C2": 1, "C3": 2, "D1": "5", "F1": "~5 kg", "F2": "a~b", "F3": "ab", "E1": "=0.1+0.2", "E2": "=SUM(B3:B6)-SUM(B6,B5,B4,B3)", "Z1": "=Z2", "Z2": "=Z1"}
 	for _, f := range []string{
 		"INT(A1*100)", "ROUNDDOWN(A1*100,0)", "MOD(1,B3)", "MROUND(6.05,0.1)", "(0.5-0.4-0.1)", "INT(LOG(8,2)*3)", "45585.77430555555&\"\"", "LEFT(\"abcdef\",LOG(8,2))", "CEILING(SUM(B3,B4,B6)*10,5)", "MOD(SUM(B3,B4,B6),1)", "LOOKUP(SUM(B3,B4,B6),{0,1},{5,6})", "MATCH(E1,{0.3},0)", // the last digit
 		"NOSUCH(1)", "XIRR(B3:B6,C1:C3)", "CELL(\"row\",A1)", "RAND()", "RANDBETWEEN(1,1)", "[1]Sheet1!A1", "Missing", "Sheet9!A1", "Table9[x]", // nobody here knows
+		"IFNA(A9,0)", "STDEV.S(1,2,3)", `IFERROR(CONCAT("a","b"),1)`, "XLOOKUP(5,A9,B2)", "_xlfn.SUM(1,2)", "_xlfn.NETWORKDAYS.INTL(45000,45010)", // a file marks the newer functions, and no others
+		`MATCH("~5 kg",F1:F3,0)`, `VLOOKUP(F1,F1:F3,1,FALSE)`, `COUNTIF(F1:F3,"~5 kg")`, `COUNTIF(F1:F3,F2)`, `SEARCH("~5",F1)`, // Excel doesn't find a ~ by itself
+		`_xlfn.XLOOKUP("nope",F1:F3,F1:F3,Y1)`, `INDIRECT("=A9")`, `"TRUE"+1`, `FIND("","")`, "SUM(ROW(A1:A3))", "PERMUT(0,0)", // rare enough not to know
+		`LEN(REPT("a",32767)&"b")`, `LEN(_xlfn.CONCAT(REPT("a",32767),"b"))`, `LEN(SUBSTITUTE(REPT("a",32767),"a","ab",1))`, `TEXT(1,REPT("0",256))`, // longer than a text can be
+		`TEXT(-0.001,"0.00")`, `FIXED(-0.4,0)`, // -0.00
 		"A3+1", "A4+1", "VALUE(\"1,234.5\")", "DATEVALUE(\"5-Mar-2024\")", `TEXT(1,"[$-415]mmmm")`, `TEXT(1.5,"0 kg")`, `COUNTIF(A1:A9,">1/2/2024")`, "CHAR(200)", `TEXT(1/3,"General")`, `"é">"f"`, `A8<"Z"`, // it depends on the computer
 		"B1", "B1+1", "SUM(B1:B2)", "IFERROR(B1,0)", "COUNT(B1:B2)", "A6", "Z1", "Z2+1", "SUM(Z1:Z2)", "K50", "SUM(K1:K60)", // a cell without one, a circle
 		"MATCH(2,C1:C3)", "VLOOKUP(2,C1:D3,1)", "LOOKUP(2,C1:C3)", // not in order

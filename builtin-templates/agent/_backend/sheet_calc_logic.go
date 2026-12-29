@@ -254,13 +254,13 @@ func ofFirst(f func(e *calcEval, v calcVal) calcVal) calcFunc {
 
 var errorNumbers = map[string]float64{errNull: 1, errDiv: 2, errValue: 3, errRef: 4, "#NAME?": 5, errNum: 6, errNA: 7}
 
-func init() {
+func logicFuncs() {
 	parity := func(odd bool) calcFunc {
 		return calcFunc{least: 1, most: 1, args: "w", do: func(e *calcEval, in []calcVal) calcVal {
 			if in[0].kind != vNumber {
 				return e.lose()
 			}
-			n := e.cutOff(in[0], 0, roundDown)
+			n := e.cutOff(in[0].n, 0, roundDown)
 			if n > 1<<53 || n < -1<<53 {
 				return e.lose()
 			}

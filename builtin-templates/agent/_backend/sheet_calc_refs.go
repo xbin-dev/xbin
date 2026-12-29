@@ -295,10 +295,8 @@ func (e *calcEval) values(a calcArea) calcVal {
 	}) {
 		return errV("?")
 	}
-	if len(out.v) > 1000 && len(out.v) <= calcMostKept {
-		if len(e.grids) > 6 {
-			clear(e.grids)
-		}
+	if len(out.v) > 1000 {
+		e.keep(len(out.v))
 		e.grids[a] = out
 	}
 	return calcVal{kind: vArray, a: out}

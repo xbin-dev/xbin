@@ -37,8 +37,19 @@ const (
 	calcMostTry  = 400             // times one formula may ask for cells before it has a result
 	calcMostGrid = 1 << 20         // values of one array
 	calcMostHeld = 6 << 20         // and of all that one formula makes: 48 bytes each
-	calcMostKept = 1 << 17         // values of what is kept for the next formula that asks for the same
+	calcMostKept = 2 << 20         // values of what is kept for the next formulas that ask for the same
+	calcMostTree = 1 << 19         // characters of the formulas whose trees are kept: each may take 150 bytes
 )
+
+// calcMostNear is how many of the formulas that wait still know for which
+// cells: one can name 2,000. (A variable for the test.)
+var calcMostNear = 1 << 10
+
+// calcMostTime is how long all of a workbook's calculations take: past it the
+// formulas that are left are shown without results. The process that has the
+// workbook ends after docProcCPU, and would begin again with nothing for as
+// long as somebody looks. (A variable for the test.)
+var calcMostTime = 40 * time.Second
 
 // calcMostLoaded is how many bytes the sheets may take that formulas refer to:
 // where a summary reads fifty large ones, each read whole, the process that has
@@ -82,11 +93,13 @@ type sheetCalc struct {
 	sheets []*calcSheet
 	byName map[string]int
 	trees  map[string]*formulaNode
+	wide   int // characters of their formulas
 	names  *sheetNames
 	forms  map[string]*numFormat
 	orders map[calcArea]*calcOrder // what was found out of some areas: many formulas ask for the same
 	sorted map[calcArea][]calcVal
 	grids  map[calcArea]*calcArray
+	kept   int // values in these three
 	stack  []calcFrame
 	next   int // no cell before this one is calcTodo
 	texts  int // bytes of calculated texts
@@ -105,7 +118,6 @@ type calcFrame struct {
 	j     int32 // its cell
 	tries int32
 	spent int // what trying it has looked at
-	tree  *formulaNode
 	needs []calcArea
 	n     int   // which of them is looked through
 	c     int32 // which of its columns
@@ -121,6 +133,7 @@ func (b *viewBook) calculate(ctx context.Context, data []byte, i int, until time
 		d.calcDone = true
 		return true
 	}
+	fillFuncs()
 	k := b.calc
 	if k == nil || k.at != i || k.sheets[i].d != d {
 		k = &sheetCalc{b: b, at: i, sheets: make([]*calcSheet, len(b.sheets)), byName: map[string]int{}, trees: map[string]*formulaNode{}, forms: map[string]*numFormat{},
@@ -136,25 +149,25 @@ func (b *viewBook) calculate(ctx context.Context, data []byte, i int, until time
 		b.now = time.Now()
 	}
 	k.now = serialTime(b.now, b.d1904)
+	begun := time.Now()
 	defer func() {
+		b.calcTook += time.Since(begun)
 		x := recover()
-		switch {
-		case x == errCalcLate:
+		if x == errCalcLate && b.calcTook < calcMostTime {
 			done = false
-		case x != nil: // a mistake here: the sheet is shown with what results it has
-			if calcBroke != nil {
-				calcBroke(x)
-			}
-			d.calcDone, b.calc, done = true, nil, true
+			return
+		}
+		if x != nil && x != errCalcLate && calcBroke != nil {
+			calcBroke(x) // a mistake here: the sheet is shown with what results it has
+		}
+		d.calcDone, b.calc, done = true, nil, true
+		if d.fitted { // (to what was there while it wasn't done)
+			d.Widths, d.Heights, d.fitted = d.given, nil, false
 		}
 	}()
 	k.look = k.seen // (the clock first: the time may be over already)
 	k.spend(1)
 	k.run()
-	d.calcDone, b.calc = true, nil
-	if d.fitted { // (to what was there while it wasn't done)
-		d.Widths, d.Heights, d.fitted = d.given, nil, false
-	}
 	return true
 }
 
@@ -196,7 +209,8 @@ func (k *sheetCalc) newSheet(d *sheetData) *calcSheet {
 				s.state[j] = calcHollow
 			}
 			if c.kind == cellNumber {
-				s.nums[j], _ = strconv.ParseFloat(c.v, 64)
+				n, _ := strconv.ParseFloat(c.v, 64)
+				s.nums[j] = n + 0 // (Python writes -0.0, which has other bits than 0: numberKey)
 			} else if c.kind == cellBool && c.v == "TRUE" {
 				s.nums[j] = 1
 			}
@@ -258,7 +272,6 @@ func (k *sheetCalc) run() {
 			k.push(s, j)
 			continue
 		}
-		k.spend(8)
 		v, needs, ok := e.try(f)
 		if f.tries++; needs != nil && f.tries < calcMostTry {
 			f.needs, f.n, f.c, f.p = needs, 0, 0, -1
@@ -272,8 +285,19 @@ func (k *sheetCalc) run() {
 func (k *sheetCalc) push(s *calcSheet, j int32) {
 	s.state[j] = calcDoing
 	k.stack = append(k.stack, calcFrame{s: s, j: j})
-	if n := len(k.stack); n > 1<<17 { // (a tree is made again rather than kept that often)
-		k.stack[n-1<<16].tree = nil
+	if n := len(k.stack) - calcMostNear; n >= 0 && k.stack[n].needs != nil {
+		k.stack[n].needs = nil // (it finds out again what is missing then, and that is no try of its own)
+		k.stack[n].tries--
+	}
+}
+
+// keep makes room for n values more that stay for other formulas.
+func (k *sheetCalc) keep(n int) {
+	if k.kept += n; k.kept > calcMostKept {
+		clear(k.orders)
+		clear(k.sorted)
+		clear(k.grids)
+		k.kept = n
 	}
 }
 
@@ -365,18 +389,17 @@ func (k *sheetCalc) put(s *calcSheet, j int32, v calcVal, ok bool) {
 	c := &s.d.cells[j]
 	s.left[c.c]--
 	c.tried = true
+	source := ""
 	switch v.kind {
 	case vEmpty:
-		v = numV(0)
+		v, source = numV(0), "0"
 	case vNumber:
-		switch {
-		case math.IsNaN(v.n) || math.IsInf(v.n, 0):
-			v = errV(errNum)
-		case v.off > math.Abs(v.n)*1e-10: // hardly a digit of it is certain
-			ok = false
-		case math.Abs(v.n) < 0x1p-1022: // what is smaller than that is 0 to Excel
+		if math.Abs(v.n) < 0x1p-1022 { // what is smaller than that is 0 to Excel
 			v.n = 0
 		}
+		var certain bool
+		source, certain = v.source()
+		ok = ok && certain
 	case vText:
 		if len(v.s) > viewMaxText && utf8.RuneCountInString(v.s) > viewMaxText || k.texts+len(v.s) > calcMostText {
 			ok = false
@@ -393,10 +416,7 @@ func (k *sheetCalc) put(s *calcSheet, j int32, v calcVal, ok bool) {
 	s.state[j], c.how = calcReady, fromCalc
 	switch v.kind {
 	case vNumber:
-		c.kind, c.v, s.nums[j] = cellNumber, numberSource(v.n), v.n
-		if v.off > 0 { // digits that aren't certain aren't shown
-			c.v = numberSource(roundedTo(v.n, int(min(17, max(10, -math.Log10(v.off/math.Abs(v.n)))))))
-		}
+		c.kind, c.v, s.nums[j] = cellNumber, source, v.n
 		if v.off > 0 && s.d.off == nil {
 			s.d.off = make([]float32, len(s.nums))
 		}
@@ -413,6 +433,26 @@ func (k *sheetCalc) put(s *calcSheet, j int32, v calcVal, ok bool) {
 			c.v = "TRUE"
 		}
 	}
+}
+
+// source is a number as a workbook would hold it, without the places at its
+// end that aren't certain. false: too few are. Ten digits have to be, and a
+// hundredth: a place that is left out is shown as a zero, and the total of a
+// large ledger would end in other cents. (Of a number so large that Excel has
+// no hundredths, the 15 digits it has.)
+func (v calcVal) source() (s string, certain bool) {
+	if v.off == 0 {
+		return numberSource(v.n), true
+	}
+	a, places := math.Abs(v.n), int(math.Floor(-math.Log10(2*v.off)))
+	switch {
+	case v.off > a*1e-10 || places < 2 && v.off > a*0x1p-49:
+		return "", false
+	case places < 2:
+		return numberSource(v.n), true
+	}
+	n, _ := strconv.ParseFloat(strconv.FormatFloat(v.n, 'f', places, 64), 64)
+	return numberSource(n), true
 }
 
 // numberSource is a number as a workbook would hold it, all of its digits.

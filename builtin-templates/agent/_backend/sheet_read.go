@@ -61,6 +61,7 @@ var (
 // viewBook is a workbook opened to be looked at. Its methods are not for
 // several goroutines at once (sheet_http.go holds its lock).
 type viewBook struct {
+	calcTook time.Duration // what its calculations took together (sheet_calc.go)
 	sheets   []*viewSheet
 	active   int
 	d1904    bool     // its dates count from 1904
@@ -385,10 +386,7 @@ func cellString(s string) string {
 	if strings.Contains(s, "_x") {
 		s = escapedRE.ReplaceAllStringFunc(s, func(m string) string {
 			n, _ := strconv.ParseUint(m[2:6], 16, 32)
-			if n == '\r' || n < ' ' && n != '\n' && n != '\t' {
-				return ""
-			}
-			return string(rune(n))
+			return string(rune(n)) // (one that nobody sees is counted by LEN: sheet_look.go leaves it out)
 		})
 	}
 	if len(s) > 4*viewMaxText {
@@ -818,6 +816,8 @@ func (r *sheetReader) endCell() {
 	}
 	if r.hasFormula && len(r.d.formulas) < viewMaxFormulas {
 		r.addFormula(c)
+	} else if r.hasFormula {
+		r.d.Cut = true // (no sum over it is certain)
 	} else if len(r.filling) > 0 {
 		r.filled(c)
 	}

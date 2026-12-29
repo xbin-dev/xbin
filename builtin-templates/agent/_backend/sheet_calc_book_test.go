@@ -97,6 +97,19 @@ func TestCalcFillsCells(t *testing.T) {
 	}
 }
 
+// A cell whose formula isn't known is no empty one: a copy of a formula that
+// the file has lost, and those past what is read of a sheet.
+func TestCalcFormulasNotKnown(t *testing.T) {
+	b := calculated(t, bookOf(t, []string{calcSheetXML(map[string]any{"A1": 1, "A2": `<c r="A2"><f t="shared" si="7"/></c>`, "A3": `<c r="A3"><f t="shared" si="7"/><v>5</v></c>`,
+		"B1": "=SUM(A1:A2)", "B2": "=COUNT(A1:A2)", "B3": "=SUM(A1,A3)", "B4": "=A2+1"})}))
+	wantResults(t, b, 0, map[string]string{"A2": "none", "B1": "none", "B2": "none", "B3": "6", "B4": "none"})
+	r := sheetReader{b: &viewBook{looks: newSheetLooks(nil, nil, false)}, d: &sheetData{formulas: make([]viewFormula, viewMaxFormulas), rows: make([]viewRow, 1)}}
+	r.inCell, r.hasFormula, r.cell = true, true, viewCell{c: 1}
+	if r.endCell(); !r.d.Cut {
+		t.Error("a sheet with more formulas than are read isn't said to be cut")
+	}
+}
+
 func TestCalcNames(t *testing.T) {
 	const table = `<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="Sales" displayName="Sales" ref="A1:C5" totalsRowCount="1"><tableColumns count="3"><tableColumn id="1" name="Item"/><tableColumn id="2" name="Qty"/><tableColumn id="3" name="Unit [EUR]"/></tableColumns></table>`
 	data := calcSheetXML(map[string]any{"A1": "Item", "B1": "Qty", "C1": "Unit [EUR]", "A2": "a", "B2": 1, "C2": 2.5, "A3": "b", "B3": 2, "C3": 3, "A4": "c", "B4": 3, "C4": 4, "B5": "=SUBTOTAL(109,B2:B4)",
@@ -121,6 +134,67 @@ func TestCalcSubtotal(t *testing.T) {
 	wantResults(t, calculated(t, bookOf(t, []string{rows})), 0, map[string]string{"A3": "3", "B1": "7", "C1": "5", "B2": "2", "B3": "10"})
 	filtered := strings.Replace(rows, "SUBTOTAL(9,A1:A2)", "3", 1) + `<autoFilter ref="A1:A4"><filterColumn colId="0"><filters><filter val="1"/></filters></filterColumn></autoFilter>`
 	wantResults(t, calculated(t, bookOf(t, []string{filtered})), 0, map[string]string{"B1": "none", "C1": "8"})
+	// scripts write functions as they like; one that is a part of a formula may be left out too, or not
+	lower := strings.Replace(rows, "SUBTOTAL(9,A1:A2)", "subtotal(9,A1:A2)", 1)
+	wantResults(t, calculated(t, bookOf(t, []string{lower})), 0, map[string]string{"A3": "3", "B1": "7", "C1": "5", "B3": "10"})
+	part := strings.Replace(rows, "SUBTOTAL(9,A1:A2)", "2*Subtotal(9,A1:A2)", 1)
+	wantResults(t, calculated(t, bookOf(t, []string{part})), 0, map[string]string{"A3": "6", "B1": "none", "B3": "13"})
+	word := strings.Replace(rows, "SUBTOTAL(9,A1:A2)", `IF(1=1,3,"Subtotal")`, 1)
+	wantResults(t, calculated(t, bookOf(t, []string{word})), 0, map[string]string{"A3": "3", "B1": "10"})
+}
+
+// A long column is looked up in an index. It finds what a look at each cell
+// finds: a zero as Python writes it (-0.0), the text TRUE beside the value,
+// letters that have two small forms.
+func TestCalcFindsAll(t *testing.T) {
+	cells := map[string]any{"A13": `<c r="A13"><v>-0.0</v></c>`}
+	for r := 1; r <= 60; r++ {
+		if r != 13 {
+			cells[fmt.Sprintf("A%d", r)] = r % 7
+		}
+		cells[fmt.Sprintf("B%d", r)] = []any{"ΑΘΗΝΑΣ", "x", "TRUE", true, false}[r%5]
+		cells[fmt.Sprintf("C%d", r)] = 1
+	}
+	for i, f := range []string{"COUNTIF(A1:A60,0)", `SUMIF(A:A,"=0",C:C)`, "MATCH(0,A8:A60,0)", "COUNTIF(B1:B60,TRUE)", `COUNTIF(B1:B60,"TRUE")`, "COUNTIF(B1:B60,FALSE)", `COUNTIF(B1:B60,"αθηνας")`, `COUNTIF(B1:B60,"X")`} {
+		cells[fmt.Sprintf("K%d", i+1)] = "=" + f
+	}
+	wantResults(t, calculated(t, bookOf(t, []string{calcSheetXML(cells)})), 0,
+		map[string]string{"K1": "9", "K2": "9", "K3": "6", "K4": "none", "K5": "none", "K6": "12", "K7": "none", "K8": "12"})
+}
+
+// In which order Excel adds up a column isn't known, so the last digits of a
+// large total aren't certain; its cents are, and are there.
+func TestCalcKeepsCents(t *testing.T) {
+	total := 0 // in cents
+	d := calculated(t, bookOf(t, []string{calcRows(10_000, func(r int) string {
+		cents := 25_000_000_00 + r*7919 + r%7
+		total += cents
+		cell := fmt.Sprintf(`<c r="A%d"><v>%d.%02d</v></c>`, r, cents/100, cents%100)
+		if r <= 3 {
+			cell += fmt.Sprintf(`<c r="B%d"><f>%s</f></c>`, r, []string{"SUM(A1:A10000)", "SUM(A:A)/2", `SUMIF(A:A,"&gt;0")`}[r-1])
+		}
+		return cell
+	})})).sheets[0].data
+	for i, want := range []int{total, total / 2, total} {
+		if c := d.cellsOf(d.row(i + 1))[1]; c.v != numberSource(float64(want)/100) {
+			t.Errorf("%s is %s, want %d cents", d.formula(c), c.v, want)
+		}
+	}
+}
+
+// The values that are added up go on where the conditions' sheet has ended: an
+// empty cell meets "<>y".
+func TestCalcConditionsEndBefore(t *testing.T) {
+	short := calcSheetXML(map[string]any{"A1": "n", "A2": "y", "A3": "n"})
+	long := map[string]any{}
+	for r := 1; r <= 30; r++ {
+		long[fmt.Sprintf("B%d", r)] = r
+	}
+	for i, f := range []string{`SUMIF(Sheet1!A:A,"<>y",B:B)`, `SUMIFS(B1:B30,Sheet1!A1:A30,"")`, `AVERAGEIF(Sheet1!A:A,"",B:B)`, `_xlfn.MAXIFS(B:B,Sheet1!A:A,"<>y")`, `COUNTIFS(Sheet1!A:A,"<>y",B:B,">0")`, `SUMIF(Sheet1!A1:A5,"<>y",B26)`} {
+		long[fmt.Sprintf("D%d", i+1)] = "=" + f
+	}
+	b := calculated(t, bookOf(t, []string{short, calcSheetXML(long)}))
+	wantResults(t, b, 1, map[string]string{"D1": "463", "D2": "459", "D3": "17", "D4": "30", "D5": "29", "D6": "113"})
 }
 
 func TestCalcFrom1904(t *testing.T) {

@@ -59,6 +59,10 @@ type calcArray struct {
 	v    []calcVal
 }
 
+// gapV is an argument left empty, F(1,,2). Most functions take it for an
+// empty cell.
+var gapV = calcVal{off: 1}
+
 func numV(n float64) calcVal { return calcVal{kind: vNumber, n: n} }
 
 // aboutV is a number that Excel may have a digit or two at the end
@@ -270,23 +274,17 @@ func known(v float64) bool { return roundedTo(v, 15) == v }
 
 // cutOff rounds down or up where Excel is certain to do the same: a number
 // just beside a step is not.
-func (e *calcEval) cutOff(v calcVal, places int, how byte) float64 {
-	out := rounded(v.n, places, how)
-	if !known(v.n) && roundedDigits(v.n, 17, places, how) != out {
-		e.lose()
-	}
-	if v.off > 0 && (roundedDigits(v.n-v.off, 17, places, how) != out || roundedDigits(v.n+v.off, 17, places, how) != out) {
+func (e *calcEval) cutOff(v float64, places int, how byte) float64 {
+	out := rounded(v, places, how)
+	if !known(v) && roundedDigits(v, 17, places, how) != out {
 		e.lose()
 	}
 	return out
 }
 
 // floor is the whole number at or below v.
-func (e *calcEval) floor(v calcVal) float64 {
-	if v.n == math.Trunc(v.n) && v.off == 0 {
-		return v.n
-	}
-	if v.n < 0 {
+func (e *calcEval) floor(v float64) float64 {
+	if v < 0 {
 		return e.cutOff(v, 0, roundUp)
 	}
 	return e.cutOff(v, 0, roundDown)
@@ -308,7 +306,7 @@ func sameText(a, b string) (same, sure bool) {
 		return len(a) == len(b) && strings.EqualFold(a, b), true
 	}
 	if strings.EqualFold(a, b) {
-		return true, !strings.ContainsAny(a+b, "ſKÅİıß")
+		return true, !strings.ContainsAny(a+b, "ſKÅİıßẞς")
 	}
 	return false, plainest(a) != plainest(b)
 }
@@ -338,6 +336,8 @@ func plainest(s string) string {
 		case r == 'ß':
 			b.WriteByte('s')
 			r = 's'
+		case r == 'ς': // (Σ at the end of a word)
+			r = 'σ'
 		case r == 0x3000 || r == 0xA0:
 			r = ' '
 		case r == 'ı':
@@ -433,3 +433,20 @@ func wildMatch(pattern, text []rune, whole bool) bool {
 }
 
 func isWild(s string) bool { return strings.ContainsAny(s, "*?~") }
+
+// pattern is a text with signs that stand for others, ready for wildMatch.
+// What a ~ before anything but ?, * and ~ does isn't certain: Excel doesn't
+// find "~5 kg" by the same text.
+func (e *calcEval) pattern(s string) []rune {
+	p := []rune(strings.ToLower(s))
+	for i := 0; i < len(p); i++ {
+		if p[i] != '~' {
+			continue
+		}
+		if i++; i == len(p) || !strings.ContainsRune("?*~", p[i]) {
+			e.lose()
+			break
+		}
+	}
+	return p
+}

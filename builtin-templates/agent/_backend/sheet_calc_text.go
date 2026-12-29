@@ -132,12 +132,15 @@ func (e *calcEval) found(in []calcVal, wild bool) calcVal {
 		a, b = strings.ToLower(a), strings.ToLower(b)
 	}
 	what, text := e.units(a), e.units(b)
+	if wild && isWild(a) {
+		e.pattern(a)
+	}
 	from := int(max(min(e.whole(in, 2, 1), 1<<20), -1))
 	if from < 1 {
 		return errV(errValue)
 	}
 	if len(what) == 0 {
-		if from == 1 {
+		if from == 1 && len(text) > 0 {
 			return numV(1)
 		}
 		return e.lose()
@@ -179,7 +182,7 @@ func (e *calcEval) shown(v calcVal, code string) calcVal {
 		}
 		v = numV(n)
 	}
-	n, off := e.num([]calcVal{v}, 0, 0), v.off
+	n := e.num([]calcVal{v}, 0, 0)
 	switch {
 	case code == "":
 		return textV("")
@@ -188,11 +191,14 @@ func (e *calcEval) shown(v calcVal, code string) calcVal {
 			return textV(s)
 		}
 		return e.lose()
-	case !plainFormat(code):
+	case len(code) > excelMostText || !plainFormat(code):
 		return e.lose()
 	}
 	f := e.forms[code]
 	if f == nil {
+		if len(e.forms) > 1000 {
+			clear(e.forms)
+		}
 		f = parseFormat(code)
 		e.forms[code] = f
 	}
@@ -203,15 +209,8 @@ func (e *calcEval) shown(v calcVal, code string) calcVal {
 		}
 	}
 	s, _ := f.number(n, e.b.d1904)
-	if off > 0 {
-		a, _ := f.number(n-off, e.b.d1904)
-		b, _ := f.number(n+off, e.b.d1904)
-		if a != s || b != s {
-			return e.lose()
-		}
-	}
-	if s == tooWide {
-		return e.lose()
+	if s == tooWide || n < 0 && !strings.ContainsAny(s, "123456789-(") {
+		return e.lose() // (whether what is left of -0.001 is 0.00 or -0.00)
 	}
 	return textV(s)
 }
@@ -271,7 +270,7 @@ func plainFormat(code string) bool {
 	return true
 }
 
-func init() {
+func textFuncs() {
 	addFuncs(map[string]calcFunc{
 		"LEN": textFunc(1, 1, func(e *calcEval, s []rune, _ []calcVal) calcVal { return numV(float64(len(s))) }),
 		"LEFT": textFunc(1, 2, func(e *calcEval, s []rune, in []calcVal) calcVal {
@@ -381,8 +380,8 @@ func init() {
 			if in[0].kind == vBool {
 				return e.lose()
 			}
-			n, off := e.number(in[0])
-			return calcVal{kind: vNumber, n: n, off: off}
+			n, _ := e.number(in[0])
+			return numV(n)
 		}},
 		"FIXED": {least: 1, most: 3, args: "vvv", do: func(e *calcEval, in []calcVal) calcVal {
 			places := e.signed(in, 1, 2)
@@ -396,7 +395,7 @@ func init() {
 			if places > 0 {
 				code += "." + strings.Repeat("0", int(places))
 			}
-			return e.shown(e.first(in), code)
+			return e.shown(numV(e.num(in, 0, 0)), code)
 		}},
 		"CHAR": {least: 1, most: 1, args: "v", do: func(e *calcEval, in []calcVal) calcVal {
 			n := e.whole(in, 0, 0)

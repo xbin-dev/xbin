@@ -8,7 +8,10 @@ package main
 
 import (
 	"math"
+	"slices"
 	"strings"
+	"sync"
+	"unicode/utf8"
 )
 
 // calcFunc is a function a formula can call.
@@ -28,7 +31,22 @@ type calcFunc struct {
 	once bool                                      // with an array for one value only an array formula goes through it
 }
 
+// calcFuncs has them by name. The first calculation fills it, and no init: the
+// process that reads a document begins and ends in docproc.go's, before the
+// files after that one have had theirs.
 var calcFuncs = map[string]*calcFunc{}
+
+var fillFuncs = sync.OnceFunc(func() {
+	for _, family := range []func(){logicFuncs, findFuncs, ifsFuncs, statsFuncs, spreadFuncs, mathFuncs, moneyFuncs, dateFuncs, textFuncs} {
+		family()
+	}
+})
+
+// calcNewer are those that came after 2007. A file marks them (_xlfn.IFNA),
+// and without the mark, as a script writes them that doesn't know of it, Excel
+// takes them for names it has never heard of.
+var calcNewer = strings.Fields(`CEILING.MATH CONCAT COVARIANCE.P COVARIANCE.S DAYS FLOOR.MATH FORECAST.LINEAR IFNA IFS ISOWEEKNUM MAXIFS MINIFS MODE.SNGL
+	PERCENTILE.EXC PERCENTILE.INC QUARTILE.EXC QUARTILE.INC RANK.AVG RANK.EQ STDEV.P STDEV.S SWITCH TEXTJOIN UNICHAR UNICODE VAR.P VAR.S XLOOKUP XMATCH XOR`)
 
 func addFuncs(m map[string]calcFunc) {
 	for name, f := range m {
@@ -71,10 +89,9 @@ var calcBroke func(any)
 func (e *calcEval) try(f *calcFrame) (v calcVal, needs []calcArea, ok bool) {
 	c := &f.s.d.cells[f.j]
 	m := &f.s.d.formulas[c.f-1]
-	if f.tree == nil {
-		f.tree = e.tree(m.text)
-	}
-	if f.tree == nil {
+	e.spend(8 + len(m.text)/8)
+	t := e.tree(m.text)
+	if t == nil {
 		return v, nil, false
 	}
 	_, array := f.s.d.arrays[c.f]
@@ -91,7 +108,7 @@ func (e *calcEval) try(f *calcFrame) (v calcVal, needs []calcArea, ok bool) {
 			needs, ok = nil, false
 		}
 	}()
-	v = e.top(f.tree)
+	v = e.top(t)
 	if e.lost {
 		return v, nil, false
 	}
@@ -101,8 +118,9 @@ func (e *calcEval) try(f *calcFrame) (v calcVal, needs []calcArea, ok bool) {
 func (k *sheetCalc) tree(text string) *formulaNode {
 	t, ok := k.trees[text]
 	if !ok {
-		if len(k.trees) > 1<<12 {
+		if k.wide += len(text); k.wide > calcMostTree {
 			clear(k.trees)
+			k.wide = len(text)
 		}
 		t = parseFormula(text)
 		k.trees[text] = t
@@ -217,6 +235,9 @@ func (e *calcEval) value(n *formulaNode) calcVal {
 
 func (e *calcEval) call(n *formulaNode) calcVal {
 	if n.fn == nil {
+		if slices.Contains(calcNewer, n.s) != (n.on != "") {
+			return e.lose()
+		}
 		if n.fn = calcFuncs[n.s]; n.fn == nil {
 			return e.lose()
 		}
@@ -236,7 +257,7 @@ func (e *calcEval) call(n *formulaNode) calcVal {
 		how := f.how(i)
 		switch {
 		case x.op == foGap:
-			if !f.gaps {
+			if v = gapV; !f.gaps {
 				return e.lose()
 			}
 		case how == 'a':
@@ -292,7 +313,9 @@ func (e *calcEval) call(n *formulaNode) calcVal {
 }
 
 // apply calls a function. Most answer an error with an error; which one, if
-// there are two, isn't certain.
+// there are two, isn't certain. Where a number isn't known to its last digit
+// the function is asked at both ends of what it may be: that says how far off
+// its answer is, and an answer that depends on it is none.
 func (e *calcEval) apply(f *calcFunc, in []calcVal) calcVal {
 	if !f.errs {
 		bad := ""
@@ -308,7 +331,41 @@ func (e *calcEval) apply(f *calcFunc, in []calcVal) calcVal {
 			return errV(bad)
 		}
 	}
-	return e.failed(f.do(e, in))
+	v := e.fits(e.failed(f.do(e, in)))
+	if strings.Trim(f.args, "vw,") != "" { // (what looks through cells sees to it itself)
+		return v
+	}
+	for i, x := range in {
+		if x.kind != vNumber || x.off == 0 {
+			continue
+		}
+		far := 0.0
+		for _, n := range [2]float64{x.n - x.off, x.n + x.off} {
+			in[i] = numV(n)
+			w := e.failed(f.do(e, in))
+			if w.kind != v.kind || w.s != v.s || v.kind == vBool && w.n != v.n {
+				e.lose()
+			}
+			far = max(far, math.Abs(w.n-v.n))
+		}
+		in[i] = x
+		if v.kind == vNumber {
+			v.off += far
+		}
+	}
+	return v
+}
+
+// fits: a number that is larger than any is an error, and so is a text longer
+// than a cell holds, inside of a formula too.
+func (e *calcEval) fits(v calcVal) calcVal {
+	switch {
+	case v.kind == vNumber && (math.IsInf(v.n, 0) || math.IsNaN(v.n)):
+		return errV(errNum)
+	case v.kind == vText && len(v.s) > viewMaxText && utf8.RuneCountInString(v.s) > viewMaxText:
+		return e.lose()
+	}
+	return v
 }
 
 // number is what a value counts for in a calculation.
@@ -320,7 +377,7 @@ func (e *calcEval) number(v calcVal) (n, off float64) {
 		return v.n, 0
 	case vText:
 		n, is := textNumber(v.s, e.b.d1904)
-		if is == perhapsNumberText || v.off > 0 {
+		if is == perhapsNumberText || v.off > 0 || strings.EqualFold(v.s, "true") || strings.EqualFold(v.s, "false") {
 			e.lose()
 		} else if is == noNumberText {
 			e.fault = errValue
@@ -435,254 +492,4 @@ func (e *calcEval) truth(v calcVal) bool {
 	}
 	n, _ := e.number(v)
 	return n != 0
-}
-
-// --- operators ---------------------------------------------------------------------------
-
-func (e *calcEval) unary(op byte, v calcVal) calcVal {
-	if v.kind == vError {
-		return v
-	}
-	n, off := e.number(v)
-	if op == foPercent {
-		return e.failed(calcVal{kind: vNumber, n: n / 100, off: off / 100})
-	}
-	return e.failed(calcVal{kind: vNumber, n: 0 - n, off: off})
-}
-
-// operate is an operator with something on both sides. last: it is what the
-// formula does last, and Excel takes a sum that is almost nothing beside what
-// was added for nothing then (=0.5-0.4-0.1 is 0, =(0.5-0.4-0.1) isn't).
-func (e *calcEval) operate(n *formulaNode, last bool) calcVal {
-	a, b := e.oneOf(n.in[0]), e.oneOf(n.in[1])
-	if a.kind != vArray && b.kind != vArray {
-		return e.binary(n.op, a, b, last)
-	}
-	return e.spread([]calcVal{a, b}, func(x []calcVal) calcVal {
-		if v, ok := simply(n.op, &x[0], &x[1]); ok {
-			return v
-		}
-		return e.binary(n.op, x[0], x[1], false)
-	})
-}
-
-// simply is an operator between numbers nothing is uncertain about: SUMPRODUCT
-// goes over a hundred thousand of them in one formula.
-func simply(op byte, a, b *calcVal) (v calcVal, ok bool) {
-	if a.kind != vNumber && a.kind != vBool || b.kind != vNumber && b.kind != vBool || a.off != 0 || b.off != 0 {
-		return v, false
-	}
-	if op == foMul {
-		v = calcVal{kind: vNumber, n: a.n*b.n + 0}
-		return v, math.Abs(v.n) <= math.MaxFloat64
-	}
-	most := max(math.Abs(a.n), math.Abs(b.n))
-	if d := math.Abs(a.n - b.n); a.kind != b.kind || most >= 1<<49 || d != 0 && d < most*0x1p-43 {
-		return v, false
-	}
-	switch op {
-	case foEq:
-		return boolV(a.n == b.n), true
-	case foNe:
-		return boolV(a.n != b.n), true
-	case foLt:
-		return boolV(a.n < b.n), true
-	case foLe:
-		return boolV(a.n <= b.n), true
-	case foGt:
-		return boolV(a.n > b.n), true
-	case foGe:
-		return boolV(a.n >= b.n), true
-	}
-	return v, false
-}
-
-func (e *calcEval) binary(op byte, a, b calcVal, last bool) calcVal {
-	if a.kind == vError {
-		if b.kind == vError && a.s != b.s {
-			return e.lose()
-		}
-		return a
-	}
-	if b.kind == vError {
-		return b
-	}
-	switch op {
-	case foJoin:
-		s := e.words(a) + e.words(b)
-		if len(s) > 4*viewMaxText {
-			return e.lose()
-		}
-		return textV(s)
-	case foEq, foNe:
-		return boolV(e.compare(a, b, true) == 0 == (op == foEq))
-	case foLt:
-		return boolV(e.compare(a, b, false) < 0)
-	case foLe:
-		return boolV(e.compare(a, b, false) <= 0)
-	case foGt:
-		return boolV(e.compare(a, b, false) > 0)
-	case foGe:
-		return boolV(e.compare(a, b, false) >= 0)
-	}
-	x, xoff := e.number(a)
-	if e.fault != "" {
-		return e.failed(a)
-	}
-	y, yoff := e.number(b)
-	if e.fault != "" {
-		return e.failed(b)
-	}
-	r, off := 0.0, 0.0
-	switch op {
-	case foAdd, foSub:
-		if op == foSub {
-			y = -y
-		}
-		r, off = x+y, xoff+yoff
-		if most := max(math.Abs(x), math.Abs(y)); math.Abs(r) < most*0x1p-44 {
-			if last && math.Abs(r) <= most*0x1p-50 {
-				return numV(0)
-			}
-			off = max(off, math.Abs(r)) // noise, whatever its digits say
-		}
-	case foMul:
-		r, off = x*y, math.Abs(x)*yoff+math.Abs(y)*xoff
-	case foDiv:
-		if y == 0 && yoff == 0 {
-			return errV(errDiv)
-		}
-		if yoff >= math.Abs(y) {
-			return e.lose()
-		}
-		r = x / y
-		off = (xoff + math.Abs(r)*yoff) / math.Abs(y)
-	case foPow:
-		return e.power(calcVal{n: x, off: xoff}, calcVal{n: y, off: yoff})
-	}
-	if math.IsInf(r, 0) || math.IsNaN(r) {
-		return errV(errNum)
-	}
-	return calcVal{kind: vNumber, n: r + 0, off: off}
-}
-
-func (e *calcEval) power(a, b calcVal) calcVal {
-	x, y := a.n, b.n
-	switch {
-	case x == 0 && y == 0:
-		return errV(errNum)
-	case x == 0 && y < 0:
-		return errV(errDiv)
-	case x < 0 && y != math.Trunc(y):
-		return errV(errNum)
-	case a.off > 0 && a.off > math.Abs(x)*0x1p-40, b.off > 0:
-		return e.lose()
-	}
-	r := precisePow(x, y)
-	if math.IsInf(r, 0) || math.IsNaN(r) {
-		return errV(errNum)
-	}
-	off := math.Abs(r) * 0x1p-51
-	if y == 1 || y == 2 || x == math.Trunc(x) && y == math.Trunc(y) && y > 0 && math.Abs(r) < 1<<53 {
-		off = 0
-	}
-	if x != 0 {
-		off += math.Abs(r*y/x) * a.off
-	}
-	return calcVal{kind: vNumber, n: r, off: off}
-}
-
-// precisePow is x to the power of y, right to the last digit where y is a
-// whole number: a loan over 360 months multiplies an error by as much.
-func precisePow(x, y float64) float64 {
-	n := math.Abs(y)
-	if y != math.Trunc(y) || n > 1<<20 || n <= 2 || math.IsInf(math.Pow(x, y), 0) || math.Pow(math.Abs(x), n) < 1e-280 || math.Pow(math.Abs(x), n) > 1e280 {
-		return math.Pow(x, y)
-	}
-	// numbers of twice the digits: hi + lo
-	mul := func(ah, al, bh, bl float64) (float64, float64) {
-		p := ah * bh
-		q := math.FMA(ah, bh, -p) + ah*bl + al*bh
-		s := p + q
-		return s, q - (s - p)
-	}
-	rh, rl, bh, bl := 1.0, 0.0, x, 0.0
-	for k := int64(n); k > 0; k >>= 1 {
-		if k&1 == 1 {
-			rh, rl = mul(rh, rl, bh, bl)
-		}
-		bh, bl = mul(bh, bl, bh, bl)
-	}
-	if y > 0 {
-		return rh + rl
-	}
-	q := 1 / rh
-	return q + q*(math.FMA(-q, rh, 1)-q*rl)
-}
-
-// compare: which of two values comes first; 0: they are equal. Numbers come
-// before texts, and those before TRUE and FALSE. An empty cell is the 0, ""
-// or FALSE that goes with the other one. Numbers are the same when their first
-// 15 digits are. equal: only that matters, not the order.
-func (e *calcEval) compare(a, b calcVal, equal bool) int {
-	nothing := func(v, beside calcVal) calcVal {
-		if v.kind == vEmpty {
-			return calcVal{kind: beside.kind}
-		}
-		return v
-	}
-	a, b = nothing(a, b), nothing(b, a)
-	hollow := func(v calcVal) bool { return v.kind == vText && v.off > 0 }
-	if a.kind != b.kind {
-		if hollow(a) || hollow(b) {
-			e.lose()
-		}
-		return int(a.kind) - int(b.kind) // (in this order the kinds are declared)
-	}
-	switch a.kind {
-	case vText:
-		if equal {
-			same, sure := sameText(a.s, b.s)
-			if !sure {
-				e.lose()
-			}
-			if same {
-				return 0
-			}
-			return 1
-		}
-		o, sure := orderText(a.s, b.s)
-		if !sure {
-			e.lose()
-		}
-		return o
-	case vNumber, vBool:
-		return e.compareNumbers(a, b)
-	case vEmpty:
-		return 0
-	}
-	e.lose()
-	return 0
-}
-
-func (e *calcEval) compareNumbers(a, b calcVal) int {
-	d := math.Abs(a.n - b.n)
-	off, most := a.off+b.off, max(math.Abs(a.n), math.Abs(b.n))
-	switch {
-	case d == 0 && off == 0:
-		return 0
-	case most >= 1<<49 && d < 1<<10: // whole numbers of more than 15 digits
-		if d > 0 {
-			e.lose()
-		}
-		return 0
-	case d+off <= most*0x1p-49:
-		return 0
-	case d-off < most*0x1p-44:
-		e.lose()
-		return 0
-	case a.n < b.n:
-		return -1
-	}
-	return 1
 }
