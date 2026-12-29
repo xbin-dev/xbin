@@ -3051,6 +3051,15 @@ it took too long.
 - A style: `b` `i` `u` `x` (bold, italic, underlined, struck out), `c` `bg`
   (#RRGGBB), `z` (points, unless about 11), `h` `v` (across, down), `w` wraps, `n`
   indent, `e` edges (`t r b l`, a capital: heavy), `t` a table's header row.
+- No number is another one for being shown: a column is at least as wide as the
+  longest of its numbers as they are shown, a number below zero keeps its minus
+  unless its format has a section for such numbers alone, and a time is never
+  rounded into the next day (`v` has it to the millisecond).
+- A text file: what stands between its cells is found by looking at many lines,
+  or said by a first line `sep=;`, which is no row. A row is a line, an empty one
+  too, and a cell's text is what is written there. UTF-8 and UTF-16 are read
+  (with their marks or without), and Windows-1250 and 1252. A row of words over
+  figures or dates is its headings: they have `t` and stay in sight.
 - Formulas the file has no result for (openpyxl's, `sheet_write`'s), or none to
   believe (`fullCalcOnLoad`), are calculated, for four seconds at most.
 

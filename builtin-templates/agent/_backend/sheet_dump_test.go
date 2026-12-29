@@ -16,6 +16,10 @@ func openWhole(ctx context.Context, data []byte) (b *viewBook, pages [][]*sheetP
 	if b, err = openSheets(ctx, data); err != nil {
 		return nil, nil, err
 	}
+	return wholeOf(ctx, b, data)
+}
+
+func wholeOf(ctx context.Context, b *viewBook, data []byte) (_ *viewBook, pages [][]*sheetPage, err error) {
 	for i := range b.sheets {
 		if err := b.readSheet(ctx, data, b.sheets[i]); err != nil {
 			return b, nil, err
@@ -37,8 +41,9 @@ func openWhole(ctx context.Context, data []byte) (b *viewBook, pages [][]*sheetP
 	return b, pages, nil
 }
 
-// TestSheetDump writes what the viewer shows of the workbooks in a folder,
-// one JSON file each, to be compared with what another program shows:
+// TestSheetDump writes what the viewer shows of the workbooks and the tables
+// in a folder, one JSON file each, to be compared with what another program
+// shows:
 // SHEET_DUMP_IN=<folder> SHEET_DUMP_OUT=<folder> go test -run TestSheetDump
 func TestSheetDump(t *testing.T) {
 	in, out := os.Getenv("SHEET_DUMP_IN"), os.Getenv("SHEET_DUMP_OUT")
@@ -46,6 +51,8 @@ func TestSheetDump(t *testing.T) {
 		t.Skip("SHEET_DUMP_IN and SHEET_DUMP_OUT name no folders")
 	}
 	files, _ := filepath.Glob(filepath.Join(in, "*.xls*"))
+	tables, _ := filepath.Glob(filepath.Join(in, "*.[ct]sv"))
+	files = append(files, tables...)
 	for _, f := range files {
 		data, err := os.ReadFile(f)
 		if err != nil {
@@ -64,7 +71,15 @@ func TestSheetDump(t *testing.T) {
 		}
 		t0 := time.Now()
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		b, pages, err := openWhole(ctx, data)
+		var b *viewBook
+		var pages [][]*sheetPage
+		if strings.HasSuffix(f, "sv") {
+			if b, err = openTable(ctx, data, f); err == nil {
+				b, pages, err = wholeOf(ctx, b, data)
+			}
+		} else {
+			b, pages, err = openWhole(ctx, data)
+		}
 		cancel()
 		if err != nil {
 			got.Error = err.Error()

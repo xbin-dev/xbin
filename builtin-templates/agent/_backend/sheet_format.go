@@ -4,21 +4,26 @@
 // scientific format but one, and dates from 1900 where the workbook counts
 // from 1904; and it takes a cell of a workbook for each. This takes the
 // format's text (ECMA-376 part 1, 18.8.31, and what Excel does with it).
+// Dates and times are sheet_dates.go's.
 //
-// Two things are not Excel's: a date in the computer's own short format is
-// written year-month-day, the same for everybody, and a number without a
-// format keeps all its whole digits. Month and day names are English, but
-// for a format that names another language (sheet_look.go asks excelize).
+// Some things are not Excel's: a date in the computer's own short format is
+// written year-month-day, the same for everybody, a number without a format
+// keeps all its whole digits, and one below zero keeps its minus unless the
+// format has a section for such numbers alone. Month and day names are
+// English, but for a format that names another language.
 package main
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
-	"time"
+	"unicode/utf8"
 
 	"github.com/xuri/excelize/v2"
 )
+
+const maxFormat = 255 // characters: what Excel takes for one
 
 // builtinFormats are the formats a file names by number alone.
 var builtinFormats = map[int]string{
@@ -33,15 +38,23 @@ var builtinFormats = map[int]string{
 }
 
 // formatCode is the text of format id: the file's own, else the built-in
-// ("" General). The East Asian dates (27 to 36, 50 to 58) are dates.
+// ("" General). 27 to 36 and 50 to 58 are those of the programs of East Asia,
+// and which one a number names is another in each country: a date in all of
+// them, a time in all of them (32, 33), or a date here and a time there. Those
+// are shown as what the value is: below 1 it has no day.
 func formatCode(id int, own map[int]string) string {
 	if c, ok := own[id]; ok {
-		if strings.EqualFold(strings.TrimSpace(c), "general") {
+		if strings.EqualFold(strings.TrimSpace(c), "general") || len(c) > maxFormat && utf8.RuneCountInString(c) > maxFormat {
 			return ""
 		}
 		return c
 	}
-	if id >= 27 && id <= 36 || id >= 50 && id <= 58 {
+	switch {
+	case id == 32 || id == 33:
+		return builtinFormats[id-12]
+	case id == 34 || id == 35 || id == 52 || id == 53 || id == 55 || id == 56:
+		return "[<1]h:mm;yyyy-mm-dd hh:mm"
+	case id >= 27 && id <= 36 || id >= 50 && id <= 58:
 		return builtinFormats[14]
 	}
 	return builtinFormats[id]
@@ -73,8 +86,9 @@ type fmtSection struct {
 	than   float64
 	date   bool
 	ampm   bool
-	group  bool // thousands stand apart
-	scale  int  // commas after the last digit: each a thousand less
+	lang   uint16 // what its months and days are named in (langOf)
+	group  bool   // thousands stand apart
+	scale  int    // commas after the last digit: each a thousand less
 	digits bool
 }
 
@@ -82,21 +96,23 @@ type numFormat struct {
 	numbers []*fmtSection
 	text    *fmtSection // for a text (nil: as it is)
 	date    bool        // some of it is a date or a time
-	named   bool        // it writes a month's or a day's name in a language of its own
-	conds   bool
+	steady  bool        // of two numbers on one side of zero, the larger is never shown shorter
 }
 
 func parseFormat(code string) *numFormat {
 	f := &numFormat{}
 	all := []*fmtSection{}
-	for rest, more := code, true; more && len(all) < 4; {
-		var s *fmtSection
-		var lang bool
-		s, lang, rest, more = parseSection(rest)
+	for rest, more := []rune(code), true; more && len(all) < 4; {
+		s, n := parseSection(rest, true)
+		if s.date && (hasPart(s, fpDigit) || hasPart(s, fpText) || len(all) == 3) {
+			// (0.0 kg, #,##0 USD, @ kg: no date, which has no places for digits. Excel wants such letters in quotes, others write them so)
+			s, n = parseSection(rest, false)
+		}
 		all = append(all, s)
 		f.date = f.date || s.date
-		f.named = f.named || lang
-		f.conds = f.conds || s.op != ""
+		if more = n < len(rest); more {
+			rest = rest[n+1:]
+		}
 	}
 	f.numbers = all
 	if n := len(all); n == 4 {
@@ -107,7 +123,22 @@ func parseFormat(code string) *numFormat {
 			f.numbers = all[:n-1]
 		}
 	}
+	f.steady = !slices.ContainsFunc(f.numbers, func(s *fmtSection) bool { return !s.steady() })
 	return f
+}
+
+// steady: how long a number is depends on its digits before the point alone.
+func (s *fmtSection) steady() bool {
+	part := false
+	for _, p := range s.parts {
+		switch {
+		case p.kind == fpPoint:
+			part = true
+		case p.kind == fpDigit && p.s == "#" && part, p.kind == fpDate, p.kind == fpGeneral, p.kind == fpText, p.kind == fpExp, p.kind == fpSlash:
+			return false
+		}
+	}
+	return s.op == ""
 }
 
 func hasPart(s *fmtSection, kind byte) bool {
@@ -119,8 +150,9 @@ func hasPart(s *fmtSection, kind byte) bool {
 	return false
 }
 
-// parseSection reads a format up to its next semicolon.
-func parseSection(code string) (s *fmtSection, lang bool, rest string, more bool) {
+// parseSection reads a format up to its next semicolon, which is at end.
+// dates: the letters of a date and a time are its parts, not letters.
+func parseSection(r []rune, dates bool) (s *fmtSection, end int) {
 	s = &fmtSection{}
 	lit := func(t string) {
 		if k := len(s.parts) - 1; k >= 0 && s.parts[k].kind == fpLiteral {
@@ -129,18 +161,14 @@ func parseSection(code string) (s *fmtSection, lang bool, rest string, more bool
 		}
 		s.parts = append(s.parts, fmtPart{fpLiteral, t})
 	}
-	r := []rune(code)
 	commas := 0 // seen since the last digit
-	foreign := false
-	for i := 0; i < len(r); i++ {
+	i := 0
+	for ; i < len(r) && r[i] != ';'; i++ {
 		c := r[i]
 		if c != ',' && strings.ContainsRune("0#?.", c) && commas > 0 && c != '.' {
 			s.group, commas = true, 0
 		}
 		switch {
-		case c == ';':
-			s.scale = commas
-			return s, lang, string(r[i+1:]), true
 		case c == '"':
 			j := i + 1
 			for j < len(r) && r[j] != '"' {
@@ -166,7 +194,7 @@ func parseSection(code string) (s *fmtSection, lang bool, rest string, more bool
 			i = j
 			switch low := strings.ToLower(word); {
 			case word == "":
-			case strings.Trim(low, "h") == "" || strings.Trim(low, "m") == "" || strings.Trim(low, "s") == "":
+			case dates && (strings.Trim(low, "h") == "" || strings.Trim(low, "m") == "" || strings.Trim(low, "s") == ""):
 				s.date = true
 				s.parts = append(s.parts, fmtPart{fpDate, "[" + low[:1] + strconv.Itoa(len(low))})
 			case word[0] == '$':
@@ -174,9 +202,7 @@ func parseSection(code string) (s *fmtSection, lang bool, rest string, more bool
 				if sign != "" {
 					lit(sign)
 				}
-				if n := strings.ToUpper(loc); n != "" && !strings.HasSuffix(n, "09") && !strings.HasPrefix(n, "F") && !strings.HasPrefix(n, "X-") {
-					foreign = true
-				}
+				s.lang = langOf(loc)
 			case strings.ContainsRune("<>=", rune(word[0])):
 				s.op = word[:1]
 				if len(word) > 1 && strings.ContainsRune("=>", rune(word[1])) {
@@ -218,31 +244,36 @@ func parseSection(code string) (s *fmtSection, lang bool, rest string, more bool
 		case (c == 'G' || c == 'g') && strings.EqualFold(string(r[i:min(i+7, len(r))]), "general"):
 			s.parts = append(s.parts, fmtPart{fpGeneral, ""})
 			i += 6
-		case strings.EqualFold(string(r[i:min(i+5, len(r))]), "am/pm"):
+		case dates && strings.EqualFold(string(r[i:min(i+5, len(r))]), "am/pm"):
 			s.date, s.ampm = true, true
 			s.parts = append(s.parts, fmtPart{fpDate, "AM"})
 			i += 4
-		case strings.EqualFold(string(r[i:min(i+3, len(r))]), "a/p"):
+		case dates && strings.EqualFold(string(r[i:min(i+3, len(r))]), "a/p"):
 			s.date, s.ampm = true, true
 			s.parts = append(s.parts, fmtPart{fpDate, string(r[i : i+1])})
 			i += 2
-		case strings.ContainsRune("ymdhsebgYMDHSEBG", c):
+		case dates && string(r[i:min(i+5, len(r))]) == "上午/下午":
+			s.date, s.ampm = true, true
+			s.parts = append(s.parts, fmtPart{fpDate, "P"})
+			i += 4
+		case dates && strings.ContainsRune("ymdhsebgYMDHSEBG", c), dates && strings.EqualFold(string(r[i:min(i+3, len(r))]), "aaa"):
 			low := c | 0x20
 			j := i
 			for j < len(r) && r[j]|0x20 == low {
 				j++
 			}
+			if low == 'a' { // (a day's name, in the programs of East Asia)
+				low = 'd'
+			}
 			s.date = true
-			n := j - i
-			s.parts = append(s.parts, fmtPart{fpDate, string(low) + strconv.Itoa(min(n, 9))})
-			lang = lang || foreign && (low == 'm' || low == 'd') && n >= 3
+			s.parts = append(s.parts, fmtPart{fpDate, string(low) + strconv.Itoa(min(j-i, 9))})
 			i = j - 1
 		default:
 			lit(string(c))
 		}
 	}
 	s.scale = commas
-	return s, lang, "", false
+	return s, i
 }
 
 var inkNames = map[string]string{"white": "#FFFFFF", "red": "#FF0000", "green": "#00FF00", "blue": "#0000FF", "yellow": "#FFFF00", "magenta": "#FF00FF", "cyan": "#00FFFF"}
@@ -272,34 +303,60 @@ func (s *fmtSection) holds(v float64) bool {
 	return true
 }
 
+// pick is the section of a format that is for v; nil: none is. The first two
+// may say for what they are. Without that the first is for what is above zero
+// (and for zero, where there are no three), the second for what is below (or
+// for all that the first leaves), and the third for the rest.
+func (f *numFormat) pick(v float64) *fmtSection {
+	n := f.numbers
+	switch {
+	case n[0].op != "" && n[0].holds(v), n[0].op == "" && (len(n) == 1 || v > 0 || v == 0 && len(n) == 2):
+		return n[0]
+	case len(n) > 1 && (n[1].op != "" && n[1].holds(v) || n[1].op == "" && (v < 0 || len(n) == 2)):
+		return n[1]
+	case len(n) > 2 && n[2].holds(v):
+		return n[2]
+	}
+	// (none of them holds: one that has no condition takes it)
+	if i := slices.IndexFunc(n, func(s *fmtSection) bool { return s.op == "" }); i >= 0 {
+		return n[i]
+	}
+	return nil
+}
+
+func (f *numFormat) showsDate(v float64) bool {
+	s := f.pick(v)
+	return s != nil && s.date
+}
+
+// ownMinus: section s of the format says by itself that a number is below
+// zero, since it is for such numbers alone. Any other keeps the number's
+// minus, also where another program drops it (LibreOffice shows -5 as 5.0 by
+// [>100]0;0.0): without it the number is another one.
+func (f *numFormat) ownMinus(s *fmtSection) bool {
+	n := f.numbers
+	below := s.op == "<" || s.op == "<="
+	switch {
+	case !hasPart(s, fpDigit) && !hasPart(s, fpGeneral) && !hasPart(s, fpText) && slices.ContainsFunc(n, func(x *fmtSection) bool { return x.op != "" }):
+		return true // a word for some numbers: [<10]"low";"high"
+	case below && s.than < 0: // (some such formats write a minus and some don't)
+		return slices.ContainsFunc(s.parts, func(p fmtPart) bool { return p.kind == fpLiteral && strings.ContainsAny(p.s, "-−–(") })
+	case s.op != "":
+		return below && s.than == 0
+	case len(n) < 2 || s != n[1]:
+		return false
+	}
+	return len(n) > 2 || n[0].op == "" || n[0].op[0] == '>' && n[0].than == 0
+}
+
 // tooWide is what Excel fills a cell with that can't show its value.
 const tooWide = "########"
 
 // number is v as the format shows it.
 func (f *numFormat) number(v float64, d1904 bool) (text, ink string) {
-	var s *fmtSection
-	n, minus := f.numbers, v < 0
-	switch {
-	case f.conds:
-		// the first two may say for what; the last is for all that is left
-		for i, x := range n {
-			if x.op != "" && x.holds(v) || x.op == "" && (i == len(n)-1 || i == 1 && v < 0 || i == 0 && v > 0 && len(n) > 2) {
-				s = x
-				break
-			}
-		}
-		if s == nil {
-			return tooWide, ""
-		}
-		if s.op != "" && s.op[0] == '<' && s.than <= 0 || s == n[len(n)-1] && len(n) == 2 && n[0].op[:min(1, len(n[0].op))] == ">" && n[0].than == 0 {
-			minus = false
-		}
-	case len(n) > 2 && v == 0:
-		s = n[2]
-	case len(n) > 1 && v < 0:
-		s, minus = n[1], false
-	default:
-		s = n[0]
+	s := f.pick(v)
+	if s == nil {
+		return tooWide, ""
 	}
 	if s.date {
 		text, ok := s.dateText(v, d1904)
@@ -308,22 +365,29 @@ func (f *numFormat) number(v float64, d1904 bool) (text, ink string) {
 		}
 		return text, s.ink
 	}
+	minus := v < 0 && !f.ownMinus(s)
+	v = math.Abs(v)
 	if !s.digits {
-		out, some := "", false
+		out := ""
+		for _, p := range s.parts {
+			if p.kind == fpPercent {
+				v *= 100
+			}
+		}
 		for _, p := range s.parts {
 			switch p.kind {
 			case fpGeneral, fpText:
-				out, some = out+generalText(strconv.FormatFloat(math.Abs(v), 'f', -1, 64)), true
+				out += generalText(strconv.FormatFloat(v, 'f', -1, 64))
 			default:
 				out += p.s
 			}
 		}
-		if minus && (some || out != "") {
+		if minus && out != "" {
 			out = "-" + out
 		}
 		return out, s.ink
 	}
-	out, zero := s.numberText(math.Abs(v))
+	out, zero := s.numberText(v)
 	if minus && !zero {
 		out = "-" + out
 	}
@@ -613,143 +677,6 @@ func nearest(v float64, most int) (num, den int) {
 	return n1, d1
 }
 
-// --- dates ---------------------------------------------------------------------
-
-// serialDate is the day a workbook counts as n. The first of January 1900 is
-// 1, and 1900 had a 29th of February (60), as Lotus 1-2-3 had it.
-func serialDate(n int, d1904 bool) (y int, m time.Month, d, weekday int) {
-	if d1904 {
-		n += 1462
-	}
-	weekday = (n + 6) % 7
-	switch {
-	case n == 0:
-		return 1900, 1, 0, weekday
-	case n == 60:
-		return 1900, 2, 29, weekday
-	case n < 60:
-		n++
-	}
-	t := time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC).AddDate(0, 0, n)
-	return t.Year(), t.Month(), t.Day(), weekday
-}
-
-const lastDay = 2958465 // the end of the year 9999
-
-func (s *fmtSection) dateText(v float64, d1904 bool) (string, bool) {
-	if v < 0 || v >= lastDay+1 || d1904 && v >= lastDay-1461 {
-		return "", false
-	}
-	places := 0
-	for _, p := range s.parts {
-		if p.kind == fpDate && p.s[0] == '.' {
-			places = int(p.s[1] - '0')
-		}
-	}
-	unit := math.Pow10(places)
-	ticks := int64(math.Round(v * 86400 * unit)) // whole seconds, or parts of one where they are shown
-	secs := ticks / int64(unit)
-	frac := ticks % int64(unit)
-	y, mon, day, wd := serialDate(int(secs/86400), d1904)
-	h, mi, sec := int(secs/3600%24), int(secs/60%60), int(secs%60)
-	two := func(n, w int) string {
-		if w >= 2 && n < 10 {
-			return "0" + strconv.Itoa(n)
-		}
-		return strconv.Itoa(n)
-	}
-	var b strings.Builder
-	for i, p := range s.parts {
-		if p.kind != fpDate {
-			b.WriteString(p.s)
-			continue
-		}
-		n := 0
-		if len(p.s) > 1 {
-			n = int(p.s[len(p.s)-1] - '0')
-		}
-		switch p.s[0] {
-		case 'y', 'e':
-			if n <= 2 && p.s[0] == 'y' {
-				b.WriteString(two(y%100, 2))
-			} else {
-				b.WriteString(strconv.Itoa(y))
-			}
-		case 'b':
-			b.WriteString(strconv.Itoa(y + 543))
-		case 'm':
-			if s.minutes(i) {
-				b.WriteString(two(mi, n))
-				break
-			}
-			switch {
-			case n <= 2:
-				b.WriteString(two(int(mon), n))
-			case n == 3:
-				b.WriteString(mon.String()[:3])
-			case n == 5:
-				b.WriteString(mon.String()[:1])
-			default:
-				b.WriteString(mon.String())
-			}
-		case 'd':
-			switch {
-			case n <= 2:
-				b.WriteString(two(day, n))
-			case n == 3:
-				b.WriteString(time.Weekday(wd).String()[:3])
-			default:
-				b.WriteString(time.Weekday(wd).String())
-			}
-		case 'h':
-			if s.ampm {
-				b.WriteString(two((h+11)%12+1, n))
-			} else {
-				b.WriteString(two(h, n))
-			}
-		case 's':
-			b.WriteString(two(sec, n))
-		case '.':
-			b.WriteString("." + strings.Repeat("0", max(0, places-len(strconv.FormatInt(frac, 10)))) + strconv.FormatInt(frac, 10))
-		case 'A', 'a':
-			mark := "AM"
-			if h >= 12 {
-				mark = "PM"
-			}
-			if len(p.s) == 1 {
-				mark = mark[:1]
-			}
-			if p.s == "a" {
-				mark = strings.ToLower(mark)
-			}
-			b.WriteString(mark)
-		case '[':
-			all := map[byte]int64{'h': secs / 3600, 'm': secs / 60, 's': secs}[p.s[1]]
-			t := strconv.FormatInt(all, 10)
-			b.WriteString(strings.Repeat("0", max(0, n-len(t))) + t)
-		}
-	}
-	return b.String(), true
-}
-
-// minutes: the m at i means minutes: an hour comes before it or seconds after.
-func (s *fmtSection) minutes(i int) bool {
-	for j := i - 1; j >= 0; j-- {
-		if p := s.parts[j]; p.kind == fpDate && p.s[0] != 'A' && p.s[0] != 'a' {
-			if p.s[0] == 'h' || strings.HasPrefix(p.s, "[h") {
-				return true
-			}
-			break
-		}
-	}
-	for _, p := range s.parts[i+1:] {
-		if p.kind == fpDate {
-			return p.s[0] == 's' || strings.HasPrefix(p.s, "[s")
-		}
-	}
-	return false
-}
-
 // words is a text by the format's section for texts.
 func (f *numFormat) words(v string) string {
 	if f.text == nil {
@@ -757,7 +684,7 @@ func (f *numFormat) words(v string) string {
 	}
 	out := ""
 	for _, p := range f.text.parts {
-		if p.kind == fpText {
+		if p.kind == fpText || p.kind == fpGeneral {
 			out += v
 		} else {
 			out += p.s

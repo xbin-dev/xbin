@@ -40,10 +40,7 @@ func TestNumberFormats(t *testing.T) {
 		case code == "":
 			got = generalText(value)
 		default:
-			f := parseFormat(code)
-			if got, _ = f.number(v, set == "date1904"); f.named {
-				continue // (month names in the format's language are excelize's)
-			}
+			got, _ = parseFormat(code).number(v, set == "date1904")
 		}
 		if strings.Join(strings.Fields(got), "") != strings.Join(strings.Fields(want), "") {
 			t.Errorf("%s: %s of %q is %q, want %q", set, value, p[1], got, want)
@@ -73,8 +70,121 @@ func TestNumberFormatInk(t *testing.T) {
 	}
 }
 
+type shownCase struct {
+	code string
+	v    float64
+	want string
+}
+
+func wantShown(t *testing.T, cases []shownCase) {
+	t.Helper()
+	for _, c := range cases {
+		if got, _ := parseFormat(c.code).number(c.v, false); got != c.want {
+			t.Errorf("%v by %s: %q, want %q", c.v, c.code, got, c.want)
+		}
+	}
+}
+
+// Units without quotes, which Excel doesn't take and openpyxl and others
+// write: their letters are those of dates.
+func TestNumberFormatUnits(t *testing.T) {
+	wantShown(t, []shownCase{
+		{"0.0 kg", 12.5, "12.5 kg"},
+		{"0.0 kg", -3, "-3.0 kg"},
+		{"#,##0 USD", 1000, "1,000 USD"},
+		{"#,##0 EUR", 45356.5, "45,357 EUR"},
+		{"0 m2", 45356.5, "45357 m2"},
+		{"0.00 MB;-0.00 MB", -12.5, "-12.50 MB"},
+		{"0 days", 3, "3 days"},
+		{"0.0E+0 h", 1234, "1.2E+3 h"},
+		{"0 h;[h]:mm", -1, "########"}, // (each section is what it is)
+		{"mm:ss.00", 0.5 + 1.25/86400, "00:01.25"},
+		{"[h]:mm:ss.000", 1.5, "36:00:00.000"},
+		{"m\\/d\"th\"", 45356, "3/5th"},
+	})
+	if f := parseFormat("0.0 kg"); f.date {
+		t.Error("0.0 kg is taken for a date")
+	}
+	if got := parseFormat("0;0;0;@ kg").words("ten"); got != "ten kg" {
+		t.Errorf("a text with a unit: %q", got)
+	}
+}
+
+// A minus is the number's, unless the section is for numbers below zero alone.
+func TestNumberFormatConditions(t *testing.T) {
+	wantShown(t, []shownCase{
+		{`[<>0]0.0;"-"`, -1500, "-1500.0"},
+		{`[<>0]0.0;"-"`, 0, "-"},
+		{`[<-1000]0.0,"K";0`, -1500, "-1.5K"},
+		{`[<-1000]-0.0,"K";0`, -1500, "-1.5K"},
+		{`[<-1000](0.0,"K");0`, -1500, "(1.5K)"},
+		{`[>=1000]#,##0,"K";[Red]-#,##0;0`, -1500, "-1,500"},
+		{`[>=1000]#,##0,"K";[<=-1000]-#,##0,"K";0`, -1500, "-2K"},
+		{`[>=1000]#,##0,"K";[<=-1000]-#,##0,"K";0`, -12, "-12"},
+		{`0.0;[Red][<0]-0.0`, 0, "0.0"},
+		{`0.0;[Red][<0]-0.0`, 12, "12.0"},
+		{`0.0;[Red][<0]-0.0`, -12, "-12.0"},
+		{`0.0;[>100]0`, -5, "-5.0"},
+		{`[<0](0.0);0.0`, -5, "(5.0)"},
+		{`[<=0]0.0;0.00`, -5, "5.0"}, // (written for those: Excel and LibreOffice show it so)
+		{`[>=0]0.0;(0.0)`, -5, "(5.0)"},
+		{`[>100]0.0;0.00`, -5, "-5.00"},
+		{`[=0]"-";0.0`, -5, "-5.0"},
+		{`[=0]"-";[<0](0.0);0.0`, -5, "(5.0)"},
+		{`[>=1000000]0.0,,"M";[>=1000]0.0,"K";0`, -2500, "-2500"},
+		{`[<10]"low";"high"`, -5, "low"},
+		{`[>10]"high";"low"`, -5, "low"},
+		{`"n/a"`, -5, "-n/a"},
+		{`[<0]0;[>10]0`, 5, "########"}, // nothing in it is for 5
+	})
+}
+
+func TestNumberFormatPercent(t *testing.T) {
+	wantShown(t, []shownCase{
+		{"General%", 0.4, "40%"},
+		{"General%", -0.125, "-12.5%"},
+		{`General" of all"`, 0.4, "0.4 of all"},
+	})
+}
+
+// The formats of East Asia's programs that a file names by number alone.
+func TestEastAsianFormats(t *testing.T) {
+	for _, c := range []struct {
+		id   int
+		v    float64
+		want string
+	}{
+		{32, 0.5677, "13:37"},
+		{33, 45356.5677, "13:37:29"},
+		{31, 45356.5677, "2024-03-05"},
+		{34, 0.5677, "13:37"},
+		{55, 45356.5677, "2024-03-05 13:37"},
+	} {
+		if got, _ := parseFormat(formatCode(c.id, nil)).number(c.v, false); got != c.want {
+			t.Errorf("format %d of %v: %q, want %q", c.id, c.v, got, c.want)
+		}
+	}
+	wantShown(t, []shownCase{
+		{`[$-804]上午/下午h"时"mm"分"`, 45356.5677, "下午1时37分"},
+		{`yyyy/m/d(aaa)`, 45356, "2024/3/5(Tue)"},
+		{`[$-411]m"月"d"日"(aaa)`, 45356, "3月5日(火)"},
+	})
+}
+
+// A format longer than Excel takes is none: one of a million zeros took as
+// many steps for every cell.
+func TestNumberFormatLength(t *testing.T) {
+	long := map[int]string{200: "0." + strings.Repeat("0", maxFormat), 201: `0"` + strings.Repeat("ż", maxFormat-3) + `"`}
+	if got := formatCode(200, long); got != "" {
+		t.Errorf("a format of %d characters is taken", len(long[200]))
+	}
+	if got := formatCode(201, long); got == "" {
+		t.Error("a format of 255 characters isn't taken")
+	}
+}
+
 func FuzzNumberFormat(f *testing.F) {
-	for _, c := range []string{"0.00", `_("$"* #,##0.00_);_("$"* (#,##0.00);_("$"* "-"??_);_(@_)`, "# ??/??", "[h]:mm:ss.000", "##0.0E+0", "[>=1000]0.0,\"K\";0", "yyyy-mm-dd AM/PM", "[$-415]mmmm", "?/16", "\\"} {
+	for _, c := range []string{"0.00", `_("$"* #,##0.00_);_("$"* (#,##0.00);_("$"* "-"??_);_(@_)`, "# ??/??", "[h]:mm:ss.000", "##0.0E+0", "[>=1000]0.0,\"K\";0", "yyyy-mm-dd AM/PM", "[$-415]mmmm", "?/16", "\\", "[<-5]0.0 kg;[$-pl-PL]d mmmm", "General%;aaaa"} {
 		f.Add(c, 1234.5)
 	}
 	f.Fuzz(func(t *testing.T, code string, v float64) {

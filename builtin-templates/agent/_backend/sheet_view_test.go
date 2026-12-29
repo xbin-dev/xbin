@@ -124,7 +124,7 @@ func TestSheetFormulas(t *testing.T) {
 		}
 	}
 	data := bookOf(t, []string{`<sheetData>
-		<row r="1"><c r="A1"><v>10</v></c><c r="B1"><f t="shared" ref="B1:B3" si="0">A1*2</f><v>20</v></c><c r="C1" t="str"><f>IF(A1=1,"x","")</f></c><c r="D1"><f>_xlfn.CONCAT("a",A1)</f><v/></c></row>
+		<row r="1"><c r="A1"><v>10</v></c><c r="B1"><f t="shared" ref="B1:B3" si="0">A1*2</f><v>20</v></c><c r="C1" t="str"><f>IF(A1=1,"x","")</f><v></v></c><c r="D1"><f>_xlfn.CONCAT("a",A1)</f><v/></c></row>
 		<row r="2"><c r="A2"><v>11</v></c><c r="B2"><f t="shared" si="0"/><v>22</v></c><c r="D2"><f>NOSUCH(A1)</f></c></row>
 		<row r="3"><c r="A3"><v>12</v></c><c r="B3"><f t="shared" si="0"/></c><c r="D3"><f>TEXT(A1,"000")</f></c></row></sheetData>`})
 	_, pages, err := openWhole(context.Background(), data)
@@ -332,7 +332,7 @@ func TestSheetTable(t *testing.T) {
 	if !p.Styles[p.Cells[0][0].Style].Heading || !reflect.DeepEqual(p.Layout.Freeze, []int{0, 1}) {
 		t.Fatalf("the first line is a header: %+v %+v", p.Styles, p.Layout)
 	}
-	if b, _ := openTable(context.Background(), []byte("a\tb\nZa\xbf\xf3\xb3\t1\n"), "x.tsv"); b == nil || b.sheets[0].data.cells[2].v != "Za¿ó³" {
+	if b, _ := openTable(context.Background(), []byte("a\tb\nZa\xbf\xf3\xb3\t1\n"), "x.tsv"); b == nil || b.sheets[0].data.cells[2].v != "Zażół" {
 		t.Fatal("a file that isn't UTF-8 is read all the same")
 	}
 }

@@ -1,68 +1,75 @@
 // sheet_csv.go — a table in a text file (CSV, TSV) as a workbook of one sheet,
 // for the viewer that shows workbooks (sheet_http.go, D442). What a cell says
-// is shown as it is written; a figure stands to the right as numbers do.
+// is shown as it is written, blanks and all; a figure stands to the right as
+// numbers do. A row is a line of the file, an empty one too, so that a row's
+// number is the one a spreadsheet gives it.
+//
+// These files are written by anything, by hand as well. encoding/csv wants
+// them right, or else takes a stray quote for the beginning of a cell that
+// ends rows later: rows are then missing and nothing says so. cellReader
+// reads them as LibreOffice does (its lcl_ScanString), which was made for
+// files like these: a cell is a quoted one if it ends as one.
 package main
 
 import (
-	"bytes"
 	"context"
-	"encoding/csv"
-	"errors"
-	"io"
 	"path"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 )
 
-var figureRE = regexp.MustCompile(`^[\s(]*[-+−]?\s*[$€£¥]?\s*[-+−]?[\d.,'’\x{A0}\x{202F} ]*\d[\d.,'’\x{A0}\x{202F} ]*(?:[eE][-+]?\d+)?\s*(?:%|[$€£¥]|zł|[A-Z]{3})?[)\s]*$`)
+const (
+	tableSample = 64 << 10 // how much of a file is looked at for what stands between its cells
+	tableTitles = 10       // rows of one cell that may stand over the row with the headings
+)
+
+var (
+	figureRE = regexp.MustCompile(`^[\s(]*[-+−]?\s*[$€£¥]?\s*[-+−]?[\d.,'’\x{A0}\x{202F} ]*\d[\d.,'’\x{A0}\x{202F} ]*(?:[eE][-+]?\d+)?\s*(?:%|[$€£¥]|zł|[A-Z]{3})?[)\s]*$`)
+	whenRE   = regexp.MustCompile(`^\s*\d{1,4}[-./]\d{1,2}[-./]\d{1,4}(?:[T ]\d{1,2}:\d{2}.*)?\s*$|^\s*\d{1,2}:\d{2}(?::\d{2})?\s*$`)
+	tableSay = regexp.MustCompile(`^(?i:"?sep=)([^"\r\n])"?(?:\r\n|\r|\n|$)`)
+)
+
+func isFigure(s string) bool {
+	return len(s) < 40 && strings.ContainsAny(s, "0123456789") && figureRE.MatchString(s)
+}
 
 // openTable reads the table in data; name's ending says what stands between
-// the cells where the first line leaves it open.
+// the cells where the file leaves it open.
 func openTable(ctx context.Context, data []byte, name string) (*viewBook, error) {
-	data = tableText(data)
+	text := tableText(data)
 	d := &sheetData{Width: 64, Height: 20}
-	b := &viewBook{looks: newSheetLooks(nil, nil, false)}
+	b := &viewBook{looks: newSheetLooks(nil, nil, false), textSize: len(text)}
 	b.sheets = []*viewSheet{{Name: path.Base(name), data: d}}
-	cr := csv.NewReader(bytes.NewReader(data))
-	cr.Comma = tableComma(data, name)
-	cr.LazyQuotes, cr.FieldsPerRecord, cr.ReuseRecord = true, -1, true
-	firstFigures := false
-	for r := 1; ; r++ {
+	t := &cellReader{text: text}
+	if m := tableSay.FindStringSubmatch(text); m != nil && len(m[1]) == 1 { // Excel's own way to say it: no row of the table
+		t.sep, t.at = m[1][0], len(m[0])
+	} else {
+		t.sep = tableSep(text, name)
+	}
+	for r := 1; t.at < len(text); r++ {
 		if r&0x3FF == 0 && ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		rec, err := cr.Read()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			if d.Rows == 0 {
-				return nil, errors.New("not a table")
-			}
-			d.Cut = true
-			break
-		}
 		if r > viewMaxRows || len(d.cells) >= viewMaxCells {
-			d.Cut = true
+			d.Cut = strings.TrimSpace(text[t.at:]) != ""
 			break
 		}
 		row := viewRow{r: int32(r), at: int32(len(d.cells)), h: -1}
-		for i, v := range rec {
-			if v = strings.TrimSpace(v); v == "" {
+		for c, last := 1, false; !last; c++ {
+			var v string
+			if v, last = t.next(); v == "" {
 				continue
 			}
-			if i >= viewMaxCols {
+			if c > viewMaxCols {
 				d.Cut = true
-				break
+				continue
 			}
-			c := viewCell{c: int32(i + 1), v: clip(strings.Clone(v), 4*viewMaxText)}
-			if len(v) < 40 && figureRE.MatchString(v) {
-				c.kind = cellFigure
-				firstFigures = firstFigures || r == 1
+			x := viewCell{c: int32(c), v: clip(v, 4*viewMaxText)}
+			if isFigure(v) {
+				x.kind = cellFigure
 			}
-			d.cells = append(d.cells, c)
-			d.Cols = max(d.Cols, i+1)
+			d.cells = append(d.cells, x)
+			d.Cols = max(d.Cols, c)
 		}
 		if row.n = int32(len(d.cells)) - row.at; row.n > 0 {
 			d.rows = append(d.rows, row)
@@ -70,41 +77,201 @@ func openTable(ctx context.Context, data []byte, name string) (*viewBook, error)
 		}
 	}
 	d.Page = pageRows(d.Cols)
-	if d.Rows > 1 && d.Cols > 1 && !firstFigures && d.row(1) != nil {
-		d.heads = []rect{{1, 1, d.Cols, 1}} // a first line without a figure says what the columns are
-		d.Freeze = []int{0, 1}
+	if h := d.headings(); h > 0 {
+		d.heads = []rect{{1, h, d.Cols, h}}
+		d.Freeze = []int{0, h}
 	}
 	return b, nil
 }
 
-// tableComma is what stands between the cells.
-func tableComma(data []byte, name string) rune {
-	first := data[:min(len(data), 8192)]
-	if i := bytes.IndexByte(first, '\n'); i >= 0 {
-		first = first[:i]
+// headings is the row that says what the columns are; 0: none does. It is the
+// first that fills more than one cell (those before it are titles), if it has
+// no figure and no date, and one stands under some word of it: a row of names
+// over rows of names may as well be the first of them.
+func (d *sheetData) headings() int {
+	at := 0
+	for at < len(d.rows) && at < tableTitles && d.rows[at].n < 2 {
+		at++
 	}
-	best, most := ',', bytes.Count(first, []byte(","))
-	for _, c := range "\t;|" {
-		if n := bytes.Count(first, []byte(string(c))); n > most {
-			best, most = c, n
+	if at >= min(len(d.rows), tableTitles) {
+		return 0
+	}
+	says := func(c viewCell) bool { return c.kind == cellFigure || whenRE.MatchString(c.v) }
+	words := map[int32]bool{}
+	for _, c := range d.cellsOf(&d.rows[at]) {
+		if says(c) {
+			return 0
+		}
+		words[c.c] = strings.TrimSpace(c.v) != ""
+	}
+	for i := at + 1; i < min(len(d.rows), at+100); i++ {
+		for _, c := range d.cellsOf(&d.rows[i]) {
+			if words[c.c] && says(c) {
+				return int(d.rows[at].r)
+			}
 		}
 	}
-	if most == 0 && strings.EqualFold(path.Ext(name), ".tsv") {
+	return 0
+}
+
+// tableSep is what stands between the cells: of the four there are, the one
+// that gives the most rows the same number of cells, and cells that look like
+// some. A comma may be a decimal one, and stand in every row as often.
+func tableSep(text, name string) byte {
+	head := text[:min(len(text), tableSample)]
+	tabs := strings.EqualFold(path.Ext(name), ".tsv")
+	if tabs && strings.IndexByte(head, '\t') >= 0 {
 		return '\t'
+	}
+	best, most := byte(','), 0.25 // (a comma is what the files are named after)
+	for _, sep := range []byte("\t;|,") {
+		if n := sepScore(head, sep, len(head) == len(text)); n > most {
+			best, most = sep, n
+		}
 	}
 	return best
 }
 
-// tableText is a text file's content as UTF-8: UTF-16 by its mark, and
-// Latin-1 where it isn't UTF-8.
-func tableText(data []byte) []byte {
-	data = xmlText(data)
-	if utf8.Valid(data) {
-		return data
+// sepScore is which part of the rows has as many cells as most have (two or
+// more), times which part of the cells looks right; whole: text isn't cut off.
+func sepScore(text string, sep byte, whole bool) float64 {
+	t := &cellReader{text: text, sep: sep}
+	rows, widths := 0, map[int]int{}
+	cells, odd := 0, 0
+	for t.at < len(text) {
+		n, some, last := 0, false, false
+		for !last {
+			var v string
+			v, last = t.next()
+			n++
+			some = some || v != ""
+			cells++
+			if !t.quoted && twoCells(v, sep) {
+				odd++
+			}
+		}
+		if some && (whole || t.at < len(text) || rows == 0) {
+			rows++
+			widths[n]++
+		}
 	}
-	var out bytes.Buffer
-	for _, c := range data {
-		out.WriteRune(rune(c))
+	most := 0
+	for n, k := range widths {
+		if n > 1 {
+			most = max(most, k)
+		}
 	}
-	return out.Bytes()
+	if most == 0 {
+		return 0
+	}
+	return float64(most) / float64(rows) * (1 - float64(odd)/float64(cells))
+}
+
+// twoCells: a cell that another separator than sep stands in as only a
+// separator does: right before something else, and not within a figure.
+func twoCells(v string, sep byte) bool {
+	for i := 0; i+1 < len(v); i++ {
+		if c := v[i]; (c == ',' || c == ';' || c == '|' || c == '\t') && c != sep && v[i+1] != ' ' {
+			return !isFigure(v)
+		}
+	}
+	return false
+}
+
+// cellReader goes through a table's text, cell by cell.
+type cellReader struct {
+	text   string
+	sep    byte
+	at     int
+	quoted bool // the cell just read stood in quotes
+}
+
+// next is the text of the next cell, and whether its row ends with it.
+func (t *cellReader) next() (cell string, last bool) {
+	s, from := t.text, t.at
+	i := from
+	for i < len(s) && s[i] == ' ' && t.sep != ' ' {
+		i++
+	}
+	if t.quoted = false; i < len(s) && s[i] == '"' {
+		if end := t.closing(i + 1); end >= 0 {
+			cell, i, t.quoted = strings.ReplaceAll(s[i+1:end], `""`, `"`), end+1, true
+			for i < len(s) && s[i] == ' ' && t.sep != ' ' {
+				i++
+			}
+		}
+	}
+	for i < len(s) && s[i] != t.sep && s[i] != '\n' && s[i] != '\r' {
+		i++
+	}
+	if !t.quoted {
+		cell = s[from:i]
+	}
+	last = i == len(s) || s[i] != t.sep
+	if i < len(s) && s[i] == '\r' && i+1 < len(s) && s[i+1] == '\n' {
+		i++
+	}
+	t.at = min(i+1, len(s))
+	return shownText(cell), last
+}
+
+// closing is where the quote stands that ends the cell whose text begins at
+// i; -1: the quote before it only is a sign (5" long, "Good" product). It ends
+// at a quote with nothing but blanks between it and the next cell. A quote
+// with more after it belongs to the text (few programs double them as they
+// should), but such a cell ends in its own line, and before another cell
+// begins with a quote. (So no part of a text is gone through for every cell
+// in it: a cell that isn't ended soon has nothing in it that begins one.)
+func (t *cellReader) closing(i int) int {
+	s := t.text
+	odd, fresh := false, false // a quote with more after it was seen; only blanks since the last separator
+	for ; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == '"':
+			if odd && fresh {
+				return -1
+			}
+			if i+1 < len(s) && s[i+1] == '"' {
+				i, fresh = i+1, false
+				continue
+			}
+			j := i + 1
+			for j < len(s) && s[j] == ' ' && t.sep != ' ' {
+				j++
+			}
+			if j == len(s) || s[j] == t.sep || s[j] == '\n' || s[j] == '\r' {
+				return i
+			}
+			if fresh {
+				return -1
+			}
+			odd = true
+		case c == '\n' || c == '\r':
+			if odd {
+				return -1
+			}
+			fresh = true
+		case c == t.sep:
+			fresh = true
+		case c != ' ':
+			fresh = false
+		}
+	}
+	return -1
+}
+
+// shownText is a cell's text with its lines ended one way, and without the
+// characters that show nothing.
+func shownText(s string) string {
+	for i := 0; i < len(s); i++ {
+		if s[i] < ' ' && s[i] != '\n' && s[i] != '\t' {
+			return strings.Map(func(r rune) rune {
+				if r < ' ' && r != '\n' && r != '\t' {
+					return -1
+				}
+				return r
+			}, strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s))
+		}
+	}
+	return s
 }

@@ -1,6 +1,6 @@
 // sheet_look.go — what the cells sheet_read.go read look like (D442): the text
-// a number is shown as, a cell's colours and edges, the widths of columns
-// nobody set, and the results a workbook doesn't hold.
+// a number is shown as, a cell's colours and edges, and the page of rows that
+// is answered. How wide the columns are is sheet_fit.go's.
 //
 // Colours and edges are excelize's to say (docs_xlsx.go), asked of a workbook
 // that has the file's styles and theme and one empty sheet; numbers are
@@ -19,16 +19,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/xuri/excelize/v2"
 )
 
-const (
-	cellMaxSent = 600 // bytes of a cell's text in a page; the whole of it is asked for by itself
-	fitMin      = 40  // a fitted column, in Excel's pixels
-	fitMax      = 320
-)
+const cellMaxSent = 600 // bytes of a cell's text in a page; the whole of it is asked for by itself
 
 // sheetLooks answers for the styles of one workbook.
 type sheetLooks struct {
@@ -78,6 +73,7 @@ func newSheetLooks(styles, theme []byte, d1904 bool) *sheetLooks {
 		for _, n := range s.NumFmts.NumFmt {
 			l.formats[n.NumFmtID] = n.FormatCode
 		}
+		s.NumFmts = nil // (excelize goes through all of them for each style it is asked for)
 	}
 	return l
 }
@@ -238,39 +234,12 @@ func (l *sheetLooks) text(c viewCell) (text, ink string) {
 		return generalText(c.v), ""
 	case c.kind == cellNumber:
 		f, _ := strconv.ParseFloat(c.v, 64)
-		text, ink = num.number(f, l.d1904)
-		if num.named && text != tooWide {
-			text = l.formatted(c)
-		}
-		return text, ink
+		return num.number(f, l.d1904)
 	case c.kind == cellText && num != nil && c.v != "":
 		return num.words(c.v), ""
 	}
 	return c.v, ""
 }
-
-// formatted is a date as excelize writes it, which knows what the months are
-// called in the languages a format can name.
-func (l *sheetLooks) formatted(c viewCell) (out string) {
-	defer func() {
-		if recover() != nil {
-			out = c.v
-		}
-	}()
-	err := l.f.SetCellDefault(lookSheet, "A1", c.v)
-	if err == nil {
-		err = l.f.SetCellStyle(lookSheet, "A1", "A1", int(c.s))
-	}
-	if err == nil {
-		out, err = l.f.GetCellValue(lookSheet, "A1")
-	}
-	if err != nil {
-		return c.v
-	}
-	return out
-}
-
-var wholeDate, justDate, justTime = parseFormat("yyyy-mm-dd hh:mm:ss"), parseFormat("yyyy-mm-dd"), parseFormat("hh:mm:ss")
 
 // exact is the value behind what a number shows, where that says less: a
 // date with its time, a number with all its digits ("" where it says it all).
@@ -283,14 +252,9 @@ func (l *sheetLooks) exact(c viewCell, shown string) string {
 		return ""
 	}
 	out := ""
-	if l.isDate(int(c.s)) {
-		code := wholeDate
-		if f < 1 {
-			code = justTime
-		} else if f == math.Trunc(f) {
-			code = justDate
-		}
-		if out, _ = code.number(f, l.d1904); out == tooWide {
+	if num := l.of(int(c.s)).num; num != nil && num.showsDate(f) {
+		var ok bool
+		if out, ok = exactMoment(f, l.d1904); !ok {
 			return c.v
 		}
 	} else {
@@ -350,12 +314,10 @@ func (b *viewBook) page(ctx context.Context, i, from int) (*sheetPage, error) {
 	return p, nil
 }
 
-// colStyle is the look a column gives the cells it doesn't have ("0": none).
+// colStyle is the look a column gives the cells it doesn't have (0: none).
 func (b *viewBook) colStyle(d *sheetData, c int) int32 {
-	for _, s := range d.colStyles {
-		if c >= s[0] && c <= s[1] && b.looks.shows(s[2]) {
-			return int32(s[2])
-		}
+	if c < len(d.colStyles) && b.looks.shows(int(d.colStyles[c])) {
+		return d.colStyles[c]
 	}
 	return 0
 }
@@ -459,142 +421,6 @@ func (b *viewBook) whole(i, c, r int) *pageCell {
 		}
 	}
 	return &pageCell{}
-}
-
-// --- widths ------------------------------------------------------------------------
-
-// fit gives the columns nobody gave a width one that shows what they hold (a
-// text up to fitMax), and widens the others where a number would be cut off,
-// which Excel shows as ####. A row of one text is a title: it runs over the
-// columns beside it and counts for none. A row whose height the file doesn't
-// say has room for its largest letters and the lines its wrapped texts take.
-func (b *viewBook) fit(d *sheetData) {
-	if d.fitted {
-		return
-	}
-	d.fitted = true
-	type colFit struct {
-		text int
-		nums []viewCell // the longest number of each style
-	}
-	fits := make([]colFit, d.Cols+1)
-	merged := map[[2]int]bool{}
-	for _, m := range d.Merges {
-		merged[[2]int{m[0], m[1]}] = true
-	}
-	for i := range d.rows {
-		row := &d.rows[i]
-		cells := d.cellsOf(row)
-		filled := 0
-		for _, c := range cells {
-			if c.v != "" || c.f > 0 {
-				filled++
-			}
-		}
-		for _, c := range cells {
-			if c.v == "" || int(c.c) > d.Cols || merged[[2]int{int(c.c), int(row.r)}] {
-				continue
-			}
-			ft := &fits[c.c]
-			if c.kind != cellNumber {
-				switch n := runeLen(c.v); {
-				case b.looks.of(int(c.s)).out.Wrap:
-					ft.text = max(ft.text, min(n, 36))
-				case filled > 1 || c.kind != cellText:
-					ft.text = max(ft.text, n)
-				}
-				continue
-			}
-			j := slices.IndexFunc(ft.nums, func(n viewCell) bool { return n.s == c.s })
-			switch {
-			case j < 0 && len(ft.nums) < 12:
-				ft.nums = append(ft.nums, c)
-			case j >= 0 && (len(c.v) > len(ft.nums[j].v) || len(c.v) == len(ft.nums[j].v) && c.v > ft.nums[j].v):
-				ft.nums[j] = c
-			}
-		}
-	}
-	width := make([]int, d.Cols+1)
-	for _, w := range d.Widths {
-		for c := w[0]; c <= min(w[1], d.Cols); c++ {
-			width[c] = w[2]
-			if w[2] == 0 {
-				width[c] = -1
-			}
-		}
-	}
-	d.Widths = nil
-	for c := 1; c <= d.Cols; c++ {
-		num := 0
-		for _, n := range fits[c].nums {
-			t, _ := b.looks.text(n)
-			num = max(num, runeLen(t))
-		}
-		switch w := width[c]; {
-		case w < 0:
-			width[c] = 0
-		case w == 0 && num == 0 && fits[c].text == 0:
-			width[c] = d.Width
-		case w == 0:
-			width[c] = min(fitMax, max(fitMin, 7*max(num, fits[c].text)+14))
-		default:
-			width[c] = max(w, min(fitMax, 7*num+10))
-		}
-		if width[c] != d.Width {
-			d.Widths = addSpan(d.Widths, c, width[c])
-		}
-	}
-	next := 1
-	for i := range d.rows {
-		row := &d.rows[i]
-		r, h := int(row.r), int(row.h)
-		if r > d.Rows {
-			break
-		}
-		if h < 0 {
-			h = d.Height
-			for _, c := range d.cellsOf(row) {
-				if z := b.looks.of(int(c.s)).out.Size; c.v != "" && z > 12 {
-					h = max(h, int(z*4/3*1.3))
-				}
-				if c.v == "" || int(c.c) > d.Cols || !b.looks.of(int(c.s)).out.Wrap || merged[[2]int{int(c.c), r}] {
-					continue
-				}
-				h = max(h, 20*min(12, wrapped(c.v, max(1, (width[c.c]-8)/7))))
-			}
-		}
-		if d.noRows && r > next {
-			d.Heights = append(d.Heights, span{next, r - 1, 0})
-		}
-		if next = r + 1; h != d.Height {
-			d.Heights = addSpan(d.Heights, r, h)
-		}
-	}
-	if d.noRows && next <= d.Rows {
-		d.Heights = append(d.Heights, span{next, d.Rows, 0})
-	}
-	if len(d.Heights) > 4000 { // (each row its own: only which are hidden)
-		d.Heights = slices.DeleteFunc(d.Heights, func(h span) bool { return h[2] != 0 })
-		d.Heights = d.Heights[:min(len(d.Heights), 4000)]
-	}
-}
-
-// addSpan adds one more row or column to spans in order.
-func addSpan(l []span, at, v int) []span {
-	if k := len(l) - 1; k >= 0 && l[k][1] == at-1 && l[k][2] == v {
-		l[k][1] = at
-		return l
-	}
-	return append(l, span{at, at, v})
-}
-
-// wrapped is about how many lines a text takes in a cell this many characters wide.
-func wrapped(s string, wide int) int {
-	n := 0
-	for _, l := range strings.Split(clip(s, 4096), "\n") {
-		n += 1 + max(0, utf8.RuneCountInString(l)-1)/wide
-	}
-	return n
 }
 
 // --- formulas ------------------------------------------------------------------------

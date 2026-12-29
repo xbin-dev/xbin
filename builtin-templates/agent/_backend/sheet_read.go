@@ -29,9 +29,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf16"
-	"unicode/utf8"
 )
 
 const (
@@ -60,6 +58,7 @@ type viewBook struct {
 	d1904    bool     // its dates count from 1904
 	recalc   bool     // the results it holds for its formulas are not to be believed
 	strings  []string // the shared strings
+	lost     bool     // they break off before their end: some cells' texts aren't there
 	textSize int      // what they take together
 	xmlSize  uint64   // what the sheets' parts say they are inflated: how much a calculation has to load
 	looks    *sheetLooks
@@ -134,11 +133,11 @@ type sheetData struct {
 	Pictures int `json:"pictures,omitempty"`
 	Shapes   int `json:"shapes,omitempty"`
 
-	colStyles []span
-	heads     []rect // the header rows of its tables, which have their look by the table's style alone
-	noRows    bool   // rows the file doesn't mention are hidden
-	fitted    bool   // Widths and Heights are complete (sheet_look.go fit)
-	calcDone  bool   // its formulas have what results there are to have (sheet_calc.go)
+	colStyles []int32 // by column (none: no column has one)
+	heads     []rect  // the header rows of its tables, which have their look by the table's style alone
+	noRows    bool    // rows the file doesn't mention are hidden
+	fitted    bool    // Widths and Heights are complete (sheet_fit.go)
+	calcDone  bool    // its formulas have what results there are to have (sheet_calc.go)
 }
 
 type rect [4]int // columns and rows: c1, r1, c2, r2
@@ -171,7 +170,8 @@ func openSheets(ctx context.Context, data []byte) (*viewBook, error) {
 		return nil, errSheetNot
 	}
 	rels := p.rels(main)
-	b := &viewBook{}
+	b := &viewBook{active: -1}
+	opens, n := 0, 0 // the sheet it opens at is counted among all of them, those left out here too
 	err = walkXML(ctx, xmlText(src), func(w *xmlWalk, se xml.StartElement) error {
 		switch se.Name.Local {
 		case "workbookPr":
@@ -179,10 +179,14 @@ func openSheets(ctx context.Context, data []byte) (*viewBook, error) {
 		case "calcPr":
 			b.recalc = xmlTrue(attr(se, "fullCalcOnLoad"))
 		case "workbookView":
-			b.active, _ = strconv.Atoi(attr(se, "activeTab"))
+			opens, _ = strconv.Atoi(attr(se, "activeTab"))
 		case "sheet":
+			if !w.in("sheets") {
+				return nil
+			}
+			n++
 			r, ok := rels[relID(se)]
-			if !ok || r.External || !w.in("sheets") {
+			if !ok || r.External {
 				return nil
 			}
 			state := attr(se, "state")
@@ -197,6 +201,9 @@ func openSheets(ctx context.Context, data []byte) (*viewBook, error) {
 			default: // a macro sheet, a dialog
 				return nil
 			}
+			if n-1 == opens {
+				b.active = len(b.sheets)
+			}
 			b.sheets = append(b.sheets, sh)
 		}
 		return nil
@@ -207,7 +214,7 @@ func openSheets(ctx context.Context, data []byte) (*viewBook, error) {
 		}
 		return nil, errSheetNot
 	}
-	if b.active < 0 || b.active >= len(b.sheets) || b.sheets[b.active].Hidden || b.sheets[b.active].Chart {
+	if b.active < 0 || b.sheets[b.active].Hidden || b.sheets[b.active].Chart {
 		b.active = max(0, slices.IndexFunc(b.sheets, func(s *viewSheet) bool { return !s.Hidden && !s.Chart }))
 	}
 	var styles, theme []byte
@@ -251,29 +258,6 @@ func utf16le(s string) []byte {
 	return out
 }
 
-// xmlText is a part's XML as UTF-8 (a few programs write UTF-16).
-func xmlText(b []byte) []byte {
-	b = bytes.TrimPrefix(b, []byte("\xEF\xBB\xBF"))
-	var order binary.ByteOrder
-	switch {
-	case bytes.HasPrefix(b, []byte{0xFF, 0xFE}):
-		order = binary.LittleEndian
-	case bytes.HasPrefix(b, []byte{0xFE, 0xFF}):
-		order = binary.BigEndian
-	default:
-		return b
-	}
-	u := make([]uint16, 0, len(b)/2)
-	for i := 2; i+1 < len(b); i += 2 {
-		u = append(u, order.Uint16(b[i:]))
-	}
-	out := []byte(string(utf16.Decode(u)))
-	if i := bytes.Index(out, []byte("?>")); i > 0 && bytes.HasPrefix(out, []byte("<?xml")) {
-		out = out[i+2:] // (its declaration names the encoding it no longer has)
-	}
-	return out
-}
-
 // partXML opens a part to be read as it is inflated, at most limit bytes.
 func (p *ooxPkg) partXML(name string, limit int64) (*xml.Decoder, func(), error) {
 	f := p.find(name)
@@ -284,24 +268,8 @@ func (p *ooxPkg) partXML(name string, limit int64) (*xml.Decoder, func(), error)
 	if err != nil {
 		return nil, nil, err
 	}
-	in := &boundReader{r: rc, left: limit}
-	var src io.Reader = in
-	var bom [3]byte
-	n, _ := io.ReadFull(in, bom[:])
-	if n >= 2 && (bom[0] == 0xFF && bom[1] == 0xFE || bom[0] == 0xFE && bom[1] == 0xFF) {
-		in.left = min(in.left, docMaxPart) // (held whole to be turned into UTF-8)
-		rest, err := io.ReadAll(in)
-		if err != nil {
-			rc.Close()
-			return nil, nil, err
-		}
-		src = bytes.NewReader(xmlText(append(bom[:n:n], rest...)))
-	} else if n > 0 && string(bom[:n]) != "\xEF\xBB\xBF" {
-		src = io.MultiReader(bytes.NewReader(bom[:n]), in)
-	}
-	d := xml.NewDecoder(src)
+	d := xml.NewDecoder(newXMLStream(&boundReader{r: rc, left: limit}))
 	d.Strict = false
-	d.CharsetReader = func(_ string, r io.Reader) (io.Reader, error) { return r, nil }
 	return d, func() { rc.Close() }, nil
 }
 
@@ -353,6 +321,7 @@ func (b *viewBook) readStrings(ctx context.Context, p *ooxPkg, name string) erro
 		return nil // named and not there: the cells say what they hold
 	}
 	defer done()
+	b.lost = true // until their end is read
 	var text strings.Builder
 	var inText, inReading bool
 	for n := 0; ; n++ {
@@ -364,7 +333,7 @@ func (b *viewBook) readStrings(ctx context.Context, p *ooxPkg, name string) erro
 			if errors.Is(err, errSheetBig) {
 				return err
 			}
-			return nil // (its end, or a break: what came before it)
+			return nil // (the end of the part, or a break: what came before it is there)
 		}
 		switch t := tk.(type) {
 		case xml.StartElement:
@@ -386,6 +355,8 @@ func (b *viewBook) readStrings(ctx context.Context, p *ooxPkg, name string) erro
 				inReading = false
 			case "t":
 				inText = false
+			case "sst":
+				b.lost = false
 			}
 		case xml.CharData:
 			if inText {
@@ -484,6 +455,7 @@ func (b *viewBook) readSheet(ctx context.Context, data []byte, sh *viewSheet) er
 			}
 		}
 	}
+	d.Cut = d.Cut || r.inData // (it ended before its rows did)
 	r.finish()
 	if err := ctx.Err(); err != nil {
 		return err
@@ -504,6 +476,7 @@ type sheetReader struct {
 	d *sheetData
 
 	inData, inCell, full bool // full: no more of its rows are kept, so none is read
+	cols                 int  // <col>s read
 	row, col             int
 	rowStyle             int32
 	cell                 viewCell
@@ -614,7 +587,10 @@ func isNumber(s string) bool {
 func (r *sheetReader) startCol(t xml.StartElement) {
 	a, _ := strconv.Atoi(attr(t, "min"))
 	z, _ := strconv.Atoi(attr(t, "max"))
-	if a < 1 || a > viewMaxCols || z < a || len(r.d.Widths) > 2*viewMaxCols {
+	if a < 1 || a > viewMaxCols || z < a {
+		return
+	}
+	if r.cols++; r.cols > 2*viewMaxCols { // (a file has one for a column at the most)
 		return
 	}
 	z = min(z, viewMaxCols)
@@ -626,7 +602,12 @@ func (r *sheetReader) startCol(t xml.StartElement) {
 		r.d.Widths = append(r.d.Widths, span{a, z, w})
 	}
 	if s, _ := strconv.Atoi(attr(t, "style")); s > 0 {
-		r.d.colStyles = append(r.d.colStyles, span{a, z, s})
+		if r.d.colStyles == nil {
+			r.d.colStyles = make([]int32, viewMaxCols+1)
+		}
+		for c := a; c <= z; c++ {
+			r.d.colStyles[c] = int32(s)
+		}
 	}
 }
 
@@ -698,7 +679,7 @@ func (r *sheetReader) endCell() {
 	if len(r.d.rows) == 0 {
 		return
 	}
-	if r.cell.c > viewMaxCols {
+	if r.cell.c > viewMaxCols || len(r.d.cells) >= viewMaxCells {
 		r.d.Cut = r.d.Cut || r.hasValue || r.hasFormula || r.text.Len() > 0
 		return
 	}
@@ -708,6 +689,8 @@ func (r *sheetReader) endCell() {
 	case "s":
 		if i, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && i >= 0 && i < len(r.b.strings) {
 			c.v = r.b.strings[i]
+		} else if err == nil && r.b.lost {
+			r.d.Cut = true
 		}
 	case "inlineStr":
 		c.v = cellString(r.text.String())
@@ -737,17 +720,19 @@ func (r *sheetReader) endCell() {
 	}
 	if r.hasFormula && len(r.d.formulas) < viewMaxFormulas {
 		r.addFormula(c)
-		// (an empty text is a result: t="str" says so)
-		if c.f > 0 && c.v == "" && r.cellType != "str" {
+		// (an empty text is a result, where the file has it: <v></v> of a text)
+		if c.f > 0 && c.v == "" && !(r.cellType == "str" && r.hasValue) {
 			c.kind = cellNone
 		}
 	}
 	if c.v == "" && c.f == 0 {
-		// an empty cell counts where it can be seen: by its fill, its edges
-		if c.s == 0 || !r.b.looks.shows(int(c.s)) {
+		// an empty cell counts where it can be seen: by its fill, its edges,
+		// or as the one without them in a row or a column that has some
+		if r.b.looks.shows(int(c.s)) {
+			r.lookRow, r.lookCol = max(r.lookRow, r.row), max(r.lookCol, int(c.c))
+		} else if r.rowStyle == 0 && r.b.colStyle(r.d, int(c.c)) == 0 {
 			return
 		}
-		r.lookRow, r.lookCol = max(r.lookRow, r.row), max(r.lookCol, int(c.c))
 	} else {
 		r.lastRow, r.lastCol = max(r.lastRow, r.row), max(r.lastCol, int(c.c))
 	}
@@ -852,32 +837,4 @@ func (d *sheetData) cellsOf(r *viewRow) []viewCell { return d.cells[r.at : r.at+
 // size is about what the sheet takes in memory.
 func (d *sheetData) size() int {
 	return len(d.cells)*56 + len(d.rows)*20 + len(d.formulas)*48
-}
-
-// isoSerial is an ISO 8601 date as the number a workbook counts dates by.
-func isoSerial(s string, d1904 bool) (string, bool) {
-	for _, l := range []string{"2006-01-02T15:04:05Z07:00", "2006-01-02T15:04:05.999", "2006-01-02T15:04", "2006-01-02"} {
-		if t, err := time.Parse(l, s); err == nil {
-			from := time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC)
-			if d1904 {
-				from = time.Date(1904, 1, 1, 0, 0, 0, 0, time.UTC)
-			}
-			return strconv.FormatFloat(t.UTC().Sub(from).Hours()/24, 'f', -1, 64), true
-		}
-	}
-	return "", false
-}
-
-// runeLen counts the characters of a text's longest line.
-func runeLen(s string) int {
-	n := 0
-	for len(s) > 0 {
-		l, rest, ok := strings.Cut(s, "\n")
-		n = max(n, utf8.RuneCountInString(l))
-		if !ok {
-			break
-		}
-		s = rest
-	}
-	return n
 }
