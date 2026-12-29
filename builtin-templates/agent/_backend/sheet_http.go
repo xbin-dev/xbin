@@ -122,7 +122,9 @@ func (s *bookShelf) letGoLocked(key string) bool {
 }
 
 // tidy lets go of the workbooks asked longest ago while there are too many,
-// or while somebody waits for memory. keep: not this one.
+// or while somebody waits for memory. keep: this one only then, last of all.
+// (Whoever has asked a workbook something calls it: the one who waits
+// couldn't have it let go of meanwhile.)
 func (s *bookShelf) tidy(keep string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -132,18 +134,23 @@ func (s *bookShelf) tidy(keep string) {
 		if len(s.books) <= bookMost && !docRoom.short() {
 			return
 		}
-		if k != keep {
+		if k != keep || docRoom.short() {
 			s.letGoLocked(k)
 		}
 	}
 }
 
-// take has the workbook count for n of what the readers have together.
+// take has the workbook count for n of what the readers have together. What
+// it had until then is given back first: two that each kept a little and
+// waited for the rest would wait for each other.
 func (h *heldBook) take(ctx context.Context, n int) error {
 	if n <= h.room {
 		return nil
 	}
-	if err := docRoom.take(ctx, n-h.room, func() { books.tidy("") }); err != nil {
+	docRoom.give(h.room)
+	h.room = 0
+	if err := docRoom.take(ctx, n, func() { books.tidy("") }); err != nil {
+		h.gone()
 		return err
 	}
 	h.room = n
@@ -174,6 +181,7 @@ func (h *heldBook) ask(ctx context.Context, f *ReplFile, q sheetAsk) (said sheet
 	if h.p == nil {
 		if h.p, err = startDoc(ctx, agent.asDoc(f)); err != nil {
 			h.p = nil
+			h.gone()
 			return said, err
 		}
 	}

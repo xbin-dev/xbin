@@ -157,6 +157,21 @@ func drawnHere(ctx context.Context, name string, data []byte) (string, error) {
 	return string(page), nil
 }
 
+// closeBooks lets go of all the workbooks that are held, and says how many
+// there were.
+func closeBooks(t *testing.T) int {
+	t.Helper()
+	books.mu.Lock()
+	defer books.mu.Unlock()
+	held := len(books.books)
+	for k := range books.books {
+		if !books.letGoLocked(k) {
+			t.Errorf("%s is still being asked", k)
+		}
+	}
+	return held
+}
+
 // readers counts the processes this one has started for documents, those
 // that ended and were never waited for too.
 func readers(t *testing.T) (n int) {
@@ -318,6 +333,7 @@ func TestDrawnMany(t *testing.T) {
 	if _, _, _, err := ag.putFileData(context.Background(), id, "d.docx", doc, mimeDocx, nil); err != nil {
 		t.Fatal(err)
 	}
+	closeBooks(t) // (of the tests before: they make way in the middle of this one)
 	before, room := readers(t), docRoom.taken
 	var wg sync.WaitGroup
 	for i := range 16 {

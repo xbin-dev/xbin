@@ -138,9 +138,10 @@ func probeReach() map[string]string {
 	})
 	try("use a call from after this was written", func() error { return call(0x3fffffff) })
 	got["environment"] = strings.Join(os.Environ(), " ")
-	// (what it still needs: threads, time, memory)
+	// (what it still needs: threads, time, memory; in a build with cgo a
+	// thread's stack is 8 MB of what it may take)
 	var wg sync.WaitGroup
-	for range 64 {
+	for range 16 {
 		wg.Add(1)
 		go func() { defer wg.Done(); runtime.LockOSThread(); time.Sleep(time.Millisecond) }()
 	}
@@ -461,21 +462,6 @@ func TestDeepFormulasAreRead(t *testing.T) {
 	}
 }
 
-// closeBooks lets go of all the workbooks that are held, and says how many
-// there were.
-func closeBooks(t *testing.T) int {
-	t.Helper()
-	books.mu.Lock()
-	defer books.mu.Unlock()
-	held := len(books.books)
-	for k := range books.books {
-		if !books.letGoLocked(k) {
-			t.Errorf("%s is still being asked", k)
-		}
-	}
-	return held
-}
-
 // Several people at one workbook, others at others, some of whom leave
 // before they have their answer, and workbooks let go of beside them: all
 // who stay are answered, and nothing is left behind.
@@ -552,5 +538,68 @@ func TestSheetProcessStays(t *testing.T) {
 	defer books.mu.Unlock()
 	if len(books.books) != 0 {
 		t.Fatal("it kept memory that somebody waited for")
+	}
+}
+
+// Large workbooks need all the memory there is, one after the other. Two that
+// go to another sheet at once don't wait for each other, and one that is just
+// being asked something makes way as soon as it has answered.
+func TestSheetsMakeWay(t *testing.T) {
+	ag, _ := accessFixture(t)
+	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
+	closeBooks(t)
+	defer closeBooks(t)
+	var files []*ReplFile
+	for i := range 2 {
+		sheet := func(n int) string {
+			return fmt.Sprintf(`<sheetData><row r="1"><c r="A1"><v>%d</v></c></row></sheetData>`, n)
+		}
+		f := *upload(t, ag, id, fmt.Sprintf("big%d.xlsx", i), mimeXlsx, bookOf(t, []string{sheet(10 * i), sheet(10*i + 1), sheet(10*i + 2)}))
+		f.Bytes = 100 << 20 // (as if)
+		files = append(files, &f)
+	}
+	for sheet := range 3 {
+		var wg sync.WaitGroup
+		for i, f := range files {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				out, _, err := books.answer(context.Background(), f.Blob, f, sheetAsk{Kind: "xlsx", Sheet: sheet, From: 1})
+				if err != nil || !strings.Contains(string(out), fmt.Sprintf(`"t":"%d"`, 10*i+sheet)) {
+					t.Errorf("sheet %d of the %d. workbook: %v %s", sheet, i+1, err, clip(string(out), 200))
+				}
+			}()
+		}
+		wg.Wait()
+	}
+	h, err := books.have(context.Background(), files[0].Blob) // (it is being asked something)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error)
+	go func() {
+		var n int
+		_, err := docOnce(context.Background(), docFile{Name: "x", mem: docRoomSize}, "probe", "", &n)
+		done <- err
+	}()
+	for !docRoom.short() {
+		time.Sleep(time.Millisecond)
+	}
+	h.mu.Unlock()
+	books.tidy(files[0].Blob) // (as its asker does, once it has its answer)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("a workbook nobody asks anything keeps the memory another waits for")
+	}
+	// one that can't be started gives back what it took
+	was := docCommand
+	docCommand = func() []string { return []string{"/no/such/program"} }
+	defer func() { docCommand = was }()
+	if _, _, err := books.answer(context.Background(), files[1].Blob, files[1], sheetAsk{Kind: "xlsx", Sheet: 0, From: 1}); err == nil || docRoom.taken != 0 {
+		t.Fatalf("%v, %d bytes are taken", err, docRoom.taken)
 	}
 }
