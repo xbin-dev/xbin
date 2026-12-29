@@ -170,8 +170,9 @@ or changes a file there where it wouldn't in the first one.
 - **The new version of a tile starts while the old one serves**, on the same data, and
   waits there until the last of the others is up. One that changes its stored data when
   it starts, a new column in its database say, leaves the old one with that until then:
-  as long as the tiles take to start, never as long as one of them takes to build. Changed
-  at the first request instead, it doesn't meet the old one.
+  as long as the tiles take to start, never as long as one of them takes to build. The old
+  one only fails then if what it reads was replaced or dropped: the agent is told to add
+  a column or a table instead.
 - **Taking a change back is git's**, tile by tile. There is no single press for all of
   them.
 - **It ends like a session on one tile, when any of its tiles would end it**: a tile
