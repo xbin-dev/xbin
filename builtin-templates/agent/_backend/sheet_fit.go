@@ -18,7 +18,8 @@ import (
 const (
 	fitMin   = 40 // a fitted column, in Excel's pixels (a digit is 7 wide)
 	fitMax   = 320
-	fitPad   = 14 // what a cell has beside its text: the space at its sides, its line
+	numMax   = 2 * fitMax // for a number: a total in large type
+	fitPad   = 14         // what a cell has beside its text: the space at its sides, its line
 	fitWrap  = 36 * 7
 	fitLines = 12 // of a wrapped text, the most a row makes room for
 	rowFont  = 11 // points, of a row of the usual height
@@ -50,7 +51,10 @@ func textRoom(s string, look *cellLook, number bool) int {
 	if look.Size > 0 { // (sheet-view.js look)
 		size = min(2.6, max(0.7, look.Size/rowFont))
 	}
-	most, line := 0, 0
+	most, line, limit := 0, 0, fitMax
+	if number {
+		limit = numMax
+	}
 	for _, r := range s {
 		w := 7
 		switch {
@@ -68,7 +72,7 @@ func textRoom(s string, look *cellLook, number bool) int {
 			w = max(w, 7)
 		}
 		if line += w; line > most {
-			if most = line; float64(most)*size > fitMax { // (a longer one gets no more)
+			if most = line; float64(most)*size > float64(limit) { // (a longer one gets no more)
 				break
 			}
 		}
@@ -126,9 +130,9 @@ func (b *viewBook) fit(d *sheetData) {
 	}
 	d.fitted = true
 	fits := make([]colFit, d.Cols+1)
-	merged := map[[2]int]bool{}
+	merged := map[[2]int]rect{}
 	for _, m := range d.Merges {
-		merged[[2]int{m[0], m[1]}] = true
+		merged[[2]int{m[0], m[1]}] = m
 	}
 	for i := range d.rows {
 		row := &d.rows[i]
@@ -140,7 +144,10 @@ func (b *viewBook) fit(d *sheetData) {
 			}
 		}
 		for _, c := range cells {
-			if c.v == "" || int(c.c) > d.Cols || merged[[2]int{int(c.c), int(row.r)}] {
+			if c.v == "" || int(c.c) > d.Cols {
+				continue
+			}
+			if m := merged[[2]int{int(c.c), int(row.r)}]; m[0] != m[2] { // (it has the room of several columns)
 				continue
 			}
 			f := &fits[c.c]
@@ -174,9 +181,9 @@ func (b *viewBook) fit(d *sheetData) {
 		case w == 0 && f.number == 0 && f.text == 0:
 			width[c] = d.Width
 		case w == 0:
-			width[c] = min(fitMax, max(fitMin, max(f.number, f.text)+fitPad))
+			width[c] = max(fitMin, min(fitMax, f.text+fitPad), min(numMax, f.number+fitPad))
 		case f.number > 0:
-			width[c] = max(w, min(fitMax, f.number+fitPad))
+			width[c] = max(w, min(numMax, f.number+fitPad))
 		}
 		if width[c] != d.Width {
 			d.Widths = addSpan(d.Widths, c, width[c])
@@ -200,7 +207,7 @@ func (b *viewBook) fit(d *sheetData) {
 				if look.Size > rowFont+1 {
 					h = max(h, int(look.Size*4/3*1.3))
 				}
-				if look.Wrap && !merged[[2]int{int(c.c), r}] {
+				if _, m := merged[[2]int{int(c.c), r}]; look.Wrap && !m {
 					h = max(h, 20*wrapped(c.v, max(1, (width[c.c]-8)/7)))
 				}
 			}

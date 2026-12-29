@@ -99,6 +99,8 @@ func TestNumberFormatUnits(t *testing.T) {
 		{"0.0E+0 h", 1234, "1.2E+3 h"},
 		{"0 h;[h]:mm", -1, "########"}, // (each section is what it is)
 		{"mm:ss.00", 0.5 + 1.25/86400, "00:01.25"},
+		{"mm:ss,00", 0.5 + 1.25/86400, "00:01,25"}, // the comma of who wrote it
+		{"[h]:mm:ss,000", 1.5, "36:00:00,000"},
 		{"[h]:mm:ss.000", 1.5, "36:00:00.000"},
 		{"m\\/d\"th\"", 45356, "3/5th"},
 	})
@@ -135,7 +137,49 @@ func TestNumberFormatConditions(t *testing.T) {
 		{`[<10]"low";"high"`, -5, "low"},
 		{`[>10]"high";"low"`, -5, "low"},
 		{`"n/a"`, -5, "-n/a"},
-		{`[<0]0;[>10]0`, 5, "########"}, // nothing in it is for 5
+		{`[<0]0;[>10]0`, 5, "########"},   // nothing in it is for 5
+		{`[>=1000]0.0,"K"`, 12.5, "12.5"}, // (alone, it leaves the others without a format)
+		{`[>=1000]0.0,"K"`, -5, "-5"},
+	})
+}
+
+// A format has to have no place before the point for a number to have a whole
+// part: .00 and .0% are written for ratios, and hold more than that.
+func TestNumberFormatWithoutWholePlaces(t *testing.T) {
+	wantShown(t, []shownCase{
+		{".00", 1234.5, "1234.50"},
+		{".00", -12.5, "-12.50"},
+		{".00", 0.5, ".50"},
+		{".00", 0, ".00"},
+		{".0%", 0.125, "12.5%"},
+		{".0%", 0.005, ".5%"},
+		{"$.00", 12.5, "$12.50"},
+		{`_($* .00_);_($* (.00)`, -12.5, " $(12.50)"},
+		{".##", 1234.5, "1234.5"},
+		{".0,", 1234567, "1234.6"},
+		{".00E+00", 1234.5, "1.23E+03"},
+	})
+}
+
+// What is after a fraction isn't part of it, and a slash that isn't between
+// two places makes none.
+func TestNumberFormatFractions(t *testing.T) {
+	wantShown(t, []shownCase{
+		{`# ?/8\"`, 12.5, `12 4/8"`},
+		{`# ??/16" in"`, 3.0625, "3  1/16 in"},
+		{`(# ?/4)`, 2.75, "(2 3/4)"},
+		{`# ?/8\"`, 12, `12    "`},
+		{`# ?/8"%"`, 0.999, "1    %"},
+		{`"$"?/?`, 0, "$0/1"},
+		{`"No. "?/4`, 0, "No. 0/4"},
+		{`0 ?/?`, 0, "0    "},
+		{`# ?/?`, 0, "0    "},
+		{`?/8`, 1e18, tooWide},
+		{`0.0" km"/"h"`, 12.5, "12.5 km/h"},
+		{"0.00 €/kg", 12.5, "12.50 €/kg"},
+		{"#,##0 USD/m2", 1234.4, "1,234 USD/m2"},
+		{`0/"x"`, 12.6, "13/x"},
+		{`0\/8`, 7, "7/8"},
 	})
 }
 

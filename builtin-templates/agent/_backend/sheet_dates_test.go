@@ -55,6 +55,35 @@ func TestExactMoment(t *testing.T) {
 	}
 }
 
+// Where days are counted from 1904 a time may be below zero, which is why
+// sheets of working hours do so. Elsewhere it isn't one.
+func TestTimeBelowZero(t *testing.T) {
+	for _, c := range []struct {
+		code  string
+		v     float64
+		d1904 bool
+		want  string
+	}{
+		{"[h]:mm", -0.0625, true, "-1:30"},
+		{"h:mm;@", -0.0625, true, "-1:30"},
+		{"[h]:mm;[Red]-[h]:mm", -1.5, true, "-36:00"},
+		{"[h]:mm;[Red]([h]:mm)", -1.5, true, "(36:00)"},
+		{"[h]:mm", 1.5, true, "36:00"},
+		{"[h]:mm", -0.0625, false, tooWide},
+		{"[h]:mm;[Red]-[h]:mm", -0.0625, false, tooWide},
+		{"yyyy-mm-dd", -1, true, tooWide},
+		{"mm", -1, true, tooWide},
+		{"mm:ss", -0.0625, true, "-30:00"},
+	} {
+		if got, _ := parseFormat(c.code).number(c.v, c.d1904); got != c.want {
+			t.Errorf("%v by %s (from 1904: %v): %q, want %q", c.v, c.code, c.d1904, got, c.want)
+		}
+	}
+	if got, ok := exactMoment(-0.0625, true); got != "-01:30:00" || !ok {
+		t.Errorf("in full: %q", got)
+	}
+}
+
 func TestMonthsByLanguage(t *testing.T) {
 	const day = 45356.5
 	wantShown(t, []shownCase{

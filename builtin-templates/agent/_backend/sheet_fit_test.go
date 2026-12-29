@@ -72,6 +72,14 @@ func TestNumbersAreNeverCut(t *testing.T) {
 	if w := widthOf(d, 1); w != 7*len("1250000.5")+fitPad {
 		t.Errorf("column A is %d wide: no more than its longest number takes", w)
 	}
+	// in a cell of several rows, and in the largest type
+	_, d = firstPage(t, bookOf(t, []string{`<sheetData><row r="1"><c r="A1"><v>1234567890123</v></c><c r="B1"><v>5</v></c><c r="C1"><v>1234567890123</v></c></row><row r="3"><c r="A3"><v>1</v></c></row></sheetData><mergeCells><mergeCell ref="A1:A3"/><mergeCell ref="C1:F1"/></mergeCells>`}))
+	if a, c := widthOf(d, 1), widthOf(d, 3); a < 13*7 || c != d.Width {
+		t.Errorf("merged downwards %d wide, across %d", a, c)
+	}
+	if got := textRoom("$ 1,234,567,890.00", &cellLook{Size: 48}, true); got < 18*7*26/10 {
+		t.Errorf("a total in large type takes %d", got)
+	}
 	// a width of the file's own is kept where the numbers fit, and made larger where one doesn't
 	_, d = firstPage(t, bookOf(t, []string{`<cols><col min="1" max="1" width="4" customWidth="1"/><col min="2" max="2" width="30" customWidth="1"/></cols>` + numberSheet(cols[0], cols[1])}, styles))
 	if a, b := widthOf(d, 1), widthOf(d, 2); a < 7*len("1250000.5") || b != widthPx(30) {
