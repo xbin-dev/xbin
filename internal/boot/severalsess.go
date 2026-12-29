@@ -112,14 +112,6 @@ func (st *State) pickTile(p auth.Principal, first, tile, title string) pickTile 
 	if !ok {
 		return t
 	}
-	if src.OwnerKind == "person" {
-		t.Others = append(t.Others, src.OwnerID)
-	}
-	for _, id := range src.Editors {
-		if id != src.OwnerID || src.OwnerKind != "person" {
-			t.Others = append(t.Others, id)
-		}
-	}
-	t.Trusted = trusted
+	t.Others, t.Trusted = server.SourceOthers(src), trusted
 	return t
 }

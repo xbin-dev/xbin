@@ -349,7 +349,7 @@ func TestPlanStartUsesOnlyTheSignInItsLineNamed(t *testing.T) {
 	now := "" // the saved sign-in a start of alice's is offered at this moment ("": none)
 	was := startSignIn
 	var line *term.SigninTrust // the trust line a start of alice's carries at this moment (nil: none)
-	startSignIn = func(*Server, auth.Principal, string, agent.Provider, *term.ProviderLLM, bool) (string, string, *term.SigninTrust) {
+	startSignIn = func(*Server, auth.Principal, string, agent.Provider, *term.ProviderLLM, bool, ...string) (string, string, *term.SigninTrust) {
 		return "needed", now, line // (what it runs on as things are; the sign-in the sheet offers; its trust line)
 	}
 	t.Cleanup(func() { startSignIn = was })

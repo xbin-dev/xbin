@@ -86,12 +86,16 @@ func dryStart(s *Server, p auth.Principal, _ *http.Request, body []byte, row *de
 	labelBrief(preview, by, sent.Prompt)
 	ask := sessionAskOf(body)
 	row.Tile, preview["tile"] = ask.Cwd, ask.Cwd
+	row.Tiles = severalOnly(s.askTiles(p, ask))
 	if code, why := s.startRefusal(p, ask); why != "" {
 		return code, why
 	}
 	shown, why := s.sessionPreview(p, body)
 	if why != "" {
 		return "start", why // no terminal level, an unknown harness or mode, an org's rule
+	}
+	if rows := rowsOf(shown); len(rows) > 1 {
+		preview["tiles"] = rows // who works there now, who else can change it: what the agent tells its person (startseveral.go)
 	}
 	if from, ok := shown["from"].(map[string]string); ok {
 		// what its approval would preselect, and from where — the coding agent and model it names first (D380): what

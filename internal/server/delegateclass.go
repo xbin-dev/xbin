@@ -608,7 +608,7 @@ var delegateClasses = map[string]delegateRow{
 	"POST /deployments/live-reload/pause":  dNo(noDeployments),
 	"POST /deployments/live-reload/resume": dNo(noDeployments),
 	"POST /deployments/live-reload/now":    dNo(noDeployments),
-	"GET /term/sessions/tiles":             dNo("a session on several tiles is its person's to start"),
+	"GET /term/sessions/tiles":             dNo("the list its person picks tiles from: an agent reads GET /delegate/map and GET /delegate/tile"),
 	"POST /tile-build":                     dNo("building a tile now is its people's and their coding agents' (the tile window's Reload now, bx build): a workspace agent's coding agents build their own tile's at their turn's end"),
 	"POST /deployments/live-reload/attach": dNo(noDeployments),
 	"POST /deployments/add":                dNo(noDeployments),

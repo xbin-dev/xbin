@@ -50,6 +50,7 @@ type Call struct {
 	Method  string    `json:"method"`            //
 	Path    string    `json:"path"`              // no query
 	Tile    string    `json:"tile,omitempty"`    // the tile a call or a session is on, when the gate knows it
+	Tiles   []string  `json:"tiles,omitempty"`   // every tile of a session on several (Tile the first); absent for one
 	Class   string    `json:"class"`             // the delegation class the gate judged it by
 	Effect  bool      `json:"effect,omitempty"`  // a side effect (not a read)
 	DryRun  bool      `json:"dryRun,omitempty"`  // asked what it would do; nothing ran

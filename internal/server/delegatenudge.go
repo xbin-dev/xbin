@@ -180,7 +180,7 @@ func (s *Server) nudgeJudge(p auth.Principal, id string, b nudgeBody) (nudgeTarg
 	if why := s.levelOffAt(id); why != "" {
 		return refuse(http.StatusForbidden, "level", "nothing was sent: "+why)
 	}
-	if why := s.sendRefusal(p, s.liveTarget(id, t.info)); why != "" { // what a message is held to beyond its approval (delegatesend.go)
+	if why := s.liveRefusal(p, id, t.info); why != "" { // what a message is held to beyond its approval (delegatesend.go)
 		return refuse(http.StatusForbidden, "taint", "nothing was sent: "+why)
 	}
 	ok2, _ := s.Term.AgentTurnsOK(id)
@@ -287,7 +287,7 @@ func dryNudge(s *Server, p auth.Principal, r *http.Request, body []byte, row *de
 	if ref != nil {
 		return ref.code, ref.msg
 	}
-	preview["nudge"] = map[string]any{"session": id, "tile": t.tile, "preset": b.Preset, "text": t.text}
+	preview["nudge"] = withTilesOf(map[string]any{"session": id, "tile": t.tile, "preset": b.Preset, "text": t.text}, t.tiles)
 	return "", ""
 }
 
@@ -344,14 +344,14 @@ func (s *Server) apiDelegateNudge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if row != nil {
-		row.Tile = t.tile
+		row.Tile, row.Tiles = t.tile, severalOnly(t.tiles)
 	}
 	if b.DryRun {
 		if ref := s.delegateRT.nudgeLimit(id, b.Preset, p.UserID, t.okTurns, s.nudgeFailure(id), false, s.sessionLive); ref != nil {
 			refuse(ref)
 			return
 		}
-		WriteJSON(w, http.StatusOK, map[string]any{"dryRun": true, "allowed": true, "preset": b.Preset, "session": id, "tile": t.tile, "text": t.text})
+		WriteJSON(w, http.StatusOK, withTilesOf(map[string]any{"dryRun": true, "allowed": true, "preset": b.Preset, "session": id, "tile": t.tile, "text": t.text}, t.tiles))
 		return
 	}
 	// one prompt at a time: a prompt taken meanwhile (its person's, a held message going in) wins, and this says so
@@ -377,5 +377,5 @@ func (s *Server) apiDelegateNudge(w http.ResponseWriter, r *http.Request) {
 		refuse(&nudgeRefusal{status: agentStatus(err), code: code, msg: "nothing was sent: " + err.Error()})
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"sent": true, "preset": b.Preset, "session": id, "tile": t.tile, "turn": turn, "text": t.text})
+	WriteJSON(w, http.StatusOK, withTilesOf(map[string]any{"sent": true, "preset": b.Preset, "session": id, "tile": t.tile, "turn": turn, "text": t.text}, t.tiles))
 }

@@ -54,7 +54,7 @@ func (s *Server) messageTarget(p auth.Principal, id string) (term.SessionInfo, i
 	}
 	mine := false
 	for _, si := range s.Term.ListFor(term.HomeKey(personOf(p)), "", nil) {
-		mine = mine || si.ID == id && len(si.Tiles) == 0 // (one its person gave more tiles is theirs alone: term/several.go)
+		mine = mine || si.ID == id
 	}
 	if !mine || s.Term.AgentOrigin(id) != p.Agent || p.Agent == "" {
 		return info, http.StatusForbidden, "a workspace agent drives the sessions it started: this one is its person's own"
@@ -81,17 +81,18 @@ func (s *Server) messagePreview(p auth.Principal, path string, body []byte) (map
 	if why != "" {
 		return nil, "", status, why
 	}
+	// what this conversation may not see it doesn't write to, nor ask to (the gate refuses the call itself)
+	h, has := s.handleOf(p)
+	if _, why, _ := s.tilesRefusal(p, h, has, s.tilesOf(info)); why != "" {
+		return nil, "", http.StatusForbidden, why
+	}
 	if why := harnessCommand(b.Text); why != "" {
 		return nil, "", http.StatusForbidden, why
 	}
 	if s.sessionModeRefusal(id, info, p.UserID) == "" {
 		return nil, "", http.StatusBadRequest, "this session asks its person before it acts: send the message — it needs no approval"
 	}
-	t := sendTargetOf(info)
-	if t.served == "connector" {
-		t.model = s.Term.AgentConnectorModel(id)
-	}
-	if why := s.sendRefusal(p, t); why != "" {
+	if why := s.liveRefusal(p, id, info); why != "" {
 		return nil, "", http.StatusForbidden, why
 	}
 	tile := s.sessionTile(info.Cwd)
@@ -101,7 +102,7 @@ func (s *Server) messagePreview(p auth.Principal, path string, body []byte) (map
 	if sid := s.Term.SigninIDOf(id); sid != "" {
 		out["signInId"] = sid // a fact of the session, shown as one (D251), as a continue's
 	}
-	return out, tile, 0, ""
+	return withTilesOf(out, s.tilesOf(info)), tile, 0, ""
 }
 
 // messageTicketKey carries, to the handler, the message ticket spent for

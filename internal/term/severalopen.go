@@ -34,7 +34,7 @@ func (a *AgentOpen) recorded(m *Manager, meta HistoryMeta) {
 // that opened it, whose token reads no past one of those.
 func (a AgentOpen) history(p auth.Principal) HistoryScope {
 	h := HistoryOf(p)
-	if a.replaces != nil && !h.ViewAs && p.Agent == "" {
+	if a.replaces != nil && !h.ViewAs {
 		h.notSeveral = false
 	}
 	return h
@@ -56,12 +56,9 @@ func (a AgentOpen) refused(tile string, err error) error {
 }
 
 // openSet is the tiles of a session p opens on tile that names tiles
-// (gateTiles). A workspace agent opens none on several.
+// (gateTiles).
 func (m *Manager) openSet(p auth.Principal, tile string, named []string, ceil *Session) (tileSet, error) {
 	others, err := m.gateTiles(p, tile, named, ceil)
-	if err == nil && len(others) > 0 && p.Agent != "" {
-		err = errors.New("a workspace agent starts a tile agent on one tile: a session on several is its person's to start")
-	}
 	return tileSet{first: tile, others: others}, err
 }
 
@@ -80,6 +77,9 @@ func (t tileSet) fresh() []otherTile {
 // it running.
 func (m *Manager) restartSet(p auth.Principal, s *Session, r AgentRestart) (set tileSet, gone []string, code int, err error) {
 	set = m.setOf(s)
+	if p.Agent != "" && (r.Delegate == nil || !r.Delegate.Approved) {
+		return set, nil, 403, errors.New(delegateRestarts)
+	}
 	if r.Tiles == nil && !s.several() {
 		return set, nil, 0, nil // as ever
 	}
@@ -92,6 +92,9 @@ func (m *Manager) restartSet(p auth.Principal, s *Session, r AgentRestart) (set 
 		return set, nil, 403, err
 	}
 	next, err := m.openSet(p, set.first, names, ceil)
+	if err == nil && r.Delegate != nil {
+		err = m.delegateSet(p, r.Delegate, next, s.agent.provider.ID)
+	}
 	if err != nil {
 		return set, nil, 403, err
 	}

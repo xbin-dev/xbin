@@ -598,7 +598,7 @@ func (s *Server) apiDelegateRequestNew(w http.ResponseWriter, r *http.Request) {
 		}
 		prompt, _ := ask["prompt"].(string)
 		labelBrief(ask, by, prompt) // who wrote what the session is told first: the review's label (and xbin's own lines in it, D270)
-		req.Tile = ask["tile"].(string)
+		req.Tile, req.Tiles = ask["tile"].(string), namesOf(rowsOf(ask))
 		preview["tile"], preview["owner"], preview["session"] = req.Tile, s.policy().OwnerOf(req.Tile), ask
 	case messagePatterns[v.pattern]: // a message to a tile agent that acts without asking (delegatemessage.go, D250)
 		req.Kind = delegation.KindMessage
@@ -608,6 +608,7 @@ func (s *Server) apiDelegateRequestNew(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		req.Tile = tile
+		req.Tiles, _ = mp["tiles"].([]string) // a session's on several tiles
 		preview["tile"], preview["message"] = tile, mp
 	case v.pattern == mcpCallPattern: // one tool of an MCP tile (delegatemcp.go)
 		req.Kind = delegation.KindMCP
@@ -733,6 +734,9 @@ func (s *Server) apiDelegateRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.dpushRecall(a.user, "request", req.ID, req.AnnounceBy, req.State == delegation.Pending) // held since before a restart: the agent polls it (D383)
+	if s.apiDelegateRequestOn(w, r, a, req) {                                                 // ?tiles=: a start on several, as the ones ticked would open (startseveral.go)
+		return
+	}
 	WriteJSON(w, http.StatusOK, a.shown(req))
 }
 
@@ -748,7 +752,7 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	grant, scope, unseen, ticked := "", "", false, []string(nil)
+	grant, scope, unseen, ticked, keep := "", "", false, []string(nil), []string(nil)
 	approve := strings.HasSuffix(r.URL.Path, "/approve")
 	var body struct {
 		Grant string `json:"grant"`
@@ -777,10 +781,12 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 		// seen: what the sheet showed of what is resolved again now — the sign-in it offered, the network (D250 review L2)
 		Seen *seenBasis `json:"seen"`
 		End  *[]string  `json:"end"` // an end's sessions the person left ticked (D321) — absent, every one it names
+		// Tiles: a start's on several, the ones left ticked — absent, all of them; only with knows "tiles" (startTicks)
+		Tiles *[]string `json:"tiles"`
 	}
 	if r.ContentLength != 0 {
 		if err := DecodeJSON(r, &body); err != nil {
-			WriteError(w, http.StatusBadRequest, `need {grant?: "once" | "hour" | "always", scope?: "call" | "tile", unseen?: true, signin?: true | false, trust?: true, home?: "fresh" | "trust", via?: "notification", harness?, model?, mode?, remember?: true, continue?: false, knows?: [..], seen?: {signInId?, net?, harness?, mode?, textLen?}, end?: [..]}`, delegationDocs)
+			WriteError(w, http.StatusBadRequest, `need {grant?: "once" | "hour" | "always", scope?: "call" | "tile", unseen?: true, signin?: true | false, trust?: true, home?: "fresh" | "trust", via?: "notification", harness?, model?, mode?, remember?: true, continue?: false, knows?: [..], seen?: {signInId?, net?, harness?, mode?, textLen?}, end?: [..], tiles?: [..]}`, delegationDocs)
 			return
 		}
 	}
@@ -830,6 +836,9 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 		if ticked, ok = s.endTicks(w, cur, found, body.End, body.Knows); !ok { // an end's ticks (delegateterm.go, D321)
 			return
 		}
+		if keep, ok = startTicks(w, cur, found, body.Tiles, body.Knows); !ok { // a start's tiles (startseveral.go)
+			return
+		}
 	}
 	device := ""
 	if a.p.Via == "device" {
@@ -843,7 +852,7 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 		var status int
 		var why string
 		chosen, redrawn, status, why = s.startPickOf(a, r.PathValue("id"), pickBody{Harness: body.Harness, Model: body.Model, Mode: body.Mode, Remember: body.Remember,
-			Continue: body.Continue, Knows: body.Knows, Seen: body.Seen})
+			Continue: body.Continue, Knows: body.Knows, Seen: body.Seen, Tiles: keep})
 		if why != "" {
 			refuseSeen(w, status, why)
 			return
@@ -856,7 +865,7 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 		return
 	}
 	req, ap, swept, err := s.Delegation.DecideAll(a.user, r.PathValue("id"), delegation.Decision{Grant: grant, Scope: scope, Via: a.via,
-		Unseen: unseen, UseSignin: use, Note: note, From: body.Via, Device: device, Chosen: chosen, Preview: redrawn, Ticked: ticked})
+		Unseen: unseen, UseSignin: use, Note: note, From: body.Via, Device: device, Chosen: chosen, Preview: redrawn, Tiles: redrawnTiles(redrawn), Ticked: ticked})
 	switch {
 	case errors.Is(err, delegation.ErrUnseenBody):
 		// say what would be approved: bytes of this size and hash, unread
@@ -912,7 +921,7 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 	if ap != nil {
 		under += " " + ap.Scope
 	}
-	s.delegateAudit(delegation.Call{User: a.user, Agent: req.Agent, Method: req.Method, Path: req.Path(), Tile: req.Tile,
+	s.delegateAudit(delegation.Call{User: a.user, Agent: req.Agent, Method: req.Method, Path: req.Path(), Tile: req.Tile, Tiles: req.Tiles,
 		Class: "decision:" + req.State, Effect: true, Status: http.StatusOK, Ticket: req.ID, Under: under, Via: body.Via, Note: req.Note != ""})
 	s.delegateEvent(a.user, "request", req.ID)
 	// what the standing approval allowed of what waited (delegation/sweep.go): each as it would be allowed alone — its

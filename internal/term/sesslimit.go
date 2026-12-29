@@ -97,25 +97,29 @@ func (m *Manager) admitSession(o *openOpts, tile string) error {
 // (D320) — nil when none: what a caller asks that must say so before it
 // opens one (a workspace agent's start, which then looks at its own
 // finished sessions: D321). The open itself judges again (admitSession).
-func (m *Manager) SessionRefusal(p auth.Principal, tile string) *sesslimits.Refusal {
-	return m.limitRefusal(p.UserID, HomeKey(p), tileSet{first: tile}, nil, nil)
+// others: the tiles beside it, of a session on several.
+func (m *Manager) SessionRefusal(p auth.Principal, tile string, others ...string) *sesslimits.Refusal {
+	return m.limitRefusal(p.UserID, HomeKey(p), tileSet{first: tile, others: others}, nil, nil)
 }
 
-// SessionRefusalAfter is SessionRefusal once p's sessions on the tiles of
-// more are open too: a plan's start line, judged with the starts the lines
-// before it would open (D329).
-func (m *Manager) SessionRefusalAfter(p auth.Principal, tile string, more []string) *sesslimits.Refusal {
-	return m.limitRefusal(p.UserID, HomeKey(p), tileSet{first: tile}, more, nil)
+// SessionRefusalAfter is SessionRefusal of a session on tiles once p's
+// sessions of more, each its tiles, are open too: a plan's start line,
+// judged with the starts the lines before it would open (D329).
+func (m *Manager) SessionRefusalAfter(p auth.Principal, tiles []string, more [][]string) *sesslimits.Refusal {
+	if len(tiles) == 0 {
+		return nil
+	}
+	return m.limitRefusal(p.UserID, HomeKey(p), tileSet{first: tiles[0], others: tiles[1:]}, more, nil)
 }
 
-// limitRefusal counts homeKey's sessions — and as many more on the tiles
+// limitRefusal counts homeKey's sessions — and one more on the tiles of each
 // of more, and without but, the one a restart ends — against what applies
 // to userID opening one on set: the person's limit and the workspace's once,
 // and each org's that owns one of its tiles.
-func (m *Manager) limitRefusal(userID, homeKey string, set tileSet, more []string, but *Session) *sesslimits.Refusal {
+func (m *Manager) limitRefusal(userID, homeKey string, set tileSet, more [][]string, but *Session) *sesslimits.Refusal {
 	all := m.openSessionsBut(but) // (never under m.mu below: the broker's answers take the users store's lock)
 	for _, t := range more {
-		all = append(all, OpenSession{HomeKey: homeKey, Tile: t})
+		all = append(all, OpenSession{HomeKey: homeKey, Tile: t[0], Others: t[1:]})
 	}
 	orgOf := map[string]string{}
 	org := func(tile string) string {
