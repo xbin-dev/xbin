@@ -536,6 +536,9 @@ func (w *sheetWriter) merge(f *excelize.File, sheet string, op *sheetOp) error {
 	if err != nil {
 		return err
 	}
+	if at.cells() == 1 { // (Excel takes that for damage)
+		return fmt.Errorf("%s is one cell: merge needs several, like A1:D1", at.name())
+	}
 	// (a part of a merged cell can't be merged with others: all of it is)
 	st, asked := w.state(sheet), at
 	for i := 0; i < len(st.merged); i++ {

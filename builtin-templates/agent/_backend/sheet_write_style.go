@@ -285,6 +285,9 @@ func (l *styleLayer) font(has *int, given int) *int {
 func (w *sheetWriter) width(f *excelize.File, sheet string, op *sheetOp) error {
 	a, b, _ := strings.Cut(strings.ToUpper(orStr(op.Cols, op.Range)), ":")
 	b = orStr(b, a)
+	if op.Width <= 0 {
+		return fmt.Errorf("width needs width, in characters, like 18")
+	}
 	if err := f.SetColWidth(sheet, a, b, math.Max(1, math.Min(op.Width, 255))); err != nil {
 		return err
 	}
@@ -299,6 +302,9 @@ func (w *sheetWriter) height(f *excelize.File, sheet string, op *sheetOp) error 
 	if err1 != nil || err2 != nil {
 		return fmt.Errorf("rows like \"1:3\"")
 	}
+	if op.Height <= 0 {
+		return fmt.Errorf("height needs height, in points, like 24")
+	}
 	for r := min(r1, r2); r <= max(r1, r2) && r-min(r1, r2) < 10000; r++ {
 		if err := f.SetRowHeight(sheet, r, math.Max(1, math.Min(op.Height, 409))); err != nil {
 			return err
@@ -312,6 +318,13 @@ func (w *sheetWriter) freeze(f *excelize.File, sheet string, op *sheetOp) error 
 	c, r, err := excelize.CellNameToCoordinates(strings.ToUpper(orStr(op.Cell, "A2")))
 	if err != nil {
 		return err
+	}
+	if c == 1 && r == 1 { // (a pane of nothing isn't one)
+		if err := f.SetPanes(sheet, &excelize.Panes{}); err != nil {
+			return err
+		}
+		w.say("nothing is frozen on %s", sheet)
+		return nil
 	}
 	pane := "bottomLeft"
 	if c > 1 && r > 1 {
@@ -333,6 +346,9 @@ func (w *sheetWriter) filter(f *excelize.File, sheet string, op *sheetOp) error 
 	}
 	if t := w.state(sheet).tableWith(at); t != nil {
 		return fmt.Errorf("%s is part of the table %s (%s), which has a filter of its own", at.name(), t.name, t.on.name())
+	}
+	if at.cells() == 1 {
+		return fmt.Errorf("filter needs the cells that it is for with their header, like A1:D50")
 	}
 	if err := f.AutoFilter(sheet, at.name(), nil); err != nil {
 		return err

@@ -76,13 +76,17 @@ func (k *chartEyes) chart(src []byte) []byte {
 			hidden = h.value("val") == "0" || h.value("val") == "false"
 		}
 	}
-	tx := -1 // where a series' name begins
+	tx := -1        // where a series' name begins
+	across := false // it is at the places of points
 	for s.next() {
 		kind := string(s.name)
-		if kind == "tx" {
+		switch kind {
+		case "tx":
 			if tx = -1; !s.closes {
 				tx = s.at
 			}
+		case "xVal":
+			across = !s.closes
 		}
 		cache := chartRefs[kind]
 		if s.closes || s.alone || cache == "" {
@@ -105,9 +109,9 @@ func (k *chartEyes) chart(src []byte) []byte {
 		if !s.ends(kind) {
 			break
 		}
-		if tx >= 0 && from == to && !strings.Contains(ref, "!") { // (excelize's, with a name that is no cell)
-			if ref != "" {
-				p.put(begins, s.end, "<"+pre+"v>"+xmlTextMarks.Replace(ref)+"</"+pre+"v>")
+		if words, ok := wordsOf(ref); tx >= 0 && from == to && ok { // (excelize's, with a name that is no cell)
+			if words != "" {
+				p.put(begins, s.end, "<"+pre+"v>"+xmlTextMarks.Replace(cleanXMLText(words))+"</"+pre+"v>")
 			} else if at := s.end; s.next() && s.ends("tx") {
 				p.put(tx, s.end, "")
 			} else {
@@ -118,6 +122,7 @@ func (k *chartEyes) chart(src []byte) []byte {
 		if from == 0 {
 			continue
 		}
+		said := ref
 		ref = strings.TrimPrefix(ref, "[0]!") // (a name of the whole workbook)
 		had, is, number := keptPoints(src[from:to]), (*chartPoints)(nil), kind == "numRef"
 		if strings.HasPrefix(ref, "#REF!") { // (its sheet was deleted: it has none)
@@ -132,15 +137,35 @@ func (k *chartEyes) chart(src []byte) []byte {
 		} else if k.reached(ref) {
 			p.put(from, to, "")
 		}
-		if is != nil && !is.same(had) {
-			in := pre
-			if kind == "datalabelsRange" { // (a newer Excel's tag, with the chart's in it)
-				in = own
-			}
-			p.put(from, to, is.xml(pre+cache, in))
+		if is == nil || is.same(had) {
+			continue
 		}
+		if kind == "strRef" && across && had.count < 0 { // (excelize's: where a point is across is a number, not a word)
+			if n := k.b.pointsOf(k.cells(ref), hidden, true, had); len(n.at) == len(is.at) {
+				p.put(begins, s.end, "<"+pre+"numRef><"+pre+"f>"+xmlTextMarks.Replace(said)+"</"+pre+"f>"+n.xml(pre+"numCache", pre)+"</"+pre+"numRef>")
+				continue
+			}
+		}
+		in := pre
+		if kind == "datalabelsRange" { // (a newer Excel's tag, with the chart's in it)
+			in = own
+		}
+		p.put(from, to, is.xml(pre+cache, in))
 	}
 	return p.bytes()
+}
+
+// wordsOf are the words that a series is called, where that is no cell:
+// "Total", as chartMaker has them.
+func wordsOf(ref string) (string, bool) {
+	if ref == "" {
+		return "", true
+	}
+	t := parseFormula(ref)
+	if t == nil || t.op != foText {
+		return "", false
+	}
+	return t.s, true
 }
 
 // boxes is a drawing's text with what the cells are now that its text boxes

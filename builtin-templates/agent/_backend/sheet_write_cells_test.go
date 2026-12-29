@@ -65,11 +65,19 @@ func TestSheetWriteWhere(t *testing.T) {
 		`[{"op":"formula","cell":"A1","formula":"="}]`:                      "formula needs cell and formula",
 		`[{"op":"clear","range":"A1:Z99999"}]`:                              "at most 200000 cells per call",
 		`[{"op":"style","range":"A1:XFD1048576","bold":true}]`:              "A1:XFD1048576 has too many cells for one op: at most 300",
+		`[{"op":"merge","range":"B2"}]`:                                     "B2 is one cell: merge needs several",
+		`[{"op":"filter","range":"A1"}]`:                                    "filter needs the cells that it is for",
+		`[{"op":"width","cols":"A"}]`:                                       "width needs width",
+		`[{"op":"height","rows":"1"}]`:                                      "height needs height",
 		`[{"op":"set","cell":"A1","value":1},{"op":"explode","sheet":"X"}]`: "op 2 (explode): unknown op",
 	} {
 		mustContain(t, ops, d.refused("w.xlsx", ops), why)
 	}
 	mustContain(t, "nothing of them is there", d.read("w.xlsx"), "1 sheet(s): Sheet1\n", "(used A1:C3, 3 rows")
+	d.write("w.xlsx", `[{"op":"freeze","cell":"B2"}]`)
+	mustContain(t, "frozen", d.part("w.xlsx", "xl/worksheets/sheet1.xml"), "<pane ")
+	mustContain(t, "not any more", d.write("w.xlsx", `[{"op":"freeze","cell":"A1"}]`), "nothing is frozen on Sheet1")
+	mustLack(t, "not any more", d.part("w.xlsx", "xl/worksheets/sheet1.xml"), "<pane")
 	// spaces and signs before a formula, and what only looks like one
 	_, res := sheetWritten(t, nil, `[{"op":"set","cell":"A1","values":[["= 1+1 ","==2+2","=","===",3]]},{"op":"formula","cell":"F1","formula":" = SUM(A1:B1)\n"}]`)
 	if got := strings.Join(res.Results, " "); got != "Sheet1!A1 → 2 Sheet1!B1 → 4 Sheet1!F1 → 6" {
