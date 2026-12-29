@@ -238,13 +238,14 @@ func unmarked(data []byte) string {
 // The letters beyond ASCII of the languages the two code pages are written
 // for. The same byte is ł in one and ³ in the other, è and č, ø and ř.
 var pageLetters = map[string][]string{
-	"windows-1252": {"àâçèéêëîïôùûüÿæœ", "äöüßé", "áéíñóúü¿¡ªº", "áâãàçéêíóôõúü", "àèéìíîòóù", "åäöé", "æøåéäö", "ëéïöüèá", "áðéíóúýþæö"},
+	"windows-1252": {"àâçèéêëîïôùûüÿæœ", "äöüßé", "áéíñóúü¿¡ªº", "áâãàçéêíóôõúü", "àèéìíîòóù", "àèéíïòóúüç", "åäöé", "æøåéäö", "ëéïöüè", "áðéíóúýþæö"},
 	"windows-1250": {"ąćęłńóśźż", "áčďéěíňóřšťúůýž", "áäčďéíĺľňóôŕšťúýž", "áéíóöőúüű", "čćđšž", "ăâîşţ"},
 }
 
 // codePage tells which of the two data is written in: the one that has a
-// language whose letters are the most of its letters. Those that are the same
-// in both (ü, é, ó) say nothing: Müller is on a Polish list too.
+// language whose letters are the most of its letters. First count those that
+// are others in each page: ü, é and ó are the same, and Müller may be on a
+// Polish list. Where they leave it open the others tell (Ödön Szűcs).
 func codePage(data []byte) string {
 	letter := func(i int) bool { // (or a byte that is one in either page)
 		if i < 0 || i >= len(data) {
@@ -269,24 +270,27 @@ func codePage(data []byte) string {
 		}
 		found[c]++
 	}
-	for c, k := range found {
-		if b := []byte{byte(c)}; k > 0 && textIn("windows-1250", b) == textIn("windows-1252", b) {
-			found[c] = 0
-		}
-	}
-	score := func(page string) (best int) {
+	west := strings.Join(pageLetters["windows-1252"], "")
+	score := func(page string) (tell, all int) {
 		for _, letters := range pageLetters[page] {
-			n := 0
+			n, m := 0, 0
 			for c, k := range found {
-				if k > 0 && strings.Contains(letters, strings.ToLower(textIn(page, []byte{byte(c)}))) {
+				l := strings.ToLower(textIn(page, []byte{byte(c)}))
+				if k == 0 || !strings.Contains(letters, l) {
+					continue
+				}
+				if m += k; textIn("windows-1250", []byte{byte(c)}) != textIn("windows-1252", []byte{byte(c)}) || !strings.Contains(west, l) { // (š and ž are in both, and in none of the western languages)
 					n += k
 				}
 			}
-			best = max(best, n)
+			if n > tell || n == tell && m > all {
+				tell, all = n, m
+			}
 		}
-		return best
+		return tell, all
 	}
-	if score("windows-1250") > score("windows-1252")+signs {
+	east, eastAll := score("windows-1250")
+	if n, m := score("windows-1252"); east > n+signs || east == n+signs && east > 0 && eastAll > m {
 		return "windows-1250"
 	}
 	return "windows-1252"

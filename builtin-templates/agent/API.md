@@ -3055,7 +3055,8 @@ read: try again`), **502** when the file store didn't give the file.
   7 wide), 0 is hidden; a column nobody gave a width fits what it holds.
   `freeze` is columns, rows; `merges` are `[column, row, column, row]`. `charts`,
   `pictures` and `shapes` are on the sheet and aren't in the answer. `cut`: the
-  file has more than is read (1.5 million cells, 800,000 rows, 1,024 columns).
+  file has more than is read (1.5 million cells, 800,000 rows, 1,024 columns; a
+  sheet that is forty times as large once inflated, and 16 MB more).
 - A cell is `null` or `t`, the text as Excel shows it — a date in the
   computer's own short format as year-month-day, a whole number without a
   format with all its digits —, `k` (`n` a number, `c` TRUE, FALSE or an error),
@@ -3071,10 +3072,12 @@ read: try again`), **502** when the file store didn't give the file.
   unless its format has a section for such numbers alone, and a time is never
   rounded into the next day (`v` has it to the millisecond).
 - A text file: what stands between its cells is found by looking at many lines,
-  or said by a first line `sep=;`, which is no row. A row is a line, an empty one
-  too, and a cell's text is what is written there. UTF-8 and UTF-16 are read
-  (with their marks or without), and Windows-1250 and 1252. A row of words over
-  figures or dates is its headings: they have `t` and stay in sight.
+  or said by a first line `sep=;`, which is no row. One column of `12,50` is not
+  two. A row is a line, an empty one too, and a cell's text is what is written
+  there, without the quotes around it (one within is doubled, or `\"` where the
+  rows say so). UTF-8 and UTF-16 are read (with their marks or without), and
+  Windows-1250 and 1252. A row of words over figures or dates is its headings,
+  also below what a bank writes first: they have `t` and stay in sight.
 - A formula's result is the file's. Where the file has none (openpyxl's), or none
   to believe (`fullCalcOnLoad`, the 0 some programs put there), it is calculated
   here and says so with `e: "c"` — but only where it is certainly the one Excel

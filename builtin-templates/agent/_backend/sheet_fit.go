@@ -23,6 +23,11 @@ const (
 	fitWrap  = 36 * 7
 	fitLines = 12 // of a wrapped text, the most a row makes room for
 	rowFont  = 11 // points, of a row of the usual height
+	// what is spent on writing numbers out to measure them, in parts of their
+	// formats: enough for a sheet full of dates with a time. A format of 250
+	// parts on a million numbers would take a quarter of a minute.
+	fitWork     = 20_000_000
+	generalWork = 10 // of a number without a format
 )
 
 // glyphs is how wide the letters are in the page's font (Atkinson Hyperlegible
@@ -95,8 +100,10 @@ type numSeen struct {
 }
 
 // addNumber makes room for a number. Most are no wider than one before them,
-// and there may be a million: those aren't written out to be measured.
-func (f *colFit) addNumber(l *sheetLooks, c viewCell) {
+// and there may be a million: those aren't written out to be measured. work is
+// what is left to spend on the others; after it a column gets all the room
+// there is.
+func (f *colFit) addNumber(l *sheetLooks, c viewCell, work *int) {
 	k := l.of(int(c.s))
 	if k.num == nil && k.out.Size == 0 && k.out.Indent == 0 && (len(c.v)+1)*7 <= f.number && strings.IndexAny(c.v, "eE") < 0 {
 		return // (without a format it shows no more digits than the file has)
@@ -115,6 +122,15 @@ func (f *colFit) addNumber(l *sheetLooks, c viewCell) {
 			n.low, n.top, n.zero = min(n.low, v), max(n.top, v), n.zero || v == 0
 		}
 	}
+	if k.num == nil {
+		*work -= generalWork
+	} else {
+		*work -= k.num.work
+	}
+	if *work < 0 {
+		f.number = numMax
+		return
+	}
 	text, _ := l.text(c)
 	f.number = max(f.number, textRoom(text, &k.out, true))
 }
@@ -129,7 +145,7 @@ func (b *viewBook) fit(d *sheetData) {
 		return
 	}
 	d.fitted, d.given = true, d.Widths
-	fits := make([]colFit, d.Cols+1)
+	fits, work := make([]colFit, d.Cols+1), fitWork
 	merged := map[[2]int]rect{}
 	for _, m := range d.Merges {
 		merged[[2]int{m[0], m[1]}] = m
@@ -152,7 +168,7 @@ func (b *viewBook) fit(d *sheetData) {
 			}
 			f := &fits[c.c]
 			if c.kind == cellNumber {
-				f.addNumber(b.looks, c)
+				f.addNumber(b.looks, c, &work)
 				continue
 			}
 			switch look := &b.looks.of(int(c.s)).out; {

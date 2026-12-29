@@ -117,6 +117,16 @@ func TestActiveSheet(t *testing.T) {
 	}
 }
 
+// A file can name one sheet half a million times: all of them went with every
+// page.
+func TestSheetsWithoutEnd(t *testing.T) {
+	b, err := openSheets(context.Background(), bookOf(t, []string{"<sheetData/>"},
+		[2]string{"xl/workbook.xml", `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="4000"/></bookViews><sheets>` + strings.Repeat(`<sheet name="`+strings.Repeat("S", 1000)+`" r:id="rId1"/>`, docMaxEntries+1) + `</sheets></workbook>`}))
+	if err != nil || len(b.sheets) != docMaxEntries || b.active != 0 || len(b.sheets[0].Name) > 300 {
+		t.Fatalf("%v, %d sheets, opens at %d, a name of %d", err, len(b.sheets), b.active, len(b.sheets[0].Name))
+	}
+}
+
 // A cell without a fill in a column or a row that has one is without it.
 func TestClearedCell(t *testing.T) {
 	p, d := firstPage(t, bookOf(t, []string{`<cols><col min="2" max="2" width="9" style="1"/></cols><sheetData>
@@ -175,10 +185,85 @@ func TestSheetReadBounds(t *testing.T) {
 	}
 }
 
+// A quarter of a megabyte can become a quarter of a gigabyte when it is
+// inflated, which took nine seconds to go through: what grows further than any
+// workbook does isn't read to its end, and that is said.
+func TestSheetSwells(t *testing.T) {
+	first, last := `<row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c>`, `</row><row r="2"><c r="A2"><v>3</v></c></row>`
+	p, d := firstPage(t, bookOf(t, []string{"<sheetData>" + first + strings.Repeat("<c/>", 10<<20) + last + "</sheetData>"}))
+	if !d.Cut || d.Rows != 1 || len(p.Cells[0]) != 2 || p.Cells[0][1].Text != "2" {
+		t.Errorf("cut %v, %d rows, %d cells in the first", d.Cut, d.Rows, len(p.Cells[0]))
+	}
+	open := func(parts ...[2]string) error {
+		_, err := openSheets(context.Background(), bookOf(t, []string{"<sheetData/>"}, parts...))
+		return err
+	}
+	styles := func(more string) [2]string {
+		return [2]string{"xl/styles.xml", `<styleSheet><cellXfs><xf/>` + more + `</cellXfs></styleSheet>`}
+	}
+	blank := strings.Repeat(" ", 20<<20)
+	if err := open([2]string{"xl/sharedStrings.xml", "<sst>" + blank + "</sst>"}); err != errSheetBig {
+		t.Errorf("its texts: %v", err)
+	}
+	if err := open(styles(blank)); err != errSheetBig { // (without its styles its dates would be numbers)
+		t.Errorf("its styles: %v", err)
+	}
+	if err := open(styles(strings.Repeat("<xf/>", viewMaxStyles+1))); err != errSheetBig {
+		t.Errorf("more styles than there are: %v", err)
+	}
+	if err := open(styles(strings.Repeat(`<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>`, 64_000))); err != nil { // (as many as Excel has, one like the other)
+		t.Errorf("64,000 styles: %v", err)
+	}
+}
+
+// A file can name one part a thousand times, and each time it was read again.
+func TestSheetPartsOnce(t *testing.T) {
+	const rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
+	many := func(kind, target string) string {
+		var b strings.Builder
+		for i := range 500 {
+			fmt.Fprintf(&b, `<Relationship Id="%s%d" Type="%s%s" Target="%s"/>`, kind, i, rel, kind, target)
+		}
+		return b.String()
+	}
+	data := bookOf(t, []string{`<sheetData><row r="1"><c r="A1" t="s"><v>1</v></c></row></sheetData>`},
+		[2]string{"xl/_rels/workbook.xml.rels", `<Relationships><Relationship Id="rId1" Type="` + rel + `worksheet" Target="worksheets/sheet1.xml"/>` + many("sharedStrings", "sharedStrings.xml") + `</Relationships>`},
+		[2]string{"xl/sharedStrings.xml", "<sst><si><t>a</t></si><si><t>b</t></si></sst>"},
+		[2]string{"xl/worksheets/_rels/sheet1.xml.rels", "<Relationships>" + many("table", "../tables/table1.xml") + many("drawing", "../drawings/drawing1.xml") + "</Relationships>"},
+		[2]string{"xl/tables/table1.xml", `<table ref="A1:B4">` + strings.Repeat("<table/>", 1000) + `</table>`},
+		[2]string{"xl/drawings/drawing1.xml", `<wsDr><pic/><sp/><sp/>` + strings.Repeat("<a/>", 1000) + `</wsDr>`})
+	b, _, err := openWhole(context.Background(), data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.strings) != 2 {
+		t.Errorf("%d texts", len(b.strings))
+	}
+	if d := b.sheets[0].data; len(d.heads) != 1 || d.Pictures != 1 || d.Shapes != 2 {
+		t.Errorf("%d header rows, %d pictures, %d shapes", len(d.heads), d.Pictures, d.Shapes)
+	}
+}
+
 // A row in two parts is one row, wherever its parts are.
 func TestRowInParts(t *testing.T) {
 	wantTexts(t, bookOf(t, []string{`<sheetData><row r="2"><c r="B2"><v>4</v></c></row><row r="2"><c r="A2"><v>3</v></c></row><row r="1"><c r="C1"><v>2</v></c><c r="A1"><v>1</v></c></row><row r="2"><c r="C2"><v>5</v></c></row></sheetData>`}),
 		[]string{"1", "", "2"}, []string{"3", "4", "5"})
+}
+
+// A row need not say which one it is, and then its cells do.
+func TestRowsWithoutNumbers(t *testing.T) {
+	wantTexts(t, bookOf(t, []string{`<sheetData><row><c r="A1"><v>1</v></c></row><row><c r="B3"><v>2</v></c><c><v>3</v></c></row><row><c><v>4</v></c></row></sheetData>`}),
+		[]string{"1"}, []string{}, []string{"", "2", "3"}, []string{"4"})
+	wantTexts(t, bookOf(t, []string{`<sheetData><row><c r="A3"><v>3</v></c></row><row><c r="A2"><v>2</v></c></row><row r="1"><c r="A1"><v>1</v></c></row></sheetData>`}),
+		[]string{"1"}, []string{"2"}, []string{"3"})
+}
+
+func TestBooleansAndHiddenColumns(t *testing.T) {
+	data := bookOf(t, []string{`<cols><col min="2" max="2" width="0" customWidth="1"/></cols><sheetData><row r="1"><c r="A1" t="b"><v>TRUE</v></c><c r="B1" t="b"><v>true</v></c><c r="C1" t="b"><v>0</v></c></row></sheetData>`})
+	wantTexts(t, data, []string{"TRUE", "TRUE", "FALSE"})
+	if _, d := firstPage(t, data); widthOf(d, 2) != 0 || widthOf(d, 1) == 0 {
+		t.Errorf("a column without a width isn't hidden: %v", d.Widths)
+	}
 }
 
 // The process that reads a document begins before all of this program does:

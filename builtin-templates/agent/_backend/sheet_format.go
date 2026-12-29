@@ -15,6 +15,7 @@ package main
 
 import (
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -42,7 +43,8 @@ var builtinFormats = map[int]string{
 // ("" General). 27 to 36 and 50 to 58 are those of the programs of East Asia,
 // and which one a number names is another in each country: a date in all of
 // them, a time in all of them (32, 33), or a date here and a time there. Those
-// are shown as what the value is: below 1 it has no day.
+// are shown as what the value is: below 1 it has no day. 59 to 81 are Thai
+// programs' names for some of the first (ECMA-376 part 1, 18.8.30).
 func formatCode(id int, own map[int]string) string {
 	if c, ok := own[id]; ok {
 		if strings.EqualFold(strings.TrimSpace(c), "general") || len(c) > maxFormat && utf8.RuneCountInString(c) > maxFormat {
@@ -57,6 +59,8 @@ func formatCode(id int, own map[int]string) string {
 		return "[<1]h:mm;yyyy-mm-dd hh:mm"
 	case id >= 27 && id <= 36 || id >= 50 && id <= 58:
 		return builtinFormats[14]
+	case id >= 59 && id <= 81:
+		return builtinFormats[[]int{1, 2, 3, 4, 0, 0, 0, 0, 9, 10, 12, 13, 14, 15, 16, 17, 20, 21, 22, 45, 46, 47, 14}[id-59]]
 	}
 	return builtinFormats[id]
 }
@@ -67,7 +71,7 @@ const (
 	fpDigit        // 0 # ?
 	fpPoint
 	fpPercent
-	fpExp     // E+ or E-
+	fpExp     // E, and what is after it: + asks for the sign of a positive one too
 	fpSlash   // of a fraction, with what is under it where the format says so (16)
 	fpText    // @
 	fpGeneral // the word
@@ -98,6 +102,7 @@ type numFormat struct {
 	text    *fmtSection // for a text (nil: as it is)
 	date    bool        // some of it is a date or a time
 	steady  bool        // of two numbers on one side of zero, the larger is never shown shorter
+	work    int         // about how much it is to write a number by it, in parts
 }
 
 func parseFormat(code string) *numFormat {
@@ -107,7 +112,10 @@ func parseFormat(code string) *numFormat {
 		s, n := parseSection(rest, true)
 		if s.date && (hasPart(s, fpDigit) || hasPart(s, fpText) || len(all) == 3) {
 			// (0.0 kg, #,##0 USD, @ kg: no date, which has no places for digits. Excel wants such letters in quotes, others write them so)
-			s, n = parseSection(rest, false)
+			both := s.surelyDate() && len(all) < 3
+			if s, n = parseSection(rest, false); both { // yyyy-mm-dd 00:00:00 can't be shown either way: 45357 would be 04:53:57
+				s.parts, s.digits = []fmtPart{{kind: fpGeneral}}, false
+			}
 		}
 		all = append(all, s)
 		f.date = f.date || s.date
@@ -125,6 +133,13 @@ func parseFormat(code string) *numFormat {
 		}
 	}
 	f.steady = !slices.ContainsFunc(f.numbers, func(s *fmtSection) bool { return !s.steady() })
+	for _, s := range f.numbers {
+		for _, p := range s.parts {
+			if f.work++; p.kind == fpGeneral || p.kind == fpText {
+				f.work += generalWork
+			}
+		}
+	}
 	return f
 }
 
@@ -151,6 +166,8 @@ func hasPart(s *fmtSection, kind byte) bool {
 	return false
 }
 
+var partOfSecond = regexp.MustCompile(`[sS\]][.,](?:S{1,3}|f{1,3})`)
+
 // soundFormat is a format as a file has to hold it: letters that only stand
 // there (0.0 kg, #,##0 USD, yyyy-mm-ddThh:mm) are in quotes. Models write
 // them without, and Excel calls a workbook with such a format damaged.
@@ -160,7 +177,11 @@ func soundFormat(code string) string {
 	for i := 0; ; i++ {
 		s, n := parseSection(r[i:], true)
 		n = min(n, len(r)-i) // (a quote that isn't closed)
-		quoteLetters(&out, r[i:i+n], s.date && !hasPart(s, fpDigit) && !hasPart(s, fpText))
+		part, dates := r[i:i+n], s.date && (!hasPart(s, fpDigit) && !hasPart(s, fpText) || s.surelyDate())
+		if dates { // .SSS and .fff are Java's and C#'s
+			part = []rune(partOfSecond.ReplaceAllStringFunc(string(part), func(f string) string { return f[:1] + "." + strings.Repeat("0", len(f)-2) }))
+		}
+		quoteLetters(&out, part, dates)
 		if i += n; i >= len(r) {
 			return out.String()
 		}
@@ -206,10 +227,40 @@ func quoteLetters(out *strings.Builder, r []rune, dates bool) {
 	}
 }
 
-// ofSecond: the last thing read are the seconds of a time.
-func (s *fmtSection) ofSecond() bool {
-	k := len(s.parts) - 1
-	return k >= 0 && s.parts[k].kind == fpDate && (s.parts[k].s[0] == 's' || strings.HasPrefix(s.parts[k].s, "[s"))
+// surelyDate: its letters are no unit, which has none of a date's twice over
+// (mm, bbl, USD), but a day, or a time, and more of it.
+func (s *fmtSection) surelyDate() bool {
+	n := 0
+	for _, p := range s.parts {
+		if p.kind != fpDate {
+			continue
+		}
+		if p.s[0] == '[' || p.s[0] == 'y' && p.s[1] > '2' {
+			return true
+		}
+		if strings.IndexByte("ymdhs", p.s[0]) >= 0 && p.s[1] > '1' {
+			n++
+		}
+	}
+	return n > 1
+}
+
+// ofSecond is how many places of a second r begins with, and how long that is:
+// .000, or after the seconds also ,000 and \.000, and .SSS and .fff, as Java
+// and C# write it. (0: it is something else)
+func (s *fmtSection) ofSecond(r []rune) (places, end int) {
+	k, at := len(s.parts)-1, 0
+	after := k >= 0 && s.parts[k].kind == fpDate && (s.parts[k].s[0] == 's' || strings.HasPrefix(s.parts[k].s, "[s"))
+	if after && r[0] == '\\' {
+		at = 1
+	}
+	if !s.date || at+1 >= len(r) || r[at] != '.' && (r[at] != ',' || !after) || r[at+1] != '0' && (!after || !strings.ContainsRune("sSfF", r[at+1])) {
+		return 0, 0
+	}
+	for end = at + 1; end < len(r) && r[end] == r[at+1]; end++ {
+		places++
+	}
+	return places, end
 }
 
 // parseSection reads a format up to its next semicolon, which is at end.
@@ -227,8 +278,17 @@ func parseSection(r []rune, dates bool) (s *fmtSection, end int) {
 	i := 0
 	for ; i < len(r) && r[i] != ';'; i++ {
 		c := r[i]
-		if c != ',' && strings.ContainsRune("0#?.", c) && commas > 0 && c != '.' {
+		if strings.ContainsRune("0#?", c) && commas > 0 {
 			s.group, commas = true, 0
+		}
+		if places, end := s.ofSecond(r[i:]); places > 0 {
+			point := "."
+			if c == ',' {
+				point = ","
+			}
+			s.parts = append(s.parts, fmtPart{fpDate, point + strconv.Itoa(min(places, 3))})
+			i += end - 1
+			continue
 		}
 		switch {
 		case c == '"':
@@ -277,19 +337,14 @@ func parseSection(r []rune, dates bool) (s *fmtSection, end int) {
 		case c == '0' || c == '#' || c == '?':
 			s.digits = true
 			s.parts = append(s.parts, fmtPart{fpDigit, string(c)})
-		case (c == '.' || c == ',' && s.ofSecond()) && s.date && i+1 < len(r) && r[i+1] == '0':
-			// (a comma: written by hand where that is the decimal one)
-			n := 0
-			for i+1 < len(r) && r[i+1] == '0' {
-				i, n = i+1, n+1
-			}
-			s.parts = append(s.parts, fmtPart{fpDate, string(c) + strconv.Itoa(min(n, 3))})
 		case c == ',':
 			if s.digits && !s.date {
 				commas++
 			} else {
 				lit(",")
 			}
+		case c == '.' && !s.digits && (i+1 == len(r) || !strings.ContainsRune("0#?", r[i+1])): // (Stk. 0)
+			lit(".")
 		case c == '.':
 			s.parts = append(s.parts, fmtPart{fpPoint, "."})
 			s.digits = true
@@ -297,9 +352,11 @@ func parseSection(r []rune, dates bool) (s *fmtSection, end int) {
 			s.parts = append(s.parts, fmtPart{fpPercent, "%"})
 		case c == '@':
 			s.parts = append(s.parts, fmtPart{fpText, ""})
-		case (c == 'E' || c == 'e') && s.digits && i+1 < len(r) && (r[i+1] == '+' || r[i+1] == '-'):
+		case (c == 'E' || c == 'e') && s.digits && i+1 < len(r) && strings.ContainsRune("+-0#", r[i+1]):
 			s.parts = append(s.parts, fmtPart{fpExp, string(r[i+1])})
-			i++
+			if r[i+1] == '+' || r[i+1] == '-' { // (0.00E0 is Java's way to write 0.00E-0)
+				i++
+			}
 		case c == '/' && s.digits && !s.date:
 			// between two places it is a fraction's; anywhere else a letter: 0.0" km"/"h"
 			j := i + 1
@@ -454,20 +511,16 @@ func (f *numFormat) number(v float64, d1904 bool) (text, ink string) {
 		return text, s.ink
 	}
 	if !s.digits {
-		out := ""
 		for _, p := range s.parts {
 			if p.kind == fpPercent {
 				v *= 100
 			}
 		}
-		for _, p := range s.parts {
-			switch p.kind {
-			case fpGeneral, fpText:
-				out += generalText(strconv.FormatFloat(v, 'f', -1, 64))
-			default:
-				out += p.s
-			}
+		plain := ""
+		if hasPart(s, fpGeneral) || hasPart(s, fpText) {
+			plain = generalText(strconv.FormatFloat(v, 'f', -1, 64))
 		}
+		out := s.around(plain)
 		if minus && out != "" {
 			out = "-" + out
 		}
@@ -747,18 +800,25 @@ func nearest(v float64, most int) (num, den int) {
 
 // words is a text by the format's section for texts.
 func (f *numFormat) words(v string) string {
-	if f.text == nil {
+	if f.text == nil || len(f.text.parts) == 1 && f.text.parts[0].kind == fpText {
 		return v
 	}
-	out := ""
-	for _, p := range f.text.parts {
-		if p.kind == fpText || p.kind == fpGeneral {
-			out += v
-		} else {
-			out += p.s
+	return f.text.around(v)
+}
+
+// around is v with what the section says before and after it. It can say v two
+// hundred times over: no more often than a cell may be long.
+func (s *fmtSection) around(v string) string {
+	var b strings.Builder
+	for _, p := range s.parts {
+		switch {
+		case p.kind != fpText && p.kind != fpGeneral:
+			b.WriteString(p.s)
+		case b.Len() < maxFormat || b.Len()+len(v) <= viewMaxText:
+			b.WriteString(v)
 		}
 	}
-	return out
+	return b.String()
 }
 
 // generalText is a number without a format: a whole one with all its digits,

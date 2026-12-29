@@ -101,6 +101,15 @@ func TestNumberFormatUnits(t *testing.T) {
 		{"mm:ss.00", 0.5 + 1.25/86400, "00:01.25"},
 		{"mm:ss,00", 0.5 + 1.25/86400, "00:01,25"}, // the comma of who wrote it
 		{"[h]:mm:ss,000", 1.5, "36:00:00,000"},
+		{`mm:ss\.00`, 0.5 + 1.25/86400, "00:01.25"},
+		{"HH:mm:ss.SSS", 0.5 + 1.25/86400, "12:00:01.250"}, // Java's and C#'s
+		{"HH:mm:ss.fff", 0.5 + 1.25/86400, "12:00:01.250"},
+		{"yyyy-mm-dd 00:00:00", 45356.5, "45356.5"}, // a date and a number: neither
+		{"d/m/yyyy 0:00", 45356.5, "45356.5"},
+		{"[h]:mm 0", 45356.5, "45356.5"},
+		{"0 mmbbl", 45356.5, "45357 mmbbl"},
+		{"Stk. 0", 12.4, "Stk. 12"},
+		{"USD #,##0.0", 1234.5, "USD 1,234.5"},
 		{"[h]:mm:ss.000", 1.5, "36:00:00.000"},
 		{"m\\/d\"th\"", 45356, "3/5th"},
 	})
@@ -161,6 +170,19 @@ func TestNumberFormatWithoutWholePlaces(t *testing.T) {
 	})
 }
 
+// Java writes 0.00E0 for 0.00E-0. As a letter among the places it made 12345.7
+// a number of eight more digits: 12345.67E8.
+func TestNumberFormatExponents(t *testing.T) {
+	wantShown(t, []shownCase{
+		{"0.00E0", 12345.678, "1.23E4"},
+		{"0.00E0", 0.00012, "1.20E-4"},
+		{"##0.##E0", 12345.678, "12.35E3"},
+		{"0.00E+00", 12345.678, "1.23E+04"},
+		{"0.00E-00", 12345.678, "1.23E04"},
+		{`0"E"0`, 45, "4E5"}, // (in quotes it is a letter)
+	})
+}
+
 // What is after a fraction isn't part of it, and a slash that isn't between
 // two places makes none.
 func TestNumberFormatFractions(t *testing.T) {
@@ -191,7 +213,7 @@ func TestNumberFormatPercent(t *testing.T) {
 	})
 }
 
-// The formats of East Asia's programs that a file names by number alone.
+// The formats of Asian programs that a file names by number alone.
 func TestEastAsianFormats(t *testing.T) {
 	for _, c := range []struct {
 		id   int
@@ -203,8 +225,22 @@ func TestEastAsianFormats(t *testing.T) {
 		{31, 45356.5677, "2024-03-05"},
 		{34, 0.5677, "13:37"},
 		{55, 45356.5677, "2024-03-05 13:37"},
+		{59, 1234.5, "1235"},
+		{62, 1234.5, "1,234.50"},
+		{63, 1234.5, "1234.5"}, // (nobody's)
+		{67, 0.5, "50%"},
+		{71, 45356.5677, "2024-03-05"},
+		{74, 45356.5677, "Mar-24"},
+		{76, 45356.5677, "13:37:29"},
+		{79, 1.5, "36:00:00"},
+		{81, 45356.5677, "2024-03-05"},
+		{82, 1234.5, "1234.5"},
 	} {
-		if got, _ := parseFormat(formatCode(c.id, nil)).number(c.v, false); got != c.want {
+		got := generalText(strconv.FormatFloat(c.v, 'f', -1, 64))
+		if code := formatCode(c.id, nil); code != "" {
+			got, _ = parseFormat(code).number(c.v, false)
+		}
+		if got != c.want {
 			t.Errorf("format %d of %v: %q, want %q", c.id, c.v, got, c.want)
 		}
 	}
@@ -225,6 +261,23 @@ func TestNumberFormatLength(t *testing.T) {
 	if got := formatCode(201, long); got == "" {
 		t.Error("a format of 255 characters isn't taken")
 	}
+}
+
+// @@@… says a cell's text two hundred times: 3 KB of a file with a long one
+// kept its reader busy until it was ended.
+func TestNumberFormatRepeats(t *testing.T) {
+	f := parseFormat(strings.Repeat("@", maxFormat))
+	long := strings.Repeat("x", 4*viewMaxText)
+	if got := f.words(long); got != long {
+		t.Errorf("a long text is %d bytes, was %d", len(got), len(long))
+	}
+	if got := f.words("ab"); got != strings.Repeat("ab", maxFormat) {
+		t.Errorf("a short one: %q", got)
+	}
+	if got := parseFormat(`"<"@"/"@">"`).words("ab"); got != "<ab/ab>" {
+		t.Errorf("one said twice: %q", got)
+	}
+	wantShown(t, []shownCase{{"@ @", -1.5, "-1.5 1.5"}, {`General" of "General`, 2, "2 of 2"}})
 }
 
 func FuzzNumberFormat(f *testing.F) {
@@ -253,6 +306,8 @@ func TestSoundFormat(t *testing.T) {
 		"[>=1000]0.0,K;0":          `[>=1000]0.0,"K";0`,
 		"yyyy-mm-ddThh:mm:ss":      `yyyy-mm-dd"T"hh:mm:ss`,
 		"hh:mm Uhr":                `hh:mm "Uhr"`,
+		"HH:mm:ss.SSS":             "HH:mm:ss.000",
+		"[s].ff":                   "[s].00",
 		`#,##0.00 "zł"`:            `#,##0.00 "zł"`,
 		"0.00E+00":                 "0.00E+00",
 		"General":                  "General",

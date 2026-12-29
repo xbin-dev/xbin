@@ -16,6 +16,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/binary"
@@ -24,6 +25,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"path"
 	"regexp"
 	"slices"
 	"sort"
@@ -36,6 +38,9 @@ import (
 const (
 	viewMaxPart     = 256 << 20 // a sheet's XML, inflated: read as it comes, never held
 	viewMaxStrings  = 64 << 20  // the shared strings' XML
+	viewMaxTexts    = 4_000_000 // of them
+	viewMaxShapes   = 200_000   // elements of a sheet's tables and drawings that are gone through
+	viewMaxStyles   = 1_000_000 // tags in the styles' part: the 64,000 a workbook can have are half a million
 	viewMaxCells    = 1_500_000
 	viewMaxRows     = 800_000 // (a taller grid is more than a browser's page can be)
 	viewMaxCols     = 1024
@@ -222,7 +227,7 @@ func openSheets(ctx context.Context, data []byte) (*viewBook, error) {
 		case "workbookView":
 			opens, _ = strconv.Atoi(attr(se, "activeTab"))
 		case "sheet":
-			if !w.in("sheets") {
+			if !w.in("sheets") || len(b.sheets) == docMaxEntries { // (each has a part of its own: there are no more)
 				return nil
 			}
 			order = append(order, -1)
@@ -231,7 +236,7 @@ func openSheets(ctx context.Context, data []byte) (*viewBook, error) {
 				return nil
 			}
 			state := attr(se, "state")
-			sh := &viewSheet{Name: attr(se, "name"), Hidden: state == "hidden" || state == "veryHidden", part: r.Target}
+			sh := &viewSheet{Name: clip(attr(se, "name"), 255), Hidden: state == "hidden" || state == "veryHidden", part: r.Target}
 			switch {
 			case strings.HasSuffix(r.Type, "/worksheet"):
 				if f := p.find(r.Target); f != nil {
@@ -264,21 +269,26 @@ func openSheets(ctx context.Context, data []byte) (*viewBook, error) {
 	if b.active < 0 || b.sheets[b.active].Hidden || b.sheets[b.active].Chart {
 		b.active = max(0, slices.IndexFunc(b.sheets, func(s *viewSheet) bool { return !s.Hidden && !s.Chart }))
 	}
-	var styles, theme []byte
+	one := map[string]string{} // (a file can name its strings a thousand times over)
 	for _, r := range rels {
-		switch {
-		case r.External:
-		case strings.HasSuffix(r.Type, "/sharedStrings"):
-			if err := b.readStrings(ctx, p, r.Target); err != nil {
-				return nil, err
-			}
-		case strings.HasSuffix(r.Type, "/styles"):
-			styles, _ = p.read(r.Target)
-		case strings.HasSuffix(r.Type, "/theme"):
-			theme, _ = p.read(r.Target)
+		if !r.External {
+			one[path.Base(r.Type)] = r.Target
 		}
 	}
-	b.looks = newSheetLooks(xmlText(styles), xmlText(theme), b.d1904)
+	if name, ok := one["sharedStrings"]; ok {
+		if err := b.readStrings(ctx, p, name); err != nil {
+			return nil, err
+		}
+	}
+	styles, err := p.small(one["styles"], 8<<20) // (some have the same style sixty thousand times)
+	if errors.Is(err, errSheetBig) || bytes.Count(styles, []byte("<")) > viewMaxStyles {
+		return nil, errSheetBig // (without its styles a date is a number)
+	}
+	theme, _ := p.small(one["theme"], 1<<20)
+	if len(theme) > 4<<20 {
+		theme = nil
+	}
+	b.looks = newSheetLooks(styles, theme, b.d1904)
 	return b, nil
 }
 
@@ -305,6 +315,12 @@ func utf16le(s string) []byte {
 	return out
 }
 
+// swell is how large a part may get when it is inflated: what a program wrote
+// becomes thirty times as large at the most, and only a small one more. 250 KB
+// can be made to become 250 MB: that took nine seconds to go through, and held
+// nothing.
+func swell(f *zip.File, small int64) int64 { return small + 40*int64(min(f.CompressedSize64, 1<<32)) }
+
 // partXML opens a part to be read as it is inflated, at most limit bytes.
 func (p *ooxPkg) partXML(name string, limit int64) (*xml.Decoder, func(), error) {
 	f := p.find(name)
@@ -315,9 +331,25 @@ func (p *ooxPkg) partXML(name string, limit int64) (*xml.Decoder, func(), error)
 	if err != nil {
 		return nil, nil, err
 	}
-	d := xml.NewDecoder(newXMLStream(&boundReader{r: rc, left: limit}))
+	d := xml.NewDecoder(newXMLStream(&boundReader{r: rc, left: min(limit, swell(f, 16<<20))}))
 	d.Strict = false
 	return d, func() { rc.Close() }, nil
+}
+
+// small is the XML of a part that is held whole; size: how large one may be
+// however small it is in the file.
+func (p *ooxPkg) small(name string, size int64) ([]byte, error) {
+	if f := p.find(name); f != nil && int64(min(f.UncompressedSize64, 1<<40)) > swell(f, size) {
+		return nil, errSheetBig
+	}
+	b, err := p.read(name)
+	if errors.Is(err, errDocTooBig) {
+		err = errSheetBig
+	}
+	if err != nil {
+		return nil, err
+	}
+	return xmlText(b), nil
 }
 
 // boundReader stops a read that inflates past its limit, or into a tag that
@@ -368,12 +400,12 @@ func cellString(s string) string {
 // readStrings reads the texts the sheets share: each the runs of one entry,
 // without the reading a Japanese text may carry (rPh).
 func (b *viewBook) readStrings(ctx context.Context, p *ooxPkg, name string) error {
+	b.lost = true // until their end is read
 	d, done, err := p.partXML(name, viewMaxStrings)
 	if err != nil {
-		return nil // named and not there: the cells say what they hold
+		return nil // (named and not there)
 	}
 	defer done()
-	b.lost = true // until their end is read
 	var text strings.Builder
 	var inText, inReading bool
 	for n := 0; ; n++ {
@@ -381,10 +413,10 @@ func (b *viewBook) readStrings(ctx context.Context, p *ooxPkg, name string) erro
 			return ctx.Err()
 		}
 		tk, err := d.RawToken()
+		if errors.Is(err, errSheetBig) || len(b.strings) > viewMaxTexts {
+			return errSheetBig
+		}
 		if err != nil {
-			if errors.Is(err, errSheetBig) {
-				return err
-			}
 			return nil // (the end of the part, or a break: what came before it is there)
 		}
 		switch t := tk.(type) {
@@ -657,7 +689,7 @@ func (r *sheetReader) startCol(t xml.StartElement) {
 	z = min(z, viewMaxCols)
 	w := widthPx(xmlFloat(attr(t, "width")))
 	switch {
-	case xmlTrue(attr(t, "hidden")):
+	case xmlTrue(attr(t, "hidden")), w == 0 && attr(t, "width") != "":
 		r.d.Widths = append(r.d.Widths, span{a, z, 0})
 	case w > 0 && (xmlTrue(attr(t, "customWidth")) || w != r.d.Width):
 		r.d.Widths = append(r.d.Widths, span{a, z, w})
@@ -699,9 +731,14 @@ func (r *sheetReader) startRow(t xml.StartElement) {
 }
 
 func (r *sheetReader) startCell(t xml.StartElement) {
-	c, _ := cellRef(attr(t, "r"))
+	c, row := cellRef(attr(t, "r"))
 	if c == 0 {
 		c = r.col + 1
+	}
+	if k := len(r.d.rows) - 1; row > 0 && row != r.row && r.col == 0 && k >= 0 && row <= viewMaxRows {
+		// (a row need not say which it is: its first cell does)
+		r.unsorted = r.unsorted || k > 0 && int(r.d.rows[k-1].r) >= row
+		r.row, r.d.rows[k].r = row, int32(row)
 	}
 	if c < r.col {
 		r.unsorted = true
@@ -759,7 +796,7 @@ func (r *sheetReader) endCell() {
 		c.v = cellString(v)
 	case "b":
 		c.kind, c.v = cellBool, "FALSE"
-		if xmlTrue(strings.TrimSpace(v)) {
+		if xmlTrue(strings.ToLower(strings.TrimSpace(v))) {
 			c.v = "TRUE"
 		} else if !r.hasValue {
 			c.v = ""
@@ -804,6 +841,9 @@ func (r *sheetReader) endCell() {
 // finish puts what was read in order and says how large the sheet is.
 func (r *sheetReader) finish() {
 	d := r.d
+	if k := len(d.rows) - 1; r.inData && k >= 0 { // (it broke off within a row)
+		d.rows[k].n = int32(len(d.cells)) - d.rows[k].at
+	}
 	if r.unsorted {
 		slices.SortStableFunc(d.rows, func(a, b viewRow) int { return int(a.r - b.r) })
 		cells, rows := make([]viewCell, 0, len(d.cells)), d.rows[:0]
@@ -841,15 +881,20 @@ func pageRows(cols int) int { return min(200, max(20, 12_000/max(cols, 1))) }
 // readBeside reads what lies beside a sheet: its tables' header rows, and how
 // many charts, pictures and shapes are on it.
 func (b *viewBook) readBeside(ctx context.Context, p *ooxPkg, sh *viewSheet, d *sheetData) {
+	seen := map[string]bool{} // (a file can name the same part again and again)
+	left := viewMaxShapes     // elements of all of them
 	for _, r := range p.rels(sh.part) {
+		if r.External || seen[r.Target] {
+			continue
+		}
+		seen[r.Target] = true
 		switch {
-		case r.External:
 		case strings.HasSuffix(r.Type, "/table"):
-			src, err := p.read(r.Target)
-			if err != nil {
-				continue
-			}
-			_ = walkXML(ctx, xmlText(src), func(w *xmlWalk, se xml.StartElement) error {
+			src, _ := p.small(r.Target, 1<<20)
+			_ = walkXML(ctx, src, func(w *xmlWalk, se xml.StartElement) error {
+				if left--; left < 0 {
+					return io.EOF
+				}
 				if se.Name.Local == "filterColumn" {
 					d.filtered = true
 				}
@@ -862,11 +907,11 @@ func (b *viewBook) readBeside(ctx context.Context, p *ooxPkg, sh *viewSheet, d *
 				return nil
 			}, nil, nil)
 		case strings.HasSuffix(r.Type, "/drawing"):
-			src, err := p.read(r.Target)
-			if err != nil {
-				continue
-			}
-			_ = walkXML(ctx, xmlText(src), func(w *xmlWalk, se xml.StartElement) error {
+			src, _ := p.small(r.Target, 1<<20)
+			_ = walkXML(ctx, src, func(w *xmlWalk, se xml.StartElement) error {
+				if left--; left < 0 {
+					return io.EOF
+				}
 				if w.in("Fallback") { // (the same again, for a program that can't draw the first)
 					return nil
 				}
