@@ -86,7 +86,7 @@ const parts = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const css = (c) => `rgb(${c.map(Math.round).join(' ')})`; // theme-ok: a colour of the workbook's own
 const light = (c) => { const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const contrast = (a, b) => { const x = light(a), y = light(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-const WHITE = [255, 255, 255], BLACK = [0, 0, 0], NIGHT = [21, 22, 28]; // (about the panel of the dark theme)
+const WHITE = [255, 255, 255], BLACK = [0, 0, 0], NIGHT = [31, 32, 40]; // (the panel of the dark theme: web/theme.css)
 
 /** onNight(ink): the ink, lighter until it reads on a dark page. */
 function onNight(ink) {

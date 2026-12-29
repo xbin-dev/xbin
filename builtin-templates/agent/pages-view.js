@@ -31,7 +31,7 @@ export function makePages(ask, host = {}) {
   const el = document.createElement('div');
   el.className = 'pgv';
   let sizes = null, version = 0, err = null, stale = null, at = 1, gen = 0, busy = 0, timer = 0, dead = false;
-  let place = [1, 0];     // the page at the top, and how far into it: kept when the pages have another width
+  let place = null;       // once it was scrolled: the page at the top, and how far into it. Kept when the pages have another width
   const got = new Map();  // page → {url, w, of: its picture, how wide, of which version; asked; bad, n: why it didn't come, how often; hold: not to be asked for (now)}
   const near = new Set();
   let seen = null;
@@ -100,7 +100,7 @@ export function makePages(ask, host = {}) {
     if (n !== at) { at = n; draw(); }
   }
   // stay: where one was, after the pages got another width
-  function stay() { const b = box(), p = b && b.querySelector(`[data-page="${place[0]}"]`); if (p && b.clientHeight) b.scrollTop = p.offsetTop + place[1] * p.offsetHeight; }
+  function stay() { const b = box(), p = b && place && b.querySelector(`[data-page="${place[0]}"]`); if (p && b.clientHeight) b.scrollTop = p.offsetTop + place[1] * p.offsetHeight; }
 
   function draw() {
     if (dead) return;

@@ -20,6 +20,7 @@
 //     version the file is at for who shows it; the rest as file-view.js has it
 import { html, nothing, render } from '/vendor/lit-all.min.js';
 import { openMenu } from './menu.js';
+import { hideTip } from './tooltips.js';
 import { lasts, pause, said } from './model/file-views.js';
 import { axis, letters, place, step } from './model/sheet.js';
 import { forget, gridTpl, pageOf, wide } from './sheet-draw.js';
@@ -202,7 +203,7 @@ export function makeSheet(ask, host = {}) {
     const { r, c } = b.sel, x = cellAt(b, r, c);
     if (!x || !x.m || (whole && whole.b === b && whole.r === r && whole.c === c)) return;
     const mine = whole = { b, r, c };
-    b.ask({ cell: `${letters(c)}${r}` }).then((p) => { mine.t = p.t; redraw(); }, () => {});
+    b.ask({ cell: `${letters(c)}${r}` }).then((p) => { mine.t = p.t; redraw(); }, () => { if (whole === mine) whole = null; }); // (asked again when one does something)
   }
 
   // (where it is scrolled to is kept here: a grid taken out of the page and put back is at its start again)
@@ -227,7 +228,7 @@ export function makeSheet(ask, host = {}) {
     if (!long) open = false;
     const how = x && x.f && HOW[x.e] || nothing;
     return html`<div class="shbar ${open ? 'shopen' : ''}"><b>${place(b.sel)}</b>${x && x.f ? html`<span class="shval shfx">=${x.f}</span>${x.q ? nothing : html`<span class="shex${num}" data-tip=${how} aria-description=${how} data-how=${x.e || nothing}>${x.v || t}</span>`}`
-      : html`<span class="shval${num}${wait ? ' shwait' : ''}" dir="auto">${(x && x.v) || t}</span>`}${noteTpl(b)}${long ? html`<button class="shmore" aria-expanded=${open ? 'true' : 'false'} aria-label=${open ? 'Less' : 'All of it'} data-tip=${open ? 'Less' : 'All of it'} @click=${() => { open = !open; draw(); }}><bx-icon name=${open ? 'chevron-up' : 'chevron-down'}></bx-icon></button>` : nothing}</div>`;
+      : html`<span class="shval${num}${wait ? ' shwait' : ''}" dir="auto">${(x && x.v) || t}</span>`}${noteTpl(b)}${long ? html`<button class="shmore" aria-expanded=${open ? 'true' : 'false'} aria-label=${open ? 'Less' : 'All of it'} data-tip=${open ? 'Less' : 'All of it'} @click=${() => { open = !open; hideTip(); draw(); }}><bx-icon name=${open ? 'chevron-up' : 'chevron-down'}></bx-icon></button>` : nothing}</div>`;
   }
 
   // what goes on: a copy; what didn't come (a page of rows: once it didn't a few times, or can't); a calculation
@@ -242,8 +243,12 @@ export function makeSheet(ask, host = {}) {
     const { sheets, at } = v, left = l ? [['chart', l.charts, 'chart'], ['photo', l.pictures, 'picture'], ['maximize', l.shapes, 'shape']].filter(([, n]) => n) : [];
     if (!sheets || (sheets.length < 2 && !left.length && !(l && l.cut))) return nothing;
     const icon = (s) => (s.hidden ? 'eye-slash' : s.chart ? 'chart' : '');
-    const list = (e) => openMenu(e.currentTarget, sheets.map((s, i) => ({ label: s.name, icon: i === at ? 'check' : icon(s), action: `sheet-${i}`, tip: s.hidden ? 'Hidden in the workbook' : '', run: () => { go(i); focus(); } })), { label: 'Sheets' })
-      ?.querySelector(`[data-action="sheet-${at}"]`)?.scrollIntoView({ block: 'center' });
+    const list = (e) => {
+      const menu = openMenu(e.currentTarget, sheets.map((s, i) => ({ label: s.name, icon: i === at ? 'check' : icon(s), action: `sheet-${i}`, tip: s.hidden ? 'Hidden in the workbook' : '', run: () => { go(i); focus(); } })), { label: 'Sheets' });
+      const on = menu?.querySelector(`[data-action="sheet-${at}"]`);
+      on?.scrollIntoView({ block: 'center' }); on?.focus({ preventScroll: true });
+      hideTip(); // (a finger's stays until the next tap, over the menu)
+    };
     // (the wheel goes along them: a mouse has no other way there)
     const wheel = (e) => { const d = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : 0; if (d) { e.preventDefault(); e.currentTarget.scrollLeft += e.deltaMode ? d * 40 : d; } };
     return html`<div class="shfoot">${sheets.length > 1 && many ? html`<button class="shlist" aria-label="All sheets" aria-haspopup="menu" data-tip="All sheets" @click=${list}><bx-icon name="list"></bx-icon></button>` : nothing}
@@ -252,10 +257,9 @@ export function makeSheet(ask, host = {}) {
       ${left.length || (l && l.cut) ? html`<div class="shleft">${left.map(([name, n, word]) => html`<span data-left=${word} data-tip=${`${plural(n, word)} not shown`}><bx-icon name=${name}></bx-icon>${n}</span>`)}${l && l.cut ? html`<span data-left="cut" data-tip="The file has more"><bx-icon name="ellipsis"></bx-icon>${l.rows.toLocaleString('en')} rows</span>` : nothing}</div>` : nothing}</div>`;
   }
   function tabKeys(e) {
-    const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key], n = v.sheets.length;
-    if (!d) return;
+    const n = v.sheets.length, i = { ArrowRight: (v.at + 1) % n, ArrowLeft: (v.at - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
+    if (i === undefined) return;
     e.preventDefault();
-    const i = (v.at + d + n) % n;
     go(i);
     el.querySelector(`[data-sheet="${i}"]`)?.focus({ preventScroll: true });
   }

@@ -20,7 +20,11 @@ export function makeKeys(v) {
       if (from < still) return i === i0 ? at : 0;
       return from < at + still ? from - still : to > at + all ? Math.min(from - still, to - all) : at;
     };
-    v.scrollTo(near(b.cols, c, was.c, s.x, s.fixed, s.W - b.num), near(b.rows, r, was.r, s.y, s.froze, s.H - HEAD));
+    let x = near(b.cols, c, was.c, s.x, s.fixed, s.W - b.num);
+    const first = b.cols.at(x + s.fixed);
+    // (going right, the first column in sight is a whole one, as in a spreadsheet)
+    if (x > s.x && b.cols.start(first) < x + s.fixed) x = b.cols.start(step(b.cols, first, 1)) - s.fixed;
+    v.scrollTo(x, near(b.rows, r, was.r, s.y, s.froze, s.H - HEAD));
   }
 
   function select(r, c, more) {
@@ -32,7 +36,7 @@ export function makeKeys(v) {
   function key(e) {
     const b = v.cur();
     if (!b || b.ghost || !b.layout.rows || e.altKey) return;
-    const { rows, cols, sel, view } = b, ctrl = e.ctrlKey || e.metaKey, r = e.shiftKey ? sel.r2 : sel.r, c = e.shiftKey ? sel.c2 : sel.c;
+    const { rows, cols, sel } = b, view = sight(b, v.grid()), ctrl = e.ctrlKey || e.metaKey, r = e.shiftKey ? sel.r2 : sel.r, c = e.shiftKey ? sel.c2 : sel.c;
     const m = !e.shiftKey && over(b.merges, r, c); // (past a merged cell, not into it)
     const first = (ax, i) => step(ax, 0, 1) || i, last = (ax, i) => step(ax, ax.n + 1, -1) || i;
     // a page on or back: a row taller than the grid is gone through before the next one
@@ -69,7 +73,7 @@ export function makeKeys(v) {
 
   // spot: the cell at a point of the window; of: what is there. In a drag past an edge: the one at that edge
   function spot(e, held) {
-    const b = v.cur(), s = b.view, box = v.grid().getBoundingClientRect();
+    const b = v.cur(), s = sight(b, v.grid()), box = v.grid().getBoundingClientRect(); // (as it is scrolled now: it may not have been drawn since)
     let px = Math.min(e.clientX - box.left, s.W - 1), py = Math.min(e.clientY - box.top - 1, s.H - 1); // (1: the line over the letters)
     if (held && b.sel.c > s.fc) px = Math.max(px, b.num + s.fixed);
     if (held && b.sel.r > s.fr) py = Math.max(py, HEAD + s.froze);
@@ -92,7 +96,6 @@ export function makeKeys(v) {
     const dx = drag.of === 'row' ? 0 : by(x, b.num + (b.sel.c > s.fc ? s.fixed : 0), s.W), dy = drag.of === 'column' ? 0 : by(y, HEAD + (b.sel.r > s.fr ? s.froze : 0), s.H);
     if (!dx && !dy) return;
     v.scrollTo(s.x + dx, s.y + dy);
-    sight(b, v.grid());
     pick(spot({ clientX: drag.x, clientY: drag.y }, drag.of), true);
     v.redraw();
     creep = requestAnimationFrame(past);

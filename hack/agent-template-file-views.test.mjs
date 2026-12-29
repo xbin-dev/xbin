@@ -5,6 +5,7 @@
 // (D442).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { both, fileIcon, gone, lasts, pause, pictureType, said, scaled, viewOf } from '../builtin-templates/agent/model/file-views.js';
 import { axis, colours, copied, figure, leap, letters, over, place, reach, room, span, step } from '../builtin-templates/agent/model/sheet.js';
 
@@ -111,6 +112,17 @@ test('colours are read in both themes', () => {
   assert.equal(colours({ bg: '#FFFF00' }).ink, 'rgb(0 0 0)');
   assert.equal(colours({ bg: '#FF0000', c: '#FF0000' }).ink, 'rgb(0 0 0)');
   assert.match(colours({ c: '#0000FF' }, '#FF0000').ink, /rgb\(255 0 0\)/); // a number format's own colour counts first
+});
+
+test('the red of a number that is less than nothing is read on the dark theme\'s own panel', () => {
+  const theme = readFileSync(new URL('../web/theme.css', import.meta.url), 'utf8');
+  const panel = theme.match(/--bx-panel: (#[0-9A-F]{6});\s*\/\* windows/)[1];
+  const lum = (c) => { const [r, g, b] = c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const dark = lum([1, 3, 5].map((i) => parseInt(panel.slice(i, i + 2), 16)));
+  for (const c of ['#FF0000', '#C00000', '#0000FF', '#000080', '#7030A0']) {
+    const ink = colours({}, c).ink.match(/, rgb\((\d+) (\d+) (\d+)\)\)$/).slice(1).map(Number);
+    assert.ok((lum(ink) + 0.05) / (dark + 0.05) >= 4.45, `${c} as ${ink}: ${((lum(ink) + 0.05) / (dark + 0.05)).toFixed(2)} on ${panel}`);
+  }
 });
 
 test('a text runs over what is empty beside it, and no further', () => {
