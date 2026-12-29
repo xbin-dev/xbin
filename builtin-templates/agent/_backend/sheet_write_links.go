@@ -238,7 +238,11 @@ func (b *bookParts) relink(ctx context.Context, m *sheetMove) (*relinked, error)
 func (m *sheetMove) part(src []byte, r *relinked, on string) *partPatch {
 	s, p := &tagScan{b: src}, &partPatch{b: src}
 	text := func(change func(string) (string, bool)) bool {
-		from, to := s.content()
+		m.inText, m.shorter = false, false
+		from, to, words := s.text()
+		if !words { // (x14:formula1 has its formula in an xm:f)
+			return false
+		}
 		is, did := change(xmlPlain(src[from:to]))
 		if did {
 			p.putText(from, to, is)

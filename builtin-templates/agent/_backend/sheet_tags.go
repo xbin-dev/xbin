@@ -197,18 +197,36 @@ func (s *tagScan) value(name string) string {
 }
 
 // content reads on to the end of the element that has just begun: what stands
-// in it is b[from:to]. (It has none of its own name in it.)
+// in it is b[from:to].
 func (s *tagScan) content() (from, to int) {
 	from = s.end
 	if s.alone {
 		return from, from
 	}
-	for name := s.name; s.next(); {
-		if s.closes && bytes.Equal(s.name, name) {
+	for name, deep := s.name, 0; s.next(); {
+		switch {
+		case !bytes.Equal(s.name, name) || s.alone:
+		case !s.closes: // (one of its own name in it: extLst, AlternateContent)
+			deep++
+		case deep == 0:
 			return from, s.at
+		default:
+			deep--
 		}
 	}
 	return from, len(s.b)
+}
+
+// text is content for an element that has only words. words false: there are
+// elements in it, and those come next.
+func (s *tagScan) text() (from, to int, words bool) {
+	was := *s
+	from, to = s.content()
+	if in := (&tagScan{b: s.b[:to], end: from}); in.next() {
+		*s = was
+		return from, to, false
+	}
+	return from, to, true
 }
 
 // xmlPlain is what a piece of XML without tags says.

@@ -36,7 +36,8 @@ func everywhere(t *testing.T) []byte {
 			`<conditionalFormatting sqref="A1"><cfRule type="expression" priority="1"><formula>'Data 1'!A1&gt;1</formula></cfRule><cfRule type="colorScale" priority="2"><colorScale><cfvo type="min"/><cfvo type="formula" val="'Data 1'!$B$1"/></colorScale></cfRule></conditionalFormatting>` +
 			`<dataValidations count="1"><dataValidation type="list" sqref="A1"><formula1>'Data 1'!$A$1:$A$3</formula1></dataValidation></dataValidations>` +
 			`<hyperlinks><hyperlink ref="A1" location="'Data 1'!A1" display="Data 1!A1"/><hyperlink ref="A2" location="Data 1!A2"/></hyperlinks><drawing r:id="rId1"/>` +
-			`<extLst><ext><x14:sparklineGroups><x14:sparkline><xm:f>'Data 1'!A1:B1</xm:f><xm:sqref>G1</xm:sqref></x14:sparkline></x14:sparklineGroups></ext></extLst></worksheet>`},
+			`<extLst><ext><x14:sparklineGroups><x14:sparkline><xm:f>'Data 1'!A1:B1</xm:f><xm:sqref>G1</xm:sqref></x14:sparkline></x14:sparklineGroups></ext>` +
+			`<ext><x14:dataValidations count="1"><x14:dataValidation type="list"><x14:formula1><xm:f>'Data 1'!$A$1:$A$3</xm:f></x14:formula1><xm:sqref>B2</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst></worksheet>`},
 		[2]string{"xl/worksheets/_rels/sheet2.xml.rels", rel + `<Relationship Id="rId1" Type="` + typ + `drawing" Target="../drawings/drawing1.xml"/></Relationships>`},
 		[2]string{"xl/drawings/drawing1.xml", `<xdr:wsDr xmlns:xdr="d" xmlns:r="r"><xdr:sp macro="" textlink="'Data 1'!$A$1"/><xdr:pic><a14:cameraTool cellRange="'Data 1'!$A$1:$B$2" spid="1"/></xdr:pic></xdr:wsDr>`},
 		[2]string{"xl/drawings/vmlDrawing1.vml", `<xml xmlns:x="x"><x:ClientData ObjectType="Drop"><x:FmlaRange>'Data 1'!$A$1:$A$3</x:FmlaRange></x:ClientData></xml>`},
@@ -53,14 +54,14 @@ func TestSheetRenamedEverywhere(t *testing.T) {
 	d := newSheetDesk(t)
 	d.put("e.xlsx", everywhere(t))
 	out := d.write("e.xlsx", `[{"op":"rename_sheet","from":"data 1","to":"R&D's"}]`)
-	mustContain(t, "answer", out, "renamed sheet Data 1 → R&D's, also in 5 formulas (R&D's 1, Sum 4), 3 defined names, 1 chart, 4 rules that colour or check cells, 10 other places",
+	mustContain(t, "answer", out, "renamed sheet Data 1 → R&D's, also in 5 formulas (R&D's 1, Sum 4), 3 defined names, 1 chart, 5 rules that colour or check cells, 10 other places",
 		"1 formula has the old name in a text (INDIRECT, HYPERLINK), which stays as it is, as in Excel")
 	for part, wants := range map[string][]string{
 		"xl/workbook.xml":                         {`<sheet name="R&amp;D&apos;s" sheetId="1"`, `>'R&amp;D''s'!$A$1:$B$3<`, `>'R&amp;D''s'!$1:$1,Sum!$A:$A<`, `<definedName name="Rate">'R&amp;D''s'!$B$1<`, `>Last!$A$1<`},
 		"docProps/app.xml":                        {`<vt:lpstr>R&amp;D's</vt:lpstr><vt:lpstr>Sum</vt:lpstr><vt:lpstr>'R&amp;D''s'!Print_Area</vt:lpstr>`},
 		"xl/worksheets/sheet1.xml":                {`<f>'R&amp;D''s'!A1*2</f><v>2</v>`},
 		"xl/tables/table1.xml":                    {`<calculatedColumnFormula>'R&amp;D''s'!A1<`},
-		"xl/worksheets/sheet2.xml":                {`<f>SUM('R&amp;D''s'!A1:B1)&amp;"Data 1!"</f>`, `<f>SUM('R&amp;D''s:Last'!A1)</f>`, `si="0">DATA_1+'R&amp;D''s'!A1</f>`, `<f>[1]!Rate+'[2]Data 1'!A1</f><v>4</v>`, `<f>INDIRECT("'Data 1'!A1")</f>`, `<formula>'R&amp;D''s'!A1&gt;1</formula>`, `<cfvo type="formula" val="&apos;R&amp;D&apos;&apos;s&apos;!$B$1"/>`, `<formula1>'R&amp;D''s'!$A$1:$A$3</formula1>`, `location="&apos;R&amp;D&apos;&apos;s&apos;!A1" display="Data 1!A1"`, `location="&apos;R&amp;D&apos;&apos;s&apos;!A2"`, `<xm:f>'R&amp;D''s'!A1:B1</xm:f>`},
+		"xl/worksheets/sheet2.xml":                {`<f>SUM('R&amp;D''s'!A1:B1)&amp;"Data 1!"</f>`, `<f>SUM('R&amp;D''s:Last'!A1)</f>`, `si="0">DATA_1+'R&amp;D''s'!A1</f>`, `<f>[1]!Rate+'[2]Data 1'!A1</f><v>4</v>`, `<f>INDIRECT("'Data 1'!A1")</f>`, `<formula>'R&amp;D''s'!A1&gt;1</formula>`, `<cfvo type="formula" val="&apos;R&amp;D&apos;&apos;s&apos;!$B$1"/>`, `<formula1>'R&amp;D''s'!$A$1:$A$3</formula1>`, `location="&apos;R&amp;D&apos;&apos;s&apos;!A1" display="Data 1!A1"`, `location="&apos;R&amp;D&apos;&apos;s&apos;!A2"`, `<xm:f>'R&amp;D''s'!A1:B1</xm:f>`, `<x14:formula1><xm:f>'R&amp;D''s'!$A$1:$A$3</xm:f></x14:formula1>`},
 		"xl/drawings/drawing1.xml":                {`textlink="&apos;R&amp;D&apos;&apos;s&apos;!$A$1"`, `cellRange="&apos;R&amp;D&apos;&apos;s&apos;!$A$1:$B$2"`},
 		"xl/drawings/vmlDrawing1.vml":             {`<x:FmlaRange>'R&amp;D''s'!$A$1:$A$3<`},
 		"xl/drawings/_rels/drawing1.xml.rels":     {`Target="#&apos;R&amp;D&apos;&apos;s&apos;!A1"`},
@@ -80,10 +81,10 @@ func TestSheetDeletedEverywhere(t *testing.T) {
 	d := newSheetDesk(t)
 	d.put("e.xlsx", everywhere(t))
 	out := d.write("e.xlsx", `[{"op":"delete_sheet","name":"Data 1"}]`)
-	mustContain(t, "answer", out, "deleted sheet Data 1: what referred to it is #REF! now, 4 formulas (Sum 4), 2 defined names, 1 chart, 4 rules that colour or check cells, 5 other places; 1 formula goes through several sheets without it now; 1 formula has its name in a text")
+	mustContain(t, "answer", out, "deleted sheet Data 1: what referred to it is #REF! now, 4 formulas (Sum 4), 2 defined names, 1 chart, 5 rules that colour or check cells, 5 other places; 1 formula goes through several sheets without it now; 1 formula has its name in a text")
 	mustContain(t, "workbook", d.part("e.xlsx", "xl/workbook.xml"), `<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">#REF!$1:$1,Sum!$A:$A</definedName><definedName name="Rate">#REF!$B$1<`, `<sheets><sheet name="Sum"`, `activeTab="0"`)
 	mustContain(t, "formulas", d.part("e.xlsx", "xl/worksheets/sheet2.xml"), `tabSelected="1"`, `<f>SUM(#REF!A1:B1)&amp;"Data 1!"</f><v>#REF!</v>`, `<f>SUM(Sum:Last!A1)</f>`, `<f t="shared" ref="C1:C2" si="0">DATA_1+#REF!A1</f>`,
-		`<f>SUM(#REF!)+Rate</f><v>#REF!</v>`, `<formula>#REF!A1&gt;1</formula>`, `location="'Data 1'!A1"`, `<xm:f>#REF!A1:B1</xm:f>`)
+		`<f>SUM(#REF!)+Rate</f><v>#REF!</v>`, `<formula>#REF!A1&gt;1</formula>`, `location="'Data 1'!A1"`, `<xm:f>#REF!A1:B1</xm:f>`, `<x14:formula1><xm:f>#REF!$A$1:$A$3</xm:f></x14:formula1>`)
 	mustContain(t, "chart", d.part("e.xlsx", "xl/charts/chart1.xml"), `<c:f>#REF!</c:f>`)
 	mustContain(t, "types", d.part("e.xlsx", "[Content_Types].xml"), "sheet2.xml", "chart1.xml")
 	mustLack(t, "types", d.part("e.xlsx", "[Content_Types].xml"), "sheet1.xml", "table1.xml", "calcChain")
