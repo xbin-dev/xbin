@@ -108,3 +108,35 @@ func TestDocsAskedRange(t *testing.T) {
 		t.Error("a sheet that isn't there")
 	}
 }
+
+// The same through the tools, whose reader is a process of its own.
+func TestDocReadInItsProcess(t *testing.T) {
+	ag, _ := accessFixture(t)
+	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
+	upload(t, ag, id, "book.xlsx", mimeXlsx, bookOf(t, []string{`<sheetData><row r="1"><c r="A1"><v>4111111111111111</v></c><c r="B1"><f>NOSUCH(A1)</f><v>5</v></c><c r="C1"><f>B1+1</f><v>6</v></c>` +
+		`<c r="D1"><f>1+1</f></c><c r="BI1"><v>9</v></c></row></sheetData>`}, oldBook))
+	upload(t, ag, id, "bank.csv", "text/csv", encoded(t, "windows-1250", "Opis;Kwota\nŻabka;-12,50\n"))
+	run, err := ag.db.getRun(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range []func(string) (string, error){
+		func(name string) (string, error) {
+			return ag.runDocTool(context.Background(), run, Config{}, "doc_read", map[string]any{"path": name})
+		},
+		func(name string) (string, error) {
+			return ag.runFileTool(context.Background(), run, Config{}, "file_read", map[string]any{"path": name})
+		},
+	} {
+		out, err := tool("book.xlsx")
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustContain(t, "the workbook", out, "(used A1:BI1, 1 rows × 61 columns)", "| 1 | 4111111111111111 | 5 (old?) | 6 (old?) | 2 |", "(old?: the result the file was saved with, which may be out of date)",
+			"e.g. AO1:BI1)", "- B1 =NOSUCH(A1) → 5 (old?)\n- C1 =B1+1 → 6 (old?)\n- D1 =1+1 → 2\n")
+		if out, err = tool("bank.csv"); err != nil {
+			t.Fatal(err)
+		}
+		mustContain(t, "the table", out, "1 data row(s), 2 column(s); showing rows 1–1\n\n| Opis | Kwota |\n| --- | --- |\n| Żabka | -12,50 |\n")
+	}
+}
