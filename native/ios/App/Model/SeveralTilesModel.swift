@@ -62,11 +62,13 @@ final class TilesHomeModel {
     }
 
     /// True: the session may start on `on` — nobody has to be asked, or the
-    /// person answered. One tile is never asked about.
-    func settle(_ w: WorkspaceModel, _ on: SessionTiles) async -> Bool {
+    /// person answered. One tile is never asked about. `talk`: they are given
+    /// to a running conversation in the person's own home.
+    func settle(_ w: WorkspaceModel, _ on: SessionTiles, talk: Bool = false) async -> Bool {
         guard question == nil else { return false } // (another start's, still open)
         guard on.several, var q = await read(w, on.all) else { return true }
         problem = ""
+        q.talk = talk
         defer { question = nil; problem = "" }
         while true {
             let choice = await withCheckedContinuation { c in
@@ -82,22 +84,27 @@ final class TilesHomeModel {
             busy = false
             guard let again else { return true }
             q = again
+            q.talk = talk
         }
     }
 
     /// Each tile's own question, those the person has not answered; nil: none.
     private func read(_ w: WorkspaceModel, _ tiles: [String]) async -> TilesHomeQuestion? {
         let auth = w.auth
-        let found = await withTaskGroup(of: TileHomeQuestion?.self, returning: [String: TileHomeQuestion].self) { g in
+        let found = await withTaskGroup(of: (TileHomeQuestion?, settled: Bool).self, returning: [String: TileHomeQuestion].self) { g in
             for t in tiles {
                 g.addTask {
-                    guard let r = try? await auth.send(TilesHomeQuestion.request(t)), r.isSuccess else { return nil }
-                    return TileHomeQuestion.of(try? r.json(), tile: t)
+                    guard let r = try? await auth.send(TilesHomeQuestion.request(t)), r.isSuccess else { return (nil, false) }
+                    let j = try? r.json()
+                    return (TileHomeQuestion.of(j, tile: t), TileHomeQuestion.settles(j))
                 }
             }
-            var out: [String: TileHomeQuestion] = [:]
-            for await q in g { if let q { out[q.tile] = q } }
-            return out
+            var out: [String: TileHomeQuestion] = [:], settled = false
+            for await (q, fresh) in g {
+                if let q { out[q.tile] = q }
+                settled = settled || fresh
+            }
+            return settled ? [:] : out
         }
         return TilesHomeQuestion(tiles.compactMap { found[$0] })
     }

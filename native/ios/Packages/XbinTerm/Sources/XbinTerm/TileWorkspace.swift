@@ -56,8 +56,8 @@ public struct SessionTab: Equatable, Sendable, Identifiable {
 /// A tile's tabs, kept in step with the session directory: every live
 /// session on the tile is a tab, oldest first, unless the user closed its
 /// tab here (it keeps running; the launcher lists it under Running); a
-/// session that goes away leaves its tab ended; a new shell's tab waits
-/// for its session id.
+/// session that goes away leaves its tab ended, one that was opened again as
+/// another keeps it; a new shell's tab waits for its session id.
 public struct SessionTabs: Equatable, Sendable {
     public private(set) var tabs: [SessionTab] = []
     /// Live sessions whose tab the user closed on this screen.
@@ -83,10 +83,11 @@ public struct SessionTabs: Equatable, Sendable {
     public mutating func sync(_ entries: [TermDirectoryEntry], cwd: String) {
         let rows = entries.filter { $0.cwd == cwd }
         let ids = Set(rows.map(\.id))
-        closed.formIntersection(ids)
+        closed = Set(closed.compactMap { id in ids.contains(id) ? id : rows.first { $0.stands(for: id) }?.id })
         for i in tabs.indices {
             guard let s = tabs[i].session else { continue }
-            if let r = rows.first(where: { $0.id == s }) {
+            if let r = rows.first(where: { $0.id == s }) ?? rows.first(where: { r in r.stands(for: s) && !tabs.contains { $0.session == r.id } }) {
+                tabs[i].session = r.id
                 tabs[i].name = r.name
                 tabs[i].vm = r.vm
                 tabs[i].parent = r.parent

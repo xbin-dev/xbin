@@ -355,8 +355,9 @@ struct AgentDecisionBar: View {
     /// button. "": Allow is there.
     var stopped: String = ""
     /// What holds Allow back for now ("Show all of the text to allow it"),
-    /// said above the buttons; "" none.
+    /// said above the buttons; "" none. `onNote`: the words are the press that does it.
     var note: String = ""
+    var onNote: (() -> Void)?
     /// A warning above the buttons, in xbin's words — a start that would
     /// begin signed out (D267); "" none.
     var banner: String = ""
@@ -390,7 +391,16 @@ struct AgentDecisionBar: View {
                             .accessibilityElement(children: .combine)
                             .accessibilityIdentifier("\(id)-signed-out")
                     }
-                    if !note.isEmpty {
+                    if !note.isEmpty, let onNote {
+                        Button(action: onNote) {
+                            Text(verbatim: note).font(.callout.weight(.semibold)).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, minHeight: 36, alignment: .trailing)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).foregroundStyle(XbinColor.accentText)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                        .accessibilityIdentifier("\(id)-note")
+                    } else if !note.isEmpty {
                         Text(verbatim: note).font(.caption).foregroundStyle(XbinColor.muted).fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .trailing).multilineTextAlignment(.trailing)
                             // (chrome, like the trusted bar: at the largest sizes the text it is about keeps the room)
@@ -483,6 +493,9 @@ struct AgentApprovalSheet: View {
     @State private var wider = false
     @State private var showAll = false
     @State private var showAllBrief = false
+    /// Counts the foot's presses for it: the text comes into view.
+    @State private var toText = 0
+    private static let text = "approval-text"
     /// A start's coding agent, model and mode as the person picks them here
     /// (D250, the app's since D253); nil for anything but a start.
     @State private var pick: StartPick?
@@ -508,6 +521,8 @@ struct AgentApprovalSheet: View {
     @State private var whole: DelegateRequest?
     @State private var off: Set<String> = []
     @State private var drawnFor: [String] = []
+    /// Reading it for them failed: `problem` says why.
+    @State private var unread = false
     @State private var seenTiles: Set<String> = []
     @State private var trusts = false
     /// A 409's refusal: the agent stopped while the sheet was open.
@@ -557,6 +572,7 @@ struct AgentApprovalSheet: View {
     /// Why the tiles hold Allow back ("" they don't).
     private var tilesHold: String {
         guard tileRows.count > 1 else { return "" }
+        if unread { return SeveralWords.unread }
         return drawnFor != tilesLeft ? SeveralWords.reading : tileRows.allSatisfy { seenTiles.contains($0.tile) } ? "" : SeveralWords.unseen
     }
 
@@ -564,8 +580,9 @@ struct AgentApprovalSheet: View {
     private func take(_ r: DelegateRequest?) {
         request = r
         whole = r
-        off = []
+        off = r.flatMap { $0.isDecidable ? workspace.agent.takenOut[$0.id] : nil } ?? [] // (what was taken out stays out when the sheet is opened again)
         drawnFor = r.map(SeveralWords.tiles)?.map(\.tile) ?? []
+        unread = false
         seenTiles = []
         trusts = false
     }
@@ -575,9 +592,11 @@ struct AgentApprovalSheet: View {
         let want = tilesLeft
         guard want.count > 0, want != drawnFor, let r = request, r.isDecidable else { return }
         arming.disarm()
+        unread = false
         let (next, why) = await workspace.agent.request(id, tiles: want)
         guard want == tilesLeft else { return } // (another tick since: its own answer comes)
-        guard let next else { problem = why; return } // (Allow waits: another tick asks again)
+        unread = next == nil
+        guard let next else { problem = why; return } // (Allow waits: the foot's press, or another tick, asks again)
         problem = nil
         if let p = pick { pick = StartWords.repick(p, next) }
         request = next
@@ -589,12 +608,15 @@ struct AgentApprovalSheet: View {
         VStack(spacing: 0) {
             AgentTrustedBar(title: "XBIN: APPROVAL", asking: workspace.userLabel, position: position) { scene.agentReview = nil }
             if let r = request {
+                ScrollViewReader { at in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) { content(r) }
                         // (the trust answer changes the sign-in's row over it: at once, no choice sliding over the other)
                         .animation(nil, value: trusts)
                         .padding(.horizontal, 14).padding(.vertical, 14)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .onChange(of: toText) { _, _ in withAnimation(.snappy) { at.scrollTo(Self.text, anchor: .top) } }
                 }
                 if r.isDecidable { buttons(r) } else { doneBar }
             } else if loaded {
@@ -649,6 +671,7 @@ struct AgentApprovalSheet: View {
         .onChange(of: kept) { _, _ in arming.arm() }
         // the tiles left: the start is another one, read again before it can be allowed; the trust answer is what Allow sends
         .task(id: tilesLeft) { await redraw() }
+        .onChange(of: off) { _, o in if let r = whole { workspace.agent.takenOut[r.id] = o.isEmpty ? nil : o } }
         .onChange(of: trusts) { _, _ in arming.arm() }
         // started without the sign-in, or with it again: what Start sends changed — it waits again (D268)
         .onChange(of: without) { _, _ in arming.arm() }
@@ -712,6 +735,7 @@ struct AgentApprovalSheet: View {
         if let problem {
             Label { Text(verbatim: problem) } icon: { Image(systemName: "exclamationmark.octagon") }
                 .font(.callout).foregroundStyle(XbinColor.danger)
+                .accessibilityIdentifier("approval-problem")
         }
         FactsRow(footer(r)).font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted)
     }
@@ -749,6 +773,7 @@ struct AgentApprovalSheet: View {
                         .textSelection(.enabled)
                         .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                         .background(XbinColor.surface2, in: .xbinPlate)
+                        .id(Self.text)
                     if sends.clipped { Button("Show all") { showAll = true }.font(.caption).accessibilityIdentifier("approval-show-all") }
                 }
                 Text(verbatim: sends.note).font(.caption).foregroundStyle(XbinColor.muted)
@@ -923,7 +948,7 @@ struct AgentApprovalSheet: View {
             }
         }
         // (the box: the text above xbin's standing lines where xbind marked them, D270 — the lines one closed element under it)
-        let brief = DelegationWords.briefShown(s, all: showAllBrief)
+        let brief = brief(r, s)
         let left = SeveralWords.leftOut(r)
         VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: "What it will be told, \(StartWords.Sheet.sent)").font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
@@ -935,6 +960,7 @@ struct AgentApprovalSheet: View {
                 .background(XbinColor.surface2, in: .xbinPlate)
             if brief.clipped { Text(verbatim: DelegationWords.clipNote((brief.box, brief.clipped, brief.shown, brief.total))).font(.caption).foregroundStyle(XbinColor.muted) }
         }
+        .id(Self.text)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("approval-brief")
         AgentStandingLines(standing: brief.standing)
@@ -975,6 +1001,7 @@ struct AgentApprovalSheet: View {
                 .background(XbinColor.surface2, in: .xbinPlate)
             if text.clipped { Text(verbatim: DelegationWords.clipNote(text)).font(.caption).foregroundStyle(XbinColor.muted) }
         }
+        .id(Self.text)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("approval-message")
         if text.clipped {
@@ -1047,6 +1074,8 @@ struct AgentApprovalSheet: View {
                              note: !older.isEmpty ? older : ends == 0 ? EndWords.none
                                  : !tilesHold.isEmpty ? tilesHold
                                  : held && r.kind != .unknown ? (clipped(r) ? StartWords.Sheet.unread : StartWords.Sheet.reachEnd) : "",
+                             onNote: !older.isEmpty || ends == 0 ? nil : unread ? { Task { await redraw() } }
+                                 : tilesHold.isEmpty && clipped(r) ? { showAllOfIt(r) } : nil,
                              banner: out.isEmpty ? "" : off && StartWords.signinWith(r, pick: pick, takes: takes) != nil ? StartWords.SignedOut.without(out) : StartWords.SignedOut.line(out),
                              quietAllow: !out.isEmpty,
                              askOpen: note != nil, onAsk: asks ? { note = note == nil ? "" : nil } : nil,
@@ -1073,7 +1102,7 @@ struct AgentApprovalSheet: View {
         switch r.kind {
         case .session:
             // (all of the brief once the text above xbin's standing lines is whole: the lines are drawn with it — D270)
-            let c = DelegationWords.briefShown(DelegationWords.sessionRows(picked(r)), all: showAllBrief)
+            let c = brief(r, DelegationWords.sessionRows(picked(r)))
             return (c.text, c.clipped)
         case .message:
             let c = DelegationWords.clipText(StartWords.messageView(r).text, all: showAll)
@@ -1085,6 +1114,18 @@ struct AgentApprovalSheet: View {
         case .mcp: return (DelegationWords.mcpOf(r).arguments, false)
         case .end, .unknown: return ("", false) // (an end's lines are drawn whole: it binds no text)
         }
+    }
+
+    /// A start's brief as this sheet shows it: why each of several tiles is needed stands in its row as well, so the
+    /// brief's lines of that count as read.
+    private func brief(_ r: DelegateRequest, _ s: DelegationWords.SessionRows) -> DelegationWords.BriefShown {
+        DelegationWords.briefShown(s, all: showAllBrief, room: DelegationWords.clip + SeveralWords.saidInRows(r, brief: s.brief))
+    }
+
+    /// The foot's "Show all of the text to allow it": all of it, and the text in view.
+    private func showAllOfIt(_ r: DelegateRequest) {
+        if r.kind == .session { showAllBrief = true } else { showAll = true; reachedEnd = false }
+        toText += 1
     }
 
     private func clipped(_ r: DelegateRequest) -> Bool {
@@ -1166,6 +1207,7 @@ struct AgentApprovalSheet: View {
     private func settle(_ out: DelegateOutcome, allowed: Bool) {
         switch out {
         case .done:
+            workspace.agent.takenOut[id] = nil
             if allowed { Haptics.settle() }
             next()
         case .gone(let why):

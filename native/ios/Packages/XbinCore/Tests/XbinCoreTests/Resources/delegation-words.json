@@ -16646,6 +16646,45 @@
    }
   ],
   "readWeb": "This conversation read the web or an outside server: this may come from there",
+  "networks": [
+   {
+    "session": {
+     "net": "none",
+     "netLabel": "offline"
+    },
+    "says": "Its model only. No internet."
+   },
+   {
+    "session": {
+     "net": "internet",
+     "netLabel": "internet"
+    },
+    "says": "Internet"
+   },
+   {
+    "session": {
+     "net": "org",
+     "netLabel": "org network (devs)"
+    },
+    "says": "Org network (devs)"
+   },
+   {
+    "session": {
+     "net": "org"
+    },
+    "says": "Network: org"
+   },
+   {
+    "session": {
+     "net": ""
+    },
+    "says": "The tile's default network"
+   },
+   {
+    "session": {},
+    "says": "The tile's default network"
+   }
+  ],
   "netPrefs": [
    {
     "state": {},

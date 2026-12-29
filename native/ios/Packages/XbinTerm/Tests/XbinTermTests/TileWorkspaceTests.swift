@@ -35,6 +35,35 @@ import Testing
         #expect(t.closed.isEmpty)
     }
 
+    /// Opened again as another session (more tiles, another sign-in; here or elsewhere): the tab stays, the same one.
+    @Test func aSessionOpenedAgainKeepsItsTab() {
+        var t = SessionTabs()
+        var next = Self.row("a2", .agent, name: "w")
+        next.was = ["a1", "a0"]
+        t.sync([Self.row("a1", .agent), Self.row("s1"), Self.row("b1", .agent)], cwd: "apps/crm")
+        let keys = t.tabs.map(\.key), other = t.tab(session: "b1")!.key
+        t.close(other)
+        var b2 = Self.row("b2", .agent)
+        b2.was = ["b1"]
+        t.sync([Self.row("s1"), next, b2], cwd: "apps/crm")
+        #expect(t.tabs.map(\.session) == ["a2", "s1"] && t.tabs.map(\.key) == [keys[0], keys[1]] && t.tabs[0].name == "w" && !t.tabs[0].ended)
+        #expect(t.closed == ["b2"], "one whose tab was closed stays closed")
+        // the listing that says it came between the end and the new row: the ended tab comes back
+        var u = SessionTabs()
+        u.sync([Self.row("a1", .agent)], cwd: "apps/crm")
+        let k = u.tabs[0].key
+        u.sync([], cwd: "apps/crm")
+        #expect(u.tab(k)?.ended == true)
+        u.sync([next], cwd: "apps/crm")
+        #expect(u.tabs.count == 1 && u.tab(k)?.session == "a2" && u.tab(k)?.ended == false)
+        // one that has a tab already (opened from a list) isn't in two
+        var v = SessionTabs()
+        v.sync([Self.row("a1", .agent)], cwd: "apps/crm")
+        v.open(session: "a2", kind: .agent)
+        v.sync([next], cwd: "apps/crm")
+        #expect(v.tabs.map(\.session) == ["a1", "a2"] && v.tabs.map(\.ended) == [true, false])
+    }
+
     @Test func aNewShellWaitsForItsIdAndAbsorbsTheRowAListingMadeMeanwhile() {
         var t = SessionTabs()
         let k = t.newShell(vm: true)

@@ -334,11 +334,14 @@ public struct TurnDivider: Sendable, Hashable, Identifiable {
 /// A line xbin says in the session (docs/protocol/agents.md → `notice`):
 /// its words, and whether it is information alone (`info`: the person may
 /// hide it by its words, in every later session too — NoticeDismiss).
+/// `from`: the past session the conversation goes on from, which the line
+/// opens ("" none).
 public struct NoticeLine: Sendable, Hashable, Identifiable {
     public let id: String
     public var text: String
     public var info: Bool
-    public init(id: String, text: String, info: Bool) { self.id = id; self.text = text; self.info = info }
+    public var from: String
+    public init(id: String, text: String, info: Bool, from: String = "") { self.id = id; self.text = text; self.info = info; self.from = from }
 }
 
 /// Events were dropped here (the log's ring outran this client).

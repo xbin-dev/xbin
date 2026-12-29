@@ -167,6 +167,9 @@ struct WebTileScreen: View {
         .onChange(of: panelActive) { _, active in controller?.webView.accessibilityElementsHidden = !active }
         // Live reload (§7.7): the tile's source changed — reload the page.
         .task(id: tile.path) { await workspace.events.onReload(of: tile.path) { controller?.reload() } }
+        #if DEBUG
+        .overlay(alignment: .topTrailing) { if EventsProbeView.on { EventsProbeView(events: workspace.events) } }
+        #endif
         .onChange(of: phase) { _, p in
             if p == .background { controller?.didEnterBackground() }
             if p == .active { controller?.willEnterForeground() }
@@ -317,3 +320,27 @@ struct ShareSheet: UIViewControllerRepresentable {
     }
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }
+
+#if DEBUG
+/// The events socket as the UI tests read it, on `events-probe`: "opens 2
+/// missed 1", once the last one said what it had missed.
+struct EventsProbeView: View {
+    let events: WorkspaceEvents
+    static var on: Bool { UserDefaults.standard.bool(forKey: "XbinUITesting") }
+    @State private var said = ""
+
+    var body: some View {
+        Color.clear.frame(width: 1, height: 1)
+            .accessibilityElement()
+            .accessibilityIdentifier("events-probe")
+            .accessibilityLabel(Text(verbatim: said))
+            .task {
+                while !Task.isCancelled {
+                    let c = events.catchUp
+                    if c.done { said = "opens \(c.opens) missed \(c.missed)" }
+                    try? await Task.sleep(for: .milliseconds(200))
+                }
+            }
+    }
+}
+#endif

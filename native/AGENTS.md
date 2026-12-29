@@ -2082,10 +2082,9 @@ The app's half of the web's You → Coding agents and You → Sign-ins:
   it holds — `MenuFit`, measured where it is drawn: the popover as wide as
   its rows' first lines (300–520 pt) and as tall as its content (to 560 pt,
   then it scrolls), the sheet's one detent its content's height — the line
-  of a switch that waits for the turn's end
-  (held in `AgentSigninSwitchModel`, dropped when the screen goes), the
-  restart through `AgentScreenModel.restart(signin:)`. No menu where the
-  read is refused or fails, or the answer has no `switch`.
+  of a switch that waits for the turn's end, and the restart (both the next
+  section's). No menu where the read is refused or fails, or the answer has
+  no `switch`.
 - **UI tests**: `XbinSigninSwitchTests` on the bundle's xbind (a trusted
   tile of its own, two saved fake tokens, the home's
   `~/.fakeacp/credentials`, the connector; all removed after). test05 (a
@@ -2095,6 +2094,31 @@ The app's half of the web's You → Coding agents and You → Sign-ins:
   reopens); test02 runs dark. Each menu shot first checks the fit (`fits`:
   little under the actions, nothing over the anchor). App log lines (DEBUG):
   `xbin-switch` — counts, statuses and the menu's measured sizes.
+
+### A session opened again (docs/protocol/agents.md)
+
+More tiles, another sign-in: the session ends and another takes its place.
+
+- **What waits for the turn's end is xbind's** (`POST …/restart {when:
+  "idle"}`, where whoami lists `restart-waits/1`): the screen draws the
+  session's `restart` (XbinAgent `RestartWait`: its row, its tail page, its
+  `restart` events), whoever asked, and takes it back with `DELETE …/restart`.
+  The words are the web's (`RestartWords`, in `switch-words.json`). On an older
+  xbind the screen keeps the switch itself, as long as it is there (`ownWait`).
+- **`App/Agent/AgentGoesOn.swift`** is the way from one session to the next. The
+  feed says which (`AgentSessionFeed.next`: the old one's last word, or the `to`
+  of a 404), or the directory does (`TermDirectoryEntry.stands(for:)`: a row's
+  `was`). What was said stays until the new one's agent has replayed it; then
+  `AgentRows.goOn` puts the new log's rows in the old ones' place, and those that
+  are the same keep their name in the list (`SameRows`), so the reader stays where
+  they are. A row's `id` is therefore not always its item's: a jump goes to
+  `rows.listID(item)`. The view is the same one too: `WorkspaceNav.screen(of:)`,
+  `SessionTabs.sync`.
+- **UI tests**: `XbinGoesOnTests` on the bundle's xbind, whose scripted agent
+  replays what was said (`--persist`). test05 (an agent that lost the
+  conversation, by a fresh home) needs `--isolate`. test06 reads the events
+  socket on `events-probe`: how often it opened, and how many reloads it had
+  missed (docs/protocol/events.md §Missed reloads).
 
 ### xbin Agent, the turn hold, sub-agents, Copy as Markdown (D342, D344, D345)
 
@@ -2195,7 +2219,8 @@ plans/agent-fanout.md §4-§5, the app's part of docs/protocol/agents.md
   `node native/tools/several-start-words.mjs > …/Resources/several-start-words.json`
   (`SeveralStartWordsTests`). The body names the tiles left and says `knows: ["tiles"]`; trusting
   says the bases shown (`seen.trust`). No row and no notification allows one.
-- **Trying it**: `-XbinAgentDemo several` (AgentDemoSeveral.swift): six
+- **Trying it**: `-XbinAgentDemo several` (AgentDemoSeveral.swift; with
+  `-XbinAgentDemoReadFails YES` the first read for fewer tiles is refused): six
   tiles, one more for a running session, a plan's line, each held as xbind
   holds it.
 - **UI tests**: `XbinSeveralTilesTests` (test06, the home question, needs

@@ -81,6 +81,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -117,6 +118,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -1784,7 +1786,7 @@
        "text": "Edits files and runs commands in this tile's sandbox",
        "name": "autoEdit"
       },
-      "network": "Network: internet",
+      "network": "Internet",
       "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
       "tip": "Its questions come to you. Your workspace agent can't answer them.",
@@ -2407,6 +2409,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -2443,6 +2446,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -3317,6 +3321,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -3353,6 +3358,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -4016,6 +4022,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -4052,6 +4059,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -4665,6 +4673,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -5985,6 +5994,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -6025,6 +6035,7 @@
          "signIn": "needed",
          "signInId": "",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": null,
          "modes": [
           {
@@ -6198,7 +6209,7 @@
        "text": "Asks you before each edit and command",
        "name": "default"
       },
-      "network": "Network: internet",
+      "network": "Internet",
       "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
       "tip": "Its questions come to you. Your workspace agent can't answer them.",
@@ -6410,7 +6421,7 @@
        "text": "Edits files and runs commands in this tile's sandbox",
        "name": "autoEdit"
       },
-      "network": "Network: internet",
+      "network": "Internet",
       "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
       "tip": "Its questions come to you. Your workspace agent can't answer them.",
@@ -6857,7 +6868,7 @@
        "text": "Asks you before each edit and command",
        "name": "default"
       },
-      "network": "Network: internet",
+      "network": "Internet",
       "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
       "tip": "Its questions come to you. Your workspace agent can't answer them.",
@@ -7238,6 +7249,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -7274,6 +7286,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -8125,6 +8138,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -8161,6 +8175,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -8876,7 +8891,7 @@
        "text": "Edits files and runs commands in this tile's sandbox",
        "name": "autoEdit"
       },
-      "network": "Network: internet",
+      "network": "Internet",
       "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
       "tip": "Its questions come to you. Your workspace agent can't answer them.",
@@ -9222,6 +9237,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -9258,6 +9274,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -9634,6 +9651,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -9670,6 +9688,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -10281,6 +10300,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -10317,6 +10337,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -10692,6 +10713,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -10728,6 +10750,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -11681,6 +11704,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -11717,6 +11741,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -12365,6 +12390,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -12401,6 +12427,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -12782,6 +12809,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -12818,6 +12846,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -13652,6 +13681,7 @@
          "modelsKnown": false,
          "signIn": "needed",
          "net": "internet",
+         "netLabel": "internet",
          "modes": [
           {
            "id": "default",
@@ -13684,6 +13714,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -13846,7 +13877,7 @@
        "text": "Edits files and runs commands in this tile's sandbox",
        "name": "autoEdit"
       },
-      "network": "Network: internet",
+      "network": "Internet",
       "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
       "tip": "Its questions come to you. Your workspace agent can't answer them.",
@@ -14273,7 +14304,7 @@
        "text": "Edits files and runs commands in this tile's sandbox",
        "name": "autoEdit"
       },
-      "network": "Network: internet",
+      "network": "Internet",
       "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
       "tip": "Its questions come to you. Your workspace agent can't answer them.",
@@ -14435,6 +14466,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -14471,6 +14503,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -14891,6 +14924,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -14927,6 +14961,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -15663,7 +15698,7 @@
        "text": "Edits files and runs commands in this tile's sandbox",
        "name": "autoEdit"
       },
-      "network": "Network: internet",
+      "network": "Internet",
       "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
       "tip": "Its questions come to you. Your workspace agent can't answer them.",
@@ -16346,6 +16381,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -16382,6 +16418,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -17140,6 +17177,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "modes": [
           {
            "id": "default",
@@ -17172,6 +17210,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -17339,7 +17378,7 @@
        "text": "Edits files and runs commands in this tile's sandbox",
        "name": "autoEdit"
       },
-      "network": "Network: internet",
+      "network": "Internet",
       "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
       "tip": "Its questions come to you. Your workspace agent can't answer them.",
@@ -17784,7 +17823,7 @@
        "text": "Edits files and runs commands in this tile's sandbox",
        "name": "autoEdit"
       },
-      "network": "Network: internet",
+      "network": "Internet",
       "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
       "tip": "Its questions come to you. Your workspace agent can't answer them.",
@@ -17955,6 +17994,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -17991,6 +18031,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -18425,6 +18466,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -18461,6 +18503,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -19096,6 +19139,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -19132,6 +19176,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -21352,6 +21397,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -21388,6 +21434,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -21586,6 +21633,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -21622,6 +21670,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -21834,6 +21883,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -21870,6 +21920,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -24647,6 +24698,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -24683,6 +24735,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -24930,6 +24983,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -24966,6 +25020,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -25213,6 +25268,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -25249,6 +25305,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -25497,6 +25554,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -25533,6 +25591,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -25784,6 +25843,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -25820,6 +25880,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -26071,6 +26132,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -26107,6 +26169,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -26316,6 +26379,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -26352,6 +26416,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -26599,6 +26664,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -26635,6 +26701,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -26833,6 +26900,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -26869,6 +26937,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -27068,6 +27137,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -27104,6 +27174,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -27303,6 +27374,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -27339,6 +27411,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -27553,6 +27626,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -27589,6 +27663,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -27788,6 +27863,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -27824,6 +27900,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -28023,6 +28100,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -28059,6 +28137,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -28258,6 +28337,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -28294,6 +28374,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -28493,6 +28574,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -28529,6 +28611,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -28727,6 +28810,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -28763,6 +28847,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -29010,6 +29095,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -29046,6 +29132,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -29314,6 +29401,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -29350,6 +29438,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -29598,6 +29687,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -29634,6 +29724,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -29836,6 +29927,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -29872,6 +29964,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -30125,6 +30218,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -30161,6 +30255,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -30531,6 +30626,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -30567,6 +30663,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -30817,6 +30914,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -31004,6 +31102,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -31040,6 +31139,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -31293,6 +31393,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -31329,6 +31430,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -31582,6 +31684,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -31618,6 +31721,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -32429,6 +32533,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -32465,6 +32570,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -32653,6 +32759,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -32772,6 +32879,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -32808,6 +32916,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",
@@ -32996,6 +33105,7 @@
          "noSignIn": true,
          "signIn": "connector",
          "net": "none",
+         "netLabel": "offline",
          "modes": [
           {
            "id": "read-only",
@@ -33032,6 +33142,7 @@
          "signIn": "needed",
          "signInId": "si_1",
          "net": "internet",
+         "netLabel": "internet",
          "signInTrust": {
           "tile": "apps/eui",
           "basis": "tb_1",

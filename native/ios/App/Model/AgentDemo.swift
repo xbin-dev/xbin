@@ -311,7 +311,11 @@ final class AgentDemo {
                 return ok(["request": .object(failed[f])])
             }
             guard let i = requests.firstIndex(where: { $0["id"]?.stringValue == id }) else { return err(404, ["error": "no such request"]) }
-            if req.method == "GET" { return ok(.object(AgentDemoSeveral.on(AgentDemoSeveral.asked(req.path), requests[i]))) }
+            if req.method == "GET" {
+                let left = AgentDemoSeveral.asked(req.path)
+                if !left.isEmpty, AgentDemoSeveral.failsOnce() { return err(503, ["error": "the workspace is restarting"]) }
+                return ok(.object(AgentDemoSeveral.on(left, requests[i])))
+            }
             guard requests[i]["state"] == "pending" else { return err(409, ["error": "no longer pending"]) }
             if verb == "deny" {
                 requests[i]["state"] = "denied"

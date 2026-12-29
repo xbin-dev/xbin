@@ -243,10 +243,11 @@ public enum DelegationWords {
     public static let clip = 4000
 
     /// `text` as a sheet shows it: all of it, or its first ``clip``
-    /// characters (`all`: the person asked for all of it).
-    public static func clipText(_ text: String, all: Bool = false) -> (text: String, clipped: Bool, shown: Int, total: Int) {
+    /// characters (`all`: the person asked for all of it; `room`: all of it
+    /// is shown up to there).
+    public static func clipText(_ text: String, all: Bool = false, room: Int = clip) -> (text: String, clipped: Bool, shown: Int, total: Int) {
         let total = text.unicodeScalars.count
-        guard !all, total > clip else { return (text, false, total, total) }
+        guard !all, total > room else { return (text, false, total, total) }
         return (String(String.UnicodeScalarView(text.unicodeScalars.prefix(clip))), true, clip, total)
     }
 
@@ -570,7 +571,6 @@ public enum DelegationWords {
         // what the session will be told is xbind's reading of the body (preview.session.prompt) — never the app's own
         // reading of the bytes, which a body with a key in another case or twice could make another text (D252)
         let brief = s["prompt"]?.stringValue ?? ""
-        let net = s["net"]?.stringValue ?? ""
         // where xbind says xbin's standing lines end it (D270): the text above them, and the lines — drawn apart
         let by = s["briefBy"]?.stringValue
         let parts = by == "agent+xbin" || by == "xbin" ? briefParts(brief, mark: s["briefStanding"]) : (text: brief, standing: "")
@@ -579,7 +579,7 @@ public enum DelegationWords {
             modeTag: asks ? "asks before acting" : "acts without asking", modeAsks: asks,
             modeText: asks ? "Asks you before each edit and command" : several ? SeveralWords.acts : modeFact,
             modeName: s["mode"]?.stringValue ?? "",
-            network: net.isEmpty || net == "none" ? "Its model only. No internet." : "Network: \(net)",
+            network: networkWords(s),
             others: s["api"]?.boolValue == false ? "It can call no other tile." : several ? SeveralWords.calls : "It can call the tile APIs this tile is granted",
             brief: brief,
             comes: "Its questions come to you. Your workspace agent can't answer them.",
@@ -597,6 +597,17 @@ public enum DelegationWords {
             resumed: (s["resumeModeNotTaken"]?.stringValue ?? "").isEmpty ? ""
                 : "Resumes in \(nonEmpty(s["mode"]?.stringValue) ?? "its own default mode"), not \(s["resumeModeNotTaken"]?.stringValue ?? "") (skips every check)",
             home: homeFact(s["home"]))
+    }
+
+    /// What a start's session reaches, by xbind's word of what it gets on all
+    /// of its tiles (`net`, `netLabel`): no internet only where it is offline.
+    /// One an older xbind filed names none: the default there (the web's
+    /// agent-net-words.js).
+    static func networkWords(_ s: JSONValue) -> String {
+        let net = s["net"]?.stringValue ?? "", label = s["netLabel"]?.stringValue ?? ""
+        if net == "none" { return "Its model only. No internet." }
+        if !label.isEmpty { return label.prefix(1).uppercased() + label.dropFirst() }
+        return net.isEmpty ? "The tile's default network" : "Network: \(net)"
     }
 
     // MARK: xbin's standing lines (D270)
@@ -651,8 +662,10 @@ public enum DelegationWords {
         public var standing: String
     }
 
-    public static func briefShown(_ r: SessionRows, all: Bool = false) -> BriefShown {
-        let c = clipText(r.standing.isEmpty ? r.brief : r.briefText, all: all)
+    /// `room`: ``clip`` and what of the brief the sheet says elsewhere
+    /// (``SeveralWords/saidInRows(_:brief:)``).
+    public static func briefShown(_ r: SessionRows, all: Bool = false, room: Int = clip) -> BriefShown {
+        let c = clipText(r.standing.isEmpty ? r.brief : r.briefText, all: all, room: room)
         return BriefShown(text: !r.standing.isEmpty && !c.clipped ? r.brief : c.text, clipped: c.clipped, shown: c.shown, total: c.total, box: c.text, standing: r.standing)
     }
 

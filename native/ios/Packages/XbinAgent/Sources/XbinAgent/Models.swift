@@ -243,6 +243,10 @@ public struct SessionInfo: JSONBacked, Sendable, Hashable, Identifiable {
     /// It waits for its person's sign-in (D267: started by their agent, its
     /// coding agent signed out) — its brief held until they sign in.
     public let needsSignin: Bool
+    /// What waits for its turn's end (nil: nothing).
+    public let restart: RestartWait?
+    /// The sessions it goes on from, the newest first.
+    public let was: [String]
 
     public init?(json: JSONValue) {
         guard let id = json["id"]?.string, !id.isEmpty else { return nil }
@@ -273,6 +277,8 @@ public struct SessionInfo: JSONBacked, Sendable, Hashable, Identifiable {
         parent = json["parent"]?.string ?? ""
         job = json["job"]?.string ?? ""
         needsSignin = json["needsSignin"]?.bool ?? false
+        restart = RestartWait(json: json["restart"])
+        was = tileList(json["was"])
     }
 
     /// Started by the person's workspace agent, and waiting for their sign-in.
@@ -385,15 +391,18 @@ public struct PageState: Sendable, Hashable {
     /// The messages held for the turn's end now (D197; nil: none said —
     /// an older xbind, or nothing held).
     public var queue: [QueuedMessage]?
+    /// The restart that waits for the turn's end now (nil: none).
+    public var restart: RestartWait?
 
     public init(status: JSONValue? = nil, usage: JSONValue? = nil, turn: Int = 0, permissions: [String] = [], elicitations: [String] = [],
-                queue: [QueuedMessage]? = nil) {
+                queue: [QueuedMessage]? = nil, restart: RestartWait? = nil) {
         self.status = status
         self.usage = usage
         self.turn = turn
         self.permissions = permissions
         self.elicitations = elicitations
         self.queue = queue
+        self.restart = restart
     }
 
     public init(json: JSONValue?) {
@@ -405,6 +414,7 @@ public struct PageState: Sendable, Hashable {
         permissions = (json?["permissions"]?.array ?? []).compactMap { $0["pid"]?.string ?? $0["pid"]?.compactString }
         elicitations = (json?["elicitations"]?.array ?? []).compactMap { $0["eid"]?.string ?? $0["eid"]?.compactString }
         queue = json?["queue"]?.array != nil ? QueuedMessage.list(json?["queue"]) : nil
+        restart = RestartWait(json: json?["restart"])
     }
 }
 
@@ -516,11 +526,13 @@ public struct QueueAccepted: Sendable, Hashable {
     }
 }
 
-/// `POST /term/sessions/<id>/restart` → {session, resumed}.
+/// `POST /term/sessions/<id>/restart` → {session, resumed}, or `{session,
+/// waits: true}`: xbind keeps it for the turn's end, the session runs on.
 public struct RestartResult: Sendable, Hashable {
     public let session: SessionInfo
     /// The agent reopened the conversation (session/load); false: a fresh one.
     public let resumed: Bool
+    public let waits: Bool
 }
 
 // MARK: - Requests
@@ -598,9 +610,23 @@ public struct RestartOptions: Sendable, Hashable {
     public var signin: String?
     /// All the tiles it has from here on (nil: the ones it has).
     public var tiles: [String]?
+    /// Not before the turn that runs has ended (`when: "idle"`), which xbind
+    /// sees to. One that doesn't list ``waitsFeature`` restarts at once.
+    public var whenIdle = false
+    /// The deployment it is on, where that isn't the default (`?deployment=`).
+    public var deployment = ""
+    /// Its person was asked which home it gets: an answer missing after all
+    /// is a refusal (``AgentAPIError/needsHome``), the session running on.
+    public var homeAsk = false
 
-    public init(net: String? = nil, api: Bool? = nil, gpu: String? = nil, vm: Bool? = nil, signin: String? = nil, tiles: [String]? = nil) {
+    /// `GET /whoami`'s word that xbind keeps a restart for the turn's end.
+    public static let waitsFeature = "restart-waits/1"
+
+    public init(net: String? = nil, api: Bool? = nil, gpu: String? = nil, vm: Bool? = nil, signin: String? = nil, tiles: [String]? = nil,
+                whenIdle: Bool = false, homeAsk: Bool = false) {
         self.tiles = tiles
+        self.whenIdle = whenIdle
+        self.homeAsk = homeAsk
         self.net = net
         self.api = api
         self.gpu = gpu
@@ -616,6 +642,8 @@ public struct RestartOptions: Sendable, Hashable {
         if let vm { o["vm"] = .bool(vm) }
         if let signin, !signin.isEmpty { o["signin"] = .string(signin) }
         if let tiles { o["tiles"] = .array(tiles.map { .string($0) }) }
+        if whenIdle { o["when"] = "idle" }
+        if homeAsk { o["home"] = "ask" }
         return .object(o)
     }
 }

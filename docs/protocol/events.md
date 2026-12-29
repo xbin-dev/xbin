@@ -238,7 +238,8 @@ didn't reload meanwhile has none, so nothing reloads for a connection that was
 only lost for a moment. A mark lives as long as this xbind: one from before its
 restart gets no reloads, only a new mark. Other events aren't kept: read again what
 you hold from them. An xbind that doesn't know `reloads` ignores it and sends no
-marks. `web/events-socket.js` does all of this for `<bx-frame>`.
+marks. `web/events-socket.js` does all of this for `<bx-frame>`, and the app for its
+tiles, whose socket is closed whenever it is in the background.
 
 **Lighter and fewer events** (D416). A subscriber says at the upgrade what it
 is spared; without either parameter every frame is as it always was, and an

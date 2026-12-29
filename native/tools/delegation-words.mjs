@@ -425,10 +425,10 @@ const HS = [
   { id: 'claude', name: 'Claude Code', defaultMode: 'auto', modelsKnown: false, signIn: 'connector', signInId: 'si_9',
     modes: [{ id: 'default', name: 'Manual', asks: true }, { id: 'auto', name: 'Auto', asks: false }, { id: 'bypassPermissions', name: 'Bypass permissions', asks: false, explicit: true }],
     models: [{ id: '' }, { id: 'opus', from: 'preference' }, { id: 'sonnet', from: 'agent' }] },
-  { id: 'codex', name: 'Codex', defaultMode: 'agent', modelsKnown: true, noSignIn: true, signIn: 'connector', net: 'none',
+  { id: 'codex', name: 'Codex', defaultMode: 'agent', modelsKnown: true, noSignIn: true, signIn: 'connector', net: 'none', netLabel: 'offline',
     modes: [{ id: 'read-only', name: 'Ask for approval', asks: true }, { id: 'agent', name: 'Approve for me', asks: false }, { id: 'agent-full-access', name: 'Full access', asks: false, explicit: true }],
     models: [{ id: '' }, { id: 'xbin/big', from: 'connector' }] },
-  { id: 'gemini', name: 'Gemini CLI', defaultMode: 'autoEdit', modelsKnown: false, signIn: 'needed', signInId: 'si_1', net: 'internet',
+  { id: 'gemini', name: 'Gemini CLI', defaultMode: 'autoEdit', modelsKnown: false, signIn: 'needed', signInId: 'si_1', net: 'internet', netLabel: 'internet',
     signInTrust: { tile: 'apps/eui', basis: 'tb_1', ownerKind: 'person', owner: 'bob', ownerName: 'Bob B.', editors: ['carol'], allowed: true },
     modes: [{ id: 'default', name: 'Ask before acting', asks: true }, { id: 'autoEdit', name: 'Auto edit', asks: false }, { id: 'yolo', name: 'YOLO', asks: false, explicit: true }], models: [{ id: '' }] },
   { id: 'opencode', name: 'OpenCode', defaultMode: '', modelsKnown: true, noSignIn: true,
@@ -913,6 +913,9 @@ out.small = {
   clips: ['', 'short', 'x'.repeat(4000), 'x'.repeat(4001), '😀'.repeat(4002), `${'a'.repeat(3999)}😀b`].map((input) => ({ input, ...W.clipText(input), note: W.clipNote(W.clipText(input)) })),
   // the Preferences of the web and MCP tools (D239), from GET /delegate/state: what the person set, what the policy lets them
   readWeb: W.READ_WEB,
+  // the network a start's session gets, by xbind's name for it; asked for and not named (an older xbind); the default there
+  networks: [{ net: 'none', netLabel: 'offline' }, { net: 'internet', netLabel: 'internet' }, { net: 'org', netLabel: 'org network (devs)' }, { net: 'org' }, { net: '' }, {}]
+    .map((s) => ({ session: s, says: W.sessionRows({ kind: 'session', preview: { session: s } }).network })),
   netPrefs: [
     {}, { web: true, mcp: true, mcpReadOnly: true },
     { web: true, net: { web: { policy: 'read' }, mcp: { policy: 'off', why: 'Using MCP tools is off for this workspace — an admin can change it (the workspace agent’s settings)' } } },

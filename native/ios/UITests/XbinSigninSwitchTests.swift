@@ -225,7 +225,8 @@ final class XbinSigninSwitchTests: XCTestCase {
         try await s.prompt(w.first, "perm")
         await e.eventually("the turn waits for a permission", timeout: 30) { try await Self.state(s, w.first).pids.count == 1 }
         openMenu(e)
-        XCTAssertTrue(any(e, "agent-switch-busy").exists && any(e, "agent-switch-leave").exists, "the menu says the switch waits, and that leaving cancels it")
+        XCTAssertTrue(any(e, "agent-switch-busy").exists, "the menu says the switch waits")
+        XCTAssertFalse(any(e, "agent-switch-leave").exists, "xbind keeps it: leaving the screen takes nothing back")
         fits(e, "the busy menu")
         e.shot("switch-05-menu-busy")
         choose(e, w.work)
@@ -281,7 +282,7 @@ final class XbinSigninSwitchTests: XCTestCase {
         open(e, w.first)
         openMenu(e)
         let fresh = any(e, "agent-switch-fresh")
-        XCTAssertTrue(fresh.exists && fresh.label.hasPrefix("Switching starts a new conversation"), "said before the switch: \(fresh.label)")
+        XCTAssertTrue(fresh.exists && fresh.label.hasPrefix("Starts a new conversation"), "said before the switch: \(fresh.label)")
         choose(e, w.work)
         let alert = e.app.alerts["Switch to Work?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 10), "a plain question first")

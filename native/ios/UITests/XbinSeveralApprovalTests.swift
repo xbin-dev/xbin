@@ -28,6 +28,64 @@ final class XbinSeveralApprovalTests: XCTestCase {
     @MainActor
     private func button(_ e: E2E, _ id: String) -> XCUIElement { e.app.buttons.matching(identifier: id).firstMatch }
 
+    /// A brief longer than a sheet shows at once: where the foot says what holds Allow back, one press shows it.
+    @MainActor
+    func test05DemoShowAll() throws {
+        for mode in ["light", "dark"] {
+            let e = try E2E(self)
+            e.wsDemo("several")
+            e.app.launchArguments += ["-XbinAppearance", mode, "-XbinAgentDemoLongBrief", "YES"]
+            e.launch()
+            e.ensureWorkspace()
+            e.goHome()
+            e.wsInbox("inbox-request:rq_six")
+            let allow = button(e, "approval-allow"), show = button(e, "approval-note")
+            e.expect(e.element("approval-heading"), 30, "its sheet")
+            e.wsScrollTo(button(e, "approval-tile-lib/items"))
+            XCTAssertTrue(e.until(10) { show.exists && show.label == "Show all of the text to allow it" }, "the foot says what holds it back, as a press")
+            XCTAssertFalse(allow.isEnabled)
+            e.shot("severalapprove-11-show-all-\(mode)")
+            show.tap()
+            XCTAssertTrue(e.until(10) { !show.exists && allow.isEnabled }, "all of it, and it can be allowed")
+            let brief = e.element("approval-brief")
+            XCTAssertTrue(e.until(5) { brief.exists && brief.frame.minY > 0 && brief.frame.minY < 400 }, "the text is in view: \(brief.frame)")
+            e.settled(brief)
+            e.shot("severalapprove-12-shown-\(mode)")
+            e.app.terminate()
+        }
+    }
+
+    /// The start can't be read for the tiles left: Allow stays off, and one press asks again.
+    @MainActor
+    func test04DemoReadAgain() throws {
+        for mode in ["light", "dark"] {
+            let e = try E2E(self)
+            e.wsDemo("several")
+            e.app.launchArguments += ["-XbinAppearance", mode, "-XbinAgentDemoReadFails", "YES"]
+            e.launch()
+            e.ensureWorkspace()
+            e.goHome()
+            e.wsInbox("inbox-request:rq_six")
+            let heading = e.element("approval-heading"), allow = button(e, "approval-allow")
+            e.expect(heading, 30, "its sheet")
+            e.wsScrollTo(button(e, "approval-tile-lib/items"))
+            XCTAssertTrue(e.until(10) { allow.isEnabled }, "every row was on screen")
+            let stock = button(e, "approval-tile-apps/stock"), again = button(e, "approval-note")
+            e.wsScrollTo(stock)
+            stock.tap()
+            XCTAssertTrue(e.until(10) { again.exists && again.label == "It couldn't be read for these tiles. Try again" }, "the foot says that it couldn't be read, as the press that asks again")
+            XCTAssertFalse(allow.isEnabled, "nothing is allowed that wasn't read")
+            e.shot("severalapprove-10-read-again-\(mode)")
+            let why = e.element("approval-problem")
+            e.wsScrollTo(why)
+            XCTAssertTrue(why.label.contains("the workspace is restarting"), "xbind's words")
+            again.tap()
+            XCTAssertTrue(e.until(10) { !again.exists && allow.isEnabled }, "read, and armed again")
+            XCTAssertEqual(heading.label, "Start an agent on 5 tiles?")
+            e.app.terminate()
+        }
+    }
+
     /// Six tiles, one unticked: held until all were seen, read again, started on five.
     @MainActor
     func test01DemoSixTiles() throws {
@@ -58,10 +116,24 @@ final class XbinSeveralApprovalTests: XCTestCase {
             stock.tap()
             XCTAssertTrue(e.until(10) { !stock.isSelected && heading.label == "Start an agent on 5 tiles?" }, heading.label)
             XCTAssertTrue(e.until(10) { allow.isEnabled }, "armed again")
+            // put away and opened again: it stays out
+            button(e, "approval-later").tap()
+            XCTAssertTrue(e.until(10) { !heading.exists }, "decided later")
+            e.goHome()
+            e.wsInbox("inbox-request:rq_six")
+            XCTAssertTrue(e.until(20) { heading.exists && heading.label == "Start an agent on 5 tiles?" }, "still five: \(heading.exists ? heading.label : "none")")
+            e.wsScrollTo(stock)
+            XCTAssertFalse(stock.isSelected, "what was taken out stays out")
+            e.wsScrollTo(last)
+            XCTAssertTrue(e.containing("Internet").exists || !e.containing("No internet").exists, "the network it gets")
+            XCTAssertTrue(e.until(10) { allow.isEnabled }, "every row was on screen again")
             // which home: the fresh one is ready, trusting is the person's own
             let fresh = button(e, "approval-home-fresh"), trust = button(e, "approval-home-trust")
             e.wsScrollTo(trust)
             XCTAssertTrue(fresh.isSelected && !trust.isSelected && trust.label.hasPrefix("Trust these 2 tiles"), trust.label)
+            let people = e.app.descendants(matching: .any).matching(identifier: "approval-trust-person")
+            XCTAssertEqual((0..<people.count).map { people.element(boundBy: $0).label },
+                           ["bob (Bob B.): Shop", "carol (Carol C.): Shop, Leads", "org sales: Leads", "dave: Leads", "erin (before): Leads"], "each person once, with what they can change")
             e.shot("severalapprove-03-home-\(mode)")
             XCTAssertEqual(allow.label, "Start signed out", "without the trust its sign-in doesn't go in")
             trust.tap()

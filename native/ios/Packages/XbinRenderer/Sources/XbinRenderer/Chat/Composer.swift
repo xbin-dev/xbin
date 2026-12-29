@@ -21,6 +21,7 @@ public struct ComposerView<Chips: View>: View {
     /// Rev 2: what a tap on a context chip, its ✕ and a quick reply do.
     public var extras: ComposerExtras
     let chips: Chips
+    private var chipsShown = true
     @State private var input = TextInputHandle()
     @State private var composing = false
 
@@ -36,6 +37,13 @@ public struct ComposerView<Chips: View>: View {
         self.onRemoveAttachment = onRemoveAttachment
         self.extras = extras
         self.chips = chips()
+    }
+
+    /// Its chips' row is there only while `shown`, the composer staying the same view.
+    public func chips(shown: Bool) -> ComposerView {
+        var v = self
+        v.chipsShown = shown
+        return v
     }
 
     public var body: some View {
@@ -92,7 +100,7 @@ public struct ComposerView<Chips: View>: View {
                     }
                 }
             }
-            if Chips.self != EmptyView.self {
+            if Chips.self != EmptyView.self, chipsShown {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) { chips }
                 }

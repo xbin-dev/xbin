@@ -9,7 +9,11 @@ import Foundation
 // - `reload` for a component → the open native runtime or web page of the
 //   most specific open tile covering it reloads (live reload, §7.7), and the
 //   catalog is read again (`rereadsCatalog`): it is also the event of a tile
-//   switched off or on, deleted or restored;
+//   switched off or on, deleted or restored. One that went out while the
+//   socket was closed — a phone closes it each time it goes to the background —
+//   comes when it opens again: every reload has a mark, and the socket comes
+//   back with the last it was given (`reloads=`, docs/protocol/events.md
+//   §Missed reloads);
 // - `session` (the caller's agent sessions, D74/D97): not asked for — a
 //   conversation on screen reads its own stream, and the others' words and
 //   pictures would only take a phone's line (D416). An xbind that knows no
@@ -102,8 +106,16 @@ public enum AppEvent: Sendable, Equatable {
 
     /// Parses one text frame; nil for anything that isn't a JSON object
     /// with a `type`.
-    public static func parse(_ text: String) -> AppEvent? {
+    public static func parse(_ text: String) -> AppEvent? { read(text)?.event }
+
+    /// The event of a frame, and the mark it gives (a reload's, or the one the
+    /// socket begins with): the last one is what a reopened socket comes back with.
+    public static func read(_ text: String) -> (event: AppEvent, mark: String?)? {
         guard let j = try? JSONValue(parsing: text), let type = j["type"]?.stringValue else { return nil }
+        return (of(j, type, text), j["mark"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 })
+    }
+
+    private static func of(_ j: JSONValue, _ type: String, _ text: String) -> AppEvent {
         let component = j["component"]?.stringValue ?? ""
         switch type {
         case "reload":
@@ -291,8 +303,11 @@ public enum EventsRoute {
     /// one of them comes all the same (docs/protocol/events.md).
     public static let query = "skip=session&images=ref"
 
-    /// `ws(s)://host[:port]/ws/events?…`.
-    public static func url(on origin: ServerOrigin) -> URL? { URL(string: origin.webSocketOrigin + path + "?" + query) }
+    /// `ws(s)://host[:port]/ws/events?…`; `mark`: the last the workspace gave
+    /// ("" the first time), for the reloads missed since.
+    public static func url(on origin: ServerOrigin, mark: String = "") -> URL? {
+        URL(string: origin.webSocketOrigin + path + "?" + query + "&reloads=" + URLComponent.encode(mark))
+    }
 }
 
 /// When the events socket connects, reconnects and gives up. A value type

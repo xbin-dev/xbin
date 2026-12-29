@@ -36,8 +36,19 @@ public struct AgentSessionState: Sendable, Hashable {
     /// The messages held for the running turn's end (D197: `POST …/queue`
     /// while the agent can't take them mid-turn) — the composer's chips.
     public var queue: [QueuedMessage] = []
+    /// The restart that waits for the running turn's end (nil: none).
+    public var restart: RestartWait?
+    /// The session it was opened again as: its last word ("" it runs on).
+    public var to = ""
+    /// The messages it held as it was let go for the next one, which has
+    /// them from then on.
+    public var handed: [QueuedMessage] = []
 
     public init() {}
+
+    /// It is over and another takes its place, or does in a moment: its
+    /// agent is gone while a restart waited, or it named the next.
+    public var goesOn: Bool { !to.isEmpty || status == .exited && restart != nil }
 
     /// A turn is in flight.
     public var isBusy: Bool { status.isBusy }
@@ -90,6 +101,7 @@ public struct AgentSessionState: Sendable, Hashable {
         if let u = Usage(json: s.usage) { usage = u }
         if s.turn > 0 { lastTurn = s.turn }
         if let q = s.queue { queue = q } // held now; the page's queue events are newer
+        if let r = s.restart { restart = r } // the same
     }
 
     /// What an event says about the session as a whole (the fold's part of
@@ -98,17 +110,23 @@ public struct AgentSessionState: Sendable, Hashable {
     mutating func absorb(_ e: AgentEvent) {
         switch e.type {
         case AgentEventType.status.rawValue, AgentEventType.turnEnd.rawValue, AgentEventType.messageDelta.rawValue,
-             AgentEventType.queue.rawValue:
+             AgentEventType.queue.rawValue, AgentEventType.restart.rawValue:
             switch e.payload {
             case .messageDelta(let d): if d.role == .user, d.parent.isEmpty, !d.steered { userPrompted(ts: e.ts) }
-            case .queue(let q): queue = q.items
+            case .queue(let q):
+                // emptied without a word of what became of them: they are the next session's
+                handed = q.items.isEmpty && q.sent.isEmpty && q.dropped == 0 && !q.gaveBack ? queue : []
+                queue = q.items
             case .turnEnd(let t): apply(t)
             case .status(let s): apply(s, ts: e.ts)
+            case .restart(let r): (restart, to) = (r.waits, r.to)
             default: break
             }
         default:
             break
         }
+        // (taken back by hand the queue empties the same way: the session then works on)
+        if !handed.isEmpty, status != .exited, ![AgentEventType.queue.rawValue, AgentEventType.notice.rawValue].contains(e.type) { handed = [] }
     }
 
     mutating func apply(_ t: TurnEnd) {

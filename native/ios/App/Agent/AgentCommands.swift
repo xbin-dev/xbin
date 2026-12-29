@@ -49,7 +49,7 @@ extension AgentScreenModel {
     /// The facts xbin's commands read (the web's xbinOffer reads <bx-agent>'s).
     var commandFacts: AgentTabCommands.Facts {
         AgentTabCommands.Facts(providerName: provider?.name ?? providerID ?? "", provider: providerID ?? "",
-                               session: sessionID != nil, restarting: restarting || clearing,
+                               session: sessionID != nil, restarting: restarting || clearing || between,
                                status: rows.loaded ? rows.state.status.rawValue : "", ended: ended,
                                options: rows.state.options, modes: rows.state.availableModes(provider: provider))
     }
@@ -169,9 +169,13 @@ extension AgentScreenModel {
     /// refused at the limit waits for that and goes once more. The new
     /// session's id, nil when none started (the refusal is said).
     func clear(provider: String) async -> String? {
-        guard let old = sessionID, let cwd, !clearing else { return nil }
+        guard let old = sessionID, let cwd, !clearing, !between else { return nil }
         clearing = true
-        defer { clearing = false }
+        tabLink?.startsAnother(true)
+        defer {
+            clearing = false
+            tabLink?.startsAnother(false)
+        }
         let st = rows.state
         let model = st.options.first { $0.type == "select" && ($0.category == "model" || $0.id == "model") }?.currentValue
         let mode = st.currentMode.flatMap { m in st.availableModes(provider: self.provider).first { $0.id == m && !$0.explicit }?.id }
@@ -244,6 +248,7 @@ struct AgentComposerLines: View {
                     .onTapGesture { m.error = nil }
                     .accessibilityIdentifier("agent-error")
             }
+            AgentGoingLine(model: m)
             AgentEndedLine(model: m)
             AgentCommandMenu(model: m)
             AgentSaidLine(model: m)
@@ -426,7 +431,9 @@ struct AgentEndedLine: View {
     var body: some View {
         let m = model
         if m.ended {
-            let why = m.state?.endedWhy(error: m.error) ?? m.error ?? ""
+            // (xbin's own line at the conversation's end says why already: "the agent process ended" adds nothing)
+            let last = m.rows.rows.last.map { if case .notice(let n) = $0.item { !n.info } else { false } } ?? false
+            let why = last && (m.error ?? "").isEmpty && (m.state?.why ?? "").isEmpty ? "" : m.state?.endedWhy(error: m.error) ?? m.error ?? ""
             let failed = m.state?.status == .error || m.error != nil || !(m.state?.why ?? "").isEmpty
             // xbind keeps a prompted session's transcript in History, never an empty one's
             let prompted = m.rows.state.lastTurn != nil || m.rows.rows.contains { r in

@@ -39,7 +39,14 @@ export const CASES = [
   { name: 'an older xbind', provider: 'Claude Code', switch: null },
 ];
 
-const switchWords = { now: NOW, states: W.SWITCH.states, fresh: W.SWITCH.fresh, cases: CASES.map((c) => ({ ...c, menu: W.switchMenu(c.switch, { provider: c.provider, now: NOW }) })) };
+// what waits for the turn's end (a session's `restart`): the tiles' line, or — a sign-in alone — the menu's
+const WAITS = [{ tiles: ['apps/a', 'apps/b', 'apps/c'] }, { tiles: ['apps/a'] }, { tiles: ['apps/a', 'apps/b'], signin: { use: 'si_2', name: 'Work' } }, { tiles: ['apps/a', 'apps/b'], signin: { use: 'home' } },
+  { signin: { use: 'si_2', name: 'Work' } }, { signin: { use: 'si_9' } }, { signin: { use: 'home' } }, { signin: { use: 'connector' } }];
+const saysWait = (w) => { const as = W.waitsWith(w.signin); return w.tiles
+  ? { line: W.RESTART.pending(w.tiles.length, as), now: W.RESTART.now, title: W.RESTART.title(w.tiles.length), body: W.RESTART.body, ok: W.RESTART.ok, cancel: W.RESTART.cancel }
+  : { line: W.SWITCH.pending(as), now: W.SWITCH.now, title: W.SWITCH.confirmTitle(as), body: W.SWITCH.confirmBody, ok: W.SWITCH.confirmOk, cancel: W.SWITCH.cancel }; };
+
+const switchWords = { now: NOW, states: W.SWITCH.states, fresh: W.SWITCH.fresh, cases: CASES.map((c) => ({ ...c, menu: W.switchMenu(c.switch, { provider: c.provider, now: NOW }) })), waits: WAITS.map((w) => ({ ...w, says: saysWait(w) })) };
 
 export default switchWords;
 

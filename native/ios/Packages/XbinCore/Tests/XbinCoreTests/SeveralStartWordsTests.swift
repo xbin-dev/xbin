@@ -41,4 +41,42 @@ import Testing
             }
         }
     }
+
+    private func vectors() throws -> JSONValue {
+        let url = try #require(Bundle.module.url(forResource: "several-start-words", withExtension: "json", subdirectory: "Resources"))
+        return try JSONValue(parsing: String(contentsOf: url, encoding: .utf8))
+    }
+
+    /// Who can change the tiles a start asks about: each person once, with what they can change.
+    @Test func eachPersonOnce() throws {
+        let sets = try vectors()["people"]?.arrayValue ?? []
+        #expect(sets.count >= 5)
+        for s in sets {
+            let tiles = (s["tiles"]?.arrayValue ?? []).compactMap { TileHomeQuestion(trust: $0, tile: $0["tile"]?.stringValue ?? "") }
+            let want = (s["people"]?.arrayValue ?? []).map { TilesHomeQuestion.Person(who: $0["who"]?.stringValue ?? "", what: ($0["what"]?.arrayValue ?? []).compactMap(\.stringValue)) }
+            #expect(TilesHomeQuestion(tiles)?.people == want)
+        }
+    }
+
+    /// What a fresh home means, also for a conversation that runs; and who answered it for one of the tiles isn't asked.
+    @Test func aFreshHome() throws {
+        #expect([false, true].map { TilesHomeQuestion.Words.freshLine(talk: $0) } == (try vectors()["fresh"]?.arrayValue ?? []).map(\.stringValue))
+        func home(_ s: String) throws -> JSONValue { try JSONValue(parsing: #"{"home":\#(s)}"#) }
+        #expect(try TileHomeQuestion.settles(home(#"{"mode":"fresh","choice":"fresh"}"#)) && TileHomeQuestion.settles(home(#"{"mode":"copy","choice":"fresh"}"#)))
+        #expect(try !TileHomeQuestion.settles(home(#"{"mode":"fresh","ask":true}"#)) && !TileHomeQuestion.settles(home(#"{"mode":"own","choice":"fresh"}"#)) && !TileHomeQuestion.settles(nil))
+    }
+
+    /// The brief's lines that the rows say aren't text that waits to be read.
+    @Test func whatTheRowsSayAgain() throws {
+        let v = try vectors(), brief = v["brief"]?.stringValue ?? ""
+        let of = Dictionary(uniqueKeysWithValues: (v["again"]?.arrayValue ?? []).map { ($0["id"]?.stringValue ?? "", Int($0["said"]?.intValue ?? -1)) })
+        for c in v["requests"]?.arrayValue ?? [] {
+            let r = try #require(DelegateRequest(json: c["request"]))
+            if r.kind == .session { #expect(SeveralWords.saidInRows(r, brief: brief) == of[r.id], "\(r.id)") }
+        }
+        // …and make room for as much more of it at once
+        let long = String(repeating: "g", count: DelegationWords.clip + 10)
+        #expect(DelegationWords.clipText(long).clipped && !DelegationWords.clipText(long, room: DelegationWords.clip + 10).clipped)
+        #expect(DelegationWords.clipText(long + "g", room: DelegationWords.clip + 10).shown == DelegationWords.clip)
+    }
 }

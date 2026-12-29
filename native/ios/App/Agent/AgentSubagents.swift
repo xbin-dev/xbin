@@ -149,7 +149,7 @@ struct SubagentCardView: View {
     /// Its session: live — its tab here, else its own screen; ended — its
     /// transcript from history.
     private func open(_ id: String) {
-        if model.workspace.sessions.contains(where: { $0.id == id }) {
+        if model.workspace.session(id) != nil {
             if tab?.show(other: id) == true { return }
             model.openSession(id)
         } else {
@@ -179,5 +179,40 @@ struct AgentHistorySheet: View {
                     }
                 }
         }
+    }
+}
+
+/// Under a past session's transcript: that it is one — or, where it was opened
+/// again as another, that its conversation went on there, and the way to it
+/// (the web's agent-tiles.js `wentOn`).
+struct AgentPastLine: View {
+    let model: AgentScreenModel
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.sessionTab) private var tab
+    @Environment(WorkspaceNav.self) private var nav
+
+    var body: some View {
+        let to = model.rows.state.to
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(verbatim: model.error ?? (to.isEmpty ? AgentSubagentWords.historyLine : RestartWords.wentOn))
+                .font(.footnote).foregroundStyle(model.error == nil ? XbinColor.muted : XbinColor.danger)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("agent-history-line")
+            Spacer(minLength: 0)
+            if !to.isEmpty {
+                Button(RestartWords.openLater) { open(to) }.font(.footnote.weight(.semibold)).fixedSize()
+                    .accessibilityIdentifier("agent-history-went-on")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+    }
+
+    /// Over the session it went on as, closing is all there is to do.
+    private func open(_ to: String) {
+        let id = model.workspace.session(to)?.id ?? to
+        dismiss()
+        if tab?.show(other: id) == true { return }
+        if case .agent(_, let shown?)? = nav.surface, shown == id { return }
+        model.openSession(id)
     }
 }

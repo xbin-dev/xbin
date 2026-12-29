@@ -139,14 +139,16 @@ struct AgentTrustRows: View {
             Text(verbatim: trust.home ? "Home" : "Trust").font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
                 .accessibilityAddTraits(.isHeader)
             Text(verbatim: trust.home ? TilesHomeQuestion.Words.intro(q.tiles, now: q.changeable) : trust.line + ".").font(.callout).fixedSize(horizontal: false, vertical: true)
+            // (each tile has its row above: here each person stands once, with what they can change)
             VStack(alignment: .leading, spacing: 4) {
-                ForEach(q.tiles) { t in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(verbatim: DelegationWords.revealed(t.name.isEmpty ? t.tile : t.name)).font(.callout.weight(.semibold))
-                        Text(verbatim: DelegationWords.revealed(t.who.joined(separator: ", "))).font(.callout).foregroundStyle(XbinColor.muted).fixedSize(horizontal: false, vertical: true)
+                ForEach(q.people) { p in
+                    AgentChipFlow(spacing: 8) {
+                        Text(verbatim: DelegationWords.revealed(p.who)).font(.callout.weight(.semibold))
+                        ForEach(p.what, id: \.self) { Text(verbatim: DelegationWords.revealed($0)).font(.callout).foregroundStyle(XbinColor.muted) }
                     }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("approval-trust-tile-\(t.tile)")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: "\(p.who): \(p.what.joined(separator: ", "))"))
+                    .accessibilityIdentifier("approval-trust-person")
                 }
             }
             choice(trust.fresh.label, trust.fresh.line, on: !trusted, id: "fresh") { set?(false) }
