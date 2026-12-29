@@ -44,6 +44,7 @@ var errDocTooBig = errors.New("the document is too large or too deeply nested to
 type ooxPkg struct {
 	ctx   context.Context
 	files map[string]*zip.File
+	low   map[string]*zip.File // by their names in small letters
 	used  int64
 }
 
@@ -55,9 +56,10 @@ func openOOX(ctx context.Context, data []byte) (*ooxPkg, error) {
 	if len(zr.File) > docMaxEntries {
 		return nil, errDocTooBig
 	}
-	p := &ooxPkg{ctx: ctx, files: map[string]*zip.File{}}
+	p := &ooxPkg{ctx: ctx, files: map[string]*zip.File{}, low: map[string]*zip.File{}}
 	for _, f := range zr.File {
-		p.files[strings.TrimPrefix(strings.ReplaceAll(f.Name, `\`, "/"), "/")] = f
+		name := strings.TrimPrefix(strings.ReplaceAll(f.Name, `\`, "/"), "/")
+		p.files[name], p.low[strings.ToLower(name)] = f, f
 	}
 	return p, nil
 }
@@ -70,12 +72,7 @@ func (p *ooxPkg) find(name string) *zip.File {
 	if f, ok := p.files[name]; ok {
 		return f
 	}
-	for n, f := range p.files {
-		if strings.EqualFold(n, name) {
-			return f
-		}
-	}
-	return nil
+	return p.low[strings.ToLower(name)]
 }
 
 // read returns one part's bytes, counting what it decompresses.

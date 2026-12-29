@@ -12,6 +12,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -106,7 +107,8 @@ func (b *bookParts) haveStyles() error {
 	}
 	v, _ := excelize.NewFile().Pkg.Load("xl/styles.xml")
 	plain, _ := v.([]byte)
-	return b.add("xl/styles.xml", "/styles", "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml", plain)
+	_, err := b.add("xl/styles.xml", "/styles", "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml", plain)
+	return err
 }
 
 func newStyleLayer(f *excelize.File, op *sheetOp) (*styleLayer, error) {
@@ -286,9 +288,41 @@ func (w *sheetWriter) filter(f *excelize.File, sheet string, op *sheetOp) error 
 	if t := w.state(sheet).tableWith(at); t != nil {
 		return fmt.Errorf("%s is part of the table %s (%s), which has a filter of its own", at.name(), t.name, t.on.name())
 	}
-	if err := f.AutoFilter(sheet, cellName(at.c1, at.r1)+":"+cellName(at.c2, at.r2), nil); err != nil {
+	if err := f.AutoFilter(sheet, at.name(), nil); err != nil {
 		return err
 	}
-	w.say("filter on %s", op.Range)
+	// (excelize writes the sheet's name with its apostrophes as they are)
+	i, err := f.GetSheetIndex(sheet)
+	if err != nil {
+		return err
+	}
+	names := f.WorkBook.DefinedNames
+	for k := 0; k < len(names.DefinedName); k++ {
+		if d := &names.DefinedName[k]; d.Name == "_xlnm._FilterDatabase" && d.LocalSheetID != nil && *d.LocalSheetID == i {
+			if d.Data = sheetPrefix(sheet, "") + at.fixed(); !d.Hidden { // (one that it doesn't know again: it added another)
+				names.DefinedName = slices.Delete(names.DefinedName, k, k+1)
+				k--
+			}
+		}
+	}
+	// what the filter before this one hid is in sight again, as in Excel
+	st, shown := w.state(sheet), 0
+	for r := st.filter.r1 + 1; r <= st.filter.r2; r++ {
+		if seen, err := f.GetRowVisible(sheet, r); err != nil {
+			return err
+		} else if !seen {
+			if err := f.SetRowVisible(sheet, r, true); err != nil {
+				return err
+			}
+			shown++
+		}
+	}
+	said := ""
+	if shown > 0 {
+		w.wrote = append(w.wrote, sheetArea{sheet, st.filter}) // (SUBTOTAL counts them now)
+		said = fmt.Sprintf("; %s that the filter before it hid", sheetCount(shown, "row is in sight", "rows are in sight"))
+	}
+	st.filter = xlsxRange{}
+	w.say("filter on %s%s", op.Range, said)
 	return nil
 }

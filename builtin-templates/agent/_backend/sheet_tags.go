@@ -16,6 +16,7 @@ import (
 	"io"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -80,6 +81,32 @@ func (s *tagScan) next() bool {
 func (s *tagScan) over() bool {
 	s.at, s.end, s.name, s.prefix, s.closes, s.alone = len(s.b), len(s.b), nil, nil, false, false
 	return false
+}
+
+// cellTags is a tagScan through a sheet that knows which cell it is at.
+type cellTags struct {
+	tagScan
+	c, r int
+}
+
+func (s *cellTags) next() bool {
+	if !s.tagScan.next() {
+		return false
+	}
+	switch {
+	case s.is("row"):
+		s.c, s.r = 0, s.r+1
+		if n, _ := strconv.Atoi(s.value("r")); n > 0 {
+			s.r = n
+		}
+	case s.is("c"):
+		s.c++
+		from, to := s.attr("r")
+		if c, r := cellRef(string(s.b[from:to])); c > 0 {
+			s.c, s.r = c, r
+		}
+	}
+	return true
 }
 
 // tagLen is how long the tag is that b begins with (0: it has no end). A >
@@ -291,11 +318,13 @@ type bookParts struct {
 	sheets []bookSheet
 	opens  int               // the one it opens at
 	set    map[string][]byte // parts that are others now (nil: gone)
+	plain  int               // what plainStyle found (-1: none)
 }
 
 // bookSheet is a sheet as the workbook names it.
 type bookSheet struct {
 	name, part, id string // id: of the relationship
+	num            string // what others in the package call it by
 	hidden, cells  bool   // cells: it is no chart, dialog or macro sheet
 }
 
@@ -405,11 +434,10 @@ func (b *bookParts) rels(part string) map[string]ooxRel {
 }
 
 // add gives the workbook a part it doesn't have: kind is what it is to the
-// workbook, typ what it is made of.
-func (b *bookParts) add(name, kind, typ string, v []byte) error {
+// workbook, typ what it is made of. id is that of its relationship.
+func (b *bookParts) add(name, kind, typ string, v []byte) (id string, err error) {
 	rels := relsOf(b.main)
 	ids := b.rels(b.main)
-	id := ""
 	for n := len(ids) + 1; id == ""; n++ {
 		if try := fmt.Sprintf("rId%d", n); ids[try] == (ooxRel{}) {
 			id = try
@@ -421,7 +449,7 @@ func (b *bookParts) add(name, kind, typ string, v []byte) error {
 	} {
 		src, err := b.read(x[0])
 		if err != nil {
-			return err
+			return "", err
 		}
 		p := &partPatch{b: src}
 		for s := (&tagScan{b: src}); s.next(); {
@@ -432,7 +460,7 @@ func (b *bookParts) add(name, kind, typ string, v []byte) error {
 		b.put(b.key(x[0]), p.bytes())
 	}
 	b.put(name, v)
-	return nil
+	return id, nil
 }
 
 // relsOf is where a part's relationships are.

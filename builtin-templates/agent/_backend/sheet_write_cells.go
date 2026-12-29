@@ -23,10 +23,12 @@ import (
 
 // sheetState is what a sheet has that a change to some of its cells touches.
 type sheetState struct {
+	part   string // ("": it was added)
 	arrays []sheetArray
 	merged []xlsxRange
 	tables []*bookTable
 	rich   map[[2]int]bool // cells with a value that stands in another part: a picture, an error with its reason
+	filter xlsxRange       // where a filter is that hides rows
 }
 
 // sheetArray is a formula that fills several cells.
@@ -39,6 +41,15 @@ func (r xlsxRange) has(c, row int) bool { return c >= r.c1 && c <= r.c2 && row >
 func (r xlsxRange) cells() int          { return (r.c2 - r.c1 + 1) * (r.r2 - r.r1 + 1) }
 func (r xlsxRange) meets(o xlsxRange) bool {
 	return r.c1 <= o.c2 && r.c2 >= o.c1 && r.r1 <= o.r2 && r.r2 >= o.r1
+}
+func (r xlsxRange) covers(o xlsxRange) bool { return r.has(o.c1, o.r1) && r.has(o.c2, o.r2) }
+func (r xlsxRange) with(o xlsxRange) xlsxRange {
+	return xlsxRange{min(r.c1, o.c1), min(r.r1, o.r1), max(r.c2, o.c2), max(r.r2, o.r2)}
+}
+
+// fixed is it as a chart and a workbook's name have it: $A$1:$B$2.
+func (r xlsxRange) fixed() string {
+	return fmt.Sprintf("$%s$%d:$%s$%d", colName(r.c1), r.r1, colName(r.c2), r.r2)
 }
 func (r xlsxRange) name() string {
 	if r.c1 == r.c2 && r.r1 == r.r2 {
@@ -112,21 +123,32 @@ func (b *bookParts) prepare(part string, targets []xlsxRange) (*sheetState, erro
 		part bool // it has to be taken apart
 	}
 	shared := map[string]*group{}
-	st := &sheetState{rich: map[[2]int]bool{}}
-	s, p := &tagScan{b: src}, &partPatch{b: src}
-	c, r := 0, 0
+	st := &sheetState{part: b.key(part), rich: map[[2]int]bool{}}
+	s, p := &cellTags{tagScan: tagScan{b: src}}, &partPatch{b: src}
+	var looks []span     // the columns that have a look of their own
+	row := false         // and so has this row
+	var filter xlsxRange // the sheet's filter
 	for s.next() {
+		c, r := s.c, s.r
 		switch {
-		case s.is("row"):
-			c, r = 0, r+1
-			if n, _ := strconv.Atoi(s.value("r")); n > 0 {
-				r = n
+		case s.is("col"):
+			if k, _ := strconv.Atoi(s.value("style")); k > 0 {
+				from, _ := strconv.Atoi(s.value("min"))
+				to, _ := strconv.Atoi(s.value("max"))
+				looks = append(looks, span{from, to})
 			}
+		case s.is("row"):
+			k, _ := strconv.Atoi(s.value("s"))
+			row = k > 0
 		case s.is("c"):
-			c++
-			from, to := s.attr("r")
-			if x, y := cellRef(string(src[from:to])); x > 0 {
-				c, r = x, y
+			if k, _ := strconv.Atoi(s.value("s")); k == 0 && (row || slices.ContainsFunc(looks, func(l span) bool { return c >= l[0] && c <= l[1] })) {
+				plain, err := b.plainStyle()
+				if err != nil {
+					return nil, err
+				}
+				if plain > 0 {
+					s.set(p, "s", strconv.Itoa(plain))
+				}
 			}
 			if _, to := s.attr("vm"); to > 0 && target(c, r) {
 				st.rich[[2]int{c, r}] = true
@@ -148,11 +170,17 @@ func (b *bookParts) prepare(part string, targets []xlsxRange) (*sheetState, erro
 					p.put(at, s.end, "<"+name+xmlTextMarks.Replace(movedFiled(g.text, c-g.c, r-g.r))+"</"+name)
 				}
 			}
+		case s.is("autoFilter"):
+			if m, ok := rangeRef(s.value("ref")); ok {
+				filter = xlsxRange{m[0], m[1], m[2], m[3]}
+			}
+		case s.is("filterColumn"):
+			st.filter = filter
 		case s.is("mergeCell"):
 			if m, ok := rangeRef(s.value("ref")); ok {
 				st.merged = append(st.merged, xlsxRange{m[0], m[1], m[2], m[3]})
 			}
-		case s.is("extLst"):
+		case s.is("customSheetViews"), s.is("extLst"):
 			s.content()
 		}
 	}

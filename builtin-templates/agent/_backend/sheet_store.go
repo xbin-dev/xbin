@@ -199,6 +199,7 @@ func (w *sheetWriter) results(b *viewBook, p *bookParts, data []byte) error {
 		if err := p.unlink(func(_, kind string) bool { return strings.HasSuffix(kind, calcChain) }); err != nil {
 			return err
 		}
+		w.pivotsBehind(p, reach)
 	}
 	w.report(b, data)
 	return nil
@@ -246,6 +247,11 @@ var errBreaksOff = errors.New("it breaks off")
 func putResults(part []byte, d *sheetData, fates []byte, wrote []xlsxRange, changed bool) ([]byte, error) {
 	s, p := &tagScan{b: part}, &partPatch{b: part}
 	for s.next() && !s.is("sheetData") {
+		if s.is("dimension") && len(wrote) > 0 {
+			if m, ok := rangeRef(s.value("ref")); ok { // (some programs read no cell outside it)
+				s.set(p, "ref", d.extent(xlsxRange{m[0], m[1], m[2], m[3]}, wrote).name())
+			}
+		}
 	}
 	if s.name == nil || s.alone {
 		return part, nil
@@ -285,6 +291,21 @@ func putResults(part []byte, d *sheetData, fates []byte, wrote []xlsxRange, chan
 		}
 	}
 	return nil, errBreaksOff
+}
+
+// extent is on with all the cells the sheet has now, wrote among them.
+func (d *sheetData) extent(on xlsxRange, wrote []xlsxRange) xlsxRange {
+	for i := range d.rows {
+		if row := &d.rows[i]; row.n > 0 {
+			on = on.with(xlsxRange{int(d.cells[row.at].c), int(row.r), int(d.cells[row.at+row.n-1].c), int(row.r)})
+		}
+	}
+	if d.Cut { // (which has more than is read)
+		for _, w := range wrote {
+			on = on.with(w)
+		}
+	}
+	return on
 }
 
 // place is where the cell in column c of row r is among d's (-1: it has none).

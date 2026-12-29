@@ -17,7 +17,7 @@ func TestSheetWriteTableHeads(t *testing.T) {
 	mustContain(t, "formulas", d.part("t.xlsx", "xl/worksheets/sheet1.xml"), `<c r="C1" t="s">`, `<f>Sales[[#This Row],[Pieces '['#'], net]]*2</f><v>20</v>`, `<f>SUM(Sales[[Pieces '['#'], net]])</f><v>13</v>`, `<f>SUM(Sales[[Pieces '['#'], net]:[2026]])</f><v>39</v>`, `<f>SUM(Sales[[#All],[Pieces '['#'], net]],Sales[#All],Other[Qty])+B1</f>`)
 	// a formula in the table need not name it
 	mustContain(t, "its own", d.write("t.xlsx", `[{"op":"formula","cell":"C3","formula":"=[@[Pieces '['#'], net]]*3+COUNTA([Item])"},{"op":"formula","cell":"E3","formula":"=[@Item]"}]`), "C3 → 11", "Sheet1!E3 =[@Item]: not a formula: [@Item] needs the name of its table")
-	mustContain(t, "its own", d.part("t.xlsx", "xl/worksheets/sheet1.xml"), `<f>Sales[[#This Row],[Pieces &#39;[&#39;#&#39;], net]]*3+COUNTA(Sales[Item])</f><v>11</v>`, `<tablePart r:id="rId1">`)
+	mustContain(t, "its own", d.part("t.xlsx", "xl/worksheets/sheet1.xml"), `<f>Sales[[#This Row],[Pieces &#39;[&#39;#&#39;], net]]*3+COUNTA(Sales[Item])</f><v>11</v>`, `<tablePart r:id="rId1"/>`)
 	for ops, why := range map[string]string{
 		`[{"op":"set","cell":"B1","value":"item"}]`:       `the table Sales would have two columns called "item"`,
 		`[{"op":"set","cell":"B1","value":"=1+1"}]`:       "B1 is the head of a column of the table Sales: it has to be a text, not a formula",

@@ -11,7 +11,10 @@
 //	sheet_write_style.go   style, width, height, freeze, filter
 //	sheet_write_chart.go   chart
 //	sheet_write_sheets.go  add_sheet, rename_sheet, delete_sheet
+//	sheet_write_delete.go  what goes with a sheet
+//	sheet_write_pivots.go  pivot tables, which nothing here makes anew
 //	sheet_write_links.go   what names a sheet, wherever it is
+//	sheet_write_kept.go    what excelize would lose
 //	sheet_write_tables.go  what a table's columns are called
 //	sheet_write_array.go   which of the formulas go through whole ranges
 //	sheet_store.go         what the formulas come to then, in the file and
@@ -118,6 +121,7 @@ type sheetWriter struct {
 	f     *excelize.File // open in excelize,
 	parts *bookParts     // or as its parts (of f: as they were before)
 	ops   []sheetOp
+	did   excelizeDid // what they have changed of f
 
 	cur       string                 // the sheet the op before used
 	unasked   bool                   // a new workbook's one sheet has neither a name somebody gave it nor anything on it
@@ -247,9 +251,12 @@ func (w *sheetWriter) asParts() (*bookParts, error) {
 	if err != nil {
 		return nil, err
 	}
+	was, did := w.data, w.did
 	w.f.Close()
-	w.f, w.parts, w.states, w.data = nil, nil, nil, buf.Bytes()
-	w.parts, err = openParts(w.ctx, w.data)
+	w.f, w.parts, w.states, w.data, w.did = nil, nil, nil, buf.Bytes(), excelizeDid{}
+	if w.parts, err = openParts(w.ctx, w.data); err == nil && was != nil {
+		err = w.parts.keep(w.ctx, was, &did)
+	}
 	return w.parts, err
 }
 
@@ -312,5 +319,9 @@ func (w *sheetWriter) do(op *sheetOp) error {
 	if err != nil {
 		return err
 	}
-	return do(w, f, w.cur, op)
+	if err := do(w, f, w.cur, op); err != nil {
+		return err
+	}
+	w.did.done(kind, w.cur)
+	return nil
 }

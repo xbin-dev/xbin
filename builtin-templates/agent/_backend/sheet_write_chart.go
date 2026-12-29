@@ -22,6 +22,9 @@ func (w *sheetWriter) chart(f *excelize.File, sheet string, op *sheetOp) error {
 	if len(op.Series) == 0 {
 		return fmt.Errorf("a chart needs series [{name, values}]")
 	}
+	if p := w.state(sheet).part; p != "" && !strings.HasPrefix(p, "xl/worksheets/") { // (excelize would write down in the wrong place that it has one)
+		return fmt.Errorf("a chart can't be put on %s here, since the program that wrote the workbook keeps the sheet in an unusual place: put it on a sheet of its own", sheet)
+	}
 	// area reads B2:B9, or Data!B2:B9, which is another sheet's
 	area := func(s string) (on string, r xlsxRange, ok bool) {
 		on = sheet
@@ -40,7 +43,7 @@ func (w *sheetWriter) chart(f *excelize.File, sheet string, op *sheetOp) error {
 		if !ok {
 			return s
 		}
-		return fmt.Sprintf("'%s'!$%s$%d:$%s$%d", strings.ReplaceAll(on, "'", "''"), colName(r.c1), r.r1, colName(r.c2), r.r2)
+		return "'" + strings.ReplaceAll(on, "'", "''") + "'!" + r.fixed()
 	}
 	// a series' name in a chart is a cell: the header above its values, or
 	// before them where they stand in a row, when it says the name (or no name

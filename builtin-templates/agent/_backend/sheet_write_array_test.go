@@ -154,7 +154,7 @@ func TestDynamicMark(t *testing.T) {
 			t.Fatal(err)
 		}
 		if meta != "" {
-			if err := p.add("xl/metadata.xml", "/sheetMetadata", "x", []byte(meta)); err != nil {
+			if _, err := p.add("xl/metadata.xml", "/sheetMetadata", "x", []byte(meta)); err != nil {
 				t.Fatal(err)
 			}
 		}

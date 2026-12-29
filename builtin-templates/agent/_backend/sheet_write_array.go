@@ -534,5 +534,6 @@ func (b *bookParts) dynamicMark() (int, error) {
 		}
 		return 0, nil
 	}
-	return 1, b.add("xl/metadata.xml", "/sheetMetadata", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml", []byte(metadataPart))
+	_, err := b.add("xl/metadata.xml", "/sheetMetadata", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml", []byte(metadataPart))
+	return 1, err
 }
