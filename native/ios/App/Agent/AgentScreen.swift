@@ -545,11 +545,7 @@ struct AgentScreen: View {
                 AgentSuggestedDraft(model: m)
                 composer(m)
             } else {
-                // a past session: read-only, said under its transcript
-                Text(verbatim: m.error ?? AgentSubagentWords.historyLine)
-                    .font(.footnote).foregroundStyle(m.error == nil ? XbinColor.muted : XbinColor.danger)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(10)
-                    .accessibilityIdentifier("agent-history-line")
+                AgentPastLine(model: m) // a past session: read-only, said under its transcript
             }
         }
         .modifier(AttachPickers(picker: m.picker))

@@ -107,8 +107,6 @@ struct AgentNoticeRow: View {
     let notice: NoticeLine
     var cwd: String?
     @State private var earlier: AgentHistoryTarget?
-    /// The web's title of that press.
-    static let opensEarlier = "Open the earlier session"
 
     var body: some View {
         let store = NoticeDismissals.of(workspace)
@@ -128,7 +126,7 @@ struct AgentNoticeRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint(Text(verbatim: Self.opensEarlier))
+            .accessibilityHint(Text(verbatim: RestartWords.openEarlier))
             .accessibilityIdentifier("agent-notice-earlier")
             .sheet(item: $earlier) { t in AgentHistorySheet(workspace: workspace, cwd: cwd, id: t.id) }
         } else {

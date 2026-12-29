@@ -257,7 +257,11 @@ final class XbinGoesOnTests: XCTestCase {
             line.tap()
             e.expect(e.element("agent-history-line"), 30, "the past session, read-only")
             XCTAssertTrue(e.containing("the number is seven").waitForExistence(timeout: 20), "what was said there")
+            XCTAssertEqual(e.element("agent-history-line").label, "This conversation went on in a later session")
             e.shot("goeson-07-earlier-open-\(mode)")
+            button(e, "agent-history-went-on").tap()
+            XCTAssertTrue(e.until(10) { !e.element("agent-history-line").exists && line.exists }, "back in the one it went on as")
+            line.tap()
             button(e, "agent-history-done").tap()
             e.app.terminate()
         }

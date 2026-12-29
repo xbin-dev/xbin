@@ -200,6 +200,13 @@ public struct RestartWords: Sendable, Equatable {
     public var ok: String
     public static let cancel = AgentSwitchWords.cancel
 
+    /// Under a past session that was opened again as another, and the way
+    /// there (web/agent-tiles.js `wentOn`); the title of the press that opens
+    /// the one a conversation goes on from (web/agent-fold.js).
+    public static let wentOn = "This conversation went on in a later session"
+    public static let openLater = "Open that session"
+    public static let openEarlier = "Open the earlier session"
+
     /// `tiles`: how many it has then (0: the ones it has); `use`, `name`: what it signs in with then ("" the same).
     public init(tiles n: Int, use: String = "", name: String = "") {
         let with = Self.with(use: use, name: name)

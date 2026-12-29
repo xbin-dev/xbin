@@ -75,6 +75,13 @@ import Testing
         }
     }
 
+    /// A past session that went on, and the one a conversation goes on from: the words of the web's views.
+    @Test func whereItWentOn() throws {
+        let web = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../../../web")
+        let tiles = try String(contentsOf: web.appendingPathComponent("agent-tiles.js"), encoding: .utf8), fold = try String(contentsOf: web.appendingPathComponent("agent-fold.js"), encoding: .utf8)
+        #expect(tiles.contains(">\(RestartWords.wentOn)<") && tiles.contains(">\(RestartWords.openLater)<") && fold.contains("'\(RestartWords.openEarlier)'"))
+    }
+
     /// The server's `ok` alone decides; a trust row is choosable only while trusting is allowed (the web's own cases).
     @Test func serverDecides() throws {
         func sw(_ s: String) throws -> SigninSwitch? { SigninSwitch(json: try JSONValue(parsing: s)) }
