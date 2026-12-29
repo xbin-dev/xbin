@@ -170,6 +170,20 @@ public struct AgentClient: Sendable {
         return r["last"]?.string.flatMap { $0.isEmpty ? nil : $0 }
     }
 
+    /// Follows session `id` as it starts, until it has ended: why its agent
+    /// didn't (its last status's `why`). Only its log says that, and the log of
+    /// a session that never had a prompt goes with it. nil: nothing said why.
+    public func whyNotStarted(_ id: String) async -> String? {
+        guard let log = try? await follow(id) else { return nil }
+        var why = ""
+        do {
+            for try await e in log where e.type == "status" { why = e.data["why"]?.string ?? "" }
+        } catch {
+            return nil // cut off: it may run
+        }
+        return Task.isCancelled || why.isEmpty ? nil : why
+    }
+
     /// `DELETE /term/sessions/<id>` — ends it.
     public func end(_ id: String) async throws {
         _ = try await call("DELETE", sessionPath(id))

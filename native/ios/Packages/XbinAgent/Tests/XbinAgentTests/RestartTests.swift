@@ -181,6 +181,18 @@ import Testing
         }
     }
 
+    /// The next one doesn't start: its log alone says why, a moment after the driver said that it is over.
+    @Test func whyTheNextOneDidNotStart() async throws {
+        let over = ev(2, "status", j(#"{"status":"exited","detail":"the agent process ended"}"#))
+        for (said, want) in [([over, ev(3, "status", j(#"{"status":"exited","why":"it exited with status 1: no disk"}"#))], "it exited with status 1: no disk"), ([over], nil)] as [([AgentEvent], String?)] {
+            let t = FakeTransport { _ in ok("[]") }
+            t.queueStream { _ in self.lines([ev(1, "status", j(#"{"status":"starting"}"#))] + said) }
+            #expect(await AgentClient(transport: t).whyNotStarted("n") == want)
+            #expect(t.requests.count == 1 && t.requests[0].path == "/api/xbin/term/sessions/n/events" && t.requests[0].q("follow") == "1")
+        }
+        #expect(await AgentClient(transport: FakeTransport { _ in ok("[]") }).whyNotStarted("n") == nil, "gone already")
+    }
+
     /// A session that ended without that has ended at once, as ever.
     @Test func anEndIsAnEnd() async throws {
         let log = Log()
