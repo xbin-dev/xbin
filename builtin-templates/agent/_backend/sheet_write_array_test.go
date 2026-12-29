@@ -220,6 +220,19 @@ func letDoubles(n int) (s string) {
 	return s
 }
 
+// No merged cell has a part of what an array formula fills, which Excel
+// doesn't know: one that begins among those that go is gone, others stay.
+func TestSheetWriteMergeOverArray(t *testing.T) {
+	d := newSheetDesk(t)
+	array := `<c><f t="array" ref="B2:B4">A2:A4*2</f><v>2</v></c>`
+	d.put("m.xlsx", bookOf(t, []string{rowsXML("x ~ y", "1 ~ "+array, "2 ~ 4", "3 ~ 6")}))
+	for _, op := range []string{`"B2:C2"`, `"B4:B6"`, `"A3:B3"`} {
+		mustContain(t, op, d.refused("m.xlsx", `[{"op":"merge","range":`+op+`}]`), "the array formula in B2 fills B2:B4, and a merged cell can't have a part of that: clear B2:B4 first")
+	}
+	mustContain(t, "all of it", d.write("m.xlsx", `[{"op":"merge","range":"A1:B4"}]`), "merged A1:B4")
+	mustLack(t, "all of it", d.part("m.xlsx", "xl/worksheets/sheet1.xml"), "<f")
+}
+
 // Values that would go to the same cells are told of each other, whose they
 // are, and what isn't given stays free for the next.
 func TestCellsTaken(t *testing.T) {

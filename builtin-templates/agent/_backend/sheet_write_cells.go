@@ -604,6 +604,11 @@ func (w *sheetWriter) merge(f *excelize.File, sheet string, op *sheetOp) error {
 	if err := w.takes(f, sheet, rest); err != nil {
 		return err
 	}
+	for _, a := range st.arrays { // (the one in the first cell, or one from outside)
+		if a.meets(at) {
+			return fmt.Errorf("the array formula in %s fills %s, and a merged cell can't have a part of that: clear %s first", cellName(a.c, a.r), a.name(), a.name())
+		}
+	}
 	if err := f.MergeCell(sheet, cellName(at.c1, at.r1), cellName(at.c2, at.r2)); err != nil {
 		return err
 	}
