@@ -36,6 +36,7 @@ type togRig struct {
 	mu     sync.Mutex
 	gates  map[string]*togGate // "build a", "health a"
 	starts map[string]func()   // tile → what its next version does while it starts
+	asks   map[string]string   // tile → the one each of its versions asks as it starts
 }
 
 type togGate struct{ at, open chan struct{} }
@@ -63,6 +64,11 @@ func newTogRig(t *testing.T, tiles ...string) *togRig {
 		g.mu.Unlock()
 		if f != nil {
 			f()
+		}
+		if n := g.asks[short(c)]; n != "" {
+			if got := g.ask(n); strings.Contains(got, context.DeadlineExceeded.Error()) {
+				t.Errorf("%s, asked by the start of %s, doesn't answer", n, short(c))
+			}
 		}
 		return healthy(c, inst)
 	}
@@ -908,14 +914,20 @@ func TestTogetherNotAPartition(t *testing.T) {
 }
 
 // Whatever happens to them meanwhile and in whatever order, tiles in groups
-// that overlap end up served, and nobody waits for good.
+// that overlap end up served, and nobody waits for good: not with a single
+// turn to compile and one to start either, while every start asks the next
+// tile.
 func TestTogetherAnyOrder(t *testing.T) {
 	names := []string{"a", "b", "c", "d", "e", "f"}
-	for seed := range uint64(40) {
+	for seed := range uint64(80) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()
 			g := newTogRig(t, names...)
 			rng := rand.New(rand.NewPCG(seed, 7))
+			if seed >= 40 {
+				g.r.tog.compiles, g.r.tog.starts = make(chan struct{}, 1), make(chan struct{}, 1)
+				g.asks = map[string]string{"a": "b", "b": "c", "c": "d", "d": "e", "e": "f"}
+			}
 			g.up(names[:4]...)
 			for range 12 { // some builds and starts fail, some take a moment
 				n, kind := names[rng.IntN(len(names))], []string{"build", "health"}[rng.IntN(2)]
