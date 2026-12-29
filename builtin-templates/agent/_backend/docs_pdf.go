@@ -78,6 +78,12 @@ func takePDF(ctx context.Context) error {
 	select {
 	case pdfTurn <- struct{}{}:
 		return nil
+	default:
+		leaveToolSlot(ctx)
+	}
+	select {
+	case pdfTurn <- struct{}{}:
+		return nil
 	case <-ctx.Done():
 		return fmt.Errorf("%w: %w", errPDFBusy, ctx.Err())
 	}
@@ -141,6 +147,7 @@ func onPDF(ctx context.Context, data []byte, fn func(inst pdfium.Pdfium, doc ref
 	if err != nil {
 		return fmt.Errorf("%w: %w", errPDFBusy, err)
 	}
+	defer docRoom.counts(min(pdfHeap, 96<<20+8*len(data)))()
 	defer holdMemory()()
 	done := make(chan error, 1)
 	go pdfOn(inst, data, fn, done)

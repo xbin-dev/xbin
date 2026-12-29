@@ -74,7 +74,13 @@ type docFile struct {
 
 // asDoc is a session file as a document.
 func (ag *Agent) asDoc(f *ReplFile) docFile {
-	return docFile{Name: f.Path, Mime: f.Mime, size: f.Bytes, mem: docMem(f.Bytes), load: func(ctx context.Context) ([]byte, error) { return ag.fileBytes(ctx, f) }}
+	d := docFile{Name: f.Path, Mime: f.Mime, size: f.Bytes, mem: docMem(f.Bytes)}
+	if f.Binary {
+		d.load = func(ctx context.Context) ([]byte, error) { return ag.fileBytes(ctx, f) }
+	} else { // (a text came with its row)
+		d.data = []byte(f.Content)
+	}
+	return d
 }
 
 // bytes is the document itself.
@@ -111,13 +117,15 @@ var (
 	errDocBusy  = &docError{"other documents are being read: try again", http.StatusServiceUnavailable}
 	errDocShort = &docError{"there is too little memory for it just now: try again", http.StatusServiceUnavailable}
 
+	errDocGaveWay = &docError{"it takes long, and others were waiting: try again", http.StatusServiceUnavailable}
+
 	// Nor is this, which doesn't.
 	errDocNoReader = &docError{"documents can't be read here: what reads them doesn't start", http.StatusBadGateway}
 )
 
 // docEnded: after err the process is gone.
 func docEnded(err error) bool {
-	return errors.Is(err, errDocMemory) || errors.Is(err, errDocSlow) || errors.Is(err, errDocFailed) || errors.Is(err, errDocShort)
+	return errors.Is(err, errDocMemory) || errors.Is(err, errDocSlow) || errors.Is(err, errDocFailed) || errors.Is(err, errDocShort) || errors.Is(err, errDocGaveWay)
 }
 
 type docQuestion struct {

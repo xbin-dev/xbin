@@ -246,7 +246,9 @@ func (ag *Agent) toolDocRead(ctx context.Context, run *Run, cfg Config, args map
 // kind is docKind, by the first bytes where neither the name nor the type
 // says anything (the file is loaded for them in its turn, and let go of).
 func (f docFile) kind(ctx context.Context) (string, error) {
-	if k := docKind(f.Name, f.Mime, f.data[:min(len(f.data), 8)]); k != "" || f.load == nil {
+	k := docKind(f.Name, f.Mime, f.data[:min(len(f.data), 8)])
+	switch of, _, _ := strings.Cut(f.Mime, "/"); {
+	case k != "", f.load == nil, of == "image", of == "audio", of == "video", of == "text":
 		return k, nil
 	}
 	n := 2 * f.size
@@ -535,7 +537,7 @@ func (ag *Agent) sessionImages(ctx context.Context, run *Run, names []string) ma
 // showDoc stores what a writer made and its preview, and opens the preview
 // in the render pane (a render step naming the document, so the chat
 // offers its download). of: the version it was made from (putFileDataAt).
-func (ag *Agent) showDoc(ctx context.Context, run *Run, tool, key, mime string, of int, data []byte, preview string) (*ReplFile, string, error) {
+func (ag *Agent) showDoc(ctx context.Context, run *Run, tool, key, mime string, of *ReplFile, data []byte, preview string) (*ReplFile, string, error) {
 	f, prev, unchanged, err := ag.putFileDataAt(ctx, run.ID, key, of, data, mime, toolSource(ctx, tool))
 	if err != nil {
 		return nil, "", err
@@ -593,7 +595,7 @@ func (ag *Agent) toolSheetWrite(ctx context.Context, run *Run, cfg Config, args 
 		return "", err
 	}
 	defer done()
-	of := 0
+	var of *ReplFile
 	doc := docFile{Name: key, Mime: mimeXlsx, mem: sheetWriteMem(0)}
 	if f, err := ag.db.replFile(run.ID, key); err == nil {
 		doc.mem = sheetWriteMem(f.Bytes)
@@ -602,7 +604,7 @@ func (ag *Agent) toolSheetWrite(ctx context.Context, run *Run, cfg Config, args 
 			if err != nil {
 				return nil, err
 			}
-			of = f.Version
+			of = f
 			return ag.fileBytes(ctx, f)
 		}
 	}
@@ -644,9 +646,16 @@ func (ag *Agent) fileTurn(ctx context.Context, runID int64, key string) (done fu
 	}
 	c, _ := fileTurns.LoadOrStore(fmt.Sprintf("%d %s", runID, key), make(chan struct{}, 1))
 	turn := c.(chan struct{})
+	done = func() { <-turn }
 	select {
 	case turn <- struct{}{}:
-		return func() { <-turn }, nil
+		return done, nil
+	default:
+		leaveToolSlot(ctx)
+	}
+	select {
+	case turn <- struct{}{}:
+		return done, nil
 	case <-ctx.Done():
 		return nil, fmt.Errorf("%s is being changed by another call: try again", key)
 	}

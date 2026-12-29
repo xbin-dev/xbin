@@ -519,8 +519,8 @@ func TestSheetProcessStays(t *testing.T) {
 	h := books.books[f.Blob]
 	books.mu.Unlock()
 	pid := h.p.cmd.Process.Pid
-	if h.room < bookLeast || h.room > docMem(f.Bytes)/2 && !docRace {
-		t.Errorf("at rest it counts for %d bytes", h.room)
+	if h.room.n < bookLeast || h.room.n > docMem(f.Bytes)/2 && !docRace {
+		t.Errorf("at rest it counts for %d bytes", h.room.n)
 	}
 	gone, cancel := context.WithCancel(context.Background())
 	cancel()

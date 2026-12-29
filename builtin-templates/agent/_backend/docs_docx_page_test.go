@@ -220,7 +220,7 @@ func TestDocsDrawnCost(t *testing.T) {
 			t.Fatalf("%s: it never ends", name)
 		}
 		runtime.ReadMemStats(&is)
-		if mb := (is.TotalAlloc - was.TotalAlloc) >> 20; mb > 1500 {
+		if mb := (is.TotalAlloc - was.TotalAlloc) >> 20; mb > 1500 && !docRace { // (the race detector's pools let go of what they are given)
 			t.Errorf("%s: %d MB", name, mb)
 		}
 	}

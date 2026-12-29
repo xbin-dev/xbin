@@ -8910,6 +8910,9 @@ here: cut from the old end, never reword.
     connection, no program, nothing executable, two minutes of processor time, the memory its size asks for out of a gigabyte that all of them share (`docroom.go`: whose turn it is), and an end. It starts in 10 ms. A PDF stays
     in the backend: WebAssembly is that sandbox already, and compiling PDFium takes two seconds. So do PNG, JPEG and GIF, which Go's own library decodes, their size looked at first; TIFF, BMP and WebP
     (golang.org/x/image) are decoded in that process.
+  - *A person goes first by ten seconds, not always.* People before tools without a bound starved the tools: with four people at large workbooks somebody nearly always waits, and an agent's change of one cell was
+    refused after 40 s, again and again. Now it has its turn after 15. A workbook keeps its memory while somebody waits for another sheet of it: given back first, as it was, that click held up everybody else at the
+    workbook, and giving up ended it for them. Calls of one step about one file run in the order the model wrote them (`actor_order.go`): side by side, totals were worked out before their figures were written.
   - *The filter is a list of the calls it keeps, not of those it gives up.* It was the other way round first, and a reviewer found what was missing in an hour (extended attributes, another process's priority, a
     pipe's owner, memory no limit counts). What spoke against it: a newer Go may need another call, in tiles whose source nobody touches for years. So the first document waits 15 ms for a try with a workbook of our
     own, and where that works without the filter alone, documents are read without it and the log says so; no stranger's file has a part in that. A kernel without filters gets the same: the code is memory-safe and the

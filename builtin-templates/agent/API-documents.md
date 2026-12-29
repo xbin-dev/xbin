@@ -187,14 +187,18 @@ answer.
 **Whose turn it is** (`_backend/docroom.go`). All readers have 1 GiB together, and
 the agents' tools at most 640 MiB of it, so that a person who opens a file finds
 some; a tool by itself may have more (to change a workbook of 5 MB in place takes
-all of it, for some seconds), and a person who waits goes before the tools that do.
-Who comes when it is taken waits, 20 seconds at most (a tool 40), and the
-file is loaded only then; the reading has 25 seconds of its own (a tool's 70). One
-that has gone on for 20 ends when somebody waits, and so does one whose asker has
-left. A workbook somebody scrolls counts for what it really takes, and is let go of
-when that lets the next one begin. A file that breaks its reader is one that isn't
-shown, and nobody else notices; one whose reader the tile had no memory or threads
-for is read once more, and then answered **503**.
+all of it, for some seconds). Who comes when it is taken waits, 20 seconds at most
+(a tool 40): in the order they came, but a person before the tools that came up to
+10 seconds earlier. The file is loaded only then, and the reading has 25 seconds of
+its own (a tool's 70). One that has gone on for 15 makes way when somebody waits for
+what it has, a person's only for another person, and is answered **503**; a tool's
+begins once more by itself. One whose asker has left makes way at once. A workbook
+somebody scrolls counts for what it really takes, and is let go of when that lets
+the next one begin; who opens another sheet of it waits for what that lacks, and
+holds up nobody at the sheets that were read. A PDF is read in the backend, one at a
+time: it doesn't wait for the others, and counts while it is open. A file that breaks
+its reader is one that isn't shown, and nobody else notices; one whose reader the tile
+had no memory or threads for is read once more, and then answered **503**.
 
 Before the first document the backend tries a reader with a workbook of its own.
 Where one can't read under that filter (a Go to come may need another call) or the

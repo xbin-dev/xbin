@@ -379,12 +379,14 @@ func (ag *Agent) putFileData(ctx context.Context, runID int64, name string, data
 	return ag.putFileDataAt(ctx, runID, name, anyVersion, data, declared, src)
 }
 
-const anyVersion = -1
+// anyVersion is what putFileDataAt takes for data that takes the place of
+// whatever is there.
+var anyVersion = &ReplFile{}
 
-// putFileDataAt is putFileData for data that was made from version of of the
-// file (0: there was none): it takes no other's place. A version somebody
-// else has put there meanwhile is an error, and stays.
-func (ag *Agent) putFileDataAt(ctx context.Context, runID int64, name string, of int, data []byte, declared string, src *fileSource) (f, prev *ReplFile, unchanged bool, err error) {
+// putFileDataAt is putFileData for data that was made from the file as it was
+// in of (nil: there was none): it takes no other's place. What somebody else
+// has put there meanwhile is an error, and stays.
+func (ag *Agent) putFileDataAt(ctx context.Context, runID int64, name string, of *ReplFile, data []byte, declared string, src *fileSource) (f, prev *ReplFile, unchanged bool, err error) {
 	p, err := normReplPath(name)
 	if err != nil {
 		return nil, nil, false, err
@@ -402,9 +404,10 @@ func (ag *Agent) putFileDataAt(ctx context.Context, runID int64, name string, of
 	cur, curErr := ag.db.replFileAt(runID, p)
 	switch {
 	case of == anyVersion:
-	case curErr != nil && of != 0:
+	case curErr != nil && of != nil:
 		return nil, nil, false, fmt.Errorf("%s was deleted while it was being changed: nothing was written", p)
-	case curErr == nil && cur.Version != of:
+	case curErr == nil && (of == nil || cur.Version != of.Version || cur.Blob != of.Blob || cur.Content != of.Content):
+		// (not the version alone: a file that was deleted and uploaded again is at v1 once more)
 		return nil, nil, false, fmt.Errorf("%s was changed by somebody else meanwhile (it is v%d now): nothing was written. Read it again and make the change on that", p, cur.Version)
 	}
 	if curErr == nil && ag.fileSHA(ctx, cur) == sum {
@@ -473,8 +476,8 @@ func (ag *Agent) putFileDataAt(ctx context.Context, runID int64, name string, of
 		}
 		ver := cur.Version + 1
 		res, err := t.q.Exec(`UPDATE repl_files SET content=?, bytes=?, version=?, updated=?, mime=?, blob=?,
-			sha256=?, source=?, parent=?, meta_ver=? WHERE run_id=? AND path=? AND version=?`,
-			content, len(data), ver, now(), m, blob, sum, src.encode(), cur.Version, ver, runID, p, cur.Version)
+			sha256=?, source=?, parent=?, meta_ver=? WHERE run_id=? AND path=? AND version=? AND blob=?`,
+			content, len(data), ver, now(), m, blob, sum, src.encode(), cur.Version, ver, runID, p, cur.Version, cur.Blob)
 		if err != nil {
 			return err
 		}

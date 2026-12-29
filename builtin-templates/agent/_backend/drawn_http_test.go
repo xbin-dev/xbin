@@ -165,7 +165,7 @@ func closeBooks(t *testing.T) int {
 	t.Helper()
 	books.mu.Lock()
 	defer books.mu.Unlock()
-	held, idle := len(books.books), books.idleLocked("")
+	held, idle := len(books.books), books.idleLocked()
 	for _, k := range idle {
 		books.endLocked(k)
 	}

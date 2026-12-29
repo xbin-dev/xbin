@@ -426,7 +426,10 @@ func TestSheetShelf(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		h.used = time.Now().Add(-ago)
+		if h.used = time.Now().Add(-ago); h.p == nil && k != "damaged" {
+			h.p = &docProc{}
+			h.p.stop.Do(func() {}) // (there is nothing to end)
+		}
 		h.mu.Unlock()
 		s.tidy(k)
 		return h
@@ -434,6 +437,9 @@ func TestSheetShelf(t *testing.T) {
 	have := func() string { return strings.Join(docKeys(s.books), " ") }
 	for i := range bookMost {
 		ask(fmt.Sprintf("%02d", i), time.Duration(bookMost-i)*time.Second)
+	}
+	if was := have(); ask("damaged", 0) == nil || have() != was {
+		t.Fatalf("one that can't be opened takes a place: %s, before it %s", have(), was)
 	}
 	oldest := s.books["00"]
 	oldest.mu.Lock()

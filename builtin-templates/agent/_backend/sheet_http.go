@@ -36,6 +36,7 @@ const (
 	bookMost  = 12
 	bookIdle  = 5 * time.Minute
 	bookLeast = 32 << 20 // what one counts for at least
+	bookNear  = 64 << 20 // about as much as what one takes changes by itself
 	sheetRev  = 2        // counts what the same file is answered with: an answer kept from before is then asked for again
 )
 
@@ -45,9 +46,9 @@ var errSheetNone = &docError{"there is no such sheet", http.StatusNotFound}
 type heldBook struct {
 	mu   sync.Mutex // held while it is asked
 	p    *docProc   // nil: not started, or gone
-	room int        // what it has of docRoom
 	read []int      // the sheets it has read
 	main int        // the sheet it opens at (-1: not known yet)
+	room docShare   // what it has of docRoom
 
 	// the shelf's lock:
 	used time.Time
@@ -105,7 +106,7 @@ func (s *bookShelf) watchLocked() {
 	s.timer = time.AfterFunc(max(time.Second, time.Until(first.Add(bookIdle))), func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		for _, k := range s.idleLocked("") {
+		for _, k := range s.idleLocked() {
 			if time.Since(s.books[k].used) >= bookIdle {
 				s.endLocked(k)
 			} else {
@@ -117,13 +118,13 @@ func (s *bookShelf) watchLocked() {
 	})
 }
 
-// idleLocked are the workbooks that nobody is asking anything, but keep,
-// those asked longest ago first. They are locked: endLocked ends one, or its
-// lock is to be let go of.
-func (s *bookShelf) idleLocked(keep string) []string {
+// idleLocked are the workbooks that nobody is asking anything, or is about
+// to, those asked longest ago first. They are locked: endLocked ends one, or
+// its lock is to be let go of.
+func (s *bookShelf) idleLocked() []string {
 	var idle []string
 	for _, k := range docKeys(s.books) {
-		if k != keep && s.books[k].mu.TryLock() {
+		if h := s.books[k]; h.want == 0 && !docRoom.isDue(&h.room) && h.mu.TryLock() {
 			idle = append(idle, k)
 		}
 	}
@@ -139,17 +140,26 @@ func (s *bookShelf) endLocked(key string) {
 	h.mu.Unlock()
 }
 
-// tidy is called after every answer: at most bookMost workbooks stay, not
-// counting out the one that was asked (key).
+// tidy is called after every answer: at most bookMost workbooks stay, that
+// one (key) among them, and none that couldn't be opened.
 func (s *bookShelf) tidy(key string) {
 	s.mu.Lock()
-	if len(s.books) > bookMost {
-		for _, k := range s.idleLocked(key) {
-			if len(s.books) > bookMost {
-				s.endLocked(k)
-			} else {
-				s.books[k].mu.Unlock()
-			}
+	idle := s.idleLocked()
+	open := len(s.books)
+	for _, k := range idle {
+		if s.books[k].p == nil {
+			open--
+		}
+	}
+	for _, k := range idle {
+		switch h := s.books[k]; {
+		case h.p == nil:
+			s.endLocked(k)
+		case open > bookMost && k != key:
+			s.endLocked(k)
+			open--
+		default:
+			h.mu.Unlock()
 		}
 	}
 	s.mu.Unlock()
@@ -159,24 +169,30 @@ func (s *bookShelf) tidy(key string) {
 // makeWay ends idle workbooks, those asked longest ago first, where the next
 // in docRoom's line can begin then. Where they don't have enough together,
 // that one waits for a reading to be over, and whose pages would have to be
-// read anew for nothing are spared it.
+// read anew for nothing are spared it; and so is the workbook that the next
+// one is to read more of.
 func (s *bookShelf) makeWay() {
-	if docRoom.lacks() == 0 {
+	if lacks, _ := docRoom.next(); lacks == 0 {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	idle, have := s.idleLocked(""), 0
-	for _, k := range idle {
-		have += s.books[k].room
-	}
-	for _, k := range idle {
-		if need := docRoom.lacks(); need == 0 || need > have {
-			s.books[k].mu.Unlock()
-			continue
+	idle := s.idleLocked()
+	spared := map[*docShare]bool{} // (also once its turn has come)
+	for i, k := range idle {
+		lacks, has := docRoom.next()
+		spared[has] = true
+		have := 0
+		for _, k := range idle[i:] {
+			if h := s.books[k]; !spared[&h.room] {
+				have += h.room.n
+			}
 		}
-		have -= s.books[k].room
-		s.endLocked(k)
+		if h := s.books[k]; lacks == 0 || lacks > have || spared[&h.room] {
+			h.mu.Unlock()
+		} else {
+			s.endLocked(k)
+		}
 	}
 }
 
@@ -193,31 +209,17 @@ func (h *heldBook) gone() {
 		h.p.close()
 		h.p = nil
 	}
-	docRoom.give(h.room, false)
-	h.room, h.read = 0, nil
+	docRoom.set(&h.room, 0)
+	h.read = nil
 }
 
-// ready waits until there is room for what q asks: a page of a sheet that
-// was read takes none. What the workbook has until then is given back first:
-// two that each kept a little and waited for the rest would wait for each
-// other.
-func (h *heldBook) ready(ctx context.Context, f *ReplFile, q sheetAsk) error {
+// has: q is about a sheet that was read, which takes no more room.
+func (h *heldBook) has(q sheetAsk) bool {
 	at := q.Sheet
 	if at < 0 {
 		at = h.main
 	}
-	n := docMem(f.Bytes)
-	if h.p != nil && (slices.Contains(h.read, at) || h.room >= n) {
-		return nil
-	}
-	docRoom.give(h.room, false)
-	h.room = 0
-	if err := docRoom.take(ctx, n, personsTurn); err != nil {
-		h.gone()
-		return err
-	}
-	h.room = n
-	return nil
+	return h.p != nil && slices.Contains(h.read, at)
 }
 
 // ask puts a question to the workbook's process, which is started for the
@@ -245,9 +247,7 @@ func (h *heldBook) ask(ctx context.Context, f *ReplFile, q sheetAsk) (said sheet
 	if takes == 0 {
 		takes = said.Size
 	}
-	takes = max(bookLeast, takes)
-	docRoom.add(takes-h.room, false)
-	h.room = takes
+	docRoom.set(&h.room, max(bookLeast, takes))
 	return said, err
 }
 
@@ -348,17 +348,41 @@ func docRefuse(w http.ResponseWriter, err error) {
 // they are gone. A reading that has begun goes on without them, for whoever
 // comes next, unless somebody else waits for the room.
 func (s *bookShelf) answer(ctx context.Context, key string, f *ReplFile, q sheetAsk) (out json.RawMessage, passing bool, err error) {
-	turn, cancel := context.WithTimeout(ctx, personsTurn.wait)
+	turn, cancel := context.WithTimeout(ctx, personsTurn.wait) // (for both together)
 	defer cancel()
-	h, err := s.have(turn, key)
-	if err != nil {
-		return nil, false, err
-	}
-	was := h.p != nil
-	if err := h.ready(ctx, f, q); err != nil {
+	n, more := docMem(f.Bytes), 0 // more: what was given for it, and isn't its yet
+	defer func() {
+		if more > 0 {
+			docRoom.give(more, false)
+			s.makeWay()
+		}
+	}()
+	var h, given *heldBook
+	for {
+		h, err = s.have(turn, key)
+		if given != nil {
+			docRoom.inHand(&given.room)
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		if h.has(q) || h.room.n+more >= n-bookNear {
+			break
+		}
+		// Others may be at the sheets that were read: they aren't held up
+		// while this waits, and keep them if it waits for nothing.
 		h.mu.Unlock()
-		s.tidy(key)
-		return nil, false, err
+		docRoom.give(more, false)
+		if more, err = docRoom.takeMore(turn, &h.room, n, personsTurn); err != nil {
+			s.tidy(key)
+			return nil, false, err
+		}
+		given = h
+	}
+	if !h.has(q) {
+		docRoom.set(&h.room, n)
+		docRoom.give(more, false)
+		more = 0
 	}
 	type answer struct {
 		said sheetSaid
@@ -366,16 +390,7 @@ func (s *bookShelf) answer(ctx context.Context, key string, f *ReplFile, q sheet
 	}
 	got := make(chan answer, 1)
 	go func() {
-		read, done := reading(context.WithoutCancel(ctx), personsTurn, func() bool { return ctx.Err() != nil && !s.wanted(h) })
-		said, err := h.ask(read, f, q)
-		// once more where it was ended between two questions, or for want of
-		// memory that others took
-		if read.Err() == nil && (was && docEnded(err) || errors.Is(err, errDocShort)) {
-			if err = h.ready(ctx, f, q); err == nil {
-				said, err = h.ask(read, f, q)
-			}
-		}
-		done()
+		said, err := s.readOf(ctx, h, f, q)
 		h.mu.Unlock()
 		s.tidy(key)
 		got <- answer{said, err}
@@ -385,6 +400,28 @@ func (s *bookShelf) answer(ctx context.Context, key string, f *ReplFile, q sheet
 		return a.said.Answer, a.said.Late || a.said.Clock, a.err
 	case <-ctx.Done():
 		return nil, false, whyOver(ctx)
+	}
+}
+
+// readOf asks h, which is locked and has its room; once more where its
+// process was ended between two questions, or for want of memory that others
+// took. ctx is who asks.
+func (s *bookShelf) readOf(ctx context.Context, h *heldBook, f *ReplFile, q sheetAsk) (said sheetSaid, err error) {
+	was := h.p != nil
+	for again := false; ; again = true {
+		read, done := reading(context.WithoutCancel(ctx), personsTurn, func() bool { return ctx.Err() != nil && !s.wanted(h) })
+		said, err = h.ask(read, f, q)
+		over := read.Err() != nil
+		done()
+		if again || over || !(was && docEnded(err) || errors.Is(err, errDocShort)) {
+			return said, err
+		}
+		n := docMem(f.Bytes)
+		if docRoom.take(ctx, n, personsTurn) != nil {
+			return said, err
+		}
+		docRoom.set(&h.room, n) // (it was gone, and had nothing)
+		docRoom.give(n, false)
 	}
 }
 
