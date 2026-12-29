@@ -287,6 +287,18 @@ func permissionMeta(params json.RawMessage) map[string]any {
 	return p.Meta.Permission
 }
 
+// cancelToolsLocked marks the turn's unfinished tool calls cancelled and
+// answers them, for whoever tells the clients. The caller holds c.mu.
+func (c *Client) cancelToolsLocked() (unfinished []string) {
+	for id, st := range c.tools {
+		if st != "completed" && st != "failed" && st != "cancelled" {
+			unfinished = append(unfinished, id)
+			c.tools[id] = "cancelled"
+		}
+	}
+	return unfinished
+}
+
 // Cancel interrupts the running turn: the agent gets session/cancel, every
 // pending permission is answered cancelled, and the turn's unfinished tool
 // calls are marked cancelled for the clients (the agent's own updates keep
@@ -301,13 +313,7 @@ func (c *Client) Cancel() error {
 		return nil
 	}
 	sid, busy := c.sessionID, c.busy
-	var unfinished []string
-	for id, st := range c.tools {
-		if st != "completed" && st != "failed" && st != "cancelled" {
-			unfinished = append(unfinished, id)
-			c.tools[id] = "cancelled"
-		}
-	}
+	unfinished := c.cancelToolsLocked()
 	c.mu.Unlock()
 	if !busy {
 		return nil
