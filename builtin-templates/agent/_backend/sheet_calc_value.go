@@ -274,23 +274,17 @@ func known(v float64) bool { return roundedTo(v, 15) == v }
 
 // cutOff rounds down or up where Excel is certain to do the same: a number
 // just beside a step is not.
-func (e *calcEval) cutOff(v calcVal, places int, how byte) float64 {
-	out := rounded(v.n, places, how)
-	if !known(v.n) && roundedDigits(v.n, 17, places, how) != out {
-		e.lose()
-	}
-	if v.off > 0 && (roundedDigits(v.n-v.off, 17, places, how) != out || roundedDigits(v.n+v.off, 17, places, how) != out) {
+func (e *calcEval) cutOff(v float64, places int, how byte) float64 {
+	out := rounded(v, places, how)
+	if !known(v) && roundedDigits(v, 17, places, how) != out {
 		e.lose()
 	}
 	return out
 }
 
 // floor is the whole number at or below v.
-func (e *calcEval) floor(v calcVal) float64 {
-	if v.n == math.Trunc(v.n) && v.off == 0 {
-		return v.n
-	}
-	if v.n < 0 {
+func (e *calcEval) floor(v float64) float64 {
+	if v < 0 {
 		return e.cutOff(v, 0, roundUp)
 	}
 	return e.cutOff(v, 0, roundDown)

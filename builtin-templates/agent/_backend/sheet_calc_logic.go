@@ -260,7 +260,7 @@ func logicFuncs() {
 			if in[0].kind != vNumber {
 				return e.lose()
 			}
-			n := e.cutOff(in[0], 0, roundDown)
+			n := e.cutOff(in[0].n, 0, roundDown)
 			if n > 1<<53 || n < -1<<53 {
 				return e.lose()
 			}

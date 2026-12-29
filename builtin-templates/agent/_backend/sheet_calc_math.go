@@ -41,30 +41,20 @@ func calcRound(how byte) calcFunc {
 		if how == roundNearest && len(in) < 2 {
 			return e.lose()
 		}
-		n, off := e.number(in[0])
+		n, _ := e.number(in[0])
 		places := int(max(min(e.signed(in, 1, 0), 400), -400))
 		if how != roundNearest {
-			return numV(e.cutOff(calcVal{n: n, off: off}, places, how))
+			return numV(e.cutOff(n, places, how))
 		}
-		r := rounded(n, places, how)
-		if off > 0 && (rounded(n-off, places, how) != r || rounded(n+off, places, how) != r) {
-			return e.lose()
-		}
-		return numV(r)
+		return numV(rounded(n, places, how))
 	}}
 }
 
 // steps is how many times s goes into v, both without their signs, and
 // whether anything is left. Numbers that were typed are taken as they were
 // typed: 1.1 is 11 times 0.1.
-func (e *calcEval) steps(a calcVal, s float64) (n float64, left, half bool) {
-	v := math.Abs(a.n)
-	s = math.Abs(s)
-	if a.off > 0 {
-		if r := math.Mod(v, s); min(r, s-r, math.Abs(r-s/2)) <= 2*a.off {
-			e.lose() // it may be on either side of a step
-		}
-	}
+func (e *calcEval) steps(v, s float64) (n float64, left, half bool) {
+	v, s = math.Abs(v), math.Abs(s)
 	if known(v) && known(s) {
 		a, p := decimalParts(v)
 		b, q := decimalParts(s)
@@ -108,33 +98,21 @@ func times(n, s float64) calcVal {
 
 // stepped rounds to a multiple: up away from zero, or down towards it, as
 // the function wants it for a number above zero and for one below.
-func (e *calcEval) stepped(v calcVal, s float64, up bool) calcVal {
-	if v.n == 0 || s == 0 {
+func (e *calcEval) stepped(v, s float64, up bool) calcVal {
+	if v == 0 || s == 0 {
 		return numV(0)
 	}
 	n, left, _ := e.steps(v, s)
 	if up && left {
 		n++
 	}
-	return times(math.Copysign(n, v.n)+0, math.Abs(s))
-}
-
-// first is a function's first argument as a number, with how exact it is.
-func (e *calcEval) first(in []calcVal) calcVal {
-	n, off := e.number(in[0])
-	if off > math.Abs(n)*0x1p-40 {
-		e.lose()
-	}
-	return calcVal{kind: vNumber, n: n, off: off}
+	return times(math.Copysign(n, v)+0, math.Abs(s))
 }
 
 func calcMod(e *calcEval, in []calcVal) calcVal {
 	n, d := e.num(in, 0, 0), e.num(in, 1, 0)
 	if d == 0 {
 		return errV(errDiv)
-	}
-	if in[0].off > 0 {
-		e.steps(e.first(in), d)
 	}
 	if math.Abs(n/d) > 1<<27 { // (where it stops isn't the same in every Excel)
 		return e.lose()
@@ -152,7 +130,7 @@ func calcMod(e *calcEval, in []calcVal) calcVal {
 	if other := n - d*math.Floor(n/d); math.Abs(r-other) > math.Abs(r)*1e-13 {
 		return e.lose() // (Excel says it calculates it like this, which leaves other last digits)
 	}
-	return calcVal{kind: vNumber, n: r, off: in[0].off}
+	return numV(r)
 }
 
 func calcSumproduct(e *calcEval, in []calcVal) calcVal {
@@ -281,9 +259,9 @@ func mathFuncs() {
 			return numV(r)
 		}}
 	}
-	ceiling := func(e *calcEval, in []calcVal) (v calcVal, s float64, bad bool) {
-		v, s = e.first(in), e.num(in, 1, 1)
-		return v, s, v.n > 0 && s < 0
+	ceiling := func(e *calcEval, in []calcVal) (v, s float64, bad bool) {
+		v, s = e.num(in, 0, 0), e.num(in, 1, 1)
+		return v, s, v > 0 && s < 0
 	}
 	addFuncs(map[string]calcFunc{
 		"SUMPRODUCT": {least: 1, most: 255, args: "a", do: calcSumproduct},
@@ -295,8 +273,8 @@ func mathFuncs() {
 		"ROUNDDOWN":  calcRound(roundDown),
 		"TRUNC":      calcRound(roundDown),
 		"INT": {least: 1, most: 1, args: "v", do: func(e *calcEval, in []calcVal) calcVal {
-			n, off := e.number(in[0])
-			return numV(e.floor(calcVal{n: n, off: off}))
+			n, _ := e.number(in[0])
+			return numV(e.floor(n))
 		}},
 		"MOD": {least: 2, most: 2, args: "vv", do: calcMod},
 		"QUOTIENT": {least: 2, most: 2, args: "ww", do: func(e *calcEval, in []calcVal) calcVal {
@@ -304,7 +282,7 @@ func mathFuncs() {
 			if d == 0 {
 				return errV(errDiv)
 			}
-			q, _, _ := e.steps(e.first(in), d)
+			q, _, _ := e.steps(n, d)
 			if n < 0 != (d < 0) {
 				q = -q
 			}
@@ -315,55 +293,55 @@ func mathFuncs() {
 			if bad {
 				return errV(errNum)
 			}
-			return e.stepped(v, s, v.n > 0 || s < 0)
+			return e.stepped(v, s, v > 0 || s < 0)
 		}},
 		"FLOOR": {least: 2, most: 2, args: "vv", do: func(e *calcEval, in []calcVal) calcVal {
 			v, s, bad := ceiling(e, in)
 			switch {
 			case bad:
 				return errV(errNum)
-			case s == 0 && v.n != 0:
+			case s == 0 && v != 0:
 				return errV(errDiv)
 			}
-			return e.stepped(v, s, v.n < 0 && s > 0)
+			return e.stepped(v, s, v < 0 && s > 0)
 		}},
 		"CEILING.MATH": {least: 1, most: 3, args: "www", do: func(e *calcEval, in []calcVal) calcVal {
-			v := e.first(in)
-			return e.stepped(v, e.num(in, 1, 1), v.n > 0 || e.num(in, 2, 0) != 0)
+			v := e.num(in, 0, 0)
+			return e.stepped(v, e.num(in, 1, 1), v > 0 || e.num(in, 2, 0) != 0)
 		}},
 		"FLOOR.MATH": {least: 1, most: 3, args: "www", do: func(e *calcEval, in []calcVal) calcVal {
-			v := e.first(in)
-			return e.stepped(v, e.num(in, 1, 1), v.n < 0 && e.num(in, 2, 0) == 0)
+			v := e.num(in, 0, 0)
+			return e.stepped(v, e.num(in, 1, 1), v < 0 && e.num(in, 2, 0) == 0)
 		}},
 		"MROUND": {least: 2, most: 2, args: "ww", do: func(e *calcEval, in []calcVal) calcVal {
-			v, s := e.first(in), e.num(in, 1, 1)
-			if v.n == 0 || s == 0 {
+			v, s := e.num(in, 0, 0), e.num(in, 1, 1)
+			if v == 0 || s == 0 {
 				return numV(0)
 			}
-			if v.n < 0 != (s < 0) {
+			if v < 0 != (s < 0) {
 				return errV(errNum)
 			}
 			n, left, half := e.steps(v, s)
-			if half && (v.n != math.Trunc(v.n) || s != math.Trunc(s)) {
+			if half && (v != math.Trunc(v) || s != math.Trunc(s)) {
 				return e.lose() // (Microsoft says itself that its direction isn't defined)
 			}
-			return e.stepped(v, s, left && math.Abs(v.n)-n*math.Abs(s) >= math.Abs(s)/2)
+			return e.stepped(v, s, left && math.Abs(v)-n*math.Abs(s) >= math.Abs(s)/2)
 		}},
-		"EVEN": {least: 1, most: 1, args: "v", do: func(e *calcEval, in []calcVal) calcVal { return e.stepped(e.first(in), 2, true) }},
+		"EVEN": {least: 1, most: 1, args: "v", do: func(e *calcEval, in []calcVal) calcVal { return e.stepped(e.num(in, 0, 0), 2, true) }},
 		"ODD": {least: 1, most: 1, args: "v", do: func(e *calcEval, in []calcVal) calcVal {
-			n := e.first(in)
+			n := e.num(in, 0, 0)
 			a := math.Abs(e.cutOff(n, 0, roundUp))
 			if math.Mod(a, 2) == 0 {
 				a++
 			}
-			if n.n < 0 {
+			if n < 0 {
 				a = -a
 			}
 			return numV(a)
 		}},
 		"ABS": {least: 1, most: 1, args: "v", do: func(e *calcEval, in []calcVal) calcVal {
-			n, off := e.number(in[0])
-			return calcVal{kind: vNumber, n: math.Abs(n), off: off}
+			n, _ := e.number(in[0])
+			return numV(math.Abs(n))
 		}},
 		"SIGN": {least: 1, most: 1, args: "v", do: func(e *calcEval, in []calcVal) calcVal {
 			n := e.num(in, 0, 0)
@@ -376,14 +354,11 @@ func mathFuncs() {
 			return numV(0)
 		}},
 		"SQRT": {least: 1, most: 1, args: "v", do: func(e *calcEval, in []calcVal) calcVal {
-			n, off := e.number(in[0])
-			if off > math.Abs(n)*0x1p-40 {
-				return e.lose()
-			}
+			n := e.num(in, 0, 0)
 			if n < 0 {
 				return errV(errNum)
 			}
-			return calcVal{kind: vNumber, n: math.Sqrt(n), off: off / max(math.Sqrt(n), 1e-300)}
+			return numV(math.Sqrt(n))
 		}},
 		"POWER": {least: 2, most: 2, args: "vv", do: func(e *calcEval, in []calcVal) calcVal { return e.binary(foPow, in[0], in[1], false) }},
 		"EXP":   oneNumber(math.Exp),

@@ -233,6 +233,14 @@ func hexColour(s string) string {
 // text is what a cell shows, and the ink its number format has for it.
 func (l *sheetLooks) text(c viewCell) (text, ink string) {
 	num := l.of(int(c.s)).num
+	if unseen := func(r rune) bool { return r < ' ' && r != '\n' && r != '\t' }; c.kind == cellText && strings.IndexFunc(c.v, unseen) >= 0 {
+		c.v = strings.Map(func(r rune) rune { // (the carriage returns of a text from Windows)
+			if unseen(r) {
+				return -1
+			}
+			return r
+		}, c.v)
+	}
 	switch {
 	case c.kind == cellNumber && num == nil:
 		return generalText(c.v), ""

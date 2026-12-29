@@ -77,8 +77,8 @@ func (e *calcEval) exact(v calcVal, l calcLine, wild, last bool) int {
 	found := -1
 	var pattern []rune
 	switch {
-	case v.kind == vEmpty || v.kind == vText && (v.off > 0 || v.s == "" || len(v.s) > excelMostText):
-		e.lose() // what an empty cell is looked up as isn't certain
+	case v.kind == vEmpty || v.kind == vText && (v.off > 0 || v.s == "" || len(v.s) > excelMostText) || v.kind == vNumber && v.off > math.Abs(v.n)*0x1p-40:
+		e.lose() // what an empty cell is looked up as isn't certain, nor what a number that may be another one finds
 		return -1
 	case v.kind == vText && wild && isWild(v.s):
 		pattern = e.pattern(v.s)

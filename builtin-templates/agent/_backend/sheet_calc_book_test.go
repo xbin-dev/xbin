@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"reflect"
@@ -147,6 +148,21 @@ func TestCalcFindsAll(t *testing.T) {
 	}
 	wantResults(t, calculated(t, bookOf(t, []string{calcSheetXML(cells)})), 0,
 		map[string]string{"K1": "9", "K2": "9", "K3": "6", "K4": "none", "K5": "none", "K6": "12", "K7": "none", "K8": "12"})
+}
+
+// In which order Excel adds up a column isn't known, so the last digits of a
+// large total aren't certain; its cents are, and are there.
+func TestCalcKeepsCents(t *testing.T) {
+	cells := map[string]any{"C1": "=SUM(A1:A300)", "C2": "=SUM(A:A)/2", "C3": "=SUM(A:A)-C2"}
+	for r := 1; r <= 300; r++ {
+		cells[fmt.Sprintf("A%d", r)] = json.Number(fmt.Sprintf("%d.%02d", 3_300_000_000+r*7919, r*37%100))
+	}
+	d := calculated(t, bookOf(t, []string{calcSheetXML(cells)})).sheets[0].data
+	for i, want := range []string{"990357542998.5", "495178771499.25", "495178771499.25"} {
+		if c := d.cellsOf(d.row(i + 1))[1]; c.v != want {
+			t.Errorf("%s is %s, want %s", d.formula(c), c.v, want)
+		}
+	}
 }
 
 // The values that are added up go on where the conditions' sheet has ended: an

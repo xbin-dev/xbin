@@ -383,10 +383,7 @@ func cellString(s string) string {
 	if strings.Contains(s, "_x") {
 		s = escapedRE.ReplaceAllStringFunc(s, func(m string) string {
 			n, _ := strconv.ParseUint(m[2:6], 16, 32)
-			if n == '\r' || n < ' ' && n != '\n' && n != '\t' {
-				return ""
-			}
-			return string(rune(n))
+			return string(rune(n)) // (one that nobody sees is counted by LEN: sheet_look.go leaves it out)
 		})
 	}
 	if len(s) > 4*viewMaxText {

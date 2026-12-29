@@ -203,7 +203,7 @@ func TestFormulasLikeExcel(t *testing.T) {
 		"A5": "North", "B5": 99.99, "C5": 5, "D5": `=IF(1=1,"","x")`,
 		"A6": "East", "B6": 45, "C6": nil, "D6": "x",
 		"F1": true, "F2": 3, "F3": "5", "F4": nil, "F5": false, "G1": "=1/0", "G2": "=NA()",
-		"H1": 45306, "H2": 45311, "H3": 45325.75,
+		"H1": 45306, "H2": 45311, "H3": 45325.75, "H4": `<c r="H4" t="inlineStr"><is><t>ab_x000D_&#10;cd</t></is></c>`,
 	}
 	for _, c := range []struct{ f, want string }{
 		// what excelize made of these was shown as the workbook's own
@@ -240,6 +240,7 @@ func TestFormulasLikeExcel(t *testing.T) {
 		{"COUNTIF(A1:A6,\"<>North\")", "3"}, {"COUNTIF(D1:D6,\"<>\")", "4"}, {"COUNTIF(D1:D6,\"=\")", "2"}, {"COUNTIF(B1:B6,\"<>0\")", "5"}, {"COUNTIF(A1:A6,\"*o*\")", "4"}, {"COUNTIF(A:A,\"\")", "1048570"},
 		{"SUMIF(A1:A6,\"North\",B1)", "1150.24"}, {"TODAY()-INT(NOW())", "0"}, {"ISBLANK(D5)", "FALSE"}, {"ISBLANK(D1)", "TRUE"},
 		{"WORKDAY(45000,9999999)", "#NUM!"}, {`REPT("",1E+300)`, `""`}, {"RANK(MAX(B1:B6),B1:B6)", "1"}, {"INDEX(A1:A6,MATCH(LARGE(B1:B6,2),B1:B6,0))", `"South"`},
+		{"LEN(H4)", "6"}, {`FIND("c",H4)`, "5"}, {`TEXT(-0.4,"0;(0)")`, `"(0)"`},
 		{`_xlfn.XLOOKUP("x",A1:A6,B1:B6,)`, "#N/A"}, {`_xlfn.XLOOKUP("x",A1:A6,B1:B6,"-")`, `"-"`}, {`COUNTIF(A1:A6,"N~*")`, "0"}, {`SEARCH("",A1)`, "1"},
 		{`IFERROR(PRODUCT(1E+200,1E+200),"too large")`, `"too large"`}, {"IF(EXP(1000)>1,1,2)", "#NUM!"}, {"SUM(MAX(1E+308,1),1E+308,1E+308)", "#NUM!"},
 		{`"2024-03-05"+0`, "45356"}, {`"13:30"*24`, "13.5"}, {`"12%"+0`, "0.12"}, {`"abc"+1`, "#VALUE!"}, {`"A-1"+1`, "#VALUE!"}, {`"Q3 2024"+1`, "#VALUE!"}, {`COUNTIF(A1:A6,"Q3")`, "0"},
@@ -263,6 +264,7 @@ func TestFormulasWithoutResult(t *testing.T) {
 		`MATCH("~5 kg",F1:F3,0)`, `VLOOKUP(F1,F1:F3,1,FALSE)`, `COUNTIF(F1:F3,"~5 kg")`, `COUNTIF(F1:F3,F2)`, `SEARCH("~5",F1)`, // Excel doesn't find a ~ by itself
 		`_xlfn.XLOOKUP("nope",F1:F3,F1:F3,Y1)`, `INDIRECT("=A9")`, `"TRUE"+1`, `FIND("","")`, "SUM(ROW(A1:A3))", "PERMUT(0,0)", // rare enough not to know
 		`LEN(REPT("a",32767)&"b")`, `LEN(_xlfn.CONCAT(REPT("a",32767),"b"))`, `LEN(SUBSTITUTE(REPT("a",32767),"a","ab",1))`, `TEXT(1,REPT("0",256))`, // longer than a text can be
+		`TEXT(-0.001,"0.00")`, `FIXED(-0.4,0)`, // -0.00
 		"A3+1", "A4+1", "VALUE(\"1,234.5\")", "DATEVALUE(\"5-Mar-2024\")", `TEXT(1,"[$-415]mmmm")`, `TEXT(1.5,"0 kg")`, `COUNTIF(A1:A9,">1/2/2024")`, "CHAR(200)", `TEXT(1/3,"General")`, `"é">"f"`, `A8<"Z"`, // it depends on the computer
 		"B1", "B1+1", "SUM(B1:B2)", "IFERROR(B1,0)", "COUNT(B1:B2)", "A6", "Z1", "Z2+1", "SUM(Z1:Z2)", "K50", "SUM(K1:K60)", // a cell without one, a circle
 		"MATCH(2,C1:C3)", "VLOOKUP(2,C1:D3,1)", "LOOKUP(2,C1:C3)", // not in order
