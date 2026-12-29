@@ -82,6 +82,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     let l = null, e = null;
     try { l = (await actions.files(id)) || []; } catch (x) { e = x; }
     if (run !== id) return;
+    ended(late); // (of another question that didn't come meanwhile)
     late = e && failure(e, () => load(n + 1), n);
     err = '';
     if (l) {

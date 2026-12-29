@@ -205,6 +205,11 @@ part('what doesn\'t come', async () => {
   const list = await says();
   await page.waitForSelector(row('book.xlsx'), { timeout: 4000 });
   ok('…the list of them as well', list === 'No connection | Try again', list);
+  // it is read with every file that is opened: where that doesn't come it is asked for again once, not once for each
+  await page.evaluate(() => { window.__lists = 0; window.__route('GET', /\/runs\/1\/files$/, async () => { window.__lists++; await new Promise((ok) => setTimeout(ok, 200)); throw new TypeError('Failed to fetch'); }); });
+  for (const p of ['pack.zip', 'numbers.xlsx', 'tall.xlsx', 'list.xlsx']) await go(page, p);
+  const lists = () => page.evaluate(() => window.__lists), at = await lists(); await page.waitForTimeout(2000);
+  ok('…asked for by several at once it is asked for again once', at === 4 && (await lists()) === 5, `${at}, ${await lists()}`);
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 });
