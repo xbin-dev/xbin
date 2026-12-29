@@ -190,7 +190,9 @@ func soundFormat(code string) string {
 }
 
 func quoteLetters(out *strings.Builder, r []rune, dates bool) {
-	digits := false
+	digits := false // the number has begun
+	last := rune(0) // what came before, but for spaces
+	parts := false  // that was the line of a fraction
 	for i := 0; i < len(r); {
 		c, n := r[i], 1 // n: how many characters stay as they are
 		is := func(w string) bool { return strings.EqualFold(string(r[i:min(i+len(w), len(r))]), w) }
@@ -200,6 +202,7 @@ func quoteLetters(out *strings.Builder, r []rune, dates bool) {
 			}
 			return len(r) - i
 		}
+		only := false // it only stands there
 		switch {
 		case c == '"':
 			n = to('"')
@@ -215,42 +218,74 @@ func quoteLetters(out *strings.Builder, r []rune, dates bool) {
 			n = 3
 		case dates && strings.ContainsRune("ymdhsebgYMDHSEBG", c):
 		case ofUnit(c):
-			n = unitLen(r[i:], dates)
-			out.WriteString(`"` + string(r[i:i+n]) + `"`)
-			i += n
-			continue
+			only = true
+		case dates:
+		case c == '/':
+			only = !isPlace(last) || !partFollows(r[i+1:])
+		case c >= '1' && c <= '9': // (5 of 100)
+			only = !parts
 		}
-		digits = digits || c == '0' || c == '#' || c == '?'
-		out.WriteString(string(r[i : i+n]))
+		if only {
+			if n = unitLen(r[i:], dates); n == 1 && c == '/' {
+				out.WriteString(`\/`)
+			} else {
+				out.WriteString(`"` + string(r[i:i+n]) + `"`)
+			}
+		} else {
+			digits = digits || isPlace(c)
+			out.WriteString(string(r[i : i+n]))
+		}
+		if parts = c == '/' && !only || parts && c >= '0' && c <= '9'; c != ' ' {
+			last = c
+		}
 		i += n
 	}
 }
 
-func ofUnit(c rune) bool { return unicode.IsLetter(c) || c == '°' || c == '²' || c == '³' }
+// ofUnit: c has to be in quotes. (Signs of money, spaces and most of what is
+// on a keyboard need none.)
+func ofUnit(c rune) bool {
+	return unicode.IsLetter(c) || c == '|' || c == '`' || c >= 0x80 && !unicode.IsSpace(c) && !unicode.Is(unicode.Sc, c)
+}
 
-// unitLen is how long the letters are that r begins with. A slash between
-// them belongs to them (km/h, USD/kg, l/100 km): by itself it makes a
-// fraction of the number.
+// isPlace: c is a place for a digit.
+func isPlace(c rune) bool { return c == '0' || c == '#' || c == '?' }
+
+// partFollows: after a / comes the lower part of a fraction, ?/? or ?/16, not
+// what a number is of, 3 / 5.
+func partFollows(r []rune) bool {
+	for i, c := range r {
+		if c != ' ' {
+			return isPlace(c) || i == 0 && c >= '1' && c <= '9'
+		}
+	}
+	return false
+}
+
+// unitLen is how long that is which r begins with and only stands there. What
+// is beside its letters belongs to them: km/h, USD/kg, l/100 km, m2, szt. By
+// itself a slash would make a fraction of the number, a point its decimals.
 func unitLen(r []rune, dates bool) int {
 	if dates && len(r) > 1 && strings.EqualFold(string(r[:2]), "th") { // (yyyy-mm-ddThh:mm)
 		return 1
 	}
-	n := 1
-	for n < len(r) && (ofUnit(r[n]) || r[n] == '/') {
-		if r[n] == '/' {
-			k := n + 1
-			for k < len(r) && r[k] >= '0' && r[k] <= '9' {
-				k++
+	digit := func(i int) bool { return i < len(r) && r[i] >= '0' && r[i] <= '9' }
+	n := 0
+	for n < len(r) {
+		switch c := r[n]; {
+		case ofUnit(c), c == '/' && (!dates || n+1 < len(r) && ofUnit(r[n+1])), c == '.' && !dates && n > 0:
+			n++
+		case digit(n) && c != '0' && !dates:
+			per := n > 0 && r[n-1] == '/'
+			for digit(n) {
+				n++
 			}
-			if k > n+1 && k < len(r) && r[k] == ' ' {
-				k++
+			if per && n+1 < len(r) && r[n] == ' ' && ofUnit(r[n+1]) {
+				n++
 			}
-			if k == len(r) || !ofUnit(r[k]) {
-				break
-			}
-			n = k
+		default:
+			return max(n, 1)
 		}
-		n++
 	}
 	return n
 }
