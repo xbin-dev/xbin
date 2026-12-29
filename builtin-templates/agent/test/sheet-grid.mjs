@@ -1,12 +1,13 @@
 // sheet-grid.mjs — a sheet as a grid (D442, sheet-view.js), a part for each
 // way it was found wrong once: numbers that have no room or are cut at an
-// edge, results of formulas, frozen parts, merged cells, long texts, the keys
-// and the pointer, many sheets, very long ones, copying what isn't here yet,
-// answers that don't come, versions of the file. How one gets to it:
+// edge, results of formulas, frozen parts, headings below other rows, merged
+// cells, long texts, also past the last column, the keys and the pointer, many
+// sheets, very long ones, those the file has more of, rows a filter leaves out.
+// Its rows as they are asked for: sheet-rows.mjs. How one gets to it:
 // file-views.mjs.
 //
 //   node test/sheet-grid.mjs [part …]     (needs playwright + a chromium build)
-import { ok, open, go, sheet, cell, bar, note, noted, asked, settle, to, at, write, copied, part, run } from './file-views-stub.mjs';
+import { ok, open, sheet, cell, bar, note, noted, asked, left, settle, to, at, ink, write, copied, part, run } from './file-views-stub.mjs';
 
 part('numbers', async () => {
   const { ctx, page, errors } = await open();
@@ -80,6 +81,12 @@ part('edges', async () => {
   await sheet(page, 'lines.xlsx');
   const feet = await page.evaluate(() => { const foot = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().bottom; }; const r = [...document.querySelectorAll('#conv .shc[data-r="3"] > span')]; return [...r, document.querySelector('#conv .shn[data-n="3"]')].map(foot); });
   ok('a row\'s numbers stand on one line, its own number too, whatever lines are around them', feet.length === 5 && Math.max(...feet) - Math.min(...feet) < 0.6, feet.join());
+  // …and are seen on a cell that is filled, in either theme
+  const inks = async (r) => page.$$eval(`#conv .shc[data-r="${r}"]`, (es) => es.slice(1, 3).map((e) => [...new Set(getComputedStyle(e).boxShadow.match(/rgba?\([^)]*\) 0px -?[1-9]/g).map((x) => x.replace(/ 0px.*/, '')))].join('+')).join(' '));
+  const light = await inks(5); await page.evaluate(() => { document.documentElement.style.cssText = 'color-scheme: dark; --bx-text: rgb(233, 234, 240)'; });
+  const dark = [await inks(5), await inks(3)];
+  await page.evaluate(() => { document.documentElement.style.cssText = ''; });
+  ok('…the lines of a filled total are seen in the dark theme: grey between a pale fill and the page, white on a dark one', light === 'rgb(0, 0, 0) rgb(0, 0, 0)' && /^rgb\(1[012]\d, 1[012]\d, 1[012]\d\) rgb\(255, 255, 255\)$/.test(dark[0]) && dark[1].startsWith('rgb(233, 234, 240)'), `${light} | ${dark.join(' | ')}`);
   await page.emulateMedia({ forcedColors: 'active' });
   ok('…with the colours of the system, which draw no shadow, there are lines all the same', await page.$eval('#conv .shc[data-r="1"][data-c="1"]', (e) => { const s = getComputedStyle(e); return s.borderRightWidth === '1px' && s.borderRightStyle === 'solid' && s.boxShadow === 'none'; }));
   ok('no page errors', errors.length === 0, errors.join(' | '));
@@ -136,6 +143,47 @@ part('frozen', async () => {
   await ctx.close();
 });
 
+part('headings below other rows', async () => {
+  const { ctx, page, errors } = await open();
+  await sheet(page, 'bank.xlsx');
+  const row = (r) => page.evaluate((r) => { const e = document.querySelector(`#conv .shrow[aria-rowindex="${r}"]`), g = document.querySelector('#conv .shgrid').getBoundingClientRect(); return e && Math.round(e.getBoundingClientRect().top - g.top - 1); }, r); // (from the top of the letters: they are 22 high)
+  const stands = async () => page.evaluate(() => { const g = document.querySelector('#conv .shgrid').getBoundingClientRect(), e = document.elementFromPoint(g.left + 80, g.top + 34).closest('.shrow'); return +e.ariaRowIndex; }); // whose cell is under the letters
+  ok('what a bank writes over its table is there, the headings under it', (await row(1)) === 22 && (await row(17)) === 22 * 17 && (await cell(page, 17, 1)) === 'Date' && (await page.$$('#conv .shrow[aria-rowindex="17"]')).length === 1);
+  // (looked at in each frame, drawn or not: they don't jump there)
+  await page.evaluate(() => { const g = document.querySelector('#conv .shgrid'), t = () => (document.querySelector('#conv .shrow[aria-rowindex="17"]') || g).getBoundingClientRect().top - g.getBoundingClientRect().top - 1; window.__at = []; g.addEventListener('scroll', () => window.__at.push([g.scrollTop, Math.round(t())]), { capture: true }); });
+  for (const y of [100, 330, 351, 352, 353, 400, 9000, 353, 351, 200]) await to(page, y);
+  const at = await page.evaluate(() => window.__at.splice(0));
+  ok('…they come up with the rest, and stay once they are under the letters', at.length > 8 && at.every(([y, t]) => t === Math.max(22, 22 * 17 - y)), at.map((x) => x.join(':')).join(' '));
+  await to(page, 22 * 300);
+  ok('…over three hundred rows on, the rows before them are gone', (await stands()) === 17 && (await cell(page, 17, 3)) === 'Sum' && !(await page.$('#conv .shrow[aria-rowindex="16"]')) && (await page.$$('#conv .shrow.shfz[aria-rowindex="17"]')).length === 1 && (await page.$$('#conv .shrow[aria-rowindex="17"]')).length === 1);
+  // the keys: from below up to them, over them, to the first row; none of the rows gone to is under them
+  await page.click('#conv .shc[data-r="305"][data-c="2"]');
+  const seen = async () => page.evaluate(() => { const c = document.querySelector('#conv .shc.shat').getBoundingClientRect(), g = document.querySelector('#conv .shgrid').getBoundingClientRect(), h = document.querySelector('#conv .shrow[aria-rowindex="17"]'), b = h.getBoundingClientRect(); return c.top >= g.top + 22 && c.bottom <= g.bottom + 1 && (h.contains(document.querySelector('#conv .shc.shat')) || c.top >= b.bottom - 1 || c.bottom <= b.top + 1); });
+  const under = [];
+  for (let i = 0; i < 20; i++) { await page.keyboard.press('PageUp'); if (!(await seen())) under.push(await bar(page)); }
+  const first = await bar(page);
+  await page.keyboard.press('Control+End'); await page.keyboard.press('PageUp');
+  for (let i = 0; i < 40; i++) { await page.keyboard.press(i % 9 ? 'ArrowUp' : 'PageUp'); if (!(await seen())) under.push(await bar(page)); }
+  await to(page, 22 * 24); await page.click('#conv .shc[data-r="26"][data-c="2"]');
+  for (let i = 0; i < 14; i++) { await page.keyboard.press('ArrowUp'); if (!(await seen())) under.push(await bar(page)); }
+  ok('…with the keys every row is in sight when one is on it, before and after them', under.length === 0 && first.startsWith('B1|') && (await bar(page)).startsWith('B12|'), `${under.join('; ')} | ${first} ${await bar(page)}`);
+  await to(page, 22 * 300);
+  const p = await page.$eval('#conv .shc[data-r="17"][data-c="3"]', (e) => { const b = e.getBoundingClientRect(); return [b.x + 20, b.y + 10, b.x + 20, b.bottom + 34, b.x + 140]; });
+  await page.mouse.click(p[0], p[1]); const on = await bar(page), still = await page.$eval('#conv .shgrid', (g) => g.scrollTop);
+  await page.mouse.move(p[0], p[1]); await page.mouse.down(); await page.mouse.move(p[4], p[1], { steps: 3 }); await page.mouse.up(); const along = await bar(page);
+  await page.mouse.move(p[2], p[3]); await page.mouse.down(); await page.mouse.move(p[2], p[3] + 44, { steps: 3 }); await page.mouse.up();
+  ok('…a click and a drag on them are on them, one under them on the rows there', on.startsWith('C17|Sum') && still === 22 * 300 && along.startsWith('C17:D17|') && /^C3\d\d:C3\d\d\|/.test(await bar(page)), `${on}; ${along}; ${await bar(page)}`);
+  // of a sheet longer than an element can be, whose last rows are hidden
+  await page.click('#conv .shtab[data-sheet="1"]'); await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="17"][data-c="1"]')?.textContent === 'A');
+  const tall = []; for (const y of [100, 1e6, 4e6, 1e9]) { await to(page, y); tall.push([await row(17), await stands()].join()); }
+  ok('…also where the sheet is longer than an element can be; its end says that there is more', /^1\d\d,(8|9|10) 22,17 22,17 22,17$/.test(tall.join(' ')) && await page.evaluate(() => { const e = document.querySelector('#conv .shrow.shrest').getBoundingClientRect(), g = document.querySelector('#conv .shgrid'), b = g.getBoundingClientRect(); return Math.abs(e.bottom - b.top - g.clientHeight - 1) < 1.5 && !!document.querySelector('#conv .shrow[aria-rowindex="699979"]'); }), tall.join(' '));
+  await page.click('#conv .shtab[data-sheet="0"]'); await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="17"][data-c="3"]')?.textContent === 'Sum');
+  await page.setViewportSize({ width: 1300, height: 230 }); await to(page, 22 * 300);
+  ok('…in a grid too low for them they scroll away as the rest', (await stands()) > 290);
+  ok('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
 part('merged', async () => {
   const { ctx, page, errors } = await open();
   await sheet(page, 'merged.xlsx');
@@ -170,6 +218,8 @@ part('texts that run on', async () => {
   // (the page has a .run of its own: a conversation's row, with a margin and a pointer)
   const names = await page.$$eval('#conv .shv, #conv .shv *', (es) => [...new Set(es.flatMap((e) => [...e.classList]))].filter((c) => !/^sh/.test(c)));
   ok('no name of the grid\'s is one of the page\'s', names.length === 0, names.join());
+  const lines = await page.$$eval('#conv .shc[data-c="2"]', (es) => es.slice(0, 2).map((e) => getComputedStyle(e).boxShadow.match(/(-?\d+)px -1px/)[1]).join());
+  ok('…under it there are no lines between the cells', lines === '0,-1', lines);
   ok('a title that runs on stands in its cell', await page.evaluate(() => { const c = document.querySelector('#conv .shc[data-r="1"][data-c="1"]'), b = c.getBoundingClientRect(), l = document.querySelector('#conv .shl[data-l="1"]').getBoundingClientRect(), r = c.parentElement.getBoundingClientRect(); return b.left === l.left && b.width === l.width && b.top === r.top && b.height === r.height && c.querySelector('span').offsetWidth > 300; }));
   ok('a text of two lines in a cell that doesn\'t wrap is on one', await page.$eval('#conv .shc[data-r="3"][data-c="1"] > span', (e) => e.textContent === 'one line and another' && e.offsetHeight < e.closest('.shrow').offsetHeight));
   const reach = () => page.evaluate(() => { const g = document.querySelector('#conv .shgrid').getBoundingClientRect(), t = [...document.querySelectorAll('#conv .shc[data-r="1"][data-c="1"] span')].at(-1); return t ? Math.round(t.getBoundingClientRect().right - g.left) : 0; });
@@ -192,6 +242,46 @@ part('texts that run on', async () => {
   await page.mouse.click(...btn);
   await page.keyboard.press('Escape');
   ok('…Escape does as well, and only that', !(await page.$eval('#conv .shbar', (e) => e.classList.contains('shopen'))) && await page.isVisible('#conv .shgrid'));
+  ok('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
+part('beside the sheet', async () => {
+  const { ctx, page, errors } = await open();
+  await page.addStyleTag({ content: ':root { --bx-font-meta: 450 14px/16px sans-serif; }' }); // (the theme's own: web/theme.css)
+  await sheet(page, 'list.xlsx');
+  const span = (r, c) => page.evaluate(([r, c]) => { const e = document.querySelector(`#conv .shc[data-r="${r}"][data-c="${c}"]:not([aria-hidden]) span`); if (!e) return null; const b = e.getBoundingClientRect(), g = document.querySelector('#conv .shgrid').getBoundingClientRect(); return { left: Math.round(b.left - g.left), right: Math.round(b.right - g.left), whole: e.scrollWidth <= e.clientWidth + 1, text: e.textContent }; }, [r, c]);
+  const wide = () => page.$eval('#conv .shgrid', (g) => [g.scrollWidth, g.clientWidth]);
+  const one = await span(3, 1);
+  ok('a list in one column is read: its texts go on over the empty paper beside it', one.right > 250 && one.whole && one.text === 'somebody.3@a-long-domain.example.org', JSON.stringify(one));
+  const early = await wide();
+  await to(page, 22 * 100); const mid = await wide();
+  await to(page, 22 * 345); const late = await wide(), last = await span(350, 1);
+  ok('…as far as the longest that was read needs: the bar moves only when a longer one comes, and never back', mid[0] === early[0] && late[0] > late[1] && last.whole && (await to(page, 0), (await wide())[0]) === late[0], `${early} ${mid} ${late}`);
+  await to(page, 22 * 345, 1e4);
+  const end = await page.evaluate(() => { const s = [...document.querySelectorAll('#conv .shc[data-r="350"][data-c="1"] span')].at(-1).getBoundingClientRect(), g = document.querySelector('#conv .shgrid'), b = g.getBoundingClientRect(); return Math.round(b.left + g.clientWidth - s.right); });
+  ok('…all the way there is its end', end >= 0 && end < 20, String(end));
+  await to(page, 0, 0);
+  await page.click('#conv .shtab[data-sheet="1"]'); await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="3"][data-c="3"]')); await settle(page);
+  const title = await span(1, 1), lastOf = await span(3, 3), mid3 = await span(4, 3), x = await span(5, 1), edge = await span(7, 1), box = await span(9, 1);
+  ok('a title longer than its table, and a text in its last column', title.whole && title.right > 500 && lastOf.whole && lastOf.right > 300, JSON.stringify([title, lastOf]));
+  ok('…not one that something stands beside, one in the middle of its cell or in a merged one; and a number is #### there', [mid3, x, edge, box].every((s) => !s.whole || s.text.length < 3) && /^#+$/.test(await cell(page, 6, 3)), JSON.stringify([mid3, x, edge, box]));
+  const over = []; for (const i of [0, 1, 2]) { if (i) await page.click(`#conv .shtab[data-sheet="${i}"]`); else await sheet(page, 'sides.xlsx'); await page.waitForFunction((i) => document.querySelector(`#conv .shtab[data-sheet="${i}"]`)?.ariaSelected === 'true' && document.querySelector('#conv .shgrid:not(.shghost) .shc'), i); await settle(page); over.push((await wide()).reduce((a, b) => a - b)); }
+  ok('…there is no such paper for a text in a hidden row or in a merged cell, and not without end', over[0] === 0 && over[1] === 0 && over[2] > 1500 && over[2] < 2500, over.join());
+  await sheet(page, 'list.xlsx', 1); await settle(page);
+  const at = await page.evaluate(() => { const l = document.querySelector('#conv .shl[data-l="3"]').getBoundingClientRect(); return [l.right + 40, l.bottom + 10]; });
+  await page.click('#conv .shc[data-r="3"][data-c="1"]'); await page.mouse.click(...at);
+  const on = await bar(page);
+  await page.click('#conv .shc[data-r="3"][data-c="1"]'); await page.mouse.click(at[0], at[1] + 22 * 7);
+  ok('a click on it there is on its own cell; one on the paper on none', on.startsWith('A1|') && (await bar(page)).startsWith('A3|'), `${on}; ${await bar(page)}`);
+  await page.click('#conv .shtab[data-sheet="2"]'); await page.waitForFunction(() => document.querySelector('#conv .shtab[data-sheet="2"]').ariaSelected === 'true' && document.querySelector('#conv .shrest')); await settle(page);
+  ok('where the file has more columns nothing goes on over what isn\'t known', !(await span(2, 1)).whole);
+  // …past the fill of its cell as well, where white would be white on paper, and black black in the dark theme; also where it goes on out of sight
+  await page.click('#conv .shtab[data-sheet="3"]'); await page.waitForFunction(() => document.querySelector('#conv .shtab[data-sheet="3"]').ariaSelected === 'true' && document.querySelector('#conv .shc[data-r="3"]')); await settle(page);
+  const boxes = await page.$$eval('#conv .shc[data-c="1"]', (es) => es.map((e) => { const b = e.getBoundingClientRect(); return [[b.left + 1, b.top + 2, b.width - 2, b.height - 4], [b.right + 1, b.top + 2, 150, b.height - 4]]; }));
+  const read = async () => (await Promise.all(boxes.flat().map((b) => ink(page, b)))).join();
+  const day = await read(); await page.evaluate(() => { document.documentElement.style.cssText = 'color-scheme: dark; --bx-text: rgb(233, 234, 240); --bx-panel: rgb(31, 32, 40)'; }); const night = await read();
+  ok('a text that runs on past its cell\'s fill is read there too, in either theme', [day, night].every((d) => d.split(',').every((x) => +x > 90)), `${day} | ${night}`);
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 });
@@ -276,6 +366,17 @@ part('many sheets', async () => {
   await settle(page);
   ok('…a list has them all, and goes to one', list.length === 40 && list[29] === 'Region 30' && await seen(6), `${list.length} ${list[29]}`);
   ok('…a name that is cut has a tip', await page.$eval('#conv .shtab[data-sheet="6"]', (e) => /^WWW/.test(e.dataset.tip)) && !(await page.$eval('#conv .shtab[data-sheet="5"]', (e) => e.dataset.tip)));
+  // tabs that just fit, until something is said beside them
+  await page.evaluate(() => { window.__opens = 0; });
+  await sheet(page, 'part.xlsx', 4);
+  const room = await page.evaluate(() => { const t = document.querySelector('#conv .shtabs'); return [t.scrollWidth, t.clientWidth, document.querySelector('#conv').offsetWidth]; });
+  await page.addStyleTag({ content: `#conv { width: ${room[2] - room[1] + room[0] + 2}px !important; flex: none !important; }` }); await settle(page);
+  const fits = !(await page.$('#conv .shlist'));
+  await page.click('#conv .shtab[data-sheet="0"]'); await page.waitForFunction(() => /First/.test(document.querySelector('#conv .shleft')?.textContent || '')); await settle(page);
+  const listed = !!(await page.$('#conv .shlist')) && await page.$eval('#conv .shtabs', (t) => t.scrollWidth > t.clientWidth);
+  await page.click('#conv .shtab[data-sheet="4"]'); await page.waitForFunction(() => document.querySelector('#conv .shleft')?.textContent.trim() === '1'); await settle(page);
+  ok('…tabs that no longer fit, now that more is said beside them, have their list, and only then', fits && listed && !(await page.$('#conv .shlist')), `${room.join()} ${fits} ${listed}`);
+  await sheet(page, 'sheets.xlsx', 6);
   await page.focus('#conv .shtab[data-sheet="6"]'); await page.keyboard.press('ArrowRight');
   ok('…the ring of a tab is inside it', await page.$eval('#conv .shtab[data-sheet="7"]', (e) => e === document.activeElement && parseFloat(getComputedStyle(e).outlineOffset) < 0));
   ok('no page errors', errors.length === 0, errors.join(' | '));
@@ -303,243 +404,86 @@ part('very long', async () => {
   await ctx.close();
 });
 
-part('copying', async () => {
+part('more in the file', async () => {
   const { ctx, page, errors } = await open();
-  await sheet(page, 'ledger.xlsx');
-  // the page around a tile's frame writes the clipboard (xbin.copy); this one has none of its own
-  await page.evaluate(() => { window.__copies = []; window.xbin.copy = async ({ text }) => { window.__copies.push(text); return true; }; });
-  await page.click('#conv .shc[data-r="2"][data-c="2"]');
-  ok('what is here is copied at once', (await copied(page)) === '4.1' && (await noted(page, /./), await note(page)) === 'Copied', await note(page));
-  await to(page, 22 * 900);
-  await page.click('#conv .shc[data-r="905"][data-c="3"]', { modifiers: ['Shift'] });
-  await asked(page);
-  const none = await copied(page);
-  await noted(page, /Copied/);
-  const text = await page.evaluate(() => window.__copies.at(-1)), lines = text.split('\n'), asks = await asked(page);
-  ok('a range whose rows aren\'t all here is copied whole, once they are', none === '' && lines.length === 904 && lines.every((l, i) => l === `${(i + 2) * 2 + 0.1}\t${(i + 2) * 3 + 0.1}`) && (await note(page)) === 'Copied 1,808 cells', `${lines.length} lines; ${await note(page)}`);
-  ok('…only what was missing is asked for', asks.length === new Set(asks).size && asks.length <= 4 && !asks.includes('ledger.xlsx 0 1'), asks.join('; '));
-  await page.click('#conv .shc[data-r="908"][data-c="3"]');
-  await page.click('#conv .shc[data-r="906"][data-c="4"]', { modifiers: ['Shift'] });
-  await copied(page);
-  await page.waitForFunction(() => window.__copies.length > 1);
-  const long = (await page.evaluate(() => window.__copies.at(-1))).split('\n').map((l) => l.split('\t'));
-  ok('…with the whole of a text a page has only the beginning of', long.length === 3 && long[1][1].startsWith('v1 the whole note of D907 word') && long[1][1].length > 1000 && long[0][1] === 'note 906', long.map((l) => String(l[1]).slice(0, 30)).join(' | '));
-  // where nothing may write it for the frame
-  await page.evaluate(() => { window.xbin.copy = async () => false; });
-  await page.click('#conv .shl[data-l="2"]');
-  await asked(page);
-  ok('a whole column: it takes a moment', (await copied(page)) === '' && /^Copying \d+%$/.test((await noted(page, /^Copying/), await note(page))));
-  await noted(page, /again/);
-  const second = await copied(page);
-  ok('…and where the page can\'t write it, the next Ctrl+C has it all', (await noted(page, /^Copied/), await note(page)) === 'Copied 30,000 cells' && second.split('\n').length === 30000 && second.split('\n').every((l, i) => (i ? l === String((i + 1) * 2 + 0.1) : l === 'Debit')), `${(second || '').split('\n').length} ${await note(page)}`);
-  // a text of more than it takes would be cut there, and it doesn't say so
-  await page.evaluate(() => { window.__copies = []; window.xbin.copy = async ({ text }) => { window.__copies.push(text.length); return true; }; });
-  await page.keyboard.press('Control+a');
-  ok('all of it', (await bar(page)).startsWith('A1:E30000|'));
-  await copied(page); await noted(page, /again|Copied/);
-  ok('…is more than the page around it would take: it isn\'t asked', (await page.evaluate(() => window.__copies.length)) === 0 && /again/.test(await note(page)), await note(page));
-  const all = await copied(page);
-  ok('…it is whole all the same', all.split('\n').length === 30000 && all.split('\n').every((l) => l.split('\t').length === 5 && l.split('\t').every(Boolean)));
-  await sheet(page, 'huge.xlsx');
+  await sheet(page, 'part.xlsx');
+  const foot = () => page.$$eval('#conv .shleft > span', (e) => e.map((x) => `${x.dataset.left}: ${x.textContent.trim()}`).join('; '));
+  const go = async (i) => { await page.click(`#conv .shtab[data-sheet="${i}"]`); await page.waitForFunction((i) => document.querySelector(`#conv .shtab[data-sheet="${i}"]`).ariaSelected === 'true' && document.querySelector('#conv .shgrid:not(.shghost)'), i); await settle(page); };
+  const warn = await page.evaluate(() => { document.documentElement.style.setProperty('--bx-warn', 'rgb(1, 2, 3)'); return getComputedStyle(document.querySelector('#conv [data-left=cut]')).color; });
+  ok('a sheet that is cut says so in words, in the colour of a warning', (await foot()) === 'cut: First 187,500 rows' && warn === 'rgb(1, 2, 3)', `${await foot()} ${warn}`);
+  const rest = () => page.evaluate(() => { const g = document.querySelector('#conv .shgrid'), b = g.getBoundingClientRect(), e = [...g.querySelectorAll('.shrest')].map((x) => x.getBoundingClientRect()).filter((r) => r.top >= b.top - 1 && r.bottom <= b.top + g.clientHeight + 1 && r.right <= b.left + g.clientWidth + 1); return e.length; });
+  const before = await page.$$eval('#conv .shrest', (e) => e.length);
+  await page.focus('#conv .shgrid'); await page.keyboard.press('Control+End'); await settle(page);
+  ok('…and at its end stands a row that isn\'t one: Ctrl+End brings it into sight', before === 0 && (await bar(page)).startsWith('C187500|') && (await rest()) === 1 && await page.$eval('#conv .shgrid', (g) => g.ariaRowCount === '-1' && g.ariaColCount === '3'), `${before} ${await rest()}`);
+  await page.click('#conv .shrow.shrest', { position: { x: 60, y: 10 } });
+  ok('…a click on it changes nothing', (await bar(page)).startsWith('C187500|'));
+  await go(1);
+  ok('columns that are cut are what is counted, not the rows, all of which are there', (await foot()) === 'cut: First 1,024 columns', await foot());
+  await page.focus('#conv .shgrid'); await page.keyboard.press('End'); await settle(page);
+  const tops = await page.$$eval('#conv .shrest', (e) => e.map((x) => Math.round(x.getBoundingClientRect().left)));
+  ok('…with a column after the last, under the letters and the frozen row alike', (await bar(page)).startsWith('AMJ1|') && tops.length === 3 && new Set(tops).size === 1 && await page.evaluate(() => { const g = document.querySelector('#conv .shgrid'), r = document.querySelector('#conv .shrest').getBoundingClientRect(); return r.right <= g.getBoundingClientRect().left + g.clientWidth + 1; }), `${tops.join()} ${await bar(page)}`);
+  // more to say than there is room for: the tabs keep some, and what is said is whole or isn't there
+  await go(5);
+  await page.evaluate(() => { window.whole = (t) => { const e = t.querySelector('[aria-selected=true]'), b = e.getBoundingClientRect(), r = t.getBoundingClientRect(), n = e.querySelector('span'); return b.left >= r.left - 1 && b.right <= r.right + 1 && n.scrollWidth <= n.clientWidth; }; });
+  const room = async (width) => { await page.setViewportSize({ width, height: 700 }); await settle(page); return page.evaluate(() => { const t = document.querySelector('#conv .shtabs'), l = document.querySelector('#conv .shleft').getBoundingClientRect(), e = [...document.querySelectorAll('#conv .shleft > span')].map((x) => [x.dataset.left, x.getBoundingClientRect(), x.scrollWidth <= x.clientWidth + 1]).filter(([, r]) => r.top < l.bottom - 2); return { open: whole(t), list: !!document.querySelector('#conv .shlist'), said: e.map((x) => x[0]).join(), whole: e.every(([, r, w]) => w && r.left >= l.left && r.right <= l.right + 1 && r.bottom <= l.bottom + 1) }; }); };
+  const wide = await room(1500), small = await room(950);
+  ok('…with more to say than there is room for the open tab stays, and what is said is whole', [wide, small].every((x) => x.list && x.open && x.said.startsWith('cut')) && wide.whole && wide.said.length > small.said.length, JSON.stringify([wide, small]));
+  await page.setViewportSize({ width: 1300, height: 800 });
+  await go(2); const both = await foot(); await go(3); const one = await foot(); await go(4);
+  ok('both, and one row alone', both === 'cut: First 300,000 rows, 1,024 columns' && one === 'cut: First row' && (await foot()) === 'chart: 1' && !(await page.$('#conv .shrest')), `${both}; ${one}; ${await foot()}`);
+  ok('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
+part('the line under it', async () => {
+  const { ctx, page, errors } = await open();
+  // some of its sheets, in a panel of some width: how often the list's button came or went in twenty frames, and is the open one's name whole?
+  const seen = async (sheets, width) => {
+    await page.evaluate((sheets) => { window.__files['two.xlsx'].version++; const b = window.__all ||= window.__books['two.xlsx']; window.__books['two.xlsx'] = sheets.map((i) => b[i]); }, sheets);
+    await page.setViewportSize({ width, height: 700 }); await sheet(page, 'two.xlsx'); await settle(page);
+    return page.evaluate(() => new Promise((ok) => {
+      let n = 0, was = null, turns = 0;
+      const f = () => { const is = !!document.querySelector('#conv .shlist'); if (was !== null && is !== was) turns++; was = is; if (++n < 20) { requestAnimationFrame(f); return; } const t = document.querySelector('#conv .shtabs'), e = t.querySelector('[aria-selected=true]'), b = e.getBoundingClientRect(), r = t.getBoundingClientRect(), s = e.querySelector('span'); ok([turns, b.left >= r.left - 1 && b.right <= r.right + 1, s.scrollWidth <= s.clientWidth, is].join()); };
+      f();
+    }));
+  };
+  const got = {}; for (const w of [950, 1060, 1300]) got[w] = [await seen([0, 1], w), await seen([2, 0], w)];
+  ok('with much to say beside two short names it comes to rest at every width, and the open sheet\'s name is whole', Object.values(got).flat().every((g) => /^0,true,true/.test(g)), JSON.stringify(got));
+  // (what is said comes with the sheet, after its tab was pressed)
+  await seen([0, 1], 950); await page.evaluate(() => { window.__slow = (q) => (/^two.xlsx 1 /.test(q) ? 400 : 0); }); await page.click('#conv .shtab[data-sheet="1"]');
+  await page.waitForFunction(() => document.querySelector('#conv .shgrid.shghost')); await page.waitForTimeout(80); const before = !!(await page.$('#conv .shlist'));
+  await page.waitForSelector('#conv .shleft'); await settle(page);
+  ok('…also where a sheet takes a moment to come', !before && !!(await page.$('#conv .shlist')), String(before));
+  await page.evaluate(() => { window.__slow = () => 0; });
+  await seen([3, 0], 950);
+  ok('…one that is too long for it is cut, and has a tip', await page.$eval('#conv .shtab[aria-selected=true]', (e) => { const n = e.querySelector('span'); return n.scrollWidth > n.clientWidth && e.dataset.tip === 'Income statement, as planned'; }));
+  ok('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
+part('a filter', async () => {
+  const { ctx, page, errors } = await open();
+  await sheet(page, 'orders.xlsx');
+  const foot = () => page.$$eval('#conv .shleft > span', (e) => e.map((x) => `${x.querySelector('bx-icon')?.getAttribute('name')} ${x.textContent.trim()} (${x.dataset.tip})`).join('; '));
+  ok('how many rows a filter lets through is said under the sheet, and a hidden column', (await foot()) === 'filter 31 of 60 rows (A filter leaves out 29 rows); eye-slash 1 column (Hidden in the workbook)', await foot());
+  await page.click('#conv .shc[data-r="2"][data-c="1"]'); await page.click('#conv .shc[data-r="8"][data-c="2"]', { modifiers: ['Shift'] });
+  const some = await copied(page); await noted(page, /^Copied/);
+  ok('a copy has the rows that are seen, not those the filter leaves out', some === '2\tNorth\n4\tNorth\n6\tNorth\n8\tNorth' && (await note(page)) === 'Copied 8 cells', `${JSON.stringify(some)} ${await note(page)}`);
   await page.focus('#conv .shgrid'); await page.keyboard.press('Control+a');
-  await asked(page);
-  ok('more than two hundred thousand cells: nothing is copied, and that is said', (await copied(page)) === '' && (await noted(page, /./), await note(page)) === 'Too much to copy' && (await asked(page)).length === 0, await note(page));
-  // what isn't shown goes along, and that is said
-  await sheet(page, 'merged.xlsx', 1);
-  await page.click('#conv .shc[data-r="1"][data-c="1"]'); await page.focus('#conv .shgrid');
-  await page.keyboard.down('Shift'); for (const k of ['End', 'PageDown', 'ArrowDown']) await page.keyboard.press(k); await page.keyboard.up('Shift');
-  const with2 = await copied(page); await noted(page, /^Copied/);
-  const [, r2] = (await bar(page)).match(/^A1:L(\d+)/), all2 = r2 * 12, shown2 = (r2 - 1 - Math.max(0, Math.min(30, r2) - 19)) * 11;
-  ok('hidden rows and columns are copied too, and said', with2.split('\n').length === +r2 && r2 > 30 && (await note(page)) === `Copied ${all2} cells, ${all2 - shown2} of them hidden`, `${r2}: ${await note(page)}`);
-  // some of the rows don't come
-  await sheet(page, 'ledger.xlsx');
-  await page.evaluate(() => { window.__copies = []; window.__fail = (q) => (/ledger.xlsx 0 12201 /.test(q) ? { status: 422, error: 'it is damaged there' } : null); });
-  await page.click('#conv .shl[data-l="2"]');
-  await copied(page); await noted(page, /^Not/);
-  ok('rows that can\'t be read: nothing is copied, and why', (await note(page)) === 'Not copied: It is damaged there' && (await page.evaluate(() => window.__copies.length)) === 0, await note(page));
-  // what was selected elsewhere before isn't what is copied
-  await page.evaluate(() => { window.__fail = () => null; const t = [...document.querySelectorAll('#timeline *')].find((e) => !e.children.length && e.textContent.trim() === 'done'); getSelection().selectAllChildren(t); });
-  await page.click('#conv .shc[data-r="3"][data-c="2"]');
-  ok('a word selected in the chat before is not what Ctrl+C copies', (await copied(page)) === '6.1');
-  await page.evaluate(() => { const t = document.querySelector('#conv .shval'); getSelection().setBaseAndExtent(t.firstElementChild || t.firstChild.nextSibling || t.firstChild, 0, t, t.childNodes.length); });
-  ok('…some of the value over the grid, selected there, is', (await copied(page)) === null);
-  await page.click('#conv .shc[data-r="4"][data-c="2"]');
-  await copied(page); await noted(page, /^Copied/);
-  await write(page, 'ledger.xlsx', 2);
-  await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="4"][data-c="2"]')?.textContent === '8.2');
-  ok('a newer version of the file doesn\'t take away what was said of a copy', (await note(page)) === 'Copied', await note(page));
-  ok('no page errors', errors.length === 0, errors.join(' | '));
-  await ctx.close();
-});
-
-part('copying, with a clipboard', async () => {
-  // a page that has one: it takes a promise of the text, while the key is still what asked
-  const { ctx, page, errors } = await open({ width: 1300, height: 800 }, () => {
-    window.__board = [];
-    window.ClipboardItem = class { constructor(of) { this.of = of; } };
-    let inIt = false; // (is the copy event still being answered?)
-    document.addEventListener('copy', () => { inIt = true; }, true); document.addEventListener('copy', () => { inIt = false; });
-    Object.defineProperty(navigator, 'clipboard', { value: { write: async ([item]) => { window.__board.push(inIt ? 'asked in it' : 'asked later'); if (window.__noPromise) throw new DOMException('no'); window.__board.push(await (await item.of['text/plain']).text()); }, writeText: async (t) => { window.__board.push(`text ${t}`); } } });
-  });
-  await sheet(page, 'ledger.xlsx');
-  await page.evaluate(() => { window.__slow = (q) => (/ 4\d1 /.test(q) ? 60 : 0); });
-  await page.click('#conv .shc[data-r="2"][data-c="1"]');
-  await to(page, 22 * 600);
-  await page.click('#conv .shc[data-r="605"][data-c="1"]', { modifiers: ['Shift'] });
-  await copied(page);
-  await noted(page, /Copied/);
-  const got = await page.evaluate(() => window.__board);
-  ok('the clipboard is asked in the copy itself, with a promise of the text', got.length === 2 && got[0] === 'asked in it' && got[1].split('\n').length === 604 && got[1].split('\n').every((l, i) => l === `${i + 2 + 0.1}`), `${got[0]} ${got.length}`);
-  await page.evaluate(() => { window.__board.length = 0; window.__noPromise = true; });
-  await page.click('#conv .shc[data-r="1"][data-c="2"]').catch(() => {});
-  await to(page, 22 * 2000);
-  await page.keyboard.press('Shift+Control+End'); // (from where one is to the end: too much of it, here)
-  await page.keyboard.press('Control+Home'); await settle(page);
-  await to(page, 22 * 1400);
-  await page.click('#conv .shc[data-r="1405"][data-c="1"]', { modifiers: ['Shift'] });
-  await copied(page); await noted(page, /Copied/);
-  const text = await page.evaluate(() => window.__board.at(-1));
-  ok('…one that takes no promise gets the text when it is there', text.startsWith('text No\n2.1\n') && text.split('\n').length === 1405, text.slice(0, 40));
-  ok('no page errors', errors.length === 0, errors.join(' | '));
-  await ctx.close();
-});
-
-part('answers that don\'t come', async () => {
-  const { ctx, page, errors } = await open();
-  // before the first one: the grid is there, grey
-  await page.evaluate(() => { window.__slow = (q) => (/ledger/.test(q) ? 700 : 0); });
-  await go(page, 'ledger.xlsx');
-  await page.waitForFunction(() => { const g = document.querySelector('#conv .shgrid.shghost'); return g && getComputedStyle(g.querySelector('.shall')).visibility === 'visible' && g.querySelector('.shl').offsetWidth > 40 && g.querySelector('.shl').textContent === 'A' && g.querySelectorAll('.shrow.shwait').length > 15; });
-  ok('while a workbook loads: letters, numbers and grey rows', (await page.getAttribute('#conv .shv', 'aria-busy')) === 'true');
-  await page.waitForSelector('#conv .shgrid:not(.shghost)');
-  // the first one fails once
-  await page.evaluate(() => { window.__slow = () => 0; let n = 0; window.__fail = (q) => (/sheets/.test(q) && n++ < 1 ? 'net' : null); });
-  await go(page, 'sheets.xlsx');
-  await page.waitForSelector('#conv .shsay [data-way=again]');
-  const why = (await page.textContent('#conv .shsay span')).trim();
-  await page.waitForSelector('#conv .shgrid:not(.shghost)');
-  ok('a first answer that failed is asked for again by itself', why === 'No connection' && (await cell(page, 1, 1)) === '1 1 1', why);
-  await page.evaluate(() => { window.__fail = (q) => (/tall/.test(q) ? { status: 503, error: 'it took too long to read' } : null); });
-  await go(page, 'tall.xlsx');
-  await page.waitForSelector('#conv .shsay [data-way=again]');
-  await page.evaluate(() => { window.__fail = () => null; });
-  await page.click('#conv [data-way=again]');
-  await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="1"]')?.textContent === '1/1', null, { timeout: 1200 });
-  ok('…or at once, with Try again', true);
-  // another sheet that failed: its tab asks once more
-  await sheet(page, 'merged.xlsx');
-  await page.evaluate(() => { window.__fail = (q) => (/merged.xlsx 1/.test(q) ? { status: 503, error: 'it took too long to read' } : null); });
-  await page.click('#conv .shtab[data-sheet="1"]'); await page.waitForSelector('#conv .shsay');
-  // (back on the one that is here: all of the grid is drawn from its first frame on)
-  await page.evaluate(() => { window.__short = window.__whole = 0; const f = () => { const g = document.querySelector('#conv .shgrid'); if (g) { const low = Math.max(...[...g.querySelectorAll('.shall > .shrow')].map((e) => e.getBoundingClientRect().bottom)); if (low < g.getBoundingClientRect().bottom - 1) window.__short++; else window.__whole++; } requestAnimationFrame(f); }; f(); });
-  await page.click('#conv .shtab[data-sheet="0"]');
-  await page.waitForFunction(() => window.__whole > 5);
-  ok('a grid that takes the place of what was said is drawn to its foot at once', (await page.evaluate(() => window.__short)) === 0);
-  await page.click('#conv .shtab[data-sheet="1"]'); await page.waitForSelector('#conv .shsay');
-  await page.evaluate(() => { window.__fail = () => null; });
-  await page.click('#conv .shtab[data-sheet="1"]');
-  await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="2"][data-c="2"]')?.textContent === 'over a hidden column', null, { timeout: 1200 });
-  ok('a click on the tab of a sheet that failed asks for it once more', true);
-  ok('no page errors', errors.length === 0, errors.join(' | '));
-  await ctx.close();
-});
-
-part('rows that don\'t come', async () => {
-  const { ctx, page, errors } = await open();
-  await sheet(page, 'ledger.xlsx');
-  await page.evaluate(() => { let n = 0; window.__fail = (q) => (/ D7 /.test(q) && n++ < 1 ? 'net' : null); });
-  await page.click('#conv .shc[data-r="7"][data-c="4"]');
-  await page.waitForFunction(() => window.__asked.includes('ledger.xlsx 0 D7'));
-  await page.waitForTimeout(50);
-  await page.$eval('#conv .shgrid', (g) => { g.scrollTop = 10; });
-  await page.waitForFunction(() => /the whole note of D7/.test(document.querySelector('#conv .shval').textContent), null, { timeout: 2000 }).catch(() => {});
-  ok('a long text whose rest didn\'t come is asked for once more', (await asked(page)).filter((q) => q === 'ledger.xlsx 0 D7').length === 2 && /^D7\|v1 the whole/.test(await bar(page)), (await bar(page)).slice(0, 40));
-  await page.evaluate(() => { window.__fail = (q) => (/ledger/.test(q) ? { status: 502 } : null); window.__asked.length = 0; });
-  await page.$eval('#conv .shgrid', (g) => { g.scrollTop = 22 * 15000; });
-  await page.waitForTimeout(1200);
-  const early = (await asked(page)).length, quiet = await note(page);
-  await noted(page, /not there/);
-  ok('rows that don\'t come are asked for later each time, and after a few times that is said', early <= 3 && quiet === '' && (await asked(page)).length <= 6 && (await note(page)) === 'The backend is not there' && !!(await page.$('#conv .shbar [data-way=again]')), `${early}, "${quiet}"`);
-  await page.evaluate(() => { window.__fail = () => null; });
-  await page.click('#conv .shbar [data-way=again]');
-  await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="15003"][data-c="2"]')?.textContent === '30006.1', null, { timeout: 1500 });
-  ok('…and there they are', (await note(page)) === '');
-  ok('no page errors', errors.length === 0, errors.join(' | '));
-  await ctx.close();
-});
-
-part('versions', async () => {
-  const { ctx, page, errors } = await open();
-  await sheet(page, 'ledger.xlsx');
-  await to(page, 22 * 5000);
-  await page.click('#conv .shc[data-r="5007"][data-c="4"]');
-  await page.waitForFunction(() => /v1 the whole note of D5007/.test(document.querySelector('#conv .shval').textContent));
-  // the agent writes it again while one looks at it: nothing turns grey, and nothing of the old one stays
-  await page.evaluate(() => { window.__slow = (q) => (/ledger/.test(q) ? 120 : 0); window.__grey = 0; const f = () => { if (document.querySelector('#conv .shrow.shwait')) window.__grey++; requestAnimationFrame(f); }; f(); });
-  await write(page, 'ledger.xlsx', 2);
-  await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="5006"][data-c="2"]')?.textContent === '10012.2');
-  await page.waitForFunction(() => /v2 the whole note of D5007/.test(document.querySelector('#conv .shval').textContent));
-  ok('a new version takes the old one\'s place with its rows: none is grey in between', (await page.evaluate(() => window.__grey)) === 0 && (await bar(page)).startsWith('D5007|v2'), String(await page.evaluate(() => window.__grey)));
-  await page.focus('#conv .shgrid');
-  ok('…the long text you are on is the new one, also when it is copied', /^v2 the whole/.test(await copied(page)));
-  await page.keyboard.press('ArrowLeft'); // (what is said of the copy is over)
-  // one that doesn't come: the old one stays, says so, and is not mixed with the new
-  await page.evaluate(() => { window.__slow = () => 0; window.__fail = (q) => (/ledger.* v3/.test(q) ? { status: 502 } : null); });
-  await write(page, 'ledger.xlsx', 3);
-  await noted(page, /newer/);
-  const said = await note(page);
-  await page.evaluate(() => { window.__versions.length = 0; });
-  await to(page, 22 * 9000);
-  await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="9003"][data-c="2"]')?.textContent === '18006.2');
-  const of = await page.evaluate(() => [...new Set(window.__versions)].sort().join());
-  ok('a newer version that doesn\'t come: the one that is shown stays, whole, and says so', said === 'A newer version didn’t load: the backend is not there' && /^2(,3)?$/.test(of), `${said} | ${of}`);
-  await page.evaluate(() => { window.__fail = () => null; });
-  await page.click('#conv .shbar [data-way=again]');
-  await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="9003"][data-c="2"]')?.textContent === '18006.3', null, { timeout: 1500 });
-  ok('…until it does', (await note(page)) === '');
-  // another sheet is chosen while a newer version is on its way, and that doesn't come
-  await sheet(page, 'book.xlsx');
-  await page.evaluate(() => { window.__versions.length = 0; let n = 0; window.__slow = (q) => (/book.xlsx 0 .* v2/.test(q) ? 80 : /book.xlsx 2 .* v1/.test(q) ? 240 : 0); window.__fail = (q) => (/book.xlsx 0 .* v2/.test(q) && n++ < 1 ? { status: 502 } : null); });
-  await write(page, 'book.xlsx', 2);
-  await page.click('#conv .shtab[data-sheet="2"]');
-  await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="1"][data-c="1"]')?.textContent === 'old');
-  ok('a sheet chosen while a newer version doesn\'t come is there, among its others', (await page.$$('#conv .shtab')).length === 3 && await page.$eval('#conv .shtab[data-sheet="2"]', (e) => e.ariaSelected === 'true'));
-  await page.waitForFunction(() => window.__versions.filter((v) => v === 2).length > 1 && !document.querySelector('#conv .shnote').textContent);
-  await page.click('#conv .shtab[data-sheet="0"]');
-  await page.waitForFunction(() => /v2/.test(document.querySelector('#conv .shc[data-r="1"]')?.textContent || ''));
-  ok('…and the newer version comes after all', true);
-  // the sheet one is on is gone; it has another place
-  await page.evaluate(() => { window.__slow = () => 0; window.__fail = () => null; const [a, b, c] = window.__books['book.xlsx']; window.__books['book.xlsx'] = (v) => (v <= 2 ? [a, b, c] : v === 3 ? [c, a, b] : [a]); });
-  await sheet(page, 'book.xlsx', 1);
-  await write(page, 'book.xlsx', 3);
-  await page.waitForFunction(() => document.querySelector('#conv .shtab[data-sheet="2"]')?.ariaSelected === 'true');
-  ok('a sheet that has moved is followed', (await cell(page, 1, 1)) === 'a note');
-  await write(page, 'book.xlsx', 4);
-  await page.waitForFunction(() => /v4/.test(document.querySelector('#conv .shc[data-r="1"]')?.textContent || ''));
-  ok('…one that is gone gives way to the first', !(await page.$('#conv .shsay')) && !(await page.$('#conv .shtab')));
-  // large: one version, which isn't kept for ever
-  await sheet(page, 'ledger.xlsx');
-  await page.click('#fl-large'); await page.waitForSelector('#preview .shc');
-  await write(page, 'ledger.xlsx', 4);
-  await page.waitForFunction(() => !document.getElementById('prev-warn').hidden);
-  await asked(page);
-  await page.click('#prev-dl');
-  await page.waitForFunction(() => window.__downloads.length === 1);
-  ok('the pane stays at its version, says that there is a newer one, and downloads what it shows', (await page.textContent('#prev-ver')) === 'v3' && (await page.textContent('#prev-warn-t')) === 'v4 is newer' && (await asked(page)).includes('raw ledger.xlsx v3'), await page.textContent('#prev-warn-t'));
-  await page.evaluate(() => { window.__kept['ledger.xlsx'] = 4; });
-  await page.$eval('#preview .shgrid', (g) => { g.scrollTop = 22 * 20000; });
-  await noted(page, /kept/);
-  const n = (await asked(page)).length;
-  await page.waitForTimeout(1800);
-  ok('a version that isn\'t kept any more: said, and not asked for again', (await note(page, '#preview')) === 'This version isn’t kept any more' && n <= 3 && (await asked(page)).length === 0, String(n));
-  await page.click('#preview .shbar [data-way=current]');
-  await page.waitForFunction(() => document.querySelector('#preview .shc[data-r="20003"][data-c="2"]')?.textContent === '40006.4');
-  ok('…the button shows the one there is, at the same place', (await page.textContent('#prev-ver')) === 'v4' && await page.$eval('#prev-warn', (e) => e.hidden) && (await note(page, '#preview')) === '');
-  await write(page, 'ledger.xlsx', 5);
-  await page.waitForSelector('#prev-now:not([hidden])');
-  await page.click('#prev-now');
-  await page.waitForFunction(() => document.querySelector('#preview .shc[data-r="20003"][data-c="2"]')?.textContent === '40006.5');
-  ok('…as does the one beside the version', (await page.textContent('#prev-ver')) === 'v5' && await page.$eval('#prev-now', (e) => e.hidden));
+  const all = await copied(page); await noted(page, /^Copied 1/);
+  ok('…all of it too; a column somebody hid goes along, and is said', all.split('\n').length === 31 && !/South/.test(all) && all.split('\n').every((l) => l.split('\t').length === 4) && (await note(page)) === 'Copied 124 cells, 31 of them hidden', await note(page));
+  await sheet(page, 'sparse.xlsx'); await page.click('#conv .shc[data-r="1"][data-c="1"]'); await page.click('#conv .shc[data-r="1992"][data-c="1"]', { modifiers: ['Shift'] }); await asked(page);
+  const at = await copied(page), none = await asked(page);
+  await page.evaluate(() => { window.__copies = []; window.xbin.copy = async ({ text }) => { window.__copies.push(text); return true; }; }); await page.keyboard.press('Control+a'); await copied(page); await page.waitForFunction(() => window.__copies.length);
+  const rest = await asked(page), whole = (await page.evaluate(() => window.__copies[0])).split('\n');
+  ok('…of a long list what is here is copied at once, and only rows that are seen are asked for', at === '1\n2\n1991\n1992' && none.length === 0 && rest.join() === 'sparse.xlsx 0 3801' && whole.length === 222 && whole.at(-1) === '4000\t8000', `${JSON.stringify(at)}; ${none.join()}; ${rest.join()}; ${whole.length}`);
+  await sheet(page, 'orders.xlsx');
+  await page.click('#conv .shtab[data-sheet="1"]'); await page.waitForFunction(() => /5 rows/.test(document.querySelector('#conv .shleft')?.textContent || ''));
+  const hand = await foot();
+  await page.click('#conv .shc[data-r="4"][data-c="1"]'); await page.click('#conv .shc[data-r="10"][data-c="1"]', { modifiers: ['Shift'] });
+  ok('…rows somebody hid are copied along, as in a spreadsheet', hand === 'eye-slash 5 rows, 2 columns (Hidden in the workbook)' && (await copied(page)) === '4\n5\n6\n7\n8\n9\n10' && (await noted(page, /hidden/), await note(page)) === 'Copied 7 cells, 5 of them hidden', `${hand}; ${await note(page)}`);
+  await page.click('#conv .shtab[data-sheet="2"]'); await page.waitForFunction(() => /12/.test(document.querySelector('#conv .shleft')?.textContent || ''));
+  ok('comments are counted as pictures are', (await foot()) === 'photo 1 (1 picture not shown); chat 12 (12 comments not shown)', await foot());
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 });

@@ -89,7 +89,7 @@ await page.addInitScript(() => {
         if (window.__fail[name]) { delete window.__fail[name]; return res(502, { error: 'storing the file failed: gateway down' }); }
         return res(200, { path: name, mime: rec.type, bytes: rec.size, binary: !/^text\//.test(rec.type) });
       }
-      if (/^\/runs\/\d+\/raw/.test(path)) return res(200, 'PNGDATA');
+      if (/^\/runs\/\d+\/raw/.test(path)) return res(200, Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))); // (one that is drawn: a broken one says so)
       if (/^\/runs\/\d+\/(message|answer)$/.test(path)) return res(200, { ok: 'true' });
       m = path.match(/^\/runs\/(\d+)$/);
       if (m && method === 'DELETE') { window.__deleted.push(+m[1]); return res(200, { ok: 'true' }); }

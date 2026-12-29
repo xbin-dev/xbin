@@ -8,7 +8,9 @@
 // A file opens as what it is (file-view.js, D442): a workbook as its sheets, a
 // PDF as its pages, a picture; large, in the pane beside the chat, which takes
 // the view as it stands here. A text that has a view too (a table, a drawing,
-// Markdown) goes from one to the other.
+// Markdown) goes from one to the other; a view reads its file itself, so the
+// text is asked for when it is what one wants to see. What doesn't come says
+// why, and is asked for again by itself (file-says.js).
 //
 // Editable on purpose: fixing a typo and Render is the fastest debug loop
 // there is. A save sends back the version that was read, so a write the
@@ -18,13 +20,15 @@
 // it shows what was saved, and the words say so. A viewer reads and downloads.
 import { html, nothing, repeat } from '/vendor/lit-all.min.js';
 import * as actions from './model/actions.js';
+import { dropped, makeAsks } from './model/asks.js';
 import { whoReads } from './model/docs.js';
 import { zipName } from './model/report-links.js';
 import { openMenu, SEP } from './menu.js';
 import { fileTree, hasDirs, toggled } from './model/file-tree.js';
 import { loadImage } from './page-media.js';
-import { both, fileIcon, scaled, viewOf } from './model/file-views.js';
-import { makeView } from './file-view.js';
+import { both, fileIcon, pause, said, scaled, viewOf } from './model/file-views.js';
+import { BROKEN, ground, makeView, style } from './file-view.js';
+import { ended, failure, saysTpl, staleWords } from './file-says.js';
 import { WIDTHS, PREVIEW } from './model/shown.js';
 import { ctx as page } from './web-ext.js';
 
@@ -32,7 +36,10 @@ const isHtml = (p) => /\.html?$/i.test(p || '');
 const isImg = scaled;
 const baseName = (p) => String(p).split('/').pop();
 const dirName = (p) => String(p).slice(0, String(p).length - baseName(p).length);
+/** pathTpl(path): a file in a head: its own name first to the eye, whole; its directory after it, muted, which is what is cut (index.html .fpath). In the page the path is in its order. */
+export const pathTpl = (path) => html`<span class="fdir">${dirName(path)}</span><span class="fn">${baseName(path)}</span>`;
 const iconOf = (f) => fileIcon(f) || (isHtml(f.path) ? 'window' : /\.(js|mjs|ts|py|go|css|sh|json|sql)$/i.test(f.path) ? 'code' : f.binary ? 'file' : 'doc');
+const iconTpl = (f) => html`<bx-icon name=${iconOf(f)} class=${iconOf(f) === 'play' ? 'fplay' : nothing}></bx-icon>`;
 // a picture's box in the panel: its own shape, never enlarged, at most TALL; not known: a fixed one it is fitted into
 const TALL = 360;
 const boxOf = (f) => (f.w && f.h ? [Math.max(24, Math.round(f.w * Math.min(1, TALL / f.h))), `${f.w} / ${f.h}`] : [TALL, '4 / 3']);
@@ -43,33 +50,43 @@ const isNew = (sel) => !!sel && sel.path == null;
  * preview() is the open render pane; openLarge(file, view, draft) shows one in
  * it, with the view it has here (draft: of what is typed and not saved);
  * written(run, file) tells it that one was saved; changed() draws the panel again.
- * Answers {tpl(can), open(path | null), load(), reset(run), list}.
+ * Answers {tpl(can), open(path | null, {text}), load(), reset(run), list} and,
+ * for the panel around it, where its list is, leaving(el, on), placed(el), and who
+ * has the keys: rowTo(path), a file's row; keysOn(), whatever is there now.
  */
 export function makeFiles({ app, rawBlob, openPreview, openLarge, written, closePreview, preview, changed }) {
   let run = null;
   let list = null;          // the files, null until read
-  let err = '';
-  let sel = null;           // the one open: {path (null: a new one), file, name, img, busy, err, stale, view, text (shown as its text)}
+  let late = null;          // why they aren't here, or aren't those there are now (failure)
+  let err = '';             // what else went wrong
+  let sel = null;           // the one open: {path (null: a new one), file, name, img (its preview), word (instead of it, or of a newer one), pic (which was asked for last), busy, err, stale, late (failure: why its text isn't here), view, there (a promise: it was loaded, or wasn't), text (shown as its text), at (where one was in that)}
   let folds = { shut: new Set(), open: new Set() }; // the directories the reader closed and opened, in this conversation
   let flat = false;         // one list instead of the tree: the person's pick
   actions.loadFilesFlat().then((on) => { if (on !== flat) { flat = on; changed(); } }).catch(() => {});
+  let top = 0, drawn = '';  // where the list is scrolled to; what is drawn: 'list', 'view', 'text' (or what stands for it), ''
   const picked = new Set(); // ticked, for one zip or one Delete (paths)
   const drafts = new Map(); // `${run}:${path}` → what is typed and not saved: {text, base: the version it was typed over}
   const key = (p) => `${run}:${p ?? ''}`;
+  const asks = makeAsks();
 
-  const shut = () => { if (sel && sel.view) sel.view.close(); if (sel && sel.img) URL.revokeObjectURL(sel.img); sel = null; };
+  const shut = () => { if (sel) { asks.drop('text'); ended(sel.late); clearTimeout(sel.again); if (sel.view) sel.view.close(); if (sel.img) URL.revokeObjectURL(sel.img); } sel = null; };
   function reset(id) {
-    shut();
-    run = id; list = null; err = ''; picked.clear(); folds = { shut: new Set(), open: new Set() };
+    shut(); ended(late);
+    run = id; list = late = null; err = ''; top = 0; drawn = ''; picked.clear(); folds = { shut: new Set(), open: new Set() };
   }
 
-  async function load() {
-    const id = run;
+  let asked = 0, taken = 0; // (several may be on their way: one that comes after that to a later question isn't taken)
+  async function load(n = 1) {
+    const id = run, mine = ++asked;
     if (id == null) return;
-    let l = null, e = '';
-    try { l = (await actions.files(id)) || []; } catch (x) { e = x.message; }
-    if (run !== id) return;
-    err = e;
+    ended(late); // (what it says stays until there is an answer)
+    let l = null, e = null;
+    try { l = (await actions.files(id)) || []; } catch (x) { e = x; }
+    if (run !== id || mine < taken) return;
+    taken = mine;
+    ended(late); // (of another question that didn't come meanwhile)
+    late = e && failure(e, () => load(n + 1), n);
+    err = '';
     if (l) {
       list = l;
       for (const p of [...picked]) if (!l.some((f) => f.path === p)) picked.delete(p); // gone since
@@ -80,37 +97,71 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     changed(l);
   }
 
-  // open: one of them (null: a new one); it is read when it is text
-  async function open(path) {
+  // Where one is: noted when something else is about to be drawn there, and it is so again when it is drawn after that: the
+  // list after a file, a text after its view. (el: the box all of it stands in; on: are the files what is drawn next?)
+  const whatIs = (on) => (!on ? '' : !sel ? (list ? 'list' : '') : sel.view && !sel.text ? 'view' : 'text');
+  function leaving(el, on) {
+    if (!el || drawn === whatIs(on)) return;
+    const t = drawn === 'text' && sel && el.querySelector('#fl-body');
+    if (drawn === 'list') top = el.scrollTop; else if (t) sel.at = [t.scrollTop, t.selectionStart, t.selectionEnd];
+  }
+  function placed(el) {
+    const is = whatIs(!!el), t = is === 'text' && el.querySelector('#fl-body');
+    if (is !== drawn) {
+      if (is === 'list') el.scrollTop = top; else if (is === 'view') sel.view.moved(); else if (t && sel.at) { t.setSelectionRange(sel.at[1], sel.at[2]); t.scrollTop = sel.at[0]; }
+    }
+    drawn = is;
+  }
+
+  // open: one of them (null: a new one), as its view where it has one; text: to be edited
+  async function open(path, { text } = {}) {
     shut();
-    const s = sel = { path, file: null, name: '', img: '', busy: false, err: '', stale: false };
+    const s = sel = { path, file: null, name: '', img: '', busy: false, err: '', stale: false, text };
     changed();
     keysTo(path == null ? '#fl-path' : '#fl-back');
     if (path == null) return;
-    await read(s);
-    if (sel === s && s.view && !s.text && keysHere()) s.view.focus();
+    const there = read(s);
+    if (list) load(); // (somebody else may have written it since the list was read, and the page isn't told of that)
+    await there;
+    if (sel !== s || !keysHere()) return;
+    if (s.view && !s.text) {
+      // (one that takes no keys before it is there: then, where one goes by the keys and they are still on the way back)
+      if (!s.view.focus()) s.there.then(() => { if (sel === s && s.view && document.activeElement?.matches('#fl-back:focus-visible')) s.view.focus(); });
+    } else if (text) { keysTo('#fl-body'); document.querySelector('#conv #fl-body')?.setSelectionRange(0, 0); }
   }
   // The keys: what was pressed is gone from the panel, and they go on at what took its place, unless they are elsewhere
   // on the page by now (someone is typing)
   const keysHere = () => { const a = document.activeElement; return !a || a === document.body || !!a.closest('#conv'); };
   const keysTo = (at) => { if (keysHere()) document.querySelector(`#conv ${at}`)?.focus({ preventScroll: true }); };
-  async function read(s) {
+  // keysOn: what they were on is gone from the panel: on the way back, or in the list on the first row that is seen
+  function keysOn() {
+    const top = document.querySelector('#conv .cvbd')?.getBoundingClientRect().top || 0;
+    if (sel) keysTo('#fl-back'); else [...document.querySelectorAll('#conv .fopen')].find((e) => e.getBoundingClientRect().top >= top)?.focus({ preventScroll: true });
+  }
+  // words: is it its text that is shown?
+  const words = (s, f) => !both(f) || (s.text ?? (both(f) === 'text' || drafts.has(key(s.path))));
+  async function read(s, n = 1) {
     const id = run;
+    ended(s.late); // (what it says stays until there is an answer)
     try {
       if (!list) { list = (await actions.files(id)) || []; if (run !== id) return; }
       const f = list.find((x) => x.path === s.path);
+      if (f && !f.binary && !s.file) { s.file = { ...f }; changed(); } // (what the list knows of it is there at once: the head is whole)
       // (a picture stored before its size was: this one's is read)
-      const full = f && f.binary && (f.w || !isImg(f)) ? f : await actions.file(id, s.path);
+      const full = f && (f.binary ? f.w || !isImg(f) : !words(s, f)) ? f : await actions.file(id, s.path, 0, asks.one('text'));
       if (sel !== s) return;
       s.file = { ...(f || {}), ...full, path: s.path };
-      s.err = ''; s.stale = false;
+      s.err = ''; s.stale = false; s.late = null;
       if (isImg(s.file)) picture(s, id, false); else see(s);
-    } catch (e) { s.err = e.message; }
+    } catch (e) {
+      if (sel !== s || dropped(e)) return;
+      s.late = failure(e, () => read(s, n + 1), n);
+    }
     changed();
   }
   // now: the open file as it is now, where the version that was read isn't kept any more
   async function now(s) {
-    try { const l = await actions.files(run); if (sel !== s) return; list = l || []; } catch (e) { s.err = e.message; changed(); return; }
+    try { const l = await actions.files(run); if (sel !== s) return; list = l || []; } catch (e) { if (sel === s) { s.err = said(e); changed(); } return; }
     read(s);
   }
   // see: the open file's view, where it has one and isn't shown as its text; what is typed and not saved is what is seen,
@@ -120,15 +171,23 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     if (s.text === undefined) s.text = both(s.file) === 'text' || !!d;
     if (s.view && s.view.kind !== k) { s.view.close(); s.view = null; }
     if (!k || s.text) return;
-    if (!s.view) s.view = makeView(run, s.file, { current: () => now(s) });
-    s.view.load(d ? { ...s.file, content: d.text } : s.file);
+    if (!s.view) s.view = makeView(run, s.file, { current: () => now(s), keys: () => keysTo('#fl-back') });
+    s.there = s.view.load(d ? { ...s.file, content: d.text } : s.file);
   }
   // picture: the open file as a preview for its box; whole: the file itself, in its place
   const imgOf = (id, f) => ({ run: id, path: f.path, version: f.version || 0, sha: (f.sha256 || '').slice(0, 12), mime: f.mime || '', bytes: f.bytes || 0, w: f.w || 0, h: f.h || 0, standing: 'now' });
-  function picture(s, id, whole) {
+  function picture(s, id, whole, n = 1) {
     const w = whole ? 0 : WIDTHS.find((x) => x === PREVIEW || x >= boxOf(s.file)[0] * (globalThis.devicePixelRatio || 1)); // (one picture, looked at: never less than its pixels)
-    loadImage(imgOf(id, s.file), w ? { w } : {}).then((b) => { if (sel !== s) return; if (s.img) URL.revokeObjectURL(s.img); s.img = URL.createObjectURL(b); s.word = ''; changed(); })
-      .catch((e) => { if (sel === s) { s.word = e.word || e.message; changed(); } });
+    const mine = s.pic = {}, on = () => sel === s && s.pic === mine; // (an older one may come after a newer)
+    const show = (url, word) => { if (s.img) URL.revokeObjectURL(s.img); s.img = url; s.word = word; };
+    clearTimeout(s.again);
+    loadImage(imgOf(id, s.file), w ? { w } : {}).then((b) => { if (on()) { show(URL.createObjectURL(b), ''); changed(); } })
+      .catch((e) => {
+        if (!on()) return;
+        // (what there is stays while the newer one may still come)
+        if (e.again) { s.word = e.word || said(e); s.again = setTimeout(() => picture(s, id, whole, n + 1), pause(n)); } else show('', e.word || said(e));
+        changed();
+      });
   }
   const large = (s) => { if (!(page.media && page.media.openFile(imgOf(run, s.file)))) picture(s, run, true); }; // (an older xbind has no large view)
   // openBig: large, with the view it has here; the panel goes back to its list then
@@ -137,12 +196,19 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     const s = sel && sel.path === f.path ? sel : null, view = s && !s.text ? s.view : null;
     if (view) s.view = null;
     openLarge(s ? s.file : f, view, !!view && view.kind !== 'sheet' && drafts.has(key(f.path)));
-    if (s) back();
+    if (s) back(); else load(); // (as in open: the pane says so where there is a newer one)
   }
   function back() {
     const at = sel && sel.path;
     shut(); changed();
-    if (keysHere()) [...document.querySelectorAll('#conv .frow')].find((r) => r.dataset.path === at)?.querySelector('.fopen')?.focus({ preventScroll: true });
+    if (keysHere()) rowTo(at);
+  }
+  // rowTo: the keys are on the row of a file, which is in sight; false: the list isn't shown, or it isn't in it
+  function rowTo(path) {
+    const r = [...document.querySelectorAll('#conv .frow')].find((x) => x.dataset.path === path);
+    r?.scrollIntoView({ block: 'nearest' });
+    r?.querySelector('.fopen')?.focus({ preventScroll: true });
+    return !!r;
   }
 
   async function save() {
@@ -167,7 +233,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
       written(id, f);
       await load();
     } catch (e) {
-      s.busy = false; s.err = e.message;
+      s.busy = false; s.err = said(e);
       changed();
       // written meanwhile (the backend's 409): the way on is the file as it is now
       const f = ((await actions.files(id).catch(() => null)) || []).find((x) => x.path === path);
@@ -175,7 +241,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     }
   }
 
-  const download = async (f) => { try { globalThis.xbin.download(baseName(f.path), await rawBlob(run, f.path)); } catch (e) { alert(e.message); } };
+  const download = async (f) => { try { globalThis.xbin.download(baseName(f.path), await rawBlob(run, f.path)); } catch (e) { alert(said(e)); } };
   // gone: files just deleted: the pane closes when it showed one of them
   function gone(paths) {
     for (const p of paths) { picked.delete(p); drafts.delete(key(p)); }
@@ -185,14 +251,15 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
   }
   async function remove(f) {
     if (!confirm(`Delete "${f.path}"?`)) return;
-    try { await actions.deleteFile(run, f.path); } catch (e) { alert(e.message); return; }
+    try { await actions.deleteFile(run, f.path); } catch (e) { alert(said(e)); return; }
     gone([f.path]);
-    load();
+    await load();
+    if (!sel && document.activeElement === document.body) keysOn(); // (the menu it was chosen in is closed)
   }
   async function zip(paths) {
     const all = paths.length === list.length;
     err = '';
-    try { globalThis.xbin.download(zipName(run), await actions.zipFiles(`/api/${globalThis.xbin.self}`, run, all ? [] : paths)); } catch (e) { err = e.message; }
+    try { globalThis.xbin.download(zipName(run), await actions.zipFiles(`/api/${globalThis.xbin.self}`, run, all ? [] : paths)); } catch (e) { err = said(e); }
     changed();
   }
   async function removeAll(paths) {
@@ -209,8 +276,10 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
   const factsOf = (f) => `${f.path}. ${[f.binary || f.mime ? f.mime : 'text', actions.fmtBytes(Number(f.bytes) || 0), f.version && `version ${f.version}`].filter(Boolean).join(', ')}.`;
 
   function menuOf(f, at, can) {
+    const edit = !f.binary && can, view = both(f) === 'view'; // (what a click opens isn't the text)
     openMenu(at, [
-      { label: f.binary || !can ? 'Open' : 'Edit', icon: iconOf(f), action: 'open', run: () => open(f.path) },
+      (view || !edit) && { label: 'Open', icon: iconOf(f), action: 'open', run: () => open(f.path) },
+      edit && { label: 'Edit', icon: 'edit', action: view ? 'edit' : 'open', run: () => open(f.path, { text: true }) },
       isHtml(f.path) && { label: 'Render', icon: 'eye', action: 'render', run: () => openPreview(f.path, f.version, false) },
       viewOf(f) && { label: 'Show large', icon: 'maximize', action: 'large', run: () => openBig(f) },
       { label: 'Download', icon: 'download', action: 'download', run: () => download(f) },
@@ -257,15 +326,17 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     const more = (at) => menuOf(f, at, can);
     return html`<div class="frow" data-path=${f.path} @contextmenu=${(e) => { e.preventDefault(); more(e); }}>
       <input type="checkbox" data-fp aria-label=${`Select ${f.path}`} .checked=${picked.has(f.path)} @change=${(e) => { if (e.target.checked) picked.add(f.path); else picked.delete(f.path); changed(); }}>
-      <button class="fopen" data-fe style=${indent(depth, hasDirs(list) ? 18 : 4)} data-tip=${factsOf(f)} @click=${() => open(f.path)}><bx-icon name=${iconOf(f)}></bx-icon><span class="fn">${baseName(f.path)}</span>${depth == null && dirName(f.path) ? html`<span class="fdir">${dirName(f.path)}</span>` : nothing}</button>
+      <button class="fopen" data-fe style=${indent(depth, hasDirs(list) ? 18 : 4)} data-tip=${factsOf(f)} @click=${() => open(f.path)}>${iconTpl(f)}<span class="fn">${baseName(f.path)}</span>${depth == null && dirName(f.path) ? html`<span class="fdir">${dirName(f.path)}</span>` : nothing}</button>
       <span class="fsz">${actions.fmtBytes(Number(f.bytes) || 0)}</span>
       <button class="btn ghost btnsm icon" data-fdl aria-label=${`Download ${f.path}`} data-tip="Download" @click=${() => download(f)}><bx-icon name="download"></bx-icon></button>
       <button class="btn ghost btnsm icon" data-fm aria-label=${`More for ${f.path}`} aria-haspopup="menu" @click=${(e) => more(e.currentTarget)}><bx-icon name="ellipsis"></bx-icon></button></div>`;
   }
 
+  const whyTpl = (e, again) => { style(); return saysTpl(e, { again }); };
+
   function listTpl(can) {
-    if (!list) return err ? html`<div class="err cvpad">${err}</div>` : html`<div class="empty">Loading…</div>`;
-    const n = picked.size;
+    if (!list) return late ? whyTpl(late.e, () => load()) : html`<div class="empty cvload">Loading…</div>`;
+    const n = picked.size, bad = err || (late && late.n > 2 ? said(late.e) : ''); // (the list there is stays: most often it is only a moment)
     const all = (e) => { picked.clear(); if (e.target.checked) for (const f of list) picked.add(f.path); changed(); };
     return html`<div class="cvbar">
         ${list.length ? html`<input type="checkbox" id="fl-all" aria-label="Select all files" .checked=${n > 0 && n === list.length} .indeterminate=${n > 0 && n < list.length} @change=${all}>
@@ -275,7 +346,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
           ${can ? html`<button class="btn rm btnsm" id="fl-bdel" @click=${() => removeAll(list.map((f) => f.path).filter((p) => picked.has(p)))}>Delete</button>` : nothing}`
         : can ? html`<button class="btn ghost btnsm" id="fl-new" @click=${() => open(null)}><bx-icon name="plus"></bx-icon>New file</button>` : nothing}
         ${hasDirs(list) ? html`<button class="btn ghost btnsm icon" id="fl-flat" aria-label=${flat ? 'Show directories' : 'Show one list'} data-tip=${flat ? 'Show directories' : 'Show one list'} @click=${() => { flat = !flat; actions.saveFilesFlat(flat).catch(() => {}); changed(); }}><bx-icon name=${flat ? 'folder' : 'list'}></bx-icon></button>` : nothing}</div>
-      ${err ? html`<div class="err cvpad" id="fl-berr">${err}</div>` : nothing}
+      ${bad ? html`<div class="err cvpad" id="fl-berr">${bad}</div>` : nothing}
       ${list.length ? html`<div class="flist" @keydown=${arrows}>${flat ? repeat(list, (f) => f.path, (f) => rowTpl(f, can))
         : repeat(fileTree(list, folds), (r) => r.dir || r.file.path, (r) => (r.dir ? dirTpl(r, can) : rowTpl(r.file, can, r.depth)))}</div>` : html`<div class="empty">No files yet</div>`}`;
   }
@@ -283,33 +354,37 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
   function fileTpl(can) {
     const s = sel, f = s.file, bin = f && f.binary;
     const draft = drafts.get(key(s.path));
+    const here = isNew(s) || !!(f && (bin || draft || f.content != null)); // (its text may be on its way)
     const text = draft ? draft.text : (f && f.content) ?? '';
     const dirty = isNew(s) ? !!(text || s.name) : !!draft && draft.text !== (f && f.content);
     const seen = !!s.view && !s.text, other = f && both(f); // the view is what is drawn; there is a text beside it
     const turn = () => {
-      s.text = !s.text; see(s); changed();
-      // (written meanwhile, while something was typed: a table is as it is now)
-      const now = !s.text && viewOf(f) === 'sheet' && (list || []).find((x) => x.path === s.path);
-      if (now && now.version > f.version) read(s);
+      s.text = !s.text;
+      if (!s.text) { asks.drop('text'); s.late = ended(s.late); }
+      see(s); changed();
+      // (its text isn't here yet; or it was written meanwhile, while something was typed: a table is as it is now)
+      const now = viewOf(f) === 'sheet' && (list || []).find((x) => x.path === s.path);
+      if (s.text ? f.content == null : now && now.version > f.version) read(s);
     };
+    const say = s.err || (here && s.late ? staleWords(s.late.e) : s.img && s.word ? 'A newer version didn’t load' : '');
     const type = (e) => { drafts.set(key(s.path), { text: e.target.value, base: draft ? draft.base : f ? f.version : 0 }); changed(); };
     return html`<div class="cvbar">
         <button class="btn ghost btnsm icon" id="fl-back" aria-label="All files" data-tip="All files" @click=${back}><bx-icon name="arrow-left"></bx-icon></button>
         ${isNew(s) ? html`<input id="fl-path" class="mono" aria-label="Path" placeholder="report.html" .value=${s.name} @input=${(e) => { s.name = e.target.value; changed(); }}>`
-      : html`<span class="mono fpath" id="fl-name" data-tip=${f ? factsOf(f) : nothing}>${s.path}</span><span class="hsp"></span>
+      : html`<span class="mono fpath" id="fl-name" data-tip=${f ? factsOf(f) : nothing}>${pathTpl(s.path)}</span><span class="hsp"></span>
           ${f && isHtml(s.path) ? html`<button class="btn ghost btnsm" id="fl-render" @click=${() => openPreview(s.path, f.version, false)}>Render</button>` : nothing}
           ${other ? html`<button class="btn ghost btnsm" id="fl-view" @click=${turn}><bx-icon name=${seen ? 'edit' : 'eye'}></bx-icon>${seen ? (can ? 'Edit' : 'Text') : 'Preview'}</button>` : nothing}
           ${seen || isImg(f) ? html`<button class="btn ghost btnsm icon" id="fl-large" aria-label="Show large" data-tip="Show large" @click=${() => openBig(f)}><bx-icon name="maximize"></bx-icon></button>` : nothing}
           ${f ? html`<button class="btn ghost btnsm icon" id="fl-dl" aria-label="Download" data-tip="Download" @click=${() => download(f)}><bx-icon name="download"></bx-icon></button>` : nothing}
           ${f && can ? html`<button class="btn ghost btnsm icon" id="fl-del" aria-label="Delete" data-tip="Delete" @click=${() => remove(f)}><bx-icon name="trash"></bx-icon></button>` : nothing}`}
       </div>
-      ${seen ? s.view.el : bin ? html`<div class="cvpad">${isImg(f) ? html`<button class="fprev" id="fl-pic" style=${`width:${boxOf(f)[0]}px;aspect-ratio:${boxOf(f)[1]}`} data-tip="Show it large" aria-label="Show it large" @click=${() => large(s)}>${s.img ? html`<img id="fl-img" alt=${s.path} src=${s.img}>` : s.word || nothing}</button>` : nothing}
+      ${seen ? s.view.el : bin ? html`<div class="cvpad">${isImg(f) ? html`<button class="fprev" id="fl-pic" style=${`width:${boxOf(f)[0]}px;aspect-ratio:${boxOf(f)[1]}`} data-tip="Show it large" aria-label="Show it large" @click=${() => large(s)}>${s.img ? html`<img id="fl-img" alt=${s.path} src=${s.img} @load=${ground} @error=${() => { URL.revokeObjectURL(s.img); s.img = ''; s.word = f.bytes ? BROKEN : 'Empty'; changed(); }}>` : s.word || nothing}</button>` : nothing}
           <div class="muted" data-tip=${`The agent ${whoReads(s.path, f.mime, isImg(f))}.`}>${f.mime || 'binary'}, ${actions.fmtBytes(Number(f.bytes) || 0)}</div></div>`
-      : !f && !isNew(s) ? (s.err ? nothing : html`<div class="empty">Loading…</div>`)
+      : !here ? (s.late ? whyTpl(s.late.e, () => read(s)) : html`<div class="empty cvload">Loading…</div>`)
       : html`<textarea id="fl-body" class="mono" aria-label="Content" spellcheck="false" ?readonly=${!can} .value=${text} @input=${type}></textarea>`}
-      ${s.err || (can && !bin && (!seen || dirty) && (f || isNew(s))) ? html`<div class="cvbar cvft"><span class="err" id="fl-err">${s.err}</span>${seen && dirty && !s.err ? html`<span class="muted" id="fl-draft">Not saved</span>` : nothing}${s.stale ? html`<button class="btn ghost btnsm" id="fl-theirs" @click=${() => { drafts.delete(key(s.path)); read(s); }}>Load the new version</button>` : nothing}<span class="hsp"></span>
-        ${can && !bin && (f || isNew(s)) ? html`<button class="btn btnsm" id="fl-save" ?disabled=${!dirty || s.busy} @click=${save}>${s.busy ? 'Saving…' : 'Save'}</button>` : nothing}</div>` : nothing}`;
+      ${say || (can && !bin && here && (!seen || dirty)) ? html`<div class="cvbar cvft"><span class="err" id="fl-err">${say}</span>${seen && dirty && !say ? html`<span class="muted" id="fl-draft">Not saved</span>` : nothing}${s.stale ? html`<button class="btn ghost btnsm" id="fl-theirs" @click=${() => { drafts.delete(key(s.path)); read(s); }}>Load the new version</button>` : nothing}<span class="hsp"></span>
+        ${can && !bin && here ? html`<button class="btn btnsm" id="fl-save" ?disabled=${!dirty || s.busy} @click=${save}>${s.busy ? 'Saving…' : 'Save'}</button>` : nothing}</div>` : nothing}`;
   }
 
-  return { tpl: (can) => (sel ? fileTpl(can) : listTpl(can)), open, load, reset, get list() { return list; } };
+  return { tpl: (can) => (sel ? fileTpl(can) : listTpl(can)), open, load, reset, leaving, placed, rowTo, keysOn, get list() { return list; } };
 }

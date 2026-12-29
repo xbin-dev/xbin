@@ -8,7 +8,7 @@ import { makeView } from './file-view.js';
 /** makeFilePane($, current): current() shows the file as it is now, where the version shown isn't kept any more. */
 export function makeFilePane($, current) {
   let view = null, at = '';
-  const drop = () => { if (view) { view.close(); view.el.remove(); } view = null; at = ''; $('prev-dl').hidden = true; };
+  const drop = () => { if (view) { view.close(); view.el.remove(); } view = null; at = ''; $('prev-dl').hidden = true; $('prev-icon').classList.remove('fplay'); $('main').classList.remove('prev-file'); };
   return {
     drop,
     /**
@@ -23,12 +23,16 @@ export function makeFilePane($, current) {
         view = given || makeView(run, f);
         if (!view) return Promise.resolve(new Error('it has no view'));
         at = key;
-        view.host.current = current;
-        $('preview').querySelector('.pbody').append(view.el);
+        Object.assign(view.host, { current, keys: () => $('preview').focus({ preventScroll: true }) });
+        // (moved where the browser can: a document's frame that is taken out and put elsewhere begins anew, at its first page)
+        const body = $('preview').querySelector('.pbody');
+        try { body.moveBefore(view.el, null); } catch { body.append(view.el); }
       }
       $('prevframe').hidden = $('prev-src').hidden = $('prev-zoom').hidden = true;
       $('prev-dl').hidden = false;
+      $('main').classList.add('prev-file');
       $('prev-icon').setAttribute('name', fileIcon(f) || 'doc');
+      $('prev-icon').classList.toggle('fplay', fileIcon(f) === 'play');
       if (!given) return view.load(f);
       view.moved();
       return Promise.resolve(null);

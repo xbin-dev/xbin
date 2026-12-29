@@ -354,6 +354,7 @@
     /* a picture among the files: its box, its preview in it once it is there */
     .bx .fprev { box-sizing: border-box; max-width: 100%; height: auto; min-height: 0; display: block; padding: 0; margin: 0 0 8px; cursor: zoom-in; overflow: hidden; background: var(--bx-code-bg); color: var(--bx-muted); border: 1px solid var(--bx-border); border-radius: var(--bx-radius); }
     .fprev img { display: block; width: 100%; height: 100%; object-fit: contain; }
+    .fprev img, .fvpic img { background: #fff; } .fprev img.fvnight, .fvpic img.fvnight { background: #1F2028; } /* theme-ok: a picture's own paper, in either theme (file-view.js ground) */
     .bx textarea { resize: vertical; }
     .bx input.mono, .bx textarea.mono { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); }
     /* buttons (product-ui 6): .btn is the primary — the accent with its ink —,
@@ -457,10 +458,12 @@
     .bx .preview:focus-visible { outline: none; box-shadow: none; } /* (a file's view that takes no keys of its own: file-pane.js) */
     .main.prev-max #timeline { display: none; }
     .main.prev-max .preview { flex: 1 1 auto; }
+    /* A file that is large in a low tile (file-pane.js) has the message box's room too: with it, it had less than in the panel. (Not a report: one looks at it and asks for a change.) */
+    @media (max-height: 500px) { .main.prev-max.prev-file :is(.queue, .attach, .composer):not(:focus-within) { display: none; } }
     .preview .phd { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 12px;
                     border-bottom: 1px solid var(--bx-border); }
     .preview .phd > bx-icon { color: var(--bx-muted); }
-    .preview .ppath { flex-shrink: 999; min-width: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .preview .ppath { flex-shrink: 999; min-width: 40px; }
     .preview .badge { color: var(--bx-muted); }
     .preview .btn { flex: none; white-space: nowrap; }
     .preview .pwarn { display: inline-flex; align-items: center; gap: 4px; color: var(--bx-warn); white-space: nowrap; overflow: hidden;
@@ -613,7 +616,8 @@
     .bx .cvtab:hover { background: none; color: var(--bx-text); }
     .bx .cvtab[aria-selected=true] { color: var(--bx-text); font-weight: 600; border-bottom-color: var(--bx-accent); }
     .cvtab .n { font-weight: 400; color: var(--bx-muted); font-variant-numeric: tabular-nums; }
-    .cvbd { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+    .cvbd { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; } .cvbd[hidden] { display: none; }
+    .cvload { animation: cvload 0.2s step-end; } @keyframes cvload { from { visibility: hidden; } } /* (what comes at once says nothing first) */
     .cvbar { flex: none; box-sizing: border-box; min-height: 36px; display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 12px; }
     .cvbar .muted { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
     .cvbar > input:not([type=checkbox]) { flex: 1; min-width: 0; }
@@ -624,13 +628,16 @@
     .frow:hover { background: var(--bx-hover); }
     .bx .frow .fopen { flex: 1; min-width: 0; min-height: var(--bx-row); display: flex; align-items: center; gap: 6px; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; padding: 0 0 0 4px; cursor: pointer; text-align: left; }
     .frow .fopen > bx-icon { flex: none; color: var(--bx-muted); }
+    .fplay { box-sizing: border-box; width: 12px; height: 12px; margin: 2px; padding: 1.5px; box-shadow: inset 0 0 0 1.5px; } /* sound, film: the play mark in a frame, as large as the other icons: bare it is a closed directory's caret */
     .bx .fdirow .fopen { padding-left: 0; gap: 4px; } .fdirow .fn { font-weight: 600; }
     .frow .fn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .frow .fdir { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
     .frow .fsz { flex: none; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); font-variant-numeric: tabular-nums; }
     .bx .frow .btn.icon, .bx .cvbar .btn.icon, .bx .mrow .btn.icon { border-color: transparent; background: none; color: var(--bx-muted); }
     .bx .frow .btn.icon:hover, .bx .cvbar .btn.icon:hover, .bx .mrow .btn.icon:hover { color: var(--bx-text); background: var(--bx-control-hover); }
-    .fpath { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; unicode-bidi: plaintext; }
+    .fpath { min-width: 0; }
+    .fpath, .preview .ppath { display: flex; gap: 6px; overflow: hidden; white-space: nowrap; }
+    :is(.fpath, .ppath) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; } :is(.fpath, .ppath) > .fn { order: -1; } :is(.fpath, .ppath) > .fdir { flex-shrink: 9999; color: var(--bx-muted); } .fdir:empty { display: none; }
     .bx .cvbd > textarea { flex: 1; min-height: 120px; margin: 0; padding: 8px 12px; border: 0; border-top: 1px solid var(--bx-border); border-radius: 0; resize: none; }
     .cvmem { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; }
     .mrow { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }

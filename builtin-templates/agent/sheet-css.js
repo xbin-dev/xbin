@@ -5,7 +5,9 @@
 // The grid's own layers, from below: the cells; a text that runs on over its
 // neighbours and the cell you are on; the frozen columns, whose rows lie over
 // each other from the top down where a merged cell reaches into the next ones
-// (sheet-draw.js gives them their z-index); the letters and the frozen rows.
+// (sheet-draw.js gives them their z-index); a row of headings that stays once it
+// is reached (.shhead is as long as what it stays over); the letters and the
+// frozen rows.
 export const SHEET_CSS = `
 .shv { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; background: var(--bx-panel); color: var(--bx-text); }
 .shdig { position: absolute; visibility: hidden; font: var(--bx-font-meta); letter-spacing: 0; font-variant-numeric: tabular-nums; }
@@ -33,13 +35,15 @@ export const SHEET_CSS = `
 .shgrid.shghost .shall { animation: shlate 0.2s step-end; } /* (an answer that comes at once shows no grey first) */
 @keyframes shlate { from { visibility: hidden; } }
 .shtop { position: sticky; top: 0; z-index: 9999; background: var(--bx-panel); }
-.shtop.shfz { box-shadow: 0 1px 0 var(--bx-border-strong); }
+.shtop.shfz, .shrow.shfz { box-shadow: 0 1px 0 var(--bx-border-strong); }
 .shrow { position: absolute; left: 0; right: 0; pointer-events: none; } .shrow > * { pointer-events: auto; } /* (it lies over a merged cell that reaches down into it) */
+.shhead { position: absolute; left: 0; right: 0; bottom: 0; z-index: 9998; pointer-events: none; } .shhead > .shrow { position: sticky; left: auto; right: auto; background: var(--bx-panel); }
 .shfix { position: sticky; left: 0; z-index: 2; height: 100%; background: var(--bx-panel); }
 .shfix.shfz { box-shadow: 1px 0 0 var(--bx-border-strong); }
 .shl, .shn { position: absolute; top: 0; box-sizing: border-box; height: 100%; display: flex; align-items: center; justify-content: center; background: var(--bx-panel-2); color: var(--bx-muted); border-right: 1px solid var(--bx-border); border-bottom: 1px solid var(--bx-border); overflow: hidden; }
 .shn { left: 0; justify-content: flex-end; padding: 3px 6px 0 0; } /* (on a line with the texts of a row of the usual height) */
 .shl.shon, .shn.shon { background: var(--bx-selection); color: var(--bx-selection-text); }
+.shrest { position: absolute; background: var(--bx-panel-2); } .shrow.shrest { pointer-events: auto; } /* (what the file has more of) */
 
 /* (all lines are shadows, the workbook's own over the grid's: a border takes room from the text, and where two of them meet both end in a slant) */
 .shc { position: absolute; top: 0; box-sizing: border-box; height: 100%; padding: 1px 6px 2px 5px; display: flex; align-items: flex-end; overflow: hidden; box-shadow: inset -1px -1px 0 var(--shl); }
@@ -50,6 +54,7 @@ export const SHEET_CSS = `
 .shc.shfig > span { flex: none; overflow: visible; } /* (a number is drawn whole, or as ####) */
 .shc.shvt { align-items: flex-start; } .shc.shvm { align-items: center; }
 .shc.shov { overflow: visible; z-index: 1; } .shc.shov > span { flex: none; }
+.shc.shund { box-shadow: inset 0 -1px 0 var(--shl); }
 .shc.shcut { padding-right: 0; } .shc.shcut > span { flex: none; text-overflow: clip; } /* (it goes on under the frozen columns' edge) */
 .shc:is(.shov, .shcut):not(.shfl, .shth) > span { background: var(--bx-panel); }
 .shc.shth { background: var(--bx-panel-2); font-weight: 600; }
@@ -63,18 +68,18 @@ export const SHEET_CSS = `
 .shrow.shwait .shc::before, .shc.shwait::before { content: ''; align-self: center; height: 8px; width: 60%; background: var(--bx-hover); }
 
 /* under it: the sheets, and what is on this one and isn't drawn */
-.shfoot { flex: none; display: flex; align-items: stretch; min-height: 28px; border-top: 1px solid var(--bx-border); }
-.shtabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; } .shtabs::-webkit-scrollbar { display: none; }
+.shfoot { flex: none; container-type: inline-size; display: flex; align-items: stretch; min-height: 28px; border-top: 1px solid var(--bx-border); }
+.shtabs { flex: 1 1 0; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; } .shtabs::-webkit-scrollbar { display: none; } /* (never less than the open one's: sheet-view.js tabs) */
 .bx .shtab, .bx .shlist { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; border: 0; border-right: 1px solid var(--bx-border); border-radius: 0; background: none; color: var(--bx-muted); cursor: pointer; }
-.bx .shtab { max-width: 220px; padding: 0 12px; border-bottom: 2px solid transparent; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
+.bx .shtab { max-width: min(220px, 45cqw); padding: 0 12px; border-bottom: 2px solid transparent; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
 .bx .shlist { padding: 0 8px; }
 .shtab > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bx .shtab:hover, .bx .shlist:hover { background: var(--bx-hover); color: var(--bx-text); }
 .bx .shtab[aria-selected=true] { color: var(--bx-text); font-weight: 600; border-bottom-color: var(--bx-accent); }
 .bx .shfoot button:focus-visible, .bx .shbar button:focus-visible { outline: 2px solid var(--bx-focus); outline-offset: -2px; box-shadow: none; }
-.shleft { flex: none; display: flex; align-items: center; gap: 12px; padding: 0 12px; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); font-variant-numeric: tabular-nums; }
-.shleft > span { display: inline-flex; align-items: center; gap: 4px; }
-
-/* instead of it: why there is none (any file's view: file-says.js) */
-.shsay { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: center; gap: 8px 12px; padding: 24px; color: var(--bx-muted); text-align: center; border-top: 1px solid var(--bx-border); }
+/* (one line of it, as many as have room: the last ones go first) */
+.shleft { flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 12px; height: 28px; overflow: hidden; box-sizing: border-box; padding: 0 12px; color: var(--bx-muted); font: var(--bx-font-meta); line-height: 28px; letter-spacing: var(--bx-tracking-meta); font-variant-numeric: tabular-nums; }
+.shleft > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shleft bx-icon { margin-right: 4px; }
+.shleft > :is([data-left=cut], [data-left=texts]) { color: var(--bx-warn); }
 `;

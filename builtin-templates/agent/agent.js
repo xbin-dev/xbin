@@ -34,6 +34,7 @@ import './auto-triggers.js'; // …and Triggers
 import { openShare } from './share.js';
 import { makeHead, keys } from './head.js';
 import { makePanel } from './conv-panel.js'; // This conversation: its files and memory
+import { pathTpl } from './conv-files.js';
 import { syncTips } from './tooltips.js'; // data-tip: what a control is, after a rest of the pointer
 import { loadNames } from './model/model-name.js';
 import { makeClassPicker, classOptionsTpl } from './classes.js';
@@ -385,13 +386,19 @@ let prevSeen = null;    // newest render step seq observed for this run
 let prevDismissed = 0;  // render step seq the user closed on
 
 function closePreview() {
-  const keysIn = $('preview').contains(document.activeElement);
+  const keysIn = $('preview').contains(document.activeElement), file = preview?.kind === 'file' ? preview.path : '';
   preview = null;
   $('preview').hidden = true;
   maximize(false);
   dropLive();
-  if (keysIn && panel.shown) panel.focus();
+  if (keysIn && (panel.shown || file)) panel.focus(file);
   // prevSig and .srcdoc stay put, so reopening the same file is instant.
+}
+
+// prevName: what the pane shows, in its head: a file's path, or a live page's own words
+function prevName(name, words) {
+  render(words ? html`<span class="fn">${name}</span>` : pathTpl(name), $('prev-path'));
+  $('prev-path').dataset.tip = name;
 }
 
 // dropLive ends a live page (its scripts and connections go with its
@@ -417,7 +424,7 @@ function openFile(f, live, run, view, draft) {
   if (!same) dropLive();
   preview = { runId: app.sel, run: of, kind: 'file', path: f.path, ver: num(f.version), live: !!live, draft: !!draft };
   $('preview').hidden = false;
-  $('prev-path').textContent = $('prev-path').dataset.tip = f.path;
+  prevName(f.path);
   $('prev-ver').textContent = f.version ? 'v' + f.version : '';
   $('prev-ver').dataset.tip = '';
   fileNews();
@@ -443,14 +450,15 @@ function fileNews() {
   if ($('prev-warn-t').textContent !== say) $('prev-warn-t').textContent = say;
   $('prev-now').hidden = !later || preview.draft;
 }
-// showNow: the file in the pane as it is now
+// showNow: the file in the pane as it is now (the button that asked for it goes: the keys are the view's then)
 async function showNow() {
-  const p = preview;
+  const p = preview, had = document.activeElement === $('prev-now');
   try {
     const f = (await actions.files(p.run)).find((x) => x.path === p.path);
     if (preview !== p) return;
     if (!f) throw new Error(`${p.path} was deleted`);
     openFile(f, p.live, p.run);
+    if (had) filePane.focus();
   } catch (e) { alert(e.message); }
 }
 // written: a file was saved in Files: the pane that shows it goes on with it as it is now
@@ -475,7 +483,7 @@ async function openLive(det, run) {
   $('prev-src').hidden = $('prev-zoom').hidden = true;
   $('prev-reload').hidden = false;
   $('prev-icon').setAttribute('name', 'signal');
-  $('prev-path').textContent = $('prev-path').dataset.tip = liveLabel(det);
+  prevName(liveLabel(det), true);
   $('prev-ver').textContent = '';
   $('prev-warn').hidden = true;
   if (win.atBottom) win.toBottom();
@@ -498,8 +506,7 @@ async function openPreview(path, ver, live, run, links) {
   dropLive();
   preview = { runId: app.sel, run: run || app.sel, path, ver: num(ver), live: !!live, links };
   $('preview').hidden = false;
-  $('prev-path').textContent = path;
-  $('prev-path').dataset.tip = path;
+  prevName(path);
   // The pane just took height from the timeline: a chat that followed its
   // end still does.
   if (win.atBottom) win.toBottom();

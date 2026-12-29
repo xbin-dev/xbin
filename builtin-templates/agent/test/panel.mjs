@@ -131,7 +131,7 @@ const rowOf = (p) => `#conv .frow[data-path="${p}"]`;
   await page.evaluate(() => { window.__store.files[1]['notes.md'] = { content: 'the agent\'s', version: 9 }; });
   await page.click('#fl-save');
   await page.waitForSelector('#fl-theirs');
-  ok('a conflict is said, with the way on, and what was typed stays', (await page.textContent('#fl-err')).includes('it changed since you read it') && (await page.inputValue('#fl-body')) === 'mine');
+  ok('a conflict is said, with the way on, and what was typed stays', (await page.textContent('#fl-err')).includes('It changed since you read it') && (await page.inputValue('#fl-body')) === 'mine');
   await page.click('#fl-back');
   await page.click(`${rowOf('notes.md')} [data-fe]`);
   await page.waitForSelector('#fl-body');
@@ -204,7 +204,7 @@ const rowOf = (p) => `#conv .frow[data-path="${p}"]`;
   // --- follows, closes
   await page.click('#runs .run[data-id="2"]');
   await page.waitForFunction(() => document.querySelector('#conv .cvt')?.textContent === 'send the invoices');
-  ok('it follows the open conversation', await shown(page) && await page.waitForFunction(() => document.querySelector('#conv .empty')?.textContent === 'No memory yet', null, { timeout: 5000 }).then(() => true, () => false));
+  ok('it follows the open conversation', await shown(page) && await page.waitForFunction(() => document.querySelector('#conv .cvbd:not([hidden]) .empty')?.textContent === 'No memory yet', null, { timeout: 5000 }).then(() => true, () => false));
   const send = await box(page, '#send'), ask = await box(page, '#timeline .ask'), at = await box(page, '#conv');
   ok('beside, it covers neither Send nor an approval', send.r <= at.l && ask.r <= at.l, JSON.stringify({ send, ask, at }));
   await page.click('#home');

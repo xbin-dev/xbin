@@ -1,6 +1,8 @@
 // sheet-draw.js — the rows of a sheet as they are drawn (sheet-view.js, D442):
 // the letters and the numbers, the cells in sight, the frozen rows and columns,
-// merged cells, texts that run on over what is empty beside them, and numbers.
+// a row of headings that stays once it is reached, merged cells, texts that run
+// on over what is empty beside them, and numbers; and, where the file has more
+// than was read, a row or a column after the last one that says so.
 //
 //   sight(b, g)       what of book b is in sight in the grid g, and where: the
 //                     drawing, the keys and the pointer all go by b.view
@@ -11,6 +13,9 @@
 // so what reaches out of them (a merged cell, a long text) is drawn twice then:
 // in the frozen part, cut at its edge, and at its true place in the rest.
 //
+// A text runs on over the paper beside the sheet, too: how much of that there is
+// goes by the texts that were read, and only grows (b.paper).
+//
 // No number is shown that could be read as another one: where a cell has no room
 // for it it is ####, and what of a text is out of sight, or under the frozen
 // columns, fades toward there.
@@ -18,9 +23,11 @@ import { html, nothing } from '/vendor/lit-all.min.js';
 import { colours, figure, letters, reach, room, runs, span, step } from './model/sheet.js';
 
 export const HEAD = 22;   // the letters' row
+export const MORE = 22;   // the row, or the column, that says that the file has more of them
 const OVER = 4;           // rows drawn past either edge of what is in sight
 const TALLEST = 8e6;      // of one element: past some 16 million pixels a browser sets rows unevenly, past 33 it has none
 const FAR = 8000;         // how far to the left a text can begin and still reach in (a page has 600 bytes of one)
+const PAPER = 2400;       // the most there is beside the sheet: a longer text is cut there (the line over the grid has all of it)
 const FIGURE = 7, TEXT = 11; // what a cell needs beside its number, its text: the line, the room at its sides
 const LEFT = 5, RIGHT = 6; // that room, at either side (sheet-css.js .shc)
 const FADE = 26;          // about three figures: over how much of it a text that goes on out of sight fades
@@ -62,6 +69,12 @@ export function wide(v, text, face = '450', most = Infinity) {
 
 // --- where things are ------------------------------------------------------------------------
 
+/**
+ * sight(b, g) → b.view: W, H the grid's box; x, y where it is scrolled to (k: a
+ * pixel of its bar); fc, fr the last frozen column and row, fixed, froze how much
+ * they take; head a row that stays once it is reached (then froze is its height),
+ * from where it begins; c0 to c1, r0 to r1 what is in sight of the rest.
+ */
 export function sight(b, g) {
   const l = b.layout, { rows, cols } = b, W = g ? g.clientWidth : 400, H = g ? g.clientHeight : 400;
   // what is frozen stays in sight only where it leaves room for the rest
@@ -70,10 +83,12 @@ export function sight(b, g) {
   let fixed = fc ? cols.start(fc) + cols.size(fc) : 0, froze = fr ? rows.start(fr) + rows.size(fr) : 0;
   if (b.num + fixed > W * 0.55) fc = fixed = 0;
   if (HEAD + froze > H * 0.5) fr = froze = 0;
+  const head = !fr && l.head <= l.rows && rows.size(l.head) && HEAD + rows.size(l.head) <= H * 0.5 ? l.head : 0, from = head ? rows.start(head) : 0;
   // a sheet taller than an element can be: a pixel of the bar stands for k of its own
-  const all = HEAD + rows.total, k = all > TALLEST ? (all - H) / (TALLEST - H) : 1;
+  const all = HEAD + rows.total + (b.more.rows ? MORE : 0), k = all > TALLEST ? (all - H) / (TALLEST - H) : 1;
   const x = b.back || !g ? b.x : g.scrollLeft, y = b.back || !g ? Math.max(0, Math.min(b.y, all - H)) : g.scrollTop * k;
-  return (b.view = { W, H, x, y, k, fc, fr, fixed, froze, all: Math.min(all, TALLEST),
+  if (head && y > from) froze = rows.size(head);
+  return (b.view = { W, H, x, y, k, fc, fr, fixed, froze, head, from, all: Math.min(all, TALLEST),
     c0: Math.max(fc + 1, cols.at(x + fixed)), c1: cols.at(x + W - b.num),
     r0: Math.max(fr + 1, rows.at(y + froze) - OVER), r1: Math.min(l.rows, rows.at(y + H - HEAD) + OVER) });
 }
@@ -97,23 +112,46 @@ function look(b, id, own) {
   const size = s.z ? +Math.min(2.6, Math.max(0.7, s.z / 11)).toFixed(2) : 1;
   if (s.z) st += `font-size:${size}em;line-height:1.2;`;
   if (s.n) st += s.h === 'right' ? `padding-right:${6 + s.n * 9}px;` : `padding-left:${5 + s.n * 9}px;`;
-  if (s.e) st += `box-shadow:${[...s.e].map((e) => `inset ${LINE[e.toLowerCase()](e < 'a' ? 2 : 1)} 0 var(--bx-text)`).join()},inset -1px -1px 0 var(--shl);`;
+  if (s.e) st += `box-shadow:${[...s.e].map((e) => `inset ${LINE[e.toLowerCase()](e < 'a' ? 2 : 1)} 0 ${c.line || 'var(--bx-text)'}`).join()},inset -1px -1px 0 var(--shl);`;
   if (s.t) cls += ' shth';
   if (s.v) cls += s.v === 'top' ? ' shvt' : ' shvm';
   const ink = c.ink ? `color:${c.ink};` : '';
   // (a result that may be out of date is muted; only paler on a fill, and in an ink that its number format gives it: a red
   // one may be how it says that it is less than nothing)
   const pale = !!(c.fill || own);
-  x = { s, cls, size, st: st + ink, old: pale ? st + ink : st, muted: pale ? ' shold shpale' : ' shold', side: (s.n || 0) * 9, face: `${s.i ? 'italic ' : ''}${s.b ? 700 : s.t ? 600 : 450}`,
+  x = { s, cls, size, st: st + ink, old: pale ? st + ink : st, muted: pale ? ' shold shpale' : ' shold', past: c.fill && [c.ink, c.past || 'var(--bx-text)'], side: (s.n || 0) * 9, face: `${s.i ? 'italic ' : ''}${s.b ? 700 : s.t ? 600 : 450}`,
     across: s.h ? (s.h === 'right' ? ' shnum' : s.h === 'center' ? ' shmid' : '') : null };
   b.looks.set(key, x);
   return x;
 }
 
+// long: how much room a text needs, at the size it has, but for that at its sides
+const long = (v, x, k) => wide(v, x.t, x.q ? 'mono' : k.face, FAR / k.size) * k.size + k.side;
+
+// paper: how much there is beside the sheet: what the texts that go on past the last column need, of the rows that are
+// here (a page of them is looked at once: b.seen). None where the file has more columns: what is there isn't known
+function paper(v, b) {
+  if (b.more.cols) return 0;
+  for (const [from, page] of b.pages) {
+    if (!page || b.seen.has(page)) continue;
+    b.seen.add(page);
+    const merged = reach(b.merges, from, from + page.length - 1);
+    for (let i = 0; i < page.length; i++) {
+      const row = page[i] || [], r = from + i;
+      let c = row.length;
+      while (c && !(row[c - 1] && (row[c - 1].t || row[c - 1].s))) c--;
+      const x = row[c - 1], k = x && x.t && look(b, x.s, x.c);
+      if (!k || !runs(x, k.s) || !b.rows.size(r) || !b.cols.size(c) || (merged.get(r) || []).some((q) => c >= q[0] && c <= q[2])) continue;
+      b.paper = Math.min(PAPER, Math.max(b.paper, b.cols.start(c) + long(v, x, k) + TEXT - b.cols.total));
+    }
+  }
+  return b.paper;
+}
+
 // --- the grid ----------------------------------------------------------------------------------
 
 export function gridTpl(v, b, g) {
-  const l = b.layout, { rows, cols } = b, s = sight(b, g), { fc, fr, fixed, froze, c0, c1, r0, r1 } = s;
+  const l = b.layout, { rows, cols } = b, s = sight(b, g), { fc, fr, fixed, froze, c0, c1, r0, r1 } = s, beside = paper(v, b);
   const right = s.x > 0, down = s.y > 0; // is it scrolled?
   const up = HEAD + s.y / s.k - s.y;     // where the first row stands
   const sel = span(b.sel), one = sel.n === 1;
@@ -125,11 +163,13 @@ export function gridTpl(v, b, g) {
   // elements of what went, and none of the others is touched. n: how many places (never fewer than there were); first: the
   // first of them all, so that they stand in their order while nothing is scrolled
   const slots = (list, n, first, fn) => { const out = Array(n).fill(nothing); for (const i of list) out[(i - first) % n] = fn(i); return out; };
-  const across = b.across = Math.max(b.across || 1, c1 - c0 + 1), all = those(rows, r0, r1), many = r1 - r0 + 1;
+  const across = b.across = Math.max(b.across || 1, c1 - c0 + 1), all = those(rows, r0, r1).filter((r) => r !== s.head), many = r1 - r0 + 1;
   const downward = many < 400 ? (b.downward = Math.max(b.downward || 1, many)) : 0; // (0: most of them are hidden; those shown, in their order)
 
   // hashes: what a number that has no room is shown as, as a spreadsheet does: cut, it would read as a smaller one
   const hashes = (w, k) => '#'.repeat(Math.max(1, Math.floor((w - TEXT - k.side) / (wide(v, '#', k.face) * k.size))));
+
+  let run = 0; // to where the text of a cell before runs on: there are no lines under it, as in a spreadsheet
 
   // cellTpl: cell r, c, holding x (null: nothing).
   //   at.x, at.w          its left edge and its width
@@ -146,20 +186,24 @@ export function gridTpl(v, b, g) {
       let num = x.k === 'n' || (k.s.w && figure(x)); // (one doesn't wrap: half of it would be on another line)
       const wraps = k.s.w && !num;
       if (!wraps && text.includes('\n')) text = text.replace(/\s*\n\s*/g, ' '); // (a cell that doesn't wrap has one line)
-      const all = wraps ? 0 : wide(v, text, x.q ? 'mono' : k.face, FAR / k.size) * k.size + k.side;
+      const all = wraps ? 0 : long(v, x, k);
       if (all + (num ? FIGURE : TEXT) > w) {
-        if (at.row && runs(x, k.s)) far = room(at.row, c, k.s, cols, l.cols, all + TEXT);
+        if (at.row && runs(x, k.s)) far = room(at.row, c, k.s, cols, l.cols, all + TEXT, beside);
         const cut = at.edge && far > at.edge;
         if (cut) far = at.edge;
         num ||= far < all + TEXT && figure(x);
         if (num) { far = w; if (all + FIGURE > w) { tip = text; text = hashes(w, k); } } else if (cut) { cls += ' shcut'; most = far - 6; }
       }
       cls += num ? ' shfig' : wraps ? ' shwr' : far > w ? ' shov' : '';
+      run = far > w ? at.x + far : 0;
       if (far > w) most ||= far - TEXT + 1;
       if (most) own = `max-width:${most}px;`;
+      // (past its cell's fill it is on paper, where its ink there may not be seen: white, or black in the dark theme)
+      if (far > w && k.past) own += `color:transparent;background:linear-gradient(to right,${k.past[0]} ${w - LEFT - k.side}px,${k.past[1]} 0);-webkit-background-clip:text;background-clip:text;`;
       if (at.free && tip === nothing) own += fading(at, c <= fc, across, k.side, wraps ? Math.min(w - TEXT, wide(v, text, k.face, w / k.size) * k.size) : Math.min(all - k.side, num ? all : most || w - TEXT - k.side));
       if (x.q) cls += ' shno'; else if (x.e === 'o') cls += k.muted;
     }
+    if (at.x + w < run) cls += ' shund';
     if (at.wait) cls += ' shwait';
     if (inside && !one) cls += ' shin';
     if (on) cls += ' shat';
@@ -175,7 +219,8 @@ export function gridTpl(v, b, g) {
     const begins = across === ' shnum' ? w - RIGHT - side - long : across ? (w + LEFT - RIGHT - long) / 2 : LEFT + side;
     const from = begun ? 0 : s.x + b.num + fixed - x - begins, to = s.x + s.W - x - begins; // what of it is in sight
     if ((from <= 1 && to >= long - 1) || from >= long || to <= 0) return '';
-    return `mask-image:linear-gradient(to right,${from > 1 ? `transparent ${from}px,currentcolor ${from + FADE}px` : 'currentcolor 0'},${to < long - 1 ? `currentcolor ${to - FADE}px,transparent ${to}px` : 'currentcolor 100%'})`;
+    const on = 'var(--bx-text)'; // (any colour that is one: its own may be none, above)
+    return `mask-image:linear-gradient(to right,${from > 1 ? `transparent ${from}px,${on} ${from + FADE}px` : `${on} 0`},${to < long - 1 ? `${on} ${to - FADE}px,transparent ${to}px` : `${on} 100%`})`;
   }
 
   // lead: the column, left of the first in sight, whose text runs on into it
@@ -186,8 +231,7 @@ export function gridTpl(v, b, g) {
       if (!x || !(x.t || x.s)) continue;
       const k = look(b, x.s, x.c);
       if (!cols.size(c) || !runs(x, k.s) || figure(x) || (m && m.some((q) => c >= q[0] && c <= q[2]))) return 0; // (the end of a number would be another number)
-      const all = wide(v, x.t, x.q ? 'mono' : k.face, FAR / k.size) * k.size + k.side + TEXT;
-      return cols.start(c) + room(cells, c, k.s, cols, l.cols, all) > edge ? c : 0;
+      return cols.start(c) + room(cells, c, k.s, cols, l.cols, long(v, x, k) + TEXT, beside) > edge ? c : 0;
     }
     return 0;
   }
@@ -205,11 +249,12 @@ export function gridTpl(v, b, g) {
       cut: (still && under) || below ? `clip-path:inset(0 ${still ? under : 0}px ${below}px 0);` : '' });
   }
 
-  // rowTpl: row r of the part of rows first to last (the frozen ones, or the rest)
+  // rowTpl: row r of the part of rows first to last (the frozen ones, or the rest; the row of headings is one by itself)
   function rowTpl(r, first, last) {
-    const page = b.pages.get(pageOf(b, r)), cells = page ? page[r - pageOf(b, r)] || [] : null, m = merged.get(r), top = r <= fr;
+    const page = b.pages.get(pageOf(b, r)), cells = page ? page[r - pageOf(b, r)] || [] : null, m = merged.get(r), top = r <= fr, head = r === s.head;
     let deep = false; // does a cell of the frozen columns reach into the rows under this one?
     const part = (a, z, still) => {
+      if (still || right) run = 0;
       const n = still ? z : across, base = still ? 1 : fc + 1, out = Array(n + 1).fill(nothing), from = !still && right && cells ? lead(cells, r, a) : 0;
       if (from) out[n] = cellTpl(cells[from - 1], r, from, { x: b.num + cols.start(from), w: cols.size(from), row: cells, twin: from <= fc, free: true });
       for (let c = a; c <= z; c++) {
@@ -226,15 +271,22 @@ export function gridTpl(v, b, g) {
       return out;
     };
     const still = part(1, fc, true);
-    return html`<div class="shrow ${cells ? '' : 'shwait'}" role="row" aria-rowindex=${r} style=${`top:${(top ? HEAD : up) + rows.start(r)}px;height:${rows.size(r)}px`}>
+    return html`<div class="shrow ${cells ? '' : 'shwait'} ${head && froze ? 'shfz' : ''}" role="row" aria-rowindex=${r} style=${`top:${head ? HEAD : (top ? HEAD : up) + rows.start(r)}px;height:${rows.size(r)}px`}>
       <div class="shfix ${fc ? 'shfz' : ''}" role="presentation" style=${`width:${b.num + fixed}px${deep ? `;z-index:${3 + last - r}` : ''}`}><div class="shn ${r >= sel.r1 && r <= sel.r2 ? 'shon' : ''}" role="rowheader" data-n=${r} style=${`width:${b.num}px`}>${r}</div>${still}</div>${part(c0, c1, false)}</div>`;
   }
 
   const letter = (c) => html`<div class="shl ${c >= sel.c1 && c <= sel.c2 ? 'shon' : ''}" role="columnheader" data-l=${c} style=${`left:${b.num + cols.start(c)}px;width:${cols.size(c)}px;height:${HEAD}px`}>${letters(c)}</div>`;
-  return html`<div class="shall" role="presentation" style=${`width:${b.num + cols.total}px;height:${s.all}px`}>
-    <div class="shtop ${fr ? 'shfz' : ''}" role="presentation" style=${`height:${HEAD + froze}px`}>
-      <div class="shrow" role="row" style=${`top:0;height:${HEAD}px`}><div class="shfix ${fc ? 'shfz' : ''}" role="presentation" style=${`width:${b.num + fixed}px`}><div class="shn" style=${`width:${b.num}px`}></div>${those(cols, 1, fc).map(letter)}</div>${slots(those(cols, c0, c1), across, fc + 1, letter)}</div>
-      ${those(rows, 1, fr).map((r) => rowTpl(r, 1, fr))}
+  // after the last row or column that was read, where the file has more of them: one with dots for its number or letter
+  const dots = html`<bx-icon name="ellipsis"></bx-icon>`, after = `left:${b.num + cols.total}px;width:${MORE}px`, tipC = 'The file has more columns';
+  const band = b.more.cols ? html`<div class="shrest" role="presentation" data-tip=${tipC} style=${`${after};top:${HEAD}px;bottom:0`}></div>` : nothing;
+  // (what the row of headings stands in reaches from its place to the end: not farther than need be where that is too long for an element)
+  const top = s.k > 1 ? Math.max(up + s.from, s.y / s.k - 1e5) : up + s.from;
+  return html`<div class="shall" role="presentation" style=${`width:${b.num + cols.total + (b.more.cols ? MORE : beside)}px;height:${s.all}px`}>
+    <div class="shtop ${fr ? 'shfz' : ''}" role="presentation" style=${`height:${HEAD + (fr ? froze : 0)}px`}>
+      <div class="shrow" role="row" style=${`top:0;height:${HEAD}px`}><div class="shfix ${fc ? 'shfz' : ''}" role="presentation" style=${`width:${b.num + fixed}px`}><div class="shn" style=${`width:${b.num}px`}></div>${those(cols, 1, fc).map(letter)}</div>${slots(those(cols, c0, c1), across, fc + 1, letter)}${b.more.cols ? html`<div class="shl shrest" role="presentation" data-tip=${tipC} style=${`${after};height:${HEAD}px`}>${dots}</div>` : nothing}</div>
+      ${those(rows, 1, fr).map((r) => rowTpl(r, 1, fr))}${band}
     </div>
-    ${downward ? slots(all, downward, fr + 1, (r) => rowTpl(r, r0, r1)) : all.map((r) => rowTpl(r, r0, r1))}</div>`;
+    ${s.head ? html`<div class="shhead" role="presentation" style=${`top:${top}px`}>${rowTpl(s.head, s.head, s.head)}</div>` : nothing}
+    ${downward ? slots(all, downward, fr + 1, (r) => rowTpl(r, r0, r1)) : all.map((r) => rowTpl(r, r0, r1))}
+    ${b.more.rows && s.y + s.H > HEAD + rows.total - OVER * MORE ? html`<div class="shrow shrest" role="presentation" data-tip="The file has more rows" style=${`top:${up + rows.total}px;height:${MORE}px`}><div class="shfix" role="presentation" style=${`width:${b.num}px`}><div class="shn" style=${`width:${b.num}px`}>${dots}</div></div></div>` : nothing}${band}</div>`;
 }
