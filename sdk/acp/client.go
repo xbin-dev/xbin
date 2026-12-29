@@ -123,7 +123,11 @@ func (c *Client) Start(ctx context.Context, cfg Config) error {
 		c.mu.Lock()
 		c.closed = true
 		failed := c.status == StatusError
+		unfinished := c.cancelToolsLocked()
 		c.mu.Unlock()
+		for _, id := range unfinished { // nobody else says any more that they don't run
+			c.send(NewEvent(EvToolUpdate, map[string]any{"id": id, "status": "cancelled"}), false)
+		}
 		if !failed { // an error status keeps its detail; exited says the rest
 			detail := "the agent process ended"
 			if err != nil {

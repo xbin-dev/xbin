@@ -42,6 +42,8 @@ func (st *State) severalNote(s agenttools.Session) string {
 	b.WriteString("When your turn ends, every tile you changed is built and they go live together, by themselves. ")
 	// (a build in between is live for the people who use the tiles)
 	b.WriteString("tile_build does the same at once: write the whole change first, in every tile and its pages, then call it. ")
+	// (as in one tile, but until the last of them is up: AGENTS.md, Blue/green swap)
+	b.WriteString("The new versions start while the old ones still answer, on the same data: add a column or a table, don't replace or drop one. ")
 	fmt.Fprintf(&b, "Each is a git repository of its own. Name files by their whole path (%s/…), never relative to a directory. ", at)
 	b.WriteString("What a tile's own AGENTS.md says holds in that tile: read it before you change that tile. ")
 	b.WriteString("Before your turn ends, call tile_build without a tile: it builds all you changed and says what doesn't compile.")

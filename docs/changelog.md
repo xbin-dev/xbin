@@ -108,7 +108,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   opens the tile's page at it, as the documents said; the workspace agent's preview and
   `PreviewPlace` in the Go SDK take one too. A memory limit raised right when a new
   version was refused for its size starts that version. A tile's reported problem is
-  cleared at its restart again after many tiles restarted at once.
+  cleared at its restart again after many tiles restarted at once. What an agent was running when its
+  session ended says *cancelled*, no longer *running*.
 
 ## 2026-12-28 (evening)
 

@@ -2502,7 +2502,9 @@ Lifecycle facts that matter when writing backends:
   five minutes at most ([several-tiles.md](/docs/several-tiles.md#when-it-goes-live)).
   Work that mustn't be done twice needs a lock (a file in the tile's data, a row
   in its sqlite) or a mark on each piece that is done. Requests need neither: each
-  goes to one version.
+  goes to one version. And both work on the same data: a migration that adds a
+  column or a table leaves the old version working until the switch, one that
+  replaces or drops what it reads doesn't. Drop it in a later change.
 - **Failed starts retry** (D242): a start that failed for a reason that
   can clear by itself is started again after 10 s, 1 min and 5 min — each a
   new generation of the same code, as a request after a save starts — and
