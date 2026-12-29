@@ -338,8 +338,9 @@ func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []del
 		if err != nil {
 			return delegation.ChangePreview{}, err
 		}
+		sn := s.startNet(p, in.Tile, others, def.netFor(harness), true, made...)
 		shown = map[string]any{"tile": in.Tile, "provider": prov.ID, "providerName": prov.Name, "mode": mode, "asks": prov.Asks(mode),
-			"options": map[string]string{}, "prompt": in.Brief, "net": def.netFor(harness), "api": true, "vm": false, "gpu": "", "model": pick.Model, "name": "", "resume": false,
+			"options": map[string]string{}, "prompt": in.Brief, "net": sn.Net, "netLabel": sn.Label, "api": sn.API, "vm": false, "gpu": "", "model": pick.Model, "name": "", "resume": false,
 			"from": pick.From, "signInWithStart": true}
 		if pick.ModeNotTaken != "" {
 			shown["modeNotTaken"] = pick.ModeNotTaken
@@ -386,11 +387,12 @@ func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []del
 	}
 	labelBrief(shown, briefBy, in.Brief) // who wrote what it is told first: the review's label, never the text's own claim (and xbin's own lines in it, D270)
 	pv.Start, _ = json.Marshal(shown)
-	// what the start resolves to is part of what was shown: the network and
-	// the API access too, which a tile's org rules decide once it exists —
+	// what the start resolves to is part of what was shown: the network it
+	// asks for (what it gets is held to by lineStale, as far as it was said),
 	// and the brief xbind writes for a named one, at each look (an agent's
 	// text is its arguments: the line's basis already)
-	pinned := []any{shown["provider"], mode, asks, shown["net"], shown["api"], shown["vm"], shown["gpu"], shown["model"]}
+	harness, _ := shown["provider"].(string)
+	pinned := []any{harness, mode, asks, s.startDefaults(p, in.Tile, others...).netFor(harness), true, shown["vm"], shown["gpu"], shown["model"]}
 	if briefBy == BriefByXbin {
 		pinned = append(pinned, delegation.BodyHash([]byte(in.Brief)))
 	}

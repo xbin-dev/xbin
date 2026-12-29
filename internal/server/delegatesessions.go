@@ -466,9 +466,10 @@ func (s *Server) apiDelegateMap(w http.ResponseWriter, r *http.Request) {
 type startHarness struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
-	Mode        string `json:"mode"`        // the mode a start that names none opens in
-	Asks        bool   `json:"asks"`        // that mode asks its person before it acts
-	Net         string `json:"net"`         // "" the tile's default network
+	Mode        string `json:"mode"` // the mode a start that names none opens in
+	Asks        bool   `json:"asks"` // that mode asks its person before it acts
+	Net         string `json:"net"`  // the network a session of it gets there (startnet.go); with no tile, what the preference names ("" the tile's default)
+	NetLabel    string `json:"netLabel,omitempty"`
 	API         bool   `json:"api"`         // tile-API access
 	NeedsTicket bool   `json:"needsTicket"` // the person approves each start (their preference doesn't let it start unasked)
 	// NoSignIn: it runs here with no sign-in of the person's — the
@@ -487,6 +488,9 @@ type startHarness struct {
 	// signInID: the saved sign-in a start's approval may offer, for the
 	// preview only (sessionPreview); never in this route's answer
 	signInID string
+	// asked: the network the person's preference names, before it is what
+	// they may have there ("" none)
+	asked string
 }
 
 // startDefaultsView is GET /delegate/start-defaults' answer.
@@ -524,7 +528,7 @@ func (d startDefaultsView) of(id string) (startHarness, bool) {
 }
 func (d startDefaultsView) allows(id string) bool    { _, ok := d.of(id); return id != "" && ok }
 func (d startDefaultsView) modeFor(id string) string { h, _ := d.of(id); return h.Mode }
-func (d startDefaultsView) netFor(id string) string  { h, _ := d.of(id); return h.Net }
+func (d startDefaultsView) netFor(id string) string  { h, _ := d.of(id); return h.asked }
 
 // startDefaults resolves what a start by p's agent on tile opens with when
 // it names nothing: per harness the tile's orgs' rules allow (the policy's
@@ -568,7 +572,9 @@ func (s *Server) startDefaults(p auth.Principal, tile string, others ...string) 
 		} else {
 			h.Mode = workMode(prov)
 		}
-		h.Asks = prov.Asks(h.Mode)
+		h.Asks, h.asked = prov.Asks(h.Mode), h.Net
+		sn := s.startNet(p, tile, others, h.asked, h.API)
+		h.Net, h.NetLabel, h.API = sn.Net, sn.Label, sn.API
 		h.NoSignIn = noSignIn(llm[prov.ID])
 		// (never a saved sign-in by itself: the sheet offers one, unticked — the id is the preview's, not this answer's)
 		h.SignIn, h.signInID, _ = startSignIn(s, p, tile, prov, llm[prov.ID], h.NeedsTicket, others...)

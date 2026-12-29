@@ -279,7 +279,7 @@ func (s *Server) handleTermKill(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), agentStatus(err))
 		return
 	}
-	if !s.Term.Kill(id) {
+	if !s.Term.KillBy(id, p) {
 		http.Error(w, "no such session", http.StatusNotFound)
 		return
 	}

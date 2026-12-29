@@ -21,19 +21,29 @@ import (
 // whose owner has no sets keep the pre-D54 rules: termNet → internet, host
 // admin-only.
 func (b *Broker) TermNetFor(p auth.Principal, comp string) term.TermNet {
+	owner := ""
+	if b.Users != nil {
+		owner = b.Users.Owner(comp)
+	}
+	return b.TermNetOwned(p, comp, owner)
+}
+
+// TermNetOwned is TermNetFor of a tile that owner has, or will have: one
+// that a plan is to make at comp isn't there yet.
+func (b *Broker) TermNetOwned(p auth.Principal, comp, ownedBy string) term.TermNet {
 	admin := p.IsAdmin()
 	out := term.TermNet{HostOK: admin, InternetOK: admin || p.CanTermNet()}
 	if b.Users == nil {
 		return out
 	}
-	ceil := b.Users.Ceiling(comp)
+	ceil := b.Users.CeilingFor(comp, ownedBy)
 	if ceil.Denies(users.PolicyDenyNet) {
 		out.Sets = b.termNetSets(p, nil, "")
 		return out
 	}
 	var owner, desc, note string
 	var sets, rules []string
-	switch uid, psets, prules := b.personalNet(comp); {
+	switch uid, psets, prules := b.personalNetOf(ownedBy); {
 	case ceil.OwnerOrg() != "" && ceil.HasNetSets():
 		owner, sets, rules = "org:"+ceil.OwnerOrg(), ceil.NetSets(), ceil.NetRules()
 		out.OrgLabel, desc, note = "org network", owner+"'s network sets:", "attached to "+owner

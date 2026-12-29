@@ -198,6 +198,7 @@ the row's place, in another window, by `bx`, on a phone, by another person.
 | `agent.permission`, `agent.question` | an agent session's request or question is still unanswered 3 s later | important, `needs` | its answer, its withdrawal, the session's close |
 | `agent.turn` | a session's turn ended (`end_turn`) — not when its own `notify_user` reached the person in that turn: that row opens the same session, so one thing is said once | quiet; born read, and not pushed, when the person was watching | the session's next turn |
 | `agent.turn` | a turn ended in an error or was cut (any other stop reason but the person's own stop) | normal; born `opened` when they were watching | the session's next turn: the retry; its close, once they opened it |
+| `agent.turn` | somebody else than its person ended a session, an agent's or a terminal's (an admin's Stop); none when the person was watching it | normal | |
 | `agent.turn` | a scheduled job's run finished, or its person stopped it (on `notify: always`; on `failures`, one that had waited for them) | quiet | |
 | `agent.turn` | a run failed or was stopped at its limit: one row a job, the latest failure | normal | a run of the job that finishes, **Run now**, the job deleted |
 | `agent.turn` | a run's agent waits for its person | important, `needs` | the answer; the run's end |

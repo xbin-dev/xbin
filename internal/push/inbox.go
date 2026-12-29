@@ -15,6 +15,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -226,6 +227,49 @@ func (s *Service) SessionGone(user, session, tile string) {
 			s.o.Log.Warn("inbox: a closed session's rows", "session", session, "err", err)
 		}
 	})
+}
+
+// EndedSession is a session that somebody else than its person ended.
+type EndedSession struct {
+	User, ID, Tile string // Tile: its first
+	More           int    // how many it has beside that
+	Name           string // the session's own ("" none)
+	Why            string // who ended it, in a sentence
+	Agent          bool   // an agent session (else a terminal's)
+	Watched        bool   // its person has it in front of them
+}
+
+// SessionEnded tells a session's person that somebody else ended it: a row,
+// and a push unless they watch it end. It stands when the session's others
+// go with it (SessionGone): nobody opened it yet.
+func (s *Service) SessionEnded(e EndedSession) {
+	if s == nil || e.User == "" || e.ID == "" {
+		return
+	}
+	if _, ok := s.account(e.User); !ok {
+		return
+	}
+	on := tileBase(e.Tile)
+	if e.More > 0 {
+		on += " and " + strconv.Itoa(e.More) + " more"
+	}
+	n := note{user: e.User, tile: e.Tile, kind: KindAgentTurn, title: "Session ended — " + on, body: e.Why, link: "agent/" + e.ID, collapse: "agent:" + e.ID + ":ended"}
+	if e.Name != "" {
+		n.body = "“" + e.Name + "”: " + e.Why
+	}
+	if !e.Agent { // (a terminal keeps nothing to open)
+		n.title, n.link = "Terminal ended — "+on, "c/"+e.Tile+"/"
+	}
+	watched := e.Watched || e.Agent && s.o.Watching != nil && s.o.Watching(e.User, e.ID)
+	if watched { // it says so in front of them
+		return
+	}
+	s.mu.Lock() // its row before what the session's close resolves
+	queued := s.later(func() { s.agentNote(n, e.ID, inbox.Normal, false, false) })
+	s.mu.Unlock()
+	if !queued {
+		s.agentNote(n, e.ID, inbox.Normal, false, false)
+	}
 }
 
 // overWithSession: a row an agent session's close ends. One that says its

@@ -598,7 +598,7 @@ func lineStale(it delegation.ChangeItem, pv delegation.ChangePreview) bool {
 		// a start is held to what it resolves to — the coding agent, mode, network, API access, model, an
 		// xbind-written brief (Pin) — and to its warnings, not to its sentence: an upgrade may word a line
 		// otherwise (D251 review L3: v0.3.84's lines didn't say ", which acts without asking")
-		return pv.Pin != it.Pin || warnedAnew(it, pv)
+		return pv.Pin != it.Pin || netMoved(it.Start, pv.Start) || warnedAnew(it, pv)
 	}
 	if !it.Deferred {
 		return changeBasis(pv) != it.Basis

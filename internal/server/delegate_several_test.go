@@ -657,7 +657,7 @@ func TestTrustingTheTilesOfAStart(t *testing.T) {
 	}
 	// what is trusted is what the sheet showed: said, and still so
 	trust := func(shown []string) map[string]any {
-		seen := map[string]any{"signInId": "", "net": ""}
+		seen := map[string]any{"signInId": "", "net": sessOf(req)["net"]}
 		if shown != nil {
 			seen["trust"] = shown
 		}
