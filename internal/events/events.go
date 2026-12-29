@@ -38,6 +38,10 @@ type Event struct {
 	// (/ws/events?images=ref: a session's event, its pictures by
 	// reference); nil: there is nothing less to send.
 	Light *Light `json:"-"`
+
+	// Mark names a reload's place among all of them, for a subscriber that
+	// asked to be told what it missed (reloads.go); "" for every other event.
+	Mark string `json:"-"`
 }
 
 // Light is an event's lighter form: made and encoded once, when the first
@@ -73,22 +77,32 @@ type sub struct {
 }
 
 type Hub struct {
-	mu   sync.Mutex
-	subs map[*sub]struct{}
+	mu      sync.Mutex
+	subs    map[*sub]struct{}
+	reloads reloads // reloads.go
 }
 
 func NewHub() *Hub {
-	return &Hub{subs: map[*sub]struct{}{}}
+	return &Hub{subs: map[*sub]struct{}{}, reloads: newReloads()}
 }
+
+// buffer is how many events a subscriber may be behind. When 50 tiles go live
+// at once a page that reads as fast as it can is up to 134 behind. A place is
+// 136 bytes, the event's data is shared: 200 subscribers take 14 MB.
+const buffer = 512
 
 // Subscribe registers a subscriber. The returned channel is buffered; a
 // subscriber that falls more than the buffer behind is dropped (its channel
 // is closed) — slow clients must reconnect rather than stall the hub.
 func (h *Hub) Subscribe(filter Filter) (<-chan Event, func()) {
-	s := &sub{ch: make(chan Event, 64), filter: filter}
 	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.subscribeLocked(filter)
+}
+
+func (h *Hub) subscribeLocked(filter Filter) (<-chan Event, func()) {
+	s := &sub{ch: make(chan Event, buffer), filter: filter}
 	h.subs[s] = struct{}{}
-	h.mu.Unlock()
 	cancel := func() {
 		h.mu.Lock()
 		if _, ok := h.subs[s]; ok {
@@ -101,8 +115,14 @@ func (h *Hub) Subscribe(filter Filter) (<-chan Event, func()) {
 }
 
 func (h *Hub) Publish(e Event) {
+	key := reloadKey(e)
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if key != "" {
+		h.reloads.n++
+		e.Mark = h.reloads.mark(h.reloads.n)
+		h.reloads.last[key] = reload{h.reloads.n, e}
+	}
 	for s := range h.subs {
 		if s.filter != nil && !s.filter(e) {
 			continue
