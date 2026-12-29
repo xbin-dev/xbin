@@ -2095,7 +2095,7 @@ body names the tiles:
   questions its sheet showed (`seen.trust: [basis, …]`; `409 {changed:
   "trust"}` where one is another by now).
 - **The ticks.** The person may leave some out: the approve carries `tiles`,
-  the ones left ticked (absent: all). The first can't be left out (`400`).
+  the ones left ticked (absent: all); so does a Try again. The first can't be left out (`400`).
   A sheet draws the start again at each tick from `GET
   /delegate/requests/<id>?tiles=…`: who is asked about, what may run and
   which home it gets follow from the tiles left. What opens is a session on
@@ -2107,8 +2107,9 @@ body names the tiles:
   start are `409 {error, review: true}`, nothing decided.
 - **A follow-up.** `continue` names a session of the agent's on the same
   tiles, or on fewer of them: `preview.session.continue` then says the ones
-  it has (`tiles`) and the ones it would be given (`adds`); a row it has
-  already is `has`, and stays. Approved, the session is restarted with them
+  it has (`tiles`), the ones it would be given (`adds`) and its `home`
+  (`own` or `fresh`: a sheet asks which home only where it is given a tile
+  and is on the person's own); a row it has already is `has`, and stays. Approved, the session is restarted with them
   and handed the brief: the answer is the new session's row with
   `continued: true`, `was` (the id it replaces), and `resumed` — false where
   its home had to change (an added tile somebody else can change, not

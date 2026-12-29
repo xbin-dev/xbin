@@ -74,7 +74,7 @@ import { trustWords, offerWords, SHOW_FIRST } from '/vendor/agent-signins.js';
 import { agentPrefs } from '/vendor/agent-prefs.js';
 import { isHidden, onPrefsChanged, HIDDEN } from '/vendor/harness-hidden.js';
 import { homeRow, homeBody, homeQuestion } from '/vendor/agent-home-line.js';
-import { isSet } from '/vendor/agent-several-words.js';
+import { isSet, asksHome } from '/vendor/agent-several-words.js';
 import { SeveralStart, tilesRow, severalCssText } from '/vendor/agent-several-rows.js';
 import { NOTE, noteOf } from '/vendor/agent-decide-words.js';
 import { HOLD } from '/vendor/agent-foot-words.js';
@@ -328,12 +328,14 @@ export class BxAgentApprove extends LitElement {
   async _signedHere(e) {
     const sg = e.detail && e.detail.saved;
     if (!sg || !this.request || this.request.kind !== 'session') return;
-    const next = offerSaved(this.request, sg, e.detail.here), keep = this._pick, { off, seen, drawn } = this._set;
+    const next = offerSaved(this.request, sg, e.detail.here), keep = this._pick, { off, drawn } = this._set, { keys } = this._set.seen;
     if (next === this.request) return;
     this.request = next;
     await this.updateComplete;
     this._pick = keep;
-    Object.assign(this._set, { off, seen, drawn: drawn && offerSaved(drawn, sg, e.detail.here) });
+    Object.assign(this._set, { off, drawn: drawn && offerSaved(drawn, sg, e.detail.here) });
+    this._set.seen.keys = keys; // (the rows were read)
+    this.requestUpdate();
   }
 
   willUpdate(ch) {
@@ -425,8 +427,8 @@ export class BxAgentApprove extends LitElement {
       if (!ends.length) { this._busy = false; this._err = END.none; return; }
       base.end = ends;
     }
-    // the Home line's answer (D255): a session it goes on in keeps its home, but where it gets more tiles they ask too
-    const body = this._set.body(sheetBody(req, this._pick, this._onScreen(req).text, continuing && !isSet(req) ? base : homeBody(req, this._ticks, base)), continuing);
+    // the Home line's answer (D255), where it was asked
+    const body = this._set.body(sheetBody(req, this._pick, this._onScreen(req).text, asksHome(req, continuing) ? homeBody(req, this._ticks, base) : base), continuing);
     const r = req.state === 'failed' ? await this.store.retry(req.id, body) : await this.store.approve(req.id, body);
     this._busy = false;
     // stopped meanwhile: say why where Allow was — never send it again
@@ -555,7 +557,7 @@ export class BxAgentApprove extends LitElement {
     const told = html`${r.briefBy ? html`<div class="small" data-row="brief-by">${r.briefBy}</div>` : nothing}${hiddenLine(r.brief)}<pre class="body brief" tabindex="-1" data-row="brief">${r.brief ? html`${shown(brief.box)}${brief.clipped ? '…' : ''}` : '(nothing: it starts without a message)'}</pre>
           ${standingEl(brief.standing)}${this._set.told()}
           <div class="small muted">${brief.clipped ? html`${clipNote(brief)} <button class="link" data-show-all @click=${() => this._showAll('_allBrief')}>Show all</button> ` : nothing}${SHEET.sent}${r.brief ? html` ${prettyLink(() => r.brief, 'What it will be told')}` : nothing}</div>`;
-    const several = this._set.on, keeps = !!(v && v.continuing) && !(several && homeQuestion(req)); // (keeps: its session's own home, nothing to ask)
+    const several = this._set.on, keeps = !asksHome(req, !!(v && v.continuing)) || (!!(v && v.continuing) && !homeQuestion(req)); // (keeps: the session's home, nothing to ask)
     return html`${v && v.cont ? html`<div class="cont" role="radiogroup" aria-label=${SHEET.whereItGoes} data-continue>
         ${/* a switch drops a tick that was the other choice's (D250 review L1); continuing is one plain approval (D251) */ ''}<label class=${v.continuing ? 'on' : ''}><input type="radio" name="cont" data-cont="continue" .checked=${v.continuing} @change=${() => { this._pick = contChoice(this._pick, req, true); this._ticks = {}; }}>
           <span><b>${v.cont.label}</b><span class="chips" data-cont-chips>${v.cont.chips.map((c) => html`<span class="chip">${c}</span>`)}${signinName(v.cont.signInId)}</span></span></label>

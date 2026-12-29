@@ -135,6 +135,17 @@ func TestWsSeveralBriefToReport(t *testing.T) {
 			t.Errorf("the result lacks %q:\n%s", want, got)
 		}
 	}
+	fx.x.mu.Lock()
+	fx.x.reports[ag.Session] = wsAgentReport{Status: "end_turn", Answer: "Done.", Files: []wsFileStat{{Tile: "apps/orders", Path: "API.md", Add: 1}}}
+	fx.x.mu.Unlock()
+	if got = fx.tool(t, s, "tile_agent_result", map[string]any{"agent": "#1"}); !strings.Contains(got, "- nothing changed in apps/invoices\n") {
+		t.Errorf("a tile nothing changed in is not said: %s", got)
+	}
+	// one tile by two names is one tile
+	fx.tool(t, s, "tile_agent_brief", briefOn(needs("Shop", "apps/shop"), "One"))
+	if b, err := fx.ag.db.wsBrief(s.Run, 2); err != nil || b.Tile != "apps/shop" || b.several() || strings.Contains(wsBriefText(b, "alice"), "at once") {
+		t.Errorf("kept as %+v %v", b, err)
+	}
 }
 
 // "Also invoices": the same tiles and more go to the tile agent that has
@@ -200,7 +211,11 @@ func TestWsSeveralAlso(t *testing.T) {
 	if got := fx.ag.db.wsReqs(`WHERE run_id=? ORDER BY id DESC LIMIT 1`, s.Run)[0].Outcome; !strings.Contains(got, "continue tile agent #1 on 3 tiles") || !strings.Contains(got, "started over with the brief alone") {
 		t.Errorf("told: %s", got)
 	}
-	// exactly its tiles: before one that has only some of them
+	// exactly its tiles: before one that has only some of them, started since
+	if a := start(briefOn(needs("apps/orders", "apps/stock"), "Else again")); a.Continue != "" {
+		t.Fatalf("fewer than it has: %+v", a)
+	}
+	allow(claude, "apps/orders", "apps/stock")
 	fx.x.setAgent(now.Session, func(a *wsAgent) { a.Status = "idle" })
 	fx.ag.wsReconcileSession(t.Context(), s, false)
 	if a := start(briefOn(needs("apps/orders", "apps/invoices", "apps/stock"), "And a test")); a.Continue != now.Session {

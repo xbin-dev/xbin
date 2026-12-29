@@ -566,6 +566,9 @@ func (s *Server) continuable(p auth.Principal, sid, tile string, others ...strin
 	}
 	if len(info.Tiles) > 0 {
 		out["tiles"] = info.Tiles
+		if info.Home != nil {
+			out["home"] = info.Home.Mode // a fresh one stays what it is, whatever it is given
+		}
 		if adds := slices.DeleteFunc(slices.Clone(others), func(t string) bool { return slices.Contains(info.Tiles, t) }); len(adds) > 0 {
 			out["adds"] = adds
 		}
@@ -947,6 +950,9 @@ func (s *Server) startPickFor(a delegateActor, req delegation.Request, b pickBod
 		return &c, out, 0, ""
 	}
 	c := delegation.StartChoice{Provider: now.Harness, Model: now.Model, Mode: now.Mode, Remember: b.Remember && len(others) == 0} // (kept for a tile: not from a start on several)
+	if ch := req.Chosen; ch != nil && len(others) > 0 && !b.choices() {                                                            // a Try again on fewer tiles that picks nothing: what was approved
+		c.Provider, c.Model, c.Mode = ch.Provider, ch.Model, ch.Mode
+	}
 	if b.Harness != nil && *b.Harness != now.Harness {
 		c.Provider, c.Model, c.Mode = *b.Harness, "", ""
 		if i := slices.IndexFunc(now.Harnesses, func(h harnessChoice) bool { return h.ID == c.Provider }); i >= 0 {
