@@ -56,6 +56,10 @@ part('edges', async () => {
     }
   }
   ok('a number that is cut at an edge of what is in sight fades there, one that is whole doesn\'t', wrong.length === 0 && left > 20 && right > 20 && whole > 300, `${wrong.slice(0, 3).join('; ')} | ${left} ${right} ${whole}`);
+  await sheet(page, 'titles.xlsx', 1);
+  const title = await page.$eval('#conv .shc[data-r="1"][data-c="1"] > span', (e) => [Math.round(e.getBoundingClientRect().right - document.querySelector('#conv .shgrid').getBoundingClientRect().right), getComputedStyle(e).maskImage]);
+  ok('…a title that runs on from a frozen column, while nothing is scrolled, too', title[0] > 20 && title[1] !== 'none', title.join());
+  await sheet(page, 'wide.xlsx');
   // the keys go by whole columns, as in a spreadsheet
   await page.focus('#conv .shgrid'); await page.keyboard.press('Control+Home');
   const gaps = [];
