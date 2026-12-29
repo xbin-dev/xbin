@@ -151,7 +151,7 @@ date-custom	[$-409]h:mm AM/PM;@	45356.567361111112	1:37 PM
 date-custom	[$-407]d\. mmmm yyyy	45356.567361111112	5. März 2024
 date-custom	[$-407]dddd	45356.567361111112	Dienstag
 date-custom	[$-40C]dddd d mmmm yyyy	45356.567361111112	mardi 5 mars 2024
-date-custom	[$-415]d mmmm yyyy	45356.567361111112	5 marzec 2024	ours
+date-custom	[$-415]d mmmm yyyy	45356.567361111112	5 marca 2024
 date-custom	[$-F800]dddd\,\ mmmm\ dd\,\ yyyy	45356.567361111112	Tuesday, March 05, 2024	ours
 date-custom	[$-F400]h:mm:ss\ AM/PM	45356.567881944444	1:37:45 PM
 date-custom	yyyy/mm/dd	45291	2023/12/31

@@ -1,0 +1,236 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/csv"
+	"math/rand"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf16"
+
+	"golang.org/x/net/html/charset"
+)
+
+// tableRows are the rows of a table as they are shown, every cell of them.
+func tableRows(t *testing.T, name, data string) ([][]string, *sheetData) {
+	t.Helper()
+	b, err := openTable(context.Background(), []byte(data), name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, pages, err := wholeOf(context.Background(), b, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := [][]string{}
+	for _, p := range pages[0] {
+		for _, r := range p.Cells {
+			line := []string{}
+			for _, c := range r {
+				if c == nil {
+					line = append(line, "")
+				} else {
+					line = append(line, c.Text)
+				}
+			}
+			rows = append(rows, line)
+		}
+	}
+	return rows, b.sheets[0].data
+}
+
+type tableCase struct{ name, data, want string } // want: cells by |, rows by lines
+
+func wantTables(t *testing.T, ext string, cases []tableCase) {
+	t.Helper()
+	for _, c := range cases {
+		rows, _ := tableRows(t, "t"+ext, c.data)
+		want := [][]string{}
+		for _, l := range strings.Split(c.want, "\n") {
+			line := []string{}
+			if l != "" {
+				line = strings.Split(l, "|")
+			}
+			want = append(want, line)
+		}
+		if !reflect.DeepEqual(rows, want) {
+			t.Errorf("%s:\n got %q\nwant %q", c.name, rows, want)
+		}
+	}
+}
+
+func TestTableSeparator(t *testing.T) {
+	wantTables(t, ".csv", []tableCase{
+		{"decimal commas, no headings", "2024-01-02;12,50;100,00\n2024-01-03;-3,75;96,25\n", "2024-01-02|12,50|100,00\n2024-01-03|-3,75|96,25"},
+		{"commas in the headings", "Kwota netto, PLN;Kwota brutto, PLN\n100,50;123,62\n200,00;246,00\n", "Kwota netto, PLN|Kwota brutto, PLN\n100,50|123,62\n200,00|246,00"},
+		{"a title first", "Report\nRegion;Q1;Q2\nNorth;1,5;2,5\n", "Report\nRegion|Q1|Q2\nNorth|1,5|2,5"},
+		{"a title with a comma", "Sales report, March 2024\nRegion;Q1;Q2\nNorth;1,5;2,5\n", "Sales report, March 2024\nRegion|Q1|Q2\nNorth|1,5|2,5"},
+		{"semicolons in a list", "Ann,x;y,5\nBob,z;w,6\n", "Ann|x;y|5\nBob|z;w|6"},
+		{"tabs", "a\tb\n1,5\t2\n", "a|b\n1,5|2"},
+		{"bars", "a|b,c|d\n1|2,5|3\n", "a|b,c|d\n1|2,5|3"},
+		{"thousands", "a;1,234;b\nc;5,678;d\n", "a|1,234|b\nc|5,678|d"},
+		{"one column", "name\nann\nbob\n", "name\nann\nbob"},
+		{"a line that says it", "sep=;\na;b\n1,5;2\n", "a|b\n1,5|2"},
+		{"in quotes", "\"sep=\t\"\r\na,b\tc\r\n", "a,b|c"},
+	})
+	wantTables(t, ".tsv", []tableCase{
+		{"tabs among commas", "1\tHello, world, again\n2\tOne, two\n", "1|Hello, world, again\n2|One, two"},
+	})
+}
+
+func TestTableQuotes(t *testing.T) {
+	wantTables(t, ".csv", []tableCase{
+		{"text after a quote", "id,comment,score\n1,\"Good\" product,5\n2,Bad,3\n3,He said \"ok\",4\n4,fine,2\n", "id|comment|score\n1|\"Good\" product|5\n2|Bad|3\n3|He said \"ok\"|4\n4|fine|2"},
+		{"the next cell in quotes", "1,\"Good\" product,\"Bad\",5\n", `1|"Good" product|Bad|5`},
+		{"inches", "bolt,5\"\nnut,6\" x 3\"\n", "bolt|5\"\nnut|6\" x 3\""},
+		{"a quote that never ends", "bolt,\"5\nnut,6\nwasher,7\n", "bolt|\"5\nnut|6\nwasher|7"},
+		{"one that begins another cell", "bolt,\"5\nnut,\"6\nwasher,\"7\"\n", "bolt|\"5\nnut|\"6\nwasher|7"},
+		{"quotes nobody doubled", "1,\"He said \"hi, you\" there\",5\n", `1|He said "hi, you" there|5`},
+		{"doubled", "\"a \"\"q\"\" b\",\"\"\"\",\"\",x\n", `a "q" b|"||x`},
+		{"blanks around them", "a, \"b, c\" , d\n", "a|b, c| d"},
+		{"blanks in them", "\" keep \",  lead,trail  \n", " keep |  lead|trail  "},
+	})
+	rows, _ := tableRows(t, "t.csv", "\"first\r\nline\",b\r\n\"x\ny\",2\r\n")
+	if want := [][]string{{"first\nline", "b"}, {"x\ny", "2"}}; !reflect.DeepEqual(rows, want) {
+		t.Errorf("lines within a cell: %q", rows)
+	}
+}
+
+// A row's number is its line's, as in a spreadsheet.
+func TestTableRows(t *testing.T) {
+	wantTables(t, ".csv", []tableCase{
+		{"empty lines", "a,b\n\n1,2\n\n\n3,4\n\n", "a|b\n\n1|2\n\n\n3|4"},
+		{"CR alone", "a,b\r1,2\r\r3,4\r", "a|b\n1|2\n\n3|4"},
+		{"CR LF", "a,b\r\n1,2\r\n\r\n3,4", "a|b\n1|2\n\n3|4"},
+		{"rows of any length", "a,b,c\n1\n,,\n,x\n", "a|b|c\n1\n\n|x"},
+		{"where DOS ends a file", "a,b\n1,2\n\x1a", "a|b\n1|2"},
+		{"zeros", "a,b\n1\x00,2\n", "a|b\n1|2"},
+	})
+}
+
+func TestTableEncodings(t *testing.T) {
+	const polish = "Imię;Kwota\nŁukasz;12,50 zł\nŻółć;3\n"
+	want := "Imię|Kwota\nŁukasz|12,50 zł\nŻółć|3"
+	in := func(page, s string) string {
+		e, _ := charset.Lookup(page)
+		out, err := e.NewEncoder().Bytes([]byte(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(out)
+	}
+	units := func(little bool) string {
+		var b strings.Builder
+		for _, u := range utf16.Encode([]rune(polish)) {
+			hi, lo := byte(u>>8), byte(u)
+			if little {
+				hi, lo = lo, hi
+			}
+			b.WriteByte(hi)
+			b.WriteByte(lo)
+		}
+		return b.String()
+	}
+	wantTables(t, ".csv", []tableCase{
+		{"UTF-8", polish, want},
+		{"UTF-8 with its mark", "\uFEFF" + polish, want},
+		{"UTF-16", "\xFF\xFE" + units(true), want},
+		{"UTF-16 from the other end", "\xFE\xFF" + units(false), want},
+		{"UTF-16 without its mark", units(true), want},
+		{"UTF-16 without it, from the other end", units(false), want},
+		{"Windows-1250", in("windows-1250", polish), want},
+		{"Windows-1250, Czech", in("windows-1250", "město;částka\nPříbram;5\n"), "město|částka\nPříbram|5"},
+		{"Windows-1250, a currency alone", in("windows-1250", "a;12,50 zł\nb;3\n"), "a|12,50 zł\nb|3"},
+		{"Windows-1252", in("windows-1252", "Name;Preis\nMüller;12,50 €\n“q”;5\n"), "Name|Preis\nMüller|12,50 €\n“q”|5"},
+		{"Windows-1252, signs", in("windows-1252", "size;price\n5 m³;£5\nnº 7;¥9\n"), "size|price\n5 m³|£5\nnº 7|¥9"},
+		{"Windows-1252, French", in("windows-1252", "élève;où\nmère;5\n"), "élève|où\nmère|5"},
+		{"Windows-1252, Danish", in("windows-1252", "Århus;5\nKøbenhavn;ærø\n"), "Århus|5\nKøbenhavn|ærø"},
+		{"Windows-1252, Spanish", in("windows-1252", "¿Qué?;año\n¿Cómo?;5\n"), "¿Qué?|año\n¿Cómo?|5"},
+		{"UTF-8 with a bad byte", "Imię,Miasto\nŁukasz,Łódź\nbad\xff,x\n", "Imię|Miasto\nŁukasz|Łódź\nbad\uFFFD|x"},
+	})
+}
+
+func TestTableHeadings(t *testing.T) {
+	for _, c := range []struct {
+		name, data string
+		row        int
+	}{
+		{"words over figures", "Region,Q1\nNorth,5\n", 1},
+		{"words over dates", "Name,Since\nAnn,2024-01-02\n", 1},
+		{"names over names", "Anna,Kowalska,Warsaw\nJan,Nowak,Gdynia\nEwa,Lis,Radom\n", 0},
+		{"a figure in the first row", "Ann,5\nBob,6\n", 0},
+		{"a date in the first row", "2024-01-02,x\n2024-01-03,5\n", 0},
+		{"figures under nothing", "Ann,\nBob,6\n", 0},
+		{"after a title", "Report\n\nRegion,Q1\nNorth,5\n", 3},
+		{"one column", "amount\n5\n7\n", 0},
+	} {
+		_, d := tableRows(t, "t.csv", c.data)
+		if c.row == 0 && (d.heads != nil || d.Freeze != nil) || c.row > 0 && (!reflect.DeepEqual(d.Freeze, []int{0, c.row}) || len(d.heads) != 1 || d.heads[0][1] != c.row) {
+			t.Errorf("%s: headings in %v, frozen %v, want row %d", c.name, d.heads, d.Freeze, c.row)
+		}
+	}
+}
+
+// No text makes the splitter go over the same part again and again.
+func TestTableTakesNoLonger(t *testing.T) {
+	const size = 4 << 20
+	for name, s := range map[string]string{
+		"empty quotes with more after them": `""x,`,
+		"after blanks":                      `""x,  `,
+		"quotes that open":                  `"a,`,
+		"on lines of their own":             "\"\n",
+		"doubled, on lines":                 "\"\"\"\"\n\"\",",
+		"blanks after a quote":              `"` + strings.Repeat(" ", 500),
+		"nothing":                           ",",
+	} {
+		data := []byte(`x,"5` + "\n" + strings.Repeat(s, size/len(s)))
+		t0 := time.Now()
+		if _, err := openTable(context.Background(), data, "t.csv"); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if took := time.Since(t0); took > 3*time.Second {
+			t.Errorf("%s: %v for %d bytes", name, took, len(data))
+		}
+	}
+}
+
+// What a program writes as it should is read back as it was, whatever is in
+// the cells.
+func TestTableRoundTrip(t *testing.T) {
+	bits := []string{"a", "Łódź", `"`, `""`, ",", ";", "\t", "|", "\n", " ", "1,5", `x"y`, `",`, `";`, "\n\"", "'"}
+	r := rand.New(rand.NewSource(1))
+	for range 5000 {
+		want := make([][]string, 1+r.Intn(4))
+		cols := 1 + r.Intn(4)
+		for i := range want {
+			want[i] = make([]string, cols)
+			for c := range want[i] {
+				for range r.Intn(4) {
+					want[i][c] += bits[r.Intn(len(bits))]
+				}
+			}
+		}
+		var b bytes.Buffer
+		w := csv.NewWriter(&b)
+		w.Comma, w.UseCRLF = rune(",;\t|"[r.Intn(4)]), r.Intn(2) == 0
+		if err := w.WriteAll(want); err != nil {
+			t.Fatal(err)
+		}
+		var got [][]string
+		for cr := (&cellReader{text: b.String(), sep: byte(w.Comma)}); cr.at < len(cr.text); {
+			row := []string{}
+			for last := false; !last; {
+				var v string
+				v, last = cr.next()
+				row = append(row, v)
+			}
+			got = append(got, row)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("%q is read as\n %q, and was\n %q", b.String(), got, want)
+		}
+	}
+}

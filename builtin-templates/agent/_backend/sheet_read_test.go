@@ -1,0 +1,205 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"encoding/xml"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Two styles: nothing, and a yellow fill.
+const yellowStyles = `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font/></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/></patternFill></fill></fills><borders count="1"><border/></borders><cellXfs count="2"><xf/><xf fillId="2" applyFill="1"/></cellXfs></styleSheet>`
+
+// firstPage is what the first sheet begins with, and the sheet.
+func firstPage(t *testing.T, data []byte) (*sheetPage, *sheetData) {
+	t.Helper()
+	b, pages, err := openWhole(context.Background(), data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pages[0][0], b.sheets[0].data
+}
+
+func firstCell(t *testing.T, data []byte) pageCell {
+	t.Helper()
+	p, _ := firstPage(t, data)
+	if len(p.Cells) == 0 || len(p.Cells[0]) == 0 || p.Cells[0][0] == nil {
+		return pageCell{}
+	}
+	return *p.Cells[0][0]
+}
+
+// t="str" alone doesn't say that a formula's result is an empty text: the
+// file has to have it.
+func TestFormulaWithoutResult(t *testing.T) {
+	cell := func(v string) pageCell {
+		return firstCell(t, bookOf(t, []string{`<sheetData><row r="1"><c r="A1" t="str"><f>NOSUCH(1)</f>` + v + `</c></row></sheetData>`}))
+	}
+	if c := cell(""); !c.None || c.Text != "=NOSUCH(1)" {
+		t.Errorf("no result: %+v", c)
+	}
+	for _, v := range []string{"<v></v>", "<v/>"} {
+		if c := cell(v); c.None || c.Text != "" {
+			t.Errorf("%s is an empty text: %+v", v, c)
+		}
+	}
+}
+
+// What XML has no place for is left out, and what comes after it isn't lost.
+func TestXMLWithBadCharacters(t *testing.T) {
+	four := `<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c><c r="D1" t="s"><v>3</v></c></row></sheetData>`
+	for name, two := range map[string]string{
+		"written as a number": "tw&#11;o",
+		"in hexadecimal":      "tw&#x1F;o",
+		"as it is":            "tw\x0bo",
+		"no character at all": "tw\uFFFFo",
+	} {
+		t.Run(name, func(t *testing.T) {
+			wantTexts(t, bookOf(t, []string{four}, [2]string{"xl/sharedStrings.xml", "<sst><si><t>one &amp; &#x142;</t></si><si><t>" + two + "</t></si><si><t>three</t></si><si><t>four</t></si></sst>"}),
+				[]string{"one & ł", "two", "three", "four"})
+		})
+	}
+	t.Run("half of a letter", func(t *testing.T) {
+		wantTexts(t, bookOf(t, []string{"<sheetData><row><c t=\"str\"><v>za\xc5</v></c><c><v>2</v></c></row></sheetData>"}), []string{"za\uFFFD", "2"})
+	})
+	t.Run("rows that break off between two are told of", func(t *testing.T) {
+		if _, d := firstPage(t, bookOf(t, []string{`<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row>`})); !d.Cut || d.Rows != 1 {
+			t.Errorf("cut %v, %d rows", d.Cut, d.Rows)
+		}
+	})
+	t.Run("texts that break off are told of", func(t *testing.T) {
+		p, d := firstPage(t, bookOf(t, []string{four}, [2]string{"xl/sharedStrings.xml", "<sst><si><t>one</t></si><si><t>two</t></si><si><t>th"}))
+		if !d.Cut || p.Cells[0][1].Text != "two" {
+			t.Errorf("cut %v, %+v", d.Cut, p.Cells[0][1])
+		}
+	})
+}
+
+func TestXMLEncodings(t *testing.T) {
+	sheet := func(encoding, text string) []byte {
+		x := `<?xml version="1.0" encoding="` + encoding + `"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>` + text + `</t></is></c></row></sheetData></worksheet>`
+		return bookOf(t, []string{"<sheetData/>"}, [2]string{"xl/worksheets/sheet1.xml", x})
+	}
+	wantTexts(t, sheet("ISO-8859-1", "Z\xfcrich"), []string{"Zürich"})
+	wantTexts(t, sheet("windows-1250", "\xa3\xf3d\x9f"), []string{"Łódź"})
+	wantTexts(t, sheet("UTF-8", "Łódź"), []string{"Łódź"})
+	wantTexts(t, sheet("utf-16", "Łódź"), []string{"Łódź"}) // (it says so and isn't: .NET's string writers)
+	wantTexts(t, sheet("no-such-thing", "Łódź"), []string{"Łódź"})
+	// the workbook's own part too
+	main := `<?xml version="1.0" encoding="ISO-8859-1"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Z` + "\xfc" + `rich" r:id="rId1"/></sheets></workbook>`
+	b, err := openSheets(context.Background(), bookOf(t, []string{"<sheetData/>"}, [2]string{"xl/workbook.xml", main}))
+	if err != nil || b.sheets[0].Name != "Zürich" {
+		t.Errorf("%v %+v", err, b)
+	}
+}
+
+// The sheet a workbook opens at is counted among all of them, the ones that
+// aren't shown here too.
+func TestActiveSheet(t *testing.T) {
+	const rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
+	book := func(active int) *viewBook {
+		b, err := openSheets(context.Background(), bookOf(t, []string{"<sheetData/>", "<sheetData/>", "<sheetData/>"},
+			[2]string{"xl/workbook.xml", fmt.Sprintf(`<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="%d"/></bookViews><sheets><sheet name="Macro" r:id="rId1"/><sheet name="First" r:id="rId2"/><sheet name="Second" r:id="rId3"/></sheets></workbook>`, active)},
+			[2]string{"xl/_rels/workbook.xml.rels", `<Relationships><Relationship Id="rId1" Type="http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="` + rel + `worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="` + rel + `worksheet" Target="worksheets/sheet3.xml"/></Relationships>`}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	for active, want := range []string{"First", "First", "Second", "First"} { // (the macros aren't shown, and there is no fourth)
+		if b := book(active); b.sheets[b.active].Name != want {
+			t.Errorf("activeTab %d opens %s, want %s", active, b.sheets[b.active].Name, want)
+		}
+	}
+}
+
+// A cell without a fill in a column or a row that has one is without it.
+func TestClearedCell(t *testing.T) {
+	p, d := firstPage(t, bookOf(t, []string{`<cols><col min="2" max="2" width="9" style="1"/></cols><sheetData>
+		<row r="1"><c r="A1"><v>1</v></c><c r="B1"/><c r="C1"><v>3</v></c></row>
+		<row r="2"><c r="A2"><v>1</v></c><c r="C2"><v>3</v></c></row>
+		<row r="3" s="1" customFormat="1"><c r="A3"><v>1</v></c><c r="B3"/><c r="C3"><v>3</v></c></row>
+		<row r="4"><c r="Z4"/></row></sheetData>`}, [2]string{"xl/styles.xml", yellowStyles}))
+	fill := func(r int) string {
+		if c := p.Cells[r-1][1]; c != nil {
+			return p.Styles[c.Style].Fill
+		}
+		return ""
+	}
+	if fill(1) != "" || fill(2) != "#FFFF00" || fill(3) != "" {
+		t.Errorf("column B: %q, %q, %q", fill(1), fill(2), fill(3))
+	}
+	if d.Rows != 3 || d.Cols != 3 {
+		t.Errorf("%d rows of %d: an empty cell that shows nothing makes a sheet no larger", d.Rows, d.Cols)
+	}
+}
+
+// A file can say the same column a million times, and put a million cells in
+// a row.
+func TestSheetReadBounds(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("<cols>")
+	for range 300_000 {
+		b.WriteString(`<col min="1" max="1024" style="1"/>`)
+	}
+	b.WriteString(`</cols><sheetData>`)
+	for r := 1; r <= 200; r++ {
+		fmt.Fprintf(&b, `<row r="%d"><c r="A%d"><v>1</v></c><c r="AZ%d"><v>1</v></c></row>`, r, r, r)
+	}
+	b.WriteString("</sheetData>")
+	data := bookOf(t, []string{b.String()}, [2]string{"xl/styles.xml", yellowStyles})
+	t0 := time.Now()
+	p, d := firstPage(t, data)
+	if took := time.Since(t0); took > 5*time.Second {
+		t.Errorf("it took %v", took)
+	}
+	if len(d.colStyles) != viewMaxCols+1 || p.Styles[p.Cells[0][30].Style].Fill != "#FFFF00" {
+		t.Errorf("a column's look: %d of them, %+v", len(d.colStyles), p.Cells[0][30])
+	}
+	r := sheetReader{b: &viewBook{looks: newSheetLooks(nil, nil, false)}, d: &sheetData{cells: make([]viewCell, viewMaxCells), rows: make([]viewRow, 1)}}
+	col := xml.StartElement{Attr: []xml.Attr{{Name: xml.Name{Local: "min"}, Value: "1"}, {Name: xml.Name{Local: "max"}, Value: "1024"}, {Name: xml.Name{Local: "width"}, Value: "20"}}}
+	for range 3 * viewMaxCols {
+		r.startCol(col)
+	}
+	if n := len(r.d.Widths); n > 2*viewMaxCols {
+		t.Errorf("%d widths are kept of %d columns", n, viewMaxCols)
+	}
+	r.cell, r.hasValue = viewCell{c: 1}, true
+	r.value.WriteString("7")
+	if r.endCell(); len(r.d.cells) != viewMaxCells || !r.d.Cut {
+		t.Error("a row goes on past what is kept of a sheet")
+	}
+}
+
+// A row in two parts is one row, wherever its parts are.
+func TestRowInParts(t *testing.T) {
+	wantTexts(t, bookOf(t, []string{`<sheetData><row r="2"><c r="B2"><v>4</v></c></row><row r="2"><c r="A2"><v>3</v></c></row><row r="1"><c r="C1"><v>2</v></c><c r="A1"><v>1</v></c></row><row r="2"><c r="C2"><v>5</v></c></row></sheetData>`}),
+		[]string{"1", "", "2"}, []string{"3", "4", "5"})
+}
+
+// The process that reads a document begins before all of this program does:
+// what the reader needs has to be there by then, and without a file.
+func TestSheetInItsProcess(t *testing.T) {
+	ask := func(name, kind string, data []byte) sheetPage {
+		t.Helper()
+		var said sheetSaid
+		var p sheetPage
+		if _, err := docOnce(context.Background(), docFile{Name: name, data: data}, "sheet", sheetAsk{Kind: kind, Sheet: -1, From: 1}, nil, &said); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(said.Answer, &p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	p := ask("a.xlsx", "xlsx", bookOf(t, []string{`<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1" s="1"><v>45291.99999996528</v></c></row></sheetData>`}, numberStyles("[$-pl-PL]d mmmm yyyy")))
+	if c := p.Cells[0][1]; c.Text != "31 grudnia 2023" || c.Exact != "2023-12-31 23:59:59.997" {
+		t.Errorf("a date: %+v", c)
+	}
+	if p := ask("a.csv", "csv", []byte("a;\xa3\xf3d\x9f\n1;2\n")); p.Cells[0][1].Text != "Łódź" {
+		t.Errorf("a table: %+v", p.Cells[0][1])
+	}
+}
