@@ -950,6 +950,9 @@ func (s *Server) startPickFor(a delegateActor, req delegation.Request, b pickBod
 		return &c, out, 0, ""
 	}
 	c := delegation.StartChoice{Provider: now.Harness, Model: now.Model, Mode: now.Mode, Remember: b.Remember && len(others) == 0} // (kept for a tile: not from a start on several)
+	if ch := req.Chosen; ch != nil && len(others) > 0 && !b.choices() {                                                            // a Try again on fewer tiles that picks nothing: what was approved
+		c.Provider, c.Model, c.Mode = ch.Provider, ch.Model, ch.Mode
+	}
 	if b.Harness != nil && *b.Harness != now.Harness {
 		c.Provider, c.Model, c.Mode = *b.Harness, "", ""
 		if i := slices.IndexFunc(now.Harnesses, func(h harnessChoice) bool { return h.ID == c.Provider }); i >= 0 {
