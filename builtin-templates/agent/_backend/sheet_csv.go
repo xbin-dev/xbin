@@ -93,7 +93,7 @@ func openTable(ctx context.Context, data []byte, name string) (*viewBook, error)
 // no figure and no date, and one stands under some word of it: a row of names
 // over rows of names may as well be the first of them.
 func (d *sheetData) headings() (at int) {
-	says := func(c viewCell) bool { return c.kind == cellFigure || whenRE.MatchString(c.v) }
+	says := func(c viewCell) bool { return c.kind == cellFigure || len(c.v) < 64 && whenRE.MatchString(c.v) }
 	over := func(i int) bool {
 		words := map[int32]bool{}
 		for _, c := range d.cellsOf(&d.rows[i]) {
@@ -309,6 +309,8 @@ func (t *cellReader) closing(i int) (end int, stray bool) {
 	return -1, false
 }
 
+var lineEnds = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
 // shownText is a cell's text with its lines ended one way, and without the
 // characters that show nothing.
 func shownText(s string) string {
@@ -319,7 +321,7 @@ func shownText(s string) string {
 					return -1
 				}
 				return r
-			}, strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s))
+			}, lineEnds.Replace(s))
 		}
 	}
 	return s
