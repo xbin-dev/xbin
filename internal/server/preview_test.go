@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -358,6 +359,99 @@ func TestPreviewPerson(t *testing.T) {
 			t.Errorf("%s: %q, %v — want %q", c.name, got, err, c.want)
 		}
 	}
+}
+
+// A ?query opens the tile's own page as a person's link with it does, and
+// nothing else: whatever the text is, the address stays that page's, on the
+// workspace, with the query to the letter.
+func TestPreviewQuery(t *testing.T) {
+	h, s := impServer(t)
+	s.previewBase = "http://example.com"
+	root := t.TempDir()
+	for _, rel := range []string{"root/index.html", "apps/a/xbin.json", "apps/a/index.html", "apps/b/xbin.json", "apps/b/index.html"} {
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		_ = os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reg, err := registry.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Reg = reg
+	for _, c := range []struct {
+		name string
+		t    PreviewTarget
+		page string // "" refused, with says
+		says string
+	}{
+		{"none", PreviewTarget{Tile: "apps/a"}, "/c/apps/a/", ""},
+		{"one", PreviewTarget{Tile: "apps/a", Query: "order=17"}, "/c/apps/a/?order=17", ""},
+		{"as the link has it", PreviewTarget{Tile: "/apps/a/", Query: "?order=17&all"}, "/c/apps/a/?order=17&all", ""},
+		{"with a fragment", PreviewTarget{Tile: "apps/a", Query: "order=17", At: "#top"}, "/c/apps/a/?order=17#top", ""},
+		{"a path in it", PreviewTarget{Tile: "apps/a", Query: "to=/../../c/apps/b/?x=1"}, "/c/apps/a/?to=/../../c/apps/b/?x=1", ""},
+		{"escapes and letters", PreviewTarget{Tile: "apps/a", Query: "q=%C5%81%23 Ł"}, "/c/apps/a/?q=%C5%81%23 Ł", ""},
+		{"a tile named in it", PreviewTarget{Tile: "apps/a", Query: "a=1&tile=apps/b&screen=x"}, "/c/apps/a/?a=1&tile=apps/b&screen=x", ""},
+
+		{"in the tile's name", PreviewTarget{Tile: "apps/a?order=17"}, "", "what follows a ? goes into query"},
+		{"a fragment in the name", PreviewTarget{Tile: "apps/a#top"}, "", "what follows a # into at"},
+		{"a fragment in it", PreviewTarget{Tile: "apps/a", Query: "x#y"}, "", "no #"},
+		{"a line in it", PreviewTarget{Tile: "apps/a", Query: "x HTTP/1.1\r\nHost: y"}, "", "no control characters"},
+		{"too long", PreviewTarget{Tile: "apps/a", Query: strings.Repeat("x", maxPreviewQuery+1)}, "", "longer than 2048 bytes"},
+		{"a frame token", PreviewTarget{Tile: "apps/a", Query: "a=1&frame=abc"}, "", "frame is xbind's own name there"},
+		{"an exchange's ticket, escaped", PreviewTarget{Tile: "apps/a", Query: "%78bin_ticket=abc"}, "", "xbin_ticket is xbind's own name there"},
+		{"in the shell", PreviewTarget{Tile: "apps/a", Query: "order=17", shell: true}, "", "in the shell a link names a place in a tile by its fragment"},
+		{"on a screen", PreviewTarget{Screen: "Home", Query: "order=17", shell: true}, "", "in the shell a link"},
+	} {
+		target := c.t
+		err := previewQuery(&target)
+		var pe *previewError
+		if c.page == "" {
+			if !errors.As(err, &pe) || pe.code != http.StatusBadRequest || !strings.Contains(pe.msg, c.says) {
+				t.Errorf("%s: %v, want a 400 that says %q", c.name, err, c.says)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		page, sc, err := s.previewPlan(planHost(h), "bob", target)
+		if err != nil || page != c.page || len(sc.tiles) != 1 || sc.tiles[0] != "apps/a" {
+			t.Errorf("%s: %q (%v), want %q", c.name, page, err, c.page)
+			continue
+		}
+		u, err := url.Parse(s.previewBase + page)
+		if err != nil || u.Host != "example.com" || u.Path != "/c/apps/a/" || u.RawQuery != strings.TrimPrefix(c.t.Query, "?") {
+			t.Errorf("%s: it opens %q (%v)", c.name, u, err)
+		}
+	}
+
+	// a terminal that asks for its own tile with the ? in its name is told
+	// what goes where, not that it asked for another tile; a dry run too
+	term := auth.Principal{UserID: "bob", Component: "apps/a", Via: "terminal"}
+	body := `{"tile":"apps/a?order=17"}`
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("POST", "/api/xbin/preview", strings.NewReader(body))
+	s.apiPreview(w, r.WithContext(auth.WithPrincipal(r.Context(), term)))
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "goes into query") {
+		t.Errorf("a query in the tile's name: %d %s", w.Code, w.Body)
+	}
+	if _, why := dryPreview(s, term, nil, []byte(body), nil, nil); !strings.Contains(why, "goes into query") {
+		t.Errorf("a dry run of it: %q", why)
+	}
+}
+
+// planHost is h with a listing that has both tiles, whoever asks.
+func planHost(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/xbin/components" {
+			WriteJSON(w, http.StatusOK, []map[string]string{{"path": "apps/a"}, {"path": "apps/b"}})
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 // Not set up, switched off, or without a sandbox: a clear 503, and a status

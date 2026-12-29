@@ -76,8 +76,8 @@ func TestSessionOnSixTiles(t *testing.T) {
 			return out
 		}
 		for i, tl := range six {
-			out := sh(fmt.Sprintf(`cd '%s/%s' && echo %s-%d > made && ([ -d .git ] || git init -q) && git add -A && git commit -q -m "by %s" && git log -1 --format=%%s && (cd tool && GOWORK=off go build -o /tmp/t%d . && /tmp/t%d)`, ws, tl, who, i, who, i, i))
-			if !strings.Contains(out, "by "+who) || !strings.Contains(out, strings.ReplaceAll(filepath.Base(tl), "[odd] name", "crmoddname")[:4]) {
+			out := sh(fmt.Sprintf(`cd '%s/%s' && echo %s-%d > made && git log --format=first:%%s | tail -1 && git add -A && git commit -q -m "by %s" && git log -1 --format=%%s && (cd tool && GOWORK=off go build -o /tmp/t%d . && /tmp/t%d)`, ws, tl, who, i, who, i, i))
+			if !strings.Contains(out, "by "+who) || !strings.Contains(out, "first:initial commit") || !strings.Contains(out, strings.ReplaceAll(filepath.Base(tl), "[odd] name", "crmoddname")[:4]) {
 				t.Errorf("%s: writing, committing and building in %s:\n%s", who, tl, out)
 			}
 			if b, _ := os.ReadFile(filepath.Join(ws, tl, "made")); string(b) != fmt.Sprintf("%s-%d\n", who, i) {
@@ -133,6 +133,16 @@ func TestSessionOnSixTiles(t *testing.T) {
 		}
 	}
 
+	// tiles written by hand, as these: opening a session made each of its own
+	// a repository (works), and nobody else's
+	if out, code := d.RunInSession(t, "shop/seventh", "git --no-pager log --format=%s && git status --short", carol); code != 0 || strings.TrimSpace(strings.ReplaceAll(out, "\r", "")) != "initial commit" {
+		t.Errorf("a shell on one tile written by hand: its history is %q (exit %d)", out, code)
+	}
+	for _, tl := range append(slices.Clone(six), "shop/secret") {
+		if _, err := os.Stat(filepath.Join(ws, tl, ".git")); err == nil {
+			t.Errorf("%s was made a repository by a session on another tile", tl)
+		}
+	}
 	admin := w2OpenTerm(t, d, query(six...), carol)
 	works(t, "admin", admin, false)
 

@@ -128,7 +128,7 @@ func usage() {
                                         list/instantiate template components
   bx builtin updates | update <id> [--replace|--merge|--safe|--pr]
                                         update copied builtins (scaffold, tiles)
-  bx logs [-f] <component>              show backend logs
+  bx logs [-f] [<component>]            show backend logs (default: this tile's)
   bx code prs [<component>|--from] [--all|--state=S]
                                         change proposals: a tile's inbox
                                         (default: this terminal's), or yours

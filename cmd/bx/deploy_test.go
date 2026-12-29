@@ -1737,6 +1737,9 @@ func TestBxLogsWhereTheFileCantAnswer(t *testing.T) {
 	f := newDLFake().
 		on("GET /api/xbin/logs", 200, "--- gen 1 start ---\nhello\n").
 		on("GET /api/xbin/logs", 200, "--- gen 1 start ---\nfollowing\n").
+		on("GET /api/xbin/logs", 200, "its own\n").
+		on("GET /api/xbin/logs", 200, "its own, followed\n").
+		on("GET /api/xbin/logs", 200, "its global instance's\n").
 		on("GET /api/xbin/logs", 404, `{"error":"no logs yet — the backend hasn't started","docs":"/docs/protocol.md"}`)
 	srv := httptest.NewServer(f)
 	defer srv.Close()
@@ -1749,6 +1752,10 @@ func TestBxLogsWhereTheFileCantAnswer(t *testing.T) {
 	}{
 		{[]string{"logs", "apps/x"}, "--- gen 1 start ---\nhello\n", 0, "GET /api/xbin/logs?component=apps%2Fx&tail=1048576"},
 		{[]string{"logs", "-f", "apps/x"}, "--- gen 1 start ---\nfollowing\n", 0, "GET /api/xbin/logs?component=apps%2Fx&follow=1"},
+		// no tile named: the terminal's, as every other command
+		{[]string{"logs"}, "its own\n", 0, "GET /api/xbin/logs?component=apps%2Fx&tail=1048576"},
+		{[]string{"-t", "apps/x", "logs", "-f"}, "its own, followed\n", 0, "GET /api/xbin/logs?component=apps%2Fx&follow=1"},
+		{[]string{"logs", "--global"}, "its global instance's\n", 0, "GET /api/xbin/logs?component=apps%2Fx&tail=1048576&xbin-partition=global"},
 		{[]string{"logs", "apps/x"}, "", 1, "GET /api/xbin/logs?component=apps%2Fx&tail=1048576"},
 	} {
 		out, stderr, code := dlExec(t, ws, env, r.args...)
@@ -1898,6 +1905,9 @@ func TestBxHonoursXBINDeployment(t *testing.T) {
 			reqs: []string{"GET /api/xbin/deployments?deployment=dev&tile=apps%2Fx", stateGET, "GET /api/xbin/logs?component=apps%2Fx&deployment=dev&tail=1048576"},
 			out:  []string{"dev listening\n"}},
 		{name: "logs default", env: inDev, args: []string{"logs", "apps/x"}, fake: logs("dev", "dev listening\n"),
+			reqs: []string{stateGET, "GET /api/xbin/logs?component=apps%2Fx&deployment=dev&tail=1048576"},
+			out:  []string{"dev listening\n"}, err: []string{"apps/x+dev: backend log\n"}},
+		{name: "logs default, no tile named", env: inDev, args: []string{"logs"}, fake: logs("dev", "dev listening\n"),
 			reqs: []string{stateGET, "GET /api/xbin/logs?component=apps%2Fx&deployment=dev&tail=1048576"},
 			out:  []string{"dev listening\n"}, err: []string{"apps/x+dev: backend log\n"}},
 		{name: "logs --deployment of the primary: no marker needed", env: inDev, args: []string{"logs", "--deployment=main", "-f"},

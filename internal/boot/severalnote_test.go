@@ -67,7 +67,7 @@ func TestSeveralNote(t *testing.T) {
 		"What a tile's own AGENTS.md says holds in that tile: read it before you change that tile.",
 		"call tile_build without a tile",
 		"tile_build does the same at once: write the whole change first, in every tile and its pages, then call it.",
-		"`bx -t apps/member01 status`", "`bx token apps/member01`", "`bx preview apps/member01 --text --out /tmp/page.png`",
+		"`bx -t apps/member01 status`", "`bx token apps/member01`", "`bx preview 'apps/member01?id=7' --text` says what its page shows",
 	}
 	for _, p := range agent.Providers() {
 		for _, k := range []int{2, 6, 20, 50} {

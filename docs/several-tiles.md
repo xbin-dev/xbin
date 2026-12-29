@@ -72,7 +72,7 @@ A command is for one tile, with that tile's token:
 3. else the first tile.
 
 Where a command has no place for a tile, `-t` names it: `bx -t apps/shop code prs
---from`. A refusal says which tile the command acted as. `bx logs` always wants the name.
+--from`. A refusal says which tile the command acted as.
 
 `bx token apps/shop` prints that tile's token, for `curl`:
 
@@ -125,9 +125,9 @@ or changes a file there where it wouldn't in the first one.
 - Read a tile's own `AGENTS.md` before you change that tile.
 - Write the whole change first, in every tile and its pages, then call `tile_build`:
   what it builds is live for everybody, as at the end of the turn.
-- `bx preview apps/shop --text --out /tmp/page.png` says what a tile's page shows, and
-  saves a picture of it ([bx.md](/docs/bx.md)). It opens the page without a `?query`
-  and presses nothing. Without `--out` the picture lies in the directory you stand in.
+- `bx preview 'apps/shop?track=7' --text` says what a tile's page shows, at such a link
+  or without one, and where the picture of it lies ([bx.md](/docs/bx.md)). It presses
+  nothing.
 - `tile_status` says a line on each tile. `tile_logs`, `tile_deploy` and
   `tile_deployment` take a `tile`; without one they mean the first
   ([agent-tools.md](/docs/agent-tools.md)).

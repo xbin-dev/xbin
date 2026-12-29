@@ -43,6 +43,14 @@ func (m *Manager) prepare(o *openOpts) (dir, rel, homeDir, token string, revokeT
 		return "", "", "", "", nil, err
 	}
 
+	// A tile is a repository of its own from its making on, or from xbind's
+	// start; one written into the workspace by hand since is made one here.
+	if m.TileRepo != nil && !o.traceRead {
+		for _, t := range o.set(rel).all() {
+			m.TileRepo(t)
+		}
+	}
+
 	// Where this user's $HOME is kept (D254, enchome.go): decided before
 	// anything is made for it. An encrypted home — or one about to be born
 	// so — is never made on the host: the session gets it through a lease

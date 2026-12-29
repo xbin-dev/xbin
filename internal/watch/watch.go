@@ -90,6 +90,7 @@ func ignoreFile(name string) bool {
 	case strings.HasSuffix(base, ".swp"), strings.HasSuffix(base, ".swx"),
 		strings.HasSuffix(base, "~"), strings.HasPrefix(base, ".#"),
 		base == "4913", // vim's permission probe
+		base == ".git", // a repository made or removed: its content isn't the tile's (ignoreDir), nor is its being there
 		strings.HasPrefix(base, ".goutputstream"),
 		// xbind's own durable writes (internal/fsutil): ".<name>.<random>.tmp"
 		// appears and is renamed away — the rename target is the change.

@@ -46,7 +46,7 @@ func (st *State) severalNote(s agenttools.Session) string {
 	b.WriteString("What a tile's own AGENTS.md says holds in that tile: read it before you change that tile. ")
 	b.WriteString("Before your turn ends, call tile_build without a tile: it builds all you changed and says what doesn't compile.")
 	if s.API {
-		fmt.Fprintf(&b, " In a shell, `bx` acts as the tile whose directory you stand in, or as the one you name (`bx -t %s status`); `bx token %s` prints that tile's token, for curl; `bx preview %s --text --out /tmp/page.png` says what its page shows.", other, other, other)
+		fmt.Fprintf(&b, " In a shell, `bx` acts as the tile whose directory you stand in, or as the one you name (`bx -t %s status`); `bx token %s` prints that tile's token, for curl; `bx preview '%s?id=7' --text` says what its page shows at such a link.", other, other, other)
 	}
 	return b.String()
 }

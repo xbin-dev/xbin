@@ -159,6 +159,9 @@ func dryPreview(s *Server, p auth.Principal, _ *http.Request, body []byte, row *
 	}
 	t := b.PreviewTarget
 	t.shell = b.Shell || t.Screen != "" || t.Tile == ""
+	if err := previewQuery(&t); err != nil {
+		return "preview", err.Error()
+	}
 	if _, err := previewPerson(p, t); err != nil {
 		return "preview", err.Error()
 	}
