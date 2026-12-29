@@ -75,8 +75,24 @@ func TestTextsInOtherEncodings(t *testing.T) {
 			t.Errorf("%s: %s %v", tool, out, err)
 		}
 	}
+	// a few zeros make no other thing of a text: a log has them where the power went
+	upload(t, ag, id, "crash.log", "text/x-log", []byte(strings.Repeat("\x00", 50_000)+"started again\nżółć\x00\n"))
+	var shown ReplFile
+	_ = json.Unmarshal(callAs(t, mux, asAlice, "GET", fmt.Sprintf("/runs/%d/file?path=crash.log", id), nil).Body.Bytes(), &shown)
+	if out, err := ag.runTool(context.Background(), run, Config{}, "file_read", map[string]any{"path": "crash.log"}); err != nil || out != "started again\nżółć\n" || shown.Content != out {
+		t.Errorf("file_read crash.log: %q %v; shown: %q", clip(out, 200), err, clip(shown.Content, 200))
+	}
+	// one by an older document's name is a text too
+	for _, c := range [][3]string{{"django.pot", "text/x-gettext-translation-template", ""}, {"graph.dot", "text/vnd.graphviz", ""}, {"deck.pot", "application/octet-stream", "pptx"}, {"a.dot", "application/msword", "docx"}} {
+		if k := docKind(c[0], c[1], nil); k != c[2] {
+			t.Errorf("%s (%s) is a document of the kind %q", c[0], c[1], k)
+		}
+	}
+	upload(t, ag, id, "zeros.txt", "text/plain", make([]byte, 100))
 	upload(t, ag, id, "junk.txt", "text/plain", []byte("\x1F\x8B\x08\x00\x00\x00\x00\x00\x00\xFF\xCB\x48\xCD\xC9\xC9\x07\x00"))
-	if out, err := ag.runTool(context.Background(), run, Config{}, "file_read", map[string]any{"path": "junk.txt"}); err != nil || !strings.Contains(out, "cannot be read as text") {
-		t.Errorf("file_read junk.txt: %q %v", out, err)
+	for _, name := range []string{"junk.txt", "zeros.txt"} {
+		if out, err := ag.runTool(context.Background(), run, Config{}, "file_read", map[string]any{"path": name}); err != nil || !strings.Contains(out, "cannot be read as text") {
+			t.Errorf("file_read %s: %q %v", name, out, err)
+		}
 	}
 }

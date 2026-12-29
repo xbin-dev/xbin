@@ -137,7 +137,7 @@ func docToolSpecs(cfg Config) []toolSpec {
 // and what Office wrote until 2007 as the kind that took its place. Nothing
 // here reads those, but what is asked for one says then what it is.
 func docKind(name, mime string, head []byte) string {
-	if k := readKind(name, mime, head); k != "" {
+	if k := readKind(name, mime, head); k != "" || isTextMime(mime) { // (a .pot has a program's words to be translated, a .dot a graph)
 		return k
 	}
 	switch strings.ToLower(path.Ext(name)) {

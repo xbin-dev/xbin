@@ -165,14 +165,15 @@ func (ag *Agent) runFileTool(ctx context.Context, run *Run, cfg Config, name str
 			// Never paste binary into the transcript: it would ride every
 			// later call until compaction, and it is meaningless as text.
 			// Text that is long, or not UTF-8, is held the same way and reads as text.
+			words := false
 			if isTextMime(f.Mime) {
 				data, err := ag.readBlob(ctx, f.Blob)
 				if err != nil {
 					return "", fmt.Errorf("%s: %w", path, err)
 				}
-				content = decodedText(data)
+				content, words = wordsOf(data)
 			}
-			if !isTextMime(f.Mime) || looksBinary([]byte(content[:min(len(content), 8<<10)])) {
+			if !words {
 				hint := "it cannot be read as text"
 				switch {
 				case visionMimes[f.Mime]:

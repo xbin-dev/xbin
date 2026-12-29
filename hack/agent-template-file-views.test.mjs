@@ -24,6 +24,8 @@ test('every kind has its view, by its type and else its name', () => {
     // the formats before 2007: the backend says what they are; a table that Windows sends as one is a table
     [bin('a.xls', 'application/vnd.ms-excel'), 'sheet'], [bin('a.XLS', 'application/octet-stream'), 'sheet'], [bin('a', 'application/msword'), 'drawn'], [bin('a.doc'), 'drawn'], [bin('a.pps'), 'drawn'], [bin('a.csv', 'application/vnd.ms-excel'), 'sheet'],
     [bin('a.xlsb', 'application/vnd.ms-excel.sheet.binary.macroenabled.12'), ''], [txt('a.doc'), ''], [txt('dot'), ''],
+    // …and a text that is large by such a name: words to translate, a graph
+    [bin('django.pot', 'text/x-gettext-translation-template', 1e5), 'words'], [bin('a.dot', 'text/vnd.graphviz', 1e5), 'words'], [bin('a.pot'), 'drawn'],
     // a text by that name is no workbook, and no picture
     [txt('a.xlsx'), ''], [txt('a.png'), ''],
   ]) assert.equal(viewOf(f), want, JSON.stringify(f));

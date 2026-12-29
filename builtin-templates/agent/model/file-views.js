@@ -31,7 +31,7 @@ const MIME = [
   [/^application\/vnd\.openxmlformats-officedocument\.(wordprocessingml\.(document|template)|presentationml\.(presentation|template|slideshow))$|^application\/vnd\.ms-(word|powerpoint)\.\w+\.macroenabled/, 'drawn'],
   [/^image\//, 'picture'], [/^audio\//, 'sound'], [/^video\//, 'film'],
 ];
-// Office's formats before 2007: nothing reads them, and the backend, asked for one, says what it is.
+// Office's formats before 2007: nothing reads them, and the backend, asked for one, says what it is. (A text by such a name is one: a .pot of words to translate, a .dot with a graph.)
 const OLDER = [[/\.xl[st]$/i, /^application\/vnd\.ms-excel$/, 'sheet'], [/\.(do[ct]|pp[ts]|pot)$/i, /^application\/(msword|vnd\.ms-powerpoint)$/, 'drawn']];
 const TEXT = /^text\/|^application\/(json|xml|javascript|x-javascript|ecmascript|x-ndjson|yaml|x-yaml|toml|sql)$|\+(json|xml)$/;
 const WORDS_MAX = 2 << 20; // (what GET /file answers with its content: _backend/files_store.go renderable)
@@ -44,7 +44,7 @@ export function viewOf(f) {
   for (const [re, kind] of MIME) if (re.test(mime)) { k = kind; break; }
   // (a type that says little: the name says more)
   if (!k) for (const kind of Object.keys(EXT)) if (EXT[kind].test(path)) { k = kind; break; }
-  if (!k) for (const [name, type, kind] of OLDER) if (name.test(path) || type.test(mime)) { k = kind; break; }
+  if (!k && !TEXT.test(mime)) for (const [name, type, kind] of OLDER) if (name.test(path) || type.test(mime)) { k = kind; break; }
   if (k === 'table') return 'sheet';
   if (!f.binary) return k === 'prose' || (k === 'picture' && svg(f)) ? k : '';
   if (k === 'prose' || !k) return TEXT.test(mime) && (Number(f.bytes) || 0) <= WORDS_MAX ? 'words' : '';

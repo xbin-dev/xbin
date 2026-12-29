@@ -56,18 +56,40 @@ var encodingSaid = regexp.MustCompile(`(?i)<\?xml\s[^>]*?\sencoding\s*=\s*["']([
 
 // decodedText is what a text file that is kept as its bytes says, for people
 // and the agent to read. One that isn't UTF-8 is read as it says of itself,
-// or as a table is (sheet_text.go). It is for reading alone: no editor here
-// takes such a file (replPutFileAt refuses it), so that none is ever saved in
-// another encoding than it came in.
+// or as a table is (sheet_text.go). The zeros a log has where the power went,
+// or where it was cut short, say nothing and are left out. It is for reading
+// alone: no editor here takes such a file (replPutFileAt refuses it), so that
+// none is ever saved in another encoding than it came in.
 func decodedText(data []byte) string {
+	text := ""
 	if m := encodingSaid.FindSubmatch(data[:min(len(data), 1024)]); m != nil && !utf8.Valid(data) {
 		if e, name := charset.Lookup(string(m[1]) + string(m[2])); e != nil && name != "replacement" && !strings.HasPrefix(name, "utf-") {
 			if out, err := e.NewDecoder().Bytes(data); err == nil {
-				return string(out)
+				text = string(out)
 			}
 		}
 	}
-	return tableText(data)
+	if text == "" {
+		text = tableText(data)
+	}
+	return strings.ReplaceAll(text, "\x00", "")
+}
+
+// wordsOf is decodedText for the agent. false: the file only calls itself a
+// text. Of any other thing's bytes one in eight is a control character; one
+// that has zeros too may have hardly any of the others.
+func wordsOf(data []byte) (string, bool) {
+	s := decodedText(data)
+	head, odd := s[:min(len(s), 8<<10)], 0
+	for _, r := range head {
+		if r < ' ' && !strings.ContainsRune("\t\n\r\f\b\x1B", r) || r >= 0x7F && r < 0xA0 || r == utf8.RuneError {
+			odd++
+		}
+	}
+	if bytes.IndexByte(data, 0) >= 0 {
+		odd *= 10
+	}
+	return s, 12*odd <= len(head) && (s != "" || len(data) < 4)
 }
 
 type ReplFile struct {
