@@ -103,7 +103,7 @@ func times(n, s float64) calcVal {
 	if s == math.Trunc(s) {
 		return numV(n * s)
 	}
-	return aboutV(rounded(n*s, 14-int(math.Floor(math.Log10(max(math.Abs(n*s), 1e-300)))), roundNearest))
+	return aboutV(n * s)
 }
 
 // stepped rounds to a multiple: up away from zero, or down towards it, as
@@ -137,14 +137,10 @@ func calcMod(e *calcEval, in []calcVal) calcVal {
 	if r != 0 && r < 0 != (d < 0) {
 		r += d
 	}
-	v := numV(r)
-	if n != math.Trunc(n) || d != math.Trunc(d) {
-		v.off = math.Abs(n) * 0x1p-51
-		if r == 0 {
-			v.off = 0
-		}
+	if other := n - d*math.Floor(n/d); math.Abs(r-other) > math.Abs(r)*1e-13 {
+		return e.lose() // (Excel says it calculates it like this, which leaves other last digits)
 	}
-	return v
+	return numV(r)
 }
 
 func calcSumproduct(e *calcEval, in []calcVal) calcVal {
@@ -456,6 +452,9 @@ func logOf(n, base float64) calcVal {
 	}
 	if base == 1 {
 		return errV(errDiv)
+	}
+	if n == 1 {
+		return numV(0)
 	}
 	r := math.Log(n) / math.Log(base)
 	if k := math.Round(r); base == 10 && near(k, r) || base == 10 && k == r {

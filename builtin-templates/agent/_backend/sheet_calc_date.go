@@ -13,8 +13,6 @@ import (
 
 const realDays = 61 // from here on every day a workbook counts has been one
 
-var dayZero = time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC)
-
 // serialOf is the number a workbook counts a day by. A month or a day beyond
 // the last goes on into the next. false: before its first day, or after the
 // year 9999.
@@ -22,7 +20,7 @@ func serialOf(y, m, d int, d1904 bool) (int, bool) {
 	if y < 0 || y > 9999 || max(m, -m) > 120_000 || max(d, -d) > 4_000_000 {
 		return 0, false
 	}
-	n := int(math.Round(time.Date(y, time.Month(m), d, 0, 0, 0, 0, time.UTC).Sub(dayZero).Hours() / 24))
+	n := int(time.Date(y, time.Month(m), d, 0, 0, 0, 0, time.UTC).Unix()/86400) + 25569 // (which is 1970)
 	switch {
 	case y == 1900 && m == 2 && d == 29:
 		n = 60
@@ -398,7 +396,7 @@ func init() {
 		"TIME": {least: 3, most: 3, args: "vvv", do: func(e *calcEval, in []calcVal) calcVal {
 			h, m, s := e.signed(in, 0, 0), e.signed(in, 1, 0), e.signed(in, 2, 0)
 			if max(h, m, s) > 32767 {
-				return errV(errNum)
+				return e.lose()
 			}
 			all := h*3600 + m*60 + s
 			if all < 0 {

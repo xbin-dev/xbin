@@ -12,7 +12,7 @@ import (
 
 // calcSums is what SUM, COUNT, AVERAGE, MAX and MIN know of some numbers.
 type calcSums struct {
-	n        int
+	n, adds  int     // adds: how many aren't 0
 	sum, abs float64 // abs: of the numbers without their signs
 	off      float64
 	min, max calcVal
@@ -30,6 +30,9 @@ func (t *calcSums) add(v calcVal) {
 		t.max = v
 	}
 	t.n++
+	if v.n != 0 {
+		t.adds++
+	}
 	t.sum += v.n
 	t.abs += math.Abs(v.n)
 	t.off += v.off
@@ -72,6 +75,7 @@ func (t *calcSums) join(o *calcSums) {
 		t.max = o.max
 	}
 	t.n += o.n
+	t.adds += o.adds
 	t.sum += o.sum
 	t.abs += o.abs
 	t.off += o.off
@@ -85,8 +89,8 @@ func (t *calcSums) total() calcVal {
 		return errV(t.bad)
 	}
 	v := calcVal{kind: vNumber, n: t.sum, off: t.off}
-	if t.n > 2 && t.sum != 0 && (t.frac || t.abs >= 1<<53) {
-		v.off += t.abs * 0x1p-53 * math.Min(float64(t.n), 4+2*math.Sqrt(float64(t.n)))
+	if t.adds > 2 && t.sum != 0 && (t.frac || t.abs >= 1<<53) {
+		v.off += t.abs * 0x1p-53 * math.Sqrt(float64(t.adds)) // (what rounding so often comes to)
 	}
 	return v
 }
@@ -323,7 +327,7 @@ func quantile(l []float64, k float64, without bool) calcVal {
 		return numV(l[i])
 	}
 	step := (at - float64(i)) * (l[i+1] - l[i])
-	return calcVal{kind: vNumber, n: l[i] + step, off: (math.Abs(l[i]) + math.Abs(l[i+1])) * 0x1p-50}
+	return calcVal{kind: vNumber, n: l[i] + step, off: (math.Abs(l[i]) + math.Abs(l[i+1])) * 0x1p-53}
 }
 
 func (e *calcEval) nth(in []calcVal, largest bool) calcVal {
@@ -433,7 +437,7 @@ func init() {
 		"DEVSQ": {least: 1, most: 255, args: "r", do: func(e *calcEval, in []calcVal) calcVal {
 			l := e.list(in)
 			if len(l) == 0 {
-				return errV(errNum)
+				return e.lose()
 			}
 			sq, _ := e.spreadOf(l)
 			return aboutV(sq)
@@ -441,7 +445,7 @@ func init() {
 		"AVEDEV": {least: 1, most: 255, args: "r", do: func(e *calcEval, in []calcVal) calcVal {
 			l := e.list(in)
 			if len(l) == 0 {
-				return errV(errNum)
+				return e.lose()
 			}
 			_, mean := e.spreadOf(l)
 			sum := 0.0
@@ -588,7 +592,7 @@ func (e *calcEval) meanOf(in []calcVal, f, back func(float64) float64) calcVal {
 		sum += f(n)
 	}
 	if len(l) == 0 {
-		return errV(errNum)
+		return e.lose()
 	}
 	n := back(sum / float64(len(l)))
 	return calcVal{kind: vNumber, n: n, off: math.Abs(n) * 0x1p-48}

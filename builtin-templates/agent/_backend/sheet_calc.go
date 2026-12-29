@@ -105,7 +105,7 @@ type calcFrame struct {
 // with ctx, and goes on from there when it is called again; true: it is done.
 func (b *viewBook) calculate(ctx context.Context, data []byte, i int, until time.Time) (done bool) {
 	d := b.sheets[i].data
-	if d.calcDone || !slices.ContainsFunc(d.cells, viewCell.wantsResult) {
+	if d.calcDone || b.asShown || !slices.ContainsFunc(d.cells, viewCell.wantsResult) {
 		d.calcDone = true
 		return true
 	}
@@ -135,6 +135,9 @@ func (b *viewBook) calculate(ctx context.Context, data []byte, i int, until time
 	k.spend(1)
 	k.run()
 	d.calcDone, b.calc = true, nil
+	if d.fitted { // (to what was there while it wasn't done)
+		d.Widths, d.Heights, d.fitted = d.given, nil, false
+	}
 	return true
 }
 
@@ -167,10 +170,10 @@ func newCalcSheet(d *sheetData) *calcSheet {
 			s.rowOf[j] = row.r
 			s.cols[c.c] = append(s.cols[c.c], j)
 			switch {
-			case c.wantsResult():
+			case c.wantsResult() && !d.lotus:
 				s.state[j] = calcTodo
 				s.left[c.c]++
-			case c.f > 0 && (c.kind == cellNone || c.how == fromBefore):
+			case c.f > 0 && (c.kind == cellNone || c.how == fromBefore), c.hollow && c.v != "":
 				s.state[j] = calcNever
 			case c.hollow:
 				s.state[j] = calcHollow
@@ -350,10 +353,10 @@ func (k *sheetCalc) put(s *calcSheet, j int32, v calcVal, ok bool) {
 		switch {
 		case math.IsNaN(v.n) || math.IsInf(v.n, 0):
 			v = errV(errNum)
-		case math.Abs(v.n) < 0x1p-1022: // what is smaller than that is 0 to Excel
-			v.n = 0
 		case v.off > math.Abs(v.n)*1e-10: // hardly a digit of it is certain
 			ok = false
+		case math.Abs(v.n) < 0x1p-1022: // what is smaller than that is 0 to Excel
+			v.n = 0
 		}
 	case vText:
 		if k.texts += len(v.s); len(v.s) > viewMaxText || k.texts > calcMostText {
@@ -370,6 +373,9 @@ func (k *sheetCalc) put(s *calcSheet, j int32, v calcVal, ok bool) {
 	switch v.kind {
 	case vNumber:
 		c.kind, c.v, s.nums[j] = cellNumber, numberSource(v.n), v.n
+		if v.off > 0 { // digits that aren't certain aren't shown
+			c.v = numberSource(roundedTo(v.n, int(min(17, max(10, -math.Log10(v.off/math.Abs(v.n)))))))
+		}
 		if v.off > 0 && s.d.off == nil {
 			s.d.off = make([]float32, len(s.nums))
 		}

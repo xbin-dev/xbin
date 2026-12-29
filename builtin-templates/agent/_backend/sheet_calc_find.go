@@ -77,13 +77,11 @@ func (e *calcEval) exact(v calcVal, l calcLine, wild, last bool) int {
 	found := -1
 	var pattern []rune
 	switch {
-	case v.kind == vEmpty || v.kind == vText && (v.off > 0 || v.s == ""):
+	case v.kind == vEmpty || v.kind == vText && (v.off > 0 || v.s == "" || len(v.s) > excelMostText):
 		e.lose() // what an empty cell is looked up as isn't certain
 		return -1
 	case v.kind == vText && wild && isWild(v.s):
 		pattern = []rune(strings.ToLower(v.s))
-	case v.kind == vText && !wild && isWild(v.s):
-		wild = false
 	}
 	same := func(x calcVal) bool {
 		if x.kind != v.kind {
@@ -499,16 +497,13 @@ func calcOffset(e *calcEval, in []calcVal) calcVal {
 	}
 	dr, dc := e.signed(in, 1, 0), e.signed(in, 2, 0)
 	h, w := size(3, a.rows()), size(4, a.cols())
-	if h == 0 || w == 0 {
-		return errV(errRef)
+	if h < 0 || w < 0 { // (it isn't allowed, and works)
+		return e.lose()
 	}
 	r1, c1 := float64(a.r1)+dr, float64(a.c1)+dc
 	r2, c2 := r1+h-1, c1+w-1
-	if h < 0 {
-		r1, r2 = r1+h+1, r1
-	}
-	if w < 0 {
-		c1, c2 = c1+w+1, c1
+	if h == 0 || w == 0 {
+		return errV(errRef)
 	}
 	if r1 < 1 || c1 < 1 || r2 > sheetMostRow || c2 > sheetMostCol {
 		return errV(errRef)

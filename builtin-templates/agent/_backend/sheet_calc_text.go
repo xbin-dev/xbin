@@ -166,7 +166,7 @@ func (e *calcEval) found(in []calcVal, wild bool) calcVal {
 
 // shown is a value by a number format, for TEXT.
 func (e *calcEval) shown(v calcVal, code string) calcVal {
-	if v.kind == vBool {
+	if v.kind == vBool || code == "@" {
 		return textV(e.words(v))
 	}
 	if v.kind == vText {

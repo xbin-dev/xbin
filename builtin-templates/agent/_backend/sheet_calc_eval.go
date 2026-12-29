@@ -8,6 +8,7 @@ package main
 
 import (
 	"math"
+	"strconv"
 	"strings"
 )
 
@@ -361,6 +362,9 @@ func (e *calcEval) words(v calcVal) string {
 	switch v.kind {
 	case vNumber:
 		s := numberWords(v.n)
+		if a := math.Abs(v.n); a != 0 && (a < 1e-4 || a >= 1e15) || strings.HasSuffix(strconv.FormatFloat(a, 'e', 16, 64)[:18], "50") {
+			e.lose() // where it begins to write an exponent; which way it rounds a half after the last digit
+		}
 		if v.off > 0 && (numberWords(v.n-v.off) != s || numberWords(v.n+v.off) != s) {
 			e.lose()
 		}
@@ -398,8 +402,11 @@ func (e *calcEval) truth(v calcVal) bool {
 			e.lose()
 		case strings.EqualFold(v.s, "true"):
 			return true
-		case !strings.EqualFold(v.s, "false"):
-			e.fault = errValue
+		case strings.EqualFold(v.s, "false"):
+		default:
+			if e.fault = errValue; strings.ContainsAny(v.s, "0123456789") {
+				e.lose() // (a number kept as a text)
+			}
 		}
 		return false
 	case vNumber:
@@ -511,7 +518,7 @@ func (e *calcEval) binary(op byte, a, b calcVal, last bool) calcVal {
 			y = -y
 		}
 		r, off = x+y, xoff+yoff
-		if most := max(math.Abs(x), math.Abs(y)); r != 0 && math.Abs(r) < most*0x1p-44 {
+		if most := max(math.Abs(x), math.Abs(y)); math.Abs(r) < most*0x1p-44 {
 			if last && math.Abs(r) <= most*0x1p-50 {
 				return numV(0)
 			}

@@ -173,11 +173,13 @@ func calcNpv(e *calcEval, in []calcVal) calcVal {
 	}
 	var t calcSums
 	n := 0.0
-	e.numbers(in[1:], func(v calcVal) {
+	if !e.numbers(in[1:], func(v calcVal) {
 		n++
 		x := v.n / precisePow(1+r, n)
 		t.add(calcVal{n: x, off: v.off + math.Abs(x)*n*0x1p-52})
-	})
+	}) {
+		return e.lose() // (Microsoft says that it leaves errors out)
+	}
 	return t.total()
 }
 
