@@ -39,7 +39,7 @@ const (
 	viewMaxStrings  = 64 << 20  // the shared strings' XML
 	viewMaxTexts    = 4_000_000 // of them
 	viewMaxShapes   = 200_000   // elements of a sheet's drawings that are gone through to count what is on it
-	viewMaxStyles   = 1_500_000 // tags in the styles' part: the 64,000 a workbook can have are half a million
+	viewMaxStyles   = 1_000_000 // tags in the styles' part: the 64,000 a workbook can have are half a million
 	viewMaxCells    = 1_500_000
 	viewMaxRows     = 800_000 // (a taller grid is more than a browser's page can be)
 	viewMaxCols     = 1024
@@ -195,7 +195,7 @@ func openSheets(ctx context.Context, data []byte) (*viewBook, error) {
 				return nil
 			}
 			state := attr(se, "state")
-			sh := &viewSheet{Name: attr(se, "name"), Hidden: state == "hidden" || state == "veryHidden", part: r.Target}
+			sh := &viewSheet{Name: clip(attr(se, "name"), 255), Hidden: state == "hidden" || state == "veryHidden", part: r.Target}
 			switch {
 			case strings.HasSuffix(r.Type, "/worksheet"):
 				if f := p.find(r.Target); f != nil {
@@ -299,7 +299,10 @@ func (p *ooxPkg) small(name string, size int64) ([]byte, error) {
 	if errors.Is(err, errDocTooBig) {
 		err = errSheetBig
 	}
-	return xmlText(b), err
+	if err != nil {
+		return nil, err
+	}
+	return xmlText(b), nil
 }
 
 // boundReader stops a read that inflates past its limit.

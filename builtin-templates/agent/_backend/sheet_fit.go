@@ -25,8 +25,8 @@ const (
 	rowFont  = 11 // points, of a row of the usual height
 	// what is spent on writing numbers out to measure them, in parts of their
 	// formats: enough for a sheet full of dates with a time. A format of 250
-	// parts on a million numbers would take a minute.
-	fitWork     = 30_000_000
+	// parts on a million numbers would take a quarter of a minute.
+	fitWork     = 20_000_000
 	generalWork = 10 // of a number without a format
 )
 
@@ -122,7 +122,9 @@ func (f *colFit) addNumber(l *sheetLooks, c viewCell, work *int) {
 			n.low, n.top, n.zero = min(n.low, v), max(n.top, v), n.zero || v == 0
 		}
 	}
-	if *work -= generalWork; k.num != nil {
+	if k.num == nil {
+		*work -= generalWork
+	} else {
 		*work -= k.num.work
 	}
 	if *work < 0 {

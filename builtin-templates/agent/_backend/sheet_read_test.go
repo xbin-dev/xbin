@@ -120,9 +120,9 @@ func TestActiveSheet(t *testing.T) {
 // page.
 func TestSheetsWithoutEnd(t *testing.T) {
 	b, err := openSheets(context.Background(), bookOf(t, []string{"<sheetData/>"},
-		[2]string{"xl/workbook.xml", `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="4000"/></bookViews><sheets>` + strings.Repeat(`<sheet name="S" r:id="rId1"/>`, docMaxEntries+1) + `</sheets></workbook>`}))
-	if err != nil || len(b.sheets) != docMaxEntries || b.active != 0 {
-		t.Fatalf("%v, %d sheets, opens at %d", err, len(b.sheets), b.active)
+		[2]string{"xl/workbook.xml", `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="4000"/></bookViews><sheets>` + strings.Repeat(`<sheet name="`+strings.Repeat("S", 1000)+`" r:id="rId1"/>`, docMaxEntries+1) + `</sheets></workbook>`}))
+	if err != nil || len(b.sheets) != docMaxEntries || b.active != 0 || len(b.sheets[0].Name) > 300 {
+		t.Fatalf("%v, %d sheets, opens at %d, a name of %d", err, len(b.sheets), b.active, len(b.sheets[0].Name))
 	}
 }
 

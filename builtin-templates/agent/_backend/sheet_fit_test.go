@@ -137,7 +137,7 @@ func TestLongTextsAreMeasuredOnce(t *testing.T) {
 func TestFitWork(t *testing.T) {
 	l := newSheetLooks(nil, nil, false)
 	l.known[1] = &styleLook{num: parseFormat("0.##")}
-	f, work := colFit{}, l.known[1].num.work+generalWork
+	f, work := colFit{}, l.known[1].num.work
 	f.addNumber(l, viewCell{s: 1, kind: cellNumber, v: "12345"}, &work)
 	if f.number != 6*7 || work != 0 { // (12345.)
 		t.Errorf("the first takes %d, %d left", f.number, work)
@@ -147,7 +147,7 @@ func TestFitWork(t *testing.T) {
 		t.Errorf("what isn't measured gets %d", f.number)
 	}
 	// a sheet of a million and a half dates with their times is measured
-	if per := parseFormat(`dd\.mm\.yyyy\ hh:mm:ss`).work + generalWork; per*viewMaxCells > fitWork*11/10 {
+	if per := parseFormat(`dd\.mm\.yyyy\ hh:mm:ss`).work; per*viewMaxCells > fitWork {
 		t.Errorf("a date with a time takes %d", per)
 	}
 }
