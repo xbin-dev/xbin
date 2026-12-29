@@ -63,10 +63,9 @@ var encodingSaid = regexp.MustCompile(`(?i)<\?xml\s[^>]*?\sencoding\s*=\s*["']([
 func decodedText(data []byte) string {
 	text := ""
 	if m := encodingSaid.FindSubmatch(data[:min(len(data), 1024)]); m != nil && !utf8.Valid(data) {
-		if e, name := charset.Lookup(string(m[1]) + string(m[2])); e != nil && name != "replacement" && !strings.HasPrefix(name, "utf-") {
-			if out, err := e.NewDecoder().Bytes(data); err == nil {
-				text = string(out)
-			}
+		label := string(m[1]) + string(m[2])
+		if e, name := charset.Lookup(label); e != nil && name != "replacement" && !strings.HasPrefix(name, "utf-") {
+			text = textIn(label, data)
 		}
 	}
 	if text == "" {
