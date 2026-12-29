@@ -89,7 +89,7 @@ await page.addInitScript(() => {
         if (window.__fail[name]) { delete window.__fail[name]; return res(502, { error: 'storing the file failed: gateway down' }); }
         return res(200, { path: name, mime: rec.type, bytes: rec.size, binary: !/^text\//.test(rec.type) });
       }
-      if (/^\/runs\/\d+\/raw/.test(path)) return res(200, Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))); // (one that is drawn: a broken one says so)
+      if (/^\/runs\/\d+\/(raw|thumb)\?/.test(path)) return res(200, Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))); // (one that is drawn: a broken one says so)
       if (/^\/runs\/\d+\/(message|answer)$/.test(path)) return res(200, { ok: 'true' });
       m = path.match(/^\/runs\/(\d+)$/);
       if (m && method === 'DELETE') { window.__deleted.push(+m[1]); return res(200, { ok: 'true' }); }
@@ -289,9 +289,9 @@ ok('the note is not shown as text', !bubble[0].body.includes('[attached:') && bu
 ok('"(see attached)" is not shown either', bubble[1].body === '', JSON.stringify(bubble[1]));
 ok('attached files show as chips', bubble[0].files.length === 2 && bubble[0].files[0].link === 'shot.png', JSON.stringify(bubble[0].files));
 ok('a deleted file is marked and not a link', bubble[0].files[1].gone && !bubble[0].files[1].link, JSON.stringify(bubble[0].files[1]));
-await page.waitForFunction(() => !!document.querySelector('.bxc-att-file img'), { timeout: 3000 }).catch(() => {});
-const thumb = await page.$eval('.bxc-att-file img', (i) => i.src).catch(() => '');
-ok('an attached image gets a thumbnail from the raw route', thumb.startsWith('blob:'), thumb);
+await page.waitForFunction(() => document.querySelector('.bxc-att-file img')?.naturalWidth > 0, { timeout: 3000 }).catch(() => {});
+const thumb = await page.$eval('.bxc-att-file img', (i) => [i.src, i.naturalWidth]).catch(() => ['', 0]);
+ok('an attached image gets a thumbnail, and it is drawn', thumb[0].startsWith('blob:') && thumb[1] > 0, thumb.join());
 ok('a non-image attachment gets no thumbnail fetch', !(await page.evaluate(() => window.__calls.some((c) => c.path.includes('raw?path=doc.pdf')))));
 
 // 10. Clicking a chip opens it in This conversation: a preview and a download,
@@ -299,8 +299,8 @@ ok('a non-image attachment gets no thumbnail fetch', !(await page.evaluate(() =>
 await page.click('.bxc-att-file[data-path="shot.png"]');
 await page.waitForFunction(() => !!document.getElementById('fl-dl'), { timeout: 3000 });
 ok('files: no text editor for an attachment', !(await page.$('#fl-body')) && (await page.getAttribute('#conv .cvtab[aria-selected=true]', 'data-conv')) === 'files');
-await page.waitForFunction(() => (document.getElementById('fl-img')?.src || '').startsWith('blob:'), { timeout: 3000 }).catch(() => {});
-ok('files: an image previews', (await page.$eval('#fl-img', (i) => i.src).catch(() => '')).startsWith('blob:'));
+await page.waitForFunction(() => document.getElementById('fl-img')?.naturalWidth > 0, { timeout: 3000 }).catch(() => {});
+ok('files: an image previews', await page.$eval('#fl-img', (i) => i.src.startsWith('blob:') && i.naturalWidth > 0).catch(() => false), await page.$eval('#conv .cvbd', (e) => e.textContent.replace(/\s+/g, ' ')).catch(() => 'nothing'));
 await page.click('#fl-dl');
 await page.waitForFunction(() => window.__downloaded, { timeout: 3000 }).catch(() => {});
 ok('files: download hands the file to the browser', (await page.evaluate(() => window.__downloaded)) === 'shot.png');
