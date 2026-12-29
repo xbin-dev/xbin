@@ -2358,7 +2358,8 @@ the sandbox, the agent's notes, the skill list, the running summary, then the
 live transcript, a coordinator's live block and the task reminder — see **The
 task and compaction**) → LLM
 call (streamed when the feature is on) → execute tool calls (a step's
-non-control tools run in parallel, each under `toolTimeout`) → repeat, up to
+non-control tools run in parallel, each under `toolTimeout`; those about one session
+file run in the order the model wrote them where one of them changes it) → repeat, up to
 `maxTurnSteps` per turn.
 Built-in tools: `memory_set`/`memory_get`/`memory_delete` (the agent's notes),
 `note`, `recall` (search of the whole history), `message_get` (one message in

@@ -29,6 +29,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - **A workbook the agent wrote has its totals on a phone too.** Its formulas were in the file
   without what they come to, and a preview that calculates nothing (the app's, a mail
   program's) showed those cells empty. The results are stored with them.
+- **Changes of one file in one step are made one after another.** An agent often writes the
+  figures and the totals over them in two `sheet_write` calls at once, or edits a text in two
+  places. These ran side by side: one of the two could be lost, or the totals were worked out
+  before the figures were there. They run in the order the agent wrote them now, and what
+  only looks at that file waits for them. A change of a workbook is refused, too, when somebody
+  has put another file in its place meanwhile.
 - **The agent can see what is filled in on a form.** A page of a PDF it looked at (`doc_view`)
   was drawn without the contents of its form fields.
 - **A document can no longer end the agent that reads it.** Formulas that wait for each

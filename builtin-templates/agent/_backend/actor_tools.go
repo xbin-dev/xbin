@@ -213,7 +213,8 @@ func (e *Engine) parkApproval(ts *turnState, calls []toolCall, grant string) {
 }
 
 // runToolBatch runs plain tools in parallel (bounded per batch and across
-// every run) and settles each result as it finishes.
+// every run), but for those that are about one file (actor_order.go), and
+// settles each result as it finishes.
 func (e *Engine) runToolBatch(ctx context.Context, ts *turnState, calls []toolCall) {
 	if len(calls) == 1 || !ts.cfg.feature("parallelTools") {
 		for _, tc := range calls {
@@ -226,7 +227,12 @@ func (e *Engine) runToolBatch(ctx context.Context, ts *turnState, calls []toolCa
 	}
 	sem := make(chan struct{}, maxParallelTools)
 	var wg sync.WaitGroup
-	for _, tc := range calls {
+	after := fileOrder(ts.cfg, calls)
+	over := make([]chan struct{}, len(calls))
+	for i := range over {
+		over[i] = make(chan struct{})
+	}
+	for i, tc := range calls {
 		select {
 		case sem <- struct{}{}:
 		case <-ctx.Done():
@@ -241,11 +247,20 @@ func (e *Engine) runToolBatch(ctx context.Context, ts *turnState, calls []toolCa
 			return
 		}
 		wg.Add(1)
-		go func(tc toolCall) {
+		leave := sync.OnceFunc(func() { <-e.ag.toolSem })
+		go func() {
 			defer wg.Done()
-			defer func() { <-sem; <-e.ag.toolSem }()
-			e.settleResult(ts, tc, e.runOneTool(ctx, ts, tc))
-		}(tc)
+			defer func() { close(over[i]); leave(); <-sem }()
+			for _, j := range after[i] { // (it began before this one, and needs nothing of it to end)
+				leave()
+				select {
+				case <-over[j]:
+				case <-ctx.Done():
+					return
+				}
+			}
+			e.settleResult(ts, tc, e.runOneTool(withToolSlot(ctx, leave), ts, tc))
+		}()
 	}
 	wg.Wait()
 }
