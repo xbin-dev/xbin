@@ -46,6 +46,46 @@ const functionNames = `
 	WEEKDAY:1-2 WEEKNUM:1-2 WEIBULL:4 WEIBULL.DIST:4 WORKDAY:2-3 WORKDAY.INTL:2-4 WRAPCOLS:2-3 WRAPROWS:2-3 XIRR:2-3 XLOOKUP:3-6 XMATCH:2-4 XNPV:3 XOR:1+ YEAR:1 YEARFRAC:2-3 YIELD:6-7
 	YIELDDISC:4-5 YIELDMAT:5-6 Z.TEST:2-3 ZTEST:2-3`
 
+// rangeArgs are the functions that take a range for one of their arguments,
+// with how they take each (calcFunc.args has the same letters): v one value,
+// r a range as it is, a one whose cells may be calculated with on the way. The
+// last is for all that follow; what comes after a comma, again and again. All
+// other functions want one value for each.
+const rangeArgs = `
+	SUM:r AVERAGE:r AVERAGEA:r COUNT:r COUNTA:r COUNTBLANK:r MAX:r MAXA:r MIN:r MINA:r PRODUCT:r SUMSQ:r MEDIAN:r MODE:a MODE.SNGL:a STDEV:r STDEV.S:r STDEV.P:r STDEVP:r STDEVA:r STDEVPA:r
+	VAR:r VAR.S:r VAR.P:r VARP:r VARA:r VARPA:r AVEDEV:r DEVSQ:r GEOMEAN:r HARMEAN:r KURT:r SKEW:r SKEW.P:r GCD:r LCM:r MULTINOMIAL:r AND:r OR:r XOR:r CONCAT:r TEXTJOIN:vvr IMSUM:r IMPRODUCT:r
+	SUMPRODUCT:a SUMX2MY2:a SUMX2PY2:a SUMXMY2:a CORREL:a PEARSON:a RSQ:a COVAR:a COVARIANCE.P:a COVARIANCE.S:a SLOPE:a INTERCEPT:a STEYX:a FORECAST:vaa FORECAST.LINEAR:vaa MDETERM:a
+	T.TEST:aavv TTEST:aavv F.TEST:aa FTEST:aa CHISQ.TEST:aa CHITEST:aa Z.TEST:avv ZTEST:avv PROB:aavv FORECAST.ETS:vaavvv FORECAST.ETS.CONFINT:vaavvvv FORECAST.ETS.SEASONALITY:aavv FORECAST.ETS.STAT:aavvvv
+	SUBTOTAL:vr AGGREGATE:vva COUNTIF:rv COUNTIFS:,rv SUMIF:rvr SUMIFS:r,rv AVERAGEIF:rvr AVERAGEIFS:r,rv MAXIFS:r,rv MINIFS:r,rv LARGE:rv SMALL:rv RANK:vrv RANK.EQ:vrv RANK.AVG:vrv
+	PERCENTILE:rv PERCENTILE.INC:rv PERCENTILE.EXC:rv QUARTILE:rv QUARTILE.INC:rv QUARTILE.EXC:rv PERCENTRANK:rvv PERCENTRANK.INC:rvv PERCENTRANK.EXC:rvv TRIMMEAN:rv PERCENTOF:r
+	VLOOKUP:vrvv HLOOKUP:vrvv LOOKUP:vaa MATCH:vrv XMATCH:vrvv XLOOKUP:vrrvvv ROWS:r COLUMNS:r AREAS:r ISREF:r FORMULATEXT:r ISFORMULA:r SHEET:r SHEETS:r CELL:vr GETPIVOTDATA:vrv N:r T:r PHONETIC:r
+	IRR:rv NPV:vr XNPV:vrr XIRR:rrv MIRR:rvv FVSCHEDULE:vr SERIESSUM:vvvr NETWORKDAYS:vvr NETWORKDAYS.INTL:vvvr WORKDAY:vvr WORKDAY.INTL:vvvr ARRAYTOTEXT:rv
+	SINGLE:r DAVERAGE:rvr DCOUNT:rvr DCOUNTA:rvr DGET:rvr DMAX:rvr DMIN:rvr DPRODUCT:rvr DSTDEV:rvr DSTDEVP:rvr DSUM:rvr DVAR:rvr DVARP:rvr`
+
+var takesRanges = sync.OnceValue(func() map[string]*calcFunc {
+	m := map[string]*calcFunc{}
+	for _, x := range strings.Fields(rangeArgs) {
+		name, args, _ := strings.Cut(x, ":")
+		m[name] = &calcFunc{args: args}
+	}
+	return m
+})
+
+// wantsOne: a function takes one value as argument i (from 0), and of a range
+// the one in the formula's row.
+func wantsOne(name string, i int) bool {
+	switch name {
+	case "INDEX", "OFFSET":
+		return i > 0
+	case "IF":
+		return i == 0
+	case "ROW", "COLUMN", "IFS", "IFERROR", "IFNA", "SWITCH", "CHOOSE", "LET", "LAMBDA":
+		return false
+	}
+	f := takesRanges()[name]
+	return inExcel(name) && !slices.Contains(dynamicFuncs, name) && !slices.Contains(arrayFuncs, name) && (f == nil || f.how(i) == 'v')
+}
+
 // otherNames: what a function is called in another language's Excel, or in
 // another program, and its name in a file.
 const otherNames = `

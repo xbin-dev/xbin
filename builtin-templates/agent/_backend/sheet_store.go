@@ -41,6 +41,16 @@ func (w *sheetWriter) finish() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	if marked, err := w.markArrays(b, p, data); err != nil {
+		return nil, err
+	} else if marked {
+		if data, err = p.bytes(); err != nil {
+			return nil, err
+		}
+		if b, err = w.again(data); err != nil {
+			return nil, err
+		}
+	}
 	if err := w.results(b, p, data); err != nil {
 		return nil, err
 	}
@@ -107,6 +117,9 @@ func (w *sheetWriter) results(b *viewBook, p *bookParts, data []byte) error {
 		d := sh.data
 		if len(d.formulas) == 0 {
 			continue
+		}
+		if changed {
+			b.mayGrow(w.ctx, data, sh, true)
 		}
 		held[i] = make([]heldValue, len(d.cells))
 		for j := range d.cells {
@@ -477,6 +490,11 @@ func (w *sheetWriter) report(b *viewBook, data []byte) {
 	}
 	slices.Reverse(cells)
 	check := newFormulaCheck(w.ctx, b, data)
+	for x, why := range w.full {
+		if i := check.sheet(x.sheet); i >= 0 {
+			check.known[[3]int{i, x.c, x.r}] = why
+		}
+	}
 	until := time.Now().Add(2 * time.Second)
 	for k, x := range cells {
 		// (one with a result is seldom wrong: ROUND(A1), which Excel doesn't take)
@@ -516,7 +534,10 @@ func (k *formulaCheck) comesTo(x sheetAnswer, all bool) (is, wrong string) {
 	} else {
 		is = k.why(x.sheet, c)
 	}
-	if m := d.arrays[c.f]; m[0] != m[2] || m[1] != m[3] {
+	m := d.arrays[c.f]
+	if on, grows := d.grow[c.f]; grows {
+		is += on.said(m)
+	} else if m[0] != m[2] || m[1] != m[3] {
 		is += " (it fills " + xlsxRange{m[0], m[1], m[2], m[3]}.name() + ")"
 	}
 	return is, ""

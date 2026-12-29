@@ -12,6 +12,7 @@
 //	sheet_write_chart.go   chart
 //	sheet_write_sheets.go  add_sheet, rename_sheet, delete_sheet
 //	sheet_write_links.go   what names a sheet, wherever it is
+//	sheet_write_array.go   which of the formulas go through whole ranges
 //	sheet_store.go         what the formulas come to then, in the file and
 //	                       for the answer
 //	sheet_write_reach.go   which results the change reaches
@@ -122,6 +123,7 @@ type sheetWriter struct {
 	touched   int                    // cells set or cleared
 	wrote     []sheetArea            // what this call has changed of the cells
 	formulas  []sheetCell            // those it gave a formula, in their order
+	full      map[sheetCell]string   // of these, what is in the way of its values (sheet_write_array.go)
 	regrouped bool                   // sheets came or went
 	indirect  bool                   // or one has another name, which formulas may have in a text
 	res       sheetResult
@@ -136,6 +138,7 @@ type sheetArea struct {
 type sheetCell struct {
 	sheet string
 	c, r  int
+	one   bool // its formula says itself that it takes one value of several (@)
 }
 
 // writeSheet applies ops to the workbook (nil data: a new one) and returns

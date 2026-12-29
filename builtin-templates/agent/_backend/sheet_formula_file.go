@@ -13,6 +13,7 @@ package main
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -40,9 +41,12 @@ func filedFormula(f string) string {
 	pieces := splitFormula(f)
 	own := ownNames(pieces)
 	given := givenFunctions(pieces)
+	signs := oneSigns(pieces)
+	closes := map[int]int{} // how many brackets of SINGLE close after a piece
 	var out strings.Builder
 	for i := 0; i < len(pieces); i++ {
-		p := pieces[i]
+		p, from := pieces[i], i
+		single, sign := signs[i]
 		name := strings.ToUpper(p.s)
 		if plain := strings.ToUpper(plainName(p.s)); p.kind == ftCall && inExcel(plain) && !strings.HasPrefix(p.s, "_xlpm.") {
 			name, p.s = plain, plainName(p.s)
@@ -64,7 +68,10 @@ func filedFormula(f string) string {
 			out.WriteString(filedSheet(p.s))
 		case p.kind == ftNumber && i+2 < len(pieces) && pieces[i+1].s == "!" && pieces[i+2].kind >= ftCell:
 			out.WriteString("'" + p.s + "'")
-		case p.kind == ftOther && p.s == "@" && i+1 < len(pieces) && pieces[i+1].kind >= ftCell && (i == 0 || pieces[i-1].kind == ftSpace || strings.Contains("(,+-*/^&=<>:", pieces[i-1].s)): // (one of several, as any formula takes it that isn't for arrays)
+		case sign && single:
+			out.WriteString("_xlfn.SINGLE(")
+			closes[operandEnd(pieces, i+1)]++
+		case sign:
 		case p.kind == ftTable:
 			out.WriteString(thisRow(p.s))
 		case p.kind == ftCall && newer:
@@ -76,8 +83,68 @@ func filedFormula(f string) string {
 		default:
 			out.WriteString(p.s)
 		}
+		for ; from <= i && len(closes) > 0; from++ {
+			out.WriteString(strings.Repeat(")", closes[from]))
+		}
 	}
 	return out.String()
+}
+
+// oneSigns are the pieces that are an @, which Excel shows where a formula
+// takes one value of several, the one in its own row. In a file a formula does
+// that by itself wherever one value is wanted: false. Where a range would be
+// taken as it is, SUM(@A1:A9), it says SINGLE(A1:A9) there: true.
+func oneSigns(p []formulaPiece) map[int]bool {
+	if !slices.ContainsFunc(p, func(x formulaPiece) bool { return x.kind == ftOther && x.s == "@" }) {
+		return nil
+	}
+	type call struct {
+		name string
+		arg  int
+	}
+	out, open, name := map[int]bool{}, []call{}, ""
+	for i, x := range p {
+		switch {
+		case x.kind == ftCall:
+			name = strings.ToUpper(plainName(x.s))
+			continue
+		case x.s == "(":
+			open = append(open, call{name: name})
+		case x.s == ")":
+			open = open[:max(0, len(open)-1)]
+		case x.s == "," && len(open) > 0:
+			open[len(open)-1].arg++
+		case x.kind == ftOther && x.s == "@" && i+1 < len(p) && p[i+1].kind >= ftCell && (i == 0 || p[i-1].kind == ftSpace || strings.Contains("(,+-*/^&=<>:", p[i-1].s)):
+			out[i] = slices.ContainsFunc(open, func(c call) bool { return c.name != "" && !wantsOne(c.name, c.arg) })
+		}
+		name = ""
+	}
+	return out
+}
+
+// operandEnd is the last piece of what begins with piece i: a cell, a range, a
+// name, a function with all that it is given.
+func operandEnd(p []formulaPiece, i int) int {
+	if p[i].kind == ftSheet && i+1 < len(p) {
+		i++
+	}
+	switch {
+	case i+2 < len(p) && p[i].kind == ftCell && p[i+1].s == ":" && p[i+2].kind == ftCell:
+		return i + 2
+	case i+1 < len(p) && p[i].kind == ftCell && p[i+1].s == "#":
+		return i + 1
+	case p[i].kind == ftCall:
+		for k, deep := i+1, 0; k < len(p); k++ {
+			if p[k].s == "(" {
+				deep++
+			} else if p[k].s == ")" {
+				if deep--; deep == 0 {
+					return k
+				}
+			}
+		}
+	}
+	return i
 }
 
 var (

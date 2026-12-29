@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -123,6 +124,26 @@ func TestExcelFunctions(t *testing.T) {
 			t.Errorf("%s isn't in the list", name)
 		} else if x.most >= 0 && (f.least < x.least || f.most > x.most && f.most < 253) && !strings.HasPrefix(name, "ROUND") {
 			t.Errorf("%s takes %d to %d here, %d to %d in the list", name, f.least, f.most, x.least, x.most)
+		}
+	}
+	for name, f := range calcFuncs { // (and takes their arguments as the calculator does)
+		mine := takesRanges()[name]
+		if slices.Contains([]string{"INDEX", "OFFSET", "ROW", "COLUMN", "TRANSPOSE"}, name) || f.args == "" {
+			continue // (sheet_write_array.go has these by name)
+		}
+		for i := range 6 {
+			how := byte('v')
+			if mine != nil {
+				how = mine.how(i)
+			}
+			if is := f.how(i); is != how && !(is == 'w' && how == 'v') && (i < f.most || f.most == 0) {
+				t.Errorf("%s takes argument %d as %c here, as %c in the list", name, i+1, is, how)
+			}
+		}
+	}
+	for name := range takesRanges() {
+		if !inExcel(name) {
+			t.Errorf("%s takes a range and isn't in the list", name)
 		}
 	}
 	for name := range newerFuncs {

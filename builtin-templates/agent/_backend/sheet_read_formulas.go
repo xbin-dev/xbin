@@ -128,6 +128,9 @@ func (r *sheetReader) addFormula(c *viewCell) {
 			r.d.arrays = map[int32]rect{}
 		}
 		r.d.arrays[c.f] = m
+		if r.dynamic {
+			r.d.dynamic = append(r.d.dynamic, c.f)
+		}
 		if m[0] != m[2] || m[1] != m[3] {
 			r.filling = append(r.filling, c.f)
 		}

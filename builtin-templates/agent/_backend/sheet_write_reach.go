@@ -87,13 +87,21 @@ func (w *sheetWriter) reach(b *viewBook, data []byte, fates [][]byte, held [][]h
 					}
 					continue
 				}
-				if held[i][j].kind == cellNone {
+				was := held[i][j].kind
+				if was == cellNone {
 					fates[i][j] = fateGoes // (one the reader doesn't believe is none to leave there)
+				}
+				if slices.ContainsFunc(r.wrote[i], func(w xlsxRange) bool { return w.has(int(c.c), int(row.r)) }) {
+					r.grows(i, c.f)
 				}
 				f := &d.formulas[c.f-1]
 				at, known := r.reads(f.text, int(f.dc), int(f.dr), i, int(row.r), 0)
+				if m := d.grow[c.f]; m.known && m.tight && was != cellNone && was != cellError {
+					known = false // (Excel shows #SPILL! there)
+				}
 				if !known {
 					r.change(i, int(c.c), int(row.r))
+					r.grows(i, c.f)
 					fates[i][j] = fateGoes
 					continue
 				}
@@ -121,6 +129,7 @@ func (r *sheetReach) spread(open []reachWaits, fates [][]byte) {
 				return false
 			}
 			r.change(x.sheet, x.c, x.r)
+			r.grows(x.sheet, r.b.sheets[x.sheet].data.cells[x.j].f)
 			fates[x.sheet][x.j] = fateGoes
 			more = true
 			return true
@@ -130,6 +139,15 @@ func (r *sheetReach) spread(open []reachWaits, fates [][]byte) {
 	if r.left <= 0 {
 		for _, x := range open {
 			fates[x.sheet][x.j] = fateGoes
+		}
+	}
+}
+
+// grows: the formula may fill other cells now than it did (sheet_spill.go).
+func (r *sheetReach) grows(sheet int, f int32) {
+	if m, ok := r.b.sheets[sheet].data.grow[f]; ok {
+		if on := (xlsxRange{m.rect[0], m.rect[1], m.rect[2], m.rect[3]}); !slices.Contains(r.wrote[sheet], on) {
+			r.wrote[sheet] = append(r.wrote[sheet], on)
 		}
 	}
 }

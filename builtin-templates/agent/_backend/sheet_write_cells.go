@@ -380,7 +380,13 @@ func (w *sheetWriter) give(f *excelize.File, sheet string, c, r int, fx string) 
 	if err := f.SetCellFormula(sheet, cellName(c, r), filedFormula(fx)); err != nil {
 		return err
 	}
-	w.formulas = append(w.formulas, sheetCell{sheet, c, r})
+	x := sheetCell{sheet: sheet, c: c, r: r}
+	if strings.Contains(fx, "@") {
+		for _, single := range oneSigns(splitFormula(fx)) {
+			x.one = x.one || !single
+		}
+	}
+	w.formulas = append(w.formulas, x)
 	return nil
 }
 
