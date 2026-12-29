@@ -194,7 +194,7 @@ date1904	dddd	43894	Tuesday
 date1904	mmm d, yyyy	366	Jan 1, 1905
 date1904	h:mm	0.25	6:00
 date1904	[h]:mm	1.5	36:00
-date1904	id 46	-0.5	########	ours
+date1904	id 46	-0.5	-12:00:00
 date1904	yyyy-mm-dd	-1	########	ours
 date1904	General	43894	43894
 elapsed	[h]:mm:ss	1.5	36:00:00

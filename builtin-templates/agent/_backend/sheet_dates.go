@@ -60,7 +60,7 @@ func (s *fmtSection) dateText(v float64, d1904 bool) (string, bool) {
 			continue
 		}
 		switch p.s[0] {
-		case '.':
+		case '.', ',':
 			places = int(p.s[1] - '0')
 		case 'd':
 			withDay = withDay || p.s[1] <= '2'
@@ -140,8 +140,8 @@ func (s *fmtSection) dateText(v float64, d1904 bool) (string, bool) {
 			}
 		case 's':
 			b.WriteString(two(sec, n))
-		case '.':
-			fmt.Fprintf(&b, ".%0*d", places, frac)
+		case '.', ',':
+			fmt.Fprintf(&b, "%c%0*d", p.s[0], places, frac)
 		case 'A', 'a', 'P':
 			b.WriteString(dayHalves[p.s][h/12])
 		case '[':
@@ -170,6 +170,16 @@ func (s *fmtSection) minutes(i int) bool {
 	return false
 }
 
+// ofDay: it says a day, a month or a year, and not a time alone.
+func (s *fmtSection) ofDay() bool {
+	for i, p := range s.parts {
+		if p.kind == fpDate && (strings.IndexByte("yebd", p.s[0]) >= 0 || p.s[0] == 'm' && !s.minutes(i)) {
+			return true
+		}
+	}
+	return false
+}
+
 // (no init: the process that reads documents begins in docproc.go's, before
 // those of the files after it)
 var exactForms = map[string]*numFormat{
@@ -180,6 +190,10 @@ var exactForms = map[string]*numFormat{
 // exactMoment is all there is to say of a moment: its day and its time, where
 // it has one, with thousandths where it has some. It stays in its day.
 func exactMoment(v float64, d1904 bool) (string, bool) {
+	if v < 0 && v > -1 && d1904 {
+		text, ok := exactMoment(-v, d1904)
+		return "-" + text, ok
+	}
 	if !isDay(v, d1904) {
 		return "", false
 	}

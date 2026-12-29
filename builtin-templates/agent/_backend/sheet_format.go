@@ -67,7 +67,7 @@ const (
 	fpPoint
 	fpPercent
 	fpExp     // E+ or E-
-	fpSlash   // of a fraction
+	fpSlash   // of a fraction, with what is under it where the format says so (16)
 	fpText    // @
 	fpGeneral // the word
 	fpDate    // y m d h s, A/P
@@ -150,6 +150,12 @@ func hasPart(s *fmtSection, kind byte) bool {
 	return false
 }
 
+// ofSecond: the last thing read are the seconds of a time.
+func (s *fmtSection) ofSecond() bool {
+	k := len(s.parts) - 1
+	return k >= 0 && s.parts[k].kind == fpDate && (s.parts[k].s[0] == 's' || strings.HasPrefix(s.parts[k].s, "[s"))
+}
+
 // parseSection reads a format up to its next semicolon, which is at end.
 // dates: the letters of a date and a time are its parts, not letters.
 func parseSection(r []rune, dates bool) (s *fmtSection, end int) {
@@ -215,6 +221,13 @@ func parseSection(r []rune, dates bool) (s *fmtSection, end int) {
 		case c == '0' || c == '#' || c == '?':
 			s.digits = true
 			s.parts = append(s.parts, fmtPart{fpDigit, string(c)})
+		case (c == '.' || c == ',' && s.ofSecond()) && s.date && i+1 < len(r) && r[i+1] == '0':
+			// (a comma: written by hand where that is the decimal one)
+			n := 0
+			for i+1 < len(r) && r[i+1] == '0' {
+				i, n = i+1, n+1
+			}
+			s.parts = append(s.parts, fmtPart{fpDate, string(c) + strconv.Itoa(min(n, 3))})
 		case c == ',':
 			if s.digits && !s.date {
 				commas++
@@ -222,14 +235,6 @@ func parseSection(r []rune, dates bool) (s *fmtSection, end int) {
 				lit(",")
 			}
 		case c == '.':
-			if s.date && i+1 < len(r) && r[i+1] == '0' {
-				n := 0
-				for i+1 < len(r) && r[i+1] == '0' {
-					i, n = i+1, n+1
-				}
-				s.parts = append(s.parts, fmtPart{fpDate, "." + strconv.Itoa(min(n, 3))})
-				continue
-			}
 			s.parts = append(s.parts, fmtPart{fpPoint, "."})
 			s.digits = true
 		case c == '%':
@@ -240,7 +245,23 @@ func parseSection(r []rune, dates bool) (s *fmtSection, end int) {
 			s.parts = append(s.parts, fmtPart{fpExp, string(r[i+1])})
 			i++
 		case c == '/' && s.digits && !s.date:
-			s.parts = append(s.parts, fmtPart{fpSlash, "/"})
+			// between two places it is a fraction's; anywhere else a letter: 0.0" km"/"h"
+			j := i + 1
+			for j < len(r) && r[j] == ' ' {
+				j++
+			}
+			under := j
+			if j < len(r) && r[j] >= '1' && r[j] <= '9' { // (parts of a kind the format names itself: # ?/16)
+				for j < len(r) && r[j] >= '0' && r[j] <= '9' {
+					j++
+				}
+			}
+			if k := len(s.parts) - 1; k < 0 || s.parts[k].kind != fpDigit || hasPart(s, fpSlash) || j == under && (j == len(r) || !strings.ContainsRune("0#?", r[j])) {
+				lit("/")
+				continue
+			}
+			s.parts = append(s.parts, fmtPart{fpSlash, string(r[under:j])})
+			i = j - 1
 		case (c == 'G' || c == 'g') && strings.EqualFold(string(r[i:min(i+7, len(r))]), "general"):
 			s.parts = append(s.parts, fmtPart{fpGeneral, ""})
 			i += 6
@@ -355,18 +376,27 @@ const tooWide = "########"
 // number is v as the format shows it.
 func (f *numFormat) number(v float64, d1904 bool) (text, ink string) {
 	s := f.pick(v)
+	if s == nil && len(f.numbers) == 1 { // (a format for some numbers alone: the others are without one)
+		return generalText(strconv.FormatFloat(v, 'f', -1, 64)), ""
+	}
 	if s == nil {
 		return tooWide, ""
 	}
+	minus := v < 0 && !f.ownMinus(s)
+	if s.date && v < 0 && (!d1904 || s.ofDay()) {
+		return tooWide, "" // (there is a time below zero only where days are counted from 1904, and no day)
+	}
+	v = math.Abs(v)
 	if s.date {
 		text, ok := s.dateText(v, d1904)
 		if !ok {
 			return tooWide, ""
 		}
+		if minus {
+			text = "-" + text
+		}
 		return text, s.ink
 	}
-	minus := v < 0 && !f.ownMinus(s)
-	v = math.Abs(v)
 	if !s.digits {
 		out := ""
 		for _, p := range s.parts {
@@ -506,16 +536,14 @@ func countDigits(p []fmtPart) (n int) {
 }
 
 // fillWhole puts digits into the places before a point, from the right; the
-// first place takes all that are left.
+// first place takes all that are left. A format without one there (.00, .0%)
+// still shows the whole of a number: 12.5 is 12.50.
 func fillWhole(p []fmtPart, digits string, group bool) string {
-	first := -1
-	for i, x := range p {
-		if x.kind == fpDigit {
-			first = i
-			break
-		}
-	}
+	first := slices.IndexFunc(p, func(x fmtPart) bool { return x.kind == fpDigit })
 	var out []string // backwards
+	if first < 0 {
+		out = append(out, digits)
+	}
 	n := 0
 	put := func(d string) {
 		if group && n > 0 && n%3 == 0 && d != " " {
@@ -576,41 +604,25 @@ func fillPart(p []fmtPart, digits string) string {
 
 // fraction is v by a format like "# ?/?" or "# ?/8".
 func (s *fmtSection) fraction(v float64) (string, bool) {
-	slash := 0
-	for i, p := range s.parts {
-		if p.kind == fpSlash {
-			slash = i
-		}
-	}
-	from := slash // where the places of what is over the line begin
+	slash := slices.IndexFunc(s.parts, func(p fmtPart) bool { return p.kind == fpSlash })
+	from, to := slash, slash+1 // of the places over the line, and of those under it
 	for from > 0 && s.parts[from-1].kind == fpDigit {
 		from--
 	}
-	whole := s.parts[:from]
-	under, tail := s.parts[slash+1:], []fmtPart(nil)
-	fixed, wide := 0, 0
-	for i, p := range under {
-		n := 0
-		if p.kind == fpLiteral { // digits that are no place: "/16" is read as a literal and a place or two
-			n, _ = strconv.Atoi(strings.TrimSpace(p.s))
-		}
-		if p.kind != fpDigit && n == 0 {
-			under, tail = under[:i], under[i:]
-			break
-		}
-		wide++
+	for to < len(s.parts) && s.parts[to].kind == fpDigit {
+		to++
 	}
-	var said string
-	for _, p := range under {
-		said += p.s
-	}
-	if n, err := strconv.Atoi(strings.TrimSpace(said)); err == nil && n > 0 {
-		fixed = n
-	}
+	whole, over := s.parts[:from], s.parts[from:slash]
+	mixed := countDigits(whole) > 0 // the whole ones stand before it: 1 1/2, and not 3/2
+	fixed, _ := strconv.Atoi(s.parts[slash].s)
+	wide := len(s.parts[slash].s) + to - slash - 1
 	rest, w := v, 0.0
-	if countDigits(whole) > 0 {
+	if mixed {
 		w = math.Floor(v)
 		rest = v - w
+	}
+	if rest*float64(max(fixed, 1)) > 1e15 {
+		return tooWide, false
 	}
 	num, den := 0, fixed
 	if fixed > 0 {
@@ -618,29 +630,29 @@ func (s *fmtSection) fraction(v float64) (string, bool) {
 	} else {
 		num, den = nearest(rest, int(math.Pow10(min(wide, 6)))-1)
 	}
-	if countDigits(whole) > 0 && den > 0 && num >= den {
+	if mixed && num >= den {
 		w, num = w+1, num-den
 	}
-	d := ""
-	if w > 0 {
-		d = strconv.FormatFloat(w, 'f', 0, 64)
-	}
-	over := s.parts[from:slash]
-	out := fillWhole(whole, d, s.group)
-	if num == 0 && countDigits(whole) > 0 {
-		if d == "" {
-			out = fillWhole(append(whole[:len(whole):len(whole)], fmtPart{fpDigit, "0"}), "", false)
+	out := ""
+	if mixed {
+		d := ""
+		if w > 0 || num == 0 {
+			d = strconv.FormatFloat(w, 'f', 0, 64)
 		}
+		out = fillWhole(whole, d, s.group)
+	} else {
+		out = fillWhole(whole, "", false)
+	}
+	if mixed && num == 0 {
 		out += strings.Repeat(" ", len(over)+1+wide)
 	} else {
 		under := strconv.Itoa(den)
-		out += fillWhole(over, strings.TrimLeft(strconv.Itoa(num), "0"), false) + "/" + under + strings.Repeat(" ", max(0, wide-len(under)))
-		if num == 0 {
-			out = "0/" + under
-		}
+		out += fillWhole(over, strconv.Itoa(num), false) + "/" + under + strings.Repeat(" ", max(0, wide-len(under)))
 	}
-	for _, p := range tail {
-		out += p.s
+	for _, p := range s.parts[to:] {
+		if p.kind != fpDigit {
+			out += p.s
+		}
 	}
 	return out, num == 0 && w == 0
 }
