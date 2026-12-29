@@ -57,6 +57,7 @@ func TestSheetWriteTextsAsGiven(t *testing.T) {
 // What is given where: a range for a cell, a sheet that ends.
 func TestSheetWriteWhere(t *testing.T) {
 	d := newSheetDesk(t)
+	mustContain(t, "nothing", d.write("w.xlsx", `[{"op":"set","sheet":"Sheet1","cell":"B2","values":[]},{"op":"set","cell":"B3","values":[[],[]]}]`), "set Sheet1!B2: there was nothing to write", "set Sheet1!B3: there was nothing to write")
 	mustContain(t, "range", d.write("w.xlsx", `[{"op":"set","range":"B2:C3","values":[[1,2],[3,4]]}]`), "set Sheet1!B2:C3")
 	for ops, why := range map[string]string{
 		`[{"op":"set","cell":"A1"}]`:                                        "set needs values",

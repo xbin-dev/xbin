@@ -44,7 +44,7 @@ type sheetOp struct {
 	Sheet   string          `json:"sheet"`
 	Cell    string          `json:"cell"`
 	Range   string          `json:"range"`
-	Values  [][]any         `json:"values,omitempty"`
+	Values  [][]any         `json:"values"`
 	Value   json.RawMessage `json:"value,omitempty"`
 	Formula string          `json:"formula"`
 	// style

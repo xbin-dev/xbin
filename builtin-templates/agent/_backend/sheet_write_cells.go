@@ -98,7 +98,7 @@ func (op *sheetOp) block() (at xlsxRange, rows [][]any, err error) {
 	for _, r := range rows {
 		wide = max(wide, len(r))
 	}
-	if wide == 0 {
+	if wide == 0 && rows == nil {
 		return at, nil, fmt.Errorf(`set needs values, like [["a",1],["b",2]], or value`)
 	}
 	at.c2, at.r2 = at.c1+wide-1, at.r1+len(rows)-1
@@ -302,6 +302,10 @@ func (w *sheetWriter) set(f *excelize.File, sheet string, op *sheetOp) error {
 	at, rows, err := op.block()
 	if err != nil {
 		return err
+	}
+	if at.c2 < at.c1 || at.r2 < at.r1 { // (a list that came out empty)
+		w.say("set %s!%s: there was nothing to write", sheet, cellName(at.c1, at.r1))
+		return nil
 	}
 	if at.c2 > sheetMostCol || at.r2 > sheetMostRow {
 		return fmt.Errorf("a sheet ends at %s: the values from %s on go further", cellName(sheetMostCol, sheetMostRow), cellName(at.c1, at.r1))
