@@ -158,6 +158,7 @@ func init() {
 		"sheet":      docOpSheet,
 		"drawn":      docOpDrawn,
 		"picture":    docOpPicture,
+		"scan":       docOpScan,
 		"try":        docOpTry,
 		"probe":      docProbe,
 	}
