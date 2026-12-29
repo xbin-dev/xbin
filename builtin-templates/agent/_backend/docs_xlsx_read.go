@@ -33,6 +33,7 @@ func readXlsx(ctx context.Context, data []byte, sheet, rng string) (string, erro
 	if err != nil {
 		return "", err
 	}
+	b.forModel = true
 	var names []string
 	for _, sh := range b.sheets {
 		names = append(names, sh.Name)
@@ -51,7 +52,7 @@ func readXlsx(ctx context.Context, data []byte, sheet, rng string) (string, erro
 			return "", err
 		}
 		b.calculate(ctx, data, i, until)
-		out.WriteString(b.sheetMarkdown(i, rng))
+		out.WriteString(b.sheetMarkdown(ctx, data, i, rng))
 		b.held(i)
 	}
 	return out.String(), nil
@@ -90,12 +91,27 @@ func (d *sheetData) filled() (cols, rows int) {
 			}
 		}
 	}
+	for _, h := range d.holes {
+		cols, rows = max(cols, h[2]), max(rows, h[3])
+	}
 	return cols, rows
 }
 
-func (b *viewBook) sheetMarkdown(i int, rng string) string {
+// unfilled is a cell that an array formula too large to be laid out fills
+// (fillArrays), where the file doesn't have it itself: nil elsewhere.
+func (d *sheetData) unfilled(c, r int) *viewCell {
+	for _, h := range d.holes {
+		if x := d.at(h[0], h[1]); h.has(c, r) && x != nil && x.f > 0 {
+			return &viewCell{c: int32(c), f: x.f, kind: cellNone}
+		}
+	}
+	return nil
+}
+
+// sheetMarkdown is the table of one sheet: how large it is, the cells of rng
+// (or its first), and what is to be known of them.
+func (b *viewBook) sheetMarkdown(ctx context.Context, data []byte, i int, rng string) string {
 	sh := b.sheets[i]
-	d := sh.data
 	hidden := ""
 	if sh.Hidden {
 		hidden = "hidden, "
@@ -103,93 +119,43 @@ func (b *viewBook) sheetMarkdown(i int, rng string) string {
 	if sh.Chart {
 		return fmt.Sprintf("## Sheet: %s (%sa chart, no cells)\n\n", sh.Name, hidden)
 	}
-	cols, rows := d.filled()
-	view := xlsxRange{1, 1, min(cols, xlsxMaxCols), min(rows, xlsxMaxRows)}
-	if rng != "" {
-		if r, err := parseRange(rng); err == nil {
-			view = xlsxRange{r.c1, r.r1, min(r.c2, r.c1+xlsxMaxCols-1), min(r.r2, r.r1+xlsxMaxRows-1)}
-		}
+	view := xlsxRange{1, 1, xlsxMaxCols, xlsxMaxRows}
+	if r, err := parseRange(rng); err == nil {
+		view = xlsxRange{r.c1, r.r1, min(r.c2, r.c1+xlsxMaxCols-1), min(r.r2, r.r1+xlsxMaxRows-1)}
 	}
+	d := b.part(ctx, data, sh, rect{view.c1, view.r1, view.c2, view.r2})
+	end := cellName(max(d.cols, 1), max(d.rows, 1))
 	var out strings.Builder
-	fmt.Fprintf(&out, "## Sheet: %s (%sused %s:%s, %d rows × %d columns)\n\n", sh.Name, hidden,
-		cellName(1, 1), cellName(max(cols, 1), max(rows, 1)), rows, cols)
-	if rows == 0 {
-		out.WriteString("(empty)\n\n")
+	if d.open == "" {
+		fmt.Fprintf(&out, "## Sheet: %s (%sused A1:%s, %d rows × %d columns)\n\n", sh.Name, hidden, end, d.rows, d.cols)
+	} else {
+		fmt.Fprintf(&out, "## Sheet: %s (%sat least %d rows × %d columns: read as far as %s, %s)\n\n", sh.Name, hidden, d.rows, d.cols, end, d.open)
+	}
+	view.c2, view.r2 = min(view.c2, d.cols), min(view.r2, d.rows) // (what is past the end is no row that is empty)
+	if view.c2 < view.c1 || view.r2 < view.r1 {
+		switch {
+		case d.open != "":
+			out.WriteString("(none of the cells asked for was read)\n\n")
+		case d.rows == 0:
+			out.WriteString("(empty)\n\n")
+		default:
+			fmt.Fprintf(&out, "(nothing there: the last cell is %s)\n\n", end)
+		}
 		return out.String()
 	}
-	out.WriteString("| |")
-	for c := view.c1; c <= view.c2; c++ {
-		out.WriteString(" " + colName(c) + " |")
-	}
-	out.WriteString("\n|---|" + strings.Repeat("---|", view.c2-view.c1+1) + "\n")
-	escape := strings.NewReplacer("|", `\|`, "\r", "", "\n", " ")
-	var formulas []string
-	var more []int // the rows of those that aren't listed
-	old := false
-	for r := view.r1; r <= view.r2; r++ {
-		fmt.Fprintf(&out, "| %d |", r)
-		var cells []viewCell
-		if row := d.row(r); row != nil {
-			cells = d.cellsOf(row)
-		}
-		at := 0
-		for c := view.c1; c <= view.c2; c++ {
-			for at < len(cells) && int(cells[at].c) < c {
-				at++
-			}
-			v := ""
-			if at < len(cells) && int(cells[at].c) == c {
-				x := cells[at]
-				v = b.cellSaid(x)
-				if x.f > 0 {
-					fx := d.formula(x)
-					is := v
-					switch {
-					case x.kind == cellNone:
-						// (never an empty cell: that would read as nothing being there)
-						v, is = "="+clip(fx, 80), "not calculated here"
-					case x.how == fromBefore:
-						v += oldResult
-						is, old = v, true
-					}
-					if len(formulas) < xlsxMaxForm {
-						formulas = append(formulas, fmt.Sprintf("%s =%s → %s", cellName(c, r), fx, is))
-					} else {
-						more = append(more, r)
-					}
-				}
-			}
-			out.WriteString(" " + escape.Replace(v) + " |")
-		}
-		out.WriteString("\n")
-	}
+	formulas, old := b.table(&out, d.sheetData, view)
 	if old {
 		out.WriteString("\n(old?: the result the file was saved with, which may be out of date)\n")
 	}
-	if view.r2 < rows || view.c2 < cols {
-		next := xlsxRange{view.c1, view.r2 + 1, view.c2, min(view.r2+xlsxMaxRows, rows)}
-		if view.r2 >= rows { // only columns are missing
-			next = xlsxRange{view.c2 + 1, view.r1, min(view.c2+xlsxMaxCols, cols), view.r2}
+	if view.r2 < d.rows || view.c2 < d.cols {
+		next := xlsxRange{view.c1, view.r2 + 1, view.c2, min(view.r2+xlsxMaxRows, d.rows)}
+		if view.r2 == d.rows { // only columns are missing
+			next = xlsxRange{view.c2 + 1, view.r1, min(view.c2+xlsxMaxCols, d.cols), view.r2}
 		}
 		fmt.Fprintf(&out, "\n(showing %s:%s — pass range to read others, e.g. %s:%s)\n",
 			cellName(view.c1, view.r1), cellName(view.c2, view.r2), cellName(next.c1, next.r1), cellName(next.c2, next.r2))
 	}
-	if d.Cut {
-		out.WriteString("\n(the sheet has more than is read here)\n")
-	}
-	if len(formulas) > 0 {
-		out.WriteString("\nFormulas:\n")
-		for _, l := range formulas {
-			out.WriteString("- " + l + "\n")
-		}
-		if n := len(more); n > 0 {
-			rows := fmt.Sprintf("row %d", more[0])
-			if more[n-1] > more[0] {
-				rows = fmt.Sprintf("rows %d–%d", more[0], more[n-1])
-			}
-			fmt.Fprintf(&out, "- … and %d more in %s\n", n, rows)
-		}
-	}
+	out.WriteString(formulas)
 	if len(d.Merges) > 0 {
 		var ms []string
 		for _, m := range d.Merges[:min(len(d.Merges), 50)] {
@@ -199,4 +165,59 @@ func (b *viewBook) sheetMarkdown(i int, rng string) string {
 	}
 	out.WriteString("\n")
 	return out.String()
+}
+
+// table writes the cells of view, and returns the list of their formulas, and
+// whether a result among them may be an old one.
+func (b *viewBook) table(out *strings.Builder, d *sheetData, view xlsxRange) (formulas string, old bool) {
+	out.WriteString("| |")
+	for c := view.c1; c <= view.c2; c++ {
+		out.WriteString(" " + colName(c) + " |")
+	}
+	out.WriteString("\n|---|" + strings.Repeat("---|", view.c2-view.c1+1) + "\n")
+	escape := strings.NewReplacer("|", `\|`, "\r", "", "\n", " ")
+	var list []string
+	var more []int // the rows of those that aren't listed
+	for r := view.r1; r <= view.r2; r++ {
+		fmt.Fprintf(out, "| %d |", r)
+		for c := view.c1; c <= view.c2; c++ {
+			x := d.at(c, r)
+			if x == nil || x.v == "" && x.f == 0 {
+				x = d.unfilled(c, r)
+			}
+			v := ""
+			if x != nil {
+				v = b.cellSaid(*x)
+			}
+			if x != nil && x.f > 0 {
+				fx, is := d.formula(*x), v
+				switch {
+				case x.kind == cellNone:
+					// (never an empty cell: that would read as nothing being there)
+					v, is = "="+clip(fx, 80), "not calculated here"
+				case x.how == fromBefore:
+					v += oldResult
+					is, old = v, true
+				}
+				if len(list) < xlsxMaxForm {
+					list = append(list, fmt.Sprintf("- %s =%s → %s\n", cellName(c, r), fx, is))
+				} else {
+					more = append(more, r)
+				}
+			}
+			out.WriteString(" " + escape.Replace(v) + " |")
+		}
+		out.WriteString("\n")
+	}
+	if n := len(more); n > 0 {
+		rows := fmt.Sprintf("row %d", more[0])
+		if more[n-1] > more[0] {
+			rows = fmt.Sprintf("rows %d–%d", more[0], more[n-1])
+		}
+		list = append(list, fmt.Sprintf("- … and %d more in %s\n", n, rows))
+	}
+	if len(list) == 0 {
+		return "", false
+	}
+	return "\nFormulas:\n" + strings.Join(list, ""), old
 }

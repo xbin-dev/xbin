@@ -12,7 +12,8 @@
 //
 // Nothing here trusts the file: a sheet keeps at most viewMaxCells cells,
 // viewMaxRows rows and viewMaxCols columns (what is past them is said to be
-// missing: `cut`), and the read stops when its context does.
+// missing: `cut`; the model is told more of it, sheet_past.go), and the read
+// stops when its context does.
 package main
 
 import (
@@ -31,14 +32,17 @@ import (
 const (
 	viewMaxPart     = 256 << 20 // a sheet's XML, inflated: read as it comes, never held
 	viewMaxShapes   = 200_000   // elements of a sheet's tables and drawings that are gone through
-	viewMaxCells    = 1_500_000
-	viewMaxRows     = 800_000 // (a taller grid is more than a browser's page can be)
+	viewMaxRows     = 800_000   // (a taller grid is more than a browser's page can be)
 	viewMaxCols     = 1024
 	viewMaxText     = 32_767 // what Excel lets one cell hold
 	viewMaxMerges   = 5000
 	viewMaxFormulas = 1 << 20
 	viewMaxFilled   = 50_000 // cells one array formula may fill
 )
+
+// viewMaxCells is how many cells of a sheet are kept: 56 bytes each. (A
+// variable for the test.)
+var viewMaxCells = 1_500_000
 
 // The kinds a cell's value has.
 const (
@@ -121,6 +125,12 @@ type sheetData struct {
 
 type rect [4]int // columns and rows: c1, r1, c2, r2
 
+func (m rect) has(c, r int) bool { return m.meets(rect{c, r, c, r}) }
+
+func (m rect) meets(o rect) bool {
+	return m[0] <= o[2] && o[0] <= m[2] && m[1] <= o[3] && o[1] <= m[3]
+}
+
 // cellRef reads "AB12" into its column and row (0, 0: it is none).
 func cellRef(s string) (c, r int) {
 	i := 0
@@ -184,20 +194,37 @@ func (b *viewBook) readSheet(ctx context.Context, data []byte, sh *viewSheet) er
 	}
 	defer done()
 	r := sheetReader{b: b, d: d, shared: map[string]sharedFormula{}}
+	if err := r.read(ctx, dec); err != nil {
+		switch {
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case !errors.Is(err, errSheetBig) && len(d.rows) == 0:
+			return errSheetNot
+		}
+		d.Cut = true // what was read before it broke off, said to be a part
+	}
+	d.Cut = d.Cut || r.inData // (it ended before its rows did)
+	r.finish()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	b.readBeside(ctx, p, sh, d)
+	sh.data = d
+	return nil
+}
+
+// read goes through the sheet's XML, to its end or until no more is kept.
+func (r *sheetReader) read(ctx context.Context, dec *xml.Decoder) error {
 	for n := 0; !r.full; n++ {
 		if n&0xFFF == 0 && ctx.Err() != nil {
 			return ctx.Err()
 		}
 		tk, err := dec.RawToken()
+		if err == io.EOF {
+			break
+		}
 		if err != nil {
-			if err == io.EOF {
-				break
-			}
-			if errors.Is(err, errSheetBig) || len(d.rows) > 0 {
-				d.Cut = true // what was read before it broke off, said to be a part
-				break
-			}
-			return errSheetNot
+			return err
 		}
 		switch t := tk.(type) {
 		case xml.StartElement:
@@ -210,14 +237,16 @@ func (b *viewBook) readSheet(ctx context.Context, data []byte, sh *viewSheet) er
 			}
 		}
 	}
-	d.Cut = d.Cut || r.inData // (it ended before its rows did)
-	r.finish()
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	b.readBeside(ctx, p, sh, d)
-	sh.data = d
 	return nil
+}
+
+// most is the last row and the last column of a sheet that are kept: for a
+// grid fewer than there can be.
+func (b *viewBook) most() (row, col int) {
+	if b.forModel {
+		return 1 << 20, 1 << 14
+	}
+	return viewMaxRows, viewMaxCols
 }
 
 type sharedFormula struct {
@@ -227,8 +256,9 @@ type sharedFormula struct {
 
 // sheetReader is the state of one pass over a sheet's XML.
 type sheetReader struct {
-	b *viewBook
-	d *sheetData
+	b    *viewBook
+	d    *sheetData
+	only *rect // the cells that are kept, where the others are counted (sheet_past.go); nil: all
 
 	inData, inCell, full bool // full: no more of its rows are kept, so none is read
 	cols                 int  // <col>s read
@@ -323,8 +353,9 @@ func (r *sheetReader) start(t xml.StartElement) {
 	case "sheetPr":
 		r.d.lotus = xmlTrue(attr(t, "transitionEvaluation"))
 	case "mergeCell":
-		if m, ok := rangeRef(attr(t, "ref")); ok && len(r.d.Merges) < viewMaxMerges && (m[0] != m[2] || m[1] != m[3]) && m[0] <= viewMaxCols {
-			m[2] = min(m[2], viewMaxCols)
+		_, cols := r.b.most()
+		if m, ok := rangeRef(attr(t, "ref")); ok && len(r.d.Merges) < viewMaxMerges && (m[0] != m[2] || m[1] != m[3]) && m[0] <= cols {
+			m[2] = min(m[2], cols)
 			r.d.Merges = append(r.d.Merges, m)
 		}
 	}
@@ -384,7 +415,7 @@ func (r *sheetReader) startRow(t xml.StartElement) {
 		r.unsorted = true
 	}
 	r.row, r.col = n, 0
-	if n > viewMaxRows || len(r.d.cells) >= viewMaxCells {
+	if rows, _ := r.b.most(); n > rows || r.only == nil && len(r.d.cells) >= viewMaxCells {
 		r.d.Cut, r.full, r.inData = true, true, false
 		return
 	}
@@ -406,7 +437,8 @@ func (r *sheetReader) startCell(t xml.StartElement) {
 	if c == 0 {
 		c = r.col + 1
 	}
-	if k := len(r.d.rows) - 1; row > 0 && row != r.row && r.col == 0 && k >= 0 && row <= viewMaxRows {
+	rows, _ := r.b.most()
+	if k := len(r.d.rows) - 1; row > 0 && row != r.row && r.col == 0 && k >= 0 && row <= rows {
 		// (a row need not say which it is: its first cell does)
 		r.unsorted = r.unsorted || k > 0 && int(r.d.rows[k-1].r) >= row
 		r.row, r.d.rows[k].r = row, int32(row)
@@ -436,7 +468,9 @@ func (r *sheetReader) end(t xml.EndElement) {
 		}
 	case "row":
 		if k := len(r.d.rows) - 1; r.inData && k >= 0 {
-			r.d.rows[k].n = int32(len(r.d.cells)) - r.d.rows[k].at
+			if r.d.rows[k].n = int32(len(r.d.cells)) - r.d.rows[k].at; r.only != nil && r.d.rows[k].n == 0 {
+				r.d.rows = r.d.rows[:k]
+			}
 		}
 	case "sheetData":
 		r.inData = false
@@ -448,7 +482,7 @@ func (r *sheetReader) endCell() {
 	if len(r.d.rows) == 0 {
 		return
 	}
-	if r.cell.c > viewMaxCols || len(r.d.cells) >= viewMaxCells {
+	if _, cols := r.b.most(); int(r.cell.c) > cols || r.only == nil && len(r.d.cells) >= viewMaxCells {
 		r.d.Cut = r.d.Cut || r.hasValue || r.hasFormula || r.text.Len() > 0
 		return
 	}
@@ -459,7 +493,9 @@ func (r *sheetReader) endCell() {
 		if i, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && i >= 0 && i < len(r.b.strings) {
 			c.v = r.b.strings[i]
 		} else if err == nil && r.b.lost {
-			r.d.Cut = true
+			if r.d.Cut = true; r.only != nil {
+				c.v = textLost
+			}
 		}
 	case "inlineStr":
 		c.v = cellString(r.text.String())
@@ -501,8 +537,12 @@ func (r *sheetReader) endCell() {
 	// an empty cell counts where it can be seen: by its fill, its edges, or as
 	// the one without them in a row or a column that has some
 	switch {
-	case c.v != "" || c.f > 0:
-		r.lastRow, r.lastCol = max(r.lastRow, r.row), max(r.lastCol, int(c.c))
+	case c.v != "" || c.f != 0:
+		if r.lastRow, r.lastCol = max(r.lastRow, r.row), max(r.lastCol, int(c.c)); r.only != nil && !r.only.has(int(c.c), r.row) && !(r.hasFormula && c.f > 0) {
+			return
+		}
+	case r.only != nil:
+		return
 	case r.b.looks.shows(int(c.s)):
 		r.lookRow, r.lookCol = max(r.lookRow, r.row), max(r.lookCol, int(c.c))
 	case !c.hollow && r.rowStyle == 0 && r.b.colStyle(r.d, int(c.c)) == 0:
@@ -536,6 +576,9 @@ func (r *sheetReader) finish() {
 		d.cells, d.rows = cells, rows
 	}
 	r.fillArrays()
+	if r.only != nil {
+		return // (nobody lays these out)
+	}
 	// a sheet formatted far past what it holds (a Google Sheets export has a
 	// thousand rows) ends soon after its last value
 	d.Rows = max(r.lastRow, min(r.lookRow, r.lastRow+60))

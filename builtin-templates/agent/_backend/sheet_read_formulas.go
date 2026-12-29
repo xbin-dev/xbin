@@ -104,7 +104,7 @@ func (r *sheetReader) addFormula(c *viewCell) {
 	}
 	f := viewFormula{text: text}
 	if r.fShared != "" {
-		if text != "" && r.fRef != "" {
+		if text != "" && r.fRef != "" && len(r.shared) < viewMaxFormulas {
 			r.shared[r.fShared] = sharedFormula{text, c.c, int32(r.row)}
 		} else if m, ok := r.shared[r.fShared]; ok {
 			f = viewFormula{m.text, c.c - m.c, int32(r.row) - m.r}
@@ -116,14 +116,23 @@ func (r *sheetReader) addFormula(c *viewCell) {
 		}
 		f.text = "…" // (a copy of a formula the file doesn't have: what it comes to isn't known, and it is no empty cell)
 	}
+	m := rect{int(c.c), r.row, int(c.c), r.row} // the cells it fills
+	fills := r.fKind == "array" || r.fKind == "dataTable"
+	if fills {
+		if all, ok := rangeRef(r.fRef); ok && all.has(int(c.c), r.row) {
+			_, cols := r.b.most()
+			m = rect{all[0], all[1], min(all[2], cols), all[3]}
+		}
+	}
+	if r.only != nil {
+		if r.lastRow, r.lastCol = max(r.lastRow, m[3]), max(r.lastCol, m[2]); !r.only.meets(m) {
+			c.f = -1 // it has one, which isn't kept
+			return
+		}
+	}
 	r.d.formulas = append(r.d.formulas, f)
 	c.f = int32(len(r.d.formulas))
-	if r.fKind == "array" || r.fKind == "dataTable" {
-		m, ok := rangeRef(r.fRef)
-		if !ok || int(c.c) < m[0] || int(c.c) > m[2] || r.row < m[1] || r.row > m[3] {
-			m = rect{int(c.c), r.row, int(c.c), r.row}
-		}
-		m[2] = min(m[2], viewMaxCols)
+	if fills {
 		if r.d.arrays == nil {
 			r.d.arrays = map[int32]rect{}
 		}

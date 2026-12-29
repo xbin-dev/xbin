@@ -42,11 +42,13 @@ var (
 // several goroutines at once (sheet_http.go holds its lock).
 type viewBook struct {
 	calcTook time.Duration // what its calculations took together (sheet_calc.go)
+	pastTook time.Duration // and going through sheets past what is kept of them (sheet_past.go)
 	sheets   []*viewSheet
 	active   int
 	d1904    bool     // its dates count from 1904
 	recalc   bool     // the results it holds for its formulas are not to be believed
 	asShown  bool     // it calculates with its numbers as they are shown, rounded
+	forModel bool     // it isn't read for a grid: rows and columns past what a page can show are kept too
 	strings  []string // the shared strings
 	lost     bool     // they break off before their end: some cells' texts aren't there
 	textSize int      // what they take together
