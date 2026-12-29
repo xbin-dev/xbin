@@ -89,10 +89,34 @@ func (b *viewBook) markdown(ctx context.Context, data []byte, sheet, rng string)
 // and one that Excel shows as ### or, by its format, as nothing by its value.
 func (b *viewBook) cellSaid(x viewCell) string {
 	v, _ := b.looks.text(x)
-	if x.kind == cellNumber && (b.looks.of(int(x.s)).num == nil || v == tooWide || strings.TrimSpace(v) == "") {
+	if x.kind == cellNumber && (b.looks.of(int(x.s)).num.saysNothing(x.v) || v == tooWide || strings.TrimSpace(v) == "") {
 		return orStr(longWhole(x), orStr(b.looks.exact(x, v), v))
 	}
 	return v
+}
+
+// saysNothing: the format leaves open how the number v is to be shown. There
+// is none, or it is @, which a column of long numbers has so that they stay as
+// they are, or it only says General.
+func (f *numFormat) saysNothing(v string) bool {
+	if f == nil {
+		return true
+	}
+	n := xmlFloat(v)
+	s := f.pick(n)
+	if s == nil {
+		return false
+	}
+	open := false
+	for _, p := range s.parts {
+		switch {
+		case (p.kind == fpGeneral || p.kind == fpText) && !open:
+			open = true
+		case p.kind != fpLiteral || strings.TrimSpace(p.s) != "" && (n >= 0 || p.s != "-"):
+			return false
+		}
+	}
+	return open
 }
 
 // longWhole is a whole number with more than the 15 digits Excel shows ("" it

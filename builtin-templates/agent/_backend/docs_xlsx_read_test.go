@@ -205,3 +205,22 @@ func TestDocsReadsNoFurther(t *testing.T) {
 	}
 	mustContain(t, "the end", docClip(out), "Workbook: 5 sheet(s): Sheet1, Sheet2, Sheet3, Sheet4, Sheet5\n", "…[cut at 48.0 KB — pass pages/slides/sheet/range/offset to read the rest]")
 }
+
+// A format that says nothing of how a number is to be shown takes none of its
+// digits: @, which a column of order numbers has so that they stay as they
+// are, and General with a colour or a language.
+func TestDocsFormatsThatSayNothing(t *testing.T) {
+	codes := []string{"@", "General", "General;[Red]-General", "[$-409]General", "General_)", "[>5]@;General", `General" pcs"`, "0", "0.00", "yyyy-mm-dd"}
+	for v, want := range map[string]string{
+		"4111111111111111":   strings.Repeat("| 4111111111111111 ", 6) + "| 4.11111E+15 pcs | 4111111111111110 | 4111111111111110.00 | 4111111111111111 |",
+		"0.123456789012345":  strings.Repeat("| 0.123456789012345 ", 6) + "| 0.123456789 pcs | 0 | 0.12 | 1900-01-00 |",
+		"-12345678.12345678": strings.Repeat("| -12345678.1234568 ", 6) + "| -12345678.12 pcs | -12345678 | -12345678.12 | -12345678.12345678 |",
+		"0":                  strings.Repeat("| 0 ", 6) + "| 0 pcs | 0 | 0.00 | 1900-01-00 |",
+	} {
+		cells := ""
+		for i := range codes {
+			cells += fmt.Sprintf(`<c s="%d"><v>%s</v></c>`, i+1, v)
+		}
+		mustContain(t, v, bookSaid(t, bookOf(t, []string{"<sheetData><row>" + cells + "</row></sheetData>"}, numberStyles(codes...)), "", ""), "| 1 "+want)
+	}
+}
