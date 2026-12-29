@@ -241,8 +241,8 @@ func pdfOpenErr(err error) error {
 }
 
 // readPDF returns the text of the wanted pages (1-based; nil: all, up to
-// pdfMaxPages) as "## Page N" sections, with what is filled in where the page
-// has a form (docs_pdf_form.go), and the page count.
+// pdfMaxPages) as "## Page N" sections, with what is typed onto the page and
+// what is filled in where it has a form (docs_pdf_form.go), and the page count.
 func readPDF(ctx context.Context, f *docFile, want func(int) bool) (string, int, error) {
 	data, err := turnPDF(ctx, f)
 	if err != nil {
@@ -250,8 +250,8 @@ func readPDF(ctx context.Context, f *docFile, want func(int) bool) (string, int,
 	}
 	defer leavePDF()
 	total, form := 0, enums.FPDF_FORMTYPE_NONE
-	var at, noted []int // the pages, from 0; those with more on them than what is printed, where there is a form
-	var texts []string
+	var at, noted []int // the pages, from 0; those with more on them than what is printed
+	var texts, typed []string
 	err = onPDF(ctx, data, func(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, pages int) error {
 		total = pages
 		if t, err := inst.FPDF_GetFormType(&requests.FPDF_GetFormType{Document: doc}); err == nil {
@@ -267,11 +267,13 @@ func readPDF(ctx context.Context, f *docFile, want func(int) bool) (string, int,
 			at = append(at, i)
 			page := requests.Page{ByIndex: &requests.PageByIndex{Document: doc, Index: i}}
 			t, err := inst.GetPageText(&requests.GetPageText{Page: page})
-			if form != enums.FPDF_FORMTYPE_NONE {
-				if n, err := inst.FPDFPage_GetAnnotCount(&requests.FPDFPage_GetAnnotCount{Page: page}); err != nil || n.Count > 0 {
-					noted = append(noted, i)
+			on := ""
+			if n, err := inst.FPDFPage_GetAnnotCount(&requests.FPDFPage_GetAnnotCount{Page: page}); err != nil || n.Count > 0 {
+				if noted = append(noted, i); err == nil {
+					on = typedOn(inst, page, n.Count)
 				}
 			}
+			typed = append(typed, on)
 			if err != nil {
 				texts = append(texts, fmt.Sprintf("(unreadable: %v)", err))
 				continue
@@ -292,7 +294,7 @@ func readPDF(ctx context.Context, f *docFile, want func(int) bool) (string, int,
 		b.WriteString(note)
 	}
 	for k, i := range at {
-		fmt.Fprintf(&b, "## Page %d\n\n%s\n\n%s", i+1, texts[k], fields[i])
+		fmt.Fprintf(&b, "## Page %d\n\n%s\n\n%s%s", i+1, texts[k], typed[k], fields[i])
 	}
 	return b.String(), total, nil
 }
