@@ -10,6 +10,9 @@ package boot
 //     as for one tile. A paused tile yields nothing, one whose target is
 //     assigned a branch goes its own way through the branch check, the rest
 //     is one group.
+//   - That builds and starts every backend it changed that may run, also
+//     one that wasn't running (runner.Together): the agent has gone, and its
+//     person looks at one of the tiles at most.
 //   - What of it doesn't build or start is told to the agent, which nobody
 //     else would tell (tellFailed, term.Manager.AgentTell).
 //   - A build now of all of them (buildEach): tile_build without a tile, and
@@ -109,11 +112,17 @@ func (sv *several) release(id string, tiles []string, changed []turnhold.Changed
 		mark, rests, inTurn = sv.rest(id) // before anything is built: who writes meanwhile is heard
 	}
 	sv.owe(id, changed, sv.drive(changed))
-	if inTurn {
-		return // it waits for its person: told when the turn ends
-	}
-	if owed := sv.settled(id); rests && len(owed) > 0 {
-		sv.tellFailed(id, mark, tiles, owed)
+	for !inTurn { // else it waits for its person: told when the turn ends
+		owed := sv.settled(id)
+		if !rests || len(owed) == 0 || sv.tellFailed(id, mark, tiles, owed) {
+			return
+		}
+		// Somebody wrote while the tiles were built: it is told once that
+		// turn has ended. Or it was told often enough.
+		sv.owe(id, nil, owed)
+		was := mark
+		mark, rests, inTurn = sv.rest(id)
+		rests = rests && mark != was
 	}
 }
 
@@ -206,14 +215,15 @@ func (sv *several) settled(id string) []runner.BuildResult {
 	return out
 }
 
-func (sv *several) tellFailed(id string, mark uint64, tiles []string, failed []runner.BuildResult) {
+func (sv *several) tellFailed(id string, mark uint64, tiles []string, failed []runner.BuildResult) (told bool) {
 	if sv.tell == nil {
-		return
+		return false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	told := sv.tell(ctx, id, mark, failedWords(tiles, failed))
+	told = sv.tell(ctx, id, mark, failedWords(tiles, failed))
 	slog.Info("a session's tiles went live, not all of them", "session", id, "failed", len(failed), "agentTold", told)
+	return told
 }
 
 // failedWords tells an agent which of the tiles it changed don't run, and
@@ -231,7 +241,7 @@ func failedWords(tiles []string, failed []runner.BuildResult) string {
 		if res.Phase == runner.PhaseBuild {
 			what = "doesn't build"
 		}
-		serves := "nothing serves it now"
+		serves := "nothing serves it now, and a request to it gets this error"
 		if res.Gen > 0 {
 			serves = "its version from before serves on"
 			if len(tiles) > len(failed) {

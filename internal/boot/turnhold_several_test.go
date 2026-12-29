@@ -191,6 +191,47 @@ func TestReleaseSeveralTellsTheAgent(t *testing.T) {
 	if got := take(); got != nil {
 		t.Fatalf("told of a tile that was stopped: %q", got)
 	}
+	// somebody writes while the tiles are built: told once that turn ended…
+	bad.Stopped = false
+	run.res["apps/b"] = bad
+	mark, wrote := uint64(20), false
+	sv.rest = func(string) (uint64, bool, bool) { return mark, rests, inTurn }
+	tell := sv.tell
+	sv.tell = func(ctx context.Context, id string, m uint64, text string) bool {
+		if wrote { // since the session was asked
+			wrote, mark, rests, inTurn = false, mark+1, false, true
+		}
+		return m == mark && tell(ctx, id, m, text)
+	}
+	wrote = true
+	sv.release("s1", tiles, changedTiles("apps/b"))
+	if got := take(); got != nil {
+		t.Fatalf("told %q in somebody's turn", got)
+	}
+	rests, inTurn = true, false
+	sv.release("s1", tiles, nil)
+	if got := take(); len(got) != 1 || !strings.HasPrefix(got[0], "s1 21 ") {
+		t.Fatalf("after the turn somebody began it was told %q", got)
+	}
+	// …at once where that has ended by then…
+	sv.tell = func(ctx context.Context, id string, m uint64, text string) bool {
+		if wrote {
+			wrote, mark = false, mark+1
+		}
+		return m == mark && tell(ctx, id, m, text)
+	}
+	wrote = true
+	sv.release("s1", tiles, changedTiles("apps/b"))
+	if got := take(); len(got) != 1 || !strings.HasPrefix(got[0], "s1 22 ") {
+		t.Fatalf("told %q", got)
+	}
+	// …and one that isn't told any more, nobody having written, is not
+	sv.tell = func(context.Context, string, uint64, string) bool { return false }
+	sv.release("s1", tiles, changedTiles("apps/b"))
+	if len(sv.owed) != 0 {
+		t.Errorf("kept %v", sv.owed)
+	}
+	sv.tell = tell
 	// when it rests is asked before anything is built: who writes meanwhile is heard
 	bad.Stopped = false
 	run.res["apps/b"] = bad
@@ -212,7 +253,7 @@ func TestFailedWords(t *testing.T) {
 		{Tile: "apps/a", Phase: runner.PhaseStart, Error: "backend did not become healthy", Log: []string{"boom"}},
 		{Tile: "apps/b", Phase: runner.PhaseBuild, Error: strings.Repeat("x.go:1: é\n", 4000), Gen: 3},
 	})
-	for _, want := range []string{"except in apps/a and apps/b.\n", "\napps/a doesn't start; nothing serves it now.\nbackend did not become healthy\nIts log:\nboom\n", "\napps/b doesn't build; its version from before serves on", "\n[cut]\n", "tile_build"} {
+	for _, want := range []string{"except in apps/a and apps/b.\n", "\napps/a doesn't start; nothing serves it now, and a request to it gets this error.\nbackend did not become healthy\nIts log:\nboom\n", "\napps/b doesn't build; its version from before serves on", "\n[cut]\n", "tile_build"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q in\n%s", want, s)
 		}

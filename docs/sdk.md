@@ -1747,12 +1747,21 @@ the next ring. The routes' bodies and refusals are in
 ## python backend
 
 `bx new --runtime python` scaffolds a `UnixStreamServer` +
-`BaseHTTPRequestHandler` skeleton. Gateway calls: any HTTP client that
-supports unix sockets (`requests` + `requests-unixsocket`, or raw
-`http.client.HTTPConnection` with a connected `socket`), bearer token from
-`XBIN_TOKEN`. On partitioned tiles, `os.environ.get("XBIN_PARTITION")`
-and the `X-XBin-Partition` / `X-XBin-Partition-Id` request headers are as
-in node. Partition mail, with the standard library alone:
+`BaseHTTPRequestHandler` skeleton. On SIGTERM finish the request you are
+answering, then exit: `os._exit` in the handler loses it at every save.
+`shutdown` waits for `serve_forever`, so it runs in a thread of its own:
+
+```python
+signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown).start())
+srv.serve_forever()
+```
+
+Gateway calls: any HTTP client that supports unix sockets (`requests` +
+`requests-unixsocket`, or raw `http.client.HTTPConnection` with a connected
+`socket`), bearer token from `XBIN_TOKEN`. On partitioned tiles,
+`os.environ.get("XBIN_PARTITION")` and the `X-XBin-Partition` /
+`X-XBin-Partition-Id` request headers are as in node. Partition mail, with the
+standard library alone:
 
 ```python
 import http.client, json, os, socket, urllib.parse

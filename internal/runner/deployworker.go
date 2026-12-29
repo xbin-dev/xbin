@@ -286,7 +286,7 @@ func (r *Runner) deployStatic(c *registry.Component, s *state, p *deployPlan, co
 	}
 	if old != nil {
 		r.histStopped(s, tilehist.CauseDeploy) // hist.go: static code now (D386)
-		go r.stopGen(old, drainDeadline)
+		go r.stopReplaced(old, nil)            // linger.go
 	}
 	rep.ok()
 	if changed {
@@ -383,16 +383,20 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 	if err := commit(); err != nil {
 		// The record didn't take the new code: its previous generation keeps
 		// serving what the record names; the new one stops.
+		back := false
 		s.mu.Lock()
 		if s.cur == inst {
 			s.cur = nil
-			if old != nil && !first && alive(old) {
+			if back = old != nil && !first && alive(old); back {
 				s.cur = old
 			} else {
 				s.dirty = true // the next request starts what the record names
 			}
 		}
 		s.mu.Unlock()
+		if back {
+			r.linger(old) // linger.go: the new one served for a moment
+		}
 		r.stopGen(inst, 2*time.Second)
 		g.release()
 		return r.deployFailed(c, s, p, err, rep)
@@ -402,7 +406,7 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 	s.lastErr, s.crashes = nil, nil
 	s.mu.Unlock()
 	if old != nil && !first {
-		go r.stopGen(old, drainDeadline)
+		go r.stopReplaced(old, inst) // linger.go
 	}
 	r.watchGen(c, s, dep, inst, g.release)
 	if p.loud() {

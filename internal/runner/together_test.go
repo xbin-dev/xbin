@@ -22,8 +22,6 @@ import (
 	"github.com/xbin-dev/xbin/internal/registry"
 )
 
-func init() { linger = 0 } // no process here has a request on its way
-
 // togRig is a seam runner over apps/a, apps/b, … whose builds and health
 // checks park where the test says.
 type togRig struct {
@@ -304,25 +302,20 @@ func TestTogetherOneNeverEnds(t *testing.T) {
 	settle(t, g.r, g.f)
 }
 
+// A build now builds an idle tile too; it takes over at once, and the others
+// wait for it. (At a turn's end nobody does: together_later_test.go.)
 func TestTogetherIdle(t *testing.T) {
-	// after a save, a backend nobody started stays down, and nobody waits for it
 	g := newTogRig(t, "a", "b", "c")
 	g.up("a", "b")
-	run := g.change(false, "a", "b", "c")
-	run.ends(map[string]string{"a": "ok g2", "b": "ok g2", "c": "ok g0"})
-	if log := g.f.takeLog(); slices.ContainsFunc(log, func(l string) bool { return strings.Contains(l, "apps/c") }) {
-		t.Errorf("an idle tile was built: %q", log)
-	}
-	// a build now builds it too; it takes over at once, the others wait for it
 	reached, open := g.park("build b")
-	run = g.change(true, "a", "b", "c")
+	run := g.change(true, "a", "b", "c")
 	reached()
 	g.waits("a")
 	g.until("c to serve", func() bool { return g.ask("c") == "g1" })
-	g.serves("g2", "a", "b")
+	g.serves("g1", "a", "b")
 	run.silent()
 	open()
-	run.ends(map[string]string{"a": "ok g3", "b": "ok g3", "c": "ok g1"})
+	run.ends(map[string]string{"a": "ok g2", "b": "ok g2", "c": "ok g1"})
 	settle(t, g.r, g.f)
 }
 
@@ -344,17 +337,19 @@ func TestTogetherAskedByAnothersStart(t *testing.T) {
 			t.Errorf("a's start met b's %s, want g1", met)
 		}
 	})
-	t.Run("one that doesn't run", func(t *testing.T) {
-		g := newTogRig(t, "a", "b")
-		g.up("a")
-		var met string
-		g.starts["a"] = func() { met = g.ask("b") }
-		run := g.change(true, "a", "b")
-		run.ends(map[string]string{"a": "ok g2", "b": "ok g1"})
-		if met != "g1" {
-			t.Errorf("a's start met b's %s, want g1", met)
-		}
-	})
+	for _, now := range []bool{true, false} {
+		t.Run(fmt.Sprintf("one that doesn't run (now %v)", now), func(t *testing.T) {
+			g := newTogRig(t, "a", "b")
+			g.up("a")
+			var met string
+			g.starts["a"] = func() { met = g.ask("b") }
+			run := g.change(now, "a", "b")
+			run.ends(map[string]string{"a": "ok g2", "b": "ok g1"})
+			if met != "g1" {
+				t.Errorf("a's start met b's %s, want g1", met)
+			}
+		})
+	}
 	t.Run("one whose build that request took", func(t *testing.T) {
 		// b is dirty and nobody builds it yet when a's start asks it: the
 		// request takes b's build, and must not wait for a, which waits for it
@@ -765,7 +760,11 @@ func TestTogetherOneThatFailedBefore(t *testing.T) {
 		reached, open := g.park("build b")
 		run := g.change(now, "a", "b")
 		reached()
-		g.waits("a")
+		if now {
+			g.waits("a")
+		} else { // nothing of b serves, so a turn's end keeps nobody waiting for it
+			g.until("a to take over", func() bool { return g.ask("a") == "g2" })
+		}
 		open()
 		run.ends(map[string]string{"a": "ok g2", "b": "ok g1"})
 		settle(t, g.r, g.f)
@@ -813,7 +812,7 @@ func TestBuildNowAfterAFailureAnothersBuild(t *testing.T) {
 func TestTogetherMarksAndTakesInOneStep(t *testing.T) {
 	g := newTogRig(t, "a")
 	g.up("a")
-	start, answer := g.r.beginChange(context.Background(), Change{C: g.cs["a"], Dep: "main", Rebuild: true}, false, time.Now())
+	start, answer := g.r.beginChange(context.Background(), Change{C: g.cs["a"], Dep: "main", Rebuild: true}, false, false, time.Now())
 	s := g.r.state("apps/a")
 	s.mu.Lock()
 	building, dirty := s.building, s.dirty
@@ -962,7 +961,7 @@ func TestTogetherAnswerStartsNothing(t *testing.T) {
 	g.up("a", "b")
 	grp := &group{members: map[*state]*groupMember{}}
 	ms := g.r.tog.enter(grp, []*state{g.r.state("apps/a"), g.r.state("apps/b")})
-	start, answer := g.r.beginChange(context.Background(), Change{C: g.cs["a"], Dep: "main", Rebuild: true}, false, time.Now())
+	start, answer := g.r.beginChange(context.Background(), Change{C: g.cs["a"], Dep: "main", Rebuild: true}, false, false, time.Now())
 	start()
 	g.waits("a")
 	g.r.Stop("apps/a")
@@ -980,23 +979,82 @@ func TestTogetherAnswerStartsNothing(t *testing.T) {
 	settle(t, g.r, g.f)
 }
 
-// The compilers of a group's members run a few at a time; another tile's
-// doesn't wait for them.
-func TestTogetherCompileTurns(t *testing.T) {
-	g := newTogRig(t, "a", "b")
-	g.r.tog.compile = make(chan struct{}, 1)
-	grp := &group{members: map[*state]*groupMember{}}
-	a, b := g.r.state("apps/a"), g.r.state("apps/b")
-	g.r.tog.enter(grp, []*state{a})
-	done := g.r.tog.turn(a)
-	g.r.tog.turn(b)() // no member
-	if len(g.r.tog.compile) != 1 {
-		t.Fatal("a member compiles without a turn")
+// fullTurns leaves r one turn for a group's members, and takes it.
+func fullTurns(r *Runner) (free func()) {
+	r.tog.turns = make(chan struct{}, 1)
+	r.tog.turns <- struct{}{}
+	return func() { <-r.tog.turns }
+}
+
+// A group's members are built and started a few at a time: a small machine
+// that starts 50 backends at once sees most of them miss their health
+// deadline. What waits to take over has given its turn back.
+func TestTogetherAFewAtOnce(t *testing.T) {
+	var names []string
+	for i := range 50 {
+		names = append(names, fmt.Sprintf("t%d", i))
 	}
-	done()
-	if len(g.r.tog.compile) != 0 {
-		t.Fatal("a turn isn't given back")
+	g := newTogRig(t, names...)
+	g.up(names...)
+	g.r.tog.turns = make(chan struct{}, 3)
+	under := map[string]bool{} // from its build to its health check's end
+	most := 0
+	build, healthy := g.r.engine.build, g.r.engine.healthy
+	g.r.engine.build = func(c *registry.Component) (string, error) {
+		g.mu.Lock()
+		under[c.Path] = true
+		most = max(most, len(under))
+		g.mu.Unlock()
+		time.Sleep(time.Millisecond)
+		return build(c)
 	}
+	g.r.engine.healthy = func(c *registry.Component, inst *instance) error {
+		defer func() { g.mu.Lock(); delete(under, c.Path); g.mu.Unlock() }()
+		return healthy(c, inst)
+	}
+	run := g.change(false, names...)
+	g.got("all 50", run.done)
+	for n, res := range run.res {
+		if !res.OK || res.Gen != 2 {
+			t.Errorf("%s: %+v", n, res)
+		}
+	}
+	if len(run.res) != 50 || most > 3 {
+		t.Errorf("%d answers, %d at once", len(run.res), most)
+	}
+	settle(t, g.r, g.f)
+	if n := len(g.r.tog.turns); n != 0 {
+		t.Errorf("%d turns weren't given back", n)
+	}
+}
+
+// Whoever is waited for waits for no turn: those who have them may be the
+// ones that ask. Another tile's build has none to wait for.
+func TestTogetherATurnIsNotForWhoIsAsked(t *testing.T) {
+	g := newTogRig(t, "a", "b", "c")
+	free := fullTurns(g.r)
+	run := g.change(true, "b") // nothing of it runs
+	g.until("b to be building", func() bool { return g.r.PrimaryState("apps/b") == "building" })
+	g.serves("g1", "b")
+	run.ends(map[string]string{"b": "ok g1"})
+	g.serves("g1", "c")
+
+	run = g.change(false, "b") // its version serves, so a request doesn't wait
+	g.until("b to be building", func() bool { return g.r.PrimaryState("apps/b") == "building" })
+	g.serves("g1", "b")
+	if n := g.builds("b"); n != 1 {
+		t.Errorf("b was built %d times before its turn", n)
+	}
+	if err := g.r.Restart(context.Background(), g.cs["b"], "main", nil); err != nil { // a deploy does
+		t.Fatal(err)
+	}
+	g.serves("g3", "b")
+	g.got("Together to return", run.done)
+
+	run = g.change(false, "b")
+	free()
+	run.ends(map[string]string{"b": "ok g4"})
+	settle(t, g.r, g.f)
 	if !errors.Is(errStoppedWait, errRetryStart) || !errors.Is(errEndedWait, errExited) {
 		t.Fatal("why a waiting version ended decides whether it starts again")
 	}

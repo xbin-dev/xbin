@@ -77,7 +77,6 @@ type instance struct {
 	artifact string // its built artifact
 	leaf     string // its cgroup leaf
 	envHash  string // its env layer's hash
-	member   bool   // it waited for the tiles that changed with it (together.go)
 	// retired is set once xbind stops the generation (stopGen): a swap
 	// replaced it, or a stop, a reap or a shutdown ended it. Never set by
 	// the process's own exit (a crash). The proxy resends a request whose
@@ -253,6 +252,7 @@ func (r *Runner) ensureState(ctx context.Context, c *registry.Component, s *stat
 			return nil, err
 		}
 		if s.building {
+			s.askedLocked() // together.go
 			done := s.buildDone
 			s.mu.Unlock()
 			select {
@@ -319,9 +319,9 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 	r.setPhase(s, "compile")
 	r.emitState(s, "build-start", "")
 
-	turn := r.tog.turn(s) // together.go
+	turnOver := r.tog.turn(s) // together.go
+	defer turnOver()
 	g, err := r.resolveGenFor(c, dep, code)
-	turn()
 	if err != nil {
 		r.emitState(s, "build-error", err.Error())
 		return err
@@ -341,6 +341,7 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 	}
 	s.mu.Unlock()
 	if first {
+		turnOver() // the old one may take its time
 		r.histStopped(s, tilehist.CauseReload)
 		r.stopGen(old, drainDeadline)
 		old = nil
@@ -369,6 +370,7 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 		r.emitState(s, "build-error", err.Error())
 		return err
 	}
+	turnOver()
 	if err := r.awaitTogether(s, inst); err != nil { // together.go: up, it waits for the tiles that changed with it
 		return r.notTogether(s, inst, g.release, err)
 	}
@@ -390,7 +392,7 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 		return r.notInstalled(s, c.Path, dep) // removed or stopped while it built
 	}
 	if old != nil {
-		go r.stopReplaced(old, inst) // together.go
+		go r.stopReplaced(old, inst) // linger.go
 	}
 
 	go r.watchOwn(c, s, code, inst, g.release) // states.go

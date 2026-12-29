@@ -15,7 +15,7 @@ import (
 )
 
 // engine replaces the runner's effects. A nil engine, or a nil function in
-// one, means today's method (named beside each field).
+// one, means today's method (named beside each field); linger alone is what it says.
 type engine struct {
 	build   func(c *registry.Component) (bin string, err error)                 // r.build
 	start   func(c *registry.Component, bin string, gen int) (*instance, error) // r.start
@@ -23,6 +23,7 @@ type engine struct {
 	stop    func(inst *instance, deadline time.Duration)                        // r.stop
 	now     func() time.Time                                                    // time.Now
 	after   func(d time.Duration, f func()) (stop func() bool)                  // time.AfterFunc(d, f).Stop
+	linger  time.Duration                                                       // lingerFor; 0: a replaced version is stopped at once
 }
 
 // buildGen produces the runnable entry for c's next generation.

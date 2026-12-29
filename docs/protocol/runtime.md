@@ -829,20 +829,30 @@ D441. A session that has several tiles
 them from before its agent has a prompt, and lets go of all in one step when
 the turn ends. What it changed is then one change:
 
-- All tiles that were saved **build at once**. A new version starts beside the
-  one that serves, as after any save, and once it is up it **waits** until every
-  other one is up or has failed, five minutes at most; its phase is `starting`
-  until then. Then all take over within milliseconds, each with its `build-ok`,
-  and a version that was replaced takes connections for 250 ms more. The
-  `reload` events of all of them follow, also of the tiles that only have pages.
-  On a tile by itself `reload` comes before the build, as ever.
+- All tiles that were saved **build at once**, on a small machine a few at a
+  time: two, or half of its processors where that is more. A new version starts
+  beside the one that serves, as after any save, and once it is up it **waits**
+  until every other one is up or has failed, five minutes at most; its phase is
+  `starting` until then. Then all take over within milliseconds, each with its `build-ok`.
+  The `reload` events of all of them follow, also of the tiles that only have
+  pages. On a tile by itself `reload` comes before the build, as ever.
 - A tile that doesn't build or start keeps its version (`build-error`), and the
   others go live.
-- **Not waiting**: a tile whose backend doesn't run (nobody is served by it, and
-  another tile's start may be asking it), a VM backend with file resources (its
-  old version has to stop first), a person's partition, a tile a deploy or a
-  restart is asked for meanwhile. A save or a grant that comes while a new
-  version waits has it built again, in its place.
+- **A backend that isn't running** is built and started as well, unless it may
+  not run (disabled, offloaded, held). It takes over as soon as it is up, and
+  the others don't wait for it. At most two of these are built at once, or a
+  quarter of the machine's processors where that is more; one that is asked for
+  before its turn is built at once. Its start has the cause `reload` in the
+  tile's history, and it stops after the idle time like any other. A deployment
+  that isn't the primary is left for its next request once half of the 12 that
+  may run at once are taken, and so is a partitioned tile's instance of a person
+  who isn't using it. Only a turn's end of a session on several tiles does this:
+  after a save, or a turn of a session on one tile, a backend that isn't running
+  stays idle until its next request.
+- **Not waiting**: a VM backend with file resources (its old version has to stop
+  first), a person's partition, a tile a deploy or a restart is asked for
+  meanwhile. A save or a grant that comes while a new version waits has it built
+  again, in its place.
 - A paused tile, one whose live reload follows a deployment with an assigned
   branch, and one another session works on do what they do for a session on one
   tile: nothing, the branch check, and going live when that session stops.
@@ -856,9 +866,10 @@ the turn ends. What it changed is then one change:
   named, then `+<n>`).
 - **What failed after the turn** is told to the agent, which nobody else would
   tell: xbind sends it a message of its own (`message.delta` with `from: "xbin"`)
-  that names each tile and says why, and the agent goes on. Only to a session
-  whose turn ended by itself, that waits for nobody and to which nobody wrote
-  meanwhile, and twice in a row at most.
+  that names each tile and says why, whether its version from before serves on or
+  nothing does, and the agent goes on. Only to a session whose turn ended by itself
+  and that waits for nobody, and twice in a row at most. Where somebody wrote
+  meanwhile it is told when that turn has ended, of what fails then.
 
 ## Alerts
 

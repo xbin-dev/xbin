@@ -286,17 +286,19 @@ func backendPID(t *testing.T, a dlAPI, tile string) int {
 		Sandboxes []struct {
 			Kind string `json:"kind"`
 			PID  int    `json:"pid"`
+			Gen  int    `json:"gen"`
 		} `json:"sandboxes"`
 	}
 	if json.Unmarshal([]byte(body), &out) != nil {
 		return 0
 	}
-	for _, s := range out.Sandboxes {
-		if s.Kind == "backend" && s.PID > 0 {
-			return s.PID
+	pid, gen := 0, 0
+	for _, s := range out.Sandboxes { // one that was just replaced is listed until it has ended
+		if s.Kind == "backend" && s.PID > 0 && s.Gen > gen {
+			pid, gen = s.PID, s.Gen
 		}
 	}
-	return 0
+	return pid
 }
 
 // backendGen is tile's current generation number, from /backends.
