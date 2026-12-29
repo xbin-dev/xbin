@@ -65,6 +65,7 @@ type faxRows struct {
 	wide  int
 	kind  int   // packedRLE, packedG3, packedG4
 	mixed bool  // (Group 3) some rows by differences: each says whether it is one
+	marks bool  // (Group 3) there are marks between the rows
 	was   []int // where the row before changes its colour, the first dot that is black first
 	now   []int
 }
@@ -97,8 +98,8 @@ func blacken(row []byte, from, to int) {
 }
 
 // next unpacks a row; false: there is none any more. Of a Group 3 fax one
-// that was spoilt on the line is as the one before it, and the next begins at
-// the next mark.
+// that was spoilt on the line is as the one before it, or what its codes still
+// say, and the next begins at the next mark.
 func (f *faxRows) next() bool {
 	f.was, f.now = f.now, f.was[:0]
 	differs := f.kind == packedG4
@@ -108,6 +109,7 @@ func (f *faxRows) next() bool {
 	case packedG3:
 		marks := 0
 		for ; f.mark(); marks++ {
+			f.marks = true
 			if f.mixed {
 				differs = f.peek(1) == 0
 				f.at++
@@ -120,14 +122,16 @@ func (f *faxRows) next() bool {
 	if f.at >= 8*len(f.in) {
 		return false
 	}
-	if differs && f.byDifference() || !differs && f.byItself() {
-		return true
-	}
+	ok := differs && f.byDifference() || !differs && f.byItself()
 	if f.kind != packedG3 {
-		return false
+		return ok
 	}
-	f.now = append(f.now[:0], f.was...)
-	f.seek()
+	if !ok {
+		f.now = append(f.now[:0], f.was...)
+	}
+	if !ok || f.marks { // (one that was spoilt may be full before its codes are over: they are no other row)
+		f.seek()
+	}
 	return true
 }
 

@@ -154,6 +154,12 @@ func TestScanFaxes(t *testing.T) {
 	if rows := wrong(m); !slices.Equal(rows, []int{13}) || !bytes.Equal(m.Pix[13*m.Stride:14*m.Stride], m.Pix[12*m.Stride:13*m.Stride]) {
 		t.Errorf("after a spoilt row the rows %v are wrong", rows)
 	}
+	// …also where what it says now is over sooner: the rest of its codes are no other row
+	data = unbase64(t, marked)
+	copy(data[202:], "\x01\x85\xA0") // (its row 13 begins there: 1856 white dots, and 44)
+	if rows := wrong(drawnWhole(t, data, 1)); !slices.Equal(rows, []int{13}) {
+		t.Errorf("after a row that ends too soon the rows %v are wrong", rows)
+	}
 }
 
 // What the samples of a pixel are, how many bits they have and how they are
