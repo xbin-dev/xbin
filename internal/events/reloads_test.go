@@ -52,7 +52,7 @@ func TestMissedReloads(t *testing.T) {
 	}
 	other := NewHub()
 	other.Publish(Event{Type: "reload", Component: "apps/x"})
-	for _, mark := range []string{first, "x", ".", h.reloads.hub, h.reloads.hub + ".x"} {
+	for _, mark := range []string{first, h.reloads.mark(0), "x", ".", h.reloads.hub, h.reloads.hub + ".x"} {
 		es, _, _, cancel := other.SubscribeSince(nil, mark)
 		cancel()
 		if es != nil {
