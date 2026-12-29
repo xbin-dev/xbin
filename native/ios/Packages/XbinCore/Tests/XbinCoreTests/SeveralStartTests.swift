@@ -22,8 +22,8 @@ import Testing
         let r = try Self.three(), rows = SeveralWords.tiles(r)
         #expect(r.tiles.count == 3 && rows.map(\.tile) == ["apps/orders", "apps/shop", "apps/stock"] && rows.map(\.name) == ["Orders", "Shop", "Stock"])
         #expect(SeveralWords.facts(rows[0]) == ["starts here"])
-        #expect(SeveralWords.facts(rows[1]) == ["bob, ann and eve can change it"], "everyone, never cut")
-        #expect(SeveralWords.facts(rows[2]) == ["another agent works on it", "bob can change it, and you trust it"])
+        #expect(SeveralWords.facts(rows[1]) == ["bob and 2 more can change it"] && SeveralWords.othersSpoken(rows[1]) == "bob, ann and eve can change it")
+        #expect(SeveralWords.facts(rows[2]) == ["bob can change it", "an agent works there now"] && SeveralWords.othersSpoken(rows[2]) == "bob can change it, you trust it")
         #expect(rows.map { SeveralWords.ticks($0, continuing: false) } == [false, true, true])
         #expect(SeveralWords.left(rows, without: ["apps/orders", "apps/stock"]) == ["apps/orders", "apps/shop"], "the tile it starts in stays")
         #expect(SeveralWords.left(rows, without: []) == ["apps/orders", "apps/shop", "apps/stock"])
@@ -42,10 +42,15 @@ import Testing
         let rows = SeveralWords.tiles(r)
         #expect(rows.map { SeveralWords.ticks($0, continuing: true) } == [false, false, true] && rows.map { SeveralWords.ticks($0, continuing: false) } == [false, true, true])
         #expect(SeveralWords.left(rows, without: ["apps/shop"], continuing: true).count == 3)
-        #expect(SeveralWords.facts(rows[1], continuing: true).first == "it has it already" && SeveralWords.facts(rows[1]).first == "bob, ann and eve can change it")
-        #expect(DelegationWords.needTitle(r) == "Give a tile agent 1 tile more")
+        let adds = SeveralWords.adds(r)
+        #expect(adds == ["apps/stock"] && SeveralWords.facts(rows[2], adds: adds, continuing: true).first == "new to it" && SeveralWords.facts(rows[0], adds: adds, continuing: true) == [])
+        #expect(SeveralWords.order(rows, adds: adds, continuing: true).map(\.tile) == ["apps/stock", "apps/orders", "apps/shop"] && SeveralWords.order(rows, adds: adds, continuing: false) == rows)
+        #expect(DelegationWords.needTitle(r) == "Give an agent 1 more tile")
         let v = StartWords.startView(r, StartWords.pickOf(r))
-        #expect(v.continuing && StartWords.sheetHeading(r, v).plain == "Continue the session on 3 tiles, 1 of them new?")
+        #expect(v.continuing && StartWords.sheetHeading(r, v).plain == "Give this agent 1 more tile?")
+        let anew = StartWords.contChoice(StartWords.pickOf(r), r, false)
+        #expect(StartWords.sheetHeading(r, StartWords.startView(r, anew)).plain == "Start an agent on 3 tiles?")
+        #expect(StartWords.repick(anew, r) == anew, "read again for fewer, a new one stays a new one")
     }
 
     @Test func whatItIsCalled() throws {
@@ -58,8 +63,8 @@ import Testing
         #expect(!said.modeText.contains("this tile") && !said.others.contains("this tile"))
         #expect(StartWords.startView(r, StartWords.pickOf(r)).fact == said.modeText)
         let m = try #require(DelegateRequest(json: try JSONValue(parsing: #"{"id":"rq_2","kind":"message","tile":"apps/orders","tiles":["apps/orders","apps/shop","apps/stock"],"state":"pending","preview":{"message":{"providerName":"Codex","text":"go on"}}}"#)))
-        #expect(DelegationWords.needTitle(m) == "Send a message to Codex on orders and 2 more")
-        #expect(DelegationWords.heading(m).plain == "Send this message to the Codex session on orders and 2 more?")
+        #expect(DelegationWords.needTitle(m) == "Send a message to Codex on 3 tiles" && StartWords.inPlace(m) != nil, "a message is shown whole on its row")
+        #expect(DelegationWords.heading(m).plain == "Send this message to the Codex session on 3 tiles?")
         let end = try #require(DelegateRequest(json: try JSONValue(parsing: #"{"id":"rq_3","kind":"end","state":"pending","preview":{"end":{"sessions":[{"id":"ts_1","tile":"apps/orders","tiles":["apps/orders","apps/shop","apps/stock"],"kind":"agent","providerName":"Codex"}]}}}"#)))
         #expect(EndWords.rows(end)[0].place == "apps/orders and 2 more" && DelegationWords.needTitle(end) == "End your Codex session on 3 tiles")
     }
@@ -84,14 +89,16 @@ import Testing
         let r = try Self.three(), pick = StartWords.pickOf(r)
         let base = DelegationWords.approveBody(StartWords.picked(r, pick), choice: .once)
         let sheet = StartWords.sheetBody(r, pick: pick, onScreen: "Goal: one API.", base: base)
-        let body = SeveralWords.body(sheet, left: ["apps/orders", "apps/shop"])
+        let rows = SeveralWords.tiles(r)
+        #expect(SeveralWords.body(sheet, left: rows.map(\.tile), of: rows)["tiles"] == nil, "all of them: not said")
+        let body = SeveralWords.body(sheet, left: ["apps/orders", "apps/shop"], of: rows)
         #expect(body["tiles"] == .array([.string("apps/orders"), .string("apps/shop")]))
         let knows = (body["knows"]?.arrayValue ?? []).compactMap(\.stringValue)
         #expect(knows.contains("tiles") && knows.contains("continue") && knows.contains("signin-with-start") && Set(knows).count == knows.count)
         #expect(body["grant"]?.stringValue == "once" && body["seen"]?["textLen"]?.intValue == 14)
         // a retry's too, with nothing it doesn't take
         let failed = try Self.start([Self.orders, Self.shop, Self.stock], state: "failed", more: #","failure":{"why":"x","retry":true},"chosen":{"provider":"claude","mode":"auto","model":"sonnet"}"#)
-        let again = SeveralWords.body(StartWords.sheetBody(failed, pick: StartWords.pickOf(failed), onScreen: "", base: base), left: ["apps/orders"])
+        let again = SeveralWords.body(StartWords.sheetBody(failed, pick: StartWords.pickOf(failed), onScreen: "", base: base), left: ["apps/orders"], of: rows)
         #expect(again["grant"] == nil && again["tiles"]?.arrayValue?.count == 1)
         #expect(DelegateRoute.request("rq_1", tiles: ["apps/orders", "apps/a b"]).path == "/api/xbin/delegate/requests/rq_1?tiles=apps%2Forders&tiles=apps%2Fa%20b")
         let apply = try JSONValue(parsing: DelegateRoute.apply("cs_1", items: [1]).body ?? Data())
@@ -133,17 +140,23 @@ import Testing
         #expect(!AgentNotice.offersAllow(AgentNotice.category(kind: "agent.approval", data: data, prefs: prefs, device: AgentNoticeDevice())))
     }
 
-    /// Read again for the tiles left: a pick that is still offered stands.
+    /// Read again for the tiles left: what the person changed stands while it can still be had.
     @Test func thePickOverFewerTiles() throws {
         let r = try Self.three()
-        var p = StartWords.pickOf(r)
-        p = StartWords.choose(p, r, field: "harness", value: "codex")
-        #expect(StartWords.kept(p, r) == p)
-        let less = try #require(DelegateRequest(json: try JSONValue(parsing: #"{"id":"rq_1","kind":"session","tile":"apps/orders","state":"pending","preview":{"session":{"provider":"claude","mode":"auto","model":"","choices":{"harnesses":[{"id":"claude","name":"Claude Code","modes":[{"id":"auto"}]}]}}}}"#)))
-        #expect(StartWords.kept(p, less) == StartWords.pickOf(less), "one of the tiles left doesn't allow it")
-        var q = StartWords.pickOf(r)
-        #expect(StartWords.kept(q, r) == q)
-        q.model = "opus"
-        #expect(StartWords.kept(q, r) == StartWords.pickOf(r), "nor its model")
+        let changed = StartWords.choose(StartWords.choose(StartWords.pickOf(r), r, field: "harness", value: "claude"), r, field: "model", value: "sonnet")
+        #expect(StartWords.repick(changed, r) == changed)
+        var gone = changed
+        gone.model = "opus"
+        #expect(StartWords.repick(gone, r).model == StartWords.pickOf(r).model, "one of the tiles left doesn't allow it")
+        gone = changed
+        gone.harness = "gemini"
+        #expect(StartWords.repick(gone, r).harness == "claude")
+        #expect(StartWords.repick(StartWords.pickOf(r), r) == StartWords.pickOf(r))
+        #expect(!StartWords.startView(r, changed).remember.shown, "nothing of a start on several is kept for a tile")
+    }
+
+    @Test func itsRowSaysWhatItIsCalled() throws {
+        let r = try Self.three(#","name":"Orders by customer id""#)
+        #expect(StartWords.batch(requests: [r], failed: []).first?.parts.first == "Orders by customer id")
     }
 }

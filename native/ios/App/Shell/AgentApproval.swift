@@ -391,7 +391,7 @@ struct AgentDecisionBar: View {
                             .accessibilityIdentifier("\(id)-signed-out")
                     }
                     if !note.isEmpty {
-                        Text(verbatim: note).font(.caption).foregroundStyle(XbinColor.muted)
+                        Text(verbatim: note).font(.caption).foregroundStyle(XbinColor.muted).fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .trailing).multilineTextAlignment(.trailing)
                             // (chrome, like the trusted bar: at the largest sizes the text it is about keeps the room)
                             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
@@ -573,7 +573,7 @@ struct AgentApprovalSheet: View {
         guard want == tilesLeft else { return } // (another tick since: its own answer comes)
         guard let next else { problem = "xbin couldn't be read. Tick it again."; return }
         problem = nil
-        if let p = pick { pick = StartWords.kept(p, next) }
+        if let p = pick { pick = StartWords.repick(p, next) }
         request = next
         drawnFor = want
         arming.arm()
@@ -814,7 +814,7 @@ struct AgentApprovalSheet: View {
             pick = StartWords.contChoice(p, r, yes)
         } }
         if several.count > 1 {
-            AgentTileRows(rows: several, without: off, continuing: v.continuing,
+            AgentTileRows(rows: several, adds: SeveralWords.adds(r), without: off, continuing: v.continuing,
                           toggle: r.isDecidable && !working ? { t in if off.remove(t) == nil { off.insert(t) } } : nil,
                           seen: r.isDecidable ? { seenTiles.insert($0) } : nil)
         }
@@ -913,6 +913,7 @@ struct AgentApprovalSheet: View {
         }
         // (the box: the text above xbin's standing lines where xbind marked them, D270 — the lines one closed element under it)
         let brief = DelegationWords.briefShown(s, all: showAllBrief)
+        let left = SeveralWords.leftOut(r)
         VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: "What it will be told, \(StartWords.Sheet.sent)").font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
             if !s.briefBy.isEmpty { Text(verbatim: s.briefBy).font(.caption).accessibilityIdentifier("approval-brief-by") }
@@ -925,8 +926,8 @@ struct AgentApprovalSheet: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("approval-brief")
-        if !SeveralWords.leftOut(r).isEmpty { AgentLeftOutLine(line: SeveralWords.leftOut(r)) }
         AgentStandingLines(standing: brief.standing)
+        if !left.isEmpty { AgentLeftOutLine(line: left) } // (its last line)
         if brief.clipped { Button("Show all") { showAllBrief = true }.font(.caption).accessibilityIdentifier("approval-brief-show-all") }
         AgentDetails(call: v.details)
         Text(verbatim: s.comes).font(.callout).foregroundStyle(XbinColor.muted)
@@ -1126,7 +1127,7 @@ struct AgentApprovalSheet: View {
         if tileRows.count > 1 {
             guard tilesHold.isEmpty else { working = false; return }
             if !continues { body = SeveralWords.answer(body, SeveralWords.trust(picked(r)), trusted: trusts) }
-            body = SeveralWords.body(body, left: tilesLeft)
+            body = SeveralWords.body(body, left: tilesLeft, of: tileRows)
         }
         Task {
             let out = r.isRetryable ? await workspace.agent.retry(id: r.id, body: body)

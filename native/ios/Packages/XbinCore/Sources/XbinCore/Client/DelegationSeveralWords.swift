@@ -69,71 +69,88 @@ public enum SeveralWords {
     /// session it continues has (`continuing`: a new one instead has none yet).
     public static func ticks(_ t: Tile, continuing: Bool) -> Bool { !t.first && !(t.has && continuing) }
 
-    /// The tiles still ticked, in the rows' order.
+    /// The tiles still ticked, in the request's order.
     public static func left(_ rows: [Tile], without: Set<String>, continuing: Bool = false) -> [String] {
         rows.filter { !(ticks($0, continuing: continuing) && without.contains($0.tile)) }.map(\.tile)
     }
 
-    /// A row's facts, each an element of its own.
-    public static func facts(_ t: Tile, continuing: Bool = false) -> [String] {
-        [t.first ? "starts here" : t.has && continuing ? "it has it already" : "", t.new ? "this plan makes it" : "",
-         t.agents > 0 ? (t.agents == 1 ? "another agent works on it" : "\(t.agents) other agents work on it") : "",
-         t.others.isEmpty ? "" : "\(names(t.others)) can change it\(t.trusted ? ", and you trust it" : "")"].filter { !$0.isEmpty }
+    /// The rows as the sheet lists them: of a session it goes on in, what it
+    /// is given comes first.
+    public static func order(_ rows: [Tile], adds: [String], continuing: Bool) -> [Tile] {
+        continuing ? rows.filter { adds.contains($0.tile) } + rows.filter { !adds.contains($0.tile) } : rows
     }
 
-    /// "bob", "bob and ann", "bob, ann and eve": everyone, never cut.
+    /// A row's facts, each an element of its own.
+    public static func facts(_ t: Tile, adds: [String] = [], continuing: Bool = false) -> [String] {
+        [continuing && adds.contains(t.tile) ? "new to it" : !continuing && t.first ? "starts here" : "", t.new ? "made by this plan" : "",
+         othersCan(t.others), t.agents > 1 ? "\(t.agents) agents work there now" : t.agents == 1 ? "an agent works there now" : ""].filter { !$0.isEmpty }
+    }
+
+    /// "bob can change it", "bob and 2 more can change it" ("" nobody).
+    static func othersCan(_ o: [String]) -> String { o.isEmpty ? "" : "\(o[0])\(o.count > 1 ? " and \(o.count - 1) more" : "") can change it" }
+
+    /// …everyone of them, and whether its person trusts it: what VoiceOver says for it (the web's tooltip).
+    public static func othersSpoken(_ t: Tile) -> String { t.others.isEmpty ? "" : "\(names(t.others)) can change it\(t.trusted ? ", you trust it" : "")" }
+
+    /// "bob", "bob and ann", "bob, ann and eve".
     static func names(_ xs: [String]) -> String { xs.count < 2 ? xs.joined() : "\(xs.dropLast().joined(separator: ", ")) and \(xs[xs.count - 1])" }
 
     /// "6 tiles".
     public static func count(_ n: Int) -> String { n == 1 ? "1 tile" : "\(n) tiles" }
+    private static func more(_ n: Int) -> String { "\(n) more tile\(n == 1 ? "" : "s")" }
 
-    /// The tiles of a request, all of them ("" one): xbind's own list, or the preview's.
-    static func on(_ r: DelegateRequest) -> Int { max(r.tiles.count, tiles(r).count) }
+    /// How many tiles a request is about (1: not several): xbind's own list, or the preview's.
+    static func on(_ r: DelegateRequest) -> Int { r.tiles.count > 1 ? r.tiles.count : max(1, tiles(r).count) }
 
-    /// What a continue adds to the session it goes to; none for a new start.
-    public static func adds(_ r: DelegateRequest) -> [String] {
-        guard let c = StartWords.contOf(r.session) else { return [] }
-        return (c["adds"]?.arrayValue ?? []).compactMap(\.stringValue)
+    /// What a continue gives the session it goes on in; none for a new start.
+    public static func adds(_ r: DelegateRequest) -> [String] { cont(r)?.adds ?? [] }
+    private static func cont(_ r: DelegateRequest) -> (has: Int, adds: [String])? {
+        guard r.kind == .session, let c = StartWords.contOf(r.session) else { return nil }
+        return (c["tiles"]?.arrayValue?.count ?? 0, (c["adds"]?.arrayValue ?? []).compactMap(\.stringValue))
     }
 
-    /// A start's title as a row of Needs you says it (nil: on one tile).
+    /// A request's title as a row of Needs you says it (nil: it is about one tile).
     static func title(_ r: DelegateRequest) -> String? {
         guard on(r) > 1 else { return nil }
-        let more = adds(r).count
-        return more > 0 ? "Give a tile agent \(count(more)) more" : r.isResume ? "Continue the tile agent on \(count(on(r)))" : "Start an agent on \(count(on(r)))"
+        if r.kind == .message { return "Send a message to \(DelegationWords.messageAgent(r)) on \(count(on(r)))" }
+        guard r.kind == .session else { return nil }
+        let c = cont(r), more = c?.adds.count ?? 0
+        return more > 0 ? "Give an agent \(Self.more(more))" : "\(c != nil || r.isResume ? "Continue" : "Start") an agent on \(count(on(r)))"
     }
 
-    /// The sheet's heading (nil: on one tile). `continuing`: the session the start offers is continued.
-    static func heading(_ r: DelegateRequest, continuing: Bool = false, again: Bool = false) -> ApprovalHeading? {
+    /// The sheet's heading (nil: about one tile). `continuing`: it goes on in the session the start offers.
+    static func heading(_ r: DelegateRequest, continuing: Bool? = nil) -> ApprovalHeading? {
         guard on(r) > 1 else { return nil }
-        let n = count(on(r)), more = adds(r).count
-        if continuing { return ApprovalHeading(before: "Continue the session on ", strong: n, after: more > 0 ? ", \(more) of them new?" : "?") }
-        if again { return ApprovalHeading(before: "Try again to start an agent on ", strong: n, after: "?") }
-        return ApprovalHeading(before: r.isResume ? "Continue the tile agent on " : "Start an agent on ", strong: n, after: "?")
+        if r.kind == .message { return ApprovalHeading(before: "Send this message to the \(DelegationWords.messageAgent(r)) session on ", strong: count(on(r)), after: "?") }
+        guard r.kind == .session else { return nil }
+        let c = continuing == false ? nil : cont(r), adds = c.map { on(r) - $0.has } ?? 0
+        if adds > 0 { return ApprovalHeading(before: "Give this agent ", strong: more(adds), after: "?") }
+        if r.state == .failed, r.failureRetry { return ApprovalHeading(before: "Try again to start an agent on ", strong: count(on(r)), after: "?") }
+        return ApprovalHeading(before: c != nil || r.isResume ? "Continue the agent on " : "Start an agent on ", strong: count(on(r)), after: "?")
     }
 
-    /// Where a session is, for a sentence about it ("orders and 5 more"; nil: on one tile).
-    static func place(_ tiles: [String]) -> String? {
-        guard tiles.count > 1, let first = tiles[0].split(separator: "/").last else { return nil }
-        return "\(first) and \(tiles.count - 1) more"
-    }
+    /// What a start on several is called, as its row says beside how many ("" none).
+    static func named(_ r: DelegateRequest) -> String { r.kind == .session && on(r) > 1 ? r.session["name"]?.stringValue ?? "" : "" }
 
     /// xbin's own line after the brief, about the tiles left out ("" none).
     public static func leftOut(_ r: DelegateRequest) -> String { r.session["leftOut"]?["line"]?.stringValue ?? "" }
 
-    /// The label over the rows, and what holds Allow back until each was seen.
-    public static let group = "Tiles it may change"
-    public static let unseen = "Scroll through all of the tiles to allow it"
-    public static let reading = "Reading it again for the tiles that are left"
+    /// The sheet's words around the rows.
+    public static let legend = "Tiles"
+    public static let unseen = "Scroll to the last tile to allow it"
+    public static let reading = "Reading it again"
+    public static let addsLine = "and, from xbin:"
+    static let acts = "Edits files and runs commands in all of these tiles"
+    static let calls = "It can call the tile APIs these tiles are granted"
 
     /// An approve's or a Try again's body for a start on several: the word,
-    /// and the tiles still ticked — said also where every one is.
-    public static func body(_ body: JSONValue, left: [String]) -> JSONValue {
+    /// and the tiles still ticked where some are not.
+    public static func body(_ body: JSONValue, left: [String], of rows: [Tile]) -> JSONValue {
         guard var o = body.objectValue else { return body }
         var says = o["knows"]?.arrayValue ?? []
         if !says.contains(.string(knows)) { says.append(.string(knows)) }
         o["knows"] = .array(says)
-        o["tiles"] = .array(left.map { .string($0) })
+        if left.count < rows.count { o["tiles"] = .array(left.map { .string($0) }) }
         return .object(o)
     }
 

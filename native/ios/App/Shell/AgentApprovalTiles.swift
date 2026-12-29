@@ -12,23 +12,26 @@ import XbinRenderer
 /// on screen.
 struct AgentTileRows: View {
     let rows: [SeveralWords.Tile]
+    /// What the session it goes on in is given.
+    var adds: [String] = []
     var without: Set<String> = []
     var continuing = false
     var toggle: ((String) -> Void)?
     var seen: ((String) -> Void)?
 
     var body: some View {
+        let list = SeveralWords.order(rows, adds: adds, continuing: continuing)
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(verbatim: SeveralWords.group).font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(verbatim: SeveralWords.legend).font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
                 Text(verbatim: "\(rows.count - without.count)").font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted)
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             VStack(spacing: 0) {
-                ForEach(rows) { t in
-                    if t.id != rows.first?.id { Rectangle().fill(XbinColor.border).frame(height: 1) }
-                    AgentTileRow(tile: t, on: !without.contains(t.tile), continuing: continuing, marks: toggle != nil,
+                ForEach(list) { t in
+                    if t.id != list.first?.id { Rectangle().fill(XbinColor.border).frame(height: 1) }
+                    AgentTileRow(tile: t, on: !without.contains(t.tile) || !SeveralWords.ticks(t, continuing: continuing), facts: SeveralWords.facts(t, adds: adds, continuing: continuing), marks: toggle != nil,
                                  toggle: toggle != nil && SeveralWords.ticks(t, continuing: continuing) ? { toggle?(t.tile) } : nil)
                     if let seen {
                         Color.clear.frame(height: 1)
@@ -50,13 +53,11 @@ struct AgentTileRows: View {
 struct AgentTileRow: View {
     let tile: SeveralWords.Tile
     let on: Bool
-    var continuing = false
+    let facts: [String]
     /// The rows have ticks (a list that is only shown has none).
     var marks = true
     var toggle: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
-
-    private var facts: [String] { SeveralWords.facts(tile, continuing: continuing) }
 
     var body: some View {
         Button { toggle?() } label: {
@@ -94,7 +95,7 @@ struct AgentTileRow: View {
         .allowsHitTesting(toggle != nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: ([DelegationWords.revealed(tile.name), DelegationWords.revealed(tile.tile)]
-            + (tile.reason.isEmpty ? [] : ["“\(DelegationWords.revealed(tile.reason))”"]) + facts).joined(separator: ", ")))
+            + (tile.reason.isEmpty ? [] : ["“\(DelegationWords.revealed(tile.reason))”"]) + facts.map { $0.hasSuffix("can change it") ? SeveralWords.othersSpoken(tile) : $0 }).joined(separator: ", ")))
         .accessibilityValue(!marks ? Text(verbatim: "") : Text(on ? "Ticked: it may change it" : "Unticked: left out"))
         .accessibilityAddTraits(toggle == nil ? [] : on ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("approval-tile-\(tile.tile)")
@@ -111,7 +112,7 @@ struct AgentLeftOutLine: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: "Added by xbin").font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
+            Text(verbatim: SeveralWords.addsLine).font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
             Text(verbatim: DelegationWords.revealed(line)).font(XbinFont.code).fixedSize(horizontal: false, vertical: true)
                 .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                 .background(XbinColor.surface2, in: .xbinPlate)

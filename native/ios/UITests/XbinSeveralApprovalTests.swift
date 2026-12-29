@@ -47,11 +47,11 @@ final class XbinSeveralApprovalTests: XCTestCase {
             XCTAssertTrue(shop.isSelected && shop.label.contains("it creates orders") && shop.label.contains("bob and carol can change it"), shop.label)
             e.shot("severalapprove-01-six-\(mode)")
             // the whole of it has to be on screen: nothing is allowed before
-            if note.exists, note.label == "Scroll through all of the tiles to allow it" { XCTAssertFalse(allow.isEnabled) }
+            if note.exists, note.label == "Scroll to the last tile to allow it" { XCTAssertFalse(allow.isEnabled) }
             let last = button(e, "approval-tile-lib/items")
             e.wsScrollTo(last)
             XCTAssertTrue(e.until(10) { allow.isEnabled }, "every row was on screen: \(note.exists ? note.label : "")")
-            XCTAssertTrue(stock.label.contains("another agent works on it"), stock.label)
+            XCTAssertTrue(stock.label.contains("an agent works there now"), stock.label)
             e.shot("severalapprove-02-six-end-\(mode)")
             // one left out: read again for the five, and xbin says so after the brief
             e.wsScrollTo(stock)
@@ -74,11 +74,12 @@ final class XbinSeveralApprovalTests: XCTestCase {
             XCTAssertTrue(e.until(10) { allow.isEnabled })
             allow.tap()
             // decided: the next that waits comes — one more tile for a session it has
-            XCTAssertTrue(e.until(20) { heading.exists && heading.label == "Continue the session on 3 tiles, 1 of them new?" }, heading.label)
+            XCTAssertTrue(e.until(20) { heading.exists && heading.label == "Give this agent 1 more tile?" }, heading.label)
             XCTAssertEqual(allow.label, "Send")
             XCTAssertFalse(button(e, "approval-tile-apps/shop").exists, "what it has stays")
-            XCTAssertTrue(e.element("approval-tile-apps/shop").label.contains("it has it already"))
-            XCTAssertTrue(button(e, "approval-tile-apps/reports").isSelected)
+            let new = button(e, "approval-tile-apps/reports")
+            XCTAssertTrue(new.isSelected && new.label.contains("new to it"), new.label)
+            XCTAssertLessThan(new.frame.minY, e.element("approval-tile-apps/orders").frame.minY, "what it is given comes first")
             e.shot("severalapprove-06-one-more-\(mode)")
             button(e, "approval-new-session").tap()
             XCTAssertTrue(e.until(10) { button(e, "approval-tile-apps/shop").exists }, "a new one has none of it yet: each has its tick")
