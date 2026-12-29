@@ -121,6 +121,27 @@ final class XbinGoesOnTests: XCTestCase {
         await e.eventually("the session on both, nobody looking", timeout: 60) { try await e.server.several(on: Self.phone).map(\.tiles) == [[Self.first, Self.phone]] }
     }
 
+    /// An xbind that keeps no waits: this screen does, and the session goes on when the turn has ended all the same.
+    @MainActor
+    func test09AnXbindFromBefore() async throws {
+        let e = try E2E(self)
+        for s in try await e.server.allSessions() { await e.server.end(s.id) }
+        e.app.launchArguments += ["-XbinAppearance", "dark", "-XbinNoRestartWaits", "YES"]
+        e.launch()
+        e.ensureWorkspace()
+        let id = try await working(e, after: "remember the word swede")
+        open(e, id)
+        XCTAssertTrue(e.containing("stalling").waitForExistence(timeout: 30), "a turn at work")
+        addPhone(e)
+        let waits = e.element("agent-tiles-pending")
+        e.expect(waits, 15, "it waits")
+        let asked = try await e.server.waits(id)
+        XCTAssertNil(asked, "xbind wasn't asked to keep it")
+        _ = try await e.server.send("POST", "/api/xbin/term/sessions/\(id)/cancel", json: [:])
+        e.expect(button(e, "session-tiles"), 60, "on two tiles once the turn is over")
+        XCTAssertTrue(e.until(20) { !e.element("agent-restarting").exists && e.containing("swede").exists }, "with its conversation")
+    }
+
     /// Restarted elsewhere while its reader is up in the conversation: the screen goes on, what they read stays where it
     /// is, what they opened stays open, and the words in the box are theirs.
     @MainActor

@@ -13,7 +13,7 @@ enum InboxMute {
             return nil
         }
         guard case .session(let session) = InboxPlace(link: link) else { return nil }
-        if let cwd = w.sessions.first(where: { $0.id == session })?.cwd, !cwd.isEmpty { return cwd }
+        if let cwd = w.session(session)?.cwd, !cwd.isEmpty { return cwd }
         let r = try? await w.auth.send(APIRequest("GET", "/api/xbin/agent/history/\(session)?limit=1"))
         guard let r, r.isSuccess, let cwd = (try? r.json())?["meta"]?["cwd"]?.stringValue, !cwd.isEmpty else { return nil }
         return cwd

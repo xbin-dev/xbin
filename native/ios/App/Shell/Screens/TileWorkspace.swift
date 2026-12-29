@@ -226,10 +226,10 @@ final class TileWorkspaceModel: SessionTabHost {
             openJob = id
             pane = .tool(.scheduled)
         case .session(let id):
-            let row = workspace.sessions.first { $0.id == id }
+            let row = workspace.session(id)
             // (one of another tile that has this one too: its row is on the launcher)
             if let row, row.cwd != tile { if row.on.has(tile) { pane = .launcher }; return }
-            select(tabs.open(session: id, kind: row?.kind == .agent ? .agent : .shell, provider: row?.provider ?? "",
+            select(tabs.open(session: row?.id ?? id, kind: row?.kind == .agent ? .agent : .shell, provider: row?.provider ?? "",
                              name: row?.name ?? ""))
         }
     }

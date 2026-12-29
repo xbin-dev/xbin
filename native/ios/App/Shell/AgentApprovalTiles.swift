@@ -197,19 +197,3 @@ struct AgentTrustRows: View {
         .accessibilityIdentifier("approval-home-\(id)")
     }
 }
-
-/// The start couldn't be read for the tiles left: once more.
-struct AgentReadAgain: View {
-    let read: @MainActor () async -> Void
-    @State private var busy = false
-
-    var body: some View {
-        Button("Try again") {
-            busy = true
-            Task { await read(); busy = false }
-        }
-        .xbinSecondary()
-        .disabled(busy)
-        .accessibilityIdentifier("approval-read-again")
-    }
-}

@@ -151,6 +151,8 @@ public enum SeveralWords {
     public static let legend = "Tiles"
     public static let unseen = "Scroll to the last tile to allow it"
     public static let reading = "Reading it again"
+    /// …where that failed: the press that asks again (the app's own; the web puts the tick back).
+    public static let unread = "It couldn't be read for these tiles. Try again"
     /// …of a plan's Apply, while a ticked line's tiles were not all on screen.
     public static let unseenPlan = "Scroll to the last tile to apply it"
     public static let addsLine = "and, from xbin:"

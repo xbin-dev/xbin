@@ -149,7 +149,7 @@ struct SubagentCardView: View {
     /// Its session: live — its tab here, else its own screen; ended — its
     /// transcript from history.
     private func open(_ id: String) {
-        if model.workspace.sessions.contains(where: { $0.id == id }) {
+        if model.workspace.session(id) != nil {
             if tab?.show(other: id) == true { return }
             model.openSession(id)
         } else {

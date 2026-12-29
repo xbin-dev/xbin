@@ -572,6 +572,7 @@ struct AgentApprovalSheet: View {
     /// Why the tiles hold Allow back ("" they don't).
     private var tilesHold: String {
         guard tileRows.count > 1 else { return "" }
+        if unread { return SeveralWords.unread }
         return drawnFor != tilesLeft ? SeveralWords.reading : tileRows.allSatisfy { seenTiles.contains($0.tile) } ? "" : SeveralWords.unseen
     }
 
@@ -591,10 +592,11 @@ struct AgentApprovalSheet: View {
         let want = tilesLeft
         guard want.count > 0, want != drawnFor, let r = request, r.isDecidable else { return }
         arming.disarm()
+        unread = false
         let (next, why) = await workspace.agent.request(id, tiles: want)
         guard want == tilesLeft else { return } // (another tick since: its own answer comes)
         unread = next == nil
-        guard let next else { problem = why; return } // (Allow waits: the button beside it, or another tick, asks again)
+        guard let next else { problem = why; return } // (Allow waits: the foot's press, or another tick, asks again)
         problem = nil
         if let p = pick { pick = StartWords.repick(p, next) }
         request = next
@@ -735,7 +737,6 @@ struct AgentApprovalSheet: View {
                 .font(.callout).foregroundStyle(XbinColor.danger)
                 .accessibilityIdentifier("approval-problem")
         }
-        if unread, r.isDecidable { AgentReadAgain { await redraw() } }
         FactsRow(footer(r)).font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted)
     }
 
@@ -1073,7 +1074,8 @@ struct AgentApprovalSheet: View {
                              note: !older.isEmpty ? older : ends == 0 ? EndWords.none
                                  : !tilesHold.isEmpty ? tilesHold
                                  : held && r.kind != .unknown ? (clipped(r) ? StartWords.Sheet.unread : StartWords.Sheet.reachEnd) : "",
-                             onNote: older.isEmpty && ends != 0 && tilesHold.isEmpty && clipped(r) ? { showAllOfIt(r) } : nil,
+                             onNote: !older.isEmpty || ends == 0 ? nil : unread ? { Task { await redraw() } }
+                                 : tilesHold.isEmpty && clipped(r) ? { showAllOfIt(r) } : nil,
                              banner: out.isEmpty ? "" : off && StartWords.signinWith(r, pick: pick, takes: takes) != nil ? StartWords.SignedOut.without(out) : StartWords.SignedOut.line(out),
                              quietAllow: !out.isEmpty,
                              askOpen: note != nil, onAsk: asks ? { note = note == nil ? "" : nil } : nil,

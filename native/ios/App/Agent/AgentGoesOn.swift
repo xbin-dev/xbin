@@ -152,7 +152,12 @@ extension AgentScreenModel {
     // MARK: what waits for the turn's end
 
     /// xbind keeps a restart for the turn's end itself. One that doesn't: this screen does, as long as it is there.
-    var keepsWaits: Bool { workspace.whoami?.features.contains(RestartOptions.waitsFeature) ?? false }
+    var keepsWaits: Bool {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "XbinNoRestartWaits") { return false } // (a UI test's knob: an xbind before it)
+        #endif
+        return workspace.whoami?.features.contains(RestartOptions.waitsFeature) ?? false
+    }
 
     /// What the session waits for at its turn's end, whoever asked for it.
     var waits: RestartWait? { between ? nil : state?.restart ?? ownWait }
