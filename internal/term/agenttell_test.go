@@ -214,3 +214,44 @@ func TestAgentRestWithHeldMessages(t *testing.T) {
 	st.killed.Store(true)
 	is("it is killed", false, false)
 }
+
+// Asked while its session is being opened again, AgentRest answers for the
+// one that goes on, once there is one: the old one, on its way out, neither
+// rests nor has a turn, and what the agent should be told would be dropped.
+func TestAgentRestWhileOpenedAgain(t *testing.T) {
+	m := NewManager(t.TempDir(), nil)
+	add := func(id string) *Session {
+		st := &agentState{status: agent.StatusIdle, perms: agent.NewPermissions(), log: agent.NewLog(0, 0), ready: make(chan struct{}), done: make(chan struct{})}
+		st.hold.tell.well = true
+		m.sessions[id] = &Session{ID: id, tile: "apps/x", agent: st, hub: termwire.NewHub(0)}
+		return m.sessions[id]
+	}
+	old, next := add("s1"), add("s2")
+	next.agent.hold.tell.heard = 7
+	old.agent.mu.Lock()
+	m.beginMoveLocked(old)
+	old.agent.mu.Unlock()
+	old.agent.killed.Store(true)
+	type answer struct {
+		mark   uint64
+		rests  bool
+		inTurn bool
+	}
+	got := make(chan answer, 1)
+	go func() {
+		mark, rests, inTurn := m.AgentRest("s1")
+		got <- answer{mark, rests, inTurn}
+	}()
+	select {
+	case a := <-got:
+		t.Fatalf("answered %+v while it is being opened again", a)
+	case <-time.After(50 * time.Millisecond):
+	}
+	m.endMove("s1", "s2")
+	if a := <-got; a != (answer{7, true, false}) {
+		t.Errorf("answered %+v, want what the session that goes on says", a)
+	}
+	if to := m.StandsFor("s1"); to != "s2" {
+		t.Errorf("s2 goes on for s1, not %q", to)
+	}
+}

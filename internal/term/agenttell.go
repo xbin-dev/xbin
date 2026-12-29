@@ -15,6 +15,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/agent"
 )
@@ -22,8 +23,13 @@ import (
 // FromXbin is a prompt's From when xbind sent it by itself (AgentTell).
 const FromXbin = "xbin"
 
-// tellRow is how many turns in a row xbind starts by itself.
-const tellRow = 2
+const (
+	// tellRow is how many turns in a row xbind starts by itself.
+	tellRow = 2
+	// restartWait bounds the wait for a session that is being opened again:
+	// the end of the one before it, and the start of the next.
+	restartWait = time.Minute
+)
 
 // tellState is what decides whether xbind may tell a session something
 // (under the agentState's mu).
@@ -73,9 +79,12 @@ func (st *agentState) restsLocked() bool {
 // itself, and marks the moment for AgentTell; or whether its turn goes on (it
 // may wait for its person), or the next one is about to begin with messages
 // that are held. Asked after the session let go of its tiles, when its status
-// may not say idle yet.
+// may not say idle yet. Of one that is being opened again it is asked once
+// that is done, of the session that goes on for it (StandsFor).
 func (m *Manager) AgentRest(id string) (mark uint64, rests, inTurn bool) {
-	_, st, err := m.agentOf(m.standsFor(context.Background(), id, false)) // (opened again meanwhile: the one that goes on is told)
+	ctx, cancel := context.WithTimeout(context.Background(), restartWait)
+	defer cancel()
+	_, st, err := m.agentOf(m.standsFor(ctx, id, true))
 	if err != nil {
 		return 0, false, false
 	}

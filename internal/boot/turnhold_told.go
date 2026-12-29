@@ -10,7 +10,8 @@ package boot
 // stops at a question, goes on and ends. What each let-go did is noted here
 // tile by tile, and the one that is done last tells it all, if the agent
 // rests by then; if a turn runs, that turn's end does. What the agent was
-// answered by tile_build isn't news.
+// answered by tile_build isn't news. A session that is opened again on more
+// tiles takes along what its agent hasn't been told.
 
 import (
 	"cmp"
@@ -157,14 +158,23 @@ func (sv *several) tellNews(id string) {
 		if sv.rest != nil && sv.tell != nil {
 			mark, rests, inTurn = sv.rest(id)
 		}
+		to := id
+		if sv.goesOn != nil {
+			to = sv.goesOn(id)
+		}
 		sv.mu.Lock()
 		s := sv.news[id]
-		if s == nil || s.driving > 0 || inTurn {
+		if s == nil || s.driving > 0 || inTurn && to == id {
 			sv.mu.Unlock()
 			return
 		}
 		delete(sv.news, id)
 		sv.mu.Unlock()
+		if to != id { // asked again for that one: its turn may have ended before this was there
+			sv.keep(to, s)
+			id = to
+			continue
+		}
 		if !rests {
 			return
 		}

@@ -259,6 +259,9 @@ func (m *Manager) moveOf(id string) *move {
 	return m.moves.by[id]
 }
 
+// StandsFor is standsFor of a restart that is over.
+func (m *Manager) StandsFor(id string) string { return m.standsFor(context.Background(), id, false) }
+
 // standsFor is the session that stands for id now: itself, or the one it was
 // opened again as. wait: a restart under way is waited for, as long as ctx
 // lets it.

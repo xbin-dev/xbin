@@ -70,6 +70,7 @@ type several struct {
 	waits   func(tile string) bool                                              // saves of it wait for another session
 	rest    func(id string) (mark uint64, rests, inTurn bool)                   // term.Manager.AgentRest
 	tell    func(ctx context.Context, id string, mark uint64, text string) bool // term.Manager.AgentTell
+	goesOn  func(id string) string                                              // term.Manager.StandsFor; nil: none is opened again
 
 	mu   sync.Mutex
 	news map[string]*news // by session: what its agent hasn't been told (turnhold_told.go)
@@ -85,7 +86,7 @@ func (st *State) wireSeveral(t *turnhold.Tracker, gate liveGate) {
 	t.ReleaseAll = sv.release
 	t.BuildEach = sv.buildEach
 	if st.Term != nil {
-		sv.rest, sv.tell = st.Term.AgentRest, st.Term.AgentTell
+		sv.rest, sv.tell, sv.goesOn = st.Term.AgentRest, st.Term.AgentTell, st.Term.StandsFor
 		st.Term.TurnHold = func(id string, tiles []term.HeldTile, on bool) {
 			hs := make([]turnhold.Held, len(tiles))
 			for i, h := range tiles {

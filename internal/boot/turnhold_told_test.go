@@ -2,6 +2,7 @@ package boot
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -327,5 +328,50 @@ func TestFailedWords(t *testing.T) {
 	}
 	if got := fenced("a\n```\nb"); got != "````\na\n```\nb\n````\n" {
 		t.Errorf("output with a fence of its own: %q", got)
+	}
+}
+
+// A session that is opened again on more tiles while its tiles are built, or
+// that failed before: the one that goes on for it is told, at the end of the
+// turn it begins with (messages were held for it), or at once.
+func TestNewsGoAlong(t *testing.T) {
+	for _, held := range []bool{true, false} {
+		r := newToldRig(t)
+		to := map[string]string{}
+		r.sv.goesOn = func(id string) string {
+			if n := to[id]; n != "" {
+				return n
+			}
+			return id
+		}
+		var asked, told []string
+		rest, tell := r.sv.rest, r.sv.tell
+		r.sv.rest = func(id string) (uint64, bool, bool) { asked = append(asked, id); return rest(r.sv.goesOn(id)) } // as AgentRest
+		r.sv.tell = func(ctx context.Context, id string, mark uint64, text string) bool {
+			told = append(told, id)
+			return tell(ctx, id, mark, text)
+		}
+		r.fail("apps/b", "no table")
+		end := r.began("apps/b") // of s1, as its turn ends
+		to["s1"] = "s2"
+		if held {
+			r.turn = "runs"
+		}
+		end()
+		if held {
+			if got := r.take(); len(got) != 0 || r.sv.news["s1"] != nil || r.sv.news["s2"] == nil {
+				t.Fatalf("a held message began the new session's turn: told %q, kept %v", got, r.sv.news)
+			}
+			r.turn = "rests"
+			l := letGo(nil, changedTiles("apps/c")...)
+			l.ID = "s2"
+			r.sv.release(l)
+		}
+		if got := r.take(); len(got) != 1 || !strings.Contains(got[0], "apps/b") || !slices.Equal(told, []string{"s2"}) {
+			t.Fatalf("held %v: told %q in %v (asked %v)", held, got, told, asked)
+		}
+		if len(r.sv.news) != 0 {
+			t.Errorf("held %v: kept %v", held, r.sv.news)
+		}
 	}
 }
