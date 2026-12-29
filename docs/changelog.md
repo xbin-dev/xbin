@@ -10,28 +10,104 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
-## 2026-12-28 (evening)
+## 2026-12-29
 
 - **One session on several tiles** (D441, [several-tiles.md](several-tiles.md)). A
   terminal or a coding agent can have up to 50 tiles at once, for a change that has
   to fit in all of them: the source of each writable, its API with a token of its own,
-  on every tile you may open a terminal on. **Add tiles** on a tile's start screen, with
-  the ones it calls and the ones that call it at hand, or in the head of a running
-  session, which opens it again with its conversation; the same in the app. Your
-  workspace agent starts one with one approval that shows every tile. When the agent's
-  turn ends, every tile it changed is built and they **go live together**: none takes
-  over before all are ready. One that doesn't build keeps its version, and the agent is
-  told and goes on. The session is yours alone; it stands in the first tile's window, and
-  the others show that an agent works on them. Admins see these sessions as a group of
-  their own in Sandboxes and Resources, and **Stop** stands on every session there now.
-  For agents: the tile tools take a `tile`, `tile_build` without one builds all that
-  changed. `bx` acts as the tile a command names, else the one whose directory you are in,
-  else the first; new `bx -t <tile>` and `bx token [<tile>]`, and `bx agent run --tile a
-  --tile b` opens one session on both, where the last one won without a word before.
-  xbin Agent's "Always allow edits" holds for one tile there. On the wire: `tiles` beside
-  `cwd`, only with several; nothing changes for a session on one tile, and nothing to do.
-  Worth knowing: whoever can edit one of the tiles can reach the others through such a
-  session ([what follows from it](several-tiles.md#what-follows-from-it)).
+  on every tile you may open a terminal on.
+  - **Start one** with **Add tiles** on a tile's start screen, which has the ones it
+    calls, the ones that call it and last time's set at hand, or in the head of a
+    running session. Or ask your workspace agent: it starts one agent on all of them
+    with one approval, which says for each tile why it is needed and who else can
+    change it, and lets you leave one out. "Also invoices" gives the same agent one more
+    ([workspace-agent.md](workspace-agent.md#several-tiles)). The same in the app; an
+    older app can't allow such a start.
+  - **It goes live together**, by itself, when the agent's turn ends. Every tile it
+    changed is built, one that wasn't running too. None starts before all are
+    compiled, and none takes over before all are up. One that doesn't build or start
+    keeps its version, the others go live, and the agent is told and goes on.
+  - **It is yours alone.** It stands in the first tile's window; the others show that an
+    agent works on them, and lead to it. Admins see these sessions as a group of their
+    own, *Multi-tile*, in Sandboxes and Resources.
+  - For agents: the tile tools take a `tile`, and `tile_build` without one builds all
+    that changed. `bx` acts as the tile a command names, else the one whose directory
+    you are in, else the first; new `bx -t <tile>` and `bx token [<tile>]`, and `bx
+    agent run --tile a --tile b` opens one session on both, where the last one won
+    without a word before.
+  - On the wire: `tiles` beside `cwd`, only with several. Nothing changes for a session
+    on one tile, and nothing to do. Worth knowing: whoever can edit one of the tiles
+    can reach the others through such a session
+    ([what follows from it](several-tiles.md#what-follows-from-it)).
+- **More tiles, or another sign-in, for an agent that is at work** wait for the end of
+  its turn at xbind, no longer in the page: close the window or load the page again, and
+  it still happens. Every browser shows what waits and can take it back. What you write
+  meanwhile goes into the session once it was opened again; it used to be cut off. A
+  session that is opened again keeps its tab, its place and the words in its message
+  line, in every browser that shows it. Where that moves it to a fresh home, its agent
+  is told what was said so far
+  ([protocol/agents.md](protocol/agents.md#a-session-opened-again)).
+- **Saving a tile while people use it loses no request.** A backend that was replaced
+  takes connections for 250 ms more, and is told to stop once it has answered what can't
+  be sent again, after ten seconds at most. That holds for every save, restart, deploy
+  and grant. `bx new --runtime python` writes a backend that finishes its answers when it
+  is told to stop. Nothing to do; in an older Python tile you may do the same
+  ([sdk.md](sdk.md)).
+- **Two who save one file no longer lose one of the saves.** The tile window's editor,
+  the updates of builtin tiles, `bx fix assets --write`, agents in a sandbox and xbin
+  Agent compared a file with what they had read and then replaced it; what was saved in
+  between was gone without a word. It stays now, and the other save is made again from
+  it or refused. xbin Agent's `write` is refused over a file that somebody changed since
+  it read it. A grant or a binding no longer undoes an edit of the workspace's
+  `xbin.json` you saved a moment before, and is refused while that file doesn't parse,
+  where it used to write over your text. On a file system that can't exchange two files
+  (NFS, CephFS) the moment is much shorter, but still there. For your own Go tiles:
+  `sdk/savefile` ([sdk.md](sdk.md)).
+- **A page that was away reloads the tiles that changed meanwhile**, and no others: a
+  laptop that slept, an app in the background. A client of its own asks with
+  `/ws/events?reloads=<mark>` ([protocol/events.md](protocol/events.md)).
+- **An approval says which network the session gets.** It said "No internet" of a start
+  whose tile has the internet by default, on the web, in the app and in a plan. `net` in
+  the preview is what the session really gets, with `netLabel` beside it
+  ([protocol/delegation.md](protocol/delegation.md)).
+- **A build that fails is shown as failed**, also after *Reload now*, `bx build` and
+  `tile_build` of one tile: a `reload` came after the `build-error` and wiped it. The
+  reload comes first now. `GET /tile-build` has `failed`, the reason in one line, for who
+  looks later ([protocol/runtime.md](protocol/runtime.md)).
+- **When somebody else ends your session, it says who**, and you get a notification if
+  you weren't looking at it. **Stop** stands on every session's row in the admin
+  console's Sandboxes; the console could not end one before.
+- **A machine that runs out of memory loses a tile's backend, a terminal or a build,
+  never xbind** and with it the whole workspace. An alert says which tile it was
+  ([isolation.md](isolation.md)).
+- **`bx preview` opens a link**, `bx preview 'apps/orders?order=17#top'`, and leaves no
+  picture in the tile: from inside the workspace it goes to the temporary directory, and
+  the line it prints has the whole path. It no longer names a page error about
+  `serviceWorker` that the page didn't make. `bx logs` without a name reads the
+  terminal's own tile, and takes `-t <tile>`. Sessions on one tile have this with the
+  next base image ([bx.md](bx.md)).
+- **Security.** A member's terminal or agent session no longer shows a tile that lies in
+  its tile's directory and was set apart from it, with an owner of its own or with `none`
+  for that member: its directory is empty and read-only there, and the code view and its
+  API don't read it through the outer tile either. A tile's own pages and builds, which
+  are tiles too when they hold an `index.html`, stay as they were
+  ([compat.md](compat.md#a-tile-inside-another-tiles-directory)). An admin who views the
+  workspace as a person no longer sees the names, command lines and live events of
+  sessions that viewing as someone doesn't open.
+- **A tile you write into the workspace by hand** while xbind runs is a git repository
+  from the first session on it, no longer only from xbind's next start, so an agent's
+  changes there show at once.
+- Smaller things: in a small window the Agent tab's message line and Send cover nothing
+  and stay in reach. A coding agent you start has the keyboard on its message line. A
+  tile without a window no longer keeps the mark that its backend is starting. A link to
+  a session that had only just started opens it. A notification's link with a `?query`
+  opens the tile's page at it, as the documents said; the workspace agent's preview and
+  `PreviewPlace` in the Go SDK take one too. A memory limit raised right when a new
+  version was refused for its size starts that version. A tile's reported problem is
+  cleared at its restart again after many tiles restarted at once.
+
+## 2026-12-28 (evening)
+
 - **The tile window's start screen** (D439), what an empty pane shows: Bash and
   the coding agents are one grid of equal cells that follows the width of its
   pane, so nothing is cut off any more, in the smallest window and a split one
