@@ -321,7 +321,7 @@ func readDocumentHere(ctx context.Context, name, mime string, data []byte, args 
 			body = sliceLines(body, toInt(args["offset"]), toInt(args["limit"]))
 		}
 	case "csv":
-		body, err = readCSV(data, name, toInt(args["offset"]), toInt(args["limit"]))
+		body, err = readCSV(data, name, str(args["range"]), toInt(args["offset"]), toInt(args["limit"]))
 	}
 	if err != nil {
 		return "", fmt.Errorf("%s: %v", name, err)

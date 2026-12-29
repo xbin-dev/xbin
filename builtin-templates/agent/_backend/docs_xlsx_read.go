@@ -152,11 +152,14 @@ func (d *sheetData) filled() (cols, rows int) {
 	return cols, rows
 }
 
+// wholeSheet is as large as a sheet can be.
+var wholeSheet = xlsxRange{1, 1, sheetMostCol, sheetMostRow}
+
 // askedRange is the cells a range names: A1:F50, B7, whole columns (B:D, or
 // B5:D from a row on) or rows (5:9). Without one it is all of the sheet, and
 // so it is for what is none (!ok).
 func askedRange(s string) (r xlsxRange, ok bool) {
-	all := xlsxRange{1, 1, 1 << 14, 1 << 20}
+	all := wholeSheet
 	if s = strings.ToUpper(strings.NewReplacer("$", "", " ", "").Replace(s)); s == "" {
 		return all, true
 	}

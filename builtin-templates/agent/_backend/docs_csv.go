@@ -12,37 +12,56 @@ import (
 	"strings"
 )
 
+// csvMaxCols is how many columns fit into an answer, however little is in them.
+const csvMaxCols = docReadMaxChars / len(" --- |  |  |")
+
 // readCSV draws rows [offset, offset+limit) of a CSV (or TSV) as a table, the
-// first row as its header: as many of them as one answer has room for.
-func readCSV(data []byte, name string, offset, limit int) (string, error) {
+// first row as its header: as many of them as one answer has room for. rng
+// names the columns that are wanted, as C:F ("": all).
+func readCSV(data []byte, name, rng string, offset, limit int) (string, error) {
 	if limit <= 0 {
 		limit = 200
 	}
 	offset = max(offset, 1)
+	from, to, note := 1, len(data)+1, ""
+	if at, ok := askedRange(rng); ok && at != wholeSheet {
+		from, to = at.c1, at.c2
+		if at.r1 > 1 || at.r2 < wholeSheet.r2 {
+			note = "(offset and limit say which rows are shown, and the range only which columns)\n\n"
+		}
+	} else if !ok {
+		note = fmt.Sprintf("(%q names no columns, as C:F does: these are the first)\n\n", clip(rng, 80))
+	}
 	t := newCellReader(tableText(data), name)
-	var rows [][]string // the header, and those that are shown
-	var cells []string
-	n, cols, size := -1, 0, 0 // (n: of the row just read, 0 the header)
+	var rows [][]string       // the header, and those that are shown
+	var cells []string        // of the row just read, those of the range
+	n, cols, size := -1, 0, 0 // (n: which row it is, 0 the header)
 	for t.at < len(t.text) {
 		cells = cells[:0]
+		c := 0
 		for last := false; !last; {
 			var v string
 			v, last = t.next()
-			cells = append(cells, v)
+			if c++; c >= from && c <= to && len(cells) <= csvMaxCols {
+				cells = append(cells, v)
+			}
+			if last && c == 1 && v == "" && !t.quoted {
+				c = 0
+			}
 		}
-		if len(cells) == 1 && cells[0] == "" && !t.quoted {
+		if c == 0 {
 			continue
 		}
-		n, cols = n+1, max(cols, len(cells))
-		if n > 0 && (n < offset || n-offset >= limit || size > docReadMaxChars) {
+		n, cols = n+1, max(cols, c)
+		if n > 0 && (n < offset || n-offset >= limit || size > docReadMaxChars && len(rows) > 1) {
 			continue
 		}
-		most := 200 // bytes that are said of a cell
+		long := 200 // bytes that are said of a cell
 		if n == 0 {
-			most = 80
+			long = 80
 		}
 		for i, v := range cells {
-			cells[i] = clip(v, most)
+			cells[i] = clip(v, long)
 			size += len(cells[i]) + len(" |")
 		}
 		rows = append(rows, slices.Clone(cells))
@@ -51,21 +70,60 @@ func readCSV(data []byte, name string, offset, limit int) (string, error) {
 	switch {
 	case n < 0:
 		return "(empty)\n", nil
-	case n == 0:
-		return out + "\n\n" + mdTable(rows), nil
-	case offset > n:
+	case from > cols:
+		return fmt.Sprintf("%s; there is no column %s\n", out, colName(from)), nil
+	case offset > n && n > 0:
 		return fmt.Sprintf("%s; there is no row %d\n", out, offset), nil
 	}
-	const room = docReadMaxChars - 200 // (of the table: there is more around it)
-	table, last := mdTable(rows), offset+len(rows)-2
-	if len(table) > room { // (what is cut off isn't said to be shown, and the next call goes on from there)
-		if whole := table[:strings.LastIndexByte(table[:room], '\n')+1]; strings.Count(whole, "\n") > 2 {
-			table, last = whole, offset+strings.Count(whole, "\n")-3
+	to = min(to, cols)
+	const room = docReadMaxChars - 600 // (of the table: there is more around it)
+	shown := to                        // the last column that is
+	if fit, all := colsThatFit(rows, room); !all {
+		shown = from + fit - 1
+		for i, r := range rows {
+			rows[i] = r[:min(len(r), fit)]
 		}
 	}
-	out += fmt.Sprintf("; showing rows %d–%d\n\n%s", offset, last, table)
+	table, last := mdTable(rows), offset+len(rows)-2
+	if len(table) > room { // (what is cut off isn't said to be shown, and the next call goes on from there)
+		table = table[:strings.LastIndexByte(table[:room], '\n')+1]
+		last = offset + strings.Count(table, "\n") - 3
+	}
+	if n > 0 {
+		out += fmt.Sprintf("; showing rows %d–%d", offset, last)
+	}
+	if from > 1 || shown < cols {
+		out += fmt.Sprintf("; columns %s:%s", colName(from), colName(shown))
+	}
+	out += "\n\n" + note + table
 	if last < n {
 		out += fmt.Sprintf("\n(more: offset %d)\n", last+1)
 	}
+	if to = min(to, wholeSheet.c2); shown < to { // (those after XFD have no letters)
+		out += fmt.Sprintf("\n(no room for more columns in one answer: range %s:%s has the next)\n", colName(shown+1), colName(to))
+	}
 	return out, nil
+}
+
+// colsThatFit is how many columns of a table fit into room bytes with its
+// header and at least one row (a table of thousands would be nothing but the
+// beginning of its header), and whether that is all of them.
+func colsThatFit(rows [][]string, room int) (n int, all bool) {
+	most := 1
+	for _, r := range rows {
+		most = max(most, len(r))
+	}
+	room -= 3 * len("|\n")
+	for n := range most {
+		room -= len(" --- |")
+		for _, r := range rows[:min(len(rows), 2)] {
+			if room -= len("  |"); n < len(r) {
+				room -= len(r[n]) + strings.Count(r[n], "|")
+			}
+		}
+		if n > 0 && room < 0 || n == csvMaxCols { // (more of them aren't kept)
+			return n, false
+		}
+	}
+	return most, true
 }

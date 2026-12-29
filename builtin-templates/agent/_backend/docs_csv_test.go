@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"math/rand"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -14,7 +15,12 @@ import (
 
 func csvSaid(t *testing.T, name string, data []byte, offset, limit int) string {
 	t.Helper()
-	out, err := readCSV(data, name, offset, limit)
+	return csvColumns(t, name, data, "", offset, limit)
+}
+
+func csvColumns(t *testing.T, name string, data []byte, rng string, offset, limit int) string {
+	t.Helper()
+	out, err := readCSV(data, name, rng, offset, limit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,4 +158,67 @@ func TestDocReadLargestTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustContain(t, "the last row", out, fmt.Sprintf("%d data row(s), 4 column(s); showing rows %d–%d\n", n, n, n), "| Imię | Miejsce | Kwota | Dzień |", "| Żółta gęś | łąka | 12,50 zł | 2026-01-01 |")
+}
+
+// A table wider than an answer is said by a part of its columns, and what says
+// so names the next: each column can be reached, with its header and its row.
+func TestDocsCSVWide(t *testing.T) {
+	const cols = 5000
+	var b strings.Builder
+	for r := range 4 {
+		for c := range cols {
+			fmt.Fprintf(&b, "%s%d.%d", []string{"", ","}[min(c, 1)], r, c)
+		}
+		b.WriteString("\n")
+	}
+	data, next := []byte(b.String()), regexp.MustCompile(`range ([A-Z]+:[A-Z]+) has the next`)
+	seen := 0
+	for rng := ""; ; {
+		got := csvColumns(t, "wide.csv", data, rng, 2, 0)
+		if len(got) > docReadMaxChars {
+			t.Fatalf("%q: %d bytes", rng, len(got))
+		}
+		head, table, _ := strings.Cut(got, "\n\n")
+		var rows int
+		if _, err := fmt.Sscanf(head, "3 data row(s), 5000 column(s); showing rows 2–%d;", &rows); err != nil || rows < 2 {
+			t.Fatalf("%q: %s", rng, head)
+		}
+		lines := strings.Split(table, "\n")
+		for i, r := range []int{0, 2} { // (the header, and the row that was asked for)
+			cells := strings.Split(strings.Trim(lines[2*i], "| "), " | ")
+			for c := range cells {
+				if cells[c] != fmt.Sprintf("%d.%d", r, seen+c) {
+					t.Fatalf("%q: column %d of row %d is %q", rng, seen+c, r, cells[c])
+				}
+			}
+			if i > 0 {
+				seen += len(cells)
+			}
+		}
+		m := next.FindStringSubmatch(got)
+		if m == nil {
+			break
+		}
+		rng = m[1]
+	}
+	if seen != cols {
+		t.Errorf("%d columns of %d were seen", seen, cols)
+	}
+	mustContain(t, "some columns", csvColumns(t, "t.csv", []byte("a,b,c,d\n1,2,3,4\n5,6\n"), "b:C", 0, 0), "2 data row(s), 4 column(s); showing rows 1–2; columns B:C\n\n| b | c |\n| --- | --- |\n| 2 | 3 |\n| 6 |  |\n")
+	mustContain(t, "rows in the range", csvColumns(t, "t.csv", []byte("a,b\n1,2\n"), "A2:A9", 0, 0), "; columns A:A\n\n(offset and limit say which rows are shown, and the range only which columns)\n\n| a |\n")
+	mustContain(t, "no range", csvColumns(t, "t.csv", []byte("a,b\n1,2\n"), "all", 0, 0), "showing rows 1–1\n\n(\"all\" names no columns, as C:F does: these are the first)\n\n| a | b |\n")
+	mustContain(t, "past the last", csvColumns(t, "t.csv", []byte("a,b\n1,2\n"), "C:D", 0, 0), "1 data row(s), 2 column(s); there is no column C\n")
+	// (a row far below is wider than those that are shown)
+	mustContain(t, "all of what is shown", csvSaid(t, "t.csv", []byte("a,b\n1,2\n3,4,5\n"), 0, 1), "2 data row(s), 3 column(s); showing rows 1–1\n\n| a | b |\n")
+}
+
+// Through the tool.
+func TestDocReadColumnsOfATable(t *testing.T) {
+	read := throughTool(t, "a.csv", "text/csv", []byte("id;Имя;Город\n1;Иван;Москва\n"))
+	mustContain(t, "columns", read(map[string]any{"range": "B:B"}), "1 data row(s), 3 column(s); showing rows 1–1; columns B:B\n\n| Имя |\n| --- |\n| Иван |\n")
+	if raceOn { // (which has no limit of memory)
+		return
+	}
+	one := throughTool(t, "one.csv", "text/csv", bytes.Repeat([]byte(","), 48<<20))
+	mustContain(t, "a file without an end of line", one(nil), "0 data row(s), 50331649 column(s); columns A:FAN\n\n|  |  |")
 }
