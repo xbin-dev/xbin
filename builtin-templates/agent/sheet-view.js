@@ -256,7 +256,7 @@ export function makeSheet(ask, host = {}) {
     const { sheets, at } = v, left = b ? unseen(b.layout, b.rows, b.cols) : [], say = left.map((x) => x.of + x.say).join();
     if (say !== beside) { beside = say; tabsNew = true; } // (the tabs have another width)
     if (!sheets || (sheets.length < 2 && !left.length)) return nothing;
-    const icon = (s) => (s.hidden ? 'eye-slash' : s.chart ? 'chart' : '');
+    const icon = (s) => (s.hidden ? 'eye-slash' : s.chart ? 'chart' : ''), most = Math.min(220, el.clientWidth * 0.45) - 40; // (how long a name isn't cut: sheet-css.js .shtab)
     const list = (e) => {
       const menu = openMenu(e.currentTarget, sheets.map((s, i) => ({ label: s.name, icon: i === at ? 'check' : icon(s), action: `sheet-${i}`, tip: s.hidden ? 'Hidden in the workbook' : '', run: () => { go(i); focus(); } })), { label: 'Sheets' });
       const on = menu?.querySelector(`[data-action="sheet-${at}"]`);
@@ -267,7 +267,7 @@ export function makeSheet(ask, host = {}) {
     const wheel = (e) => { const d = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : 0; if (d) { e.preventDefault(); e.currentTarget.scrollLeft += e.deltaMode ? d * 40 : d; } };
     return html`<div class="shfoot">${sheets.length > 1 && tabsCut ? html`<button class="shlist" aria-label="All sheets" aria-haspopup="menu" data-tip="All sheets" @click=${list}><bx-icon name="list"></bx-icon></button>` : nothing}
       ${sheets.length > 1 ? html`<div class="shtabs" role="tablist" aria-label="Sheets" @keydown=${tabKeys} @wheel=${wheel}>${sheets.map((s, i) => html`<button class="shtab" role="tab" data-sheet=${i} aria-selected=${i === at ? 'true' : 'false'} tabindex=${i === at ? '0' : '-1'} data-tip-title=${s.hidden ? s.name : nothing}
-        data-tip=${s.hidden ? 'Hidden in the workbook' : wide(v, s.name) > 180 ? s.name : nothing} @click=${() => go(i)}>${icon(s) ? html`<bx-icon name=${icon(s)}></bx-icon>` : nothing}<span>${s.name}</span></button>`)}</div>` : html`<div class="shtabs"></div>`}
+        data-tip=${s.hidden ? 'Hidden in the workbook' : wide(v, s.name) > most ? s.name : nothing} @click=${() => go(i)}>${icon(s) ? html`<bx-icon name=${icon(s)}></bx-icon>` : nothing}<span>${s.name}</span></button>`)}</div>` : html`<div class="shtabs"></div>`}
       ${left.length ? html`<div class="shleft">${left.map((x) => html`<span data-left=${x.of} data-tip=${x.tip} aria-description=${x.tip}>${x.icon ? html`<bx-icon name=${x.icon}></bx-icon>` : nothing}${x.say}</span>`)}</div>` : nothing}</div>`;
   }
   function tabKeys(e) {
@@ -277,14 +277,18 @@ export function makeSheet(ask, host = {}) {
     go(i);
     el.querySelector(`[data-sheet="${i}"]`)?.focus({ preventScroll: true });
   }
-  // tabs: the marked one is brought into sight when it is another one or they have another width; and do they all fit?
+  // tabs: the marked one is brought into sight when it is another one or they have another width, and has room to be read
+  // whatever is said beside them. And do they all fit? (By what they and that would take, not by what they have: with the
+  // list's button they have less, and it would come and go)
   function tabs() {
     const t = el.querySelector('.shtabs'), on = t && t.querySelector('[aria-selected=true]');
     if (!on || !t.clientWidth) return;
     tabsNew = false;
-    const x = on.offsetLeft - t.offsetLeft, was = tabsCut;
+    t.style.minWidth = `${on.offsetWidth}px`;
+    const x = on.offsetLeft - t.offsetLeft, was = tabsCut, last = t.lastElementChild;
     if (x < t.scrollLeft) t.scrollLeft = x; else if (x + on.offsetWidth > t.scrollLeft + t.clientWidth) t.scrollLeft = x + on.offsetWidth - t.clientWidth;
-    tabsCut = t.scrollWidth > t.clientWidth + (el.querySelector('.shlist')?.offsetWidth || 0); // (without the button: it isn't what they lack room for)
+    const all = last.offsetLeft + last.offsetWidth - t.firstElementChild.offsetLeft, said = [...el.querySelectorAll('.shleft > span')].reduce((n, e) => n + Math.max(e.offsetWidth, e.scrollWidth) + 12, 12); // (12: sheet-css.js .shleft)
+    tabsCut = all + said > t.parentElement.clientWidth;
     if (tabsCut !== was) { tabsNew = true; redraw(); }
   }
 

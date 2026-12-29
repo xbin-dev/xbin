@@ -68,10 +68,10 @@ export const SHEET_CSS = `
 .shrow.shwait .shc::before, .shc.shwait::before { content: ''; align-self: center; height: 8px; width: 60%; background: var(--bx-hover); }
 
 /* under it: the sheets, and what is on this one and isn't drawn */
-.shfoot { flex: none; display: flex; align-items: stretch; min-height: 28px; border-top: 1px solid var(--bx-border); }
-.shtabs { flex: 1 1 72px; min-width: 72px; display: flex; overflow-x: auto; scrollbar-width: none; } .shtabs::-webkit-scrollbar { display: none; } .shtabs:empty { min-width: 0; }
+.shfoot { flex: none; container-type: inline-size; display: flex; align-items: stretch; min-height: 28px; border-top: 1px solid var(--bx-border); }
+.shtabs { flex: 1 1 0; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; } .shtabs::-webkit-scrollbar { display: none; } /* (never less than the open one's: sheet-view.js tabs) */
 .bx .shtab, .bx .shlist { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; border: 0; border-right: 1px solid var(--bx-border); border-radius: 0; background: none; color: var(--bx-muted); cursor: pointer; }
-.bx .shtab { max-width: 220px; padding: 0 12px; border-bottom: 2px solid transparent; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
+.bx .shtab { max-width: min(220px, 45cqw); padding: 0 12px; border-bottom: 2px solid transparent; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
 .bx .shlist { padding: 0 8px; }
 .shtab > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bx .shtab:hover, .bx .shlist:hover { background: var(--bx-hover); color: var(--bx-text); }

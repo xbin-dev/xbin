@@ -413,12 +413,33 @@ part('more in the file', async () => {
   ok('…with a column after the last, under the letters and the frozen row alike', (await bar(page)).startsWith('AMJ1|') && tops.length === 3 && new Set(tops).size === 1 && await page.evaluate(() => { const g = document.querySelector('#conv .shgrid'), r = document.querySelector('#conv .shrest').getBoundingClientRect(); return r.right <= g.getBoundingClientRect().left + g.clientWidth + 1; }), `${tops.join()} ${await bar(page)}`);
   // more to say than there is room for: the tabs keep some, and what is said is whole or isn't there
   await go(5);
-  const room = async (width) => { await page.setViewportSize({ width, height: 700 }); await settle(page); return page.evaluate(() => { const t = document.querySelector('#conv .shtabs'), l = document.querySelector('#conv .shleft').getBoundingClientRect(), e = [...document.querySelectorAll('#conv .shleft > span')].map((x) => [x.dataset.left, x.getBoundingClientRect(), x.scrollWidth <= x.clientWidth + 1]).filter(([, r]) => r.top < l.bottom - 2); return { tabs: t.clientWidth, list: !!document.querySelector('#conv .shlist'), said: e.map((x) => x[0]).join(), whole: e.every(([, r, w]) => w && r.left >= l.left && r.right <= l.right + 1 && r.bottom <= l.bottom + 1) }; }); };
+  await page.evaluate(() => { window.whole = (t) => { const e = t.querySelector('[aria-selected=true]'), b = e.getBoundingClientRect(), r = t.getBoundingClientRect(), n = e.querySelector('span'); return b.left >= r.left - 1 && b.right <= r.right + 1 && n.scrollWidth <= n.clientWidth; }; });
+  const room = async (width) => { await page.setViewportSize({ width, height: 700 }); await settle(page); return page.evaluate(() => { const t = document.querySelector('#conv .shtabs'), l = document.querySelector('#conv .shleft').getBoundingClientRect(), e = [...document.querySelectorAll('#conv .shleft > span')].map((x) => [x.dataset.left, x.getBoundingClientRect(), x.scrollWidth <= x.clientWidth + 1]).filter(([, r]) => r.top < l.bottom - 2); return { open: whole(t), list: !!document.querySelector('#conv .shlist'), said: e.map((x) => x[0]).join(), whole: e.every(([, r, w]) => w && r.left >= l.left && r.right <= l.right + 1 && r.bottom <= l.bottom + 1) }; }); };
   const wide = await room(1500), small = await room(950);
-  ok('…with more to say than there is room for the tabs stay, and what is said is whole', [wide, small].every((x) => x.tabs >= 72 && x.list && x.said.startsWith('cut')) && wide.whole && wide.said.length > small.said.length, JSON.stringify([wide, small]));
+  ok('…with more to say than there is room for the open tab stays, and what is said is whole', [wide, small].every((x) => x.list && x.open && x.said.startsWith('cut')) && wide.whole && wide.said.length > small.said.length, JSON.stringify([wide, small]));
   await page.setViewportSize({ width: 1300, height: 800 });
   await go(2); const both = await foot(); await go(3); const one = await foot(); await go(4);
   ok('both, and one row alone', both === 'cut: First 300,000 rows, 1,024 columns' && one === 'cut: First row' && (await foot()) === 'chart: 1' && !(await page.$('#conv .shrest')), `${both}; ${one}; ${await foot()}`);
+  ok('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
+part('the line under it', async () => {
+  const { ctx, page, errors } = await open();
+  // some of its sheets, in a panel of some width: how often the list's button came or went in forty frames, and is the open one's name whole?
+  const seen = async (sheets, width) => {
+    await page.evaluate((sheets) => { window.__files['two.xlsx'].version++; const b = window.__all ||= window.__books['two.xlsx']; window.__books['two.xlsx'] = sheets.map((i) => b[i]); }, sheets);
+    await page.setViewportSize({ width, height: 700 }); await sheet(page, 'two.xlsx'); await settle(page);
+    return page.evaluate(() => new Promise((ok) => {
+      let n = 0, was = null, turns = 0;
+      const f = () => { const is = !!document.querySelector('#conv .shlist'); if (was !== null && is !== was) turns++; was = is; if (++n < 40) { requestAnimationFrame(f); return; } const t = document.querySelector('#conv .shtabs'), e = t.querySelector('[aria-selected=true]'), b = e.getBoundingClientRect(), r = t.getBoundingClientRect(), s = e.querySelector('span'); ok([turns, b.left >= r.left - 1 && b.right <= r.right + 1, s.scrollWidth <= s.clientWidth, is].join()); };
+      f();
+    }));
+  };
+  const got = {}; for (const w of [950, 1060, 1140, 1300]) got[w] = [await seen([0, 1], w), await seen([2, 0], w)];
+  ok('with much to say beside two short names it comes to rest at every width, and the open sheet\'s name is whole', Object.values(got).flat().every((g) => /^0,true,true/.test(g)), JSON.stringify(got));
+  await seen([3, 0], 950);
+  ok('…one that is too long for it is cut, and has a tip', await page.$eval('#conv .shtab[aria-selected=true]', (e) => { const n = e.querySelector('span'); return n.scrollWidth > n.clientWidth && e.dataset.tip === 'Income statement, as planned'; }));
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 });
