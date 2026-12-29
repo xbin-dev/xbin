@@ -135,6 +135,9 @@ func (m *Manager) pickPartition(p auth.Principal, o *openOpts, rel string) (int,
 			return code, o.set(rel).about(t.tile, err)
 		}
 		t.part.beside = true
+		if t.part.tile == "" { // (it is on its way out of the registry, say: a stop of it still waits for this open)
+			t.part.tile = t.tile
+		}
 		if t.target.NoAPI = !api; t.part.apiOff {
 			o.target.note = strings.TrimPrefix(o.target.note+"; "+t.tile+": "+t.part.note, "; ")
 		}

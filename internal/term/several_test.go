@@ -639,7 +639,19 @@ func TestSeveralStopWaitsForAnOpen(t *testing.T) {
 		}
 		return inner(p, tile, dep)
 	}
-	opened := make(chan string, 1)
+	opened, stopped := make(chan string, 1), make(chan error, 1)
+	// (let through and not there yet: it still counts for each of its tiles, by the name it was asked for)
+	m.beforeRegister = func() {
+		if n := m.inFlight(func(sp sessionPart) bool { return sp.tile == "apps/a" }); n != 1 {
+			t.Errorf("%d opens are in flight on apps/a just before the session is there", n)
+		}
+		select {
+		case err := <-stopped:
+			t.Errorf("the stop was over before the session was there: %v", err)
+			stopped <- err
+		case <-time.After(150 * time.Millisecond): // (it looks every 50)
+		}
+	}
 	go func() {
 		info, _, err := m.OpenAgentWith(terminalOn("ana", "apps/x", "apps/a"), AgentOpen{Cwd: "apps/x", Provider: "fake", Tiles: []string{"apps/a"}})
 		if err != nil {
@@ -650,7 +662,6 @@ func TestSeveralStopWaitsForAnOpen(t *testing.T) {
 	if got := <-asked; got != "apps/x" {
 		t.Fatalf("asked for %s first", got)
 	}
-	stopped := make(chan error, 1)
 	go func() { stopped <- m.StopTileSessions("apps/a") }()
 	for m.inFlight(func(sp sessionPart) bool { return sp.tile == "apps/a" }) == 0 {
 		t.Fatal("an open that names apps/a isn't in flight on it")
