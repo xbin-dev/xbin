@@ -312,7 +312,8 @@ func (s *taRun) svRest(ss *taSess, v *svRun, start time.Time) *taTurn {
 				return ss.follow(tn, u0, taTurnOpts{timeout: 20 * time.Minute})
 			}
 		}
-		busy := ss.status() != "idle"
+		st := ss.status()
+		busy := st != "idle" && st != "error" && !strings.HasPrefix(st, "gone") // an error: a used-up quota, and it takes no more turns
 		for _, tile := range ordersfam.Tiles {
 			open := false
 			for _, f := range s.rig.framesOf(tile, start, time.Time{}, "build-start", "build-ok", "build-error") {
