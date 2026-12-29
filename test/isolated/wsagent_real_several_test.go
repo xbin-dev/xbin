@@ -18,6 +18,11 @@ package isolated
 // shows the way of before: an agent for each tile, or pull requests.
 // XBIN_REAL_REHEARSE=1, with hack/fakeopenai for a model, changes nothing and
 // says whether the rig and the shop stand.
+//
+// XBIN_REAL_LOOK=<folder>: somebody takes pictures of the run. The test says
+// there what is on screen now (an empty file: ready, pending-1, over), and
+// goes on once <name>.seen is there, a minute later at most. A rehearsal then
+// has something to look at: one brief on the six tiles, and its start.
 
 import (
 	"encoding/json"
@@ -35,6 +40,35 @@ const (
 	realSeveralID  = "several"
 	realSeveralAsk = "Order ids should become text (`ord_…`) in Orders and everything that uses it. Old links have to keep working."
 )
+
+// look has whoever takes pictures of the run take one of what.
+func (e *realEnv) look(what string) {
+	dir := os.Getenv("XBIN_REAL_LOOK")
+	if dir == "" {
+		return
+	}
+	if err := os.WriteFile(filepath.Join(dir, what), nil, 0o600); err != nil {
+		e.t.Fatal(err)
+	}
+	for end := time.Now().Add(time.Minute); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		if _, err := os.Stat(filepath.Join(dir, what+".seen")); err == nil {
+			return
+		}
+	}
+	e.t.Logf("nobody took a picture of %s", what)
+}
+
+// severalScript is what the scripted model does with the person's message.
+func severalScript() string {
+	if os.Getenv("XBIN_REAL_LOOK") == "" {
+		return "workspace_map {}"
+	}
+	var needs []map[string]string
+	for _, tile := range ordersfam.Tiles {
+		needs = append(needs, map[string]string{"tile": tile, "why": "it has order ids"})
+	}
+	return "workspace_map {} ;; tile_agent_brief " + wsArg(map[string]any{"tiles": needs, "goal": "Order ids become text. (rehearsal: sandbox write three)", "done_when": "All six agree.", "leave_alone": "Everything else.", "check_by": "Open each."}) + ` ;; tile_agent_start {"brief": 1}`
+}
 
 // severalPress is one thing its person had to press.
 type severalPress struct {
@@ -84,11 +118,13 @@ func TestWsRealModelSeveral(t *testing.T) {
 
 	e.scenario(t, realSeveralID, "One change across six tiles, from one message (D441)", func(t *testing.T) (string, string, []*wsConv) {
 		c := e.session("alice", "several", nil)
+		e.look("ready")
 		start := time.Now()
 		probe := ordersfam.StartProbe(call)
-		c.e.d.Must(t, "POST", wsAPI+"/runs/"+c.run+"/message", map[string]any{"text": rcSay(realSeveralAsk, "workspace_map {}")}, 200, c.fr)
+		c.e.d.Must(t, "POST", wsAPI+"/runs/"+c.run+"/message", map[string]any{"text": rcSay(realSeveralAsk, severalScript())}, 200, c.fr)
 		presses, sessions := e.severalRest(c, "alice", start, 60*time.Minute)
 		rest := time.Since(start)
+		e.look("over")
 		probe.End()
 		saw := probe.Report(start)
 		e.keep("several/saw.txt", saw)
@@ -189,6 +225,7 @@ func (e *realEnv) severalRest(c *wsConv, person string, start time.Time, most ti
 			if r.State != "pending" || refused[r.ID] {
 				continue
 			}
+			e.look(fmt.Sprintf("pending-%d", len(presses)+1))
 			// as the sheet does: all of the brief was on screen, and what it said the session runs on
 			sess := r.Preview.Session
 			body := map[string]any{"grant": "once", "knows": []string{"seen-text", "tiles"}, "seen": map[string]any{"textLen": len(sess.Prompt), "signInId": sess.SignInID, "net": sess.Net}}
