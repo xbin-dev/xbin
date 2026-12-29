@@ -53,17 +53,31 @@ func openOOX(ctx context.Context, data []byte) (*ooxPkg, error) {
 	}
 	p := &ooxPkg{ctx: ctx, files: map[string]*zip.File{}}
 	for _, f := range zr.File {
-		p.files[strings.TrimPrefix(f.Name, "/")] = f
+		p.files[strings.TrimPrefix(strings.ReplaceAll(f.Name, `\`, "/"), "/")] = f
 	}
 	return p, nil
 }
 
-func (p *ooxPkg) has(name string) bool { _, ok := p.files[name]; return ok }
+func (p *ooxPkg) has(name string) bool { return p.find(name) != nil }
+
+// find is a part by its name, whose case doesn't count (nil: none).
+func (p *ooxPkg) find(name string) *zip.File {
+	name = strings.TrimPrefix(name, "/")
+	if f, ok := p.files[name]; ok {
+		return f
+	}
+	for n, f := range p.files {
+		if strings.EqualFold(n, name) {
+			return f
+		}
+	}
+	return nil
+}
 
 // read returns one part's bytes, counting what it decompresses.
 func (p *ooxPkg) read(name string) ([]byte, error) {
-	f, ok := p.files[strings.TrimPrefix(name, "/")]
-	if !ok {
+	f := p.find(name)
+	if f == nil {
 		return nil, fmt.Errorf("the document has no %s", name)
 	}
 	if err := p.ctx.Err(); err != nil {
