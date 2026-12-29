@@ -271,3 +271,38 @@ func TestTableRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+// What a program writes as it should is read as it was written, whatever is in
+// it: a backslash before a quote says how others write one only where a table
+// isn't right without that.
+func TestTableAsWritten(t *testing.T) {
+	r := rand.New(rand.NewSource(1))
+	bits := []string{"a", "Łódź", `"`, `""`, ",", ";", "\n", " ", "1,5", "|", "", "\t", `\`, `\"`, `C:\dir\`, "5\"", "\r\n"}
+	for range 4000 {
+		rows := make([][]string, 1+r.Intn(8))
+		cols := 1 + r.Intn(4)
+		for i := range rows {
+			for range cols {
+				rows[i] = append(rows[i], bits[r.Intn(len(bits))]+bits[r.Intn(len(bits))]+bits[r.Intn(len(bits))])
+			}
+		}
+		var b strings.Builder
+		w := csv.NewWriter(&b)
+		w.Comma = []rune(",;\t|")[r.Intn(4)]
+		if err := w.WriteAll(rows); err != nil {
+			t.Fatal(err)
+		}
+		c := newCellReader("sep="+string(w.Comma)+"\n"+b.String(), "t.csv")
+		for i, row := range rows {
+			for k, want := range row {
+				got, last := c.next()
+				if got != lineEnds.Replace(want) || last != (k == cols-1) {
+					t.Fatalf("%q: cell %d of row %d is %q, want %q", b.String(), k, i, got, want)
+				}
+			}
+		}
+		if c.at != len(c.text) {
+			t.Fatalf("%q: there is more: %q", b.String(), c.text[c.at:])
+		}
+	}
+}
