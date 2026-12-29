@@ -55,6 +55,7 @@ func (m *Manager) KillBy(id string, p auth.Principal) bool {
 			m.OnEndedBy(e)
 		}
 	}
+	s.endedByHand() // nothing takes its place, also where it is being opened again (restartmove.go)
 	s.kill()
 	return true
 }
