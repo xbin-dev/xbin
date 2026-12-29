@@ -29,6 +29,25 @@ func idle(e Event) bool {
 	return e.Type == EvStatus && data(e)["status"] == StatusIdle
 }
 
+// What a client puts before the person's words is a block of its own, first,
+// and the transcript has the person's words alone.
+func TestPromptBefore(t *testing.T) {
+	c, f, _, _ := rigWith(t, echoEnd, "", nil)
+	defer c.Close()
+	collect(t, c, idle)
+	if err := c.Prompt(context.Background(), Prompt{Before: "what was said", Text: "go on"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range collect(t, c, func(e Event) bool { return e.Type == EvTurnEnd }) {
+		if e.Type == EvMessageDelta && data(e)["role"] == "user" && data(e)["text"] != "go on" {
+			t.Errorf("the transcript says %v", data(e))
+		}
+	}
+	if b := f.promptBlocks(); len(b) != 2 || b[0]["text"] != "what was said" || b[1]["text"] != "go on" {
+		t.Errorf("the agent got %v", b)
+	}
+}
+
 // A prompt with files, to an agent that takes images and embedded context:
 // every file is handed to the host first; the image goes inline plus a link
 // to its file, a small text file is embedded (uri = its file), a binary and

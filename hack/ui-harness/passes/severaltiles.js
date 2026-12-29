@@ -61,6 +61,7 @@ const ASKS = [
 ];
 const page1 = (log, status) => { const events = log.map(([type, data], i) => ({ seq: i + 1, type, data, ts: 1 })); return { events, first: 1, last: events.length, next: null, hasOlder: false, truncated: false, state: { status: { status } } }; };
 
+const say2 = (text) => ['message.delta', { role: 'agent', messageId: 'b1', text }];
 async function fixtures(page) {
   const fx = { view: view(300), sessions: [], hist: [], log: LOG, status: 'idle', asked: [], diffs: [], restarts: [], next: [] };
   const get = (glob, fn) => page.route(glob, async (r) => { const v = r.request().method() === 'GET' ? await fn(new globalThis.URL(r.request().url()).searchParams, r) : undefined; return v === undefined ? r.fallback() : r.fulfill(v); });
@@ -73,7 +74,17 @@ async function fixtures(page) {
   await get('**/api/xbin/tile-build?**', (q) => { const t = q.get('tile'), other = t === 'apps/invoices'; return { json: { tile: t, held: other, changed: other ? 2 : 0, sessions: other ? 1 : 0, liveReload: t === 'apps/stock' ? '' : 'main' } }; });
   await get('**/api/xbin/components', async (q, r) => ({ json: [...await (await r.fetch()).json(), { path: 'apps/shop', backend: { state: 'failed' } }] }));
   await get('**/ws/term/env?**', () => ({ json: { exists: true, vm: { available: false, reason: 'x' } } }));
-  await page.route('**/api/xbin/term/sessions/s1/restart**', (r) => { fx.restarts.push(r.request().postDataJSON()); return r.fulfill({ json: { session: { ...fx.sessions[0], id: 's1', tiles: r.request().postDataJSON().tiles } } }); });
+  // as xbind: a restart that waits for the turn is the session's, said in its log and taken back there; one that happens is another session, whose row says of which
+  const say = (type, data) => fx.next.push({ seq: fx.log.length + fx.next.length + 1, type, data, ts: 2 });
+  fx.reopen = (tiles) => { fx.sessions = [{ ...fx.sessions[0], id: 's2', status: 'idle', tiles, was: ['s1'] }]; say('restart', { to: 's2' }); return fx.sessions[0]; };
+  await page.route('**/api/xbin/term/sessions/s1/restart**', (r) => {
+    if (r.request().method() === 'DELETE') { say('restart', {}); return r.fulfill({ json: { ok: true } }); }
+    const b = r.request().postDataJSON(); fx.restarts.push(b);
+    if (b.when === 'idle' && fx.status === 'running') { say('restart', { waits: { at: 1, tiles: b.tiles } }); return r.fulfill({ status: 202, json: { session: fx.sessions[0], waits: true } }); }
+    return r.fulfill({ json: { session: fx.reopen(b.tiles), resumed: true } });
+  });
+  await get('**/api/xbin/term/sessions/s2', () => ({ json: { session: fx.sessions[0] } }));
+  await get('**/api/xbin/term/sessions/s2/events?**', (q) => ({ json: q.has('since') ? { events: [] } : page1([say2('another session’s log')], 'idle') }));
   return fx;
 }
 
@@ -252,15 +263,25 @@ async function screen(browser, check) {
     await page.keyboard.type('leads-14'); await page.keyboard.press('Enter'); await settle(page); await pic('add-running');
     check((await page.locator(`${CH} bx-tile-picker .end`).innerText()).replace(/\s+/g, ' ').trim() === '7 tiles when the turn ends Clear Restart on 7 tiles', 'the button says its act, and what it waits for');
     await page.keyboard.press('Control+Enter'); await settle(page);
-    check(/^Restarts on 7 tiles when this turn ends/.test((await text('bx-agent [data-tiles-pending]')).trim()) && !fx.restarts.length, 'it waits for the turn, cancelable'); await pic('add-pending');
-    await page.locator(`${CH} [data-tiles-pending] .link`).first().click(); await settle(page);
-    check(await page.locator(`${CH} [data-tiles-pending]`).count() === 0, 'and Cancel takes it back');
-    await page.evaluate((q) => document.querySelector(q).shadowRoot.querySelector('bx-agent').shadowRoot.querySelector('bx-session-tiles').testApi().add(), FR); await page.waitForFunction((q) => document.querySelector(q).shadowRoot.querySelector('bx-agent').shadowRoot.querySelector('bx-session-tiles').testApi().picker?.loaded, FR);
-    await settle(page); await page.keyboard.type('leads-14'); await page.keyboard.press('Enter'); await page.keyboard.press('Control+Enter'); await waitSel(page, `${CH} [data-tiles-pending]`);
-    fx.next = [{ seq: LOG.length + 1, type: 'turn.end', data: { turn: 2, stopReason: 'end_turn' }, ts: 2 }, { seq: LOG.length + 2, type: 'status', data: { status: 'idle' }, ts: 2 }]; // (the tab asks for what it missed every 2 s while a turn runs)
-    for (let i = 0; i < 200 && !fx.restarts.length; i++) await sleep(50);
-    check(fx.restarts.length === 1 && fx.restarts[0].tiles.length === 7, 'the turn ended: it restarts then'); fx.restarts.length = 0; fx.next = [];
-    fx.status = 'idle'; await mount(); await waitSel(page, `${CH} .chip`); await page.locator(`${CH} .chip`).click(); await page.locator(`${CH} [data-add-tiles]`).click(); await page.waitForFunction((q) => document.querySelector(q).shadowRoot.querySelector('bx-agent').shadowRoot.querySelector('bx-session-tiles').testApi().picker?.loaded, FR);
+    const waits = `${CH} [data-tiles-pending]`, agentKey = () => T('(t) => t.tabs.map((x) => `${x.id} ${x.ended ? "ended" : "live"} ${(x.tiles || []).length}`).join()');
+    await waitSel(page, waits, { timeout: 10000 }); // (the tab asks for what it missed every 2 s while a turn runs)
+    check(/^Restarts on 7 tiles when this turn ends/.test((await text('bx-agent [data-tiles-pending]')).trim()) && fx.restarts.length === 1 && fx.restarts[0].when === 'idle', 'xbind keeps it for the turn’s end, and the head says so'); await pic('add-pending');
+    await page.locator(`${waits} .link`).first().click(); await page.waitForFunction((q) => !document.querySelector(q).shadowRoot.querySelector('bx-agent').shadowRoot.querySelector('bx-session-tiles').testApi().pending, FR);
+    check(true, 'and Cancel takes it back, there'); fx.restarts.length = 0;
+    // another browser asked for it: drawn the same, and "now" asks first
+    fx.next.push({ seq: LOG.length + fx.next.length + 1, type: 'restart', data: { waits: { at: 1, tiles: [...SIX, 'finance/leads-14'], signin: { use: 'si_1', name: 'Work' } } }, ts: 2 });
+    await waitSel(page, waits, { timeout: 10000 });
+    check(/^Restarts on 7 tiles with Work when this turn ends/.test((await text('bx-agent [data-tiles-pending]')).trim()) && !(await page.locator(`${FR} bx-agent bx-agent-switch [data-switch-pending]`).count()), 'one asked for elsewhere, with a sign-in: one line says both');
+    await page.locator(`${waits} .link`).last().click(); await page.waitForFunction((q) => /Stop the turn and restart on 7 tiles/.test(JSON.stringify(document.querySelector(q).testApi().dialog || '')), FR); await T('(t) => t.answerDialog(null)'); await settle(page);
+    check(!fx.restarts.length, 'Restart now asks before it stops the turn');
+    // the turn ends: xbind opens it again, and the tab goes on with what is typed in its box
+    await page.locator(`${FR} bx-agent textarea`).fill('half a sentence'); await page.keyboard.press('End'); const before = await page.evaluate((q) => { const a = document.querySelector(q).shadowRoot.querySelector('bx-agent'); a.mark = 1; return a.dataset.key; }, FR);
+    fx.next.push({ seq: LOG.length + fx.next.length + 1, type: 'turn.end', data: { turn: 2, stopReason: 'end_turn' }, ts: 2 }, { seq: LOG.length + fx.next.length + 2, type: 'status', data: { status: 'idle' }, ts: 2 }, { seq: LOG.length + fx.next.length + 3, type: 'status', data: { status: 'exited' }, ts: 2 }); fx.reopen([...SIX, 'finance/leads-14']);
+    await page.waitForFunction((q) => /another session’s log/.test(document.querySelector(q).shadowRoot.querySelector('bx-agent').shadowRoot.textContent), FR, { timeout: 15000 });
+    const went = await page.evaluate((q) => { const f = document.querySelector(q), a = f.shadowRoot.querySelector('bx-agent'); return { key: a.dataset.key, mark: a.mark, box: a.renderRoot.querySelector('bx-chat-composer').renderRoot.querySelector('textarea').value, at: a.renderRoot.activeElement?.localName, tiles: a.tiles.length }; }, FR);
+    check(await agentKey() === 's2 live 7' && went.key === before && went.mark === 1 && went.box === 'half a sentence' && went.at === 'textarea' && went.tiles === 7, `the turn ended: its tab goes on as the new session, the words in its box and the keyboard with it (${JSON.stringify([await agentKey(), went])})`);
+    fx.next = []; fx.restarts.length = 0; await page.locator(`${FR} bx-agent textarea`).fill('');
+    fx.sessions = [{ ...fx.sessions[0], id: 's1', tiles: SIX, was: undefined }]; fx.status = 'idle'; await mount(); await waitSel(page, `${CH} .chip`); await page.locator(`${CH} .chip`).click(); await page.locator(`${CH} [data-add-tiles]`).click(); await page.waitForFunction((q) => document.querySelector(q).shadowRoot.querySelector('bx-agent').shadowRoot.querySelector('bx-session-tiles').testApi().picker?.loaded, FR);
     await settle(page); await page.keyboard.type('leads-14'); await page.keyboard.press('Enter'); await page.keyboard.press('Control+Enter'); for (let i = 0; i < 60 && !fx.restarts.length; i++) await sleep(50);
     check(fx.restarts.length === 1 && fx.restarts[0].tiles.length === 7 && fx.restarts[0].tiles[0] === TILE && fx.restarts[0].tiles.includes('finance/leads-14'), `no turn: it restarts at once on what is ticked (${JSON.stringify(fx.restarts[0]?.tiles)})`);
     await page.waitForFunction((q) => (document.querySelector(q).testApi().tabs[0]?.tiles || []).length === 7, FR);
@@ -435,7 +456,11 @@ async function real(browser, check, skip) {
     await page.locator(`${CH} .row[data-tile="${STOCK}"] .t`).click();
     await waitFor(page, (t, s) => t.frameFor(s)?.testApi().terminalOpen, STOCK, { label: 'a press opens that tile\'s window' }); await fr(page, STOCK, (f) => f.closeTerminal());
 
-    // ---- a tile more ----
+    // ---- a tile more; another browser of the same person shows the session meanwhile ----
+    const away = await login(browser, 'admin', 'admin', { viewport: { width: 1200, height: 800 } });
+    await openShell(away.page); await usePersonalScreen(away.page); await openTile(away.page, ORDERS); await fr(away.page, ORDERS, (f, t, id) => f.open({ session: id }), row.id);
+    await waitFor(away.page, (t, a) => t.frameFor(a.o).testApi().agent()?.sessionId === a.id && t.frameFor(a.o).testApi().agent().status === 'idle', { o: ORDERS, id: row.id }, { label: 'the session in the other browser' });
+    const awayTab = await fr(away.page, ORDERS, (f) => f.tabs.map((x) => x.key).join());
     await fr(page, ORDERS, (f) => { f.open('term'); }); await page.locator(`${CH} .chip`).click(); await page.locator(`${CH} [data-add-tiles]`).click();
     await until(() => page.locator(CH).evaluate((e) => !!e.testApi().picker?.loaded), 'the list'); await settle(page);
     await page.locator(CH).evaluate((e, t) => e.testApi().picker.tick(t), EXTRA); await page.locator(`${CH} bx-tile-picker [data-go]`).click();
@@ -444,6 +469,10 @@ async function real(browser, check, skip) {
     await waitFor(page, (t, a) => { const x = t.frameFor(a.o).testApi().tabs.filter((s) => !s.ended); return x.length === 1 && x[0].id === a.id && x[0].tiles.length === 4; }, { o: ORDERS, id: more.id }, { timeout: 20000, label: 'one tab, the new session\'s' });
     await waitFor(page, (t, o) => t.frameFor(o).testApi().agent()?.status === 'idle', ORDERS, { timeout: 20000, label: 'it is back' });
 
+    await waitFor(away.page, (t, a) => { const f = t.frameFor(a.o).testApi(); return f.agent()?.sessionId === a.id && f.agent().status === 'idle' && f.agent().blocks.some((b) => /resumed fake-1/.test(b.text || '')); }, { o: ORDERS, id: more.id }, { timeout: 20000, label: 'the other browser goes on with it' });
+    const then = await fr(away.page, ORDERS, (f) => f.tabs);
+    check(then.length === 1 && then[0].key === awayTab && !then[0].ended && then[0].id === more.id, `there it is the tab it was, no ended one beside it (${JSON.stringify(then.map((x) => [x.id, x.ended]))})`);
+    await closeCtx(away.ctx, away.page);
     const said = () => fr(page, ORDERS, (f) => f.agent().blocks.map((b) => b.text || '').join('\n'));
     await until(async () => /resumed fake-1/.test(await said()), 'its conversation, replayed (the scripted agent\'s own words for one)');
     await fr(page, ORDERS, (f) => f.agent().send('todo')); // (one that says nothing after a restart leaves no past session of its own)

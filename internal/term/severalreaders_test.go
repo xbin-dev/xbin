@@ -23,7 +23,7 @@ var tileReaders = map[string]string{
 	"sessiondir.go historyTile": "one tile's entries (HistoryMay asks each of several)",
 
 	// each has to pass
-	"agent.go OpenAgentWith": "each: the first here, the others in openSet; a resume's directory is the first's", "agentrestart.go restartAgent": "each: restartSet",
+	"agent.go OpenAgentWith": "each: the first here, the others in openSet; a resume's directory is the first's", "agentrestart.go judgeRestart": "each: restartSet", "agentrestart.go replaceAgent": "each: the set judgeRestart settled",
 	"agentmay.go MayDrive": "each: severalBar comes before", "sessions.go mayReattach": "each: severalBar comes before", "sessions.go ListSeen": "each: severalBar comes before",
 	"agentkept.go keptReader": "each: severalBar comes before", "llmtrace.go ConnectorTraceAdmit": "each: severalBar comes before", "trace.go ownsTrace": "each: severalBar comes before",
 	"partition.go viewAsBarred": "each: severalBar comes before", "delegate.go DelegateEffective": "each: effectiveSet",

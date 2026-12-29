@@ -72,7 +72,7 @@ import { splitHidden, onPrefsChanged } from '/vendor/harness-hidden.js';
 import { hiddenLine } from '/vendor/harness-hidden-line.js';
 import { jobOther } from '/vendor/agent-job-card.js'; // a proposed scheduled job's card under its tool call (D346)
 import { draftKey, loadDraft, saveDraft } from '/vendor/agent-draft.js'; // the unsent words, kept per session in this browser
-import { agentNotices } from '/vendor/agent-notices.js'; // "Don't show this again" on xbin's informational lines
+import { agentNotices } from '/vendor/agent-notices.js'; /* "Don't show this again" on xbin's informational lines */ import { heard, gone, goesOn, between, takeBackRestart } from '/vendor/agent-goes-on.js'; // it is opened again as another session
 import { agentDiagnose, agentKey, diagnoseButton } from '/vendor/agent-trace.js'; // the context debugger (D355): the status row's Diagnose, the kit's Diagnose, Inspect request, Why?; Ctrl/⌘+Shift+D
 import { topRows, readingRows, topCss } from '/vendor/agent-top.js'; // the transcript's top: the kept log's line, the earlier entries, loading
 import { AgentMedia } from '/vendor/agent-media.js'; // the images it read (D398): Recent media, a picture large, the file as it is now
@@ -228,8 +228,7 @@ export class BxAgent extends LitElement {
   // brought back for the old key stay under it, and the box shows what is
   // kept for the new one.
   _syncDraft() {
-    if (this.history) return;
-    const k = draftKey(this.session, this.component);
+    if (this.history) return; const k = draftKey(this.session, this.component);
     if (k !== this._draftKey) {
       const was = this._draftKey;
       this._draftKey = k;
@@ -247,6 +246,7 @@ export class BxAgent extends LitElement {
 
   // what the properties set in motion, rendered or not
   _react(ch) {
+    if (ch.get('session') && this.session && ch.get('session') !== this.session && !this.history) goesOn(this);
     if (ch.has('_draft') || ch.has('session')) this._syncDraft();
     if (ch.has('ended') && this.ended) this._maybePoll();
     // a reattach (the frame set our session after a listing): read the tail
@@ -374,7 +374,7 @@ export class BxAgent extends LitElement {
     this._fetches.push(q);
     const r = await fetch(this.history ? `/api/xbin/agent/history/${encodeURIComponent(this.history)}/events?${q}&${REFS}`
       : `/api/xbin/term/sessions/${encodeURIComponent(this.session)}/events?${q}&${REFS}`);
-    if (!r.ok) throw Object.assign(new Error(`${r.status}`), { status: r.status });
+    if (!r.ok) throw Object.assign(new Error(`${r.status}`), { status: r.status, to: r.status === 404 ? (await r.json().catch(() => ({}))).to : '' });
     return r.json();
   }
 
@@ -394,21 +394,22 @@ export class BxAgent extends LitElement {
       this._maybePoll();
       this._refetch();
     } catch (e) {
-      if (e.status === 404) this._gone(); // else transient: the live stream or the next poll recovers — but a first page has neither yet
+      if (e.status === 404) this._gone(e); // else transient: the live stream or the next poll recovers — but a first page has neither yet
       else if (!this._tx.segs.length) setTimeout(() => { if (this.isConnected && !this._tx.segs.length) this._open(); }, 2000);
     }
   }
 
   async _refetch() {
-    if (!this.session || this.history || !this._tx.segs.length) return;
+    if (!this.session || this.history || this._going || !this._tx.segs.length) return;
     try {
       const r = await this._get(`since=${this._tx.lastSeq}`);
-      if (this._tx.apply(r.events || [], !!r.truncated)) this.requestUpdate();
+      if (this._tx.apply(r.events || [], !!r.truncated)) { this.requestUpdate(); heard(this); }
       this._maybePoll();
-    } catch (e) { if (e.status === 404) this._gone(); }
+    } catch (e) { if (e.status === 404) this._gone(e); }
   }
 
-  _reset() { this._tx.reset(); this._win.reset(); this._opened.clear(); this._ui.clear(); this._bags.clear(); this._media.reset(); }
+  _reset() { this._tx.reset(); this._win.reset(); this._forget(); }
+  _forget() { this._opened.clear(); this._ui.clear(); this._bags.clear(); this._media.reset(); } // what is kept by a block's key
 
   // a live event for our session; a skipped seq means the hub dropped one,
   // so re-fetch from the last we have rather than trust the gap. A resume's
@@ -416,16 +417,16 @@ export class BxAgent extends LitElement {
   _live(e) {
     if (e.type !== 'session' || !this.session || e.topic !== 'session.' + this.session) return;
     const ev = e.data;
+    if (this._going) { this._moved?.(); return; }
     if (ev && ev.type === 'replayed') { this._open(); return; }
     if (!ev || typeof ev.seq !== 'number' || !this._tx.segs.length) return;
     if (ev.seq <= this._tx.lastSeq) return;
-    if (ev.seq === this._tx.lastSeq + 1) { if (this._tx.apply([ev])) this.requestUpdate(); this._maybePoll(); } else this._refetch(); // a gap: catch up from the log
+    if (ev.seq === this._tx.lastSeq + 1) { if (this._tx.apply([ev])) this.requestUpdate(); heard(this); this._maybePoll(); } else this._refetch(); // a gap: catch up from the log
   }
 
   // "↓ N new — jump to latest", "load all" (find) and "load earlier": the window's (chat/window.js)
   _jumpLatest() { return this._win.latest(); }
-  _loadAll() { return this._win.loadAll(); }
-  _older() { this._win.older(); }
+  _loadAll() { return this._win.loadAll(); } _older() { this._win.older(); }
 
   // Poll while the session's state can still move without this tab hearing
   // of it: a turn that runs, and a session that is starting — its `idle`
@@ -439,7 +440,8 @@ export class BxAgent extends LitElement {
     else if (!busy && this._poll) { clearInterval(this._poll); this._poll = null; }
   }
 
-  _gone() {
+  _gone(err = {}) {
+    if (gone(this, err)) return;
     // the session is gone server-side (exited, removed): the frame keeps the
     // tab as ended so the transcript — and the reason — stay readable. (Not
     // _end: that name is the rendered window's end index, a field that
@@ -455,7 +457,6 @@ export class BxAgent extends LitElement {
   // files: what the composer staged ([{name, mime, data}], base64); sent(): tell it they went
   async _submit(interrupt = false, files = [], sent = null) {
     const text = this._draft.trim();
-    if (this.restarting) return; // restarting: the frame brings the new session
     if (!this.session) {
       // no session yet — none, or one whose start is on its way (the
       // launcher's eager start: on a loaded host, or a person's first
@@ -810,6 +811,7 @@ export class BxAgent extends LitElement {
         : window.confirm(text)),
       fileDiff: (b, set, c) => a._fileDiff(b, set, c),
       openAgent: (b) => a.dispatchEvent(new CustomEvent('bx-agent-open', { detail: { id: String(b.ref) }, bubbles: true })), // a sub-agent's card: its session (D345)
+      act: (b) => { if (b.from) a.dispatchEvent(new CustomEvent('bx-agent-open', { detail: { id: b.from, past: true }, bubbles: true })); }, // "goes on from the earlier conversation": that one
       diagnose: (b, o) => agentDiagnose(a, b, o), // kit revision 8: a sub-agent's Diagnose, a message's Inspect request and Why? (agent-trace.js)
       openImage: (b, img) => a._media.openImage(b, img), loadImage: (img, b, want) => a._media.loadImage(img, want),
       imageNow: (b, path) => a._media.now(path, () => a._touch(b)),
@@ -855,14 +857,13 @@ export class BxAgent extends LitElement {
   // the transcript's blocks: the log folded incrementally (agent-fold.js)
   _blocks() { return this._tx.blocks(); }
 
-  _status() { return this._tx.st.status || (this.session ? 'starting' : 'new'); }
-  _statusDetail() { return this._tx.st.detail; }
+  _status() { return this._tx.st.status || (this.session ? 'starting' : 'new'); } _statusDetail() { return this._tx.st.detail; }
   _curMode() { return this._tx.st.currentMode || this._mode; }
 
   // ---- render ----
 
   render() {
-    const status = this.ended ? 'exited' : this._status();
+    const status = this.ended ? 'exited' : between(this) ? 'restarting' : this._status();
     const busy = !this.ended && (status === 'running' || status === 'waiting_permission' || status === 'cancelling');
     const lg = this._login();
     const blocks = this._blocks(), tx = this._tx, win = this._win;
@@ -873,8 +874,7 @@ export class BxAgent extends LitElement {
     return html`
       <div class="scroll" tabindex="0" aria-label="the conversation">
         ${topRows(this, from) /* why nothing lies above, "N earlier entries", the grey row while a page comes from disk (agent-top.js) */}
-        ${this.restarting ? html`<div class="hint">Restarting in a new sandbox…</div>` : nothing}
-        ${!this.session && !this.provider && !this.history && !this.restarting && !blocks.length ? html`<div class="hint">Pick a coding agent, then send a message</div>` : nothing}
+        ${!this.session && !this.provider && !this.history && !blocks.length ? html`<div class="hint">Pick a coding agent, then send a message</div>` : nothing}
         ${!this.session && this.provider && !this.history && !lg ? html`<div class="hint">Starting ${this._provName()}…</div>` : nothing}
         ${readingRows(this)}${rowsView(rows, this._ctx)}
         ${end >= blocks.length && !tx.hasNewer ? activityView(rows, this._ctx) : nothing}
@@ -894,7 +894,7 @@ export class BxAgent extends LitElement {
           ${tilesChip(this, busy)}${this._curMode() && !this._options().length ? html`<span>${this._curMode()}</span>` : nothing}
           ${tx.st.usage ? html`${contextView(tx.st.usage)}` : nothing}
           ${this.session && llmLabel(tx.st) ? html`<span data-tip=${llmLabel(tx.st).tip}>${llmLabel(tx.st).text}</span>` : nothing}
-          ${this.session && !this.ended && !this.history && this._savable() ? html`<bx-agent-switch session=${this.session} harness=${this.provider || this._provider || ''} provider=${this._provName()} component=${this.component} .sn=${tx.st.signin} ?busy=${busy}></bx-agent-switch>` /* the sign-in line is a menu (D361) */
+          ${this.session && !this.ended && !this.history && this._savable() ? html`<bx-agent-switch session=${this.session} harness=${this.provider || this._provider || ''} provider=${this._provName()} component=${this.component} .sn=${tx.st.signin} .waits=${tx.st.restart} ?busy=${busy} @bx-restart-cancel=${() => takeBackRestart(this)}></bx-agent-switch>` /* the sign-in line is a menu (D361) */
             : this.session && signinChip(tx.st.signin, this._provName()) ? html`<span class="signin-chip ${signinChip(tx.st.signin).tone}" data-tip=${signinChip(tx.st.signin, this._provName()).tip}>${signinChip(tx.st.signin).text}</span>` : nothing}
           ${this.session && !this.history ? html`<bx-agent-usage face="header" session=${this.session}></bx-agent-usage>` : nothing}
           ${this._followUp ? html`<span data-tip-title="" data-tip=${this._followUp.text}>your feedback goes in when the turn ends</span>` : nothing}
@@ -905,11 +905,11 @@ export class BxAgent extends LitElement {
           ${this._media.button()}${diagnoseButton(this) /* Diagnose context on this conversation, in plain sight (D355) */}</span>
         </div>
         ${this._trustNeed() ? this._trustCard(this._trustNeed()) : lg ? this._signin(lg) : this._signedNote ? html`<div class="status signed"><bx-icon name="ok"></bx-icon>${this._signedNote}</div>` : nothing}
-        ${this.session || this.provider || this.history || this.restarting ? nothing : hiddenLine(splitHidden(this._providers || [], this._provider).hidden, (p) => this._picked('provider', p.id))}
+        ${this.session || this.provider || this.history ? nothing : hiddenLine(splitHidden(this._providers || [], this._provider).hidden, (p) => this._picked('provider', p.id))}
         <bx-chat-composer .draft=${this._draft} .fit=${this} .commands=${this._commands()} .queue=${queue}
           .xbinCommands=${xbinOffer(this)} noun="session" agentName=${this._provName()} @bx-chat-command=${(e) => runXbin(this, e.detail)}
-          .pickers=${this._pickers()} .unavailable=${this.session || this.provider || this.restarting ? [] : this._notOffered.map((p) => ({ id: p.id, name: p.name, reason: p.unavailable }))}
-          ?disabled=${this.ended} ?busy=${busy} ?sending=${this.restarting} ?attach=${!this.ended && !this.history}
+          .pickers=${this._pickers()} .unavailable=${this.session || this.provider ? [] : this._notOffered.map((p) => ({ id: p.id, name: p.name, reason: p.unavailable }))}
+          ?disabled=${this.ended} ?busy=${busy} ?attach=${!this.ended && !this.history}
           placeholder=${this.ended ? 'the session has ended' : busy ? 'Add to the running turn (Enter); Ctrl+Enter stops it, then sends' : 'Message the agent (Enter to send, Shift+Enter for a newline)'}
           sendLabel=${this.session ? 'Send' : 'Start'}
           sendTitle=${!this.session ? 'start the agent, and send the message' : busy ? 'add it to the turn (Enter), or stop it first (Ctrl+Enter)' : 'send (Enter)'}
@@ -930,7 +930,7 @@ export class BxAgent extends LitElement {
     if (!this.session) {
       // a message pressed while the start is on its way: it waits for it (_submit)
       if (this._afterStart) return [{ id: 'starting', note: 'starting the agent: your message goes in then' }];
-      if (this.provider || this.restarting) return [];
+      if (this.provider) return [];
       const ps = this._providers || [];
       const prov = ps.find((p) => p.id === this._provider);
       return [

@@ -49,6 +49,7 @@ DELETE /screens/org	no-tile
 DELETE /term/sessions/{id}	no-tile
 DELETE /term/sessions/{id}/queue	no-tile
 DELETE /term/sessions/{id}/queue/{qid}	no-tile
+DELETE /term/sessions/{id}/restart	no-tile
 DELETE /term/sessions/{id}/signin/device	no-tile
 DELETE /users/{id}	no-tile
 DELETE /users/{id}/sessions	no-tile

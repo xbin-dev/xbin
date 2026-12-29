@@ -523,6 +523,7 @@ var sealedRules = map[string]SealedRule{
 	"DELETE /screens/org":                                  {Class: SealedNoTile},
 	"DELETE /term/sessions/{id}":                           {Class: SealedNoTile},
 	"DELETE /term/sessions/{id}/queue":                     {Class: SealedNoTile},
+	"DELETE /term/sessions/{id}/restart":                   {Class: SealedNoTile},
 	"DELETE /term/sessions/{id}/queue/{qid}":               {Class: SealedNoTile},
 	"DELETE /users/{id}":                                   {Class: SealedNoTile},
 	"DELETE /users/{id}/sessions":                          {Class: SealedNoTile},

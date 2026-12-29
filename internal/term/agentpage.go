@@ -45,6 +45,9 @@ func (m *Manager) tailState(s *Session, st *agentState, before uint64, p *agent.
 		q, _ := json.Marshal(st.queuedLocked())
 		p.State.Queue = q
 	}
+	if w := st.wishLocked(); w != nil {
+		p.State.Restart = w
+	}
 	st.mu.Unlock()
 }
 

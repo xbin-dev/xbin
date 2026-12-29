@@ -131,7 +131,7 @@ export class Fold {
     this.seq = typeof e.seq === 'number' ? e.seq : 0;
     if (this.seq > this.lastSeq) this.lastSeq = this.seq;
     const d = e.data || {};
-    if (e.type !== 'thought.delta' && e.type !== 'status' && e.type !== 'files.changed' && e.type !== 'queue') this._done(this.cur, e.ts);
+    if (e.type !== 'thought.delta' && e.type !== 'status' && e.type !== 'files.changed' && e.type !== 'queue' && e.type !== 'restart') this._done(this.cur, e.ts);
     switch (e.type) {
       case 'status':
         foldStatus(this.st, e);
@@ -239,7 +239,7 @@ export class Fold {
         // (the events from..to: agent-pages.js, a kept log's page)
         this.blocks.push(this._new({ kind: 'gap', ...(d.from ? { from: d.from, to: d.to } : {}) }));
         break;
-      case 'queue': // the held messages (D197): status, not a row
+      case 'queue': case 'restart': // the held messages (D197), the restart that waits: status, not a row
         foldStatus(this.st, e);
         break;
       case 'subagent': { // a sub-agent of this session as xbind follows it (D345): the spawn call's card, else a card of its own
@@ -254,7 +254,7 @@ export class Fold {
       }
       case 'notice': // a line xbin says, not the agent (D175: the start moved the layer to a new base); `info`: information alone (noticeOffer)
         foldStatus(this.st, e);
-        this.blocks.push(this._new({ kind: 'notice', text: d.text || '', ...(d.info === true ? { info: true } : {}) }));
+        this.blocks.push(this._new({ kind: 'notice', text: d.text || '', ...(d.info === true ? { info: true } : {}), ...(d.from ? { from: String(d.from) } : {}) })); // (from: the past session its conversation goes on from)
         break;
     }
     return this;
@@ -290,15 +290,16 @@ export const llmLabel = (st) => (st?.llm !== 'connector' ? null : st.llmOffered
 // coding agent ended before it answered — D329); detail from the last status
 // that carried one, for as long as the status it came with stands (foldStatus);
 // last = the last status's data (its login), usage = the last turn.end's
-export const newStatus = () => ({ status: '', detail: '', currentMode: '', why: '', options: null, modes: null, commands: null, last: null, usage: null, queue: [] });
+export const newStatus = () => ({ status: '', detail: '', currentMode: '', why: '', options: null, modes: null, commands: null, last: null, usage: null, queue: [], restart: null, to: '' });
 
 // foldStatus(st, e): apply one event to a status digest (status, turn.end,
-// queue — the messages held for the turn's end, D197 — and a notice naming
+// queue — the messages held for the turn's end, D197 —, restart and a notice naming
 // who serves the session's model calls move it; anything else is ignored)
 export function foldStatus(st, e) {
   const d = e.data || {};
   if (e.type === 'turn.end') { if (d.usage) st.usage = d.usage; return st; }
   if (e.type === 'queue') { st.queue = Array.isArray(d.items) ? d.items : []; return st; }
+  if (e.type === 'restart') { st.restart = d.waits || null; st.to = d.to || ''; return st; } // what waits for the turn's end; the session it was opened again as
   if (e.type === 'notice') { // who serves the session's model calls, and whether only offered (D226); what it signs in with (D230)
     if (d.llm) [st.llm, st.llmOffered] = [d.llm, !!d.offered];
     if (d.signin) st.signin = d.signin;
@@ -365,7 +366,7 @@ function toBlock(b) {
     case 'turn':
       return block('turn', k, { turn: b.turn, stopReason: b.stopReason || '', usage: b.usage || null, error: b.error || '' });
     case 'notice':
-      return block('notice', k, { text: b.text, ...(b.info ? { info: true } : {}) });
+      return block('notice', k, { text: b.text, ...(b.info ? { info: true } : {}), ...(b.from ? { from: b.from, action: { label: b.text, title: 'Open the earlier session' } } : {}) });
     case 'gap':
       return block('gap', k, {});
   }

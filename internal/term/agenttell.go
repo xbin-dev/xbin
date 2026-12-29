@@ -75,7 +75,7 @@ func (st *agentState) restsLocked() bool {
 // that are held. Asked after the session let go of its tiles, when its status
 // may not say idle yet.
 func (m *Manager) AgentRest(id string) (mark uint64, rests, inTurn bool) {
-	_, st, err := m.agentOf(id)
+	_, st, err := m.agentOf(m.standsFor(context.Background(), id, false)) // (opened again meanwhile: the one that goes on is told)
 	if err != nil {
 		return 0, false, false
 	}
@@ -90,6 +90,10 @@ func (m *Manager) AgentRest(id string) (mark uint64, rests, inTurn bool) {
 // any more, or xbind has started its last tellRow turns. It says whether the
 // agent was told.
 func (m *Manager) AgentTell(ctx context.Context, id string, mark uint64, text string) bool {
+	if now := m.standsFor(ctx, id, true); now != id {
+		id, mark = now, 0 // what was asked of the other one says nothing of this one
+		mark, _, _ = m.AgentRest(id)
+	}
 	_, st, err := m.agentOf(id)
 	if err != nil {
 		return false

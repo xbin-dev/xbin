@@ -707,7 +707,9 @@ logs none of it (ACP asks clients not to log name, email or organisation).
   sign-in its person chose for that session on its own card (D267): the
   person themselves only (403 for their agent, a session's or a tile's
   token, view-as, the root token), one of theirs (404), judged by the rule
-  (409 with why, the session running on); a later restart keeps it. A
+  (409 with why, the session running on); a later restart keeps it. With
+  `when: "idle"` it waits for the running turn's end
+  ([agents.md](/docs/protocol/agents.md) §A session opened again). A
   session a person's workspace agent started that waits for their sign-in
   says `needsSignin: true` on its row ([agents.md](/docs/protocol/agents.md));
   the sign-in's shell for it is `/ws/term?…&purpose=signin&for=<session>`

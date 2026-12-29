@@ -13,6 +13,8 @@
  *              pastMore?, allowed, forbidden?}
  *              — or {several: [one a tile], basis}: a session on several
  *              tiles asks once for all of them (homeSetWords)
+ *              — with talk: true where a running conversation in their own
+ *              home is given the tiles
  *   .error     a refusal to show under the facts ('' none)
  *
  * Each fact is its own row and each person their own chip (no "·"
@@ -112,7 +114,7 @@ export class BxHomeChoice extends LitElement {
   }
 
   /** words(): what the sheet says now (the harness reads it through the frame's testApi). */
-  words() { return this.about || (this.question?.several ? homeSetWords(this.question.several, this._all) : homeChoiceWords(this.question, this._all)); }
+  words() { return this.about || (this.question?.several ? homeSetWords(this.question.several, this._all, this.question.talk) : homeChoiceWords(this.question, this._all)); }
 
   #facts(facts) {
     return html`<dl class="facts">${facts.map((f) => html`<div class="fact" data-fact=${f.key}><dt class=${f.tile ? 'tile' : nothing} title=${f.tile || nothing}>${f.label}</dt>

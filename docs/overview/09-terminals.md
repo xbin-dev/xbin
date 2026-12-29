@@ -748,8 +748,10 @@ What the agent gets:
   one **restarts the agent** — and resumes its
   conversation where the agent can reopen its own session (Claude Code,
   OpenCode): it replays the turns in the new sandbox, then continues. An
-  agent that cannot starts fresh, and the old conversation stays under
-  Recent sessions (`POST /api/xbin/term/sessions/<id>/restart`).
+  agent that cannot is told what was said with your next message; the
+  session's first lines say so, and lead to the old conversation, which stays
+  under Recent sessions. Its tab goes on in every browser that shows it
+  (`POST /api/xbin/term/sessions/<id>/restart`).
 - **messages while it works** (D197). Send stays next to Stop while a turn
   runs. Claude Code and Codex take the message into the running turn at
   their next step (it shows in the transcript, marked as taken mid-turn);

@@ -160,7 +160,13 @@ export function newest(fn) {
 // among several, the wrong one — and the dedupe then removed that tab,
 // 2026-12-17.) With no tab of its kind spawning, the row is a tab of its own
 // (another browser's start, a sub-agent's): never one of another kind. A
-// guessed tab whose row is gone is spawning again. A spawning tab's
+// guessed tab whose row is gone is spawning again.
+//
+// A session xbind opened again as another — more tiles, another sign-in, a
+// picker, in whichever browser — goes on in the tab it had: the new row says
+// which sessions it goes on from (`was`), and that tab takes its id, with the
+// same key and ref, so nothing of it moves. Between the end of the one and
+// the row of the other the tab is `restarting`, not ended. A spawning tab's
 // one-shot `run` command (a sign-in) rides along: the listing can land
 // before the terminal's session frame, which is when bx-terminal types it.
 export function tabsFrom(server, local) {
@@ -172,7 +178,9 @@ export function tabsFrom(server, local) {
   const pending = local.filter((t) => !t.history && (!t.id || (isGuess(t) && !listed.has(t.id))))
     .map((t) => (t.id ? t.guess : withoutGuess(t)));
   const kindOf = (t) => t.kind || 'shell';
-  const unknown = server.filter((s) => !byId.has(s.id));
+  const went = new Set(server.flatMap((s) => s.was || []));
+  const cameFrom = (s) => (s.was || []).map((id) => byId.get(id)).find((t) => t && !isGuess(t) && !listed.has(t.id));
+  const unknown = server.filter((s) => !byId.has(s.id) && !cameFrom(s));
   const pairFor = (kind) => {
     const mine = pending.filter((t) => kindOf(t) === kind);
     if (!mine.length) return null;
@@ -183,17 +191,19 @@ export function tabsFrom(server, local) {
     const kind = kindOf(s);
     const was = byId.get(s.id);
     if (was && isGuess(was)) { tabs.push(guessed(s, was, was.guess)); continue; } // still a guess
-    const p = was ? null : pairFor(kind);
+    const p = was || cameFrom(s) ? null : pairFor(kind);
     if (p === WAIT) continue;
+    const from = was || p ? null : cameFrom(s);
     if (p) { pending.splice(pending.indexOf(p), 1); const as = { ...p, key: p.key ?? uid(), ref: p.ref ?? uid() }; tabs.push(guessed(s, as, as)); continue; }
     tabs.push({
-      key: was?.key ?? uid(), ref: was?.ref ?? uid(), id: s.id, kind,
+      key: (was || from)?.key ?? uid(), ref: (was || from)?.ref ?? uid(), id: s.id, kind,
       provider: s.provider || was?.provider || '', status: s.status || was?.status || '',
       net: was ? (was.net ?? null) : (s.net || null), gpu: was ? (was.gpu || 'none') : (s.gpu || 'none'), api: was ? was.api !== false : s.api !== false,
       vm: s.vm ?? !!was?.vm,
       name: s.name || '', scopes: s.scopes ?? was?.scopes ?? null, label: s.label || '',
       ...(s.origin ? { origin: s.origin } : {}), // "agent": the person's workspace agent started it (D229)
       ...tilesFields(s), // on several tiles: all of them, this window's first
+      ...(s.was ? { was: s.was } : {}), // the sessions it goes on from
       ...(s.parent ? { parent: s.parent } : {}), // a sub-agent of that session (D345): its tab sits after its parent's
       ...((s.home ?? was?.home) ? { home: s.home ?? was.home } : {}), // which home it mounts: theirs, or the tile's fresh home (D255)
       baseOutdated: !!was?.baseOutdated,
@@ -205,9 +215,12 @@ export function tabsFrom(server, local) {
   // crash) must outlive the session, until the user dismisses the tab. A
   // shell tab that vanished is dropped as before (its scrollback is gone
   // with the PTY; the emulator convention is that an exited shell closes).
-  const ended = local.filter((t) => t.id && !isGuess(t) && !listed.has(t.id) && t.kind === 'agent').map((t) => ({ ...t, ended: true }));
+  const ended = local.filter((t) => t.id && !isGuess(t) && !listed.has(t.id) && !went.has(t.id) && t.kind === 'agent').map((t) => (t.restarting ? t : { ...t, ended: true }));
   return [...tabs, ...ended, ...past, ...pending];
 }
+
+/** standsFor(row, id): the row (a tab's, a listing's) is session id, or the one it was opened again as. */
+export const standsFor = (row, id) => !!id && (row.id === id || !!row.was?.includes(id));
 
 const WAIT = {}; // pairFor: more than one session and spawning tab of a kind to pair
 // a tab's id is a listing's guess its element has not confirmed (an id-less tab's `guess` is left from before)

@@ -26,12 +26,13 @@
 import { SAY, pickName } from '/vendor/chat/commands.js';
 import { modeConfirm } from '/vendor/chat/ask.js';
 import { stop } from '/vendor/agent-queue.js';
+import { between } from '/vendor/agent-goes-on.js';
 
 // xbinOffer(a): the commands the tab offers now — [{name, disabled}], `disabled` why one can't run now
 export function xbinOffer(a) {
   if (a.history || a.ended) return [];
   const name = a._provName();
-  const live = !!a.session && !a.restarting;
+  const live = !!a.session && !between(a);
   const st = a._status();
   const busy = live && (st === 'running' || st === 'waiting_permission' || st === 'cancelling');
   const notYet = live ? '' : 'the session has not started';

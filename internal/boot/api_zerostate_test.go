@@ -695,7 +695,8 @@ var zsListingGoldens = []zsListing{
     "inbox/1",
     "inbox/2",
     "trace/1",
-    "tile-delete/1"
+    "tile-delete/1",
+    "restart-waits/1"
   ],
   "id": "root",
   "kind": "root",
@@ -718,7 +719,8 @@ var zsListingGoldens = []zsListing{
     "inbox/1",
     "inbox/2",
     "trace/1",
-    "tile-delete/1"
+    "tile-delete/1",
+    "restart-waits/1"
   ],
   "id": "ana",
   "kind": "user",
@@ -752,7 +754,8 @@ var zsListingGoldens = []zsListing{
     "inbox/1",
     "inbox/2",
     "trace/1",
-    "tile-delete/1"
+    "tile-delete/1",
+    "restart-waits/1"
   ],
   "id": "apps/zsnode",
   "kind": "element",

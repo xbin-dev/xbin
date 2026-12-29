@@ -409,8 +409,10 @@ session restarts in place — the same tab, name, tile, settings and home —
 and its conversation resumes where the coding agent can reopen it: Claude
 Code and Codex keep their conversations in your home whatever account
 they run on. Where it can't, you are told before you switch: it starts a
-new conversation, and this one stays in Recent sessions. The session
-then says, in one quiet line, what it runs on now ("Now signed in with
+new conversation, told what was said in this one, which stays in Recent
+sessions. While a turn runs the switch waits for its end: xbin sees to it,
+in whichever window you are by then, and a message you send meanwhile goes
+in after it. The session then says, in one quiet line, what it runs on now ("Now signed in with
 Work."), and the header's plan and usage follow the new sign-in.
 
 - Only you switch it — in your own signed-in session, app or device; not

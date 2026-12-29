@@ -66,7 +66,9 @@ func (st *agentState) noteSaid(e agent.Event) {
 		var d struct {
 			StopReason string `json:"stopReason"`
 		}
-		if json.Unmarshal(e.Data, &d) != nil || d.StopReason == "error" || d.StopReason == "cancelled" {
+		err := json.Unmarshal(e.Data, &d)
+		st.noteTalk(d.StopReason == "error") // restarttalk.go
+		if err != nil || d.StopReason == "error" || d.StopReason == "cancelled" {
 			return
 		}
 		st.mu.Lock()

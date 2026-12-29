@@ -11,8 +11,10 @@
 //      the agent's own word on its account is Work's token — and the
 //      default is still Personal, the other session still the same one;
 //   4. a turn at work: the switch waits for it ("Switches to Personal when
-//      this turn ends", the one working mark), Cancel takes it back, and
-//      chosen again it goes once the turn ended.
+//      this turn ends", the one working mark), which xbind keeps with the
+//      session: Cancel takes it back there, and chosen again it goes once
+//      the turn ended, with the window closed and the message sent meanwhile
+//      answered on Personal — in the tab it had.
 // Both themes, 1400 wide: agent-signin-switch-menu-{dark,light}.png.
 'use strict';
 const { URL, login, closeCtx, openShell, usePersonalScreen, openTile, fr, waitFor, shotEl, checker } = require('../lib');
@@ -96,14 +98,25 @@ async function agentSigninSwitch(browser) {
       await fr(page, TILE, (f, t, i) => f.agent(i).switcher.choose('Personal'), idx);
     };
     await choosePersonal();
+    const waits = (label) => waitFor(page, (t, a) => t.frameFor(a.tile)?.testApi().agent(a.i)?.switcher?.pending === a.label, { tile: TILE, i: idx, label }, { timeout: 10000, label: label ? 'xbind says what waits' : 'nothing waits' });
+    await waits('Personal');
     const pend = await fr(page, TILE, (f, t, i) => f.agent(i).switcher.pending, idx);
     const mark = await page.locator(`${FRAME} bx-agent bx-agent-switch [data-switch-pending] .bx-working`).count();
     check(pend === 'Personal' && mark === 1, `${L} the switch waits for the turn, with the working mark (${pend}, ${mark})`);
-    await fr(page, TILE, (f, t, i) => f.agent(i).switcher.cancel(), idx);
-    check((await fr(page, TILE, (f, t, i) => f.agent(i).switcher.pending, idx)) === '', `${L} Cancel takes it back`);
-    await choosePersonal();
-    await waitFor(page, (t, a) => { const ag = t.frameFor(a.tile)?.testApi().agent(a.i); return !!ag && ag.sessionId !== a.sid && ag.status === 'idle' && /your saved sign-in: Personal/.test(ag.signinChip || ''); },
-      { tile: TILE, i: idx, sid: now }, { timeout: 30000, label: 'switched once the turn ended' });
+    const row = async (id) => ((await get(`/term/sessions?cwd=${enc(TILE)}`)) || []).find((x) => x.id === id || (x.was || []).includes(id));
+    check((await row(now)).restart?.signin?.name === 'Personal', `${L} it is in the session's row, for every client (${JSON.stringify((await row(now)).restart)})`);
+    await fr(page, TILE, (f, t, i) => f.agent(i).switcher.cancel(), idx); await waits('');
+    check(!(await row(now)).restart, `${L} Cancel takes it back`);
+    await choosePersonal(); await waits('Personal');
+    await fr(page, TILE, (f, t, i) => f.agent(i).send('whoami'), idx);
+    const ref = await fr(page, TILE, (f, t, i) => f.tabs[i].key, idx);
+    await fr(page, TILE, (f) => f.closeTerminal());
+    let went = null; for (let i = 0; i < 300 && !(went && went.id !== now && went.status === 'idle' && went.turn !== 0 && went.signin?.name === 'Personal'); i++) { went = await row(now); await page.waitForTimeout(100); }
+    check(went && went.id !== now && !(await sessions()).includes(now), `${L} the turn ended with the window closed: another session took its place (${JSON.stringify(went?.was)})`);
+    await fr(page, TILE, (f) => f.open('term'));
+    await waitFor(page, (t, a) => { const ag = t.frameFor(a.tile)?.testApi().agent(a.i); return !!ag && ag.sessionId === a.id && ag.status === 'idle' && /your saved sign-in: Personal/.test(ag.signinChip || '') && ag.blocks.some((x) => /account: token …0001/.test(x.text || '')); },
+      { tile: TILE, i: idx, id: went.id }, { timeout: 30000, label: 'switched once the turn ended, and the message that waited is answered there, on Personal' });
+    check(await fr(page, TILE, (f, t, i) => f.tabs[i].key, idx) === ref, `${L} in the tab it had`);
     const turned = await (await ctx.request.get(`${API}/term/sessions/${enc(now)}/events`)).text().catch(() => '');
     check(!/"cancelled"|stopReason":"cancelled/.test(turned), `${L} the turn ended on its own, not stopped`);
     check(errs.length === 0, `${L} no page errors (${errs.join(' | ')})`);

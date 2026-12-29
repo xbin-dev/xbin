@@ -21,6 +21,9 @@ import (
 const (
 	TraceFeature      = "trace/1"
 	TileDeleteFeature = "tile-delete/1"
+	// RestartWaitsFeature: POST /term/sessions/<id>/restart takes when: "idle"
+	// (docs/protocol/agents.md); an xbind before it would restart at once.
+	RestartWaitsFeature = "restart-waits/1"
 )
 
 // apiWhoami reports the caller's identity + permissions (any authenticated
@@ -42,7 +45,7 @@ func (b *Broker) apiWhoami(w http.ResponseWriter, r *http.Request) {
 	if b.Features != nil {
 		feats = append(feats, b.Features()...)
 	}
-	out["features"] = append(feats, TraceFeature, TileDeleteFeature)
+	out["features"] = append(feats, TraceFeature, TileDeleteFeature, RestartWaitsFeature)
 	if b.Users != nil { // workspace tile-creation policy (D52) — owner pickers adapt to it
 		out["tileCreation"] = b.Users.TileCreation()
 		// personalTiles (D88): may THIS caller (the human behind a tile call)
