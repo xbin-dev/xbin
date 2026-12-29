@@ -111,7 +111,7 @@ func (g *togRig) build(n string) BuildResult {
 // enter puts states into grp, as a change that has marked them does.
 func (g *togRig) enter(grp *group, states []*state) []*groupMember {
 	ms := g.r.tog.enter(grp, states, nil)
-	g.r.tog.marked(grp)
+	g.r.tog.marked(grp, false)
 	return ms
 }
 

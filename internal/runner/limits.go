@@ -32,8 +32,10 @@ type cgroupOps interface {
 	TileLeaves(compKey string) []cgroup.Leaf
 	ReadCaps(name string) (cgroup.Caps, bool)
 	OOMKills(name string) int64                // read before Remove: the counter goes with the leaf (oom.go)
+	OOMs(name string) int64                    // how often the leaf itself was full (oom.go)
 	Resize(name string, l cgroup.Limits) error // a live leaf's memory caps (leafroom.go)
 	MaySwap(name string) bool                  // whether what a leaf holds may be swapped out
+	Held(name string) (int64, bool)            // what it holds that only a swap could take from it, bytes (together_room.go)
 }
 
 // cgroups is the runner's cgroup manager; nil without one.
@@ -92,7 +94,7 @@ func (r *Runner) joinLeaf(tile, dep, leaf, sock string, pid int) *leafVersion {
 		l.MemMax, l.MemHigh = room.MemMax, room.MemHigh
 		cg.AddLimited(leaf, pid, l)
 	}
-	r.oom.joined(leaf, cg.OOMKills(leaf), !existed) // oom.go: its kills count from here
+	r.oom.joined(leaf, countOOM(cg, leaf), !existed) // oom.go: its kills count from here
 	r.room.done(leaf, in)
 	// A raise that landed after the limit was read above and before this
 	// version was in the leaf's books passed it by (ApplyLimits).
@@ -155,6 +157,8 @@ type LimitHit struct {
 	// happened at, the tile's own (0: none, or unread; ownMem). AtLimitTile
 	// reads it, and takes it.
 	OOMKills, LimitMiB int64
+	// Machine: they were for memory that ran out above the leaf (OOMEvent).
+	Machine bool
 }
 
 // AtLimitTile reports tile's leaves whose limit-hit counters cgroup can
@@ -175,9 +179,9 @@ func (r *Runner) AtLimitTile(tile string) []LimitHit {
 	for _, l := range cg.TileLeaves(util.CompKey(tile)) {
 		if mem, pids, ok := cg.AtLimit(l.Name); ok {
 			rest, nested := strings.CutPrefix(l.Name, node)
-			kills, limitMiB := r.oomOf(cg, tile, l.Name)
+			kills, limitMiB, machine := r.oomOf(cg, tile, l.Name)
 			hits = append(hits, LimitHit{Deployment: l.Deployment, Leaf: l.Name, Partition: nested && strings.HasPrefix(rest, "p-"), Mem: mem, Pids: pids,
-				OOMKills: kills, LimitMiB: limitMiB})
+				OOMKills: kills, LimitMiB: limitMiB, Machine: machine})
 		}
 	}
 	return hits

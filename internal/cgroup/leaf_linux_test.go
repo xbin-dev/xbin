@@ -418,6 +418,10 @@ func TestPrepare(t *testing.T) {
 	if p.OOMKills("sbx-none") != 0 || p.OOMKills("../x") != 0 || (&Manager{}).OOMKills("sbx-a") != 0 {
 		t.Error("OOMKills of a missing leaf, a bad name or with cgroups off")
 	}
+	// OOMs its oom
+	if n := p.OOMs("sbx-a"); n != 2 || p.OOMs("../x") != 0 || (&Manager{}).OOMs("sbx-a") != 0 {
+		t.Errorf("OOMs = %d, want 2, and 0 of a bad name or with cgroups off", n)
+	}
 }
 
 // TestSplitLeafRemoved: a tile sandbox's leaf has agent/ and sessions/

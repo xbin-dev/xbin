@@ -29,6 +29,9 @@ const lingerFor = 250 * time.Millisecond
 func (r *Runner) stopReplaced(old, by *instance) {
 	r.linger(by)
 	r.stopGen(old, drainDeadline)
+	if by != nil {
+		by.letNext() // together_room.go
+	}
 }
 
 // linger waits until every request routed before by took over has reached

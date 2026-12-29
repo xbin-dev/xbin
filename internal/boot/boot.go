@@ -138,6 +138,7 @@ type State struct {
 	// (XBIN_LIMIT_MEM): the cgroup step's where xbind's cgroup is
 	// delegated, else what the tile limits report, not enforced (D203).
 	memDefault int64
+	machineOOM machineOOM // what the kernel ended for memory that ran out for everybody (machineoom.go)
 	// importSvc and importSrc are imported tiles' update service and source
 	// (imports.go): built with the broker, started by stepImports, stopped
 	// first at shutdown.

@@ -24,6 +24,7 @@ type onceMore struct {
 	with   *group // the group whose change its next start is part of; nil: none's
 	early  bool   // as the start under way began, others of it could have their old version
 	second bool   // the start under way is the one more
+	tight  bool   // …and its group had no room for all of it twice
 	failed error  // why it didn't start, while it waits for the one more
 }
 
@@ -63,8 +64,12 @@ func (t *together) tookOver(g *group) bool {
 // more now, or what ended its wait for that.
 func (r *Runner) notStarted(s *state, why error) error {
 	s.mu.Lock()
-	early := s.tog.early
+	early, lone := s.tog.early, s.tog.lone
+	s.tog.lone = nil
 	s.mu.Unlock()
+	if lone != nil {
+		lone()
+	}
 	if early {
 		r.retryLog(s, "the start failed; it is started once more when the tiles that changed with it have taken over")
 		if err := r.awaitOver(s, why); err != nil {
@@ -112,15 +117,12 @@ func (r *Runner) awaitOver(s *state, why error) error {
 		case s.tog.turns > 0:
 			return nil // a deploy or a restart is its next start
 		case s.dirty: // it is built again, with its one more ahead of it
-			if m != nil {
-				r.tog.back(m)
-			}
 			s.takeAgainLocked()
 			return errBuildAgain
 		case closed(over) && !r.tog.tookOver(g):
 			return nil // nobody it could have asked is new
 		case closed(over), closed(soon), s.cur == nil && soon == nil: // or its old version has ended
-			s.tog.with, s.tog.second = nil, true
+			s.tog.with, s.tog.second, s.tog.tight = nil, true, r.tog.isTight(g)
 			return errBuildAgain
 		}
 		woken := s.wokenLocked()

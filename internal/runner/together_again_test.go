@@ -66,6 +66,30 @@ func (g *togRig) marked(n string) bool {
 	return s.building && s.dirty
 }
 
+// One that is saved while it is compiled or starts is old by the time it is
+// done: the others wait for the next.
+func TestTogetherSavedWhileItIsBuilt(t *testing.T) {
+	eachWait(t, func(t *testing.T, kind string) {
+		g := newTogRig(t, "a", "b")
+		g.up("a", "b")
+		_, open := g.park(kind + " b")
+		run := g.change(false, "a", "b")
+		g.waits(kind, "a")
+		again, build := g.park("build b")
+		g.r.Changed(g.cs["b"])
+		open()
+		again()
+		if n := g.started("a"); n != map[string]int{"build": 0, "health": 1}[kind] {
+			t.Errorf("a was started %d times", n)
+		}
+		g.waits(kind, "a")
+		g.serves("g1", "a", "b")
+		build()
+		run.ends(map[string]string{"a": "ok g2", "b": map[string]string{"build": "ok g2", "health": "ok g3"}[kind]})
+		settle(t, g.r, g.f)
+	})
+}
+
 // A change counts for all its tiles in one moment: while it is being marked,
 // tile by tile, what waited from before doesn't take over, which would leave
 // each of its tiles to go live by itself.
@@ -103,7 +127,7 @@ func TestTogetherTwoChangesAreMarkedWhole(t *testing.T) {
 	one, two := &group{members: map[*state]*groupMember{}}, &group{members: map[*state]*groupMember{}}
 	ms := g.r.tog.enter(one, []*state{a, b}, nil)
 	g.r.tog.enter(two, []*state{b}, nil)
-	g.r.tog.marked(one)
+	g.r.tog.marked(one, false)
 	g.arrives("a")
 	b.mu.Lock()
 	_, others, _ := g.r.arrive(b, compiled)
@@ -111,7 +135,7 @@ func TestTogetherTwoChangesAreMarkedWhole(t *testing.T) {
 	if closed(others) {
 		t.Error("they start while a change is being marked")
 	}
-	g.r.tog.marked(two)
+	g.r.tog.marked(two, false)
 	if !closed(others) {
 		t.Error("they never start")
 	}
@@ -161,6 +185,9 @@ func TestTogetherABuildFromBeforeOfAnIdleOne(t *testing.T) {
 	open()
 	again()
 	g.serves("g1", "a", "b") // b's second build is compiled: its first serves
+	if at := g.stage("b"); at != building || g.started("a") != 0 {
+		t.Errorf("the group counts b's first version (stage %d), a was started %d times", at, g.started("a"))
+	}
 	run.silent()
 	build()
 	run.ends(map[string]string{"a": "ok g2", "b": "ok g2"})

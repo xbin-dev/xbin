@@ -82,6 +82,7 @@ type instance struct {
 	// the process's own exit (a crash). The proxy resends a request whose
 	// generation failed it only because xbind retired it (Gen.Retired).
 	retired atomic.Bool
+	lone    func() // ends the turn of a start that has the room to itself (together_room.go); nil: it has none
 }
 
 type state struct {
@@ -401,6 +402,8 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 	}
 	if old != nil {
 		go r.stopReplaced(old, inst) // linger.go
+	} else {
+		inst.letNext() // together_room.go
 	}
 
 	go r.watchOwn(c, s, code, inst, g.release) // states.go

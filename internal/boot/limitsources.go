@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/broker"
+	"github.com/xbin-dev/xbin/internal/cgroup"
 	"github.com/xbin-dev/xbin/internal/limits"
 	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/sbx"
@@ -256,9 +257,12 @@ func (r *roomCache) get(k limits.Kind) limits.Capacity {
 	return c
 }
 
-// memFree is the memory a raise can still come from, bytes: MemAvailable,
-// within the headroom (memory.max − memory.current) of every cgroup from
-// xbind's own up to the root that caps it; 0 when meminfo can't be read.
+// memFree is the memory that can still be had here, bytes: MemAvailable,
+// within the headroom (memory.max less what it holds, cgroup.ReadHeld) of
+// every cgroup from xbind's own up to the root that caps it (a container's
+// own, too, which looks like the root from inside); 0 when meminfo can't be
+// read. Files that were read don't count as held, in the machine or in a
+// cgroup: the kernel takes that memory back when somebody needs it.
 func memFree() int64 {
 	free := memAvailable("/proc/meminfo")
 	b, err := os.ReadFile("/proc/self/cgroup")
@@ -271,11 +275,10 @@ func memFree() int64 {
 		if !ok {
 			continue
 		}
-		for dir := filepath.Join(root, filepath.FromSlash(rel)); len(dir) > len(root); dir = filepath.Dir(dir) {
+		for dir := filepath.Join(root, filepath.FromSlash(rel)); len(dir) >= len(root); dir = filepath.Dir(dir) {
 			lim, err1 := strconv.ParseInt(strings.TrimSpace(readFileStr(filepath.Join(dir, "memory.max"))), 10, 64)
-			cur, err2 := strconv.ParseInt(strings.TrimSpace(readFileStr(filepath.Join(dir, "memory.current"))), 10, 64)
-			if err1 == nil && err2 == nil {
-				free = min(free, max(0, lim-cur))
+			if held, ok := cgroup.ReadHeld(dir); err1 == nil && ok {
+				free = min(free, max(0, lim-held))
 			}
 		}
 	}
