@@ -1,16 +1,21 @@
-// pages_draw.go — a PDF page as the picture GET /runs/{id}/page answers
-// (files_pages.go): drawn by PDFium on white paper, with its annotations and
-// its form's fields, and written the lightest way that keeps text sharp.
+// pages_draw.go — what GET /runs/{id}/pages and /page answer (files_pages.go):
+// the size of every page of a PDF, and a page as a picture, drawn by PDFium on
+// white paper, with its annotations and its form's fields, and written the
+// lightest way that keeps text sharp.
 //
 // A page of text has few colours: the ink, a link's blue, and the shades
 // between them and the paper. As a PNG of at most 256 colours it is a third
 // of the full-colour PNG, lighter than a JPEG, and has none of a JPEG's grey
-// specks around the letters. A page with a photo, or a scan, is a JPEG.
+// specks around the letters. A page with a soft shade over some area keeps
+// its colours, for the steps of a palette show in one; a page with a photo,
+// or a scan, is a JPEG.
 package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"image"
 	"image/color"
@@ -18,6 +23,7 @@ import (
 	"image/png"
 	"math"
 	"slices"
+	"time"
 
 	"github.com/klippa-app/go-pdfium"
 	"github.com/klippa-app/go-pdfium/enums"
@@ -27,13 +33,48 @@ import (
 )
 
 const (
-	pageMaxPixels   = 12 << 20 // of one picture: 48 MiB while it is drawn
-	pageMaxSide     = 16384    // a JPEG's side ends at 65535, a browser's canvas before that
+	pageSizing      = 8 * time.Second // to measure pages; those after it are taken to be as the last one
+	pageMaxPixels   = 12 << 20        // of one picture: 48 MiB while it is drawn
+	pageMaxSide     = 16384           // a JPEG's side ends at 65535, a browser's canvas before that
 	pageJPEGQuality = 82
 	pageMaxColours  = 4096 // a page with more than this is no page of text
+	pageNear        = 8    // steps of 255 a colour may move to be one of few
 )
 
 var errPageDraw = errors.New("this page can't be drawn")
+
+// pageList is GET /pages.
+type pageList struct {
+	Version int          `json:"version"`
+	Pages   int          `json:"pages"`
+	Sizes   [][2]float64 `json:"sizes"` // width and height in points, turned as the page is shown; at most pdfMaxPages
+}
+
+// measurePages is the size of every page as it is shown, as a pageList.
+func measurePages(ctx context.Context, inst pdfium.Pdfium, ref references.FPDF_DOCUMENT, pages int) ([]byte, error) {
+	l := pageList{Pages: pages, Sizes: make([][2]float64, 0, min(pages, pdfMaxPages))}
+	size := [2]float64{612, 792} // of a page that doesn't say, or can't be read: as the one before it, or US Letter as PDFium has it
+	begun := time.Now()
+	for i := range min(pages, pdfMaxPages) {
+		if ctx.Err() != nil {
+			return nil, errPageSlow
+		}
+		if i == 0 || time.Since(begun) < pageSizing {
+			r, err := inst.FPDF_GetPageSizeByIndex(&requests.FPDF_GetPageSizeByIndex{Document: ref, Index: i})
+			if err == nil && r.Width > 0 && r.Height > 0 && !math.IsInf(r.Width+r.Height, 0) {
+				size = [2]float64{pageSide(r.Width, r.Height), pageSide(r.Height, r.Width)}
+			}
+		}
+		l.Sizes = append(l.Sizes, size)
+	}
+	return json.Marshal(l)
+}
+
+// pageSide is a page's side for its reader's layout, which divides by it: at
+// least a thousandth of the other, and never 0.
+func pageSide(side, other float64) float64 {
+	return max(math.Round(max(side, other/1000)*100)/100, 0.01)
+}
 
 // pagePixels is how large a page of pw × ph points is drawn to be w pixels
 // wide: smaller, in the page's proportions, where its height would make the
@@ -123,7 +164,7 @@ func encodePage(m *image.RGBA) ([]byte, error) {
 		if err := png.Encode(&out, few); err != nil {
 			return nil, err
 		}
-		if out.Len() <= len(few.Pix)/16 { // half a bit a pixel: no JPEG of text is less
+		if out.Len() <= len(m.Pix)/64 { // half a bit a pixel: no JPEG of text is less
 			return out.Bytes(), nil
 		}
 	}
@@ -142,7 +183,8 @@ func encodePage(m *image.RGBA) ([]byte, error) {
 type colourCount struct {
 	colour [2 * pageMaxColours]uint32 // as the pixel's bytes are; 0: free (every pixel has its fourth byte set)
 	n      [2 * pageMaxColours]int32
-	as     [2 * pageMaxColours]uint8 // its place in the palette
+	as     [2 * pageMaxColours]uint8 // its place in the palette…
+	moved  [2 * pageMaxColours]bool  // …which holds another colour, near to it
 	used   int
 }
 
@@ -165,12 +207,12 @@ func apart(a, b uint32) int {
 	return d
 }
 
-// fewColours is m with at most 256 colours, or nil where that would show:
-// each colour is its own where there are no more; else what a page has much
-// of stays as it is, and the shades at the letters' edges may move by a few
-// steps of 255, which nobody sees. It sets m's fourth bytes (PDFium leaves
-// them open).
-func fewColours(m *image.RGBA) *image.Paletted {
+// fewColours is m with at most 256 colours: each colour is its own where
+// there are no more; else what a page has much of stays as it is, and the
+// shades at the letters' edges may move by a few steps of 255, which nobody
+// sees. Where it would be seen it is m as it is, and nil where m has too many
+// colours for a PNG. It sets m's fourth bytes (PDFium leaves them open).
+func fewColours(m *image.RGBA) image.Image {
 	t := &colourCount{}
 	last, at := uint32(0), 0
 	full := false
@@ -195,16 +237,28 @@ func fewColours(m *image.RGBA) *image.Paletted {
 	}
 	palette := t.palette(len(m.Pix) / 4)
 	if palette == nil {
-		return nil
+		return m
 	}
 	out := image.NewPaletted(m.Rect, palette)
+	pixel := func(i int) uint32 { return binary.LittleEndian.Uint32(m.Pix[4*i:]) }
 	last = 0
-	var as uint8
+	row := m.Rect.Dx()
+	soft := 0 // pixels moved amid others that are moved and nearly the same: there the eye sees each step
 	for i := range out.Pix {
-		if c := binary.LittleEndian.Uint32(m.Pix[4*i:]); c != last {
-			last, as = c, t.as[t.slot(c)]
+		c := pixel(i)
+		if c != last {
+			last, at = c, t.slot(c)
 		}
-		out.Pix[i] = as
+		out.Pix[i] = t.as[at]
+		if t.moved[at] && i >= 2*row {
+			left, above := pixel(i-2), pixel(i-2*row) // (not those beside it: that near to each other are a letter's shades too)
+			if apart(c, left) <= pageNear && apart(c, above) <= pageNear && t.moved[t.slot(left)] && t.moved[t.slot(above)] {
+				soft++
+			}
+		}
+	}
+	if soft > len(out.Pix)/1000 {
+		return m
 	}
 	return out
 }
@@ -226,7 +280,6 @@ func (t *colourCount) palette(all int) color.Palette {
 	})
 	try := func(within int) []uint32 {
 		var chosen []uint32
-		moved := 0
 		for _, i := range order {
 			c := t.colour[i]
 			best, near := -1, within+1
@@ -238,20 +291,19 @@ func (t *colourCount) palette(all int) color.Palette {
 					}
 				}
 			}
+			t.moved[i] = best >= 0
 			if best < 0 {
 				if len(chosen) == 256 {
 					return nil
 				}
 				chosen = append(chosen, c)
 				best = len(chosen) - 1
-			} else if moved += int(t.n[i]); moved > all/4 { // a picture's soft shades, not letters' edges
-				return nil
 			}
 			t.as[i] = uint8(best)
 		}
 		return chosen
 	}
-	for _, within := range []int{0, 4, 8} {
+	for _, within := range []int{0, 4, pageNear} {
 		if within == 0 && t.used > 256 {
 			continue
 		}

@@ -23,6 +23,8 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"reflect"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -38,7 +40,8 @@ import (
 )
 
 const (
-	pdfMemPages    = 6144 // 384 MiB of wasm linear memory, at most
+	pdfMemPages    = 6144      // 384 MiB of wasm linear memory, at most
+	pdfHeap        = 768 << 20 // what this process's memory is held to while a PDF is open: holdMemory
 	pdfCallTimeout = 60 * time.Second
 	pdfMaxPages    = 2000
 	pdfViewDPI     = 110
@@ -60,6 +63,7 @@ var (
 
 var (
 	errPDFLocked = errors.New("the PDF is password-protected")
+	errPDFSealed = errors.New("the PDF is protected by something other than a password (a certificate, a rights service), or its protection is damaged")
 	errPDFBusy   = errors.New("the PDF reader is busy")
 )
 
@@ -97,6 +101,7 @@ func pdfiumPool() (pdfium.Pool, error) {
 		if pdfErr != nil {
 			pdfErr = fmt.Errorf("the PDF reader didn't start: %w", pdfErr)
 		}
+		debug.FreeOSMemory() // (compiling it took 300 MB, which is garbage now)
 	})
 	return pdfPool, pdfErr
 }
@@ -131,6 +136,7 @@ func onPDF(ctx context.Context, data []byte, fn func(inst pdfium.Pdfium, doc ref
 	if err != nil {
 		return fmt.Errorf("%w: %w", errPDFBusy, err)
 	}
+	defer holdMemory()()
 	done := make(chan error, 1)
 	go pdfOn(inst, data, fn, done)
 	select {
@@ -139,8 +145,36 @@ func onPDF(ctx context.Context, data []byte, fn func(inst pdfium.Pdfium, doc ref
 		return err
 	case <-ctx.Done():
 		_ = inst.Kill()
+		go func() { // (once the killed call has noticed)
+			<-done
+			forget(inst)
+		}()
 		return fmt.Errorf("reading the PDF took too long (%v) — try fewer pages", pdfCallTimeout)
 	}
+}
+
+// holdMemory has the garbage collected in time until what it returns is
+// called. An instance's memory grows by being copied to a larger piece, and
+// the pieces a large page leaves so came to more than a gigabyte before they
+// were collected: with that the backend is near the 2 GiB a tile is killed at.
+func holdMemory() func() {
+	was := debug.SetMemoryLimit(-1)
+	if was <= pdfHeap { // (it is run with less: GOMEMLIMIT)
+		return func() {}
+	}
+	debug.SetMemoryLimit(pdfHeap)
+	return func() { debug.SetMemoryLimit(was) }
+}
+
+// forget lets go of the memory of an instance that was killed, once the last
+// call in it is over. go-pdfium keeps what a form is drawn with (drawFields)
+// in a table of its own until that is closed, and the instance with it; in a
+// killed one nothing is closed any more, and its memory, up to pdfMemPages,
+// stayed for good. There is no call for this: it is taken out by its name.
+func forget(inst pdfium.Pdfium) {
+	defer func() { _ = recover() }() // (a go-pdfium that is made otherwise: then it stays)
+	mem := reflect.ValueOf(inst.GetImplementation()).Elem().FieldByName("Module").MethodByName("Memory").Call(nil)[0]
+	mem.Elem().Elem().FieldByName("Buffer").SetZero()
 }
 
 // pdfOn is withPDF's goroutine: it reports on done what pdfDo returns. The
@@ -182,6 +216,8 @@ func pdfOpenErr(err error) error {
 	switch {
 	case strings.Contains(strings.ToLower(s), "password"):
 		return errPDFLocked
+	case strings.Contains(strings.ToLower(s), "encryption"):
+		return errPDFSealed
 	case strings.Contains(strings.ToLower(s), "format"), strings.Contains(strings.ToLower(s), "file"):
 		return fmt.Errorf("not a readable PDF (%v)", err)
 	}

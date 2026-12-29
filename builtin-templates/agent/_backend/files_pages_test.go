@@ -6,6 +6,7 @@ package main
 
 import (
 	"bytes"
+	"compress/zlib"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,9 +19,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"runtime"
+	"runtime/debug"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/klippa-app/go-pdfium"
+	"github.com/klippa-app/go-pdfium/references"
 )
 
 // rawPDF puts objects (numbered from 1; the first is the catalog) in a PDF,
@@ -44,6 +51,12 @@ func rawPDF(trailer string, objs ...string) []byte {
 
 func pdfStream(dict, s string) string {
 	return fmt.Sprintf("<< /Length %d %s >>\nstream\n%s\nendstream", len(s), dict, s)
+}
+
+// sealedPDF is protected by a certificate: there is no password to it.
+func sealedPDF() []byte {
+	return rawPDF("/Encrypt << /Filter /Adobe.PubSec /SubFilter /adbe.pkcs7.s4 /V 1 /R 2 /Recipients [<00>] >> /ID [<00> <00>]",
+		"<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
 }
 
 // lockedPDF asks for a password: no one's opens it.
@@ -86,6 +99,7 @@ func TestPagesRoutes(t *testing.T) {
 		}
 	}
 	upload(t, ag, id, "locked.pdf", "application/pdf", lockedPDF())
+	upload(t, ag, id, "sealed.pdf", "application/pdf", sealedPDF())
 	upload(t, ag, id, "broken.pdf", "application/pdf", append([]byte("%PDF-1.4\n"), 0, 1, 2, 3))
 	upload(t, ag, id, "shot.png", "image/png", tinyPNG(t, 4, 4))
 	get := func(c caller, route string) *httptest.ResponseRecorder {
@@ -117,6 +131,8 @@ func TestPagesRoutes(t *testing.T) {
 	}{
 		"pages?path=locked.pdf":          {422, "protected by a password"},
 		"page?path=locked.pdf":           {422, "protected by a password"},
+		"pages?path=sealed.pdf":          {422, "protected: it can't be opened here"},
+		"page?path=sealed.pdf":           {422, "protected: it can't be opened here"},
 		"pages?path=broken.pdf":          {422, "damaged, or not a PDF"},
 		"page?path=broken.pdf&n=3":       {422, "damaged, or not a PDF"},
 		"pages?path=shot.png":            {415, "not a PDF"},
@@ -181,7 +197,7 @@ func TestPagesDrawn(t *testing.T) {
 	}
 	data := rawPDF("",
 		"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [8 0 R] >> >>",
-		"<< /Type /Pages /Kids [3 0 R 4 0 R 10 0 R 11 0 R] /Count 4 >>",
+		"<< /Type /Pages /Kids [3 0 R 4 0 R 10 0 R 11 0 R 14 0 R] /Count 5 >>",
 		// half red over nothing, an annotation (blue) and a field (green)
 		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 5 0 R /Resources << /ExtGState << /G 6 0 R >> >> /Annots [7 0 R 8 0 R] >>",
 		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Rotate 90 /Contents 9 0 R >>",
@@ -193,6 +209,7 @@ func TestPagesDrawn(t *testing.T) {
 		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 14000] >>",
 		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 14000 1] >>",
 		box("0 0 1"), box("0 1 0"),
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 0.001] >>",
 	)
 	ctx := context.Background()
 	ag := newTestAgent(t, newTestDB(t))
@@ -235,8 +252,9 @@ func TestPagesDrawn(t *testing.T) {
 	if b := draw(4, 256).Bounds(); b != image.Rect(0, 0, 256, 1) {
 		t.Fatalf("a wide page: %v", b)
 	}
+	// a page is laid out by its sides, so none is 0 or too short to divide by
 	out, err := pageDesks.ask(ctx, ag, "drawn", 0, 0)
-	if want := `{"version":0,"pages":4,"sizes":[[200,100],[100,200],[100,14000],[14000,1]]}`; err != nil || string(out) != want {
+	if want := `{"version":0,"pages":5,"sizes":[[200,100],[100,200],[100,14000],[14000,14],[300,0.3]]}`; err != nil || string(out) != want {
 		t.Fatalf("sizes: %s %v, want %s", out, err, want)
 	}
 }
@@ -299,6 +317,16 @@ func TestPageEncoding(t *testing.T) {
 			if !near(got, x, y, m.RGBAAt(x, y)) && apart(pixelOf(got, x, y), pixelOf(m, x, y)) > 8 {
 				t.Fatalf("%d,%d is %v, was %v", x, y, got.At(x, y), m.At(x, y))
 			}
+		}
+	}
+	// the same with a soft shade, a tenth of the page: in a palette it would go in steps
+	for x := range 240 {
+		draw.Draw(m, image.Rect(x, 500, x+1, 700), image.NewUniform(color.RGBA{uint8(255 - x/4), uint8(x), uint8(x * 255 / 240), 255}), image.Point{}, draw.Src)
+	}
+	got, _ = kind(m)
+	for x := 10; x < 230; x++ {
+		if was, is := apart(pixelOf(m, x, 600), pixelOf(m, x-1, 600)), apart(pixelOf(got, x, 600), pixelOf(got, x-1, 600)); is > was+3 {
+			t.Fatalf("a soft shade goes on by %d of 255 at %d, was %d", is, x, was)
 		}
 	}
 	for y := range 800 { // a photo, as good as
@@ -494,5 +522,215 @@ func TestPagesBrokenForAll(t *testing.T) {
 	until(t, "done", d.idle)
 	if _, err := d.ask(context.Background(), ag, "nowhere", 1, 256); !errors.As(err, &errPagesLoad{}) {
 		t.Fatalf("no such blob: %v", err)
+	}
+}
+
+// inflates is a stream of about mib MiB of boxes, in a few hundred KiB: the
+// second of two pieces that are flushed one by one repeats as often as one
+// likes, for all it refers to is the piece before it.
+func inflates(mib int) string {
+	var z bytes.Buffer
+	zw := zlib.NewWriter(&z)
+	piece := bytes.Repeat([]byte("0 0 1 1 re f\n"), 1<<20/13)
+	var ends [2]int
+	for i := range ends {
+		_, _ = zw.Write(piece)
+		_ = zw.Flush()
+		ends[i] = z.Len()
+	}
+	return z.String() + strings.Repeat(string(z.Bytes()[ends[0]:]), mib-2)
+}
+
+// A page that takes all of the reader's memory costs itself alone, and not
+// those that were asked for with it.
+func TestPagesAfterABadOne(t *testing.T) {
+	d, ag := deskFixture(t)
+	ctx := context.Background()
+	page := "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents %d 0 R >>"
+	data := rawPDF("", "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>", fmt.Sprintf(page, 5), fmt.Sprintf(page, 6),
+		pdfStream("/Filter /FlateDecode", inflates(500)), pdfStream("", "1 0 0 rg 0 0 200 200 re f"))
+	if err := ag.blobs.Put(ctx, "bad", data, mimePDF); err != nil {
+		t.Fatal(err)
+	}
+	if err := takePDF(ctx); err != nil { // (so that both are asked for before the first is begun)
+		t.Fatal(err)
+	}
+	type answer struct {
+		out []byte
+		err error
+	}
+	var got [2]chan answer
+	for i := range got {
+		got[i] = make(chan answer, 1)
+		go func() { out, err := d.ask(ctx, ag, "bad", i+1, 2048); got[i] <- answer{out, err} }()
+		until(t, "asked", func() bool {
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			return d.docs["bad"] != nil && len(d.docs["bad"].queue) == i+1
+		})
+	}
+	leavePDF()
+	if a := <-got[0]; !errors.Is(a.err, errPageDraw) {
+		t.Errorf("500 MiB of boxes: %v", a.err)
+	}
+	if a := <-got[1]; a.err != nil {
+		t.Errorf("the page after it: %v", a.err)
+	} else if m, _, err := image.Decode(bytes.NewReader(a.out)); err != nil || !near(m, 1000, 1000, color.RGBA{255, 0, 0, 255}) {
+		t.Errorf("the page after it: %v", err)
+	}
+	until(t, "done", d.idle)
+}
+
+// lentBlobs gives everybody a copy, and knows how many are still held.
+type lentBlobs struct {
+	*memBlobs
+	held  atomic.Int32
+	asked func(path string)
+}
+
+func (l *lentBlobs) Get(ctx context.Context, path string) ([]byte, error) {
+	l.asked(path)
+	b, err := l.memBlobs.Get(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	b = bytes.Clone(b)
+	l.held.Add(1)
+	runtime.AddCleanup(&b[0], func(int32) { l.held.Add(-1) }, 0)
+	return b, nil
+}
+
+// Of all the documents that are looked at, the file of one is in memory: the
+// one whose turn it is, not those that wait for their next.
+func TestPagesOneFile(t *testing.T) {
+	d, ag := deskFixture(t)
+	if _, err := pdfiumPool(); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	left := int32(-1)
+	blobs := &lentBlobs{memBlobs: newMemBlobs()}
+	blobs.asked = func(path string) {
+		for i := 0; path == "c" && i < 100 && left != 0; i++ { // (a copy counts as held until it was collected)
+			runtime.GC()
+			time.Sleep(5 * time.Millisecond)
+			left = blobs.held.Load()
+		}
+	}
+	ag.blobs, ag.blobCache = blobs, newBlobCache(0) // (without the few small ones that are kept beside)
+	if err := takePDF(ctx); err != nil {
+		t.Fatal(err)
+	}
+	answered := make(chan error, 9)
+	for _, blob := range []string{"a", "b", "c"} {
+		if err := blobs.Put(ctx, blob, tinyPDF("1", "2", "3"), mimePDF); err != nil {
+			t.Fatal(err)
+		}
+		for n := 1; n <= 3; n++ {
+			go func() { _, err := d.ask(ctx, ag, blob, n, 256); answered <- err }()
+		}
+		until(t, "asked", func() bool {
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			return d.docs[blob] != nil && len(d.docs[blob].queue) == 3
+		})
+	}
+	until(t, "in line", func() bool { return d.inLine.Load() == 2 })
+	leavePDF()
+	for range 9 {
+		if err := <-answered; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if left != 0 { // a and b have had a page drawn, and wait for the next
+		t.Fatalf("%d other files were in memory when the third was read", left)
+	}
+	until(t, "done", d.idle)
+}
+
+// While a PDF is open the process's memory is held down, and not after.
+func TestPDFMemoryHeld(t *testing.T) {
+	if testing.Short() {
+		t.Skip("compiles the PDFium module (seconds)")
+	}
+	was, open := debug.SetMemoryLimit(-1), int64(0)
+	if err := withPDF(context.Background(), tinyPDF("x"), func(pdfium.Pdfium, references.FPDF_DOCUMENT, int) error {
+		open = debug.SetMemoryLimit(-1)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if after := debug.SetMemoryLimit(-1); open > pdfHeap || after != was {
+		t.Fatalf("held to %d MiB while it was open, %d before and %d after", open>>20, was>>20, after>>20)
+	}
+}
+
+// A call that is stopped in time says so whichever of the two that know of it
+// answers first; and what it had in memory is let go of, a form's too.
+func TestPagesStopped(t *testing.T) {
+	d, ag := deskFixture(t)
+	ctx := context.Background()
+	was := pageTime
+	defer func() { pageTime = was }()
+	put := func(blob string, data []byte) {
+		t.Helper()
+		if err := ag.blobs.Put(ctx, blob, data, mimePDF); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// each form is drawn ten times by the next: 10^9 boxes
+	objs := []string{"<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R /Resources << /XObject << /X 5 0 R >> >> >>", pdfStream("", "/X Do")}
+	for n := 6; n < 14; n++ {
+		objs = append(objs, pdfStream(fmt.Sprintf("/Type /XObject /Subtype /Form /BBox [0 0 200 100] /Resources << /XObject << /X %d 0 R >> >>", n), strings.Repeat("/X Do ", 10)))
+	}
+	put("slow", rawPDF("", append(objs, pdfStream("/Type /XObject /Subtype /Form /BBox [0 0 200 100]", strings.Repeat("0 0 1 1 re f ", 10)))...))
+	for i := range 30 {
+		pageTime = time.Duration(20+i) * time.Millisecond
+		if _, err := d.ask(ctx, ag, "slow", 1, 256); !errors.Is(err, errPageSlow) {
+			t.Fatalf("stopped after %v: %v", pageTime, err)
+		}
+	}
+	until(t, "done", d.idle)
+
+	// a form of so many fields that PDFium reads them for minutes, one of them without a look
+	const fields = 40000
+	objs = []string{"", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Annots [4 0 R] >>"}
+	refs := make([]string, fields)
+	for i := range refs {
+		refs[i] = fmt.Sprintf("%d 0 R", 4+i)
+		objs = append(objs, fmt.Sprintf("<< /Type /Annot /Subtype /Widget /FT /Tx /T (f%d) /Rect [0 0 40 40] /F 4 >>", i))
+	}
+	objs[0] = "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [" + strings.Join(refs, " ") + "] >> >>"
+	put("form", rawPDF("", objs...))
+	heap := func() int {
+		runtime.GC()
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		return int(m.HeapAlloc >> 20)
+	}
+	before := heap()
+	pageTime = time.Second
+	if _, err := d.ask(ctx, ag, "form", 1, 256); !errors.Is(err, errPageSlow) {
+		t.Fatalf("a form that takes minutes: %v", err)
+	}
+	until(t, "done", d.idle)
+	left := 0
+	for range 50 {
+		if left = heap() - before; left < 12 {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatalf("%d MiB are left of a document that was closed", left)
+}
+
+// However long it takes to open a document and to do what was begun last, an
+// opening ends before withPDF's own time is over: that has no word for whose
+// fault it was.
+func TestPageTimes(t *testing.T) {
+	if all := pageTime + pageStint + pageTime; all > pdfCallTimeout {
+		t.Fatalf("an opening may take %v, and has %v", all, pdfCallTimeout)
 	}
 }

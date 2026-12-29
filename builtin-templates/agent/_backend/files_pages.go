@@ -34,7 +34,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -45,14 +44,12 @@ import (
 
 	"github.com/klippa-app/go-pdfium"
 	"github.com/klippa-app/go-pdfium/references"
-	"github.com/klippa-app/go-pdfium/requests"
 	xbin "github.com/xbin-dev/xbin/sdk"
 )
 
 const (
-	pageStint   = 25 * time.Second // of one opening, before the document is opened anew (with pageTime: under pdfCallTimeout)
+	pageStint   = 10 * time.Second // of one opening, before the document is opened anew (with pageTime to open it and for the last job: under pdfCallTimeout)
 	pageWait    = 45 * time.Second // for an answer, a turn at the reader included
-	pageSizing  = 8 * time.Second  // to measure pages; those after it are taken to be as the last one
 	pageAhead   = 2
 	pageKept    = 32 << 20
 	pageRev     = 1 // counts what the same page is answered with (as sheetRev does)
@@ -68,6 +65,7 @@ var pageTime = 25 * time.Second
 var (
 	errPagesNot    = errors.New("not a PDF")
 	errPagesLocked = errors.New("protected by a password")
+	errPagesSealed = errors.New("protected: it can't be opened here")
 	errPagesBroken = errors.New("damaged, or not a PDF")
 	errPageSlow    = errors.New("it takes too long to read")
 	errPagesBusy   = errors.New("still reading it: try again")
@@ -86,13 +84,6 @@ func (n errPageNone) Error() string {
 // errPagesLoad: the file isn't at fault. The store didn't give it, or there
 // is nothing to read it with.
 type errPagesLoad struct{ error }
-
-// pageList is GET /pages.
-type pageList struct {
-	Version int          `json:"version"`
-	Pages   int          `json:"pages"`
-	Sizes   [][2]float64 `json:"sizes"` // width and height in points, turned as the page is shown; at most pdfMaxPages
-}
 
 // --- what is asked, and who sees to it --------------------------------------
 
@@ -121,14 +112,15 @@ type pageDoc struct {
 	ahead   int                 // …how many after it were drawn unasked…
 	on      bool                // …and whether that is to be done
 	stop    context.CancelFunc  // ends the wait for the reader
-	data    []byte              // the file, for work alone
 }
 
 type pageDesk struct {
 	mu     sync.Mutex
 	docs   map[string]*pageDoc
 	kept   *blobCache
-	turn   chan struct{} // of the documents here, the one that may stand in line for the reader
+	turn   chan struct{} // of the documents here, the one that may stand in line for the reader…
+	file   []byte        // …with its file: of them all, only that one's is in memory…
+	fileOf string        // …and this is whose it is
 	inLine atomic.Int32  // the others
 	hands  chan struct{} // pages drawn and not yet written as a file: 48 MiB each, at worst
 }
@@ -254,21 +246,20 @@ func (d *pageDesk) tidy(doc *pageDoc) {
 // work opens a document, again where it had to be closed in between, until
 // its queue is empty.
 func (d *pageDesk) work(doc *pageDoc) {
-	for {
+	for more := true; more; {
 		d.inLine.Add(1)
 		d.turn <- struct{}{}
 		d.inLine.Add(-1)
 		d.open(doc)
-		<-d.turn
 		d.mu.Lock()
 		doc.on = false
-		if len(doc.queue) == 0 {
-			doc.working, doc.data = false, nil
+		if more = len(doc.queue) > 0; !more {
+			doc.working = false
 			d.tidy(doc)
-			d.mu.Unlock()
-			return
+			d.file, d.fileOf = nil, ""
 		}
 		d.mu.Unlock()
+		<-d.turn
 	}
 }
 
@@ -284,7 +275,7 @@ func (d *pageDesk) open(doc *pageDoc) {
 	}
 	doc.stop = stop
 	d.mu.Unlock()
-	err := doc.load(wait)
+	err := d.load(wait, doc)
 	if err == nil {
 		err = takePDF(wait)
 	}
@@ -300,7 +291,7 @@ func (d *pageDesk) open(doc *pageDoc) {
 	d.mu.Unlock()
 	ctx, cancel := context.WithCancel(context.Background())
 	watch := time.AfterFunc(pageTime, cancel) // set anew for every job: serve
-	err = onPDF(ctx, doc.data, func(inst pdfium.Pdfium, ref references.FPDF_DOCUMENT, pages int) error {
+	err = onPDF(ctx, d.file, func(inst pdfium.Pdfium, ref references.FPDF_DOCUMENT, pages int) error {
 		d.serve(ctx, doc, watch, inst, ref, pages)
 		return nil
 	})
@@ -310,28 +301,32 @@ func (d *pageDesk) open(doc *pageDoc) {
 	leavePDF()
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if late || err == nil {
+	j := doc.at // begun and not over: a call that didn't come back, or the library failed in it
+	switch {
+	case late:
 		err = errPageSlow
-	}
-	switch j := doc.at; {
-	case j == nil && !doc.opened: // it doesn't open
-		d.failLocked(doc, err)
-	case j == nil:
-	case j != nil && late: // a call that didn't come back
-		d.endLocked(doc, j, nil, errPageSlow)
-	case j != nil && j.n == 0: // the library failed in it
-		d.endLocked(doc, j, nil, errPagesBroken)
+	case j != nil && j.n == 0:
+		err = errPagesBroken
 	case j != nil:
-		d.endLocked(doc, j, nil, errPageDraw)
+		err = errPageDraw
+	}
+	switch {
+	case j != nil:
+		d.endLocked(doc, j, nil, err)
+	case !doc.opened: // (then err is why)
+		d.failLocked(doc, err)
 	}
 }
 
-// load has the file at hand, and what reads it.
-func (doc *pageDoc) load(ctx context.Context) (err error) {
-	if doc.data == nil {
-		if doc.data, err = doc.ag.readBlob(ctx, doc.blob); err != nil {
+// load has the document's file at hand, and what reads it.
+func (d *pageDesk) load(ctx context.Context, doc *pageDoc) error {
+	if d.fileOf != doc.blob {
+		d.file, d.fileOf = nil, "" // (the last one's, before there are two)
+		data, err := doc.ag.readBlob(ctx, doc.blob)
+		if err != nil {
 			return errPagesLoad{err}
 		}
+		d.file, d.fileOf = data, doc.blob
 	}
 	if _, err := pdfiumPool(); err != nil {
 		return errPagesLoad{err}
@@ -394,7 +389,9 @@ func (d *pageDesk) has(doc *pageDoc, n, w int) bool {
 	return ok
 }
 
-// serve does a document's jobs while it is open.
+// serve does a document's jobs while it is open. A page that can't be drawn is
+// the last: it may have used up the instance's memory, and in that no other
+// page can be drawn either.
 func (d *pageDesk) serve(ctx context.Context, doc *pageDoc, watch *time.Timer, inst pdfium.Pdfium, ref references.FPDF_DOCUMENT, pages int) {
 	begun := time.Now()
 	for {
@@ -409,8 +406,8 @@ func (d *pageDesk) serve(ctx context.Context, doc *pageDoc, watch *time.Timer, i
 			d.end(doc, j, out, err)
 		case j.n > pages:
 			d.end(doc, j, nil, errPageNone(pages))
-		default:
-			d.draw(doc, j, inst, ref)
+		case !d.draw(ctx, doc, j, inst, ref):
+			return
 		}
 		if time.Since(begun) > pageStint || pdfInLine.Load() > 0 || d.inLine.Load() > 0 {
 			return
@@ -418,8 +415,9 @@ func (d *pageDesk) serve(ctx context.Context, doc *pageDoc, watch *time.Timer, i
 	}
 }
 
-// draw draws a page and has it written as a file while the next is drawn.
-func (d *pageDesk) draw(doc *pageDoc, j *pageJob, inst pdfium.Pdfium, ref references.FPDF_DOCUMENT) {
+// draw draws a page and has it written as a file while the next is drawn;
+// false: it can't be drawn.
+func (d *pageDesk) draw(ctx context.Context, doc *pageDoc, j *pageJob, inst pdfium.Pdfium, ref references.FPDF_DOCUMENT) bool {
 	d.hands <- struct{}{}
 	handed := false
 	defer func() { // (deferred: drawPage may panic, and open answers for that)
@@ -429,8 +427,12 @@ func (d *pageDesk) draw(doc *pageDoc, j *pageJob, inst pdfium.Pdfium, ref refere
 	}()
 	m, err := drawPage(inst, ref, j.n-1, j.w)
 	if err != nil {
-		d.end(doc, j, nil, errPageDraw)
-		return
+		err = errPageDraw
+		if ctx.Err() != nil { // (a killed call may be back here before open has answered for it)
+			err = errPageSlow
+		}
+		d.end(doc, j, nil, err)
+		return false
 	}
 	d.mu.Lock()
 	if doc.at == j { // (not so once open has given it up)
@@ -448,26 +450,7 @@ func (d *pageDesk) draw(doc *pageDoc, j *pageJob, inst pdfium.Pdfium, ref refere
 		}()
 		out, err = encodePage(m)
 	}()
-}
-
-// measurePages is the size of every page as it is shown, as a pageList.
-func measurePages(ctx context.Context, inst pdfium.Pdfium, ref references.FPDF_DOCUMENT, pages int) ([]byte, error) {
-	l := pageList{Pages: pages, Sizes: make([][2]float64, 0, min(pages, pdfMaxPages))}
-	size := [2]float64{612, 792} // of a page that doesn't say, or can't be read: as the one before it, or US Letter as PDFium has it
-	begun := time.Now()
-	for i := range min(pages, pdfMaxPages) {
-		if ctx.Err() != nil {
-			return nil, errPageSlow
-		}
-		if i == 0 || time.Since(begun) < pageSizing {
-			r, err := inst.FPDF_GetPageSizeByIndex(&requests.FPDF_GetPageSizeByIndex{Document: ref, Index: i})
-			if err == nil && r.Width > 0 && r.Height > 0 && !math.IsInf(r.Width+r.Height, 0) {
-				size = [2]float64{math.Round(r.Width*100) / 100, math.Round(r.Height*100) / 100}
-			}
-		}
-		l.Sizes = append(l.Sizes, size)
-	}
-	return json.Marshal(l)
+	return true
 }
 
 // --- the routes -----------------------------------------------------------------
@@ -517,6 +500,8 @@ func refusePDF(w http.ResponseWriter, r *http.Request, err error) {
 		code, err = http.StatusServiceUnavailable, errPagesBusy
 	case errors.Is(err, errPDFLocked):
 		err = errPagesLocked
+	case errors.Is(err, errPDFSealed):
+		err = errPagesSealed
 	case errors.Is(err, errPageDraw), errors.Is(err, errPageSlow):
 	default:
 		err = errPagesBroken
