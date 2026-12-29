@@ -84,7 +84,7 @@ func TestSheetDeletedEverywhere(t *testing.T) {
 	mustContain(t, "workbook", d.part("e.xlsx", "xl/workbook.xml"), `<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">#REF!$1:$1,Sum!$A:$A</definedName><definedName name="Rate">#REF!$B$1<`, `<sheets><sheet name="Sum"`, `activeTab="0"`)
 	mustContain(t, "formulas", d.part("e.xlsx", "xl/worksheets/sheet2.xml"), `tabSelected="1"`, `<f>SUM(#REF!A1:B1)&amp;"Data 1!"</f><v>#REF!</v>`, `<f>SUM(Sum:Last!A1)</f>`, `<f t="shared" ref="C1:C2" si="0">DATA_1+#REF!A1</f>`,
 		`<f>SUM(#REF!)+Rate</f><v>#REF!</v>`, `<formula>#REF!A1&gt;1</formula>`, `location="'Data 1'!A1"`, `<xm:f>#REF!A1:B1</xm:f>`)
-	mustContain(t, "chart", d.part("e.xlsx", "xl/charts/chart1.xml"), `<c:f>#REF!$A$1:$A$3</c:f>`)
+	mustContain(t, "chart", d.part("e.xlsx", "xl/charts/chart1.xml"), `<c:f>#REF!</c:f>`)
 	mustContain(t, "types", d.part("e.xlsx", "[Content_Types].xml"), "sheet2.xml", "chart1.xml")
 	mustLack(t, "types", d.part("e.xlsx", "[Content_Types].xml"), "sheet1.xml", "table1.xml", "calcChain")
 	mustLack(t, "rels", d.part("e.xlsx", "xl/_rels/workbook.xml.rels"), "sheet1.xml", "calcChain")

@@ -156,8 +156,9 @@ func (w *sheetWriter) results(b *viewBook, p *bookParts, data []byte) error {
 			}
 		}
 	}
+	var reach *sheetReach
 	if changed {
-		w.reach(b, data, fates, held)
+		reach = w.reach(b, data, fates, held)
 	}
 	for i, sh := range b.sheets {
 		if sh.Chart || sh.data == nil {
@@ -184,6 +185,11 @@ func (w *sheetWriter) results(b *viewBook, p *bookParts, data []byte) error {
 		}
 		if len(is) != len(was) || string(is) != string(was) {
 			p.put(p.key(sh.part), is)
+		}
+	}
+	if changed || slices.ContainsFunc(w.ops, func(op sheetOp) bool { return strings.EqualFold(op.Op, "chart") }) {
+		if err := p.drawnCells(w.ctx, b, data, reach); err != nil {
+			return err
 		}
 	}
 	if changed {

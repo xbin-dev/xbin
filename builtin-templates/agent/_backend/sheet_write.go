@@ -17,6 +17,7 @@
 //	sheet_store.go         what the formulas come to then, in the file and
 //	                       for the answer
 //	sheet_write_reach.go   which results the change reaches
+//	sheet_store_charts.go  what charts and text boxes keep of the cells
 //	sheet_write_check.go   what is wrong with the formulas that were written
 package main
 

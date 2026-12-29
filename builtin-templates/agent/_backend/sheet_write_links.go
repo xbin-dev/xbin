@@ -123,6 +123,16 @@ func (m *sheetMove) without(first, last string, begins bool) (string, string) {
 	return first, m.order[j-step]
 }
 
+// series is formula for what a chart is made of, which is nothing at all
+// without the sheet.
+func (m *sheetMove) series(f string) (string, bool) {
+	is, did := m.formula(f)
+	if did && m.to == "" {
+		is = "#REF!"
+	}
+	return is, did
+}
+
 // place is where a link leads within the workbook: Data!A1, in quotes or not,
 // whatever is in the name. (One to a sheet that goes stays, as in Excel.)
 func (m *sheetMove) place(s string) (string, bool) {
@@ -271,7 +281,7 @@ func (m *sheetMove) part(src []byte, r *relinked, on string) *partPatch {
 				count(&r.rules, text(m.formula))
 				continue
 			} else if !cells {
-				chart = text(m.formula) || chart
+				chart = text(m.series) || chart
 				continue
 			}
 			si := ""

@@ -42,22 +42,29 @@ func (w *sheetWriter) chart(f *excelize.File, sheet string, op *sheetOp) error {
 		}
 		return fmt.Sprintf("'%s'!$%s$%d:$%s$%d", strings.ReplaceAll(on, "'", "''"), colName(r.c1), r.r1, colName(r.c2), r.r2)
 	}
-	// a series' name in a chart is a cell: the header above its values when
-	// it says the name (or no name was given), a cell named outright, else none
+	// a series' name in a chart is a cell: the header above its values, or
+	// before them where they stand in a row, when it says the name (or no name
+	// was given); a cell named outright; else the name as it was given
+	// (sheet_store_charts.go writes that, for which excelize has no place)
 	name := func(s chartSeries) string {
 		if strings.Contains(s.Name, "!") {
 			return ref(s.Name)
 		}
-		if on, r, ok := area(s.Values); ok && r.r1 > 1 {
-			hc := cellName(r.c1, r.r1-1)
-			if v, _ := f.GetCellValue(on, hc); s.Name == "" || strings.EqualFold(strings.TrimSpace(v), strings.TrimSpace(s.Name)) {
+		if on, r, ok := area(s.Values); ok {
+			hc := ""
+			if r.r1 == r.r2 && r.c1 < r.c2 && r.c1 > 1 {
+				hc = cellName(r.c1-1, r.r1)
+			} else if r.r1 > 1 {
+				hc = cellName(r.c1, r.r1-1)
+			}
+			if v, _ := f.GetCellValue(on, hc); hc != "" && (s.Name == "" || strings.EqualFold(strings.TrimSpace(v), strings.TrimSpace(s.Name))) {
 				return ref(sheetPrefix(on, "") + hc)
 			}
 		}
 		if _, _, err := excelize.CellNameToCoordinates(strings.ToUpper(s.Name)); err == nil {
 			return ref(s.Name)
 		}
-		return ""
+		return s.Name
 	}
 	ch := &excelize.Chart{Type: t, Title: excelize.ChartTitle{Paragraph: []excelize.RichTextRun{{Text: op.Title}}}}
 	for _, s := range op.Series[:min(len(op.Series), 16)] {

@@ -55,7 +55,7 @@ type reachWaits struct {
 
 // reach decides what becomes of the results that are in the file and weren't
 // calculated here.
-func (w *sheetWriter) reach(b *viewBook, data []byte, fates [][]byte, held [][]heldValue) {
+func (w *sheetWriter) reach(b *viewBook, data []byte, fates [][]byte, held [][]heldValue) *sheetReach {
 	r := &sheetReach{b: b, byName: map[string]int{}, wrote: make([][]xlsxRange, len(b.sheets)), other: make([]map[int]*rowSet, len(b.sheets)),
 		moved: w.regrouped, left: reachWork, named: map[string]*reachName{}}
 	r.names = (&sheetCalc{b: b, ctx: w.ctx, data: data, look: 1 << 30}).named()
@@ -117,6 +117,7 @@ func (w *sheetWriter) reach(b *viewBook, data []byte, fates [][]byte, held [][]h
 			}
 		}
 	}
+	return r
 }
 
 // spread goes from one to the next, until none is reached any more; down and
