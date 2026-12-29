@@ -79,3 +79,32 @@ func TestDocsNextRange(t *testing.T) {
 		}
 	}
 }
+
+// Ranges as people and models write them.
+func TestDocsAskedRange(t *testing.T) {
+	const cols, rows = 1 << 14, 1 << 20
+	for s, want := range map[string]xlsxRange{
+		"": {1, 1, cols, rows}, "A1:F50": {1, 1, 6, 50}, " $b$7 ": {2, 7, 2, 7}, "F50:A1": {1, 1, 6, 50}, "B:D": {2, 1, 4, rows}, "D:B": {2, 1, 4, rows},
+		"B5:D": {2, 5, 4, rows}, "5:9": {1, 5, cols, 9}, "7:7": {1, 7, cols, 7}, "C:C": {3, 1, 3, rows}, "XFD1048576": {cols, rows, cols, rows},
+	} {
+		if got, ok := askedRange(s); !ok || got != want {
+			t.Errorf("%q: %v %v, want %v", s, got, ok, want)
+		}
+	}
+	for _, s := range []string{"all", "C", "7", "A1:B2:C3", "A0", "XFE1", "A1048577", "5:B", "B:5", "A-1", "1:", ":", "B2,D4", "A:B5"} {
+		if got, ok := askedRange(s); ok {
+			t.Errorf("%q is no range: %v", s, got)
+		}
+	}
+	data := bookOf(t, []string{counted(30), `<sheetData><row r="1"><c r="A1"><v>11</v></c></row></sheetData>`},
+		[2]string{"xl/workbook.xml", `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Log" r:id="rId1"/><sheet name="Ann's sums" r:id="rId2"/></sheets></workbook>`})
+	mustContain(t, "columns", bookSaid(t, data, "Log", "B:C"), "| | B |\n|---|---|\n| 1 | 1 |\n", "| 30 | 2 |\n")
+	mustContain(t, "rows", bookSaid(t, data, "Log", "29:40"), "| | A | B |\n|---|---|---|\n| 29 | 29 | 1 |\n| 30 | 30 | 2 |\n")
+	if out := bookSaid(t, data, "", "'Ann''s sums'!A1"); !strings.Contains(out, "| 1 | 11 |") || strings.Contains(out, "## Sheet: Log") {
+		t.Errorf("a range with its sheet: %s", out)
+	}
+	mustContain(t, "no range", bookSaid(t, data, "Log", "everything"), "30 rows × 2 columns)\n\n(\"everything\" is no range, like A1:F50, B:D or 5:9: this is how the sheet begins)\n\n| | A | B |\n")
+	if _, err := readXlsx(context.Background(), data, "", "Nope!A1"); err == nil {
+		t.Error("a sheet that isn't there")
+	}
+}

@@ -34,6 +34,12 @@ func readXlsx(ctx context.Context, data []byte, sheet, rng string) (string, erro
 		return "", err
 	}
 	b.forModel = true
+	if i := strings.LastIndexByte(rng, '!'); i >= 0 { // 'Q1 sales'!A1:F50
+		if sheet == "" {
+			sheet = strings.ReplaceAll(strings.Trim(strings.TrimSpace(rng[:i]), "'"), "''", "'")
+		}
+		rng = rng[i+1:]
+	}
 	var names []string
 	for _, sh := range b.sheets {
 		names = append(names, sh.Name)
@@ -97,6 +103,50 @@ func (d *sheetData) filled() (cols, rows int) {
 	return cols, rows
 }
 
+// askedRange is the cells a range names: A1:F50, B7, whole columns (B:D, or
+// B5:D from a row on) or rows (5:9). Without one it is all of the sheet, and
+// so it is for what is none (!ok).
+func askedRange(s string) (r xlsxRange, ok bool) {
+	all := xlsxRange{1, 1, 1 << 14, 1 << 20}
+	if s = strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), "$", "")); s == "" {
+		return all, true
+	}
+	from, to, two := strings.Cut(s, ":")
+	if !two {
+		to = from
+	}
+	c1, r1, ok1 := askedCorner(from)
+	c2, r2, ok2 := askedCorner(to)
+	if !ok1 || !ok2 || (c1 == 0) != (c2 == 0) || r1 == 0 && (r2 > 0 || !two) || c1 == 0 && !two { // ("all" is a column, and isn't meant)
+		return all, false
+	}
+	if c1 == 0 {
+		c1, c2 = all.c1, all.c2
+	}
+	if r2 == 0 {
+		r1, r2 = max(r1, 1), all.r2
+	}
+	return xlsxRange{min(c1, c2), min(r1, r2), max(c1, c2), max(r1, r2)}, true
+}
+
+// askedCorner reads B5, B (r 0) or 5 (c 0).
+func askedCorner(s string) (c, r int, ok bool) {
+	i := 0
+	for i < len(s) && s[i] >= 'A' && s[i] <= 'Z' {
+		i++
+	}
+	if i > 0 {
+		if c, _ = cellRef(s[:i] + "1"); c == 0 {
+			return 0, 0, false
+		}
+	}
+	if s[i:] == "" {
+		return c, 0, c > 0
+	}
+	_, r = cellRef("A" + s[i:])
+	return c, r, r > 0
+}
+
 // unfilled is a cell that an array formula too large to be laid out fills
 // (fillArrays), where the file doesn't have it itself: nil elsewhere.
 func (d *sheetData) unfilled(c, r int) *viewCell {
@@ -119,10 +169,8 @@ func (b *viewBook) sheetMarkdown(ctx context.Context, data []byte, i int, rng st
 	if sh.Chart {
 		return fmt.Sprintf("## Sheet: %s (%sa chart, no cells)\n\n", sh.Name, hidden)
 	}
-	view := xlsxRange{1, 1, xlsxMaxCols, xlsxMaxRows}
-	if r, err := parseRange(rng); err == nil {
-		view = xlsxRange{r.c1, r.r1, min(r.c2, r.c1+xlsxMaxCols-1), min(r.r2, r.r1+xlsxMaxRows-1)}
-	}
+	view, isRange := askedRange(rng)
+	view.c2, view.r2 = min(view.c2, view.c1+xlsxMaxCols-1), min(view.r2, view.r1+xlsxMaxRows-1)
 	d := b.part(ctx, data, sh, rect{view.c1, view.r1, view.c2, view.r2})
 	end := cellName(max(d.cols, 1), max(d.rows, 1))
 	var out strings.Builder
@@ -130,6 +178,9 @@ func (b *viewBook) sheetMarkdown(ctx context.Context, data []byte, i int, rng st
 		fmt.Fprintf(&out, "## Sheet: %s (%sused A1:%s, %d rows × %d columns)\n\n", sh.Name, hidden, end, d.rows, d.cols)
 	} else {
 		fmt.Fprintf(&out, "## Sheet: %s (%sat least %d rows × %d columns: read as far as %s, %s)\n\n", sh.Name, hidden, d.rows, d.cols, end, d.open)
+	}
+	if !isRange && d.rows > 0 {
+		fmt.Fprintf(&out, "(%q is no range, like A1:F50, B:D or 5:9: this is how the sheet begins)\n\n", clip(rng, 80))
 	}
 	view.c2, view.r2 = min(view.c2, d.cols), min(view.r2, d.rows) // (what is past the end is no row that is empty)
 	if view.c2 < view.c1 || view.r2 < view.r1 {
