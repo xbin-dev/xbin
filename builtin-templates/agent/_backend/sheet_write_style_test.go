@@ -1,0 +1,93 @@
+package main
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/xuri/excelize/v2"
+)
+
+// A look is laid over the one each cell has.
+func TestSheetWriteStyleLaidOver(t *testing.T) {
+	const styles = `<styleSheet xmlns="` + ooxMain + `"><numFmts count="1"><numFmt numFmtId="170" formatCode="#,##0.00 &quot;zł&quot;"/></numFmts>` +
+		`<fonts count="2"><font><sz val="11"/><color theme="1"/><name val="Aptos"/><family val="2"/><scheme val="minor"/></font><font><b/><i/><u/><sz val="14"/><color theme="4" tint="-0.25"/><name val="Georgia"/></font></fonts>` +
+		`<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor theme="5" tint="0.4"/></patternFill></fill></fills>` +
+		`<borders count="2"><border/><border><bottom style="double"><color indexed="64"/></bottom></border></borders><cellStyleXfs count="2"><xf/><xf numFmtId="9"/></cellStyleXfs>` +
+		`<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` +
+		`<xf numFmtId="170" fontId="1" fillId="2" borderId="1" xfId="1" applyNumberFormat="1" applyProtection="1"><alignment vertical="top" indent="2"/><protection locked="0"/></xf><xf numFmtId="10" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>` +
+		`<cellStyles count="1"><cellStyle name="Percent" xfId="1" builtinId="5"/></cellStyles></styleSheet>`
+	book := bookOf(t, []string{`<cols><col min="6" max="6" width="9" style="3"/></cols><sheetData><row r="1"><c r="A1" s="1"><v>46025</v></c><c r="B1" s="2"><v>200.5</v></c><c r="C1" s="3"><v>0.031</v></c><c r="D1"><v>1</v></c></row><row r="2" s="4" customFormat="1"><c r="A2" s="4"><v>2.5</v></c></row></sheetData>`},
+		[2]string{"xl/styles.xml", styles})
+	d := newSheetDesk(t)
+	d.put("s.xlsx", book)
+	const all = `[{"op":"style","range":"A1:F2","bold":true},{"op":"style","range":"A1:F2","fill":"#ff0","wrap":true},{"op":"style","range":"B1","italic":false,"size":9,"align":"center"}]`
+	d.write("s.xlsx", all)
+	mustContain(t, "read", d.read("s.xlsx"), "| 1 | 2026-01-03 | 200.50 zł | 3.10% | 1 |", "| 2 | 2.50 |")
+	f, err := excelize.OpenReader(strings.NewReader(string(d.file("s.xlsx"))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	of := func(cell string) *excelize.Style {
+		id, err := f.GetCellStyle("Sheet1", cell)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := f.GetStyle(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	b, err := openSheets(context.Background(), d.file("s.xlsx"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []string{"A1", "B1", "C1", "D1", "E1", "F1", "A2", "F2"} {
+		id, _ := f.GetCellStyle("Sheet1", c)
+		if l := b.looks.of(id).out; !l.Bold || l.Fill != "#FFFF00" || !l.Wrap {
+			t.Errorf("%s: %+v", c, l)
+		}
+	}
+	if s := of("B1"); s.Font.Italic || s.Font.Size != 9 || s.Font.Family != "Georgia" || s.Font.Underline == "" || s.Font.ColorTheme == nil || *s.Font.ColorTheme != 4 || s.Font.ColorTint != -0.25 ||
+		s.Alignment.Horizontal != "center" || s.Alignment.Vertical != "top" || s.Alignment.Indent != 2 || len(s.Border) != 1 || s.Border[0].Style != 6 || s.Protection == nil || s.Protection.Locked {
+		t.Errorf("B1: %+v %+v %+v %+v", s.Font, s.Alignment, s.Border, s.Protection)
+	}
+	if s := of("A1"); s.Font.Family != "Aptos" || s.Font.Size != 11 || s.NumFmt != 14 {
+		t.Errorf("A1: %+v", s.Font)
+	}
+	if s := of("F1"); s.NumFmt != 10 { // (the column's)
+		t.Errorf("F1: %d", s.NumFmt)
+	}
+	if s := of("F2"); s.NumFmt != 2 { // (the row's)
+		t.Errorf("F2: %d", s.NumFmt)
+	}
+	mustContain(t, "the name it goes by", d.part("s.xlsx", "xl/styles.xml"), `xfId="1"`, `<scheme val="minor">`)
+	// and what is taken away again
+	d.write("s.xlsx", `[{"op":"style","range":"B1","bold":false,"fill":"none","border":false,"color":"none","wrap":false,"numFmt":"0.0 km/h"}]`)
+	f, _ = excelize.OpenReader(strings.NewReader(string(d.file("s.xlsx"))))
+	if s := of("B1"); s.Font.Bold || s.Fill.Pattern != 0 || len(s.Border) != 0 || s.Font.Color != "" || s.Font.ColorTheme != nil || s.Alignment.WrapText || s.Font.Family != "Georgia" || *s.CustomNumFmt != `0.0 "km/h"` {
+		t.Errorf("B1: %+v %+v %+v", s.Font, s.Fill, s.Border)
+	}
+	mustContain(t, "no colour", d.write("s.xlsx", `[{"op":"style","range":"B1","fill":"reddish","italic":true}]`), `styled Sheet1!B1:B1; without its fill: "reddish" is none, write it as #RRGGBB`)
+	// a number format first, bold after, as in a new budget
+	out, _ := sheetWritten(t, nil, `[{"op":"set","sheet":"B","cell":"A1","values":[[5.5],["=A1*2"]]},{"op":"style","range":"A1:A2","numFmt":"#,##0.00 zł"},{"op":"style","range":"A2","bold":true}]`)
+	if s, err := readXlsx(context.Background(), out, "", ""); err != nil || !strings.Contains(s, "| 2 | 11.00 zł |") {
+		t.Errorf("%v %s", err, s)
+	}
+}
+
+// A workbook some program wrote without any styles can have a look too.
+func TestSheetWriteStyleWithoutStyles(t *testing.T) {
+	bare := zipOf(t, [2]string{"[Content_Types].xml", `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>`},
+		[2]string{"_rels/.rels", `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="` + ooxRels + `/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
+		[2]string{"xl/workbook.xml", `<workbook xmlns="` + ooxMain + `" xmlns:r="` + ooxRels + `"><sheets><sheet name="S" sheetId="1" r:id="rId2"/></sheets></workbook>`},
+		[2]string{"xl/_rels/workbook.xml.rels", `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="` + ooxRels + `/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`},
+		[2]string{"xl/worksheets/sheet1.xml", `<worksheet xmlns="` + ooxMain + `"><sheetData><row r="1"><c r="A1"><v>0.5</v></c></row></sheetData></worksheet>`})
+	out, _ := sheetWritten(t, bare, `[{"op":"style","sheet":"S","range":"A1","numFmt":"0%"}]`)
+	if s, err := readXlsx(context.Background(), out, "", ""); err != nil || !strings.Contains(s, "| 1 | 50% |") {
+		t.Errorf("%v %s", err, s)
+	}
+	mustContain(t, "types", bookPart(t, out, "[Content_Types].xml"), `PartName="/xl/styles.xml"`)
+	mustContain(t, "rels", bookPart(t, out, "xl/_rels/workbook.xml.rels"), `styles.xml`)
+}

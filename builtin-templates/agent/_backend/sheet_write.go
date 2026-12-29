@@ -203,6 +203,11 @@ func (w *sheetWriter) excel() (*excelize.File, error) {
 		}
 		w.states[strings.ToLower(s.name)] = st
 	}
+	if slices.ContainsFunc(w.ops, func(op sheetOp) bool { return strings.EqualFold(op.Op, "style") }) {
+		if err := w.parts.haveStyles(); err != nil {
+			return nil, err
+		}
+	}
 	data, err := w.parts.bytes()
 	if err != nil {
 		return nil, err
