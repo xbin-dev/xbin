@@ -39,7 +39,7 @@ About 120 places ask for "the session's tile". Each gets one of five answers:
 |---|---|
 | **each** tile has to pass | opening, resuming and restarting it; seeing, attaching to, prompting, answering and reading it; the coding agent, the model and the network allowed there; the person's own home and saved sign-in |
 | **any** tile matches | what ends or restarts a session: a tile deleted, its partition switched or wiped, its primary protected or reassigned, trust in its source gone. Which sessions are on this tile: holds, sandbox lists and their filters, stop-and-wait |
-| the **first** tile stands for it | start directory, dev layer, fresh home, `XBIN_COMPONENT`, `XBIN_TOKEN`, `?deployment=`, a VM's name and booking, the model use it is counted under, a notification's tile and icon, sub-agents' directory, a proposed job's tile, the window that has its tab |
+| the **first** tile stands for it | start directory, dev layer, fresh home, `XBIN_COMPONENT`, `XBIN_TOKEN`, `?deployment=`, a VM's name, the model use it is counted under, a notification's tile and icon, sub-agents' directory, a proposed job's tile, the window that has its tab |
 | **per tile** | the read-write bind, the terminal token with its deployment and partition, git's credential and the `xbin-deploy` remote, the hold, the snapshots its changes are read from, the tool server's tools (an argument `tile`), what `bx` means |
 | **once**, and once for each organisation | the limits on open sessions: one for the person, one for the workspace, one for each organisation that owns one of the tiles |
 
@@ -95,13 +95,16 @@ readers and fails for a new one.
 As with one tile: when the agent's turn ends, by itself, with nothing to press.
 
 - All tiles are held before the agent has the prompt, and let go in one step at the turn's end.
-- Then all changed ones **build at once, and take over together**: each starts its new version beside
-  the old one, and none takes its calls before every other is up or has failed (five minutes at most).
-  The pages reload after that. So the time in which a new tile meets an old one is milliseconds, not
-  the slowest build. The barrier is one wait in the runner, right before a new version is installed.
+- Then all changed ones **build at once, and take over together**: none starts before every other is
+  compiled, each then starts its new version beside the old one, and none takes its calls before every
+  other is up or has failed (five minutes at most). The pages reload after that. So the time in which a
+  new tile meets an old one is milliseconds, not the slowest build, and a new version that changes its
+  stored data when it starts does so beside its old one for the slowest start, not the slowest compile.
+  The barrier is two waits in the runner: before a compiled version starts, and right before it is
+  installed.
 - Who doesn't wait: a tile whose old version isn't running (nobody is served by it, and another tile's
-  start may be asking it), a VM backend with files (its old version had to stop first), a person's
-  partition.
+  start may be asking it), a person's partition, and at the second wait a VM backend with files (its
+  old version has to stop before it starts).
 - A tile that fails to build or start keeps its old version, as today, and the others go live.
   **xbin tells the agent in a message of its own** ("apps/stock doesn't build since your turn ended",
   with the compiler's words), and it goes on by itself, twice in a row at most.
@@ -152,7 +155,7 @@ the row under each tile, the approval with all tiles.
 **The admin**: a group `Multi-tile` in Sandboxes and in Resources with person, tiles, agent, CPU,
 memory, since, and Stop. Stop stands on every session's row in Sandboxes: the right exists today, the
 button doesn't. A session's use is counted once, in that
-group, and in no tile's history.
+group, and in no tile's history; so is its VM in the VM budget.
 
 ## 8. The workspace agent
 

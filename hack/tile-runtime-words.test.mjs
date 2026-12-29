@@ -94,6 +94,10 @@ test('a sandbox: its name, or whose it is when the name is withheld; its facts',
   assert.deepEqual(sandboxFacts({ kind: 'backend', deployment: 'dev', mode: 'namespace', status: 'running', usage: { pids: 2 } }).map((f) => f.text), ['dev', 'namespace', '2 processes']);
   assert.deepEqual(sandboxFacts({ kind: 'agent', owner: 'carol', partition: 'user:carol', mode: 'vm', status: 'starting', usage: { pids: 1 } }).map((f) => f.text), ['user:carol', 'carol', 'VM', 'starting', '1 process']);
   assert.deepEqual(sandboxFacts({ kind: 'terminal', owner: 'ana', mine: true, mode: 'host' }).map((f) => f.text), ['ana (you)', 'host']);
+  // one on several tiles (D441) says how many, and which in the tooltip
+  const six = { kind: 'agent', owner: 'ana', mine: true, mode: 'host', tiles: ['apps/a', 'apps/b', 'lib/c'] };
+  assert.deepEqual(sandboxFacts(six).map((f) => f.text), ['3 tiles', 'ana (you)', 'host']);
+  assert.equal(sandboxFacts(six)[0].title, 'apps/a\napps/b\nlib/c');
   assert.equal(othersWords(1), "1 other person's sandbox isn't listed");
   assert.equal(othersWords(3), "3 other people's sandboxes aren't listed");
 });

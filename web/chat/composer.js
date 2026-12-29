@@ -109,8 +109,8 @@ export class BxChatComposer extends LitElement {
 
   get _ta() { return this.querySelector('.bxc-compose textarea'); }
 
-  /** focus(): the box. */
-  focus() { this._ta?.focus(); }
+  /** focus(how?): the box (how: focus()'s own options). */
+  focus(how) { this._ta?.focus(how); }
 
   // ---- the slash menu ----
 
@@ -177,7 +177,7 @@ export class BxChatComposer extends LitElement {
       if (ev.key === 'Escape') { ev.preventDefault(); this._off = true; return; }
     }
     if (ev.key === 'Escape' && (this._help || this._said)) { ev.preventDefault(); this._help = null; this._said = null; return; }
-    if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); this.send(ev.ctrlKey || ev.metaKey); } // isComposing: don't send on an IME confirm
+    if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); if (!ev.repeat) this.send(ev.ctrlKey || ev.metaKey); } // isComposing: don't send on an IME confirm; repeat: nor on a key held since before the box had it
   }
 
   // ---- files ----

@@ -16,7 +16,10 @@ final class XbinSeveralTilesTests: XCTestCase {
 
     /// `line` for the scripted agent: a line more in a file of each of `tiles`.
     static func writes(_ tiles: [String], _ file: String = "note.txt") -> String {
-        "run: " + tiles.map { "echo $RANDOM >> ../../\($0)/\(file)" }.joined(separator: "; ")
+        "run: " + work(tiles, file)
+    }
+    static func work(_ tiles: [String], _ file: String = "note.txt") -> String {
+        tiles.map { "echo $RANDOM >> ../../\($0)/\(file)" }.joined(separator: "; ")
     }
 
     @MainActor
@@ -80,6 +83,8 @@ final class XbinSeveralTilesTests: XCTestCase {
 
             let tab = e.sessionTabs.matching(NSPredicate(format: "label BEGINSWITH %@", "wide and 2 more")).firstMatch
             e.expect(tab, 30, "its tab, named by its tiles")
+            // (a tab is up while its session opens: xbind lists it once it has)
+            await e.eventually("the session is listed", timeout: 40) { try await !e.server.several(on: Self.phone).isEmpty }
             let ids = try await e.server.several(on: Self.phone)
             XCTAssertEqual(ids.map(\.tiles), [Self.three], "one session, on the three")
             let head = button(e, "session-tiles")
@@ -312,6 +317,8 @@ extension XbinSeveralTilesTests {
             XCTAssertTrue(e.until(10) { answer.isEnabled }, "armed")
             answer.tap()
             e.expect(button(e, "session-tiles"), 40, "the terminal on both")
+            // (the tiles' line is up while the session opens: its home is read once xbind lists it)
+            await e.eventually("the terminal is listed", timeout: 40) { try await !e.server.homes(on: tiles[1]).isEmpty }
             let homes = try await e.server.homes(on: tiles[1])
             XCTAssertEqual(homes, [id == "tiles-home-fresh" ? "fresh" : "own"], "on the home that was chosen")
             let left = try await e.server.asksHome(tiles)
@@ -355,8 +362,11 @@ extension E2EServer {
     }
 
     /// A session of the scripted agent on `tiles`, the first first.
-    func startSeveral(_ tiles: [String]) async throws -> String {
-        let d = try await send("POST", "/api/xbin/term/sessions", json: ["kind": "agent", "cwd": tiles[0], "tiles": tiles, "provider": "fake"])
+    /// (`mode` "yolo": it asks nobody before a step).
+    func startSeveral(_ tiles: [String], mode: String = "") async throws -> String {
+        var body: [String: Any] = ["kind": "agent", "cwd": tiles[0], "tiles": tiles, "provider": "fake"]
+        if !mode.isEmpty { body["mode"] = mode }
+        let d = try await send("POST", "/api/xbin/term/sessions", json: body)
         let o = try JSONSerialization.jsonObject(with: d) as? [String: Any]
         return try XCTUnwrap(o?["id"] as? String, "the new session's id")
     }

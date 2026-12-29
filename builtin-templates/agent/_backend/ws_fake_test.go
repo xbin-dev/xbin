@@ -841,7 +841,7 @@ func fakeStartCall(a wsAgentStart) wsCall {
 	return wsCall{Method: "POST", Path: "/api/xbin/term/sessions", Body: body}
 }
 
-func (f *fakeXbin) StartDefaults(_ context.Context, sid, tile string) (wsStartDefaults, error) {
+func (f *fakeXbin) StartDefaults(_ context.Context, sid, tile string, others ...string) (wsStartDefaults, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if _, err := f.tile(sid, tile, false); err != nil {
@@ -904,7 +904,7 @@ func (f *fakeXbin) AskAgentStart(ctx context.Context, sid string, a wsAgentStart
 	}
 	r, err := f.ask(ctx, sid, fakeStartCall(a), "session", summary)
 	if err == nil {
-		f.requests[r.ID].Tile = a.Tile
+		f.requests[r.ID].Tile, f.requests[r.ID].Tiles = a.Tile, a.Tiles
 	}
 	return r, err
 }
@@ -934,6 +934,9 @@ func (f *fakeXbin) AgentStart(_ context.Context, sid string, a wsAgentStart, tic
 	if err != nil || dry {
 		if ans.Dry != nil {
 			ans.Dry.Tile = t.Path
+			for _, on := range a.Tiles { // (xbind's row of each: who works there now)
+				ans.Dry.Tiles = append(ans.Dry.Tiles, wsDryTile{Tile: on, Working: f.sess.busy[on]})
+			}
 		}
 		return wsAgent{}, ans.Dry, err
 	}

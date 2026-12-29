@@ -885,7 +885,16 @@ signals and the exit code; everything else is `boot.Run(ctx, cfg)`.
 - **Every on-disk store writes through `fsutil.WriteFileAtomic`** (same-dir
   temp, fsync, rename, fsync dir; the temp name `.<name>.<random>.tmp` is
   ignored by the workspace watcher). `WriteFileAtomicIn` creates the parent
-  first. A plain `os.WriteFile` is for content that is not state: a
+  first. A file in a tile, which its agents and shells save too, is written
+  with `fsutil.WriteIn` and removed with `fsutil.RemoveIn`, with a `Check`
+  that says whether what is there is still what the write was decided on:
+  the new file and the old one change places in one step (`renameat2`'s
+  exchange), what came out is asked about again, and somebody's save in
+  between is put back. A `Check` that reads, compares and then renames by
+  hand loses such saves. A write that is killed leaves
+  `.<name>.<16 hex digits>.tmp` beside the file (`fsutil.IsTemp`): the new
+  text before the exchange, the old one after it; the next write of that
+  name removes it once it is an hour old. A plain `os.WriteFile` is for content that is not state: a
   scaffold file being seeded, a clone's rewritten source. A file xbind
   changes at the workspace root while terminals read it is rewritten with
   `fsutil.WriteFileInPlace` instead, only when it changed: the terminal
@@ -1688,7 +1697,10 @@ this xbind started, said so; the peak figure equal to the drawn data's, and
 to a routed day's known spike), no middle dot in any of those views, and a scale check
 (3000 routed components and sandboxes: the paint and a filter keystroke
 timed, reported, not asserted); its shots are every view in both themes
-at 1600 and 720 px. The `adminDeployments`
+at 1600 and 720 px. The `adminSeveral` pass
+(`hack/ui-harness/passes/adminseveral.js`, D441) runs sessions on several
+tiles and checks their group in the sandboxes tab, their table in resources,
+*Stop*, and what a tile's Runtime says of them. The `adminDeployments`
 pass (`hack/ui-harness/passes/admindeploy.js`) drives the deployments tab
 inside the shell on the deployments pass's fixture: protect, deliveries,
 unprotect and the reassign confirmation, each through the admin tile's

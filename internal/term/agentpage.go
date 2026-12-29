@@ -45,6 +45,9 @@ func (m *Manager) tailState(s *Session, st *agentState, before uint64, p *agent.
 		q, _ := json.Marshal(st.queuedLocked())
 		p.State.Queue = q
 	}
+	if w := st.wishLocked(); w != nil {
+		p.State.Restart = w
+	}
 	st.mu.Unlock()
 }
 
@@ -67,7 +70,7 @@ func outputChunk(e agent.Event) (sdkacp.OutputChunk, bool) {
 // earlier turns back before the handshake ends. They are logged like any
 // event, but the hub gets one `replayed` event when the replay is over
 // (the first status that is not `starting`) instead of each — a replay of
-// hundreds would evict every /ws/events subscriber (a 64-event buffer),
+// hundreds would evict every /ws/events subscriber (events.buffer),
 // and replayed prompts are not new ones (push, Live Activities).
 type replayState struct {
 	on          bool

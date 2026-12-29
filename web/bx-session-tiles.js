@@ -17,13 +17,17 @@
  *   blocks   () → the transcript in the chat kit's blocks, for the lines
  *   ctx      the ChatCtx its files' differences are asked of
  *   at       anything new: what the blocks or the diffs say moved
+ *   waits    the restart that waits for the running turn's end, as xbind says
+ *            it of the session ({tiles?, signin?}, null: none)
  *
- * While a turn runs an added tile waits for its end, cancelable, or "now"
- * stops the turn after a confirmation — as a switch of its sign-in does
- * (agent-switch.js, D361).
+ * While an agent's turn runs an added tile waits for its end. xbind keeps
+ * that, not this element: it draws what xbind says, whoever asked for it, with
+ * Cancel, and "now", which stops the turn after a confirmation. A sign-in that
+ * waits with the tiles is said here too (alone: agent-switch.js).
  *
- * Fires bx-session-tiles {tiles, what} (the window restarts it),
- * bx-session-tile-open {tile} (its window is wanted).
+ * Fires bx-session-tiles {tiles, what, idle} (the window restarts it; idle:
+ * when its turn has ended), bx-restart-cancel, bx-session-tile-open {tile}
+ * (its window is wanted).
  */
 import { LitElement, html, css, nothing, unsafeCSS } from 'lit';
 import { scrollCss } from '/vendor/scroll-css.js';
@@ -36,12 +40,13 @@ import { fileRows } from '/vendor/chat/cards.js';
 import { onEvent, onReconnect } from '/vendor/events-socket.js';
 import { isSeveral, setOf, shortNames, tilesWord, listWords } from '/vendor/several.js';
 import { TileStates, changesOf } from '/vendor/several-live.js';
+import { waitsWith } from '/vendor/agent-switch-words.js';
 
 const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)') : { matches: false };
 
 /** WORDS: what the head says while the tiles wait for the turn, and the confirmation of "now" (agent-switch-words.js's own way of saying it). */
 export const WORDS = Object.freeze({
-  pending: (n) => `Restarts on ${tilesWord(n)} when this turn ends`, cancel: 'Cancel', now: 'Restart now',
+  pending: (n, signin = '') => `Restarts on ${tilesWord(n)}${signin ? ` with ${signin}` : ''} when this turn ends`, cancel: 'Cancel', now: 'Restart now',
   title: (n) => `Stop the turn and restart on ${tilesWord(n)}?`, body: 'What the turn already did stays; the rest of it is lost', ok: 'Stop and restart', waits: 'when the turn ends',
 });
 const ICONS = { failed: 'error', other: 'agent', held: 'pause', paused: 'pause' };
@@ -57,9 +62,9 @@ export class BxSessionTiles extends LitElement {
     blocks: { attribute: false },
     ctx: { attribute: false },
     at: { attribute: false },
+    waits: { attribute: false },
     _list: { state: true },    // the list is open: {left, top | bottom} of its panel once placed
     _pick: { state: true },    // the picker is open: {anchor}
-    _pending: { state: true }, // the tiles that wait for the turn's end
     _open: { state: true },    // the tile whose files are unfolded
   };
 
@@ -74,9 +79,9 @@ export class BxSessionTiles extends LitElement {
     .chip bx-icon { width: 14px; height: 14px; color: var(--bx-muted, #A3A6B6); }
     .chip.failed { border-color: var(--bx-danger, #FF7A7A); }
     .chip.failed bx-icon { color: var(--bx-danger, #FF7A7A); }
-    .pending { display: inline-flex; align-items: center; gap: 8px; }
+    .pending { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
     .pending .w { position: relative; padding-top: 2px; }
-    .link { padding: 0; border: 0; background: none; color: var(--bx-accent, #8C9BFF); text-decoration: underline; cursor: pointer; }
+    .link { white-space: nowrap; padding: 0; border: 0; background: none; color: var(--bx-accent, #8C9BFF); text-decoration: underline; cursor: pointer; }
 
     .over { position: fixed; inset: 0; z-index: var(--bx-menu-z, 3800); color: var(--bx-text, #E9EAF0); cursor: default;
       font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
@@ -115,8 +120,8 @@ export class BxSessionTiles extends LitElement {
 
   constructor() {
     super();
-    this.cwd = ''; this.session = ''; this.tiles = null; this.agent = false; this.busy = false; this.ended = false; this.blocks = null; this.ctx = null;
-    this._list = null; this._pick = null; this._pending = null; this._open = '';
+    this.cwd = ''; this.session = ''; this.tiles = null; this.agent = false; this.busy = false; this.ended = false; this.blocks = null; this.ctx = null; this.waits = null;
+    this._list = null; this._pick = null; this._open = '';
     this._states = new TileStates();
     this._key = (e) => { if (e.key === 'Escape' && this._list) { e.preventDefault(); e.stopPropagation(); this._close(); } };
   }
@@ -129,14 +134,14 @@ export class BxSessionTiles extends LitElement {
   disconnectedCallback() { super.disconnectedCallback(); this._off?.(); this._offRe?.(); document.removeEventListener('keydown', this._key, true); }
 
   get _several() { return isSeveral({ tiles: this.tiles }); }
+  get _pending() { return !this.ended && this.waits?.tiles?.length ? this.waits.tiles : null; } // the tiles that wait for the turn's end
   get _all() { return this._several ? this.tiles : [this.cwd]; }
 
   willUpdate(ch) {
     if (ch.has('tiles') || ch.has('cwd')) this._states.set(this._all);
-    if (ch.has('session') || (ch.has('ended') && this.ended)) { this._pending = null; this._pick = null; }
+    if (ch.has('session') || (ch.has('ended') && this.ended)) this._pick = null;
   }
-  updated(ch) {
-    if (ch.has('busy') && !this.busy && this._pending) { const t = this._pending; this._pending = null; this._go(t); } // the turn ended
+  updated() {
     if (this._list) this._place();
   }
 
@@ -183,21 +188,19 @@ export class BxSessionTiles extends LitElement {
     e.stopPropagation();
     this._pick = null;
     if (!e.detail.done) return;
-    const tiles = setOf(this.cwd, e.detail.ticked);
-    if (this.busy) this._pending = tiles; else this._go(tiles);
+    this._go(setOf(this.cwd, e.detail.ticked), true);
   }
-  _go(tiles) {
-    this.dispatchEvent(new CustomEvent('bx-session-tiles', { bubbles: true, composed: true, detail: { tiles, what: `on ${tilesWord(tiles.length)}` } }));
+  _go(tiles, idle) {
+    this.dispatchEvent(new CustomEvent('bx-session-tiles', { bubbles: true, composed: true, detail: { tiles, idle, what: `on ${tilesWord(tiles.length)}` } }));
   }
+  _cancel() { this.dispatchEvent(new CustomEvent('bx-restart-cancel', { bubbles: true, composed: true })); }
   async _now() {
     const tiles = this._pending;
     if (!tiles) return;
     let host = this; // the window's own dialog, as every restart asks (agent-switch.js)
     do { host = host.getRootNode?.()?.host; } while (host && typeof host._confirm !== 'function');
     const ask = host ? host._confirm.bind(host) : async (t, b) => window.confirm(`${t}\n\n${b}`);
-    if (!await ask(WORDS.title(tiles.length), WORDS.body, WORDS.ok) || this._pending !== tiles) return;
-    this._pending = null;
-    this._go(tiles);
+    if (await ask(WORDS.title(tiles.length), WORDS.body, WORDS.ok) && this._pending) this._go(tiles, false);
   }
   _window(tile) { this._close(); this.dispatchEvent(new CustomEvent('bx-session-tile-open', { bubbles: true, composed: true, detail: { tile } })); }
 
@@ -205,8 +208,8 @@ export class BxSessionTiles extends LitElement {
     const n = this._all.length, worst = this._several && !this.ended ? this._states.worst() : '';
     return html`${this._several ? html`<button class=${`chip${worst === 'failed' ? ' failed' : worst ? ' bx-working' : ''}`} aria-haspopup="dialog" aria-expanded=${this._list ? 'true' : 'false'} data-session-tiles
           title=${listWords(this.tiles.map((t) => { const s = this._states.of(t, this.busy); return s.key === 'live' ? t : `${t}: ${s.word}`; }))} @click=${(e) => this._show(e)}><bx-icon name=${worst === 'failed' ? 'error' : 'grid'}></bx-icon>${tilesWord(n)}</button>` : nothing}
-      ${this._pending ? html`<span class="pending" data-tiles-pending><span class="bx-working agent w">${WORDS.pending(this._pending.length)}</span>
-        <button class="link" @click=${() => { this._pending = null; }}>${WORDS.cancel}</button><button class="link" @click=${() => this._now()}>${WORDS.now}</button></span>` : nothing}
+      ${this._pending ? html`<span class="pending" data-tiles-pending><span class="bx-working agent w">${WORDS.pending(this._pending.length, waitsWith(this.waits.signin))}</span>
+        <button class="link" @click=${() => this._cancel()}>${WORDS.cancel}</button><button class="link" @click=${() => this._now()}>${WORDS.now}</button></span>` : nothing}
       ${this._list ? this._panel() : nothing}
       ${this._pick ? html`<bx-tile-picker first=${this.cwd} .ticked=${this._all.slice(1)} .anchor=${this._pick.anchor} ?sheet=${SHEET.matches} act="Restart" note=${this.busy ? WORDS.waits : ''}
         @bx-tile-picker-change=${(e) => e.stopPropagation()} @bx-tile-picker-close=${(e) => this._picked(e)}></bx-tile-picker>` : nothing}`;
@@ -245,7 +248,7 @@ export class BxSessionTiles extends LitElement {
       show: () => s.renderRoot.querySelector('.chip')?.click(),
       close: () => { if (s._list) s._close(); },
       add: () => s.add(),
-      cancel: () => { s._pending = null; },
+      cancel: () => s._cancel(),
     };
   }
 }

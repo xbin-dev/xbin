@@ -68,6 +68,9 @@ struct AgentChangeSetSheet: View {
     /// "Ask for changes…" (D269): nil closed, else the words so far.
     @State private var note: String?
 
+    /// The tiles of start lines on several that have been on screen (SeveralWords.planKey).
+    @State private var seenTiles: Set<String> = []
+
     /// Briefs shown whole (a start line's "Show all").
     @State private var wholeBriefs: Set<Int> = []
     /// A line that disables or deletes a tile (D353): what its person typed
@@ -94,6 +97,8 @@ struct AgentChangeSetSheet: View {
 
     private func asked(_ s: AdminChangeSet) -> Bool { !s.from.isEmpty }
     private var order: [Int] { ticks.sorted() }
+    /// A ticked line starts an agent on tiles not all of which were on screen.
+    private func unseen(_ s: AdminChangeSet) -> Bool { SeveralWords.planKeys(s, order).contains { !seenTiles.contains($0) } }
 
     /// The lines' sign-in answers as Apply sends them: a line that asks for
     /// its tile's trust runs without the sign-in from here — this app draws
@@ -148,6 +153,7 @@ struct AgentChangeSetSheet: View {
             loaded = true
             lines = [:]
             note = nil
+            seenTiles = []
             given = [:] // (a path typed for one set is never another's)
             stale = false
             if let s {
@@ -193,7 +199,7 @@ struct AgentChangeSetSheet: View {
                     AgentDangerCard(item: item, given: Binding(get: { given[item.n] ?? "" }, set: { given[item.n] = $0 }),
                                     adminTag: PlanWords.lineNotes(s, item: item).tag, working: working,
                                     go: item.n == last?.n ? AgentDangerGo(label: DangerWords.button(s, given: given, others: ticked.count),
-                                                                         ready: DangerWords.armed(s, given: given), armed: goArming.armed && stop.isEmpty,
+                                                                         ready: DangerWords.armed(s, given: given), armed: goArming.armed && stop.isEmpty && !unseen(s),
                                                                          go: { decide(s, apply: true, danger: true) }) : nil)
                 }
                 Text(verbatim: DangerWords.tap).font(.caption).foregroundStyle(XbinColor.muted)
@@ -219,7 +225,7 @@ struct AgentChangeSetSheet: View {
             .background(XbinColor.surface)
             .overlay(alignment: .top) { Rectangle().fill(XbinColor.border).frame(height: 1) }
         }
-        AgentDangerBar(others: ticked.isEmpty ? "" : DangerWords.others(ticked.count), armed: arming.armed, working: working,
+        AgentDangerBar(others: ticked.isEmpty ? "" : DangerWords.others(ticked.count), armed: arming.armed && !unseen(s), working: working,
                        stopped: DelegationWords.stopLine(stop, changeset: true), askOpen: note != nil, onAsk: asks ? { note = note == nil ? "" : nil } : nil,
                        onDecline: { decide(s, apply: false) }, onOthers: { decide(s, apply: true) })
     }
@@ -281,8 +287,8 @@ struct AgentChangeSetSheet: View {
             .overlay(alignment: .top) { Rectangle().fill(XbinColor.border).frame(height: 1) }
         }
         // ("Apply none" rejects: nothing is allowed by it, so it stays while stopped)
-        AgentDecisionBar(deny: plan?.reject ?? "Reject all", allow: plan?.apply ?? w.apply, id: "changeset", armed: arming.armed, working: working,
-                         stopped: ticks.isEmpty ? "" : DelegationWords.stopLine(stop, changeset: true),
+        AgentDecisionBar(deny: plan?.reject ?? "Reject all", allow: plan?.apply ?? w.apply, id: "changeset", armed: arming.armed && !unseen(s), working: working,
+                         stopped: ticks.isEmpty ? "" : DelegationWords.stopLine(stop, changeset: true), note: unseen(s) ? SeveralWords.unseenPlan : "",
                          askOpen: note != nil, onAsk: asks ? { note = note == nil ? "" : nil } : nil,
                          onDeny: { decide(s, apply: false) }, onAllow: { decide(s, apply: !ticks.isEmpty) })
     }
@@ -416,8 +422,9 @@ struct AgentChangeSetSheet: View {
                 if !r.modeName.isEmpty { Text(verbatim: r.modeName).font(XbinFont.code).foregroundStyle(XbinColor.muted) }
             }
             Text(verbatim: r.modeText).font(.callout)
+            let start = item.start ?? .object([:]), several = SeveralWords.tiles(start: start)
+            if several.count > 1 { AgentTileRows(rows: several, seen: { seenTiles.insert(SeveralWords.planKey(item.n, $0)) }) }
             Text(verbatim: "Coding agent: \(r.agent)").font(.callout)
-            let start = item.start ?? .object([:])
             if PlanWords.namesSignin(item), !PlanWords.asksTrust(item) {
                 // the sign-in it names (D268): the start's warning, no tick of its own — Apply accepts it unless this line
                 // starts without it (during the review only)
@@ -499,6 +506,7 @@ struct AgentChangeSetSheet: View {
     /// such a line, whatever was typed.
     private func decide(_ s: AdminChangeSet, apply: Bool, password: String = "", note words: String = "", danger: Bool = false) {
         if danger, !DangerWords.armed(s, given: given) { return }
+        if apply, unseen(s) { return } // (its button says so)
         working = true
         problem = nil
         dangerApply = danger

@@ -38,6 +38,12 @@ import XbinRenderer
 //     count, unarmed at zero — sends exactly the ids still ticked with
 //     `knows: ["end"]` (EndWords.approveBody, the web's by vectors). Each
 //     tick changes what Allow sends, so it is armed again after each.
+//   - A start on several tiles draws a row for each with a tick; unticking
+//     one reads the start again for the tiles left, and Allow waits for that
+//     answer — and until every row has been on screen. What it sends names
+//     the tiles left and says all were shown (`knows: ["tiles"]`,
+//     SeveralWords). Where others can change some of them, one question —
+//     a fresh home, or trust them — is answered here (AgentTrustRows).
 //   - What WIDENS the grant is armed like Allow (the web chrome's
 //     WidenGuard): a standing choice, "until I take it back" — dimmed and
 //     inert for 600 ms after the sheet shows, while another sheet covers it
@@ -385,7 +391,7 @@ struct AgentDecisionBar: View {
                             .accessibilityIdentifier("\(id)-signed-out")
                     }
                     if !note.isEmpty {
-                        Text(verbatim: note).font(.caption).foregroundStyle(XbinColor.muted)
+                        Text(verbatim: note).font(.caption).foregroundStyle(XbinColor.muted).fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .trailing).multilineTextAlignment(.trailing)
                             // (chrome, like the trusted bar: at the largest sizes the text it is about keeps the room)
                             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
@@ -495,6 +501,15 @@ struct AgentApprovalSheet: View {
     /// An end's sessions the person unticked, by id (D321): every one starts
     /// ticked; reset with another request, or one read again.
     @State private var kept: Set<String> = []
+    /// A start on several tiles: the request as it first came (its rows
+    /// stand while `request` is read again for the ticks left), the tiles
+    /// unticked, the ones `request` was read for, the rows that have been on
+    /// screen, and "Trust these tiles" chosen.
+    @State private var whole: DelegateRequest?
+    @State private var off: Set<String> = []
+    @State private var drawnFor: [String] = []
+    @State private var seenTiles: Set<String> = []
+    @State private var trusts = false
     /// A 409's refusal: the agent stopped while the sheet was open.
     @State private var refusal = ""
     /// Where a request that no longer waits was decided ("on the web",
@@ -511,16 +526,63 @@ struct AgentApprovalSheet: View {
     /// is drawn — not where the tile asks for its trust, a line this app
     /// doesn't draw (the web's sheet's): from here such a start runs without it.
     private func accepts(_ r: DelegateRequest, _ p: StartPick) -> StartWords.SigninWith? {
-        guard r.isDecidable, let sw = StartWords.signinWith(r, pick: p, takes: takes), sw.trust == nil else { return nil }
+        guard r.isDecidable, let sw = StartWords.signinWith(r, pick: p, takes: takes), !asksTrust(r, sw) || trusts else { return nil }
         return sw
     }
+
+    /// The sign-in waits for the person's trust: in one tile (a line the web's sheet has), or in the
+    /// tiles of a start on several (asked here).
+    private func asksTrust(_ r: DelegateRequest, _ sw: StartWords.SigninWith) -> Bool { sw.trust != nil || SeveralWords.trust(picked(r)) != nil }
 
     /// The start as decided here goes without the sign-in its Start would
     /// accept: its person started it without, or its tile asks a trust this
     /// app doesn't draw (`signin: false`, said — the sheet says it runs without).
     private func startsWithout(_ r: DelegateRequest) -> Bool {
         guard let pick, let sw = StartWords.signinWith(r, pick: pick, takes: takes) else { return false }
-        return without || sw.trust != nil
+        return without || (asksTrust(r, sw) && !trusts)
+    }
+
+    // MARK: On several tiles
+
+    /// The question about tiles others can change, where this start asks it.
+    private func homeAsked(_ r: DelegateRequest) -> SeveralWords.Trust? {
+        SeveralWords.asksHome(r, continuing: continues) ? SeveralWords.trust(picked(r)) : nil
+    }
+
+    /// The rows; none for a start on one tile, or anything else.
+    private var tileRows: [SeveralWords.Tile] { (whole ?? request).map(SeveralWords.tiles) ?? [] }
+    private var continues: Bool { request.map { r in pick.map { StartWords.startView(r, $0).continuing } ?? false } ?? false }
+    /// The tiles still ticked.
+    private var tilesLeft: [String] { SeveralWords.left(tileRows, without: off, continuing: continues) }
+    /// Why the tiles hold Allow back ("" they don't).
+    private var tilesHold: String {
+        guard tileRows.count > 1 else { return "" }
+        return drawnFor != tilesLeft ? SeveralWords.reading : tileRows.allSatisfy { seenTiles.contains($0.tile) } ? "" : SeveralWords.unseen
+    }
+
+    /// The request as it came, every tile of it ticked (tried again: those it was allowed for).
+    private func take(_ r: DelegateRequest?) {
+        request = r
+        whole = r
+        off = []
+        drawnFor = r.map(SeveralWords.tiles)?.map(\.tile) ?? []
+        seenTiles = []
+        trusts = false
+    }
+
+    /// Reads the start again for the tiles left: its models, its network, its home and its text are theirs.
+    private func redraw() async {
+        let want = tilesLeft
+        guard want.count > 0, want != drawnFor, let r = request, r.isDecidable else { return }
+        arming.disarm()
+        let (next, why) = await workspace.agent.request(id, tiles: want)
+        guard want == tilesLeft else { return } // (another tick since: its own answer comes)
+        guard let next else { problem = why; return } // (Allow waits: another tick asks again)
+        problem = nil
+        if let p = pick { pick = StartWords.repick(p, next) }
+        request = next
+        drawnFor = want
+        arming.arm()
     }
 
     var body: some View {
@@ -529,6 +591,8 @@ struct AgentApprovalSheet: View {
             if let r = request {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) { content(r) }
+                        // (the trust answer changes the sign-in's row over it: at once, no choice sliding over the other)
+                        .animation(nil, value: trusts)
                         .padding(.horizontal, 14).padding(.vertical, 14)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -546,7 +610,7 @@ struct AgentApprovalSheet: View {
         .presentationDragIndicator(.hidden)
         .interactiveDismissDisabled(working)
         .task(id: id) {
-            request = await workspace.agent.request(id)
+            take(await workspace.agent.request(id))
             pick = request.flatMap { $0.kind == .session ? StartWords.pickOf($0) : nil }
             signinTick = false
             without = false
@@ -583,6 +647,9 @@ struct AgentApprovalSheet: View {
         .onChange(of: signinTick) { _, _ in arming.arm() }
         // an end's ticks: what Allow sends changed under it — it waits again (the web's toggle re-arms)
         .onChange(of: kept) { _, _ in arming.arm() }
+        // the tiles left: the start is another one, read again before it can be allowed; the trust answer is what Allow sends
+        .task(id: tilesLeft) { await redraw() }
+        .onChange(of: trusts) { _, _ in arming.arm() }
         // started without the sign-in, or with it again: what Start sends changed — it waits again (D268)
         .onChange(of: without) { _, _ in arming.arm() }
         // Something covers the sheet: nothing under it is armed.
@@ -608,7 +675,7 @@ struct AgentApprovalSheet: View {
 
     @ViewBuilder private func content(_ r: DelegateRequest) -> some View {
         // a start's heading says whether it continues a session or is tried again (the web's sheetHeading)
-        let h = r.kind == .session && r.isDecidable ? StartWords.sheetHeading(r, StartWords.startView(r, pick ?? StartWords.pickOf(r))) : StartWords.sheetHeading(r)
+        let h = r.kind == .session && r.isDecidable ? whole.flatMap { SeveralWords.heading($0, left: tilesLeft.count, continuing: continues) } ?? StartWords.sheetHeading(r, StartWords.startView(r, pick ?? StartWords.pickOf(r))) : StartWords.sheetHeading(r)
         Text(AgentReveal.heading(h)) // a tile's or a tool's name is never drawn as it came (reveal)
             .accessibilityLabel(Text(verbatim: DelegationWords.revealed(h.plain)))
             .accessibilityAddTraits(.isHeader)
@@ -629,6 +696,9 @@ struct AgentApprovalSheet: View {
         }
         if r.preview["readWeb"]?.boolValue == true { AgentReadWebBanner() }
         if let line = r.replaces?.line, !line.isEmpty { AgentReplacesBanner(line: line) }
+        // (on several tiles what it is for comes first: the rows say what of it each tile is)
+        let first = tileRows.count > 1 && !r.summary.isEmpty
+        if first { AgentQuote(label: "The agent's own words, not checked by xbin", text: r.summary) }
         switch r.kind {
         case .session: sessionRows(r)
         case .message: messageRows(r)
@@ -637,7 +707,7 @@ struct AgentApprovalSheet: View {
         case .end: endRows(r)
         case .unknown: EmptyView() // a newer xbind's kind: said above, never decided here
         }
-        if !r.summary.isEmpty { AgentQuote(label: "The agent's own words, not checked by xbin", text: r.summary) }
+        if !r.summary.isEmpty, !first { AgentQuote(label: "The agent's own words, not checked by xbin", text: r.summary) }
         if r.kind == .call || r.kind == .mcp, r.isPending { choices(r) }
         if let problem {
             Label { Text(verbatim: problem) } icon: { Image(systemName: "exclamationmark.octagon") }
@@ -749,10 +819,16 @@ struct AgentApprovalSheet: View {
         let v = StartWords.startView(r, p)
         let s = DelegationWords.sessionRows(StartWords.picked(r, p))
         let t = DelegationWords.tile(r)
+        let several = tileRows, trust = homeAsked(r)
         if let cont = v.cont, r.isDecidable { AgentContinueChoice(cont: cont, continuing: v.continuing, signInName: workspace.agent.signInName(cont.signInId),
                                                                   signInRefused: workspace.agent.signInRefused(cont.signInId)) { yes in
             pick = StartWords.contChoice(p, r, yes)
         } }
+        if several.count > 1 {
+            AgentTileRows(rows: several, adds: SeveralWords.adds(r), without: off, continuing: v.continuing,
+                          toggle: r.isDecidable && !working ? { t in if off.remove(t) == nil { off.insert(t) } } : nil,
+                          seen: r.isDecidable ? { seenTiles.insert($0) } : nil)
+        }
         VStack(alignment: .leading, spacing: 0) {
             if !v.pickers.isEmpty, r.isDecidable {
                 // the person's pick (D250, D253): each picker, where its value came from, the mode's chip and line
@@ -779,9 +855,11 @@ struct AgentApprovalSheet: View {
                     if !s.modeName.isEmpty { Text(verbatim: s.modeName).font(XbinFont.code).foregroundStyle(XbinColor.muted) }
                 }
             }
-            ApprovalRow(label: "Tile") {
-                Text(AgentReveal.attributed(t.name, font: .body.weight(.semibold)))
-                AgentTilePlace(path: t.path, org: t.org)
+            if several.count < 2 {
+                ApprovalRow(label: "Tile") {
+                    Text(AgentReveal.attributed(t.name, font: .body.weight(.semibold)))
+                    AgentTilePlace(path: t.path, org: t.org)
+                }
             }
             if v.pickers.isEmpty, !v.continuing {
                 ApprovalRow(label: "Coding agent") { Text(verbatim: s.agent).font(.callout) }
@@ -819,7 +897,7 @@ struct AgentApprovalSheet: View {
                         if !s.signInHolds.isEmpty { Text(verbatim: s.signInHolds).font(.callout).foregroundStyle(XbinColor.muted) }
                         // a saved sign-in on a tile not only theirs is a line ticked on the web, with the tile's trust line:
                         // from here the session has none
-                        if !s.signInTrust.isEmpty {
+                        if !s.signInTrust.isEmpty, trust == nil {
                             if !s.signInTrustWhose.isEmpty { Text(verbatim: s.signInTrustWhose).font(.callout.weight(.semibold)) }
                             Text(verbatim: s.signInTrust).font(.callout).foregroundStyle(XbinColor.muted)
                         }
@@ -831,7 +909,9 @@ struct AgentApprovalSheet: View {
                     .accessibilityIdentifier("approval-signin")
                 }
             }
-            if !s.home.isEmpty, !v.continuing {
+            if let trust, r.isDecidable {
+                AgentTrustRows(trust: trust, trusted: trusts, armed: widen.armed) { trusts = $0 }
+            } else if !s.home.isEmpty, !v.continuing {
                 // which home it has (D255): a fact — the choice is the web's sheet's Home line; allowed here, a start on a
                 // tile not trusted has the tile's fresh home
                 ApprovalRow(label: "Home") { Text(verbatim: s.home).font(.callout) }
@@ -844,6 +924,7 @@ struct AgentApprovalSheet: View {
         }
         // (the box: the text above xbin's standing lines where xbind marked them, D270 — the lines one closed element under it)
         let brief = DelegationWords.briefShown(s, all: showAllBrief)
+        let left = SeveralWords.leftOut(r)
         VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: "What it will be told, \(StartWords.Sheet.sent)").font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
             if !s.briefBy.isEmpty { Text(verbatim: s.briefBy).font(.caption).accessibilityIdentifier("approval-brief-by") }
@@ -857,6 +938,7 @@ struct AgentApprovalSheet: View {
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("approval-brief")
         AgentStandingLines(standing: brief.standing)
+        if !left.isEmpty { AgentLeftOutLine(line: left) } // (its last line)
         if brief.clipped { Button("Show all") { showAllBrief = true }.font(.caption).accessibilityIdentifier("approval-brief-show-all") }
         AgentDetails(call: v.details)
         Text(verbatim: s.comes).font(.callout).foregroundStyle(XbinColor.muted)
@@ -872,9 +954,13 @@ struct AgentApprovalSheet: View {
         let t = DelegationWords.tile(r)
         let text = DelegationWords.clipText(m.text, all: showAll)
         VStack(alignment: .leading, spacing: 0) {
-            ApprovalRow(label: "Tile") {
-                Text(AgentReveal.attributed(t.name, font: .body.weight(.semibold)))
-                Text(AgentReveal.attributed(t.path, font: XbinFont.code)).foregroundStyle(XbinColor.muted)
+            if r.tiles.count > 1 {
+                ApprovalRow(label: SeveralWords.legend) { Text(AgentReveal.attributed(r.tiles.joined(separator: ", "), font: XbinFont.code)) }
+            } else {
+                ApprovalRow(label: "Tile") {
+                    Text(AgentReveal.attributed(t.name, font: .body.weight(.semibold)))
+                    Text(AgentReveal.attributed(t.path, font: XbinFont.code)).foregroundStyle(XbinColor.muted)
+                }
             }
             AgentLabelledChips(label: StartWords.Sheet.agentRow, chips: m.agent, signInName: workspace.agent.signInName(m.signInId),
                                signInRefused: workspace.agent.signInRefused(m.signInId))
@@ -942,7 +1028,7 @@ struct AgentApprovalSheet: View {
         let ends = r.kind == .end ? EndWords.ticked(r, kept: kept).count : -1
         let label = !out.isEmpty ? StartWords.SignedOut.start : r.isRetryable ? DelegationWords.tryAgain : ends >= 0 ? EndWords.label(ends)
             : v?.label ?? DelegationWords.allowLabel(r, choice: choice)
-        let held = unread(r) || ends == 0
+        let held = unread(r) || ends == 0 || !tilesHold.isEmpty
         // an older xbind that couldn't hold this to what the sheet shows: declined here, never sent otherwise (D253)
         let older = StartWords.olderRefusal(r, pick: pick, takes: takes)
         // "Ask for changes…" (D269): a request's, never a Try again's — where this xbind takes the words
@@ -959,6 +1045,7 @@ struct AgentApprovalSheet: View {
                              armed: arming.armed && !held && older.isEmpty, working: working,
                              stopped: DelegationWords.stopLine(stop),
                              note: !older.isEmpty ? older : ends == 0 ? EndWords.none
+                                 : !tilesHold.isEmpty ? tilesHold
                                  : held && r.kind != .unknown ? (clipped(r) ? StartWords.Sheet.unread : StartWords.Sheet.reachEnd) : "",
                              banner: out.isEmpty ? "" : off && StartWords.signinWith(r, pick: pick, takes: takes) != nil ? StartWords.SignedOut.without(out) : StartWords.SignedOut.line(out),
                              quietAllow: !out.isEmpty,
@@ -1051,7 +1138,12 @@ struct AgentApprovalSheet: View {
         // started without it
         let base = start ? DelegationWords.approveBody(picked(r), choice: .once, signin: ticked(r), without: startsWithout(r), takes: takes)
             : DelegationWords.approveBody(r, choice: choice, duration: duration, takes: takes)
-        let body = StartWords.sheetBody(r, pick: pick, onScreen: onScreen(r).text, base: base, takes: takes)
+        var body = StartWords.sheetBody(r, pick: pick, onScreen: onScreen(r).text, base: base, takes: takes)
+        if tileRows.count > 1 {
+            guard tilesHold.isEmpty else { working = false; return }
+            body = SeveralWords.answer(body, homeAsked(r), trusted: trusts)
+            body = SeveralWords.body(body, left: tilesLeft, of: tileRows)
+        }
         Task {
             let out = r.isRetryable ? await workspace.agent.retry(id: r.id, body: body)
                 : await workspace.agent.approve(id: r.id, body: body, standing: !start && choice != .once)
@@ -1092,7 +1184,7 @@ struct AgentApprovalSheet: View {
             // it as it is now (the picks, Show all and the delay start over), and say what changed, in xbind's words
             Task {
                 guard let fresh = await workspace.agent.request(id) else { problem = "It no longer waits: \(why)"; return }
-                request = fresh
+                take(fresh)
                 pick = fresh.kind == .session ? StartWords.pickOf(fresh) : nil
                 signinTick = false
                 without = false
@@ -1159,7 +1251,7 @@ struct AgentEndLine: View {
                         Text(verbatim: row.kind).font(.body.weight(.semibold))
                         if !row.name.isEmpty { Text(AgentReveal.attributed("“\(row.name)”", font: .body)) }
                     }
-                    if !row.tile.isEmpty { Text(AgentReveal.attributed(row.tile, font: XbinFont.code)).foregroundStyle(XbinColor.muted) }
+                    if !row.tile.isEmpty { Text(AgentReveal.attributed(row.place, font: XbinFont.code)).foregroundStyle(XbinColor.muted) }
                     // each fact its own element, apart on one row or one under the other (no "·" in new UI)
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 12) { ForEach(facts, id: \.self) { fact($0).fixedSize() } }
@@ -1176,7 +1268,7 @@ struct AgentEndLine: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: ([row.kind] + (row.name.isEmpty ? [] : ["“\(DelegationWords.revealed(row.name))”"]) + [row.tile] + facts)
+        .accessibilityLabel(Text(verbatim: ([row.kind] + (row.name.isEmpty ? [] : ["“\(DelegationWords.revealed(row.name))”"]) + [row.place] + facts)
             .filter { !$0.isEmpty }.joined(separator: ", ")))
         .accessibilityValue(Text(on ? "Ticked: it ends" : "Unticked: it stays open"))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)

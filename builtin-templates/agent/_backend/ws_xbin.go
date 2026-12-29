@@ -113,7 +113,8 @@ type wsXbin interface {
 	// xbind resolves the harness, mode and network from the person's
 	// preferences and the tile's org's rules. It also lists the harnesses
 	// the person may pick instead, and says whether a start needs a ticket.
-	StartDefaults(ctx context.Context, sid, tile string) (wsStartDefaults, error)
+	// others: the tiles beside it, of a start on several.
+	StartDefaults(ctx context.Context, sid, tile string, others ...string) (wsStartDefaults, error)
 	AskAgentStart(ctx context.Context, sid string, a wsAgentStart, summary string) (wsRequest, error)
 	AgentStart(ctx context.Context, sid string, a wsAgentStart, ticket string, dry bool) (wsAgent, *wsDry, error)
 	AskTileCreate(ctx context.Context, sid string, t wsTileCreate, summary string) (wsRequest, error)
@@ -569,6 +570,16 @@ type wsDry struct {
 	// Chosen: a start's — what its approval would preselect (D380); nil from
 	// an older xbind, and for every other call
 	Chosen *wsChosenNow `json:"chosen,omitempty"`
+	// Tiles: a start's on several, each with who works there now (Tile the
+	// first); nil for one, and for every other call
+	Tiles []wsDryTile `json:"tiles,omitempty"`
+}
+
+// wsDryTile is one tile of a start on several, as xbind sees it now.
+type wsDryTile struct {
+	Tile    string   `json:"tile"`
+	Others  []string `json:"others,omitempty"`  // who else can change its code
+	Working int      `json:"working,omitempty"` // agent sessions, anybody's, that work there now
 }
 
 // wsRequest is a request for the person's approval, as xbind keeps it.
@@ -578,6 +589,7 @@ type wsRequest struct {
 	State   string         `json:"state"` // pending | approved | denied | used | expired | withdrawn
 	Grant   string         `json:"grant,omitempty"`
 	Tile    string         `json:"tile,omitempty"`
+	Tiles   []string       `json:"tiles,omitempty"` // every tile of a start on several — once allowed, the ones its person left ticked
 	Preview map[string]any `json:"preview,omitempty"`
 	Expires int64          `json:"expires,omitempty"` // unix seconds
 	Decided int64          `json:"decided,omitempty"` // unix seconds
@@ -630,16 +642,17 @@ type wsStanding struct {
 
 // wsAgent is a tile agent session.
 type wsAgent struct {
-	ID        string `json:"id"`
-	Tile      string `json:"tile"`
-	Provider  string `json:"provider,omitempty"`
-	Name      string `json:"name,omitempty"` // the harness as people call it, by xbind's start-defaults for the tile ("": xbind doesn't list it there)
-	Mode      string `json:"mode,omitempty"`
-	Asks      bool   `json:"asks"`      // its mode asks before acting, by the same answer (false: not known to)
-	Status    string `json:"status"`    // starting | running | idle | ended | failed
-	Pending   int    `json:"pending"`   // permission requests waiting for the person
-	Questions int    `json:"questions"` // questions waiting for the person
-	Waiting   string `json:"waiting,omitempty"`
+	ID        string   `json:"id"`
+	Tile      string   `json:"tile"`
+	Tiles     []string `json:"tiles,omitempty"` // every tile of one on several, Tile the first
+	Provider  string   `json:"provider,omitempty"`
+	Name      string   `json:"name,omitempty"` // the harness as people call it, by xbind's start-defaults for the tile ("": xbind doesn't list it there)
+	Mode      string   `json:"mode,omitempty"`
+	Asks      bool     `json:"asks"`      // its mode asks before acting, by the same answer (false: not known to)
+	Status    string   `json:"status"`    // starting | running | idle | ended | failed
+	Pending   int      `json:"pending"`   // permission requests waiting for the person
+	Questions int      `json:"questions"` // questions waiting for the person
+	Waiting   string   `json:"waiting,omitempty"`
 	// NeedsSignin: it waits for its person to sign in to its coding agent
 	// (xbind's needsSignin): only they can; the brief goes in once they did
 	NeedsSignin bool   `json:"needsSignin,omitempty"`
@@ -656,6 +669,10 @@ type wsAgent struct {
 	// Continued: a start its person chose to continue this session with
 	// (D250): the brief went to it as a follow-up, nothing new opened.
 	Continued bool `json:"continued,omitempty"`
+	// Was: the session it was before xbind restarted it with more tiles (a
+	// continue on more of them), Resumed whether it kept its conversation.
+	Was     string `json:"was,omitempty"`
+	Resumed bool   `json:"resumed,omitempty"`
 	// Returned: messages this agent sent it that it held for its turn's end
 	// and did not deliver — the session was switched meanwhile from a mode
 	// that asks to one that acts without asking (xbind's reason; D250
@@ -687,6 +704,10 @@ func (a wsAgent) live() bool { return a.Status != "ended" && a.Status != "failed
 // preferences and the tile's org's rules. Nothing here is the model's.
 type wsAgentStart struct {
 	Tile string `json:"tile"`
+	// Tiles is every tile of a start on several, and Reasons why each is
+	// needed, as its person reads it (ws_several.go).
+	Tiles   []string          `json:"tiles,omitempty"`
+	Reasons map[string]string `json:"reasons,omitempty"`
 	// Harness, Model and Mode are the agent's suggestion (D250): xbin's
 	// approval preselects the harness, and the model where it is offered,
 	// above the person's own choices for the tile and their preferences
@@ -788,21 +809,22 @@ type wsTileCreate struct {
 // agent", "another agent" or "person". LastIO (RFC 3339) is when bytes last
 // went through it; Status, Working and Waits are an agent session's alone.
 type wsOpenSession struct {
-	ID           string `json:"id"`
-	Tile         string `json:"tile"`
-	Kind         string `json:"kind"` // terminal | agent
-	Provider     string `json:"provider,omitempty"`
-	ProviderName string `json:"providerName,omitempty"`
-	By           string `json:"by"`
-	Name         string `json:"name,omitempty"`
-	Started      string `json:"started"`
-	LastIO       string `json:"lastIO"`
-	Status       string `json:"status,omitempty"`
-	Working      bool   `json:"working,omitempty"`
-	Waits        bool   `json:"waits,omitempty"`
-	Pending      int    `json:"pending,omitempty"`
-	Questions    int    `json:"questions,omitempty"`
-	NeedsSignin  bool   `json:"needsSignin,omitempty"`
+	ID           string   `json:"id"`
+	Tile         string   `json:"tile"`
+	Tiles        []string `json:"tiles,omitempty"` // every tile of one on several
+	Kind         string   `json:"kind"`            // terminal | agent
+	Provider     string   `json:"provider,omitempty"`
+	ProviderName string   `json:"providerName,omitempty"`
+	By           string   `json:"by"`
+	Name         string   `json:"name,omitempty"`
+	Started      string   `json:"started"`
+	LastIO       string   `json:"lastIO"`
+	Status       string   `json:"status,omitempty"`
+	Working      bool     `json:"working,omitempty"`
+	Waits        bool     `json:"waits,omitempty"`
+	Pending      int      `json:"pending,omitempty"`
+	Questions    int      `json:"questions,omitempty"`
+	NeedsSignin  bool     `json:"needsSignin,omitempty"`
 }
 
 // wsOpenSessions is the listing: the rows the conversation may see, every
@@ -820,17 +842,21 @@ type wsEnd struct {
 	EvenIfWorking bool     `json:"evenIfWorking,omitempty"`
 }
 
+// wsEndedRow is one session an end ended.
+type wsEndedRow struct {
+	ID          string   `json:"id"`
+	Tile        string   `json:"tile"`
+	Tiles       []string `json:"tiles,omitempty"`
+	Kind        string   `json:"kind"`
+	By          string   `json:"by"`
+	Interrupted string   `json:"interrupted,omitempty"`
+}
+
 // wsEnded is what an end did: the sessions it ended (and what that
 // interrupted), the ones it didn't and why (kept: the person unticked it;
 // gone: it ended meanwhile; working).
 type wsEnded struct {
-	Ended []struct {
-		ID          string `json:"id"`
-		Tile        string `json:"tile"`
-		Kind        string `json:"kind"`
-		By          string `json:"by"`
-		Interrupted string `json:"interrupted,omitempty"`
-	} `json:"ended"`
+	Ended   []wsEndedRow `json:"ended"`
 	Skipped []struct {
 		ID   string `json:"id"`
 		Why  string `json:"why"`
@@ -842,8 +868,13 @@ type wsEnded struct {
 // wsAgentReport is what a session's last turn left: its final answer, the
 // files it changed as a stat, and the commands it ran to check — never code.
 type wsAgentReport struct {
-	Status   string       `json:"status"`
-	Answer   string       `json:"answer,omitempty"`
+	Status string `json:"status"`
+	Answer string `json:"answer,omitempty"`
+	// Told is what xbind told it after its turn — which of its tiles doesn't
+	// build or start (one on several tiles) — and Before its answer until
+	// then: it went on by itself, and Answer is what it said last.
+	Told     string       `json:"told,omitempty"`
+	Before   string       `json:"before,omitempty"`
 	Files    []wsFileStat `json:"files,omitempty"`
 	Verified []string     `json:"verified,omitempty"` // commands it ran and how they ended
 	Turn     int          `json:"turn,omitempty"`
@@ -865,6 +896,7 @@ type wsResume struct {
 }
 
 type wsFileStat struct {
+	Tile string `json:"tile,omitempty"` // of a session on several tiles: Path is that tile's
 	Path string `json:"path"`
 	Add  int    `json:"add"`
 	Del  int    `json:"del"`

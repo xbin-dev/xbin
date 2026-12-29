@@ -86,10 +86,11 @@ const knowsNotes = "notes"
 
 // knowsRefusal lists the newer kinds among the chosen lines of cs that the
 // approving client didn't say it knows, and knowsNotes when a chosen line
-// carries notes it didn't say it shows (none: it may apply them).
+// carries notes it didn't say it shows, and knowsTiles for a start on
+// several tiles (none: it may apply them).
 func knowsRefusal(cs delegation.ChangeSet, chosen []int, knows []string) []string {
 	var out []string
-	notes := false
+	notes, tiles := false, false
 	for _, n := range chosen {
 		if n < 1 || n > len(cs.Items) {
 			continue
@@ -99,9 +100,13 @@ func knowsRefusal(cs delegation.ChangeSet, chosen []int, knows []string) []strin
 			out = append(out, k)
 		}
 		notes = notes || len(it.Notes) > 0 && !slices.Contains(knows, knowsNotes)
+		tiles = tiles || it.Kind == delegation.KindAgentStart && len(shownTiles(it.Start)) > 1 && !slices.Contains(knows, knowsTiles)
 	}
 	if notes { // (after the kinds)
 		out = append(out, knowsNotes)
+	}
+	if tiles { // a start on several tiles (startseveral.go)
+		out = append(out, knowsTiles)
 	}
 	return out
 }

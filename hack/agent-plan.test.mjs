@@ -323,7 +323,7 @@ test('imported tiles (D291), lines that disable or delete a tile (D353): an Appl
   const { readFile } = await import('node:fs/promises');
   const src = await readFile(new URL('../web/agent-chrome-store.js', import.meta.url), 'utf8');
   assert.match(src, /import \{ NEWER_KINDS \} from '\/vendor\/agent-plan-words\.js';/);
-  assert.match(src, /knows: \[\.\.\.NEWER_KINDS, 'notes'\]/, 'the approve body takes the constant, never a list of its own — and says it shows notes (the review of 2026-12-07)');
+  assert.match(src, /knows: \[\.\.\.NEWER_KINDS, 'notes', KNOWS_TILES\]/, 'the approve body takes the constant, never a list of its own — and says it shows notes (the review of 2026-12-07)');
   assert.doesNotMatch(src, /knows: \['access\.set'/);
 });
 

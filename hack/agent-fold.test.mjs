@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { Fold, cached, foldStatus, newStatus, llmHint, llmLabel } from '../web/agent-fold.js';
+import { Fold, blockOf, cached, foldStatus, newStatus, llmHint, llmLabel } from '../web/agent-fold.js';
 import { newTool, foldTool } from '../web/agent-tools.js';
 import { changeSet } from '../web/chat/tools.js';
 
@@ -237,7 +237,7 @@ test('the status digest matches a scan of the log', () => {
       }
       if (e.type === 'turn.end' && d.usage) usage = d.usage;
     }
-    assert.deepEqual({ ...st }, { status, detail, currentMode: mode, why, options, modes, commands, last, usage, queue }, name);
+    assert.deepEqual({ ...st }, { status, detail, currentMode: mode, why, options, modes, commands, last, usage, queue, restart: null, to: '' }, name);
   }
 });
 
@@ -317,6 +317,21 @@ test('a notice is a block of its own', () => {
   assert.deepEqual(f.blocks.map((b) => [b.kind, b.text]), [['notice', 'xbin: moved'], ['msg', 'hi']]);
   assert.equal(f.st.status, 'idle');
   assert.equal(f.st.detail, '');
+});
+
+// A restart that waits for the turn's end is the session's, said by its events: what waits, that nothing does any
+// more, and which session took its place. The new one's line about the conversation before it is a press.
+test('a restart that waits, and what a session goes on from', () => {
+  const f = new Fold([{ seq: 1, ts: 1, type: 'thought.delta', data: { text: 'hm' } },
+    { seq: 2, ts: 2, type: 'restart', data: { waits: { at: 2, tiles: ['a', 'b'] } } }]);
+  assert.deepEqual([f.st.restart.tiles, f.st.to, f.blocks.length, f.blocks[0].done], [['a', 'b'], '', 1, false]);
+  f.push({ seq: 3, ts: 3, type: 'restart', data: {} });
+  assert.equal(f.st.restart, null);
+  f.push({ seq: 4, ts: 4, type: 'restart', data: { to: 's2' } });
+  assert.deepEqual([f.st.restart, f.st.to], [null, 's2']);
+  f.push({ seq: 5, ts: 5, type: 'notice', data: { text: 'Goes on.', from: 's1' } });
+  const b = blockOf(f.blocks.at(-1));
+  assert.deepEqual([b.from, b.action.label], ['s1', 'Goes on.']);
 });
 
 // D197: a message the running turn took mid-turn (steered) is a bubble of

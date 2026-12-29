@@ -15,6 +15,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/agent"
 )
@@ -22,8 +23,13 @@ import (
 // FromXbin is a prompt's From when xbind sent it by itself (AgentTell).
 const FromXbin = "xbin"
 
-// tellRow is how many turns in a row xbind starts by itself.
-const tellRow = 2
+const (
+	// tellRow is how many turns in a row xbind starts by itself.
+	tellRow = 2
+	// restartWait bounds the wait for a session that is being opened again:
+	// the end of the one before it, and the start of the next.
+	restartWait = time.Minute
+)
 
 // tellState is what decides whether xbind may tell a session something
 // (under the agentState's mu).
@@ -70,18 +76,22 @@ func (st *agentState) restsLocked() bool {
 }
 
 // AgentRest says whether agent session id rests after a turn that ended by
-// itself, and marks the moment for AgentTell; or whether its turn goes on
-// (it waits for its person). Asked as the session lets go of its tiles, when
-// its status may not say idle yet.
+// itself, and marks the moment for AgentTell; or whether its turn goes on (it
+// may wait for its person), or the next one is about to begin with messages
+// that are held. Asked after the session let go of its tiles, when its status
+// may not say idle yet. Of one that is being opened again it is asked once
+// that is done, of the session that goes on for it (StandsFor).
 func (m *Manager) AgentRest(id string) (mark uint64, rests, inTurn bool) {
-	_, st, err := m.agentOf(id)
+	ctx, cancel := context.WithTimeout(context.Background(), restartWait)
+	defer cancel()
+	_, st, err := m.agentOf(m.standsFor(ctx, id, true))
 	if err != nil {
 		return 0, false, false
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	h := &st.hold
-	return h.tell.heard, st.restsLocked(), !h.ended && (h.open || h.pending > 0)
+	return h.tell.heard, st.restsLocked(), !h.ended && !st.killed.Load() && (h.open || h.pending > 0 || len(st.queue) > 0 || st.flushing)
 }
 
 // AgentTell starts a turn of session id with text, xbind's own words, unless
@@ -89,6 +99,10 @@ func (m *Manager) AgentRest(id string) (mark uint64, rests, inTurn bool) {
 // any more, or xbind has started its last tellRow turns. It says whether the
 // agent was told.
 func (m *Manager) AgentTell(ctx context.Context, id string, mark uint64, text string) bool {
+	if now := m.standsFor(ctx, id, true); now != id {
+		id, mark = now, 0 // what was asked of the other one says nothing of this one
+		mark, _, _ = m.AgentRest(id)
+	}
 	_, st, err := m.agentOf(id)
 	if err != nil {
 		return false

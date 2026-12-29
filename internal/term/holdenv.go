@@ -43,11 +43,11 @@ func (m *Manager) releaseEnv(key string) {
 // (several.go): they hold no layer of its, and would write on in the
 // source that is emptied or put back next.
 func (m *Manager) HoldEnv(rel string) (release func(), err error) {
-	release, err = m.holdLayer(termKey(rel), rel)
+	release, err = m.holdLayer(termKey(rel), rel, TileReplaced)
 	if err != nil {
 		return nil, err
 	}
-	err = m.stopWhere(func(sp sessionPart) bool { return sp.beside && sp.tile == rel }, func(s *Session) bool { return s.other(rel) != nil }, rel)
+	err = m.stopWhere(func(sp sessionPart) bool { return sp.beside && sp.tile == rel }, func(s *Session) bool { return s.other(rel) != nil }, rel, m.telling(rel, TileReplaced))
 	if err != nil {
 		release()
 		return nil, err
@@ -63,8 +63,9 @@ func (m *Manager) HoldLayer(key string) (release func(), err error) {
 }
 
 // holdLayer is HoldEnv for layer key (a tile's, or a person's on a
-// partitioned tile); rel names it in the refusal.
-func (m *Manager) holdLayer(key, rel string) (release func(), err error) {
+// partitioned tile); rel names it in the refusal, and in what its session
+// says when it is ended for why (tileend.go).
+func (m *Manager) holdLayer(key, rel string, why ...TileEnd) (release func(), err error) {
 	killed := map[*Session]bool{}
 	deadline := time.Now().Add(holdEnvWait)
 	for {
@@ -85,6 +86,7 @@ func (m *Manager) holdLayer(key, rel string) (release func(), err error) {
 		}
 		m.mu.Unlock()
 		for _, s := range victims {
+			m.telling(rel, why...)(s)
 			s.kill()
 		}
 		time.Sleep(100 * time.Millisecond)

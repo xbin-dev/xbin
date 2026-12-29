@@ -3247,8 +3247,9 @@ attached ones — built from the binding alone, so it changes on a rebind only
 there is no sandbox manager and nothing is bound: a class with the `sandbox`
 toolset gets `bash`, `bash_output`, `bash_kill`, `jobs`, `read`, `write`,
 `edit`, `ls`, `glob` and `grep`, working on the machine the process runs on —
-files by direct I/O (a write is a temporary file renamed into place, the
-file's mode kept), commands as local processes through the person's login
+files by direct I/O (a write is a temporary file put in the file's place in
+one step, the file's mode kept; what somebody else saves up to that moment
+stays, and the edit is made again from it: `sdk/savefile`), commands as local processes through the person's login
 shell (`$SHELL -lc`; bash when that isn't a POSIX shell), no TTY, each in a
 process group of its own, with the
 session's environment, the variables above and `AGENT=1`. Paths are
@@ -4859,7 +4860,7 @@ orgs, reason, offer: {newSession: {model}}}`.
 | `PATCH /ws/sessions/{id}` | `{name?, archived?, scope? ({orgs, tiles} or null: everything allowed), model?}` → `{session}`; `409` for Main's archive, a model change while it works, and `model_taint` (with `held: true` and the held fields when the session is held and the call needed its handle) |
 | `DELETE /ws/sessions/{id}` | not Main. Closes the handle and withdraws its pending requests; tile agents it started keep running, as their person's |
 | `GET /ws/sessions/{id}/connection?whatIf=<model>` | `{connection: {counts, orgs: [{id, name, kind, state, reason?, tiles, connected}]}, summary, model, handle, budget?}`; `budget` `{tokens, from, window, windowFrom, inUse, overheadTokens, setting?, known?, assumed?}`: how much of the conversation its model is sent again with each call — the workspace's context budget (`contextBudget` of xbind's `GET /delegate/state`, `setting`, absent from an xbind before it) under the model's window (D246), the numbers compaction is judged by (D332): `tokens` the budget, `from` where it comes from (the compaction step's `budgetFrom`), `window` and `windowFrom` (`listed`, `admin`, `assumed`, `unknown`, as on the step), `inUse` the prompt's size now (the provider's count of the latest call, else the estimate), `overheadTokens` its fixed part; `assumed: true` when the window isn't listed and the budget is assumed; `known: false` (and `tokens` 0) while the model's window isn't known yet — its provider's list couldn't be read — when nothing is folded for size (D329). The strip shows `inUse` of `tokens` beside the model and the scope panel says all of it; the page reads it again after a run changes; with `whatIf` also `whatIf: {model, connects, disconnects, counts, summary, allowed, taintedOrgs}` and, when not allowed, `offer: {newSession: {model}}`. Totals and org-level reasons only: the page reads the tiles' names from xbind itself (`GET /api/xbin/agents/connection?session=<handle>`) |
-| `GET /ws/sessions/{id}/cards` | `{requests: [{id, kind: call\|session\|template\|changeset\|web\|mcp\|message\|end, ref, callId?, tile, title, method, path, brief, state, outcome, createdMs, decidedMs, expiresMs?, grant?, grantUntilMs?, by?, via?, resultStatus?, result?, replaces?, replacedBy?, dismissedMs?}], agents: [{id, session, tile, harness, mode, asks, brief?, request?, callId?, status, waits, waiting, last, turn, held, startedMs, updatedMs, endedBy?, endedMs?, failures?: [{id, agent, turn, atMs, error, msgId?, resolvedMs?, resolvedBy?, preset?}]}], briefs: [{id, callId?, tile, goal, doneWhen, leaveAlone, checkBy, state, edited}], plan: [{text, kind: reads\|asks, state}], refusals: [{id, callId, tool, kind, reason, tile, createdMs}], ask?}` — the fields are described under "In fields" below. `ref` is xbind's request id: what its approval chrome is opened with. `session` is xbind's session id: what `open({session})` takes. A run event for the session says the cards changed |
+| `GET /ws/sessions/{id}/cards` | `{requests: [{id, kind: call\|session\|template\|changeset\|web\|mcp\|message\|end, ref, callId?, tile, tiles?, title, method, path, brief, state, outcome, createdMs, decidedMs, expiresMs?, grant?, grantUntilMs?, by?, via?, resultStatus?, result?, replaces?, replacedBy?, dismissedMs?}], agents: [{id, session, tile, tiles?, harness, mode, asks, brief?, request?, callId?, status, waits, waiting, last, turn, held, startedMs, updatedMs, endedBy?, endedMs?, failures?: [{id, agent, turn, atMs, error, msgId?, resolvedMs?, resolvedBy?, preset?}]}], briefs: [{id, callId?, tile, tiles?, goal, doneWhen, leaveAlone, checkBy, state, edited}], plan: [{text, kind: reads\|asks, state}], refusals: [{id, callId, tool, kind, reason, tile, createdMs}], ask?}` — the fields are described under "In fields" below. `ref` is xbind's request id: what its approval chrome is opened with. `session` is xbind's session id: what `open({session})` takes. A run event for the session says the cards changed |
 | `POST /ws/sessions/{id}/requests/{rid}/dismiss` | the person's **Dismiss** on a decided request's card that kept a failure mark (a plan with a line not applied) → `{id, dismissedMs}`: its `dismissedMs` from then on, on every device. Once — a second dismiss keeps the first time. `409` with words for a request that still waits for the person (`pending`, `proposed`, `retry`: it is denied, or withdrawn by the agent, not dismissed) or is still carried out (`approved`, `running`, `applying`); `404` for another session's or no such request. The time is this backend's alone: the model is told nothing, and xbind's request and change set stay as they were. A run event for the session says the cards changed |
 | `PUT /ws/sessions/{id}/briefs/{bid}` | `{goal?, doneWhen?, leaveAlone?, checkBy?, harness?}`: the person's edit of the brief's text. A request already filed for the old brief is filed again as its replacement (xbind's `replaces`, D265: the old one withdrawn in the same step, never both waiting), on the same row. `harness` (a coding agent among what the tile allows; 409 otherwise, `""` xbind's default again) is kept for an older page: the page no longer offers it — the person picks the coding agent, model and mode on xbin's approval (D250), and a pick is never an edit (`edited` is the text's alone) |
 | `GET /ws/sessions/{id}/briefs/{bid}/start-defaults` | what the brief's start would run on, from xbind: `{defaults, picked, harness, harnessName, mode, asks, model, from, chips, line}` — what xbin's approval would preselect and where each part came from (`from`, xbind's start-defaults `chosen`; while the brief's start that names a coding agent or a model waits, its coding agent, mode, model and `from` are that request's, as xbind reads it — D380), each fact a chip of its own (`chips: [{text, kind: harness\|model\|mode\|signin, tone?}]`), and `line` them joined with commas for a view that draws text ("Claude Code, asks before acting") |
@@ -5555,11 +5556,26 @@ and the tile-wide cap is 32 calls of every person's agent together —
 xbind's LLM connector bounds each person's calls in flight and spend.
 
 **Briefs and batches** (D270). Every brief ends with xbin's standing lines
-(the SDK's `xbin.BriefStanding`, after a blank line; xbind labels such a
+(the SDK's `xbin.BriefStanding`, for a brief on several tiles
+`xbin.BriefStandingSeveral`, after a blank line; xbind labels such a
 brief `agent+xbin`). `tile_agent_brief`'s answer opens with a start that
 would begin signed out (start-defaults `signIn: "needed"`): tell the person,
 file nothing more; `tile_agent_start`'s, when another start this turn waits
 at xbind, says to make them one plan (withdraw, then `plan_propose`).
+
+**A tile agent on several tiles** (D441, `_backend/ws_several.go`).
+`tile_agent_brief`, and a plan's `agent.start`, take `tiles: [{tile, why}]`
+in place of `tile` for one change that has to fit in several tiles at once;
+the first is where it starts. Its start sends xbind `tiles` and `reasons`,
+which its person's one approval shows a row each and may untick; the request
+and the tile agent's row carry `tiles` then (every tile, the first first;
+absent for one), a brief's `[{tile, why}]`. `tile_agent_start` of a brief for
+the tiles an idle tile agent of the conversation has, or for those and more,
+continues it; xbind restarts a session it gives more tiles, and the row takes
+the new session's id. `tile_agent_result` of one says a line for each tile:
+what changed, and whether what is saved there runs. What xbind told it after
+its turn (a tile that doesn't build) and what it did then are part of the same
+report, never a new turn's.
 
 **What reaches the model from outside** — a tile's answer, a log, a tile
 agent's report, a notebook page, and a child's words: a sub-agent's, a

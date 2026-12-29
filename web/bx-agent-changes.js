@@ -92,7 +92,7 @@
  *   methods     focusHeading()   focus on its heading — read, never acted on
  *               holding          Apply is under way, or its results show (its host keeps it shown)
  */
-import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
+import { LitElement, html, css, unsafeCSS, nothing } from '/vendor/lit-all.min.js';
 import { prettyLink } from '/vendor/agent-pretty.js'; // Show Pretty (D364)
 import '/vendor/bx-icons.js';
 import { chromeCss } from '/vendor/agent-chrome-css.js';
@@ -101,8 +101,10 @@ import { uncovered, onUnsettled, shown, hiddenLine, signinRow, WidenGuard, noteB
 import { dangerCss, band, heading as dangerHeading, card as dangerCard } from '/vendor/agent-danger.js';
 import { DANGER, isDanger, dangerOf, dangerChosen, dangerBody, dangerArmed, dangerText } from '/vendor/agent-danger-words.js';
 import { NOTE } from '/vendor/agent-decide-words.js';
+import { SET, isSet } from '/vendor/agent-several-words.js';
+import { RowsSeen, planTiles, planKeys, severalCssText } from '/vendor/agent-several-rows.js';
 import { CHOICES, kindTag, warning, stateText, tickable, initialTicks, reviewWords, resultOf, resultsWords, stepUp, stopRefusal, stopWords, endedWords, knownState, UNKNOWN_STATE, clipNote, briefShown } from '/vendor/agent-chrome-words.js';
-import { lineState, canTick, planTicks, setTick, keepTicks, lineNotes, planWords, startRows, askedWords, waitingWords, closesItself, closingWords, PLAN_CLOSE_MS, signinLines, signinCount, SIGNIN_FOOT,
+import { lineState, canTick, planTicks, setTick, keepTicks, lineNotes, planWords, startReq, startRows, askedWords, waitingWords, closesItself, closingWords, PLAN_CLOSE_MS, signinLines, signinCount, SIGNIN_FOOT,
   PICK, pickable, proposedOf, withPicks, pickedTicks, pickBody, pickRow, createdTiles, appliedScreens } from '/vendor/agent-plan-words.js';
 
 const KEEP = 'xbin-agent-ticks:'; // sessionStorage: a set's ticks, kept across signing in again
@@ -140,7 +142,7 @@ export class BxAgentChanges extends LitElement {
     _goArmed: { state: true }, _stale: { state: true }, // …its red button armed; what it does changed since it was proposed
   };
 
-  static styles = [chromeCss, dangerCss, css`
+  static styles = [chromeCss, dangerCss, unsafeCSS(severalCssText), css`
     :host { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; }
     .scrim { position: absolute; inset: 0; background: var(--bx-scrim, rgba(0, 0, 0, 0.55)); }
     .dlg { position: relative; display: flex; flex-direction: column; width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
@@ -206,6 +208,7 @@ export class BxAgentChanges extends LitElement {
 
   constructor() {
     super();
+    this._rows = new RowsSeen(this); // the tiles of its starts on several (D441)
     this.set = null; this.person = ''; this.docked = false; this.hold = false;
     this._ticks = []; this._view = 'review'; this._step = null; this._busy = false; this._err = ''; this._armed = false;
     this._stopped = ''; this._briefs = []; this._closing = false; this._note = null; this._picks = {}; this._pickOpen = null; this._created = []; this._screens = [];
@@ -226,6 +229,7 @@ export class BxAgentChanges extends LitElement {
     const cs = this.set;
     if ((ch.get('set') || {}).id !== cs.id) { // another set: nothing of the last one's closing, its words, its lines' sign-in answers, what an Apply created
       this._closing = false; clearTimeout(this._closeTimer); this._note = null; this._signins = {}; this._created = []; this._screens = []; this._applied = false;
+      this._rows.reset();
       this._given = {}; this._stale = false; this._goArmed = false; // (a path typed for one set is never another's)
       this._picks = keptPicks(cs); this._pickOpen = null; // its own picks, as kept across signing in again (D280)
     }
@@ -391,11 +395,18 @@ export class BxAgentChanges extends LitElement {
 
   // danger: the red button's apply — the ticked lines and each line that disables or deletes a tile its person confirmed
   // (D353); otherwise never such a line, whatever was typed
+  // whether a line of these starts an agent on several tiles that weren't all on screen yet (D441)
+  _unseen(ns) {
+    const items = this.set.items || [];
+    return ns.some((n) => { const it = items[n - 1]; return !!it && it.kind === 'agent.start' && !this._rows.all(planKeys(startReq(it), n)); });
+  }
+
   async _apply(e, password = '', danger = false) {
     if (!e || !e.isTrusted || !(danger ? this._goArmed : this._armed) || this._busy || this.hold || !document.hasFocus() || !uncovered(e.currentTarget)) return;
     if (danger && !dangerArmed(this.set, this._given)) return;
     const items = this.set.items || [];
     const chosen = danger ? dangerChosen(this.set, this._ticks, this._given) : this._ticks.filter((n) => !isDanger(items[n - 1]));
+    if (this._unseen(chosen)) return; // (its button says so)
     const confirm = danger ? dangerBody(this.set, this._given) : {};
     if (!chosen.length) return this._reject(e);
     if (this.stopped) return; // "Apply none" ends the set rejected
@@ -549,12 +560,13 @@ export class BxAgentChanges extends LitElement {
 
   // an agent.start line: the coding agent, the mode and the brief, as the single start's sheet draws them
   _start(it) {
-    const r = startRows(it);
+    const r = startRows(it), req = startReq(it);
     const all = this._briefs.includes(it.n);
     const brief = briefShown(r, all); // (the box: the text above xbin's standing lines where xbind marked them, D270)
     return html`<dl class="rows small" data-start>
         <dt>Mode</dt><dd data-row="mode"><span class="tag ${r.mode.tone}">${r.mode.tag}</span>${r.mode.name ? html` <span class="mono muted">${r.mode.name}</span>` : nothing}<div>${r.mode.text}</div></dd>
         <dt>Coding agent</dt><dd data-row="agent">${r.agent}</dd>
+        ${isSet(req) ? planTiles(req, it.n) : nothing}
         ${signinRow(r, this._view === 'review' && !this._busy && !this.hold ? { ...(this._signins[it.n] || {}), guard: this._widen,
     set: (patch) => { const was = this._onSignin(); this._signins = { ...this._signins, [it.n]: { ...(this._signins[it.n] || {}), ...patch } }; if (this._onSignin() !== was) this._arm(); },
     rearm: () => this._arm() } : null)}
@@ -567,7 +579,7 @@ export class BxAgentChanges extends LitElement {
   _review(cs) {
     const w = cs.plan ? planWords(cs, this._ticks) : { ...reviewWords(cs, this._ticks), reject: 'Reject all', ask: null, byHand: [] };
     if (this._danger().length) return this._dangerReview(cs, w);
-    const items = cs.items || [];
+    const items = cs.items || [], unseen = this._unseen(this._ticks);
     return html`<div class="in">
         <h2 id="h" tabindex="-1">${w.heading}</h2>
         ${cs.replaces && cs.replaces.line ? html`<div class="banner" data-replaces><bx-icon name="info"></bx-icon><span>${shown(cs.replaces.line)}</span></div>` : nothing}
@@ -582,11 +594,11 @@ export class BxAgentChanges extends LitElement {
         ? noteBox({ id: 'note', text: this._note, set: (t) => { this._note = t; }, close: () => { this._note = null; }, send: (e, note) => this._reject(e, note), label: NOTE.reject, busy: this._busy }) : nothing}
       ${this.hold ? heldLine() : nothing}
       <div class="foot">${cs.plan && this._onSignin() ? html`<span class="small parts signin" data-plan-signin=${this._onSignin()}><span class="tag bad"><bx-icon name="warning"></bx-icon>YOUR SIGN-IN</span><b>${SIGNIN_FOOT(this._onSignin())}</b></span>` : nothing}
-        <span class="fw small muted" aria-live="polite"><span class="tipped" data-tip=${w.footTip}>${w.footer}</span></span>
+        <span class="fw small muted" aria-live="polite">${unseen ? html`<span data-unread>${SET.unseenPlan}</span>` : html`<span class="tipped" data-tip=${w.footTip}>${w.footer}</span>`}</span>
         <button data-reject ?disabled=${this._busy || this.hold} aria-describedby=${described(this.hold)} @click=${this._reject}>${w.reject}</button>
         ${this.asked ? nothing : html`<button data-ask-changes aria-expanded=${this._note !== null ? 'true' : 'false'} ?disabled=${this._busy || this.hold} aria-describedby=${described(this.hold)}
           @click=${async () => { this._note = this._note === null ? '' : null; await this.updateComplete; if (this._note !== null) this.renderRoot.querySelector('textarea[data-note]')?.focus(); }}>${NOTE.ask}</button>`}
-        ${this.stopped ? this._stop() : html`<button class="primary" data-apply ?disabled=${this.hold} aria-describedby=${described(this.hold)} aria-disabled=${this._armed && !this._busy && !this.hold ? 'false' : 'true'} @click=${this._apply}>${w.apply}</button>`}</div>`;
+        ${this.stopped ? this._stop() : html`<button class="primary" data-apply ?disabled=${this.hold} aria-describedby=${described(this.hold)} aria-disabled=${this._armed && !this._busy && !this.hold && !unseen ? 'false' : 'true'} @click=${this._apply}>${w.apply}</button>`}</div>`;
   }
 
   // the review of a plan that disables or deletes a tile (D353): the danger lines first, each with its confirmation; the red
@@ -614,7 +626,7 @@ export class BxAgentChanges extends LitElement {
       <div class="foot"><span class="fw"></span>
         <button data-ask-changes aria-expanded=${this._note !== null ? 'true' : 'false'} ?disabled=${this._busy || this.hold} aria-describedby=${described(this.hold)}
           @click=${async () => { this._note = this._note === null ? '' : null; await this.updateComplete; if (this._note !== null) this.renderRoot.querySelector('textarea[data-note]')?.focus(); }}>${NOTE.ask}</button>
-        ${ticked.length && !this.stopped ? html`<button data-apply data-apply-others ?disabled=${this.hold} aria-describedby=${described(this.hold)} aria-disabled=${this._armed && !this._busy && !this.hold ? 'false' : 'true'} @click=${(e) => this._apply(e)}>${DANGER.others(ticked.length)}</button>` : nothing}
+        ${ticked.length && !this.stopped ? html`<button data-apply data-apply-others ?disabled=${this.hold} aria-describedby=${described(this.hold)} aria-disabled=${this._armed && !this._busy && !this.hold && !this._unseen(ticked) ? 'false' : 'true'} @click=${(e) => this._apply(e)}>${DANGER.others(ticked.length)}</button>` : nothing}
         ${this.stopped ? this._stop() : nothing}
         <button class="primary decline" data-reject data-decline ?disabled=${this._busy || this.hold} aria-describedby=${described(this.hold)} @click=${this._reject}>${DANGER.decline}</button></div>`;
   }

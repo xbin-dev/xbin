@@ -178,6 +178,7 @@ export function namesWords(names = [], more = 0) {
  */
 export function trustWords(trust, harness = 'coding agent', without = '', all = false) {
   const t = trust || {};
+  if (Array.isArray(t.tiles) && t.tiles.length > 1) return trustSetWords(t, harness, without, all);
   const beside = (id, name) => (name && name !== id ? `${id} (${name})` : `${id}`);
   const owner = beside(t.owner || '', t.ownerName);
   const whose = t.ownerKind === 'you' ? 'This tile is yours.' : t.ownerKind === 'person' ? `This tile belongs to ${owner}.`
@@ -212,6 +213,16 @@ export function trustWords(trust, harness = 'coding agent', without = '', all = 
     untrusted: 'Without it, it starts without your sign-in', // (D268: its Start accepts the sign-in, trust is this line)
     forbidden: t.allowed === false ? `${t.forbidden || "Trusting a tile's source is switched off for this workspace"}.` : '',
   };
+}
+
+// trustWords for a question about several tiles (`tiles`, D441): each with who can change it
+function trustSetWords(t, harness, without, all) {
+  const w = homeSetWords(t.tiles, all), n = t.tiles.length;
+  return { ...trustWords({ ...t, tiles: null }, harness, without, all),
+    title: `Use your ${harness} sign-in on these tiles?`, more: w.more, showAll: w.showAll,
+    whose: `Others can change ${n} of these tiles: ${w.facts.map((f) => `${f.label} (${f.chips.join(', ')})`).join(', ')}`,
+    risk: `Your sign-in is used here, and these tiles' code can read and change your home. Whoever can change them could use your ${harness} account.`,
+    trust: 'Trust these tiles and use my sign-in', line: "I trust these tiles' source", forbidden: w.forbidden };
 }
 
 /** SHOW_FIRST: what holds a trust choice back while some of those who can change the tile are not shown. */
@@ -356,7 +367,7 @@ export function homeChoiceWords(q, all = false) {
     intro: past.length || t.pastMore ? "Someone else could change this tile's code before. What may it see of your home?"
       : "Someone else can change this tile's code. What may it see of your home?",
     facts, more, showAll: `Show all ${editors.length + past.length}`,
-    fresh: { label: 'Use a fresh home here', line: 'Nothing from your home is visible to this tile' },
+    fresh: { label: 'Use a fresh home here', line: freshLine('this tile', t.talk) },
     trust: {
       label: t.allowed === false ? '' : 'Trust this tile',
       risk: "This tile's code, and whoever can change it, can read and change your home (git identity, SSH keys, logins) and use your saved sign-in.",
@@ -366,14 +377,18 @@ export function homeChoiceWords(q, all = false) {
   };
 }
 
+// what a fresh home means; talk: for a running conversation, whose coding agent keeps its own copy in the home it leaves
+const freshLine = (whom, talk) => `Nothing from your home is visible to ${whom}${talk ? '. The agent starts anew and is told what was said' : ''}`;
+
 /**
- * homeSetWords(qs, all): the same question before a session on several tiles
+ * homeSetWords(qs, all, talk): the same question before a session on several tiles
  * — asked once, for those of them that aren't only the person's and that
  * they haven't trusted (qs: xbind's question for each, by several.js's
  * short names as `at`). One row a tile: who else can change it, its owner
- * first where that isn't the person. The answer is each one's.
+ * first where that isn't the person. The answer is each one's. talk: a
+ * running conversation in the person's own home is given these tiles.
  */
-export function homeSetWords(qs, all = false) {
+export function homeSetWords(qs, all = false, talk = false) {
   const beside = (id, name) => (name && name !== id ? `${id} (${name})` : `${id}`);
   const n = qs.length, no = qs.find((t) => t.allowed === false);
   let more = 0, people = 0;
@@ -390,7 +405,7 @@ export function homeSetWords(qs, all = false) {
     title: 'Which home on these tiles?',
     intro: `Someone else can change ${n === 1 ? `the code of ${facts[0].label}` : `the code of ${n} of them`}. What may it see of your home?`,
     facts, more, showAll: `Show all ${people}`,
-    fresh: { label: 'Use a fresh home', line: 'Nothing from your home is visible to them' },
+    fresh: { label: 'Use a fresh home', line: freshLine('them', talk) },
     trust: {
       label: no ? '' : n === 1 ? `Trust ${facts[0].label}` : `Trust these ${n} tiles`,
       risk: `${n === 1 ? 'Its' : 'Their'} code, and whoever can change it, can read and change your home (git identity, SSH keys, logins) and use your saved sign-in.`,

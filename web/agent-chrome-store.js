@@ -14,6 +14,7 @@
  */
 import { onEvent, onReconnect } from '/vendor/events-socket.js';
 import { NEWER_KINDS } from '/vendor/agent-plan-words.js';
+import { KNOWS_TILES } from '/vendor/agent-several-words.js';
 
 const BASE = '/api/xbin';
 
@@ -146,6 +147,12 @@ class AgentStore {
     return r.ok ? r.data : null;
   }
 
+  /** requestOn(id, tiles): a waiting start on several tiles as it would be on these alone (D441), for the sheet's ticks → {ok, request, error?}. */
+  async requestOn(id, tiles) {
+    const r = await call(`/delegate/requests/${encodeURIComponent(id)}?${tiles.map((t) => `tiles=${encodeURIComponent(t)}`).join('&')}`);
+    return r.ok ? { ok: true, request: r.data } : { ok: false, error: say(r, "It couldn't be read again") };
+  }
+
   /** changeset(id): one change set as xbind reads it now (null: not the person's, or gone). */
   async changeset(id) {
     const r = await call(`/delegate/changesets/${encodeURIComponent(id)}`);
@@ -201,10 +208,10 @@ class AgentStore {
     const confirmed = confirm && Object.keys(confirm).length ? { confirm } : {}; // {"<n>": "<tile>"}: each line that disables or deletes a tile, as its person confirmed it (D353)
     const r = await call(`/delegate/changesets/${encodeURIComponent(id)}/approve`, { method: 'POST',
       // knows: the line kinds newer than every client's that this chrome draws for what they are (NEWER_KINDS) — xbind applies a line of one only then (D246, D248, D291) —
-      // and "notes": this chrome draws a line's notes (D294; bx-agent-changes.js), without which a line carrying them isn't applied;
+      // "tiles": it draws every tile of a start on several (D441), and "notes": this chrome draws a line's notes (D294; bx-agent-changes.js), without which a line carrying them isn't applied;
       // shown: what the trust line said trusting means (agent-chrome-words.js approveBody; signins.TrustShown); seen: the sign-in each line in
       // signin named on the review — refused as changed where a line names another now (D268, plan-seen)
-      body: { items, knows: [...NEWER_KINDS, 'notes'], ...(password ? { password } : {}), ...(signin.length ? { signin, seen } : {}), ...(trust.length ? { trust, shown: 'signin+home' } : {}), ...picked, ...confirmed } });
+      body: { items, knows: [...NEWER_KINDS, 'notes', KNOWS_TILES], ...(password ? { password } : {}), ...(signin.length ? { signin, seen } : {}), ...(trust.length ? { trust, shown: 'signin+home' } : {}), ...picked, ...confirmed } });
     this.readState(); this.readChangesets();
     if (r.ok) return { ok: true, set: r.data };
     if (r.status === 403 && r.data && r.data.stepUp) return { ok: false, stepUp: r.data.stepUp, error: password ? say(r, 'That password was not accepted') : '' };

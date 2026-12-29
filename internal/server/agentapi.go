@@ -36,7 +36,7 @@ func (s *Server) registerAgentAPI() {
 	s.RegisterAPI("DELETE /term/sessions/{id}/queue", s.apiAgentUnqueue)       // take the held messages back
 	s.RegisterAPI("DELETE /term/sessions/{id}/queue/{qid}", s.apiAgentUnqueue) // …or one
 	s.RegisterAPI("POST /term/sessions/{id}/cancel", s.apiAgentCancel)
-	s.RegisterAPI("POST /term/sessions/{id}/restart", s.apiAgentRestart)
+	s.registerAgentRestart() // agentrestart.go
 	s.RegisterAPI("POST /term/sessions/{id}/permissions/{pid}", s.apiAgentPermit)
 	s.RegisterAPI("POST /term/sessions/{id}/elicitations/{eid}", s.apiAgentElicit)
 	s.registerDeviceSignin() // a Codex session's "Sign in with ChatGPT", its person's alone (agentdevice.go)
@@ -73,7 +73,7 @@ func (s *Server) SessionEvent(cwd string, ev term.SessionEvent) {
 // here is a delegate's too, never refused for it — D252).
 type agentCreateBody struct {
 	Cwd      string            `json:"cwd"`
-	Tiles    []string          `json:"tiles"` // a session on several tiles: all of them, cwd's among them or not (severalapi.go); never a workspace agent's (strictStart)
+	Tiles    []string          `json:"tiles"` // a session on several tiles: all of them, cwd's among them or not (severalapi.go; a workspace agent's: startseveral.go)
 	Kind     string            `json:"kind"`
 	Provider string            `json:"provider"`
 	Mode     string            `json:"mode"`
@@ -151,17 +151,13 @@ func (s *Server) apiAgentCreate(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, http.StatusBadRequest, `the member "home" is not a workspace agent's to send: its person chooses which home the session has, on the approval`)
 		return
 	}
-	if start != nil && body.Tiles != nil { // (its filing refused it already: strictStart)
-		apiErr(w, http.StatusBadRequest, noDelegateTiles)
-		return
-	}
 	open := term.AgentOpen{Signin: body.Signin, Cwd: body.Cwd, Tiles: body.Tiles, Net: body.Net, GPU: body.GPU,
 		NoAPI: body.API != nil && !*body.API, VM: body.VM, Provider: body.Provider, Mode: body.Mode, Name: body.Name, Resume: body.Resume, Options: body.Options,
 		Deployment: r.URL.Query().Get("deployment"), LLM: body.LLM, Delegate: start, HomeAsk: body.Home == "ask" && start == nil}
 	if start != nil && start.Picked {
 		// what its person picked on the approval — or what it showed them —
-		// whatever the body named: the agent's suggestion (D250)
-		open.Provider, open.Mode = start.Provider, start.Mode
+		// whatever the body named: the agent's suggestion (D250) — and on the tiles they left ticked
+		open.Provider, open.Mode, open.Tiles = start.Provider, start.Mode, start.Tiles
 		open.Options = maps.Clone(open.Options)
 		if open.Options == nil {
 			open.Options = map[string]string{}
@@ -194,7 +190,7 @@ func (s *Server) apiAgentCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if start != nil && start.Continue != "" { // its person chose to continue the session that is there (D250)
-		s.continueSession(w, r, start.Continue, body.Prompt)
+		s.continueStart(w, r, start, body.Prompt)
 		return
 	}
 	// the brief the person approved with the start (the ticket binds the
@@ -248,44 +244,6 @@ func (s *Server) switchWho(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// apiAgentRestart restarts an agent session with other sandbox pickers
-// {net?, api?, gpu?, vm?} (fixed when a sandbox starts; vm absent = keep): the session ends and a
-// new one opens on the same tile with the same provider, mode, settings and
-// name — resuming the conversation where the agent can reopen its own
-// session. Creator only (the new session is the caller's). ?deployment=
-// names the new session's target (D127p), echoed in SessionInfo; a refused
-// one leaves the session running. {signin}: the saved sign-in its person
-// chose for this session on its own sign-in card (D267) — the person
-// themselves only, judged by the sign-in rule, refused before the session
-// ends (term/signinbind.go). → {session, resumed}.
-func (s *Server) apiAgentRestart(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Net, GPU string
-		API, VM  *bool
-		Signin   string
-		Tiles    []string // a session on several tiles: all of them from here on (severalapi.go)
-		Home     string   // "ask": as a start's, for the tiles it is given
-	}
-	if r.ContentLength != 0 && json.NewDecoder(r.Body).Decode(&body) != nil {
-		apiErr(w, http.StatusBadRequest, "need {net?, api?, gpu?, vm?, signin?, tiles?, home?}")
-		return
-	}
-	if body.Signin != "" && !s.switchWho(w, r) { // a switch of its sign-in (D361): its person themselves, before anything else
-		return
-	}
-	id, ok := s.driveOther(w, r)
-	if !ok {
-		return
-	}
-	info, resumed, code, err := s.Term.RestartAgentWith(auth.PrincipalOf(r), id, term.AgentRestart{Net: body.Net, GPU: body.GPU, API: body.API == nil || *body.API, VM: body.VM,
-		Deployment: r.URL.Query().Get("deployment"), Signin: body.Signin, Tiles: body.Tiles, HomeAsk: body.Home == "ask"}) // the new target (D127p); "" the default
-	if err != nil {
-		agentOpenErr(w, code, err)
-		return
-	}
-	WriteJSON(w, http.StatusOK, map[string]any{"session": info, "resumed": resumed})
-}
-
 // agentOpenErr writes a refused session open: a protected primary's refusal
 // points at the auth docs, as every 403 of the deployments catalogue does
 // (it names the protection); the rest at the protocol, as before.
@@ -336,6 +294,10 @@ func (s *Server) drive(w http.ResponseWriter, r *http.Request) (string, bool) {
 		return "", false
 	}
 	if err := s.Term.MayDrive(id, auth.PrincipalOf(r)); err != nil {
+		if to := s.Term.WentOn(auth.PrincipalOf(r), id); to != "" && errors.Is(err, term.ErrNoSession) { // opened again as another (agentrestart.go)
+			WriteJSON(w, http.StatusNotFound, map[string]string{"error": err.Error(), "to": to})
+			return "", false
+		}
 		apiErr(w, agentStatus(err), err.Error())
 		return "", false
 	}
@@ -375,14 +337,14 @@ func agentDriven(p auth.Principal, r *http.Request, isAgent func(tok string) boo
 func agentStatus(err error) int {
 	switch {
 	case errors.Is(err, term.ErrNoSession), errors.Is(err, term.ErrNoPermission), errors.Is(err, term.ErrNoQuestion), errors.Is(err, term.ErrNoDiff),
-		errors.Is(err, term.ErrNoQueued):
+		errors.Is(err, term.ErrNoQueued), errors.Is(err, term.ErrNoWish):
 		return http.StatusNotFound
 	case errors.Is(err, agent.ErrAttachmentTooLarge):
 		return http.StatusRequestEntityTooLarge
 	case errors.Is(err, term.ErrForbidden):
 		return http.StatusForbidden
 	case errors.Is(err, term.ErrNotAgent), errors.Is(err, agent.ErrBusy), errors.Is(err, agent.ErrEnded), errors.Is(err, agent.ErrResumeUnsupported),
-		errors.Is(err, agent.ErrCancelled), errors.Is(err, term.ErrQueueFull), errors.Is(err, term.ErrQueueTaken):
+		errors.Is(err, agent.ErrCancelled), errors.Is(err, term.ErrQueueFull), errors.Is(err, term.ErrQueueTaken), errors.Is(err, term.ErrMoved):
 		return http.StatusConflict
 	}
 	return http.StatusBadRequest
@@ -415,7 +377,7 @@ func (s *Server) apiAgentHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	rows := s.Term.ListHistoryOf(h, r.URL.Query().Get("cwd"), r.URL.Query().Get("several") == "1", may)
 	if p := auth.PrincipalOf(r); p.Agent != "" { // a person's agent: not the tiles whose org keeps it out
-		rows = slices.DeleteFunc(rows, func(m term.HistoryMeta) bool { return s.delegateHides(p, s.sessionTile(m.Cwd)) })
+		rows = slices.DeleteFunc(rows, func(m term.HistoryMeta) bool { return s.delegateHidesAny(p, s.pastTilesOf(m)) })
 	}
 	if f := s.Term.HistoryHomeFilter(auth.PrincipalOf(r)); f != nil { // a session's token: its own kind of home only (D255)
 		rows = slices.DeleteFunc(rows, func(m term.HistoryMeta) bool { return !f(m) })
@@ -538,7 +500,10 @@ func (s *Server) apiAgentDelete(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, http.StatusNotImplemented, "terminals are not enabled")
 		return
 	}
-	if err := s.Term.MayKill(id, auth.PrincipalOf(r)); err != nil {
+	if _, live := s.Term.Info(id); !live {
+		id = s.now(r) // it was opened again as another: that one ends
+	}
+	if err := s.Term.MayKill(id, auth.PrincipalOf(r)); err != nil && !(errors.Is(err, term.ErrForbidden) && s.admin(r)) { // (the admin console's page: xbin:admin)
 		apiErr(w, agentStatus(err), err.Error())
 		return
 	}
@@ -565,6 +530,7 @@ const maxPromptBody = 32 << 20
 // one prompt's files in memory per session); 413 past the attachment
 // limits.
 func (s *Server) apiAgentPrompt(w http.ResponseWriter, r *http.Request) {
+	s.now(r)
 	id, ok := s.driveOther(w, r)
 	if !ok || !s.delegateDrives(w, r, id) { // a person's agent drives only the sessions it opened
 		return
@@ -603,6 +569,7 @@ func (s *Server) apiAgentPrompt(w http.ResponseWriter, r *http.Request) {
 // message for the session is being taken or 16 are held; 413 past the
 // attachment limits (one prompt's, or the held messages' together).
 func (s *Server) apiAgentQueue(w http.ResponseWriter, r *http.Request) {
+	s.now(r)
 	id, ok := s.driveOther(w, r)
 	if !ok || !s.delegateDrives(w, r, id) { // a person's agent drives only the sessions it opened
 		return
@@ -612,7 +579,7 @@ func (s *Server) apiAgentQueue(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, agentStatus(err), err.Error())
 		return
 	}
-	defer release()
+	defer func() { release() }()
 	var interrupt bool
 	p, code, err := decodePromptWith(http.MaxBytesReader(w, r.Body, maxPromptBody), &interrupt)
 	if err != nil {
@@ -631,6 +598,21 @@ func (s *Server) apiAgentQueue(w http.ResponseWriter, r *http.Request) {
 		ctx = term.QueuedBy(ctx, pr.Agent, messageApproved(r, id))
 	}
 	res, err := s.Term.AgentQueue(ctx, id, p, interrupt)
+	for errors.Is(err, term.ErrMoved) && ctx.Err() == nil { // opened again as another while this was read: it is a message for that one
+		if s.now(r) == id { // (not for whom it is another, or it couldn't be)
+			break
+		}
+		release()
+		release = func() {}
+		if id, ok = s.driveOther(w, r); !ok || !s.delegateDrives(w, r, id) {
+			return
+		}
+		if release, err = s.Term.ReserveQueue(id); err != nil {
+			release = func() {}
+			break
+		}
+		res, err = s.Term.AgentQueue(ctx, id, p, interrupt)
+	}
 	if err != nil {
 		apiErr(w, agentStatus(err), err.Error())
 		return
@@ -643,6 +625,7 @@ func (s *Server) apiAgentQueue(w http.ResponseWriter, r *http.Request) {
 // where it was typed (their files are not returned). 404 for a qid no
 // longer held (sent, or taken back elsewhere).
 func (s *Server) apiAgentUnqueue(w http.ResponseWriter, r *http.Request) {
+	s.now(r)
 	id, ok := s.driveOther(w, r)
 	if !ok || !s.delegateDrives(w, r, id) { // a person's agent drives only the sessions it opened
 		return
@@ -724,6 +707,7 @@ func decodePromptWith(body io.Reader, interrupt *bool) (agent.Prompt, int, error
 }
 
 func (s *Server) apiAgentCancel(w http.ResponseWriter, r *http.Request) {
+	s.now(r)
 	id, ok := s.drive(w, r)
 	if !ok || !s.delegateDrives(w, r, id) { // a person's agent drives only the sessions it opened
 		return

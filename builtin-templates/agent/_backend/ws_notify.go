@@ -538,14 +538,18 @@ func (ag *Agent) wsDecide(ctx context.Context, s *wsSession, r *wsReq, xr wsRequ
 		row := ag.wsAddAgent(s, r, a)
 		ran := wsRanWords(row)
 		if a.Continued {
-			outcome = fmt.Sprintf("%s — your person chose to continue tile agent #%d in %s (%s) with it: the brief went to it as a follow-up, and no new session opened. Follow up there; you are told when it ends its turn, fails or asks them a question.",
-				how, row.ID, row.Tile, ran)
-			done.Result = fmt.Sprintf("tile agent #%d continued in %s", row.ID, row.Tile)
+			outcome = fmt.Sprintf("%s — your person chose to continue tile agent #%d %s (%s) with it: the brief went to it as a follow-up, and no new session opened. Follow up there; you are told when it ends its turn, fails or asks them a question.",
+				how, row.ID, row.where(), ran)
+			if a.Was != "" && !a.Resumed { // given more tiles, on another home: xbind says its conversation didn't come along
+				outcome += " It has these tiles now, and started over with the brief alone: what was said in its conversation before is not in it."
+			}
+			done.Result = fmt.Sprintf("tile agent #%d continued %s", row.ID, row.where())
 		} else {
-			outcome = fmt.Sprintf("%s — tile agent #%d started in %s: %s. It was told the brief. It is your person's session: they can open it and only they answer its questions. You are told when it ends its turn, fails or asks them a question (a permission it asks them for doesn't wake you); until then go on with what doesn't depend on it.",
-				how, row.ID, row.Tile, ran)
-			done.Result = fmt.Sprintf("tile agent #%d started in %s: %s", row.ID, row.Tile, ran)
+			outcome = fmt.Sprintf("%s — tile agent #%d started %s: %s. It was told the brief. It is your person's session: they can open it and only they answer its questions. You are told when it ends its turn, fails or asks them a question (a permission it asks them for doesn't wake you); until then go on with what doesn't depend on it.",
+				how, row.ID, row.where(), ran)
+			done.Result = fmt.Sprintf("tile agent #%d started %s: %s", row.ID, row.where(), ran)
 		}
+		outcome += ag.wsLeftOut(r, xr, start)
 		if !row.Asks {
 			// the usual (D251): what it is told next is its person's to allow — said once, where the agent reads it
 			outcome += " It acts without asking, so a follow-up to it (tile_agent_message) is shown to your person and goes when they allow it: file it and carry on, and don't open a new session to avoid it."
@@ -718,14 +722,15 @@ func (ag *Agent) wsSettled(r *wsReq, d wsDone) {
 // its card. Its harness's name and whether its mode asks are xbind's
 // (a.Name, a.Asks: start-defaults); a harness xbind didn't name shows its id.
 func (ag *Agent) wsAddAgent(s *wsSession, r *wsReq, a wsAgent) *wsAgentRow {
-	row := &wsAgentRow{Run: s.Run, Session: a.ID, Tile: orStr(a.Tile, r.Tile), Harness: orStr(a.Name, a.Provider), Mode: a.Mode, Asks: a.Asks,
+	ag.wsGivenMore(s.Run, a) // one it had, restarted with more tiles: the same tile agent (ws_several.go)
+	row := &wsAgentRow{Run: s.Run, Session: a.ID, Tile: orStr(a.Tile, r.Tile), Tiles: wsTilesOf(a.Tiles), Harness: orStr(a.Name, a.Provider), Mode: a.Mode, Asks: a.Asks,
 		Brief: r.Brief, Request: r.ID, CallID: r.CallID, Status: orStr(a.Status, "starting"), Started: nowMs(), Model: a.Model}
 	_ = ag.db.Tx(func(t *DB) error {
 		// a start its person chose to continue a session with (D250) lands on that session's row: one tile agent
-		if err := t.q.QueryRow(`INSERT INTO ws_agents (run_id, session, tile, harness, mode, asks, brief_id, request_id, call_id, status, told, started_ms, updated_ms, model)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session) DO UPDATE SET status=excluded.status, updated_ms=excluded.updated_ms,
+		if err := t.q.QueryRow(`INSERT INTO ws_agents (run_id, session, tile, tiles, harness, mode, asks, brief_id, request_id, call_id, status, told, started_ms, updated_ms, model)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session) DO UPDATE SET status=excluded.status, updated_ms=excluded.updated_ms,
 			request_id=excluded.request_id, call_id=excluded.call_id, brief_id=CASE WHEN excluded.brief_id<>0 THEN excluded.brief_id ELSE brief_id END RETURNING id`,
-			row.Run, row.Session, row.Tile, row.Harness, row.Mode, row.Asks, row.Brief, row.Request, row.CallID, row.Status, row.state(), row.Started, row.Started, row.Model).Scan(&row.ID); err != nil {
+			row.Run, row.Session, row.Tile, row.Tiles, row.Harness, row.Mode, row.Asks, row.Brief, row.Request, row.CallID, row.Status, row.state(), row.Started, row.Started, row.Model).Scan(&row.ID); err != nil {
 			return err
 		}
 		if r.Brief != 0 {

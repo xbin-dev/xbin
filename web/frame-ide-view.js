@@ -47,11 +47,11 @@
 import { html, css, nothing, repeat } from 'lit';
 import '/vendor/bx-icons.js';
 import { dragPointer, clampBox } from '/vendor/bx-kit.js';
-import { resumeHistory, restartAgent } from '/vendor/frame-launcher.js';
+import { resumeHistory, restartAgent, goesOnTab, openPast } from '/vendor/frame-launcher.js';
 import { launcher, handoff } from '/vendor/frame-start.js';
 import { hasLayout } from '/vendor/frame-deploy.js';
 import { sessionTarget } from '/vendor/deploy-state.js';
-import { layoutToPref, uid } from '/vendor/term-sessions.js';
+import { layoutToPref, uid, standsFor } from '/vendor/term-sessions.js';
 import * as M from '/vendor/frame-ide.js';
 import { statusBar, labelOf } from '/vendor/frame-status.js';
 import { homeRefused } from '/vendor/frame-home.js';
@@ -125,7 +125,7 @@ export function ideSync(f) {
 // ideRestore(f, w): the window pref's layout (its `ide`, else an older
 // frame's fields), fitted to the sessions the server lists now.
 export function ideRestore(f, w) {
-  const ide = M.fromPref(w?.ide, (id) => f._sessions.find((t) => t.id === id)?.ref ?? null) ?? M.fromLegacy(w);
+  const ide = M.fromPref(w?.ide, (id) => f._sessions.find((t) => standsFor(t, id))?.ref ?? null) ?? M.fromLegacy(w);
   f._ide = M.sync(ide, f._sessions.filter((t) => t.ref).map(refOf));
   f._ideShown = f._sessions[f._active]?.key;
   f._rtPref = M.runtimePref(w?.runtime); // the Runtime tab's picks (D388)
@@ -393,12 +393,13 @@ function stage(f, placed) {
     const focus = () => { const id = M.paneOf(f._ide, refOf(t)); if (id) activateTab(f, id, refOf(t)); };
     return t.kind === 'agent'
       ? html`<bx-agent style=${style} data-key=${t.key} .ask=${(spec) => f._ask(spec)} @pointerdown=${focus} @focusin=${focus}
-          component=${f.src} .tiles=${t.tiles || null} session=${told(t)} provider=${t.history || t.restarting ? nothing : (t.provider || nothing)} ?ended=${!!t.ended} ?restarting=${!!t.restarting} ?vm=${!!t.vm} ?home-ask=${!!t.homeAsk} .home=${t.home || null} ?by-agent=${t.origin === 'agent'}
+          component=${f.src} .tiles=${t.tiles || null} session=${told(t)} provider=${t.history ? nothing : (t.provider || nothing)} ?ended=${!!t.ended} ?restarting=${!!t.restarting} ?vm=${!!t.vm} ?home-ask=${!!t.homeAsk} .home=${t.home || null} ?by-agent=${t.origin === 'agent'}
           history=${t.history || nothing} resume=${t.resume || nothing} .draft=${t.draft || ''}
           @bx-session=${(ev) => f._gotSession(t.key, ev)}
           @bx-resume=${(ev) => resumeHistory(f, ev.detail, t.key)} @bx-new-agent=${(ev) => { ev.preventDefault(); const from = ev.detail.replace ? t.key : ''; f._startKind('agent', ev.detail.provider, { tiles: t.tiles }).then((ok) => { if (ok && from) f._closeTerm(from); }); }}
-          @bx-open-terminal=${(ev) => f._signIn(ev)} @bx-agent-open=${(ev) => f.open({ session: ev.detail.id })}
-          @bx-agent-restart=${(ev) => restartAgent(f, f._sessions.findIndex((s) => s.key === t.key), ev.detail?.tiles ? { tiles: ev.detail.tiles } : {}, ev.detail?.what || '', ev.detail?.quiet, ev.detail?.signin)}
+          @bx-open-terminal=${(ev) => f._signIn(ev)} @bx-agent-open=${(ev) => (ev.detail.past ? openPast(f, ev.detail.id) : f.open({ session: ev.detail.id }))}
+          @bx-agent-restart=${(ev) => restartAgent(f, f._sessions.findIndex((s) => s.key === t.key), ev.detail?.tiles ? { tiles: ev.detail.tiles } : {}, ev.detail)}
+          @bx-agent-goes-on=${(ev) => goesOnTab(f, t.key, ev.detail.to)}
           @bx-session-tile-open=${(ev) => tileWindow(f, ev.detail.tile)}
           @bx-home-refused=${(ev) => homeRefused(f, t.key, ev)}
           @bx-exit=${() => f._endTab(t.key)}></bx-agent>`

@@ -64,9 +64,10 @@ func (s *Server) registerDelegateTermAPI() {
 // openSession is one of the person's open sessions as their agent may see
 // it: metadata only.
 type openSession struct {
-	ID   string `json:"id"`
-	Tile string `json:"tile"`
-	Kind string `json:"kind"` // "terminal" | "agent"
+	ID    string   `json:"id"`
+	Tile  string   `json:"tile"`
+	Tiles []string `json:"tiles,omitempty"` // every tile of a session on several, Tile the first (delegateseveral.go)
+	Kind  string   `json:"kind"`            // "terminal" | "agent"
 	// Provider and ProviderName: an agent session's coding agent
 	Provider     string `json:"provider,omitempty"`
 	ProviderName string `json:"providerName,omitempty"`
@@ -130,24 +131,24 @@ func openByOrigin(p auth.Principal, origin string) string {
 	return "another agent"
 }
 
-// termVisible is the tile of si when p's conversation may name it: a
+// termVisible is the tiles of si when p's conversation may name it: a
 // session of the person's (the caller lists only theirs), not a guided
 // sign-in's shell, on a tile that exists and they read, inside the
 // conversation's scope and let in by its orgs' agent rules (delegateHides,
 // which — like every listing row that is shown — taints the conversation
-// with that tile's orgs) — and not on several tiles, which its person alone
-// sees (term/several.go). ok false otherwise: the session is only counted.
-func (s *Server) termVisible(p auth.Principal, si term.SessionInfo) (string, bool) {
-	tile := s.sessionTile(si.Cwd)
-	if si.Purpose != "" || len(si.Tiles) > 0 || s.tileHidden(p, tile) || s.delegateHides(p, tile) {
-		return "", false
+// with that tile's orgs) — all of it of each tile, where it has several
+// (delegateseveral.go). ok false otherwise: the session is only counted.
+func (s *Server) termVisible(p auth.Principal, si term.SessionInfo) ([]string, bool) {
+	tiles := s.tilesOf(si)
+	if si.Purpose != "" || slices.ContainsFunc(tiles, func(t string) bool { return s.tileHidden(p, t) }) || s.delegateHidesAny(p, tiles) {
+		return nil, false
 	}
-	return tile, true
+	return tiles, true
 }
 
-// openSessionOf is si as p's agent sees it.
-func (s *Server) openSessionOf(p auth.Principal, si term.SessionInfo, tile string) openSession {
-	o := openSession{ID: si.ID, Tile: tile, Kind: sessionKind(si), By: s.openBy(p, si.ID), Name: si.Name, Started: si.Created}
+// openSessionOf is si, on tiles, as p's agent sees it.
+func (s *Server) openSessionOf(p auth.Principal, si term.SessionInfo, tiles []string) openSession {
+	o := openSession{ID: si.ID, Tile: tiles[0], Tiles: severalOnly(tiles), Kind: sessionKind(si), By: s.openBy(p, si.ID), Name: si.Name, Started: si.Created}
 	if o.By != "this agent" && s.Term.NamedByProgram(si.ID) {
 		o.Name = "" // its coding agent's own title, drawn from a conversation that isn't this agent's
 	}
@@ -181,8 +182,8 @@ func (s *Server) apiDelegateTermSessions(w http.ResponseWriter, r *http.Request)
 	home := term.HomeKey(p)
 	rows := []openSession{}
 	for _, si := range s.Term.ListFor(home, "", p.CanTerminalTileVia) {
-		if tile, ok := s.termVisible(p, si); ok {
-			rows = append(rows, s.openSessionOf(p, si, tile))
+		if tiles, ok := s.termVisible(p, si); ok {
+			rows = append(rows, s.openSessionOf(p, si, tiles))
 		}
 	}
 	open := s.Term.OpenCount(home)
@@ -226,8 +227,9 @@ func readEndBody(raw []byte) (endBody, string) {
 type endTarget struct {
 	info           term.SessionInfo
 	tile           string
-	own            bool   // xbind's record says this person's agent opened it
-	by             string // …and who, as the agent is told it: one read of the record with own
+	tiles          []string // all of them, tile first
+	own            bool     // xbind's record says this person's agent opened it
+	by             string   // …and who, as the agent is told it: one read of the record with own
 	working, waits bool
 }
 
@@ -244,12 +246,12 @@ func (s *Server) endTargetOf(p auth.Principal, id string) (endTarget, bool) {
 	if !live || s.Term.Owner(id) != term.HomeKey(p) || s.Term.MayKill(id, p) != nil {
 		return endTarget{}, false
 	}
-	tile, ok := s.termVisible(p, info)
+	tiles, ok := s.termVisible(p, info)
 	if !ok {
 		return endTarget{}, false
 	}
 	origin := s.Term.AgentOrigin(id) // fixed at the session's start: what it may be ended as and what it is called
-	t := endTarget{info: info, tile: tile, own: p.Agent != "" && origin == p.Agent, by: openByOrigin(p, origin)}
+	t := endTarget{info: info, tile: tiles[0], tiles: tiles, own: p.Agent != "" && origin == p.Agent, by: openByOrigin(p, origin)}
 	t.working, t.waits = sessionBusy(info)
 	return t, true
 }
@@ -377,9 +379,11 @@ func (s *Server) endRequestPreview(p auth.Principal, body []byte) (map[string]an
 	tiles := []string{}
 	for _, id := range b.IDs {
 		t, _ := s.endTargetOf(p, id)
-		rows = append(rows, s.openSessionOf(p, t.info, t.tile))
-		if !slices.Contains(tiles, t.tile) {
-			tiles = append(tiles, t.tile)
+		rows = append(rows, s.openSessionOf(p, t.info, t.tiles))
+		for _, on := range t.tiles {
+			if !slices.Contains(tiles, on) {
+				tiles = append(tiles, on)
+			}
 		}
 	}
 	return map[string]any{"sessions": rows, "evenIfWorking": b.EvenIfWorking, "tiles": tiles}, 0, ""
@@ -387,11 +391,12 @@ func (s *Server) endRequestPreview(p auth.Principal, body []byte) (map[string]an
 
 // endedRow is one session an end ended, and what that interrupted.
 type endedRow struct {
-	ID          string `json:"id"`
-	Tile        string `json:"tile"`
-	Kind        string `json:"kind"`
-	By          string `json:"by"`
-	Interrupted string `json:"interrupted,omitempty"`
+	ID          string   `json:"id"`
+	Tile        string   `json:"tile"`
+	Tiles       []string `json:"tiles,omitempty"` // of a session on several
+	Kind        string   `json:"kind"`
+	By          string   `json:"by"`
+	Interrupted string   `json:"interrupted,omitempty"`
 }
 
 // skippedRow is one session an approved end didn't end, and why: kept (its
@@ -458,7 +463,7 @@ func (s *Server) apiDelegateEndSessions(w http.ResponseWriter, r *http.Request) 
 			}
 			// who opened it as read with the permission (endTargetOf): the kill
 			// takes the session, and its record, out of the manager
-			ended = append(ended, endedRow{ID: t.info.ID, Tile: t.tile, Kind: sessionKind(t.info), By: t.by, Interrupted: interruptedWords(t, p.UserID)})
+			ended = append(ended, endedRow{ID: t.info.ID, Tile: t.tile, Tiles: severalOnly(t.tiles), Kind: sessionKind(t.info), By: t.by, Interrupted: interruptedWords(t, p.UserID)})
 		}
 	}
 	skipped := []skippedRow{}
@@ -523,8 +528,8 @@ func (s *Server) apiDelegateEndSessions(w http.ResponseWriter, r *http.Request) 
 		for _, e := range ended {
 			row.Sessions = append(row.Sessions, e.ID)
 		}
-		if len(ended) > 0 && !slices.ContainsFunc(ended, func(e endedRow) bool { return e.Tile != ended[0].Tile }) {
-			row.Tile = ended[0].Tile
+		if len(ended) > 0 && !slices.ContainsFunc(ended, func(e endedRow) bool { return e.Tile != ended[0].Tile || !slices.Equal(e.Tiles, ended[0].Tiles) }) {
+			row.Tile, row.Tiles = ended[0].Tile, ended[0].Tiles
 		}
 	}
 	out := map[string]any{"ended": orEmptyRows(ended), "skipped": skipped}
@@ -629,7 +634,7 @@ func (s *Server) startLimitRefusal(p auth.Principal, ask sessionAsk) string {
 	if s.Term == nil || ask.Continue != "" {
 		return ""
 	}
-	return limitWords(p, s.Term.SessionRefusal(p, s.sessionTile(ask.Cwd)))
+	return limitWords(p, s.Term.SessionRefusal(p, s.sessionTile(ask.Cwd), s.askTiles(p, ask)[1:]...))
 }
 
 // limitWords is a start's refusal at a limit on open sessions, in words for
@@ -664,23 +669,24 @@ func (s *Server) planLimitRefusal(p auth.Principal, ops []delegation.ChangeOp) (
 	}
 	var why string
 	var lines []int
-	var before []string
+	var before [][]string
 	for i, op := range ops {
 		if op.Kind != delegation.KindAgentStart {
 			continue
 		}
 		var a struct {
-			Tile string `json:"tile"`
+			Tile  string   `json:"tile"`
+			Tiles []string `json:"tiles"`
 		}
 		_ = json.Unmarshal(op.Args, &a)
-		tile := s.sessionTile(strings.Trim(a.Tile, "/"))
-		if r := s.Term.SessionRefusalAfter(p, tile, before); r != nil {
+		tiles := s.askTiles(p, sessionAsk{Cwd: s.sessionTile(strings.Trim(a.Tile, "/")), Tiles: a.Tiles})
+		if r := s.Term.SessionRefusalAfter(p, tiles, before); r != nil {
 			if why == "" {
 				why = limitWords(p, r)
 			}
 			lines = append(lines, i+1)
 		}
-		before = append(before, tile)
+		before = append(before, tiles)
 	}
 	return why, lines
 }

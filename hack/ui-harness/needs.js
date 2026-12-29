@@ -141,6 +141,8 @@ const PASSES = {
   traceOpen: { on: ['plain', 'light'] }, // D355: the real kit through the real opener on the scripted agent's session (unisolated)
   mobileCards: { on: ['plain', 'light'] }, // D350: the shipped tiles' cards, live, in both themes
   severalTiles: { on: ['plain', 'light', 'iso'], parts: { plain: ['screen', 'real'], light: ['screen'], iso: ['home'] } }, // D441: a session on several tiles — [screen] what is drawn, measured over made-up answers; [real] a family of three on this xbind with the scripted agent (unisolated); [home] the question which home, and a shell that writes in its tiles alone
+  severalLive: {}, // D441: two tiles that went live together, one of them failed; a page whose event socket was closed meanwhile (the scripted agent, node backends, unisolated)
+  adminSeveral: {}, // D441: the sessions on several tiles in the admin console and in a tile's Runtime (the scripted agent, unisolated)
   startScreen: { on: ['plain', 'light'] }, // D439: the tile window's start screen, in both themes
   tabGroups: { on: ['plain', 'light'] }, // D434: tab groups in the strip and the sidebar
   tilePins: { on: ['plain', 'light'] }, // D437: tiles pinned in the top bar, their windows
@@ -192,6 +194,7 @@ const PASSES = {
   // without them
   homeChoice: { on: ['iso'] }, approvalHome: { on: ['plain', 'iso'] },
   approvalsUx: { on: ['own'] },
+  wsSeveral: { on: ['own'] }, // D441: the workspace agent starts one tile agent on several tiles
   // D302: the foot — faked on a plain instance ([fake]: both widths), the real holder isolated ([real])
   approvalDock: { on: ['plain', 'iso'], parts: { plain: ['fake'], iso: ['real'] } },
   approvalUnseen: {},

@@ -203,9 +203,10 @@ func (s *Server) startPrefsOf(user string) agentprefs.Prefs {
 
 // startPick resolves the start p's agent would make on tile — sug being
 // what its body names, person what the person picked on the approval (nil:
-// nothing yet). why is set when no coding agent may run there.
-func (s *Server) startPick(p auth.Principal, tile string, sug startSuggestion, person *delegation.StartChoice) (startPick, string) {
-	def := s.startDefaults(p, tile)
+// nothing yet). why is set when no coding agent may run there. On several
+// tiles (others) a choice remembered for a tile is the first's.
+func (s *Server) startPick(p auth.Principal, tile string, sug startSuggestion, person *delegation.StartChoice, others ...string) (startPick, string) {
+	def := s.startDefaults(p, tile, others...)
 	if len(def.Harnesses) == 0 {
 		return startPick{}, cmp.Or(def.Why, "no coding agent may run on "+tile)
 	}
@@ -222,7 +223,7 @@ func (s *Server) startPick(p auth.Principal, tile string, sug startSuggestion, p
 		case !ok:
 			return startPick{}, "unknown coding agent \"" + sug.Harness + "\" (GET /api/xbin/agent/providers lists them)"
 		case !allowed(sug.Harness):
-			return startPick{}, prov.Name + " may not run on " + tile + ": " + cmp.Or(def.Why, "the tile's rules don't allow it")
+			return startPick{}, prov.Name + " may not run on " + tile + ": " + cmp.Or(def.Why, s.harnessWhyNot(p, others, prov), "the tile's rules don't allow it")
 		case sug.Mode != "" && !hasMode(modesOf(prov), sug.Mode):
 			if _, err := prov.ResolveMode(sug.Mode); err != nil {
 				return startPick{}, err.Error()
@@ -241,7 +242,7 @@ func (s *Server) startPick(p auth.Principal, tile string, sug startSuggestion, p
 		c := harnessChoice{ID: h.ID, Name: h.Name, DefaultMode: workMode(prov), Modes: modesOf(prov), NoSignIn: h.NoSignIn, Net: def.netFor(h.ID)}
 		c.Models = []modelChoice{{ID: ""}}
 		if s.Term != nil && h.NoSignIn {
-			if ms, _, ok := s.Term.ConnectorModels(ctx, personOf(p).UserID, tile, prov); ok {
+			if ms, _, ok := s.Term.ConnectorModels(ctx, personOf(p).UserID, tile, prov, others...); ok {
 				c.ModelsKnown = true
 				for _, m := range ms {
 					if modelIDOK(m) { // (as a CLI's configuration takes them: sdkacp.ValidConnectorModel)
@@ -280,7 +281,7 @@ func (s *Server) startPick(p auth.Principal, tile string, sug startSuggestion, p
 			c.From = fromAgent
 		}
 		if s.Term != nil {
-			signIn, offer, trust := s.approvalSignIn(p, tile, prov)
+			signIn, offer, trust := s.approvalSignIn(p, tile, prov, others...)
 			c.SignIn, c.SignInID = signIn, offer
 			if tl := trustLine(trust); tl != nil {
 				c.SignInTrust = tl
@@ -433,23 +434,6 @@ func pickRefusal(pick startPick, c delegation.StartChoice, tile string) string {
 	return ""
 }
 
-// bodyOfPreview is a start's body as its card shows it — for a request
-// whose body xbind no longer keeps (used: its hash is what the ticket binds)
-// — with the agent's suggestion where the card says what it was.
-func bodyOfPreview(shown map[string]any) []byte {
-	m := map[string]any{"cwd": shown["tile"], "kind": term.KindAgent, "prompt": shown["prompt"]}
-	for _, k := range []string{"net", "api", "vm", "gpu", "name"} {
-		if v, ok := shown[k]; ok && v != "" && v != nil {
-			m[k] = v
-		}
-	}
-	if sg, _ := shown["suggested"].(map[string]any); sg != nil {
-		m["provider"], m["model"], m["mode"] = sg["harness"], sg["model"], sg["mode"]
-	}
-	b, _ := json.Marshal(m)
-	return b
-}
-
 // ownFields is what of pick c the person changed on the sheet that showed
 // them shown: a coding agent other than the one shown, and a model or mode
 // other than what came with it — the one shown, or for a coding agent they
@@ -535,8 +519,11 @@ func quoteOr(v, none string) string {
 // continuable is session sid as a start of p's agent on tile may continue
 // it (D250) — what the approval shows of it — or why it may not: only a
 // live session of the person's that this agent started, on that tile,
-// idle (not working, not waiting for its person).
-func (s *Server) continuable(p auth.Principal, sid, tile string) (map[string]any, string) {
+// idle (not working, not waiting for its person). A start on several tiles
+// (others) continues only a session on several, of the same tiles or fewer
+// (what it adds is said: startseveral.go) — a start on one never goes into
+// it, nor the other way: what it may write is not what this one asks for.
+func (s *Server) continuable(p auth.Principal, sid, tile string, others ...string) (map[string]any, string) {
 	if s.Term == nil || p.Agent == "" {
 		return nil, "there is no session to continue here"
 	}
@@ -546,19 +533,23 @@ func (s *Server) continuable(p auth.Principal, sid, tile string) (map[string]any
 	}
 	mine := false
 	for _, si := range s.Term.ListFor(term.HomeKey(personOf(p)), "", nil) {
-		mine = mine || si.ID == sid && len(si.Tiles) == 0 // (one its person gave more tiles is theirs alone: term/several.go)
+		mine = mine || si.ID == sid
 	}
 	switch {
 	case !mine || s.Term.AgentOrigin(sid) != p.Agent:
 		return nil, "that session isn't one this agent started for its person"
 	case s.sessionTile(info.Cwd) != tile:
 		return nil, "that session is on another tile"
+	case len(info.Tiles) == 0 && len(others) > 0:
+		return nil, "that session is on one tile, and this start is on several"
+	case len(info.Tiles) > 0 && slices.ContainsFunc(info.Tiles[1:], func(t string) bool { return !slices.Contains(others, t) }):
+		return nil, "that session is on more tiles than this start"
 	case info.Kind != "agent" || info.Status != "idle" || info.Pending > 0 || info.Questions > 0:
 		return nil, "that session is busy (working, or waiting for its person)"
 	}
 	// what the follow-up tells it goes to THAT session's model: judged on its live source, as a message to it is
 	// (D250 review M3), never on what a new start there would run on
-	if why := s.sendRefusal(p, s.liveTarget(sid, info)); why != "" {
+	if why := s.liveRefusal(p, sid, info); why != "" {
 		return nil, why
 	}
 	prov, _ := agent.Lookup(info.Provider)
@@ -572,6 +563,15 @@ func (s *Server) continuable(p auth.Principal, sid, tile string) (map[string]any
 		// follow-up is the same session doing more of what they approved (D251: no tick again). By id, as a start's
 		// offer is: the label is drawn from the person's own list (the session's view doesn't name it to its agent)
 		out["signIn"], out["signInId"] = "saved", id
+	}
+	if len(info.Tiles) > 0 {
+		out["tiles"] = info.Tiles
+		if info.Home != nil {
+			out["home"] = info.Home.Mode // a fresh one stays what it is, whatever it is given
+		}
+		if adds := slices.DeleteFunc(slices.Clone(others), func(t string) bool { return slices.Contains(info.Tiles, t) }); len(adds) > 0 {
+			out["adds"] = adds
+		}
 	}
 	return out, ""
 }
@@ -596,6 +596,9 @@ type pickBody struct {
 	Continue             *bool
 	Knows                []string
 	Seen                 *seenBasis
+	// Tiles: the ones of a start on several its person left ticked; nil: all
+	// of them (startTicks)
+	Tiles []string
 }
 
 // seenBasis is what the sheet showed of what xbind resolves again when the
@@ -617,6 +620,11 @@ type seenBasis struct {
 	// then only a text that fits what such a client showed before Show all
 	// (oldClip) is decided.
 	TextLen *int `json:"textLen,omitempty"`
+	// Trust: with an approval that trusts, the basis of each question its
+	// sheet showed (home.trust, signInTrust: a tile's own, or its `tiles`'):
+	// what is trusted is what was shown, though the start is drawn again when
+	// it is decided. Required on several tiles (trustSeen).
+	Trust *[]string `json:"trust,omitempty"`
 }
 
 // knowsSeenText is the approve's word that its seen.textLen says how much
@@ -682,8 +690,9 @@ func approvalText(req delegation.Request) string {
 // field, so an app sends one only where this is listed), plan-seen (a
 // plan's apply takes seen {"<n>": {signInId}}: the sign-in each start line
 // whose sign-in it accepts showed on its review — D268, planTicks; an xbind
-// before it refuses the field).
-var approveTakes = []string{knowsSeenText, "seen-session", "retry-continue", "device-message", "seen-text-kinds", knowsSigninStart, "deny-note", "plan-seen"}
+// before it refuses the field), tiles (the ones of a start on several its
+// person left ticked: startTicks).
+var approveTakes = []string{knowsSeenText, "seen-session", "retry-continue", "device-message", "seen-text-kinds", knowsSigninStart, "deny-note", "plan-seen", knowsTiles}
 
 // oldClip is how much of a text a client up to v0.3.84 showed before Show
 // all: its CLIP, in characters (code points).
@@ -821,7 +830,7 @@ func seenRefusal(seen *seenBasis, preview map[string]any) string {
 }
 
 func (b pickBody) picks() bool {
-	return b.Harness != nil || b.Model != nil || b.Mode != nil || b.Remember || b.Seen.basis()
+	return b.Harness != nil || b.Model != nil || b.Mode != nil || b.Remember || b.Seen.basis() || b.Tiles != nil
 }
 
 // choices: the body picks something of a start's (seen alone isn't a pick:
@@ -860,12 +869,23 @@ func (s *Server) startPickFor(a delegateActor, req delegation.Request, b pickBod
 	if status, why := seenTextRefusal(req, b.Seen, b.Knows, heldByApp(a.p)); why != "" { // all of the brief on screen, or nothing (D252)
 		return nil, nil, status, why
 	}
+	was := shown
+	if b.Tiles != nil { // some left out: what is decided is the start on the others, as their sheet was drawn again for them
+		fewer, status, why := s.redrawTiles(a, req, b.Tiles)
+		if why != "" {
+			return nil, nil, status, why
+		}
+		req.Preview = maps.Clone(req.Preview)
+		req.Preview["session"] = fewer
+		offered, _ = fewer["continue"].(map[string]any)
+	}
+	shown, _ = req.Preview["session"].(map[string]any)
 	if b.Continue != nil && *b.Continue && (offered == nil || !knows) {
 		// continuing where xbind offers no session, or from a client that doesn't know the word: its sheet showed
 		// something else than this request — never a new session opened quietly instead (D253, the re-review's 1)
 		return nil, nil, http.StatusConflict, seenChanged + "session\x00this start offers no session to continue as your sheet showed it: look again — nothing was decided"
 	}
-	if !b.picks() && !(offered != nil && knows) {
+	if !b.picks() && !(offered != nil && knows) && len(rowsOf(shown)) < 2 { // (one on several tiles is judged on each again, whatever is picked)
 		return nil, nil, 0, "" // an older client, or one that picks nothing: the start as it was shown
 	}
 	if b.Seen == nil || b.Seen.SignInID == nil || b.Seen.Net == nil {
@@ -873,26 +893,32 @@ func (s *Server) startPickFor(a delegateActor, req delegation.Request, b pickBod
 		// showed of what is resolved again now (D250 re-review item 5) — without it, what is decided isn't held to it
 		return nil, nil, http.StatusBadRequest, `an approval that picks the coding agent, model or mode, or continues a session, says what its sheet showed: seen {signInId, net} — "" for none`
 	}
+	if rows := rowsOf(shown); len(rows) > 1 { // on several tiles: each of them as things stand, whatever is picked and whichever session it goes to
+		if why := s.setRefusal(s.conversationOf(a, req), withTiles(startBodyOf(req, was), namesOf(rows))); why != "" {
+			return nil, nil, http.StatusConflict, "this start can't open as things stand: " + why + " — deny it, and your agent asks again"
+		}
+	}
 	if resume, _ := shown["resume"].(bool); resume {
-		return resumePick(req, shown, b)
+		c, out, status, why := resumePick(req, shown, b)
+		if out == nil && why == "" && b.Tiles != nil {
+			out = req.Preview
+		}
+		return c, out, status, why
 	}
-	pp := a.p
-	pp.Agent, pp.AgentSession = req.Agent, req.Session
-	if h, ok := s.Delegation.AgentSession(a.user, req.Agent, req.Session); ok {
-		pp.AgentModel = h.Model
-	}
+	pp := s.conversationOf(a, req)
 	var body struct {
 		Cwd, Provider, Mode, Model string
 		Options                    map[string]string
 	}
-	raw := []byte(req.Body)
-	if len(raw) == 0 { // a used request keeps its body's hash only (a failed start its person tries again): from its card
-		raw = bodyOfPreview(shown)
+	raw := startBodyOf(req, was) // (a used request — a failed start its person tries again — keeps its body's hash only: from its card)
+	if rows := rowsOf(shown); b.Tiles != nil {
+		raw = withTiles(raw, namesOf(rows))
 	}
 	_ = json.Unmarshal(raw, &body)
 	sug := startSuggestion{Harness: body.Provider, Model: cmp.Or(body.Model, body.Options["model"]), Mode: body.Mode}
 	tile := strings.Trim(body.Cwd, "/")
-	now, why := s.startPick(pp, tile, sug, nil) // what may be picked now, by the rules as they stand
+	others := s.askTiles(pp, sessionAskOf(raw))[1:]
+	now, why := s.startPick(pp, tile, sug, nil, others...) // what may be picked now, by the rules as they stand
 	if why != "" {
 		return nil, nil, http.StatusConflict, "this start can't open as things stand: " + why + " — deny it, and your agent asks again"
 	}
@@ -901,13 +927,13 @@ func (s *Server) startPickFor(a delegateActor, req delegation.Request, b pickBod
 	if offered != nil && knows && (b.Continue == nil || *b.Continue) && (b.Harness == nil || *b.Harness == offered["provider"]) {
 		sid, _ := offered["session"].(string)
 		prov, _ := offered["provider"].(string)
-		if _, why := s.continuable(pp, sid, tile); why != "" {
+		if _, why := s.continuable(pp, sid, tile, others...); why != "" {
 			return nil, nil, http.StatusConflict, "the session this would continue can't be continued now (" + why + "): start a new session instead"
 		}
 		if !slices.ContainsFunc(now.Harnesses, func(h harnessChoice) bool { return h.ID == prov }) {
 			return nil, nil, http.StatusConflict, "the session this would continue runs " + prov + ", which may no longer run on " + tile + ": start a new session instead"
 		}
-		live, _ := s.continuable(pp, sid, tile)
+		live, _ := s.continuable(pp, sid, tile, others...)
 		mode, _ := offered["mode"].(string)
 		model, _ := offered["model"].(string)
 		c := delegation.StartChoice{Provider: prov, Mode: mode, Model: model, Continue: sid}
@@ -923,7 +949,10 @@ func (s *Server) startPickFor(a delegateActor, req delegation.Request, b pickBod
 		out["session"] = cont
 		return &c, out, 0, ""
 	}
-	c := delegation.StartChoice{Provider: now.Harness, Model: now.Model, Mode: now.Mode, Remember: b.Remember}
+	c := delegation.StartChoice{Provider: now.Harness, Model: now.Model, Mode: now.Mode, Remember: b.Remember && len(others) == 0} // (kept for a tile: not from a start on several)
+	if ch := req.Chosen; ch != nil && len(others) > 0 && !b.choices() {                                                            // a Try again on fewer tiles that picks nothing: what was approved
+		c.Provider, c.Model, c.Mode = ch.Provider, ch.Model, ch.Mode
+	}
 	if b.Harness != nil && *b.Harness != now.Harness {
 		c.Provider, c.Model, c.Mode = *b.Harness, "", ""
 		if i := slices.IndexFunc(now.Harnesses, func(h harnessChoice) bool { return h.ID == c.Provider }); i >= 0 {
@@ -945,6 +974,7 @@ func (s *Server) startPickFor(a delegateActor, req delegation.Request, b pickBod
 		return nil, nil, http.StatusConflict, "this start can't open as you picked it: " + why
 	}
 	keepBriefLabel(redrawn, shown)
+	noteLeftOut(redrawn, was, a.user)
 	if why := seenRefusal(b.Seen, redrawn); why != "" {
 		return nil, nil, http.StatusConflict, why
 	}

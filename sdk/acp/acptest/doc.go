@@ -71,6 +71,9 @@
 //	            own; then "media: looked at them"
 //	media big N KB  (a prefix) N such reads of Claude Code's, each a PNG of
 //	            noise of about KB KiB (default 30 of 2048)
+//	media relative (a prefix) a read of design/icon.png by that path alone,
+//	            its answer words only: nothing says from which directory (one
+//	            of a session's several tiles)
 //	media json  (a prefix) a tool call whose arguments and answer are small
 //	            JSON, one whose answer is long, and a read of a source file
 //	workday N   (a prefix; default 40) a conversation that weighs what a day's

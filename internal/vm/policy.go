@@ -232,7 +232,8 @@ func (m *Manager) admit(p Policy, owner string, memMiB int, o reserveOptions) (r
 	}, Usage{}, nil
 }
 
-// UsedBy is what running VMs hold, by the tile they are charged to.
+// UsedBy is what running VMs hold, by the tile they are charged to; those
+// of sessions on several tiles are UsedSeveral's.
 func (m *Manager) UsedBy() map[string]Usage {
 	out := map[string]Usage{}
 	if m == nil {
@@ -241,7 +242,9 @@ func (m *Manager) UsedBy() map[string]Usage {
 	m.umu.Lock()
 	defer m.umu.Unlock()
 	for k, v := range m.byOwner {
-		out[k] = v
+		if k != Several {
+			out[k] = v
+		}
 	}
 	return out
 }

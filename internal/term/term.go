@@ -160,6 +160,10 @@ type Manager struct {
 	// see all source (fine for the single-admin workspace). Superseded by
 	// TermView when set — kept as the fallback plan.
 	HiddenTiles func(p auth.Principal) []string
+	// TileApart reports whether a tile that p may not read, and that lies in
+	// another tile's directory, was set apart from that one (nestedtiles.go):
+	// a view then shows it empty there. nil: none was.
+	TileApart func(p auth.Principal, tile string) bool
 
 	// TermView builds a RESTRICTED session's ALLOW-LIST workspace view (D40):
 	// the component paths the principal may read, plus the redacted root-file
@@ -223,6 +227,7 @@ type Manager struct {
 	// sessions get today's env.
 	HasDeploymentRecord func(tile string) bool
 	TileAt              func(rel string) (tile string, ok bool) // the registered tile a path is or lies in (sessiondir.go)
+	TileRepo            func(tile string)                       // makes a tile a git repository where it isn't one: each of a session's, before it opens (prepare)
 	NotTileWhy          func(rel string) string                 // why a path in no registered tile takes no terminal, when the registry knows (an inert directory)
 	// TileDeployments answers what a session's target choice needs to know
 	// of a tile (D127p, target.go); nil: the zero state for every tile.
@@ -271,6 +276,7 @@ type Manager struct {
 	rmTree   func(dir string) error // tests: stands in for removeLayer's confined removal
 	parts    partState              // partition holds and opens in flight (partitionhold.go)
 	opens    tokenOpens             // the limits on what session tokens open (sessiontoken.go)
+	moves    moves                  // which session went on as which in a restart (restartmove.go)
 	copies   homeCopies             // the fresh homes of people on tiles they haven't trusted (homefresh.go)
 	ended    endedSessions          // agent sessions that ended this boot leaving no transcript (agentended.go)
 	traces   traceReaders           // past sessions' trace readers (tracehist.go, D354)
@@ -434,6 +440,7 @@ type openOpts struct {
 	hide       []string          // component dirs masked out of the mount (D17a fallback)
 	readable   []string          // allow-list view: components bound into the mount (D40)
 	rootFiles  map[string][]byte // allow-list view: staged root-file contents (D40)
+	apart      []string          // allow-list view: tiles nested in one it binds, shown empty (nestedtiles.go)
 	kind       string            // KindShell (default) or KindAgent: the sandbox entry (agent.go)
 	vm         bool              // a VM sandbox (vm.go)
 	launch     *sbxLaunch        // what the setup learnt (sbx.go; set by create/createAgent)
@@ -447,6 +454,7 @@ type openOpts struct {
 	traceRead  bool              // a past session's trace reader (tracehist.go): no session, no persistent layer, outside the session limits
 	origin     string            // "" or the sealed component opening it for its person (delegate.go)
 	byToken    string            // the TermRef of the session token opening it ("" = a person's own credential; sessiontoken.go)
+	from       *goesOnFrom       // a restart: what it takes over (restartmove.go)
 	llmOpts                      // its hold on the LLM connector, when it gets one (llmhook.go)
 }
 
@@ -627,14 +635,14 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 	binds := scopedBindsHome(m.Root, o.onTile(rel), rel, home, m.ExtraBinds, o.hide, others...) // decided on the tile; rel is the directory bound read-write
 	viewDir := ""
 	if o.restricted && rel != "" && o.rootFiles != nil { // D40 allow-list view
-		vd, err := m.stageView(rel, o.homeKey, append(slices.Clip(o.readable), others...), o.rootFiles)
+		vd, err := m.stageView(rel, o.homeKey, slices.Concat(o.readable, others, o.apart), o.rootFiles)
 		if err != nil {
 			releaseHome()
 			return nil, nil, nil, "", nil, fmt.Errorf("stage terminal view: %w", err)
 		}
 		viewDir = vd
 		m.trackView(viewDir, o.readable) // its go.work follows the workspace (RefreshViews)
-		binds = scopedBindsViewHome(m.Root, o.onTile(rel), rel, home, viewDir, o.readable, m.ExtraBinds, others...)
+		binds = append(scopedBindsViewHome(m.Root, o.onTile(rel), rel, home, viewDir, o.readable, m.ExtraBinds, others...), apartBinds(m.Root, viewDir, o.apart)...)
 	}
 	if o.kind == KindAgent { // the daemon's own bx, read-only, is the entry (agent.go)
 		binds = append(append(binds, sandbox.Bind{Src: m.BxPath, Dst: agentHostPath, RO: true}), o.program.binds()...) // bind-ok: the daemon's own bx, located at boot beside xbind; xbin Agent's program beside it (agentprog.go)
@@ -826,6 +834,7 @@ func (m *Manager) Kill(id string) bool {
 	if s == nil {
 		return false
 	}
+	s.endedByHand()
 	s.kill()
 	return true
 }
@@ -847,37 +856,4 @@ func (m *Manager) reaper() {
 		}
 		m.mu.Unlock()
 	}
-}
-
-// pump reads PTY output into the hub (scrollback, fan-out). It owns the
-// session lifecycle: when the PTY closes (shell exit), the session dies and
-// its sockets get the exit frame — a bare one, sent before the reap so a
-// hung-up VM's grace period doesn't hold the pane open — after everything
-// the PTY said: a start the sandbox refused says why in its last bytes.
-func (s *Session) pump(onExit func()) {
-	buf := make([]byte, 8192)
-	for {
-		n, err := s.pty.Read(buf)
-		if n > 0 {
-			s.hub.Output(buf[:n])
-		}
-		if err != nil {
-			break
-		}
-	}
-	atPumpEnd(s) // (tests) the PTY is read to its end; the exit frame is next
-	s.hub.End(termwire.Exit{})
-	waitErr := s.cmd.Wait()
-	if s.relay != nil {
-		s.relay.Close()
-	}
-	if s.cleanup != nil {
-		s.cleanup()
-	}
-	onExit()
-	// Exit status + uptime make an instantly-dying shell (sandbox init failure —
-	// its stderr goes to the PTY, not the log) visible server-side: exit 127 +
-	// sub-second uptime = the sandbox never reached the shell.
-	slog.Info("terminal session ended", "id", s.ID, "uptime", time.Since(s.born).Round(time.Second), "exit", exitString(waitErr))
-	diedAtStart(s, "terminal", waitErr)
 }

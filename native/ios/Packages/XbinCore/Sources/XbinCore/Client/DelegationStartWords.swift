@@ -351,6 +351,18 @@ public enum StartWords {
         return next
     }
 
+    /// The pick once its start was read again for fewer tiles (the web's
+    /// repick): what the person changed stays where it can still be had, else
+    /// what the start preselects now; a new session they chose stays one.
+    public static func repick(_ pick: StartPick, _ r: DelegateRequest) -> StartPick {
+        let s = session(r)
+        if continuing(s, pick) != nil { return pick }
+        func has(_ list: [JSONValue], _ id: String) -> Bool { list.contains { str($0["id"]) == id } }
+        if !pick.cont, !pick.changed.isEmpty, let h = harnesses(s).first(where: { str($0["id"]) == pick.harness }),
+           has(h["models"]?.arrayValue ?? [], pick.model), has(modes(h), pick.mode) { return pick }
+        return pick.cont ? pickOf(r) : contChoice(pickOf(r), r, false)
+    }
+
     /// Whether the pick continues the session the start offers.
     static func continuing(_ s: JSONValue, _ pick: StartPick) -> JSONValue? {
         guard let c = contOf(s), pick.cont, pick.harness == str(c["provider"]) else { return nil }
@@ -526,10 +538,10 @@ public enum StartWords {
                          sub: "Start a new session instead", chips: contChips(c), signInId: str(c["signInId"]))
         }
         return StartView(pickers: pickers, cont: cont, continuing: isContinuing,
-                         // a resume picks its mode only; a Try again remembers nothing (a retry takes no remember: D253)
-                         remember: DelegateRequest.resumes(s) || r.state == .failed ? .init(shown: false, label: "", note: "", keepsMode: false)
+                         // a resume picks its mode only; a Try again remembers nothing (a retry takes no remember: D253), nor a start on several tiles
+                         remember: DelegateRequest.resumes(s) || r.state == .failed || SeveralWords.on(r) > 1 ? .init(shown: false, label: "", note: "", keepsMode: false)
                              : rememberWords(isContinuing, hs, h, pick, agents: agentsHarness(r, pick)),
-                         asks: asks, modeChip: modeChip(asks), fact: asks ? "" : DelegationWords.modeFact, label: isContinuing ? "Send" : "Start",
+                         asks: asks, modeChip: modeChip(asks), fact: asks ? "" : SeveralWords.on(r) > 1 ? SeveralWords.acts : DelegationWords.modeFact, label: isContinuing ? "Send" : "Start",
                          details: "\(nonEmpty(r.method) ?? "POST") \(nonEmpty(r.target) ?? "/api/xbin/term/sessions")")
     }
 
@@ -668,6 +680,7 @@ public enum StartWords {
     public static func sheetHeading(_ r: DelegateRequest, _ view: StartView? = nil) -> ApprovalHeading {
         let h = DelegationWords.heading(r)
         guard r.kind == .session else { return h }
+        if let on = SeveralWords.heading(r, continuing: view.map(\.continuing)) { return on }
         if view?.continuing == true { return ApprovalHeading(before: "Continue the session in ", strong: h.strong, after: "?") }
         if r.state == .failed, r.failureRetry { return ApprovalHeading(before: "Try again to start a tile agent in ", strong: h.strong, after: "?") }
         return h
@@ -832,9 +845,10 @@ public enum StartWords {
     /// A session the person's workspace agent started that waits for their
     /// sign-in, as its row of what waits (the web's batch, `needsSignin`):
     /// only they can sign it in; its brief goes in once they did.
-    public static func signinRow(id: String, tile: String, provider: String, providerName: String = "", at: Date? = nil) -> BatchRow {
+    /// `more`: how many tiles it has beside `tile`.
+    public static func signinRow(id: String, tile: String, more: Int = 0, provider: String, providerName: String = "", at: Date? = nil) -> BatchRow {
         let name = nonEmpty(providerName) ?? providerNames[provider] ?? nonEmpty(provider) ?? "The tile agent"
-        return BatchRow(kind: "session", id: id, title: "\(name) on \(tile.isEmpty ? "a tile" : tile) needs you to sign in", chips: ["started by your agent"], signInId: "",
+        return BatchRow(kind: "session", id: id, title: "\(name) on \(tile.isEmpty ? "a tile" : tile)\(more > 0 ? " and \(more) more" : "") needs you to sign in", chips: ["started by your agent"], signInId: "",
                         parts: ["only you can sign in", "its brief is sent once you do"], action: "Sign in…", review: false, inline: nil, at: at, tile: tile)
     }
 
@@ -843,7 +857,7 @@ public enum StartWords {
     public static func signinRow(_ s: JSONValue) -> BatchRow? {
         guard s["needsSignin"]?.boolValue == true, s["origin"]?.stringValue == "agent", let id = s["id"]?.stringValue, !id.isEmpty else { return nil }
         let at = DelegateTime.date(s["waitingSince"]) ?? DelegateTime.date(s["updated"]) ?? DelegateTime.date(s["created"])
-        return signinRow(id: id, tile: nonEmpty(str(s["cwd"])) ?? str(s["tile"]), provider: str(s["provider"]), providerName: str(s["providerName"]), at: at)
+        return signinRow(id: id, tile: nonEmpty(str(s["cwd"])) ?? str(s["tile"]), more: max(0, (s["tiles"]?.arrayValue?.count ?? 0) - 1), provider: str(s["provider"]), providerName: str(s["providerName"]), at: at)
     }
 
     /// A pending start as the batch's chips: the coding agent it would run
@@ -942,7 +956,7 @@ public enum StartWords {
     /// that continues the agent's own session there (D251 B2) — nil for
     /// anything else, and for one the sheet must show: text that holds
     /// hidden characters, a conversation that read the web, a start xbind
-    /// offers no choices for.
+    /// offers no choices for, one on several tiles (each is a row there).
     public static func inPlace(_ r: DelegateRequest) -> InPlace? {
         guard r.state == .pending, !truthy(r.preview["readWeb"]) else { return nil }
         if r.kind == .message {
@@ -951,7 +965,7 @@ public enum StartWords {
             return InPlace(kind: "message", title: m.title, chips: m.agent, text: m.text, byXbin: false, body: ["grant": "once"])
         }
         let s = session(r)
-        guard r.kind == .session, let c = contOf(s), !DelegateRequest.resumes(s), !harnesses(s).isEmpty else { return nil }
+        guard r.kind == .session, SeveralWords.on(r) < 2, let c = contOf(s), !DelegateRequest.resumes(s), !harnesses(s).isEmpty else { return nil }
         let rows = DelegationWords.sessionRows(r), text = rows.brief
         guard !text.isEmpty, DelegationWords.reveal(text).hidden == 0 else { return nil }
         let tile = r.tilePath.split(separator: "/", omittingEmptySubsequences: true).last.map(String.init) ?? "the tile"
@@ -993,7 +1007,7 @@ public enum StartWords {
         for r in requests where r.state == .pending {
             let inline = inPlace(r)
             rows.append(BatchRow(kind: "request", id: r.id, title: inline?.title ?? DelegationWords.needTitle(r), chips: inline?.chips ?? startChips(r),
-                                 signInId: signInIdOf(r), parts: askedParts(created: r.created, expires: r.expires, replaces: r.replaces != nil, now: now, zone: zone),
+                                 signInId: signInIdOf(r), parts: [SeveralWords.named(r)].filter { !$0.isEmpty } + askedParts(created: r.created, expires: r.expires, replaces: r.replaces != nil, now: now, zone: zone),
                                  action: inline == nil ? "Review…" : "Send", review: true, inline: inline, at: r.created))
         }
         for r in failed where r.state == .failed && r.failureRetry {

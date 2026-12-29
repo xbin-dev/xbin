@@ -39,7 +39,7 @@ struct AddTilesSheet: View {
             .searchPresentationToolbarBehavior(.avoidHidingContent) // (the count and Done stay while one searches)
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
-            .navigationTitle(p.picked.isEmpty ? "Add tiles" : p.tiles.countWords)
+            .navigationTitle(p.picked.isEmpty ? "Add tiles" : p.room > 0 ? p.tiles.countWords : "\(p.tiles.countWords), the most")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if let add {
@@ -106,7 +106,7 @@ struct AddTilesSheet: View {
                     if !r.relation.isEmpty { Text(verbatim: r.relation).font(.caption).foregroundStyle(XbinColor.muted).fixedSize() }
                 }
                 Text(verbatim: r.tile).font(.caption.monospaced()).foregroundStyle(XbinColor.muted).lineLimit(1).truncationMode(.head)
-                if !why.isEmpty {
+                if !why.isEmpty, !r.can { // (no room for more: the title says it once)
                     Text(verbatim: why).font(.caption).foregroundStyle(XbinColor.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -114,7 +114,7 @@ struct AddTilesSheet: View {
             if !r.others.isEmpty {
                 HStack(spacing: 4) {
                     Image(systemName: "person.2")
-                    Text(verbatim: r.others.count == 1 ? r.others[0] : "\(r.others.count)").lineLimit(1)
+                    Text(verbatim: r.othersWord).lineLimit(1)
                 }
                 .font(.caption).foregroundStyle(XbinColor.muted).frame(maxWidth: 96, alignment: .trailing)
             }
@@ -191,7 +191,7 @@ struct TilesHomeSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(verbatim: TilesHomeQuestion.Words.intro(n, now: q?.changeable ?? true)).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: TilesHomeQuestion.Words.intro(q?.tiles ?? [], now: q?.changeable ?? true)).font(.callout).fixedSize(horizontal: false, vertical: true)
                     ForEach(q?.tiles ?? []) { t in tile(t) }
                     if !model.problem.isEmpty {
                         Label { Text(verbatim: model.problem) } icon: { Image(systemName: XbinGlyphs.symbol("error")) }
@@ -204,9 +204,9 @@ struct TilesHomeSheet: View {
                             .accessibilityIdentifier("tiles-home-fresh")
                     }
                     if let q, q.forbidden.isEmpty {
-                        choice(TilesHomeQuestion.Words.risk, warn: true) {
+                        choice(TilesHomeQuestion.Words.risk(n), warn: true) {
                             Button { if arming.armed { model.answer(.trust) } } label: {
-                                Label(TilesHomeQuestion.Words.trust(n), systemImage: "exclamationmark.triangle").frame(maxWidth: .infinity, minHeight: 34)
+                                Label(TilesHomeQuestion.Words.trust(q.tiles), systemImage: "exclamationmark.triangle").frame(maxWidth: .infinity, minHeight: 34)
                             }
                             .xbinSecondary().tint(XbinColor.warn)
                             .widens(armed: arming.armed)

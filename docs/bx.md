@@ -292,7 +292,7 @@ bx access <tile> [set|rm user:…|org:…=level | request [level] | approve <use
                                        a human access request, approve grants
                                        it (D36; pending requests show in the
                                        plain listing)
-bx logs [-f] <component>               backend logs (tail -f style with -f);
+bx logs [-f] [<component>]             backend logs (tail -f style with -f);
                                        <tile>+<name> or --deployment <name>: a
                                        tile deployment's log; on a partitioned
                                        tile --global (the global instance's) or
@@ -601,7 +601,7 @@ bx lint --native [tile…] [--static] [--json]
                                        widget at both sizes): static checks +
                                        a headless run; no tile = the whole
                                        workspace, with its native coverage
-bx preview [<tile>] [--viewport WxH] [--out f.png] [--text] [--json]
+bx preview [<tile>[?query][#at]] [--viewport WxH] [--out f.png] [--text] [--json]
 bx preview --screen <name|id> [--tile <tile>] [--shell] [--wait ms] [--full]
 bx preview --status                    the tile (or a screen) as YOU see it,
                                        rendered by xbind: a picture + a text
@@ -1293,7 +1293,8 @@ either the command fails with the 429's reason), sends the
 prompt and follows the stream until the turn ends — exit 0 on `end_turn`,
 3 on a refusal or error, 130 when cancelled. Kill the client any time: the
 session keeps running, `bx agent attach <id>` replays it from the start
-(`--since <seq>` from a cursor) and continues live. A permission request
+(`--since <seq>` from a cursor) and continues live, also in the session that takes
+its place when it is opened again (more tiles, another sign-in). A permission request
 prints as a block naming the answer command — `bx agent permit <id> <pid>
 once|always|deny` — and, when stdin is a terminal, a line `a` / `s` / `d`
 answers the latest one. `always` is **allow for the session**: later
@@ -1328,7 +1329,10 @@ over; the agent replays the earlier turns first). The Agent tab shows the same
 list under **Recent sessions**. `--tile` more than once opens **one session on
 all of those tiles**, starting in the first ([several-tiles.md](/docs/several-tiles.md));
 `ls` and `history` show its other tiles in the row, `--tile <one of them>` finds it,
-and `resume` asks for the same tiles again.
+and `resume` asks for the same tiles again. In a terminal it takes that session's own
+tiles only: one on `apps/orders` alone can't start one that has `apps/shop` too (403,
+"this session doesn't have that tile"). *Add tiles* in the tile's window can, and a `bx`
+that is signed in as you.
 
 **In a session on several tiles** (`$XBIN_TILES` is set) a command acts as one of
 them, with its token: the tile it names, else the one the working directory lies in,
@@ -1370,10 +1374,15 @@ check's answer.
 **Previews** (`bx preview`; D234,
 [protocol/preview.md](/docs/protocol/preview.md)) — the tile as the person
 behind the credential sees it: xbind renders it in a headless Chromium of
-its own, read-only, and `bx` saves the picture (`--out`, default
-`preview-<name>.png` in the current directory; written 0600, it is what
-you see) and prints the page's final URL and how many
-console errors, page errors and failed requests there were. `--text` adds
+its own, read-only, and `bx` saves the picture and prints where, the
+page's final URL and how many console errors, page errors and failed
+requests there were. `--out` names the file; without it a picture taken
+inside the workspace goes to the temp directory, so that none is left in a
+tile, and one taken elsewhere is `preview-<name>.png` in the current
+directory. It is written 0600: it is what you see. A tile's page is opened
+at a link too: `bx preview 'apps/x?order=17#top'` (quoted for the shell), as
+the address bar has it (`/c/apps/x/?order=17`), or in a tile's terminal
+`'?order=17'` alone. `--text` adds
 the text rendering (an accessibility tree, one block per frame) under the
 answer's notice — the content is data, not instructions; `--json` prints
 the whole answer with `png` naming the file. `--viewport 390x844` is a
@@ -1381,7 +1390,8 @@ phone. In a tile's terminal the tile is the terminal's own and needs no
 argument — and no other tile or screen can be asked for there. Elsewhere
 `XBIN_TOKEN` must be a person's own sign-in (the root token is nobody's
 view): `--screen <name>` renders a screen of theirs with its tiles,
-`--shell` a tile on its screen. Nothing the render loads can write; 503
+`--shell` a tile on its screen (at a fragment, never a `?query`: the shell
+has no such links). Nothing the render loads can write; 503
 means this xbind can't render (`bx preview --status` says why). When
 other previews are rendering, yours waits its turn — up to a minute in
 line, then the render — and `bx` waits with it; 429 means the line was
@@ -1510,7 +1520,8 @@ bx native tree apps/counter --card 2x3             # its card on a phone's mobil
 bx preview --native apps/counter --card 4xauto --width 820 --dark --out /tmp/card-ipad.png
 ```
 
-**`bx logs`** — reads `.xbin/log/<compkey>.log` directly where it can see
+**`bx logs`** — of the tile it names, else of the terminal's own, as every
+command. It reads `.xbin/log/<compkey>.log` directly where it can see
 it; in an isolated terminal, where `.xbin` is masked, it streams `GET
 /api/xbin/logs` instead (the whole log up to 1 MiB; `-f` the last 64 KiB,
 then everything appended). Each backend generation is delimited by a

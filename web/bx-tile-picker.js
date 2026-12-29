@@ -85,28 +85,35 @@ export class BxTilePicker extends LitElement {
     .press[aria-pressed="true"] .n { color: inherit; }
 
     .list { flex: 1 1 auto; min-height: 84px; overflow: hidden auto; overscroll-behavior: contain; padding: 4px; }
-    .row { display: grid; grid-template-columns: 16px 16px minmax(0, 1fr) 84px 116px; align-items: center; gap: 8px; box-sizing: border-box;
-      min-height: var(--bx-row, 28px); padding: 0 8px; border-radius: var(--bx-radius, 2px); cursor: pointer; white-space: nowrap; }
+    /* name, path, what it is to the first one, who else edits it. The last two stand in columns, in the rows that say
+       something there; the path has what is left, and goes where that is too little to read. Where a name needs more, the
+       columns are as wide as their words, and an empty one gives its place; the name is cut last */
+    .row { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: var(--bx-row, 28px); padding: 0 8px; border-radius: var(--bx-radius, 2px); cursor: pointer; white-space: nowrap; }
     .row:hover { background: var(--bx-pane-menu-hover, #353740); }
     .row.at { background: var(--bx-pane-menu-hover, #353740); box-shadow: inset 2px 0 0 var(--bx-accent, #8C9BFF); }
-    .box { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 14px; height: 14px; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); }
+    .box { flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; margin-right: 2px; width: 14px; height: 14px; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); }
     .box bx-icon { width: 12px; height: 12px; }
     .row[aria-selected="true"] .box { color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent, #8C9BFF); border-color: var(--bx-accent, #8C9BFF); }
-    .nm { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-    .nm b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-    .nm .dir { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--bx-muted, #A3A6B6);
+    .nm { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; min-width: 0; height: 1lh; overflow: hidden; } /* (one line: a path that wraps is out of it) */
+    .nm b { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+    .nm .dir { flex: 1 1 0; min-width: 48px; contain: inline-size; overflow: hidden; text-overflow: ellipsis; color: var(--bx-muted, #A3A6B6);
       font: var(--bx-font-code, 500 13px/18px "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
     .rel, .who { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
-    .who { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
-    .who span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .rel, .who { box-sizing: border-box; min-width: min-content; margin-left: -8px; padding-left: 8px; } /* (its gap is its own: an empty one can go) */
+    .rel { flex: 0 1000000 92px; }
+    .who { flex: 0 1000000 124px; display: inline-flex; align-items: center; gap: 4px; }
+    .rel:empty, .who:empty { padding: 0; }
+    .rel:empty, .rel:empty + .who:empty { flex-basis: 0; }
+    .who .w { max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
+    .who .n { display: none; font-variant-numeric: tabular-nums; }
     .row.no { cursor: default; color: var(--bx-subtle, #8E91A2); }
     .row.no:not(.at):hover { background: none; }
-    .row.no .rel { grid-column: 4 / -1; color: inherit; overflow: hidden; text-overflow: ellipsis; }
+    .row.no .rel { flex: 0 1000000 216px; min-width: 104px; color: inherit; overflow: hidden; text-overflow: ellipsis; }
     .row.no bx-tile-icon { opacity: 0.5; }
     .row.no .dir { color: inherit; }
     .say { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 0 8px; color: var(--bx-muted, #A3A6B6); }
     .grey { cursor: default; }
-    .grey i { grid-column: 3; height: 10px; border-radius: var(--bx-radius, 2px); background: var(--bx-border, #33353F); }
+    .grey i { margin-left: 48px; height: 10px; border-radius: var(--bx-radius, 2px); background: var(--bx-border, #33353F); }
 
     .end { flex: none; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px 0 12px; border-top: 1px solid var(--bx-pane-edge, #41434E); }
     .end .count { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -119,7 +126,8 @@ export class BxTilePicker extends LitElement {
     .b.go:hover:not(:disabled) { background: var(--bx-accent-hover, #A9B4FF); }
     .b:disabled { opacity: 0.45; cursor: default; }
 
-    @container list (max-width: 430px) { .row { grid-template-columns: 16px 16px minmax(0, 1fr) auto; gap: 6px; } .row.no .rel { grid-column: auto; max-width: 150px; } .who { display: none; } }
+    /* a phone's width: how many others edit it, for who they are */
+    @container list (max-width: 430px) { .rel, .who { flex-basis: auto; } .row.no .rel { flex: none; min-width: 0; max-width: 158px; } .who .w { display: none; } .who .n { display: inline; } }
     @container list (max-width: 330px) { .nm .dir { display: none; } .press { padding: 0 6px; } }
     @media (max-height: 320px) { .find { height: 30px; } .presses { padding: 4px 8px; flex-wrap: nowrap; overflow: auto hidden; } .press { flex: none; } .end { min-height: 34px; } .b { height: 24px; } .list { min-height: 56px; } }
     @media (pointer: coarse) { .row { min-height: 40px; } .press { height: 32px; } .b { height: 36px; } .end { min-height: 48px; } .find { height: 44px; } }
@@ -250,8 +258,8 @@ export class BxTilePicker extends LitElement {
       <span class="box" aria-hidden="true">${on ? html`<bx-icon name="check"></bx-icon>` : nothing}</span>
       <bx-tile-icon tile=${r.tile} size="16"><bx-icon name="window"></bx-icon></bx-tile-icon>
       <span class="nm"><b>${r.name}</b>${r.name !== r.tile ? html`<span class="dir">${r.tile}</span>` : nothing}</span>
-      <span class="rel">${no ? whyShort(r.why) : rel}</span>
-      ${who && !no ? html`<span class="who"><bx-icon name=${r.others.length > 1 ? 'people' : 'person'}></bx-icon><span>${who}</span></span>` : nothing}
+      <span class="rel">${(no ? whyShort(r.why) : rel) || nothing}</span>
+      ${no ? nothing : who ? html`<span class="who" aria-label=${`also edited by ${r.others.join(', ')}`}><bx-icon name=${r.others.length > 1 ? 'people' : 'person'}></bx-icon><span class="w">${who}</span><span class="n">${r.others.length}</span></span>` : html`<span class="who"></span>`}
     </div>`;
   }
 

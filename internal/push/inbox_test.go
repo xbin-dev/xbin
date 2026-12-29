@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -389,6 +391,22 @@ func TestAgentSessionRows(t *testing.T) {
 	r.s.Flush()
 	if rows := r.rows("alice", inbox.ViewAll); len(rows) != 3 {
 		t.Fatalf("rows after a cancel: %d", len(rows))
+	}
+}
+
+// What a session on several tiles asks says how many more it is on.
+func TestAgentRowOnSeveralTiles(t *testing.T) {
+	r := newInboxRig(t, nil)
+	for _, others := range [][]string{nil, {"apps/mail", "crm/leads"}} {
+		r.s.AgentEvent("alice", "s"+strconv.Itoa(len(others)), "apps/cal", agent.Event{Type: agent.EvPermissionRequest, Data: json.RawMessage(`{"pid":"p1","toolCall":{"title":"npm test"}}`)}, others...)
+	}
+	r.s.Flush()
+	titles := map[string]string{}
+	for _, row := range r.rows("alice", inbox.ViewInbox) {
+		titles[row.Title] = row.Tile // its first tile's icon and place, as ever
+	}
+	if want := map[string]string{"Permission needed — cal": "apps/cal", "Permission needed — cal and 2 more": "apps/cal"}; !maps.Equal(titles, want) {
+		t.Fatalf("rows: %v, want %v", titles, want)
 	}
 }
 

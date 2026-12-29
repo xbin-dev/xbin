@@ -32,20 +32,26 @@ public struct SessionTiles: Equatable, Hashable, Sendable {
     /// What a request says of them: nil for one tile, which says nothing.
     public var wire: [String]? { several ? all : nil }
 
-    /// A tile's name in a list of them: its last part — the whole path when
-    /// another of them ends the same.
+    /// A tile's name in a list of them: the end of its path that no other of
+    /// them ends in — "shop", or "crm/shop" beside "team/shop" (the web's
+    /// `shortNames`, web/several.js).
     public func label(of tile: String) -> String {
-        let base = Self.base(tile)
-        return all.contains { $0 != tile && Self.base($0) == base } ? tile : base
+        let parts = tile.split(separator: "/", omittingEmptySubsequences: false)
+        func end(_ p: [Substring], _ n: Int) -> String { p.suffix(n).joined(separator: "/") }
+        let rest = all.filter { $0 != tile }.map { $0.split(separator: "/", omittingEmptySubsequences: false) }
+        var n = 1
+        while n < parts.count, rest.contains(where: { end($0, n) == end(parts, n) }) { n += 1 }
+        return end(parts, n)
     }
 
     static func base(_ tile: String) -> String { tile.split(separator: "/").last.map(String.init) ?? tile }
 
     /// "orders and 5 more"; the one tile's name alone.
-    public var name: String { several ? "\(label(of: first)) and \(others.count) more" : label(of: first) }
+    public var name: String { several ? "\(Self.base(first)) and \(others.count) more" : Self.base(first) }
 
     /// "6 tiles".
-    public var countWords: String { count == 1 ? "1 tile" : "\(count) tiles" }
+    public var countWords: String { Self.countWords(count) }
+    public static func countWords(_ n: Int) -> String { n == 1 ? "1 tile" : "\(n) tiles" }
 
     /// What a coding agent at work on them says on one of them.
     public var worksWords: String { "works here and on \(others.count) more \(others.count == 1 ? "tile" : "tiles")" }

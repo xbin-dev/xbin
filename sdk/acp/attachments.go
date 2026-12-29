@@ -31,6 +31,10 @@ type Attachment struct {
 type Prompt struct {
 	Text        string
 	Attachments []Attachment
+	// Before is text of the client's own that goes to the agent in front of
+	// Text: what the agent has to know and the person didn't write. Not in
+	// the transcript's echo.
+	Before string
 	// From says who sent the prompt when it isn't the session's own person
 	// — "agent" (their workspace agent) — and Preset, when it is a client's
 	// own fixed words rather than the sender's (xbind's preset name:

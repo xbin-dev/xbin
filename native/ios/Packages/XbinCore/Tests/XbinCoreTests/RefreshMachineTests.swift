@@ -381,7 +381,7 @@ let cannotConnect = NetworkFailure.error(.cannotConnectToHost)
         await #expect(throws: DeadlineExceeded(what: "the tunnel's probe", seconds: 8, words: "the workspace didn't answer in 8 s")) {
             try await t.value
         }
-        #expect(timedOut.value)
+        await until("onTimeout ran") { timedOut.value } // (after the answer, in the timer's task: nobody waits for it)
         #expect(DeadlineExceeded(what: "the dial", seconds: 30).description == "the dial took longer than 30 s")
         #expect(Deadline.secondsText(0.5) == "0.5 s" && Deadline.secondsText(75) == "75 s")
         await held.release()

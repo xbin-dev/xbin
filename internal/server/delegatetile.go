@@ -191,14 +191,16 @@ type StandingLog struct {
 
 // standingSession is one of the person's coding-agent sessions on the tile.
 type standingSession struct {
-	ID       string `json:"id"`
-	By       string `json:"by"` // "person" | "this agent" | "another agent"
-	Status   string `json:"status"`
-	Mode     string `json:"mode,omitempty"`
-	Provider string `json:"provider,omitempty"`
-	Waits    int    `json:"waits,omitempty"` // permission requests and questions waiting for the person
-	Turn     int    `json:"turn,omitempty"`
-	Last     string `json:"last,omitempty"`
+	ID string `json:"id"`
+	// Tiles: every tile of a session on several, this one among them
+	Tiles    []string `json:"tiles,omitempty"`
+	By       string   `json:"by"` // "person" | "this agent" | "another agent"
+	Status   string   `json:"status"`
+	Mode     string   `json:"mode,omitempty"`
+	Provider string   `json:"provider,omitempty"`
+	Waits    int      `json:"waits,omitempty"` // permission requests and questions waiting for the person
+	Turn     int      `json:"turn,omitempty"`
+	Last     string   `json:"last,omitempty"`
 	// D250: what the agent needs to follow up in the session that is there
 	// rather than open another — its model, whether its mode asks before
 	// acting, when it started and when it last did something
@@ -369,7 +371,8 @@ func (s *Server) standingSessions(p auth.Principal, tile string) []standingSessi
 	}
 	rows := s.Term.ListFor(term.HomeKey(p), "", p.CanTerminalTileVia)
 	rows = slices.DeleteFunc(rows, func(si term.SessionInfo) bool {
-		return si.Kind != term.KindAgent || len(si.Tiles) > 0 || s.sessionTile(si.Cwd) != tile
+		// (one on several tiles is on each of them — for a conversation that may see all of those: delegateseveral.go)
+		return si.Kind != term.KindAgent || !s.onTile(si, tile) || len(si.Tiles) > 0 && s.delegateHidesAny(p, si.Tiles)
 	})
 	for _, si := range rows {
 		by := "person"
@@ -380,7 +383,7 @@ func (s *Server) standingSessions(p auth.Principal, tile string) []standingSessi
 			}
 		}
 		prov, _ := agent.Lookup(si.Provider)
-		row := standingSession{ID: si.ID, By: by, Status: si.Status, Mode: si.Mode, Provider: si.Provider, Waits: si.Pending + si.Questions,
+		row := standingSession{ID: si.ID, Tiles: si.Tiles, By: by, Status: si.Status, Mode: si.Mode, Provider: si.Provider, Waits: si.Pending + si.Questions,
 			Model: si.Model, Asks: prov.Asks(si.Mode), Started: si.Created, Since: si.LastActive}
 		if turn, last, ok := s.Term.AgentGlance(si.ID); ok {
 			row.Turn, row.Last = int(turn), last

@@ -446,7 +446,7 @@ func (s *Server) apiChangeSetApprove(w http.ResponseWriter, r *http.Request) {
 		// an older app ticks any line it doesn't block: one of a kind it
 		// can't show for what it is is never applied from it
 		WriteJSON(w, http.StatusConflict, map[string]any{"error": "this app or page is older than this xbin and doesn't know a chosen line's kind or the notes it carries (" + strings.Join(kinds, ", ") + "): update it, or review the set on the web — nothing was applied",
-			"kinds": kinds, "docs": delegationDocs})
+			"kinds": kinds, "review": true, "docs": delegationDocs})
 		return
 	}
 	// a line that disables or deletes a tile: confirmed one by one, on a client

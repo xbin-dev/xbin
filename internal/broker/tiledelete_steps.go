@@ -20,6 +20,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/term"
 	"github.com/xbin-dev/xbin/internal/tiledelete"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -412,7 +413,7 @@ func (b *Broker) stopForDelete(t *delTarget) error {
 	stopPartitionInstances(b, wipeTarget{Tile: t.Tile, Scope: t.Scope, RootsScope: t.RootsScope, Kind: wipeEverything})
 	b.stopTileSandboxes(t.Tile, "its tile is being deleted")
 	if pt := b.partitionTerminals(); pt != nil {
-		if err := pt.StopTileSessions(t.Tile); err != nil {
+		if err := pt.StopTileSessions(t.Tile, term.TileDeleted); err != nil {
 			return fmt.Errorf("its terminal and agent sessions: %w", err)
 		}
 	}

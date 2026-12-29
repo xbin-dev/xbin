@@ -66,6 +66,21 @@ func PrimaryFirst(stop func(short Usage) bool) ReserveOption {
 // reservations never count against the sub-budget.
 func TileSandbox() ReserveOption { return func(o *reserveOptions) { o.tile = true } }
 
+// Several is the owner of the VMs of sessions on several tiles (D441): what
+// such a session holds is no one tile's, so UsedBy leaves it out and
+// UsedSeveral says it. No tile has this path.
+const Several = "*"
+
+// UsedSeveral is what the VMs of sessions on several tiles hold.
+func (m *Manager) UsedSeveral() Usage {
+	if m == nil {
+		return Usage{}
+	}
+	m.umu.Lock()
+	defer m.umu.Unlock()
+	return m.byOwner[Several]
+}
+
 func reserveOpts(opts []ReserveOption) reserveOptions {
 	var o reserveOptions
 	for _, opt := range opts {

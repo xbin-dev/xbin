@@ -121,6 +121,7 @@ type agentState struct {
 	sub       *subNode            // its place among sub-agents: a parent's children, a child's parent (subagent.go, D345); under subMu
 	job       string              // the scheduled job it is a run of (AgentOpen.Job, D346), fixed at start
 	kept      keptLog             // its log kept on disk as it goes (agentkept.go); under mu
+	move      moveState           // its part in a restart (restartmove.go); under mu
 
 	// titled: the session's name is its coding agent's own title (set below
 	// when nobody had named it), not a person's or a start's words — a name
@@ -199,9 +200,10 @@ type AgentOpen struct {
 	// replaces: a restart — the session it ends first; admitted by the
 	// restart itself, or xbind's own (sessiontoken.go)
 	replaces *Session
-	sub      *subOpen // a sub-agent's start: its parent, what it runs on (subagent.go, D345)
-	Job      string   // the scheduled job it is a run of (internal/agentjobs, D346): xbind's scheduler sets it, never a request
-	gone     []string // a resume: the tiles it had that are no longer there
+	sub      *subOpen    // a sub-agent's start: its parent, what it runs on (subagent.go, D345)
+	Job      string      // the scheduled job it is a run of (internal/agentjobs, D346): xbind's scheduler sets it, never a request
+	gone     []string    // a resume: the tiles it had that are no longer there
+	from     *goesOnFrom // a restart: what it takes over from the session it replaces (restartmove.go)
 }
 
 // OpenAgentWith is OpenAgent with the sandbox pickers.
@@ -218,8 +220,8 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 			return SessionInfo{}, 403, errors.New(why)
 		}
 	}
-	if err != nil || rel == "" || !m.mayOpenOn(p, tile, m.minterOf(p)) {
-		return SessionInfo{}, 403, a.refused(tile, errors.New(noTerminalLevel))
+	if by := m.minterOf(p); err != nil || rel == "" || !m.mayOpenOn(p, tile, by) {
+		return SessionInfo{}, 403, a.refused(tile, m.noLevel(p, tile, by))
 	}
 	ceil, err := m.tokenCeiling(p, a.replaces) // a session's own token: no more than its session has (sessiontoken.go)
 	if err != nil {
@@ -239,6 +241,9 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 		}
 		if f := m.HistoryHomeFilter(p); f != nil && !f(meta) { // a session's own token: only its own kind of home (home.go)
 			return SessionInfo{}, 404, fmt.Errorf("no such past session %q", resume)
+		}
+		if err := m.mayResume(p, meta, ceil); err != nil { // of the tiles it had, whatever this start names (severalhist.go)
+			return SessionInfo{}, 403, err
 		}
 		if meta.Cwd != rel {
 			return SessionInfo{}, 400, errors.New("a past session resumes on the tile it ran on")
@@ -271,7 +276,7 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 	}
 	if p.Agent != "" { // a person's workspace agent: narrowed beyond the person's own gates (delegate.go)
 		var why string
-		if mode, netMode, why = m.delegateOpen(p, &a, tile, prov, mode, netMode, resumeFrom); why != "" {
+		if mode, netMode, why = m.delegateOpen(p, &a, set, prov, mode, netMode, resumeFrom); why != "" {
 			return SessionInfo{}, 403, errors.New(why)
 		}
 	}
@@ -302,6 +307,7 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 	}
 	a.Net = netMode // (a delegate's, as delegateOpen settled it)
 	o := m.agentOpts(p, tile, a, resumeFrom != nil && keepsHome(resumeFrom.Home), ceil, set.others...)
+	o.from = a.from
 	if o.homeAsk = a.HomeAsk; o.homeAsk && o.home.ask { // nothing started: the client asks its person (D255)
 		return SessionInfo{}, 409, &NeedsHomeError{Question: o.home.trust}
 	}
@@ -383,7 +389,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		return nil, err
 	}
 	o.launch = &sbxLaunch{}
-	id := util.RandomToken(8) // before its LLM key: the key names the session (llmtrace.go, D354)
+	id := o.newID() // before its LLM key: the key names the session (llmtrace.go, D354)
 	o.sessionID = id
 	if revokeTok, err = m.llmArm(&o, o.onTile(rel), &prov, revokeTok); err != nil { // the session's LLM key, ended with its token (llmhook.go)
 		revokeTok()
@@ -449,6 +455,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	st := &agentState{log: agent.NewLog(0, 0), perms: agent.NewPermissions(), provider: prov,
 		ready: make(chan struct{}), done: make(chan struct{}), gone: make(chan struct{}), mode: mode, status: agent.StatusStarting, resumed: resumed,
 		attachDir: attachDir, replay: replayState{on: resumeID != ""}, llm: o.llm, llmChoice: o.llmChoice, exit: newAgentExit(stderr), job: job}
+	o.from.into(st)
 	startCtx, stopStart := context.WithCancelCause(context.Background()) // (before the session is visible: kill reads it)
 	st.stopStart = stopStart
 	s := &Session{
@@ -498,6 +505,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	s.llmSay(m)        // why it runs without the workspace's LLM connector, when that needs saying (llmhook.go)
 	s.sayHome(m, o)    // a session on a tile's fresh home says what that means (home.go)
 	s.sayEncHome(m, o) // a home born for this session says where it is kept (enchome.go)
+	s.sayFrom(m)       // what it goes on from, the last of these: it is what its person looks for (restartmove.go)
 	if s.home.enc != nil {
 		go m.watchEncHome(s, s.home.enc) // its home's hold going ends it, with the reason (enchome.go)
 	}
@@ -689,6 +697,7 @@ ended:
 		s.cleanup()
 	}
 	st.snap.close()
+	s.sayNext(m) // its last event: the session it goes on as (restartmove.go)
 	close(st.done)
 	saved := m.saveHistory(s) // the transcript outlives the session (history.go: read back, resume)
 	m.traceClose(s, saved)    // …and so does what it sent its model, with it (llmtrace.go, D354)
@@ -706,7 +715,9 @@ func (s *Session) logEvent(m *Manager, e agent.Event) {
 	// event — on the joined stream, so a piece may wait for the next one
 	// (signinredact.go)
 	for _, e := range s.redactEvents(e) {
-		s.logOne(m, e)
+		if e, ok := s.heard(e); ok { // (a replay: without what xbind had told the agent, restarttalk.go)
+			s.logOne(m, e)
+		}
 	}
 }
 
@@ -740,7 +751,7 @@ func (s *Session) logOneEnding(m *Manager, e agent.Event, ends bool) {
 		if d.Status != "" {
 			st.status = d.Status
 		}
-		flush := sdkacp.TurnOver(d.Status) && st.queueStateLocked().Flush() // the turn ended: what is held goes in (D197)
+		flush := sdkacp.TurnOver(d.Status) && (st.wishDueLocked() || st.queueStateLocked().Flush()) // the turn ended: what is held goes in (D197), or a restart that waited
 		if d.CurrentMode != "" {
 			st.mode = d.CurrentMode
 			if st.pendingMode == d.CurrentMode {
@@ -814,6 +825,10 @@ func (m *Manager) ReservePrompt(id string) (release func(), err error) {
 	if st.busy() || !st.prompting.CompareAndSwap(false, true) {
 		return nil, agent.ErrBusy
 	}
+	if st.closedTo() { // it is being opened again, or what came with it goes in first (restartmove.go)
+		st.prompting.Store(false)
+		return nil, agent.ErrBusy
+	}
 	return func() { st.prompting.Store(false) }, nil
 }
 
@@ -840,6 +855,7 @@ func (m *Manager) AgentPromptWith(ctx context.Context, id string, p agent.Prompt
 	if !st.busy() { // (a refused prompt must not move a running turn's base)
 		st.snap.turnStart(2 * time.Second) // the turn's base: edits made between turns are not the agent's
 	}
+	p.Before = st.before(p)                                                                // what its agent doesn't remember of the conversation (restarttalk.go)
 	if err := s.takePrompt(m, func() error { return st.drv.Prompt(ctx, p) }); err != nil { // it works on its tile from here (agenthold.go, D344)
 		return 0, err
 	}

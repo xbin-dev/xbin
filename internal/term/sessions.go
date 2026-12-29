@@ -84,8 +84,13 @@ type SessionInfo struct {
 	Parent string `json:"parent,omitempty"`
 	// Job is set by xbind only: the scheduled job this session is a run of
 	// (D346, GET /agent/jobs/<id>); absent on every other session.
-	Job      string `json:"job,omitempty"`
-	personal bool   // a person's session on a partitioned tile, or on several (Personal)
+	Job string `json:"job,omitempty"`
+	// Restart is the restart that waits for the running turn's end
+	// (restartwish.go), Was the sessions this one goes on from in a restart,
+	// the newest first (restartmove.go); each absent otherwise.
+	Restart  *RestartWish `json:"restart,omitempty"`
+	Was      []string     `json:"was,omitempty"`
+	personal bool         // a person's session on a partitioned tile, or on several (Personal)
 }
 
 // Personal reports a person's session on a partitioned tile — in their
@@ -117,6 +122,7 @@ func (s *Session) info() SessionInfo {
 		si.Kind, si.Provider, si.Mode, si.Model, si.Status = KindAgent, st.provider.ID, st.mode, st.model, st.status
 		si.Job = st.job // a scheduled job's run (D346)
 		si.NeedsSignin = st.waitsSigninLocked(s.origin)
+		si.Restart, si.Was = st.wishLocked(), st.move.was
 		st.mu.Unlock()
 		si.LLM, si.LLMOffered = st.llmServes(), st.llmOffered()
 		si.Pending = st.perms.Count()
@@ -256,7 +262,11 @@ func (m *Manager) Owner(id string) string {
 // one of the directory it opened in (sessiondir.go).
 func (m *Manager) mayReattach(s *Session, p auth.Principal) string {
 	if s.several() { // its person's alone, on each of its tiles (several.go)
-		return m.severalBar(s, p)
+		why := m.severalBar(s, p)
+		if why == "" && p.Component != "" { // a terminal is a person's to sit at: no token attaches, on one tile either
+			why = "a terminal is attached to by its person themselves, not with a session's token"
+		}
+		return why
 	}
 	return s.mayReattach(p, m.partitioned(s))
 }

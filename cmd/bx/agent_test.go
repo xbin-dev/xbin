@@ -3,6 +3,10 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 )
@@ -37,6 +41,38 @@ func TestParseAgentRun(t *testing.T) {
 	t.Setenv("XBIN_COMPONENT", "")
 	if _, err := parseAgentRun([]string{"hi"}); err == nil || !strings.Contains(err.Error(), "--tile") {
 		t.Fatalf("no tile: %v", err)
+	}
+}
+
+// `bx agent attach` goes on with the session that took the place of the one it
+// follows, and says how the last one ended.
+func TestAgentAttachGoesOn(t *testing.T) {
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path+" "+r.URL.Query().Get("since"))
+		say := func(seq uint64, typ string, data any) {
+			b, _ := json.Marshal(map[string]any{"seq": seq, "type": typ, "data": data})
+			_, _ = w.Write(append(b, '\n'))
+		}
+		if strings.Contains(r.URL.Path, "/one/") {
+			say(8, "status", map[string]any{"status": "exited", "detail": "the agent process ended"})
+			say(9, "restart", map[string]any{"to": "two"})
+			return
+		}
+		say(1, "message.delta", map[string]any{"role": "agent", "text": "still here"})
+		say(2, "status", map[string]any{"status": "exited", "detail": "for good"})
+	}))
+	defer srv.Close()
+	t.Setenv("XBIN_URL", srv.URL)
+	out, w, _ := os.Pipe()
+	was := os.Stdout
+	os.Stdout = w
+	err := agentFollow("one", 7, false)
+	os.Stdout = was
+	_ = w.Close()
+	said, _ := io.ReadAll(out)
+	if err != nil || strings.Join(asked, ", ") != "/api/xbin/term/sessions/one/events 7, /api/xbin/term/sessions/two/events 0" || string(said) != "still here\n[exited] for good\n" {
+		t.Fatalf("%v; asked %q, said %q", err, asked, said)
 	}
 }
 

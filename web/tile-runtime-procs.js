@@ -14,8 +14,9 @@ import { html, nothing } from '/vendor/lit-all.min.js';
 import { tree, procKey, uptimeOf, memShare, killBody, backendBody, stopBody, canRestart, num } from './tile-runtime-model.js';
 import {
   KIND, sandboxName, sandboxFacts, othersWords, OTHERS_TITLE, procName, STATE_WORDS, cores, bytes, span, dash,
-  endAsk, killAsk, restartAsk, stopAsk, stopInsteadAsk, stopInsteadButton, ACT, FIRST_TITLE, actFail, EMPTY,
+  endAsk, killAsk, restartAsk, stopAsk, stopInsteadAsk, stopInsteadButton, ACT, FIRST_TITLE, SEVERAL_TITLE, actFail, EMPTY,
 } from './tile-runtime-words.js';
+import { isSeveral } from './several.js';
 
 const COLS = 8; // name, pid, cores, memory, threads, fds, uptime, actions
 
@@ -95,7 +96,8 @@ function sandboxRow(el, node, at, can) {
   const k = KIND[sb.kind] || { icon: 'box', word: sb.kind || 'sandbox' };
   const name = sandboxName(sb);
   const share = memShare(sb);
-  const memTitle = num(sb.limit?.mem) !== null ? `${bytes(sb.usage?.mem)} of its ${bytes(sb.limit.mem)} limit` : 'no memory limit';
+  const several = isSeveral(sb);
+  const memTitle = several ? SEVERAL_TITLE : num(sb.limit?.mem) !== null ? `${bytes(sb.usage?.mem)} of its ${bytes(sb.limit.mem)} limit` : 'no memory limit';
   const key = `sb:${sb.id}`;
   // a narrow tab shows their glyphs alone (tile-runtime-css.js)
   const acts = can && sb.kind === 'backend' ? html`
@@ -111,7 +113,7 @@ function sandboxRow(el, node, at, can) {
   <tr class="sb" data-sb=${sb.id} data-key=${key}>
     <td class="nm l" title=${`${k.word}: ${name}`}><div class="nmw" style=${`--d:${depth}`}>${head}</div></td>
     <td></td>
-    <td title="CPU, in cores (1 is one core)">${cores(num(sb.usage?.cpu))}</td>
+    <td title=${several ? SEVERAL_TITLE : 'CPU, in cores (1 is one core)'}>${cores(num(sb.usage?.cpu))}</td>
     <td>${memCell(num(sb.usage?.mem), share, memTitle)}</td>
     <td class="wide"></td><td></td>
     <td class="wide">${span(uptimeOf(sb, at) ?? NaN)}</td>

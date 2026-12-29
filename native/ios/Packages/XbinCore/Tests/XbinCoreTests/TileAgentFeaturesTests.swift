@@ -114,7 +114,7 @@ import Testing
 
     @Test func theHoldAsReadAndFollowed() throws {
         let h = TileHold(json: try parse(#"{"tile":"apps/notes","enabled":true,"held":true,"changed":3,"paths":["a","b","c"],"sessions":1,"liveReload":"main"}"#))
-        #expect(h == TileHold(held: true, changed: 3, sessions: 1, building: false, enabled: true))
+        #expect(h == TileHold(held: true, changed: 3, sessions: 1, building: false, enabled: true, paused: false))
         #expect(h.shown() && !TileHold(held: true).shown() && TileHold(held: true).shown(busy: true) && !TileHold(changed: 2).shown())
         #expect(TileHold(held: true, building: true).shown(), "a build now runs")
         // the event moves it; the setting stays as read
@@ -122,7 +122,7 @@ import Testing
             Issue.record("the hold event"); return
         }
         #expect(c == "apps/notes" && e.changed == 5 && e.enabled == nil)
-        #expect(h.updated(by: e) == TileHold(held: true, changed: 5, sessions: 2, building: false, enabled: true))
+        #expect(h.updated(by: e) == TileHold(held: true, changed: 5, sessions: 2, building: false, enabled: true, paused: false))
         #expect(AppEvent.parse(#"{"type":"hold","data":{"held":true}}"#) == .other(type: "hold"), "no tile: nothing to follow")
         #expect(TileHold.path("apps/my notes") == "/api/xbin/tile-build?tile=apps%2Fmy%20notes")
     }

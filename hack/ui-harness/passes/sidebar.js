@@ -20,6 +20,8 @@
 //   8. the editor: the selected card's controls, the tile's window beside
 //      the phone — a real shell in it — the card reloading as its file is
 //      saved, and the tile's own window left as it was
+//   9. a tile with no window whose backend starts while the page is loaded:
+//      its row says so, and no longer once it serves
 const path = require('path');
 const { URL, fs, login, closeCtx, settle, sh, waitFor, openShell, shot, checker, sleep } = require('../lib');
 
@@ -39,6 +41,13 @@ render(html\`<screen title="S"><section><row title="S" detail="${w}"/></section>
 widget(html\`<text style="title">${w}</text>\`);\n`;
   fs.writeFileSync(path.join(WS, TILE, 'native.js'), native('first words'));
   for (let i = 0; i < 100 && !(await api('GET', '/components')).find((c) => c.path === TILE)?.native; i++) await sleep(100);
+  // (9: a backend that starts once a file is there)
+  const SLOW = 'apps/sbslow', GO = path.join(WS, SLOW, 'go');
+  await ctx.request.post(`${URL}/api/xbin/create`, { data: { path: SLOW, runtime: 'node', title: 'Slow start' } });
+  fs.writeFileSync(path.join(WS, SLOW, 'backend/server.js'), `const fs = require('fs'), http = require('http');
+const srv = http.createServer((q, r) => r.end('pong'));
+const t = setInterval(() => { if (fs.existsSync(${JSON.stringify(GO)})) { clearInterval(t); srv.listen(process.env.XBIN_SOCKET); } }, 20);
+process.on('SIGTERM', () => process.exit(0));\n`);
   const comps = (await api('GET', '/components')).filter((c) => !c.template && c.path !== 'root' && !/^(offloaded|disabled|hidden)/.test(c.state ?? ''));
   const T = (id, name, tiles, x = {}) => ({ id, name, tiles: tiles.map((p, i) => ({ path: p, x: i * 480, y: 0, w: 480, h: 360 })), ...x });
   await api('PUT', '/prefs/layout', { screens: [T('sba', 'Alpha', ['apps/pinned', 'apps/crawler']), T('sbb', 'Beta', ['apps/focusy']),
@@ -49,6 +58,16 @@ widget(html\`<text style="title">${w}</text>\`);\n`;
   const layout = async () => { await sh(page, (t) => t.flushSave()); return api('GET', '/prefs/layout'); };
   const names = (k) => page.locator(`${sec(k)} .item .nm`).allTextContents();
   const tab = (id) => page.locator(`.tabs .tab[data-screen="${id}"], .tabs .tab[data-mobile="${id}"]`);
+
+  // ---- 9. (first: the list is as it opens) the page loaded while a tile with no window starts ----
+  const bld = `${row(SLOW)} .bld`, served = ctx.request.get(`${URL}/api/${SLOW}/ping`);
+  for (let i = 0; i < 200 && (await api('GET', '/components')).find((c) => c.path === SLOW)?.backend?.state !== 'starting'; i++) await sleep(50);
+  await reload();
+  await page.locator(`${bld}[data-build="starting"]`).waitFor({ timeout: 10000 });
+  fs.writeFileSync(GO, '');
+  const pong = await served;
+  let over = false; for (let i = 0; i < 100 && !over; i++) { over = await page.locator(row(SLOW)).count() === 1 && await page.locator(bld).count() === 0; if (!over) await sleep(50); }
+  check(pong.ok() && over, `a tile with no window: its row says that its backend starts, and no longer once it serves (${pong.status()})`);
 
   // ---- 1. the switcher, and panes pulled out of it ----
   const view = (k) => page.locator(`${S} .view[data-view="${k}"]`), panes = () => page.locator(`${S} .sec`).evaluateAll((l) => l.map((e) => e.dataset.sec).join());

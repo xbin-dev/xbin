@@ -29,6 +29,7 @@
 import { needTitle, reveal, sessionRows, mcpRows, webRows, ownerWords, approveBody, allowLabel, allowSpoken, stopRefusal } from './agent-chrome-words.js';
 import { pickOf, picked, pickBody, joinBody, modeChip, boundText, signinDecision, signinTick, signinWith, allowBase, signedOutStart, textBytes, batch, SIGNED_OUT } from './agent-start-words.js';
 import { homeOf, homeQuestion, offerWords } from './agent-signins.js';
+import { isSet } from './agent-several-words.js';
 
 /** ROW_KINDS: the request kinds a row may allow — what else xbind files is the sheet's (a newer kind: Review… alone). */
 export const ROW_KINDS = Object.freeze(['call', 'template', 'web', 'mcp', 'session']);
@@ -126,7 +127,7 @@ function mcpRow(req, p, base) {
 // nothing else the sheet would have its person choose: no sign-in decision but the saved sign-in's own tick
 // (signinDecision, signinTick: no trust line, no sign-in first), no Home question, no bypass mode, no suggestion not
 // taken nor mode held to asking (D380: lines the sheet shows), no resume or session to continue (the continue's own
-// row), nothing the sheet doesn't show (a VM, a GPU).
+// row), nothing the sheet doesn't show (a VM, a GPU), nor one on several tiles, each of which has a tick there.
 // The tick (D267) is the row's own, the sheet's words, unticked, remembered nowhere: tick.body is what Start sends
 // ticked — the sheet's Start with it ticked — and where the start would begin signed out without it (tick.out)
 // Start waits for it; starting signed out is the sheet's. Start remembers nothing
@@ -134,7 +135,7 @@ function startRow(req, p, base) {
   const s = p.session || {};
   const hs = s.choices && Array.isArray(s.choices.harnesses) ? s.choices.harnesses : [];
   const pick = pickOf(req), tick = signinTick(req, pick);
-  if (!hs.length || s.continue || s.resume || s.modeNotTaken || s.modelNotTaken || s.modeHeld || s.resumeModeNotTaken || s.vm || s.gpu || homeQuestion(req) || (signinDecision(req, pick) && !tick)) return null;
+  if (!hs.length || isSet(req) || s.continue || s.resume || s.modeNotTaken || s.modelNotTaken || s.modeHeld || s.resumeModeNotTaken || s.vm || s.gpu || homeQuestion(req) || (signinDecision(req, pick) && !tick)) return null;
   const h = hs.find((x) => x.id === pick.harness);
   const mode = h && (h.modes || []).find((m) => m.id === pick.mode);
   if (!h || !mode || mode.explicit) return null;

@@ -40,27 +40,43 @@ import Testing
         var later = a
         later.basis = "tb2_c"
         #expect(TilesHomeQuestion([later, b])?.id != q.id)
-        #expect(q.changeable && TilesHomeQuestion.Words.intro(2, now: true) == "Someone else can change these tiles' code. What may it see of your home?")
+        #expect(q.changeable && TilesHomeQuestion.Words.intro(q.tiles, now: true) == "Someone else can change these tiles' code. What may it see of your home?")
         let was = try #require(TileHomeQuestion.of(Self.answer(#"{"basis":"b","ownerKind":"workspace","past":["eve"]}"#), tile: "a"))
         #expect(TilesHomeQuestion([was])?.changeable == false)
-        #expect(TilesHomeQuestion.Words.intro(1, now: false) == "Someone else could change this tile's code before. What may it see of your home?")
-        #expect(TilesHomeQuestion.Words.title(1) == "Which home for this session?" && TilesHomeQuestion.Words.trust(2) == "Trust these 2 tiles")
+        #expect(TilesHomeQuestion.Words.intro([was], now: false) == "Someone else could change the code of a before. What may it see of your home?")
+        #expect(TilesHomeQuestion.Words.title(1) == "Which home for this session?" && TilesHomeQuestion.Words.trust(q.tiles) == "Trust these 2 tiles" && TilesHomeQuestion.Words.trust([a]) == "Trust Shop")
+        #expect(TilesHomeQuestion.Words.risk(1).hasPrefix("Its code, and whoever") && TilesHomeQuestion.Words.risk(2).hasPrefix("Their code"))
         // trusting is off here: said with the tile it is about
         let off = try #require(TileHomeQuestion.of(Self.answer(#"{"basis":"b","ownerKind":"you","allowed":false}"#), tile: "a"))
         #expect(TilesHomeQuestion([a, off])?.forbidden == "a: trusting a tile's source is switched off for this workspace")
     }
 
     @Test func whereATileStands() {
-        func st(building: Bool = false, failed: String? = nil, _ hold: TileHold? = nil, working: Bool = false) -> TileStanding {
-            TileStanding(building: building, failed: failed, hold: hold, working: working)
+        func st(building: Bool = false, heard: String? = nil, _ hold: TileHold? = nil, working: Bool = false) -> TileStanding {
+            TileStanding(building: building, heard: heard, hold: hold, working: working)
         }
-        #expect(st() == .live && st(building: true, failed: "x") == .building && st(TileHold(building: true)) == .building)
-        #expect(st(failed: "main.go:3: undefined: x\nmore") == .failed("main.go:3: undefined: x"))
+        #expect(st() == .live && st(building: true, heard: "x") == .building && st(TileHold(building: true)) == .building)
+        #expect(st(heard: "main.go:3: undefined: x\nmore") == .failed("main.go:3: undefined: x"))
+        #expect(st(heard: "x", TileHold(held: true, changed: 1, sessions: 1), working: true) == .failed("x"), "it goes on while it waits")
         #expect(st(TileHold(held: true, changed: 2, sessions: 1), working: true) == .waiting)
         #expect(st(TileHold(held: true, changed: 0, sessions: 1), working: true) == .live, "nothing of it changed")
         #expect(st(TileHold(held: true, changed: 0, sessions: 2), working: true) == .shared)
         #expect(st(TileHold(held: true, changed: 0, sessions: 1)) == .shared, "this one is idle: the one at work is another")
-        #expect([TileStanding.building, .failed("x"), .shared, .waiting, .live].map(\.word) == ["building", "failed", "another agent works on it", "not live yet", "live"])
+        #expect([TileStanding.building, .failed("x"), .shared, .waiting, .paused, .live].map(\.word)
+            == ["building", "failed", "another agent works on it", "not live yet", "live reload is paused", "live"])
+    }
+
+    /// A failure the app didn't hear of — it was closed — is in the tile's own answer, though its old version serves.
+    @Test func whatFailedBeforeTheAppLooked() throws {
+        let read = TileHold(json: try JSONValue(parsing: #"{"tile":"a","enabled":true,"held":false,"changed":0,"sessions":0,"liveReload":"main","failed":"main.go:3: undefined: x"}"#))
+        #expect(read.failed == "main.go:3: undefined: x" && read.paused == false)
+        #expect(TileStanding(building: false, heard: nil, hold: read, working: false) == .failed("main.go:3: undefined: x"))
+        #expect(TileStanding(building: false, heard: "", hold: read, working: false) == .live, "a build that went well since is newer")
+        let held = read.updated(by: TileHold(json: try JSONValue(parsing: #"{"held":true,"changed":1,"sessions":1,"building":false}"#)))
+        #expect(held.held && held.failed == read.failed && held.paused == false && held.enabled == true, "an event says nothing of these")
+        let paused = TileHold(json: try JSONValue(parsing: #"{"held":false,"changed":0,"sessions":0,"liveReload":""}"#))
+        #expect(paused.paused == true && TileStanding(building: false, heard: nil, hold: paused, working: false) == .paused)
+        #expect(TileHold(json: nil).paused == nil)
     }
 
     @Test func aHeldTileSaysItIsOneOfSeveral() {

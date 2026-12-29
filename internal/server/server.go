@@ -205,6 +205,7 @@ type Server struct {
 	// GET /delegate/tile (D246) — false while none runs. nil (tests): the
 	// read says nothing of a backend.
 	TileBackend func(tile string) (TileBackendRow, bool)
+	TileWorking func(tile string) int // how many agent sessions, anybody's, work in tile now (its hold's); nil: not said
 	// AgentModelWindow answers the model the workspace agent's role resolves
 	// to and its context window (0 unknown) — for the admin's view of the
 	// context budget (D246, delegatebudget.go). nil: not said.

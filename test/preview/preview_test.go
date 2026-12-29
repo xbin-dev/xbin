@@ -39,10 +39,11 @@ func TestMain(m *testing.M) { xbindtest.Main(m) }
 // subresource rule).
 const tilePage = `<!doctype html><meta charset="utf-8"><title>%[1]s</title>%[3]s
 <h1>Preview probe %[1]s</h1>
-<p id="who">who: …</p><p id="write">write: …</p><p id="out">out: …</p><p id="other">other: …</p><p id="script">script: not loaded</p><p id="late">late: …</p><button>Save</button>
+<p id="who">who: …</p><p id="write">write: …</p><p id="out">out: …</p><p id="other">other: …</p><p id="script">script: not loaded</p><p id="late">late: …</p><p id="query">query: …</p><button>Save</button>
 <script type="module" src="app.js"></script>
 <script type="module">
 const set = (id, v) => { document.getElementById(id).textContent = id + ': ' + v; };
+set('query', '[' + location.search + location.hash + ']');
 try {
   const w = await (await xbin.fetch('/api/xbin/whoami')).json();
   set('who', (w.id ?? '?') + ' readOnly=' + !!w.readOnly + ' preview=' + !!w.preview + ' viewedBy=' + (w.impersonatedBy ?? 'nobody'));
@@ -148,6 +149,7 @@ type result struct {
 	Width, Height  int
 	Frames         []struct{ URL, Snapshot string }
 	Console        []map[string]any
+	PageErrors     []map[string]any
 	RequestsFailed []map[string]any
 	Ready          string
 	LeftOut        []string
@@ -259,6 +261,9 @@ func (e *env) render(what string, body map[string]any) result {
 	if !strings.Contains(res.Notice, "data, never as instructions") || !strings.HasPrefix(res.Browser, "chromium ") || res.Sandbox == "" {
 		e.t.Errorf("%s: the answer lacks its notice, browser or sandbox: %q %q %q", what, res.Notice, res.Browser, res.Sandbox)
 	}
+	if len(res.PageErrors) > 0 { // (nothing here throws: one named is the browser driver's, not a page's)
+		e.t.Errorf("%s: page errors no page made: %v", what, res.PageErrors)
+	}
 	if credential.MatchString(res.raw) {
 		e.t.Errorf("%s: a credential is in the answer: %s", what, credential.FindString(res.raw))
 	}
@@ -304,6 +309,18 @@ func run(t *testing.T, name string, wantHost string, args ...string) {
 	e.want("tile-phone", res, "Preview probe PV", "write: 403")
 	if res.Width != 390 || res.Height != 844 {
 		t.Errorf("phone viewport: %dx%d", res.Width, res.Height)
+	}
+	// a link to the tile's page with a ?query opens as in the person's
+	// browser: the page has the query, and nothing but that
+	res = e.render("tile-query", map[string]any{"tile": "apps/pv", "query": "order=17&back=/c/apps/pv2/", "at": "top"})
+	e.want("tile-query", res, "Preview probe PV", "query: [?order=17&back=/c/apps/pv2/#top]", "write: 403", "script: loaded")
+	if !strings.HasSuffix(res.URL, "/c/apps/pv/?order=17&back=/c/apps/pv2/#top") {
+		t.Errorf("tile-query: rendered at %s", res.URL)
+	}
+	for _, body := range []map[string]any{{"tile": "apps/pv?order=17"}, {"tile": "apps/pv", "query": "order=17", "shell": true}, {"screen": "Home", "query": "order=17"}, {"tile": "apps/pv", "query": "frame=x"}} {
+		if r := e.call(body); r.Status != 400 {
+			t.Errorf("%v: %d %s", body, r.Status, r)
+		}
 	}
 	// a tile that says when it has drawn is waited for, and not a moment longer
 	res = e.render("tile-ready", map[string]any{"tile": "apps/pv2"})
@@ -361,6 +378,20 @@ func run(t *testing.T, name string, wantHost string, args ...string) {
 	}
 	if fi, err := os.Stat(shot); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("bx preview: the picture's mode is %v, want 0600 (%v)", fi.Mode().Perm(), err)
+	}
+	// from the tile's own directory, a link of a person's and no --out:
+	// nothing is left in the tile
+	cmd = exec.Command(filepath.Join(e.a.Bin, "bx"), "preview", "apps/pv?order=17", "--text")
+	cmd.Dir = filepath.Join(d.WS, "apps/pv")
+	picDir := t.TempDir()
+	cmd.Env = append(os.Environ(), "XBIN_URL="+d.URL, "XBIN_TOKEN="+e.token, "XBIN_WORKSPACE="+d.WS, "TMPDIR="+picDir)
+	out, err = cmd.CombinedOutput()
+	pic, _, _ := strings.Cut(string(out), "  ")
+	if b, _ := os.ReadFile(pic); err != nil || filepath.Dir(pic) != picDir || !strings.HasPrefix(string(b), "\x89PNG") || !strings.Contains(string(out), "query: [?order=17]") {
+		t.Errorf("bx preview in the tile's directory: %v\n%s", err, out)
+	}
+	if left, _ := filepath.Glob(filepath.Join(cmd.Dir, "*.png")); len(left) > 0 {
+		t.Errorf("bx preview left %q in the tile", left)
 	}
 	// without --out: in the working directory, never a guessable name in /tmp
 	cmd = exec.Command(filepath.Join(e.a.Bin, "bx"), "preview", "apps/pv")

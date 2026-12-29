@@ -133,9 +133,13 @@ final class SessionTilesModel {
         holds = Dictionary(uniqueKeysWithValues: on.all.map { ($0, TileHoldModel(tile: $0, workspace: workspace)) })
     }
 
-    /// Reads and follows every tile's hold until the list closes.
+    /// Reads and follows every tile's hold until the list closes, and reads
+    /// once which of them are being built.
     func follow() async {
         await withTaskGroup(of: Void.self) { g in
+            g.addTask { [workspace] in
+                if let j = try? await workspace.auth.json(APIRequest("GET", "/api/xbin/components")) { await workspace.hearBuilds(j) }
+            }
             for h in holds.values {
                 g.addTask { await h.load() }
                 g.addTask { await h.follow() }
@@ -145,7 +149,7 @@ final class SessionTilesModel {
 
     /// `working`: the session itself is at work.
     func standing(_ tile: String, working: Bool) -> TileStanding {
-        TileStanding(building: workspace.building[tile] != nil, failed: workspace.buildFailed[tile], hold: holds[tile]?.hold, working: working)
+        TileStanding(building: workspace.building[tile] != nil, heard: workspace.buildHeard[tile], hold: holds[tile]?.hold, working: working)
     }
 }
 

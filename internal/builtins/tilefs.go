@@ -10,9 +10,10 @@ package builtins
 // FIFO, never reads more than maxTileFile; such a file is a conflict, said
 // by path ("apps/chat/index.html is a symbolic link: not read"), and no
 // update writes it. It writes beneath the tile without following a link on
-// the way (fsutil.MkdirAllIn, fsutil.OpenRootIn), one file at a time
-// through a temporary file and a rename, and — where it read the file to
-// decide — only while the file is still what it read.
+// the way (fsutil.WriteIn, fsutil.RemoveIn), one file at a time through a
+// temporary file that takes its place, and — where it read the file to
+// decide — only while the file is still what it read: what somebody saved
+// up to the very moment it takes the place stays.
 
 import (
 	"crypto/sha256"
@@ -71,9 +72,9 @@ func openTile(root, installPath, rel string) (*os.File, os.FileInfo, tileFile) {
 	case err != nil:
 		why = "can't be read (" + err.Error() + ")"
 	case fi.IsDir():
-		why = "is a directory"
+		why = whyDir
 	case fi.Size() > maxTileFile:
-		why = fmt.Sprintf("is larger than %d MiB", maxTileFile>>20)
+		why = whyLarge()
 	}
 	if why != "" {
 		f.Close()
@@ -94,9 +95,57 @@ func readTile(root, installPath, rel string) tileFile {
 	case err != nil:
 		return tileFile{refused: "can't be read (" + err.Error() + ")"}
 	case len(data) > maxTileFile:
-		return tileFile{refused: fmt.Sprintf("is larger than %d MiB", maxTileFile>>20)}
+		return tileFile{refused: whyLarge()}
 	}
 	return tileFile{data: data, hash: sha(data), present: true}
+}
+
+// Why a file is refused, as openTile and stampIn say it alike.
+const (
+	whyDir        = "is a directory"
+	whyLink       = "is a symbolic link"
+	whyNotRegular = "is not a regular file (a FIFO, a socket or a device)"
+)
+
+func whyLarge() string { return fmt.Sprintf("is larger than %d MiB", maxTileFile>>20) }
+
+// stampIn is the stamp of the file name in dir, which fi describes (nil:
+// there is none), as readTile stamps the same file by its path: what a
+// write asks as the new file takes its place (stillIs).
+func stampIn(dir *os.Root, name string, fi os.FileInfo) string {
+	switch {
+	case fi == nil:
+		return tileFile{}.stamp()
+	case fi.Mode()&os.ModeSymlink != 0:
+		return tileFile{refused: whyLink}.stamp()
+	case fi.IsDir():
+		return tileFile{refused: whyDir}.stamp()
+	case !fi.Mode().IsRegular():
+		return tileFile{refused: whyNotRegular}.stamp()
+	}
+	f, err := dir.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return tileFile{refused: "can't be read (" + err.Error() + ")"}.stamp()
+	}
+	defer f.Close()
+	if nfi, err := f.Stat(); err != nil || !os.SameFile(fi, nfi) {
+		return tileFile{refused: "was replaced"}.stamp()
+	}
+	return hashOf(f).stamp()
+}
+
+// stillIs accepts full while it is what want stamps (nil for "": whatever
+// it is), else says it changed.
+func stillIs(full, want string) fsutil.Check {
+	if want == "" {
+		return nil
+	}
+	return func(dir *os.Root, name string, fi os.FileInfo) error {
+		if stampIn(dir, name, fi) != want {
+			return &ChangedError{Path: full}
+		}
+		return nil
+	}
 }
 
 // hashTile is readTile's stamp without holding the file: its hash,
@@ -107,13 +156,18 @@ func hashTile(root, installPath, rel string) tileFile {
 		return tf
 	}
 	defer f.Close()
+	return hashOf(f)
+}
+
+// hashOf is the regular file f as hashTile says it.
+func hashOf(f *os.File) tileFile {
 	h := sha256.New()
 	n, err := io.Copy(h, io.LimitReader(f, maxTileFile+1))
 	switch {
 	case err != nil:
 		return tileFile{refused: "can't be read (" + err.Error() + ")"}
 	case n > maxTileFile:
-		return tileFile{refused: fmt.Sprintf("is larger than %d MiB", maxTileFile>>20)}
+		return tileFile{refused: whyLarge()}
 	}
 	return tileFile{hash: "sha256:" + hex.EncodeToString(h.Sum(nil)), present: true}
 }
@@ -123,11 +177,11 @@ func whyNot(root, full string, err error) string {
 	switch {
 	case errors.Is(err, fsutil.ErrEscapes), errors.Is(err, syscall.ELOOP):
 		if fi, lerr := os.Lstat(filepath.Join(root, filepath.FromSlash(full))); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
-			return "is a symbolic link"
+			return whyLink
 		}
 		return "is beneath a symbolic link"
 	case errors.Is(err, fsutil.ErrNotRegular):
-		return "is not a regular file (a FIFO, a socket or a device)"
+		return whyNotRegular
 	case errors.Is(err, syscall.ENOTDIR):
 		return "is beneath a file where a directory belongs"
 	}
@@ -164,10 +218,11 @@ func (e *ChangedError) Error() string {
 }
 
 // writeTile writes data as installPath/rel: parents made beneath the
-// workspace with no link on the way, a temporary file beside it renamed
-// over it (a link there is replaced, never followed). want, when not "",
-// is the stamp the decision read: a file that is no longer that is left as
-// it is (*ChangedError). A file already holding data is not written.
+// workspace with no link on the way, a temporary file beside it that takes
+// its place (a link there is replaced, never followed). want, when not "",
+// is the stamp the decision read: a file that is no longer that — now, or
+// when the new file takes its place — is left as it is (*ChangedError). A
+// file already holding data is not written.
 func writeTile(root, installPath, rel string, data []byte, want string, exec bool) (bool, error) {
 	full := path.Join(installPath, rel)
 	if beforeWrite != nil {
@@ -191,10 +246,13 @@ func writeTile(root, installPath, rel string, data []byte, want string, exec boo
 	if exec {
 		perm = 0o755
 	}
-	err := fsutil.WriteIn(root, full, data, fsutil.WriteInOpts{Perm: perm, Mkdir: true})
+	err := fsutil.WriteIn(root, full, data, fsutil.WriteInOpts{Perm: perm, Mkdir: true, Check: stillIs(full, want)})
+	var ce *ChangedError
 	switch {
 	case err == nil:
 		return true, nil
+	case errors.As(err, &ce):
+		return false, ce
 	case errors.Is(err, syscall.EISDIR):
 		return false, fmt.Errorf("%s is a directory: not written", full)
 	}
@@ -211,28 +269,17 @@ func removeTile(root, installPath, rel, want string) error {
 	if want != "" && readTile(root, installPath, rel).stamp() != want {
 		return &ChangedError{Path: full}
 	}
-	dir, base := path.Split(full)
-	r, err := fsutil.OpenRootIn(root, strings.TrimSuffix(dir, "/"))
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return writeErr(full, err)
-	}
-	defer r.Close()
-	fi, err := r.Lstat(base)
+	err := fsutil.RemoveIn(root, full, stillIs(full, want))
+	var ce *ChangedError
 	switch {
-	case errors.Is(err, os.ErrNotExist):
+	case err == nil:
 		return nil
-	case err != nil:
-		return err
-	case fi.IsDir():
+	case errors.As(err, &ce):
+		return ce
+	case errors.Is(err, syscall.EISDIR):
 		return fmt.Errorf("%s is a directory: not removed", full)
 	}
-	if err := r.Remove(base); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	return nil
+	return writeErr(full, err)
 }
 
 // writeErr words a write's refusal of full.

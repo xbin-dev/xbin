@@ -76,10 +76,10 @@ import '/vendor/bx-logs.js';
 import '/vendor/bx-prs.js'; // a <bx-frame> may use them having imported only this module: they stay defined (docs/compat.md)
 import '/vendor/bx-deploy.js';
 import { deepActive, clampBox, dragWindow, anchorBox, anchorOffsets, followBox } from '/vendor/bx-kit.js';
-import { makeStore, activeIndex, uid, visibleRows, newest } from '/vendor/term-sessions.js';
+import { makeStore, activeIndex, uid, visibleRows, newest, standsFor } from '/vendor/term-sessions.js';
 import { titlebar, titlebarCss } from '/vendor/frame-titlebar.js';
 import { loadProviders, reloadProviders, rememberKind, launcherItems, loadEnvStatus, loadTileState, restartAgent, wantVM, openSession, openNew, askOpenSession, listed, gotSession, dropStart } from '/vendor/frame-launcher.js';
-import { startCss, focusStart } from '/vendor/frame-start.js'; // an empty pane's start screen (D439)
+import { startCss, focusStart, focusMessage } from '/vendor/frame-start.js'; // an empty pane's start screen (D439)
 import { onHoldEvent } from '/vendor/frame-hold.js';
 import { emptyIde } from '/vendor/frame-ide.js';
 import { ideBody, ideCss, ideSync, ideRestore, idePref, ideHasTabs, ideLayout, openLayout, revealTabs } from '/vendor/frame-ide-view.js';
@@ -408,7 +408,7 @@ export class BxFrame extends LitElement {
     this._place = { open: !!w?.open, pop: w?.pop ?? null }; // (docked: the tile's own window stays as it was)
     if (w) {
       this._hadWindow = !!win;
-      const byId = w.activeId ? this._sessions.findIndex((t) => t.id === w.activeId) : -1;
+      const byId = w.activeId ? this._sessions.findIndex((t) => standsFor(t, w.activeId)) : -1;
       this._setActive(byId >= 0 ? byId : (w.active | 0));
       ideRestore(this, w); // the panes and tabs (frame-ide-view.js), else an older frame's layout
       if (w.pop && 'dx' in w.pop) this._pop = w.pop;
@@ -846,7 +846,7 @@ export class BxFrame extends LitElement {
     else { tab.provider = provider; if (opts.draft) tab.draft = opts.draft; } // draft: the composer's first words, unsent (openNew)
     if (opts.tiles) { tab.tiles = opts.tiles; setMore(this, []); } // on several tiles (frame-several.js): the next start is on this one again
     this._sessions = [...this._sessions, tab]; // a tab in the focused pane (ideSync)
-    this._setActive(this._sessions.length - 1);
+    this._setActive(this._sessions.length - 1); if (kind === 'agent') focusMessage(this, tab.key); // (a shell takes the keyboard itself)
     return true; // (false: the person turned the home question down — nothing was started)
   }
 
@@ -925,7 +925,7 @@ export class BxFrame extends LitElement {
   // its scrollback with it. Resolves false when declined (the picker snaps
   // back; bx-terminal reconnects on the attribute change otherwise).
   async _respawn(i, patch, what, message) {
-    if (this._sessions[i]?.kind === 'agent') return restartAgent(this, i, patch, what); // keeps the conversation
+    if (this._sessions[i]?.kind === 'agent') return restartAgent(this, i, patch, { what }); // keeps the conversation
     const cur = this._sessions[i];
     if (!cur) return false;
     const live = cur.id && !cur.ended;

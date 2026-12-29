@@ -378,8 +378,13 @@ func cmdLogs(args []string) error {
 			comp, dep, given = t, d, true
 		}
 	}
-	if env := os.Getenv("XBIN_COMPONENT"); given && comp == "" || !given && comp != "" && comp == env {
-		comp, dep = firstOf(comp, env), firstOf(dep, sessionDeployment())
+	// no tile named: the session's (-t, the directory's: several.go), and its
+	// deployment; the session's own named: its deployment too
+	if env := os.Getenv("XBIN_COMPONENT"); comp == "" || !given && comp == env {
+		comp = env
+		if comp != "" {
+			dep = firstOf(dep, sessionDeployment())
+		}
 	}
 	if given || dep != "" {
 		return dcCommand(func([]string) error { return logsOf(comp, dep, follow) })(nil)

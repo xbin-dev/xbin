@@ -97,7 +97,15 @@ func (m *Manager) heldTiles(s *Session) []HeldTile {
 // turn the session holds its tile for — held before the agent has it; a
 // prompt refused lets go (unless another turn holds).
 func (s *Session) takePrompt(m *Manager, prompt func() error) error {
-	s.rehold(m, func(h *turnHold) { h.pending++ })
+	shut := false
+	s.rehold(m, func(h *turnHold) {
+		if shut = s.agent.move.to != ""; !shut {
+			h.pending++
+		}
+	})
+	if shut { // its restart has begun: nothing more goes in (restartmove.go)
+		return agent.ErrBusy
+	}
 	err := prompt()
 	if err != nil {
 		s.rehold(m, func(h *turnHold) { h.pending = max(h.pending-1, 0) })

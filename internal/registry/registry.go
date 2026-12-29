@@ -6,6 +6,7 @@ package registry
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -857,9 +858,15 @@ func (r *Registry) ImportMapFor(c *Component) map[string]string {
 // MutateWorkspace applies fn to the workspace manifest and persists it as
 // formatted JSON. Used for grant changes; the file is machine-managed. It
 // is written in place through a journal (wsfile.go): a write that fails
-// before the journal holds the change is undone in memory too and its
-// error returned; once the journal holds it, the change is in effect (a
-// failure after that is logged, and the file finished at the next read).
+// before the journal holds the change changes nothing in memory either and
+// its error is returned; once the journal holds it, the change is in effect
+// (a failure after that is logged, and the file finished at the next read).
+//
+// fn is given the manifest as the file holds it now, with what a person or
+// git saved there since the last scan. It is called again, on the file as it
+// is by then, when somebody saves it while it is being written: fn changes
+// what it is given, and what it collects for its caller it collects anew.
+// A file that doesn't parse is an error, and is left as it is.
 //
 // A change that would add a row about a sealed component that the file may
 // not hold (sealedRows) is undone and refused with a *SealedRowError: this
@@ -906,40 +913,37 @@ func (r *Registry) MutateWorkspaceWhen(when func(component func(path string) (*C
 			return err
 		}
 	}
-	had := sealedRows(r.workspace, r.sealed)
-	snap, err := json.Marshal(r.workspace)
-	if err != nil {
-		return err
-	}
-	fn(&r.workspace)
-	pruneBindingCaps(&r.workspace)
-	for row := range sealedRows(r.workspace, r.sealed) {
-		if !had[row] {
-			var prev WorkspaceManifest
-			if err := json.Unmarshal(snap, &prev); err != nil {
-				return err
-			}
-			r.workspace = prev
-			return &SealedRowError{Row: row}
+	for range manifestTries {
+		ws, text, err := manifestNow(r.Root, r.workspace)
+		if err != nil {
+			return err
 		}
-	}
-	b, err := jsonMarshalIndent(r.workspace)
-	if err == nil {
+		had := sealedRows(ws, r.sealed)
+		fn(&ws)
+		pruneBindingCaps(&ws)
+		for row := range sealedRows(ws, r.sealed) {
+			if !had[row] {
+				return &SealedRowError{Row: row}
+			}
+		}
+		b, err := jsonMarshalIndent(ws)
+		if err != nil {
+			return err
+		}
 		// in place, through a journal (wsfile.go, D308): open terminals keep
 		// reading it, and a crash leaves the old manifest or this one
-		var committed bool
-		if committed, err = writeWorkspaceManifest(r.Root, b); committed {
-			if err != nil {
-				slog.Warn("workspace xbin.json: the change is in its journal and in effect; the file is finished at the next read", "err", err)
-			}
-			r.wsEdits++
-			return nil
+		committed, err := writeWorkspaceManifest(r.Root, b, text)
+		switch {
+		case errors.Is(err, errManifestSaved):
+			continue // by somebody else: the change is made to that one
+		case !committed:
+			return err // nothing was written: the manifest in effect stays as it was
+		case err != nil:
+			slog.Warn("workspace xbin.json: the change is in its journal and in effect; the file is finished at the next read", "err", err)
 		}
+		r.workspace = ws
+		r.wsEdits++
+		return nil
 	}
-	// nothing was written: the manifest in effect stays as it was
-	var prev WorkspaceManifest
-	if uerr := json.Unmarshal(snap, &prev); uerr == nil {
-		r.workspace = prev
-	}
-	return err
+	return errors.New("workspace xbin.json: something else keeps saving it, so nothing was changed in it")
 }

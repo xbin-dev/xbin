@@ -35,7 +35,7 @@ type localEnv struct {
 	byClient map[string]*localExec
 	closed   bool
 	wg       sync.WaitGroup // every exec's goroutines (its copier and its waiter)
-	wmu      sync.Mutex     // a write's precondition check and its rename are one step
+	writes   pathLocks      // a file's writes, one after another
 }
 
 var localTools struct {

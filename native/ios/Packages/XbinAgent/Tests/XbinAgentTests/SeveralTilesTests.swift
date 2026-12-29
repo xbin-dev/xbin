@@ -59,22 +59,25 @@ import Testing
         #expect(TileFile.places("/tmp/shot.png", tiles: ["apps/x"]) == [] && TileFile.places("a.png", tiles: []) == [])
     }
 
-    @Test func aCallSaysItsTile() {
-        func of(_ kind: String, _ raw: String, title: String = "", content: [ToolContent] = []) -> String {
-            TileFile.tile(of: ToolCallRef(id: "c", title: title, kind: kind, rawInput: raw.isEmpty ? nil : j(raw), content: content), tiles: Self.tiles)
+    /// The web's own answers for the same requests (native/tools/several-words.mjs).
+    @Test func whatARequestIsAbout() throws {
+        let url = try #require(Bundle.module.url(forResource: "several-places", withExtension: "json", subdirectory: "Fixtures"))
+        let cases = try j(String(contentsOf: url, encoding: .utf8)).array ?? []
+        #expect(cases.count > 20)
+        for c in cases {
+            let tiles = (c["tiles"]?.array ?? []).compactMap(\.string)
+            let call = try #require(ToolCallRef(json: c["tool"] ?? .null))
+            #expect(TilePlace.asked(call, tiles: tiles) == (c["title"]?.array ?? []).compactMap(\.string), "\(c["tool"]?.compactString ?? "")")
         }
-        #expect(of("edit", #"{"file_path":"/w/apps/shop/main.go"}"#) == "apps/shop")
-        #expect(of("edit", "", content: [.diff(path: "/w/lab/stock/a.py", oldText: nil, newText: "x")]) == "lab/stock")
-        #expect(of("execute", #"{"command":"go test ./...","cwd":"/w/apps/shop"}"#) == "apps/shop", "the directory itself")
-        #expect(of("execute", #"{"command":"cd /w/apps/shop/admin && npm test"}"#) == "apps/shop/admin")
-        #expect(of("execute", "", title: "cat apps/orders/main.go") == "apps/orders")
-        #expect(of("execute", #"{"command":"diff apps/orders/a apps/shop/a"}"#) == "", "two of them: neither is meant alone")
-        #expect(of("execute", #"{"command":"ls apps/shopping"}"#) == "" && of("execute", #"{"command":"ls"}"#) == "")
-        #expect(TileFile.tile(of: ToolCallRef(id: "c", kind: "edit", rawInput: j(#"{"file_path":"/w/apps/shop/a"}"#)), tiles: ["apps/shop"]) == "", "one tile: nothing to say")
-        let lines = [PermissionRequest(pid: "p1", toolCall: ToolCallRef(id: "c", kind: "edit", rawInput: j(#"{"file_path":"/w/apps/shop/a"}"#)), options: [], rule: nil, meta: nil)]
+    }
+
+    @Test func eachLineOfAGroupSaysItsTiles() {
+        let lines = [("p1", #"{"file_path":"/w/apps/shop/a"}"#), ("p2", #"{"file_path":"/etc/hosts"}"#)].map { pid, raw in
+            PermissionRequest(pid: pid, toolCall: ToolCallRef(id: "c", kind: "edit", rawInput: j(raw)), options: [], rule: nil, meta: nil)
+        }
         var m = PermGroup.Memory(), n = PermGroup.Memory()
-        #expect(PermGroup.state(lines, &m, now: 0, tiles: Self.tiles).rows.map(\.tile) == ["apps/shop"])
-        #expect(PermGroup.state(lines, &n, now: 0).rows.map(\.tile) == [""])
+        #expect(PermGroup.state(lines, &m, now: 0, tiles: Self.tiles).rows.map(\.tiles) == [["apps/shop"], Self.tiles])
+        #expect(PermGroup.state(lines, &n, now: 0).rows.map(\.tiles) == [[], []])
     }
 
     // MARK: pictures

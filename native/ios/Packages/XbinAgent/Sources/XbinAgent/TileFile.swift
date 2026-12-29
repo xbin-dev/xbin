@@ -49,38 +49,6 @@ public struct TileFile: Sendable, Hashable {
         }
     }
 
-    /// The one tile a call's own words say it works in: the file it names,
-    /// the directory it runs in, or the only one of them its command names.
-    /// "" when they say none, or several.
-    public static func tile(of c: ToolCallRef, tiles: [String]) -> String {
-        guard tiles.count > 1 else { return "" }
-        let a = c.rawInput?.object != nil ? c.rawInput : nil
-        let file = ToolReading.inputPath(a)
-        if !file.isEmpty, let f = find(file, tiles: tiles) { return f.tile }
-        for d in c.content { if case .diff(let d) = d, let f = find(d.path, tiles: tiles) { return f.tile } }
-        for k in ["cwd", "workdir", "working_directory", "directory"] {
-            if let d = a?[k]?.string, !d.isEmpty, let f = find(d.hasSuffix("/") ? d + "." : d + "/.", tiles: tiles) { return f.tile }
-        }
-        let command = ToolReading.command(rawInput: a, kind: ToolKind(rawValue: c.kind), title: c.title)
-        let said = tiles.map(trim).filter { !$0.isEmpty && mentions(command, $0) }
-        // (a tile within another is named with it: the inner one alone is meant)
-        let inner = said.filter { t in !said.contains { $0 != t && $0.hasPrefix(t + "/") } }
-        return inner.count == 1 ? inner[0] : ""
-    }
-
-    /// Whether `text` has `tile` as a path, not as part of a longer name.
-    private static func mentions(_ text: String, _ tile: String) -> Bool {
-        var at = text.startIndex
-        let name = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
-        func ends(_ c: Character?) -> Bool { c.map { !$0.unicodeScalars.allSatisfy(name.contains) } ?? true }
-        while let r = text.range(of: tile, range: at..<text.endIndex) {
-            if ends(r.lowerBound > text.startIndex ? text[text.index(before: r.lowerBound)] : nil),
-               ends(r.upperBound < text.endIndex ? text[r.upperBound] : nil) { return true }
-            at = r.upperBound
-        }
-        return false
-    }
-
     static func trim(_ t: String) -> String { t.trimmingCharacters(in: CharacterSet(charactersIn: "/")) }
 
     private static func plain(_ f: TileFile) -> TileFile? {

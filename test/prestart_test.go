@@ -27,7 +27,10 @@ import (
 
 // preServeMain is a backend that makes each call before Serve, each bounded
 // (a call that hangs fails the test by name, not by a health timeout), and
-// serves what it saw at /pre.
+// serves what it saw at /pre. The bound of the call to the peer has the
+// peer's own start in it: after an xbind restart nothing has started that
+// one yet, and a machine at full load takes longer for it than xbind does
+// for an answer of its own.
 const preServeMain = `package main
 
 import (
@@ -44,8 +47,9 @@ import (
 
 func main() {
 	var seen []string
+	within := 3 * time.Second
 	call := func(method, url, body string) {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), within)
 		defer cancel()
 		req, _ := http.NewRequestWithContext(ctx, method, url, bytes.NewReader([]byte(body)))
 		req.Header.Set("Content-Type", "application/json")
@@ -64,6 +68,7 @@ func main() {
 	call("GET", "http://xbin/api/xbin/kv/"+xbin.Resource("kv")+"/k", "")
 	call("GET", "http://xbin/api/xbin/whoami", "")
 	call("GET", "http://xbin/api/xbin/components/"+xbin.Self(), "")
+	within = time.Minute
 	call("GET", "http://xbin/api/apps/prestart/peer/hi", "")
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /tick", func(w http.ResponseWriter, r *http.Request) {})

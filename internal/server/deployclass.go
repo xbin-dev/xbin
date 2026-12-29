@@ -518,6 +518,7 @@ var routeClasses = map[string]RouteClass{
 	"POST /term/sessions/{id}/prompt":                      Neutral,
 	"POST /term/sessions/{id}/queue":                       Neutral,
 	"DELETE /term/sessions/{id}/queue":                     Neutral,
+	"DELETE /term/sessions/{id}/restart":                   Neutral,
 	"DELETE /term/sessions/{id}/queue/{qid}":               Neutral,
 	"POST /term/sessions/{id}/cancel":                      Neutral,
 	"POST /term/sessions/{id}/permissions/{pid}":           Neutral,

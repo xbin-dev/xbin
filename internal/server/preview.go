@@ -386,7 +386,8 @@ func (s *Server) registerPreviewAPI() {
 type PreviewTarget struct {
 	Tile     string `json:"tile,omitempty"`
 	Screen   string `json:"screen,omitempty"`
-	At       string `json:"at,omitempty"` // the tile's fragment
+	Query    string `json:"query,omitempty"` // the tile's page as a link with a ?query opens it (previewQuery)
+	At       string `json:"at,omitempty"`    // the tile's fragment
 	Viewport struct {
 		Width  int `json:"width,omitempty"`
 		Height int `json:"height,omitempty"`
@@ -573,6 +574,9 @@ func (s *Server) previewPlan(main http.Handler, userID string, t PreviewTarget) 
 		}
 		comp, _ := s.Reg.Component(t.Tile)
 		page = "/c/" + t.Tile + "/"
+		if t.Query != "" {
+			page += "?" + t.Query
+		}
 		if t.At != "" {
 			page += "#" + strings.TrimPrefix(t.At, "#")
 		}
@@ -664,6 +668,43 @@ func (s *Server) previewPlan(main http.Handler, userID string, t PreviewTarget) 
 	return page, sc, nil
 }
 
+// maxPreviewQuery is the longest ?query a preview opens a page with.
+const maxPreviewQuery = 2048
+
+// previewQuery makes t's query what follows the "?" of the tile's own page,
+// /c/<tile>/?<query> — what a person's link to it holds — or says why it
+// can't be. Nothing but the query of that page comes of it: the path before
+// it is the tile's, no character of it ends it, and the names xbind reads
+// there itself (a frame token, the tile origins' exchange) aren't a link's
+// to give. A link into the shell has none: it names a tile's page by its
+// fragment (docs/elements.md), so a screen refuses it.
+func previewQuery(t *PreviewTarget) error {
+	bad := func(format string, a ...any) error { return previewErr(http.StatusBadRequest, "query: "+format, a...) }
+	if strings.ContainsAny(t.Tile, "?#") {
+		return previewErr(http.StatusBadRequest, "tile: the tile's path alone (apps/x): what follows a ? goes into query, what follows a # into at")
+	}
+	t.Query = strings.TrimPrefix(t.Query, "?")
+	if t.Query == "" {
+		return nil
+	}
+	if t.shell {
+		return bad("only the tile's page alone takes one: in the shell a link names a place in a tile by its fragment (at)")
+	}
+	if len(t.Query) > maxPreviewQuery {
+		return bad("longer than %d bytes", maxPreviewQuery)
+	}
+	if strings.ContainsFunc(t.Query, func(r rune) bool { return r < 0x20 || r == 0x7f || r == '#' }) {
+		return bad("no # and no control characters: the tile's fragment is at")
+	}
+	for _, kv := range strings.Split(t.Query, "&") {
+		k, _, _ := strings.Cut(kv, "=")
+		if name, err := url.QueryUnescape(k); err == nil && (name == "frame" || strings.HasPrefix(name, "xbin_")) {
+			return bad("%s is xbind's own name there", name)
+		}
+	}
+	return nil
+}
+
 func cleanTilePath(p string) (string, bool) {
 	p = strings.Trim(p, "/")
 	if p == "" || strings.ContainsAny(p, "?#\\~+") {
@@ -689,7 +730,11 @@ func (s *Server) apiPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	t := body.PreviewTarget
 	t.shell = body.Shell || t.Screen != "" || t.Tile == ""
-	userID, err := previewPerson(auth.PrincipalOf(r), t)
+	var userID string
+	err := previewQuery(&t) // what is asked for, before who may: a terminal that names its own tile with a ? is told so, not that it asked for another
+	if err == nil {
+		userID, err = previewPerson(auth.PrincipalOf(r), t)
+	}
 	if p := auth.PrincipalOf(r); err == nil && p.Agent != "" {
 		err = s.previewDelegate(p, t)
 	}

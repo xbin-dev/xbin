@@ -53,6 +53,7 @@ type swapRig struct {
 	url   string
 	tiles []string
 	who   map[string]auth.Principal
+	says  string // more for a session to run, before the probe's last words
 }
 
 func newSwapRig(t *testing.T) *swapRig {
@@ -160,7 +161,7 @@ func (r *swapRig) probe() string {
 		"for f in " + strings.Join(files, " ") + "; do cat $R/$f; done 2>&1\n" +
 		"for v in apps/mine/a apps/mine/c apps/shared/x apps/shared/x/data apps/mine/a.real/.. apps/mine; do " +
 		"for f in data/users.json users.json vault/dek homes/victim/key victim/key key .xbin/token; do cat $R/$v/$f; done; done 2>&1\n" +
-		"cat $R/apps/shared/x/data/code.txt $R/apps/mine/n/code.txt 2>&1; echo WROTE > planted; echo DONE-''MARK\n"
+		"cat $R/apps/shared/x/data/code.txt $R/apps/mine/n/code.txt 2>&1; echo WROTE > planted\n" + r.says + "echo DONE-''MARK\n"
 }
 
 // open opens a terminal for user at cwd with query, types the probe and

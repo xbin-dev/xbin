@@ -377,25 +377,7 @@ func (r *Runner) admit(c *registry.Component, dep string) error {
 	if c.Deployment == "" {
 		return nil
 	}
-	tileN, wsN, running := 0, 0, 0
-	for _, s := range r.allStates("") {
-		if s.comp == c.Path && s.dep == dep {
-			continue
-		}
-		s.mu.Lock()
-		live, runs := s.live(), s.cur != nil
-		s.mu.Unlock()
-		if !live || s.dep == r.primary(s.comp) {
-			continue
-		}
-		wsN++
-		if s.comp == c.Path {
-			tileN++
-		}
-		if runs {
-			running++
-		}
-	}
+	tileN, wsN, running := r.nonPrimaries(c.Path, dep)
 	var why string
 	switch {
 	case tileN >= MaxNonPrimaryPerTile:
@@ -408,6 +390,30 @@ func (r *Runner) admit(c *registry.Component, dep string) error {
 		return nil
 	}
 	return sbx.Refuse(fmt.Errorf("deployment %s of %s isn't started: %s: %w", dep, c.Path, why, ErrAdmission))
+}
+
+// nonPrimaries counts the workspace's non-primary deployments that run or
+// build, tile's among them and those that run already, all but dep of tile.
+func (r *Runner) nonPrimaries(tile, dep string) (tileN, wsN, running int) {
+	for _, s := range r.allStates("") {
+		if s.comp == tile && s.dep == dep {
+			continue
+		}
+		s.mu.Lock()
+		live, runs := s.live(), s.cur != nil
+		s.mu.Unlock()
+		if !live || s.dep == r.primary(s.comp) {
+			continue
+		}
+		wsN++
+		if s.comp == tile {
+			tileN++
+		}
+		if runs {
+			running++
+		}
+	}
+	return tileN, wsN, running
 }
 
 // Reassign restarts a tile's running generations after the deployments
@@ -458,15 +464,15 @@ func (r *Runner) Reassign(ctx context.Context, c *registry.Component, from, to s
 // request starts one again).
 func (r *Runner) stopState(s *state) {
 	s.mu.Lock()
-	inst, waits := s.cur, s.tog.inst
-	s.cur, s.tog.inst = nil, nil // together.go: one that waits to take over stops with it
-	resetRetryLocked(s)          // retry.go: a stopped backend isn't started by a timer
+	inst, waits := s.cur, s.tog.at
+	s.cur, s.tog.at = nil, nil // together.go: one that waits to take over stops with it
+	resetRetryLocked(s)        // retry.go: a stopped backend isn't started by a timer
 	s.wakeLocked()
 	s.mu.Unlock()
 	r.tog.leave(s)
-	if waits != nil {
-		r.revoke(waits.token)
-		defer r.stopGen(waits, 5*time.Second)
+	if waits != nil && waits.inst != nil {
+		r.revoke(waits.inst.token)
+		defer r.stopGen(waits.inst, 5*time.Second)
 	}
 	if inst != nil {
 		r.histStopped(s, tilehist.CauseStop)

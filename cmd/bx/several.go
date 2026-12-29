@@ -131,6 +131,9 @@ func tileNamed(args []string) string {
 		if v, ok := strings.CutPrefix(a, "--tile="); ok {
 			a = v
 		}
+		if args[0] == "preview" { // a link to the tile's page names it too
+			a, _, _ = previewLink(a)
+		}
 		if sessionHas(a) {
 			return tileRef(a)
 		}

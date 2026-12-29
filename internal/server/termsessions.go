@@ -121,6 +121,9 @@ func termEventFor(p auth.Principal, e events.Event) bool {
 		if p.UserID == "" { // no one in particular (never the owner's home by default)
 			return false
 		}
+		if un, ok := e.Data.(interface{ Unviewed() bool }); ok && un.Unviewed() && p.ViewAs() {
+			return false // what its routes refuse a viewer (term.Manager.MayDrive)
+		}
 	case p.Via == "terminal" && e.Component == p.Component: // a shell's token, on its own tile
 	default:
 		return false
@@ -153,7 +156,7 @@ func (s *Server) apiTermSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	rows := s.Term.ListSeen(p, homeKey, r.URL.Query().Get("cwd"), r.URL.Query().Get("several") == "1", may)
 	if p.Agent != "" { // a person's agent: not the tiles whose org keeps it out (delegate.go)
-		rows = slices.DeleteFunc(rows, func(si term.SessionInfo) bool { return s.delegateHides(p, s.sessionTile(si.Cwd)) })
+		rows = slices.DeleteFunc(rows, func(si term.SessionInfo) bool { return s.delegateHidesAny(p, s.tilesOf(si)) })
 	}
 	q := r.URL.Query()
 	if q.Get("origin") == term.OriginAgent {
@@ -216,6 +219,9 @@ func (s *Server) apiTermSessions(w http.ResponseWriter, r *http.Request) {
 					row["last"] = last
 				}
 			}
+			if to := s.Term.WentOn(p, id); to != "" { // it was opened again as that one (agentrestart.go)
+				row["to"] = to
+			}
 			out = append(out, row)
 		}
 		WriteJSON(w, http.StatusOK, out)
@@ -268,6 +274,9 @@ func (s *Server) handleTermKill(w http.ResponseWriter, r *http.Request) {
 	if p.ReadOnly() { // (view-as: the /ws/ plane has no gate of its own for it, authedTerminal)
 		http.Error(w, readOnlyMsg, http.StatusForbidden)
 		return
+	}
+	if _, live := s.Term.Info(id); !live {
+		id = s.Term.SessionNow(r.Context(), p, id) // it was opened again as another: that one ends (agentrestart.go)
 	}
 	if err := s.Term.MayKill(id, p); err != nil {
 		http.Error(w, err.Error(), agentStatus(err))

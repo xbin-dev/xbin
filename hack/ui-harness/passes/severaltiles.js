@@ -6,7 +6,9 @@
 //      the start screen with its chips, the list of 300 tiles, the session's
 //      head and its list, the rows of another tile's session — from a wide
 //      pane to the smallest window and a phone: nothing past an edge, one line
-//      of chips, the keyboard alone from the button to a start
+//      of chips, the keyboard alone from the button to a start; and the Agent
+//      tab itself in the smallest windows, on one tile and on six: its parts
+//      over nothing, the message sent, a request answered, a held one seen
 //   severalTiles[real]    a family of three tiles on this xbind with the
 //      scripted agent: started from the list, it writes in all of them; the
 //      strip, the row and the + menu in the others' windows lead to its tab;
@@ -30,7 +32,8 @@ const NO = "your account doesn't have terminal access to this tile";
 function view(n) {
   const R = (tile, x = {}) => ({ tile, name: tile.split('/').pop(), can: true, ...x });
   const t = [R(TILE, { others: ['bob'] }), R('apps/shop', { calls: true, near: true, others: ['bob', 'carol', 'dan'] }), R('apps/stock', { calls: true, calledBy: true, near: true }), R('apps/invoices', { calls: true, near: true, others: ['carol'], trusted: true }),
-    R('apps/returns', { calls: true, near: true, can: false, why: NO }), R('lib/items', { calledBy: true, others: ['magdalena.kowalczyk'] }), R('apps/quarterly-revenue-reconciliation-dashboard', { near: true, name: 'Quarterly revenue reconciliation' })];
+    R('apps/returns', { calls: true, near: true, can: false, why: NO }), R('lib/items', { calledBy: true, others: ['magdalena.kowalczyk'] }), R('apps/quarterly-revenue-reconciliation-dashboard', { near: true, name: 'Quarterly revenue reconciliation' }),
+    R('ops/warehouse-replenishment-planner'), R('finance/customer-loyalty-points-and-gift-cards', { others: ['ann'] }), R('lab/fraud-signals', { calledBy: true }), R('crm/refunds-desk-of-the-eastern-region', { calledBy: true, others: ['bob', 'ann'] }), R('lab/a-name-that-no-list-of-this-width-could-ever-show-from-end-to-end')];
   for (let i = t.length; i < n; i++) t.push(R(`${['crm', 'ops', 'finance', 'lab'][i % 4]}/${['leads', 'runbook', 'ledger', 'probe', 'planner', 'digest', 'mailer'][i % 7]}-${i}`, i % 9 === 0 ? { can: false, why: 'the tile is disabled' } : i % 5 === 0 ? { others: ['ann'] } : {}));
   return { tiles: t, last: [TILE, 'apps/shop', 'apps/stock', 'lib/items'] };
 }
@@ -58,6 +61,7 @@ const ASKS = [
 ];
 const page1 = (log, status) => { const events = log.map(([type, data], i) => ({ seq: i + 1, type, data, ts: 1 })); return { events, first: 1, last: events.length, next: null, hasOlder: false, truncated: false, state: { status: { status } } }; };
 
+const say2 = (text) => ['message.delta', { role: 'agent', messageId: 'b1', text }];
 async function fixtures(page) {
   const fx = { view: view(300), sessions: [], hist: [], log: LOG, status: 'idle', asked: [], diffs: [], restarts: [], next: [] };
   const get = (glob, fn) => page.route(glob, async (r) => { const v = r.request().method() === 'GET' ? await fn(new globalThis.URL(r.request().url()).searchParams, r) : undefined; return v === undefined ? r.fallback() : r.fulfill(v); });
@@ -70,7 +74,17 @@ async function fixtures(page) {
   await get('**/api/xbin/tile-build?**', (q) => { const t = q.get('tile'), other = t === 'apps/invoices'; return { json: { tile: t, held: other, changed: other ? 2 : 0, sessions: other ? 1 : 0, liveReload: t === 'apps/stock' ? '' : 'main' } }; });
   await get('**/api/xbin/components', async (q, r) => ({ json: [...await (await r.fetch()).json(), { path: 'apps/shop', backend: { state: 'failed' } }] }));
   await get('**/ws/term/env?**', () => ({ json: { exists: true, vm: { available: false, reason: 'x' } } }));
-  await page.route('**/api/xbin/term/sessions/s1/restart**', (r) => { fx.restarts.push(r.request().postDataJSON()); return r.fulfill({ json: { session: { ...fx.sessions[0], id: 's1', tiles: r.request().postDataJSON().tiles } } }); });
+  // as xbind: a restart that waits for the turn is the session's, said in its log and taken back there; one that happens is another session, whose row says of which
+  const say = (type, data) => fx.next.push({ seq: fx.log.length + fx.next.length + 1, type, data, ts: 2 });
+  fx.reopen = (tiles) => { fx.sessions = [{ ...fx.sessions[0], id: 's2', status: 'idle', tiles, was: ['s1'] }]; say('restart', { to: 's2' }); return fx.sessions[0]; };
+  await page.route('**/api/xbin/term/sessions/s1/restart**', (r) => {
+    if (r.request().method() === 'DELETE') { say('restart', {}); return r.fulfill({ json: { ok: true } }); }
+    const b = r.request().postDataJSON(); fx.restarts.push(b);
+    if (b.when === 'idle' && fx.status === 'running') { say('restart', { waits: { at: 1, tiles: b.tiles } }); return r.fulfill({ status: 202, json: { session: fx.sessions[0], waits: true } }); }
+    return r.fulfill({ json: { session: fx.reopen(b.tiles), resumed: true } });
+  });
+  await get('**/api/xbin/term/sessions/s2', () => ({ json: { session: fx.sessions[0] } }));
+  await get('**/api/xbin/term/sessions/s2/events?**', (q) => ({ json: q.has('since') ? { events: [] } : page1([say2('another session’s log')], 'idle') }));
   return fx;
 }
 
@@ -138,6 +152,8 @@ async function screen(browser, check) {
     check(rows[0].t === 'One order number everywhere in the family of tiles that read it Claude Code 4 tiles working Open' && /bx-working agent/.test(rows[0].mark) && rows[1].t === 'shop and 1 more Codex 2 tiles needs you Open' && /bx-needs-you/.test(rows[1].mark) && rows[2].t === 'shop and 1 more Bash 2 tiles running Open',
       `Running: the other tiles' sessions that work here, each with what it is, its tiles and its state (${JSON.stringify(rows)})`);
     check((await text('.lrecent:not([data-guests]) .lrow')).replace(/\s+/g, ' ').startsWith('Rename the field 3 tiles'), 'a past session on several says how many');
+    const lines = await page.locator(`${FR} .lrecent:not([data-guests]) .lrow`).evaluateAll((l) => l.map((e) => { const top = (q) => { const r = document.createRange(), w = document.createTreeWalker(e.querySelector(q), NodeFilter.SHOW_TEXT); while (w.nextNode()) if (w.currentNode.data.trim()) { r.selectNodeContents(w.currentNode); return r.getBoundingClientRect().top; } return 0; }; return Math.round((top('.lname') - top('.lresume')) * 100) / 100; }));
+    check(new Set(lines).size === 1, `its title stands to Resume as every row's does (${lines})`);
     const items = await T('(t) => t.launcherItems()');
     check(items[0] === 'On 50 tiles' && items.includes('Several tiles…') && items.indexOf('Running') > 0 && items.filter((x) => x === 'shop and 1 more').length === 2, `the + menu: what it starts on, Several tiles, the running ones (${items})`);
 
@@ -153,7 +169,28 @@ async function screen(browser, check) {
       await page.keyboard.press('Escape'); await settle(page);
       check(await page.locator(`${FR} bx-tile-picker`).count() === 0 && await T('(t) => t.several.tiles.length') === 3, 'Escape shuts it, the ticks stay');
     }
+    // a name is cut only where its row has nothing left to give it: no empty column, nothing free, its path gone
+    for (const [W, H] of [[1440, 900], [1024, 768], [390, 844]]) {
+      await size(W < 600 ? 374 : 784, 500); await page.setViewportSize({ width: W, height: H }); await settle(page);
+      await page.locator(`${FR} .launcher [data-add-tiles]`).click(); await loaded(); await settle(page); await settle(page);
+      const m = await page.locator(`${FR} bx-tile-picker .list`).evaluate((L) => [...L.querySelectorAll('.row')].map((r) => {
+        const b = r.querySelector('.nm b'), low = b.getBoundingClientRect().bottom, w = (q) => { const e = r.querySelector(q), x = e?.checkVisibility() ? e.getBoundingClientRect() : null; return x && x.top < low ? x : null; }, end = r.getBoundingClientRect().right - 8;
+        const said = ['.nm b', '.nm .dir', '.rel:not(:empty)', '.who:not(:empty)'].map(w).filter((x) => x?.width), empty = ['.rel:empty', '.who:empty'].map(w).reduce((n, x) => n + (x?.width || 0), 0);
+        return { t: r.dataset.tile, cut: b.scrollWidth > b.clientWidth, spare: Math.round((w('.nm .dir')?.width || 0) + empty + end - Math.max(...said.map((x) => x.right))), rel: w('.rel:not(:empty)')?.left, path: w('.nm .dir')?.width ?? null, n: w('.who .n') && r.querySelector('.who .n').textContent, who: w('.who .w') && r.querySelector('.who .w').textContent };
+      }));
+      const wasted = m.filter((x) => x.cut && x.spare > 1), LONGEST = 'lab/a-name-that-no-list-of-this-width-could-ever-show-from-end-to-end', of = (t) => m.find((x) => x.t === t), rels = ['apps/shop', 'apps/stock', 'apps/invoices', 'lib/items', 'lab/fraud-signals'].map((t) => Math.round(of(t).rel));
+      check(!wasted.length && !of('ops/warehouse-replenishment-planner').cut && (W < 600 || (new Set(rels).size === 1 && m.filter((x) => x.cut).map((x) => x.t).join() === LONGEST)), `the list at ${W}: a name is whole while its row has room, the columns stand where it leaves them theirs (${JSON.stringify({ wasted, cut: m.filter((x) => x.cut).map((x) => x.t), rels })})`);
+      check(m.every((x) => x.path === null || x.path >= 48), `…a path is there or gone, never a letter of it (${m.filter((x) => x.path !== null && x.path < 48).map((x) => `${x.t}: ${x.path}`)})`);
+      check(W < 600 ? of('apps/shop').n === '3' && of('lib/items').n === '1' && !of('apps/shop').who && !of('apps/stock').n : of('apps/shop').who === 'bob +2' && !of('apps/shop').n, `…and says that others edit a tile, ${W < 600 ? 'and how many' : 'and who'} (${JSON.stringify(of('apps/shop'))})`);
+      await pic(`names-${W}`); await page.keyboard.press('Escape'); await settle(page);
+    }
     await size(784, 500);
+
+    // ---- a chip's name is cut only where more of them stand on the line for it ----
+    const LONG = 'apps/quarterly-revenue-reconciliation-dashboard', chips = () => page.locator(`${FR} bx-tile-chips`).evaluate((e) => [...e.renderRoot.querySelectorAll('.c:not([hidden]) .w')].map((w) => w.scrollWidth > w.clientWidth));
+    await T('(t, a) => t.several.set(a)', [LONG, 'apps/shop']); await settle(page); await settle(page); const few = await chips();
+    await T('(t, a) => t.several.set(a)', [LONG, ...SIX.slice(1).filter((t) => t !== LONG), ...can.slice(-6)]); await settle(page); await settle(page); const many = await chips();
+    check(few.join() === 'false,false' && many.filter(Boolean).length === 1, `the chips: whole names while all of them fit (${JSON.stringify({ few, many })})`);
 
     // ---- the keyboard alone: the button, a search, a tick, the press for the callers, a start ----
     await T('(t) => t.several.set([])'); await page.locator(`${FR} [data-add-tiles]`).focus(); await page.keyboard.press('Enter'); await loaded(); await settle(page);
@@ -170,7 +207,7 @@ async function screen(browser, check) {
     await page.keyboard.press('Control+a'); await page.keyboard.press('Backspace'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await settle(page);
     check((await T('(t) => t.several.tiles')).join() === `${TILE},apps/shop,apps/stock`, 'an arrow, and Enter on that row');
     const presses = await T('(t) => t.several.picker.presses');
-    check(presses.map((p) => `${p.label} ${p.n}`).join() === 'Last time 3,Calls it 3,It calls 2,Same folder 4', `one press each (${JSON.stringify(presses)})`);
+    check(presses.map((p) => `${p.label} ${p.n}`).join() === 'Last time 3,Calls it 3,It calls 4,Same folder 4', `one press each (${JSON.stringify(presses)})`);
     await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await settle(page); // ×, Last time
     check((await T('(t) => t.several.tiles')).join() === `${TILE},apps/shop,apps/stock,lib/items` && await page.locator(`${FR} [data-press="last"]`).getAttribute('aria-pressed') === 'true', 'Tab to Last time, and pressed');
     let body = null;
@@ -226,20 +263,106 @@ async function screen(browser, check) {
     await page.keyboard.type('leads-14'); await page.keyboard.press('Enter'); await settle(page); await pic('add-running');
     check((await page.locator(`${CH} bx-tile-picker .end`).innerText()).replace(/\s+/g, ' ').trim() === '7 tiles when the turn ends Clear Restart on 7 tiles', 'the button says its act, and what it waits for');
     await page.keyboard.press('Control+Enter'); await settle(page);
-    check(/^Restarts on 7 tiles when this turn ends/.test((await text('bx-agent [data-tiles-pending]')).trim()) && !fx.restarts.length, 'it waits for the turn, cancelable'); await pic('add-pending');
-    await page.locator(`${CH} [data-tiles-pending] .link`).first().click(); await settle(page);
-    check(await page.locator(`${CH} [data-tiles-pending]`).count() === 0, 'and Cancel takes it back');
-    await page.evaluate((q) => document.querySelector(q).shadowRoot.querySelector('bx-agent').shadowRoot.querySelector('bx-session-tiles').testApi().add(), FR); await page.waitForFunction((q) => document.querySelector(q).shadowRoot.querySelector('bx-agent').shadowRoot.querySelector('bx-session-tiles').testApi().picker?.loaded, FR);
-    await settle(page); await page.keyboard.type('leads-14'); await page.keyboard.press('Enter'); await page.keyboard.press('Control+Enter'); await waitSel(page, `${CH} [data-tiles-pending]`);
-    fx.next = [{ seq: LOG.length + 1, type: 'turn.end', data: { turn: 2, stopReason: 'end_turn' }, ts: 2 }, { seq: LOG.length + 2, type: 'status', data: { status: 'idle' }, ts: 2 }]; // (the tab asks for what it missed every 2 s while a turn runs)
-    for (let i = 0; i < 200 && !fx.restarts.length; i++) await sleep(50);
-    check(fx.restarts.length === 1 && fx.restarts[0].tiles.length === 7, 'the turn ended: it restarts then'); fx.restarts.length = 0; fx.next = [];
-    fx.status = 'idle'; await mount(); await waitSel(page, `${CH} .chip`); await page.locator(`${CH} .chip`).click(); await page.locator(`${CH} [data-add-tiles]`).click(); await page.waitForFunction((q) => document.querySelector(q).shadowRoot.querySelector('bx-agent').shadowRoot.querySelector('bx-session-tiles').testApi().picker?.loaded, FR);
+    const waits = `${CH} [data-tiles-pending]`, agentKey = () => T('(t) => t.tabs.map((x) => `${x.id} ${x.ended ? "ended" : "live"} ${(x.tiles || []).length}`).join()');
+    await waitSel(page, waits, { timeout: 10000 }); // (the tab asks for what it missed every 2 s while a turn runs)
+    check(/^Restarts on 7 tiles when this turn ends/.test((await text('bx-agent [data-tiles-pending]')).trim()) && fx.restarts.length === 1 && fx.restarts[0].when === 'idle', 'xbind keeps it for the turn’s end, and the head says so'); await pic('add-pending');
+    await page.locator(`${waits} .link`).first().click(); await page.waitForFunction((q) => !document.querySelector(q).shadowRoot.querySelector('bx-agent').shadowRoot.querySelector('bx-session-tiles').testApi().pending, FR);
+    check(true, 'and Cancel takes it back, there'); fx.restarts.length = 0;
+    // another browser asked for it: drawn the same, and "now" asks first
+    fx.next.push({ seq: LOG.length + fx.next.length + 1, type: 'restart', data: { waits: { at: 1, tiles: [...SIX, 'finance/leads-14'], signin: { use: 'si_1', name: 'Work' } } }, ts: 2 });
+    await waitSel(page, waits, { timeout: 10000 });
+    check(/^Restarts on 7 tiles with Work when this turn ends/.test((await text('bx-agent [data-tiles-pending]')).trim()) && !(await page.locator(`${FR} bx-agent bx-agent-switch [data-switch-pending]`).count()), 'one asked for elsewhere, with a sign-in: one line says both');
+    await page.locator(`${waits} .link`).last().click(); await page.waitForFunction((q) => /Stop the turn and restart on 7 tiles/.test(JSON.stringify(document.querySelector(q).testApi().dialog || '')), FR); await T('(t) => t.answerDialog(null)'); await settle(page);
+    check(!fx.restarts.length, 'Restart now asks before it stops the turn');
+    // the turn ends: xbind opens it again, and the tab goes on with what is typed in its box
+    await page.locator(`${FR} bx-agent textarea`).fill('half a sentence'); await page.keyboard.press('End'); const before = await page.evaluate((q) => { const a = document.querySelector(q).shadowRoot.querySelector('bx-agent'); a.mark = 1; return a.dataset.key; }, FR);
+    fx.next.push({ seq: LOG.length + fx.next.length + 1, type: 'turn.end', data: { turn: 2, stopReason: 'end_turn' }, ts: 2 }, { seq: LOG.length + fx.next.length + 2, type: 'status', data: { status: 'idle' }, ts: 2 }, { seq: LOG.length + fx.next.length + 3, type: 'status', data: { status: 'exited' }, ts: 2 }); fx.reopen([...SIX, 'finance/leads-14']);
+    await page.waitForFunction((q) => /another session’s log/.test(document.querySelector(q).shadowRoot.querySelector('bx-agent').shadowRoot.textContent), FR, { timeout: 15000 });
+    const went = await page.evaluate((q) => { const f = document.querySelector(q), a = f.shadowRoot.querySelector('bx-agent'); return { key: a.dataset.key, mark: a.mark, box: a.renderRoot.querySelector('bx-chat-composer').renderRoot.querySelector('textarea').value, at: a.renderRoot.activeElement?.localName, tiles: a.tiles.length }; }, FR);
+    check(await agentKey() === 's2 live 7' && went.key === before && went.mark === 1 && went.box === 'half a sentence' && went.at === 'textarea' && went.tiles === 7, `the turn ended: its tab goes on as the new session, the words in its box and the keyboard with it (${JSON.stringify([await agentKey(), went])})`);
+    fx.next = []; fx.restarts.length = 0; await page.locator(`${FR} bx-agent textarea`).fill('');
+    fx.sessions = [{ ...fx.sessions[0], id: 's1', tiles: SIX, was: undefined }]; fx.status = 'idle'; await mount(); await waitSel(page, `${CH} .chip`); await page.locator(`${CH} .chip`).click(); await page.locator(`${CH} [data-add-tiles]`).click(); await page.waitForFunction((q) => document.querySelector(q).shadowRoot.querySelector('bx-agent').shadowRoot.querySelector('bx-session-tiles').testApi().picker?.loaded, FR);
     await settle(page); await page.keyboard.type('leads-14'); await page.keyboard.press('Enter'); await page.keyboard.press('Control+Enter'); for (let i = 0; i < 60 && !fx.restarts.length; i++) await sleep(50);
     check(fx.restarts.length === 1 && fx.restarts[0].tiles.length === 7 && fx.restarts[0].tiles[0] === TILE && fx.restarts[0].tiles.includes('finance/leads-14'), `no turn: it restarts at once on what is ticked (${JSON.stringify(fx.restarts[0]?.tiles)})`);
     await page.waitForFunction((q) => (document.querySelector(q).testApi().tabs[0]?.tiles || []).length === 7, FR);
     const words = await page.evaluate((q) => { const f = document.querySelector(q); return JSON.stringify([...f.shadowRoot.querySelectorAll('*')].map((e) => e.title || '')) + f.shadowRoot.textContent; }, FR);
     check(!/·/.test(words), 'no "·" anywhere');
+    check(!errs.length, `no page error (${errs.slice(0, 2)})`);
+  } finally { await closeCtx(ctx, page); }
+}
+
+// ---- the Agent tab in the smallest windows ---------------------------------------------------------
+
+// A tile's window as it floats over a screen, beside the workspace agent's dock, on a session of one tile and of six.
+async function small(browser, check) {
+  const { fakeDelegation } = require('./agentchrome');
+  const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 1200, height: 700 } });
+  const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  const fx = await fixtures(page); await fakeDelegation(ctx);
+  const sent = []; await page.route('**/api/xbin/term/sessions/s1/**', (r) => { if (r.request().method() !== 'POST') return r.fallback(); sent.push([r.request().url().split('/s1/')[1], r.request().postDataJSON()]); return r.fulfill({ json: {} }); });
+  const FR = `bx-frame[src="${TILE}"]`, AG = `${FR} bx-agent`;
+  // where everything stands, and what a press at a thing's middle meets
+  const measure = () => fr(page, TILE, (f, t, tile) => {
+    const R = t.frameFor(tile).shadowRoot, a = R.querySelector('bx-agent'), A = a.shadowRoot, $ = (q) => A.querySelector(q), r = (e) => e.getBoundingClientRect();
+    const pane = r(a), bar = r(R.querySelector('.status')), foot = r($('.foot')), conv = $('.scroll'), line = r($('.bxc-compose')), pop = r(R.querySelector('.pop'));
+    const top = (x, y) => { let e = document.elementFromPoint(x, y); while (e?.shadowRoot?.elementFromPoint(x, y) && e.shadowRoot.elementFromPoint(x, y) !== e) e = e.shadowRoot.elementFromPoint(x, y); return e; };
+    const hit = (e) => { const b = r(e), at = top((b.left + b.right) / 2, (b.top + b.bottom) / 2); return at === e || e.contains(at) || !!at?.getRootNode().host && e.contains(at.getRootNode().host); };
+    const bad = [];
+    if (foot.bottom > pane.bottom + 0.5 || pane.bottom > bar.top + 0.5) bad.push(`the foot ends at ${foot.bottom}, the pane at ${pane.bottom}, the status bar starts at ${bar.top}`);
+    if (line.top < foot.top - 0.5 || line.bottom > foot.bottom + 0.5) bad.push('the message line is cut');
+    if (Math.abs(r(conv).bottom - foot.top) > 0.5) bad.push('the foot is over the conversation');
+    for (const [n, e] of [['the conversation', conv], ['the foot', $('.foot')], ['the pane', a]]) if (e.scrollWidth > e.clientWidth) bad.push(`${n} scrolls sideways`);
+    for (const e of [$('.bxc-send'), $('.bxc-compose textarea'), $('.bxc-attach'), $('.bxc-stop'), ...R.querySelectorAll('.status button, .status select')]) if (e && r(e).width && !hit(e)) bad.push(`something is over ${e.className || e.localName}`);
+    const nm = R.querySelector('.status .who .lbl'), ends = [...A.querySelectorAll('.status .tail > *')].map(r).filter((b) => b.height).map((b) => Math.round((b.top + b.bottom) / 2));
+    if (nm.scrollWidth > nm.clientWidth) bad.push(`the session's name is cut on the bar: ${nm.textContent}`);
+    if (ends.length && Math.max(...ends) - Math.min(...ends) > 1) bad.push(`Sign-ins and Diagnose are on two lines (${ends})`);
+    return { pop: `${pop.width}x${pop.height}`, conv: Math.round(conv.clientHeight), box: Math.round(r($('.bxc-compose textarea')).width), bad };
+  }, TILE);
+  // whether a part of the foot, or of the conversation, can be seen whole
+  const seen = (q, inside) => fr(page, TILE, (f, t, [tile, q, inside]) => {
+    const A = t.frameFor(tile).shadowRoot.querySelector('bx-agent').shadowRoot, e = A.querySelector(q)?.getBoundingClientRect(), b = A.querySelector(inside).getBoundingClientRect(), end = inside === '.foot' ? A.querySelector('.bxc-compose').getBoundingClientRect().top : b.bottom;
+    return !!e && e.height > 0 && e.top >= b.top - 1 && e.bottom <= end + 5; // (its line's ground starts in the gap)
+  }, [TILE, q, inside]);
+  const S = (tiles, status) => [{ id: 's1', cwd: TILE, kind: 'agent', provider: 'claude', name: '', ...(tiles > 1 ? { tiles: SIX } : {}), status, turn: 1, net: 'internet', home: { mode: 'own' } }];
+  const size = async (w, h) => { await fr(page, TILE, (f, t, [w, h]) => f.setPop({ x: 260, y: 120, w, h }), [w, h]); await settle(page); await settle(page); };
+  const states = [['one tile', 1, 'idle', LOG], ['six tiles', 6, 'idle', LOG], ['a request', 6, 'waiting_permission', [...LOG, ...ASKS]], ['a turn', 6, 'running', LOG]];
+  try {
+    for (const [what, tiles, status, log] of states) {
+      fx.sessions = S(tiles, status); fx.log = log; fx.status = status; fx.next = [];
+      await openShell(page); await usePersonalScreen(page); await openTile(page, TILE);
+      await fr(page, TILE, (f) => { f.open('term'); }); await waitSel(page, `${AG} .bxc-send`); await waitSel(page, `${AG} .bxc-pickers select`);
+      if (what === 'one tile') { await page.click('bx-shell button.chip.agent'); await page.waitForSelector('bx-shell bx-agent-dock[open] header'); }
+      for (const [w, h] of [[420, 300], [380, 260], [380, 220]]) {
+        await size(w, h); const m = await measure();
+        check(m.pop === `${w}x${h}` && !m.bad.length && m.conv >= 48 && m.box >= 120, `${what} in a ${w}x${h} window: the conversation, the message line and Send in reach, nothing over anything (${JSON.stringify(m)})`);
+        await page.screenshot({ path: `${OUT}/several-small-${what.replace(/ /g, '-')}-${w}x${h}-${THEME}.png` });
+      }
+      // the smallest: used
+      if (what === 'one tile') {
+        await page.locator(`${AG} .bxc-pickers select`).focus(); await settle(page);
+        check(await seen('.bxc-pickers select', '.foot'), 'the mode, past the fold: the keyboard goes there and it shows');
+        await page.locator(`${AG} .bxc-compose textarea`).click(); await page.keyboard.type('one'); await page.keyboard.press('Shift+Enter'); await page.keyboard.type('two'); await settle(page);
+        const m = await measure(); check(!m.bad.length && m.conv >= 48, `two lines written: still nothing over anything (${JSON.stringify(m)})`);
+        await page.locator(`${AG} .bxc-send`).click(); for (let i = 0; i < 60 && !sent.length; i++) await sleep(50);
+        check(sent.some(([, b]) => b.text === 'one\ntwo'), `Send sends it (${JSON.stringify(sent)})`); sent.length = 0;
+        await page.waitForFunction((t) => !document.querySelector('bx-shell').testApi().frameFor(t).shadowRoot.querySelector('bx-agent').shadowRoot.querySelector('.bxc-compose textarea').value, TILE);
+      }
+      if (what === 'a request') {
+        await page.locator(`${AG} .bxc-pgroup .bxc-btns button`, { hasText: 'Deny' }).first().click(); for (let i = 0; i < 60 && !sent.length; i++) await sleep(50);
+        check(sent.length > 0, `a request is answered there (${JSON.stringify(sent)})`); sent.length = 0;
+      }
+      if (what === 'a turn') {
+        check(await seen('.status', '.foot') || await seen('.status .dot', '.foot'), 'the session\'s state shows');
+        fx.next = [{ seq: log.length + 1, type: 'queue', data: { items: [{ id: 'q1', text: 'and then run the tests' }] }, ts: 2 }];
+        await waitSel(page, `${AG} .bxc-qchip`, { timeout: 20000 }); await settle(page); await settle(page);
+        const m = await measure(); check(await seen('.bxc-qchip', '.foot') && !m.bad.length, `a message held for the turn's end shows as it comes (${JSON.stringify(m)})`);
+        await page.screenshot({ path: `${OUT}/several-small-held-${THEME}.png` });
+        fx.next.push({ seq: log.length + 2, type: 'queue', data: { items: [] }, ts: 2 });
+        await page.waitForFunction((t) => !document.querySelector('bx-shell').testApi().frameFor(t).shadowRoot.querySelector('bx-agent').shadowRoot.querySelector('.bxc-qchip'), TILE, { timeout: 20000 }); await settle(page);
+        check(await seen('.status .dot', '.foot'), 'once it is gone the state shows again');
+      }
+      await fr(page, TILE, (f) => { f.closeTerminal(); });
+    }
     check(!errs.length, `no page error (${errs.slice(0, 2)})`);
   } finally { await closeCtx(ctx, page); }
 }
@@ -287,6 +410,7 @@ async function real(browser, check, skip) {
     check(row.cwd === ORDERS && row.tiles.join() === F.join(), `it is on all three, its first where it started (${JSON.stringify(row.tiles)})`);
     await waitFor(page, (t, a) => t.frameFor(a.o).testApi().tabs.some((x) => x.id === a.id && x.tiles?.length === 3), { o: ORDERS, id: row.id }, { label: 'its tab' });
     await waitFor(page, (t, o) => t.frameFor(o).testApi().agent()?.status === 'idle', ORDERS, { timeout: 20000, label: 'the agent is there' });
+    check(await page.evaluate(() => { let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; return !!e?.matches('bx-chat-composer textarea'); }), 'started with the mouse: the keyboard is on its message line');
 
     // ---- it writes in all of them; what the others' windows say while it does ----
     await fr(page, ORDERS, (f) => f.agent().send('fakeacp-steps: printf one > note.txt; printf two > ../shop/note.txt; printf three > ../stock/note.txt ||| until [ -e go ]; do sleep 0.1; done; rm go'));
@@ -332,7 +456,11 @@ async function real(browser, check, skip) {
     await page.locator(`${CH} .row[data-tile="${STOCK}"] .t`).click();
     await waitFor(page, (t, s) => t.frameFor(s)?.testApi().terminalOpen, STOCK, { label: 'a press opens that tile\'s window' }); await fr(page, STOCK, (f) => f.closeTerminal());
 
-    // ---- a tile more ----
+    // ---- a tile more; another browser of the same person shows the session meanwhile ----
+    const away = await login(browser, 'admin', 'admin', { viewport: { width: 1200, height: 800 } });
+    await openShell(away.page); await usePersonalScreen(away.page); await openTile(away.page, ORDERS); await fr(away.page, ORDERS, (f, t, id) => f.open({ session: id }), row.id);
+    await waitFor(away.page, (t, a) => t.frameFor(a.o).testApi().agent()?.sessionId === a.id && t.frameFor(a.o).testApi().agent().status === 'idle', { o: ORDERS, id: row.id }, { label: 'the session in the other browser' });
+    const awayTab = await fr(away.page, ORDERS, (f) => f.tabs.map((x) => x.key).join());
     await fr(page, ORDERS, (f) => { f.open('term'); }); await page.locator(`${CH} .chip`).click(); await page.locator(`${CH} [data-add-tiles]`).click();
     await until(() => page.locator(CH).evaluate((e) => !!e.testApi().picker?.loaded), 'the list'); await settle(page);
     await page.locator(CH).evaluate((e, t) => e.testApi().picker.tick(t), EXTRA); await page.locator(`${CH} bx-tile-picker [data-go]`).click();
@@ -341,6 +469,10 @@ async function real(browser, check, skip) {
     await waitFor(page, (t, a) => { const x = t.frameFor(a.o).testApi().tabs.filter((s) => !s.ended); return x.length === 1 && x[0].id === a.id && x[0].tiles.length === 4; }, { o: ORDERS, id: more.id }, { timeout: 20000, label: 'one tab, the new session\'s' });
     await waitFor(page, (t, o) => t.frameFor(o).testApi().agent()?.status === 'idle', ORDERS, { timeout: 20000, label: 'it is back' });
 
+    await waitFor(away.page, (t, a) => { const f = t.frameFor(a.o).testApi(); return f.agent()?.sessionId === a.id && f.agent().status === 'idle' && f.agent().blocks.some((b) => /resumed fake-1/.test(b.text || '')); }, { o: ORDERS, id: more.id }, { timeout: 20000, label: 'the other browser goes on with it' });
+    const then = await fr(away.page, ORDERS, (f) => f.tabs);
+    check(then.length === 1 && then[0].key === awayTab && !then[0].ended && then[0].id === more.id, `there it is the tab it was, no ended one beside it (${JSON.stringify(then.map((x) => [x.id, x.ended]))})`);
+    await closeCtx(away.ctx, away.page);
     const said = () => fr(page, ORDERS, (f) => f.agent().blocks.map((b) => b.text || '').join('\n'));
     await until(async () => /resumed fake-1/.test(await said()), 'its conversation, replayed (the scripted agent\'s own words for one)');
     await fr(page, ORDERS, (f) => f.agent().send('todo')); // (one that says nothing after a restart leaves no past session of its own)
@@ -394,7 +526,7 @@ async function real(browser, check, skip) {
     check(!(await twoRows()).length && !(await two.page.evaluate(() => (window.heard || []).length)), 'the second person saw nothing of any of it: no row, no event');
 
     // ---- a tile it may not have: the shell says which, though a socket is told nothing ----
-    await usePersonalScreen(two.page); await openTile(two.page, SHOP); await fr(two.page, SHOP, (f) => { f.open('term'); }); await waitSel(two.page, `${pop(SHOP)} .launcher .lcard`);
+    await usePersonalScreen(two.page); await openTile(two.page, SHOP); await two.page.locator(`.card[data-path="${SHOP}"]`).evaluate((el) => el.scrollIntoView({ block: 'start' })); await fr(two.page, SHOP, (f) => { f.open('term'); }); await waitSel(two.page, `${pop(SHOP)} .launcher .lcard`);
     await two.page.locator(`${pop(SHOP)} .launcher [data-add-tiles]`).click(); await waitFor(two.page, (t, s) => t.frameFor(s).testApi().several.picker?.loaded, SHOP, { label: 'their list' });
     const leads = (await fr(two.page, SHOP, (f) => f.several.picker.rows)).find((r) => r.tile === 'apps/leads');
     check(leads?.can === false && leads.why === 'no terminal access' && !(await fr(two.page, SHOP, (f) => f.several.picker.rows)).some((r) => r.tile === 'apps/racks'), `their list: a tile they only read stands grey, one they can't read isn't there (${JSON.stringify(leads)})`);
@@ -466,12 +598,27 @@ async function home(browser, check, skip) {
     check(/^Restart this terminal on 4 tiles\?$/.test((await fr(page, MINE, (f) => f.dialog)).title), 'it says what the restart is for'); await fr(page, MINE, (f) => f.answerDialog('ok'));
     let four = null; for (let i = 0; i < 600 && !four; i++) { four = (await rows()).find((r) => (r.tiles || []).length === 4); if (!four) await sleep(100); }
     check(four && four.id !== row.id && !(await rows()).some((r) => r.id === row.id), `a shell on four, the one before is over (${JSON.stringify(four?.tiles)})`);
+
+    // ---- its home chip: every tile that keeps the person's home out, and one press that trusts them all ----
+    await waitFor(page, (t, a) => { const f = t.frameFor(a.o).testApi(); return f.tabs[f.activeTab]?.id === a.id; }, { o: MINE, id: four.id }, { timeout: 60000, label: 'the shell on four' });
+    await page.locator(`bx-frame[src="${MINE}"] .status button.home`).click(); await waitFor(page, (t, o) => !!t.frameFor(o).testApi().homeAbout, MINE, { timeout: 20000, label: 'the home chip\'s sheet' });
+    const about = await fr(page, MINE, (f) => f.homeAbout), kept = four.tiles.filter((t) => t !== MINE), chipTip = await page.locator(`bx-frame[src="${MINE}"] .status button.home`).getAttribute('title');
+    check(about.title === 'Your home on these tiles: fresh' && about.intro === 'Others can change 3 of the 4 tiles' && about.facts.map((x) => x.label).join() === 'leads,offline,pinned' && about.facts[0].chips.some((c) => /^org sales/.test(c)) && about.trust?.label === 'Trust these 3 tiles' && /visible to these tiles/.test(chipTip), `the home chip lists the tiles that keep the home out, as the question did (${JSON.stringify({ about, chipTip })})`);
+    const past2 = await page.locator(`${S} .box`).evaluate(past); check(!past2.length, `its sheet: nothing past its edges (${past2})`); await page.screenshot({ path: `${OUT}/several-home-chip-${THEME}.png` });
+    await page.locator(`${S} button[data-choice="trust"][aria-disabled="false"]`).click(); await waitFor(page, (t, o) => !!t.frameFor(o).testApi().dialog, MINE, { timeout: 20000, label: 'its answer' });
+    const answer = await fr(page, MINE, (f) => f.dialog); await fr(page, MINE, (f) => f.answerDialog('ok'));
+    const trusted = await Promise.all(kept.map(async (t) => (await json(`${G}/home?tile=${enc(t)}`)).home.trusted));
+    check(trusted.every(Boolean) && answer.message === 'Trusted. New sessions on these 4 tiles have your real home; open ones keep theirs', `one press trusts each of them, and the answer speaks of these tiles (${JSON.stringify({ trusted, said: answer.message })})`);
+    await ctx.request.delete(`${URL}/api/xbin/term/sessions/${enc(four.id)}`); await waitFor(page, (t, o) => t.frameFor(o).testApi().tabs.every((x) => x.ended), MINE, { label: 'the shell is over' });
+    await fr(page, MINE, (f) => { f.open('term'); while (f.tabs.length) f.closeTab(0); f.open('term'); }); await waitSel(page, `bx-frame[src="${MINE}"] .launcher .lcard`); await start(kept);
+    let own = null; for (let i = 0; i < 600 && !own; i++) { own = (await rows()).find((r) => (r.tiles || []).length === 4); if (own || await fr(page, MINE, (f) => !!f.homeChoice)) break; await sleep(100); }
+    check(own?.home?.mode === 'own', `the next start on them asks nothing and has the person's own home (${JSON.stringify(own?.home)})`);
   } finally { await clean().catch(() => {}); await closeCtx(ctx, page); }
 }
 
 async function severalTiles(browser) {
   const { check, skip, done } = checker(`several-tiles${PART ? `-${PART}` : ''}-${THEME}`);
-  if (!PART || PART === 'screen') await screen(browser, check);
+  if (!PART || PART === 'screen') { await screen(browser, check); await small(browser, check); }
   if (!PART || PART === 'real') await real(browser, check, skip);
   if (!PART || PART === 'home') await home(browser, check, skip);
   return done();

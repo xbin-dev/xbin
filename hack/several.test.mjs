@@ -5,6 +5,7 @@
 // doing. What it looks like is the harness's severalTiles pass.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as M from '../web/several.js';
 import { changesOf, TileStates } from '../web/several-live.js';
 import { placeOf } from '../web/several-place.js';
@@ -58,6 +59,7 @@ test('a listing\'s tiles are on the tab, through a guess, a claim and a restart;
 test('its words: figures, no "·"', () => {
   assert.equal(M.setName(SIX), 'orders and 5 more');
   assert.equal(M.setName(['apps/orders']), 'orders');
+  assert.deepEqual([M.setShort(SIX), M.setShort(['apps/orders'])], ['orders +5', 'orders']);
   assert.deepEqual([M.tilesWord(1), M.tilesWord(6)], ['1 tile', '6 tiles']);
   assert.deepEqual([M.worksOn(2), M.worksOn(6)], ['works here and on 1 more tile', 'works here and on 5 more tiles']);
   assert.equal(M.listWords(SIX, 3), 'apps/orders\napps/invoices\napps/shop\nand 3 more');
@@ -264,6 +266,19 @@ test('what a tile is doing: the build, a failure with its words, another agent, 
   assert.equal(of('apps/shop', true), 'other');
   s.hold('apps/shop', { held: false, changed: 0, sessions: 0, liveReload: '' });
   assert.equal(of('apps/shop'), 'paused');
+  // a failure nobody here heard of, its old version serving: only the hold's answer says it, whichever answer comes first
+  const none = [{ path: 'apps/orders' }], broken = { liveReload: 'main', failed: './main.go:3: undefined: x\nmore' };
+  for (const order of [[() => s.listing(none), () => s.hold('apps/orders', broken)], [() => s.hold('apps/orders', broken), () => s.listing(none)]]) {
+    for (const go of order) go();
+    assert.deepEqual([s.of('apps/orders').key, s.of('apps/orders').title, s.worst()], ['failed', './main.go:3: undefined: x', 'failed']);
+  }
+  s.event({ type: 'hold', component: 'apps/orders', data: { held: true, changed: 1, sessions: 1 } });
+  assert.equal(of('apps/orders'), 'failed', 'a hold event says nothing of builds');
+  s.event({ type: 'build-start', component: 'apps/orders' });
+  assert.equal(of('apps/orders'), 'building');
+  s.event({ type: 'build-ok', component: 'apps/orders' });
+  s.hold('apps/orders', broken);
+  assert.equal(of('apps/orders'), 'live', 'the events are newer than an answer under way');
   assert.equal(s.event({ type: 'build-ok', component: 'apps/other' }), false);
   assert.equal(s.event({ type: 'pr', component: 'apps/shop' }), false);
   s.set(['apps/orders', 'apps/stock']);
@@ -283,5 +298,14 @@ test('the home question for several tiles: one row each, everyone who can change
   assert.equal(homeSetWords(qs.slice(0, 1)).trust.label, 'Trust shop');
   const off = homeSetWords([qs[0], { ...qs[1], allowed: false, forbidden: 'Your host switched it off' }]);
   assert.deepEqual([off.trust.label, off.forbidden], ['', 'Your host switched it off.']);
+  assert.equal(w.fresh.line, 'Nothing from your home is visible to them');
+  assert.match(homeSetWords(qs, false, true).fresh.line, /^Nothing .* them\. The agent starts anew and is told what was said$/, 'a running conversation: what a fresh home means for it');
   assert.ok(!JSON.stringify([w, all, off]).includes('·'));
+});
+
+test('the app\'s ports are held to these words (node native/tools/several-words.mjs)', async () => {
+  const { FILES, text } = await import('../native/tools/several-words.mjs');
+  for (const k of Object.keys(FILES)) assert.equal(readFileSync(FILES[k], 'utf8'), text[k](), 'run: node native/tools/several-words.mjs');
+  const start = await import('../native/tools/several-start-words.mjs'), file = 'native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/several-start-words.json';
+  assert.equal(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'), start.text(), `run: node native/tools/several-start-words.mjs > ${file}`);
 });

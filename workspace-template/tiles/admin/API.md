@@ -28,15 +28,21 @@ The router (`admin.js`, `GROUPS`) and one element per tab under `tabs/`
   backend's sandbox, process, namespaces and egress; code & history
   drill-in; D323), *resources* (two tabs, `#resources` and
   `#resources/tab=brokered`: live usage — host health, the active
-  sandboxes, workspace totals, live per-tile stats — and the brokered
+  sandboxes, workspace totals, live per-tile stats and, under them, the
+  running sessions on several tiles with theirs (`stats.several`, D441:
+  in no tile's use and not in the totals) — and the brokered
   resources by type, every column sortable), *sandboxes* (every sandbox
   xbind runs — backend generations, terminals, agent sessions, tile
   sandboxes — with the host's isolation and VM health, the VM budget per
   tile, the VM policy editor, the active sandboxes and the aggregate
   figures — by class, state, isolation and org, the memory in use, the
   oldest — each a filter of the listing (`#sandboxes/cls=terminals`), the
-  listing sortable and, past 100 rows, folded by tile or org; VM disks and
-  what the sandbox layer refused or failed at; D112, D323). The *active
+  listing sortable and, past 100 rows, folded by tile or org; the sessions
+  on several tiles are a group of their own, *Multi-tile*, first however the
+  listing is grouped, found by each of their tiles, their VMs under it in the
+  budget; **Stop** on every terminal's and agent session's row ends it, asked
+  once; VM disks and
+  what the sandbox layer refused or failed at; D112, D323, D441). The *active
   sandboxes* chart, on resources and sandboxes alike, counts the running
   sandboxes in three classes — apps, terminals, sub-sandboxes — now and
   over a range picked beside it (3 min of the 2-second series; 1 h, the
@@ -114,7 +120,7 @@ Every other tab is the page, in the view's ⋯. Addresses: `#now`,
 
 All under `/api/xbin`, gated by owner-or-`xbin:admin` unless
 /docs/protocol.md says otherwise: `/auth-overview`, `/runtime`,
-`/sandboxes`, `/vm`, `/vm/policy`, `/alerts`, `/access`, `/access-matrix`,
+`/sandboxes`, `/term/sessions/<id>` (DELETE alone: Stop), `/vm`, `/vm/policy`, `/alerts`, `/access`, `/access-matrix`,
 `/access-requests`, `/lifecycle`, `/components`, `/code/tree`,
 `/code/file`, `/git/log`, `/git/diff`, `/backup`, `/backups`,
 `/backup-schedule`, `/restore`, `/cron/jobs`, `/users`, `/owner`,

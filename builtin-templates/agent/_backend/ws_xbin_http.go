@@ -515,6 +515,7 @@ type wsRequestWire struct {
 	State      string         `json:"state"`
 	Grant      string         `json:"grant"`
 	Tile       string         `json:"tile"`
+	Tiles      []string       `json:"tiles"`
 	Preview    map[string]any `json:"preview"`
 	Expires    json.RawMessage
 	Decided    json.RawMessage
@@ -525,7 +526,7 @@ type wsRequestWire struct {
 }
 
 func (w wsRequestWire) request() wsRequest {
-	return wsRequest{ID: w.ID, Kind: w.Kind, State: w.State, Grant: w.Grant, Tile: w.Tile, Preview: w.Preview, Expires: wireUnix(w.Expires),
+	return wsRequest{ID: w.ID, Kind: w.Kind, State: w.State, Grant: w.Grant, Tile: w.Tile, Tiles: w.Tiles, Preview: w.Preview, Expires: wireUnix(w.Expires),
 		Decided: wireUnix(w.Decided), Via: w.Via, Chosen: w.Chosen, Failure: w.Failure, AnnounceBy: wireUnix(w.AnnounceBy)}
 }
 
@@ -604,15 +605,22 @@ func (wsHTTP) startCall(a wsAgentStart) wsCall {
 		if a.Continue != "" {
 			in["continue"] = a.Continue
 		}
+		if len(a.Tiles) > 1 { // (a resume is on the tiles it had: xbind's record)
+			in["tiles"], in["reasons"] = a.Tiles, a.Reasons
+		}
 	}
 	body, _ := json.Marshal(in)
 	return wsCall{Method: http.MethodPost, Path: "/api/xbin/term/sessions", Body: body, ContentType: "application/json"}
 }
 
 // StartDefaults reads what a start in tile resolves to.
-func (h wsHTTP) StartDefaults(ctx context.Context, sid, tile string) (wsStartDefaults, error) {
+func (h wsHTTP) StartDefaults(ctx context.Context, sid, tile string, others ...string) (wsStartDefaults, error) {
 	var out wsStartDefaults
-	if err := h.get(ctx, sid, "/api/xbin/delegate/start-defaults?tile="+url.QueryEscape(tile), &out); err != nil {
+	q := "?tile=" + url.QueryEscape(tile)
+	for _, t := range others {
+		q += "&tiles=" + url.QueryEscape(t)
+	}
+	if err := h.get(ctx, sid, "/api/xbin/delegate/start-defaults"+q, &out); err != nil {
 		return out, err
 	}
 	out.Tile = orStr(out.Tile, tile)
@@ -741,6 +749,9 @@ func (h wsHTTP) TileCreate(ctx context.Context, sid string, t wsTileCreate, tick
 // took so far and the last line it wrote since its last prompt.
 type wsSessionWire struct {
 	ID, Cwd, Kind, Provider, Mode, Status, Origin, Name string
+	Tiles                                               []string // every tile of one on several (ws_several.go)
+	Was                                                 string   // the session it was before it was given more tiles
+	Resumed                                             bool     // …with its conversation
 	Model                                               string
 	Continued                                           bool // a start its person chose to continue this session with (D250)
 	// Asks: xbind's word that the session's mode asks its person before it
@@ -772,7 +783,7 @@ func (w wsSessionWire) endedBy() string {
 func (w wsSessionWire) agent() wsAgent {
 	a := wsAgent{ID: w.ID, Tile: w.Cwd, Provider: w.Provider, Mode: w.Mode, Status: wsAgentStatus(w.Status), Pending: w.Pending, Questions: w.Questions,
 		Turn: w.Turn, Last: w.Last, Origin: w.Origin, Mine: w.Origin == "agent", EndedBy: w.endedBy(), Model: w.Model, Continued: w.Continued, Returned: w.Returned,
-		Asks: w.Asks, NeedsSignin: w.NeedsSignin}
+		Asks: w.Asks, NeedsSignin: w.NeedsSignin, Tiles: w.Tiles, Was: w.Was, Resumed: w.Resumed}
 	if w.Status == "waiting_permission" && !a.waits() {
 		a.Pending = 1
 	}
@@ -989,12 +1000,13 @@ type wsLogEvent struct {
 // and output — is skipped by the decoder, never kept.
 type wsLogData struct {
 	Role, Text, Parent      string
+	From                    string // whose words a prompt is: "xbin", its own after a turn (a tile that doesn't build)
 	Steered                 bool
 	ID, Title, Kind, Status string
 	ExitCode                *int `json:"exitCode"`
 	Changes                 []struct {
-		Path     string
-		Add, Del int
+		Tile, Path string // Tile: of a session on several tiles
+		Add, Del   int
 	} `json:"changes"`
 	Turn       int
 	StopReason string `json:"stopReason"`
@@ -1135,7 +1147,7 @@ func (h wsHTTP) AgentReport(ctx context.Context, sid, id string) (wsAgentReport,
 	// 2026-11-17: "Files changed: none reported" of a turn that changed two). Read back to the prompt.
 	prompted := func(evs []wsLogEvent) bool {
 		for _, ev := range evs {
-			if ev.Type == "message.delta" && ev.Data.Role == "user" && !ev.Data.Steered {
+			if ev.Type == "message.delta" && ev.Data.Role == "user" && !ev.Data.Steered && ev.Data.From != wsFromXbin {
 				return true
 			}
 		}
@@ -1163,7 +1175,14 @@ func (h wsHTTP) AgentReport(ctx context.Context, sid, id string) (wsAgentReport,
 		switch ev.Type {
 		case "message.delta":
 			switch {
+			case d.Role == "user" && !d.Steered && d.From == wsFromXbin: // xbind told it what doesn't run: the same work goes on
+				if s := strings.TrimSpace(text.String()); s != "" {
+					rep.Before = s
+				}
+				rep.Told = d.Text
+				text.Reset()
 			case d.Role == "user" && !d.Steered: // a new prompt: what came before is an earlier turn's
+				rep.Told, rep.Before = "", ""
 				text.Reset()
 				rep.Verified, files, calls = nil, map[string]wsFileStat{}, map[string]*call{}
 			case d.Role == "user":
@@ -1191,9 +1210,9 @@ func (h wsHTTP) AgentReport(ctx context.Context, sid, id string) (wsAgentReport,
 			}
 		case "files.changed":
 			for _, c := range d.Changes {
-				f := files[c.Path]
-				f.Path, f.Add, f.Del = c.Path, f.Add+c.Add, f.Del+c.Del
-				files[c.Path] = f
+				f := files[c.Tile+"\x00"+c.Path]
+				f.Tile, f.Path, f.Add, f.Del = c.Tile, c.Path, f.Add+c.Add, f.Del+c.Del
+				files[c.Tile+"\x00"+c.Path] = f
 			}
 		case "turn.end":
 			rep.Turn, rep.Status = d.Turn, d.StopReason
@@ -1210,7 +1229,7 @@ func (h wsHTTP) AgentReport(ctx context.Context, sid, id string) (wsAgentReport,
 	for _, f := range files {
 		rep.Files = append(rep.Files, f)
 	}
-	sort.Slice(rep.Files, func(i, j int) bool { return rep.Files[i].Path < rep.Files[j].Path })
+	sort.Slice(rep.Files, func(i, j int) bool { return rep.Files[i].at() < rep.Files[j].at() })
 	return rep, nil
 }
 

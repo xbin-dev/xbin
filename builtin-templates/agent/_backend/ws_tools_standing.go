@@ -13,6 +13,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -162,6 +163,9 @@ func wsTileViewWords(ag *Agent, s *wsSession, t wsTile, st wsTileView) string {
 		w := orStr(se.Provider, "a coding agent") + ", " + orStr(se.Status, "?")
 		if se.Waits > 0 {
 			w += fmt.Sprintf(", WAITS FOR YOUR PERSON (%d)", se.Waits)
+		}
+		if len(se.Tiles) > 1 {
+			w += ", on this tile and " + wsNames(slices.DeleteFunc(slices.Clone(se.Tiles), func(t string) bool { return t == st.Tile }))
 		}
 		switch se.By {
 		case "this agent":

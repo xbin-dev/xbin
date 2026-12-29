@@ -2,11 +2,11 @@ package runner
 
 // leafroom.go — the memory a backend's leaf may hold while more than one of
 // its versions lives. A new version starts beside the one that serves, and
-// the one it replaces stays until its answers are over (drainDeadline at
-// most); all of them are in one cgroup leaf. With one version's memory.max on
-// it, a tile that uses more than half of its limit is over it for that time:
-// with swap it crawls, without swap the kernel kills one of them, and it
-// chooses which.
+// the one it replaces stays until its answers are over (lingerFor, then
+// drainDeadline at most); all of them are in one cgroup leaf. With one
+// version's memory.max on it, a tile that uses more than half of its limit
+// is over it for that time: with swap it crawls, without swap the kernel
+// kills one of them, and it chooses which.
 //
 // So a leaf's memory.max is the sum of what each version living in it may
 // have for itself. It is written before a version joins and again once one is

@@ -17,11 +17,15 @@
  * changes the person may make — Trust this tile (warned, armed), Use a
  * fresh home here (on a tile they trust: it ends the sessions with their
  * real home), Forget this tile's home — in the same sheet, its about view.
+ * A session on several tiles has a fresh home for those of them that others
+ * can change: its dialog lists them, as the question at its start did, and
+ * trusts them all at once (aboutSet; home-several.js has the words).
  */
 import { html, nothing } from 'lit';
 import '/vendor/bx-home-choice.js';
 import { signinsApi, homeWords, homeAboutWords, isFresh, fmtBytes } from '/vendor/agent-signins.js';
 import { isSeveral, shortNames } from '/vendor/several.js';
+import { keepOut, homeSetTip, homeSetAboutWords } from '/vendor/home-several.js';
 
 const CHANGED = 'This tile changed while you were deciding — who owns it or who can change it. Look again.';
 
@@ -32,18 +36,20 @@ const CHANGED = 'This tile changed while you were deciding — who owns it or wh
  * doesn't ask, which xbind gives the fresh home. still(): the start is still
  * wanted; one that was dropped while xbind was asked starts nothing, and
  * where none is left nothing is asked. tiles: a session on several of them
- * (or null) — asked once, for all it has to be asked for.
+ * (or null) — asked once, for all it has to be asked for. talk: it is a
+ * running conversation's, in the person's own home: the sheet says what a
+ * fresh one means for it.
  */
-export function askHome(f, still = () => true, tiles = null) {
+export function askHome(f, still = () => true, tiles = null, talk = false) {
   // one question at a time: a second start while it is open waits for the same answer — or, on other tiles, for its turn
   const of = (tiles || [f.src]).join('\n');
-  if (f._homeAskP && f._homeAskOf !== of) return f._homeAskP.then(() => (still() ? askHome(f, still, tiles) : false), () => askHome(f, still, tiles));
-  if (!f._homeAskP) { f._homeWants = []; f._homeAskOf = of; f._homeAskP = (tiles ? askSet(f, tiles) : ask(f)).finally(() => { f._homeAskP = null; }); }
+  if (f._homeAskP && f._homeAskOf !== of) return f._homeAskP.then(() => (still() ? askHome(f, still, tiles, talk) : false), () => askHome(f, still, tiles, talk));
+  if (!f._homeAskP) { f._homeWants = []; f._homeAskOf = of; f._homeAskP = (tiles ? askSet(f, tiles, talk) : ask(f, talk)).finally(() => { f._homeAskP = null; }); }
   f._homeWants.push(still);
   return f._homeAskP.then((a) => (still() ? a : false));
 }
 
-async function ask(f) {
+async function ask(f, talk) {
   const api = signinsApi();
   let view;
   try { view = await api.home(f.src); } catch { return null; }
@@ -53,7 +59,7 @@ async function ask(f) {
   if (!f._termOpen) f._toggleTerm(null, true); // the question is asked in the window: open it (a start from outside it — the shell's menu)
   let q = home.trust, error = '';
   for (;;) {
-    const choice = await new Promise((resolve) => { f._homeAsk = { question: q, error, resolve }; });
+    const choice = await new Promise((resolve) => { f._homeAsk = { question: talk ? { ...q, talk } : q, error, resolve }; });
     f._homeAsk = null;
     if (!choice) return false;
     try {
@@ -69,32 +75,35 @@ async function ask(f) {
   }
 }
 
+// homesOf(tiles): each tile's home for the person now, in their order
+const homesOf = async (tiles) => (await Promise.all(tiles.map((t) => signinsApi().home(t)))).map((v) => (v && v.home) || {});
+const setChanged = (err) => (err.status === 409 && err.data && err.data.changed && !err.data.reload ? CHANGED : err.message || String(err));
+
 // ask for a session on several tiles, by xbind's own rule for one: their real home where each tile is theirs alone or
 // trusted; one tile they answered "a fresh home here" for settles it, and so does nobody to ask about. The answer goes to
 // each tile it was about.
-async function askSet(f, tiles) {
+async function askSet(f, tiles, talk) {
   const api = signinsApi(), names = shortNames(tiles);
-  const read = async () => (await Promise.all(tiles.map((t) => api.home(t)))).map((v) => (v && v.home) || {});
   const about = (homes) => {
     if (!homes.some((h) => h.ask) || homes.some((h) => isFresh(h) && h.choice === 'fresh')) return null;
-    const qs = homes.filter((h) => isFresh(h) && h.trust).map((h) => ({ ...h.trust, at: names.get(h.trust.tile) }));
+    const qs = keepOut(homes, names);
     return qs.length ? { several: qs, basis: qs.map((q) => q.basis || '').join(' ') } : null;
   };
   let q, error = '';
-  try { q = about(await read()); } catch { return null; }
+  try { q = about(await homesOf(tiles)); } catch { return null; }
   if (!q) return true;
   if (!f._homeWants.some((still) => still())) return false;
   if (!f._termOpen) f._toggleTerm(null, true);
   for (;;) {
-    const choice = await new Promise((resolve) => { f._homeAsk = { question: q, error, resolve }; });
+    const choice = await new Promise((resolve) => { f._homeAsk = { question: talk ? { ...q, talk } : q, error, resolve }; });
     f._homeAsk = null;
     if (!choice) return false;
     try {
       for (const t of q.several) await api.chooseHome(t.tile, choice, t.basis);
       return true;
     } catch (err) {
-      error = err.status === 409 && err.data && err.data.changed && !err.data.reload ? CHANGED : err.message || String(err);
-      try { q = about(await read()) || q; } catch { /* asked again as it was shown */ }
+      error = setChanged(err);
+      try { q = about(await homesOf(tiles)) || q; } catch { /* asked again as it was shown */ }
     }
   }
 }
@@ -148,7 +157,7 @@ export function homeSheet(f) {
  */
 export function homeChip(f, cur) {
   if (!cur.home) return nothing;
-  const w = homeWords(cur.home);
+  const w = isSeveral(cur) ? { ...homeWords(cur.home), ...homeSetTip(cur.home) } : homeWords(cur.home);
   if (!isFresh(cur.home) && !cur.home.trusted) {
     return html`<a class=${'home' + (w.tone ? ' ' + w.tone : '')} data-home="own" href=${w.docs} target="_blank" rel="noopener" title=${w.tip}><bx-icon name="home"></bx-icon><span class="lbl">${w.text}</span></a>`;
   }
@@ -163,22 +172,21 @@ export function homeChip(f, cur) {
 // question is (the tile's rows, one line per fact); the one that trusts is
 // warned and armed (not Enter, not a script's click, not before the person
 // could read it), for the question as shown (its basis). Nothing is copied
-// either way. A session on several tiles has its home by all of them: the
-// dialog is about the first that decided it — what it asks, or what the
-// person trusts there.
+// either way. On several tiles: one on a fresh home is aboutSet's; for one
+// with the real home it is about the first of them the person trusts — a
+// fresh home on that one is a fresh home for all.
 export async function aboutHome(f) {
   const api = signinsApi();
   const title = 'Your home on this tile';
   const fail = (err) => f._ask({ title, error: err.message || String(err), buttons: [{ label: 'Close', value: null }] });
   const cur = f._sessions[f._active];
-  let home, tile = f.src; // (on several tiles, the one it is as it is for: below)
+  if (isSeveral(cur) && isFresh(cur.home)) return aboutSet(f, api, cur);
+  let home, tile = f.src;
   try {
-    home = (await api.home(tile)).home || {};
-    if (isSeveral(cur)) for (const t of cur.tiles.slice(1)) {
-      if (isFresh(cur.home) ? isFresh(home) : home.trusted) break;
-      const h = (await api.home(t)).home || {};
-      if (isFresh(cur.home) ? isFresh(h) : h.trusted) { home = h; tile = t; }
-    }
+    if (isSeveral(cur)) {
+      const homes = await homesOf(cur.tiles), i = Math.max(0, homes.findIndex((h) => h.trusted));
+      home = homes[i]; tile = cur.tiles[i];
+    } else home = (await api.home(tile)).home || {};
   } catch (err) { await fail(err); return; }
   const was = cur && cur.home; // this session's own, fixed at its start
   const shown = isFresh(home) && was && was.netInstead ? { ...home, confined: was.confined, netInstead: was.netInstead } : home;
@@ -196,6 +204,30 @@ export async function aboutHome(f) {
   } catch (err) {
     await f._ask({ title, error: err.status === 409 && err.data && err.data.changed && !err.data.reload ? CHANGED : (err.message || String(err)),
       buttons: [{ label: 'Close', value: null }] });
+  }
+}
+
+// the chip's dialog of a session on several tiles that has a fresh home: every tile that keeps the person's home out, and
+// one press that trusts them all. One that was refused shows what is left to trust, and why.
+async function aboutSet(f, api, cur) {
+  const title = 'Your home on these tiles';
+  let error = '';
+  for (;;) {
+    let words;
+    try { words = homeSetAboutWords(await homesOf(cur.tiles), cur.home, cur.tiles); } catch (err) {
+      await f._ask({ title, error: error || err.message || String(err), buttons: [{ label: 'Close', value: null }] });
+      return;
+    }
+    if (!f._termOpen) f._toggleTerm(null, true);
+    const choice = await new Promise((resolve) => { f._homeAbout = { words, basis: words.basis, error, resolve }; });
+    f._homeAbout = null;
+    if (choice === 'forget') return forgetHome(f, api, words.row);
+    if (choice !== 'trust') return;
+    try {
+      for (const q of words.ask) await api.chooseHome(q.tile, 'trust', q.basis);
+      await f._ask({ title, message: words.trusted, buttons: [{ label: 'OK', value: 'ok', primary: true }] });
+      return;
+    } catch (err) { error = setChanged(err); }
   }
 }
 

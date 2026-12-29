@@ -21,6 +21,10 @@ public enum EndWords {
     public struct Row: Sendable, Equatable, Identifiable {
         public var id: String
         public var tile: String
+        /// How many tiles more it has.
+        public var more = 0
+        /// Where it is, as its line says it.
+        public var place: String { more > 0 ? "\(tile) and \(more) more" : tile }
         /// A name a person or a start gave it ("" none) — someone's words:
         /// drawn quoted and revealed.
         public var name: String
@@ -46,7 +50,7 @@ public enum EndWords {
             if !last.isEmpty { parts.append(agent ? "last active \(last)" : "last input or output \(last)") }
             if agent { parts.append(StartWords.truthy(o["waits"]) ? "waits for you" : StartWords.truthy(o["working"]) ? "working" : "idle") }
             let provider = nonEmpty(o["providerName"]?.stringValue) ?? nonEmpty(o["provider"]?.stringValue) ?? "Coding agent"
-            return Row(id: o["id"]?.stringValue ?? "", tile: o["tile"]?.stringValue ?? "", name: o["name"]?.stringValue ?? "", parts: parts,
+            return Row(id: o["id"]?.stringValue ?? "", tile: o["tile"]?.stringValue ?? "", more: max(0, (o["tiles"]?.arrayValue?.count ?? 0) - 1), name: o["name"]?.stringValue ?? "", parts: parts,
                        kind: agent ? "\(provider) session" : "Terminal",
                        by: o["by"]?.stringValue == "another agent" ? "opened by another agent" : "")
         }
@@ -57,7 +61,8 @@ public enum EndWords {
         let rows = rows(r)
         if rows.count == 1 {
             let t = DelegationWords.lastOf(rows[0].tile)
-            return "End your \(rows[0].kind == "Terminal" ? "terminal" : rows[0].kind) in \(t.isEmpty ? "a tile" : t)"
+            let kind = rows[0].kind == "Terminal" ? "terminal" : rows[0].kind
+            return rows[0].more > 0 ? "End your \(kind) on \(SeveralWords.count(rows[0].more + 1))" : "End your \(kind) in \(t.isEmpty ? "a tile" : t)"
         }
         return "End \(rows.count) of your sessions"
     }

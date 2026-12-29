@@ -1244,9 +1244,9 @@ offline subscribers miss messages.
 ```
 bx ls | status | doctor
 bx new <path> [--runtime go|node|python] [--expose]
-bx logs [-f] <component>
-bx preview [<tile>] --text --out /tmp/page.png   # the page as your person sees it: its text, and a
-                                        # picture. No browser to install; no ?query, no presses
+bx logs [-f] [<component>]
+bx preview '[<tile>][?query]' --text    # the page as your person sees it, at that link: its text, and
+                                        # where its picture lies. No browser to install; no presses
 bx code prs [--from] | pr <target> --title <t> -m <msg> <patch>…
 bx code pr show|fetch|comment|close <n>   # cross-tile PRs (§Suggesting changes)
 bx api <component>                      # roles + API.md of anything

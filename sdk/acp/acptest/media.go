@@ -28,6 +28,14 @@ func (f *fake) media(text, cwd string) {
 		}
 		f.say(fmt.Sprintf("media: %d big pictures", n))
 		return
+	case strings.HasPrefix(text, "media relative"):
+		rel := "design/icon.png"
+		f.update(map[string]any{"sessionUpdate": acp.UpToolCall, "toolCallId": "m-relative", "title": "Read " + rel, "kind": "read", "status": "in_progress",
+			"locations": []map[string]any{{"path": rel}}, "rawInput": map[string]string{"path": rel}})
+		f.update(map[string]any{"sessionUpdate": acp.UpToolCallUpdate, "toolCallId": "m-relative", "status": "completed",
+			"content": []map[string]any{{"type": "content", "content": acp.ContentBlock{Type: "text", Text: "Showing " + rel}}}})
+		f.say("media: a picture by its short path")
+		return
 	case strings.HasPrefix(text, "media json"):
 		f.jsonAnswer()
 		f.say("media: an answer in JSON")

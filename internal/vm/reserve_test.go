@@ -198,3 +198,28 @@ func TestTileVMs(t *testing.T) {
 		t.Fatalf("emulated, allowed: %+v %q", st, why)
 	}
 }
+
+// The VMs of sessions on several tiles are booked to no tile: they are in
+// what all VMs hold and in UsedSeveral, and UsedBy names none of them.
+func TestSeveralTilesBookedApart(t *testing.T) {
+	m := &Manager{Root: t.TempDir()}
+	a, err := m.Reserve("apps/a", 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := m.Reserve(Several, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if by := m.UsedBy(); len(by) != 1 || by["apps/a"] != (Usage{1, 1024}) || m.UsedSeveral() != (Usage{1, 1024}) || m.Used() != (Usage{2, 2048}) {
+		t.Fatalf("by tile %+v, on several %+v, all %+v", by, m.UsedSeveral(), m.Used())
+	}
+	a()
+	b()
+	if m.UsedSeveral() != (Usage{}) || m.Used() != (Usage{}) {
+		t.Fatalf("not given back: on several %+v, all %+v", m.UsedSeveral(), m.Used())
+	}
+	if (*Manager)(nil).UsedSeveral() != (Usage{}) {
+		t.Fatal("nil manager")
+	}
+}

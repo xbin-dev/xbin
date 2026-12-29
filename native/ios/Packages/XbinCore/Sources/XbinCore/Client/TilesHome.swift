@@ -23,6 +23,10 @@ public struct TileHomeQuestion: Sendable, Equatable, Identifiable {
     /// false: this workspace lets nobody trust a tile (`forbidden`: why).
     public var allowed: Bool
     public var forbidden: String
+    /// Who else can change it, everyone of them, each once: the owner where
+    /// that isn't the person, then the others, then who could before (the
+    /// web's homeSetWords).
+    public var who: [String] = []
     public var id: String { tile }
 
     /// `trust`: xbind's question; nil: not one.
@@ -46,6 +50,11 @@ public struct TileHomeQuestion: Sendable, Equatable, Identifiable {
         let admins = Set(list("pastAdmins"))
         past = list("past").map { id in beside(id, names[id]?.stringValue) + (admins.contains(id) ? " (was a workspace admin)" : "") }
             + (t["pastMore"]?.boolValue == true || (t["pastMore"]?.intValue ?? 0) > 0 ? ["and others"] : [])
+        let kind = t["ownerKind"]?.stringValue ?? ""
+        let others = zip(list("editors"), editors).filter { kind != "person" || $0.0 != who }.map(\.1)
+        let before = zip(list("past"), past).map { admins.contains($0.0) ? $0.1 : "\($0.1) (before)" } + (past.count > list("past").count ? ["others (before)"] : [])
+        self.who = (["person", "org"].contains(kind) ? [owner] : []) + others + before
+        if self.who.isEmpty { self.who = ["the workspace"] }
         allowed = t["allowed"]?.boolValue != false
         forbidden = t["forbidden"]?.stringValue ?? ""
     }
@@ -101,15 +110,19 @@ public struct TilesHomeQuestion: Sendable, Equatable, Identifiable {
 
     public enum Words {
         public static func title(_ n: Int) -> String { n == 1 ? "Which home for this session?" : "Which home for these tiles?" }
+        private static func name(_ t: TileHomeQuestion?) -> String {
+            guard let t else { return "this tile" }
+            return t.name.isEmpty ? t.tile.split(separator: "/").last.map(String.init) ?? t.tile : t.name
+        }
         /// `now`: somebody else can change one of them today, not only before.
-        public static func intro(_ n: Int, now: Bool) -> String {
-            let what = n == 1 ? "this tile's code" : "these tiles' code"
+        public static func intro(_ tiles: [TileHomeQuestion], now: Bool) -> String {
+            let what = tiles.count == 1 ? "the code of \(name(tiles.first))" : "these tiles' code"
             return (now ? "Someone else can change \(what)." : "Someone else could change \(what) before.") + " What may it see of your home?"
         }
         public static let fresh = "Use a fresh home"
         public static let freshLine = "Nothing from your home is visible to these tiles"
-        public static func trust(_ n: Int) -> String { n == 1 ? "Trust this tile" : "Trust these \(n) tiles" }
-        public static let risk = "Their code, and whoever can change it, can read and change your home (git identity, SSH keys, logins) and use your saved sign-in."
+        public static func trust(_ tiles: [TileHomeQuestion]) -> String { tiles.count == 1 ? "Trust \(name(tiles.first))" : "Trust these \(tiles.count) tiles" }
+        public static func risk(_ n: Int) -> String { "\(n == 1 ? "Its" : "Their") code, and whoever can change it, can read and change your home (git identity, SSH keys, logins) and use your saved sign-in." }
         public static let changed = "A tile changed while you were deciding. Look again."
     }
 }

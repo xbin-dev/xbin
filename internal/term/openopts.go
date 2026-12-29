@@ -68,10 +68,11 @@ func (m *Manager) setHome(p auth.Principal, o *openOpts, pl homePlan) {
 		}
 		o.scopes = slices.DeleteFunc(slices.Clone(o.scopes), func(s Scope) bool { return s.ID == NetHost })
 	}
-	o.readable, o.rootFiles, o.hide = nil, nil, nil
+	o.readable, o.rootFiles, o.hide, o.apart = nil, nil, nil, nil
 	if o.restricted {
 		if m.TermView != nil { // D40 allow-list view
 			o.readable, o.rootFiles = m.TermView(p)
+			o.apart = m.nestedApart(p, o.readable) // nestedtiles.go
 		} else if m.HiddenTiles != nil { // deny-list fallback
 			o.hide = m.HiddenTiles(p)
 		}

@@ -16,7 +16,8 @@
  */
 import { html, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
-import { homeChoiceWords, homeOf, homeQuestion, SHOW_FIRST } from '/vendor/agent-signins.js';
+import { homeChoiceWords, homeSetWords, homeOf, homeQuestion, SHOW_FIRST } from '/vendor/agent-signins.js';
+import { isSet, trustOf } from '/vendor/agent-several-words.js';
 
 export { homeQuestion, homeBody } from '/vendor/agent-signins.js';
 
@@ -25,9 +26,9 @@ export function homeRow(req, ticks = null) {
   const h = homeOf(req);
   if (!h || h.mode === 'own') return nothing; // their own home, as ever: nothing to say
   const q = homeQuestion(req);
-  if (!q) return html`<dt>Home</dt><dd data-row="home" data-home="fresh"><span class="small">Fresh: nothing from your home is visible to this tile</span></dd>`;
+  if (!q) return html`<dt>Home</dt><dd data-row="home" data-home="fresh"><span class="small">Fresh: nothing from your home is visible to ${isSet(req) ? 'them' : 'this tile'}</span></dd>`;
   const t = ticks || {};
-  const w = homeChoiceWords(q, !!t.all);
+  const w = isSet(req) ? homeSetWords(trustOf(req), !!t.all) : homeChoiceWords(q, !!t.all); // (on several tiles: once for all somebody else can change)
   const trust = t.home === 'trust';
   const pick = (v) => (e) => { if (e.target.checked) t.set({ home: v, trust: v === 'trust' }); };
   return html`<dt>Home</dt><dd data-row="home" data-home=${trust ? 'trust' : 'fresh'}>

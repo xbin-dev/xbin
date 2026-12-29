@@ -72,7 +72,9 @@ GET    /runtime                    admin. full runtime visibility →
                                    cur:{t,cpu,mem,rbps,wbps,riops,wiops,pids},
                                    series:[point…]}],active:{intervalSec,
                                    cur:{t,apps,terminals,sub},series:[{t,apps,
-                                   terminals,sub}…]}}} — stats is the live
+                                   terminals,sub}…]},several?:[{id,kind,
+                                   user?,label?,tiles,started,memMax?,cur,
+                                   series}]}} — stats is the live
                                    per-tile sampler (~2s cadence, ~3 min of
                                    points; demand-driven — sampling runs only
                                    while /runtime is being polled). active
@@ -100,6 +102,13 @@ GET    /runtime                    admin. full runtime visibility →
                                    with ?long=1 (the rest of the answer as
                                    without it); the summary always. An older
                                    xbind sends no active, or one without long.
+                                   several (D441; absent while there is none)
+                                   is each running session on several tiles
+                                   (kind terminal | agent, label an agent's
+                                   provider, tiles its first one first), with
+                                   cur and series as a tile's: what it uses is
+                                   in no tile of tiles. memMax is the memory its
+                                   cgroup holds it to, bytes; absent with no cap.
                                    cpu is % of
                                    one core; rbps/wbps + riops/wiops are
                                    syscall-level I/O rates (includes FUSE-backed
@@ -289,7 +298,12 @@ GET    /sandboxes?tile=            admin. every sandbox xbind runs (D112) →
                                    active counts it),owner?,name?,
                                    status?,personal? (a person's terminal
                                    or agent session on a partitioned tile,
-                                   or on several, listed without its name),uptimeSec,
+                                   or on several, listed without its name),
+                                   owners? (of a session on several tiles:
+                                   who owns them, each once, "workspace" for
+                                   no one),memMax? (of one, too: the memory
+                                   its cgroup holds it to, bytes; absent with
+                                   no cap),uptimeSec,
                                    stats?:{cpu,mem,pids,
                                    scope}}], disks:[{kind (terminal|tile|
                                    person-terminal),
@@ -309,7 +323,10 @@ GET    /sandboxes?tile=            admin. every sandbox xbind runs (D112) →
                                    available,reason?,emulated?,note?,accel?,
                                    forced?,assets:{piece:path},missing?:[…],
                                    kvm?,emulation?,policy,stored,used,
-                                   usedTiles,usedBy:{<tile>:{vms,memMiB}}},
+                                   usedTiles,usedBy:{<tile>:{vms,memMiB}},
+                                   usedSeveral?:{vms,memMiB} (the VMs of
+                                   sessions on several tiles, D441: of used,
+                                   and in no tile's usedBy)},
                                    tileSandboxes:{cgroup,flows:{used,cap},
                                    total:{memMiB:{used,cap},pids:{used,cap}},
                                    policyError,lowDisk,trash:{entries,
@@ -470,7 +487,7 @@ GET    /tile-build?tile=<p>        terminal level on the tile, or its own
                                    reload now, below). the tile's hold
                                    (D344) → {tile, enabled, held, changed,
                                    paths?, sessions, since?, building?,
-                                   tiles?, liveReload}: enabled is the workspace
+                                   tiles?, liveReload, failed?}: enabled is the workspace
                                    setting agentTurnHold; held: a coding
                                    agent session works on it; changed: the
                                    files saved and not built since (paths:
@@ -481,7 +498,10 @@ GET    /tile-build?tile=<p>        terminal level on the tile, or its own
                                    many the session has that holds it, when
                                    it has several (D441); liveReload:
                                    the deployment saves drive ("" while
-                                   live reload is paused). ?tile= defaults
+                                   live reload is paused); failed: why its
+                                   last build or start failed, in one line,
+                                   until one goes well (the version before
+                                   it may be serving). ?tile= defaults
                                    to the caller's own tile. 400 a sealed
                                    component or tile+name; 403; 404
 POST   /tile-build?tile=<p>        the same. build and reload the tile now,
@@ -679,7 +699,7 @@ GET    /tiles/runtime/procs?tile=<path>
                                    terminal level on the tile. {tile, at,
                                    canKill, sandboxes: [{id, kind, name?,
                                    deployment?, partition?, owner?, mine,
-                                   mode, parent?, started, status, usage:
+                                   mode, tiles?, parent?, started, status, usage:
                                    {cpu, mem, pids, ioRead?, ioWrite?},
                                    limit: {mem?, cpu?, pids?}, procs: [{pid,
                                    hostPid?, ppid, start, first?, name, cmd?,
@@ -732,7 +752,19 @@ sandboxes they drive themselves (`mine`: their own terminal and agent
 sessions, their own partition's backend); every other sandbox is only
 counted, in `others.sandboxes`. An admin gets every sandbox; another
 person's session on a partitioned tile keeps its `owner` and has no
-`name` (PD-09). A command line can hold secrets: `cmd` is given for the
+`name` (PD-09), and so does one on several tiles.
+A session of the caller's own that its routes would refuse them
+([agents.md](/docs/protocol/agents.md)) is another's here: one on several
+tiles once they lost one of them, and, for an admin viewing as a person, that
+person's sessions on several tiles, on a partitioned tile, with their saved
+sign-in or with an encrypted home; their partition's backend too.
+
+A session on several tiles (D441) is in the listing of each of them, with
+`tiles`: all of them, its first one first. What it uses and its processes
+are on none of them alone: the values of `usage` are `null`, `limit` is
+empty and `procs` too, and `GET /sandboxes` and `GET /runtime` have its use.
+
+A command line can hold secrets: `cmd` is given for the
 tile's shared backends and the sandboxes the caller drives — for admins
 too — and every other process has its `name` alone. `canKill` says the
 caller may use the two routes below.
@@ -829,25 +861,56 @@ D441. A session that has several tiles
 them from before its agent has a prompt, and lets go of all in one step when
 the turn ends. What it changed is then one change:
 
-- All tiles that were saved **build at once**. A new version starts beside the
-  one that serves, as after any save, and once it is up it **waits** until every
-  other one is up or has failed, five minutes at most; its phase is `starting`
-  until then. Then all take over within milliseconds, each with its `build-ok`,
-  and a version that was replaced takes connections for 250 ms more. The
-  `reload` events of all of them follow, also of the tiles that only have pages.
-  On a tile by itself `reload` comes before the build, as ever.
+- All tiles that were saved **build at once**, and **no new version starts before
+  every one is compiled** or has failed; what a `setup` script installs counts as
+  compiling. The phase of one that is compiled and waits stays `building`. Then all
+  start beside the ones that serve, as after any save, and one that is up **waits**
+  until every other one is up or has failed; its phase is `starting` until then.
+  Then all take over within milliseconds, each with its `build-ok`. A small
+  machine compiles a few at a time, and starts as many: two, or half of its
+  processors where that is more. The two waits end five minutes after the first
+  one was compiled at the latest.
+- So a new version that changes stored data when it starts (a migration) does
+  that beside the version it replaces for as long as the slowest of them takes to
+  start, not to compile. On a tile by itself it is as long as its own start takes.
+- The `reload` events of all of them follow, also of the tiles that only have
+  pages. On a tile by itself `reload` comes before the build, as ever.
 - A tile that doesn't build or start keeps its version (`build-error`), and the
-  others go live.
-- **Not waiting**: a tile whose backend doesn't run (nobody is served by it, and
-  another tile's start may be asking it), a VM backend with file resources (its
-  old version has to stop first), a person's partition, a tile a deploy or a
-  restart is asked for meanwhile. A save or a grant that comes while a new
-  version waits has it built again, in its place.
+  others go live. Its own `reload` comes right before the `build-error`, not with
+  theirs: as after a save, a `reload` after a failure means that the failure is over.
+- **Work a tile does by itself** (a timer, a poll, a chat connection it holds) is done
+  by both versions from the moment the new one starts until the old one ends. On a tile
+  by itself that is its own start and the 250 ms after it; here it is until the last of
+  the tiles has started, as a rule seconds, five minutes at most. Work that mustn't be
+  done twice needs a lock or a mark in the tile's data
+  ([elements.md](/docs/elements.md#runtimes--backend-lifecycle)).
+- Only the saves in these tiles are handed over when the turn ends. Everybody
+  else's keep the 300 ms in which a save's files are gathered.
+- **A backend that isn't running** is built and started as well, unless it may
+  not run (disabled, offloaded, held). It takes over as soon as it is up, and
+  the others don't wait for it. At most two of these are built at once, or a
+  quarter of the machine's processors where that is more; one that is asked for
+  before its turn is built at once. Its start has the cause `reload` in the
+  tile's history, and it stops after the idle time like any other. A deployment
+  that isn't the primary is left for its next request once half of the 12 that
+  may run at once are taken, and so is a partitioned tile's instance of a person
+  who isn't using it. Only a turn's end of a session on several tiles does this:
+  after a save, or a turn of a session on one tile, a backend that isn't running
+  stays idle until its next request.
+- **Not waiting**: a person's partition, a tile a deploy or a restart is asked for
+  meanwhile, and a VM backend with file resources once it is up: its old version
+  has to stop before it starts, which it does when all are compiled. A save or a
+  grant that comes while a new version waits has it built again, in its place; the
+  others wait for that, also those that have started.
 - A paused tile, one whose live reload follows a deployment with an assigned
   branch, and one another session works on do what they do for a session on one
   tile: nothing, the branch check, and going live when that session stops.
 - **Build now** of one of the tiles is that tile's alone. The coding agent's
   `tile_build` without a tile builds all of them that have changes as one change.
+- **A turn that stops to ask** its person something lets go as well, and goes on once
+  it is answered, while what it let go of may still be building. `tile_build` without
+  a tile then waits for that build and answers how it went, and so does the next
+  request that builds first; what was saved since is built after it.
 - **Build first**: a request with any of the session's tokens to any of its
   tiles builds all that changed first. The answer says it for all of them:
   `X-XBin-Build: ok; ms=<n>; tiles=<tile>,<tile>` or `X-XBin-Build: failed;
@@ -856,9 +919,14 @@ the turn ends. What it changed is then one change:
   named, then `+<n>`).
 - **What failed after the turn** is told to the agent, which nobody else would
   tell: xbind sends it a message of its own (`message.delta` with `from: "xbin"`)
-  that names each tile and says why, and the agent goes on. Only to a session
-  whose turn ended by itself, that waits for nobody and to which nobody wrote
-  meanwhile, and twice in a row at most.
+  that names each tile and says why, whether its version from before serves on or
+  nothing does, and the agent goes on. It also says which of the tiles it changed are
+  live, and which are not for another reason: live reload is paused, the deployment is
+  assigned a branch, another session works there. Only to a session whose turn ended
+  by itself and that waits for nobody, and twice in a row at most. Where it let go more
+  than once, it is told when the last of these builds has ended; where somebody wrote
+  meanwhile, when that turn has ended, of what fails then. What `tile_build` has
+  answered it isn't told again.
 
 ## Alerts
 
@@ -950,7 +1018,12 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    passing): a backend under memory
                                    pressure at its cap that wasn't killed
                                    — before D203 it was oom; pids (warn,
-                                   passing): at its pids cap. Kind
+                                   passing): at its pids cap. oom and pids
+                                   of a session on several tiles (D441):
+                                   one alert, its tile the first of them;
+                                   the message names them all to an admin
+                                   and to whoever reads each, and says how
+                                   many to another reader of the first. Kind
                                    tile-name (warn; admins and whoever
                                    reads the tile the directory sits in):
                                    a directory not registered as a tile

@@ -2,6 +2,7 @@ package boot
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -14,6 +15,8 @@ import (
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/turnhold"
+	"github.com/xbin-dev/xbin/internal/util"
+	"github.com/xbin-dev/xbin/internal/watch"
 )
 
 // sevGate is an lrGate with assigned branches.
@@ -21,22 +24,38 @@ type sevGate struct {
 	lrGate
 	guarded map[string]bool
 	seen    []string
+	check   func(deploy func(bool)) // non-nil: the branch check
 }
 
 func (g *sevGate) Branches(tile, _ string) (bool, bool) { return g.guarded[tile], g.guarded[tile] }
-func (g *sevGate) GuardBatch(c *registry.Component, dep string, _ bool, _ func(bool)) {
+func (g *sevGate) GuardBatch(c *registry.Component, dep string, _ bool, deploy func(bool)) {
 	g.seen = append(g.seen, c.Path+"@"+dep)
+	if g.check != nil {
+		g.check(deploy)
+	}
 }
 
 // sevRun is the runner of a session's several tiles: what it was asked, and
-// its answers.
+// its answers. It says a failure as the runner does, unless one is quiet: a
+// build that somebody asked for before had failed and said so.
 type sevRun struct {
 	t      *testing.T
+	hub    *events.Hub
 	ch     <-chan events.Event
 	asked  []string
 	res    map[string]runner.BuildResult
-	before []string // the events published before the tiles took over
-	during func()
+	quiet  map[string]bool
+	leads  map[string]func()
+	before []string    // the events published before the tiles took over
+	during func(n int) // called while the n-th group is built
+}
+
+func (r *sevRun) BeforeError(tile, dep string, do func()) func() {
+	if r.leads == nil {
+		r.leads = map[string]func(){}
+	}
+	r.leads[tile+"@"+dep] = do
+	return func() { delete(r.leads, tile+"@"+dep) }
 }
 
 func (r *sevRun) ChangedSaved(*registry.Component, string, time.Time) {
@@ -55,17 +74,47 @@ func (r *sevRun) Together(_ context.Context, cs []runner.Change, now bool, each 
 		}
 	}
 	r.asked = append(r.asked, line)
-	if r.during != nil {
-		r.during()
-	}
-	r.before = append(r.before, lrDrain(r.t, r.ch)...)
+	res := make([]runner.BuildResult, len(cs))
 	for i, c := range cs {
-		res, ok := r.res[c.C.Path]
-		if !ok {
-			res = runner.BuildResult{OK: true, Gen: 2, Backend: true, DurationMs: 7}
+		var ok bool
+		if res[i], ok = r.res[c.C.Path]; !ok {
+			res[i] = runner.BuildResult{OK: true, Gen: 2, Backend: true, DurationMs: 7}
 		}
-		res.Tile = c.C.Path
-		each(i, res)
+		if res[i].Tile = c.C.Path; c.Dep != util.MainDeployment {
+			res[i].Deployment = c.Dep
+		}
+	}
+	if r.during != nil {
+		r.during(len(r.asked))
+	}
+	for i, c := range cs {
+		if !res[i].OK && !res[i].Stopped && !r.quiet[c.C.Path] {
+			if do := r.leads[c.C.Path+"@"+c.Dep]; do != nil {
+				do()
+			}
+			r.hub.Publish(events.Event{Type: "build-error", Component: c.C.Path, Text: res[i].Error})
+		}
+	}
+	r.before = append(r.before, published(r.t, r.ch)...)
+	for i := range cs {
+		each(i, res[i])
+	}
+}
+
+// published is lrDrain, in the order they were published.
+func published(t *testing.T, ch <-chan events.Event) (out []string) {
+	t.Helper()
+	for {
+		select {
+		case e := <-ch:
+			b, err := json.Marshal(e)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, string(b))
+		default:
+			return out
+		}
 	}
 }
 
@@ -85,8 +134,17 @@ func newSeveral(t *testing.T) (*several, *sevRun, *sevGate, func() []string) {
 	hub := events.NewHub()
 	ch, cancel := hub.Subscribe(nil)
 	t.Cleanup(cancel)
-	run := &sevRun{t: t, ch: ch, res: map[string]runner.BuildResult{}}
-	return &several{reg: reg, gate: gate, hub: hub, run: run}, run, gate, func() []string { return lrDrain(t, ch) }
+	run := &sevRun{t: t, hub: hub, ch: ch, res: map[string]runner.BuildResult{}, quiet: map[string]bool{}}
+	return &several{reg: reg, gate: gate, hub: hub, run: run}, run, gate, func() []string { return published(t, ch) }
+}
+
+// letGo is what session s1 let go of; built keeps how it went.
+func letGo(built *map[string]turnhold.Built, changed ...turnhold.Changed) turnhold.LetGo {
+	return turnhold.LetGo{ID: "s1", Tiles: []string{"apps/a", "apps/b", "apps/c"}, Changed: changed, Built: func(res map[string]turnhold.Built) {
+		if built != nil {
+			*built = res
+		}
+	}}
 }
 
 func changedTiles(tiles ...string) []turnhold.Changed {
@@ -104,7 +162,8 @@ func TestReleaseSeveral(t *testing.T) {
 	sv, run, gate, events := newSeveral(t)
 	ch := changedTiles("apps/b", "apps/paused", "apps/a", "apps/guarded", "apps/dev", "apps/gone")
 	ch[2].Restart = false // apps/a: its native entry alone
-	sv.release("s1", nil, ch)
+	var built map[string]turnhold.Built
+	sv.release(letGo(&built, ch...))
 	if want := []string{"saved apps/a@main(pages) apps/b@main apps/dev@dev"}; !slices.Equal(run.asked, want) {
 		t.Fatalf("asked %q, want %q", run.asked, want)
 	}
@@ -112,113 +171,66 @@ func TestReleaseSeveral(t *testing.T) {
 		t.Errorf("published before the tiles took over: %q", run.before)
 	}
 	want := []string{lrReloadEv("apps/a"), lrReloadEv("apps/b"), lrDepReloadEv("apps/dev", "dev")}
-	slices.Sort(want)
 	if got := events(); !slices.Equal(got, want) {
 		t.Errorf("published %q, want %q", got, want)
 	}
 	if !slices.Equal(gate.moved, []string{"apps/paused"}) || !slices.Equal(gate.seen, []string{"apps/guarded@main"}) {
 		t.Errorf("the paused tile %q, the guarded one %q", gate.moved, gate.seen)
 	}
-	sv.release("s1", nil, nil) // a turn that saved nothing
-	if len(run.asked) != 1 {
-		t.Errorf("a turn without a save built: %q", run.asked)
+	for tile, words := range map[string]string{"apps/a": "", "apps/b": "", "apps/dev": "", "apps/paused": "is paused", "apps/guarded": "assigned a branch", "apps/gone": "no such tile"} {
+		b, ok := built[tile]
+		if !ok || (b.Err == nil) != (words == "") || b.OK != (words == "") || b.Err != nil && !strings.Contains(b.Err.Error(), words) {
+			t.Errorf("who waits for %s hears %+v (%v)", tile, b, ok)
+		}
+	}
+	sv.release(letGo(nil)) // a turn that saved nothing
+	if len(run.asked) != 1 || len(sv.news) != 0 {
+		t.Errorf("a turn without a save built %q, kept %v", run.asked, sv.news)
 	}
 }
 
-// Who is told of what failed: an agent at rest, of what still fails, once.
-func TestReleaseSeveralTellsTheAgent(t *testing.T) {
-	sv, run, _, _ := newSeveral(t)
-	bad := runner.BuildResult{Phase: runner.PhaseBuild, Error: "main.go:3:1: syntax error", Gen: 4}
-	run.res["apps/b"] = bad
-	rests, inTurn := true, false
-	broken := map[string]bool{"apps/b": true, "apps/c": true}
-	var told []string
-	sv.rest = func(string) (uint64, bool, bool) { return 11, rests, inTurn }
-	sv.failing = func(tile, dep string) bool { return broken[tile] && dep == "main" }
-	sv.tell = func(_ context.Context, id string, mark uint64, text string) bool {
-		told = append(told, fmt.Sprintf("%s %d %s", id, mark, text))
-		return true
-	}
-	tiles := []string{"apps/a", "apps/b", "apps/c"}
-	take := func() []string { out := told; told = nil; return out }
-
-	sv.release("s1", tiles, changedTiles("apps/a", "apps/b"))
-	got := take()
-	if len(got) != 1 || !strings.HasPrefix(got[0], "s1 11 Your turn ended and what you changed in this session's tiles went live, except in apps/b.\n") ||
-		!strings.Contains(got[0], "\napps/b doesn't build; its version from before serves on, beside the new versions of the others.\nmain.go:3:1: syntax error\n") {
-		t.Fatalf("told %q", got)
-	}
-	// the next turn mends nothing and saves nothing: told once
-	sv.release("s1", tiles, nil)
-	if got := take(); got != nil {
-		t.Fatalf("told again %q", got)
-	}
-	// it asks its person something while a tile fails: told at the turn's end…
-	rests, inTurn = false, true
-	sv.release("s1", tiles, changedTiles("apps/b"))
-	if got := take(); got != nil {
-		t.Fatalf("an agent that waits for its person was told %q", got)
-	}
-	rests, inTurn = true, false
-	sv.release("s1", tiles, changedTiles("apps/a"))
-	if got := take(); len(got) != 1 || !strings.Contains(got[0], "apps/b doesn't build") {
-		t.Fatalf("after its turn it was told %q", got)
-	}
-	// …unless it was mended meanwhile, by it or by somebody else
-	rests, inTurn = false, true
-	sv.release("s1", tiles, changedTiles("apps/b"))
-	broken["apps/b"] = false
-	rests, inTurn = true, false
-	sv.release("s1", tiles, nil)
-	if got := take(); got != nil {
-		t.Fatalf("told of a tile that runs: %q", got)
-	}
-	// a turn its person stopped, or that broke off: nobody is told, then or later
-	broken["apps/b"], rests = true, false
-	sv.release("s1", tiles, changedTiles("apps/b"))
-	rests = true
-	sv.release("s1", tiles, nil)
-	if got := take(); got != nil {
-		t.Fatalf("told after a turn that was stopped: %q", got)
-	}
-	if len(sv.owed) != 0 {
-		t.Errorf("kept %v", sv.owed)
-	}
-	// a tile that was disabled meanwhile is no fault of its code
-	bad.Stopped = true
-	run.res["apps/b"] = bad
-	sv.release("s1", tiles, changedTiles("apps/b"))
-	if got := take(); got != nil {
-		t.Fatalf("told of a tile that was stopped: %q", got)
-	}
-	// when it rests is asked before anything is built: who writes meanwhile is heard
-	bad.Stopped = false
-	run.res["apps/b"] = bad
-	asked := false
-	sv.rest = func(string) (uint64, bool, bool) { asked = true; return 12, true, false }
-	run.during = func() {
-		if !asked {
-			t.Error("built before the session was looked at")
+// The pages of a tile that fails reload right before that is said, once, as
+// after any save: a reload that comes later says that the tile is well. The
+// others' reload after they took over.
+func TestReloadComesBeforeTheFailure(t *testing.T) {
+	sv, run, _, events := newSeveral(t)
+	run.res["apps/b"] = runner.BuildResult{Phase: runner.PhaseBuild, Error: "oops", Gen: 1}
+	fails := `{"type":"build-error","component":"apps/b","text":"oops"}`
+	for name, build := range map[string]func(){
+		"a turn's end": func() { sv.release(letGo(nil, changedTiles("apps/a", "apps/b")...)) },
+		"a build now":  func() { sv.buildEach(context.Background(), changedTiles("apps/a", "apps/b")) },
+	} {
+		run.before = nil
+		build()
+		if want := []string{lrReloadEv("apps/b"), fails}; !slices.Equal(run.before, want) {
+			t.Errorf("%s: as it failed %q, want %q", name, run.before, want)
+		}
+		if got := events(); !slices.Equal(got, []string{lrReloadEv("apps/a")}) {
+			t.Errorf("%s: after the others took over %q", name, got)
+		}
+		if len(run.leads) != 0 {
+			t.Errorf("%s: a later failure would still be led by this one's reload", name)
 		}
 	}
-	sv.release("s1", tiles, changedTiles("apps/b"))
-	if got := take(); len(got) != 1 || !strings.HasPrefix(got[0], "s1 12 ") {
-		t.Errorf("told %q", got)
+	// it failed before, for somebody who asked for it: said again after the reload
+	run.quiet["apps/b"], run.before = true, nil
+	why := "it doesn't build"
+	sv.failing = func(tile, dep string) string { return why }
+	sv.release(letGo(nil, changedTiles("apps/b")...))
+	if got, want := events(), []string{lrReloadEv("apps/b"), `{"type":"build-error","component":"apps/b","text":"it doesn't build"}`}; !slices.Equal(got, want) || run.before != nil {
+		t.Errorf("a failure from before: %q, then %q, want %q", run.before, got, want)
 	}
-}
-
-func TestFailedWords(t *testing.T) {
-	s := failedWords([]string{"apps/a", "apps/b", "apps/c"}, []runner.BuildResult{
-		{Tile: "apps/a", Phase: runner.PhaseStart, Error: "backend did not become healthy", Log: []string{"boom"}},
-		{Tile: "apps/b", Phase: runner.PhaseBuild, Error: strings.Repeat("x.go:1: é\n", 4000), Gen: 3},
-	})
-	for _, want := range []string{"except in apps/a and apps/b.\n", "\napps/a doesn't start; nothing serves it now.\nbackend did not become healthy\nIts log:\nboom\n", "\napps/b doesn't build; its version from before serves on", "\n[cut]\n", "tile_build"} {
-		if !strings.Contains(s, want) {
-			t.Errorf("no %q in\n%s", want, s)
-		}
+	// …or it only may not run now
+	why = ""
+	sv.release(letGo(nil, changedTiles("apps/b")...))
+	if got := events(); !slices.Equal(got, []string{lrReloadEv("apps/b")}) {
+		t.Errorf("nothing failed: %q", got)
 	}
-	if len(s) > 14000 {
-		t.Errorf("%d bytes", len(s))
+	run.res["apps/dev"] = runner.BuildResult{Error: "oops"}
+	run.quiet["apps/dev"], why = true, "oops"
+	sv.release(letGo(nil, changedTiles("apps/dev")...))
+	if got, want := events(), []string{lrDepReloadEv("apps/dev", "dev"), `{"type":"deployments","component":"apps/dev","data":{"op":"build","deployment":"dev","phase":"error","text":"oops"}}`}; !slices.Equal(got, want) {
+		t.Errorf("a deployment that isn't the primary: %q, want %q", got, want)
 	}
 }
 
@@ -228,10 +240,10 @@ func TestBuildEach(t *testing.T) {
 	sv, run, _, events := newSeveral(t)
 	run.res["apps/b"] = runner.BuildResult{Phase: runner.PhaseBuild, Error: "oops", Gen: 1}
 	out := sv.buildEach(context.Background(), changedTiles("apps/b", "apps/paused", "apps/a", "apps/guarded", "apps/gone"))
-	if want := []string{"now apps/a@main apps/b@main"}; !slices.Equal(run.asked, want) || len(run.before) != 0 {
+	if want := []string{"now apps/a@main apps/b@main"}; !slices.Equal(run.asked, want) || len(run.before) != 2 {
 		t.Fatalf("asked %q, want %q; published before %q", run.asked, want, run.before)
 	}
-	if got := events(); !slices.Equal(got, []string{lrReloadEv("apps/a"), lrReloadEv("apps/b")}) {
+	if got := events(); !slices.Equal(got, []string{lrReloadEv("apps/a")}) {
 		t.Errorf("published %q", got)
 	}
 	if a, b := out["apps/a"], out["apps/b"]; a.Err != nil || !a.OK || b.Err != nil || b.OK || b.Error != "oops" {
@@ -298,5 +310,60 @@ func TestBuildAllHeadersBounded(t *testing.T) {
 	}
 	if h := buildAllHeaders(tiles, res); h != nil {
 		t.Errorf("nothing was built: %v", h)
+	}
+}
+
+// Before a session's tiles are driven its own last saves are handed over, and
+// nobody else's: another tile's, half saved, or that of a tile nested in one
+// of them, keeps its debounce (an hour here).
+func TestSettleSavesOfTheTilesAlone(t *testing.T) {
+	ws := testWS(t)
+	lrWriteFiles(t, ws, map[string]string{"apps/a/xbin.json": `{}`, "apps/a/in/xbin.json": `{}`, "apps/b/xbin.json": `{}`, "apps/z/xbin.json": `{}`})
+	reg, err := registry.Open(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := watch.New(ws, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	got := make(chan []string, 4)
+	go func() {
+		for ev := range w.C {
+			got <- slices.Sorted(slices.Values(ev.Paths))
+			w.Handled()
+		}
+	}()
+	lrWriteFiles(t, ws, map[string]string{"apps/z/one.js": "1", "apps/a/x.js": "1", "apps/a/in/x.js": "1", "apps/b/x.js": "1", "notes.txt": "1"})
+	st := &State{Reg: reg, watcher: w}
+	st.settleSaves([]string{"apps/a", "apps/b"})
+	if ps := <-got; !slices.Equal(ps, []string{"apps/a/x.js", "apps/b/x.js"}) || len(got) != 0 {
+		t.Errorf("handed over %q", ps)
+	}
+	if busy, _ := w.Activity(); !busy {
+		t.Error("the other saves are forgotten")
+	}
+}
+
+// A save of a tile whose live reload is paused is told to the hold, any other
+// isn't.
+func TestNotePaused(t *testing.T) {
+	sv, _, gate, _ := newSeveral(t)
+	var got []turnhold.LetGo
+	tr := &turnhold.Tracker{ReleaseAll: func(l turnhold.LetGo) { got = append(got, l) }}
+	hs := []turnhold.Held{{Tile: "apps/a"}, {Tile: "apps/paused"}}
+	tr.HoldAll("s1", hs, true)
+	reload := map[string]*registry.Component{}
+	for _, tile := range []string{"apps/a", "apps/paused"} {
+		reload[tile], _ = sv.reg.Component(tile)
+	}
+	notePaused(tr, gate, reload)
+	tr.HoldAll("s1", hs, false)
+	for busy, _ := tr.Activity(); busy; busy, _ = tr.Activity() {
+		time.Sleep(time.Millisecond)
+	}
+	if len(got) != 1 || !slices.Equal(got[0].Paused, []string{"apps/paused"}) {
+		t.Errorf("let go of %+v", got)
 	}
 }

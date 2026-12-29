@@ -25,7 +25,8 @@ package term
 //
 // It is its person's alone (severalBar): no admin's pass, no view-as, no
 // tile's credential but its own — not even another terminal's on its first
-// tile, which could otherwise have an agent write all the others.
+// tile, which could otherwise have an agent write all the others. Their
+// workspace agent reaches it as their other sessions (severaldelegate.go).
 
 import (
 	"errors"
@@ -238,7 +239,7 @@ func (m *Manager) gateTile(p auth.Principal, name string, ceil *Session) (string
 	case why != "" || !p.CanReadTile(tile):
 		return "", errors.New(noSuchTile)
 	case !m.mayOpenOn(p, tile, ceil):
-		return "", errors.New(noTerminalLevel)
+		return "", m.noLevel(p, tile, ceil)
 	case !dirWithoutLink(m.Root, tile):
 		return "", errTileLink
 	}
@@ -280,10 +281,12 @@ func (m *Manager) tilesThere(recorded []string) (there, gone []string) {
 // themselves, while they may open a session on each of its tiles that is
 // still there; and a token of the session itself, which does with it what
 // an ordinary session's does. Nobody else: no admin, nobody viewing as its
-// person, no workspace agent, and no tile's credential — another session's
-// token on one of its tiles, a page's, a backend's. The one session whose
-// token does reach it is the one that opened it (`bx agent run`), which has
-// all of its tiles.
+// person, and no tile's credential — another session's token on one of its
+// tiles, a page's, a backend's. The one session whose token does reach it is
+// the one that opened it (`bx agent run`), which has all of its tiles. A
+// person's workspace agent passes as they do: what it may know of a session
+// and do with it, the delegate gate asks of each tile
+// (internal/server/delegateseveral.go).
 func (m *Manager) severalBar(s *Session, p auth.Principal) string {
 	switch {
 	case s.homeKey != HomeKey(p):
@@ -293,8 +296,6 @@ func (m *Manager) severalBar(s *Session, p auth.Principal) string {
 		return "session belongs to another user"
 	case p.ViewAs():
 		return "viewing as someone opens no session of theirs on several tiles"
-	case p.Agent != "":
-		return "a workspace agent opens no session on several tiles: it is its person's alone"
 	case p.Component != "" && !m.severalToken(s, p):
 		return "a session on several tiles is opened by its person themselves, not with a tile's credentials or another terminal's token"
 	}

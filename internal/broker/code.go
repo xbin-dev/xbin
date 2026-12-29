@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/confine"
@@ -150,12 +151,20 @@ func isRepo(dir string) bool {
 	return err == nil
 }
 
+// initLocks has a lock for each directory gitInitComponent was asked about.
+var initLocks sync.Map
+
 // gitInitComponent makes a component directory its own git repo with a baseline
 // commit, unless it already is one. Idempotent and non-destructive: a component
 // terminal edits + commits inside this repo even though the workspace root is
 // read-only to it (plans/runtime.md). The identity is only for the baseline
-// commit; the owner/agents author later commits.
+// commit; the owner/agents author later commits. Asked for one directory
+// twice at once (a session opening while a tile is made), the second waits:
+// what it finds then has its baseline.
 func gitInitComponent(root, dir string) error {
+	mu, _ := initLocks.LoadOrStore(dir, new(sync.Mutex))
+	mu.(*sync.Mutex).Lock()
+	defer mu.(*sync.Mutex).Unlock()
 	if isRepo(dir) {
 		return nil
 	}
@@ -186,6 +195,23 @@ func (b *Broker) EnsureComponentRepos() {
 		if err := gitInitComponent(b.Reg.Root, c.Dir); err != nil {
 			slog.Debug("git init component", "path", c.Path, "err", err)
 		}
+	}
+}
+
+// EnsureTileRepo makes tile a repository of its own, where it isn't one yet:
+// it was written into the workspace by hand since xbind started, and is no
+// structure change of xbind's. A session on it asks before it opens
+// (term.Manager.TileRepo): its agent is told that a tile is one, and only
+// in one are its changes read. That tile alone is looked at. One that is
+// being made just now is its maker's, who gives it the history it should
+// have (SeedInstanceRepo, a clone).
+func (b *Broker) EnsureTileRepo(tile string) {
+	c, ok := b.Reg.Component(tile)
+	if !ok || c.Sealed || c.Unfilled || b.creatingAt(tile) { // (EnsureComponentRepos)
+		return
+	}
+	if err := gitInitComponent(b.Reg.Root, c.Dir); err != nil {
+		slog.Warn("a tile couldn't be made a git repository", "tile", tile, "err", err)
 	}
 }
 
@@ -310,7 +336,7 @@ func (b *Broker) apiCodeTree(w http.ResponseWriter, r *http.Request) {
 				}
 				return nil
 			}
-			if !d.Type().IsRegular() { // links (deps/…) are never followed; FIFOs and devices are no source
+			if !d.Type().IsRegular() || fsutil.IsTemp(name) { // links (deps/…) are never followed; FIFOs and devices are no source, nor is xbind's own write under way
 				return nil
 			}
 			info, _ := d.Info()

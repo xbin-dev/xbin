@@ -13,9 +13,9 @@ of a row say who may call it.
 POST   /preview                   a person, for themselves — a browser
                                    session or the app's bearer — or a
                                    person's terminal on a tile, for that
-                                   tile only. {tile | screen, shell?, at?,
-                                   viewport?: {width, height}, wait?,
-                                   fullPage?} → {ok, notice, url, title,
+                                   tile only. {tile | screen, shell?,
+                                   query?, at?, viewport?: {width,
+                                   height}, wait?, fullPage?} → {ok, notice, url, title,
                                    status, width, height, png, snapshot,
                                    frames: [{url, snapshot}], console,
                                    pageErrors, requestsFailed, ready,
@@ -45,10 +45,18 @@ What to render:
 | Body | Renders |
 |---|---|
 | `{"tile": "apps/x"}` | the tile's own page, filling the viewport |
+| `{"tile": "apps/x", "query": "order=17"}` | that page as a link to it with a query opens it, `/c/apps/x/?order=17` |
 | `{"screen": "Home"}` | the shell with that screen and its tiles — an id or a name (ids first, names without regard to case), your own screens and the org screens shared with you |
 | `{}` | your active screen |
 | `{"tile": "apps/x", "shell": true}` | the shell with the tile opened on its screen ([the D220 link](/docs/elements.md)) |
 
+`query` is what follows the `?` in a link to the tile's page: with or
+without its `?`, as the link has it (escapes stay), at most 2048 bytes. It
+is that one page's and nothing else can be made of it: a `#`, a control
+character and xbind's own names there (`frame`, `xbin_…`) are refused, and
+so is a `query` with `shell` or `screen`, since a link into the shell names
+a place in a tile by its fragment alone
+([links](/docs/elements.md#links-to-a-place-in-your-tile)).
 `at` is the tile's fragment (`#tab/sub`). `viewport` defaults to 1280×800
 (240–2560 each way); `{"width": 390, "height": 844}` is a phone. `wait`
 adds up to 15000 ms after the page is drawn; `fullPage` takes the whole
@@ -62,8 +70,9 @@ The answer:
 - `snapshot` — the page as text: an accessibility tree (roles, names,
   values), usable without vision. `frames[]` has one per frame of the page
   — in a screen render, one per tile.
-- `console` (errors and warnings), `pageErrors`, `requestsFailed`
-  (`{url, method, status | error}`) — what went wrong while it loaded. A
+- `console` (errors and warnings), `pageErrors` (what the page threw and
+  nobody caught), `requestsFailed` (`{url, method, status | error}`) — what
+  went wrong while it loaded, the page's own and nothing else. A
   shell rendered for a non-admin makes a few requests that are refused by
   design (`/status`, `/backends`, unset prefs): they are listed like any
   other.
@@ -150,6 +159,8 @@ ended.
 - **It reaches no network.** Only the workspace's own names resolve in the
   sandbox, and to xbind's socket; images, fonts or scripts from other sites
   fail to load, as on an offline machine.
+- **No service worker.** A page that registers one in a render waits for it
+  for good: the registration never completes, and never fails either.
 - **A partition is read, never made.** On a partitioned tile the render
   opens the caller's own partition, read-only. A partitioned tile the
   caller has never opened answers **409** ("open it once first"): a
@@ -166,7 +177,7 @@ ended.
 
 | Status | When |
 |---|---|
-| 400 | a body that doesn't parse, `tile` that is no tile path, or a system component (`xbin/<name>`) |
+| 400 | a body that doesn't parse, `tile` that is no tile path (a `?` or `#` goes into `query` and `at`), a `query` that can't be one, or a system component (`xbin/<name>`) |
 | 403 | the caller is not a person for themselves: the root token, a tile or its frame, a view-as session, a terminal asking for another tile or a screen; a non-primary tile deployment's credential (a preview shows the primary) |
 | 404 | no such tile among the ones the caller can open; no such screen among theirs (the error names them) |
 | 409 | a partitioned tile the caller never opened |
@@ -224,14 +235,18 @@ many renders wait now (`waiting`).
 
 ```
 bx preview apps/x                         the tile, 1280×800
+bx preview 'apps/x?order=17#top'          …at a link: its query, its fragment
 bx preview apps/x --viewport 390x844      …as on a phone
 bx preview --screen Home --text           a screen, with its text rendering
 bx preview apps/x --out shot.png --json   the whole answer (png: the file)
 bx preview --status                       can this xbind render?
 ```
 
-The picture is written to `--out`, else to `preview-<name>.png` in the
-current directory, readable by you alone (0600).
+The picture is written to `--out`. Without it, it goes to
+`preview-<name>.png` in the current directory, and from inside the
+workspace, where that directory is a tile's, to a new
+`bx-preview-<name>-….png` in the temp directory. `bx` prints where it is;
+it is readable by you alone (0600).
 
 In a tile's terminal `bx preview` renders that tile for the terminal's
 person. Elsewhere it needs a person's own credential in `XBIN_TOKEN` (the
@@ -240,7 +255,7 @@ root token is nobody's view).
 ## A person's workspace agent
 
 A person's workspace agent ([delegation.md](/docs/protocol/delegation.md))
-previews **as its person**: `POST /preview {tile, at?, viewport?, …}` with
+previews **as its person**: `POST /preview {tile, query?, at?, …}` with
 its agent session (`X-XBin-Agent-Session`). One tile, alone — a `screen`
 or `shell: true` is `403` (they show tiles the session may not see). The
 tile must be one the person can read (the same `403` for one that isn't

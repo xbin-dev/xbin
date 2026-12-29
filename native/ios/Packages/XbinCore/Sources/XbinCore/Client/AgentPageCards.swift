@@ -292,6 +292,8 @@ public enum PageWords {
                 var s: [String: JSONValue] = [:]
                 for k in ["provider", "providerName", "mode", "model"] { if let v = st[k]?.stringValue, !v.isEmpty { s[k] = .string(v) } }
                 if let asks = st["asks"]?.boolValue { s["asks"] = .bool(asks) }
+                let on = SeveralWords.tiles(start: st)
+                if !on.isEmpty { s["tiles"] = .array(on.map { .string($0.tile) }) }
                 o["start"] = .object(s)
             }
             return .object(o)

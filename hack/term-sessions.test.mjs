@@ -4,7 +4,7 @@
 // tab list, and how the legacy browser record is adopted once.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeStore, tabsFrom, claimTab, clampActive, activeIndex, legacyKey, prefKey, vmPrefKey, layoutFromPref, layoutToPref, windowPref, visibleRows, newest, SIGNIN_PURPOSE } from '../web/term-sessions.js';
+import { standsFor, makeStore, tabsFrom, claimTab, clampActive, activeIndex, legacyKey, prefKey, vmPrefKey, layoutFromPref, layoutToPref, windowPref, visibleRows, newest, SIGNIN_PURPOSE } from '../web/term-sessions.js';
 
 // a fetch that records calls and answers from a table
 function fakeFetch(answers = {}) {
@@ -159,6 +159,21 @@ test('tabsFrom: an ended agent tab is kept (marked), a vanished shell tab is dro
   // idempotent: a second listing keeps the ended tab ended, once
   const again = tabsFrom(server, tabs);
   assert.deepEqual(again.map((t) => [t.key, !!t.ended]), [['ag2', false], ['ag', true]]);
+});
+
+// A session opened again as another keeps its tab, whoever asked for it and whatever is listed in between.
+test('tabsFrom: a session opened again as another goes on in the tab it had', () => {
+  const tab = { key: 'k', ref: 'r', id: 'a', kind: 'agent', name: 'orders', net: 'org', tiles: undefined };
+  const spawning = { key: 'n', ref: 'rn', id: null, kind: 'agent' };
+  const next = { id: 'c', kind: 'agent', status: 'starting', net: 'none', name: 'orders', tiles: ['x', 'y'], was: ['b', 'a'] };
+  const at = (rows, local) => tabsFrom(rows, local).map((t) => [t.key, t.ref, t.id, !!t.ended, !!t.restarting]);
+  assert.deepEqual(at([], [{ ...tab, restarting: true }]), [['k', 'r', 'a', false, true]], 'between the two it is restarting, not ended');
+  const [got] = tabsFrom([next], [{ ...tab, restarting: true }]);
+  assert.deepEqual([got.key, got.ref, got.id, !!got.restarting, got.net, got.tiles, got.was], ['k', 'r', 'c', false, 'none', ['x', 'y'], ['b', 'a']]);
+  assert.deepEqual(at([next], [{ ...tab, ended: true }]), [['k', 'r', 'c', false, false]], 'one whose end was heard first, too');
+  assert.deepEqual(at([next], [tab, spawning]).map((t) => [t[0], t[2]]), [['k', 'c'], ['n', null]], 'never a tab that is starting its own');
+  assert.deepEqual(at([next], [{ ...tab, ended: true }, { ...tab, key: 'k2', ref: 'r2', id: 'c' }]), [['k2', 'r2', 'c', false, false]], 'a tab of its own already: the old one goes');
+  assert.deepEqual([standsFor(got, 'a'), standsFor(got, 'c'), standsFor(got, 'z'), standsFor({ id: null }, null)], [true, true, false, false]);
 });
 
 test('tabsFrom: a session the person\'s workspace agent started says so (D229)', () => {

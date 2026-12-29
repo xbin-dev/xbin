@@ -95,7 +95,7 @@ type fakeTerms struct {
 	keys  []string
 }
 
-func (f *fakeTerms) StopTileSessions(tile string) error {
+func (f *fakeTerms) StopTileSessions(tile string, _ ...term.TileEnd) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "stop "+tile+" "+f.state())

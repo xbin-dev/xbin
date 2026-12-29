@@ -80,7 +80,8 @@ func (r *recTokens) MintTerminal(component, userID string) string {
 	r.mu.Unlock()
 	return tok
 }
-func (r *recTokens) RevokeTerminal(tok string) { r.a.RevokeTerminal(tok) }
+func (r *recTokens) RevokeTerminal(tok string)                     { r.a.RevokeTerminal(tok) }
+func (r *recTokens) Still(p auth.Principal) (auth.Principal, bool) { return r.a.Still(p) }
 
 func (r *recTokens) last() string {
 	r.mu.Lock()

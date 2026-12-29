@@ -743,7 +743,7 @@ func TestSeedFailureLeavesPartial(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.fakeRuns(func(c confine.Cmd) (string, error) {
-		if c.Argv[0] == "rsync" && strings.Contains(c.Dir, "files") {
+		if c.Argv[0] == "rsync" && strings.Contains(strings.TrimPrefix(c.Dir, b.Reg.Root), "files") {
 			return "", &confine.ExitError{Code: 23, Stderr: "rsync: some files could not be transferred"}
 		}
 		return "", nil

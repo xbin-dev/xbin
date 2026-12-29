@@ -17,12 +17,14 @@ import (
 // them (D321): their terminals, the limit, what the conversation can't
 // see, each session's times, and what an end ended.
 type fakeSessions struct {
-	terms     []wsOpenSession     // the person's terminals (and any row a test adds as it is)
-	limit     int                 // 0: 32
-	notListed int                 // sessions on tiles the conversation isn't connected to
-	io        map[string]string   // a session's last I/O (RFC 3339); none: now
-	ticked    map[string][]string // a request's ids the person left ticked (nil: all)
-	ended     []string            // what ends ended, in order
+	terms      []wsOpenSession     // the person's terminals (and any row a test adds as it is)
+	limit      int                 // 0: 32
+	notListed  int                 // sessions on tiles the conversation isn't connected to
+	io         map[string]string   // a session's last I/O (RFC 3339); none: now
+	ticked     map[string][]string // a request's ids the person left ticked (nil: all)
+	ended      []string            // what ends ended, in order
+	startsOver bool                // a session given more tiles doesn't keep its conversation
+	busy       map[string]int      // tile → coding-agent sessions of others that work there now
 }
 
 // term adds a terminal of the person's on tile, last active at.
@@ -83,7 +85,7 @@ func (f *fakeXbin) openRows() []wsOpenSession {
 		if v := f.sess.io[id]; v != "" {
 			io = v
 		}
-		out = append(out, wsOpenSession{ID: id, Tile: a.Tile, Kind: "agent", Provider: a.Provider, ProviderName: orStr(a.Name, a.Provider), By: by, Started: io, LastIO: io,
+		out = append(out, wsOpenSession{ID: id, Tile: a.Tile, Tiles: a.Tiles, Kind: "agent", Provider: a.Provider, ProviderName: orStr(a.Name, a.Provider), By: by, Started: io, LastIO: io,
 			Status: status, Working: a.Status == "running" && !a.waits(), Waits: a.waits(), Pending: a.Pending, Questions: a.Questions, NeedsSignin: a.NeedsSignin})
 	}
 	return append(out, f.sess.terms...)
@@ -154,13 +156,7 @@ func (f *fakeXbin) EndSessions(_ context.Context, sid string, e wsEnd, ticket st
 	}
 	var out wsEnded
 	add := func(o wsOpenSession) {
-		out.Ended = append(out.Ended, struct {
-			ID          string `json:"id"`
-			Tile        string `json:"tile"`
-			Kind        string `json:"kind"`
-			By          string `json:"by"`
-			Interrupted string `json:"interrupted,omitempty"`
-		}{ID: o.ID, Tile: o.Tile, Kind: o.Kind, By: o.By, Interrupted: map[bool]string{true: "a turn was running"}[o.Working]})
+		out.Ended = append(out.Ended, wsEndedRow{ID: o.ID, Tile: o.Tile, Kind: o.Kind, By: o.By, Interrupted: map[bool]string{true: "a turn was running"}[o.Working]})
 		f.endOne(o)
 	}
 	if ticket == "" {

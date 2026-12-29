@@ -23,10 +23,10 @@ var tileReaders = map[string]string{
 	"sessiondir.go historyTile": "one tile's entries (HistoryMay asks each of several)",
 
 	// each has to pass
-	"agent.go OpenAgentWith": "each: the first here, the others in openSet; a resume's directory is the first's", "agentrestart.go restartAgent": "each: restartSet",
+	"agent.go OpenAgentWith": "each: the first here, the others in openSet; a resume's directory is the first's", "agentrestart.go judgeRestart": "each: restartSet", "agentrestart.go replaceAgent": "each: the set judgeRestart settled",
 	"agentmay.go MayDrive": "each: severalBar comes before", "sessions.go mayReattach": "each: severalBar comes before", "sessions.go ListSeen": "each: severalBar comes before",
 	"agentkept.go keptReader": "each: severalBar comes before", "llmtrace.go ConnectorTraceAdmit": "each: severalBar comes before", "trace.go ownsTrace": "each: severalBar comes before",
-	"partition.go viewAsBarred": "each: severalBar comes before", "delegate.go DelegateEffective": "none: a workspace agent has no session on several",
+	"partition.go viewAsBarred": "each: severalBar comes before", "delegate.go DelegateEffective": "each: effectiveSet",
 	"signin.go signinJudgeOne": "each: sourcesNow", "severalopen.go sourcesNow": "each", "severalopen.go severalRule": "each",
 	"resumehome.go homeHeldJudge": "each: homePlanOn", "resumehome.go ResumeJudge": "its words", "tracehold.go TraceHeld": "its words",
 	"signinswitch.go SigninSwitchOf": "each: the others go with it", "signinswitch.go switchGateWith": "each: the others go with it", "signinbind.go signinShellFor": "the first: the shell is an ordinary one, on its home",
@@ -54,8 +54,8 @@ var tileReaders = map[string]string{
 	"sbx.go register": "the first, and Tiles", "sbx.go sbxExited": "the first: the failure's row", "sbx.go noteOOM": "the log", "diedatstart.go diedAtStart": "the log", "home.go endForHome": "the log",
 	"signin.go endForSignin": "the log", "llmhook.go llmEnd": "the log", "llmtrace.go traceOpen": "the first: the capture's tile", "agentaccount.go homeAccount": "the first: where its home's sign-out runs",
 	"signinhome.go OwnLoginOf": "the first: where its home's sign-out runs", "signindevice.go deviceOpened": "the first: where its home's sign-out runs", "base.go movedLayer": "the first: the layer", "partition.go sessionLayer": "the first: the layer",
-	"analysistools.go doorSession": "the first: the analysis's tile",
-	"severalhist.go pastTiles":     "each",
+	"analysistools.go doorSession": "the first: the analysis's tile", "tileend.go afterEnd": "the first: without it there is no resume",
+	"severalhist.go pastTiles": "each",
 }
 
 // A session on several tiles breaks quietly where one tile is asked for all

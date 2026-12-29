@@ -395,6 +395,15 @@ user can `read` (read-only), their own component (read-write), and their own
 - **Unreadable tiles don't exist** — not their contents, not their *names*
   (`ls apps/` lists only what you may read; the mount table carries no
   per-tile masks to enumerate).
+- **A tile inside another tile's directory** is not hidden for lying in one you
+  may open. If it was set apart from that tile, with an owner of its own or
+  with `none` for you on it, and you may not `read` it, its directory is there,
+  empty and read-only. If you may read it, it is read-only, unless it is one of
+  the session's tiles. If nobody decided anything about it, it is part of the
+  tile around it and as writable: every directory with an `index.html` is a tile,
+  a tile's own pages and builds among them. All of this is settled when the
+  session starts. A tile made in there while it runs is as writable as the
+  directory it was made in until the session ends.
 - **`xbin.json` is redacted**: schema + import map, plus only the grants and
   binding rows whose every referenced component you can read. The real file
   is the workspace's entire topology — grant edges, wiring, public
@@ -1273,7 +1282,10 @@ host's health (isolation tier, guards, whether VMs can run and what is
 missing), the VM budget in use per tile (and the tile sandboxes' share of
 it) and the VM policy editor, and every tile sandbox definition under its
 manager tile — stopped ones and a removed tile's too — with stop, delete
-and the sandboxes policy editor;
+and the sandboxes policy editor. A session on several tiles
+([several-tiles.md](/docs/several-tiles.md)) is one sandbox, in the group
+*Multi-tile* and not under any of its tiles, and *Stop* on a terminal's or
+an agent session's row ends it;
 `GET /api/xbin/sandboxes` is the same for scripts (admin). A tile's rows
 are grouped by tile deployment: `main`'s backend rows keep their ids, and
 another deployment's are `backend+<name>:<key>:g<gen>`, naming it, with the

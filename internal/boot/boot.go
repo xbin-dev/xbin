@@ -120,6 +120,7 @@ type State struct {
 	watcher          *watch.Watcher
 	watchDone        chan struct{}     // closed when the watch loop has returned (stepWatch, serve's stopWatch)
 	turnHold         *turnhold.Tracker // tiles held while an agent works (D344, turnhold.go)
+	several          *several          // …and sessions that have several (turnhold_several.go)
 	priv             Privileges
 	rootfs           string // --isolate's rootfs, absolute (stepConfine)
 	uidRange         bool   // sandboxes map a delegated sub-id range (stepIsolation)
@@ -484,6 +485,7 @@ func (st *State) stepTerminals() error {
 		}
 		return hide
 	}
+	tm.TileApart = st.tileApart // of one nested in another (nestedtiles.go)
 	// D40: restricted terminals mount an ALLOW-LIST view — only readable
 	// components are bound, and the workspace root files are replaced with
 	// redacted copies (xbin.json filtered to readable rows — the full file
@@ -666,6 +668,7 @@ func (st *State) stepBroker() error {
 	// D54: a terminal's network on an org-owned tile is the org's network
 	// sets; the broker knows ownership + sets, the term manager asks.
 	st.Term.TermNet = brk.TermNetFor
+	st.Term.TileRepo = brk.EnsureTileRepo // a tile written by hand since the start
 	// D320: the limits on open sessions are the governors' (the broker's
 	// store); the term manager counts what is open
 	st.Term.SessionLimits, brk.OpenSessions = brk, st.Term.OpenSessions

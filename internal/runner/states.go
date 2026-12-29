@@ -71,6 +71,7 @@ func (r *Runner) StopAll() {
 		inst := s.cur
 		s.cur = nil
 		resetRetryLocked(s) // retry.go: no retry outlives xbind
+		s.wakeLocked()      // together.go: what waits ends
 		s.mu.Unlock()
 		if inst != nil {
 			r.histStopped(s, tilehist.CauseStop) // hist.go (D386)

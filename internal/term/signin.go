@@ -285,7 +285,9 @@ func (m *Manager) SigninPreview(p auth.Principal, tile string, prov agent.Provid
 // preference) is never asked about: it never has a sign-in. One that would
 // not sign the session in (offerable) is not offered: the sheet says the
 // coding agent would start signed out, and offers a sign-in (D267).
-func (m *Manager) SigninForStart(p auth.Principal, tile string, prov agent.Provider, forced bool) (sg *signins.Signin, need *SigninTrust) {
+// On several tiles (others) each has to let it in: need then asks for all of
+// them that want trust (trustOn).
+func (m *Manager) SigninForStart(p auth.Principal, tile string, prov agent.Provider, forced bool, others ...string) (sg *signins.Signin, need *SigninTrust) {
 	if m.Signins == nil || p.Agent == "" {
 		return nil, nil
 	}
@@ -293,12 +295,17 @@ func (m *Manager) SigninForStart(p auth.Principal, tile string, prov agent.Provi
 	if err != nil || def == nil || !offerable(def) {
 		return nil, nil
 	}
-	pl := m.signinPlanFor(p, openOpts{}, tile, prov, "", forced, false, &DelegateStart{Approved: true, Signin: def.ID, TrustAsked: true})
+	pl := m.signinPlanFor(p, openOpts{others: tileSet{others: others}.fresh()}, tile, prov, "", forced, false, &DelegateStart{Approved: true, Signin: def.ID, TrustAsked: true})
 	switch {
 	case pl.saved == nil:
 		return nil, nil
 	case pl.why == "":
 		return pl.saved, nil
+	case len(others) > 0:
+		if need = m.trustOn(p, append([]string{tile}, others...), forced); need == nil {
+			return nil, nil
+		}
+		return pl.saved, need
 	case pl.trust != nil && pl.trust.Allowed:
 		return pl.saved, pl.trust
 	}

@@ -997,6 +997,9 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   see its runtime." and nothing more (the tool is in every window's strip:
   the window doesn't know the person's level). A non-admin sees the shared
   backends and their own sandboxes; others' are counted, not described.
+  A session on several tiles is a row in each of them ("6 tiles") without
+  CPU, memory and processes: what it uses is none of the tiles' alone, and
+  in none of their charts.
   **What an admin can do**: End a process (TERM), then Kill it (KILL; Shift
   with End asks Kill at once), and Restart or Stop a backend (a person's
   partition of it: Stop only) — each asked in a row under the one it is
@@ -2439,7 +2442,7 @@ a child and exits is refused, and so is a socket put there by anyone else.
 
 | runtime | entry default | change behavior |
 |---------|---------------|-----------------|
-| `go` | `./backend` package | `go build` (the build's own go.work, made from your go.mod — §Cross-component code access) → new process → health check → atomic swap → old gets SIGTERM, 30 s drain. A builtin tile nobody changed skips the build: it runs the release's own binary of the same files ([isolation.md](isolation.md) → Confined tool runs) |
+| `go` | `./backend` package | `go build` (the build's own go.work, made from your go.mod — §Cross-component code access) → new process → health check → atomic swap → 250 ms later the old one gets SIGTERM, 30 s drain. A builtin tile nobody changed skips the build: it runs the release's own binary of the same files ([isolation.md](isolation.md) → Confined tool runs) |
 | `node` | `backend/server.js` | restart-on-change (same swap dance, no compile) |
 | `python` | `backend/server.py` | restart-on-change |
 
@@ -2463,15 +2466,18 @@ Lifecycle facts that matter when writing backends:
   *Starting…*. A slow start is worth keeping short: requests wait for it.
 - **Blue/green**: in-flight requests finish on the old generation. Requests
   during a rebuild wait for the new one (never connection-refused). A failed
-  build keeps the old generation serving. A request routed to the old
-  generation just as it was swapped out, which the old one never answered
-  (its SIGTERM closed the socket first), goes to the new generation when
-  sending it again is safe: it has no body and is a `GET`, `HEAD`,
-  `OPTIONS` or `TRACE` (or carries an `Idempotency-Key` header), or nothing
-  of it reached the old one. Any other such request answers 502. One sent
-  again whose new generation can't serve it answers as a request arriving
-  then would: a failed build's 502, a removed deployment's 404, a person's
-  partition refused at its cap 503 ([partitions.md](partitions.md)).
+  build keeps the old generation serving. Once the new one has taken over,
+  every request goes to it, and the old one takes connections for 250 ms
+  more before its SIGTERM, so that a request routed to it a moment earlier
+  still reaches it. A stop that is no swap (an idle or a disabled tile's)
+  gives its SIGTERM at once. A request that a stop cut off before any
+  answer goes to the generation that serves next when sending it again is
+  safe: it has no body and is a `GET`, `HEAD`, `OPTIONS` or `TRACE` (or
+  carries an `Idempotency-Key` header), or nothing of it reached the old
+  one. Any other such request answers 502. One sent again whose new
+  generation can't serve it answers as a request arriving then would: a
+  failed build's 502, a removed deployment's 404, a person's partition
+  refused at its cap 503 ([partitions.md](partitions.md)).
 - **Statelessness pays**: a swap is a new process — keep state in resources
   (kv, sqlite), not memory. Long-lived connections (WS/SSE) to an old
   generation are killed at the 30 s drain deadline; reconnect.
@@ -2480,6 +2486,14 @@ Lifecycle facts that matter when writing backends:
   resource, not a sleeping goroutine. A backend that must hold an outbound
   connection (a chat adapter) sets `"alwaysOn": true` instead: it starts at
   boot, is never reaped, and is restarted after an exit.
+- **Two versions run for a moment at every swap**, and both do what they do by
+  themselves: a loop that sends reminders, a poll, a chat connection. On a tile
+  by itself that is the new one's start and 250 ms; a version that goes live with
+  other tiles waits until the last of them has started, for seconds as a rule,
+  five minutes at most ([several-tiles.md](/docs/several-tiles.md#when-it-goes-live)).
+  Work that mustn't be done twice needs a lock (a file in the tile's data, a row
+  in its sqlite) or a mark on each piece that is done. Requests need neither: each
+  goes to one version.
 - **Failed starts retry** (D242): a start that failed for a reason that
   can clear by itself is started again after 10 s, 1 min and 5 min — each a
   new generation of the same code, as a request after a save starts — and

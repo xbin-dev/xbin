@@ -589,3 +589,17 @@ export const listsCss = css`
     @media (max-width: 900px) { .wide-only { display: none; } tr bx-tile-icon.tic { display: none; } } /* narrow: a table's tile keeps its line (D369) */
     @media (max-width: 780px) { .mid-only { display: none; } }
 `;
+
+// a session on several tiles, in both of the runtime group's lists (tabs/several.js, D441)
+export const severalCss = css`
+    .mtname { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+    .mts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+    .mt { display: inline-flex; align-items: center; min-width: 16px; height: 16px; }
+    .mt.more { padding: 0 2px; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
+    td.num .ofmax { white-space: nowrap; }
+    td.acts { width: 1%; padding-right: 0; text-align: right; white-space: nowrap; }
+    td.acts button.act { margin: 0; }
+    @media (max-width: 560px) { .no-phone { display: none; } td.num .ofmax { display: block; } .stcell { min-width: 72px; } }
+    h4 .plainw { margin-left: 8px; font: var(--bx-font-ui); letter-spacing: var(--bx-tracking-ui); text-transform: none; }
+    tr.sbx-several td { border-top: 2px solid var(--bx-border-strong); }
+`;

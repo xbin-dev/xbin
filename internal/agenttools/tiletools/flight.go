@@ -57,6 +57,7 @@ type flight struct {
 	tile   string
 	entry  depEntry
 	finish func(ctx context.Context, p auth.Principal, e depEntry) agenttools.Result
+	given  func()
 }
 
 // prep is what a request phase hands its flight.
@@ -65,6 +66,7 @@ type prep struct {
 	tile   string             // the tile and
 	entry  *depEntry          // the deploy xbind accepted (queued or running), and
 	finish func(ctx context.Context, p auth.Principal, e depEntry) agenttools.Result
+	given  func() // called when a call has answered res (nil: nothing)
 }
 
 func done(r agenttools.Result) prep { return prep{res: &r} }
@@ -105,6 +107,9 @@ func (t *tools) fly(ctx context.Context, p auth.Principal, key, what, args, agai
 	}
 	if f.res != nil {
 		t.land(f)
+		if f.given != nil {
+			f.given()
+		}
 		r := *f.res
 		r.Text = note + r.Text
 		return r
@@ -152,7 +157,7 @@ func (t *tools) flightAt(key, what, args, again, busy string, run func(ctx conte
 		pr := run(ctx)
 		switch {
 		case pr.res != nil:
-			f.res = pr.res
+			f.res, f.given = pr.res, pr.given
 		case pr.entry == nil || pr.finish == nil:
 			r := agenttools.Errorf("%s: xbind's answer named no deploy and no result", what)
 			f.res = &r

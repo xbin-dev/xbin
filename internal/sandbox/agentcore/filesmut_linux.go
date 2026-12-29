@@ -3,25 +3,27 @@
 package agentcore
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path"
 	"strings"
+	"syscall"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/xbin-dev/xbin/internal/sandbox/vm/proto"
+	"github.com/xbin-dev/xbin/sdk/savefile"
 )
 
 // The file operations that change the tree: write, mkdir, remove, move.
 
-// write replaces a file atomically: a temporary file beside it, the data
-// (all of it, up to the terminator), fsync, then a rename. A connection that
-// ends before the terminator commits nothing.
+// write puts the data (all of it, up to the terminator) in a temporary file
+// beside the file, and that one in the file's place once it is on the disk. A
+// connection that ends before the terminator commits nothing. A write with a
+// precondition replaces only what it holds for: the two files change places in
+// one step, and what somebody saved meanwhile goes back (sdk/savefile).
 func (f *files) write(op *proto.FileOp, rel string, conn *proto.Conn) proto.FileResult {
 	if op.Mode > 0o7777 {
 		return refuse(proto.RefuseInvalid, "mode is permission bits")
@@ -35,101 +37,139 @@ func (f *files) write(op *proto.FileOp, rel string, conn *proto.Conn) proto.File
 	if err != nil {
 		return fail(op.Path, err)
 	}
-	defer unix.Close(dir)
-	var cur unix.Stat_t
-	curErr := unix.Fstatat(dir, name, &cur, unix.AT_SYMLINK_NOFOLLOW)
-	if curErr == nil && cur.Mode&unix.S_IFMT == unix.S_IFDIR {
+	d := os.NewFile(uintptr(dir), path.Dir(path.Clean(op.Path)))
+	defer d.Close()
+	body := &bodyReader{r: proto.NewFrameReader(conn.Reader())}
+	if op.Max > 0 {
+		body.r = &capReader{r: body.r, left: op.Max}
+	}
+	o := savefile.Options{At: f.c.writeStep, Dress: func(n *os.File, was os.FileInfo) error {
+		dressAs(int(n.Fd()), op, was)
+		return nil
+	}}
+	if op.Create || op.IfMatch != "" {
+		o.Check = func(_ savefile.Dir, _ string, now os.FileInfo) error { return precondition(op, now) }
+	}
+	st, err := savefile.WriteIn(openDir{d}, name, body, o)
+	var refused *refusedError
+	switch {
+	case err == nil:
+		return proto.FileResult{OK: true, Stat: toStat(path.Clean(op.Path), statOf(st), "")}
+	case errors.As(err, &refused):
+		return refused.result
+	case body.err == errTooLarge:
+		return refuse(proto.RefuseTooLarge, fmt.Sprintf("%s: over %d bytes", op.Path, op.Max))
+	case body.err != nil:
+		return proto.FileResult{Error: op.Path + ": the data: " + body.err.Error()} // (unexpected EOF: nothing committed)
+	case errors.Is(err, unix.EISDIR):
 		return refuse(proto.RefuseInvalid, op.Path+" is a directory")
 	}
-	if r, ok := precondition(op, curErr, &cur); !ok { // early: before the body
-		return r
+	var errno unix.Errno
+	if errors.As(err, &errno) { // without the temporary file's name
+		err = errno
 	}
+	return fail(op.Path, err)
+}
+
+// dressAs gives the new file open at fd its mode and its owner: those of the
+// file it replaces (was) where op names no mode, and always that one's owner.
+func dressAs(fd int, op *proto.FileOp, was os.FileInfo) {
 	mode := op.Mode
-	replacing := curErr == nil && cur.Mode&unix.S_IFMT == unix.S_IFREG
+	replacing := was != nil && was.Mode().IsRegular()
+	var cur *unix.Stat_t
+	if replacing {
+		cur = statOf(was)
+	}
 	if mode == 0 {
 		mode = 0o644
 		if replacing {
 			mode = cur.Mode & 0o7777 // a replaced file keeps its mode
 		}
 	}
-	tmp := tempName(name)
-	tfd, err := unix.Openat(dir, tmp, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
-	if err != nil {
-		return fail(op.Path, err)
-	}
-	tf := os.NewFile(uintptr(tfd), tmp)
-	committed := false
-	defer func() {
-		tf.Close()
-		if !committed {
-			_ = unix.Unlinkat(dir, tmp, 0)
-		}
-	}()
-	src := io.Reader(proto.NewFrameReader(conn.Reader()))
-	if op.Max > 0 {
-		src = &capReader{r: src, left: op.Max}
-	}
-	if _, err := io.CopyBuffer(tf, src, make([]byte, 256<<10)); err != nil {
-		if err == errTooLarge {
-			return refuse(proto.RefuseTooLarge, fmt.Sprintf("%s: over %d bytes", op.Path, op.Max))
-		}
-		return proto.FileResult{Error: op.Path + ": the data: " + err.Error()} // (unexpected EOF: nothing committed)
-	}
-	_ = unix.Fchmod(tfd, mode) // (no umask)
+	_ = unix.Fchmod(fd, mode) // (no umask)
 	switch {
 	case replacing:
-		_ = unix.Fchown(tfd, int(cur.Uid), int(cur.Gid)) // and its owner
+		_ = unix.Fchown(fd, int(cur.Uid), int(cur.Gid)) // and its owner
 	case op.Owner != nil:
-		_ = unix.Fchown(tfd, int(op.Owner[0]), int(op.Owner[1]))
+		_ = unix.Fchown(fd, int(op.Owner[0]), int(op.Owner[1]))
 	}
-	if err := tf.Sync(); err != nil {
-		return fail(op.Path, err)
-	}
-	var st unix.Stat_t
-	if err := unix.Fstat(tfd, &st); err != nil {
-		return fail(op.Path, err)
-	}
-	f.c.wmu.Lock()
-	curErr = unix.Fstatat(dir, name, &cur, unix.AT_SYMLINK_NOFOLLOW)
-	r, ok := precondition(op, curErr, &cur)
-	if ok {
-		if op.Create {
-			err = renameNoReplace(dir, tmp, dir, name)
-		} else {
-			err = unix.Renameat(dir, tmp, dir, name)
-		}
-	}
-	f.c.wmu.Unlock()
-	if !ok {
-		return r
-	}
-	if err == unix.EEXIST {
-		return f.preconditionFailed(op.Path, dir, name)
-	}
-	if err != nil {
-		return fail(op.Path, err)
-	}
-	committed = true
-	_ = unix.Fsync(dir)
-	return proto.FileResult{OK: true, Stat: toStat(path.Clean(op.Path), &st, "")}
 }
 
-// precondition checks a write's IfMatch / Create against the current entry.
-func precondition(op *proto.FileOp, curErr error, cur *unix.Stat_t) (proto.FileResult, bool) {
-	want := strings.Trim(strings.TrimPrefix(op.IfMatch, "W/"), `"`) // as an ETag header quotes it
-	switch {
-	case op.Create && curErr == nil,
-		want != "" && (curErr != nil || etag(cur) != want):
-		r := refuse(proto.RefusePrecondition, op.Path+" changed")
-		if op.Create {
-			r.Error = op.Path + " exists"
-		}
-		if curErr == nil {
-			r.Stat = toStat(path.Clean(op.Path), cur, "")
-		}
-		return r, false
+// bodyReader keeps what the data ended with, when that isn't its end.
+type bodyReader struct {
+	r   io.Reader
+	err error
+}
+
+func (b *bodyReader) Read(p []byte) (int, error) {
+	n, err := b.r.Read(p)
+	if err != nil && err != io.EOF {
+		b.err = err
 	}
-	return proto.FileResult{}, true
+	return n, err
+}
+
+// refusedError is a refusal on its way out of a write.
+type refusedError struct{ result proto.FileResult }
+
+func (e *refusedError) Error() string { return e.result.Error }
+
+// precondition checks a write's IfMatch / Create against the current entry
+// (nil: none).
+func precondition(op *proto.FileOp, now os.FileInfo) error {
+	var cur *unix.Stat_t
+	if now != nil {
+		cur = statOf(now)
+	}
+	want := strings.Trim(strings.TrimPrefix(op.IfMatch, "W/"), `"`) // as an ETag header quotes it
+	if !(op.Create && now != nil || want != "" && (now == nil || etag(cur) != want)) {
+		return nil
+	}
+	r := refuse(proto.RefusePrecondition, op.Path+" changed")
+	if op.Create {
+		r.Error = op.Path + " exists"
+	}
+	if now != nil {
+		r.Stat = toStat(path.Clean(op.Path), cur, "")
+	}
+	return &refusedError{r}
+}
+
+// openDir is a directory of the sandbox, held open: a savefile.Dir whose
+// names are looked up in it whatever is linked onto its path meanwhile, and
+// never followed when they are links.
+type openDir struct{ d *os.File }
+
+func (o openDir) Name() string { return o.d.Name() }
+func (o openDir) fd() int      { return int(o.d.Fd()) }
+
+func (o openDir) OpenFile(name string, flag int, perm os.FileMode) (*os.File, error) {
+	fd, err := unix.Openat(o.fd(), name, flag|unix.O_NOFOLLOW|unix.O_NOCTTY|unix.O_CLOEXEC, uint32(perm.Perm()))
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(fd), name), nil
+}
+
+func (o openDir) Lstat(name string) (os.FileInfo, error) {
+	f, err := o.OpenFile(name, unix.O_PATH, 0) // (a link itself, and no device or FIFO is opened)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return f.Stat()
+}
+
+func (o openDir) Rename(from, to string) error { return unix.Renameat(o.fd(), from, o.fd(), to) }
+func (o openDir) Remove(name string) error     { return unix.Unlinkat(o.fd(), name, 0) }
+
+// statOf is what an etag and a stat are made of, from fi.
+func statOf(fi os.FileInfo) *unix.Stat_t {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return &unix.Stat_t{}
+	}
+	return &unix.Stat_t{Ino: st.Ino, Size: st.Size, Mode: st.Mode, Uid: st.Uid, Gid: st.Gid, Mtim: unix.Timespec{Sec: st.Mtim.Sec, Nsec: st.Mtim.Nsec}}
 }
 
 func (f *files) preconditionFailed(p string, dir int, name string) proto.FileResult {
@@ -150,11 +190,23 @@ func (f *files) parentRW(rel string) (int, string, error) {
 	return fd, path.Base(rel), err
 }
 
-// renameNoReplace renames unless the destination exists (EEXIST). Where
-// the filesystem can't say so atomically, it checks first.
+// renameNoReplace renames unless the destination exists (EEXIST).
 func renameNoReplace(fromDir int, from string, toDir int, to string) error {
 	err := unix.Renameat2(fromDir, from, toDir, to, unix.RENAME_NOREPLACE)
 	if err != unix.EINVAL && err != unix.ENOSYS {
+		return err
+	}
+	return renameUnlessThere(fromDir, from, toDir, to)
+}
+
+// renameUnlessThere is renameNoReplace where the filesystem can't say so in
+// one step: a file gets its new name as a hard link, which refuses one that is
+// taken; what has no hard link (a directory) is renamed after a look.
+func renameUnlessThere(fromDir int, from string, toDir int, to string) error {
+	switch err := unix.Linkat(fromDir, from, toDir, to, 0); err {
+	case nil:
+		return unix.Unlinkat(fromDir, from, 0)
+	case unix.EEXIST, unix.ENOENT, unix.EXDEV:
 		return err
 	}
 	var st unix.Stat_t
@@ -162,15 +214,6 @@ func renameNoReplace(fromDir int, from string, toDir int, to string) error {
 		return unix.EEXIST
 	}
 	return unix.Renameat(fromDir, from, toDir, to)
-}
-
-func tempName(name string) string {
-	var b [6]byte
-	_, _ = rand.Read(b[:])
-	if len(name) > 200 {
-		name = name[:200]
-	}
-	return "." + name + ".xbin-" + hex.EncodeToString(b[:])
 }
 
 // capReader fails with errTooLarge past left bytes.

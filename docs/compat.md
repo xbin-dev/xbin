@@ -1801,6 +1801,38 @@ pages reach back past the in-memory ring ([protocol/agents.md](/docs/protocol/ag
 - **Permission requests** may name their rule (`_meta.permission.rule: "named"`); a
   client shows its `title` as it shows any other's.
 
+## A tile inside another tile's directory
+
+A member's terminal or agent session on a tile showed every tile inside its
+directory that the member had no access to, writable. Such a tile is an empty,
+read-only directory now where it was set apart from the outer one: it has an owner
+of its own, or the member has `none` on it by name. A hole that is closed at once
+(rule 11).
+
+- **Who notices:** a member who changed such a tile's files through the outer
+  tile's session. They need `read` on it to see it there, and `terminal` to open a
+  session on it. In the outer tile's repository, files of it that are tracked
+  there read as deleted.
+- **Who doesn't:** admins, and everybody whose tile has directories with an
+  `index.html` or an `xbin.json` that nobody gave an owner or an access of its own.
+  Those stay as writable as the tile around them.
+
+## An agent session opened again
+
+[protocol/agents.md](/docs/protocol/agents.md#a-session-opened-again).
+
+- **A restart answers and works as it did** for a client that sends no `when`. New
+  beside it: `was` and `restart` in a session's row, `restart` in its tail page's
+  state, a `restart` event (a client that doesn't know the type skips it), `from` in a
+  `notice`, `to` in the `404` of a session that was opened again.
+- **Messages held when a session is restarted** went with it, and a notice said so; they
+  go into the new session now. A message, a cancel or a `DELETE` that names the old
+  session was a `404`; it is the new one's now.
+- **`when: "idle"`** on an older xbind restarts at once, in the middle of the turn:
+  `GET /whoami` lists `restart-waits/1` where it is known.
+- **A second restart** of a session while the first is under way is a `409`; it used to
+  make two sessions of one.
+
 ## What this does *not* promise
 
 - Undocumented internals: `.xbin/` contents, the on-disk shape of
