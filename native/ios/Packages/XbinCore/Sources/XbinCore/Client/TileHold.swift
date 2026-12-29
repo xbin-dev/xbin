@@ -168,11 +168,13 @@ public enum TileHoldWords {
         error.isEmpty ? "Reload now didn't work (\(status))." : error
     }
 
-    /// The first line of an error, at most 200 characters.
+    /// The first line of an error that says something, at most 200 characters:
+    /// a failed build begins with headings, "build failed:", the go tool's
+    /// "# <package>", what that downloaded (the web's build-why.js).
     public static func firstLine(_ s: String) -> String {
-        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
-        let line = t.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
-        return String(line.prefix(200))
+        let lines = s.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let said = lines.first { !($0 == "build failed:" || $0.hasPrefix("# ") || $0.hasPrefix("go: downloading ")) }
+        return String((said ?? lines.first ?? "").prefix(200))
     }
 
     /// The admin's setting (`agentTurnHold`, the web's harness-admin.js row).

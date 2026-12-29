@@ -400,9 +400,24 @@ func (st *State) buildFailure(tile, dep string) string {
 	return st.Run.DeploymentStatus(tile, dep).Error
 }
 
-// headline is an error's first line, 200 characters of it at most.
+// headline is the first line of an error that says something, 200
+// characters of it at most. A failed build begins with headings: its own
+// "build failed:", the go tool's "# <package>", what that downloaded. (The
+// web's build-why.js.)
 func headline(s string) string {
-	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
+	line := ""
+	for l := range strings.SplitSeq(s, "\n") {
+		if l = strings.TrimSpace(l); l == "" {
+			continue
+		}
+		heading := l == "build failed:" || strings.HasPrefix(l, "# ") || strings.HasPrefix(l, "go: downloading ")
+		if line == "" || !heading { // (nothing but headings: the first)
+			line = l
+		}
+		if !heading {
+			break
+		}
+	}
 	if r := []rune(line); len(r) > 200 {
 		return string(r[:200])
 	}

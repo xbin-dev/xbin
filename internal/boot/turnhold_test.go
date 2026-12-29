@@ -4,11 +4,13 @@ import (
 	"reflect"
 	"slices"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/turnhold"
 	"github.com/xbin-dev/xbin/internal/watch"
 )
@@ -212,5 +214,23 @@ func TestBatchJudgedPerTile(t *testing.T) {
 	want := lrOut{events: []string{lrReloadEv("apps/y")}, changed: []string{"apps/y@main"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("a batch with x's covered save and y's later one drove\n  %+v\nwant\n  %+v", got, want)
+	}
+}
+
+// TestHeadline: what GET /tile-build says of a build that failed is the line
+// that says why, never the headings above it (xbind's own, the go tool's).
+func TestHeadline(t *testing.T) {
+	for _, c := range []struct{ err, want string }{
+		{(&runner.BuildError{Output: "# counter/backend\nbackend/main.go:17:2: undefined: thing\nbackend/main.go:19:2: more\n"}).Error(), "backend/main.go:17:2: undefined: thing"},
+		{(&runner.BuildError{Output: "go: downloading github.com/x/y v1.2.3\nbackend/main.go:8:2: no required module provides package github.com/x/z"}).Error(), "backend/main.go:8:2: no required module provides package github.com/x/z"},
+		{(&runner.BuildError{Output: `entry backend/main.go not found (set "entry" in xbin.json)`}).Error(), `entry backend/main.go not found (set "entry" in xbin.json)`},
+		{(&runner.BuildError{}).Error(), "build failed:"},
+		{"\n  exit status 2\nmore", "exit status 2"},
+		{"", ""},
+		{strings.Repeat("ä", 300), strings.Repeat("ä", 200)},
+	} {
+		if got := headline(c.err); got != c.want {
+			t.Errorf("headline(%q) = %q, want %q", c.err, got, c.want)
+		}
 	}
 }

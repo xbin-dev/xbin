@@ -14,6 +14,7 @@
  * Pure: no DOM, no lit, no fetch.
  */
 import { tileOfPaths } from './several.js';
+import { whyLine } from './build-why.js';
 
 const add = (m, tile, a, d, n = 1) => { const e = m.get(tile) || { files: 0, add: 0, del: 0 }; e.files += n; e.add += Number(a) || 0; e.del += Number(d) || 0; m.set(tile, e); };
 
@@ -43,7 +44,6 @@ export function changesOf(blocks, tiles) {
 }
 
 const failed = (s) => s.build === 'failed' || (!s.build && !!s.was);
-const firstLine = (s) => String(s || '').trim().split('\n')[0].slice(0, 200);
 
 /** TileStates: what each of a session's tiles is doing, from what xbind says of it. */
 export class TileStates {
@@ -75,7 +75,7 @@ export class TileStates {
     if (typeof d.liveReload !== 'string') return true; // the event: the rest is the answer's
     s.paused = d.liveReload === '';
     // a failure from before this page looked: the version before it may serve, and then the listing doesn't say it
-    s.was = s.said ? '' : firstLine(d.failed);
+    s.was = s.said ? '' : whyLine(d.failed);
     return true;
   }
 
@@ -88,7 +88,7 @@ export class TileStates {
     if (e.type === 'hold') return this.hold(e.component, e.data);
     const build = { 'build-start': 'building', 'backend-starting': 'starting', 'build-error': 'failed', 'build-ok': '', reload: '' }[e.type];
     if (build === undefined || (e.type === 'reload' && s.build !== 'failed')) return false;
-    s.build = build; s.said = true; s.was = ''; s.error = e.type === 'build-error' ? firstLine(e.text) : '';
+    s.build = build; s.said = true; s.was = ''; s.error = e.type === 'build-error' ? whyLine(e.text) : '';
     return true;
   }
 

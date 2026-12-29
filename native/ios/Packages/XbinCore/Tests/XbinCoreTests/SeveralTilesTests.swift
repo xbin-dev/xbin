@@ -56,7 +56,7 @@ import Testing
             TileStanding(building: building, heard: heard, hold: hold, working: working)
         }
         #expect(st() == .live && st(building: true, heard: "x") == .building && st(TileHold(building: true)) == .building)
-        #expect(st(heard: "main.go:3: undefined: x\nmore") == .failed("main.go:3: undefined: x"))
+        #expect(st(heard: "build failed:\n# shop/backend\nmain.go:3: undefined: x\nmore") == .failed("main.go:3: undefined: x"), "as xbind says it")
         #expect(st(heard: "x", TileHold(held: true, changed: 1, sessions: 1), working: true) == .failed("x"), "it goes on while it waits")
         #expect(st(TileHold(held: true, changed: 2, sessions: 1), working: true) == .waiting)
         #expect(st(TileHold(held: true, changed: 0, sessions: 1), working: true) == .live, "nothing of it changed")

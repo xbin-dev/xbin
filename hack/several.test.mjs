@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as M from '../web/several.js';
 import { changesOf, TileStates } from '../web/several-live.js';
+import { whyLine } from '../web/build-why.js';
 import { placeOf } from '../web/several-place.js';
 import { needs } from '../web/agent-chrome-words.js';
 import { groupFiles } from '../web/chat/tools.js';
@@ -254,7 +255,7 @@ test('what a tile is doing: the build, a failure with its words, another agent, 
   assert.equal(of('apps/shop'), 'building', 'an event is newer than a listing');
   s.event({ type: 'backend-starting', component: 'apps/shop' });
   assert.equal(of('apps/shop'), 'starting');
-  s.event({ type: 'build-error', component: 'apps/shop', text: '\n./main.go:3: undefined: x\nmore' });
+  s.event({ type: 'build-error', component: 'apps/shop', text: 'build failed:\n# shop/backend\n./main.go:3: undefined: x\nmore' }); // as xbind says it
   assert.deepEqual([s.of('apps/shop').word, s.of('apps/shop').title], ['failed', './main.go:3: undefined: x']);
   s.event({ type: 'build-ok', component: 'apps/shop' }); s.event({ type: 'build-ok', component: 'apps/stock' });
   assert.deepEqual([of('apps/shop'), s.worst()], ['live', '']);
@@ -283,6 +284,19 @@ test('what a tile is doing: the build, a failure with its words, another agent, 
   assert.equal(s.event({ type: 'pr', component: 'apps/shop' }), false);
   s.set(['apps/orders', 'apps/stock']);
   assert.equal(s.hold('apps/shop', {}), false, 'no tile of its any more');
+});
+
+test('why it does not build or start, in one line: the first that says something', () => {
+  for (const [text, want] of [
+    ['build failed:\n# counter/backend\nbackend/main.go:17:2: undefined: thing\nbackend/main.go:19:2: more', 'backend/main.go:17:2: undefined: thing'],
+    ['build failed:\ngo: downloading github.com/x/y v1.2.3\nbackend/main.go:8:2: no required module provides package github.com/x/z', 'backend/main.go:8:2: no required module provides package github.com/x/z'],
+    ['build failed:\nentry backend/main.go not found (set "entry" in xbin.json)', 'entry backend/main.go not found (set "entry" in xbin.json)'],
+    ['\n  exit status 2\nmore', 'exit status 2'],
+    ['the build failed: no memory', 'the build failed: no memory'],
+    ['build failed:\n', 'build failed:'],
+    ['', ''], [undefined, ''],
+    ['build failed:\n' + 'x'.repeat(300), 'x'.repeat(200)],
+  ]) assert.equal(whyLine(text), want);
 });
 
 test('the home question for several tiles: one row each, everyone who can change it, one answer', () => {

@@ -21,6 +21,7 @@
 import { html, nothing } from 'lit';
 import '/vendor/bx-icons.js';
 import { noteSet } from '/vendor/frame-agent-note.js';
+import { whyLine } from '/vendor/build-why.js';
 
 const API = '/api/xbin/tile-build';
 const per = new WeakMap(); // f → {can, held, changed, sessions, building, busy, error, last}
@@ -61,8 +62,6 @@ export function holdShown(f) {
   return !!(s && s.can && s.held && (s.changed > 0 || s.building || s.busy));
 }
 
-const firstLine = (s) => String(s || '').trim().split('\n')[0].slice(0, 200);
-
 // reloadNow(f): build and reload the tile now; a failure is said on the
 // chip (its tooltip and its colour) and, as for any build, on the frame.
 async function reloadNow(f) {
@@ -73,7 +72,7 @@ async function reloadNow(f) {
     const r = await fetch(`${API}?tile=${encodeURIComponent(f.src)}`, { method: 'POST', credentials: 'same-origin' });
     const b = await r.json().catch(() => ({}));
     if (!r.ok) set(f, { error: b.error || `Reload now didn't work (${r.status}).` });
-    else if (!b.ok) set(f, { error: b.phase === 'start' ? `It built, and the backend didn't start: ${firstLine(b.error)}` : `The build failed: ${firstLine(b.error)}` });
+    else if (!b.ok) set(f, { error: b.phase === 'start' ? `It built, and the backend didn't start: ${whyLine(b.error)}` : `The build failed: ${whyLine(b.error)}` });
     set(f, { last: r.ok ? b : null });
   } catch {
     set(f, { error: 'xbind could not be reached. Check the connection and try again.' });
