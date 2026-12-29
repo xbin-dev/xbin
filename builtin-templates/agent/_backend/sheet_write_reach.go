@@ -38,6 +38,8 @@ type sheetReach struct {
 	wrote  [][]xlsxRange         // by sheet: the cells that were written
 	other  []map[int]*rowSet     // by sheet and column: those whose result is another now, or may be
 	moved  bool                  // sheets came or went
+	told   bool                  // or one has another name
+	short  map[string]bool       // the workbook's names that go through fewer sheets
 	left   int                   // of reachWork
 	named  map[string]*reachName // what a name reads
 }
@@ -55,9 +57,9 @@ type reachWaits struct {
 
 // reach decides what becomes of the results that are in the file and weren't
 // calculated here.
-func (w *sheetWriter) reach(b *viewBook, data []byte, fates [][]byte, held [][]heldValue) *sheetReach {
+func (w *sheetWriter) reach(b *viewBook, p *bookParts, data []byte, fates [][]byte, held [][]heldValue) *sheetReach {
 	r := &sheetReach{b: b, byName: map[string]int{}, wrote: make([][]xlsxRange, len(b.sheets)), other: make([]map[int]*rowSet, len(b.sheets)),
-		moved: w.regrouped, left: reachWork, named: map[string]*reachName{}}
+		moved: w.regrouped, told: w.told, short: w.short.names, left: reachWork, named: map[string]*reachName{}}
 	r.names = (&sheetCalc{b: b, ctx: w.ctx, data: data, look: 1 << 30}).named()
 	for i, sh := range b.sheets {
 		r.byName[strings.ToLower(sh.Name)] = i
@@ -66,6 +68,13 @@ func (w *sheetWriter) reach(b *viewBook, data []byte, fates [][]byte, held [][]h
 	for _, a := range w.wrote {
 		if i, ok := r.byName[strings.ToLower(a.sheet)]; ok {
 			r.wrote[i] = append(r.wrote[i], a.xlsxRange)
+		}
+	}
+	for i, sh := range b.sheets {
+		if sh.data != nil && sh.data.Cut {
+			if on, ok := p.pastRead(sh); ok { // (formulas there have no result any more: putResults)
+				r.wrote[i] = append(r.wrote[i], on)
+			}
 		}
 	}
 	var open []reachWaits
@@ -99,6 +108,7 @@ func (w *sheetWriter) reach(b *viewBook, data []byte, fates [][]byte, held [][]h
 				if m := d.grow[c.f]; m.known && m.tight && was != cellNone && was != cellError {
 					known = false // (Excel shows #SPILL! there)
 				}
+				known = known && !slices.ContainsFunc(w.short.cells, func(a sheetArea) bool { return a.sheet == sh.Name && a.has(int(c.c), int(row.r)) })
 				if !known {
 					r.change(i, int(c.c), int(row.r))
 					r.grows(i, c.f)
@@ -118,6 +128,24 @@ func (w *sheetWriter) reach(b *viewBook, data []byte, fates [][]byte, held [][]h
 		}
 	}
 	return r
+}
+
+// pastRead is where the formulas of a sheet are that has more than is read of
+// it (sheet_read.go).
+func (b *bookParts) pastRead(sh *viewSheet) (on xlsxRange, ok bool) {
+	src, err := b.read(sh.part)
+	if err != nil {
+		return on, false
+	}
+	for s := (&cellTags{tagScan: tagScan{b: src}}); s.next() && !s.ends("sheetData"); {
+		if s.is("f") && sh.data.place(s.c, s.r) < 0 {
+			if !ok {
+				on, ok = xlsxRange{s.c, s.r, s.c, s.r}, true
+			}
+			on = xlsxRange{min(on.c1, s.c), min(on.r1, s.r), max(on.c2, s.c), max(on.r2, s.r)}
+		}
+	}
+	return on, ok
 }
 
 // spread goes from one to the next, until none is reached any more; down and
@@ -245,8 +273,15 @@ func (r *sheetReach) reads(text string, dc, dr, sheet, row, deep int) (at []shee
 			if own[strings.ToUpper(x.s)] || own[name] || strings.HasPrefix(x.s, "_xlpm.") {
 				continue
 			}
-			if x.kind == ftCall && slices.Contains(anyCells, name) {
+			if x.kind == ftCall && (slices.Contains(anyCells, name) || r.told && name == "FORMULATEXT") {
 				return nil, false
+			}
+			if x.kind == ftCall && name == "ANCHORARRAY" { // (E2#: what E2 fills. E2 itself comes next)
+				m, known := r.filled(p[i+1:], sheet, dc, dr)
+				if !known {
+					return nil, false
+				}
+				at = append(at, m...)
 			}
 			for _, k := range on {
 				m := r.name(name, k, deep+1)
@@ -265,6 +300,32 @@ func (r *sheetReach) reads(text string, dc, dr, sheet, row, deep int) (at []shee
 		case ftOther:
 			if x.s == ":" { // from a cell to one a function finds
 				return nil, false
+			}
+		}
+	}
+	return at, true
+}
+
+// filled are the cells that the array formula in a cell fills, given what
+// follows a function that takes that cell: (Sheet1!E2).
+func (r *sheetReach) filled(p []formulaPiece, sheet, dc, dr int) (at []sheetPlace, known bool) {
+	if len(p) > 1 && p[1].kind == ftSheet {
+		first, last, _ := sheetsOf(p[1].s)
+		i, is := r.byName[strings.ToLower(first)]
+		if !is || last != "" {
+			return nil, false
+		}
+		sheet, p = i, p[1:]
+	}
+	d := r.b.sheets[sheet].data
+	if d == nil || len(p) < 2 || p[1].kind != ftCell {
+		return nil, false
+	}
+	m := movedBy(placeNode(p[1]), dc, dr)
+	if c := d.at(m.c1, m.r1); c != nil && c.f > 0 {
+		for _, on := range []rect{d.arrays[c.f], d.grow[c.f].rect} {
+			if on[0] > 0 {
+				at = append(at, sheetPlace{sheet, xlsxRange{on[0], on[1], on[2], on[3]}})
 			}
 		}
 	}
@@ -309,7 +370,7 @@ func (r *sheetReach) name(name string, k, deep int) *reachName {
 	}
 	is := &reachName{} // (one that names itself isn't known)
 	r.named[key] = is
-	if deep <= reachNames {
+	if deep <= reachNames && !r.short[low] {
 		sheet := max(def.sheet, 0)
 		is.at, is.known = r.reads(strings.TrimPrefix(def.text, "="), 0, 0, sheet, 0, deep)
 	}

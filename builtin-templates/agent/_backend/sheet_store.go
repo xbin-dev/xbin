@@ -102,8 +102,8 @@ func (h heldValue) is(c *viewCell) bool {
 
 // results calculates the formulas of b, which is the workbook that p has the
 // parts of, and puts what they come to into the parts.
-func (w *sheetWriter) results(b *viewBook, p *bookParts, data []byte) error {
-	changed := len(w.wrote) > 0 || w.regrouped || w.indirect
+func (w *sheetWriter) results(b *viewBook, p *bookParts, data []byte) (err error) {
+	changed := len(w.wrote) > 0 || w.regrouped || w.told
 	held := make([][]heldValue, len(b.sheets))
 	for i, sh := range b.sheets {
 		if sh.Chart {
@@ -158,7 +158,7 @@ func (w *sheetWriter) results(b *viewBook, p *bookParts, data []byte) error {
 	}
 	var reach *sheetReach
 	if changed {
-		reach = w.reach(b, data, fates, held)
+		reach = w.reach(b, p, data, fates, held)
 	}
 	for i, sh := range b.sheets {
 		if sh.Chart || sh.data == nil {

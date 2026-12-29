@@ -117,10 +117,12 @@ func (w *sheetWriter) renameSheet(op *sheetOp) error {
 	if err != nil {
 		return err
 	}
-	w.indirect = w.indirect || r.indirect // (which has another result now, or none)
-	for i := range w.wrote {
-		if w.wrote[i].sheet == have {
-			w.wrote[i].sheet = to
+	w.told = w.told || r.told
+	for _, l := range [][]sheetArea{w.wrote, w.short.cells} {
+		for i := range l {
+			if l[i].sheet == have {
+				l[i].sheet = to
+			}
 		}
 	}
 	for i := range w.formulas {
@@ -161,7 +163,15 @@ func (w *sheetWriter) deleteSheet(op *sheetOp) error {
 	if err != nil {
 		return err
 	}
-	w.wrote = slices.DeleteFunc(w.wrote, func(a sheetArea) bool { return a.sheet == have })
+	w.short.cells = append(w.short.cells, r.short.cells...)
+	for name := range r.short.names {
+		if w.short.names == nil {
+			w.short.names = map[string]bool{}
+		}
+		w.short.names[name] = true
+	}
+	here := func(a sheetArea) bool { return a.sheet == have }
+	w.wrote, w.short.cells = slices.DeleteFunc(w.wrote, here), slices.DeleteFunc(w.short.cells, here)
 	w.formulas = slices.DeleteFunc(w.formulas, func(c sheetCell) bool { return c.sheet == have })
 	w.unasked, w.regrouped = false, true
 	if w.cur == have {

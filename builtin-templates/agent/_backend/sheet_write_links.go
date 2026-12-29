@@ -32,13 +32,19 @@ type sheetMove struct {
 	inText  bool // it has the name in a text, as INDIRECT and HYPERLINK take it: Excel leaves those
 	shorter bool // it goes through several sheets, and without this one now
 
-	indirect bool // one of them finds its cells by a text, which may have the name
+	told bool // one of them finds its cells by a text, which may have the name, or says what a sheet or a formula is called
 }
+
+// nameTellers are the functions whose result a sheet's name can change.
+var nameTellers = []string{"INDIRECT(", "CELL(", "FORMULATEXT(", "SHEET("}
 
 // formula is f as it is afterwards; did: it named the sheet.
 func (m *sheetMove) formula(f string) (is string, did bool) {
 	m.inText, m.shorter = false, false
-	m.indirect = m.indirect || strings.Contains(strings.ToUpper(f), "INDIRECT(")
+	if !m.told {
+		up := strings.ToUpper(f)
+		m.told = slices.ContainsFunc(nameTellers, func(n string) bool { return strings.Contains(up, n) })
+	}
 	if !strings.Contains(f, "!") && len(m.tables) == 0 && !(m.columns != nil && strings.Contains(f, "[")) {
 		return f, false
 	}
@@ -202,8 +208,16 @@ type relinked struct {
 	rules    int  // that colour or check cells
 	others   int  // links, drawings, the sources of pivot tables
 	texts    int  // formulas that have the name in a text, which stay as they are
-	indirect bool // some find their cells by a text
+	told     bool // some have another result by the name
 	shorter  int  // formulas that go through several sheets, and no longer through the one that goes
+	short    shortened
+}
+
+// shortened are the formulas in cells, and those of the workbook's names, that
+// go through fewer sheets than they did: what they came to is another now.
+type shortened struct {
+	cells []sheetArea
+	names map[string]bool // in small letters
 }
 
 // relink does m in all parts.
@@ -230,13 +244,13 @@ func (b *bookParts) relink(ctx context.Context, m *sheetMove) (*relinked, error)
 			b.put(name, p.bytes())
 		}
 	}
-	r.indirect = m.indirect
+	r.told = m.told
 	return r, nil
 }
 
 // part is a part with m done; on: the sheet whose part it is ("" none's).
 func (m *sheetMove) part(src []byte, r *relinked, on string) *partPatch {
-	s, p := &tagScan{b: src}, &partPatch{b: src}
+	s, p := &cellTags{tagScan: tagScan{b: src}}, &partPatch{b: src}
 	text := func(change func(string) (string, bool)) bool {
 		m.inText, m.shorter = false, false
 		from, to, words := s.text()
@@ -288,21 +302,31 @@ func (m *sheetMove) part(src []byte, r *relinked, on string) *partPatch {
 				chart = text(m.series) || chart
 				continue
 			}
-			si := ""
+			si, at := "", xlsxRange{s.c, s.r, s.c, s.r}
 			if s.end-s.at > len("<f>") && s.value("t") == "shared" {
 				si = s.value("si")
+				if ref, ok := rangeRef(s.value("ref")); ok {
+					at = xlsxRange{ref[0], ref[1], ref[2], ref[3]}
+				}
 			}
 			did := text(m.formula)
 			switch {
 			case m.shorter: // (what it has now is no #REF!)
 				r.shorter++
+				r.short.cells = append(r.short.cells, sheetArea{on, at})
 			case did || shared[si]:
 				r.formulas[on]++
 				shared[si] = si != ""
 			}
 			count(&r.texts, m.inText)
 		case "definedName":
-			count(&r.names, text(m.formula))
+			name := strings.ToLower(s.value("name"))
+			if count(&r.names, text(m.formula)); m.shorter {
+				if r.short.names == nil {
+					r.short.names = map[string]bool{}
+				}
+				r.short.names[name] = true
+			}
 		case "formula", "formula1", "formula2":
 			count(&r.rules, text(m.formula))
 		case "calculatedColumnFormula", "totalsRowFormula", "FmlaLink", "FmlaRange", "FmlaTxbx", "FmlaPict", "FmlaGroup":

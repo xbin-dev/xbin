@@ -131,7 +131,9 @@ type sheetWriter struct {
 	formulas  []sheetCell            // those it gave a formula, in their order
 	full      map[sheetCell]string   // of these, what is in the way of its values (sheet_write_array.go)
 	regrouped bool                   // sheets came or went
-	indirect  bool                   // or one has another name, which formulas may have in a text
+	short     shortened              // and formulas go through fewer of them
+	told      bool                   // or one has another name, which changes what some formulas come to
+	circles   bool                   // the workbook's formulas may read themselves
 	res       sheetResult
 }
 

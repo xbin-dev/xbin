@@ -104,6 +104,52 @@ func TestSheetWriteOldResults(t *testing.T) {
 	see("sheets that come", 1, ".1 .1 - -", "A3", "A6", "D6", "B7")
 }
 
+// What reads all that a formula fills (C2#) has no old result beside new ones,
+// though the first of those is the same still.
+func TestSheetWriteOldResultOfSpilled(t *testing.T) {
+	d := newSheetDesk(t)
+	spill := `<c cm="1"><f t="array" ref="C1:C3">A1:A3*1</f><v>1</v></c>`
+	d.put("s.xlsx", bookOf(t, []string{rowsXML("1 ~  ~ "+spill+" ~ =SUM(_xlfn.ANCHORARRAY(C1))|6 ~ =XIRR(Top,A1)|.5 ~ =XIRR(_xlfn.ANCHORARRAY(B9),A1)|.7", "2 ~  ~ 2 ~ =SUM(_xlfn.ANCHORARRAY(Sheet1!C1))|6", "3 ~  ~ 3 ~ =SUM(C1:C3)|6")},
+		[2]string{"xl/workbook.xml", `<workbook xmlns="` + ooxMain + `" xmlns:r="` + ooxRels + `"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="Top">_xlfn.ANCHORARRAY(Sheet1!$C$1)</definedName></definedNames></workbook>`}))
+	d.write("s.xlsx", `[{"op":"set","cell":"A2","value":20}]`)
+	if s := resultsIn(t, d.file("s.xlsx"), 1, "C1", "C2", "D1", "D2", "D3", "E1", "F1"); s != "1 20 - - 24 - .7" {
+		t.Error(s)
+	}
+}
+
+// Of a sheet that is larger than is read: a formula further on loses its
+// result, and so does what reads it.
+func TestSheetWriteOldResultsFurtherOn(t *testing.T) {
+	far := `<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><f>XIRR(XFD1,1)</f><v>.1</v></c><c r="C1"><f>XIRR(AAA9,1)</f><v>.2</v></c><c r="XFD1"><f>A1*2</f><v>2</v></c></row></sheetData>`
+	d := newSheetDesk(t)
+	d.put("f.xlsx", bookOf(t, []string{far, rowsXML("=XIRR(Sheet1!XFC1:XFD3,1)|.3 ~ =XIRR(Sheet1!A2,1)|.4")}))
+	d.write("f.xlsx", `[{"op":"set","sheet":"Sheet1","cell":"A1","value":5}]`)
+	if s := resultsIn(t, d.file("f.xlsx"), 1, "B1", "C1", "XFD1") + " " + resultsIn(t, d.file("f.xlsx"), 2, "A1", "B1"); s != "- .2 - - .4" {
+		t.Error(s)
+	}
+}
+
+// Another name changes what some formulas say, and a sheet less what those
+// come to that went through it.
+func TestSheetWriteOldResultsOfNames(t *testing.T) {
+	names := `<definedNames><definedName name="All">SUM(Sheet1:Sheet2!$A$1)</definedName></definedNames>`
+	book := bookOf(t, []string{rowsXML("1"), rowsXML("2 ~ =CELL(\"filename\",A1)|[b.xlsx]Sheet2 ~ =_xlfn.FORMULATEXT(D1)|Sheet1!A1 ~ =Sheet1!A1|1 ~ =XIRR(A1,1)|.1"), rowsXML("=XIRR(Sheet1:Sheet2!A1,1)|.2 ~ =XIRR(All,1)|.3 ~ =XIRR(Sheet2!A1,1)|.4 ~ =SUM(Sheet1:Sheet2!A1)|3 ~ =XIRR(Sheet2:Sheet3!C9,1)|.5")},
+		[2]string{"xl/workbook.xml", `<workbook xmlns="` + ooxMain + `" xmlns:r="` + ooxRels + `"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/><sheet name="Sheet2" sheetId="2" r:id="rId2"/><sheet name="Sheet3" sheetId="3" r:id="rId3"/></sheets>` + names + `</workbook>`})
+	d := newSheetDesk(t)
+	d.put("n.xlsx", book)
+	d.write("n.xlsx", `[{"op":"rename_sheet","from":"Sheet1","to":"One"}]`)
+	if s := resultsIn(t, d.file("n.xlsx"), 2, "B1", "C1", "D1", "E1") + " " + resultsIn(t, d.file("n.xlsx"), 3, "A1", "B1", "C1", "D1"); s != "- - 1 .1 .2 .3 .4 3" {
+		t.Error("renamed: " + s)
+	}
+	d.put("n.xlsx", book)
+	d.write("n.xlsx", `[{"op":"delete_sheet","name":"Sheet1"},{"op":"rename_sheet","from":"Sheet3","to":"Sum"}]`)
+	part := d.part("n.xlsx", "xl/worksheets/sheet3.xml")
+	mustContain(t, "formulas", part, "<f>XIRR(Sheet2!A1,1)</f>", "<f>SUM(Sheet2!A1)</f><v>2</v>")
+	if s := resultsIn(t, d.file("n.xlsx"), 3, "A1", "B1", "C1", "D1"); s != "- - .4 2" {
+		t.Error("deleted: " + s)
+	}
+}
+
 // The walk has a bound, and what isn't known then has no result.
 func TestSheetWriteReachBound(t *testing.T) {
 	const n = 30_000
