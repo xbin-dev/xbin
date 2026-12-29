@@ -885,7 +885,16 @@ signals and the exit code; everything else is `boot.Run(ctx, cfg)`.
 - **Every on-disk store writes through `fsutil.WriteFileAtomic`** (same-dir
   temp, fsync, rename, fsync dir; the temp name `.<name>.<random>.tmp` is
   ignored by the workspace watcher). `WriteFileAtomicIn` creates the parent
-  first. A plain `os.WriteFile` is for content that is not state: a
+  first. A file in a tile, which its agents and shells save too, is written
+  with `fsutil.WriteIn` and removed with `fsutil.RemoveIn`, with a `Check`
+  that says whether what is there is still what the write was decided on:
+  the new file and the old one change places in one step (`renameat2`'s
+  exchange), what came out is asked about again, and somebody's save in
+  between is put back. A `Check` that reads, compares and then renames by
+  hand loses such saves. A write that is killed leaves
+  `.<name>.<16 hex digits>.tmp` beside the file (`fsutil.IsTemp`): the new
+  text before the exchange, the old one after it; the next write of that
+  name removes it once it is an hour old. A plain `os.WriteFile` is for content that is not state: a
   scaffold file being seeded, a clone's rewritten source. A file xbind
   changes at the workspace root while terminals read it is rewritten with
   `fsutil.WriteFileInPlace` instead, only when it changed: the terminal

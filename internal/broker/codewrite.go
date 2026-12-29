@@ -18,11 +18,13 @@ package broker
 // is the tile writers' to replace while the call runs. The file is written
 // as fsutil.WriteIn writes (the builtin update's write, shared): its
 // directory reached with no link on the way and held open, the bytes into
-// a temporary file beside it, renamed over it; nothing at the target but a
-// regular file is ever replaced (a link, a FIFO, a socket, a device or a
+// a temporary file beside it that takes its place; nothing at the target but
+// a regular file is ever replaced (a link, a FIFO, a socket, a device or a
 // directory there is refused), and the file read to check the write's
-// precondition is the one the held directory names. The bytes are written
-// as sent: the editor keeps a file's line endings.
+// precondition is the one the held directory names — and, once more, the
+// one that came out: a save by an agent or a shell in that very moment goes
+// back to its place, and the editor is told as of any other. The bytes are
+// written as sent: the editor keeps a file's line endings.
 
 import (
 	"bytes"
@@ -64,9 +66,9 @@ const codeHashMax = 32 << 20
 // codeRevRE is a rev as GET /code/file answers it.
 var codeRevRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// beforeCodeWrite, when set (tests only), runs inside a write once its
-// directory is held and the target looked at, before anything is written:
-// what a tile's writer may do meanwhile.
+// beforeCodeWrite, when set (tests only), runs inside a write each time the
+// target was looked at and is about to be read: what a tile's writer may do
+// meanwhile (between that and the write itself: fsutil.SetSwapHookForTests).
 var beforeCodeWrite func(full string)
 
 // codeRev is a file's rev: the lowercase hex SHA-256 of its bytes.

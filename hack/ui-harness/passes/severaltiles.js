@@ -6,7 +6,9 @@
 //      the start screen with its chips, the list of 300 tiles, the session's
 //      head and its list, the rows of another tile's session — from a wide
 //      pane to the smallest window and a phone: nothing past an edge, one line
-//      of chips, the keyboard alone from the button to a start
+//      of chips, the keyboard alone from the button to a start; and the Agent
+//      tab itself in the smallest windows, on one tile and on six: its parts
+//      over nothing, the message sent, a request answered, a held one seen
 //   severalTiles[real]    a family of three tiles on this xbind with the
 //      scripted agent: started from the list, it writes in all of them; the
 //      strip, the row and the + menu in the others' windows lead to its tab;
@@ -244,6 +246,79 @@ async function screen(browser, check) {
   } finally { await closeCtx(ctx, page); }
 }
 
+// ---- the Agent tab in the smallest windows ---------------------------------------------------------
+
+// A tile's window as it floats over a screen, beside the workspace agent's dock, on a session of one tile and of six.
+async function small(browser, check) {
+  const { fakeDelegation } = require('./agentchrome');
+  const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 1200, height: 700 } });
+  const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  const fx = await fixtures(page); await fakeDelegation(ctx);
+  const sent = []; await page.route('**/api/xbin/term/sessions/s1/**', (r) => { if (r.request().method() !== 'POST') return r.fallback(); sent.push([r.request().url().split('/s1/')[1], r.request().postDataJSON()]); return r.fulfill({ json: {} }); });
+  const FR = `bx-frame[src="${TILE}"]`, AG = `${FR} bx-agent`;
+  // where everything stands, and what a press at a thing's middle meets
+  const measure = () => fr(page, TILE, (f, t, tile) => {
+    const R = t.frameFor(tile).shadowRoot, a = R.querySelector('bx-agent'), A = a.shadowRoot, $ = (q) => A.querySelector(q), r = (e) => e.getBoundingClientRect();
+    const pane = r(a), bar = r(R.querySelector('.status')), foot = r($('.foot')), conv = $('.scroll'), line = r($('.bxc-compose')), pop = r(R.querySelector('.pop'));
+    const top = (x, y) => { let e = document.elementFromPoint(x, y); while (e?.shadowRoot?.elementFromPoint(x, y) && e.shadowRoot.elementFromPoint(x, y) !== e) e = e.shadowRoot.elementFromPoint(x, y); return e; };
+    const hit = (e) => { const b = r(e), at = top((b.left + b.right) / 2, (b.top + b.bottom) / 2); return at === e || e.contains(at) || !!at?.getRootNode().host && e.contains(at.getRootNode().host); };
+    const bad = [];
+    if (foot.bottom > pane.bottom + 0.5 || pane.bottom > bar.top + 0.5) bad.push(`the foot ends at ${foot.bottom}, the pane at ${pane.bottom}, the status bar starts at ${bar.top}`);
+    if (line.top < foot.top - 0.5 || line.bottom > foot.bottom + 0.5) bad.push('the message line is cut');
+    if (Math.abs(r(conv).bottom - foot.top) > 0.5) bad.push('the foot is over the conversation');
+    for (const [n, e] of [['the conversation', conv], ['the foot', $('.foot')], ['the pane', a]]) if (e.scrollWidth > e.clientWidth) bad.push(`${n} scrolls sideways`);
+    for (const e of [$('.bxc-send'), $('.bxc-compose textarea'), $('.bxc-attach'), $('.bxc-stop'), ...R.querySelectorAll('.status button, .status select')]) if (e && r(e).width && !hit(e)) bad.push(`something is over ${e.className || e.localName}`);
+    return { pop: `${pop.width}x${pop.height}`, conv: Math.round(conv.clientHeight), box: Math.round(r($('.bxc-compose textarea')).width), bad };
+  }, TILE);
+  // whether a part of the foot, or of the conversation, can be seen whole
+  const seen = (q, inside) => fr(page, TILE, (f, t, [tile, q, inside]) => {
+    const A = t.frameFor(tile).shadowRoot.querySelector('bx-agent').shadowRoot, e = A.querySelector(q)?.getBoundingClientRect(), b = A.querySelector(inside).getBoundingClientRect(), end = inside === '.foot' ? A.querySelector('.bxc-compose').getBoundingClientRect().top : b.bottom;
+    return !!e && e.height > 0 && e.top >= b.top - 1 && e.bottom <= end + 5; // (its line's ground starts in the gap)
+  }, [TILE, q, inside]);
+  const S = (tiles, status) => [{ id: 's1', cwd: TILE, kind: 'agent', provider: 'claude', name: '', ...(tiles > 1 ? { tiles: SIX } : {}), status, turn: 1, net: 'internet', home: { mode: 'own' } }];
+  const size = async (w, h) => { await fr(page, TILE, (f, t, [w, h]) => f.setPop({ x: 260, y: 120, w, h }), [w, h]); await settle(page); await settle(page); };
+  const states = [['one tile', 1, 'idle', LOG], ['six tiles', 6, 'idle', LOG], ['a request', 6, 'waiting_permission', [...LOG, ...ASKS]], ['a turn', 6, 'running', LOG]];
+  try {
+    for (const [what, tiles, status, log] of states) {
+      fx.sessions = S(tiles, status); fx.log = log; fx.status = status; fx.next = [];
+      await openShell(page); await usePersonalScreen(page); await openTile(page, TILE);
+      await fr(page, TILE, (f) => { f.open('term'); }); await waitSel(page, `${AG} .bxc-send`); await waitSel(page, `${AG} .bxc-pickers select`);
+      if (what === 'one tile') { await page.click('bx-shell button.chip.agent'); await page.waitForSelector('bx-shell bx-agent-dock[open] header'); }
+      for (const [w, h] of [[420, 300], [380, 260], [380, 220]]) {
+        await size(w, h); const m = await measure();
+        check(m.pop === `${w}x${h}` && !m.bad.length && m.conv >= 48 && m.box >= 120, `${what} in a ${w}x${h} window: the conversation, the message line and Send in reach, nothing over anything (${JSON.stringify(m)})`);
+        await page.screenshot({ path: `${OUT}/several-small-${what.replace(/ /g, '-')}-${w}x${h}-${THEME}.png` });
+      }
+      // the smallest: used
+      if (what === 'one tile') {
+        await page.locator(`${AG} .bxc-pickers select`).focus(); await settle(page);
+        check(await seen('.bxc-pickers select', '.foot'), 'the mode, past the fold: the keyboard goes there and it shows');
+        await page.locator(`${AG} .bxc-compose textarea`).click(); await page.keyboard.type('one'); await page.keyboard.press('Shift+Enter'); await page.keyboard.type('two'); await settle(page);
+        const m = await measure(); check(!m.bad.length && m.conv >= 48, `two lines written: still nothing over anything (${JSON.stringify(m)})`);
+        await page.locator(`${AG} .bxc-send`).click(); for (let i = 0; i < 60 && !sent.length; i++) await sleep(50);
+        check(sent.some(([, b]) => b.text === 'one\ntwo'), `Send sends it (${JSON.stringify(sent)})`); sent.length = 0;
+        await page.waitForFunction((t) => !document.querySelector('bx-shell').testApi().frameFor(t).shadowRoot.querySelector('bx-agent').shadowRoot.querySelector('.bxc-compose textarea').value, TILE);
+      }
+      if (what === 'a request') {
+        await page.locator(`${AG} .bxc-pgroup .bxc-btns button`, { hasText: 'Deny' }).first().click(); for (let i = 0; i < 60 && !sent.length; i++) await sleep(50);
+        check(sent.length > 0, `a request is answered there (${JSON.stringify(sent)})`); sent.length = 0;
+      }
+      if (what === 'a turn') {
+        check(await seen('.status', '.foot') || await seen('.status .dot', '.foot'), 'the session\'s state shows');
+        fx.next = [{ seq: log.length + 1, type: 'queue', data: { items: [{ id: 'q1', text: 'and then run the tests' }] }, ts: 2 }];
+        await waitSel(page, `${AG} .bxc-qchip`, { timeout: 20000 }); await settle(page); await settle(page);
+        const m = await measure(); check(await seen('.bxc-qchip', '.foot') && !m.bad.length, `a message held for the turn's end shows as it comes (${JSON.stringify(m)})`);
+        await page.screenshot({ path: `${OUT}/several-small-held-${THEME}.png` });
+        fx.next.push({ seq: log.length + 2, type: 'queue', data: { items: [] }, ts: 2 });
+        await page.waitForFunction((t) => !document.querySelector('bx-shell').testApi().frameFor(t).shadowRoot.querySelector('bx-agent').shadowRoot.querySelector('.bxc-qchip'), TILE, { timeout: 20000 }); await settle(page);
+        check(await seen('.status .dot', '.foot'), 'once it is gone the state shows again');
+      }
+      await fr(page, TILE, (f) => { f.closeTerminal(); });
+    }
+    check(!errs.length, `no page error (${errs.slice(0, 2)})`);
+  } finally { await closeCtx(ctx, page); }
+}
+
 // ---- a real family -----------------------------------------------------------------------------
 
 const F = ['fam/orders', 'fam/shop', 'fam/stock'], [ORDERS, SHOP, STOCK] = F, EXTRA = 'apps/pinned';
@@ -471,7 +546,7 @@ async function home(browser, check, skip) {
 
 async function severalTiles(browser) {
   const { check, skip, done } = checker(`several-tiles${PART ? `-${PART}` : ''}-${THEME}`);
-  if (!PART || PART === 'screen') await screen(browser, check);
+  if (!PART || PART === 'screen') { await screen(browser, check); await small(browser, check); }
   if (!PART || PART === 'real') await real(browser, check, skip);
   if (!PART || PART === 'home') await home(browser, check, skip);
   return done();

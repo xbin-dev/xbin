@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/xbin-dev/xbin/internal/fsutil"
 )
 
 // covers L2 (sweep 2026-11-27) — `bx fix assets --write` writes inside the
@@ -79,5 +81,40 @@ func TestApplyWritesOnlyInsideTheTile(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(outside, "p.html")); string(b) != page {
 		t.Fatalf("the file outside the tile was written through the link: %q", b)
+	}
+}
+
+// A file its writers save in the moment the fixed one takes its place keeps
+// what they saved, and the fix says that it changed.
+func TestApplyKeepsASaveInTheLastMoment(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "apps", "t")
+	p := filepath.Join(dir, "p.html")
+	page := `<!doctype html><html><head></head><body><img src="/c/apps/t/img/a.png"></body></html>`
+	if err := os.MkdirAll(filepath.Join(dir, "img"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(page), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	changes, _, err := Plan(dir, "apps/t", Options{Root: root})
+	if err != nil || len(changes) != 1 {
+		t.Fatalf("plan: %d changes, %v", len(changes), err)
+	}
+	defer fsutil.SetSwapHookForTests(func(step string) {
+		if step == fsutil.StepChecked {
+			if err := os.WriteFile(p+".new", []byte("saved"), 0o640); err != nil {
+				t.Error(err)
+			}
+			if err := os.Rename(p+".new", p); err != nil {
+				t.Error(err)
+			}
+		}
+	})()
+	if err := Apply(dir, changes); err == nil || !strings.Contains(err.Error(), "p.html changed since it was scanned; run again") {
+		t.Errorf("the fix answered %v", err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != "saved" {
+		t.Errorf("the save was lost: %q", b)
 	}
 }

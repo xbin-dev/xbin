@@ -58,6 +58,7 @@ import { ChatWindow } from '/vendor/chat/window.js';
 import '/vendor/chat/composer.js';
 import { xbinOffer, runXbin } from '/vendor/agent-commands.js';
 import { agentCss } from '/vendor/agent-css.js';
+import { footRoom } from '/vendor/agent-foot-room.js'; // the foot in a pane too short for all of it
 import { FileDiffs } from '/vendor/agent-diffs.js';
 import { agentTestApi } from '/vendor/agent-testapi.js';
 import { seenWhile } from '/vendor/inbox-seen.js';
@@ -277,6 +278,7 @@ export class BxAgent extends LitElement {
   updated(ch) {
     this._react(ch);
     this._win.after(this._sc());
+    footRoom(this.renderRoot.querySelector('.foot'));
   }
 
   // after pages far from the reader were let go: the memos (and the kit's
@@ -877,8 +879,8 @@ export class BxAgent extends LitElement {
         ${readingRows(this)}${rowsView(rows, this._ctx)}
         ${end >= blocks.length && !tx.hasNewer ? activityView(rows, this._ctx) : nothing}
       </div>
+      <div class="over">${pill ? html`<button class="bxc-pill" @click=${() => this._jumpLatest()}><bx-icon name="chevron-down"></bx-icon>${pill}</button>` : nothing}</div>
       <div class="foot">
-        ${pill ? html`<button class="bxc-pill" @click=${() => this._jumpLatest()}><bx-icon name="chevron-down"></bx-icon>${pill}</button>` : nothing}
         ${this.ended ? html`<div class="status ended"><span class="dot exited"></span>
           <span>${this.history ? 'a past session, read-only' : 'this session has ended'}</span>
           ${tx.st.why ? html`<p class="why" data-why>${tx.st.why}</p>` : nothing}

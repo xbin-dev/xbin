@@ -310,7 +310,7 @@ func (b *Broker) apiCodeTree(w http.ResponseWriter, r *http.Request) {
 				}
 				return nil
 			}
-			if !d.Type().IsRegular() { // links (deps/…) are never followed; FIFOs and devices are no source
+			if !d.Type().IsRegular() || fsutil.IsTemp(name) { // links (deps/…) are never followed; FIFOs and devices are no source, nor is xbind's own write under way
 				return nil
 			}
 			info, _ := d.Info()
