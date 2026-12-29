@@ -236,6 +236,12 @@ async function screen(browser, check) {
       await size(w, h); await page.locator(`${CH} .chip`).click(); await page.waitForFunction((q) => document.querySelector(q).shadowRoot.querySelector('bx-agent').shadowRoot.querySelector('bx-session-tiles').testApi().rows.some((r) => r.state === 'other'), FR); await settle(page);
       const bad = await page.locator(`${CH} .panel`).evaluate(past);
       check(!bad.length, `its list from a ${name} window: on the screen, nothing past its edges (${bad})`);
+      const cols = await page.locator(`${CH} .panel`).evaluate((p) => [...p.querySelectorAll('.row')].map((r) => {
+        const b = (q) => r.querySelector(q)?.getBoundingClientRect(), nm = r.querySelector('.nm');
+        return { tile: r.dataset.tile.split('/').pop(), state: Math.round(b('.st').left), cut: nm.scrollWidth > nm.clientWidth, lines: !!r.querySelector('.df')?.textContent.trim(), room: Math.round(r.getBoundingClientRect().right - b('.nm').right - b('.st').width) };
+      }));
+      check(new Set(cols.map((c) => c.state)).size === 1, `${name}: every row's state stands in one column (${cols.map((c) => c.state)})`);
+      check(!cols.some((c) => c.cut && !c.lines && c.room > 20), `${name}: no name is cut beside figures that aren't there (${JSON.stringify(cols.filter((c) => c.cut))})`);
       await pic(`tiles-${name}`);
       if (name === 'default') {
         const r = await page.locator(CH).evaluate((e) => e.testApi().rows);
