@@ -51,10 +51,12 @@ type reachName struct {
 	known bool
 }
 
-// reachWaits is a formula without a certain result.
+// reachWaits is a formula without a certain result, or one whose result is
+// words that aren't those in the file.
 type reachWaits struct {
 	sheet, j, c, r int
 	at             []sheetPlace
+	words          *heldValue
 }
 
 // reach decides what becomes of the results that are in the file and weren't
@@ -94,9 +96,17 @@ func (w *sheetWriter) reach(b *viewBook, p *bookParts, data []byte, fates [][]by
 					continue
 				}
 				if c.how == fromCalc {
-					if fates[i][j] == fatePut {
-						r.change(i, int(c.c), int(row.r))
+					if fates[i][j] != fatePut {
+						continue
 					}
+					if h := &held[i][j]; h.kind == cellText && c.kind == cellText {
+						f := &d.formulas[c.f-1]
+						if at, known := r.reads(f.text, int(f.dc), int(f.dr), i, int(row.r), 0); known {
+							open = append(open, reachWaits{i, j, int(c.c), int(row.r), at, h})
+							continue
+						}
+					}
+					r.change(i, int(c.c), int(row.r))
 					continue
 				}
 				was := held[i][j].kind
@@ -118,7 +128,7 @@ func (w *sheetWriter) reach(b *viewBook, p *bookParts, data []byte, fates [][]by
 					fates[i][j] = fateGoes
 					continue
 				}
-				open = append(open, reachWaits{i, j, int(c.c), int(row.r), at})
+				open = append(open, reachWaits{i, j, int(c.c), int(row.r), at, nil})
 			}
 		}
 	}
@@ -160,17 +170,22 @@ func (r *sheetReach) spread(open []reachWaits, fates [][]byte) {
 			if r.left <= 0 || !r.reached(x.at) {
 				return false
 			}
-			r.change(x.sheet, x.c, x.r)
-			r.grows(x.sheet, r.b.sheets[x.sheet].data.cells[x.j].f)
-			fates[x.sheet][x.j] = fateGoes
+			if r.change(x.sheet, x.c, x.r); x.words == nil {
+				r.grows(x.sheet, r.b.sheets[x.sheet].data.cells[x.j].f)
+				fates[x.sheet][x.j] = fateGoes
+			}
 			more = true
 			return true
 		})
 		slices.Reverse(open)
 	}
-	if r.left <= 0 {
-		for _, x := range open {
+	for _, x := range open {
+		switch {
+		case r.left <= 0 && x.words == nil:
 			fates[x.sheet][x.j] = fateGoes
+		case r.left > 0 && x.words != nil: // (nothing it reads is another: an Excel in another language says styczeń for January)
+			c := &r.b.sheets[x.sheet].data.cells[x.j]
+			fates[x.sheet][x.j], c.v, c.how = fateStays, x.words.v, fromBefore
 		}
 	}
 }

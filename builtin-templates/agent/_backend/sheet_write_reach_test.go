@@ -117,6 +117,24 @@ func TestSheetWriteOldResultOfSpilled(t *testing.T) {
 	}
 }
 
+// An Excel in another language has other words for the same (styczeń, 0,5x):
+// they stay where nothing they are made of has changed.
+func TestSheetWriteOldWords(t *testing.T) {
+	d := newSheetDesk(t)
+	word := func(fx, v string) string {
+		return `<c t="str"><f>` + xmlTextMarks.Replace(fx) + `</f><v>` + v + `</v></c>`
+	}
+	d.put("w.xlsx", bookOf(t, []string{rowsXML("46023 ~ " + word(`TEXT(A1,"mmmm")`, "styczeń") + " ~ " + word(`B1&"!"`, "styczeń!") + " ~ 0.5 ~ " + word(`D1&"x"`, "0,5x") + " ~ =1+1|3 ~ " + word(`TEXT(INDIRECT("A1"),"mmmm")`, "styczeń"))}))
+	d.write("w.xlsx", `[{"op":"set","cell":"A5","value":7}]`)
+	if s := resultsIn(t, d.file("w.xlsx"), 1, "B1", "C1", "E1", "F1", "G1"); s != "styczeń styczeń! 0,5x 2 January" {
+		t.Error(s)
+	}
+	d.write("w.xlsx", `[{"op":"set","cell":"A1","value":46054}]`)
+	if s := resultsIn(t, d.file("w.xlsx"), 1, "B1", "C1", "E1"); s != "February February! 0,5x" {
+		t.Error(s)
+	}
+}
+
 // What reads more cells than it names, or the clock, has no old result either.
 func TestSheetWriteOldResultReadsMore(t *testing.T) {
 	d := newSheetDesk(t)
@@ -188,7 +206,7 @@ func TestSheetWriteReachBound(t *testing.T) {
 		fates := [][]byte{make([]byte, 5)}
 		var open []reachWaits
 		for i := range fates[0] {
-			open = append(open, reachWaits{0, i, 9, i + 1, []sheetPlace{{0, xlsxRange{5, 5, 5, 5}}}})
+			open = append(open, reachWaits{0, i, 9, i + 1, []sheetPlace{{0, xlsxRange{5, 5, 5, 5}}}, nil})
 		}
 		r.spread(open, fates)
 		if fates[0][0] != want || fates[0][4] != want {
