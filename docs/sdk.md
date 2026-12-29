@@ -888,6 +888,50 @@ lists yours with delivered/dropped/failed counters. One exception to
 ([partitions.md](/docs/partitions.md), in development) gets events of a
 shared resource or another tile's bus only while it runs.
 
+### Saving a file others save too — `github.com/xbin-dev/xbin/sdk/savefile`
+
+A tile's files have more than one writer: its backend, a coding agent, a
+shell, a person in the tile window's editor. A backend that reads such a file,
+changes it and writes it back loses what somebody saved in between, also when
+it compares the file with what it read and then renames the new one over it.
+`savefile.Write` closes that gap:
+
+```go
+import "github.com/xbin-dev/xbin/sdk/savefile"
+
+was, err := os.ReadFile(p)
+// …
+_, err = savefile.Write(p, bytes.NewReader(change(was)), savefile.Options{Check: savefile.Still(was)})
+if errors.Is(err, savefile.ErrChanged) {
+	// somebody saved it meanwhile, and theirs is there: read it again
+}
+```
+
+- **What it does.** The new file is written beside the old one and synced; then
+  the two change places in one step, and what came out is looked at. When
+  somebody has saved the file since `Check` last accepted it, theirs goes back
+  to its place and the write answers `Check`'s error. A reader finds the old
+  file or the new one, never a part.
+- **`Options.Check`** is asked whether what is there may be replaced: with its
+  `Lstat` (nil: nothing is there), and a directory and a name to read it
+  through. `Still(was)` accepts exactly those bytes, `Still(nil)` only a file
+  that doesn't exist yet; for an etag of your own, write one. Without a `Check`
+  whatever is there is replaced.
+- **Modes.** A file that is replaced hands on its permission bits; a new one
+  gets `Mode` (0644). `Dress` decides both, and the owner, yourself.
+- **Links.** A link at the path is replaced and never followed. For a
+  directory whose own path others may swap, hold it open: `WriteIn` and
+  `RemoveIn` take an `*os.Root` (Go 1.25).
+- **Temporary files** are named `.<name>.<16 hex digits>.tmp`, which xbind's
+  watcher and code view pass over; `savefile.IsTemp` tells them, for a
+  directory you list or watch yourself. One that a killed process left goes
+  with a later write of the same file.
+- **What is left open.** NFS, CephFS and 9p can't exchange two names, and nor
+  can a system other than Linux: there the new file is renamed over the old one
+  right after a last look, and a save in that instant is lost. Everywhere, a
+  program that writes in the file in place may have found the old file just
+  before and write only after it has gone.
+
 ### Your code in a tile deployment
 
 A tile can run more than one deployment of its code

@@ -442,14 +442,18 @@ one on the host.
   `too-large`. Only regular files are read: a device, FIFO or socket is
   `invalid`.
 - **Writing `content`** streams the raw body into a temporary file and
-  renames it into place (fsynced) only once all of it arrived, so a body
-  cut short changes nothing. It answers the new stat.
+  puts that in the file's place (fsynced) only once all of it arrived, so a
+  body cut short changes nothing. It answers the new stat.
   - `mode` sets the permission bits. Without it a replaced file keeps its
     mode, and a new one is `0644`. A replaced file keeps its owner too.
   - `mkdirs=1` makes missing parent directories.
   - `ifMatch=<etag>`, bare or quoted as the header gives it, replaces the
     file only while its etag is that one. `ifNoneMatch=*` only creates it.
-    Either failing is 412 `precondition` with the current `etag`.
+    Either failing is 412 `precondition` with the current `etag`. Both hold
+    up to the moment the new file takes the name: what a program in the
+    sandbox saves while the body arrives, or just then, stays, and the write
+    is refused. (Where the sandbox's file system can't exchange two names, a
+    save in the very instant of the rename is lost.)
   - A body over `limits.fileMax` is 413, at once when its
     `Content-Length` says so.
 - **`list`** answers `{path, entries: [{name, type, size, mtimeMs, mode,

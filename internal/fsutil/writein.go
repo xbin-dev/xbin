@@ -1,15 +1,15 @@
 package fsutil
 
 import (
-	"crypto/rand"
-	"encoding/hex"
+	"bytes"
 	"errors"
 	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
-	"syscall"
+
+	"github.com/xbin-dev/xbin/sdk/savefile"
 )
 
 // WriteInOpts says how WriteIn writes.
@@ -80,18 +80,14 @@ func splitIn(root, rel, op string) (dir, name string, err error) {
 // WriteAt is WriteIn of the file name in a directory that is held open
 // already (opt.Mkdir says nothing here).
 //
-// How the new file takes the place of what Check looked at: another
-// program may save the file between the look and the rename, and a rename
-// over it would throw that save away unseen. So the two files change places
-// in one step, what came out is looked at, and when it isn't what Check
-// accepted it is put back in one step (swap.go).
+// How the new file takes the place of what Check looked at is sdk/savefile's:
+// another program may save the file between the look and the rename, and a
+// rename over it would throw that save away unseen. So the two files change
+// places in one step, what came out is looked at, and when it isn't what
+// Check accepted it is put back in one step.
 func WriteAt(dir *os.Root, name string, data []byte, opt WriteInOpts) error {
-	p, err := newPlacing(dir, name, opt.Check)
-	if err != nil {
-		return err
-	}
-	defer p.close()
-	return p.write(data, opt.Perm.Perm())
+	_, err := savefile.WriteIn(dir, name, bytes.NewReader(data), savefile.Options{Mode: opt.Perm.Perm(), Check: opt.Check.in(dir), At: swapHook})
+	return err
 }
 
 // RemoveIn removes the file rel beneath root (a link itself, never what it
@@ -112,45 +108,36 @@ func RemoveIn(root, rel string, check Check) error {
 		return err
 	}
 	defer r.Close()
-	p, err := newPlacing(r, name, check)
-	if err != nil {
-		return err
-	}
-	defer p.close()
-	return p.remove()
+	return savefile.RemoveIn(r, name, savefile.Options{Check: check.in(r), At: swapHook})
 }
 
-// tempName is a new name for a file beside name: what no one can guess
-// beforehand.
-func tempName(name string) string {
-	var rnd [8]byte
-	_, _ = rand.Read(rnd[:])
-	return "." + name + "." + hex.EncodeToString(rnd[:]) + ".tmp"
-}
-
-// tempOf is the name a temporary file was made beside, or "" for any other
-// file: ".<name>.<16 hex digits>.tmp".
-func tempOf(base string) string {
-	s, ok := strings.CutPrefix(base, ".")
-	if ok {
-		s, ok = strings.CutSuffix(s, ".tmp")
+// in is c as savefile asks it, of a file in dir.
+func (c Check) in(dir *os.Root) savefile.Check {
+	if c == nil {
+		return nil
 	}
-	i := strings.LastIndexByte(s, '.')
-	if !ok || i < 1 || len(s)-i-1 != 16 {
-		return ""
-	}
-	if _, err := hex.DecodeString(s[i+1:]); err != nil {
-		return ""
-	}
-	return s[:i]
+	return func(_ savefile.Dir, name string, now os.FileInfo) error { return c(dir, name, now) }
 }
 
 // IsTemp reports whether base is the name of WriteIn's temporary file: a
 // write under way, or what one that was killed left. It is no file of the
-// tree it lies in.
-func IsTemp(base string) bool { return tempOf(base) != "" }
+// tree it lies in: the watcher drives nothing by it, and the code view
+// doesn't list it.
+func IsTemp(base string) bool { return savefile.IsTemp(base) }
 
-// isDir is the refusal of a directory where a file is to be written.
-func isDir(op string, dir *os.Root, name string) error {
-	return &os.PathError{Op: op, Path: filepath.Join(dir.Name(), name), Err: syscall.EISDIR}
+// The steps a test can act at (SetSwapHookForTests).
+const (
+	StepChecked = savefile.StepChecked // what is there was looked at; next, the new file takes its place
+	StepSwapped = savefile.StepSwapped // it has taken it; next, what came out is looked at
+	StepBack    = savefile.StepBack    // that wasn't what was looked at; next, it is put back
+)
+
+var swapHook func(step string)
+
+// SetSwapHookForTests runs at at each step (Step…) of every WriteIn and
+// RemoveIn until restore: what another program does at that moment.
+func SetSwapHookForTests(at func(step string)) (restore func()) {
+	was := swapHook
+	swapHook = at
+	return func() { swapHook = was }
 }

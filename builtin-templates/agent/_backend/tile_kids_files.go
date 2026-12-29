@@ -34,7 +34,8 @@ type tileChange struct {
 	old  string
 	had  bool // it was there
 	now  string
-	text bool // both are texts a diff can show
+	text bool   // both are texts a diff can show
+	tag  string // the file the call left (localMetaTag)
 }
 
 // tileFiles is what a session's runs did to its files, by path. An order,
@@ -63,9 +64,9 @@ func fileTag(path string) string {
 	return localMetaTag(fi)
 }
 
-// saw: run has the file as it is now (it read it, or wrote it).
-func (f *tileFiles) saw(run int64, path string, wrote bool) {
-	tag := fileTag(path)
+// saw: run has the file as it was at tag (it read it, or wrote it). Never as
+// it is by now: what somebody saved since, the run hasn't seen.
+func (f *tileFiles) saw(run int64, path, tag string, wrote bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.clock++
@@ -132,10 +133,10 @@ func (f *tileFiles) before(run int64, path string) (tag string, by int64, unknow
 
 // --- the tools' hooks ---------------------------------------------------------------
 
-// tileSaw: a file tool gave the calling run a file's content.
-func tileSaw(ctx context.Context, path string) {
+// tileSaw: a file tool gave the calling run a file's content, read after st.
+func tileSaw(ctx context.Context, path string, st *sbxStat) {
 	if ss := tileSessOf(ctx); ss != nil {
-		ss.files.saw(ss.callRun(ctx), path, false)
+		ss.files.saw(ss.callRun(ctx), path, st.ETag, false)
 	}
 }
 
@@ -200,7 +201,7 @@ func tileWrote(ctx context.Context, path string, c tileChange) {
 		return
 	}
 	run := ss.callRun(ctx)
-	ss.files.saw(run, path, true)
+	ss.files.saw(run, path, c.tag, true)
 	if !c.text {
 		return
 	}

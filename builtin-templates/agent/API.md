@@ -3247,8 +3247,9 @@ attached ones — built from the binding alone, so it changes on a rebind only
 there is no sandbox manager and nothing is bound: a class with the `sandbox`
 toolset gets `bash`, `bash_output`, `bash_kill`, `jobs`, `read`, `write`,
 `edit`, `ls`, `glob` and `grep`, working on the machine the process runs on —
-files by direct I/O (a write is a temporary file renamed into place, the
-file's mode kept), commands as local processes through the person's login
+files by direct I/O (a write is a temporary file put in the file's place in
+one step, the file's mode kept; what somebody else saves up to that moment
+stays, and the edit is made again from it: `sdk/savefile`), commands as local processes through the person's login
 shell (`$SHELL -lc`; bash when that isn't a POSIX shell), no TTY, each in a
 process group of its own, with the
 session's environment, the variables above and `AGENT=1`. Paths are
