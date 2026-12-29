@@ -297,11 +297,14 @@ export const files = async (runId) => (await api(`/runs/${runId}/files`)) || [];
 export const file = (runId, path, v = 0) => api(`/runs/${runId}/file?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`);
 // What the page draws a file from (file-view.js): a workbook's or a table's
 // sheets and some of its rows ({sheets, sheet, layout?, from, cells, styles}; o:
-// v, sheet, from, cell), how large a PDF's pages are ({pages, sizes}), a Word
-// document or a deck as one page ({html}).
-export const sheet = (runId, path, o = {}) => api(`/runs/${runId}/sheet?${new URLSearchParams({ path, ...o })}`);
-export const pdfPages = (runId, path, v = 0) => api(`/runs/${runId}/pages?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`);
-export const drawn = (runId, path, v = 0) => api(`/runs/${runId}/drawn?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`);
+// v, sheet, from, cell), how large a PDF's pages are ({pages, sizes}) and one of
+// them as a picture (a Blob), a Word document or a deck as one page ({html}). A
+// refusal carries e.status: some are for good (a version that isn't kept any
+// more), others not (model/file-views.js lasts).
+export const sheet = (runId, path, o = {}) => refusing(`/runs/${runId}/sheet?${new URLSearchParams({ path, ...o })}`);
+export const pdfPages = (runId, path, v = 0) => refusing(`/runs/${runId}/pages?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`);
+export const pdfPage = (base, runId, path, v, o) => bytes(`${base}/runs/${runId}/page?${new URLSearchParams({ path, ...(v ? { v } : {}), ...o })}`);
+export const drawn = (runId, path, v = 0) => refusing(`/runs/${runId}/drawn?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`);
 // fileVersions: the versions kept of one file, the current one first:
 // {path, version, versions: [{version, bytes, updated, mime?, binary?, w?, h?, sha256?, source?}]}
 export const fileVersions = (runId, path) => api(`/runs/${runId}/file/versions?path=${encodeURIComponent(path)}`);
@@ -332,26 +335,25 @@ export async function bringBack(runId, undo) {
   if (why) throw why;
 }
 
-// rawFile is a file's bytes as a Blob (an attachment's preview, a download).
-// Raw bytes go through xbin.fetch — the kit's api() parses JSON — so it
-// takes this backend's prefix.
-export async function rawFile(base, runId, path) {
-  const r = await homeFetch(`${base}/runs/${runId}/raw?path=${encodeURIComponent(path)}`);
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return r.blob();
+// bytes: a route that answers bytes, as a Blob; a refusal in its own words,
+// with e.status. Raw bytes go through xbin.fetch — the kit's api() parses JSON
+// — so what asks for them takes this backend's prefix (base).
+async function bytes(url) {
+  const r = await homeFetch(url);
+  if (r.ok) return r.blob();
+  const e = new Error(`HTTP ${r.status}`);
+  e.status = r.status;
+  try { e.message = (await r.json()).error || e.message; } catch { /* not JSON */ }
+  throw e;
 }
+
+// rawFile is a file's bytes (an attachment's preview, a download); v: an
+// earlier version still kept, 0 the current one.
+export const rawFile = (base, runId, path, v = 0) => bytes(`${base}/runs/${runId}/raw?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`);
 
 // zipFiles is several session files as one zip Blob (GET /runs/{id}/zip,
 // D207; paths empty: every file of the run).
-export async function zipFiles(base, runId, paths) {
-  const r = await homeFetch(base + zipPath(runId, paths));
-  if (!r.ok) {
-    let msg = `HTTP ${r.status}`;
-    try { msg = (await r.json()).error || msg; } catch { /* not JSON */ }
-    throw new Error(msg);
-  }
-  return r.blob();
-}
+export const zipFiles = (base, runId, paths) => bytes(base + zipPath(runId, paths));
 
 // deleteFiles deletes several session files, one DELETE each (any backend
 // answers those): {deleted: [path], failed: [{path, error}]}.

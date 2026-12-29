@@ -1,8 +1,9 @@
 // model/sheet.js — a sheet of a workbook as a grid (sheet-view.js; the
 // answers are GET /runs/{id}/sheet's, D442): where each row and column
-// begins, how a cell's own colours read on this page in either theme, how
-// far a text runs over the empty cells beside it, and what a copied range is.
-// Pure: no DOM, no calls.
+// begins and where a key goes from one, which merged cells reach where, how a
+// cell's own colours read on this page in either theme, how far a text runs
+// over the empty cells beside it and what is a figure, which is never cut, and
+// what a copied range is. Pure: no DOM, no calls.
 
 /** letters(27): "AA". */
 export function letters(c) {
@@ -25,22 +26,59 @@ export function axis(n, def, spans = [], k = 1, least = 0) {
   const add = (to, s) => { if (to < next) return; runs.push([next, y, s]); y += (to - next + 1) * s; next = to + 1; };
   for (const [a, b, v] of spans) { if (a > n) break; add(a - 1, base); add(Math.min(b, n), px(v)); }
   add(n, base);
-  const find = (j, v) => { let lo = 0, hi = runs.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (runs[m][j] <= v) lo = m; else hi = m - 1; } return runs[lo] || [1, 0, base]; };
+  const find = (j, v) => { let lo = 0, hi = runs.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (runs[m][j] <= v) lo = m; else hi = m - 1; } return Math.max(0, lo); };
+  const run = (i) => runs[find(0, i)] || [1, 0, base];
   return {
     n, total: y,
-    start: (i) => { const [a, at, s] = find(0, i); return at + (i - a) * s; },
-    size: (i) => find(0, i)[2],
-    at: (p) => { const [a, at, s] = find(1, Math.max(0, p)); return Math.min(Math.max(n, 1), s ? a + Math.floor((Math.max(0, p) - at) / s) : a); },
+    start: (i) => { const [a, at, s] = run(i); return at + (i - a) * s; },
+    size: (i) => run(i)[2],
+    at: (px) => {
+      const p = Math.max(0, px);
+      let j = find(1, p);
+      while (j > 0 && !runs[j][2]) j--; // (past the last one shown: that one, not a hidden one after it)
+      const [a, at, s] = runs[j] || [1, 0, base];
+      return s ? Math.min(j + 1 < runs.length ? runs[j + 1][0] - 1 : Math.max(n, 1), a + Math.floor((p - at) / s)) : 1;
+    },
   };
 }
 
-/** step(ax, i, by): the next shown one from i, by steps on (or back); i when there is none. */
+/**
+ * step(ax, i, by): the next shown one from i, by steps on (or back), i itself
+ * where there is none; from before the first or past the last, 0 then: none is shown.
+ */
 export function step(ax, i, by) {
   const d = Math.sign(by);
-  let at = i;
+  let at = i >= 1 && i <= ax.n ? i : 0;
   for (let left = Math.abs(by), j = i + d; left > 0 && j >= 1 && j <= ax.n; j += d) if (ax.size(j)) { at = j; left--; }
   return at;
 }
+
+/**
+ * leap(ax, i, px, d): where a page of px goes from i, on (1) or back (-1): the
+ * last one still whole in it, at least the next. So none is passed over that
+ * wasn't in sight, however tall the rows are.
+ */
+export function leap(ax, i, px, d) {
+  const next = step(ax, i, d), end = (r) => ax.start(r) + ax.size(r);
+  if (d > 0) {
+    const edge = ax.start(i) + px, to = ax.at(edge);
+    return Math.max(next, end(to) > edge ? step(ax, to, -1) : to);
+  }
+  const edge = end(i) - px, to = ax.at(edge);
+  return Math.min(next, ax.start(to) < edge ? step(ax, to, 1) : to);
+}
+
+// --- merged cells ([column, row, column, row]) -----------------------------------------------
+
+/** reach(merges, a, z): the merged cells over each of the rows a to z: Map(row → [merge]). */
+export function reach(merges, a, z) {
+  const by = new Map();
+  for (const m of merges) for (let r = Math.max(a, m[1]); r <= Math.min(z, m[3]); r++) { const l = by.get(r); if (l) l.push(m); else by.set(r, [m]); }
+  return by;
+}
+
+/** over(merges, r, c): the merged cell that cell is part of. */
+export const over = (merges, r, c) => merges.find((m) => r >= m[1] && r <= m[3] && c >= m[0] && c <= m[2]);
 
 // --- colours --------------------------------------------------------------------------------
 
@@ -75,8 +113,15 @@ export function colours(look = {}, own = '') {
 
 // --- texts ------------------------------------------------------------------------------------
 
-/** plain(cell, look): a text that may run over what is empty to its right. */
-const runs = (cell, look) => !!cell && !!cell.t && !cell.k && !look.w && (!look.h || look.h === 'left');
+/** runs(cell, look): a text that may run over what is empty to its right. */
+export const runs = (cell, look) => !!cell && !!cell.t && !cell.k && !look.w && (!look.h || look.h === 'left');
+
+/**
+ * figure(cell): what it shows is read as a number: one is never cut, which
+ * would make it a smaller one, but shown as #### where it has no room (a text
+ * of digits, an account's number, as well).
+ */
+export const figure = (cell) => cell.k === 'n' || (!cell.k && !cell.q && /^[-+(]?\s*[^\p{L}\d\s]?\s*\d[\d\s.,'’]*[^\p{L}\d]{0,3}$/u.test(cell.t));
 
 /**
  * room(row, c, look, cols, last, need): how wide a text in column c may be:
@@ -93,13 +138,16 @@ export function room(row, c, look, cols, last, need) {
   return w;
 }
 
-/** span(sel): the corners of a selection {r, c, r2, c2} in order. */
-export const span = (s) => ({ r1: Math.min(s.r, s.r2), r2: Math.max(s.r, s.r2), c1: Math.min(s.c, s.c2), c2: Math.max(s.c, s.c2) });
+/** span(sel): the corners of a selection {r, c, r2, c2} in order, and how many cells it has. */
+export const span = (s) => {
+  const r1 = Math.min(s.r, s.r2), r2 = Math.max(s.r, s.r2), c1 = Math.min(s.c, s.c2), c2 = Math.max(s.c, s.c2);
+  return { r1, r2, c1, c2, n: (r2 - r1 + 1) * (c2 - c1 + 1) };
+};
 
 /** copied(sel, cell): the range as text a spreadsheet takes: tabs, lines, quotes where a cell has either in it. */
 export function copied(sel, cell) {
-  const { r1, r2, c1, c2 } = span(sel), out = [];
-  if (r1 === r2 && c1 === c2) return (cell(r1, c1) || {}).t || '';
+  const { r1, r2, c1, c2, n } = span(sel), out = [];
+  if (n === 1) return (cell(r1, c1) || {}).t || '';
   const say = (t) => (/[\t\n"]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t);
   for (let r = r1; r <= r2; r++) {
     const row = [];
@@ -111,6 +159,6 @@ export function copied(sel, cell) {
 
 /** place(sel): "B4", "B4:C9". */
 export function place(sel) {
-  const { r1, r2, c1, c2 } = span(sel), a = `${letters(c1)}${r1}`;
-  return r1 === r2 && c1 === c2 ? a : `${a}:${letters(c2)}${r2}`;
+  const { r1, r2, c1, c2, n } = span(sel), a = `${letters(c1)}${r1}`;
+  return n === 1 ? a : `${a}:${letters(c2)}${r2}`;
 }

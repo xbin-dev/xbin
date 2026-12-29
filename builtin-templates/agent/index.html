@@ -454,6 +454,7 @@
     .preview { display: flex; flex-direction: column; min-height: 0;
                flex: 0 1 clamp(120px, 40vh, 520px);
                border-top: 1px solid var(--bx-border); background: var(--bx-panel-2); }
+    .bx .preview:focus-visible { outline: none; box-shadow: none; } /* (a file's view that takes no keys of its own: file-pane.js) */
     .main.prev-max #timeline { display: none; }
     .main.prev-max .preview { flex: 1 1 auto; }
     .preview .phd { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 12px;
@@ -766,12 +767,13 @@
            allow-popups or allow-same-origin. frameDoc() adds a meta CSP on top,
            because the sandbox still permits subresource LOADS (a remote <img>
            would beacon). -->
-      <div class="preview" id="preview" hidden>
+      <div class="preview" id="preview" tabindex="-1" hidden>
         <div class="phd">
           <bx-icon id="prev-icon" name="photo"></bx-icon>
           <span class="ppath mono" id="prev-path"></span>
           <span class="badge" id="prev-ver"></span>
           <span class="pwarn" id="prev-warn" hidden><bx-icon name="warning"></bx-icon><span id="prev-warn-t"></span></span>
+          <button class="btn ghost btnsm" id="prev-now" hidden>Show it</button>
           <span style="flex:1"></span>
           <button class="btn ghost btnsm" id="prev-reload" hidden><bx-icon name="refresh"></bx-icon>Reload</button>
           <span class="pzoom" id="prev-zoom" role="group" aria-label="Zoom">

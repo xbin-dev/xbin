@@ -6,14 +6,16 @@
 // (D207).
 //
 // A file opens as what it is (file-view.js, D442): a workbook as its sheets, a
-// PDF as its pages, a picture; large, in the pane beside the chat. A text that
-// has a view too (a table, a drawing, Markdown) goes from one to the other.
+// PDF as its pages, a picture; large, in the pane beside the chat, which takes
+// the view as it stands here. A text that has a view too (a table, a drawing,
+// Markdown) goes from one to the other.
 //
 // Editable on purpose: fixing a typo and Render is the fastest debug loop
 // there is. A save sends back the version that was read, so a write the
 // agent made in between comes back as a 409, said with the way on, and
 // neither side is lost; what is typed and not saved is kept while the page
-// is open. A viewer reads and downloads.
+// is open, and Save stays beside its view: a table is read by the backend, so
+// it shows what was saved, and the words say so. A viewer reads and downloads.
 import { html, nothing, repeat } from '/vendor/lit-all.min.js';
 import * as actions from './model/actions.js';
 import { whoReads } from './model/docs.js';
@@ -37,12 +39,13 @@ const boxOf = (f) => (f.w && f.h ? [Math.max(24, Math.round(f.w * Math.min(1, TA
 const isNew = (sel) => !!sel && sel.path == null;
 
 /**
- * makeFiles({app, rawBlob, openPreview, openLarge, closePreview, preview, changed}):
- * preview() is the open render pane, openLarge(file) shows one in it;
- * changed() draws the panel again.
+ * makeFiles({app, rawBlob, openPreview, openLarge, written, closePreview, preview, changed}):
+ * preview() is the open render pane; openLarge(file, view, draft) shows one in
+ * it, with the view it has here (draft: of what is typed and not saved);
+ * written(run, file) tells it that one was saved; changed() draws the panel again.
  * Answers {tpl(can), open(path | null), load(), reset(run), list}.
  */
-export function makeFiles({ app, rawBlob, openPreview, openLarge, closePreview, preview, changed }) {
+export function makeFiles({ app, rawBlob, openPreview, openLarge, written, closePreview, preview, changed }) {
   let run = null;
   let list = null;          // the files, null until read
   let err = '';
@@ -70,20 +73,27 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, closePreview, 
     if (l) {
       list = l;
       for (const p of [...picked]) if (!l.some((f) => f.path === p)) picked.delete(p); // gone since
-      // the one open changed under us and nothing is typed in it: as it is now
+      // the one open changed under us: as it is now, where nothing is typed in it or its view is what is shown
       const f = sel && !isNew(sel) && l.find((x) => x.path === sel.path);
-      if (f && sel.file && f.version > sel.file.version && !drafts.has(key(sel.path))) read(sel);
+      if (f && sel.file && f.version > sel.file.version && (!drafts.has(key(sel.path)) || (sel.view && !sel.text))) read(sel);
     }
     changed(l);
   }
 
   // open: one of them (null: a new one); it is read when it is text
-  function open(path) {
+  async function open(path) {
     shut();
-    sel = { path, file: null, name: '', img: '', busy: false, err: '', stale: false };
+    const s = sel = { path, file: null, name: '', img: '', busy: false, err: '', stale: false };
     changed();
-    if (path != null) read(sel);
+    keysTo(path == null ? '#fl-path' : '#fl-back');
+    if (path == null) return;
+    await read(s);
+    if (sel === s && s.view && !s.text && keysHere()) s.view.focus();
   }
+  // The keys: what was pressed is gone from the panel, and they go on at what took its place, unless they are elsewhere
+  // on the page by now (someone is typing)
+  const keysHere = () => { const a = document.activeElement; return !a || a === document.body || !!a.closest('#conv'); };
+  const keysTo = (at) => { if (keysHere()) document.querySelector(`#conv ${at}`)?.focus({ preventScroll: true }); };
   async function read(s) {
     const id = run;
     try {
@@ -98,13 +108,14 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, closePreview, 
     } catch (e) { s.err = e.message; }
     changed();
   }
-  // see: the open file's view, where it has one and isn't shown as its text; what is typed and not saved is what is seen
+  // see: the open file's view, where it has one and isn't shown as its text; what is typed and not saved is what is seen,
+  // but in a table
   function see(s) {
     const k = viewOf(s.file), d = drafts.get(key(s.path));
     if (s.text === undefined) s.text = both(s.file) === 'text' || !!d;
     if (s.view && s.view.kind !== k) { s.view.close(); s.view = null; }
     if (!k || s.text) return;
-    if (!s.view) s.view = makeView(run, s.file);
+    if (!s.view) s.view = makeView(run, s.file, { current: () => { list = null; read(s); } });
     s.view.load(d ? { ...s.file, content: d.text } : s.file);
   }
   // picture: the open file as a preview for its box; whole: the file itself, in its place
@@ -115,9 +126,19 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, closePreview, 
       .catch((e) => { if (sel === s) { s.word = e.word || e.message; changed(); } });
   }
   const large = (s) => { if (!(page.media && page.media.openFile(imgOf(run, s.file)))) picture(s, run, true); }; // (an older xbind has no large view)
-  // openBig: large; the panel goes back to its list then, the file's view being beside it
-  const openBig = (f) => { if (isImg(f) && page.media && page.media.openFile(imgOf(run, f))) return; if (sel && !isNew(sel) && sel.path === f.path) back(); openLarge(f); };
-  const back = () => { shut(); changed(); };
+  // openBig: large, with the view it has here; the panel goes back to its list then
+  function openBig(f) {
+    if (isImg(f) && page.media && page.media.openFile(imgOf(run, f))) return;
+    const s = sel && sel.path === f.path ? sel : null, view = s && !s.text ? s.view : null;
+    if (view) s.view = null;
+    openLarge(s ? s.file : f, view, !!view && view.kind !== 'sheet' && drafts.has(key(f.path)));
+    if (s) back();
+  }
+  function back() {
+    const at = sel && sel.path;
+    shut(); changed();
+    if (keysHere()) [...document.querySelectorAll('#conv .frow')].find((r) => r.dataset.path === at)?.querySelector('.fopen')?.focus({ preventScroll: true });
+  }
 
   async function save() {
     const s = sel, id = run, path = isNew(s) ? s.name.trim() : s.path;
@@ -127,12 +148,18 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, closePreview, 
     try {
       const content = d.text;
       const r = await actions.saveFile(id, { path, content, version: d.base });
+      const typed = drafts.get(key(s.path));
       drafts.delete(key(s.path));
-      if (sel === s) { s.path = path; s.file = { ...(s.file || {}), path, content, version: r.version }; }
-      // an open pane showing this file repaints: at its new version
-      const pv = preview();
-      if (pv && pv.path === path) openPreview(path, r.version, pv.live);
+      if (typed && typed.text !== content) drafts.set(key(path), { text: typed.text, base: r.version }); // (typed while it was saved)
+      const f = { ...(s.file || {}), path, content, version: r.version };
+      if (sel === s) {
+        if (isNew(s)) s.text = true; // (it was typed: that is what is on the screen)
+        s.path = path; s.file = f;
+        if (s.view && !s.text) see(s);
+      }
       s.busy = false;
+      changed();
+      written(id, f);
       await load();
     } catch (e) {
       s.busy = false; s.err = e.message;
@@ -270,7 +297,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, closePreview, 
           <div class="muted" data-tip=${`The agent ${whoReads(s.path, f.mime, isImg(f))}.`}>${f.mime || 'binary'}, ${actions.fmtBytes(Number(f.bytes) || 0)}</div></div>`
       : !f && !isNew(s) ? (s.err ? nothing : html`<div class="empty">Loading…</div>`)
       : html`<textarea id="fl-body" class="mono" aria-label="Content" spellcheck="false" ?readonly=${!can} .value=${text} @input=${type}></textarea>`}
-      ${s.err || (can && !bin && !seen && (f || isNew(s))) ? html`<div class="cvbar cvft"><span class="err" id="fl-err">${s.err}</span>${s.stale ? html`<button class="btn ghost btnsm" id="fl-theirs" @click=${() => { drafts.delete(key(s.path)); read(s); }}>Load the new version</button>` : nothing}<span class="hsp"></span>
+      ${s.err || (can && !bin && (!seen || dirty) && (f || isNew(s))) ? html`<div class="cvbar cvft"><span class="err" id="fl-err">${s.err}</span>${seen && dirty && !s.err ? html`<span class="muted" id="fl-draft">Not saved</span>` : nothing}${s.stale ? html`<button class="btn ghost btnsm" id="fl-theirs" @click=${() => { drafts.delete(key(s.path)); read(s); }}>Load the new version</button>` : nothing}<span class="hsp"></span>
         ${can && !bin && (f || isNew(s)) ? html`<button class="btn btnsm" id="fl-save" ?disabled=${!dirty || s.busy} @click=${save}>${s.busy ? 'Saving…' : 'Save'}</button>` : nothing}</div>` : nothing}`;
   }
 

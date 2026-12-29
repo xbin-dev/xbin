@@ -1,11 +1,12 @@
 // hack/agent-template-file-views.test.mjs — how a session file is looked at
-// (builtin-templates/agent/model/file-views.js), and a sheet as a grid
-// (model/sheet.js): places, colours in either theme, texts that run on, what
-// a copied range is (D442).
+// (builtin-templates/agent/model/file-views.js), and why it isn't; a sheet as
+// a grid (model/sheet.js): places, where a key goes, merged cells, colours in
+// either theme, texts that run on, what is a number, what a copied range is
+// (D442).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { both, fileIcon, pictureType, said, scaled, viewOf } from '../builtin-templates/agent/model/file-views.js';
-import { axis, colours, copied, letters, place, room, step } from '../builtin-templates/agent/model/sheet.js';
+import { both, fileIcon, gone, lasts, pause, pictureType, said, scaled, viewOf } from '../builtin-templates/agent/model/file-views.js';
+import { axis, colours, copied, figure, leap, letters, over, place, reach, room, span, step } from '../builtin-templates/agent/model/sheet.js';
 
 const bin = (path, mime = '', bytes = 9) => ({ path, mime, bytes, binary: true }), txt = (path, mime = '') => ({ path, mime, bytes: 9 });
 
@@ -31,6 +32,18 @@ test('a text that has a view opens as the one people come for', () => {
   assert.equal(said(new Error('protected by a password')), 'Protected by a password');
 });
 
+test('why a file isn\'t shown, and whether asking again helps', () => {
+  const e = (status, message = 'no') => Object.assign(new Error(message), { status });
+  assert.deepEqual([404, 410, 415, 422, 403].map((s) => lasts(e(s))), [true, true, true, true, true]);
+  // a backend that starts, one that took too long, no connection at all
+  assert.deepEqual([500, 502, 503, 504, 408, 425, 429].map((s) => lasts(e(s))), Array(7).fill(false));
+  assert.deepEqual([lasts(new TypeError('Failed to fetch')), lasts(null), gone(e(410)), gone(e(404)), gone(null)], [false, false, true, false, false]);
+  assert.equal(said(e(410, 'pin.xlsx v1 is not kept (it is at v13)')), 'This version isn’t kept any more');
+  assert.deepEqual(['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.'].map((m) => said(new TypeError(m))), Array(3).fill('No connection'));
+  // by itself it is asked for again, later each time, ten seconds later at most
+  assert.deepEqual([1, 2, 3, 4, 40].map(pause), [1500, 3000, 6000, 10000, 10000]);
+});
+
 test('letters', () => assert.deepEqual([1, 26, 27, 52, 703, 16384].map(letters), ['A', 'Z', 'AA', 'AZ', 'AAA', 'XFD']));
 
 test('where rows stand, with some hidden and some of another height', () => {
@@ -40,6 +53,39 @@ test('where rows stand, with some hidden and some of another height', () => {
   assert.deepEqual([-5, 0, 19, 20, 39, 40, 79, 80, 179, 9999].map(a.at), [1, 1, 1, 4, 4, 5, 5, 6, 10, 10]);
   // the arrow keys go past what is hidden, and stop at the ends
   assert.deepEqual([step(a, 1, 1), step(a, 4, -1), step(a, 1, -1), step(a, 10, 1), step(a, 0, 1), step(a, 11, -1), step(a, 1, 4)], [4, 1, 1, 10, 1, 10, 7]);
+});
+
+test('no key leads to a row the sheet doesn\'t have, or doesn\'t show', () => {
+  const none = axis(20, 20, [[1, 20, 0]]);
+  assert.deepEqual([step(none, 0, 1), step(none, 21, -1), step(none, 7, 1), step(none, 7, -1)], [0, 0, 7, 7]);
+  const last = axis(10, 20, [[8, 10, 0]]);
+  assert.deepEqual([last.at(9999), step(last, 11, -1), step(last, 7, 1)], [7, 7, 7]); // (what is past the last one shown is that one)
+  const first = axis(10, 20, [[1, 3, 0]]);
+  assert.deepEqual([first.at(0), step(first, 0, 1)], [4, 4]);
+});
+
+test('a page on or back passes over nothing that wasn\'t whole in sight', () => {
+  const even = axis(100, 20), mixed = axis(60, 20, [[11, 14, 300], [20, 20, 1500], [31, 31, 400], [40, 45, 0]]);
+  assert.deepEqual([leap(even, 1, 500, 1), leap(even, 26, 500, 1), leap(even, 100, 500, 1), leap(even, 100, 500, -1), leap(even, 1, 500, -1)], [25, 50, 100, 76, 1]);
+  // from row r one sees r and all that is whole in the next `page` pixels: the next stop is never past the one after those
+  for (const [ax, page] of [[even, 500], [mixed, 500], [mixed, 230]]) {
+    for (const d of [1, -1]) {
+      for (let r = 1; r <= ax.n; r++) {
+        if (!ax.size(r)) continue;
+        const to = leap(ax, r, page, d), a = Math.min(r, to), z = Math.max(r, to);
+        assert.ok(to === step(ax, r, d) || ax.start(z) + ax.size(z) - ax.start(a) <= page, `${r} to ${to} by ${page * d}`);
+        assert.ok(ax.size(to) > 0 && (d > 0 ? to >= r : to <= r), `${r} to ${to}`);
+      }
+    }
+  }
+});
+
+test('merged cells: which reach into the rows in sight, and which one a cell is of', () => {
+  const m = [[1, 1, 1, 9000], [2, 5, 3, 6], [4, 100, 5, 120]], by = reach(m, 4, 6);
+  assert.deepEqual([...by].map(([r, l]) => [r, l.length]), [[4, 1], [5, 2], [6, 2]]);
+  assert.equal(reach(m, 8000, 8001).get(8000)[0], m[0]);
+  assert.equal(reach(m, 9001, 9100).size, 0);
+  assert.deepEqual([over(m, 6, 3), over(m, 6, 4), over(m, 110, 4)], [m[1], undefined, m[2]]);
 });
 
 test('…of a very long sheet, and of none', () => {
@@ -79,6 +125,14 @@ test('a text runs over what is empty beside it, and no further', () => {
   assert.equal(room([t, null], 1, { h: 'center' }, cols, 6, 400), 50);
 });
 
+test('what is read as a number is known, so that none is ever cut', () => {
+  for (const t of ['1250000.5', '-1,250,000.50', '(1 250,00)', '+48 123 456 789', '4400 1250 0000', '€ 1,250', '$5', '12 %', '1’250.00', '1250 €']) assert.equal(figure({ t }), true, t);
+  for (const t of ['Q1 2026', '12 apples', 'v1.2', '2026-01-02', 'a long title', '=A1*2', '', '…', '-', '12:30']) assert.equal(figure({ t }), false, t);
+  assert.equal(figure({ t: 'Jan 26', k: 'n' }), true); // a number, whatever it is written as
+  assert.equal(figure({ t: '#DIV/0!', k: 'c' }), false);
+  assert.equal(figure({ t: '12', q: true }), false);
+});
+
 test('a copied range is what a spreadsheet takes', () => {
   const rows = [[{ t: 'a' }, { t: '1,5' }], [null, { t: 'two\nlines' }], [{ t: 'say "x"' }]];
   const at = (r, c) => rows[r - 1]?.[c - 1] || null;
@@ -86,4 +140,5 @@ test('a copied range is what a spreadsheet takes', () => {
   assert.equal(copied({ r: 3, c: 2, r2: 1, c2: 1 }, at), copied({ r: 1, c: 1, r2: 3, c2: 2 }, at));
   assert.equal(copied({ r: 2, c: 2, r2: 2, c2: 2 }, at), 'two\nlines'); // one cell: its text as it is
   assert.deepEqual([place({ r: 4, c: 2, r2: 4, c2: 2 }), place({ r: 9, c: 28, r2: 4, c2: 2 })], ['B4', 'B4:AB9']);
+  assert.deepEqual(span({ r: 9, c: 3, r2: 4, c2: 2 }), { r1: 4, r2: 9, c1: 2, c2: 3, n: 12 });
 });
