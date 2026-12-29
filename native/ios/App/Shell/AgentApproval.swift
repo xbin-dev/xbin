@@ -591,6 +591,8 @@ struct AgentApprovalSheet: View {
             if let r = request {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) { content(r) }
+                        // (the trust answer changes the sign-in's row over it: at once, no choice sliding over the other)
+                        .animation(nil, value: trusts)
                         .padding(.horizontal, 14).padding(.vertical, 14)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }

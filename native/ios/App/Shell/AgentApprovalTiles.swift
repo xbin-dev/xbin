@@ -172,7 +172,7 @@ struct AgentTrustRows: View {
                 Image(systemName: on ? "smallcircle.filled.circle" : "circle").foregroundStyle(on ? XbinColor.accent : XbinColor.muted)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(verbatim: label).font(.callout.weight(on ? .semibold : .regular))
+                        Text(verbatim: label).font(.callout.weight(.semibold))
                         if warned { Image(systemName: "exclamationmark.triangle").font(.caption).foregroundStyle(XbinColor.warn).accessibilityHidden(true) }
                     }
                     Text(verbatim: line).font(.caption).foregroundStyle(XbinColor.muted).fixedSize(horizontal: false, vertical: true)
