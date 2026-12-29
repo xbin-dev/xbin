@@ -54,8 +54,8 @@ var tileReaders = map[string]string{
 	"sbx.go register": "the first, and Tiles", "sbx.go sbxExited": "the first: the failure's row", "sbx.go noteOOM": "the log", "diedatstart.go diedAtStart": "the log", "home.go endForHome": "the log",
 	"signin.go endForSignin": "the log", "llmhook.go llmEnd": "the log", "llmtrace.go traceOpen": "the first: the capture's tile", "agentaccount.go homeAccount": "the first: where its home's sign-out runs",
 	"signinhome.go OwnLoginOf": "the first: where its home's sign-out runs", "signindevice.go deviceOpened": "the first: where its home's sign-out runs", "base.go movedLayer": "the first: the layer", "partition.go sessionLayer": "the first: the layer",
-	"analysistools.go doorSession": "the first: the analysis's tile",
-	"severalhist.go pastTiles":     "each",
+	"analysistools.go doorSession": "the first: the analysis's tile", "tileend.go afterEnd": "the first: without it there is no resume",
+	"severalhist.go pastTiles": "each",
 }
 
 // A session on several tiles breaks quietly where one tile is asked for all

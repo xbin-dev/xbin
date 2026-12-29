@@ -367,6 +367,7 @@ func (m *Manager) PartitionModeChanged(tile string, partitioned bool) int {
 	n := 0
 	for _, s := range m.sorted() {
 		if s.onTile(tile) && s.partOn(tile).on != partitioned {
+			m.tellEnd(s, tile, TileSwitched)
 			s.kill()
 			n++
 		}
@@ -382,9 +383,20 @@ var stopWait = 15 * time.Second
 // agent session's history saved, every layer released, the row gone. So
 // nothing the switch deletes next is written again. An error: a session
 // didn't end in time (the switch then fails before deleting anything of
-// the terminals').
-func (m *Manager) StopTileSessions(tile string) error {
-	return m.stopWhere(func(s sessionPart) bool { return s.tile == tile }, func(s *Session) bool { return s.onTile(tile) }, tile)
+// the terminals'). why, when it is given, is said in each that is on
+// several tiles (tileend.go).
+func (m *Manager) StopTileSessions(tile string, why ...TileEnd) error {
+	return m.stopWhere(func(s sessionPart) bool { return s.tile == tile }, func(s *Session) bool { return s.onTile(tile) }, tile, m.telling(tile, why...))
+}
+
+// telling is what a stop of tile's sessions does with each before it ends
+// it: nothing without a reason.
+func (m *Manager) telling(tile string, why ...TileEnd) func(*Session) {
+	return func(s *Session) {
+		if len(why) > 0 {
+			m.tellEnd(s, tile, why[0])
+		}
+	}
 }
 
 // onTile reports whether s is a session on tile: opened on it or on a
@@ -397,8 +409,8 @@ func (s *Session) onTile(tile string) bool {
 
 // stopWhere ends every session on matches and waits for their teardown,
 // and for the opens in flight that opening matches (partitionhold.go) to
-// register or fail; what names them in the error.
-func (m *Manager) stopWhere(opening func(sessionPart) bool, on func(*Session) bool, what string) error {
+// register or fail; what names them in the error, and tell says in each why.
+func (m *Manager) stopWhere(opening func(sessionPart) bool, on func(*Session) bool, what string, tell func(*Session)) error {
 	deadline := time.Now().Add(stopWait)
 	killed := map[*Session]bool{}
 	for {
@@ -420,6 +432,7 @@ func (m *Manager) stopWhere(opening func(sessionPart) bool, on func(*Session) bo
 		for _, s := range live {
 			if !killed[s] {
 				killed[s] = true
+				tell(s)
 				s.kill()
 			}
 		}
@@ -435,7 +448,11 @@ func (m *Manager) stopWhere(opening func(sessionPart) bool, on func(*Session) bo
 // session of it opens in between.
 func (m *Manager) StopPartitionSessions(tile, pkey string) error {
 	match := func(sp sessionPart) bool { return pkey != "" && sp.key == pkey && (tile == "" || sp.tile == tile) }
-	return m.stopWhere(match, func(s *Session) bool { return slices.ContainsFunc(s.parts(), match) }, pkey)
+	why := []TileEnd{TileDataGone}
+	if tile == "" { // the person is deleted: nobody is left to tell
+		why = nil
+	}
+	return m.stopWhere(match, func(s *Session) bool { return slices.ContainsFunc(s.parts(), match) }, pkey, m.telling(tile, why...))
 }
 
 // WipePartitionKey deletes partition id pkey's person layer and partition

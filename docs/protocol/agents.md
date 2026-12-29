@@ -925,7 +925,9 @@ looked at, at a turn's end all.
 **What ends it**: whatever ends a session on any one of its tiles — the tile
 deleted, its partition switched, wiped or reset, its layer replaced by a restore
 or an offload, the trust in its source gone while the session has the person's
-home or sign-in. A primary that is protected or reassigned restarts it.
+home or sign-in. A primary that is protected or reassigned restarts it. Its
+last `notice`, or a terminal's last line, says which tile and why, and whether a
+resume goes on.
 
 **Its history** is kept apart from each tile's
 (`data/agent-history/<user>/.several/`, the newest 40; with the person's

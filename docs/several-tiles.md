@@ -151,7 +151,9 @@ or changes a file there where it wouldn't in the first one.
 - **Taking a change back is git's**, tile by tile. There is no single press for all of
   them.
 - **It ends like a session on one tile, when any of its tiles would end it**: a tile
-  deleted, its source no longer trusted, its partition switched.
+  deleted, its source no longer trusted, its partition switched. Before it ends it
+  says which tile and why. After a tile was deleted its conversation can be resumed
+  without that tile, unless it was the first.
 - On partitioned tiles the session's conversation is deleted with your partition of any
   of them.
 
