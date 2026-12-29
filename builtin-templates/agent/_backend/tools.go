@@ -13,6 +13,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 
 	xbin "github.com/xbin-dev/xbin/sdk"
@@ -620,11 +622,39 @@ func (ag *Agent) toolXBinCall(ctx context.Context, args map[string]any) (string,
 	return fmt.Sprintf("HTTP %d\n%s", resp.StatusCode, strings.TrimSpace(string(out))), nil
 }
 
-// decodeArgs parses a tool call's JSON argument string into a map.
+// decodeArgs parses a tool call's JSON argument string into a map. A number
+// is a float64, but for a whole one with more digits than that keeps, as an
+// order or a card has: it stays as it was written (json.Number).
 func decodeArgs(raw string) map[string]any {
 	m := map[string]any{}
-	if raw != "" {
-		_ = json.Unmarshal([]byte(raw), &m)
+	if raw == "" || json.Unmarshal([]byte(raw), &m) != nil || !longNumberRE.MatchString(raw) {
+		return m
 	}
-	return m
+	exact := map[string]any{}
+	d := json.NewDecoder(strings.NewReader(raw))
+	if d.UseNumber(); d.Decode(&exact) != nil {
+		return m
+	}
+	return plainNumbers(exact).(map[string]any)
+}
+
+var longNumberRE = regexp.MustCompile(`[0-9]{16}`)
+
+func plainNumbers(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		for k := range x {
+			x[k] = plainNumbers(x[k])
+		}
+	case []any:
+		for i := range x {
+			x[i] = plainNumbers(x[i])
+		}
+	case json.Number:
+		n, err := x.Float64()
+		if s := string(x); err == nil && (strings.ContainsAny(s, ".eE") || strconv.FormatFloat(n, 'f', 0, 64) == s) {
+			return n
+		}
+	}
+	return v
 }
