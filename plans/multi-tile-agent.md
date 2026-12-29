@@ -1,6 +1,6 @@
 # Sessions on several tiles (the multi-tile agent)
 
-> Status: live (third version, after the owner's answers of 2026-12-28; built on `mt/several` by 2026-12-29, D441, not released)
+> Status: live (third version, after the owner's answers of 2026-12-28; D441, released in v0.3.111 on 2026-12-29)
 
 The owner, 2026-12-28: "Both workspace agent and from a tile terminal screen it should be
 possible to spawn a new type of agent session, 'multi-tile agent', essentially a tile agent
