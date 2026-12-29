@@ -845,9 +845,10 @@ public enum StartWords {
     /// A session the person's workspace agent started that waits for their
     /// sign-in, as its row of what waits (the web's batch, `needsSignin`):
     /// only they can sign it in; its brief goes in once they did.
-    public static func signinRow(id: String, tile: String, provider: String, providerName: String = "", at: Date? = nil) -> BatchRow {
+    /// `more`: how many tiles it has beside `tile`.
+    public static func signinRow(id: String, tile: String, more: Int = 0, provider: String, providerName: String = "", at: Date? = nil) -> BatchRow {
         let name = nonEmpty(providerName) ?? providerNames[provider] ?? nonEmpty(provider) ?? "The tile agent"
-        return BatchRow(kind: "session", id: id, title: "\(name) on \(tile.isEmpty ? "a tile" : tile) needs you to sign in", chips: ["started by your agent"], signInId: "",
+        return BatchRow(kind: "session", id: id, title: "\(name) on \(tile.isEmpty ? "a tile" : tile)\(more > 0 ? " and \(more) more" : "") needs you to sign in", chips: ["started by your agent"], signInId: "",
                         parts: ["only you can sign in", "its brief is sent once you do"], action: "Sign in…", review: false, inline: nil, at: at, tile: tile)
     }
 
@@ -856,7 +857,7 @@ public enum StartWords {
     public static func signinRow(_ s: JSONValue) -> BatchRow? {
         guard s["needsSignin"]?.boolValue == true, s["origin"]?.stringValue == "agent", let id = s["id"]?.stringValue, !id.isEmpty else { return nil }
         let at = DelegateTime.date(s["waitingSince"]) ?? DelegateTime.date(s["updated"]) ?? DelegateTime.date(s["created"])
-        return signinRow(id: id, tile: nonEmpty(str(s["cwd"])) ?? str(s["tile"]), provider: str(s["provider"]), providerName: str(s["providerName"]), at: at)
+        return signinRow(id: id, tile: nonEmpty(str(s["cwd"])) ?? str(s["tile"]), more: max(0, (s["tiles"]?.arrayValue?.count ?? 0) - 1), provider: str(s["provider"]), providerName: str(s["providerName"]), at: at)
     }
 
     /// A pending start as the batch's chips: the coding agent it would run
