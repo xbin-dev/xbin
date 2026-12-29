@@ -165,6 +165,9 @@ part('texts', async () => { // --- texts that have a view too
   ok('behind a picture without a ground of its own is white paper; behind a white logo a dark sheet', of.join(' ') === 'rgb(255, 255, 255) rgb(255, 255, 255) rgb(31, 32, 40) rgb(31, 32, 40)', of.join(' '));
   await go(page, 'broken.svg'); await page.waitForSelector('#conv .shsay');
   ok('…one with a mistake in it is damaged: it isn\'t the browser', (await page.textContent('#conv .shsay')).trim() === 'Damaged: it can’t be drawn', await page.textContent('#conv .shsay'));
+  const says = async (p) => { await go(page, p); await page.waitForFunction(() => document.querySelector('#conv :is(.shsay, .fprev)')?.textContent.trim(), null, { timeout: 2000 }).catch(() => {}); return page.$eval('#conv :is(.shsay, .fprev)', (e) => e.textContent.trim()).catch(() => 'nothing'); };
+  const none = [await says('bad.png'), await says('zero.png'), await says('zero.mp3')];
+  ok('…a picture that is none says so in its box, one of no bytes at all is empty, as is a sound', none.join() === 'Damaged: it can’t be drawn,Empty,Empty', none.join());
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 });

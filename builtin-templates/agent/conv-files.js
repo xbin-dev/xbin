@@ -27,7 +27,7 @@ import { openMenu, SEP } from './menu.js';
 import { fileTree, hasDirs, toggled } from './model/file-tree.js';
 import { loadImage } from './page-media.js';
 import { both, fileIcon, pause, said, scaled, viewOf } from './model/file-views.js';
-import { ground, makeView, style } from './file-view.js';
+import { BROKEN, ground, makeView, style } from './file-view.js';
 import { ended, failure, saysTpl, staleWords } from './file-says.js';
 import { WIDTHS, PREVIEW } from './model/shown.js';
 import { ctx as page } from './web-ext.js';
@@ -365,7 +365,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
           ${f ? html`<button class="btn ghost btnsm icon" id="fl-dl" aria-label="Download" data-tip="Download" @click=${() => download(f)}><bx-icon name="download"></bx-icon></button>` : nothing}
           ${f && can ? html`<button class="btn ghost btnsm icon" id="fl-del" aria-label="Delete" data-tip="Delete" @click=${() => remove(f)}><bx-icon name="trash"></bx-icon></button>` : nothing}`}
       </div>
-      ${seen ? s.view.el : bin ? html`<div class="cvpad">${isImg(f) ? html`<button class="fprev" id="fl-pic" style=${`width:${boxOf(f)[0]}px;aspect-ratio:${boxOf(f)[1]}`} data-tip="Show it large" aria-label="Show it large" @click=${() => large(s)}>${s.img ? html`<img id="fl-img" alt=${s.path} src=${s.img} @load=${ground}>` : s.word || nothing}</button>` : nothing}
+      ${seen ? s.view.el : bin ? html`<div class="cvpad">${isImg(f) ? html`<button class="fprev" id="fl-pic" style=${`width:${boxOf(f)[0]}px;aspect-ratio:${boxOf(f)[1]}`} data-tip="Show it large" aria-label="Show it large" @click=${() => large(s)}>${s.img ? html`<img id="fl-img" alt=${s.path} src=${s.img} @load=${ground} @error=${() => { URL.revokeObjectURL(s.img); s.img = ''; s.word = f.bytes ? BROKEN : 'Empty'; changed(); }}>` : s.word || nothing}</button>` : nothing}
           <div class="muted" data-tip=${`The agent ${whoReads(s.path, f.mime, isImg(f))}.`}>${f.mime || 'binary'}, ${actions.fmtBytes(Number(f.bytes) || 0)}</div></div>`
       : !here ? (s.late ? whyTpl(s.late.e, () => read(s)) : html`<div class="empty cvload">Loading…</div>`)
       : html`<textarea id="fl-body" class="mono" aria-label="Content" spellcheck="false" ?readonly=${!can} .value=${text} @input=${type}></textarea>`}

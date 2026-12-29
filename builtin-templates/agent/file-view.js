@@ -71,6 +71,9 @@ export function ground({ target: img }) {
   img.classList.toggle('fvnight', on);
 }
 
+/** BROKEN: what is said of a picture of a kind that every browser draws, where this one doesn't. */
+export const BROKEN = 'Damaged: it can’t be drawn';
+
 // What a drawn document's frame may do: show its own styles and pictures. (The
 // page is the backend's, from a stranger's file; it has no script, and none
 // would run.)
@@ -99,7 +102,8 @@ export function makeView(run, file, host = {}) {
   const asks = makeAsks(), way = { again: () => load(), get current() { return host.current; } };
   let gen = 0, url = '', body = null, late = null; // body: what is shown of it; late: why there is none, or isn't the newest
   const free = () => { if (url) URL.revokeObjectURL(url); url = ''; };
-  const raw = (signal) => actions.rawFile(base, run, f.path, f.version, signal);
+  const full = (b) => { if (!b.size) throw Object.assign(new Error('empty'), { status: 422 }); return b; }; // (as the backend says of the others)
+  const raw = async (signal) => full(await actions.rawFile(base, run, f.path, f.version, signal));
   const text = async (signal) => f.content ?? (await actions.file(run, f.path, f.version, signal)).content ?? '';
   const draw = () => keeping(el, () => render(late && !body ? saysTpl(late.e, way) : html`${body}${late ? staleTpl(late.e, way) : nothing}`, el), () => { if (!focus()) host.keys?.(); });
   const cannot = (why = 'This browser can’t show it') => { body = html`<div class="shsay">${why}</div>`; draw(); };
@@ -119,8 +123,8 @@ export function makeView(run, file, host = {}) {
       return () => { for (const x of was) x.remove(); return doc; };
     },
     async picture(signal) {
-      const b = f.binary ? await raw(signal) : new Blob([await text(signal)]), type = pictureType(f);
-      return () => { free(); url = URL.createObjectURL(b.slice(0, b.size, type)); return html`<div class="fvpic" tabindex="0"><img alt=${f.path} src=${url} @load=${ground} @error=${() => cannot(/svg/.test(type) ? 'Damaged: it can’t be drawn' : undefined)}></div>`; };
+      const b = f.binary ? await raw(signal) : full(new Blob([await text(signal)])), type = pictureType(f);
+      return () => { free(); url = URL.createObjectURL(b.slice(0, b.size, type)); return html`<div class="fvpic" tabindex="0"><img alt=${f.path} src=${url} @load=${ground} @error=${() => cannot(/svg/.test(type) ? BROKEN : undefined)}></div>`; };
     },
     async sound(signal) { const b = await raw(signal); return () => { free(); url = URL.createObjectURL(b); return html`<audio controls src=${url} aria-label=${f.path} @error=${() => cannot()}></audio>`; }; },
     async film(signal) { const b = await raw(signal); return () => { free(); url = URL.createObjectURL(b); return html`<video controls playsinline src=${url} aria-label=${f.path} @error=${() => cannot()}></video>`; }; },

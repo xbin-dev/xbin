@@ -32,6 +32,7 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
       'letter.docx': { bytes: 900, version: 1, mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', binary: true },
       'mark.svg': { bytes: 90, version: 1, mime: 'image/svg+xml', content: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><script>window.top.__ran = 1</script><rect width="40" height="20" fill="red"/></svg>' },
       'white.svg': { bytes: 90, version: 1, mime: 'image/svg+xml', content: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect x="10" y="5" width="20" height="10" fill="white"/><rect x="2" y="8" width="6" height="4" fill="#1F3DFF"/></svg>' }, // (a white logo with a mark in a dark colour)
+      'zero.png': { bytes: 0, version: 1, mime: 'image/png', binary: true, w: 8, h: 4 }, 'bad.png': { bytes: 9, version: 1, mime: 'image/png', binary: true, w: 8, h: 4 }, 'zero.mp3': { bytes: 0, version: 1, mime: 'audio/mpeg', binary: true },
       'broken.svg': { bytes: 9, version: 1, mime: 'image/svg+xml', content: '<svg xmlns="http://www.w3.org/2000/svg"><rect' },
       'logo.png': { bytes: 90, version: 1, mime: 'image/png', binary: true, w: 8, h: 4 }, 'pale.png': { bytes: 90, version: 1, mime: 'image/png', binary: true, w: 8, h: 4 },
       'notes.md': { bytes: 9, version: 1, mime: 'text/markdown', content: '# Title' }, 'call.mp3': { bytes: 9, version: 1, mime: 'audio/mpeg', binary: true }, 'old.doc': { bytes: 5, version: 1, mime: 'application/msword', binary: true }, 'empty.txt': { bytes: 0, version: 1, mime: 'text/plain', content: '' }, 'empty.csv': { bytes: 0, version: 1, mime: 'text/csv', content: '' },
@@ -50,10 +51,10 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
     window.__route('GET', /\/runs\/1\/file\?path=([^&]*)/, async (m, o) => { const p = decodeURIComponent(m[1]); return await wait(`file ${p}`, o) || (F[p] ? j({ path: p, ...F[p], content: F[p].content || undefined }) : j({ error: 'no such file' }, 404)); }); // (an empty text comes without its content)
     window.__route('PUT', /\/runs\/1\/file$/, (m, o) => { const b = JSON.parse(o.body), f = F[b.path] ||= { version: 0, bytes: 0, mime: '' }; f.content = b.content; f.version++; return j({ path: b.path, version: f.version, bytes: b.content.length }); });
 
-    window.__route('GET', /\/runs\/1\/raw\?(.*)$/, async (m, o) => { const q = new URLSearchParams(m[1]), what = `raw ${q.get('path')} v${q.get('v') || ''}`; ask.push(what); return await wait(what, o) || (q.get('path') === 'call.mp3' ? new Response(wav, { headers: { 'Content-Type': 'audio/wav' } }) : new Response('x')); });
+    window.__route('GET', /\/runs\/1\/raw\?(.*)$/, async (m, o) => { const q = new URLSearchParams(m[1]), what = `raw ${q.get('path')} v${q.get('v') || ''}`; ask.push(what); return await wait(what, o) || (q.get('path') === 'call.mp3' ? new Response(wav, { headers: { 'Content-Type': 'audio/wav' } }) : new Response(q.get('path') === 'zero.mp3' ? '' : 'x')); });
     // (a black bar and a white one, on nothing)
     const bars = { 'logo.png': 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAYAAACzzX7wAAAAFUlEQVR42mNgIAAYkdj/sckxMVAKAFhbAQR+e457AAAAAElFTkSuQmCC', 'pale.png': 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAYAAACzzX7wAAAAIElEQVR42mNgIAAYYYz/////R5FgZGRkYGBgYGKgFAAAYzoEBLDdr6AAAAAASUVORK5CYII=' };
-    window.__route('GET', /\/runs\/1\/thumb\?(.*)$/, (m) => new Response(Uint8Array.from(atob(bars[new URLSearchParams(m[1]).get('path')]), (c) => c.charCodeAt(0)), { headers: { 'Content-Type': 'image/png' } }));
+    window.__route('GET', /\/runs\/1\/thumb\?(.*)$/, (m) => { const p = new URLSearchParams(m[1]).get('path'); return new Response(bars[p] ? Uint8Array.from(atob(bars[p]), (c) => c.charCodeAt(0)) : F[p].bytes ? 'no picture' : '', { headers: { 'Content-Type': 'image/png' } }); });
     const LONG = 'long '.repeat(300), n = (t, more) => ({ t: String(t), k: 'n', ...more }), page = 200, many = (k, f) => Array.from({ length: k }, (_, i) => f(i + 1));
     // the workbooks: of each sheet its layout, and what a cell holds in version v (null: nothing)
     const B = window.__books = {
