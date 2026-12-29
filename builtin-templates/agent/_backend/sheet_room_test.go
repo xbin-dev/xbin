@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"fmt"
+	"runtime/debug"
 	"strings"
 	"testing"
+	"time"
 )
 
 // manyLarge is a workbook of n sheets with 600,000 cells each, in a file of a
@@ -66,5 +68,43 @@ func TestSheetRoom(t *testing.T) {
 	b.room = make([]viewCell, 0, 2)
 	if l := b.roomFor(3); cap(l) != 3 {
 		t.Errorf("room for %d", cap(l))
+	}
+}
+
+// How much is read for a calculation goes by what the process was given and by
+// how large its file is; sheets nobody asked for make room for one that is.
+func TestSheetRoomForACalculation(t *testing.T) {
+	was := debug.SetMemoryLimit(-1)
+	defer debug.SetMemoryLimit(was)
+	for given, want := range map[int][2]bool{289 << 20: {true, false}, 400 << 20: {true, true}, 640 << 20: {true, true}} {
+		debug.SetMemoryLimit(int64(given) * 7 / 10)
+		k := &sheetCalc{b: &viewBook{}, loaded: 50 << 20}
+		large := &viewSheet{xml: 600_000 * 16} // (46 MB)
+		one := k.fits(large)
+		k.loaded += 46 << 20
+		if got := [2]bool{one, k.fits(large)}; got != want {
+			t.Errorf("%d MB: room for a second and a third sheet: %v, want %v", given>>20, got, want)
+		}
+		if k.data = make([]byte, 200<<20); k.fits(large) {
+			t.Errorf("%d MB: beside a file of 200 there is no room for a third", given>>20)
+		}
+	}
+	debug.SetMemoryLimit(was)
+
+	data := bookOf(t, []string{calcSheetXML(map[string]any{"A1": "=Sheet3!A1"}), counted(200), calcSheetXML(map[string]any{"A1": 3})})
+	b, err := openSheets(context.Background(), data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range []int{0, 1} {
+		if err := b.readSheet(context.Background(), data, b.sheets[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer func(n int) { calcMostLoaded = n }(calcMostLoaded)
+	calcMostLoaded = b.sheets[1].data.size() // (which has 400 cells)
+	b.calculate(context.Background(), data, 0, time.Now().Add(time.Minute))
+	if x := b.sheets[0].data.at(1, 1); x.v != "3" || b.sheets[1].data != nil {
+		t.Errorf("%+v, the sheet nobody asked for is held: %v", x, b.sheets[1].data != nil)
 	}
 }

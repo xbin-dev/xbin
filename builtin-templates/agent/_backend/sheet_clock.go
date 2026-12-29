@@ -418,7 +418,7 @@ func (s *clockSearch) follow() {
 	for round := 0; s.ctx.Err() == nil; round++ {
 		was, next := len(left), left[:0]
 		for _, x := range left {
-			if round == clockMostRounds || s.counts(x) || s.over(1) {
+			if round == clockMostRounds || s.counts(x) {
 				s.b.sheets[x.sheet].clock.add(x.c, x.r)
 				s.found = true
 			} else {
@@ -476,8 +476,11 @@ func (s *clockSearch) counts(x clockCell) bool {
 			from, to = int(x.sheet), int(x.sheet)
 		}
 		for n := from; n <= to; n++ {
-			sh := s.b.sheets[n]
-			if sh.clock.some() && (a.c1 != a.c2 && s.over(len(sh.clock.cols)) || sh.clock.meets(min(a.c1, a.c2), min(a.r1, a.r2), max(a.c1, a.c2), max(a.r1, a.r2))) {
+			m, dear := s.b.sheets[n].clock, 1
+			if m != nil && a.c1 != a.c2 {
+				dear += len(m.cols)
+			}
+			if s.over(dear) || m.some() && m.meets(min(a.c1, a.c2), min(a.r1, a.r2), max(a.c1, a.c2), max(a.r1, a.r2)) {
 				return true
 			}
 		}

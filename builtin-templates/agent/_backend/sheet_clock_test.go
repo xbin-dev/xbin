@@ -108,6 +108,15 @@ func TestSheetClockChains(t *testing.T) {
 	mustContain(t, "past what is kept", bookSaid(t, data, "", "A9:D12"), "| 10 | 1 (old?) | 2 | 3 | 4 |\n| 11 | 1 (old?) | 2 (old?) | 3 (old?) | 4 |\n")
 }
 
+// A formula that is copied down a column reads other cells in each row, and a
+// name may stand for cells that move with where it is used.
+func TestSheetClockMoves(t *testing.T) {
+	data := bookOf(t, []string{`<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><f t="shared" ref="B1:B4" si="0">NOSUCH(A1,$A$1)</f><v>5</v></c><c r="C1"><f>NOSUCH(Beside)</f><v>6</v></c><c r="D1"><f>NOSUCH(Fixed)</f><v>7</v></c></row>` +
+		`<row r="2"><c r="A2"><v>2</v></c><c r="B2"><f t="shared" si="0"/><v>5</v></c></row><row r="3"><c r="A3"><f>TODAY()</f><v>3</v></c><c r="B3"><f t="shared" si="0"/><v>5</v></c></row><row r="4"><c r="A4"><v>4</v></c><c r="B4"><f t="shared" si="0"/><v>5</v></c></row></sheetData>`},
+		[2]string{"xl/workbook.xml", `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" r:id="rId1"/></sheets><definedNames><definedName name="Beside">Sheet1!A1</definedName><definedName name="Fixed">Sheet1!$A$1:$A$2</definedName></definedNames></workbook>`})
+	mustContain(t, "copies", bookSaid(t, data, "", ""), "| 1 | 1 | 5 | 6 (old?) | 7 |\n| 2 | 2 | 5 |  |  |\n", " | 5 (old?) |  |  |\n| 4 | 4 | 5 |  |  |\n")
+}
+
 // A workbook that doesn't ask for the time is left as it is, and one whose
 // sheets don't refer to each other isn't even looked through.
 func TestSheetClockElsewhere(t *testing.T) {
@@ -120,6 +129,16 @@ func TestSheetClockElsewhere(t *testing.T) {
 		}
 		if c := pages[0][0].Cells[0][0]; c.Text != "5" || c.How != "" || b.scanned != looked || b.clock || b.clocked {
 			t.Errorf("%s: looked through %v, %+v", f, b.scanned, c)
+		}
+	}
+	// one on another sheet alone, wherever it stands in that sheet's XML, which
+	// is looked through piece by piece
+	for pad := range 600 {
+		pre := []string{"", "x:"}[pad%2]
+		far := strings.NewReplacer("</", "</"+pre, "<", "<"+pre).Replace("<worksheet><sheetData><row><c><f>NOSUCH(TODAY())</f><v>5</v></c></row></sheetData></worksheet>")
+		far = strings.Replace(far, "row>", "row>"+strings.Repeat(" ", 64<<10-500+pad), 1)
+		if out := bookSaid(t, bookOf(t, []string{fmt.Sprintf(sheet, "Sheet2!A1"), far}), "Sheet1", ""); !strings.Contains(out, "| 1 | 5 (old?) |") {
+			t.Fatalf("after %d bytes it isn't found: %s", pad, out)
 		}
 	}
 	for text, want := range map[string]bool{"TODAY()": true, "1+now()": true, "_xlfn.RANDARRAY(2)": true, "KNOW(1)": false, "today": false, "RANDBETWEEN (1,2)": false, "": false, "(": false, "IF(A1,RAND(),0)": true} {
