@@ -42,8 +42,9 @@ var glyphs = func() (g [utf8.RuneSelf]uint8) {
 	return g
 }()
 
-// textRoom is how wide a text is, its longest line. In a number nothing counts
-// for less than a digit: what looks whether it fits may go by its length.
+// textRoom is how wide a text is, its longest line, with its indent. In a
+// number nothing counts for less than a digit: what looks whether it fits may
+// go by its length.
 func textRoom(s string, look *cellLook, number bool) int {
 	size := 1.0
 	if look.Size > 0 { // (sheet-view.js look)
@@ -72,7 +73,7 @@ func textRoom(s string, look *cellLook, number bool) int {
 			}
 		}
 	}
-	return int(math.Ceil(float64(most) * size))
+	return int(math.Ceil(float64(most)*size)) + 9*look.Indent
 }
 
 // colFit is what a column needs.
@@ -93,7 +94,7 @@ type numSeen struct {
 // and there may be a million: those aren't written out to be measured.
 func (f *colFit) addNumber(l *sheetLooks, c viewCell) {
 	k := l.of(int(c.s))
-	if k.num == nil && k.out.Size == 0 && (len(c.v)+1)*7 <= f.number && strings.IndexAny(c.v, "eE") < 0 {
+	if k.num == nil && k.out.Size == 0 && k.out.Indent == 0 && (len(c.v)+1)*7 <= f.number && strings.IndexAny(c.v, "eE") < 0 {
 		return // (without a format it shows no more digits than the file has)
 	}
 	if k.num != nil && k.num.steady {

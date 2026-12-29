@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/csv"
+	"math/rand"
 	"reflect"
 	"strings"
 	"testing"
@@ -190,6 +193,44 @@ func TestTableTakesNoLonger(t *testing.T) {
 		}
 		if took := time.Since(t0); took > 3*time.Second {
 			t.Errorf("%s: %v for %d bytes", name, took, len(data))
+		}
+	}
+}
+
+// What a program writes as it should is read back as it was, whatever is in
+// the cells.
+func TestTableRoundTrip(t *testing.T) {
+	bits := []string{"a", "Łódź", `"`, `""`, ",", ";", "\t", "|", "\n", " ", "1,5", `x"y`, `",`, `";`, "\n\"", "'"}
+	r := rand.New(rand.NewSource(1))
+	for range 5000 {
+		want := make([][]string, 1+r.Intn(4))
+		cols := 1 + r.Intn(4)
+		for i := range want {
+			want[i] = make([]string, cols)
+			for c := range want[i] {
+				for range r.Intn(4) {
+					want[i][c] += bits[r.Intn(len(bits))]
+				}
+			}
+		}
+		var b bytes.Buffer
+		w := csv.NewWriter(&b)
+		w.Comma, w.UseCRLF = rune(",;\t|"[r.Intn(4)]), r.Intn(2) == 0
+		if err := w.WriteAll(want); err != nil {
+			t.Fatal(err)
+		}
+		var got [][]string
+		for cr := (&cellReader{text: b.String(), sep: byte(w.Comma)}); cr.at < len(cr.text); {
+			row := []string{}
+			for last := false; !last; {
+				var v string
+				v, last = cr.next()
+				row = append(row, v)
+			}
+			got = append(got, row)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("%q is read as\n %q, and was\n %q", b.String(), got, want)
 		}
 	}
 }
