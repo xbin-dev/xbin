@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -21,15 +22,21 @@ func calcRows(n int, cell func(r int) string) string {
 }
 
 // calcAsked is the first page of a workbook as the viewer gets it, from the
-// process that reads it and with the limits that has: asked again while there
-// is more to come.
+// process that reads it and with the limits that has.
 func calcAsked(t *testing.T, data []byte) *sheetPage {
 	t.Helper()
 	ag, mux := accessFixture(t)
 	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
 	upload(t, ag, id, "a.xlsx", mimeXlsx, data)
+	return pageAsked(t, mux, id, "a.xlsx")
+}
+
+// pageAsked is the first page of a workbook's first sheet, asked for again
+// while there is more to come.
+func pageAsked(t *testing.T, mux *http.ServeMux, id int64, name string) *sheetPage {
+	t.Helper()
 	for range 30 {
-		w := callAs(t, mux, asAlice, "GET", fmt.Sprintf("/runs/%d/sheet?path=a.xlsx&sheet=0", id), nil)
+		w := callAs(t, mux, asAlice, "GET", fmt.Sprintf("/runs/%d/sheet?path=%s&sheet=0", id, name), nil)
 		page := &sheetPage{}
 		if err := json.Unmarshal(w.Body.Bytes(), page); w.Code != 200 || err != nil {
 			t.Fatalf("%d %s", w.Code, clip(w.Body.String(), 300))
@@ -126,7 +133,7 @@ func TestCalcWaitsKeepLittle(t *testing.T) {
 // the rest is shown without results, and another sheet still has its turn.
 func TestCalcComesToAnEnd(t *testing.T) {
 	defer func(d time.Duration) { calcMostTime = d }(calcMostTime)
-	calcMostTime = 100 * time.Millisecond
+	calcMostTime = time.Second // (all of it would take a minute, and the first formula takes ten milliseconds)
 	data := bookOf(t, []string{calcRows(3000, func(r int) string {
 		return fmt.Sprintf(`<c r="A%d"><f>SUMPRODUCT((ROW($1:$20000)+%d)*2)</f></c><c r="B%d"><f>%d+1</f></c>`, r, r, r, r)
 	}), calcSheetXML(map[string]any{"A1": "=SUM(1,2)"})}, calcBookXML(oneSheet+`<sheet name="Sheet2" sheetId="2" r:id="rId2"/>`, ""))
@@ -139,7 +146,7 @@ func TestCalcComesToAnEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	asks := 1
-	for !b.calculate(ctx, data, 0, time.Now().Add(10*time.Millisecond)) {
+	for !b.calculate(ctx, data, 0, time.Now().Add(calcMostTime/3)) { // (a formula that isn't done by then begins anew)
 		if asks++; asks > 200 {
 			t.Fatal("it doesn't come to an end")
 		}

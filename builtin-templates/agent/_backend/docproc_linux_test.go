@@ -446,12 +446,7 @@ func TestDeepFormulasAreRead(t *testing.T) {
 	if err != nil || !strings.Contains(out, fmt.Sprintf("| 1 | %d | 7 |", n)) {
 		t.Fatalf("doc_read: %v\n%s", err, clip(out, 500))
 	}
-	w := callAs(t, mux, asAlice, "GET", fmt.Sprintf("/runs/%d/sheet?path=deep.xlsx&sheet=0", id), nil)
-	var p sheetPage
-	if err := json.Unmarshal(w.Body.Bytes(), &p); w.Code != 200 || err != nil {
-		t.Fatalf("the viewer: %d %s", w.Code, clip(w.Body.String(), 300))
-	}
-	if c := p.Cells[0]; c[0].Text != fmt.Sprint(n) || c[0].How != "c" || c[1].Text != "7" {
+	if c := pageAsked(t, mux, id, "deep.xlsx").Cells[0]; c[0].Text != fmt.Sprint(n) || c[0].How != "c" || c[1].Text != "7" {
 		t.Fatalf("%+v %+v", c[0], c[1])
 	}
 	out, err = ag.runDocTool(context.Background(), run, Config{}, "sheet_write", map[string]any{"path": "deep.xlsx", "ops": []any{map[string]any{"op": "set", "sheet": "Sheet1", "cell": "C1", "value": "=A1+B1"}}})

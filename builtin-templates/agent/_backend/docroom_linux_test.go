@@ -678,6 +678,11 @@ func TestSheetReadOnceMore(t *testing.T) {
 	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
 	closeBooks(t)
 	defer closeBooks(t)
+	read := 3 * time.Second
+	if docRace {
+		read *= 4
+	}
+	turns(t, docTurn{wait: 30 * time.Second, read: read}, toolsTurn, 100*time.Millisecond)
 	f := bookAt(t, ag, id, "b.xlsx", 1000, "<v>1</v>")
 	if _, err := askBook(f, 0); err != nil {
 		t.Fatal(err)
@@ -690,11 +695,10 @@ func TestSheetReadOnceMore(t *testing.T) {
 	<-h.p.ended
 	h.mu.Unlock()
 	give := docRoom.counts(roomSize)
-	turns(t, docTurn{wait: 20 * time.Second, read: 3 * time.Second}, toolsTurn, 100*time.Millisecond)
 	got := make(chan error, 1)
 	go func() { _, err := askBook(f, 0); got <- err }()
 	until(t, "it waits for room", inLine(1))
-	time.Sleep(3500 * time.Millisecond) // (more than a reading may take)
+	time.Sleep(read + read/8) // (more than a reading may take)
 	give()
 	if err := <-got; err != nil {
 		t.Fatalf("read once more: %v", err)
