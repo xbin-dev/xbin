@@ -39,8 +39,11 @@ const (
 	calcMostHeld = 6 << 20         // and of all that one formula makes: 48 bytes each
 	calcMostKept = 2 << 20         // values of what is kept for the next formulas that ask for the same
 	calcMostTree = 1 << 19         // characters of the formulas whose trees are kept: each may take 150 bytes
-	calcMostNear = 1 << 10         // formulas that wait and still know for which cells: one can name 2,000
 )
+
+// calcMostNear is how many of the formulas that wait still know for which
+// cells: one can name 2,000. (A variable for the test.)
+var calcMostNear = 1 << 10
 
 // calcMostTime is how long all of a workbook's calculations take: past it the
 // formulas that are left are shown without results. The process that has the
@@ -282,8 +285,9 @@ func (k *sheetCalc) run() {
 func (k *sheetCalc) push(s *calcSheet, j int32) {
 	s.state[j] = calcDoing
 	k.stack = append(k.stack, calcFrame{s: s, j: j})
-	if n := len(k.stack) - calcMostNear; n >= 0 { // (it finds out again what is missing then)
-		k.stack[n].needs = nil
+	if n := len(k.stack) - calcMostNear; n >= 0 && k.stack[n].needs != nil {
+		k.stack[n].needs = nil // (it finds out again what is missing then, and that is no try of its own)
+		k.stack[n].tries--
 	}
 }
 

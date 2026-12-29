@@ -793,6 +793,8 @@ func (r *sheetReader) endCell() {
 	}
 	if r.hasFormula && len(r.d.formulas) < viewMaxFormulas {
 		r.addFormula(c)
+	} else if r.hasFormula {
+		r.d.Cut = true // (no sum over it is certain)
 	} else if len(r.filling) > 0 {
 		r.filled(c)
 	}

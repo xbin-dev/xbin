@@ -78,19 +78,27 @@ func TestCalcKeepsLittle(t *testing.T) {
 	}
 }
 
-// Formulas that wait for each other, each for a thousand: what they wait for
-// is found out again rather than kept.
+// What a formula waits for is found out again rather than kept where many wait
+// for each other: a small file had each of 100,000 name 1,400 cells. That is no
+// try of its own, of which there are only so many.
 func TestCalcWaitsKeepLittle(t *testing.T) {
-	fan := "1+A2+0*(A2"
-	for i := 3; i <= 1400; i++ {
-		fan += fmt.Sprintf("+A%d", i)
-	}
-	const n = 4000
-	data := bookOf(t, []string{calcRows(n, func(r int) string {
+	defer func(n int) { calcMostNear = n }(calcMostNear)
+	calcMostNear = 8
+	const rows, cols = 30, 2 * calcMostTry
+	data := bookOf(t, []string{calcRows(rows+1, func(r int) string {
 		if r == 1 {
-			return fmt.Sprintf(`<c r="A1"><f t="shared" ref="A1:A%d" si="0">%s)</f></c>`, n, fan)
+			return fmt.Sprintf(`<c r="A1"><f>SUM(A%d:%s%d)</f></c>`, rows+1, colName(cols), rows+1)
 		}
-		return fmt.Sprintf(`<c r="A%d"><f t="shared" si="0"/></c>`, r)
+		var b strings.Builder
+		for c := 1; c <= cols; c++ {
+			at := colName(c)
+			if r == 2 {
+				fmt.Fprintf(&b, `<c r="%s2"><v>1</v></c>`, at)
+				continue
+			}
+			fmt.Fprintf(&b, `<c r="%s%d"><f>%s%d+1</f></c>`, at, r, at, r-1)
+		}
+		return b.String()
 	})})
 	ctx := context.Background()
 	b, err := openSheets(ctx, data)
@@ -101,10 +109,7 @@ func TestCalcWaitsKeepLittle(t *testing.T) {
 		t.Fatal(err)
 	}
 	deepest := 0
-	for !b.calculate(ctx, data, 0, time.Now().Add(30*time.Millisecond)) {
-		if b.calc == nil {
-			t.Fatal("not done, and nothing of it is kept")
-		}
+	for !b.calculate(ctx, data, 0, time.Now().Add(time.Millisecond)) {
 		know := 0
 		for _, f := range b.calc.stack {
 			if f.needs != nil {
@@ -118,7 +123,7 @@ func TestCalcWaitsKeepLittle(t *testing.T) {
 	if deepest < 2*calcMostNear {
 		t.Errorf("only %d formulas waited: that says nothing", deepest)
 	}
-	wantResults(t, b, 0, map[string]string{"A1": fmt.Sprint(n), "A2000": fmt.Sprint(n - 1999), fmt.Sprintf("A%d", n): "1"})
+	wantResults(t, b, 0, map[string]string{"A1": fmt.Sprint(rows * cols)})
 }
 
 // A workbook that would go on calculating until the kernel ends its process

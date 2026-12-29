@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"math"
 	"reflect"
@@ -98,6 +97,19 @@ func TestCalcFillsCells(t *testing.T) {
 	}
 }
 
+// A cell whose formula isn't known is no empty one: a copy of a formula that
+// the file has lost, and those past what is read of a sheet.
+func TestCalcFormulasNotKnown(t *testing.T) {
+	b := calculated(t, bookOf(t, []string{calcSheetXML(map[string]any{"A1": 1, "A2": `<c r="A2"><f t="shared" si="7"/></c>`, "A3": `<c r="A3"><f t="shared" si="7"/><v>5</v></c>`,
+		"B1": "=SUM(A1:A2)", "B2": "=COUNT(A1:A2)", "B3": "=SUM(A1,A3)", "B4": "=A2+1"})}))
+	wantResults(t, b, 0, map[string]string{"A2": "none", "B1": "none", "B2": "none", "B3": "6", "B4": "none"})
+	r := sheetReader{b: &viewBook{looks: newSheetLooks(nil, nil, false)}, d: &sheetData{formulas: make([]viewFormula, viewMaxFormulas), rows: make([]viewRow, 1)}}
+	r.inCell, r.hasFormula, r.cell = true, true, viewCell{c: 1}
+	if r.endCell(); !r.d.Cut {
+		t.Error("a sheet with more formulas than are read isn't said to be cut")
+	}
+}
+
 func TestCalcNames(t *testing.T) {
 	const table = `<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="Sales" displayName="Sales" ref="A1:C5" totalsRowCount="1"><tableColumns count="3"><tableColumn id="1" name="Item"/><tableColumn id="2" name="Qty"/><tableColumn id="3" name="Unit [EUR]"/></tableColumns></table>`
 	data := calcSheetXML(map[string]any{"A1": "Item", "B1": "Qty", "C1": "Unit [EUR]", "A2": "a", "B2": 1, "C2": 2.5, "A3": "b", "B3": 2, "C3": 3, "A4": "c", "B4": 3, "C4": 4, "B5": "=SUBTOTAL(109,B2:B4)",
@@ -153,14 +165,19 @@ func TestCalcFindsAll(t *testing.T) {
 // In which order Excel adds up a column isn't known, so the last digits of a
 // large total aren't certain; its cents are, and are there.
 func TestCalcKeepsCents(t *testing.T) {
-	cells := map[string]any{"C1": "=SUM(A1:A300)", "C2": "=SUM(A:A)/2", "C3": "=SUM(A:A)-C2"}
-	for r := 1; r <= 300; r++ {
-		cells[fmt.Sprintf("A%d", r)] = json.Number(fmt.Sprintf("%d.%02d", 3_300_000_000+r*7919, r*37%100))
-	}
-	d := calculated(t, bookOf(t, []string{calcSheetXML(cells)})).sheets[0].data
-	for i, want := range []string{"990357542998.5", "495178771499.25", "495178771499.25"} {
-		if c := d.cellsOf(d.row(i + 1))[1]; c.v != want {
-			t.Errorf("%s is %s, want %s", d.formula(c), c.v, want)
+	total := 0 // in cents
+	d := calculated(t, bookOf(t, []string{calcRows(10_000, func(r int) string {
+		cents := 25_000_000_00 + r*7919 + r%7
+		total += cents
+		cell := fmt.Sprintf(`<c r="A%d"><v>%d.%02d</v></c>`, r, cents/100, cents%100)
+		if r <= 3 {
+			cell += fmt.Sprintf(`<c r="B%d"><f>%s</f></c>`, r, []string{"SUM(A1:A10000)", "SUM(A:A)/2", `SUMIF(A:A,"&gt;0")`}[r-1])
+		}
+		return cell
+	})})).sheets[0].data
+	for i, want := range []int{total, total / 2, total} {
+		if c := d.cellsOf(d.row(i + 1))[1]; c.v != numberSource(float64(want)/100) {
+			t.Errorf("%s is %s, want %d cents", d.formula(c), c.v, want)
 		}
 	}
 }
