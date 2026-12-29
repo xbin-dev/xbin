@@ -101,7 +101,13 @@ As with one tile: when the agent's turn ends, by itself.
   again when nobody uses it. In a session on one tile it starts with its next request.
 - A tile that doesn't build or start keeps the version it had, and the others go
   live. xbin tells the agent what the compiler said, and it goes on by itself, twice
-  in a row at most.
+  in a row at most. One that doesn't start is first started once more, beside the new
+  versions of the others: it may have asked one of them for what is new there.
+- If you write again before all of it is built, a tile that isn't built yet and that
+  the agent changes again goes live when that turn ends. The others don't wait for it.
+- While all wait for the last one, each runs twice, and needs its memory twice. Where
+  there isn't that much free, they take over one after the other instead, and new
+  versions meet old ones for as long as that takes.
 - Of a partitioned tile ([partitions.md](/docs/partitions.md)) the global instance is
   started, and people's own instances that run are built again. One that has no global
   instance and that nobody uses is built when somebody opens it, and only then is it
