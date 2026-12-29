@@ -10,6 +10,24 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-29 (evening)
+
+- **The agent's Files show a file as what it is** (D442, [agent-chat.md](agent-chat.md)).
+  A workbook opened from the list said its type and its size. It opens as a grid now:
+  its sheets, what each cell shows in Excel, its formula, the rows of a large one as you
+  scroll. So does a CSV; a PDF opens as its pages, Word and PowerPoint as pages, and SVG,
+  BMP, AVIF, sound, film and long logs as themselves. **Show large** puts any of them beside
+  the chat, and a workbook the agent wrote opens there as the workbook, not as a picture
+  of its first rows. The app shows the same files with its own viewer, as before.
+- **A document can no longer end the agent that reads it.** Formulas that wait for each
+  other a hundred thousand deep overflowed the stack of the program that read them, and
+  with it went the agent's backend, for everybody who used it: `doc_read` on such a
+  workbook was enough. Office files and CSV are now read by a process of their own that
+  can open no file, make no connection and start no program, for the agent's tools and for
+  Files alike ("Files looked at" in the agent's own API.md).
+- An agent tile you have already gets both with the template's update
+  (`bx template updates` lists it).
+
 ## 2026-12-29
 
 - **One session on several tiles** (D441, [several-tiles.md](several-tiles.md)). A

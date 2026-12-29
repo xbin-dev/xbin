@@ -45,7 +45,10 @@ const (
 	docProcStack  = 256 << 20 // of one goroutine: past it the process ends (Go's own limit is a gigabyte)
 	docMaxHeader  = 64 << 20  // of a question or an answer
 	docMaxPayload = maxBinaryFileBytes + 1<<20
+	docNotSealed  = "not sealed: " // how it says that it couldn't give something up
 )
+
+var docUnsealed sync.Once // (said once)
 
 // docFile is a document to be read: its bytes, and what says what it is.
 type docFile struct {
@@ -117,7 +120,7 @@ func docProcMain() {
 	debug.SetMemoryLimit(docProcMem * 7 / 10)
 	in, out := bufio.NewReaderSize(os.Stdin, 1<<20), bufio.NewWriterSize(os.Stdout, 1<<16)
 	if why := sealDocProc(); why != "" {
-		fmt.Fprintln(os.Stderr, "not sealed: "+why)
+		fmt.Fprintln(os.Stderr, docNotSealed+why)
 	}
 	d := &docHand{}
 	var err error
@@ -287,6 +290,11 @@ func (p *docProc) close() {
 		go func() {
 			_ = p.cmd.Wait()
 			p.inPipe.Close()
+			if said := p.said.out().Head; strings.HasPrefix(said, docNotSealed) {
+				docUnsealed.Do(func() {
+					log.Printf("agent: documents are read by a process that isn't locked down: %s", clip(said, 300))
+				})
+			}
 			close(p.ended)
 		}()
 	})

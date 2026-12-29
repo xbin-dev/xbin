@@ -4,9 +4,12 @@
 // its first page (doc_view — the picture reaches the model), writes a
 // workbook (sheet_write: values, formulas, a style, a chart), a deck
 // (slides_write) and a Word document (doc_write). The chat shows each
-// written file as a line that opens its preview and downloads the file; the
-// preview pane draws the workbook as a table; the download is the file
-// itself (a zip whose first bytes say so). Screenshots in the harness theme.
+// written file as a line that opens its preview and downloads the file; a
+// workbook opens as its sheets (D442), in the pane and in Files, where the
+// PDF and the documents have their views too; the download is the file
+// itself (a zip whose first bytes say so). What reads a document is a process
+// of its own in the tile's sandbox, so this runs isolated as well.
+// Screenshots in the harness theme.
 const { login, sleep, shot, checker, noGocryptfs, THEME } = require('../lib');
 
 const URL = process.env.URL || 'http://127.0.0.1:8697';
@@ -83,18 +86,19 @@ async function agentDocs(browser) {
   // the preview pane follows the newest write: the report
   await until(page, () => !document.getElementById('preview').hidden, null, 15000).catch(() => {});
   check((await page.textContent('#prev-path')).includes('report.docx.html'), 'the newest preview (the report) is open in the pane');
-  // the workbook's line opens its preview: the sheet as a table
+  // the workbook's line opens the workbook: its sheet as a grid, what the formulas come to calculated
   await page.click('.step.doc:has-text("sales.xlsx") .steplnk >> nth=0');
-  await until(page, () => document.getElementById('prev-path')?.textContent.includes('sales.xlsx.html'), null, 10000);
-  await sleep(500);
-  const frame = page.frameLocator('#prevframe');
-  const sheet = await frame.locator('body').textContent({ timeout: 10000 }).catch(() => '');
-  check(sheet.includes('Region') && sheet.includes('250') && sheet.includes('198'), `the workbook's preview shows its cells and the computed totals (${sheet.slice(0, 80)})`);
+  await until(page, () => document.getElementById('prev-path')?.textContent === 'sales.xlsx' && document.querySelector('#preview .shc[data-r="2"]'), null, 15000);
+  const sheet = (await text(page, '#preview .shc')).join(' ');
+  check(sheet.includes('Region') && sheet.includes('250') && sheet.includes('198'), `the workbook opens as its cells, with the computed totals (${sheet.slice(0, 80)})`);
+  await page.click('#preview .shc[data-r="2"][data-c="4"]').catch(() => {});
+  check(/^D2/.test(await page.textContent('#preview .shbar').catch(() => '')), 'the cell you are on says its value and its formula');
   await shot(page, `agent-docs-sheet-${THEME}`, { fullPage: false });
   // the deck's preview
   await page.click('.step.doc:has-text("deck.pptx") .steplnk >> nth=0');
   await until(page, () => document.getElementById('prev-path')?.textContent.includes('deck.pptx.html'), null, 10000);
   await sleep(500);
+  const frame = page.frameLocator('#prevframe');
   const deck = await frame.locator('body').textContent({ timeout: 10000 }).catch(() => '');
   check(deck.includes('Q3 review') && deck.includes('Highlights') && deck.includes('By region'), 'the deck\'s preview draws its slides');
   await shot(page, `agent-docs-deck-${THEME}`, { fullPage: false });
@@ -122,6 +126,21 @@ async function agentDocs(browser) {
   for (const want of ['sales.xlsx:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'deck.pptx:', 'report.docx:', 'paper.p1.png:image/png', 'sales.xlsx.html:']) {
     check(files.some((f) => f.startsWith(want)), `the run keeps ${want.split(':')[0]} (${JSON.stringify(files)})`);
   }
+  // the same files from Files: each as what it is
+  await page.click('#prev-close').catch(() => {});
+  await page.click('#top [data-key=files]');
+  const look = async (path, sel, what) => {
+    if (await page.$('#fl-back')) await page.click('#fl-back');
+    await page.click(`#conv .frow[data-path="${path}"] [data-fe]`, { timeout: 10000 });
+    const there = await page.waitForSelector(`#conv ${sel}`, { timeout: 30000 }).then(() => true, () => false);
+    check(there, `${path} in Files: ${what}${there ? '' : ` (${(await page.textContent('#conv .cvbd').catch(() => '')).trim().slice(0, 160)})`}`);
+    await shot(page, `agent-docs-files-${path.split('.').pop()}-${THEME}`, { fullPage: false });
+  };
+  await look('sales.xlsx', '.shc[data-r="2"]', 'its sheet');
+  await look('paper.pdf', '.pg[data-page="1"] img', 'its pages');
+  await look('report.docx', '.fvw iframe', 'the document as a page');
+  await look('deck.pptx', '.fvw iframe', 'its slides');
+  await look('paper.p1.png', '#fl-img', 'the picture');
   check(errors.length === 0, `no page errors (${errors.join(' | ')})`);
   await ctx.close();
   done();

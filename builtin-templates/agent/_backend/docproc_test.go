@@ -134,6 +134,19 @@ func TestDocProcReachesNothing(t *testing.T) {
 	if len(got) < 10 {
 		t.Fatalf("it tried only %v", got)
 	}
+	p, err := startDoc(context.Background(), docFile{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if _, err := p.ask(context.Background(), "probe", "", nil, &n, nil); err != nil {
+		t.Fatal(err)
+	}
+	p.close()
+	<-p.ended
+	if said := p.said.out().Head; said != "" {
+		t.Fatalf("it had something to say: %s", said)
+	}
 }
 
 // Whatever a document does to the process that reads it, this one gets an

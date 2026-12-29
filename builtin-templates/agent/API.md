@@ -817,6 +817,10 @@ background tab doesn't keep a partition running.
 | `GET /runs/{id}/dl/<path…>` | — | a file as a download (D207): its bytes and type with `Content-Disposition: attachment; filename=<its base name>`, `nosniff`, `Cache-Control: no-store`. Path-shaped, so an xbind path ticket for `runs/{id}/dl` covers every file of the run — the preview's file links (**Session files + render**). **400** a bad key, **404** no such file |
 | `GET /runs/{id}/zip?path=…&path=…&name=` | — | several files as one zip (D207), each under its key, streamed — one file in memory at a time. No `path`: every file of the run. `name` names the archive (`.zip` added; default `run-<id>-files.zip`). Every path is checked before the first byte: **400** a bad one or more than 64, **404** a missing one (or a run with no files); a file that fails to read later aborts the response, never a short archive that looks whole |
 | `GET /runs/{id}/thumb?path=&v=&sha=&w=&h=&fmt=` | — | a sized copy of an image file (PNG, JPEG, GIF's first frame) — see **Thumbnails** |
+| `GET /runs/{id}/sheet?path=&v=&sha=&sheet=&from=&cell=` | — | a workbook (.xlsx, .xlsm, .xltx, .xltm) or a CSV/TSV to look at: its sheets, the layout of one and some of its rows — see **Files looked at** |
+| `GET /runs/{id}/pages?path=&v=&sha=` | — | how large a PDF's pages are: `{version, pages, sizes: [[width, height], …]}`, in points, as they are shown |
+| `GET /runs/{id}/page?path=&v=&sha=&n=&w=` | — | page `n` of a PDF as a picture at least `w` pixels wide |
+| `GET /runs/{id}/drawn?path=&v=&sha=` | — | a Word document or a PowerPoint deck as one static page: `{version, kind, html}` |
 
 Content and metadata are separate routes on purpose: a run's detail and view
 must never carry file bodies.
@@ -829,7 +833,7 @@ xbin app and Go's `net/http` do by themselves, and undo it — by the rules
 xbind has for its own (/docs/protocol/core.md §Compression): whole answers
 only, never one that was flushed, so the stream, a followed log and a
 proxied page of a sandbox come as they are written; status, type and body
-are the same once undone. Files (`/raw`, `/dl`, `/zip`, `/thumb`) are not.
+are the same once undone. Files (`/raw`, `/dl`, `/zip`, `/thumb`, `/page`) are not.
 
 Every run records who it belongs to and where it came from (D83): `owner`
 (the user id of whoever started it; `""` for runs from before, or from the
@@ -2994,13 +2998,74 @@ How it runs, and what bounds it:
   384 MiB of memory, and each call a 60-second deadline that closes its
   instance. Each document gets a fresh instance; one PDF at a time.
   Compiling the ~6 MB module happens once, on first use (about 2 s).
-- All of it runs inside the tile's backend, in its sandbox (one backend per
-  person in a partitioned instance).
+- The Office formats and CSV are read in a process of their own, which can
+  reach nothing (**Files looked at**, below); a workbook whose formulas ended it
+  is read again without calculating them, and says so. All of it runs in the
+  tile's sandbox (one backend per person in a partitioned instance).
 - Tests: `go test ./_backend -run TestDocs` (round trips through our writers,
   a foreign .docx, a PDF made in the test, a zip bomb, deep XML), fuzz
   targets `FuzzDocxRead`, `FuzzPptxRead`, `FuzzXlsxRead`, `FuzzCSVRead`,
   `FuzzMarkdownDocx`; `DOCS_DUMP=dir go test -run TestDocsDump` writes
   samples to open in an office suite.
+
+### Files looked at (D442)
+
+This conversation → Files opens a file as what it is, in the panel and, with
+**Show large**, in the pane beside the chat (`file-view.js`; which view a file
+has: `model/file-views.js` `viewOf`): a workbook or a CSV as a grid
+(`sheet-view.js`), a PDF as its pages (`pages-view.js`), a .docx or .pptx as a
+page in a frame that runs and loads nothing, pictures, sound and film as the
+browser shows them, Markdown as it reads. A text that has a view too (CSV, SVG,
+Markdown) goes from one to the other. The app opens the same files in its own
+viewer (Quick Look). The four routes have `/raw`'s access, take `v=` and `sha=`
+as it does, carry an `ETag` with `Cache-Control: private, no-cache`, and
+answer **415** for another kind of file, **422** with a few words
+(`{error: "protected by a password"}`) for one that can't be shown, **503** when
+it took too long.
+
+`GET /runs/{id}/sheet` answers
+
+```json
+{"version": 3, "sheet": 0, "from": 1,
+ "sheets": [{"name": "Budget"}, {"name": "Old", "hidden": true}, {"name": "Chart1", "chart": true}],
+ "layout": {"rows": 1200, "cols": 8, "page": 200, "width": 64, "widths": [[1, 1, 131]], "height": 20, "heights": [[3, 3, 28], [9, 12, 0]],
+            "freeze": [1, 3], "noLines": true, "merges": [[1, 26, 8, 27]], "charts": 1, "pictures": 1, "shapes": 0, "cut": true},
+ "cells": [[{"t": "Region", "s": "4"}, null, {"t": "1,234.50", "k": "n", "s": "7", "f": "SUM(B4:E4)", "v": "1234.5"}]],
+ "styles": {"4": {"b": true, "bg": "#1F3864", "c": "#FFFFFF", "h": "center"}}}
+```
+
+- Without `sheet`, the sheet the workbook opens at. `layout` comes with the
+  first rows; the rest by `from=` 1 + a multiple of `layout.page`.
+- `widths` and `heights` are `[first, last, size]` in Excel's pixels (a digit is
+  7 wide), 0 is hidden; a column nobody gave a width fits what it holds.
+  `freeze` is columns, rows; `merges` are `[column, row, column, row]`. `charts`,
+  `pictures` and `shapes` are on the sheet and aren't in the answer. `cut`: the
+  file has more than is read (1.5 million cells, 800,000 rows, 1,024 columns).
+- A cell is `null` or `t`, the text as Excel shows it — a date in the
+  computer's own short format as year-month-day, a whole number without a
+  format with all its digits —, `k` (`n` a number, `c` TRUE, FALSE or an error),
+  `s` its style, `c` the colour its number format gives this value, `f` its
+  formula, `v` the value where the text says less of it, `m` when the text is
+  cut (`cell=B4` answers that cell whole), `q` when it has a formula and no
+  result (`t` is the formula then).
+- A style: `b` `i` `u` `x` (bold, italic, underlined, struck out), `c` `bg`
+  (#RRGGBB), `z` (points, unless about 11), `h` `v` (across, down), `w` wraps, `n`
+  indent, `e` edges (`t r b l`, a capital: heavy), `t` a table's header row.
+- Formulas the file has no result for (openpyxl's, `sheet_write`'s), or none to
+  believe (`fullCalcOnLoad`), are calculated, for four seconds at most.
+
+A workbook that was read stays read for five minutes, four of them at most.
+100,000 rows of ten columns take about a second, then a millisecond a page.
+
+**What reads a stranger's file.** Every reader is memory-safe code: Go, or
+PDFium as WebAssembly. And each document but a PDF — for the agent's own
+`doc_read` and `sheet_write` as well — is read by a process of its own
+(`_backend/docproc.go`): this program started again with an empty environment,
+which before the first byte gives up opening files, connections, starting
+programs and executable memory (seccomp), with 1 GiB of memory and two minutes
+of processor time. It is ended with its document, or at the asker's deadline. A
+file that breaks its reader is one that isn't shown; formulas that wait for
+each other too deep cost their results, and the rest is shown.
 
 ### Hashes, sources and earlier versions (D136)
 

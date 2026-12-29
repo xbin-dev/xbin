@@ -8893,4 +8893,20 @@ here: cut from the old end, never reword.
   - *The workspace agent hears of a turn when what it saved has settled*, two minutes at most: it told its person "done" of tiles that were still being built.
   - Rejected by the owner: copies of the tiles, with a trial and a merge (two versions of the plan; four prototypes said it works). What they were for, other people's saves not waiting and new and old never meeting
     in front of users, is what one tile lives with today, and the wait above takes the second down to milliseconds.
-
+- **D442 A session file is looked at as what it is, and a stranger's file is read where it can reach nothing (2026-12-29).** The owner: "in file list add the ability to preview .xlsx", "make sure
+  .pdf/.docx/.png etc etc previews also work", "any format parsers run either client side (in wasm if easier) or in a sandbox server side, don't use non-memory-safe parsers". builtin-templates/agent: `file-view.js`,
+  `sheet-view.js`, `pages-view.js`, `file-pane.js`, `model/{file-views,sheet}.js`; `_backend/{sheet_*,docproc*,files_pages,docs_docx_*,docs_pptx_*}.go`; API.md §Files looked at.
+  - *A grid, not a picture of one.* The snapshot `sheet_write` draws has 120 rows of 30 columns on white. A workbook somebody sends has thousands and is scrolled, so the page draws the rows in sight and asks for
+    them by the page, from a layout it has from the start: nothing moves while it loads. Colours are the file's where a cell has a fill, and made to read on the page's own paper where it has none.
+  - *A reader of our own for the cells, excelize for the colours and the sums.* excelize holds a sheet as a tree: 100,000 rows of ten took it 8.5 s and 600 MB, and a 17 MB workbook was past its limits. Streamed into a
+    flat list it is 1 s and 50 MB. Number formats are ours too (`sheet_format.go`): excelize has no section for a zero (every accounting sheet), no condition, no K or M, one scientific format, and no 1904. 104 workbooks
+    with LibreOffice's answers (740,145 cells) differ in 40, all on purpose: a short date is year-month-day for everybody, a whole number without a format keeps its digits.
+  - *A process for each document.* The readers are memory-safe (Go; PDFium only as WebAssembly), and the tile's sandbox is around them. It wasn't enough: formulas that wait for each other 100,000 deep overflow Go's
+    stack, which nothing catches, and `doc_read` of such a workbook ended the backend with everybody's conversations (since D201). So the backend starts itself again for a document: no environment, no file, no
+    connection, no program, nothing executable (seccomp), 1 GiB, two minutes of processor time, and an end at the asker's deadline. It starts in 15 ms. A PDF stays in the backend: WebAssembly is that sandbox already, and
+    compiling PDFium takes two seconds.
+  - *What a kernel without filters gets* is the process without them, and a line in the log: the code is memory-safe and the tile's sandbox (or VM) is there. Refusing would take `doc_read` away from it.
+  - *Formulas are calculated in yet another one*, since they are what ends a process: what was found until then counts, and a formula without a result is shown as itself, never as the 0 xlsxwriter puts there.
+  - Rejected: readers in the browser (a phone would load 60 MB for the first page, and a second set of formats would have to agree with the agent's), pdf.js (the same, and 1.5 MB more to vendor), LibreOffice in the
+    sandbox (C++, 700 MB, seconds a file), an allow-list of system calls (a newer Go would break every preview of tiles in the wild).
+  - Known and left: a workbook's charts and pictures are counted, not drawn; conditional formats and the colours of table styles aren't there; .xls, .doc, .ppt, OpenDocument, HEIC and TIFF (but in Safari) have no view.

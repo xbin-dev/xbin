@@ -153,7 +153,7 @@ const PASSES = {
   tileIcons: { on: ['plain', 'light'], skips: { plain: [/STANDIN/], light: [/STANDIN/] } }, // D369: until xbind draws the fallback (icons-system stream) the pass stands it in and says so
   tilePrompts: {}, grantDismiss: {}, deviceTheme: {}, focusAnchor: {}, blocks: {},
   termHome: { on: ['plain', 'iso'] },
-  richCopy: {}, tiled: {}, ideMove: {}, agentDocs: {}, codePanels: {}, tileIde: {},
+  richCopy: {}, tiled: {}, ideMove: {}, agentDocs: { on: ['plain', 'iso'] }, codePanels: {}, tileIde: {},
   tileRuntime: { on: ['plain', 'light', 'iso'] }, // D388: the tile window's Runtime tab against the real routes, in both themes; @iso a sandbox has a cgroup leaf: a real End
   tips: {}, // the kit's tips and gauges, on a planted page
   docsPage: {}, // a tip's docs link from a tile, and the docs' pictures
