@@ -8,8 +8,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
 	"fmt"
+	"image"
 	"math"
 	"regexp"
 	"strconv"
@@ -125,7 +127,7 @@ func (d *pvDeck) makePicture(part string, wide int) (p pvPicture) {
 		return pvPicture{why: "Picture missing"}
 	}
 	switch ext := strings.ToLower(part[strings.LastIndexByte(part, '.')+1:]); ext {
-	case "emf", "wmf", "wdp", "tif", "tiff", "svg", "pict", "pct":
+	case "emf", "wmf", "wdp", "svg", "pict", "pct":
 		return pvPicture{why: "Picture (" + strings.ToUpper(ext) + ")"}
 	}
 	// Pictures have a count of their own: a deck of photos must not use up
@@ -153,6 +155,11 @@ func (d *pvDeck) makePicture(part string, wide int) (p pvPicture) {
 		}
 	}()
 	_, w, h := sniffPicture(src)
+	if otherPicture(src) {
+		if c, _, err := image.DecodeConfig(bytes.NewReader(src)); err == nil {
+			w, h = c.Width, c.Height
+		}
+	}
 	out, _, err := makeThumb(src, thumbReq{w: wide, h: thumbMaxSide, fmt: "auto"})
 	if err != nil {
 		out, _, err = plainPicture(src, err)

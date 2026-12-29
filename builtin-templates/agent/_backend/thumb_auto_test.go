@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -10,6 +11,9 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"golang.org/x/image/bmp"
+	"golang.org/x/image/tiff"
 )
 
 // grainy is an opaque screenshot-like picture: panes, and a photograph with
@@ -106,6 +110,60 @@ func TestThumbAutoWithoutACopy(t *testing.T) {
 	_ = ag.blobs.Put(t.Context(), "runs/x/svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>`), "image/svg+xml")
 	if w := thumbGet(t, id, "?path=x.svg&fmt=auto&w=64", nil); w.Code == 200 {
 		t.Error("an SVG was served as a picture")
+	}
+}
+
+// A scan, a bitmap and a WebP that is no light one are decoded where
+// documents are read, never here; what can't be is answered as it was.
+func TestThumbOtherPictures(t *testing.T) {
+	db := newTestDB(t)
+	ag := newTestAgent(t, db)
+	useGlobalAgent(t, ag)
+	id, _ := db.createRun("t", "", 0)
+	var scan, turned, bitmap bytes.Buffer
+	page := image.NewGray(image.Rect(0, 0, 2480, 3508)) // A4 at 300 dots an inch, its upper half black
+	for i := range page.Pix {
+		if i >= len(page.Pix)/2 {
+			page.Pix[i] = 0xFF
+		}
+	}
+	if err := errors.Join(tiff.Encode(&scan, page, &tiff.Options{Compression: tiff.Deflate}), tiff.Encode(&turned, page.SubImage(image.Rect(0, 0, 400, 200)), nil), bmp.Encode(&bitmap, grainy(640, 480))); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := makeThumb(scan.Bytes(), thumbReq{w: 512, h: 2048, fmt: "auto"}); err != errThumbFormat {
+		t.Fatalf("a scan is decoded in the backend itself: %v", err)
+	}
+	webp, _ := base64.StdEncoding.DecodeString("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA")
+	upload(t, ag, id, "scan.tif", "application/octet-stream", scan.Bytes())
+	upload(t, ag, id, "b.bmp", "image/bmp", bitmap.Bytes())
+	upload(t, ag, id, "p.webp", "image/webp", webp)
+	upload(t, ag, id, "heavy.webp", "image/webp", append(webp, make([]byte, 300<<10)...))
+	upload(t, ag, id, "broken.tiff", "image/tiff", append([]byte("II*\x00"), make([]byte, 400)...))
+	for _, c := range []struct {
+		q, mime string
+		w, h    int
+	}{
+		{"scan.tif&fmt=auto&w=512", "image/jpeg", 512, 724},
+		{"scan.tif", "image/jpeg", 320, 452},
+		{"b.bmp&fmt=auto&w=512", "image/jpeg", 512, 384},
+		{"p.webp&w=64", "image/png", 1, 1},
+		{"heavy.webp&fmt=auto&w=64", "image/jpeg", 1, 1},
+	} {
+		w := thumbGet(t, id, "?path="+c.q, nil)
+		cfg, _, err := image.DecodeConfig(bytes.NewReader(w.Body.Bytes()))
+		if w.Code != 200 || w.Header().Get("Content-Type") != c.mime || err != nil || cfg.Width != c.w || cfg.Height != c.h {
+			t.Errorf("%s: %d %s %dx%d %v", c.q, w.Code, w.Header().Get("Content-Type"), cfg.Width, cfg.Height, err)
+		}
+	}
+	m, _, err := image.Decode(thumbGet(t, id, "?path=scan.tif&fmt=auto&w=512", nil).Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if up, _, _, _ := m.At(256, 100).RGBA(); up > 0x1000 {
+		t.Errorf("the scan's upper half: %v", m.At(256, 100))
+	}
+	if w := thumbGet(t, id, "?path=broken.tiff&fmt=auto&w=64", nil); w.Code != http.StatusUnsupportedMediaType {
+		t.Errorf("a broken scan: %d", w.Code)
 	}
 }
 

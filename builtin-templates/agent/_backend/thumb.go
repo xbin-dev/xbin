@@ -1,9 +1,11 @@
 // thumb.go — GET /runs/{id}/thumb?path=[&v=]&w=[&h=][&fmt=]: a sized copy of an
 // image session file, for chat previews that should not pull a 12 MB photo.
 //
-// Same access as /raw (a viewer of the run). Standard library only: PNG, JPEG
-// and GIF (its first frame) decode; anything else — WebP, SVG, a text file —
-// is 415 and the client falls back to /raw or a file chip. The image is
+// Same access as /raw (a viewer of the run). PNG, JPEG and GIF (its first
+// frame) are decoded here, by the standard library; TIFF (its first page),
+// BMP and WebP by the process that reads documents (docproc.go), where
+// golang.org/x/image does it. Anything else — SVG, a text file — is 415 and
+// the client falls back to /raw or a file chip. The image is
 // fitted inside w × h (never enlarged), box-filtered row by row (no second
 // full-size copy), turned as a JPEG's EXIF orientation says (the pixels of a
 // phone photo are often stored sideways), and written as the source's format
@@ -17,9 +19,10 @@
 // several boxes ask for is made once; the copy is a JPEG at quality 70
 // where every pixel is opaque (a screenshot's preview is a third of its
 // PNG), else a PNG; a picture already that narrow and at most 32 KiB is
-// served as it is; and one that can't be scaled here — a WebP, one with
-// too many pixels, a broken one — as it is up to 256 KiB, else 422: the
-// page keeps its plate until the person opens the picture itself (/raw).
+// served as it is; and a WebP, or one that can't be scaled here (too many
+// pixels, broken), as it is up to 256 KiB: a larger one that can't be is
+// 422, and the page keeps its plate until the person opens the picture
+// itself (/raw).
 //
 // Caps: w and h are clamped to [16, 2048] (w defaults to 320, h to 4·w);
 // an image whose decoded size would pass thumbMaxDecode (by its header,
@@ -31,8 +34,10 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -42,11 +47,15 @@ import (
 	"image/jpeg"
 	"image/png"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 
 	xbin "github.com/xbin-dev/xbin/sdk"
+	_ "golang.org/x/image/bmp" // …and these: otherPicture
+	_ "golang.org/x/image/tiff"
+	_ "golang.org/x/image/webp"
 )
 
 const (
@@ -70,7 +79,7 @@ var (
 	thumbs   = newBlobCache(24 << 20) // key → encoded thumbnail
 	thumbSem = make(chan struct{}, 2)
 
-	errThumbFormat = errors.New("not an image this backend can scale (PNG, JPEG or GIF)")
+	errThumbFormat = errors.New("not an image this backend can scale (PNG, JPEG, GIF, WebP, TIFF or BMP)")
 	errThumbLarge  = errors.New("image too large to scale")
 )
 
@@ -125,7 +134,7 @@ func handleThumb(w http.ResponseWriter, r *http.Request) {
 	if f == nil {
 		return
 	}
-	if !f.Binary || !strings.HasPrefix(f.Mime, "image/") {
+	if !f.Binary || !strings.HasPrefix(f.Mime, "image/") && !otherPictureName.MatchString(f.Path) {
 		xbin.WriteError(w, http.StatusUnsupportedMediaType, errThumbFormat.Error())
 		return
 	}
@@ -155,7 +164,20 @@ func handleThumb(w http.ResponseWriter, r *http.Request) {
 			out, asIs, err = plainPicture(src, err)
 		}
 		<-thumbSem
+		if err != nil && otherPicture(src) {
+			var ok bool
+			other, e := docOnce(r.Context(), docFile{Name: f.Path, Mime: f.Mime, data: src}, "picture", pictureArgs{tr.w, tr.h, tr.fmt}, &ok)
+			switch {
+			case e == nil:
+				out, err = other, nil
+			case errors.Is(e, errDocBusy):
+				err = e
+			} // (else it is what it was: a browser may show it, a WebP that moves for one)
+		}
 		switch {
+		case errors.Is(err, errDocBusy):
+			docRefuse(w, err)
+			return
 		case errors.Is(err, errThumbFormat):
 			xbin.WriteError(w, http.StatusUnsupportedMediaType, err.Error())
 			return
@@ -200,9 +222,42 @@ func opaque(m *image.RGBA) bool {
 	return true
 }
 
+// otherPicture: one that the standard library doesn't decode and
+// golang.org/x/image does: a TIFF (a scan, mostly), a BMP, a WebP. Only the
+// process that reads documents has those decoders at work (docProcHere):
+// there is no need for them beside everybody's conversations.
+func otherPicture(b []byte) bool {
+	return bytes.HasPrefix(b, []byte("II*\x00")) || bytes.HasPrefix(b, []byte("MM\x00*")) || bytes.HasPrefix(b, []byte("BM")) ||
+		len(b) >= 12 && string(b[:4]) == "RIFF" && string(b[8:12]) == "WEBP"
+}
+
+var otherPictureName = regexp.MustCompile(`(?i)\.(tiff?|bmp|webp)$`)
+
+type pictureArgs struct {
+	W   int    `json:"w"`
+	H   int    `json:"h"`
+	Fmt string `json:"fmt"`
+}
+
+// docOpPicture is makeThumb of the document.
+func docOpPicture(_ context.Context, d *docHand, raw json.RawMessage) (any, []byte, error) {
+	var q pictureArgs
+	if err := json.Unmarshal(raw, &q); err != nil {
+		return nil, nil, err
+	}
+	out, _, err := makeThumb(d.data, thumbReq{w: q.W, h: q.H, fmt: q.Fmt})
+	return true, out, err
+}
+
 // makeThumb scales an encoded image into tr's box. asIs: it already fit, and
 // out is src.
 func makeThumb(src []byte, tr thumbReq) (out []byte, asIs bool, err error) {
+	most := int64(thumbMaxDecode)
+	if docProcHere {
+		most *= 2 // (it has its own memory: a colour scan of 600 dots an inch)
+	} else if otherPicture(src) {
+		return nil, false, errThumbFormat
+	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(src))
 	if err != nil {
 		if errors.Is(err, image.ErrFormat) {
@@ -214,8 +269,12 @@ func makeThumb(src []byte, tr thumbReq) (out []byte, asIs bool, err error) {
 		return nil, false, fmt.Errorf("undecodable image: %dx%d", cfg.Width, cfg.Height)
 	}
 	px := int64(cfg.Width) * int64(cfg.Height)
-	if px > thumbMaxPixels || px*decodedBytesPerPixel(format, cfg) > thumbMaxDecode {
+	if px > thumbMaxPixels || px*decodedBytesPerPixel(format, cfg) > most {
 		return nil, false, fmt.Errorf("%w: %dx%d", errThumbLarge, cfg.Width, cfg.Height)
+	}
+	unseen := format == "tiff" || format == "bmp" // (a browser shows no TIFF: never as it is)
+	if unseen && tr.fmt == "" {
+		tr.fmt = "auto"
 	}
 	want := tr.fmt
 	if want == "" || want == "auto" {
@@ -227,8 +286,11 @@ func makeThumb(src []byte, tr thumbReq) (out []byte, asIs bool, err error) {
 	// A photo's EXIF orientation says how it is shown (a viewer of the
 	// original applies it): fit what is shown, and turn the result so.
 	orient := 1
-	if format == "jpeg" {
+	switch format {
+	case "jpeg":
 		orient = jpegOrientation(src)
+	case "tiff":
+		orient = tiffOrientation(src)
 	}
 	sw, sh := cfg.Width, cfg.Height
 	if orient >= 5 {
@@ -236,7 +298,7 @@ func makeThumb(src []byte, tr thumbReq) (out []byte, asIs bool, err error) {
 	}
 	fits := false
 	if dw, dh := fitInside(sw, sh, tr.w, tr.h); dw == sw && dh == sh {
-		fits = tr.fmt == "auto"
+		fits = tr.fmt == "auto" && !unseen
 		if fits && len(src) <= thumbAutoAsIs || !fits && want == format {
 			return src, true, nil // already small enough, and in the wanted format
 		}
@@ -293,7 +355,7 @@ func decodedBytesPerPixel(format string, cfg image.Config) int64 {
 		return 1
 	case color.Gray16Model:
 		return 2
-	case color.RGBAModel, color.NRGBAModel:
+	case color.RGBAModel, color.NRGBAModel, color.CMYKModel, color.YCbCrModel, color.NYCbCrAModel:
 		return 4
 	}
 	return 8

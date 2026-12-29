@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"image"
 	"net/http/httptest"
 	"os"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"golang.org/x/image/tiff"
 	"golang.org/x/net/html"
 )
 
@@ -220,6 +222,11 @@ func TestDrawnRoute(t *testing.T) {
 	put("junk.pptx", mimePptx, []byte("PK\x03\x04 no deck"))
 	put("none.pptx", mimePptx, pvDeckOf(t, nil, nil))
 	put("shot.png", "image/png", tinyPNG(t, 4, 4))
+	var scan bytes.Buffer
+	if err := tiff.Encode(&scan, image.NewGray(image.Rect(0, 0, 300, 200)), nil); err != nil {
+		t.Fatal(err)
+	}
+	put("scan.docx", mimeDocx, docxOf(`<w:p>`+wdPicXML(`r:embed="P"`, 300, 200, "")+`</w:p>`, [2]string{"rels", drawnRel("P", "image", "p.tif")}, [2]string{"p.tif", scan.String()}))
 	put("junk.docx", mimeDocx, []byte("\x01\x02 no document"))
 	put("zip.docx", mimeDocx, zipOf(t, [2]string{"other.txt", "x"}))
 	put("sheet.docx", mimeDocx, zipOf(t, [2]string{"_rels/.rels", `<Relationships><Relationship Id="a" Type="x/officeDocument" Target="xl/workbook.xml"/></Relationships>`}, [2]string{"xl/workbook.xml", "<workbook/>"}))
@@ -264,6 +271,9 @@ func TestDrawnRoute(t *testing.T) {
 		t.Fatal("a deck and the one before it are the same page")
 	}
 	deck("show.ppsx", 1, 1, "A show")
+	if w := get(asAlice, "scan.docx", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "data:image/jpeg;base64,") {
+		t.Fatalf("a scan in a document: %d %s", w.Code, clip(w.Body.String(), 300))
+	}
 	if w := get(asBob, "out/r.docx", ""); w.Code != 404 {
 		t.Fatalf("bob looks at alice's private document: %d", w.Code)
 	}

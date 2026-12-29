@@ -122,8 +122,10 @@ type docOp func(ctx context.Context, d *docHand, args json.RawMessage) (any, []b
 
 var (
 	docOps   map[string]docOp
-	docProbe docOp         // a test's question (docproc_linux_test.go)
-	docSeal  = sealDocProc // (a test's too: the race detector needs more memory than any limit here)
+	docProbe docOp // a test's question (docproc_linux_test.go)
+
+	docProcHere bool          // this is the process that reads
+	docSeal     = sealDocProc // (a test's too: the race detector needs more memory than any limit here)
 )
 
 func init() {
@@ -132,6 +134,7 @@ func init() {
 		"sheetWrite": docOpSheetWrite,
 		"sheet":      docOpSheet,
 		"drawn":      docOpDrawn,
+		"picture":    docOpPicture,
 		"try":        docOpTry,
 		"probe":      docProbe,
 	}
@@ -145,6 +148,7 @@ func init() {
 // --- the process that reads ---------------------------------------------------------
 
 func docProcMain(mem int, filter bool) {
+	docProcHere = true
 	log.SetFlags(0) // (what it says goes to the backend's log: heard)
 	debug.SetMaxStack(docProcStack)
 	debug.SetMemoryLimit(int64(mem) * 7 / 10)

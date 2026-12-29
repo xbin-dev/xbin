@@ -816,7 +816,7 @@ background tab doesn't keep a partition running.
 | `GET /runs/{id}/raw?path=&v=&sha=` | — | a file's bytes with its type and `nosniff` (the tile's preview and download). `v`: that version of it (D398) — the current one or an earlier one still kept; **410** when it is not kept any more, never another in its place, nor one whose content does not start with `sha`; **400** not a number ≥ 1 |
 | `GET /runs/{id}/dl/<path…>` | — | a file as a download (D207): its bytes and type with `Content-Disposition: attachment; filename=<its base name>`, `nosniff`, `Cache-Control: no-store`. Path-shaped, so an xbind path ticket for `runs/{id}/dl` covers every file of the run — the preview's file links (**Session files + render**). **400** a bad key, **404** no such file |
 | `GET /runs/{id}/zip?path=…&path=…&name=` | — | several files as one zip (D207), each under its key, streamed — one file in memory at a time. No `path`: every file of the run. `name` names the archive (`.zip` added; default `run-<id>-files.zip`). Every path is checked before the first byte: **400** a bad one or more than 64, **404** a missing one (or a run with no files); a file that fails to read later aborts the response, never a short archive that looks whole |
-| `GET /runs/{id}/thumb?path=&v=&sha=&w=&h=&fmt=` | — | a sized copy of an image file (PNG, JPEG, GIF's first frame) — see **Thumbnails** |
+| `GET /runs/{id}/thumb?path=&v=&sha=&w=&h=&fmt=` | — | a sized copy of an image file (PNG, JPEG, WebP, BMP, a GIF's first frame, a TIFF's first page) — see **Thumbnails** |
 | `GET /runs/{id}/sheet?path=&v=&sha=&sheet=&from=&cell=` | — | a workbook (.xlsx, .xlsm, .xltx, .xltm) or a CSV/TSV to look at: its sheets, the layout of one and some of its rows — see **Files looked at** |
 | `GET /runs/{id}/pages?path=&v=&sha=` | — | how large a PDF's pages are: `{version, pages, sizes: [[width, height], …]}`, in points, as they are shown |
 | `GET /runs/{id}/page?path=&v=&sha=&n=&w=` | — | page `n` of a PDF as a picture at least `w` pixels wide |
@@ -1063,10 +1063,12 @@ format (PNG for PNG and GIF, JPEG for JPEG) or as `fmt=png|jpeg` asks (JPEG
 flattens transparency on white; `fmt=auto`: below); an image that already fits in the wanted
 format comes back as it is. The answer carries an `ETag` and `Cache-Control:
 private, no-cache` — revalidate with `If-None-Match` for a **304**. **415**
-for what it cannot scale (a text file, WebP, SVG, anything not PNG/JPEG/GIF —
+for what it cannot scale (a text file, SVG, a WebP that moves, HEIC, AVIF —
 fall back to `/raw` or a file chip), **422** for an image too large to decode
 here (over 50 megapixels or ~100 MiB decoded) or a broken one. Access is
-`/raw`'s: a viewer of the run.
+`/raw`'s: a viewer of the run. WebP, BMP and TIFF, which a browser doesn't show
+at all, come as PNG or JPEG; they are decoded (golang.org/x/image, BSD-3) by the
+process that reads documents (**Files looked at**).
 
 `v=` and `sha=` name a version, as on `/raw`.
 
@@ -1074,9 +1076,9 @@ here (over 50 megapixels or ~100 MiB decoded) or a broken one. Access is
 as xbind's own previews of a coding session's pictures: `w` goes up to the
 next of 64, 128, 256, 512, 1024 and 2048; the copy is a JPEG at quality 70
 where every pixel is opaque, else a PNG; a picture already that narrow and at
-most 32 KiB comes as it is. One this backend can't scale (WebP, over the
-pixel cap, broken) comes as it is up to 256 KiB, and is **422** past that —
-never megabytes nobody asked for. A 2880×1800 screenshot of 1.4 MB is 1 KB
+most 32 KiB comes as it is. A WebP, and one this backend can't scale (over the
+pixel cap, broken), comes as it is up to 256 KiB; past that one that can't be
+scaled is **422** — never megabytes nobody asked for. A 2880×1800 screenshot of 1.4 MB is 1 KB
 at 64, 10 at 256, 34 at 512.
 
 What both views do with it: a call's pictures, Recent media, a file a person
@@ -3083,9 +3085,9 @@ font-src data:`: no script, no link that goes anywhere, its pictures in it. It i
 early; `count` is how many slides the deck has. A Word document isn't cut into
 pages: a new sheet begins where it has a page break or a new section, with that
 section's header and footer. A deck is a box per slide, its number and its notes
-under it. What can't be drawn stands as a grey box that names it: EMF, WMF and
-TIFF pictures, SmartArt without its drawing, the rarer kinds of chart, and in a
-Word document every chart.
+under it. What can't be drawn stands as a grey box that names it: EMF and WMF
+pictures, SmartArt without its drawing, the rarer kinds of chart, and in a Word
+document every chart.
 
 **What reads a stranger's file.** Every reader is memory-safe code: Go, or
 PDFium as WebAssembly, which is given no file and no connection. And every
