@@ -254,7 +254,7 @@ func TestSeveralTilesSession(t *testing.T) {
 		x.turnEnds(t, id, 2) // its turn's end, and the end of the one xbind started
 		x.settle(t)
 		told := x.toldBy(mark, id, term.FromXbin)
-		if len(told) != 1 || !strings.Contains(told[0], "except in "+c+".") || !strings.Contains(told[0], c+" doesn't start; its version from before serves on, beside the new versions of the others.") || !strings.Contains(told[0], "no table") {
+		if len(told) != 1 || !strings.Contains(told[0], "live in "+a+" and "+b+", but not in "+c+".") || !strings.Contains(told[0], c+" doesn't start; its version from before serves on, beside the new versions of "+a+" and "+b+".") || !strings.Contains(told[0], "no table") {
 			t.Fatalf("told %q", told)
 		}
 		x.served(t, a, "v1")
@@ -273,6 +273,9 @@ func TestSeveralTilesSession(t *testing.T) {
 			}
 			if tile != c && (x.index(mark, "build-ok", tile) < failed || x.count(mark, "build-ok", tile) != 1) {
 				t.Errorf("%s took over before %s had failed", tile, c)
+			}
+			if before := x.index(mark, "reload", tile) < failed; before != (tile == c) {
+				t.Errorf("%s's pages reloaded before the failure was said: %v", tile, before)
 			}
 		}
 	})
@@ -294,7 +297,7 @@ func TestSeveralTilesSession(t *testing.T) {
 		x.served(t, a, "v1")
 		x.served(t, b, "v1")
 		told := x.toldBy(mark, id, term.FromXbin)
-		if len(told) != 1 || !strings.Contains(told[0], "except in "+c+".") || !strings.Contains(told[0], c+" doesn't start; nothing serves it now, and a request to it gets this error.") || !strings.Contains(told[0], "no table") {
+		if len(told) != 1 || !strings.Contains(told[0], "but not in "+c+".") || !strings.Contains(told[0], c+" doesn't start; nothing serves it now, and a request to it gets this error.") || !strings.Contains(told[0], "no table") {
 			t.Fatalf("told %q", told)
 		}
 		for _, tile := range []string{a, b, c} {

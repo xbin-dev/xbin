@@ -108,11 +108,18 @@ As with one tile: when the agent's turn ends, by itself.
   known whether it builds.
 - A tile whose live reload is paused, that follows a branch or that another agent is
   working on does what it does in any session, and the answers say so.
+- What a tile does by itself, a reminder it sends from a loop or a chat connection it
+  holds, both of its versions do while the new one waits for the others: for seconds as
+  a rule, five minutes at most. On one tile it is as long as its own start takes. If it
+  mustn't happen twice, have the tile take a lock or mark what is done in its data
+  ([elements.md](/docs/elements.md#runtimes--backend-lifecycle)).
 - A terminal holds nothing: what you save in a shell is live at once, tile by tile.
 
 Before its turn ends, an agent tries its work with `tile_build`: without a tile it
 builds every tile with changes, together, with an answer for each. A call with the
 session's own token to one of its tiles builds what it saved first, in all of them.
+When the agent asked you something in between, what it had written until then is being
+built already: both wait for that and say how it went.
 
 ## For the agent
 

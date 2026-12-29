@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -20,11 +21,12 @@ import (
 type sevRig struct {
 	*rig
 	mu      sync.Mutex
-	drove   []string // "s1 [a b c]: a(2) b(1)"
-	each    []string // "a(2) b(1)"
+	drove   []string    // "s1 [a b c]: a(2) b(1)", then "; waits d; paused e"
+	driving func(LetGo) // non-nil: called while what was let go of is driven
+	each    []string    // "a(2) b(1)"
 	told    chan struct{}
 	settle  chan struct{} // non-nil: Settle waits on it
-	settled int
+	settled []string      // the tiles of each Settle
 	settles chan struct{} // one for each Settle that began
 	build   chan struct{} // non-nil: a build waits on it
 	refuse  map[string]error
@@ -32,16 +34,27 @@ type sevRig struct {
 
 func newSevRig() *sevRig {
 	r := &sevRig{rig: newRig(), told: make(chan struct{}, 64), settles: make(chan struct{}, 64), refuse: map[string]error{}}
-	r.t.ReleaseAll = func(id string, tiles []string, changed []Changed) {
+	r.t.ReleaseAll = func(l LetGo) {
+		s := fmt.Sprintf("%s %v:%s", l.ID, l.Tiles, lineOf(l.Changed))
+		if len(l.Waits) > 0 {
+			s += "; waits " + strings.Join(l.Waits, " ")
+		}
+		if len(l.Paused) > 0 {
+			s += "; paused " + strings.Join(l.Paused, " ")
+		}
 		r.mu.Lock()
-		r.drove = append(r.drove, fmt.Sprintf("%s %v:%s", id, tiles, lineOf(changed)))
+		r.drove = append(r.drove, s)
+		driving := r.driving
 		r.mu.Unlock()
 		r.told <- struct{}{}
+		if driving != nil {
+			driving(l)
+		}
 	}
-	r.t.Settle = func() {
+	r.t.Settle = func(tiles []string) {
 		r.mu.Lock()
 		c := r.settle
-		r.settled++
+		r.settled = append(r.settled, strings.Join(tiles, " "))
 		r.mu.Unlock()
 		r.settles <- struct{}{}
 		if c != nil {
@@ -114,12 +127,10 @@ func TestHoldAllLetsGoInOneStep(t *testing.T) {
 	}
 	r.save(t, "apps/a", "x.go", "y.go")
 	r.save(t, "apps/c", "z.go")
-	was := r.t.ReleaseAll
-	r.t.ReleaseAll = func(id string, tiles []string, changed []Changed) {
+	r.driving = func(LetGo) {
 		if got := r.t.HeldTiles(); len(got) != 0 {
 			t.Errorf("driven while %q were held", got)
 		}
-		was(id, tiles, changed)
 	}
 	r.t.HoldAll("s1", hs, false)
 	if got, want := r.letGo(t), []string{"s1 [apps/c apps/a apps/b]: apps/c(1) apps/a(2)"}; !slices.Equal(got, want) {
@@ -147,8 +158,8 @@ func TestHoldAllOfOne(t *testing.T) {
 	r.t.HoldAll("s1", held("apps/a"), true)
 	r.save(t, "apps/a", "x.go")
 	r.t.HoldAll("s1", held("apps/a"), false)
-	if len(r.releases("apps/a")) != 1 || len(r.drove) != 0 || r.settled != 0 {
-		t.Fatalf("released %v, as several %v, settled %d times", r.releases("apps/a"), r.drove, r.settled)
+	if len(r.releases("apps/a")) != 1 || len(r.drove) != 0 || len(r.settled) != 0 {
+		t.Fatalf("released %v, as several %v, settled %q", r.releases("apps/a"), r.drove, r.settled)
 	}
 	if n := r.t.StatusOf("apps/a").Tiles; n != 0 {
 		t.Errorf("one tile says it is one of %d", n)
@@ -165,7 +176,7 @@ func TestHoldAllWithAnotherSession(t *testing.T) {
 		r.save(t, x, "x.go")
 	}
 	r.t.HoldAll("s1", hs, false)
-	if got := r.letGo(t); got[0] != "s1 [apps/a apps/b apps/c]: apps/a(1) apps/c(1)" {
+	if got := r.letGo(t); got[0] != "s1 [apps/a apps/b apps/c]: apps/a(1) apps/c(1); waits apps/b" {
 		t.Fatalf("let go of %q", got)
 	}
 	if st := r.t.StatusOf("apps/b"); !st.Held || st.Changed != 1 || st.Tiles != 0 {
@@ -192,7 +203,7 @@ func TestHoldAllTwoSessions(t *testing.T) {
 	r.t.HoldAll("s1", one, false)
 	r.letGo(t)
 	r.t.HoldAll("s2", two, false)
-	if got, want := r.letGo(t), []string{"s1 [apps/a apps/b]: apps/a(1)", "s2 [apps/b apps/c apps/d]: apps/b(1) apps/c(1)"}; !slices.Equal(got, want) {
+	if got, want := r.letGo(t), []string{"s1 [apps/a apps/b]: apps/a(1); waits apps/b", "s2 [apps/b apps/c apps/d]: apps/b(1) apps/c(1)"}; !slices.Equal(got, want) {
 		t.Fatalf("let go of %q, want %q", got, want)
 	}
 }
@@ -294,8 +305,8 @@ func TestBuildAll(t *testing.T) {
 	r.t.HoldAll("s1", hs, true)
 	r.save(t, "apps/a", "x.go")
 	r.save(t, "apps/c", "y.go", "z.go")
-	if got := r.t.Waits([]string{"apps/a", "apps/b", "apps/c"}); !slices.Equal(got, []string{"apps/a", "apps/c"}) || r.settled != 1 {
-		t.Fatalf("waiting: %q, settled %d times", got, r.settled)
+	if got := r.t.Waits([]string{"apps/a", "apps/b", "apps/c"}); !slices.Equal(got, []string{"apps/a", "apps/c"}) || !slices.Equal(r.settled, []string{"apps/a apps/b apps/c"}) {
+		t.Fatalf("waiting: %q, settled %q", got, r.settled)
 	}
 	r.refuse["apps/c"] = errors.New("paused")
 	res, err := r.t.BuildAll(context.Background(), []string{"apps/a", "apps/c"})
@@ -455,5 +466,131 @@ func TestChangedOf(t *testing.T) {
 	r.on.Store(false)
 	if got := r.t.ChangedOf("apps/a", "ref-apps/a", "apps/b"); got != nil {
 		t.Errorf("with the setting off: %q", got)
+	}
+}
+
+// ask asks for a build of tiles and returns once it waits for one.
+func (r *sevRig) ask(t *testing.T, tiles ...string) <-chan map[string]Built {
+	t.Helper()
+	c, in := make(chan map[string]Built, 1), waitCtx{context.Background(), make(chan struct{}, 8)}
+	go func() {
+		res, err := r.t.BuildAll(in, tiles)
+		if err != nil {
+			t.Error(err)
+		}
+		c <- res
+	}()
+	select {
+	case <-in.waits:
+	case <-time.After(10 * time.Second):
+		t.Fatal("it waits for no build")
+	}
+	return c
+}
+
+// A turn stops at a question, and goes on while what it let go of is still
+// built. Whoever wants that built waits for it and has its answer, a failure
+// too; what was saved since is a build of its own, after it, and what that
+// build did well is left alone.
+func TestBuildOfWhatWasLetGo(t *testing.T) {
+	r := newSevRig()
+	tiles := []string{"apps/a", "apps/b", "apps/c"}
+	gate, built := make(chan struct{}), map[string]Built{
+		"apps/a": {BuildResult: runner.BuildResult{Tile: "apps/a", OK: true, Gen: 5}},
+		"apps/b": {BuildResult: runner.BuildResult{Tile: "apps/b", Error: "no table"}},
+	}
+	r.driving = func(l LetGo) { <-gate; l.Built(built) }
+	r.t.HoldAll("s1", held(tiles...), true)
+	r.save(t, "apps/a", "x.go")
+	r.save(t, "apps/b", "x.go")
+	r.t.HoldAll("s1", held(tiles...), false)
+	r.letGo(t)
+	r.t.HoldAll("s1", held(tiles...), true) // the answer came
+	if got := r.t.Waits(tiles); !slices.Equal(got, []string{"apps/a", "apps/b"}) {
+		t.Fatalf("while they are built %q wait", got)
+	}
+	if got := r.t.ChangedOf("apps/c", "ref-apps/c", "apps/a"); !slices.Equal(got, []string{"apps/a", "apps/b"}) {
+		t.Fatalf("a request of the session's waits for %q", got)
+	}
+	if st := r.t.StatusOf("apps/a"); st.Building || st.Changed != 0 {
+		t.Errorf("no build now runs and nothing waits, but it says %+v", st)
+	}
+	same := r.ask(t, "apps/a", "apps/b")
+	r.save(t, "apps/c", "y.go")
+	more := r.ask(t, tiles...)
+	close(gate)
+	if got := <-same; !reflect.DeepEqual(got, built) {
+		t.Errorf("answered %+v", got)
+	}
+	got := <-more
+	if a, b, c := got["apps/a"], got["apps/b"], got["apps/c"]; a.Gen != 5 || !b.OK || b.Gen != 2 || !c.OK {
+		t.Errorf("answered %+v", got)
+	}
+	if !slices.Equal(r.each, []string{" apps/b(0) apps/c(1)"}) {
+		t.Errorf("built %q: what failed and what was saved since, once", r.each)
+	}
+	if got := r.t.Waits(tiles); got != nil {
+		t.Errorf("after it %q wait", got)
+	}
+	r.t.HoldAll("s1", held(tiles...), false)
+	r.letGo(t)
+}
+
+// A later let-go of the same tiles is the build one waits for then; and one
+// whose driver says nothing of a tile has built nothing of it.
+func TestLetGoOvertakesALetGo(t *testing.T) {
+	r := newSevRig()
+	tiles := []string{"apps/a", "apps/b"}
+	gates := []chan struct{}{make(chan struct{}), make(chan struct{})}
+	n := 0
+	r.driving = func(LetGo) { // the second one says nothing
+		r.mu.Lock()
+		n++
+		g := gates[n-1]
+		r.mu.Unlock()
+		<-g
+	}
+	for range gates {
+		r.t.HoldAll("s1", held(tiles...), true)
+		r.save(t, "apps/a", "x.go")
+		r.t.HoldAll("s1", held(tiles...), false)
+		r.letGo(t)
+	}
+	c := r.ask(t, "apps/a")
+	close(gates[0]) // the first ends: a is still being built
+	for {
+		r.t.mu.Lock()
+		inflight := r.t.inflight
+		r.t.mu.Unlock()
+		if inflight == 1 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if got := r.t.Waits(tiles); !slices.Equal(got, []string{"apps/a"}) {
+		t.Errorf("the second let-go's build is forgotten: %q wait", got)
+	}
+	close(gates[1])
+	if got := <-c; !errors.Is(got["apps/a"].Err, errNoBuild) {
+		t.Errorf("answered %+v", got)
+	}
+}
+
+// Saves of a tile whose live reload is paused reach nothing and hold nothing;
+// the session hears of them when it lets go, once.
+func TestLetGoSaysWhatWasPaused(t *testing.T) {
+	r := newSevRig()
+	hs := held("apps/a", "apps/b")
+	r.t.Passed([]string{"apps/a"}) // nobody holds it
+	r.t.HoldAll("s1", hs, true)
+	r.t.Passed([]string{"apps/b", "apps/x"})
+	r.t.HoldAll("s1", hs, false)
+	if got := r.letGo(t); got[0] != "s1 [apps/a apps/b]:; paused apps/b" {
+		t.Fatalf("let go of %q", got)
+	}
+	r.t.HoldAll("s1", hs, true)
+	r.t.HoldAll("s1", hs, false)
+	if got := r.letGo(t); got[1] != "s1 [apps/a apps/b]:" {
+		t.Fatalf("the next turn let go of %q", got)
 	}
 }

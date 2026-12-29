@@ -68,6 +68,24 @@ func (t liveTarget) event() events.Event {
 	return events.Event{Type: "deployments", Component: t.c.Path, Data: deploymentReload{Op: "reload", Deployment: t.dep}}
 }
 
+// deploymentFailure is the data of a deployments event that says that a
+// non-primary deployment didn't build or start, as the runner says it.
+type deploymentFailure struct {
+	Op         string `json:"op"`
+	Deployment string `json:"deployment"`
+	Phase      string `json:"phase"`
+	Text       string `json:"text,omitempty"`
+}
+
+// failure is the event that says why a target doesn't build or start, as the
+// runner's own.
+func (t liveTarget) failure(why string) events.Event {
+	if t.primary {
+		return events.Event{Type: "build-error", Component: t.c.Path, Text: why}
+	}
+	return events.Event{Type: "deployments", Component: t.c.Path, Data: deploymentFailure{Op: "build", Deployment: t.dep, Phase: "error", Text: why}}
+}
+
 // liveGate is what the watcher loop asks the deployments plane
 // (*deployments.Plane): where a tile's live reload points, which deployment
 // is its primary, and the notice for a paused tile that a batch touched.

@@ -1,0 +1,166 @@
+package boot
+
+import (
+	"context"
+	"net/http"
+	"os/exec"
+	"strings"
+	"testing"
+
+	"github.com/xbin-dev/xbin/internal/agent"
+	"github.com/xbin-dev/xbin/internal/agenttools"
+	"github.com/xbin-dev/xbin/internal/agenttools/tiletools"
+	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/term"
+)
+
+// startsAt is a python backend that waits for the file at path when it starts,
+// and then does what serve says.
+func startsAt(path, serve string) string {
+	return "import os, time\nwhile not os.path.exists('" + path + "'):\n    time.sleep(0.005)\n" + serve
+}
+
+// covers D441 — a session on several tiles whose turn stops to ask its person
+// something, goes on, and ends while what it had let go of is still being
+// built.
+func TestSeveralTilesAsk(t *testing.T) {
+	if testing.Short() {
+		t.Skip("boots a workspace and runs coding-agent sessions")
+	}
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("no python3: the fixtures' backends are python ones")
+	}
+	x := bootHold(t)
+	two := func(t *testing.T, name string) (a, b string) {
+		a, b = "apps/"+name+"-a", "apps/"+name+"-b"
+		x.pyTile(t, a, "v0")
+		x.pyTile(t, b, "v0")
+		return a, b
+	}
+	building := func(tile string) bool {
+		st := x.st.Run.PrimaryState(tile)
+		return st == "building" || st == "starting"
+	}
+
+	// The answer comes while a waits for b, which still starts: tile_build
+	// waits for that build and has its answer, a request of the session's too.
+	for name, serve := range map[string]string{"ok": pyServer, "bad": "raise SystemExit('no table')"} {
+		t.Run("tile_build waits for what a question let go of: "+name, func(t *testing.T) {
+			t.Parallel()
+			a, b := two(t, "sa-"+name)
+			g := x.gate(t)
+			mark := x.mark()
+			id := "s-" + name
+			x.hold(id, false, true, a, b)
+			x.write(t, a, "marker.txt", "v1")
+			x.write(t, b, "marker.txt", "v1")
+			x.write(t, b, "backend/server.py", startsAt(g.path, serve))
+			x.waitHold(t, a, 1)
+			x.waitHold(t, b, 2)
+			x.hold(id, false, false, a, b) // it asks
+			x.waitFor(t, "a to wait for b", func() bool { return x.st.Run.WaitsTogether(a) && building(b) })
+			x.hold(id, false, true, a, b) // its person has answered
+			built := make(chan []tiletools.TileBuilt, 1)
+			ctx := beginsToWait{context.Background(), make(chan struct{}, 8)}
+			go func() {
+				res, err := x.st.buildSessionTiles(ctx, agenttools.Session{ID: id, Person: "owner", Tile: a, Tiles: []string{a, b}})
+				if err != nil {
+					t.Error(err)
+				}
+				built <- res
+			}()
+			select {
+			case <-ctx.waits:
+			case res := <-built:
+				t.Fatalf("answered at once: %+v", res)
+			}
+			asks := make(chan http.Header, 1)
+			ask := beginsToWait{context.Background(), make(chan struct{}, 8)}
+			go func() {
+				asks <- buildSeveralFirst(ask, x.st.turnHold, auth.Principal{Component: b, TermRef: "ref-" + b}, a)
+			}()
+			select {
+			case <-ask.waits:
+			case h := <-asks:
+				t.Fatalf("a request of the session's went on at once: %v", h)
+			}
+			g.open(t)
+			res, h := <-built, <-asks
+			if len(res) != 2 || !res[0].OK || res[0].Unchanged || res[1].Unchanged || res[1].OK != (name == "ok") || name == "bad" && !strings.Contains(strings.Join(res[1].Log, ""), "no table") {
+				t.Errorf("tile_build answers %+v", res)
+			}
+			if want := map[string]string{"ok": "ok; ", "bad": "failed; phase=start; "}[name]; !strings.HasPrefix(h.Get(headerBuild), want) || !strings.Contains(h.Get(headerBuild), "tiles="+a+","+b) {
+				t.Errorf("the request is told %v", h)
+			}
+			if n := x.count(mark, "build-start", a) + x.count(mark, "build-start", b); n != 2 {
+				t.Errorf("%d builds, want one of each", n)
+			}
+			x.hold(id, false, false, a, b)
+			x.settle(t)
+		})
+	}
+
+	// b fails after the turn has ended, whose end built nothing.
+	t.Run("what fails after the turn is told, though a question let go of it", func(t *testing.T) {
+		t.Parallel()
+		a, b := two(t, "sa-late")
+		id := x.openAsking(t, a, b)
+		mark := x.mark()
+		up, g := x.gate(t), x.gate(t)
+		src := strings.ReplaceAll(startsAt(up.path, `raise SystemExit("no table")`), "\"", `\"`)
+		x.prompt(t, id, `fakeacp-steps: printf "`+strings.ReplaceAll(src, "\n", `\n`)+`" > "$XBIN_WORKSPACE/`+b+`/backend/server.py"; `+g.wait+` ||| true`)
+		x.allow(t, mark, id, 1)
+		x.waitHold(t, b, 1)
+		g.open(t)
+		pid := x.permission(t, mark, id, 2)
+		x.waitFor(t, "b to start", func() bool { return building(b) })
+		if err := x.st.Term.AgentPermit(id, pid, "", agent.AllowOnce, "test"); err != nil {
+			t.Fatal(err)
+		}
+		x.turnEnds(t, id, 1)
+		if told := x.toldBy(mark, id, term.FromXbin); len(told) != 0 {
+			t.Errorf("told before it failed: %q", told)
+		}
+		up.open(t)
+		x.waitFor(t, "xbind's message", func() bool { return len(x.toldBy(mark, id, term.FromXbin)) > 0 })
+		x.turnEnds(t, id, 2)
+		x.settle(t)
+		if told := x.toldBy(mark, id, term.FromXbin); len(told) != 1 || !strings.HasPrefix(told[0], "Your turn ended. What you changed in "+b+" isn't live.\n") || !strings.Contains(told[0], "no table") {
+			t.Errorf("told %q", told)
+		}
+	})
+}
+
+// beginsToWait says when its caller begins to wait.
+type beginsToWait struct {
+	context.Context
+	waits chan struct{}
+}
+
+func (c beginsToWait) Done() <-chan struct{} {
+	c.waits <- struct{}{}
+	return c.Context.Done()
+}
+
+// openAsking opens a fake-agent session on tiles that asks before each step.
+func (x *holdE2E) openAsking(t *testing.T, tiles ...string) string {
+	t.Helper()
+	info, code, err := x.st.Term.OpenAgentWith(auth.Principal{Owner: true}, term.AgentOpen{Cwd: tiles[0], Tiles: tiles, Provider: "fake", Mode: "ask"})
+	if err != nil {
+		t.Fatalf("open on %v: %d %v", tiles, code, err)
+	}
+	x.waitFor(t, "the session to be idle", func() bool {
+		i, ok := x.st.Term.Info(info.ID)
+		return ok && i.Status == agent.StatusIdle
+	})
+	t.Cleanup(func() { x.st.Term.Kill(info.ID) })
+	return info.ID
+}
+
+// allow answers session id's n-th permission request since mark with yes.
+func (x *holdE2E) allow(t *testing.T, mark int, id string, n int) {
+	t.Helper()
+	if err := x.st.Term.AgentPermit(id, x.permission(t, mark, id, n), "", agent.AllowOnce, "test"); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -2486,6 +2486,14 @@ Lifecycle facts that matter when writing backends:
   resource, not a sleeping goroutine. A backend that must hold an outbound
   connection (a chat adapter) sets `"alwaysOn": true` instead: it starts at
   boot, is never reaped, and is restarted after an exit.
+- **Two versions run for a moment at every swap**, and both do what they do by
+  themselves: a loop that sends reminders, a poll, a chat connection. On a tile
+  by itself that is the new one's start and 250 ms; a version that goes live with
+  other tiles waits until the last of them has started, for seconds as a rule,
+  five minutes at most ([several-tiles.md](/docs/several-tiles.md#when-it-goes-live)).
+  Work that mustn't be done twice needs a lock (a file in the tile's data, a row
+  in its sqlite) or a mark on each piece that is done. Requests need neither: each
+  goes to one version.
 - **Failed starts retry** (D242): a start that failed for a reason that
   can clear by itself is started again after 10 s, 1 min and 5 min — each a
   new generation of the same code, as a request after a save starts — and

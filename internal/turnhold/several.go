@@ -8,14 +8,21 @@ package turnhold
 // that one stops. A build now of several tiles is one build of all of them
 // too (BuildAll).
 //
+// A turn that stops to ask something lets go as well, and goes on while what
+// it let go of is still being built. So that build is kept with its tiles
+// (tileHold.goes): whoever wants them built meanwhile, tile_build or a
+// request of the session's, waits for it and has its answer.
+//
 // Who asks to drive or build several tiles wants every save made so far in
 // it, also those the watcher hasn't handed over yet: a tile whose only saves
 // are still there would be left out and go live by itself a moment later. So
 // Settle comes first.
 
 import (
+	"cmp"
 	"context"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/runner"
@@ -31,6 +38,19 @@ type Changed struct {
 	Withheld
 }
 
+// LetGo is what a session that had several tiles let go of.
+type LetGo struct {
+	ID      string
+	Tiles   []string  // all the session's
+	Changed []Changed // to be driven as one change; empty when it saved nothing since
+	Waits   []string  // saved too, and held on: another session works on them
+	Paused  []string  // saved while their live reload was paused: that reached nothing (Passed)
+	// Built says how it went for each of Changed: who waits for their build
+	// has its answer then. It is called once they are built, before the
+	// session is told anything; ReleaseAll's return stands for it.
+	Built func(map[string]Built)
+}
+
 // Built is how a build now went for one tile. Err: nothing was built of it
 // (it is gone, its live reload is paused…), and its saves still wait.
 type Built struct {
@@ -40,9 +60,10 @@ type Built struct {
 
 // session is one that holds several tiles.
 type session struct {
-	tiles  []string // in the session's order: its first tile first
-	leaves int      // counts HoldAll's calls: a let-go that a new turn overtook does nothing
-	going  bool     // it lets go, once Settle returned
+	tiles  []string        // in the session's order: its first tile first
+	leaves int             // counts HoldAll's calls: a let-go that a new turn overtook does nothing
+	going  bool            // it lets go, once Settle returned
+	passed map[string]bool // saved while their live reload was paused (Passed)
 }
 
 // HoldAll says that session id works on tiles (on) or no longer does, all of
@@ -66,12 +87,12 @@ func (t *Tracker) HoldAll(id string, tiles []Held, on bool) {
 		}
 		s.going = true
 		s.leaves++
-		n := s.leaves
+		n, all := s.leaves, slices.Clone(s.tiles)
 		t.inflight++ // until it let go (Activity)
 		t.mu.Unlock()
 		go func() {
 			defer t.done()
-			t.settle()
+			t.settle(all)
 			t.letGo(id, s, n)
 		}()
 		return
@@ -104,9 +125,30 @@ func (t *Tracker) HoldAll(id string, tiles []Held, on bool) {
 	}
 }
 
-func (t *Tracker) settle() {
+func (t *Tracker) settle(tiles []string) {
 	if t.Settle != nil {
-		t.Settle()
+		t.Settle(tiles)
+	}
+}
+
+// Passed says that tiles were saved and that this reached nothing, their
+// live reload being paused: nothing is held of them, but a session on
+// several tiles hears it at its let-go (LetGo.Paused).
+func (t *Tracker) Passed(tiles []string) {
+	if t == nil || len(tiles) == 0 {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, s := range t.sessions {
+		for _, x := range tiles {
+			if slices.Contains(s.tiles, x) {
+				if s.passed == nil {
+					s.passed = map[string]bool{}
+				}
+				s.passed[x] = true
+			}
+		}
 	}
 }
 
@@ -119,29 +161,58 @@ func (t *Tracker) letGo(id string, s *session, n int) {
 	}
 	delete(t.sessions, id)
 	now := time.Now() // before anything is read
-	var drive []Changed
+	l := LetGo{ID: id, Tiles: slices.Clone(s.tiles)}
+	f := &flight{done: make(chan struct{}), began: now}
 	for _, tile := range s.tiles {
 		th := t.tiles[tile]
 		if th == nil {
 			continue
 		}
 		delete(th.holders, id)
-		if len(th.holders) == 0 {
+		switch {
+		case len(th.holders) == 0:
 			th.since = time.Time{}
 			// a build now of it that runs doesn't keep it out: what was saved
 			// since is built with the others
 			if !th.w.empty() {
 				w := th.w.take()
 				t.droveLocked(tile, now, w.Restart)
-				drive = append(drive, Changed{Tile: tile, Withheld: w})
+				l.Changed = append(l.Changed, Changed{Tile: tile, Withheld: w})
+				th.goes = f
 			}
+		case !th.w.empty():
+			l.Waits = append(l.Waits, tile)
+		}
+		if s.passed[tile] {
+			l.Paused = append(l.Paused, tile)
 		}
 		t.changedLocked(tile, th)
 	}
 	t.mu.Unlock()
+	l.Built = once(func(res map[string]Built) { t.gone(f, l.Changed, res) })
 	if t.ReleaseAll != nil {
-		t.ReleaseAll(id, slices.Clone(s.tiles), drive)
+		t.ReleaseAll(l)
 	}
+	l.Built(nil)
+}
+
+// gone ends the build f of what was let go of: res is how it went.
+func (t *Tracker) gone(f *flight, changed []Changed, res map[string]Built) {
+	t.mu.Lock()
+	f.res = map[string]Built{}
+	for _, ch := range changed {
+		b, ok := res[ch.Tile]
+		if !ok {
+			b.Err = errNoBuild
+		}
+		f.res[ch.Tile] = b
+		if th := t.tiles[ch.Tile]; th != nil && th.goes == f { // else a later let-go drives it by now
+			th.goes = nil
+			t.changedLocked(ch.Tile, th)
+		}
+	}
+	t.mu.Unlock()
+	close(f.done)
 }
 
 // sessionTilesLocked is how many tiles the session has that has the most
@@ -188,11 +259,17 @@ func (t *Tracker) changedOf(own, ref, tile string) (out []string) {
 	return nil
 }
 
+// once is f, for its first call alone.
+func once(f func(map[string]Built)) func(map[string]Built) {
+	var o sync.Once
+	return func(res map[string]Built) { o.Do(func() { f(res) }) }
+}
+
 // waitingLocked is those of tiles whose saves wait for a build, or are being
-// built.
+// built: by a build now, or since they were let go of.
 func (t *Tracker) waitingLocked(tiles []string) (out []string) {
 	for _, x := range tiles {
-		if th := t.tiles[x]; th != nil && (th.flight != nil || !th.w.empty()) {
+		if th := t.tiles[x]; th != nil && (th.flight != nil || th.goes != nil || !th.w.empty()) {
 			out = append(out, x)
 		}
 	}
@@ -205,67 +282,75 @@ func (t *Tracker) Waits(tiles []string) []string {
 	if t == nil {
 		return nil
 	}
-	t.settle()
+	t.settle(tiles)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.waitingLocked(tiles)
 }
 
 // BuildAll is BuildNow for several tiles as one build: they take over
-// together. A build now of one of them that runs is waited for first, and
-// joined when it is of exactly these tiles and nothing was saved since.
+// together. A build of one of them that runs, a build now or that of what was
+// let go of, is waited for first. Its answer stands for these tiles when it
+// is of exactly them and nothing was saved since. Of any other, those it
+// built well, with nothing saved since, have their answer and are left as
+// they are; the rest is built.
 func (t *Tracker) BuildAll(ctx context.Context, tiles []string) (map[string]Built, error) {
-	if len(tiles) == 0 {
-		return nil, nil
-	}
-	for {
+	out := map[string]Built{}
+	left := slices.Clone(tiles)
+	for len(left) > 0 {
 		t.mu.Lock()
 		var runs *flight
-		fresh := true
-		for _, x := range tiles {
+		saved := map[string]bool{}
+		for _, x := range left {
 			th := t.tiles[x]
 			if th == nil {
 				continue
 			}
-			if th.flight != nil && runs == nil {
-				runs = th.flight
+			if runs == nil {
+				runs = cmp.Or(th.flight, th.goes)
 			}
-			fresh = fresh && th.w.empty()
+			saved[x] = !th.w.empty()
 		}
-		if runs != nil {
-			t.mu.Unlock()
-			select {
-			case <-runs.done:
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			}
-			if fresh && runs.of(tiles) {
-				return runs.res, nil
-			}
-			continue
-		}
-		f := &flight{done: make(chan struct{}), began: time.Now()}
-		took := make([]Changed, len(tiles))
-		ws := make([]withheld, len(tiles))
-		for i, x := range tiles {
-			th := t.tiles[x]
-			if th == nil {
-				th = t.tileLocked(x)
-			}
-			th.flight = f
-			ws[i], th.w = th.w, withheld{}
-			took[i] = Changed{Tile: x, Withheld: ws[i].export()}
-			t.changedLocked(x, th)
+		f := runs
+		if runs == nil {
+			f = t.takeOffLocked(left)
 		}
 		t.mu.Unlock()
-		go t.flyAll(f, took, ws)
 		select {
 		case <-f.done:
-			return f.res, nil
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
+		all := runs == nil || f.of(left) && !slices.ContainsFunc(left, func(x string) bool { return saved[x] })
+		left = slices.DeleteFunc(left, func(x string) bool {
+			b, ok := f.res[x]
+			if all || ok && !saved[x] && b.OK && b.Err == nil {
+				out[x] = b
+				return true
+			}
+			return false
+		})
 	}
+	return out, nil
+}
+
+// takeOffLocked begins the build of tiles, which nothing builds.
+func (t *Tracker) takeOffLocked(tiles []string) *flight {
+	f := &flight{done: make(chan struct{}), began: time.Now()}
+	took := make([]Changed, len(tiles))
+	ws := make([]withheld, len(tiles))
+	for i, x := range tiles {
+		th := t.tiles[x]
+		if th == nil {
+			th = t.tileLocked(x)
+		}
+		th.flight = f
+		ws[i], th.w = th.w, withheld{}
+		took[i] = Changed{Tile: x, Withheld: ws[i].export()}
+		t.changedLocked(x, th)
+	}
+	go t.flyAll(f, took, ws)
+	return f
 }
 
 // of: the flight builds exactly tiles.

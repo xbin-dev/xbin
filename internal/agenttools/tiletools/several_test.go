@@ -23,6 +23,7 @@ import (
 // sevFake is xbind's API for several tiles: it answers each request about
 // the tile it names, and keeps which token asked about which tile.
 type sevFake struct {
+	told  []string
 	mu    sync.Mutex
 	asked []string // "<method> <route> <tile> as <token's tile>"
 	fail  map[string]string
@@ -89,7 +90,13 @@ func sevRig(t *testing.T, f *sevFake, build func(context.Context, agenttools.Ses
 	t.Helper()
 	r := agenttools.New("test")
 	r.MustRegister(agenttools.Docs(func() fs.FS { return fstest.MapFS{"index.md": {Data: []byte("# Docs\n")}} }))
-	Register(r, Deps{Serve: f.serve, BuildSeveral: build})
+	Register(r, Deps{Serve: f.serve, BuildSeveral: build, Told: func(session string, built ...runner.BuildResult) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		for _, b := range built {
+			f.told = append(f.told, fmt.Sprintf("%s %s %v", session, b.Tile, b.OK))
+		}
+	}})
 	as := func(tile string) (auth.Principal, bool) {
 		return auth.Principal{Component: tile, Via: "terminal"}, true
 	}
@@ -254,23 +261,54 @@ func TestBuildSeveralAnswers(t *testing.T) {
 			{Tile: "apps/yy", BuildResult: runner.BuildResult{Backend: true, Phase: runner.PhaseBuild, Error: "main.go:3:1: syntax error", Gen: 2}, ChangedSince: 1},
 			{Tile: "apps/zzz", Refused: "live reload of apps/zzz is paused: saves reach nothing"},
 			{Tile: "apps/page", BuildResult: runner.BuildResult{OK: true}},
+			{Tile: "apps/native", BuildResult: runner.BuildResult{OK: true, Backend: true}},
 			{Tile: "apps/same", Unchanged: true},
 		}, nil
 	})
 	text, isErr, facts := callTool(t, context.Background(), r, s, "tile_build", `{}`)
-	for _, want := range []string{"Built and reloaded together (3s):\n  apps/x: generation 5 serves now\n  apps/page: no backend; its pages reloaded\n",
+	for _, want := range []string{"Built and reloaded together (3s):\n  apps/x: generation 5 serves now\n  apps/page: no backend; its pages reloaded\n  apps/native: its pages reloaded\n",
 		"apps/yy: the build failed (phase build); generation 2 keeps serving.\nmain.go:3:1: syntax error\n", "apps/zzz: not built. live reload of apps/zzz is paused", "Instead: tile_deploy",
 		"Nothing saved since their last build: apps/same.\n", "2 agent sessions work on apps/x", "1 file(s) were saved in apps/yy since", "Fix what failed and call tile_build again"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in\n%s", want, text)
 		}
 	}
-	if !isErr || asked != 1 || len(f.take()) != 0 || len(facts["tiles"].([]any)) != 5 {
+	if !isErr || asked != 1 || len(f.take()) != 0 || len(facts["tiles"].([]any)) != 6 {
 		t.Errorf("isError %v, built %d times: %v", isErr, asked, facts)
 	}
 	if b, _ := json.Marshal(facts["tiles"].([]any)[1]); !strings.Contains(string(b), `"tile":"apps/yy"`) || !strings.Contains(string(b), `"phase":"build"`) {
 		t.Errorf("a tile's facts: %s", b)
 	}
+}
+
+// xbind hears what the session has been answered: how the builds went, when a
+// call has the answer and not before. A session on one tile has no such news.
+func TestToldOfItsBuilds(t *testing.T) {
+	release := make(chan struct{})
+	f := &sevFake{}
+	r, s := sevRig(t, f, func(context.Context, agenttools.Session) ([]TileBuilt, error) {
+		<-release
+		return []TileBuilt{{Tile: "apps/x", BuildResult: runner.BuildResult{OK: true}}, {Tile: "apps/yy"}, {Tile: "apps/zzz", Refused: "paused"}, {Tile: "apps/same", Unchanged: true}}, nil
+	})
+	told := func(want ...string) {
+		t.Helper()
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if !slices.Equal(f.told, want) {
+			t.Errorf("told %q, want %q", f.told, want)
+		}
+		f.told = nil
+	}
+	callTool(t, context.Background(), r, s, "tile_build", `{"wait_seconds":0}`) // its turn may end now
+	close(release)
+	told()
+	callTool(t, context.Background(), r, s, "tile_build", `{}`)
+	told("s1 apps/x true", "s1 apps/yy false")
+	callTool(t, context.Background(), r, s, "tile_build", `{"tile":"apps/yy"}`)
+	told("s1 apps/yy true")
+	s.Tiles = nil
+	callTool(t, context.Background(), r, s, "tile_build", `{}`)
+	told()
 }
 
 // One tile's build under way isn't what a call for all, or for another tile,

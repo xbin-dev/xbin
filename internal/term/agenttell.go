@@ -70,9 +70,10 @@ func (st *agentState) restsLocked() bool {
 }
 
 // AgentRest says whether agent session id rests after a turn that ended by
-// itself, and marks the moment for AgentTell; or whether its turn goes on
-// (it waits for its person). Asked as the session lets go of its tiles, when
-// its status may not say idle yet.
+// itself, and marks the moment for AgentTell; or whether its turn goes on (it
+// may wait for its person), or the next one is about to begin with messages
+// that are held. Asked after the session let go of its tiles, when its status
+// may not say idle yet.
 func (m *Manager) AgentRest(id string) (mark uint64, rests, inTurn bool) {
 	_, st, err := m.agentOf(id)
 	if err != nil {
@@ -81,7 +82,7 @@ func (m *Manager) AgentRest(id string) (mark uint64, rests, inTurn bool) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	h := &st.hold
-	return h.tell.heard, st.restsLocked(), !h.ended && (h.open || h.pending > 0)
+	return h.tell.heard, st.restsLocked(), !h.ended && !st.killed.Load() && (h.open || h.pending > 0 || len(st.queue) > 0 || st.flushing)
 }
 
 // AgentTell starts a turn of session id with text, xbind's own words, unless
