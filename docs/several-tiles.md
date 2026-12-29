@@ -87,6 +87,9 @@ As with one tile: when the agent's turn ends, by itself.
   the old one, and they take over together when the last is ready: a new version
   meets another tile's old one for milliseconds, not for as long as the slowest
   build takes. The pages reload after that.
+- Pages that are open don't change before that. Somebody who opens or reloads one
+  while the agent works gets its files as they are saved then, with the backends
+  from before: the agent is told to change the pages last.
 - A tile that doesn't build or start keeps the version it had, and the others go
   live. xbin tells the agent what the compiler said, and it goes on by itself, twice
   in a row at most.
@@ -107,6 +110,9 @@ or changes a file there where it wouldn't in the first one.
 
 - Name files by their whole path.
 - Read a tile's own `AGENTS.md` before you change that tile.
+- Change backends first and pages last: a page is served as it is saved.
+- `bx preview apps/shop --text` says what a tile's page shows, and saves a picture of
+  it ([bx.md](/docs/bx.md)). It takes no presses.
 - `tile_status` says a line on each tile. `tile_logs`, `tile_deploy` and
   `tile_deployment` take a `tile`; without one they mean the first
   ([agent-tools.md](/docs/agent-tools.md)).

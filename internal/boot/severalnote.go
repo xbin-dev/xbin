@@ -40,11 +40,13 @@ func (st *State) severalNote(s agenttools.Session) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "You work on %d tiles at once in this session and can change all of them; they are listed below. ", len(s.Tiles))
 	b.WriteString("When your turn ends, every tile you changed is built and they go live together, by themselves. ")
+	// a page's files are served as they lie there, held or not
+	b.WriteString("Only pages don't wait: whoever opens one gets it as it is saved, so change the pages last. ")
 	fmt.Fprintf(&b, "Each is a git repository of its own. Name files by their whole path (%s/…), never relative to a directory. ", at)
 	b.WriteString("What a tile's own AGENTS.md says holds in that tile: read it before you change that tile. ")
 	b.WriteString("Before your turn ends, call tile_build without a tile: it builds all you changed and says what doesn't compile.")
 	if s.API {
-		fmt.Fprintf(&b, " In a shell, `bx` acts as the tile whose directory you stand in, or as the one you name (`bx -t %s status`); `bx token %s` prints that tile's token, for curl.", other, other)
+		fmt.Fprintf(&b, " In a shell, `bx` acts as the tile whose directory you stand in, or as the one you name (`bx -t %s status`); `bx token %s` prints that tile's token, for curl; `bx preview %s --text` says what its page shows.", other, other, other)
 	}
 	return b.String()
 }
