@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"strings"
@@ -170,5 +171,35 @@ func TestSheetReadBounds(t *testing.T) {
 	r.value.WriteString("7")
 	if r.endCell(); len(r.d.cells) != viewMaxCells || !r.d.Cut {
 		t.Error("a row goes on past what is kept of a sheet")
+	}
+}
+
+// A row in two parts is one row, wherever its parts are.
+func TestRowInParts(t *testing.T) {
+	wantTexts(t, bookOf(t, []string{`<sheetData><row r="2"><c r="B2"><v>4</v></c></row><row r="2"><c r="A2"><v>3</v></c></row><row r="1"><c r="C1"><v>2</v></c><c r="A1"><v>1</v></c></row><row r="2"><c r="C2"><v>5</v></c></row></sheetData>`}),
+		[]string{"1", "", "2"}, []string{"3", "4", "5"})
+}
+
+// The process that reads a document begins before all of this program does:
+// what the reader needs has to be there by then, and without a file.
+func TestSheetInItsProcess(t *testing.T) {
+	ask := func(name, kind string, data []byte) sheetPage {
+		t.Helper()
+		var said sheetSaid
+		var p sheetPage
+		if _, err := docOnce(context.Background(), docFile{Name: name, data: data}, "sheet", sheetAsk{Kind: kind, Sheet: -1, From: 1}, nil, &said); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(said.Answer, &p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	p := ask("a.xlsx", "xlsx", bookOf(t, []string{`<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1" s="1"><v>45291.99999996528</v></c></row></sheetData>`}, numberStyles("[$-pl-PL]d mmmm yyyy")))
+	if c := p.Cells[0][1]; c.Text != "31 grudnia 2023" || c.Exact != "2023-12-31 23:59:59.997" {
+		t.Errorf("a date: %+v", c)
+	}
+	if p := ask("a.csv", "csv", []byte("a;\xa3\xf3d\x9f\n1;2\n")); p.Cells[0][1].Text != "Łódź" {
+		t.Errorf("a table: %+v", p.Cells[0][1])
 	}
 }

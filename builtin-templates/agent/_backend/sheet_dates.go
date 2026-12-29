@@ -170,14 +170,11 @@ func (s *fmtSection) minutes(i int) bool {
 	return false
 }
 
-var exactForms = map[string]*numFormat{}
-
-func init() {
-	for _, day := range []string{"", "yyyy-mm-dd"} {
-		for _, clock := range []string{"", "hh:mm:ss", "hh:mm:ss.000"} {
-			exactForms[day+clock] = parseFormat(strings.TrimSpace(day + " " + clock))
-		}
-	}
+// (no init: the process that reads documents begins in docproc.go's, before
+// those of the files after it)
+var exactForms = map[string]*numFormat{
+	"day": parseFormat("yyyy-mm-dd"), "time": parseFormat("hh:mm:ss"), "ms": parseFormat("hh:mm:ss.000"),
+	"daytime": parseFormat("yyyy-mm-dd hh:mm:ss"), "dayms": parseFormat("yyyy-mm-dd hh:mm:ss.000"),
 }
 
 // exactMoment is all there is to say of a moment: its day and its time, where
@@ -190,13 +187,13 @@ func exactMoment(v float64, d1904 bool) (string, bool) {
 	ms := int64(min(max(0, math.Round((v-day)*86400e3)), 86400e3-1))
 	form := ""
 	if day > 0 {
-		form = "yyyy-mm-dd"
+		form = "day"
 	}
 	switch {
 	case ms%1000 != 0:
-		form += "hh:mm:ss.000"
+		form += "ms"
 	case ms > 0 || day == 0:
-		form += "hh:mm:ss"
+		form += "time"
 	}
 	text, _ := exactForms[form].number(day+float64(ms)/86400e3, d1904)
 	return text, true

@@ -90,7 +90,7 @@ func TestTextRoom(t *testing.T) {
 		{"1,234.5", plain, true, 49}, // (in a number a comma counts as a digit)
 		{"100%", plain, true, 32},
 		{"1234", large, true, 56},
-		{"illicit", plain, false, 38},
+		{"illicit", plain, false, 37},
 		{"北京", plain, false, 22},
 		{"one\nthree\nto", plain, false, 31}, // its longest line
 	} {

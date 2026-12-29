@@ -616,7 +616,7 @@ func (r *sheetReader) startRow(t xml.StartElement) {
 	if err != nil || n < 1 {
 		n = r.row + 1
 	}
-	if n < r.row {
+	if n <= r.row {
 		r.unsorted = true
 	}
 	r.row, r.col = n, 0
@@ -760,10 +760,22 @@ func (r *sheetReader) addFormula(c *viewCell) {
 func (r *sheetReader) finish() {
 	d := r.d
 	if r.unsorted {
+		slices.SortStableFunc(d.rows, func(a, b viewRow) int { return int(a.r - b.r) })
+		cells, rows := make([]viewCell, 0, len(d.cells)), d.rows[:0]
 		for _, row := range d.rows {
-			sort.SliceStable(d.cells[row.at:row.at+row.n], func(i, j int) bool { return d.cells[int(row.at)+i].c < d.cells[int(row.at)+j].c })
+			own := d.cellsOf(&row)
+			if k := len(rows) - 1; k >= 0 && rows[k].r == row.r { // (the file has it in two parts)
+				rows[k].n += row.n
+			} else {
+				row.at = int32(len(cells))
+				rows = append(rows, row)
+			}
+			cells = append(cells, own...)
 		}
-		sort.SliceStable(d.rows, func(i, j int) bool { return d.rows[i].r < d.rows[j].r })
+		for _, row := range rows {
+			slices.SortStableFunc(cells[row.at:row.at+row.n], func(a, b viewCell) int { return int(a.c - b.c) })
+		}
+		d.cells, d.rows = cells, rows
 	}
 	// a sheet formatted far past what it holds (a Google Sheets export has a
 	// thousand rows) ends soon after its last value
