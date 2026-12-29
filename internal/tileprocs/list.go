@@ -187,23 +187,20 @@ func (l *Lister) now() time.Time {
 func (l *Lister) List(tile string, c Caller, src Sources) Answer {
 	now := l.now()
 	out := Answer{Tile: tile, At: now.Unix(), CanKill: c.Admin, Sandboxes: []Sandbox{}}
-	var shown, own []sbx.Entry // own: those whose processes are this tile's
+	var shown []sbx.Entry
 	for _, e := range src.Entries {
-		switch {
-		case !c.Admin && !Shared(e) && !c.Mine(e):
+		if c.Admin || Shared(e) || c.Mine(e) {
+			shown = append(shown, e)
+		} else {
 			out.Others.Sandboxes++
-			continue
-		case len(e.Tiles) == 0:
-			own = append(own, e)
 		}
-		shown = append(shown, e)
 	}
-	pids := l.assign(own, src)
+	pids := l.assign(shown, src)
 	prev, cur := l.readings(c.Reader, tile, now)
 	uptime := l.Proc.Uptime()
 	for _, e := range shown {
 		s := describe(e, c, src)
-		if len(e.Tiles) > 0 {
+		if len(e.Tiles) > 0 { // (its processes are none of this tile's alone)
 			out.Sandboxes = append(out.Sandboxes, s)
 			continue
 		}

@@ -39,7 +39,7 @@ About 120 places ask for "the session's tile". Each gets one of five answers:
 |---|---|
 | **each** tile has to pass | opening, resuming and restarting it; seeing, attaching to, prompting, answering and reading it; the coding agent, the model and the network allowed there; the person's own home and saved sign-in |
 | **any** tile matches | what ends or restarts a session: a tile deleted, its partition switched or wiped, its primary protected or reassigned, trust in its source gone. Which sessions are on this tile: holds, sandbox lists and their filters, stop-and-wait |
-| the **first** tile stands for it | start directory, dev layer, fresh home, `XBIN_COMPONENT`, `XBIN_TOKEN`, `?deployment=`, a VM's name and booking, the model use it is counted under, a notification's tile and icon, sub-agents' directory, a proposed job's tile, the window that has its tab |
+| the **first** tile stands for it | start directory, dev layer, fresh home, `XBIN_COMPONENT`, `XBIN_TOKEN`, `?deployment=`, a VM's name, the model use it is counted under, a notification's tile and icon, sub-agents' directory, a proposed job's tile, the window that has its tab |
 | **per tile** | the read-write bind, the terminal token with its deployment and partition, git's credential and the `xbin-deploy` remote, the hold, the snapshots its changes are read from, the tool server's tools (an argument `tile`), what `bx` means |
 | **once**, and once for each organisation | the limits on open sessions: one for the person, one for the workspace, one for each organisation that owns one of the tiles |
 
@@ -152,7 +152,7 @@ the row under each tile, the approval with all tiles.
 **The admin**: a group `Multi-tile` in Sandboxes and in Resources with person, tiles, agent, CPU,
 memory, since, and Stop. Stop stands on every session's row in Sandboxes: the right exists today, the
 button doesn't. A session's use is counted once, in that
-group, and in no tile's history.
+group, and in no tile's history; so is its VM in the VM budget.
 
 ## 8. The workspace agent
 

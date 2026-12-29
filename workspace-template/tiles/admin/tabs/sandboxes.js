@@ -392,7 +392,7 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
       ${folded ? html`<p class="muted hint" data-sbx-folded>${rows.length} sandboxes: folded by ${by}. Open a ${by} to see its sandboxes, or narrow the listing with a figure or the filter.</p>` : nothing}
       <table class="sbx">
         <tr>${th('name', by === 'org' ? 'org, tile, kind' : 'tile, kind')}<th class="no-phone">mode</th><th>user</th><th class="no-phone">reserved</th>
-          ${th('cpu', 'cpu', 'num')}${th('mem', 'mem', 'num')}${th('pids', 'pids', 'num no-phone')}${th('up', 'up', 'num')}<th class="gapl no-phone">pid</th><th class="no-phone">leaf</th><th></th></tr>
+          ${th('cpu', 'cpu', 'num')}${th('mem', 'mem', 'num')}${th('pids', 'pids', 'num no-phone')}${th('up', 'up', 'num')}<th class="gapl mid-only">pid</th><th class="mid-only">leaf</th><th></th></tr>
         ${groups.map((g) => this._groupBlock(g, by, isOpen(g.key), () => toggle(g.key)))}
         ${rows.length === 0 ? html`<tr><td class="muted" colspan=${COLS}>${all.length ? 'no matching sandboxes' : 'nothing is running in a sandbox right now'}</td></tr>` : nothing}
       </table>`;
@@ -494,8 +494,8 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
       <td class="num" title=${showStats ? scopeTitle(s, at.split) : ''}>${showStats ? html`${fmtBytes(s.mem)}${ofMax(e.memMax)}` : ''}</td>
       <td class="num no-phone">${showStats ? s.pids : ''}</td>
       <td class="num" title=${sinceWords(e.started)}>${fmtDur(e.uptimeSec)}</td>
-      <td class="mono muted gapl no-phone">${e.pid || '—'}</td>
-      <td class="mono muted no-phone" title=${e.disk ? 'disk ' + e.disk : ''}>${e.leaf || ''}${e.disk ? html` <bx-icon name="database" label="has a disk"></bx-icon>` : ''}</td>
+      <td class="mono muted gapl mid-only">${e.pid || '—'}</td>
+      <td class="mono muted mid-only" title=${e.disk ? 'disk ' + e.disk : ''}>${e.leaf || ''}${e.disk ? html` <bx-icon name="database" label="has a disk"></bx-icon>` : ''}</td>
       <td class="acts">${isSession(e) ? stopButton(this, e) : nothing}</td>
     </tr>`;
   }

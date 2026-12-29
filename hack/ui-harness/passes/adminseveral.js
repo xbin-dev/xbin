@@ -14,11 +14,12 @@
 //      process of it there; sales1 only counts it; the admin sees the row;
 //   D. an xbind that says a VM of theirs (routed: none runs here) has it in
 //      the VM budget under their name;
+//   E. past a hundred rows (routed) the listing folds, their group first;
 //   the pictures at 1440, 1024 and 390, in both themes
 //   (out/admin-several-<view>-<width>-<theme>.png).
-// Unisolated: the scripted agent is a host path. A session has no cgroup here,
-// so the pictures' memory limits are routed in; the real one is
-// test/limits' TestSeveralTilesMemoryOfWhat.
+// Unisolated: the scripted agent is a host path. Nothing has a cgroup here, so
+// the pictures' memory limits and leaves are routed in, as an installed xbind
+// has them; the real limit is test/limits' TestSeveralTilesMemoryOfWhat.
 const { URL, login, closeCtx, settle, sleep, fr, waitFor, openShell, usePersonalScreen, openTile, shot, checker } = require('../lib');
 
 const enc = encodeURIComponent;
@@ -188,11 +189,25 @@ async function adminSeveral(browser) {
     check(by === 'Multi-tile 4 GiB apps/crawler 1 GiB' && segs[0] === 'Multi-tile: 2 VMs, 4 GiB', `their VMs in the budget under their name (${by} | ${segs.join(' | ')})`);
     await p.unroute('**/api/xbin/sandboxes', vm);
 
+    // ---- E: past a hundred rows, folded (routed) ----
+    const many = async (r) => {
+      const x = await r.fetch(), j = await x.json();
+      j.sandboxes = [...j.sandboxes.filter((e) => e.tiles), ...Array.from({ length: 130 }, (_, i) => ({ id: `b${i}`, kind: 'backend', class: 'apps', tile: `many/t${i % 26}`, gen: 1, mode: 'namespace', owner: `org:o${i % 3}`, started: new Date().toISOString(), uptimeSec: i, stats: { cpu: 1, mem: 2 ** 20, pids: 1, scope: 'sandbox' } }))];
+      return r.fulfill({ response: x, json: j });
+    };
+    await p.route('**/api/xbin/sandboxes', many); await tab('sandboxes');
+    await p.locator('[data-sbx-folded]').waitFor({ timeout: 15000 });
+    const note = await p.locator('[data-sbx-count]').innerText(), first = p.locator('tr.sbx-group').first();
+    check(note === '131 of 131, in 26 tiles and Multi-tile' && await first.locator('.gname').innerText() === 'Multi-tile' && await ROW(six).count() === 0, `a long listing: folded, theirs first and not taken for a tile (${note})`);
+    await first.locator('button.grp').click(); await settle(p);
+    check(await ROW(six).count() === 1 && await p.locator('tr[data-sbx-id]').count() === 1, 'and it opens to them');
+    await p.unroute('**/api/xbin/sandboxes', many);
+
     // ---- the pictures ----
     made.push(await open(TWO[0], TWO));
-    const limits = async (r) => { const x = await r.fetch(), j = await x.json(); for (const s of [...(j.sandboxes || []), ...(j.stats?.several || [])]) if (s.tiles) s.memMax = Math.min(4, s.tiles.length) * 2 * GiB; return r.fulfill({ response: x, json: j }); };
+    const limits = async (r) => { const x = await r.fetch(), j = await x.json(); for (const s of [...(j.sandboxes || []), ...(j.stats?.several || [])]) { if (s.tiles) s.memMax = Math.min(4, s.tiles.length) * 2 * GiB; if (s.kind === 'backend') s.leaf = `${s.tile.replace('/', '~')}-0d38f4f5`; else if (s.pid) { s.leaf = `term-${s.id}`; s.mode = 'namespace'; } } return r.fulfill({ response: x, json: j }); };
     for (const theme of ['dark', 'light']) {
-      for (const width of [1440, 1024, 390]) {
+      for (const width of theme === 'dark' ? [1440, 1024, 720, 390] : [1440, 1024, 390]) {
         const C = await login(browser, 'admin', 'admin', { viewport: { width, height: 900 }, colorScheme: theme });
         await C.page.route('**/api/xbin/sandboxes', limits); await C.page.route('**/api/xbin/runtime', limits);
         for (const [view, sel, at] of [['sandboxes', `tr[data-sbx-id="${six}"]`, '[data-sbx-ctl]'], ['resources', `tr[data-st-several="${six}"]`, '[data-st-several-head]']]) {
