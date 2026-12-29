@@ -345,6 +345,30 @@ func TestDrawnRoute(t *testing.T) {
 	}
 }
 
+// The desk around the paper, and what is written on it, take the colours that
+// whoever shows the page has for them; the paper is white, and what is on it
+// has its own.
+func TestDrawnDesk(t *testing.T) {
+	kept := `<w:altChunk r:id="A"/>` // (says in the document that a part of it isn't shown)
+	page := drawnDocx(t, docxOf(wdParaXML("", "text")+kept))
+	deck, _, err := pptxDrawn(context.Background(), pvDeckOf(t, []string{pvSlideXML("", "")}, nil), "d.pptx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		page string
+		has  []string
+	}{
+		"a document": {page, []string{"html{color-scheme:light}", "background:var(--desk,#E8E9EE);color:#000", ".end{margin:20px auto;text-align:center;color:var(--desk-ink,#4B4D5C)", ".page .end{color:#4B4D5C}", ".page{color-scheme:light;", "background:#fff"}},
+		"a deck":     {deck, []string{"background:var(--desk,#E8E9EE);color:var(--desk-ink,#0B0C12)", ".c{display:flex;gap:10px;padding:6px 2px 0;color:var(--desk-ink,#4B4D5C)}.c b{color:var(--desk-ink,#0B0C12)}", ".r{text-align:center;color:var(--desk-ink,#4B4D5C)}", ".s{color-scheme:light;", "background:#fff;color:#000"}},
+	} {
+		mustContain(t, name, c.page, c.has...)
+		if strings.Contains(c.page, ":root") { // (the one who shows it says it there)
+			t.Errorf("%s has a :root of its own", name)
+		}
+	}
+}
+
 // Many ask at once and half of them go away: everybody who waits is answered,
 // and no turn, no memory and no process is kept.
 func TestDrawnMany(t *testing.T) {

@@ -466,13 +466,15 @@ func (d *wdView) closeSheet(next string) {
 	d.open = false
 }
 
-// wdPageCSS is what every page has. The desk around the paper is the one the
-// previews of written documents have (previewHead, docs_preview.go).
-const wdPageCSS = `:root{color-scheme:light}
+// wdPageCSS is what every page has. The desk around the paper, and what is
+// written on that, have the colours whoever shows the page gives them (--desk,
+// --desk-ink: a dark one in a dark theme), else those of the previews of
+// written documents (previewHead, docs_preview.go). The paper is white.
+const wdPageCSS = `html{color-scheme:light}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
-body{margin:0;padding:20px 16px;background:#E8E9EE;color:#000;font:10pt/1.17 'Times New Roman','Liberation Serif',Tinos,serif;overflow-wrap:anywhere;tab-size:48px}
-.page{position:relative;isolation:isolate;display:flex;flex-direction:column;margin:0 auto 20px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);overflow:hidden}
+body{margin:0;padding:20px 16px;background:var(--desk,#E8E9EE);color:#000;font:10pt/1.17 'Times New Roman','Liberation Serif',Tinos,serif;overflow-wrap:anywhere;tab-size:48px}
+.page{color-scheme:light;position:relative;isolation:isolate;display:flex;flex-direction:column;margin:0 auto 20px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);overflow:hidden}
 .pb{position:absolute;inset:0;z-index:-1}
 .bd{flex:1 0 auto;max-width:100%}
 .bd::after{content:"";display:block;clear:both}
@@ -509,7 +511,8 @@ td{text-align:start;overflow-wrap:break-word}
 .bx.fx{display:flex}.bx.fx.in{display:inline-flex}
 .nt{margin-top:24px;padding-top:6px;clear:both}
 .nt::before{content:"";display:block;width:30%;border-top:1px solid #000;margin-bottom:6px}
-.end{margin:20px auto;text-align:center;color:#4B4D5C;font:13px/1.4 Arial,Helvetica,sans-serif}
+.end{margin:20px auto;text-align:center;color:var(--desk-ink,#4B4D5C);font:13px/1.4 Arial,Helvetica,sans-serif}
+.page .end{color:#4B4D5C}
 math{font-family:'Cambria Math','STIX Two Math','Latin Modern Math','TeX Gyre Termes Math','DejaVu Math TeX Gyre','Noto Sans Math',math,serif}
 .mw{display:block;padding:.3em 0;max-width:100%;overflow-x:auto;overflow-y:hidden;text-indent:0;white-space:normal}
 @media(max-width:600px){

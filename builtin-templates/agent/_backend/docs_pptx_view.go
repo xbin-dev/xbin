@@ -255,15 +255,17 @@ func (d *pvDeck) cq(emu float64) string {
 	return v + "cqw"
 }
 
+// head is the page's own. The desk under the slides has the colours of
+// whoever shows it, as a Word document's does (wdPageCSS).
 func (d *pvDeck) head(name string) string {
 	return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>` + html.EscapeString(name) + `</title><style>
-body{margin:0;padding:16px;background:#E8E9EE;color:#0B0C12;font:13px/1.45 Arial,Helvetica,sans-serif;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;padding:16px;background:var(--desk,#E8E9EE);color:var(--desk-ink,#0B0C12);font:13px/1.45 Arial,Helvetica,sans-serif;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 section{max-width:` + pvNum(pvWidth) + `px;margin:0 auto 20px}
-.s{position:relative;width:100%;aspect-ratio:` + pvNum(d.w/pvPt) + `/` + pvNum(d.h/pvPt) + `;container-type:inline-size;content-visibility:auto;overflow:hidden;background:#fff;color:#000;line-height:1.2;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.s{color-scheme:light;position:relative;width:100%;aspect-ratio:` + pvNum(d.w/pvPt) + `/` + pvNum(d.h/pvPt) + `;container-type:inline-size;content-visibility:auto;overflow:hidden;background:#fff;color:#000;line-height:1.2;box-shadow:0 1px 3px rgba(0,0,0,.2)}
 .h .s{opacity:.4}
-.c{display:flex;gap:10px;padding:6px 2px 0;color:#4B4D5C}.c b{color:#0B0C12}
+.c{display:flex;gap:10px;padding:6px 2px 0;color:var(--desk-ink,#4B4D5C)}.c b{color:var(--desk-ink,#0B0C12)}
 .n{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
-.r{text-align:center;color:#4B4D5C}
+.r{text-align:center;color:var(--desk-ink,#4B4D5C)}
 .q{position:absolute;width:0;height:0}
 .o{position:absolute}
 .g{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;background-size:100% 100%;background-repeat:no-repeat}
