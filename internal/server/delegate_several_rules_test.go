@@ -202,3 +202,40 @@ func TestAResumesTilesAreAsked(t *testing.T) {
 		t.Errorf("the second tile's org turned agents away: %d %s", code, why)
 	}
 }
+
+// A start on several tiles that failed to open is tried again as it is
+// allowed: by a client that shows each tile, on the ones left ticked.
+func TestTryingAnotherTimeOnSeveral(t *testing.T) {
+	w := newSetWorld(t)
+	body := w.body("Goal: x.", []string{"apps/x", "apps/a", "apps/b"})
+	req := w.askKnows(w.agent, "POST", severalStart, body, "retry")
+	if code, why := w.allow(req.ID, nil); code != 200 {
+		t.Fatalf("allow: %d %s", code, why)
+	}
+	bx := w.s.Term.BxPath
+	w.s.Term.BxPath = ""
+	if rec := w.do(w.full, "POST", severalStart, body, w.agent, header(HeaderTicket, req.ID)); !strings.Contains(rec.Body.String(), `"refusal":"start-failed"`) {
+		t.Fatalf("a start that can't open: %d %s", rec.Code, rec.Body.String())
+	}
+	w.s.Term.BxPath = bx
+	again := func(more string) (int, string) {
+		rec := w.do(w.full, "POST", "/api/xbin/delegate/requests/"+req.ID+"/retry", w.seen("bob", req.ID, more), w.person)
+		return rec.Code, rec.Body.String()
+	}
+	if code, why := again(`{"knows":["continue"]}`); code != 409 || !strings.Contains(why, `"review":true`) {
+		t.Errorf("by a client that can't show them: %d %s", code, why)
+	}
+	if code, why := again(`{"knows":["continue","tiles"],"tiles":["apps/a"]}`); code != 400 {
+		t.Errorf("without the tile it starts in: %d %s", code, why)
+	}
+	if code, why := again(`{"knows":["continue","tiles"],"tiles":["apps/x","apps/b"]}`); code != 200 {
+		t.Fatalf("on two of them: %d %s", code, why)
+	}
+	rec := w.do(w.full, "POST", severalStart, body, w.agent, header(HeaderTicket, req.ID))
+	if rec.Code != 200 || !slices.Equal(decode[opened](t, rec).Tiles, []string{"apps/x", "apps/b"}) {
+		t.Fatalf("the start, tried again: %d %s", rec.Code, rec.Body.String())
+	}
+	if got, _ := w.store.Request("bob", req.ID); !slices.Equal(got.Tiles, []string{"apps/x", "apps/b"}) {
+		t.Errorf("the request is on %v", got.Tiles)
+	}
+}

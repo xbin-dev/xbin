@@ -328,12 +328,14 @@ export class BxAgentApprove extends LitElement {
   async _signedHere(e) {
     const sg = e.detail && e.detail.saved;
     if (!sg || !this.request || this.request.kind !== 'session') return;
-    const next = offerSaved(this.request, sg, e.detail.here), keep = this._pick, { off, seen, drawn } = this._set;
+    const next = offerSaved(this.request, sg, e.detail.here), keep = this._pick, { off, drawn } = this._set, { keys } = this._set.seen;
     if (next === this.request) return;
     this.request = next;
     await this.updateComplete;
     this._pick = keep;
-    Object.assign(this._set, { off, seen, drawn: drawn && offerSaved(drawn, sg, e.detail.here) });
+    Object.assign(this._set, { off, drawn: drawn && offerSaved(drawn, sg, e.detail.here) });
+    this._set.seen.keys = keys; // (the rows were read)
+    this.requestUpdate();
   }
 
   willUpdate(ch) {
