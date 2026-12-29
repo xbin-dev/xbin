@@ -17,11 +17,37 @@ agent reads and writes Office files with **no coding sandbox**:
 
 | Tool | What it does |
 |---|---|
-| `doc_read(path, pages?, slides?, sheet?, range?, offset?, limit?)` | a document as Markdown: a PDF's text per page (`## Page N`, a page with no text says so), a .pptx per slide (`## Slide N: title`, bullets with their level, tables, `[image: …]`, `Notes: …`), an .xlsx as tables with column letters and row numbers (the first 200 × 40 cells of each sheet, or `range`), its formulas listed with their results (`not calculated here` where none is certain, and one that may be from before a change says so), merged cells; a .docx as headings, lists, quotes, code, tables and `[image: …]` (`offset`/`limit` lines); a CSV/TSV as a table (`offset`/`limit` rows, 200 by default; the delimiter guessed). At most 48 KiB per call — the result says how to read on |
+| `doc_read(path, pages?, slides?, sheet?, range?, offset?, limit?)` | a document as Markdown: a PDF's text per page (`## Page N`, a page with no text says so), with its form's fields and what is filled in under it; a .pptx per slide (`## Slide N: title`, bullets with their level, tables, `[image: …]`, `Notes: …`); an .xlsx as tables with column letters and row numbers (the first 200 × 40 cells of each sheet, or `range`: `A1:F50`, `B:D`, `5:9`, also as `'Q1 sales'!A1:F50`), how large each sheet really is, 200 of its formulas with their results (`not calculated here` where none is certain; `(old?)` after one the file was saved with, which may be from before a change) and its merged cells; a .docx as headings, lists, quotes, code, tables and `[image: …]` (`offset`/`limit` lines); a CSV/TSV as the table Files shows (`offset`/`limit` rows, 200 by default). At most 48 KiB per call — the result says what it shows and how to read on |
 | `doc_view(path, page)` (with `vision`) | a page of a PDF or of a scan (TIFF) as a picture (110 dpi, a scan's own; ≤ 1800 px), stored as `<name>.p<N>.png` (`.jpg` for a scan in colour) and shown to the model as `file_view`'s images are |
-| `sheet_write(path, ops)` | changes an .xlsx **in place** (formatting it doesn't touch is kept) or creates it: `set` (a block of values; `=…` is a formula), `formula`, `style` (bold, italic, colour, fill, number format, alignment, wrap, border, size), `width`, `height`, `freeze`, `merge`, `clear`, `filter`, `add_sheet`, `rename_sheet`, `delete_sheet`, `chart` (col, bar, line, pie, area, scatter, doughnut, stacked). What the formulas come to is reported, and stored in the file beside them for programs that calculate nothing (a phone's preview), where it is certain; the workbook is marked to recalculate on open. Letters that only stand in a number format (`0.0 kg`) are put in the quotes Excel wants |
+| `sheet_write(path, ops)` | changes an .xlsx **in place** (formatting it doesn't touch is kept) or creates it: `set` (a block of values; `=…` is a formula), `formula`, `style` (bold, italic, colour, fill, number format, alignment, wrap, border, size), `width`, `height`, `freeze`, `merge`, `clear`, `filter`, `add_sheet`, `rename_sheet`, `delete_sheet`, `chart` (col, bar, line, pie, area, scatter, doughnut, stacked). See **What a change leaves true**, below |
 | `doc_write(path, markdown, title?)` | a .docx from Markdown: headings, paragraphs with bold/italic/code/links, nested bullet and numbered lists, quotes, code blocks, rules, pipe tables, `![caption](chart.png)` images from the session files |
 | `slides_write(path, slides, title?, theme?)` | a 16:9 .pptx: layouts `title`, `content` (bullets, with a table or an image beside them), `two`, `image`, `section`; speaker `notes`; `theme {accent, font, dark}` (Base Two by default) |
+
+**What a change leaves true** (`_backend/sheet_write*.go`, `sheet_store*.go`).
+
+- The answer begins with the formulas that have a mistake (`WRONG, to be mended`: a
+  semicolon between arguments, no such sheet, name, column or function, too few
+  arguments, a formula that reads its own cell), each with what is wrong; they are in
+  the file as given. Then what was done, and what the formulas come to, 100 of them at
+  most. `not calculated here` is said of right ones only.
+- What a formula comes to is stored beside it where it is certain, for programs that
+  calculate nothing (a phone's preview), and the workbook is marked to be recalculated
+  when it is opened. An older result stays only where nothing it counts on has changed,
+  so that no stored number contradicts another; charts have the values of their cells.
+- `style` is laid over the look each cell has: `false` takes bold, italic, wrap or a
+  border away, `"none"` a fill, a colour or an alignment. Letters that only stand in a
+  number format (`0.0 kg`, `km/h`) are put in the quotes Excel wants.
+- `rename_sheet` changes the name wherever the workbook has it: formulas, names, print
+  areas, charts, rules, links, pivot tables (not in a text that INDIRECT reads).
+  `delete_sheet` leaves `#REF!`, and says in how many formulas on which sheets.
+- A formula over ranges is stored as an array formula, as Excel does it, and fills the
+  cells below by itself; one without room for its values is told as `#SPILL!`. Nothing
+  is written under a merged cell or into a part of an array without saying so, and a
+  table's columns stay called what its header says.
+- A whole number of more than 15 digits, which Excel can't hold, is kept as text. The
+  first `add_sheet` names a new workbook's first sheet. `null` and `""` clear a cell.
+- A workbook in the Strict variant of the format, and one of more than 96 MiB
+  unpacked, is refused; and what can't be opened after the change isn't stored.
 
 A write stores the file as a session file (a new version when it exists —
 the earlier one kept, D136) and an HTML preview beside it (`<path>.html`),
@@ -56,14 +82,17 @@ How it runs, and what bounds it:
 - The Office formats and CSV are read in a process of their own, which can
   reach nothing (**Files looked at**, below), in the tile's sandbox (one
   backend per person in a partitioned instance).
-- `doc_read` reads a workbook with the reader of the grid people see: the same
-  text for a cell, but a number without a format with all its digits, and by
-  its value one that Excel shows as `###` or, by its format, as nothing.
+- `doc_read` reads a workbook and a CSV with the reader of the grid people see: the
+  same text for a cell, but a number without a format with all its digits (a whole one
+  below 2^53; the others have the 15 that Excel has), and by its value one that Excel
+  shows as `###` or, by its format, as nothing. It isn't held to the grid's 800,000 rows
+  and 1,024 columns: a sheet of more than 1.5 million cells is gone through once more,
+  for 20 seconds at most, and a formula past those has the file's result or none.
 - Tests: `go test ./_backend -run TestDocs` (round trips through our writers,
   a foreign .docx, a PDF made in the test, a zip bomb, deep XML),
-  `-run 'TestSheet|TestNumber|TestCalc|TestDeep|TestDrawn|TestPages|TestDocProc|TestDocRoom'`, fuzz
-  targets `FuzzDocxRead`, `FuzzPptxRead`, `FuzzXlsxRead`, `FuzzCSVRead`,
-  `FuzzMarkdownDocx`; `DOCS_DUMP=dir go test -run TestDocsDump` writes
+  `-run 'TestSheet|TestNumber|TestCalc|TestClock|TestPast|TestDeep|TestDrawn|TestPages|TestScan|TestDocProc|TestDocRoom'`,
+  fuzz targets `FuzzDocxRead`, `FuzzPptxRead`, `FuzzXlsxRead`, `FuzzCSVRead`, `FuzzRowSieve`,
+  `FuzzScan`, `FuzzMarkdownDocx`; `DOCS_DUMP=dir go test -run TestDocsDump` writes
   samples to open in an office suite.
 
 ## Files looked at (D442)

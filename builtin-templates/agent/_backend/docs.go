@@ -63,14 +63,14 @@ func docToolSpecs(cfg Config) []toolSpec {
 	specs := []toolSpec{
 		{Type: "function", Function: funcDef{
 			Name: "doc_read",
-			Description: "Read a document as Markdown: PDF (text per page), Word .docx (headings, lists, tables), Excel .xlsx (each sheet as a table with column letters and row numbers, its formulas listed with their results; for one marked as not calculated here, or as possibly out of date, give no number), PowerPoint .pptx (each slide's title, text, tables and speaker notes), CSV/TSV (as a table). " +
+			Description: "Read a document as Markdown: PDF (text per page, and what is filled in a form), Word .docx (headings, lists, tables), Excel .xlsx (each sheet as a table with column letters and row numbers, its formulas listed with their results; give no number for one that is 'not calculated here', nor for one marked (old?), which the file was saved with and may be out of date), PowerPoint .pptx (each slide's title, text, tables and speaker notes), CSV/TSV (as a table). " +
 				"Long documents come in parts: pass pages (PDF), slides (pptx), sheet+range (xlsx) or offset/limit (lines of a docx, rows of a CSV) for the rest.",
 			Parameters: obj([]string{"path"}, map[string]any{
 				"path":   strProp(anyPath),
 				"pages":  pageSpec,
 				"slides": pageSpec,
 				"sheet":  strProp("xlsx: one sheet by name (default: all)"),
-				"range":  strProp("xlsx: cells to show, e.g. 'A1:H60' (default: the first 200 rows × 40 columns)"),
+				"range":  strProp("xlsx: cells to show, e.g. 'A1:H60', 'B:D' or '200:400' (default: the first 200 rows × 40 columns)"),
 				"offset": map[string]any{"type": "integer", "description": "docx: first line; CSV: first data row (1-based)"},
 				"limit":  map[string]any{"type": "integer", "description": "docx: lines; CSV: rows (default 200)"},
 			}),
@@ -78,12 +78,12 @@ func docToolSpecs(cfg Config) []toolSpec {
 		{Type: "function", Function: funcDef{
 			Name: "sheet_write",
 			Description: "Change an Excel workbook (.xlsx) in place — creating it when the path is new — with a list of operations; formatting you don't touch is kept. " +
-				"Values starting with '=' are formulas as an English Excel has them (=SUM(B2:B9), commas between arguments); the answer says what each comes to, what is wrong with one, or that it isn't calculated here (Excel does when it opens the file). A preview of the workbook opens for the human. Ops: " +
-				`{"op":"set","sheet":"Sales","cell":"A1","values":[["Region","Q1"],["EU",120]]} (a block from cell; null clears) · ` + // theme-ok: model-facing: tool description
+				"Values starting with '=' are formulas as an English Excel has them (=SUM(B2:B9), commas between arguments); the answer begins with WRONG where one has a mistake, for you to mend, and says what the others come to, or that it isn't calculated here (Excel does when it opens the file). A preview of the workbook opens for the human. Ops: " +
+				`{"op":"set","sheet":"Sales","cell":"A1","values":[["Region","Q1"],["EU",120]]} (a block from cell; null clears; a whole number of more than 15 digits is kept as text) · ` + // theme-ok: model-facing: tool description
 				`{"op":"formula","cell":"C2","formula":"=B2*1.2"} · ` + // theme-ok: model-facing: tool description
-				`{"op":"style","range":"A1:C1","bold":true,"fill":"#E8E9EE","color":"#0B0C12","numFmt":"#,##0.00","align":"center","wrap":true,"border":true,"size":12} · ` + // theme-ok: model-facing: tool description
+				`{"op":"style","range":"A1:C1","bold":true,"fill":"#E8E9EE","color":"#0B0C12","numFmt":"#,##0.00","align":"center","wrap":true,"border":true,"size":12} (laid over the look the cells have; false takes bold, italic, wrap or border away, "none" a fill, color or align) · ` + // theme-ok: model-facing: tool description
 				`{"op":"width","cols":"A:C","width":18} · {"op":"height","rows":"1:1","height":24} · {"op":"freeze","cell":"A2"} · {"op":"merge","range":"A1:D1"} · ` + // theme-ok: model-facing: tool description
-				`{"op":"clear","range":"A10:D20"} · {"op":"filter","range":"A1:D50"} · {"op":"add_sheet","name":"Summary"} · {"op":"rename_sheet","from":"Sheet1","to":"Data"} · {"op":"delete_sheet","name":"Old"} · ` + // theme-ok: model-facing: tool description
+				`{"op":"clear","range":"A10:D20"} · {"op":"filter","range":"A1:D50"} · {"op":"add_sheet","name":"Summary"} · {"op":"rename_sheet","from":"Sheet1","to":"Data"} (what refers to it follows) · {"op":"delete_sheet","name":"Old"} · ` + // theme-ok: model-facing: tool description
 				`{"op":"chart","cell":"F2","type":"col|bar|line|pie|area|scatter|doughnut|col_stacked|bar_stacked","title":"…","categories":"A2:A9","series":[{"name":"Q1","values":"B2:B9"}]} (a series is named by the header cell above its values). ` +
 				"An op's sheet defaults to the one the op before used (a new workbook's first sheet takes the first name you give).",
 			Parameters: obj([]string{"path", "ops"}, map[string]any{

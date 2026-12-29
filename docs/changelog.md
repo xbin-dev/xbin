@@ -26,6 +26,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   and took the 0 that some programs put beside every formula for a result. They calculate
   with the grid's own calculator now, which gives a result only where it is certainly
   Excel's; a formula without one is said to have none.
+- **`sheet_write` leaves a workbook whole.** Renaming a sheet broke the formulas and charts
+  that named it, making a row bold took its currency away, and a workbook in the Strict
+  variant of the format was destroyed. A sheet's new name goes wherever the workbook has it,
+  a style is laid over the look a cell has, and what can't be changed is refused. A formula
+  with a mistake is named to the agent, to be mended, instead of being written without a word.
+- **`doc_read` sees all of a workbook.** A sheet's size is its true one, and its last rows can be
+  read however many there are. An order number of 16 digits is said in full; a result that may be
+  from before a change is marked; and `TODAY()` isn't the day the file was saved.
 - **A workbook the agent wrote has its totals on a phone too.** Its formulas were in the file
   without what they come to, and a preview that calculates nothing (the app's, a mail
   program's) showed those cells empty. The results are stored with them.
@@ -37,7 +45,7 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   has put another file in its place meanwhile.
 - **The agent can look at a scan.** `doc_view` shows it the pages of a TIFF as it does a PDF's.
 - **The agent can see what is filled in on a form.** A page of a PDF it looked at (`doc_view`)
-  was drawn without the contents of its form fields.
+  was drawn without the contents of its form fields; and `doc_read` lists them now.
 - **A document can no longer end the agent that reads it.** Formulas that wait for each
   other a hundred thousand deep overflowed the stack of the program that read them, and
   with it went the agent's backend, for everybody who used it: `doc_read` on such a

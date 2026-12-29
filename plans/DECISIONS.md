@@ -8903,8 +8903,12 @@ here: cut from the old end, never reword.
     workbooks with LibreOffice's answers (740,138 cells) differ in 49, all on purpose: 40 short dates, which are year-month-day for everybody, whole numbers without a format, which keep their digits, and four of other kinds.
   - *A calculator of our own, which would rather say nothing* (`sheet_calc*.go`). excelize's was wrong for everyday formulas (ROUNDDOWN(10,2) is 9.99, SUMPRODUCT with a condition takes the first row alone), and since D201
     `doc_read` told the model its answers as the sheet's. A missing result is a small loss, a wrong one is believed: so there is one only where it is certainly Excel's, and a formula that reads a cell without one has
-    none. The grid, `doc_read` and `sheet_write` say the same. `sheet_write` also stores the results (`sheet_store.go`): Apple's viewer, which is the app's, calculates nothing, and showed every total of a workbook of
+    none. TODAY and what counts on it is what it comes to now, not on the day the file was saved. The grid, `doc_read` and `sheet_write` say the same. `sheet_write` also stores the results (`sheet_store.go`): Apple's viewer, which is the app's, calculates nothing, and showed every total of a workbook of
     ours as an empty cell.
+  - *A change leaves nothing in a workbook that isn't so* (`sheet_write*.go`). excelize writes a cell and leaves the rest: a formula's old result beside its new inputs, a renamed sheet's old name in every
+    formula and chart, a style in place of the one a cell had. A preview that calculates nothing shows all of that as the truth. So a stored result stays only where nothing it counts on has changed, a name
+    is changed in every part that has it, and a formula with a mistake is named to the model instead of being written in silence. excelize still writes the cells; what it doesn't do is done on the package's
+    parts, and a workbook that doesn't open afterwards isn't stored.
   - *A process for each document.* The readers are memory-safe (Go; PDFium only as WebAssembly), and the tile's sandbox is around them. It wasn't enough: formulas that wait for each other 100,000 deep overflow Go's
     stack, which nothing catches, and `doc_read` of such a workbook ended the backend with everybody's conversations (since D201). So the backend starts itself again for a document: no environment, no file, no
     connection, no program, nothing executable, two minutes of processor time, the memory its size asks for out of a gigabyte that all of them share (`docroom.go`: whose turn it is), and an end. It starts in 10 ms. A PDF stays
