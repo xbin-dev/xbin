@@ -81,3 +81,9 @@ export function switchMenu(sw, { provider = 'The agent', now = Date.now() } = {}
   }
   return { rows, note: sw.conversation === 'new' ? SWITCH.fresh : '', busy: !!sw.busy, fixed: sw.fixed || '' };
 }
+
+/**
+ * waitsWith(signin): what a restart that waits signs in with then (a session's `restart.signin`,
+ * docs/protocol/agents.md), after "with" and "to" — a saved sign-in's name, or what it is ('' none).
+ */
+export const waitsWith = (signin) => (!signin ? '' : signin.name || (signin.use === 'home' ? 'its own login' : signin.use === 'connector' ? 'the workspace’s models' : 'another sign-in'));

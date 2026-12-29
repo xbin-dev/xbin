@@ -36,7 +36,7 @@ export const agentCss = css`
   .status .dot { width: 8px; height: 8px; background: var(--bx-muted, #A3A6B6); flex: none; }
   .status .dot.running { background: var(--bx-part-tab-agent, #DB0072); }
   .status .dot.waiting_permission { background: var(--bx-warn, #F2994A); }
-  .status .dot.idle, .status .dot.exited { background: none; box-shadow: inset 0 0 0 1px var(--bx-muted, #A3A6B6); }
+  .status .dot.idle, .status .dot.exited, .status .dot.restarting { background: none; box-shadow: inset 0 0 0 1px var(--bx-muted, #A3A6B6); }
   .status .dot.error { background: var(--bx-danger, #FF7A7A); }
   .status .err { color: var(--bx-danger, #FF7A7A); min-width: 0; overflow-wrap: anywhere; }
   .status .signin-chip.warn { color: var(--bx-warn, #F2994A); }

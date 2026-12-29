@@ -17,11 +17,12 @@
  * the cells and the menu, under one "Hidden by you" fold — which still
  * starts it, and leads to the setting. And how the tabs follow the
  * sessions: a listing (listed), a tab's element saying its session
- * (gotSession, restartAgent's answer: claimed, one tab per session).
+ * (gotSession, restartAgent's answer: claimed, one tab per session), a session
+ * opened again as another (restartAgent, goesOnTab).
  */
 import { loadHold } from '/vendor/frame-hold.js';
 import { kindKey } from '/vendor/start-cells.js';
-import { uid, makeStore, tabsFrom, claimTab } from '/vendor/term-sessions.js';
+import { uid, makeStore, tabsFrom, claimTab, standsFor } from '/vendor/term-sessions.js';
 import { agentPrefs } from '/vendor/agent-prefs.js';
 import { loadDeployIfShown, targetQuery, targetRefused, keepTargets, sessionEcho } from '/vendor/frame-deploy.js';
 import { mountedFrames } from '/vendor/events-socket.js';
@@ -168,12 +169,12 @@ export async function openSession(f, id) {
   id = String(id ?? '');
   if (!SESSION_ID.test(id)) return false;
   await f._restoring?.catch(() => { });
-  const live = () => f._sessions.findIndex((t) => t.id === id && !t.ended);
+  const live = () => f._sessions.findIndex((t) => standsFor(t, id) && !t.ended); // (or the one it was opened again as)
   // (a listing overtaken by a newer one says nothing, and a session that has just begun brings one of its own: asked again)
   for (let n = 0; n < 5 && live() < 0; n++) { const had = f._lists | 0; await f._relist(); if ((f._lists | 0) !== had) break; }
   let i = live();
-  const guest = i < 0 && (f._guests || []).find((r) => r.id === id);
-  if (guest) return new Promise((ok) => { askOpenSession(f, { tile: guest.tiles[0], session: id }, ok); }); // its tab is in its first tile's window
+  const guest = i < 0 && (f._guests || []).find((r) => standsFor(r, id));
+  if (guest) return new Promise((ok) => { askOpenSession(f, { tile: guest.tiles[0], session: guest.id }, ok); }); // its tab is in its first tile's window
   if (i < 0) i = f._sessions.findIndex((t) => t.id === id || t.history === id); // its tab stayed after it ended, or its transcript is open
   if (i < 0) {
     const row = (await agentHistory(f.src)).find((r) => r.id === id);
@@ -302,52 +303,79 @@ export function resumeHistory(f, row, replaceKey) {
   f._setActive(i >= 0 ? i : f._sessions.length - 1);
 }
 
-// restartAgent: an agent tab's network / tile-API / GPU changed. They are
-// fixed when its sandbox starts, so — like a shell — it restarts; unlike a
-// shell it keeps its conversation: the server ends the session and opens a
-// new one that resumes it where the agent can (POST …/restart). The tab
-// turns PENDING (new key, no id) at once, so a listing arriving meanwhile
-// pairs the new row with it, or holds the row (term-sessions.js tabsFrom),
-// instead of a ghost tab;
-// its <bx-agent> shows "restarting" and creates nothing (bx-frame withholds
-// the provider). A tab whose target changed restarts onto it (?deployment=);
-// one the server doesn't echo ends (targetRefused, 11-contract §7.4).
-// Resolves false when declined (the picker snaps back). signin: the saved
-// sign-in the person chose for this session on its own card (D267).
-export async function restartAgent(f, i, patch, what, quiet, signin) {
+// restartAgent: an agent tab's network / tile-API / GPU changed, or its
+// tiles, or what it signs in with. They are fixed when its sandbox starts,
+// so — like a shell — it restarts; unlike a shell it keeps its conversation,
+// and its tab: xbind ends the session and opens another in its place (POST
+// …/restart), which goes on here with the tab's key, its element and what is
+// typed in its box (agent-goes-on.js). A restart asked for elsewhere, or one
+// that waited, ends up in the same place by the events and the listing
+// (goesOnTab, term-sessions.js tabsFrom). idle: not before the turn that runs
+// has ended, which xbind keeps with the session and says of it. A tab whose
+// target changed restarts onto it (?deployment=); one the server doesn't echo
+// ends (targetRefused, 11-contract §7.4). Resolves false when declined (the
+// picker snaps back). signin: the saved sign-in the person chose for this
+// session on its own card (D267).
+export async function restartAgent(f, i, patch, { what = '', quiet = false, signin = '', idle = false } = {}) {
   const cur = f._sessions[i];
-  if (!cur?.id || cur.ended) return false;
+  if (!cur?.id || cur.ended || cur.restarting) return false;
   // quiet: the person just asked for what needs it (a sign-in they saved, D230)
   const ok = quiet || await f._confirm(`Restart this agent ${what}?`,
-    'Its sandbox restarts with the new setting. The conversation continues where the agent can reopen its own session (Claude Code, OpenCode); otherwise it starts fresh, and this conversation stays under Recent sessions.',
+    'Its sandbox restarts with the new setting. The conversation continues: Claude Code, Codex and OpenCode reopen their own, another agent is told what was said.',
     'Restart');
   // on more tiles: which home it has there is asked first, where there is no answer (their question, once for all)
-  if (!ok || (patch.tiles && (await askHome(f, undefined, patch.tiles.length > 1 ? patch.tiles : null)) === false)) return false;
-  const key = uid();
-  f._sessions = f._sessions.map((t, j) => (j === i ? { ...t, ...patch, key, id: null, restarting: true } : t));
+  const several = patch.tiles?.length > 1 ? patch.tiles : null, talk = cur.home?.mode === 'own';
+  let asked = ok && patch.tiles ? await askHome(f, undefined, several, talk) : null;
+  if (!ok || asked === false) return false;
+  const want = { ...cur, ...patch }, key = cur.key, { tiles: _, ...picked } = patch;
+  const mark = (x) => { f._sessions = f._sessions.map((t) => (t.key === key ? { ...t, ...x } : t)); };
   f._setActive(i);
-  const want = { ...cur, ...patch };
+  if (!idle) mark({ ...patch, restarting: true });
+  let id = cur.id;
   try {
-    const r = await fetch(`/api/xbin/term/sessions/${encodeURIComponent(cur.id)}/restart${targetQuery(want)}`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ net: want.net || undefined, api: want.api !== false, gpu: want.gpu || 'none', vm: !!want.vm, signin: signin || undefined, tiles: want.tiles || undefined }),
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || `restart failed (${r.status})`);
-    const s = j.session;
-    const refused = targetRefused(f, want, s);
-    if (refused) throw new Error(refused);
-    // (a listing may already have shown the new row: one tab per session, this one)
-    claimed(f, key, s.id, ({ tiles, ...t }) => ({ ...t, ...(isSeveral(s) ? { tiles: s.tiles } : {}), restarting: false, net: t.net ?? s.net ?? null, scopes: s.scopes ?? t.scopes, label: s.label || '' }));
+    for (let again = 0; ; again++) {
+      const r = await fetch(`/api/xbin/term/sessions/${encodeURIComponent(id)}/restart${targetQuery(want)}`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ net: want.net || undefined, api: want.api !== false, gpu: want.gpu || 'none', vm: !!want.vm, signin: signin || undefined, tiles: patch.tiles || undefined,
+          when: idle ? 'idle' : undefined, home: asked ? 'ask' : undefined }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (again < 3 && r.status === 404 && j.to) { id = j.to; continue; } // opened again as that one meanwhile
+      if (again < 3 && r.status === 409 && j.needsHome) { // a tile changed since it was answered
+        asked = await askHome(f, undefined, several, talk);
+        if (asked === false) { mark({ ...cur, tiles: cur.tiles, restarting: false }); return false; }
+        continue;
+      }
+      if (!r.ok) throw new Error(j.error || `restart failed (${r.status})`);
+      if (j.waits) return true;
+      const s = j.session, refused = targetRefused(f, want, s);
+      if (refused) throw new Error(refused);
+      claimed(f, key, s.id, ({ tiles, ended, ...t }) => ({ ...t, ...picked, ...(isSeveral(s) ? { tiles: s.tiles } : {}), restarting: false, was: s.was, home: s.home || t.home,
+        net: want.net ?? s.net ?? null, scopes: s.scopes ?? t.scopes, label: s.label || '' }));
+      return true;
+    }
   } catch (e) {
     // refused before it ended (a sign-in switch the rule refused meanwhile, D361; a picker it can't have): the
-    // session runs on — its tab back as it was; else ended, with its (now gone) id: a pending-looking tab would
-    // absorb an unrelated row
-    const live = await fetch(`/api/xbin/term/sessions/${encodeURIComponent(cur.id)}`).then((r) => r.ok, () => false);
-    f._sessions = f._sessions.map((t) => (t.key === key ? (live ? { ...cur, key: cur.key } : { ...t, id: cur.id, guess: null, restarting: false, ended: true }) : t));
+    // session runs on — its tab back as it was; else ended, with its (now gone) id
+    const live = await fetch(`/api/xbin/term/sessions/${encodeURIComponent(id)}`).then((r) => r.ok, () => false);
+    mark(live ? { ...cur, id, tiles: cur.tiles, restarting: false } : { restarting: false, ended: true });
     f._confirm('The agent could not restart', String(e.message || e), 'OK');
   }
   return true;
+}
+
+/** goesOnTab(f, key, to): the session on tab `key` said which one takes its place (its row brings it: tabsFrom), or ('') that none could. */
+export function goesOnTab(f, key, to) {
+  f._sessions = f._sessions.map((t) => (t.key !== key || standsFor(t, to) ? t : { ...t, restarting: !!to, ...(to ? {} : { ended: true }) }));
+  f._relist();
+}
+
+/** openPast(f, id): a past session's transcript, read-only — also of one that went on as another. */
+export async function openPast(f, id) {
+  const at = f._sessions.findIndex((t) => t.history === id);
+  if (at >= 0) { f._setActive(at); return; }
+  const row = (await agentHistory(f.src)).find((r) => r.id === id);
+  if (row && f.isConnected) openHistory(f, row);
 }
 
 // the launcher menu items (the + button's):

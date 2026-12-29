@@ -32,18 +32,20 @@ const CHANGED = 'This tile changed while you were deciding — who owns it or wh
  * doesn't ask, which xbind gives the fresh home. still(): the start is still
  * wanted; one that was dropped while xbind was asked starts nothing, and
  * where none is left nothing is asked. tiles: a session on several of them
- * (or null) — asked once, for all it has to be asked for.
+ * (or null) — asked once, for all it has to be asked for. talk: it is a
+ * running conversation's, in the person's own home: the sheet says what a
+ * fresh one means for it.
  */
-export function askHome(f, still = () => true, tiles = null) {
+export function askHome(f, still = () => true, tiles = null, talk = false) {
   // one question at a time: a second start while it is open waits for the same answer — or, on other tiles, for its turn
   const of = (tiles || [f.src]).join('\n');
-  if (f._homeAskP && f._homeAskOf !== of) return f._homeAskP.then(() => (still() ? askHome(f, still, tiles) : false), () => askHome(f, still, tiles));
-  if (!f._homeAskP) { f._homeWants = []; f._homeAskOf = of; f._homeAskP = (tiles ? askSet(f, tiles) : ask(f)).finally(() => { f._homeAskP = null; }); }
+  if (f._homeAskP && f._homeAskOf !== of) return f._homeAskP.then(() => (still() ? askHome(f, still, tiles, talk) : false), () => askHome(f, still, tiles, talk));
+  if (!f._homeAskP) { f._homeWants = []; f._homeAskOf = of; f._homeAskP = (tiles ? askSet(f, tiles, talk) : ask(f, talk)).finally(() => { f._homeAskP = null; }); }
   f._homeWants.push(still);
   return f._homeAskP.then((a) => (still() ? a : false));
 }
 
-async function ask(f) {
+async function ask(f, talk) {
   const api = signinsApi();
   let view;
   try { view = await api.home(f.src); } catch { return null; }
@@ -53,7 +55,7 @@ async function ask(f) {
   if (!f._termOpen) f._toggleTerm(null, true); // the question is asked in the window: open it (a start from outside it — the shell's menu)
   let q = home.trust, error = '';
   for (;;) {
-    const choice = await new Promise((resolve) => { f._homeAsk = { question: q, error, resolve }; });
+    const choice = await new Promise((resolve) => { f._homeAsk = { question: talk ? { ...q, talk } : q, error, resolve }; });
     f._homeAsk = null;
     if (!choice) return false;
     try {
@@ -72,7 +74,7 @@ async function ask(f) {
 // ask for a session on several tiles, by xbind's own rule for one: their real home where each tile is theirs alone or
 // trusted; one tile they answered "a fresh home here" for settles it, and so does nobody to ask about. The answer goes to
 // each tile it was about.
-async function askSet(f, tiles) {
+async function askSet(f, tiles, talk) {
   const api = signinsApi(), names = shortNames(tiles);
   const read = async () => (await Promise.all(tiles.map((t) => api.home(t)))).map((v) => (v && v.home) || {});
   const about = (homes) => {
@@ -86,7 +88,7 @@ async function askSet(f, tiles) {
   if (!f._homeWants.some((still) => still())) return false;
   if (!f._termOpen) f._toggleTerm(null, true);
   for (;;) {
-    const choice = await new Promise((resolve) => { f._homeAsk = { question: q, error, resolve }; });
+    const choice = await new Promise((resolve) => { f._homeAsk = { question: talk ? { ...q, talk } : q, error, resolve }; });
     f._homeAsk = null;
     if (!choice) return false;
     try {

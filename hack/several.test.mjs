@@ -297,6 +297,8 @@ test('the home question for several tiles: one row each, everyone who can change
   assert.equal(homeSetWords(qs.slice(0, 1)).trust.label, 'Trust shop');
   const off = homeSetWords([qs[0], { ...qs[1], allowed: false, forbidden: 'Your host switched it off' }]);
   assert.deepEqual([off.trust.label, off.forbidden], ['', 'Your host switched it off.']);
+  assert.equal(w.fresh.line, 'Nothing from your home is visible to them');
+  assert.match(homeSetWords(qs, false, true).fresh.line, /^Nothing .* them\. The agent starts anew and is told what was said$/, 'a running conversation: what a fresh home means for it');
   assert.ok(!JSON.stringify([w, all, off]).includes('·'));
 });
 
