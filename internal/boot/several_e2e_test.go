@@ -271,6 +271,57 @@ func TestSeveralTilesSession(t *testing.T) {
 		}
 	})
 
+	t.Run("what wasn't running is started too, and told of when it doesn't", func(t *testing.T) {
+		t.Parallel()
+		a, b, c := three(t, "sv-idle")
+		id := x.openSeveral(t, a, b, c)
+		x.st.Run.Stop(b)
+		x.st.Run.Stop(c)
+		mark := x.mark()
+		x.prompt(t, id, "fakeacp-steps: printf v1 > "+in(a)+"/marker.txt; printf v1 > "+in(b)+"/marker.txt; printf 'raise SystemExit(\"no table\")' > "+in(c)+"/backend/server.py")
+		x.waitFor(t, "xbind's message", func() bool { return len(x.toldBy(mark, id, term.FromXbin)) == 1 })
+		x.turnEnds(t, id, 2)
+		x.settle(t)
+		if st := x.st.Run.PrimaryState(b); st != "healthy" {
+			t.Errorf("%s, which nobody asked for, is %s", b, st)
+		}
+		x.served(t, a, "v1")
+		x.served(t, b, "v1")
+		told := x.toldBy(mark, id, term.FromXbin)
+		if len(told) != 1 || !strings.Contains(told[0], "except in "+c+".") || !strings.Contains(told[0], c+" doesn't start; nothing serves it now, and a request to it gets this error.") || !strings.Contains(told[0], "no table") {
+			t.Fatalf("told %q", told)
+		}
+		for _, tile := range []string{a, b, c} {
+			n, r := x.count(mark, "build-start", tile), x.count(mark, "reload", tile)
+			if tile == c && n > 1 {
+				n = 1 // a start that failed is tried again after 10 s
+			}
+			if n != 1 || r != 1 {
+				t.Errorf("%s: %d builds and %d reloads, want one each", tile, n, r)
+			}
+		}
+	})
+
+	// a session on one tile, and a person without one, start nothing
+	t.Run("one tile's idle backend stays idle", func(t *testing.T) {
+		t.Parallel()
+		const tile = "apps/sv-alone"
+		x.pyTile(t, tile, "v0")
+		id := x.open(t, tile, "yolo")
+		x.st.Run.Stop(tile)
+		mark := x.mark()
+		x.prompt(t, id, "fakeacp-steps: printf v1 > marker.txt")
+		x.turnEnds(t, id, 1)
+		x.settle(t)
+		x.write(t, tile, "marker.txt", "v2")
+		x.waitFor(t, "the reload of each", func() bool { return x.count(mark, "reload", tile) == 2 })
+		x.settle(t)
+		if n, st := x.count(mark, "build-start", tile), x.st.Run.PrimaryState(tile); n != 0 || st != "idle" {
+			t.Errorf("%d builds; it is %s", n, st)
+		}
+		x.served(t, tile, "v2")
+	})
+
 	t.Run("a request to one tile builds all of them first", func(t *testing.T) {
 		t.Parallel()
 		a, b, _ := three(t, "sv-first")

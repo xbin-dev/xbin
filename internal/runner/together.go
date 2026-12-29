@@ -13,7 +13,8 @@ package runner
 //
 // Nothing waits that somebody could be waiting for:
 //   - a tile whose old version doesn't run takes over at once. A request may
-//     wait for it, and that request may be another member's start;
+//     wait for it, and that request may be another member's start. At a
+//     turn's end it is no member at all, and keeps nobody waiting (later);
 //   - so does one whose old version had to stop first (a VM's, stopFirst),
 //     and one whose old version ends while it waits;
 //   - a person's partition is never a member;
@@ -102,6 +103,8 @@ type together struct {
 	mu      sync.Mutex
 	of      map[*state]*groupMember
 	compile chan struct{} // turn
+	late    chan struct{} // later
+	ahead   sync.Mutex    // later: a place is looked for and taken in one step
 }
 
 // group is tiles that take over together.
@@ -425,6 +428,7 @@ func (r *Runner) notTogether(s *state, inst *instance, release func(), why error
 func (r *Runner) takeLocked(ctx context.Context, c *registry.Component, s *state) (run func() error) {
 	s.building = true
 	s.dirty = false
+	s.lastReq = r.now()   // the idle reaper counts from here, whoever asked
 	s.readAt = time.Now() // the wall clock the watcher's batches carry (watch.Event.At)
 	s.buildDone = make(chan struct{})
 	epoch, up := s.retry.epoch, make(chan struct{})
@@ -485,29 +489,35 @@ type Change struct {
 
 // Together does what the saves of several tiles ask for, as one step: what
 // has to be built is built at once, and the new versions take over
-// together. now: every backend is built and started, also one that isn't
-// running, as BuildNow does; else as after a save (ChangedSaved), where a
-// backend that nobody started is built at its next request. each is called
-// once for each change, one after the other, after the tiles have taken over;
-// a tile that takes longer than togetherMax is told of when it is done.
-// Together returns after the last.
+// together. Every backend that may run is built and started, also one that
+// isn't running: at a turn's end nobody else would learn that its new code
+// doesn't build or start. now: a build now, as BuildNow is; else it is that
+// turn's end, where one that isn't running keeps none of the others waiting
+// (later). each is called once for each change, one after the other, after
+// the tiles have taken over; a tile that takes longer than togetherMax, or
+// that is built later, is told of when it is done. Together returns after
+// the last.
 func (r *Runner) Together(ctx context.Context, cs []Change, now bool, each func(i int, res BuildResult)) {
 	g := &group{members: map[*state]*groupMember{}}
-	states := make([]*state, len(cs))
+	states, late := make([]*state, len(cs)), make([]bool, len(cs))
 	for i, c := range cs {
 		switch {
 		case !c.Rebuild || !c.C.HasBackend() || r.noGlobal(c.C.Path, c.Dep):
+			continue
 		case c.Dep == r.primary(c.C.Path):
 			states[i] = r.stateOf(c.C.Path, c.Dep)
 		default:
 			states[i] = r.existingStateOf(c.C.Path, c.Dep)
+		}
+		if late[i] = !now && states[i].down(); late[i] {
+			states[i] = nil
 		}
 	}
 	members := r.tog.enter(g, states)
 	began := time.Now()
 	starts, answers := make([]func(), len(cs)), make([]func() BuildResult, len(cs))
 	for i, c := range cs { // all are marked before the first is built
-		starts[i], answers[i] = r.beginChange(ctx, c, now, began)
+		starts[i], answers[i] = r.beginChange(ctx, c, now, late[i], began)
 	}
 	for _, start := range starts {
 		start()
@@ -530,11 +540,11 @@ func (r *Runner) Together(ctx context.Context, cs []Change, now bool, each func(
 }
 
 // beginChange marks what ch asks for; start builds it, and answer waits for
-// its result.
+// its result, or, for one that is built later, does both.
 // The state is marked and its build taken in one step: a request between the
 // two would find it dirty, take the build and wait for it, and the request
 // may be another member's start.
-func (r *Runner) beginChange(ctx context.Context, ch Change, now bool, began time.Time) (start func(), answer func() BuildResult) {
+func (r *Runner) beginChange(ctx context.Context, ch Change, now, late bool, began time.Time) (start func(), answer func() BuildResult) {
 	c, dep, primary := ch.C, ch.Dep, ch.Dep == r.primary(ch.C.Path)
 	start, done := func() {}, func() {}
 	var taken *state
@@ -559,15 +569,16 @@ func (r *Runner) beginChange(ctx context.Context, ch Change, now bool, began tim
 		r.nextBuild(c.Path)
 	}
 	s, refused := r.runnable(c, dep)
+	late = late && refused == nil
 	if s == nil {
 		s = r.existingStateOf(c.Path, dep)
 	}
-	builds, run := now, (func() error)(nil)
+	builds, run := now || late, (func() error)(nil)
 	if s != nil {
 		s.mu.Lock()
-		builds = now || (s.cur != nil || s.building || s.lastErr != nil) && r.shouldRun(c.Path, dep)
+		builds = builds || (s.cur != nil || s.building || s.lastErr != nil) && r.shouldRun(c.Path, dep)
 		s.markLocked()
-		if builds && refused == nil && !s.building {
+		if builds && !late && refused == nil && !s.building {
 			run, taken = r.takeLocked(ctx, c, s), s
 		}
 		s.mu.Unlock()
@@ -575,11 +586,86 @@ func (r *Runner) beginChange(ctx context.Context, ch Change, now bool, began tim
 	if primary {
 		done = r.changedPartitions(c, builds)
 	}
-	if run != nil {
+	switch {
+	case late:
+		return start, func() BuildResult {
+			if taken, may := r.later(ctx, c, dep); may {
+				return r.buildAnswer(ctx, c, dep, taken, done, began)
+			}
+			done()
+			return nothing()
+		}
+	case run != nil:
 		start = func() { r.background(func() { _ = run() }) }
 	}
 	if !builds {
 		return start, nothing
 	}
 	return start, wait
+}
+
+// down says that nothing of s runs and nobody builds it; nil: it never ran.
+func (s *state) down() bool {
+	if s == nil {
+		return true
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cur == nil && !s.building
+}
+
+// later builds and starts deployment dep of c, which a turn changed and of
+// which nothing runs, and returns once that has ended. taken: whose build it
+// took (nil: a request came first); may: false when it is left for its next
+// request.
+// Nobody is served by it and nobody asked for it, so it takes nothing from
+// anybody. Only a few are built and started at once, on turns of their own:
+// a small machine that started 50 backends at once would see some of them
+// miss their health deadline. Until its turn comes it is an idle tile like
+// any other, which a request, another tile's start say, builds at once. A
+// deployment that isn't the primary needs one of the places those share in
+// the workspace, and is left once half of them are taken. It stops again
+// when nobody comes, as any backend does.
+func (r *Runner) later(ctx context.Context, c *registry.Component, dep string) (taken *state, may bool) {
+	t := &r.tog
+	t.mu.Lock()
+	if t.late == nil {
+		t.late = make(chan struct{}, max(2, runtime.NumCPU()/4))
+	}
+	turns := t.late
+	t.mu.Unlock()
+	select {
+	case turns <- struct{}{}:
+		defer func() { <-turns }()
+	case <-ctx.Done():
+		return nil, false
+	}
+	s, refused := r.runnable(c, dep)
+	if refused != nil { // disabled or removed since
+		return nil, false
+	}
+	t.ahead.Lock()
+	if dep != r.primary(c.Path) && !r.roomAhead(c.Path, dep) {
+		t.ahead.Unlock()
+		return nil, false
+	}
+	var run func() error
+	s.mu.Lock()
+	if s.dirty && !s.building {
+		run, taken = r.takeLocked(ctx, c, s), s
+	}
+	s.mu.Unlock()
+	t.ahead.Unlock()
+	if run != nil {
+		_ = run()
+	}
+	return taken, true
+}
+
+// roomAhead says whether deployment dep of tile, not its primary, may start
+// with nobody asking for it: fewer than half of the places those have are
+// taken, so that one somebody opens finds one.
+func (r *Runner) roomAhead(tile, dep string) bool {
+	tileN, wsN, _ := r.nonPrimaries(tile, dep)
+	return tileN < MaxNonPrimaryPerTile && wsN < MaxNonPrimaryRunning/2
 }

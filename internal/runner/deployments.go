@@ -377,25 +377,7 @@ func (r *Runner) admit(c *registry.Component, dep string) error {
 	if c.Deployment == "" {
 		return nil
 	}
-	tileN, wsN, running := 0, 0, 0
-	for _, s := range r.allStates("") {
-		if s.comp == c.Path && s.dep == dep {
-			continue
-		}
-		s.mu.Lock()
-		live, runs := s.live(), s.cur != nil
-		s.mu.Unlock()
-		if !live || s.dep == r.primary(s.comp) {
-			continue
-		}
-		wsN++
-		if s.comp == c.Path {
-			tileN++
-		}
-		if runs {
-			running++
-		}
-	}
+	tileN, wsN, running := r.nonPrimaries(c.Path, dep)
 	var why string
 	switch {
 	case tileN >= MaxNonPrimaryPerTile:
@@ -408,6 +390,30 @@ func (r *Runner) admit(c *registry.Component, dep string) error {
 		return nil
 	}
 	return sbx.Refuse(fmt.Errorf("deployment %s of %s isn't started: %s: %w", dep, c.Path, why, ErrAdmission))
+}
+
+// nonPrimaries counts the workspace's non-primary deployments that run or
+// build, tile's among them and those that run already, all but dep of tile.
+func (r *Runner) nonPrimaries(tile, dep string) (tileN, wsN, running int) {
+	for _, s := range r.allStates("") {
+		if s.comp == tile && s.dep == dep {
+			continue
+		}
+		s.mu.Lock()
+		live, runs := s.live(), s.cur != nil
+		s.mu.Unlock()
+		if !live || s.dep == r.primary(s.comp) {
+			continue
+		}
+		wsN++
+		if s.comp == tile {
+			tileN++
+		}
+		if runs {
+			running++
+		}
+	}
+	return tileN, wsN, running
 }
 
 // Reassign restarts a tile's running generations after the deployments

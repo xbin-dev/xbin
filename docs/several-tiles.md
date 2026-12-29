@@ -87,9 +87,16 @@ As with one tile: when the agent's turn ends, by itself.
   the old one, and they take over together when the last is ready: a new version
   meets another tile's old one for milliseconds, not for as long as the slowest
   build takes. The pages reload after that.
+- A tile whose backend isn't running is built and started too, so that you don't have
+  to open it to learn whether it works. The others don't wait for it, and it stops
+  again when nobody uses it. In a session on one tile it starts with its next request.
 - A tile that doesn't build or start keeps the version it had, and the others go
   live. xbin tells the agent what the compiler said, and it goes on by itself, twice
   in a row at most.
+- Of a partitioned tile ([partitions.md](/docs/partitions.md)) the global instance is
+  started, and people's own instances that run are built again. One that has no global
+  instance and that nobody uses is built when somebody opens it, and only then is it
+  known whether it builds.
 - A tile whose live reload is paused, that follows a branch or that another agent is
   working on does what it does in any session, and the answers say so.
 - A terminal holds nothing: what you save in a shell is live at once, tile by tile.
