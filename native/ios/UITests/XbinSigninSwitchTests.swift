@@ -282,7 +282,7 @@ final class XbinSigninSwitchTests: XCTestCase {
         open(e, w.first)
         openMenu(e)
         let fresh = any(e, "agent-switch-fresh")
-        XCTAssertTrue(fresh.exists && fresh.label.hasPrefix("Switching starts a new conversation"), "said before the switch: \(fresh.label)")
+        XCTAssertTrue(fresh.exists && fresh.label.hasPrefix("Starts a new conversation"), "said before the switch: \(fresh.label)")
         choose(e, w.work)
         let alert = e.app.alerts["Switch to Work?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 10), "a plain question first")

@@ -8865,6 +8865,13 @@ here: cut from the old end, never reword.
   - *The changed tiles take over together*: one wait before a new version is installed. With today's release each tile switches when its own build is done, and the first meets the last one's old version for as
     long as the slowest build takes. And one wait before that, compiled and not started (2026-12-29): a new version that changed its stored data as it started had its old version answer 44 of 120 requests with an
     error beside a tile that took 4 s. Now that lasts for the slowest start, as one tile's lasts for its own.
+  - *What takes over together is one change, whole* (2026-12-29): a version whose tile has changed since its build began never counts as ready; a start that fails is tried once more after the others took over, before
+    anybody hears of it (two tiles that are right together, one of which asks the other's new version as it starts, always failed first and were live 10 s later); a tile the next turn writes already goes with that turn.
+    Where the tiles don't fit twice into what memory is free they take over one after the other: twenty of 176 MiB in 5.5 GiB had the kernel end xbind 1.3 s after the prompt. And the kernel ends a sandbox first whatever
+    happens (`oom_score_adj` 250 above xbind's; 300 would put a browser level with its own pages, 500 a tile sandbox's agent with its commands). Rejected: a reserve for the second versions, which most machines would
+    hold for nothing; a bound on how many tiles a session changes at once.
+  - *A replaced version is told to stop once it has answered* (2026-12-29), ten seconds after its 250 ms at most, by the proxy's own count of the requests that can't be sent again. The documents ask a backend to finish them
+    itself; one that ends at once lost 34 of 344 answers of 300 ms over 40 saves, and none of 297 since.
   - Rejected by the owner: copies of the tiles, with a trial and a merge (two versions of the plan; four prototypes said it works). What they were for, other people's saves not waiting and new and old never meeting
     in front of users, is what one tile lives with today, and the wait above takes the second down to milliseconds.
 

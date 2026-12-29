@@ -42,12 +42,29 @@ type fakeCgroup struct {
 	hits   map[string][2]int64     // leaf → memory.events max, pids.events max
 	usage  map[string]cgroup.Usage // leaf → its accounting
 	kills  map[string]int64        // leaf → memory.events oom_kill: gone with the leaf, as the kernel's
+	above  map[string]int64        // …of those, for memory that ran out above the leaf
 	noSwap bool                    // MaySwap's answer, reversed
 	order  []string                // "oom <leaf>" (a read of a leaf that exists) and "remove <leaf>", in order (D203)
 }
 
 func newFakeCgroup(caps cgroup.Limits) *fakeCgroup {
-	return &fakeCgroup{caps: caps, leaves: map[string][]int{}, hits: map[string][2]int64{}, usage: map[string]cgroup.Usage{}, kills: map[string]int64{}}
+	return &fakeCgroup{caps: caps, leaves: map[string][]int{}, hits: map[string][2]int64{}, usage: map[string]cgroup.Usage{}, kills: map[string]int64{}, above: map[string]int64{}}
+}
+
+// Held is all the leaf's memory.
+func (f *fakeCgroup) Held(name string) (int64, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	u, ok := f.usage[name]
+	return u.MemCurrent, ok
+}
+
+// OOMs: the leaf itself was full once for each kill in it that no cgroup
+// above it is to blame for.
+func (f *fakeCgroup) OOMs(name string) int64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.kills[name] - f.above[name]
 }
 
 // OOMKills is the leaf's oom_kill count while it exists, 0 once removed.

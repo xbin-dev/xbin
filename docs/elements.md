@@ -2475,7 +2475,9 @@ Lifecycle facts that matter when writing backends:
   build keeps the old generation serving. Once the new one has taken over,
   every request goes to it, and the old one takes connections for 250 ms
   more before its SIGTERM, so that a request routed to it a moment earlier
-  still reaches it. A stop that is no swap (an idle or a disabled tile's)
+  still reaches it. The SIGTERM waits up to 10 s longer while it is still
+  answering a request that can't be sent again (a `POST`, say; not a stream of
+  events). A stop that is no swap (an idle or a disabled tile's)
   gives its SIGTERM at once. A request that a stop cut off before any
   answer goes to the generation that serves next when sending it again is
   safe: it has no body and is a `GET`, `HEAD`, `OPTIONS` or `TRACE` (or
@@ -2532,7 +2534,8 @@ Lifecycle facts that matter when writing backends:
   does: it returns when they are over, so what you do after it, closing a
   database, comes last; an event stream ends at once, another GET that only
   waits after 5 s, both by the request's context). A backend that exits at
-  once loses those requests, except the ones xbind may send again (Blue/green,
+  once loses the requests it holds then: after a swap those that take longer than
+  10 s, at any other stop all of them. xbind sends some of them again (Blue/green,
   above), which may then run twice.
 
 Env every backend instance gets:

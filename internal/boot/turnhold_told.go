@@ -46,7 +46,7 @@ const (
 	wentWrong // it doesn't build or start
 	answered  // …and tile_build has told the agent so
 	stopped   // its backend was stopped, or may not run now
-	waiting   // another session works on it
+	waiting   // another session works on it, or its own does again
 	paused    // its live reload is paused
 	checked   // it goes live by itself, if its work tree is on the branch its deployment is assigned
 )
@@ -95,6 +95,8 @@ func (sv *several) note(l turnhold.LetGo, n int, built map[string]turnhold.Built
 	for _, ch := range l.Changed {
 		switch b, ok := built[ch.Tile]; {
 		case !ok:
+		case b.Held:
+			put(ch.Tile, outcome{kind: waiting})
 		case b.Err != nil:
 			if c, ok := sv.reg.Component(ch.Tile); !ok || c.Sealed || sv.gate == nil {
 				continue // it is gone

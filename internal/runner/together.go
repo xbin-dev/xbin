@@ -30,15 +30,20 @@ package runner
 //   - a deploy or a restart asked for meanwhile doesn't wait behind a wait:
 //     the new version starts and takes over at once, then the deploy has its
 //     turn;
+//   - a build now of one tile alone (BuildNow) takes it out of its group: it
+//     is built again, and takes over by itself;
+//   - one that doesn't start keeps nobody waiting, and is started once more
+//     when the others have taken over (together_again.go);
 //   - a request is answered by the old version, also one that took the build
 //     or waited for it (servedLocked);
 //   - what waits for the others holds no turn (turn), and the turns to start
 //     are none of those to compile: what has started, which the old versions
 //     feel, waits for no compile of another group either.
 //
-// A save, a grant or any other change of a member that waits makes its new
-// version old: it is stopped if it runs, built again, and waits in its
-// place, so no version of a member meets the others before all are ready. A
+// A save, a grant or any other change of a member makes its new version old:
+// it is stopped if it runs, built again, and waits in its place. From the
+// moment of the change on the others wait for the next one (markLocked, arrive),
+// so nobody takes over beside a version without the change they belong to. A
 // member that is stopped or removed (its tile disabled or deleted) leaves at
 // once, and its version that waits is stopped, or never starts.
 //
@@ -57,7 +62,9 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/registry"
@@ -70,11 +77,14 @@ const togetherMax = 5 * time.Minute
 
 // waiting is a state's part of it (under the state's mu).
 type waiting struct {
-	at    *place        // where its new version waits for the others; nil: it doesn't
-	wake  chan struct{} // closed when the build under way should look again (wakeLocked)
-	up    chan struct{} // closed when the old version answers who took that build (servedLocked)
-	turns int           // deploys that wait for the state's turn
-	asked bool          // somebody waits for the build under way (askedLocked)
+	at       *place        // where its new version waits for the others; nil: it doesn't
+	wake     chan struct{} // closed when the build under way should look again (wakeLocked)
+	up       chan struct{} // closed when the old version answers who took that build (servedLocked)
+	turns    int           // deploys that wait for the state's turn
+	asked    bool          // somebody waits for the build under way (askedLocked)
+	said     bool          // its build-start was published (sayStart)
+	lone     func()        // ends the only turn there is, which its start has (together_room.go)
+	onceMore               // together_again.go: a start that is tried once more
 }
 
 // place is one wait of a new version, which a stop ends by taking it away.
@@ -100,11 +110,12 @@ func (s *state) wokenLocked() <-chan struct{} {
 }
 
 // markLocked is what a change does to s; the caller holds s.mu.
-func (s *state) markLocked() {
+func (r *Runner) markLocked(s *state) {
 	s.dirty = true
 	s.crashes = nil
 	resetRetryLocked(s) // retry.go: a save starts once, now
-	s.wakeLocked()      // what waits is built again
+	r.tog.stale(s)
+	s.wakeLocked() // what waits is built again
 }
 
 // servedLocked tells everybody who waits for the build under way that the
@@ -138,6 +149,7 @@ type together struct {
 	of       map[*state]*groupMember
 	compiles chan struct{} // turn
 	starts   chan struct{} // awaitCompiled
+	lone     chan struct{} // …where there is room for one alone (together_room.go)
 	late     chan struct{} // later
 	ahead    sync.Mutex    // later: a place is looked for and taken in one step
 }
@@ -146,7 +158,10 @@ type together struct {
 type group struct {
 	into    *group // the group this one became part of
 	members map[*state]*groupMember
+	marking int             // changes whose tiles are in it and aren't all marked yet (enter)
 	gone    bool            // it took over: nobody waits any more
+	took    bool            // …and at least one version did so with it
+	tight   bool            // there is no room for all of it twice (together_room.go)
 	left    int             // members that took over with it and aren't done
 	ready   []chan struct{} // closed once all its members are compiled
 	on      []chan struct{} // closed when it takes over
@@ -164,10 +179,12 @@ func (g *group) root() *group {
 
 // groupMember is one tile's deployment in a group.
 type groupMember struct {
-	s        *state
-	g        *group
-	builders int   // Together calls that wait for its build
-	at       stage // how far its new version is
+	s  *state
+	g  *group
+	at stage // how far its new version is
+	// whose changes its build is, one for each Together that waits for it:
+	// what gives each back (Change.Back; nil: nothing does)
+	backs map[*group]func() bool
 }
 
 // stage is how far a member's new version is.
@@ -177,13 +194,18 @@ const (
 	building stage = iota
 	compiled       // nothing of it runs yet, or it is starting
 	up
+	out // it didn't start: the others wait no more for it (together_again.go)
 )
 
 // enter puts states into g, all in one step: none can be the last one the
-// group waits for before the others are in it.
-func (t *together) enter(g *group, states []*state) []*groupMember {
+// group waits for before the others are in it. Until marked is called nothing
+// of the group goes on: with versions from before this change it could be
+// over by the time its last tile is marked, and each would then go live by
+// itself. backs (nil: none): see groupMember.
+func (t *together) enter(g *group, states []*state, backs []func() bool) []*groupMember {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	g.marking++
 	out := make([]*groupMember, len(states))
 	if t.of == nil {
 		t.of = map[*state]*groupMember{}
@@ -194,20 +216,38 @@ func (t *together) enter(g *group, states []*state) []*groupMember {
 		}
 		m := t.of[s]
 		if m == nil {
-			m = &groupMember{s: s, g: g}
+			m = &groupMember{s: s, g: g, backs: map[*group]func() bool{}}
 			t.of[s], g.root().members[s] = m, m
 		} else if a, b := m.g.root(), g.root(); a != b {
 			b.join(a)
 		}
-		m.builders++
+		m.backs[g] = nil
+		if backs != nil {
+			m.backs[g] = backs[i]
+		}
 		out[i] = m
 	}
 	return out
 }
 
+// marked says that every tile that entered with g is marked; tight: there is
+// no room for all of them twice, so what is up of the group goes on.
+func (t *together) marked(g *group, tight bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	g = g.root()
+	if g.tight = g.tight || tight; g.tight {
+		g.on = closeAll(g.on)
+	}
+	g.marking--
+	t.check(g)
+}
+
 // join makes a part of g; the wait that began first counts for both.
 func (g *group) join(a *group) {
 	a.into = g
+	g.marking += a.marking
+	g.tight = g.tight || a.tight
 	for s, m := range a.members {
 		g.members[s] = m
 	}
@@ -236,22 +276,39 @@ func (t *together) has(s *state) bool {
 	return t.memberLocked(s) != nil
 }
 
-// arrive says that s's new version is compiled, or up. others is closed once
-// every other member is that far, or its group waits no more; m nil: s
-// belongs to none.
-func (r *Runner) arrive(s *state, at stage) (m *groupMember, others chan struct{}) {
+// arrive says that s's new version is compiled, or up, or didn't start (out);
+// the caller holds s.mu. others is closed once every other member is that far,
+// or its group waits no more; m nil: there is nobody to wait for.
+//
+// A version whose tile changed since its build began never arrives. It has
+// nothing of that change, and the others would take over beside it for as
+// long as its next build takes. It is built again in its place
+// (errBuildAgain). Where nothing serves the tile, or a deploy waits for its
+// turn, it goes on by itself, and the next one arrives.
+func (r *Runner) arrive(s *state, at stage) (m *groupMember, others <-chan struct{}, err error) {
 	t := &r.tog
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if m = t.memberLocked(s); m == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	g := m.g.root()
-	m.at, others = at, make(chan struct{})
-	if at == up {
-		g.on = append(g.on, others)
-	} else {
-		g.ready = append(g.ready, others)
+	if s.dirty {
+		if m.at = building; s.aloneLocked() {
+			return nil, nil, nil
+		}
+		s.takeAgainLocked()
+		return nil, nil, errBuildAgain
+	}
+	c := make(chan struct{})
+	m.at, others = at, c
+	switch at {
+	case compiled:
+		g.ready = append(g.ready, c)
+	case up:
+		g.on = append(g.on, c)
+	case out: // it isn't one of those that take over: it waits until they are done
+		g.over = append(g.over, c)
 	}
 	if g.stop == nil {
 		g.first = r.now()
@@ -262,7 +319,18 @@ func (r *Runner) arrive(s *state, at stage) (m *groupMember, others chan struct{
 		})
 	}
 	t.check(g)
-	return m, others
+	return m, others, nil
+}
+
+// aloneLocked: a new version of s has nobody to wait for, whatever its group
+// does; the caller holds s.mu.
+func (s *state) aloneLocked() bool { return s.cur == nil || s.tog.turns > 0 }
+
+// takeAgainLocked takes the build of s that follows the one under way, whose
+// version is older than its tile by now; the caller holds s.mu.
+func (s *state) takeAgainLocked() {
+	s.dirty, s.readAt = false, time.Now() // as ensureState takes a build
+	s.servedLocked()
 }
 
 // back says that m's version that waited is built again; false when the
@@ -277,15 +345,25 @@ func (t *together) back(m *groupMember) bool {
 	return true
 }
 
-// done says that one who waited for m's build has its answer: with the last
+// stale says that s's tile has changed: whatever its new version was, compiled
+// or up, the others wait for the next one from this moment on.
+func (t *together) stale(s *state) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if m := t.memberLocked(s); m != nil {
+		m.at = building
+	}
+}
+
+// done says that the Together that made by has its answer for m: with the last
 // of them m leaves a group that still waits, whatever became of its build.
-func (t *together) done(m *groupMember) {
+func (t *together) done(m *groupMember, by *group) {
 	if m == nil {
 		return
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if m.builders--; m.builders > 0 {
+	if delete(m.backs, by); len(m.backs) > 0 {
 		return
 	}
 	g := m.g.root()
@@ -324,14 +402,17 @@ func (t *together) leave(s *state) {
 // check lets those of g that are compiled start when nobody in it is still
 // building, and g take over when all are up.
 func (t *together) check(g *group) {
-	least := up
+	if g.marking > 0 {
+		return
+	}
+	least := out
 	for _, m := range g.members {
 		least = min(least, m.at)
 	}
 	if least >= compiled {
 		g.ready = closeAll(g.ready)
 	}
-	if least == up {
+	if least >= up {
 		t.takeOver(g)
 	}
 }
@@ -357,6 +438,7 @@ func (t *together) takeOver(g *group) {
 			g.left++
 		}
 	}
+	g.took = g.took || g.left > 0
 	g.ready, g.on = closeAll(g.ready), closeAll(g.on)
 	g.settle()
 }
@@ -389,14 +471,48 @@ func (t *together) overOf(g *group) <-chan struct{} {
 // have 50 tiles, and as many compilers at once would take a small machine's
 // memory. A member starts on a turn as well (awaitCompiled): as many starts
 // at once would take its processors, so that most of them miss their health
-// deadline. A turn ends when done is called. Whoever is waited for needs
-// none: a request has to wait for its build, and that request may be the
-// start of one that has a turn. Any other build compiles and starts at once.
-func (t *together) turn(s *state) (done func()) {
-	if !t.has(s) {
-		return func() {}
+// deadline. A turn ends when done is called. Any other build compiles and
+// starts at once.
+//
+// By the time it has one the next turn may be writing its tile. Then nothing
+// is built (errGivenBack): its change is given back to who holds the tile
+// (Change.Back), its version from before serves on, and the group goes on
+// without it. A build that has begun goes on: a compiler reads the tile's own
+// files in its first moments, but the first time a tile has a large
+// dependency only once that is compiled.
+func (r *Runner) turn(s *state) (done func(), err error) {
+	done = func() {}
+	if r.tog.has(s) {
+		done = r.tog.take(s, r.tog.some(&r.tog.compiles))
 	}
-	turns := t.some(&t.compiles)
+	if r.givenBack(s) {
+		done()
+		return func() {}, errGivenBack
+	}
+	return done, nil
+}
+
+// givenBack asks whether the change is given back for which s is about to be
+// built, or started where that reads its files. It isn't where somebody waits
+// for the build.
+func (r *Runner) givenBack(s *state) bool {
+	s.mu.Lock()
+	wanted, backs := s.wantedLocked(), r.backsLocked(s)
+	s.mu.Unlock()
+	if wanted {
+		return false
+	}
+	all := len(backs) > 0
+	for _, back := range backs { // each is a change of its own
+		all = (back != nil && back()) && all
+	}
+	return all
+}
+
+// take waits for one of turns. Whoever is waited for needs none: a request
+// has to wait for its build, and that request may be the start of one that
+// has a turn.
+func (t *together) take(s *state, turns chan struct{}) (done func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for !s.wantedLocked() {
@@ -441,6 +557,7 @@ var (
 	errBuildAgain  = errors.New("its tile changed while it waited: it is built again")
 	errStoppedWait = fmt.Errorf("%w: it was stopped as it was about to take over", errRetryStart)
 	errEndedWait   = fmt.Errorf("the new backend ended by itself before it took over: %w", errExited)
+	errGivenBack   = errors.New("its tile is being changed again: it is built when that is let go") // turn
 )
 
 // awaitCompiled is a new version of s, view v, compiled and about to be
@@ -449,6 +566,18 @@ var (
 // which it gives back before it waits; done ends the one it starts on.
 func (r *Runner) awaitCompiled(s *state, v *registry.Component, turnOver func()) (done func(), err error) {
 	if !r.tog.has(s) {
+		s.mu.Lock()
+		second, lone := s.tog.second, s.tog.tight // together_again.go: many may be started once more in one moment
+		s.tog.second, s.tog.tight = false, false
+		s.mu.Unlock()
+		switch {
+		case second && lone:
+			turnOver()
+			return s.keepLone(r.tog.take(s, r.tog.loneTurn())), nil
+		case second:
+			turnOver()
+			return r.tog.take(s, r.tog.some(&r.tog.starts)), nil
+		}
 		return turnOver, nil
 	}
 	if r.Isolate && sandboxable(v.Manifest.Runtime) {
@@ -456,28 +585,45 @@ func (r *Runner) awaitCompiled(s *state, v *registry.Component, turnOver func())
 			return turnOver, err
 		}
 	}
-	m, others := r.arrive(s, compiled)
+	s.mu.Lock()
+	m, others, err := r.arrive(s, compiled)
+	s.mu.Unlock()
 	if m == nil {
-		return turnOver, nil // its group has taken over meanwhile: it starts as it is
+		return turnOver, err // its group has taken over meanwhile: it starts as it is
 	}
 	turnOver()
 	starts := r.tog.some(&r.tog.starts)
+	lone := r.tog.isTight(m.g)
+	if lone {
+		starts = r.tog.loneTurn() // together_room.go: one after the other
+	}
 	turn, err := r.awaitOthers(s, m, others, &place{}, starts)
 	if !turn {
 		return func() {}, err
 	}
-	return sync.OnceFunc(func() { <-starts }), nil
+	done = sync.OnceFunc(func() { <-starts })
+	if v.Manifest.Runtime != "go" && r.givenBack(s) { // it reads its files as it starts
+		done()
+		return func() {}, errGivenBack
+	}
+	if lone {
+		return s.keepLone(done), nil
+	}
+	return done, nil
 }
 
 // awaitTogether is a new version of s, inst, up and about to be installed:
 // it returns when it may be, at once unless s belongs to a group, or why it
 // may not (notTogether).
 func (r *Runner) awaitTogether(s *state, inst *instance) error {
-	m, others := r.arrive(s, up)
-	if m == nil {
-		return nil
+	s.mu.Lock()
+	inst.lone, s.tog.lone = s.tog.lone, nil // together_room.go
+	m, others, err := r.arrive(s, up)
+	s.mu.Unlock()
+	if m == nil || r.tog.passes(m) {
+		return err
 	}
-	_, err := r.awaitOthers(s, m, others, &place{inst}, nil)
+	_, err = r.awaitOthers(s, m, others, &place{inst}, nil)
 	return err
 }
 
@@ -485,7 +631,7 @@ func (r *Runner) awaitTogether(s *state, inst *instance) error {
 // closed, or the version has nothing to wait for any more, or may not go on
 // (err). turns (nil: it needs none) is where it then takes one, unless
 // somebody waits for it.
-func (r *Runner) awaitOthers(s *state, m *groupMember, others chan struct{}, at *place, turns chan struct{}) (turn bool, err error) {
+func (r *Runner) awaitOthers(s *state, m *groupMember, others <-chan struct{}, at *place, turns chan struct{}) (turn bool, err error) {
 	var ends chan struct{}
 	if at.inst != nil {
 		ends = at.inst.waitCh
@@ -501,7 +647,7 @@ func (r *Runner) awaitOthers(s *state, m *groupMember, others chan struct{}, at 
 		}
 	}()
 	for served, free, ended := false, false, false; ; {
-		alone := s.cur == nil || s.tog.turns > 0
+		alone := s.aloneLocked()
 		if free = free || alone || closed(others); free {
 			others = nil
 		}
@@ -513,8 +659,7 @@ func (r *Runner) awaitOthers(s *state, m *groupMember, others chan struct{}, at 
 		case ended:
 			return turn, errEndedWait
 		case s.dirty && !alone && r.tog.back(m):
-			s.dirty, s.readAt = false, time.Now() // as ensureState takes a build
-			s.servedLocked()
+			s.takeAgainLocked()
 			return turn, errBuildAgain
 		case free && (turns == nil || turn || s.wantedLocked()):
 			return turn, nil
@@ -556,6 +701,8 @@ func closed(c <-chan struct{}) bool {
 func (r *Runner) notTogether(s *state, inst *instance, release func(), why error) error {
 	defer release()
 	switch why {
+	case errGivenBack:
+		return why
 	case errStopping, errStoppedWait: // who stops the others stops it (StopAll, stopState)
 		if inst != nil && inst.waitCh != nil {
 			<-inst.waitCh
@@ -582,7 +729,7 @@ func (r *Runner) takeLocked(ctx context.Context, c *registry.Component, s *state
 	s.lastReq = r.now()   // the idle reaper counts from here, whoever asked
 	s.readAt = time.Now() // the wall clock the watcher's batches carry (watch.Event.At)
 	s.buildDone = make(chan struct{})
-	s.tog.asked = false
+	s.tog.asked, s.tog.said = false, false
 	epoch, up := s.retry.epoch, make(chan struct{})
 	s.tog.up = up
 	r.histCause(ctx, s) // hist.go: why it starts (D386)
@@ -603,7 +750,7 @@ func (r *Runner) takenBuild(c *registry.Component, s *state, epoch int, up <-cha
 			}
 			err = r.runCurrent(c, s)
 		}
-		retry := s.built(err)
+		retry := r.built(s, err)
 		r.moved()
 		r.startEnded(s, err, epoch) // retry.go: a failure that can clear by itself is tried again later
 		if r.fitsNow(r.cgroups(), c.Path, s.dep, err) {
@@ -640,6 +787,11 @@ type Change struct {
 	Dep     string    // the deployment live reload follows
 	Rebuild bool      // false: only its pages changed
 	Saved   time.Time // the last of its saves (ChangedSaved); zero: unknown
+	// Back is asked right before it is built, once it had to wait for that: an
+	// agent may have its tile again by then. True: it has been saved again, and
+	// this change goes live with those saves; nothing is built for it now
+	// (BuildResult.Held). nil: it is built whatever happens.
+	Back func() bool
 }
 
 // Together does what the saves of several tiles ask for, as one step: what
@@ -649,12 +801,14 @@ type Change struct {
 // doesn't build or start. now: a build now, as BuildNow is; else it is that
 // turn's end, where one that isn't running keeps none of the others waiting
 // (later). each is called once for each change, one after the other, after
-// the tiles have taken over; a tile that takes longer than togetherMax, or
-// that is built later, is told of when it is done. Together returns after
-// the last.
+// the tiles have taken over; a tile that takes longer than togetherMax, that
+// is built later, or that takes over by itself (together_room.go) is told of
+// when it is done. Together returns after the last.
 func (r *Runner) Together(ctx context.Context, cs []Change, now bool, each func(i int, res BuildResult)) {
 	g := &group{members: map[*state]*groupMember{}}
 	states, late := make([]*state, len(cs)), make([]bool, len(cs))
+	held, backs := make([]atomic.Bool, len(cs)), make([]func() bool, len(cs))
+	cs = slices.Clone(cs)
 	for i, c := range cs {
 		switch {
 		case !c.Rebuild || !c.C.HasBackend() || r.noGlobal(c.C.Path, c.Dep):
@@ -667,13 +821,25 @@ func (r *Runner) Together(ctx context.Context, cs []Change, now bool, each func(
 		if late[i] = !now && states[i].down(); late[i] {
 			states[i] = nil
 		}
+		// People's partitions build at once, and a tile's instances share the build.
+		if _, parts := r.partitionSpec(c.C.Path); c.Back != nil && !parts {
+			backs[i] = func() bool {
+				if c.Back() {
+					held[i].Store(true)
+				}
+				return held[i].Load()
+			}
+		}
+		cs[i].Back = backs[i]
 	}
-	members := r.tog.enter(g, states)
+	members := r.tog.enter(g, states, backs)
 	began := time.Now()
 	starts, answers := make([]func(), len(cs)), make([]func() BuildResult, len(cs))
 	for i, c := range cs { // all are marked before the first is built
-		starts[i], answers[i] = r.beginChange(ctx, c, now, late[i], began)
+		starts[i], answers[i] = r.beginChange(ctx, c, g, now, late[i], began)
 	}
+	r.tog.marked(g, r.tight(cs, states))
+	over := r.tog.overOf(g)
 	for _, start := range starts {
 		start()
 	}
@@ -684,8 +850,13 @@ func (r *Runner) Together(ctx context.Context, cs []Change, now bool, each func(
 		r.background(func() { // counted: activity.go
 			defer all.Done()
 			res := answers[i]()
-			r.tog.done(members[i])
-			<-r.tog.overOf(g)
+			if held[i].Load() {
+				res = BuildResult{Tile: res.Tile, Deployment: res.Deployment, Backend: true, Held: true, Gen: res.Gen}
+			}
+			r.tog.done(members[i], g)
+			if !r.tog.isTight(g) {
+				<-over
+			}
 			one.Lock()
 			defer one.Unlock()
 			each(i, res)
@@ -699,7 +870,7 @@ func (r *Runner) Together(ctx context.Context, cs []Change, now bool, each func(
 // The state is marked and its build taken in one step: a request between the
 // two would find it dirty, take the build and wait for it, and the request
 // may be another member's start.
-func (r *Runner) beginChange(ctx context.Context, ch Change, now, late bool, began time.Time) (start func(), answer func() BuildResult) {
+func (r *Runner) beginChange(ctx context.Context, ch Change, g *group, now, late bool, began time.Time) (start func(), answer func() BuildResult) {
 	c, dep, primary := ch.C, ch.Dep, ch.Dep == r.primary(ch.C.Path)
 	start, done := func() {}, func() {}
 	var taken *state
@@ -715,6 +886,10 @@ func (r *Runner) beginChange(ctx context.Context, ch Change, now, late bool, beg
 	case !ch.Rebuild || !c.HasBackend():
 		return start, nothing
 	case !now && primary && !ch.Saved.IsZero() && r.hasRead(c, ch.Saved):
+		s := r.stateOf(c.Path, dep)
+		s.mu.Lock()
+		s.tog.with = g // together_again.go
+		s.mu.Unlock()
 		return start, wait // a build that read these saves runs, or has ended
 	}
 	if !now {
@@ -732,7 +907,11 @@ func (r *Runner) beginChange(ctx context.Context, ch Change, now, late bool, beg
 	if s != nil {
 		s.mu.Lock()
 		builds = builds || (s.cur != nil || s.building || s.lastErr != nil) && r.shouldRun(c.Path, dep)
-		s.markLocked()
+		r.markLocked(s)
+		s.tog.with = g // together_again.go
+		if late {
+			s.tog.backs = []func() bool{ch.Back} // it is no member, which would have it
+		}
 		if builds && !late && refused == nil && !s.building {
 			run, taken = r.takeLocked(ctx, c, s), s
 		}
@@ -757,70 +936,4 @@ func (r *Runner) beginChange(ctx context.Context, ch Change, now, late bool, beg
 		return start, nothing
 	}
 	return start, wait
-}
-
-// down says that nothing of s runs and nobody builds it; nil: it never ran.
-func (s *state) down() bool {
-	if s == nil {
-		return true
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.cur == nil && !s.building
-}
-
-// later builds and starts deployment dep of c, which a turn changed and of
-// which nothing runs, and returns once that has ended. taken: whose build it
-// took (nil: a request came first); may: false when it is left for its next
-// request.
-// Nobody is served by it and nobody asked for it, so it takes nothing from
-// anybody. Only a few are built and started at once, on turns of their own:
-// a small machine that started 50 backends at once would see some of them
-// miss their health deadline. Until its turn comes it is an idle tile like
-// any other, which a request, another tile's start say, builds at once. A
-// deployment that isn't the primary needs one of the places those share in
-// the workspace, and is left once half of them are taken. It stops again
-// when nobody comes, as any backend does.
-func (r *Runner) later(ctx context.Context, c *registry.Component, dep string) (taken *state, may bool) {
-	t := &r.tog
-	t.mu.Lock()
-	if t.late == nil {
-		t.late = make(chan struct{}, max(2, runtime.NumCPU()/4))
-	}
-	turns := t.late
-	t.mu.Unlock()
-	select {
-	case turns <- struct{}{}:
-		defer func() { <-turns }()
-	case <-ctx.Done():
-		return nil, false
-	}
-	s, refused := r.runnable(c, dep)
-	if refused != nil { // disabled or removed since
-		return nil, false
-	}
-	t.ahead.Lock()
-	if dep != r.primary(c.Path) && !r.roomAhead(c.Path, dep) {
-		t.ahead.Unlock()
-		return nil, false
-	}
-	var run func() error
-	s.mu.Lock()
-	if s.dirty && !s.building {
-		run, taken = r.takeLocked(ctx, c, s), s
-	}
-	s.mu.Unlock()
-	t.ahead.Unlock()
-	if run != nil {
-		_ = run()
-	}
-	return taken, true
-}
-
-// roomAhead says whether deployment dep of tile, not its primary, may start
-// with nobody asking for it: fewer than half of the places those have are
-// taken, so that one somebody opens finds one.
-func (r *Runner) roomAhead(tile, dep string) bool {
-	tileN, wsN, _ := r.nonPrimaries(tile, dep)
-	return tileN < MaxNonPrimaryPerTile && wsN < MaxNonPrimaryRunning/2
 }

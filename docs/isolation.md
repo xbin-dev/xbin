@@ -1387,6 +1387,16 @@ backend is capped so it degrades *itself*, not the box:
   a raise starts it. Where the machine can swap it is let through, slow; and
   where no old one serves, it is started and the kernel judges it. `pids.max`
   and the CPU share stay one for all.
+- **When the machine itself has no memory left** (or the cgroup that xbind and its
+  sandboxes are in: a container's limit, a unit's `MemoryMax`), the kernel ends a
+  process somewhere. Whatever runs in a sandbox has a higher score for that than
+  xbind, by a quarter of the memory (`oom_score_adj` 250 above xbind's own), so it is
+  a backend, a terminal or a build, not xbind with the whole workspace. Inside a
+  cgroup of its own that changes nothing: all in it have the same. The backend's log
+  says `ended by the kernel: the machine had no memory left`, an alert names the tile
+  for an hour, and nobody is asked to raise that tile's limit. It starts again when it
+  is used. xbind's unit has `OOMPolicy=continue`, so systemd leaves xbind running when
+  one of its processes is ended; keep that in a unit of your own.
 - **Processes** — `pids.max` `max(512, ncpu×8)`: a fork bomb hits its own
   ceiling. This is also the practical cap on **namespace/mount exhaustion** —
   every user/mount/pid namespace needs a process, so `pids.max` bounds how many

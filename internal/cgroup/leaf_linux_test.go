@@ -418,6 +418,10 @@ func TestPrepare(t *testing.T) {
 	if p.OOMKills("sbx-none") != 0 || p.OOMKills("../x") != 0 || (&Manager{}).OOMKills("sbx-a") != 0 {
 		t.Error("OOMKills of a missing leaf, a bad name or with cgroups off")
 	}
+	// OOMs its oom
+	if n := p.OOMs("sbx-a"); n != 2 || p.OOMs("../x") != 0 || (&Manager{}).OOMs("sbx-a") != 0 {
+		t.Errorf("OOMs = %d, want 2, and 0 of a bad name or with cgroups off", n)
+	}
 }
 
 // TestSplitLeafRemoved: a tile sandbox's leaf has agent/ and sessions/
@@ -532,5 +536,35 @@ func TestBothLeafLayouts(t *testing.T) {
 		if _, err := os.Stat(d); !os.IsNotExist(err) {
 			t.Errorf("%s survived the sweep", d)
 		}
+	}
+}
+
+// What a cgroup holds is what only a swap could take from it: files it has
+// read, and the kernel's own caches of them, are anybody's who needs room.
+func TestHeld(t *testing.T) {
+	dir := t.TempDir()
+	m := &Manager{base: dir, enabled: true}
+	leaf := filepath.Join(dir, DirName("a"))
+	if err := os.Mkdir(leaf, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if n, ok := m.Held("a"); ok || n != 0 {
+		t.Errorf("without memory accounting: %d %v", n, ok)
+	}
+	write := func(f, s string) {
+		if err := os.WriteFile(filepath.Join(leaf, f), []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("memory.current", "1000\n")
+	if n, ok := m.Held("a"); !ok || n != 1000 {
+		t.Errorf("without memory.stat: %d %v", n, ok)
+	}
+	write("memory.stat", "anon 500\nfile 380\nshmem 80\ninactive_file 200\nactive_file 100\nslab_reclaimable 50\nslab_unreclaimable 20\n")
+	if n, ok := m.Held("a"); !ok || n != 650 {
+		t.Errorf("holds %d %v, want 650", n, ok)
+	}
+	if n, ok := (&Manager{}).Held("a"); ok || n != 0 {
+		t.Errorf("with cgroups off: %d %v", n, ok)
 	}
 }

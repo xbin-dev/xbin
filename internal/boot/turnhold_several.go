@@ -21,6 +21,9 @@ package boot
 //   - Before each, every save made in these tiles so far is waited for
 //     (settleSaves): a tile saved in the last moment would go live by itself
 //     otherwise.
+//   - A tile that has to wait for its turn to compile may be held and saved
+//     again by then: its change is given back, and goes live with those saves
+//     (runner.Change.Back, turnhold.Tracker.TakeBack).
 //   - A tile that fails has its pages reloaded right before that is said, as
 //     after any save (goTogether): a reload ends a failure for whoever shows
 //     one.
@@ -28,6 +31,7 @@ package boot
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -68,6 +72,7 @@ type several struct {
 	run     together
 	failing func(tile, dep string) string                                       // why the deployment's last build or start failed; ""
 	waits   func(tile string) bool                                              // saves of it wait for another session
+	back    func(tile string, w turnhold.Withheld) bool                         // turnhold.Tracker.TakeBack; nil: never
 	rest    func(id string) (mark uint64, rests, inTurn bool)                   // term.Manager.AgentRest
 	tell    func(ctx context.Context, id string, mark uint64, text string) bool // term.Manager.AgentTell
 	goesOn  func(id string) string                                              // term.Manager.StandsFor; nil: none is opened again
@@ -80,7 +85,8 @@ type several struct {
 func (st *State) wireSeveral(t *turnhold.Tracker, gate liveGate) {
 	sv := &several{reg: st.Reg, gate: gate, hub: st.Hub, run: st.Run,
 		failing: func(tile, dep string) string { return st.Run.DeploymentStatus(tile, dep).Error },
-		waits:   func(tile string) bool { h := t.StatusOf(tile); return h.Held && h.Changed > 0 }}
+		waits:   func(tile string) bool { h := t.StatusOf(tile); return h.Held && h.Changed > 0 },
+		back:    t.TakeBack}
 	st.several = sv
 	st.settling = &settling{saves: st.settleSaves, going: st.goesLive}
 	t.Settle = st.settleSaves
@@ -153,13 +159,14 @@ func (sv *several) release(l turnhold.LetGo) {
 func (sv *several) drive(changed []turnhold.Changed, passed func(tile string)) map[string]turnhold.Built {
 	out := map[string]turnhold.Built{}
 	reload, restart, saved := map[string]*registry.Component{}, map[string]bool{}, map[string]time.Time{}
+	was := map[string]turnhold.Withheld{}
 	for _, ch := range changed {
 		c, ok := sv.reg.Component(ch.Tile)
 		if !ok || c.Sealed || sv.gate == nil {
 			out[ch.Tile] = turnhold.Built{Err: noSuchTile(ch.Tile)}
 			continue
 		}
-		reload[ch.Tile], restart[ch.Tile], saved[ch.Tile] = c, ch.Restart, ch.Saved
+		reload[ch.Tile], restart[ch.Tile], saved[ch.Tile], was[ch.Tile] = c, ch.Restart, ch.Saved, ch.Withheld
 		if _, err := buildTarget(sv.gate, c); err != nil {
 			out[ch.Tile] = turnhold.Built{Err: err}
 		}
@@ -179,8 +186,16 @@ func (sv *several) drive(changed []turnhold.Changed, passed func(tile string)) m
 	ctx, cancel := context.WithTimeout(context.Background(), releaseMax)
 	defer cancel()
 	sv.goTogether(ctx, group, false, func(lt liveTarget) runner.Change {
-		return runner.Change{C: lt.c, Dep: lt.dep, Rebuild: lt.restart, Saved: saved[lt.c.Path]}
+		ch := runner.Change{C: lt.c, Dep: lt.dep, Rebuild: lt.restart, Saved: saved[lt.c.Path]}
+		if sv.back != nil {
+			ch.Back = func() bool { return sv.back(lt.c.Path, was[lt.c.Path]) }
+		}
+		return ch
 	}, func(lt liveTarget, res runner.BuildResult) {
+		if res.Held {
+			out[lt.c.Path] = turnhold.Built{BuildResult: res, Err: errHeldAgain}
+			return
+		}
 		out[lt.c.Path] = turnhold.Built{BuildResult: res}
 		if aware, _ := sv.gate.Branches(lt.c.Path, lt.dep); aware {
 			sv.gate.NoteBranch(lt.c.Path)
@@ -221,6 +236,10 @@ func (sv *several) goTogether(ctx context.Context, targets []liveTarget, now boo
 	}
 	sv.run.Together(ctx, cs, now, func(i int, res runner.BuildResult) {
 		lt := targets[i]
+		if res.Held { // nothing of it was built, and its pages are as they were
+			each(lt, res)
+			return
+		}
 		if res.OK || !said[i].Load() {
 			sv.hub.Publish(lt.event())
 			if !res.OK && !res.Stopped && ctx.Err() == nil && sv.failing != nil {
@@ -232,6 +251,9 @@ func (sv *several) goTogether(ctx context.Context, targets []liveTarget, now boo
 		each(lt, res)
 	})
 }
+
+// errHeldAgain: a turn was writing in the tile by the time it was to be built.
+var errHeldAgain = errors.New("it is being changed again, and goes live with that")
 
 func noSuchTile(tile string) error {
 	return &dpe{Status: http.StatusNotFound, Msg: "no such tile: " + tile}

@@ -270,8 +270,9 @@ func TestPartitionWiring(t *testing.T) {
 // testGen is a generation of a person's partition for the adapter's test.
 type testGen struct{ sock string }
 
-func (g testGen) Sock() string  { return g.sock }
-func (g testGen) Retired() bool { return false }
+func (g testGen) Sock() string      { return g.sock }
+func (g testGen) Retired() bool     { return false }
+func (g testGen) Answering() func() { return func() {} }
 func (g testGen) Dial(context.Context) (net.Conn, error) {
 	return nil, errors.New("never dialed")
 }

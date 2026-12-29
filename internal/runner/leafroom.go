@@ -278,12 +278,14 @@ func (r *Runner) fitsNow(cg cgroupOps, tile, dep string, err error) bool {
 // from them, bytes. A page that forked processes share counts once
 // (Pss_Anon), one they gave back but still have (LazyFree) not at all, and a
 // process that can't be read as nothing.
-func privateMem(inst *instance) int64 {
+func privateMem(inst *instance) int64 { return privateMemIn(procChildren(), inst) }
+
+func privateMemIn(children map[int][]int, inst *instance) int64 {
 	if inst.cmd == nil || inst.cmd.Process == nil {
 		return 0
 	}
 	var n int64
-	for _, pid := range procDescendants(procChildren(), inst.cmd.Process.Pid) {
+	for _, pid := range procDescendants(children, inst.cmd.Process.Pid) {
 		b, _ := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/smaps_rollup")
 		n += max(0, kibOf(b, "Pss_Anon")-kibOf(b, "LazyFree")) << 10
 	}

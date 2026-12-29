@@ -92,6 +92,7 @@ type PartitionGen interface {
 	Sock() string
 	Dial(ctx context.Context) (net.Conn, error)
 	Retired() bool
+	Answering() (done func())
 }
 
 // errNoPartitionRunner answers a call reaching a user partition on an
