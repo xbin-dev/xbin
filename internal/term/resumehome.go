@@ -21,6 +21,8 @@ package term
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/agent"
@@ -150,12 +152,15 @@ func (m *Manager) homeHeldJudge(p auth.Principal) func(HistoryMeta) (homeHeld, b
 		if bad != "" || tile == "" {
 			return homeHeld{}, false
 		}
-		why, seen := fresh[tile]
+		there, _ := m.tilesThere(meta.Tiles) // of a session on several: each has to let the home in
+		others := slices.DeleteFunc(there, func(t string) bool { return t == tile })
+		key := strings.Join(append([]string{tile}, others...), "\x00")
+		why, seen := fresh[key]
 		if !seen {
-			if pl := m.homePlanFor(p, tile, false); pl.guarded && pl.mode == HomeFresh {
+			if pl := m.homePlanOn(p, tile, others, false); pl.guarded && pl.mode == HomeFresh {
 				why = pl.why
 			}
-			fresh[tile] = why
+			fresh[key] = why
 		}
 		if why == "" {
 			return homeHeld{}, false

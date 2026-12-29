@@ -34,7 +34,7 @@ func analysisRig(t *testing.T) (*agentRig, auth.Principal, string, *[]string) {
 	r.m.AgentTools = reg
 	var mu sync.Mutex
 	holds := []string{}
-	r.m.TurnHold = func(tile, sid, ref string, on bool) {
+	r.m.TurnHold = func(sid string, _ []HeldTile, on bool) {
 		mu.Lock()
 		holds = append(holds, sid)
 		mu.Unlock()

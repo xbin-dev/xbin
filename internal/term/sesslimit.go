@@ -13,6 +13,7 @@ package term
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/sesslimits"
@@ -32,15 +33,36 @@ type SessionLimits interface {
 // mounts and the tile it is on.
 type OpenSession struct {
 	HomeKey, Tile string
+	// Others are the tiles beside it, of a session on several: it is one
+	// session, and one on the tiles of each org that owns one of them.
+	Others []string
+}
+
+// Orgs is the orgs whose limit counts s, each once: of is an org by a tile
+// it owns ("" none).
+func (s OpenSession) Orgs(of func(tile string) string) []string {
+	var out []string
+	for _, t := range append([]string{s.Tile}, s.Others...) {
+		if org := of(t); org != "" && !slices.Contains(out, org) {
+			out = append(out, org)
+		}
+	}
+	return out
 }
 
 // OpenSessions lists every live session for counting (the limits' views).
 func (m *Manager) OpenSessions() []OpenSession {
+	return m.openSessionsBut(nil)
+}
+
+func (m *Manager) openSessionsBut(but *Session) []OpenSession {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := make([]OpenSession, 0, len(m.sessions))
 	for _, s := range m.sessions {
-		out = append(out, OpenSession{HomeKey: s.homeKey, Tile: s.onTileOrCwd()})
+		if s != but {
+			out = append(out, OpenSession{HomeKey: s.homeKey, Tile: s.onTileOrCwd(), Others: otherNames(s.others)})
+		}
 	}
 	return out
 }
@@ -65,7 +87,7 @@ func (m *Manager) admitSession(o *openOpts, tile string) error {
 	if o.traceRead { // no session: a past session's trace reader, bounded on its own (tracehist.go)
 		return nil
 	}
-	if r := m.limitRefusal(o.userID, o.homeKey, tile, nil); r != nil {
+	if r := m.limitRefusal(o.userID, o.homeKey, tileSet{first: tile, others: otherNames(o.others)}, nil, nil); r != nil {
 		return fmt.Errorf("%w%w", r, errLimit)
 	}
 	return nil
@@ -76,42 +98,57 @@ func (m *Manager) admitSession(o *openOpts, tile string) error {
 // opens one (a workspace agent's start, which then looks at its own
 // finished sessions: D321). The open itself judges again (admitSession).
 func (m *Manager) SessionRefusal(p auth.Principal, tile string) *sesslimits.Refusal {
-	return m.limitRefusal(p.UserID, HomeKey(p), tile, nil)
+	return m.limitRefusal(p.UserID, HomeKey(p), tileSet{first: tile}, nil, nil)
 }
 
 // SessionRefusalAfter is SessionRefusal once p's sessions on the tiles of
 // more are open too: a plan's start line, judged with the starts the lines
 // before it would open (D329).
 func (m *Manager) SessionRefusalAfter(p auth.Principal, tile string, more []string) *sesslimits.Refusal {
-	return m.limitRefusal(p.UserID, HomeKey(p), tile, more)
+	return m.limitRefusal(p.UserID, HomeKey(p), tileSet{first: tile}, more, nil)
 }
 
 // limitRefusal counts homeKey's sessions — and as many more on the tiles
-// of more — against what applies to userID opening one on tile.
-func (m *Manager) limitRefusal(userID, homeKey, tile string, more []string) *sesslimits.Refusal {
-	caps := m.capsFor(userID, tile)
-	all := m.OpenSessions() // (never under m.mu below: the broker's answers take the users store's lock)
+// of more, and without but, the one a restart ends — against what applies
+// to userID opening one on set: the person's limit and the workspace's once,
+// and each org's that owns one of its tiles.
+func (m *Manager) limitRefusal(userID, homeKey string, set tileSet, more []string, but *Session) *sesslimits.Refusal {
+	all := m.openSessionsBut(but) // (never under m.mu below: the broker's answers take the users store's lock)
 	for _, t := range more {
 		all = append(all, OpenSession{HomeKey: homeKey, Tile: t})
 	}
-	person, inOrg := 0, 0
 	orgOf := map[string]string{}
+	org := func(tile string) string {
+		if m.SessionLimits == nil {
+			return ""
+		}
+		o, ok := orgOf[tile]
+		if !ok {
+			o = m.SessionLimits.TileOrg(tile)
+			orgOf[tile] = o
+		}
+		return o
+	}
+	person, inOrg := 0, map[string]int{}
 	for _, s := range all {
 		if s.HomeKey != homeKey {
 			continue
 		}
 		person++
-		if caps.Org.ID == "" || m.SessionLimits == nil {
-			continue
-		}
-		org, ok := orgOf[s.Tile]
-		if !ok {
-			org = m.SessionLimits.TileOrg(s.Tile)
-			orgOf[s.Tile] = org
-		}
-		if org == caps.Org.ID {
-			inOrg++
+		for _, o := range s.Orgs(org) {
+			inOrg[o]++
 		}
 	}
-	return caps.Check(len(all), person, inOrg)
+	asked := map[string]bool{}
+	for _, t := range set.all() {
+		caps := m.capsFor(userID, t)
+		if asked[caps.Org.ID] {
+			continue
+		}
+		asked[caps.Org.ID] = true
+		if r := caps.Check(len(all), person, inOrg[caps.Org.ID]); r != nil {
+			return r
+		}
+	}
+	return nil
 }

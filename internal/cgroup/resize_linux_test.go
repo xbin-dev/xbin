@@ -123,3 +123,21 @@ func TestMaySwap(t *testing.T) {
 		t.Error("what can't be known isn't taken for yes")
 	}
 }
+
+// A session on several tiles has the memory of several, and one tile's caps
+// otherwise; without a memory cap it stays without.
+func TestAddTimes(t *testing.T) {
+	m, f := newFakeCgroupfs(t, Limits{MemMax: 2 << 30, PidsMax: 512, CPUWeight: 100})
+	m.AddTimes("term-1", 4242, 3)
+	if got := f.file("term-1", "memory.max"); got != "6442450944" {
+		t.Errorf("three tiles: memory.max %q", got)
+	}
+	if got := f.file("term-1", "pids.max"); got != "512" {
+		t.Errorf("three tiles: pids.max %q", got)
+	}
+	m, f = newFakeCgroupfs(t, Limits{PidsMax: 512})
+	m.AddTimes("term-1", 4242, 3)
+	if got := f.file("term-1", "memory.max"); got != "" && got != "max" {
+		t.Errorf("no cap, times three: %q", got)
+	}
+}

@@ -44,6 +44,7 @@ func (s *Server) agentProviderRows(r *http.Request, cwd string, all bool) []prov
 	if cwd != "" {
 		cwd = s.sessionTile(cwd) // a directory inside a tile: what may run there is the tile's
 	}
+	var others []string // (the tiles beside it, for a session on several: severalproviders.go)
 	var out []providerRow
 	if cwd == "" || s.Term == nil || !p.CanReadTile(cwd) || (p.Component != "" && p.Component != cwd) {
 		out = make([]providerRow, len(provs))
@@ -52,6 +53,7 @@ func (s *Server) agentProviderRows(r *http.Request, cwd string, all bool) []prov
 		}
 		cwd = ""
 	} else {
+		others = s.otherTiles(r, cwd)
 		out = make([]providerRow, 0, len(provs))
 		for _, pr := range provs {
 			why := ""
@@ -59,6 +61,9 @@ func (s *Server) agentProviderRows(r *http.Request, cwd string, all bool) []prov
 				why = err.Error()
 			} else {
 				why = s.connectorOnlyWhyNot(p, cwd, pr)
+			}
+			if why == "" {
+				why = s.whyNotOn(p, others, pr)
 			}
 			switch {
 			case why == "":
@@ -68,7 +73,7 @@ func (s *Server) agentProviderRows(r *http.Request, cwd string, all bool) []prov
 			}
 		}
 	}
-	out = s.withHarnessFacts(r, s.withAgentLLM(r, cwd, out))
+	out = s.withHarnessFacts(r, s.withAgentLLM(r, cwd, out, others...))
 	if id := defaultProvider(out, s.savedHarness(p)); id != "" {
 		for i := range out {
 			out[i].Default = out[i].ID == id

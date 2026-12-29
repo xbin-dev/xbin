@@ -29,6 +29,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -47,11 +48,14 @@ import (
 type HistoryScope struct {
 	Home   string
 	ViewAs bool
+	// notSeveral keeps out the past sessions on several tiles: they are
+	// their person's alone, read signed in as themselves (severalhist.go).
+	notSeveral bool
 }
 
 // HistoryOf is p's history scope.
 func HistoryOf(p auth.Principal) HistoryScope {
-	return HistoryScope{Home: HomeKey(p), ViewAs: p.ViewAs()} // a preview reads the person's own history (D234)
+	return HistoryScope{Home: HomeKey(p), ViewAs: p.ViewAs(), notSeveral: p.ViewAs() || p.Agent != "" || p.Component != ""} // a preview reads the person's own history (D234)
 }
 
 // OwnHistory is home's scope as the person themselves.
@@ -60,22 +64,27 @@ func OwnHistory(home string) HistoryScope { return HistoryScope{Home: home} }
 const (
 	historyKeep    = 20 // past sessions kept per (user × tile), runs of scheduled jobs aside
 	historyKeepJob = 10 // runs kept per scheduled job (D346)
+
+	historyKeepSeveral = 40 // past sessions on several tiles kept per person
 )
 
 // HistoryMeta is one past session (GET /api/xbin/agent/history).
 type HistoryMeta struct {
-	ID           string `json:"id"`
-	Cwd          string `json:"cwd"`
-	Provider     string `json:"provider"`
-	Mode         string `json:"mode,omitempty"`
-	Name         string `json:"name,omitempty"`
-	Created      string `json:"created"`
-	Ended        string `json:"ended"`
-	Turns        uint64 `json:"turns"`
-	Preview      string `json:"preview,omitempty"`      // the first prompt, one line
-	ACPSessionID string `json:"acpSessionId,omitempty"` // the agent's own id for it
-	Loadable     bool   `json:"loadable"`               // the agent can reopen it (resume)
-	Deployment   string `json:"deployment,omitempty"`   // the session's named target (D127p); absent: it followed the primary
+	ID  string `json:"id"`
+	Cwd string `json:"cwd"`
+	// Tiles: every tile of a session on several (several.go), the first —
+	// Cwd's — first; absent for one on a single tile
+	Tiles        []string `json:"tiles,omitempty"`
+	Provider     string   `json:"provider"`
+	Mode         string   `json:"mode,omitempty"`
+	Name         string   `json:"name,omitempty"`
+	Created      string   `json:"created"`
+	Ended        string   `json:"ended"`
+	Turns        uint64   `json:"turns"`
+	Preview      string   `json:"preview,omitempty"`      // the first prompt, one line
+	ACPSessionID string   `json:"acpSessionId,omitempty"` // the agent's own id for it
+	Loadable     bool     `json:"loadable"`               // the agent can reopen it (resume)
+	Deployment   string   `json:"deployment,omitempty"`   // the session's named target (D127p); absent: it followed the primary
 	// Origin is "agent" for a session the person's workspace agent opened
 	// (delegate.go); Agent names that component (kept in the file only).
 	Origin string `json:"origin,omitempty"`
@@ -157,6 +166,9 @@ func (m *Manager) partitionHistoryRoot(h HistoryScope) string {
 // sessionHistoryDir is where s's transcript goes: its partition's on a
 // partitioned tile, else its person's own per tile.
 func (m *Manager) sessionHistoryDir(s *Session) string {
+	if s.several() { // a place of their own (severalhist.go)
+		return m.severalHistoryDir(s.homeKey, s.partKey())
+	}
 	if s.part.key != "" {
 		return filepath.Join(m.Root, "data", "agent-history", partHistoryDir, s.part.key, util.TileKey(s.part.tile))
 	}
@@ -182,7 +194,7 @@ func (m *Manager) saveHistoryEntry(s *Session) bool {
 	name, born := s.name, s.born
 	s.mu.Unlock()
 	f := historyFile{Meta: HistoryMeta{
-		ID: s.ID, Cwd: s.Cwd, Provider: prov, Mode: mode, Name: name,
+		ID: s.ID, Cwd: s.Cwd, Tiles: s.set().named(), Provider: prov, Mode: mode, Name: name,
 		Created: born.UTC().Format(time.RFC3339), Ended: time.Now().UTC().Format(time.RFC3339),
 		Turns: turns, Preview: firstPrompt(evs), ACPSessionID: acpID, Loadable: loadable && acpID != "",
 		Deployment: s.target.Deployment, Origin: originOf(s.origin), Agent: s.origin,
@@ -280,6 +292,12 @@ func historyMetaFrom(r io.Reader) (HistoryMeta, bool) {
 // when cwd != "" — minus the tiles they may no longer open a terminal on
 // (`may` as in ListFor; nil = no filter). Never nil.
 func (m *Manager) ListHistory(h HistoryScope, cwd string, may func(rel string) bool) []HistoryMeta {
+	return m.ListHistoryOf(h, cwd, false, may)
+}
+
+// ListHistoryOf is ListHistory; several: with cwd, also the sessions on
+// several tiles that had cwd's among their others.
+func (m *Manager) ListHistoryOf(h HistoryScope, cwd string, several bool, may func(rel string) bool) []HistoryMeta {
 	out := []HistoryMeta{}
 	type dir struct{ path, cwd string } // cwd: only entries of that cwd (a partition dir holds its tile's sub-paths too)
 	var dirs []dir
@@ -295,6 +313,9 @@ func (m *Manager) ListHistory(h HistoryScope, cwd string, may func(rel string) b
 			}
 			dirs = append(dirs, dir{filepath.Join(part, util.TileKey(tile)), cwd})
 		}
+		for _, d := range m.severalHistoryDirs(h) { // the entry says which tiles
+			dirs = append(dirs, dir{d, cwd})
+		}
 	} else {
 		for _, root := range []string{m.historyRoot(h.Home), part} {
 			if root == "" {
@@ -302,7 +323,7 @@ func (m *Manager) ListHistory(h HistoryScope, cwd string, may func(rel string) b
 			}
 			ents, _ := os.ReadDir(root)
 			for _, e := range ents {
-				if e.IsDir() {
+				if e.IsDir() && !(h.notSeveral && e.Name() == severalHistoryDirName) {
 					dirs = append(dirs, dir{path: filepath.Join(root, e.Name())})
 				}
 			}
@@ -315,7 +336,7 @@ func (m *Manager) ListHistory(h HistoryScope, cwd string, may func(rel string) b
 				continue
 			}
 			meta, ok := readHistoryMeta(filepath.Join(d.path, e.Name()))
-			if !ok || (may != nil && !may(m.historyTile(meta))) || (d.cwd != "" && meta.Cwd != d.cwd) {
+			if !ok || (may != nil && !m.HistoryMay(meta, may)) || d.cwd != "" && meta.Cwd != d.cwd && !(several && slices.Contains(meta.Tiles, d.cwd)) {
 				continue
 			}
 			if h.ViewAs && (meta.Signin || encKept(meta)) {
@@ -340,6 +361,9 @@ func (m *Manager) historyPath(h HistoryScope, id string) (path string, fromPart 
 			continue
 		}
 		if matches, _ := filepath.Glob(filepath.Join(root, "*", id+".json")); len(matches) > 0 {
+			if h.notSeveral && filepath.Base(filepath.Dir(matches[0])) == severalHistoryDirName {
+				return "", false, ErrNoSession
+			}
 			if h.ViewAs { // never a session that ran on the person's saved sign-in — meta, transcript or removal
 				if meta, ok := readHistoryMeta(matches[0]); !ok {
 					return "", false, ErrNoSession
@@ -430,6 +454,9 @@ func (m *Manager) pruneHistory(dir string) {
 	}
 	for job, all := range groups {
 		keep := historyKeep
+		if filepath.Base(dir) == severalHistoryDirName {
+			keep = historyKeepSeveral
+		}
 		if job != "" {
 			keep = historyKeepJob
 		}

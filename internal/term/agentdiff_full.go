@@ -75,7 +75,7 @@ func (s *snapper) remember(key, from, to string) {
 
 // fullDiff is key's complete git patch (file narrows it to one path, as git
 // prints it), cut at a line past fullPatchCap (truncated).
-func (s *snapper) fullDiff(ctx context.Context, key, file string) (patch []byte, truncated bool, err error) {
+func (s *snapper) fullDiff(ctx context.Context, key, file string, under ...string) (patch []byte, truncated bool, err error) {
 	if s == nil {
 		return nil, false, ErrNoDiff
 	}
@@ -95,7 +95,8 @@ func (s *snapper) fullDiff(ctx context.Context, key, file string) (patch []byte,
 	}
 	defer func() { <-fullDiffSlots }()
 	args := []string{"--git-dir=" + s.gitDir, "-c", "core.quotePath=false",
-		"diff-tree", "-r", "-M", "-p", "--no-color", "--no-ext-diff", "--no-textconv", r.from, r.to}
+		"diff-tree", "-r", "-M", "-p", "--no-color", "--no-ext-diff", "--no-textconv"}
+	args = append(append(args, under...), r.from, r.to)
 	if file != "" {
 		// literal: no pathspec magic (":(exclude)…", globs) from a query string
 		args = append(args, "--", ":(literal)"+file)
@@ -138,7 +139,14 @@ func cleanDiffPath(p string) (string, bool) {
 // without its cap — optionally narrowed to one file. ErrNoDiff when the
 // session kept no snapshot for it.
 func (m *Manager) AgentDiff(ctx context.Context, id, toolCallID string, turn int64, file string) ([]byte, bool, error) {
-	_, st, err := m.agentOf(id)
+	return m.AgentDiffOn(ctx, id, "", toolCallID, turn, file)
+}
+
+// AgentDiffOn is AgentDiff of one tile of a session on several ("": of
+// all of them it changed, one after the other, each file under its tile's
+// path).
+func (m *Manager) AgentDiffOn(ctx context.Context, id, tile, toolCallID string, turn int64, file string) ([]byte, bool, error) {
+	s, st, err := m.agentOf(id)
 	if err != nil {
 		return nil, false, err
 	}
@@ -149,6 +157,9 @@ func (m *Manager) AgentDiff(ctx context.Context, id, toolCallID string, turn int
 	key := "tool:" + toolCallID
 	if toolCallID == "" {
 		key = "turn:" + strconv.FormatInt(turn, 10)
+	}
+	if tile != "" || s.several() {
+		return st.snap.fullDiffOn(ctx, s.set(), tile, key, file)
 	}
 	return st.snap.fullDiff(ctx, key, file)
 }

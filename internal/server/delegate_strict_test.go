@@ -33,6 +33,27 @@ func errorOfRec(rec *httptest.ResponseRecorder) string {
 	return e.Error + " " + e.Refusal
 }
 
+// A session on several tiles is its person's to start (D441): the card shows
+// one, so a workspace agent's start that names any is refused by name, filed,
+// rehearsed and made.
+func TestAStartOnSeveralTilesIsNoAgents(t *testing.T) {
+	w := delegateWorld(t)
+	alice := delegateCred("d-alice")
+	for _, tiles := range []string{`["apps/x","apps/y"]`, `[]`} {
+		body := `{"cwd":"apps/x","kind":"agent","prompt":"Tidy README","tiles":` + tiles + `}`
+		const says = `the member "tiles" is not a workspace agent's to send`
+		if rec := w.fileRaw(alice, "/api/xbin/term/sessions", body); rec.Code != 400 || !strings.Contains(errorOfRec(rec), says) {
+			t.Errorf("filed %s: %d %s", body, rec.Code, rec.Body.String())
+		}
+		if rec := w.do(w.full, "POST", "/api/xbin/term/sessions", body, alice, header(HeaderDryRun, "1")); !strings.Contains(rec.Body.String(), `"allowed":false`) || !strings.Contains(errorOfRec(rec), says) {
+			t.Errorf("the dry run of %s: %d %s", body, rec.Code, rec.Body.String())
+		}
+		if rec := w.do(w.full, "POST", "/api/xbin/term/sessions", body, alice); rec.Code != 400 || !strings.Contains(errorOfRec(rec), says) {
+			t.Errorf("made %s: %d %s", body, rec.Code, rec.Body.String())
+		}
+	}
+}
+
 func TestAStartIsReadOneWayOnly(t *testing.T) {
 	w := delegateWorld(t)
 	alice := delegateCred("d-alice")

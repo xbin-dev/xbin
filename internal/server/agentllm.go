@@ -93,8 +93,8 @@ type providerSaved struct {
 // withAgentLLM is rows with each one's `llm`, while the workspace's LLM
 // connector is offered to agent sessions; rows as they are otherwise. tile
 // is the tile the session would open on ("" none: the caller named none,
-// or one they can't read).
-func (s *Server) withAgentLLM(r *http.Request, tile string, rows []providerRow) []providerRow {
+// or one they can't read); others the tiles beside it.
+func (s *Server) withAgentLLM(r *http.Request, tile string, rows []providerRow, others ...string) []providerRow {
 	if s.Term == nil {
 		return rows
 	}
@@ -103,7 +103,7 @@ func (s *Server) withAgentLLM(r *http.Request, tile string, rows []providerRow) 
 	for i, row := range rows {
 		provs[i] = row.Provider
 	}
-	llm := s.Term.AgentLLM(p.UserID, s.Term.LoginKey(p, tile), tile, provs) // the home a session there mounts
+	llm := s.Term.AgentLLM(p.UserID, s.Term.LoginKey(p, tile), tile, provs, others...) // the home a session there mounts
 	for i := range rows {
 		rows[i].LLM = llm[rows[i].ID]
 		rows[i].Saved = s.providerSaved(p, tile, rows[i].Provider, rows[i].LLM)

@@ -134,16 +134,20 @@ func boundaryReqs() map[string][]boundaryReq {
 		"POST /code/pr/comment":           {{body: map[string]any{"target": P, "n": 1, "body": "c"}}},
 		"POST /code/pr/state":             {{body: map[string]any{"target": P, "n": 1, "state": "rejected"}}},
 		"GET /term-net":                   {{path: "/term-net?tile=" + P}},
+		"GET /term/sessions/tiles":        {{path: "/term/sessions/tiles?cwd=" + P, other: "your account doesn't have terminal access to this tile"}},
 		"GET /tile-build":                 {{path: "/tile-build?tile=" + P}},
 		"POST /tile-build":                {{path: "/tile-build?tile=" + P}},
-		"POST /term/sessions":             {{body: map[string]any{"cwd": P, "kind": "agent", "provider": "claude"}}},
-		"GET /agent/jobs":                 {{path: "?tile=" + P, person: true}}, // scheduled jobs (D346): a person's, on a tile that runs an agent
-		"POST /agent/jobs":                {{body: map[string]any{"tile": P, "name": "n", "cadence": "@daily", "prompt": "p"}, person: true}},
-		"GET /checkpoints/{rest...}":      {{path: "/checkpoints/" + P + ".git/info/refs?service=git-upload-pack"}},
-		"DELETE /sandboxes/{name}":        {{path: "/sandboxes/x?tile=" + P}},
-		"GET /tiles/runtime":              q,
-		"GET /tiles/runtime/peers":        q,
-		"POST /sandboxes/{name}/stop":     {{path: "/sandboxes/x/stop?tile=" + P}},
+		"POST /term/sessions": {{body: map[string]any{"cwd": P, "kind": "agent", "provider": "claude"}},
+			{body: map[string]any{"cwd": "apps/plain", "tiles": []string{"apps/plain", P}, "kind": "agent", "provider": "claude"}}},
+		// (a session that is there refuses it as a start does: term's TestSeveralRestart)
+		"POST /term/sessions/{id}/restart": {{body: map[string]any{"tiles": []string{"apps/plain", P}}, other: "no such session"}},
+		"GET /agent/jobs":                  {{path: "?tile=" + P, person: true}}, // scheduled jobs (D346): a person's, on a tile that runs an agent
+		"POST /agent/jobs":                 {{body: map[string]any{"tile": P, "name": "n", "cadence": "@daily", "prompt": "p"}, person: true}},
+		"GET /checkpoints/{rest...}":       {{path: "/checkpoints/" + P + ".git/info/refs?service=git-upload-pack"}},
+		"DELETE /sandboxes/{name}":         {{path: "/sandboxes/x?tile=" + P}},
+		"GET /tiles/runtime":               q,
+		"GET /tiles/runtime/peers":         q,
+		"POST /sandboxes/{name}/stop":      {{path: "/sandboxes/x/stop?tile=" + P}},
 		// a manager names only its own sandboxes: the body's tile is not
 		// read, and nobody but a manager tile's backend creates one
 		"POST /sandboxes": {{body: map[string]any{"tile": P, "name": "x"}, other: "manager tiles only"}},

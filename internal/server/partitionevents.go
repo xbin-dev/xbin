@@ -48,6 +48,13 @@ func personOnlyEvent(e events.Event) bool {
 // tile (PD-09): only the session's own person, and their terminal on the
 // tile, receive its term and session events there; never view-as.
 func (s *Server) termEventVisible(p auth.Principal, e events.Event) bool {
+	if ev, ok := e.Data.(interface {
+		SeenBy(auth.Principal) (sees, several bool)
+	}); ok { // a session on several tiles: by its own rule, never by the one tile the event names (term/several.go)
+		if sees, several := ev.SeenBy(p); several {
+			return sees
+		}
+	}
 	if !s.tilePartitioned(e.Component) {
 		return termEventFor(p, e)
 	}

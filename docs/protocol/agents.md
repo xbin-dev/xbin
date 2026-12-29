@@ -6,7 +6,7 @@ index of these topic pages. This page:
 the session directory (`/term/sessions`: terminals and coding
 agent sessions), agent providers and their sign-in, prompts, queues,
 permissions, diffs, agent history, the door (xbind's MCP server for every
-agent session), and the agent session event log.
+agent session), sessions on several tiles, and the agent session event log.
 
 Rows are paths below `/api/xbin/`; the words before the first full stop
 of a row say who may call it.
@@ -124,6 +124,24 @@ GET    /term/sessions             authenticated. the caller's live terminal
                                    scheduled job <id>, which xbind started
                                    with nobody connected
                                    (protocol/agent-jobs.md, D346)
+GET    /term/sessions/tiles       a person's own (not a tile's credential's,
+                                   nor their workspace agent's: 403), with
+                                   terminal level on ?cwd=<p>. What a picker
+                                   of a session on several tiles shows
+                                   (§Sessions on several tiles): {tiles:
+                                   [{tile, name, can, why?, calls?,
+                                   calledBy?, near?, others?, trusted?}],
+                                   last}. tiles: the tiles the caller can
+                                   read, cwd's left out; those that may call
+                                   it (calls) or that it may call (calledBy)
+                                   first, then those in its folder (near),
+                                   then the rest by name. can: a session of
+                                   theirs may have it; why: why not. others:
+                                   who else can change its code, account ids,
+                                   its owner first; trusted: the caller
+                                   trusts it all the same. last: the tiles of
+                                   the last such session they started from
+                                   cwd's, cwd's first ([]: none)
 PATCH  /term/sessions/<id>        creator or admin (on a partitioned tile
                                    the creator only: 403 for an admin on
                                    another person's session). {name}: name
@@ -176,6 +194,11 @@ GET    /agent/providers?cwd=<tile>
                                    the workspace's connector-only) and it
                                    can't. &all=1 keeps those rows, each
                                    with unavailable: the reason to show.
+                                   &tiles=<p>, repeated: the tiles beside
+                                   it (§Sessions on several tiles) — what
+                                   each of them allows, and unavailable
+                                   leads with the one that doesn't
+                                   ("apps/shop: …").
                                    Without cwd, or for a tile the
                                    caller can't read, the whole catalog
                                    (D74; explicit
@@ -283,7 +306,9 @@ POST   /term/sessions             terminal-level on the tile (a shell's own
                                    terminal token counts; an agent
                                    sandbox's never — 403). {cwd, kind:"agent",
                                    provider?, mode?, model?, options?, net?,
-                                   api?, gpu?, name?, resume?, llm?} → SessionInfo
+                                   api?, gpu?, name?, resume?, llm?,
+                                   tiles?} → SessionInfo (tiles: §Sessions
+                                   on several tiles)
                                    (kind agent, status starting): an AGENT
                                    SESSION — the tile's sandbox runs the
                                    provider's ACP adapter instead of a shell.
@@ -488,7 +513,8 @@ DELETE /term/sessions/<id>/queue/<qid>
                                    404 when it is no longer held (sent, or
                                    taken back elsewhere)
 POST   /term/sessions/<id>/restart
-                                   the creator. {net?, api?, gpu?} →
+                                   the creator. {net?, api?, gpu?, tiles?,
+                                   home?} →
                                    {session, resumed}: the sandbox pickers
                                    are fixed at start, so the session ends
                                    and a new one opens — same tile,
@@ -651,7 +677,8 @@ GET    /term/sessions/<id>/log    creator or admin. text/plain: the adapter's
                                    stderr + driver notes (debugging); LLM
                                    keys in it are masked (xbl_[redacted])
 GET    /term/sessions/<id>/diff   creator or admin. ?toolCallId=<id> |
-                                   ?turn=<n>, ?path=<file>? → text/x-diff:
+                                   ?turn=<n>, ?path=<file>?, ?tile=<p>? (a
+                                   session on several tiles) → text/x-diff:
                                    the complete git patch behind a
                                    files.changed event (whose own patch is
                                    capped), or one file of it — up to 16
@@ -815,6 +842,88 @@ GET    /agents/connection         a person, for themselves — their session,
                                    ?model=<upstream/model>&orgs=&tiles=
                                    &whatIf=<upstream/model>
 ```
+
+## Sessions on several tiles
+
+A session — an agent session or a terminal — may have more tiles than the one
+it is started from (D441): the source of each is writable at its usual path,
+the session holds a token for each, and everything else is what a session on
+one tile does. The **first** tile is `cwd`'s; the **others** are named beside
+it. The set is fixed while the session's process runs.
+
+**Asking for it.** `POST /term/sessions` and `POST /term/sessions/<id>/restart`
+take `tiles: ["apps/orders", …]`, all tiles of the session (`cwd`'s belongs to
+it, named or not); a terminal's `/ws/term?cwd=<p>&tiles=<p>&tiles=<p>` the
+same. At most 50. Each entry is a registered tile (one that names a directory
+inside a tile is that tile), named once however often. Names that add up to
+the one tile are an ordinary session. The answer's row echoes `tiles`: no echo
+means an xbind from before this, which opened a session on `cwd`'s tile alone. A
+person's workspace agent can't send `tiles` (400). A `resume` that names no `tiles` opens on the ones the past
+session had; those no longer there are left out, and the session's first
+notice says which (`notice` `{text, tiles}`). A restart without `tiles` keeps
+the set the same way, and one with them gives the session that set, resuming
+its conversation as every restart does — all of it asked before the session
+ends, so a refusal leaves it running.
+
+**Refusals** name the tile and open nothing: `403 {"error": "apps/shop: your
+account doesn't have terminal access to this tile", "tile": "apps/shop"}` — the
+level, the orgs' coding agents, a partition (409 while its mode switches), a
+protected target. A tile that isn't there and one the caller may not know of
+read alike. A terminal's dial is answered with the same body.
+
+Every gate a session on one tile meets is asked of each of them. What a
+session on several gets:
+
+| | |
+|---|---|
+| its home, and a saved sign-in | the person's own where each tile's source is theirs alone or trusted, else the first tile's fresh home. `home: "ask"` with an answer missing is `409 {needsHome}` with `needsHome.tiles`: the question for each tile that needs one, the first of them also at the top. The answer is given for each (`PUT /agent/signins/home`, [signins.md](/docs/protocol/signins.md)). A restart takes `home: "ask"` too |
+| its network | a scope where each tile's owner allows what it reaches; the note of one that was asked for and isn't given names the tile that keeps it out |
+| its models and coding agents | what the orgs of each tile allow; its model use is counted on the first |
+| the limits on open sessions | one session for its person and the workspace, and one on the tiles of each org that owns one of them |
+| its memory cap (a member's) | one tile's times the number of tiles, four at most |
+| `?deployment=` | the first tile's target; the others get their default. One without the tile API (its primary is protected, no partition to act in) leaves the others theirs |
+
+**In its sandbox**: `XBIN_TILES`, a JSON object from each tile to its token
+(`""` without the tile API), absent in an ordinary session. `XBIN_COMPONENT`,
+`XBIN_TOKEN`, `XBIN_DEPLOYMENT` and `XBIN_PARTITION` are the first tile's. Git
+fetches each tile's checkpoint repository with that tile's token, and the remote
+`xbin-deploy` is there in a tile's own repository alone.
+
+**Who may.** It is its person's. Only they, signed in as themselves, see,
+attach to, prompt, answer, read and resume it, and only while they have
+terminal level on each of its tiles that is still there. No admin and nobody
+viewing as them does; an admin sees that it runs, whose it is and on what
+(`GET /term/sessions?user=`, `GET /status`, `GET /sandboxes`: no name), and may
+end it, as its person may whatever levels they have left. No tile's credential
+reaches it: not another session's token on any of its tiles, not a page's, not
+a backend's. Its own tokens do with it what an ordinary session's does with
+itself; an agent's, whichever tile's, drives and opens nothing. A session's
+token opens sessions on the tiles of its own session, by the level its person
+has there now, and drives what it opened.
+
+**What names it.** A session's row, a past session's, a `/ws/term` session
+frame, and the data of `term` and `session` events carry `tiles`: the first,
+then the others sorted. Absent for one tile. `kind`, `cwd` and an event's
+`component` are the first tile's. `GET /term/sessions?cwd=<p>` and `GET
+/agent/history?cwd=<p>` answer as ever, the sessions whose first tile it is
+among them; `&several=1` adds those that have it among their others.
+
+**What it changed.** In `files.changed` each change carries `tile`, and its
+`path` is relative to that tile; the patch names each file under its tile's path
+(`a/apps/orders/main.go`). `GET /term/sessions/<id>/diff?…&tile=<p>` is one
+tile's patch, its paths that tile's own; without `tile` it is all of them, and
+`path=` needs one (400). After a tool call only the tiles that were written are
+looked at, at a turn's end all.
+
+**What ends it**: whatever ends a session on any one of its tiles — the tile
+deleted, its partition switched, wiped or reset, its layer replaced by a restore
+or an offload, the trust in its source gone while the session has the person's
+home or sign-in. A primary that is protected or reassigned restarts it.
+
+**Its history** is kept apart from each tile's
+(`data/agent-history/<user>/.several/`, the newest 40; with the person's
+partitions when one of its tiles keeps each person's data apart, and gone when
+the partition of any of them is wiped). Deleting one of its tiles leaves it.
 
 ### Agent preferences
 

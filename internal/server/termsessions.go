@@ -38,9 +38,19 @@ type termChange struct {
 	User       string `json:"user"`
 	Deployment string `json:"deployment,omitempty"`
 	Purpose    string `json:"purpose,omitempty"` // "signin": a guided sign-in's shell (term/purpose.go)
+	// Tiles: every tile of a session on several, the first — the event's
+	// component — first (term/several.go)
+	Tiles []string `json:"tiles,omitempty"`
+	sees  func(auth.Principal) bool
 }
 
 func (c termChange) Owner() string { return c.User }
+
+// SeenBy answers, for a session on several tiles (ok), whether p may see
+// it (term.SessionEvent.SeenBy).
+func (c termChange) SeenBy(p auth.Principal) (sees, ok bool) {
+	return c.sees != nil && c.sees(p), c.sees != nil
+}
 
 // termStatus is a `term` event's data for op "status": an agent session's
 // status and unanswered counts changed (term/agentstatus.go) — what an
@@ -86,6 +96,7 @@ func (s *Server) TermChanged(op, homeKey, id, cwd string) {
 	c := termChange{Op: op, ID: id, User: homeKey}
 	if s.Term != nil {
 		c.Deployment, c.Purpose = s.Term.DeploymentOf(id), s.Term.PurposeOf(id)
+		c.Tiles, c.sees = s.Term.SeveralOf(id)
 	}
 	s.Hub.Publish(events.Event{Type: "term", Component: cwd, Data: c})
 }
@@ -140,7 +151,7 @@ func (s *Server) apiTermSessions(w http.ResponseWriter, r *http.Request) {
 	} else if p.IsAdmin() {
 		may = nil
 	}
-	rows := s.Term.ListFor(homeKey, r.URL.Query().Get("cwd"), may)
+	rows := s.Term.ListSeen(p, homeKey, r.URL.Query().Get("cwd"), r.URL.Query().Get("several") == "1", may)
 	if p.Agent != "" { // a person's agent: not the tiles whose org keeps it out (delegate.go)
 		rows = slices.DeleteFunc(rows, func(si term.SessionInfo) bool { return s.delegateHides(p, s.sessionTile(si.Cwd)) })
 	}
@@ -160,6 +171,9 @@ func (s *Server) apiTermSessions(w http.ResponseWriter, r *http.Request) {
 		out := make([]map[string]any, 0, len(rows))
 		for _, si := range rows {
 			row := map[string]any{"id": si.ID, "cwd": si.Cwd, "kind": si.Kind, "provider": si.Provider, "mode": si.Mode, "status": si.Status, "origin": si.Origin}
+			if len(si.Tiles) > 0 { // a session on several tiles (term/several.go)
+				row["tiles"] = si.Tiles
+			}
 			if si.Parent != "" { // a sub-agent of that session (D345)
 				row["parent"] = si.Parent
 			}

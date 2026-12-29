@@ -13,7 +13,7 @@ of a row say who may call it.
 ## Status, runtime and logs
 
 ```
-GET    /status                     admin. terminals ({id,cwd,net,kind,vm,user,
+GET    /status                     admin. terminals ({id,cwd,tiles?,net,kind,vm,user,
                                    …}), component count, host
                                    {cpuBusy,cpuTotal,memTotal,memAvail,
                                    diskTotal,diskFree}, traffic
@@ -275,7 +275,11 @@ PUT    /vm/policy                  admin. body: any of {terminals,backends,
                                    without --isolate
 GET    /sandboxes?tile=            admin. every sandbox xbind runs (D112) →
                                    {sandboxes:[{id,kind (backend|terminal|
-                                   agent|tile),tile,parent?,user?,label?,
+                                   agent|tile),tile,tiles? (a session on
+                                   several tiles: all of them, tile the
+                                   first — one sandbox, listed once, and
+                                   ?tile= any of them finds it; its use is
+                                   in no tile's history),parent?,user?,label?,
                                    for?,forUser?,partition? (a person's
                                    partition's backend: user:<id>),mode
                                    (vm|namespace|host),accel? (kvm|emulate),
@@ -285,7 +289,7 @@ GET    /sandboxes?tile=            admin. every sandbox xbind runs (D112) →
                                    active counts it),owner?,name?,
                                    status?,personal? (a person's terminal
                                    or agent session on a partitioned tile,
-                                   listed without its name),uptimeSec,
+                                   or on several, listed without its name),uptimeSec,
                                    stats?:{cpu,mem,pids,
                                    scope}}], disks:[{kind (terminal|tile|
                                    person-terminal),

@@ -368,7 +368,9 @@ func (s *Server) standingSessions(p auth.Principal, tile string) []standingSessi
 		return out
 	}
 	rows := s.Term.ListFor(term.HomeKey(p), "", p.CanTerminalTileVia)
-	rows = slices.DeleteFunc(rows, func(si term.SessionInfo) bool { return si.Kind != term.KindAgent || s.sessionTile(si.Cwd) != tile })
+	rows = slices.DeleteFunc(rows, func(si term.SessionInfo) bool {
+		return si.Kind != term.KindAgent || len(si.Tiles) > 0 || s.sessionTile(si.Cwd) != tile
+	})
 	for _, si := range rows {
 		by := "person"
 		if si.Origin == term.OriginAgent {

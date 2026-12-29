@@ -70,8 +70,9 @@ type Watcher struct {
 	seq           uint64                   // every change taken in, batch sent and batch handled
 	syncs         map[string]chan struct{} // Sync's markers not seen yet, by root-relative name
 	syncN         uint64
-	held          int  // Hold: batches are kept until it is let go
-	heldFlush     bool // a debounce ran out while held: flush once let go
+	tracks        map[*Track]bool // who asks which directories were written (track.go)
+	held          int             // Hold: batches are kept until it is let go
+	heldFlush     bool            // a debounce ran out while held: flush once let go
 
 	// C carries the batches; Close closes it, so a consumer ranging over it
 	// ends — after the batch it holds, never with one more a debounce timer
@@ -163,6 +164,7 @@ func (w *Watcher) loop() {
 				return
 			}
 			slog.Warn("watch error", "err", err)
+			w.trackAll() // (an overflow: which writes it lost can't be told)
 		case <-w.done:
 			return
 		}
@@ -197,6 +199,7 @@ func (w *Watcher) handle(ev fsnotify.Event) {
 	}
 	now := time.Now()
 	w.pending[rel] = now
+	w.trackLocked(rel)
 	w.last = now
 	w.seq++
 	if w.timer == nil {

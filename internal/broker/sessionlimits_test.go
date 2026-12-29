@@ -418,3 +418,13 @@ func TestSessionLimitsUnreadable(t *testing.T) {
 		t.Fatalf("overwritten: %s", b)
 	}
 }
+
+// A session on several tiles is one session of its person's and of the
+// workspace's, and one on each org's tiles, however many of the org's it has.
+func TestSessionCountsOfSeveralTiles(t *testing.T) {
+	fx := sessFixture(t)
+	fx.open = []term.OpenSession{{HomeKey: "bob", Tile: "apps/notes", Others: []string{"apps/email", "apps/ops", "apps/email"}}}
+	if c := fx.b.sessCount(); c.total != 1 || c.person["bob"] != 1 || c.inOrg["sales"]["bob"] != 1 || c.inOrg["ops"]["bob"] != 1 {
+		t.Errorf("counted %+v", c)
+	}
+}

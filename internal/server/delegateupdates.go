@@ -365,6 +365,9 @@ func strictStart(body []byte) (delegatedStart, error) {
 	if sb.Home != "" { // a member POST /term/sessions takes that is never a workspace agent's (D255)
 		return sb, errors.New(`the member "home" is not a workspace agent's to send: its person chooses which home the session has, on the approval`)
 	}
+	if sb.Tiles != nil {
+		return sb, errors.New(noDelegateTiles)
+	}
 	if sb.Brief != nil {
 		var r struct {
 			Template string `json:"template"`

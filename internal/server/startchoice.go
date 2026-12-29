@@ -546,7 +546,7 @@ func (s *Server) continuable(p auth.Principal, sid, tile string) (map[string]any
 	}
 	mine := false
 	for _, si := range s.Term.ListFor(term.HomeKey(personOf(p)), "", nil) {
-		mine = mine || si.ID == sid
+		mine = mine || si.ID == sid && len(si.Tiles) == 0 // (one its person gave more tiles is theirs alone: term/several.go)
 	}
 	switch {
 	case !mine || s.Term.AgentOrigin(sid) != p.Agent:

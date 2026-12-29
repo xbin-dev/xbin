@@ -32,8 +32,10 @@ package term
 
 import (
 	"cmp"
+	"crypto/subtle"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -102,11 +104,34 @@ func (m *Manager) minterOf(p auth.Principal) *Session {
 		return nil
 	}
 	for _, s := range m.sorted() {
-		if s.token != "" && auth.TerminalRef(s.token) == p.TermRef {
+		if s.hasRef(p.TermRef) {
 			return s
 		}
 	}
 	return nil
+}
+
+// AgentToken reports whether tok is a live agent session's own terminal
+// token — the XBIN_TOKEN its sandbox holds, or one of them, where the
+// session is on several tiles. The server keeps such a token from opening
+// or driving any agent session: per session only, an agent would open a
+// sibling (in a bypass mode, with wider pickers) and have the two answer
+// each other's permission requests and restart each other. A shell's token
+// is not an agent's.
+func (m *Manager) AgentToken(tok string) bool {
+	if tok == "" {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.sessions {
+		if s.kind == KindAgent && slices.ContainsFunc(s.tokens(), func(t string) bool {
+			return subtle.ConstantTimeCompare([]byte(t), []byte(tok)) == 1
+		}) {
+			return true
+		}
+	}
+	return false
 }
 
 // tokenCeiling is what a new session p opens may have at most (nil: p is
@@ -132,7 +157,11 @@ func (m *Manager) tokenCeiling(p auth.Principal, replaces *Session) (*Session, e
 // it was minted for, has. asked is the network scope the request named ("":
 // none).
 func (m *Manager) capToMinter(p auth.Principal, o *openOpts, asked string, ceil *Session) {
-	if got := minterNet(p, o, asked, ceil); got != o.net {
+	got := minterNet(p, o, asked, ceil)
+	if ceil.several() {
+		got = m.minterNetSeveral(p, o, asked, ceil) // a scope's id may mean another network on another tile (severalopen.go)
+	}
+	if got != o.net {
 		o.net = got
 		o.netHost, o.netRules, o.label = resolveNet(got, o.netGrant)
 		o.netNote = ""
@@ -215,6 +244,9 @@ func (m *Manager) admitTokenOpen(p auth.Principal, replaces *Session) (release f
 	if ref == "" {
 		return nil, errMinterGone
 	}
+	if s := m.minterOf(p); s != nil {
+		ref = s.openRef() // a session on several tiles has several tokens, and one share of the limits
+	}
 	limit := m.personLimit(p) // (before any lock: the broker's answer takes the users store's)
 	liveMax, perMinute := TokenLiveMax(limit), TokenOpensPerMinute(limit)
 	t := &m.opens
@@ -271,8 +303,8 @@ func (m *Manager) admitTokenOpen(p auth.Principal, replaces *Session) (release f
 // on the tile's fresh home when it restarts or resumes a session that ran
 // on it (resumedFresh) — and, opened with a session's own token, no more
 // than ceil, the session the token was minted for, has (sessiontoken.go).
-func (m *Manager) agentOpts(p auth.Principal, tile string, a AgentOpen, resumedFresh bool, ceil *Session) openOpts {
-	o := m.openOptsFor(p, tile, a.Cwd, normalizeNet(a.Net), a.GPU, !a.NoAPI)
+func (m *Manager) agentOpts(p auth.Principal, tile string, a AgentOpen, resumedFresh bool, ceil *Session, others ...string) openOpts {
+	o := m.openOptsFor(p, tile, a.Cwd, normalizeNet(a.Net), a.GPU, !a.NoAPI, others...)
 	o.kind, o.vm, o.sub = KindAgent, a.VM, a.sub
 	o.origin = cmp.Or(p.Agent, a.origin) // a delegate's open; a restart keeps its session's (delegate.go)
 	if keepsHome(a.home) || resumedFresh {
@@ -280,11 +312,13 @@ func (m *Manager) agentOpts(p auth.Principal, tile string, a AgentOpen, resumedF
 		// home (or D245's copy, which became it): it stays there (its
 		// agent's own session files are there), whatever the rule says now
 		// — never the other way (home.go)
-		m.setHome(p, &o, m.homePlanFor(p, tile, true))
+		m.setHome(p, &o, m.homePlanOn(p, tile, others, true))
 	}
 	if ceil != nil {
 		m.capToMinter(p, &o, normalizeNet(a.Net), ceil)
-		o.byToken = p.TermRef
+		if o.byToken = p.TermRef; ceil.hasRef(p.TermRef) {
+			o.byToken = ceil.openRef() // one for the session, whichever of its tokens opened this one
+		}
 	}
 	return o
 }

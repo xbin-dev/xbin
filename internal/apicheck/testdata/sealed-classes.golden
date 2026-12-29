@@ -213,6 +213,7 @@ GET /templates/updates	no-tile
 GET /templates/{repo}/{rest...}	no-tile
 GET /term-net	refused	?tile
 GET /term/sessions	handled
+GET /term/sessions/tiles	refused	?cwd
 GET /term/sessions/{id}	no-tile
 GET /term/sessions/{id}/diff	no-tile
 GET /term/sessions/{id}/events	no-tile
@@ -419,14 +420,14 @@ POST /sandboxes/{name}/snapshots/{sid}/restore	no-tile
 POST /sandboxes/{name}/start	no-tile
 POST /sandboxes/{name}/stop	refused	?tile
 POST /templates/new	refused	body.path body.source
-POST /term/sessions	refused	body.cwd
+POST /term/sessions	refused	body.cwd body.tiles
 POST /term/sessions/{id}/cancel	no-tile
 POST /term/sessions/{id}/elicitations/{eid}	no-tile
 POST /term/sessions/{id}/options	no-tile
 POST /term/sessions/{id}/permissions/{pid}	no-tile
 POST /term/sessions/{id}/prompt	no-tile
 POST /term/sessions/{id}/queue	no-tile
-POST /term/sessions/{id}/restart	no-tile
+POST /term/sessions/{id}/restart	refused	body.tiles
 POST /term/sessions/{id}/signin/device	no-tile
 POST /term/sessions/{id}/trace/analyses	no-tile
 POST /term/sessions/{id}/trace/analyses/{aid}/stop	no-tile
