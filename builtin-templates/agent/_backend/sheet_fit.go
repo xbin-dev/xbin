@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
+	"unicode"
 )
 
 const (
@@ -21,8 +21,15 @@ const (
 	numMax   = 2 * fitMax // for a number: a total in large type
 	fitPad   = 14         // what a cell has beside its text: the space at its sides, its line
 	fitWrap  = 36 * 7
-	fitLines = 12 // of a wrapped text, the most a row makes room for
+	fitLines = 15 // of a wrapped text, the most a row makes room for
 	rowFont  = 11 // points, of a row of the usual height
+	// the page's own (sheet-css.js), in its pixels, of which a row has rowScale
+	// for one of Excel's
+	rowScale  = 1.1
+	letterPx  = 14
+	linePx    = 16
+	cellSides = 11 // left and right of a cell's text
+	cellEnds  = 3  // over and under it
 	// what is spent on writing numbers out to measure them, in parts of their
 	// formats: enough for a sheet full of dates with a time. A format of 250
 	// parts on a million numbers would take a quarter of a minute.
@@ -30,51 +37,67 @@ const (
 	generalWork = 10 // of a number without a format
 )
 
-// glyphs is how wide the letters are in the page's font (Atkinson Hyperlegible
-// Next, whose bold is wider), where a digit is 7.
-var glyphs = func() (g [utf8.RuneSelf]uint8) {
-	for c := range g {
-		switch {
-		case strings.IndexByte("mwMW%@#&", byte(c)) >= 0:
-			g[c] = 11
-		case strings.IndexByte(" .,:;'\"!|()[]{}/-ijlrtfI", byte(c)) >= 0:
-			g[c] = 5
-		case c >= 'A' && c <= 'Z':
-			g[c] = 8
-		default:
-			g[c] = 7
-		}
+// glyphs is how wide the letters from the blank to ~ are in the grid's font
+// (Atkinson Hyperlegible Next), in tenths of a pixel where a digit has 7: the
+// larger of what a browser sets that rounds them and one that doesn't. (By
+// test/sheet-letters.mjs; a text is a hundredth narrower than their sum.)
+var glyphs = [...]uint8{
+	32, 32, 36, 75, 66, 103, 81, 19, 34, 34, 55, 67, 25, 41, 25, 45, // to /
+	70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 25, 25, 63, 70, 63, 55, // 0
+	87, 71, 70, 72, 75, 64, 63, 78, 78, 47, 58, 71, 63, 94, 78, 80, // @ A
+	67, 81, 70, 66, 63, 78, 67, 96, 71, 70, 70, 39, 47, 39, 63, 42, // P
+	32, 59, 64, 55, 64, 63, 39, 63, 63, 32, 28, 56, 32, 95, 63, 63, // ` a
+	64, 65, 40, 55, 39, 63, 55, 78, 55, 55, 55, 39, 27, 39, 63, // p
+}
+
+const boldWider = 1.1
+
+// letterRoom is glyphs for every letter there is.
+func letterRoom(r rune) int {
+	switch {
+	case r < ' ':
+		return 0
+	case int(r) < ' '+len(glyphs):
+		return int(glyphs[r-' '])
+	case r >= 0x1F000: // pictures
+		return 140
+	case r >= 0x1100 && (r < 0x2000 || r >= 0x2100): // Chinese, №, arrows
+		return 115
+	case strings.ContainsRune("—‰½¼¾", r):
+		return 100
+	case r >= 0x370 && r < 0x1100, unicode.IsUpper(r): // Greek, Cyrillic and others the font doesn't have
+		return 82
 	}
-	return g
-}()
+	return 70
+}
+
+// scale is how much larger than the usual its letters are (sheet-draw.js look).
+func (l *cellLook) scale() float64 {
+	if l.Size == 0 {
+		return 1
+	}
+	return min(2.6, max(0.7, l.Size/rowFont))
+}
 
 // textRoom is how wide a text is, its longest line, with its indent. In a
 // number nothing counts for less than a digit: what looks whether it fits may
 // go by its length.
 func textRoom(s string, look *cellLook, number bool) int {
-	size := 1.0
-	if look.Size > 0 { // (sheet-view.js look)
-		size = min(2.6, max(0.7, look.Size/rowFont))
-	}
-	most, line, limit := 0, 0, fitMax
+	size, limit := look.scale()/10, fitMax
 	if number {
 		limit = numMax
+	} else if size *= 1.02; look.Bold { // (another browser's letters are a little wider)
+		size *= boldWider
 	}
+	most, line := 0, 0
 	for _, r := range s {
-		w := 7
-		switch {
-		case r == '\n':
+		if r == '\n' {
 			line = 0
 			continue
-		case r < utf8.RuneSelf:
-			w = int(glyphs[r])
-		case r >= 0x1100 && (r < 0x2000 || r >= 0x2100), strings.ContainsRune("—‰½¼¾", r): // Chinese, №, arrows, emoji
-			w = 11
-		case r >= 0x370 && r < 0x1100: // Greek, Cyrillic and others the font doesn't have
-			w = 8
 		}
+		w := letterRoom(r)
 		if number {
-			w = max(w, 7)
+			w = max(w, 70)
 		}
 		if line += w; line > most {
 			if most = line; float64(most)*size > float64(limit) { // (a longer one gets no more)
@@ -88,6 +111,8 @@ func textRoom(s string, look *cellLook, number bool) int {
 // colFit is what a column needs.
 type colFit struct {
 	text, number int
+	lone         int // for the texts that have their row for themselves,
+	alone, among int // …how many those are, and how many cells aren't
 	seen         []numSeen
 }
 
@@ -137,9 +162,10 @@ func (f *colFit) addNumber(l *sheetLooks, c viewCell, work *int) {
 
 // fit gives the columns nobody gave a width one that shows what they hold (a
 // text up to fitMax), and widens the others where a number would be cut off,
-// which Excel shows as ####. A row of one text is a title: it runs over the
-// columns beside it and counts for none. A row whose height the file doesn't
-// say has room for its largest letters and the lines its wrapped texts take.
+// which Excel shows as ####. A row of one text is a title or a note: it runs
+// over the columns beside it and counts for none, unless most of a column is
+// like that, which is a list. A row whose height the file doesn't say has room
+// for its largest letters and the lines its wrapped texts take.
 func (b *viewBook) fit(d *sheetData) {
 	if d.fitted {
 		return
@@ -167,16 +193,31 @@ func (b *viewBook) fit(d *sheetData) {
 				continue
 			}
 			f := &fits[c.c]
+			f.among++
 			if c.kind == cellNumber {
 				f.addNumber(b.looks, c, &work)
 				continue
 			}
-			switch look := &b.looks.of(int(c.s)).out; {
+			look := &b.looks.of(int(c.s)).out
+			if d.heading(int(c.c), int(row.r)) { // (set in a heavier type)
+				bold := *look
+				bold.Bold, look = true, &bold
+			}
+			switch {
 			case look.Wrap:
 				f.text = max(f.text, min(textRoom(c.v, look, false), fitWrap))
 			case filled > 1 || c.kind != cellText:
 				f.text = max(f.text, textRoom(c.v, look, c.kind != cellText))
+			default:
+				f.among--
+				f.alone++
+				f.lone = max(f.lone, textRoom(c.v, look, false))
 			}
+		}
+	}
+	for c := range fits {
+		if f := &fits[c]; f.alone > f.among && f.alone > 2 {
+			f.text = max(f.text, f.lone)
 		}
 	}
 	width := make([]int, d.Cols+1)
@@ -224,7 +265,12 @@ func (b *viewBook) fit(d *sheetData) {
 					h = max(h, int(look.Size*4/3*1.3))
 				}
 				if _, m := merged[[2]int{int(c.c), r}]; look.Wrap && !m {
-					h = max(h, 20*wrapped(c.v, max(1, (width[c.c]-8)/7)))
+					line := float64(linePx)
+					if look.Size > 0 {
+						line = letterPx * look.scale() * 1.2
+					}
+					n := wrapped(c.v, look, width[c.c]-cellSides)
+					h = max(h, int(math.Ceil((float64(n)*line+cellEnds)/rowScale)))
 				}
 			}
 		}
@@ -253,14 +299,40 @@ func addSpan(l []span, at, v int) []span {
 	return append(l, span{at, at, v})
 }
 
-// wrapped is about how many lines a text takes in a cell this many characters
-// wide, up to fitLines.
-func wrapped(s string, wide int) (n int) {
-	s = s[:min(len(s), (fitLines+1)*(wide+1)*utf8.UTFMax)] // (there is no room for more)
-	for more := true; more && n < fitLines; {
-		var l string
-		l, s, more = strings.Cut(s, "\n")
-		n += 1 + max(0, utf8.RuneCountInString(l)-1)/wide
+// wrapped is about how many lines a text takes where each has this much room,
+// up to fitLines: broken between words, and in a word that is longer than a
+// line. It may be one too many, and is seldom one too few.
+func wrapped(s string, look *cellLook, room int) (n int) {
+	size := look.scale() / 10
+	if look.Bold {
+		size *= boldWider
 	}
-	return min(n, fitLines)
+	most := max(1, float64(room-9*look.Indent)/size)
+	line, word := 0.0, 0.0 // what the line has, and of that its last word
+	n = 1
+	for _, r := range s {
+		w := float64(letterRoom(r))
+		switch {
+		case n >= fitLines:
+			return n
+		case r == '\n':
+			n, line, word = n+1, 0, 0
+			continue
+		case r == ' ' || r == '\t': // (where a line ends it takes no room)
+			line, word = line+w, 0
+			continue
+		case r >= 0x2E80: // (Chinese is broken anywhere)
+			word = 0
+		}
+		if line > 0 && line+w > most {
+			if n++; word >= line { // (it is all there is on the line)
+				word = 0
+			}
+			line = word
+		}
+		if line, word = line+w, word+w; r == '-' {
+			word = 0
+		}
+	}
+	return n
 }

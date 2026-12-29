@@ -266,7 +266,7 @@ func (l *sheetLooks) exact(c viewCell, shown string) string {
 			return c.v
 		}
 	} else {
-		out = strconv.FormatFloat(f, 'g', 15, 64)
+		out = strconv.FormatFloat(f, 'G', 15, 64)
 		if g, err := strconv.ParseFloat(out, 64); err == nil && (g == 0 || math.Abs(g) < 1e15 && math.Abs(g) >= 1e-6) {
 			out = strconv.FormatFloat(g, 'f', -1, 64)
 		}

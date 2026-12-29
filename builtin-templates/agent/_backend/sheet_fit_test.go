@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -97,11 +98,14 @@ func TestTextRoom(t *testing.T) {
 	}{
 		{"1,234.5", plain, true, 49}, // (in a number a comma counts as a digit)
 		{"100%", plain, true, 32},
+		{"100%", &cellLook{Bold: true}, true, 32},
 		{"1234", large, true, 56},
 		{"1234", &cellLook{Indent: 2}, true, 46},
-		{"illicit", plain, false, 37},
-		{"北京", plain, false, 22},
-		{"one\nthree\nto", plain, false, 31}, // its longest line
+		{"illicit", plain, false, 26},
+		{"illicit", &cellLook{Bold: true}, false, 29},
+		{"Hanseatische Handels GmbH", plain, false, 151}, // (145 in a browser)
+		{"北京", plain, false, 24},
+		{"one\nthree\nto", plain, false, 28}, // its longest line
 	} {
 		if got := textRoom(c.s, c.look, c.number); got != c.want {
 			t.Errorf("%q takes %d, want %d", c.s, got, c.want)
@@ -116,19 +120,88 @@ func TestLongTextsAreMeasuredOnce(t *testing.T) {
 	t0 := time.Now()
 	for range 200_000 {
 		textRoom(long, &cellLook{}, false)
-		wrapped(long, 30)
+		wrapped(long, &cellLook{}, 210)
 	}
 	if took := time.Since(t0); took > 5*time.Second {
 		t.Errorf("200,000 times a text of %d characters: %v", len(long), took)
 	}
 	for _, c := range []struct {
 		s    string
-		wide int
+		look cellLook
+		room int
 		want int
-	}{{"", 10, 1}, {"0123456789", 10, 1}, {"0123456789a", 10, 2}, {"a\nb\n", 10, 3}, {"zażółć gęślą", 6, 2}, {long, 10, fitLines}, {strings.Repeat("\n", 99), 10, fitLines}} {
-		if got := wrapped(c.s, c.wide); got != c.want {
-			t.Errorf("%.20q in %d: %d lines, want %d", c.s, c.wide, got, c.want)
+	}{
+		{"", cellLook{}, 70, 1},
+		{"0123456789", cellLook{}, 70, 1},
+		{"0123456789a", cellLook{}, 70, 2},
+		{"a\nb\n", cellLook{}, 70, 3},
+		{"zażółć gęślą", cellLook{}, 45, 2},
+		{"0123 5678 0123", cellLook{}, 70, 2},          // (between words: twice ten letters wouldn't tell)
+		{"0123456 0123456 0123456", cellLook{}, 70, 3}, // (three times what a count of letters makes two of)
+		{"01234     ", cellLook{}, 35, 1},              // (blanks hang over the end)
+		{"0123-5678", cellLook{}, 42, 2},
+		{"北京市朝阳区", cellLook{}, 35, 2},
+		{"0123456789", cellLook{Bold: true}, 70, 2},
+		{"0123456789", cellLook{Size: 22}, 70, 2},
+		{"0123456789", cellLook{Indent: 1}, 70, 2},
+		{"0123456789", cellLook{}, 0, 10}, // (a column of no width)
+		{long, cellLook{}, 70, fitLines},
+		{strings.Repeat("\n", 99), cellLook{}, 70, fitLines},
+	} {
+		if got := wrapped(c.s, &c.look, c.room); got != c.want {
+			t.Errorf("%.20q %+v in %d: %d lines, want %d", c.s, c.look, c.room, got, c.want)
 		}
+	}
+}
+
+// Most rows of a list have one text. A title and a note are such rows too,
+// and make no column wide.
+func TestListsAreFitted(t *testing.T) {
+	text := func(c, r, s string) string {
+		return fmt.Sprintf(`<c r="%s%s" t="inlineStr"><is><t>%s</t></is></c>`, c, r, s)
+	}
+	rows := func(rows ...string) string {
+		s := "<sheetData>"
+		for i, r := range rows {
+			s += fmt.Sprintf(`<row r="%d">%s</row>`, i+1, r)
+		}
+		return s + "</sheetData>"
+	}
+	long := "Exchange rates used for the annual report of the group"
+	list := rows(text("A", "1", "Name"), text("A", "2", "Hanseatische Handels GmbH"), text("A", "3", "Nord"), text("A", "4", "Contoso International"))
+	table := rows(text("A", "1", long), text("A", "2", "EUR")+text("B", "2", "4.25"), text("A", "3", "USD")+text("B", "3", "3.91"), text("A", "4", "GBP")+text("B", "4", "5.02"), text("A", "5", long))
+	_, d := firstPage(t, bookOf(t, []string{list}))
+	if w, want := widthOf(d, 1), textRoom("Hanseatische Handels GmbH", &cellLook{}, false)+fitPad; w != want {
+		t.Errorf("a list is %d wide, want %d", w, want)
+	}
+	_, d = firstPage(t, bookOf(t, []string{table}))
+	if w := widthOf(d, 1); w != fitMin {
+		t.Errorf("a table under a title, with a note: %d wide", w)
+	}
+	_, d = firstPage(t, bookOf(t, []string{rows(text("B", "1", long), text("B", "2", long))}))
+	if w := widthOf(d, 2); w != d.Width {
+		t.Errorf("two lines of words: %d wide", w)
+	}
+}
+
+// A row is as tall as the lines its wrapped texts take on the page: 16 of its
+// pixels each, and the page has 1.1 for one of Excel's.
+func TestWrappedRowsAreAsTallAsTheirLines(t *testing.T) {
+	cell := func(at, style, s string) string {
+		return fmt.Sprintf(`<c r="%s" s="%s" t="inlineStr"><is><t>%s</t></is></c>`, at, style, s)
+	}
+	styles := [2]string{"xl/styles.xml", `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/></font><font><sz val="22"/></font></fonts><fills><fill/></fills><borders><border/></borders><cellXfs>
+<xf/><xf applyAlignment="1"><alignment wrapText="1"/></xf><xf fontId="1" applyFont="1" applyAlignment="1"><alignment wrapText="1"/></xf></cellXfs></styleSheet>`}
+	three := "one two three four five six seven eight nine ten eleven" // (in 30 characters)
+	_, d := firstPage(t, bookOf(t, []string{`<cols><col min="1" max="1" width="30" customWidth="1"/></cols><sheetData><row r="1">` + cell("A1", "1", "one line") + `</row><row r="2">` + cell("A2", "1", three) + `</row><row r="3">` + cell("A3", "2", three) + `</row><row r="4" ht="75" customHeight="1">` + cell("A4", "1", three) + `</row></sheetData>`}, styles))
+	n, large := wrapped(three, &cellLook{}, widthPx(30)-cellSides), wrapped(three, &cellLook{Size: 22}, widthPx(30)-cellSides)
+	if n < 2 || large <= n {
+		t.Fatalf("%d and %d lines", n, large)
+	}
+	tall := func(px float64) int { return int(math.Ceil(px / 1.1)) }
+	want := fmt.Sprint([]span{{2, 2, tall(float64(n)*16 + 3)}, {3, 3, tall(float64(large)*2*14*1.2 + 3)}, {4, 4, 100}})
+	if got := fmt.Sprint(d.Heights); got != want {
+		t.Errorf("%d and %d lines: heights %s, want %s", n, large, got, want)
 	}
 }
 
