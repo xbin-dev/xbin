@@ -262,7 +262,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, closePreview, 
       : html`<span class="mono fpath" id="fl-name" data-tip=${f ? factsOf(f) : nothing}>${s.path}</span><span class="hsp"></span>
           ${f && isHtml(s.path) ? html`<button class="btn ghost btnsm" id="fl-render" @click=${() => openPreview(s.path, f.version, false)}>Render</button>` : nothing}
           ${other ? html`<button class="btn ghost btnsm" id="fl-view" @click=${turn}><bx-icon name=${seen ? 'edit' : 'eye'}></bx-icon>${seen ? (can ? 'Edit' : 'Text') : 'Preview'}</button>` : nothing}
-          ${seen ? html`<button class="btn ghost btnsm icon" id="fl-large" aria-label="Show large" data-tip="Show large" @click=${() => openBig(f)}><bx-icon name="maximize"></bx-icon></button>` : nothing}
+          ${seen || isImg(f) ? html`<button class="btn ghost btnsm icon" id="fl-large" aria-label="Show large" data-tip="Show large" @click=${() => openBig(f)}><bx-icon name="maximize"></bx-icon></button>` : nothing}
           ${f ? html`<button class="btn ghost btnsm icon" id="fl-dl" aria-label="Download" data-tip="Download" @click=${() => download(f)}><bx-icon name="download"></bx-icon></button>` : nothing}
           ${f && can ? html`<button class="btn ghost btnsm icon" id="fl-del" aria-label="Delete" data-tip="Delete" @click=${() => remove(f)}><bx-icon name="trash"></bx-icon></button>` : nothing}`}
       </div>
