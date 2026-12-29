@@ -15,6 +15,7 @@
 //	sheet_store.go         what the formulas come to then, in the file and
 //	                       for the answer
 //	sheet_write_reach.go   which results the change reaches
+//	sheet_write_check.go   what is wrong with the formulas that were written
 package main
 
 import (
@@ -81,23 +82,29 @@ func (op *sheetOp) UnmarshalJSON(b []byte) error {
 
 // sheetResult is what sheet_write reports.
 type sheetResult struct {
-	Done    []string `json:"done"`    // one line per op
-	Results []string `json:"results"` // what the formulas it wrote come to
+	Wrong   []string `json:"wrong,omitempty"` // formulas with a mistake
+	Done    []string `json:"done"`            // one line per op
+	Results []string `json:"results"`         // what the formulas it wrote come to
 }
 
-// words is the answer: what was written, and what the formulas come to.
+// words is the answer: what is wrong comes first, then what was written.
 func (r *sheetResult) words(what string) string {
 	var b strings.Builder
+	list := func(head string, lines []string) {
+		if len(lines) == 0 {
+			return
+		}
+		b.WriteString(head + "\n")
+		for _, l := range lines {
+			b.WriteString("- " + l + "\n")
+		}
+	}
+	list("WRONG, to be mended: these formulas are in the file as they are, and Excel shows an error or 0 for them, or calls the workbook damaged.", r.Wrong)
 	b.WriteString(what + "\n")
 	for _, l := range r.Done {
 		b.WriteString("- " + l + "\n")
 	}
-	if len(r.Results) > 0 {
-		b.WriteString("Computed:\n")
-	}
-	for _, l := range r.Results {
-		b.WriteString("- " + l + "\n")
-	}
+	list("Computed:", r.Results)
 	return strings.TrimSpace(b.String())
 }
 

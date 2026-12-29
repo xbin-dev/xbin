@@ -1,9 +1,11 @@
 // sheet_function_names.go — the functions Excel has, by their names in a file
-// (the English ones). A name is followed by how many arguments it takes, where
-// that is certain: "2", "2-3", "1+".
+// (the English ones), and what others are called that a model may mean
+// (sheet_write_check.go). A name is followed by how many arguments it takes,
+// where that is certain: "2", "2-3", "1+".
 package main
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -44,6 +46,25 @@ const functionNames = `
 	WEEKDAY:1-2 WEEKNUM:1-2 WEIBULL:4 WEIBULL.DIST:4 WORKDAY:2-3 WORKDAY.INTL:2-4 WRAPCOLS:2-3 WRAPROWS:2-3 XIRR:2-3 XLOOKUP:3-6 XMATCH:2-4 XNPV:3 XOR:1+ YEAR:1 YEARFRAC:2-3 YIELD:6-7
 	YIELDDISC:4-5 YIELDMAT:5-6 Z.TEST:2-3 ZTEST:2-3`
 
+// otherNames: what a function is called in another language's Excel, or in
+// another program, and its name in a file.
+const otherNames = `
+	SUMA=SUM ŚREDNIA=AVERAGE JEŻELI=IF JEŻELI.BŁĄD=IFERROR LICZ.JEŻELI=COUNTIF LICZ.WARUNKI=COUNTIFS SUMA.JEŻELI=SUMIF SUMA.WARUNKÓW=SUMIFS WYSZUKAJ.PIONOWO=VLOOKUP
+	WYSZUKAJ.POZIOMO=HLOOKUP X.WYSZUKAJ=XLOOKUP ZAOKR=ROUND ZAOKR.GÓRA=ROUNDUP ZAOKR.DÓŁ=ROUNDDOWN ILE.LICZB=COUNT ILE.NIEPUSTYCH=COUNTA DZIŚ=TODAY TERAZ=NOW ORAZ=AND LUB=OR NIE=NOT
+	PODAJ.POZYCJĘ=MATCH INDEKS=INDEX TEKST=TEXT DATA=DATE ROK=YEAR MIESIĄC=MONTH DZIEŃ=DAY ZŁĄCZ.TEKSTY=CONCATENATE FRAGMENT.TEKSTU=MID LEWY=LEFT PRAWY=RIGHT DŁ=LEN
+	SUMA.ILOCZYNÓW=SUMPRODUCT NR.SER.DATY=EDATE NR.SER.OST.DN.MIES=EOMONTH DNI.ROBOCZE=NETWORKDAYS
+	SUMME=SUM MITTELWERT=AVERAGE WENN=IF WENNFEHLER=IFERROR ZÄHLENWENN=COUNTIF ZÄHLENWENNS=COUNTIFS SUMMEWENN=SUMIF SUMMEWENNS=SUMIFS SVERWEIS=VLOOKUP WVERWEIS=HLOOKUP XVERWEIS=XLOOKUP
+	RUNDEN=ROUND AUFRUNDEN=ROUNDUP ABRUNDEN=ROUNDDOWN ANZAHL=COUNT ANZAHL2=COUNTA HEUTE=TODAY JETZT=NOW UND=AND ODER=OR NICHT=NOT VERGLEICH=MATCH DATUM=DATE JAHR=YEAR MONAT=MONTH TAG=DAY
+	VERKETTEN=CONCATENATE TEIL=MID LINKS=LEFT RECHTS=RIGHT LÄNGE=LEN RMZ=PMT SUMMENPRODUKT=SUMPRODUCT
+	SOMME=SUM MOYENNE=AVERAGE SI=IF SIERREUR=IFERROR NB.SI=COUNTIF NB.SI.ENS=COUNTIFS SOMME.SI=SUMIF SOMME.SI.ENS=SUMIFS RECHERCHEV=VLOOKUP RECHERCHEH=HLOOKUP RECHERCHEX=XLOOKUP
+	ARRONDI=ROUND NB=COUNT NBVAL=COUNTA AUJOURDHUI=TODAY MAINTENANT=NOW ET=AND OU=OR NON=NOT EQUIV=MATCH TEXTE=TEXT ANNEE=YEAR MOIS=MONTH JOUR=DAY CONCATENER=CONCATENATE STXT=MID
+	GAUCHE=LEFT DROITE=RIGHT NBCAR=LEN VPM=PMT SOMMEPROD=SUMPRODUCT
+	PROMEDIO=AVERAGE SI.ERROR=IFERROR CONTAR.SI=COUNTIF CONTAR.SI.CONJUNTO=COUNTIFS SUMAR.SI=SUMIF SUMAR.SI.CONJUNTO=SUMIFS BUSCARV=VLOOKUP BUSCARH=HLOOKUP BUSCARX=XLOOKUP
+	REDONDEAR=ROUND CONTAR=COUNT CONTARA=COUNTA HOY=TODAY AHORA=NOW COINCIDIR=MATCH INDICE=INDEX TEXTO=TEXT FECHA=DATE AÑO=YEAR MES=MONTH DIA=DAY CONCATENAR=CONCATENATE EXTRAE=MID
+	IZQUIERDA=LEFT DERECHA=RIGHT LARGO=LEN PAGO=PMT SUMAPRODUCTO=SUMPRODUCT
+	AVG=AVERAGE MEAN=AVERAGE TOTAL=SUM STD=STDEV.S STDDEV=STDEV.S VARIANCE=VAR.S LENGTH=LEN SUBSTR=MID SUBSTRING=MID IFNULL=IFERROR ISNULL=ISBLANK ISEMPTY=ISBLANK POW=POWER CEIL=CEILING
+	DATEDIFF=DATEDIF DATEADD=EDATE SPLIT=TEXTSPLIT JOIN=TEXTJOIN REGEXMATCH=REGEXTEST COUNTUNIQUE=UNIQUE FLATTEN=TOCOL CHOOSECOL=CHOOSECOLS`
+
 // excelFunc is how many arguments a function takes (most -1: it isn't certain).
 type excelFunc struct{ least, most int }
 
@@ -70,4 +91,63 @@ var excelFuncs = sync.OnceValue(func() map[string]excelFunc {
 func inExcel(name string) bool {
 	_, is := excelFuncs()[name]
 	return is
+}
+
+var calledElsewhere = sync.OnceValue(func() map[string]string {
+	m := map[string]string{}
+	for _, x := range strings.Fields(otherNames) {
+		theirs, ours, _ := strings.Cut(x, "=")
+		m[theirs] = ours
+	}
+	return m
+})
+
+// nearestFunction is the function somebody means who writes name, which is
+// none ("": none is near).
+func nearestFunction(name string) string {
+	if is := calledElsewhere()[name]; is != "" {
+		return is
+	}
+	fillFuncs()
+	best, far := "", min(2, (len(name)+1)/3)*2+1 // (half a step for one that is seldom meant)
+	names := docKeys(excelFuncs())
+	for _, f := range names {
+		if d := len(f) - len(name); d > 2 || d < -2 {
+			continue
+		}
+		n := 2 * editsBetween(name, f)
+		if _, usual := calcFuncs[f]; !usual {
+			n++
+		}
+		if n < far || n == far && best != "" && best[0] != name[0] && f[0] == name[0] {
+			best, far = f, n
+		}
+	}
+	return best
+}
+
+// editsBetween is how many letters a word is from another: one that is
+// missing, is another, or has changed places with the next.
+func editsBetween(a, b string) int {
+	x, y := []rune(a), []rune(b)
+	rows := [3][]int{make([]int, len(y)+1), make([]int, len(y)+1), make([]int, len(y)+1)}
+	for j := range rows[1] {
+		rows[1][j] = j
+	}
+	for i := 1; i <= len(x); i++ {
+		before, last, now := rows[0], rows[1], rows[2]
+		now[0] = i
+		for j := 1; j <= len(y); j++ {
+			same := 1
+			if x[i-1] == y[j-1] {
+				same = 0
+			}
+			now[j] = slices.Min([]int{last[j] + 1, now[j-1] + 1, last[j-1] + same})
+			if i > 1 && j > 1 && x[i-1] == y[j-2] && x[i-2] == y[j-1] {
+				now[j] = min(now[j], before[j-2]+1)
+			}
+		}
+		rows = [3][]int{last, now, before}
+	}
+	return rows[1][len(y)]
 }

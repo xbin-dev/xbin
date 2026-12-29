@@ -181,8 +181,8 @@ func TestSheetWriteOverAValue(t *testing.T) {
 	d := newSheetDesk(t)
 	d.write("s.xlsx", `[{"op":"set","sheet":"S","cell":"A1","values":[["",""],["Rent",1200],["Food",800],["Total",2000],["Net","=LET(x,B4,x*2)"]]}]`)
 	for fx, is := range map[string]string{
-		"SUMM(B2:B3)":                     "not calculated here",
-		"SUM(B2;B3)":                      "not calculated here",
+		"SUMM(B2:B3)":                     "wrong, see above",
+		"SUM(B2;B3)":                      "wrong, see above",
 		"SUM(FILTER(B2:B3,B2:B3>1000))":   "not calculated here",
 		"LET(net,B2,net*1.08)":            "not calculated here",
 		`IF(B2>1000,XIRR(B2:B3,B2:B3),0)`: "not calculated here",

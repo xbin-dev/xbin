@@ -177,7 +177,7 @@ func (w *sheetWriter) results(b *viewBook, p *bookParts, data []byte) error {
 			return err
 		}
 	}
-	w.report(b)
+	w.report(b, data)
 	return nil
 }
 
@@ -459,8 +459,9 @@ type sheetAnswer struct {
 	name        string
 }
 
-// report says what the formulas that were written come to.
-func (w *sheetWriter) report(b *viewBook) {
+// report says what the formulas that were written come to, those with a
+// mistake first of all.
+func (w *sheetWriter) report(b *viewBook, data []byte) {
 	var cells []sheetAnswer
 	seen := map[[3]int]bool{}
 	for _, x := range slices.Backward(w.formulas) { // (one that was written over since is the last one's)
@@ -475,9 +476,19 @@ func (w *sheetWriter) report(b *viewBook) {
 		cells = append(cells, sheetAnswer{i, x.c, x.r, x.sheet + "!" + cellName(x.c, x.r)})
 	}
 	slices.Reverse(cells)
+	check := newFormulaCheck(w.ctx, b, data)
+	until := time.Now().Add(2 * time.Second)
 	for k, x := range cells {
+		// (one with a result is seldom wrong: ROUND(A1), which Excel doesn't take)
+		is, wrong := check.comesTo(x, k < 1000 || time.Now().Before(until))
+		if wrong != "" {
+			is = "wrong, see above"
+			if d := b.sheets[x.sheet].data; len(w.res.Wrong) < reportedFirst+reportedLast {
+				w.res.Wrong = append(w.res.Wrong, fmt.Sprintf("%s =%s: %s", x.name, clip(d.formula(*d.at(x.c, x.r)), 200), wrong))
+			}
+		}
 		if k < reportedFirst || k >= len(cells)-reportedLast {
-			w.res.Results = append(w.res.Results, x.name+" → "+b.comesTo(x))
+			w.res.Results = append(w.res.Results, x.name+" → "+is)
 		} else if k == reportedFirst {
 			w.res.Results = append(w.res.Results, fmt.Sprintf("… %d more, which doc_read shows (sheet, range) …", len(cells)-reportedFirst-reportedLast))
 		}
@@ -486,19 +497,27 @@ func (w *sheetWriter) report(b *viewBook) {
 
 const notCalculated = "not calculated here: Excel does when it opens the workbook"
 
-// comesTo is what a formula comes to.
-func (b *viewBook) comesTo(x sheetAnswer) string {
-	d := b.sheets[x.sheet].data
+// comesTo is what a formula comes to, or what is wrong with it. all: one that
+// has a result is looked at too.
+func (k *formulaCheck) comesTo(x sheetAnswer, all bool) (is, wrong string) {
+	d := k.b.sheets[x.sheet].data
 	c := d.at(x.c, x.r)
-	if c == nil { // (further down than the sheet is read)
-		return notCalculated
+	if c == nil {
+		return notCalculated, "" // (further down than the sheet is read)
 	}
-	is := notCalculated
+	if has := c.how == fromCalc && c.kind != cellNone; !has || all || c.kind == cellError {
+		wrong = k.wrong(x.sheet, x.c, x.r, c)
+	}
+	if wrong != "" {
+		return "", wrong
+	}
 	if c.how == fromCalc && c.kind != cellNone {
-		is = clip(strings.ReplaceAll(b.cellSaid(*c), "\n", " "), 200)
+		is = clip(strings.ReplaceAll(k.b.cellSaid(*c), "\n", " "), 200)
+	} else {
+		is = k.why(x.sheet, c)
 	}
 	if m := d.arrays[c.f]; m[0] != m[2] || m[1] != m[3] {
 		is += " (it fills " + xlsxRange{m[0], m[1], m[2], m[3]}.name() + ")"
 	}
-	return is
+	return is, ""
 }
