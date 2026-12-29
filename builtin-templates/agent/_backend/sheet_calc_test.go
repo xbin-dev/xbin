@@ -214,7 +214,7 @@ func TestFormulasLikeExcel(t *testing.T) {
 		// TRUE is no number in cells, and comes after all numbers and texts
 		{"SUM(F1:F5)", "3"}, {"COUNT(F1:F5)", "1"}, {"AVERAGE(F1:F2)", "3"}, {"SUM(TRUE,2)", "3"}, {`SUM("5",15,TRUE)`, "21"}, {"COUNTIF(F1:F5,0)", "0"},
 		{"TRUE=1", "FALSE"}, {"TRUE>99", "TRUE"}, {`TRUE>"z"`, "TRUE"}, {`"a">99`, "TRUE"}, {"3>2>1", "TRUE"}, {"TRUE+1", "2"}, {`TRUE&"x"`, `"TRUEx"`}, {"SUMPRODUCT(--(F1:F5=TRUE))", "1"}, {"SUMPRODUCT(F1:F5,C1:C5)", "6"},
-		{"LEN(TRUE)", "4"}, {`TEXT(TRUE,"0")`, `"TRUE"`},
+		{"LEN(TRUE)", "4"}, {`TEXT(TRUE,"0")`, `"TRUE"`}, {`TEXT(5.25,"General")`, `"5.25"`},
 		// days before March 1900
 		{"DATE(1900,1,1)", "1"}, {"DATE(1900,2,29)", "60"}, {"DATE(1900,3,1)", "61"}, {"MONTH(D1)", "1"}, {"YEAR(D1)", "1900"}, {"DAY(1)", "1"}, {"WEEKDAY(1)", "1"},
 		{"DATE(99,1,1)", "36161"}, {"DATE(2400,1,1)", "182623"}, {"DATE(9999,12,31)", "2958465"}, {"YEAR(2958466)", "#NUM!"}, {"DATE(2024,14,0)", "45688"},
@@ -230,7 +230,7 @@ func TestFormulasLikeExcel(t *testing.T) {
 		{"0.1+0.2=0.3", "TRUE"}, {"1-0.9-0.1", "0"}, {"0.5-0.4-0.1", "0"}, {"43.1-43.2+1", "0.9"}, {"ROUND(2.675,2)", "2.68"}, {"ROUND(1.005,2)", "1.01"}, {"ROUND(4.35*100,0)", "435"}, {"ROUND((0.5-0.4-0.1),2)", "0"},
 		{"B1-B2-400.5", "0"}, {"SUM(0.1,0.2,0.3)=0.6", "TRUE"}, {"CEILING(1.1,0.1)", "1.1"}, {"FLOOR(0.6,0.2)", "0.6"},
 		// signs go before powers, and those from left to right
-		{"-2^2", "4"}, {"2^3^2", "64"}, {"2^-1", "0.5"}, {"-2%", "-0.02"}, {"--\"5\"", "5"},
+		{"-2^2", "4"}, {"2^3^2", "64"}, {"2^-1", "0.5"}, {"1" + strings.Repeat("+1", 4000), "4001"}, {strings.Repeat("-", 100) + "1", "1"}, {"-2%", "-0.02"}, {"--\"5\"", "5"},
 		// one cell of a range: the formula stands in no row of it
 		{"B1:B6", "#VALUE!"}, {"ABS(B1:B6)", "#VALUE!"}, {"SUM(B1:B6*2)", "#VALUE!"}, {"+A1", `"North"`}, {"D1", "0"}, {"D5", `""`}, {"IF(TRUE,D1)", "0"},
 		// what isn't looked at doesn't matter
@@ -257,11 +257,11 @@ func TestFormulasWithoutResult(t *testing.T) {
 	for _, f := range []string{
 		"INT(A1*100)", "ROUNDDOWN(A1*100,0)", "MOD(1,B3)", "MROUND(6.05,0.1)", "(0.5-0.4-0.1)", "INT(LOG(8,2)*3)", "45585.77430555555&\"\"", "LEFT(\"abcdef\",LOG(8,2))", "CEILING(SUM(B3,B4,B6)*10,5)", "MOD(SUM(B3,B4,B6),1)", "LOOKUP(SUM(B3,B4,B6),{0,1},{5,6})", "MATCH(E1,{0.3},0)", // the last digit
 		"NOSUCH(1)", "XIRR(B3:B6,C1:C3)", "CELL(\"row\",A1)", "RAND()", "RANDBETWEEN(1,1)", "[1]Sheet1!A1", "Missing", "Sheet9!A1", "Table9[x]", // nobody here knows
-		"A3+1", "A4+1", "VALUE(\"1,234.5\")", "DATEVALUE(\"5-Mar-2024\")", `TEXT(1,"[$-415]mmmm")`, `TEXT(1.5,"0 kg")`, `COUNTIF(A1:A9,">1/2/2024")`, "CHAR(200)", `"é">"f"`, `A8<"Z"`, // it depends on the computer
+		"A3+1", "A4+1", "VALUE(\"1,234.5\")", "DATEVALUE(\"5-Mar-2024\")", `TEXT(1,"[$-415]mmmm")`, `TEXT(1.5,"0 kg")`, `COUNTIF(A1:A9,">1/2/2024")`, "CHAR(200)", `TEXT(1/3,"General")`, `"é">"f"`, `A8<"Z"`, // it depends on the computer
 		"B1", "B1+1", "SUM(B1:B2)", "IFERROR(B1,0)", "COUNT(B1:B2)", "A6", "Z1", "Z2+1", "SUM(Z1:Z2)", "K50", "SUM(K1:K60)", // a cell without one, a circle
 		"MATCH(2,C1:C3)", "VLOOKUP(2,C1:D3,1)", "LOOKUP(2,C1:C3)", // not in order
 		"COUNTA(A1:A9)", "ISBLANK(A7)", "A7+1", `COUNTIF(A1:A9,"<>")`, // a text without characters
-		"COUNTIF(D1,5)", "1+", "SUM(1", "\"a", "{1,2;3}", "A1:", "=", "SUM(1;2)", strings.Repeat("(", 500) + "1" + strings.Repeat(")", 500), "\"" + strings.Repeat("x", 9000) + "\"",
+		"COUNTIF(D1,5)", "COUNTIF(B1:B9,NA())", "SUMIF(A1:A9,1/0,B1:B9)", "NA()+1/0", "SUM(1/0,NA())", "1+", "SUM(1", "\"a", "{1,2;3}", "A1:", "=", "SUM(1;2)", strings.Repeat("(", 500) + "1" + strings.Repeat(")", 500), "\"" + strings.Repeat("x", 9000) + "\"",
 		`OFFSET(A1,0,0,-1,1)`, "INDIRECT(\"R1C1\",FALSE)", "DATEDIF(1000,2000,\"md\")", "YEARFRAC(DATE(2023,2,28),DATE(2024,2,29))", "DOLLAR(5)", "SUMPRODUCT(IF(C1:C3>1,C1:C3))", "SUM(EOMONTH(C1:C3,0))", `LEN("😀")`,
 	} {
 		cells["K50"] = "=" + f
