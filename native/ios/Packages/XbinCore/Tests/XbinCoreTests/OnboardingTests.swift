@@ -292,7 +292,8 @@ let aCode = String(repeating: "A", count: 26)
             }
             spent.value = true
             return json(200, ["token": "tok-carol", "tokenType": "Bearer", "user": ["id": "carol", "name": "Carol Example", "role": "user"],
-                              "expiresIdle": 1_790_043_200, "expiresMax": 1_792_592_000])
+                              "expiresIdle": .int(Int64(Date().timeIntervalSince1970) + 43_200),
+                              "expiresMax": .int(Int64(Date().timeIntervalSince1970) + 2_592_000)])
         }
         await s.on("POST /api/xbin/devices/enroll-code") { r in
             r.header("Authorization") == "Bearer tok-carol" ? json(200, try! Resources.json("server/enroll-code.json")) : json(401, [:])

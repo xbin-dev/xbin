@@ -87,15 +87,19 @@ final class TestClock: @unchecked Sendable {
 
 let testOrigin = try! ServerOrigin(string: "https://xbin.example.com")
 
-/// A device-login server: challenge + login that checks the signed bytes.
+/// A device-login server: challenge + login that checks the signed bytes. Its
+/// times count from `now`, which is the clock of the one that signs in (12
+/// hours idle, 30 days in all, as xbind's): with dates of their own, the
+/// sessions were over before they came once those dates had passed, and a
+/// request that came just after a sign-in asked for another.
 func deviceLoginRoutes(_ s: FakeServer, deviceId: String = "dev-1", origin: String = "https://xbin.example.com",
-                       logins: Box<Int> = Box(0), delay: UInt64 = 0) async {
+                       logins: Box<Int> = Box(0), delay: UInt64 = 0, now: @escaping @Sendable () -> Date = Date.init) async {
     let nonces = Box<[String]>([])
     await s.on("POST /login/device/challenge") { r in
         guard body(r)["deviceId"]?.stringValue == deviceId else { return json(404, ["error": "unknown device"]) }
         let n = "nonce-\(nonces.value.count)"
         nonces.mutate { $0.append(n) }
-        return json(200, ["nonce": .string(n), "expires": 1_790_000_060])
+        return json(200, ["nonce": .string(n), "expires": .int(Int64(now().timeIntervalSince1970) + 60)])
     }
     await s.on("POST /login/device") { r in
         if delay > 0 { try? await Task.sleep(nanoseconds: delay) }
@@ -107,7 +111,8 @@ func deviceLoginRoutes(_ s: FakeServer, deviceId: String = "dev-1", origin: Stri
         logins.mutate { $0 += 1 }
         return json(200, ["token": .string("tok-\(logins.value)"), "tokenType": "Bearer",
                           "user": ["id": "alice", "name": "Alice", "role": "user"], "deviceId": .string(deviceId),
-                          "expiresIdle": 1_790_043_200, "expiresMax": 1_792_592_000])
+                          "expiresIdle": .int(Int64(now().timeIntervalSince1970) + 43_200),
+                          "expiresMax": .int(Int64(now().timeIntervalSince1970) + 2_592_000)])
     }
 }
 
