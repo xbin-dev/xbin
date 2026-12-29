@@ -25,7 +25,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     older app can't allow such a start.
   - **It goes live together**, by itself, when the agent's turn ends. Every tile it
     changed is built, one that wasn't running too. None starts before all are
-    compiled, and none takes over before all are up. One that doesn't build or start
+    compiled, and none takes over before all are up; where the memory for two versions
+    of each isn't free, they follow one another. One that doesn't build or start
     keeps its version, the others go live, and the agent is told and goes on.
   - **It is yours alone.** It stands in the first tile's window; the others show that an
     agent works on them, and lead to it. Admins see these sessions as a group of their
@@ -39,34 +40,36 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     on one tile, and nothing to do. Worth knowing: whoever can edit one of the tiles
     can reach the others through such a session
     ([what follows from it](several-tiles.md#what-follows-from-it)).
-- **More tiles, or another sign-in, for an agent that is at work** wait for the end of
-  its turn at xbind, no longer in the page: close the window or load the page again, and
-  it still happens. Every browser and the app show what waits and can take it back. What
-  you write meanwhile goes into the session once it was opened again; it used to be cut
-  off. A session that is opened again keeps its tab, its place and the words in its
-  message line, in every browser that shows it and in the app. Where that moves it to a
-  fresh home, its agent is told what was said so far; a line opens the earlier
+- **Another sign-in, or more tiles, for an agent that is at work** waits for the end of
+  its turn at xbind: close the window or load the page again, and it still happens. (A
+  sign-in waited in the page.) Every browser and the app show what waits and can take it
+  back. What you write meanwhile goes into the session once it was opened again; it used
+  to be cut off. A session that is opened again keeps its tab, its place and the words in
+  its message line, in every browser that shows it and in the app. Where that moves it to
+  a fresh home, its agent is told what was said so far; a line opens the earlier
   conversation, and **Open that session** there leads back
   ([protocol/agents.md](protocol/agents.md#a-session-opened-again)).
-- **Saving a tile while people use it loses no request.** A backend that was replaced
-  takes connections for 250 ms more, and is told to stop once it has answered what can't
-  be sent again, after ten seconds at most. That holds for every save, restart, deploy
-  and grant. `bx new --runtime python` writes a backend that finishes its answers when it
-  is told to stop. Nothing to do; in an older Python tile you may do the same
-  ([sdk.md](sdk.md)).
-- **Two who save one file no longer lose one of the saves.** The tile window's editor,
-  the updates of builtin tiles, `bx fix assets --write`, agents in a sandbox and xbin
+- **Saving a tile while people use it no longer cuts off their requests.** A backend
+  that was replaced takes connections for 250 ms more, and is told to stop once it has
+  answered what can't be sent again, after ten seconds at most. That holds for every
+  save, restart, deploy and grant. An answer that takes longer needs a backend that
+  finishes it when it is told to stop: `xbin.Serve` in Go does, and so does what `bx new
+  --runtime python` writes now. Nothing to do; in an older Python tile you may do the
+  same ([sdk.md](sdk.md)).
+- **Two who save one file no longer lose one of the saves.** The tile window's editor, the
+  updates of builtin tiles, `bx fix assets --write`, agents in a coding sandbox and xbin
   Agent compared a file with what they had read and then replaced it; what was saved in
-  between was gone without a word. It stays now, and the other save is made again from
-  it or refused. xbin Agent's `write` is refused over a file that somebody changed since
-  it read it. A grant or a binding no longer undoes an edit of the workspace's
-  `xbin.json` you saved a moment before, and is refused while that file doesn't parse,
-  where it used to write over your text. On a file system that can't exchange two files
-  (NFS, CephFS) the moment is much shorter, but still there. For your own Go tiles:
-  `sdk/savefile` ([sdk.md](sdk.md)).
+  between was gone without a word. It stays now, and the other save is made again from it
+  or refused. xbin Agent's `write` is refused over a file that somebody changed since it
+  read it. A grant or a binding no longer undoes an edit of the workspace's `xbin.json`
+  you saved a moment before, and is refused while that file doesn't parse, where it used
+  to write over your text. On a file system that can't exchange two files (NFS, CephFS)
+  the moment is much shorter, but still there. For your own Go tiles: `sdk/savefile`
+  ([sdk.md](sdk.md)).
 - **A page that was away reloads the tiles that changed meanwhile**, and no others: a
-  laptop that slept, an app in the background. A client of its own asks with
-  `/ws/events?reloads=<mark>` ([protocol/events.md](protocol/events.md)).
+  laptop that slept, an app in the background. What changed before xbind itself was
+  restarted it isn't told. A client of its own asks with `/ws/events?reloads=<mark>`
+  ([protocol/events.md](protocol/events.md)).
 - **An approval says which network the session gets.** It said "No internet" of a start
   whose tile has the internet by default, on the web, in the app and in a plan. `net` in
   the preview is what the session really gets, with `netLabel` beside it
@@ -92,14 +95,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `serviceWorker` that the page didn't make. `bx logs` without a name reads the
   terminal's own tile, and takes `-t <tile>`. Sessions on one tile have this with the
   next base image ([bx.md](bx.md)).
-- **Security.** A member's terminal or agent session no longer shows a tile that lies in
-  its tile's directory and was set apart from it, with an owner of its own or with `none`
-  for that member: its directory is empty and read-only there, and the code view and its
-  API don't read it through the outer tile either. A tile's own pages and builds, which
-  are tiles too when they hold an `index.html`, stay as they were
-  ([compat.md](compat.md#a-tile-inside-another-tiles-directory)). An admin who views the
-  workspace as a person no longer sees the names, command lines and live events of
-  sessions that viewing as someone doesn't open.
+- **Security. BREAKING for a member who works on a tile set apart inside another tile's
+  directory through that other one** ([who, and what to
+  do](changes/2026-12-29-nested-tiles.md)). Their terminal or agent session no longer
+  shows a tile that lies in its tile's directory and was set apart from it, with an owner
+  of its own or with `none` for that member: its directory is empty and read-only there,
+  and the code view and its API don't read it through the outer tile either. A tile's own
+  pages and builds, which are tiles too when they hold an `index.html`, stay as they were.
+- **Security.** An admin who views the workspace as a person no longer sees the names,
+  command lines and live events of sessions that viewing as someone doesn't open.
 - **A tile you write into the workspace by hand** while xbind runs is a git repository
   from the first session on it, no longer only from xbind's next start, so an agent's
   changes there show at once.

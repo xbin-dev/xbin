@@ -1811,7 +1811,7 @@ A member's terminal or agent session on a tile showed every tile inside its
 directory that the member had no access to, writable. Such a tile is an empty,
 read-only directory now where it was set apart from the outer one: it has an owner
 of its own, or the member has `none` on it by name. A hole that is closed at once
-(rule 11).
+(rule 11): [changes/2026-12-29-nested-tiles.md](/docs/changes/2026-12-29-nested-tiles.md).
 
 - **Who notices:** a member who changed such a tile's files through the outer
   tile's session. They need `read` on it to see it there, and `terminal` to open a
@@ -1832,6 +1832,16 @@ the outer tile (`POST /clone`, `POST /templates/new`) comes without them.
   nested tile by its own path, and are told what they need for it.
 - **Who doesn't:** who may read the nested tile, admins, and the outer tile's own pages,
   backend and build, which read its whole directory as before.
+
+## Where `bx preview` leaves its picture
+
+Without `--out`, a `bx preview` that runs inside the workspace writes its picture to
+the temporary directory; it wrote `preview-<name>.png` into the current one, mostly
+a tile's. The line it prints names the file, as before, by its whole path, and
+`--json` has it in `png`. Outside the workspace nothing changed.
+
+- **Who notices:** a script in the workspace that opens `./preview-<name>.png`
+  without having asked for that name. It says `--out`.
 
 ## An agent session opened again
 
