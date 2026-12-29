@@ -41,9 +41,13 @@ func (w *sheetWriter) finish() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	named, err := w.renameColumns(w.ctx, b, p, data)
+	if err != nil {
+		return nil, err
+	}
 	if marked, err := w.markArrays(b, p, data); err != nil {
 		return nil, err
-	} else if marked {
+	} else if marked || named {
 		if data, err = p.bytes(); err != nil {
 			return nil, err
 		}

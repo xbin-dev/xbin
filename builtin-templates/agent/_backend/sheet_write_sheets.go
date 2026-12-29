@@ -258,12 +258,8 @@ func (b *bookParts) remove(ctx context.Context, name string) (*relinked, error) 
 			m.order = append(m.order, s.name)
 		}
 	}
-	for _, r := range b.rels(gone.part) {
-		if src, _ := b.read(r.Target); !r.External && strings.HasSuffix(r.Type, "/table") {
-			if s := (&tagScan{b: src}); s.next() && s.is("table") {
-				m.tables[strings.ToLower(s.value("displayName"))] = true
-			}
-		}
+	for _, t := range b.tables(gone.part) {
+		m.tables[strings.ToLower(t.name)] = true
 	}
 	if err := b.unlist(i); err != nil {
 		return nil, err

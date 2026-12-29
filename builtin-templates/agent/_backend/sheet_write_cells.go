@@ -25,6 +25,7 @@ import (
 type sheetState struct {
 	arrays []sheetArray
 	merged []xlsxRange
+	tables []*bookTable
 	rich   map[[2]int]bool // cells with a value that stands in another part: a picture, an error with its reason
 }
 
@@ -158,6 +159,7 @@ func (b *bookParts) prepare(part string, targets []xlsxRange) (*sheetState, erro
 	if p.kept > 0 {
 		b.put(b.key(part), p.bytes())
 	}
+	st.tables = b.tables(part)
 	return st, nil
 }
 
@@ -258,7 +260,7 @@ func (w *sheetWriter) set(f *excelize.File, sheet string, op *sheetOp) error {
 		return err
 	}
 	st := w.state(sheet)
-	var hidden, long, cut []string // cells there is something to say about
+	var hidden, long, cut, heads []string // cells there is something to say about
 	for dr, row := range rows {
 		for dc, v := range row {
 			if w.touched++; w.touched > xlsxMaxCells {
@@ -280,6 +282,16 @@ func (w *sheetWriter) set(f *excelize.File, sheet string, op *sheetOp) error {
 					return a.refuses(name)
 				}
 				continue
+			}
+			if t := st.headOf(c, r); t != nil && v == nil {
+				heads = append(heads, name)
+				continue
+			} else if t != nil {
+				head, err := t.headGiven(name, v)
+				if err != nil {
+					return err
+				}
+				v = head
 			}
 			if err := w.empty(f, sheet, c, r); err != nil {
 				return err
@@ -325,6 +337,7 @@ func (w *sheetWriter) set(f *excelize.File, sheet string, op *sheetOp) error {
 		{long, "stored as text, since Excel keeps 15 digits of a number"},
 		{cut, "cut: a cell holds 32,767 characters"},
 		{hidden, "not written: another cell is merged over it"},
+		{heads, staysHead},
 	} {
 		if len(x.cells) > 0 {
 			said += "; " + cellsNamed(x.cells) + " " + x.what
@@ -377,6 +390,7 @@ func formulaGiven(s string) string {
 
 // give gives a cell, which is empty, a formula.
 func (w *sheetWriter) give(f *excelize.File, sheet string, c, r int, fx string) error {
+	fx = w.state(sheet).ownTable(c, r, fx)
 	if err := f.SetCellFormula(sheet, cellName(c, r), filedFormula(fx)); err != nil {
 		return err
 	}
@@ -413,6 +427,10 @@ func (w *sheetWriter) formula(f *excelize.File, sheet string, op *sheetOp) error
 	if a := w.state(sheet).filled(c, r); a != nil {
 		return a.refuses(name)
 	}
+	if t := w.state(sheet).headOf(c, r); t != nil {
+		_, err := t.headGiven(name, "="+fx)
+		return err
+	}
 	if err := w.empty(f, sheet, c, r); err != nil {
 		return err
 	}
@@ -436,6 +454,7 @@ func (w *sheetWriter) clear(f *excelize.File, sheet string, op *sheetOp) error {
 		return err
 	}
 	st := w.state(sheet)
+	var heads []string
 	for r := at.r1; r <= at.r2; r++ {
 		for c := at.c1; c <= at.c2; c++ {
 			if a := st.filled(c, r); a != nil {
@@ -444,15 +463,25 @@ func (w *sheetWriter) clear(f *excelize.File, sheet string, op *sheetOp) error {
 			if st.under(c, r) != nil {
 				continue // (excelize would empty the one over it)
 			}
+			if st.headOf(c, r) != nil {
+				heads = append(heads, cellName(c, r))
+				continue
+			}
 			if err := w.empty(f, sheet, c, r); err != nil {
 				return err
 			}
 		}
 	}
 	w.wrote = append(w.wrote, sheetArea{sheet, at})
-	w.say("cleared %s", orStr(op.Range, op.Cell))
+	said := ""
+	if len(heads) > 0 {
+		said = "; " + cellsNamed(heads) + " " + staysHead
+	}
+	w.say("cleared %s%s", orStr(op.Range, op.Cell), said)
 	return nil
 }
+
+const staysHead = "not cleared: it names a column of a table"
 
 // merge makes one cell of several, which has what the first of them has.
 func (w *sheetWriter) merge(f *excelize.File, sheet string, op *sheetOp) error {
@@ -462,6 +491,9 @@ func (w *sheetWriter) merge(f *excelize.File, sheet string, op *sheetOp) error {
 	}
 	if at.cells() > xlsxMaxStyled {
 		return errTooManyStyled
+	}
+	if t := w.state(sheet).tableWith(at); t != nil {
+		return fmt.Errorf("%s is part of the table %s (%s), and a table has no merged cells", at.name(), t.name, t.on.name())
 	}
 	rest := func(c, r int) bool { return at.has(c, r) && (c != at.c1 || r != at.r1) }
 	var lost []string

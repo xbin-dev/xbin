@@ -63,6 +63,7 @@ func TestFormulaMistakes(t *testing.T) {
 		"IF(A1='x',1,2)":       "' is only for a sheet's name",
 		"B2*1,23":              "a number is written with a point",
 		"A1*":                  "it ends in the middle",
+		"[@Qty]*2":             "[@Qty] needs the name of its table where it isn't in the table itself, Sales[@Qty]",
 		"A1 != 2":              "“is not” is <>",
 		"IF(A1==2,1,0)":        "“is” is a single =",
 		"IF(A1>1 && A2>1,1,0)": "AND(…) and OR(…)",

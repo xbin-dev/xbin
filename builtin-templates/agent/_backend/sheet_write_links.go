@@ -23,9 +23,10 @@ var percentCode = regexp.MustCompile(`%[0-9A-Fa-f]{2}`)
 
 // sheetMove is what becomes of a sheet, and so of what names it.
 type sheetMove struct {
-	from, to string          // to "": it goes
-	order    []string        // the workbook's sheets with cells, it among them
-	tables   map[string]bool // where it goes: those on it, in small letters
+	from, to string                       // to "": it goes
+	order    []string                     // the workbook's sheets with cells, it among them
+	tables   map[string]bool              // where it goes: those on it, in small letters
+	columns  map[string]map[string]string // or no sheet, but columns of tables that are called something else (sheet_write_tables.go)
 
 	// of the last formula:
 	inText  bool // it has the name in a text, as INDIRECT and HYPERLINK take it: Excel leaves those
@@ -38,7 +39,7 @@ type sheetMove struct {
 func (m *sheetMove) formula(f string) (is string, did bool) {
 	m.inText, m.shorter = false, false
 	m.indirect = m.indirect || strings.Contains(strings.ToUpper(f), "INDIRECT(")
-	if !strings.Contains(f, "!") && len(m.tables) == 0 {
+	if !strings.Contains(f, "!") && len(m.tables) == 0 && !(m.columns != nil && strings.Contains(f, "[")) {
 		return f, false
 	}
 	var out strings.Builder
@@ -56,6 +57,8 @@ func (m *sheetMove) formula(f string) (is string, did bool) {
 		case ftTable, ftName:
 			if name, _, _ := strings.Cut(s, "["); m.tables[strings.ToLower(name)] && (i == 0 || p[i-1].kind != ftSheet) {
 				s, did = "#REF!", true
+			} else if now, ok := m.field(s); ok {
+				s, did = now, true
 			}
 		case ftCall:
 			reads = reads || strings.EqualFold(s, "INDIRECT") || strings.EqualFold(s, "HYPERLINK")
@@ -76,7 +79,7 @@ func (m *sheetMove) prefix(s string) (string, bool) {
 		m.shorter = m.shorter || i >= 0 && j >= 0 && min(i, j) <= m.place3D(m.from) && max(i, j) >= m.place3D(m.from)
 	}
 	switch {
-	case !ok || !a && !b:
+	case !ok || !a && !b || m.columns != nil:
 		return s, false
 	case m.to != "":
 		if a {

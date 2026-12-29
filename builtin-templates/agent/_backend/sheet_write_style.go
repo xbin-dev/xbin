@@ -283,6 +283,9 @@ func (w *sheetWriter) filter(f *excelize.File, sheet string, op *sheetOp) error 
 	if err != nil {
 		return err
 	}
+	if t := w.state(sheet).tableWith(at); t != nil {
+		return fmt.Errorf("%s is part of the table %s (%s), which has a filter of its own", at.name(), t.name, t.on.name())
+	}
 	if err := f.AutoFilter(sheet, cellName(at.c1, at.r1)+":"+cellName(at.c2, at.r2), nil); err != nil {
 		return err
 	}

@@ -268,6 +268,8 @@ func notAFormula(p []formulaPiece) string {
 		switch {
 		case x.kind == ftText && (len(x.s) < 2 || !strings.HasSuffix(x.s, `"`)):
 			return "not a formula: a quotation mark is missing"
+		case columnAlone(x):
+			return fmt.Sprintf("not a formula: %s needs the name of its table where it isn't in the table itself, Sales%s; a cell is written as B2", clip(x.s, 60), clip(x.s, 60))
 		case x.kind == ftOther && strings.HasPrefix(x.s, "'"):
 			return "not a formula: a text stands in \"…\", and ' is only for a sheet's name, 'My sheet'!A1"
 		case x.kind == ftName && strings.ContainsAny(x.s, "“”„‘’«»"):
