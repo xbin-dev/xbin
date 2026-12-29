@@ -193,7 +193,7 @@ func makeShown(ctx context.Context, f *ReplFile, tr thumbReq) (out []byte, asIs 
 			return out, false, err
 		case !errors.As(err, &e):
 			return nil, false, fmt.Errorf("%w: %w", errThumbLoad, err)
-		case webp && tr.fmt == "auto":
+		case webp && tr.fmt == "auto", e.Code == http.StatusRequestEntityTooLarge:
 			return nil, false, errThumbLarge
 		}
 		return nil, false, errThumbFormat
@@ -267,6 +267,9 @@ func docOpPicture(_ context.Context, d *docHand, raw json.RawMessage) (any, []by
 		return nil, nil, err
 	}
 	out, _, err := makeThumb(d.data, thumbReq{w: q.W, h: q.H, fmt: q.Fmt})
+	if errors.Is(err, errThumbLarge) {
+		err = &docError{err.Error(), http.StatusRequestEntityTooLarge} // (makeShown knows it by that)
+	}
 	return true, out, err
 }
 

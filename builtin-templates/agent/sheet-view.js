@@ -33,7 +33,7 @@ const PAGES = 48;     // pages of rows kept of one sheet
 const AT_ONCE = 3;    // pages asked for at once
 const LATE = 6;       // how often a page is asked for again whose formulas weren't all calculated, a second apart
 const ROW_K = 1.1;    // Excel's pixels to ours, down: its rows are for a font of 11 points (across: a digit there is 7 wide)
-const HOW = { c: 'Calculated here: the file has no result', o: 'As the file was saved: it may be out of date' };
+const HOW = { c: 'Calculated here', o: 'As the file was saved: it may be out of date' };
 const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 let made = 0;
 

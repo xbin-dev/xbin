@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"errors"
 	"image"
 	"image/color"
@@ -164,6 +165,14 @@ func TestThumbOtherPictures(t *testing.T) {
 	}
 	if w := thumbGet(t, id, "?path=broken.tiff&fmt=auto&w=64", nil); w.Code != http.StatusUnsupportedMediaType {
 		t.Errorf("a broken scan: %d", w.Code)
+	}
+	large := []byte("BM" + strings.Repeat("\x00", 12) + "\x28\x00\x00\x00") // a bitmap of 9000 by 9000 that ends after its head
+	large = append(binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(large, 9000), 9000), 1, 0, 24, 0)
+	large = append(large, make([]byte, 24)...)
+	large[10] = 54
+	upload(t, ag, id, "large.bmp", "image/bmp", large)
+	if w := thumbGet(t, id, "?path=large.bmp&w=64", nil); w.Code != http.StatusUnprocessableEntity {
+		t.Errorf("one too large to be scaled: %d %s", w.Code, w.Body.String())
 	}
 }
 

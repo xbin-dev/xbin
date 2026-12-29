@@ -64,7 +64,7 @@ func docToolSpecs(cfg Config) []toolSpec {
 	specs := []toolSpec{
 		{Type: "function", Function: funcDef{
 			Name: "doc_read",
-			Description: "Read a document as Markdown: PDF (text per page), Word .docx (headings, lists, tables), Excel .xlsx (each sheet as a table with column letters and row numbers, its formulas listed with their results), PowerPoint .pptx (each slide's title, text, tables and speaker notes), CSV/TSV (as a table). " +
+			Description: "Read a document as Markdown: PDF (text per page), Word .docx (headings, lists, tables), Excel .xlsx (each sheet as a table with column letters and row numbers, its formulas listed with their results; for one marked as not calculated here, or as possibly out of date, give no number), PowerPoint .pptx (each slide's title, text, tables and speaker notes), CSV/TSV (as a table). " +
 				"Long documents come in parts: pass pages (PDF), slides (pptx), sheet+range (xlsx) or offset/limit (lines of a docx, rows of a CSV) for the rest.",
 			Parameters: obj([]string{"path"}, map[string]any{
 				"path":   strProp(anyPath),
@@ -79,7 +79,7 @@ func docToolSpecs(cfg Config) []toolSpec {
 		{Type: "function", Function: funcDef{
 			Name: "sheet_write",
 			Description: "Change an Excel workbook (.xlsx) in place — creating it when the path is new — with a list of operations; formatting you don't touch is kept. " +
-				"Values starting with '=' are formulas (=SUM(B2:B9)); their results are computed and reported. A preview of the workbook opens for the human. Ops: " +
+				"Values starting with '=' are formulas as an English Excel has them (=SUM(B2:B9), commas between arguments); the answer says what each comes to, what is wrong with one, or that it isn't calculated here (Excel does when it opens the file). A preview of the workbook opens for the human. Ops: " +
 				`{"op":"set","sheet":"Sales","cell":"A1","values":[["Region","Q1"],["EU",120]]} (a block from cell; null clears) · ` + // theme-ok: model-facing: tool description
 				`{"op":"formula","cell":"C2","formula":"=B2*1.2"} · ` + // theme-ok: model-facing: tool description
 				`{"op":"style","range":"A1:C1","bold":true,"fill":"#E8E9EE","color":"#0B0C12","numFmt":"#,##0.00","align":"center","wrap":true,"border":true,"size":12} · ` + // theme-ok: model-facing: tool description
@@ -120,7 +120,7 @@ func docToolSpecs(cfg Config) []toolSpec {
 	if cfg.feature("vision") {
 		specs = append(specs, toolSpec{Type: "function", Function: funcDef{
 			Name: "doc_view",
-			Description: "Look at one page of a PDF as a picture — for charts, figures, scanned pages and layout that its text (doc_read) doesn't carry. " +
+			Description: "Look at one page of a PDF as a picture — for charts, figures, scanned pages, what is filled in on a form, and layout that its text (doc_read) doesn't carry. " +
 				"The picture is attached after this tool's result; only the few most recent pictures stay visible.",
 			Parameters: obj([]string{"path", "page"}, map[string]any{
 				"path": strProp(anyPath),

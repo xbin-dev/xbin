@@ -90,7 +90,7 @@ part('results', async () => {
   const { ctx, page, errors } = await open({ width: 1300, height: 800 }, () => { window.__late = (q) => /sums/.test(q) && window.__lates > 0 && !!window.__lates--; window.__lates = 0; });
   await sheet(page, 'sums.xlsx');
   const how = async (c) => { await page.click(`#conv .shc[data-r="4"][data-c="${c}"]`); return page.$eval('#conv .shbar', (e) => [e.querySelector('.shval').textContent, e.querySelector('.shex')?.textContent || '', e.querySelector('.shex')?.dataset.tip || ''].join('|')); };
-  ok('a result that was calculated here says so in a tip', (await how(2)) === '=A4*2|8|Calculated here: the file has no result', await how(2));
+  ok('a result that was calculated here says so in a tip', (await how(2)) === '=A4*2|8|Calculated here', await how(2));
   ok('…one the file had says that it may be old, and is muted', (await how(3)) === '=A4*3|12|As the file was saved: it may be out of date' && await page.evaluate(() => { const c = (k) => getComputedStyle(document.querySelector(`#conv .shc[data-r="4"][data-c="${k}"]`)).color; return c(3) !== c(2) && c(1) === c(2); }), await how(3));
   const ink = (r) => page.$eval(`#conv .shc[data-r="${r}"][data-c="3"]`, (e) => [getComputedStyle(e).color, getComputedStyle(e.querySelector('span')).opacity].join('/'));
   ok('…but keeps the red its number format gives it, which may be all that says it is less than nothing', (await ink(6)) === 'rgb(255, 0, 0)/0.7' && (await ink(4)).endsWith('/1'), `${await ink(6)} ${await ink(4)}`);
