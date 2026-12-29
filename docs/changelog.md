@@ -43,6 +43,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   workbook was enough. Office files and CSV are now read by a process of their own that
   can open no file, make no connection and start no program, for the agent's tools and for
   Files alike ("Files looked at" in the agent's own API-documents.md).
+- **A file keeps its name when it is brought into a conversation.** Every letter but a plain one
+  became a dash: "październik.pdf" was `pa-dziernik.pdf`, and a workbook with a Cyrillic name
+  was `xlsx`. Such letters are spelled in plain ones now (`pazdziernik.pdf`), and a name that
+  can't be keeps its ending. Files that are there already keep the names they have.
 - An agent tile you have already gets all of it with the template's update
   (`bx template updates` lists it).
 

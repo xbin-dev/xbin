@@ -24,7 +24,6 @@ import (
 	"mime"
 	"net/http"
 	"path"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 )
@@ -45,29 +44,6 @@ var visionMimes = map[string]bool{
 }
 
 // --- accepting an upload ------------------------------------------------
-
-var uploadBadChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
-
-// sanitizeUploadName turns a browser file name into a session-file path the
-// store accepts: no directories, no spaces, a sane length.
-func sanitizeUploadName(name string) string {
-	name = path.Base(strings.ReplaceAll(strings.TrimSpace(name), `\`, "/"))
-	name = uploadBadChars.ReplaceAllString(name, "-")
-	name = strings.ReplaceAll(name, "-.", ".") // "shot (1).png" → "shot-1.png", not "shot-1-.png"
-	name = strings.Trim(name, "-")
-	name = strings.TrimLeft(name, ".") // no dotfiles, no "..": "...x" → "x"
-	if len(name) > 100 {
-		ext := path.Ext(name)
-		if len(ext) > 12 {
-			ext = ""
-		}
-		name = name[:100-len(ext)] + ext
-	}
-	if name == "" || name == "." {
-		name = "upload"
-	}
-	return name
-}
 
 // freePath picks a path that is not taken, adding -2, -3… before the extension.
 // Uploads never overwrite: blob objects are immutable, and the model may

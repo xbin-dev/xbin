@@ -197,14 +197,26 @@ func TestUploadBinaryGoesToBlob(t *testing.T) {
 
 func TestSanitizeUploadName(t *testing.T) {
 	for in, want := range map[string]string{
-		"photo.png":              "photo.png",
-		"../../etc/passwd":       "passwd",
-		`C:\Users\me\shot.png`:   "shot.png",
-		"my photo (1).png":       "my-photo-1.png",
-		"...hidden":              "hidden",
-		"":                       "upload",
-		"ünïcødé.txt":            "n-c-d.txt",
-		strings.Repeat("a", 300): strings.Repeat("a", 100),
+		"photo.png":            "photo.png",
+		"../../etc/passwd":     "passwd",
+		`C:\Users\me\shot.png`: "shot.png",
+		"my photo (1).png":     "my-photo-1.png",
+		"...hidden":            "hidden",
+		"":                     "upload",
+		"ünïcødé.txt":          "unicode.txt",
+		"Zestawienie kosztów – październik.xlsx": "Zestawienie-kosztow-pazdziernik.xlsx",
+		"Łódź GRÜSSE straße.pdf":                 "Lodz-GRUSSE-strasse.pdf",
+		"o\u0301 na Macu.pdf":                    "o-na-Macu.pdf",
+		"Смета на ремонт офиса.xlsx":             "Smeta-na-remont-ofisa.xlsx",
+		"Щука.docx":                              "Shchuka.docx",
+		"Τιμολόγιο.pdf":                          "Timologio.pdf",
+		"見積書.xlsx":                               "file.xlsx",
+		"見積書 2026.xlsx":                          "2026.xlsx",
+		"(1).png":                                "1.png",
+		"---.png":                                "png",
+		"北京":                                     "file",
+		".bashrc":                                "bashrc",
+		strings.Repeat("a", 300):                 strings.Repeat("a", 100),
 	} {
 		got := sanitizeUploadName(in)
 		if got != want {
