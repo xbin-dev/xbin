@@ -512,6 +512,16 @@ func TestSigninsInProviders(t *testing.T) {
 	if termEventFor(admin, private) || !termEventFor(owner, private) || termEventFor(auth.Principal{Owner: true}, private) {
 		t.Fatal("a session on a saved sign-in is followed by its person alone")
 	}
+	// nor does an admin who views the workspace as its person, whose routes refuse them (an ordinary session's don't)
+	viewer := owner
+	viewer.Impersonator = "alice"
+	if termEventFor(viewer, private) || !termEventFor(viewer, plain) {
+		t.Fatal("viewing as its person: an ordinary session's events, never one's on a saved sign-in")
+	}
+	viewer.Impersonator = auth.PreviewViewer // a preview is the person's own read
+	if !termEventFor(viewer, private) {
+		t.Fatal("a preview reads what its person does")
+	}
 }
 
 // testSource is the broker's SigninSource over one tile for tests: owner

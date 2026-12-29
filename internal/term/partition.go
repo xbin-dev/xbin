@@ -297,15 +297,22 @@ func (m *Manager) viewAsBarred(s *Session, p auth.Principal) string {
 		return ""
 	}
 	if !m.partitioned(s) {
-		if s.carriesSignin() { // its person's alone (signin.go)
-			return "viewing as someone opens no session that runs on their saved sign-in"
-		}
-		if s.home.enc != nil { // its home is in its person's encrypted volume: what it shows is theirs
-			return "viewing as someone opens no session whose home is kept encrypted for them — their home, or their home on this tile"
-		}
-		return ""
+		return s.viewerBar()
 	}
 	return viewAsRefusal(m.tileOf(s))
+}
+
+// viewerBar is viewAsBarred by what the session itself has, wherever it is:
+// its person's sign-in, a home in their encrypted volume. Its events say it
+// too (SessionEvent.Unviewed).
+func (s *Session) viewerBar() string {
+	switch {
+	case s.carriesSignin(): // its person's alone (signin.go)
+		return "viewing as someone opens no session that runs on their saved sign-in"
+	case s.home.enc != nil: // its home is in its person's encrypted volume: what it shows is theirs
+		return "viewing as someone opens no session whose home is kept encrypted for them — their home, or their home on this tile"
+	}
+	return ""
 }
 
 func viewAsRefusal(tile string) string {

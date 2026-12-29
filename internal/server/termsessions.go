@@ -121,6 +121,9 @@ func termEventFor(p auth.Principal, e events.Event) bool {
 		if p.UserID == "" { // no one in particular (never the owner's home by default)
 			return false
 		}
+		if un, ok := e.Data.(interface{ Unviewed() bool }); ok && un.Unviewed() && p.ViewAs() {
+			return false // what its routes refuse a viewer (term.Manager.MayDrive)
+		}
 	case p.Via == "terminal" && e.Component == p.Component: // a shell's token, on its own tile
 	default:
 		return false
