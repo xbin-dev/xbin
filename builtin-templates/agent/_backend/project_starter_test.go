@@ -300,7 +300,7 @@ func TestProjectStarterOptional(t *testing.T) {
 // its ingest is (starterDreamOver), never at its dream turn's end.
 func TestProjectStarterDreamWaits(t *testing.T) {
 	oldWait, oldPoll := starterDreamWait, starterPoll
-	starterDreamWait, starterPoll = 600*time.Millisecond, 50*time.Millisecond
+	starterDreamWait, starterPoll = time.Hour, 50*time.Millisecond // up when the test says so, however slow the machine is
 	t.Cleanup(func() { starterDreamWait, starterPoll = oldWait, oldPoll })
 	fx := newProjFix(t)
 	coordWakerReset()
@@ -316,39 +316,57 @@ func TestProjectStarterDreamWaits(t *testing.T) {
 	var k *ProjectTask
 	hwait(t, "task #1", func() bool { k, _ = d.taskByN(p.ID, 1); return k != nil })
 	hwait(t, "its dream round to start", func() bool { return d.dreamOf(k.ID).Active })
-	r, _ := d.starterOf(p.ID)
-	if r.Wiki != stDream {
-		t.Fatalf("the record while it dreams: %+v", r)
+	hwait(t, "the starter's job, waiting for the round", func() bool {
+		j := d.liveJob(p.ID, 0, "", pjStarter)
+		return j != nil && j.State == pjWaiting
+	})
+	if r, _ := d.starterOf(p.ID); r.Wiki != stDream || r.DreamMs == 0 || d.coordRunOf(p.ID, "alice") != 0 {
+		t.Fatalf("the record while it dreams, its wait not up: %+v (coordinator %d)", r, d.coordRunOf(p.ID, "alice"))
+	}
+	if err := d.Tx(func(tx *DB) error { // the wait is up, the round under way
+		r, _ := tx.starterOf(p.ID)
+		r.DreamMs -= starterDreamWait.Milliseconds()
+		return tx.putStarter(p.ID, r)
+	}); err != nil {
+		t.Fatal(err)
 	}
 	var coord int64
 	hwait(t, "the coordinator's starter message", func() bool {
 		coord = d.coordRunOf(p.ID, "alice")
 		return coord != 0 && len(starterRows(d, coord)) == 1
 	})
-	if since := nowMs() - r.DreamMs; since < starterDreamWait.Milliseconds() {
-		t.Fatalf("the message went %d ms after the round was queued, before its wait was up", since)
-	}
 	if !d.dreamOf(k.ID).Active {
 		t.Fatal("the round ended: the wait wasn't what sent it")
 	}
 
-	// a coding agent's dream turn ending isn't its pages being in
-	_ = d.Tx(func(tx *DB) error {
-		return tx.putStarter(p.ID, starterRec{By: "alice", Build: stDone, Wiki: stDream, Task: 1, Dream: drAsked, DreamMs: nowMs()})
-	})
+	// a coding agent's dream turn ending isn't its pages being in: its
+	// ingest is. Each step is read in the transaction that made it: once it
+	// is committed the starter's job takes it on (due, and sent)
 	run, _ := d.getRun(k.RunID)
 	run.Engine = engineHarness
-	_ = d.Tx(func(tx *DB) error { starterTurnEnd(tx, run, turnAnswered, "", ""); return nil })
-	if r, _ := d.starterOf(p.ID); r.Wiki != stDream {
-		t.Fatalf("a coding agent's dream turn moved it: %+v", r)
+	var turn, other, over starterRec
+	if err := d.Tx(func(tx *DB) error {
+		if err := tx.putStarter(p.ID, starterRec{By: "alice", Build: stDone, Wiki: stDream, Task: 1, Dream: drAsked, DreamMs: nowMs()}); err != nil {
+			return err
+		}
+		starterTurnEnd(tx, run, turnAnswered, "", "")
+		turn, _ = tx.starterOf(p.ID)
+		starterDreamOver(tx, p.ID, 2)
+		other, _ = tx.starterOf(p.ID)
+		starterDreamOver(tx, p.ID, 1)
+		over, _ = tx.starterOf(p.ID)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
-	_ = d.Tx(func(tx *DB) error { starterDreamOver(tx, p.ID, 2); return nil })
-	if r, _ := d.starterOf(p.ID); r.Wiki != stDream {
-		t.Fatalf("another task's ingest moved it: %+v", r)
+	if turn.Wiki != stDream {
+		t.Fatalf("a coding agent's dream turn moved it: %+v", turn)
 	}
-	_ = d.Tx(func(tx *DB) error { starterDreamOver(tx, p.ID, 1); return nil })
-	if r, _ := d.starterOf(p.ID); r.Wiki != stDue {
-		t.Fatalf("its ingest over: %+v", r)
+	if other.Wiki != stDream {
+		t.Fatalf("another task's ingest moved it: %+v", other)
+	}
+	if over.Wiki != stDue {
+		t.Fatalf("its ingest over: %+v", over)
 	}
 	hwait(t, "the record's message sent", func() bool { r, _ := d.starterOf(p.ID); return r.Wiki == stDone })
 	if n := len(starterRows(d, coord)); n != 1 {
