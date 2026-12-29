@@ -56,11 +56,30 @@ import XbinRenderer
 /// decision bar, both grown with the text, to read a request through (an
 /// iPad at the largest size, 2026-12-01). Below those sizes, and on a phone
 /// (its sheets fill the width either way), the system's own.
+///
+/// And whether the sheet is a low one (`agentLowSheet`): on an iPhone Duo's
+/// outer screen the two bars took all of it at the largest size, so that a
+/// start on several tiles, which waits for its last row, couldn't be allowed
+/// (2026-12-29). There they stop growing at the largest ordinary size.
 struct GrantSheetSizing: ViewModifier {
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var low = false
 
     func body(content: Content) -> some View {
-        if typeSize.isAccessibilitySize { content.presentationSizing(.page) } else { content }
+        let sheet = content
+            .environment(\.agentLowSheet, low)
+            .onGeometryChange(for: Bool.self) { $0.size.height < 740 } action: { low = $0 }
+        if typeSize.isAccessibilitySize { sheet.presentationSizing(.page) } else { sheet }
+    }
+}
+
+private struct AgentLowSheetKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// The grant sheet around this has little height (GrantSheetSizing).
+    var agentLowSheet: Bool {
+        get { self[AgentLowSheetKey.self] }
+        set { self[AgentLowSheetKey.self] = newValue }
     }
 }
 
@@ -84,11 +103,12 @@ struct AgentTrustedBar: View {
     var position: String = ""
     var close: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.agentLowSheet) private var low
 
     var body: some View {
         // At accessibility sizes the words take the bar's width, and the
         // place and Not now a line of their own under them: nothing is cut.
-        let big = typeSize.isAccessibilitySize
+        let big = typeSize.isAccessibilitySize && !low
         let layout = big ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))
         layout {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -130,7 +150,7 @@ struct AgentTrustedBar: View {
         // The bar is chrome, like a navigation bar: it grows with the text
         // up to a point, so at the largest sizes the request under it keeps
         // most of the sheet.
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .dynamicTypeSize(...(low ? DynamicTypeSize.xxxLarge : .accessibility2))
         .accessibilityElement(children: .contain)
     }
 }
@@ -371,13 +391,14 @@ struct AgentDecisionBar: View {
     let onDeny: () -> Void
     let onAllow: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.agentLowSheet) private var low
     /// A full touch target that grows with the text — to a point: at the
     /// largest sizes two stacked buttons must still leave the sheet its words.
     @ScaledMetric private var scaled: CGFloat = 44
-    private var height: CGFloat { min(scaled, 76) }
+    private var height: CGFloat { min(scaled, low ? 52 : 76) }
 
     var body: some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+        let layout = typeSize.isAccessibilitySize && !low ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
         Group {
             if stopped.isEmpty {
                 VStack(spacing: 6) {
@@ -422,8 +443,9 @@ struct AgentDecisionBar: View {
                 }
             }
         }
-        // (at the largest sizes a button's words no longer fitted its line: "Apply 1 chan…")
-        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+        // (at the largest sizes a button's words no longer fitted its line: "Apply 1 chan…"; in a low sheet the words
+        // it is about keep the room)
+        .dynamicTypeSize(...(low ? DynamicTypeSize.xxxLarge : .accessibility3))
         .padding(.horizontal, 14).padding(.vertical, 10)
         .frame(maxWidth: .infinity)
         .background(XbinColor.surface, ignoresSafeAreaEdges: .bottom)
