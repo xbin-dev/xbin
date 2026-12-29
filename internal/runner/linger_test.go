@@ -169,3 +169,78 @@ func TestNoOtherStopLingers(t *testing.T) {
 		}
 	})
 }
+
+// A replaced version isn't told to stop while it answers what would be lost
+// with it, for ten seconds after its moment and no longer. Its successor
+// serves all the while.
+func TestAReplacedVersionAnswersFirst(t *testing.T) {
+	ctx := context.Background()
+	left := func(gen Gen) int {
+		gen.inst.answers.mu.Lock()
+		defer gen.inst.answers.mu.Unlock()
+		return gen.inst.answers.n
+	}
+	var old Gen
+	for name, end := range map[string]func(g *deployRig, ft *fakeTimers, one, two func()){
+		"it has answered": func(g *deployRig, ft *fakeTimers, one, two func()) {
+			one()
+			one() // said twice, it is one
+			if n := left(old); n != 1 || stopped(g.f, "apps/x main g1") {
+				g.t.Errorf("one of two is answered: %d left, told to stop %v", n, stopped(g.f, "apps/x main g1"))
+			}
+			two()
+		},
+		"ten seconds": func(g *deployRig, ft *fakeTimers, one, two func()) {
+			if live := ft.live(); len(live) != 1 || live[0].d != answersFor {
+				g.t.Fatalf("%d timers", len(live))
+			}
+			ft.fire(g.f, ft.live()[0])
+		},
+		"its tile is stopped": func(g *deployRig, ft *fakeTimers, one, two func()) { g.r.Stop("apps/x") },
+		"xbind's end":         func(g *deployRig, ft *fakeTimers, one, two func()) { g.r.StopAll() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newDeployRig(t, registry.Manifest{Runtime: "go"})
+			ft := lingers(g.r)
+			var err error
+			if old, err = g.r.EnsureGen(ctx, g.c); err != nil {
+				t.Fatal(err)
+			}
+			one, two := old.Answering(), old.Answering()
+			g.r.Changed(g.c)
+			ft.fire(g.f, oneLinger(t, ft))
+			for deadline := time.Now().Add(10 * time.Second); len(ft.live()) == 0; time.Sleep(time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("its answers aren't waited for")
+				}
+			}
+			if now, err := g.r.EnsureGen(ctx, g.c); err != nil || now == old || old.Retired() {
+				t.Errorf("served by the old one %v, retired %v, %v", now == old, old.Retired(), err)
+			}
+			end(g, ft, one, two)
+			for deadline := time.Now().Add(10 * time.Second); !stopped(g.f, "apps/x main g1") || len(ft.live()) != 0; time.Sleep(time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatalf("it was never told to stop, or %d timers are left", len(ft.live()))
+				}
+			}
+			settle(t, g.r, g.f)
+		})
+	}
+	var none Gen // no generation: nothing to count
+	none.Answering()()
+}
+
+// A stop that is no swap doesn't wait for answers either.
+func TestAStopWaitsForNoAnswer(t *testing.T) {
+	g := newDeployRig(t, registry.Manifest{Runtime: "go"})
+	ft := lingers(g.r)
+	gen, err := g.r.EnsureGen(context.Background(), g.c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gen.Answering()()
+	g.r.Stop("apps/x")
+	if !stopped(g.f, "apps/x main g1") || len(ft.live()) != 0 {
+		t.Errorf("told to stop %v, %d timers", stopped(g.f, "apps/x main g1"), len(ft.live()))
+	}
+}

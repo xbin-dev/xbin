@@ -655,12 +655,15 @@ type wsAgent struct {
 	Waiting   string   `json:"waiting,omitempty"`
 	// NeedsSignin: it waits for its person to sign in to its coding agent
 	// (xbind's needsSignin): only they can; the brief goes in once they did
-	NeedsSignin bool   `json:"needsSignin,omitempty"`
-	Origin      string `json:"origin,omitempty"` // "agent": this person's agent started it
-	Mine        bool   `json:"mine,omitempty"`   // this handle started it: it may be driven
-	History     string `json:"history,omitempty"`
-	Last        string `json:"last,omitempty"` // the last line it wrote since its last prompt (xbind's compact read)
-	Turn        int    `json:"turn,omitempty"` // the prompts it took so far (the same read)
+	NeedsSignin bool `json:"needsSignin,omitempty"`
+	// Settling: its turn is over, and what it saved in its tiles is still
+	// being built or started: it isn't news yet (ws_live.go)
+	Settling bool   `json:"settling,omitempty"`
+	Origin   string `json:"origin,omitempty"` // "agent": this person's agent started it
+	Mine     bool   `json:"mine,omitempty"`   // this handle started it: it may be driven
+	History  string `json:"history,omitempty"`
+	Last     string `json:"last,omitempty"` // the last line it wrote since its last prompt (xbind's compact read)
+	Turn     int    `json:"turn,omitempty"` // the prompts it took so far (the same read)
 	// EndedBy is "restart" for a session an xbind restart ended (it did not
 	// finish: its history can be resumed); "" otherwise.
 	EndedBy string `json:"endedBy,omitempty"`
@@ -928,6 +931,7 @@ func (c wsChangeSet) decided() bool { return c.State != "proposed" && c.State !=
 // phone's viewport instead of a desktop's.
 type wsPreviewAsk struct {
 	Tile  string
+	Query string // what follows the "?" of a link to its page
 	At    string
 	Phone bool
 }

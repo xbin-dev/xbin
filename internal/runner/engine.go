@@ -63,6 +63,7 @@ func (r *Runner) awaitHealthy(c *registry.Component, inst, old *instance) error 
 // because of the stop already finds it retired (Gen.Retired).
 func (r *Runner) stopGen(inst *instance, deadline time.Duration) {
 	inst.retired.Store(true)
+	defer inst.letNext() // together_room.go: it replaced nobody
 	if e := r.engine; e != nil && e.stop != nil {
 		e.stop(inst, deadline)
 		r.live.forget(inst) // an engine's generation has no process whose end says so (live.go)

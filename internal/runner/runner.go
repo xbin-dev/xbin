@@ -82,6 +82,8 @@ type instance struct {
 	// the process's own exit (a crash). The proxy resends a request whose
 	// generation failed it only because xbind retired it (Gen.Retired).
 	retired atomic.Bool
+	answers answering // the requests it is answering that are lost with it (linger.go)
+	lone    func()    // ends the turn of a start that has the room to itself (together_room.go); nil: it has none
 }
 
 type state struct {
@@ -107,6 +109,7 @@ type state struct {
 	retry   startRetry // a failed start's retries (retry.go)
 	pt      *partInfo  // a person's partition's (partitions.go); nil for every other state
 	tog     waiting    // a new version that waits for the tiles that changed with it (together.go)
+	asked   int        // rebuilds a save asked for that haven't ended (settling.go; under mu)
 }
 
 type Runner struct {
@@ -247,8 +250,7 @@ func (r *Runner) ensureState(ctx context.Context, c *registry.Component, s *stat
 			s.mu.Unlock()
 			return inst, nil
 		}
-		if !s.dirty && s.lastErr != nil {
-			err := s.lastErr
+		if err := s.errLocked(); err != nil { // together_again.go
 			s.mu.Unlock()
 			return nil, err
 		}
@@ -319,10 +321,12 @@ func (r *Runner) runCurrent(c *registry.Component, s *state) error {
 func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error {
 	dep, began := s.dep, time.Now()
 	r.setPhase(s, "compile")
-	r.emitState(s, "build-start", "")
-
-	turnOver := r.tog.turn(s) // together.go
+	turnOver, err := r.turn(s) // together.go
+	if err != nil {
+		return err
+	}
 	defer turnOver()
+	r.sayStart(s)
 	g, err := r.resolveGenFor(c, dep, code)
 	if err != nil {
 		r.emitState(s, "build-error", err.Error())
@@ -342,6 +346,7 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 
 	s.mu.Lock()
 	gen, old := r.nextGen(s), s.cur
+	r.tog.startsLocked(s)                 // together_again.go
 	first := old != nil && r.stopFirst(v) // vm.go: no two guests on one sqlite
 	if first {
 		s.cur = nil
@@ -362,8 +367,8 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 	inst, err = r.partSpawned(s, v, inst, err) // a stop that landed meanwhile stops it (partstart.go)
 	if err != nil {
 		g.release()
-		r.emitState(s, "build-error", err.Error())
-		return err
+		turnOver()
+		return r.notStarted(s, err) // together_again.go
 	}
 	inst.code, inst.root, inst.artifact = code, g.root, g.artifact
 	if err := r.awaitHealthy(v, inst, old); err != nil {
@@ -374,8 +379,8 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 		err = r.unhealthy(v, inst, err) // health.go: what it was doing, before the stop ends its calls
 		r.stopGen(inst, 2*time.Second)
 		g.release()
-		r.emitState(s, "build-error", err.Error())
-		return err
+		turnOver()
+		return r.notStarted(s, err) // together_again.go
 	}
 	turnOver()
 	if err := r.awaitTogether(s, inst); err != nil { // together.go: up, it waits for the tiles that changed with it
@@ -400,6 +405,8 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 	}
 	if old != nil {
 		go r.stopReplaced(old, inst) // linger.go
+	} else {
+		inst.letNext() // together_room.go
 	}
 
 	go r.watchOwn(c, s, code, inst, g.release) // states.go

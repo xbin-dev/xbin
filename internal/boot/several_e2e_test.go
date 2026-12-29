@@ -271,12 +271,16 @@ func TestSeveralTilesSession(t *testing.T) {
 			if n := x.count(mark, "reload", tile); n != 1 {
 				t.Errorf("%s reloaded %d times", tile, n)
 			}
-			if tile != c && (x.index(mark, "build-ok", tile) < failed || x.count(mark, "build-ok", tile) != 1) {
-				t.Errorf("%s took over before %s had failed", tile, c)
+			// c has failed only once it was started again beside the new a and b
+			if tile != c && (x.index(mark, "build-ok", tile) > failed || x.count(mark, "build-ok", tile) != 1) {
+				t.Errorf("%s failed before %s took over", c, tile)
 			}
-			if before := x.index(mark, "reload", tile) < failed; before != (tile == c) {
-				t.Errorf("%s's pages reloaded before the failure was said: %v", tile, before)
-			}
+		}
+		if x.index(mark, "reload", c) > failed {
+			t.Errorf("%s's pages reloaded after its failure was said", c)
+		}
+		if n, told := x.count(mark, "build-start", c), x.count(mark, "build-error", c); n != 2 || told != 1 {
+			t.Errorf("%s was started %d times and failed %d times", c, n, told)
 		}
 	})
 

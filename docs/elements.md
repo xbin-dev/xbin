@@ -642,6 +642,12 @@ nothing a link to `/c/<tile>/#<fragment>` couldn't: your page decides what
 its fragment means — treat it as input, never as a command to act on
 unasked.
 
+**A link with a `?query`.** `?tile=apps/orders&q=order%3D17` loads your page
+at `/c/apps/orders/?order=17`, as the link of a notification does
+(`Link: "?order=17"`, [sdk.md](/docs/sdk.md)). It is a request too: taken once
+on landing, never part of the shell's URL. A place a person comes back to is
+better kept in the fragment.
+
 **A link to a session** (D229). `?tile=apps/notes&session=<id>` opens the
 tile's terminal window on one of the viewer's own sessions there — a
 terminal, or an agent session: its tab while it is live, its transcript
@@ -2469,7 +2475,9 @@ Lifecycle facts that matter when writing backends:
   build keeps the old generation serving. Once the new one has taken over,
   every request goes to it, and the old one takes connections for 250 ms
   more before its SIGTERM, so that a request routed to it a moment earlier
-  still reaches it. A stop that is no swap (an idle or a disabled tile's)
+  still reaches it. The SIGTERM waits up to 10 s longer while it is still
+  answering a request that can't be sent again (a `POST`, say; not a stream of
+  events). A stop that is no swap (an idle or a disabled tile's)
   gives its SIGTERM at once. A request that a stop cut off before any
   answer goes to the generation that serves next when sending it again is
   safe: it has no body and is a `GET`, `HEAD`, `OPTIONS` or `TRACE` (or
@@ -2526,7 +2534,8 @@ Lifecycle facts that matter when writing backends:
   does: it returns when they are over, so what you do after it, closing a
   database, comes last; an event stream ends at once, another GET that only
   waits after 5 s, both by the request's context). A backend that exits at
-  once loses those requests, except the ones xbind may send again (Blue/green,
+  once loses the requests it holds then: after a swap those that take longer than
+  10 s, at any other stop all of them. xbind sends some of them again (Blue/green,
   above), which may then run twice.
 
 Env every backend instance gets:

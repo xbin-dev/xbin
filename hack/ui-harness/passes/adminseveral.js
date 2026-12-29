@@ -25,6 +25,7 @@ const { URL, login, closeCtx, settle, sleep, fr, waitFor, openShell, usePersonal
 const enc = encodeURIComponent;
 const SIX = ['apps/crawler', 'apps/consumer', 'apps/deployy', 'apps/leads', 'apps/pinned', 'apps/reloady'], TWO = ['apps/crawler', 'apps/leads'], ONE = 'apps/leads';
 const GiB = 2 ** 30;
+const LONG = ['apps/customerloyaltyprogrammereports', 'apps/leads']; // (one word, wider than a phone's first column: it has no place of its own to break at)
 
 async function until(fn, label, ms = 20000) {
   for (const end = Date.now() + ms; ;) {
@@ -205,7 +206,7 @@ async function adminSeveral(browser) {
 
     // ---- the pictures ----
     made.push(await open(TWO[0], TWO));
-    const limits = async (r) => { const x = await r.fetch(), j = await x.json(); for (const s of [...(j.sandboxes || []), ...(j.stats?.several || [])]) { if (s.tiles) s.memMax = Math.min(4, s.tiles.length) * 2 * GiB; if (s.kind === 'backend') s.leaf = `${s.tile.replace('/', '~')}-0d38f4f5`; else if (s.pid) { s.leaf = `term-${s.id}`; s.mode = 'namespace'; } } return r.fulfill({ response: x, json: j }); };
+    const limits = async (r) => { const x = await r.fetch(), j = await x.json(); for (const s of [...(j.sandboxes || []), ...(j.stats?.several || [])]) { if (s.tiles && s.id !== six) s.tiles = LONG; if (s.tiles) s.memMax = Math.min(4, s.tiles.length) * 2 * GiB; if (s.kind === 'backend') s.leaf = `${s.tile.replace('/', '~')}-0d38f4f5`; else if (s.pid) { s.leaf = `term-${s.id}`; s.mode = 'namespace'; } } return r.fulfill({ response: x, json: j }); };
     for (const theme of ['dark', 'light']) {
       for (const width of theme === 'dark' ? [1440, 1024, 720, 390] : [1440, 1024, 390]) {
         const C = await login(browser, 'admin', 'admin', { viewport: { width, height: 900 }, colorScheme: theme });
@@ -219,6 +220,7 @@ async function adminSeveral(browser) {
           await settle(C.page);
           await shot(C.page, `admin-several-${view}-${width}-${theme}`, { fullPage: false });
           const w = await C.page.evaluate((q) => { const a = document.querySelector('bx-admin').renderRoot, el = [...a.querySelectorAll('.body > *')].map((x) => x.renderRoot?.querySelector(q)).find(Boolean), b = el.querySelector('[data-session-stop]').getBoundingClientRect(); return [document.documentElement.scrollWidth, innerWidth, Math.round(b.right), Math.round(b.width)]; }, sel);
+          if (view === 'resources') check(/customerloyaltyprogrammereports and 1 more/.test((await C.page.evaluate(WORDS)).replace(/\s+/g, ' ')), `${width} ${theme}: the long name is drawn`);
           check(w[0] <= w[1] && w[2] <= w[1] && w[3] > 0, `${view} ${width} ${theme}: nothing past the edge, Stop on the screen (${w.join(' ')})`);
         }
         await closeCtx(C.ctx, C.page);

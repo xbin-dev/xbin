@@ -221,7 +221,7 @@ func (ag *Agent) wsReconcileSession(ctx context.Context, s *wsSession, boot bool
 		if ag.wsSeen(ctx, s, row, a, boot) {
 			wake = true
 		}
-		if cur, err := ag.db.wsAgentOf(s.Run, row.Session); err == nil && (cur.Status == "starting" || cur.Status == "running") {
+		if cur, err := ag.db.wsAgentOf(s.Run, row.Session); err == nil && (cur.Status == "starting" || cur.Status == "running" || a.Settling) {
 			open = true
 		}
 	}
@@ -809,6 +809,11 @@ func (ag *Agent) wsSeen(ctx context.Context, s *wsSession, row *wsAgentRow, a ws
 		// xbin's chrome tells them. A wake would be a model call (or three) for every command a careful
 		// coding agent asks about. The row says it waits (the page's card, tile_agent_status, a held
 		// message's answer); what it was last told stands until something that is news
+		next.Owed, next.Wake = false, false
+	}
+	if a.Settling && next.Status == "idle" && !next.Waits {
+		// what it saved is still being built: told once it runs or doesn't, so that what the conversation reads then is
+		// so — xbind says when (its notice; the timer's pass besides)
 		next.Owed, next.Wake = false, false
 	}
 	if next.state() == wsWorking && row.Told != "waiting:"+wsSigninWait {

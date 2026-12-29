@@ -111,3 +111,16 @@ test('the sign-in’s own trust line names each tile', () => {
   assert.equal(w.whose, 'Others can change 2 of these tiles: apps/shop (bob), crm/shop (carol)');
   assert.equal(w.line, "I trust these tiles' source");
 });
+
+test('what the rows say again isn\'t text that waits to be read', async () => {
+  const { briefShown, CLIP } = await import('../web/agent-chrome-words.js');
+  const why = 'x'.repeat(100), tiles = Array.from({ length: 20 }, (_, i) => ({ tile: `apps/t${i}`, name: `t${i}`, reason: why }));
+  const lines = tiles.map((t) => `- ${t.tile}: ${why}`).join('\n'), r = start(tiles);
+  const brief = `${'g'.repeat(CLIP - 100)}\nWhy each tile:\n${lines}\n`, said = V.saidInRows(r, brief);
+  assert.equal(said, [...lines].length + 1);
+  assert.equal(briefShown({ brief }, false, CLIP + said).clipped, false, 'the rest fits');
+  assert.equal(briefShown({ brief }, false, CLIP + said).text, brief, 'and all of it is drawn');
+  assert.equal(briefShown({ brief: brief + 'g'.repeat(200) }, false, CLIP + said).clipped, true, 'a longer one waits as ever');
+  assert.equal(V.saidInRows(r, brief.replaceAll(why, `${why}!`)), 0, 'another reason than the row\'s is text');
+  assert.equal(V.saidInRows(start([FOUR[0]]), brief), 0);
+});

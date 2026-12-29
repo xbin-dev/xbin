@@ -80,6 +80,7 @@ func (m *Manager) Parent(string, Limits) (*Manager, error)          { return &Ma
 func (m *Manager) Kill(string) error                                { return nil }
 func (m *Manager) Populated(string) bool                            { return false }
 func (m *Manager) OOMKills(string) int64                            { return 0 }
+func (m *Manager) OOMs(string) int64                                { return 0 }
 func (m *Manager) Sweep(string) ([]string, error)                   { return nil, nil }
 func (m *Manager) Pids() (int64, bool)                              { return 0, false }
 
@@ -93,6 +94,12 @@ func (m *Manager) ReadCaps(string) (Caps, bool) { return Caps{}, false }
 
 // ReadUsage reads a cgroup directory's accounting (none off Linux).
 func ReadUsage(string) (Usage, bool) { return Usage{}, false }
+
+// ReadHeld: no cgroups here.
+func ReadHeld(string) (int64, bool) { return 0, false }
+
+// Held: no cgroups here.
+func (m *Manager) Held(string) (int64, bool) { return 0, false }
 
 // DirName is the directory a leaf named name would be on cgroupfs.
 func DirName(name string) string { return "comp-" + name }

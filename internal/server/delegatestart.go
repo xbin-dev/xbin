@@ -284,6 +284,7 @@ func (s *Server) sessionPreviewFor(p auth.Principal, body []byte, person *delega
 	// would carry (the label is drawn from their list) — approving the start accepts it (signInWithStart, D268: a
 	// client that knows "signin-with-start"); signInTrust: the trust line that goes with it (signinstrust.go)
 	signIn, signInID, trust := s.approvalSignIn(p, eff.Tile, eff.Provider, others...)
+	sn := s.startNet(p, eff.Tile, others, b.Net, b.API == nil || *b.API) // what the session gets, not what the body leaves out (startnet.go)
 	out := map[string]any{
 		"signIn": signIn, "signInId": signInID, "signInTrust": trustLine(trust), "signInWithStart": true,
 		"home": s.homeLine(p, eff.Tile, others...), // the Home line (D255): fresh preselected, trust the person's armed pick
@@ -299,7 +300,7 @@ func (s *Server) sessionPreviewFor(p auth.Principal, body []byte, person *delega
 		// What the agent sends the session later is approved one text at a
 		// time unless the session asks before it acts (D251).
 		"prompt": b.Prompt,
-		"net":    b.Net, "api": b.API == nil || *b.API, "vm": b.VM, "gpu": b.GPU, "model": options["model"], "name": b.Name, "resume": eff.Resumes,
+		"net":    sn.Net, "netLabel": sn.Label, "api": sn.API, "vm": b.VM, "gpu": b.GPU, "model": options["model"], "name": b.Name, "resume": eff.Resumes,
 	}
 	if resumedIn != "" {
 		out["resumeModeNotTaken"] = resumedIn

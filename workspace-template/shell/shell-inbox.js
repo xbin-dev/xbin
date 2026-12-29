@@ -92,7 +92,7 @@ function land(shell, e) {
   if (!t) return;
   switch (t.kind) {
     case 'tile':
-      shell._routeWant = { screen: '', tile: t.tile, at: t.at ? t.at : null }; // shell-route.js lands, or says why it can't
+      shell._routeWant = { screen: '', tile: t.tile, at: t.at ? t.at : null, query: t.query }; // shell-route.js lands, or says why it can't
       break;
     case 'session':
       shell._routeWant = { screen: '', tile: t.tile, at: null, session: t.session };

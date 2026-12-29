@@ -40,6 +40,7 @@ type agentExit struct {
 	drained chan struct{} // closed once its stderr was read to its end (readStderr)
 	err     error         // the wait's answer; read after done
 	oom     atomic.Int64  // OOM kills its leaf saw (noteOOM)
+	machine atomic.Bool   // …for memory that ran out above it
 	once    sync.Once
 	stderr  *os.File      // the read end of the process's stderr (readStderr)
 	wait    time.Duration // exitWait when the session was made
@@ -221,7 +222,9 @@ func (s *Session) startFailed(err error) error {
 	case <-t.C:
 	}
 	msg := "the coding agent's process " + exitWords(st.exit.err) + " before it answered xbin"
-	if st.exit.oom.Load() > 0 {
+	if st.exit.oom.Load() > 0 && st.exit.machine.Load() {
+		msg += " — the machine xbin runs on ran out of memory, and the kernel stopped a process of it"
+	} else if st.exit.oom.Load() > 0 {
 		msg += " — the kernel stopped a process of it for using more memory than the session is allowed (XBIN_LIMIT_MEM on the host)"
 	}
 	if tail := st.logTail(tailBytes); tail != "" {

@@ -215,6 +215,27 @@ func (t *Tracker) gone(f *flight, changed []Changed, res map[string]Built) {
 	close(f.done)
 }
 
+// TakeBack gives w, which was let go of and isn't built yet, back to tile's
+// hold, if the tile is held again and has been saved since: a build now would
+// read what the turn that holds it has half written. It goes live with those
+// saves then. false: nothing was given back, and it is to be built.
+func (t *Tracker) TakeBack(tile string, w Withheld) bool {
+	if t == nil || !t.holds(tile) || !t.enabled() {
+		return false
+	}
+	t.settle([]string{tile}) // also what was saved in this moment
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	th := t.tiles[tile]
+	if th == nil || len(th.holders) == 0 || th.w.empty() {
+		return false
+	}
+	th.w.add(w.Paths, w.Restart, w.Saved)
+	th.w.more += w.Changed - len(w.Paths)
+	t.changedLocked(tile, th)
+	return true
+}
+
 // sessionTilesLocked is how many tiles the session has that has the most
 // among th's holders; 0 when each has this one alone.
 func (t *Tracker) sessionTilesLocked(th *tileHold) int {
@@ -276,6 +297,24 @@ func (t *Tracker) waitingLocked(tiles []string) (out []string) {
 	return out
 }
 
+// Going reports whether what is saved in tile is on its way: a build of it
+// that somebody asked for runs, or that of what a session let go of, or a
+// session is about to let go of it.
+func (t *Tracker) Going(tile string) bool {
+	if t == nil {
+		return false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, s := range t.sessions {
+		if s.going && slices.Contains(s.tiles, tile) {
+			return true
+		}
+	}
+	th := t.tiles[tile]
+	return th != nil && (th.flight != nil || th.goes != nil || len(th.holders) == 0 && !th.w.empty())
+}
+
 // Waits is the tiles among tiles whose saves wait for a build, or are being
 // built, in their order, once every save made so far is known.
 func (t *Tracker) Waits(tiles []string) []string {
@@ -293,7 +332,7 @@ func (t *Tracker) Waits(tiles []string) []string {
 // let go of, is waited for first. Its answer stands for these tiles when it
 // is of exactly them and nothing was saved since. Of any other, those it
 // built well, with nothing saved since, have their answer and are left as
-// they are; the rest is built.
+// they are; the rest is built, and so is what was given back (TakeBack).
 func (t *Tracker) BuildAll(ctx context.Context, tiles []string) (map[string]Built, error) {
 	out := map[string]Built{}
 	left := slices.Clone(tiles)
@@ -324,7 +363,7 @@ func (t *Tracker) BuildAll(ctx context.Context, tiles []string) (map[string]Buil
 		all := runs == nil || f.of(left) && !slices.ContainsFunc(left, func(x string) bool { return saved[x] })
 		left = slices.DeleteFunc(left, func(x string) bool {
 			b, ok := f.res[x]
-			if all || ok && !saved[x] && b.OK && b.Err == nil {
+			if all && !b.Held || ok && !saved[x] && b.OK && b.Err == nil {
 				out[x] = b
 				return true
 			}

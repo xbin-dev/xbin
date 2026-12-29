@@ -17,6 +17,14 @@ type oomCgroup struct {
 	leaves []string
 	gone   []string
 	kills  int64
+	above  bool // …for memory that ran out above the leaf
+}
+
+func (c *oomCgroup) OOMs(string) int64 {
+	if c.above {
+		return 0
+	}
+	return c.kills
 }
 
 func (c *oomCgroup) Add(name string, pid int) {
@@ -47,9 +55,10 @@ func (c *oomCgroup) OOMKills(name string) int64 {
 func TestAgentSessionSaysAnOOMKill(t *testing.T) {
 	carol := auth.Principal{UserID: "carol", Via: "session",
 		User: &users.User{ID: "carol", Role: "user", Tiles: map[string]string{"apps/x": users.LevelTerminal}}}
+	above := false
 	run := func(t *testing.T, p auth.Principal, kills int64) (notices []string, cg *oomCgroup) {
 		r := newAgentRig(t)
-		cg = &oomCgroup{kills: kills}
+		cg = &oomCgroup{kills: kills, above: above}
 		r.m.Cgroup = cg
 		info, code, err := r.m.OpenAgent(p, "apps/x", "", "fake", "", "", "", nil)
 		if err != nil || code != 200 {
@@ -92,6 +101,13 @@ func TestAgentSessionSaysAnOOMKill(t *testing.T) {
 		}
 		if len(cg.gone) != 1 || cg.gone[0] != cg.leaves[0] {
 			t.Fatalf("the leaf was dropped: %v", cg.gone)
+		}
+	})
+	t.Run("the machine's", func(t *testing.T) {
+		above = true
+		defer func() { above = false }()
+		if notices, _ := run(t, carol, 1); len(notices) != 1 || notices[0] != machineOOMNotice {
+			t.Fatalf("the session's log: %q, want %q", notices, machineOOMNotice)
 		}
 	})
 	t.Run("no kill, no word", func(t *testing.T) {

@@ -51,7 +51,7 @@ func TestLaterFails(t *testing.T) {
 	for kind, want := range map[string]string{"build": "build g0", "health": "start g0"} {
 		g := newTogRig(t, "a", "c")
 		g.up("a")
-		g.f.failNext(kind, "apps/c", "main", 1)
+		g.f.failNext(kind, "apps/c", "main", 2) // a start is tried once more
 		run := g.change(false, "a", "c")
 		run.ends(map[string]string{"a": "ok g2", "c": want})
 		if run.res["c"].Error == "" || run.res["c"].Stopped {

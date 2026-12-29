@@ -150,14 +150,19 @@ func openCode(err error) int {
 // scope is the session's; where that one isn't allowed on every tile, nor
 // plain internet, the first of the others' that is stands in.
 func (m *Manager) netGrantOn(p auth.Principal, tile string, others []string) TermNet {
-	first := m.termNetFor(p, tile)
+	return joinNets(p, tile, others, func(t string) TermNet { return m.termNetFor(p, t) })
+}
+
+// joinNets is netGrantOn over what each tile's owner grants (of).
+func joinNets(p auth.Principal, tile string, others []string, of func(tile string) TermNet) TermNet {
+	first := of(tile)
 	if len(others) == 0 {
 		return first
 	}
 	tiles := append([]string{tile}, others...)
 	grants := []TermNet{first}
 	for _, t := range others {
-		grants = append(grants, m.termNetFor(p, t))
+		grants = append(grants, of(t))
 	}
 	admin := p.IsAdmin()
 	out := TermNet{forbids: map[string]string{}}

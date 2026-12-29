@@ -50,6 +50,9 @@ func newTogRig(t *testing.T, tiles ...string) *togRig {
 		all = append(all, g.cs[n])
 	}
 	g.r, g.f, g.tp = newSeamRunner(t, all...)
+	// The orders of a group, not how many go at once: with two processors a
+	// parked build or start would be a turn that another one waits for.
+	g.r.tog.compiles, g.r.tog.starts = make(chan struct{}, 16), make(chan struct{}, 16)
 	e := g.r.engine
 	build, healthy := e.build, e.healthy
 	e.build = func(c *registry.Component) (string, error) {
@@ -97,6 +100,33 @@ func (g *togRig) park(key string) (reached, open func()) {
 	g.gates[key] = gate
 	g.mu.Unlock()
 	return func() { g.got(key+" to be reached", gate.at) }, func() { close(gate.open) }
+}
+
+// build builds a member as somebody who waits for it.
+func (g *togRig) build(n string) BuildResult {
+	s := g.r.state("apps/" + n)
+	s.mu.Lock()
+	g.r.markLocked(s)
+	s.mu.Unlock()
+	return g.r.buildAnswer(context.Background(), g.cs[n], "main", nil, func() {}, time.Now())
+}
+
+// enter puts states into grp, as a change that has marked them does.
+func (g *togRig) enter(grp *group, states []*state) []*groupMember {
+	ms := g.r.tog.enter(grp, states, nil)
+	g.r.tog.marked(grp, false)
+	return ms
+}
+
+// arrives says that a member that nothing builds here is compiled.
+func (g *togRig) arrives(n string) {
+	s := g.r.state("apps/" + n)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dirty = false // its build has begun
+	if m, _, err := g.r.arrive(s, compiled); m == nil || err != nil {
+		g.t.Fatalf("%s doesn't arrive: %v", n, err)
+	}
 }
 
 func (g *togRig) got(what string, c <-chan struct{}) {
@@ -339,7 +369,7 @@ func TestTogetherOneFails(t *testing.T) {
 		g := newTogRig(t, "a", "b", "c")
 		g.up("a", "b", "c")
 		reached, open := g.park(kind + " c")
-		g.f.failNext(kind, "apps/c", "main", 1)
+		g.f.failNext(kind, "apps/c", "main", 2) // a start is tried once more
 		run := g.change(false, "a", "b", "c")
 		reached()
 		g.waits(kind, "a", "b")
@@ -463,23 +493,23 @@ func TestTogetherAskedByAnothersStart(t *testing.T) {
 			g.r.tog.starts = make(chan struct{}, 1)
 			sb := g.r.state("apps/b")
 			grp := &group{members: map[*state]*groupMember{}}
-			ms := g.r.tog.enter(grp, []*state{g.r.state("apps/a"), sb})
-			g.r.arrive(sb, compiled)
+			ms := g.enter(grp, []*state{g.r.state("apps/a"), sb})
+			g.arrives("b")
 			sb.mu.Lock()
 			sb.dirty = true
 			sb.mu.Unlock()
 			var met string
 			g.starts["a"] = func() { met = g.ask("b") }
 			a := make(chan BuildResult, 1)
-			go func() { a <- g.r.BuildNow(context.Background(), g.cs["a"], "main") }()
+			go func() { a <- g.build("a") }()
 			res := <-a // a request can wait no longer than the build
 			if !res.OK || met != "g1" {
 				t.Fatalf("a: %+v; its start met b's %s, want g1", res, met)
 			}
 			g.serves("g2", "a")
 			g.until("b to serve its new version", func() bool { return g.ask("b") == map[bool]string{true: "g2", false: "g1"}[runs] })
-			g.r.tog.done(ms[0])
-			g.r.tog.done(ms[1])
+			g.r.tog.done(ms[0], grp)
+			g.r.tog.done(ms[1], grp)
 		})
 	}
 }
@@ -489,7 +519,7 @@ func TestTogetherAskedByAnothersStart(t *testing.T) {
 // compiled is never started.
 func TestTogetherSavedWhileItWaits(t *testing.T) {
 	eachWait(t, func(t *testing.T, kind string) {
-		for _, what := range []string{"save", "grant", "build now"} {
+		for _, what := range []string{"save", "grant"} {
 			t.Run(what, func(t *testing.T) {
 				g := newTogRig(t, "a", "b")
 				g.up("a", "b")
@@ -497,14 +527,11 @@ func TestTogetherSavedWhileItWaits(t *testing.T) {
 				run := g.change(false, "a", "b")
 				g.waits(kind, "a")
 				reached, openA := g.park("build a")
-				now := make(chan BuildResult, 1)
 				switch what {
 				case "save":
 					g.r.ChangedSaved(g.cs["a"], "main", time.Now())
 				case "grant":
 					g.r.ChangedTile(g.cs["a"])
-				case "build now":
-					go func() { now <- g.r.BuildNow(context.Background(), g.cs["a"], "main") }()
 				}
 				reached()
 				g.serves("g1", "a", "b") // a request isn't kept by the save either
@@ -516,11 +543,6 @@ func TestTogetherSavedWhileItWaits(t *testing.T) {
 				}
 				openA()
 				run.ends(map[string]string{"a": fmt.Sprintf("ok g%d", gen), "b": "ok g2"})
-				if what == "build now" {
-					if res := <-now; !res.OK || res.Gen != gen {
-						t.Errorf("the build now: %+v", res)
-					}
-				}
 				settle(t, g.r, g.f)
 				log := g.f.takeLog()
 				if kind == "health" && !slices.Contains(log, "stop apps/a main g2") {
@@ -612,7 +634,7 @@ func TestTogetherSavedAsItsTurnComes(t *testing.T) {
 	s.mu.Lock()
 	<-starts // …and it takes it
 	g.until("a to take the turn", func() bool { return len(starts) == 1 })
-	s.markLocked()
+	g.r.markLocked(s)
 	s.mu.Unlock()
 	run.ends(map[string]string{"a": "ok g2"})
 	settle(t, g.r, g.f)
@@ -904,7 +926,7 @@ func TestTogetherNotAPartition(t *testing.T) {
 	g := newTogRig(t, "a")
 	s := &state{comp: "apps/a", dep: "main", pt: &partInfo{part: "user:ana"}, cur: &instance{}}
 	grp := &group{members: map[*state]*groupMember{}}
-	g.r.tog.enter(grp, []*state{s, g.r.state("apps/a")})
+	g.enter(grp, []*state{s, g.r.state("apps/a")})
 	if err := g.r.awaitTogether(s, &instance{waitCh: make(chan struct{})}); err != nil {
 		t.Fatal(err)
 	}
@@ -1024,7 +1046,7 @@ func TestBuildNowAfterAFailureAnothersBuild(t *testing.T) {
 	_, _ = g.r.Ensure(context.Background(), g.cs["a"])
 	s := g.r.state("apps/a")
 	s.mu.Lock()
-	s.markLocked()
+	g.r.markLocked(s)
 	s.mu.Unlock()
 	reached, open := g.park("build a")
 	go func() { _, _ = g.r.Ensure(context.Background(), g.cs["a"]) }()
@@ -1047,7 +1069,7 @@ func TestBuildNowAfterAFailureAnothersBuild(t *testing.T) {
 func TestTogetherMarksAndTakesInOneStep(t *testing.T) {
 	g := newTogRig(t, "a")
 	g.up("a")
-	start, answer := g.r.beginChange(context.Background(), Change{C: g.cs["a"], Dep: "main", Rebuild: true}, false, false, time.Now())
+	start, answer := g.r.beginChange(context.Background(), Change{C: g.cs["a"], Dep: "main", Rebuild: true}, &group{}, false, false, time.Now())
 	s := g.r.state("apps/a")
 	s.mu.Lock()
 	building, dirty := s.building, s.dirty
@@ -1256,8 +1278,8 @@ func TestTogetherAnswerStartsNothing(t *testing.T) {
 	g := newTogRig(t, "a", "b")
 	g.up("a", "b")
 	grp := &group{members: map[*state]*groupMember{}}
-	ms := g.r.tog.enter(grp, []*state{g.r.state("apps/a"), g.r.state("apps/b")})
-	start, answer := g.r.beginChange(context.Background(), Change{C: g.cs["a"], Dep: "main", Rebuild: true}, false, false, time.Now())
+	ms := g.enter(grp, []*state{g.r.state("apps/a"), g.r.state("apps/b")})
+	start, answer := g.r.beginChange(context.Background(), Change{C: g.cs["a"], Dep: "main", Rebuild: true}, &group{}, false, false, time.Now())
 	start()
 	g.waits("build", "a")
 	g.r.Stop("apps/a")
@@ -1269,7 +1291,7 @@ func TestTogetherAnswerStartsNothing(t *testing.T) {
 		t.Fatalf("a after its stop: %s", got)
 	}
 	for _, m := range ms {
-		g.r.tog.done(m)
+		g.r.tog.done(m, grp)
 	}
 	g.serves("g2", "a") // somebody asks
 	settle(t, g.r, g.f)
@@ -1403,23 +1425,24 @@ func TestTogetherWhoWasServedWaitsNoMore(t *testing.T) {
 	g.up("a", "b")
 	starts := make(chan struct{}, 1)
 	g.r.tog.starts = starts
-	ms := g.r.tog.enter(&group{members: map[*state]*groupMember{}}, []*state{g.r.state("apps/a"), g.r.state("apps/b")})
+	grp := &group{members: map[*state]*groupMember{}}
+	ms := g.enter(grp, []*state{g.r.state("apps/a"), g.r.state("apps/b")})
 	reached, open := g.park("health a")
 	a := make(chan BuildResult, 1)
-	go func() { a <- g.r.BuildNow(context.Background(), g.cs["a"], "main") }() // takes the build, and waits for it
+	go func() { a <- g.build("a") }() // takes the build, and waits for it
 	g.waits("build", "a")
-	g.r.arrive(g.r.state("apps/b"), compiled)
+	g.arrives("b")
 	reached()
 	if n := len(starts); n != 1 {
 		t.Errorf("a starts with %d turns taken", n)
 	}
 	open()
 	g.waits("health", "a")
-	g.r.tog.done(ms[1]) // b, which nobody builds here, leaves
+	g.r.tog.done(ms[1], grp) // b, which nobody builds here, leaves
 	if res := <-a; !res.OK || res.Gen != 2 {
 		t.Errorf("a: %+v", res)
 	}
-	g.r.tog.done(ms[0])
+	g.r.tog.done(ms[0], grp)
 	settle(t, g.r, g.f)
 }
 

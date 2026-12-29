@@ -125,7 +125,7 @@ function applyRoute(s, r) {
       }
       s._routeTile = r.tile;
       // (a link's session=new is no session: a new one is opened only when the agent's dock asked)
-      s._routeFocus = { path: r.tile, at: r.at, session: r.session === 'new' && !r.fresh ? '' : r.session, draft: r.draft, job: r.job, tries: 0 };
+      s._routeFocus = { path: r.tile, at: r.at, query: r.query, session: r.session === 'new' && !r.fresh ? '' : r.session, draft: r.draft, job: r.job, tries: 0 };
     }
   }
   s._routeMsg = msgs.length ? msgs : null;
@@ -146,7 +146,8 @@ function focusLinked(s) {
   frontWindow(`tile:${f.path}`);
   s._routeFront = `tile:${f.path}`;
   fr.closest('.card, .float')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-  if (f.at != null) fr.navigate?.(f.at); // (a session asked for from a tile's page leaves the page where it is)
+  if (f.query && fr.visit) fr.visit(f.query, f.at || ''); // (a frame from before this opens the page as it is)
+  else if (f.at != null) fr.navigate?.(f.at); // (a session asked for from a tile's page leaves the page where it is)
   // the session the link names, in the tile's terminal window; a frame
   // from before open({session}) just opens its window
   if (f.session) Promise.resolve(fr.open?.(f.session === 'new' ? { session: 'new', draft: f.draft || '' } : { session: f.session })).then((ok) => {
@@ -172,8 +173,8 @@ export function routeUpdated(s) {
   if (s._routeWant) { const r = s._routeWant; s._routeWant = null; applyRoute(s, r); s.requestUpdate(); return; }
   if (s._routeFocus) { focusLinked(s); return; }
   const cur = current(s), shown = parseRoute(location.search);
-  // (a link's session or job was a request, taken on landing: it leaves the URL)
-  if (sameRoute(cur, shown) && !shown.session && !shown.job) { s._routeReplace = false; return; }
+  // (a link's session, job or query was a request, taken on landing: it leaves the URL)
+  if (sameRoute(cur, shown) && !shown.session && !shown.job && !shown.query) { s._routeReplace = false; return; }
   const url = location.pathname + buildRoute(cur, location.search) + location.hash;
   const moved = cur.screen !== shown.screen || cur.tile !== shown.tile;
   try {

@@ -58,10 +58,7 @@ func (m *Manager) setHome(p auth.Principal, o *openOpts, pl homePlan) {
 	o.restricted = !p.IsAdmin() || pl.confines()
 	if pl.confines() && p.IsAdmin() {
 		if o.net == NetHost {
-			o.net = NetNone
-			if o.netGrant.OrgOK {
-				o.net = o.netGrant.ownerScope()
-			}
+			o.net = o.netGrant.withoutHost()
 			o.netHost, o.netRules, o.label = resolveNet(o.net, o.netGrant)
 			o.netNote = "host networking isn't offered to a session that is confined like a member's — trust this tile for an admin's — running as " + o.label
 			o.home.netInstead = o.label // said in the session's first lines and its home dialog too

@@ -122,8 +122,9 @@ type harnessChoice struct {
 	From     string `json:"from,omitempty"`
 	NoSignIn bool   `json:"noSignIn,omitempty"`
 	// Net is the network a session of it starts on here (start-defaults): what the sheet shows for it
-	Net    string `json:"net"`
-	SignIn string `json:"signIn,omitempty"`
+	Net      string `json:"net"` // the network it gets there (startnet.go)
+	NetLabel string `json:"netLabel,omitempty"`
+	SignIn   string `json:"signIn,omitempty"`
 	// SignInID, SignInTrust: the saved sign-in the approval OFFERS for a
 	// session of it (unticked, D230) and the trust line that goes with it.
 	SignInID    string `json:"signInId,omitempty"`
@@ -239,7 +240,7 @@ func (s *Server) startPick(p auth.Principal, tile string, sug startSuggestion, p
 		if !ok {
 			continue
 		}
-		c := harnessChoice{ID: h.ID, Name: h.Name, DefaultMode: workMode(prov), Modes: modesOf(prov), NoSignIn: h.NoSignIn, Net: def.netFor(h.ID)}
+		c := harnessChoice{ID: h.ID, Name: h.Name, DefaultMode: workMode(prov), Modes: modesOf(prov), NoSignIn: h.NoSignIn, Net: h.Net, NetLabel: h.NetLabel}
 		c.Models = []modelChoice{{ID: ""}}
 		if s.Term != nil && h.NoSignIn {
 			if ms, _, ok := s.Term.ConnectorModels(ctx, personOf(p).UserID, tile, prov, others...); ok {
@@ -548,16 +549,24 @@ func (s *Server) continuable(p auth.Principal, sid, tile string, others ...strin
 		return nil, "that session is busy (working, or waiting for its person)"
 	}
 	// what the follow-up tells it goes to THAT session's model: judged on its live source, as a message to it is
-	// (D250 review M3), never on what a new start there would run on
-	if why := s.liveRefusal(p, sid, info); why != "" {
+	// (D250 review M3), never on what a new start there would run on — but for one that is given more tiles: it is
+	// restarted on them before it is told anything, and runs on what their rules let a new one run on
+	adds, why := slices.DeleteFunc(slices.Clone(others), func(t string) bool { return slices.Contains(info.Tiles, t) }), ""
+	if len(adds) > 0 {
+		_, why = s.startTaintRefusal(p, sessionAsk{Cwd: tile, Tiles: others, Provider: info.Provider, Model: s.Term.AgentConnectorModel(sid)})
+	} else {
+		why = s.liveRefusal(p, sid, info)
+	}
+	if why != "" {
 		return nil, why
 	}
 	prov, _ := agent.Lookup(info.Provider)
+	sn := s.continueNet(p, info, tile, others)
 	out := map[string]any{"session": sid, "provider": info.Provider, "providerName": cmp.Or(prov.Name, info.Provider), "mode": info.Mode, "asks": prov.Asks(info.Mode),
 		"model": info.Model, "name": info.Name, "started": info.Created, "since": info.LastActive, "signIn": "",
 		// its own reach, as xbind runs it: the network scope (id and label) and whether it holds a tile-API token —
 		// facts of the session the sheet shows in place of a new one's Network and Other tiles rows (D253 re-review 3)
-		"net": info.Net, "netLabel": info.Label, "api": info.API}
+		"net": sn.Net, "netLabel": sn.Label, "api": sn.API}
 	if id := s.Term.SigninIDOf(sid); id != "" {
 		// it carries the person's saved sign-in: a fact the sheet shows — they ticked it when the session started, and a
 		// follow-up is the same session doing more of what they approved (D251: no tick again). By id, as a start's
@@ -569,7 +578,7 @@ func (s *Server) continuable(p auth.Principal, sid, tile string, others ...strin
 		if info.Home != nil {
 			out["home"] = info.Home.Mode // a fresh one stays what it is, whatever it is given
 		}
-		if adds := slices.DeleteFunc(slices.Clone(others), func(t string) bool { return slices.Contains(info.Tiles, t) }); len(adds) > 0 {
+		if len(adds) > 0 {
 			out["adds"] = adds
 		}
 	}
@@ -975,7 +984,7 @@ func (s *Server) startPickFor(a delegateActor, req delegation.Request, b pickBod
 	}
 	keepBriefLabel(redrawn, shown)
 	noteLeftOut(redrawn, was, a.user)
-	if why := seenRefusal(b.Seen, redrawn); why != "" {
+	if why := seenRefusal(seenNet(b.Seen, was), redrawn); why != "" {
 		return nil, nil, http.StatusConflict, why
 	}
 	out := maps.Clone(req.Preview)

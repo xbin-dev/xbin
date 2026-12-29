@@ -48,16 +48,18 @@ func (r *Runner) changedAt(c *registry.Component, saved time.Time) {
 	r.nextBuild(c.Path) // a partitioned tile's shared build is a new one, before the primary's (partadmit.go)
 	s := r.state(c.Path)
 	s.mu.Lock()
-	s.markLocked() // together.go
+	r.markLocked(s) // together.go
 	hadProcess := s.cur != nil || s.building || s.lastErr != nil
 	s.mu.Unlock()
 	// Don't respawn a disabled/offloaded component on a file change (Ensure would
 	// refuse anyway; this just skips the pointless goroutine + build).
 	restart := hadProcess && (r.ShouldRun == nil || r.ShouldRun(c.Path))
+	ended := s.askedRebuild(restart)        // settling.go
 	done := r.changedPartitions(c, restart) // people's partitions follow, onto the same build (partstop.go)
 	if restart {
 		r.background(func() { // counted: activity.go
 			defer done()
+			defer ended()
 			ctx, cancel := context.WithTimeout(withCause(context.Background(), tilehist.CauseReload), 10*time.Minute)
 			defer cancel()
 			_, _ = r.Ensure(ctx, c)

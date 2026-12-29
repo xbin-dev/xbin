@@ -8,6 +8,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/broker"
 	"github.com/xbin-dev/xbin/internal/cgroup"
+	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/limits"
 	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/sbx"
@@ -63,14 +64,10 @@ func (st *State) stepLimitAlerts() error {
 			}, st.Sbx, sessMem, sessPids)
 			for _, c := range reg.Components() {
 				for _, h := range run.AtLimitTile(c.Path) {
-					who, tile := c.Path, c.Path
+					who, tile := leafWho(dp, c.Path, h.Deployment, h.Partition)
 					switch {
-					case h.Partition:
-						who, tile = "a person's partition of "+c.Path, ""
-					case h.Deployment != "" && h.Deployment != dp.Primary(c.Path):
-						who, tile = c.Path+"'s deployment "+h.Deployment, ""
-					}
-					switch {
+					case h.OOMKills > 0 && h.Machine:
+						st.machineOOM.note(who, tile, time.Now())
 					case h.OOMKills > 0:
 						brk.RecordLimitHit(c.Path, limits.MemMiB, st.oomHit(c.Path, h.Deployment, h.Partition, h.OOMKills, h.LimitMiB, "while the backend kept running"))
 					case h.Mem > lastMem[h.Leaf]:
@@ -84,10 +81,22 @@ func (st *State) stepLimitAlerts() error {
 					lastMem[h.Leaf], lastPids[h.Leaf] = h.Mem, h.Pids
 				}
 			}
-			return out
+			return append(out, st.machineOOM.alerts(time.Now())...)
 		})
 	}
 	return nil
+}
+
+// leafWho is how an alert names a leaf of tile, and the tile it is told to:
+// "" for one that reaches admins alone.
+func leafWho(dp *deployments.Plane, tile, dep string, partition bool) (who, to string) {
+	switch {
+	case partition:
+		return "a person's partition of " + tile, ""
+	case dep != "" && dep != dp.Primary(tile):
+		return tile + "'s deployment " + dep, ""
+	}
+	return tile, tile
 }
 
 // stepTileLimits wires the tile-limits plane (D203, plans/tile-limits.md
@@ -117,7 +126,16 @@ func (st *State) stepTileLimits() error {
 	}
 	run.LimitHooks = runner.LimitHooks{
 		OnOOM: func(e runner.OOMEvent) {
+			if e.Machine {
+				who, to := leafWho(dp, e.Tile, e.Deployment, e.Partition)
+				st.machineOOM.note(who, to, time.Now())
+				return
+			}
 			brk.RecordLimitHit(e.Tile, limits.MemMiB, st.memHit(e))
+		},
+		MemFree: func() (int64, bool) {
+			total, free := hostMachine.memory(), hostMachine.available()
+			return free, total > 0
 		},
 		VMGrant: func(tile string) (int, int) {
 			return int(brk.LimitGrant(tile, limits.VMMemMiB)), int(brk.LimitGrant(tile, limits.VMVCPUs))

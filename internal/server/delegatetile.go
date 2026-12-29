@@ -258,6 +258,9 @@ func (s *Server) apiDelegateTile(w http.ResponseWriter, r *http.Request) {
 		backendWords(&row, string(s.Reg.LifecycleState(tile)))
 		out["backend"] = row
 	}
+	if s.TileSaved != nil {
+		out["saved"] = s.TileSaved(tile) // whether what is saved in it is what runs (tilesaved.go)
+	}
 	if src, ok := s.ChangeSets.(TileStandingSource); ok {
 		st := src.TileStanding(person, tile, s.optedIn(p.UserID))
 		if st.Owner != nil {
