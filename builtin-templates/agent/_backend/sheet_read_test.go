@@ -84,13 +84,13 @@ func TestXMLEncodings(t *testing.T) {
 		x := `<?xml version="1.0" encoding="` + encoding + `"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>` + text + `</t></is></c></row></sheetData></worksheet>`
 		return bookOf(t, []string{"<sheetData/>"}, [2]string{"xl/worksheets/sheet1.xml", x})
 	}
-	wantTexts(t, sheet("ISO-8859-1", "Z\xfcrich"), []string{"Zürich"})
+	wantTexts(t, sheet("iso-8859-1", "Z\xfcrich"), []string{"Zürich"})
 	wantTexts(t, sheet("windows-1250", "\xa3\xf3d\x9f"), []string{"Łódź"})
 	wantTexts(t, sheet("UTF-8", "Łódź"), []string{"Łódź"})
 	wantTexts(t, sheet("utf-16", "Łódź"), []string{"Łódź"}) // (it says so and isn't: .NET's string writers)
 	wantTexts(t, sheet("no-such-thing", "Łódź"), []string{"Łódź"})
 	// the workbook's own part too
-	main := `<?xml version="1.0" encoding="ISO-8859-1"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Z` + "\xfc" + `rich" r:id="rId1"/></sheets></workbook>`
+	main := `<?xml version="1.0" encoding="iso-8859-1"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Z` + "\xfc" + `rich" r:id="rId1"/></sheets></workbook>`
 	b, err := openSheets(context.Background(), bookOf(t, []string{"<sheetData/>"}, [2]string{"xl/workbook.xml", main}))
 	if err != nil || b.sheets[0].Name != "Zürich" {
 		t.Errorf("%v %+v", err, b)

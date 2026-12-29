@@ -18,10 +18,15 @@ import (
 // what is looked up, or a condition. A longer one is an error in Excel.
 const excelMostText = 255
 
+// wantPerhaps is a condition like 2026-01: a date to one computer, a text to
+// another. The months of a report are such texts in the column too, and
+// whether two of them are the same is certain either way.
+const wantPerhaps = 100
+
 // calcWant is a condition.
 type calcWant struct {
 	op   byte // foEq, foNe, foLt…
-	kind byte // vNumber, vText, vBool; vEmpty: = or <> with nothing after it, and ""
+	kind byte // vNumber, vText, vBool, wantPerhaps; vEmpty: = or <> with nothing after it, and ""
 	n    float64
 	off  float64
 	s    string // a text; of a number that was written in one: that
@@ -69,6 +74,8 @@ func (e *calcEval) want(v calcVal) (w calcWant) {
 	switch {
 	case is == isNumberText:
 		w.kind, w.n, w.s = vNumber, n, s
+	case is == perhapsNumberText && plainShape(s) != "" && (w.op == foEq || w.op == foNe):
+		w.kind, w.s = wantPerhaps, s
 	case is == perhapsNumberText && !isWild(s) || s[0] == '#':
 		e.lose()
 	case strings.EqualFold(s, "true"), strings.EqualFold(s, "false"):
@@ -108,6 +115,19 @@ func (e *calcEval) meets(w *calcWant, s *calcSheet, j int32) bool {
 		return w.empty()
 	}
 	other := w.op == foNe // what a cell of another kind is
+	if w.kind == wantPerhaps && (c.kind == cellNumber || c.kind == cellText) {
+		if c.v == w.s && c.kind == cellText {
+			return !other
+		}
+		// another month of the same form is another one, and a text that is no
+		// date to anybody is none of them; a number may be the day it means
+		if c.kind == cellNumber || plainShape(c.v) != plainShape(w.s) {
+			if _, is := textNumber(c.v, e.b.d1904); is != noNumberText {
+				e.lose()
+			}
+		}
+		return other
+	}
 	switch c.kind {
 	case cellNumber:
 		if w.kind != vNumber {
@@ -178,6 +198,25 @@ func (e *calcEval) meets(w *calcWant, s *calcSheet, j int32) bool {
 		e.lose()
 	}
 	return w.holds(float64(o), 0)
+}
+
+// plainShape is the form of a text of figures with one kind of sign between
+// them, 2026-01 and 05.03.2024 ("0000-00", "00.00.0000"): of two such texts
+// that differ no reader makes the same. "" for any other text: 0:90 is 1:30.
+func plainShape(s string) string {
+	sign := byte(0)
+	out := []byte(s)
+	for i, c := range out {
+		switch {
+		case isDigit(c):
+			out[i] = '0'
+		case (c == '-' || c == '.' || c == '/') && (sign == 0 || sign == c) && i > 0 && isDigit(s[i-1]):
+			sign = c
+		default:
+			return ""
+		}
+	}
+	return string(out)
 }
 
 // sameNumber: two numbers are one, to the last digit. Those that are as
@@ -345,7 +384,7 @@ func (e *calcEval) meeting(conds []calcCond, beside calcArea, f func(dr, dc int3
 	best, list := -1, []int32(nil)
 	for i := range conds {
 		c := &conds[i]
-		if c.op != foEq || c.kind == vEmpty || c.wild != nil || c.at.c1 != c.at.c2 {
+		if c.op != foEq || c.kind == vEmpty || c.kind == wantPerhaps || c.wild != nil || c.at.c1 != c.at.c2 {
 			continue
 		}
 		if x := e.finder(c.at.s, c.at.c1); x != nil {

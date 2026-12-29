@@ -242,6 +242,25 @@ func TestCalcGoesOn(t *testing.T) {
 	wantResults(t, b, 1, map[string]string{"A1": "120000", "A119999": "2"})
 }
 
+// The months of a report are texts like 2026-01, which are a date to some
+// computers: totals by them are certain where the column has such texts alone.
+func TestCalcByMonth(t *testing.T) {
+	var rows strings.Builder
+	for i, d := range []string{"46030", "46031", "46060", "46061", "46090"} { // January, twice, February, twice, March
+		fmt.Fprintf(&rows, `<row r="%[1]d"><c r="A%[1]d"><v>%[2]s</v></c><c r="B%[1]d"><v>%[3]d</v></c><c r="C%[1]d"><f>TEXT(A%[1]d,"yyyy-mm")</f></c></row>`, i+1, d, 10<<i)
+	}
+	data := bookOf(t, []string{`<sheetData>` + rows.String() + `<row r="6"><c r="C6"/><c r="D6"><v>46023</v></c></row><row r="7"><c r="D7" t="inlineStr"><is><t>Jan 2026</t></is></c></row><row r="8"><c r="D8" t="inlineStr"><is><t>total</t></is></c></row>
+		<row r="20"><c r="A20"><f>SUMIFS(B1:B5,C1:C5,"2026-01")</f></c><c r="B20"><f>SUMIF(C1:C5,"2026-02",B1:B5)</f></c><c r="C20"><f>COUNTIF(C1:C6,"&lt;&gt;2026-01")</f></c><c r="D20"><f>COUNTIFS(C1:C5,"=2026-03",B1:B5,"&gt;100")</f></c>
+		<c r="E20"><f>COUNTIF(C1:C5,"2026-1")</f></c><c r="F20"><f>COUNTIF(D6,"2026-01")</f></c><c r="G20"><f>COUNTIF(D7,"2026-01")</f></c><c r="H20"><f>COUNTIF(D8,"2026-01")</f></c><c r="I20"><f>COUNTIF(C1:C5,"&gt;2026-01")</f></c></row></sheetData>`})
+	b, _, err := openWhole(context.Background(), data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantResults(t, b, 0, map[string]string{"C1": `"2026-01"`, "A20": "30", "B20": "120", "C20": "4", "D20": "1", "H20": "0",
+		// written another way, beside a number or a date in words, or in an order
+		"E20": "none", "F20": "none", "G20": "none", "I20": "none"})
+}
+
 // A page that was shown before its formulas had results has columns as wide
 // as what they held then; the next one fits what came of them.
 func TestCalcFitsResults(t *testing.T) {
@@ -305,7 +324,7 @@ func TestCalcIsFast(t *testing.T) {
 	if took := time.Since(t0); took > 20*time.Second {
 		t.Errorf("120,000 formulas over 20,000 rows took %v", took)
 	}
-	wantResults(t, book, 0, map[string]string{"C5": "1", "D20000": "995000", "F1": "1.25", "G2": "2.25", "H99": "1"})
+	wantResults(t, book, 0, map[string]string{"C5": "1", cellName(4, 20000): "995000", "F1": "1.25", "G2": "2.25", "H99": "1"})
 }
 
 // A copied formula of 900,000 characters on 12,000 cells took a page 25
