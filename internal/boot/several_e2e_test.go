@@ -260,6 +260,12 @@ func TestSeveralTilesSession(t *testing.T) {
 		x.served(t, a, "v1")
 		x.served(t, b, "v1")
 		x.served(t, c, "v0")
+		// who looks only now, with no event heard, is told too: c serves, by its old version
+		for tile, want := range map[string]bool{a: false, b: false, c: true} {
+			if h, err := x.st.tileHoldAs(auth.Principal{Owner: true}, tile); err != nil || (h.Failed != "") != want || strings.Contains(h.Failed, "\n") {
+				t.Errorf("GET /tile-build of %s says failed %q (%v)", tile, h.Failed, err)
+			}
+		}
 		failed := x.index(mark, "build-error", c)
 		for _, tile := range []string{a, b, c} {
 			if n := x.count(mark, "reload", tile); n != 1 {

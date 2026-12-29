@@ -154,7 +154,7 @@ struct SessionTilesSheet: View {
         case .failed: return XbinColor.danger
         case .building: return XbinColor.text
         case .live: return XbinColor.ok
-        case .shared, .waiting: return XbinColor.muted
+        case .shared, .waiting, .paused: return XbinColor.muted
         }
     }
 }

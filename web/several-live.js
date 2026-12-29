@@ -7,8 +7,9 @@
  * The lines are those of the last turn that changed something, as its
  * files.changed says them (docs/protocol/agents.md); while a turn runs, what
  * its calls reported so far. The state is the workspace's: the build events,
- * the hold (docs/protocol/runtime.md §Build now and the turn hold), and the
- * components' listing for what happened before this page looked.
+ * the hold (docs/protocol/runtime.md §Build now and the turn hold), and for
+ * what happened before this page looked the components' listing and the
+ * hold's own `failed`.
  *
  * Pure: no DOM, no lit, no fetch.
  */
@@ -41,7 +42,7 @@ export function changesOf(blocks, tiles) {
   return { by, block: null, set: null, sofar: by.size > 0 };
 }
 
-
+const failed = (s) => s.build === 'failed' || (!s.build && !!s.was);
 const firstLine = (s) => String(s || '').trim().split('\n')[0].slice(0, 200);
 
 /** TileStates: what each of a session's tiles is doing, from what xbind says of it. */
@@ -71,7 +72,10 @@ export class TileStates {
     s.sessions = Number(d.sessions) || 0;
     s.changed = Number(d.changed) || 0;
     s.held = !!d.held;
-    if (typeof d.liveReload === 'string') s.paused = d.liveReload === '';
+    if (typeof d.liveReload !== 'string') return true; // the event: the rest is the answer's
+    s.paused = d.liveReload === '';
+    // a failure from before this page looked: the version before it may serve, and then the listing doesn't say it
+    s.was = s.said ? '' : firstLine(d.failed);
     return true;
   }
 
@@ -82,7 +86,7 @@ export class TileStates {
     if (e.type === 'hold') return this.hold(e.component, e.data);
     const build = { 'build-start': 'building', 'backend-starting': 'starting', 'build-error': 'failed', 'build-ok': '', reload: '' }[e.type];
     if (build === undefined || (e.type === 'reload' && s.build !== 'failed')) return false;
-    s.build = build; s.said = true; s.error = e.type === 'build-error' ? firstLine(e.text) : '';
+    s.build = build; s.said = true; s.was = ''; s.error = e.type === 'build-error' ? firstLine(e.text) : '';
     return true;
   }
 
@@ -93,7 +97,7 @@ export class TileStates {
   of(tile, working = false) {
     const s = this.at.get(tile) || {};
     if (s.build === 'building' || s.build === 'starting') return { key: s.build, word: s.build, title: '' };
-    if (s.build === 'failed') return { key: 'failed', word: 'failed', title: s.error || 'It doesn’t build or start: the version before it goes on serving' };
+    if (failed(s)) return { key: 'failed', word: 'failed', title: s.error || s.was || 'It doesn’t build or start: the version before it goes on serving' };
     if ((s.sessions || 0) > (working ? 1 : 0)) return { key: 'other', word: 'another agent', title: 'Another coding agent works on it: saves wait for its turn too' };
     if (s.held && s.changed) return { key: 'held', word: 'held', title: `${s.changed} file${s.changed === 1 ? '' : 's'} saved, live when the turn ends` };
     if (s.paused) return { key: 'paused', word: 'paused', title: 'Live reload is paused' };
@@ -103,7 +107,7 @@ export class TileStates {
   /** worst(working): the state the chip itself wears — failed, else building, else ''. */
   worst() {
     let out = '';
-    for (const s of this.at.values()) { if (s.build === 'failed') return 'failed'; if (s.build) out = 'building'; }
+    for (const s of this.at.values()) { if (failed(s)) return 'failed'; if (s.build) out = 'building'; }
     return out;
   }
 }

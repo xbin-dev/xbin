@@ -38,8 +38,9 @@ final class WorkspaceModel: Identifiable {
     /// Tiles whose backend is being built or is starting now (D196): the
     /// card says so until build-ok or build-error.
     var building: [String: AppEvent.BuildPhase] = [:]
-    /// What the last build or start of a tile failed with, since one went well.
-    var buildFailed: [String: String] = [:]
+    /// What a tile's last build came to, as its events said since the socket
+    /// opened: why it failed, "" when it went well.
+    var buildHeard: [String: String] = [:]
     /// The person's light/dark choice in this workspace (the shell's
     /// Settings → Theme, D185): the windows showing it follow it, or the
     /// phone's appearance when it is `.system`.
@@ -429,7 +430,7 @@ final class WorkspaceModel: Identifiable {
                 self?.statuses.apply(tile: tile, level: level, message: message, transient: transient)
             case .build(let tile, let phase, let text):
                 self?.building[tile] = phase == .start || phase == .starting ? phase : nil
-                if phase == .error { self?.buildFailed[tile] = text } else if phase == .ok { self?.buildFailed[tile] = nil }
+                if phase == .error { self?.buildHeard[tile] = text.isEmpty ? "It doesn't build or start" : text } else if phase == .ok { self?.buildHeard[tile] = "" }
             case .prefs(let component, let key, let writer):
                 // The person chose another theme (the web shell's settings):
                 // the windows showing this workspace follow.

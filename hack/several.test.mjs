@@ -264,6 +264,19 @@ test('what a tile is doing: the build, a failure with its words, another agent, 
   assert.equal(of('apps/shop', true), 'other');
   s.hold('apps/shop', { held: false, changed: 0, sessions: 0, liveReload: '' });
   assert.equal(of('apps/shop'), 'paused');
+  // a failure nobody here heard of, its old version serving: only the hold's answer says it, whichever answer comes first
+  const none = [{ path: 'apps/orders' }], broken = { liveReload: 'main', failed: './main.go:3: undefined: x\nmore' };
+  for (const order of [[() => s.listing(none), () => s.hold('apps/orders', broken)], [() => s.hold('apps/orders', broken), () => s.listing(none)]]) {
+    for (const go of order) go();
+    assert.deepEqual([s.of('apps/orders').key, s.of('apps/orders').title, s.worst()], ['failed', './main.go:3: undefined: x', 'failed']);
+  }
+  s.event({ type: 'hold', component: 'apps/orders', data: { held: true, changed: 1, sessions: 1 } });
+  assert.equal(of('apps/orders'), 'failed', 'a hold event says nothing of builds');
+  s.event({ type: 'build-start', component: 'apps/orders' });
+  assert.equal(of('apps/orders'), 'building');
+  s.event({ type: 'build-ok', component: 'apps/orders' });
+  s.hold('apps/orders', broken);
+  assert.equal(of('apps/orders'), 'live', 'the events are newer than an answer under way');
   assert.equal(s.event({ type: 'build-ok', component: 'apps/other' }), false);
   assert.equal(s.event({ type: 'pr', component: 'apps/shop' }), false);
   s.set(['apps/orders', 'apps/stock']);

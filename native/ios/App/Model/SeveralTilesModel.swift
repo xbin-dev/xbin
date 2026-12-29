@@ -145,7 +145,7 @@ final class SessionTilesModel {
 
     /// `working`: the session itself is at work.
     func standing(_ tile: String, working: Bool) -> TileStanding {
-        TileStanding(building: workspace.building[tile] != nil, failed: workspace.buildFailed[tile], hold: holds[tile]?.hold, working: working)
+        TileStanding(building: workspace.building[tile] != nil, heard: workspace.buildHeard[tile], hold: holds[tile]?.hold, working: working)
     }
 }
 
