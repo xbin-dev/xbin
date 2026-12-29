@@ -296,14 +296,24 @@ func failedWords(live []string, failed []runner.BuildResult, notLive []string, k
 		if res.Gen > 0 {
 			serves = "its version from before serves on" + beside
 		}
-		fmt.Fprintf(&b, "\n%s %s; %s.\n%s\n", builtName(res), what, serves, clipText(strings.TrimSpace(res.Error), room))
+		fmt.Fprintf(&b, "\n%s %s; %s.\n%s", builtName(res), what, serves, fenced(clipText(strings.TrimSpace(res.Error), room)))
 		if len(res.Log) > 0 {
-			fmt.Fprintf(&b, "Its log:\n%s\n", clipText(strings.Join(res.Log, "\n"), room/2))
+			fmt.Fprintf(&b, "Its log:\n%s", fenced(clipText(strings.Join(res.Log, "\n"), room/2)))
 		}
 	}
 	b.WriteString(kept)
 	b.WriteString("\nMend this now. tile_build builds what you save and says how it went; what is saved when this turn ends goes live as before.")
 	return b.String()
+}
+
+// fenced is a program's output as it is, in a message that is drawn as
+// markdown: a compiler's "# apps/shop" is no heading.
+func fenced(s string) string {
+	mark := "```"
+	for strings.Contains(s, mark) {
+		mark += "`"
+	}
+	return mark + "\n" + s + "\n" + mark + "\n"
 }
 
 // clipText is s, at most n bytes of it, cut at a line where one is near.

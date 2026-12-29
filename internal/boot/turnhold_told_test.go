@@ -268,15 +268,15 @@ func TestToldWords(t *testing.T) {
 	go1 := func(l turnhold.LetGo) []string { r.sv.release(l); return r.take() }
 
 	is("b alone changed", r.letGo("apps/b"),
-		"Your turn ended. What you changed in apps/b isn't live.\n\napps/b doesn't build; its version from before serves on.\nmain.go:3:1: syntax error\n"+mendIt)
+		"Your turn ended. What you changed in apps/b isn't live.\n\napps/b doesn't build; its version from before serves on.\n```\nmain.go:3:1: syntax error\n```\n"+mendIt)
 	is("a and dev are live", r.letGo("apps/a", "apps/b", "apps/dev"),
-		"Your turn ended. What you changed is live in apps/a and apps/dev+dev, but not in apps/b.\n\napps/b doesn't build; its version from before serves on, beside the new versions of apps/a and apps/dev+dev.\nmain.go:3:1: syntax error\n"+mendIt)
+		"Your turn ended. What you changed is live in apps/a and apps/dev+dev, but not in apps/b.\n\napps/b doesn't build; its version from before serves on, beside the new versions of apps/a and apps/dev+dev.\n```\nmain.go:3:1: syntax error\n```\n"+mendIt)
 	r.waits["apps/c"] = true
 	l := letGo(nil, changedTiles("apps/a", "apps/b", "apps/guarded")...)
 	l.Waits, l.Paused = []string{"apps/c"}, []string{"apps/paused"}
 	is("others were kept back", go1(l),
 		"Your turn ended. What you changed is live in apps/a, but not in apps/b, apps/c, apps/guarded and apps/paused.\n\n"+
-			"apps/b doesn't build; its version from before serves on, beside the new version of apps/a.\nmain.go:3:1: syntax error\n\n"+
+			"apps/b doesn't build; its version from before serves on, beside the new version of apps/a.\n```\nmain.go:3:1: syntax error\n```\n\n"+
 			"apps/c isn't live either: another agent session works on it, and it goes live when that one stops.\n\n"+
 			"apps/guarded isn't live either: its saves go to a deployment that is assigned a branch, and only while its work tree is on that branch.\n\n"+
 			"apps/paused isn't live either: its live reload is paused, so what is saved in it reaches nothing until a person resumes that.\n"+mendIt)
@@ -287,7 +287,7 @@ func TestToldWords(t *testing.T) {
 	r.gate.lr["apps/paused"] = "main"
 	r.gate.check = func(deploy func(bool)) { deploy(false) }
 	is("none of that is so any more", go1(l),
-		"Your turn ended. What you changed in apps/b isn't live.\n\napps/b doesn't build; its version from before serves on.\nmain.go:3:1: syntax error\n"+mendIt)
+		"Your turn ended. What you changed in apps/b isn't live.\n\napps/b doesn't build; its version from before serves on.\n```\nmain.go:3:1: syntax error\n```\n"+mendIt)
 
 	// a work tree that is on another branch pauses live reload
 	r.gate.check = nil
@@ -306,13 +306,16 @@ func TestFailedWords(t *testing.T) {
 		{Tile: "apps/b", Phase: runner.PhaseBuild, Error: strings.Repeat("x.go:1: é\n", 4000), Gen: 3},
 	}
 	s := failedWords([]string{"apps/c", "apps/d", "apps/e", "apps/f"}, bad, []string{"apps/a", "apps/b"}, "")
-	for _, want := range []string{"live in apps/c, apps/d, apps/e and apps/f, but not in apps/a and apps/b.\n", "\napps/a doesn't start; nothing serves it now, and a request to it gets this error.\nbackend did not become healthy\nIts log:\nboom\n",
-		"\napps/b doesn't build; its version from before serves on, beside the new versions of the 4 that are live.\n", "\n[cut]\n", "tile_build"} {
+	for _, want := range []string{"live in apps/c, apps/d, apps/e and apps/f, but not in apps/a and apps/b.\n", "\napps/a doesn't start; nothing serves it now, and a request to it gets this error.\n```\nbackend did not become healthy\n```\nIts log:\n```\nboom\n```\n",
+		"\napps/b doesn't build; its version from before serves on, beside the new versions of the 4 that are live.\n", "\n[cut]\n```\n", "tile_build"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q in\n%s", want, s)
 		}
 	}
 	if len(s) > 14000 {
 		t.Errorf("%d bytes", len(s))
+	}
+	if got := fenced("a\n```\nb"); got != "````\na\n```\nb\n````\n" {
+		t.Errorf("output with a fence of its own: %q", got)
 	}
 }

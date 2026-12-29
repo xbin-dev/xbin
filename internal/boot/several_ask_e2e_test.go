@@ -129,6 +129,56 @@ func TestSeveralTilesAsk(t *testing.T) {
 			t.Errorf("told %q", told)
 		}
 	})
+
+	// b is being built for a save that isn't the session's: that is no
+	// "nothing saved", and is built again after it, as on one tile.
+	t.Run("tile_build waits for what somebody else's save builds", func(t *testing.T) {
+		t.Parallel()
+		a, b := two(t, "sa-theirs")
+		g := x.gate(t)
+		x.write(t, b, "backend/server.py", startsAt(g.path, pyServer))
+		x.waitFor(t, "b to start", func() bool { return building(b) })
+		built := make(chan []tiletools.TileBuilt, 1)
+		ctx := beginsToWait{context.Background(), make(chan struct{}, 8)}
+		go func() {
+			res, err := x.st.buildSessionTiles(ctx, agenttools.Session{ID: "s-theirs", Person: "owner", Tile: a, Tiles: []string{a, b}})
+			if err != nil {
+				t.Error(err)
+			}
+			built <- res
+		}()
+		select {
+		case <-ctx.waits:
+		case res := <-built:
+			t.Fatalf("answered at once: %+v", res)
+		}
+		g.open(t)
+		if res := <-built; len(res) != 2 || !res[0].Unchanged || res[1].Unchanged || !res[1].OK {
+			t.Errorf("tile_build answers %+v", res)
+		}
+		x.settle(t)
+	})
+
+	// p's live reload is paused, so what the turn saved in it reaches nothing:
+	// the message about b says so.
+	t.Run("a paused tile that was changed isn't said to be live", func(t *testing.T) {
+		t.Parallel()
+		a, b := two(t, "sa-paused")
+		const p = "apps/sa-paused-p"
+		x.staticTile(t, p, "v0")
+		if code, body := x.post(t, "/api/xbin/deployments/live-reload/pause", map[string]any{"tile": p}); code != 200 {
+			t.Fatalf("pause: %d %s", code, body)
+		}
+		x.settle(t)
+		id := x.openSeveral(t, a, b, p)
+		mark := x.mark()
+		x.prompt(t, id, `fakeacp-steps: printf v1 > "$XBIN_WORKSPACE/`+a+`/marker.txt"; printf v1 > "$XBIN_WORKSPACE/`+p+`/index.html"; printf 'raise SystemExit("no table")' > "$XBIN_WORKSPACE/`+b+`/backend/server.py"`)
+		x.waitFor(t, "xbind's message", func() bool { return len(x.toldBy(mark, id, term.FromXbin)) > 0 })
+		x.turnEnds(t, id, 2)
+		if told := x.toldBy(mark, id, term.FromXbin); len(told) != 1 || !strings.HasPrefix(told[0], "Your turn ended. What you changed is live in "+a+", but not in "+b+" and "+p+".\n") || !strings.Contains(told[0], p+" isn't live either: its live reload is paused") {
+			t.Errorf("told %q", told)
+		}
+	})
 }
 
 // beginsToWait says when its caller begins to wait.
