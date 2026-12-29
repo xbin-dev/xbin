@@ -37,7 +37,8 @@ export function makePanel({ app, session, rawBlob, openPreview, openLarge, writt
 
   const files = makeFiles({ app, rawBlob, closePreview, preview, written,
     openPreview: (...a) => { if (over()) close(); openPreview(...a); },
-    openLarge: (f, view, draft) => { const of = run; if (over()) close(); openLarge(f, of, view, draft); },
+    // (the panel goes once the view has moved out of it: a document's frame that is out of the page begins anew)
+    openLarge: (f, view, draft) => { const lies = over(); openLarge(f, run, view, draft); if (lies) close(); },
     // (a list just read is the head's count too)
     changed: (list) => { if (list && run != null) session.tell(run, { files: list }); else paint(); } });
   const over = () => shown && narrow.matches;

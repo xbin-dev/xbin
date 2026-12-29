@@ -201,11 +201,15 @@ part('documents', async () => { // --- a PDF, a Word document, what has no view
   ok('…one that is written again takes the old one\'s place once it is loaded', (await page.evaluate(() => window.__blank)) === 0, String(await page.evaluate(() => window.__blank)));
   // large, where one was in it
   const inIt = (at) => page.frameLocator(`${at} .fvw iframe`).locator('html');
-  await inIt('#conv').evaluate((e) => { e.scrollTop = 1200; });
-  await page.evaluate(() => { window.__loads = 0; }); await page.click('#fl-large'); await page.waitForSelector('#preview .fvw iframe'); await page.waitForTimeout(100);
-  const there = await inIt('#preview').evaluate((e) => e.scrollTop);
-  ok('…large it is at the same place, where the browser can move it', !(await page.evaluate(() => 'moveBefore' in Element.prototype)) || (there > 1000 && (await page.evaluate(() => window.__loads)) === 0), String(there));
-  await page.click('#prev-close');
+  const there = [];
+  for (const width of [1300, 860]) { // (beside the chat; over it, where the panel goes for it)
+    await page.setViewportSize({ width, height: 800 }); await go(page, 'letter.docx'); await page.waitForSelector('#conv .fvw iframe'); await page.waitForTimeout(150);
+    await inIt('#conv').evaluate((e) => { e.scrollTop = 1200; }); await page.evaluate(() => { window.__loads = 0; });
+    await page.click('#fl-large'); await page.waitForSelector('#preview .fvw iframe'); await page.waitForTimeout(100);
+    there.push(`${(await inIt('#preview').evaluate((e) => e.scrollTop)) > 1000} ${await page.evaluate(() => window.__loads)}`); await page.click('#prev-close');
+  }
+  await page.setViewportSize({ width: 1300, height: 800 });
+  ok('…large it is at the same place, where the browser can move it', !(await page.evaluate(() => 'moveBefore' in Element.prototype)) || there.join() === 'true 0,true 0', there.join());
   await go(page, 'paper.pdf');
   await page.waitForFunction(() => document.querySelector('#conv .pg[data-page="1"] img')?.complete);
   await page.click('#fl-large');
