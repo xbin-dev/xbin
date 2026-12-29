@@ -9,6 +9,7 @@ package llm
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -25,6 +26,7 @@ type taScenario struct {
 	tileName string // its tile ("apps/ta-<id>" by default)
 	rep      int    // which of its repetitions this is, from 0 (XBIN_TILEAGENT_REAL_TIMES)
 	files    map[string]string
+	others   map[string]map[string]string // more tiles, by path: a session on several (several_real_test.go)
 	run      func(s *taRun)
 }
 
@@ -46,7 +48,9 @@ func (sc taScenario) tile() string {
 // fixture is the tiles the scenario needs written before xbind's people
 // are made (each gets alice's terminal access).
 func (sc taScenario) fixture() map[string]map[string]string {
-	return map[string]map[string]string{sc.tile(): sc.files}
+	all := map[string]map[string]string{sc.tile(): sc.files}
+	maps.Copy(all, sc.others)
+	return all
 }
 
 // taRun is a scenario under way.
@@ -149,7 +153,8 @@ type taSess struct {
 type taOpen struct {
 	provider, mode, model, net, resume string
 	api                                *bool
-	noWait                             bool // don't wait for idle (a refused start)
+	tiles                              []string // all the session's tiles, with more than one
+	noWait                             bool     // don't wait for idle (a refused start)
 }
 
 // open starts a session on the run's tile as the person, and waits for it
@@ -171,6 +176,9 @@ func (s *taRun) open(o taOpen) *taSess {
 	}
 	if o.api != nil {
 		body["api"] = *o.api
+	}
+	if len(o.tiles) > 1 {
+		body["tiles"] = o.tiles
 	}
 	r := s.rig.d.Call(s.t, "POST", "/api/xbin/term/sessions", body, s.rig.who)
 	if r.Status != 200 {

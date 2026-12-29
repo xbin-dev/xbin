@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en" data-bx-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <title>Invoices</title>
+  <link rel="stylesheet" href="/vendor/theme.css">
+</head>
+<body class="bx">
+  <h3>Invoices</h3>
+  <table><tbody id="list"></tbody></table>
+  <script type="module">
+    const d = await (await xbin.fetch(`/api/${xbin.self}/invoices`)).json();
+    document.getElementById('list').innerHTML = d.invoices.map((i) =>
+      `<tr><td>${i.number}</td><td>order ${i.order}</td><td>${i.customer}</td><td>${(i.cents / 100).toFixed(2)} €</td></tr>`).join('');
+    document.body.dataset.ready = '1';
+  </script>
+</body>
+</html>

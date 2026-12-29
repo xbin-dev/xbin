@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en" data-bx-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <title>Shop</title>
+  <link rel="stylesheet" href="/vendor/theme.css">
+</head>
+<body class="bx">
+  <h3>Shop</h3>
+  <form id="buy">
+    <input name="customer" placeholder="Your name" required>
+    <select name="sku"></select>
+    <button id="checkout" class="primary">Buy</button>
+  </form>
+  <p id="bought"></p>
+  <form id="track"><input name="order" type="number" placeholder="Order number"><button>Where is it?</button></form>
+  <p id="where"></p>
+  <script type="module">
+    const $ = (id) => document.getElementById(id);
+    const api = async (path, opts) => {
+      const r = await xbin.fetch(`/api/${xbin.self}${path}`, opts), d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      return d;
+    };
+    const { goods } = await api('/goods');
+    $('buy').sku.innerHTML = goods.map((g) => `<option value="${g.sku}">${g.name}, ${(g.cents / 100).toFixed(2)} €</option>`).join('');
+    const where = async (order) => {
+      try {
+        const t = await api(`/track/${order}`);
+        $('where').textContent = `Order ${t.order} is ${t.status}${t.parcel ? `, parcel ${t.parcel}` : ''}`;
+        $('where').dataset.order = t.order;
+      } catch (e) { $('where').textContent = e.message; }
+    };
+    $('buy').onsubmit = async (ev) => {
+      ev.preventDefault();
+      const { order } = await api('/checkout', { method: 'POST', body: JSON.stringify({ customer: ev.target.customer.value, sku: ev.target.sku.value, qty: 1 }) });
+      $('bought').textContent = `Thank you. Your order number is ${order}.`;
+      $('bought').dataset.order = order;
+    };
+    $('track').onsubmit = (ev) => { ev.preventDefault(); where(parseInt(ev.target.order.value, 10)); };
+    const asked = parseInt(new URLSearchParams(location.search).get('track'), 10);
+    if (asked) await where(asked);
+    document.body.dataset.ready = '1';
+  </script>
+</body>
+</html>

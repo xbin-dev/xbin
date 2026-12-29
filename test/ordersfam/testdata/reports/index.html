@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en" data-bx-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <title>Reports</title>
+  <link rel="stylesheet" href="/vendor/theme.css">
+</head>
+<body class="bx">
+  <h3>Reports</h3>
+  <p id="total"></p>
+  <table><tbody id="list"></tbody></table>
+  <script type="module">
+    const s = await (await xbin.fetch(`/api/${xbin.self}/summary`)).json();
+    document.getElementById('total').textContent = `${s.orders} orders, ${(s.cents / 100).toFixed(2)} €, the newest is ${s.latest}`;
+    document.getElementById('list').innerHTML = s.customers.map((c) => `<tr><td>${c.customer}</td><td>${c.orders}</td><td>${(c.cents / 100).toFixed(2)} €</td></tr>`).join('');
+    document.body.dataset.ready = '1';
+  </script>
+</body>
+</html>

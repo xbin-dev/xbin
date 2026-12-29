@@ -1,0 +1,11 @@
+{
+  "title": "Shop",
+  "runtime": "node",
+  "expose": {
+    "roles": { "reader": "See the goods and follow an order", "writer": "Buy" }
+  },
+  "uses": [
+    { "target": "apps/orders", "role": "writer" },
+    { "target": "apps/shipping", "role": "reader" }
+  ]
+}

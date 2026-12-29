@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" data-bx-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <title>Orders</title>
+  <link rel="stylesheet" href="/vendor/theme.css">
+</head>
+<body class="bx">
+  <h3>Orders</h3>
+  <form id="find"><input name="order" type="number" placeholder="Order number"><button>Open</button></form>
+  <div id="one"></div>
+  <table><tbody id="list"></tbody></table>
+  <script type="module">
+    const api = async (path) => {
+      const r = await xbin.fetch(`/api/${xbin.self}${path}`), d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      return d;
+    };
+    const euro = (cents) => `${(cents / 100).toFixed(2)} €`;
+    const one = document.getElementById('one');
+    const open = async (id) => {
+      if (!Number.isInteger(id)) { one.textContent = 'That is not an order number.'; return; }
+      try {
+        const o = await api(`/orders/${id}`);
+        one.textContent = `Order ${o.id}: ${o.qty} × ${o.sku} for ${o.customer}, ${euro(o.cents)}, ${o.status}`;
+        one.dataset.order = o.id;
+      } catch (e) { one.textContent = e.message; }
+    };
+    document.getElementById('find').onsubmit = (ev) => { ev.preventDefault(); open(parseInt(ev.target.order.value, 10)); };
+    const { orders } = await api('/orders?limit=50');
+    document.getElementById('list').innerHTML = orders.map((o) =>
+      `<tr data-order="${o.id}"><td>${o.id}</td><td>${o.customer}</td><td>${o.sku}</td><td>${euro(o.cents)}</td><td>${o.status}</td></tr>`).join('');
+    const asked = new URLSearchParams(location.search).get('order');
+    if (asked) await open(parseInt(asked, 10));
+    document.body.dataset.ready = '1';
+  </script>
+</body>
+</html>
