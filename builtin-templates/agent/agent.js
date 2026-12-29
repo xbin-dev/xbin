@@ -385,12 +385,12 @@ let prevSeen = null;    // newest render step seq observed for this run
 let prevDismissed = 0;  // render step seq the user closed on
 
 function closePreview() {
-  const keysIn = $('preview').contains(document.activeElement);
+  const keysIn = $('preview').contains(document.activeElement), file = preview?.kind === 'file' ? preview.path : '';
   preview = null;
   $('preview').hidden = true;
   maximize(false);
   dropLive();
-  if (keysIn && panel.shown) panel.focus();
+  if (keysIn && (panel.shown || file)) panel.focus(file);
   // prevSig and .srcdoc stay put, so reopening the same file is instant.
 }
 

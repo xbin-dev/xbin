@@ -59,6 +59,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
   let folds = { shut: new Set(), open: new Set() }; // the directories the reader closed and opened, in this conversation
   let flat = false;         // one list instead of the tree: the person's pick
   actions.loadFilesFlat().then((on) => { if (on !== flat) { flat = on; changed(); } }).catch(() => {});
+  let top = 0, listed = false; // where the list is scrolled to, which is where it is again after a file; is it what is drawn?
   const picked = new Set(); // ticked, for one zip or one Delete (paths)
   const drafts = new Map(); // `${run}:${path}` → what is typed and not saved: {text, base: the version it was typed over}
   const key = (p) => `${run}:${p ?? ''}`;
@@ -67,7 +68,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
   const shut = () => { if (sel) { asks.drop('text'); ended(sel.late); clearTimeout(sel.again); if (sel.view) sel.view.close(); if (sel.img) URL.revokeObjectURL(sel.img); } sel = null; };
   function reset(id) {
     shut(); ended(late);
-    run = id; list = late = null; err = ''; picked.clear(); folds = { shut: new Set(), open: new Set() };
+    run = id; list = late = null; err = ''; top = 0; listed = false; picked.clear(); folds = { shut: new Set(), open: new Set() };
   }
 
   async function load(n = 1) {
@@ -89,15 +90,25 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     drawn(l);
   }
 
-  // open: one of them (null: a new one); it is read when it is text
-  async function open(path) {
+  // The list's place: noted as it is scrolled, and it is there again when it is drawn after something else was
+  const scrolled = (el) => { if (listed) top = el.scrollTop; };
+  function placed(el) {
+    const is = !!el && !sel && !!list;
+    if (is && !listed) el.scrollTop = top;
+    listed = is;
+  }
+
+  // open: one of them (null: a new one), as its view where it has one; text: to be edited
+  async function open(path, { text } = {}) {
     shut();
-    const s = sel = { path, file: null, name: '', img: '', busy: false, err: '', stale: false };
+    const s = sel = { path, file: null, name: '', img: '', busy: false, err: '', stale: false, text };
     changed();
     keysTo(path == null ? '#fl-path' : '#fl-back');
     if (path == null) return;
     await read(s);
-    if (sel === s && s.view && !s.text && keysHere()) s.view.focus();
+    if (sel !== s || !keysHere()) return;
+    if (s.view && !s.text) s.view.focus();
+    else if (text) { keysTo('#fl-body'); document.querySelector('#conv #fl-body')?.setSelectionRange(0, 0); }
   }
   // The keys: what was pressed is gone from the panel, and they go on at what took its place, unless they are elsewhere
   // on the page by now (someone is typing)
@@ -160,7 +171,14 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
   function back() {
     const at = sel && sel.path;
     shut(); changed();
-    if (keysHere()) [...document.querySelectorAll('#conv .frow')].find((r) => r.dataset.path === at)?.querySelector('.fopen')?.focus({ preventScroll: true });
+    if (keysHere()) rowTo(at);
+  }
+  // rowTo: the keys are on the row of a file, which is in sight; false: the list isn't shown, or it isn't in it
+  function rowTo(path) {
+    const r = [...document.querySelectorAll('#conv .frow')].find((x) => x.dataset.path === path);
+    r?.scrollIntoView({ block: 'nearest' });
+    r?.querySelector('.fopen')?.focus({ preventScroll: true });
+    return !!r;
   }
 
   async function save() {
@@ -335,5 +353,5 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
         ${can && !bin && here ? html`<button class="btn btnsm" id="fl-save" ?disabled=${!dirty || s.busy} @click=${save}>${s.busy ? 'Saving…' : 'Save'}</button>` : nothing}</div>` : nothing}`;
   }
 
-  return { tpl: (can) => (sel ? fileTpl(can) : listTpl(can)), open, load, reset, get list() { return list; } };
+  return { tpl: (can) => (sel ? fileTpl(can) : listTpl(can)), open, load, reset, scrolled, placed, rowTo, get list() { return list; } };
 }

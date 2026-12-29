@@ -26,6 +26,31 @@ part('one after the other', async () => {
   await ctx.close();
 });
 
+part('back in the list', async () => {
+  const { ctx, page, errors } = await open({ width: 1300, height: 420 });
+  await files(page);
+  const at = () => page.evaluate(() => { const b = document.querySelector('#conv .cvbd'), a = document.activeElement.closest?.('.frow'), r = a?.getBoundingClientRect(), v = b.getBoundingClientRect(); return `${Math.round(b.scrollTop)} ${a ? a.dataset.path : document.activeElement.className.split(' ')[0]} ${r ? r.top >= v.top - 1 && r.bottom <= v.bottom + 1 : ''}`; });
+  await page.$eval('#conv .cvbd', (e) => { e.scrollTop = 200; });
+  const p = await page.evaluate(() => { const v = document.querySelector('#conv .cvbd').getBoundingClientRect(); return [...document.querySelectorAll('#conv .frow')].filter((e) => { const r = e.getBoundingClientRect(); return r.top > v.top && r.bottom < v.bottom && /xlsx$/.test(e.dataset.path) && e.dataset.path !== 'locked.xlsx'; })[1].dataset.path; });
+  await page.focus(`${row(p)} [data-fe]`); await page.keyboard.press('Enter'); await page.waitForSelector('#conv .shgrid:not(.shghost)');
+  await page.click('#fl-back');
+  const back = await at();
+  await page.click(`${row(p)} [data-fe]`); await page.waitForSelector('#conv .shgrid:not(.shghost)'); await page.click('#fl-large'); await page.waitForSelector('#preview .shc');
+  const large = await page.$eval('#conv .cvbd', (e) => e.scrollTop);
+  await page.focus('#preview .shgrid'); await page.keyboard.press('Escape');
+  ok('back from a file the list is where it was, with the keys on that file; beside the large view and after it, too', back === `200 ${p} true` && large === 200 && (await at()) === back, `${back}; ${large}; ${await at()}`);
+  await page.click('#conv .cvtab[data-conv=memory]'); await page.click('#conv .cvtab[data-conv=files]');
+  const other = await page.$eval('#conv .cvbd', (e) => e.scrollTop);
+  await page.click('#conv-close'); await page.click('#top [data-key=files]');
+  ok('…and after the other tab, and when the panel is opened again', other === 200 && (await page.$eval('#conv .cvbd', (e) => e.scrollTop)) === 200, String(other));
+  // over the chat, where the panel goes when a file is shown large
+  await page.setViewportSize({ width: 860, height: 420 });
+  await page.click(`${row(p)} [data-fe]`); await page.waitForSelector('#conv .shgrid:not(.shghost)'); await page.click('#fl-large'); await page.waitForSelector('#preview .shc'); await page.focus('#preview .shgrid'); await page.keyboard.press('Escape');
+  ok('…where the panel had to go for it, the keys are on what opens it', await page.$eval('#conv', (e) => e.hidden) && (await page.evaluate(() => document.activeElement.dataset.key)) === 'files' && (await page.keyboard.press('Enter'), await page.$eval('#conv .cvbd', (e) => e.scrollTop)) > 0);
+  ok('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
 part('what doesn\'t come', async () => {
   const { ctx, page, errors } = await open();
   await files(page);

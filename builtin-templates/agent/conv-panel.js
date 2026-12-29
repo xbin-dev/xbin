@@ -13,7 +13,9 @@
 //     lies over that column it goes when one of them is opened.
 //
 //   makePanel({app, session, rawBlob, openPreview, openLarge, written, closePreview, preview, paint})
-//     open(tab, from) · toggle(tab, from) · close() · openFile(path) · focus()
+//     open(tab, from) · toggle(tab, from) · close() · openFile(path)
+//     focus(path)  the keys are the panel's: on that file in its list, else on
+//                  its tab; closed: on what opened it
 //     shown, tab, over; draw(v) with the page's paint
 import { html, nothing, render, repeat } from '/vendor/lit-all.min.js';
 import * as actions from './model/actions.js';
@@ -113,7 +115,7 @@ export function makePanel({ app, session, rawBlob, openPreview, openLarge, writt
       @keydown=${(e) => { if (/^Arrow(Left|Right)$/.test(e.key)) { const o = e.currentTarget.parentElement.querySelector('[role=tab][aria-selected=false]'); if (o) { e.preventDefault(); go(o.dataset.conv); } } }}><bx-icon name=${icon}></bx-icon>${word}${n ? html`<span class="n"> ${n}</span>` : nothing}</button>`;
     return html`<div class="cvhd"><b class="cvt">${t.title}</b><button class="btn ghost btnsm icon" id="conv-close" aria-label="Close" @click=${close}><bx-icon name="xmark"></bx-icon></button></div>
       <div class="cvtabs" role="tablist">${tabTpl('files', 'file', 'Files', t.files)}${t.memory == null ? nothing : tabTpl('memory', 'database', 'Memory', t.memory)}</div>
-      <div class="cvbd" role="tabpanel" data-conv=${tab}>${tab === 'memory' ? memoryTpl(can) : files.tpl(can)}</div>`;
+      <div class="cvbd" role="tabpanel" data-conv=${tab} @scroll=${(e) => files.scrolled(e.currentTarget)}>${tab === 'memory' ? memoryTpl(can) : files.tpl(can)}</div>`;
   }
 
   // recount: how many files and memory blocks it has now, for the head (nothing else of the view is taken)
@@ -139,6 +141,7 @@ export function makePanel({ app, session, rawBlob, openPreview, openLarge, writt
     }
     el.hidden = !shown;
     render(shown ? tpl(v) : nothing, el);
+    files.placed(shown && tab === 'files' ? el.querySelector('.cvbd') : null);
   }
 
   // Escape in the panel is the panel's; elsewhere the page asks (agent.js: closed first where it lies over the chat)
@@ -148,7 +151,7 @@ export function makePanel({ app, session, rawBlob, openPreview, openLarge, writt
     open, close, draw,
     toggle: (t, by) => (shown && tab === t ? close() : open(t, by)),
     openFile: (path) => { open('files'); files.open(path); },
-    focus: () => el.querySelector('[role=tab][aria-selected=true]')?.focus({ preventScroll: true }),
+    focus(path = '') { if (!shown) from?.focus?.({ preventScroll: true }); else if (!(tab === 'files' && files.rowTo(path))) el.querySelector('[role=tab][aria-selected=true]')?.focus({ preventScroll: true }); },
     get shown() { return shown; }, get tab() { return tab; }, get over() { return over(); },
   };
 }
