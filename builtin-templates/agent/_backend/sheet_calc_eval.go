@@ -119,8 +119,10 @@ func (e *calcEval) lose() calcVal {
 	return errV("?")
 }
 
+// look counts what the formula looks at. It ends one that takes too much, and
+// one that has no result any more, whatever is still to come of it.
 func (e *calcEval) look(n int) {
-	if e.spend(n); e.seen-e.begun > calcMostSeen {
+	if e.spend(n); e.seen-e.begun > calcMostSeen || e.lost {
 		panic(errCalcDear)
 	}
 }

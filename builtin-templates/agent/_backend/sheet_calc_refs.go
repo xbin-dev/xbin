@@ -389,6 +389,9 @@ func (e *calcEval) spread(in []calcVal, each func(x []calcVal) calcVal) calcVal 
 			if v.kind == vArea { // (one that answers with cells isn't for arrays)
 				return e.lose()
 			}
+			if len(v.s) > 48 { // a text of its own for each takes more than its place
+				e.hold(len(v.s) / 48)
+			}
 			out.v = append(out.v, v)
 		}
 	}

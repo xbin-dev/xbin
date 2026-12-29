@@ -12,6 +12,7 @@ import (
 // sheetNames are a workbook's names, in lower case.
 type sheetNames struct {
 	defs   map[string][]*definedName
+	trees  map[*definedName]*formulaNode // (nil: one that isn't certain)
 	tables map[string]*sheetTable
 }
 
@@ -40,7 +41,7 @@ func (k *sheetCalc) named() *sheetNames {
 	if k.names != nil {
 		return k.names
 	}
-	n := &sheetNames{defs: map[string][]*definedName{}, tables: map[string]*sheetTable{}}
+	n := &sheetNames{defs: map[string][]*definedName{}, trees: map[*definedName]*formulaNode{}, tables: map[string]*sheetTable{}}
 	k.names = n
 	for i := range k.b.names {
 		if d := &k.b.names[i]; d.name != "" {
@@ -93,6 +94,7 @@ func (k *sheetCalc) named() *sheetNames {
 // name is what a name stands for. One whose cells move with the cell it is
 // used in has no result: it counts from a cell the file doesn't tell.
 func (e *calcEval) name(n *formulaNode) calcVal {
+	e.look(64) // (names of names of names, each a thousand times)
 	at := e.sheetIndex(e.s)
 	if n.on != "" {
 		i, ok := e.byName[strings.ToLower(n.on)]
@@ -114,8 +116,14 @@ func (e *calcEval) name(n *formulaNode) calcVal {
 		}
 		return e.lose()
 	}
-	t := e.tree(def.text)
-	if t == nil || !fixedTree(t) || e.deep > 8 {
+	t, ok := all.trees[def]
+	if !ok {
+		if t = parseFormula(def.text); t != nil && !fixedTree(t) {
+			t = nil
+		}
+		all.trees[def] = t
+	}
+	if t == nil || e.deep > 8 {
 		return e.lose()
 	}
 	was := *e

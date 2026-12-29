@@ -100,7 +100,7 @@ const (
 // exponent, a percent sign, and dates and times as every computer reads them.
 func textNumber(s string, d1904 bool) (float64, byte) {
 	t := strings.Trim(s, " ")
-	if t == "" {
+	if t == "" || len(t) > 64 {
 		return 0, noNumberText
 	}
 	p := strings.TrimSuffix(t, "%")
@@ -300,6 +300,9 @@ func (e *calcEval) floor(v calcVal) float64 {
 func sameText(a, b string) (same, sure bool) {
 	if a == b {
 		return true, true
+	}
+	if n, m := len(a), len(b); n > 8*m+16 || m > 8*n+16 { // (without looking through all of it)
+		return false, true
 	}
 	if isASCII(a) && isASCII(b) {
 		return len(a) == len(b) && strings.EqualFold(a, b), true

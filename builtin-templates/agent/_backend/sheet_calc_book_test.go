@@ -283,9 +283,15 @@ func TestCalcGivesUp(t *testing.T) {
 	}
 	b := calculated(t, bookOf(t, []string{calcSheetXML(map[string]any{
 		"A1": 1, "A800000": 2, "B1": "=SUMPRODUCT(" + deep + ")", "B2": "=SUMPRODUCT(A1:A800000*2)", "B3": strings.Repeat("a", 32000), "B4": `=SEARCH("*a*a*a*b",B3)`, "B5": `=COUNTIF(B3,"*a*a*a*b")`,
-		"B6": "=SUM(A1:XFD1048576)", "B7": "=WORKDAY(45000,9999999)", "B8": `=TEXTJOIN(",",FALSE,A:A)`, "B9": "=SUM(ROW(1:1048576)*COLUMN(A:XFD))", "C1": "{=SUM(ROW(1:1048576)*COLUMN(A:XFD))}",
+		"B6": "=SUM(A1:XFD1048576)", "B7": "=WORKDAY(45000,9999999)", "B8": `=TEXTJOIN(",",FALSE,A:A)`, "B9": "=SUM(ROW(1:1048576)*COLUMN(A:XFD))", "C1": "{=SUM(ROW(1:1048576)*COLUMN(A:XFD))}", "C2": `{=SUM(LEN(REPT("x",32000)&ROW(1:100000)))}`,
 	})}))
-	wantResults(t, b, 0, map[string]string{"B1": "none", "B2": "6", "B4": "none", "B5": "0", "B7": "#NUM!", "B8": "none", "C1": "none"})
+	many := ""
+	for i := range 9 {
+		many += fmt.Sprintf(`<definedName name="N%dx">%s1</definedName>`, i, strings.Repeat(fmt.Sprintf("N%dx+", i+1), 1000))
+	}
+	wantResults(t, calculated(t, bookOf(t, []string{calcSheetXML(map[string]any{"A1": "=N0x", "A2": "=N7x"})}, calcBookXML(oneSheet, "<definedNames>"+many+`<definedName name="N9x">1</definedName></definedNames>`))), 0,
+		map[string]string{"A1": "none", "A2": "none"})
+	wantResults(t, b, 0, map[string]string{"B1": "none", "B2": "6", "B4": "none", "B5": "0", "B7": "#NUM!", "B8": "none", "C1": "none", "C2": "none"})
 }
 
 func FuzzFormula(f *testing.F) {

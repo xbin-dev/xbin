@@ -230,7 +230,7 @@ func TestFormulasLikeExcel(t *testing.T) {
 		{"0.1+0.2=0.3", "TRUE"}, {"1-0.9-0.1", "0"}, {"0.5-0.4-0.1", "0"}, {"43.1-43.2+1", "0.9"}, {"ROUND(2.675,2)", "2.68"}, {"ROUND(1.005,2)", "1.01"}, {"ROUND(4.35*100,0)", "435"}, {"ROUND((0.5-0.4-0.1),2)", "0"},
 		{"B1-B2-400.5", "0"}, {"SUM(0.1,0.2,0.3)=0.6", "TRUE"}, {"CEILING(1.1,0.1)", "1.1"}, {"FLOOR(0.6,0.2)", "0.6"},
 		// signs go before powers, and those from left to right
-		{"-2^2", "4"}, {"2^3^2", "64"}, {"2^-1", "0.5"}, {"-2%", "-0.02"}, {"--\"5\"", "5"},
+		{"-2^2", "4"}, {"2^3^2", "64"}, {"2^-1", "0.5"}, {"1" + strings.Repeat("+1", 4000), "4001"}, {strings.Repeat("-", 100) + "1", "1"}, {"-2%", "-0.02"}, {"--\"5\"", "5"},
 		// one cell of a range: the formula stands in no row of it
 		{"B1:B6", "#VALUE!"}, {"ABS(B1:B6)", "#VALUE!"}, {"SUM(B1:B6*2)", "#VALUE!"}, {"+A1", `"North"`}, {"D1", "0"}, {"D5", `""`}, {"IF(TRUE,D1)", "0"},
 		// what isn't looked at doesn't matter
