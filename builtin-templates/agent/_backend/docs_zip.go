@@ -7,7 +7,8 @@
 //     once DECOMPRESSED — counted while reading, never taken from the headers
 //     a zip bomb lies in;
 //   - an XML part: at most docMaxDepth nested elements and docMaxElements
-//     elements, and the read gives up once the call's context is done.
+//     elements, no element with more than docMaxNames bytes of attributes'
+//     names (tagsFit), and the read gives up once the call's context is done.
 //
 // Everything here is pure Go (archive/zip, encoding/xml): no cgo, no
 // subprocess, nothing outside the tile backend's own sandbox.
@@ -31,6 +32,7 @@ const (
 	docMaxUnzipped = 96 << 20
 	docMaxDepth    = 256
 	docMaxElements = 2_000_000
+	docMaxNames    = 64 << 10
 )
 
 var errDocTooBig = errors.New("the document is too large or too deeply nested to read")
@@ -156,6 +158,9 @@ func (w *xmlWalk) in(local string) bool {
 // error stops the walk and is returned.
 func walkXML(ctx context.Context, b []byte, start func(*xmlWalk, xml.StartElement) error,
 	end func(*xmlWalk, xml.EndElement) error, text func(*xmlWalk, []byte) error) error {
+	if !tagsFit(b) {
+		return errDocTooBig
+	}
 	dec := xml.NewDecoder(bytes.NewReader(b))
 	dec.Strict = false
 	dec.Entity = xml.HTMLEntity
@@ -203,6 +208,35 @@ func walkXML(ctx context.Context, b []byte, start func(*xmlWalk, xml.StartElemen
 			}
 		}
 	}
+}
+
+// tagsFit: no tag of an XML part has more than docMaxNames bytes beside what
+// is in quotes. The decoder makes one element of a whole tag, and takes some
+// fifty times the size of a tag of nothing but short names: a file of 30 KB
+// would take gigabytes. (Values may be long: a drawing is kept in one.) A
+// "<" always begins a tag anew, for the decoder takes none within quotes.
+func tagsFit(b []byte) bool {
+	in, quote, n := false, byte(0), 0
+	for _, c := range b {
+		switch {
+		case c == '<':
+			in, quote, n = true, 0, 0
+		case !in:
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == '>':
+			in = false
+		default:
+			if n++; n > docMaxNames {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // relID is an element's relationship id (r:id — the namespaced one: a
