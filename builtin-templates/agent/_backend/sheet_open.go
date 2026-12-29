@@ -225,6 +225,14 @@ func swell(f *zip.File, small int64) int64 { return small + 40*int64(min(f.Compr
 
 // partXML opens a part to be read as it is inflated, at most limit bytes.
 func (p *ooxPkg) partXML(name string, limit int64) (*xml.Decoder, func(), error) {
+	x, done, err := p.partStream(name, limit)
+	if err != nil {
+		return nil, nil, err
+	}
+	return x.decoder(), done, nil
+}
+
+func (p *ooxPkg) partStream(name string, limit int64) (*xmlStream, func(), error) {
 	f := p.find(name)
 	if f == nil {
 		return nil, nil, fmt.Errorf("the workbook has no %s", name)
@@ -233,9 +241,13 @@ func (p *ooxPkg) partXML(name string, limit int64) (*xml.Decoder, func(), error)
 	if err != nil {
 		return nil, nil, err
 	}
-	d := xml.NewDecoder(newXMLStream(&boundReader{r: rc, left: min(limit, swell(f, 16<<20))}))
+	return newXMLStream(&boundReader{r: rc, left: min(limit, swell(f, 16<<20))}), func() { rc.Close() }, nil
+}
+
+func (x *xmlStream) decoder() *xml.Decoder {
+	d := xml.NewDecoder(x)
 	d.Strict = false
-	return d, func() { rc.Close() }, nil
+	return d
 }
 
 // small is the XML of a part that is held whole; size: how large one may be

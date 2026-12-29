@@ -40,7 +40,9 @@ func oddSheet(r *rand.Rand) string {
 		top = max(top, row)
 		var cols []int
 		for c := 1 + r.Intn(3); c < 40; c += 1 + r.Intn(3)*r.Intn(3) {
-			if !used[[2]int{c, row}] {
+			// (what an array formula fills is known for it where it comes in order)
+			filled := late && slices.ContainsFunc(arrays, func(m rect) bool { return m.has(c, row) })
+			if !used[[2]int{c, row}] && !filled {
 				used[[2]int{c, row}], cols = true, append(cols, c)
 			}
 		}
@@ -56,14 +58,18 @@ func oddSheet(r *rand.Rand) string {
 		b.WriteString("<row" + num + ">")
 		last = row
 		col := 0
+		tame := r.Intn(3) > 0 // (nothing in it but what every program writes)
 		for _, c := range cols {
 			ref := fmt.Sprintf(` r="%s"`, cellName(c, row))
 			if c == col+1 && r.Intn(3) == 0 {
 				ref = ""
 			}
 			n, kind := r.Intn(1000), r.Intn(15)
-			if (mixed || late) && kind < 5 {
-				kind = 15 // (an empty cell that an array formula fills is known for one in the order they stand)
+			switch {
+			case mixed && kind < 5: // (nor with an empty one that comes before it)
+				kind = 15
+			case tame && kind > 2 && kind != 5 && kind != 6:
+				kind = 15
 			}
 			switch kind {
 			case 0:

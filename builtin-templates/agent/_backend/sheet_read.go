@@ -260,26 +260,27 @@ type sheetReader struct {
 	d    *sheetData
 	only *rect // the cells that are kept, where the others are counted (sheet_past.go); nil: all
 
-	inData, inCell, full bool // full: no more of its rows are kept, so none is read
-	cols                 int  // <col>s read
-	row, col             int
-	rowStyle             int32
-	cell                 viewCell
-	cellType             string
-	hasValue             bool
-	value, formula, text strings.Builder
-	into                 *strings.Builder // where the characters being read go (nil: nowhere)
-	inReading            bool
-	fShared, fRef        string
-	fKind                string // shared, array, dataTable
-	hasFormula           bool
-	filling              []int32 // the formulas that fill cells further down, or right, too
-	shared               map[string]sharedFormula
-	unsorted             bool
-	lastRow, lastCol     int // of the last cell with something in it
-	lookRow, lookCol     int // of the last one that only looks like something
-	topRow, topCol       int
-	views                int
+	inData, inRow, inCell bool
+	full                  bool // no more of its rows are kept, so none is read
+	cols                  int  // <col>s read
+	row, col              int
+	rowStyle              int32
+	cell                  viewCell
+	cellType              string
+	hasValue              bool
+	value, formula, text  strings.Builder
+	into                  *strings.Builder // where the characters being read go (nil: nowhere)
+	inReading             bool
+	fShared, fRef         string
+	fKind                 string // shared, array, dataTable
+	hasFormula            bool
+	filling               []int32 // the formulas that fill cells further down, or right, too
+	shared                map[string]sharedFormula
+	unsorted              bool
+	lastRow, lastCol      int // of the last cell with something in it
+	lookRow, lookCol      int // of the last one that only looks like something
+	topRow, topCol        int
+	views                 int
 }
 
 func (r *sheetReader) start(t xml.StartElement) {
@@ -289,7 +290,7 @@ func (r *sheetReader) start(t xml.StartElement) {
 			r.startRow(t)
 		}
 	case "c":
-		if r.inData {
+		if r.inData && r.inRow {
 			r.startCell(t)
 		}
 	case "v":
@@ -419,7 +420,7 @@ func (r *sheetReader) startRow(t xml.StartElement) {
 		r.d.Cut, r.full, r.inData = true, true, false
 		return
 	}
-	r.rowStyle = 0
+	r.inRow, r.rowStyle = true, 0
 	if s, _ := strconv.Atoi(attr(t, "s")); s > 0 && xmlTrue(attr(t, "customFormat")) && r.b.looks.shows(s) {
 		r.rowStyle = int32(s)
 	}
@@ -467,6 +468,7 @@ func (r *sheetReader) end(t xml.EndElement) {
 			r.endCell()
 		}
 	case "row":
+		r.inRow = false
 		if k := len(r.d.rows) - 1; r.inData && k >= 0 {
 			if r.d.rows[k].n = int32(len(r.d.cells)) - r.d.rows[k].at; r.only != nil && r.d.rows[k].n == 0 {
 				r.d.rows = r.d.rows[:k]

@@ -11,6 +11,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"math"
@@ -39,8 +40,7 @@ func (b *viewBook) part(ctx context.Context, data []byte, sh *viewSheet, at rect
 	begun := time.Now()
 	in, cancel := context.WithTimeout(ctx, pastMost-b.pastTook)
 	defer cancel()
-	r := sheetReader{b: b, d: &sheetData{}, only: &at, shared: map[string]sharedFormula{}}
-	err := b.readPast(in, data, sh, &r)
+	r, err := b.readPast(in, data, sh, at)
 	b.pastTook += time.Since(begun)
 	p := sheetPart{r.d, r.lastCol, r.lastRow, ""}
 	switch {
@@ -66,18 +66,34 @@ func (b *viewBook) part(ctx context.Context, data []byte, sh *viewSheet, at rect
 	return p
 }
 
-// readPast goes through all of a sheet with r.
-func (b *viewBook) readPast(ctx context.Context, data []byte, sh *viewSheet, r *sheetReader) error {
+// readPast goes through all of a sheet, and keeps the cells in only.
+func (b *viewBook) readPast(ctx context.Context, data []byte, sh *viewSheet, only rect) (r *sheetReader, err error) {
+	for _, sieved := range []bool{true, false} {
+		r = &sheetReader{b: b, d: &sheetData{}, only: &only, shared: map[string]sharedFormula{}}
+		if err = r.past(ctx, data, sh, sieved); err == nil && !r.full || errors.Is(err, errSheetBig) || ctx.Err() != nil {
+			break
+		}
+		// (it stopped at something, and the sieve may have counted rows after that)
+	}
+	return r, err
+}
+
+func (r *sheetReader) past(ctx context.Context, data []byte, sh *viewSheet, sieved bool) error {
 	p, err := openOOX(ctx, data)
 	if err != nil {
 		return err
 	}
-	dec, done, err := p.partXML(sh.part, math.MaxInt64)
+	x, done, err := p.partStream(sh.part, math.MaxInt64)
 	if err != nil {
 		return err
 	}
 	defer done()
-	err = r.read(ctx, dec)
+	s := &rowSieve{ctx: ctx, in: x.in, only: *r.only, texts: r.b.strings}
+	if sieved {
+		x.in = bufio.NewReaderSize(s, 64<<10)
+	}
+	err = r.read(ctx, x.decoder())
 	r.finish()
+	r.lastRow, r.lastCol = max(r.lastRow, s.rows), max(r.lastCol, s.cols)
 	return err
 }

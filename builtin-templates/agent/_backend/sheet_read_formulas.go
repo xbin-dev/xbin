@@ -8,6 +8,7 @@
 package main
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -46,7 +47,8 @@ func (r *sheetReader) fillArrays() {
 	d := r.d
 	type at struct{ r, c int32 }
 	more := map[at]int32{}
-	for f, m := range d.arrays {
+	for _, f := range slices.Sorted(maps.Keys(d.arrays)) { // (where two fill the same cell, always the same of them has it)
+		m := d.arrays[f]
 		if (m[2]-m[0]+1)*(m[3]-m[1]+1) > viewMaxFilled || len(more) > viewMaxFilled {
 			d.holes = append(d.holes, m)
 			continue
