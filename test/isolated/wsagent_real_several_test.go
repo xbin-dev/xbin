@@ -63,6 +63,12 @@ func severalScript() string {
 	if os.Getenv("XBIN_REAL_LOOK") == "" {
 		return "workspace_map {}"
 	}
+	if f := os.Getenv("XBIN_REAL_LOOK_BRIEF"); f != "" { // (a brief a real model wrote)
+		var brief map[string]any
+		if b, err := os.ReadFile(f); err == nil && json.Unmarshal(b, &brief) == nil {
+			return "workspace_map {} ;; tile_agent_brief " + wsArg(brief) + ` ;; tile_agent_start {"brief": 1}`
+		}
+	}
 	var needs []map[string]string
 	for _, tile := range ordersfam.Tiles {
 		needs = append(needs, map[string]string{"tile": tile, "why": "it has order ids"})
