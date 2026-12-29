@@ -197,7 +197,9 @@ extension E2E {
         let tops = app.descendants(matching: .any).matching(either).allElementsBoundByIndex
             .map(\.frame).filter { $0.height > 0 && window.intersects($0) }.map(\.minY)
         let bar = element("approval-bar").frame
-        let top = bar.height > 0 ? bar.maxY + 16 : window.minY + window.height * 0.25
+        // (at the accessibility sizes the bar's Not now is on a line of its own under its words: a drag down from there closes the sheet)
+        let later = app.buttons.matching(identifier: "approval-later").firstMatch
+        let top = bar.height > 0 ? max(bar.maxY, later.exists ? later.frame.maxY : 0) + 16 : window.minY + window.height * 0.25
         let bottom = tops.min().map { $0 - 28 } ?? window.minY + window.height * 0.9
         guard bottom - top >= 80 else {
             return CGRect(x: window.minX, y: window.minY + window.height * 0.25, width: window.width, height: window.height * 0.65)

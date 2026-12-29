@@ -315,6 +315,8 @@ extension XbinSeveralTilesTests {
             XCTAssertTrue(e.until(10) { answer.isEnabled }, "armed")
             answer.tap()
             e.expect(button(e, "session-tiles"), 40, "the terminal on both")
+            // (the tiles' line is up while the session opens: its home is read once xbind lists it)
+            await e.eventually("the terminal is listed", timeout: 40) { try await !e.server.homes(on: tiles[1]).isEmpty }
             let homes = try await e.server.homes(on: tiles[1])
             XCTAssertEqual(homes, [id == "tiles-home-fresh" ? "fresh" : "own"], "on the home that was chosen")
             let left = try await e.server.asksHome(tiles)
