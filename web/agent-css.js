@@ -45,6 +45,8 @@ export const agentCss = css`
     color: var(--bx-muted, #A3A6B6); font: inherit; letter-spacing: inherit; cursor: pointer; border-radius: var(--bx-radius, 2px); }
   .status button.diagnose:hover, .status button.media:hover { color: var(--bx-text, #E9EAF0); }
   .status bx-agent-signin.signins ~ button, .status button.media ~ button.diagnose { margin-left: 0; }
+  .status .flat { display: contents; }
+  .status .tail { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px 8px; min-width: 0; } /* beside a session's tiles there is seldom room for both: they go under them together */
   .status button.media .n { padding: 0 5px; background: var(--bx-panel-2, #262730); color: var(--bx-text, #E9EAF0); }
   .status button.trust-again { background: none; border: 0; padding: 0; min-height: 0; color: var(--bx-accent, #8C9BFF); font: inherit; letter-spacing: inherit; text-decoration: underline; cursor: pointer; }
   .hint { color: var(--bx-muted, #A3A6B6); }

@@ -57,11 +57,11 @@ export class BxHomeChoice extends LitElement {
     }
     h3 { margin: 0 0 4px; font: var(--bx-font-title, 780 17.5px/22px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
     .intro { margin: 0 0 12px; color: var(--bx-muted, #A3A6B6); }
-    .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0 0 8px; }
+    .facts { display: grid; grid-template-columns: fit-content(60%) 1fr; gap: 6px 12px; margin: 0 0 8px; }
     .fact { display: contents; }
     dt { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif);
       letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; padding-top: 3px; }
-    dt.tile { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-top: 1px; text-transform: none; font: inherit; letter-spacing: inherit; color: inherit; }
+    dt.tile { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-top: 1px; text-transform: none; font: inherit; letter-spacing: inherit; color: inherit; }
     dd { margin: 0; display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
     .chip { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding: 1px 6px; border-radius: var(--bx-radius, 2px);
       border: 1px solid var(--bx-border, #33353F); background: var(--bx-bg, #0B0C12); font: var(--bx-font-code, 500 13px/18px "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
@@ -90,8 +90,8 @@ export class BxHomeChoice extends LitElement {
     :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px); }
     @media (max-width: 520px) {
       .box { top: auto; bottom: 0; left: 0; right: 0; transform: none; width: 100%; max-height: 92vh; border-left: 0; border-right: 0; border-bottom: 0; }
-      .facts { grid-template-columns: 1fr; gap: 2px; }
-      dd { margin-bottom: 6px; }
+      .facts:not(:has(dt.tile)) { grid-template-columns: 1fr; gap: 2px; }
+      .facts:not(:has(dt.tile)) dd { margin-bottom: 6px; }
       button.act { width: 100%; justify-content: center; }
     }
   `];
@@ -125,6 +125,7 @@ export class BxHomeChoice extends LitElement {
       <div class="backdrop" @click=${() => this.#done(null)}></div>
       <div class="box about" role="dialog" aria-modal="true" aria-labelledby="hc-title">
         <h3 id="hc-title">${a.title}</h3>
+        ${a.intro ? html`<p class="intro">${a.intro}</p>` : nothing}
         ${this.#facts(a.facts)}
         <ul class="lines">${a.lines.map((l) => html`<li>${l}</li>`)}</ul>
         ${this.error ? html`<p class="err" role="alert"><bx-icon name="error"></bx-icon> ${this.error}</p>` : nothing}

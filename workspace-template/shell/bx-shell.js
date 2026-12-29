@@ -69,7 +69,7 @@ import { shellCss, statusCss, partCss } from './shell-css.js';
 import './bx-canvas.js';
 import './bx-side.js';
 import { GRID, DEF_W, DEF_H, MIN_W, MIN_H, snap, LongPress, selectedText, sectionOf, ownerKeyOf, worstStatus, spawnTitle,
-  STATUS, statusIcon, liveSquare, buildPhaseOf } from './shell-kit.js';
+  STATUS, statusIcon, liveSquare, buildPhaseOf, rowBuilds, followBuilds } from './shell-kit.js';
 import { overlaps, spotNear } from './grid-layout.js';
 import { canvasMenuItems, tileMenuItems, offloaded, hidden, unlisted, shownTiles, keepUnlisted } from './menus.js';
 import { ago, newDraft, withDraft, withoutDraft, publish, conflictDialog } from './rev-draft.js';
@@ -250,6 +250,7 @@ export class BxShell extends LitElement {
       if (e.type === 'prefs') followLayout(this, e, LAYOUT_PREF); // the app / another tab saved the layout
       if (e.type === 'prefs') followAppearance(this, e); // another tab or device changed the theme or density
     });
+    this._offBuilds = followBuilds(this); // what the tiles' backends are doing, for the rows whose tile has no window (row-builds.js)
     this._loadStatuses();
     this._loadPRs();
     // The ⚑ badge (D188 pendingCount) and each tile's waiting decisions
@@ -303,7 +304,7 @@ export class BxShell extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener('resize', this._onResize);
-    this._off?.(); this._offPrompts?.();
+    this._off?.(); this._offBuilds?.(); this._offPrompts?.();
     window.removeEventListener('bx-spawn', this._onSpawn);
     window.removeEventListener('bx-spawn-close', this._onSpawnClose);
     window.removeEventListener('bx-open-deployments', this._onOpenDeployments);
@@ -622,11 +623,12 @@ export class BxShell extends LitElement {
 
   async _load() {
     try {
+      const asked = rowBuilds.asked();
       const rows = (window.xbin?.fetch ?? fetch)('/api/xbin/components').then((r) => (r.ok ? r.json() : null));
       feedIcons(rows.catch(() => null)); // the page's tile icons learn their tags from this read (shell-icons.js)
       const list = await rows;
       if (list) {
-        this._components = list;
+        this._components = list; rowBuilds.answered(asked);
         this._compsLoaded = true; // a link's tile is judged against this list (shell-route.js)
         this._pruneOffloaded(); // an offloaded tile disappears from open screens too
       }

@@ -32,7 +32,8 @@ const NO = "your account doesn't have terminal access to this tile";
 function view(n) {
   const R = (tile, x = {}) => ({ tile, name: tile.split('/').pop(), can: true, ...x });
   const t = [R(TILE, { others: ['bob'] }), R('apps/shop', { calls: true, near: true, others: ['bob', 'carol', 'dan'] }), R('apps/stock', { calls: true, calledBy: true, near: true }), R('apps/invoices', { calls: true, near: true, others: ['carol'], trusted: true }),
-    R('apps/returns', { calls: true, near: true, can: false, why: NO }), R('lib/items', { calledBy: true, others: ['magdalena.kowalczyk'] }), R('apps/quarterly-revenue-reconciliation-dashboard', { near: true, name: 'Quarterly revenue reconciliation' })];
+    R('apps/returns', { calls: true, near: true, can: false, why: NO }), R('lib/items', { calledBy: true, others: ['magdalena.kowalczyk'] }), R('apps/quarterly-revenue-reconciliation-dashboard', { near: true, name: 'Quarterly revenue reconciliation' }),
+    R('ops/warehouse-replenishment-planner'), R('finance/customer-loyalty-points-and-gift-cards', { others: ['ann'] }), R('lab/fraud-signals', { calledBy: true }), R('crm/refunds-desk-of-the-eastern-region', { calledBy: true, others: ['bob', 'ann'] }), R('lab/a-name-that-no-list-of-this-width-could-ever-show-from-end-to-end')];
   for (let i = t.length; i < n; i++) t.push(R(`${['crm', 'ops', 'finance', 'lab'][i % 4]}/${['leads', 'runbook', 'ledger', 'probe', 'planner', 'digest', 'mailer'][i % 7]}-${i}`, i % 9 === 0 ? { can: false, why: 'the tile is disabled' } : i % 5 === 0 ? { others: ['ann'] } : {}));
   return { tiles: t, last: [TILE, 'apps/shop', 'apps/stock', 'lib/items'] };
 }
@@ -140,6 +141,8 @@ async function screen(browser, check) {
     check(rows[0].t === 'One order number everywhere in the family of tiles that read it Claude Code 4 tiles working Open' && /bx-working agent/.test(rows[0].mark) && rows[1].t === 'shop and 1 more Codex 2 tiles needs you Open' && /bx-needs-you/.test(rows[1].mark) && rows[2].t === 'shop and 1 more Bash 2 tiles running Open',
       `Running: the other tiles' sessions that work here, each with what it is, its tiles and its state (${JSON.stringify(rows)})`);
     check((await text('.lrecent:not([data-guests]) .lrow')).replace(/\s+/g, ' ').startsWith('Rename the field 3 tiles'), 'a past session on several says how many');
+    const lines = await page.locator(`${FR} .lrecent:not([data-guests]) .lrow`).evaluateAll((l) => l.map((e) => { const top = (q) => { const r = document.createRange(), w = document.createTreeWalker(e.querySelector(q), NodeFilter.SHOW_TEXT); while (w.nextNode()) if (w.currentNode.data.trim()) { r.selectNodeContents(w.currentNode); return r.getBoundingClientRect().top; } return 0; }; return Math.round((top('.lname') - top('.lresume')) * 100) / 100; }));
+    check(new Set(lines).size === 1, `its title stands to Resume as every row's does (${lines})`);
     const items = await T('(t) => t.launcherItems()');
     check(items[0] === 'On 50 tiles' && items.includes('Several tiles…') && items.indexOf('Running') > 0 && items.filter((x) => x === 'shop and 1 more').length === 2, `the + menu: what it starts on, Several tiles, the running ones (${items})`);
 
@@ -155,7 +158,28 @@ async function screen(browser, check) {
       await page.keyboard.press('Escape'); await settle(page);
       check(await page.locator(`${FR} bx-tile-picker`).count() === 0 && await T('(t) => t.several.tiles.length') === 3, 'Escape shuts it, the ticks stay');
     }
+    // a name is cut only where its row has nothing left to give it: no empty column, nothing free, its path gone
+    for (const [W, H] of [[1440, 900], [1024, 768], [390, 844]]) {
+      await size(W < 600 ? 374 : 784, 500); await page.setViewportSize({ width: W, height: H }); await settle(page);
+      await page.locator(`${FR} .launcher [data-add-tiles]`).click(); await loaded(); await settle(page); await settle(page);
+      const m = await page.locator(`${FR} bx-tile-picker .list`).evaluate((L) => [...L.querySelectorAll('.row')].map((r) => {
+        const b = r.querySelector('.nm b'), low = b.getBoundingClientRect().bottom, w = (q) => { const e = r.querySelector(q), x = e?.checkVisibility() ? e.getBoundingClientRect() : null; return x && x.top < low ? x : null; }, end = r.getBoundingClientRect().right - 8;
+        const said = ['.nm b', '.nm .dir', '.rel:not(:empty)', '.who:not(:empty)'].map(w).filter((x) => x?.width), empty = ['.rel:empty', '.who:empty'].map(w).reduce((n, x) => n + (x?.width || 0), 0);
+        return { t: r.dataset.tile, cut: b.scrollWidth > b.clientWidth, spare: Math.round((w('.nm .dir')?.width || 0) + empty + end - Math.max(...said.map((x) => x.right))), rel: w('.rel:not(:empty)')?.left, path: w('.nm .dir')?.width ?? null, n: w('.who .n') && r.querySelector('.who .n').textContent, who: w('.who .w') && r.querySelector('.who .w').textContent };
+      }));
+      const wasted = m.filter((x) => x.cut && x.spare > 1), LONGEST = 'lab/a-name-that-no-list-of-this-width-could-ever-show-from-end-to-end', of = (t) => m.find((x) => x.t === t), rels = ['apps/shop', 'apps/stock', 'apps/invoices', 'lib/items', 'lab/fraud-signals'].map((t) => Math.round(of(t).rel));
+      check(!wasted.length && !of('ops/warehouse-replenishment-planner').cut && (W < 600 || (new Set(rels).size === 1 && m.filter((x) => x.cut).map((x) => x.t).join() === LONGEST)), `the list at ${W}: a name is whole while its row has room, the columns stand where it leaves them theirs (${JSON.stringify({ wasted, cut: m.filter((x) => x.cut).map((x) => x.t), rels })})`);
+      check(m.every((x) => x.path === null || x.path >= 48), `…a path is there or gone, never a letter of it (${m.filter((x) => x.path !== null && x.path < 48).map((x) => `${x.t}: ${x.path}`)})`);
+      check(W < 600 ? of('apps/shop').n === '3' && of('lib/items').n === '1' && !of('apps/shop').who && !of('apps/stock').n : of('apps/shop').who === 'bob +2' && !of('apps/shop').n, `…and says that others edit a tile, ${W < 600 ? 'and how many' : 'and who'} (${JSON.stringify(of('apps/shop'))})`);
+      await pic(`names-${W}`); await page.keyboard.press('Escape'); await settle(page);
+    }
     await size(784, 500);
+
+    // ---- a chip's name is cut only where more of them stand on the line for it ----
+    const LONG = 'apps/quarterly-revenue-reconciliation-dashboard', chips = () => page.locator(`${FR} bx-tile-chips`).evaluate((e) => [...e.renderRoot.querySelectorAll('.c:not([hidden]) .w')].map((w) => w.scrollWidth > w.clientWidth));
+    await T('(t, a) => t.several.set(a)', [LONG, 'apps/shop']); await settle(page); await settle(page); const few = await chips();
+    await T('(t, a) => t.several.set(a)', [LONG, ...SIX.slice(1).filter((t) => t !== LONG), ...can.slice(-6)]); await settle(page); await settle(page); const many = await chips();
+    check(few.join() === 'false,false' && many.filter(Boolean).length === 1, `the chips: whole names while all of them fit (${JSON.stringify({ few, many })})`);
 
     // ---- the keyboard alone: the button, a search, a tick, the press for the callers, a start ----
     await T('(t) => t.several.set([])'); await page.locator(`${FR} [data-add-tiles]`).focus(); await page.keyboard.press('Enter'); await loaded(); await settle(page);
@@ -172,7 +196,7 @@ async function screen(browser, check) {
     await page.keyboard.press('Control+a'); await page.keyboard.press('Backspace'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await settle(page);
     check((await T('(t) => t.several.tiles')).join() === `${TILE},apps/shop,apps/stock`, 'an arrow, and Enter on that row');
     const presses = await T('(t) => t.several.picker.presses');
-    check(presses.map((p) => `${p.label} ${p.n}`).join() === 'Last time 3,Calls it 3,It calls 2,Same folder 4', `one press each (${JSON.stringify(presses)})`);
+    check(presses.map((p) => `${p.label} ${p.n}`).join() === 'Last time 3,Calls it 3,It calls 4,Same folder 4', `one press each (${JSON.stringify(presses)})`);
     await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await settle(page); // ×, Last time
     check((await T('(t) => t.several.tiles')).join() === `${TILE},apps/shop,apps/stock,lib/items` && await page.locator(`${FR} [data-press="last"]`).getAttribute('aria-pressed') === 'true', 'Tab to Last time, and pressed');
     let body = null;
@@ -268,6 +292,9 @@ async function small(browser, check) {
     if (Math.abs(r(conv).bottom - foot.top) > 0.5) bad.push('the foot is over the conversation');
     for (const [n, e] of [['the conversation', conv], ['the foot', $('.foot')], ['the pane', a]]) if (e.scrollWidth > e.clientWidth) bad.push(`${n} scrolls sideways`);
     for (const e of [$('.bxc-send'), $('.bxc-compose textarea'), $('.bxc-attach'), $('.bxc-stop'), ...R.querySelectorAll('.status button, .status select')]) if (e && r(e).width && !hit(e)) bad.push(`something is over ${e.className || e.localName}`);
+    const nm = R.querySelector('.status .who .lbl'), ends = [...A.querySelectorAll('.status .tail > *')].map(r).filter((b) => b.height).map((b) => Math.round((b.top + b.bottom) / 2));
+    if (nm.scrollWidth > nm.clientWidth) bad.push(`the session's name is cut on the bar: ${nm.textContent}`);
+    if (ends.length && Math.max(...ends) - Math.min(...ends) > 1) bad.push(`Sign-ins and Diagnose are on two lines (${ends})`);
     return { pop: `${pop.width}x${pop.height}`, conv: Math.round(conv.clientHeight), box: Math.round(r($('.bxc-compose textarea')).width), bad };
   }, TILE);
   // whether a part of the foot, or of the conversation, can be seen whole
@@ -362,6 +389,7 @@ async function real(browser, check, skip) {
     check(row.cwd === ORDERS && row.tiles.join() === F.join(), `it is on all three, its first where it started (${JSON.stringify(row.tiles)})`);
     await waitFor(page, (t, a) => t.frameFor(a.o).testApi().tabs.some((x) => x.id === a.id && x.tiles?.length === 3), { o: ORDERS, id: row.id }, { label: 'its tab' });
     await waitFor(page, (t, o) => t.frameFor(o).testApi().agent()?.status === 'idle', ORDERS, { timeout: 20000, label: 'the agent is there' });
+    check(await page.evaluate(() => { let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; return !!e?.matches('bx-chat-composer textarea'); }), 'started with the mouse: the keyboard is on its message line');
 
     // ---- it writes in all of them; what the others' windows say while it does ----
     await fr(page, ORDERS, (f) => f.agent().send('fakeacp-steps: printf one > note.txt; printf two > ../shop/note.txt; printf three > ../stock/note.txt ||| until [ -e go ]; do sleep 0.1; done; rm go'));
@@ -469,7 +497,7 @@ async function real(browser, check, skip) {
     check(!(await twoRows()).length && !(await two.page.evaluate(() => (window.heard || []).length)), 'the second person saw nothing of any of it: no row, no event');
 
     // ---- a tile it may not have: the shell says which, though a socket is told nothing ----
-    await usePersonalScreen(two.page); await openTile(two.page, SHOP); await fr(two.page, SHOP, (f) => { f.open('term'); }); await waitSel(two.page, `${pop(SHOP)} .launcher .lcard`);
+    await usePersonalScreen(two.page); await openTile(two.page, SHOP); await two.page.locator(`.card[data-path="${SHOP}"]`).evaluate((el) => el.scrollIntoView({ block: 'start' })); await fr(two.page, SHOP, (f) => { f.open('term'); }); await waitSel(two.page, `${pop(SHOP)} .launcher .lcard`);
     await two.page.locator(`${pop(SHOP)} .launcher [data-add-tiles]`).click(); await waitFor(two.page, (t, s) => t.frameFor(s).testApi().several.picker?.loaded, SHOP, { label: 'their list' });
     const leads = (await fr(two.page, SHOP, (f) => f.several.picker.rows)).find((r) => r.tile === 'apps/leads');
     check(leads?.can === false && leads.why === 'no terminal access' && !(await fr(two.page, SHOP, (f) => f.several.picker.rows)).some((r) => r.tile === 'apps/racks'), `their list: a tile they only read stands grey, one they can't read isn't there (${JSON.stringify(leads)})`);
@@ -541,6 +569,21 @@ async function home(browser, check, skip) {
     check(/^Restart this terminal on 4 tiles\?$/.test((await fr(page, MINE, (f) => f.dialog)).title), 'it says what the restart is for'); await fr(page, MINE, (f) => f.answerDialog('ok'));
     let four = null; for (let i = 0; i < 600 && !four; i++) { four = (await rows()).find((r) => (r.tiles || []).length === 4); if (!four) await sleep(100); }
     check(four && four.id !== row.id && !(await rows()).some((r) => r.id === row.id), `a shell on four, the one before is over (${JSON.stringify(four?.tiles)})`);
+
+    // ---- its home chip: every tile that keeps the person's home out, and one press that trusts them all ----
+    await waitFor(page, (t, a) => { const f = t.frameFor(a.o).testApi(); return f.tabs[f.activeTab]?.id === a.id; }, { o: MINE, id: four.id }, { timeout: 60000, label: 'the shell on four' });
+    await page.locator(`bx-frame[src="${MINE}"] .status button.home`).click(); await waitFor(page, (t, o) => !!t.frameFor(o).testApi().homeAbout, MINE, { timeout: 20000, label: 'the home chip\'s sheet' });
+    const about = await fr(page, MINE, (f) => f.homeAbout), kept = four.tiles.filter((t) => t !== MINE), chipTip = await page.locator(`bx-frame[src="${MINE}"] .status button.home`).getAttribute('title');
+    check(about.title === 'Your home on these tiles: fresh' && about.intro === 'Others can change 3 of the 4 tiles' && about.facts.map((x) => x.label).join() === 'leads,offline,pinned' && about.facts[0].chips.some((c) => /^org sales/.test(c)) && about.trust?.label === 'Trust these 3 tiles' && /visible to these tiles/.test(chipTip), `the home chip lists the tiles that keep the home out, as the question did (${JSON.stringify({ about, chipTip })})`);
+    const past2 = await page.locator(`${S} .box`).evaluate(past); check(!past2.length, `its sheet: nothing past its edges (${past2})`); await page.screenshot({ path: `${OUT}/several-home-chip-${THEME}.png` });
+    await page.locator(`${S} button[data-choice="trust"][aria-disabled="false"]`).click(); await waitFor(page, (t, o) => !!t.frameFor(o).testApi().dialog, MINE, { timeout: 20000, label: 'its answer' });
+    const answer = await fr(page, MINE, (f) => f.dialog); await fr(page, MINE, (f) => f.answerDialog('ok'));
+    const trusted = await Promise.all(kept.map(async (t) => (await json(`${G}/home?tile=${enc(t)}`)).home.trusted));
+    check(trusted.every(Boolean) && answer.message === 'Trusted. New sessions on these 4 tiles have your real home; open ones keep theirs', `one press trusts each of them, and the answer speaks of these tiles (${JSON.stringify({ trusted, said: answer.message })})`);
+    await ctx.request.delete(`${URL}/api/xbin/term/sessions/${enc(four.id)}`); await waitFor(page, (t, o) => t.frameFor(o).testApi().tabs.every((x) => x.ended), MINE, { label: 'the shell is over' });
+    await fr(page, MINE, (f) => { f.open('term'); while (f.tabs.length) f.closeTab(0); f.open('term'); }); await waitSel(page, `bx-frame[src="${MINE}"] .launcher .lcard`); await start(kept);
+    let own = null; for (let i = 0; i < 600 && !own; i++) { own = (await rows()).find((r) => (r.tiles || []).length === 4); if (own || await fr(page, MINE, (f) => !!f.homeChoice)) break; await sleep(100); }
+    check(own?.home?.mode === 'own', `the next start on them asks nothing and has the person's own home (${JSON.stringify(own?.home)})`);
   } finally { await clean().catch(() => {}); await closeCtx(ctx, page); }
 }
 

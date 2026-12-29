@@ -59,6 +59,7 @@ test('a listing\'s tiles are on the tab, through a guess, a claim and a restart;
 test('its words: figures, no "·"', () => {
   assert.equal(M.setName(SIX), 'orders and 5 more');
   assert.equal(M.setName(['apps/orders']), 'orders');
+  assert.deepEqual([M.setShort(SIX), M.setShort(['apps/orders'])], ['orders +5', 'orders']);
   assert.deepEqual([M.tilesWord(1), M.tilesWord(6)], ['1 tile', '6 tiles']);
   assert.deepEqual([M.worksOn(2), M.worksOn(6)], ['works here and on 1 more tile', 'works here and on 5 more tiles']);
   assert.equal(M.listWords(SIX, 3), 'apps/orders\napps/invoices\napps/shop\nand 3 more');

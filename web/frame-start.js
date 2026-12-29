@@ -16,7 +16,8 @@
  * nothing else can be started until it is a tab — or the person turned the
  * home question down, and the screen is as it was, the keyboard on that cell.
  * Opened by the person, the screen has the keyboard on the cell started last
- * (focusStart).
+ * (focusStart); once a coding agent is started or resumed, its message line has
+ * it (focusMessage), as a shell takes it by itself.
  *
  * What a cell does is its `run`. A cell that leads to a step of its own
  * (not a start) draws that step in place of startBody(f), under the same
@@ -125,6 +126,29 @@ function focusCell(f, pane, key) {
   (cells.find((c) => c.dataset.cell === key && seen(c)) || cells[0])?.focus({ preventScroll: true });
 }
 
+const busy = (e) => !!e?.matches?.('input, textarea, select, iframe, [contenteditable]');
+const touch = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : { matches: false };
+
+/**
+ * focusMessage(f, key): the person started (or resumed) a coding agent, tab
+ * `key`: the keyboard on its message line once that is drawn. What was pressed
+ * is gone by then, so the keyboard is nowhere; where it is somewhere else, the
+ * person has begun something else (it may have waited for xbind's word on the
+ * home, or theirs), and it stays there. Not under a finger: a phone's keyboard
+ * would come up over half the screen.
+ */
+export async function focusMessage(f, key) {
+  if (touch.matches) return;
+  await f.updateComplete;
+  const el = f.renderRoot?.querySelector(`bx-agent[data-key="${key}"]`);
+  await el?.updateComplete;
+  const line = el?.renderRoot.querySelector('bx-chat-composer');
+  await line?.updateComplete;
+  const at = deepActive(), nowhere = !at || at === document.body || !at.isConnected || (at.getRootNode() === f.renderRoot && at.matches('.lcard, .lresume, [aria-label="new session"]'));
+  if (!line || !nowhere || !f._termOpen || f._handoff || f._homeAsk || f._menu || f._dialog || f._sessions[f._active]?.key !== key) return;
+  line.focus({ preventScroll: true });
+}
+
 /**
  * focusStart(f): the person opened the window: once its start screen is
  * there, the keyboard is on the cell started last — unless it went somewhere
@@ -132,7 +156,6 @@ function focusCell(f, pane, key) {
  * asked for it, and Enter would start), nor a window that restores itself.
  */
 export async function focusStart(f) {
-  const busy = (e) => !!e?.matches?.('input, textarea, select, iframe, [contenteditable]');
   const had = deepActive();
   if (busy(had)) return;
   await f._restoring?.catch(() => { });
@@ -221,7 +244,7 @@ function baseNotice(f) {
 
 function recentList(f, rows, focus) {
   const open = (r) => { focus(); openHistory(f, r); };
-  const resume = (r) => { if (f._starting) return; focus(); resumeHistory(f, r); };
+  const resume = (r) => { if (f._starting) return; focus(); const n = f._sessions.length; resumeHistory(f, r); if (f._sessions.length > n) focusMessage(f, f._sessions[n].key); }; // (else its tab is in another tile's window)
   return html`<div class="lrecent">
     <div class="lsec" role="heading" aria-level="2">Recent sessions</div>
     <div class="lrows">${rows.map((r) => {
@@ -355,7 +378,7 @@ export const startCss = css`
   .launcher .lopen .ln, .launcher .lopen .lg, .launcher .lopen .lt6 { text-align: right; }
   /* a past session on several tiles: how many, beside its title */
   .launcher .lnm { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-  .launcher .lnm .lt6 { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 5px; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); --bx-icon-size: 12px; }
+  .launcher .lnm .lt6 { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 5px; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); --bx-icon-size: 12px; margin: -2px 0; } /* (its edges make the line no higher: the title stays where the row's other words are) */
   .launcher .lr { display: flex; justify-content: flex-end; padding-left: 12px; white-space: nowrap; }
   .launcher .lr > .lsub { padding-right: 9px; font: inherit; letter-spacing: inherit; } /* its words end where Resume's do */
   .launcher .lresume { display: inline-flex; align-items: center; gap: 6px; flex: none; box-sizing: border-box; height: 24px; padding: 0 8px; cursor: pointer; font-weight: 600; white-space: nowrap;

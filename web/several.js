@@ -52,6 +52,8 @@ export const tilesFields = (row) => (isSeveral(row) ? { tiles: [...row.tiles] } 
 const more = (n, one, many) => `${n} more${n === 1 ? one : many}`;
 /** setName(tiles): "orders and 5 more" — what a session is called until its agent (or the person) names it. */
 export const setName = (tiles) => (tiles.length > 1 ? `${baseOf(tiles[0])} and ${more(tiles.length - 1, '', '')}` : baseOf(tiles[0]));
+/** setShort(tiles): "orders +5", where that is too long. */
+export const setShort = (tiles) => (tiles.length > 1 ? `${baseOf(tiles[0])} +${tiles.length - 1}` : baseOf(tiles[0]));
 /** tilesWord(n): "6 tiles". */
 export const tilesWord = (n) => `${n} tile${n === 1 ? '' : 's'}`;
 /** worksOn(n): what the strip on a tile says of a session on n tiles — "works here and on 5 more tiles". */

@@ -344,6 +344,17 @@ async function startScreen(browser) {
     at = homeAsked(); await page.keyboard.press('Enter'); await at; answer();
     await waitFor(page, (t, a) => t.frameFor(a).testApi().tabs.length === 1, TILE, { label: 'the last agent\'s session' }); await settle(page);
     check(byClick && quiet && byKey && idle && seen && posts === 1 && (await fr(page, TILE, (f) => f.tabs[0].provider)) === 'claude', `opened by the person, the keyboard is on the one started last: Enter starts it, a key held down doesn't (${JSON.stringify({ byClick, quiet, byKey, idle, seen, posts })})`);
+    // once it is started the keyboard is on its message line, however it was started — unless the person went on to something else
+    const onLine = () => page.waitForFunction((a) => document.querySelector('bx-shell').testApi().frameFor(a).shadowRoot.querySelector('bx-agent')?.shadowRoot.activeElement?.matches('.bxc-compose textarea'), TILE, { timeout: 5000 }).then(() => true, () => false);
+    const again = async () => { await fr(page, TILE, (f) => { while (f.tabs.length) f.closeTab(0); }); await reopened(); await waitSel(page, `${L} .lrow .lopen`); at = homeAsked(); };
+    const enter = await onLine();
+    await again(); await cell('claude').click(); await at; answer(); const mouse = await onLine();
+    await again(); await page.locator(`${FRAME} .ptabs button[aria-label="new session"]`).first().click(); await page.locator('bx-menu[open] .it:visible', { hasText: 'Codex' }).first().click(); await at; answer(); const menu = await onLine();
+    await again(); await page.locator(`${L} .lr button`, { hasText: 'Resume' }).first().click(); const resume = await onLine();
+    await again(); await cell('claude').click(); await at; await page.locator('bx-side input').first().focus(); await page.keyboard.type('cra'); answer();
+    await waitFor(page, (t, a) => !!t.frameFor(a).testApi().tabs.length && !!t.frameFor(a).shadowRoot.querySelector('bx-agent')?.shadowRoot.querySelector('.bxc-compose textarea'), TILE, { label: 'the session, started meanwhile' }); await settle(page); await page.keyboard.type('w');
+    const elsewhere = await page.locator('bx-side input').first().inputValue(); await page.locator('bx-side input').first().fill('');
+    check(enter && mouse && menu && resume && elsewhere === 'craw', `a coding agent that was started has the keyboard on its message line; words begun elsewhere meanwhile stay theirs (${JSON.stringify({ enter, mouse, menu, resume, elsewhere })})`);
     await fr(page, TILE, (f) => { while (f.tabs.length) f.closeTab(0); }); await reopened(); await waitSel(page, `${L} .lrow .lopen`);
     await bash().focus();
     const path = [];

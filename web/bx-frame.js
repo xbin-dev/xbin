@@ -79,7 +79,7 @@ import { deepActive, clampBox, dragWindow, anchorBox, anchorOffsets, followBox }
 import { makeStore, activeIndex, uid, visibleRows, newest } from '/vendor/term-sessions.js';
 import { titlebar, titlebarCss } from '/vendor/frame-titlebar.js';
 import { loadProviders, reloadProviders, rememberKind, launcherItems, loadEnvStatus, loadTileState, restartAgent, wantVM, openSession, openNew, askOpenSession, listed, gotSession, dropStart } from '/vendor/frame-launcher.js';
-import { startCss, focusStart } from '/vendor/frame-start.js'; // an empty pane's start screen (D439)
+import { startCss, focusStart, focusMessage } from '/vendor/frame-start.js'; // an empty pane's start screen (D439)
 import { onHoldEvent } from '/vendor/frame-hold.js';
 import { emptyIde } from '/vendor/frame-ide.js';
 import { ideBody, ideCss, ideSync, ideRestore, idePref, ideHasTabs, ideLayout, openLayout, revealTabs } from '/vendor/frame-ide-view.js';
@@ -846,7 +846,7 @@ export class BxFrame extends LitElement {
     else { tab.provider = provider; if (opts.draft) tab.draft = opts.draft; } // draft: the composer's first words, unsent (openNew)
     if (opts.tiles) { tab.tiles = opts.tiles; setMore(this, []); } // on several tiles (frame-several.js): the next start is on this one again
     this._sessions = [...this._sessions, tab]; // a tab in the focused pane (ideSync)
-    this._setActive(this._sessions.length - 1);
+    this._setActive(this._sessions.length - 1); if (kind === 'agent') focusMessage(this, tab.key); // (a shell takes the keyboard itself)
     return true; // (false: the person turned the home question down — nothing was started)
   }
 
