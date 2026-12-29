@@ -10,17 +10,18 @@ package boot
 // under the tile's path, with stats of its own leaf (D127h).
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/broker"
-	"github.com/xbin-dev/xbin/internal/cgroup"
 	"github.com/xbin-dev/xbin/internal/hostkernel"
 	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/sandbox"
@@ -81,7 +82,11 @@ type sandboxRow struct {
 	Status string    `json:"status,omitempty"` // an agent session's
 	// Personal: a person's terminal or agent session on a partitioned tile
 	// (listed without its name, PD-09); the admin console labels it.
-	Personal  bool          `json:"personal,omitempty"`
+	Personal bool `json:"personal,omitempty"`
+	// Of a session on several tiles (D441): who owns them, each once, the
+	// first tile's first; and the memory its leaf holds it to, in bytes.
+	Owners    []string      `json:"owners,omitempty"`
+	MemMax    int64         `json:"memMax,omitempty"`
 	UptimeSec int64         `json:"uptimeSec"`
 	Stats     *sandboxStats `json:"stats,omitempty"`
 }
@@ -99,7 +104,8 @@ type sandboxStats struct {
 
 // vmView is the VM half of the health: what the probe found, the policy as
 // effective and as stored (zero = default), and what running VMs hold — in
-// all, the part tile sandboxes hold (their sub-budget), and per tile.
+// all, the part tile sandboxes hold (their sub-budget), per tile, and, by
+// none of them, what the sessions on several tiles hold (nil: no VM).
 type vmView struct {
 	vm.Health
 	Policy    vm.Policy           `json:"policy"`
@@ -107,6 +113,7 @@ type vmView struct {
 	Used      vm.Usage            `json:"used"`
 	UsedTiles vm.Usage            `json:"usedTiles"`
 	UsedBy    map[string]vm.Usage `json:"usedBy"`
+	Several   *vm.Usage           `json:"usedSeveral,omitempty"`
 }
 
 // sandboxDisk is a VM disk on the host: a tile's terminal layer's (kind
@@ -164,6 +171,9 @@ func (st *State) sandboxesView(sc sandboxScope) map[string]any {
 				}
 			}
 		}
+		if len(e.Tiles) > 0 {
+			row.Owners, row.MemMax = ownersOf(e.Tiles, owners), st.Run.LeafMemMax(e)
+		}
 		rows = append(rows, row)
 	}
 	tiles := map[string]string{}  // layer key → tile
@@ -205,10 +215,30 @@ func (st *State) sandboxesView(sc sandboxScope) map[string]any {
 			"isolation":     st.isolationHealth(),
 			"tileSandboxes": st.tileSandboxHealth(),
 			"vm": vmView{Health: st.VM.Health(), Policy: st.VM.Policy(), Stored: st.VM.StoredPolicy(),
-				Used: st.VM.Used(), UsedTiles: st.VM.UsedTiles(), UsedBy: st.VM.UsedBy()},
+				Used: st.VM.Used(), UsedTiles: st.VM.UsedTiles(), UsedBy: st.VM.UsedBy(), Several: severalUsage(st.VM)},
 		}
 	}
 	return out
+}
+
+// ownersOf is who owns tiles, each once, in the tiles' order.
+func ownersOf(tiles []string, owners map[string]string) []string {
+	var out []string
+	for _, t := range tiles {
+		if o := cmp.Or(owners[t], "workspace"); !slices.Contains(out, o) {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// severalUsage is what the VMs of sessions on several tiles hold, nil for
+// none.
+func severalUsage(m *vm.Manager) *vm.Usage {
+	if u := m.UsedSeveral(); u.VMs > 0 {
+		return &u
+	}
+	return nil
 }
 
 // statsOf is registry row e's latest sample (GET /sandboxes' stats, and
@@ -367,8 +397,9 @@ func hostKernelState() hostkernel.State {
 
 // sessionLimitAlerts is the at-limit alerts of the sessions with a cgroup
 // leaf of their own (a VM's, a restricted user's; D112) — delta-tracked per
-// leaf like the tiles', and forgotten once the session is gone.
-func sessionLimitAlerts(cgFor func(sbx.Entry) *cgroup.Manager, reg *sbx.Registry, lastMem, lastPids map[string]int64) []broker.Alert {
+// leaf like the tiles', and forgotten once the session is gone. atLimit
+// reads a leaf's counts (cgroup.Manager.AtLimit).
+func sessionLimitAlerts(atLimit func(sbx.Entry) (mem, pids int64, ok bool), reg *sbx.Registry, lastMem, lastPids map[string]int64) []broker.Alert {
 	var out []broker.Alert
 	seen := map[string]bool{}
 	for _, e := range reg.List(sbx.Filter{}) {
@@ -376,17 +407,22 @@ func sessionLimitAlerts(cgFor func(sbx.Entry) *cgroup.Manager, reg *sbx.Registry
 			continue // a backend is its tile's (the caller's loop)
 		}
 		seen[e.Leaf] = true
-		mem, pids, ok := cgFor(e).AtLimit(e.Leaf) // a tile sandbox's leaf is in its parent
+		mem, pids, ok := atLimit(e)
 		if !ok {
 			continue
 		}
+		say := func(kind, what string) {
+			a := broker.Alert{Level: "warn", Kind: kind, Tile: e.Tile, Message: sessionWhat(e) + what}
+			if len(e.Tiles) > 0 {
+				a.Several = &broker.SeveralAlert{Tiles: e.Tiles, Message: sessionOn(e, tilesNamed(e.Tiles)) + what}
+			}
+			out = append(out, a)
+		}
 		if mem > lastMem[e.Leaf] {
-			out = append(out, broker.Alert{Level: "warn", Kind: "oom", Tile: e.Tile,
-				Message: sessionWhat(e) + " hit its memory limit (was OOM-killed)"})
+			say("oom", " hit its memory limit (was OOM-killed)")
 		}
 		if pids > lastPids[e.Leaf] {
-			out = append(out, broker.Alert{Level: "warn", Kind: "pids", Tile: e.Tile,
-				Message: sessionWhat(e) + " hit its process (pids) limit — a runaway fork/spawn?"})
+			say("pids", " hit its process (pids) limit — a runaway fork/spawn?")
 		}
 		lastMem[e.Leaf], lastPids[e.Leaf] = mem, pids
 	}
@@ -412,6 +448,24 @@ func sessionWhat(e sbx.Entry) string {
 		}
 		return s + " of " + e.Tile
 	}
+	on := e.Tile
+	if n := len(e.Tiles) - 1; n > 0 { // (how many, not which: the first tile's readers may not know the others)
+		on += fmt.Sprintf(" and %d more tile%s", n, map[bool]string{true: "", false: "s"}[n == 1])
+	}
+	return sessionOn(e, on)
+}
+
+// tilesNamed is a session's tiles by name, eight at most.
+func tilesNamed(tiles []string) string {
+	if n := len(tiles) - 8; n > 0 {
+		return strings.Join(tiles[:8], ", ") + fmt.Sprintf(" and %d more", n)
+	}
+	last := len(tiles) - 1
+	return strings.Join(tiles[:last], ", ") + " and " + tiles[last]
+}
+
+// sessionOn is a session in words, its tiles as on has them.
+func sessionOn(e sbx.Entry, on string) string {
 	kind := "terminal"
 	if e.Kind == sbx.Agent {
 		kind = "agent session"
@@ -426,11 +480,7 @@ func sessionWhat(e sbx.Entry) string {
 	if e.User != "" {
 		s += " of " + e.User
 	}
-	s += " on " + e.Tile
-	if n := len(e.Tiles) - 1; n > 0 { // (how many, not which: the first tile's readers may not know the others)
-		s += fmt.Sprintf(" and %d more tile%s", n, map[bool]string{true: "", false: "s"}[n == 1])
-	}
-	return s
+	return s + " on " + on
 }
 
 // tileSandboxHealth is the tile sandboxes' part of the health (§3.10): why

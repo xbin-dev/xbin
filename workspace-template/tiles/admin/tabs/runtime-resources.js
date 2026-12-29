@@ -2,8 +2,9 @@
 // <bx-admin-runtime> (runtime.js; split out by view, D323). Two tabs of its
 // own, deep-linked in the hash (#resources, #resources/tab=brokered): live
 // usage — the host card, the active sandboxes (active-chart.js), the
-// workspace totals and the live per-tile stats table (CPU / memory / I/O
-// sampled by xbind) — and the brokered resources by type, every column
+// workspace totals, the live per-tile stats table (CPU / memory / I/O
+// sampled by xbind) and under it the sessions on several tiles (several.js,
+// D441), which are none of the tiles' — and the brokered resources by type, every column
 // with an order sortable. ResourcesView(Base) is a mixin over the element's
 // shared state (the /runtime snapshot it polls, the bus-rate ring).
 //
@@ -19,6 +20,7 @@ import { activeOf } from './sbx-model.js';
 import { nextSort, resCols, sortResources } from './runtime-model.js';
 import { bucketsOf, gridOf, sumBuckets } from './chart-model.js';
 import { GROUPS, hasChart, WithChart } from './charts.js';
+import { ended, severalSection } from './several.js';
 import './active-chart.js';
 
 // the resources view's tabs, in the hash as tab=<id> (usage is the default)
@@ -137,12 +139,15 @@ export const ResourcesView = (Base) => class extends WithChart(Base) {
   }
 
   // ---- the charts (D389) --------------------------------------------------
+  // a snapshot came: a session stopped here that it no longer has is gone
+  _severalEnded(rt) { ended(this, (rt.stats?.several || []).map((s) => s.id)); }
+
   // the tab's grid: every tile's samples in 2-second buckets from the
   // oldest; one a snapshot
   _stGridOf(stats) {
     if (this._stGridFor !== stats) {
       this._stGridFor = stats;
-      this._stGrid = gridOf((stats?.tiles || []).map((t) => t.series), stats?.active?.intervalSec || 2);
+      this._stGrid = gridOf([...(stats?.tiles || []), ...(stats?.several || [])].map((t) => t.series), stats?.active?.intervalSec || 2);
     }
     return this._stGrid;
   }
@@ -197,9 +202,10 @@ export const ResourcesView = (Base) => class extends WithChart(Base) {
     }
   }
 
+  // (a phone's width has no room for i/o, iops and pids: they are a wide one's)
   _stTh(col, label, title) {
     const s = this._stSort;
-    return html`<th class="sortable" title=${title || ''}
+    return html`<th class="sortable ${['io', 'iops', 'pids'].includes(col) ? 'no-phone' : ''}" title=${title || ''}
       @click=${() => { this._stSort = { col, dir: s.col === col ? -s.dir : (col === 'tile' || col === 'org' ? 1 : -1) }; }}>
       ${label}${s.col === col ? html` <bx-icon name=${s.dir > 0 ? 'chevron-up' : 'chevron-down'} label=${s.dir > 0 ? 'ascending' : 'descending'}></bx-icon>` : ''}</th>`;
   }
@@ -275,7 +281,7 @@ export const ResourcesView = (Base) => class extends WithChart(Base) {
       </div>`;
     };
     return html`
-      <h4 style="display:flex;align-items:center;gap:12px">Workspace totals
+      <h4 style="display:flex;align-items:center;gap:12px" title="the tiles' backends together: terminals and agent sessions aren't in them">Workspace totals
         <label class="muted" style="font:var(--bx-font-ui);letter-spacing:var(--bx-tracking-ui);text-transform:none;display:inline-flex;gap:6px;align-items:center">
           <input type="checkbox" .checked=${this._stTotOrg}
             @change=${(e) => { this._stTotOrg = e.target.checked; }}>
@@ -302,7 +308,7 @@ export const ResourcesView = (Base) => class extends WithChart(Base) {
       return this._stChart(m, series, grid, 'tot', `total ${m.label}`);
     };
     return html`
-      <h4 style="display:flex;align-items:center;gap:12px">Workspace totals
+      <h4 style="display:flex;align-items:center;gap:12px" title="the tiles' backends together: terminals and agent sessions aren't in them">Workspace totals
         <label class="muted" style="font:var(--bx-font-ui);letter-spacing:var(--bx-tracking-ui);text-transform:none;display:inline-flex;gap:6px;align-items:center">
           <input type="checkbox" .checked=${this._stTotOrg}
             @change=${(e) => { this._stTotOrg = e.target.checked; }}>
@@ -342,8 +348,8 @@ export const ResourcesView = (Base) => class extends WithChart(Base) {
       return html`<tr class="strow ${open ? 'on' : ''}" data-st-row=${t.path} @click=${() => { this._stOpen = open ? null : t.path; }}>
         <td class="mono">${t.path}</td>
         ${this._stGroup ? nothing : html`<td class="muted mono">${t.owner || '—'}</td>`}
-        ${M.map((m) => html`<td>${grid ? this._stChartCell(t, m, grid) : this._stCell(t, m.keys, m.colors, (c) => m.fmt(c))}</td>`)}
-        <td>${t.cur?.pids || 0}</td>
+        ${M.map((m) => html`<td class=${m.keys.length > 1 ? 'no-phone' : ''}>${grid ? this._stChartCell(t, m, grid) : this._stCell(t, m.keys, m.colors, (c) => m.fmt(c))}</td>`)}
+        <td class="no-phone">${t.cur?.pids || 0}</td>
       </tr>
       ${open ? html`<tr><td colspan=${this._stGroup ? 6 : 7} class="stbig">
         ${M.map((m) => (grid ? this._stChart(m, this._stSeries(t, m, grid), grid, 'big', `${t.path} ${m.label}`) : html`<div class="stchart">
@@ -441,6 +447,7 @@ export const ResourcesView = (Base) => class extends WithChart(Base) {
         @bx-active-pick=${(e) => this._emit('bx-admin-tab', e.detail ? `sandboxes/cls=${e.detail}` : 'sandboxes')}></bx-admin-active>`
         : html`<p class="muted" data-active-none>this xbind doesn't count them here: <a class="link" @click=${() => this._emit('bx-admin-tab', 'sandboxes')}>runtime → sandboxes</a> lists every one</p>`}
       ${this._stTotals(rt.stats)}
-      ${this._liveStatsSection(rt.stats)}`;
+      ${this._liveStatsSection(rt.stats)}
+      ${severalSection(this, rt.stats?.several, hasChart ? this._stGridOf(rt.stats) : null, hasChart)}`;
   }
 };

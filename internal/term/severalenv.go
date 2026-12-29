@@ -18,6 +18,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/util"
+	"github.com/xbin-dev/xbin/internal/vm"
 )
 
 // gitFilesPath is where a session on several tiles finds the git
@@ -141,6 +142,15 @@ func (m *Manager) severalGit(o openOpts, rel, url, token string) (pairs [][2]str
 // gitPattern is path as git's gitdir: condition matches it, itself alone.
 func gitPattern(path string) string {
 	return strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`).Replace(path)
+}
+
+// vmOwner is whose the VM of the session o opens is in the VM budget: its
+// directory's, as rel says it, or, on several tiles, no tile's (vm.Several).
+func (o openOpts) vmOwner(rel string) string {
+	if len(o.others) > 0 {
+		return vm.Several
+	}
+	return rel
 }
 
 // maxCapTiles is how many tiles' work a session's memory cap makes room for.

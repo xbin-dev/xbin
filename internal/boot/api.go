@@ -58,6 +58,9 @@ func (st *State) registerRuntimeAPI(srv *server.Server) {
 				tiles[i].Owner = owners[tiles[i].Path]
 			}
 		}
+		if several := run.SeveralStats(); len(several) > 0 { // the sessions on several tiles, beside the tiles (D441)
+			stats["several"] = several
+		}
 		bs := run.Inspect()
 		usage := brk.ResourceUsage()
 		if !server.WantsSealed(r) { // sealed components' rows only when asked (D227)

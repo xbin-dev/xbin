@@ -72,7 +72,9 @@ GET    /runtime                    admin. full runtime visibility →
                                    cur:{t,cpu,mem,rbps,wbps,riops,wiops,pids},
                                    series:[point…]}],active:{intervalSec,
                                    cur:{t,apps,terminals,sub},series:[{t,apps,
-                                   terminals,sub}…]}}} — stats is the live
+                                   terminals,sub}…]},several?:[{id,kind,
+                                   user?,label?,tiles,started,memMax?,cur,
+                                   series}]}} — stats is the live
                                    per-tile sampler (~2s cadence, ~3 min of
                                    points; demand-driven — sampling runs only
                                    while /runtime is being polled). active
@@ -100,6 +102,13 @@ GET    /runtime                    admin. full runtime visibility →
                                    with ?long=1 (the rest of the answer as
                                    without it); the summary always. An older
                                    xbind sends no active, or one without long.
+                                   several (D441; absent while there is none)
+                                   is each running session on several tiles
+                                   (kind terminal | agent, label an agent's
+                                   provider, tiles its first one first), with
+                                   cur and series as a tile's: what it uses is
+                                   in no tile of tiles. memMax is the memory its
+                                   cgroup holds it to, bytes; absent with no cap.
                                    cpu is % of
                                    one core; rbps/wbps + riops/wiops are
                                    syscall-level I/O rates (includes FUSE-backed
@@ -289,7 +298,12 @@ GET    /sandboxes?tile=            admin. every sandbox xbind runs (D112) →
                                    active counts it),owner?,name?,
                                    status?,personal? (a person's terminal
                                    or agent session on a partitioned tile,
-                                   or on several, listed without its name),uptimeSec,
+                                   or on several, listed without its name),
+                                   owners? (of a session on several tiles:
+                                   who owns them, each once, "workspace" for
+                                   no one),memMax? (of one, too: the memory
+                                   its cgroup holds it to, bytes; absent with
+                                   no cap),uptimeSec,
                                    stats?:{cpu,mem,pids,
                                    scope}}], disks:[{kind (terminal|tile|
                                    person-terminal),
@@ -309,7 +323,10 @@ GET    /sandboxes?tile=            admin. every sandbox xbind runs (D112) →
                                    available,reason?,emulated?,note?,accel?,
                                    forced?,assets:{piece:path},missing?:[…],
                                    kvm?,emulation?,policy,stored,used,
-                                   usedTiles,usedBy:{<tile>:{vms,memMiB}}},
+                                   usedTiles,usedBy:{<tile>:{vms,memMiB}},
+                                   usedSeveral?:{vms,memMiB} (the VMs of
+                                   sessions on several tiles, D441: of used,
+                                   and in no tile's usedBy)},
                                    tileSandboxes:{cgroup,flows:{used,cap},
                                    total:{memMiB:{used,cap},pids:{used,cap}},
                                    policyError,lowDisk,trash:{entries,
@@ -679,7 +696,7 @@ GET    /tiles/runtime/procs?tile=<path>
                                    terminal level on the tile. {tile, at,
                                    canKill, sandboxes: [{id, kind, name?,
                                    deployment?, partition?, owner?, mine,
-                                   mode, parent?, started, status, usage:
+                                   mode, tiles?, parent?, started, status, usage:
                                    {cpu, mem, pids, ioRead?, ioWrite?},
                                    limit: {mem?, cpu?, pids?}, procs: [{pid,
                                    hostPid?, ppid, start, first?, name, cmd?,
@@ -732,7 +749,14 @@ sandboxes they drive themselves (`mine`: their own terminal and agent
 sessions, their own partition's backend); every other sandbox is only
 counted, in `others.sandboxes`. An admin gets every sandbox; another
 person's session on a partitioned tile keeps its `owner` and has no
-`name` (PD-09). A command line can hold secrets: `cmd` is given for the
+`name` (PD-09), and so does one on several tiles.
+
+A session on several tiles (D441) is in the listing of each of them, with
+`tiles`: all of them, its first one first. What it uses and its processes
+are on none of them alone: the values of `usage` are `null`, `limit` is
+empty and `procs` too, and `GET /sandboxes` and `GET /runtime` have its use.
+
+A command line can hold secrets: `cmd` is given for the
 tile's shared backends and the sandboxes the caller drives — for admins
 too — and every other process has its `name` alone. `canKill` says the
 caller may use the two routes below.
@@ -961,7 +985,12 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    passing): a backend under memory
                                    pressure at its cap that wasn't killed
                                    — before D203 it was oom; pids (warn,
-                                   passing): at its pids cap. Kind
+                                   passing): at its pids cap. oom and pids
+                                   of a session on several tiles (D441):
+                                   one alert, its tile the first of them;
+                                   the message names them all to an admin
+                                   and to whoever reads each, and says how
+                                   many to another reader of the first. Kind
                                    tile-name (warn; admins and whoever
                                    reads the tile the directory sits in):
                                    a directory not registered as a tile

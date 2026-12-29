@@ -10,6 +10,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/cgroup"
 	"github.com/xbin-dev/xbin/internal/limits"
 	"github.com/xbin-dev/xbin/internal/runner"
+	"github.com/xbin-dev/xbin/internal/sbx"
 )
 
 // The resource-limit steps: per-tile cgroup ceilings and the alerts raised
@@ -57,7 +58,9 @@ func (st *State) stepLimitAlerts() error {
 		lastMem, lastPids := map[string]int64{}, map[string]int64{}
 		sessMem, sessPids := map[string]int64{}, map[string]int64{}
 		brk.SetLimitAlerts(func() []broker.Alert {
-			out := sessionLimitAlerts(run.LeafCgroup, st.Sbx, sessMem, sessPids)
+			out := sessionLimitAlerts(func(e sbx.Entry) (int64, int64, bool) {
+				return run.LeafCgroup(e).AtLimit(e.Leaf) // (a tile sandbox's leaf is in its parent)
+			}, st.Sbx, sessMem, sessPids)
 			for _, c := range reg.Components() {
 				for _, h := range run.AtLimitTile(c.Path) {
 					who, tile := c.Path, c.Path

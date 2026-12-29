@@ -22,7 +22,7 @@ import { LitElement, html, nothing } from 'lit';
 import { unsafeHTML } from 'lit';
 import { xbinApi as api } from '/vendor/bx-kit.js';
 import { diffHTML, hl, langFor } from '/vendor/bx-code.js';
-import { base, runtimeCss, listsCss } from '../admin-css.js';
+import { base, runtimeCss, listsCss, severalCss } from '../admin-css.js';
 import { fmtBytes, fmtDur, setLifecycle, WithFilter, WithRouter } from '../shared.js';
 import { readState, writeState } from './runtime-model.js';
 import { LongCache } from './sbx-model.js';
@@ -54,12 +54,13 @@ export class BxAdminRuntime extends ResourcesView(ComponentsView(WithRouter(With
     _stTotOrg: { state: true }, // totals charts: split lines per org
     _stFilter: { state: true }, // live-stats name-prefix filter
     _stGroup: { state: true },  // live-stats: group rows by org
-    _stOpen: { state: true },   // live-stats: tile expanded into big charts
+    _stOpen: { state: true },   // live-stats: tile (or a session on several) expanded into big charts
+    _ending: { state: true },   // sessions stopped here that a snapshot still has (several.js)
     _q: { state: true },
     _cats: { state: true },
     _err: { state: true },
   };
-  static styles = [base, runtimeCss, listsCss];
+  static styles = [base, runtimeCss, listsCss, severalCss];
 
   constructor() {
     super();
@@ -152,6 +153,7 @@ export class BxAdminRuntime extends ResourcesView(ComponentsView(WithRouter(With
         this._busRing.set(r.id, ring);
       }
       this._rt = rt;
+      this._severalEnded(rt);
       if (this.view === 'resources') this._vm = await api('/vm');
     } catch (e) { this._fail(e); }
   }

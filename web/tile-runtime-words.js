@@ -4,6 +4,7 @@
 // and a stop, and what went wrong. Pure (no DOM), so
 // hack/tile-runtime-words.test.mjs runs it under node. Plain words, no
 // separator glyphs: facts side by side are separate elements of the view.
+import { isSeveral, tilesWord, listWords } from './several.js';
 
 export const RANGE_WORDS = { '1h': '1h', '24h': '24h', '30d': '30d' };
 export const RANGE_TITLE = { '1h': 'the last hour, 10 s a bucket', '24h': 'the last 24 hours, 5 min a bucket', '30d': 'the last 30 days, 2 h a bucket' };
@@ -163,12 +164,16 @@ export function sandboxFacts(sb) {
   const out = [];
   if (sb?.deployment) out.push({ text: sb.deployment, title: `the ${sb.deployment} deployment` });
   if (sb?.partition) out.push({ text: sb.partition, title: `the partition ${sb.partition}` });
+  if (isSeveral(sb)) out.push({ text: tilesWord(sb.tiles.length), title: listWords(sb.tiles) });
   if (sb?.owner) out.push({ text: sb.mine ? `${sb.owner} (you)` : sb.owner, title: sb.kind === 'tile' ? `driven by ${sb.owner}` : `${sb.owner}'s` });
   if (sb?.mode) out.push({ text: MODE_WORDS[sb.mode] || sb.mode, title: MODE_TITLE[sb.mode] || sb.mode });
   if (sb?.status && sb.status !== 'running') out.push({ text: sb.status });
   if (typeof sb?.usage?.pids === 'number') out.push({ text: plural(sb.usage.pids, 'process', 'processes'), title: 'processes and threads in its cgroup' });
   return out;
 }
+// what a session on several tiles uses is on none of them alone (D441): its
+// row has no cores, no memory and no processes, and this is why
+export const SEVERAL_TITLE = 'counted for the session, for none of its tiles';
 export function othersWords(n) {
   return n === 1 ? "1 other person's sandbox isn't listed" : `${n} other people's sandboxes aren't listed`;
 }

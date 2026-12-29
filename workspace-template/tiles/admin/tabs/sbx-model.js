@@ -76,12 +76,36 @@ export function statRows(rows) {
   return [...leaves.values()];
 }
 
-export const ownerOf = (e) => e.owner || 'workspace';
+// ---- a session on several tiles (D441): a row with `tiles`, all of them,
+// the one it starts in first. It is one sandbox, in a group of its own
+// whatever the listing is grouped by: it is no one tile's and no one org's ----
+export const isSeveral = (e) => Array.isArray(e?.tiles) && e.tiles.length > 1;
+export const SEVERAL = '*several'; // their group's key, beside tiles' paths and owners' refs: it is neither
+export const SEVERAL_WORD = 'Multi-tile';
+const baseOf = (tile) => String(tile || '').split('/').pop();
+// setName(tiles): "orders and 5 more", as the tile's window calls such a session
+export const setName = (tiles) => `${baseOf(tiles[0])} and ${tiles.length - 1} more`;
+// placeOf(row): what a row is on, in one word: its tile, or its tiles' name
+export const placeOf = (e) => (isSeveral(e) ? setName(e.tiles) : e.tile);
+// isSession(row): a person's terminal or agent session, which an admin may end
+export const isSession = (e) => e.kind === 'terminal' || e.kind === 'agent';
+
+// stopAsk(row): what Stop asks, once: whose it is, what, on which tiles
+export function stopAsk(e) {
+  const what = e.kind === 'agent' ? `agent session${e.label ? ` (${e.label})` : ''}` : 'terminal';
+  const more = isSeveral(e) ? e.tiles.length - 1 : 0;
+  const on = more ? `${e.tiles[0]} and ${more} more tile${more === 1 ? '' : 's'}` : e.tile;
+  const list = more ? `\n\n${[...e.tiles.slice(0, 12), ...(e.tiles.length > 12 ? [`and ${e.tiles.length - 12} more`] : [])].join('\n')}` : '';
+  return `Stop ${e.user ? `${e.user}'s` : 'the'} ${what} on ${on}? It ends now, with whatever runs in it. What it has written stays.${list}`;
+}
+
+export const ownerOf = (e) => (isSeveral(e) ? SEVERAL : e.owner || 'workspace');
 export const MODES = ['vm', 'namespace', 'host'];
 
 // aggregate(rows, failureCounts): the figures above the listing.
 //   classes {apps, terminals, sub}; states {running, draining}; modes
-//   {vm, namespace, host, …}; orgs [[owner, n]] most first; memBytes (what
+//   {vm, namespace, host, …}; orgs [[owner, n]] most first, and several (the
+//   sessions on several tiles, which are no one org's); memBytes (what
 //   the sampler measured, each leaf once) and measured (whether any was);
 //   reservedMiB (VMs' guest memory); oldest (the row up longest); failed
 //   (failures since xbind started, every stage).
@@ -89,13 +113,14 @@ export function aggregate(rows, failureCounts) {
   rows = rows || [];
   const gens = currentGens(rows);
   const a = { total: rows.length, classes: { apps: 0, terminals: 0, sub: 0 }, states: { running: 0, draining: 0 },
-    modes: {}, orgs: [], memBytes: 0, measured: false, reservedMiB: 0, oldest: null, failed: 0 };
+    modes: {}, orgs: [], several: 0, memBytes: 0, measured: false, reservedMiB: 0, oldest: null, failed: 0 };
   const orgs = new Map();
   for (const e of rows) {
     a.classes[classOf(e)]++;
     a.states[stateOf(e, gens)]++;
     a.modes[e.mode || 'host'] = (a.modes[e.mode || 'host'] || 0) + 1;
-    orgs.set(ownerOf(e), (orgs.get(ownerOf(e)) || 0) + 1);
+    if (isSeveral(e)) a.several++;
+    else orgs.set(ownerOf(e), (orgs.get(ownerOf(e)) || 0) + 1);
     a.reservedMiB += e.memMiB || 0;
     if (!a.oldest || (e.uptimeSec || 0) > (a.oldest.uptimeSec || 0)) a.oldest = e;
   }
@@ -106,7 +131,8 @@ export function aggregate(rows, failureCounts) {
 }
 
 // The listing's filters: one value per dimension, composed. q matches the
-// tile, user, id, name, label, deployment, owner (case-insensitive).
+// tile, user, id, name, label, deployment, owner (case-insensitive) — of a
+// session on several tiles, each of its tiles and their owners.
 export const FILTER_KEYS = ['cls', 'state', 'mode', 'org', 'q'];
 export function filterRows(rows, f) {
   rows = rows || [];
@@ -114,7 +140,7 @@ export function filterRows(rows, f) {
   const gens = f.state ? currentGens(rows) : null;
   return rows.filter((e) => (!f.cls || classOf(e) === f.cls) && (!f.mode || (e.mode || 'host') === f.mode) &&
     (!f.org || ownerOf(e) === f.org) && (!f.state || stateOf(e, gens) === f.state) &&
-    (!q || [e.tile, e.user, e.id, e.name, e.label, e.deployment, e.owner].some((s) => (s || '').toLowerCase().includes(q))));
+    (!q || [e.tile, e.user, e.id, e.name, e.label, e.deployment, e.owner, ...(e.tiles || []), ...(e.owners || []), ...(isSeveral(e) ? [SEVERAL_WORD] : [])].some((s) => (s || '').toLowerCase().includes(q))));
 }
 
 // Beyond this many rows the listing opens grouped and folded (a heading a
@@ -126,11 +152,12 @@ export const GROUP_AT = 100;
 export const OPEN_ROWS = 200;
 
 // groupRows(rows, by): [{key, rows}] in first-seen order — by 'tile', or by
-// 'org' (the tile's owner).
+// 'org' (the tile's owner); the sessions on several tiles are the group
+// SEVERAL either way.
 export function groupRows(rows, by) {
   const m = new Map();
   for (const e of rows) {
-    const k = by === 'org' ? ownerOf(e) : e.tile;
+    const k = by === 'org' || isSeveral(e) ? ownerOf(e) : e.tile;
     (m.get(k) || m.set(k, []).get(k)).push(e);
   }
   return [...m].map(([key, rs]) => ({ key, rows: rs }));
@@ -149,7 +176,8 @@ export function groupStats(rows) {
 // sandboxes, or by what they use (cpu, mem, pids — each leaf once) or their
 // oldest's uptime. Rows within a group keep their nesting (a sandbox under
 // its backend): the order is the groups'. sort is "<col>" ascending or
-// "-<col>" descending; '' is today's order (by name).
+// "-<col>" descending; '' is today's order (by name). The sessions on
+// several tiles stand first in every order.
 export const SORTS = { name: 'name', n: 'sandboxes', cpu: 'cpu', mem: 'memory', pids: 'pids', up: 'up' };
 export function sortGroups(groups, sort) {
   const desc = (sort || '').startsWith('-'), col = (sort || '').replace(/^-/, '') || 'name';
@@ -157,11 +185,16 @@ export function sortGroups(groups, sort) {
   const stats = new Map(groups.map((g) => [g.key, groupStats(g.rows)]));
   const val = (g) => (col === 'name' ? g.key : stats.get(g.key)[col]);
   return groups.slice().sort((a, b) => {
+    if ((a.key === SEVERAL) !== (b.key === SEVERAL)) return a.key === SEVERAL ? -1 : 1;
     const x = val(a), y = val(b);
     const c = typeof x === 'string' ? (x < y ? -1 : x > y ? 1 : 0) : x - y;
     return (desc ? -c : c) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   });
 }
+
+// sortRows(rows, sort): rows that nest nothing — the sessions on several
+// tiles — in the listing's order, each by its own figures.
+export const sortRows = (rows, sort) => sortGroups(rows.map((e) => ({ key: `${placeOf(e)}\u0000${e.id}`, rows: [e] })), sort === 'n' || sort === '-n' ? '' : sort).flatMap((g) => g.rows);
 
 // ---- the chart's ranges (D323): 3 minutes of the 2-second series, an hour
 // or a day of the minute series xbind keeps from its start (active.long;
