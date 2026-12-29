@@ -12,9 +12,11 @@ package main
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/xuri/excelize/v2"
 )
@@ -48,6 +50,41 @@ func hexOf(s string) string {
 		return strings.ToUpper(s)
 	}
 	return ""
+}
+
+// alignOf is where a text stands across its cell, as a workbook has it ("": it
+// says nothing of the kind, and Excel would call the workbook damaged).
+func alignOf(s string) string {
+	switch s = strings.ToLower(strings.TrimSpace(s)); s {
+	case "left", "center", "right", "justify", "fill", "general", "distributed":
+		return s
+	case "centre", "middle":
+		return "center"
+	case "centercontinuous":
+		return "centerContinuous"
+	}
+	return ""
+}
+
+var (
+	formatAside  = regexp.MustCompile(`"[^"]*"?|\[[^\]]*\]|[\\_*].`)
+	formatWords  = regexp.MustCompile(`[A-Za-z]+`)
+	formatOfDate = regexp.MustCompile(`^(?i:[ymdhs]+|general)$`)
+)
+
+// formatOf is a number format as a workbook has it ("": it is none).
+func formatOf(s string) string {
+	is := soundFormat(strings.TrimSpace(s))
+	rest := formatAside.ReplaceAllString(is, "")
+	said := formatAside.ReplaceAllString(s, "")
+	words := formatWords.FindAllString(said, -1)
+	switch {
+	case strings.Count(rest, ";") > 3, strings.ContainsAny(rest, "[]\\_*"), len(utf16.Encode([]rune(is))) > 255:
+		return ""
+	case len(words) > 0 && !strings.ContainsAny(said, "0#?@") && !slices.ContainsFunc(words, formatOfDate.MatchString):
+		return "" // (currency, percent: that would be all the cell shows)
+	}
+	return is
 }
 
 func (w *sheetWriter) style(f *excelize.File, sheet string, op *sheetOp) error {
@@ -85,9 +122,15 @@ func (w *sheetWriter) style(f *excelize.File, sheet string, op *sheetOp) error {
 		}
 	}
 	said := ""
-	for _, x := range [][2]string{{"color", op.Color}, {"fill", op.Fill}} {
-		if x[1] != "" && hexOf(x[1]) == "" && !styleNone(x[1]) {
-			said += fmt.Sprintf("; without its %s: %q is none, write it as #RRGGBB", x[0], x[1])
+	for _, x := range []struct {
+		what, given, is, like string
+	}{
+		{"color", op.Color, hexOf(op.Color), "write it as #RRGGBB"}, {"fill", op.Fill, hexOf(op.Fill), "write it as #RRGGBB"},
+		{"align", op.Align, alignOf(op.Align), "there are left, center, right and justify"},
+		{"numFmt", op.NumFmt, formatOf(op.NumFmt), "write one like #,##0.00, 0.0% or yyyy-mm-dd"},
+	} {
+		if x.given != "" && x.is == "" && (x.what == "numFmt" || !styleNone(x.given)) {
+			said += fmt.Sprintf("; without its %s: %q is none, %s", x.what, x.given, x.like)
 		}
 	}
 	w.say("styled %s!%s:%s%s", sheet, cellName(at.c1, at.r1), cellName(at.c2, at.r2), said)
@@ -136,14 +179,13 @@ func newStyleLayer(f *excelize.File, op *sheetOp) (*styleLayer, error) {
 			s.CellXfs = plain.CellXfs
 		}
 	}
-	st := &excelize.Style{Font: &excelize.Font{Color: hexOf(op.Color), Size: min(max(op.Size, 1), 96)}, Alignment: &excelize.Alignment{Horizontal: strings.ToLower(strings.TrimSpace(op.Align))}}
+	st := &excelize.Style{Font: &excelize.Font{Color: hexOf(op.Color), Size: min(max(op.Size, 1), 96)}, Alignment: &excelize.Alignment{Horizontal: alignOf(op.Align)}}
 	st.Font.Bold, st.Font.Italic = op.Bold != nil && *op.Bold, op.Italic != nil && *op.Italic
 	st.Alignment.WrapText = op.Wrap != nil && *op.Wrap
 	if h := hexOf(op.Fill); h != "" {
 		st.Fill = excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{h}}
 	}
-	if op.NumFmt != "" {
-		nf := soundFormat(op.NumFmt)
+	if nf := formatOf(op.NumFmt); nf != "" {
 		st.CustomNumFmt = &nf
 	}
 	if op.Border != nil && *op.Border {
@@ -176,7 +218,7 @@ func (l *styleLayer) over(has int) (int, error) {
 		}
 		x.FillID, x.ApplyFill = &n, &yes
 	}
-	if op.NumFmt != "" {
+	if formatOf(op.NumFmt) != "" {
 		x.NumFmtID, x.ApplyNumberFormat = from.NumFmtID, &yes
 	}
 	if op.Border != nil {
@@ -191,10 +233,8 @@ func (l *styleLayer) over(has int) (int, error) {
 		if x.Alignment != nil {
 			al = *x.Alignment
 		}
-		if op.Align != "" {
-			if al.Horizontal = from.Alignment.Horizontal; styleNone(op.Align) {
-				al.Horizontal = ""
-			}
+		if styleNone(op.Align) || alignOf(op.Align) != "" {
+			al.Horizontal = from.Alignment.Horizontal
 		}
 		if op.Wrap != nil {
 			al.WrapText = *op.Wrap

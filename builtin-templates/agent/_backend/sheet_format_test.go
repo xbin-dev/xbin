@@ -327,6 +327,7 @@ func TestSoundFormat(t *testing.T) {
 		"€#,##0.00":                 "€#,##0.00",
 		"0 ‰":                       `0 "‰"`,
 		"yyyy/mm/dd hh:mm":          "yyyy/mm/dd hh:mm",
+		"yyyy年m月d日 h時":              `yyyy"年"m"月"d"日" h"時"`,
 		"d.m.yyyy г.":               `d.m.yyyy "г".`,
 		"dd/mm/yyyy":                "dd/mm/yyyy",
 		"yyyy-mm-dd UTC/GMT":        `yyyy-mm-dd "UTC/GMT"`,
@@ -346,7 +347,7 @@ func TestSoundFormat(t *testing.T) {
 		`_(* #,##0_);_(* "-"_)`:     `_(* #,##0_);_(* "-"_)`,
 		`0\m`:                       `0\m`,
 		"@":                         "@",
-		`0 "kg`:                     `0 "kg`,
+		`0 "kg`:                     `0 "kg"`,
 		"":                          "",
 	} {
 		if got := soundFormat(in); got != want {
