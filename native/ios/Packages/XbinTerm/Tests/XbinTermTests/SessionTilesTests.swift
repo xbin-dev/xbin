@@ -146,7 +146,8 @@ import Testing
         #expect(TilePickList.path("apps/note tile") == "/api/xbin/term/sessions/tiles?cwd=apps%2Fnote%20tile")
         #expect(p.list.rows.map(\.tile) == ["apps/shop", "apps/stock", "apps/web", "apps/vault", "lab/wiki"])
         #expect(p.list.rows[2].name == "web", "no title: its last part")
-        #expect(p.list.rows[0].facts == ["calls it"] && p.list.rows[1].facts == ["it calls"] && p.list.rows[1].others == ["bob"])
+        #expect(p.list.rows.map(\.relation) == ["calls it", "called by it", "calls it", "", ""] && p.list.rows[1].others == ["bob"])
+        #expect(TilePickRow(tile: "a", calls: true, calledBy: true).relation == "both ways")
         #expect(TilePickList.decode(Data("[]".utf8)) == nil && TilePickList.decode(Data("{}".utf8)) == nil)
     }
 
@@ -174,6 +175,21 @@ import Testing
         #expect(p.shown.map(\.tile) == ["lab/wiki"])
         p.search = "zzz"
         #expect(p.shown.isEmpty)
+    }
+
+    /// What is ticked as the list opens leads; one that isn't listed any
+    /// more has a row, to be taken out by.
+    @Test func whatIsTickedLeads() {
+        var p = Self.pick()
+        p.toggle("lab/wiki")
+        #expect(p.shown.map(\.tile).last == "lab/wiki", "nothing moves under the finger")
+        p.search = "x"
+        p.opened()
+        #expect(p.search.isEmpty && p.shown.map(\.tile) == ["lab/wiki", "apps/shop", "apps/stock", "apps/web", "apps/vault"])
+        var q = Self.pick(picked: ["apps/gone"])
+        #expect(q.shown.first?.tile == "apps/gone" && q.shown.first?.can == false && q.isOpen(q.shown[0]))
+        q.toggle("apps/gone")
+        #expect(q.picked.isEmpty && !q.isOpen(q.shown[0]) && q.why(q.shown[0]) == "not listed any more")
     }
 
     /// A running session's tiles are ticked and stay; what is added is said.

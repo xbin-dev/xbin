@@ -56,6 +56,7 @@ struct AddTilesSheet: View {
                 }
             }
         }
+        .onAppear { model.pick.opened() }
         .task { await model.load() }
     }
 
@@ -88,7 +89,7 @@ struct AddTilesSheet: View {
         }
         .compactRow()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: ([r.name, r.tile] + r.facts + (r.others.isEmpty ? [] : ["edited by \(r.others.joined(separator: ", "))"]) + [why])
+        .accessibilityLabel(Text(verbatim: ([r.name, r.tile, r.relation] + (r.others.isEmpty ? [] : ["edited by \(r.others.joined(separator: ", "))"]) + [why])
             .filter { !$0.isEmpty }.joined(separator: ", ")))
         .accessibilityAddTraits((open ? AccessibilityTraits.isButton : []).union(on ? .isSelected : []))
         .accessibilityIdentifier("add-tile:\(r.tile)")
@@ -102,7 +103,7 @@ struct AddTilesSheet: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 8) {
                     Text(verbatim: r.name).foregroundStyle(open || on ? XbinColor.text : XbinColor.muted).lineLimit(1)
-                    ForEach(r.facts, id: \.self) { f in Text(verbatim: f).font(.caption).foregroundStyle(XbinColor.muted).fixedSize() }
+                    if !r.relation.isEmpty { Text(verbatim: r.relation).font(.caption).foregroundStyle(XbinColor.muted).fixedSize() }
                 }
                 Text(verbatim: r.tile).font(.caption.monospaced()).foregroundStyle(XbinColor.muted).lineLimit(1).truncationMode(.head)
                 if !why.isEmpty {

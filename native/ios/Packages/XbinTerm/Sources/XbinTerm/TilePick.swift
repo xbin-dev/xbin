@@ -31,10 +31,8 @@ public struct TilePickRow: Equatable, Sendable, Identifiable {
         self.calls = calls; self.calledBy = calledBy; self.near = near; self.others = others; self.trusted = trusted
     }
 
-    /// What it is to the tile one starts from, an element each.
-    public var facts: [String] {
-        [calls ? "calls it" : "", calledBy ? "it calls" : ""].filter { !$0.isEmpty }
-    }
+    /// What it is to the tile one starts from (the web's words; "" nothing).
+    public var relation: String { calls && calledBy ? "both ways" : calls ? "calls it" : calledBy ? "called by it" : "" }
 }
 
 /// The list as xbind answers it.
@@ -71,6 +69,8 @@ public struct TilePick: Equatable, Sendable {
     /// What is ticked beside `first`, in the order it was.
     public private(set) var picked: [String]
     public var search = ""
+    /// What was ticked when the list opened: it leads.
+    private var lead: [String] = []
 
     /// One press for a whole group.
     public struct Group: Equatable, Sendable, Identifiable {
@@ -96,7 +96,11 @@ public struct TilePick: Equatable, Sendable {
         self.list = list
         self.picked = []
         for t in has + picked where t != first && !self.picked.contains(t) { self.picked.append(t) }
+        lead = self.picked
     }
+
+    /// The list opens: no search, what is ticked on top.
+    public mutating func opened() { search = ""; lead = picked }
 
     /// xbind's answer: what was ticked stays, but for what can't be added now.
     public mutating func take(_ l: TilePickList) {
@@ -124,13 +128,22 @@ public struct TilePick: Equatable, Sendable {
     }
 
     public mutating func toggle(_ tile: String) {
-        guard let r = list.rows.first(where: { $0.tile == tile }), isOpen(r) else { return }
+        guard let r = rows.first(where: { $0.tile == tile }), isOpen(r) else { return }
         if let i = picked.firstIndex(of: tile) { picked.remove(at: i) } else { picked.append(tile) }
     }
 
     public mutating func drop(_ tile: String) { if !has.contains(tile) { picked.removeAll { $0 == tile } } }
 
     private var open: Set<String> { Set(list.rows.filter(\.can).map(\.tile)) }
+
+    /// Every row there is: what was ticked as the list opened — one xbind
+    /// doesn't list any more has a row all the same, to be taken out by —
+    /// then xbind's order: neighbours first.
+    private var rows: [TilePickRow] {
+        let known = Dictionary(list.rows.map { ($0.tile, $0) }, uniquingKeysWith: { a, _ in a })
+        let top = lead.map { known[$0] ?? TilePickRow(tile: $0, can: false, why: "not listed any more") }
+        return top + list.rows.filter { $0.tile != first && !lead.contains($0.tile) }
+    }
 
     /// The groups there are: only of tiles that may be added.
     public var groups: [Group] {
@@ -157,10 +170,10 @@ public struct TilePick: Equatable, Sendable {
         }
     }
 
-    /// The rows the search leaves, in xbind's order: neighbours first.
+    /// The rows the search leaves.
     public var shown: [TilePickRow] {
         let words = search.lowercased().split(separator: " ")
-        let rows = list.rows.filter { $0.tile != first }
+        let rows = rows
         return words.isEmpty ? rows : rows.filter { r in
             let text = "\(r.name) \(r.tile)".lowercased()
             return words.allSatisfy { text.contains($0) }

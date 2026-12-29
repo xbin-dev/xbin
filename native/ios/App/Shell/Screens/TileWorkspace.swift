@@ -836,7 +836,7 @@ private struct SessionLauncherView: View {
         }
         .overlay { if model.starting { ProgressView().controlSize(.large) } }
         .onChange(of: model.workspace.codingAgentsChanged) { _, _ in Task { await model.reloadOffer() } }
-        .sheet(isPresented: $adding, onDismiss: { model.more.pick.search = "" }) { AddTilesSheet(model: model.more) }
+        .sheet(isPresented: $adding) { AddTilesSheet(model: model.more) }
         .sheet(isPresented: Binding(get: { model.home.asking }, set: { model.home.asking = $0 })) { TilesHomeSheet(model: model.home) }
         // each tile has a say in what may start
         .onChange(of: model.on) { _, _ in if !adding { Task { await model.reloadOffer() } } }
