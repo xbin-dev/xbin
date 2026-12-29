@@ -4,6 +4,7 @@ import UIKit
 import XbinAgent
 import XbinCore
 import XbinRenderer
+import XbinTerm
 
 // Recent media (D398; the web's web/agent-media.js): the images this
 // session's agent and its sub-agents read, as far as this screen has read
@@ -63,6 +64,10 @@ final class AgentMediaModel {
     @ObservationIgnored private var epoch = 0
 
     private var tile: String { screen?.cwd ?? "" }
+    /// The session's, where it has several.
+    private var several: [String] { screen?.on.wire ?? [] }
+    /// Every tile a path may lie in.
+    private var places: [String] { several.isEmpty ? [tile] : several }
     private var agentName: String { screen?.rows.agentName ?? screen?.provider?.name ?? "The agent" }
 
     init(client: AgentClient) {
@@ -87,7 +92,7 @@ final class AgentMediaModel {
     }
 
     /// What the transcript holds now (after every change of it).
-    func take(_ list: [TranscriptItem]) { put(Media.items(list, who: agentName, tile: tile), live: true) }
+    func take(_ list: [TranscriptItem]) { put(Media.items(list, who: agentName, tile: tile, tiles: several), live: true) }
 
     private func put(_ list: [MediaItem], live: Bool = false) {
         guard shelf.put(list, live: live) else { return }
@@ -149,12 +154,12 @@ final class AgentMediaModel {
     private func older(to n: Int) async {
         guard let screen, let feed = screen.feed, !busy, items.count < n, canOlder else { return }
         busy = true
-        let e = epoch, who = agentName, tile = self.tile
+        let e = epoch, who = agentName, tile = self.tile, tiles = several
         defer { if e == epoch { busy = false } }
         for _ in 0..<Self.turns where gallery && items.count < n && canOlder {
             let first = screen.rows.window.firstSeq, before = back > 0 ? min(back, first) : first
             // (one that fails: the button stays, to ask again)
-            guard let (list, from, older) = try? await Self.page(client, feed.sessionID, past: feed.past, before: before, who: who, tile: tile,
+            guard let (list, from, older) = try? await Self.page(client, feed.sessionID, past: feed.past, before: before, who: who, tile: tile, tiles: tiles,
                                                                  limit: AgentScreenModel.pageLimit) else { return }
             guard e == epoch else { return }
             if from > 0 { back = from }
@@ -165,7 +170,7 @@ final class AgentMediaModel {
 
     /// A page of a session's log read and folded off the main thread.
     private nonisolated static func page(_ client: AgentClient, _ id: String, past: Bool = false, before: UInt64 = 0, who: String, sub: Bool = false,
-                                         from: String = "", tile: String, limit: Int) async throws -> ([MediaItem], UInt64, Bool) {
+                                         from: String = "", tile: String, tiles: [String], limit: Int) async throws -> ([MediaItem], UInt64, Bool) {
         let p: EventsPage
         if past {
             p = try await client.historyPage(id, before: before, limit: limit, bytes: AgentWindow.pageBytes).page
@@ -177,7 +182,7 @@ final class AgentMediaModel {
             }
         }
         let fold = AgentTranscript(seed: p.state, events: p.events)
-        return (Media.items(fold.items, who: who, sub: sub, from: from, tile: tile), p.events.first?.seq ?? 0, p.hasOlder ?? false)
+        return (Media.items(fold.items, who: who, sub: sub, from: from, tile: tile, tiles: tiles), p.events.first?.seq ?? 0, p.hasOlder ?? false)
     }
 
     // MARK: sub-agents that are sessions of their own
@@ -185,14 +190,14 @@ final class AgentMediaModel {
     /// Their newest pages, at once: three on their way at a time.
     private func children() async {
         guard let screen else { return }
-        let e = epoch, tile = self.tile, client = self.client, limit = AgentScreenModel.pageLimit
+        let e = epoch, tile = self.tile, tiles = several, client = self.client, limit = AgentScreenModel.pageLimit
         var due = Media.children(screen.rows.window.items).filter { !reading.contains($0.id) }[...]
         reading.formUnion(due.map(\.id))
         await withTaskGroup(of: (String, [MediaItem]?).self) { g in
             func next() {
                 guard let (id, label) = due.popFirst() else { return }
                 g.addTask {
-                    (id, try? await Self.page(client, id, who: MediaWords.subWho(label), sub: true, from: id, tile: tile, limit: limit).0)
+                    (id, try? await Self.page(client, id, who: MediaWords.subWho(label), sub: true, from: id, tile: tile, tiles: tiles, limit: limit).0)
                 }
             }
             for _ in 0..<3 { next() }
@@ -210,27 +215,38 @@ final class AgentMediaModel {
 
     // MARK: the file as it is now
 
-    /// Whether there is a way to a path's file: it lies in the session's tile.
-    func reachable(_ path: String) -> Bool { !Media.tileFile(path, tile: tile).isEmpty }
+    /// Whether there is a way to a path's file: it lies in one of the session's tiles.
+    func reachable(_ path: String) -> Bool { !TileFile.places(path, tiles: places).isEmpty }
 
+    /// The file as it is now. A path that says no tile is asked of each of
+    /// them: where one alone has it, that is the file; where several do,
+    /// which one the agent read isn't known, and none is shown for it.
     func openNow(_ path: String) {
-        let rel = Media.tileFile(path, tile: tile)
-        guard let screen, !rel.isEmpty else { return }
+        let at = TileFile.places(path, tiles: places)
+        guard let screen, !at.isEmpty else { return }
         switch files[path] {
         case .loading?, .ok?: return
         default: break
         }
         files[path] = .loading
-        let e = epoch, auth = screen.workspace.auth, tile = self.tile.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let e = epoch, auth = screen.workspace.auth
         Task {
             var got: NowFile?
-            if let r = try? await auth.send(APIRequest("GET", "/c/\(URLComponent.encodePath(tile))/\(URLComponent.encodePath(rel))")) {
-                if r.isSuccess {
-                    let body = r.body
-                    got = await Task.detached { ToolImage(data: body) }.value.map(NowFile.ok) ?? .none(MediaWords.bad)
-                } else {
-                    got = .none(r.status == 404 ? MediaWords.gone : MediaWords.refused)
+            let answers = await withTaskGroup(of: APIResponse?.self, returning: [APIResponse].self) { g in
+                for f in at {
+                    g.addTask { try? await auth.send(APIRequest("GET", "/c/\(URLComponent.encodePath(f.tile))/\(URLComponent.encodePath(f.path))")) }
                 }
+                var out: [APIResponse] = []
+                for await r in g { if let r { out.append(r) } }
+                return out
+            }
+            let found = answers.filter(\.isSuccess)
+            if found.count > 1 {
+                got = .none(MediaWords.inMore)
+            } else if let body = found.first?.body {
+                got = await Task.detached { ToolImage(data: body) }.value.map(NowFile.ok) ?? .none(MediaWords.bad)
+            } else if answers.count == at.count {
+                got = .none(answers.allSatisfy { $0.status == 404 } ? MediaWords.gone : MediaWords.refused)
             }
             guard e == epoch else { return }
             files[path] = got // (nil: no answer — the button is back)
@@ -323,9 +339,10 @@ struct StandingLabel: View {
 struct CallImagesView: View {
     let tool: ToolCall
     let media: AgentMediaModel
+    @Environment(\.sessionTiles) private var on
 
     var body: some View {
-        let list = Media.images(of: tool)
+        let list = Media.images(of: tool, tiles: on.wire ?? [])
         VStack(alignment: .leading, spacing: 12) {
             if list.isEmpty, tool.otherImages > 0 {
                 note(MediaWords.other, "media-other")
@@ -373,7 +390,7 @@ struct CallImagesView: View {
             .accessibilityLabel(Text(verbatim: "\(x.name), \(MediaSpoken.picture("", i))"))
             .accessibilityHint(Text(verbatim: MediaWords.show))
             .accessibilityIdentifier("media-shot:\(x.index)")
-            FactsRow(i.facts).font(.caption).foregroundStyle(XbinColor.muted)
+            FactsRow((x.tile.isEmpty ? [] : [on.label(of: x.tile)]) + i.facts).font(.caption).foregroundStyle(XbinColor.muted)
             StandingLabel(standing: standing).font(.caption).foregroundStyle(standing == .seen ? XbinColor.muted : XbinColor.text)
         }
     }
@@ -523,16 +540,18 @@ struct MediaCell: View {
     let media: AgentMediaModel
     let item: MediaItem
     let open: @MainActor () -> Void
+    @Environment(\.sessionTiles) private var on
 
     var body: some View {
         let it = item, pic = media.picture(it), standing = media.standing(it)
+        let tile = it.tile.isEmpty ? "" : on.label(of: it.tile)
         VStack(alignment: .leading, spacing: 4) {
             if let pic {
                 Button(action: open) {
                     box { PictureView(image: pic, from: media.pictures).padding(4) }
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(Text(verbatim: MediaSpoken.item(it, pic, standing)))
+                .accessibilityLabel(Text(verbatim: MediaSpoken.item(it, pic, standing) + (tile.isEmpty ? "" : ", in \(tile)")))
                 .accessibilityHint(Text(verbatim: MediaWords.show))
                 .accessibilityIdentifier("media-item:\(it.name)")
             } else {
@@ -540,7 +559,7 @@ struct MediaCell: View {
             }
             Group {
                 Text(verbatim: it.name).font(.footnote.weight(.medium)).foregroundStyle(XbinColor.text).lineLimit(2).truncationMode(.middle)
-                FactsRow([it.who, MediaWords.time(it.at)]).font(.caption).foregroundStyle(XbinColor.muted)
+                FactsRow([tile, it.who, MediaWords.time(it.at)]).font(.caption).foregroundStyle(XbinColor.muted)
                 if standing == .now { StandingLabel(standing: .now).font(.caption).foregroundStyle(XbinColor.muted) }
             }
             .accessibilityHidden(pic != nil) // (the picture's own label says all of it)

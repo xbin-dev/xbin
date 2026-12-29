@@ -39,10 +39,16 @@ public struct ReviewFile: Sendable, Hashable, Identifiable {
     public var added: Int?
     public var removed: Int?
     public var binary: Bool
-    public var id: String { path }
+    /// The tile it is a file of, where the session has several ("" it has one).
+    public var tile: String
+    /// The path as the edit named it, when `path` is the tile's (nil: the same).
+    public var named: String?
+    public var id: String { tile.isEmpty ? path : tile + "/" + path }
 
-    public init(path: String, oldPath: String? = nil, status: FileChangeStatus, added: Int? = nil, removed: Int? = nil, binary: Bool = false) {
+    public init(path: String, oldPath: String? = nil, status: FileChangeStatus, added: Int? = nil, removed: Int? = nil, binary: Bool = false,
+                tile: String = "") {
         self.path = path
+        self.tile = tile
         self.oldPath = oldPath
         self.status = status
         self.added = added
@@ -95,7 +101,7 @@ public struct ChangeSet: Sendable, Hashable, Identifiable {
     public init(id: String, files f: FilesChanged) {
         let key: ChangeSetKey? = f.toolCallId.map { .toolCall($0) } ?? f.turn.map { .turn($0) }
         self.init(id: id, files: f.changes.map {
-            ReviewFile(path: $0.path, oldPath: $0.oldPath, status: $0.status, added: $0.add, removed: $0.del, binary: $0.binary)
+            ReviewFile(path: $0.path, oldPath: $0.oldPath, status: $0.status, added: $0.add, removed: $0.del, binary: $0.binary, tile: $0.tile)
         }, source: .snapshot(key: key, patch: f.patch?.text ?? "", truncated: f.patch?.truncated ?? false))
     }
 
@@ -110,7 +116,9 @@ public struct ChangeSet: Sendable, Hashable, Identifiable {
     /// nil when it changed nothing. No diffing here (a card builds it on
     /// every render): an edit's files are counted only when one diff is
     /// (the call's totals).
-    public init?(tool t: ToolCall) {
+    /// `tiles`: the session's, where it has several: an edit names its file
+    /// by its whole path, and its tile is found in it.
+    public init?(tool t: ToolCall, tiles: [String] = []) {
         if let f = t.files {
             var f = f
             if f.toolCallId == nil, f.turn == nil { f.toolCallId = t.toolCallId }
@@ -121,13 +129,20 @@ public struct ChangeSet: Sendable, Hashable, Identifiable {
         guard !d.isEmpty else { return nil }
         let one = d.count == 1 ? t.contentDiffStat : nil
         self.init(id: t.id, files: d.map {
-            ReviewFile(path: $0.path, status: $0.oldText == nil ? .added : .modified, added: one?.added, removed: one?.removed)
+            let at = tiles.count > 1 ? TileFile.find($0.path, tiles: tiles) : nil
+            var f = ReviewFile(path: at?.path ?? $0.path, status: $0.oldText == nil ? .added : .modified, added: one?.added, removed: one?.removed,
+                               tile: at?.tile ?? "")
+            if at != nil { f.named = $0.path }
+            return f
         }, source: .content(d))
     }
 
     /// Totals across the files (those counted).
     public var added: Int { files.reduce(0) { $0 + ($1.added ?? 0) } }
     public var removed: Int { files.reduce(0) { $0 + ($1.removed ?? 0) } }
+
+    /// The session's tiles they are of, where it has several.
+    public var tiles: Set<String> { Set(files.map(\.tile).filter { !$0.isEmpty }) }
 
     /// "3 files" (or "1 file").
     public var count: String { files.count == 1 ? "1 file" : "\(files.count) files" }
@@ -302,12 +317,14 @@ public enum PatchParts {
 }
 
 extension AgentClient {
-    /// `GET …/diff?turn=|toolCallId=[&path=]` — the complete git patch behind
-    /// a files.changed event, or one file of it (the event's own is capped);
-    /// `truncated` when xbind cut it (16 MiB). 404 once the session ended.
-    public func diff(_ id: String, _ key: ChangeSetKey, path: String? = nil) async throws -> (text: String, truncated: Bool) {
+    /// `GET …/diff?turn=|toolCallId=[&path=][&tile=]` — the complete git patch
+    /// behind a files.changed event, or one file of it (the event's own is
+    /// capped), of that tile where the session has several; `truncated` when
+    /// xbind cut it (16 MiB). 404 once the session ended.
+    public func diff(_ id: String, _ key: ChangeSetKey, path: String? = nil, tile: String = "") async throws -> (text: String, truncated: Bool) {
         var q = [key.query]
         if let path { q.append(("path", path)) }
+        if !tile.isEmpty { q.append(("tile", tile)) }
         let r = try await transport.send(HTTPRequest(method: "GET", path: prefix + sessionPath(id) + "/diff", query: q))
         guard (200..<300).contains(r.status) else { throw AgentAPIError(r) }
         let cut = r.headers.first { $0.key.lowercased() == "x-truncated" }?.value == "true"
@@ -323,7 +340,8 @@ public actor ReviewLoader {
     private var cache: [String: FileReview] = [:]
     private var order: [String] = []
     private var inflight: [String: Task<FileReview, Never>] = [:]
-    /// A change set's inline patch split per file (the latest few sets).
+    /// A change set's inline patch split per file (the latest few sets); of
+    /// a session on several tiles, each file is in it under its tile's path.
     private var parts: [String: [String: (text: Substring, last: Bool)]] = [:]
     private var partsOrder: [String] = []
     /// The route's requests, in order (the tests read them).
@@ -339,7 +357,7 @@ public actor ReviewLoader {
     /// One file's diff. `session` and `live` say whether the route can
     /// answer (a running session's; not a past one's).
     public func review(_ set: ChangeSet, file: ReviewFile, session: String?, live: Bool) async -> FileReview {
-        let key = "\(session ?? "")|\(set.id)|\(file.path)"
+        let key = "\(session ?? "")|\(set.id)|\(file.id)"
         if let r = cache[key] {
             touch(key)
             return r
@@ -366,14 +384,14 @@ public actor ReviewLoader {
         if file.binary { return FileReview(lines: [], added: 0, removed: 0, binary: true, origin: .inline) }
         switch set.source {
         case .content(let diffs):
-            guard let d = diffs.first(where: { $0.path == file.path }) else { return .unavailable("No diff for this file", origin: .content) }
+            guard let d = diffs.first(where: { $0.path == file.named ?? file.path }) else { return .unavailable("No diff for this file", origin: .content) }
             return FileReview.content(d)
         case .snapshot(let key, let patch, let truncated):
-            let part = inlinePart("\(session ?? "")|\(set.id)", patch: patch, path: file.path)
+            let part = inlinePart("\(session ?? "")|\(set.id)", patch: patch, path: file.id, tiles: set.tiles)
             if let part, !(truncated && part.last) { return FileReview.parse(part.text, origin: .inline) }
             if live, let session, let key {
-                loads.append("\(key.query.0)=\(key.query.1)&path=\(file.path)")
-                if let r = try? await client.diff(session, key, path: file.path) {
+                loads.append("\(key.query.0)=\(key.query.1)&path=\(file.path)" + (file.tile.isEmpty ? "" : "&tile=\(file.tile)"))
+                if let r = try? await client.diff(session, key, path: file.path, tile: file.tile) {
                     return FileReview.parse(Substring(r.text), origin: .server, cut: r.truncated)
                 }
             }
@@ -382,11 +400,16 @@ public actor ReviewLoader {
         }
     }
 
-    private func inlinePart(_ k: String, patch: String, path: String) -> (text: Substring, last: Bool)? {
+    /// A file's part of the patch; `last`: where a cut patch may have ended
+    /// — the patch's last, and each tile's (their patches are cut one by one).
+    private func inlinePart(_ k: String, patch: String, path: String, tiles: Set<String>) -> (text: Substring, last: Bool)? {
         if parts[k] == nil {
             let split = PatchParts.split(patch)
             var m: [String: (text: Substring, last: Bool)] = [:]
-            for (i, p) in split.enumerated() where m[p.path] == nil { m[p.path] = (p.text, i == split.count - 1) }
+            let of = { (p: String) in tiles.filter { p.hasPrefix($0 + "/") }.max { $0.count < $1.count } ?? "" }
+            for (i, p) in split.enumerated() where m[p.path] == nil {
+                m[p.path] = (p.text, i == split.count - 1 || of(p.path) != of(split[i + 1].path))
+            }
             parts[k] = m
             partsOrder.append(k)
             while partsOrder.count > 8 { parts[partsOrder.removeFirst()] = nil }

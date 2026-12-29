@@ -16,8 +16,10 @@ public struct TermDirectoryEntry: Equatable, Sendable, Identifiable {
     public enum Kind: String, Sendable { case shell, agent }
 
     public var id: String
-    /// The tile (component path) the session runs on.
+    /// The tile (component path) the session runs on — the first, when it has several (``on``).
     public var cwd: String
+    /// xbind's list of its tiles, only when it has several.
+    public var tiles: [String] = []
     public var net: String
     public var label: String
     public var scopes: [TermScope]
@@ -81,6 +83,9 @@ public struct TermDirectoryEntry: Equatable, Sendable, Identifiable {
         self.needsSignin = needsSignin
     }
 
+    /// The tiles it is on.
+    public var on: SessionTiles { SessionTiles(cwd, tiles) }
+
     /// It waits for its person's sign-in (D267): started by their agent, and
     /// its coding agent says it is signed out — only they can sign it in.
     public var waitsForSignin: Bool { startedByAgent && needsSignin }
@@ -88,11 +93,11 @@ public struct TermDirectoryEntry: Equatable, Sendable, Identifiable {
     /// The session's home is the tile's fresh home (``SessionHomeWords``).
     public var homeIsFresh: Bool { home == "fresh" }
 
-    /// The row's second line as its facts, an element each: the status
-    /// and, on a tile's fresh home, that — a session with the person's own
-    /// home says nothing more.
+    /// The row's second line as its facts, an element each: how many tiles
+    /// it is on where it has several, the status and, on a tile's fresh home,
+    /// that — a session with the person's own home says nothing more.
     public var statusFacts: [String] {
-        homeIsFresh ? [statusText, SessionHomeWords.freshShort] : [statusText]
+        (on.several ? [on.countWords] : []) + [statusText] + (homeIsFresh ? [SessionHomeWords.freshShort] : [])
     }
 
     /// The same line where only plain text fits (a menu's row), as a
@@ -102,10 +107,11 @@ public struct TermDirectoryEntry: Equatable, Sendable, Identifiable {
     /// Started by the person's workspace agent.
     public var startedByAgent: Bool { kind == .agent && origin == "agent" }
 
-    /// What the sheet shows: the user's name, else "shell"/the provider,
-    /// with the network label.
+    /// What the sheet shows: the user's name, else "orders and 5 more" on
+    /// several tiles, else "shell"/the provider.
     public var title: String {
         if !name.isEmpty { return name }
+        if on.several { return on.name }
         return kind == .agent ? (provider.isEmpty ? "agent" : provider) : "shell"
     }
 
@@ -200,10 +206,11 @@ public enum TermSessionChange: Sendable, Equatable {
 }
 
 public enum TermDirectory {
-    /// `GET` → the list (`?cwd=` one tile).
-    public static func listPath(cwd: String? = nil) -> String {
+    /// `GET` → the list (`?cwd=` one tile; `several`: with the sessions that
+    /// have it among their other tiles).
+    public static func listPath(cwd: String? = nil, several: Bool = false) -> String {
         guard let cwd, !cwd.isEmpty else { return "/api/xbin/term/sessions" }
-        return "/api/xbin/term/sessions?cwd=\(encodeComponent(cwd))"
+        return "/api/xbin/term/sessions?cwd=\(encodeComponent(cwd))" + (several ? "&several=1" : "")
     }
 
     /// `PATCH {name}` renames (empty clears); `DELETE` ends the session.
@@ -234,7 +241,7 @@ public enum TermDirectory {
 
         enum K: String, CodingKey {
             case id, cwd, net, label, scopes, gpu, api, name, created, lastActive, clients, envHeld, kind, vm
-            case provider, mode, model, status, pending, questions, deployment, purpose, origin, home, needsSignin, parent, job
+            case provider, mode, model, status, pending, questions, deployment, purpose, origin, home, needsSignin, parent, job, tiles
         }
 
         /// `home: {mode, …}` — only the mode is read here.
@@ -260,6 +267,7 @@ public enum TermDirectory {
                 needsSignin: b(.needsSignin) ?? false)
             entry?.parent = s(.parent)
             entry?.job = s(.job)
+            entry?.tiles = ((try? c.decodeIfPresent([String].self, forKey: .tiles)) ?? nil) ?? []
         }
     }
 
@@ -300,9 +308,10 @@ public enum TermDirectory {
 
     /// The shell sessions of one tile, most recently active first (the
     /// sheet's order), then agents — a sub-agent (D345) right after the
-    /// session that started it (``nested(_:)``).
+    /// session that started it (``nested(_:)``). One on several tiles is in
+    /// each one's list.
     public static func forTile(_ entries: [TermDirectoryEntry], cwd: String) -> [TermDirectoryEntry] {
-        nested(entries.filter { $0.cwd == cwd }.sorted { a, b in
+        nested(entries.filter { $0.on.has(cwd) }.sorted { a, b in
             if a.kind != b.kind { return a.kind == .shell }
             return (a.lastActive ?? .distantPast) > (b.lastActive ?? .distantPast)
         })
@@ -337,21 +346,32 @@ public enum TermDirectory {
 
     /// What runs on each tile (component path → its sessions, counted):
     /// the badge Home's rows and a screen's cards show (D128), kept live
-    /// with the list (`term` events).
+    /// with the list (`term` events). A session on several tiles is on each
+    /// one's badge; what counts across tiles counts sessions (``waiting(on:_:)``).
     public static func byTile(_ entries: [TermDirectoryEntry]) -> [String: TileSessions] {
         var out: [String: TileSessions] = [:]
-        for e in entries where !e.cwd.isEmpty {
-            var s = out[e.cwd] ?? TileSessions()
-            if e.kind == .agent {
-                s.agents += 1
-                if e.needsYou { s.needsYou += 1 }
-                if TileAgentNote.state(of: e) == .working { s.busy += 1 }
-            } else {
-                s.shells += 1
+        for e in entries {
+            for tile in e.on.all {
+                var s = out[tile] ?? TileSessions()
+                if e.kind == .agent {
+                    s.agents += 1
+                    if e.needsYou { s.needsYou += 1 }
+                    if TileAgentNote.state(of: e) == .working { s.busy += 1 }
+                } else {
+                    s.shells += 1
+                }
+                out[tile] = s
             }
-            out[e.cwd] = s
         }
         return out
+    }
+
+    /// How many of `tiles` (a screen's) have a session that waits for the
+    /// person: a session on several of them counts once, at the first of its
+    /// tiles that is there.
+    public static func waiting(on tiles: [String], _ entries: [TermDirectoryEntry]) -> Int {
+        let here = Set(tiles)
+        return Set(entries.filter(\.needsYou).compactMap { e in e.on.all.first { here.contains($0) } }).count
     }
 
     static func encodeComponent(_ s: String) -> String {

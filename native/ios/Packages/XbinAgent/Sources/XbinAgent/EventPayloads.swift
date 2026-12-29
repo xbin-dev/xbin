@@ -477,11 +477,14 @@ public struct FileChange: JSONReadable, Sendable, Hashable, Identifiable {
     public var add: Int
     public var del: Int
     public var binary: Bool
-    public var id: String { path }
+    /// The tile it is a file of, when the session has several ("" it has one): `path` is that tile's.
+    public var tile: String
+    public var id: String { tile.isEmpty ? path : tile + "/" + path }
 
     public init?(json: JSONValue) {
         guard let p = json["path"]?.string else { return nil }
         path = p
+        tile = json["tile"]?.string ?? ""
         oldPath = json["oldPath"]?.string.flatMap { $0.isEmpty ? nil : $0 }
         status = FileChangeStatus(rawValue: json["status"]?.string ?? "")
         add = json["add"]?.int ?? 0
@@ -498,7 +501,7 @@ public struct FilesPatch: Sendable, Hashable {
 }
 
 /// files.changed: what a finished tool call (`toolCallId`) or a whole turn
-/// (`turn`, after its turn.end) changed in the tile, from work-tree snapshots.
+/// (`turn`, after its turn.end) changed in its tiles, from work-tree snapshots.
 public struct FilesChanged: Sendable, Hashable {
     public var toolCallId: String?
     public var turn: Int?

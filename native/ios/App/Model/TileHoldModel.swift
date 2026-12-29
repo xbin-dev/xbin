@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import XbinCore
+import XbinTerm
 
 /// A tile held while a coding agent works on it (D344; the web's
 /// frame-hold.js): `GET /api/xbin/tile-build?tile=` when shown, then the
@@ -29,6 +30,12 @@ final class TileHoldModel {
 
     /// The chip shows: held with files waiting, or a build now running.
     var shown: Bool { hold?.shown(busy: busy) ?? false }
+
+    /// How many more tiles the session at work on this one has (0: it alone).
+    var more: Int {
+        let at = workspace?.sessions.first { $0.isAgentBusy && $0.on.several && $0.on.has(tile) }
+        return at?.on.others.count ?? 0
+    }
 
     func load() async {
         guard let w = workspace,

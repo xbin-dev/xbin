@@ -155,9 +155,13 @@ public enum AgentOffer {
     /// The request that starts a session of `provider` on `cwd` as the
     /// person's preferences say (a resumed session keeps its own: none of
     /// them applies).
-    public static func create(cwd: String, provider: AgentProvider, prefs: AgentStartPrefs?, vm: Bool? = nil, resume: String? = nil) -> CreateAgentSession {
-        guard resume == nil, let s = prefs?.startWith(provider) else { return CreateAgentSession(cwd: cwd, provider: provider.id, vm: vm, resume: resume) }
-        return CreateAgentSession(cwd: cwd, provider: provider.id, mode: s.mode, model: s.model, options: s.options, vm: vm)
+    /// `tiles`: all its tiles, where it has several (``CreateAgentSession/tiles``).
+    public static func create(cwd: String, tiles: [String]? = nil, provider: AgentProvider, prefs: AgentStartPrefs?, vm: Bool? = nil,
+                              resume: String? = nil) -> CreateAgentSession {
+        guard resume == nil, let s = prefs?.startWith(provider) else {
+            return CreateAgentSession(cwd: cwd, tiles: tiles, provider: provider.id, vm: vm, resume: resume)
+        }
+        return CreateAgentSession(cwd: cwd, tiles: tiles, provider: provider.id, mode: s.mode, model: s.model, options: s.options, vm: vm)
     }
 }
 
@@ -202,7 +206,10 @@ public struct SessionScope: JSONBacked, Sendable, Hashable, Identifiable {
 public struct SessionInfo: JSONBacked, Sendable, Hashable, Identifiable {
     public let json: JSONValue
     public let id: String
+    /// The tile it runs on — the first of them, when it has several.
     public let cwd: String
+    /// All its tiles, the first first, only when it has several.
+    public let tiles: [String]
     public let net: String
     public let label: String
     public let scopes: [SessionScope]
@@ -242,6 +249,7 @@ public struct SessionInfo: JSONBacked, Sendable, Hashable, Identifiable {
         self.json = json
         self.id = id
         cwd = json["cwd"]?.string ?? ""
+        tiles = tileList(json["tiles"])
         net = json["net"]?.string ?? ""
         label = json["label"]?.string ?? ""
         scopes = json["scopes"]?.list(SessionScope.self) ?? []
@@ -405,6 +413,8 @@ public struct HistoryEntry: JSONBacked, Sendable, Hashable, Identifiable {
     public let json: JSONValue
     public let id: String
     public let cwd: String
+    /// All the tiles it had, the first first, only when it had several: a resume opens it on them again.
+    public let tiles: [String]
     public let provider: String
     public let mode: String
     public let name: String
@@ -437,6 +447,7 @@ public struct HistoryEntry: JSONBacked, Sendable, Hashable, Identifiable {
         parent = json["parent"]?.string ?? ""
         job = json["job"]?.string ?? ""
         cwd = json["cwd"]?.string ?? ""
+        tiles = tileList(json["tiles"])
         provider = json["provider"]?.string ?? ""
         mode = json["mode"]?.string ?? ""
         name = json["name"]?.string ?? ""
@@ -517,6 +528,9 @@ public struct RestartResult: Sendable, Hashable {
 /// `POST /term/sessions` for an agent: everything optional but cwd and provider.
 public struct CreateAgentSession: Sendable, Hashable {
     public var cwd: String
+    /// All its tiles, `cwd`'s among them, when it has several (nil: that one
+    /// alone). A resume without them takes the ones the session had.
+    public var tiles: [String]?
     public var provider: String
     public var mode: String?
     public var model: String?
@@ -531,10 +545,11 @@ public struct CreateAgentSession: Sendable, Hashable {
     /// A past session id (`HistoryEntry.id`) to reopen.
     public var resume: String?
 
-    public init(cwd: String, provider: String, mode: String? = nil, model: String? = nil, options: [String: String] = [:],
+    public init(cwd: String, tiles: [String]? = nil, provider: String, mode: String? = nil, model: String? = nil, options: [String: String] = [:],
                 net: String? = nil, api: Bool? = nil, gpu: String? = nil, vm: Bool? = nil, name: String? = nil, resume: String? = nil)
     {
         self.cwd = cwd
+        self.tiles = tiles
         self.provider = provider
         self.mode = mode
         self.model = model
@@ -549,6 +564,7 @@ public struct CreateAgentSession: Sendable, Hashable {
 
     public var body: JSONValue {
         var o = JSONObject([("cwd", .string(cwd)), ("kind", "agent"), ("provider", .string(provider))])
+        if let tiles, tiles.count > 1 { o["tiles"] = .array(tiles.map { .string($0) }) }
         if let mode, !mode.isEmpty { o["mode"] = .string(mode) }
         if let model, !model.isEmpty { o["model"] = .string(model) }
         if !options.isEmpty {
@@ -580,8 +596,11 @@ public struct RestartOptions: Sendable, Hashable {
     /// they are. An xbind before D361 answers those two 404, the session
     /// running; it offers no menu either (no `switch`).
     public var signin: String?
+    /// All the tiles it has from here on (nil: the ones it has).
+    public var tiles: [String]?
 
-    public init(net: String? = nil, api: Bool? = nil, gpu: String? = nil, vm: Bool? = nil, signin: String? = nil) {
+    public init(net: String? = nil, api: Bool? = nil, gpu: String? = nil, vm: Bool? = nil, signin: String? = nil, tiles: [String]? = nil) {
+        self.tiles = tiles
         self.net = net
         self.api = api
         self.gpu = gpu
@@ -596,6 +615,7 @@ public struct RestartOptions: Sendable, Hashable {
         if let gpu { o["gpu"] = .string(gpu) }
         if let vm { o["vm"] = .bool(vm) }
         if let signin, !signin.isEmpty { o["signin"] = .string(signin) }
+        if let tiles { o["tiles"] = .array(tiles.map { .string($0) }) }
         return .object(o)
     }
 }
@@ -619,6 +639,9 @@ public enum PermissionAnswer: Sendable, Hashable {
 public enum QuestionAction: String, Sendable, Hashable {
     case accept, decline, cancel
 }
+
+/// A row's `tiles`: xbind's list, its order kept.
+func tileList(_ v: JSONValue?) -> [String] { (v?.array ?? []).compactMap(\.string).filter { !$0.isEmpty } }
 
 func parseTime(_ s: String) -> Date? {
     guard !s.isEmpty else { return nil }

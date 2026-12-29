@@ -50,12 +50,13 @@ struct AgentPermGroupCard: View {
     var body: some View {
         let g = model.permGroup
         let _ = g.tick
-        let v = PermGroup.state(lines, &g.memory, now: AgentPermGroupState.now, arm: AgentPermGroupState.arm)
+        let v = PermGroup.state(lines, &g.memory, now: AgentPermGroupState.now, arm: AgentPermGroupState.arm, tiles: model.on.wire ?? [])
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(XbinColor.warn).accessibilityHidden(true)
                 Text(verbatim: PermGroup.heading(lines.count, name: agentName)).font(.subheadline.weight(.semibold))
-                if let w = model.cwd, !w.isEmpty { Text(verbatim: w).font(.caption.monospaced()).foregroundStyle(XbinColor.muted).lineLimit(1) }
+                // (on several tiles each line says its own)
+                if let w = model.on.several ? model.on.name : model.cwd, !w.isEmpty { Text(verbatim: w).font(.caption.monospaced()).foregroundStyle(XbinColor.muted).lineLimit(1) }
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
@@ -118,6 +119,7 @@ struct AgentPermGroupCard: View {
                         HStack(spacing: 6) {
                             if r.late { AgentTag(text: "new", symbol: "", tone: "info") }
                             Text(verbatim: r.verb).font(.caption).foregroundStyle(XbinColor.muted)
+                            TileTag(tile: r.tile)
                         }
                         Text(verbatim: r.what).font(.footnote.monospaced()).foregroundStyle(XbinColor.text).lineLimit(3)
                         if !r.caution.isEmpty {

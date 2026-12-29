@@ -1,6 +1,7 @@
 import SwiftUI
 import XbinCore
 import XbinRenderer
+import XbinTerm
 
 // The two nodes of the agent's conversation that the app draws itself
 // (D233; docs/native.md §The workspace agent's nodes): the agent's view
@@ -476,6 +477,8 @@ struct AgentSessionCard: View {
         let agent = workspace.agent
         let row = agent.sessionRows[id]
         let tilePath = row.map { $0.tile.isEmpty ? tileHint : $0.tile } ?? tileHint
+        let more = SessionTiles(tilePath, row?.tiles ?? []).others.count // (it is on several tiles)
+        let name = agent.tileName(tilePath) + (more > 0 ? " and \(more) more" : "")
         let card = row.map { r in
             var c = DelegationWords.sessionCard(r, tileName: agent.tileName(tilePath), harnessName: agent.harnessName(r.provider))
             // one the workspace agent ended itself (D321): the page's words, from its record — xbind's directory says only that it ended
@@ -495,7 +498,7 @@ struct AgentSessionCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Image(systemName: XbinGlyphs.symbol("agent")).foregroundStyle(XbinColor.partAgent)
-                        Text(verbatim: agent.tileName(tilePath)).font(.subheadline.weight(.semibold)).foregroundStyle(Quiet.text(quiet)).lineLimit(1)
+                        Text(verbatim: name).font(.subheadline.weight(.semibold)).foregroundStyle(Quiet.text(quiet)).lineLimit(1)
                         if let card { Text(verbatim: card.harness).font(.caption).foregroundStyle(Quiet.secondary(quiet)).lineLimit(1) }
                     }
                     if let card {
@@ -528,7 +531,7 @@ struct AgentSessionCard: View {
                     }
                     .xbinSecondary()
                     // "Open Note's tile agent" / "Answer Note's tile agent"
-                    .accessibilityLabel(Text(verbatim: "\(card.button) \(agent.tileName(tilePath))'s tile agent"))
+                    .accessibilityLabel(Text(verbatim: "\(card.button) \(name)'s tile agent"))
                     .accessibilityHint(card.waits ? Text("It waits for you. Only you can answer.") : Text(verbatim: ""))
                     .accessibilityIdentifier("agent-session-open:\(id)")
                 }

@@ -159,6 +159,8 @@ public enum PermGroup {
         public var caution: String
         public var verb: String
         public var what: String
+        /// The tile it is about, where the session has several and the request says it ("" none).
+        public var tile = ""
         public var id: String { pid }
     }
 
@@ -188,8 +190,9 @@ public enum PermGroup {
         public var armsAt: Double?
     }
 
-    /// The group as drawn at `now` (a monotonic ms clock), from what the host keeps for it.
-    public static func state(_ lines: [PermissionRequest], _ st: inout Memory, now: Double, arm: Double = armMs) -> View {
+    /// The group as drawn at `now` (a monotonic ms clock), from what the host
+    /// keeps for it. `tiles`: the session's, where it has several.
+    public static func state(_ lines: [PermissionRequest], _ st: inout Memory, now: Double, arm: Double = armMs, tiles: [String] = []) -> View {
         if st.first == nil { st.first = now }
         let settled = st.settledAt
         var armsAt: Double?
@@ -203,7 +206,7 @@ public enum PermGroup {
             let c = caution(r)
             let (verb, what) = lineWords(r)
             rows.append(Row(pid: r.pid, ticked: st.ticks[r.pid] ?? c.isEmpty, armed: now >= from, late: seen >= (st.first ?? now) + arm,
-                            caution: c, verb: verb, what: what))
+                            caution: c, verb: verb, what: what, tile: TileFile.tile(of: r.toolCall, tiles: tiles)))
         }
         let ticked = rows.filter(\.ticked)
         let key = ticked.map(\.pid).joined(separator: ",")

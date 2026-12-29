@@ -32,6 +32,8 @@ public struct SessionTab: Equatable, Sendable, Identifiable {
     /// A sub-agent's tab (D345): its parent session's id ("" none). Its tab
     /// sits right after its parent's, and leads with ↳.
     public var parent: String = ""
+    /// Its session's tiles, as the directory lists them.
+    public var on = SessionTiles("")
 
     public init(key: String, kind: Kind, session: String? = nil, name: String = "", provider: String = "", vm: Bool = false,
                 ended: Bool = false, listed: Bool = false) {
@@ -39,10 +41,12 @@ public struct SessionTab: Equatable, Sendable, Identifiable {
         self.vm = vm; self.ended = ended; self.listed = listed
     }
 
-    /// The tab's label (web/frame-status.js `sessionLabel`): its name, else Bash
-    /// for a shell, the provider's name for an agent.
+    /// The tab's label (web/frame-status.js `sessionLabel`): its name, else
+    /// "orders and 5 more" on several tiles, Bash for a shell, the
+    /// provider's name for an agent.
     public func label(providerName: (String) -> String? = { _ in nil }) -> String {
         if !name.isEmpty { return name }
+        if on.several { return on.name }
         if kind == .shell { return "Bash" }
         if !provider.isEmpty { return providerName(provider) ?? provider }
         return "Agent"
@@ -86,6 +90,7 @@ public struct SessionTabs: Equatable, Sendable {
                 tabs[i].name = r.name
                 tabs[i].vm = r.vm
                 tabs[i].parent = r.parent
+                tabs[i].on = r.on
                 if r.kind == .agent, !r.provider.isEmpty { tabs[i].provider = r.provider }
                 tabs[i].listed = true
                 tabs[i].ended = false
@@ -97,6 +102,7 @@ public struct SessionTabs: Equatable, Sendable {
             var t = SessionTab(key: nextKey(), kind: r.kind == .agent ? .agent : .shell, session: r.id, name: r.name,
                                provider: r.provider, vm: r.vm, listed: true)
             t.parent = r.parent
+            t.on = r.on
             // a sub-agent's tab goes right after its parent's and its siblings' (D345, the web's frame-ide.js sync)
             if !r.parent.isEmpty, var at = tabs.firstIndex(where: { $0.session == r.parent }) {
                 while at + 1 < tabs.count, tabs[at + 1].parent == r.parent { at += 1 }
@@ -166,9 +172,11 @@ public struct SessionTabs: Equatable, Sendable {
         return tabs[(i + step % tabs.count + tabs.count) % tabs.count].key
     }
 
-    /// The tile's live sessions without a tab here (closed on this screen).
+    /// The tile's live sessions without a tab here: the ones closed on this
+    /// screen, and the ones that have it among their other tiles — their tab
+    /// is in their first tile's screen.
     public func running(_ entries: [TermDirectoryEntry], cwd: String) -> [TermDirectoryEntry] {
-        entries.filter { $0.cwd == cwd && closed.contains($0.id) }
+        entries.filter { $0.cwd == cwd ? closed.contains($0.id) : $0.on.has(cwd) }
     }
 }
 
@@ -199,11 +207,13 @@ public struct TileLauncher: Equatable, Sendable {
         public var loadable: Bool
         /// A sub-agent's (D345): the session that started it ("" none).
         public var parent: String
+        /// The tiles it had.
+        public var on: SessionTiles
 
         public init(id: String, provider: String, name: String = "", preview: String = "", turns: Int = 0, ended: String = "",
-                    loadable: Bool = false, parent: String = "") {
+                    loadable: Bool = false, parent: String = "", on: SessionTiles = SessionTiles("")) {
             self.id = id; self.provider = provider; self.name = name; self.preview = preview; self.turns = turns
-            self.ended = ended; self.loadable = loadable; self.parent = parent
+            self.ended = ended; self.loadable = loadable; self.parent = parent; self.on = on
         }
     }
 
@@ -217,6 +227,8 @@ public struct TileLauncher: Equatable, Sendable {
         public var resumable: Bool
         /// A sub-agent's (D345), listed right after the session that started it.
         public var sub: Bool = false
+        /// The tiles it had: a resume opens it on them again.
+        public var on: SessionTiles = SessionTiles("")
     }
 
     /// The VM switch, where VMs can run.
@@ -237,15 +249,17 @@ public struct TileLauncher: Equatable, Sendable {
     /// reason (`?all=1`, D229, D342): said, never offered.
     public var notOffered: [String]
 
+    /// `others`: the tiles added to this one, which every start here has too.
     /// `target`: what a new session calls, the last fact of each box's
     /// line (deploy-state.js `launcher().subtitle`, "target: dev"; "" when
     /// the tile has no deployments).
-    public init(tile: String, providers: [(id: String, name: String)], history: [Past], vmStatus: TermVMStatus?,
+    public init(tile: String, others: [String] = [], providers: [(id: String, name: String)], history: [Past], vmStatus: TermVMStatus?,
                 vmPref: Bool, target: String = "", notOffered: [String] = [], names: [String: String] = [:], now: Date = Date()) {
         self.notOffered = notOffered
         let vm = Self.wantVM(pref: vmPref, status: vmStatus)
         let tail = target.isEmpty ? [] : [target]
-        heading = "Start a session in \(tile)"
+        let on = SessionTiles(tile, others)
+        heading = "Start a session in \(on.several ? on.name : tile)"
         var boxes = [Box(kind: .shell, provider: "", title: "Bash",
                          facts: [vm ? "a shell in a VM sandbox" : "a shell in the sandbox"] + tail)]
         for p in providers {
@@ -264,11 +278,11 @@ public struct TileLauncher: Equatable, Sendable {
         // (a past session's coding agent by name, offered here or not)
         let name = { (id: String) in names[id] ?? providers.first { $0.id == id }?.name ?? id }
         recent = Self.nested(Array(history.prefix(8))).map { r in
-            let title = !r.name.isEmpty ? r.name : !r.preview.isEmpty ? r.preview : "\(r.provider) session"
+            let title = !r.name.isEmpty ? r.name : !r.preview.isEmpty ? r.preview : r.on.several ? r.on.name : "\(r.provider) session"
             let when = Self.ago(r.ended, now: now)
             return Recent(id: r.id, provider: r.provider, title: title,
-                          facts: [name(r.provider), "\(r.turns) turn\(r.turns == 1 ? "" : "s")", when].filter { !$0.isEmpty },
-                          resumable: r.loadable, sub: !r.parent.isEmpty && history.contains { $0.id == r.parent })
+                          facts: [name(r.provider), r.on.several ? r.on.countWords : "", "\(r.turns) turn\(r.turns == 1 ? "" : "s")", when].filter { !$0.isEmpty },
+                          resumable: r.loadable, sub: !r.parent.isEmpty && history.contains { $0.id == r.parent }, on: r.on)
         }
     }
 

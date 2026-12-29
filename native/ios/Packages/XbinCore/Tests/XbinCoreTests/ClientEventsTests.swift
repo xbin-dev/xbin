@@ -69,6 +69,15 @@ import Testing
     }
 
     /// Admins get every user's term events; the app follows only its own.
+    /// A session on several tiles: its event names the first as its tile and all in its data.
+    @Test func aTermEventSaysItsTiles() throws {
+        let ev = try #require(AppEvent.parse(#"{"type":"term","component":"apps/orders","data":{"op":"status","id":"s","status":"idle","tiles":["apps/orders","apps/shop"]}}"#))
+        guard case .term(let t) = ev else { return #expect(Bool(false)) }
+        #expect(t.component == "apps/orders" && t.tiles == ["apps/orders", "apps/shop"])
+        #expect(t.isOn("apps/orders") && t.isOn("apps/shop") && !t.isOn("apps/web"))
+        #expect(TermEvent(component: "apps/x", op: .open, id: "s").isOn("apps/x"))
+    }
+
     @Test func termEventsForThisUser() {
         #expect(TermEvent.homeKey(userID: "alice") == "alice")
         #expect(TermEvent.homeKey(userID: "a.b-c_d9") == "a.b-c_d9")

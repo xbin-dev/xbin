@@ -591,11 +591,14 @@ public struct AgentSessionRow: Sendable, Equatable, Identifiable {
     /// It came up signed out and waits for its person's sign-in, its brief
     /// held (xbind's `needsSignin`, D267).
     public var needsSignin: Bool = false
+    /// All its tiles, only when it has several; `tile` is the first.
+    public var tiles: [String] = []
 
     public init?(json: JSONValue) {
         guard let id = json["id"]?.stringValue, !id.isEmpty else { return nil }
         self.id = id
         needsSignin = json["needsSignin"]?.boolValue == true
+        tiles = (json["tiles"]?.arrayValue ?? []).compactMap(\.stringValue)
         tile = json["cwd"]?.stringValue ?? ""
         provider = json["provider"]?.stringValue ?? ""
         mode = json["mode"]?.stringValue ?? ""

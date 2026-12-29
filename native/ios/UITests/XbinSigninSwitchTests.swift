@@ -263,7 +263,7 @@ final class XbinSigninSwitchTests: XCTestCase {
         any(e, "agent-switch-now").tap()
         let alert = e.app.alerts["Stop the turn and switch to Personal?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 10), "asked first")
-        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "The running turn stops now")).firstMatch.exists, "what is lost")
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "What the turn already did stays")).firstMatch.exists, "what is lost")
         e.shot("switch-07-switch-now")
         alert.buttons["Stop and switch"].tap()
         XCTAssertTrue(anchorSays(e, "Personal"), "switched at once: \(anchor(e).label)")

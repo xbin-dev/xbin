@@ -56,9 +56,12 @@ public struct TermSessionInfo: Equatable, Sendable {
     public var vm: Bool
     /// This xbind sends `ack` and answers `ping` — predictive echo works (D70).
     public var echoAck: Bool
+    /// All its tiles, the first first, only when it has several.
+    public var tiles: [String]
 
     public init(id: String, net: String = "", label: String = "", scopes: [TermScope] = [], netNote: String = "",
-                baseOutdated: Bool = false, vm: Bool = false, echoAck: Bool = false) {
+                baseOutdated: Bool = false, vm: Bool = false, echoAck: Bool = false, tiles: [String] = []) {
+        self.tiles = tiles
         self.id = id; self.net = net; self.label = label; self.scopes = scopes; self.netNote = netNote
         self.baseOutdated = baseOutdated; self.vm = vm; self.echoAck = echoAck
     }
@@ -107,7 +110,7 @@ public enum TermCodec {
             return .session(TermSessionInfo(
                 id: c.id ?? "", net: c.net ?? "", label: c.label ?? "", scopes: c.scopes ?? [],
                 netNote: c.netNote ?? "", baseOutdated: c.baseOutdated ?? false, vm: c.vm ?? false,
-                echoAck: c.echoAck ?? false))
+                echoAck: c.echoAck ?? false, tiles: c.tiles ?? []))
         case "ack":
             guard let n = c.n else { return .ignored(op: "ack") }
             return .ack(n)
@@ -140,10 +143,11 @@ public enum TermCodec {
         var id, net, label, netNote: String?
         var scopes: [TermScope]?
         var baseOutdated, vm, echoAck: Bool?
+        var tiles: [String]?
         var n: UInt64?
         var t: Double?
 
-        enum K: String, CodingKey { case op, id, net, label, netNote, scopes, baseOutdated, vm, echoAck, n, t }
+        enum K: String, CodingKey { case op, id, net, label, netNote, scopes, baseOutdated, vm, echoAck, n, t, tiles }
 
         init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: K.self)
@@ -156,6 +160,7 @@ public enum TermCodec {
             baseOutdated = try? c.decodeIfPresent(Bool.self, forKey: .baseOutdated)
             vm = try? c.decodeIfPresent(Bool.self, forKey: .vm)
             echoAck = try? c.decodeIfPresent(Bool.self, forKey: .echoAck)
+            tiles = try? c.decodeIfPresent([String].self, forKey: .tiles)
             if let u = try? c.decodeIfPresent(UInt64.self, forKey: .n) { n = u }
             else if let d = try? c.decodeIfPresent(Double.self, forKey: .n), d.isFinite, d >= 0, d < 1.8e19 { n = UInt64(d) }
             t = try? c.decodeIfPresent(Double.self, forKey: .t)
@@ -191,15 +196,17 @@ public struct TermNewSession: Equatable, Sendable {
     public var api: Bool
     /// A VM sandbox (D89).
     public var vm: Bool
+    /// All its tiles, `cwd`'s among them, when it has several.
+    public var tiles: [String]
 
-    public init(cwd: String, net: String? = nil, gpu: String = "none", api: Bool = true, vm: Bool = false) {
-        self.cwd = cwd; self.net = net; self.gpu = gpu; self.api = api; self.vm = vm
+    public init(cwd: String, net: String? = nil, gpu: String = "none", api: Bool = true, vm: Bool = false, tiles: [String] = []) {
+        self.cwd = cwd; self.net = net; self.gpu = gpu; self.api = api; self.vm = vm; self.tiles = tiles
     }
 }
 
 public enum TermPaths {
     /// The socket's path and query, relative to the workspace origin:
-    /// `/ws/term?cwd=…&net=…&gpu=…&api=…[&vm=1]` or `/ws/term?session=…`
+    /// `/ws/term?cwd=…[&tiles=…&tiles=…]&net=…&gpu=…&api=…[&vm=1]` or `/ws/term?session=…`
     /// (the same parameters, in the same order, as bx-terminal sends).
     public static func socket(_ target: TermTarget) -> String {
         switch target {
@@ -207,6 +214,7 @@ public enum TermPaths {
             return "/ws/term?session=\(encodeURIComponent(id))"
         case .new(let o):
             var q = "cwd=\(encodeURIComponent(o.cwd))"
+            for t in SessionTiles(o.cwd, o.tiles).wire ?? [] { q += "&tiles=\(encodeURIComponent(t))" }
             if let net = o.net, !net.isEmpty { q += "&net=\(encodeURIComponent(net))" }
             q += "&gpu=\(encodeURIComponent(o.gpu.isEmpty ? "none" : o.gpu))"
             q += "&api=\(o.api ? "1" : "0")"

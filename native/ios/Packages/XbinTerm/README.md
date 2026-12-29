@@ -24,6 +24,8 @@ this package never imports it.
 | `TermSelection.swift` | The precise selection mode: drags by character/word/line over a `TermLineSource`, handles grabbed again, nudges, the copied text (soft wraps, wide glyphs, the last column) |
 | `TermTabletop.swift` | The iPhone Duo tabletop layout: terminal above the fold, key panel below, from the fold's rect and the keyboard's height |
 | `TermDirectory.swift` | The session directory (D73) and the new-session pickers' choices |
+| `SessionTiles.swift` | The tiles of a session: whether it is on one, its name, how many — asked by every list, badge and strip |
+| `TilePick.swift` | "Add tiles": xbind's list (`GET /term/sessions/tiles`), what is ticked, the groups, what stands grey |
 
 ## Gluing SwiftTerm to it
 

@@ -3,6 +3,7 @@ import UIKit
 import XbinAgent
 import XbinCore
 import XbinRenderer
+import XbinTerm
 
 // A tool card's views (moved out of AgentScreen.swift, which keeps the
 // screen and its rows): what an opened card shows inline, and the call
@@ -13,12 +14,13 @@ import XbinRenderer
 struct ToolContentView: View {
     let tool: ToolCall
     let model: AgentScreenModel
+    @Environment(\.sessionTiles) private var on
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             // the pictures it showed the agent (D398): what an image read's card is about
             if Media.shows(tool) { CallImagesView(tool: tool, media: model.media) }
-            if let set = ChangeSet(tool: tool) {
+            if let set = ChangeSet(tool: tool, tiles: on.wire ?? []) {
                 ChangedFilesList(set: set) { model.openReview(set, at: $0) }
             }
             if !tool.output.isEmpty {
@@ -51,9 +53,10 @@ struct ToolDetailSheet: View {
     let source: ReviewSource
     @State private var path: [Int] = []
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.sessionTiles) private var on
 
     var body: some View {
-        let set = ChangeSet(tool: tool)
+        let set = ChangeSet(tool: tool, tiles: on.wire ?? [])
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {

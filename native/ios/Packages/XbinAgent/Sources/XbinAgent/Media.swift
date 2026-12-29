@@ -36,6 +36,7 @@ public enum MediaWords {
     public static let refused = "You may not open this file"
     public static let goneVersion = "The version it read is no longer kept"
     public static let bad = "This image could not be drawn"
+    public static let inMore = "More than one of its tiles has this file" // (a path that names none of them)
     public static let show = "Show it large"
 
     public static func of(_ i: Int, _ n: Int) -> String { "\(i) of \(n)" }
@@ -98,6 +99,9 @@ public struct MediaItem: Sendable, Hashable, Identifiable {
     public var from: String
     /// Its place among the call's.
     var index: Int
+    /// The tile its path says it is in, where the session has several ("" it
+    /// has one, or the path doesn't say); `name` is then the path in it.
+    public var tile = ""
 }
 
 /// A call's images (one call, as its card shows them).
@@ -107,6 +111,7 @@ public struct CallImage: Sendable, Hashable {
     public var path: String
     public var name: String
     public var standing: MediaStanding
+    public var tile = ""
 }
 
 public enum Media {
@@ -118,10 +123,13 @@ public enum Media {
     /// The image file a finished read named when no picture came with it.
     public static func path(of t: ToolCall) -> String {
         guard t.kind == .read, t.status == .completed, t.images.isEmpty, t.otherImages == 0 else { return "" }
+        return named(t).first(where: isImageFile) ?? ""
+    }
+
+    private static func named(_ t: ToolCall) -> [String] {
         let a = t.rawInput
-        let named = [t.locations.first?.path, a?["file_path"]?.string, a?["path"]?.string, a?["filePath"]?.string, a?["abs_path"]?.string]
-            + t.locations.map(\.path) + t.diffs.map(\.path)
-        return named.compactMap { $0 }.first(where: isImageFile) ?? ""
+        let one = [t.locations.first?.path, a?["file_path"]?.string, a?["path"]?.string, a?["filePath"]?.string, a?["abs_path"]?.string]
+        return (one + t.locations.map(\.path) + t.diffs.map(\.path)).compactMap { $0 }
     }
 
     /// How a call's image is called: the file its arguments or location name.
@@ -132,13 +140,21 @@ public enum Media {
     }
 
     /// What one call showed: its pictures, or the image file it named alone.
-    public static func images(of t: ToolCall, tile: String = "") -> [CallImage] {
+    /// `tiles`: the session's where it has several — of the paths the call
+    /// names its file by, the one that says its tile is taken.
+    public static func images(of t: ToolCall, tile: String = "", tiles: [String] = []) -> [CallImage] {
+        func call(_ i: Int, _ image: ToolImage?, _ path: String, _ standing: MediaStanding) -> CallImage {
+            guard tiles.count > 1 else { return CallImage(index: i, image: image, path: path, name: shortName(path, tile: tile), standing: standing) }
+            let said = ([path] + named(t).filter(isImageFile)).first { TileFile.find($0, tiles: tiles) != nil } ?? path
+            let at = TileFile.find(said, tiles: tiles)
+            return CallImage(index: i, image: image, path: said, name: at?.path ?? shortName(said, tile: ""), standing: standing, tile: at?.tile ?? "")
+        }
         if !t.images.isEmpty {
             let n = name(of: t)
-            return t.images.enumerated().map { CallImage(index: $0, image: $1, path: n, name: shortName(n, tile: tile), standing: .seen) }
+            return t.images.enumerated().map { call($0, $1, n, .seen) }
         }
         let p = path(of: t)
-        return p.isEmpty ? [] : [CallImage(index: 0, image: nil, path: p, name: shortName(p, tile: tile), standing: .path)]
+        return p.isEmpty ? [] : [call(0, nil, p, .path)]
     }
 
     /// The call showed the agent a picture (drawn here or not), or named an image file it read.
@@ -173,15 +189,16 @@ public enum Media {
 
     /// The images of a transcript's items, oldest first, nested ones too.
     /// `who` reads at the top; `sub`: all of it is a sub-agent's, of the
-    /// session `from`.
-    public static func items(_ items: [TranscriptItem], who: String = "", sub: Bool = false, from: String = "", tile: String = "") -> [MediaItem] {
+    /// session `from`. `tiles`: the session's, where it has several.
+    public static func items(_ items: [TranscriptItem], who: String = "", sub: Bool = false, from: String = "", tile: String = "",
+                             tiles: [String] = []) -> [MediaItem] {
         var out: [MediaItem] = []
         func go(_ list: [TranscriptItem], _ row: String, _ who: String, _ sub: Bool) {
             for case .tool(let t) in list {
                 let row = row.isEmpty ? t.id : row
-                for x in images(of: t, tile: tile) {
+                for x in images(of: t, tile: tile, tiles: tiles) {
                     out.append(MediaItem(id: (from.isEmpty ? "" : from + "/") + "\(t.id):\(x.index)", call: t.id, row: row, image: x.image, path: x.path, name: x.name,
-                                         standing: x.standing, who: who, sub: sub, at: t.startedAt, from: from, index: x.index))
+                                         standing: x.standing, who: who, sub: sub, at: t.startedAt, from: from, index: x.index, tile: x.tile))
                 }
                 if !t.children.isEmpty { go(t.children, row, MediaWords.subWho(firstWords(t)), true) }
             }
