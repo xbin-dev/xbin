@@ -62,8 +62,9 @@ The answer:
 - `snapshot` — the page as text: an accessibility tree (roles, names,
   values), usable without vision. `frames[]` has one per frame of the page
   — in a screen render, one per tile.
-- `console` (errors and warnings), `pageErrors`, `requestsFailed`
-  (`{url, method, status | error}`) — what went wrong while it loaded. A
+- `console` (errors and warnings), `pageErrors` (what the page threw and
+  nobody caught), `requestsFailed` (`{url, method, status | error}`) — what
+  went wrong while it loaded, the page's own and nothing else. A
   shell rendered for a non-admin makes a few requests that are refused by
   design (`/status`, `/backends`, unset prefs): they are listed like any
   other.
@@ -150,6 +151,8 @@ ended.
 - **It reaches no network.** Only the workspace's own names resolve in the
   sandbox, and to xbind's socket; images, fonts or scripts from other sites
   fail to load, as on an offline machine.
+- **No service worker.** A page that registers one in a render waits for it
+  for good: the registration never completes, and never fails either.
 - **A partition is read, never made.** On a partitioned tile the render
   opens the caller's own partition, read-only. A partitioned tile the
   caller has never opened answers **409** ("open it once first"): a

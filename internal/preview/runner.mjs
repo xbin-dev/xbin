@@ -150,7 +150,15 @@ try {
   const context = await browser.newContext({
     viewport: { width: vp.width || 1280, height: vp.height || 800 },
     deviceScaleFactor: 1,
-    serviceWorkers: 'block',
+  });
+  // No service worker in a render: a registration is asked for and never
+  // completes, in every frame, so a page meets no error a person doesn't.
+  // Playwright's own switch (serviceWorkers: 'block') reads
+  // navigator.serviceWorker in every document. In a sandboxed one, as a
+  // tile's is, that read throws, and the answer named an error the page
+  // didn't make. The class is there to change without reading it.
+  await context.addInitScript(() => {
+    if (typeof ServiceWorkerContainer === 'function') ServiceWorkerContainer.prototype.register = () => new Promise(() => {});
   });
   const page = await context.newPage();
 
