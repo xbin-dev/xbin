@@ -65,32 +65,38 @@ func docOpDrawn(ctx context.Context, d *docHand, _ json.RawMessage) (any, []byte
 	if errors.Is(err, errDocTooBig) {
 		err = errDrawnBig
 	}
-	return said, []byte(page), whyNot(ctx, d.data, err)
+	return said, []byte(page), whyNot(ctx, d.docFile, err)
 }
 
 // whyNot is what is to be told of a file that can't be read as what its name
 // says (err): that there is nothing in it; that it is damaged, where it begins
 // as the package such a document is (most often it was cut off on its way
-// here). A package of other things is no such document, as err says.
-func whyNot(ctx context.Context, data []byte, err error) error {
-	of := "" // where such a package has its parts
+// here). A package of other things is no such document, as err says. What is
+// in an .xls or a .doc may be a web page, RTF or a text (a bank's program
+// writes one, a wiki's), and it is a workbook or a letter to whoever opens it
+// in Office: they are told what to do, not that it is none.
+func whyNot(ctx context.Context, f docFile, err error) error {
+	of, is := "", "" // where such a package has its parts, and what it is
 	switch err {
 	case errSheetNot:
-		of = "xl/"
+		of, is = "xl/", "an .xlsx"
 	case errWdNot:
-		of = "word/"
+		of, is = "word/", "a .docx"
 	case errDeckNot:
-		of = "ppt/"
+		of, is = "ppt/", "a .pptx"
 	default:
 		return err
 	}
-	if len(data) == 0 {
+	switch {
+	case len(f.data) == 0:
 		return errDocEmpty
-	}
-	if !bytes.HasPrefix(data, []byte("PK")) {
+	case bytes.HasPrefix(f.data, []byte("PK")):
+	case readKind(f.Name, f.Mime, nil) == "":
+		return errors.New("not " + is + ": save it as one to see it here")
+	default:
 		return err
 	}
-	p, broken := openOOX(ctx, data)
+	p, broken := openOOX(ctx, f.data)
 	if broken == nil && !slices.ContainsFunc(docKeys(p.files), func(name string) bool { return strings.HasPrefix(name, of) }) {
 		return err
 	}
@@ -130,7 +136,7 @@ func (d *docHand) open(ctx context.Context, kind string) (err error) {
 	default:
 		d.book, err = openSheets(ctx, d.data)
 	}
-	return whyNot(ctx, d.data, err)
+	return whyNot(ctx, d.docFile, err)
 }
 
 func docOpSheet(ctx context.Context, d *docHand, raw json.RawMessage) (any, []byte, error) {
@@ -160,7 +166,7 @@ func docOpSheet(ctx context.Context, d *docHand, raw json.RawMessage) (any, []by
 		debug.SetGCPercent(100)
 	}
 	if err := b.readSheet(ctx, d.data, sh); err != nil {
-		return nil, nil, whyNot(ctx, d.data, err)
+		return nil, nil, whyNot(ctx, d.docFile, err)
 	}
 	if !sh.data.calcDone {
 		said.Late = !b.calculate(ctx, d.data, q.Sheet, time.Now().Add(calcBudget))

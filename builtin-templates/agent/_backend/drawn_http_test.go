@@ -328,7 +328,7 @@ func TestDrawnRoute(t *testing.T) {
 		"minutes.doc":      {422, "an older .doc document: save it as .docx to see it here"},
 		"minutes":          {422, "an older .doc document: save it as .docx to see it here"},
 		"show.pps":         {422, "an older .ppt deck: save it as .pptx to see it here"},
-		"letter.doc":       {422, "not a Word document"},
+		"letter.doc":       {422, "not a .docx: save it as one to see it here"},
 		"none.pptx":        {422, "it has no slides"},
 		"old.docx":         {422, "an older .doc document: save it as .docx to see it here"},
 		"out/r.docx&sha=0": {200, ""}, // (a sum is asked about with a version)

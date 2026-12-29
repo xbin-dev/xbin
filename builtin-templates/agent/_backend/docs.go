@@ -346,7 +346,7 @@ func readDocumentHere(ctx context.Context, name, mime string, data []byte, args 
 		body, err = readCSV(data, name, toInt(args["offset"]), toInt(args["limit"]))
 	}
 	if err != nil {
-		return "", fmt.Errorf("%s: %v", name, whyNot(ctx, data, err))
+		return "", fmt.Errorf("%s: %v", name, whyNot(ctx, docFile{Name: name, Mime: mime, data: data}, err))
 	}
 	return lead + docClip(body), nil
 }
