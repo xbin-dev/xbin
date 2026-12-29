@@ -101,11 +101,12 @@ As with one tile: when the agent's turn ends, by itself, with nothing to press.
   new tile meets an old one is milliseconds, not the slowest build, and a new version that changes its
   stored data when it starts does so beside its old one for the slowest start, not the slowest compile.
   The barrier is two waits in the runner: before a compiled version starts, and right before it is
-  installed.
+  installed. Where the tiles don't fit into memory twice they start one after the other, once compiled.
 - Who doesn't wait: a tile whose old version isn't running (nobody is served by it, and another tile's
   start may be asking it), a person's partition, and at the second wait a VM backend with files (its
   old version has to stop before it starts).
-- A tile that fails to build or start keeps its old version, as today, and the others go live.
+- A tile that fails to build or start keeps its old version, as today, and the others go live. One that
+  doesn't start is started once more beside their new versions before it counts as failed.
   **xbin tells the agent in a message of its own** ("apps/stock doesn't build since your turn ended",
   with the compiler's words), and it goes on by itself, twice in a row at most.
 - `tile_build` without `tile` builds every tile with changes, together, one answer for each. A request

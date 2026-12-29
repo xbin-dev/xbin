@@ -558,6 +558,74 @@ func TestBuildOfWhatWasLetGoAndSavedSince(t *testing.T) {
 	}
 }
 
+// What was let go of goes back to the hold while it waits to be built, if its
+// tile is held again and was saved since, also a moment ago; then it goes
+// live with those saves, as one change.
+func TestTakeBack(t *testing.T) {
+	r := newSevRig()
+	w := Withheld{Paths: []string{"x.go", "y.go"}, Changed: 5, Restart: true, Saved: later()}
+	if r.t.TakeBack("apps/a", w) || len(r.settled) != 0 {
+		t.Error("given back though nobody holds it")
+	}
+	hs := held("apps/a", "apps/b")
+	r.t.HoldAll("s1", hs, true)
+	if r.t.TakeBack("apps/a", w) || r.t.StatusOf("apps/a").Changed != 0 {
+		t.Error("given back though nothing was saved since")
+	}
+	r.t.Settle = func(tiles []string) { // the watcher still has it
+		if !slices.Equal(tiles, []string{"apps/a"}) {
+			t.Errorf("settled %q", tiles)
+		}
+		if held, _ := r.t.withhold("apps/a", false, later(), paths("y.go", "z.go")); !held {
+			t.Error("a save wasn't held")
+		}
+	}
+	if !r.t.TakeBack("apps/a", w) {
+		t.Fatal("not given back though it is held and was saved since")
+	}
+	if got := r.t.StatusOf("apps/a"); got.Changed != 6 || !slices.Equal(got.Paths, []string{"x.go", "y.go", "z.go"}) {
+		t.Errorf("what waits now: %+v", got)
+	}
+	r.t.Settle = nil
+	var drove Changed
+	r.driving = func(l LetGo) { drove = l.Changed[0] }
+	r.t.HoldAll("s1", hs, false)
+	r.letGo(t)
+	r.t.HoldAll("s1", hs, false)
+	if drove.Tile != "apps/a" || drove.Changed != 6 || !drove.Restart {
+		t.Errorf("it went live as %+v", drove)
+	}
+	// the setting turned off: nothing is held
+	r.t.HoldAll("s1", hs, true)
+	r.save(t, "apps/a", "x.go")
+	r.t.Enabled = func() bool { return false }
+	if r.t.TakeBack("apps/a", w) {
+		t.Error("given back though nothing is held any more")
+	}
+}
+
+// Who asked for a build of it meanwhile gets one.
+func TestBuildOfWhatWasGivenBack(t *testing.T) {
+	r := newSevRig()
+	tiles, gate := []string{"apps/a", "apps/b"}, make(chan struct{})
+	r.driving = func(l LetGo) {
+		<-gate
+		l.Built(map[string]Built{"apps/a": {BuildResult: runner.BuildResult{OK: true, Gen: 5}},
+			"apps/b": {BuildResult: runner.BuildResult{Held: true}, Err: errors.New("it is held")}})
+	}
+	r.t.HoldAll("s1", held(tiles...), true)
+	r.save(t, "apps/a", "x.go")
+	r.save(t, "apps/b", "x.go")
+	r.t.HoldAll("s1", held(tiles...), false)
+	r.letGo(t)
+	r.t.HoldAll("s1", held(tiles...), true)
+	c := r.ask(t, tiles...)
+	close(gate)
+	if got := <-c; got["apps/a"].Gen != 5 || got["apps/b"].Gen != 2 || got["apps/b"].Err != nil || !slices.Equal(r.each, []string{" apps/b(0)"}) {
+		t.Errorf("answered %+v, built %q", got, r.each)
+	}
+}
+
 // A later let-go of the same tiles is the build one waits for then; and one
 // whose driver says nothing of a tile has built nothing of it.
 func TestLetGoOvertakesALetGo(t *testing.T) {

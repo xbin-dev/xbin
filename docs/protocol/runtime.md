@@ -875,6 +875,12 @@ the turn ends. What it changed is then one change:
   start, not to compile. On a tile by itself it is as long as its own start takes.
 - The `reload` events of all of them follow, also of the tiles that only have
   pages. On a tile by itself `reload` comes before the build, as ever.
+- **A tile that doesn't start is started once more** when the others have taken over:
+  its start may have asked one of them for something that only its new version has.
+  Nobody is told before that. Its phase stays `starting`, requests go to the version
+  before it (where there is none they get the start's error, and it is started again
+  after 10 s at the latest), and the log says that it is tried again. A second
+  `build-start` precedes that start. Only then does it fail, and its retries begin.
 - A tile that doesn't build or start keeps its version (`build-error`), and the
   others go live. Its own `reload` comes right before the `build-error`, not with
   theirs: as after a save, a `reload` after a failure means that the failure is over.
@@ -897,15 +903,27 @@ the turn ends. What it changed is then one change:
   who isn't using it. Only a turn's end of a session on several tiles does this:
   after a save, or a turn of a session on one tile, a backend that isn't running
   stays idle until its next request.
+- **Where memory is short** the tiles take over one after the other. That is when what
+  the running versions of them hold is more than what is free, in the machine and in
+  the cgroups xbind is in. All are compiled first, as ever. Then one starts and takes
+  over as soon as it is up, with its `build-ok` and its `reload`, and the next starts
+  once the version it replaced has ended.
+- **The next turn may begin before all are built.** A tile that still waits for its
+  turn to compile, or for the others before a start that reads its files (Python,
+  Node), and that has been saved again by then, isn't built: its change goes live with
+  those saves, when that turn ends. The others go on without it. No `reload` follows
+  for it, and where a `build-start` went out for it, a `build-ok` does: the version
+  before it serves on. A build that has begun goes on.
 - **Not waiting**: a person's partition, a tile a deploy or a restart is asked for
   meanwhile, and a VM backend with file resources once it is up: its old version
   has to stop before it starts, which it does when all are compiled. A save or a
-  grant that comes while a new version waits has it built again, in its place; the
-  others wait for that, also those that have started.
+  grant that comes while a new version is built or waits has it built again, in its
+  place; the others wait for that, also those that have started.
 - A paused tile, one whose live reload follows a deployment with an assigned
   branch, and one another session works on do what they do for a session on one
   tile: nothing, the branch check, and going live when that session stops.
-- **Build now** of one of the tiles is that tile's alone. The coding agent's
+- **Build now** of one of the tiles is that tile's alone: also where its new version
+  waits for the others, it is built and takes over by itself. The coding agent's
   `tile_build` without a tile builds all of them that have changes as one change.
 - **A turn that stops to ask** its person something lets go as well, and goes on once
   it is answered, while what it let go of may still be building. `tile_build` without
@@ -1017,7 +1035,10 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    can't be read). Kind memory (warn,
                                    passing): a backend under memory
                                    pressure at its cap that wasn't killed
-                                   — before D203 it was oom; pids (warn,
+                                   — before D203 it was oom; or one the
+                                   kernel ended because the machine had no
+                                   memory left, for an hour, without an
+                                   action: its own cap wasn't met; pids (warn,
                                    passing): at its pids cap. oom and pids
                                    of a session on several tiles (D441):
                                    one alert, its tile the first of them;

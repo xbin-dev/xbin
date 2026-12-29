@@ -149,7 +149,8 @@ func testOOMScores(t *testing.T, sb *nsSandbox) {
 		t.Fatal(err)
 	}
 	own := strings.TrimSpace(string(b))
-	if n, _ := strconv.Atoi(own); n >= 500 {
+	n, _ := strconv.Atoi(own)
+	if n >= 250 {
 		t.Logf("this process's oom_score_adj is %s already: a session can't be given less (not checked)", own)
 		return
 	}
@@ -159,8 +160,8 @@ func testOOMScores(t *testing.T, sb *nsSandbox) {
 	// The agent's, read from here with no session starting: it carries a
 	// session's score while it clones one (spawnSession), so a session
 	// reading /proc/1 would race the agent going back to its own.
-	if got, _ := os.ReadFile(filepath.Join("/proc", strconv.Itoa(sb.cmd.Process.Pid), "oom_score_adj")); string(got) != own+"\n" {
-		t.Errorf("the agent's oom_score_adj: %q, want %s (inherited)", got, own)
+	if got, _ := os.ReadFile(filepath.Join("/proc", strconv.Itoa(sb.cmd.Process.Pid), "oom_score_adj")); string(got) != strconv.Itoa(n+250)+"\n" {
+		t.Errorf("the agent's oom_score_adj: %q, want 250 above the %s of what started it", got, own)
 	}
 	uid := uint32(1000)
 	pid := strconv.Itoa(sb.cmd.Process.Pid)

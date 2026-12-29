@@ -149,7 +149,15 @@ func writeParentLimits(dir string, l Limits) error {
 // leaf. A name is a flat leaf or a nested one, as every reader takes it
 // (path): a deployment's backend leaf, a person's partition's (D203). 0
 // when cgroups are off or the leaf doesn't exist.
-func (m *Manager) OOMKills(name string) int64 {
+func (m *Manager) OOMKills(name string) int64 { return m.memEvents(name, "oom_kill") }
+
+// OOMs is how often a leaf itself was full with nothing left to reclaim
+// (memory.events oom), its subtree included. A kill in it (OOMKills) without
+// one was for memory that ran out above it: in a cgroup around it, or in the
+// machine.
+func (m *Manager) OOMs(name string) int64 { return m.memEvents(name, "oom") }
+
+func (m *Manager) memEvents(name, key string) int64 {
 	if !m.Enabled() {
 		return 0
 	}
@@ -157,7 +165,7 @@ func (m *Manager) OOMKills(name string) int64 {
 	if !ok || !nested && checkName(name) != nil {
 		return 0
 	}
-	return eventCount(filepath.Join(dir, "memory.events"), "oom_kill")
+	return eventCount(filepath.Join(dir, "memory.events"), key)
 }
 
 // Pids is how many processes this Manager's own cgroup holds, its leaves
@@ -318,4 +326,33 @@ func writeExisting(path, val string) error {
 		err = cerr
 	}
 	return err
+}
+
+// Held is what a leaf holds that only a swap could take from it, bytes:
+// ReadHeld of its directory.
+func (m *Manager) Held(name string) (int64, bool) {
+	if !m.Enabled() {
+		return 0, false
+	}
+	dir, _, ok := m.path(name)
+	if !ok {
+		return 0, false
+	}
+	return ReadHeld(dir)
+}
+
+// ReadHeld is memory.current of the cgroup at dir without what the kernel
+// takes back when it needs room: files it has read, and its own caches of
+// them. ok=false where it has no memory accounting.
+func ReadHeld(dir string) (n int64, ok bool) {
+	b, err := os.ReadFile(filepath.Join(dir, "memory.current"))
+	if err != nil {
+		return 0, false
+	}
+	n, _ = strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
+	stat := filepath.Join(dir, "memory.stat")
+	for _, k := range []string{"inactive_file", "active_file", "slab_reclaimable"} {
+		n -= eventCount(stat, k)
+	}
+	return max(n, 0), true
 }

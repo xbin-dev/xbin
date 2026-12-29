@@ -90,18 +90,24 @@ func (m *Manager) dropLeaf(leaf string) {
 // of its processes at the session's memory cap (D306).
 const oomNotice = "This session ran out of memory: the kernel ended one of its processes at the session's memory limit, the workspace's default for a sandbox (XBIN_LIMIT_MEM on the host)."
 
+// machineOOMNotice is what it says when that was for memory that ran out for
+// everybody, far below the session's limit as it may have been.
+const machineOOMNotice = "The machine xbin runs on ran out of memory: the kernel ended one of this session's processes for it."
+
 // leafOOMKills is how many processes the kernel's OOM killer ended in a
 // session's leaf: 0 for none, for a session without a leaf, and where the
-// Cgroup can't say. Read before dropLeaf — the count goes with the leaf.
-func (m *Manager) leafOOMKills(leaf string) int64 {
+// Cgroup can't say. machine: the leaf itself never was full. Read before
+// dropLeaf — the count goes with the leaf.
+func (m *Manager) leafOOMKills(leaf string) (n int64, machine bool) {
 	if leaf == "" || m.Cgroup == nil {
-		return 0
+		return 0, false
 	}
 	c, ok := m.Cgroup.(interface{ OOMKills(name string) int64 })
 	if !ok {
-		return 0
+		return 0, false
 	}
-	return c.OOMKills(leaf)
+	full, ok := m.Cgroup.(interface{ OOMs(name string) int64 })
+	return c.OOMKills(leaf), ok && full.OOMs(leaf) == 0
 }
 
 // noteOOM says, in an agent session's own log and in xbind's, that the
@@ -110,16 +116,19 @@ func (m *Manager) leafOOMKills(leaf string) int64 {
 // sees a session that stopped, and nothing else. Called as the session ends,
 // before its leaf is dropped.
 func (s *Session) noteOOM(m *Manager) {
-	n := m.leafOOMKills(s.leaf)
+	n, machine := m.leafOOMKills(s.leaf)
 	if n == 0 {
 		return
 	}
 	if s.agent.exit != nil {
+		s.agent.exit.machine.Store(machine)
 		s.agent.exit.oom.Store(n) // a start it ended says so (agentstart.go)
 	}
-	slog.Warn("agent session: the kernel's OOM killer ended a process at the session's memory cap", "id", s.ID, "tile", s.tile, "kills", n)
+	slog.Warn("agent session: the kernel's OOM killer ended a process of it", "id", s.ID, "tile", s.tile, "kills", n, "itsOwnLimit", !machine)
 	text := oomNotice
-	if n := min(1+len(s.others), maxCapTiles); n > 1 { // (severalLeaf)
+	if machine {
+		text = machineOOMNotice
+	} else if n := min(1+len(s.others), maxCapTiles); n > 1 { // (severalLeaf)
 		text = strings.Replace(text, "the workspace's default for a sandbox (", fmt.Sprintf("%d times the workspace's default for a sandbox, as it is on %d tiles (", n, 1+len(s.others)), 1)
 	}
 	s.logEvent(m, agent.New(EvNotice, noticeData{Text: text}))

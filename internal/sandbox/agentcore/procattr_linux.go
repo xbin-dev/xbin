@@ -164,7 +164,7 @@ func (c *Core) spawn(id int, argv0 string, argv []string, attr *os.ProcAttr) (*o
 
 // takeOOMScore sets the agent's own oom_score_adj to adj for session id's
 // spawn; it returns what puts the agent's own back, or nil when there is
-// nothing to put back (already adj, or not set: logged).
+// nothing to put back (at least adj already, or not set: logged).
 func (c *Core) takeOOMScore(id, adj int) (back func()) {
 	b, err := os.ReadFile(c.ownOOMScore)
 	if err != nil {
@@ -173,8 +173,8 @@ func (c *Core) takeOOMScore(id, adj int) (back func()) {
 	}
 	own := strings.TrimSpace(string(b))
 	want := strconv.Itoa(adj)
-	if own == want {
-		return nil
+	if n, err := strconv.Atoi(own); err == nil && n >= adj {
+		return nil // a session is never the one kept
 	}
 	if err := os.WriteFile(c.ownOOMScore, []byte(want), 0); err != nil {
 		c.o.Logf("session %d: oom_score_adj %d: %v", id, adj, err)

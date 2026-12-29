@@ -110,6 +110,46 @@ func TestNoteExitReadsOOMBeforeRemove(t *testing.T) {
 	(&Runner{}).noteExit(c, "main", inst, &log)
 }
 
+// A kill in a leaf that never was full itself is the machine's doing: it is
+// logged, told and named so, and nobody is asked to raise the tile's limit.
+// The next one, at the limit, is again what it was.
+func TestAKillByTheMachine(t *testing.T) {
+	cg := newFakeCgroup(tileCaps)
+	var tape oomTape
+	r := &Runner{cgOps: cg, LimitHooks: LimitHooks{OnOOM: tape.on}}
+	c := &registry.Component{Path: "apps/x"}
+	kill := func(gen int, n, above int64) (log string, ev []OOMEvent, words string) {
+		stays := r.joinLeaf("apps/x", "main", ckX, "b.sock", fakePid+9) // another version keeps the leaf, and its counts
+		seat := r.joinLeaf("apps/x", "main", ckX, "a.sock", fakePid)
+		cg.mu.Lock()
+		cg.kills[ckX], cg.above[ckX] = cg.kills[ckX]+n, cg.above[ckX]+above
+		cg.usage[ckX] = cgroup.Usage{MemMax: 2 << 30}
+		cg.mu.Unlock()
+		cg.exit(ckX, fakePid)
+		var b bytes.Buffer
+		inst := &instance{gen: gen, leaf: ckX, sock: "a.sock", seat: seat}
+		r.noteExit(c, "main", inst, &b)
+		_ = stays
+		return b.String(), tape.take(), r.looped(errors.New("loop"), "apps/x", inst).Error()
+	}
+	log, ev, words := kill(4, 1, 1)
+	if log != "--- gen 4: ended by the kernel: the machine had no memory left ---\n" || len(ev) != 1 || !ev[0].Machine || ev[0].Kills != 1 ||
+		words != "loop; the kernel ended it because the machine had no memory left" {
+		t.Errorf("by the machine: log %q, told %+v, the breaker %q", log, ev, words)
+	}
+	log, ev, words = kill(5, 2, 0)
+	if log != "--- gen 5: OOM-killed at memory.max 2 GiB ---\n" || len(ev) != 1 || ev[0].Machine || ev[0].Kills != 2 || words != "loop"+oomWords {
+		t.Errorf("at its limit: log %q, told %+v, the breaker %q", log, ev, words)
+	}
+	// a child of a backend that lives on: the alerts' poll says it
+	cg.mu.Lock()
+	cg.kills[ckX], cg.above[ckX] = cg.kills[ckX]+1, cg.above[ckX]+1
+	cg.mu.Unlock()
+	if h := r.AtLimitTile("apps/x"); len(h) != 1 || h[0].OOMKills != 1 || !h[0].Machine {
+		t.Errorf("polled: %+v", h)
+	}
+}
+
 // covers D203 — one count per leaf: blue/green's two generations share a
 // leaf, so the second exit tells only the kills since the first; the
 // alerts' poll (AtLimitTile) takes the kills of a live leaf, which the
@@ -307,7 +347,7 @@ func TestDeployBreakerNamesOOM(t *testing.T) {
 	s.crashes = []time.Time{now, now}
 	s.cur.leaf = "tile-x/d-main/backend"
 	s.mu.Unlock()
-	g.r.oom.mark("tile-x/d-main/backend", now, 2048)
+	g.r.oom.mark("tile-x/d-main/backend", now, 2048, false)
 	g.f.crash(g.c.Path, "main")
 	g.settle()
 	const loop = "backend crash-looping (3 exits); deploy a fixed checkpoint or restart it — see .xbin/log/apps~x-ebdae547.log"
