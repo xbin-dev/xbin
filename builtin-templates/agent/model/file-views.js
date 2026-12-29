@@ -71,7 +71,7 @@ export function pale(px) {
   return clear > 0 && light > all * 0.15 && dark < all * 0.02;
 }
 /** pictureType(f): the type its bytes are drawn as (a text's own route says text). */
-export const pictureType = (f) => (svg(f) ? 'image/svg+xml' : /^image\//.test(f.mime || '') ? f.mime : { bmp: 'image/bmp', avif: 'image/avif', ico: 'image/x-icon', heic: 'image/heic', heif: 'image/heif', tif: 'image/tiff', tiff: 'image/tiff' }[String(f.path).split('.').pop().toLowerCase()] || 'application/octet-stream');
+export const pictureType = (f) => (svg(f) ? 'image/svg+xml' : /^image\//.test(f.mime || '') ? f.mime : { bmp: 'image/bmp', avif: 'image/avif', ico: 'image/x-icon', heic: 'image/heic', heif: 'image/heif' }[String(f.path).split('.').pop().toLowerCase()] || 'application/octet-stream');
 /** gone(e): this version of the file isn't kept any more: there is a later one. */
 export const gone = (e) => !!e && e.status === 410;
 /** lasts(e): asking again gives the same answer. (Not so where there was no connection, the backend is only starting, or it took too long.) */
@@ -83,6 +83,7 @@ export const said = (e) => {
   const s = String((e && e.message) || e).replace(/: try again$/, '');
   if (gone(e)) return 'This version isn’t kept any more';
   if (/^(failed to fetch|load failed|networkerror)/i.test(s)) return 'No connection'; // (each browser's own words for it)
+  if (/^(error|HTTP) 5\d\d$/.test(s)) return 'No answer'; // (somebody on the way there said it, in no words)
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 /** fileIcon(f): its icon in the list. */

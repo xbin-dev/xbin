@@ -3,10 +3,10 @@
 // chat (file-pane.js). Which view a file has is model/file-views.js'.
 //
 // What reads a file runs in the backend's sandbox (a workbook, a Word
-// document, a deck: in a process of its own there, _backend/docproc.go; a
-// PDF: as WebAssembly) and answers with text, places and pictures; or it is
-// the browser's own (a picture, sound, film). A drawn document is a page in a
-// frame that runs nothing and loads nothing.
+// document, a deck, a scan: in a process of its own there,
+// _backend/docproc.go; a PDF: as WebAssembly) and answers with text, places
+// and pictures; or it is the browser's own (a picture, sound, film). A drawn
+// document is a page in a frame that runs nothing and loads nothing.
 //
 //   makeView(run, f, host) → {el, kind, load(f), moved(), focus(), close()} | null (it has none)
 //     host.current?()  the version there is now, where the one shown isn't kept

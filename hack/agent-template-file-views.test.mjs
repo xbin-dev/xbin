@@ -56,6 +56,7 @@ test('why a file isn\'t shown, and whether asking again helps', () => {
   assert.deepEqual([lasts(new TypeError('Failed to fetch')), lasts(null), gone(e(410)), gone(e(404)), gone(null)], [false, false, true, false, false]);
   assert.equal(said(e(410, 'pin.xlsx v1 is not kept (it is at v13)')), 'This version isn’t kept any more');
   assert.deepEqual(['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.'].map((m) => said(new TypeError(m))), Array(3).fill('No connection'));
+  assert.deepEqual(['error 502', 'HTTP 504', 'other documents are being read: try again', 'error 404'].map((m) => said(new Error(m))), ['No answer', 'No answer', 'Other documents are being read', 'Error 404']);
   // by itself it is asked for again, later each time, ten seconds later at most
   assert.deepEqual([1, 2, 3, 4, 40].map(pause), [1500, 3000, 6000, 10000, 10000]);
 });

@@ -115,6 +115,10 @@ part('what doesn\'t come', async () => {
   await page.evaluate(() => { window.__fail = (q) => (q === 'drawn' ? { status: 503, error: 'other documents are being read: try again' } : null); });
   await go(page, 'letter.docx'); await page.waitForSelector('#conv .shsay');
   ok('…with the way on said once', (await says()) === 'Other documents are being read | Try again', await says());
+  // whatever is said, it is all there
+  await page.evaluate(() => { window.__fail = (q) => (q === 'drawn' ? { status: 502, error: `the file can't be loaded: Get "http://unix/blob/${'c281af90'.repeat(20)}"` } : null); });
+  await go(page, 'letter.docx'); await page.waitForSelector('#conv .shsay');
+  ok('…words that are too long for a line are broken, not cut', await page.$eval('#conv .shsay', (e) => { const b = e.getBoundingClientRect(), r = e.querySelector('span').getBoundingClientRect(); return r.left >= b.left && r.right <= b.right && r.height > 60; }));
   // one that is left doesn't ask any more
   await go(page, 'old.doc'); await page.evaluate(() => { window.__n = 0; window.__fail = (q) => { if (q === 'drawn') window.__n++; return null; }; }); await page.waitForTimeout(1700);
   ok('…and one that was left isn\'t asked for again', (await page.evaluate(() => window.__n)) === 0);
