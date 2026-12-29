@@ -172,11 +172,7 @@ func (h *heldBook) ask(ctx context.Context, f *ReplFile, q sheetAsk) (said sheet
 		}
 	}
 	if h.p == nil {
-		data, err := agent.fileBytes(ctx, f)
-		if err != nil {
-			return said, err
-		}
-		if h.p, err = startDoc(ctx, docFile{Name: f.Path, Mime: f.Mime, data: data}); err != nil {
+		if h.p, err = startDoc(ctx, agent.asDoc(f)); err != nil {
 			h.p = nil
 			return said, err
 		}
@@ -201,14 +197,11 @@ func (h *heldBook) ask(ctx context.Context, f *ReplFile, q sheetAsk) (said sheet
 	return said, nil
 }
 
-// sheetKind is what GET /sheet can show a session file as: "xlsx" (.xlsm,
-// .xltx and .xltm too), "csv" (.tsv), or "" where it can't.
+// sheetKind is what GET /sheet can show a session file as: "xlsx", "csv"
+// (.tsv too), or "" where it can't.
 func sheetKind(f *ReplFile) string {
-	switch k := docKind(f.Path, f.Mime, nil); {
-	case k == "csv", k == "xlsx" && f.Binary:
+	if k := docKind(f.Path, f.Mime, nil); k == "csv" || k == "xlsx" && f.Binary {
 		return k
-	case f.Binary && strings.HasSuffix(strings.ToLower(f.Path), ".xltm"):
-		return "xlsx"
 	}
 	return ""
 }
@@ -310,7 +303,7 @@ func (s *bookShelf) answer(ctx context.Context, key string, f *ReplFile, q sheet
 	defer cancel()
 	was := h.p != nil
 	said, err := h.ask(ctx, f, q)
-	if was && docEnded(err) {
+	if was && docEnded(err) && ctx.Err() == nil {
 		said, err = h.ask(ctx, f, q) // (it was ended between two questions: the tile was short of memory. Once more)
 	}
 	return said.Answer, said.Late, err

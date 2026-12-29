@@ -43,7 +43,7 @@ var docEpoch = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
 const (
 	docReadMaxChars = 48 << 10
-	docToolTime     = 100 * time.Second // for one document
+	docToolTime     = 90 * time.Second // for one document
 )
 
 var docToolNames = map[string]bool{
@@ -140,28 +140,46 @@ func docKind(name, mime string, head []byte) string {
 	switch strings.ToLower(path.Ext(name)) {
 	case ".pdf":
 		return "pdf"
-	case ".docx", ".docm", ".dotx":
+	case ".docx", ".docm", ".dotx", ".dotm": // (templates, shows and what has macros are made of the same parts)
 		return "docx"
-	case ".xlsx", ".xlsm", ".xltx":
+	case ".xlsx", ".xlsm", ".xltx", ".xltm":
 		return "xlsx"
-	case ".pptx", ".pptm", ".potx":
+	case ".pptx", ".pptm", ".potx", ".potm", ".ppsx", ".ppsm":
 		return "pptx"
 	case ".csv", ".tsv":
 		return "csv"
 	}
-	switch {
-	case mime == mimePDF || bytes.HasPrefix(head, []byte("%PDF-")):
+	switch mime {
+	case mimePDF:
 		return "pdf"
-	case mime == mimeDocx:
-		return "docx"
-	case mime == mimeXlsx:
-		return "xlsx"
-	case mime == mimePptx:
-		return "pptx"
-	case mime == "text/csv" || mime == "application/csv" || mime == "text/tab-separated-values":
+	case "text/csv", "application/csv", "text/tab-separated-values":
 		return "csv"
 	}
+	for of, kind := range officeMimes {
+		if strings.HasPrefix(mime, of) {
+			return kind
+		}
+	}
+	if bytes.HasPrefix(head, []byte("%PDF-")) {
+		return "pdf"
+	}
 	return ""
+}
+
+// officeMimes: what the types of a kind of Office document begin with, its
+// templates and what has macros too. (An .xlsb, which is none, is
+// ms-excel.sheet.binary.)
+var officeMimes = map[string]string{
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.": "docx",
+	"application/vnd.openxmlformats-officedocument.spreadsheetml.":    "xlsx",
+	"application/vnd.openxmlformats-officedocument.presentationml.":   "pptx",
+	"application/vnd.ms-word.document.macroenabled":                   "docx",
+	"application/vnd.ms-word.template.macroenabled":                   "docx",
+	"application/vnd.ms-excel.sheet.macroenabled":                     "xlsx",
+	"application/vnd.ms-excel.template.macroenabled":                  "xlsx",
+	"application/vnd.ms-powerpoint.presentation.macroenabled":         "pptx",
+	"application/vnd.ms-powerpoint.slideshow.macroenabled":            "pptx",
+	"application/vnd.ms-powerpoint.template.macroenabled":             "pptx",
 }
 
 var kindName = map[string]string{"pdf": "PDF", "docx": "Word document", "xlsx": "Excel workbook", "pptx": "PowerPoint deck", "csv": "CSV"}
@@ -245,6 +263,8 @@ func readDocument(ctx context.Context, name, mime string, data []byte, args map[
 	case "":
 		return "", fmt.Errorf("%s isn't a document doc_read reads (PDF, .docx, .xlsx, .pptx, CSV) — file_read reads text, file_view images", name)
 	case "pdf":
+		ctx, cancel := context.WithTimeout(ctx, docToolTime)
+		defer cancel()
 		return readDocumentHere(ctx, name, mime, data, args)
 	}
 	var out string
@@ -260,10 +280,7 @@ func docAsked(ctx context.Context, f docFile, op string, args, out any) ([]byte,
 	ctx, cancel := context.WithTimeout(ctx, docToolTime)
 	defer cancel()
 	file, err := docOnce(ctx, f, op, args, out)
-	switch {
-	case errors.Is(err, context.DeadlineExceeded):
-		err = fmt.Errorf("%s: it takes longer than %v to read", f.Name, docToolTime)
-	case docEnded(err):
+	if docEnded(err) || errors.Is(err, errDocBusy) {
 		err = fmt.Errorf("%s: %w", f.Name, err)
 	}
 	return file, err
@@ -272,8 +289,6 @@ func docAsked(ctx context.Context, f docFile, op string, args, out any) ([]byte,
 // readDocumentHere is readDocument in the process it is called in.
 func readDocumentHere(ctx context.Context, name, mime string, data []byte, args map[string]any) (string, error) {
 	kind := docKind(name, mime, data[:min(len(data), 8)])
-	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
-	defer cancel()
 	lead := fmt.Sprintf("%s — %s, %s\n\n", name, kindName[kind], humanBytes(len(data)))
 	var body string
 	var err error

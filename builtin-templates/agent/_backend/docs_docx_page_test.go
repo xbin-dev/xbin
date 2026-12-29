@@ -205,7 +205,7 @@ func TestDocsDrawnCost(t *testing.T) {
 		defer cancel()
 		done := make(chan error, 1)
 		go func() {
-			page, err := drawSafely(ctx, "docx", data, "x.docx")
+			page, err := drawnHere(ctx, "x.docx", data)
 			if fault := drawnFault(page); err == nil && fault != "" {
 				err = errors.New(fault)
 			}
@@ -213,7 +213,7 @@ func TestDocsDrawnCost(t *testing.T) {
 		}()
 		select {
 		case err := <-done:
-			if !errors.Is(err, want) {
+			if fmt.Sprint(err) != fmt.Sprint(want) {
 				t.Errorf("%s: %v, want %v", name, err, want)
 			}
 		case <-time.After(30 * time.Second):
@@ -228,7 +228,7 @@ func TestDocsDrawnCost(t *testing.T) {
 	style := func(kind, s string) [2]string {
 		return [2]string{"styles", `<w:style w:type="` + kind + `" w:styleId="A"><w:name w:val="A"/>` + s + `</w:style>`}
 	}
-	within("names in one tag", docxOf(`<w:p `+strings.Repeat("a ", 10_000_000)+`/>`), errDocTooBig)
+	within("names in one tag", docxOf(`<w:p `+strings.Repeat("a ", 10_000_000)+`/>`), errDrawnBig)
 	within("names in a relationship", docxOf(para, [2]string{"rels", `<Relationship ` + strings.Repeat("a ", 10_000_000) + `/>`}), nil)
 	within("the stops of a style", docxOf(strings.Repeat(para, 10_000), style("paragraph", `<w:pPr><w:tabs>`+strings.Repeat(`<w:tab w:val="left" w:pos="1"/>`, 300_000)+`</w:tabs></w:pPr>`)), nil)
 	within("the cells of a style", docxOf(strings.Repeat(`<w:tbl><w:tblPr><w:tblStyle w:val="A"/></w:tblPr><w:tr>`+strings.Repeat(`<w:tc><w:p/></w:tc>`, 20)+`</w:tr></w:tbl>`, 500),
@@ -262,7 +262,7 @@ func TestDocsDrawnTurns(t *testing.T) {
 	doc := docxOf(`<w:p>`+wdPicXML(`r:embed="P"`, 100, 100, "")+`</w:p>`, [2]string{"rels", drawnRel("P", "image", "p.png")}, [2]string{"p.png", "FAILING!"})
 	for range cap(thumbSem) + 1 {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		if _, err := drawSafely(ctx, "docx", doc, "x.docx"); err != errDrawnBroken {
+		if _, err := drawnHere(ctx, "x.docx", doc); err == nil || err.Error() != errDocBroken.Msg {
 			t.Errorf("%v", err)
 		}
 		cancel()

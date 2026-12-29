@@ -1,11 +1,13 @@
 // docproc_ops.go — what is asked of the process that has a document
-// (docproc.go), and by whom: the agent's tools (docs.go) and the viewer of
-// workbooks (sheet_http.go).
+// (docproc.go), and by whom: the agent's tools (docs.go), the viewer of
+// workbooks (sheet_http.go) and of drawn documents (drawn_http.go).
 package main
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"path"
 	"runtime/debug"
 	"time"
 )
@@ -38,6 +40,28 @@ func docOpSheetWrite(ctx context.Context, d *docHand, raw json.RawMessage) (any,
 	made := sheetMade{sheetResult: res}
 	made.Preview, _ = xlsxPreviewHTML(ctx, out, d.Name)
 	return made, out, nil
+}
+
+// drawnSaid is what is said of a drawn page beside the page.
+type drawnSaid struct {
+	Count int `json:"count,omitempty"` // a deck's slides
+}
+
+// docOpDrawn draws a Word document or a deck as a page. (A deck leaves out
+// what its deadline has no time for.)
+func docOpDrawn(ctx context.Context, d *docHand, _ json.RawMessage) (any, []byte, error) {
+	var said drawnSaid
+	var page string
+	var err error
+	if name := path.Base(d.Name); docKind(d.Name, d.Mime, nil) == "pptx" {
+		page, said.Count, err = pptxDrawn(ctx, d.data, name)
+	} else {
+		page, err = drawDocx(ctx, d.data, name)
+	}
+	if errors.Is(err, errDocTooBig) {
+		err = errDrawnBig
+	}
+	return said, []byte(page), err
 }
 
 // --- a workbook looked at -----------------------------------------------------------

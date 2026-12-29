@@ -62,7 +62,13 @@ type docFile struct {
 	Name string `json:"name"`
 	Mime string `json:"mime,omitempty"`
 	data []byte
-	mem  int // what its reader may take (0: by its size, docMem)
+	load func(context.Context) ([]byte, error) // …or where they come from, once there is room to read them
+	mem  int                                   // what its reader may take (0: by its size, docMem)
+}
+
+// asDoc is a session file as a document.
+func (ag *Agent) asDoc(f *ReplFile) docFile {
+	return docFile{Name: f.Path, Mime: f.Mime, mem: docMem(f.Bytes), load: func(ctx context.Context) ([]byte, error) { return ag.fileBytes(ctx, f) }}
 }
 
 // docMem is what the reader of a document may take: a small file that wants
@@ -78,11 +84,14 @@ type docError struct {
 
 func (e *docError) Error() string { return e.Msg }
 
-// What became of a process that ended without an answer.
 var (
+	// What became of a process that ended without an answer.
 	errDocMemory = &docError{"too large to be read here", http.StatusUnprocessableEntity}
 	errDocSlow   = &docError{"it takes too long to read", http.StatusUnprocessableEntity}
 	errDocFailed = &docError{"it can't be read: its reader failed", http.StatusUnprocessableEntity}
+
+	errDocBroken = &docError{"damaged: it can't be read", http.StatusUnprocessableEntity} // (its reader panicked over it)
+	errDocBusy   = &docError{"other documents are being read: try again", http.StatusServiceUnavailable}
 )
 
 func docEnded(err error) bool {
@@ -90,8 +99,9 @@ func docEnded(err error) bool {
 }
 
 type docQuestion struct {
-	Op   string          `json:"op"`
-	Args json.RawMessage `json:"args,omitempty"`
+	Op    string          `json:"op"`
+	Args  json.RawMessage `json:"args,omitempty"`
+	Until time.Time       `json:"until,omitzero"` // when the one who asks has gone: this process with them
 }
 
 type docAnswer struct {
@@ -106,8 +116,8 @@ type docHand struct {
 	book *viewBook // a workbook opened to be looked at
 }
 
-// docOp answers one question: with a value that JSON carries and, where it
-// makes a file, that file's bytes.
+// docOp answers one question before ctx ends: with a value that JSON carries
+// and, where it makes a file or a page, that one's bytes.
 type docOp func(ctx context.Context, d *docHand, args json.RawMessage) (any, []byte, error)
 
 var (
@@ -121,6 +131,7 @@ func init() {
 		"text":       docOpText,
 		"sheetWrite": docOpSheetWrite,
 		"sheet":      docOpSheet,
+		"drawn":      docOpDrawn,
 		"probe":      docProbe,
 	}
 	if mem, _ := strconv.Atoi(os.Getenv(docProcEnv)); mem > 0 {
@@ -132,6 +143,7 @@ func init() {
 // --- the process that reads ---------------------------------------------------------
 
 func docProcMain(mem int) {
+	log.SetFlags(0) // (what it says goes to the backend's log: heard)
 	debug.SetMaxStack(docProcStack)
 	debug.SetMemoryLimit(int64(mem) * 7 / 10)
 	_, _ = time.Now().Zone() // (the zone's file is read now or never)
@@ -157,23 +169,32 @@ func docProcMain(mem int) {
 }
 
 func (d *docHand) answer(q docQuestion) (a docAnswer, file []byte) {
+	refuse := func(e *docError) docAnswer { return docAnswer{Error: e.Msg, Code: e.Code} }
 	defer func() {
-		if r := recover(); r != nil {
-			a, file = docAnswer{Error: fmt.Sprintf("the document can't be read: %v", r), Code: http.StatusUnprocessableEntity}, nil
+		if why := recover(); why != nil {
+			logf("a document broke its reader (%s): %v", q.Op, why)
+			a, file = refuse(errDocBroken), nil
 		}
 	}()
 	op := docOps[q.Op]
 	if op == nil {
 		return docAnswer{Error: "no such question", Code: http.StatusInternalServerError}, nil
 	}
-	// (the asker has the deadline: past it this process is ended)
-	v, file, err := op(context.Background(), d, q.Args)
-	if err != nil {
-		a.Error, a.Code = err.Error(), http.StatusUnprocessableEntity
-		if e := (*docError)(nil); errors.As(err, &e) {
-			a.Code = e.Code
+	ctx := context.Background()
+	if !q.Until.IsZero() {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, q.Until)
+		defer cancel()
+	}
+	v, file, err := op(ctx, d, q.Args)
+	if e := (*docError)(nil); err != nil {
+		switch {
+		case ctx.Err() != nil:
+			return refuse(errDocSlow), nil
+		case errors.As(err, &e):
+			return refuse(e), nil
 		}
-		return a, nil
+		return refuse(&docError{err.Error(), http.StatusUnprocessableEntity}), nil
 	}
 	if a.Out, err = json.Marshal(v); err != nil {
 		return docAnswer{Error: err.Error(), Code: http.StatusInternalServerError}, nil
@@ -260,15 +281,15 @@ func (r *docRoomT) take(ctx context.Context, n int, short func()) error {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for i, x := range r.line {
-		if x == w {
-			r.line = append(r.line[:i:i], r.line[i+1:]...)
-			r.nextLocked()
-			return ctx.Err()
-		}
+	if i := slices.Index(r.line, w); i >= 0 {
+		r.line = slices.Delete(r.line, i, i+1)
+	} else {
+		r.taken -= w.n // (it came as this gave up)
 	}
-	r.taken -= w.n // (it came as this gave up)
 	r.nextLocked()
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return errDocBusy
+	}
 	return ctx.Err()
 }
 
@@ -326,6 +347,12 @@ var (
 // startDoc starts a process and gives it the document. Its memory is the
 // caller's to take from docRoom, and the process the caller's to close.
 func startDoc(ctx context.Context, f docFile) (*docProc, error) {
+	if f.load != nil {
+		var err error
+		if f.data, err = f.load(ctx); err != nil {
+			return nil, err
+		}
+	}
 	p := &docProc{mem: f.mem, said: &headTail{max: 4 << 10}, ended: make(chan struct{})}
 	if p.mem == 0 {
 		p.mem = docMem(len(f.data))
@@ -359,11 +386,7 @@ func startDoc(ctx context.Context, f docFile) (*docProc, error) {
 	p.in, p.inW, p.out, p.outR = bufio.NewWriterSize(inW, 1<<16), inW, bufio.NewReaderSize(outR, 1<<16), outR
 	go func() { // (waited for from the start: one that ends by itself leaves nothing behind)
 		_ = p.cmd.Wait()
-		if said := p.said.out().Head; strings.HasPrefix(said, docNotSealed) {
-			docUnsealed.Do(func() {
-				log.Printf("agent: documents are read by a process that isn't locked down: %s", clip(said, 300))
-			})
-		}
+		p.heard()
 		close(p.ended)
 	}()
 	if err := p.within(ctx, func() error { return writeDocMsg(p.in, f, f.data) }); err != nil {
@@ -383,6 +406,18 @@ func (p *docProc) close() {
 	})
 }
 
+// heard logs what the process wrote to its stderr.
+func (p *docProc) heard() {
+	said := p.said.out().Head
+	if rest, ok := strings.CutPrefix(said, docNotSealed); ok {
+		rest, said, _ = strings.Cut(rest, "\n")
+		docUnsealed.Do(func() { logf("documents are read by a process that isn't locked down: %s", clip(rest, 300)) })
+	}
+	if said = strings.TrimSpace(said); said != "" {
+		logf("a document's reader said: %s", clip(said, 300))
+	}
+}
+
 // within runs f, which waits on the process, until ctx is done: the process
 // is ended then, and f with it.
 func (p *docProc) within(ctx context.Context, f func() error) error {
@@ -390,6 +425,9 @@ func (p *docProc) within(ctx context.Context, f func() error) error {
 	err := f()
 	if !stop() || ctx.Err() != nil {
 		p.close()
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return errDocSlow
+		}
 		return ctx.Err()
 	}
 	if err == nil {
@@ -406,9 +444,7 @@ func (p *docProc) within(ctx context.Context, f func() error) error {
 
 // why says what became of a process that gave no answer.
 func (p *docProc) why(err error) error {
-	said := p.said.out().Head
-	first, _, _ := strings.Cut(strings.TrimSpace(strings.TrimPrefix(said, docNotSealed)), "\n")
-	out := errDocFailed
+	said, out := p.said.out().Head, errDocFailed
 	select {
 	case <-p.ended:
 		st := p.cmd.ProcessState
@@ -420,24 +456,26 @@ func (p *docProc) why(err error) error {
 			slices.ContainsFunc([]string{"out of memory", "cannot allocate memory", "stack exceeds", "pthread_create failed"}, func(w string) bool { return strings.Contains(said, w) }):
 			out = errDocMemory
 		}
-		log.Printf("agent: a document's reader ended without an answer (%v; %v): %s", st, err, clip(first, 300))
+		logf("a document's reader ended without an answer (%v; %v)", st, err)
 	default:
-		log.Printf("agent: a document's reader answered nonsense (%v): %s", err, clip(first, 300))
+		logf("a document's reader answered nonsense (%v)", err)
 	}
 	return out
 }
 
 // ask puts a question to the process: the answer's value goes to out, and a
-// file it made is returned. An error is the document's (docError) or ctx's;
-// after one of ctx's, or one of docEnded's, the process is gone.
+// file it made is returned. An error is a docError, or ctx's where the asker
+// left; after that, or one of docEnded's, the process is gone.
 func (p *docProc) ask(ctx context.Context, op string, args, out any) (file []byte, err error) {
 	raw, err := json.Marshal(args)
 	if err != nil {
 		return nil, err
 	}
+	q := docQuestion{Op: op, Args: raw}
+	q.Until, _ = ctx.Deadline()
 	var a docAnswer
 	if err = p.within(ctx, func() error {
-		if err := writeDocMsg(p.in, docQuestion{Op: op, Args: raw}, nil); err != nil {
+		if err := writeDocMsg(p.in, q, nil); err != nil {
 			return err
 		}
 		file, err = readDocMsg(p.out, &a)

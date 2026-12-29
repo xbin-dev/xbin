@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -142,6 +144,38 @@ func drawnText(t testing.TB, page string) string {
 	return strings.Join(out, "\n")
 }
 
+// drawnHere draws a document the way its process does, in this one.
+func drawnHere(ctx context.Context, name string, data []byte) (string, error) {
+	q := docQuestion{Op: "drawn"}
+	q.Until, _ = ctx.Deadline()
+	a, page := (&docHand{docFile: docFile{Name: name, data: data}}).answer(q)
+	if a.Error != "" {
+		return "", &docError{a.Error, a.Code}
+	}
+	return string(page), nil
+}
+
+// readers counts the processes this one has started for documents, those
+// that ended and were never waited for too.
+func readers(t *testing.T) (n int) {
+	t.Helper()
+	all, err := os.ReadDir("/proc")
+	if err != nil {
+		t.Skip("no /proc")
+	}
+	for _, d := range all {
+		b, err := os.ReadFile("/proc/" + d.Name() + "/stat")
+		if _, no := strconv.Atoi(d.Name()); no != nil || err != nil {
+			continue
+		}
+		_, rest, _ := strings.Cut(string(b), ") ")
+		if f := strings.Fields(rest); len(f) > 1 && f[1] == strconv.Itoa(os.Getpid()) {
+			n++
+		}
+	}
+	return n
+}
+
 func TestDrawnRoute(t *testing.T) {
 	ag, mux := accessFixture(t)
 	ctx := context.Background()
@@ -177,6 +211,14 @@ func TestDrawnRoute(t *testing.T) {
 	put("out/r.docx", mimeDocx, docxOf("<w:p><w:r><w:t>the first form</w:t></w:r></w:p>"))
 	put("out/r.docx", mimeDocx, docxOf("<w:p><w:r><w:t>the second form</w:t></w:r></w:p>"))
 	put("t.dotm", "application/octet-stream", docxOf("<w:p><w:r><w:t>a template</w:t></w:r></w:p>"))
+	slide := func(text string) string {
+		return pvSlideXML("", pvPh(`type="title"`, `<a:p><a:r><a:t>`+text+`</a:t></a:r></a:p>`))
+	}
+	put("out/deck.pptx", mimePptx, pvDeckOf(t, []string{slide("As it was")}, nil))
+	put("out/deck.pptx", mimePptx, pvDeckOf(t, []string{slide("As it is"), slide("Two")}, nil))
+	put("show.ppsx", "application/octet-stream", pvDeckOf(t, []string{slide("A show")}, nil))
+	put("junk.pptx", mimePptx, []byte("PK\x03\x04 no deck"))
+	put("none.pptx", mimePptx, pvDeckOf(t, nil, nil))
 	put("shot.png", "image/png", tinyPNG(t, 4, 4))
 	put("junk.docx", mimeDocx, []byte("\x01\x02 no document"))
 	put("zip.docx", mimeDocx, zipOf(t, [2]string{"other.txt", "x"}))
@@ -209,6 +251,19 @@ func TestDrawnRoute(t *testing.T) {
 	if w := get(asAlice, "t.dotm", ""); w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte("a template")) {
 		t.Fatalf("a template: %d %s", w.Code, w.Body.String())
 	}
+	deck := func(q string, version, count int, says string) string {
+		t.Helper()
+		var got drawnPage
+		w := get(asAlice, q, "")
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != 200 || got.Version != version || got.Kind != "pptx" || got.Count != count || !strings.Contains(got.HTML, says) {
+			t.Fatalf("%s: %d %v %+v", q, w.Code, err, got)
+		}
+		return w.Header().Get("ETag")
+	}
+	if now, was := deck("out/deck.pptx", 2, 2, "As it is"), deck("out/deck.pptx&v=1", 1, 1, "As it was"); now == was {
+		t.Fatal("a deck and the one before it are the same page")
+	}
+	deck("show.ppsx", 1, 1, "A show")
 	if w := get(asBob, "out/r.docx", ""); w.Code != 404 {
 		t.Fatalf("bob looks at alice's private document: %d", w.Code)
 	}
@@ -226,6 +281,8 @@ func TestDrawnRoute(t *testing.T) {
 		"zip.docx":         {422, "not a Word document"},
 		"sheet.docx":       {422, "not a Word document"},
 		"locked.docx":      {422, "protected by a password"},
+		"junk.pptx":        {422, "not a PowerPoint deck"},
+		"none.pptx":        {422, "it has no slides"},
 		"old.docx":         {422, "an older .doc document: save it as .docx to see it here"},
 		"out/r.docx&sha=0": {200, ""}, // (a sum is asked about with a version)
 	} {
@@ -242,7 +299,7 @@ func TestDrawnRoute(t *testing.T) {
 }
 
 // Many ask at once and half of them go away: everybody who waits is answered,
-// and nobody's turn is kept.
+// and no turn, no memory and no process is kept.
 func TestDrawnMany(t *testing.T) {
 	ag, mux := accessFixture(t)
 	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
@@ -251,6 +308,7 @@ func TestDrawnMany(t *testing.T) {
 	if _, _, _, err := ag.putFileData(context.Background(), id, "d.docx", doc, mimeDocx, nil); err != nil {
 		t.Fatal(err)
 	}
+	before, room := readers(t), docRoom.taken
 	var wg sync.WaitGroup
 	for i := range 16 {
 		wg.Add(1)
@@ -275,15 +333,7 @@ func TestDrawnMany(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if len(drawnSem) != 0 || len(thumbSem) != 0 {
-		t.Fatalf("turns still taken: %d of drawing, %d of pictures", len(drawnSem), len(thumbSem))
-	}
-}
-
-func TestDrawnPanicIsABrokenFile(t *testing.T) {
-	drawnKinds["test"] = func(context.Context, []byte, string) (string, error) { panic("index out of range") }
-	defer delete(drawnKinds, "test")
-	if out, err := drawSafely(context.Background(), "test", nil, "x"); out != "" || err != errDrawnBroken {
-		t.Fatalf("%q %v", out, err)
+	if docRoom.taken != room || len(docRoom.line) != 0 || readers(t) != before {
+		t.Fatalf("%d bytes are still taken, %d wait, %d processes are left", docRoom.taken-room, len(docRoom.line), readers(t)-before)
 	}
 }

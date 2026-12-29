@@ -6,11 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -23,7 +21,7 @@ import (
 // (a variable of the package is there before any init, and so in the process
 // that init turns into a document's reader)
 var _ = func() bool {
-	docProbe = func(_ context.Context, d *docHand, raw json.RawMessage) (any, []byte, error) {
+	docProbe = func(ctx context.Context, d *docHand, raw json.RawMessage) (any, []byte, error) {
 		var what string
 		_ = json.Unmarshal(raw, &what)
 		switch what {
@@ -54,6 +52,9 @@ var _ = func() bool {
 		case "nonsense":
 			_, _ = os.Stdout.WriteString(strings.Repeat("nonsense", 100))
 			select {}
+		case "wait": // (as a reader that looks at its deadline does)
+			<-ctx.Done()
+			return nil, nil, ctx.Err()
 		case "zone":
 			z, _ := time.Now().Zone()
 			return z, nil, nil
@@ -160,6 +161,36 @@ func reachesNothing(t *testing.T) {
 	}
 }
 
+// limited: a reader has these limits, which it can't raise again, of memory
+// and of processor time.
+func limited(t *testing.T, mem, cpu int) {
+	t.Helper()
+	p, err := startDoc(context.Background(), docFile{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.close()
+	var n int
+	if _, err := p.ask(context.Background(), "probe", "", &n); err != nil { // (it has answered: it is locked)
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/limits", p.cmd.Process.Pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	have := map[string]string{}
+	for _, l := range strings.Split(string(b), "\n") {
+		if len(l) > 40 {
+			have[strings.TrimSpace(l[:26])] = strings.Join(strings.Fields(l[26:])[:2], " ")
+		}
+	}
+	for what, want := range map[string]int{"Max data size": mem, "Max cpu time": cpu, "Max file size": 0, "Max core file size": 0, "Max open files": 64, "Max locked memory": 0} {
+		if is := fmt.Sprintf("%d %d", want, want); have[what] != is {
+			t.Errorf("%s: %q, want %q", what, have[what], is)
+		}
+	}
+}
+
 // The process that reads a document can reach nothing: no file, no
 // connection, no program, no other process, no key of the tile's.
 func TestDocProcReachesNothing(t *testing.T) {
@@ -168,6 +199,7 @@ func TestDocProcReachesNothing(t *testing.T) {
 	}
 	t.Setenv("XBIN_TOKEN", "a-key-of-the-tile")
 	reachesNothing(t)
+	limited(t, docMem(0), docProcCPU)
 	t.Run("nor where lower limits are there already", func(t *testing.T) {
 		self, err := os.Executable()
 		if err != nil {
@@ -176,9 +208,10 @@ func TestDocProcReachesNothing(t *testing.T) {
 		was := docCommand
 		defer func() { docCommand = was }()
 		docCommand = func() []string {
-			return []string{"/bin/sh", "-c", `ulimit -Hd 900000; ulimit -Ht 90; exec ` + self}
+			return []string{"/bin/sh", "-c", `ulimit -d 350000 && ulimit -t 90 && exec ` + self}
 		}
 		reachesNothing(t)
+		limited(t, 350000<<10, 90)
 	})
 	p, err := startDoc(context.Background(), docFile{})
 	if err != nil {
@@ -197,7 +230,7 @@ func TestDocProcReachesNothing(t *testing.T) {
 // Whatever a document does to the process that reads it, this one gets an
 // error that says what it was, in time, and nothing of it is left.
 func TestDocProcEndsAlone(t *testing.T) {
-	for what, want := range map[string]error{"deep": errDocMemory, "eat": errDocMemory, "leave": errDocFailed, "nonsense": errDocFailed, "spin": context.DeadlineExceeded} {
+	for what, want := range map[string]error{"deep": errDocMemory, "eat": errDocMemory, "leave": errDocFailed, "nonsense": errDocFailed, "spin": errDocSlow} {
 		if docRace && what == "eat" {
 			continue // (nothing would stop it)
 		}
@@ -228,8 +261,8 @@ func TestDocProcEndsAlone(t *testing.T) {
 		t.Fatalf("the next document: %d %v", n, err)
 	}
 	var e *docError
-	if err := probe(context.Background(), "panic", &n); !errors.As(err, &e) || e.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("a panic is the document's error: %v", err)
+	if err := probe(context.Background(), "panic", &n); !errors.As(err, &e) || *e != *errDocBroken {
+		t.Fatalf("a panic is the document's error, and what it says is for the log: %v", err)
 	}
 }
 
@@ -248,6 +281,23 @@ func TestDocProcAnswersOneAfterTheOther(t *testing.T) {
 	}
 	if n := p.takes(); n < 1<<20 || n > 512<<20 && !docRace {
 		t.Fatalf("it takes %d bytes", n)
+	}
+}
+
+// What reads knows how long the one who asked waits, and may say by itself
+// that it was too long: the two are the same to who reads it.
+func TestDocProcKnowsItsDeadline(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	var out any
+	if err := probe(ctx, "wait", &out); err == nil || err.Error() != errDocSlow.Msg {
+		t.Fatal(err)
+	}
+	// somebody who leaves has no answer to read
+	gone, leave := context.WithCancel(context.Background())
+	time.AfterFunc(100*time.Millisecond, leave)
+	if err := probe(gone, "spin", &out); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
 	}
 }
 
@@ -272,7 +322,7 @@ func TestDocRoom(t *testing.T) {
 	short := false
 	ctx, cancel := context.WithTimeout(bg, 20*time.Millisecond)
 	defer cancel()
-	if err := r.take(ctx, 5, func() { short = true }); err == nil || !short || r.taken != 6 || len(r.line) != 0 {
+	if err := r.take(ctx, 5, func() { short = true }); err != errDocBusy || !short || r.taken != 6 || len(r.line) != 0 {
 		t.Fatalf("5 of 4: %v, %d taken, %d wait", err, r.taken, len(r.line))
 	}
 	got := make(chan int, 2)
@@ -290,27 +340,6 @@ func TestDocRoom(t *testing.T) {
 	if err := r.take(bg, 1000, func() { r.give(1) }); err != nil || r.taken != 10 { // more than there is: all of it
 		t.Fatalf("%v, %d taken", err, r.taken)
 	}
-}
-
-// readers counts the processes this one has started for documents, those
-// that ended and were never waited for too.
-func readers(t *testing.T) (n int) {
-	t.Helper()
-	all, err := os.ReadDir("/proc")
-	if err != nil {
-		t.Skip("no /proc")
-	}
-	for _, d := range all {
-		b, err := os.ReadFile("/proc/" + d.Name() + "/stat")
-		if _, no := strconv.Atoi(d.Name()); no != nil || err != nil {
-			continue
-		}
-		_, rest, _ := strings.Cut(string(b), ") ")
-		if f := strings.Fields(rest); len(f) > 1 && f[1] == strconv.Itoa(os.Getpid()) {
-			n++
-		}
-	}
-	return n
 }
 
 // A workbook whose formulas wait for each other deeper than Go's stack goes

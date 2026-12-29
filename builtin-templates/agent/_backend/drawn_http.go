@@ -3,16 +3,17 @@
 // /raw: a viewer of the run.
 //
 //	{"version":3,"kind":"docx","html":"<!doctype html>…"}
+//	{"version":1,"kind":"pptx","count":12,"html":"…"}      (count: its slides)
 //
 // The page is for an <iframe sandbox srcdoc> under default-src 'none';
 // style-src 'unsafe-inline'; img-src data:; font-src data: — it has no
 // script and no link that goes anywhere, its pictures are in it, and nothing
-// in it is asked of the network. What each kind of document becomes is its
-// own file's part (drawnKinds): another kind is another line there.
+// in it is asked of the network.
 //
-// Two documents are drawn at a time, each within drawnTime. A page isn't
-// kept here: its ETag comes from the file's blob, which never changes, so a
-// client that has it already is answered 304 before anything is read.
+// It is drawn (docs_docx_view.go, docs_pptx_view.go) by a process that has
+// the one document and can reach nothing (docproc.go), within drawnTime. It
+// isn't kept here: its ETag comes from the file's blob, which never changes,
+// so a client that has it already is answered 304 before anything is read.
 package main
 
 import (
@@ -22,9 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
-	"path"
 	"strings"
 	"time"
 
@@ -39,40 +38,17 @@ const (
 	drawnMaxPictures = 6 << 20 // of the pictures in one page, as they are written there
 )
 
-// drawnKinds draws each kind of document (docKind, docs.go) from its bytes;
-// name is the file's, for the page's title. Its error is what a person reads.
-var drawnKinds = map[string]func(ctx context.Context, data []byte, name string) (html string, err error){
-	"docx": drawDocx, // docs_docx_view.go
-}
-
 var (
-	drawnSem = make(chan struct{}, 2)
-
 	errDrawnNot    = errors.New("not a document that can be shown here")
 	errDrawnLocked = errors.New("protected by a password")
 	errDrawnBig    = errors.New("too large to show")
-	errDrawnBroken = errors.New("damaged: it can't be read")
 )
-
-// drawnKind is the kind GET /drawn draws a session file as ("" none).
-func drawnKind(f *ReplFile) string {
-	if !f.Binary {
-		return ""
-	}
-	k := docKind(f.Path, f.Mime, nil)
-	if k == "" && strings.EqualFold(path.Ext(f.Path), ".dotm") { // a template with macros
-		k = "docx"
-	}
-	if drawnKinds[k] == nil {
-		return ""
-	}
-	return k
-}
 
 type drawnPage struct {
 	Version int    `json:"version"`
 	Kind    string `json:"kind"`
-	HTML    string `json:"html"`
+	drawnSaid
+	HTML string `json:"html"`
 }
 
 func handleDrawn(w http.ResponseWriter, r *http.Request) {
@@ -80,8 +56,8 @@ func handleDrawn(w http.ResponseWriter, r *http.Request) {
 	if f == nil {
 		return
 	}
-	kind := drawnKind(f)
-	if kind == "" {
+	kind := docKind(f.Path, f.Mime, nil)
+	if !f.Binary || kind != "docx" && kind != "pptx" {
 		xbin.WriteError(w, http.StatusUnsupportedMediaType, errDrawnNot.Error())
 		return
 	}
@@ -96,52 +72,18 @@ func handleDrawn(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), drawnTime)
 	defer cancel()
-	out, code, err := drawFile(ctx, f, kind)
+	out := drawnPage{Version: f.Version, Kind: kind}
+	page, err := docOnce(ctx, agent.asDoc(f), "drawn", nil, &out.drawnSaid)
 	if err != nil {
 		h.Del("ETag")
 		h.Set("Cache-Control", "no-store")
-		xbin.WriteError(w, code, err.Error())
+		docRefuse(w, err)
 		return
 	}
+	out.HTML = string(page)
 	h.Set("Content-Type", "application/json")
 	h.Set("X-Content-Type-Options", "nosniff")
 	e := json.NewEncoder(w)
 	e.SetEscapeHTML(false) // (a page of markup is twice its weight with \u003c for each <)
-	_ = e.Encode(drawnPage{Version: f.Version, Kind: kind, HTML: out})
-}
-
-// drawFile draws a session file once it is its turn.
-func drawFile(ctx context.Context, f *ReplFile, kind string) (string, int, error) {
-	late := errors.New("it took too long to draw")
-	select {
-	case drawnSem <- struct{}{}:
-		defer func() { <-drawnSem }()
-	case <-ctx.Done():
-		return "", http.StatusServiceUnavailable, late
-	}
-	data, err := agent.readBlob(ctx, f.Blob)
-	if err != nil {
-		return "", http.StatusBadGateway, err
-	}
-	out, err := drawSafely(ctx, kind, data, path.Base(f.Path))
-	switch {
-	case err == nil:
-		return out, 0, nil
-	case ctx.Err() != nil:
-		return "", http.StatusServiceUnavailable, late
-	case errors.Is(err, errDocTooBig):
-		err = errDrawnBig
-	}
-	return "", http.StatusUnprocessableEntity, err
-}
-
-// drawSafely: a stranger's file that makes a reader panic is a broken file.
-func drawSafely(ctx context.Context, kind string, data []byte, name string) (out string, err error) {
-	defer func() {
-		if p := recover(); p != nil {
-			log.Printf("drawing a %s: %v", kind, p)
-			out, err = "", errDrawnBroken
-		}
-	}()
-	return drawnKinds[kind](ctx, data, name)
+	_ = e.Encode(out)
 }
