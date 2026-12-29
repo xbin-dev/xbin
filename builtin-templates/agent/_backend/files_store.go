@@ -7,10 +7,14 @@
 package main
 
 import (
+	"bytes"
 	"database/sql"
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode/utf8"
+
+	"golang.org/x/net/html/charset"
 )
 
 // Caps. Generous enough to hold a real script or a rendered page, small enough
@@ -32,11 +36,38 @@ const (
 	maxRenderBytes = 2 << 20
 )
 
+// keptAsText: a file is kept in the database, where people edit it and the
+// agent's file tools change it: a text in UTF-8, not too long. (One that has
+// zeros isn't that: mostly it is UTF-16 without its mark, and what an edit
+// left of it would be neither.)
+func keptAsText(m string, data []byte) bool {
+	return isTextMime(m) && len(data) <= maxReplFileBytes && utf8.Valid(data) && bytes.IndexByte(data, 0) < 0
+}
+
 // renderable: a binary-stored file render_html shows and GET /runs/{id}/file
 // answers with its content — HTML (or text) over the text cap, up to
 // maxRenderBytes. Anything else binary stays bytes (GET …/raw).
 func renderable(f *ReplFile) bool {
 	return f.Binary && isTextMime(f.Mime) && f.Mime != "image/svg+xml" && f.Bytes <= maxRenderBytes
+}
+
+// encodingSaid is where a page of HTML or an XML file says how it is written.
+var encodingSaid = regexp.MustCompile(`(?i)<\?xml\s[^>]*?\sencoding\s*=\s*["']([\w.:-]+)|<meta\s[^>]*?charset\s*=\s*["']?([\w.:-]+)`)
+
+// decodedText is what a text file that is kept as its bytes says, for people
+// and the agent to read. One that isn't UTF-8 is read as it says of itself,
+// or as a table is (sheet_text.go). It is for reading alone: no editor here
+// takes such a file (replPutFileAt refuses it), so that none is ever saved in
+// another encoding than it came in.
+func decodedText(data []byte) string {
+	if m := encodingSaid.FindSubmatch(data[:min(len(data), 1024)]); m != nil && !utf8.Valid(data) {
+		if e, name := charset.Lookup(string(m[1]) + string(m[2])); e != nil && name != "replacement" && !strings.HasPrefix(name, "utf-") {
+			if out, err := e.NewDecoder().Bytes(data); err == nil {
+				return string(out)
+			}
+		}
+	}
+	return tableText(data)
 }
 
 type ReplFile struct {

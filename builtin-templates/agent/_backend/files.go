@@ -164,14 +164,15 @@ func (ag *Agent) runFileTool(ctx context.Context, run *Run, cfg Config, name str
 		if f.Binary {
 			// Never paste binary into the transcript: it would ride every
 			// later call until compaction, and it is meaningless as text.
-			// Large text is held the same way and reads as text.
-			data, rerr := []byte(nil), error(nil)
+			// Text that is long, or not UTF-8, is held the same way and reads as text.
 			if isTextMime(f.Mime) {
-				if data, rerr = ag.readBlob(ctx, f.Blob); rerr != nil {
-					return "", fmt.Errorf("%s: %w", path, rerr)
+				data, err := ag.readBlob(ctx, f.Blob)
+				if err != nil {
+					return "", fmt.Errorf("%s: %w", path, err)
 				}
+				content = decodedText(data)
 			}
-			if data == nil || !utf8.Valid(data) {
+			if !isTextMime(f.Mime) || looksBinary([]byte(content[:min(len(content), 8<<10)])) {
 				hint := "it cannot be read as text"
 				switch {
 				case visionMimes[f.Mime]:
@@ -181,7 +182,6 @@ func (ag *Agent) runFileTool(ctx context.Context, run *Run, cfg Config, name str
 				}
 				return fmt.Sprintf("%s is a binary attachment (%s, %s) — %s%s.", path, f.Mime, humanBytes(f.Bytes), hint, docErr), nil
 			}
-			content = string(data)
 		}
 		return clipRead(sliceLines(content, toInt(args["offset"]), toInt(args["limit"]))), nil
 
@@ -318,7 +318,7 @@ func (ag *Agent) renderHTML(ctx context.Context, run *Run, cfg Config, args map[
 	src := f.Content
 	if f.Binary {
 		if data, err := ag.readBlob(ctx, f.Blob); err == nil {
-			src = string(data)
+			src = decodedText(data)
 		}
 	}
 	links, skipped, copied := ag.reportLinks(ctx, run, cfg, f, src, from, "render_html", sbx)

@@ -26,7 +26,6 @@ import (
 	"path"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 )
 
 const (
@@ -141,7 +140,7 @@ func (ag *Agent) acceptUploadSrc(ctx context.Context, runID int64, name, declare
 	m := normalizeMime(declared, head)
 	p := ag.db.freePath(runID, sanitizeUploadName(name))
 
-	if isTextMime(m) && utf8.Valid(data) && len(data) <= maxReplFileBytes {
+	if keptAsText(m, data) {
 		f, err := ag.db.replPutFileSrc(runID, p, string(data), 0, src)
 		if err != nil {
 			return nil, err

@@ -17,7 +17,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	xbin "github.com/xbin-dev/xbin/sdk"
 )
@@ -67,7 +66,7 @@ func handleAdapterUpload(w http.ResponseWriter, r *http.Request) {
 	_, _ = rand.Read(b[:])
 	id := "f" + hex.EncodeToString(b[:])
 	content, blob := "", ""
-	if isTextMime(mime) && utf8.Valid(data) && len(data) <= maxReplFileBytes {
+	if keptAsText(mime, data) {
 		content = string(data)
 	} else {
 		blob = "chanfiles/" + strconv.FormatInt(ch.ID, 10) + "/" + id

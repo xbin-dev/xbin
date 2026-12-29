@@ -380,6 +380,7 @@ func pickPages(spec string) (func(int) bool, string) {
 // readCSV draws rows [offset, offset+limit) of a CSV (or TSV) as a table, the
 // first row as its header.
 func readCSV(data []byte, name string, offset, limit int) (string, error) {
+	data = []byte(tableText(data))
 	if limit <= 0 {
 		limit = 200
 	}

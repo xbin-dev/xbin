@@ -19,7 +19,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"unicode/utf8"
 )
 
 const (
@@ -421,7 +420,7 @@ func (ag *Agent) putFileDataAt(ctx context.Context, runID int64, name string, of
 		head = head[:512]
 	}
 	m := normalizeMime(declared, head)
-	text := isTextMime(m) && utf8.Valid(data) && len(data) <= maxReplFileBytes
+	text := keptAsText(m, data)
 	if curErr == nil {
 		prev = cur
 	}
