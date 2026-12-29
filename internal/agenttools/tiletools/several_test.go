@@ -298,10 +298,11 @@ func TestBuildSeveralAnswers(t *testing.T) {
 // session, that answer is no call's any more: the next one builds. A session
 // on one tile has no such news.
 func TestToldOfItsBuilds(t *testing.T) {
-	release, builds := make(chan struct{}, 1), 0
+	started, release, builds := make(chan struct{}, 1), make(chan struct{}, 1), 0
 	f := &sevFake{ended: make(chan func(), 1)}
 	r, s := sevRig(t, f, func(ctx context.Context, _ agenttools.Session) ([]TileBuilt, error) {
 		builds++
+		started <- struct{}{}
 		<-release
 		return []TileBuilt{{Tile: "apps/x", BuildResult: runner.BuildResult{OK: true}}, {Tile: "apps/yy"}, {Tile: "apps/zzz", Refused: "paused"}, {Tile: "apps/same", Unchanged: true}}, nil
 	})
@@ -318,6 +319,7 @@ func TestToldOfItsBuilds(t *testing.T) {
 	unanswered := func() (forget func()) {
 		t.Helper()
 		callTool(t, context.Background(), r, s, "tile_build", `{"wait_seconds":0}`) // its turn may end now
+		<-started
 		is("it still builds", "s1 builds  false")
 		release <- struct{}{}
 		forget = <-f.ended
@@ -332,6 +334,7 @@ func TestToldOfItsBuilds(t *testing.T) {
 	if text, _, _ := callTool(t, context.Background(), r, s, "tile_build", `{}`); strings.Contains(text, "Joined") || builds != 3 {
 		t.Errorf("after somebody else told it, the same call says %q (%d builds)", text, builds)
 	}
+	<-started
 	<-f.ended
 	is("a build of its own", "s1 builds  false", "s1 ended apps/x true", "s1 ended apps/yy false", "s1 told apps/x true", "s1 told apps/yy false")
 	callTool(t, context.Background(), r, s, "tile_build", `{"tile":"apps/yy"}`)
