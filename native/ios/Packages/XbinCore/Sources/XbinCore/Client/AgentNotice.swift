@@ -65,6 +65,8 @@ public struct AgentNoticeData: Sendable, Equatable {
         public var kind = ""
         public var tile = ""
         public var tileName = ""
+        /// How many tiles a start is on (0: one).
+        public var tiles = 0
         public var expires: Int64 = 0
         /// xbind's lock-screen rule: "once" when Allow once may be offered.
         public var offer = ""
@@ -83,6 +85,7 @@ public struct AgentNoticeData: Sendable, Equatable {
             kind = j["kind"]?.stringValue ?? ""
             tile = j["tile"]?.stringValue ?? ""
             tileName = j["tileName"]?.stringValue ?? ""
+            tiles = AgentBadge.clamp(j["tiles"]?.intValue ?? 0)
             expires = j["expires"]?.intValue ?? 0
             offer = j["offer"]?.stringValue ?? ""
             method = j["method"]?.stringValue ?? ""
@@ -332,7 +335,7 @@ public enum AgentNotice {
             } else if r.kind == "end" {
                 body = endWords(xbind: p.body) // (D321) how many — the count is only in xbind's sentence; never which
             } else {
-                body = words(kind: r.kind, tile: name)
+                body = words(kind: r.kind, tile: name, tiles: r.tiles)
             }
             info["shown"] = AgentShownRequest(id: r.id, kind: r.kind, tile: r.tile, method: whole ? r.method : "",
                                               target: whole ? r.target : "", contentType: whole ? r.contentType : "",
@@ -359,9 +362,12 @@ public enum AgentNotice {
     }
 
     /// xbind's sentence for a request's kind (an older app's body too);
-    /// `tile` is the quoted name (quotedName).
-    public static func words(kind: String, tile: String) -> String {
+    /// `tile` is the quoted name (quotedName); `tiles`: how many a start is
+    /// on, `tile` the first of them.
+    public static func words(kind: String, tile: String, tiles: Int = 0) -> String {
         switch kind {
+        case "session" where tiles > 1:
+            return "Your workspace agent wants to start an agent on \(tiles) tiles: \(tile) and \(tiles - 1) more. Open to see exactly what."
         case "session": return "Your workspace agent wants to start a tile agent in the tile \(tile). Open to see exactly what."
         case "template": return "Your workspace agent wants to create a tile. Open to see exactly what."
         case "web": return "Your workspace agent wants to read a web page. Open to see the address."

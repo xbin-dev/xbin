@@ -16,8 +16,9 @@ let package = Package(
         .testTarget(
             name: "XbinTermTests",
             dependencies: ["XbinTerm"],
-            // the differential trace of web/term-predict.js (hack/term-predict-trace.mjs)
-            resources: [.copy("Resources/term-predict-trace.json")]
+            // the differential trace of web/term-predict.js (hack/term-predict-trace.mjs),
+            // the words of web/several.js (native/tools/several-words.mjs)
+            resources: [.copy("Resources/term-predict-trace.json"), .copy("Resources/several-words.json")]
         ),
     ],
     swiftLanguageModes: [.v6]

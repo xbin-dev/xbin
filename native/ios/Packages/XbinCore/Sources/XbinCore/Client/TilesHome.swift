@@ -23,6 +23,10 @@ public struct TileHomeQuestion: Sendable, Equatable, Identifiable {
     /// false: this workspace lets nobody trust a tile (`forbidden`: why).
     public var allowed: Bool
     public var forbidden: String
+    /// Who else can change it, everyone of them, each once: the owner where
+    /// that isn't the person, then the others, then who could before (the
+    /// web's homeSetWords).
+    public var who: [String] = []
     public var id: String { tile }
 
     /// `trust`: xbind's question; nil: not one.
@@ -46,6 +50,11 @@ public struct TileHomeQuestion: Sendable, Equatable, Identifiable {
         let admins = Set(list("pastAdmins"))
         past = list("past").map { id in beside(id, names[id]?.stringValue) + (admins.contains(id) ? " (was a workspace admin)" : "") }
             + (t["pastMore"]?.boolValue == true || (t["pastMore"]?.intValue ?? 0) > 0 ? ["and others"] : [])
+        let kind = t["ownerKind"]?.stringValue ?? ""
+        let others = zip(list("editors"), editors).filter { kind != "person" || $0.0 != who }.map(\.1)
+        let before = zip(list("past"), past).map { admins.contains($0.0) ? $0.1 : "\($0.1) (before)" } + (past.count > list("past").count ? ["others (before)"] : [])
+        self.who = (["person", "org"].contains(kind) ? [owner] : []) + others + before
+        if self.who.isEmpty { self.who = ["the workspace"] }
         allowed = t["allowed"]?.boolValue != false
         forbidden = t["forbidden"]?.stringValue ?? ""
     }

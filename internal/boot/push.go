@@ -207,7 +207,7 @@ func (st *State) setupPush(srv *server.Server) error {
 				publish(cwd, ev)
 			}
 			if jobs := st.jobs.Load(); jobs == nil || !jobs.IsRun(ev.ID) { // a scheduled job's run pushes once, itself (agentjobs.go, D346)
-				ps.AgentEvent(ev.User, ev.ID, cwd, ev.Event)
+				ps.AgentEvent(ev.User, ev.ID, cwd, ev.Event, ev.Tiles[min(1, len(ev.Tiles)):]...)
 			}
 			switch ev.Event.Type {
 			case agent.EvStatus, agent.EvPermissionRequest, agent.EvPermissionResolved, agent.EvElicitRequest,

@@ -487,7 +487,7 @@ GET    /tile-build?tile=<p>        terminal level on the tile, or its own
                                    reload now, below). the tile's hold
                                    (D344) → {tile, enabled, held, changed,
                                    paths?, sessions, since?, building?,
-                                   tiles?, liveReload}: enabled is the workspace
+                                   tiles?, liveReload, failed?}: enabled is the workspace
                                    setting agentTurnHold; held: a coding
                                    agent session works on it; changed: the
                                    files saved and not built since (paths:
@@ -498,7 +498,10 @@ GET    /tile-build?tile=<p>        terminal level on the tile, or its own
                                    many the session has that holds it, when
                                    it has several (D441); liveReload:
                                    the deployment saves drive ("" while
-                                   live reload is paused). ?tile= defaults
+                                   live reload is paused); failed: why its
+                                   last build or start failed, in one line,
+                                   until one goes well (the version before
+                                   it may be serving). ?tile= defaults
                                    to the caller's own tile. 400 a sealed
                                    component or tile+name; 403; 404
 POST   /tile-build?tile=<p>        the same. build and reload the tile now,

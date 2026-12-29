@@ -24,6 +24,7 @@ package boot
 //     the tracker reads it, and a workspace-settings event rechecks.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -250,6 +251,10 @@ type tileHold struct {
 	// LiveReload is the deployment saves drive, "" while live reload is
 	// paused (a build now is refused then).
 	LiveReload string `json:"liveReload"`
+	// Failed is why that deployment's (the primary's, while paused) last build
+	// or start failed, in one line, until one goes well: the version before it
+	// may well be serving, so no listing says it.
+	Failed string `json:"failed,omitempty"`
 }
 
 // writeBuildRefusal answers resolveBuild's refusal (a sealed component's
@@ -338,7 +343,23 @@ func (st *State) tileHoldAs(p auth.Principal, tile string) (tileHold, error) {
 	if e != nil {
 		return tileHold{}, e
 	}
-	return tileHold{Tile: c.Path, Status: st.turnHold.StatusOf(c.Path), LiveReload: dep}, nil
+	h := tileHold{Tile: c.Path, Status: st.turnHold.StatusOf(c.Path), LiveReload: dep}
+	if st.Run != nil && c.HasBackend() {
+		if dep == "" && st.Deployments != nil {
+			dep = st.Deployments.Primary(c.Path)
+		}
+		h.Failed = headline(st.Run.DeploymentStatus(c.Path, cmp.Or(dep, util.MainDeployment)).Error)
+	}
+	return h, nil
+}
+
+// headline is an error's first line, 200 characters of it at most.
+func headline(s string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
+	if r := []rune(line); len(r) > 200 {
+		return string(r[:200])
+	}
+	return line
 }
 
 // mayBuildNow is the plane's MayBuildNow; without a plane, terminal level

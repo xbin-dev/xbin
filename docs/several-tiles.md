@@ -19,7 +19,9 @@ different.
 
 - **In a tile's window**: *Add tiles* on the start screen, then Bash or a coding
   agent as always. The list offers last time's tiles, the ones this tile calls
-  and the ones that call it. A running session has *Add tiles* in its head.
+  and the ones that call it. A running session has *Add tiles* in its head. The
+  iOS app has the same: *Add tiles* where a new session starts, and behind the
+  tiles' icons at a session's head.
 - **From a shell**: `bx agent run --tile apps/orders --tile apps/shop
   --tile apps/stock "<prompt>"`. The session starts in the first one.
 - **Your workspace agent** starts one when you ask it for a change across tiles.

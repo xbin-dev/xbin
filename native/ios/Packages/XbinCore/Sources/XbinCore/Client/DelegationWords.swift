@@ -201,6 +201,7 @@ public enum DelegationWords {
 
     /// A request as a row of Needs you.
     public static func needTitle(_ r: DelegateRequest) -> String {
+        if let on = SeveralWords.title(r) { return on }
         let t = tile(r).name.isEmpty ? "a tile" : tile(r).name
         switch r.kind {
         case .session: return r.isResume ? "Continue the tile agent in \(t)" : "Start a tile agent in \(t)"
@@ -222,6 +223,7 @@ public enum DelegationWords {
     }
 
     public static func heading(_ r: DelegateRequest) -> ApprovalHeading {
+        if let on = SeveralWords.heading(r) { return on }
         let t = tile(r).name.isEmpty ? "a tile" : tile(r).name
         switch r.kind {
         case .session:
@@ -547,6 +549,7 @@ public enum DelegationWords {
         let s = r.session
         let t = tile(r).name.isEmpty ? "the tile" : tile(r).name
         let asks = s["asks"]?.boolValue == true
+        let several = SeveralWords.on(r) > 1
         let who = nonEmpty(s["providerName"]?.stringValue) ?? nonEmpty(s["provider"]?.stringValue) ?? "A coding agent"
         let modelName = s["model"]?.stringValue ?? ""
         let model = modelName.isEmpty ? "" : " (model \(modelName))"
@@ -574,10 +577,10 @@ public enum DelegationWords {
         return SessionRows(
             agent: "\(who)\(model)\(cred)",
             modeTag: asks ? "asks before acting" : "acts without asking", modeAsks: asks,
-            modeText: asks ? "Asks you before each edit and command" : modeFact,
+            modeText: asks ? "Asks you before each edit and command" : several ? SeveralWords.acts : modeFact,
             modeName: s["mode"]?.stringValue ?? "",
             network: net.isEmpty || net == "none" ? "Its model only. No internet." : "Network: \(net)",
-            others: s["api"]?.boolValue == false ? "It can call no other tile." : "It can call the tile APIs this tile is granted",
+            others: s["api"]?.boolValue == false ? "It can call no other tile." : several ? SeveralWords.calls : "It can call the tile APIs this tile is granted",
             brief: brief,
             comes: "Its questions come to you. Your workspace agent can't answer them.",
             briefBy: briefByWords(s["briefBy"]?.stringValue, brief: brief),

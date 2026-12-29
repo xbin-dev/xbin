@@ -205,8 +205,11 @@ extension WorkspaceModel {
     /// so, and a refresh that failed runs again once it opens.
     func liveChanged(_ s: EventStreamState) {
         if s.kind != live.kind { tunnelLog(s.logLine, workspace: id) }
+        let opened = s.kind != live.kind
         live = s
-        if case .connected = s { refresher.transportCameBack(.streamOpened) }
+        guard case .connected = s else { return }
+        if opened { building = [:]; buildHeard = [:] } // builds ended while nobody listened: what is read now says them
+        refresher.transportCameBack(.streamOpened)
     }
 
     /// What the mark says now (nil: nothing), from the refresh, the

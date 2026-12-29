@@ -33,6 +33,8 @@ public struct TilePickRow: Equatable, Sendable, Identifiable {
 
     /// What it is to the tile one starts from (the web's words; "" nothing).
     public var relation: String { calls && calledBy ? "both ways" : calls ? "calls it" : calledBy ? "called by it" : "" }
+    /// Who else can edit it, as short as a row takes it: "bob", "bob +2".
+    public var othersWord: String { others.count > 1 ? "\(others[0]) +\(others.count - 1)" : others.first ?? "" }
 }
 
 /// The list as xbind answers it.
@@ -175,7 +177,7 @@ public struct TilePick: Equatable, Sendable {
         let words = search.lowercased().split(separator: " ")
         let rows = rows
         return words.isEmpty ? rows : rows.filter { r in
-            let text = "\(r.name) \(r.tile)".lowercased()
+            let text = ([r.name, r.tile, r.relation] + r.others).joined(separator: " ").lowercased()
             return words.allSatisfy { text.contains($0) }
         }
     }

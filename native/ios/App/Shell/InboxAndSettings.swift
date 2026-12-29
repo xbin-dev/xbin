@@ -304,7 +304,7 @@ struct InboxView: View {
                                 if s.waitsForSignin {
                                     // a tile agent the person's agent started, signed out (D267): only they can sign it in;
                                     // its brief goes in once they did — its screen says how
-                                    AgentSigninRow(row: StartWords.signinRow(id: s.id, tile: s.cwd, provider: s.provider)) {
+                                    AgentSigninRow(row: StartWords.signinRow(id: s.id, tile: s.cwd, more: s.on.others.count, provider: s.provider)) {
                                         scene.select(w.id)
                                         w.open(.agent(cwd: s.cwd, session: s.id), in: scene.nav(for: w))
                                         dismiss()

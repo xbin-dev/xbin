@@ -92,6 +92,7 @@ import Testing
         #expect(msgs[0].fromWords == "from the session that started this sub-agent")
         #expect(msgs[1].fromWords == "from a sub-agent of this session, sent by xbin" && msgs[1].child == "s-1")
         #expect(msgs[3].fromWords == nil)
+        #expect(AgentFrom.words(from: "xbin", preset: "") == "sent by xbin", "what doesn't build after a turn (D441)")
         #expect(AgentFrom.words(from: "agent", preset: "resume") == "xbin\u{2019}s resume words, sent by your workspace agent")
     }
 

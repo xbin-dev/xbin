@@ -159,8 +159,8 @@ public enum PermGroup {
         public var caution: String
         public var verb: String
         public var what: String
-        /// The tile it is about, where the session has several and the request says it ("" none).
-        public var tile = ""
+        /// The tiles it is about, where the session has several (all of them where nothing says which).
+        public var tiles: [String] = []
         public var id: String { pid }
     }
 
@@ -206,7 +206,7 @@ public enum PermGroup {
             let c = caution(r)
             let (verb, what) = lineWords(r)
             rows.append(Row(pid: r.pid, ticked: st.ticks[r.pid] ?? c.isEmpty, armed: now >= from, late: seen >= (st.first ?? now) + arm,
-                            caution: c, verb: verb, what: what, tile: TileFile.tile(of: r.toolCall, tiles: tiles)))
+                            caution: c, verb: verb, what: what, tiles: TilePlace.asked(r.toolCall, tiles: tiles)))
         }
         let ticked = rows.filter(\.ticked)
         let key = ticked.map(\.pid).joined(separator: ",")

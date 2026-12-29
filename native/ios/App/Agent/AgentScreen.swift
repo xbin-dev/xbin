@@ -831,7 +831,7 @@ struct AgentItemView: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    TileTag(tile: TileFile.tile(of: p.request.toolCall, tiles: model.on.wire ?? []))
+                    TileTag(tiles: TilePlace.asked(p.request.toolCall, tiles: model.on.wire ?? []))
                     ApprovalView(approval: AgentChat.approval(p)) { id, feedback in
                         Task { await model.choose(p, optionID: id, feedback: feedback) }
                     }

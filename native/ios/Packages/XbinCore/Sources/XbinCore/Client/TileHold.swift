@@ -26,13 +26,21 @@ public struct TileHold: Sendable, Equatable {
     public var building: Bool
     /// The workspace's setting (`agentTurnHold`); an event doesn't say it (nil).
     public var enabled: Bool?
+    /// Its live reload is paused; an event doesn't say it (nil).
+    public var paused: Bool?
+    /// Why the last build or start failed as of the answer, until one goes
+    /// well — the version before it may be serving; an event doesn't say it (nil).
+    public var failed: String?
 
-    public init(held: Bool = false, changed: Int = 0, sessions: Int = 0, building: Bool = false, enabled: Bool? = nil) {
+    public init(held: Bool = false, changed: Int = 0, sessions: Int = 0, building: Bool = false, enabled: Bool? = nil,
+                paused: Bool? = nil, failed: String? = nil) {
         self.held = held
         self.changed = changed
         self.sessions = sessions
         self.building = building
         self.enabled = enabled
+        self.paused = paused
+        self.failed = failed
     }
 
     /// The answer of `GET /tile-build`, or a `hold` event's `data`.
@@ -42,12 +50,16 @@ public struct TileHold: Sendable, Equatable {
         sessions = max(0, Int(json?["sessions"]?.intValue ?? 0))
         building = json?["building"]?.boolValue == true
         enabled = json?["enabled"]?.boolValue
+        paused = json?["liveReload"]?.stringValue.map(\.isEmpty)
+        failed = json?["failed"]?.stringValue
     }
 
-    /// An event's facts over what was read (the setting stays as read).
+    /// An event's facts over what was read (what an event doesn't say stays as read).
     public func updated(by e: TileHold) -> TileHold {
         var n = e
         n.enabled = e.enabled ?? enabled
+        n.paused = e.paused ?? paused
+        n.failed = e.failed ?? failed
         return n
     }
 
@@ -70,17 +82,20 @@ public enum TileStanding: Sendable, Equatable {
     case shared
     /// Files saved and not live yet: they wait for the turn's end.
     case waiting
+    /// Its live reload is paused: a save goes live when somebody says so.
+    case paused
     case live
 
-    /// `failed`: the last failure the workspace said since a build that went
-    /// well (nil: none). `working`: this session is at work, one of the ones
+    /// `heard`: what its last build came to, by the events since the app is
+    /// connected ("" it went well, nil: none heard — then the hold's own
+    /// `failed` says it). `working`: this session is at work, one of the ones
     /// that hold it.
-    public init(building: Bool, failed: String?, hold: TileHold?, working: Bool) {
+    public init(building: Bool, heard: String?, hold: TileHold?, working: Bool) {
         if building || hold?.building == true { self = .building; return }
+        if let why = heard ?? hold?.failed, !why.isEmpty { self = .failed(TileHoldWords.firstLine(why)); return }
         if let hold, hold.held, hold.sessions > (working ? 1 : 0) { self = .shared; return }
         if let hold, hold.held, hold.changed > 0 { self = .waiting; return }
-        if let failed { self = .failed(TileHoldWords.firstLine(failed)); return }
-        self = .live
+        self = hold?.paused == true ? .paused : .live
     }
 
     public var word: String {
@@ -89,6 +104,7 @@ public enum TileStanding: Sendable, Equatable {
         case .failed: return "failed"
         case .shared: return "another agent works on it"
         case .waiting: return "not live yet"
+        case .paused: return "live reload is paused"
         case .live: return "live"
         }
     }

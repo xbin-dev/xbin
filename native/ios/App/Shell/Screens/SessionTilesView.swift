@@ -20,19 +20,23 @@ extension EnvironmentValues {
     }
 }
 
-/// Which of the session's tiles something is about: nothing where it has
-/// one, or it isn't known.
+/// Which of the session's tiles something is about, or how many: nothing
+/// where it has one, or it isn't known.
 struct TileTag: View {
-    let tile: String
+    let tiles: [String]
     @Environment(\.sessionTiles) private var on
 
+    init(tile: String) { tiles = tile.isEmpty ? [] : [tile] }
+    init(tiles: [String]) { self.tiles = tiles }
+
     var body: some View {
-        if on.several, !tile.isEmpty {
-            Text(verbatim: on.label(of: tile)).font(.caption2.weight(.semibold)).foregroundStyle(XbinColor.muted)
+        if on.several, let one = tiles.first {
+            Text(verbatim: tiles.count == 1 ? on.label(of: one) : SessionTiles.countWords(tiles.count)).font(.caption2.weight(.semibold)).foregroundStyle(XbinColor.muted)
                 .lineLimit(1).truncationMode(.middle)
                 .padding(.horizontal, 5).padding(.vertical, 1)
                 .overlay(RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, lineWidth: 1))
-                .accessibilityIdentifier("tile-tag:\(tile)")
+                .accessibilityLabel(Text(verbatim: tiles.count == 1 ? one : tiles.joined(separator: ", ")))
+                .accessibilityIdentifier("tile-tag:\(tiles.joined(separator: ","))")
         }
     }
 }
@@ -154,7 +158,7 @@ struct SessionTilesSheet: View {
         case .failed: return XbinColor.danger
         case .building: return XbinColor.text
         case .live: return XbinColor.ok
-        case .shared, .waiting: return XbinColor.muted
+        case .shared, .waiting, .paused: return XbinColor.muted
         }
     }
 }
