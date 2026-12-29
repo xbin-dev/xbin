@@ -22,6 +22,9 @@ const { answerAfter } = require('../termread');
 
 const enc = encodeURIComponent;
 const PART = process.env.HARNESS_PART || '';
+// what has the keyboard, by the shadow roots on the way to it
+const keyboardAt = (page) => page.evaluate(() => { const at = []; for (let e = document.activeElement; e; e = e.shadowRoot?.activeElement) at.push(e.localName); return at.slice(-2).join(' '); });
+const LINE = 'bx-agent textarea';
 
 // ---- made-up answers -----------------------------------------------------------------------
 
@@ -290,7 +293,17 @@ async function screen(browser, check) {
     fx.sessions = [{ ...fx.sessions[0], id: 's1', tiles: SIX, was: undefined }]; fx.status = 'idle'; await mount(); await waitSel(page, `${CH} .chip`); await page.locator(`${CH} .chip`).click(); await page.locator(`${CH} [data-add-tiles]`).click(); await page.waitForFunction((q) => document.querySelector(q).shadowRoot.querySelector('bx-agent').shadowRoot.querySelector('bx-session-tiles').testApi().picker?.loaded, FR);
     await settle(page); await page.keyboard.type('leads-14'); await page.keyboard.press('Enter'); await page.keyboard.press('Control+Enter'); for (let i = 0; i < 60 && !fx.restarts.length; i++) await sleep(50);
     check(fx.restarts.length === 1 && fx.restarts[0].tiles.length === 7 && fx.restarts[0].tiles[0] === TILE && fx.restarts[0].tiles.includes('finance/leads-14'), `no turn: it restarts at once on what is ticked (${JSON.stringify(fx.restarts[0]?.tiles)})`);
-    await page.waitForFunction((q) => (document.querySelector(q).testApi().tabs[0]?.tiles || []).length === 7, FR);
+    await page.waitForFunction((q) => (document.querySelector(q).testApi().tabs[0]?.tiles || []).length === 7, FR); await settle(page);
+    check(await keyboardAt(page) !== LINE, `its message line didn't have the keyboard, and hasn't now (${await keyboardAt(page)})`);
+    // once more, from the message line; and from there after a press on the conversation
+    for (const [what, first] of [['had', null], ['had it, before a press on the conversation,', `${FR} bx-agent .scroll`]]) {
+      fx.next = []; fx.restarts.length = 0; fx.sessions = [{ ...fx.sessions[0], id: 's1', tiles: SIX, was: undefined }]; await mount(); await waitSel(page, `${CH} .chip`);
+      await page.locator(`${FR} bx-agent textarea`).click(); if (first) await page.locator(first).click({ position: { x: 5, y: 5 } });
+      await page.locator(`${CH} .chip`).click(); await page.locator(`${CH} [data-add-tiles]`).click(); await page.waitForFunction((q) => document.querySelector(q).shadowRoot.querySelector('bx-agent').shadowRoot.querySelector('bx-session-tiles').testApi().picker?.loaded, FR);
+      await settle(page); await page.keyboard.type('leads-14'); await page.keyboard.press('Enter'); await page.locator(`${CH} bx-tile-picker [data-go]`).click();
+      await page.waitForFunction((q) => (document.querySelector(q).testApi().tabs[0]?.tiles || []).length === 7, FR); await settle(page);
+      check((await keyboardAt(page) === LINE) === !first, `its message line ${what} the keyboard: ${first ? 'it stays away' : 'it is there again'} (${await keyboardAt(page)})`);
+    }
     const words = await page.evaluate((q) => { const f = document.querySelector(q); return JSON.stringify([...f.shadowRoot.querySelectorAll('*')].map((e) => e.title || '')) + f.shadowRoot.textContent; }, FR);
     check(!/·/.test(words), 'no "·" anywhere');
     check(!errs.length, `no page error (${errs.slice(0, 2)})`);
@@ -470,7 +483,7 @@ async function real(browser, check, skip) {
     await fr(page, ORDERS, (f) => { f.open('term'); }); await page.locator(`${CH} .chip`).click(); await page.locator(`${CH} [data-add-tiles]`).click();
     await until(() => page.locator(CH).evaluate((e) => !!e.testApi().picker?.loaded), 'the list'); await settle(page);
     await page.locator(CH).evaluate((e, t) => e.testApi().picker.tick(t), EXTRA); await page.locator(`${CH} bx-tile-picker [data-go]`).click();
-    const more = await until(async () => (await rows(ORDERS)).find((r) => r.kind === 'agent' && (r.tiles || []).length === 4), 'the session on four tiles');
+    const old = row.id, more = await until(async () => (await rows(ORDERS)).find((r) => r.kind === 'agent' && (r.tiles || []).length === 4), 'the session on four tiles');
     check(more.tiles.join() === [ORDERS, EXTRA, SHOP, STOCK].join(), `it was opened again with one more (${JSON.stringify(more.tiles)})`);
     await waitFor(page, (t, a) => { const x = t.frameFor(a.o).testApi().tabs.filter((s) => !s.ended); return x.length === 1 && x[0].id === a.id && x[0].tiles.length === 4; }, { o: ORDERS, id: more.id }, { timeout: 20000, label: 'one tab, the new session\'s' });
     await waitFor(page, (t, o) => t.frameFor(o).testApi().agent()?.status === 'idle', ORDERS, { timeout: 20000, label: 'it is back' });
@@ -483,6 +496,15 @@ async function real(browser, check, skip) {
     await until(async () => /resumed fake-1/.test(await said()), 'its conversation, replayed (the scripted agent\'s own words for one)');
     await fr(page, ORDERS, (f) => f.agent().send('todo')); // (one that says nothing after a restart leaves no past session of its own)
     await until(async () => /todo done/.test(await said()) && (await fr(page, ORDERS, (f) => f.agent().status)) === 'idle', 'a turn on four tiles');
+
+    // ---- the one it was opened again from, read: it says where its conversation is, and leads there ----
+    await page.locator(`${pop(ORDERS)} bx-agent`).evaluate((a, id) => a.dispatchEvent(new CustomEvent('bx-agent-open', { bubbles: true, detail: { id, past: true } })), old);
+    const FOOT = `${pop(ORDERS)} bx-agent[history="${old}"] .foot`; await waitSel(page, `${FOOT} [data-went-on]`, { timeout: 10000 }); await settle(page);
+    const foot = (await page.locator(`${FOOT} .status`).allInnerTexts()).join(' ').replace(/\s+/g, ' ');
+    check(/This conversation went on in a later session Open that session/.test(foot) && !/process ended|Resume/.test(foot) && !(await page.locator(`${FOOT} .err`).count()), `a past session that was opened again says so, and nothing in red (${foot})`);
+    await shot(page, `several-went-on-${THEME}`); await page.locator(`${FOOT} [data-went-on]`).click();
+    await waitFor(page, (t, a) => { const f = t.frameFor(a.o).testApi(); return f.tabs[f.activeTab]?.id === a.id; }, { o: ORDERS, id: more.id }, { label: 'the press goes to it' });
+    await fr(page, ORDERS, (f) => f.closeTab(f.tabs.findIndex((x) => x.history)));
 
     // ---- shown while xbind's word of it brings another listing: the one it asked is overtaken, and says nothing ----
     ev.hold = true;

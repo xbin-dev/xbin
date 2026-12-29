@@ -14,6 +14,13 @@
  *                    conversation as it starts), then its log is read
  *   between(a)       it is on its way from one to the other
  *
+ *   keyboard(a) → stop()  follows a.hadLine: its message line has the keyboard,
+ *                    or had it until the person went to what opens the session
+ *                    again (its tiles' list, its tab's menu, a question of the
+ *                    window). What was pressed there is gone afterwards and the
+ *                    keyboard with it: the window gives it back then
+ *                    (frame-start.js messageAgain)
+ *
  *   takeBackRestart(a)  the restart that waits for the turn's end is taken
  *                    back (DELETE …/restart): every client sees it go
  */
@@ -60,6 +67,21 @@ export async function goesOn(a) {
   a._going = '';
   a._refetch();
   a.requestUpdate();
+}
+
+const typed = (el) => !!el?.matches?.('textarea, select, iframe, [contenteditable], input:not([type="radio"], [type="checkbox"])');
+
+export function keyboard(a) {
+  // (a move of the keyboard inside one shadow root is not heard outside it)
+  const own = a.renderRoot, frame = a.getRootNode(), roots = [...new Set([own, frame, document])];
+  const on = (e) => {
+    const path = e.composedPath(), at = path[0], inside = (...names) => path.some((n) => names.includes(n.localName));
+    if (path.includes(own)) {
+      if (inside('bx-chat-composer')) { if (e.type === 'focusin') a.hadLine = at.localName === 'textarea'; } else if (!inside('bx-session-tiles', 'bx-agent-switch')) a.hadLine = false;
+    } else if (!path.includes(frame) || (e.type === 'focusin' && typed(at))) a.hadLine = false; // (elsewhere on the page, or typing somewhere else in this window; not a tab, a menu or a question)
+  };
+  for (const r of roots) for (const t of ['focusin', 'pointerdown']) r.addEventListener(t, on, true);
+  return () => { for (const r of roots) for (const t of ['focusin', 'pointerdown']) r.removeEventListener(t, on, true); };
 }
 
 export async function takeBackRestart(a) {
