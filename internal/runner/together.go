@@ -221,11 +221,19 @@ func (g *group) join(a *group) {
 	a.members, a.ready, a.on, a.over, a.stop = nil, nil, nil, nil, nil
 }
 
-// has says whether s belongs to a group that hasn't taken over.
+// memberLocked is s in a group that hasn't taken over; nil: it is in none,
+// as a person's partition always is. The caller holds t.mu.
+func (t *together) memberLocked(s *state) *groupMember {
+	if s.pt != nil {
+		return nil
+	}
+	return t.of[s]
+}
+
 func (t *together) has(s *state) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return s.pt == nil && t.of[s] != nil
+	return t.memberLocked(s) != nil
 }
 
 // arrive says that s's new version is compiled, or up. others is closed once
@@ -235,7 +243,7 @@ func (r *Runner) arrive(s *state, at stage) (m *groupMember, others chan struct{
 	t := &r.tog
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if m = t.of[s]; m == nil || s.pt != nil {
+	if m = t.memberLocked(s); m == nil {
 		return nil, nil
 	}
 	g := m.g.root()

@@ -592,6 +592,29 @@ func TestTogetherSavedInLineToStart(t *testing.T) {
 	}
 }
 
+// A save in the very moment a version gets its turn to start: the turn goes
+// back with it.
+func TestTogetherSavedAsItsTurnComes(t *testing.T) {
+	g := newTogRig(t, "a")
+	g.up("a")
+	starts := make(chan struct{}, 1)
+	starts <- struct{}{}
+	g.r.tog.starts = starts
+	run := g.change(false, "a")
+	g.waits("build", "a")
+	s := g.r.state("apps/a")
+	s.mu.Lock()
+	<-starts // …and it takes it
+	g.until("a to take the turn", func() bool { return len(starts) == 1 })
+	s.markLocked()
+	s.mu.Unlock()
+	run.ends(map[string]string{"a": "ok g2"})
+	settle(t, g.r, g.f)
+	if g.builds("a") != 2 || g.started("a") != 1 || len(starts) != 0 {
+		t.Errorf("built %d times, started %d times, %d turns taken", g.builds("a"), g.started("a"), len(starts))
+	}
+}
+
 // A save the waiting version already read (the watcher tells of it late)
 // moves nothing.
 func TestTogetherLateBatch(t *testing.T) {
@@ -686,6 +709,9 @@ func TestTogetherStopped(t *testing.T) {
 			run := g.change(false, "a", "b", "c")
 			reached()
 			g.waits(kind, "a", "b")
+			for _, gen := range []int{1, 2} { // its log, which the answer doesn't quote
+				writeLog(t, g.r, "apps/a", gen)
+			}
 			g.f.seal("apps/a", true)
 			g.r.Stop("apps/a")
 			if n := g.runs("a"); n != 0 {
@@ -698,7 +724,7 @@ func TestTogetherStopped(t *testing.T) {
 				t.Fatalf("%d versions of a stopped tile run after the others took over", n)
 			}
 			run.mu.Lock()
-			if a := run.res["a"]; a.OK || !a.Stopped || a.Phase != PhaseStart || !run.res["b"].OK || !run.res["c"].OK {
+			if a := run.res["a"]; a.OK || !a.Stopped || a.Phase != PhaseStart || a.Log != nil || !run.res["b"].OK || !run.res["c"].OK {
 				t.Errorf("answers %+v", run.res)
 			}
 			run.mu.Unlock()
@@ -708,6 +734,21 @@ func TestTogetherStopped(t *testing.T) {
 			settle(t, g.r, g.f)
 		})
 	})
+}
+
+// writeLog is what a start of version gen of tile leaves in its log.
+func writeLog(t *testing.T, r *Runner, tile string, gen int) {
+	t.Helper()
+	p := filepath.Join(r.Root, deploymentLog(tile, "main"))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	fmt.Fprintf(f, "--- gen %d start now ---\nhello from %d\n", gen, gen)
 }
 
 // The old version ends while the new one waits: nobody serves the tile, so
