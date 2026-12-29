@@ -41,11 +41,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     ([what follows from it](several-tiles.md#what-follows-from-it)).
 - **More tiles, or another sign-in, for an agent that is at work** wait for the end of
   its turn at xbind, no longer in the page: close the window or load the page again, and
-  it still happens. Every browser shows what waits and can take it back. What you write
-  meanwhile goes into the session once it was opened again; it used to be cut off. A
-  session that is opened again keeps its tab, its place and the words in its message
-  line, in every browser that shows it. Where that moves it to a fresh home, its agent
-  is told what was said so far
+  it still happens. Every browser and the app show what waits and can take it back. What
+  you write meanwhile goes into the session once it was opened again; it used to be cut
+  off. A session that is opened again keeps its tab, its place and the words in its
+  message line, in every browser that shows it and in the app. Where that moves it to a
+  fresh home, its agent is told what was said so far; a line opens the earlier
+  conversation, and **Open that session** there leads back
   ([protocol/agents.md](protocol/agents.md#a-session-opened-again)).
 - **Saving a tile while people use it loses no request.** A backend that was replaced
   takes connections for 250 ms more, and is told to stop once it has answered what can't
@@ -110,9 +111,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `PreviewPlace` in the Go SDK take one too. A memory limit raised right when a new
   version was refused for its size starts that version. A tile's reported problem is
   cleared at its restart again after many tiles restarted at once. What an agent was
-  running when its session ended says *cancelled*, no longer *running*. Messages to an
-  agent go in in the order they were written, also one that is sent just as a turn ends
-  and earlier ones go in.
+  running when its session ended says *cancelled*, no longer *running*. An agent that
+  couldn't be started says why every time; now and then its session said only that the
+  agent's process had ended. Messages to an agent go in in the order they were written,
+  also one that is sent just as a turn ends and earlier ones go in.
 
 ## 2026-12-28 (evening)
 
