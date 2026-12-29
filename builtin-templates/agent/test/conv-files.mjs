@@ -51,6 +51,33 @@ part('back in the list', async () => {
   await ctx.close();
 });
 
+part('heads and menus', async () => {
+  const { ctx, page, errors } = await open();
+  const deep = 'exports/a-directory-with-a-rather-long-name/bank-statement.csv';
+  await page.evaluate((p) => { window.__files[p] = { ...window.__files['table.csv'] }; }, deep);
+  await go(page, deep); await page.waitForSelector('#conv .shc[data-r="2"]');
+  const head = (at) => page.$eval(at, (e) => { const [n, d] = ['.fn', '.fdir'].map((q) => e.querySelector(q)), a = n.getBoundingClientRect(), b = d.getBoundingClientRect(); return `${e.textContent} | ${n.textContent} ${n.scrollWidth <= n.clientWidth ? 'whole' : 'cut'}, then ${a.right <= b.left ? d.scrollWidth <= d.clientWidth ? 'all of' : 'some of' : 'NOT'} the directory`; });
+  const inPanel = await head('#fl-name');
+  await page.setViewportSize({ width: 1000, height: 800 }); const narrow = await page.$eval('#fl-name .fn', (e) => e.getBoundingClientRect().width > 60);
+  await page.setViewportSize({ width: 1300, height: 800 });
+  await page.click('#fl-large'); await page.waitForSelector('#preview .shc');
+  await page.addStyleTag({ content: '#preview { width: 460px; }' });
+  const inPane = await head('#prev-path');
+  ok('a head says a file\'s own name first, and cuts its directory', [inPanel, inPane].every((h) => h === `${deep} | bank-statement.csv whole, then some of the directory`) && narrow, `${inPanel}; ${inPane}`);
+  await page.click('#prev-close');
+  const menu = async (p) => { await page.click(`${row(p)} [data-fm]`); return page.$$eval('.rowmenu .mi', (e) => e.map((x) => x.textContent.trim()).join()); };
+  const csv = await menu('table.csv');
+  await page.click('.rowmenu [data-action=edit]'); await page.waitForSelector('#fl-body');
+  const text = await page.inputValue('#fl-body'), keys = await page.evaluate(() => [document.activeElement.id, document.activeElement.selectionStart].join());
+  await files(page);
+  const md = await menu('notes.md'); await page.keyboard.press('Escape'); const book = await menu('book.xlsx'); await page.keyboard.press('Escape');
+  const svg = await menu('mark.svg'); await page.click('.rowmenu [data-action=open]'); await page.waitForSelector('#conv .fvpic img');
+  ok('Edit in a table\'s menu opens its text, to be typed in; Open its view', csv === 'Open,Edit,Show large,Download,Delete' && svg === csv && text === 'a,b\n1,2\n' && keys === 'fl-body,0', `${csv}; ${keys}`);
+  ok('…a text that opens as one has Edit alone, a workbook Open', md === 'Edit,Show large,Download,Delete' && book === 'Open,Show large,Download,Delete', `${md}; ${book}`);
+  ok('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
 part('what doesn\'t come', async () => {
   const { ctx, page, errors } = await open();
   await files(page);

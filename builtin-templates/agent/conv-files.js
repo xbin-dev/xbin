@@ -36,6 +36,8 @@ const isHtml = (p) => /\.html?$/i.test(p || '');
 const isImg = scaled;
 const baseName = (p) => String(p).split('/').pop();
 const dirName = (p) => String(p).slice(0, String(p).length - baseName(p).length);
+/** pathTpl(path): a file in a head: its own name first to the eye, whole; its directory after it, muted, which is what is cut (index.html .fpath). In the page the path is in its order. */
+export const pathTpl = (path) => html`<span class="fdir">${dirName(path)}</span><span class="fn">${baseName(path)}</span>`;
 const iconTpl = (f) => html`<bx-icon name=${iconOf(f)} class=${iconOf(f) === 'play' ? 'fplay' : nothing}></bx-icon>`;
 const iconOf = (f) => fileIcon(f) || (isHtml(f.path) ? 'window' : /\.(js|mjs|ts|py|go|css|sh|json|sql)$/i.test(f.path) ? 'code' : f.binary ? 'file' : 'doc');
 // a picture's box in the panel: its own shape, never enlarged, at most TALL; not known: a fixed one it is fitted into
@@ -245,8 +247,10 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
   const factsOf = (f) => `${f.path}. ${[f.binary || f.mime ? f.mime : 'text', actions.fmtBytes(Number(f.bytes) || 0), f.version && `version ${f.version}`].filter(Boolean).join(', ')}.`;
 
   function menuOf(f, at, can) {
+    const edit = !f.binary && can, view = both(f) === 'view'; // (what a click opens isn't the text)
     openMenu(at, [
-      { label: f.binary || !can ? 'Open' : 'Edit', icon: iconOf(f), action: 'open', run: () => open(f.path) },
+      (view || !edit) && { label: 'Open', icon: iconOf(f), action: 'open', run: () => open(f.path) },
+      edit && { label: 'Edit', icon: 'edit', action: view ? 'edit' : 'open', run: () => open(f.path, { text: true }) },
       isHtml(f.path) && { label: 'Render', icon: 'eye', action: 'render', run: () => openPreview(f.path, f.version, false) },
       viewOf(f) && { label: 'Show large', icon: 'maximize', action: 'large', run: () => openBig(f) },
       { label: 'Download', icon: 'download', action: 'download', run: () => download(f) },
@@ -338,7 +342,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     return html`<div class="cvbar">
         <button class="btn ghost btnsm icon" id="fl-back" aria-label="All files" data-tip="All files" @click=${back}><bx-icon name="arrow-left"></bx-icon></button>
         ${isNew(s) ? html`<input id="fl-path" class="mono" aria-label="Path" placeholder="report.html" .value=${s.name} @input=${(e) => { s.name = e.target.value; changed(); }}>`
-      : html`<span class="mono fpath" id="fl-name" data-tip=${f ? factsOf(f) : nothing}>${s.path}</span><span class="hsp"></span>
+      : html`<span class="mono fpath" id="fl-name" data-tip=${f ? factsOf(f) : nothing}>${pathTpl(s.path)}</span><span class="hsp"></span>
           ${f && isHtml(s.path) ? html`<button class="btn ghost btnsm" id="fl-render" @click=${() => openPreview(s.path, f.version, false)}>Render</button>` : nothing}
           ${other ? html`<button class="btn ghost btnsm" id="fl-view" @click=${turn}><bx-icon name=${seen ? 'edit' : 'eye'}></bx-icon>${seen ? (can ? 'Edit' : 'Text') : 'Preview'}</button>` : nothing}
           ${seen || isImg(f) ? html`<button class="btn ghost btnsm icon" id="fl-large" aria-label="Show large" data-tip="Show large" @click=${() => openBig(f)}><bx-icon name="maximize"></bx-icon></button>` : nothing}
