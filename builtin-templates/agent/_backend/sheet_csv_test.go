@@ -174,6 +174,10 @@ func TestTableEncodings(t *testing.T) {
 		{"Windows-1252, Danish", in("windows-1252", "Århus;5\nKøbenhavn;ærø\n"), "Århus|5\nKøbenhavn|ærø"},
 		{"Windows-1252, Spanish", in("windows-1252", "¿Qué?;año\n¿Cómo?;5\n"), "¿Qué?|año\n¿Cómo?|5"},
 		{"Windows-1250, letters both pages have", in("windows-1250", "Müller;Kraków\nMüller;Łódź\nMüller;5\n"), "Müller|Kraków\nMüller|Łódź\nMüller|5"},
+		{"Windows-1252, Catalan", in("windows-1252", "això;què\nplaça número;5\n"), "això|què\nplaça número|5"},
+		{"Windows-1250, Hungarian", in("windows-1250", "Ödön;Szűcs\nGyőr;5\n"), "Ödön|Szűcs\nGyőr|5"},
+		{"Windows-1250, Slovene", in("windows-1250", "račun;žička\nčas;5\n"), "račun|žička\nčas|5"},
+		{"Windows-1250, one Czech word", in("windows-1250", "a;b\nčástka;5\n"), "a|b\nčástka|5"},
 		{"UTF-8 with a bad byte", "Imię,Miasto\nŁukasz,Łódź\nbad\xff,x\n", "Imię|Miasto\nŁukasz|Łódź\nbad\uFFFD|x"},
 	})
 }

@@ -41,7 +41,8 @@ var builtinFormats = map[int]string{
 // ("" General). 27 to 36 and 50 to 58 are those of the programs of East Asia,
 // and which one a number names is another in each country: a date in all of
 // them, a time in all of them (32, 33), or a date here and a time there. Those
-// are shown as what the value is: below 1 it has no day.
+// are shown as what the value is: below 1 it has no day. 59 to 81 are Thai
+// programs' names for some of the first (ECMA-376 part 1, 18.8.30).
 func formatCode(id int, own map[int]string) string {
 	if c, ok := own[id]; ok {
 		if strings.EqualFold(strings.TrimSpace(c), "general") || len(c) > maxFormat && utf8.RuneCountInString(c) > maxFormat {
@@ -56,6 +57,8 @@ func formatCode(id int, own map[int]string) string {
 		return "[<1]h:mm;yyyy-mm-dd hh:mm"
 	case id >= 27 && id <= 36 || id >= 50 && id <= 58:
 		return builtinFormats[14]
+	case id >= 59 && id <= 81:
+		return builtinFormats[[]int{1, 2, 3, 4, 0, 0, 0, 0, 9, 10, 12, 13, 14, 15, 16, 17, 20, 21, 22, 45, 46, 47, 14}[id-59]]
 	}
 	return builtinFormats[id]
 }

@@ -191,7 +191,7 @@ func TestNumberFormatPercent(t *testing.T) {
 	})
 }
 
-// The formats of East Asia's programs that a file names by number alone.
+// The formats of Asian programs that a file names by number alone.
 func TestEastAsianFormats(t *testing.T) {
 	for _, c := range []struct {
 		id   int
@@ -203,8 +203,22 @@ func TestEastAsianFormats(t *testing.T) {
 		{31, 45356.5677, "2024-03-05"},
 		{34, 0.5677, "13:37"},
 		{55, 45356.5677, "2024-03-05 13:37"},
+		{59, 1234.5, "1235"},
+		{62, 1234.5, "1,234.50"},
+		{63, 1234.5, "1234.5"}, // (nobody's)
+		{67, 0.5, "50%"},
+		{71, 45356.5677, "2024-03-05"},
+		{74, 45356.5677, "Mar-24"},
+		{76, 45356.5677, "13:37:29"},
+		{79, 1.5, "36:00:00"},
+		{81, 45356.5677, "2024-03-05"},
+		{82, 1234.5, "1234.5"},
 	} {
-		if got, _ := parseFormat(formatCode(c.id, nil)).number(c.v, false); got != c.want {
+		got := generalText(strconv.FormatFloat(c.v, 'f', -1, 64))
+		if code := formatCode(c.id, nil); code != "" {
+			got, _ = parseFormat(code).number(c.v, false)
+		}
+		if got != c.want {
 			t.Errorf("format %d of %v: %q, want %q", c.id, c.v, got, c.want)
 		}
 	}
