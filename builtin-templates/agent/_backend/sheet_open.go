@@ -55,8 +55,9 @@ type viewBook struct {
 	strings  []string // the shared strings
 	lost     bool     // they break off before their end: some cells' texts aren't there
 	textSize int      // what they take together
-	xmlSize  uint64   // what the sheets' parts say they are inflated: how much a calculation has to load
 	looks    *sheetLooks
+
+	room []viewCell // of a large sheet that was let go of (sheet_room.go)
 
 	names   []definedName
 	calc    *sheetCalc // the calculation that isn't done yet (sheet_calc.go)
@@ -75,6 +76,7 @@ type viewSheet struct {
 	Hidden bool   `json:"hidden,omitempty"`
 	Chart  bool   `json:"chart,omitempty"` // a chart alone, no cells
 	part   string
+	xml    uint64     // how large that says it is, inflated
 	data   *sheetData // nil until it is read
 
 	forms bool        // it has formulas (where the workbook was scanned)
@@ -149,7 +151,7 @@ func openSheets(ctx context.Context, data []byte) (*viewBook, error) {
 			switch {
 			case strings.HasSuffix(r.Type, "/worksheet"):
 				if f := p.find(r.Target); f != nil {
-					b.xmlSize += f.UncompressedSize64
+					sh.xml = f.UncompressedSize64
 				}
 			case strings.HasSuffix(r.Type, "/chartsheet"):
 				sh.Chart = true

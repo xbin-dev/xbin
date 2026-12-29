@@ -62,6 +62,9 @@ var _ = func() bool {
 			panic("oh")
 		case "leave":
 			os.Exit(7)
+		case "collector": // (how Go ends where its collector of garbage gets no memory)
+			_, _ = os.Stderr.WriteString("SIGSEGV: segmentation violation\nPC=0x43a3bc m=0 sigcode=1 addr=0x0\n\ngoroutine 0 gp=0x44b9280 m=0 mp=0x44bb360 [idle]:\n")
+			os.Exit(2)
 		case "nonsense":
 			_, _ = os.Stdout.WriteString(strings.Repeat("nonsense", 100))
 			select {}
@@ -308,7 +311,7 @@ func TestDocProcFits(t *testing.T) {
 // Whatever a document does to the process that reads it, this one gets an
 // error that says what it was, in time, and nothing of it is left.
 func TestDocProcEndsAlone(t *testing.T) {
-	for what, want := range map[string]error{"deep": errDocMemory, "eat": errDocMemory, "leave": errDocFailed, "nonsense": errDocFailed, "spin": errDocSlow} {
+	for what, want := range map[string]error{"deep": errDocMemory, "eat": errDocMemory, "collector": errDocMemory, "leave": errDocFailed, "nonsense": errDocFailed, "spin": errDocSlow} {
 		if docRace && what == "eat" {
 			continue // (nothing would stop it)
 		}

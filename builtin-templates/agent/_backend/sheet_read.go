@@ -200,7 +200,7 @@ func (b *viewBook) readSheet(ctx context.Context, data []byte, sh *viewSheet) er
 	}
 	defer done()
 	if f := p.find(sh.part); f != nil { // (a list that grows cell by cell takes three times its size. <c><v>1</v></c> is the least there is of one)
-		d.cells = make([]viewCell, 0, min(f.UncompressedSize64/16, uint64(viewMaxCells)))
+		d.cells = b.roomFor(int(min(f.UncompressedSize64/16, uint64(viewMaxCells))))
 	}
 	r := sheetReader{b: b, d: d, shared: map[string]sharedFormula{}}
 	if err := r.read(ctx, dec); err != nil {
@@ -214,7 +214,7 @@ func (b *viewBook) readSheet(ctx context.Context, data []byte, sh *viewSheet) er
 	}
 	d.Cut = d.Cut || r.inData // (it ended before its rows did)
 	r.finish()
-	if n := len(d.cells); cap(d.cells) > n+n/4 { // (most sheets have fewer than there was room for)
+	if n := len(d.cells); cap(d.cells) > n+n/2 { // (most sheets have fewer than there was room for)
 		d.cells = append(make([]viewCell, 0, n), d.cells...)
 	}
 	if err := ctx.Err(); err != nil {

@@ -275,14 +275,18 @@ func TestCalcFitsResults(t *testing.T) {
 // say.
 func TestCalcReadsSoManySheets(t *testing.T) {
 	defer func(n int) { calcMostLoaded = n }(calcMostLoaded)
-	calcMostLoaded = 300
-	b := calculated(t, bookOf(t, []string{calcSheetXML(map[string]any{"A1": "=Sheet2!A1", "A2": "=Sheet3!A1", "A3": "=Sheet4!A1", "A4": "=1+1"}),
-		calcSheetXML(map[string]any{"A1": 2}), calcSheetXML(map[string]any{"A1": 3}), calcSheetXML(map[string]any{"A1": 4})}))
-	wantResults(t, b, 0, map[string]string{"A1": "none", "A4": "2"})
-	calcMostLoaded = 450
-	b = calculated(t, bookOf(t, []string{calcSheetXML(map[string]any{"A1": "=Sheet2!A1", "A2": "=Sheet3!A1", "A3": "=Sheet4!A1", "A4": "=1+1"}),
-		calcSheetXML(map[string]any{"A1": 2}), calcSheetXML(map[string]any{"A1": 3}), calcSheetXML(map[string]any{"A1": 4})}))
-	wantResults(t, b, 0, map[string]string{"A1": "2", "A2": "3", "A3": "none", "A4": "2"})
+	data := bookOf(t, []string{calcSheetXML(map[string]any{"A1": "=Sheet2!A1", "A2": "=Sheet3!A1", "A3": "=Sheet4!A1", "A4": "=1+1"}),
+		calcSheetXML(map[string]any{"A1": 2}), calcSheetXML(map[string]any{"A1": 3}), calcSheetXML(map[string]any{"A1": 4})})
+	b, err := openSheets(context.Background(), data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// (how many cells a sheet has isn't known before it is read: as many as its XML has room for)
+	next := int(b.sheets[1].xml/16) * cellHeld
+	calcMostLoaded = 4*cellHeld + next - 1
+	wantResults(t, calculated(t, data), 0, map[string]string{"A1": "none", "A4": "2"})
+	calcMostLoaded = 5*cellHeld + next + 10
+	wantResults(t, calculated(t, data), 0, map[string]string{"A1": "2", "A2": "3", "A3": "none", "A4": "2"})
 }
 
 // Formulas over many rows: what takes a time that grows with rows times

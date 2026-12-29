@@ -78,9 +78,8 @@ func (b *viewBook) markdown(ctx context.Context, data []byte, sheet, rng string)
 		read++
 		b.calculate(ctx, data, i, until)
 		out.WriteString(b.sheetMarkdown(ctx, data, i, rng))
-		if b.calc = nil; sh.data.size() > 32<<20 { // (a formula further on that needs it has it read again)
-			sh.data = nil
-		}
+		b.calc = nil
+		b.letGo()
 		b.held(i)
 	}
 	if read == 0 && bad != nil {

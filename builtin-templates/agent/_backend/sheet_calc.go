@@ -219,7 +219,7 @@ func (k *sheetCalc) newSheet(d *sheetData) *calcSheet {
 			k.loaded += len(c.v)
 		}
 	}
-	k.loaded += len(d.cells) * 80
+	k.loaded += len(d.cells) * cellHeld
 	return s
 }
 
@@ -227,7 +227,7 @@ func (k *sheetCalc) newSheet(d *sheetData) *calcSheet {
 func (k *sheetCalc) sheet(i int) *calcSheet {
 	if k.sheets[i] == nil {
 		sh := k.b.sheets[i]
-		if sh.Chart || k.loaded > calcMostLoaded {
+		if sh.Chart || !k.fits(sh) {
 			return nil
 		}
 		if err := k.b.readSheet(k.ctx, k.data, sh); err != nil {

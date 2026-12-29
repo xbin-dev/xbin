@@ -26,9 +26,10 @@ const (
 	clockMostRounds = 100  // those that are left then may count on the clock
 )
 
-// How many formulas are taken apart (the others may refer to anything), and how
-// much is read of other sheets for this alone. (Variables for the test.)
-var clockMostTexts, clockMostSize = 200_000, 100 << 20
+// How many formulas are taken apart (the others may refer to anything), and
+// what the sheets may take together that are read for this. (Variables for the
+// test.)
+var clockMostTexts, clockMostSize = 200_000, 150 << 20
 
 var clockCalls = map[string]bool{"TODAY": true, "NOW": true, "RAND": true, "RANDBETWEEN": true, "RANDARRAY": true}
 
@@ -192,7 +193,7 @@ type clockSearch struct {
 	names map[*definedName]*clockText
 	group []int                // the sheets that are looked through
 	says  map[int][]*clockText // of their formulas
-	size  int                  // of those that were read for this
+	size  int                  // of those that were read, and of the file
 	found bool
 	some  bool // not all that they lead to is looked through
 
@@ -235,7 +236,7 @@ func (b *viewBook) findClock(ctx context.Context, data []byte, i int) {
 		return
 	}
 	s := &clockSearch{b: b, ctx: ctx, data: data, defs: map[string][]*definedName{}, at: map[string]int{},
-		texts: map[string]*clockText{}, names: map[*definedName]*clockText{}, says: map[int][]*clockText{}, until: time.Now().Add(calcBudget)}
+		texts: map[string]*clockText{}, names: map[*definedName]*clockText{}, says: map[int][]*clockText{}, size: len(data) + sh.data.size(), until: time.Now().Add(calcBudget)}
 	s.calc = &sheetCalc{b: b, ctx: ctx, data: data, until: s.until}
 	for i := range b.names {
 		name := strings.ToLower(b.names[i].name)
