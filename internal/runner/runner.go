@@ -263,6 +263,7 @@ func (r *Runner) ensureState(ctx context.Context, c *registry.Component, s *stat
 			}
 		}
 		run := r.takeLocked(ctx, c, s) // together.go
+		s.askedLocked()                // this caller waits for it
 		s.mu.Unlock()
 		if err := run(); err != nil {
 			return nil, err // a start to try again: this request's answer, never a loop here (sealed.go)
@@ -325,6 +326,11 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 	if err != nil {
 		r.emitState(s, "build-error", err.Error())
 		return err
+	}
+	turnOver, err = r.awaitCompiled(s, g.view, turnOver) // together.go: compiled, it waits for the tiles that changed with it
+	defer turnOver()
+	if err != nil {
+		return r.notTogether(s, nil, g.release, err)
 	}
 	v, bin := g.view, g.bin
 	if v, err = r.partBegin(s, v); err != nil { // a person's partition: its own view, its gates again (partstart.go)

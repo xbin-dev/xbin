@@ -137,7 +137,7 @@ func (r *Runner) buildAnswer(ctx context.Context, c *registry.Component, dep str
 	} else if errors.As(err, &be) {
 		res.Phase = PhaseBuild
 	}
-	if res.Phase == PhaseStart && failed > 0 {
+	if res.Phase == PhaseStart && failed > 0 && !errors.Is(err, errStoppedWait) {
 		res.Log = genLogLines(filepath.Join(r.Root, filepath.FromSlash(deploymentLog(c.Path, dep))), failed)
 	}
 	return res

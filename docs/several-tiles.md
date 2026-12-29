@@ -89,10 +89,10 @@ As with one tile: when the agent's turn ends, by itself.
 
 - From the moment the agent has its prompt until its turn ends, all of its tiles
   are held: nothing it saves reloads or rebuilds.
-- Then every tile it changed is built, all at once. Each new version starts beside
-  the old one, and they take over together when the last is ready: a new version
-  meets another tile's old one for milliseconds, not for as long as the slowest
-  build takes. The pages reload after that.
+- Then every tile it changed is built, all at once. When the last is compiled, each
+  new version starts beside the old one, and they take over together when the last is
+  up: a new version meets another tile's old one for milliseconds, not for as long as
+  the slowest build takes. The pages reload after that.
 - Pages that are open don't change before that. Somebody who opens or reloads one
   while the agent works gets its files as they are saved then, with the backends
   from before.
@@ -146,8 +146,10 @@ or changes a file there where it wouldn't in the first one.
 - **An agent that stops in the middle to ask you something lets go**, and what it has
   written so far goes live. An agent that works without asking doesn't stop.
 - **The new version of a tile starts while the old one serves**, on the same data, and
-  waits there until the last of the others is up. One that moves its stored data when it
-  starts takes it from the old one for that long. Moved at the first request, it doesn't.
+  waits there until the last of the others is up. One that changes its stored data when
+  it starts, a new column in its database say, leaves the old one with that until then:
+  as long as the tiles take to start, never as long as one of them takes to build. Changed
+  at the first request instead, it doesn't meet the old one.
 - **Taking a change back is git's**, tile by tile. There is no single press for all of
   them.
 - **It ends like a session on one tile, when any of its tiles would end it**: a tile

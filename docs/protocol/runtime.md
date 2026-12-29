@@ -856,12 +856,19 @@ D441. A session that has several tiles
 them from before its agent has a prompt, and lets go of all in one step when
 the turn ends. What it changed is then one change:
 
-- All tiles that were saved **build at once**, on a small machine a few at a
-  time: two, or half of its processors where that is more. A new version starts
-  beside the one that serves, as after any save, and once it is up it **waits**
-  until every other one is up or has failed, five minutes at most; its phase is
-  `starting` until then. Then all take over within milliseconds, each with its `build-ok`.
-  The `reload` events of all of them follow, also of the tiles that only have
+- All tiles that were saved **build at once**, and **no new version starts before
+  every one is compiled** or has failed; what a `setup` script installs counts as
+  compiling. The phase of one that is compiled and waits stays `building`. Then all
+  start beside the ones that serve, as after any save, and one that is up **waits**
+  until every other one is up or has failed; its phase is `starting` until then.
+  Then all take over within milliseconds, each with its `build-ok`. A small
+  machine compiles a few at a time, and starts as many: two, or half of its
+  processors where that is more. The two waits end five minutes after the first
+  one was compiled at the latest.
+- So a new version that changes stored data when it starts (a migration) does
+  that beside the version it replaces for as long as the slowest of them takes to
+  start, not to compile. On a tile by itself it is as long as its own start takes.
+- The `reload` events of all of them follow, also of the tiles that only have
   pages. On a tile by itself `reload` comes before the build, as ever.
 - A tile that doesn't build or start keeps its version (`build-error`), and the
   others go live.
@@ -876,10 +883,11 @@ the turn ends. What it changed is then one change:
   who isn't using it. Only a turn's end of a session on several tiles does this:
   after a save, or a turn of a session on one tile, a backend that isn't running
   stays idle until its next request.
-- **Not waiting**: a VM backend with file resources (its old version has to stop
-  first), a person's partition, a tile a deploy or a restart is asked for
-  meanwhile. A save or a grant that comes while a new version waits has it built
-  again, in its place.
+- **Not waiting**: a person's partition, a tile a deploy or a restart is asked for
+  meanwhile, and a VM backend with file resources once it is up: its old version
+  has to stop before it starts, which it does when all are compiled. A save or a
+  grant that comes while a new version waits has it built again, in its place; the
+  others wait for that, also those that have started.
 - A paused tile, one whose live reload follows a deployment with an assigned
   branch, and one another session works on do what they do for a session on one
   tile: nothing, the branch check, and going live when that session stops.

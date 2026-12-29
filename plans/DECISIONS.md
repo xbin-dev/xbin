@@ -8859,7 +8859,8 @@ here: cut from the old end, never reword.
   - *One token for each tile*, each acting as its tile as today, and all of them known as the session's. A principal that is a set has no answer at about 200 places (whose grant, whose vault, `X-XBin-From`).
   - *It is its person's alone.* No admin's pass, no other session's token, not even one on its first tile: a shell there could drive an agent that writes all the others.
   - *The changed tiles take over together*: one wait before a new version is installed. With today's release each tile switches when its own build is done, and the first meets the last one's old version for as
-    long as the slowest build takes.
+    long as the slowest build takes. And one wait before that, compiled and not started (2026-12-29): a new version that changed its stored data as it started had its old version answer 44 of 120 requests with an
+    error beside a tile that took 4 s. Now that lasts for the slowest start, as one tile's lasts for its own.
   - Rejected by the owner: copies of the tiles, with a trial and a merge (two versions of the plan; four prototypes said it works). What they were for, other people's saves not waiting and new and old never meeting
     in front of users, is what one tile lives with today, and the wait above takes the second down to milliseconds.
 
