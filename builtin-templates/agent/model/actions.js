@@ -293,10 +293,11 @@ export const setMemory = (runId, key, value) => api(`/runs/${runId}/memory`, jbo
 export const deleteMemory = (runId, key) => api(`/runs/${runId}/memory?key=${encodeURIComponent(key)}`, { method: 'DELETE' });
 
 // files: a run's session files, metadata only ([{path, bytes, version, mime?,
-// binary?}]); file: one text file with its content ({content, version}).
-export const files = async (runId) => (await api(`/runs/${runId}/files`)) || [];
+// binary?}]); file: one text file with its content ({content, version}). A
+// refusal carries e.status.
+export const files = async (runId) => (await refusing(`/runs/${runId}/files`)) || [];
 // (v: an earlier version still kept, 0 the current one; signal: who asked may give it up, here and below)
-export const file = (runId, path, v = 0, signal) => api(`/runs/${runId}/file?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`, until(signal));
+export const file = (runId, path, v = 0, signal) => refusing(`/runs/${runId}/file?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`, until(signal));
 // What the page draws a file from (file-view.js): a workbook's or a table's
 // sheets and some of its rows ({sheets, sheet, layout?, from, cells, styles}; o:
 // v, sheet, from, cell), how large a PDF's pages are ({pages, sizes}) and one of

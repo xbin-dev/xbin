@@ -10,10 +10,14 @@
 //
 //   makeView(run, f, host) → {el, kind, load(f), moved(), focus(), close()} | null (it has none)
 //     host.current?()  the version there is now, where the one shown isn't kept
-//                      any more; host is who shows it: another one may take the
-//                      view over, el and all, and sets its own then
+//                      any more
+//     host.keys?()     takes the keys: what they were on in the view is gone,
+//                      and nothing there takes them now
+//                      (host is who shows it: another one may take the view
+//                      over, el and all, and sets its own then)
 //     load(f)   (again), f as it is now: a grid keeps its sheet and its place;
-//               → a promise of why it isn't there, null when it is
+//               → a promise of why it isn't there, null when it is. Where it may
+//               be the next time it is asked for by itself
 //     moved()   el stands somewhere else on the page now
 //     focus()   the keys are its own; false: it takes none (yet)
 //     close()   it is over: what it still waits for is given up (model/asks.js)
@@ -25,7 +29,7 @@ import { lasts, pictureType, scan, viewOf } from './model/file-views.js';
 import { makeSheet } from './sheet-view.js';
 import { SHEET_CSS } from './sheet-css.js';
 import { makePages, PAGES_CSS } from './pages-view.js';
-import { saysTpl } from './file-says.js';
+import { ended, failure, keeping, saysTpl, SAYS_CSS } from './file-says.js';
 
 const CSS = `
 .fvw { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; border-top: 1px solid var(--bx-border); }
@@ -41,11 +45,12 @@ const CSS = `
 `;
 
 let styled = false;
-function style() {
+/** style(): how the views look, once in the page. */
+export function style() {
   if (styled) return;
   styled = true;
   const s = document.createElement('style');
-  s.textContent = CSS + SHEET_CSS + PAGES_CSS;
+  s.textContent = SAYS_CSS + CSS + SHEET_CSS + PAGES_CSS;
   document.head.append(s);
 }
 
@@ -66,11 +71,12 @@ export function makeView(run, file, host = {}) {
   const el = document.createElement('div');
   el.className = 'fvw';
   const asks = makeAsks();
-  let gen = 0, url = '';
+  let gen = 0, url = '', late = null; // (late: why it isn't here)
   const free = () => { if (url) URL.revokeObjectURL(url); url = ''; };
   const raw = (signal) => actions.rawFile(base, run, f.path, f.version, signal);
   const text = async (signal) => f.content ?? (await actions.file(run, f.path, f.version, signal)).content ?? '';
-  const cannot = () => render(html`<div class="shsay">This browser can’t show it</div>`, el);
+  const put = (draw) => keeping(el, draw, () => { if (!focus()) host.keys?.(); });
+  const cannot = () => put(() => render(html`<div class="shsay">This browser can’t show it</div>`, el));
   let at = null; // what was scrolled last, and where to: an element that is put elsewhere forgets it
   el.addEventListener('scroll', (e) => { at = [e.target, e.target.scrollTop, e.target.scrollLeft]; }, true);
   const show = {
@@ -96,20 +102,29 @@ export function makeView(run, file, host = {}) {
     async prose(signal) { const t = await text(signal); return () => render(html`<div class="fvmd md" tabindex="0">${unsafeHTML(md(t))}</div>`, el); },
     async words(signal) { const t = await text(signal); return () => render(html`<textarea class="mono" readonly spellcheck="false" aria-label=${f.path} .value=${t}></textarea>`, el); },
   }[kind];
-  async function load(now) {
+  async function load(now, n = 1) {
     f = now || f;
     const g = ++gen;
-    el.setAttribute('aria-busy', 'true');
-    let why = null;
-    try { const put = await show(asks.one()); if (g === gen) put(); } catch (e) { why = e; if (g === gen) render(saysTpl(e, { again: () => load(), current: host.current }), el); }
-    if (g !== gen) return null;
+    if (!late) el.setAttribute('aria-busy', 'true');
+    ended(late); // (what it says stays until there is an answer)
+    try {
+      const draw = await show(asks.one());
+      if (g !== gen) return null;
+      late = null;
+      put(draw);
+    } catch (e) {
+      if (g !== gen) return null;
+      late = failure(e, () => load(null, n + 1), n);
+      put(() => render(saysTpl(e, { again: () => load(), current: host.current }), el));
+    }
     el.setAttribute('aria-busy', 'false');
-    return why;
+    return late && late.e;
   }
+  // (not a page's frame: it would keep Escape to itself)
+  function focus() { const x = el.querySelector('.fvmd, .fvpic, textarea, audio, video, [data-way]'); x?.focus({ preventScroll: true }); return !!x; }
   return {
-    el, kind, host, load,
+    el, kind, host, load, focus,
     moved() { if (at && el.contains(at[0])) [at[0].scrollTop, at[0].scrollLeft] = at.slice(1); },
-    focus() { const x = el.querySelector('.fvmd, .fvpic, textarea, audio, video'); x?.focus({ preventScroll: true }); return !!x; }, // (not a page's frame: it would keep Escape to itself)
-    close() { gen++; asks.end(); free(); render(html``, el); },
+    close() { gen++; ended(late); asks.end(); free(); render(html``, el); },
   };
 }

@@ -138,7 +138,7 @@ part('texts', async () => { // --- texts that have a view too
   await page.click('#fl-save');
   await page.waitForSelector('#fl-theirs');
   const high = await page.evaluate(() => ['#fl-theirs', '#fl-save'].map((q) => document.querySelector(q).offsetHeight));
-  ok('…saved then: why not, and the way on in a button of one line', /^version conflict/.test(await page.textContent('#fl-err')) && high[0] === high[1], high.join());
+  ok('…saved then: why not, and the way on in a button of one line', /^Version conflict/.test(await page.textContent('#fl-err')) && high[0] === high[1], high.join());
   await page.click('#fl-theirs');
   await page.waitForFunction(() => document.querySelector('#fl-body').value === 'a,b\n1,9\n');
   await go(page, 'notes.md');

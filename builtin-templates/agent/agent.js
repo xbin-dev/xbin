@@ -443,14 +443,15 @@ function fileNews() {
   if ($('prev-warn-t').textContent !== say) $('prev-warn-t').textContent = say;
   $('prev-now').hidden = !later || preview.draft;
 }
-// showNow: the file in the pane as it is now
+// showNow: the file in the pane as it is now (the button that asked for it goes: the keys are the view's then)
 async function showNow() {
-  const p = preview;
+  const p = preview, keys = document.activeElement === $('prev-now');
   try {
     const f = (await actions.files(p.run)).find((x) => x.path === p.path);
     if (preview !== p) return;
     if (!f) throw new Error(`${p.path} was deleted`);
     openFile(f, p.live, p.run);
+    if (keys) filePane.focus();
   } catch (e) { alert(e.message); }
 }
 // written: a file was saved in Files: the pane that shows it goes on with it as it is now

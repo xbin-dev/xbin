@@ -11,7 +11,7 @@
 import { html, nothing, render } from '/vendor/lit-all.min.js';
 import { dropped, makeAsks } from './model/asks.js';
 import { gone, lasts, pause, said } from './model/file-views.js';
-import { saysTpl, staleWords, wayTpl } from './file-says.js';
+import { keeping, saysTpl, staleWords, wayTpl } from './file-says.js';
 
 export const PAGES_CSS = `
 .pgv { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; border-top: 1px solid var(--bx-border); background: var(--bx-bg); }
@@ -105,7 +105,8 @@ export function makePages(ask, host = {}) {
   // stay: where one was, after the pages got another width
   function stay() { const b = box(), p = b && place && b.querySelector(`[data-page="${place[0]}"]`); if (p && b.clientHeight) b.scrollTop = p.offsetTop + place[1] * p.offsetHeight; }
 
-  function draw() {
+  function draw() { keeping(el, paint, () => { if (!focus()) host.keys?.(); }); }
+  function paint() {
     if (dead) return;
     el.setAttribute('aria-busy', sizes || err ? 'false' : 'true');
     const way = { again: () => { load(); }, current: host.current };
@@ -138,13 +139,14 @@ export function makePages(ask, host = {}) {
     for (const p of root.children) if (!seen.on.has(p)) { seen.on.add(p); seen.o.observe(p); }
   }
 
+  function focus() { const x = box() || el.querySelector('[data-way]'); x?.focus({ preventScroll: true }); return !!x; }
+
   const refit = () => { draw(); stay(); more(); };
   const fit = new ResizeObserver(refit);
   fit.observe(el);
   draw();
   return {
-    el, load: () => load(), moved: refit,
-    focus() { const b = box(); b?.focus({ preventScroll: true }); return !!b; },
+    el, focus, load: () => load(), moved: refit,
     close() { dead = true; gen++; clearTimeout(timer); asks.end(); fit.disconnect(); seen?.o.disconnect(); for (const n of [...got.keys()]) drop(n); },
   };
 }

@@ -74,7 +74,4 @@ export const SHEET_CSS = `
 .bx .shfoot button:focus-visible, .bx .shbar button:focus-visible { outline: 2px solid var(--bx-focus); outline-offset: -2px; box-shadow: none; }
 .shleft { flex: none; display: flex; align-items: center; gap: 12px; padding: 0 12px; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); font-variant-numeric: tabular-nums; }
 .shleft > span { display: inline-flex; align-items: center; gap: 4px; }
-
-/* instead of it: why there is none (any file's view: file-says.js) */
-.shsay { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: center; gap: 8px 12px; padding: 24px; color: var(--bx-muted); text-align: center; border-top: 1px solid var(--bx-border); }
 `;

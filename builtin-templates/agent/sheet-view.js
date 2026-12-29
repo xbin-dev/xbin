@@ -25,12 +25,12 @@ import { html, nothing, render } from '/vendor/lit-all.min.js';
 import { openMenu } from './menu.js';
 import { hideTip } from './tooltips.js';
 import { dropped, makeAsks } from './model/asks.js';
-import { lasts, pause, said } from './model/file-views.js';
+import { lasts, said } from './model/file-views.js';
 import { axis, letters, place, step } from './model/sheet.js';
 import { forget, gridTpl, pageOf, wide } from './sheet-draw.js';
 import { makeCopy } from './sheet-copy.js';
 import { makeKeys } from './sheet-keys.js';
-import { saysTpl, staleWords, wayTpl } from './file-says.js';
+import { ended, failure, keeping, saysTpl, staleWords, wayTpl } from './file-says.js';
 
 const NEAR = 60;      // rows from the next page when it is asked for
 const PAGES = 48;     // pages of rows kept of one sheet
@@ -61,10 +61,6 @@ export function makeSheet(ask, host = {}) {
     scrollTo(x, y) { const g = v.grid(); g.scrollLeft = Math.max(0, x); g.scrollTop = Math.max(0, y) / v.cur().view.k; },
   };
   const keys = makeKeys(v), copying = makeCopy(v), { cur, grid } = v;
-
-  // failure: an answer that didn't come. Where the next one may, it is asked for by itself, later each time
-  const failure = (e, again, n) => ({ e, n, again, timer: lasts(e) ? 0 : setTimeout(again, pause(n)) });
-  const ended = (x) => { if (x) clearTimeout(x.timer); return null; };
 
   // --- what there is of a sheet ------------------------------------------------------------------
 
@@ -290,7 +286,8 @@ export function makeSheet(ask, host = {}) {
     if (tabsCut !== was) { tabsNew = true; redraw(); }
   }
 
-  function draw() {
+  function draw() { keeping(el, paint, () => { if (!focus()) host.keys?.(); }); }
+  function paint() {
     const g = grid();
     if (dead || (g && !g.clientWidth)) return; // (it is out of the page: drawn when it is back)
     cancelAnimationFrame(frame); frame = 0;
@@ -305,7 +302,7 @@ export function makeSheet(ask, host = {}) {
         @scroll=${scrolled} @focus=${() => getSelection()?.removeAllRanges()} @keydown=${keys.key} @mousedown=${keys.hold} @pointerdown=${keys.down} @pointermove=${keys.move} @pointerup=${keys.up} @pointercancel=${keys.up}>${gridTpl(v, b, g)}</div>`}${footTpl(real && real.layout)}`, el);
     if (tabsNew) tabs();
     const now = grid();
-    if (now && !g && now.clientWidth) { draw(); return; } // (there was no box to measure before)
+    if (now && !g && now.clientWidth) { paint(); return; } // (there was no box to measure before)
     if (!now || b.ghost) return;
     if (b.back) { b.back = false; now.scrollTop = b.y / b.view.k; now.scrollLeft = b.x; redraw(); }
     const on = `${v.id}-${b.sel.r}-${b.sel.c}`; // (a screen reader says the cell you are on; none when it is out of sight)
@@ -313,7 +310,7 @@ export function makeSheet(ask, host = {}) {
     want(b);
   }
 
-  function focus() { const g = grid(); g?.focus({ preventScroll: true }); return !!g; }
+  function focus() { const x = grid() || el.querySelector('[data-way], .shtab[aria-selected=true]'); x?.focus({ preventScroll: true }); return !!x; }
 
   el.addEventListener('copy', copying.copy);
   el.addEventListener('keydown', (e) => { if (e.key !== 'Escape' || !open) return; e.preventDefault(); e.stopPropagation(); open = false; draw(); }); // (first that, then what the view stands in)

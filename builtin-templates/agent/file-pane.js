@@ -23,7 +23,7 @@ export function makeFilePane($, current) {
         view = given || makeView(run, f);
         if (!view) return Promise.resolve(new Error('it has no view'));
         at = key;
-        view.host.current = current;
+        Object.assign(view.host, { current, keys: () => $('preview').focus({ preventScroll: true }) });
         $('preview').querySelector('.pbody').append(view.el);
       }
       $('prevframe').hidden = $('prev-src').hidden = $('prev-zoom').hidden = true;

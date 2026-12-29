@@ -131,7 +131,7 @@ const rowOf = (p) => `#conv .frow[data-path="${p}"]`;
   await page.evaluate(() => { window.__store.files[1]['notes.md'] = { content: 'the agent\'s', version: 9 }; });
   await page.click('#fl-save');
   await page.waitForSelector('#fl-theirs');
-  ok('a conflict is said, with the way on, and what was typed stays', (await page.textContent('#fl-err')).includes('it changed since you read it') && (await page.inputValue('#fl-body')) === 'mine');
+  ok('a conflict is said, with the way on, and what was typed stays', (await page.textContent('#fl-err')).includes('It changed since you read it') && (await page.inputValue('#fl-body')) === 'mine');
   await page.click('#fl-back');
   await page.click(`${rowOf('notes.md')} [data-fe]`);
   await page.waitForSelector('#fl-body');

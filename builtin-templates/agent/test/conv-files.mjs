@@ -1,9 +1,10 @@
 // conv-files.mjs — going through a conversation's files (conv-files.js, D442):
-// one after the other, with what the one before still asked for given up. What
-// is in them: file-views.mjs; the panel around it, saving, zips: panel.mjs.
+// one after the other, with what the one before still asked for given up; what
+// doesn't come; a text beside its view; where the keys are. What is in the
+// files: file-views.mjs; the panel around them, saving, zips: panel.mjs.
 //
 //   node test/conv-files.mjs [part …]     (needs playwright + a chromium build)
-import { ok, open, row, files, go, cell, asked, left, part, run } from './file-views-stub.mjs';
+import { ok, open, row, files, go, bar, asked, left, write, again, part, run } from './file-views-stub.mjs';
 
 part('one after the other', async () => {
   const { ctx, page, errors } = await open();
@@ -21,6 +22,112 @@ part('one after the other', async () => {
   await page.click('#prev-close');
   ok('…nor is a large one waited for once it is closed', (await left(page)).join() === 'tall.xlsx 0 1 v1');
   await asked(page);
+  ok('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
+part('what doesn\'t come', async () => {
+  const { ctx, page, errors } = await open();
+  await files(page);
+  const saysOf = (page) => page.$$eval('#conv .shsay > *', (e) => e.map((x) => x.textContent.trim()).join(' | ')), says = () => saysOf(page);
+  // away, nothing is answered; then back again, with nobody pressing anything (each in a page of its own: it takes a moment)
+  const said = {}, lines = {}, there = { 'letter.docx': '.fvw iframe', 'call.mp3': '.fvw audio', 'table.csv': '.shc[data-r="2"]', 'mark.svg': '.fvpic img', 'notes.md': '#fl-body' };
+  await Promise.all(Object.entries(there).map(async ([p, at]) => {
+    const { ctx, page } = await open();
+    await files(page); await page.evaluate(() => { window.__fail = () => 'net'; });
+    await go(page, p); await page.waitForSelector('#conv .shsay [data-way=again]');
+    said[p] = await saysOf(page);
+    lines[p] = await page.$eval('#conv .shsay', (e) => { let n = 0; for (let x = e; !x.matches('.cvbd'); x = x.parentElement) n += parseFloat(getComputedStyle(x).borderTopWidth); return n; });
+    await page.evaluate(() => { window.__fail = () => null; });
+    await page.waitForSelector(`#conv ${at}`, { timeout: 4000 }).catch(() => { said[p] += ' (for good)'; });
+    await ctx.close();
+  }));
+  ok('whatever it is, a file that didn\'t come says why, and comes by itself once it can', Object.values(said).every((s) => s === 'No connection | Try again'), JSON.stringify(said));
+  ok('…under one line, not two', Object.values(lines).every((n) => n === 1), JSON.stringify(lines));
+  await page.evaluate(() => { window.__fail = (q) => (q === 'drawn' ? { status: 503, error: 'other documents are being read: try again' } : null); });
+  await go(page, 'letter.docx'); await page.waitForSelector('#conv .shsay');
+  ok('…with the way on said once', (await says()) === 'Other documents are being read | Try again', await says());
+  // one that is left doesn't ask any more
+  await go(page, 'old.doc'); await page.evaluate(() => { window.__n = 0; window.__fail = (q) => { if (q === 'drawn') window.__n++; return null; }; }); await page.waitForTimeout(1700);
+  ok('…and one that was left isn\'t asked for again', (await page.evaluate(() => window.__n)) === 0);
+  // for good: said, and no button
+  await page.evaluate(() => { delete window.__files['notes.md'].content; window.__fail = (q) => (/^file notes/.test(q) ? { status: 404, error: 'no such file' } : null); });
+  await go(page, 'notes.md'); await page.waitForSelector('#conv .shsay');
+  ok('a text that is gone says so, with nothing to press', (await says()) === 'No such file' && !(await page.$('#fl-save')), await says());
+  await page.evaluate(() => { window.__fail = () => null; });
+  // the list of files itself
+  await page.click('#home');
+  await page.evaluate(() => { let n = 0; window.__route('GET', /\/runs\/1\/files$/, () => { if (n++ < 1) throw new TypeError('Failed to fetch'); return null; }); location.hash = '#c=1'; });
+  await page.waitForSelector('#top [data-key=files]'); await page.click('#top [data-key=files]'); await page.waitForSelector('#conv .shsay');
+  const list = await says();
+  await page.waitForSelector(row('book.xlsx'), { timeout: 4000 });
+  ok('…the list of them as well', list === 'No connection | Try again', list);
+  ok('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
+part('a text beside its view', async () => {
+  const { ctx, page, errors } = await open();
+  await page.evaluate(() => { window.__texts = []; window.__fail = (q) => { if (/^file /.test(q)) window.__texts.push(q.slice(5)); return null; }; });
+  const texts = () => page.evaluate(() => window.__texts.splice(0).join());
+  await go(page, 'table.csv'); await page.waitForSelector('#conv .shc[data-r="2"]');
+  ok('a table is there without its text being asked for first', (await texts()) === '');
+  const early = await page.evaluate(() => { const has = (q) => !!document.querySelector(q); window.__slow = (q) => (/^file /.test(q) ? 50 : 0); document.querySelector('#fl-view').click(); return has('#fl-body') || has('#fl-save') || !has('#fl-dl'); });
+  await page.waitForSelector('#fl-body');
+  ok('…it is when one wants to edit it; nothing can be typed before it is there', !early && (await page.inputValue('#fl-body')) === 'a,b\n1,2\n' && (await texts()) === 'table.csv');
+  await page.click('#fl-view'); await page.waitForSelector('#conv .shc'); await page.click('#fl-view');
+  ok('…once', (await page.inputValue('#fl-body')) === 'a,b\n1,2\n' && (await texts()) === '');
+  await page.fill('#fl-body', 'a,b\n1,8\n'); await page.click('#fl-save'); await page.click('#fl-view');
+  await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="2"][data-c="2"]')?.textContent.trim() === '8');
+  ok('…saved, it is the table', !(await page.$('#fl-draft')));
+  // changed by the agent while one looks at the table: its text is the new one, too
+  await page.evaluate(() => { Object.assign(window.__files['table.csv'], { content: 'a,b\n1,9\n', version: 3 }); }); await again(page);
+  await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="2"][data-c="2"]')?.textContent.trim() === '9');
+  await page.click('#fl-view'); await page.waitForSelector('#fl-body');
+  ok('…written meanwhile, the text is the one there is now', (await page.inputValue('#fl-body')) === 'a,b\n1,9\n', await page.inputValue('#fl-body'));
+  // a newer one that doesn't come: the text there is stays, and says so
+  await page.evaluate(() => { Object.assign(window.__files['table.csv'], { content: 'a,b\n1,10\n', version: 4 }); window.__fail = (q) => (/^file /.test(q) ? 'net' : null); }); await again(page);
+  await page.waitForFunction(() => document.querySelector('#fl-err')?.textContent);
+  const why = await page.textContent('#fl-err'), kept = await page.inputValue('#fl-body');
+  await page.evaluate(() => { window.__fail = () => null; });
+  await page.waitForFunction(() => document.querySelector('#fl-body').value === 'a,b\n1,10\n', null, { timeout: 4000 });
+  ok('…one that doesn\'t come: said beside the one there is, until it does', why === 'A newer version didn’t load: no connection' && kept === 'a,b\n1,9\n' && (await page.textContent('#fl-err')) === '', why);
+  ok('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
+part('the keys', async () => {
+  const { ctx, page, errors } = await open();
+  await files(page);
+  const on = () => page.evaluate(() => { const a = document.activeElement; return a.id || a.dataset.way || a.closest('.frow')?.dataset.path || [...a.classList].find((c) => /^(sh|fv|pg)/.test(c)) || a.tagName; });
+  const enter = async (p) => { await files(page); await page.focus(`${row(p)} [data-fe]`); await page.keyboard.press('Enter'); };
+  const fail = (re, status = 503) => page.evaluate(([re, status]) => { window.__fail = re ? (q) => (new RegExp(re).test(q) ? { status, error: status === 422 ? 'damaged: it can’t be read' : 'other documents are being read: try again' } : null) : () => null; }, [re, status]);
+  await fail('^book'); await enter('book.xlsx'); await page.waitForSelector('#conv .shsay');
+  const failed = await on();
+  await fail(''); await page.keyboard.press('Enter'); await page.waitForSelector('#conv .shgrid:not(.shghost)');
+  await page.keyboard.press('ArrowDown');
+  ok('a workbook that fails after Enter: the keys are on Try again; pressed, they are the grid\'s', failed === 'again' && (await on()) === 'shgrid' && (await bar(page)).startsWith('A2|'), `${failed} then ${await on()}`);
+  await fail('^book'); await enter('book.xlsx'); await page.waitForSelector('#conv .shsay'); await fail('');
+  await page.waitForSelector('#conv .shgrid:not(.shghost)');
+  ok('…also when it comes by itself', (await on()) === 'shgrid', await on());
+  await fail('^book', 422); await enter('book.xlsx'); await page.waitForSelector('#conv .shsay');
+  ok('…one that can\'t be shown at all: on the way back', (await on()) === 'fl-back', await on());
+  await fail('^(drawn|pages|file)');
+  const got = {};
+  for (const [p, at] of Object.entries({ 'letter.docx': 'iframe', 'paper.pdf': '.pg img', 'notes.md': '#fl-body' })) {
+    await fail('^(drawn|pages|file)'); await enter(p); await page.waitForSelector('#conv .shsay'); await page.focus('#conv [data-way=again]');
+    await fail(''); await page.keyboard.press('Enter'); await page.waitForSelector(`#conv ${at}`); got[p] = await on();
+  }
+  ok('Try again on any other: what takes its place, else the way back', JSON.stringify(got) === JSON.stringify({ 'letter.docx': 'fl-back', 'paper.pdf': 'pgs', 'notes.md': 'fl-back' }), JSON.stringify(got));
+  // large: a newer version, by its button
+  await go(page, 'ledger.xlsx'); await page.waitForSelector('#conv .shgrid:not(.shghost)'); await page.click('#fl-large'); await page.waitForSelector('#preview .shc');
+  await write(page, 'ledger.xlsx', 2); await page.waitForSelector('#prev-now:not([hidden])');
+  await page.focus('#prev-now'); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.getElementById('prev-ver').textContent === 'v2');
+  ok('Show it: the keys are the grid\'s, as it is now', (await on()) === 'shgrid' && await page.evaluate(() => !!document.activeElement.closest('#preview')), await on());
+  await fail('^ledger', 422); await write(page, 'ledger.xlsx', 3); await page.waitForSelector('#prev-now:not([hidden])'); await page.focus('#prev-now'); await page.keyboard.press('Enter');
+  await page.waitForSelector('#preview .shsay');
+  ok('…one that can\'t be shown: the pane\'s, where Escape closes it', (await on()) === 'preview' && (await page.keyboard.press('Escape'), await page.$eval('#preview', (e) => e.hidden)), await on());
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 });

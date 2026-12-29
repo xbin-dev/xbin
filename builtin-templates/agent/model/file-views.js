@@ -63,9 +63,9 @@ export const gone = (e) => !!e && e.status === 410;
 export const lasts = (e) => { const s = (e && e.status) || 0; return s >= 400 && s < 500 && s !== 408 && s !== 425 && s !== 429; };
 /** pause(n): ms until what didn't come n times is asked for once more by itself: later each time. */
 export const pause = (n) => Math.min(10000, 1500 * 2 ** (n - 1));
-/** said(e): why it isn't shown, as a line of its own. */
+/** said(e): why it isn't shown, as a line of its own. (To try again is what the button beside it says.) */
 export const said = (e) => {
-  const s = String((e && e.message) || e);
+  const s = String((e && e.message) || e).replace(/: try again$/, '');
   if (gone(e)) return 'This version isn’t kept any more';
   if (/^(failed to fetch|load failed|networkerror)/i.test(s)) return 'No connection'; // (each browser's own words for it)
   return s.charAt(0).toUpperCase() + s.slice(1);
