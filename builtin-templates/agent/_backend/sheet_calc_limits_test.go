@@ -20,31 +20,26 @@ func calcRows(n int, cell func(r int) string) string {
 	return b.String()
 }
 
-// calcAsked is the first page of a workbook as its own process answers it,
-// with the limits that has: asked again while there is more to come.
+// calcAsked is the first page of a workbook as the viewer gets it, from the
+// process that reads it and with the limits that has: asked again while there
+// is more to come.
 func calcAsked(t *testing.T, data []byte) *sheetPage {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	p, err := startDoc(ctx, docFile{Name: "a.xlsx", data: data})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.close()
-	for {
-		var said sheetSaid
-		if _, err := p.ask(ctx, "sheet", sheetAsk{Kind: "xlsx", From: 1}, nil, &said); err != nil {
-			t.Fatal(err)
-		}
-		if said.Late {
-			continue
-		}
+	ag, mux := accessFixture(t)
+	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
+	upload(t, ag, id, "a.xlsx", mimeXlsx, data)
+	for range 30 {
+		w := callAs(t, mux, asAlice, "GET", fmt.Sprintf("/runs/%d/sheet?path=a.xlsx&sheet=0", id), nil)
 		page := &sheetPage{}
-		if err := json.Unmarshal(said.Answer, page); err != nil {
-			t.Fatal(err)
+		if err := json.Unmarshal(w.Body.Bytes(), page); w.Code != 200 || err != nil {
+			t.Fatalf("%d %s", w.Code, clip(w.Body.String(), 300))
 		}
-		return page
+		if !page.Late {
+			return page
+		}
 	}
+	t.Fatal("it doesn't come to an end")
+	return nil
 }
 
 // The process that reads a document never gets to the inits of the files after
