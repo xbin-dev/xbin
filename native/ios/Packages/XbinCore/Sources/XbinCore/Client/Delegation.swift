@@ -150,6 +150,9 @@ public struct DelegateRequest: Sendable, Equatable, Identifiable {
     /// The call's path under /api/, with its query.
     public var target: String
     public var tilePath: String
+    /// All tiles of a start (or of a session a message goes to), the first
+    /// first; empty for one tile.
+    public var tiles: [String]
     public var contentType: String
     /// The body's text while the request is pending or approved, when it is text.
     public var body: String
@@ -199,8 +202,8 @@ public struct DelegateRequest: Sendable, Equatable, Identifiable {
     /// Needs you (D269) — never a turn, which xbind doesn't record.
     public var conversation: String
     /// An end's sessions its person left ticked when they approved it
-    /// (xbind's `ticked`, D321): empty while it waits, and where they left
-    /// every one ticked.
+    /// (xbind's `ticked`, D321), and a start's tiles: empty while it waits,
+    /// and where they left every one ticked.
     public var ticked: [String]
 
     public init?(json: JSONValue?) {
@@ -211,6 +214,7 @@ public struct DelegateRequest: Sendable, Equatable, Identifiable {
         method = json["method"]?.stringValue ?? ""
         target = json["target"]?.stringValue ?? ""
         tilePath = json["tile"]?.stringValue ?? ""
+        tiles = (json["tiles"]?.arrayValue ?? []).compactMap(\.stringValue)
         contentType = json["contentType"]?.stringValue ?? ""
         body = json["body"]?.stringValue ?? ""
         bodyShown = json["bodyShown"]?.boolValue ?? false
@@ -641,6 +645,10 @@ public enum DelegateRoute {
     public static let sealedComponents = APIRequest("GET", "/api/xbin/components?sealed=1")
 
     public static func request(_ id: String) -> APIRequest { APIRequest("GET", "\(base)/requests/\(seg(id))") }
+    /// …a start on several tiles as it would be on these of them.
+    public static func request(_ id: String, tiles: [String]) -> APIRequest {
+        APIRequest("GET", "\(base)/requests/\(seg(id))?" + tiles.map { "tiles=\(URLComponent.encode($0))" }.joined(separator: "&"))
+    }
     public static func changeset(_ id: String) -> APIRequest { APIRequest("GET", "\(base)/changesets/\(seg(id))") }
 
     /// Approve: `{grant, scope?, unseen?}` (``DelegationWords/approveBody``).
@@ -687,8 +695,9 @@ public enum DelegateRoute {
     public static func apply(_ id: String, items: [Int], password: String = "", signin: [Int] = [], seen: [Int: String]? = nil, confirm: [Int: String] = [:]) -> APIRequest {
         // knows: the line kinds newer than every client's that this app shows for what they are —
         // xbind applies a line of one only then, so an older app never applies one (D246) — and
-        // "notes": this app shows a line's notes (D294), without which a line carrying them isn't applied
-        var o: [String: JSONValue] = ["items": .array(items.map { .int(Int64($0)) }), "knows": .array((PlanWords.newerKinds + ["notes"]).map { .string($0) })]
+        // "notes": this app shows a line's notes (D294), without which a line carrying them isn't applied; "tiles": it draws
+        // each tile of a start line on several
+        var o: [String: JSONValue] = ["items": .array(items.map { .int(Int64($0)) }), "knows": .array((PlanWords.newerKinds + ["notes", SeveralWords.knows]).map { .string($0) })]
         if !password.isEmpty { o["password"] = .string(password) }
         if !confirm.isEmpty { o["confirm"] = .object(Dictionary(uniqueKeysWithValues: confirm.map { (String($0.key), JSONValue.string($0.value)) })) }
         if !signin.isEmpty {

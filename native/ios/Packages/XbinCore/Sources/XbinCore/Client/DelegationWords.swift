@@ -203,10 +203,10 @@ public enum DelegationWords {
     public static func needTitle(_ r: DelegateRequest) -> String {
         let t = tile(r).name.isEmpty ? "a tile" : tile(r).name
         switch r.kind {
-        case .session: return r.isResume ? "Continue the tile agent in \(t)" : "Start a tile agent in \(t)"
+        case .session: return SeveralWords.title(r) ?? (r.isResume ? "Continue the tile agent in \(t)" : "Start a tile agent in \(t)")
         case .template: return "Create a tile"
         case .call: return "Approve a change to \(t)"
-        case .message: return "Send a message to \(messageAgent(r)) in \(messageTile(r))"
+        case .message: return "Send a message to \(messageAgent(r)) \(SeveralWords.place(r.tiles).map { "on \($0)" } ?? "in \(messageTile(r))")"
         case .end: return EndWords.title(r)
         case .web, .mcp, .unknown: return netNeedTitle(r)
         }
@@ -225,11 +225,13 @@ public enum DelegationWords {
         let t = tile(r).name.isEmpty ? "a tile" : tile(r).name
         switch r.kind {
         case .session:
-            return r.isResume ? ApprovalHeading(before: "Continue the tile agent in ", strong: t, after: "?")
-                              : ApprovalHeading(before: "Start a tile agent in ", strong: t, after: "?")
+            return SeveralWords.heading(r) ?? (r.isResume ? ApprovalHeading(before: "Continue the tile agent in ", strong: t, after: "?")
+                              : ApprovalHeading(before: "Start a tile agent in ", strong: t, after: "?"))
         case .template: return ApprovalHeading(before: "Your agent wants to create a tile", strong: "", after: "")
         case .call: return ApprovalHeading(before: "Your agent wants to change something in ", strong: t, after: "")
-        case .message: return ApprovalHeading(before: "Send this message to the \(messageAgent(r)) session in ", strong: messageTile(r), after: "?")
+        case .message:
+            let on = SeveralWords.place(r.tiles)
+            return ApprovalHeading(before: "Send this message to the \(messageAgent(r)) session \(on == nil ? "in" : "on") ", strong: on ?? messageTile(r), after: "?")
         case .end: return EndWords.heading(r)
         case .web, .mcp, .unknown: return netHeading(r)
         }
@@ -441,6 +443,8 @@ public enum DelegationWords {
     /// What a mode that acts without asking means, said plainly where it
     /// is shown (the web's MODE_FACT, D251) — a fact, never a warning.
     public static let modeFact = "Edits files and runs commands in this tile's sandbox"
+    /// …on several tiles.
+    static let modeFactSeveral = "Edits files in these tiles and runs commands in one sandbox"
 
     /// A tile agent's start as the sheet's rows: the mode leads, as a
     /// neutral tag and one plain line — acting without asking is the
@@ -547,6 +551,7 @@ public enum DelegationWords {
         let s = r.session
         let t = tile(r).name.isEmpty ? "the tile" : tile(r).name
         let asks = s["asks"]?.boolValue == true
+        let several = SeveralWords.on(r) > 1
         let who = nonEmpty(s["providerName"]?.stringValue) ?? nonEmpty(s["provider"]?.stringValue) ?? "A coding agent"
         let modelName = s["model"]?.stringValue ?? ""
         let model = modelName.isEmpty ? "" : " (model \(modelName))"
@@ -574,10 +579,10 @@ public enum DelegationWords {
         return SessionRows(
             agent: "\(who)\(model)\(cred)",
             modeTag: asks ? "asks before acting" : "acts without asking", modeAsks: asks,
-            modeText: asks ? "Asks you before each edit and command" : modeFact,
+            modeText: asks ? "Asks you before each edit and command" : several ? modeFactSeveral : modeFact,
             modeName: s["mode"]?.stringValue ?? "",
             network: net.isEmpty || net == "none" ? "Its model only. No internet." : "Network: \(net)",
-            others: s["api"]?.boolValue == false ? "It can call no other tile." : "It can call the tile APIs this tile is granted",
+            others: s["api"]?.boolValue == false ? "It can call no other tile." : "It can call the tile APIs \(several ? "these tiles are" : "this tile is") granted",
             brief: brief,
             comes: "Its questions come to you. Your workspace agent can't answer them.",
             briefBy: briefByWords(s["briefBy"]?.stringValue, brief: brief),

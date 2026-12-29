@@ -1,0 +1,121 @@
+import Foundation
+import Testing
+@testable import XbinCore
+
+/// A tile agent's start on several tiles, as its person approves it in the
+/// app: the rows and their ticks, what is sent, what it is called, and that
+/// neither a row of Needs you nor a notification ever allows one.
+@Suite struct SeveralStartTests {
+    static let orders = #"{"tile":"apps/orders","name":"Orders","level":"write","owner":"user:ana","first":true}"#
+    static let shop = #"{"tile":"apps/shop","name":"Shop","reason":"It lists the invoices","level":"write","others":["bob","ann","eve"]}"#
+    static let stock = #"{"tile":"apps/stock","level":"write","trusted":true,"others":["bob"],"busy":{"agents":1,"yours":1}}"#
+    static let question = #"{"tile":"apps/shop","name":"Shop","basis":"b1","ownerKind":"person","owner":"bob","editors":["bob","ann"],"past":["eve"],"allowed":true}"#
+    static let choices = #"{"harnesses":[{"id":"claude","name":"Claude Code","defaultMode":"auto","modes":[{"id":"auto","asks":false}],"models":[{"id":"sonnet"}],"signIn":"needed","signInId":"si_1"},{"id":"codex","name":"Codex","defaultMode":"auto","modes":[{"id":"auto","asks":false}]}]}"#
+
+    static func start(_ tiles: [String], state: String = "pending", session: String = "", more: String = "") throws -> DelegateRequest {
+        let json = #"{"id":"rq_1","kind":"session","method":"POST","target":"xbin/term/sessions","tile":"apps/orders","tiles":["apps/orders","apps/shop","apps/stock"],"user":"ana","state":"\#(state)","preview":{"session":{"tile":"apps/orders","provider":"claude","providerName":"Claude Code","mode":"auto","asks":false,"model":"sonnet","net":"internet","prompt":"Goal: one API.","choices":\#(choices),"signInId":"si_1","signIn":"needed","signInWithStart":true,"tiles":[\#(tiles.joined(separator: ","))]\#(session)}}\#(more)}"#
+        return try #require(DelegateRequest(json: try JSONValue(parsing: json)))
+    }
+    static func three(_ session: String = "") throws -> DelegateRequest { try start([orders, shop, stock], session: session) }
+
+    @Test func theRowsAndTheirTicks() throws {
+        let r = try Self.three(), rows = SeveralWords.tiles(r)
+        #expect(r.tiles.count == 3 && rows.map(\.tile) == ["apps/orders", "apps/shop", "apps/stock"] && rows.map(\.name) == ["Orders", "Shop", "Stock"])
+        #expect(SeveralWords.facts(rows[0]) == ["starts here"])
+        #expect(SeveralWords.facts(rows[1]) == ["bob, ann and eve can change it"], "everyone, never cut")
+        #expect(SeveralWords.facts(rows[2]) == ["another agent works on it", "bob can change it"])
+        #expect(rows.map { SeveralWords.ticks($0, continuing: false) } == [false, true, true])
+        #expect(SeveralWords.left(rows, without: ["apps/orders", "apps/stock"]) == ["apps/orders", "apps/shop"], "the tile it starts in stays")
+        #expect(SeveralWords.left(rows, without: []) == ["apps/orders", "apps/shop", "apps/stock"])
+        // one tile: nothing of this
+        #expect(SeveralWords.tiles(try Self.start([Self.orders])) == [])
+        #expect(SeveralWords.tiles(start: .null) == [])
+    }
+
+    /// What a session has already keeps its row and has no tick; a new one instead has none of it yet.
+    @Test func alsoOneMore() throws {
+        let has = Self.shop.replacingOccurrences(of: #""tile":"apps/shop""#, with: #""tile":"apps/shop","has":true"#)
+        let r = try Self.start([Self.orders, has, Self.stock], session: #","continue":{"session":"ts_1","provider":"claude","tiles":["apps/orders","apps/shop"],"adds":["apps/stock"]}"#)
+        let rows = SeveralWords.tiles(r)
+        #expect(rows.map { SeveralWords.ticks($0, continuing: true) } == [false, false, true] && rows.map { SeveralWords.ticks($0, continuing: false) } == [false, true, true])
+        #expect(SeveralWords.left(rows, without: ["apps/shop"], continuing: true).count == 3)
+        #expect(SeveralWords.facts(rows[1], continuing: true).first == "it has it already" && SeveralWords.facts(rows[1]).first == "bob, ann and eve can change it")
+        #expect(DelegationWords.needTitle(r) == "Give a tile agent 1 tile more")
+        let v = StartWords.startView(r, StartWords.pickOf(r))
+        #expect(v.continuing && StartWords.sheetHeading(r, v).plain == "Continue the session on 3 tiles, 1 of them new?")
+    }
+
+    @Test func whatItIsCalled() throws {
+        let r = try Self.three()
+        #expect(DelegationWords.needTitle(r) == "Start an agent on 3 tiles" && StartWords.sheetHeading(r).plain == "Start an agent on 3 tiles?")
+        #expect(DelegationWords.needTitle(try Self.start([Self.orders])) == "Start an agent on 3 tiles", "xbind's own list says it too")
+        let again = try Self.start([Self.orders, Self.shop, Self.stock], state: "failed", more: #","failure":{"why":"x","retry":true}"#)
+        #expect(StartWords.sheetHeading(again).plain == "Try again to start an agent on 3 tiles?")
+        let said = DelegationWords.sessionRows(r)
+        #expect(!said.modeText.contains("this tile") && !said.others.contains("this tile"))
+        #expect(StartWords.startView(r, StartWords.pickOf(r)).fact == said.modeText)
+        let m = try #require(DelegateRequest(json: try JSONValue(parsing: #"{"id":"rq_2","kind":"message","tile":"apps/orders","tiles":["apps/orders","apps/shop","apps/stock"],"state":"pending","preview":{"message":{"providerName":"Codex","text":"go on"}}}"#)))
+        #expect(DelegationWords.needTitle(m) == "Send a message to Codex on orders and 2 more")
+        #expect(DelegationWords.heading(m).plain == "Send this message to the Codex session on orders and 2 more?")
+        let end = try #require(DelegateRequest(json: try JSONValue(parsing: #"{"id":"rq_3","kind":"end","state":"pending","preview":{"end":{"sessions":[{"id":"ts_1","tile":"apps/orders","tiles":["apps/orders","apps/shop","apps/stock"],"kind":"agent","providerName":"Codex"}]}}}"#)))
+        #expect(EndWords.rows(end)[0].place == "apps/orders and 2 more" && DelegationWords.needTitle(end) == "End your Codex session on 3 tiles")
+    }
+
+    /// Never from a row, whatever it shows; one tile's start with the same preview has its Start.
+    @Test func neverFromARow() throws {
+        let r = try Self.three()
+        #expect(RowWords.rowAllow(r) == nil && RowWords.appRowAllow(r) == nil)
+        var one = try Self.start([Self.orders])
+        one.tiles = []
+        #expect(RowWords.appRowAllow(one)?.label == "Start")
+        #expect(RowWords.rowDeny(kind: "request", review: true, request: r) == "Deny", "denying needs no reading")
+    }
+
+    @Test func whatIsSent() throws {
+        let r = try Self.three(), pick = StartWords.pickOf(r)
+        let base = DelegationWords.approveBody(StartWords.picked(r, pick), choice: .once)
+        let sheet = StartWords.sheetBody(r, pick: pick, onScreen: "Goal: one API.", base: base)
+        let body = SeveralWords.body(sheet, left: ["apps/orders", "apps/shop"])
+        #expect(body["tiles"] == .array([.string("apps/orders"), .string("apps/shop")]))
+        let knows = (body["knows"]?.arrayValue ?? []).compactMap(\.stringValue)
+        #expect(knows.contains("tiles") && knows.contains("continue") && knows.contains("signin-with-start") && Set(knows).count == knows.count)
+        #expect(body["grant"]?.stringValue == "once" && body["seen"]?["textLen"]?.intValue == 14)
+        // a retry's too, with nothing it doesn't take
+        let failed = try Self.start([Self.orders, Self.shop, Self.stock], state: "failed", more: #","failure":{"why":"x","retry":true},"chosen":{"provider":"claude","mode":"auto","model":"sonnet"}"#)
+        let again = SeveralWords.body(StartWords.sheetBody(failed, pick: StartWords.pickOf(failed), onScreen: "", base: base), left: ["apps/orders"])
+        #expect(again["grant"] == nil && again["tiles"]?.arrayValue?.count == 1)
+        #expect(DelegateRoute.request("rq_1", tiles: ["apps/orders", "apps/a b"]).path == "/api/xbin/delegate/requests/rq_1?tiles=apps%2Forders&tiles=apps%2Fa%20b")
+        let apply = try JSONValue(parsing: DelegateRoute.apply("cs_1", items: [1]).body ?? Data())
+        #expect(apply["knows"]?.arrayValue?.contains(.string("tiles")) == true, "a plan's line on several is drawn, a row each")
+    }
+
+    /// One question for all the tiles others can change; its answer in the approval.
+    @Test func whoseCode() throws {
+        let q = #"{"tile":"apps/shop","basis":"b1","tiles":[\#(Self.question),{"tile":"apps/stock","name":"Stock","basis":"b2","ownerKind":"you","editors":["bob"],"allowed":true}]}"#
+        let r = try Self.three(#","home":{"mode":"fresh","trust":\#(q)}"#)
+        let t = try #require(SeveralWords.trust(r))
+        #expect(t.home && t.question.tiles.map(\.tile) == ["apps/shop", "apps/stock"] && t.line == "Others can change Shop and Stock")
+        #expect(t.question.tiles.map(\.who) == ["bob, ann, eve before", "bob"], "everyone who can, or could")
+        #expect(SeveralWords.answer(["grant": "once"], t, trusted: false) == ["grant": "once", "home": "fresh"])
+        #expect(SeveralWords.answer(["grant": "once"], t, trusted: true) == ["grant": "once", "home": "trust", "shown": "signin+home"])
+        // no home question: the sign-in alone waits for it
+        let s = try #require(SeveralWords.trust(try Self.three(#","home":{"mode":"own"},"signInTrust":\#(Self.question)"#)))
+        #expect(!s.home && s.question.tiles.count == 1)
+        #expect(SeveralWords.answer(["grant": "once"], s, trusted: true) == ["grant": "once", "trust": true, "shown": "signin+home"])
+        #expect(SeveralWords.answer(["grant": "once"], s, trusted: false) == ["grant": "once"])
+        #expect(SeveralWords.trust(try Self.three()) == nil && SeveralWords.answer(["grant": "once"], nil, trusted: true) == ["grant": "once"])
+        var one = try Self.start([Self.orders], session: #","home":{"mode":"fresh","trust":\#(Self.question)}"#)
+        one.tiles = []
+        #expect(SeveralWords.trust(one) == nil, "on one tile it is the web's, as it was")
+    }
+
+    /// Read again for the tiles left: a pick that is still offered stands.
+    @Test func thePickOverFewerTiles() throws {
+        let r = try Self.three()
+        var p = StartWords.pickOf(r)
+        p = StartWords.choose(p, r, field: "harness", value: "codex")
+        #expect(StartWords.kept(p, r) == p)
+        let less = try #require(DelegateRequest(json: try JSONValue(parsing: #"{"id":"rq_1","kind":"session","tile":"apps/orders","state":"pending","preview":{"session":{"provider":"claude","mode":"auto","model":"","choices":{"harnesses":[{"id":"claude","name":"Claude Code","modes":[{"id":"auto"}]}]}}}}"#)))
+        #expect(StartWords.kept(p, less) == StartWords.pickOf(less), "one of the tiles left doesn't allow it")
+    }
+}

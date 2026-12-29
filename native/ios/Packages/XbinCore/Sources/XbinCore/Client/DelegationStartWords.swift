@@ -351,6 +351,16 @@ public enum StartWords {
         return next
     }
 
+    /// The pick over the start read again for fewer tiles (or more): what it
+    /// still offers stands, else its own first pick.
+    public static func kept(_ pick: StartPick, _ r: DelegateRequest) -> StartPick {
+        let s = session(r)
+        if continuing(s, pick) != nil { return pick }
+        guard !pick.cont, let h = harnesses(s).first(where: { str($0["id"]) == pick.harness }), modes(h).contains(where: { str($0["id"]) == pick.mode }) else { return pickOf(r) }
+        let models = h["models"]?.arrayValue ?? []
+        return models.isEmpty || models.contains { str($0["id"]) == pick.model } ? pick : pickOf(r)
+    }
+
     /// Whether the pick continues the session the start offers.
     static func continuing(_ s: JSONValue, _ pick: StartPick) -> JSONValue? {
         guard let c = contOf(s), pick.cont, pick.harness == str(c["provider"]) else { return nil }
@@ -529,7 +539,7 @@ public enum StartWords {
                          // a resume picks its mode only; a Try again remembers nothing (a retry takes no remember: D253)
                          remember: DelegateRequest.resumes(s) || r.state == .failed ? .init(shown: false, label: "", note: "", keepsMode: false)
                              : rememberWords(isContinuing, hs, h, pick, agents: agentsHarness(r, pick)),
-                         asks: asks, modeChip: modeChip(asks), fact: asks ? "" : DelegationWords.modeFact, label: isContinuing ? "Send" : "Start",
+                         asks: asks, modeChip: modeChip(asks), fact: asks ? "" : SeveralWords.on(r) > 1 ? DelegationWords.modeFactSeveral : DelegationWords.modeFact, label: isContinuing ? "Send" : "Start",
                          details: "\(nonEmpty(r.method) ?? "POST") \(nonEmpty(r.target) ?? "/api/xbin/term/sessions")")
     }
 
@@ -668,6 +678,7 @@ public enum StartWords {
     public static func sheetHeading(_ r: DelegateRequest, _ view: StartView? = nil) -> ApprovalHeading {
         let h = DelegationWords.heading(r)
         guard r.kind == .session else { return h }
+        if let on = SeveralWords.heading(r, continuing: view?.continuing == true, again: r.state == .failed && r.failureRetry) { return on }
         if view?.continuing == true { return ApprovalHeading(before: "Continue the session in ", strong: h.strong, after: "?") }
         if r.state == .failed, r.failureRetry { return ApprovalHeading(before: "Try again to start a tile agent in ", strong: h.strong, after: "?") }
         return h

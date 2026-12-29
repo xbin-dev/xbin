@@ -63,6 +63,8 @@ import XbinCore
 //               that passes is refused as changed (a binding came since: the
 //               line is described anew), the next one deletes it
 //   plan-disable a plan that switches a tile off (D353), held the same way
+//   several     starts on several tiles: six at once, one more for a session
+//               it has open, and a plan's line on three (AgentDemoSeveral)
 // Any demo's Deny and Reject keep the person's words (D269): the request's
 // settled line says it was denied with a note.
 
@@ -115,7 +117,7 @@ final class AgentDemo {
         let pick: [String: String] = ["setup": "never-on-admin", "setup-who": "nobody-chosen", "off": "off", "nomodel": "no-model",
                                       "locked": "locked", "older": "older", "held": "held-other", "none": "admin-without-one",
                                       "paused": "paused", "grants": "page", "net": "page", "followups": "page", "rows": "page", "rows-paused": "paused",
-                                      "signin": "page", "select": "page"]
+                                      "signin": "page", "select": "page", "several": "page"]
         let chosen = data["states"]?[pick[name] ?? "page"]
         state = chosen?["state"]?.objectValue ?? [:]
         llm = chosen?["llm"] ?? ["configured": true]
@@ -235,6 +237,10 @@ final class AgentDemo {
             state["canAdminChanges"] = true
             state["adminChanges"] = false
         }
+        if name == "several" {
+            requests = AgentDemoSeveral.requests(now: Date())
+            changesets = [AgentDemoSeveral.plan(now: Date())]
+        }
         if name == "offline" {
             observer = NotificationCenter.default.addObserver(forName: Notification.Name("UIApplicationDidEnterBackgroundNotification"),
                                                               object: nil, queue: .main) { [weak self] _ in
@@ -305,7 +311,7 @@ final class AgentDemo {
                 return ok(["request": .object(failed[f])])
             }
             guard let i = requests.firstIndex(where: { $0["id"]?.stringValue == id }) else { return err(404, ["error": "no such request"]) }
-            if req.method == "GET" { return ok(.object(requests[i])) }
+            if req.method == "GET" { return ok(.object(AgentDemoSeveral.on(AgentDemoSeveral.asked(req.path), requests[i]))) }
             guard requests[i]["state"] == "pending" else { return err(409, ["error": "no longer pending"]) }
             if verb == "deny" {
                 requests[i]["state"] = "denied"
@@ -316,6 +322,8 @@ final class AgentDemo {
                 if let refused = Self.textRefusal(requests[i], body) { return err(refused.status, refused.body) }
                 // …and for a start whose Start accepts the sign-in it names: the one its sheet showed (D268)
                 if let refused = Self.signinRefusal(requests[i], body) { return err(refused.status, refused.body) }
+                if let refused = AgentDemoSeveral.refusal(requests[i], body) { return err(refused.status, refused.body) }
+                if let left = body["tiles"] { requests[i]["ticked"] = left }
                 let grant = body["grant"]?.stringValue ?? "once"
                 requests[i]["state"] = "approved"
                 requests[i]["grant"] = .string(grant)
@@ -532,7 +540,7 @@ final class AgentDemo {
     /// The state with its counts as they are now.
     private var stateNow: JSONValue {
         var s = state
-        if name == "grants" || name == "net" || name == "followups" || name.hasPrefix("plan") || name.hasPrefix("rows") || name == "signin" || name == "select" {
+        if name == "grants" || name == "net" || name == "followups" || name.hasPrefix("plan") || name.hasPrefix("rows") || name == "signin" || name == "select" || name == "several" {
             s["pendingRequests"] = .int(Int64(requests.filter { $0["state"] == "pending" }.count))
             s["openChangeSets"] = .int(Int64(changesets.filter { $0["state"] == "proposed" }.count))
             s["standingApprovals"] = .int(Int64(approvals.count))

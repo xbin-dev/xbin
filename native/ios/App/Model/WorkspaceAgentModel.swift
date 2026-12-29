@@ -332,6 +332,12 @@ final class WorkspaceAgentModel {
         return req
     }
 
+    /// A start on several tiles as it would be on these of them (nil: it couldn't be read).
+    func request(_ id: String, tiles: [String]) async -> DelegateRequest? {
+        guard let r = try? await send(DelegateRoute.request(id, tiles: tiles)), r.isSuccess else { return nil }
+        return DelegateRequest(json: try? r.json())
+    }
+
     @discardableResult
     func changeset(_ id: String) async -> AdminChangeSet? {
         guard let r = try? await send(DelegateRoute.changeset(id)) else { return knownSets[id] }

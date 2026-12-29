@@ -57,6 +57,13 @@ public struct TileHomeQuestion: Sendable, Equatable, Identifiable {
         return TileHomeQuestion(trust: answer?["home"]?["trust"], tile: tile)
     }
 
+    /// Who else can change it, in one line, everyone of them: the owner
+    /// where that isn't the person, then the others, then who could before.
+    public var who: String {
+        let now = (owner == "you" || editors.contains(owner) ? [] : [owner]) + editors
+        return (now + past.map { "\($0) before" }).joined(separator: ", ")
+    }
+
     /// Its facts, a row each.
     public var facts: [(label: String, people: [String])] {
         [("Owner", [owner]), ("Can change its code", editors), ("Could change it before", past)].filter { !$0.people.isEmpty }

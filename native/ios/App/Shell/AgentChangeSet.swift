@@ -416,8 +416,9 @@ struct AgentChangeSetSheet: View {
                 if !r.modeName.isEmpty { Text(verbatim: r.modeName).font(XbinFont.code).foregroundStyle(XbinColor.muted) }
             }
             Text(verbatim: r.modeText).font(.callout)
+            let start = item.start ?? .object([:]), several = SeveralWords.tiles(start: start)
+            if several.count > 1 { AgentTileRows(rows: several) }
             Text(verbatim: "Coding agent: \(r.agent)").font(.callout)
-            let start = item.start ?? .object([:])
             if PlanWords.namesSignin(item), !PlanWords.asksTrust(item) {
                 // the sign-in it names (D268): the start's warning, no tick of its own — Apply accepts it unless this line
                 // starts without it (during the review only)
