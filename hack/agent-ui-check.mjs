@@ -43,7 +43,7 @@ export const NOT_SCRIPTS = {
   backend: 'the stubbed backend and the page server the scripts import',
   kit: 'serves the frontend kit to the page',
   'fake-tty': 'a sandbox manager\'s terminal, faked in the page',
-  'file-views-stub': 'the session files that file-views, conv-files and sheet-grid look at, made-up workbooks among them',
+  'file-views-stub': 'the session files that file-views, conv-files, sheet-grid and sheet-rows look at, made-up workbooks among them',
   'harness-fixtures': 'seeds for the coding-agent scripts',
   'ci-stub': 'the CI routes of the stubbed backend',
   'projects-stub': 'the Projects routes of the stubbed backend',

@@ -1,10 +1,10 @@
-// file-views-stub.mjs — the session files that file-views.mjs, conv-files.mjs
-// and sheet-grid.mjs look at, in the page over the stubbed backend: made-up
-// workbooks (of each sheet its layout, and what a cell holds in a version), a
-// table, a PDF, a Word document and texts. How the page asks for them is
-// noted, and what it gives up; an answer can be made slow or to fail. And what
-// the scripts do in the page: open one, scroll, read a cell and the line over
-// the grid.
+// file-views-stub.mjs — the session files that file-views.mjs, conv-files.mjs,
+// sheet-grid.mjs and sheet-rows.mjs look at, in the page over the stubbed
+// backend: made-up workbooks (of each sheet its layout, and what a cell holds
+// in a version), a table, a PDF, a Word document and texts. How the page asks
+// for them is noted, and what it gives up; an answer can be made slow or to
+// fail. And what the scripts do in the page: open one, scroll, read a cell and
+// the line over the grid.
 import { ORIGIN, STUB, serveTile, launch, checker } from './backend.mjs';
 
 const { ok, done } = checker();
