@@ -48,7 +48,7 @@ export function makeSheet(ask, host = {}) {
   let err = null, stale = null;   // why there is no sheet; why a newer version isn't here (failure)
   let whole = null, open = false; // the text of the cell you are on that a page has only the beginning of; the line shows all of it
   let gen = 0, asking = 0, frame = 0, dead = false;
-  const asks = makeAsks();        // of the workbook; what is asked of one of its sheets is the sheet's own (b.asks)
+  const newer = makeAsks(), asks = makeAsks(); // the file as it is now; another sheet of the version there is. (What is asked of a sheet that is here is its own: b.asks)
   let tabsCut = false, tabsNew = true, beside = ''; // more tabs than fit; which of them are in sight is to be looked at again; what is said beside them
   let jumped = 0, calm = 0;       // when the grid last went on by several of its heights; until when nothing is asked for
   const v = {
@@ -146,7 +146,7 @@ export function makeSheet(ask, host = {}) {
 
   // first: the first answer about the file as it is now: the sheet of that name, wherever it is; else the one it opens at
   async function first(at, name) {
-    const one = (q) => ask(q, asks.one('first'));
+    const one = (q) => ask(q, newer.one('first'));
     if (name == null) return one({});
     const p = await one({ sheet: at }).catch((e) => { if (e.status === 404) return null; throw e; }); // (it has fewer sheets now)
     const i = p ? p.sheets.findIndex((s) => s.name === name) : -1;
@@ -156,18 +156,18 @@ export function makeSheet(ask, host = {}) {
   async function load(n = 1) {
     const g = ++gen, was = cur(), at = v.at, name = v.sheets?.[at]?.name;
     ended(err); ended(stale); // (what they say stays until there is an answer)
-    asks.end();               // (the one before isn't waited for, nor is a sheet of the version there was)
+    newer.end();              // (the one before isn't waited for)
     draw();
     const rows = was && was.view ? [...needs(was)].filter((from) => from > 1) : []; // (those in sight come with it: nothing turns grey)
     let p, more;
     try {
-      more = Promise.all(rows.map((from) => ask({ sheet: at, from }, asks.one(from)).then((q) => [from, q], () => null)));
+      more = Promise.all(rows.map((from) => ask({ sheet: at, from }, newer.one(from)).then((q) => [from, q], () => null)));
       p = await first(at, name);
       more = await more;
     } catch (e) {
       if (g !== gen) return null;
       const why = failure(e, () => load(n + 1), n);
-      if (lasts(e)) { gen++; asks.end(); letGo(); v.sheets = null; v.at = 0; } // (what was here isn't the file any more, nor is what is still on its way)
+      if (lasts(e)) { gen++; newer.end(); asks.end(); letGo(); v.sheets = null; v.at = 0; } // (what was here isn't the file any more, nor is what is still on its way)
       if (v.sheets) stale = why; else { stale = null; err = why; }
       draw();
       return e;
@@ -176,23 +176,23 @@ export function makeSheet(ask, host = {}) {
     if (v.at !== at) return load(); // (another sheet was chosen meanwhile)
     const same = was && p.sheets[p.sheet].name === name;
     v.sheets = p.sheets; v.at = p.sheet; version = p.version;
-    letGo(); err = stale = null; tabsNew = true;
+    asks.end(); letGo(); err = stale = null; tabsNew = true;
     const b = bookOf(p, same ? was : null);
     if (same && p.sheet === at) for (const q of more) if (q && q[1].version === version && q[1].cells.length) put(b, q[0], q[1]);
     draw();
     return null;
   }
 
-  // sheetOf: another sheet of the version that is shown
+  // sheetOf: another sheet of the version that is shown, whether a newer one is on its way or doesn't come
   async function sheetOf(i, n = 1) {
-    const g = gen;
+    const of = version;
     try {
       const p = await ask({ ...(version ? { v: version } : {}), sheet: i }, asks.one('sheet'));
-      if (g !== gen) return;
+      if (dead || of !== version) return;
       bookOf(p, null);
       if (v.at === i) err = ended(err);
     } catch (e) {
-      if (g !== gen || v.at !== i || dropped(e)) return;
+      if (dead || of !== version || v.at !== i || dropped(e)) return;
       ended(err); err = failure(e, () => sheetOf(i, n + 1), n);
     }
     draw();
@@ -336,6 +336,6 @@ export function makeSheet(ask, host = {}) {
   return {
     el, focus, load: () => load(),
     moved() { if (cur()) cur().back = true; tabsNew = true; draw(); },
-    close() { dead = true; gen++; ended(err); ended(stale); asks.end(); letGo(); keys.stop(); fit.disconnect(); cancelAnimationFrame(frame); },
+    close() { dead = true; gen++; ended(err); ended(stale); newer.end(); asks.end(); letGo(); keys.stop(); fit.disconnect(); cancelAnimationFrame(frame); },
   };
 }

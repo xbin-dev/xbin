@@ -677,6 +677,16 @@ part('versions', async () => {
   await page.click('#conv .shtab[data-sheet="0"]');
   await page.waitForFunction(() => /v2/.test(document.querySelector('#conv .shc[data-r="1"]')?.textContent || ''));
   ok('…and the newer version comes after all', true);
+  // (it takes longer than until the newer one is asked for once more)
+  await write(page, 'book.xlsx', 2);
+  await sheet(page, 'book.xlsx');
+  await page.evaluate(() => { window.__fail = (q) => (/book.xlsx .* v3/.test(q) ? { status: 502 } : null); window.__slow = (q) => (/book.xlsx 1 .* v2/.test(q) ? 1700 : 0); });
+  await write(page, 'book.xlsx', 3);
+  await noted(page, /newer/);
+  await page.click('#conv .shtab[data-sheet="1"]');
+  await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="1"][data-c="1"]')?.textContent === 'a note', null, { timeout: 3000 }).catch(() => {});
+  ok('…as is one that takes its time, however often the newer version is asked for meanwhile', (await cell(page, 1, 1)) === 'a note' && /newer/.test(await note(page)), await note(page));
+  await write(page, 'book.xlsx', 2);
   // the sheet one is on is gone; it has another place
   await page.evaluate(() => { window.__slow = () => 0; window.__fail = () => null; const [a, b, c] = window.__books['book.xlsx']; window.__books['book.xlsx'] = (v) => (v <= 2 ? [a, b, c] : v === 3 ? [c, a, b] : [a]); });
   await sheet(page, 'book.xlsx', 1);

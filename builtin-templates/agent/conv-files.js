@@ -50,7 +50,9 @@ const isNew = (sel) => !!sel && sel.path == null;
  * preview() is the open render pane; openLarge(file, view, draft) shows one in
  * it, with the view it has here (draft: of what is typed and not saved);
  * written(run, file) tells it that one was saved; changed() draws the panel again.
- * Answers {tpl(can), open(path | null), load(), reset(run), list}.
+ * Answers {tpl(can), open(path | null, {text}), load(), reset(run), list} and,
+ * for the panel around it, where its list is: scrolled(el), placed(el), and
+ * rowTo(path), which has the keys.
  */
 export function makeFiles({ app, rawBlob, openPreview, openLarge, written, closePreview, preview, changed }) {
   let run = null;
