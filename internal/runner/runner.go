@@ -107,6 +107,7 @@ type state struct {
 	retry   startRetry // a failed start's retries (retry.go)
 	pt      *partInfo  // a person's partition's (partitions.go); nil for every other state
 	tog     waiting    // a new version that waits for the tiles that changed with it (together.go)
+	asked   int        // rebuilds a save asked for that haven't ended (settling.go; under mu)
 }
 
 type Runner struct {

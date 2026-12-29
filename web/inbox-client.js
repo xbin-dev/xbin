@@ -27,7 +27,7 @@
  *     .chip()                {shown, unread, needsYou, important, label}: the top bar's chip; unread: how many stand on the web
  */
 import { onEvent, onReconnect } from '/vendor/events-socket.js';
-import { Inbox, Popups, needsYou, select, stands } from '/vendor/inbox-model.js';
+import { Inbox, Popups, needsYou, select, stands, saidThere } from '/vendor/inbox-model.js';
 import { shownOf, setOracle, onLook, refresh } from '/vendor/inbox-seen.js';
 
 const API = '/api/xbin/notifications';
@@ -160,6 +160,7 @@ class InboxStore {
     if (document.visibilityState !== 'visible') return false;
     const held = shownOf(this.inbox.live().filter(stands)), was = this.popups.held;
     this.popups.held = held;
+    for (const r of this.inbox.live()) if (held.has(r.id) && saidThere(r)) this.putAway(r); // its place says the same: nothing is left to say
     return held.size !== was.size || [...held].some((id) => !was.has(id));
   }
 

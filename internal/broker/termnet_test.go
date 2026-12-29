@@ -1,6 +1,7 @@
 package broker
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -152,5 +153,29 @@ func TestTermNetSets(t *testing.T) {
 	// The scope id and the binding ref are spelled the same.
 	if term.ScopeSetPrefix != NetRefSet {
 		t.Fatalf("prefix drift: %q vs %q", term.ScopeSetPrefix, NetRefSet)
+	}
+}
+
+// A tile that a plan is to make grants what it will once it is there: by the
+// owner it will have (D441, term.StartNet).
+func TestTermNetOwned(t *testing.T) {
+	b, st := netSetFixture(t, "")
+	if err := st.UpsertNetSet("devs-net", users.NetSet{Rules: []string{"lan:10.0.0.0/8"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetOrgNetSets("sales", []string{"devs-net"}); err != nil {
+		t.Fatal(err)
+	}
+	bob, admin := principalFor(t, st, "bob"), auth.Principal{Owner: true}
+	for _, p := range []auth.Principal{bob, admin} {
+		for _, tile := range []string{"apps/bot", "apps/mine", "apps/nobodys"} { // sales', bob's, the workspace's
+			is, will := b.TermNetFor(p, tile), b.TermNetOwned(p, "apps/new", st.Owner(tile))
+			if !reflect.DeepEqual(is, will) {
+				t.Errorf("a new tile of %q's: %+v, one that is there: %+v", st.Owner(tile), will, is)
+			}
+		}
+	}
+	if g := b.TermNetOwned(bob, "apps/new", "org:sales"); !g.OrgOK || g.OrgLabel != "org network (devs-net)" {
+		t.Errorf("a new tile of an org's: %+v", g)
 	}
 }

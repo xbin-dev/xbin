@@ -514,7 +514,7 @@ func (s *Server) apiAgentDelete(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusConflict, map[string]string{"error": why, "refusal": "working", "docs": delegationDocs})
 		return
 	}
-	if !s.Term.Kill(id) {
+	if !s.Term.KillBy(id, auth.PrincipalOf(r)) { // (somebody else's: it says who ended it)
 		apiErr(w, http.StatusNotFound, "no such session")
 		return
 	}

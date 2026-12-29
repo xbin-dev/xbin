@@ -380,6 +380,38 @@ export function homeChoiceWords(q, all = false) {
 // what a fresh home means; talk: for a running conversation, whose coding agent keeps its own copy in the home it leaves
 const freshLine = (whom, talk) => `Nothing from your home is visible to ${whom}${talk ? '. The agent starts anew and is told what was said' : ''}`;
 
+// the names a tile's row draws before all are asked for, and the people a list of people does
+const SHOWN_EACH = 3, SHOWN_PEOPLE = 6;
+
+// who can change the tile of question t, its owner first: {who: "mia (Mia)", via: "org ops" | '', was: '' | ' (before)' …}
+function whoCan(t) {
+  const beside = (id, name) => (name && name !== id ? `${id} (${name})` : `${id}`);
+  const names = t.names || {}, via = t.through || {}, wasAdmin = new Set(t.pastAdmins || []);
+  const row = (who, v = '', was = '') => ({ who, via: v, was });
+  return [...(t.ownerKind === 'org' ? [row(`org ${beside(t.owner || '', t.ownerName)}`)] : t.ownerKind === 'person' ? [row(beside(t.owner || '', t.ownerName))] : []),
+    ...(t.editors || []).filter((id) => id !== t.owner || t.ownerKind !== 'person').map((id) => row(beside(id, names[id]), via[id] || '')),
+    ...(t.past || []).map((id) => row(beside(id, names[id]), '', wasAdmin.has(id) ? ' (was a workspace admin)' : ' (before)')), ...(t.pastMore ? [row('others', '', ' (before)')] : [])];
+}
+
+/**
+ * homePeopleWords(qs, all): homeSetWords for a sheet that has a row for each
+ * tile already (the approval of a start on several): its facts are the
+ * people, each once, with the tiles they can change (`at`, else the path) —
+ * "all of them" where that is each of more than two.
+ */
+export function homePeopleWords(qs, all = false) {
+  const people = new Map();
+  for (const t of qs) {
+    for (const w of whoCan(t).length ? whoCan(t) : [{ who: 'the workspace', via: '', was: '' }]) {
+      const label = w.who + w.was;
+      people.set(label, [...(people.get(label) || []), { at: t.at || t.tile, via: w.via }]);
+    }
+  }
+  const list = [...people], shown = all || list.length <= SHOWN_PEOPLE ? list : list.slice(0, SHOWN_PEOPLE);
+  const chips = (on) => (on.length === qs.length && qs.length > 2 && on.every((x) => x.via === on[0].via) ? [`all of them${on[0].via ? ` through ${on[0].via}` : ''}`] : on.map((x) => `${x.at}${x.via ? ` through ${x.via}` : ''}`));
+  return { ...homeSetWords(qs, all), facts: shown.map(([label, on]) => ({ key: `who:${label}`, label, chips: chips(on) })), more: list.length - shown.length, showAll: `Show all ${list.length}` };
+}
+
 /**
  * homeSetWords(qs, all, talk): the same question before a session on several tiles
  * — asked once, for those of them that aren't only the person's and that
@@ -389,22 +421,18 @@ const freshLine = (whom, talk) => `Nothing from your home is visible to ${whom}$
  * running conversation in the person's own home is given these tiles.
  */
 export function homeSetWords(qs, all = false, talk = false) {
-  const beside = (id, name) => (name && name !== id ? `${id} (${name})` : `${id}`);
   const n = qs.length, no = qs.find((t) => t.allowed === false);
-  let more = 0, people = 0;
-  const facts = qs.map((t) => {
-    const names = t.names || {}, via = t.through || {}, wasAdmin = new Set(t.pastAdmins || []);
-    const who = [...(t.ownerKind === 'org' ? [`org ${beside(t.owner || '', t.ownerName)}`] : t.ownerKind === 'person' ? [beside(t.owner || '', t.ownerName)] : []),
-      ...(t.editors || []).filter((id) => id !== t.owner || t.ownerKind !== 'person').map((id) => `${beside(id, names[id])}${via[id] ? ` through ${via[id]}` : ''}`),
-      ...(t.past || []).map((id) => `${beside(id, names[id])}${wasAdmin.has(id) ? ' (was a workspace admin)' : ' (before)'}`), ...(t.pastMore ? ['others (before)'] : [])];
-    const shown = all ? who : who.slice(0, 3);
-    more += who.length - shown.length; people += who.length;
-    return { key: `tile:${t.tile}`, tile: t.tile, label: t.at || t.tile, chips: shown.length ? shown : ['the workspace'] };
+  const lists = qs.map((t) => whoCan(t).map((w) => `${w.who}${w.via ? ` through ${w.via}` : ''}${w.was}`));
+  const onScreen = new Set(lists.flatMap((who) => (all ? who : who.slice(0, SHOWN_EACH)))), everybody = new Set(lists.flat());
+  const more = everybody.size - onScreen.size; // who is on screen in no row; a row whose others are says how many
+  const facts = qs.map((t, i) => {
+    const who = lists[i], shown = all ? who : who.slice(0, SHOWN_EACH), rest = who.length - shown.length;
+    return { key: `tile:${t.tile}`, tile: t.tile, label: t.at || t.tile, chips: who.length ? [...shown, ...(rest > 0 && !more ? [`+${rest}`] : [])] : ['the workspace'] };
   });
   return {
     title: 'Which home on these tiles?',
     intro: `Someone else can change ${n === 1 ? `the code of ${facts[0].label}` : `the code of ${n} of them`}. What may it see of your home?`,
-    facts, more, showAll: `Show all ${people}`,
+    facts, more, showAll: `Show all ${everybody.size}`,
     fresh: { label: 'Use a fresh home', line: freshLine('them', talk) },
     trust: {
       label: no ? '' : n === 1 ? `Trust ${facts[0].label}` : `Trust these ${n} tiles`,

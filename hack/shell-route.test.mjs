@@ -75,6 +75,14 @@ test('sameRoute: an absent at equals an empty one', () => {
   assert.ok(!sameRoute({ screen: 's', tile: '' }, { screen: 'r', tile: '' }));
 });
 
+test('a query of the tile\'s page in a link: only with a tile, a request like a session, never part of the place', () => {
+  assert.deepEqual(parseRoute('?tile=apps/orders&q=order%3D17%26by%3Da%2Fb&at=top'), { screen: '', tile: 'apps/orders', at: 'top', query: 'order=17&by=a/b' });
+  assert.ok(!('query' in parseRoute('?q=order%3D17')) && !('query' in parseRoute('?tile=apps/orders')));
+  assert.equal(parseRoute('?tile=apps/orders&q=a%0A%3D1%23x').query, 'a=1', 'no control character, no fragment of its own');
+  assert.equal(buildRoute({ tile: 'apps/orders', query: 'order=17', at: 'top' }, '?keep=1&q=old'), '?tile=apps/orders&q=order%3D17&at=top&keep=1');
+  assert.ok(sameRoute(parseRoute('?tile=apps/orders&q=x'), parseRoute('?tile=apps/orders')), 'the same place');
+});
+
 test('a session in a link (D229): only with a tile, only a session id, never part of the place', () => {
   assert.deepEqual(parseRoute('?tile=apps/notes&session=Ab3_x-9'), { screen: '', tile: 'apps/notes', at: '', session: 'Ab3_x-9' });
   assert.deepEqual(parseRoute('?screen=s&tile=apps/notes&at=a/b&session=abc'), { screen: 's', tile: 'apps/notes', at: 'a/b', session: 'abc' });

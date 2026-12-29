@@ -132,6 +132,7 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsp-arow .wsc-row { flex-wrap: nowrap; }
 .wsp-arow .wsc-name { flex: 1 1 auto; flex-wrap: nowrap; overflow: hidden; }
 .wsp-arow .wsc-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.wsp-arow > .wsc-ttl > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .wsp-arow .wsc-line { white-space: nowrap; }
 .wsp-abtns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .bx .wsp-abtns button { display: inline-flex; gap: 4px; align-items: center; }
@@ -219,6 +220,8 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsc-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .wsc-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 150px; flex-wrap: wrap; }
 .wsc-name b { overflow-wrap: break-word; }
+.wsc-ttl { display: inline-flex; align-items: flex-start; gap: 6px; min-width: 0; } /* (the icon stays beside a long title's first line) */
+.wsc-ttl > :first-child { flex: none; margin-top: 2px; } .wsc-ttl > b { min-width: 0; overflow-wrap: anywhere; }
 .wsc-muted { color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
 .wsc-mono { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); overflow-wrap: anywhere; }
 .wsc-st { display: inline-flex; align-items: center; gap: 4px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); white-space: nowrap; }

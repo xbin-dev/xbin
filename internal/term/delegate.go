@@ -193,6 +193,17 @@ func (m *Manager) AgentOrigin(id string) string {
 	return ""
 }
 
+// AgentStarter is the holder whose person's agent started live session id,
+// and that person's home key ("" both: nobody's agent did).
+func (m *Manager) AgentStarter(id string) (holder, user string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s := m.sessions[id]; s != nil && s.origin != "" {
+		return s.origin, s.homeKey
+	}
+	return "", ""
+}
+
 // DelegateStartSource is who would serve the model calls of an agent
 // session of harness started for userID on tile rel, as far as xbind can
 // vouch for it before it exists: held reports that the agents policy gives

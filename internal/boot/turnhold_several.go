@@ -82,16 +82,22 @@ func (st *State) wireSeveral(t *turnhold.Tracker, gate liveGate) {
 		failing: func(tile, dep string) string { return st.Run.DeploymentStatus(tile, dep).Error },
 		waits:   func(tile string) bool { h := t.StatusOf(tile); return h.Held && h.Changed > 0 }}
 	st.several = sv
+	st.settling = &settling{saves: st.settleSaves, going: st.goesLive}
 	t.Settle = st.settleSaves
-	t.ReleaseAll = sv.release
+	t.ReleaseAll = func(l turnhold.LetGo) {
+		defer st.settling.driven(l.ID)()
+		sv.release(l)
+	}
 	t.BuildEach = sv.buildEach
 	if st.Term != nil {
 		sv.rest, sv.tell, sv.goesOn = st.Term.AgentRest, st.Term.AgentTell, st.Term.StandsFor
+		st.settling.starter, st.settling.told = st.Term.AgentStarter, st.Broker.NotifyHolder
 		st.Term.TurnHold = func(id string, tiles []term.HeldTile, on bool) {
 			hs := make([]turnhold.Held, len(tiles))
 			for i, h := range tiles {
 				hs[i] = turnhold.Held(h)
 			}
+			st.settling.turn(id, hs, on)
 			t.HoldAll(id, hs, on)
 		}
 	}

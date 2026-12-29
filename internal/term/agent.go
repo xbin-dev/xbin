@@ -77,6 +77,7 @@ type agentState struct {
 	gone     chan struct{} // closed after the teardown: history saved, layer released, row removed
 	mu       sync.Mutex
 	startErr error
+	ends     endWords // what its last status says, where it was ended by somebody else (endedby.go)
 	mode     string
 	// pendingMode: a mode a client asked for (AgentSetOption) that the agent
 	// hasn't reported yet — what the session may be in by its next turn: a
@@ -667,7 +668,7 @@ func (s *Session) agentPump(m *Manager, onExit func()) {
 			}
 			flush()
 			st.snap.expect(e) // before the event is visible: a page keeps its snapshot's call open (agentdiff.go)
-			s.logEvent(m, e)
+			s.logEvent(m, st.lastWords(e))
 			st.snap.observe(e)
 			if stTimer == nil && movesStatus(e.Type) {
 				stTimer = time.After(statusCoalesce)

@@ -164,12 +164,15 @@ async function wsSeveral(browser) {
         const rows = await rowsOf(P);
         check(await heading(P) === 'Start an agent on 6 tiles?', `the sheet's question (${await heading(P)})`);
         check(rows.map((r) => r.tile).join() === FIRST.join() && rows.every((r) => r.on) && rows.filter((r) => r.locked).map((r) => r.tile).join() === ORDERS, `a row for each, all ticked, only the first fixed (${JSON.stringify(rows.map((r) => [r.tile, r.on, r.locked]))})`);
-        check(rows.every((r) => r.why === NEEDS.find((n) => n.tile === r.tile).why), `why each is needed (${JSON.stringify(rows.map((r) => r.why))})`);
+        check(rows.every((r) => r.why === `“${NEEDS.find((n) => n.tile === r.tile).why}”`), `why each is needed, quoted: the agent's words (${JSON.stringify(rows.map((r) => r.why))})`);
         const facts = Object.fromEntries(rows.map((r) => [r.tile, r.facts]));
         check(facts[SHOP].join() === 'bob can change it' && /^bob and 2 more can change it$/.test(facts[STOCK].join()) && !facts[RETURNS].length, `who else can change it (${JSON.stringify(facts)})`);
         check(facts[ORDERS].includes('an agent works there now') && facts[ITEMS].join() === 'an agent works there now', 'and where another agent works now');
         const home = await P.$eval(`${SHEET} [data-row="home"]`, (e) => e.innerText.replace(/\s+/g, ' '));
-        check(/Trust these 2 tiles/.test(home) && /shop bob/.test(home) && /stock bob carol dan/.test(home), `one home question, naming the two others can change (${home.slice(0, 200)})`);
+        check(/Trust these 2 tiles/.test(home) && /^bob shop stock carol stock dan stock Use a fresh home/.test(home.trim()), `one home question: each person once, with what they can change (${home.slice(0, 200)})`);
+        check(!(await P.$(`${SHEET} [data-show-all-home]`)) && await P.$eval(`${SHEET} [data-home-choice="trust"]`, (e) => !e.disabled), 'everyone is on screen: trusting is not held back');
+        const said = await P.$eval(`${SHEET} dl`, (dl) => { const t = [...dl.querySelectorAll('dt')].find((x) => x.textContent === 'Network'); return t && t.nextElementSibling.textContent.trim(); });
+        check(said === 'Internet', `the network its session gets (${said})`);
         check((await P.$$(`${SHEET} [data-remember]`)).length === 0 && !(await textOf(await P.$(SHEET))).includes('·'), 'no Remember for a set of tiles, no "·"');
       }
       await P.keyboard.press('Escape');
@@ -190,6 +193,14 @@ async function wsSeveral(browser) {
     const left = await page.$eval(`${SHEET} [data-left-out]`, (e) => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => '');
     check(/Ada Admin left apps\/returns out of this session/.test(left) || /ada left apps\/returns out of this session/.test(left), `what its brief then ends with (${left})`);
     check(await page.$eval(`${SHEET} [data-select="harness"]`, (e) => e.value) === 'fake', 'the coding agent picked before stays picked');
+    // put away and opened again: it stays out
+    await page.keyboard.press('Escape');
+    await page.waitForSelector(SHEET, { state: 'detached' }).catch(() => {});
+    await pf.click('.wsc-brief [data-marker="approval"]');
+    await page.waitForSelector(`${SHEET} [data-tiles]`);
+    await until(async () => (await heading(page)) === 'Start an agent on 5 tiles?' && !!(await page.$(`${SHEET} [data-left-out]`)), 5000, 50);
+    check(await heading(page) === 'Start an agent on 5 tiles?' && (await rowsOf(page)).filter((r) => !r.on).map((r) => r.tile).join() === RETURNS, `opened again it is still out (${await heading(page)})`);
+    await page.selectOption(`${SHEET} [data-select="harness"]`, 'fake');
     await toEnd(page);
     await until(async () => (await allow(page)).on, 5000, 50);
     await page.$eval(`${SHEET} .in`, (el) => { el.scrollTop = 0; });
@@ -205,6 +216,8 @@ async function wsSeveral(browser) {
     const idle = await until(async () => { const s = (await mine())[0]; if (s && s.pending) asked.push(s.pending); return s && s.status === 'idle' && s.turn >= 1 ? s : null; }, 120000);
     check(!!idle && idle.tiles.length === 5 && !asked.length, `one tile agent on five tiles, its turn over, nobody asked anything (${JSON.stringify(idle || (await mine()))})`);
     check(FIRST.filter((t) => t !== RETURNS).every((t) => read(t).includes('<h1>one</h1>')) && !read(RETURNS).includes('<h1>one</h1>') && read(RETURNS) !== 'x', 'it wrote in the five, and could not in the sixth');
+    const net1 = ((await call('GET', `/term/sessions/${idle.id}`)).data || {}).session || {};
+    check(net1.net === 'internet', `it has the network its approval said (${net1.net}, ${net1.label})`);
     const log1 = JSON.stringify((await call('GET', `/term/sessions/${idle.id}/events?since=0`)).data || {});
     check(/left apps\/returns out of this session/.test(log1) && /left returns alone/.test(log1), 'it was told which was left out');
     check(!(await waiting()).length, 'nothing waits for the person');
@@ -216,7 +229,8 @@ async function wsSeveral(browser) {
     check(agent && (agent.tiles || []).length === 5, `the conversation's tile agent, on its five tiles (${JSON.stringify(agent && agent.tiles)})`);
     const told = await until(async () => (((await call('GET', `/api/${R.AGENT}/runs/${sid}/view?limit=40`)).data || {}).messages || []).map((m) => String(m.content || '')).filter((c) => c.includes('Each tile, by xbin'))[0], 20000);
     log(`wsSeveral: what its result says:\n${told}`);
-    check(!!told && FIRST.filter((t) => t !== RETURNS).every((t) => new RegExp(`^- ${t}: 1 file \\(\\+\\d+ −\\d+\\)`, 'm').test(told)) && !told.includes(RETURNS + ':'), 'its result says what changed, a line a tile');
+    check(!!told && FIRST.filter((t) => t !== RETURNS).every((t) => new RegExp(`^- ${t}: 1 file \\(\\+1 −20\\), ${[ORDERS, ITEMS].includes(t) ? 'not live: another agent session works in it, and it goes live when that one stops' : 'live'}$`, 'm').test(told)) && !told.includes(RETURNS + ':'),
+      'its result says what changed, a line a tile, each line of text once, and which are live: the two that the other session works in are not, and why');
 
     // ---- "also invoices": the same session, one approval that shows what is added ----
     const t4 = await R.say(pf, ws('also the invoices', [j('tile_agent_brief', ALSO)]), 120000);
@@ -284,7 +298,7 @@ async function wsSeveral(browser) {
       if (width === 390 && scheme === 'dark') check(!early && said === 'Scroll to the last tile to apply it' && await apply(), `Apply waits until each of its tiles was on screen (${JSON.stringify({ early, said, after: await apply() })})`);
       if (width === 1440 && scheme === 'dark') {
         const rs = await P.$$eval(`${REVIEW} [data-tiles] [data-tile]`, (ls) => ls.map((l) => [l.dataset.tile, l.querySelector('[data-see="why"]').textContent, [...l.querySelectorAll('.chip')].map((c) => c.textContent.trim()).join()]));
-        check(rs.length === 3 && rs[0][0] === ORDERS && rs.some((r) => r[1] === 'it draws the label' && /made by this plan/.test(r[2])) && rs.some((r) => r[0] === SHOP && /bob can change it/.test(r[2])), `its line shows each tile (${JSON.stringify(rs)})`);
+        check(rs.length === 3 && rs[0][0] === ORDERS && rs.some((r) => r[1] === '“it draws the label”' && /made by this plan/.test(r[2])) && rs.some((r) => r[0] === SHOP && /bob can change it/.test(r[2])), `its line shows each tile (${JSON.stringify(rs)})`);
       }
       await V.ctx.close(); contexts.pop();
     }

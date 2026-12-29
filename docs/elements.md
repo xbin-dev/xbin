@@ -642,6 +642,12 @@ nothing a link to `/c/<tile>/#<fragment>` couldn't: your page decides what
 its fragment means — treat it as input, never as a command to act on
 unasked.
 
+**A link with a `?query`.** `?tile=apps/orders&q=order%3D17` loads your page
+at `/c/apps/orders/?order=17`, as the link of a notification does
+(`Link: "?order=17"`, [sdk.md](/docs/sdk.md)). It is a request too: taken once
+on landing, never part of the shell's URL. A place a person comes back to is
+better kept in the fragment.
+
 **A link to a session** (D229). `?tile=apps/notes&session=<id>` opens the
 tile's terminal window on one of the viewer's own sessions there — a
 terminal, or an agent session: its tab while it is live, its transcript

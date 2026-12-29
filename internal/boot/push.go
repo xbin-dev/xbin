@@ -215,6 +215,10 @@ func (st *State) setupPush(srv *server.Server) error {
 				ps.AgentChanged(ev.User) // what waits for the person, what their agent's tile agents do (D241)
 			}
 		}
+		// one that somebody else than its person ended, an admin's Stop: they hear of it
+		st.Term.OnEndedBy = func(e term.EndedBy) {
+			ps.SessionEnded(push.EndedSession{User: e.User, ID: e.ID, Tile: e.Tile, More: len(e.Others), Name: e.Name, Why: e.Why, Agent: e.Kind == term.KindAgent, Watched: e.Watched})
+		}
 		// a session that closes ends its Live Activities (it may go
 		// without a last status event)
 		changed := st.Term.OnChange

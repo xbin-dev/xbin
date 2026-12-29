@@ -35,7 +35,8 @@ import '/vendor/bx-icons.js';
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore } from '/vendor/agent-chrome-store.js';
 import { uncovered, onUnsettled } from '/vendor/agent-armed.js';
-import { shown, hiddenLine, heldLine, described } from '/vendor/bx-agent-approve.js';
+import { heldLine, described } from '/vendor/bx-agent-approve.js';
+import { shown, hiddenLine } from '/vendor/agent-shown.js';
 import { sends, undoWords, widerWords, levelWords, DURATIONS, BACK_TIP, CHOICES, stopRefusal, READ_WEB } from '/vendor/agent-chrome-words.js';
 import { groupView, onceBody, standingBody, readsWeb, GROUP } from '/vendor/agent-group-words.js';
 

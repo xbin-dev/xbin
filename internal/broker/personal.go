@@ -136,7 +136,12 @@ func (b *Broker) personalNet(comp string) (uid string, sets, rules []string) {
 	if b.Users == nil {
 		return "", nil, nil
 	}
-	id, ok := strings.CutPrefix(b.Users.Owner(comp), users.OwnerKindUser+":")
+	return b.personalNetOf(b.Users.Owner(comp))
+}
+
+// personalNetOf is personalNet of a tile that owner has.
+func (b *Broker) personalNetOf(owner string) (uid string, sets, rules []string) {
+	id, ok := strings.CutPrefix(owner, users.OwnerKindUser+":")
 	if !ok {
 		return "", nil, nil
 	}

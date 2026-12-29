@@ -9,10 +9,10 @@
 /** CLIP: the most of a body or a brief a sheet shows before Show all, in characters (code points) — the app's too. */
 export const CLIP = 4000;
 
-/** clipText(text, all): {text, clipped, shown, total} — all of it, or its first CLIP characters (all: the person asked for all). */
-export function clipText(text, all = false) {
+/** clipText(text, all, room): {text, clipped, shown, total} — all of it where the person asked for all or it is no longer than room, else its first CLIP characters. */
+export function clipText(text, all = false, room = CLIP) {
   const cps = [...String(text ?? '')];
-  if (all || cps.length <= CLIP) return { text: cps.join(''), clipped: false, shown: cps.length, total: cps.length };
+  if (all || cps.length <= room) return { text: cps.join(''), clipped: false, shown: cps.length, total: cps.length };
   return { text: cps.slice(0, CLIP).join(''), clipped: true, shown: CLIP, total: cps.length };
 }
 
@@ -60,9 +60,10 @@ export const standingLines = (standing) => String(standing ?? '').replace(/^\n+/
  * drawn under the box as one element ('' none); text: how much of the brief
  * is on screen — all of it once the box shows its text whole (the element
  * is drawn with it, closed or open), else the part shown. withSeenText
- * counts text; xbind allows only all of it (D252, D270).
+ * counts text; xbind allows only all of it (D252, D270). room: CLIP and what
+ * of the brief the sheet says elsewhere (agent-several-words.js saidInRows).
  */
-export function briefShown(r, all = false) {
-  const c = clipText(r.standing ? r.briefText : r.brief, all);
+export function briefShown(r, all = false, room = CLIP) {
+  const c = clipText(r.standing ? r.briefText : r.brief, all, room);
   return { ...c, box: c.text, text: r.standing && !c.clipped ? r.brief : c.text, standing: r.standing || '' };
 }

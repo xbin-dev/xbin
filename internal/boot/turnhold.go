@@ -74,6 +74,7 @@ func (st *State) setupTurnHold(srv *server.Server) {
 	st.turnHold = t
 	srv.TileWorking = func(tile string) int { return t.StatusOf(tile).Sessions }
 	st.wireSeveral(t, gate) // sessions on several tiles; and what the terminal manager tells (turnhold_several.go)
+	srv.TileSaved, srv.TurnSettling = st.tileSaved, st.settling.of
 	if st.Proxy != nil {
 		st.Proxy.BuildFirst = buildFirstHook(t, gate)
 	}

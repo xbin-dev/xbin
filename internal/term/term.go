@@ -145,7 +145,8 @@ type Manager struct {
 	// tile have" — the tile's owning org's network sets (D54), wired to the
 	// broker by main. nil ⇒ the pre-D54 rules (termNet → internet, host
 	// admin-only).
-	TermNet func(p auth.Principal, component string) TermNet
+	TermNet    func(p auth.Principal, component string) TermNet
+	laterHooks // those that came later, a line each (hooks.go)
 	// AgentPolicy answers the orgs' rules when a person's workspace agent
 	// opens a tile agent session (delegate.go); nil refuses every such open
 	// (delegation.NoPolicy).

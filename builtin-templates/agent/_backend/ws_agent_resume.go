@@ -22,7 +22,7 @@ func wsReportUnread(row *wsAgentRow, err error) (string, error) {
 	var de *xbin.DelegateError
 	switch {
 	case errors.Is(err, errWsNoTranscript):
-		return fmt.Sprintf("There is no report to read: xbin keeps no transcript of its session — it ended before it took a prompt (it never began its brief), or xbin stopped without saving it. So it can't be continued either: tile_agent_start with resume would find nothing. What it changed in %s stays: look there (tile_status, preview), or brief a new tile agent with what matters.", row.Tile), nil
+		return fmt.Sprintf("There is no report to read: xbin keeps no transcript of its session — it ended before it took a prompt (it never began its brief), or xbin stopped without saving it. So it can't be continued either: tile_agent_start with resume would find nothing. What it changed in %s stays: look there (tile_status, preview), or brief a new tile agent with what matters.", row.its()), nil
 	case errors.Is(err, errWsLogCut):
 		return fmt.Sprintf("Its report couldn't be read: %s. Its state above is xbin's, the report isn't: call tile_agent_result once more; if it fails the same way, tell your person (they see the session in %s's Agent tab), and check the work another way.", err.Error(), row.Tile), nil
 	case errors.As(err, &de):

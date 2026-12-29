@@ -45,7 +45,8 @@ const (
 const noTilesHere = "this start is on several tiles, which this app or page can't show one by one: decide it on the web, or update the app — nothing was decided"
 
 // checkReasons is why a start's reasons aren't ones (nil: they are): each
-// for a tile it names, a line of text.
+// for a tile it names, a line of text that shows all it holds — it stands
+// beside xbind's own words of the tile.
 func checkReasons(sb delegatedStart) error {
 	for t, why := range sb.Reasons {
 		switch {
@@ -53,6 +54,8 @@ func checkReasons(sb delegatedStart) error {
 			return fmt.Errorf("reasons: %q isn't one of the start's tiles", t)
 		case len([]rune(why)) > maxReason || strings.ContainsAny(why, "\n\r"):
 			return fmt.Errorf("reasons: why %s is needed is one line of at most %d characters", t, maxReason)
+		case strings.Contains(why, "\t") || delegation.HidesText(why):
+			return fmt.Errorf("reasons: why %s is needed holds a character that isn't shown (a control or format character): plain text", t)
 		}
 	}
 	return nil
@@ -159,6 +162,37 @@ func rowsOf(shown map[string]any) []startTile {
 	raw, _ := json.Marshal(shown["tiles"])
 	_ = json.Unmarshal(raw, &rows)
 	return rows
+}
+
+// markRows marks p's conversation with the orgs of every tile of a start on
+// several that it is told of: a row says a tile's title, whose it is, who
+// else can change it and how many agents work there, which marks it where
+// it is read of the tile alone (GET /delegate/tile). A tile the plan makes
+// is nobody's data yet.
+func (s *Server) markRows(p auth.Principal, rows []startTile) {
+	for _, r := range rows {
+		if !r.New {
+			s.taint(p, r.Tile)
+		}
+	}
+}
+
+// markRequest is markRows of request req, told to its person's agent.
+func (s *Server) markRequest(a delegateActor, req delegation.Request) {
+	if a.agent {
+		sess, _ := req.Preview["session"].(map[string]any)
+		s.markRows(a.p, rowsOf(sess))
+	}
+}
+
+// markSet is markRows of every start line of cs.
+func (s *Server) markSet(p auth.Principal, cs delegation.ChangeSet) {
+	for _, it := range cs.Items {
+		var start struct{ Tiles []startTile }
+		if len(it.Start) > 0 && json.Unmarshal(it.Start, &start) == nil {
+			s.markRows(p, start.Tiles)
+		}
+	}
 }
 
 func namesOf(rows []startTile) []string {

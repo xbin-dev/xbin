@@ -68,10 +68,10 @@ func TestASeveralSessionMarksTheConversation(t *testing.T) {
 // agent level off takes the whole session from it.
 func TestWhatIsSaidToASeveralSession(t *testing.T) {
 	w := newSetWorld(t)
-	held := w.start(w.agent, "Goal: x.", []string{"apps/x", "apps/mail"}, nil)
-	waitIdle(t, w.dWorld, held.ID)
 	free := w.start(w.agent, "Goal: x.", []string{"apps/x", "apps/a"}, nil)
 	waitIdle(t, w.dWorld, free.ID)
+	held := w.start(w.agent, "Goal: x.", []string{"apps/x", "apps/mail"}, nil)
+	waitIdle(t, w.dWorld, held.ID)
 	say := func(id string) (int, string) {
 		rec := w.fileRaw(w.agent, severalStart+"/"+id+"/prompt", `{"text":"and this"}`)
 		return rec.Code, rec.Body.String()

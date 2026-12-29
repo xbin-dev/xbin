@@ -20,7 +20,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -764,6 +763,8 @@ type wsSessionWire struct {
 	// NeedsSignin: its coding agent is signed out and waits for its
 	// person's sign-in — xbind holds the brief until they did (D267)
 	NeedsSignin bool
+	// Settling: its turn is over, and what it saved is still being built
+	Settling bool
 	// for an id no longer live (the compact read with ids): status "ended",
 	// and by what — "exit", or "restart" when xbind has no record of an end
 	EndedBy string
@@ -783,7 +784,7 @@ func (w wsSessionWire) endedBy() string {
 func (w wsSessionWire) agent() wsAgent {
 	a := wsAgent{ID: w.ID, Tile: w.Cwd, Provider: w.Provider, Mode: w.Mode, Status: wsAgentStatus(w.Status), Pending: w.Pending, Questions: w.Questions,
 		Turn: w.Turn, Last: w.Last, Origin: w.Origin, Mine: w.Origin == "agent", EndedBy: w.endedBy(), Model: w.Model, Continued: w.Continued, Returned: w.Returned,
-		Asks: w.Asks, NeedsSignin: w.NeedsSignin, Tiles: w.Tiles, Was: w.Was, Resumed: w.Resumed}
+		Asks: w.Asks, NeedsSignin: w.NeedsSignin, Settling: w.Settling, Tiles: w.Tiles, Was: w.Was, Resumed: w.Resumed}
 	if w.Status == "waiting_permission" && !a.waits() {
 		a.Pending = 1
 	}
@@ -1003,13 +1004,11 @@ type wsLogData struct {
 	From                    string // whose words a prompt is: "xbin", its own after a turn (a tile that doesn't build)
 	Steered                 bool
 	ID, Title, Kind, Status string
-	ExitCode                *int `json:"exitCode"`
-	Changes                 []struct {
-		Tile, Path string // Tile: of a session on several tiles
-		Add, Del   int
-	} `json:"changes"`
-	Turn       int
-	StopReason string `json:"stopReason"`
+	ExitCode                *int         `json:"exitCode"`
+	Changes                 []wsFileStat `json:"changes"` // a call's (ToolCallID); with Turn, all of that turn's
+	ToolCallID              string       `json:"toolCallId"`
+	Turn                    int
+	StopReason              string `json:"stopReason"`
 }
 
 // wsLogPage is a page of the log: its events, whether older ones are
@@ -1162,7 +1161,7 @@ func (h wsHTTP) AgentReport(ctx context.Context, sid, id string) (wsAgentReport,
 		events, page = append(older.Events, events...), older
 	}
 	var text strings.Builder
-	files := map[string]wsFileStat{}
+	var changed wsChangedIn // (ws_live.go)
 	// a command is a tool.call (its title and kind) and the tool.update that ends it (its exit code): two
 	// events for most agents, one for some
 	type call struct {
@@ -1184,7 +1183,8 @@ func (h wsHTTP) AgentReport(ctx context.Context, sid, id string) (wsAgentReport,
 			case d.Role == "user" && !d.Steered: // a new prompt: what came before is an earlier turn's
 				rep.Told, rep.Before = "", ""
 				text.Reset()
-				rep.Verified, files, calls = nil, map[string]wsFileStat{}, map[string]*call{}
+				rep.Verified, calls = nil, map[string]*call{}
+				changed.anew()
 			case d.Role == "user":
 			case d.Parent == "":
 				text.WriteString(d.Text)
@@ -1192,6 +1192,7 @@ func (h wsHTTP) AgentReport(ctx context.Context, sid, id string) (wsAgentReport,
 		case "tool.call", "tool.update":
 			if ev.Type == "tool.call" {
 				text.Reset() // the answer is what it said after its last call
+				changed.called(d.ID)
 			}
 			c := calls[d.ID]
 			if c == nil {
@@ -1209,13 +1210,10 @@ func (h wsHTTP) AgentReport(ctx context.Context, sid, id string) (wsAgentReport,
 				rep.Verified = append(rep.Verified, fmt.Sprintf("%s → exit %d", clip(oneLineTitle(c.title), 160), *d.ExitCode))
 			}
 		case "files.changed":
-			for _, c := range d.Changes {
-				f := files[c.Tile+"\x00"+c.Path]
-				f.Tile, f.Path, f.Add, f.Del = c.Tile, c.Path, f.Add+c.Add, f.Del+c.Del
-				files[c.Tile+"\x00"+c.Path] = f
-			}
+			changed.add(d.Turn, d.ToolCallID, d.Changes)
 		case "turn.end":
 			rep.Turn, rep.Status = d.Turn, d.StopReason
+			changed.ended(d.Turn)
 		case "status":
 			if d.Status == "running" || d.Status == "starting" {
 				rep.Status = "running"
@@ -1226,10 +1224,7 @@ func (h wsHTTP) AgentReport(ctx context.Context, sid, id string) (wsAgentReport,
 		rep.Verified = append([]string{fmt.Sprintf("(%d earlier commands not shown)", n-wsReportCommands)}, rep.Verified[n-wsReportCommands:]...)
 	}
 	rep.Answer = strings.TrimSpace(text.String())
-	for _, f := range files {
-		rep.Files = append(rep.Files, f)
-	}
-	sort.Slice(rep.Files, func(i, j int) bool { return rep.Files[i].at() < rep.Files[j].at() })
+	rep.Files = changed.all()
 	return rep, nil
 }
 
@@ -1318,6 +1313,9 @@ func (h wsHTTP) Preview(ctx context.Context, sid string, p wsPreviewAsk) (wsPrev
 	in := map[string]any{"tile": p.Tile}
 	if p.At != "" {
 		in["at"] = p.At
+	}
+	if p.Query != "" {
+		in["query"] = p.Query
 	}
 	if p.Phone {
 		in["viewport"] = map[string]int{"width": 390, "height": 844}

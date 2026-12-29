@@ -212,7 +212,7 @@ The frames are [the terminal wire](#the-terminal-wire) (below), with
 
 `DELETE /ws/term?session=<id>` ends a session immediately (the UI restarts
 one under a new scope this way); `204` on success, `404` unknown. An admin may
-end any; its person theirs, in their own login also after they lost the tile. A
+end any, and the session says who did in its last words; its person theirs, in their own login also after they lost the tile. A
 tile's credential (another session's token) ends only sessions of its own tile,
 and a tile's page none: `403`.
 
