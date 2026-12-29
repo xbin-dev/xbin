@@ -284,7 +284,7 @@ export function makeSheet(ask, host = {}) {
     tabsNew = false;
     const x = on.offsetLeft - t.offsetLeft, was = tabsCut;
     if (x < t.scrollLeft) t.scrollLeft = x; else if (x + on.offsetWidth > t.scrollLeft + t.clientWidth) t.scrollLeft = x + on.offsetWidth - t.clientWidth;
-    tabsCut = t.scrollWidth > t.clientWidth;
+    tabsCut = t.scrollWidth > t.clientWidth + (el.querySelector('.shlist')?.offsetWidth || 0); // (without the button: it isn't what they lack room for)
     if (tabsCut !== was) { tabsNew = true; redraw(); }
   }
 

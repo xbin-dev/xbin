@@ -362,7 +362,9 @@ part('many sheets', async () => {
   await page.addStyleTag({ content: `#conv { width: ${room[2] - room[1] + room[0] + 2}px !important; flex: none !important; }` }); await settle(page);
   const fits = !(await page.$('#conv .shlist'));
   await page.click('#conv .shtab[data-sheet="0"]'); await page.waitForFunction(() => /First/.test(document.querySelector('#conv .shleft')?.textContent || '')); await settle(page);
-  ok('…tabs that no longer fit, now that more is said beside them, have their list', fits && !!(await page.$('#conv .shlist')) && await page.$eval('#conv .shtabs', (t) => t.scrollWidth > t.clientWidth), `${room.join()} ${fits}`);
+  const listed = !!(await page.$('#conv .shlist')) && await page.$eval('#conv .shtabs', (t) => t.scrollWidth > t.clientWidth);
+  await page.click('#conv .shtab[data-sheet="4"]'); await page.waitForFunction(() => document.querySelector('#conv .shleft')?.textContent.trim() === '1'); await settle(page);
+  ok('…tabs that no longer fit, now that more is said beside them, have their list, and only then', fits && listed && !(await page.$('#conv .shlist')), `${room.join()} ${fits} ${listed}`);
   await sheet(page, 'sheets.xlsx', 6);
   await page.focus('#conv .shtab[data-sheet="6"]'); await page.keyboard.press('ArrowRight');
   ok('…the ring of a tab is inside it', await page.$eval('#conv .shtab[data-sheet="7"]', (e) => e === document.activeElement && parseFloat(getComputedStyle(e).outlineOffset) < 0));
