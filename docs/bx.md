@@ -1328,7 +1328,10 @@ over; the agent replays the earlier turns first). The Agent tab shows the same
 list under **Recent sessions**. `--tile` more than once opens **one session on
 all of those tiles**, starting in the first ([several-tiles.md](/docs/several-tiles.md));
 `ls` and `history` show its other tiles in the row, `--tile <one of them>` finds it,
-and `resume` asks for the same tiles again.
+and `resume` asks for the same tiles again. In a terminal it takes that session's own
+tiles only: one on `apps/orders` alone can't start one that has `apps/shop` too (403,
+"this session doesn't have that tile"). *Add tiles* in the tile's window can, and a `bx`
+that is signed in as you.
 
 **In a session on several tiles** (`$XBIN_TILES` is set) a command acts as one of
 them, with its token: the tile it names, else the one the working directory lies in,

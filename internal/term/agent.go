@@ -218,8 +218,8 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 			return SessionInfo{}, 403, errors.New(why)
 		}
 	}
-	if err != nil || rel == "" || !m.mayOpenOn(p, tile, m.minterOf(p)) {
-		return SessionInfo{}, 403, a.refused(tile, errors.New(noTerminalLevel))
+	if by := m.minterOf(p); err != nil || rel == "" || !m.mayOpenOn(p, tile, by) {
+		return SessionInfo{}, 403, a.refused(tile, m.noLevel(p, tile, by))
 	}
 	ceil, err := m.tokenCeiling(p, a.replaces) // a session's own token: no more than its session has (sessiontoken.go)
 	if err != nil {
