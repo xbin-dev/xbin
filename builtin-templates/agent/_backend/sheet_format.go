@@ -69,7 +69,7 @@ const (
 	fpDigit        // 0 # ?
 	fpPoint
 	fpPercent
-	fpExp     // E+ or E-
+	fpExp     // E, and what is after it: + asks for the sign of a positive one too
 	fpSlash   // of a fraction, with what is under it where the format says so (16)
 	fpText    // @
 	fpGeneral // the word
@@ -252,9 +252,11 @@ func parseSection(r []rune, dates bool) (s *fmtSection, end int) {
 			s.parts = append(s.parts, fmtPart{fpPercent, "%"})
 		case c == '@':
 			s.parts = append(s.parts, fmtPart{fpText, ""})
-		case (c == 'E' || c == 'e') && s.digits && i+1 < len(r) && (r[i+1] == '+' || r[i+1] == '-'):
+		case (c == 'E' || c == 'e') && s.digits && i+1 < len(r) && strings.ContainsRune("+-0#", r[i+1]):
 			s.parts = append(s.parts, fmtPart{fpExp, string(r[i+1])})
-			i++
+			if r[i+1] == '+' || r[i+1] == '-' { // (0.00E0 is Java's way to write 0.00E-0)
+				i++
+			}
 		case c == '/' && s.digits && !s.date:
 			// between two places it is a fraction's; anywhere else a letter: 0.0" km"/"h"
 			j := i + 1

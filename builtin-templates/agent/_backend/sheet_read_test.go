@@ -116,6 +116,16 @@ func TestActiveSheet(t *testing.T) {
 	}
 }
 
+// A file can name one sheet half a million times: all of them went with every
+// page.
+func TestSheetsWithoutEnd(t *testing.T) {
+	b, err := openSheets(context.Background(), bookOf(t, []string{"<sheetData/>"},
+		[2]string{"xl/workbook.xml", `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="4000"/></bookViews><sheets>` + strings.Repeat(`<sheet name="S" r:id="rId1"/>`, docMaxEntries+1) + `</sheets></workbook>`}))
+	if err != nil || len(b.sheets) != docMaxEntries || b.active != 0 {
+		t.Fatalf("%v, %d sheets, opens at %d", err, len(b.sheets), b.active)
+	}
+}
+
 // A cell without a fill in a column or a row that has one is without it.
 func TestClearedCell(t *testing.T) {
 	p, d := firstPage(t, bookOf(t, []string{`<cols><col min="2" max="2" width="9" style="1"/></cols><sheetData>
@@ -237,6 +247,22 @@ func TestSheetPartsOnce(t *testing.T) {
 func TestRowInParts(t *testing.T) {
 	wantTexts(t, bookOf(t, []string{`<sheetData><row r="2"><c r="B2"><v>4</v></c></row><row r="2"><c r="A2"><v>3</v></c></row><row r="1"><c r="C1"><v>2</v></c><c r="A1"><v>1</v></c></row><row r="2"><c r="C2"><v>5</v></c></row></sheetData>`}),
 		[]string{"1", "", "2"}, []string{"3", "4", "5"})
+}
+
+// A row need not say which one it is, and then its cells do.
+func TestRowsWithoutNumbers(t *testing.T) {
+	wantTexts(t, bookOf(t, []string{`<sheetData><row><c r="A1"><v>1</v></c></row><row><c r="B3"><v>2</v></c><c><v>3</v></c></row><row><c><v>4</v></c></row></sheetData>`}),
+		[]string{"1"}, []string{}, []string{"", "2", "3"}, []string{"4"})
+	wantTexts(t, bookOf(t, []string{`<sheetData><row><c r="A3"><v>3</v></c></row><row><c r="A2"><v>2</v></c></row><row r="1"><c r="A1"><v>1</v></c></row></sheetData>`}),
+		[]string{"1"}, []string{"2"}, []string{"3"})
+}
+
+func TestBooleansAndHiddenColumns(t *testing.T) {
+	data := bookOf(t, []string{`<cols><col min="2" max="2" width="0" customWidth="1"/></cols><sheetData><row r="1"><c r="A1" t="b"><v>TRUE</v></c><c r="B1" t="b"><v>true</v></c><c r="C1" t="b"><v>0</v></c></row></sheetData>`})
+	wantTexts(t, data, []string{"TRUE", "TRUE", "FALSE"})
+	if _, d := firstPage(t, data); widthOf(d, 2) != 0 || widthOf(d, 1) == 0 {
+		t.Errorf("a column without a width isn't hidden: %v", d.Widths)
+	}
 }
 
 // The process that reads a document begins before all of this program does:

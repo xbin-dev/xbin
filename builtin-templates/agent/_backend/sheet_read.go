@@ -186,7 +186,7 @@ func openSheets(ctx context.Context, data []byte) (*viewBook, error) {
 		case "workbookView":
 			opens, _ = strconv.Atoi(attr(se, "activeTab"))
 		case "sheet":
-			if !w.in("sheets") {
+			if !w.in("sheets") || len(b.sheets) == docMaxEntries { // (each has a part of its own: there are no more)
 				return nil
 			}
 			n++
@@ -209,9 +209,7 @@ func openSheets(ctx context.Context, data []byte) (*viewBook, error) {
 			if n-1 == opens {
 				b.active = len(b.sheets)
 			}
-			if len(b.sheets) < docMaxEntries { // (each has a part of its own)
-				b.sheets = append(b.sheets, sh)
-			}
+			b.sheets = append(b.sheets, sh)
 		}
 		return nil
 	}, nil, nil)
@@ -627,7 +625,7 @@ func (r *sheetReader) startCol(t xml.StartElement) {
 	z = min(z, viewMaxCols)
 	w := widthPx(xmlFloat(attr(t, "width")))
 	switch {
-	case xmlTrue(attr(t, "hidden")):
+	case xmlTrue(attr(t, "hidden")), w == 0 && attr(t, "width") != "":
 		r.d.Widths = append(r.d.Widths, span{a, z, 0})
 	case w > 0 && (xmlTrue(attr(t, "customWidth")) || w != r.d.Width):
 		r.d.Widths = append(r.d.Widths, span{a, z, w})
@@ -669,9 +667,14 @@ func (r *sheetReader) startRow(t xml.StartElement) {
 }
 
 func (r *sheetReader) startCell(t xml.StartElement) {
-	c, _ := cellRef(attr(t, "r"))
+	c, row := cellRef(attr(t, "r"))
 	if c == 0 {
 		c = r.col + 1
+	}
+	if k := len(r.d.rows) - 1; row > 0 && row != r.row && r.col == 0 && k >= 0 && row <= viewMaxRows {
+		// (a row need not say which it is: its first cell does)
+		r.unsorted = r.unsorted || k > 0 && int(r.d.rows[k-1].r) >= row
+		r.row, r.d.rows[k].r = row, int32(row)
 	}
 	if c < r.col {
 		r.unsorted = true
@@ -729,7 +732,7 @@ func (r *sheetReader) endCell() {
 		c.v = cellString(v)
 	case "b":
 		c.kind, c.v = cellBool, "FALSE"
-		if xmlTrue(strings.TrimSpace(v)) {
+		if xmlTrue(strings.ToLower(strings.TrimSpace(v))) {
 			c.v = "TRUE"
 		} else if !r.hasValue {
 			c.v = ""

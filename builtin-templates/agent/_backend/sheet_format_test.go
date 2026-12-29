@@ -161,6 +161,19 @@ func TestNumberFormatWithoutWholePlaces(t *testing.T) {
 	})
 }
 
+// Java writes 0.00E0 for 0.00E-0. As a letter among the places it made 12345.7
+// a number of eight more digits: 12345.67E8.
+func TestNumberFormatExponents(t *testing.T) {
+	wantShown(t, []shownCase{
+		{"0.00E0", 12345.678, "1.23E4"},
+		{"0.00E0", 0.00012, "1.20E-4"},
+		{"##0.##E0", 12345.678, "12.35E3"},
+		{"0.00E+00", 12345.678, "1.23E+04"},
+		{"0.00E-00", 12345.678, "1.23E04"},
+		{`0"E"0`, 45, "4E5"}, // (in quotes it is a letter)
+	})
+}
+
 // What is after a fraction isn't part of it, and a slash that isn't between
 // two places makes none.
 func TestNumberFormatFractions(t *testing.T) {
