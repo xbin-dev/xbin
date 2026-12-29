@@ -66,6 +66,33 @@ part('back in the list', async () => {
   await ctx.close();
 });
 
+part('back in a file', async () => {
+  const { ctx, page, errors } = await open({ width: 1300, height: 420 });
+  await page.evaluate(() => { window.__files['notes.md'].content = Array.from({ length: 300 }, (_, i) => `line ${i}`).join('\n\n'); });
+  const memory = async () => { await page.click('#conv .cvtab[data-conv=memory]'); await page.waitForSelector('#conv .cvbd[data-conv=memory]'); await page.click('#conv .cvtab[data-conv=files]'); await page.waitForTimeout(60); };
+  const again = async () => { await page.click('#conv-close'); await page.click('#top [data-key=files]'); await page.waitForTimeout(60); };
+  const text = () => page.$eval('#fl-body', (e) => [Math.round(e.scrollTop), e.selectionStart, e.selectionEnd].join()), prose = () => page.$eval('#conv .fvmd', (e) => Math.round(e.scrollTop));
+  await go(page, 'notes.md'); await page.waitForSelector('#fl-body');
+  await page.$eval('#fl-body', (e) => { e.focus(); e.setSelectionRange(1000, 1004); e.scrollTop = 1500; });
+  const got = []; for (const f of [memory, again]) { await f(); got.push(await text()); }
+  await page.click('#fl-view'); await page.waitForSelector('#conv .fvmd'); await page.$eval('#conv .fvmd', (e) => { e.scrollTop = 300; }); await page.waitForTimeout(60);
+  const seen = []; for (const f of [memory, again]) { await f(); seen.push(await prose()); }
+  await page.click('#fl-view'); got.push(await text()); await page.click('#fl-view'); await page.waitForSelector('#conv .fvmd'); await page.waitForTimeout(60); seen.push(await prose());
+  ok('a text is where one was in it, after its view, the memory and when the panel was closed', got.every((g) => g === '1500,1000,1004') && seen.every((y) => y === 300), `${got.join(' ')}; ${seen.join()}`);
+  // what is typed can be undone, a document's page isn't loaded again
+  await page.click('#fl-view'); await page.focus('#fl-body'); await page.keyboard.type('typed'); await memory(); await page.focus('#fl-body'); await page.keyboard.press('Control+z');
+  ok('…what was typed can be undone after a look at the memory', !(await page.inputValue('#fl-body')).includes('typed'));
+  await go(page, 'letter.docx'); await page.waitForSelector('#conv .fvw iframe'); await page.waitForTimeout(60);
+  await page.evaluate(() => { window.__loads = 0; document.querySelector('#conv .fvw iframe').addEventListener('load', () => window.__loads++); });
+  await memory();
+  ok('…a document isn\'t loaded again', (await page.evaluate(() => window.__loads)) === 0);
+  // another file isn't where that one was
+  await go(page, 'notes.md'); await page.waitForSelector('#fl-body');
+  ok('…a file opened anew is at its beginning', (await text()).startsWith('0,'), await text());
+  ok('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
 part('heads and menus', async () => {
   const { ctx, page, errors } = await open();
   const deep = 'exports/a-directory-with-a-rather-long-name/bank-statement.csv';

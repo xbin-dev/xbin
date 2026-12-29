@@ -59,11 +59,11 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
   let list = null;          // the files, null until read
   let late = null;          // why they aren't here, or aren't those there are now (failure)
   let err = '';             // what else went wrong
-  let sel = null;           // the one open: {path (null: a new one), file, name, img, word (instead of it), busy, err, stale, late (failure: why its text isn't here), view, there (a promise: it was loaded, or wasn't), text (shown as its text)}
+  let sel = null;           // the one open: {path (null: a new one), file, name, img, word (instead of it), busy, err, stale, late (failure: why its text isn't here), view, there (a promise: it was loaded, or wasn't), text (shown as its text), at (where one was in that)}
   let folds = { shut: new Set(), open: new Set() }; // the directories the reader closed and opened, in this conversation
   let flat = false;         // one list instead of the tree: the person's pick
   actions.loadFilesFlat().then((on) => { if (on !== flat) { flat = on; changed(); } }).catch(() => {});
-  let top = 0, listed = false; // where the list is scrolled to, which is where it is again after a file; is it what is drawn?
+  let top = 0, drawn = '';  // where the list is scrolled to; what is drawn: 'list', 'view', 'text' (or what stands for it), ''
   const picked = new Set(); // ticked, for one zip or one Delete (paths)
   const drafts = new Map(); // `${run}:${path}` → what is typed and not saved: {text, base: the version it was typed over}
   const key = (p) => `${run}:${p ?? ''}`;
@@ -72,7 +72,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
   const shut = () => { if (sel) { asks.drop('text'); ended(sel.late); clearTimeout(sel.again); if (sel.view) sel.view.close(); if (sel.img) URL.revokeObjectURL(sel.img); } sel = null; };
   function reset(id) {
     shut(); ended(late);
-    run = id; list = late = null; err = ''; top = 0; listed = false; picked.clear(); folds = { shut: new Set(), open: new Set() };
+    run = id; list = late = null; err = ''; top = 0; drawn = ''; picked.clear(); folds = { shut: new Set(), open: new Set() };
   }
 
   async function load(n = 1) {
@@ -94,13 +94,20 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     changed(l);
   }
 
-  // The list's place: noted when something else is about to be drawn where it is, and it is there again when it is drawn
-  // after that. (el: the box it scrolls in; on: are the files what is drawn next?)
-  const leaving = (el, on) => { if (listed && el && !(on && !sel && list)) top = el.scrollTop; };
+  // Where one is: noted when something else is about to be drawn there, and it is so again when it is drawn after that: the
+  // list after a file, a text after its view. (el: the box all of it stands in; on: are the files what is drawn next?)
+  const whatIs = (on) => (!on ? '' : !sel ? (list ? 'list' : '') : sel.view && !sel.text ? 'view' : 'text');
+  function leaving(el, on) {
+    if (!el || drawn === whatIs(on)) return;
+    const t = drawn === 'text' && sel && el.querySelector('#fl-body');
+    if (drawn === 'list') top = el.scrollTop; else if (t) sel.at = [t.scrollTop, t.selectionStart, t.selectionEnd];
+  }
   function placed(el) {
-    const is = !!el && !sel && !!list;
-    if (is && !listed) el.scrollTop = top;
-    listed = is;
+    const is = whatIs(!!el), t = is === 'text' && el.querySelector('#fl-body');
+    if (is !== drawn) {
+      if (is === 'list') el.scrollTop = top; else if (is === 'view') sel.view.moved(); else if (t && sel.at) { t.setSelectionRange(sel.at[1], sel.at[2]); t.scrollTop = sel.at[0]; }
+    }
+    drawn = is;
   }
 
   // open: one of them (null: a new one), as its view where it has one; text: to be edited

@@ -114,9 +114,12 @@ export function makePanel({ app, session, rawBlob, openPreview, openLarge, writt
     const go = (k) => { if (tab !== k) open(k); };
     const tabTpl = (k, icon, word, n) => html`<button class="cvtab" role="tab" data-conv=${k} aria-selected=${tab === k ? 'true' : 'false'} tabindex=${tab === k ? '0' : '-1'} @click=${() => go(k)}
       @keydown=${(e) => { if (/^Arrow(Left|Right)$/.test(e.key)) { const o = e.currentTarget.parentElement.querySelector('[role=tab][aria-selected=false]'); if (o) { e.preventDefault(); go(o.dataset.conv); } } }}><bx-icon name=${icon}></bx-icon>${word}${n ? html`<span class="n"> ${n}</span>` : nothing}</button>`;
+    // (the files stay in the page under the memory: a document's frame that is taken out begins anew, and what was typed
+    // in a text can't be undone any more)
     return html`<div class="cvhd"><b class="cvt">${t.title}</b><button class="btn ghost btnsm icon" id="conv-close" aria-label="Close" @click=${close}><bx-icon name="xmark"></bx-icon></button></div>
       <div class="cvtabs" role="tablist">${tabTpl('files', 'file', 'Files', t.files)}${t.memory == null ? nothing : tabTpl('memory', 'database', 'Memory', t.memory)}</div>
-      <div class="cvbd" role="tabpanel" data-conv=${tab}>${tab === 'memory' ? memoryTpl(can) : files.tpl(can)}</div>`;
+      <div class="cvbd" role="tabpanel" data-conv="files" ?hidden=${tab !== 'files'}>${files.tpl(can)}</div>
+      ${tab === 'memory' ? html`<div class="cvbd" role="tabpanel" data-conv="memory">${memoryTpl(can)}</div>` : nothing}`;
   }
 
   // recount: how many files and memory blocks it has now, for the head (nothing else of the view is taken)
