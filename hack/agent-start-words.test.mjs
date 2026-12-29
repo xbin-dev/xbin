@@ -499,3 +499,21 @@ test('a start that would begin signed out says so, and starting so is the second
   const trust = { tile: 'apps/eui', basis: 'tb2_x', allowed: true };
   assert.deepEqual(S.picked(S.offerSaved(bare, saved, { inject: false, trust }), cpick).preview.session.signInTrust, trust, 'the trust line, where the tile asks for it');
 });
+
+test("the network a start's session gets, as xbind says it: no internet only of one that is offline", async () => {
+  const { sessionRows } = await import('../web/agent-chrome-words.js');
+  const says = (s) => sessionRows({ kind: 'session', preview: { session: s } }).network;
+  assert.equal(says({ net: 'none', netLabel: 'offline' }), 'Its model only. No internet.');
+  assert.equal(says({ net: 'internet', netLabel: 'internet' }), 'Internet');
+  assert.equal(says({ net: 'org', netLabel: 'org network (devs)' }), 'Org network (devs)');
+  assert.equal(says({ net: '' }), "The tile's default network", 'one that an older xbind filed');
+  assert.equal(says({ net: 'org' }), 'Network: org');
+});
+
+test("another coding agent picked: its own network, and that one's name", async () => {
+  const { picked, pickOf } = await import('../web/agent-start-words.js');
+  const h = (id, x) => ({ id, name: id, models: [{ id: '' }], modes: [{ id: 'auto', asks: false }], ...x });
+  const req = { kind: 'session', state: 'pending', preview: { session: { tile: 'apps/x', provider: 'a', mode: 'auto', net: 'internet', netLabel: 'internet', choices: { harnesses: [h('a', { net: 'internet', netLabel: 'internet' }), h('b', { net: 'none', netLabel: 'offline' })] } } } };
+  const s = picked(req, { ...pickOf(req), harness: 'b', mode: 'auto' }).preview.session;
+  assert.deepEqual([s.net, s.netLabel], ['none', 'offline']);
+});

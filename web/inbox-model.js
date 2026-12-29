@@ -411,7 +411,7 @@ const goodId = (v) => /^[A-Za-z0-9_-]{1,64}$/.test(v);
 
 /**
  * targetOf(row) → where opening it goes, for the shell and as a link:
- *   {kind: 'tile', tile, at}          c/<tile>/…: the tile, its page at the link's fragment
+ *   {kind: 'tile', tile, at, query?}  c/<tile>/…: the tile, its page at the link's fragment, and at its ?query
  *   {kind: 'session', tile, session}  agent/<session>: the session on its tile (the row's)
  *   {kind: 'wsagent', review?, view?, conversation?}
  *                                     xbin/agent#r= | #cs= | #needs | #c=: the workspace agent's dock, on the
@@ -434,7 +434,8 @@ export function targetOf(row) {
     if (tile && (rest === tile || [`${tile}/`, `${tile}#`, `${tile}?`].some((p) => rest.startsWith(p)))) t = tile;
     else t = rest.split(/[?#]/)[0].replace(/\/+$/, '');
     if (!goodTile(t)) return { kind: 'none', href: '' };
-    return { kind: 'tile', tile: t, at: frag, href: `/?tile=${enc(t)}${frag ? `&at=${enc(frag)}` : ''}` };
+    const query = (/^\/?\?(.{1,2048})/.exec(path.slice(2 + t.length)) || [])[1] || ''; // (of the tile's own page: a path inside it opens that page)
+    return { kind: 'tile', tile: t, at: frag, ...(query ? { query } : {}), href: `/?tile=${enc(t)}${query ? `&q=${enc(query)}` : ''}${frag ? `&at=${enc(frag)}` : ''}` };
   }
   let m = /^agent\/([A-Za-z0-9_-]{1,64})$/.exec(path);
   if (m) {
@@ -529,6 +530,9 @@ export function atPlace(p, r) {
   if (p.link) return p.link === r.link || (/#./.test(r.link) && p.link.startsWith(`${r.link}&`));
   return !!p.group && p.group === r.link && (!p.source || p.source === r.source) && (!p.tile || p.tile === r.tile);
 }
+
+/** saidThere(row): its place says itself what the row does, once it is on screen — that somebody else ended this agent session (push.SessionEnded). */
+export const saidThere = (r) => { const m = /^agent\/([A-Za-z0-9_-]{1,64})$/.exec(r.link || ''); return !!m && r.sender === 'xbin' && r.ref === `agent:${m[1]}:ended`; };
 
 // ---- time, in few characters ----
 

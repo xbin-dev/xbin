@@ -75,14 +75,14 @@ import { trustWords, offerWords, SHOW_FIRST } from '/vendor/agent-signins.js';
 import { agentPrefs } from '/vendor/agent-prefs.js';
 import { isHidden, onPrefsChanged, HIDDEN } from '/vendor/harness-hidden.js';
 import { homeRow, homeBody, homeQuestion } from '/vendor/agent-home-line.js';
-import { isSet, asksHome } from '/vendor/agent-several-words.js';
+import { isSet, asksHome, saidInRows } from '/vendor/agent-several-words.js';
 import { SeveralStart, tilesRow, severalCssText } from '/vendor/agent-several-rows.js';
 import { NOTE, noteOf } from '/vendor/agent-decide-words.js';
 import { HOLD } from '/vendor/agent-foot-words.js';
 import { pickOf, repick, picked, startView, choose, contChoice, messageView, askedParts, sheetBody, sheetHeading, SHEET, signedOutStart, offerSaved, SIGNED_OUT, allowBase, signinWith } from '/vendor/agent-start-words.js';
 import {
   CHOICES, DURATIONS, tile, levelWords, sends, undoWords, grantChoices, allowLabel, allowSpoken, approveBody, widerWords, sessionRows, settled,
-  stopRefusal, stopWords, clipText, clipNote, ownerWords, webRows, mcpRows, READ_WEB, TRY_AGAIN, STANDING, standingLines, briefShown,
+  stopRefusal, stopWords, CLIP, clipText, clipNote, ownerWords, webRows, mcpRows, READ_WEB, TRY_AGAIN, STANDING, standingLines, briefShown,
   endRows, endLabel, END, BACK_TIP,
 } from '/vendor/agent-chrome-words.js';
 
@@ -381,7 +381,7 @@ export class BxAgentApprove extends LitElement {
 
   get armed() { return this._armed; }
 
-  _done(verdict) { this.dispatchEvent(new CustomEvent('bx-agent-done', { detail: { id: this.request && this.request.id, verdict }, bubbles: true, composed: true })); }
+  _done(verdict) { if (verdict !== 'later') this._set.decided(); this.dispatchEvent(new CustomEvent('bx-agent-done', { detail: { id: this.request && this.request.id, verdict }, bubbles: true, composed: true })); }
 
   // the person's own click on an armed, visible button — nothing else allows
   _may(e) {
@@ -405,8 +405,10 @@ export class BxAgentApprove extends LitElement {
     if (req.kind === 'web') return clipText(webRows(req).url, true); // (shown whole, always)
     if (req.kind === 'mcp') return clipText(mcpRows(req).arguments, this._all);
     // (a brief: the text above xbin's standing lines where xbind marked them, all of it once that is shown whole — D270)
-    return req.kind === 'message' ? clipText(messageView(req).text, this._all) : briefShown(sessionRows(this._pick ? picked(req, this._pick) : req), this._allBrief);
+    return req.kind === 'message' ? clipText(messageView(req).text, this._all) : this._brief(req);
   }
+  // …of a start: why each of several tiles is needed stands in its row as well, so the brief's lines of that count as read
+  _brief(req, r = sessionRows(this._pick ? picked(req, this._pick) : req)) { return briefShown(r, this._allBrief, CLIP + saidInRows(req, r.brief)); }
 
   async _allow(e) {
     if (!this._may(e) || this.stopped) return;
@@ -544,7 +546,7 @@ export class BxAgentApprove extends LitElement {
   _session(req, v) {
     const eff = this._pick ? picked(req, this._pick) : req;
     const r = sessionRows(eff);
-    const brief = briefShown(r, this._allBrief); // (the box: the text above xbin's standing lines where xbind marked them, D270)
+    const brief = this._brief(req, r); // (the box: the text above xbin's standing lines where xbind marked them, D270)
     const set = (field, value) => {
       this._pick = choose(this._pick, req, field, value);
       if (field === 'harness') this._ticks = {}; // the sign-in offered is that coding agent's
@@ -682,7 +684,7 @@ export class BxAgentApprove extends LitElement {
   // Deny on the left, the quiet secondary; Allow on the right, the ordinary primary — a mode is a fact, not a danger
   // (D251); never by promoting Deny (D250). The when: each fact an element of its own.
   _foot(req, v) {
-    const unread = this._unread(req) ? SHEET.unread : this._set.waits(); // (on several tiles: every row on screen, D441)
+    const short = this._unread(req), unread = short ? SHEET.unread : this._set.waits(); // (on several tiles: every row on screen, D441)
     const none = req.kind === 'end' && !this._ended(req).length; // (D321: nothing ticked, nothing to allow)
     const on = this._armed && !this._busy && !unread && !none;
     const when = req.kind === 'call' || req.kind === 'mcp' ? askedParts(req) : ['asked every time'];
@@ -699,7 +701,7 @@ export class BxAgentApprove extends LitElement {
       ${hold ? heldLine() : nothing}
       ${asks && this._note !== null && !hold ? noteBox({ id: 'note', text: this._note, set: (t) => { this._note = t; }, close: () => { this._note = null; this.renderRoot.querySelector('button[data-ask-changes]')?.focus(); },
         send: (e, note) => this._deny(e, note), label: NOTE.deny, busy: this._busy }) : nothing}<div class="foot">
-      <span class="when small muted">${unread ? html`<span data-unread>${unread}</span>` : when.map((x) => html`<span>${x}</span>`)}</span>
+      <span class="when small muted">${short ? html`<button class="link" data-unread @click=${() => this._showAll(req.kind === 'session' ? '_allBrief' : '_all')}>${unread}</button>` : unread ? html`<span data-unread>${unread}</span>` : when.map((x) => html`<span>${x}</span>`)}</span>
       ${/* the quiet one — filled only where nothing can be allowed and it is the sheet's one button (as the app's) */ ''}<button data-deny class=${this.stopped ? 'primary' : ''} ?disabled=${this._busy || hold} aria-describedby=${described(hold)} @click=${this._deny}>Deny</button>
       ${asks ? html`<button data-ask-changes aria-expanded=${this._note !== null ? 'true' : 'false'} ?disabled=${this._busy || hold} aria-describedby=${described(hold)} @click=${() => this._askChanges()}>${NOTE.ask}</button>` : nothing}
       ${this.stopped ? this._stop() : html`<button class=${out ? 'arming' : 'primary arming'} data-allow=${this._choice} data-signed-out=${out ? 'true' : nothing} ?disabled=${hold} aria-describedby=${described(hold)} aria-disabled=${on && !hold ? 'false' : 'true'} aria-label=${v || req.kind === 'message' || req.kind === 'end' || out ? label : allowSpoken(req, this._choice)}
@@ -714,12 +716,13 @@ export class BxAgentApprove extends LitElement {
     if (this._note !== null) this.renderRoot.querySelector('textarea[data-note]')?.focus();
   }
 
-  // Show all: the rest of the text, and focus — which was on the button that goes — on the text itself (Escape still closes)
+  // Show all, beside the text or in the foot: the rest of the text, and focus — which was on the button that goes — on the
+  // text itself, which brings it into view (Escape still closes)
   async _showAll(which) {
     const at = this.renderRoot.activeElement && this.renderRoot.activeElement.closest('dd, section');
     this[which] = true;
     await this.updateComplete;
-    (at && at.querySelector('pre') || this.renderRoot.querySelector('h2'))?.focus();
+    (at && at.querySelector('pre') || this.renderRoot.querySelector('pre.body') || this.renderRoot.querySelector('h2'))?.focus();
   }
 
   // a 409 {refusal}: the reason replaces Allow, and focus — which was on Allow — moves to Deny (Escape still closes)

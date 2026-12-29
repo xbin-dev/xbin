@@ -1312,6 +1312,9 @@ func (h wsHTTP) Preview(ctx context.Context, sid string, p wsPreviewAsk) (wsPrev
 	if p.At != "" {
 		in["at"] = p.At
 	}
+	if p.Query != "" {
+		in["query"] = p.Query
+	}
 	if p.Phone {
 		in["viewport"] = map[string]int{"width": 390, "height": 844}
 	}

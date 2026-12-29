@@ -89,6 +89,7 @@ import '/vendor/bx-dialog.js';
 import { askHome, homeSheet } from '/vendor/frame-home.js'; import { eventHere } from '/vendor/several.js'; import { pickerSheet, setMore } from '/vendor/frame-several.js'; // sessions on several tiles
 import '/vendor/bx-menu.js';
 import { infoFor, refreshFrameInfo, sandboxAttr, frameSource } from '/vendor/frame-info.js';
+import { cleanHash, placed, withQuery, visit } from '/vendor/frame-place.js';
 import { testApi } from '/vendor/frame-testapi.js';
 import { deployCss, deployMount, onDeployEvent, setTarget } from '/vendor/frame-deploy.js';
 import { importOpen } from '/vendor/frame-import.js';
@@ -134,11 +135,6 @@ function gpuInventory() {
     .catch(() => []);
   return _gpuInv;
 }
-
-// a page's fragment as the frame keeps it: no '#', no control characters, 2 KiB at most
-const cleanHash = (h) => String(h ?? '').replace(/^#/, '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 2048);
-// xbin.window's place (spec.hash, D355): carried to the shell in the path it frames ("debug#trace=12"), taken off the src by the window's frame (_takePlace)
-const placed = (sp) => (sp && typeof sp.hash === 'string' && sp.hash && !/#/.test(sp.src || sp.path || '') ? { ...sp, [sp.src ? 'src' : 'path']: `${sp.src || sp.path || ''}#${cleanHash(sp.hash)}` } : sp || {});
 
 export class BxFrame extends LitElement {
   static properties = {
@@ -265,7 +261,7 @@ export class BxFrame extends LitElement {
     const page = this._page;
     const info = await infoFor(page);
     const next = await frameSource(page, info);
-    next.url = deviceUrl(next.url, this.ownerDocument); // this browser's theme override, at the first frame (D188)
+    next.url = deviceUrl(withQuery(next.url, this._query), this.ownerDocument); // this browser's theme override, at the first frame (D188); a link's ?query
     if (this._loc) next.url += `#${this._loc}`; // the place navigate() asked for before the frame existed (#7)
     if (page !== this._page) return; // the window switched deployments meanwhile
     // A changed token set (a cap:open-links grant approved or revoked) must
@@ -703,7 +699,9 @@ export class BxFrame extends LitElement {
     }
   }
 
-  _url() { return deviceUrl(`/c/${this._page}/`, this.ownerDocument); }
+  _url() { return deviceUrl(withQuery(`/c/${this._page}/`, this._query), this.ownerDocument); }
+  // visit(query, hash): the page as a link with a ?query opens it: loaded anew at it (frame-place.js)
+  visit(query, hash) { visit(this, query, hash); }
 
   // a src with a fragment ("apps/x/debug#trace=12": an xbin.window spec.hash) frames the page at that place
   _takePlace() { const s = this.src || '', i = s.indexOf('#'); if (i >= 0) { this._loc = cleanHash(s.slice(i + 1)); this._navWant = null; this.src = s.slice(0, i); } }

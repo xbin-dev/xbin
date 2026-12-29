@@ -868,8 +868,25 @@ type PreviewResult struct {
 // allowed by its orgs' rules; it counts against the person's preview
 // limits and taints the session like any read of the tile.
 func PreviewTile(ctx context.Context, tile, at string) (PreviewResult, error) {
+	return PreviewPlace(ctx, TilePlace{Tile: tile, At: at})
+}
+
+// TilePlace is a place in a tile's page, as a link names one:
+// /c/<Tile>/?<Query>#<At>. Query and At may be "".
+type TilePlace struct {
+	Tile  string
+	Query string // what follows the "?"; an xbind from before it (v0.3.110) refuses a place that has one
+	At    string // the fragment, without its "#"
+}
+
+// PreviewPlace is PreviewTile at a place in the tile's page.
+func PreviewPlace(ctx context.Context, p TilePlace) (PreviewResult, error) {
+	in := map[string]any{"tile": p.Tile, "at": p.At}
+	if p.Query != "" {
+		in["query"] = p.Query
+	}
 	var out PreviewResult
-	return out, delegateCall(ctx, http.MethodPost, "/api/xbin/preview", map[string]any{"tile": tile, "at": at}, &out)
+	return out, delegateCall(ctx, http.MethodPost, "/api/xbin/preview", in, &out)
 }
 
 // StartHarness is one harness a tile agent started by the person's agent

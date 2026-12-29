@@ -28,8 +28,9 @@ type EndedBy struct {
 	Watched bool     // a terminal with a client on it (whether an agent session is watched the server knows)
 }
 
-// KillBy is Kill for p, who may end the session (MayKill): it says so in it
-// where it is somebody else's.
+// KillBy is Kill for p, who may end the session (MayKill, or an admin's
+// rights): it says so in it where it is somebody else's, which only an admin
+// ends.
 func (m *Manager) KillBy(id string, p auth.Principal) bool {
 	m.mu.Lock()
 	s := m.sessions[id]
@@ -65,15 +66,10 @@ func enderName(p auth.Principal) string {
 		return p.Component
 	case p.UserID == "":
 		return "An admin"
+	case p.User != nil && p.User.Name != "":
+		return p.User.Name + ", an admin,"
 	}
-	name := p.UserID
-	if p.User != nil {
-		name = cmp.Or(p.User.Name, name)
-	}
-	if p.IsAdmin() || p.User != nil && p.User.IsAdmin() { // (the console's own page: her, behind its frame's credential)
-		name += ", an admin,"
-	}
-	return name
+	return p.UserID + ", an admin," // (the console's own page is her, behind its frame's credential)
 }
 
 // endWords is what an agent session's last status says of its end.

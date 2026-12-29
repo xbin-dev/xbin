@@ -76,7 +76,8 @@ export function agentsChip(c, act) {
 /**
  * agentsView(v, act): its pop-over — v: {list: [{a, w, at}]}: a row a tile
  * agent, those that wait first, each with its card's mark and words — the
- * tile's name, the coding agent, the status (the card's ticking time), its
+ * tile's name (of one on several tiles its title, on a line or two of its own),
+ * the coding agent, the status (the card's ticking time), its
  * last line — and two ways to it: Open (Answer when it waits: what the
  * card's button does) and Show in conversation (its card scrolled into
  * view; `at` false: the card is on an earlier page than the page holds —
@@ -86,7 +87,8 @@ export function agentsView(v, act) {
   return html`<div class="wsp-pop wsp-agents" role="dialog" aria-label=${W.agentsTitle} @keydown=${(e) => act.key(e)}>
     <div class="wsp-pop-h"><b>${W.agentsTitle}</b><button class="quiet" aria-label="close" @click=${() => act.close()}>${icon('xmark')}</button></div>
     <ul class="wsp-alist">${v.list.map(({ a, w, at }) => html`<li class="wsp-arow ${w.waits ? 'bx-needs-you' : 'bx-working agent'}" data-agent=${a.id} data-live=${w.waits ? 'needs' : 'agent'}>
-      <div class="wsc-row"><span class="wsc-name">${tileIcon(a.tile, icon('grid'))}<b>${w.title}</b>${w.on ? html`<span class="wsc-chip" data-on data-tip=${w.onTip}>${w.on}</span>` : nothing}<span class="wsc-chip wsc-harness">${w.harness}</span></span>
+      ${w.on ? html`<div class="wsc-ttl" data-tip=${w.title}>${tileIcon(a.tile, icon('grid'))}<b>${w.title}</b></div>` : nothing}
+      <div class="wsc-row"><span class="wsc-name">${w.on ? html`<span class="wsc-chip" data-on data-tip=${w.onTip}>${w.on}</span>` : html`${tileIcon(a.tile, icon('grid'))}<b>${w.title}</b>`}<span class="wsc-chip wsc-harness">${w.harness}</span></span>
         <span class="wsc-st ${w.tone ? 'wsc-' + w.tone : ''}">${icon(w.glyph)}${w.word}</span></div>
       ${w.line ? html`<div class="wsc-line"><span class="wsc-last">${w.line}</span></div>` : nothing}
       <div class="wsp-abtns">

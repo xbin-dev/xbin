@@ -16,10 +16,13 @@
  */
 import { html, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
-import { homeChoiceWords, homeSetWords, homeOf, homeQuestion, SHOW_FIRST } from '/vendor/agent-signins.js';
-import { isSet, trustOf } from '/vendor/agent-several-words.js';
+import { homeChoiceWords, homePeopleWords, homeOf, homeQuestion, SHOW_FIRST } from '/vendor/agent-signins.js';
+import { isSet, setTiles, trustOf } from '/vendor/agent-several-words.js';
+import { shortNames } from '/vendor/several.js';
 
 export { homeQuestion, homeBody } from '/vendor/agent-signins.js';
+
+const named = (req) => shortNames(setTiles(req)); // each tile's name, told apart among the start's
 
 /** homeRow(req, ticks): the start's Home row — the choice, or one quiet line where there is none. */
 export function homeRow(req, ticks = null) {
@@ -28,7 +31,8 @@ export function homeRow(req, ticks = null) {
   const q = homeQuestion(req);
   if (!q) return html`<dt>Home</dt><dd data-row="home" data-home="fresh"><span class="small">Fresh: nothing from your home is visible to ${isSet(req) ? 'them' : 'this tile'}</span></dd>`;
   const t = ticks || {};
-  const w = isSet(req) ? homeSetWords(trustOf(req), !!t.all) : homeChoiceWords(q, !!t.all); // (on several tiles: once for all somebody else can change)
+  // on several tiles: once for all of them that somebody else can change; each tile has its row above, so it is asked by person
+  const w = isSet(req) ? homePeopleWords(trustOf(req).map((x) => ({ ...x, at: named(req).get(x.tile) })), !!t.all) : homeChoiceWords(q, !!t.all);
   const trust = t.home === 'trust';
   const pick = (v) => (e) => { if (e.target.checked) t.set({ home: v, trust: v === 'trust' }); };
   return html`<dt>Home</dt><dd data-row="home" data-home=${trust ? 'trust' : 'fresh'}>

@@ -5,8 +5,9 @@
  * with its tick, why it is needed, who else can change it and whether
  * another agent works there now. Every one starts ticked. One taken away is
  * left out: xbind draws the start again for the tiles left (who the home
- * question asks about, what may run), and the sheet shows that. Allow waits
- * until every row was on screen, and for that answer.
+ * question asks about, what may run), and the sheet shows that. It stays out
+ * when the sheet is put away and opened again, as long as the page is. Allow
+ * waits until every row was on screen, and for that answer.
  *
  *   SeveralStart   the sheet's controller: which are ticked, which were on
  *                  screen, the start as drawn again
@@ -50,15 +51,23 @@ export class RowsSeen {
   }
 }
 
+// what its person took out of a start they haven't decided, by request
+const taken = new Map();
+
 export class SeveralStart {
   /** host: the sheet ({request, store}); changed(drawn, asks): the start was drawn again (asks: the tiles it asks trust for aren't the same). */
   constructor(host, changed) {
     this.host = host; this.changed = changed; this.seen = new RowsSeen(host); this.reset();
   }
 
+  /** reset(): another request, or the same one shown again — without what was taken out of it before. */
   reset() {
-    this.off = {}; this.drawn = null; this.drawing = 0; this.err = ''; this.seen.reset();
+    this.off = { ...(this.on && taken.get(this.host.request.id)) }; this.drawn = null; this.drawing = 0; this.err = ''; this.seen.reset();
+    if (Object.values(this.off).some(Boolean)) this._draw({});
   }
+
+  /** decided(): the request is no longer open: nothing of it is kept. */
+  decided() { taken.delete(this.host.request?.id); }
 
   /** on: the sheet's request is a start on several tiles. */
   get on() { return !!this.host.request && this.host.request.kind === 'session' && isSet(this.host.request); }
@@ -79,9 +88,16 @@ export class SeveralStart {
 
   hostDisconnected() { this._io?.disconnect(); this._io = null; this._parts = new Map(); }
 
-  async tick(tile, on, continuing) {
+  tick(tile, on, continuing) {
     const was = this.off;
-    this.off = { ...this.off, [tile]: !on }; this.err = '';
+    this.off = { ...this.off, [tile]: !on };
+    return this._draw(was, continuing);
+  }
+
+  // the start as it is without the tiles that are off; was: what is off again where it can't be drawn
+  async _draw(was, continuing) {
+    this.err = '';
+    taken.set(this.host.request.id, this.off);
     const from = this.host.request, tiles = ticked(from, this.off, continuing), asked = (this._asked = (this._asked || 0) + 1);
     this.drawing = asked; this.host.requestUpdate();
     const all = tiles.length === setTiles(from).length;
@@ -92,7 +108,7 @@ export class SeveralStart {
       const before = bases(this.req);
       this.drawn = r.request;
       this.changed(this.req, bases(this.req) !== before);
-    } else { this.off = was; this.err = r.error; }
+    } else { this.off = was; taken.set(from.id, was); this.err = r.error; }
     this.host.requestUpdate();
   }
 
@@ -114,7 +130,7 @@ export class SeveralStart {
 }
 
 /** rowText(r): a row's words — the path and the agent's reason with what is hidden in them shown, the reason quoted: beside it stand xbin's own. */
-export const rowText = (r) => html`<span class="tt"><span class="tn" data-see="name"><bx-tile-icon tile=${r.tile} size="16"></bx-tile-icon><span class="tp"><span class="muted">${shown(r.tile.slice(0, r.tile.lastIndexOf('/') + 1))}</span><b>${shown(r.tile.slice(r.tile.lastIndexOf('/') + 1))}</b></span>
+export const rowText = (r) => html`<span class="tt"><span class="tn" data-see="name"><bx-tile-icon tile=${r.tile} size="16"><i class="noicon"></i></bx-tile-icon><span class="tp"><span class="muted">${shown(r.tile.slice(0, r.tile.lastIndexOf('/') + 1))}</span><b>${shown(r.tile.slice(r.tile.lastIndexOf('/') + 1))}</b></span>
     ${r.facts.map((f) => html`<span class="chip" data-fact=${f.key} data-tip=${f.tip || nothing}>${f.text}</span>`)}</span>
     <span class="tr small ${r.reason ? 'muted' : ''}" data-see="why">${quoted(r.reason)}</span></span>`;
 
@@ -137,7 +153,7 @@ export const severalCssText = `
   .svg .told .brief { max-height: 130px; margin: 0; }
   @container (min-width: 760px) { /* beside each other: what it is to do, and where */
     .svg { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    .svg .told .brief { flex: 1 1 130px; max-height: none; min-height: 130px; }
+    .svg .told .brief { flex: 1 1 130px; max-height: 40vh; min-height: 130px; } /* (beside many tiles no higher than the screen: it scrolls) */
   }
   .tiles { display: flex; flex-direction: column; margin: 0; padding: 0; min-width: 0; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); }
   .tl { display: flex; gap: 8px; align-items: flex-start; padding: 5px 8px; }
@@ -147,7 +163,8 @@ export const severalCssText = `
   .tl .tt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .tl .tn { display: flex; gap: 2px 6px; align-items: center; flex-wrap: wrap; }
   .tl .tr { overflow-wrap: anywhere; min-height: 1px; }
-  .tl bx-tile-icon { width: 16px; height: 16px; flex: none; } /* (a tile a plan is to make has none yet: its place stays) */
+  .tl bx-tile-icon { width: 16px; height: 16px; flex: none; }
+  .tl .noicon { display: block; width: 16px; height: 16px; flex: none; } /* (a tile a plan is to make has none yet: its place stays) */
   .tl .tp { overflow-wrap: anywhere; }
   .tl.off .tp { text-decoration: line-through; color: var(--bx-muted, #A3A6B6); }
   .chip bx-tile-icon { margin-right: 4px; vertical-align: -2px; }

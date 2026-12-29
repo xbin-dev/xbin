@@ -592,7 +592,7 @@ export const listsCss = css`
 
 // a session on several tiles, in both of the runtime group's lists (tabs/several.js, D441)
 export const severalCss = css`
-    .mtname { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+    .mtname { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; overflow-wrap: anywhere; min-width: 0; } /* (a tile's name is one long word: it breaks before the table passes the edge) */
     .mts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; }
     .mt { display: inline-flex; align-items: center; min-width: 16px; height: 16px; }
     .mt.more { padding: 0 2px; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }

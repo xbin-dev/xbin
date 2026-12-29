@@ -22,7 +22,7 @@ func TestAnAgentSessionSaysWhoEndedIt(t *testing.T) {
 		says string
 	}{
 		"an admin":               {admin, "Ada Admin, an admin, ended this session."},
-		"the console's page":     {auth.Principal{Component: "tiles/admin", Via: "frame", UserID: "root", User: admin.User}, "Ada Admin, an admin, ended this session."},
+		"the console's page":     {auth.Principal{Component: "tiles/admin", Via: "frame", UserID: "root"}, "root, an admin, ended this session."},
 		"a tile with xbin:admin": {auth.Principal{Component: "tiles/admin", Via: "instance"}, "tiles/admin ended this session."},
 		"its own person":         {auth.Principal{UserID: "owner"}, ""},
 	} {

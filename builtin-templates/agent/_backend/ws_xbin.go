@@ -931,6 +931,7 @@ func (c wsChangeSet) decided() bool { return c.State != "proposed" && c.State !=
 // phone's viewport instead of a desktop's.
 type wsPreviewAsk struct {
 	Tile  string
+	Query string // what follows the "?" of a link to its page
 	At    string
 	Phone bool
 }
