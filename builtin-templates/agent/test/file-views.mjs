@@ -76,7 +76,7 @@ async function open(viewport = { width: 1300, height: 800 }, before = null, more
         { name: 'Hidden', layout: { rows: 100, cols: 12, width: 60, height: 20, widths: [[2, 2, 0]], heights: [[5, 5, 0], [20, 30, 0]], merges: [[2, 2, 5, 2], [7, 5, 7, 9], [10, 10, 11, 60]] }, cell: (r, c) => ({ '2 2': { t: 'over a hidden column' }, '5 7': { t: 'from a hidden row' }, '10 10': { t: 'with hidden rows in it' } })[`${r} ${c}`] || (c === 12 ? { t: String(r) } : null) },
         { name: 'Label', layout: { rows: 9000, cols: 3, width: 90, height: 20, merges: [[1, 380, 1, 640], [2, 1, 2, 9000]] }, cell: (r, c) => ({ '380 1': { t: 'a label', s: '1' }, '1 2': { t: 'all the way', s: '1' } })[`${r} ${c}`] || (c === 3 ? n(r) : null), styles: { 1: { bg: '#FFE699', v: 'top' } } }],
       // long texts beside empty cells
-      'titles.xlsx': [{ name: 'Titles', layout: { rows: 60, cols: 30, width: 64, height: 20 }, cell: (r, c) => (r === 1 && c === 1 ? { t: 'A title that is far longer than its own column and goes on over the cells beside it' } : c === 30 ? n(r) : null) },
+      'titles.xlsx': [{ name: 'Titles', layout: { rows: 60, cols: 30, width: 64, height: 20 }, cell: (r, c) => (r === 1 && c === 1 ? { t: 'A title that is far longer than its own column and goes on over the cells beside it' } : r === 3 && c === 1 ? { t: 'one line\nand another' } : c === 30 ? n(r) : null) },
         { name: 'Frozen', layout: { rows: 60, cols: 30, width: 64, height: 20, freeze: [1, 0] }, cell: (r, c) => (r === 1 && c === 1 ? { t: 'A title that is far longer than its own column and goes on over the cells beside it' } : c === 1 || c === 30 ? n(r) : null) }],
       // rows of many heights, one taller than the grid
       'tall.xlsx': [{ name: 'Tall', layout: { rows: 60, cols: 2, width: 90, height: 20, heights: [[11, 14, 300], [20, 20, 1500], [31, 31, 400]] }, cell: (r, c) => ({ t: `${r}/${c}` }) }],
@@ -467,6 +467,7 @@ part('texts that run on', async () => {
   const names = await page.$$eval('#conv .shv, #conv .shv *', (es) => [...new Set(es.flatMap((e) => [...e.classList]))].filter((c) => !/^sh/.test(c)));
   ok('no name of the grid\'s is one of the page\'s', names.length === 0, names.join());
   ok('a title that runs on stands in its cell', await page.evaluate(() => { const c = document.querySelector('#conv .shc[data-r="1"][data-c="1"]'), b = c.getBoundingClientRect(), l = document.querySelector('#conv .shl[data-l="1"]').getBoundingClientRect(), r = c.parentElement.getBoundingClientRect(); return b.left === l.left && b.width === l.width && b.top === r.top && b.height === r.height && c.querySelector('span').offsetWidth > 300; }));
+  ok('a text of two lines in a cell that doesn\'t wrap is on one', await page.$eval('#conv .shc[data-r="3"][data-c="1"] > span', (e) => e.textContent === 'one line and another' && e.offsetHeight < e.closest('.shrow').offsetHeight));
   const reach = () => page.evaluate(() => { const g = document.querySelector('#conv .shgrid').getBoundingClientRect(), t = [...document.querySelectorAll('#conv .shc[data-r="1"][data-c="1"] span')].at(-1); return t ? Math.round(t.getBoundingClientRect().right - g.left) : 0; });
   const whole = await reach();
   await to(page, 0, 200);

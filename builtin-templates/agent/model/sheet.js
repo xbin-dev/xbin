@@ -88,10 +88,17 @@ const light = (c) => { const [r, g, b] = c.map((v) => { const x = v / 255; retur
 const contrast = (a, b) => { const x = light(a), y = light(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 const WHITE = [255, 255, 255], BLACK = [0, 0, 0], NIGHT = [31, 32, 40]; // (the panel of the dark theme: web/theme.css)
 
-/** onNight(ink): the ink, lighter until it reads on a dark page. */
-function onNight(ink) {
+/** onIt(bg): the one of black and white that reads better on it. */
+const onIt = (bg) => (contrast(BLACK, bg) >= contrast(WHITE, bg) ? BLACK : WHITE);
+
+/**
+ * readable(ink, bg, least): the ink, toward that one until it reads on bg. Not that one at once: its hue may be all
+ * that says that a number is less than nothing.
+ */
+function readable(ink, bg, least) {
+  const to = onIt(bg);
   let c = ink;
-  for (let i = 0; i < 12 && contrast(c, NIGHT) < 4.5; i++) c = c.map((v) => v + (255 - v) * 0.2);
+  for (let i = 0; i < 12 && contrast(c, bg) < least; i++) c = c.map((v, j) => v + (to[j] - v) * 0.2);
   return c;
 }
 
@@ -99,16 +106,16 @@ function onNight(ink) {
  * colours(look, own): {ink, fill, paper} in CSS for a cell of that look; own:
  * the ink its number format has for this value. '' : the page's own. A cell
  * without a fill has the page's paper, so its ink is one for each theme; on a
- * fill of its own it is the file's, unless it can't be read there. A white
+ * fill of its own it is the file's, as far as it can be read there. A white
  * fill is paper: a sheet painted white is one without lines.
  */
 export function colours(look = {}, own = '') {
   const ink = own || look.c || '';
   if (!look.bg || contrast(parts(look.bg), WHITE) < 1.03) {
-    return { fill: '', paper: !!look.bg, ink: ink ? (contrast(parts(ink), WHITE) < 1.6 ? '' : `light-dark(${css(parts(ink))}, ${css(onNight(parts(ink)))})`) : '' };
+    return { fill: '', paper: !!look.bg, ink: ink ? (contrast(parts(ink), WHITE) < 1.6 ? '' : `light-dark(${css(parts(ink))}, ${css(readable(parts(ink), NIGHT, 4.5))})`) : '' };
   }
-  const bg = parts(look.bg), best = contrast(BLACK, bg) >= contrast(WHITE, bg) ? BLACK : WHITE;
-  return { fill: css(bg), paper: false, ink: css(ink && contrast(parts(ink), bg) >= 2 ? parts(ink) : best) };
+  const bg = parts(look.bg);
+  return { fill: css(bg), paper: false, ink: css(ink ? readable(parts(ink), bg, 3) : onIt(bg)) };
 }
 
 // --- texts ------------------------------------------------------------------------------------

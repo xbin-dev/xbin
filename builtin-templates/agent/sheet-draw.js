@@ -140,7 +140,9 @@ export function gridTpl(v, b, g) {
     let text = x ? x.t : '', far = w, most = 0, cls = `shc${k.cls}${across}`, tip = nothing, own = ''; // (far: where its text ends; most: how much room that is; own: its style)
     if (text) {
       let num = x.k === 'n' || (k.s.w && figure(x)); // (one doesn't wrap: half of it would be on another line)
-      const wraps = k.s.w && !num, all = wraps ? 0 : wide(v, text, x.q ? 'mono' : k.face, FAR / k.size) * k.size + k.side;
+      const wraps = k.s.w && !num;
+      if (!wraps && text.includes('\n')) text = text.replace(/\s*\n\s*/g, ' '); // (a cell that doesn't wrap has one line)
+      const all = wraps ? 0 : wide(v, text, x.q ? 'mono' : k.face, FAR / k.size) * k.size + k.side;
       if (all + (num ? FIGURE : TEXT) > w) {
         if (at.row && runs(x, k.s)) far = room(at.row, c, k.s, cols, l.cols, all + TEXT);
         const cut = at.edge && far > at.edge;
