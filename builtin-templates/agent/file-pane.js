@@ -24,7 +24,9 @@ export function makeFilePane($, current) {
         if (!view) return Promise.resolve(new Error('it has no view'));
         at = key;
         Object.assign(view.host, { current, keys: () => $('preview').focus({ preventScroll: true }) });
-        $('preview').querySelector('.pbody').append(view.el);
+        // (moved where the browser can: a document's frame that is taken out and put elsewhere begins anew, at its first page)
+        const body = $('preview').querySelector('.pbody');
+        try { body.moveBefore(view.el, null); } catch { body.append(view.el); }
       }
       $('prevframe').hidden = $('prev-src').hidden = $('prev-zoom').hidden = true;
       $('prev-dl').hidden = false;

@@ -194,6 +194,13 @@ part('documents', async () => { // --- a PDF, a Word document, what has no view
   await page.click('#conv .cvtab[data-conv=memory]'); await page.click('#conv .cvtab[data-conv=files]');
   await page.waitForFunction(() => { const e = document.querySelectorAll('#conv iframe'); return e.length === 1 && e[0].srcdoc.includes('v2'); });
   ok('…one that is written again takes the old one\'s place once it is loaded', (await page.evaluate(() => window.__blank)) === 0, String(await page.evaluate(() => window.__blank)));
+  // large, where one was in it
+  const inIt = (at) => page.frameLocator(`${at} .fvw iframe`).locator('html');
+  await inIt('#conv').evaluate((e) => { e.scrollTop = 1200; });
+  await page.evaluate(() => { window.__loads = 0; }); await page.click('#fl-large'); await page.waitForSelector('#preview .fvw iframe'); await page.waitForTimeout(100);
+  const there = await inIt('#preview').evaluate((e) => e.scrollTop);
+  ok('…large it is at the same place, where the browser can move it', !(await page.evaluate(() => 'moveBefore' in Element.prototype)) || (there > 1000 && (await page.evaluate(() => window.__loads)) === 0), String(there));
+  await page.click('#prev-close');
   await go(page, 'paper.pdf');
   await page.waitForFunction(() => document.querySelector('#conv .pg[data-page="1"] img')?.complete);
   await page.click('#fl-large');
