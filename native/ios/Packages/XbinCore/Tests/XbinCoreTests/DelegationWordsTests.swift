@@ -76,7 +76,7 @@ import Testing
                 for (all, w) in zip([false, true], c["briefShown"]?.arrayValue ?? []) {
                     let b = DelegationWords.briefShown(DelegationWords.sessionRows(r), all: all)
                     #expect(b.text == s(w, "text") && b.box == s(w, "box") && b.standing == s(w, "standing") && b.clipped == w["clipped"]?.boolValue
-                        && Int64(b.shown) == w["shown"]?.intValue && Int64(b.total) == w["total"]?.intValue, "\(id) briefShown \(all)")
+                        && Int64(b.shown) == w["shown"]?.intValue && Int64(b.total) == w["total"]?.intValue && DelegationWords.lengthNote(b) == s(w, "note"), "\(id) briefShown \(all)")
                 }
             }
             if let want = c["net"], !want.isNull {
@@ -308,7 +308,7 @@ import Testing
         }
         #expect(DelegationWords.hiddenNote == small["hiddenNote"]?.stringValue)
         // one clip length for both chromes, counted the same way
-        #expect(DelegationWords.clip == Int(small["clip"]?.intValue ?? 0))
+        #expect(DelegationWords.clip == Int(small["clip"]?.intValue ?? 0) && DelegationWords.briefRoom == Int(small["briefRoom"]?.intValue ?? 0))
         for c in small["clips"]?.arrayValue ?? [] {
             let got = DelegationWords.clipText(s(c, "input"))
             #expect(got.text == s(c, "text"))

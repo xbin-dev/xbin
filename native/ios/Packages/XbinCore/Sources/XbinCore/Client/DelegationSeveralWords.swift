@@ -74,16 +74,6 @@ public enum SeveralWords {
         rows.filter { !(ticks($0, continuing: continuing) && without.contains($0.tile)) }.map(\.tile)
     }
 
-    /// How many characters of the brief say again what the rows say: its
-    /// lines of why each tile is needed ("- apps/a: why"). They aren't text
-    /// that waits to be read (the web's saidInRows).
-    public static func saidInRows(_ r: DelegateRequest, brief: String) -> Int {
-        let goesOn = StartWords.contOf(r.session) != nil
-        let said = Set(tiles(r).filter { !$0.reason.isEmpty && !($0.has && goesOn) }.map { "- \($0.tile): \($0.reason)" })
-        guard !said.isEmpty else { return 0 }
-        return brief.components(separatedBy: "\n").reduce(0) { said.contains($1) ? $0 + $1.unicodeScalars.count + 1 : $0 }
-    }
-
     /// The rows as the sheet lists them: of a session it goes on in, what it
     /// is given comes first.
     public static func order(_ rows: [Tile], adds: [String], continuing: Bool) -> [Tile] {

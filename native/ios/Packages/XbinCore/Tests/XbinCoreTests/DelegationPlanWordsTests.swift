@@ -48,7 +48,8 @@ import Testing
                     #expect(rows.briefText == s(ws, "briefText") && rows.standing == s(ws, "standing"), "\(id) \(it.n): the standing lines apart")
                     for (all, w) in zip([false, true], want["briefShown"]?.arrayValue ?? []) {
                         let b = DelegationWords.briefShown(rows, all: all)
-                        #expect(b.text == s(w, "text") && b.box == s(w, "box") && b.standing == s(w, "standing") && b.clipped == w["clipped"]?.boolValue, "\(id) \(it.n): briefShown")
+                        #expect(b.text == s(w, "text") && b.box == s(w, "box") && b.standing == s(w, "standing") && b.clipped == w["clipped"]?.boolValue
+                            && DelegationWords.lengthNote(b) == s(w, "note"), "\(id) \(it.n): briefShown")
                     }
                 }
             }

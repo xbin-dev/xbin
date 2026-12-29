@@ -66,17 +66,18 @@ import Testing
         #expect(try !TileHomeQuestion.settles(home(#"{"mode":"fresh","ask":true}"#)) && !TileHomeQuestion.settles(home(#"{"mode":"own","choice":"fresh"}"#)) && !TileHomeQuestion.settles(nil))
     }
 
-    /// The brief's lines that the rows say aren't text that waits to be read.
-    @Test func whatTheRowsSayAgain() throws {
-        let v = try vectors(), brief = v["brief"]?.stringValue ?? ""
-        let of = Dictionary(uniqueKeysWithValues: (v["again"]?.arrayValue ?? []).map { ($0["id"]?.stringValue ?? "", Int($0["said"]?.intValue ?? -1)) })
-        for c in v["requests"]?.arrayValue ?? [] {
-            let r = try #require(DelegateRequest(json: c["request"]))
-            if r.kind == .session { #expect(SeveralWords.saidInRows(r, brief: brief) == of[r.id], "\(r.id)") }
+    /// A start's brief, by its length: whole up to 16,000 characters, with its length under it (the web's briefShown).
+    @Test func aBriefByItsLength() throws {
+        let v = try vectors(), lines = v["lines"]?.stringValue ?? "", all = v["long"]?.arrayValue ?? []
+        #expect(all.count == 16 && !lines.isEmpty)
+        var r = DelegationWords.sessionRows(try #require(DelegateRequest(json: v["requests"]?[0]?["request"])))
+        for c in all {
+            func n(_ k: String) -> Int { Int(c[k]?.intValue ?? -1) }
+            let text = String(repeating: "é", count: n("n")), standing = c["standing"]?.boolValue == true
+            (r.brief, r.briefText, r.standing) = standing ? (text + lines, text, lines) : (text, "", "")
+            let b = DelegationWords.briefShown(r, all: c["all"]?.boolValue == true)
+            #expect(b.clipped == c["clipped"]?.boolValue && b.shown == n("shown") && b.total == n("total") && b.box.count == n("box") && b.text.count == n("text")
+                && DelegationWords.lengthNote(b) == c["note"]?.stringValue, "\(c)")
         }
-        // …and make room for as much more of it at once
-        let long = String(repeating: "g", count: DelegationWords.clip + 10)
-        #expect(DelegationWords.clipText(long).clipped && !DelegationWords.clipText(long, room: DelegationWords.clip + 10).clipped)
-        #expect(DelegationWords.clipText(long + "g", room: DelegationWords.clip + 10).shown == DelegationWords.clip)
     }
 }

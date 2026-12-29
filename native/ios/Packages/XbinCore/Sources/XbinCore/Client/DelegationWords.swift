@@ -237,10 +237,14 @@ public enum DelegationWords {
         }
     }
 
-    /// The most of a body or a brief a sheet shows before Show all, in
+    /// The most of a body or a message a sheet shows before Show all, in
     /// characters (Unicode scalars, as the web counts code points) — one
     /// length for both chromes.
     public static let clip = 4000
+    /// A start's brief up to this long is shown whole at once (the web's
+    /// BRIEF_ROOM): the start waits for all of it, and cut at ``clip`` nearly
+    /// every one on several tiles took two presses.
+    public static let briefRoom = 16000
 
     /// `text` as a sheet shows it: all of it, or its first ``clip``
     /// characters (`all`: the person asked for all of it; `room`: all of it
@@ -649,10 +653,10 @@ public enum DelegationWords {
 
     /// A start's brief as a sheet shows it (the web's briefShown): the box
     /// (the text above xbin's standing lines where xbind marked them, else
-    /// all of it — its first ``clip`` characters until `all`), the lines
-    /// drawn under it as one element, and `text`: how much of the brief is
-    /// on screen — all of it once the box shows its text whole (the element
-    /// drawn with it, closed or open), else the part shown.
+    /// all of it — longer than ``briefRoom``, its first ``clip`` characters
+    /// until `all`), the lines drawn under it as one element, and `text`: how
+    /// much of the brief is on screen — all of it once the box shows its text
+    /// whole (the element drawn with it, closed or open), else the part shown.
     public struct BriefShown: Sendable, Equatable {
         public var text: String
         public var clipped: Bool
@@ -662,11 +666,15 @@ public enum DelegationWords {
         public var standing: String
     }
 
-    /// `room`: ``clip`` and what of the brief the sheet says elsewhere
-    /// (``SeveralWords/saidInRows(_:brief:)``).
-    public static func briefShown(_ r: SessionRows, all: Bool = false, room: Int = clip) -> BriefShown {
-        let c = clipText(r.standing.isEmpty ? r.brief : r.briefText, all: all, room: room)
+    public static func briefShown(_ r: SessionRows, all: Bool = false) -> BriefShown {
+        let c = clipText(r.standing.isEmpty ? r.brief : r.briefText, all: all, room: briefRoom)
         return BriefShown(text: !r.standing.isEmpty && !c.clipped ? r.brief : c.text, clipped: c.clipped, shown: c.shown, total: c.total, box: c.text, standing: r.standing)
+    }
+
+    /// What stands under a brief: ``clipNote(_:)``, or how long a long one is
+    /// ("6831 characters"); "" under a short one.
+    public static func lengthNote(_ b: BriefShown) -> String {
+        b.clipped ? clipNote((b.box, true, b.shown, b.total)) : b.total > clip ? "\(b.total) characters" : ""
     }
 
     /// The session's home as a fact (D255): fresh — "copy", D245's word,

@@ -948,7 +948,7 @@ struct AgentApprovalSheet: View {
             }
         }
         // (the box: the text above xbin's standing lines where xbind marked them, D270 — the lines one closed element under it)
-        let brief = brief(r, s)
+        let brief = DelegationWords.briefShown(s, all: showAllBrief), long = DelegationWords.lengthNote(brief)
         let left = SeveralWords.leftOut(r)
         VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: "What it will be told, \(StartWords.Sheet.sent)").font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
@@ -958,7 +958,7 @@ struct AgentApprovalSheet: View {
                 .textSelection(.enabled)
                 .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                 .background(XbinColor.surface2, in: .xbinPlate)
-            if brief.clipped { Text(verbatim: DelegationWords.clipNote((brief.box, brief.clipped, brief.shown, brief.total))).font(.caption).foregroundStyle(XbinColor.muted) }
+            if !long.isEmpty { Text(verbatim: long).font(.caption).foregroundStyle(XbinColor.muted) }
         }
         .id(Self.text)
         .accessibilityElement(children: .combine)
@@ -1102,7 +1102,7 @@ struct AgentApprovalSheet: View {
         switch r.kind {
         case .session:
             // (all of the brief once the text above xbin's standing lines is whole: the lines are drawn with it — D270)
-            let c = brief(r, DelegationWords.sessionRows(picked(r)))
+            let c = DelegationWords.briefShown(DelegationWords.sessionRows(picked(r)), all: showAllBrief)
             return (c.text, c.clipped)
         case .message:
             let c = DelegationWords.clipText(StartWords.messageView(r).text, all: showAll)
@@ -1114,12 +1114,6 @@ struct AgentApprovalSheet: View {
         case .mcp: return (DelegationWords.mcpOf(r).arguments, false)
         case .end, .unknown: return ("", false) // (an end's lines are drawn whole: it binds no text)
         }
-    }
-
-    /// A start's brief as this sheet shows it: why each of several tiles is needed stands in its row as well, so the
-    /// brief's lines of that count as read.
-    private func brief(_ r: DelegateRequest, _ s: DelegationWords.SessionRows) -> DelegationWords.BriefShown {
-        DelegationWords.briefShown(s, all: showAllBrief, room: DelegationWords.clip + SeveralWords.saidInRows(r, brief: s.brief))
     }
 
     /// The foot's "Show all of the text to allow it": all of it, and the text in view.

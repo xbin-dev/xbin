@@ -3803,47 +3803,183 @@
    ]
   }
  ],
- "brief": "Goal: one API.\nWhy each tile:\n- apps/orders: it owns the order\n- apps/shop: it creates orders\n- apps/stock: another",
- "again": [
+ "lines": "\n\nThe standing lines.",
+ "long": [
   {
-   "id": "six",
-   "said": 64
+   "n": 4000,
+   "standing": false,
+   "all": false,
+   "clipped": false,
+   "shown": 4000,
+   "total": 4000,
+   "box": 4000,
+   "text": 4000,
+   "note": ""
   },
   {
-   "id": "mine",
-   "said": 33
+   "n": 4000,
+   "standing": false,
+   "all": true,
+   "clipped": false,
+   "shown": 4000,
+   "total": 4000,
+   "box": 4000,
+   "text": 4000,
+   "note": ""
   },
   {
-   "id": "asks",
-   "said": 64
+   "n": 4000,
+   "standing": true,
+   "all": false,
+   "clipped": false,
+   "shown": 4000,
+   "total": 4000,
+   "box": 4000,
+   "text": 4021,
+   "note": ""
   },
   {
-   "id": "more",
-   "said": 0
+   "n": 4000,
+   "standing": true,
+   "all": true,
+   "clipped": false,
+   "shown": 4000,
+   "total": 4000,
+   "box": 4000,
+   "text": 4021,
+   "note": ""
   },
   {
-   "id": "homes",
-   "said": 31
+   "n": 4001,
+   "standing": false,
+   "all": false,
+   "clipped": false,
+   "shown": 4001,
+   "total": 4001,
+   "box": 4001,
+   "text": 4001,
+   "note": "4001 characters"
   },
   {
-   "id": "fresh",
-   "said": 31
+   "n": 4001,
+   "standing": false,
+   "all": true,
+   "clipped": false,
+   "shown": 4001,
+   "total": 4001,
+   "box": 4001,
+   "text": 4001,
+   "note": "4001 characters"
   },
   {
-   "id": "same",
-   "said": 0
+   "n": 4001,
+   "standing": true,
+   "all": false,
+   "clipped": false,
+   "shown": 4001,
+   "total": 4001,
+   "box": 4001,
+   "text": 4022,
+   "note": "4001 characters"
   },
   {
-   "id": "resume",
-   "said": 64
+   "n": 4001,
+   "standing": true,
+   "all": true,
+   "clipped": false,
+   "shown": 4001,
+   "total": 4001,
+   "box": 4001,
+   "text": 4022,
+   "note": "4001 characters"
   },
   {
-   "id": "again",
-   "said": 64
+   "n": 16000,
+   "standing": false,
+   "all": false,
+   "clipped": false,
+   "shown": 16000,
+   "total": 16000,
+   "box": 16000,
+   "text": 16000,
+   "note": "16000 characters"
   },
   {
-   "id": "fewer",
-   "said": 64
+   "n": 16000,
+   "standing": false,
+   "all": true,
+   "clipped": false,
+   "shown": 16000,
+   "total": 16000,
+   "box": 16000,
+   "text": 16000,
+   "note": "16000 characters"
+  },
+  {
+   "n": 16000,
+   "standing": true,
+   "all": false,
+   "clipped": false,
+   "shown": 16000,
+   "total": 16000,
+   "box": 16000,
+   "text": 16021,
+   "note": "16000 characters"
+  },
+  {
+   "n": 16000,
+   "standing": true,
+   "all": true,
+   "clipped": false,
+   "shown": 16000,
+   "total": 16000,
+   "box": 16000,
+   "text": 16021,
+   "note": "16000 characters"
+  },
+  {
+   "n": 16001,
+   "standing": false,
+   "all": false,
+   "clipped": true,
+   "shown": 4000,
+   "total": 16001,
+   "box": 4000,
+   "text": 4000,
+   "note": "first 4000 of 16001 characters"
+  },
+  {
+   "n": 16001,
+   "standing": false,
+   "all": true,
+   "clipped": false,
+   "shown": 16001,
+   "total": 16001,
+   "box": 16001,
+   "text": 16001,
+   "note": "16001 characters"
+  },
+  {
+   "n": 16001,
+   "standing": true,
+   "all": false,
+   "clipped": true,
+   "shown": 4000,
+   "total": 16001,
+   "box": 4000,
+   "text": 4000,
+   "note": "first 4000 of 16001 characters"
+  },
+  {
+   "n": 16001,
+   "standing": true,
+   "all": true,
+   "clipped": false,
+   "shown": 16001,
+   "total": 16001,
+   "box": 16001,
+   "text": 16022,
+   "note": "16001 characters"
   }
  ],
  "fresh": [
