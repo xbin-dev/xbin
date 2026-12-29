@@ -193,7 +193,7 @@ func (w *sheetWriter) results(b *viewBook, p *bookParts, data []byte) (err error
 		}
 	}
 	if changed {
-		if err := p.recalculates(); err != nil {
+		if w.circles, err = p.recalculates(); err != nil {
 			return err
 		}
 		if err := p.unlink(func(_, kind string) bool { return strings.HasSuffix(kind, calcChain) }); err != nil {
@@ -206,19 +206,21 @@ func (w *sheetWriter) results(b *viewBook, p *bookParts, data []byte) (err error
 }
 
 // recalculates marks the workbook to be calculated when it is opened: Excel
-// does it then, whatever results are stored.
-func (b *bookParts) recalculates() error {
+// does it then, whatever results are stored. circles: its formulas may read
+// themselves (iterative calculation is on).
+func (b *bookParts) recalculates() (circles bool, err error) {
 	src, err := b.read(b.main)
 	if err != nil {
-		return err
+		return false, err
 	}
 	s, p := &tagScan{b: src}, &partPatch{b: src}
 	after, prefix := 0, ""
 	for s.next() {
 		if s.is("calcPr") {
+			circles = xmlTrue(s.value("iterate"))
 			s.set(p, "fullCalcOnLoad", "1")
 			b.put(b.main, p.bytes())
-			return nil
+			return circles, nil
 		}
 		if s.closes || s.alone {
 			switch string(s.name) { // (what may stand before it)
@@ -231,7 +233,7 @@ func (b *bookParts) recalculates() error {
 		p.put(after, after, "<"+prefix+`calcPr fullCalcOnLoad="1"/>`)
 		b.put(b.main, p.bytes())
 	}
-	return nil
+	return false, nil
 }
 
 var (
@@ -521,6 +523,7 @@ func (w *sheetWriter) report(b *viewBook, data []byte) {
 	}
 	slices.Reverse(cells)
 	check := newFormulaCheck(w.ctx, b, data)
+	check.circles = w.circles
 	for x, why := range w.full {
 		if i := check.sheet(x.sheet); i >= 0 {
 			check.known[[3]int{i, x.c, x.r}] = why

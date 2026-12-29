@@ -115,6 +115,18 @@ func TestSheetWriteCircles(t *testing.T) {
 	mustContain(t, "results", results, "E1 → 10", "F1 → not calculated here, as it reads S!D1, which is wrong", "G1 → not calculated here, as it reads S!D1, which is wrong", "H1 → ")
 }
 
+// A formula may read itself where the workbook says so, and what Google
+// Sheets has written of its own functions is no mistake.
+func TestSheetWriteNoMistakes(t *testing.T) {
+	data := bookOf(t, []string{rowsXML(`1 ~ =IFERROR(__xludf.DUMMYFUNCTION("QUERY(A1:B2)"),7)|7`)}, [2]string{"xl/workbook.xml", `<workbook xmlns="` + ooxMain + `" xmlns:r="` + ooxRels + `"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets><calcPr iterate="1"/></workbook>`})
+	_, res := sheetWritten(t, data, `[{"op":"set","sheet":"S","cell":"C1","values":[["=C1+A1","=B1*2","=IFERROR(__xludf.DUMMYFUNCTION(\"JOIN(1)\"),1)"]]}]`)
+	if len(res.Wrong) > 0 {
+		t.Error(res.Wrong)
+	}
+	mustContain(t, "results", strings.Join(res.Results, "\n"), "S!C1 → "+notCalculated)
+	mustLack(t, "results", strings.Join(res.Results, "\n"), "wrong")
+}
+
 // The list has the functions the calculator knows, and those with a mark.
 func TestExcelFunctions(t *testing.T) {
 	fillFuncs()

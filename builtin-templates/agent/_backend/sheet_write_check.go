@@ -23,6 +23,8 @@ type formulaCheck struct {
 	names *sheetNames
 	known map[[3]int]string // what is wrong with a cell's, by its sheet, column and row
 	steps int               // cells that may still be followed
+
+	circles bool // none is wrong for reading its own cell
 }
 
 func newFormulaCheck(ctx context.Context, b *viewBook, data []byte) *formulaCheck {
@@ -39,7 +41,7 @@ func (k *formulaCheck) wrong(sheet, col, row int, c *viewCell) string {
 	}
 	f := &k.b.sheets[sheet].data.formulas[c.f-1]
 	is := k.mistakes(f.text, sheet)
-	if is == "" && c.kind == cellNone && k.readsItself(sheet, col, row, c) {
+	if is == "" && c.kind == cellNone && !k.circles && k.readsItself(sheet, col, row, c) {
 		is = "it reads its own cell, a circular reference"
 	}
 	k.known[at] = is
@@ -84,7 +86,7 @@ func (k *formulaCheck) mistakes(text string, sheet int) string {
 			}
 		case ftCall:
 			name := strings.ToUpper(plainName(x.s))
-			if !inExcel(name) && !own[strings.ToUpper(x.s)] && !own[name] && !strings.HasPrefix(x.s, "_x") && k.names.defs[strings.ToLower(name)] == nil {
+			if !inExcel(name) && !own[strings.ToUpper(x.s)] && !own[name] && !marked(x.s) && k.names.defs[strings.ToLower(name)] == nil {
 				k.noFunction(say, plainName(x.s))
 			}
 		case ftName:
@@ -95,6 +97,13 @@ func (k *formulaCheck) mistakes(text string, sheet int) string {
 	}
 	argumentsWrong(say, tree)
 	return strings.Join(out, "; ")
+}
+
+// marked: a program has marked a name as none of Excel's: _xludf.F, _xll.F,
+// and __xludf.DUMMYFUNCTION for what only Google Sheets has, with the result
+// it had there beside it.
+func marked(name string) bool {
+	return strings.HasPrefix(strings.TrimLeft(name, "_"), "x") && name[0] == '_'
 }
 
 // sheetOfWords is Price list where a formula has Price list!A1, which reads as
@@ -143,7 +152,7 @@ func (k *formulaCheck) noFunction(say func(string, ...any), name string) {
 func (k *formulaCheck) name(say func(string, ...any), p []formulaPiece, i int, own map[string]bool) {
 	s := p[i].s
 	low := strings.ToLower(s)
-	if low == "true" || low == "false" || own[strings.ToUpper(s)] || strings.HasPrefix(s, "_x") || k.names.defs[low] != nil || k.names.tables[low] != nil || len(k.b.names) >= viewMaxNames {
+	if low == "true" || low == "false" || own[strings.ToUpper(s)] || marked(s) || k.names.defs[low] != nil || k.names.tables[low] != nil || len(k.b.names) >= viewMaxNames {
 		return
 	}
 	if i > 0 && p[i-1].kind == ftSheet {
