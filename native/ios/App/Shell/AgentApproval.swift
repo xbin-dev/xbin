@@ -575,9 +575,9 @@ struct AgentApprovalSheet: View {
         let want = tilesLeft
         guard want.count > 0, want != drawnFor, let r = request, r.isDecidable else { return }
         arming.disarm()
-        let next = await workspace.agent.request(id, tiles: want)
+        let (next, why) = await workspace.agent.request(id, tiles: want)
         guard want == tilesLeft else { return } // (another tick since: its own answer comes)
-        guard let next else { problem = "xbin couldn't be read. Tick it again."; return }
+        guard let next else { problem = why; return } // (Allow waits: another tick asks again)
         problem = nil
         if let p = pick { pick = StartWords.repick(p, next) }
         request = next
