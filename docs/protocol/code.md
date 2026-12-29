@@ -277,4 +277,5 @@ apart isn't, for who may not read it: it has an owner of its own, or this person
 leads there), `/git/diff` and `/git/log` of the outer tile leave its files out, and so
 does a copy (`POST /clone`, `POST /templates/new`), as a session on the outer tile does
 ([isolation.md](/docs/isolation.md)). The outer tile's own page and backend read its
-whole directory.
+whole directory. Its git repository isn't rewritten: what was committed there of the
+nested tile can be read with git in a session on the outer tile and in a clone.

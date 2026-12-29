@@ -1819,13 +1819,15 @@ of its own, or the member has `none` on it by name. A hole that is closed at onc
   there read as deleted.
 - **Who doesn't:** admins, and everybody whose tile has directories with an
   `index.html` or an `xbin.json` that nobody gave an owner or an access of its own.
-  Those stay as writable as the tile around them.
+  Those stay as they were.
 
 The same tiles' files aren't read through the outer tile's path any more
 (`GET /code/tree`, `/code/file`, `/git/diff`, `/git/log` with the outer tile as
 `component`): the tree doesn't list them, a file of theirs is a `404`, also where a
 link in the outer tile leads to it, and a diff or a history leaves them out. A copy of
-the outer tile (`POST /clone`, `POST /templates/new`) comes without them.
+the outer tile (`POST /clone`, `POST /templates/new`) comes without their directory.
+What the outer tile's git repository holds of them can still be read there with git, in
+a session and in what `POST /clone` made.
 
 - **Who notices:** a person, their terminal, their workspace agent or another tile with
   a `code` grant, who may read the outer tile and not the nested one. They ask for the
@@ -1837,7 +1839,7 @@ the outer tile (`POST /clone`, `POST /templates/new`) comes without them.
 
 Without `--out`, a `bx preview` that runs inside the workspace writes its picture to
 the temporary directory; it wrote `preview-<name>.png` into the current one, mostly
-a tile's. The line it prints names the file, as before, by its whole path, and
+a tile's. The line it prints still names the file, now by its whole path, and
 `--json` has it in `png`. Outside the workspace nothing changed.
 
 - **Who notices:** a script in the workspace that opens `./preview-<name>.png`

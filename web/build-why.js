@@ -12,5 +12,5 @@ const HEADING = /^(build failed:$|# |go: downloading )/;
 /** whyLine(text) → that line; nothing but headings: the first of them; '' for none. */
 export function whyLine(text) {
   const lines = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
-  return (lines.find((l) => !HEADING.test(l)) ?? lines[0] ?? '').slice(0, 200);
+  return [...(lines.find((l) => !HEADING.test(l)) ?? lines[0] ?? '')].slice(0, 200).join(''); // (whole characters)
 }

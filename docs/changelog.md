@@ -24,10 +24,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     ([workspace-agent.md](workspace-agent.md#several-tiles)). The same in the app; an
     older app can't allow such a start.
   - **It goes live together**, by itself, when the agent's turn ends. Every tile it
-    changed is built, one that wasn't running too. None starts before all are
-    compiled, and none takes over before all are up; where the memory for two versions
-    of each isn't free, they follow one another. One that doesn't build or start
-    keeps its version, the others go live, and the agent is told and goes on.
+    changed is built, one that wasn't running too. Of those that run, none starts before
+    all are compiled, and none takes over before all are up; where the memory for two
+    versions of each isn't free, they follow one another. One that wasn't running goes
+    live as soon as it is up, and the others don't wait for it. One that doesn't build or
+    start keeps its version, the others go live, and the agent is told and goes on.
   - **It is yours alone.** It stands in the first tile's window; the others show that an
     agent works on them, and lead to it. Admins see these sessions as a group of their
     own, *Multi-tile*, in Sandboxes and Resources.
@@ -52,7 +53,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - **Saving a tile while people use it no longer cuts off their requests.** A backend
   that was replaced takes connections for 250 ms more, and is told to stop once it has
   answered what can't be sent again, after ten seconds at most. That holds for every
-  save, restart, deploy and grant. An answer that takes longer needs a backend that
+  save, restart, deploy and grant, except on a tile in a VM with `sqlite` or `filesystem`
+  resources, whose old version stops before the new one starts
+  ([isolation.md](isolation.md)). An answer that takes longer needs a backend that
   finishes it when it is told to stop: `xbin.Serve` in Go does, and so does what `bx new
   --runtime python` writes now. Nothing to do; in an older Python tile you may do the
   same ([sdk.md](sdk.md)).
@@ -98,9 +101,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - **Security. BREAKING for a member who works on a tile set apart inside another tile's
   directory through that other one** ([who, and what to
   do](changes/2026-12-29-nested-tiles.md)). Their terminal or agent session no longer
-  shows a tile that lies in its tile's directory and was set apart from it, with an owner
-  of its own or with `none` for that member: its directory is empty and read-only there,
-  and the code view and its API don't read it through the outer tile either. A tile's own
+  shows a tile that they may not read, that lies in its tile's directory and that was set
+  apart from it, with an owner of its own or with `none` for that member: its directory is
+  empty and read-only there, and the code view and its API don't read it through the outer
+  tile either. What the outer tile's git history holds of it is still there. A tile's own
   pages and builds, which are tiles too when they hold an `index.html`, stay as they were.
 - **Security.** An admin who views the workspace as a person no longer sees the names,
   command lines and live events of sessions that viewing as someone doesn't open.

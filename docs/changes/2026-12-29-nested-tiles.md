@@ -16,7 +16,13 @@ name. Where they may not read it:
   tile as `component` leave it out: a file of it is a `404`, also where a link in
   the outer tile leads to it.
 - **A copy of the outer tile** (`POST /clone`, `POST /templates/new`) comes
-  without it.
+  without its directory.
+
+**What the outer tile's git repository holds of it is not closed.** Files of the
+nested tile that were committed there can still be read with `git show`: in a
+session on the outer tile, and in a copy made with `POST /clone`, which has the
+repository with its history. xbind's own first commit of a tile takes in what
+lies in its directory then, also a tile that had no repository of its own yet.
 
 ## Who's affected
 
@@ -25,24 +31,39 @@ name. Where they may not read it:
 - Another tile with a `code` grant on the outer one, or a person's workspace
   agent, that read them the same way.
 
-Not affected: admins, who may read the nested tile, and the outer tile's own
-page, backend and build. Nor is a tile that nobody gave an owner or an access of
-its own: every directory with an `index.html` is a tile, so a tile's own pages
-and builds are among them, and they stay as writable as the tile around them.
-Giving *somebody else* access to a nested tile doesn't set it apart.
+Not affected: whoever may read the nested tile, admins among them, and the outer
+tile's own page, backend and build as xbind runs them. (A build started by hand
+in such a session doesn't find those files.) Nor is a tile that nobody gave an
+owner or an access of its own: every directory with an `index.html` is a tile, so
+a tile's own pages and builds are among them, and they stay as they were. Giving
+*somebody else* access to a nested tile doesn't set it apart.
 
 ## How to migrate
 
-Give the member access of their own to the nested tile, on its access page or
-through a group or an organisation ([auth.md](/docs/auth.md)): `read` shows its
-files, read-only, in their sessions on the outer tile; `terminal` lets them open
-a session on it. For a change in both, start one session on both tiles
-([several-tiles.md](/docs/several-tiles.md)). A tile that read the files through
-the outer one needs its `code` grant on the nested tile.
+**Give the member access of their own to the nested tile**, on its access page or
+through an organisation they are in ([auth.md](/docs/auth.md)). If they have
+`none` on it by name, change that entry: it outweighs what an organisation gives.
+`read` shows its files, read-only, in their sessions on the outer tile, from the
+next one they start; `terminal` lets them open a session on it. For a change in
+both, start one session on both tiles ([several-tiles.md](/docs/several-tiles.md)).
 
-In the outer tile's git repository, files of the nested one that are tracked
-there read as deleted in such a session. Don't commit that: remove them from the
-outer repository once (`git rm --cached`), as somebody who may read both.
+**A tile** that read the files through the outer one needs a grant of its own,
+`code:<nested tile>`. With it the outer tile's path works again too.
+
+**Take the nested tile out of the outer tile's git repository**, once, in the
+outer tile's own directory:
+
+```
+git rm -r --cached <its directory>
+echo '/<its directory>/' >> .gitignore
+git add .gitignore && git commit -m "a tile of its own"
+```
+
+That deletes nothing on the disk. Until then its files read as deleted in such a
+session, and `git stash` and `git restore .` fail there. **Don't make that commit
+in another clone and pull it into the tile's directory: the pull deletes the
+nested tile's files.** What was committed before stays in the outer repository's
+history. If it mustn't be read there, that history has to be rewritten.
 
 ## Why
 

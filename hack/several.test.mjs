@@ -295,7 +295,7 @@ test('why it does not build or start, in one line: the first that says something
     ['the build failed: no memory', 'the build failed: no memory'],
     ['build failed:\n', 'build failed:'],
     ['', ''], [undefined, ''],
-    ['build failed:\n' + 'x'.repeat(300), 'x'.repeat(200)],
+    ['build failed:\n' + 'x'.repeat(300), 'x'.repeat(200)], ['x'.repeat(199) + '🙂🙂', 'x'.repeat(199) + '🙂'],
   ]) assert.equal(whyLine(text), want);
 });
 
