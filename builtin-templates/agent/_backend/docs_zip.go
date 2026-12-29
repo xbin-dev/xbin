@@ -31,6 +31,7 @@ const (
 	docMaxUnzipped = 96 << 20
 	docMaxDepth    = 256
 	docMaxElements = 2_000_000
+	docMaxRels     = 50_000 // relationships of one part: those after them are left out
 )
 
 var errDocTooBig = errors.New("the document is too large or too deeply nested to read")
@@ -115,6 +116,9 @@ func (p *ooxPkg) rels(part string) map[string]ooxRel {
 	_ = walkXML(p.ctx, b, func(d *xmlWalk, se xml.StartElement) error {
 		if se.Name.Local != "Relationship" {
 			return nil
+		}
+		if len(out) >= docMaxRels {
+			return errDocTooBig
 		}
 		r := ooxRel{Type: attr(se, "Type"), Target: attr(se, "Target"), External: attr(se, "TargetMode") == "External"}
 		if !r.External {

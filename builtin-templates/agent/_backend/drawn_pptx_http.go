@@ -27,7 +27,7 @@ func handleDrawnPptx(w http.ResponseWriter, r *http.Request) {
 	if f == nil {
 		return
 	}
-	if docKind(f.Path, f.Mime, nil) != "pptx" || !f.Binary {
+	if !isDeck(f) {
 		xbin.WriteError(w, http.StatusUnsupportedMediaType, errDeckNot.Error())
 		return
 	}

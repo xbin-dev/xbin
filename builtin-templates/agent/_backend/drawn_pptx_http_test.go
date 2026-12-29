@@ -27,6 +27,7 @@ func TestDocsPptxDrawnRoute(t *testing.T) {
 	put("out/deck.pptx", mimePptx, pvDeckOf(t, []string{slide("As it is"), slide("Two")}, nil))
 	put("junk.pptx", mimePptx, []byte("PK\x03\x04 no deck"))
 	put("shot.png", "image/png", tinyPNG(t, 4, 4))
+	put("show.ppsx", "application/vnd.openxmlformats-officedocument.presentationml.slideshow", pvDeckOf(t, []string{slide("A show")}, nil))
 	url := func(q string) string { return fmt.Sprintf("/runs/%d/drawn?path=%s", id, q) }
 
 	type answer struct {
@@ -69,6 +70,9 @@ func TestDocsPptxDrawnRoute(t *testing.T) {
 	get(asAlice, "nope.pptx", 404)
 	get(asBob, "out/deck.pptx", 404) // a stranger: as if the conversation weren't there
 	get(asAlice, "shot.png", 415)
+	if a, _ := get(asAlice, "show.ppsx", 200); !strings.Contains(a.HTML, "A show") {
+		t.Fatalf("a show: %+v", a)
+	}
 	if a, w := get(asAlice, "junk.pptx", 422); a.Error != "not a PowerPoint deck" || w.Header().Get("ETag") != "" || w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("a broken deck: %+v %v", a, w.Header())
 	}

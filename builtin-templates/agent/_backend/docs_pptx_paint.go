@@ -19,7 +19,7 @@ import (
 const (
 	pvMaxNodes = 300_000 // elements of one part
 	pvMaxKept  = 300_000 // elements of the layouts, masters and themes kept while the deck is drawn
-	pvMaxAttrs = 64      // of one element
+	pvMaxAttrs = 64      // of one element; every four of them count as an element more
 	pvMaxValue = 4096    // bytes of one attribute: it may be read again for every shape
 	pvMaxGap   = 4 << 20 // bytes from one tag to the next: the parser holds a tag whole, with all its attributes
 )
@@ -61,7 +61,7 @@ func pvParse(ctx context.Context, b []byte, budget *int) (*pvNode, error) {
 		return s
 	}
 	err := walkXML(ctx, b, func(_ *xmlWalk, se xml.StartElement) error {
-		if n++; n > pvMaxNodes || n > *budget {
+		if n += 1 + min(len(se.Attr), pvMaxAttrs)/4; n > pvMaxNodes || n > *budget {
 			return errDocTooBig
 		}
 		k := &pvNode{name: same(se.Name.Local)}

@@ -3,12 +3,13 @@
 // to the most: the deck's defaults, the master's text styles, the
 // placeholder on the master and on the layout, the shape, the paragraph,
 // the run. Sizes are written in cqw, hundredths of the slide's width, so
-// that text grows and shrinks with its slide.
+// that text grows and shrinks with its slide. (What stands in a line:
+// docs_pptx_inline.go.)
 package main
 
 import (
 	"fmt"
-	"html"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -39,7 +40,8 @@ type pvPara struct {
 	bulletSize    float64 // of the text's
 	bulletPts     float64 // or its own
 	start         int
-	tab           float64 // EMU
+	tab           float64 // EMU: from one stop to the next
+	tabs          []pvTab // stops of its own
 	rtl           bool
 }
 
@@ -139,9 +141,7 @@ func (l *pvLook) para(p *pvPara, n *pvNode) {
 		case "buSzTx":
 			p.bulletSize, p.bulletPts = 1, 0
 		case "tabLst":
-			if v := k.k("tab").f("pos", 0); v > 0 && len(k.kids) == 1 {
-				p.tab = v
-			}
+			p.tabs = pvTabs(k)
 		}
 	}
 	l.char(&p.pvChar, n.k("defRPr"))
@@ -253,61 +253,57 @@ func (d *pvDeck) text(body *pvNode, t *pvText) (out string, first pvPara, empty 
 			levels[lvl] = p
 		}
 		t.look.para(&p, ppr)
-		var runs strings.Builder
-		var looks []pvChar
-		size, least, has := 0.0, 0.0, false
-		for _, r := range para.kids {
-			if r.name != "r" && r.name != "fld" {
-				has = has || r.name == "br"
-				continue
-			}
-			c := p.pvChar
-			t.look.char(&c, r.k("rPr"))
-			looks = append(looks, c)
-			if len(r.k("t").textOf()) > 0 {
-				size, has = max(size, c.size), true
-				if least == 0 || c.size < least {
-					least = c.size
-				}
+		runs := t.runs(para, p.pvChar)
+		// The look of its first run, or of its end where it has none, and the
+		// largest and the smallest size among those with something in them.
+		looks := p.pvChar
+		t.look.char(&looks, para.k("endParaRPr"))
+		for _, r := range slices.Backward(runs) {
+			if !r.br {
+				looks = r.c
 			}
 		}
-		if len(looks) == 0 {
-			c := p.pvChar
-			t.look.char(&c, para.k("endParaRPr"))
-			looks, size, least = append(looks, c), c.size, c.size
+		size, least, has, tabs := 0.0, 0.0, false, false
+		for _, r := range runs {
+			has = has || r.br || r.s != ""
+			if r.s != "" {
+				size = max(size, r.c.size)
+				if least == 0 || r.c.size < least {
+					least = r.c.size
+				}
+				tabs = tabs || len(p.tabs) > 0 && strings.Contains(r.s, "\t")
+				empty = empty && strings.TrimSpace(r.s) == ""
+			}
 		}
 		if least == 0 {
-			size, least = looks[0].size, looks[0].size
+			size, least = looks.size, looks.size
 		}
 		// What the paragraph's own element says; its runs say what differs.
 		// (Its size is the smallest there is: a line is as high as what is on it.)
-		box := looks[0]
+		box := looks
 		box.size, box.line, box.cut, box.raise, box.mark = least, false, false, 0, pvColor{}
-		at := -1
-		for _, r := range para.kids {
-			if r.name == "br" {
-				runs.WriteString("<br>")
-			}
-			if r.name != "r" && r.name != "fld" {
-				continue
-			}
-			at++
-			s := string(r.k("t").textOf())
-			if r.name == "fld" && r.a("type") == "slidenum" && (s == "" || strings.ContainsAny(s, "‹<")) {
-				s, has = strconv.Itoa(t.number), true
-			}
-			if s == "" {
-				continue
-			}
-			if strings.TrimSpace(s) != "" {
-				empty = false
-			}
-			s = d.clip(pvSymbols(s, r.k("rPr", "sym").a("typeface")), b.Len()+runs.Len())
-			class, css := d.charCSS(t.look, looks[at], box, t.scale)
-			runs.WriteString(pvSpan(class, css, html.EscapeString(s)))
+		var line strings.Builder
+		span := func(r pvRun, more int) string {
+			class, css := d.charCSS(t.look, r.c, box, t.scale)
+			return pvSpan(class, css, d.clip(r.s, b.Len()+more))
 		}
-		if !has {
-			runs.WriteString("&#8203;")
+		if tabs {
+			first := p.left
+			if p.kind == 'n' {
+				first = max(p.left+p.first, 0)
+			}
+			line.WriteString(d.tabbed(runs, p.tabs, first, p.left, max(p.tab, emuIn/10), t.scale, span))
+		} else {
+			for _, r := range runs {
+				if r.br {
+					line.WriteString("<br>")
+				} else if r.s != "" {
+					line.WriteString(span(r, line.Len()))
+				}
+			}
+		}
+		if !has || len(runs) > 0 && runs[len(runs)-1].br { // (an empty line has its height too)
+			line.WriteString("&#8203;")
 		}
 		// the paragraph
 		class, css := d.charCSS(t.look, box, pvChar{}, t.scale)
@@ -344,7 +340,7 @@ func (d *pvDeck) text(body *pvNode, t *pvText) (out string, first pvPara, empty 
 		if p.rtl {
 			st.WriteString("direction:rtl;")
 		}
-		if p.tab > 0 && p.tab != emuIn && strings.Contains(runs.String(), "\t") {
+		if p.tab > 0 && p.tab != emuIn && strings.Contains(line.String(), "\t") {
 			st.WriteString("tab-size:" + d.cq(p.tab) + ";")
 		}
 		// its bullet, hung before the text
@@ -368,7 +364,7 @@ func (d *pvDeck) text(body *pvNode, t *pvText) (out string, first pvPara, empty 
 		}
 		left, in := p.left, p.first
 		if mark != "" {
-			c := looks[0] // a bullet looks as the text after it
+			c := looks // a bullet looks as the text after it
 			c.size, c.line, c.cut, c.raise, c.mark = c.size*p.bulletSize, false, false, 0, pvColor{}
 			if p.bulletPts > 0 {
 				c.size = p.bulletPts
@@ -384,7 +380,7 @@ func (d *pvDeck) text(body *pvNode, t *pvText) (out string, first pvPara, empty 
 			if in < 0 {
 				wide = "min-width:" + d.cq(-in)
 			}
-			mark = pvSpan(strings.TrimSpace("k "+cl), strings.TrimSuffix(wide+";"+css, ";"), html.EscapeString(d.clip(mark, b.Len())))
+			mark = pvSpan(strings.TrimSpace("k "+cl), strings.TrimSuffix(wide+";"+css, ";"), d.clip(mark, b.Len()))
 		}
 		if left != 0 {
 			st.WriteString("padding-" + map[bool]string{true: "right:", false: "left:"}[p.rtl] + d.cq(max(left, 0)) + ";")
@@ -392,7 +388,7 @@ func (d *pvDeck) text(body *pvNode, t *pvText) (out string, first pvPara, empty 
 		if in != 0 && (left+in >= 0 || mark != "") {
 			st.WriteString("text-indent:" + d.cq(max(in, -left)) + ";")
 		}
-		fmt.Fprintf(&b, `<p class="%s" style="%s">%s%s</p>`, class, strings.TrimSuffix(st.String(), ";"), mark, runs.String())
+		fmt.Fprintf(&b, `<p class="%s" style="%s">%s%s</p>`, class, strings.TrimSuffix(st.String(), ";"), mark, line.String())
 		if n++; n == 1 {
 			first = p
 		}
@@ -405,20 +401,6 @@ func (n *pvNode) textOf() []byte {
 		return nil
 	}
 	return n.text
-}
-
-func pvSpan(class, css, inner string) string {
-	if class == "" && css == "" {
-		return inner
-	}
-	s := "<span"
-	if class != "" {
-		s += ` class="` + class + `"`
-	}
-	if css != "" {
-		s += ` style="` + css + `"`
-	}
-	return s + ">" + inner + "</span>"
 }
 
 func pvSymbolFont(f string) bool {

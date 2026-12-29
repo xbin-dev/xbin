@@ -330,14 +330,7 @@ func (s *pvSlide) shape(n *pvNode, part string, g pvPlaced, group pvPaint, ph *p
 	if n.name == "cxnSp" && geometry == nil {
 		paths, plain = []pvPath{{d: "M0 0L" + pvNum(w) + " " + pvNum(h), noFill: true}}, false
 	}
-	css, inner := d.at(b), ""
-	if sh := n.k("spPr", "effectLst", "outerShdw"); sh != nil {
-		if c := s.look.color(sh, pvColor{}); c.ok {
-			sin, cos := math.Sincos(sh.f("dir", 0) / 6e4 * math.Pi / 180)
-			dist := min(sh.f("dist", 0), 1e7)
-			css += ";filter:drop-shadow(" + d.cq(dist*cos) + " " + d.cq(dist*sin) + " " + d.cq(min(max(sh.f("blurRad", 0), 0), 1e7)/2) + " " + c.css() + ")"
-		}
-	}
+	css, inner := d.at(b)+s.shadow(n.k("spPr")), ""
 	switch {
 	case plain && !line.shown() && fill.kind == 's':
 		css += ";background:" + fill.c.css()
@@ -355,11 +348,31 @@ func (s *pvSlide) shape(n *pvNode, part string, g pvPlaced, group pvPaint, ph *p
 	s.add(`<div class="o" style="` + css + `">` + inner + `</div>`)
 }
 
-func pvMirror(b pvBox) string {
-	if !b.fh && !b.fv {
+// shadow is the style for the shadow of a shape or a picture. A blurred one
+// costs a browser as much as many shapes do: only so many of a slide are
+// drawn, no larger than PowerPoint's own settings go.
+func (s *pvSlide) shadow(pr *pvNode) string {
+	sh := pr.k("effectLst", "outerShdw")
+	c := s.look.color(sh, pvColor{})
+	if !c.ok || s.shadows >= pvMaxShadows {
 		return ""
 	}
-	return "transform:scale(" + map[bool]string{true: "-1", false: "1"}[b.fh] + "," + map[bool]string{true: "-1", false: "1"}[b.fv] + ")"
+	s.shadows++
+	sin, cos := math.Sincos(sh.f("dir", 0) / 6e4 * math.Pi / 180)
+	dist, blur := min(max(sh.f("dist", 0), 0), 200*pvPt), min(max(sh.f("blurRad", 0), 0), 100*pvPt)
+	return ";filter:drop-shadow(" + s.d.cq(dist*cos) + " " + s.d.cq(dist*sin) + " " + s.d.cq(blur/2) + " " + c.css() + ")"
+}
+
+func pvMirror(b pvBox) string {
+	switch {
+	case b.fh && b.fv:
+		return "transform:scale(-1,-1)"
+	case b.fh:
+		return "transform:scale(-1,1)"
+	case b.fv:
+		return "transform:scale(1,-1)"
+	}
+	return ""
 }
 
 // outlined draws a shape's paths: its fill and the line around it.
@@ -388,8 +401,12 @@ func (s *pvSlide) outlined(paths []pvPath, fill pvPaint, line pvLine, b pvBox, l
 		look := ` fill="none"`
 		if !p.noFill && (fill.kind == 's' || fill.kind == 'g') {
 			f := fill
-			if p.dark != 0 && f.kind == 's' {
-				f.c = pvMix(f.c, pvColor{r: map[bool]float64{true: 1, false: 0}[p.dark < 0], g: map[bool]float64{true: 1, false: 0}[p.dark < 0], b: map[bool]float64{true: 1, false: 0}[p.dark < 0], a: f.c.a}, math.Abs(p.dark))
+			if f.kind == 's' {
+				to := pvColor{a: f.c.a} // black, or white for a lighter side
+				if p.dark < 0 {
+					to.r, to.g, to.b = 1, 1, 1
+				}
+				f.c = pvMix(f.c, to, math.Abs(p.dark))
 			}
 			look = ` fill="` + d.svgFill(f) + `" fill-rule="evenodd"`
 		}
@@ -420,6 +437,20 @@ func (s *pvSlide) outlined(paths []pvPath, fill pvPaint, line pvLine, b pvBox, l
 		size = ` style="` + strings.Trim(size, ";") + `"`
 	}
 	return under + `<svg class="g" viewBox="0 0 ` + pvNum(vw) + " " + pvNum(vh) + `" preserveAspectRatio="none"` + size + ">" + svg.String() + "</svg>"
+}
+
+// pvTurned is text that doesn't run level ("": it does): its style, and how
+// far it is turned besides.
+func pvTurned(vert string) (css string, turn float64) {
+	switch vert {
+	case "vert", "eaVert", "mongolianVert":
+		return "writing-mode:vertical-rl;", 0
+	case "vert270":
+		return "writing-mode:vertical-rl;", 180
+	case "wordArtVert", "wordArtVertRtl":
+		return "writing-mode:vertical-rl;text-orientation:upright;", 0
+	}
+	return "", 0
 }
 
 // placedText puts a shape's text where its body properties say.
@@ -456,14 +487,9 @@ func (s *pvSlide) placedText(text string, first pvPara, n *pvNode, bodies []*pvN
 	if b.fv {
 		turn += 180
 	}
-	switch pr("vert") {
-	case "vert", "eaVert", "mongolianVert":
-		css += "writing-mode:vertical-rl;"
-	case "vert270":
-		css += "writing-mode:vertical-rl;"
-		turn += 180
-	case "wordArtVert", "wordArtVertRtl":
-		css += "writing-mode:vertical-rl;text-orientation:upright;"
+	if side, more := pvTurned(pr("vert")); side != "" {
+		css += side
+		turn += more
 	}
 	w, h := b.w, b.h
 	if x, ok := (pvPlaced{a: 1, d: 1, sx: 1, sy: 1}).box(n.k("txXfrm")); ok { // SmartArt's text has a place of its own
@@ -524,7 +550,7 @@ func (s *pvSlide) picture(n *pvNode, part string, g pvPlaced, nv *pvNode) {
 	} else {
 		inner = s.outlined(paths, fill, line, b, label)
 	}
-	s.add(`<div class="o" style="` + d.at(b) + `">` + under + inner + `</div>`)
+	s.add(`<div class="o" style="` + d.at(b) + s.shadow(pr) + `">` + under + inner + `</div>`)
 }
 
 // frame draws a <p:graphicFrame>: a table, a chart, SmartArt, or the picture
@@ -555,9 +581,12 @@ func (s *pvSlide) frame(n *pvNode, part string, g pvPlaced, nv *pvNode) {
 	case strings.Contains(strings.ToLower(uri), "chart"):
 		put(`<div class="g x">Chart</div>`)
 	case strings.HasSuffix(uri, "/diagram"):
-		if draw := s.smartArt(data.k("relIds").rid("dm"), part); draw != "" {
+		// (Not one inside another: a drawing could hold itself, without end.)
+		if draw := s.smartArt(data.k("relIds").rid("dm"), part); draw != "" && !s.inArt {
 			if t, err := d.part(draw, false); err == nil {
+				s.inArt = true
 				s.shapes(t.k("spTree").all(), draw, b.holding(0, 0, b.w, b.h), pvNoPaint, true)
+				s.inArt = false
 				return
 			}
 		}

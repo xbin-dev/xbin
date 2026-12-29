@@ -11,7 +11,8 @@
 //
 //   - docs_pptx_draw.go: the shapes of a slide, each in its place
 //   - docs_pptx_shape.go, docs_pptx_line.go: outlines, lines, arrows
-//   - docs_pptx_text.go, docs_pptx_table.go: text and tables
+//   - docs_pptx_text.go, docs_pptx_inline.go, docs_pptx_table.go: text, with
+//     its formulas and tab stops, and tables
 //   - docs_pptx_chart.go, docs_pptx_plot.go: charts
 //   - docs_pptx_paint.go, docs_pptx_media.go: the parts as trees, colours,
 //     fills, fonts, pictures
@@ -27,15 +28,18 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"path"
 	"strings"
 	"time"
 )
 
 const (
-	pvWidth     = 1100    // px: a slide at its widest
-	pvMaxHTML   = 6 << 20 // without the pictures
-	pvSlack     = 1 << 18 // what a piece cut at its end may be longer
-	pvMaxSlides = 300
+	pvWidth      = 1100    // px: a slide at its widest
+	pvMaxHTML    = 6 << 20 // without the pictures
+	pvSlack      = 1 << 18 // what a piece cut at its end may be longer
+	pvMaxSlides  = 300
+	pvMaxShadows = 100     // of one slide
+	pvMaxGrid    = 100_000 // places of all tables, columns by rows: a browser lays out each, also one that a wide cell covers
 )
 
 var (
@@ -45,6 +49,16 @@ var (
 	errDeckBig    = errors.New("too large to show")
 	errDeckEmpty  = errors.New("it has no slides")
 )
+
+// isDeck: a session file drawn here: a deck, a template or a show, which are
+// made of the same parts.
+func isDeck(f *ReplFile) bool {
+	switch strings.ToLower(path.Ext(f.Path)) {
+	case ".ppsx", ".ppsm", ".potm":
+		return f.Binary
+	}
+	return f.Binary && docKind(f.Path, f.Mime, nil) == "pptx"
+}
 
 // pvDeck is a deck being drawn.
 type pvDeck struct {
@@ -70,6 +84,7 @@ type pvDeck struct {
 
 	written int // characters of the slides drawn
 	around  int // and of what the text being drawn stands in
+	grid    int // places in its tables
 	over    bool
 }
 
@@ -278,7 +293,8 @@ section{max-width:` + pvNum(pvWidth) + `px;margin:0 auto 20px}
 .t{position:absolute;left:0;top:0;width:100%;height:100%;box-sizing:border-box;display:flex;flex-direction:column;white-space:pre-wrap;overflow-wrap:break-word;tab-size:` + d.cq(emuIn) + `}
 .t.m{justify-content:center}.t.e{justify-content:flex-end}.t>*{flex:none}
 .s p{margin:0}
-.k{display:inline-block;box-sizing:border-box;padding-right:.2em;text-indent:0;white-space:pre;line-height:0}
+.k{display:inline-block;box-sizing:border-box;padding-inline-end:.2em;text-indent:0;white-space:pre;line-height:0}
+.j{display:inline-block;text-indent:0}.w{display:inline-flex;justify-content:space-between}
 .x{display:flex;align-items:center;justify-content:center;overflow:hidden;box-sizing:border-box;background:#E8E9EE;border:1px solid #CDD0D8;color:#4B4D5C;font:1.3cqw Arial,sans-serif}
 .s table{border-collapse:collapse;table-layout:fixed;white-space:pre-wrap;overflow-wrap:break-word;tab-size:` + d.cq(emuIn) + `}
 .s td{vertical-align:top}
@@ -358,6 +374,8 @@ type pvSlide struct {
 	layoutPart     string
 	masterPart     string
 	back           pvPaint // what is behind everything
+	inArt          bool    // drawing what SmartArt is made of
+	shadows        int
 	b              strings.Builder
 }
 

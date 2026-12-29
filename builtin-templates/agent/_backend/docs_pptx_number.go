@@ -16,6 +16,14 @@ func pvNumber(style string, n int) string {
 	switch {
 	case strings.HasPrefix(style, "alpha"):
 		s = strings.Repeat(string(rune('a'+(n-1)%26)), min((n-1)/26+1, 4))
+	case strings.HasPrefix(style, "circleNum") && n <= 20:
+		s = string(rune('①' + n - 1))
+	case strings.HasPrefix(style, "ea1") && n < 100:
+		s = strings.TrimPrefix(string([]rune(" 一二三四五六七八九")[n/10])+"十", "一")
+		if n < 10 {
+			s = ""
+		}
+		s = strings.TrimSpace(s + string([]rune(" 一二三四五六七八九")[n%10]))
 	case strings.HasPrefix(style, "roman"):
 		s = ""
 		for i, v := range []int{1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1} {

@@ -26,21 +26,22 @@ type pvSeries struct {
 	code   string    // their number format
 	ink    pvColor
 	points map[int]pvColor
-	plain  bool // a pie in one colour
-	w      float64
+	plain  bool   // a pie in one colour
+	line   pvLine // of a line chart
 	mark   bool
 	smooth bool
-	noLine bool
 	labels pvLabels
+	own    map[int]pvLabels // of single marks that have their own
 }
 
-// pvLabels are the values written beside a series' marks.
+// pvLabels are what is written beside a series' marks.
 type pvLabels struct {
-	value, share, cat bool
-	where             string
-	size              float64
-	ink               pvColor
-	code              string
+	value, share, cat, series bool
+	text                      string // in place of all of these
+	where                     string
+	size                      float64
+	ink                       pvColor
+	code                      string
 }
 
 type pvAxis struct {
@@ -186,6 +187,9 @@ func (s *pvSlide) chart(n *pvNode, w, h float64) string {
 			}
 		}
 	}
+	if cats*all > 4*pvMaxPoints { // (few values far apart)
+		return ""
+	}
 	name := func(i int) string {
 		if labels == nil {
 			return strconv.Itoa(i + 1)
@@ -304,7 +308,7 @@ func (c *pvChart) style(n *pvNode, size *float64, ink *pvColor) {
 
 func (c *pvChart) series(n, group *pvNode, i int, kind string) *pvSeries {
 	l := c.s.look
-	r := &pvSeries{points: map[int]pvColor{}, w: 2.25}
+	r := &pvSeries{points: map[int]pvColor{}, own: map[int]pvLabels{}}
 	cache := func(n *pvNode) *pvNode {
 		for _, p := range [][]string{{"numRef", "numCache"}, {"strRef", "strCache"}, {"multiLvlStrRef", "multiLvlStrCache", "lvl"}, {"numLit"}, {"strLit"}} {
 			if k := n.k(p...); k != nil {
@@ -338,7 +342,12 @@ func (c *pvChart) series(n, group *pvNode, i int, kind string) *pvSeries {
 		}
 		r.vals[at] = f
 	})
-	r.labels = c.labels(pvOr(n.k("dLbls"), group.k("dLbls")), r.code)
+	r.labels = c.labels(pvOr(n.k("dLbls"), group.k("dLbls")), pvLabels{size: c.size, ink: c.ink, code: r.code})
+	for _, k := range n.k("dLbls").all() {
+		if at := int(k.val("idx", -1)); k.name == "dLbl" && at >= 0 {
+			r.own[at] = c.labels(k, r.labels)
+		}
+	}
 	cats := cache(n.k("cat"))
 	code := string(cats.k("formatCode").textOf())
 	if code != "" {
@@ -366,16 +375,16 @@ func (c *pvChart) series(n, group *pvNode, i int, kind string) *pvSeries {
 	from := pr
 	if kind == "line" {
 		from = pr.k("ln")
-		if r.w = from.f("w", 28575) / pvPt; r.w > 20 {
-			r.w = 20
-		}
 		mark := n.k("marker")
 		r.mark = group.k("marker") != nil && mark.k("symbol").a("val") != "none" || mark != nil && mark.k("symbol").a("val") != "none"
-		r.smooth = xmlTrue(n.k("smooth").a("val"))
-		r.noLine = from.k("noFill") != nil
+		r.smooth = xmlTrue(orStr(n.k("smooth").a("val"), "1")) // (a curve unless it says no)
 	}
 	if f := l.paint(from, "", pvPaint{}, pvColor{}); f.kind == 's' || f.kind == 'g' {
 		r.ink = f.flat()
+	}
+	if kind == "line" {
+		r.line = l.line(from, "", pvLine{w: 2.25, p: pvSolid(r.ink)}, pvColor{})
+		r.line.w, r.line.joins = min(r.line.w, 20), "round"
 	}
 	for _, p := range n.kids {
 		if p.name == "dPt" {
@@ -473,12 +482,16 @@ func (a *pvAxis) scale(lo, hi, n float64, share bool) {
 	a.lo, a.hi, a.step = lo, hi, step
 }
 
-func (c *pvChart) title(n *pvNode, series []*pvSeries) {
-	if n == nil {
-		return
+// titleLines are the words of a <c:title>, at most four lines, and its look.
+func (c *pvChart) titleLines(n *pvNode, size float64) (lines []string, _ float64, ink pvColor, bold string) {
+	rich, ink := n.k("tx", "rich"), c.ink
+	c.style(pvOr(rich, n.k("txPr")), &size, &ink)
+	look := pvChar{bold: true} // (as titles are where they don't say)
+	c.s.look.char(&look, pvOr(rich, n.k("txPr")).k("p", "pPr", "defRPr"))
+	c.s.look.char(&look, rich.k("p", "r", "rPr"))
+	if look.bold {
+		bold = ` font-weight="700"`
 	}
-	var lines []string
-	rich := n.k("tx", "rich")
 	for _, p := range rich.all() {
 		if p.name == "p" && len(lines) < 4 {
 			var b strings.Builder
@@ -492,23 +505,56 @@ func (c *pvChart) title(n *pvNode, series []*pvSeries) {
 			}
 		}
 	}
+	return lines, size, ink, bold
+}
+
+func (c *pvChart) title(n *pvNode, series []*pvSeries) {
+	if n == nil {
+		return
+	}
+	lines, size, ink, bold := c.titleLines(n, c.size*1.2)
 	if len(lines) == 0 {
 		if len(series) != 1 {
 			return
 		}
 		lines = []string{series[0].name}
 	}
-	size, ink := c.size*1.2, c.ink
-	c.style(pvOr(rich, n.k("txPr")), &size, &ink)
 	size = min(size, c.h/6)
 	for _, line := range lines {
 		if most := int(c.w / size / .5); runeLen(line) > most {
 			line = string([]rune(line)[:max(most-1, 1)]) + "…"
 		}
-		c.text(c.x+c.w/2, c.y+size*.9, "middle", line, size, ink, "")
+		c.text(c.x+c.w/2, c.y+size*.9, "middle", line, size, ink, bold)
 		c.y, c.h = c.y+size*1.25, c.h-size*1.25
 	}
 	c.y, c.h = c.y+size*.3, c.h-size*.3
+}
+
+// axisTitle writes what an axis is of along its side of the plot: under it,
+// at its left, or at its right.
+func (c *pvChart) axisTitle(n *pvNode, under, right bool) {
+	lines, size, ink, more := c.titleLines(n.k("title"), c.size)
+	if size = min(size, c.h/8, c.w/8); len(lines) == 0 || xmlTrue(n.k("delete").a("val")) {
+		return
+	}
+	s := strings.Join(lines, " ")
+	if most := int(map[bool]float64{true: c.w, false: c.h}[under] / size / .5); runeLen(s) > most {
+		s = string([]rune(s)[:max(most-1, 1)]) + "…"
+	}
+	x, y := c.x+c.w/2, c.y+c.h-size*.3
+	if under {
+		c.h -= size * 1.5
+	} else {
+		x, y = c.x+size*.9, c.y+c.h/2
+		if right {
+			x = c.x + c.w - size*.3
+		} else {
+			c.x += size * 1.5
+		}
+		c.w -= size * 1.5
+		more += fmt.Sprintf(` transform="rotate(-90 %s %s)"`, pvNum(x), pvNum(y))
+	}
+	c.text(x, y, "middle", s, size, ink, more)
 }
 
 func pvOr(a, b *pvNode) *pvNode {
@@ -604,6 +650,10 @@ func (c *pvChart) axes(used []*pvAxis, cat *pvNode, cats int, flat bool, name fu
 		longest = max(longest, pvWide(name(i), size))
 	}
 	// room beside the plot for what is written there
+	c.axisTitle(cat, !flat, false)
+	for _, a := range used {
+		c.axisTitle(a.n, flat, a.right)
+	}
 	var ticks [][]string
 	for i, a := range used {
 		var t []string

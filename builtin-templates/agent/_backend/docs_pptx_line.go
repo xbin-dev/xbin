@@ -167,6 +167,8 @@ type pvLine struct {
 	p          pvPaint
 	dash       string
 	dashes     []float64 // a pattern of the file's own, in widths of the line
+	ends       string    // "round" or "square": its ends, and those of its dashes, go on by half its width
+	joins      string    // its corners: "round", "bevel"
 	head, tail *pvNode
 }
 
@@ -180,6 +182,17 @@ func (l *pvLook) line(ln *pvNode, part string, was pvLine, ph pvColor) pvLine {
 	}
 	if p := l.paint(ln, part, pvPaint{}, ph); p.kind != 0 {
 		was.p = p
+	}
+	if v := ln.a("cap"); v != "" {
+		was.ends = map[string]string{"rnd": "round", "sq": "square"}[v]
+	}
+	for _, k := range ln.kids {
+		switch k.name {
+		case "round", "bevel":
+			was.joins = k.name
+		case "miter":
+			was.joins = ""
+		}
 	}
 	if k := ln.k("prstDash"); k != nil {
 		was.dash, was.dashes = k.a("val"), nil
@@ -221,10 +234,19 @@ func (d *pvDeck) stroke(l pvLine, arrows bool) string {
 	}
 	if dash != nil {
 		var on []string
-		for _, v := range dash {
+		for i, v := range dash {
+			if l.ends != "" { // (the ends are part of the dash's length here)
+				v = max(v-1+2*float64(i%2), 0)
+			}
 			on = append(on, pvNum(v*max(w, .75)))
 		}
 		s += ` stroke-dasharray="` + strings.Join(on, " ") + `"`
+	}
+	if l.ends != "" {
+		s += ` stroke-linecap="` + l.ends + `"`
+	}
+	if l.joins != "" {
+		s += ` stroke-linejoin="` + l.joins + `"`
 	}
 	if arrows {
 		if id := d.arrow(l.head, w, c); id != "" {

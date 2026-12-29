@@ -120,8 +120,9 @@ var (
 	pvTags = map[string]bool{"html": true, "head": true, "meta": true, "title": true, "style": true, "body": true, "section": true, "div": true, "p": true, "span": true, "b": true, "br": true,
 		"table": true, "colgroup": true, "col": true, "tbody": true, "tr": true, "td": true,
 		"svg": true, "defs": true, "path": true, "use": true, "circle": true, "text": true, "marker": true, "linearGradient": true, "radialGradient": true, "stop": true, "clipPath": true}
-	pvURLs = regexp.MustCompile(`url\(([^)]{0,40})`)
-	pvData = regexp.MustCompile(`^data:image/(png|jpeg|gif|webp);base64,`)
+	pvURLs   = regexp.MustCompile(`url\(([^)]{0,40})`)
+	pvStyles = regexp.MustCompile(`^([a-z-]+:[A-Za-z0-9#.,%() -]*(;|$))*$`)
+	pvData   = regexp.MustCompile(`^data:image/(png|jpeg|gif|webp);base64,`)
 )
 
 // pvHarmless fails where a page has an element, an attribute or an address
@@ -150,9 +151,15 @@ func pvHarmless(t testing.TB, page string) {
 			}
 			for _, a := range n.Attr {
 				switch {
+				case a.Key == "aria-label": // (a picture's own words)
 				case strings.HasPrefix(strings.ToLower(a.Key), "on"), a.Key == "src", a.Key == "srcdoc", a.Key == "href" && !strings.HasPrefix(a.Val, "#"):
 					t.Fatalf("%s=%q on a <%s>", a.Key, a.Val, n.Data)
-				case a.Key == "style" || strings.Contains(a.Val, "url("):
+				case a.Key == "style":
+					if !pvStyles.MatchString(a.Val) {
+						t.Fatalf("a style of more than names, words, numbers and colours: %q", a.Val)
+					}
+					css(a.Val)
+				case strings.Contains(a.Val, "url("):
 					css(a.Val)
 				}
 			}

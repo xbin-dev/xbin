@@ -8,24 +8,31 @@ import (
 	"strings"
 )
 
-// pvMedium is the table style PowerPoint gives a new table; the file only
-// has its name where nobody changed the table.
-const pvMedium = `<tblStyle><wholeTbl><tcTxStyle><schemeClr val="dk1"/></tcTxStyle><tcStyle><tcBdr>` +
-	`<left><ln w="12700"><solidFill><schemeClr val="lt1"/></solidFill></ln></left><right><ln w="12700"><solidFill><schemeClr val="lt1"/></solidFill></ln></right>` +
-	`<top><ln w="12700"><solidFill><schemeClr val="lt1"/></solidFill></ln></top><bottom><ln w="12700"><solidFill><schemeClr val="lt1"/></solidFill></ln></bottom>` +
-	`<insideH><ln w="12700"><solidFill><schemeClr val="lt1"/></solidFill></ln></insideH><insideV><ln w="12700"><solidFill><schemeClr val="lt1"/></solidFill></ln></insideV></tcBdr>` +
-	`<fill><solidFill><schemeClr val="ACC"><tint val="20000"/></schemeClr></solidFill></fill></tcStyle></wholeTbl>` +
-	`<band1H><tcStyle><fill><solidFill><schemeClr val="ACC"><tint val="40000"/></schemeClr></solidFill></fill></tcStyle></band1H>` +
-	`<band1V><tcStyle><fill><solidFill><schemeClr val="ACC"><tint val="40000"/></schemeClr></solidFill></fill></tcStyle></band1V>` +
-	`<lastCol><tcTxStyle b="on"><schemeClr val="lt1"/></tcTxStyle><tcStyle><fill><solidFill><schemeClr val="ACC"/></solidFill></fill></tcStyle></lastCol>` +
-	`<firstCol><tcTxStyle b="on"><schemeClr val="lt1"/></tcTxStyle><tcStyle><fill><solidFill><schemeClr val="ACC"/></solidFill></fill></tcStyle></firstCol>` +
-	`<lastRow><tcTxStyle b="on"><schemeClr val="lt1"/></tcTxStyle><tcStyle><fill><solidFill><schemeClr val="ACC"/></solidFill></fill></tcStyle></lastRow>` +
-	`<firstRow><tcTxStyle b="on"><schemeClr val="lt1"/></tcTxStyle><tcStyle><fill><solidFill><schemeClr val="ACC"/></solidFill></fill></tcStyle></firstRow></tblStyle>`
+// The table styles the file only has the name of where nobody changed them:
+// pvMedium is the one PowerPoint gives a new table, in an accent ACC; pvGrid
+// has lines alone.
+var (
+	pvMedium = `<tblStyle><wholeTbl><tcTxStyle><schemeClr val="dk1"/></tcTxStyle><tcStyle>` + pvBorders("lt1") + pvAccent(`<tint val="20000"/>`) + `</tcStyle></wholeTbl>` +
+		`<band1H><tcStyle>` + pvAccent(`<tint val="40000"/>`) + `</tcStyle></band1H><band1V><tcStyle>` + pvAccent(`<tint val="40000"/>`) + `</tcStyle></band1V>` +
+		pvHeading("lastCol") + pvHeading("firstCol") + pvHeading("lastRow") + pvHeading("firstRow") + `</tblStyle>`
+	pvGrid = `<tblStyle><wholeTbl><tcTxStyle><schemeClr val="tx1"/></tcTxStyle><tcStyle>` + pvBorders("tx1") + `</tcStyle></wholeTbl></tblStyle>`
+)
 
-const pvGrid = `<tblStyle><wholeTbl><tcTxStyle><schemeClr val="tx1"/></tcTxStyle><tcStyle><tcBdr>` +
-	`<left><ln w="12700"><solidFill><schemeClr val="tx1"/></solidFill></ln></left><right><ln w="12700"><solidFill><schemeClr val="tx1"/></solidFill></ln></right>` +
-	`<top><ln w="12700"><solidFill><schemeClr val="tx1"/></solidFill></ln></top><bottom><ln w="12700"><solidFill><schemeClr val="tx1"/></solidFill></ln></bottom>` +
-	`<insideH><ln w="12700"><solidFill><schemeClr val="tx1"/></solidFill></ln></insideH><insideV><ln w="12700"><solidFill><schemeClr val="tx1"/></solidFill></ln></insideV></tcBdr></tcStyle></wholeTbl></tblStyle>`
+func pvAccent(change string) string {
+	return `<fill><solidFill><schemeClr val="ACC">` + change + `</schemeClr></solidFill></fill>`
+}
+
+func pvHeading(part string) string {
+	return `<` + part + `><tcTxStyle b="on"><schemeClr val="lt1"/></tcTxStyle><tcStyle>` + pvAccent("") + `</tcStyle></` + part + `>`
+}
+
+func pvBorders(color string) string {
+	s := "<tcBdr>"
+	for _, side := range []string{"left", "right", "top", "bottom", "insideH", "insideV"} {
+		s += `<` + side + `><ln w="12700"><solidFill><schemeClr val="` + color + `"/></solidFill></ln></` + side + `>`
+	}
+	return s + "</tcBdr>"
+}
 
 // tableStyle is a table's style by its id: the file's, or what PowerPoint
 // has under that name.
@@ -76,13 +83,25 @@ func (s *pvSlide) table(tbl *pvNode, part string) string {
 		}
 	}
 	var b strings.Builder
-	b.WriteString(`<table style="width:` + d.cq(all) + `"><colgroup>`)
+	b.WriteString(`<table style="width:` + d.cq(all))
+	apart := "" // what each cell says for itself
+	if on("rtl") {
+		b.WriteString(";direction:rtl")
+		apart = ";direction:ltr"
+	}
+	b.WriteString(`"><colgroup>`)
 	for _, w := range cols {
 		b.WriteString(`<col style="width:` + d.cq(w) + `">`)
 	}
 	b.WriteString("</colgroup>")
+	wide := len(cols)
+	room := func(places int) {
+		if d.grid += places; d.grid > pvMaxGrid {
+			d.over = true
+		}
+	}
 	for i, r := range rows {
-		if d.full(s.b.Len() + b.Len()) {
+		if room(wide); d.full(s.b.Len() + b.Len()) {
 			break
 		}
 		b.WriteString(`<tr style="height:` + d.cq(min(max(r.f("h", 0), 0), 1e9)) + `">`)
@@ -91,7 +110,10 @@ func (s *pvSlide) table(tbl *pvNode, part string) string {
 			if tc.name != "tc" {
 				continue
 			}
-			c++
+			if c++; c >= wide {
+				wide++
+				room(i + 1)
+			}
 			if xmlTrue(tc.a("hMerge")) || xmlTrue(tc.a("vMerge")) || d.full(s.b.Len()+b.Len()) {
 				continue
 			}
@@ -155,13 +177,15 @@ func (s *pvSlide) table(tbl *pvNode, part string) string {
 				}
 			}
 			b.WriteString("<td")
-			if n := int(tc.f("gridSpan", 1)); n > 1 && n <= 1000 {
+			if n := min(int(tc.f("gridSpan", 1)), wide-c); n > 1 {
 				fmt.Fprintf(&b, ` colspan="%d"`, n)
 			}
-			if n := int(tc.f("rowSpan", 1)); n > 1 && n <= 5000 {
-				fmt.Fprintf(&b, ` rowspan="%d"`, n)
+			down := max(min(int(tc.f("rowSpan", 1)), len(rows)-i), 1)
+			if down > 1 {
+				fmt.Fprintf(&b, ` rowspan="%d"`, down)
 			}
-			b.WriteString(` style="padding:` + d.cq(cp.f("marT", 45720)) + " " + d.cq(cp.f("marR", 91440)) + " " + d.cq(cp.f("marB", 45720)) + " " + d.cq(cp.f("marL", 91440)))
+			above, below := cp.f("marT", 45720), cp.f("marB", 45720)
+			b.WriteString(` style="padding:` + d.cq(above) + " " + d.cq(cp.f("marR", 91440)) + " " + d.cq(below) + " " + d.cq(cp.f("marL", 91440)) + apart)
 			switch fill.kind {
 			case 's':
 				b.WriteString(";background:" + fill.c.css())
@@ -193,6 +217,25 @@ func (s *pvSlide) table(tbl *pvNode, part string) string {
 				p.bold = p.bold || bold
 			}})
 			d.around = 0
+			if css, turn := pvTurned(cp.a("vert")); css != "" { // a heading on its side: as long as its cell is high
+				high := -above - below
+				for _, r := range rows[i : i+down] {
+					high += r.f("h", 0)
+				}
+				css += "height:" + d.cq(max(high, 0)) + ";margin:"
+				switch at := cp.a("anchor"); {
+				case at == "ctr":
+					css += "0 auto"
+				case (at == "b") == (turn == 0):
+					css += "0"
+				default:
+					css += "0 0 0 auto"
+				}
+				if turn != 0 {
+					css += ";transform:rotate(" + pvNum(turn) + "deg)"
+				}
+				text = `<div style="` + css + `">` + text + "</div>"
+			}
 			b.WriteString(text + "</td>")
 		}
 		b.WriteString("</tr>")
