@@ -424,6 +424,9 @@ func (k *formulaCheck) readsItself(sheet, col, row int, c *viewCell) (is bool) {
 // why says why a formula that is right has no result here.
 func (k *formulaCheck) why(sheet int, c *viewCell) string {
 	is := notCalculated
+	if text := k.b.sheets[sheet].data.formulas[c.f-1].text; strings.Contains(text, "[") && slices.ContainsFunc(splitFormula(text), func(p formulaPiece) bool { return p.kind == ftSheet && strings.Contains(p.s, "[") }) {
+		return "not calculated here: it reads another workbook, which has to be where it says when Excel opens this one"
+	}
 	k.follow(sheet, c, func(s, x, y int, other *viewCell) bool {
 		if k.wrong(s, x, y, other) != "" {
 			is = fmt.Sprintf("not calculated here, as it reads %s%s, which is wrong", sheetPrefix(k.b.sheets[s].Name, ""), cellName(x, y))
