@@ -313,6 +313,9 @@ func (p *formulaParser) onSheet(on string) *formulaNode {
 	if strings.ContainsAny(on, "[]") { // another workbook's
 		return p.fail()
 	}
+	if on == "#REF" && t.kind >= ftCell { // (of a sheet that was deleted)
+		return &formulaNode{op: foError, s: "#REF!"}
+	}
 	first, last, several := strings.Cut(on, ":")
 	switch t.kind {
 	case ftCell, ftCols, ftRows:

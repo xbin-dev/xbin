@@ -78,6 +78,9 @@ func nextPiece(f string) (kind byte, n int) {
 	case c == '#':
 		for _, e := range formulaErrors {
 			if strings.HasPrefix(f, e) {
+				if e == "#REF!" && len(f) > len(e) && (isWordByte(f[len(e)]) || f[len(e)] == '$') {
+					return ftSheet, len(e) // #REF!A1: the sheet was deleted
+				}
 				return ftError, len(e)
 			}
 		}
@@ -375,7 +378,7 @@ func plainName(s string) string {
 		switch {
 		case strings.HasPrefix(s, "_xlfn."), strings.HasPrefix(s, "_xlws."), strings.HasPrefix(s, "_xlpm."):
 			s = s[6:]
-		case strings.HasPrefix(s, "_xludf."):
+		case strings.HasPrefix(s, "_xludf."), strings.HasPrefix(s, "_xleta."): // (the last: one that is given to another by its name)
 			s = s[7:]
 		default:
 			return s

@@ -9,6 +9,7 @@
 package main
 
 import (
+	"slices"
 	"sort"
 	"strings"
 )
@@ -164,12 +165,10 @@ func (s *calcSheet) hides(a calcArea) bool {
 	if s.d.Cut {
 		return true
 	}
-	for _, h := range s.d.holes {
-		if int(a.c1) <= h[2] && int(a.c2) >= h[0] && int(a.r1) <= h[3] && int(a.r2) >= h[1] {
-			return true
-		}
+	in := func(h rect) bool {
+		return int(a.c1) <= h[2] && int(a.c2) >= h[0] && int(a.r1) <= h[3] && int(a.r2) >= h[1]
 	}
-	return false
+	return slices.ContainsFunc(s.d.holes, in) || slices.ContainsFunc(s.d.mayFill, in)
 }
 
 // ready: the cell's value is there. If it is to be calculated first, all of

@@ -129,9 +129,12 @@ type sheetData struct {
 	given     []span  // the widths the file has, before they were
 	calcDone  bool    // its formulas have what results there are to have (sheet_calc.go)
 
-	arrays    map[int32]rect // of the formulas that fill several cells, or are array formulas: which ones they fill
-	holes     []rect         // cells such a formula fills that aren't in cells: there are too many
-	off       []float32      // for each cell, how far Excel's result may be from the one calculated here (nil: nowhere)
+	arrays    map[int32]rect      // of the formulas that fill several cells, or are array formulas: which ones they fill
+	dynamic   []int32             // those of them that fill as many cells as they have values
+	grow      map[int32]spillRoom // and the cells they may fill, where that isn't known (sheet_spill.go)
+	holes     []rect              // cells such a formula fills that aren't in cells: there are too many
+	mayFill   []rect              // cells that one may fill whose values only Excel counts (sheet_spill.go): they are no part of the sheet yet
+	off       []float32           // for each cell, how far Excel's result may be from the one calculated here (nil: nowhere)
 	split     map[string][]formulaPiece
 	splitSize int
 }
@@ -231,6 +234,7 @@ func (b *viewBook) readSheet(ctx context.Context, data []byte, sh *viewSheet) er
 	}
 	b.readBeside(ctx, p, sh, d)
 	sh.data = d
+	b.mayGrow(ctx, data, sh, b.recalc)
 	sh.outdate()
 	return nil
 }
@@ -297,6 +301,7 @@ type sheetReader struct {
 	inReading             bool
 	fShared, fRef         string
 	fKind                 string // shared, array, dataTable
+	dynamic               bool   // the cell's formula fills others by itself, if it is an array formula
 	hasFormula            bool
 	filling               []int32 // the formulas that fill cells further down, or right, too
 	shared                map[string]sharedFormula
@@ -475,7 +480,7 @@ func (r *sheetReader) startCell(t xml.StartElement) {
 	r.col = c
 	s, _ := strconv.Atoi(attr(t, "s"))
 	r.cell = viewCell{c: int32(c), s: int32(max(s, 0))}
-	r.cellType = attr(t, "t")
+	r.cellType, r.dynamic = attr(t, "t"), attr(t, "cm") != ""
 	r.rich = r.cellType == "e" && attr(t, "vm") != ""
 	r.value.Reset()
 	r.formula.Reset()
