@@ -139,6 +139,9 @@ part('a low tile', async () => {
   await page.setViewportSize({ width: 566, height: 700 }); const tall = await page.isVisible('#msg');
   await page.focus('#msg'); await page.setViewportSize({ width: 566, height: 316 }); const typing = await page.isVisible('#msg');
   await page.click('#prev-close');
+  await page.evaluate(() => { window.__files['r.html'] = { bytes: 9, version: 1, mime: 'text/html', content: '<p>a report</p>' }; }); await files(page); await again(page); await page.click(`${row('r.html')} [data-fm]`); await page.click('.rowmenu [data-action=render]'); await page.waitForSelector('#prevframe:not([hidden])'); await page.click('#prev-max');
+  ok('…of a report it stays: one looks at it and asks for a change', await page.isVisible('#msg'));
+  await page.click('#prev-close');
   ok('in a low tile large is larger: the message box makes room, but while somebody writes in it', large > was + 20 && !box && tall && typing && await page.isVisible('#msg'), `${was} then ${large}; ${[box, tall, typing].join()}`);
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
@@ -187,7 +190,9 @@ part('what doesn\'t come', async () => {
   ok('a newer version that doesn\'t come: the one that is shown stays, and says so', Object.values(newer).every((s) => s === 'A newer version didn’t load: other documents are being readTry again | true | true | Damaged: it can’t be read | true'), JSON.stringify(newer));
   // one that is left doesn't ask any more
   await go(page, 'pack.zip'); await page.evaluate(() => { window.__n = 0; window.__fail = (q) => { if (q === 'drawn') window.__n++; return null; }; }); await page.waitForTimeout(1700);
-  ok('…and one that was left isn\'t asked for again', (await page.evaluate(() => window.__n)) === 0);
+  const drawn = await page.evaluate(() => window.__n);
+  await page.evaluate(() => { window.__n = 0; window.__fail = (q) => { if (/^file notes/.test(q)) window.__n++; return 'net'; }; }); await go(page, 'notes.md'); await page.waitForSelector('#conv .shsay'); await go(page, 'pack.zip'); const before = await page.evaluate(() => window.__n); await page.waitForTimeout(1700);
+  ok('…and one that was left isn\'t asked for again', drawn === 0 && before === 1 && (await page.evaluate(() => window.__n)) === 1, `${drawn}, ${before}, ${await page.evaluate(() => window.__n)}`);
   // for good: said, and no button
   await page.evaluate(() => { delete window.__files['notes.md'].content; window.__fail = (q) => (/^file notes/.test(q) ? { status: 404, error: 'no such file' } : null); });
   await go(page, 'notes.md'); await page.waitForSelector('#conv .shsay');
@@ -210,6 +215,8 @@ part('a text beside its view', async () => {
   const texts = () => page.evaluate(() => window.__texts.splice(0).join());
   await go(page, 'table.csv'); await page.waitForSelector('#conv .shc[data-r="2"]');
   ok('a table is there without its text being asked for first', (await texts()) === '');
+  await page.evaluate(() => { window.__slow = (q) => (/^file /.test(q) ? 60000 : 0); }); await page.click('#fl-view'); await page.waitForTimeout(40); await page.click('#fl-view'); await page.waitForSelector('#conv .shc[data-r="2"]');
+  ok('…asked for and not waited for, it is given up', (await left(page)).join() === 'file table.csv', (await texts()));
   const early = await page.evaluate(() => { const has = (q) => !!document.querySelector(q); window.__slow = (q) => (/^file /.test(q) ? 50 : 0); document.querySelector('#fl-view').click(); return has('#fl-body') || has('#fl-save') || !has('#fl-dl') || document.querySelector('#conv .empty').checkVisibility({ visibilityProperty: true }); });
   await page.waitForSelector('#fl-body');
   ok('…it is when one wants to edit it; nothing can be typed before it is there, nor is it said that it loads where it comes at once', !early && (await page.inputValue('#fl-body')) === 'a,b\n1,2\n' && (await texts()) === 'table.csv');
@@ -230,6 +237,17 @@ part('a text beside its view', async () => {
   await page.evaluate(() => { window.__fail = () => null; });
   await page.waitForFunction(() => document.querySelector('#fl-body').value === 'a,b\n1,10\n', null, { timeout: 4000 });
   ok('…one that doesn\'t come: said beside the one there is, until it does', why === 'A newer version didn’t load: no connection' && kept === 'a,b\n1,9\n' && (await page.textContent('#fl-err')) === '', why);
+  // the way to its view while it doesn't come: nothing is said of the text there
+  await go(page, 'mark.svg'); await page.waitForSelector('#conv .fvpic img'); await page.evaluate(() => { window.__fail = (q) => (/^file /.test(q) ? 'net' : null); window.__files['table.csv'].version = 5; });
+  await go(page, 'table.csv'); await page.waitForSelector('#conv .shc[data-r="2"]'); await page.click('#fl-view'); await page.waitForSelector('#conv .shsay'); await page.click('#fl-view'); await page.waitForSelector('#conv .shc[data-r="2"]');
+  ok('…of a text that doesn\'t come nothing is said beside its view', !(await page.$('#conv .shsay')) && !(await page.$('#fl-err')) && !!(await page.$('#fl-dl')));
+  // written twice while it is on its way: the first answer isn't waited for, which is no failure; its head is whole meanwhile
+  await page.evaluate(() => { window.__fail = () => null; window.__slow = (q) => (/^file notes/.test(q) ? 150 : 0); window.__says = []; new MutationObserver(() => { const t = document.querySelector('#conv #fl-err, #conv .shsay')?.textContent; if (t) window.__says.push(t); }).observe(document.querySelector('#conv'), { subtree: true, childList: true, characterData: true }); });
+  await go(page, 'notes.md'); const head = !!(await page.$('#fl-dl')) && !(await page.$('#fl-body'));
+  for (const v of [2, 3]) { await page.evaluate((v) => { Object.assign(window.__files['notes.md'], { version: v, content: `# v${v}` }); }, v); await again(page); }
+  await page.waitForFunction(() => document.querySelector('#fl-body')?.value === '# v3');
+  ok('…one that is written again while it is asked for: nothing is said of that, and its head is there at once', head && (await page.evaluate(() => window.__says.length)) === 0, `${head} ${await page.evaluate(() => window.__says.join())}`);
+  await page.evaluate(() => { window.__slow = () => 0; });
   // one with nothing in it is to be written in, too
   const empty = async () => page.waitForSelector('#fl-body', { timeout: 1500 }).then(async () => (await page.inputValue('#fl-body')) === '' && page.isEditable('#fl-body') && !!(await page.$('#fl-save')), () => false);
   await go(page, 'empty.txt'); const plain = await empty();

@@ -189,6 +189,12 @@ part('rows nobody waits for', async () => {
   ok('…that is no failure, and nothing is said', (await note(page)) === '');
   await never(''); await there(5000); await is(5003);
   ok('…back there they are asked for once more', (await asked(page)).includes('ledger.xlsx 0 5001'));
+  // (those that come next are asked for before they are in sight)
+  await never(' 201 '); await sheet(page, 'ledger.xlsx'); await asked(page); await left(page);
+  for (const r of [120, 121, 122, 123, 124, 125]) { await there(r); await page.waitForTimeout(30); }
+  const next = (await asked(page)).filter((q) => / 201$/.test(q)).length;
+  ok('…the next ones once, however long they take', next === 1 && (await left(page)).length === 0, String(next));
+  await never(''); await there(5000); await is(5003);
   // a range is copied whole, whatever one looks at meanwhile
   await page.evaluate(() => { window.__copies = []; window.xbin.copy = async ({ text }) => { window.__copies.push(text); return true; }; });
   await page.click('#conv .shc[data-r="5003"][data-c="2"]'); await there(6000); await is(6003); await page.click('#conv .shc[data-r="6003"][data-c="2"]', { modifiers: ['Shift'] });
@@ -200,6 +206,10 @@ part('rows nobody waits for', async () => {
   await page.waitForFunction(() => document.querySelector('#conv .shtab[data-sheet="2"]')?.ariaSelected === 'true' && document.querySelector('#conv .shgrid:not(.shghost)'));
   await never(''); await page.click('#conv .shtab[data-sheet="1"]'); await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="2"][data-c="2"]')?.textContent === 'over a hidden column');
   ok('a sheet that was left before it came is given up too; it comes when one is back', (await left(page)).join() === 'merged.xlsx 1 1 v1' && !(await page.$('#conv .shsay')));
+  await sheet(page, 'merged.xlsx', 2); await never('^merged.xlsx (1 1|2 5001) '); await left(page);
+  await page.$eval('#conv .shgrid', (g) => { g.scrollTop = 22 * 5010; }); await page.waitForFunction(() => window.__asked.includes('merged.xlsx 2 5001'));
+  await page.click('#conv .shtab[data-sheet="1"]'); const rows = await left(page); await page.waitForFunction(() => window.__asked.filter((q) => q === 'merged.xlsx 1 1').length > 2); await page.click('#conv .shtab[data-sheet="0"]');
+  ok('…the rows of the one that was left as well, and it itself for one that is here', rows.join() === 'merged.xlsx 2 5001 v1' && (await left(page)).join() === 'merged.xlsx 1 1 v1', rows.join());
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 });

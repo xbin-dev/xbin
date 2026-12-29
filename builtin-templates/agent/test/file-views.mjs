@@ -20,8 +20,8 @@ part('panel', async () => { // --- a workbook in the panel
   const framed = (at) => page.$eval(at, (e) => `${e.getAttribute('name')} ${getComputedStyle(e).boxShadow !== 'none'} ${e.offsetWidth + parseFloat(getComputedStyle(e).marginLeft) * 2}`);
   const play = [await framed(`${row('call.mp3')} .fopen bx-icon`), await framed(`${row('paper.pdf')} .fopen bx-icon`)];
   await go(page, 'call.mp3'); await page.waitForSelector('#conv .fvw audio'); await page.click('#fl-large'); await page.waitForSelector('#preview audio'); play.push(await framed('#prev-icon'));
-  await page.click('#prev-close'); await asked(page);
-  ok('…a sound\'s and a film\'s is the play mark in a frame, in the pane\'s head too', play.join() === 'play true 16,doc false 16,play true 16', play.join());
+  await page.click('#prev-close'); await asked(page); play.push((await framed('#prev-icon')).split(' ')[1]); // (the pane is a report's again)
+  ok('…a sound\'s and a film\'s is the play mark in a frame, in the pane\'s head too', play.join() === 'play true 16,doc false 16,play true 16,false', play.join());
   await go(page, 'book.xlsx');
   await page.waitForSelector('#conv .shc[data-r="5"]');
   ok('a workbook opens as its first sheet: letters, numbers, cells', (await cell(page, 5, 1)) === '5' && (await cell(page, 2, 4)) === 'text' && (await page.$$eval('#conv .shl', (e) => e.map((x) => x.textContent).join(''))) === 'ABCD');
@@ -187,6 +187,8 @@ part('documents', async () => { // --- a PDF, a Word document, what has no view
   await go(page, 'letter.docx');
   await page.waitForSelector('#conv .fvw iframe');
   ok('…on a desk of this page\'s own colour', (await page.$eval('#conv .fvw iframe', (e) => e.srcdoc)).includes('<style>:root{--desk:#0B0C12;--desk-ink:rgb(163 166 182)}</style>'));
+  await page.evaluate(() => { document.documentElement.style.setProperty('--bx-muted', '</style><b>'); }); await go(page, 'letter.docx'); await page.waitForSelector('#conv .fvw iframe');
+  ok('…which can say nothing but a colour', (await page.$eval('#conv .fvw iframe', (e) => e.srcdoc)).includes('<style>:root{--desk:#0B0C12}</style>'));
   const fr = await page.$eval('#conv .fvw iframe', (e) => ({ box: e.getAttribute('sandbox'), src: e.srcdoc.slice(0, 120) }));
   ok('a Word document is a page in a frame that may do nothing', fr.box === '' && fr.src.startsWith('<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\''), JSON.stringify(fr));
   ok('…it is read', (await page.frameLocator('#conv .fvw iframe').locator('#p').textContent()) === 'Dear Ada');
@@ -219,6 +221,10 @@ part('documents', async () => { // --- a PDF, a Word document, what has no view
   await page.waitForFunction(() => [...document.querySelectorAll('#conv .pg img')].filter((i) => i.complete).length === 3);
   const wide = await page.$$eval('#conv .pg', (e) => e.map((x) => x.offsetWidth)), of = await asked(page);
   ok('a scan is its pages, the first of them and those after it; a slip of paper isn\'t blown up', of[0] === 'pages scan.tif v3' && of.filter((x) => /^page /.test(x)).length === 3 && count === '1 / 3' && wide[0] === wide[1] && wide[2] < wide[0] / 1.5, `${of.join()} ${wide.join()}`);
+  await page.evaluate(() => { window.__fail = (q) => (/^pages scan/.test(q) ? { status: 503, error: 'other documents are being read: try again' } : null); });
+  await go(page, 'scan.tif'); await page.waitForSelector('#conv .shsay');
+  ok('…one that can\'t be read just now isn\'t one of another kind', (await page.textContent('#conv .shsay span')) === 'Other documents are being read' && !(await asked(page)).some((q) => /^raw/.test(q)));
+  await page.evaluate(() => { window.__fail = () => null; }); await files(page); await asked(page);
   await go(page, 'odd.tif');
   await page.waitForFunction(() => /This kind of TIFF can’t be shown/.test(document.querySelector('#conv .pgv')?.textContent || ''));
   ok('…of a kind that isn’t read there the file itself is tried; what this browser can’t show is said, and can be downloaded', (await asked(page)).join() === 'pages odd.tif v3,raw odd.tif v3' && !(await page.$('#conv [data-way]')) && !!(await page.$('#fl-dl')));

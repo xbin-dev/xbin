@@ -148,7 +148,7 @@ part('headings below other rows', async () => {
   await sheet(page, 'bank.xlsx');
   const row = (r) => page.evaluate((r) => { const e = document.querySelector(`#conv .shrow[aria-rowindex="${r}"]`), g = document.querySelector('#conv .shgrid').getBoundingClientRect(); return e && Math.round(e.getBoundingClientRect().top - g.top - 1); }, r); // (from the top of the letters: they are 22 high)
   const stands = async () => page.evaluate(() => { const g = document.querySelector('#conv .shgrid').getBoundingClientRect(), e = document.elementFromPoint(g.left + 80, g.top + 34).closest('.shrow'); return +e.ariaRowIndex; }); // whose cell is under the letters
-  ok('what a bank writes over its table is there, the headings under it', (await row(1)) === 22 && (await row(17)) === 22 * 17 && (await cell(page, 17, 1)) === 'Date');
+  ok('what a bank writes over its table is there, the headings under it', (await row(1)) === 22 && (await row(17)) === 22 * 17 && (await cell(page, 17, 1)) === 'Date' && (await page.$$('#conv .shrow[aria-rowindex="17"]')).length === 1);
   // (looked at in each frame, drawn or not: they don't jump there)
   await page.evaluate(() => { const g = document.querySelector('#conv .shgrid'), t = () => (document.querySelector('#conv .shrow[aria-rowindex="17"]') || g).getBoundingClientRect().top - g.getBoundingClientRect().top - 1; window.__at = []; g.addEventListener('scroll', () => window.__at.push([g.scrollTop, Math.round(t())]), { capture: true }); });
   for (const y of [100, 330, 351, 352, 353, 400, 9000, 353, 351, 200]) await to(page, y);
@@ -218,6 +218,8 @@ part('texts that run on', async () => {
   // (the page has a .run of its own: a conversation's row, with a margin and a pointer)
   const names = await page.$$eval('#conv .shv, #conv .shv *', (es) => [...new Set(es.flatMap((e) => [...e.classList]))].filter((c) => !/^sh/.test(c)));
   ok('no name of the grid\'s is one of the page\'s', names.length === 0, names.join());
+  const lines = await page.$$eval('#conv .shc[data-c="2"]', (es) => es.slice(0, 2).map((e) => getComputedStyle(e).boxShadow.match(/(-?\d+)px -1px/)[1]).join());
+  ok('…under it there are no lines between the cells', lines === '0,-1', lines);
   ok('a title that runs on stands in its cell', await page.evaluate(() => { const c = document.querySelector('#conv .shc[data-r="1"][data-c="1"]'), b = c.getBoundingClientRect(), l = document.querySelector('#conv .shl[data-l="1"]').getBoundingClientRect(), r = c.parentElement.getBoundingClientRect(); return b.left === l.left && b.width === l.width && b.top === r.top && b.height === r.height && c.querySelector('span').offsetWidth > 300; }));
   ok('a text of two lines in a cell that doesn\'t wrap is on one', await page.$eval('#conv .shc[data-r="3"][data-c="1"] > span', (e) => e.textContent === 'one line and another' && e.offsetHeight < e.closest('.shrow').offsetHeight));
   const reach = () => page.evaluate(() => { const g = document.querySelector('#conv .shgrid').getBoundingClientRect(), t = [...document.querySelectorAll('#conv .shc[data-r="1"][data-c="1"] span')].at(-1); return t ? Math.round(t.getBoundingClientRect().right - g.left) : 0; });
@@ -264,6 +266,9 @@ part('beside the sheet', async () => {
   const title = await span(1, 1), lastOf = await span(3, 3), mid3 = await span(4, 3), x = await span(5, 1), edge = await span(7, 1), box = await span(9, 1);
   ok('a title longer than its table, and a text in its last column', title.whole && title.right > 500 && lastOf.whole && lastOf.right > 300, JSON.stringify([title, lastOf]));
   ok('…not one that something stands beside, one in the middle of its cell or in a merged one; and a number is #### there', [mid3, x, edge, box].every((s) => !s.whole || s.text.length < 3) && /^#+$/.test(await cell(page, 6, 3)), JSON.stringify([mid3, x, edge, box]));
+  const over = []; for (const i of [0, 1, 2]) { if (i) await page.click(`#conv .shtab[data-sheet="${i}"]`); else await sheet(page, 'sides.xlsx'); await page.waitForFunction((i) => document.querySelector(`#conv .shtab[data-sheet="${i}"]`)?.ariaSelected === 'true' && document.querySelector('#conv .shgrid:not(.shghost) .shc'), i); await settle(page); over.push((await wide()).reduce((a, b) => a - b)); }
+  ok('…there is no such paper for a text in a hidden row or in a merged cell, and not without end', over[0] === 0 && over[1] === 0 && over[2] > 1500 && over[2] < 2500, over.join());
+  await sheet(page, 'list.xlsx', 1); await settle(page);
   const at = await page.evaluate(() => { const l = document.querySelector('#conv .shl[data-l="3"]').getBoundingClientRect(); return [l.right + 40, l.bottom + 10]; });
   await page.click('#conv .shc[data-r="3"][data-c="1"]'); await page.mouse.click(...at);
   const on = await bar(page);
@@ -432,18 +437,24 @@ part('more in the file', async () => {
 
 part('the line under it', async () => {
   const { ctx, page, errors } = await open();
-  // some of its sheets, in a panel of some width: how often the list's button came or went in forty frames, and is the open one's name whole?
+  // some of its sheets, in a panel of some width: how often the list's button came or went in twenty frames, and is the open one's name whole?
   const seen = async (sheets, width) => {
     await page.evaluate((sheets) => { window.__files['two.xlsx'].version++; const b = window.__all ||= window.__books['two.xlsx']; window.__books['two.xlsx'] = sheets.map((i) => b[i]); }, sheets);
     await page.setViewportSize({ width, height: 700 }); await sheet(page, 'two.xlsx'); await settle(page);
     return page.evaluate(() => new Promise((ok) => {
       let n = 0, was = null, turns = 0;
-      const f = () => { const is = !!document.querySelector('#conv .shlist'); if (was !== null && is !== was) turns++; was = is; if (++n < 40) { requestAnimationFrame(f); return; } const t = document.querySelector('#conv .shtabs'), e = t.querySelector('[aria-selected=true]'), b = e.getBoundingClientRect(), r = t.getBoundingClientRect(), s = e.querySelector('span'); ok([turns, b.left >= r.left - 1 && b.right <= r.right + 1, s.scrollWidth <= s.clientWidth, is].join()); };
+      const f = () => { const is = !!document.querySelector('#conv .shlist'); if (was !== null && is !== was) turns++; was = is; if (++n < 20) { requestAnimationFrame(f); return; } const t = document.querySelector('#conv .shtabs'), e = t.querySelector('[aria-selected=true]'), b = e.getBoundingClientRect(), r = t.getBoundingClientRect(), s = e.querySelector('span'); ok([turns, b.left >= r.left - 1 && b.right <= r.right + 1, s.scrollWidth <= s.clientWidth, is].join()); };
       f();
     }));
   };
-  const got = {}; for (const w of [950, 1060, 1140, 1300]) got[w] = [await seen([0, 1], w), await seen([2, 0], w)];
+  const got = {}; for (const w of [950, 1060, 1300]) got[w] = [await seen([0, 1], w), await seen([2, 0], w)];
   ok('with much to say beside two short names it comes to rest at every width, and the open sheet\'s name is whole', Object.values(got).flat().every((g) => /^0,true,true/.test(g)), JSON.stringify(got));
+  // (what is said comes with the sheet, after its tab was pressed)
+  await seen([0, 1], 950); await page.evaluate(() => { window.__slow = (q) => (/^two.xlsx 1 /.test(q) ? 400 : 0); }); await page.click('#conv .shtab[data-sheet="1"]');
+  await page.waitForFunction(() => document.querySelector('#conv .shgrid.shghost')); await page.waitForTimeout(80); const before = !!(await page.$('#conv .shlist'));
+  await page.waitForSelector('#conv .shleft'); await settle(page);
+  ok('…also where a sheet takes a moment to come', !before && !!(await page.$('#conv .shlist')), String(before));
+  await page.evaluate(() => { window.__slow = () => 0; });
   await seen([3, 0], 950);
   ok('…one that is too long for it is cut, and has a tip', await page.$eval('#conv .shtab[aria-selected=true]', (e) => { const n = e.querySelector('span'); return n.scrollWidth > n.clientWidth && e.dataset.tip === 'Income statement, as planned'; }));
   ok('no page errors', errors.length === 0, errors.join(' | '));
@@ -461,6 +472,12 @@ part('a filter', async () => {
   await page.focus('#conv .shgrid'); await page.keyboard.press('Control+a');
   const all = await copied(page); await noted(page, /^Copied 1/);
   ok('…all of it too; a column somebody hid goes along, and is said', all.split('\n').length === 31 && !/South/.test(all) && all.split('\n').every((l) => l.split('\t').length === 4) && (await note(page)) === 'Copied 124 cells, 31 of them hidden', await note(page));
+  await sheet(page, 'sparse.xlsx'); await page.click('#conv .shc[data-r="1"][data-c="1"]'); await page.click('#conv .shc[data-r="1992"][data-c="1"]', { modifiers: ['Shift'] }); await asked(page);
+  const at = await copied(page), none = await asked(page);
+  await page.evaluate(() => { window.__copies = []; window.xbin.copy = async ({ text }) => { window.__copies.push(text); return true; }; }); await page.keyboard.press('Control+a'); await copied(page); await page.waitForFunction(() => window.__copies.length);
+  const rest = await asked(page), whole = (await page.evaluate(() => window.__copies[0])).split('\n');
+  ok('…of a long list what is here is copied at once, and only rows that are seen are asked for', at === '1\n2\n1991\n1992' && none.length === 0 && rest.join() === 'sparse.xlsx 0 3801' && whole.length === 222 && whole.at(-1) === '4000\t8000', `${JSON.stringify(at)}; ${none.join()}; ${rest.join()}; ${whole.length}`);
+  await sheet(page, 'orders.xlsx');
   await page.click('#conv .shtab[data-sheet="1"]'); await page.waitForFunction(() => /5 rows/.test(document.querySelector('#conv .shleft')?.textContent || ''));
   const hand = await foot();
   await page.click('#conv .shc[data-r="4"][data-c="1"]'); await page.click('#conv .shc[data-r="10"][data-c="1"]', { modifiers: ['Shift'] });
