@@ -2,7 +2,8 @@
 // while the scripted coding agent works on apps/crawler and saves, the tile
 // window's status bar shows "Reload held" with the count of changed files
 // and Reload now; Reload now builds and reloads the tile (the chip goes,
-// the agent still works); the turn's end lets the tile go (no chip). Then
+// the agent still works), and one that fails stays on the tile's card until
+// one goes well; the turn's end lets the tile go (no chip). Then
 // the setting's row in the settings window's Workspace → Coding agents:
 // on by default, its switch writes agentTurnHold, and back.
 const { URL, login, closeCtx, settle, sh, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, shotEl, checker, showPickers, sleep } = require('../lib');
@@ -63,6 +64,24 @@ async function turnHold(browser) {
     check(cleared.held && cleared.changed === 0 && !cleared.shown, `still held, nothing waits, no chip (${JSON.stringify(cleared)})`);
     check((await fr(page, TILE, (f) => f.agent().status)) === 'running', 'the agent works on');
     await shotEl(page, POP, 'turn-hold-after-reload-now');
+
+    // ---- a build now that fails says so on the card, and the page's reload doesn't take it away ----
+    const FILE = `${URL}/api/xbin/code/file?component=${encodeURIComponent(TILE)}&file=${encodeURIComponent('backend/server.js')}`;
+    const good = await (await A.ctx.request.get(FILE)).json();
+    const save = async (content, base) => {
+      const r = await A.ctx.request.put(FILE, { data: { content, base } }); if (!r.ok()) throw new Error(`saving the backend: ${r.status()} ${await r.text()}`);
+      await waitFor(page, (t) => { const h = t.frameFor('apps/crawler')?.testApi().hold; return h && h.shown && h.state.changed === 1; }, null, { timeout: 20000, polling: 100, label: 'the save waits' });
+      await page.locator(NOW).click();
+      return (await r.json()).rev;
+    };
+    const overlay = page.locator(`bx-frame[src="${TILE}"] .overlay`).first();
+    const bad = await save('this is no script\n', good.rev);
+    await waitFor(page, (t) => { const h = t.frameFor('apps/crawler')?.testApi().hold; return h && !h.busy && h.last && !h.last.ok; }, null, { timeout: 60000, polling: 100, label: 'Reload now answered that it failed' });
+    await waitFor(page, (t) => !t.frameFor('apps/crawler')?.testApi().hold.shown, null, { timeout: 10000, polling: 100, label: 'nothing waits' }); await settle(page);
+    check(await overlay.count() === 1 && /build failed/.test(await overlay.innerText()), 'a Reload now that fails stays on the card, with the reason'); await shotEl(page, `bx-frame[src="${TILE}"]`, 'turn-hold-failed-now');
+    await save(good.content, bad);
+    await waitFor(page, (t) => { const h = t.frameFor('apps/crawler')?.testApi().hold; return h && !h.busy && h.last?.ok; }, null, { timeout: 60000, polling: 100, label: 'Reload now went well' }); await settle(page);
+    check(await overlay.count() === 0, 'and goes with one that works');
 
     // ---- the turn ends: the tile is let go ----
     await fr(page, TILE, (f) => f.agent().cancel());
