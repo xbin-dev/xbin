@@ -62,20 +62,28 @@ extension AgentScreenModel {
     private func goOn(_ row: SessionInfo?) async {
         if let row { take(row) }
         var asked = 0
+        var start: Task<String?, Never>? // heard while it starts: why it didn't
+        defer { start?.cancel() }
         while !Task.isCancelled, let to = going?.to {
             do {
                 let s = try await client.session(to).session
                 take(s)
                 if s.status != .starting { return await arrive(at: to) }
+                if start == nil { start = Task { [client] in await client.whyNotStarted(to) } }
             } catch let e as AgentAPIError where e.isNotFound {
                 if !e.to.isEmpty {
                     going?.to = e.to
                     going?.named = false
+                    start?.cancel()
+                    start = nil
                     continue
                 }
                 // it was there and has ended, or it couldn't be opened: which is said a moment later, or never
                 asked += 1
-                if going?.named == true { return stays(await client.lastWord(to) ?? "") }
+                if going?.named == true {
+                    if let why = await start?.value { return stays(why) }
+                    return stays(await client.lastWord(to) ?? "")
+                }
                 if asked >= 5, let why = await client.lastWord(sessionID ?? "") { return stays(why) }
                 if asked >= 40 { return stays("") }
             } catch {

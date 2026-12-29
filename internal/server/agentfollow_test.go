@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -98,5 +99,59 @@ func TestAgentFollowHeadAtOnce(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "application/x-ndjson" {
 		t.Fatalf("follow: %d %q", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+}
+
+// lateWriter takes its first bytes only once the session is gone.
+type lateWriter struct {
+	http.ResponseWriter
+	once sync.Once
+	gone func()
+}
+
+func (w *lateWriter) Write(p []byte) (int, error) {
+	w.once.Do(w.gone)
+	return w.ResponseWriter.Write(p)
+}
+
+func (w *lateWriter) Flush() { w.ResponseWriter.(http.Flusher).Flush() }
+
+// Who follows a session hears its last events, however late they are read:
+// also once it has ended and has left the directory. A start that failed
+// says why (D329) in the very last one, microseconds before that, and a
+// stream that was still writing the one before it lost it.
+func TestAgentFollowHearsTheLastWords(t *testing.T) {
+	bx, _ := realAgentBins(t)
+	script := filepath.Join(t.TempDir(), "agent")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\necho 'no room for its data' >&2\nexit 3\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(agent.FakeEnv, script)
+	h, s := impServer(t)
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "apps", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := term.NewManager(root, nil)
+	m.BxPath = bx
+	m.Tokens = s.Auth
+	s.Term, s.Hub = m, events.NewHub()
+	info, code, err := m.OpenAgent(auth.Principal{UserID: "alice", Via: "session", Owner: true}, "apps/x", "", "fake", "", "", "", nil)
+	if err != nil || code != 200 {
+		t.Fatalf("open: %d %v", code, err)
+	}
+	r := httptest.NewRequest("GET", "/api/xbin/term/sessions/"+info.ID+"/events?follow=1", nil)
+	r.AddCookie(&http.Cookie{Name: auth.CookieName, Value: s.Auth.NewSession("alice", "")})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(&lateWriter{ResponseWriter: rec, gone: func() {
+		for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+			if _, _, _, err := m.AgentEvents(info.ID, 0); err != nil {
+				return
+			}
+		}
+		t.Error("the session never ended")
+	}}, r)
+	if body := rec.Body.String(); rec.Code != 200 || !strings.Contains(body, `"why"`) || !strings.Contains(body, "no room for its data") {
+		t.Fatalf("its last words are missing: %d %s", rec.Code, body)
 	}
 }
