@@ -41,8 +41,8 @@ const (
 		"tiles, and with tile the whole of one; check it before deciding a fix didn't work. A backend's output is tile_logs with tile."
 	severalBuildDescription = "Build and reload now every tile of this session that has changes or failed last time, together, and answer how each went: ok with the new " +
 		"generation, or the phase that failed (build or start) with the compiler's output or the start error and the first log lines. They take over " +
-		"at once when all are up, so none of the new versions meets an old one; one that fails keeps its version from before. Use it when you need to " +
-		"run or test what you wrote before your turn ends. A build still running when it answers says so: call it again to join it."
+		"at once when all are up, so none of the new versions meets an old one; one that fails keeps its version from before. What it builds is live for " +
+		"everybody: write every tile's part first. Use it when you need to run or test what you wrote before your turn ends. A build still running when it answers says so: call it again to join it."
 	severalBuildRules = "While you work, saves in this session's tiles don't rebuild or reload them: they go live together when your turn ends. Call " +
 		"tile_build when you need to run or test what you wrote (your own requests to any of these tiles' APIs build what you changed first by themselves)."
 )

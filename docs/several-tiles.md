@@ -66,7 +66,7 @@ A command is for one tile, with that tile's token:
 3. else the first tile.
 
 Where a command has no place for a tile, `-t` names it: `bx -t apps/shop code prs
---from`. A refusal says which tile the command acted as.
+--from`. A refusal says which tile the command acted as. `bx logs` always wants the name.
 
 `bx token apps/shop` prints that tile's token, for `curl`:
 
@@ -89,7 +89,7 @@ As with one tile: when the agent's turn ends, by itself.
   build takes. The pages reload after that.
 - Pages that are open don't change before that. Somebody who opens or reloads one
   while the agent works gets its files as they are saved then, with the backends
-  from before: the agent is told to change the pages last.
+  from before: the agent is told to write the pages last, right before it builds.
 - A tile that doesn't build or start keeps the version it had, and the others go
   live. xbin tells the agent what the compiler said, and it goes on by itself, twice
   in a row at most.
@@ -110,9 +110,12 @@ or changes a file there where it wouldn't in the first one.
 
 - Name files by their whole path.
 - Read a tile's own `AGENTS.md` before you change that tile.
-- Change backends first and pages last: a page is served as it is saved.
-- `bx preview apps/shop --text` says what a tile's page shows, and saves a picture of
-  it ([bx.md](/docs/bx.md)). It takes no presses.
+- Write the change in every tile first, then call `tile_build`: what it builds is live
+  for everybody, as at the end of the turn. A page is served as it is saved, so write
+  the pages last, right before that.
+- `bx preview apps/shop --text --out /tmp/page.png` says what a tile's page shows, and
+  saves a picture of it ([bx.md](/docs/bx.md)). It opens the page without a `?query`
+  and presses nothing. Without `--out` the picture lies in the directory you stand in.
 - `tile_status` says a line on each tile. `tile_logs`, `tile_deploy` and
   `tile_deployment` take a `tile`; without one they mean the first
   ([agent-tools.md](/docs/agent-tools.md)).
@@ -130,6 +133,9 @@ or changes a file there where it wouldn't in the first one.
   do on one tile. *Reload now* in a tile's window lets that tile go.
 - **An agent that stops in the middle to ask you something lets go**, and what it has
   written so far goes live. An agent that works without asking doesn't stop.
+- **The new version of a tile starts while the old one serves**, on the same data, and
+  waits there until the last of the others is up. One that moves its stored data when it
+  starts takes it from the old one for that long. Moved at the first request, it doesn't.
 - **Taking a change back is git's**, tile by tile. There is no single press for all of
   them.
 - **It ends like a session on one tile, when any of its tiles would end it**: a tile

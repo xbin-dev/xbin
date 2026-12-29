@@ -66,8 +66,8 @@ func TestSeveralNote(t *testing.T) {
 		"Name files by their whole path (" + ws + "/apps/member01/…)",
 		"What a tile's own AGENTS.md says holds in that tile: read it before you change that tile.",
 		"call tile_build without a tile",
-		"whoever opens one gets it as it is saved, so change the pages last.",
-		"`bx -t apps/member01 status`", "`bx token apps/member01`", "`bx preview apps/member01 --text`",
+		"tile_build does the same at once: write the change in all of them first, then call it.",
+		"`bx -t apps/member01 status`", "`bx token apps/member01`", "`bx preview apps/member01 --text --out /tmp/page.png`",
 	}
 	for _, p := range agent.Providers() {
 		for _, k := range []int{2, 6, 20, 50} {
