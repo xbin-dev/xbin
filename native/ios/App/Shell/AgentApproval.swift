@@ -508,6 +508,8 @@ struct AgentApprovalSheet: View {
     @State private var whole: DelegateRequest?
     @State private var off: Set<String> = []
     @State private var drawnFor: [String] = []
+    /// Reading it for them failed: `problem` says why.
+    @State private var unread = false
     @State private var seenTiles: Set<String> = []
     @State private var trusts = false
     /// A 409's refusal: the agent stopped while the sheet was open.
@@ -566,6 +568,7 @@ struct AgentApprovalSheet: View {
         whole = r
         off = []
         drawnFor = r.map(SeveralWords.tiles)?.map(\.tile) ?? []
+        unread = false
         seenTiles = []
         trusts = false
     }
@@ -577,7 +580,8 @@ struct AgentApprovalSheet: View {
         arming.disarm()
         let (next, why) = await workspace.agent.request(id, tiles: want)
         guard want == tilesLeft else { return } // (another tick since: its own answer comes)
-        guard let next else { problem = why; return } // (Allow waits: another tick asks again)
+        unread = next == nil
+        guard let next else { problem = why; return } // (Allow waits: the button beside it, or another tick, asks again)
         problem = nil
         if let p = pick { pick = StartWords.repick(p, next) }
         request = next
@@ -712,7 +716,9 @@ struct AgentApprovalSheet: View {
         if let problem {
             Label { Text(verbatim: problem) } icon: { Image(systemName: "exclamationmark.octagon") }
                 .font(.callout).foregroundStyle(XbinColor.danger)
+                .accessibilityIdentifier("approval-problem")
         }
+        if unread, r.isDecidable { AgentReadAgain { await redraw() } }
         FactsRow(footer(r)).font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted)
     }
 

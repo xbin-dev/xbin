@@ -75,7 +75,7 @@ extension AgentScreenModel {
         return "perm:\(first ?? r.pid)"
     }
 
-    func show(request row: String) { jump = TranscriptJump(token: UUID().uuidString, target: .row(row)) }
+    func show(request row: String) { jump = TranscriptJump(token: UUID().uuidString, target: .row(rows.listID(row))) }
 }
 
 struct AgentFlowCard: View {

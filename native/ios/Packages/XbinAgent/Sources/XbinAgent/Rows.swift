@@ -135,6 +135,12 @@ public final class AgentRows {
     /// is on screen.
     public func listID(_ item: String) -> String { names[item] ?? (log == 0 ? item : "\(log)/\(item)") }
 
+    /// Another conversation is shown from here on: nothing of the last one's
+    /// rows is said of its.
+    public func startOver() {
+        (log, names, chosen) = (0, [:], [:])
+    }
+
     /// `w` is the conversation's next log (the session was opened again as
     /// another): its rows take the place of the ones here, and the ones that
     /// are the same keep their name in the list, so the list holds the

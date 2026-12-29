@@ -48,6 +48,10 @@ import Testing
         #expect(RestartOptions(tiles: ["a", "b"]).body == j(#"{"tiles":["a","b"]}"#), "at once: as before")
         try await c.cancelRestart("o")
         #expect(t.requests[1].method == "DELETE")
+        var kept = RestartOptions(net: "set:x", api: false)
+        kept.deployment = "dev"
+        _ = try await c.restart("o", kept)
+        #expect(t.requests[2].q("deployment") == "dev" && t.requests[2].json == j(#"{"net":"set:x","api":false}"#))
         await #expect { _ = try await c.session("o") } throws: { ($0 as? AgentAPIError)?.to == "n" }
         await #expect { _ = try await c.restart("x") } throws: { ($0 as? AgentAPIError)?.needsHome == true }
     }
@@ -154,6 +158,29 @@ import Testing
         }
     }
 
+    /// A past session's log ends with that word as well: it is read all the same, and has ended.
+    @Test func aPastSessionIsRead() async throws {
+        let t = FakeTransport { _ in
+            ok(#"{"meta":{"id":"o"},"events":[{"seq":1,"type":"message.delta","data":{"role":"user","text":"hi"}},{"seq":2,"type":"status","data":{"status":"exited"}},{"seq":3,"type":"restart","data":{"to":"n"}}],"hasOlder":false,"next":3}"#)
+        }
+        let f = AgentSessionFeed(client: AgentClient(transport: t), sessionID: "o", past: true, sleep: { _ in })
+        await f.run()
+        #expect(await f.ended)
+        #expect(await f.next == nil)
+        #expect(await f.window.items.count == 1)
+    }
+
+    /// Why none took its place, or what it ended with: nothing while it runs, or where another did.
+    @Test func theLastWordOfOneThatEnded() async {
+        for (row, want) in [(#"{"id":"o","status":"ended","endedBy":"exit","last":"It could not be opened again: x"}"#, "It could not be opened again: x"),
+                            (#"{"id":"o","status":"ended","endedBy":"exit"}"#, nil), (#"{"id":"o","status":"ended","last":"x","to":"n"}"#, nil),
+                            (#"{"id":"o","status":"running","last":"x"}"#, nil), (#"{"id":"p","status":"ended","last":"x"}"#, nil)] as [(String, String?)] {
+            let t = FakeTransport { _ in ok("[\(row)]") }
+            #expect(await AgentClient(transport: t).lastWord("o") == want, "\(row)")
+            #expect(t.requests[0].q("compact") == "1" && t.requests[0].q("ids") == "o")
+        }
+    }
+
     /// A session that ended without that has ended at once, as ever.
     @Test func anEndIsAnEnd() async throws {
         let log = Log()
@@ -202,6 +229,15 @@ import Testing
         later.apply(events: [Self.say(10, "agent", "yes")])
         rows.apply(later)
         #expect(rows.rows[2].id == was[1].id && rows.rows.count == 10)
+        // …another conversation starts over
+        let other = AgentRows()
+        other.apply(AgentWindow(events: old))
+        other.goOn(next)
+        other.setOpen(other.rows[2], true)
+        other.startOver()
+        other.apply(AgentWindow())
+        other.apply(AgentWindow(events: new))
+        #expect(other.rows.map(\.id) == other.rows.map(\.item.id) && !other.rows[2].isOpen)
         // …and once more
         rows.goOn(AgentWindow(events: new))
         #expect(rows.rows[2].id == was[1].id && rows.rows[2].isOpen)

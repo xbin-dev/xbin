@@ -11,15 +11,15 @@ import XbinRenderer
 /// models. xbind decides what may be chosen (`GET /agent/signins?session=`
 /// → `switch`; XbinCore `AgentSwitchWords`, the web's agent-switch-words.js);
 /// this draws it and decides nothing. A choice restarts the session in
-/// place (`POST …/restart {signin}`, AgentScreenModel.restart(signin:)): the
+/// place (`POST …/restart {signin}`, AgentScreenModel.reopen): the
 /// screen follows the session that takes its place; nothing else changes —
 /// not the default, not the person's other sessions.
 ///
 /// While a turn is at work the switch waits for it to end (the line with the
 /// one working mark, Cancel, Switch now after a confirmation naming what is
-/// lost), as the web's does. It waits on this screen only: leaving it drops
-/// the wait (never a switch later, behind the person's back), which the
-/// menu says; from the background, the catch-up's turn end runs it.
+/// lost), as the web's does: xbind keeps it with the session and says it to
+/// every client (AgentGoesOn.swift). An xbind that keeps none leaves it to
+/// this screen, which the menu says: leaving it drops the switch.
 ///
 /// The person's own: the menu appears only where xbind answers it (anyone
 /// else is refused the whole answer: no anchor), and nothing of it goes into
@@ -35,14 +35,10 @@ final class AgentSigninSwitchModel {
     private(set) var answer: SigninSwitch?
     /// The menu is up (a popover on iPad, a sheet on iPhone).
     var open = false
-    /// A switch that waits for the turn's end.
-    private(set) var pending: Pending?
     /// The row that waits for the tile's trust, tapped: what to do, under it.
     var trustShown: String?
     /// A switch that starts a new conversation, waiting for the person's yes.
     var asking: AgentSwitchWords.Row?
-    /// Switch now, waiting for the person's yes.
-    var askingNow = false
     /// Why the restart didn't go (xbind's words).
     private(set) var problem: String?
     private(set) var switching = false
@@ -55,12 +51,6 @@ final class AgentSigninSwitchModel {
     @ObservationIgnored var afterClose: (@MainActor () -> Void)?
     /// The menu's size, measured where it is drawn (kept: the next open starts from it).
     private(set) var fit = MenuFit()
-
-    struct Pending: Equatable {
-        let session: String
-        let use: String
-        let label: String
-    }
 
     /// The menu is as big as what it holds: the popover as wide as its
     /// rows need on one line (within bounds; a reason under a row wraps),
@@ -122,7 +112,6 @@ final class AgentSigninSwitchModel {
             answer = nil
             return
         }
-        if let p = pending, p.session != id { pending = nil } // another session here now (a /clear): never carried over
         let j = await s.workspace.agent.signins(session: id)
         guard s.sessionID == id else { return } // a newer session since: its own read
         var sw = SigninSwitch.of(j)
@@ -160,44 +149,33 @@ final class AgentSigninSwitchModel {
         }
     }
 
-    /// The choice goes: now, or held for the turn's end.
+    /// The choice goes: now, or for the turn's end.
     func commit(_ row: AgentSwitchWords.Row) {
         asking = nil
-        guard let menu, let id = screen?.sessionID else { return }
+        guard let menu, let s = screen else { return }
         open = false
-        switch AgentSwitchWords.choose(row, in: menu, busy: screen?.state?.isBusy) {
-        case .afterTurn(let use): pending = Pending(session: id, use: use, label: row.label)
-        case .restart(let use): Task { await go(use) }
+        switch AgentSwitchWords.choose(row, in: menu, busy: s.state?.isBusy) {
+        case .afterTurn(let use), .restart(let use):
+            Task { await go(use) { try await s.reopen(RestartOptions(signin: use), wait: RestartWait(signin: .init(use: use, name: row.label))) } }
         case .none, .trustOnWeb: break
         }
     }
 
-    func cancelPending() { pending = nil }
+    /// The switch that waits for the turn's end, alone: with tiles beside it their line says both.
+    var waits: RestartWait.Signin? { screen?.waits.flatMap { $0.tiles.isEmpty ? $0.signin : nil } }
+
+    func cancelWait() { Task { await go("") { try await self.screen?.takeBackRestart() } } }
 
     /// Switch now, confirmed: the restart ends the turn.
     func switchNow() {
-        guard let p = pending else { return }
-        pending = nil
-        Task { await go(p.use) }
+        guard let use = waits?.use else { return }
+        Task { await go(use) { try await self.screen?.restartNow() } }
     }
 
-    /// The feed moved: the turn ended — the switch that waited goes; the session ended — it goes nowhere.
-    func follow(busy: Bool, ended: Bool) {
-        guard let p = pending else { return }
-        if ended || p.session != screen?.sessionID {
-            pending = nil
-        } else if !busy {
-            pending = nil
-            Task { await go(p.use) }
-        }
-    }
-
-    /// The screen went away: a switch that waited goes with it.
+    /// The screen went away: what it asks goes with it.
     func leave() {
-        pending = nil
         open = false
         asking = nil
-        askingNow = false
     }
 
     /// Add a sign-in…: the Settings add sheet for this coding agent, over
@@ -223,13 +201,14 @@ final class AgentSigninSwitchModel {
         then?()
     }
 
-    private func go(_ use: String) async {
+    /// Does `f`, a restart on `use` or its end, and says why it couldn't be.
+    private func go(_ use: String, _ f: @MainActor () async throws -> Void) async {
         guard let s = screen else { return }
         problem = nil
         switching = true
         defer { switching = false }
         do {
-            try await s.restart(signin: use)
+            try await f()
             #if DEBUG
             NSLog("xbin-switch restart: ok")
             #endif
@@ -284,26 +263,15 @@ struct AgentSwitchAnchor: View {
 /// Under the header: the switch that waits for the turn's end, a fixed
 /// session's reason, a refusal — and the reads, keyed on the session shown.
 struct AgentSwitchLines: View {
-    @Bindable var model: AgentSigninSwitchModel
+    let model: AgentSigninSwitchModel
     /// The session and its coding agent: a read each time either changes.
     let key: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if let p = model.pending {
-                // on the words' first line: where they wrap (a narrow phone, a long name) the mark and the
-                // actions stay with the line they belong to, not centred on the pair
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    WorkingMark()
-                    Text(verbatim: AgentSwitchWords.pending(p.label)).font(.caption).foregroundStyle(XbinColor.text)
-                        .accessibilityIdentifier("agent-switch-pending")
-                    Spacer(minLength: 4)
-                    Button(AgentSwitchWords.cancel) { model.cancelPending() }
-                        .font(.caption).accessibilityIdentifier("agent-switch-cancel")
-                    Button(AgentSwitchWords.switchNow) { model.askingNow = true }
-                        .font(.caption.weight(.semibold)).accessibilityIdentifier("agent-switch-now")
-                }
-                .padding(.vertical, 2)
+            if let w = model.waits {
+                AgentWaitLine(words: RestartWords(tiles: 0, use: w.use, name: w.name), id: "agent-switch",
+                              cancel: { model.cancelWait() }, now: { model.switchNow() })
             }
             if model.fixedShown, let fixed = model.menu?.fixed, !fixed.isEmpty {
                 // xbind's words lead the web's menu as its header; here they are a line of their own: a sentence
@@ -319,12 +287,6 @@ struct AgentSwitchLines: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(XbinColor.surface)
         .task(id: key) { await model.read() }
-        .alert(AgentSwitchWords.confirmTitle(model.pending?.label ?? ""), isPresented: $model.askingNow) {
-            Button(AgentSwitchWords.confirmOk, role: .destructive) { model.switchNow() }
-            Button(AgentSwitchWords.cancel, role: .cancel) {}
-        } message: {
-            Text(verbatim: AgentSwitchWords.confirmBody)
-        }
     }
 }
 
@@ -352,7 +314,7 @@ struct AgentSwitchMenu: View {
                     if !menu.note.isEmpty { line(menu.note, "agent-switch-fresh") }
                     if model.busy {
                         line(AgentSwitchWords.busy, "agent-switch-busy")
-                        line(AgentSwitchWords.leaveCancels, "agent-switch-leave")
+                        if model.screen?.keepsWaits != true { line(AgentSwitchWords.leaveCancels, "agent-switch-leave") }
                     }
                 }
                 footer

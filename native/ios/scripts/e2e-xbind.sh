@@ -223,6 +223,19 @@ wait_for() { # wait_for <seconds> <what> <command…>
   done
 }
 
+# wait_up — until xbind answers: a loaded machine takes as long as it takes to
+# start it, and one that has ended never will.
+wait_up() {
+  until curl -fsS -o /dev/null "$url/healthz" 2>/dev/null; do
+    if ! running; then
+      say "xbind ended before it was up — $dir/xbind.log:"
+      tail -n 30 "$dir/xbind.log" >&2 || true
+      return 1
+    fi
+    sleep 0.25
+  done
+}
+
 # node: open a shell on apps/welcome, wait for the prompt, type what
 # XbinE2ETests.test04TerminalEcho types, wait for the title to come back.
 term_check='
@@ -363,13 +376,15 @@ start)
     nohup "$bin/fakeopenai" -addr "$fake_addr" >"$dir/fakeopenai.log" 2>&1 </dev/null &
     echo $! >"$dir/fakeopenai.pid"
   fi
+  # --persist: an agent that reopens a session replays what was said in it, as
+  # the real ones do (XbinGoesOnTests: the reader keeps their place in it).
   # XBIN_AGENT_PROGRAM (D342): xbin Agent's program is the same scripted
   # agent — a development xbind would otherwise compile the agent template's
   # backend in tile mode, which a test can't script (the web's UI harness
   # does the same). xbin Agent is offered only where the LLM connector
   # serves the person: with XBIN_E2E_WSAGENT=1 (fakeopenai), else it is
   # listed as unavailable with xbind's reason.
-  envs=(XBIN_AGENT_FAKE="$fakeacp${XBIN_E2E_FAKE_ARGS:+ $XBIN_E2E_FAKE_ARGS}" XBIN_BIN="$bin" XBIN_SDK_PATH="$repo/sdk")
+  envs=(XBIN_AGENT_FAKE="$fakeacp --persist${XBIN_E2E_FAKE_ARGS:+ $XBIN_E2E_FAKE_ARGS}" XBIN_BIN="$bin" XBIN_SDK_PATH="$repo/sdk")
   [ "${XBIN_E2E_XBIN_AGENT:-0}" = 1 ] || envs+=(XBIN_AGENT_PROGRAM="$fakeacp")
   # XBIN_AGENT_JOBS_MIN_EVERY (D346, tests only): scheduled jobs' runs may come
   # 1 minute apart (15 in a workspace), so a test can schedule one
@@ -411,7 +426,7 @@ start)
   # whatever ends this start before it is up (a wait that runs out, set -e) ends what it started: one left
   # behind held the port, and the next start on it failed
   trap 'say "the start did not finish — stopping"; stop' EXIT
-  wait_for 30 "xbind" curl -fsS -o /dev/null "$url/healthz"
+  wait_up
   # The tests' account: an admin (the tests read the counter and end their
   # sessions with it, and make invites), with a random password that
   # travels to the Mac on ssh's stdin as the owner token used to.

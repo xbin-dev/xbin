@@ -49,7 +49,7 @@ extension AgentScreenModel {
     /// The facts xbin's commands read (the web's xbinOffer reads <bx-agent>'s).
     var commandFacts: AgentTabCommands.Facts {
         AgentTabCommands.Facts(providerName: provider?.name ?? providerID ?? "", provider: providerID ?? "",
-                               session: sessionID != nil, restarting: restarting || clearing,
+                               session: sessionID != nil, restarting: restarting || clearing || between,
                                status: rows.loaded ? rows.state.status.rawValue : "", ended: ended,
                                options: rows.state.options, modes: rows.state.availableModes(provider: provider))
     }
@@ -169,7 +169,7 @@ extension AgentScreenModel {
     /// refused at the limit waits for that and goes once more. The new
     /// session's id, nil when none started (the refusal is said).
     func clear(provider: String) async -> String? {
-        guard let old = sessionID, let cwd, !clearing else { return nil }
+        guard let old = sessionID, let cwd, !clearing, !between else { return nil }
         clearing = true
         defer { clearing = false }
         let st = rows.state
@@ -244,6 +244,7 @@ struct AgentComposerLines: View {
                     .onTapGesture { m.error = nil }
                     .accessibilityIdentifier("agent-error")
             }
+            AgentGoingLine(model: m)
             AgentEndedLine(model: m)
             AgentCommandMenu(model: m)
             AgentSaidLine(model: m)

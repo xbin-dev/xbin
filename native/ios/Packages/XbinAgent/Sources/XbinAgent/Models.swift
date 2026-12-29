@@ -613,6 +613,8 @@ public struct RestartOptions: Sendable, Hashable {
     /// Not before the turn that runs has ended (`when: "idle"`), which xbind
     /// sees to. One that doesn't list ``waitsFeature`` restarts at once.
     public var whenIdle = false
+    /// The deployment it is on, where that isn't the default (`?deployment=`).
+    public var deployment = ""
     /// Its person was asked which home it gets: an answer missing after all
     /// is a refusal (``AgentAPIError/needsHome``), the session running on.
     public var homeAsk = false

@@ -9,17 +9,8 @@ import XbinTerm
 // on several tiles): the list behind its head's icons, and Add tiles — the
 // session opened again in place with its conversation and more tiles
 // (`POST …/restart {tiles}`), by the road the sign-in line's switch takes: a
-// turn at work is waited for, or stopped once the person says so.
-
-/// The words of Add tiles over a running session.
-enum AddTilesWords {
-    static func tiles(_ n: Int) -> String { n == 1 ? "1 tile" : "\(n) tiles" }
-    static func pending(_ n: Int) -> String { "Adds \(tiles(n)) when this turn ends" }
-    static let now = "Add now"
-    static func confirm(_ n: Int) -> String { "Stop the turn and add \(tiles(n))?" }
-    static let confirmBody = "What the turn already did stays; the rest of it is lost"
-    static let confirmOk = "Stop and add"
-}
+// turn at work is waited for, which xbind sees to, or stopped once the person
+// says so (AgentGoesOn.swift).
 
 @MainActor
 @Observable
@@ -32,9 +23,6 @@ final class AgentTilesModel {
     let home = TilesHomeModel()
     /// What it changed in each tile, as its log tells it.
     private(set) var tally = TileTally()
-    /// Tiles that wait for the turn's end, of the session they were chosen for.
-    private(set) var pending: Pending?
-    var askingNow = false
     private(set) var problem: String?
     /// What runs once the sheet in front has closed: one sheet leaves before the next comes.
     @ObservationIgnored var after: (@MainActor () -> Void)?
@@ -43,12 +31,6 @@ final class AgentTilesModel {
         let then = after
         after = nil
         then?()
-    }
-
-    struct Pending: Equatable {
-        let session: String
-        let all: [String]
-        let added: Int
     }
 
     func take(_ items: [TranscriptItem]) {
@@ -70,70 +52,48 @@ final class AgentTilesModel {
 
     /// The picker's Add: now, or — while a turn runs — at its end.
     func add(_ p: TilePick) {
-        guard let s = screen, let id = s.sessionID, !p.added.isEmpty else { return }
-        let next = Pending(session: id, all: p.tiles.all, added: p.added.count)
-        Task {
-            // others can change one of them: which home, asked once, before anything ends
-            guard await home.settle(s.workspace, SessionTiles(s.cwd ?? "", next.all)), s.sessionID == id else { return }
-            if s.state?.isBusy == true { pending = next } else { await go(next) }
+        guard let s = screen, !p.added.isEmpty else { return }
+        let all = p.tiles.all
+        // others can change one of them: which home, asked once, before anything ends
+        attempt {
+            guard await self.home.settle(s.workspace, SessionTiles(s.cwd ?? "", all)) else { return }
+            try await s.reopen(RestartOptions(tiles: all, homeAsk: true), wait: RestartWait(tiles: all))
         }
     }
 
-    func cancelPending() { pending = nil }
+    func cancelWait() { attempt { try await self.screen?.takeBackRestart() } }
+    func now() { attempt { try await self.screen?.restartNow() } }
 
-    func now() {
-        guard let p = pending else { return }
-        pending = nil
-        Task { await go(p) }
-    }
-
-    /// The feed moved: the turn ended — what waited goes; the session ended — it goes nowhere.
-    func follow(busy: Bool, ended: Bool) {
-        guard let p = pending else { return }
-        if ended || p.session != screen?.sessionID {
-            pending = nil
-        } else if !busy {
-            pending = nil
-            Task { await go(p) }
-        }
-    }
-
-    /// The screen went away: what waited goes with it.
+    /// The screen went away: what it asks goes with it.
     func leave() {
-        pending = nil
         open = false
         adding = nil
-        askingNow = false
         home.answer(nil)
     }
 
-    private func go(_ p: Pending) async {
-        guard let s = screen else { return }
-        do { try await s.restart(RestartOptions(tiles: p.all)) } catch {
-            problem = s.describe(error) // (it names the tile it is about)
-            Haptics.failed()
+    private func attempt(_ f: @escaping @MainActor () async throws -> Void) {
+        problem = nil
+        Task {
+            do { try await f() } catch {
+                problem = screen?.describe(error) // (it names the tile it is about)
+                Haptics.failed()
+            }
         }
     }
 }
 
-/// Under the head: tiles that wait for the turn's end, a refusal.
+/// Under the head: tiles that wait for the turn's end (with a sign-in that
+/// waits beside them), a refusal.
 struct AgentTilesLines: View {
-    @Bindable var model: AgentTilesModel
+    let model: AgentTilesModel
 
     var body: some View {
-        if model.pending != nil || model.problem != nil {
+        let w = model.screen?.waits, waits = w.map { !$0.tiles.isEmpty } ?? false
+        if waits || model.problem != nil {
             VStack(alignment: .leading, spacing: 4) {
-                if let p = model.pending {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        WorkingMark()
-                        Text(verbatim: AddTilesWords.pending(p.added)).font(.caption).foregroundStyle(XbinColor.text)
-                            .accessibilityIdentifier("agent-tiles-pending")
-                        Spacer(minLength: 4)
-                        Button("Cancel") { model.cancelPending() }.font(.caption)
-                        Button(AddTilesWords.now) { model.askingNow = true }.font(.caption.weight(.semibold))
-                            .accessibilityIdentifier("agent-tiles-now")
-                    }
-                    .padding(.vertical, 2)
+                if waits, let w {
+                    AgentWaitLine(words: RestartWords(tiles: w.tiles.count, use: w.signin?.use ?? "", name: w.signin?.name ?? ""), id: "agent-tiles",
+                                  cancel: { model.cancelWait() }, now: { model.now() })
                 }
                 if let p = model.problem {
                     Text(verbatim: p).font(.caption).foregroundStyle(XbinColor.danger).fixedSize(horizontal: false, vertical: true)
@@ -144,12 +104,6 @@ struct AgentTilesLines: View {
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(XbinColor.surface)
-            .alert(AddTilesWords.confirm(model.pending?.added ?? 0), isPresented: $model.askingNow) {
-                Button(AddTilesWords.confirmOk, role: .destructive) { model.now() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text(verbatim: AddTilesWords.confirmBody)
-            }
         }
     }
 }
@@ -180,7 +134,7 @@ extension AgentScreenModel {
     /// It can be opened again with more tiles: the person's own, running (a
     /// sub-agent has its parent's, a scheduled job's run its job's one).
     var canAddTiles: Bool {
-        guard let id = sessionID, !ended, historyID == nil else { return false }
+        guard let id = sessionID, !ended, !between, historyID == nil else { return false }
         let row = workspace.sessions.first { $0.id == id }
         return (row?.parent ?? "").isEmpty && (row?.job ?? "").isEmpty
     }

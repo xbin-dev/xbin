@@ -161,6 +161,15 @@ public struct AgentClient: Sendable {
         return s
     }
 
+    /// The last line an ended session said — its error, or why none took its
+    /// place (`GET /term/sessions?compact=1&ids=`; nil: none, it runs, or it
+    /// was opened again as another).
+    public func lastWord(_ id: String) async -> String? {
+        guard !id.isEmpty, let rows = try? await get("/term/sessions", query: [("compact", "1"), ("ids", id)]).array,
+              let r = rows.first(where: { $0["id"]?.string == id }), r["status"]?.string == "ended", (r["to"]?.string ?? "").isEmpty else { return nil }
+        return r["last"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
     /// `DELETE /term/sessions/<id>` — ends it.
     public func end(_ id: String) async throws {
         _ = try await call("DELETE", sessionPath(id))
@@ -242,7 +251,7 @@ public struct AgentClient: Sendable {
     /// new session, resuming the conversation where the agent can — or, kept
     /// for the turn's end, the one that runs on (``RestartResult/waits``).
     public func restart(_ id: String, _ opts: RestartOptions = RestartOptions()) async throws -> RestartResult {
-        let v = try await call("POST", sessionPath(id) + "/restart", body: opts.body)
+        let v = try await call("POST", sessionPath(id) + "/restart", query: opts.deployment.isEmpty ? [] : [("deployment", opts.deployment)], body: opts.body)
         guard let s = v["session"].flatMap(SessionInfo.init(json:)) else { throw AgentAPIError(status: 200, message: "unreadable session") }
         return RestartResult(session: s, resumed: v["resumed"]?.bool ?? false, waits: v["waits"]?.bool ?? false)
     }

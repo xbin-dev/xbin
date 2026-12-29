@@ -28,6 +28,36 @@ final class XbinSeveralApprovalTests: XCTestCase {
     @MainActor
     private func button(_ e: E2E, _ id: String) -> XCUIElement { e.app.buttons.matching(identifier: id).firstMatch }
 
+    /// The start can't be read for the tiles left: Allow stays off, and one press asks again.
+    @MainActor
+    func test04DemoReadAgain() throws {
+        for mode in ["light", "dark"] {
+            let e = try E2E(self)
+            e.wsDemo("several")
+            e.app.launchArguments += ["-XbinAppearance", mode, "-XbinAgentDemoReadFails", "YES"]
+            e.launch()
+            e.ensureWorkspace()
+            e.goHome()
+            e.wsInbox("inbox-request:rq_six")
+            let heading = e.element("approval-heading"), allow = button(e, "approval-allow")
+            e.expect(heading, 30, "its sheet")
+            e.wsScrollTo(button(e, "approval-tile-lib/items"))
+            XCTAssertTrue(e.until(10) { allow.isEnabled }, "every row was on screen")
+            let stock = button(e, "approval-tile-apps/stock"), again = button(e, "approval-read-again")
+            e.wsScrollTo(stock)
+            stock.tap()
+            XCTAssertTrue(e.until(10) { again.exists }, "it says that it couldn't be read, with a way to ask again")
+            XCTAssertFalse(allow.isEnabled, "nothing is allowed that wasn't read")
+            e.wsScrollTo(again)
+            XCTAssertTrue(e.element("approval-problem").label.contains("the workspace is restarting"), "xbind's words")
+            e.shot("severalapprove-10-read-again-\(mode)")
+            again.tap()
+            XCTAssertTrue(e.until(10) { !again.exists && allow.isEnabled }, "read, and armed again")
+            XCTAssertEqual(heading.label, "Start an agent on 5 tiles?")
+            e.app.terminate()
+        }
+    }
+
     /// Six tiles, one unticked: held until all were seen, read again, started on five.
     @MainActor
     func test01DemoSixTiles() throws {

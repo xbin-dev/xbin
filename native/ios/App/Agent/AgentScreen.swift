@@ -77,6 +77,13 @@ final class AgentScreenModel {
     /// Why the person's sign-in didn't go in (xbind's words, a 409's).
     var signInProblem: String?
     var restarting = false
+    /// It is opened again as another session: on its way there (AgentGoesOn.swift).
+    var going: AgentGoing?
+    @ObservationIgnored var goTask: Task<Void, Never>?
+    /// A restart that waits for the turn's end on an xbind that keeps none.
+    var ownWait: RestartWait?
+    /// The rows on screen when the list last came to rest.
+    @ObservationIgnored var onScreen: [String] = []
     /// The sign-in line's switch (D361, AgentSigninSwitch.swift).
     let signinSwitch = AgentSigninSwitchModel()
     /// Messages the person sent from this screen (the usage header's test knob counts them).
@@ -174,7 +181,7 @@ final class AgentScreenModel {
     /// The ones that can't start there, each with xbind's reason: said, never offered.
     var notOffered: [String] { AgentOffer.notOffered(providers).map(AgentOffer.notOfferedLine) }
     var state: AgentSessionState? { rows.loaded ? rows.state : nil }
-    var ended: Bool { rows.ended }
+    var ended: Bool { rows.ended && !between }
 
     /// A card nested in a subagent's, open or folded.
     func nestedOpen(_ id: String) -> Binding<Bool> {
@@ -200,10 +207,15 @@ final class AgentScreenModel {
         if let sessionID { _ = workspace.takePendingDraft(session: sessionID) } // (nothing of it waits for a later screen)
         draft = ""
         attachments = []
+        // (between two sessions the next one takes it once it is up: shown as held meanwhile)
+        let sending = QueuedMessage(id: "sending \(sends)", text: text, files: files.map(\.file.name))
+        going?.held.append(sending)
+        defer { going?.held.removeAll { $0.id == sending.id } }
         do {
-            if state?.isBusy == true, queueSupported {
-                // the running turn takes it, or xbind holds it for its end (D197)
-                _ = try await feed.queue(text, attachments: files.map(\.prompt))
+            if queueSupported, state?.isBusy == true || between || waits != nil {
+                // the running turn takes it, or xbind holds it for its end (D197) — or for the session that takes this one's place
+                let r = try await feed.queue(text, attachments: files.map(\.prompt))
+                if r.outcome == .queued { going?.held.append(QueuedMessage(id: r.id, text: text, files: files.map(\.file.name))) }
             } else if files.isEmpty {
                 _ = try await feed.send(text)
             } else {
@@ -287,7 +299,7 @@ final class AgentScreenModel {
     /// queued goes in behind their back (D197, the web's agent-queue.js).
     func stopTurn() async {
         guard let feed else { return }
-        if !(state?.queue ?? []).isEmpty, queueSupported {
+        if !held.isEmpty, queueSupported {
             do {
                 putBack(try await feed.unqueueAll().map(\.text))
             } catch let e as AgentAPIError where e.isNotFound {
@@ -311,6 +323,7 @@ final class AgentScreenModel {
         guard let feed else { return }
         do {
             putBack(try await feed.unqueue(qid).map(\.text))
+            going?.held.removeAll { $0.id == qid }
         } catch let e as AgentAPIError where e.isNotFound {
             error = "It went in already"
         } catch {
@@ -402,7 +415,7 @@ final class AgentScreenModel {
     func useSignIn(_ sg: SavedSignIn) async {
         signInProblem = nil
         do {
-            try await restart(signin: sg.id)
+            try await restart(RestartOptions(signin: sg.id))
         } catch let e as AgentAPIError {
             await loadSignIns()
             // trusting a tile's source is answered on the web (the app has no trust card)
@@ -412,32 +425,6 @@ final class AgentScreenModel {
             signInProblem = workspace.describe(error)
             Haptics.failed()
         }
-    }
-
-    /// Restarts this session in place on `signin` — a saved sign-in's id,
-    /// "home" or "connector" (D267's card, D361's switch) — and follows the
-    /// session that takes its place. False: a restart is already on its way.
-    @discardableResult
-    func restart(signin: String) async throws -> Bool { try await restart(RestartOptions(signin: signin)) }
-
-    @discardableResult
-    func restart(_ options: RestartOptions) async throws -> Bool {
-        guard let id = sessionID, !restarting else { return false }
-        restarting = true
-        defer { restarting = false }
-        let r = try await client.restart(id, options)
-        sessionID = r.session.id
-        if !r.session.cwd.isEmpty { cwd = r.session.cwd }
-        several = r.session.tiles
-        homeIsFresh = r.session.homeIsFresh
-        startedSignedOut = r.session.waitsForSignin
-        let changed = tiles.tally
-        attach(r.session.id)
-        tiles.reset(after: changed)
-        replaced(id, by: r.session.id)
-        Haptics.settle()
-        await workspace.refreshSessions()
-        return true
     }
 
     func describe(_ e: any Error) -> String {
@@ -509,8 +496,9 @@ struct AgentScreen: View {
             }
         }
         .onDisappear {
-            model?.signinSwitch.leave() // a switch that waited for the turn's end goes with the screen (D361)
+            model?.signinSwitch.leave()
             model?.tiles.leave()
+            model?.goTask?.cancel()
             model?.stop()
         }
         .onChange(of: scenePhase) { _, p in
@@ -537,6 +525,7 @@ struct AgentScreen: View {
                 AgentUsageHeader(workspace: workspace, session: m.opened ? m.sessionID : nil, sends: { m.sends }, signin: m.signinSwitch, tiles: m.on,
                                  openTiles: { m.tiles.open = true })
                 AgentTilesLines(model: m.tiles)
+                AgentGoesOnWatch(model: m)
                 if m.opened { AgentSwitchLines(model: m.signinSwitch, key: "\(m.sessionID ?? "")|\(m.providerID ?? "")") }
             }
             if m.historyID != nil, m.on.several {
@@ -650,13 +639,13 @@ struct AgentScreen: View {
     }
 
     @ViewBuilder private func composer(_ m: AgentScreenModel) -> some View {
-        let busy = m.state?.isBusy ?? false
+        let busy = m.state?.isBusy ?? false && !m.between
         let chips = m.attachments.map { ChatAttachment(id: $0.id, name: $0.file.name, mime: $0.file.mime) }
         // (the slash menu is the screen's own, over the composer: xbin's commands with the agent's — AgentCommandMenu)
         let c = ChatComposer(placeholder: m.ended ? "The session ended" : "Message the agent", busy: busy,
                              disabled: m.ended, attachments: chips, canAttach: !m.ended, slash: [],
                              sendWhileBusy: m.queueSupported && !m.ended)
-        let held = m.state?.queue ?? []
+        let held = m.held
         // what a command came to stays until the person types again
         let text = Binding(get: { m.draft }, set: { v in
             guard v != m.draft else { return }
@@ -675,26 +664,24 @@ struct AgentScreen: View {
             && (!busy || m.queueSupported)
         let onPaste: @MainActor ([NSItemProvider]) -> Void = { items in Task { await m.attachPasted(items) } }
         let extras = ComposerExtras(onPasteFiles: m.ended ? nil : onPaste)
-        if sendFiles || !held.isEmpty {
-            ComposerView(composer: c, text: text, onSend: onSend, onStop: onStop, onAttach: onAttach,
-                         onRemoveAttachment: onRemove, extras: extras) {
-                // the messages held for the turn's end (D197): × takes one back
-                ForEach(held) { q in QueuedChip(item: q) { Task { await m.takeBack(q.id) } } }
-                if sendFiles {
-                    Button {
-                        Task { await m.send() }
-                    } label: {
-                        Label(m.attachments.count == 1 ? "Send the file" : "Send \(m.attachments.count) files",
-                              systemImage: "arrow.up.circle.fill")
-                    }
-                    .xbinPrimary()
-                    .controlSize(.small)
+        // (one composer whatever stands over it: another in its place, as a held message came or went in, took the
+        // keyboard from under the words being typed)
+        ComposerView(composer: c, text: text, onSend: onSend, onStop: onStop, onAttach: onAttach,
+                     onRemoveAttachment: onRemove, extras: extras) {
+            // the messages held for the turn's end (D197): × takes one back
+            ForEach(held) { q in QueuedChip(item: q) { Task { await m.takeBack(q.id) } } }
+            if sendFiles {
+                Button {
+                    Task { await m.send() }
+                } label: {
+                    Label(m.attachments.count == 1 ? "Send the file" : "Send \(m.attachments.count) files",
+                          systemImage: "arrow.up.circle.fill")
                 }
+                .xbinPrimary()
+                .controlSize(.small)
             }
-        } else {
-            ComposerView(composer: c, text: text, onSend: onSend, onStop: onStop, onAttach: onAttach,
-                         onRemoveAttachment: onRemove, extras: extras)
         }
+        .chips(shown: sendFiles || !held.isEmpty)
     }
 }
 
@@ -851,7 +838,7 @@ struct AgentItemView: View {
             StepView(step: ChatStep(glyph: "…", text: g.label, tone: .muted))
         case .notice(let n):
             // xbin's own line: quiet, its × where it is information alone
-            AgentNoticeRow(workspace: model.workspace, notice: n)
+            AgentNoticeRow(workspace: model.workspace, notice: n, cwd: model.cwd)
         }
     }
 }

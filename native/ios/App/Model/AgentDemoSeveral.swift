@@ -77,6 +77,14 @@ enum AgentDemoSeveral {
         (URLComponents(string: path)?.queryItems ?? []).filter { $0.name == "tiles" }.compactMap(\.value)
     }
 
+    /// A UI test's knob (`-XbinAgentDemoReadFails YES`): the first such read is refused.
+    @MainActor static func failsOnce() -> Bool {
+        guard UserDefaults.standard.bool(forKey: "XbinAgentDemoReadFails"), !failed else { return false }
+        failed = true
+        return true
+    }
+    @MainActor private static var failed = false
+
     /// `r` as it would be on `left` of its tiles.
     static func on(_ left: [String], _ r: [String: JSONValue]) -> [String: JSONValue] {
         guard !left.isEmpty, var p = r["preview"]?.objectValue, var s = p["session"]?.objectValue else { return r }

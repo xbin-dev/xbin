@@ -100,16 +100,37 @@ final class NoticeDismissals {
     }
 }
 
-/// One notice row.
+/// One notice row. One that says which session the conversation goes on from
+/// opens it (docs/protocol/agents.md §A session opened again).
 struct AgentNoticeRow: View {
     let workspace: WorkspaceModel
     let notice: NoticeLine
+    var cwd: String?
+    @State private var earlier: AgentHistoryTarget?
+    /// The web's title of that press.
+    static let opensEarlier = "Open the earlier session"
 
     var body: some View {
         let store = NoticeDismissals.of(workspace)
         let key = NoticeDismiss.offer(text: notice.text, info: notice.info)
         if let key, store.hidden(key) {
             Color.clear.frame(height: 0).onAppear { store.applied(key) }
+        } else if !notice.from.isEmpty {
+            Button { earlier = AgentHistoryTarget(id: notice.from) } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: XbinGlyphs.symbol("info")).font(.caption).foregroundStyle(XbinColor.muted)
+                    Text(verbatim: notice.text).font(.footnote).foregroundStyle(XbinColor.accentText).multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(XbinColor.muted)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 4).frame(minHeight: 36)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text(verbatim: Self.opensEarlier))
+            .accessibilityIdentifier("agent-notice-earlier")
+            .sheet(item: $earlier) { t in AgentHistorySheet(workspace: workspace, cwd: cwd, id: t.id) }
         } else {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: XbinGlyphs.symbol("info")).font(.caption).foregroundStyle(XbinColor.muted)

@@ -77,6 +77,9 @@ final class WorkspaceEvents {
     /// The last mark the workspace gave (docs/protocol/events.md §Missed
     /// reloads): the next socket brings the reloads since, and no others.
     private var mark = ""
+    /// The sockets opened, whether the last one said what was missed, and how
+    /// many reloads that was (the UI tests read them: EventsProbeView).
+    private(set) var catchUp = (opens: 0, done: false, missed: 0)
     /// The way to the workspace failed since a socket was last open
     /// (``onReachable``).
     private var failedSinceOpen = false
@@ -371,6 +374,7 @@ final class WorkspaceEvents {
         switch s {
         case .opened:
             openedAt = now()
+            catchUp = (catchUp.opens + 1, false, 0)
             lastClose = nil
             let missed = policy.opened()
             report()
@@ -411,6 +415,8 @@ final class WorkspaceEvents {
     func receive(_ text: String) {
         guard let (e, mark) = AppEvent.read(text) else { return }
         if let mark { self.mark = mark }
+        if case .other("mark") = e { catchUp.done = true } // (what was missed comes before it)
+        if case .reload = e, !catchUp.done { catchUp.missed += 1 }
         onEvent?(e)
         switch e {
         case .reload(let component):

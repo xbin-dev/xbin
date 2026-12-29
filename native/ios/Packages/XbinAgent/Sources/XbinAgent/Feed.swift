@@ -544,7 +544,7 @@ public actor AgentSessionFeed {
     static let nextAsked = 8
 
     private func goesOn(as id: String) {
-        guard id != next, id != sessionID else { return }
+        guard !past, id != next, id != sessionID else { return } // (a past session's log ends with that word: it is read all the same)
         next = id
         ended = false // (its last status said so a moment before its last word)
         setFollow(.goesOn(id))
