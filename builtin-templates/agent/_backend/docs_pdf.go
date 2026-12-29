@@ -23,8 +23,11 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"reflect"
+	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/klippa-app/go-pdfium"
@@ -37,7 +40,8 @@ import (
 )
 
 const (
-	pdfMemPages    = 6144 // 384 MiB of wasm linear memory, at most
+	pdfMemPages    = 6144      // 384 MiB of wasm linear memory, at most
+	pdfHeap        = 768 << 20 // what this process's memory is held to while a PDF is open: holdMemory
 	pdfCallTimeout = 60 * time.Second
 	pdfMaxPages    = 2000
 	pdfViewDPI     = 110
@@ -49,9 +53,37 @@ var (
 	pdfPool pdfium.Pool
 	pdfErr  error
 	// one PDF at a time: the pool holds one instance, and a second caller
-	// waits rather than growing the backend's memory
-	pdfMu sync.Mutex
+	// waits rather than growing the backend's memory. Whoever has put its
+	// token in pdfTurn has the reader; the others get it in the order they
+	// came (a channel's senders do), so nobody who asks again and again
+	// keeps another from it. pdfInLine is how many wait.
+	pdfTurn   = make(chan struct{}, 1)
+	pdfInLine atomic.Int32
 )
+
+var (
+	errPDFLocked = errors.New("the PDF is password-protected")
+	errPDFSealed = errors.New("the PDF is protected by something other than a password (a certificate, a rights service), or its protection is damaged")
+	errPDFBusy   = errors.New("the PDF reader is busy")
+)
+
+// takePDF waits until the reader is free, or ctx is done: a caller that is
+// gone must not stand in line. Who gets it gives it back with leavePDF.
+func takePDF(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	pdfInLine.Add(1)
+	defer pdfInLine.Add(-1)
+	select {
+	case pdfTurn <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("%w: %w", errPDFBusy, ctx.Err())
+	}
+}
+
+func leavePDF() { <-pdfTurn }
 
 func pdfiumPool() (pdfium.Pool, error) {
 	pdfOnce.Do(func() {
@@ -69,26 +101,42 @@ func pdfiumPool() (pdfium.Pool, error) {
 		if pdfErr != nil {
 			pdfErr = fmt.Errorf("the PDF reader didn't start: %w", pdfErr)
 		}
+		debug.FreeOSMemory() // (compiling it took 300 MB, which is garbage now)
 	})
 	return pdfPool, pdfErr
 }
 
 // withPDF opens data in a fresh PDFium instance and runs fn on it, under
 // ctx and pdfCallTimeout; a call still running at the deadline has its
-// instance killed.
+// instance killed. It waits for its turn first, no longer than ctx.
+//
+// After an error fn may still be running (a killed call returns when it
+// notices): what fn writes is only to be read after a nil error, or under a
+// lock.
 func withPDF(ctx context.Context, data []byte, fn func(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, pages int) error) error {
+	if _, err := pdfiumPool(); err != nil {
+		return err
+	}
+	if err := takePDF(ctx); err != nil {
+		return err
+	}
+	defer leavePDF()
+	return onPDF(ctx, data, fn)
+}
+
+// onPDF is withPDF for one who has the reader already (takePDF).
+func onPDF(ctx context.Context, data []byte, fn func(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, pages int) error) error {
 	pool, err := pdfiumPool()
 	if err != nil {
 		return err
 	}
-	pdfMu.Lock()
-	defer pdfMu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, pdfCallTimeout)
 	defer cancel()
 	inst, err := pool.GetInstanceWithContext(ctx)
 	if err != nil {
-		return fmt.Errorf("the PDF reader is busy: %w", err)
+		return fmt.Errorf("%w: %w", errPDFBusy, err)
 	}
+	defer holdMemory()()
 	done := make(chan error, 1)
 	go pdfOn(inst, data, fn, done)
 	select {
@@ -97,8 +145,36 @@ func withPDF(ctx context.Context, data []byte, fn func(inst pdfium.Pdfium, doc r
 		return err
 	case <-ctx.Done():
 		_ = inst.Kill()
+		go func() { // (once the killed call has noticed)
+			<-done
+			forget(inst)
+		}()
 		return fmt.Errorf("reading the PDF took too long (%v) — try fewer pages", pdfCallTimeout)
 	}
+}
+
+// holdMemory has the garbage collected in time until what it returns is
+// called. An instance's memory grows by being copied to a larger piece, and
+// the pieces a large page leaves so came to more than a gigabyte before they
+// were collected: with that the backend is near the 2 GiB a tile is killed at.
+func holdMemory() func() {
+	was := debug.SetMemoryLimit(-1)
+	if was <= pdfHeap { // (it is run with less: GOMEMLIMIT)
+		return func() {}
+	}
+	debug.SetMemoryLimit(pdfHeap)
+	return func() { debug.SetMemoryLimit(was) }
+}
+
+// forget lets go of the memory of an instance that was killed, once the last
+// call in it is over. go-pdfium keeps what a form is drawn with (drawFields)
+// in a table of its own until that is closed, and the instance with it; in a
+// killed one nothing is closed any more, and its memory, up to pdfMemPages,
+// stayed for good. There is no call for this: it is taken out by its name.
+func forget(inst pdfium.Pdfium) {
+	defer func() { _ = recover() }() // (a go-pdfium that is made otherwise: then it stays)
+	mem := reflect.ValueOf(inst.GetImplementation()).Elem().FieldByName("Module").MethodByName("Memory").Call(nil)[0]
+	mem.Elem().Elem().FieldByName("Buffer").SetZero()
 }
 
 // pdfOn is withPDF's goroutine: it reports on done what pdfDo returns. The
@@ -139,7 +215,9 @@ func pdfOpenErr(err error) error {
 	s := err.Error()
 	switch {
 	case strings.Contains(strings.ToLower(s), "password"):
-		return errors.New("the PDF is password-protected")
+		return errPDFLocked
+	case strings.Contains(strings.ToLower(s), "encryption"):
+		return errPDFSealed
 	case strings.Contains(strings.ToLower(s), "format"), strings.Contains(strings.ToLower(s), "file"):
 		return fmt.Errorf("not a readable PDF (%v)", err)
 	}
@@ -176,7 +254,10 @@ func readPDF(ctx context.Context, data []byte, want func(int) bool) (string, int
 		}
 		return nil
 	})
-	return b.String(), total, err
+	if err != nil {
+		return "", 0, err
+	}
+	return b.String(), total, nil
 }
 
 // renderPDFPage draws page (1-based) as a PNG, its longer side at most
@@ -215,5 +296,8 @@ func renderPDFPage(ctx context.Context, data []byte, page int) ([]byte, int, err
 		out = buf.Bytes()
 		return nil
 	})
-	return out, total, err
+	if err != nil {
+		return nil, 0, err
+	}
+	return out, total, nil
 }
