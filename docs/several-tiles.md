@@ -87,11 +87,6 @@ As with one tile: when the agent's turn ends, by itself.
   new version starts beside the old one, and they take over together when the last is
   up: a new version meets another tile's old one for milliseconds, not for as long as
   the slowest build takes. The pages reload after that.
-- A new version that changes stored data when it starts, a new column in its database
-  say, does so while its old version still serves. On one tile that lasts for as long as
-  it takes to start; here until the last of the tiles has started, which is seconds as a
-  rule. Where that matters, write the change so that the old version can read what it
-  finds.
 - A tile whose backend isn't running is built and started too, so that you don't have
   to open it to learn whether it works. The others don't wait for it, and it stops
   again when nobody uses it. In a session on one tile it starts with its next request.
@@ -136,6 +131,11 @@ or changes a file there where it wouldn't in the first one.
   do on one tile. *Reload now* in a tile's window lets that tile go.
 - **An agent that stops in the middle to ask you something lets go**, and what it has
   written so far goes live. An agent that works without asking doesn't stop.
+- **The new version of a tile starts while the old one serves**, on the same data, and
+  waits there until the last of the others is up. One that changes its stored data when
+  it starts, a new column in its database say, leaves the old one with that until then:
+  as long as the tiles take to start, never as long as one of them takes to build. Changed
+  at the first request instead, it doesn't meet the old one.
 - **Taking a change back is git's**, tile by tile. There is no single press for all of
   them.
 - **It ends like a session on one tile, when any of its tiles would end it**: a tile
