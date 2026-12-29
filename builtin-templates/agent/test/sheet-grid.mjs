@@ -6,7 +6,7 @@
 // file-views.mjs.
 //
 //   node test/sheet-grid.mjs [part …]     (needs playwright + a chromium build)
-import { ok, open, go, sheet, cell, bar, note, noted, asked, settle, to, at, write, copied, part, run } from './file-views-stub.mjs';
+import { ok, open, go, sheet, cell, bar, note, noted, asked, left, settle, to, at, write, copied, part, run } from './file-views-stub.mjs';
 
 part('numbers', async () => {
   const { ctx, page, errors } = await open();
@@ -464,6 +464,34 @@ part('rows that don\'t come', async () => {
   await page.click('#conv .shbar [data-way=again]');
   await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="15003"][data-c="2"]')?.textContent === '30006.1', null, { timeout: 1500 });
   ok('…and there they are', (await note(page)) === '');
+  ok('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
+part('rows nobody waits for', async () => {
+  const { ctx, page, errors } = await open();
+  await sheet(page, 'ledger.xlsx');
+  await page.evaluate(() => { window.__slow = (q) => (/ 0 1 /.test(q) ? 0 : 300); });
+  const there = (r) => page.$eval('#conv .shgrid', (g, r) => { g.scrollTop = 22 * r; }, r), is = (r) => page.waitForFunction((r) => document.querySelector(`#conv .shc[data-r="${r}"][data-c="2"]`)?.textContent === String(r * 2 + 0.1), r);
+  await there(5000); await page.waitForFunction(() => window.__asked.includes('ledger.xlsx 0 5001')); await page.waitForTimeout(80);
+  await asked(page);
+  await there(20000); await is(20003);
+  const went = await left(page), then = await asked(page);
+  ok('rows that went by before they came are given up, so that those in sight are read first', went.includes('ledger.xlsx 0 5001 v1') && !went.some((q) => / 20001 /.test(q)) && then.every((q) => / (19801|20001|20201)$/.test(q)), `${went.join('; ')} | ${then.join('; ')}`);
+  ok('…that is no failure, and nothing is said', (await note(page)) === '');
+  await there(5000); await is(5003);
+  ok('…back there they are asked for once more', (await asked(page)).includes('ledger.xlsx 0 5001'));
+  // a range is copied whole, whatever one looks at meanwhile
+  await page.evaluate(() => { window.__copies = []; window.xbin.copy = async ({ text }) => { window.__copies.push(text); return true; }; });
+  await page.click('#conv .shc[data-r="5003"][data-c="2"]'); await there(6000); await is(6003); await page.click('#conv .shc[data-r="6003"][data-c="2"]', { modifiers: ['Shift'] });
+  await left(page); await copied(page); await there(12000); await noted(page, /^Copied/);
+  ok('…a copy that runs isn\'t given up with the rows that go by', (await page.evaluate(() => window.__copies[0].split('\n').length)) === 1001 && (await note(page)) === 'Copied 1,001 cells', await note(page));
+  // another sheet
+  await sheet(page, 'merged.xlsx'); await left(page);
+  await page.click('#conv .shtab[data-sheet="1"]'); await page.waitForFunction(() => window.__asked.includes('merged.xlsx 1 1')); await page.click('#conv .shtab[data-sheet="2"]');
+  await page.waitForFunction(() => document.querySelector('#conv .shtab[data-sheet="2"]')?.ariaSelected === 'true' && document.querySelector('#conv .shgrid:not(.shghost)'));
+  await page.click('#conv .shtab[data-sheet="1"]'); await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="2"][data-c="2"]')?.textContent === 'over a hidden column');
+  ok('a sheet that was left before it came is given up too; it comes when one is back', (await left(page)).join() === 'merged.xlsx 1 1 v1' && !(await page.$('#conv .shsay')));
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 });

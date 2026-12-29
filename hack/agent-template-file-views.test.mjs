@@ -1,11 +1,12 @@
 // hack/agent-template-file-views.test.mjs — how a session file is looked at
 // (builtin-templates/agent/model/file-views.js), and why it isn't; a sheet as
 // a grid (model/sheet.js): places, where a key goes, merged cells, colours in
-// either theme, texts that run on, what is a number, what a copied range is
-// (D442).
+// either theme, texts that run on, what is a number, what a copied range is;
+// and questions that are given up (model/asks.js) (D442).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { dropped, makeAsks } from '../builtin-templates/agent/model/asks.js';
 import { both, fileIcon, gone, lasts, pause, pictureType, said, scaled, scan, viewOf } from '../builtin-templates/agent/model/file-views.js';
 import { axis, colours, copied, figure, leap, letters, over, place, reach, room, span, step } from '../builtin-templates/agent/model/sheet.js';
 
@@ -45,6 +46,17 @@ test('why a file isn\'t shown, and whether asking again helps', () => {
   assert.deepEqual(['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.'].map((m) => said(new TypeError(m))), Array(3).fill('No connection'));
   // by itself it is asked for again, later each time, ten seconds later at most
   assert.deepEqual([1, 2, 3, 4, 40].map(pause), [1500, 3000, 6000, 10000, 10000]);
+});
+
+test('a question nobody waits for any more is given up, and that is no error', () => {
+  const asks = makeAsks(), first = asks.one(1), other = asks.one('sizes'), again = asks.one(1);
+  assert.deepEqual([first, other, again].map((s) => s.aborted), [true, false, false]); // the one before it about the same
+  asks.drop('sizes'); asks.drop('what was never asked');
+  assert.deepEqual([other.aborted, again.aborted], [true, false]);
+  asks.end();
+  assert.equal(again.aborted, true);
+  assert.equal(asks.one(1).aborted, false);
+  assert.deepEqual([dropped(first.reason), dropped(new TypeError('Failed to fetch')), dropped(Object.assign(new Error('no'), { status: 410 })), dropped(null)], [true, false, false, false]);
 });
 
 test('letters', () => assert.deepEqual([1, 26, 27, 52, 703, 16384].map(letters), ['A', 'Z', 'AA', 'AZ', 'AAA', 'XFD']));

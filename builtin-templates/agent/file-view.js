@@ -16,8 +16,10 @@
 //               → a promise of why it isn't there, null when it is
 //     moved()   el stands somewhere else on the page now
 //     focus()   the keys are its own; false: it takes none (yet)
+//     close()   it is over: what it still waits for is given up (model/asks.js)
 import { html, render, unsafeHTML } from '/vendor/lit-all.min.js';
 import * as actions from './model/actions.js';
+import { makeAsks } from './model/asks.js';
 import { md } from './chat-md.js';
 import { lasts, pictureType, scan, viewOf } from './model/file-views.js';
 import { makeSheet } from './sheet-view.js';
@@ -58,21 +60,22 @@ export function makeView(run, file, host = {}) {
   style();
   let f = file;
   const base = `/api/${globalThis.xbin.self}`, own = (v) => ({ ...v, kind, host, load: (now) => { f = now || f; return v.load(); } });
-  if (kind === 'sheet') return own(makeSheet((q) => actions.sheet(run, f.path, { ...(f.version ? { v: f.version } : {}), ...q }), host));
-  if (kind === 'pages') return own(makePages({ pages: () => actions.pdfPages(run, f.path, f.version), page: (n, w, v) => actions.pdfPage(base, run, f.path, v || f.version, { n, w }) }, host));
+  if (kind === 'sheet') return own(makeSheet((q, signal) => actions.sheet(run, f.path, { ...(f.version ? { v: f.version } : {}), ...q }, signal), host));
+  if (kind === 'pages') return own(makePages({ pages: (signal) => actions.pdfPages(run, f.path, f.version, signal), page: (n, w, v, signal) => actions.pdfPage(base, run, f.path, v || f.version, { n, w }, signal) }, host));
 
   const el = document.createElement('div');
   el.className = 'fvw';
+  const asks = makeAsks();
   let gen = 0, url = '';
   const free = () => { if (url) URL.revokeObjectURL(url); url = ''; };
-  const raw = () => actions.rawFile(base, run, f.path, f.version);
-  const text = async () => f.content ?? (await actions.file(run, f.path, f.version)).content ?? '';
+  const raw = (signal) => actions.rawFile(base, run, f.path, f.version, signal);
+  const text = async (signal) => f.content ?? (await actions.file(run, f.path, f.version, signal)).content ?? '';
   const cannot = () => render(html`<div class="shsay">This browser can’t show it</div>`, el);
   let at = null; // what was scrolled last, and where to: an element that is put elsewhere forgets it
   el.addEventListener('scroll', (e) => { at = [e.target, e.target.scrollTop, e.target.scrollLeft]; }, true);
   const show = {
-    async drawn() {
-      const d = await actions.drawn(run, f.path, f.version);
+    async drawn(signal) {
+      const d = await actions.drawn(run, f.path, f.version, signal);
       return () => {
         const fr = document.createElement('iframe');
         fr.setAttribute('sandbox', '');
@@ -82,23 +85,23 @@ export function makeView(run, file, host = {}) {
         render(fr, el);
       };
     },
-    async picture() {
+    async picture(signal) {
       // (a scan the backend can't read either: this browser may)
-      const made = scan(f) ? await actions.pictureFile(base, run, f.path, f.version).catch((e) => { if (e.status === 410 || !lasts(e)) throw e; }) : null;
-      const b = made || (f.binary ? await raw() : new Blob([await text()]));
+      const made = scan(f) ? await actions.pictureFile(base, run, f.path, f.version, signal).catch((e) => { if (e.status === 410 || !lasts(e)) throw e; }) : null;
+      const b = made || (f.binary ? await raw(signal) : new Blob([await text(signal)]));
       return () => { free(); url = URL.createObjectURL(made || b.slice(0, b.size, pictureType(f))); render(html`<div class="fvpic" tabindex="0"><img alt=${f.path} src=${url} @error=${cannot}></div>`, el); };
     },
-    async sound() { const b = await raw(); return () => { free(); url = URL.createObjectURL(b); render(html`<audio controls src=${url} aria-label=${f.path} @error=${cannot}></audio>`, el); }; },
-    async film() { const b = await raw(); return () => { free(); url = URL.createObjectURL(b); render(html`<video controls playsinline src=${url} aria-label=${f.path} @error=${cannot}></video>`, el); }; },
-    async prose() { const t = await text(); return () => render(html`<div class="fvmd md" tabindex="0">${unsafeHTML(md(t))}</div>`, el); },
-    async words() { const t = await text(); return () => render(html`<textarea class="mono" readonly spellcheck="false" aria-label=${f.path} .value=${t}></textarea>`, el); },
+    async sound(signal) { const b = await raw(signal); return () => { free(); url = URL.createObjectURL(b); render(html`<audio controls src=${url} aria-label=${f.path} @error=${cannot}></audio>`, el); }; },
+    async film(signal) { const b = await raw(signal); return () => { free(); url = URL.createObjectURL(b); render(html`<video controls playsinline src=${url} aria-label=${f.path} @error=${cannot}></video>`, el); }; },
+    async prose(signal) { const t = await text(signal); return () => render(html`<div class="fvmd md" tabindex="0">${unsafeHTML(md(t))}</div>`, el); },
+    async words(signal) { const t = await text(signal); return () => render(html`<textarea class="mono" readonly spellcheck="false" aria-label=${f.path} .value=${t}></textarea>`, el); },
   }[kind];
   async function load(now) {
     f = now || f;
     const g = ++gen;
     el.setAttribute('aria-busy', 'true');
     let why = null;
-    try { const put = await show(); if (g === gen) put(); } catch (e) { why = e; if (g === gen) render(saysTpl(e, { again: () => load(), current: host.current }), el); }
+    try { const put = await show(asks.one()); if (g === gen) put(); } catch (e) { why = e; if (g === gen) render(saysTpl(e, { again: () => load(), current: host.current }), el); }
     if (g !== gen) return null;
     el.setAttribute('aria-busy', 'false');
     return why;
@@ -107,6 +110,6 @@ export function makeView(run, file, host = {}) {
     el, kind, host, load,
     moved() { if (at && el.contains(at[0])) [at[0].scrollTop, at[0].scrollLeft] = at.slice(1); },
     focus() { const x = el.querySelector('.fvmd, .fvpic, textarea, audio, video'); x?.focus({ preventScroll: true }); return !!x; }, // (not a page's frame: it would keep Escape to itself)
-    close() { gen++; free(); render(html``, el); },
+    close() { gen++; asks.end(); free(); render(html``, el); },
   };
 }

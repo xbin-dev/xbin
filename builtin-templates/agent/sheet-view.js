@@ -15,12 +15,16 @@
 // newer one takes its place once the rows in sight are here, and where that
 // or a page of rows doesn't come, the line over the grid says so.
 //
+// What nobody waits for any more is given up (model/asks.js): rows that went by
+// before they came, a sheet that was left, all of it when the view is closed.
+//
 //   makeSheet(ask, host) → {el, load(), moved(), focus(), close()}
-//     ask({v?, sheet?, from?, cell?}) → the route's answer; without v of the
-//     version the file is at for who shows it; the rest as file-view.js has it
+//     ask({v?, sheet?, from?, cell?}, signal) → the route's answer; without v of
+//     the version the file is at for who shows it; the rest as file-view.js has it
 import { html, nothing, render } from '/vendor/lit-all.min.js';
 import { openMenu } from './menu.js';
 import { hideTip } from './tooltips.js';
+import { dropped, makeAsks } from './model/asks.js';
 import { lasts, pause, said } from './model/file-views.js';
 import { axis, letters, place, step } from './model/sheet.js';
 import { forget, gridTpl, pageOf, wide } from './sheet-draw.js';
@@ -45,6 +49,7 @@ export function makeSheet(ask, host = {}) {
   let err = null, stale = null;   // why there is no sheet; why a newer version isn't here (failure)
   let whole = null, open = false; // the text of the cell you are on that a page has only the beginning of; the line shows all of it
   let gen = 0, asking = 0, frame = 0, dead = false;
+  const asks = makeAsks();        // of the workbook; what is asked of one of its sheets is the sheet's own (b.asks)
   let tabsCut = false, tabsNew = true; // more tabs than fit; which of them are in sight is to be looked at again
   let jumped = 0, calm = 0;       // when the grid last went on by several of its heights; until when nothing is asked for
   const v = {
@@ -71,12 +76,14 @@ export function makeSheet(ask, host = {}) {
     b.num = Math.ceil(String(l.rows || 1).length * v.digit) + 14;
     return b;
   }
-  const blank = (layout, more) => axes({ layout, merges: layout.merges || [], pages: new Map(), styles: {}, looks: new Map(), late: new Set(), x: 0, y: 0, ...more });
+  const blank = (layout, more) => axes({ layout, merges: layout.merges || [], pages: new Map(), styles: {}, looks: new Map(), late: new Set(), asks: makeAsks(), x: 0, y: 0, ...more });
+  // letGo: nothing of what is here is shown any more
+  const letGo = () => { for (const b of books.values()) { ended(b.miss); b.asks.end(); } books = new Map(); };
 
   // bookOf: a sheet by its first answer; was: the same one before the file changed, whose place is kept
   function bookOf(p, was) {
     const l = p.layout, s = was && was.sel, b = blank(l, { at: p.sheet, version: p.version, back: true, x: was ? was.x : 0, y: was ? was.y : 0 }); // (back: it is to be scrolled there)
-    b.ask = (q) => ask({ v: b.version, sheet: b.at, ...q });
+    b.ask = (q, about) => ask({ v: b.version, sheet: b.at, ...q }, b.asks.one(about));
     b.sel = s && s.r <= l.rows && s.c <= l.cols ? { ...s, r2: Math.min(s.r2, l.rows), c2: Math.min(s.c2, l.cols) } : null;
     if (!b.sel) { const r = step(b.rows, 0, 1) || 1, c = step(b.cols, 0, 1) || 1; b.sel = { r, c, r2: r, c2: c }; }
     books.set(b.at, b);
@@ -94,7 +101,7 @@ export function makeSheet(ask, host = {}) {
     b.late.add(from);
     setTimeout(() => {
       if (!b.pages.get(from) || !v.holds(b)) { b.late.delete(from); redraw(); return; }
-      b.ask({ from }).then((q) => { if (v.holds(b)) put(b, from, q, n + 1); }, () => b.late.delete(from)).finally(redraw);
+      b.ask({ from }, `late ${from}`).then((q) => { if (v.holds(b)) put(b, from, q, n + 1); }, () => b.late.delete(from)).finally(redraw);
     }, 1000);
   }
   const cellAt = (b, r, c) => { const p = b.pages.get(pageOf(b, r)); return p ? (p[r - pageOf(b, r)] || [])[c - 1] || null : null; };
@@ -112,18 +119,20 @@ export function makeSheet(ask, host = {}) {
     return out;
   }
 
-  // want: those that aren't here are asked for, and the next one once it is near; the farthest are let go of
+  // want: those that aren't here are asked for, and the next one once it is near; those that are on their way and went by
+  // are given up, the farthest let go of
   function want(b) {
     if (performance.now() < calm) return;
     const need = needs(b), s = b.view, next = pageOf(b, Math.min(b.layout.rows, s.r1 + NEAR));
+    leave(b, (from) => from === next || need.has(from));
     if (!b.miss || b.miss.now) {
       for (const from of [...need, next]) {
         if (b.pages.has(from) || asking >= AT_ONCE) continue;
         asking++;
         b.pages.set(from, null);
-        b.ask({ from }).then((p) => { if (v.holds(b)) { b.miss = ended(b.miss); put(b, from, p); } }, (e) => {
+        b.ask({ from }, from).then((p) => { if (v.holds(b)) { b.miss = ended(b.miss); put(b, from, p); } }, (e) => {
           b.pages.delete(from);
-          if (v.holds(b) && (!b.miss || b.miss.now)) b.miss = failure(e, () => { ended(b.miss); b.miss.now = true; redraw(); }, (b.miss ? b.miss.n : 0) + 1);
+          if (!dropped(e) && v.holds(b) && (!b.miss || b.miss.now)) b.miss = failure(e, () => { ended(b.miss); b.miss.now = true; redraw(); }, (b.miss ? b.miss.n : 0) + 1);
         }).finally(() => { asking--; redraw(); });
       }
     }
@@ -133,30 +142,35 @@ export function makeSheet(ask, host = {}) {
     }
   }
 
+  // leave: its rows that are on their way aren't waited for, but for some
+  const leave = (b, but = () => false) => { for (const [from, p] of b.pages) if (!p && !but(from)) b.asks.drop(from); };
+
   // --- the file ------------------------------------------------------------------------------------
 
   // first: the first answer about the file as it is now: the sheet of that name, wherever it is; else the one it opens at
   async function first(at, name) {
-    if (name == null) return ask({});
-    const p = await ask({ sheet: at }).catch((e) => { if (e.status === 404) return null; throw e; }); // (it has fewer sheets now)
+    const one = (q) => ask(q, asks.one('first'));
+    if (name == null) return one({});
+    const p = await one({ sheet: at }).catch((e) => { if (e.status === 404) return null; throw e; }); // (it has fewer sheets now)
     const i = p ? p.sheets.findIndex((s) => s.name === name) : -1;
-    return p && p.sheets[p.sheet].name === name ? p : ask(i >= 0 ? { sheet: i } : {});
+    return p && p.sheets[p.sheet].name === name ? p : one(i >= 0 ? { sheet: i } : {});
   }
 
   async function load(n = 1) {
     const g = ++gen, was = cur(), at = v.at, name = v.sheets?.[at]?.name;
     ended(err); ended(stale); // (what they say stays until there is an answer)
+    asks.end();               // (the one before isn't waited for, nor is a sheet of the version there was)
     draw();
     const rows = was && was.view ? [...needs(was)].filter((from) => from > 1) : []; // (those in sight come with it: nothing turns grey)
     let p, more;
     try {
-      more = Promise.all(rows.map((from) => ask({ sheet: at, from }).then((q) => [from, q], () => null)));
+      more = Promise.all(rows.map((from) => ask({ sheet: at, from }, asks.one(from)).then((q) => [from, q], () => null)));
       p = await first(at, name);
       more = await more;
     } catch (e) {
       if (g !== gen) return null;
       const why = failure(e, () => load(n + 1), n);
-      if (lasts(e)) { gen++; books = new Map(); v.sheets = null; v.at = 0; } // (what was here isn't the file any more, nor is what is still on its way)
+      if (lasts(e)) { gen++; asks.end(); letGo(); v.sheets = null; v.at = 0; } // (what was here isn't the file any more, nor is what is still on its way)
       if (v.sheets) stale = why; else { stale = null; err = why; }
       draw();
       return e;
@@ -165,7 +179,7 @@ export function makeSheet(ask, host = {}) {
     if (v.at !== at) return load(); // (another sheet was chosen meanwhile)
     const same = was && p.sheets[p.sheet].name === name;
     v.sheets = p.sheets; v.at = p.sheet; version = p.version;
-    books = new Map(); err = stale = null; tabsNew = true;
+    letGo(); err = stale = null; tabsNew = true;
     const b = bookOf(p, same ? was : null);
     if (same && p.sheet === at) for (const q of more) if (q && q[1].version === version && q[1].cells.length) put(b, q[0], q[1]);
     draw();
@@ -176,18 +190,20 @@ export function makeSheet(ask, host = {}) {
   async function sheetOf(i, n = 1) {
     const g = gen;
     try {
-      const p = await ask({ ...(version ? { v: version } : {}), sheet: i });
+      const p = await ask({ ...(version ? { v: version } : {}), sheet: i }, asks.one('sheet'));
       if (g !== gen) return;
       bookOf(p, null);
       if (v.at === i) err = ended(err);
     } catch (e) {
-      if (g !== gen || v.at !== i) return;
+      if (g !== gen || v.at !== i || dropped(e)) return;
       ended(err); err = failure(e, () => sheetOf(i, n + 1), n);
     }
     draw();
   }
   function go(i) {
     if (i === v.at && !err) return;
+    asks.drop('sheet');
+    if (cur()) leave(cur());
     err = ended(err); v.at = i; open = false; tabsNew = true;
     copying.moved();
     if (cur()) cur().back = true; else sheetOf(i);
@@ -203,7 +219,7 @@ export function makeSheet(ask, host = {}) {
     const { r, c } = b.sel, x = cellAt(b, r, c);
     if (!x || !x.m || (whole && whole.b === b && whole.r === r && whole.c === c)) return;
     const mine = whole = { b, r, c };
-    b.ask({ cell: `${letters(c)}${r}` }).then((p) => { mine.t = p.t; redraw(); }, () => { if (whole === mine) whole = null; }); // (asked again when one does something)
+    b.ask({ cell: `${letters(c)}${r}` }, 'cell').then((p) => { mine.t = p.t; redraw(); }, () => { if (whole === mine) whole = null; }); // (asked again when one does something)
   }
 
   // (where it is scrolled to is kept here: a grid taken out of the page and put back is at its start again)
@@ -321,6 +337,6 @@ export function makeSheet(ask, host = {}) {
   return {
     el, focus, load: () => load(),
     moved() { if (cur()) cur().back = true; tabsNew = true; draw(); },
-    close() { dead = true; gen++; ended(err); ended(stale); for (const b of books.values()) ended(b.miss); books = new Map(); keys.stop(); fit.disconnect(); cancelAnimationFrame(frame); },
+    close() { dead = true; gen++; ended(err); ended(stale); asks.end(); letGo(); keys.stop(); fit.disconnect(); cancelAnimationFrame(frame); },
   };
 }

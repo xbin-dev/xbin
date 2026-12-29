@@ -1,9 +1,10 @@
-// file-views-stub.mjs — the session files that file-views.mjs and
-// sheet-grid.mjs look at, in the page over the stubbed backend: made-up
+// file-views-stub.mjs — the session files that file-views.mjs, conv-files.mjs
+// and sheet-grid.mjs look at, in the page over the stubbed backend: made-up
 // workbooks (of each sheet its layout, and what a cell holds in a version), a
 // table, a PDF, a Word document and texts. How the page asks for them is
-// noted, and an answer can be made slow or to fail. And what the two scripts
-// do in the page: open one, scroll, read a cell and the line over the grid.
+// noted, and what it gives up; an answer can be made slow or to fail. And what
+// the scripts do in the page: open one, scroll, read a cell and the line over
+// the grid.
 import { ORIGIN, STUB, serveTile, launch, checker } from './backend.mjs';
 
 const { ok, done } = checker();
@@ -37,13 +38,15 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
     window.__slow = () => 0; window.__fail = () => null; // of a question (its path and what it asks): ms until it is answered; {status, error} or 'net' instead of an answer
     window.__kept = {};                                  // path → the earliest version still kept (a table's own: what each of its versions was)
     const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
-    const wait = async (q) => { const ms = window.__slow(q); if (ms) await new Promise((r) => setTimeout(r, ms)); const f = window.__fail(q); if (f === 'net') throw new TypeError('Failed to fetch'); return f ? j({ error: f.error || 'the backend is not there' }, f.status || 502) : null; };
+    window.__left = [];                                  // the questions that were given up before they were answered: that ends them, as it does a fetch
+    const late = (ms, q, s) => new Promise((ok, no) => { const go = () => { clearTimeout(t); window.__left.push(q); no(s.reason); }, t = setTimeout(() => { s?.removeEventListener('abort', go); ok(); }, ms); s?.addEventListener('abort', go); });
+    const wait = async (q, o) => { const ms = window.__slow(q); if (ms) await late(ms, q, o?.signal); const f = window.__fail(q); if (f === 'net') throw new TypeError('Failed to fetch'); return f ? j({ error: f.error || 'the backend is not there' }, f.status || 502) : null; };
     window.__route('GET', /\/runs\/1\/files$/, () => j(Object.entries(F).map(([path, { content, ...f }]) => ({ path, ...f }))));
     window.__route('GET', /\/runs\/1\/view\?limit=1$/, () => j({ run: { id: 1 }, messages: [], steps: [], links: [], memory: {}, files: Object.keys(F).map((path) => ({ path })) }));
-    window.__route('GET', /\/runs\/1\/file\?path=([^&]*)/, (m) => { const p = decodeURIComponent(m[1]); return F[p] ? j({ path: p, ...F[p] }) : j({ error: 'no such file' }, 404); });
+    window.__route('GET', /\/runs\/1\/file\?path=([^&]*)/, async (m, o) => { const p = decodeURIComponent(m[1]); return await wait(`file ${p}`, o) || (F[p] ? j({ path: p, ...F[p] }) : j({ error: 'no such file' }, 404)); });
     window.__route('PUT', /\/runs\/1\/file$/, (m, o) => { const b = JSON.parse(o.body), f = F[b.path] ||= { version: 0, bytes: 0, mime: '' }; f.content = b.content; f.version++; return j({ path: b.path, version: f.version, bytes: b.content.length }); });
     window.__route('GET', /\/runs\/1\/thumb\?(.*)$/, (m) => { const q = new URLSearchParams(m[1]); ask.push(`thumb ${q.get('path')} v${q.get('v')} ${q.get('w')}`); return q.get('path') === 'odd.tif' ? j({ error: 'not an image' }, 415) : new Response(png, { headers: { 'Content-Type': 'image/png' } }); });
-    window.__route('GET', /\/runs\/1\/raw\?(.*)$/, (m) => { const q = new URLSearchParams(m[1]); ask.push(`raw ${q.get('path')} v${q.get('v') || ''}`); return new Response('x'); });
+    window.__route('GET', /\/runs\/1\/raw\?(.*)$/, async (m, o) => { const q = new URLSearchParams(m[1]), what = `raw ${q.get('path')} v${q.get('v') || ''}`; ask.push(what); return await wait(what, o) || new Response('x'); });
     const LONG = 'long '.repeat(300), n = (t, more) => ({ t: String(t), k: 'n', ...more }), page = 200, many = (k, f) => Array.from({ length: k }, (_, i) => f(i + 1));
     // the workbooks: of each sheet its layout, and what a cell holds in version v (null: nothing)
     const B = window.__books = {
@@ -84,11 +87,11 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
     };
     B['locked.xlsx'] = B['out.xlsx'] = B['book.xlsx'];
     for (const path of Object.keys(B)) F[path] ||= x();
-    window.__route('GET', /\/runs\/1\/sheet\?(.*)$/, async (m) => {
+    window.__route('GET', /\/runs\/1\/sheet\?(.*)$/, async (m, o) => {
       const q = new URLSearchParams(m[1]), path = q.get('path'), i = +(q.get('sheet') || window.__opens || 0), from = +(q.get('from') || 1), v = +(q.get('v') || F[path]?.version || 0);
       const what = `${path} ${i} ${q.get('cell') || from}`;
       ask.push(what); (window.__versions ||= []).push(v);
-      const no = await wait(`${what} v${v}`);
+      const no = await wait(`${what} v${v}`, o);
       if (no) return no;
       if (path === 'locked.xlsx') return j({ error: 'protected by a password' }, 422);
       if (!F[path]) return j({ error: 'no such file' }, 404);
@@ -101,9 +104,9 @@ export async function open(viewport = { width: 1300, height: 800 }, before = nul
       return j({ version: v, sheets: book.map(({ name, hidden }) => ({ name, hidden })), sheet: i, from, ...(from === 1 ? { layout: { page, ...s.layout } } : {}), ...(late ? { late } : {}),
         cells: many(Math.max(0, Math.min(page, s.layout.rows + 1 - from)), (k) => many(s.layout.cols, (c) => s.cell(from + k - 1, c, v, late))), styles: s.styles || { 1: { b: true, z: 18 }, 2: { b: true, bg: '#1F3864', c: '#FFFFFF' } } });
     });
-    window.__route('GET', /\/runs\/1\/pages\?(.*)$/, async (m) => { const v = F['paper.pdf'].version; return await wait(`pages v${v}`) || j({ version: v, pages: 40, sizes: many(40, (k) => (k === 2 ? [792, 612] : window.__wide ? [792, 300] : [612, 792])) }); });
-    window.__route('GET', /\/runs\/1\/page\?(.*)$/, async (m) => { const q = new URLSearchParams(m[1]); ask.push(`page ${q.get('n')} ${q.get('w')}`); return await wait(`page ${q.get('n')} v${q.get('v')}`) || (+q.get('n') === 3 ? j({ error: 'this page can’t be drawn' }, 422) : new Response(png, { headers: { 'Content-Type': 'image/png' } })); });
-    window.__route('GET', /\/runs\/1\/drawn\?(.*)$/, () => j({ version: 1, kind: 'docx', html: '<!doctype html><html><body><p id="p">Dear Ada</p><script>window.top.__ran = 1</script><img src="https://x.test/beacon"></body></html>' }));
+    window.__route('GET', /\/runs\/1\/pages\?(.*)$/, async (m, o) => { const v = F['paper.pdf'].version; return await wait(`pages v${v}`, o) || j({ version: v, pages: 40, sizes: many(40, (k) => (k === 2 ? [792, 612] : window.__wide ? [792, 300] : [612, 792])) }); });
+    window.__route('GET', /\/runs\/1\/page\?(.*)$/, async (m, o) => { const q = new URLSearchParams(m[1]); ask.push(`page ${q.get('n')} ${q.get('w')}`); return await wait(`page ${q.get('n')} v${q.get('v')}`, o) || (+q.get('n') === 3 ? j({ error: 'this page can’t be drawn' }, 422) : new Response(png, { headers: { 'Content-Type': 'image/png' } })); });
+    window.__route('GET', /\/runs\/1\/drawn\?(.*)$/, async (m, o) => await wait('drawn', o) || j({ version: 1, kind: 'docx', html: '<!doctype html><html><body><p id="p">Dear Ada</p><script>window.top.__ran = 1</script><img src="https://x.test/beacon"></body></html>' }));
     window.__downloads = [];
     window.xbin.download = (name) => { window.__downloads.push(name); };
     window.confirm = () => true;
@@ -130,6 +133,7 @@ export const bar = (page, at = '#conv') => page.$eval(`${at} .shbar`, (e) => [..
 export const note = (page, at = '#conv') => page.$eval(`${at} .shnote`, (e) => e.textContent.trim()).catch(() => '');
 export const noted = (page, re) => page.waitForFunction((re) => new RegExp(re).test(document.querySelector('.shnote')?.textContent || ''), re.source);
 export const asked = (page) => page.evaluate(() => window.__asked.splice(0));
+export const left = (page) => page.evaluate(() => window.__left.splice(0));
 export const settle = (page) => page.evaluate(() => new Promise((ok) => { let n = 0; const f = () => (++n > 3 && !document.querySelector('.shrow.shwait') ? ok() : n < 200 ? requestAnimationFrame(f) : ok()); f(); }));
 export const to = async (page, y, x = null) => { await page.$eval('.shgrid', (g, [x, y]) => { if (x != null) g.scrollLeft = x; if (y != null) g.scrollTop = y; }, [x, y]); await settle(page); };
 // what lies at a point of a cell's box, from its top left corner: whose it is

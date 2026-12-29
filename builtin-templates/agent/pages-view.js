@@ -2,12 +2,14 @@
 // a picture the backend draws (GET /runs/{id}/page), as wide as it is shown
 // here. How large every page is comes first (/pages), so they all have their
 // place at once; a page is asked for when it comes near, those far away are
-// let go of. When the file changes, a page's old picture stays until the new
-// one is here; one that didn't come is asked for again.
+// let go of, and one that went by before it was drawn is given up
+// (model/asks.js). When the file changes, a page's old picture stays until the
+// new one is here; one that didn't come is asked for again.
 //
-//   makePages({pages(), page(n, w, v)}, host) → {el, load(), moved(), focus(), close()}
+//   makePages({pages(signal), page(n, w, v, signal)}, host) → {el, load(), moved(), focus(), close()}
 //     v: the version of the file the pages are of; the rest as file-view.js has it
 import { html, nothing, render } from '/vendor/lit-all.min.js';
+import { dropped, makeAsks } from './model/asks.js';
 import { gone, lasts, pause, said } from './model/file-views.js';
 import { saysTpl, staleWords, wayTpl } from './file-says.js';
 
@@ -33,22 +35,22 @@ export function makePages(ask, host = {}) {
   let sizes = null, version = 0, err = null, stale = null, at = 1, gen = 0, busy = 0, timer = 0, dead = false;
   let place = null;       // once it was scrolled: the page at the top, and how far into it. Kept when the pages have another width
   const got = new Map();  // page → {url, w, of: its picture, how wide, of which version; asked; bad, n: why it didn't come, how often; hold: not to be asked for (now)}
-  const near = new Set();
+  const near = new Set(), asks = makeAsks(); // (what it asks: the sizes, and each page by its number)
   let seen = null;
 
   const box = () => el.querySelector('.pgs');
   const widthOf = () => Math.max(120, Math.min(WIDEST, (box()?.clientWidth || 424) - 24));
   const wanted = () => WIDTHS.find((w) => w >= widthOf() * Math.min(2, globalThis.devicePixelRatio || 1) * 0.9) || WIDTHS.at(-1);
-  const drop = (n) => { const x = got.get(n); if (x && x.url) URL.revokeObjectURL(x.url); got.delete(n); };
+  const drop = (n) => { asks.drop(n); const x = got.get(n); if (x && x.url) URL.revokeObjectURL(x.url); got.delete(n); };
 
   async function load(n = 1) {
     const g = ++gen;
     clearTimeout(timer);
     try {
-      const p = await ask.pages();
+      const p = await ask.pages(asks.one('sizes'));
       if (g !== gen) return;
       sizes = p.sizes || []; version = p.version || 0; err = stale = null;
-      for (const [i, x] of [...got]) if (i > sizes.length || !x.url) drop(i); else { x.hold = false; x.bad = null; x.n = 0; }
+      for (const [i, x] of [...got]) if (i > sizes.length || !x.url) drop(i); else { asks.drop(i); x.hold = false; x.bad = null; x.n = 0; }
       for (const i of near) if (i > sizes.length) near.delete(i);
       at = Math.min(at, sizes.length || 1);
     } catch (e) {
@@ -74,11 +76,12 @@ export function makePages(ask, host = {}) {
       busy++;
       x.asked = true;
       got.set(n, x);
-      ask.page(n, w, of).then((b) => {
+      ask.page(n, w, of, asks.one(n)).then((b) => {
         if (dead || got.get(n) !== x || of !== version) return; // (let go of, or another version is here)
         drop(n);
         got.set(n, { url: URL.createObjectURL(b), w, of });
       }, (e) => {
+        if (dropped(e)) return; // (asked for again when it is near once more)
         x.bad = e; x.n = (x.n || 0) + 1; x.hold = true;
         if (lasts(e) && x.url && x.of !== of) { URL.revokeObjectURL(x.url); x.url = ''; }
         if (!lasts(e)) setTimeout(() => { x.hold = false; more(); }, pause(x.n));
@@ -126,7 +129,7 @@ export function makePages(ask, host = {}) {
         for (const e of list) {
           const n = +e.target.dataset.page;
           if (e.isIntersecting) near.add(n);
-          else { near.delete(n); const x = got.get(n); if (x && !x.url && x.bad && !lasts(x.bad)) drop(n); } // (it gets another chance when it is back)
+          else { near.delete(n); asks.drop(n); const x = got.get(n); if (x && !x.url && x.bad && !lasts(x.bad)) drop(n); } // (it gets another chance when it is back)
         }
         more();
       }, { root, rootMargin: '60% 0px' });
@@ -142,6 +145,6 @@ export function makePages(ask, host = {}) {
   return {
     el, load: () => load(), moved: refit,
     focus() { const b = box(); b?.focus({ preventScroll: true }); return !!b; },
-    close() { dead = true; gen++; clearTimeout(timer); fit.disconnect(); seen?.o.disconnect(); for (const n of [...got.keys()]) drop(n); },
+    close() { dead = true; gen++; clearTimeout(timer); asks.end(); fit.disconnect(); seen?.o.disconnect(); for (const n of [...got.keys()]) drop(n); },
   };
 }

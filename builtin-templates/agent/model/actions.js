@@ -16,6 +16,8 @@ import { runApi as api, homeApi, homeFetch } from './home-api.js';
 import { zipPath } from './report-links.js';
 import { CONFIG } from './settings.js';
 
+const until = (signal) => (signal ? { signal } : undefined);
+
 // refusing: the kit's selfApi() with the refusal kept — e.status, and a
 // sandbox manager's e.refusal (API.md "Coding sandboxes") beside e.message.
 async function refusing(path, opts, home = homeOf(runOfPath(path))) {
@@ -293,18 +295,19 @@ export const deleteMemory = (runId, key) => api(`/runs/${runId}/memory?key=${enc
 // files: a run's session files, metadata only ([{path, bytes, version, mime?,
 // binary?}]); file: one text file with its content ({content, version}).
 export const files = async (runId) => (await api(`/runs/${runId}/files`)) || [];
-// (v: an earlier version still kept, 0 the current one)
-export const file = (runId, path, v = 0) => api(`/runs/${runId}/file?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`);
+// (v: an earlier version still kept, 0 the current one; signal: who asked may give it up, here and below)
+export const file = (runId, path, v = 0, signal) => api(`/runs/${runId}/file?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`, until(signal));
 // What the page draws a file from (file-view.js): a workbook's or a table's
 // sheets and some of its rows ({sheets, sheet, layout?, from, cells, styles}; o:
 // v, sheet, from, cell), how large a PDF's pages are ({pages, sizes}) and one of
 // them as a picture (a Blob), a Word document or a deck as one page ({html}). A
 // refusal carries e.status: some are for good (a version that isn't kept any
-// more), others not (model/file-views.js lasts).
-export const sheet = (runId, path, o = {}) => refusing(`/runs/${runId}/sheet?${new URLSearchParams({ path, ...o })}`);
-export const pdfPages = (runId, path, v = 0) => refusing(`/runs/${runId}/pages?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`);
-export const pdfPage = (base, runId, path, v, o) => bytes(`${base}/runs/${runId}/page?${new URLSearchParams({ path, ...(v ? { v } : {}), ...o })}`);
-export const drawn = (runId, path, v = 0) => refusing(`/runs/${runId}/drawn?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`);
+// more), others not (model/file-views.js lasts). One that is given up (signal:
+// model/asks.js) ends in the backend too: nobody else waits for it then.
+export const sheet = (runId, path, o = {}, signal) => refusing(`/runs/${runId}/sheet?${new URLSearchParams({ path, ...o })}`, until(signal));
+export const pdfPages = (runId, path, v = 0, signal) => refusing(`/runs/${runId}/pages?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`, until(signal));
+export const pdfPage = (base, runId, path, v, o, signal) => bytes(`${base}/runs/${runId}/page?${new URLSearchParams({ path, ...(v ? { v } : {}), ...o })}`, signal);
+export const drawn = (runId, path, v = 0, signal) => refusing(`/runs/${runId}/drawn?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`, until(signal));
 // fileVersions: the versions kept of one file, the current one first:
 // {path, version, versions: [{version, bytes, updated, mime?, binary?, w?, h?, sha256?, source?}]}
 export const fileVersions = (runId, path) => api(`/runs/${runId}/file/versions?path=${encodeURIComponent(path)}`);
@@ -338,8 +341,8 @@ export async function bringBack(runId, undo) {
 // bytes: a route that answers bytes, as a Blob; a refusal in its own words,
 // with e.status. Raw bytes go through xbin.fetch — the kit's api() parses JSON
 // — so what asks for them takes this backend's prefix (base).
-async function bytes(url) {
-  const r = await homeFetch(url);
+async function bytes(url, signal) {
+  const r = await homeFetch(url, until(signal));
   if (r.ok) return r.blob();
   const e = new Error(`HTTP ${r.status}`);
   e.status = r.status;
@@ -349,9 +352,9 @@ async function bytes(url) {
 
 // rawFile is a file's bytes (an attachment's preview, a download); v: an
 // earlier version still kept, 0 the current one.
-export const rawFile = (base, runId, path, v = 0) => bytes(`${base}/runs/${runId}/raw?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`);
+export const rawFile = (base, runId, path, v = 0, signal) => bytes(`${base}/runs/${runId}/raw?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`, signal);
 // pictureFile is a picture as the backend draws it, as large as it makes one.
-export const pictureFile = (base, runId, path, v = 0) => bytes(`${base}/runs/${runId}/thumb?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}&w=2048&fmt=auto`);
+export const pictureFile = (base, runId, path, v = 0, signal) => bytes(`${base}/runs/${runId}/thumb?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}&w=2048&fmt=auto`, signal);
 
 // zipFiles is several session files as one zip Blob (GET /runs/{id}/zip,
 // D207; paths empty: every file of the run).

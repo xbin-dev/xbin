@@ -48,7 +48,7 @@ export function makeCopy(v) {
   async function ask(b, q, still) {
     for (let n = 0; ; n++) {
       if (!still()) throw new Error('');
-      try { return await b.ask(q); } catch (e) { if (n > 2 || lasts(e)) throw e; await new Promise((ok) => setTimeout(ok, 500 << n)); }
+      try { return await b.ask(q, `copy ${q.cell || q.from}`); } catch (e) { if (n > 2 || lasts(e)) throw e; await new Promise((ok) => setTimeout(ok, 500 << n)); }
     }
   }
 
