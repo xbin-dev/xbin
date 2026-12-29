@@ -38,8 +38,8 @@ final class XbinSeveralApprovalLiveTests: XCTestCase {
 
     @MainActor
     func test01LiveStartMoreAndEnd() async throws {
-        let mode = ProcessInfo.processInfo.environment["XBIN_E2E_LOOK"] ?? "dark"
         let e = try E2E(self), s = e.server
+        let mode = e.isPad ? "light" : "dark" // (each look on one of them)
         let run = try await s.wsPrepare("E2E several \(mode)")
         for t in [Self.first, Self.phone, Self.welcome, Self.things, Self.report] { for x in try await s.several(on: t) { await s.end(x.id) } }
         // another person can change one of them: whose code it is, is asked
@@ -137,8 +137,8 @@ final class XbinSeveralApprovalLiveTests: XCTestCase {
     /// The workspace agent asks to end one the person started: its line says it is on several.
     @MainActor
     func test02LiveEnd() async throws {
-        let mode = ProcessInfo.processInfo.environment["XBIN_E2E_LOOK"] ?? "dark"
         let e = try E2E(self), s = e.server
+        let mode = e.isPad ? "light" : "dark" // (each look on one of them)
         let run = try await s.wsPrepare("E2E several end")
         for x in try await s.several(on: Self.first) { await s.end(x.id) }
         let id = try await s.startSeveral([Self.first, Self.phone, Self.welcome])

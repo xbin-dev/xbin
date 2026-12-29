@@ -187,10 +187,15 @@ public enum SeveralWords {
     /// tiles, or its person trusts them.
     public static func trust(_ r: DelegateRequest) -> Trust? {
         guard r.kind == .session, on(r) > 1 else { return nil }
+        let names = Dictionary(tiles(r).map { ($0.tile, $0.name) }, uniquingKeysWith: { a, _ in a })
         func of(_ q: JSONValue?) -> TilesHomeQuestion? {
             guard let q, q.objectValue != nil else { return nil }
             let each = q["tiles"]?.arrayValue ?? [q]
-            return TilesHomeQuestion(each.compactMap { t in t["tile"]?.stringValue.flatMap { TileHomeQuestion(trust: t, tile: $0) } })
+            return TilesHomeQuestion(each.compactMap { t in
+                guard let tile = t["tile"]?.stringValue, var one = TileHomeQuestion(trust: t, tile: tile) else { return nil }
+                if one.name.isEmpty { one.name = names[tile] ?? "" } // (as its row says it)
+                return one
+            })
         }
         if let q = of(RowWords.homeQuestion(r)) { return Trust(question: q, home: true) }
         return of(r.session["signInTrust"]).map { Trust(question: $0, home: false) }

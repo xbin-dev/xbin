@@ -107,7 +107,7 @@ import Testing
 
     /// One question for all the tiles others can change; its answer in the approval.
     @Test func whoseCode() throws {
-        let q = #"{"tile":"apps/shop","basis":"b1","tiles":[\#(Self.question),{"tile":"apps/stock","name":"Stock","basis":"b2","ownerKind":"you","editors":["bob"],"allowed":true}]}"#
+        let q = #"{"tile":"apps/shop","basis":"b1","tiles":[\#(Self.question),{"tile":"apps/stock","basis":"b2","ownerKind":"you","editors":["bob"],"allowed":true}]}"#
         let r = try Self.three(#","home":{"mode":"fresh","trust":\#(q)}"#)
         let t = try #require(SeveralWords.trust(r))
         #expect(t.home && t.question.tiles.map(\.tile) == ["apps/shop", "apps/stock"] && t.line == "Others can change Shop and Stock")
