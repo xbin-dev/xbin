@@ -9,6 +9,8 @@ import { html, nothing } from 'lit';
 import '/vendor/bx-icons.js';
 import { useDeployLookup, deploySummary, deployHint, deployFailed, deployNames, shownDeployment } from './menus.js';
 import { partitionView, markTitle, partitionChip, framedTile } from './partition-mode.js';
+import { onEvent, onReconnect } from '/vendor/events-socket.js';
+import { RowBuilds } from './row-builds.js';
 import { tileIcon } from './shell-icons.js'; // the framed tile's icon before the window's title (D369)
 
 // The grid module lives in grid-layout.js (lit-free, so its layout math is
@@ -34,12 +36,17 @@ export function liveState(c, build) {
 }
 // buildPhaseOf(frame, row) → what the tile's backend is doing (D196):
 // 'compile', 'env' or 'starting', '' when nothing — its window's frame once
-// that has heard a build event, before then the /components row (a window
-// opened mid-build).
+// that has heard a build event; before then, and for a tile with no window,
+// the newer of its last build event and its /components row (row-builds.js).
 export function buildPhaseOf(frame, row) {
-  if (frame?.buildSeen || frame?.buildPhase) return frame.buildPhase ?? '';
-  const st = row?.backend?.state;
-  return st === 'building' ? 'compile' : st === 'starting' ? 'starting' : '';
+  return frame?.buildSeen || frame?.buildPhase ? frame.buildPhase ?? '' : rowBuilds.of(row);
+}
+export const rowBuilds = new RowBuilds();
+// followBuilds(s): the shell draws again when a row's build changed, and
+// reads the rows again when the socket was away: it may have missed the end.
+export function followBuilds(s) {
+  const offs = [onEvent((e) => { if (rowBuilds.event(e)) s.requestUpdate(); }), onReconnect(() => s._load())];
+  return () => offs.forEach((off) => off());
 }
 // buildChip(phase, runtime): the title bar's words for a build under way
 // (D196) — short, the whole of it in the tooltip; role status, so a screen
