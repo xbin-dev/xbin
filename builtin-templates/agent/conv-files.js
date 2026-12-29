@@ -117,7 +117,9 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     changed();
     keysTo(path == null ? '#fl-path' : '#fl-back');
     if (path == null) return;
-    await read(s);
+    const there = read(s);
+    if (list) load(); // (somebody else may have written it since the list was read, and the page isn't told of that)
+    await there;
     if (sel !== s || !keysHere()) return;
     if (s.view && !s.text) {
       // (one that takes no keys before it is there: then, where one goes by the keys and they are still on the way back)
@@ -183,7 +185,7 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     const s = sel && sel.path === f.path ? sel : null, view = s && !s.text ? s.view : null;
     if (view) s.view = null;
     openLarge(s ? s.file : f, view, !!view && view.kind !== 'sheet' && drafts.has(key(f.path)));
-    if (s) back();
+    if (s) back(); else load(); // (as in open: the pane says so where there is a newer one)
   }
   function back() {
     const at = sel && sel.path;

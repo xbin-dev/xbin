@@ -17,8 +17,18 @@ part('one after the other', async () => {
   const of = await left(page);
   ok('files that were clicked through are given up: the backend reads none of them for nobody', of.join('; ') === 'book.xlsx 0 1 v1; pages v1; drawn; pages scan.tif v3; file mark.svg; file notes.md; raw call.mp3 v1; ledger.xlsx 0 1 v1', of.join('; '));
   ok('…and of that nothing is said: the last one is there', !(await page.$('#conv .shsay')) && (await page.textContent('#fl-name')).includes('numbers.xlsx'));
+  // written by somebody else, of whom the page isn't told: it is the one there is now all the same
+  await page.evaluate(() => { window.__slow = () => 0; window.__files['ledger.xlsx'].version = 2; });
+  await go(page, 'ledger.xlsx');
+  ok('a file that was written since the list was read is opened as it is now', await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="2"][data-c="2"]')?.textContent.trim() === '4.2', null, { timeout: 1500 }).then(() => true, () => false));
+  await files(page); await page.evaluate(() => { window.__files['ledger.xlsx'].version = 3; });
+  await page.click(`${row('ledger.xlsx')} [data-fm]`); await page.click('.rowmenu [data-action=large]');
+  ok('…large, by its menu, it is said that there is a newer one', await page.waitForFunction(() => document.getElementById('prev-warn-t').textContent === 'v3 is newer', null, { timeout: 1500 }).then(() => true, () => false), await page.textContent('#prev-warn-t'));
+  await page.click('#prev-close');
+  await page.evaluate(() => { window.__slow = () => 60000; });
+  await left(page); await asked(page);
   // large, and closed while it loads
-  await page.click(`#fl-back`);
+  await files(page);
   await page.click(`${row('tall.xlsx')} [data-fm]`); await page.click('.rowmenu [data-action=large]');
   await page.waitForFunction(() => window.__asked.includes('tall.xlsx 0 1'));
   await page.click('#prev-close');
