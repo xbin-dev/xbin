@@ -207,7 +207,11 @@ func TestScanKinds(t *testing.T) {
 		{"a bit, the lowest first", le, 1, 1, 5, map[int]any{262: 1, 266: 2}, reversed, func(v []int) color.RGBA { return grey(255 * v[0]) }},
 		{"16 greys", le, 4, 1, 7, map[int]any{262: 1}, plain, func(v []int) color.RGBA { return grey(17 * v[0]) }},
 		{"65536 greys", le, 16, 1, 7, map[int]any{262: 1}, plain, func(v []int) color.RGBA { return grey(v[0] >> 8) }},
-		{"a grey, and how much is seen", be, 8, 2, 7, map[int]any{262: 1, 338: 2}, plain, func(v []int) color.RGBA { return grey(v[0]) }},
+		{"a grey, and how much is seen", be, 8, 2, 7, map[int]any{262: 0, 338: 2}, plain, func(v []int) color.RGBA {
+			c := uint8((255 - v[0]) * v[1] / 255)
+			return color.RGBA{c, c, c, uint8(v[1])}
+		}},
+		{"a grey, and something else", be, 16, 2, 7, map[int]any{262: 1, 338: 0}, plain, func(v []int) color.RGBA { return grey(v[0] >> 8) }},
 		{"colours", le, 8, 3, 5, map[int]any{262: 2, 259: packedBits}, inBits, rgb},
 		{"colours by differences", be, 8, 3, 5, map[int]any{262: 2, 259: packedZip, 317: 2}, zipped, rgb},
 		{"colours of 16 bits by differences, in tiles", be, 16, 3, 0, map[int]any{262: 2, 259: packedZip2, 317: 2}, zipped, func(v []int) color.RGBA { return rgb([]int{v[0] >> 8, v[1] >> 8, v[2] >> 8}) }},

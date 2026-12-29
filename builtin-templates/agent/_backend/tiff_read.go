@@ -246,6 +246,8 @@ func (s *scan) page(tags map[int]scanTag) *scanPage {
 	return p
 }
 
+func (p *scanPage) grey() bool { return p.ink == inkIsMore || p.ink == inkIsLess }
+
 func (p *scanPage) across() int { return (p.w + p.tw - 1) / p.tw }
 func (p *scanPage) down() int   { return (p.h + p.th - 1) / p.th }
 

@@ -45,7 +45,7 @@ func (p *scanPage) draw(ctx context.Context, dw, dh int) (*image.RGBA, error) {
 		dw, dh = dh, dw // made smaller as it is stored, then turned
 	}
 	n := 4
-	if p.ink == inkIsMore || p.ink == inkIsLess {
+	if p.grey() && p.seen() == 0 {
 		n = 1
 	}
 	s := newShrinker(p.w, p.h, dw, dh, n)
@@ -352,15 +352,25 @@ func (p *scanPage) palette() []int {
 	return c
 }
 
+// seen is what the sample after a pixel's colours says: how much is seen of
+// it, which they are multiplied by already (1) or not (2), or nothing of that
+// (0).
+func (p *scanPage) seen() int {
+	if p.grey() && p.samples > 1 || p.samples > 3 && (p.packed != packedJPEG || p.apart) {
+		return p.one(338, 0)
+	}
+	return 0
+}
+
 // painter makes a row to look at (n bytes a pixel) of a row of samples.
 func (p *scanPage) painter(n, samples int) func(row, px []byte) {
-	if n == 1 {
-		var shade [256]byte
-		for i, most := 0, 1<<min(p.bits, 8)-1; i <= most; i++ {
-			if shade[i] = byte(i * 0xFF / most); p.ink == inkIsMore {
-				shade[i] = ^shade[i]
-			}
+	var shade [256]byte // of a grey one
+	for i, most := 0, 1<<min(p.bits, 8)-1; i <= most; i++ {
+		if shade[i] = byte(i * 0xFF / most); p.ink == inkIsMore {
+			shade[i] = ^shade[i]
 		}
+	}
+	if n == 1 {
 		return func(row, px []byte) {
 			for i := range row {
 				row[i] = shade[px[i*samples]]
@@ -387,20 +397,26 @@ func (p *scanPage) painter(n, samples int) func(row, px []byte) {
 			}
 		}
 	}
-	seen := 0 // what the fourth sample is: how much is seen of a pixel, multiplied already (1) or not (2)
-	if samples > 3 {
-		seen = p.one(338, 0)
+	seen, at := p.seen(), 3
+	if p.grey() {
+		at = 1
 	}
 	return func(row, px []byte) {
 		for i := range len(row) / 4 {
 			q, o := px[i*samples:], row[4*i:][:4]
-			switch o[0], o[1], o[2], o[3] = q[0], q[1], q[2], 0xFF; seen {
+			if o[3] = 0xFF; at == 1 {
+				o[0] = shade[q[0]]
+				o[1], o[2] = o[0], o[0]
+			} else {
+				o[0], o[1], o[2] = q[0], q[1], q[2]
+			}
+			switch seen {
 			case 1:
-				a := q[3]
-				o[0], o[1], o[2], o[3] = min(q[0], a), min(q[1], a), min(q[2], a), a
+				a := q[at]
+				o[0], o[1], o[2], o[3] = min(o[0], a), min(o[1], a), min(o[2], a), a
 			case 2:
-				a := int(q[3])
-				o[0], o[1], o[2], o[3] = byte(int(q[0])*a/255), byte(int(q[1])*a/255), byte(int(q[2])*a/255), q[3]
+				a := int(q[at])
+				o[0], o[1], o[2], o[3] = byte(int(o[0])*a/255), byte(int(o[1])*a/255), byte(int(o[2])*a/255), q[at]
 			}
 		}
 	}
