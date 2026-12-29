@@ -494,7 +494,8 @@ POST   /term/sessions/<id>/queue  creator or admin (not an agent sandbox's
                                    one paragraph each, as many as one
                                    prompt's attachment limits allow), and
                                    once one is held later ones queue behind
-                                   it. interrupt: hold it and cancel the
+                                   it, also while it is on its way in.
+                                   interrupt: hold it and cancel the
                                    running turn — it goes in once that turn
                                    has ended. A steer the agent answers by
                                    starting a turn of its own (codex-acp,
