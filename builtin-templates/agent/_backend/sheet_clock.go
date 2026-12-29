@@ -23,7 +23,7 @@ import (
 
 const (
 	clockMostTexts  = 200_000   // formulas that are taken apart. The others may refer to anything
-	clockMostRounds = 100       // those that are left then may count on the clock
+	clockMostRounds = 100       // those that are left then, or once the time is over, may count on the clock
 	clockMostSize   = 100 << 20 // of the sheets that are read for this alone
 )
 
@@ -366,10 +366,12 @@ func (s *clockSearch) follow() {
 			}
 		}
 	}
+	late := false
 	for round := 0; s.ctx.Err() == nil; round++ {
 		was, next := len(left), left[:0]
-		for _, x := range left {
-			if round == clockMostRounds || s.counts(x) {
+		for k, x := range left {
+			late = late || k&0x3FF == 0 && time.Now().After(s.calc.until)
+			if late || round == clockMostRounds || s.counts(x) {
 				s.b.sheets[x.sheet].clock.add(x.c, x.r)
 				s.found = true
 			} else {

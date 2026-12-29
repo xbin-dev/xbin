@@ -6,6 +6,7 @@ import (
 	"math/rand"
 	"strings"
 	"testing"
+	"time"
 )
 
 // bills is a workbook that was saved in 2000: which bills were late then, and
@@ -154,4 +155,32 @@ func TestSheetClockCells(t *testing.T) {
 	if !m.meets(sheetMostCol, sheetMostRow, sheetMostCol, sheetMostRow) || m.meets(sheetMostCol, 1, sheetMostCol, sheetMostRow-1) || m.meets(1, sheetMostRow, sheetMostCol-1, sheetMostRow) {
 		t.Error("the last cell there can be")
 	}
+}
+
+// A sheet made to take for ever is given up on: what isn't known by then may
+// count on the clock. Each of its sums is over a row between those that do.
+func TestSheetClockGivesUp(t *testing.T) {
+	t.Parallel()
+	const cols = 3000
+	var b strings.Builder
+	line := func(r int, f string) {
+		fmt.Fprintf(&b, `<row r="%d">`, r)
+		for range cols {
+			b.WriteString("<c><f>" + f + "</f><v>1</v></c>")
+		}
+		b.WriteString("</row>")
+	}
+	line(1, "NOW()")
+	b.WriteString(`<row r="2"/>`)
+	line(3, "NOW()")
+	for r := 4; r < 80; r++ {
+		line(r, "NOSUCH(A$2:XFD$2)")
+	}
+	data := bookOf(t, []string{"<sheetData>" + b.String() + "</sheetData>"})
+	begun := time.Now()
+	out := bookSaid(t, data, "", "A78:B79")
+	if took := time.Since(begun); took > 30*time.Second {
+		t.Errorf("it took %v", took)
+	}
+	mustContain(t, "given up", out, "| 79 | 1 (old?) | 1 (old?) |")
 }
