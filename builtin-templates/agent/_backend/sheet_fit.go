@@ -128,7 +128,7 @@ func (b *viewBook) fit(d *sheetData) {
 	if d.fitted {
 		return
 	}
-	d.fitted = true
+	d.fitted, d.given = true, d.Widths
 	fits := make([]colFit, d.Cols+1)
 	merged := map[[2]int]rect{}
 	for _, m := range d.Merges {

@@ -77,13 +77,11 @@ func (e *calcEval) exact(v calcVal, l calcLine, wild, last bool) int {
 	found := -1
 	var pattern []rune
 	switch {
-	case v.kind == vEmpty || v.kind == vText && (v.off > 0 || v.s == ""):
+	case v.kind == vEmpty || v.kind == vText && (v.off > 0 || v.s == "" || len(v.s) > excelMostText):
 		e.lose() // what an empty cell is looked up as isn't certain
 		return -1
 	case v.kind == vText && wild && isWild(v.s):
 		pattern = []rune(strings.ToLower(v.s))
-	case v.kind == vText && !wild && isWild(v.s):
-		wild = false
 	}
 	same := func(x calcVal) bool {
 		if x.kind != v.kind {
@@ -102,7 +100,7 @@ func (e *calcEval) exact(v calcVal, l calcLine, wild, last bool) int {
 			return x.n == v.n
 		}
 		if pattern != nil {
-			e.look(len(x.s) / 16)
+			e.look(len(x.s) * len(pattern) / 64)
 			return wildMatch(pattern, []rune(strings.ToLower(x.s)), true)
 		}
 		same, sure := sameText(x.s, v.s)
@@ -156,7 +154,7 @@ type calcOrder struct {
 // them does.
 func (e *calcEval) orderOf(l calcLine) *calcOrder {
 	if l.at.s != nil {
-		if o := l.at.s.orders[l.at]; o != nil {
+		if o := e.orders[l.at]; o != nil {
 			return o
 		}
 	}
@@ -177,7 +175,9 @@ func (e *calcEval) orderOf(l calcLine) *calcOrder {
 			default:
 				o.up, o.down = o.up && p.n <= v.n, o.down && p.n >= v.n
 			}
-			o.v = append(o.v, v)
+			if o.v = append(o.v, v); len(o.v)&1023 == 0 {
+				e.hold(1024)
+			}
 		case len(o.v) == 0 || len(o.v) == 1 && o.v[0].kind == vText && v.kind == vNumber:
 			o.first, o.v = i, append(o.v[:0], v)
 		default:
@@ -190,10 +190,10 @@ func (e *calcEval) orderOf(l calcLine) *calcOrder {
 		o.v = nil
 	}
 	if l.at.s != nil && !e.lost && len(e.needs) == 0 {
-		if len(l.at.s.orders) > 64 {
-			clear(l.at.s.orders)
+		if len(e.orders) > 32 || len(o.v) > calcMostKept {
+			clear(e.orders)
 		}
-		l.at.s.orders[l.at] = o
+		e.orders[l.at] = o
 	}
 	return o
 }
@@ -499,33 +499,18 @@ func calcOffset(e *calcEval, in []calcVal) calcVal {
 	}
 	dr, dc := e.signed(in, 1, 0), e.signed(in, 2, 0)
 	h, w := size(3, a.rows()), size(4, a.cols())
-	if h == 0 || w == 0 {
-		return errV(errRef)
+	if h < 0 || w < 0 { // (it isn't allowed, and works)
+		return e.lose()
 	}
 	r1, c1 := float64(a.r1)+dr, float64(a.c1)+dc
 	r2, c2 := r1+h-1, c1+w-1
-	if h < 0 {
-		r1, r2 = r1+h+1, r1
-	}
-	if w < 0 {
-		c1, c2 = c1+w+1, c1
+	if h == 0 || w == 0 {
+		return errV(errRef)
 	}
 	if r1 < 1 || c1 < 1 || r2 > sheetMostRow || c2 > sheetMostCol {
 		return errV(errRef)
 	}
 	return areaV(calcArea{a.s, int32(c1), int32(r1), int32(c2), int32(r2)})
-}
-
-// signed is argument i, which has to be a whole number.
-func (e *calcEval) signed(in []calcVal, i int, without float64) float64 {
-	n := e.num(in, i, without)
-	if n != math.Trunc(n) {
-		if n > 0 {
-			return e.whole(in, i, without)
-		}
-		e.lose()
-	}
-	return n
 }
 
 // calcIndirect is the reference a text names, written as A1.
@@ -579,10 +564,7 @@ func placeOf(rows bool) calcFunc {
 		if n == 1 || !e.array && !e.native {
 			return numV(float64(from))
 		}
-		if n > calcMostGrid {
-			return e.lose()
-		}
-		e.look(n)
+		e.hold(n)
 		out := &calcArray{rows: 1, cols: n}
 		if rows {
 			out.rows, out.cols = n, 1

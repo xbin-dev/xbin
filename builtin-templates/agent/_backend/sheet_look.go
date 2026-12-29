@@ -356,7 +356,7 @@ func (b *viewBook) pageRow(d *sheetData, r int, styles map[string]cellLook) []*p
 		} else if s := b.colStyle(d, c); s != 0 {
 			pc = b.pageCell(d, viewCell{c: int32(c), s: s}, false, styles, cellMaxSent)
 		}
-		if pc != nil {
+		if pc != nil && *pc != (pageCell{}) {
 			out[c-1], last = pc, c
 		}
 	}

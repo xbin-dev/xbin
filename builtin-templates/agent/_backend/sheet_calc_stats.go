@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"sort"
@@ -12,7 +13,7 @@ import (
 
 // calcSums is what SUM, COUNT, AVERAGE, MAX and MIN know of some numbers.
 type calcSums struct {
-	n        int
+	n, adds  int     // adds: how many aren't 0
 	sum, abs float64 // abs: of the numbers without their signs
 	off      float64
 	min, max calcVal
@@ -30,6 +31,9 @@ func (t *calcSums) add(v calcVal) {
 		t.max = v
 	}
 	t.n++
+	if v.n != 0 {
+		t.adds++
+	}
 	t.sum += v.n
 	t.abs += math.Abs(v.n)
 	t.off += v.off
@@ -72,6 +76,7 @@ func (t *calcSums) join(o *calcSums) {
 		t.max = o.max
 	}
 	t.n += o.n
+	t.adds += o.adds
 	t.sum += o.sum
 	t.abs += o.abs
 	t.off += o.off
@@ -85,8 +90,8 @@ func (t *calcSums) total() calcVal {
 		return errV(t.bad)
 	}
 	v := calcVal{kind: vNumber, n: t.sum, off: t.off}
-	if t.n > 2 && t.sum != 0 && (t.frac || t.abs >= 1<<53) {
-		v.off += t.abs * 0x1p-53 * math.Min(float64(t.n), 4+2*math.Sqrt(float64(t.n)))
+	if t.adds > 2 && t.sum != 0 && (t.frac || t.abs >= 1<<53) {
+		v.off += t.abs * 0x1p-53 * math.Sqrt(float64(t.adds)) // (what rounding so often comes to)
 	}
 	return v
 }
@@ -132,7 +137,7 @@ func (e *calcEval) tally(in []calcVal) (t calcSums) {
 				case x.kind == vError:
 					t.fail(x.s)
 				case x.kind == vNumber && v.a.tail > 0 && i >= len(v.a.v)-v.a.cols: // it stands for more of its kind
-					if x.n != 0 || v.a.tail > 1<<30 {
+					if x.n != 0 {
 						e.lose()
 					}
 					t.add(x)
@@ -251,24 +256,31 @@ func (e *calcEval) list(in []calcVal) (l []float64) {
 
 // ordered are the numbers of one argument, the smallest first. Many formulas
 // ask about the same cells (RANK), so they are kept.
-func (e *calcEval) ordered(v calcVal) []float64 {
+func (e *calcEval) ordered(v calcVal) []calcVal {
 	if v.kind == vArea && v.a.more == nil {
-		if l, ok := v.a.at.s.sorted[v.a.at]; ok {
+		if l, ok := e.sorted[v.a.at]; ok {
 			return l
 		}
 	}
-	l := e.list([]calcVal{v})
-	e.look(len(l) * 4)
-	slices.Sort(l)
-	if v.kind == vArea && v.a.more == nil && e.fault == "" && !e.lost && len(e.needs) == 0 {
-		if s := v.a.at.s; len(l) > 32 {
-			if len(s.sorted) > 16 {
-				clear(s.sorted)
-			}
-			s.sorted[v.a.at] = l
+	var l []calcVal
+	e.numbers([]calcVal{v}, func(v calcVal) {
+		if l = append(l, v); len(l)&1023 == 0 {
+			e.hold(1024)
 		}
+	})
+	e.look(len(l) * 4)
+	byNumber(l)
+	if v.kind == vArea && v.a.more == nil && len(l) > 32 && e.fault == "" && !e.lost && len(e.needs) == 0 {
+		if len(e.sorted) > 16 || len(l) > calcMostKept {
+			clear(e.sorted)
+		}
+		e.sorted[v.a.at] = l
 	}
 	return l
+}
+
+func byNumber(l []calcVal) {
+	slices.SortFunc(l, func(a, b calcVal) int { return cmp.Compare(a.n, b.n) })
 }
 
 // spreadOf are the sum of the squares of what numbers are from their mean,
@@ -306,7 +318,7 @@ func (e *calcEval) deviation(in []calcVal, all, root bool) calcVal {
 
 // quantile is the number so far (0 to 1) along an ordered list, between two
 // of them if need be. without: the ends themselves are never reached (EXC).
-func quantile(l []float64, k float64, without bool) calcVal {
+func quantile(l []calcVal, k float64, without bool) calcVal {
 	at := k * float64(len(l)-1)
 	if without {
 		at = k*float64(len(l)+1) - 1
@@ -320,10 +332,10 @@ func quantile(l []float64, k float64, without bool) calcVal {
 	at = min(max(at, 0), float64(len(l)-1))
 	i := int(at)
 	if i == len(l)-1 {
-		return numV(l[i])
+		return l[i]
 	}
-	step := (at - float64(i)) * (l[i+1] - l[i])
-	return calcVal{kind: vNumber, n: l[i] + step, off: (math.Abs(l[i]) + math.Abs(l[i+1])) * 0x1p-50}
+	x, y := l[i], l[i+1]
+	return calcVal{kind: vNumber, n: x.n + (at-float64(i))*(y.n-x.n), off: x.off + y.off + (math.Abs(x.n)+math.Abs(y.n))*0x1p-53}
 }
 
 func (e *calcEval) nth(in []calcVal, largest bool) calcVal {
@@ -336,9 +348,9 @@ func (e *calcEval) nth(in []calcVal, largest bool) calcVal {
 		return errV(errNum)
 	}
 	if largest {
-		return numV(l[len(l)-int(k)])
+		return l[len(l)-int(k)]
 	}
-	return numV(l[int(k)-1])
+	return l[int(k)-1]
 }
 
 // rank is the place of a number among others: how many come before it.
@@ -349,12 +361,14 @@ func (e *calcEval) rank(in []calcVal, mean bool) calcVal {
 	n := e.num(in, 0, 0)
 	l := e.ordered(in[1])
 	up := e.num(in, 2, 0) != 0
-	from := sort.SearchFloat64s(l, n)
+	from := sort.Search(len(l), func(i int) bool { return l[i].n >= n })
 	to := from
-	for to < len(l) && l[to] == n {
-		to++
+	for to < len(l) && l[to].n == n {
+		if to++; l[to-1].off != in[0].off {
+			e.lose() // (the same only as far as it is certain)
+		}
 	}
-	if from > 0 && near(l[from-1], n) || to < len(l) && near(l[to], n) {
+	if from > 0 && near(l[from-1].n, n) || to < len(l) && near(l[to].n, n) {
 		e.lose()
 	}
 	if from == to {
@@ -433,7 +447,7 @@ func init() {
 		"DEVSQ": {least: 1, most: 255, args: "r", do: func(e *calcEval, in []calcVal) calcVal {
 			l := e.list(in)
 			if len(l) == 0 {
-				return errV(errNum)
+				return e.lose()
 			}
 			sq, _ := e.spreadOf(l)
 			return aboutV(sq)
@@ -441,7 +455,7 @@ func init() {
 		"AVEDEV": {least: 1, most: 255, args: "r", do: func(e *calcEval, in []calcVal) calcVal {
 			l := e.list(in)
 			if len(l) == 0 {
-				return errV(errNum)
+				return e.lose()
 			}
 			_, mean := e.spreadOf(l)
 			sum := 0.0
@@ -451,13 +465,12 @@ func init() {
 			return aboutV(sum / float64(len(l)))
 		}},
 		"MEDIAN": {least: 1, most: 255, args: "r", do: func(e *calcEval, in []calcVal) calcVal {
-			var l []float64
 			if len(in) == 1 {
-				l = e.ordered(in[0])
-			} else {
-				l = e.list(in)
-				slices.Sort(l)
+				return quantile(e.ordered(in[0]), 0.5, false)
 			}
+			var l []calcVal
+			e.numbers(in, func(v calcVal) { l = append(l, v) })
+			byNumber(l)
 			return quantile(l, 0.5, false)
 		}},
 		"MODE": calcMode, "MODE.SNGL": calcMode,
@@ -588,7 +601,7 @@ func (e *calcEval) meanOf(in []calcVal, f, back func(float64) float64) calcVal {
 		sum += f(n)
 	}
 	if len(l) == 0 {
-		return errV(errNum)
+		return e.lose()
 	}
 	n := back(sum / float64(len(l)))
 	return calcVal{kind: vNumber, n: n, off: math.Abs(n) * 0x1p-48}

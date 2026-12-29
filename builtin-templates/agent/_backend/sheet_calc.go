@@ -26,14 +26,18 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
 	calcBudget   = 3 * time.Second // how long one answer waits for a sheet's formulas
 	calcMostSeen = 20_000_000      // cells and values one formula may look at
+	calcMostAll  = 1_500_000_000   // and all of a sheet's: what is left then is shown without results
 	calcMostText = 32 << 20        // bytes of the texts calculated for one sheet
 	calcMostTry  = 400             // times one formula may ask for cells before it has a result
 	calcMostGrid = 1 << 20         // values of one array
+	calcMostHeld = 6 << 20         // and of all that one formula makes: 48 bytes each
+	calcMostKept = 1 << 17         // values of what is kept for the next formula that asks for the same
 )
 
 // The states of a cell while formulas are calculated.
@@ -60,11 +64,8 @@ type calcSheet struct {
 	left  []int32   // for each column how many formulas are calcTodo or calcDoing
 	used  int32     // the last row that has a cell
 
-	sums   map[calcArea]*calcSums // of an area, by where it begins
-	finds  map[int32]*calcFinder  // of a column
-	orders map[calcArea]*calcOrder
-	sorted map[calcArea][]float64
-	grids  map[calcArea]*calcArray
+	sums  map[calcArea]*calcSums // of an area, by where it begins
+	finds map[int32]*calcFinder  // of a column
 }
 
 // sheetCalc calculates the formulas of one sheet. It stays with the workbook
@@ -77,6 +78,9 @@ type sheetCalc struct {
 	trees  map[string]*formulaNode
 	names  *sheetNames
 	forms  map[string]*numFormat
+	orders map[calcArea]*calcOrder // what was found out of some areas: many formulas ask for the same
+	sorted map[calcArea][]calcVal
+	grids  map[calcArea]*calcArray
 	stack  []calcFrame
 	next   int // no cell before this one is calcTodo
 	texts  int // bytes of calculated texts
@@ -105,13 +109,14 @@ type calcFrame struct {
 // with ctx, and goes on from there when it is called again; true: it is done.
 func (b *viewBook) calculate(ctx context.Context, data []byte, i int, until time.Time) (done bool) {
 	d := b.sheets[i].data
-	if d.calcDone || !slices.ContainsFunc(d.cells, viewCell.wantsResult) {
+	if d.calcDone || b.asShown || !slices.ContainsFunc(d.cells, viewCell.wantsResult) {
 		d.calcDone = true
 		return true
 	}
 	k := b.calc
 	if k == nil || k.at != i || k.sheets[i].d != d {
-		k = &sheetCalc{b: b, at: i, sheets: make([]*calcSheet, len(b.sheets)), byName: map[string]int{}, trees: map[string]*formulaNode{}, forms: map[string]*numFormat{}}
+		k = &sheetCalc{b: b, at: i, sheets: make([]*calcSheet, len(b.sheets)), byName: map[string]int{}, trees: map[string]*formulaNode{}, forms: map[string]*numFormat{},
+			orders: map[calcArea]*calcOrder{}, sorted: map[calcArea][]calcVal{}, grids: map[calcArea]*calcArray{}}
 		for n, s := range b.sheets {
 			k.byName[strings.ToLower(s.Name)] = n
 		}
@@ -135,6 +140,9 @@ func (b *viewBook) calculate(ctx context.Context, data []byte, i int, until time
 	k.spend(1)
 	k.run()
 	d.calcDone, b.calc = true, nil
+	if d.fitted { // (to what was there while it wasn't done)
+		d.Widths, d.Heights, d.fitted = d.given, nil, false
+	}
 	return true
 }
 
@@ -146,7 +154,7 @@ func (c viewCell) wantsResult() bool {
 
 func newCalcSheet(d *sheetData) *calcSheet {
 	s := &calcSheet{d: d, nums: make([]float64, len(d.cells)), state: make([]byte, len(d.cells)), rowOf: make([]int32, len(d.cells)),
-		sums: map[calcArea]*calcSums{}, finds: map[int32]*calcFinder{}, orders: map[calcArea]*calcOrder{}, sorted: map[calcArea][]float64{}, grids: map[calcArea]*calcArray{}}
+		sums: map[calcArea]*calcSums{}, finds: map[int32]*calcFinder{}}
 	most := int32(0)
 	for i := range d.cells {
 		most = max(most, d.cells[i].c)
@@ -167,10 +175,10 @@ func newCalcSheet(d *sheetData) *calcSheet {
 			s.rowOf[j] = row.r
 			s.cols[c.c] = append(s.cols[c.c], j)
 			switch {
-			case c.wantsResult():
+			case c.wantsResult() && !d.lotus:
 				s.state[j] = calcTodo
 				s.left[c.c]++
-			case c.f > 0 && (c.kind == cellNone || c.how == fromBefore):
+			case c.f > 0 && (c.kind == cellNone || c.how == fromBefore), c.hollow && c.v != "":
 				s.state[j] = calcNever
 			case c.hollow:
 				s.state[j] = calcHollow
@@ -226,7 +234,7 @@ func (k *sheetCalc) run() {
 			for k.next < len(s.state) && s.state[k.next] != calcTodo {
 				k.next++
 			}
-			if k.next == len(s.state) {
+			if k.next == len(s.state) || k.seen > calcMostAll {
 				return
 			}
 			k.push(s, int32(k.next))
@@ -350,14 +358,16 @@ func (k *sheetCalc) put(s *calcSheet, j int32, v calcVal, ok bool) {
 		switch {
 		case math.IsNaN(v.n) || math.IsInf(v.n, 0):
 			v = errV(errNum)
-		case math.Abs(v.n) < 0x1p-1022: // what is smaller than that is 0 to Excel
-			v.n = 0
 		case v.off > math.Abs(v.n)*1e-10: // hardly a digit of it is certain
 			ok = false
+		case math.Abs(v.n) < 0x1p-1022: // what is smaller than that is 0 to Excel
+			v.n = 0
 		}
 	case vText:
-		if k.texts += len(v.s); len(v.s) > viewMaxText || k.texts > calcMostText {
+		if len(v.s) > viewMaxText && utf8.RuneCountInString(v.s) > viewMaxText || k.texts+len(v.s) > calcMostText {
 			ok = false
+		} else if ok {
+			k.texts += len(v.s)
 		}
 	case vArea, vArray:
 		ok = false
@@ -370,6 +380,9 @@ func (k *sheetCalc) put(s *calcSheet, j int32, v calcVal, ok bool) {
 	switch v.kind {
 	case vNumber:
 		c.kind, c.v, s.nums[j] = cellNumber, numberSource(v.n), v.n
+		if v.off > 0 { // digits that aren't certain aren't shown
+			c.v = numberSource(roundedTo(v.n, int(min(17, max(10, -math.Log10(v.off/math.Abs(v.n)))))))
+		}
 		if v.off > 0 && s.d.off == nil {
 			s.d.off = make([]float32, len(s.nums))
 		}

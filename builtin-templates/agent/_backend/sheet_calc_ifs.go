@@ -14,13 +14,17 @@ import (
 	"strings"
 )
 
+// excelMostText is how long a text may be that something is compared with:
+// what is looked up, or a condition. A longer one is an error in Excel.
+const excelMostText = 255
+
 // calcWant is a condition.
 type calcWant struct {
 	op   byte // foEq, foNe, foLt…
 	kind byte // vNumber, vText, vBool; vEmpty: = or <> with nothing after it, and ""
 	n    float64
 	off  float64
-	s    string // a text
+	s    string // a text; of a number that was written in one: that
 	wild []rune // one with * or ?, in lower case
 	bare bool   // of vEmpty: written "", which a formula's "" meets too
 }
@@ -42,7 +46,7 @@ func (e *calcEval) want(v calcVal) (w calcWant) {
 		e.lose()
 		return w
 	}
-	if v.off > 0 {
+	if v.off > 0 || len(v.s) > excelMostText {
 		e.lose()
 	}
 	s, bare := v.s, true
@@ -64,8 +68,8 @@ func (e *calcEval) want(v calcVal) (w calcWant) {
 	n, is := textNumber(s, e.b.d1904)
 	switch {
 	case is == isNumberText:
-		w.kind, w.n = vNumber, n
-	case is == perhapsNumberText || s[0] == '#':
+		w.kind, w.n, w.s = vNumber, n, s
+	case is == perhapsNumberText && !isWild(s) || s[0] == '#':
 		e.lose()
 	case strings.EqualFold(s, "true"), strings.EqualFold(s, "false"):
 		if w.kind = vBool; len(s) == 4 {
@@ -142,12 +146,15 @@ func (e *calcEval) meets(w *calcWant, s *calcSheet, j int32) bool {
 			e.lose()
 		}
 		return other
-	case vNumber: // a number kept as a text is found by =, though not by SUM
+	case vNumber:
+		// a number kept as a text is never more or less than another; it is
+		// found where the condition is that same text, but not by every program
+		// where it is a number, or where 05 stands for 5
 		n, is := textNumber(c.v, e.b.d1904)
-		if is == noNumberText {
+		if is == noNumberText || w.op != foEq && w.op != foNe {
 			return other
 		}
-		if is == perhapsNumberText || w.op != foEq && w.op != foNe || near(n, w.n) {
+		if is == perhapsNumberText || near(n, w.n) || n == w.n && c.v != w.s {
 			e.lose()
 		}
 		return w.holds(n, w.n)
@@ -156,7 +163,7 @@ func (e *calcEval) meets(w *calcWant, s *calcSheet, j int32) bool {
 		if c.v == "" && wildMatch(w.wild, nil, true) {
 			e.lose()
 		}
-		e.look(len(c.v) / 16)
+		e.look(len(c.v) * len(w.wild) / 64)
 		return wildMatch(w.wild, []rune(strings.ToLower(c.v)), true) != other
 	}
 	if w.op == foEq || other {

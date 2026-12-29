@@ -126,7 +126,8 @@ func textNumber(s string, d1904 bool) (float64, byte) {
 	// letters that no date, no time and no amount has make it a text for certain
 	for _, w := range strings.FieldsFunc(t, func(r rune) bool { return !unicode.IsLetter(r) }) {
 		low := strings.ToLower(w)
-		if isASCII(w) && !monthLike(low) && !slices.Contains([]string{"a", "p", "am", "pm", "e"}, low) && !(len(w) == 3 && w == strings.ToUpper(w)) {
+		clock := slices.Contains([]string{"a", "p", "am", "pm", "e"}, low) && !strings.HasPrefix(t, w)
+		if isASCII(w) && !monthLike(low) && !clock && !(len(w) == 3 && w == strings.ToUpper(w)) {
 			return 0, noNumberText
 		}
 	}
@@ -197,40 +198,24 @@ func atoi(s string) int { n, _ := strconv.Atoi(s); return n }
 
 // --- texts of numbers ------------------------------------------------------------------
 
-// numberWords is a number as & and the functions for texts write it: at most
-// 15 digits, and an exponent only where it would be longer than 20 characters.
+// numberWords is a number as & and the functions for texts write it: the 15
+// digits Excel knows of it, as many as say something.
 func numberWords(n float64) string {
-	if n == 0 {
-		return "0"
-	}
-	m, e, _ := strings.Cut(strconv.FormatFloat(math.Abs(n), 'e', 14, 64), "e")
-	digits := strings.TrimRight(strings.Replace(m, ".", "", 1), "0")
-	exp := atoi(strings.TrimPrefix(e, "+"))
-	sign := ""
-	if n < 0 {
-		sign = "-"
-	}
-	switch {
-	case exp < 0 && 1-exp+len(digits) <= 20:
-		return sign + "0." + strings.Repeat("0", -exp-1) + digits
-	case exp >= 0 && exp < 20:
-		if len(digits) <= exp+1 {
-			return sign + digits + strings.Repeat("0", exp+1-len(digits))
-		}
-		return sign + digits[:exp+1] + "." + digits[exp+1:]
-	}
-	out := digits[:1]
-	if len(digits) > 1 {
-		out += "." + digits[1:]
-	}
-	mark := "E+"
-	if exp < 0 {
-		mark, exp = "E-", -exp
-	}
-	if exp < 10 {
-		mark += "0"
-	}
-	return sign + out + mark + strconv.Itoa(exp)
+	return strconv.FormatFloat(roundedTo(n, 15)+0, 'f', -1, 64)
+}
+
+// halfway: what comes after the 15 digits of n is a half, by as many digits
+// as it takes to write it down or by 17. Not everybody rounds it the same way.
+func halfway(n float64) bool {
+	short, _, _ := strings.Cut(strconv.FormatFloat(math.Abs(n), 'e', -1, 64), "e")
+	long, _, _ := strings.Cut(strconv.FormatFloat(math.Abs(n), 'e', 16, 64), "e")
+	return len(short) == 17 && short[16] == '5' || strings.HasSuffix(long, "50")
+}
+
+// roundedTo is n to so many digits, wherever its point is.
+func roundedTo(n float64, digits int) float64 {
+	n, _ = strconv.ParseFloat(strconv.FormatFloat(n, 'e', digits-1, 64), 64)
+	return n
 }
 
 // --- rounding ---------------------------------------------------------------------------
@@ -281,10 +266,7 @@ func roundedDigits(v float64, digits, places int, how byte) float64 {
 
 // known: a number that is what its first 15 digits say, as one that was typed
 // is. One that was calculated may be a little beside: 4.35*100 is less than 435.
-func known(v float64) bool {
-	n, _ := strconv.ParseFloat(strconv.FormatFloat(v, 'e', 14, 64), 64)
-	return n == v
-}
+func known(v float64) bool { return roundedTo(v, 15) == v }
 
 // cutOff rounds down or up where Excel is certain to do the same: a number
 // just beside a step is not.

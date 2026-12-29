@@ -60,6 +60,7 @@ type viewBook struct {
 	active   int
 	d1904    bool     // its dates count from 1904
 	recalc   bool     // the results it holds for its formulas are not to be believed
+	asShown  bool     // it calculates with its numbers as they are shown, rounded
 	strings  []string // the shared strings
 	lost     bool     // they break off before their end: some cells' texts aren't there
 	textSize int      // what they take together
@@ -100,7 +101,7 @@ type viewCell struct {
 	kind    byte
 	how     byte   // where a formula's result is from: fromFile, fromCalc, fromBefore
 	tried   bool   // its formula was calculated here, with a result or without
-	hollow  bool   // a text without characters, which isn't an empty cell to every function
+	hollow  bool   // a text without characters, which isn't an empty cell to every function; a date kept as a text
 	v       string // as the file holds it (a shared string: its text)
 }
 
@@ -152,7 +153,9 @@ type sheetData struct {
 	heads     []rect  // the header rows of its tables, which have their look by the table's style alone
 	noRows    bool    // rows the file doesn't mention are hidden
 	filtered  bool    // a filter hides some of its rows
+	lotus     bool    // its formulas are calculated by the rules of Lotus 1-2-3
 	fitted    bool    // Widths and Heights are complete (sheet_fit.go)
+	given     []span  // the widths the file has, before they were
 	calcDone  bool    // its formulas have what results there are to have (sheet_calc.go)
 
 	arrays    map[int32]rect // of the formulas that fill several cells, or are array formulas: which ones they fill
@@ -214,6 +217,7 @@ func openSheets(ctx context.Context, data []byte) (*viewBook, error) {
 			b.d1904 = xmlTrue(attr(se, "date1904"))
 		case "calcPr":
 			b.recalc = xmlTrue(attr(se, "fullCalcOnLoad"))
+			b.asShown = attr(se, "fullPrecision") != "" && !xmlTrue(attr(se, "fullPrecision"))
 		case "workbookView":
 			opens, _ = strconv.Atoi(attr(se, "activeTab"))
 		case "sheet":
@@ -612,6 +616,8 @@ func (r *sheetReader) start(t xml.StartElement) {
 		r.startCol(t)
 	case "filterColumn":
 		r.d.filtered = true
+	case "sheetPr":
+		r.d.lotus = xmlTrue(attr(t, "transitionEvaluation"))
 	case "mergeCell":
 		if m, ok := rangeRef(attr(t, "ref")); ok && len(r.d.Merges) < viewMaxMerges && (m[0] != m[2] || m[1] != m[3]) && m[0] <= viewMaxCols {
 			m[2] = min(m[2], viewMaxCols)
@@ -763,7 +769,7 @@ func (r *sheetReader) endCell() {
 		if n, ok := isoSerial(strings.TrimSpace(v), r.b.d1904); ok && r.b.looks.isDate(int(c.s)) {
 			c.kind, c.v = cellNumber, n
 		} else {
-			c.v = v
+			c.v, c.hollow = v, true
 		}
 	default:
 		if c.v = strings.TrimSpace(v); isNumber(c.v) {
@@ -780,7 +786,7 @@ func (r *sheetReader) endCell() {
 	if c.f > 0 {
 		r.believe(c)
 	}
-	c.hollow = c.v == "" && c.f == 0 && (r.hasValue && (r.cellType == "s" || r.cellType == "str") || r.cellType == "inlineStr")
+	c.hollow = c.hollow || c.v == "" && c.f == 0 && (r.hasValue && (r.cellType == "s" || r.cellType == "str") || r.cellType == "inlineStr")
 	// an empty cell counts where it can be seen: by its fill, its edges, or as
 	// the one without them in a row or a column that has some
 	switch {
