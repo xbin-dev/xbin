@@ -5,6 +5,7 @@
 // (D442).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { both, fileIcon, gone, lasts, pause, pictureType, said, scaled, scan, viewOf } from '../builtin-templates/agent/model/file-views.js';
 import { axis, colours, copied, figure, leap, letters, over, place, reach, room, span, step } from '../builtin-templates/agent/model/sheet.js';
 
@@ -111,8 +112,20 @@ test('colours are read in both themes', () => {
   assert.deepEqual(colours({ bg: '#1F3864', c: '#FFFFFF' }), { ink: 'rgb(255 255 255)', fill: 'rgb(31 56 100)', paper: false });
   assert.equal(colours({ bg: '#1F3864' }).ink, 'rgb(255 255 255)');
   assert.equal(colours({ bg: '#FFFF00' }).ink, 'rgb(0 0 0)');
-  assert.equal(colours({ bg: '#FF0000', c: '#FF0000' }).ink, 'rgb(0 0 0)');
   assert.match(colours({ c: '#0000FF' }, '#FF0000').ink, /rgb\(255 0 0\)/); // a number format's own colour counts first
+});
+
+test('the red of a number that is less than nothing is read, and is red, on the dark theme\'s own panel and on any fill', () => {
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const lum = (c) => { const [r, g, b] = c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05; };
+  const reads = (ink, bg, least) => { const [x, y] = [lum(ink), lum(hex(bg))]; assert.ok(Math.max(x, y) / Math.min(x, y) >= least, `${ink} on ${bg}: ${(Math.max(x, y) / Math.min(x, y)).toFixed(2)}`); };
+  const panel = readFileSync(new URL('../web/theme.css', import.meta.url), 'utf8').match(/--bx-panel: (#[0-9A-F]{6});\s*\/\* windows/)[1];
+  for (const c of ['#FF0000', '#C00000', '#0000FF', '#000080', '#7030A0']) reads(colours({}, c).ink.match(/, rgb\((\d+) (\d+) (\d+)\)\)$/).slice(1).map(Number), panel, 4.45);
+  for (const bg of ['#C00000', '#FF0000', '#1F3864', '#FFC7CE', '#FFFF00', '#808080', '#000000']) {
+    const ink = colours({ bg }, '#FF0000').ink.match(/\d+/g).map(Number);
+    reads(ink, bg, 2.95);
+    assert.ok(ink[0] > ink[1] + 60 && ink[0] > ink[2] + 60, `${ink} on ${bg} isn't red`);
+  }
 });
 
 test('a text runs over what is empty beside it, and no further', () => {

@@ -18,6 +18,7 @@ export const SHEET_CSS = `
 .shbar.shopen .shval { position: absolute; top: 0; left: 0; right: 0; max-height: 40vh; overflow: auto; padding: 5px 40px 8px 12px; background: var(--bx-panel); border-bottom: 1px solid var(--bx-border-strong); box-shadow: var(--bx-shadow-pop); white-space: pre-wrap; overflow-wrap: anywhere; }
 .shval.shfx { font-family: var(--bx-mono); font-size: var(--bx-mono-size); letter-spacing: var(--bx-tracking-code); }
 .shbar .shex { flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bx-muted); font-variant-numeric: tabular-nums; }
+.shval.shfig { flex: 1 0 auto; } .shbar .shex.shfig { flex: none; } /* (a number is whole here too: what is said beside it gives way) */
 .shbar .shnote { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bx-muted); font-variant-numeric: tabular-nums; }
 .shbar .shnote.shbad { color: var(--bx-warn); }
 .bx .shbar button { flex: none; box-sizing: border-box; height: 22px; min-height: 0; margin-top: -3px; }
@@ -33,14 +34,15 @@ export const SHEET_CSS = `
 @keyframes shlate { from { visibility: hidden; } }
 .shtop { position: sticky; top: 0; z-index: 9999; background: var(--bx-panel); }
 .shtop.shfz { box-shadow: 0 1px 0 var(--bx-border-strong); }
-.shrow { position: absolute; left: 0; right: 0; }
+.shrow { position: absolute; left: 0; right: 0; pointer-events: none; } .shrow > * { pointer-events: auto; } /* (it lies over a merged cell that reaches down into it) */
 .shfix { position: sticky; left: 0; z-index: 2; height: 100%; background: var(--bx-panel); }
 .shfix.shfz { box-shadow: 1px 0 0 var(--bx-border-strong); }
 .shl, .shn { position: absolute; top: 0; box-sizing: border-box; height: 100%; display: flex; align-items: center; justify-content: center; background: var(--bx-panel-2); color: var(--bx-muted); border-right: 1px solid var(--bx-border); border-bottom: 1px solid var(--bx-border); overflow: hidden; }
-.shn { left: 0; justify-content: flex-end; padding-right: 6px; }
+.shn { left: 0; justify-content: flex-end; padding: 3px 6px 0 0; } /* (on a line with the texts of a row of the usual height) */
 .shl.shon, .shn.shon { background: var(--bx-selection); color: var(--bx-selection-text); }
 
-.shc { position: absolute; top: 0; box-sizing: border-box; height: 100%; padding: 1px 5px; display: flex; align-items: flex-end; overflow: hidden; border: 0 solid transparent; border-right: 1px solid var(--shl); border-bottom: 1px solid var(--shl); }
+/* (all lines are shadows, the workbook's own over the grid's: a border takes room from the text, and where two of them meet both end in a slant) */
+.shc { position: absolute; top: 0; box-sizing: border-box; height: 100%; padding: 1px 6px 2px 5px; display: flex; align-items: flex-end; overflow: hidden; box-shadow: inset -1px -1px 0 var(--shl); }
 .shc > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
 .shc.shwr > span { white-space: pre-wrap; overflow-wrap: anywhere; text-overflow: clip; max-height: 100%; }
 .shc.shnum { justify-content: flex-end; } .shc.shmid { justify-content: center; text-align: center; }
@@ -51,10 +53,10 @@ export const SHEET_CSS = `
 .shc:is(.shov, .shcut):not(.shfl, .shth) > span { background: var(--bx-panel); }
 .shc.shth { background: var(--bx-panel-2); font-weight: 600; }
 .shc.shpp { background: var(--bx-panel); }
-.shc.shpp, .shc.shfl { border-right-color: transparent; border-bottom-color: transparent; }
+.shc.shpp, .shc.shfl { --shl: transparent; }
 .shc.shno { color: var(--bx-muted); font-family: var(--bx-mono); font-size: var(--bx-mono-size); letter-spacing: var(--bx-tracking-code); }
 .shc.shold { color: var(--bx-muted); } .shc.shpale > span { opacity: 0.7; }
-.shc.shin::before { content: ''; position: absolute; inset: 0 -1px -1px 0; background: color-mix(in srgb, var(--bx-accent) 14%, transparent); pointer-events: none; }
+.shc.shin::before { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--bx-accent) 14%, transparent); pointer-events: none; }
 .shc.shat { z-index: 1; } .shc.shat::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--bx-border-strong); pointer-events: none; }
 .shgrid:focus .shc.shat::after { border-color: var(--bx-accent); }
 .shrow.shwait .shc::before, .shc.shwait::before { content: ''; align-self: center; height: 8px; width: 60%; background: var(--bx-hover); }

@@ -18,6 +18,8 @@ const OVER = 4;           // rows drawn past either edge of what is in sight
 const TALLEST = 8e6;      // of one element: past some 16 million pixels a browser sets rows unevenly, past 33 it has none
 const FAR = 8000;         // how far to the left a text can begin and still reach in (a page has 600 bytes of one)
 const FIGURE = 7, TEXT = 11; // what a cell needs beside its number, its text: the line, the room at its sides
+const LEFT = 5, RIGHT = 6; // that room, at either side (sheet-css.js .shc)
+const FADE = 26;          // about three figures: over how much of it a text that goes on out of sight fades
 
 /** pageOf(b, r): the first row of the page row r is on. */
 export const pageOf = (b, r) => Math.floor((r - 1) / b.layout.page) * b.layout.page + 1;
@@ -74,7 +76,8 @@ export function sight(b, g) {
 
 // --- how a cell looks --------------------------------------------------------------------------
 
-const EDGE = { t: 'top', r: 'right', b: 'bottom', l: 'left' };
+// (where each of a cell's own lines is, for one of so many px)
+const LINE = { t: (px) => `0 ${px}px`, r: (px) => `-${px}px 0`, b: (px) => `0 -${px}px`, l: (px) => `${px}px 0` };
 
 // look: of a style and the ink its number format gives the value; kept: a page of cells has a handful
 function look(b, id, own) {
@@ -89,8 +92,8 @@ function look(b, id, own) {
   if (s.u || s.x) st += `text-decoration:${s.u ? 'underline' : ''} ${s.x ? 'line-through' : ''};`;
   const size = s.z ? +Math.min(2.6, Math.max(0.7, s.z / 11)).toFixed(2) : 1;
   if (s.z) st += `font-size:${size}em;line-height:1.2;`;
-  if (s.n) st += `padding-${s.h === 'right' ? 'right' : 'left'}:${5 + s.n * 9}px;`;
-  for (const e of s.e || '') st += `border-${EDGE[e.toLowerCase()]}:${e < 'a' ? 2 : 1}px solid var(--bx-text);`;
+  if (s.n) st += s.h === 'right' ? `padding-right:${6 + s.n * 9}px;` : `padding-left:${5 + s.n * 9}px;`;
+  if (s.e) st += `box-shadow:${[...s.e].map((e) => `inset ${LINE[e.toLowerCase()](e < 'a' ? 2 : 1)} 0 var(--bx-text)`).join()},inset -1px -1px 0 var(--shl);`;
   if (s.t) cls += ' shth';
   if (s.v) cls += s.v === 'top' ? ' shvt' : ' shvm';
   const ink = c.ink ? `color:${c.ink};` : '';
@@ -130,12 +133,16 @@ export function gridTpl(v, b, g) {
   //   at.edge             …but no further: the edge of what is frozen
   //   at.over, y, h, cut  it is merged, over the rows under it too
   //   at.twin             it is drawn in the frozen part already
+  //   at.free             it isn't in the frozen part: scrolled, it goes out of sight at either side
   function cellTpl(x, r, c, at) {
     const k = look(b, x && x.s, x && x.c), { w } = at, inside = r >= sel.r1 && r <= sel.r2 && c >= sel.c1 && c <= sel.c2, on = r === b.sel.r && c === b.sel.c;
-    let text = x ? x.t : '', far = w, most = 0, cls = `shc${k.cls}`, tip = nothing; // (far: where its text ends; most: how much room that is)
+    const across = k.across ?? (x && x.k === 'n' ? ' shnum' : x && x.k === 'c' ? ' shmid' : '');
+    let text = x ? x.t : '', far = w, most = 0, cls = `shc${k.cls}${across}`, tip = nothing, own = ''; // (far: where its text ends; most: how much room that is; own: its style)
     if (text) {
       let num = x.k === 'n' || (k.s.w && figure(x)); // (one doesn't wrap: half of it would be on another line)
-      const all = k.s.w && !num ? 0 : wide(v, text, x.q ? 'mono' : k.face, FAR / k.size) * k.size + k.side;
+      const wraps = k.s.w && !num;
+      if (!wraps && text.includes('\n')) text = text.replace(/\s*\n\s*/g, ' '); // (a cell that doesn't wrap has one line)
+      const all = wraps ? 0 : wide(v, text, x.q ? 'mono' : k.face, FAR / k.size) * k.size + k.side;
       if (all + (num ? FIGURE : TEXT) > w) {
         if (at.row && runs(x, k.s)) far = room(at.row, c, k.s, cols, l.cols, all + TEXT);
         const cut = at.edge && far > at.edge;
@@ -143,18 +150,28 @@ export function gridTpl(v, b, g) {
         num ||= far < all + TEXT && figure(x);
         if (num) { far = w; if (all + FIGURE > w) { tip = text; text = hashes(w, k); } } else if (cut) { cls += ' shcut'; most = far - 6; }
       }
-      cls += num ? ' shfig' : k.s.w ? ' shwr' : far > w ? ' shov' : '';
+      cls += num ? ' shfig' : wraps ? ' shwr' : far > w ? ' shov' : '';
       if (far > w) most ||= far - TEXT + 1;
+      if (most) own = `max-width:${most}px;`;
+      if (at.free && tip === nothing) own += fading(at, c <= fc, across, k.side, wraps ? w - TEXT : Math.min(all - k.side, num ? all : most || w - TEXT - k.side));
       if (x.q) cls += ' shno'; else if (x.e === 'o') cls += k.muted;
     }
-    cls += k.across ?? (x && x.k === 'n' ? ' shnum' : x && x.k === 'c' ? ' shmid' : '');
     if (at.wait) cls += ' shwait';
     if (inside && !one) cls += ' shin';
     if (on) cls += ' shat';
     return html`<div class=${cls} role=${at.twin || b.ghost ? 'presentation' : 'gridcell'} aria-hidden=${at.twin ? 'true' : nothing} id=${on && !at.twin ? `${v.id}-${r}-${c}` : nothing}
       aria-colindex=${c} aria-colspan=${at.over ? at.over[2] - at.over[0] + 1 : nothing} aria-rowspan=${at.over ? at.over[3] - at.over[1] + 1 : nothing}
       aria-selected=${inside ? 'true' : 'false'} aria-label=${tip} data-tip=${tip} data-r=${b.ghost ? nothing : r} data-c=${b.ghost ? nothing : c}
-      style=${`left:${at.x}px;width:${w}px;${at.over ? `top:${at.y}px;height:${at.h}px;${at.cut}` : ''}${x && x.e === 'o' ? k.old : k.st}`}>${text ? html`<span dir="auto" style=${most ? `max-width:${most}px` : nothing}>${text}</span>` : nothing}</div>`;
+      style=${`left:${at.x}px;width:${w}px;${at.over ? `top:${at.y}px;height:${at.h}px;${at.cut}` : ''}${x && x.e === 'o' ? k.old : k.st}`}>${text ? html`<span dir="auto" style=${own || nothing}>${text}</span>` : nothing}</div>`;
+  }
+
+  // fading: a text (so long, in a cell at.x, at.w) that goes on out of sight fades there: cut clean, what is left of a
+  // number would read as another one. begun: the frozen part shows how it begins
+  function fading({ x, w }, begun, across, side, long) {
+    const begins = across === ' shnum' ? w - RIGHT - side - long : across ? (w + LEFT - RIGHT - long) / 2 : LEFT + side;
+    const from = begun ? 0 : s.x + b.num + fixed - x - begins, to = s.x + s.W - x - begins; // what of it is in sight
+    if ((from <= 1 && to >= long - 1) || from >= long || to <= 0) return '';
+    return `mask-image:linear-gradient(to right,${from > 1 ? `transparent ${from}px,currentcolor ${from + FADE}px` : 'currentcolor 0'},${to < long - 1 ? `currentcolor ${to - FADE}px,transparent ${to}px` : 'currentcolor 100%'})`;
   }
 
   // lead: the column, left of the first in sight, whose text runs on into it
@@ -177,11 +194,11 @@ export function gridTpl(v, b, g) {
     let over = false; // does a cell of the frozen columns reach into the rows under this one?
     const part = (a, z, still) => {
       const n = still ? z : across, at0 = still ? 1 : fc + 1, out = Array(n + 1).fill(nothing), from = !still && right && cells ? lead(cells, r, a) : 0;
-      if (from) out[n] = cellTpl(cells[from - 1], r, from, { x: b.num + cols.start(from), w: cols.size(from), row: cells, twin: from <= fc });
+      if (from) out[n] = cellTpl(cells[from - 1], r, from, { x: b.num + cols.start(from), w: cols.size(from), row: cells, twin: from <= fc, free: true });
       for (let c = a; c <= z; c++) {
         if (!cols.size(c)) continue;
         const q = m && m.find((x) => c >= x[0] && c <= x[2]);
-        if (!q) { out[(c - at0) % n] = cellTpl(cells && cells[c - 1], r, c, { x: b.num + cols.start(c), w: cols.size(c), row: cells, edge: still && right ? fixed - cols.start(c) : 0 }); continue; }
+        if (!q) { out[(c - at0) % n] = cellTpl(cells && cells[c - 1], r, c, { x: b.num + cols.start(c), w: cols.size(c), row: cells, edge: still && right ? fixed - cols.start(c) : 0, free: !still }); continue; }
         // a merged cell is drawn once in each part it reaches into, by the first of its rows and columns shown there: all of
         // it, at its place, cut at the edge of what is frozen. While nothing is scrolled the part it begins in has it alone
         if (c !== shown(cols, Math.max(q[0], a)) || r !== shown(rows, Math.max(q[1], first)) || (!still && !right && q[0] <= fc) || (!top && !down && q[1] <= fr)) continue;
@@ -190,7 +207,7 @@ export function gridTpl(v, b, g) {
         let x = p0 ? (p0[q[1] - pageOf(b, q[1])] || [])[q[0] - 1] : null, w = cols.start(z2) + cols.size(z2) - x0, cx = right && q[0] <= fc ? Math.max(0, x0 + w - fixed) : 0;
         const h = rows.start(z3) + rows.size(z3) - y0, cy = top && down ? Math.max(0, y0 + h - froze) : 0;
         if (cx && x && figure(x)) { if (still) { w -= cx; cx = 0; } else x = { ...x, t: '' }; } // (a number is whole in the frozen part, or #### there: not one half here and one there)
-        out[(c - at0) % n] = cellTpl(x, q[1], q[0], { x: b.num + x0, w, y: y0 - rows.start(r), h, cut: (still && cx) || cy ? `clip-path:inset(0 ${still ? cx : 0}px ${cy}px 0);` : '', over: q, wait: !p0 && !!cells, twin: (!still && q[0] <= fc) || (!top && q[1] <= fr) });
+        out[(c - at0) % n] = cellTpl(x, q[1], q[0], { x: b.num + x0, w, y: y0 - rows.start(r), h, cut: (still && cx) || cy ? `clip-path:inset(0 ${still ? cx : 0}px ${cy}px 0);` : '', over: q, wait: !p0 && !!cells, twin: (!still && q[0] <= fc) || (!top && q[1] <= fr), free: !still });
       }
       return out;
     };
