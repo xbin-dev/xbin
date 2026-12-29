@@ -118,15 +118,17 @@ public enum SeveralWords {
         return more > 0 ? "Give an agent \(Self.more(more))" : "\(c != nil || r.isResume ? "Continue" : "Start") an agent on \(count(on(r)))"
     }
 
-    /// The sheet's heading (nil: about one tile). `continuing`: it goes on in the session the start offers.
-    static func heading(_ r: DelegateRequest, continuing: Bool? = nil) -> ApprovalHeading? {
+    /// The sheet's heading (nil: about one tile). `left`: how many tiles are
+    /// ticked; `continuing`: it goes on in the session the start offers.
+    public static func heading(_ r: DelegateRequest, left: Int? = nil, continuing: Bool? = nil) -> ApprovalHeading? {
         guard on(r) > 1 else { return nil }
-        if r.kind == .message { return ApprovalHeading(before: "Send this message to the \(DelegationWords.messageAgent(r)) session on ", strong: count(on(r)), after: "?") }
+        let n = left ?? on(r)
+        if r.kind == .message { return ApprovalHeading(before: "Send this message to the \(DelegationWords.messageAgent(r)) session on ", strong: count(n), after: "?") }
         guard r.kind == .session else { return nil }
-        let c = continuing == false ? nil : cont(r), adds = c.map { on(r) - $0.has } ?? 0
+        let c = continuing == false ? nil : cont(r), adds = c.map { n - $0.has } ?? 0
         if adds > 0 { return ApprovalHeading(before: "Give this agent ", strong: more(adds), after: "?") }
-        if r.state == .failed, r.failureRetry { return ApprovalHeading(before: "Try again to start an agent on ", strong: count(on(r)), after: "?") }
-        return ApprovalHeading(before: c != nil || r.isResume ? "Continue the agent on " : "Start an agent on ", strong: count(on(r)), after: "?")
+        if r.state == .failed, r.failureRetry { return ApprovalHeading(before: "Try again to start an agent on ", strong: count(n), after: "?") }
+        return ApprovalHeading(before: c != nil || r.isResume ? "Continue the agent on " : "Start an agent on ", strong: count(n), after: "?")
     }
 
     /// What a start on several is called, as its row says beside how many ("" none).

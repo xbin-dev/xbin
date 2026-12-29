@@ -111,7 +111,10 @@ import Testing
         let r = try Self.three(#","home":{"mode":"fresh","trust":\#(q)}"#)
         let t = try #require(SeveralWords.trust(r))
         #expect(t.home && t.question.tiles.map(\.tile) == ["apps/shop", "apps/stock"] && t.line == "Others can change Shop and Stock")
-        #expect(t.question.tiles.map(\.who) == ["bob, ann, eve before", "bob"], "everyone who can, or could")
+        #expect(t.question.tiles.map(\.who) == [["bob", "ann", "eve (before)"], ["bob"]], "everyone who can, or could, each once")
+        let theirs = try #require(TileHomeQuestion(trust: JSONValue(parsing: #"{"basis":"b","ownerKind":"workspace","admin":true,"past":["adm"],"pastAdmins":["adm"],"pastMore":true}"#), tile: "a"))
+        #expect(theirs.who == ["adm (was a workspace admin)", "others (before)"])
+        #expect(TileHomeQuestion(trust: try JSONValue(parsing: #"{"basis":"b","ownerKind":"org","owner":"sales","editors":["bob"]}"#), tile: "a")?.who == ["org sales", "bob"])
         #expect(SeveralWords.answer(["grant": "once"], t, trusted: false) == ["grant": "once", "home": "fresh"])
         #expect(SeveralWords.answer(["grant": "once"], t, trusted: true) == ["grant": "once", "home": "trust", "shown": "signin+home", "seen": ["trust": ["b1", "b2"]]])
         let seen = SeveralWords.answer(["seen": ["net": "internet"]], t, trusted: true)["seen"]

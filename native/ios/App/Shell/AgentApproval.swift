@@ -526,19 +526,20 @@ struct AgentApprovalSheet: View {
     /// is drawn — not where the tile asks for its trust, a line this app
     /// doesn't draw (the web's sheet's): from here such a start runs without it.
     private func accepts(_ r: DelegateRequest, _ p: StartPick) -> StartWords.SigninWith? {
-        guard r.isDecidable, let sw = StartWords.signinWith(r, pick: p, takes: takes), sw.trust == nil || trusted(r) else { return nil }
+        guard r.isDecidable, let sw = StartWords.signinWith(r, pick: p, takes: takes), !asksTrust(r, sw) || trusts else { return nil }
         return sw
     }
 
-    /// The person trusts the start's tiles here (on several: one tile's trust line is the web's).
-    private func trusted(_ r: DelegateRequest) -> Bool { trusts && SeveralWords.trust(picked(r)) != nil }
+    /// The sign-in waits for the person's trust: in one tile (a line the web's sheet has), or in the
+    /// tiles of a start on several (asked here).
+    private func asksTrust(_ r: DelegateRequest, _ sw: StartWords.SigninWith) -> Bool { sw.trust != nil || SeveralWords.trust(picked(r)) != nil }
 
     /// The start as decided here goes without the sign-in its Start would
     /// accept: its person started it without, or its tile asks a trust this
     /// app doesn't draw (`signin: false`, said — the sheet says it runs without).
     private func startsWithout(_ r: DelegateRequest) -> Bool {
         guard let pick, let sw = StartWords.signinWith(r, pick: pick, takes: takes) else { return false }
-        return without || (sw.trust != nil && !trusted(r))
+        return without || (asksTrust(r, sw) && !trusts)
     }
 
     // MARK: On several tiles
@@ -667,7 +668,7 @@ struct AgentApprovalSheet: View {
 
     @ViewBuilder private func content(_ r: DelegateRequest) -> some View {
         // a start's heading says whether it continues a session or is tried again (the web's sheetHeading)
-        let h = r.kind == .session && r.isDecidable ? StartWords.sheetHeading(r, StartWords.startView(r, pick ?? StartWords.pickOf(r))) : StartWords.sheetHeading(r)
+        let h = r.kind == .session && r.isDecidable ? whole.flatMap { SeveralWords.heading($0, left: tilesLeft.count, continuing: continues) } ?? StartWords.sheetHeading(r, StartWords.startView(r, pick ?? StartWords.pickOf(r))) : StartWords.sheetHeading(r)
         Text(AgentReveal.heading(h)) // a tile's or a tool's name is never drawn as it came (reveal)
             .accessibilityLabel(Text(verbatim: DelegationWords.revealed(h.plain)))
             .accessibilityAddTraits(.isHeader)

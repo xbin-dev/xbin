@@ -138,11 +138,12 @@ struct AgentTrustRows: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: trust.home ? "Home" : "Trust").font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
                 .accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: trust.home ? TilesHomeQuestion.Words.intro(n, now: q.changeable) : trust.line + ".").font(.callout).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
                 ForEach(q.tiles) { t in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(verbatim: DelegationWords.revealed(t.name.isEmpty ? t.tile : t.name)).font(.callout.weight(.semibold))
-                        Text(verbatim: DelegationWords.revealed(t.who)).font(.callout).foregroundStyle(XbinColor.muted).fixedSize(horizontal: false, vertical: true)
+                        Text(verbatim: DelegationWords.revealed(t.who.joined(separator: ", "))).font(.callout).foregroundStyle(XbinColor.muted).fixedSize(horizontal: false, vertical: true)
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("approval-trust-tile-\(t.tile)")

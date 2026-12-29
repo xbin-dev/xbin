@@ -30,7 +30,7 @@ enum AgentDemoSeveral {
          "tiles":["apps/orders","apps/invoices","apps/shop","apps/stock","crm/leads","lib/items"],"body":"{}","bodyShown":true,"bodySize":2,
          "summary":"The order's customer changes shape, so all six have to change together.","state":"pending",
          "preview":{"class":"act","session":{"tile":"apps/orders","provider":"claude","providerName":"Claude Code","mode":"auto","asks":false,"net":"internet","api":true,"model":"opus",
-          "prompt":"\#(prompt)","briefBy":"agent","signIn":"needed","signInId":"si_1","signInWithStart":true,"from":{"harness":"preference","model":"preference","mode":"default"},
+          "prompt":"\#(prompt)","briefBy":"agent","signIn":"needed","signInId":"si_1","signInWithStart":true,"signInTrust":{"tile":"apps/shop","basis":"tb_shop","ownerKind":"person","owner":"bob","editors":["bob","carol"],"allowed":true,"tiles":[\#(bobs),\#(sales)]},"from":{"harness":"preference","model":"preference","mode":"default"},
           "home":{"mode":"fresh","trust":{"tile":"apps/shop","basis":"tb_shop","ownerKind":"person","owner":"bob","editors":["bob","carol"],"allowed":true,"tiles":[\#(bobs),\#(sales)]}},
           "choices":\#(harnesses),
           "tiles":[{"tile":"apps/orders","name":"Orders","level":"write","owner":"user:ana","reason":"it owns the order and its API","first":true},
@@ -89,6 +89,7 @@ enum AgentDemoSeveral {
             let open = (q["tiles"]?.arrayValue ?? []).filter(has)
             q["tiles"] = .array(open)
             home["trust"] = open.isEmpty ? nil : .object(q)
+            s["signInTrust"] = open.isEmpty ? .null : .object(q)
             if open.isEmpty { home["mode"] = "own" }
             s["home"] = .object(home)
         }
