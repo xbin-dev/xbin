@@ -1,0 +1,2575 @@
+{
+ "words": {
+  "legend": "Tiles",
+  "unseen": "Scroll to the last tile to allow it",
+  "unseenPlan": "Scroll to the last tile to apply it",
+  "drawing": "Reading it again",
+  "adds": "and, from xbin:",
+  "acts": "Edits files and runs commands in all of these tiles",
+  "calls": "It can call the tile APIs these tiles are granted"
+ },
+ "knows": "tiles",
+ "requests": [
+  {
+   "request": {
+    "id": "six",
+    "user": "ana",
+    "kind": "session",
+    "method": "POST",
+    "target": "xbin/term/sessions",
+    "tile": "apps/orders",
+    "tiles": [
+     "apps/orders",
+     "apps/shop",
+     "apps/stock",
+     "lib/items"
+    ],
+    "state": "pending",
+    "created": "2026-12-29T10:00:00Z",
+    "expires": "2026-12-30T10:00:00Z",
+    "summary": "",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/orders",
+      "name": "Orders by customer id",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "model": "opus",
+      "net": "internet",
+      "api": true,
+      "prompt": "Goal: one API.",
+      "signIn": "needed",
+      "signInId": "si_1",
+      "signInWithStart": true,
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modes": [
+          {
+           "id": "auto",
+           "asks": false
+          },
+          {
+           "id": "default",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus"
+          }
+         ],
+         "signIn": "needed",
+         "signInId": "si_1"
+        },
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modes": [
+          {
+           "id": "agent",
+           "asks": false
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          }
+         ]
+        }
+       ]
+      },
+      "tiles": [
+       {
+        "tile": "apps/orders",
+        "name": "orders",
+        "level": "terminal",
+        "reason": "it owns the order",
+        "first": true
+       },
+       {
+        "tile": "apps/shop",
+        "name": "shop",
+        "level": "terminal",
+        "reason": "it creates orders",
+        "others": [
+         "bob",
+         "ann",
+         "eve"
+        ]
+       },
+       {
+        "tile": "apps/stock",
+        "name": "stock",
+        "level": "terminal",
+        "others": [
+         "bob"
+        ],
+        "trusted": true,
+        "working": 1
+       },
+       {
+        "tile": "lib/items",
+        "name": "items",
+        "level": "terminal",
+        "working": 3
+       }
+      ],
+      "home": {
+       "mode": "fresh",
+       "trust": {
+        "tile": "apps/shop",
+        "basis": "b1",
+        "ownerKind": "person",
+        "owner": "bob",
+        "editors": [
+         "bob"
+        ],
+        "allowed": true,
+        "tiles": [
+         {
+          "tile": "apps/shop",
+          "basis": "b1",
+          "ownerKind": "person",
+          "owner": "bob",
+          "editors": [
+           "bob"
+          ],
+          "allowed": true
+         },
+         {
+          "tile": "apps/stock",
+          "basis": "b2",
+          "ownerKind": "person",
+          "owner": "bob",
+          "editors": [
+           "bob"
+          ],
+          "allowed": true
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   "need": "Start an agent on 4 tiles",
+   "heading": {
+    "before": "Start an agent on ",
+    "strong": "4 tiles",
+    "after": "?"
+   },
+   "parts": [
+    "Orders by customer id",
+    "asked 10:00",
+    "expires in 23 h 55 min"
+   ],
+   "said": {
+    "mode": "Edits files and runs commands in all of these tiles",
+    "calls": "It can call the tile APIs these tiles are granted",
+    "leftOut": "",
+    "trust": [
+     "b1",
+     "b2"
+    ],
+    "inPlace": false,
+    "remember": false
+   },
+   "sheets": [
+    {
+     "continuing": false,
+     "off": [],
+     "left": [
+      "apps/orders",
+      "apps/shop",
+      "apps/stock",
+      "lib/items"
+     ],
+     "order": [
+      "apps/orders",
+      "apps/shop",
+      "apps/stock",
+      "lib/items"
+     ],
+     "locked": [
+      "apps/orders"
+     ],
+     "facts": [
+      [
+       "starts here"
+      ],
+      [
+       "bob and 2 more can change it"
+      ],
+      [
+       "bob can change it",
+       "an agent works there now"
+      ],
+      [
+       "3 agents work there now"
+      ]
+     ],
+     "heading": {
+      "before": "Start an agent on ",
+      "strong": "4 tiles",
+      "after": "?"
+     },
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto"
+     },
+     "trusting": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14,
+       "trust": [
+        "b1",
+        "b2"
+       ]
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto",
+      "home": "trust",
+      "shown": "signin+home"
+     }
+    },
+    {
+     "continuing": false,
+     "off": [
+      "apps/shop",
+      "apps/orders"
+     ],
+     "left": [
+      "apps/orders",
+      "apps/stock",
+      "lib/items"
+     ],
+     "order": [
+      "apps/orders",
+      "apps/shop",
+      "apps/stock",
+      "lib/items"
+     ],
+     "locked": [
+      "apps/orders"
+     ],
+     "facts": [
+      [
+       "starts here"
+      ],
+      [
+       "bob and 2 more can change it"
+      ],
+      [
+       "bob can change it",
+       "an agent works there now"
+      ],
+      [
+       "3 agents work there now"
+      ]
+     ],
+     "heading": {
+      "before": "Start an agent on ",
+      "strong": "3 tiles",
+      "after": "?"
+     },
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto",
+      "tiles": [
+       "apps/orders",
+       "apps/stock",
+       "lib/items"
+      ]
+     },
+     "trusting": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14,
+       "trust": [
+        "b1",
+        "b2"
+       ]
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto",
+      "home": "trust",
+      "shown": "signin+home",
+      "tiles": [
+       "apps/orders",
+       "apps/stock",
+       "lib/items"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "request": {
+    "id": "mine",
+    "user": "ana",
+    "kind": "session",
+    "method": "POST",
+    "target": "xbin/term/sessions",
+    "tile": "apps/orders",
+    "tiles": [
+     "apps/orders",
+     "apps/stock",
+     "apps/new"
+    ],
+    "state": "pending",
+    "created": "2026-12-29T10:00:00Z",
+    "expires": "2026-12-30T10:00:00Z",
+    "summary": "",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/orders",
+      "name": "Orders by customer id",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "model": "opus",
+      "net": "internet",
+      "api": true,
+      "prompt": "Goal: one API.",
+      "signIn": "needed",
+      "signInId": "si_1",
+      "signInWithStart": true,
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modes": [
+          {
+           "id": "auto",
+           "asks": false
+          },
+          {
+           "id": "default",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus"
+          }
+         ],
+         "signIn": "needed",
+         "signInId": "si_1"
+        },
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modes": [
+          {
+           "id": "agent",
+           "asks": false
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          }
+         ]
+        }
+       ]
+      },
+      "tiles": [
+       {
+        "tile": "apps/orders",
+        "name": "orders",
+        "level": "terminal",
+        "reason": "it owns the order",
+        "first": true
+       },
+       {
+        "tile": "apps/stock",
+        "name": "stock",
+        "level": "terminal",
+        "others": [
+         "bob"
+        ],
+        "trusted": true,
+        "working": 1
+       },
+       {
+        "tile": "apps/new",
+        "name": "new",
+        "level": "terminal",
+        "new": true
+       }
+      ],
+      "home": {
+       "mode": "own"
+      }
+     }
+    }
+   },
+   "need": "Start an agent on 3 tiles",
+   "heading": {
+    "before": "Start an agent on ",
+    "strong": "3 tiles",
+    "after": "?"
+   },
+   "parts": [
+    "Orders by customer id",
+    "asked 10:00",
+    "expires in 23 h 55 min"
+   ],
+   "said": {
+    "mode": "Edits files and runs commands in all of these tiles",
+    "calls": "It can call the tile APIs these tiles are granted",
+    "leftOut": "",
+    "trust": [],
+    "inPlace": false,
+    "remember": false
+   },
+   "sheets": [
+    {
+     "continuing": false,
+     "off": [],
+     "left": [
+      "apps/orders",
+      "apps/stock",
+      "apps/new"
+     ],
+     "order": [
+      "apps/orders",
+      "apps/stock",
+      "apps/new"
+     ],
+     "locked": [
+      "apps/orders"
+     ],
+     "facts": [
+      [
+       "starts here"
+      ],
+      [
+       "bob can change it",
+       "an agent works there now"
+      ],
+      [
+       "made by this plan"
+      ]
+     ],
+     "heading": {
+      "before": "Start an agent on ",
+      "strong": "3 tiles",
+      "after": "?"
+     },
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto"
+     },
+     "trusting": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto"
+     }
+    },
+    {
+     "continuing": false,
+     "off": [
+      "apps/shop",
+      "apps/orders"
+     ],
+     "left": [
+      "apps/orders",
+      "apps/stock",
+      "apps/new"
+     ],
+     "order": [
+      "apps/orders",
+      "apps/stock",
+      "apps/new"
+     ],
+     "locked": [
+      "apps/orders"
+     ],
+     "facts": [
+      [
+       "starts here"
+      ],
+      [
+       "bob can change it",
+       "an agent works there now"
+      ],
+      [
+       "made by this plan"
+      ]
+     ],
+     "heading": {
+      "before": "Start an agent on ",
+      "strong": "3 tiles",
+      "after": "?"
+     },
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto"
+     },
+     "trusting": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto"
+     }
+    }
+   ]
+  },
+  {
+   "request": {
+    "id": "asks",
+    "user": "ana",
+    "kind": "session",
+    "method": "POST",
+    "target": "xbin/term/sessions",
+    "tile": "apps/orders",
+    "tiles": [
+     "apps/orders",
+     "apps/shop"
+    ],
+    "state": "pending",
+    "created": "2026-12-29T10:00:00Z",
+    "expires": "2026-12-30T10:00:00Z",
+    "summary": "",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/orders",
+      "name": "Orders by customer id",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "default",
+      "asks": true,
+      "model": "opus",
+      "net": "internet",
+      "api": false,
+      "prompt": "Goal: one API.",
+      "signIn": "needed",
+      "signInId": "si_1",
+      "signInWithStart": true,
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modes": [
+          {
+           "id": "auto",
+           "asks": false
+          },
+          {
+           "id": "default",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus"
+          }
+         ],
+         "signIn": "needed",
+         "signInId": "si_1"
+        },
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modes": [
+          {
+           "id": "agent",
+           "asks": false
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          }
+         ]
+        }
+       ]
+      },
+      "tiles": [
+       {
+        "tile": "apps/orders",
+        "name": "orders",
+        "level": "terminal",
+        "reason": "it owns the order",
+        "first": true
+       },
+       {
+        "tile": "apps/shop",
+        "name": "shop",
+        "level": "terminal",
+        "reason": "it creates orders",
+        "others": [
+         "bob",
+         "ann",
+         "eve"
+        ]
+       }
+      ],
+      "signInTrust": {
+       "tile": "apps/shop",
+       "basis": "b1",
+       "ownerKind": "person",
+       "owner": "bob",
+       "editors": [
+        "bob"
+       ],
+       "allowed": true
+      }
+     }
+    }
+   },
+   "need": "Start an agent on 2 tiles",
+   "heading": {
+    "before": "Start an agent on ",
+    "strong": "2 tiles",
+    "after": "?"
+   },
+   "parts": [
+    "Orders by customer id",
+    "asked 10:00",
+    "expires in 23 h 55 min"
+   ],
+   "said": {
+    "mode": "Asks you before each edit and command",
+    "calls": "It can call no other tile.",
+    "leftOut": "",
+    "trust": [
+     "b1"
+    ],
+    "inPlace": false,
+    "remember": false
+   },
+   "sheets": [
+    {
+     "continuing": false,
+     "off": [],
+     "left": [
+      "apps/orders",
+      "apps/shop"
+     ],
+     "order": [
+      "apps/orders",
+      "apps/shop"
+     ],
+     "locked": [
+      "apps/orders"
+     ],
+     "facts": [
+      [
+       "starts here"
+      ],
+      [
+       "bob and 2 more can change it"
+      ]
+     ],
+     "heading": {
+      "before": "Start an agent on ",
+      "strong": "2 tiles",
+      "after": "?"
+     },
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "default"
+     },
+     "trusting": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "default"
+     }
+    },
+    {
+     "continuing": false,
+     "off": [
+      "apps/shop",
+      "apps/orders"
+     ],
+     "left": [
+      "apps/orders"
+     ],
+     "order": [
+      "apps/orders",
+      "apps/shop"
+     ],
+     "locked": [
+      "apps/orders"
+     ],
+     "facts": [
+      [
+       "starts here"
+      ],
+      [
+       "bob and 2 more can change it"
+      ]
+     ],
+     "heading": {
+      "before": "Start an agent on ",
+      "strong": "1 tile",
+      "after": "?"
+     },
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "default",
+      "tiles": [
+       "apps/orders"
+      ]
+     },
+     "trusting": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "default",
+      "tiles": [
+       "apps/orders"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "request": {
+    "id": "more",
+    "user": "ana",
+    "kind": "session",
+    "method": "POST",
+    "target": "xbin/term/sessions",
+    "tile": "apps/orders",
+    "tiles": [
+     "apps/orders",
+     "apps/shop",
+     "apps/stock",
+     "lib/items"
+    ],
+    "state": "pending",
+    "created": "2026-12-29T10:00:00Z",
+    "expires": "2026-12-30T10:00:00Z",
+    "summary": "",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/orders",
+      "name": "Orders by customer id",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "model": "opus",
+      "net": "internet",
+      "api": true,
+      "prompt": "Goal: one API.",
+      "signIn": "needed",
+      "signInId": "si_1",
+      "signInWithStart": true,
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modes": [
+          {
+           "id": "auto",
+           "asks": false
+          },
+          {
+           "id": "default",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus"
+          }
+         ],
+         "signIn": "needed",
+         "signInId": "si_1"
+        },
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modes": [
+          {
+           "id": "agent",
+           "asks": false
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          }
+         ]
+        }
+       ]
+      },
+      "tiles": [
+       {
+        "tile": "apps/orders",
+        "name": "orders",
+        "level": "terminal",
+        "reason": "it owns the order",
+        "first": true,
+        "has": true
+       },
+       {
+        "tile": "apps/shop",
+        "name": "shop",
+        "level": "terminal",
+        "reason": "it creates orders",
+        "others": [
+         "bob",
+         "ann",
+         "eve"
+        ],
+        "has": true
+       },
+       {
+        "tile": "apps/stock",
+        "name": "stock",
+        "level": "terminal",
+        "others": [
+         "bob"
+        ],
+        "trusted": true,
+        "working": 1
+       },
+       {
+        "tile": "lib/items",
+        "name": "items",
+        "level": "terminal",
+        "working": 3
+       }
+      ],
+      "continue": {
+       "session": "ts_1",
+       "provider": "claude",
+       "providerName": "Claude Code",
+       "mode": "auto",
+       "asks": false,
+       "tiles": [
+        "apps/orders",
+        "apps/shop"
+       ],
+       "adds": [
+        "apps/stock",
+        "lib/items"
+       ]
+      }
+     }
+    }
+   },
+   "need": "Give an agent 2 more tiles",
+   "heading": {
+    "before": "Give this agent ",
+    "strong": "2 more tiles",
+    "after": "?"
+   },
+   "parts": [
+    "Orders by customer id",
+    "asked 10:00",
+    "expires in 23 h 55 min"
+   ],
+   "said": {
+    "mode": "Edits files and runs commands in all of these tiles",
+    "calls": "It can call the tile APIs these tiles are granted",
+    "leftOut": "",
+    "trust": [],
+    "inPlace": false,
+    "remember": false
+   },
+   "sheets": [
+    {
+     "continuing": true,
+     "off": [],
+     "left": [
+      "apps/orders",
+      "apps/shop",
+      "apps/stock",
+      "lib/items"
+     ],
+     "order": [
+      "apps/stock",
+      "lib/items",
+      "apps/orders",
+      "apps/shop"
+     ],
+     "locked": [
+      "apps/orders",
+      "apps/shop"
+     ],
+     "facts": [
+      [
+       "new to it",
+       "bob can change it",
+       "an agent works there now"
+      ],
+      [
+       "new to it",
+       "3 agents work there now"
+      ],
+      [],
+      [
+       "bob and 2 more can change it"
+      ]
+     ],
+     "heading": {
+      "before": "Give this agent ",
+      "strong": "2 more tiles",
+      "after": "?"
+     },
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "internet",
+       "harness": "claude",
+       "mode": "auto",
+       "textLen": 14
+      },
+      "continue": true
+     },
+     "trusting": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "internet",
+       "harness": "claude",
+       "mode": "auto",
+       "textLen": 14
+      },
+      "continue": true
+     }
+    },
+    {
+     "continuing": true,
+     "off": [
+      "apps/shop",
+      "apps/orders"
+     ],
+     "left": [
+      "apps/orders",
+      "apps/shop",
+      "apps/stock",
+      "lib/items"
+     ],
+     "order": [
+      "apps/stock",
+      "lib/items",
+      "apps/orders",
+      "apps/shop"
+     ],
+     "locked": [
+      "apps/orders",
+      "apps/shop"
+     ],
+     "facts": [
+      [
+       "new to it",
+       "bob can change it",
+       "an agent works there now"
+      ],
+      [
+       "new to it",
+       "3 agents work there now"
+      ],
+      [],
+      [
+       "bob and 2 more can change it"
+      ]
+     ],
+     "heading": {
+      "before": "Give this agent ",
+      "strong": "2 more tiles",
+      "after": "?"
+     },
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "internet",
+       "harness": "claude",
+       "mode": "auto",
+       "textLen": 14
+      },
+      "continue": true
+     },
+     "trusting": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "internet",
+       "harness": "claude",
+       "mode": "auto",
+       "textLen": 14
+      },
+      "continue": true
+     }
+    },
+    {
+     "continuing": false,
+     "off": [],
+     "left": [
+      "apps/orders",
+      "apps/shop",
+      "apps/stock",
+      "lib/items"
+     ],
+     "order": [
+      "apps/orders",
+      "apps/shop",
+      "apps/stock",
+      "lib/items"
+     ],
+     "locked": [
+      "apps/orders"
+     ],
+     "facts": [
+      [
+       "starts here"
+      ],
+      [
+       "bob and 2 more can change it"
+      ],
+      [
+       "bob can change it",
+       "an agent works there now"
+      ],
+      [
+       "3 agents work there now"
+      ]
+     ],
+     "heading": {
+      "before": "Start an agent on ",
+      "strong": "4 tiles",
+      "after": "?"
+     },
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "continue": false,
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto"
+     },
+     "trusting": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "continue": false,
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto"
+     }
+    },
+    {
+     "continuing": false,
+     "off": [
+      "apps/shop",
+      "apps/orders"
+     ],
+     "left": [
+      "apps/orders",
+      "apps/stock",
+      "lib/items"
+     ],
+     "order": [
+      "apps/orders",
+      "apps/shop",
+      "apps/stock",
+      "lib/items"
+     ],
+     "locked": [
+      "apps/orders"
+     ],
+     "facts": [
+      [
+       "starts here"
+      ],
+      [
+       "bob and 2 more can change it"
+      ],
+      [
+       "bob can change it",
+       "an agent works there now"
+      ],
+      [
+       "3 agents work there now"
+      ]
+     ],
+     "heading": {
+      "before": "Start an agent on ",
+      "strong": "3 tiles",
+      "after": "?"
+     },
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "continue": false,
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto",
+      "tiles": [
+       "apps/orders",
+       "apps/stock",
+       "lib/items"
+      ]
+     },
+     "trusting": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "continue": false,
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto",
+      "tiles": [
+       "apps/orders",
+       "apps/stock",
+       "lib/items"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "request": {
+    "id": "same",
+    "user": "ana",
+    "kind": "session",
+    "method": "POST",
+    "target": "xbin/term/sessions",
+    "tile": "apps/orders",
+    "tiles": [
+     "apps/orders",
+     "apps/shop"
+    ],
+    "state": "pending",
+    "created": "2026-12-29T10:00:00Z",
+    "expires": "2026-12-30T10:00:00Z",
+    "summary": "",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/orders",
+      "name": "Orders by customer id",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "model": "opus",
+      "net": "internet",
+      "api": true,
+      "prompt": "Goal: one API.",
+      "signIn": "needed",
+      "signInId": "si_1",
+      "signInWithStart": true,
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modes": [
+          {
+           "id": "auto",
+           "asks": false
+          },
+          {
+           "id": "default",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus"
+          }
+         ],
+         "signIn": "needed",
+         "signInId": "si_1"
+        },
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modes": [
+          {
+           "id": "agent",
+           "asks": false
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          }
+         ]
+        }
+       ]
+      },
+      "tiles": [
+       {
+        "tile": "apps/orders",
+        "name": "orders",
+        "level": "terminal",
+        "reason": "it owns the order",
+        "first": true,
+        "has": true
+       },
+       {
+        "tile": "apps/shop",
+        "name": "shop",
+        "level": "terminal",
+        "reason": "it creates orders",
+        "others": [
+         "bob",
+         "ann",
+         "eve"
+        ],
+        "has": true
+       }
+      ],
+      "continue": {
+       "session": "ts_1",
+       "provider": "claude",
+       "providerName": "Claude Code",
+       "mode": "auto",
+       "asks": false,
+       "tiles": [
+        "apps/orders",
+        "apps/shop"
+       ],
+       "adds": []
+      }
+     }
+    }
+   },
+   "need": "Continue an agent on 2 tiles",
+   "heading": {
+    "before": "Continue the agent on ",
+    "strong": "2 tiles",
+    "after": "?"
+   },
+   "parts": [
+    "Orders by customer id",
+    "asked 10:00",
+    "expires in 23 h 55 min"
+   ],
+   "said": {
+    "mode": "Edits files and runs commands in all of these tiles",
+    "calls": "It can call the tile APIs these tiles are granted",
+    "leftOut": "",
+    "trust": [],
+    "inPlace": false,
+    "remember": false
+   },
+   "sheets": [
+    {
+     "continuing": true,
+     "off": [],
+     "left": [
+      "apps/orders",
+      "apps/shop"
+     ],
+     "order": [
+      "apps/orders",
+      "apps/shop"
+     ],
+     "locked": [
+      "apps/orders",
+      "apps/shop"
+     ],
+     "facts": [
+      [],
+      [
+       "bob and 2 more can change it"
+      ]
+     ],
+     "heading": {
+      "before": "Continue the agent on ",
+      "strong": "2 tiles",
+      "after": "?"
+     },
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "internet",
+       "harness": "claude",
+       "mode": "auto",
+       "textLen": 14
+      },
+      "continue": true
+     },
+     "trusting": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "internet",
+       "harness": "claude",
+       "mode": "auto",
+       "textLen": 14
+      },
+      "continue": true
+     }
+    },
+    {
+     "continuing": true,
+     "off": [
+      "apps/shop",
+      "apps/orders"
+     ],
+     "left": [
+      "apps/orders",
+      "apps/shop"
+     ],
+     "order": [
+      "apps/orders",
+      "apps/shop"
+     ],
+     "locked": [
+      "apps/orders",
+      "apps/shop"
+     ],
+     "facts": [
+      [],
+      [
+       "bob and 2 more can change it"
+      ]
+     ],
+     "heading": {
+      "before": "Continue the agent on ",
+      "strong": "2 tiles",
+      "after": "?"
+     },
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "internet",
+       "harness": "claude",
+       "mode": "auto",
+       "textLen": 14
+      },
+      "continue": true
+     },
+     "trusting": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "internet",
+       "harness": "claude",
+       "mode": "auto",
+       "textLen": 14
+      },
+      "continue": true
+     }
+    },
+    {
+     "continuing": false,
+     "off": [],
+     "left": [
+      "apps/orders",
+      "apps/shop"
+     ],
+     "order": [
+      "apps/orders",
+      "apps/shop"
+     ],
+     "locked": [
+      "apps/orders"
+     ],
+     "facts": [
+      [
+       "starts here"
+      ],
+      [
+       "bob and 2 more can change it"
+      ]
+     ],
+     "heading": {
+      "before": "Start an agent on ",
+      "strong": "2 tiles",
+      "after": "?"
+     },
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "continue": false,
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto"
+     },
+     "trusting": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "continue": false,
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto"
+     }
+    },
+    {
+     "continuing": false,
+     "off": [
+      "apps/shop",
+      "apps/orders"
+     ],
+     "left": [
+      "apps/orders"
+     ],
+     "order": [
+      "apps/orders",
+      "apps/shop"
+     ],
+     "locked": [
+      "apps/orders"
+     ],
+     "facts": [
+      [
+       "starts here"
+      ],
+      [
+       "bob and 2 more can change it"
+      ]
+     ],
+     "heading": {
+      "before": "Start an agent on ",
+      "strong": "1 tile",
+      "after": "?"
+     },
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "continue": false,
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto",
+      "tiles": [
+       "apps/orders"
+      ]
+     },
+     "trusting": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "continue": false,
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto",
+      "tiles": [
+       "apps/orders"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "request": {
+    "id": "resume",
+    "user": "ana",
+    "kind": "session",
+    "method": "POST",
+    "target": "xbin/term/sessions",
+    "tile": "apps/orders",
+    "tiles": [
+     "apps/orders",
+     "apps/shop"
+    ],
+    "state": "pending",
+    "created": "2026-12-29T10:00:00Z",
+    "expires": "2026-12-30T10:00:00Z",
+    "summary": "",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/orders",
+      "name": "Orders by customer id",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "model": "opus",
+      "net": "internet",
+      "api": true,
+      "prompt": "Goal: one API.",
+      "signIn": "needed",
+      "signInId": "si_1",
+      "signInWithStart": true,
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modes": [
+          {
+           "id": "auto",
+           "asks": false
+          },
+          {
+           "id": "default",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus"
+          }
+         ],
+         "signIn": "needed",
+         "signInId": "si_1"
+        },
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modes": [
+          {
+           "id": "agent",
+           "asks": false
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          }
+         ]
+        }
+       ]
+      },
+      "tiles": [
+       {
+        "tile": "apps/orders",
+        "name": "orders",
+        "level": "terminal",
+        "reason": "it owns the order",
+        "first": true
+       },
+       {
+        "tile": "apps/shop",
+        "name": "shop",
+        "level": "terminal",
+        "reason": "it creates orders",
+        "others": [
+         "bob",
+         "ann",
+         "eve"
+        ]
+       }
+      ],
+      "resume": "ts_0"
+     }
+    }
+   },
+   "need": "Continue an agent on 2 tiles",
+   "heading": {
+    "before": "Continue the agent on ",
+    "strong": "2 tiles",
+    "after": "?"
+   },
+   "parts": [
+    "Orders by customer id",
+    "asked 10:00",
+    "expires in 23 h 55 min"
+   ],
+   "said": {
+    "mode": "Edits files and runs commands in all of these tiles",
+    "calls": "It can call the tile APIs these tiles are granted",
+    "leftOut": "",
+    "trust": [],
+    "inPlace": false,
+    "remember": false
+   },
+   "sheets": [
+    {
+     "continuing": false,
+     "off": [],
+     "left": [
+      "apps/orders",
+      "apps/shop"
+     ],
+     "order": [
+      "apps/orders",
+      "apps/shop"
+     ],
+     "locked": [
+      "apps/orders"
+     ],
+     "facts": [
+      [
+       "starts here"
+      ],
+      [
+       "bob and 2 more can change it"
+      ]
+     ],
+     "heading": {
+      "before": "Continue the agent on ",
+      "strong": "2 tiles",
+      "after": "?"
+     },
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "mode": "auto"
+     },
+     "trusting": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "mode": "auto"
+     }
+    },
+    {
+     "continuing": false,
+     "off": [
+      "apps/shop",
+      "apps/orders"
+     ],
+     "left": [
+      "apps/orders"
+     ],
+     "order": [
+      "apps/orders",
+      "apps/shop"
+     ],
+     "locked": [
+      "apps/orders"
+     ],
+     "facts": [
+      [
+       "starts here"
+      ],
+      [
+       "bob and 2 more can change it"
+      ]
+     ],
+     "heading": {
+      "before": "Continue the agent on ",
+      "strong": "1 tile",
+      "after": "?"
+     },
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "mode": "auto",
+      "tiles": [
+       "apps/orders"
+      ]
+     },
+     "trusting": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "mode": "auto",
+      "tiles": [
+       "apps/orders"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "request": {
+    "id": "again",
+    "user": "ana",
+    "kind": "session",
+    "method": "POST",
+    "target": "xbin/term/sessions",
+    "tile": "apps/orders",
+    "tiles": [
+     "apps/orders",
+     "apps/shop",
+     "lib/items"
+    ],
+    "state": "failed",
+    "created": "2026-12-29T10:00:00Z",
+    "expires": "2026-12-30T10:00:00Z",
+    "summary": "",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/orders",
+      "name": "Orders by customer id",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "model": "opus",
+      "net": "internet",
+      "api": true,
+      "prompt": "Goal: one API.",
+      "signIn": "needed",
+      "signInId": "si_1",
+      "signInWithStart": true,
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modes": [
+          {
+           "id": "auto",
+           "asks": false
+          },
+          {
+           "id": "default",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus"
+          }
+         ],
+         "signIn": "needed",
+         "signInId": "si_1"
+        },
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modes": [
+          {
+           "id": "agent",
+           "asks": false
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          }
+         ]
+        }
+       ]
+      },
+      "tiles": [
+       {
+        "tile": "apps/orders",
+        "name": "orders",
+        "level": "terminal",
+        "reason": "it owns the order",
+        "first": true
+       },
+       {
+        "tile": "apps/shop",
+        "name": "shop",
+        "level": "terminal",
+        "reason": "it creates orders",
+        "others": [
+         "bob",
+         "ann",
+         "eve"
+        ]
+       },
+       {
+        "tile": "lib/items",
+        "name": "items",
+        "level": "terminal",
+        "working": 3
+       }
+      ]
+     }
+    },
+    "failure": {
+     "why": "no room",
+     "retry": true
+    },
+    "chosen": {
+     "provider": "claude",
+     "model": "opus",
+     "mode": "auto"
+    }
+   },
+   "need": "Start an agent on 3 tiles",
+   "heading": {
+    "before": "Try again to start an agent on ",
+    "strong": "3 tiles",
+    "after": "?"
+   },
+   "parts": [],
+   "said": {
+    "mode": "Edits files and runs commands in all of these tiles",
+    "calls": "It can call the tile APIs these tiles are granted",
+    "leftOut": "",
+    "trust": [],
+    "inPlace": false,
+    "remember": false
+   },
+   "sheets": [
+    {
+     "continuing": false,
+     "off": [],
+     "left": [
+      "apps/orders",
+      "apps/shop",
+      "lib/items"
+     ],
+     "order": [
+      "apps/orders",
+      "apps/shop",
+      "lib/items"
+     ],
+     "locked": [
+      "apps/orders"
+     ],
+     "facts": [
+      [
+       "starts here"
+      ],
+      [
+       "bob and 2 more can change it"
+      ],
+      [
+       "3 agents work there now"
+      ]
+     ],
+     "heading": {
+      "before": "Try again to start an agent on ",
+      "strong": "3 tiles",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto"
+     },
+     "trusting": {
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto"
+     }
+    },
+    {
+     "continuing": false,
+     "off": [
+      "apps/shop",
+      "apps/orders"
+     ],
+     "left": [
+      "apps/orders",
+      "lib/items"
+     ],
+     "order": [
+      "apps/orders",
+      "apps/shop",
+      "lib/items"
+     ],
+     "locked": [
+      "apps/orders"
+     ],
+     "facts": [
+      [
+       "starts here"
+      ],
+      [
+       "bob and 2 more can change it"
+      ],
+      [
+       "3 agents work there now"
+      ]
+     ],
+     "heading": {
+      "before": "Try again to start an agent on ",
+      "strong": "2 tiles",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto",
+      "tiles": [
+       "apps/orders",
+       "lib/items"
+      ]
+     },
+     "trusting": {
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto",
+      "tiles": [
+       "apps/orders",
+       "lib/items"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "request": {
+    "id": "fewer",
+    "user": "ana",
+    "kind": "session",
+    "method": "POST",
+    "target": "xbin/term/sessions",
+    "tile": "apps/orders",
+    "tiles": [
+     "apps/orders",
+     "apps/shop"
+    ],
+    "state": "pending",
+    "created": "2026-12-29T10:00:00Z",
+    "expires": "2026-12-30T10:00:00Z",
+    "summary": "",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/orders",
+      "name": "Orders by customer id",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "model": "opus",
+      "net": "internet",
+      "api": true,
+      "prompt": "Goal: one API.",
+      "signIn": "needed",
+      "signInId": "si_1",
+      "signInWithStart": true,
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modes": [
+          {
+           "id": "auto",
+           "asks": false
+          },
+          {
+           "id": "default",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus"
+          }
+         ],
+         "signIn": "needed",
+         "signInId": "si_1"
+        },
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modes": [
+          {
+           "id": "agent",
+           "asks": false
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          }
+         ]
+        }
+       ]
+      },
+      "tiles": [
+       {
+        "tile": "apps/orders",
+        "name": "orders",
+        "level": "terminal",
+        "reason": "it owns the order",
+        "first": true
+       },
+       {
+        "tile": "apps/shop",
+        "name": "shop",
+        "level": "terminal",
+        "reason": "it creates orders",
+        "others": [
+         "bob",
+         "ann",
+         "eve"
+        ]
+       }
+      ],
+      "leftOut": {
+       "tiles": [
+        "apps/stock"
+       ],
+       "line": "ana left apps/stock out of this session: you can't change it. Where the work needed it, say so in your report."
+      }
+     }
+    }
+   },
+   "need": "Start an agent on 2 tiles",
+   "heading": {
+    "before": "Start an agent on ",
+    "strong": "2 tiles",
+    "after": "?"
+   },
+   "parts": [
+    "Orders by customer id",
+    "asked 10:00",
+    "expires in 23 h 55 min"
+   ],
+   "said": {
+    "mode": "Edits files and runs commands in all of these tiles",
+    "calls": "It can call the tile APIs these tiles are granted",
+    "leftOut": "ana left apps/stock out of this session: you can't change it. Where the work needed it, say so in your report.",
+    "trust": [],
+    "inPlace": false,
+    "remember": false
+   },
+   "sheets": [
+    {
+     "continuing": false,
+     "off": [],
+     "left": [
+      "apps/orders",
+      "apps/shop"
+     ],
+     "order": [
+      "apps/orders",
+      "apps/shop"
+     ],
+     "locked": [
+      "apps/orders"
+     ],
+     "facts": [
+      [
+       "starts here"
+      ],
+      [
+       "bob and 2 more can change it"
+      ]
+     ],
+     "heading": {
+      "before": "Start an agent on ",
+      "strong": "2 tiles",
+      "after": "?"
+     },
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto"
+     },
+     "trusting": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto"
+     }
+    },
+    {
+     "continuing": false,
+     "off": [
+      "apps/shop",
+      "apps/orders"
+     ],
+     "left": [
+      "apps/orders"
+     ],
+     "order": [
+      "apps/orders",
+      "apps/shop"
+     ],
+     "locked": [
+      "apps/orders"
+     ],
+     "facts": [
+      [
+       "starts here"
+      ],
+      [
+       "bob and 2 more can change it"
+      ]
+     ],
+     "heading": {
+      "before": "Start an agent on ",
+      "strong": "1 tile",
+      "after": "?"
+     },
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto",
+      "tiles": [
+       "apps/orders"
+      ]
+     },
+     "trusting": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text",
+       "tiles"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 14
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto",
+      "tiles": [
+       "apps/orders"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "request": {
+    "id": "msg",
+    "user": "ana",
+    "kind": "message",
+    "tile": "apps/orders",
+    "tiles": [
+     "apps/orders",
+     "apps/shop"
+    ],
+    "state": "pending",
+    "created": "2026-12-29T10:00:00Z",
+    "expires": "2026-12-30T10:00:00Z",
+    "preview": {
+     "message": {
+      "provider": "codex",
+      "providerName": "Codex",
+      "mode": "agent",
+      "text": "Go on.",
+      "tiles": [
+       "apps/orders",
+       "apps/shop"
+      ]
+     }
+    }
+   },
+   "need": "Send a message to Codex on 2 tiles",
+   "heading": {
+    "before": "Send this message to the Codex session on ",
+    "strong": "2 tiles",
+    "after": "?"
+   },
+   "parts": [
+    "asked 10:00",
+    "expires in 23 h 55 min"
+   ]
+  }
+ ]
+}
