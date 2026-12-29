@@ -172,20 +172,27 @@ func allXML(b []byte) bool {
 // or without, or one of the two code pages Windows programs still write in
 // this part of the world. A file that is UTF-8 but for some bytes stays that.
 func tableText(data []byte) string {
+	text, _ := tableTextOf(data)
+	return text
+}
+
+// tableTextOf is tableText, and the code page where it was guessed: nothing in
+// the file says which one it is, so some letters may be others.
+func tableTextOf(data []byte) (text, page string) {
 	switch {
 	case bytes.HasPrefix(data, []byte("\uFEFF")):
 		data = data[len("\uFEFF"):]
 	case bytes.HasPrefix(data, []byte{0xFF, 0xFE}):
-		return textIn("utf-16le", data[2:])
+		return textIn("utf-16le", data[2:]), ""
 	case bytes.HasPrefix(data, []byte{0xFE, 0xFF}):
-		return textIn("utf-16be", data[2:])
+		return textIn("utf-16be", data[2:]), ""
 	default:
 		if order := unmarked(data); order != "" {
-			return textIn(order, data)
+			return textIn(order, data), ""
 		}
 	}
 	if utf8.Valid(data) {
-		return string(data)
+		return string(data), ""
 	}
 	letters, broken := 0, 0
 	for b := data; len(b) > 0; {
@@ -198,9 +205,10 @@ func tableText(data []byte) string {
 		b = b[n:]
 	}
 	if letters > broken {
-		return strings.ToValidUTF8(string(data), "\uFFFD")
+		return strings.ToValidUTF8(string(data), "\uFFFD"), ""
 	}
-	return textIn(codePage(data), data)
+	page = codePage(data)
+	return textIn(page, data), page
 }
 
 func textIn(label string, data []byte) string {

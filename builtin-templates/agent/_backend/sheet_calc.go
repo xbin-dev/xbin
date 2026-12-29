@@ -129,6 +129,7 @@ type calcFrame struct {
 // with ctx, and goes on from there when it is called again; true: it is done.
 func (b *viewBook) calculate(ctx context.Context, data []byte, i int, until time.Time) (done bool) {
 	d := b.sheets[i].data
+	b.findClock(ctx, data, i)
 	if d.calcDone || b.asShown || !slices.ContainsFunc(d.cells, viewCell.wantsResult) {
 		d.calcDone = true
 		return true
@@ -141,6 +142,7 @@ func (b *viewBook) calculate(ctx context.Context, data []byte, i int, until time
 		for n, s := range b.sheets {
 			k.byName[strings.ToLower(s.Name)] = n
 		}
+		k.hold()
 		k.sheets[i] = k.newSheet(d)
 		b.calc = k
 	}
@@ -218,7 +220,7 @@ func (k *sheetCalc) newSheet(d *sheetData) *calcSheet {
 			k.loaded += len(c.v)
 		}
 	}
-	k.loaded += len(d.cells) * 80
+	k.loaded += len(d.cells) * cellCalc
 	return s
 }
 
@@ -226,14 +228,21 @@ func (k *sheetCalc) newSheet(d *sheetData) *calcSheet {
 func (k *sheetCalc) sheet(i int) *calcSheet {
 	if k.sheets[i] == nil {
 		sh := k.b.sheets[i]
-		if sh.Chart || k.loaded > calcMostLoaded {
+		if !sh.Chart && !k.fits(sh) {
+			k.makeRoom(sh)
+		}
+		if sh.Chart || !k.fits(sh) {
 			return nil
 		}
+		held := sh.data != nil
 		if err := k.b.readSheet(k.ctx, k.data, sh); err != nil {
 			if k.ctx.Err() != nil {
 				panic(errCalcLate)
 			}
 			return nil
+		}
+		if !held {
+			k.loaded += sh.data.size()
 		}
 		k.sheets[i] = k.newSheet(sh.data)
 		k.look = k.seen // (reading it took its time)

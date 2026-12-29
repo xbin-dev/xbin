@@ -44,6 +44,12 @@ const (
 // variable for the test.)
 var viewMaxCells = 1_500_000
 
+// richValue is said of a cell whose value older programs don't know: a picture
+// placed in it (IMAGE too), a share or a country with its data, an error that
+// came after 2007. The file has #VALUE! for them there, which Excel doesn't
+// show.
+const richValue = "(not read here: a picture, linked data, or an error like #SPILL!)"
+
 // The kinds a cell's value has.
 const (
 	cellText byte = iota
@@ -59,7 +65,7 @@ type viewCell struct {
 	kind    byte
 	how     byte   // where a formula's result is from: fromFile, fromCalc, fromBefore
 	tried   bool   // its formula was calculated here, with a result or without
-	hollow  bool   // a text without characters, which isn't an empty cell to every function; a date kept as a text
+	hollow  bool   // a text without characters, which isn't an empty cell to every function; one that isn't the cell's value (a date kept as a text, richValue)
 	v       string // as the file holds it (a shared string: its text)
 }
 
@@ -217,7 +223,7 @@ func (b *viewBook) readSheet(ctx context.Context, data []byte, sh *viewSheet) er
 		d.lacks(&d.cutRows)
 	}
 	r.finish()
-	if n := len(d.cells); cap(d.cells) > n+n/4 { // (most sheets have fewer than there was room for)
+	if n := len(d.cells); cap(d.cells) > n+n/2 { // (most sheets have fewer than there was room for)
 		d.cells = append(make([]viewCell, 0, n), d.cells...)
 	}
 	if err := ctx.Err(); err != nil {
@@ -225,6 +231,7 @@ func (b *viewBook) readSheet(ctx context.Context, data []byte, sh *viewSheet) er
 	}
 	b.readBeside(ctx, p, sh, d)
 	sh.data = d
+	sh.outdate()
 	return nil
 }
 
@@ -283,6 +290,7 @@ type sheetReader struct {
 	rowStyle              int32
 	cell                  viewCell
 	cellType              string
+	rich                  bool // what it shows stands elsewhere in the file
 	hasValue              bool
 	value, formula, text  strings.Builder
 	into                  *strings.Builder // where the characters being read go (nil: nowhere)
@@ -468,6 +476,7 @@ func (r *sheetReader) startCell(t xml.StartElement) {
 	s, _ := strconv.Atoi(attr(t, "s"))
 	r.cell = viewCell{c: int32(c), s: int32(max(s, 0))}
 	r.cellType = attr(t, "t")
+	r.rich = r.cellType == "e" && attr(t, "vm") != ""
 	r.value.Reset()
 	r.formula.Reset()
 	r.text.Reset()
@@ -487,7 +496,9 @@ func (r *sheetReader) end(t xml.EndElement) {
 	case "row":
 		r.inRow = false
 		if k := len(r.d.rows) - 1; r.inData && k >= 0 {
-			if r.d.rows[k].n = int32(len(r.d.cells)) - r.d.rows[k].at; r.only != nil && r.d.rows[k].n == 0 {
+			row := &r.d.rows[k]
+			row.n = int32(len(r.d.cells)) - row.at
+			if r.only != nil && row.n == 0 && !(int(row.r) >= r.only[1] && int(row.r) <= r.only[3]) { // (one of those asked for says whether it is hidden)
 				r.d.rows = r.d.rows[:k]
 			}
 		}
@@ -506,7 +517,7 @@ func (r *sheetReader) keep(c viewCell) {
 			room = int(min(1.05*float64(n)/max(r.part(), 1e-6), 1e9))
 		}
 		room = max(n+1, min(max(room, n+n/4)+1024, viewMaxCells))
-		r.d.cells = append(make([]viewCell, 0, room), r.d.cells...)
+		r.d.cells = append(r.b.roomFor(room), r.d.cells...)
 	}
 	r.d.cells = append(r.d.cells, c)
 }
@@ -550,7 +561,9 @@ func (r *sheetReader) endCell() {
 			c.v = ""
 		}
 	case "e":
-		c.kind, c.v = cellError, strings.TrimSpace(v)
+		if c.kind, c.v = cellError, strings.TrimSpace(v); r.rich {
+			c.kind, c.v, c.hollow = cellText, richValue, true
+		}
 	case "d":
 		if n, ok := isoSerial(strings.TrimSpace(v), r.b.d1904); ok && r.b.looks.isDate(int(c.s)) {
 			c.kind, c.v = cellNumber, n
@@ -741,5 +754,5 @@ func (d *sheetData) at(c, r int) *viewCell {
 
 // size is about what the sheet takes in memory.
 func (d *sheetData) size() int {
-	return len(d.cells)*56 + len(d.rows)*20 + len(d.formulas)*48
+	return len(d.cells)*cellHeld + len(d.rows)*20 + len(d.formulas)*48
 }

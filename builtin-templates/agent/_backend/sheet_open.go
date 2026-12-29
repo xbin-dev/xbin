@@ -49,11 +49,15 @@ type viewBook struct {
 	recalc   bool     // the results it holds for its formulas are not to be believed
 	asShown  bool     // it calculates with its numbers as they are shown, rounded
 	forModel bool     // it isn't read for a grid: rows and columns past what a page can show are kept too
+	byHand   bool     // Excel calculates it only when it is told to
+	scanned  bool     // its sheets were looked through for formulas, and for one that asks for the time (sheet_clock.go)
+	clock    bool     // there is one
 	strings  []string // the shared strings
 	lost     bool     // they break off before their end: some cells' texts aren't there
 	textSize int      // what they take together
-	xmlSize  uint64   // what the sheets' parts say they are inflated: how much a calculation has to load
 	looks    *sheetLooks
+
+	room []viewCell // of a large sheet that was let go of (sheet_room.go)
 
 	names   []definedName
 	calc    *sheetCalc // the calculation that isn't done yet (sheet_calc.go)
@@ -72,7 +76,11 @@ type viewSheet struct {
 	Hidden bool   `json:"hidden,omitempty"`
 	Chart  bool   `json:"chart,omitempty"` // a chart alone, no cells
 	part   string
+	xml    uint64     // how large that says it is, inflated
 	data   *sheetData // nil until it is read
+
+	forms bool        // it has formulas (where the workbook was scanned)
+	clock *clockCells // which results count on the clock (nil: not known)
 }
 
 // openSheets reads what a workbook is made of: its sheets by name, its
@@ -126,6 +134,7 @@ func openSheets(ctx context.Context, data []byte) (*viewBook, error) {
 		case "calcPr":
 			b.recalc = xmlTrue(attr(se, "fullCalcOnLoad"))
 			b.asShown = attr(se, "fullPrecision") != "" && !xmlTrue(attr(se, "fullPrecision"))
+			b.byHand = attr(se, "calcMode") == "manual"
 		case "workbookView":
 			opens, _ = strconv.Atoi(attr(se, "activeTab"))
 		case "sheet":
@@ -142,7 +151,7 @@ func openSheets(ctx context.Context, data []byte) (*viewBook, error) {
 			switch {
 			case strings.HasSuffix(r.Type, "/worksheet"):
 				if f := p.find(r.Target); f != nil {
-					b.xmlSize += f.UncompressedSize64
+					sh.xml = f.UncompressedSize64
 				}
 			case strings.HasSuffix(r.Type, "/chartsheet"):
 				sh.Chart = true

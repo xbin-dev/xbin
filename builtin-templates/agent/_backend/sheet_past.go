@@ -52,14 +52,17 @@ func (b *viewBook) part(ctx context.Context, data []byte, sh *viewSheet, at rect
 	if p.open != "" && p.rows < rows { // (there was no time to come as far as the first reading did)
 		return sheetPart{d, max(cols, p.cols), rows, p.open}
 	}
+	clock := sh.clock.some()
 	for _, row := range p.sheetData.rows {
 		for j := row.at; j < row.at+row.n; j++ {
 			c := &p.cells[j]
-			if !c.wantsResult() {
+			if c.f == 0 {
 				continue
 			}
-			if x := d.at(int(c.c), int(row.r)); x != nil && x.how == fromCalc { // (where it was kept)
+			if x := d.at(int(c.c), int(row.r)); x != nil && x.how != fromFile { // (where it was kept)
 				c.kind, c.v, c.how = x.kind, x.v, x.how
+			} else if clock && x == nil && c.how == fromFile && c.kind != cellNone { // (whether it counts on the clock isn't known)
+				c.how = fromBefore
 			}
 		}
 	}

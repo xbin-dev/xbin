@@ -131,3 +131,23 @@ func TestDocsPDFFormUnread(t *testing.T) {
 		t.Errorf("it took %v", took)
 	}
 }
+
+// Into a form that has no fields people type on top of the page. That is an
+// annotation, which a page's text doesn't have.
+func TestDocsPDFTyped(t *testing.T) {
+	if testing.Short() {
+		t.Skip("compiles the PDFium module (seconds)")
+	}
+	const on = "/Type /Annot /P 3 0 R /Rect [10 10 90 40] "
+	data := rawPDF("", "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [6 0 R 7 0 R 8 0 R 9 0 R] >>",
+		pdfStream("", "BT /F1 18 Tf 30 100 Td (Name:) Tj ET"), "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+		"<< "+on+"/Subtype /FreeText /F 4 /Contents <FEFF014100750063006100730020000D004E006F00770061006B> >>",
+		"<< "+on+"/Subtype /FreeText /F 2 /Contents (nobody is shown this) >>",
+		"<< "+on+"/Subtype /Link /Contents (a link) >>",
+		"<< "+on+"/Subtype /FreeText /F 4 /Contents (12.50) >>")
+	want := "## Page 1\n\nName:\n\nTyped onto the page (doc_view shows it in place):\n- Łucas Nowak\n- 12.50\n\n"
+	if _, got, _ := strings.Cut(throughTool(t, "flat.pdf", mimePDF, data)(nil), "\n\n"); got != want {
+		t.Errorf("got %q", got)
+	}
+}

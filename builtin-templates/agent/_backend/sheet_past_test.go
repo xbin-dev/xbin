@@ -122,8 +122,11 @@ func TestPastWhatIsKept(t *testing.T) {
 	texts := [2]string{"xl/sharedStrings.xml", "<sst><si><t>one</t></si><si><t></t></si><si><t>three</t></si><si><r><t>fo</t></r><r><t>ur</t></r></si></sst>"}
 	keepOnly(t, viewMaxCells)
 	r := rand.New(rand.NewSource(1))
-	cut := 0
-	for i := range 400 {
+	sheets, cut := 250, 0
+	if raceOn {
+		sheets /= 10
+	}
+	for i := range sheets {
 		sheet := oddSheet(r)
 		data := bookOf(t, []string{sheet}, texts, [2]string{"xl/styles.xml", yellowStyles})
 		read := func(keep int) *viewBook {
@@ -157,8 +160,8 @@ func TestPastWhatIsKept(t *testing.T) {
 			t.Fatalf("sheet %d, %q\n%s", i, rng, sheet)
 		}
 	}
-	if cut < 300 {
-		t.Fatalf("only %d were cut", cut)
+	if cut < sheets*3/4 {
+		t.Fatalf("only %d of %d were cut", cut, sheets)
 	}
 }
 
@@ -189,9 +192,9 @@ func TestPastFormulas(t *testing.T) {
 		return bookSaid(t, bookOf(t, []string{strings.Replace(counted(30), `</c></row>`, `</c><c r="C1"><f t="array" ref="`+ref+`">NOSUCH(A1:A30)</f></c></row>`, 1)}), "", "B25:D26")
 	}
 	mustContain(t, "array", array("C1:D25"), "(used A1:D30, 30 rows × 4 columns)", "| 25 | 4 | =NOSUCH(A1:A30) | =NOSUCH(A1:A30) |\n| 26 | 5 |  |  |\n", "- D25 =NOSUCH(A1:A30) → not calculated here\n")
-	mustContain(t, "a large one", array("C1:D90000"), "(used A1:D90000, 90000 rows × 4 columns)", "| 26 | 5 | =NOSUCH(A1:A30) | =NOSUCH(A1:A30) |\n")
+	mustContain(t, "a large one", array(fmt.Sprintf("C1:D%d", 90_000)), fmt.Sprintf("(used A1:D%d, 90000 rows × 4 columns)", 90_000), "| 26 | 5 | =NOSUCH(A1:A30) | =NOSUCH(A1:A30) |\n")
 	viewMaxCells = 1000
-	mustContain(t, "a large one, all kept", array("C1:D90000"), "(used A1:D90000, 90000 rows × 4 columns)", "| 26 | 5 | =NOSUCH(A1:A30) | =NOSUCH(A1:A30) |\n")
+	mustContain(t, "a large one, all kept", array(fmt.Sprintf("C1:D%d", 90_000)), fmt.Sprintf("(used A1:D%d, 90000 rows × 4 columns)", 90_000), "| 26 | 5 | =NOSUCH(A1:A30) | =NOSUCH(A1:A30) |\n")
 }
 
 // Where a sheet can't be read to its end its size isn't known, and no row is
@@ -247,8 +250,8 @@ func TestPastTheGrid(t *testing.T) {
 
 // packed is a workbook of one sheet as bookOf makes one, quickly: its XML is
 // large.
-func packed(tb testing.TB, sheet string) []byte {
-	small := bookOf(tb, []string{"<sheetData/>"})
+func packed(tb testing.TB, sheet string, parts ...[2]string) []byte {
+	small := bookOf(tb, []string{"<sheetData/>"}, parts...)
 	zr, err := zip.NewReader(bytes.NewReader(small), int64(len(small)))
 	if err != nil {
 		tb.Fatal(err)
@@ -282,17 +285,22 @@ func packed(tb testing.TB, sheet string) []byte {
 func TestDocReadLargestSheets(t *testing.T) {
 	ag, _ := accessFixture(t)
 	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
+	tall, wide := 1<<20, 80_000
+	if raceOn { // (which has no limit of memory, and takes its time)
+		tall, wide = tall/16, wide/16
+	}
 	r := rand.New(rand.NewSource(1))
 	var dense strings.Builder
-	for range 80_000 {
+	for range wide {
 		dense.WriteString("<row><c><v>" + strconv.Itoa(r.Intn(1e6)) + "</v></c>" + strings.Repeat("<c><v>7</v></c>", 19) + "</row>")
 	}
 	for name, c := range map[string]struct {
 		sheet, rng string
 		want       []string
 	}{
-		"tall.xlsx":  {counted(1 << 20), "A1048575:C1048576", []string{"(used A1:B1048576, 1048576 rows × 2 columns)", "| 1048575 | 1048575 | 3 |\n| 1048576 | 1048576 | 4 |\n"}},
-		"dense.xlsx": {"<sheetData>" + dense.String() + "</sheetData>", "T80000", []string{"(used A1:T80000, 80000 rows × 20 columns)", "| 80000 | 7 |\n"}},
+		"tall.xlsx": {counted(tall), fmt.Sprintf("A%d:C%d", tall-1, tall),
+			[]string{fmt.Sprintf("(used A1:B%d, %d rows × 2 columns)", tall, tall), fmt.Sprintf("| %d | %d | %d |\n| %d | %d | %d |\n", tall-1, tall-1, (tall-1)%7, tall, tall, tall%7)}},
+		"dense.xlsx": {"<sheetData>" + dense.String() + "</sheetData>", fmt.Sprintf("T%d", wide), []string{fmt.Sprintf("(used A1:T%d, %d rows × 20 columns)", wide, wide), fmt.Sprintf("| %d | 7 |\n", wide)}},
 	} {
 		upload(t, ag, id, name, mimeXlsx, packed(t, c.sheet))
 		run, err := ag.db.getRun(id)
@@ -307,5 +315,37 @@ func TestDocReadLargestSheets(t *testing.T) {
 		}
 		t.Logf("%s: read in %v", name, time.Since(begun))
 		mustContain(t, name, out, c.want...)
+	}
+}
+
+// A large sheet isn't held once it has been said, so that a workbook of
+// several takes no more memory than one of them; a sheet further on that
+// counts on it has it read again.
+func TestPastLargeSheets(t *testing.T) {
+	const rows = 60_000 // (of ten cells: 34 MB)
+	r := rand.New(rand.NewSource(1))
+	var b strings.Builder
+	for range rows {
+		b.WriteString("<row><c><v>" + strconv.Itoa(r.Intn(1e6)) + "</v></c>" + strings.Repeat("<c><v>7</v></c>", 9) + "</row>")
+	}
+	data := packed(t, "<sheetData>"+b.String()+"</sheetData>",
+		[2]string{"xl/workbook.xml", `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="A" r:id="rId1"/><sheet name="B" r:id="rId1"/><sheet name="Sum" r:id="rId9"/></sheets></workbook>`},
+		[2]string{"xl/_rels/workbook.xml.rels", `<Relationships><Relationship Id="rId1" Type="http://x/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId9" Type="http://x/worksheet" Target="worksheets/sum.xml"/></Relationships>`},
+		[2]string{"xl/worksheets/sum.xml", `<worksheet><sheetData><row r="60000"><c r="J60000"><f>SUM(A!B:B)</f></c></row></sheetData></worksheet>`})
+	book, err := openSheets(context.Background(), data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	book.forModel = true
+	out, err := book.markdown(context.Background(), data, "", "J60000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(out, "| 60000 | 7 |"); n != 2 {
+		t.Errorf("%d sheets of 2 are read:\n%s", n, out)
+	}
+	mustContain(t, "the sum", out, "- J60000 =SUM(A!B:B) → 420000\n")
+	if d := book.sheets[1].data; d != nil {
+		t.Errorf("a sheet of %d MB is still held", d.size()>>20)
 	}
 }

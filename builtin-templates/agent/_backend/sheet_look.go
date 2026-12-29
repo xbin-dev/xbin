@@ -240,6 +240,8 @@ func (l *sheetLooks) text(c viewCell) (text, ink string) {
 	switch {
 	case c.kind == cellNumber && num == nil:
 		return orStr(longWhole(c), generalText(c.v)), ""
+	case c.kind == cellNumber && len(c.v) > 15 && num.saysNothing(c.v) && longWhole(c) != "":
+		return longWhole(c), ""
 	case c.kind == cellNumber:
 		f, _ := strconv.ParseFloat(c.v, 64)
 		return num.number(f, l.d1904)
@@ -247,6 +249,30 @@ func (l *sheetLooks) text(c viewCell) (text, ink string) {
 		return num.words(c.v), ""
 	}
 	return c.v, ""
+}
+
+// saysNothing: the format leaves open how the number v is to be shown. There
+// is none, or it is @, which a column of long numbers has so that they stay as
+// they are, or it only says General.
+func (f *numFormat) saysNothing(v string) bool {
+	if f == nil {
+		return true
+	}
+	n := xmlFloat(v)
+	s := f.pick(n)
+	if s == nil {
+		return false
+	}
+	open := false
+	for _, p := range s.parts {
+		switch {
+		case (p.kind == fpGeneral || p.kind == fpText) && !open:
+			open = true
+		case p.kind != fpLiteral || strings.TrimSpace(p.s) != "" && (n >= 0 || p.s != "-"):
+			return false
+		}
+	}
+	return open
 }
 
 // longWhole is a whole number with more than the 15 digits Excel shows ("" it
@@ -270,6 +296,9 @@ func (l *sheetLooks) exact(c viewCell, shown string) string {
 	f, err := strconv.ParseFloat(c.v, 64)
 	if err != nil {
 		return ""
+	}
+	if math.Abs(f) < 0x1p-1022 { // (so small a number is 0 to Excel, and so is the -0 that Python writes)
+		f = 0
 	}
 	out := ""
 	if num := l.of(int(c.s)).num; num != nil && num.showsDate(f) {

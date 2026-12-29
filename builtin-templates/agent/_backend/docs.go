@@ -344,7 +344,7 @@ func readDocumentHere(ctx context.Context, name, mime string, data []byte, args 
 			body = sliceLines(body, toInt(args["offset"]), toInt(args["limit"]))
 		}
 	case "csv":
-		body, err = readCSV(data, name, toInt(args["offset"]), toInt(args["limit"]))
+		body, err = readCSV(data, name, str(args["range"]), toInt(args["offset"]), toInt(args["limit"]))
 	}
 	if err != nil {
 		return "", fmt.Errorf("%s: %v", name, whyNot(ctx, docFile{Name: name, Mime: mime, data: data}, err))
@@ -361,7 +361,7 @@ func docClip(body string) string {
 	if cut < docReadMaxChars/2 {
 		cut = docReadMaxChars
 	}
-	return body[:cut] + "\n\n…[cut at " + humanBytes(docReadMaxChars) + " — pass pages/slides/range/offset to read the rest]"
+	return body[:cut] + "\n\n…[cut at " + humanBytes(docReadMaxChars) + " — pass pages/slides/sheet/range/offset to read the rest]"
 }
 
 // pickPages reads "1-3,7" into a predicate (nil: all) and a label.

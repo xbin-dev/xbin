@@ -468,7 +468,7 @@ func (p *docProc) why(err error) error {
 		case ws.Signaled() && ws.Signal() == syscall.SIGKILL, // nobody here did: the kernel, since the tile has no more memory
 			says("failed to create new OS thread", "newosproc"): // …or no more threads
 			out = errDocShort
-		case says("out of memory", "cannot allocate memory", "stack exceeds", "pthread_create failed"): // its own limit
+		case says("out of memory", "cannot allocate memory", "stack exceeds", "pthread_create failed", "SIGSEGV: segmentation violation\nPC="): // its own limit (the last where Go's collector of garbage gets none: it doesn't look)
 			out = errDocMemory
 		}
 		logf("a document's reader ended without an answer (%v; %v)", st, err)

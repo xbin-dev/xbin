@@ -131,7 +131,7 @@ func tableSep(text, name string) byte {
 	}
 	best, most := byte(','), 0.25 // (a comma is what the files are named after)
 	for _, sep := range []byte("\t;|,") {
-		if n := sepScore(cellReader{sep: sep}, text); n > most {
+		if n, _ := sepScore(cellReader{sep: sep}, text); n > most {
 			best, most = sep, n
 		}
 	}
@@ -167,33 +167,48 @@ func oneColumn(text string) bool {
 
 // slashQuotes: a quote within a cell of this table is written \", as R and
 // MySQL do. Elsewhere such a quote ends a cell whose last letter is a
-// backslash ("C:\dir\",5): the rows tell.
+// backslash ("C:\dir\",5): the rows tell. A table that is right without it is
+// one of those.
 func slashQuotes(text string, sep byte) bool {
-	return strings.Contains(text[:min(len(text), tableSample)], `\"`) && sepScore(cellReader{sep: sep, slash: true}, text) > sepScore(cellReader{sep: sep}, text)
+	if !strings.Contains(text[:min(len(text), tableSample)], `\"`) {
+		return false
+	}
+	is, right := sepScore(cellReader{sep: sep}, text)
+	if right {
+		return false
+	}
+	slashed, _ := sepScore(cellReader{sep: sep, slash: true}, text)
+	return slashed > is
 }
 
 // sepScore is which part of the rows of text's beginning has as many cells as
-// most have (two or more), times which part of the cells looks right.
-func sepScore(t cellReader, text string) float64 {
+// most have (two or more), times which part of the cells looks right. right:
+// all rows have the same number of cells, and no quote stands where none may.
+func sepScore(t cellReader, text string) (score float64, right bool) {
 	t.text = text[:min(len(text), tableSample)]
 	whole := len(t.text) == len(text) // (or its last row is cut off)
 	rows, widths := 0, map[int]int{}
 	cells, odd := 0, 0
+	right = true
 	for t.at < len(t.text) {
-		n, some, last := 0, false, false
+		n, some, last, astray := 0, false, false, false
 		for !last {
 			var v string
 			v, last = t.next()
 			n++
 			some = some || v != ""
 			cells++
-			if t.stray || !t.quoted && (twoCells(v, t.sep) || strings.HasPrefix(v, `"`)) {
+			stray := t.stray || !t.quoted && strings.HasPrefix(v, `"`)
+			if astray = astray || stray; stray || !t.quoted && twoCells(v, t.sep) {
 				odd++
 			}
 		}
-		if some && (whole || t.at < len(t.text) || rows == 0) {
-			rows++
-			widths[n]++
+		if whole || t.at < len(t.text) || rows == 0 {
+			right = right && !astray
+			if some {
+				rows++
+				widths[n]++
+			}
 		}
 	}
 	most := 0
@@ -202,10 +217,10 @@ func sepScore(t cellReader, text string) float64 {
 			most = max(most, k)
 		}
 	}
-	if most == 0 {
-		return 0
+	if right = right && len(widths) == 1; most == 0 {
+		return 0, right
 	}
-	return float64(most) / float64(rows) * (1 - float64(odd)/float64(cells))
+	return float64(most) / float64(rows) * (1 - float64(odd)/float64(cells)), right
 }
 
 // twoCells: a cell that another separator than sep stands in as only a
@@ -237,7 +252,7 @@ func newCellReader(text, name string) *cellReader {
 	} else {
 		t.sep = tableSep(text, name)
 	}
-	t.slash = slashQuotes(text, t.sep)
+	t.slash = slashQuotes(text[t.at:], t.sep)
 	return t
 }
 

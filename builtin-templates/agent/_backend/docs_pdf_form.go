@@ -2,6 +2,8 @@
 // (doc_read). The text of a page has a form's labels and none of the answers,
 // so a filled form read like an empty one. The fields are listed under the
 // text of their page: those a person sees on it, by the name they are shown.
+// Into a form without fields people type on top of the page (Preview on a Mac,
+// a phone): those texts are annotations, and are said as well.
 package main
 
 import (
@@ -28,6 +30,39 @@ const (
 // pdfFormTime is how long a form is read: PDFium takes minutes over one of
 // 40,000 fields. (A variable for the test.)
 var pdfFormTime = 8 * time.Second
+
+// typedOn says what was typed on top of a page that has n annotations.
+func typedOn(inst pdfium.Pdfium, page requests.Page, n int) string {
+	said := ""
+	for i := range n {
+		a, err := inst.FPDFPage_GetAnnot(&requests.FPDFPage_GetAnnot{Page: page, Index: i})
+		if err != nil {
+			continue
+		}
+		if is, err := inst.FPDFAnnot_GetSubtype(&requests.FPDFAnnot_GetSubtype{Annotation: a.Annotation}); err == nil && is.Subtype == enums.FPDF_ANNOT_SUBTYPE_FREETEXT && seen(inst, a.Annotation) {
+			if v, err := inst.FPDFAnnot_GetStringValue(&requests.FPDFAnnot_GetStringValue{Annotation: a.Annotation, Key: "Contents"}); err == nil {
+				if v := onOneLine(v.Value, 1000); v != "" {
+					said += "- " + v + "\n"
+				}
+			}
+		}
+		_, _ = inst.FPDFPage_CloseAnnot(&requests.FPDFPage_CloseAnnot{Annotation: a.Annotation})
+	}
+	if said == "" {
+		return ""
+	}
+	return "Typed onto the page (doc_view shows it in place):\n" + said + "\n"
+}
+
+// seen: a person is shown this annotation.
+func seen(inst pdfium.Pdfium, a references.FPDF_ANNOTATION) bool {
+	is, err := inst.FPDFAnnot_GetFlags(&requests.FPDFAnnot_GetFlags{Annotation: a})
+	return err == nil && is.Flags&(enums.FPDF_ANNOT_FLAG_HIDDEN|enums.FPDF_ANNOT_FLAG_NOVIEW) == 0
+}
+
+func onOneLine(s string, most int) string {
+	return clip(strings.Join(strings.Fields(strings.ReplaceAll(s, "\x00", "")), " "), most)
+}
 
 // openForm is what a document's fields are drawn and read with, until done is
 // called. The callbacks are those PDFium asks for before it does anything: a
@@ -59,8 +94,8 @@ func readForm(ctx context.Context, data []byte, at []int, kind enums.FPDF_FORMTY
 	ctx, cancel := context.WithTimeout(ctx, pdfFormTime)
 	defer cancel()
 	until := time.Now().Add(pdfFormTime * 3 / 4)
-	said = map[int]string{}
-	some, missed := false, 0
+	// (what is written in there is nobody's to touch after an error: it may still be running)
+	list, some, missed := map[int]string{}, false, 0
 	err := onPDF(ctx, data, func(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, _ int) error {
 		form, done, err := openForm(inst, doc)
 		if err != nil {
@@ -70,7 +105,7 @@ func readForm(ctx context.Context, data []byte, at []int, kind enums.FPDF_FORMTY
 		r := &formReader{inst, form, until}
 		for _, i := range at {
 			fields, all := r.page(requests.Page{ByIndex: &requests.PageByIndex{Document: doc, Index: i}})
-			said[i] = formSaid(fields)
+			list[i] = formSaid(fields)
 			some = some || len(fields) > 0
 			if !all {
 				missed = i + 1
@@ -87,7 +122,7 @@ func readForm(ctx context.Context, data []byte, at []int, kind enums.FPDF_FORMTY
 	case !some && kind != enums.FPDF_FORMTYPE_ACRO_FORM: // (Adobe's own kind, which PDFium doesn't know)
 		note = "(it has an XFA form: what is filled in can't be read here, and doc_view may not show it either)\n\n"
 	}
-	return said, note
+	return list, note
 }
 
 // pdfField is a field with what is in it ("": nothing).
@@ -137,7 +172,7 @@ func (r *formReader) field(a references.FPDF_ANNOTATION) (f pdfField, ok bool) {
 	if is, err := r.inst.FPDFAnnot_GetSubtype(&requests.FPDFAnnot_GetSubtype{Annotation: a}); err != nil || is.Subtype != enums.FPDF_ANNOT_SUBTYPE_WIDGET {
 		return f, false
 	}
-	if is, err := r.inst.FPDFAnnot_GetFlags(&requests.FPDFAnnot_GetFlags{Annotation: a}); err != nil || is.Flags&(enums.FPDF_ANNOT_FLAG_HIDDEN|enums.FPDF_ANNOT_FLAG_NOVIEW) != 0 {
+	if !seen(r.inst, a) {
 		return f, false
 	}
 	kind, err := r.inst.FPDFAnnot_GetFormFieldType(&requests.FPDFAnnot_GetFormFieldType{FormHandle: r.form, Annotation: a})
@@ -215,20 +250,19 @@ func (r *formReader) picked(a references.FPDF_ANNOTATION) string {
 // formSaid is the fields of a page as text: those with a value one a line, the
 // others by their names.
 func formSaid(fields []pdfField) string {
-	line := func(s string, most int) string { return clip(strings.Join(strings.Fields(s), " "), most) }
 	named := map[string]int{}
 	for _, f := range fields {
 		named[f.label]++
 	}
 	var filled, empty []string
 	for _, f := range fields {
-		label := line(f.label, 100)
-		if name := line(f.name, 100); label == "" {
+		label := onOneLine(f.label, 100)
+		if name := onOneLine(f.name, 100); label == "" {
 			label = orStr(name, "(no name)")
 		} else if named[f.label] > 1 { // (every box of some forms is called "Check box")
 			label += " (" + name + ")"
 		}
-		if v := line(f.value, 1000); v != "" {
+		if v := onOneLine(f.value, 1000); v != "" {
 			filled = append(filled, "- "+label+": "+v)
 		} else {
 			empty = append(empty, label)

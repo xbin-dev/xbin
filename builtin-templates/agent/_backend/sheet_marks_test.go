@@ -87,9 +87,9 @@ func TestSheetCountsComments(t *testing.T) {
 // The number of an order, whole: with the 15 digits Excel shows of it, it is
 // another order's.
 func TestSheetShowsLongWholeNumbers(t *testing.T) {
-	p, d := firstPage(t, bookOf(t, []string{`<sheetData><row r="1"><c r="A1"><v>4111111111111111</v></c><c r="B1" s="1"><v>4111111111111111</v></c><c r="C1"><v>1.5E+20</v></c><c r="D1"><f>A1+1</f></c></row></sheetData>`}, numberStyles("#,##0")))
+	p, d := firstPage(t, bookOf(t, []string{`<sheetData><row r="1"><c r="A1"><v>4111111111111111</v></c><c r="B1" s="1"><v>4111111111111111</v></c><c r="C1"><v>1.5E+20</v></c><c r="D1"><f>A1+1</f></c><c r="E1" s="2"><v>4111111111111111</v></c></row></sheetData>`}, numberStyles("#,##0", "@")))
 	row := p.Cells[0]
-	for i, want := range [][2]string{{"4111111111111111", ""}, {"4,111,111,111,111,110", "4111111111111111"}, {"1.5E+20", ""}, {"4.11111E+15", "4.11111111111111E+15"}} {
+	for i, want := range [][2]string{{"4111111111111111", ""}, {"4,111,111,111,111,110", "4111111111111111"}, {"1.5E+20", ""}, {"4.11111E+15", "4.11111111111111E+15"}, {"4111111111111111", ""}} {
 		if row[i].Text != want[0] || row[i].Exact != want[1] {
 			t.Errorf("%s1 shows %q, %q", colName(i+1), row[i].Text, row[i].Exact)
 		}

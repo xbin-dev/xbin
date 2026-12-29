@@ -332,7 +332,7 @@ func TestDocsCSV(t *testing.T) {
 	for i := 1; i <= 450; i++ {
 		fmt.Fprintf(&b, "item%d;%d\n", i, i)
 	}
-	got, err := readCSV([]byte(b.String()), "x.csv", 0, 0)
+	got, err := readCSV([]byte(b.String()), "x.csv", "", 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +340,7 @@ func TestDocsCSV(t *testing.T) {
 	if strings.Contains(got, "item201") {
 		t.Fatal("csv default limit")
 	}
-	got, _ = readCSV([]byte(b.String()), "x.csv", 440, 50)
+	got, _ = readCSV([]byte(b.String()), "x.csv", "", 440, 50)
 	mustContain(t, "csv page", got, "| item440 | 440 |", "| item450 | 450 |")
 }
 

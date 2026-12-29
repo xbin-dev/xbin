@@ -141,7 +141,7 @@ func FuzzCSVRead(f *testing.F) {
 	f.Add([]byte("x;y\n\"q\"\"\";2\n"), 2, 1)
 	f.Add([]byte("\"unterminated"), 1, 1)
 	f.Fuzz(func(t *testing.T, data []byte, off, lim int) {
-		_, _ = readCSV(data, "f.csv", off%1000, lim%1000)
+		_, _ = readCSV(data, "f.csv", "", off%1000, lim%1000)
 	})
 }
 
