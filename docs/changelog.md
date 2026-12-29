@@ -110,7 +110,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `PreviewPlace` in the Go SDK take one too. A memory limit raised right when a new
   version was refused for its size starts that version. A tile's reported problem is
   cleared at its restart again after many tiles restarted at once. What an agent was
-  running when its session ended says *cancelled*, no longer *running*.
+  running when its session ended says *cancelled*, no longer *running*. Messages to an
+  agent go in in the order they were written, also one that is sent just as a turn ends
+  and earlier ones go in.
 
 ## 2026-12-28 (evening)
 

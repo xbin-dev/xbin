@@ -51,12 +51,13 @@ type QueueState struct {
 func (q QueueState) Busy() bool { return Busy(q.Status) || q.Detached }
 
 // Message is what to do with a message that arrives now: MessagePrompt,
-// MessageSteer or MessageHold. interrupt: it is to cut the running turn
-// short — it is held (never steered) and the host cancels the turn, whose
-// end sends it.
+// MessageSteer or MessageHold. It never goes past one that came before it:
+// not past the held ones, nor past a prompt on its way whose turn hasn't
+// begun. interrupt: it is to cut the running turn short — it is held (never
+// steered) and the host cancels the turn, whose end sends it.
 func (q QueueState) Message(interrupt bool) string {
 	switch {
-	case !q.Busy() && q.Held == 0:
+	case !q.Busy() && q.Held == 0 && !q.Sending:
 		return MessagePrompt
 	case Busy(q.Status) && !q.Detached && q.Steering && !interrupt && q.Held == 0:
 		return MessageSteer

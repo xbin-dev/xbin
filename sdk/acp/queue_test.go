@@ -19,6 +19,8 @@ func TestQueueMessage(t *testing.T) {
 		{"the last turn failed: a prompt", QueueState{Status: StatusError}, false, MessagePrompt},
 		{"idle, with an interrupt: nothing to interrupt — a prompt", QueueState{Status: StatusIdle}, true, MessagePrompt},
 		{"idle, others held: behind them", QueueState{Status: StatusIdle, Held: 1, Steering: true}, false, MessageHold},
+		{"idle, a prompt is on its way: behind it", QueueState{Status: StatusIdle, Sending: true, Steering: true}, false, MessageHold},
+		{"a turn runs, whose prompt was on its way: into it", QueueState{Status: StatusRunning, Sending: true, Steering: true}, false, MessageSteer},
 		{"a turn runs, the agent steers", QueueState{Status: StatusRunning, Steering: true}, false, MessageSteer},
 		{"a turn waits on a person, the agent steers", QueueState{Status: StatusWaiting, Steering: true}, false, MessageSteer},
 		{"a turn is being cancelled, the agent steers", QueueState{Status: StatusCancelling, Steering: true}, false, MessageSteer},

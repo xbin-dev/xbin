@@ -442,3 +442,29 @@ func TestAgentPromptOnTheIdleJustLogged(t *testing.T) {
 		t.Fatalf("a prompt on the idle just logged: %v", err)
 	}
 }
+
+// A message that arrives while the held ones are on their way in waits behind
+// them: they have left the queue, and their turn hasn't begun. The order is
+// forced: the test stands where flushQueue does between the two.
+func TestAgentQueueBehindWhatIsOnItsWay(t *testing.T) {
+	r := newAgentRig(t)
+	id := openFake(t, r, "--steer")
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	s, st, err := r.m.agentOf(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sending := func(on bool) { st.mu.Lock(); st.flushing = on; st.mu.Unlock() }
+	sending(true)
+	if release, err := r.m.ReservePrompt(id); !errors.Is(err, agent.ErrBusy) {
+		release()
+		t.Fatalf("a prompt past them: %v", err)
+	}
+	if res, err := r.m.AgentQueue(ctx, id, agent.Prompt{Text: "third"}, false); err != nil || res.Outcome != QueueHeld {
+		t.Fatalf("a message past them: %+v %v", res, err)
+	}
+	sending(false) // (they were refused: no turn's end sends what came after them)
+	r.m.kickQueue(s)
+	r.until(t, agentSays("echo: third"))
+}

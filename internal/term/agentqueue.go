@@ -321,6 +321,9 @@ func (m *Manager) AgentQueue(ctx context.Context, id string, p agent.Prompt, int
 			s.hub.Touch()
 			return QueueResult{Outcome: QueueSteered}, nil
 		case sdkacp.MessagePrompt: // the turn ended as we asked
+			if st.othersFirst() {
+				break // (held behind them)
+			}
 			turn, perr := m.AgentPromptWith(ctx, id, p)
 			if perr == nil {
 				return QueueResult{Outcome: QueuePrompted, Turn: turn}, nil
@@ -348,6 +351,15 @@ func (m *Manager) AgentQueue(ctx context.Context, id string, p agent.Prompt, int
 		}
 	}
 	return QueueResult{Outcome: QueueHeld, ID: item.ID}, nil
+}
+
+// othersFirst: messages that came before one that arrives now still wait, or
+// are on their way.
+func (st *agentState) othersFirst() bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	q := st.queueStateLocked()
+	return q.Held > 0 || q.Sending
 }
 
 // hold appends p to the session's queue and logs the queue.
@@ -576,6 +588,7 @@ func (m *Manager) flushQueue(s *Session) {
 	s.logEvent(m, agent.New(EvQueue, data))
 	if err != nil {
 		s.logEvent(m, agent.New(EvNotice, noticeData{Text: fmt.Sprintf("%s: %v", notSent(len(batch)), err)}))
+		m.kickQueue(s) // (no turn began whose end would send what came after them)
 	}
 }
 

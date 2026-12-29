@@ -201,11 +201,12 @@ func (st *agentState) closing() bool {
 }
 
 // closedTo: a prompt made now would go in past what goes first: its restart
-// has begun, or the messages that came with it still wait.
+// has begun, the messages that came with it still wait, or held ones are on
+// their way in.
 func (st *agentState) closedTo() bool {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	return st.move.to != "" || st.move.first && len(st.queue) > 0
+	return st.move.to != "" || st.flushing || st.move.first && len(st.queue) > 0
 }
 
 // into gives st, before its session is listed, what it takes over.
