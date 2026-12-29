@@ -2107,8 +2107,9 @@ body names the tiles:
   start are `409 {error, review: true}`, nothing decided.
 - **A follow-up.** `continue` names a session of the agent's on the same
   tiles, or on fewer of them: `preview.session.continue` then says the ones
-  it has (`tiles`) and the ones it would be given (`adds`); a row it has
-  already is `has`, and stays. Approved, the session is restarted with them
+  it has (`tiles`), the ones it would be given (`adds`) and its `home`
+  (`own` or `fresh`: a sheet asks which home only where it is given a tile
+  and is on the person's own); a row it has already is `has`, and stays. Approved, the session is restarted with them
   and handed the brief: the answer is the new session's row with
   `continued: true`, `was` (the id it replaces), and `resumed` — false where
   its home had to change (an added tile somebody else can change, not

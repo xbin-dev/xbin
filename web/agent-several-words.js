@@ -95,6 +95,16 @@ export function leftOut(req) {
   return l && typeof l.line === 'string' && l.line ? { tiles: l.tiles || [], line: l.line } : null;
 }
 
+/**
+ * asksHome(req, continuing): the sheet asks which home the session gets. One
+ * it goes on in has its home, and asks only where it is given a tile more
+ * and is on the person's own: a fresh one stays fresh.
+ */
+export function asksHome(req, continuing = !!contOf(req)) {
+  const c = continuing ? contOf(req) : null;
+  return !c || ((c.adds || []).length > 0 && c.home !== 'fresh');
+}
+
 /** trustOf(req): the tiles the start's home asks its person to trust — xbind's question for each ([] none). */
 export function trustOf(req) {
   const h = sess(req).home || {}, q = (h.mode === 'fresh' || h.mode === 'copy') && h.trust ? h.trust : sess(req).signInTrust;

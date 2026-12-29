@@ -74,6 +74,8 @@ test('it goes on in a session that has some of them: what is added comes first',
   assert.deepEqual(V.setRows(r).map((x) => x.reason), ['the invoice prints it', '', ''], 'why it has the others was said when it got them');
   assert.deepEqual(V.ticked(r), [A, B, D], 'sent in the request’s order');
   assert.deepEqual(sheetHeading(r, { continuing: true }, 2), { before: 'Continue the agent on ', strong: '2 tiles', after: '?' });
+  const at = (home, adds = cont.adds) => ({ ...r, preview: { ...r.preview, session: { ...r.preview.session, continue: { ...cont, home, adds } } } });
+  assert.deepEqual([V.asksHome(at('own')), V.asksHome(at('fresh')), V.asksHome(at('own', [])), V.asksHome(at('fresh'), false)], [true, false, false, true], 'which home: only where a tile is added to a session on the person’s own');
   // a new session instead: the person may take any out but the first
   assert.deepEqual(V.setRows(r, {}, false).filter((x) => x.locked).map((x) => x.tile), [A]);
   assert.deepEqual(sheetHeading(r, { continuing: false }), { before: 'Start an agent on ', strong: '3 tiles', after: '?' });
