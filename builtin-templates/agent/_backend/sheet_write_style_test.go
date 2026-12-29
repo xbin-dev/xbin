@@ -91,3 +91,32 @@ func TestSheetWriteStyleWithoutStyles(t *testing.T) {
 	mustContain(t, "types", bookPart(t, out, "[Content_Types].xml"), `PartName="/xl/styles.xml"`)
 	mustContain(t, "rels", bookPart(t, out, "xl/_rels/workbook.xml.rels"), `styles.xml`)
 }
+
+// A filter in the place of another shows what that one hid, as Excel does, and
+// what counts only what is seen counts it again.
+func TestSheetWriteFilterAnew(t *testing.T) {
+	d := newSheetDesk(t)
+	d.put("f.xlsx", bookOf(t, []string{`<sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="2" hidden="1"><c r="A2"><v>2</v></c></row><row r="3"><c r="A3"><v>3</v></c></row><row r="5"><c r="A5"><f>SUBTOTAL(9,A2:A3)</f><v>3</v></c></row><row r="6" hidden="1"><c r="A6"><v>1</v></c></row></sheetData>` +
+		`<autoFilter ref="A1:A3"><filterColumn colId="0"><filters><filter val="3"/></filters></filterColumn></autoFilter>`},
+		[2]string{"xl/workbook.xml", `<workbook xmlns="` + ooxMain + `" xmlns:r="` + ooxRels + `"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0">S!$A$1:$A$3</definedName></definedNames></workbook>`}))
+	mustContain(t, "answer", d.write("f.xlsx", `[{"op":"filter","range":"A1:B4"}]`), "filter on A1:B4; 1 row is in sight that the filter before it hid")
+	mustContain(t, "sheet", d.part("f.xlsx", "xl/worksheets/sheet1.xml"), `<row r="2"><c r="A2">`, `<f>SUBTOTAL(9,A2:A3)</f><v>5</v>`, `<row r="6" hidden="true">`, `</sheetData><autoFilter ref="$A$1:$B$4"></autoFilter></worksheet>`)
+	if s := d.part("f.xlsx", "xl/workbook.xml"); strings.Count(s, "_FilterDatabase") != 1 || !strings.Contains(s, ">S!$A$1:$B$4<") {
+		t.Error(s)
+	}
+}
+
+// What one op may give a look has a bound that memory has room for, and more
+// of it for a workbook that is large.
+func TestSheetWriteStyleBound(t *testing.T) {
+	d := newSheetDesk(t)
+	mustContain(t, "too many", d.refused("b.xlsx", `[{"op":"style","range":"A1:A300001","bold":true}]`), "A1:A300001 has too many cells for one op: at most 300000")
+	d.write("b.xlsx", `[{"op":"style","range":"A1:A300000","bold":true}]`)
+	w := &sheetWriter{data: make([]byte, 5<<20)}
+	if err := w.fits(xlsxRange{1, 1, 10, 90_000}); err != nil {
+		t.Error(err)
+	}
+	if err := w.fits(xlsxRange{1, 1, 10, 100_001}); err == nil {
+		t.Error("a million and ten fit")
+	}
+}

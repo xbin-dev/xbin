@@ -19,9 +19,15 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
-const xlsxMaxStyled = 1_000_000 // cells one op may give a look, or merge
-
-var errTooManyStyled = fmt.Errorf("at most %d cells at a time", xlsxMaxStyled)
+// fits: one op may give so many cells a look, or merge them. What a cell takes
+// that has nothing but that is a hundred times what it is in the file, and a
+// larger workbook has more room (sheetWriteMem).
+func (w *sheetWriter) fits(at xlsxRange) error {
+	if most := min(1_000_000, 300_000+len(w.data)/8); at.cells() > most {
+		return fmt.Errorf("%s has too many cells for one op: at most %d", at.name(), most)
+	}
+	return nil
+}
 
 // styleNone is how a style takes something away.
 func styleNone(s string) bool {
@@ -49,8 +55,8 @@ func (w *sheetWriter) style(f *excelize.File, sheet string, op *sheetOp) error {
 	if err != nil {
 		return err
 	}
-	if at.cells() > xlsxMaxStyled {
-		return errTooManyStyled
+	if err := w.fits(at); err != nil {
+		return err
 	}
 	over, err := newStyleLayer(f, op)
 	if err != nil {

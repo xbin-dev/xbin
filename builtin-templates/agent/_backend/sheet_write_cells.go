@@ -90,7 +90,9 @@ func (op *sheetOp) block() (at xlsxRange, rows [][]any, err error) {
 		if d.UseNumber(); d.Decode(&v) != nil {
 			return at, nil, fmt.Errorf("value: %s is no value", clip(string(op.Value), 80))
 		}
-		rows = [][]any{{v}}
+		if rows = listsOf(v); rows == nil {
+			rows = [][]any{{v}}
+		}
 	}
 	wide := 0
 	for _, r := range rows {
@@ -103,9 +105,24 @@ func (op *sheetOp) block() (at xlsxRange, rows [][]any, err error) {
 	return at, rows, nil
 }
 
-// prepare looks at a sheet before its cells are changed, and gives those of a
-// shared formula whose first cell is among them (targets) each its own: the
-// formula stands in that cell alone, and the others would lose it.
+// listsOf is v as rows of values, if that is what it is (nil: it isn't).
+func listsOf(v any) (rows [][]any) {
+	all, _ := v.([]any)
+	for _, x := range all {
+		row, ok := x.([]any)
+		if !ok {
+			return nil
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// prepare looks at a sheet before its cells are changed, and makes it ready
+// for excelize. The cells of a shared formula whose first cell is among them
+// (targets) get each its own: the formula stands in that cell alone, and the
+// others would lose it. And a cell without a look keeps that where its row or
+// its column has one (plainStyle).
 func (b *bookParts) prepare(part string, targets []xlsxRange) (*sheetState, error) {
 	src, other, err := b.load(part)
 	if err != nil {
@@ -346,7 +363,7 @@ func (w *sheetWriter) set(f *excelize.File, sheet string, op *sheetOp) error {
 				if len(x) > viewMaxText && len(utf16.Encode([]rune(x))) > viewMaxText {
 					cut = append(cut, name)
 				}
-				err = f.SetCellStr(sheet, name, x)
+				err = f.SetCellStr(sheet, name, filedText(strings.ReplaceAll(x, "\r\n", "\n")))
 			default: // (a list, an object)
 				j, _ := json.Marshal(x)
 				err = f.SetCellStr(sheet, name, string(j))
@@ -397,9 +414,11 @@ func longWhole(s string) bool {
 	return wholeNumber.MatchString(s) && len(strings.TrimRight(strings.TrimLeft(s, "-0"), "0")) > 15
 }
 
+const mostNumber = 9.99999999999999e307 // that Excel takes
+
 func setNumber(f *excelize.File, sheet, cell, s string) error {
 	n, err := strconv.ParseFloat(s, 64)
-	if err != nil {
+	if err != nil || math.Abs(n) > mostNumber {
 		return fmt.Errorf("%s: %s is no number Excel can hold", cell, clip(s, 40))
 	}
 	if n == math.Trunc(n) && math.Abs(n) < 1e15 {
@@ -517,17 +536,24 @@ func (w *sheetWriter) merge(f *excelize.File, sheet string, op *sheetOp) error {
 	if err != nil {
 		return err
 	}
-	if at.cells() > xlsxMaxStyled {
-		return errTooManyStyled
+	// (a part of a merged cell can't be merged with others: all of it is)
+	st, asked := w.state(sheet), at
+	for i := 0; i < len(st.merged); i++ {
+		if m := st.merged[i]; m.meets(at) && !at.covers(m) {
+			at, i = at.with(m), -1
+		}
 	}
-	if t := w.state(sheet).tableWith(at); t != nil {
+	if err := w.fits(at); err != nil {
+		return err
+	}
+	if t := st.tableWith(at); t != nil {
 		return fmt.Errorf("%s is part of the table %s (%s), and a table has no merged cells", at.name(), t.name, t.on.name())
 	}
 	rest := func(c, r int) bool { return at.has(c, r) && (c != at.c1 || r != at.r1) }
 	var lost []string
 	for r := at.r1; r <= at.r2; r++ {
 		for c := at.c1; c <= at.c2; c++ {
-			if !rest(c, r) || w.state(sheet).under(c, r) != nil {
+			if !rest(c, r) || st.under(c, r) != nil {
 				continue
 			}
 			name := cellName(c, r)
@@ -543,13 +569,15 @@ func (w *sheetWriter) merge(f *excelize.File, sheet string, op *sheetOp) error {
 	if err := f.MergeCell(sheet, cellName(at.c1, at.r1), cellName(at.c2, at.r2)); err != nil {
 		return err
 	}
-	st := w.state(sheet)
-	st.merged = append(st.merged, at)
+	st.merged = append(slices.DeleteFunc(st.merged, at.covers), at)
 	w.wrote = append(w.wrote, sheetArea{sheet, at})
 	said := ""
-	if len(lost) > 0 {
-		said = "; what " + cellsNamed(lost) + " had is gone, since a merged cell has what its first one has"
+	if at != asked {
+		said = ", since " + asked.name() + " cuts through a merged cell"
 	}
-	w.say("merged %s%s", op.Range, said)
+	if len(lost) > 0 {
+		said += "; what " + cellsNamed(lost) + " had is gone, since a merged cell has what its first one has"
+	}
+	w.say("merged %s%s", at.name(), said)
 	return nil
 }

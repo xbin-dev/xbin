@@ -38,6 +38,20 @@ func TestSheetWriteMerged(t *testing.T) {
 	d.write("m.xlsx", `[{"op":"clear","range":"B1:C2"}]`)
 	mustContain(t, "title", d.read("m.xlsx"), "| 1 | Year |", "| 2 | x |")
 	mustContain(t, "lost", d.write("m.xlsx", `[{"op":"set","cell":"A3","values":[["a","b","=1+1"]]},{"op":"merge","range":"A3:C3"}]`), "merged A3:C3; what B3, C3 had is gone, since a merged cell has what its first one has")
+	// one that another cuts through is part of that then, all of it
+	mustContain(t, "union", d.write("m.xlsx", `[{"op":"set","cell":"A4","values":[["x",1,2,3],["y",5,6,7]]},{"op":"merge","range":"C2:C3"},{"op":"merge","range":"D4:D5"},{"op":"set","cell":"B2","values":[[8,9]]}]`),
+		"merged A2:C3, since C2:C3 cuts through a merged cell; what A3 had is gone", "merged D4:D5; what D5 had is gone", "B2, C2 not written: another cell is merged over it")
+	mustContain(t, "file", d.part("m.xlsx", "xl/worksheets/sheet1.xml"), `<mergeCells count="3"><mergeCell ref="A1:C1"></mergeCell><mergeCell ref="A2:C3"></mergeCell><mergeCell ref="D4:D5"></mergeCell></mergeCells>`)
+}
+
+// Texts are what they were given as, whatever they look like, and lists in a
+// list are rows.
+func TestSheetWriteTextsAsGiven(t *testing.T) {
+	d := newSheetDesk(t)
+	d.write("t.xlsx", `[{"op":"set","cell":"A1","values":[["Order_x0020_Date","a\u0007b","one\r\ntwo"]]},{"op":"set","cell":"A2","value":[["x",1],["y","=B2+1"]]},{"op":"set","cell":"A5","value":[1,2]}]`)
+	mustContain(t, "strings", d.part("t.xlsx", "xl/sharedStrings.xml"), `<t>Order_x005F_x0020_Date</t>`, `<t>a_x0007_b</t>`, `<t>one&#xA;two</t>`)
+	mustContain(t, "read", d.read("t.xlsx"), "| 1 | Order_x0020_Date | ab | one two |", "| 2 | x | 1 |", "| 3 | y | 2 |", "| 5 | [1,2] |")
+	mustContain(t, "too large", d.refused("t.xlsx", `[{"op":"set","cell":"B9","value":1e308}]`), "B9: 1e+308 is no number Excel can hold")
 }
 
 // What is given where: a range for a cell, a sheet that ends.
@@ -50,7 +64,7 @@ func TestSheetWriteWhere(t *testing.T) {
 		`[{"op":"formula","cell":"A1:A9","formula":"=B1"}]`:                 "formula is for one cell",
 		`[{"op":"formula","cell":"A1","formula":"="}]`:                      "formula needs cell and formula",
 		`[{"op":"clear","range":"A1:Z99999"}]`:                              "at most 200000 cells per call",
-		`[{"op":"style","range":"A1:XFD1048576","bold":true}]`:              "at most 1000000 cells at a time",
+		`[{"op":"style","range":"A1:XFD1048576","bold":true}]`:              "A1:XFD1048576 has too many cells for one op: at most 300",
 		`[{"op":"set","cell":"A1","value":1},{"op":"explode","sheet":"X"}]`: "op 2 (explode): unknown op",
 	} {
 		mustContain(t, ops, d.refused("w.xlsx", ops), why)
