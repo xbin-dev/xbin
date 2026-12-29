@@ -1,97 +1,48 @@
-// sheet_read.go — a workbook (.xlsx) read to be looked at (D442): its sheets,
-// and of one of them every cell as the file holds it, with the layout a
-// person knows it by (widths, heights, what is hidden, merged, frozen).
+// sheet_read.go — a sheet of a workbook (.xlsx) read to be looked at (D442):
+// every cell as the file holds it, with the layout a person knows it by
+// (widths, heights, what is hidden, merged, frozen). The workbook around it is
+// sheet_open.go's.
 //
-// The agent's own tools read a workbook through excelize (docs_xlsx.go),
-// which holds a sheet as a tree: a hundred thousand rows of ten take it eight
-// seconds and 600 MB. This reads the sheet's XML as it is inflated, in one
-// pass, into a flat list of cells: a second and 50 MB. What a cell looks like
-// (its number format, its colours) is still excelize's to say, a page of rows
-// at a time (sheet_look.go).
+// excelize, which writes workbooks for the agent (docs_xlsx.go), holds a sheet
+// as a tree: a hundred thousand rows of ten take it eight seconds and 600 MB.
+// This reads the sheet's XML as it is inflated, in one pass, into a flat list
+// of cells: a second and 50 MB. What a cell looks like (its number format, its
+// colours) is still excelize's to say, a page of rows at a time
+// (sheet_look.go).
 //
-// Nothing here trusts the file: a part is counted while it is inflated, a
-// sheet keeps at most viewMaxCells cells, viewMaxRows rows and viewMaxCols
-// columns (what is past them is said to be missing: `cut`), and the read
+// Nothing here trusts the file: a sheet keeps at most viewMaxCells cells,
+// viewMaxRows rows and viewMaxCols columns (what is past them is said to be
+// missing: `cut`; the model is told more of it, sheet_past.go), and the read
 // stops when its context does.
 package main
 
 import (
-	"archive/zip"
-	"bytes"
 	"context"
-	"encoding/binary"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
 	"math"
-	"path"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
-	"time"
-	"unicode/utf16"
 )
 
 const (
 	viewMaxPart     = 256 << 20 // a sheet's XML, inflated: read as it comes, never held
-	viewMaxStrings  = 64 << 20  // the shared strings' XML
-	viewMaxTexts    = 4_000_000 // of them
 	viewMaxShapes   = 200_000   // elements of a sheet's tables and drawings that are gone through
-	viewMaxStyles   = 1_000_000 // tags in the styles' part: the 64,000 a workbook can have are half a million
-	viewMaxCells    = 1_500_000
-	viewMaxRows     = 800_000 // (a taller grid is more than a browser's page can be)
+	viewMaxRows     = 800_000   // (a taller grid is more than a browser's page can be)
 	viewMaxCols     = 1024
 	viewMaxText     = 32_767 // what Excel lets one cell hold
 	viewMaxMerges   = 5000
 	viewMaxFormulas = 1 << 20
-	viewMaxNames    = 10_000
 	viewMaxFilled   = 50_000 // cells one array formula may fill
 )
 
-var (
-	errSheetLocked = errors.New("protected by a password")
-	errSheetOld    = errors.New("an older .xls workbook: save it as .xlsx to see it here")
-	errSheetNot    = errors.New("not an Excel workbook")
-	errSheetBig    = errors.New("too large to show")
-)
-
-// viewBook is a workbook opened to be looked at. Its methods are not for
-// several goroutines at once (sheet_http.go holds its lock).
-type viewBook struct {
-	calcTook time.Duration // what its calculations took together (sheet_calc.go)
-	sheets   []*viewSheet
-	active   int
-	d1904    bool     // its dates count from 1904
-	recalc   bool     // the results it holds for its formulas are not to be believed
-	asShown  bool     // it calculates with its numbers as they are shown, rounded
-	strings  []string // the shared strings
-	lost     bool     // they break off before their end: some cells' texts aren't there
-	textSize int      // what they take together
-	xmlSize  uint64   // what the sheets' parts say they are inflated: how much a calculation has to load
-	looks    *sheetLooks
-
-	names   []definedName
-	calc    *sheetCalc // the calculation that isn't done yet (sheet_calc.go)
-	now     time.Time  // what NOW() is: the same for all of its formulas
-	clocked bool       // one of them asked for it
-}
-
-// definedName is a name the workbook gives to cells, a value or a formula.
-type definedName struct {
-	name, text string
-	sheet      int // the only one it is known on (-1: all)
-}
-
-type viewSheet struct {
-	Name   string `json:"name"`
-	Hidden bool   `json:"hidden,omitempty"`
-	Chart  bool   `json:"chart,omitempty"` // a chart alone, no cells
-	part   string
-	data   *sheetData // nil until it is read
-}
+// viewMaxCells is how many cells of a sheet are kept: 56 bytes each. (A
+// variable for the test.)
+var viewMaxCells = 1_500_000
 
 // The kinds a cell's value has.
 const (
@@ -174,278 +125,10 @@ type sheetData struct {
 
 type rect [4]int // columns and rows: c1, r1, c2, r2
 
-// openSheets reads what a workbook is made of: its sheets by name, its
-// shared strings and its styles. The cells are readSheet's. (All of it runs in
-// a process of its own: docproc.go.)
-func openSheets(ctx context.Context, data []byte) (*viewBook, error) {
-	if !bytes.HasPrefix(data, []byte("PK")) {
-		return nil, notSheets(data)
-	}
-	p, err := openOOX(ctx, data)
-	if errors.Is(err, errDocTooBig) {
-		return nil, errSheetBig
-	}
-	if err != nil {
-		return nil, errSheetNot
-	}
-	main := "xl/workbook.xml"
-	for _, r := range p.rels("") {
-		if strings.HasSuffix(r.Type, "/officeDocument") && !r.External {
-			main = r.Target
-		}
-	}
-	src, err := p.read(main)
-	if err != nil {
-		if errors.Is(err, errDocTooBig) {
-			return nil, errSheetBig
-		}
-		return nil, errSheetNot
-	}
-	rels := p.rels(main)
-	b := &viewBook{active: -1}
-	opens := 0      // the sheet it opens at is counted among all of them, those left out here too
-	var order []int // for each sheet the workbook counts, which one it is here (-1: left out)
-	var name *definedName
-	err = walkXML(ctx, xmlText(src), func(w *xmlWalk, se xml.StartElement) error {
-		switch se.Name.Local {
-		case "definedName":
-			if name = nil; len(b.names) < viewMaxNames {
-				b.names = append(b.names, definedName{name: attr(se, "name"), sheet: -1})
-				name = &b.names[len(b.names)-1]
-				if s := attr(se, "localSheetId"); s != "" {
-					if n, err := strconv.Atoi(s); err != nil || n < 0 || n >= len(order) || order[n] < 0 {
-						name.name = "" // (of a sheet that isn't shown)
-					} else {
-						name.sheet = order[n]
-					}
-				}
-			}
-		case "workbookPr":
-			b.d1904 = xmlTrue(attr(se, "date1904"))
-		case "calcPr":
-			b.recalc = xmlTrue(attr(se, "fullCalcOnLoad"))
-			b.asShown = attr(se, "fullPrecision") != "" && !xmlTrue(attr(se, "fullPrecision"))
-		case "workbookView":
-			opens, _ = strconv.Atoi(attr(se, "activeTab"))
-		case "sheet":
-			if !w.in("sheets") || len(b.sheets) == docMaxEntries { // (each has a part of its own: there are no more)
-				return nil
-			}
-			order = append(order, -1)
-			r, ok := rels[relID(se)]
-			if !ok || r.External {
-				return nil
-			}
-			state := attr(se, "state")
-			sh := &viewSheet{Name: clip(attr(se, "name"), 255), Hidden: state == "hidden" || state == "veryHidden", part: r.Target}
-			switch {
-			case strings.HasSuffix(r.Type, "/worksheet"):
-				if f := p.find(r.Target); f != nil {
-					b.xmlSize += f.UncompressedSize64
-				}
-			case strings.HasSuffix(r.Type, "/chartsheet"):
-				sh.Chart = true
-			default: // a macro sheet, a dialog
-				return nil
-			}
-			if len(order)-1 == opens {
-				b.active = len(b.sheets)
-			}
-			order[len(order)-1] = len(b.sheets)
-			b.sheets = append(b.sheets, sh)
-		}
-		return nil
-	}, nil, func(w *xmlWalk, t []byte) error {
-		if name != nil && len(w.stack) > 0 && w.stack[len(w.stack)-1] == "definedName" && len(name.text)+len(t) <= formulaMost {
-			name.text += string(t)
-		}
-		return nil
-	})
-	if err != nil || len(b.sheets) == 0 {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return nil, errSheetNot
-	}
-	if b.active < 0 || b.sheets[b.active].Hidden || b.sheets[b.active].Chart {
-		b.active = max(0, slices.IndexFunc(b.sheets, func(s *viewSheet) bool { return !s.Hidden && !s.Chart }))
-	}
-	one := map[string]string{} // (a file can name its strings a thousand times over)
-	for _, r := range rels {
-		if !r.External {
-			one[path.Base(r.Type)] = r.Target
-		}
-	}
-	if name, ok := one["sharedStrings"]; ok {
-		if err := b.readStrings(ctx, p, name); err != nil {
-			return nil, err
-		}
-	}
-	styles, err := p.small(one["styles"], 8<<20) // (some have the same style sixty thousand times)
-	if errors.Is(err, errSheetBig) || bytes.Count(styles, []byte("<")) > viewMaxStyles {
-		return nil, errSheetBig // (without its styles a date is a number)
-	}
-	theme, _ := p.small(one["theme"], 1<<20)
-	if len(theme) > 4<<20 {
-		theme = nil
-	}
-	b.looks = newSheetLooks(styles, theme, b.d1904)
-	return b, nil
-}
+func (m rect) has(c, r int) bool { return m.meets(rect{c, r, c, r}) }
 
-// notSheets says what bytes that are no zip package are.
-func notSheets(data []byte) error {
-	if !bytes.HasPrefix(data, []byte{0xD0, 0xCF, 0x11, 0xE0}) {
-		return errSheetNot
-	}
-	// the older container: an encrypted .xlsx is kept in one, and so is an .xls
-	if bytes.Contains(data, utf16le("EncryptedPackage")) {
-		return errSheetLocked
-	}
-	if bytes.Contains(data, utf16le("Workbook")) || bytes.Contains(data, utf16le("Book")) {
-		return errSheetOld
-	}
-	return errSheetNot
-}
-
-func utf16le(s string) []byte {
-	var out []byte
-	for _, u := range utf16.Encode([]rune(s)) {
-		out = binary.LittleEndian.AppendUint16(out, u)
-	}
-	return out
-}
-
-// swell is how large a part may get when it is inflated: what a program wrote
-// becomes thirty times as large at the most, and only a small one more. 250 KB
-// can be made to become 250 MB: that took nine seconds to go through, and held
-// nothing.
-func swell(f *zip.File, small int64) int64 { return small + 40*int64(min(f.CompressedSize64, 1<<32)) }
-
-// partXML opens a part to be read as it is inflated, at most limit bytes.
-func (p *ooxPkg) partXML(name string, limit int64) (*xml.Decoder, func(), error) {
-	f := p.find(name)
-	if f == nil {
-		return nil, nil, fmt.Errorf("the workbook has no %s", name)
-	}
-	rc, err := f.Open()
-	if err != nil {
-		return nil, nil, err
-	}
-	d := xml.NewDecoder(newXMLStream(&boundReader{r: rc, left: min(limit, swell(f, 16<<20))}))
-	d.Strict = false
-	return d, func() { rc.Close() }, nil
-}
-
-// small is the XML of a part that is held whole; size: how large one may be
-// however small it is in the file.
-func (p *ooxPkg) small(name string, size int64) ([]byte, error) {
-	if f := p.find(name); f != nil && int64(min(f.UncompressedSize64, 1<<40)) > swell(f, size) {
-		return nil, errSheetBig
-	}
-	b, err := p.read(name)
-	if errors.Is(err, errDocTooBig) {
-		err = errSheetBig
-	}
-	if err != nil {
-		return nil, err
-	}
-	return xmlText(b), nil
-}
-
-// boundReader stops a read that inflates past its limit, or into a tag that
-// would (tagsFit).
-type boundReader struct {
-	r    io.Reader
-	left int64
-	tag  tagGauge
-}
-
-func (b *boundReader) Read(p []byte) (int, error) {
-	if b.left <= 0 {
-		return 0, errSheetBig
-	}
-	if int64(len(p)) > b.left {
-		p = p[:b.left]
-	}
-	n, err := b.r.Read(p)
-	b.left -= int64(n)
-	if !b.tag.fit(p[:n]) {
-		return 0, errSheetBig
-	}
-	return n, err
-}
-
-func xmlTrue(s string) bool { return s == "1" || s == "true" || s == "on" }
-
-// _x000D_ is how a workbook writes a character XML can't hold, and _x005F_
-// the underscore of a text that looks like one.
-var escapedRE = regexp.MustCompile(`_x([0-9A-Fa-f]{4})_`)
-
-func cellString(s string) string {
-	if strings.Contains(s, "_x") {
-		s = escapedRE.ReplaceAllStringFunc(s, func(m string) string {
-			n, _ := strconv.ParseUint(m[2:6], 16, 32)
-			return string(rune(n)) // (one that nobody sees is counted by LEN: sheet_look.go leaves it out)
-		})
-	}
-	if len(s) > 4*viewMaxText {
-		s = clip(s, 4*viewMaxText)
-	}
-	return s
-}
-
-// readStrings reads the texts the sheets share: each the runs of one entry,
-// without the reading a Japanese text may carry (rPh).
-func (b *viewBook) readStrings(ctx context.Context, p *ooxPkg, name string) error {
-	b.lost = true // until their end is read
-	d, done, err := p.partXML(name, viewMaxStrings)
-	if err != nil {
-		return nil // (named and not there)
-	}
-	defer done()
-	var text strings.Builder
-	var inText, inReading bool
-	for n := 0; ; n++ {
-		if n&0xFFF == 0 && ctx.Err() != nil {
-			return ctx.Err()
-		}
-		tk, err := d.RawToken()
-		if errors.Is(err, errSheetBig) || len(b.strings) > viewMaxTexts {
-			return errSheetBig
-		}
-		if err != nil {
-			return nil // (the end of the part, or a break: what came before it is there)
-		}
-		switch t := tk.(type) {
-		case xml.StartElement:
-			switch t.Name.Local {
-			case "si":
-				text.Reset()
-			case "rPh":
-				inReading = true
-			case "t":
-				inText = !inReading
-			}
-		case xml.EndElement:
-			switch t.Name.Local {
-			case "si":
-				s := cellString(text.String())
-				b.strings = append(b.strings, s)
-				b.textSize += len(s) + 16
-			case "rPh":
-				inReading = false
-			case "t":
-				inText = false
-			case "sst":
-				b.lost = false
-			}
-		case xml.CharData:
-			if inText {
-				text.Write(t)
-			}
-		}
-	}
+func (m rect) meets(o rect) bool {
+	return m[0] <= o[2] && o[0] <= m[2] && m[1] <= o[3] && o[1] <= m[3]
 }
 
 // cellRef reads "AB12" into its column and row (0, 0: it is none).
@@ -510,21 +193,44 @@ func (b *viewBook) readSheet(ctx context.Context, data []byte, sh *viewSheet) er
 		return fmt.Errorf("the workbook has no %q any more", sh.Name)
 	}
 	defer done()
+	if f := p.find(sh.part); f != nil { // (a list that grows cell by cell takes three times its size. <c><v>1</v></c> is the least there is of one)
+		d.cells = make([]viewCell, 0, min(f.UncompressedSize64/16, uint64(viewMaxCells)))
+	}
 	r := sheetReader{b: b, d: d, shared: map[string]sharedFormula{}}
+	if err := r.read(ctx, dec); err != nil {
+		switch {
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case !errors.Is(err, errSheetBig) && len(d.rows) == 0:
+			return errSheetNot
+		}
+		d.Cut = true // what was read before it broke off, said to be a part
+	}
+	d.Cut = d.Cut || r.inData // (it ended before its rows did)
+	r.finish()
+	if n := len(d.cells); cap(d.cells) > n+n/4 { // (most sheets have fewer than there was room for)
+		d.cells = append(make([]viewCell, 0, n), d.cells...)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	b.readBeside(ctx, p, sh, d)
+	sh.data = d
+	return nil
+}
+
+// read goes through the sheet's XML, to its end or until no more is kept.
+func (r *sheetReader) read(ctx context.Context, dec *xml.Decoder) error {
 	for n := 0; !r.full; n++ {
 		if n&0xFFF == 0 && ctx.Err() != nil {
 			return ctx.Err()
 		}
 		tk, err := dec.RawToken()
+		if err == io.EOF {
+			break
+		}
 		if err != nil {
-			if err == io.EOF {
-				break
-			}
-			if errors.Is(err, errSheetBig) || len(d.rows) > 0 {
-				d.Cut = true // what was read before it broke off, said to be a part
-				break
-			}
-			return errSheetNot
+			return err
 		}
 		switch t := tk.(type) {
 		case xml.StartElement:
@@ -537,14 +243,16 @@ func (b *viewBook) readSheet(ctx context.Context, data []byte, sh *viewSheet) er
 			}
 		}
 	}
-	d.Cut = d.Cut || r.inData // (it ended before its rows did)
-	r.finish()
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	b.readBeside(ctx, p, sh, d)
-	sh.data = d
 	return nil
+}
+
+// most is the last row and the last column of a sheet that are kept: for a
+// grid fewer than there can be.
+func (b *viewBook) most() (row, col int) {
+	if b.forModel {
+		return 1 << 20, 1 << 14
+	}
+	return viewMaxRows, viewMaxCols
 }
 
 type sharedFormula struct {
@@ -554,29 +262,31 @@ type sharedFormula struct {
 
 // sheetReader is the state of one pass over a sheet's XML.
 type sheetReader struct {
-	b *viewBook
-	d *sheetData
+	b    *viewBook
+	d    *sheetData
+	only *rect // the cells that are kept, where the others are counted (sheet_past.go); nil: all
 
-	inData, inCell, full bool // full: no more of its rows are kept, so none is read
-	cols                 int  // <col>s read
-	row, col             int
-	rowStyle             int32
-	cell                 viewCell
-	cellType             string
-	hasValue             bool
-	value, formula, text strings.Builder
-	into                 *strings.Builder // where the characters being read go (nil: nowhere)
-	inReading            bool
-	fShared, fRef        string
-	fKind                string // shared, array, dataTable
-	hasFormula           bool
-	filling              []int32 // the formulas that fill cells further down, or right, too
-	shared               map[string]sharedFormula
-	unsorted             bool
-	lastRow, lastCol     int // of the last cell with something in it
-	lookRow, lookCol     int // of the last one that only looks like something
-	topRow, topCol       int
-	views                int
+	inData, inRow, inCell bool
+	full                  bool // no more of its rows are kept, so none is read
+	cols                  int  // <col>s read
+	row, col              int
+	rowStyle              int32
+	cell                  viewCell
+	cellType              string
+	hasValue              bool
+	value, formula, text  strings.Builder
+	into                  *strings.Builder // where the characters being read go (nil: nowhere)
+	inReading             bool
+	fShared, fRef         string
+	fKind                 string // shared, array, dataTable
+	hasFormula            bool
+	filling               []int32 // the formulas that fill cells further down, or right, too
+	shared                map[string]sharedFormula
+	unsorted              bool
+	lastRow, lastCol      int // of the last cell with something in it
+	lookRow, lookCol      int // of the last one that only looks like something
+	topRow, topCol        int
+	views                 int
 }
 
 func (r *sheetReader) start(t xml.StartElement) {
@@ -586,7 +296,7 @@ func (r *sheetReader) start(t xml.StartElement) {
 			r.startRow(t)
 		}
 	case "c":
-		if r.inData {
+		if r.inData && r.inRow {
 			r.startCell(t)
 		}
 	case "v":
@@ -650,8 +360,9 @@ func (r *sheetReader) start(t xml.StartElement) {
 	case "sheetPr":
 		r.d.lotus = xmlTrue(attr(t, "transitionEvaluation"))
 	case "mergeCell":
-		if m, ok := rangeRef(attr(t, "ref")); ok && len(r.d.Merges) < viewMaxMerges && (m[0] != m[2] || m[1] != m[3]) && m[0] <= viewMaxCols {
-			m[2] = min(m[2], viewMaxCols)
+		_, cols := r.b.most()
+		if m, ok := rangeRef(attr(t, "ref")); ok && len(r.d.Merges) < viewMaxMerges && (m[0] != m[2] || m[1] != m[3]) && m[0] <= cols {
+			m[2] = min(m[2], cols)
 			r.d.Merges = append(r.d.Merges, m)
 		}
 	}
@@ -711,11 +422,11 @@ func (r *sheetReader) startRow(t xml.StartElement) {
 		r.unsorted = true
 	}
 	r.row, r.col = n, 0
-	if n > viewMaxRows || len(r.d.cells) >= viewMaxCells {
+	if rows, _ := r.b.most(); n > rows || r.only == nil && len(r.d.cells) >= viewMaxCells {
 		r.d.Cut, r.full, r.inData = true, true, false
 		return
 	}
-	r.rowStyle = 0
+	r.inRow, r.rowStyle = true, 0
 	if s, _ := strconv.Atoi(attr(t, "s")); s > 0 && xmlTrue(attr(t, "customFormat")) && r.b.looks.shows(s) {
 		r.rowStyle = int32(s)
 	}
@@ -733,7 +444,8 @@ func (r *sheetReader) startCell(t xml.StartElement) {
 	if c == 0 {
 		c = r.col + 1
 	}
-	if k := len(r.d.rows) - 1; row > 0 && row != r.row && r.col == 0 && k >= 0 && row <= viewMaxRows {
+	rows, _ := r.b.most()
+	if k := len(r.d.rows) - 1; row > 0 && row != r.row && r.col == 0 && k >= 0 && row <= rows {
 		// (a row need not say which it is: its first cell does)
 		r.unsorted = r.unsorted || k > 0 && int(r.d.rows[k-1].r) >= row
 		r.row, r.d.rows[k].r = row, int32(row)
@@ -762,8 +474,11 @@ func (r *sheetReader) end(t xml.EndElement) {
 			r.endCell()
 		}
 	case "row":
+		r.inRow = false
 		if k := len(r.d.rows) - 1; r.inData && k >= 0 {
-			r.d.rows[k].n = int32(len(r.d.cells)) - r.d.rows[k].at
+			if r.d.rows[k].n = int32(len(r.d.cells)) - r.d.rows[k].at; r.only != nil && r.d.rows[k].n == 0 {
+				r.d.rows = r.d.rows[:k]
+			}
 		}
 	case "sheetData":
 		r.inData = false
@@ -775,7 +490,7 @@ func (r *sheetReader) endCell() {
 	if len(r.d.rows) == 0 {
 		return
 	}
-	if r.cell.c > viewMaxCols || len(r.d.cells) >= viewMaxCells {
+	if _, cols := r.b.most(); int(r.cell.c) > cols || r.only == nil && len(r.d.cells) >= viewMaxCells {
 		r.d.Cut = r.d.Cut || r.hasValue || r.hasFormula || r.text.Len() > 0
 		return
 	}
@@ -786,7 +501,9 @@ func (r *sheetReader) endCell() {
 		if i, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && i >= 0 && i < len(r.b.strings) {
 			c.v = r.b.strings[i]
 		} else if err == nil && r.b.lost {
-			r.d.Cut = true
+			if r.d.Cut = true; r.only != nil {
+				c.v = textLost
+			}
 		}
 	case "inlineStr":
 		c.v = cellString(r.text.String())
@@ -828,8 +545,12 @@ func (r *sheetReader) endCell() {
 	// an empty cell counts where it can be seen: by its fill, its edges, or as
 	// the one without them in a row or a column that has some
 	switch {
-	case c.v != "" || c.f > 0:
-		r.lastRow, r.lastCol = max(r.lastRow, r.row), max(r.lastCol, int(c.c))
+	case c.v != "" || c.f != 0:
+		if r.lastRow, r.lastCol = max(r.lastRow, r.row), max(r.lastCol, int(c.c)); r.only != nil && !r.only.has(int(c.c), r.row) && !(r.hasFormula && c.f > 0) {
+			return
+		}
+	case r.only != nil:
+		return
 	case r.b.looks.shows(int(c.s)):
 		r.lookRow, r.lookCol = max(r.lookRow, r.row), max(r.lookCol, int(c.c))
 	case !c.hollow && r.rowStyle == 0 && r.b.colStyle(r.d, int(c.c)) == 0:
@@ -863,6 +584,9 @@ func (r *sheetReader) finish() {
 		d.cells, d.rows = cells, rows
 	}
 	r.fillArrays()
+	if r.only != nil {
+		return // (nobody lays these out)
+	}
 	// a sheet formatted far past what it holds (a Google Sheets export has a
 	// thousand rows) ends soon after its last value
 	d.Rows = max(r.lastRow, min(r.lookRow, r.lastRow+60))

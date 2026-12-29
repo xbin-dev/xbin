@@ -239,7 +239,7 @@ func (l *sheetLooks) text(c viewCell) (text, ink string) {
 	}
 	switch {
 	case c.kind == cellNumber && num == nil:
-		return generalText(c.v), ""
+		return orStr(longWhole(c), generalText(c.v)), ""
 	case c.kind == cellNumber:
 		f, _ := strconv.ParseFloat(c.v, 64)
 		return num.number(f, l.d1904)
@@ -247,6 +247,18 @@ func (l *sheetLooks) text(c viewCell) (text, ink string) {
 		return num.words(c.v), ""
 	}
 	return c.v, ""
+}
+
+// longWhole is a whole number with more than the 15 digits Excel shows ("" it
+// is another): the number of an order or a card, which is no other one for
+// being shown shorter. The file's own are all in a double as far as 2^53; of
+// what was calculated here the last may be off by some.
+func longWhole(x viewCell) string {
+	f, err := strconv.ParseFloat(x.v, 64)
+	if a := math.Abs(f); err != nil || f != math.Trunc(f) || a < 1e15 || a >= 1<<53 || x.how == fromCalc {
+		return ""
+	}
+	return strconv.FormatFloat(f, 'f', 0, 64)
 }
 
 // exact is the value behind what a number shows, where that says less: a
@@ -265,7 +277,7 @@ func (l *sheetLooks) exact(c viewCell, shown string) string {
 		if out, ok = exactMoment(f, l.d1904); !ok {
 			return c.v
 		}
-	} else {
+	} else if out = longWhole(c); out == "" {
 		out = strconv.FormatFloat(f, 'G', 15, 64)
 		if g, err := strconv.ParseFloat(out, 64); err == nil && (g == 0 || math.Abs(g) < 1e15 && math.Abs(g) >= 1e-6) {
 			out = strconv.FormatFloat(g, 'f', -1, 64)

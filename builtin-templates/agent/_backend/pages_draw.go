@@ -29,7 +29,6 @@ import (
 	"github.com/klippa-app/go-pdfium/enums"
 	"github.com/klippa-app/go-pdfium/references"
 	"github.com/klippa-app/go-pdfium/requests"
-	"github.com/klippa-app/go-pdfium/structs"
 )
 
 const (
@@ -135,25 +134,14 @@ func drawPage(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, i, w int) (*imag
 }
 
 // drawFields draws what a form's fields hold; the page without them is still
-// worth showing, so what goes wrong here is let go. The callbacks are those
-// PDFium asks for before it does anything: a page that is only drawn has no
-// cursor, no timer and nothing to run.
+// worth showing, so what goes wrong here is let go.
 func drawFields(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, page requests.Page, bm references.FPDF_BITMAP, pw, ph int, flags enums.FPDF_RENDER_FLAG) {
-	form, err := inst.FPDFDOC_InitFormFillEnvironment(&requests.FPDFDOC_InitFormFillEnvironment{Document: doc, FormFillInfo: structs.FPDF_FORMFILLINFO{
-		FFI_Invalidate:         func(references.FPDF_PAGE, float64, float64, float64, float64) {},
-		FFI_SetCursor:          func(enums.FXCT) {},
-		FFI_SetTimer:           func(int, func(int)) int { return 0 },
-		FFI_KillTimer:          func(int) {},
-		FFI_GetLocalTime:       func() structs.FPDF_SYSTEMTIME { return structs.FPDF_SYSTEMTIME{} },
-		FFI_GetPage:            func(references.FPDF_DOCUMENT, int) *references.FPDF_PAGE { return nil },
-		FFI_GetRotation:        func(references.FPDF_PAGE) enums.FPDF_PAGE_ROTATION { return 0 },
-		FFI_ExecuteNamedAction: func(string) {},
-	}})
+	form, done, err := openForm(inst, doc)
 	if err != nil {
 		return
 	}
-	_, _ = inst.FPDF_FFLDraw(&requests.FPDF_FFLDraw{FormHandle: form.FormHandle, Bitmap: bm, Page: page, SizeX: pw, SizeY: ph, Flags: flags})
-	_, _ = inst.FPDFDOC_ExitFormFillEnvironment(&requests.FPDFDOC_ExitFormFillEnvironment{FormHandle: form.FormHandle})
+	_, _ = inst.FPDF_FFLDraw(&requests.FPDF_FFLDraw{FormHandle: form, Bitmap: bm, Page: page, SizeX: pw, SizeY: ph, Flags: flags})
+	done()
 }
 
 // encodePage writes a drawn page as a PNG or a JPEG, whichever is lighter.

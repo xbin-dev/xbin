@@ -205,8 +205,16 @@ func tableText(data []byte) string {
 
 func textIn(label string, data []byte) string {
 	e, _ := charset.Lookup(label)
-	out, _ := e.NewDecoder().Bytes(data)
-	return string(out)
+	if len(data) < 1<<20 {
+		out, _ := e.NewDecoder().Bytes(data)
+		return string(out)
+	}
+	// (a large one is measured first: a text that grows as it comes takes three times its size)
+	size, _ := io.Copy(io.Discard, e.NewDecoder().Reader(bytes.NewReader(data)))
+	var b strings.Builder
+	b.Grow(int(size))
+	_, _ = io.Copy(&b, e.NewDecoder().Reader(bytes.NewReader(data)))
+	return b.String()
 }
 
 // unmarked tells UTF-16 that doesn't say what it is: what stands between

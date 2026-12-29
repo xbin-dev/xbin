@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/klippa-app/go-pdfium"
+	"github.com/klippa-app/go-pdfium/enums"
 	"github.com/klippa-app/go-pdfium/references"
 	"github.com/klippa-app/go-pdfium/requests"
 	"github.com/klippa-app/go-pdfium/webassembly"
@@ -121,18 +122,28 @@ func pdfiumPool() (pdfium.Pool, error) {
 // notices): what fn writes is only to be read after a nil error, or under a
 // lock.
 func withPDF(ctx context.Context, f *docFile, fn func(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, pages int) error) error {
-	if _, err := pdfiumPool(); err != nil {
-		return err
-	}
-	if err := takePDF(ctx); err != nil {
-		return err
-	}
-	defer leavePDF()
-	data, err := f.bytes(ctx)
+	data, err := turnPDF(ctx, f)
 	if err != nil {
 		return err
 	}
+	defer leavePDF()
 	return onPDF(ctx, data, fn)
+}
+
+// turnPDF is takePDF, and f loaded: whoever has it without an error gives the
+// reader back.
+func turnPDF(ctx context.Context, f *docFile) ([]byte, error) {
+	if _, err := pdfiumPool(); err != nil {
+		return nil, err
+	}
+	if err := takePDF(ctx); err != nil {
+		return nil, err
+	}
+	data, err := f.bytes(ctx)
+	if err != nil {
+		leavePDF()
+	}
+	return data, err
 }
 
 // onPDF is withPDF for one who has the reader already (takePDF).
@@ -237,13 +248,22 @@ func pdfOpenErr(err error) error {
 }
 
 // readPDF returns the text of the wanted pages (1-based; nil: all, up to
-// pdfMaxPages) as "## Page N" sections, and the page count.
+// pdfMaxPages) as "## Page N" sections, with what is filled in where the page
+// has a form (docs_pdf_form.go), and the page count.
 func readPDF(ctx context.Context, f *docFile, want func(int) bool) (string, int, error) {
-	var b strings.Builder
-	total := 0
-	err := withPDF(ctx, f, func(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, pages int) error {
+	data, err := turnPDF(ctx, f)
+	if err != nil {
+		return "", 0, err
+	}
+	defer leavePDF()
+	total, form := 0, enums.FPDF_FORMTYPE_NONE
+	var at, noted []int // the pages, from 0; those with more on them than what is printed, where there is a form
+	var texts []string
+	err = onPDF(ctx, data, func(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, pages int) error {
 		total = pages
-		empty := 0
+		if t, err := inst.FPDF_GetFormType(&requests.FPDF_GetFormType{Document: doc}); err == nil {
+			form = t.FormType
+		}
 		for i := 0; i < min(pages, pdfMaxPages); i++ {
 			if want != nil && !want(i+1) {
 				continue
@@ -251,23 +271,35 @@ func readPDF(ctx context.Context, f *docFile, want func(int) bool) (string, int,
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			t, err := inst.GetPageText(&requests.GetPageText{Page: requests.Page{ByIndex: &requests.PageByIndex{Document: doc, Index: i}}})
+			at = append(at, i)
+			page := requests.Page{ByIndex: &requests.PageByIndex{Document: doc, Index: i}}
+			t, err := inst.GetPageText(&requests.GetPageText{Page: page})
+			if form != enums.FPDF_FORMTYPE_NONE {
+				if n, err := inst.FPDFPage_GetAnnotCount(&requests.FPDFPage_GetAnnotCount{Page: page}); err != nil || n.Count > 0 {
+					noted = append(noted, i)
+				}
+			}
 			if err != nil {
-				fmt.Fprintf(&b, "## Page %d\n\n(unreadable: %v)\n\n", i+1, err)
+				texts = append(texts, fmt.Sprintf("(unreadable: %v)", err))
 				continue
 			}
 			text := strings.TrimSpace(strings.ReplaceAll(t.Text, "\r\n", "\n"))
-			if text == "" {
-				empty++
-				fmt.Fprintf(&b, "## Page %d\n\n(no text on this page — a scan or a picture; doc_view shows it)\n\n", i+1)
-				continue
-			}
-			fmt.Fprintf(&b, "## Page %d\n\n%s\n\n", i+1, text)
+			texts = append(texts, orStr(text, "(no text on this page — a scan or a picture; doc_view shows it)"))
 		}
 		return nil
 	})
 	if err != nil {
 		return "", 0, err
+	}
+	var b strings.Builder
+	fields := map[int]string{}
+	if form != enums.FPDF_FORMTYPE_NONE {
+		note := ""
+		fields, note = readForm(ctx, data, noted, form)
+		b.WriteString(note)
+	}
+	for k, i := range at {
+		fmt.Fprintf(&b, "## Page %d\n\n%s\n\n%s", i+1, texts[k], fields[i])
 	}
 	return b.String(), total, nil
 }
