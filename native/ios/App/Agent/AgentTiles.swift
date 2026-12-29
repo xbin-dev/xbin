@@ -14,7 +14,7 @@ import XbinTerm
 /// The words of Add tiles over a running session.
 enum AddTilesWords {
     static func tiles(_ n: Int) -> String { n == 1 ? "1 tile" : "\(n) tiles" }
-    static func pending(_ n: Int) -> String { "\(tiles(n)) added when this turn ends" }
+    static func pending(_ n: Int) -> String { "Adds \(tiles(n)) when this turn ends" }
     static let now = "Add now"
     static func confirm(_ n: Int) -> String { "Stop the turn and add \(tiles(n))?" }
     static let confirmBody = "What the turn already did stays; the rest of it is lost"
