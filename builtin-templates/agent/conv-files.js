@@ -286,7 +286,12 @@ export function makeFiles({ app, rawBlob, openPreview, openLarge, written, close
     const text = draft ? draft.text : (f && f.content) ?? '';
     const dirty = isNew(s) ? !!(text || s.name) : !!draft && draft.text !== (f && f.content);
     const seen = !!s.view && !s.text, other = f && both(f); // the view is what is drawn; there is a text beside it
-    const turn = () => { s.text = !s.text; see(s); changed(); };
+    const turn = () => {
+      s.text = !s.text; see(s); changed();
+      // (written meanwhile, while something was typed: a table is as it is now)
+      const now = !s.text && viewOf(f) === 'sheet' && (list || []).find((x) => x.path === s.path);
+      if (now && now.version > f.version) read(s);
+    };
     const type = (e) => { drafts.set(key(s.path), { text: e.target.value, base: draft ? draft.base : f ? f.version : 0 }); changed(); };
     return html`<div class="cvbar">
         <button class="btn ghost btnsm icon" id="fl-back" aria-label="All files" data-tip="All files" @click=${back}><bx-icon name="arrow-left"></bx-icon></button>

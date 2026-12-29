@@ -56,6 +56,10 @@ part('edges', async () => {
     }
   }
   ok('a number that is cut at an edge of what is in sight fades there, one that is whole doesn\'t', wrong.length === 0 && left > 20 && right > 20 && whole > 300, `${wrong.slice(0, 3).join('; ')} | ${left} ${right} ${whole}`);
+  await sheet(page, 'titles.xlsx', 1);
+  const title = await page.$eval('#conv .shc[data-r="1"][data-c="1"] > span', (e) => [Math.round(e.getBoundingClientRect().right - document.querySelector('#conv .shgrid').getBoundingClientRect().right), getComputedStyle(e).maskImage]);
+  ok('…a title that runs on from a frozen column, while nothing is scrolled, too', title[0] > 20 && title[1] !== 'none', title.join());
+  await sheet(page, 'wide.xlsx');
   // the keys go by whole columns, as in a spreadsheet
   await page.focus('#conv .shgrid'); await page.keyboard.press('Control+Home');
   const gaps = [];
@@ -76,6 +80,8 @@ part('edges', async () => {
   await sheet(page, 'lines.xlsx');
   const feet = await page.evaluate(() => { const foot = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().bottom; }; const r = [...document.querySelectorAll('#conv .shc[data-r="3"] > span')]; return [...r, document.querySelector('#conv .shn[data-n="3"]')].map(foot); });
   ok('a row\'s numbers stand on one line, its own number too, whatever lines are around them', feet.length === 5 && Math.max(...feet) - Math.min(...feet) < 0.6, feet.join());
+  await page.emulateMedia({ forcedColors: 'active' });
+  ok('…with the colours of the system, which draw no shadow, there are lines all the same', await page.$eval('#conv .shc[data-r="1"][data-c="1"]', (e) => { const s = getComputedStyle(e); return s.borderRightWidth === '1px' && s.borderRightStyle === 'solid' && s.boxShadow === 'none'; }));
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 });
@@ -115,9 +121,11 @@ part('frozen', async () => {
   await to(page, 22 * 300);
   await page.click('#conv .shc[data-r="305"][data-c="2"]');
   const value = await bar(page);
-  await page.evaluate(async () => { const g = document.querySelector('#conv .shgrid'), wait = () => new Promise((ok) => setTimeout(ok, 12)); for (let r = 1; r < 30000; r += 380) { g.scrollTop = r * 22; for (let n = 0; n < 40 && (n < 2 || document.querySelector('#conv .shrow.shwait')); n++) await wait(); } });
+  // (more pages of rows than are kept, in steps that aren't taken for a drag of the bar, in which nothing is asked for)
+  await page.evaluate(async () => { const g = document.querySelector('#conv .shgrid'), wait = () => new Promise((ok) => setTimeout(ok, 8)); for (let r = 1; r < 11000; r += 90) { g.scrollTop = r * 22; for (let n = 0; n < 40 && (n < 1 || document.querySelector('#conv .shrow.shwait')); n++) await wait(); } });
+  const pages = new Set((await asked(page)).filter((q) => /^ledger/.test(q))).size;
   await to(page, 1e9);
-  ok('the frozen heading stays through thirty thousand rows', (await cell(page, 1, 2)) === 'Debit' && (await cell(page, 30000, 2)) === '60000.1' && (await cell(page, 1, 3)) === 'Credit', `${await cell(page, 1, 2)} ${await cell(page, 30000, 2)}`);
+  ok('the frozen heading stays through thousands of rows, and at the end', pages > 50 && (await cell(page, 1, 2)) === 'Debit' && (await cell(page, 30000, 2)) === '60000.1' && (await cell(page, 1, 3)) === 'Credit', `${pages} ${await cell(page, 1, 2)} ${await cell(page, 30000, 2)}`);
   ok('…and so does the value of the cell you are on, in the line over the grid', value === 'B305|610.1' && (await bar(page)) === value, `${value} then ${await bar(page)}`);
   // in a frozen column one goes down without the rest going back to its beginning
   await to(page, 0, 90);
@@ -432,7 +440,12 @@ part('answers that don\'t come', async () => {
   await page.click('#conv .shtab[data-sheet="1"]');
   await page.waitForFunction(() => document.querySelector('#conv .shc[data-r="2"][data-c="2"]')?.textContent === 'over a hidden column', null, { timeout: 1200 });
   ok('a click on the tab of a sheet that failed asks for it once more', true);
-  // pages of rows
+  ok('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
+part('rows that don\'t come', async () => {
+  const { ctx, page, errors } = await open();
   await sheet(page, 'ledger.xlsx');
   await page.evaluate(() => { let n = 0; window.__fail = (q) => (/ D7 /.test(q) && n++ < 1 ? 'net' : null); });
   await page.click('#conv .shc[data-r="7"][data-c="4"]');
@@ -469,6 +482,7 @@ part('versions', async () => {
   ok('a new version takes the old one\'s place with its rows: none is grey in between', (await page.evaluate(() => window.__grey)) === 0 && (await bar(page)).startsWith('D5007|v2'), String(await page.evaluate(() => window.__grey)));
   await page.focus('#conv .shgrid');
   ok('…the long text you are on is the new one, also when it is copied', /^v2 the whole/.test(await copied(page)));
+  await page.keyboard.press('ArrowLeft'); // (what is said of the copy is over)
   // one that doesn't come: the old one stays, says so, and is not mixed with the new
   await page.evaluate(() => { window.__slow = () => 0; window.__fail = (q) => (/ledger.* v3/.test(q) ? { status: 502 } : null); });
   await write(page, 'ledger.xlsx', 3);
@@ -513,7 +527,7 @@ part('versions', async () => {
   await page.waitForFunction(() => window.__downloads.length === 1);
   ok('the pane stays at its version, says that there is a newer one, and downloads what it shows', (await page.textContent('#prev-ver')) === 'v3' && (await page.textContent('#prev-warn-t')) === 'v4 is newer' && (await asked(page)).includes('raw ledger.xlsx v3'), await page.textContent('#prev-warn-t'));
   await page.evaluate(() => { window.__kept['ledger.xlsx'] = 4; });
-  await to(page, 22 * 20000).catch(() => {});
+  await page.$eval('#preview .shgrid', (g) => { g.scrollTop = 22 * 20000; });
   await noted(page, /kept/);
   const n = (await asked(page)).length;
   await page.waitForTimeout(1800);

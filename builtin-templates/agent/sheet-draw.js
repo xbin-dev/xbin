@@ -137,7 +137,7 @@ export function gridTpl(v, b, g) {
   //   at.edge             …but no further: the edge of what is frozen
   //   at.over, y, h, cut  it is merged, over the rows under it too
   //   at.twin             it is drawn in the frozen part already
-  //   at.free             it isn't in the frozen part: scrolled, it goes out of sight at either side
+  //   at.free             nothing of what is frozen cuts it off: it goes on as far as the grid does
   function cellTpl(x, r, c, at) {
     const k = look(b, x && x.s, x && x.c), { w } = at, inside = r >= sel.r1 && r <= sel.r2 && c >= sel.c1 && c <= sel.c2, on = r === b.sel.r && c === b.sel.c;
     const across = k.across ?? (x && x.k === 'n' ? ' shnum' : x && x.k === 'c' ? ' shmid' : '');
@@ -201,7 +201,7 @@ export function gridTpl(v, b, g) {
     const h = rows.start(r2) + rows.size(r2) - y, below = top && down ? Math.max(0, y + h - froze) : 0;
     // (a number is whole in the frozen part, or #### there: not one half here and one there)
     if (under && cell && figure(cell)) { if (still) { w -= under; under = 0; } else cell = { ...cell, t: '' }; }
-    return cellTpl(cell, r, c, { x: b.num + x, w, y: y - rows.start(row), h, over: q, wait: !page && waits, twin: (!still && c <= fc) || (!top && r <= fr), free: !still,
+    return cellTpl(cell, r, c, { x: b.num + x, w, y: y - rows.start(row), h, over: q, wait: !page && waits, twin: (!still && c <= fc) || (!top && r <= fr), free: !still || !right,
       cut: (still && under) || below ? `clip-path:inset(0 ${still ? under : 0}px ${below}px 0);` : '' });
   }
 
@@ -215,7 +215,7 @@ export function gridTpl(v, b, g) {
       for (let c = a; c <= z; c++) {
         if (!cols.size(c)) continue;
         const q = m && m.find((x) => c >= x[0] && c <= x[2]);
-        if (!q) out[(c - base) % n] = cellTpl(cells && cells[c - 1], r, c, { x: b.num + cols.start(c), w: cols.size(c), row: cells, edge: still && right ? fixed - cols.start(c) : 0, free: !still });
+        if (!q) out[(c - base) % n] = cellTpl(cells && cells[c - 1], r, c, { x: b.num + cols.start(c), w: cols.size(c), row: cells, edge: still && right ? fixed - cols.start(c) : 0, free: !still || !right });
         // a merged one is drawn once in each part it reaches into, by the first of its rows and columns shown there; while
         // nothing is scrolled the part it begins in has it alone
         else if (c === shown(cols, Math.max(q[0], a)) && r === shown(rows, Math.max(q[1], first)) && (still || right || q[0] > fc) && (top || down || q[1] > fr)) {
