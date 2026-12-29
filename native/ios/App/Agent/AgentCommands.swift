@@ -427,7 +427,9 @@ struct AgentEndedLine: View {
     var body: some View {
         let m = model
         if m.ended {
-            let why = m.state?.endedWhy(error: m.error) ?? m.error ?? ""
+            // (xbin's own line at the conversation's end says why already: "the agent process ended" adds nothing)
+            let last = m.rows.rows.last.map { if case .notice(let n) = $0.item { !n.info } else { false } } ?? false
+            let why = last && (m.error ?? "").isEmpty && (m.state?.why ?? "").isEmpty ? "" : m.state?.endedWhy(error: m.error) ?? m.error ?? ""
             let failed = m.state?.status == .error || m.error != nil || !(m.state?.why ?? "").isEmpty
             // xbind keeps a prompted session's transcript in History, never an empty one's
             let prompted = m.rows.state.lastTurn != nil || m.rows.rows.contains { r in

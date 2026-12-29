@@ -56,9 +56,12 @@ import Testing
         #expect(u.tab(k)?.ended == true)
         u.sync([next], cwd: "apps/crm")
         #expect(u.tabs.count == 1 && u.tab(k)?.session == "a2" && u.tab(k)?.ended == false)
-        // one that has a tab already (this screen asked, and heard first) keeps that one alone
-        u.sync([next], cwd: "apps/crm")
-        #expect(u.tabs.count == 1)
+        // one that has a tab already (opened from a list) isn't in two
+        var v = SessionTabs()
+        v.sync([Self.row("a1", .agent)], cwd: "apps/crm")
+        v.open(session: "a2", kind: .agent)
+        v.sync([next], cwd: "apps/crm")
+        #expect(v.tabs.map(\.session) == ["a1", "a2"] && v.tabs.map(\.ended) == [true, false])
     }
 
     @Test func aNewShellWaitsForItsIdAndAbsorbsTheRowAListingMadeMeanwhile() {

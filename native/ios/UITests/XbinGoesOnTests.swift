@@ -139,11 +139,11 @@ final class XbinGoesOnTests: XCTestCase {
         for _ in 0..<6 { e.drag(by: 420) }
         let at = try XCTUnwrap(e.topUnit(in: window), "a unit on screen, up in the conversation")
         XCTAssertLessThan(at.number, 23)
+        XCTAssertTrue(e.until(10) { e.windowState.contains("following false") }, "the reader is up in it: \(e.windowState)")
         e.shot("goeson-03-reading-light")
         _ = try await e.server.send("POST", "/api/xbin/term/sessions/\(id)/restart", json: ["tiles": [Self.first, Self.phone]])
         e.expect(button(e, "session-tiles"), 60, "it goes on, on two tiles")
         XCTAssertTrue(e.until(30) { !e.element("agent-restarting").exists }, "it is there")
-        XCTAssertTrue(e.until(10) { e.windowState.contains("following false") }, "the reader isn't taken to the end: \(e.windowState)")
         let y = try XCTUnwrap(e.unitY(at.number), "what they read is still there")
         XCTAssertLessThan(abs(y - at.minY), 24, "…where it was: \(at.minY), now \(y)")
         e.shot("goeson-04-same-place-light")
@@ -251,7 +251,7 @@ final class XbinGoesOnTests: XCTestCase {
         e.app.terminate()
         e.launch()
         e.ensureWorkspace()
-        e.app.open(URL(string: "xbin://\(e.server.authority)/tile/\(tile.path)")!)
+        e.app.open(URL(string: "xbin://\(e.server.authority)/c/\(tile.path)")!)
         XCTAssertTrue(e.containing("first words").waitForExistence(timeout: 40), "the tile")
         let stamp = e.app.webViews.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'loaded '")).firstMatch
         e.expect(stamp, 10, "when it was loaded")
