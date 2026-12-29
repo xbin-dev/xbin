@@ -158,6 +158,14 @@ import Testing
         #expect(!StartWords.startView(r, changed).remember.shown, "nothing of a start on several is kept for a tile")
     }
 
+    /// A plan's line on several: how many on its row once decided, and its tiles seen before it is applied.
+    @Test func aPlansLine() throws {
+        let set = try #require(AdminChangeSet(json: try JSONValue(parsing: #"{"id":"pl_1","plan":true,"state":"proposed","items":[{"n":1,"kind":"tile.create","args":{"path":"apps/new"},"line":"Create it"},{"n":2,"kind":"agent.start","args":{"tile":"apps/orders"},"line":"Start it","start":{"tile":"apps/orders","provider":"claude","tiles":[\#(Self.orders),\#(Self.shop)]}},{"n":3,"kind":"agent.start","args":{"tile":"apps/x"},"line":"Start it","start":{"tile":"apps/x","provider":"claude"}}]}"#)))
+        #expect(SeveralWords.planKeys(set, [1, 2, 3]) == ["2 apps/orders", "2 apps/shop"] && SeveralWords.planKeys(set, [1, 3]) == [])
+        let rows = PageWords.lines(of: set)
+        #expect(PageWords.rowParts(rows[1])?.els.first?.text == "and 1 more tile" && PageWords.rowParts(rows[2])?.els.first?.text == "claude")
+    }
+
     @Test func itsRowSaysWhatItIsCalled() throws {
         let r = try Self.three(#","name":"Orders by customer id""#)
         #expect(StartWords.batch(requests: [r], failed: []).first?.parts.first == "Orders by customer id")

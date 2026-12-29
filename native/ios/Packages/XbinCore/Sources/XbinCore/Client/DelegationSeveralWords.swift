@@ -141,6 +141,8 @@ public enum SeveralWords {
     public static let legend = "Tiles"
     public static let unseen = "Scroll to the last tile to allow it"
     public static let reading = "Reading it again"
+    /// …of a plan's Apply, while a ticked line's tiles were not all on screen.
+    public static let unseenPlan = "Scroll to the last tile to apply it"
     public static let addsLine = "and, from xbin:"
     static let acts = "Edits files and runs commands in all of these tiles"
     static let calls = "It can call the tile APIs these tiles are granted"
@@ -155,6 +157,13 @@ public enum SeveralWords {
         if left.count < rows.count { o["tiles"] = .array(left.map { .string($0) }) }
         return .object(o)
     }
+
+    /// The tiles a plan's chosen lines start an agent on, a key a line and
+    /// tile: its Apply waits until each was on screen, as a start's does.
+    public static func planKeys(_ c: AdminChangeSet, _ lines: [Int]) -> [String] {
+        c.items.filter { lines.contains($0.n) && $0.kind == "agent.start" }.flatMap { it in tiles(start: it.start).map { planKey(it.n, $0.tile) } }
+    }
+    public static func planKey(_ line: Int, _ tile: String) -> String { "\(line) \(tile)" }
 
     // MARK: Which home, and whose code
 

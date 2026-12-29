@@ -90,6 +90,8 @@ extension PageWords {
             let st = l["start"]?.objectValue != nil ? l["start"] : nil
             let str = { (k: String) in st?[k]?.stringValue ?? "" }
             var els: [RowElement] = []
+            let on = [st?["tiles"], a["tiles"]].map { $0?.arrayValue?.count ?? 0 }.first { $0 > 1 } ?? 0 // (one agent on several: D441)
+            if on > 1 { els.append(RowElement(t: "chip", text: "and \(on - 1) more tile\(on == 2 ? "" : "s")", part: "tiles")) }
             let name = str("providerName").isEmpty ? str("provider") : str("providerName")
             if !name.isEmpty { els.append(RowElement(t: "chip", text: name, part: "harness")) }
             if !str("model").isEmpty { els.append(RowElement(t: "chip", text: "model \(str("model"))", part: "model")) }

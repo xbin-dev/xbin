@@ -2191,7 +2191,9 @@ plans/agent-fanout.md §4-§5, the app's part of docs/protocol/agents.md
   `AgentApprovalTiles.swift`): the rows come from the request as it first
   came, everything else from the request read again for the ticks left
   (`GET …?tiles=`); Allow waits for that answer and until each row's end was
-  on screen. The body names the tiles and says `knows: ["tiles"]`; trusting
+  on screen. Its words and bodies are web/agent-several-words.js's, held by
+  `node native/tools/several-start-words.mjs > …/Resources/several-start-words.json`
+  (`SeveralStartWordsTests`). The body names the tiles left and says `knows: ["tiles"]`; trusting
   says the bases shown (`seen.trust`). No row and no notification allows one.
 - **Trying it**: `-XbinAgentDemo several` (AgentDemoSeveral.swift): six
   tiles, one more for a running session, a plan's line, each held as xbind
