@@ -52,14 +52,15 @@ public enum AgentSwitchWords {
 
     // The app's own words below (the web has none of them: its menu asks
     // nothing before a switch that starts anew, its trust card is in the
-    // tab, its waiting switch lives as long as the tab does).
+    // tab).
 
     /// Asked before a switch that can't keep the conversation (`conversation`
     /// "new", said by `fresh` as the question's body): a plain question.
     public static func freshTitle(_ label: String) -> String { "Switch to \(label)?" }
     public static let freshOk = "Switch"
-    /// Said in the menu while a turn is at work: the switch that waits lives
-    /// on this screen only — never a switch later, behind the person's back.
+    /// Said in the menu while a turn is at work, where the workspace doesn't
+    /// keep what waits (an xbind before `restart-waits/1`): it lives on this
+    /// screen then.
     public static let leaveCancels = "Leaving this screen cancels a switch that waits."
     /// A sign-in that waits for the tile's trust: the session's tab on the web.
     public static let openOnWeb = "Open on the web"
@@ -169,8 +170,8 @@ public enum AgentSwitchWords {
         case none
         /// It waits for the tile's trust: the app says `trustOnWeb` and trusts nothing.
         case trustOnWeb
-        /// A turn is at work: held, `pending(label)` with the working mark, Cancel and Switch now —
-        /// then `POST …/restart {signin: use}` once the turn has ended.
+        /// A turn is at work: `POST …/restart {signin: use, when: "idle"}` — it waits for the turn's
+        /// end with the working mark, Cancel and Switch now (``RestartWords``).
         case afterTurn(String)
         /// `POST …/restart {signin: use}` now.
         case restart(String)
@@ -182,5 +183,49 @@ public enum AgentSwitchWords {
         if row.checked || row.disabled { return .none }
         if row.trust != nil { return .trustOnWeb }
         return (busy ?? menu.busy) ? .afterTurn(row.use) : .restart(row.use)
+    }
+}
+
+/// What a session says while it waits to be opened again at its turn's end
+/// (docs/protocol/agents.md §A session opened again), and before "now", which
+/// stops the turn: on more tiles, with another sign-in, or both. The port of
+/// web/agent-switch-words.js (`RESTART`, `waitsWith`; the menu's own words for a
+/// sign-in alone), held to it by the same vectors.
+public struct RestartWords: Sendable, Equatable {
+    /// "Restarts on 3 tiles with Work when this turn ends".
+    public var line: String
+    public var now: String
+    public var title: String
+    public var body: String
+    public var ok: String
+    public static let cancel = AgentSwitchWords.cancel
+
+    /// `tiles`: how many it has then (0: the ones it has); `use`, `name`: what it signs in with then ("" the same).
+    public init(tiles n: Int, use: String = "", name: String = "") {
+        let with = Self.with(use: use, name: name)
+        body = AgentSwitchWords.confirmBody
+        guard n > 0 else {
+            line = AgentSwitchWords.pending(with)
+            now = AgentSwitchWords.switchNow
+            title = AgentSwitchWords.confirmTitle(with)
+            ok = AgentSwitchWords.confirmOk
+            return
+        }
+        let on = n == 1 ? "1 tile" : "\(n) tiles"
+        line = "Restarts on \(on)\(with.isEmpty ? "" : " with \(with)") when this turn ends"
+        now = "Restart now"
+        title = "Stop the turn and restart on \(on)?"
+        ok = "Stop and restart"
+    }
+
+    /// A sign-in after "with" and "to": a saved one's name, or what it is.
+    static func with(use: String, name: String) -> String {
+        if use.isEmpty { return "" }
+        if !name.isEmpty { return name }
+        switch use {
+        case SigninSwitch.home: return "its own login"
+        case SigninSwitch.connector: return "the workspace\u{2019}s models"
+        default: return "another sign-in"
+        }
     }
 }
