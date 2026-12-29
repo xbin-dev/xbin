@@ -829,6 +829,8 @@ shows **Reload held** with the number of changed files and **Reload now**.
 - **Build now** (`POST /tile-build`, `bx build`, Reload now) builds and
   reloads the tile at once, held or not, waits, and answers the result;
   what the hold withheld is built and cleared, and the tile stays held.
+  Its `reload` comes when the new version serves; one that fails has it
+  right before its `build-error`, so the failure stays on the tile's card.
   Concurrent calls share one build. It is judged as reload now is (the
   deployments authority table's `live-reload/now` row): a person with
   terminal level on the tile, or the tile's own terminal and agent

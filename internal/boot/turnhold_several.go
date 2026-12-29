@@ -22,8 +22,8 @@ package boot
 //     (settleSaves): a tile saved in the last moment would go live by itself
 //     otherwise.
 //   - A tile that fails has its pages reloaded right before that is said, as
-//     after any save (goTogether): a reload ends a failure for whoever shows
-//     one.
+//     after any save (reloading, turnhold.go): a reload ends a failure for
+//     whoever shows one.
 
 import (
 	"cmp"
@@ -34,7 +34,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
@@ -57,7 +56,7 @@ const (
 type together interface {
 	Together(ctx context.Context, cs []runner.Change, now bool, each func(i int, res runner.BuildResult))
 	ChangedSaved(c *registry.Component, dep string, saved time.Time)
-	BeforeError(tile, dep string, do func()) (cancel func())
+	saysErrors
 }
 
 // several is what the hooks of a session on several tiles need.
@@ -79,7 +78,7 @@ type several struct {
 // wireSeveral is setupTurnHold's part for sessions on several tiles.
 func (st *State) wireSeveral(t *turnhold.Tracker, gate liveGate) {
 	sv := &several{reg: st.Reg, gate: gate, hub: st.Hub, run: st.Run,
-		failing: func(tile, dep string) string { return st.Run.DeploymentStatus(tile, dep).Error },
+		failing: st.buildFailure,
 		waits:   func(tile string) bool { h := t.StatusOf(tile); return h.Held && h.Changed > 0 }}
 	st.several = sv
 	t.Settle = st.settleSaves
@@ -196,34 +195,22 @@ func (g checkedGate) GuardBatch(c *registry.Component, dep string, restart bool,
 	})
 }
 
-// goTogether builds targets as one change, has the pages of each reload once,
-// and calls each with how it went. The pages of all reload after they took
-// over. Those of one that fails reload right before that is said, which is
-// the order after any save: a reload that came later would say that all is
-// well. A failure that was said before this began, by a build that somebody
-// asked for, is said again after the reload.
+// goTogether builds targets as one change, has the pages of each reload once
+// (reloading), and calls each with how it went. The pages of all reload after
+// they took over, those of one that fails right before that is said.
 func (sv *several) goTogether(ctx context.Context, targets []liveTarget, now bool, as func(liveTarget) runner.Change, each func(liveTarget, runner.BuildResult)) {
 	slices.SortFunc(targets, func(a, b liveTarget) int { return cmp.Compare(a.c.Path, b.c.Path) })
 	cs := make([]runner.Change, len(targets))
-	said := make([]atomic.Bool, len(targets))
+	built := make([]func(context.Context, runner.BuildResult), len(targets))
 	for i, lt := range targets {
 		cs[i] = as(lt)
-		defer sv.run.BeforeError(lt.c.Path, lt.dep, func() {
-			said[i].Store(true)
-			sv.hub.Publish(lt.event())
-		})()
+		var cancel func()
+		built[i], cancel = lt.reloading(sv.run, sv.hub, sv.failing)
+		defer cancel()
 	}
 	sv.run.Together(ctx, cs, now, func(i int, res runner.BuildResult) {
-		lt := targets[i]
-		if res.OK || !said[i].Load() {
-			sv.hub.Publish(lt.event())
-			if !res.OK && !res.Stopped && ctx.Err() == nil && sv.failing != nil {
-				if why := sv.failing(lt.c.Path, lt.dep); why != "" {
-					sv.hub.Publish(lt.failure(why))
-				}
-			}
-		}
-		each(lt, res)
+		built[i](ctx, res)
+		each(targets[i], res)
 	})
 }
 

@@ -1190,6 +1190,10 @@ changed files and offers **Reload now**, one click. Nothing else changes:
   /workspace-settings` and its event (old consoles and `bx settings` list
   the settings they know), and `bx build` (rule 6). Old clients that ignore
   the event still get the `reload` at the turn's end.
+- **A build now that fails** sends its `reload` right before the
+  `build-error`, in the order of a save. It sent it last, which every
+  client takes as the end of the failure: the card showed the page as if
+  all were well. The two events and what they carry are the same.
 - **The setting.** `agentTurnHold` (on by default; `bx settings set
   agent-turn-hold off`, or the settings window's Workspace → Coding agents)
   restores the old behaviour: every save reloads and rebuilds at once,

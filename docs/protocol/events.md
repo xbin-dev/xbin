@@ -111,6 +111,16 @@ required). JSON text frames:
                                                      // op request | approval | changeset | state; refetch that list
 ```
 
+**A tile that doesn't build or start.** Its `reload` always comes before its
+`build-error` (and op `reload` before op `build`'s phase `error`): a `reload`
+after a failure means that the failure is over. A save's comes before the build.
+A build that is asked for (`POST /tile-build`, `bx build`, the coding agent's
+`tile_build`, the tile window's Reload now) reloads the pages once the new
+version serves, or right before it says that there is none: `build-start`,
+`reload`, `build-error`. Several tiles that go live together do the same
+([runtime.md](/docs/protocol/runtime.md#several-tiles-go-live-together)). An xbind
+from before that sent a failed build's `reload` last.
+
 **Tile deployments** ([tile-deployments.md](/docs/tile-deployments.md)).
 Today's types speak only of a tile's primary, whichever deployment it is,
 with the bare path; no event ever carries a qualified `component`, and
