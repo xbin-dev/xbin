@@ -31,6 +31,7 @@ type wsTileView struct {
 	} `json:"report"`
 	Alerts  []string           `json:"alerts"`
 	Backend *wsTileViewBackend `json:"backend"`
+	Saved   *wsTileSaved       `json:"saved"` // whether what is saved in it runs (ws_live.go)
 	Wiring  bool               `json:"wiring"`
 	Unmet   bool               `json:"unmet"` // without Wiring: a required slot unbound or a use not granted
 	Slots   []struct {

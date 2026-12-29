@@ -99,7 +99,7 @@ func wsAgentTools() []coordTool {
 			Parameters:  obj([]string{"agent"}, map[string]any{"agent": agent})}},
 			Run: wsTool(wsAgentResultTool)},
 		{Spec: toolSpec{Type: "function", Function: funcDef{Name: "tile_agent_result",
-			Description: "Where a tile agent stands and what it left, in one read: its state now — starting, working, waiting for your person (and on what), ended its turn, failed or stopped — its last line and whether messages of yours are held behind your person's answer; and once a turn ended, its final answer, the files it changed as a count of lines (never the code) — on several tiles a line for each, with whether what changed there runs — and the commands it ran to check with how each ended. A read. " +
+			Description: "Where a tile agent stands and what it left, in one read: its state now — starting, working, waiting for your person (and on what), ended its turn, failed or stopped — its last line and whether messages of yours are held behind your person's answer; and once a turn ended, its final answer, the files it changed as a count of lines (never the code) — on several tiles a line for each, with whether what changed there runs: it waits for that, two minutes at most — and the commands it ran to check with how each ended. A read. " +
 				"You are told of changes anyway; use it when you need the state now, and before you tell your person the work is done — the report is the agent's own: check it against done-when, and say what you checked and what you didn't.",
 			Parameters: obj([]string{"agent"}, map[string]any{"agent": agent})}},
 			Run: wsTool(wsAgentResultTool)},
@@ -784,6 +784,13 @@ func wsAgentResultTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 	if row.Status == "starting" || (row.Status == "running" && !row.Waits) {
 		return wsAgentNow(ag, row) + " It has no result yet: you are told when its turn ends.", nil
 	}
+	runs, waited, again := ag.wsWentLive(ctx, s, row, row.all()) // what its turn saved, once that runs or doesn't (ws_live.go)
+	if again {
+		if row, err = ag.wsLiveAgent(ctx, s, fmt.Sprint(orAny(c.Args["agent"], ""))); err != nil {
+			return "", err
+		}
+		return wsAgentNow(ag, row) + " It went on by itself: xbin told it what doesn't run, or somebody wrote to it. It has no result yet: you are told when its turn ends.", nil
+	}
 	var rep wsAgentReport
 	var b strings.Builder
 	b.WriteString(wsAgentNow(ag, row) + "\n")
@@ -806,9 +813,7 @@ func wsAgentResultTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 		}
 	}
 	b.WriteString(wsAnswerSaid(row, rep))
-	if row.Tiles != "" {
-		b.WriteString(ag.wsEachTile(ctx, s, row, rep)) // what changed in each tile, and whether it runs (ws_several.go)
-	}
+	b.WriteString(ag.wsEachTile(row, rep, runs, waited)) // what changed in each tile, and whether it runs (ws_live.go)
 	if len(rep.Files) == 0 {
 		b.WriteString("Files changed: none reported.\n")
 	} else {

@@ -277,14 +277,14 @@ func wsNudgeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (str
 		return "", err
 	}
 	if dry {
-		return fmt.Sprintf("This would send tile agent #%d in %s xbin's %s words, exactly: «%s» No approval: none of your words go. Nothing was sent.", row.ID, row.Tile, preset, wsPlain(out.Text)), nil
+		return fmt.Sprintf("This would send tile agent #%d %s xbin's %s words, exactly: «%s» No approval: none of your words go. Nothing was sent.", row.ID, row.where(), preset, wsPlain(out.Text)), nil
 	}
 	ag.db.wsFailureVia(row.ID, "preset:"+preset, out.Turn)
 	_, _ = ag.db.q.Exec(`UPDATE ws_agents SET status='running', updated_ms=? WHERE id=? AND status IN ('failed','idle')`, nowMs(), row.ID)
 	wsArmPoll()
 	ag.wsChanged(s.Run, "agent")
-	return fmt.Sprintf("Sent tile agent #%d in %s on with xbin's %s words — no approval: none of yours went: «%s» It is working; you are told when it ends its turn or fails. If it fails the same way again, tell your person, with the error — don't send it on again.",
-		row.ID, row.Tile, preset, wsPlain(out.Text)), nil
+	return fmt.Sprintf("Sent tile agent #%d %s on with xbin's %s words — no approval: none of yours went: «%s» It is working; you are told when it ends its turn or fails. If it fails the same way again, tell your person, with the error — don't send it on again.",
+		row.ID, row.where(), preset, wsPlain(out.Text)), nil
 }
 
 // wsNudgeRefused is xbind's refusal of a preset as the tool answers it —

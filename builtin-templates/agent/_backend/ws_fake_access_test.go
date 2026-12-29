@@ -45,6 +45,9 @@ func (f *fakeXbin) TileStanding(_ context.Context, sid, tile string) (wsTileView
 	if v.Backend == nil {
 		v.Backend = &wsTileViewBackend{State: t.Status, Words: t.Status}
 	}
+	if v.Saved == nil {
+		v.Saved = &wsTileSaved{State: "live"}
+	}
 	if v.PRs == nil {
 		v.PRs = f.openPRs(tile)
 		v.PRsOpen = len(v.PRs)

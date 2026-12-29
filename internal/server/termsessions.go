@@ -194,6 +194,9 @@ func (s *Server) apiTermSessions(w http.ResponseWriter, r *http.Request) {
 					if rs := s.Term.AgentReturned(si.ID, p.Agent); len(rs) > 0 {
 						row["returned"] = rs
 					}
+					if s.TurnSettling != nil && s.TurnSettling(si.ID) { // its turn is over, and what it saved is still being built (tilesaved.go)
+						row["settling"] = true
+					}
 				}
 				if turn, last, ok := s.Term.AgentGlance(si.ID); ok {
 					row["turn"] = turn

@@ -249,7 +249,7 @@ GET    /delegate/start-defaults  the person's agent. [?tile=[&tiles=…]]
                                  a start on several, §A start on several
                                  tiles) → {tile,
                                  harness, harnesses: [{id, name, mode,
-                                 asks, net, api, needsTicket, noSignIn,
+                                 asks, net, netLabel?, api, needsTicket, noSignIn,
                                  signIn?, signInOffered?}], why?}: what a tile agent
                                  started there opens with; noSignIn: it
                                  runs on the workspace's LLM connector, no
@@ -431,6 +431,8 @@ replaces, so it reaches nothing those don't (D246):
  owner?: {kind: user | org | workspace, id?, name?},
  backend: {state, error?, restarts?, retry?: {attempt, of, at},
            flag?: "crash-loop" | "retrying" | "failed", lifecycle?, words},
+ saved?: {state: live | building | failed | held | paused | branch,
+          why?, serves?, deployment?},
  report?: {level, message}, alerts?: [string],
  wiring, unmet?, slots: [{slot, kind, service?, required, multi?, bound?}],
  uses: [{target, role, granted?, pending?}],
@@ -455,6 +457,7 @@ replaces, so it reaches nothing those don't (D246):
 | report, alerts | `GET /tile-report`'s row; `GET /tile-status`'s alerts about the tile | read |
 | owner | `GET /components`' `owner`; a person's display name only where the account lookup gives it (§A person's access) or for themselves, an org's for an org of theirs (the map's `orgs`) | read |
 | backend | `GET /tile-status`'s row of the primary, in words: a crash loop is "keeps exiting: …", a start that retries (D242) "crashing on start: … — xbin starts it again by itself (attempt 2 of 3) at …" | read |
+| saved | whether what is saved in the tile is what runs, from what xbind knows of its builds (`GET /tile-build`): `live`; `building` — being built or started, or about to be; `failed` — it doesn't build or start, `why` in the compiler's or the start's words, `serves: true` while the version before it serves on; `held` — an agent session works on the tile, it goes live when that one stops; `paused` — the tile's live reload is paused, it reaches nothing; `branch` — it goes to a deployment that is assigned a branch, while the work tree is on that one. `deployment`: where saves go, where that isn't the one people use | read |
 | slots' `bound`, uses' `granted` / `pending` (`wiring: true`) | this agent's own `GET /bindings` and `GET /grants` — admin reads, as they answer the person; a bound tile the conversation can't see (outside its scope, kept out by its orgs' rules) is `"another tile"`, one it can taints it with its orgs | an admin of the workspace or of an org who lets their agent read admin state (§Change sets); for an org admin, a tile they write or one their org owns. Without it, `unmet: true` alone says a required slot is unbound or a use isn't granted |
 | slots declared, provides, exposes | the manifest (`GET /code/file?file=xbin.json`) | read |
 | `cron` | `GET /cron/jobs` as the person's terminal on the tile lists its own — the one part no delegate read gives (`GET /cron/jobs` is never delegated), said at `GET /logs`' gate, whose lines tell of the same runs; a name past 64 characters cut short | a workspace admin, or terminal level (on a partitioned tile, whose terminals list their partition's: an admin) |
@@ -1696,8 +1699,17 @@ its page get the request without them. For a tile
 call `preview.standing` is `{call, tile}`: xbind's sentence for what each
 standing scope would allow from then on — show the one the person is about
 to choose. For a session start `preview.session` is `{tile, provider,
-providerName, mode, asks, options, net, api, vm, gpu, model, name,
-resume}`: the harness and mode the session **will** run in — a resumed
+providerName, mode, asks, options, net, netLabel?, api, vm, gpu, model,
+name, resume}`. `net` is the network scope its session gets — on all of its
+tiles, the default there where the start names none, what the person may have
+where it names more — and `netLabel` that scope's name ("internet", "org
+network (devs)", "offline"); say "no internet" only of `none`. `api`: it
+holds a token for its tiles' APIs. Each coding agent in `choices`, a plan's
+`start` and `GET /delegate/start-defaults` say theirs the same. Without a
+`netLabel` nothing more is known than what was asked for (`net` "": the
+default): a request that an older xbind filed, a plan's line on a tile whose
+network can't be said before it is there. The harness and mode are the ones
+the session **will** run in — a resumed
 session's harness from its history, its mode the history's too unless
 that is a bypass (explicit) one: then the harness's work mode, with
 `resumeModeNotTaken` naming what it was in (D251 review M2) — and every
@@ -1870,7 +1882,11 @@ with `reason`, and a notice says it ([agents.md](/docs/protocol/agents.md));
 the agent's own read of its sessions (`GET /term/sessions?compact=1`)
 carries `returned: [{id, text, reason, at}]`, its own held messages the
 session didn't take; sending one then takes a message approval, as any
-message to such a session does. A mode switch a client asked for that
+message to such a session does. The same read says `settling: true` of a
+session whose turn is over while what it saved in its tiles is still being
+built and started — two minutes at most. What a turn did is told truly only
+after that, so the agent's backend has a notice for the session both times:
+when its status changed, and once it settled. A mode switch a client asked for that
 the coding agent hasn't answered yet counts as the session's mode too —
 at that delivery and at the send gate.
 
@@ -3070,7 +3086,7 @@ and its items carry, beside a change set's:
   forbids briefing a session there or when it is over, and the tile agent
   is that conversation's to follow (`out: {session}`; a creation's `out`
   is `{path}`). The line is pinned (`pin`) to all of what was shown — the
-  coding agent, the mode, the network, the API access: a start that would
+  coding agent, the mode, the network: a start that would
   resolve to another network by the time it is applied (a preference
   changed; the org rules of a tile the plan itself made) is `stale`.
 - Every tile a line names — the tile it changes, a binding's providers,
