@@ -108,6 +108,8 @@ final class XbinSeveralApprovalTests: XCTestCase {
     /// At the largest text and on an iPad the rows stay whole.
     @MainActor
     func test03DemoLargestText() throws {
+        let once = try launch("light") // (signed in at the ordinary size)
+        once.app.terminate()
         let e = try E2E(self)
         e.wsDemo("several")
         e.app.launchArguments += ["-XbinAppearance", "light", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]

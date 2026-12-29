@@ -2173,6 +2173,35 @@ plans/agent-fanout.md §4-§5, the app's part of docs/protocol/agents.md
   it with primitives (builtin-templates/agent/native/flow.js), and the fake
   agent's `workflow N`. Shots `flow-*.png`.
 
+### Sessions on several tiles (D441)
+
+- **One type answers "is this session on this tile"**: XbinTerm's
+  `SessionTiles` (first, others), asked by every list, badge, strip and
+  launcher; `TilePick` is the list of *Add tiles*. Their words, and which
+  tiles a permission request is about (XbinAgent's `TilePlace`), are the
+  web's web/several.js and several-place.js, held by `node
+  native/tools/several-words.mjs` (it writes `several-words.json` and
+  `several-places.json`; `make js-test` fails while they are stale).
+- **Where each tile stands** (`TileStanding`, `SessionTilesModel`): the
+  events since the socket opened, else what xbind says: a build under way in
+  `GET /components`, a failure in `GET /tile-build`'s `failed` — an old
+  version may be serving, which no listing tells apart. `buildHeard` is
+  emptied when the socket opens again.
+- **A start the workspace agent asks for** (`SeveralWords`,
+  `AgentApprovalTiles.swift`): the rows come from the request as it first
+  came, everything else from the request read again for the ticks left
+  (`GET …?tiles=`); Allow waits for that answer and until each row's end was
+  on screen. The body names the tiles and says `knows: ["tiles"]`; trusting
+  says the bases shown (`seen.trust`). No row and no notification allows one.
+- **Trying it**: `-XbinAgentDemo several` (AgentDemoSeveral.swift): six
+  tiles, one more for a running session, a plan's line, each held as xbind
+  holds it.
+- **UI tests**: `XbinSeveralTilesTests` (test06, the home question, needs
+  `XBIN_E2E_XBIND_ARGS="--isolate --rootfs …"`), `XbinSeveralTilesStatesTests`
+  (five tiles in five states the app never heard of, fifty tiles, a group of
+  requests, a picture two tiles have), `XbinSeveralApprovalTests` (the demo),
+  `XbinSeveralApprovalLiveTests` (`XBIN_E2E_WSAGENT=1`).
+
 ### Scheduled tile-agent jobs (D346)
 
 The app's half of docs/agent-jobs.md (the web's agent-jobs.js,
