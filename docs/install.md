@@ -110,10 +110,11 @@ The installer is interactive and idempotent (re-run to upgrade). It:
 - **Lets AppArmor's `fusermount3` mount encrypted resources** under the
   workspace, with one marked block in `/etc/apparmor.d/local/fusermount3`,
   replaced in place on every run.
-- **Raises the server's limit of FUSE mounts** in `/etc/fuse.conf`
-  (`mount_max`), where each encrypted volume counts, and allows container
-  stores there (`user_allow_other`). It keeps a higher limit and every other
-  line. A user install can't write the file and prints the command instead.
+- **Raises the server's limit of FUSE mounts** at the end of
+  `/etc/fuse.conf` (`mount_max`; openSUSE has `/etc/fuse3.conf`), where each
+  encrypted volume counts, and allows container stores there
+  (`user_allow_other`). It keeps a higher limit and every line that is there.
+  A user install can't write the file and prints the command instead.
 - **Turns VM sandboxes on** for a workspace that has no VM policy yet:
   terminals, plus backends where KVM is usable. It never touches a policy an
   admin set.
@@ -156,7 +157,11 @@ backup, say) stays root's: hand it over yourself with
 keep files of their own users.
 
 Uninstall with `systemctl disable --now xbin && rm
-/etc/systemd/system/xbin.service && userdel -r xbin`.
+/etc/systemd/system/xbin.service && userdel -r xbin`. What the installer set
+in files of the system stays until you take it out: `/etc/sysctl.d/99-xbin.conf`,
+`/etc/modules-load.d/xbin.conf`, `mount_max` and `user_allow_other` at the end
+of `/etc/fuse.conf`, and on Ubuntu the marked block in
+`/etc/apparmor.d/local/fusermount3`.
 
 ## First login, then an account, then lock the door
 

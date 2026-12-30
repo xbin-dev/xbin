@@ -70,7 +70,8 @@ plan (D110):
   stock profile leaves them out on purpose) — mounts and unmounts work.
 - **Room for FUSE mounts.** A user that isn't root, as xbind's, gets no
   further FUSE mount once the server has `mount_max` of them
-  (`/etc/fuse.conf`; 1,000 where it doesn't say), everybody's counted. Each
+  (`/etc/fuse.conf`, openSUSE's `/etc/fuse3.conf`; 1,000 where it doesn't
+  say), everybody's counted. Each
   encrypted volume of a tile is one (a sandbox's root isn't: it is mounted
   inside the sandbox). The installer appends `mount_max = 20000` where the
   file has none or a lower one (its last one counts), and `user_allow_other`,
