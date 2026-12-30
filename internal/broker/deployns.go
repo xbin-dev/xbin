@@ -693,25 +693,12 @@ func (b *Broker) eachNamespace(fn func(id nsID)) {
 	}
 }
 
-// SweepNamespaces reconciles the namespaces on disk with their claimants
-// (08-data §9.3; NP-08-14), at boot after the plane's answers are installed
-// and after every structure change. A crashed act becomes partial (§8.5); an
-// unclaimed namespace is unmounted and marked orphaned, and deleted after
-// nsOrphanGrace unless a claimant reappears. main's is never collected;
-// without the plane's answers nothing is orphaned.
-func (b *Broker) SweepNamespaces() {
-	now := time.Now()
-	b.eachNamespace(func(id nsID) {
-		if err := b.sweepOne(id, now); err != nil {
-			slog.Warn("namespace sweep", "scope", id.scope, "deployment", id.dep, "err", err)
-		}
-	})
-	b.sweepPartitionNamespaces(now) // user partitions' namespaces, by their own rules (partitionns.go)
-}
-
+// sweepOne reconciles namespace id with its claimants (SweepNamespaces,
+// nssweep.go, which says when).
 func (b *Broker) sweepOne(id nsID, now time.Time) error {
 	release, err := b.holdNS(id, nsSweeping)
 	if err != nil {
+		b.sweeps.left.Add(1)
 		return nil // an act holds it: nothing to reconcile now
 	}
 	defer release()
@@ -721,12 +708,16 @@ func (b *Broker) sweepOne(id nsID, now time.Time) error {
 	}
 	claimed, stamp := b.DeploymentsOf == nil || len(b.claimants(id.scope, id.dep)) > 0, nowStamp(now)
 	note := func(op string, set func(m *nsMeta)) error {
-		return b.updateNS(id, false, func(m *nsMeta) {
+		err := b.updateNS(id, false, func(m *nsMeta) {
 			set(m)
 			if op != "" {
 				m.History = append(m.History, nsEvent{Op: op, At: stamp, Error: m.Error})
 			}
 		})
+		if err == nil {
+			b.sweeps.marked.Add(1)
+		}
+		return err
 	}
 	switch {
 	case m.Busy == nsRemoving && !claimed:

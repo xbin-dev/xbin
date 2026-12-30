@@ -324,6 +324,7 @@ func (b *Broker) PartitionUserDeleted(userID, uid string) {
 func (b *Broker) orphanPartitionNS(id nsID, event, stamp string) {
 	release, err := b.holdNS(id, nsSweeping)
 	if err != nil {
+		b.sweeps.left.Add(1)
 		return // an act holds it: the next sweep judges it again
 	}
 	defer release()
@@ -334,10 +335,13 @@ func (b *Broker) orphanPartitionNS(id nsID, event, stamp string) {
 		m.Partition.Orphan, m.Orphaned = event, stamp
 		m.History = append(m.History, nsEvent{Op: "orphaned", At: stamp, Error: event})
 	})
-	if err == nil {
-		slog.Warn("partition data orphaned", "scope", id.scope, "deployment", id.dep, "partition", id.pkey, "event", event,
-			"deletes", nowStamp(time.Now().Add(partitionRetention)))
+	if err != nil {
+		b.sweeps.left.Add(1)
+		return
 	}
+	b.sweeps.marked.Add(1)
+	slog.Warn("partition data orphaned", "scope", id.scope, "deployment", id.dep, "partition", id.pkey, "event", event,
+		"deletes", nowStamp(time.Now().Add(partitionRetention)))
 }
 
 // partitionOrphanEvent is the event that orphans namespace id, whose
@@ -392,11 +396,16 @@ func (b *Broker) partitionOrphanEvent(id nsID, m nsMeta) string {
 // never while its tile is paused (pending or invalid: a manager decides).
 func (b *Broker) sweepPartitionNamespaces(now time.Time) {
 	err := b.eachPartitionNamespace("", func(id nsID) {
+		if b.sweeps.ending.Load() {
+			return
+		}
 		if err := b.sweepPartitionOne(id, now); err != nil {
+			b.sweeps.left.Add(1)
 			slog.Warn("partition namespace sweep", "scope", id.scope, "deployment", id.dep, "partition", id.pkey, "err", err)
 		}
 	})
 	if err != nil {
+		b.sweeps.left.Add(1)
 		slog.Warn("partition namespace sweep", "err", err)
 	}
 	b.sweepPartitionRecords(now) // their records, registrations and vaults (partitionrecords.go)
@@ -413,6 +422,7 @@ func (b *Broker) sweepPartitionOne(id nsID, now time.Time) error {
 		act := m.Busy
 		release, err := b.holdNS(id, nsSweeping)
 		if err != nil {
+			b.sweeps.left.Add(1)
 			return nil
 		}
 		defer release()
@@ -461,15 +471,20 @@ func (b *Broker) sweepPartitionOne(id nsID, now time.Time) error {
 func (b *Broker) reclaimPartitionNS(id nsID, stamp string) error {
 	release, err := b.holdNS(id, nsSweeping)
 	if err != nil {
+		b.sweeps.left.Add(1)
 		return nil
 	}
 	defer release()
-	return b.updateNS(id, false, func(m *nsMeta) {
+	err = b.updateNS(id, false, func(m *nsMeta) {
 		if m.Partition != nil {
 			m.Partition.Orphan, m.Orphaned = "", ""
 			m.History = append(m.History, nsEvent{Op: "claimed", At: stamp})
 		}
 	})
+	if err == nil {
+		b.sweeps.marked.Add(1)
+	}
+	return err
 }
 
 // cmpErr is err, or alt when err is nil.

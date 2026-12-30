@@ -345,6 +345,9 @@ func (b *Broker) eachPartitionRecord(tile string, fn func(d partitionDirOf, rec 
 // between the records and the namespaces.
 func (b *Broker) rebuildPartitionRecords() {
 	_ = b.eachPartitionNamespace("", func(id nsID) {
+		if b.sweeps.ending.Load() {
+			return
+		}
 		m, ok, err := b.readNS(id)
 		if err != nil || !ok || m.Partition == nil || m.Partition.User == "" || m.Partition.UID == "" ||
 			util.PartitionKey(m.Partition.User, m.Partition.UID) != id.pkey {
@@ -362,6 +365,7 @@ func (b *Broker) rebuildPartitionRecords() {
 			return
 		}
 		if b.partitionPaused(cmp.Or(pi.Tile, id.scope), id.dep) {
+			b.sweeps.left.Add(1)
 			return // a switch may be deleting it (the records' wipe holds this lock): the next sweep
 		}
 		rec := partitionRecord{Schema: partRecordSchema, Tile: cmp.Or(pi.Tile, id.scope), Dep: id.dep, User: pi.User, UID: pi.UID,
@@ -370,6 +374,7 @@ func (b *Broker) rebuildPartitionRecords() {
 			rec.State, rec.Reason, rec.Orphaned = partStateOrphaned, pi.Orphan, m.Orphaned
 		}
 		if err := writePartitionRecordAt(dir, rec); err != nil {
+			b.sweeps.left.Add(1)
 			slog.Warn("partitions: rebuilding a partition record from its namespace", "dir", dir, "err", err)
 		}
 	})
@@ -436,9 +441,11 @@ func (b *Broker) markPartitionRecord(d partitionDirOf, event, stamp string) {
 		rec.State, rec.Orphaned = partStateActive, ""
 	}
 	if err := writePartitionRecordAt(d.dir, rec); err != nil {
+		b.sweeps.left.Add(1)
 		slog.Warn("partitions: a partition record", "dir", d.dir, "err", err)
 		return
 	}
+	b.sweeps.marked.Add(1)
 	if event != "" {
 		slog.Warn("partition orphaned", "tile", rec.Tile, "partition", d.pkey, "event", event,
 			"deletes", nowStamp(time.Now().Add(partitionRetention)))
@@ -455,6 +462,9 @@ func (b *Broker) sweepPartitionRecords(now time.Time) {
 	b.rebuildPartitionRecords()
 	stamp := nowStamp(now)
 	err := b.eachPartitionRecord("", func(d partitionDirOf, rec partitionRecord) {
+		if b.sweeps.ending.Load() {
+			return
+		}
 		ev := b.partitionOrphanEvent(partNS(rec.Tile, rec.Dep, d.pkey), nsMeta{Partition: &nsPartition{
 			User: rec.User, UID: rec.UID, Tile: rec.Tile, Created: rec.Created}})
 		switch {
@@ -478,12 +488,14 @@ func (b *Broker) sweepPartitionRecords(now time.Time) {
 		}
 		// the whole partition: its terminals, log and other planes' stores too, its subkey erased (partitionops.go)
 		if _, err := b.dropOnePartition(rec.Tile, rec.Dep, d.pkey, "partition swept: "+rec.Reason, ""); err != nil {
+			b.sweeps.left.Add(1)
 			slog.Warn("partition sweep", "tile", rec.Tile, "partition", d.pkey, "err", err)
 			return
 		}
 		slog.Info("partition deleted: orphaned past the retention", "tile", rec.Tile, "partition", d.pkey, "event", rec.Reason)
 	})
 	if err != nil {
+		b.sweeps.left.Add(1)
 		slog.Warn("partition record sweep", "err", err)
 	}
 }

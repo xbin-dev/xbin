@@ -47,6 +47,7 @@ func (st *State) serve(ctx context.Context) error {
 		// deleted tiles' wipes: one timer over the records (D352); the first
 		// pass gives a wipe already due 24 hours from this start
 		brk.StartTileWipes(broker.EnvWipeOptions())
+		brk.StartNamespaceSweeps() // …and the data namespaces' clock (broker/nssweep.go)
 	}
 
 	// Gateway socket: element backends call other elements / xbin APIs here
@@ -200,6 +201,7 @@ func (st *State) serve(ctx context.Context) error {
 	st.turnHold.Close()
 	if brk != nil {
 		brk.StopTileWipes() // a wipe's step under way is cut at its next check; the next start goes on (D352)
+		brk.StopNamespaceSweeps()
 	}
 
 	run.GoVersions.Stop()   // the D166 check's lists end with xbind; a first pass resumes on the next boot
@@ -295,9 +297,9 @@ func watchLoop(w *watch.Watcher, reg *registry.Registry, hub *events.Hub, run *r
 			slog.Warn("rescan", "err", err)
 		}
 		brk.Provision()
-		brk.SweepNamespaces() // after Provision, never inside it: the plane's answers must exist
-		brk.RefreshPending()  // new `uses` requests → notify approvers (D33)
-		reconcileIngress()    // manifest exposes / bindings may have changed on disk
+		brk.SweepMoved()     // the data of what came or went; after Provision, never inside it: the plane's answers must exist
+		brk.RefreshPending() // new `uses` requests → notify approvers (D33)
+		reconcileIngress()   // manifest exposes / bindings may have changed on disk
 		brk.RefreshLimitAsks()
 		for _, p := range deps.Reconcile(reg) {
 			slog.Debug("deps", "problem", p)
