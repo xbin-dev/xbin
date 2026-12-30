@@ -666,6 +666,7 @@ func (r *Registry) Rescan() error {
 		slog.Warn("tile names: directories could not be read for a reason that says nothing: what is beneath them is kept as last read, or not yet read, until a scan reads them (bx tile-names)",
 			"dirs", len(sc.pending), "first", strings.Join(first, " | "))
 	}
+	byPath := sortedByPath(comps)
 	r.mu.Lock()
 	r.warnWorkspaceResources(ws)
 	r.keys.held = held
@@ -680,8 +681,7 @@ func (r *Registry) Rescan() error {
 	if r.wsEdits != edits {
 		ws = r.workspace // written since it was read above: that one is the newer, and the next write would put the older back in the file
 	}
-	r.components, r.scopes, r.workspace, r.sealed, r.nameRefused = comps, scopes, ws, sealed, nameRefused
-	r.byPath = sortedByPath(comps)
+	r.components, r.byPath, r.scopes, r.workspace, r.sealed, r.nameRefused = comps, byPath, scopes, ws, sealed, nameRefused
 	r.wsv.cur.Store(nil)
 	r.mu.Unlock()
 	if r.names.generation()+1 != r.lookedGen.Load() {

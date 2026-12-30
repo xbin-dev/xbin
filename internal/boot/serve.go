@@ -297,7 +297,6 @@ func watchLoop(w *watch.Watcher, reg *registry.Registry, hub *events.Hub, run *r
 			slog.Warn("rescan", "err", err)
 		}
 		brk.Provision()
-		brk.SweepMoved()     // the data of what came or went; after Provision, never inside it: the plane's answers must exist
 		brk.RefreshPending() // new `uses` requests → notify approvers (D33)
 		reconcileIngress()   // manifest exposes / bindings may have changed on disk
 		brk.RefreshLimitAsks()
@@ -314,6 +313,7 @@ func watchLoop(w *watch.Watcher, reg *registry.Registry, hub *events.Hub, run *r
 		routeBatch(reload, restart, dp, hub, func(c *registry.Component, dep string) { run.ChangedSaved(c, dep, saved[c.Path]) }, heldBatch(hold, reg, ev.Paths, saved))
 		notePaused(hold, dp, reload) // (turnhold_several.go)
 		run.WakeAlwaysOn()           // a new tile, or the flag added
+		brk.SweepMoved()             // the data of what came or went: last, so that no reload waits for it (never inside Provision: the plane's answers must exist)
 		w.Handled()                  // what the watcher's Activity counts (the end-to-end tests' settle)
 	}
 }
