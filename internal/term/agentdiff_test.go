@@ -241,21 +241,24 @@ func TestAgentSessionFilesChanged(t *testing.T) {
 }
 
 // slowGit puts a git first on PATH that waits delay before each diff-tree,
-// and fails the diff-trees with the argument fail ("" none): the shape of a
-// confined git on a loaded machine, where every run is a sandbox and takes
-// seconds.
-func slowGit(t *testing.T, delay time.Duration, fail string) {
+// and fails the diff-trees with the argument that <work tree>.fails holds,
+// where that is there: the shape of a confined git on a loaded machine, where
+// every run is a sandbox and takes seconds.
+func slowGit(t *testing.T, delay time.Duration) {
 	t.Helper()
 	real, err := exec.LookPath("git")
 	if err != nil {
 		t.Skip("no git")
 	}
 	dir := t.TempDir()
-	failing := ""
-	if fail != "" {
-		failing = `case " $* " in *" ` + fail + ` "*) exit 1 ;; esac`
-	}
-	script := fmt.Sprintf("#!/bin/sh\ncase \" $* \" in *\" diff-tree \"*) sleep %.2f; %s ;; esac\nexec %s \"$@\"\n", delay.Seconds(), failing, real)
+	script := fmt.Sprintf(`#!/bin/sh
+case " $* " in *" diff-tree "*)
+	sleep %.2f
+	for a; do case "$a" in --work-tree=*) at=${a#--work-tree=} ;; esac; done
+	if [ -f "$at.fails" ]; then case " $* " in *" $(cat "$at.fails") "*) exit 1 ;; esac; fi ;;
+esac
+exec %s "$@"
+`, delay.Seconds(), real)
 	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -278,14 +281,26 @@ func endSnapper(s *snapper) {
 }
 
 func TestSnapperSlowGitStillReports(t *testing.T) {
+	// (three steps take more than one budget, and each has two seconds to
+	// spare; side by side they take as long as one)
 	was := diffTimeout
-	diffTimeout = time.Second
-	defer func() { diffTimeout = was }()
+	diffTimeout = 3 * time.Second
+	t.Cleanup(func() { diffTimeout = was }) // (once those below are over)
+	slowGit(t, 1100*time.Millisecond)
 	for _, fail := range []string{"", "-p", "--name-status"} {
 		t.Run("fail="+fail, func(t *testing.T) {
-			work := t.TempDir()
+			t.Parallel()
+			work := filepath.Join(t.TempDir(), "w")
+			if err := os.Mkdir(work, 0o755); err != nil {
+				t.Fatal(err)
+			}
 			if err := os.WriteFile(filepath.Join(work, "a.txt"), []byte("a\n"), 0o644); err != nil {
 				t.Fatal(err)
+			}
+			if fail != "" {
+				if err := os.WriteFile(work+".fails", []byte(fail), 0o644); err != nil {
+					t.Fatal(err)
+				}
 			}
 			gitRepo(t, work)
 			got := make(chan agent.Event, 4)
@@ -295,7 +310,6 @@ func TestSnapperSlowGitStillReports(t *testing.T) {
 			}
 			defer endSnapper(s)
 			s.turnStart(10 * time.Second)
-			slowGit(t, 600*time.Millisecond, fail) // each step 0.6 of the budget
 			s.observe(ev(agent.EvToolCall, map[string]any{"id": "t1", "kind": "execute", "status": "in_progress"}))
 			if err := os.WriteFile(filepath.Join(work, "b.txt"), []byte("WRITTEN-IN-THE-CALL\n"), 0o644); err != nil {
 				t.Fatal(err)
@@ -312,7 +326,7 @@ func TestSnapperSlowGitStillReports(t *testing.T) {
 			select {
 			case e := <-got:
 				_ = json.Unmarshal(e.Data, &d)
-			case <-time.After(20 * time.Second):
+			case <-time.After(60 * time.Second):
 				t.Fatal("no files.changed: a slow git read as no changes")
 			}
 			if fail == "--name-status" {
