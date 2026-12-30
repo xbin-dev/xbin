@@ -16,8 +16,9 @@ package runner
 // them: at modulesPath, the same place in every sandbox. A tile that has a
 // cache from an xbind before this one saw them at the workspace's path, and
 // every package of its modules would be compiled again at another. Such a
-// tile keeps its place until its cache is of no more use: when it was
-// deleted, or was made with another Go than now (modulesPlace).
+// tile is built exactly as it was, with its own caches alone, which have it
+// all: until they are of no more use, when they were deleted or were made with
+// another Go than now (modulesPlace).
 
 import (
 	"encoding/json"
@@ -51,7 +52,7 @@ type goBuilds struct {
 // cacheUse is how a build uses the caches. The zero value: the tile's own
 // alone, each at its own path.
 type cacheUse struct {
-	constant bool        // its modules are at modulesPath
+	constant bool        // its modules are at modulesPath; nothing of the rest without
 	shared   sharedPaths // what of the server's caches it asks
 	// sources is the shared module cache that stands in for the tile's own,
 	// which has nothing to add: it holds all that the build's go.mod files
@@ -79,7 +80,7 @@ func (u cacheUse) binds() (out []sandbox.Bind) {
 			confine.At(u.shared.library, helperDir+"/library", true)) // bind-ok: a shared cache under .xbin/cache/go-shared: xbind's own, read-only in every build
 	}
 	for i, s := range u.shared.sqlite {
-		if u.constant && s.packages != "" {
+		if s.packages != "" {
 			out = append(out, confine.At(s.packages, sqliteAt(i), true)) // bind-ok: a shared cache under .xbin/cache/go-shared, as the library
 		}
 		out = append(out, confine.RO(s.downloads())) // bind-ok: the shared modules' downloads under .xbin/cache/go-shared: xbind's own
@@ -100,13 +101,9 @@ func (u cacheUse) env(gocache, modcache, proxy string) []string {
 	if u.shared.library == "" {
 		return out
 	}
-	prog := "GOCACHEPROG=" + helperDir + "/bx __go-cache "
-	if !u.constant {
-		prog += "-keep " // a tile from before: an xbind without shared caches would find Go's library gone
-	}
-	prog += helperDir + "/library"
+	prog := "GOCACHEPROG=" + helperDir + "/bx __go-cache " + helperDir + "/library"
 	for i, s := range u.shared.sqlite {
-		if u.constant && s.packages != "" {
+		if s.packages != "" {
 			prog += " " + sqliteAt(i)
 		}
 	}
@@ -185,8 +182,11 @@ func (r *Runner) cachesFor(gocache string, w *deps.Work) (u cacheUse, put *modul
 	if !known {
 		put = &p
 	}
-	u = cacheUse{constant: p.At == modulesPath, shared: r.sharedPaths()}
-	if u.constant && !p.Own && w != nil {
+	if p.At == "" {
+		return cacheUse{}, put // a tile from before is built as before
+	}
+	u = cacheUse{constant: true, shared: r.sharedPaths()}
+	if !p.Own && w != nil {
 		_, needs := w.Reads()
 		for _, s := range u.shared.sqlite {
 			if !slices.ContainsFunc(needs, func(m string) bool { return !slices.Contains(s.requires, m) }) {

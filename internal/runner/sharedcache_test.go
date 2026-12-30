@@ -155,14 +155,10 @@ func TestCachesOfABuild(t *testing.T) {
 		binds []sandbox.Bind
 		env   []string
 	}{
-		"nothing": {cacheUse{}, []sandbox.Bind{confine.RW("/t/go-build"), confine.RW("/t/mod")},
+		"a tile from before, or nothing shared": {cacheUse{}, []sandbox.Bind{confine.RW("/t/go-build"), confine.RW("/t/mod")},
 			[]string{"GOCACHE=/t/go-build", "GOMODCACHE=/t/mod", "GOPROXY=https://p"}},
 		"a new tile without shared caches": {cacheUse{constant: true}, []sandbox.Bind{confine.RW("/t/go-build"), confine.At("/t/mod", "/gomod", false)},
 			[]string{"GOCACHE=/t/go-build", "GOMODCACHE=/gomod", "GOPROXY=https://p"}},
-		"an old tile": {cacheUse{shared: all}, slices.Concat([]sandbox.Bind{confine.RW("/t/go-build"), confine.RW("/t/mod")}, helper,
-			[]sandbox.Bind{confine.RO("/s/q/mod/cache/download"), confine.RO("/s/p/mod/cache/download")}),
-			[]string{"GOCACHE=/t/go-build", "GOMODCACHE=/t/mod", proxies,
-				"GOCACHEPROG=/run/go-cache/bx __go-cache -keep /run/go-cache/library"}},
 		"a new tile": {cacheUse{constant: true, shared: all}, slices.Concat([]sandbox.Bind{confine.RW("/t/go-build"), confine.At("/t/mod", "/gomod", false)}, helper, both),
 			[]string{"GOCACHE=/t/go-build", "GOMODCACHE=/gomod", proxies,
 				"GOCACHEPROG=/run/go-cache/bx __go-cache /run/go-cache/library /run/go-cache/sqlite0 /run/go-cache/sqlite1"}},
