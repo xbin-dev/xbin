@@ -185,20 +185,28 @@ func TestCachesOfABuild(t *testing.T) {
 	}
 }
 
-// What a tile's build takes of what is there: Go's library as a new tile;
-// SQLite in the version that its go.mod files name, that of an xbind before or
-// after this one too; that version's sources in place of a module cache of its
-// own where they require nothing else. A tile from before takes nothing.
-func TestSharedForATile(t *testing.T) {
+// plainGo is an isolated xbind whose Go is new enough for shared caches and
+// whose operator has no settings for it. There is no rootfs: a confined run
+// fails.
+func plainGo(t *testing.T) {
+	t.Helper()
 	if tc, err := hostToolchain(); err != nil || !goAtLeast(tc.version, sharedGoMin) {
 		t.Skipf("no go 1.%d or later: %v", sharedGoMin, err)
 	}
 	for _, k := range []string{"XBIN_GO_CACHE", "GOFLAGS", "GOTOOLCHAIN", "GOAMD64", "GOARM64", "GOEXPERIMENT"} {
 		t.Setenv(k, "")
 	}
-	t.Setenv("XBIN_SDK_PATH", "/nowhere")
 	confine.Configure(t.TempDir())
-	defer confine.Configure("")
+	t.Cleanup(func() { confine.Configure("") })
+}
+
+// What a tile's build takes of what is there: Go's library as a new tile;
+// SQLite in the version that its go.mod files name, that of an xbind before or
+// after this one too; that version's sources in place of a module cache of its
+// own where they require nothing else. A tile from before takes nothing.
+func TestSharedForATile(t *testing.T) {
+	plainGo(t)
+	t.Setenv("XBIN_SDK_PATH", "/nowhere")
 	root := t.TempDir()
 	i := strings.Index(sqliteMod, "\nrequire")
 	older := strings.Replace(sqliteMod, "modernc.org/sqlite v1.", "modernc.org/sqlite v1.0", 1)
@@ -272,14 +280,7 @@ func TestSharedForATile(t *testing.T) {
 // SQLite's part is made once a tile that was built names its version, and not
 // before: many servers have no such tile.
 func TestSQLiteIsMadeWhenATileNamesIt(t *testing.T) {
-	if tc, err := hostToolchain(); err != nil || !goAtLeast(tc.version, sharedGoMin) {
-		t.Skipf("no go 1.%d or later: %v", sharedGoMin, err)
-	}
-	for _, k := range []string{"XBIN_GO_CACHE", "GOFLAGS", "GOTOOLCHAIN", "GOAMD64", "GOARM64", "GOEXPERIMENT"} {
-		t.Setenv(k, "")
-	}
-	confine.Configure(t.TempDir()) // (no rootfs: what is tried fails)
-	defer confine.Configure("")
+	plainGo(t)
 	r := &Runner{Root: t.TempDir(), Isolate: true}
 	tried := make(chan bool, 8)
 	r.SetSharedGo(SharedGo{Bx: "/i/bx", MemFree: func() int64 { tried <- true; return 1 << 40 }})
@@ -301,6 +302,30 @@ func TestSQLiteIsMadeWhenATileNamesIt(t *testing.T) {
 	case <-tried:
 	case <-time.After(time.Minute):
 		t.Error("a tile that names SQLite was built, and nothing makes its part")
+	}
+}
+
+// Of two xbinds on one workspace the second leaves alone what the first is
+// making, which looks to it like something that a stop left half made.
+func TestOneXbindMakesTheSharedCaches(t *testing.T) {
+	plainGo(t)
+	root := t.TempDir()
+	first, second := &Runner{Root: root, Isolate: true}, &Runner{Root: root, Isolate: true}
+	second.SetSharedGo(SharedGo{Bx: "/i/bx", MemFree: func() int64 { t.Error("the second makes them too"); return 1 }})
+	half := filepath.Join(first.sharedDir(), sharedNew+"1")
+	first.SetSharedGo(SharedGo{Bx: "/i/bx", MemFree: func() int64 {
+		putIn(t, half, "x", "")
+		if err := second.makeShared(t.Context()); err == nil || !pathExists(filepath.Join(half, "x")) {
+			t.Errorf("the second: %v, and what the first is making is there: %v", err, pathExists(half))
+		}
+		return 1 // too little for anything
+	}})
+	if err := first.makeShared(t.Context()); err == nil || !strings.Contains(err.Error(), "it waits for") {
+		t.Errorf("the first: %v", err)
+	}
+	second.SetSharedGo(SharedGo{Bx: "/i/bx", MemFree: func() int64 { return 1 }})
+	if err := second.makeShared(t.Context()); err == nil || pathExists(half) {
+		t.Errorf("once the first is over: %v, and what it left is there: %v", err, pathExists(half))
 	}
 }
 

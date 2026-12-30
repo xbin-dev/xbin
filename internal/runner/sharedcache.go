@@ -56,7 +56,6 @@ import (
 	"github.com/xbin-dev/xbin/internal/cgroup"
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/deps"
-	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -320,8 +319,14 @@ func (r *Runner) makeOne(ctx context.Context, name string, mem int64, fill func(
 	}
 	// whole and on the drive before it has the name that says so: it is never
 	// looked over again
-	if err := fsutil.SyncFS(tmp); err != nil {
+	f, err := os.Open(tmp)
+	if err != nil {
 		return err
+	}
+	err = unix.Syncfs(int(f.Fd()))
+	f.Close()
+	if err != nil {
+		return fmt.Errorf("syncfs: %w", err)
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
