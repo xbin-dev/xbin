@@ -346,14 +346,16 @@ func (b *Broker) orphanPartitionNS(id nsID, event, stamp string) {
 
 // partitionOrphanEvent is the event that orphans namespace id, whose
 // ns.json is m, now: its tile no longer registered (tile-removed), or its
-// person's id held by someone else (user-deleted). The uid decides when
-// both the store and the record carry one: the same uid is the same
-// incarnation whatever the clocks say, another is someone else's. Only
-// without one does the time decide: a record created in a second before
-// the id's current holder was. A record made in the holder's own second
-// can't be told either way: kept, and logged for bx doctor. "" keeps it: a
-// missing record, an unknown person (bx doctor reports it), or anything
-// that can't be told.
+// person deleted, or their id held by someone else (user-deleted). A deleted
+// account's tombstone has its uid (users/retired.go): that says it also of what
+// the deletion couldn't mark, because xbind stopped in the middle of it, an act
+// held the data or the tile was away. The uid decides too when both the store
+// and the record carry one: the same uid is the same incarnation whatever the
+// clocks say, another is someone else's. Only without one does the time decide:
+// a record created in a second before the id's current holder was. A record made
+// in the holder's own second can't be told either way: kept, and logged for bx
+// doctor. "" keeps it: a missing record, an unknown person (bx doctor reports
+// it), or anything that can't be told.
 func (b *Broker) partitionOrphanEvent(id nsID, m nsMeta) string {
 	pi := m.Partition
 	if pi == nil {
@@ -364,6 +366,9 @@ func (b *Broker) partitionOrphanEvent(id nsID, m nsMeta) string {
 	}
 	if b.Users == nil {
 		return ""
+	}
+	if b.Users.WasRetired(pi.User, pi.UID) {
+		return orphanUserDeleted
 	}
 	u, ok := b.Users.Get(pi.User)
 	if !ok {

@@ -20,7 +20,9 @@ package broker
 //     looks every minute, and like a save it reads no file for that.
 //
 // Nothing gets lost in between: each sweep asks again who claims what, right
-// before it marks, clears or deletes.
+// before it marks, clears or deletes. (One thing waits for a sweep with another
+// reason, or the next start: somebody new under the id of an account that was
+// deleted without a tombstone, by an old xbind or by hand.)
 
 import (
 	"log/slog"

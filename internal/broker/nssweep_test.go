@@ -369,6 +369,52 @@ func TestWhatADeletedPersonHadGoesInTime(t *testing.T) {
 	}
 }
 
+// covers PD-26 — what a deleted person had goes though their deletion could mark
+// none of it: xbind stopped right after the account was gone, or the tile was away
+// (what it holds is marked for that then, and that mark goes when it is back).
+func TestWhatADeletionCouldNotMarkIsFound(t *testing.T) {
+	for _, away := range []bool{false, true} {
+		f := newSweepFx(t)
+		partitionUIDSeam = (*Broker).storedPartitionUID // (partFx puts it back)
+		uid, err := f.b.Users.EnsureUID("bob", "")
+		id := partNS("apps/docs", util.MainDeployment, util.PartitionKey("bob", uid))
+		if err == nil {
+			err = f.b.notePartitionNS(id, nsPartition{User: "bob", UID: uid})
+		}
+		if err == nil {
+			err = f.b.notePartition(partTarget{tile: "apps/docs", dep: util.MainDeployment, pkey: id.pkey, user: "bob", uid: uid}, false)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.ids = []nsID{id}
+		if away {
+			if err := os.RemoveAll(filepath.Join(f.root, "apps", "docs")); err != nil {
+				t.Fatal(err)
+			}
+			f.save()
+		}
+		if _, err := f.b.Users.Delete("bob"); err != nil {
+			t.Fatal(err)
+		}
+		if away {
+			f.b.PartitionUserDeleted("bob", uid)
+			f.write(map[string]string{"apps/docs/xbin.json": partFxFiles["apps/docs/xbin.json"], "apps/docs/scope.json": partFxFiles["apps/docs/scope.json"]})
+			f.save()
+		} else {
+			f.b.SweepNamespaces() // …at xbind's next start
+		}
+		f.save()
+		f.save()
+		if m, want := f.marks(), orphanUserDeleted+" "+orphanUserDeleted; m != want {
+			t.Fatalf("the tile was away %v: %q, want %q", away, m, want)
+		}
+		if got := f.look(f.up(id)); got != "1: gone gone" {
+			t.Errorf("the tile was away %v, 30 days later: %s", away, got)
+		}
+	}
+}
+
 // covers D127t — an act on a person's partition that ends between a sweep's two
 // questions, what the partition says of itself and who holds it, is no crash:
 // taken for one, the partition would be partial, for its person to reset.
