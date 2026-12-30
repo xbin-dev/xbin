@@ -88,13 +88,16 @@ func firstLine(b []byte) string {
 // environ is what the program gets of our environment: little, and few
 // threads, because hundreds of it run at once.
 //
-// It lives for a moment and needs no garbage collection. With one it would
-// stand still for a minute now and then: in Go 1.26 and 1.27 (seen in 1.26.0
-// to 1.27.5) a thread that goes into a long system call just when the world is
-// being stopped keeps its processor, and the thread that would take it away
-// sleeps for up to 60 seconds then (runtime: reentersyscall looks at
-// sched.gcwaiting before it is _Gsyscall, stopTheWorldWithSema looks once, and
-// sysmon sleeps while gcwaiting is set). That is nothing this test is about.
+// It lives for a moment and needs no garbage collection. With each one it may
+// stand still for a minute: in Go 1.26 and 1.27 (seen in 1.26.0 to 1.27.5) a
+// thread that goes into a long system call just when the world is being stopped
+// keeps its processor, and the thread that would take it away sleeps for up to
+// 60 seconds then (runtime: reentersyscall looks at sched.gcwaiting before it
+// is _Gsyscall, stopTheWorldWithSema looks once, and sysmon sleeps while
+// gcwaiting is set). That is nothing this test is about. gocryptfs still
+// collects by itself right after a mount, so it happens once in some ten
+// thousand states; an answer that comes just after the minute counts
+// (helper.isStuck).
 func environ() []string {
 	return []string{"PATH=" + os.Getenv("PATH"), "HOME=/", "GOMAXPROCS=2", "GOTRACEBACK=all", "GOGC=off", "GOMEMLIMIT=256MiB"}
 }
