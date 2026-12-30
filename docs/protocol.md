@@ -570,10 +570,10 @@ a time, sub-paths traversal-stripped. The native runtime document
   use (an open SSE stream isn't use) or sooner where its room is needed,
   limited per tile and workspace by the memory they take or a number that
   was set (503 `too many people's instances of <tile> are running; try again
-  shortly`), and wired as a non-primary deployment is: relayed egress under the tile's
-  policy, no host network, splice, roster, lan-ingress legs, ingress or
-  stream-slot dials. Its socket, token, log and cgroup are its own; its code
-  and build are the tile's. `XBIN_PARTITION` is set after
+  shortly`), and wired as a non-primary deployment is: relayed egress under
+  the tile's policy, no host network, splice, roster, lan-ingress legs,
+  ingress or stream-slot dials. Its socket, token, log and cgroup are its
+  own; its code and build are the tile's. `XBIN_PARTITION` is set after
   `XBIN_COMPONENT` (after `XBIN_DEPLOYMENT` when that is set, for a
   non-primary deployment whose code asks for partitions: `global`) and
   never on an unpartitioned tile.
