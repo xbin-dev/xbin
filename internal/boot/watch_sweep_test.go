@@ -1,10 +1,12 @@
 package boot
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,15 +17,16 @@ import (
 // of the data people's partitions keep, however many there are: that waits for
 // a tile that comes or goes, and then happens with that very change. Shown by
 // a partition of a tile that was never there, put on disk behind xbind's back:
-// a sweep would mark it.
+// a sweep would mark it. And never marked is what a tile's deployment keeps whose
+// record this xbind can't use.
 func TestASaveSweepsOnlyWhenATileCameOrWent(t *testing.T) {
 	if testing.Short() {
 		t.Skip("boots a workspace")
 	}
-	d := zsBoot(t, zsWorkspace(t))
+	ws := zsWorkspace(t)
 	write := func(rel, body string) {
 		t.Helper()
-		p := filepath.Join(d.ws, filepath.FromSlash(rel))
+		p := filepath.Join(ws, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -31,6 +34,12 @@ func TestASaveSweepsOnlyWhenATileCameOrWent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	const live = "data/resources-enc/.deployments/apps~held/live/ns.json"
+	write("apps/held/scope.json", `{"resources":{"state":{"type":"kv"}}}`)
+	write("apps/held/index.html", "<p>held")
+	write("data/deployments/"+util.TileKey("apps/held")+".json", strings.Replace(dplRecord("apps/held", 1, "", "live", false, map[string]string{"main": "", "live": dplTreeA}), `"schema":1`, `"schema":99`, 1))
+	write(live, `{"schema":1,"scope":"apps/held","deployment":"live","state":"seeded"}`)
+	d := zsBoot(t, ws)
 	// settled returns once the watch loop has handled every change made before.
 	settled := func() {
 		t.Helper()
@@ -52,31 +61,34 @@ func TestASaveSweepsOnlyWhenATileCameOrWent(t *testing.T) {
 	const ns = "data/resources-enc/.partitions/apps~never/main/"
 	pkey := util.PartitionKey("alice", "uid-alice")
 	write(ns+pkey+"/ns.json", `{"schema":1,"scope":"apps/never","deployment":"main","partition":{"user":"alice","uid":"uid-alice","tile":"apps/never","created":"2026-12-30T00:00:00Z"}}`)
-	mark := func() string {
+	mark := func(rel string) string {
 		t.Helper()
 		var m struct {
 			Orphaned  string
 			Partition struct{ Orphan string }
 		}
-		b, err := os.ReadFile(filepath.Join(d.ws, filepath.FromSlash(ns+pkey+"/ns.json")))
+		b, err := os.ReadFile(filepath.Join(ws, filepath.FromSlash(rel)))
 		if err == nil {
 			err = json.Unmarshal(b, &m)
 		}
 		if err != nil {
 			t.Fatal(err)
 		}
-		return m.Partition.Orphan
+		return cmp.Or(m.Partition.Orphan, m.Orphaned)
 	}
 	write("apps/came/index.html", "<p>two")
 	settled()
-	if m := mark(); m != "" {
+	if m := mark(ns + pkey + "/ns.json"); m != "" {
 		t.Fatalf("a saved page swept the workspace's partitions: marked %q", m)
 	}
-	if err := os.RemoveAll(filepath.Join(d.ws, "apps", "came")); err != nil {
+	if err := os.RemoveAll(filepath.Join(ws, "apps", "came")); err != nil {
 		t.Fatal(err)
 	}
 	settled()
-	if m := mark(); m != "tile-removed" {
+	if m := mark(ns + pkey + "/ns.json"); m != "tile-removed" {
 		t.Errorf("a tile that went swept nothing: %q, want tile-removed", m)
+	}
+	if m := mark(live); m != "" {
+		t.Errorf("the data of a deployment whose record can't be used is marked since %q, to be deleted", m)
 	}
 }

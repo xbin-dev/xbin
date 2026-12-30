@@ -290,11 +290,13 @@ func (b *Broker) updateNS(id nsID, create bool, fn func(*nsMeta)) error {
 
 // ---- claimants and the state ----
 
-// claimants are scope's member tiles that have deployment dep (§6.4).
+// claimants are scope's member tiles that have deployment dep (§6.4), or may
+// have it: a record that can't be used names none, its primary's neither, and
+// what it stands for is nobody else's to delete.
 func (b *Broker) claimants(scope, dep string) []string {
 	var out []string
 	for _, c := range b.Reg.Components() {
-		if c.Scope == scope && b.claims(c.Path, cmp.Or(dep, util.MainDeployment)) {
+		if c.Scope == scope && (b.claims(c.Path, cmp.Or(dep, util.MainDeployment)) || b.recordHeld(c.Path)) {
 			out = append(out, c.Path)
 		}
 	}
@@ -306,6 +308,8 @@ func (b *Broker) claims(tile, dep string) bool {
 	_, names := b.deploymentsOf(tile)
 	return slices.Contains(names, dep)
 }
+
+func (b *Broker) recordHeld(tile string) bool { return b.RecordHeld != nil && b.RecordHeld(tile) }
 
 // DeploymentData is Deployment.data (11-contract §1.1) of dep of tile, from
 // ns.json and the holds; nil for an unknown tile.
@@ -662,12 +666,21 @@ func (b *Broker) DropDeploymentData(tile, dep string, dryRun bool) (bool, error)
 		return err == nil, nil
 	}
 	release, err := b.holdNS(id, nsRemoving)
+	for i := 0; err != nil && b.busyAct(id) == "" && i < 500; i++ { // a sweep is at it for a moment, and only marks it: to go in 14 days
+		time.Sleep(10 * time.Millisecond)
+		release, err = b.holdNS(id, nsRemoving)
+	}
 	if err != nil {
 		return false, err
 	}
 	defer release()
 	_ = b.markBusy(id, nsRemoving, false) // left on failure, for the sweep
 	if err := b.wipeNS(id, true); err != nil {
+		// …which finishes the removal if nobody claims the data then, and forgets
+		// it if somebody does. One that waited for a reason of its own could come
+		// when a new deployment of this name has the data and its tile is away for
+		// a moment, and delete it at once.
+		b.sweeps.again()
 		return false, err
 	}
 	slog.Info("deployment data deleted", "tile", tile, "scope", id.scope, "deployment", id.dep)
@@ -721,7 +734,7 @@ func (b *Broker) sweepOne(id nsID, now time.Time) error {
 			}
 		})
 		if err == nil {
-			b.sweeps.marked.Add(1)
+			b.sweeps.again()
 		}
 		return err
 	}
@@ -746,7 +759,6 @@ func (b *Broker) sweepOne(id nsID, now time.Time) error {
 		}
 		slog.Warn("deployment data orphaned: no tile claims it", "scope", id.scope, "deployment", id.dep,
 			"deletes", nowStamp(now.Add(nsOrphanGrace)))
-		b.sweeps.keeps(stamp, nsOrphanGrace)
 		return note("orphaned", func(m *nsMeta) { m.Orphaned = stamp })
 	}
 	if since, err := time.Parse(time.RFC3339, m.Orphaned); err != nil || now.Sub(since) < nsOrphanGrace {

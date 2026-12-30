@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -121,6 +123,67 @@ func TestOnlyWhatCameOrWentIsSwept(t *testing.T) {
 	}
 }
 
+// covers D127t — a removal whose data could not be deleted leaves it to the next
+// look, which finishes it. When a deployment of the name was added before that,
+// the data is that one's: kept, also when its tile is away for a moment later.
+func TestARemovalCutShortIsFinishedOrForgotten(t *testing.T) {
+	for _, back := range []bool{false, true} {
+		f := newNSFx(t)
+		b := f.b
+		f.deps[fxShop] = []string{"dev"}
+		f.setMeta(fxShop, "dev", func(m *nsMeta) { m.State = nsSeeded })
+		b.SweepNamespaces()
+		mounted := nsMountPoints
+		nsMountPoints = func(string) ([]string, error) { return []string{"/its/volume"}, nil } // something has it open
+		f.deps[fxShop] = nil
+		_, err := b.DropDeploymentData(fxShop, "dev", false)
+		nsMountPoints = mounted
+		if err == nil || f.meta(fxShop, "dev").Busy != nsRemoving {
+			t.Fatalf("a removal with the data in use: %v, %+v", err, f.meta(fxShop, "dev"))
+		}
+		if back {
+			f.deps[fxShop] = []string{"dev"}
+		}
+		b.lookAtNamespaces(time.Now().Add(nsSweepLook))
+		if there := exists(f.nsRoot(fxShop, "dev")); there != back {
+			t.Fatalf("added again %v: its data is there after the next look: %v", back, there)
+		}
+		if back {
+			f.deps[fxShop] = nil
+			b.SweepMoved()
+			if m := f.meta(fxShop, "dev"); m.Orphaned == "" || m.Busy != "" {
+				t.Errorf("the tile is away: %+v, want it marked and kept", m)
+			}
+		}
+	}
+}
+
+// covers D127t — a removal that meets a sweep waits for it. Refused, it would leave
+// the data that somebody asked to erase, marked, to go in 14 days.
+func TestARemovalWaitsForASweep(t *testing.T) {
+	f := newNSFx(t)
+	f.setMeta(fxShop, "dev", func(m *nsMeta) { m.State = nsSeeded })
+	for _, c := range []struct {
+		held string
+		gone bool
+	}{{nsRestoring, false}, {nsSweeping, true}} {
+		release, err := f.b.holdNS(nsOf(fxShop, "dev"), c.held)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.gone {
+			time.AfterFunc(20*time.Millisecond, release)
+		}
+		gone, err := f.b.DropDeploymentData(fxShop, "dev", false)
+		if gone != c.gone || (err == nil) != c.gone || exists(f.nsRoot(fxShop, "dev")) == c.gone {
+			t.Errorf("while it is %s: deleted %v, %v", c.held, gone, err)
+		}
+		if !c.gone {
+			release()
+		}
+	}
+}
+
 // covers D127t — a deployment that is added or removed has no save of its own.
 // Its namespace is swept with the next one, or at the clock's next look.
 func TestDeploymentsThatCameOrWentAreSwept(t *testing.T) {
@@ -166,6 +229,36 @@ func TestDeploymentsThatCameOrWentAreSwept(t *testing.T) {
 	b.lookAtNamespaces(up)
 	if n := b.sweeps.runs - runs; n != 1 || exists(f.nsRoot(fxShop, "dev")) {
 		t.Errorf("when its time is up: %d sweeps, its data there: %v", n, exists(f.nsRoot(fxShop, "dev")))
+	}
+}
+
+// covers D127t — a deployment record that can't be used (damaged, or written by
+// a newer xbind before somebody went back) names no deployment, the one people
+// use neither. Their data waits for it, however long; once the record is cleared
+// it is nobody's.
+func TestTheDataOfARecordThatCantBeUsedWaits(t *testing.T) {
+	f := newNSFx(t)
+	b, held := f.b, false
+	b.RecordHeld = func(tile string) bool { return held && tile == fxShop }
+	f.deps[fxShop], f.primary[fxShop] = []string{"live"}, "live"
+	f.setMeta(fxShop, "live", func(m *nsMeta) { m.State = nsSeeded })
+	b.SweepNamespaces()
+	f.deps[fxShop], f.primary[fxShop], held = nil, "", true
+	b.SweepMoved()
+	b.lookAtNamespaces(time.Now().Add(2 * nsOrphanGrace))
+	if !exists(f.nsRoot(fxShop, "live")) || f.meta(fxShop, "live").Orphaned != "" {
+		t.Fatalf("while the record can't be used: %+v", f.meta(fxShop, "live"))
+	}
+	f.deps[fxShopAdmin] = []string{"live"} // a tile of the scope removes its own of the name: not the last one that may have it
+	if dropped, err := b.DropDeploymentData(fxShopAdmin, "live", true); dropped || err != nil {
+		t.Errorf("another tile's removal would take it: %v %v", dropped, err)
+	}
+	f.deps[fxShopAdmin] = nil
+	b.SweepNamespaces()
+	held = false
+	b.SweepMoved()
+	if f.meta(fxShop, "live").Orphaned == "" {
+		t.Error("the record is cleared, and no sweep marks what it stood for")
 	}
 }
 
@@ -246,41 +339,124 @@ func TestTheClockSweepsWhenAMarksTimeIsUp(t *testing.T) {
 	}
 }
 
-// A person who is deleted has what is theirs marked at that moment, without a
-// sweep: the clock knows of such a mark too, a namespace's (its record may be
-// lost) and a record's (who has only a schedule in a tile has no namespace).
-// It still knows after a sweep that found it.
-func TestTheClockKnowsMarksThatNoSweepMade(t *testing.T) {
+// covers PD-26 — what a deleted person had is marked at that moment, without a
+// sweep, and goes when its time is up: a namespace (its record may be lost), a
+// record (who has only a schedule in a tile has no namespace), or both.
+func TestWhatADeletedPersonHadGoesInTime(t *testing.T) {
 	for _, c := range []struct{ has, marked string }{
 		{"both", orphanUserDeleted + " " + orphanUserDeleted}, {"a namespace", orphanUserDeleted + " gone"}, {"a record", "gone " + orphanUserDeleted},
 	} {
-		for _, swept := range []bool{false, true} {
-			f := newSweepFx(t)
-			carol := f.ids[1]
-			ns, err := f.b.nsDir(carol)
-			if c.has == "a namespace" {
-				err = os.RemoveAll(f.recordDir(carol))
-			} else if c.has == "a record" && err == nil {
-				err = os.RemoveAll(ns)
-			}
-			if err != nil {
+		f := newSweepFx(t)
+		carol := f.ids[1]
+		ns, err := f.b.nsDir(carol)
+		if c.has == "a namespace" {
+			err = os.RemoveAll(f.recordDir(carol))
+		} else if c.has == "a record" && err == nil {
+			err = os.RemoveAll(ns)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.b.PartitionUserDeleted("carol", "uid-carol")
+		if m := f.marks(); m != "- - "+c.marked {
+			t.Fatalf("%s: marked %q, want %q", c.has, m, "- - "+c.marked)
+		}
+		up := f.up(carol)
+		once, before, then := f.look(time.Now()), f.look(up.Add(-time.Second)), f.look(up)
+		if once[:1] != "1" || before[:1] != "0" || then != "1: - - gone gone" {
+			t.Errorf("%s: at the next look: %s; a second before its time is up: %s; then: %s", c.has, once, before, then)
+		}
+	}
+}
+
+// covers PD-26 — what a deleted person had goes though their deletion could mark
+// none of it: xbind stopped right after the account was gone, or the tile was away
+// (what it holds is marked for that then, and that mark goes when it is back).
+func TestWhatADeletionCouldNotMarkIsFound(t *testing.T) {
+	for _, away := range []bool{false, true} {
+		f := newSweepFx(t)
+		partitionUIDSeam = (*Broker).storedPartitionUID // (partFx puts it back)
+		uid, err := f.b.Users.EnsureUID("bob", "")
+		id := partNS("apps/docs", util.MainDeployment, util.PartitionKey("bob", uid))
+		if err == nil {
+			err = f.b.notePartitionNS(id, nsPartition{User: "bob", UID: uid})
+		}
+		if err == nil {
+			err = f.b.notePartition(partTarget{tile: "apps/docs", dep: util.MainDeployment, pkey: id.pkey, user: "bob", uid: uid}, false)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.ids = []nsID{id}
+		if away {
+			if err := os.RemoveAll(filepath.Join(f.root, "apps", "docs")); err != nil {
 				t.Fatal(err)
 			}
-			f.b.PartitionUserDeleted("carol", "uid-carol")
-			if m := f.marks(); m != "- - "+c.marked {
-				t.Fatalf("%s: marked %q, want %q", c.has, m, "- - "+c.marked)
-			}
-			if swept {
-				f.write(map[string]string{"apps/new/index.html": "<p>"})
-				if n := f.save(); n != 1 {
-					t.Fatalf("a tile came: %d sweeps", n)
-				}
-			}
-			up := f.up(carol)
-			if before, then := f.look(up.Add(-time.Second)), f.look(up); before[:1] != "0" || then != "1: - - gone gone" {
-				t.Errorf("%s, a sweep in between %v: a second before its time is up: %s; then: %s", c.has, swept, before, then)
-			}
+			f.save()
 		}
+		if _, err := f.b.Users.Delete("bob"); err != nil {
+			t.Fatal(err)
+		}
+		if away {
+			f.b.PartitionUserDeleted("bob", uid)
+			f.write(map[string]string{"apps/docs/xbin.json": partFxFiles["apps/docs/xbin.json"], "apps/docs/scope.json": partFxFiles["apps/docs/scope.json"]})
+			f.save()
+		} else {
+			f.b.SweepNamespaces() // …at xbind's next start
+		}
+		f.save()
+		f.save()
+		if m, want := f.marks(), orphanUserDeleted+" "+orphanUserDeleted; m != want {
+			t.Fatalf("the tile was away %v: %q, want %q", away, m, want)
+		}
+		if got := f.look(f.up(id)); got != "1: gone gone" {
+			t.Errorf("the tile was away %v, 30 days later: %s", away, got)
+		}
+	}
+}
+
+// covers D127t — an act on a person's partition that ends between a sweep's two
+// questions, what the partition says of itself and who holds it, is no crash:
+// taken for one, the partition would be partial, for its person to reset.
+func TestAnActThatEndsMeanwhileIsNoCrash(t *testing.T) {
+	f := newSweepFx(t)
+	id := f.ids[0]
+	ns, err := f.b.nsDir(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(ns, nsMetaFile)
+	after, err := os.ReadFile(p)
+	if err == nil {
+		err = os.Remove(p)
+	}
+	if err == nil {
+		err = syscall.Mkfifo(p, 0o600) // so that the test says when the sweep has read it
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	swept := make(chan error, 1)
+	go func() { swept <- f.b.sweepPartitionOne(id, time.Now()) }()
+	w, err := os.OpenFile(p, os.O_WRONLY, 0)
+	if err == nil {
+		_, err = w.WriteString(strings.Replace(string(after), "{", `{"busy":"`+nsRestoring+`",`, 1)) // the act is under way …
+	}
+	if err == nil {
+		err = os.Remove(p)
+	}
+	if err == nil {
+		err = os.WriteFile(p, after, 0o600) // … and over before the sweep has read to the end
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Close()
+	if err := <-swept; err != nil {
+		t.Fatal(err)
+	}
+	if m, _, err := f.b.readNS(id); err != nil || m.State == nsPartial {
+		t.Errorf("a whole act was taken for a crash: %+v %v", m, err)
 	}
 }
 
@@ -515,5 +691,26 @@ func TestAPurgeSparesATileThatIsBack(t *testing.T) {
 	f.b.PartitionUserDeleted("carol", "uid-carol")
 	if rows := f.b.partitionOrphans("apps/docs"); len(rows) != 1 || rows[0].User != "carol" || rows[0].Reason != orphanUserDeleted {
 		t.Errorf("a deleted person's: %+v", rows)
+	}
+}
+
+// covers 06 §6 — a tile that comes back while its many partitions are purged
+// keeps those that are still there.
+func TestAPurgeEndsWhereTheTileComesBack(t *testing.T) {
+	f := newSweepFx(t)
+	if err := os.RemoveAll(filepath.Join(f.root, "apps", "docs")); err != nil {
+		t.Fatal(err)
+	}
+	f.save()
+	hooks := partitionDropHooks
+	t.Cleanup(func() { partitionDropHooks = hooks })
+	partitionDropHooks = append(slices.Clone(hooks), partitionDropHook{name: "back", drop: func(*Broker, string, string, string) error { // with the first one's end
+		f.write(map[string]string{"apps/docs/xbin.json": partFxFiles["apps/docs/xbin.json"], "apps/docs/scope.json": partFxFiles["apps/docs/scope.json"]})
+		f.rescan()
+		return nil
+	}})
+	w := call(t, f.b.apiPartitionPurge, auth.Principal{Owner: true}, http.MethodPost, "/partitions/purge", `{"tile":"apps/docs"}`, nil)
+	if m, want := f.marks(), "gone gone "+orphanTileRemoved+" "+orphanTileRemoved; m != want || !strings.Contains(w.Body.String(), "apps/docs is there again") {
+		t.Errorf("after the purge: %q, want %q; it answered %s", m, want, w.Body)
 	}
 }

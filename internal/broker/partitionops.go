@@ -482,19 +482,21 @@ type orphanRow struct {
 	Since     string `json:"since"`
 }
 
+// tileBack reports that a partition of tile, marked for reason, is no orphan:
+// the mark is for the tile's removal and from before it came back, and the next
+// sweep clears it (nssweep.go).
+func (b *Broker) tileBack(tile, reason string) bool {
+	_, there := b.Reg.Component(tile)
+	return there && reason == orphanTileRemoved
+}
+
 // partitionOrphans lists the orphaned partitions (of tile, or all): their
-// record says so, or their namespace's ns.json does. One marked for its tile's
-// removal is none while the tile is there: the mark is from before it came
-// back, and the next sweep clears it (nssweep.go).
+// record says so, or their namespace's ns.json does.
 func (b *Broker) partitionOrphans(tile string) []orphanRow {
 	seen := map[string]bool{}
 	out := []orphanRow{}
-	back := func(reason, tile string) bool {
-		_, there := b.Reg.Component(tile)
-		return there && reason == orphanTileRemoved
-	}
 	_ = b.eachPartitionRecord(tile, func(d partitionDirOf, rec partitionRecord) {
-		if rec.State == partStateOrphaned && !back(rec.Reason, rec.Tile) {
+		if rec.State == partStateOrphaned && !b.tileBack(rec.Tile, rec.Reason) {
 			seen[rec.Tile+"\x00"+d.dep+"\x00"+d.pkey] = true
 			out = append(out, orphanRow{Tile: rec.Tile, Dep: d.dep, Partition: d.pkey, User: rec.User, Reason: rec.Reason, Since: rec.Orphaned})
 		}
@@ -504,7 +506,7 @@ func (b *Broker) partitionOrphans(tile string) []orphanRow {
 			return
 		}
 		m, ok, _ := b.readNS(id)
-		if !ok || m.Partition == nil || m.Partition.Orphan == "" || back(m.Partition.Orphan, id.scope) {
+		if !ok || m.Partition == nil || m.Partition.Orphan == "" || b.tileBack(id.scope, m.Partition.Orphan) {
 			return
 		}
 		seen[id.scope+"\x00"+id.dep+"\x00"+id.pkey] = true
@@ -557,6 +559,10 @@ func (b *Broker) apiPartitionPurge(w http.ResponseWriter, r *http.Request) {
 	out := []purged{}
 	by := deciderName(person)
 	for _, o := range picked {
+		if b.tileBack(o.Tile, o.Reason) { // since they were listed: many of them take a while
+			out = append(out, purged{orphanRow: o, Error: o.Tile + " is there again: this is its person's as before"})
+			continue
+		}
 		if c, ok := b.Reg.Component(o.Tile); ok {
 			if st, _, _ := c.PartitionState(); st.Held() {
 				out = append(out, purged{orphanRow: o, Error: o.Tile + " is paused: decide its mode request first"})

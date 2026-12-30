@@ -660,7 +660,8 @@ branch again.
 - **Removing** a deployment deletes its data only with the scope's last tile
   that has that deployment. Data no tile claims any more (a `scope.json`
   that vanished, a removed record) is kept 14 days, listed to admins, then
-  deleted. `main`'s data is never collected.
+  deleted. `main`'s data is never collected, nor any of a tile whose record
+  can't be used (damaged, or a newer xbind's): it waits for the record.
 - **The vault is per deployment.** A new deployment's vault holds only the
   primary's key names, as placeholders: reading one answers 404 `vault key
   "<k>" has no value in deployment dev; a tile manager can copy it from the
