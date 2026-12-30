@@ -23,7 +23,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // ErrMountLimit: a volume wasn't mounted because the server has as many FUSE
@@ -133,27 +132,11 @@ func (m *Manager) AtMountLimit(scopeKey, name string) bool {
 	return m.refused[mkey(scopeKey, name)]
 }
 
-// Most is the most views at once, and when that was.
-type Most struct {
-	N  int
-	At time.Time
-}
-
-// counted notes that a view was mounted (m.mu held).
-func (m *Manager) counted() {
-	if n := len(m.mounts); n > m.most.N {
-		m.most = Most{n, time.Now()}
-	}
-}
-
-// Count is how many views are mounted, and the most at once since the last
-// call: nothing between two calls is missed, however short it was.
-func (m *Manager) Count() (now int, most Most) {
+// Count is how many views are mounted.
+func (m *Manager) Count() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	now, most = len(m.mounts), m.most
-	m.most = Most{now, time.Now()}
-	return now, most
+	return len(m.mounts)
 }
 
 // OtherFuseMounts is how many FUSE mounts the server has beside this

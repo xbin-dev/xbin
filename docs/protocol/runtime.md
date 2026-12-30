@@ -661,12 +661,11 @@ time of the last one (`at`). `memory.inUse` is what everything on the server
 takes now, the backends included.
 
 A day begins at midnight on the server's own clock, and the thirty include
-today. xbind looks at the figures every 10 s while anything runs, at the
-memory and at other programs' mounts once a minute; the most volumes at
-once are never missed between two looks. The highs
-are kept in `.xbin/hist/capacity.json`, written at most every 10 minutes and
-only when one grew, and as xbind stops; `since` is when they began. `bx
-doctor` and the admin console (runtime → resources) show them.
+today. xbind looks at the figures every 10 s while anything runs, and at the
+memory and other programs' mounts once a minute. The highs are kept in
+`.xbin/hist/capacity.json`, written at most every 10 minutes and only when one
+grew, and as xbind stops; `since` is when they began. `bx doctor` and the admin
+console (runtime → resources) show them.
 
 ## A tile's runtime
 

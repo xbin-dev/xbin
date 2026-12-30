@@ -9,13 +9,12 @@ package boot
 //
 // Nothing is walked for it. The tile history's slow tick (every 10 s while
 // anything runs, none while nothing does) has counted what runs from its own
-// look at it and tells it here; the busiest minute is in the tiles' own
-// buckets; what would be missed between two ticks, the most volumes at once,
-// is kept where it happens until it is asked for. Two things cost a look and are looked at once a
-// minute, or every ten seconds while somebody has the page open: the
-// system's table of mounts, for the other programs' FUSE mounts, and the
-// memory, two files for each tile that runs. The highs are kept in tilehist
-// (highs.go).
+// look at it and tells it here, xbind knows the volumes it mounted, and the
+// busiest minute is in the tiles' own histories. Two things cost a look and
+// are looked at once a minute, or every ten seconds while somebody has the
+// page open: the system's table of mounts, for the other programs' FUSE
+// mounts, and the memory, two files for each tile that runs. The highs are
+// kept in tilehist (highs.go).
 
 import (
 	"net/http"
@@ -49,14 +48,14 @@ const (
 // capacitySources are where the numbers come from (tests stand their own in).
 type capacitySources struct {
 	isAdmin   func(auth.Principal) bool
-	running   func() (backends, people int)      // the runner's, now
-	held      func() int64                       // the memory the backends hold: read slowly
-	capHits   func() (n int64, last time.Time)   // how often starts met the caps since xbind started
-	volumes   func() (now int, most resenc.Most) // the encrypted volumes, and the most since the last call
-	others    func() int                         // FUSE mounts that aren't those: read slowly
-	mountMax  func() int                         // the server's limit of FUSE mounts, 0: none
-	peopleMax func() int                         // the number of people's instances an admin set for the workspace, 0: none
-	memory    func() (total, free int64)         // the server's, bytes: read slowly
+	running   func() (backends, people int)    // the runner's, now
+	held      func() int64                     // the memory the backends hold: read slowly
+	capHits   func() (n int64, last time.Time) // how often starts met the caps since xbind started
+	volumes   func() int                       // the encrypted volumes that are mounted
+	others    func() int                       // FUSE mounts that aren't those: read slowly
+	mountMax  func() int                       // the server's limit of FUSE mounts, 0: none
+	peopleMax func() int                       // the number of people's instances an admin set for the workspace, 0: none
+	memory    func() (total, free int64)       // the server's, bytes: read slowly
 }
 
 type capacity struct {
@@ -109,8 +108,7 @@ func (st *State) registerCapacity(srv *server.Server, h *tilehist.Store) {
 	srv.RegisterAPI("GET /capacity", c.serve)
 }
 
-// tick notes what the slow tick has seen (tilehist.SetOnTick), once more as
-// xbind stops.
+// tick notes what the slow tick has seen (tilehist.SetOnTick).
 func (c *capacity) tick(now time.Time, snap tilehist.Snapshot) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -129,19 +127,15 @@ func (c *capacity) readSlow(now time.Time, age time.Duration) {
 	c.slow.total, c.slow.free = c.src.memory()
 }
 
-// note puts the values of now, and what happened since the last note, into
-// the store of highs (c.mu held). It answers the volumes mounted now and the
-// last whole minute's requests.
+// note puts the values of now, and how often there was no room since the last
+// note, into the store of highs (c.mu held). It answers the volumes mounted
+// now and the last whole minute's requests.
 func (c *capacity) note(now time.Time, backends, people int) (volumes int, requests int64) {
 	c.hist.NoteHigh(figBackends, int64(backends), now)
 	c.hist.NoteHigh(figPeople, int64(people), now)
 	c.hist.NoteHigh(figMemory, c.slow.held, c.slowAt)
-	volumes, most := c.src.volumes()
-	c.hist.NoteHigh(figVolumes, int64(most.N), most.At)
+	volumes = c.src.volumes()
 	c.hist.NoteHigh(figVolumes, int64(volumes), now)
-	if most.N > 0 {
-		c.hist.NoteHigh(figFuseMounts, int64(most.N+c.slow.others), most.At)
-	}
 	c.hist.NoteHigh(figFuseMounts, int64(volumes+c.slow.others), now)
 	requests, minute := c.hist.Minute()
 	c.hist.NoteHigh(figRequests, requests, minute)

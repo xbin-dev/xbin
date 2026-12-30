@@ -40,7 +40,6 @@ type capRig struct {
 	hist                  *tilehist.Store
 	backends, people      int
 	volumes, others       int
-	most                  resenc.Most
 	mountMax, peopleMax   int
 	hits                  int64
 	hitAt                 time.Time
@@ -53,28 +52,17 @@ func newCapRig(t *testing.T, root string, at time.Time) *capRig {
 	r := &capRig{clock: &capClock{now: at}, mountMax: 1000, peopleMax: 128, memTotal: 8 << 30}
 	r.hist = tilehist.New(root, r.clock)
 	r.capacity = newCapacity(r.hist, capacitySources{
-		isAdmin: func(p auth.Principal) bool { return p.IsAdmin() },
-		running: func() (int, int) { return r.backends, r.people },
-		held:    func() int64 { r.helds++; return r.held },
-		capHits: func() (int64, time.Time) { return r.hits, r.hitAt },
-		volumes: func() (int, resenc.Most) {
-			m := r.most
-			r.most = resenc.Most{N: r.volumes, At: r.clock.Now()}
-			return r.volumes, m
-		},
+		isAdmin:   func(p auth.Principal) bool { return p.IsAdmin() },
+		running:   func() (int, int) { return r.backends, r.people },
+		held:      func() int64 { r.helds++; return r.held },
+		capHits:   func() (int64, time.Time) { return r.hits, r.hitAt },
+		volumes:   func() int { return r.volumes },
 		others:    func() int { r.tables++; return r.others },
 		mountMax:  func() int { return r.mountMax },
 		peopleMax: func() int { return r.peopleMax },
 		memory:    func() (int64, int64) { return r.memTotal, r.memTotal - r.memIn },
 	})
 	return r
-}
-
-// mount sets how many volumes are mounted, as resenc counts them.
-func (r *capRig) mount(n int) {
-	if r.volumes = n; n > r.most.N {
-		r.most = resenc.Most{N: n, At: r.clock.Now()}
-	}
 }
 
 // tick is what the slow tick tells while something runs.
@@ -110,7 +98,7 @@ func TestCapacityFigures(t *testing.T) {
 	root := t.TempDir()
 	r := newCapRig(t, root, capNoon(20))
 	r.backends, r.people, r.others, r.held, r.memIn = 40, 25, 7, 3<<30, 5<<30
-	r.mount(60)
+	r.volumes = 60
 	for range 90 {
 		r.hist.Request("apps/x", tilehist.PeerPeople, 200, time.Millisecond, 0)
 	}
@@ -120,7 +108,7 @@ func TestCapacityFigures(t *testing.T) {
 	r.tick()
 	r.clock.add(6*24*time.Hour - time.Minute) // the 26th
 	r.backends, r.people, r.held = 12, 3, 1<<30
-	r.mount(20)
+	r.volumes = 20
 	r.clock.add(30 * time.Second) // (on a half minute)
 	for range 10 {
 		r.hist.Request("apps/x", tilehist.PeerPeople, 200, time.Millisecond, 0)
@@ -217,7 +205,7 @@ func TestCapacityReadsTheTableSeldom(t *testing.T) {
 		t.Errorf("60 ticks in ten minutes: %d reads of the mount table", r.tables)
 	}
 	// what xbind mounted since the last look counts at once
-	r.mount(41)
+	r.volumes = 41
 	if a := r.get(t); a.Volumes.Now != 41 || a.FuseMounts.Now != 41 {
 		t.Errorf("right after a mount: %+v", a.FuseMounts)
 	}

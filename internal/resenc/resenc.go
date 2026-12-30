@@ -55,7 +55,6 @@ type Manager struct {
 	// downing marks the views UnmountIdle is taking down: a use then finds
 	// none (Touch) and mounts it again, under its lock, once it is down.
 	downing map[string]bool
-	most    Most            // the most views at once since Count was asked (mountlimit.go)
 	refused map[string]bool // key → its last mount was refused at the server's limit (mountlimit.go)
 	// epoch counts UnmountAll/Close: an Ensure that began before one doesn't
 	// record, and takes down, the mount it made meanwhile (a seal).
@@ -370,7 +369,6 @@ func (m *Manager) record(k, mount string, singleTenant bool, epoch uint64) error
 	m.mounts[k] = mount
 	m.modes[k] = singleTenant
 	delete(m.refused, k)
-	m.counted()
 	return err
 }
 

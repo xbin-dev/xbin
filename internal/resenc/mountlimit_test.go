@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // withFuseConf stands text in for /etc/fuse.conf ("-": no file), read by a
@@ -134,36 +133,30 @@ func TestMountLimitOnlyForTheLimit(t *testing.T) {
 }
 
 // The views are counted as they are made and end, without a look at the
-// system: how many are mounted now, and the most at once since the last
-// question, with its time.
+// system.
 func TestMountsCounted(t *testing.T) {
 	m, _ := fakeManager(t, 1)
-	if now, most := m.Count(); now != 0 || most.N != 0 {
-		t.Fatalf("before any: %d, %+v", now, most)
+	want := func(when string, n int) {
+		t.Helper()
+		if got := m.Count(); got != n {
+			t.Errorf("%s: %d views, want %d", when, got, n)
+		}
 	}
-	before := time.Now()
-	for _, name := range []string{"a", "b", "c"} {
+	want("before any", 0)
+	for _, name := range []string{"a", "b", "c", "c"} {
 		if _, err := m.Ensure("apps~x/"+name, "apps~x", name, false); err != nil {
 			t.Fatal(err)
 		}
 	}
-	peak := time.Now()
-	if _, err := m.Ensure("apps~x/c", "apps~x", "c", false); err != nil { // again: no second one
-		t.Fatal(err)
-	}
+	want("three made, one asked for twice", 3)
 	if err := m.Unmount("apps~x", "a"); err != nil {
 		t.Fatal(err)
 	}
-	now, most := m.Count()
-	if now != 2 || most.N != 3 {
-		t.Fatalf("three made, one ended: now %d, most %d", now, most.N)
+	want("one ended", 2)
+	if err := m.UnmountAll(); err != nil {
+		t.Fatal(err)
 	}
-	if most.At.Before(before) || most.At.After(peak) {
-		t.Errorf("the most at %v, want between %v and %v (when the third was made)", most.At, before, peak)
-	}
-	if now, most := m.Count(); now != 2 || most.N != 2 {
-		t.Errorf("asked again: now %d, most %d since the last question", now, most.N)
-	}
+	want("sealed", 0)
 }
 
 // Every other FUSE mount of the machine counts against the same limit:
