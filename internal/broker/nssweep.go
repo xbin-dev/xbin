@@ -139,6 +139,9 @@ func (b *Broker) claimantsMoved() bool {
 
 func (b *Broker) sweepLocked(now time.Time) {
 	s := &b.sweeps
+	if s.ending.Load() {
+		return
+	}
 	there := b.claimantsNow() // before anything is judged: who comes or goes meanwhile is a difference at the next look
 	s.due.Store(0)            // before anything is read: each mark that stays says when its time is up
 	marked, left := s.marked.Load(), s.left.Load()
@@ -186,8 +189,8 @@ func (b *Broker) StartNamespaceSweeps() {
 	}()
 }
 
-// StopNamespaceSweeps ends the clock and waits for it: a sweep under way
-// finishes the namespace it is at.
+// StopNamespaceSweeps ends the clock and waits for it: a sweep under way, a
+// save's too, finishes the namespace it is at, and none comes after it.
 func (b *Broker) StopNamespaceSweeps() {
 	s := &b.sweeps
 	if s.stop == nil {

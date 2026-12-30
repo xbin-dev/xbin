@@ -196,12 +196,14 @@ func (st *State) serve(ctx context.Context) error {
 	st.stopImports()   // imported tiles' checks and fetches end, before anything an install uses stops (imports.go)
 	st.stopAgentJobs() // the scheduler: no run starts once the sessions were flushed (agentjobs.go)
 	st.stopHarness()   // the coding agents' installs end too: what one left is cleaned at the next boot (harness.go)
-	st.stopWatch()     // then: a save's batch would otherwise rebuild what StopAll stops, or write after it
+	if brk != nil {
+		brk.StopNamespaceSweeps() // before the watch, whose last batch may be sweeping: it goes no further then
+	}
+	st.stopWatch() // then: a save's batch would otherwise rebuild what StopAll stops, or write after it
 	// the holds' follow of the workspace setting ends with the watch (turnhold.go)
 	st.turnHold.Close()
 	if brk != nil {
 		brk.StopTileWipes() // a wipe's step under way is cut at its next check; the next start goes on (D352)
-		brk.StopNamespaceSweeps()
 	}
 
 	run.GoVersions.Stop()   // the D166 check's lists end with xbind; a first pass resumes on the next boot

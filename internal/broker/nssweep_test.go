@@ -451,8 +451,26 @@ func TestTheClockEnds(t *testing.T) {
 	}
 	f.rescan()
 	f.b.SweepNamespaces()
+	f.b.SweepMoved() // the watch loop's last batch
 	if m := f.marks(); m != each("-") {
 		t.Errorf("swept after the end: %q", m)
+	}
+}
+
+// One that is under way, a save's or the clock's, ends with the namespace it is
+// at: no restart of xbind waits for the rest.
+func TestASweepUnderWayEndsWithXbind(t *testing.T) {
+	f := newSweepFx(t)
+	uid, asked := partitionUIDSeam, 0
+	t.Cleanup(func() { partitionUIDSeam = uid })
+	partitionUIDSeam = func(*Broker, string) string { // all of it is somebody else's now, and at the first question xbind stops
+		asked++
+		f.b.sweeps.ending.Store(true)
+		return "uid-other"
+	}
+	f.b.SweepNamespaces()
+	if m := f.marks(); asked != 1 || strings.Count(m, orphanUserDeleted) != 1 {
+		t.Errorf("%d namespaces and records were judged; %s; want one of each", asked, m)
 	}
 }
 
