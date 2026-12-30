@@ -188,12 +188,11 @@ func TestCapacityCapsHit(t *testing.T) {
 	if a := r.get(t).People.CapsHit; a != (capsHit{Today: 2, Days30: 6, At: r.hitAt.Unix()}) {
 		t.Errorf("on the second day: %+v", a)
 	}
-	r.hits, r.hitAt = 7, r.clock.Now() // after the last tick: the stop still tells it
 	r.hist.Close()
 	b := newCapRig(t, root, r.clock.Now().Add(time.Hour))
 	b.hits, b.hitAt = 1, b.clock.Now() // this xbind's first
-	if a := b.get(t).People.CapsHit; a.Today != 4 || a.Days30 != 8 {
-		t.Errorf("after a restart: %+v, want 3+1 today, 4+3+1 in all", a)
+	if a := b.get(t).People.CapsHit; a.Today != 3 || a.Days30 != 7 {
+		t.Errorf("after a restart: %+v, want 2+1 today, 4+2+1 in all", a)
 	}
 }
 

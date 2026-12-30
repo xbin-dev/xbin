@@ -133,16 +133,12 @@ func (s *Store) Close() {
 		s.samp.stop()
 	}
 	s.samp.armed = false
-	onTick := s.samp.onTick
 	s.samp.mu.Unlock()
 	s.disk.stopMu.Lock()
 	if s.disk.flushStop != nil {
 		s.disk.flushStop()
 	}
 	s.disk.stopMu.Unlock()
-	if onTick != nil {
-		onTick(s.clock.Now(), Snapshot{}) // what it has counted since the last tick
-	}
 	s.Flush()
 }
 

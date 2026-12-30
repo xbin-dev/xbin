@@ -76,9 +76,8 @@ func (s *Store) SetSource(f func() Snapshot) {
 }
 
 // SetOnTick installs f, told what each tick read once the tiles' histories
-// have it, on the tick's own goroutine, and once more, that nothing runs, as
-// the store closes: what else wants a slow clock that stops while nothing
-// runs (the server's figures, internal/boot capacity.go).
+// have it, on the tick's own goroutine: what else wants a slow clock that
+// stops while nothing runs (the server's figures, internal/boot capacity.go).
 func (s *Store) SetOnTick(f func(now time.Time, snap Snapshot)) {
 	s.samp.mu.Lock()
 	s.samp.onTick = f

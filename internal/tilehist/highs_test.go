@@ -206,8 +206,8 @@ func TestMinute(t *testing.T) {
 	want("after a quiet minute", 0, t0.Add(2*time.Minute))
 }
 
-// Whoever asked is told each slow tick and what it read, after the tiles'
-// histories have it, and once more as the store closes, before it is written.
+// Whoever asked is told each slow tick and what it read. A boot and a stop
+// where nothing ran tell and write nothing.
 func TestOnTick(t *testing.T) {
 	r := newRig(t, "", t0)
 	src := &fakeSource{}
@@ -225,14 +225,11 @@ func TestOnTick(t *testing.T) {
 	if len(told) != 3 || told[2].Backends != 5 || told[2].People != 3 || !at[0].Equal(t0.Add(Tick)) {
 		t.Fatalf("told %d ticks (%v): %+v", len(told), at, told)
 	}
-	r.SetOnTick(func(now time.Time, s Snapshot) {
-		if s.Backends != 0 {
-			t.Errorf("as it closes something runs: %+v", s)
-		}
-		r.NoteHigh("volumes", 11, now)
-	})
-	r.Close()
-	if v := newRig(t, r.root, r.Now()).Highs(); v.High["volumes"].Today.V != 11 {
-		t.Errorf("what was told as it closed isn't kept: %+v", v)
+	idle := newRig(t, t.TempDir(), t0)
+	idle.SetSource(func() Snapshot { return Snapshot{} })
+	idle.SetOnTick(func(now time.Time, _ Snapshot) { idle.NoteHigh("fuseMounts", 14, now) }) // other programs' are there all along
+	idle.Close()
+	if n := idle.wrote("capacity.json"); n != 0 {
+		t.Errorf("a boot and a stop: the highs were written %d times", n)
 	}
 }
