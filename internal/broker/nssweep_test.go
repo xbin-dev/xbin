@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -515,5 +516,26 @@ func TestAPurgeSparesATileThatIsBack(t *testing.T) {
 	f.b.PartitionUserDeleted("carol", "uid-carol")
 	if rows := f.b.partitionOrphans("apps/docs"); len(rows) != 1 || rows[0].User != "carol" || rows[0].Reason != orphanUserDeleted {
 		t.Errorf("a deleted person's: %+v", rows)
+	}
+}
+
+// covers 06 §6 — a tile that comes back while its many partitions are purged
+// keeps those that are still there.
+func TestAPurgeEndsWhereTheTileComesBack(t *testing.T) {
+	f := newSweepFx(t)
+	if err := os.RemoveAll(filepath.Join(f.root, "apps", "docs")); err != nil {
+		t.Fatal(err)
+	}
+	f.save()
+	hooks := partitionDropHooks
+	t.Cleanup(func() { partitionDropHooks = hooks })
+	partitionDropHooks = append(slices.Clone(hooks), partitionDropHook{name: "back", drop: func(*Broker, string, string, string) error { // with the first one's end
+		f.write(map[string]string{"apps/docs/xbin.json": partFxFiles["apps/docs/xbin.json"], "apps/docs/scope.json": partFxFiles["apps/docs/scope.json"]})
+		f.rescan()
+		return nil
+	}})
+	w := call(t, f.b.apiPartitionPurge, auth.Principal{Owner: true}, http.MethodPost, "/partitions/purge", `{"tile":"apps/docs"}`, nil)
+	if m, want := f.marks(), "gone gone "+orphanTileRemoved+" "+orphanTileRemoved; m != want || !strings.Contains(w.Body.String(), "apps/docs is there again") {
+		t.Errorf("after the purge: %q, want %q; it answered %s", m, want, w.Body)
 	}
 }
