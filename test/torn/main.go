@@ -28,7 +28,7 @@ func main() {
 	}
 	bin := flag.String("gocryptfs", os.Getenv("XBIN_GOCRYPTFS"), "the program to judge (XBIN_GOCRYPTFS)")
 	old := flag.String("old", os.Getenv("XBIN_GOCRYPTFS_STOCK"), "a program that must still be able to read the volumes, such as the last release's (XBIN_GOCRYPTFS_STOCK)")
-	full := flag.Bool("full", false, "all workloads with all settings, some two hundred thousand states")
+	full := flag.Bool("full", false, "all workloads with all settings, some 260,000 states")
 	want := flag.String("expect", "auto", "what the program must do: \"safe\" (no state is refused or wrong), \"today\" (some are refused, none is wrong), \"wrong\" (some are wrong: a check of this judge), \"auto\" (safe if it has -xbin-event-fd, today otherwise)")
 	tenant := flag.Bool("single-tenant", false, "mount the volumes with -xbin-single-tenant, as for tiles that run containers")
 	pattern := flag.String("only", "", "only the tasks this regular expression matches, such as \"^small, WAL FULL 4096\"")

@@ -33,7 +33,7 @@ It is a module of its own (`GOWORK=off`). From the repository's root:
 | | |
 |---|---|
 | `make torn` | the short run, some 3,000 states: what `make integration` runs as its suite `torn` |
-| `make torn TORN=-full` | all workloads with all settings, some two hundred thousand states |
+| `make torn TORN=-full` | all workloads with all settings, some 260,000 states |
 | `make torn TORN='-full -only "^large, WAL FULL 4096"'` | some of it (`-list` shows the names) |
 | `make torn TORN='-full -keep /some/folder'` | keep the first bad states of each kind in a new folder; each is printed with the line that judges it again |
 | `make torn TORN='-state /some/folder/017-small-WAL-FULL-4096'` | one kept state again, with all there is to say about it |
@@ -74,8 +74,8 @@ gigabyte of memory, the full one up to ten.
 |---|---|
 | as told | it holds what it held after the last transaction that was told as done |
 | under way | what the transaction whose commit had begun made of it |
-| earlier | an earlier transaction, where SQLite promises no more: with `synchronous=NORMAL` and a log, back to its last sync; with the `DELETE` journal the last transaction only, as long as the journal's removal isn't on the disk |
-| refused | an error, because something can't be read. Also when the database can be read but not written any more |
+| earlier | an earlier transaction, where SQLite promises no more: with `synchronous=NORMAL` and a log, back to its last sync; with a rollback journal the last transaction only, as long as the journal's removal (with `TRUNCATE` and `NORMAL` its truncation) isn't on the disk |
+| refused | an error, because something can't be read. Also when the database can be read but not written any more, or when one of its files can't be copied |
 | broken | SQLite calls it malformed though all of it can be read |
 | wrong | it opens with something else in it, or it has lost what was told as done, or the older program doesn't find the same, or something is left in the ciphertext folder that no volume has |
 | SQLite alone | broken or wrong, but so it is without encryption. Only with `synchronous=NORMAL` and a rollback journal, where SQLite syncs the journal once and its checksum looks at every 200th byte. It is tried: the same files are made without encryption, with every block that can't be read in each version that may be there |
@@ -130,7 +130,7 @@ step what ext4 and xfs do: what they leave and what the model lists must be the
 same, in both directions (`TORN_SCENARIOS=3000 go test -run Miniatures .` for
 a long comparison). In December 2026 it was also held against the kernel's own
 ext4 and xfs (Linux 7.2), all workloads with all settings, in a virtual machine
-whose disk was cut off between two of its writes, at 88,000 places: what was
+whose disk was cut off between two of its writes, at 75,000 places: what was
 found afterwards was in the model each time.
 
 A kill of the program is the same with nothing missing, and one that hits it

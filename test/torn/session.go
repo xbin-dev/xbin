@@ -135,7 +135,8 @@ type session struct {
 	mnt   *mounted
 }
 
-// failure carries an error out of a workload.
+// failure carries an error out of a workload: what a program that uses the
+// database was told.
 type failure struct{ error }
 
 func (f failure) Unwrap() error { return f.error }
@@ -150,7 +151,9 @@ func check(err error) {
 func (s *session) proc(n int) *helper {
 	if s.procs[n] == nil {
 		h, err := startHelper(s.kind)
-		check(err)
+		if err != nil {
+			panic(ours{err})
+		}
 		h.serves(func() *mounted { return s.mnt })
 		s.procs[n] = h
 	}
@@ -358,6 +361,8 @@ func record(p *program, kind helperKind, w *workload, set setting, dir string, f
 			if errors.Is(err, errStuck) && s.mnt != nil {
 				err = fmt.Errorf("%w\n%s", err, indent(s.mnt.last()))
 			}
+		case ours:
+			err = p.error
 		default:
 			panic(p)
 		}

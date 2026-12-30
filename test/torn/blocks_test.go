@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -115,6 +116,7 @@ func TestHalfMade(t *testing.T) {
 		{"whole, and a file", map[string]string{"gocryptfs.conf": "{}", "gocryptfs.diriv": "0123456789abcdef", "x": ""}, nil},
 		{"no key file", map[string]string{"gocryptfs.conf": "{}"}, []string{"gocryptfs.conf"}},
 		{"an empty key file", map[string]string{"gocryptfs.conf": "{}", "gocryptfs.diriv": ""}, []string{"gocryptfs.conf", "gocryptfs.diriv"}},
+		{"a key file of zeros", map[string]string{"gocryptfs.conf": "{}", "gocryptfs.diriv": strings.Repeat("\x00", 16)}, []string{"gocryptfs.conf", "gocryptfs.diriv"}},
 		{"half a conf", map[string]string{"gocryptfs.conf.tmp": "{", "gocryptfs.diriv": "0123456789abcdef"}, []string{"gocryptfs.conf.tmp", "gocryptfs.diriv"}},
 		{"an empty key file, and a file", map[string]string{"gocryptfs.conf": "{}", "gocryptfs.diriv": "", "x": ""}, nil},
 	} {

@@ -106,9 +106,14 @@ func judgeAgain(o *options, at string) (verdict, error) {
 		return verdict{}, err
 	}
 	w := &worker{dir: dir, prog: o.prog, old: o.old, after: true, back: true, compare: o.compare, kind: o.kind}
-	v, err := w.judge(files, &k.Expect, k.Plain)
-	if err != nil {
-		return v, err
+	var v verdict
+	for range 2 { // the two ways to go on after it was read
+		if v, err = w.judge(files, &k.Expect, k.Plain); err != nil {
+			return v, err
+		}
+		if v.kind != right {
+			break
+		}
 	}
 	fmt.Printf("%s\n  %s\n  can't be read: %s\n  then: %s\n  now:  %v\n", k.Task, k.How, k.Broken, k.Verdict, v)
 	for i, d := range k.Expect.Databases {
