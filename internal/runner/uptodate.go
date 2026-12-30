@@ -136,19 +136,24 @@ func (r *Runner) changedSince(c *registry.Component, cmd confine.Cmd, g goBuild)
 // listed is the build cmd of entry with, beside it in the same sandbox, the go
 // command's list of what it reads, which is all that the run then prints (D78:
 // go reads the tile's files as configuration). The two take about as long, so
-// it costs the build no time. A build that fails is over at once; what a list
-// that failed has printed doesn't parse.
+// it costs the build no time. A build that fails is over at once; a list that
+// failed, whatever it has printed, ends with listFailed.
 func listed(cmd confine.Cmd, entry string) confine.Cmd {
-	const both = `"$0" list -buildvcs=false -deps -json=` + readsFields + ` "$1" 2>/dev/null & shift; "$0" "$@" && { wait $! || echo failed; }`
+	const both = `"$0" list -buildvcs=false -deps -json=` + readsFields + ` "$1" 2>/dev/null & shift; "$0" "$@" && { wait $! || echo ` + listFailed + `; }`
 	cmd.Argv = slices.Concat([]string{"sh", "-c", both, cmd.Argv[0], entry}, cmd.Argv[1:])
 	cmd.MaxOutput = lastBuildMax
 	return cmd
 }
 
+const listFailed = "failed"
+
 // writtenDown is what is written down of the build of c that cmd was, that
 // began then and has just gone well; list is what it read. An error: something
 // of it is in doubt.
 func (r *Runner) writtenDown(c *registry.Component, cmd confine.Cmd, g goBuild, list []byte, began time.Time) ([]byte, error) {
+	if bytes.HasSuffix(list, []byte(listFailed+"\n")) {
+		return nil, errors.New("the go command couldn't list what it read")
+	}
 	tc, err := hostToolchain()
 	if err != nil {
 		return nil, err

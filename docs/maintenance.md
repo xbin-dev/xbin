@@ -817,7 +817,7 @@ builds only when something isn't as it was. Rules for whoever touches it:
   that goes on with its old code, and nothing says so.
 - *A change is told by the times of a file.* One that the kernel gives no new
   time isn't seen: a program that keeps a file mapped and writes to it again
-  within some seconds. No editor or compiler works so.
+  within some seconds. Editors don't work so.
 - A version that doesn't start drops what is written down (`doubtBuild`), so the
   next start asks the go command again.
 
