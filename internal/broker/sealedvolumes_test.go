@@ -46,7 +46,7 @@ func TestSealedPeopleOnlyVolumes(t *testing.T) {
 	made := func() string { // the volumes initialized so far, by name
 		var out []string
 		for _, l := range strings.Split(log(), "\n") {
-			if strings.HasPrefix(l, "-init") {
+			if strings.HasPrefix(l, "init ") {
 				out = append(out, filepath.Base(l))
 			}
 		}

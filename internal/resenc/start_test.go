@@ -58,6 +58,15 @@ type run struct {
 	env, fds []string
 }
 
+// real is m's Kernel, a gocryptfs that has said what it understands.
+func real(m *Manager) *gocryptfs {
+	g := m.kernel.(*gocryptfs)
+	g.probe()
+	return g
+}
+
+func soon() time.Time { return time.Now().Add(time.Minute) }
+
 const xbinFlags = "-xbin-single-tenant -xbin-stop-fd -xbin-event-fd"
 
 // What a volume's gocryptfs is started with: xbin's flags where it has them,
@@ -82,7 +91,7 @@ func TestWhatAVolumesGocryptfsGets(t *testing.T) {
 		{"-xbin-event-fd", false, false, "-q -passfile /dev/stdin -xbin-event-fd 3", "4"},
 	} {
 		m, runs := standIn(t, c.flags, "exit 0")
-		if err := m.start(served{cipher: "/c", mount: "/m", singleTenant: c.singleTenant, readOnly: c.readOnly}, "pw"); err != nil {
+		if _, err := real(m).start(View{Cipher: "/c", Dir: "/m", Password: "pw", SingleTenant: c.singleTenant, ReadOnly: c.readOnly}, soon()); err != nil {
 			t.Fatal(err)
 		}
 		all := runs()
@@ -122,7 +131,7 @@ X
 (echo '{"kind":"empty","path":"last","block":-1}' >&4) &`)
 	heard := make(chan Event, 10)
 	m.OnEvent = func(e Event) { heard <- e }
-	if err := m.start(served{scopeKey: "apps~x", name: "db", cipher: "/c", mount: "/m"}, "pw"); err != nil {
+	if _, err := real(m).start(View{ScopeKey: "apps~x", Name: "db", Cipher: "/c", Dir: "/m", Password: "pw"}, soon()); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []Event{

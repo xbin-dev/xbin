@@ -8,6 +8,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"os"
+	"strings"
 )
 
 // Event is one thing a volume's gocryptfs says.
@@ -36,16 +37,22 @@ const maxEvent = 8 << 10
 
 // hear passes on what the gocryptfs of v says, until it ends. It waits in
 // Go's poller and keeps no thread.
-func (m *Manager) hear(v served, r *os.File) {
+func (g *gocryptfs) hear(v View, r *os.File) {
 	defer r.Close()
 	lines := bufio.NewScanner(r)
 	lines.Buffer(make([]byte, 0, 512), maxEvent)
+	scopeKey, name := v.ScopeKey, v.Name
+	if name == "" { // a deleted tile's: its label says which it was
+		if i := strings.LastIndexByte(v.Label, '/'); i > 0 {
+			scopeKey, name = v.Label[:i], v.Label[i+1:]
+		}
+	}
 	for lines.Scan() {
 		var e Event
-		if json.Unmarshal(lines.Bytes(), &e) != nil || e.Kind == "" || m.OnEvent == nil {
+		if json.Unmarshal(lines.Bytes(), &e) != nil || e.Kind == "" || g.heard == nil {
 			continue
 		}
-		e.ScopeKey, e.Name = v.scopeKey, v.name
-		m.OnEvent(e)
+		e.ScopeKey, e.Name = scopeKey, name
+		g.heard(e)
 	}
 }

@@ -2,7 +2,7 @@ package resenc
 
 // start.go: what a volume's gocryptfs is started with: arguments, the files it
 // inherits, its environment. Each of xbin's own flags only where the binary
-// has it (probeHelp): with a distribution's gocryptfs, or an older one of
+// has it (probe): with a distribution's gocryptfs, or an older one of
 // ours, a volume is served as it always was.
 
 import (
@@ -11,25 +11,19 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
-// served is a volume to be served, and how.
-type served struct {
-	scopeKey, name string // which one: for what its gocryptfs says of its files (events.go)
-	cipher, mount  string // absolute: the gocryptfs is found by its command line (daemonsOn)
-	singleTenant   bool   // see Ensure
-	readOnly       bool
-}
-
-// start has a gocryptfs serve v and returns once the view is there, or with
-// what gocryptfs said when it isn't.
-func (m *Manager) start(v served, pw string) error {
-	m.probeHelp()
+// start mounts v's view, by end: gocryptfs forks the daemon that will serve
+// it, waits until the view is mounted, and ends. The answer is the number of
+// the process that was started; the daemon has one shortly after it
+// (daemonAfter).
+func (g *gocryptfs) start(v View, end time.Time) (first int, err error) {
 	args := []string{"-q", "-passfile", "/dev/stdin"}
-	if v.readOnly {
+	if v.ReadOnly {
 		args = append(args, "-ro")
 	}
-	if v.singleTenant {
+	if v.SingleTenant {
 		args = append(args, singleTenantFlag)
 	}
 	var files []*os.File
@@ -37,34 +31,34 @@ func (m *Manager) start(v served, pw string) error {
 		files = append(files, f)
 		args = append(args, flag, strconv.Itoa(2+len(files))) // the first file is fd 3
 	}
-	if m.stopFlags {
+	if g.stopFD {
 		// the stop signal is not the view's end (stopFD): xbind ends it
 		r, err := stopFD()
 		if err != nil {
-			return err
+			return 0, err
 		}
 		hand("-xbin-stop-fd", r)
 	}
 	var events *os.File
-	if m.eventFlag {
+	if g.events {
 		r, w, err := os.Pipe()
 		if err != nil {
-			slog.Warn("resource encryption: nothing will be heard of the files of a volume that can't be read", "cipher", v.cipher, "err", err)
+			slog.Warn("resource encryption: nothing will be heard of the files of a volume that can't be read", "cipher", v.Cipher, "err", err)
 		} else {
 			defer w.Close() // the gocryptfs has its own: the pipe ends when that one does
 			hand("-xbin-event-fd", w)
 			events = r
 		}
 	}
-	err := m.runWith(pw, files, append(args, v.cipher, v.mount)...)
+	first, err = g.run(end, v.Password, files, append(args, v.Cipher, v.Dir)...)
 	switch {
 	case events == nil:
 	case err != nil:
 		events.Close()
 	default:
-		go m.hear(v, events)
+		go g.hear(v, events)
 	}
-	return err
+	return first, err
 }
 
 const singleTenantFlag = "-xbin-single-tenant"

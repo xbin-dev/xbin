@@ -21,9 +21,8 @@ import (
 // The files of a volume that are gocryptfs's own, in the ciphertext folder. All
 // others there have encrypted names: they are what is in the volume.
 const (
-	confFile = "gocryptfs.conf"     // its key, wrapped
-	confTemp = "gocryptfs.conf.tmp" // the same while it is written
-	nameKey  = "gocryptfs.diriv"    // the key of the names in its top folder, 16 bytes
+	confTemp = confFile + ".tmp" // its key while it is written
+	nameKey  = "gocryptfs.diriv" // the key of the names in its top folder, 16 bytes
 	undoFile = "gocryptfs.xbin-undo"
 )
 

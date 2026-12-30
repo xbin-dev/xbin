@@ -21,8 +21,8 @@ import (
 func eventManager(t *testing.T) (*Manager, chan Event) {
 	t.Helper()
 	m, _ := stopFDManager(t)
-	if !m.eventFlag {
-		t.Skipf("%s lacks -xbin-event-fd (hack/gocryptfs-patches/0008) — skipping", m.bin)
+	if g := real(m); !g.events {
+		t.Skipf("%s lacks -xbin-event-fd (hack/gocryptfs-patches/0008) — skipping", g.bin)
 	}
 	heard := make(chan Event, 100)
 	m.OnEvent = func(e Event) { heard <- e }
@@ -132,8 +132,9 @@ func TestVolumeHoldsLittle(t *testing.T) {
 // unmount, before it exits: its status says so.
 func TestViewEndsCleanly(t *testing.T) {
 	m, root := stopFDManager(t)
-	if !m.eventFlag {
-		t.Skipf("%s is older than the clean end (hack/gocryptfs-patches/0009) — skipping", m.bin)
+	g := real(m)
+	if !g.events {
+		t.Skipf("%s is older than the clean end (hack/gocryptfs-patches/0009) — skipping", g.bin)
 	}
 	cipher, mnt := filepath.Join(root, "cipher"), filepath.Join(root, "mnt")
 	for _, d := range []string{cipher, mnt} {
@@ -141,7 +142,7 @@ func TestViewEndsCleanly(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := m.run("pw", "-init", "-q", "-passfile", "/dev/stdin", "-scryptn", "10", cipher); err != nil {
+	if _, err := g.run(soon(), "pw", nil, "-init", "-q", "-passfile", "/dev/stdin", "-scryptn", "10", cipher); err != nil {
 		t.Fatal(err)
 	}
 	r, w, err := os.Pipe()
@@ -154,7 +155,7 @@ func TestViewEndsCleanly(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer mounts.Close()
-	cmd := exec.Command(m.bin, "-fg", "-nosyslog", "-q", "-passfile", "/dev/stdin", "-xbin-stop-fd", "3", cipher, mnt)
+	cmd := exec.Command(g.bin, "-fg", "-nosyslog", "-q", "-passfile", "/dev/stdin", "-xbin-stop-fd", "3", cipher, mnt)
 	cmd.Stdin, cmd.ExtraFiles = strings.NewReader("pw"), []*os.File{r}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)

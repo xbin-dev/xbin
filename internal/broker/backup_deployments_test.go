@@ -936,7 +936,7 @@ func TestDeploymentArchiveNoFollow(t *testing.T) {
 		}
 	}
 	sort.Strings(got)
-	if want := []string{".fake-mounted 644", "a.txt 640", "sub/run.sh 755"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"a.txt 640", "sub/run.sh 755"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("dev's volume archived %v, want %v", got, want)
 	}
 	if w.tripped.Load() {
