@@ -15,6 +15,8 @@ of one tile and 21 in all ran at once, and never more than 32 and 128.
   With 4 GB that is some three hundred people of a small tile.
 - As many as got in before still do, whatever they take. Who comes after them
   also needs the memory to be free: an eighth of it (256 MB to 2 GB) stays so.
+- Of many who come at the same moment, a few start at a time. The others wait for
+  some seconds.
 - While the server is short of memory (less than a sixteenth is free, 128 MB to
   1 GB), the instances that nobody used for the longest stop. None that is in
   use, or that somebody has open. The next request starts them again.
