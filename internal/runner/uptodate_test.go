@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -187,7 +187,7 @@ func clockOn(t *testing.T) {
 			t.Fatal(err)
 		}
 		_ = os.Remove(p)
-		return stampOf(&st).changed()
+		return max(st.Mtim.Nano(), st.Ctim.Nano())
 	}
 	// (and a tick of it more: a time that a program gave a file is ahead of it)
 	for from := now(); now() <= from+int64(fineClock+20*time.Millisecond); {
@@ -468,10 +468,13 @@ func TestBuildAfterSettings(t *testing.T) {
 	root, _ := upGo(t)
 	trace := filepath.Join(t.TempDir(), "trace")
 	t.Setenv("XBIN_CONFINE_TRACE", trace)
-	runs := func() int { // of the go command
+	runs := func() (tools []string) { // sh: a build with the list of what it read, go: one without
 		b, _ := os.ReadFile(trace)
 		_ = os.Remove(trace)
-		return strings.Count(string(b), "\n")
+		for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+			tools = append(tools, l[strings.LastIndex(l, " ")+1:])
+		}
+		return tools
 	}
 	w := newUpSpace(t)
 	clockOn(t)
@@ -480,12 +483,12 @@ func TestBuildAfterSettings(t *testing.T) {
 	runs()
 	again := func(what string) {
 		t.Helper()
-		if w.build(); runs() != 2 { // it, and the list beside it
+		if w.build(); !slices.Equal(runs(), []string{"sh"}) {
 			t.Errorf("%s: no build", what)
 		}
 		w.none(what + ", and nothing since")
-		if n := runs(); n != 0 {
-			t.Errorf("%s: the go command ran %d times for a start that builds nothing", what, n)
+		if ran := runs(); !slices.Equal(ran, []string{""}) {
+			t.Errorf("%s: %q ran for a start that builds nothing", what, ran)
 		}
 	}
 	t.Setenv("GOPRIVATE", "example.com/*")
@@ -505,8 +508,8 @@ func TestBuildAfterSettings(t *testing.T) {
 		t.Helper()
 		for range 2 {
 			w.build()
-			if n := runs(); n != 1 {
-				t.Errorf("%s: the go command ran %d times for a start, want one build and no list", what, n)
+			if ran := runs(); !slices.Equal(ran, []string{"go"}) {
+				t.Errorf("%s: %q ran for a start, want one build and no list", what, ran)
 			}
 		}
 	}
@@ -571,61 +574,96 @@ func TestTooYoungToTell(t *testing.T) {
 	w.build()
 	w.none("files that are old enough")
 
-	at := buildClock{here: time.Unix(1000, 5), there: time.Unix(1000, 5).UnixNano()}
+	start := time.Unix(1000, 5)
 	fineClock = 50 * time.Millisecond
 	for ago, want := range map[time.Duration]bool{
 		-time.Second: false, 0: false, 49 * time.Millisecond: false, 51 * time.Millisecond: true,
 		2*time.Second + 5: false, 4*time.Second + 5: true, // whole seconds: a clock that may not count in less
 	} {
-		s := stamp{1, 0, at.here.Add(-ago).UnixNano(), 1}
-		if got := at.before(s); got != want {
-			t.Errorf("changed %v before the build: %v, want %v", ago, got, want)
+		at := start.Add(-ago).UnixNano()
+		for _, s := range []stamp{{1, 0, at, 1}, {1, at, 0, 1}} {
+			if got := s.before(start.UnixNano()); got != want {
+				t.Errorf("changed %v before the build, %v: %v, want %v", ago, s, got, want)
+			}
 		}
 	}
-	other := at // the workspace is another machine's, whose clock is behind
-	other.there -= int64(time.Minute)
-	if s := (stamp{1, other.there + 1, other.there + 1, 1}); other.before(s) {
-		t.Error("a file that changed after the build began, by its own machine's clock, was taken to be older")
-	}
-	for off, want := range map[time.Duration]bool{0: true, time.Millisecond: true, time.Second: false, -time.Second: false} {
-		if got := at.steady(at.here.Add(time.Minute+off), time.Minute); got != want {
-			t.Errorf("a clock that is %v off after a minute: %v", off, got)
+	for off, want := range map[time.Duration]bool{0: false, time.Millisecond: false, time.Second: true, -time.Second: true} {
+		if got := clockSet(time.Minute+off, time.Minute); got != want {
+			t.Errorf("a clock that is %v off after a minute: set %v", off, got)
 		}
+	}
+}
+
+// The workspace can be another machine's, whose clock is behind xbind's: the
+// time that it gave the build's go.work tells when that began there.
+func TestTooYoungByAnotherClock(t *testing.T) {
+	upSDK(t)
+	w := newUpSpace(t)
+	clockOn(t)
+	w.build()
+	g, cmd := w.asked()
+	res, err := confine.Run(t.Context(), listed(cmd, "./backend"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.r.writtenDown(w.c, cmd, g, res.Stdout, time.Now()); err != nil {
+		t.Fatalf("files that are older than the build: %v", err)
+	}
+	fi, err := os.Stat(filepath.Join(w.root, "apps/lib/greet/greet.go"))
+	if err == nil {
+		err = os.Chtimes(g.gowork, fi.ModTime(), fi.ModTime())
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.r.writtenDown(w.c, cmd, g, res.Stdout, time.Now()); err == nil || !strings.Contains(err.Error(), "changed as it was built") {
+		t.Errorf("files that are as old as the build's go.work, by the clock that they have in common: %v", err)
 	}
 }
 
 // The tile's files can be another machine's, whose clock is behind, so that
 // one that changes as it is built looks older than the build: it isn't what it
-// was when the last build's files were looked at, or when the list was made.
+// was when the last build's files were looked at, before this one.
 func TestChangedByAClockThatIsBehind(t *testing.T) {
 	upSDK(t)
 	w := newUpSpace(t)
 	clockOn(t)
 	w.build()
 	g, cmd := w.asked()
+	_, g.seen = w.r.changedSince(w.c, cmd, g)
+	res, err := confine.Run(t.Context(), listed(cmd, "./backend"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	began := time.Now().Add(time.Hour) // all that happens now is an hour older than the build
 	if err := os.Chtimes(g.gowork, began, began); err != nil {
 		t.Fatal(err)
 	}
-	for name, when := range map[string]string{"nothing": "", "before the list was made": "seen", "after it": "first"} {
-		b := w.r.listBeside(cmd, "./backend", g)
-		<-b.done
-		if b.err != nil {
-			t.Fatal(b.err)
-		}
-		b.seen = maps.Clone(b.first)
-		if when != "" {
-			w.append("apps/lib/greet/greet.go", "\n")
-		}
-		if when == "seen" {
-			var err error
-			if b.first, err = w.r.lookAll(b.reads.paths()); err != nil {
-				t.Fatal(err)
-			}
-		}
-		text, err := w.r.writtenDown(w.c, cmd, g, b, began)
-		if changed := err != nil && strings.Contains(err.Error(), "greet.go changed as it was built"); changed != (when != "") || (text == nil) != changed {
-			t.Errorf("a change %s: %v", name, err)
+	if _, err := w.r.writtenDown(w.c, cmd, g, res.Stdout, began); err != nil {
+		t.Errorf("nothing changed: %v", err)
+	}
+	w.append("apps/lib/greet/greet.go", "\n")
+	if _, err := w.r.writtenDown(w.c, cmd, g, res.Stdout, began); err == nil || !strings.Contains(err.Error(), "greet.go changed as it was built") {
+		t.Errorf("another tile's file changed: %v", err)
+	}
+}
+
+// A list of what a build read counts only when it is whole: one that failed on
+// its way names files that all are as they were, and lacks others.
+func TestAListThatFailed(t *testing.T) {
+	upSDK(t)
+	root, _ := upGo(t)
+	p := filepath.Join(root, "bin", "go")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	putIn(t, root, "bin/go", strings.Replace(string(b), "|| exit $?\n", "|| exit $?\n[ \"$1\" = list ] && exit 1\n", 1))
+	w := newUpSpace(t)
+	clockOn(t)
+	for range 2 {
+		if !w.build() {
+			t.Error("no build, by a list that failed")
 		}
 	}
 }

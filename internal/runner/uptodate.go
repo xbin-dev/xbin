@@ -27,7 +27,7 @@ package runner
 // have to be looked at too.
 
 import (
-	"context"
+	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -36,7 +36,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -87,9 +86,6 @@ func stampOf(st *unix.Stat_t) stamp {
 	return stamp{st.Size, st.Mtim.Nano(), st.Ctim.Nano(), int64(st.Ino)}
 }
 
-// changed is when s last changed, by the clock of its file system.
-func (s stamp) changed() int64 { return max(s[1], s[2]) }
-
 // lastBuildFile is where what a build with the caches at gocache made is
 // written down.
 func lastBuildFile(gocache string) string { return filepath.Join(filepath.Dir(gocache), "built.json") }
@@ -119,7 +115,7 @@ func (r *Runner) changedSince(c *registry.Component, cmd confine.Cmd, g goBuild)
 			return p, seen
 		}
 	}
-	if bin, head, err := lookBin(g.out); err != nil || bin != was.Bin || head != was.Head {
+	if bin, head, err := lookBin(g.out); err != nil || bin != was.Bin || hashOf(head) != was.Head {
 		return "its binary isn't the one that was built", seen
 	}
 	if now, err := lookGo(); err != nil || !maps.Equal(now, was.Go) {
@@ -131,105 +127,57 @@ func (r *Runner) changedSince(c *registry.Component, cmd confine.Cmd, g goBuild)
 	if buildSettings(cmd) != was.Settings {
 		return "how it is built", seen
 	}
-	if s, err := hashSums(g.gowork); err != nil || s != was.Sums {
+	if sumsOf(g.gowork) != was.Sums {
 		return "go.work.sum", seen
 	}
 	return "", seen
 }
 
-// besideBuild is the go command's list of what a build reads, taken while
-// the build runs: it costs the build no time, and a build that fails has no
-// use for it.
-type besideBuild struct {
-	stop  context.CancelFunc
-	began atomic.Bool
-	done  chan struct{}
-	reads *buildReads
-	first map[string]stamp // what the files were when the list was made…
-	seen  map[string]stamp // …and those that the build before read, before this one began
-	err   error
-}
-
-// listTurns bounds the lists at once: after an upgrade every tile of a small
-// server can start in one moment, each with a go command more than it had.
-var listTurns = make(chan struct{}, max(4, runtime.NumCPU()))
-
-// listBeside starts `go list` as cmd, the build of entry, runs: with its
-// binds, caches, network and settings (D78: go reads the tile's files as
-// configuration).
-func (r *Runner) listBeside(cmd confine.Cmd, entry string, g goBuild) *besideBuild {
-	ctx, stop := context.WithCancel(context.Background())
-	b := &besideBuild{stop: stop, done: make(chan struct{}), seen: g.seen}
-	cmd.Argv = []string{cmd.Argv[0], "list", "-buildvcs=false", "-deps", "-json=" + readsFields, entry}
-	cmd.MaxOutput, cmd.Truncate = lastBuildMax, false
-	mods, _ := g.work.Reads()
-	modules := g.modulesAt()
-	tc, _ := hostToolchain()
-	go func() {
-		defer close(b.done)
-		select {
-		case listTurns <- struct{}{}:
-			defer func() { <-listTurns }()
-		case <-ctx.Done():
-			b.err = errors.New("others were being listed")
-			return
-		}
-		b.began.Store(true)
-		res, err := confine.Run(ctx, cmd)
-		if err != nil {
-			b.err = err
-			return
-		}
-		beyond := func(dir string) bool { return within(dir, tc.goroot) || within(dir, modules) }
-		if b.reads, b.err = r.readsOf(res.Stdout, mods, beyond); b.err == nil {
-			b.first, b.err = r.lookAll(b.reads.paths())
-		}
-	}()
-	return b
-}
-
-// listWait is how long a build that is over waits for its list. The two take
-// about as long and need the same; this is for the case nobody thought of.
-const listWait = 10 * time.Second
-
-// end waits for the list, unless the build failed or is over before the list
-// had its turn: the start doesn't wait for that.
-func (b *besideBuild) end(wanted bool) {
-	defer b.stop()
-	if !wanted || !b.began.Load() {
-		b.stop()
-	}
-	select {
-	case <-b.done:
-	case <-time.After(listWait):
-		b.stop()
-		<-b.done
-	}
+// listed is the build cmd of entry with, beside it in the same sandbox, the go
+// command's list of what it reads, which is all that the run then prints (D78:
+// go reads the tile's files as configuration). The two take about as long, so
+// it costs the build no time. A build that fails is over at once; what a list
+// that failed has printed doesn't parse.
+func listed(cmd confine.Cmd, entry string) confine.Cmd {
+	const both = `"$0" list -buildvcs=false -deps -json=` + readsFields + ` "$1" 2>/dev/null & shift; "$0" "$@" && { wait $! || echo failed; }`
+	cmd.Argv = slices.Concat([]string{"sh", "-c", both, cmd.Argv[0], entry}, cmd.Argv[1:])
+	cmd.MaxOutput = lastBuildMax
+	return cmd
 }
 
 // writtenDown is what is written down of the build of c that cmd was, that
-// began then and has just gone well. An error: something of it is in doubt.
-func (r *Runner) writtenDown(c *registry.Component, cmd confine.Cmd, g goBuild, b *besideBuild, began time.Time) ([]byte, error) {
-	if b.err != nil {
-		return nil, b.err
-	}
-	at, err := clockAt(began, g.gowork)
+// began then and has just gone well; list is what it read. An error: something
+// of it is in doubt.
+func (r *Runner) writtenDown(c *registry.Component, cmd confine.Cmd, g goBuild, list []byte, began time.Time) ([]byte, error) {
+	tc, err := hostToolchain()
 	if err != nil {
 		return nil, err
 	}
-	if !at.steady(time.Now(), time.Since(began)) {
+	mods, _ := g.work.Reads()
+	reads, err := r.readsOf(list, mods, func(dir string) bool { return within(dir, tc.goroot) || within(dir, g.modulesAt()) })
+	if err != nil {
+		return nil, err
+	}
+	// when it began, by xbind's clock and by that of the file system, which can
+	// be another machine's: that gave the go.work written for the build its time
+	gowork, err := os.Stat(g.gowork)
+	if err != nil {
+		return nil, err
+	}
+	start := min(began.UnixNano(), gowork.ModTime().UnixNano())
+	if end := time.Now(); clockSet(time.Duration(end.UnixNano()-began.UnixNano()), end.Sub(began)) {
 		return nil, errors.New("the clock was set while it ran")
 	}
-	now := lastBuild{Format: lastBuildFormat, Tile: c.Path, Settings: buildSettings(cmd), Work: hashOf(g.work.GoWork)}
-	if now.Read, err = r.lookAll(b.reads.paths()); err != nil {
+	now := lastBuild{Format: lastBuildFormat, Tile: c.Path, Settings: buildSettings(cmd), Work: hashOf(g.work.GoWork), Sums: sumsOf(g.gowork)}
+	if now.Read, err = r.lookAll(reads.paths()); err != nil {
 		return nil, err
 	}
 	for p, s := range now.Read {
-		seen, was := b.seen[p]
+		seen, was := g.seen[p]
 		switch {
-		case s == stamp{} && b.reads.there(p):
+		case s == stamp{} && reads.there(p):
 			return nil, fmt.Errorf("%s is gone", p)
-		case s != b.first[p] || was && s != seen || s != stamp{} && !at.before(s):
+		case was && s != seen || s != stamp{} && !s.before(start):
 			return nil, fmt.Errorf("%s changed as it was built", p)
 		}
 	}
@@ -237,16 +185,15 @@ func (r *Runner) writtenDown(c *registry.Component, cmd confine.Cmd, g goBuild, 
 		return nil, err
 	}
 	for p, s := range now.Go {
-		if !at.before(s) {
+		if !s.before(start) {
 			return nil, fmt.Errorf("%s changed as it was built", p)
 		}
 	}
-	if now.Sums, err = hashSums(g.gowork); err != nil {
+	bin, head, err := lookBin(g.out)
+	if err != nil {
 		return nil, err
 	}
-	if now.Bin, now.Head, err = lookBin(g.out); err != nil {
-		return nil, err
-	}
+	now.Bin, now.Head = bin, hashOf(head)
 	return json.Marshal(now)
 }
 
@@ -256,9 +203,7 @@ func (r *Runner) writtenDown(c *registry.Component, cmd confine.Cmd, g goBuild, 
 // anew by it).
 func (r *Runner) doubtBuild(tile string) {
 	gocache, _ := goCaches(r.Root, tile)
-	if err := os.Remove(lastBuildFile(gocache)); err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, unix.ENOTDIR) {
-		slog.Warn("go build: what is written down of a tile's last build can't be removed", "component", tile, "err", err)
-	}
+	_ = os.Remove(lastBuildFile(gocache))
 }
 
 // buildSettings is a hash of the command a build runs and its environment,
@@ -285,53 +230,39 @@ func hashOf(b []byte) string {
 	return hex.EncodeToString(h[:])
 }
 
-// hashSums is a hash of the go.work.sum beside gowork, which only builds with
-// this very go.work add to.
-func hashSums(gowork string) (string, error) {
-	f, err := fsutil.OpenNoSymlinks(filepath.Dir(gowork), "go.work.sum")
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, workSumMax))
-	return hashOf(b), err
+// sumsOf is a hash of the go.work.sum beside gowork, which only builds with
+// this very go.work add to (of nothing, where there is none).
+func sumsOf(gowork string) string {
+	b, _ := readRegular(gowork+".sum", workSumMax)
+	return hashOf(b)
 }
 
-// dropBroken removes what is at p when it is no program: the go command
-// doesn't write over a file that it takes for something else, and one that a
-// crash left with its length and without its content is that.
-func dropBroken(p string) {
+// lookBin is what the binary at p is, and how it begins: with zeros, where a
+// crash left a file with its length and without its content.
+func lookBin(p string) (stamp, []byte, error) {
 	f, err := fsutil.OpenNoSymlinks(filepath.Dir(p), filepath.Base(p))
 	if err != nil {
-		return
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, 4))
-	if err == nil && len(b) > 0 && string(b) != "\x7fELF" {
-		_ = os.Remove(p)
-	}
-}
-
-// lookBin is what the binary at p is, and a hash of its first bytes (zeros,
-// where a crash left a file with its length and without its content).
-func lookBin(p string) (stamp, string, error) {
-	f, err := fsutil.OpenNoSymlinks(filepath.Dir(p), filepath.Base(p))
-	if err != nil {
-		return stamp{}, "", err
+		return stamp{}, nil, err
 	}
 	defer f.Close()
 	var st unix.Stat_t
 	if err := unix.Fstat(int(f.Fd()), &st); err != nil {
-		return stamp{}, "", err
+		return stamp{}, nil, err
 	}
 	if st.Mode&unix.S_IFMT != unix.S_IFREG {
-		return stamp{}, "", errors.New("the build left no binary")
+		return stamp{}, nil, errors.New("the build left no binary")
 	}
-	b, err := io.ReadAll(io.LimitReader(f, 4<<10))
-	return stampOf(&st), hashOf(b), err
+	head, err := io.ReadAll(io.LimitReader(f, 4<<10))
+	return stampOf(&st), head, err
+}
+
+// dropBroken removes what is at p when it is no program: the go command
+// doesn't write over a file that it takes for something else, and what a crash
+// left of a binary can be that.
+func dropBroken(p string) {
+	if _, head, err := lookBin(p); err == nil && len(head) > 0 && !bytes.HasPrefix(head, []byte("\x7fELF")) {
+		_ = os.Remove(p)
+	}
 }
 
 // lookGo is what the toolchain is: its programs that a build runs, its
@@ -419,21 +350,6 @@ func (r *Runner) look(p string) (stamp, error) {
 	return s, nil
 }
 
-// buildClock is when a build began: by xbind's clock, and by that of the file
-// system the workspace is on, which can be another machine's.
-type buildClock struct {
-	here  time.Time
-	there int64 // ns; the time it gave the go.work written for the build
-}
-
-func clockAt(began time.Time, gowork string) (buildClock, error) {
-	fi, err := os.Stat(gowork)
-	if err != nil {
-		return buildClock{}, err
-	}
-	return buildClock{began, fi.ModTime().UnixNano()}, nil
-}
-
 // How exact a file's times are: the kernel's clock moves every 1 to 10 ms, and
 // machines that write into one workspace agree to some ms. A time without a
 // fraction may come from a file system that counts in seconds, or in twos.
@@ -441,22 +357,19 @@ var fineClock = 50 * time.Millisecond // (a test takes all that is young for too
 
 const coarseClock = 3 * time.Second
 
-// before reports whether what s says was so when the build began.
-func (k buildClock) before(s stamp) bool {
-	grain := fineClock
-	if s.changed()%int64(time.Second) == 0 {
+// before reports whether what s says was so at start (ns), however exact the
+// clock is that s has its times from.
+func (s stamp) before(start int64) bool {
+	changed, grain := max(s[1], s[2]), fineClock
+	if changed%int64(time.Second) == 0 {
 		grain = max(grain, coarseClock)
 	}
-	return s.changed() < min(k.here.UnixNano(), k.there)-int64(grain)
+	return changed < start-int64(grain)
 }
 
-// steady reports whether xbind's clock says now what it should, ran after the
-// build began: one that was set back gives a file that changes now an old
-// time.
-func (k buildClock) steady(now time.Time, ran time.Duration) bool {
-	off := now.UnixNano() - k.here.UnixNano() - int64(ran)
-	return max(off, -off) < int64(50*time.Millisecond)
-}
+// clockSet reports whether a clock was set while went passed, when by went by
+// on it: one that was set back gives a file that changes now an old time.
+func clockSet(by, went time.Duration) bool { return (by - went).Abs() >= 50*time.Millisecond }
 
 // buildsUnder counts the builds that run with one output. Two at once can
 // happen as live reload moves from one deployment to another, and which of

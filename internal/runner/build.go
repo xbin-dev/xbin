@@ -307,12 +307,13 @@ func (r *Runner) goBuildOnce(c *registry.Component, entry string, g goBuild, beg
 			return "", err
 		}
 	}
+	run := cmd
+	var list []byte
 	if g.record != "" {
+		run = listed(cmd, entry)
 		dropBroken(g.out)
 		end := r.gobuild.onto.begin(g.out, g.record)
-		list := r.listBeside(cmd, entry, g)
 		defer func() {
-			list.end(err == nil)
 			var text []byte
 			var why error
 			if err == nil {
@@ -323,14 +324,16 @@ func (r *Runner) goBuildOnce(c *registry.Component, entry string, g goBuild, beg
 			}
 		}()
 	}
-	res, err := confine.Run(context.Background(), cmd)
+	res, err := confine.Run(context.Background(), run)
 	if err != nil {
 		if _, ok := confine.ExitCode(err); ok || strings.Contains(err.Error(), "timed out") {
-			out = strings.TrimSpace(string(res.Stdout) + string(res.Stderr) + "\n" + timeoutNote(err))
+			// (all that go build says is on its stderr)
+			out = strings.TrimSpace(string(res.Stderr[:min(len(res.Stderr), buildOutputMax)]) + "\n" + timeoutNote(err))
 			return out, &BuildError{Output: withHint(out, g.work)}
 		}
 		return "", fmt.Errorf("build sandbox: %w", err)
 	}
+	list = res.Stdout
 	return "", nil
 }
 

@@ -13,7 +13,8 @@ import (
 	"github.com/xbin-dev/xbin/test/prebuilt"
 )
 
-// goRuns is how many confined runs of the go command a daemon has made.
+// goRuns is how many builds a daemon has run: each is a shell that runs go and,
+// beside it, the list of what it reads.
 func (d *isoDaemon) goRuns(t *testing.T) (n int) {
 	t.Helper()
 	b, err := os.ReadFile(d.trace())
@@ -21,7 +22,7 @@ func (d *isoDaemon) goRuns(t *testing.T) (n int) {
 		t.Fatal(err)
 	}
 	for _, line := range strings.Split(string(b), "\n") {
-		if strings.HasSuffix(line, " go") {
+		if strings.HasSuffix(line, " sh") {
 			n++
 		}
 	}
@@ -52,7 +53,7 @@ func TestStartWithoutABuild(t *testing.T) {
 			t.Fatalf("%s: %d %s", what, code, body)
 		}
 		if n := d.goRuns(t) - was; builds && n == 0 || !builds && n != 0 {
-			t.Errorf("%s: the go command ran %d times, want a build: %v", what, n, builds)
+			t.Errorf("%s: %d builds, want one: %v", what, n, builds)
 		}
 	}
 	stop := func() {
