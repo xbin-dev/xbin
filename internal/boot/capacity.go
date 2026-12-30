@@ -57,7 +57,7 @@ type capacitySources struct {
 	volumes   func() (now int, most resenc.Most) // the encrypted volumes, and the most since the last call
 	others    func() int                         // FUSE mounts that aren't those: read slowly
 	mountMax  func() int                         // the server's limit of FUSE mounts, 0: none
-	peopleMax func() int                         // how many people's instances may run in the workspace
+	peopleMax func() int                         // how many people's instances may run in the workspace, 0: as many as there is memory for
 	memory    func() (total, free int64)         // the server's, bytes: read slowly
 }
 
@@ -102,11 +102,9 @@ func (st *State) registerCapacity(srv *server.Server, h *tilehist.Store) {
 		volumes:  st.Broker.OpenVolumes,
 		others:   st.Broker.OtherFuseMounts,
 		mountMax: resenc.MountMax,
-		peopleMax: func() int { // an admin's number, else how many the memory has room for as things are now
-			if _, set := st.Broker.PartitionCaps(""); set > 0 {
-				return set
-			}
-			return st.Run.PartitionRoom("").All.Fits
+		peopleMax: func() int { // an admin's number; none where memory decides, which lets in more small ones than large ones
+			_, set := st.Broker.PartitionCaps("")
+			return set
 		},
 		memory: func() (total, free int64) { return hostMachine.memory(), hostMachine.available() },
 	})

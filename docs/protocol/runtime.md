@@ -647,7 +647,7 @@ one. `near` is `true` once `now` or the highest of the thirty days is at
 
 | figure | what it counts | limit |
 |---|---|---|
-| `people` | people's own instances of partitioned tiles that run at once | how many may run in the workspace: an administrator's number, else what the server's memory gives ([partitions.md](/docs/partitions.md)) |
+| `people` | people's own instances of partitioned tiles that run at once | the number that an administrator set for the workspace; none where memory decides, which has room for more small instances than large ones ([partitions.md](/docs/partitions.md), *Limits*): `capsHit` says whether it was enough |
 | `backends` | backends that run: every deployment's, people's instances among them | |
 | `volumes` | encrypted volumes that are mounted | (each is a FUSE mount) |
 | `fuseMounts` | FUSE mounts on the server: the volumes, and other programs' | `mount_max` in `/etc/fuse.conf`, 1,000 where it isn't set ([resources.md](/docs/resources.md) §Encryption at rest); none where xbind runs as root |
