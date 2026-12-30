@@ -527,11 +527,15 @@ func TestAdminCapability(t *testing.T) {
 		}
 	}
 
-	// Own vault stays accessible to an unprivileged tile (not 403).
-	if code := getFramed(t, "/api/xbin/vault/apps/plain/nope", plainTok); code == 403 {
-		t.Error("unprivileged tile denied its OWN vault")
+	// A tile's page reaches no vault, its own neither: its backend does (D30).
+	// (A tile that was just written answers 404 until xbind has looked at the
+	// folders again.)
+	own := 0
+	waitFor(func() bool { own = getFramed(t, "/api/xbin/vault/apps/plain/nope", plainTok); return own != 404 }, 30*time.Second)
+	if own != 403 {
+		t.Errorf("a tile's page asks for its own vault: got %d, want 403", own)
 	}
-	// ...but not another's.
+	// ...nor another's.
 	if code := getFramed(t, "/api/xbin/vault/tiles/admin/x", plainTok); code != 403 {
 		t.Errorf("unprivileged cross-vault: got %d, want 403", code)
 	}
