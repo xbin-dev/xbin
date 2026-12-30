@@ -59,7 +59,7 @@ def files(rq, rp):
     elif do == "remove":
         os.remove(path)
     elif do == "mkdir":
-        os.mkdir(path, 0o755)
+        os.makedirs(path, 0o755, exist_ok=True)
     elif do == "syncdir":
         fd = os.open(path, os.O_RDONLY)
         os.fsync(fd)

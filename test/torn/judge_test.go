@@ -83,7 +83,7 @@ func TestVerdicts(t *testing.T) {
 		if c.file.path != "" {
 			files = append(files, c.file)
 		}
-		v, err := w.judge(files, &expect{Databases: []expectDB{d}})
+		v, err := w.judge(files, &expect{Databases: []expectDB{d}}, nil)
 		if err != nil {
 			t.Errorf("%s: %v", c.name, err)
 		} else if !strings.HasPrefix(v.String(), c.want) {
@@ -105,11 +105,11 @@ func TestMistakesAreNoVerdicts(t *testing.T) {
 				t.Error("a mistake was swallowed")
 			}
 		}()
-		v, err := w.judge([]stateFile{first}, &expect{Databases: []expectDB{d}})
+		v, err := w.judge([]stateFile{first}, &expect{Databases: []expectDB{d}}, nil)
 		t.Errorf("verdict %v, error %v", v, err)
 	}()
 	w2 := &worker{dir: filepath.Join(t.TempDir(), "isn't there"), kind: "go", h: w.h}
-	if v, err := w2.judge([]stateFile{first}, &expect{}); err == nil {
+	if v, err := w2.judge([]stateFile{first}, &expect{}, nil); err == nil {
 		t.Errorf("no folder to work in, and yet a verdict: %v", v)
 	}
 }

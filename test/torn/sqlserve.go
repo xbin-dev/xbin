@@ -18,7 +18,9 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"time"
 
+	"golang.org/x/sys/unix"
 	"modernc.org/sqlite"
 )
 
@@ -52,6 +54,8 @@ type block struct {
 	Err  string `json:"err,omitempty"`
 }
 
+var traceHelper = os.Getenv("TORN_TRACE") != ""
+
 // serveSQL answers requests until its input ends.
 func serveSQL() {
 	in := bufio.NewReaderSize(os.Stdin, 1<<20)
@@ -64,6 +68,9 @@ func serveSQL() {
 		}
 		var rq request
 		var rp reply
+		if traceHelper {
+			fmt.Fprintf(os.Stderr, "%s %.60s\n", time.Now().Format(clock), line)
+		}
 		if err := json.Unmarshal(line, &rq); err != nil {
 			rp.Err = err.Error()
 		} else if err := s.do(&rq, &rp); err != nil {
@@ -280,13 +287,19 @@ func doFile(rq *request, rp *reply) error {
 	case "remove":
 		return os.Remove(rq.Path)
 	case "mkdir":
-		return os.Mkdir(rq.Path, 0o755)
+		return os.MkdirAll(rq.Path, 0o755) // with those above it; no matter if it is there
 	case "syncdir":
 		f, err := os.Open(rq.Path)
 		if err != nil {
 			return err
 		}
 		return errors.Join(f.Sync(), f.Close())
+	case "syncfs": // only our own tests do that
+		f, err := os.Open(rq.Path)
+		if err != nil {
+			return err
+		}
+		return errors.Join(unix.Syncfs(int(f.Fd())), f.Close())
 	case "list":
 		es, err := os.ReadDir(rq.Path)
 		for _, e := range es {

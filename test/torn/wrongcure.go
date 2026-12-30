@@ -47,7 +47,7 @@ func emptyUnreadable(any bool, bin, cipher, view string) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	p, err := look(bin, dir)
+	p, err := look(bin, dir, false)
 	if err != nil {
 		return err
 	}
@@ -55,7 +55,7 @@ func emptyUnreadable(any bool, bin, cipher, view string) error {
 	if err := os.Mkdir(look, 0o700); err != nil {
 		return err
 	}
-	m, err := p.mount(cipher, look)
+	m, err := p.mount(cipher, look, nil)
 	if err != nil {
 		return nil // the real program will say it better
 	}

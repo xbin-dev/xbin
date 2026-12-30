@@ -41,13 +41,16 @@ package main
 // later can't be there without it. The page it falls into stays where it is.
 // Its rest is zeroed by a write of its own, which xfs doesn't wait for.
 //
+// syncfs is as if a long time went by: everything is there.
+//
 // The two differ, and a state counts only if one of them alone can leave it:
 //   - ext4 notes a length that grew within the last page at once, when that
 //     page has its place on the disk, so it is as sure as a name that was made
-//     at that moment (for a write that goes on into the next page: up to Linux
-//     6.15, before it had large folios); and it doesn't go on after a
-//     truncation before the zeroed rest of the page is there
-//     (ext4_jbd2_inode_add_write).
+//     at that moment; and it doesn't go on after a truncation before the
+//     zeroed rest of the page is there (ext4_jbd2_inode_add_write).
+//   - ext4 since Linux 6.16, with large folios, looks only at the page in which
+//     a write ends: a length that grew out of the last page is noted when that
+//     page or the next one is written out.
 //   - xfs notes a length only when the write of the page that brings it has
 //     arrived (xfs_end_ioend), so the last page of a file that grew is never
 //     missing altogether.
@@ -63,6 +66,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"strings"
 )
 
 const pageSize = 4096
@@ -308,6 +312,8 @@ func (d *disk) step() {
 	case opSync:
 		d.journal, d.sure = max(d.journal, f.entry+1, f.grew), max(d.sure, f.entry, f.grew)
 		f.settle()
+	case opSyncAll:
+		d.rest()
 	case opSyncDir:
 		last := f.entry
 		if c, ok := d.changed[o.file]; ok {
@@ -483,18 +489,31 @@ type lack struct {
 }
 
 // fits says which file systems can leave a state.
-type fits struct{ ext4, xfs bool }
+type fits struct {
+	ext4   bool // up to Linux 6.15
+	folios bool // ext4 since then: it has large folios
+	xfs    bool
+}
+
+func (f fits) nobody() bool { return f == fits{} }
 
 func (f fits) String() string {
+	var s []string
 	switch {
-	case f.ext4 && f.xfs:
-		return "ext4 and xfs"
+	case f.ext4 && f.folios:
+		s = append(s, "ext4")
 	case f.ext4:
-		return "ext4"
-	case f.xfs:
-		return "xfs"
+		s = append(s, "ext4 up to Linux 6.15")
+	case f.folios:
+		s = append(s, "ext4 since Linux 6.16")
 	}
-	return "nobody"
+	if f.xfs {
+		s = append(s, "xfs")
+	}
+	if len(s) == 0 {
+		return "nobody"
+	}
+	return strings.Join(s, " and ")
 }
 
 // grown is a file of a state whose length ext4 may have had to note at once.
@@ -527,7 +546,7 @@ func (d *disk) build(journal int, pick picker, groups int, group func(num int) i
 		}
 	}
 	end := d.end(journal)
-	who = fits{true, true}
+	who = fits{true, true, true}
 	// an entry made at or after the call reach is on the disk, so all that
 	// were made at once before it are
 	reach := max(d.prev[end], d.sure)
@@ -601,14 +620,15 @@ func (d *disk) build(journal int, pick picker, groups int, group func(num int) i
 		}
 	}
 	for _, g := range open {
-		who.ext4 = who.ext4 && g.ext4(end, reach)
+		who.ext4 = who.ext4 && g.ext4(end, reach, false)
+		who.folios = who.folios && g.ext4(end, reach, true)
 	}
 	return files, lacks, who
 }
 
-// ext4 reports whether ext4 can leave the file like this when it also left
-// entries that were made at or after the call reach.
-func (g *grown) ext4(end, reach int) bool {
+// ext4 reports whether ext4, with large folios or without, can leave the file
+// like this when it also left entries that were made at or after the call reach.
+func (g *grown) ext4(end, reach int, folios bool) bool {
 	f := g.f
 	placed := func(n int) bool { return n < len(f.synced) && f.synced[n] != nil } // it has its place on the disk
 	from, least := -1, int64(len(f.synced))*pageSize
@@ -643,7 +663,17 @@ func (g *grown) ext4(end, reach int) bool {
 		case l.size == g.size:
 			noted = true // a write brought this length, so the page had its place then
 		case l.size > g.size: // the first growth that is missing
-			return !noted || l.at >= reach || l.size > int64(last+1)*pageSize
+			if !noted || l.at >= reach {
+				return true
+			}
+			if !folios || l.size <= int64(last+1)*pageSize {
+				return false
+			}
+			// it was noted when the page was written out next: if that is what
+			// the disk has, before the page was changed once more
+			at := g.vs[last]
+			after := f.after(last, at)
+			return at < l.at || after < 0 || after > reach
 		}
 	}
 	return true
@@ -658,6 +688,16 @@ func (f *file) before(n, at int) int {
 		}
 	}
 	return last
+}
+
+// after is the first call that changed page n after the call at; -1: none.
+func (f *file) after(n, at int) int {
+	for _, v := range f.vers[n] {
+		if v.at > at {
+			return v.at
+		}
+	}
+	return -1
 }
 
 // list is the files of a tree by path, a folder before what is in it.

@@ -34,6 +34,8 @@ func otherSelf() bool {
 		if err := probe(); err != nil {
 			fail(1, "%v", err)
 		}
+	case len(os.Args) > 2 && os.Args[1] == watchArg:
+		fail(2, "%v", watched(os.Args[2:]))
 	case len(os.Args) > 2 && os.Args[1] == cureArg:
 		fail(2, "%v", wrongCure(os.Args[2:]))
 	default:
@@ -46,7 +48,13 @@ func otherSelf() bool {
 // is tried, not guessed: some systems let everybody make a namespace and then
 // allow nothing in it.
 func missing() string {
+	dir, err := os.MkdirTemp("", "torn-")
+	if err != nil {
+		return err.Error()
+	}
+	defer os.Remove(dir)
 	cmd := exec.Command("/proc/self/exe", probeArg)
+	cmd.Env = append(os.Environ(), insideEnv+"="+dir)
 	cmd.SysProcAttr = namespaces()
 	switch out, err := cmd.CombinedOutput(); {
 	case err == nil:
@@ -60,11 +68,7 @@ func missing() string {
 
 // probe is the other side of missing: may we mount what we need in here?
 func probe() error {
-	dir, err := os.MkdirTemp("", "torn-")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(dir)
+	dir := os.Getenv(insideEnv)
 	if err := ownMounts(dir); err != nil {
 		return fmt.Errorf("mounts in a user namespace (%v)", err)
 	}
@@ -74,6 +78,9 @@ func probe() error {
 	}
 	if err := unix.Mount("torn", dir, "fuse.torn", unix.MS_NOSUID|unix.MS_NODEV, fmt.Sprintf("fd=%d,rootmode=40000,user_id=0,group_id=0", fd)); err != nil {
 		return fmt.Errorf("FUSE in a user namespace (%v)", err)
+	}
+	if _, err := newFilter(); err != nil {
+		return fmt.Errorf("filters that ask before a system call (%v)", err)
 	}
 	return nil
 }
@@ -124,7 +131,11 @@ func goApart() int {
 func settle() (string, error) {
 	dir := os.Getenv(insideEnv)
 	os.Unsetenv(insideEnv)
-	return dir, ownMounts(dir)
+	err := ownMounts(dir)
+	// only to say more about a program that hangs (threads); where a container
+	// hides parts of /proc this isn't allowed, and the old one stays
+	unix.Mount("proc", "/proc", "proc", unix.MS_NOSUID|unix.MS_NODEV|unix.MS_NOEXEC, "")
+	return dir, err
 }
 
 // ownMounts makes the mounts nobody else's and puts a file system in memory

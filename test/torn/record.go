@@ -6,13 +6,13 @@ package main
 // files are opened for direct requests, so each pwrite of the program arrives
 // here by itself, with its own offset and length, before the program goes on.
 //
-// What it can't see: syncfs(2), sync(2) and sync_file_range(2), which the
-// kernel doesn't pass on to a FUSE file system. A program that relied on one
-// of them would be judged as if it had done nothing.
+// The kernel doesn't tell a FUSE file system about syncfs(2) and sync(2);
+// watch.go sees those. Nor about sync_file_range(2), which promises nothing.
 
 import (
 	"context"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,10 +42,11 @@ const (
 	opXattr                 // the extended attribute name is now data (nil: gone)
 	opSync                  // fsync or fdatasync (data is true) of a file
 	opSyncDir               // fsync of a folder
+	opSyncAll               // syncfs or sync: everything
 )
 
 func (k opKind) String() string {
-	return [...]string{"write", "length", "allocate", "create", "mkdir", "symlink", "link", "unlink", "rmdir", "rename", "mode", "xattr", "sync", "sync of folder"}[k]
+	return [...]string{"write", "length", "allocate", "create", "mkdir", "symlink", "link", "unlink", "rmdir", "rename", "mode", "xattr", "sync", "sync of folder", "sync of everything"}[k]
 }
 
 // op is one recorded call. Files and folders have numbers of our own, given
@@ -78,6 +79,7 @@ type recorder struct {
 	root string // the plain folder
 
 	mapped bool // files called *-shm can be mapped, which takes the kernel's cache
+	guard  bool // it is a mistake when this process opens a file (see serve)
 
 	mu   sync.Mutex
 	ops  []op
@@ -105,6 +107,13 @@ func (r *recorder) mark() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return len(r.ops)
+}
+
+// notOurs notes it when a file is opened by a thread of this process.
+func (r *recorder) notOurs(ctx context.Context, name string) {
+	if c, ok := fuse.FromContext(ctx); r.guard && ok && unix.Tgkill(os.Getpid(), int(c.Pid), 0) == nil {
+		r.fail("a mistake in this test: it opened %q on the recording file system itself", name)
+	}
 }
 
 // fail notes a call that a recording can't hold.
@@ -161,9 +170,17 @@ func (r *recorder) adopt() ([]op, error) {
 }
 
 // serve mounts the recording file system at dir; stop takes it away again.
-// The mount is made here and not by go-fuse, which leaves its descriptors open
-// to every program that is started in the meantime: a gocryptfs that holds the
-// connection of the file system below it never ends when we die.
+//
+// Nothing in this process may ever have a file open on it. A child that is
+// being started has a copy of all that is open, and closes it on its way to
+// become another program; a file of ours closes only when we answer. The
+// thread that starts a child waits for that and can't be stopped, so as soon
+// as Go wants all threads to stop, to collect garbage, nobody answers any
+// more, for ever. (Calls that open nothing, such as stat or unlink, are fine.)
+//
+// The mount is made here and not by go-fuse, which opens a file on it, and
+// leaves the connection open to all programs that are started: a gocryptfs
+// that holds that of the file system below it doesn't end when we die.
 func (r *recorder) serve(dir string) (stop func() error, err error) {
 	var st syscall.Stat_t
 	if err := syscall.Stat(r.root, &st); err != nil {
@@ -185,11 +202,16 @@ func (r *recorder) serve(dir string) (stop func() error, err error) {
 		unix.Close(fd)
 		return nil, err
 	}
-	srv, err := fs.Mount(fmt.Sprintf("/dev/fd/%d", fd), root, &fs.Options{ // go-fuse takes a mount that is there
-		// nothing is remembered between calls
+	opts := &fs.Options{ // nothing is remembered between calls
 		RootStableAttr: &fs.StableAttr{Ino: st.Ino, Gen: 1},
-		MountOptions:   fuse.MountOptions{MaxWrite: most},
-	})
+		MountOptions:   fuse.MountOptions{MaxWrite: most, Logger: log.New(butPoll{}, "", 0)},
+	}
+	// go-fuse takes a mount that is there when it is told its descriptor
+	srv, err := fuse.NewServer(eachSync{fs.NewNodeFS(root, opts)}, fmt.Sprintf("/dev/fd/%d", fd), &opts.MountOptions)
+	if err == nil {
+		go srv.Serve()
+		err = srv.WaitMount()
+	}
 	if err != nil {
 		unix.Unmount(dir, unix.MNT_DETACH)
 		return nil, err
@@ -202,6 +224,30 @@ func (r *recorder) serve(dir string) (stop func() error, err error) {
 		srv.Wait()
 		return nil
 	}, nil
+}
+
+// butPoll writes what go-fuse has to say to the standard error, but for the
+// line that it doesn't poll files, which it writes for every mount.
+type butPoll struct{}
+
+func (butPoll) Write(b []byte) (int, error) {
+	if strings.Contains(string(b), "opcode POLL") {
+		return len(b), nil
+	}
+	return os.Stderr.Write(b)
+}
+
+// eachSync is the file system as go-fuse makes it, with one thing that it
+// keeps from us: a write is to be synced before it returns when the file was
+// opened with O_DSYNC or O_SYNC, or when the call itself says so (RWF_DSYNC).
+type eachSync struct{ fuse.RawFileSystem }
+
+func (f eachSync) Write(cancel <-chan struct{}, in *fuse.WriteIn, data []byte) (uint32, fuse.Status) {
+	n, st := f.RawFileSystem.Write(cancel, in, data)
+	if st == fuse.OK && in.Flags&syscall.O_DSYNC != 0 {
+		st = f.Fsync(cancel, &fuse.FsyncIn{InHeader: in.InHeader, Fh: in.Fh, FsyncFlags: 1})
+	}
+	return n, st
 }
 
 type recNode struct {
@@ -336,6 +382,7 @@ func (n *recNode) Rename(ctx context.Context, name string, newParent fs.InodeEmb
 func (n *recNode) Create(ctx context.Context, name string, flags, mode uint32, out *fuse.EntryOut) (*fs.Inode, fs.FileHandle, uint32, syscall.Errno) {
 	n.r.mu.Lock()
 	defer n.r.mu.Unlock()
+	n.r.notOurs(ctx, name)
 	p := filepath.Join(n.path(), name)
 	// the kernel looked the name up and found nothing, and only we change the folder
 	fd, err := syscall.Open(p, int(flags)&^(syscall.O_APPEND|syscall.O_TRUNC)|syscall.O_CREAT|syscall.O_EXCL|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, mode)
@@ -347,7 +394,7 @@ func (n *recNode) Create(ctx context.Context, name string, flags, mode uint32, o
 		syscall.Close(fd)
 		return nil, nil, 0, errno
 	}
-	return child, &recFile{r: n.r, fd: fd, id: n.r.ids[out.Attr.Ino], dsync: flags&syscall.O_DSYNC != 0}, n.r.direct(name), 0
+	return child, &recFile{r: n.r, fd: fd, id: n.r.ids[out.Attr.Ino]}, n.r.direct(name), 0
 }
 
 // direct is how a file is opened: each request by itself.
@@ -361,11 +408,12 @@ func (r *recorder) direct(name string) uint32 {
 func (n *recNode) Open(ctx context.Context, flags uint32) (fs.FileHandle, uint32, syscall.Errno) {
 	n.r.mu.Lock()
 	defer n.r.mu.Unlock()
+	n.r.notOurs(ctx, n.Path(nil))
 	fd, err := syscall.Open(n.path(), int(flags)&^(syscall.O_APPEND|syscall.O_TRUNC)|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, 0, fs.ToErrno(err)
 	}
-	f := &recFile{r: n.r, fd: fd, id: n.id(), dsync: flags&syscall.O_DSYNC != 0}
+	f := &recFile{r: n.r, fd: fd, id: n.id()}
 	if flags&syscall.O_TRUNC != 0 {
 		if errno := f.setSize(0); errno != 0 {
 			syscall.Close(fd)
@@ -509,10 +557,9 @@ func (n *recNode) CopyFileRange(ctx context.Context, fhIn fs.FileHandle, offIn u
 
 // recFile is an open file.
 type recFile struct {
-	r     *recorder
-	fd    int
-	id    int
-	dsync bool // opened with O_DSYNC or O_SYNC: each write is synced
+	r  *recorder
+	fd int
+	id int
 }
 
 func (f *recFile) Read(ctx context.Context, buf []byte, off int64) (fuse.ReadResult, syscall.Errno) {
@@ -531,9 +578,6 @@ func (f *recFile) Write(ctx context.Context, data []byte, off int64) (uint32, sy
 		return 0, fs.ToErrno(err)
 	}
 	f.r.add(op{kind: opWrite, file: f.id, off: off, data: append([]byte{}, data[:n]...)})
-	if f.dsync {
-		f.r.add(op{kind: opSync, file: f.id, datasync: true})
-	}
 	return uint32(n), 0
 }
 

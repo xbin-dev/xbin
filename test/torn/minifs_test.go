@@ -21,7 +21,7 @@ import (
 // string, "" for zeros.
 type miniFS struct {
 	xfs    bool
-	folios bool // ext4 since Linux 6.16
+	folios bool // ext4 since Linux 6.16; neither: ext4 before
 	rnd    *rand.Rand
 	eager  map[[3]int]float64 // how soon a page is written, and arrives
 	aim    map[[2]int]int     // file and page -> the call whose content the disk shall end with; nil: no aim
@@ -82,8 +82,8 @@ type miniFile struct {
 // pageCells is the size of a page here: lengths count in cells.
 const pageCells = 2
 
-func newMini(xfs bool, rnd *rand.Rand) *miniFS {
-	fs := &miniFS{xfs: xfs, rnd: rnd, folios: rnd.IntN(2) == 0, eager: map[[3]int]float64{}, blocks: map[int]string{}, files: map[int]*miniFile{}, last: map[int]int{}, nextBlock: 1}
+func newMini(kind string, rnd *rand.Rand) *miniFS {
+	fs := &miniFS{xfs: kind == "xfs", folios: kind == "ext4 with folios", rnd: rnd, eager: map[[3]int]float64{}, blocks: map[int]string{}, files: map[int]*miniFile{}, last: map[int]int{}, nextBlock: 1}
 	return fs
 }
 
@@ -280,7 +280,7 @@ func (fs *miniFS) under(num, n int) int {
 
 type powerCut struct{}
 
-// pause is a moment inside a call at which the power may go.
+// pause is a moment inside a call, or between two, at which the power may go.
 func (fs *miniFS) pause() {
 	if fs.rnd.IntN(12) == 0 {
 		panic(powerCut{})
@@ -404,10 +404,15 @@ func (o miniOp) real() op {
 	return r
 }
 
+var miniKinds = []string{"ext4", "ext4 with folios", "xfs"}
+
 // everyState lists all that the model allows at the moment d stands at, for
-// ext4 (false) and xfs (true), each with the calls that made its pages.
-func everyState(t *testing.T, d *disk) map[bool]map[string]map[[2]int]int {
-	all := map[bool]map[string]map[[2]int]int{false: {}, true: {}}
+// each kind of file system, each with the calls that made its pages.
+func everyState(t *testing.T, d *disk) map[string]map[string]map[[2]int]int {
+	all := map[string]map[string]map[[2]int]int{}
+	for _, k := range miniKinds {
+		all[k] = map[string]map[[2]int]int{}
+	}
 	for journal := d.journal; journal <= d.at; journal++ {
 		// count through all choices like the digits of a number, the last one
 		// first: how many there are later depends on the ones before
@@ -425,11 +430,10 @@ func everyState(t *testing.T, d *disk) map[bool]map[string]map[[2]int]int {
 				out = append(out, show(files[i].path, s))
 			}
 			slices.Sort(out)
-			if who.ext4 {
-				all[false][strings.Join(out, " ")] = pick.by
-			}
-			if who.xfs {
-				all[true][strings.Join(out, " ")] = pick.by
+			for i, can := range []bool{who.ext4, who.folios, who.xfs} {
+				if can {
+					all[miniKinds[i]][strings.Join(out, " ")] = pick.by
+				}
 			}
 			digits = pick.digits
 			for len(digits) > 0 && digits[len(digits)-1]+1 >= pick.sizes[len(digits)-1] {
@@ -439,7 +443,7 @@ func everyState(t *testing.T, d *disk) map[bool]map[string]map[[2]int]int {
 				break
 			}
 			digits[len(digits)-1]++
-			if len(all[false]) > 200000 {
+			if len(all["ext4"]) > 200000 {
 				t.Fatal("too many states")
 			}
 		}
@@ -560,17 +564,31 @@ func TestModelAgainstMiniatures(t *testing.T) {
 				d.step()
 			}
 			all := everyState(t, d)
-			for _, xfs := range []bool{false, true} { // in a fixed order: the random numbers are the same each time
-				who, may := map[bool]string{true: "xfs", false: "ext4"}[xfs], all[xfs]
+			lastSync := -1
+			for i, o := range mini {
+				if o.kind == opSync || o.kind == opSyncDir {
+					lastSync = i
+				}
+			}
+			for _, who := range miniKinds { // in a fixed order: the random numbers are the same each time
+				may := all[who]
 				seen := map[string]bool{}
 				once := func(aim map[[2]int]int) {
-					fs := newMini(xfs, rnd)
+					fs := newMini(who, rnd)
 					fs.aim = aim
 					fs.run(mini)
-					if !fs.done {
-						return // the cut was earlier; shorter rows have those
-					}
 					s := fs.left()
+					if !fs.done {
+						// the power went earlier: shorter rows judge that. What is left
+						// may be found after the last calls as well, unless one of them
+						// was a sync. (A truncation waits for pages on their way. A state
+						// that has neither of the two is older than it, and the judge
+						// asks the same of it.)
+						if _, ok := may[s]; ok && fs.calls > lastSync {
+							seen[s] = true
+						}
+						return
+					}
 					if _, ok := may[s]; !ok && !seen[s] {
 						t.Errorf("%s leaves %q, which the model doesn't know\ncalls: %v", who, s, mini)
 					}
@@ -607,5 +625,8 @@ func (fs *miniFS) run(calls []miniOp) {
 		fs.do(o)
 		fs.done = i == len(calls)-1
 		fs.background()
+		if !fs.done {
+			fs.pause()
+		}
 	}
 }

@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"golang.org/x/sys/unix"
 )
 
 // setting is how a database is used.
@@ -129,6 +131,8 @@ type session struct {
 // failure carries an error out of a workload.
 type failure struct{ error }
 
+func (f failure) Unwrap() error { return f.error }
+
 func check(err error) {
 	if err != nil {
 		panic(failure{err})
@@ -140,6 +144,7 @@ func (s *session) proc(n int) *helper {
 	if s.procs[n] == nil {
 		h, err := startHelper(s.kind)
 		check(err)
+		h.serves(func() *mounted { return s.mnt })
 		s.procs[n] = h
 	}
 	return s.procs[n]
@@ -273,7 +278,9 @@ type recording struct {
 	stmts []stmt
 	dbs   []*database
 	other *others
-	plain map[string]string // a file's path in the ciphertext folder -> its path in the volume
+
+	volume *volume           // nil: no encryption
+	plain  map[string]string // a file's path in the ciphertext folder -> its path in the volume
 }
 
 // start is where a session begins that doesn't begin with a new volume: with
@@ -304,13 +311,14 @@ func record(p *program, kind helperKind, w *workload, set setting, dir string, f
 		return nil, err
 	}
 	if p != nil && !w.fromInit {
-		if err := p.ensureInit(store); err != nil {
+		if err := p.ensureInit(store, nil); err != nil {
 			return nil, err
 		}
 	}
 	if s.rec, err = newRecorder(store); err != nil {
 		return nil, err
 	}
+	s.rec.guard = true
 	r = &recording{name: w.name, set: set}
 	if r.base, err = s.rec.adopt(); err != nil {
 		return nil, err
@@ -339,7 +347,10 @@ func record(p *program, kind helperKind, w *workload, set setting, dir string, f
 		switch p := recover().(type) {
 		case nil:
 		case failure:
-			err = fmt.Errorf("%s, %v: %w", w.name, set, p.error)
+			err = fmt.Errorf("%s, %v: %w", w.name, set, p)
+			if errors.Is(err, errStuck) && s.mnt != nil {
+				err = fmt.Errorf("%w\n%s", err, indent(s.mnt.last()))
+			}
 		default:
 			panic(p)
 		}
@@ -349,8 +360,8 @@ func record(p *program, kind helperKind, w *workload, set setting, dir string, f
 	} else {
 		s.view = view
 		s.step("mount", -1, func() {
-			check(p.ensureInit(seen))
-			s.mnt, err = p.mount(seen, view)
+			check(p.ensureInit(seen, s.rec))
+			s.mnt, err = p.mount(seen, view, s.rec)
 			check(err)
 		})
 	}
@@ -369,7 +380,8 @@ func record(p *program, kind helperKind, w *workload, set setting, dir string, f
 		return nil, s.rec.err
 	}
 	r.ops, r.rests, r.stmts, r.dbs, r.other = s.rec.ops, s.rests, s.stmts, s.dbs, s.other
-	if err := r.complete(store); err != nil {
+	last, err := r.complete(store)
+	if err != nil {
 		return nil, fmt.Errorf("%s, %v: %w", w.name, set, err)
 	}
 	var paths []string
@@ -384,23 +396,35 @@ func record(p *program, kind helperKind, w *workload, set setting, dir string, f
 		}
 		return r, nil
 	}
-	r.plain, err = p.namesOf(store, paths, dir)
-	return r, err
+	if r.plain, err = p.namesOf(store, paths, dir); err != nil {
+		return nil, err
+	}
+	conf, err := os.ReadFile(filepath.Join(store, "gocryptfs.conf"))
+	if err != nil {
+		return nil, err
+	}
+	if r.volume, err = openVolume(conf); err != nil {
+		return nil, err
+	}
+	if b := (&cutter{r: r, roles: r.rolesOf()}).broken(last); from == nil && b[0] != "nothing" {
+		return nil, fmt.Errorf("%s, %v: this judge can't read %q in a volume that was unmounted cleanly", w.name, set, b)
+	}
+	return r, nil
 }
 
 // complete holds the recording against the folder it was made over: all calls
-// together must make what is there.
-func (r *recording) complete(store string) error {
+// together must make what is there. It answers that.
+func (r *recording) complete(store string) (files []stateFile, err error) {
 	d := newDisk(r.base, r.ops)
 	for range r.ops {
 		d.step()
 	}
-	files, _, _ := d.build(d.at, newest{}, 0, nobody)
+	files, _, _ = d.build(d.at, newest{}, 0, nobody)
 	want := map[string]*stateFile{}
 	for i := range files {
 		want[files[i].path] = &files[i]
 	}
-	err := filepath.WalkDir(store, func(p string, e fs.DirEntry, err error) error {
+	err = filepath.WalkDir(store, func(p string, e fs.DirEntry, err error) error {
 		if err != nil || p == store {
 			return err
 		}
@@ -424,7 +448,7 @@ func (r *recording) complete(store string) error {
 	if err == nil && len(want) > 0 {
 		err = errors.New("the recording has files that aren't there")
 	}
-	return err
+	return files, err
 }
 
 // namesOf finds out what files of the volume are called in the ciphertext:
@@ -455,7 +479,7 @@ func (p *program) namesOf(store string, paths []string, dir string) (map[string]
 	if err != nil {
 		return nil, err
 	}
-	m, err := p.mount(cipher, view)
+	m, err := p.mount(cipher, view, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -466,7 +490,8 @@ func (p *program) namesOf(store string, paths []string, dir string) (map[string]
 			if err == nil && !seen[f] {
 				seen[f] = true
 				rel, _ := filepath.Rel(cipher, f)
-				if !strings.HasPrefix(e.Name(), "gocryptfs.") {
+				n := e.Name()
+				if !strings.HasPrefix(n, "gocryptfs.") || strings.HasPrefix(n, "gocryptfs.longname.") && !strings.HasSuffix(n, ".name") {
 					fresh = append(fresh, rel)
 				}
 			}
@@ -477,7 +502,8 @@ func (p *program) namesOf(store string, paths []string, dir string) (map[string]
 	if _, err = look(); err == nil {
 		for _, f := range paths {
 			var fresh []string
-			if err = os.WriteFile(filepath.Join(view, f), nil, 0o600); err != nil {
+			if err = unix.Mknod(filepath.Join(view, f), unix.S_IFREG|0o600, 0); err != nil {
+				err = &os.PathError{Op: "make", Path: f, Err: err}
 				break
 			}
 			if fresh, err = look(); err != nil {

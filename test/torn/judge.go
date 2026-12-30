@@ -4,10 +4,13 @@ package main
 // program, and its databases are opened with SQLite as the next start of a
 // tile would. Everything is read and compared, then written to, closed and
 // opened again. After a clean unmount the old program has to find the same.
+// Some states are also given to the old program first.
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -39,6 +42,7 @@ const (
 	refused = "refused"      // an error, because something can't be read
 	broken  = "broken"       // SQLite calls it malformed, though all of it can be read
 	wrong   = "wrong"        // it opens with something else
+	stuck   = "stuck"        // there was no answer in a minute
 )
 
 type verdict struct {
@@ -58,24 +62,58 @@ func (v verdict) String() string {
 
 // worker judges one state after the other.
 type worker struct {
-	dir  string
-	prog *program // nil: no encryption
-	old  *program // reads the volume afterwards; nil: nobody does
-	back bool     // the old one runs on it first, as after going back to the last release
-	kind helperKind
-	h    *helper
-	n    int
-	held []string // what each database of this state was found to hold
-	up   *mounted // the volume that is served now
+	dir     string
+	prog    *program // nil: no encryption
+	old     *program // that of the last release; nil: there is none
+	after   bool     // the old one reads the volume afterwards
+	back    bool     // it also has the state first, as when somebody goes back to the last release
+	compare bool     // it mustn't have right what this one refuses
+	kind    helperKind
+	h       *helper
+	n       int
+	held    []string // what each database of this state was found to hold
+	up      *mounted // the volume that is served now
 }
 
-// mount has p serve a state's volume. Whatever happens, judge ends it.
+// mount has p serve a state's volume, after what xbind does before that.
+// Whatever happens, judge ends it.
 func (w *worker) mount(p *program, cipher, view string) (m *mounted, err error) {
 	if w.up != nil {
 		panic("a volume is still up")
 	}
-	w.up, err = p.mount(cipher, view)
-	return w.up, err
+	if err := w.helper(); err != nil {
+		panic(ours{err})
+	}
+	if err := p.ensureInit(cipher, nil); err != nil {
+		return nil, err
+	}
+	if m, err = p.mount(cipher, view, nil); err == nil {
+		w.up = m
+	}
+	return m, err
+}
+
+// helper starts one if there is none; an earlier state may have ended it.
+func (w *worker) helper() (err error) {
+	if w.h != nil && w.h.dead == nil {
+		return nil
+	}
+	if w.h, err = startHelper(w.kind); err == nil {
+		w.h.serves(func() *mounted { return w.up })
+	}
+	return err
+}
+
+// failedTo is the verdict for an error of the program itself.
+func failedTo(kind, where string, m *mounted, err error) verdict {
+	v := verdict{kind: kind, where: where, text: err.Error()}
+	if m != nil {
+		v.said = m.last()
+	}
+	if errors.Is(err, errStuck) {
+		v.kind = stuck
+	}
+	return v
 }
 
 // unmount ends what mount began.
@@ -142,8 +180,10 @@ func put(files []stateFile, dir string) error {
 // ours is an error of this test, not of what it tests.
 type ours struct{ error }
 
-// judge opens one state. The error is about the test itself.
-func (w *worker) judge(files []stateFile, e *expect) (v verdict, err error) {
+// judge opens one state. twins are what the same cut may leave without
+// encryption (cutter.plainly), where SQLite alone isn't safe. The error is about
+// the test itself.
+func (w *worker) judge(files []stateFile, e *expect, twins []map[string][]byte) (v verdict, err error) {
 	defer func() {
 		p := recover()
 		if w.up != nil {
@@ -161,10 +201,8 @@ func (w *worker) judge(files []stateFile, e *expect) (v verdict, err error) {
 			err = errors.New("no verdict")
 		}
 	}()
-	if w.h == nil || w.h.dead != nil {
-		if w.h, err = startHelper(w.kind); err != nil {
-			return v, err
-		}
+	if err := w.helper(); err != nil {
+		return v, err
 	}
 	w.n++
 	dir := filepath.Join(w.dir, fmt.Sprint(w.n))
@@ -172,107 +210,153 @@ func (w *worker) judge(files []stateFile, e *expect) (v verdict, err error) {
 		return v, err
 	}
 	defer os.RemoveAll(dir)
-	if w.back && w.old != nil && w.prog != nil {
-		if v, done, err := w.backAndForth(files, e, dir); done || err != nil {
-			return v, err
-		}
-	}
-	v, err = w.open(files, e, dir)
-	if err != nil || v.kind != wrong && v.kind != broken || !slices.ContainsFunc(e.Databases, func(d expectDB) bool { return d.Set.shaky() }) {
+	if v, err = w.open(files, e, dir); err != nil {
 		return v, err
 	}
-	if w.prog == nil || w.plainFails(files, e, dir) {
-		v.kind = alone
+	switch v.kind {
+	case right:
+		if w.back && w.old != nil && w.prog != nil {
+			held := w.held
+			b, err := w.backAndForth(files, e, dir)
+			if err != nil || b.kind != right {
+				return b, err
+			}
+			w.held = held
+		}
+	case wrong, broken:
+		if e.shaky() {
+			sorry := w.prog == nil
+			for i := 0; i < len(twins) && !sorry; i++ {
+				if sorry, err = w.plainFails(twins[i], e, filepath.Join(dir, fmt.Sprintf("plain%d", i))); err != nil {
+					return v, err
+				}
+			}
+			if sorry {
+				v.kind = alone
+			}
+		}
+	}
+	if w.compare && w.old != nil && w.prog != nil && (v.kind == refused || v.kind == broken) {
+		ok, err := w.oldHasIt(files, e, dir, "cipher4")
+		if err != nil {
+			return v, err
+		}
+		if ok {
+			v.text = "the old program has this right, this one doesn't: " + v.String()
+			v.kind, v.where = wrong, "compared with the old program"
+		}
 	}
 	return v, nil
 }
 
-// backAndForth lets the old program have a state first: somebody went back to
-// the last release after the cut, used the database, and came forward again.
-// What the program under test kept for itself is out of date then and must do
-// no harm. Where the old one brings the database back and writes to it, the
-// new one has to find that. done is false when the old one can't.
-func (w *worker) backAndForth(files []stateFile, e *expect, dir string) (v verdict, done bool, err error) {
-	cipher, view := filepath.Join(dir, "cipher3"), filepath.Join(dir, "view3")
+// shaky: see setting.shaky.
+func (e *expect) shaky() bool {
+	return slices.ContainsFunc(e.Databases, func(d expectDB) bool { return d.Set.shaky() })
+}
+
+// oldHasIt puts a state into dir/name for the old program, and reports whether
+// all is right with that. It leaves what the old one made of it.
+func (w *worker) oldHasIt(files []stateFile, e *expect, dir, name string) (bool, error) {
+	cipher, view := filepath.Join(dir, name), filepath.Join(dir, name+"-view")
 	if err := errors.Join(put(files, cipher), os.Mkdir(view, 0o700)); err != nil {
-		return v, false, err
-	}
-	if w.old.ensureInit(cipher) != nil {
-		return v, false, nil
+		return false, err
 	}
 	if _, err := w.mount(w.old, cipher, view); err != nil {
-		return v, false, nil
+		return false, nil
 	}
-	v = w.databases(view, e)
-	if err := w.unmount(); err != nil || v.kind != right {
-		return v, false, nil
+	v := w.databases(view, e)
+	return w.unmount() == nil && v.kind == right, nil
+}
+
+// backAndForth lets the old program have a state first: after the cut somebody
+// went back to the last release, used the database if that could, and came
+// forward again. What the program under test had kept for itself is out of date
+// then and must do no harm. What the old one brought back and wrote has to be
+// there; where it couldn't, this one has to do what it does without that.
+func (w *worker) backAndForth(files []stateFile, e *expect, dir string) (v verdict, err error) {
+	const name = "cipher3"
+	had, err := w.oldHasIt(files, e, dir, name)
+	if err != nil {
+		return v, err
 	}
-	said := ""
-	bad := func(text string) (verdict, bool, error) {
-		return verdict{kind: wrong, where: "back from the old program", text: text, said: said}, true, nil
+	v = verdict{kind: right}
+	if !had && e.shaky() {
+		return v, nil // whatever comes now may be SQLite's own doing
+	}
+	cipher, view := filepath.Join(dir, name), filepath.Join(dir, "view3")
+	if err := os.Mkdir(view, 0o700); err != nil {
+		return v, err
 	}
 	m, err := w.mount(w.prog, cipher, view)
 	if err != nil {
-		return bad(err.Error())
+		v = failedTo(refused, "mount", m, err)
+	} else {
+		if had {
+			v = w.again(view, e)
+		} else {
+			v = w.looks(view, e)
+		}
+		if err := w.unmount(); err != nil && v.kind == right {
+			v = failedTo(wrong, "unmount", m, err)
+		}
+		v.said = m.last() + v.said
 	}
-	a := w.again(view, e)
-	err = w.unmount()
-	if said = m.last(); err != nil {
-		return bad(err.Error())
+	if left := leftovers(cipher); left != "" && v.kind == right {
+		v = verdict{kind: wrong, where: "after the unmount", text: left + " is still in the ciphertext folder", said: v.said}
 	}
-	if a.kind != right {
-		return bad(a.String())
+	if v.kind != right {
+		if had && v.kind != stuck {
+			v.kind = wrong // it was right already
+		}
+		v.where = strings.TrimSpace("after the old program " + map[bool]string{true: "used it", false: "tried"}[had] + ": " + v.where)
 	}
-	if left := leftovers(cipher); left != "" {
-		return bad(left + " is still in the ciphertext folder")
-	}
-	return v, true, nil
+	return v, nil
 }
 
-// plainFails reports whether SQLite makes nothing better of a state when the
-// files lie there without encryption. A block that can't be read has no such
-// form: then the answer is no.
-func (w *worker) plainFails(files []stateFile, e *expect, dir string) bool {
-	cipher, view, plain := filepath.Join(dir, "cipher2"), filepath.Join(dir, "view2"), filepath.Join(dir, "plain")
-	reader := w.old
-	if reader == nil {
-		reader = w.prog
-	}
-	must := func(err error) {
-		if err != nil {
-			panic(ours{err})
+// looks is what is in the databases of a state, without a change to them.
+func (w *worker) looks(view string, e *expect) verdict {
+	v := verdict{kind: right}
+	for i := range e.Databases {
+		d := &e.Databases[i]
+		dv, _ := w.look(filepath.Join(view, d.Path), d)
+		w.ask(request{Do: "close", Conn: "j"})
+		if worse(dv, v) {
+			v = dv
+		}
+		if w.h.dead != nil {
+			break
 		}
 	}
-	must(put(files, cipher))
-	must(os.Mkdir(view, 0o700))
-	must(os.Mkdir(plain, 0o700))
-	if _, err := w.mount(reader, cipher, view); err != nil {
-		return false
-	}
-	whole := true
-	for _, d := range e.Databases {
-		for _, f := range []string{d.Path, d.Path + "-journal", d.Path + "-wal"} {
-			b, err := os.ReadFile(filepath.Join(view, f))
-			if errors.Is(err, os.ErrNotExist) {
-				continue
-			}
-			if whole = whole && err == nil; whole {
-				must(os.MkdirAll(filepath.Dir(filepath.Join(plain, f)), 0o700))
-				must(os.WriteFile(filepath.Join(plain, f), b, 0o600))
-			}
+	return v
+}
+
+// plainFails reports whether SQLite makes nothing better of a state without
+// encryption. twin is its databases, journals and logs.
+func (w *worker) plainFails(twin map[string][]byte, e *expect, dir string) (bool, error) {
+	for name, b := range twin {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			return false, err
+		}
+		if err := os.WriteFile(p, b, 0o600); err != nil {
+			return false, err
 		}
 	}
-	must(w.unmount())
-	return whole && w.databases(plain, &expect{Databases: e.Databases}).kind != right
+	held := w.held
+	defer func() { w.held = held }()
+	if err := errors.Join(os.MkdirAll(dir, 0o700), w.helper()); err != nil {
+		return false, err
+	}
+	return w.databases(dir, &expect{Databases: e.Databases}).kind != right, nil
+}
+
+// notThere: the error of a helper says that there is no such file.
+func notThere(err string) bool {
+	return strings.Contains(err, "no such file") || strings.Contains(err, "FileNotFound")
 }
 
 // open puts a state into dir and opens it.
 func (w *worker) open(files []stateFile, e *expect, dir string) (v verdict, err error) {
-	if w.h.dead != nil { // it may have ended over the same state with the old program
-		if w.h, err = startHelper(w.kind); err != nil {
-			return v, err
-		}
-	}
 	cipher, view := filepath.Join(dir, "cipher"), filepath.Join(dir, "view")
 	if err := put(files, cipher); err != nil {
 		return v, err
@@ -283,55 +367,63 @@ func (w *worker) open(files []stateFile, e *expect, dir string) (v verdict, err 
 	if err := os.Mkdir(view, 0o700); err != nil {
 		return v, err
 	}
-	// the next start: xbind makes a volume that isn't there, then mounts it
-	if err := w.prog.ensureInit(cipher); err != nil {
-		return verdict{kind: refused, where: "mount", text: err.Error()}, nil
-	}
 	m, err := w.mount(w.prog, cipher, view)
 	if err != nil {
-		return verdict{kind: refused, where: "mount", text: err.Error()}, nil
+		return failedTo(refused, "mount", m, err), nil
 	}
 	v = w.databases(view, e)
 	if err := w.unmount(); err != nil && v.kind == right {
-		v = verdict{kind: wrong, where: "unmount", text: err.Error()}
+		v = failedTo(wrong, "unmount", m, err)
 	}
-	v.said = m.last()
+	v.said = m.last() + v.said
 	if v.kind != right {
 		return v, nil
 	}
 	if left := leftovers(cipher); left != "" {
 		return verdict{kind: wrong, where: "after the unmount", text: left + " is still in the ciphertext folder", said: v.said}, nil
 	}
-	if w.old == nil {
+	if w.old == nil || !w.after {
 		return v, nil
 	}
 	if m, err = w.mount(w.old, cipher, view); err != nil {
-		return verdict{kind: wrong, where: "old program", text: err.Error(), said: v.said}, nil
+		return failedTo(wrong, "old program", m, err), nil
 	}
 	o := w.again(view, e)
 	if err := w.unmount(); err != nil && o.kind == right {
-		o = verdict{kind: wrong, text: err.Error()}
+		o = failedTo(wrong, "unmount", m, err)
 	}
 	if o.kind != right {
-		o.kind, o.where, o.said = wrong, "old program", v.said+"\n"+m.last()
+		if o.kind != stuck {
+			o.kind = wrong
+		}
+		o.where, o.said = "old program: "+o.where, v.said+"\n"+m.last()+o.said
 		return o, nil
 	}
 	return v, nil
 }
 
-// leftovers is a file in the ciphertext folder that no volume has, if any.
-func leftovers(cipher string) string {
-	es, err := os.ReadDir(cipher)
+// leftovers is a file in the ciphertext folder that no volume has, if there is
+// any: neither one of the format's own nor one with an encrypted name.
+func leftovers(cipher string) (found string) {
+	err := filepath.WalkDir(cipher, func(p string, e fs.DirEntry, err error) error {
+		if err != nil || p == cipher {
+			return err
+		}
+		switch n := e.Name(); {
+		case n == "gocryptfs.diriv", n == "gocryptfs.conf" && filepath.Dir(p) == cipher, strings.HasPrefix(n, "gocryptfs.longname."):
+			return nil
+		default:
+			if b, err := base64.RawURLEncoding.DecodeString(n); err == nil && len(b) > 0 && len(b)%16 == 0 {
+				return nil
+			}
+			found, _ = filepath.Rel(cipher, p)
+			return fs.SkipAll
+		}
+	})
 	if err != nil {
 		panic(ours{err})
 	}
-	for _, e := range es {
-		n := e.Name()
-		if strings.HasPrefix(n, "gocryptfs.") && n != "gocryptfs.conf" && n != "gocryptfs.diriv" && !strings.HasPrefix(n, "gocryptfs.longname.") {
-			return n
-		}
-	}
-	return ""
+	return found
 }
 
 // The judge's own table, which it writes into every database it could read.
@@ -339,20 +431,25 @@ const mine = "zz_judge"
 
 var skipMine = []string{mine}
 
-// ask has the helper do something. When it ends in the middle of that, the
-// answer is an error too.
+// ask has the helper do something. When it ends in the middle of that, or
+// doesn't answer, that is an error too.
 func (w *worker) ask(rq request) reply {
 	rp, err := w.h.ask(rq)
-	if err != nil {
-		if !errors.Is(err, errDied) {
-			panic(ours{err})
-		}
+	switch {
+	case err == nil:
+		return rp
+	case errors.Is(err, errStuck):
+		return reply{Err: err.Error(), Code: codeStuck}
+	case errors.Is(err, errDied):
 		return reply{Err: err.Error(), Code: codeDied}
 	}
-	return rp
+	panic(ours{err})
 }
 
-const codeDied = -1
+const (
+	codeDied  = -1
+	codeStuck = -2
+)
 
 // SQLite's codes for a file that is broken, as opposed to one that can't be
 // read.
@@ -366,7 +463,10 @@ const (
 // (SQLITE_IOERR_CORRUPTFS), so the files are looked through.
 func (w *worker) failed(where, path string, rp reply) verdict {
 	v := verdict{kind: refused, where: where, text: rp.Err}
-	if c := rp.Code & 0xff; rp.Code == codeDied || (c != sqliteCorrupt && c != sqliteNotADB) {
+	if rp.Code == codeStuck {
+		v.kind, v.said = stuck, w.h.said
+	}
+	if c := rp.Code & 0xff; rp.Code < 0 || (c != sqliteCorrupt && c != sqliteNotADB) {
 		return v
 	}
 	for _, f := range []string{path, path + "-journal", path + "-wal"} {
@@ -389,6 +489,9 @@ func (w *worker) databases(view string, e *expect) verdict {
 		d := &e.Databases[i]
 		var dv verdict
 		dv, w.held[i] = w.database(filepath.Join(view, d.Path), d)
+		if dv.kind == right {
+			dv = w.listed(filepath.Join(view, d.Path), dv)
+		}
 		if worse(dv, v) {
 			dv.where = strings.TrimSpace(dv.where + " " + d.Path)
 			v = dv
@@ -400,8 +503,10 @@ func (w *worker) databases(view string, e *expect) verdict {
 	if v.kind == right && e.Others != nil {
 		for _, name := range e.Others.paths() {
 			rp := w.ask(request{Do: "read", Path: filepath.Join(view, name)})
-			gone := strings.Contains(rp.Err, "no such file") || strings.Contains(rp.Err, "FileNotFound")
-			if why := e.Others.judge(name, &rp, gone, e.First, e.Last, w.prog == nil); why != "" {
+			if w.h.dead != nil {
+				return w.failed("other file "+name, "", rp)
+			}
+			if why := e.Others.judge(name, &rp, notThere(rp.Err), e.First, e.Last, w.prog == nil); why != "" {
 				return verdict{kind: wrong, where: "other file " + name, text: why}
 			}
 		}
@@ -412,10 +517,24 @@ func (w *worker) databases(view string, e *expect) verdict {
 	return v
 }
 
+// listed looks for the file of a database, which was found right (v), in the
+// list of its folder. The program finds a file with a long name without that,
+// but nobody else does.
+func (w *worker) listed(path string, v verdict) verdict {
+	rp := w.ask(request{Do: "list", Path: filepath.Dir(path)})
+	if rp.Err != "" {
+		return w.failed("list the folder of", "", rp)
+	}
+	if !slices.Contains(rp.Names, filepath.Base(path)) {
+		return verdict{kind: refused, where: "list the folder of", text: "it isn't in the list"}
+	}
+	return v
+}
+
 // worse: a tells more against a program than b.
 func worse(a, b verdict) bool {
 	rank := func(v verdict) int {
-		return slices.Index([]string{right + "as told", right + "earlier", right + "the one under way", refused, broken, wrong}, v.kind+v.found)
+		return slices.Index([]string{right + "as told", right + "earlier", right + "the one under way", refused, broken, wrong, stuck}, v.kind+v.found)
 	}
 	return rank(a) > rank(b)
 }

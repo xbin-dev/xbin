@@ -7,6 +7,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -21,14 +22,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// A volume's format: a file begins with a header, then come its blocks, each
-// with 32 bytes more on the disk than it holds.
-const (
-	headerSize  = 18
-	plainBlock  = 4096
-	cipherBlock = plainBlock + 32
-)
-
 // password has the shape of the ones xbind derives.
 const password = "dG9ybi10b3JuLXRvcm4tdG9ybi10b3JuLXRvcm4tdG8"
 
@@ -38,6 +31,10 @@ const scryptN = "10"
 // patience ends a wait that will never end. Nothing here takes a second.
 const patience = 60 * time.Second
 
+// errStuck: there was no answer in all that time. That is a verdict of its
+// own: the program hangs, or this machine has far too much to do.
+var errStuck = fmt.Errorf("no answer in %v", patience)
+
 // program is a gocryptfs and what it says it can do.
 type program struct {
 	bin     string
@@ -45,11 +42,15 @@ type program struct {
 	stopFD  bool // -xbin-stop-fd: it ends when its starter does
 	eventFD bool // -xbin-event-fd: it says what it found unreadable or mended
 	stop    *os.File
-	passwd  string // a file with the password
+	passwd  string   // a file with the password
+	more    []string // options for its mounts
 }
 
-// look asks the program what it can do. dir is a folder of ours.
-func look(bin, dir string) (*program, error) {
+const singleTenant = "-xbin-single-tenant"
+
+// look asks the program what it can do. dir is a folder of ours. tenant: its
+// volumes are the kind that tiles with containers have.
+func look(bin, dir string, tenant bool) (*program, error) {
 	out, err := exec.Command(bin, "-hh").CombinedOutput()
 	if err != nil && !strings.Contains(string(out), "-scryptn") {
 		return nil, fmt.Errorf("%s -hh: %v: %s", bin, err, firstLine(out))
@@ -57,6 +58,12 @@ func look(bin, dir string) (*program, error) {
 	p := &program{bin: bin, version: firstLine(out), passwd: filepath.Join(dir, "password")}
 	p.stopFD = bytes.Contains(out, []byte("xbin-stop-fd"))
 	p.eventFD = bytes.Contains(out, []byte("xbin-event-fd"))
+	if tenant {
+		if !bytes.Contains(out, []byte(singleTenant[1:])) {
+			return nil, fmt.Errorf("%s has no %s", bin, singleTenant)
+		}
+		p.more = []string{singleTenant}
+	}
 	if err := os.WriteFile(p.passwd, []byte(password+"\n"), 0o600); err != nil {
 		return nil, err
 	}
@@ -80,12 +87,34 @@ func firstLine(b []byte) string {
 
 // environ is what the program gets of our environment: little, and few
 // threads, because hundreds of it run at once.
+//
+// It lives for a moment and needs no garbage collection. With one it would
+// stand still for a minute now and then: in Go 1.26 and 1.27 (seen in 1.26.0
+// to 1.27.5) a thread that goes into a long system call just when the world is
+// being stopped keeps its processor, and the thread that would take it away
+// sleeps for up to 60 seconds then (runtime: reentersyscall looks at
+// sched.gcwaiting before it is _Gsyscall, stopTheWorldWithSema looks once, and
+// sysmon sleeps while gcwaiting is set). That is nothing this test is about.
 func environ() []string {
-	return []string{"PATH=" + os.Getenv("PATH"), "HOME=/", "GOMAXPROCS=2", "GOTRACEBACK=all"}
+	return []string{"PATH=" + os.Getenv("PATH"), "HOME=/", "GOMAXPROCS=2", "GOTRACEBACK=all", "GOGC=off", "GOMEMLIMIT=256MiB"}
 }
 
-// ensureInit makes the volume if there is none, as xbind does before a mount.
-func (p *program) ensureInit(cipher string) error {
+// ensureInit does what xbind does with a ciphertext folder before a mount: it
+// makes the volume if there is none. The xbind that comes with -xbin-event-fd
+// also makes one anew whose making was cut short, when nothing was ever stored
+// in it. rec, if not nil, notes the syncs.
+func (p *program) ensureInit(cipher string, rec *recorder) error {
+	if p.eventFD {
+		look := cipher
+		if rec != nil {
+			look = rec.root // see serve: no file may be opened on the recording file system
+		}
+		for _, f := range halfMade(look) {
+			if err := os.Remove(filepath.Join(cipher, f)); err != nil {
+				return err
+			}
+		}
+	}
 	if _, err := os.Stat(filepath.Join(cipher, "gocryptfs.conf")); err == nil {
 		return nil
 	}
@@ -95,11 +124,61 @@ func (p *program) ensureInit(cipher string) error {
 	}
 	defer in.Close()
 	cmd := exec.Command(p.bin, "-init", "-q", "-passfile", "/dev/stdin", "-scryptn", scryptN, cipher)
-	cmd.Stdin, cmd.Env = in, environ()
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("init: %v: %s", err, strings.TrimSpace(string(out)))
+	out := &tail{}
+	cmd.Stdin, cmd.Env, cmd.Stdout, cmd.Stderr = in, environ(), out, out
+	if err := begin(cmd, rec, cipher); err != nil {
+		return err
+	}
+	if err := cmd.Wait(); err != nil {
+		return fmt.Errorf("init: %v: %s", err, strings.TrimSpace(string(out.b)))
 	}
 	return nil
+}
+
+// halfMade is the files in the ciphertext folder of a volume whose making was
+// cut short: there is nothing but its own files, and one it needs is missing
+// or isn't whole.
+func halfMade(cipher string) (files []string) {
+	es, err := os.ReadDir(cipher)
+	if err != nil {
+		return nil
+	}
+	whole := 0
+	for _, e := range es {
+		b, _ := os.ReadFile(filepath.Join(cipher, e.Name()))
+		switch e.Name() {
+		case "gocryptfs.conf":
+			if json.Valid(b) {
+				whole++
+			}
+		case "gocryptfs.diriv":
+			if len(b) == 16 {
+				whole++
+			}
+		case "gocryptfs.conf.tmp":
+		default:
+			return nil
+		}
+		files = append(files, e.Name())
+	}
+	if whole == 2 {
+		return nil
+	}
+	return files
+}
+
+// begin starts cmd. With rec it runs under a filter that notes its syncs of
+// the file system at dir.
+func begin(cmd *exec.Cmd, rec *recorder, dir string) error {
+	if rec == nil {
+		return cmd.Start()
+	}
+	started, err := rec.watch(cmd, dir)
+	if err != nil {
+		return err
+	}
+	defer started()
+	return cmd.Start()
 }
 
 // mounted is a volume served by the program.
@@ -109,22 +188,23 @@ type mounted struct {
 	ended   chan struct{}
 	mu      sync.Mutex
 	said    []string // what it wrote, the last lines
+	most    int      // so many of them are kept
 	readers sync.WaitGroup
 }
 
 // mount serves the volume cipher at dir. It starts the process that xbind's
 // call leaves behind (-fg -notifypid) and not the one before it, which only
 // starts that one and waits for its signal, and has it write its messages
-// here and not into the system's log.
-func (p *program) mount(cipher, dir string) (*mounted, error) {
+// here and not into the system's log. rec, if not nil, notes its syncs.
+func (p *program) mount(cipher, dir string, rec *recorder) (*mounted, error) {
 	in, err := os.Open(p.passwd)
 	if err != nil {
 		return nil, err
 	}
 	defer in.Close()
-	m := &mounted{dir: dir, ended: make(chan struct{})}
+	m := &mounted{dir: dir, ended: make(chan struct{}), most: 20}
 	signal.Ignore(syscall.SIGUSR1) // the signal that says it is ready: which of many was it?
-	args := []string{"-fg", fmt.Sprintf("-notifypid=%d", os.Getpid()), "-nosyslog", "-q", "-passfile", "/dev/stdin"}
+	args := append([]string{"-fg", fmt.Sprintf("-notifypid=%d", os.Getpid()), "-nosyslog", "-q", "-passfile", "/dev/stdin"}, p.more...)
 	var extra []*os.File
 	if p.stopFD {
 		extra = append(extra, p.stop)
@@ -149,7 +229,7 @@ func (p *program) mount(cipher, dir string) (*mounted, error) {
 	m.cmd = exec.Command(p.bin, append(args, cipher, dir)...)
 	m.cmd.Stdin, m.cmd.Stdout, m.cmd.Stderr = in, w, w
 	m.cmd.Env, m.cmd.ExtraFiles = environ(), extra
-	if err := m.cmd.Start(); err != nil {
+	if err := begin(m.cmd, rec, cipher); err != nil {
 		return nil, err
 	}
 	go func() {
@@ -170,8 +250,8 @@ func (p *program) mount(cipher, dir string) (*mounted, error) {
 		case <-time.After(200 * time.Microsecond):
 		}
 		if time.Now().After(end) {
-			m.kill()
-			return nil, errors.New("the volume isn't there after " + patience.String())
+			m.dump()
+			return nil, fmt.Errorf("the volume isn't there: %w: %s", errStuck, m.last())
 		}
 	}
 }
@@ -197,7 +277,7 @@ func (m *mounted) listen(what string, r *os.File) {
 				l = what + ": " + l
 			}
 			m.mu.Lock()
-			if m.said = append(m.said, l); len(m.said) > 20 {
+			if m.said = append(m.said, l); len(m.said) > m.most {
 				m.said = m.said[1:]
 			}
 			m.mu.Unlock()
@@ -228,14 +308,28 @@ func (m *mounted) unmount() error {
 	select {
 	case <-m.ended:
 	case <-time.After(patience):
-		m.kill()
-		return errors.New("the program doesn't end after its volume was unmounted")
+		m.dump()
+		return fmt.Errorf("the program doesn't end after its volume was unmounted: %w", errStuck)
 	}
 	m.readers.Wait()
 	if !m.cmd.ProcessState.Success() {
 		return fmt.Errorf("the program ended badly: %v: %s", m.cmd.ProcessState, m.last())
 	}
 	return nil
+}
+
+// dump ends a program that hangs, and has it write down first what each of its
+// goroutines was doing.
+func (m *mounted) dump() {
+	m.mu.Lock()
+	m.most = 5000
+	m.mu.Unlock()
+	m.cmd.Process.Signal(syscall.SIGQUIT)
+	select {
+	case <-m.ended:
+	case <-time.After(patience / 10):
+	}
+	m.kill()
 }
 
 // kill ends the program and the view, whatever holds them.

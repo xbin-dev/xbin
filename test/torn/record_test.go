@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
-	"syscall"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -108,6 +110,11 @@ func TestRecorder(t *testing.T) {
 	}
 	ok(unix.Close(g))
 	ok(unix.Unlink(at("g")))
+	for _, flags := range []int{0, unix.RWF_DSYNC, unix.RWF_SYNC} {
+		if _, err := unix.Pwritev2(f, [][]byte{[]byte("vector")}, 6, flags); err != nil {
+			t.Fatal(err)
+		}
+	}
 	ok(unix.Fsync(f)) // still open, whatever its names are
 	ok(unix.Close(f))
 	ok(unix.Unlink(at("d/m")))
@@ -122,7 +129,8 @@ func TestRecorder(t *testing.T) {
 		"length 2 5000", "length 2 100", "length 2 300", "mode 2", "xattr 2 user.x", "xattr 2 user.x",
 		"mkdir 3 d", "link 2 l", "symlink 4 s", "rename 2 l m", "rename 2 m s",
 		"sync of folder 0", "sync of folder 0 data", "sync of folder 3", "sync of folder 3 data",
-		"length 1 0", "create 5 g", "write 5 at 0 len 6", "sync 5 data", "unlink 5 g", "sync 2",
+		"length 1 0", "create 5 g", "write 5 at 0 len 6", "sync 5 data", "unlink 5 g",
+		"write 2 at 6 len 6", "write 2 at 6 len 6", "sync 2 data", "write 2 at 6 len 6", "sync 2 data", "sync 2",
 		"unlink 4 m", "rmdir 3 d", "create 6 p",
 	}
 	var got []string
@@ -161,16 +169,17 @@ func TestRecorder(t *testing.T) {
 		t.Fatal(rec.err)
 	}
 	r := &recording{base: base, ops: rec.ops}
-	if err := r.complete(store); err != nil {
+	if _, err := r.complete(store); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// TestRecorderIsBlindTo: what the kernel doesn't tell a FUSE file system. Were
-// that to change, the README has to change too.
-func TestRecorderIsBlindTo(t *testing.T) {
+// TestSyncOfEverything: the kernel doesn't tell a FUSE file system about
+// syncfs, so a program that is recorded has to be asked. It is no matter which
+// of its threads calls.
+func TestSyncOfEverything(t *testing.T) {
 	needMounts(t)
-	store, seen := t.TempDir(), t.TempDir()
+	store, seen, other := t.TempDir(), t.TempDir(), t.TempDir()
 	rec, err := newRecorder(store)
 	if err != nil {
 		t.Fatal(err)
@@ -184,20 +193,63 @@ func TestRecorderIsBlindTo(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	f, err := os.Create(filepath.Join(seen, "f"))
-	if err != nil {
+	for _, watched := range []bool{false, true} {
+		cmd := exec.Command("/proc/self/exe", serveArg)
+		in, err := cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := cmd.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd.Stderr = os.Stderr
+		r := rec
+		if !watched {
+			r = nil
+		}
+		if err := begin(cmd, r, seen); err != nil {
+			t.Fatal(err)
+		}
+		h := &helper{cmd: cmd, in: in, out: bufio.NewReader(out), errs: &tail{}}
+		before := rec.mark()
+		for _, rq := range []request{
+			{Do: "write", Path: seen + "/f", Data: []byte("x")},
+			{Do: "syncfs", Path: other},
+			{Do: "syncfs", Path: seen},
+			{Do: "syncfs", Path: seen + "/f"},
+			{Do: "write", Path: seen + "/f", Data: []byte("y")},
+		} {
+			if _, err := h.must(rq); err != nil {
+				t.Fatal(err)
+			}
+		}
+		h.stop()
+		var got []opKind
+		for _, o := range rec.ops[before:] {
+			got = append(got, o.kind)
+		}
+		want := []opKind{opWrite, opSyncAll, opSyncAll, opWrite}
+		if !watched {
+			want = []opKind{opCreate, opWrite, opWrite}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("watched %v: noted %v, want %v", watched, got, want)
+		}
+	}
+	d := newDisk(nil, rec.ops)
+	for range rec.ops[:len(rec.ops)-1] {
+		d.step()
+	}
+	rec.guard = true
+	if err := os.WriteFile(seen+"/f", []byte("z"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
-	f.WriteString("x")
-	before := rec.mark()
-	if err := unix.Syncfs(int(f.Fd())); err != nil {
-		t.Fatal(err)
+	if rec.err == nil {
+		t.Error("it isn't noticed when this process opens a file itself")
 	}
-	if err := unix.SyncFileRange(int(f.Fd()), 0, 0, unix.SYNC_FILE_RANGE_WAIT_BEFORE|unix.SYNC_FILE_RANGE_WRITE|unix.SYNC_FILE_RANGE_WAIT_AFTER); err != nil && err != syscall.ESPIPE {
-		t.Fatal(err)
-	}
-	if rec.mark() != before {
-		t.Fatalf("syncfs or sync_file_range is seen now: %v", rec.ops[before:])
+	files, _, who := d.build(d.journal, oldest{}, 0, nobody)
+	if len(files) != 1 || string(files[0].bytes(nil)) != "x" || !who.ext4 || !who.xfs {
+		t.Errorf("after a sync of everything %d files may be there, want the one with its content (%v)", len(files), who)
 	}
 }

@@ -21,6 +21,8 @@ type kept struct {
 	Said    string `json:"said,omitempty"`
 	Program string `json:"program"`
 	Expect  expect `json:"expect"`
+	// what the same cut leaves without encryption, where SQLite alone isn't safe
+	Plain []map[string][]byte `json:"plain,omitempty"`
 }
 
 var notName = regexp.MustCompile(`[^A-Za-z0-9]+`)
@@ -62,6 +64,9 @@ func readState(at string) (files []stateFile, k *kept, err error) {
 			return err
 		}
 		f := stateFile{path: rel, num: int(fi.Sys().(*syscall.Stat_t).Ino), folder: e.IsDir(), mode: uint32(fi.Mode().Perm())}
+		if !fi.Mode().IsRegular() && !e.IsDir() {
+			return fmt.Errorf("%s: neither a file nor a folder", p)
+		}
 		if fi.Mode().IsRegular() {
 			// it may be 0400: only for its owner to read, who we are
 			b, err := os.ReadFile(p)
@@ -79,7 +84,7 @@ func readState(at string) (files []stateFile, k *kept, err error) {
 	return files, k, err
 }
 
-// judgeAgain judges one kept state and says all there is to say.
+// judgeAgain judges one kept state in all ways and says all there is to say.
 func judgeAgain(o *options, at string) (verdict, error) {
 	files, k, err := readState(at)
 	if err != nil {
@@ -89,8 +94,8 @@ func judgeAgain(o *options, at string) (verdict, error) {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return verdict{}, err
 	}
-	w := &worker{dir: dir, prog: o.prog, old: o.old, kind: o.kind}
-	v, err := w.judge(files, &k.Expect)
+	w := &worker{dir: dir, prog: o.prog, old: o.old, after: true, back: true, compare: o.compare, kind: o.kind}
+	v, err := w.judge(files, &k.Expect, k.Plain)
 	if err != nil {
 		return v, err
 	}

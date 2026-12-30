@@ -33,6 +33,7 @@ type options struct {
 	seed      uint64 // for them
 	again     int    // of each task so many states get a second cut, during the recovery
 	oldEvery  int    // every so many-th state is given to the old program too
+	compare   bool   // what is refused, the old program mustn't have right
 	keep      string // a folder for the bad ones
 	keepEach  int    // so many of each kind and task
 	dir       string // for our files
@@ -61,18 +62,19 @@ type result struct {
 	steps []stepSyncs
 	err   error
 
+	useless error // the old program was to go on from there, and couldn't
+
 	states []*state
 	cut    *cutter
 }
 
 // job is one state on its way to a worker.
 type job struct {
-	c    *cutter
-	s    *state
-	good map[int]map[uint64]bool
-	res  *result
-	n    int
-	wg   *sync.WaitGroup
+	c   *cutter
+	s   *state
+	res *result
+	n   int
+	wg  *sync.WaitGroup
 }
 
 // run judges all tasks, then cuts again in the middle of the recovery from
@@ -118,9 +120,10 @@ func allGone() error {
 
 // again2 makes tasks of some states of r that were found right: preferably
 // of those in which something can't be read, for there the program has most
-// to do before it can serve them.
+// to do before it can serve them. Some of those in which the program has a
+// file of its own go to the old one, which knows nothing of that.
 func (o *options) again2(r *result) (out []*result, err error) {
-	var torn, whole []int
+	var torn, whole, own []int
 	for i := range r.outs {
 		switch v := &r.outs[i]; {
 		case v.v.kind != right || r.states[i].half:
@@ -128,6 +131,9 @@ func (o *options) again2(r *result) (out []*result, err error) {
 			whole = append(whole, i)
 		default:
 			torn = append(torn, i)
+		}
+		if v := &r.outs[i]; v.v.kind == right && !r.states[i].half && slices.ContainsFunc(r.states[i].files, func(f stateFile) bool { return r.cut.roles[f.num].part == "program" && f.size > 0 }) {
+			own = append(own, i)
 		}
 	}
 	pick := func(from []int, n int) (some []int) {
@@ -138,7 +144,11 @@ func (o *options) again2(r *result) (out []*result, err error) {
 	}
 	chosen := pick(torn, o.again*3/4+1)
 	chosen = append(chosen, pick(whole, o.again-len(chosen))...)
-	for _, i := range chosen {
+	olds := len(chosen)
+	if o.old != nil && o.prog != nil && o.old.bin != o.prog.bin {
+		chosen = append(chosen, pick(own, o.again)...)
+	}
+	for k, i := range chosen {
 		st := &start{files: r.states[i].files}
 		for n, d := range r.cut.r.dbs {
 			at := -1
@@ -156,7 +166,11 @@ func (o *options) again2(r *result) (out []*result, err error) {
 			}
 			st.dbs = append(st.dbs, db)
 		}
-		out = append(out, &result{task: task{reopen, r.set}, from: st, after: fmt.Sprintf("%v, %s", r.task, r.states[i].how)})
+		w := reopen
+		if k >= olds {
+			w = goBack
+		}
+		out = append(out, &result{task: task{w, r.set}, from: st, after: fmt.Sprintf("%v, %s", r.task, r.states[i].how)})
 	}
 	return out, nil
 }
@@ -176,7 +190,7 @@ func (o *options) judgeAll(results []*result, most int) error {
 			if err := os.Mkdir(dir, 0o700); err != nil {
 				bad.CompareAndSwap(nil, &err)
 			}
-			w := &worker{dir: dir, prog: o.prog, kind: o.kind}
+			w := &worker{dir: dir, prog: o.prog, old: o.old, compare: o.compare, kind: o.kind}
 			for j := range jobs {
 				if bad.Load() == nil {
 					if err := o.judge(w, j); err != nil {
@@ -229,8 +243,16 @@ func (o *options) prepare(res *result, most int, dir string) ([]job, error) {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return nil, err
 	}
-	r, err := record(o.prog, o.kind, res.w, res.set, dir, res.from)
+	prog := o.prog
+	if res.w == goBack {
+		prog = o.old
+	}
+	r, err := record(prog, o.kind, res.w, res.set, dir, res.from)
 	os.RemoveAll(dir)
+	if f := (failure{}); res.w == goBack && errors.As(err, &f) && !errors.Is(err, errStuck) {
+		res.useless = err // the old one can't open this state, so it changes nothing either
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -238,13 +260,12 @@ func (o *options) prepare(res *result, most int, dir string) ([]job, error) {
 	res.states, res.cut = c.make(most), c
 	res.outs = make([]outcome, len(res.states))
 	res.steps = c.syncs()
-	good := r.goodBlocks()
 	js := make([]job, len(res.states))
 	for i, s := range res.states {
 		if res.after != "" {
 			s.how = res.after + "; THEN " + s.how
 		}
-		js[i] = job{c: c, s: s, good: good, res: res, n: i}
+		js[i] = job{c: c, s: s, res: res, n: i}
 	}
 	return js, nil
 }
@@ -268,22 +289,23 @@ func (c *cutter) expects(s *state) *expect {
 }
 
 func (o *options) judge(w *worker, j job) error {
-	w.old = nil
-	if o.oldEvery > 0 && j.n%o.oldEvery == 0 {
-		w.old = o.old
-	}
+	w.after = o.oldEvery > 0 && j.n%o.oldEvery == 0
 	w.back = o.old != nil && o.prog != nil && o.old.bin != o.prog.bin && j.n%4 == 3
 	e := j.c.expects(j.s)
-	v, err := w.judge(j.s.files, e)
+	var twins []map[string][]byte
+	if o.prog != nil && e.shaky() {
+		twins = j.c.plainly(j.s.files)
+	}
+	v, err := w.judge(j.s.files, e, twins)
 	if err != nil {
 		return fmt.Errorf("%v: %w", j.res.task, err)
 	}
 	out := outcome{v: v, kind: j.s.kind, how: j.s.how, held: slices.Clone(w.held)}
 	if o.prog != nil {
-		out.broken = strings.Join(j.c.broken(j.good, j.s.files), " and ")
+		out.broken = strings.Join(j.c.broken(j.s.files), " and ")
 	}
 	if v.kind != right && o.keep != "" {
-		if out.kept, err = o.keepOne(j, e, &out); err != nil {
+		if out.kept, err = o.keepOne(j, e, &out, twins); err != nil {
 			return err
 		}
 	}
@@ -292,7 +314,7 @@ func (o *options) judge(w *worker, j job) error {
 }
 
 // keepOne keeps a bad state, if it is among the first of its kind.
-func (o *options) keepOne(j job, e *expect, out *outcome) (string, error) {
+func (o *options) keepOne(j job, e *expect, out *outcome, twins []map[string][]byte) (string, error) {
 	k := j.res.String() + out.v.kind + out.v.where
 	o.mu.Lock()
 	if o.kept == nil {
@@ -309,18 +331,19 @@ func (o *options) keepOne(j job, e *expect, out *outcome) (string, error) {
 	if o.prog != nil {
 		prog = o.prog.bin
 	}
-	return keepState(o.keep, all, j.s.files, &kept{Task: j.res.String(), How: j.s.how, Broken: out.broken, Verdict: out.v.String(), Said: out.v.said, Program: prog, Expect: *e})
+	return keepState(o.keep, all, j.s.files, &kept{Task: j.res.String(), How: j.s.how, Broken: out.broken, Verdict: out.v.String(), Said: out.v.said, Program: prog, Expect: *e, Plain: twins})
 }
 
 // oldSyncs records the tasks once more with the old program, for the number
 // of its syncs.
-func (o *options) oldSyncs(tasks []task) map[string][]stepSyncs {
+func (o *options) oldSyncs(tasks []task) (map[string][]stepSyncs, error) {
 	if o.prog == nil || o.old == nil || o.old.bin == o.prog.bin {
-		return nil
+		return nil, nil
 	}
 	out := map[string][]stepSyncs{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
+	var bad error
 	for i, t := range tasks {
 		if t.set.Page != plainBlock {
 			continue
@@ -329,21 +352,23 @@ func (o *options) oldSyncs(tasks []task) map[string][]stepSyncs {
 		go func() {
 			defer wg.Done()
 			dir := filepath.Join(o.dir, fmt.Sprintf("o%d", i))
-			if os.Mkdir(dir, 0o700) != nil {
-				return
+			err := os.Mkdir(dir, 0o700)
+			var r *recording
+			if err == nil {
+				r, err = record(o.old, o.kind, t.w, t.set, dir, nil)
 			}
-			r, err := record(o.old, o.kind, t.w, t.set, dir, nil)
+			mu.Lock()
+			defer mu.Unlock()
 			if err != nil {
+				bad = fmt.Errorf("the old program: %w", err)
 				return
 			}
 			c := &cutter{r: r, roles: r.rolesOf()}
-			mu.Lock()
 			out[t.String()] = c.syncs()
-			mu.Unlock()
 		}()
 	}
 	wg.Wait()
-	return out
+	return out, bad
 }
 
 // stepSyncs is how many syncs one step of a workload made, by what they
@@ -358,8 +383,11 @@ func (c *cutter) syncs() []stepSyncs {
 	for _, s := range c.r.stmts {
 		n := map[string]int{}
 		for i := s.begin; i < s.end; i++ {
-			if o := &c.r.ops[i]; o.kind == opSync || o.kind == opSyncDir {
+			switch o := &c.r.ops[i]; o.kind {
+			case opSync, opSyncDir:
 				n[c.roles[o.file].part]++
+			case opSyncAll:
+				n["everything"]++
 			}
 		}
 		out = append(out, stepSyncs{s.what, n})

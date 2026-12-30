@@ -4,7 +4,8 @@ go 1.26.3
 
 require (
 	github.com/hanwen/go-fuse/v2 v2.8.0
-	golang.org/x/sys v0.48.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/sys v0.50.0
 	modernc.org/sqlite v1.60.1
 )
 

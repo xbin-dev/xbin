@@ -187,7 +187,7 @@ func (r *recording) roleOf(path, name string) role {
 			}
 		}
 		return role{-1, "other", plain}
-	case strings.HasPrefix(name, "gocryptfs.conf"), name == "gocryptfs.diriv":
+	case strings.HasPrefix(name, "gocryptfs.conf"), name == "gocryptfs.diriv", strings.HasPrefix(name, "gocryptfs.longname."):
 		return role{-1, "volume", name}
 	case strings.HasPrefix(name, "gocryptfs."):
 		return role{-1, "program", name}
@@ -408,7 +408,7 @@ func (c *cutter) add(d *disk, w one) {
 		w.journal = d.at
 	}
 	files, lacks, who := d.build(w.journal, w.pick, len(c.r.dbs), c.group)
-	if !who.ext4 && !who.xfs {
+	if who.nobody() {
 		return // each file by itself can be so, but not all of them at once
 	}
 	s := &state{files: files, first: d.at, last: d.at, kind: w.kind, half: w.half > 0}
@@ -470,10 +470,13 @@ func (d *disk) with(o op) *disk {
 // synced is the last completed sync of the log of database i.
 func (c *cutter) synced(d *disk, i int) int {
 	for at := d.at - 1; at >= 0; at-- {
-		if o := &d.ops[at]; o.kind == opSync {
+		switch o := &d.ops[at]; o.kind {
+		case opSync:
 			if r := c.roles[o.file]; r.db == i && r.part == "log" {
 				return at
 			}
+		case opSyncAll:
+			return at
 		}
 	}
 	return -1

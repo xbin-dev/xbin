@@ -13,7 +13,10 @@ import (
 )
 
 // tally counts verdicts.
-type tally struct{ states, told, under, earlier, refused, broken, wrong, alone int }
+type tally struct {
+	states, told, under, earlier, refused, broken, wrong, alone int
+	stuck                                                       int // of the wrong ones
+}
 
 func (t *tally) add(v verdict) {
 	t.states++
@@ -24,6 +27,9 @@ func (t *tally) add(v verdict) {
 		t.broken++
 	case wrong:
 		t.wrong++
+	case stuck:
+		t.wrong++
+		t.stuck++
 	case alone:
 		t.alone++
 	default:
@@ -40,7 +46,7 @@ func (t *tally) add(v verdict) {
 
 func (t *tally) plus(o tally) {
 	t.states, t.told, t.under, t.earlier = t.states+o.states, t.told+o.told, t.under+o.under, t.earlier+o.earlier
-	t.refused, t.broken, t.wrong, t.alone = t.refused+o.refused, t.broken+o.broken, t.wrong+o.wrong, t.alone+o.alone
+	t.refused, t.broken, t.wrong, t.alone, t.stuck = t.refused+o.refused, t.broken+o.broken, t.wrong+o.wrong, t.alone+o.alone, t.stuck+o.stuck
 }
 
 func (t tally) row() string {
@@ -85,8 +91,20 @@ func (s setting) cells() (journal, sync string) {
 	return s.Journal, s.Sync
 }
 
+// apartFrom takes the results of a workload out of all.
+func apartFrom(rs []*result, w *workload) (others, its []*result) {
+	for _, r := range rs {
+		if r.w == w {
+			its = append(its, r)
+		} else {
+			others = append(others, r)
+		}
+	}
+	return others, its
+}
+
 // byTask is the main table; without all, only the sums over the workloads.
-func byTask(w io.Writer, rs []*result, all bool) {
+func byTask(w io.Writer, title string, rs []*result, all bool) {
 	if all {
 		fmt.Fprintln(w, "By workload:")
 		table(w, func(t *tabwriter.Writer) {
@@ -118,7 +136,7 @@ func byTask(w io.Writer, rs []*result, all bool) {
 	keys := slices.SortedFunc(maps.Keys(sums), func(a, b setting) int {
 		return cmp.Or(strings.Compare(a.Journal, b.Journal), strings.Compare(fmt.Sprint(a.Exclusive), fmt.Sprint(b.Exclusive)), strings.Compare(a.Sync, b.Sync), a.Page-b.Page)
 	})
-	fmt.Fprintln(w, "By setting, all workloads together:")
+	fmt.Fprintf(w, "%s:\n", title)
 	table(w, func(t *tabwriter.Writer) {
 		fmt.Fprintln(t, left("", "journal", "sync")+"page\t"+tallyHead)
 		for _, k := range keys {
@@ -191,7 +209,7 @@ func byBroken(w io.Writer, rs []*result, small bool) {
 }
 
 // parts is the order in which syncs are listed.
-var parts = []string{"journal", "log", "database", "folder", "program", "other", "volume", "shm"}
+var parts = []string{"journal", "log", "database", "folder", "program", "other", "volume", "shm", "everything"}
 
 func sumOf(n map[string]int) (total int) {
 	for _, v := range n {

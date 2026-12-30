@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -27,11 +28,12 @@ func main() {
 	old := flag.String("old", os.Getenv("XBIN_GOCRYPTFS_STOCK"), "a program that must still be able to read the volumes, such as the last release's (XBIN_GOCRYPTFS_STOCK)")
 	full := flag.Bool("full", false, "all workloads with all settings, some ten thousand states")
 	want := flag.String("expect", "auto", "what the program must do: \"safe\" (no state is refused or wrong), \"today\" (some are refused, none is wrong), \"wrong\" (some are wrong: a check of this judge), \"auto\" (safe if it has -xbin-event-fd, today otherwise)")
+	tenant := flag.Bool("single-tenant", false, "mount the volumes with -xbin-single-tenant, as for tiles that run containers")
 	pattern := flag.String("only", "", "only the tasks this regular expression matches, such as \"^small, WAL FULL 4096\"")
-	states := flag.Int("states", 0, "about so many states of each task (0: 60, with -full 400)")
+	states := flag.Int("states", 0, "about so many states of each task (0: 120, with -full 1000)")
 	mixes := flag.Int("mixtures", 3, "random mixtures at each moment")
 	seed := flag.Uint64("seed", 1, "for the random mixtures")
-	twice := flag.Int("again", -1, "of each task so many states get a second power cut, while they are being put right (-1: 0, with -full 6)")
+	twice := flag.Int("again", -1, "of each task so many states get a second power cut, while they are being put right (-1: 2, with -full 6)")
 	jobs := flag.Int("jobs", 0, "so many states at once (0: as the machine has processors)")
 	oldEvery := flag.Int("old-every", 1, "every so many-th state is given to the old program as well")
 	keep := flag.String("keep", "", "keep the first bad states of each kind in this folder")
@@ -70,15 +72,19 @@ func main() {
 	if err != nil {
 		fail(2, "%v", err)
 	}
+	// as few collections of garbage as there is memory for: each of them may
+	// take a minute (environ)
+	debug.SetGCPercent(-1)
+	debug.SetMemoryLimit(map[bool]int64{false: 768 << 20, true: 8 << 30}[*full])
 	o := &options{kind: helperKind(*sqlite), jobs: *jobs, most: *states, mixes: *mixes, seed: *seed, oldEvery: *oldEvery, keep: *keep, keepEach: *keepEach, dir: dir}
 	if o.jobs <= 0 {
 		o.jobs = runtime.NumCPU()
 	}
 	if o.most <= 0 {
-		o.most = map[bool]int{false: 60, true: 400}[*full]
+		o.most = map[bool]int{false: 120, true: 1000}[*full]
 	}
 	if o.again = *twice; o.again < 0 {
-		o.again = map[bool]int{false: 0, true: 6}[*full]
+		o.again = map[bool]int{false: 2, true: 6}[*full]
 	}
 	if *plain {
 		*want = "safe"
@@ -87,7 +93,7 @@ func main() {
 		if *bin == "" {
 			fail(2, "no program: -gocryptfs or XBIN_GOCRYPTFS")
 		}
-		if o.prog, err = look(*bin, dir); err != nil {
+		if o.prog, err = look(*bin, dir, *tenant); err != nil {
 			fail(2, "%v", err)
 		}
 		if *want == "auto" {
@@ -95,10 +101,14 @@ func main() {
 		}
 		fmt.Printf("judged:  %s\n         %s\n         ends with its starter (-xbin-stop-fd): %s, says what it mended (-xbin-event-fd): %s\n", o.prog.bin, o.prog.version, yes(o.prog.stopFD), yes(o.prog.eventFD))
 		if *old != "" {
-			if o.old, err = look(*old, dir); err != nil {
+			if o.old, err = look(*old, dir, *tenant); err != nil {
 				fail(2, "%v", err)
 			}
 			fmt.Printf("old one: %s\n         %s\n", o.old.bin, o.old.version)
+			o.compare = *want == "safe" && o.old.bin != o.prog.bin
+		}
+		if *tenant {
+			fmt.Println("volumes: those of tiles that run containers", singleTenant)
 		}
 	}
 	if *again != "" {
@@ -131,18 +141,38 @@ func main() {
 		}
 	}
 	took := time.Since(began)
-	olds := o.oldSyncs(tasks)
+	olds, err := o.oldSyncs(tasks)
+	if err != nil {
+		fail(2, "%v", err)
+	}
+	mine, backs := apartFrom(rs, goBack)
+	byTask(os.Stdout, "By setting, all workloads together", mine, *full || *verbose)
+	if len(backs) > 0 {
+		no, why := 0, map[string]int{}
+		for _, r := range backs {
+			if r.useless != nil {
+				no++
+				why[numbers.ReplaceAllString(r.useless.Error(), "N")]++
+			}
+		}
+		fmt.Printf("The old program was given %d states after a cut, and could go on from %d of them.\n", len(backs), len(backs)-no)
+		if *verbose {
+			for w, n := range why {
+				fmt.Printf("  %d: %s\n", n, w)
+			}
+		}
+		byTask(os.Stdout, "After a cut the old program was used, and the power went again; then this one had it (it may refuse)", backs, false)
+	}
+	byCut(os.Stdout, mine)
+	if o.prog != nil {
+		byBroken(os.Stdout, mine, false)
+		byBroken(os.Stdout, mine, true)
+	}
+	over := bySyncs(os.Stdout, mine, olds)
+	badOnes(rs, *verbose)
 	if err := allGone(); err != nil {
 		fail(2, "%v", err)
 	}
-	byTask(os.Stdout, rs, *full || *verbose)
-	byCut(os.Stdout, rs)
-	if o.prog != nil {
-		byBroken(os.Stdout, rs, false)
-		byBroken(os.Stdout, rs, true)
-	}
-	over := bySyncs(os.Stdout, rs, olds)
-	badOnes(rs, *verbose)
 	fmt.Printf("%d states in %.1f s on %d processors\n", total(rs).states, took.Seconds(), runtime.NumCPU())
 	if over > 0 {
 		fmt.Printf("%d kinds of steps make more syncs than promised: NO in the table above\n", over)
@@ -201,6 +231,9 @@ func meets(want string, rs []*result) string {
 	var large, small tally
 	for _, r := range rs {
 		t := r.tally()
+		if r.w == goBack {
+			t.refused = 0 // the old one's writes were never protected
+		}
 		if r.set.Page < plainBlock {
 			if r.w.known != "" {
 				if t.broken > 0 {
@@ -233,10 +266,14 @@ func meets(want string, rs []*result) string {
 		return "-expect is safe, today, wrong or auto"
 	}
 	say(large.told+small.told == 0, "no state is right")
+	if n := large.stuck + small.stuck; n > 0 {
+		say(true, "%d of them had no answer in %v: either the program hangs, and what the program said tells where, or this machine had far too much to do", n, patience)
+	}
 	return strings.Join(why, "; ")
 }
 
 // badOnes lists the bad states by what is bad about them, the first of each.
+// Those without an answer come first, for they say the most.
 func badOnes(rs []*result, all bool) {
 	type kind struct{ kind, where, broken, text string }
 	type group struct {
@@ -288,6 +325,9 @@ func badOnes(rs []*result, all bool) {
 		fmt.Printf("%d %s\n  can't be read: %s\n  the first: %v, %s\n", g.n, g.first.v, g.first.broken, g.task, g.first.how)
 		if g.first.kept != "" {
 			fmt.Printf("  again: -state %s\n", quote(g.first.kept))
+		}
+		if g.first.v.kind == stuck {
+			fmt.Printf("  what the program and SQLite were doing:\n%s\n", indent(g.first.v.said))
 		}
 	}
 	if len(gs) > 0 {

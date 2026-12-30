@@ -29,8 +29,8 @@ var (
 
 func (s setting) with(page int) setting { s.Page = page; return s }
 
-// pageSizes are the smallest that SQLite still uses, its default, the next
-// one, and the largest.
+// pageSizes are SQLite's default until 2016, of which four share a block of the
+// volume, its default since, the next one, and the largest.
 var pageSizes = []int{1024, 4096, 8192, 65536}
 
 // everySetting is all journal modes with all that promise something.
@@ -77,17 +77,26 @@ var workloads = []*workload{
 	{name: "two databases", run: twoDatabases, sets: some(deleteFull, walFull, walNormal)},
 	{name: "other files", run: otherFiles, sets: only(deleteFull, walFull), quick: []setting{walFull}},
 	{name: "agent", run: agent, sets: only(deleteFull, walFull), quick: []setting{deleteFull}},
-	{name: "new folder", run: newFolder, sets: only(deleteFull, walFull)},
-	{name: "new volume", fromInit: true, run: newVolume, sets: only(deleteFull, walFull)},
+	{name: "new folder", run: newFolder, sets: only(deleteFull, walFull), quick: []setting{deleteFull}},
+	{name: "long name", run: longName, sets: only(deleteFull, walFull), quick: []setting{deleteFull}},
+	{name: "new volume", fromInit: true, run: newVolume, sets: only(deleteFull, walFull), quick: []setting{walFull}},
 }
 
 // reopen is what the next start does with a database after a cut: whoever
 // opens it first has it put right, and goes on. A second cut may come at any
 // moment of that.
-var reopen = &workload{name: "cut again", run: func(s *session) {
+var reopen = &workload{name: "cut again", run: useAgain}
+
+// goBack is the same with the old program: after the cut somebody went back to
+// the last release, and then the power went once more. What the program under
+// test had kept for itself is out of date and in the way. The old one's own
+// writes were never protected, so a refusal is no fault here.
+var goBack = &workload{name: "cut again, old program", run: useAgain}
+
+func useAgain(s *session) {
 	for _, d := range s.dbs {
 		if dir := filepath.Dir(d.path); dir != "." { // it may be there or not
-			s.step("make a folder", -1, func() { s.proc(0).ask(request{Do: "mkdir", Path: filepath.Join(s.view, dir)}) })
+			s.fileStep("make a folder", request{Do: "mkdir", Path: dir})
 		}
 		c := s.open(0, d.path)
 		c.run("first read", "SELECT count(*) FROM sqlite_schema")
@@ -95,7 +104,7 @@ var reopen = &workload{name: "cut again", run: func(s *session) {
 		c.tx("small commit", "INSERT INTO after_the_cut(v) VALUES('two')")
 		c.close()
 	}
-}}
+}
 
 // schema makes the tables most workloads use: a keyed table with an index,
 // and one that only grows.
@@ -300,24 +309,28 @@ func agent(s *session) {
 	c.close()
 }
 
-// newFolder is a database in a folder that was made just before: what the
-// volume keeps for the folder must be as safe as the database.
+// newFolder is a database in a folder in a folder that were made just before:
+// what the volume keeps for them must be as safe as the database.
 func newFolder(s *session) {
 	s.rest()
-	s.step("make a folder", -1, func() {
-		_, err := s.proc(0).must(request{Do: "mkdir", Path: s.view + "/data"})
-		check(err)
-	})
-	c := s.open(0, "data/t.db")
-	c.tx("make tables", schema...)
-	c.tx("first rows", fill(1, 40, 100))
-	c.tx("small commit", change(1, 9))
-	c.close()
+	s.fileStep("make a folder", request{Do: "mkdir", Path: "new"})
+	s.fileStep("rename the folder", request{Do: "rename", Path: "new", To: "data"})
+	s.fileStep("make a folder", request{Do: "mkdir", Path: "data/deep"})
+	newDatabase(s, "data/deep/t.db")
+}
+
+// longName is a database whose files have names so long that the volume keeps
+// each in a file of its own (more than 175 bytes).
+func longName(s *session) {
+	s.rest()
+	newDatabase(s, strings.Repeat("a long name ", 15)+".db")
 }
 
 // newVolume is a tile's first minute: the volume is made, then the database.
-func newVolume(s *session) {
-	c := s.open(0, "t.db")
+func newVolume(s *session) { newDatabase(s, "t.db") }
+
+func newDatabase(s *session, path string) {
+	c := s.open(0, path)
 	c.tx("make tables", schema...)
 	c.tx("first rows", fill(1, 40, 100))
 	c.tx("small commit", change(1, 9))
