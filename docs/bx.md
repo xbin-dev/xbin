@@ -981,6 +981,10 @@ is installed, `/run/reboot-required` exists or its modules are gone — a
 warning, never counted as a problem — `✓ … no reboot pending`, or `· …
 reboot state unknown: <why>`; installed kernels only, never updates not yet
 installed ([isolation.md](/docs/isolation.md), "Host kernel");
+the tiles whose backends use what the next release refuses them, all in one `!`
+line that is never counted as a problem (admin credentials: `GET
+/api/xbin/runtime`'s `refusedNext`; [the migration
+note](/docs/changes/2026-12-30-kernel-interfaces.md));
 host inotify budget; toolchains present for the runtimes in use.
 Run it first when something "doesn't reload".
 

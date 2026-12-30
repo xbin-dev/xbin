@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -357,10 +358,12 @@ func cmdDoctor() error {
 		Host struct {
 			HostKernel *hostkernel.State `json:"hostKernel"`
 		} `json:"host"`
+		RefusedNext map[string][]string `json:"refusedNext"`
 	}
 	if apiJSON("GET", "/api/xbin/runtime", nil, &rt) == nil && rt.Host.HostKernel != nil {
 		doctorHostKernel(*rt.Host.HostKernel, ok)
 	}
+	doctorRefusedNext(rt.RefusedNext)
 
 	// inotify budget (the #1 support issue per plans/deployment.md).
 	if b, err := os.ReadFile("/proc/sys/fs/inotify/max_user_watches"); err == nil {
@@ -492,6 +495,19 @@ func doctorHostKernel(hk hostkernel.State, ok func(string, ...any)) {
 		ok("host kernel %s: no reboot pending (no newer kernel of its kind installed; updates not yet installed aren't checked)", hk.Release)
 	default:
 		fmt.Printf("  · host kernel %s: reboot state unknown: %s\n", hk.Release, hk.Note)
+	}
+}
+
+// doctorRefusedNext is one line that names the tiles whose backends use what
+// the next release refuses them (runner/refusednext.go), and what each uses.
+// Not a problem: it works today.
+func doctorRefusedNext(tiles map[string][]string) {
+	var each []string
+	for _, tile := range slices.Sorted(maps.Keys(tiles)) {
+		each = append(each, tile+" ("+strings.Join(tiles[tile], ", ")+")")
+	}
+	if len(each) > 0 {
+		fmt.Printf("  ! %s: a backend may no longer have this from the next release on (/docs/changes/2026-12-30-kernel-interfaces.md)\n", strings.Join(each, ", "))
 	}
 }
 

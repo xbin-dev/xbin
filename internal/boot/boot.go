@@ -907,6 +907,7 @@ func (st *State) stepServer() error {
 	st.registerTileSandboxAPI(srv)
 	st.registerTileProcsAPI(srv)      // a tile's processes, ending one, a backend's stop and restart (tileruntime_procs.go, D387)
 	st.registerGoVersionsAPI(srv)     // the D166 upgrade check's routes and admin alert
+	st.alertRefusedNext()             // tiles that use what the next release refuses them (refusednext.go)
 	st.registerHomesAPI(srv)          // people's homes and their alerts (enchomes.go, D254): after the D166 alert, which sets the first source
 	st.setupDelegation(srv)           // people's workspace agents (delegation.go, D228)
 	srv.AgentHolder = st.Sealed.Agent // which component is the agent here: the table's row (D232), "" in a release without one
