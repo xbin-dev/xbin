@@ -28,7 +28,6 @@ import (
 	"log/slog"
 	"maps"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -155,23 +154,18 @@ func (p modulesPlace) write(gocache string) error {
 	return fsutil.WriteFileAtomic(filepath.Join(filepath.Dir(gocache), modulesPlaceFile), b, 0o600)
 }
 
-// goID names the Go that builds, by its version and by what its programs are
-// like: a distribution mends its Go without another version, and nothing that
-// was compiled before is then of use. Not by their inodes, which a copy of the
-// same Go has others of.
+// goID names the Go that builds now, by where its programs are and what they
+// are like: a distribution mends its Go without another version, and nothing
+// that was compiled before is then of use. (Not by their inodes, which a copy
+// of the same Go has others of.)
 func goID() (string, error) {
-	tc, err := hostToolchain()
-	if err != nil {
-		return "", err
-	}
 	look, err := lookGo()
 	if err != nil {
 		return "", err
 	}
 	h := sha256.New()
-	fmt.Fprintf(h, "%s %s %s\n", runtime.GOOS, runtime.GOARCH, tc.version)
 	for _, p := range slices.Sorted(maps.Keys(look)) {
-		fmt.Fprintf(h, "%s %d %d\n", filepath.Base(p), look[p][0], look[p][1])
+		fmt.Fprintf(h, "%s %d %d\n", p, look[p][0], look[p][1])
 	}
 	return hex.EncodeToString(h.Sum(nil))[:12], nil
 }

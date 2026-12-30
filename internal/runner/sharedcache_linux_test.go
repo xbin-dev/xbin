@@ -555,7 +555,16 @@ func TestSharedGoOutlivesAVersion(t *testing.T) {
 	alone("…and has it", "two", "v1.2.0")
 	there("two versions", "library", "sqlite", "sqlite", "go", "go")
 
-	tcVal.version += ".another" // Go
+	// what is there is of another Go than this one: the host has it no more
+	built, err := filepath.Glob(filepath.Join(s.r.sharedDir(), "*", sharedBuilt+s.id()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range append(built, s.r.sharedLibrary(s.id())) {
+		if err := os.Rename(at, strings.TrimSuffix(at, s.id())+"another"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	s.start(s.bx)
 	if others := builds("another Go", "one", "v1.1.0"); !slices.Contains(others, "modernc.org/sqlite") {
 		t.Errorf("the premise: nothing is compiled for this Go yet, and a build compiled %q", others)
@@ -565,6 +574,9 @@ func TestSharedGoOutlivesAVersion(t *testing.T) {
 	}
 	alone("another Go has compiled those that are there", "two", "v1.2.0")
 	there("another Go", "library", "sqlite", "sqlite", "go", "go")
+	if left, _ := filepath.Glob(filepath.Join(s.r.sharedDir(), "*", "*another")); len(left) > 0 {
+		t.Errorf("what the other Go compiled is still there: %v", left)
+	}
 }
 
 // Where a shared cache can't be made, or stops working under a running
