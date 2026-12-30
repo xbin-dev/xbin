@@ -110,7 +110,7 @@ func TestViewOutlivesTheStopSignal(t *testing.T) {
 // namespace made on the machine while it was mounted — any sandbox, any
 // other test's — keeps a copy of its mount, which its gocryptfs serves
 // until that namespace ends or the mountpoint is removed (the next boot of
-// xbind does that: Stale).
+// xbind does that: RecoverStale).
 // On a busy machine there often is one (the exit alone, waited for 10 s,
 // failed in the pre-push runs B2 and P2, and does beside namespaces being
 // made), so the test makes one itself: the order is then the same on an

@@ -2,6 +2,7 @@ package resenc
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,8 +65,8 @@ func TestMountLimitAdvisesAHigherOne(t *testing.T) {
 	for conf, want := range map[string]string{"mount_max = 19999\n": "`mount_max = 20000`", "mount_max = 20000\n": "`mount_max = 40000`", "mount_max = 50000\n": "`mount_max = 100000`"} {
 		withFuseConf(t, conf)
 		err := mountLimitErr(errors.New("fusermount3: too many FUSE filesystems mounted; mount_max=N can be set in /etc/fuse.conf"))
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("at %q: want %s in %v", conf, want, err)
+		if !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), fmt.Sprintf("(%d, ", MountMax())) {
+			t.Errorf("at %q: want %s and the limit in %v", conf, want, err)
 		}
 	}
 }

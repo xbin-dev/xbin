@@ -67,9 +67,10 @@ func TestEnsureRoundTripAndLeak(t *testing.T) {
 	if grepTree(t, cipher, secret) {
 		t.Fatal("plaintext leaked into the ciphertext directory")
 	}
-	// gocryptfs.conf must exist; filenames must be encrypted (not "notes.txt").
-	if !fileExists(filepath.Join(cipher, "gocryptfs.conf")) {
-		t.Fatal("cipherdir missing gocryptfs.conf")
+	// gocryptfs.conf must exist, with a new volume's scrypt cost (D415: main's
+	// too); filenames must be encrypted (not "notes.txt").
+	if conf, err := os.ReadFile(filepath.Join(cipher, confFile)); err != nil || !strings.Contains(string(conf), `"N": 1024`) {
+		t.Fatalf("the volume's scrypt cost isn't 2^10: %s %v", conf, err)
 	}
 	if grepNames(t, cipher, "notes.txt") {
 		t.Fatal("filename left in plaintext in the ciphertext directory")

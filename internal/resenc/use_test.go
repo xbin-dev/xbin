@@ -509,6 +509,11 @@ func TestRoomAtTheLimit(t *testing.T) {
 			if !errors.Is(err, resenc.ErrMountLimit) || len(r.Mounts()) != limit || len(inUse) != limit {
 				t.Errorf("no room and nobody to close: %v, with %d mounted and %d in use", err, len(r.Mounts()), len(inUse))
 			}
+			for _, want := range []string{"too many FUSE filesystems mounted", "the server's limit of FUSE mounts is reached: mount_max in /etc/fuse.conf (", "`mount_max = "} {
+				if !strings.Contains(err.Error(), want) { // what fusermount3 said, what it means, what to do
+					t.Errorf("the error lacks %q: %v", want, err)
+				}
+			}
 			break
 		}
 		inUse = append(inUse, h)
@@ -518,6 +523,29 @@ func TestRoomAtTheLimit(t *testing.T) {
 			t.Errorf("somebody lost his: %v", err)
 		}
 		h.Release()
+	}
+}
+
+// The views are counted as they are made and end: how many are mounted now, and
+// the most at once since the last question, with its time.
+func TestMountsCounted(t *testing.T) {
+	r := newRig(t)
+	if now, most := r.Count(); now != 0 || most.N != 0 {
+		t.Fatalf("before any: %d, %+v", now, most)
+	}
+	var last *resenc.Held
+	for _, name := range []string{"a", "b", "c"} {
+		r.later(time.Second)
+		last = r.use(resenc.Volume{Label: name, ScopeKey: "apps~x", Name: name}, "apps/x")
+	}
+	peak := r.later(0)
+	r.later(time.Second)
+	last.Drop()
+	if now, most := r.Count(); now != 2 || most != (resenc.Most{N: 3, At: peak}) {
+		t.Errorf("three made, one ended: now %d, most %+v; want 2, and 3 at %v", now, most, peak)
+	}
+	if now, most := r.Count(); now != 2 || most.N != 2 {
+		t.Errorf("asked again: now %d, most %d since the last question", now, most.N)
 	}
 }
 
