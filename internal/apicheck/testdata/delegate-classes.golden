@@ -94,6 +94,7 @@ GET /branding	refused
 GET /builtins	refused
 GET /builtins/updates	refused
 GET /bus/subscriptions	never
+GET /capacity	never
 GET /checkpoints/{rest...}	refused
 GET /chrome	refused
 GET /code/file	read	audit	tile:byComponent

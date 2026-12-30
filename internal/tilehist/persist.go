@@ -74,6 +74,7 @@ func (s *Store) Flush() {
 	}
 	s.disk.mu.Lock()
 	defer s.disk.mu.Unlock()
+	s.flushHighs() // the server's own (highs.go)
 	s.mu.RLock()
 	tiles := make([]*tile, 0, len(s.tiles))
 	for _, t := range s.tiles {
@@ -132,12 +133,16 @@ func (s *Store) Close() {
 		s.samp.stop()
 	}
 	s.samp.armed = false
+	onTick := s.samp.onTick
 	s.samp.mu.Unlock()
 	s.disk.stopMu.Lock()
 	if s.disk.flushStop != nil {
 		s.disk.flushStop()
 	}
 	s.disk.stopMu.Unlock()
+	if onTick != nil {
+		onTick(s.clock.Now(), Snapshot{}) // what it has counted since the last tick
+	}
 	s.Flush()
 }
 

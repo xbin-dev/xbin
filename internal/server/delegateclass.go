@@ -724,6 +724,7 @@ var delegateClasses = map[string]delegateRow{
 	"GET /auth-overview":                     dNever(neverAdmin),
 	"GET /backends":                          dNever(neverAdmin),
 	"GET /runtime":                           dNever(neverAdmin),
+	"GET /capacity":                          dNever(neverAdmin),
 	"GET /tiles/runtime":                     dNo(noTileRuntime),
 	"GET /tiles/runtime/peers":               dNo(noTileRuntime),
 	"GET /tiles/runtime/procs":               dNo(noRuntimeProcs), // D387
