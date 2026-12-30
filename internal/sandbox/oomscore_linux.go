@@ -10,7 +10,10 @@ package sandbox
 // The score is a share of the memory that ran out, added to what a process
 // holds, so xbind is taken only where it holds that much more than the
 // largest sandbox. All in a sandbox have the same, so where a cgroup of its
-// own is full the choice in it is what it was. Two that set scores
+// own is full the choice in it is what it was. A person's instance of a tile
+// has as much again above the others (Spec.FirstToGo): when hundreds of them
+// grow at once, one of them goes, and not the tile that holds the most, which
+// may be anybody's. Two that set scores
 // themselves keep their order above it: a tile sandbox's commands (500,
 // agentcore) before its agent, a browser's pages (300) before the browser.
 //
@@ -29,12 +32,16 @@ const oomScore = 250
 
 // raiseOOMScore raises this process's score, a sandbox's init's, from the one
 // it has from xbind. Without it the sandbox runs on as well.
-func raiseOOMScore(debug bool) {
+func raiseOOMScore(s *Spec) {
 	const p = "/proc/self/oom_score_adj"
+	more := oomScore
+	if s.FirstToGo {
+		more *= 2
+	}
 	b, err := os.ReadFile(p)
 	own, aerr := strconv.Atoi(strings.TrimSpace(string(b)))
 	if err == nil && aerr == nil {
-		err = os.WriteFile(p, []byte(strconv.Itoa(min(own+oomScore, 1000))), 0)
+		err = os.WriteFile(p, []byte(strconv.Itoa(min(own+more, 1000))), 0)
 	}
-	dbg(debug, "oom score: %d and %d more (%v)", own, oomScore, err)
+	dbg(s.Debug, "oom score: %d and %d more (%v)", own, more, err)
 }

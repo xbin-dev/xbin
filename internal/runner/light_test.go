@@ -83,3 +83,16 @@ func TestLightBackends(t *testing.T) {
 		})
 	}
 }
+
+// When memory runs out a person's instance is ended before the tile's own
+// backend and everybody else's (sandbox.Spec.FirstToGo).
+func TestPeoplesInstancesGoFirst(t *testing.T) {
+	f := newLaunchFixture(t)
+	r, c := f.runner(), f.comp(t, `{"runtime":"go"}`)
+	r.PartitionEnv = func(*registry.Component, string, string) ([]string, map[string]ResBind) { return nil, nil }
+	for v, want := range map[*registry.Component]bool{c: false, partitionView(c, "user:alice", pkA): true} {
+		if s := r.launchSpec(v, f.bin(c), lsDir, lsEnv(), sandbox.EgressPolicy{}, ""); s.FirstToGo != want {
+			t.Errorf("partition %q: FirstToGo %v, want %v", v.Partition, s.FirstToGo, want)
+		}
+	}
+}

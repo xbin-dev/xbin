@@ -1468,7 +1468,9 @@ backend is capped so it degrades *itself*, not the box:
   sandboxes are in: a container's limit, a unit's `MemoryMax`), the kernel ends a
   process somewhere. Whatever runs in a sandbox has a higher score for that than
   xbind, by a quarter of the memory (`oom_score_adj` 250 above xbind's own), so it is
-  a backend, a terminal or a build, not xbind with the whole workspace. Inside a
+  a backend, a terminal or a build, not xbind with the whole workspace. A person's
+  instance of a tile that keeps people apart has as much again (500), so where hundreds
+  of them filled the memory it is one of them, not somebody else's tile. Inside a
   cgroup of its own that changes nothing: all in it have the same. The backend's log
   says `ended by the kernel: the machine had no memory left`, an alert names the tile
   for an hour, and nobody is asked to raise that tile's limit. It starts again when it
