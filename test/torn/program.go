@@ -129,7 +129,12 @@ func (p *program) ensureInit(cipher string, rec *recorder) error {
 	if err := begin(cmd, rec, cipher); err != nil {
 		return err
 	}
-	if err := cmd.Wait(); err != nil {
+	late := time.AfterFunc(patience, func() { cmd.Process.Kill() })
+	err = cmd.Wait()
+	switch {
+	case !late.Stop():
+		return fmt.Errorf("init: %w", errStuck)
+	case err != nil:
 		return fmt.Errorf("init: %v: %s", err, strings.TrimSpace(string(out.b)))
 	}
 	return nil

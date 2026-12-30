@@ -5,9 +5,9 @@
 // (test/torn/README.md). It is a module of its own, for it needs go-fuse and
 // SQLite, which xbin's own module doesn't; so it is built and run from here.
 //
-// Needs gocryptfs (XBIN_GOCRYPTFS, else bin/gocryptfs), FUSE and user
-// namespaces, and skips without, saying what is missing. The full run, some
-// ten thousand states, is `make torn TORN=-full`.
+// Needs gocryptfs (XBIN_GOCRYPTFS, else bin/gocryptfs), FUSE, user namespaces
+// and seccomp, and skips without, saying what is missing. The full run, some
+// two hundred thousand states, is `make torn TORN=-full`.
 package tornsuite
 
 import (

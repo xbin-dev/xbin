@@ -427,9 +427,13 @@ report mean and what it doesn't cover is in its `README.md`.
   cut while the first is being put right. Run it before a change ships to
   `hack/gocryptfs-patches/`, to gocryptfs's or go-fuse's version, or to how
   a volume is mounted, with the last release's program as
-  `XBIN_GOCRYPTFS_STOCK`: that one must still read every volume, and the
-  report says how many syncs a commit takes more than with it. The machine
-  should have nothing else to do meanwhile.
+  `XBIN_GOCRYPTFS_STOCK`: that one must still read every volume, going back
+  to it and forward again must do no harm, and the report says how many
+  syncs a commit takes more than with it. A second time with
+  `TORN='-full -single-tenant'` for the volumes of tiles that run containers.
+  The machine should have nothing else to do meanwhile.
+- What xbind does with a volume before it mounts it (`internal/resenc`) is
+  copied in `test/torn/program.go`; a change to it belongs there too.
 - `make torn TORN='-full -keep DIR'` keeps bad states and prints, for each,
   the line that judges it again.
 

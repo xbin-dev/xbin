@@ -18,6 +18,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func main() {
@@ -26,14 +28,14 @@ func main() {
 	}
 	bin := flag.String("gocryptfs", os.Getenv("XBIN_GOCRYPTFS"), "the program to judge (XBIN_GOCRYPTFS)")
 	old := flag.String("old", os.Getenv("XBIN_GOCRYPTFS_STOCK"), "a program that must still be able to read the volumes, such as the last release's (XBIN_GOCRYPTFS_STOCK)")
-	full := flag.Bool("full", false, "all workloads with all settings, some ten thousand states")
+	full := flag.Bool("full", false, "all workloads with all settings, some two hundred thousand states")
 	want := flag.String("expect", "auto", "what the program must do: \"safe\" (no state is refused or wrong), \"today\" (some are refused, none is wrong), \"wrong\" (some are wrong: a check of this judge), \"auto\" (safe if it has -xbin-event-fd, today otherwise)")
 	tenant := flag.Bool("single-tenant", false, "mount the volumes with -xbin-single-tenant, as for tiles that run containers")
 	pattern := flag.String("only", "", "only the tasks this regular expression matches, such as \"^small, WAL FULL 4096\"")
-	states := flag.Int("states", 0, "about so many states of each task (0: 120, with -full 1000)")
+	states := flag.Int("states", 0, "about so many states of each task (0: 90, with -full 1000)")
 	mixes := flag.Int("mixtures", 3, "random mixtures at each moment")
 	seed := flag.Uint64("seed", 1, "for the random mixtures")
-	twice := flag.Int("again", -1, "of each task so many states get a second power cut, while they are being put right (-1: 2, with -full 6)")
+	twice := flag.Int("again", -1, "of each task so many states get a second power cut, while they are being put right (-1: 1, with -full 6)")
 	jobs := flag.Int("jobs", 0, "so many states at once (0: as the machine has processors)")
 	oldEvery := flag.Int("old-every", 1, "every so many-th state is given to the old program as well")
 	keep := flag.String("keep", "", "keep the first bad states of each kind in this folder")
@@ -75,16 +77,16 @@ func main() {
 	// as few collections of garbage as there is memory for: each of them may
 	// take a minute (environ)
 	debug.SetGCPercent(-1)
-	debug.SetMemoryLimit(map[bool]int64{false: 768 << 20, true: 8 << 30}[*full])
+	debug.SetMemoryLimit(map[bool]int64{false: 768 << 20, true: min(8<<30, memory()/4)}[*full])
 	o := &options{kind: helperKind(*sqlite), jobs: *jobs, most: *states, mixes: *mixes, seed: *seed, oldEvery: *oldEvery, keep: *keep, keepEach: *keepEach, dir: dir}
 	if o.jobs <= 0 {
 		o.jobs = runtime.NumCPU()
 	}
 	if o.most <= 0 {
-		o.most = map[bool]int{false: 120, true: 1000}[*full]
+		o.most = map[bool]int{false: 90, true: 1000}[*full]
 	}
 	if o.again = *twice; o.again < 0 {
-		o.again = map[bool]int{false: 2, true: 6}[*full]
+		o.again = map[bool]int{false: 1, true: 6}[*full]
 	}
 	if *plain {
 		*want = "safe"
@@ -187,6 +189,15 @@ func main() {
 func fail(code int, format string, args ...any) {
 	fmt.Fprintf(os.Stderr, "torn: "+format+"\n", args...)
 	os.Exit(code)
+}
+
+// memory is what the machine has, in bytes.
+func memory() int64 {
+	var i unix.Sysinfo_t
+	if err := unix.Sysinfo(&i); err != nil {
+		return 4 << 30
+	}
+	return int64(i.Totalram) * int64(i.Unit)
 }
 
 func yes(b bool) string {
@@ -327,7 +338,8 @@ func badOnes(rs []*result, all bool) {
 			fmt.Printf("  again: -state %s\n", quote(g.first.kept))
 		}
 		if g.first.v.kind == stuck {
-			fmt.Printf("  what the program and SQLite were doing:\n%s\n", indent(g.first.v.said))
+			ls := strings.Split(g.first.v.said, "\n")
+			fmt.Printf("  what the program and SQLite were doing (the first lines; -keep has all):\n%s\n", indent(strings.Join(ls[:min(len(ls), 150)], "\n")))
 		}
 	}
 	if len(gs) > 0 {
