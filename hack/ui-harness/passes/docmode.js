@@ -100,13 +100,20 @@ async function docMode(browser) {
   const order = rs.map((r) => r.paths[0]);
   const [a, b] = [order[2], order[3]];
   const head = await rectIn(page, `.dcell[data-path="${b}"] .head`);
-  await sh(page, (t, a) => t.query(`.dcell[data-path="${a}"]`).scrollIntoView({ block: 'start' }), a);
-  await settle(page);
+  // a's card goes 60 px under the pane's top edge: within 40 px of it a drag
+  // scrolls the page (shell-doc.js edgeScroll), away from under the pointer
+  const place = async () => {
+    await sh(page, (t, a) => { const m = t.query('main'); m.scrollTop += t.query(`.dcell[data-path="${a}"]`).getBoundingClientRect().top - m.getBoundingClientRect().top - 60; }, a);
+    await settle(page);
+  };
+  await place();
   // the rows' cards grow to their documents (Document mode) as those load:
   // measured once a's card has its page and neither moves — on a loaded
   // machine a's card was still its title bar alone (31 px) and the drop
-  // landed on its window button
+  // landed on its window button, or a row above grew and pushed it from its
+  // place (each round puts it back)
   for (const end = Date.now() + 15000; Date.now() < end;) {
+    await place();
     const one = [await rectIn(page, `.dcell[data-path="${b}"] .head`), await rectIn(page, `.dcell[data-path="${a}"] .card`)];
     await settle(page);
     const two = [await rectIn(page, `.dcell[data-path="${b}"] .head`), await rectIn(page, `.dcell[data-path="${a}"] .card`)];
