@@ -39,9 +39,11 @@ relayed answers, a long-poll. An answer cut short of its declared length
 is a cut connection, as before, never a short answer that reads as whole.
 
 **What a tile's backend answers is passed on as it comes**, through
-`/api/<tile>/` and a sandbox's ports alike: xbind does not compress it (the
-proxy sends each piece on as it arrives, so an answer cannot be told from
-a stream). A backend that wants its answers compressed does it itself; its
+`/api/<tile>/` and a sandbox's ports alike: each piece is sent on when it
+arrives. One case waits, and never longer than 10 ms: an answer that
+declares a `Content-Length` of at most 32 KiB is sent whole, or with what
+came of it by then. xbind does not compress any of it (an answer cannot be
+told from a stream). A backend that wants its answers compressed does it itself; its
 `Content-Encoding` is passed through. Calls on the gateway socket
 (`$XBIN_GATEWAY`) and on the ingress listener are not compressed either.
 
@@ -719,7 +721,8 @@ credentials bound to it; other tiles use the bare URL only, the primary's
 name included; a person with write passes the URL gate and then holds no
 role there, as on the bare URL. The qualifier is consumed: the backend sees
 `/<p>` (protocol/deployments.md, *Deployment URLs*). Responses stream
-(SSE/chunked flush immediately) and WebSocket upgrades pass through; a `?frame=` query
+(SSE/chunked flush immediately; §Compression has the one case that waits 10 ms)
+and WebSocket upgrades pass through; a `?frame=` query
 credential is accepted for browser WS attribution and is consumed by xbind
 (stripped before forwarding). Backends with active streams are exempt from
 idle reaping; streams still end at the callee's blue/green drain (D8).
