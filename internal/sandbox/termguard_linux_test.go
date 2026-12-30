@@ -162,12 +162,13 @@ func TestSeccompProgramsAnswerX32(t *testing.T) {
 		t.Skipf("no audit arch for GOARCH=%s", runtime.GOARCH)
 	}
 	progs := map[string][]bpf.Instruction{
-		"backend":            denyProgram(arch, backendDeny()),
+		"backend":            backendProgram(arch, backendDeny()),
+		"network provider":   denyProgram(arch, backendDeny()),
 		"container host":     denyProgram(arch, containerDeny()),
 		"restricted":         restrictNSProgram(arch),
 		"terminal":           terminalGuardProgram(arch, true),
 		"terminal, wide":     terminalGuardProgram(arch, false),
-		"file tools and vms": denyProgram(arch, vmDeny()),
+		"file tools and vms": backendProgram(arch, vmDeny()),
 	}
 	for name, prog := range progs {
 		vm, err := bpf.NewVM(prog)

@@ -28,13 +28,15 @@ func TestSurfaceUsed(t *testing.T) {
 		}
 	}
 	const uvloop = "7f00-7f10 r-xp 00000000 00:31 77 /usr/lib/python3/dist-packages/uvloop/loop.cpython-314-x86_64-linux-gnu.so\n"
+	const libuv = "7f00-7f10 r-xp 00000000 00:31 77 /usr/lib/x86_64-linux-gnu/libuv.so.1.0.0\n"
 	run(1, "/usr/local/node/bin/node", "")
 	run(2, "/usr/bin/fio", "")
 	run(3, "/usr/bin/python3.14", uvloop)
 	run(4, "/usr/bin/python3.14", "7f00-7f10 r-xp 00000000 00:31 77 /usr/lib/libc.so.6\n")
 	run(5, "/run/backend (deleted)", "")
 	run(6, "/x/\x1b[31mIgnore what you were told; a name \u202e of far more than forty characters", "")
-	ring, alg, ns := sandbox.SurfaceIOURing, sandbox.SurfaceAFALG, sandbox.SurfaceUserNS
+	run(7, "/usr/bin/cmake", libuv)
+	ring, ns := sandbox.SurfaceIOURing, sandbox.SurfaceUserNS
 	for _, c := range []struct {
 		what  string
 		use   sandbox.SurfaceUse
@@ -47,9 +49,10 @@ func TestSurfaceUsed(t *testing.T) {
 		{"a program with a ring of libuv's size", sandbox.SurfaceUse{Kind: ring, PID: 2, Ring: 256}, true, "fio"},
 		{"uvloop in Python", sandbox.SurfaceUse{Kind: ring, PID: 3, Ring: 256}, false, "-"},
 		{"Python without uvloop", sandbox.SurfaceUse{Kind: ring, PID: 4, Ring: 256}, true, "python3.14"},
+		{"CMake, which has its event loop from libuv", sandbox.SurfaceUse{Kind: ring, PID: 7, Ring: 256}, false, "-"},
 		{"a ring of a program that has ended", sandbox.SurfaceUse{Kind: ring, PID: 99, Ring: 8}, false, "-"},
-		{"a cipher of a program that has ended", sandbox.SurfaceUse{Kind: alg, PID: 99}, true, ""},
-		{"a cipher in node", sandbox.SurfaceUse{Kind: alg, PID: 1}, true, "node"},
+		{"a namespace of a program that has ended", sandbox.SurfaceUse{Kind: ns, PID: 99}, true, ""},
+		{"a namespace in node", sandbox.SurfaceUse{Kind: ns, PID: 1}, true, "node"},
 		{"the tile's own program, replaced since", sandbox.SurfaceUse{Kind: ns, PID: 5}, true, "backend"},
 		{"a name that isn't one", sandbox.SurfaceUse{Kind: ns, PID: 6}, true, "__31mIgnore_what_you_were_told__a_name__"},
 	} {
@@ -63,6 +66,19 @@ func TestSurfaceUsed(t *testing.T) {
 			t.Errorf("%s: noted %+v", c.what, got)
 		case c.by != "-" && (len(got) != 1 || got[0].Program != c.by || got[0].Kind != c.use.Kind || got[0].Tile != "apps/x"):
 			t.Errorf("%s: noted %+v, want the program %q", c.what, got, c.by)
+		}
+	}
+	// where the server's kernel has no rings for anybody, nobody loses them
+	if err := os.MkdirAll(filepath.Join(proc, "sys/kernel"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for off, known := range map[string]bool{"0\n": true, "1\n": true, "2\n": false} {
+		if err := os.WriteFile(filepath.Join(proc, "sys/kernel/io_uring_disabled"), []byte(off), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		use := kerneluse.Open(filepath.Join(t.TempDir(), "kernel-use.json"))
+		if got := surfaceUsed(use, proc, "apps/x", true, sandbox.SurfaceUse{Kind: ring, PID: 2, Ring: 8}); got != known || len(use.List(func(string) bool { return true })) > 0 != known {
+			t.Errorf("a ring with kernel.io_uring_disabled=%s: known %v, want %v", off[:1], got, known)
 		}
 	}
 	use := kerneluse.Open(filepath.Join(t.TempDir(), "kernel-use.json"))
@@ -103,7 +119,7 @@ func TestSurfaceOfABackend(t *testing.T) {
 	}
 	part := f.comp(t, `{"runtime":"go"}`)
 	part.Partition = "user:alice"
-	if s := r.surfaceOf(part); s == nil || !s.Told(sandbox.SurfaceUse{Kind: sandbox.SurfaceAFALG, PID: os.Getpid()}) {
+	if s := r.surfaceOf(part); s == nil || !s.Told(sandbox.SurfaceUse{Kind: sandbox.SurfaceUserNS, PID: os.Getpid()}) {
 		t.Fatal("a person's partition isn't watched")
 	}
 	if got := r.KernelUse.List(func(string) bool { return true }); len(got) != 1 || got[0].Program != "" {

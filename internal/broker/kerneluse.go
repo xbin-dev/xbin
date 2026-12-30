@@ -2,7 +2,7 @@ package broker
 
 // kerneluse.go — who is told which tiles use a kernel interface that the next
 // release refuses their backends (internal/kerneluse; docs/isolation.md,
-// "Kernel interfaces a backend is about to lose"): GET /kernel-use, which
+// "Kernel interfaces closed to a backend"): GET /kernel-use, which
 // `bx doctor` reads, and an alert for the workspace's admins and the tile's
 // managers, the people who can change it. One of them says they know, and it
 // isn't told again to anybody.
@@ -98,7 +98,7 @@ func (b *Broker) apiKernelUseDismiss(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case tile == "" || !kerneluse.Known(kind):
-		server.WriteError(w, http.StatusBadRequest, "need ?tile= and ?kind= (io_uring, af_alg or userns)", kerneluse.Docs)
+		server.WriteError(w, http.StatusBadRequest, "need ?tile= and ?kind= (io_uring or userns)", kerneluse.Docs)
 		return
 	case !v.person || !v.admin && !b.mayManageTile(v.p, tile):
 		server.WriteError(w, http.StatusForbidden, "this is said by a workspace admin or a manager of the tile, in their own session", kerneluse.Docs)

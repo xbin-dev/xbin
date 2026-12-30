@@ -1835,28 +1835,36 @@ a session and in what `POST /clone` made.
 - **Who doesn't:** who may read the nested tile, admins, and the outer tile's own pages,
   backend and build, which read its whole directory as before.
 
-## Kernel interfaces of a tile's backend (announced 2026-12-30)
+## Kernel interfaces of a tile's backend (2026-12-30)
 
-io_uring, `AF_ALG` sockets and new user namespaces, which a backend may use, are
-refused from the next release on. Rule 11: this release only says who uses them
-([isolation.md](/docs/isolation.md#kernel-interfaces-a-backend-is-about-to-lose),
+`AF_ALG` sockets, the kernel's ciphers, are refused to a backend from this release
+on. That closes a security hole, so it is done at once (rule 11). io_uring and new
+user namespaces are refused from the next release on, and this one says who uses them
+([isolation.md](/docs/isolation.md#kernel-interfaces-closed-to-a-backend),
 [changes/2026-12-30-kernel-interfaces.md](/docs/changes/2026-12-30-kernel-interfaces.md)).
 
-- **On upgrade:** every call works as before. A tile that makes one is named once
-  in an alert of the new kind `kernel-use`, to admins and its managers; an older
-  shell shows it as it shows any alert, with its Dismiss. New beside it:
-  `GET /kernel-use`, `POST /kernel-use/dismiss`, a few lines of `bx doctor`, the
+- **What no longer works in a backend:** `socket(AF_ALG, …)` answers `EAFNOSUPPORT`, as
+  a kernel without these sockets does, and `setsockopt` at the level `SOL_ALG` answers
+  `ENOPROTOOPT`. Nothing in the base image and no tile that comes with xbin asks for
+  either. No setting brings them back.
+- **io_uring and user namespaces, on upgrade:** every call works as before. A tile that
+  makes one is named once in an alert of the new kind `kernel-use`, to admins and its
+  managers; an older shell shows it as it shows any alert, with its Dismiss. New beside
+  it: `GET /kernel-use`, `POST /kernel-use/dismiss`, a few lines of `bx doctor`, the
   file `data/kernel-use.json`.
-- **What differs for a backend:** such a call takes some 10 to 20 microseconds
-  longer, a program can make no more than some 25,000 of them in a second, and one
-  can answer `EINTR` if a signal arrives in that moment and the program's handler
-  was set without `SA_RESTART`. A program with a seccomp listener
-  of its own gets it, as before. If xbind is killed and leaves a backend running,
-  these calls answer `ENOSYS` in it.
-- **Who sees no change:** Node and uvloop, which go on without io_uring and aren't
-  named; tiles with `cap:net-admin` or `cap:containers`; VM backends; terminals,
-  agent sessions, tile sandboxes; a workspace without `--isolate`.
-- **Going back** to an older xbind: it doesn't read the file, and asks nothing.
+- **What differs for a backend that makes one:** the call takes some 10 to 20
+  microseconds longer, more on a busy server, and a program can make no more than some
+  25,000 of them in a second; it waits while xbind doesn't run (frozen, or without
+  memory); and it can answer `EINTR` if a signal arrives in that moment and the
+  program's handler was set without `SA_RESTART`. A program with a seccomp listener
+  of its own gets it, as before. If xbind is killed and leaves a backend running, these
+  calls answer `ENOSYS` in it.
+- **Who sees no change:** Node, uvloop and what else is built on libuv, which go on
+  without io_uring and aren't named; tiles with `cap:net-admin` or `cap:containers`,
+  which keep all three; `setup` scripts; VM backends; terminals, agent sessions, tile
+  sandboxes; a workspace without `--isolate`.
+- **Going back** to an older xbind: a backend has its `AF_ALG` sockets again. The older
+  one doesn't read the file, and asks nothing.
 
 ## Where `bx preview` leaves its picture
 

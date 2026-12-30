@@ -5,7 +5,7 @@ conventions every route shares (authentication, tokens, headers) and the
 index of these topic pages. This page:
 what is running and how it is doing — status, backends, the
 runtime view, how near the server is to its ends, GPUs, Go build versions,
-kernel interfaces that backends are about to lose, VM sandboxes, the sandbox
+kernel interfaces that backends lose with the next release, VM sandboxes, the sandbox
 inventory, a tile's metrics and logs, and workspace alerts.
 
 Rows are paths below `/api/xbin/`; the words before the first full stop
@@ -256,16 +256,16 @@ GET    /kernel-use                 any. tiles whose backends use a kernel
                                    last, dismissed?, message}]}. A workspace
                                    admin gets every tile, a person those they
                                    manage, a tile's own credentials (its
-                                   terminal's) that tile. kind: io_uring,
-                                   af_alg (AF_ALG sockets) or userns (new
-                                   user namespaces). program: who made the
-                                   call the first time, absent when it had
-                                   ended before xbind looked or ran in a
-                                   person's partition. last: the
+                                   terminal's) that tile. kind: io_uring or
+                                   userns (new user namespaces). program:
+                                   who made the call the first time, absent
+                                   when it had ended before xbind looked or
+                                   ran in a person's partition. last: the
                                    latest start of the tile that did, to the
                                    hour. Kept over restarts in
-                                   data/kernel-use.json. Node and Python's
-                                   uvloop, which do without, aren't listed.
+                                   data/kernel-use.json. Node and what else
+                                   is built on libuv, which do without,
+                                   aren't listed.
                                    watched false: uses can't be seen here,
                                    and why (no --isolate, a kernel before
                                    5.5, another seccomp listener above

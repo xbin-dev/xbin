@@ -83,6 +83,47 @@ func denyProgram(arch uint32, deny []uint32) []bpf.Instruction {
 	return append(p, bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ALLOW)})
 }
 
+// backendProgram is denyProgram for whatever runs under the backends' list
+// and isn't a network provider's: a tile's backend, xbind's own confined
+// tools, the host's side of a VM. It refuses the kernel's ciphers too
+// (scNoCiphers). asks are the questions of a backend that is watched
+// (surfaceAsks); none, for every other.
+func backendProgram(arch uint32, deny []uint32, asks ...bpf.Instruction) []bpf.Instruction {
+	p := append(scNoCiphers(scNoX32(scHead(arch))), asks...)
+	return append(scAnswer(p, retErrnoEPERM, deny...), bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ALLOW)})
+}
+
+// scNoCiphers appends: no socket of the kernel's ciphers (AF_ALG), answered as
+// by a kernel without them, and no key for one. On a kernel from before May
+// 2026 whoever has such a socket with a key becomes root of the host
+// (CVE-2026-31431), and no server needs one: the same ciphers are in its
+// language's library.
+//
+// The key, because socket(2) isn't the only way to such a socket: from Linux
+// 5.19 on io_uring makes one too, and no filter sees what a ring does. Nor can
+// it set the key there on most of the kernels that have the hole; those of
+// March and April 2026 (6.12, 6.18, 6.19) let it. So this is whole only once
+// io_uring is refused as well, with the next release (surface.go).
+func scNoCiphers(p []bpf.Instruction) []bpf.Instruction {
+	allow := bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ALLOW)}
+	p = scCall(p, unix.SYS_SOCKET, scArg(0), // the family
+		bpf.JumpIf{Cond: bpf.JumpEqual, Val: uint32(unix.AF_ALG), SkipFalse: 1}, bpf.RetConstant{Val: retErrno(unix.EAFNOSUPPORT)}, allow)
+	return scCall(p, unix.SYS_SETSOCKOPT, scArg(1), // the level
+		bpf.JumpIf{Cond: bpf.JumpEqual, Val: uint32(unix.SOL_ALG), SkipFalse: 1}, bpf.RetConstant{Val: retErrno(unix.ENOPROTOOPT)}, allow)
+}
+
+// scCall appends: a call of number nr is answered by body, all of whose ways
+// end in an answer. The accumulator holds the number, and holds it behind
+// this. What is answered by an argument stands before the list: the kernel
+// remembers a filter's answer for the other calls (Linux 5.11), and runs
+// through it for these.
+func scCall(p []bpf.Instruction, nr uint32, body ...bpf.Instruction) []bpf.Instruction {
+	return append(append(p, bpf.JumpIf{Cond: bpf.JumpEqual, Val: nr, SkipFalse: uint8(len(body))}), body...)
+}
+
+// scArg loads an argument's low word, all the kernel reads of an int.
+func scArg(n uint32) bpf.Instruction { return bpf.LoadAbsolute{Off: scOffArg0 + 8*n, Size: 4} }
+
 // restrictNSProgram (restricted terminals) blocks creation of new USER and
 // MOUNT namespaces, so a shell whose CAP_SYS_ADMIN/CAP_SYS_RESOURCE were dropped
 // can't `unshare -Ur` into a fresh userns and regain them (nor open a private

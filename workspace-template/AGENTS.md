@@ -985,12 +985,13 @@ and production isolate). **Design for this — it's default-deny:**
   in your sandbox with `CUDA_VISIBLE_DEVICES` set. Pair with `setup` for the CUDA
   userland (`"setup":"pip install torch"`). Owner-approved; ungranted = no GPU.
   A terminal can pick a GPU per session from its window menu (owner plane).
-- **Don't build on io_uring, `AF_ALG` sockets or user namespaces of your own.** A
-  backend may use them in this release and is refused them from the next one on;
-  `bx doctor` names the tiles that do (docs/isolation.md, Kernel interfaces a
-  backend is about to lose). Use epoll or threads and the language's own ciphers,
-  and start a browser with `--no-sandbox`: the backend is in a sandbox already.
-  Node and Python's uvloop go on without io_uring by themselves.
+- **Don't build on `AF_ALG` sockets, io_uring or user namespaces of your own.** A
+  backend gets no `AF_ALG` socket (`EAFNOSUPPORT`); it may use the other two in this
+  release and is refused them from the next one on, and `bx doctor` names the tiles
+  that do (docs/isolation.md, Kernel interfaces closed to a backend). Use the
+  language's own ciphers, epoll or threads, and start a browser with `--no-sandbox`:
+  the backend is in a sandbox already. Node and Python's uvloop go on without
+  io_uring by themselves.
 - Same-scope resources (`res:<your-scope>/…`) are auto-granted; declare them in
   `scope.json` and request in `uses`.
 - See **§Interfaces** below for the richer wiring model (`net` providers, `http`
