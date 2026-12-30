@@ -56,7 +56,7 @@ type capacitySources struct {
 	capHits   func() (n int64, last time.Time)   // how often starts met the caps since xbind started
 	volumes   func() (now int, most resenc.Most) // the encrypted volumes, and the most since the last call
 	others    func() int                         // FUSE mounts that aren't those: read slowly
-	mountMax  func() int                         // the server's limit of FUSE mounts, 0: none; read slowly
+	mountMax  func() int                         // the server's limit of FUSE mounts, 0: none
 	peopleMax func() int                         // how many people's instances may run in the workspace
 	memory    func() (total, free int64)         // the server's, bytes: read slowly
 }
@@ -76,7 +76,6 @@ type slowLook struct {
 	held        int64 // the memory the backends hold
 	total, free int64 // the server's
 	others      int   // FUSE mounts of other programs
-	mountMax    int   // the server's limit of them
 }
 
 func newCapacity(hist *tilehist.Store, src capacitySources) *capacity {
@@ -132,7 +131,7 @@ func (c *capacity) readSlow(now time.Time, age time.Duration) {
 		return
 	}
 	c.slowAt = now
-	c.slow = slowLook{held: c.src.held(), others: c.src.others(), mountMax: c.src.mountMax()}
+	c.slow = slowLook{held: c.src.held(), others: c.src.others()}
 	c.slow.total, c.slow.free = c.src.memory()
 }
 
@@ -227,7 +226,7 @@ func (c *capacity) read() capacityAnswer {
 			capsHit{Today: hits.Today.V, Days30: hits.Days30.V, At: hits.Days30.At}},
 		Backends:   fig(figBackends, int64(backends), 0),
 		Volumes:    fig(figVolumes, int64(volumes), 0),
-		FuseMounts: fig(figFuseMounts, int64(volumes+slow.others), int64(slow.mountMax)),
+		FuseMounts: fig(figFuseMounts, int64(volumes+slow.others), int64(c.src.mountMax())), // (read each time: whoever raised it asks at once)
 		Requests:   fig(figRequests, requests, 0),
 		Memory:     memoryFigure{fig(figMemory, slow.held, slow.total), max(slow.total-slow.free, 0)},
 	}

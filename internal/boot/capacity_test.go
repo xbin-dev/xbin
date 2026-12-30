@@ -172,15 +172,13 @@ func TestCapacityNear(t *testing.T) {
 	if a := r.get(t); !a.FuseMounts.Near {
 		t.Errorf("it came near yesterday: %+v", a.FuseMounts)
 	}
-	// the limit was raised: it isn't near the new one
+	// the limit was raised: it isn't near the new one, from the next question on
 	r.mountMax = 20000
-	r.clock.add(time.Minute)
 	if a := r.get(t); a.FuseMounts.Near || a.FuseMounts.Limit != 20000 {
 		t.Errorf("after the limit was raised: %+v", a.FuseMounts)
 	}
 	// none at all (xbind runs as root)
 	r.mountMax = 0
-	r.clock.add(time.Minute)
 	_, body := capAsk(r.capacity, auth.Principal{Owner: true})
 	var raw map[string]map[string]any
 	_ = json.Unmarshal([]byte(body), &raw)
