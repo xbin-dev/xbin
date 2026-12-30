@@ -438,6 +438,30 @@ report mean and what it doesn't cover is in its `README.md`.
 - `make torn TORN='-full -keep DIR'` keeps bad states and prints, for each,
   the line that judges it again.
 
+### Changing gocryptfs: its patches as commits
+
+Each patch in `hack/gocryptfs-patches/` is one subject with its tests
+(`xbin_*_test.go`, named `TestXbin…`) and says at its top what it does and
+why. To change or add one, work in a git tree of them:
+
+- Commit the pinned source as it is (`go mod download -json
+  github.com/rfjakob/gocryptfs/v2@<version>` prints its folder), then each
+  patch by itself, in name order (`go run hack/applypatch/main.go -p 1 -d
+  <tree> < <patch>`), with the patch's top as the commit's message. Do the
+  same with go-fuse beside it, and let a `go.work` above both `use` the one
+  and `replace` the other, so that `go.mod` stays as it is.
+- Change the commit the subject belongs to (`git commit --fixup`, `git
+  rebase -i --autosquash`). Each has to build, and pass its tests, without
+  those after it: `go test -tags without_openssl -run '^TestXbin' .
+  ./internal/...`.
+- Write the commits out again: `From:` and `Subject: [PATCH] <the first
+  line>`, an empty line, the rest of the message, `---`, `git diff
+  <commit>^ <commit>`.
+
+Then `make gocryptfs-patch-test`, `make homes-check` and `make torn
+TORN=-full`. A new flag goes into `check_built` of
+`hack/build-gocryptfs.sh`.
+
 ### The gocryptfs build is pinned, and a release fails without its pins
 
 `hack/build-gocryptfs.sh` builds the binary that holds people's keys:
