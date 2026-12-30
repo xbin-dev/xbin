@@ -1,10 +1,13 @@
 package server
 
 import (
+	"bufio"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gorilla/websocket"
 
@@ -83,5 +86,36 @@ func TestEventsMissedReloads(t *testing.T) {
 	reload("apps/c")
 	if got := next(page); !strings.Contains(got, "apps/c") {
 		t.Errorf("then %s", got)
+	}
+}
+
+// atHandshake does something as the handshake is about to be answered.
+type atHandshake struct {
+	http.ResponseWriter
+	do func()
+}
+
+func (a atHandshake) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	a.do()
+	return a.ResponseWriter.(http.Hijacker).Hijack()
+}
+
+// A client that is connected gets everything published from then on: it is
+// subscribed before it is told that it is connected. A page that asked for
+// what it shows once its socket was open could miss a change otherwise.
+func TestEventsNoneMissedAtTheHandshake(t *testing.T) {
+	hub := events.NewHub()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		serveEventsWS(atHandshake{w, func() { hub.Publish(events.Event{Type: "reload", Component: "apps/a"}) }}, r, hub, nil)
+	}))
+	defer srv.Close()
+	c, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/ws/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second)) // only so that a miss fails, and doesn't hang
+	if _, b, err := c.ReadMessage(); err != nil || !strings.Contains(string(b), "apps/a") {
+		t.Errorf("what was published at its handshake: %q %v", b, err)
 	}
 }

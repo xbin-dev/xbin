@@ -85,12 +85,14 @@ func dataFor(e events.Event, p auth.Principal) events.Event {
 func serveEventsWS(w http.ResponseWriter, r *http.Request, hub *events.Hub, filter events.Filter) {
 	p := auth.PrincipalOf(r)
 	ask := parseEventsAsk(r.URL.Query())
+	// before the handshake is answered: a client that is connected misses
+	// nothing that is published from then on
+	missed, now, ch, cancel := hub.SubscribeSince(ask.filter(filter), ask.since)
+	defer cancel()
 	conn, err := eventsUpgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return
 	}
-	missed, now, ch, cancel := hub.SubscribeSince(ask.filter(filter), ask.since)
-	defer cancel()
 
 	done := make(chan struct{})
 	go func() { // drain reads to detect close
