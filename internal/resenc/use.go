@@ -32,6 +32,8 @@ type Volume struct {
 	// AsMounted takes a view that is up in whichever mode it is: for a
 	// backup, a download, a copy through the view.
 	AsMounted bool
+
+	readOnly bool // view.go
 }
 
 // volume is what a Manager knows of one.
@@ -371,7 +373,7 @@ func (m *Manager) mount(h *Held, v Volume) error {
 	var server Server
 	m.out(func() {
 		m.step("use: before the mount")
-		w := View{Cipher: vol.cipher, Dir: vol.dir, Password: pw, SingleTenant: v.SingleTenant}
+		w := View{ScopeKey: vol.scopeKey, Name: vol.name, Cipher: vol.cipher, Dir: vol.dir, Password: pw, SingleTenant: v.SingleTenant, ReadOnly: v.readOnly}
 		if server, err = m.kernel.Mount(w); errors.Is(mountLimitErr(err), ErrMountLimit) && len(m.closeWhere(roomAtLimit, nil)) > 0 {
 			server, err = m.kernel.Mount(w)
 		}

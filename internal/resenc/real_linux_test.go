@@ -30,17 +30,19 @@ import (
 
 var realDB = Volume{Label: "x/db", ScopeKey: "apps~x", Name: "db"}
 
-// realUse is Use, or the end of a test that can't mount here.
+// realUse is Use. A test ends there, skipped, if nothing can be mounted here
+// at all: m's first mount fails.
 func realUse(t *testing.T, m *Manager, v Volume, who string) *Held {
 	t.Helper()
 	h, err := m.Use(v, who, 0, nil)
-	if err != nil {
-		if len(m.Holders()) == 0 && m.up == 0 && !m.Mounted(v.ScopeKey, v.Name) {
-			t.Skipf("gocryptfs mount failed (no userns/FUSE perms here?): %v", err)
-		}
+	if err == nil {
+		return h
+	}
+	if _, most := m.Count(); most.N > 0 {
 		t.Fatal(err)
 	}
-	return h
+	t.Skipf("gocryptfs mount failed (no userns/FUSE perms here?): %v", err)
+	return nil
 }
 
 // A mount and an unmount look at a few processes, never at all of the machine:
@@ -401,6 +403,57 @@ func TestAViewThatGoesInTheMiddle(t *testing.T) {
 	}
 	if _, err := h.Root(); err == nil {
 		t.Error("a view that is gone was opened")
+	}
+}
+
+// A deleted tile's volume is read through a view of its own, which a seal ends
+// as it ends all others, and which leaves nothing.
+func TestAViewForOne(t *testing.T) {
+	m, root := testManager(t)
+	t.Cleanup(m.Close)
+	h := realUse(t, m, realDB, "a start")
+	if err := os.WriteFile(filepath.Join(h.Dir, "f"), []byte("kept"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.Drop()
+	cipher, at := filepath.Join(root, "data", "deleted", "1", "v"), filepath.Join(root, "data", "deleted", "1", "views", "0")
+	if err := os.MkdirAll(filepath.Dir(cipher), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(m.CipherDir("apps~x", "db"), cipher); err != nil {
+		t.Fatal(err)
+	}
+	for _, sealed := range []bool{false, true} {
+		done, err := m.MountView(realDB.Label, cipher, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b, err := os.ReadFile(filepath.Join(at, "f")); err != nil || string(b) != "kept" {
+			t.Errorf("through the view: %q, %v", b, err)
+		}
+		if err := os.WriteFile(filepath.Join(at, "g"), nil, 0o600); err == nil {
+			t.Error("the view can be written to")
+		}
+		if len(m.Mounts()) != 0 {
+			t.Errorf("it is told as a tile's: %v", m.Mounts())
+		}
+		if sealed {
+			if err := m.UnmountAll(); err != nil {
+				t.Error(err)
+			}
+			if isMounted(at) || len(gocryptfsOn(t, cipher)) > 0 {
+				t.Error("the seal left it")
+			}
+		}
+		if err := done(); err != nil {
+			t.Error(err)
+		}
+		if _, err := os.Lstat(at); err == nil || len(gocryptfsOn(t, cipher)) > 0 || len(m.volumes) != 1 {
+			t.Errorf("afterwards: its folder %v, gocryptfs %v, %d records", err, gocryptfsOn(t, cipher), len(m.volumes))
+		}
+	}
+	if err := m.Probe(false); err != nil {
+		t.Errorf("Probe on a server that mounts: %v", err)
 	}
 }
 

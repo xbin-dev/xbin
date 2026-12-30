@@ -1,47 +1,86 @@
 package resenc
 
-// view.go — a deleted tile's held volumes (D352; broker tiledelete_archive.go):
-// a read-only view of one, for its recovery archive, mounted where no
-// sandbox looks (under the record's holding root in data/deleted/), and
-// every view under a holding root taken down before its wipe.
+// view.go: views that are one caller's alone, beside the tiles' volumes: a
+// deleted tile's held volume (D352; broker tiledelete_archive.go), and the
+// probe at the unseal. And every view under a holding root taken down before
+// its wipe.
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 )
 
 // MountView mounts a read-only decrypted view of the ciphertext directory
-// cipher — a held volume, xbind's own — at mount (made here; xbind's own,
-// in the holding area), with resID's key. done unmounts it, removes the
-// mountpoint and waits for its gocryptfs to end. The vault must be unsealed.
-// It is a view for its caller alone, outside of what Use counts.
+// cipher — a held volume, xbind's own — at mount (made here; xbind's own, in
+// the holding area, where no sandbox looks), with resID's key. done takes it
+// down again.
 func (m *Manager) MountView(resID, cipher, mount string) (done func() error, err error) {
-	if !m.available {
-		return nil, ErrNoGocryptfs
-	}
-	v := View{Cipher: absPath(cipher), Dir: absPath(mount), ReadOnly: true}
-	if _, err := os.Lstat(filepath.Join(v.Cipher, confFile)); err != nil {
+	if _, err := os.Lstat(filepath.Join(cipher, confFile)); err != nil && m.available {
 		return nil, fmt.Errorf("%s holds no volume key: %w", cipher, err)
 	}
-	if v.Password, err = m.password(resID); err != nil {
+	return m.mountAlone(Volume{Label: resID, readOnly: true}, absPath(cipher), absPath(mount))
+}
+
+// Probe mounts an empty volume of xbind's own for a moment, beside the tiles'
+// views, and says in the log why that didn't work. It is for the unseal,
+// beside whatever else goes on: a server that allows no such mounts
+// (AppArmor's profile of fusermount3; /etc/fuse.conf, for a single-tenant
+// one) says so then, and not only once somebody opens a tile.
+func (m *Manager) Probe(singleTenant bool) error {
+	enc := absPath(filepath.Join(m.root, ".xbin", "resenc-probe"))
+	defer os.RemoveAll(enc)
+	done, err := m.mountAlone(Volume{Label: ".probe", SingleTenant: singleTenant}, enc, absPath(filepath.Join(m.root, ".xbin", "resenc", ".probe")))
+	if err != nil {
+		return err
+	}
+	return done()
+}
+
+// mountAlone mounts the view of cipher at dir for its caller, until done. It
+// is a volume that nobody can ask for: it takes its turn among the others'
+// mounts and is ended by a seal as they are.
+func (m *Manager) mountAlone(v Volume, cipher, dir string) (done func() error, err error) {
+	vol := &volume{key: dir, cipher: cipher, dir: dir, work: make(chan struct{}, 1), holds: map[*Held]bool{}}
+	_ = vol.take(0) // it is ours
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	h := &Held{Dir: dir, m: m, vol: vol, who: "xbind", epoch: m.epoch}
+	if err := m.refusal(h); err != nil {
 		return nil, err
 	}
-	m.swept.Wait() // or it could be taken for an earlier xbind's
-	server, err := m.kernel.Mount(v)
+	vol.holds[h] = true
+	m.volumes[dir] = vol // under its folder's path, which is no volume's key
+	m.out(m.swept.Wait)  // or it could be taken for an earlier xbind's
+	err = m.mount(h, v)
+	vol.let()
 	if err != nil {
-		_ = os.Remove(v.Dir)
-		return nil, fmt.Errorf("gocryptfs view of %s: %w", resID, mountLimitErr(err))
+		if vol.view == nil && len(vol.left) == 0 { // or it is kept, for a seal to end
+			_ = os.Remove(dir)
+			delete(m.volumes, dir)
+		}
+		return nil, err
 	}
 	return func() error {
-		if err := m.unmountDir(v.Dir, busyGrace); err != nil {
+		if err := vol.take(workWait); err != nil {
 			return err
 		}
-		defer server.Forget()
-		if !server.Wait(exitGrace) {
-			return server.End() // who had it was to be done with it
+		defer vol.let()
+		if err := m.unmount(vol, busyGrace, false); err != nil {
+			return err
 		}
-		return nil
+		var err error
+		for _, l := range m.settle(vol, exitGrace) { // who had it is to be done with it
+			err = errors.Join(err, l.server.End())
+		}
+		if err == nil {
+			m.settle(vol, 0)
+			m.mu.Lock()
+			delete(m.volumes, dir)
+			m.mu.Unlock()
+		}
+		return err
 	}, nil
 }
 

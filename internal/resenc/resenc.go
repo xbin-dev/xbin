@@ -235,7 +235,7 @@ func (m *Manager) Mounts() []Mount {
 	defer m.mu.Unlock()
 	out := make([]Mount, 0, m.up)
 	for _, vol := range m.volumes {
-		if vol.view != nil {
+		if vol.view != nil && vol.name != "" { // (not a view that is one caller's alone: view.go)
 			out = append(out, vol.mount())
 		}
 	}

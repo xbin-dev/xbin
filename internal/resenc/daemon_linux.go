@@ -149,7 +149,10 @@ func daemons(ours func(cipher string) bool) (out []*daemon) {
 // good where there is no logger to send its messages to: nobody would read
 // them there, and the first one it writes would end it.
 func outputFile() (*os.File, error) {
-	fd, err := unix.MemfdCreate("gocryptfs", unix.MFD_CLOEXEC)
+	fd, err := unix.MemfdCreate("gocryptfs", unix.MFD_CLOEXEC|unix.MFD_NOEXEC_SEAL) // (a server can refuse one without)
+	if errors.Is(err, unix.EINVAL) {
+		fd, err = unix.MemfdCreate("gocryptfs", unix.MFD_CLOEXEC) // before Linux 6.3
+	}
 	if err != nil {
 		return nil, err
 	}

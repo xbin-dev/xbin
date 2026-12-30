@@ -907,6 +907,36 @@ func TestBusyStays(t *testing.T) {
 	}
 }
 
+// Probe mounts a volume of its own and leaves nothing of it; its error is what
+// a tile's mount would say.
+func TestProbe(t *testing.T) {
+	r := newRig(t)
+	root := filepath.Dir(filepath.Dir(r.MountDir("", "")))
+	for _, single := range []bool{false, true} {
+		var seen resenc.View
+		r.k.Fail = func(v resenc.View) error { seen = v; return nil }
+		if err := r.Probe(single); err != nil || seen.SingleTenant != single || filepath.Dir(seen.Dir) != filepath.Clean(r.MountDir("", "")) {
+			t.Errorf("single-tenant %v: %v, mounted %+v", single, err, seen)
+		}
+		if err := r.Probe(single); err != nil { // and again
+			t.Error(err)
+		}
+	}
+	no := errors.New("fusermount3: mount failed: Permission denied")
+	r.k.Fail = func(resenc.View) error { return no }
+	if err := r.Probe(false); !errors.Is(err, no) {
+		t.Errorf("a server that allows no mount: %v", err)
+	}
+	for _, left := range []string{"resenc-probe", "resenc/.probe"} {
+		if _, err := os.Lstat(filepath.Join(root, left)); err == nil {
+			t.Errorf("%s stays", left)
+		}
+	}
+	if len(r.Mounts()) != 0 || len(r.k.MountedUnder(root)) != 0 {
+		t.Errorf("mounted: %v", r.k.MountedUnder(root))
+	}
+}
+
 // How long each kind stays, and what XBIN_VOLUME_IDLE makes of it.
 func TestIdleTimes(t *testing.T) {
 	for _, c := range []struct {
