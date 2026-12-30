@@ -127,7 +127,7 @@ func TestMessage(t *testing.T) {
 			t.Errorf("said: %s\nwant: %s", got, want)
 		}
 	}
-	for _, k := range sandbox.SurfaceKinds {
+	for _, k := range []sandbox.SurfaceKind{sandbox.SurfaceIOURing, sandbox.SurfaceAFALG, sandbox.SurfaceUserNS} {
 		if !Known(k) {
 			t.Errorf("no words for %s", k)
 		}

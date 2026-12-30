@@ -180,7 +180,7 @@ func Launch(s *Spec) (*exec.Cmd, *Handle, error) {
 	// it can: no start fails for it.
 	s.SurfaceFD = 0
 	if s.Surface != nil && s.plainBackend() && surfaceWatchable() == nil {
-		if w, err := newSurfaceWatch(s.Surface.Told); err == nil {
+		if w, err := newSurfaceWatch(*s.Surface); err == nil {
 			h.surface = w
 			extra = append(extra, w.child)
 			s.SurfaceFD = nextFD

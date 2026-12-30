@@ -31,9 +31,6 @@ const (
 	SurfaceListener SurfaceKind = "listener"
 )
 
-// SurfaceKinds are the kinds people are told of.
-var SurfaceKinds = []SurfaceKind{SurfaceIOURing, SurfaceAFALG, SurfaceUserNS}
-
 // Surface (Spec.Surface) has xbind told what a backend asks of those three.
 type Surface struct {
 	// EventLoop leaves out the two rings libuv sets up: Node's own event loop
@@ -42,6 +39,8 @@ type Surface struct {
 	// refused, so there is nothing to tell and no reason to have a start wait
 	// for xbind. For tiles whose runtime is one of the two.
 	EventLoop bool `json:"eventLoop,omitempty"`
+	// Tile is whose backend it is, for xbind's log.
+	Tile string `json:"-"`
 	// Told is given each use, after the call went on, until it answers true
 	// for the use's kind: that kind is known then and not passed on any more.
 	// Called by one goroutine of the sandbox's; it may take its time.
@@ -70,7 +69,7 @@ func EventLoopRing(entries int) bool { return entries == libuvPollRing || entrie
 // listener comes, the listener, and what was asked on the way to Told.
 type surfaceWatch struct {
 	sock, child *os.File // the socket the init hands the listener over; xbind's copy of the init's end
-	told        func(SurfaceUse) bool
+	of          Surface
 	uses        chan SurfaceUse // made at the first use: most backends never have one
 	known       atomic.Uint32   // the kinds Told answered true for (kindBit)
 	asked       int             // how many questions were answered

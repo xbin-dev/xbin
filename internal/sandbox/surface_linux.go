@@ -251,12 +251,12 @@ type seccompResp struct {
 }
 
 // newSurfaceWatch makes the socket a listener comes over and waits for it.
-func newSurfaceWatch(told func(SurfaceUse) bool) (*surfaceWatch, error) {
+func newSurfaceWatch(of Surface) (*surfaceWatch, error) {
 	parent, child, err := socketpair()
 	if err != nil {
 		return nil, err
 	}
-	return &surfaceWatch{sock: parent, child: child, told: told}, nil
+	return &surfaceWatch{sock: parent, child: child, of: of}, nil
 }
 
 // run is one sandbox's goroutine: it takes the listener, and answers until
@@ -270,7 +270,7 @@ func (w *surfaceWatch) run() {
 		return // the program runs under the plain filter, or nothing was started
 	}
 	if err != nil && err != errGaveWay && !w.ended.Load() {
-		slog.Warn("a backend's calls for io_uring, AF_ALG sockets and user namespaces fail until it starts again: xbind can't be asked about them", "err", err)
+		slog.Warn("a backend's calls for io_uring, AF_ALG sockets and user namespaces fail until it starts again: xbind can't be asked about them", "component", w.of.Tile, "err", err)
 	}
 }
 
@@ -292,6 +292,8 @@ func (w *surfaceWatch) listen(fd int) error {
 			return err
 		}
 		fd = again
+		// (were it never to take one, this is how often xbind looks by itself)
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 
@@ -466,7 +468,7 @@ func (w *surfaceWatch) tell(uses <-chan SurfaceUse) {
 		if w.known.Load()&kindBit(u.Kind) != 0 {
 			continue
 		}
-		if w.told(u) {
+		if w.of.Told == nil || w.of.Told(u) {
 			w.known.Or(kindBit(u.Kind))
 		} else if looks++; looks > surfaceLooks {
 			time.Sleep(surfacePause)

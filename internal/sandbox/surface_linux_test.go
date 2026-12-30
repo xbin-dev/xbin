@@ -255,7 +255,7 @@ func (c *surfaceChild) answers(n int) []string {
 // told comes on the channel.
 func (c *surfaceChild) watch(known bool) (*surfaceWatch, <-chan SurfaceUse) {
 	told := make(chan SurfaceUse, 4096)
-	w := &surfaceWatch{sock: c.sock, child: c.end, told: func(u SurfaceUse) bool { told <- u; return known }}
+	w := &surfaceWatch{sock: c.sock, child: c.end, of: Surface{Told: func(u SurfaceUse) bool { told <- u; return known }}}
 	done := make(chan struct{})
 	go func() { defer close(done); w.run() }()
 	c.t.Cleanup(func() { w.close(); <-done })
@@ -393,7 +393,8 @@ func TestSurfaceLookInterrupted(t *testing.T) {
 
 // Go's poller gives a file up after an event that says no more than that
 // (and after a deadline, which is how it is made to here). The listener isn't
-// lost with it.
+// lost with it, nor if the poller never took it at all: a file that blocks is
+// one it doesn't take.
 func TestSurfaceGivenUpByGosPoller(t *testing.T) {
 	skipUnwatchable(t)
 	want := asWithout(t, "alg alg alg")
@@ -408,6 +409,15 @@ func TestSurfaceGivenUpByGosPoller(t *testing.T) {
 			break // (the child ends now, and the watch with it)
 		}
 		was := listener()
+		if i == 1 {
+			rc, err := was.SyscallConn()
+			if err == nil {
+				err = rc.Control(func(l uintptr) { _ = unix.SetNonblock(int(l), false) })
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
 		if err := was.SetReadDeadline(time.Unix(1, 0)); err != nil {
 			t.Fatal(err)
 		}
@@ -522,8 +532,7 @@ func TestSurfaceNoRoomForAListener(t *testing.T) {
 	if err := unix.Setrlimit(unix.RLIMIT_NOFILE, &unix.Rlimit{Cur: uint64(free), Max: was.Max}); err != nil {
 		t.Fatal(err)
 	}
-	w := &surfaceWatch{sock: c.sock, child: c.end, told: func(SurfaceUse) bool { return true }}
-	_, err = recvFD(w.sock)
+	_, err = recvFD(c.sock)
 	_ = unix.Setrlimit(unix.RLIMIT_NOFILE, &was)
 	if !errors.Is(err, errFDLost) {
 		t.Fatalf("the listener with no number left: %v", err)
@@ -590,7 +599,7 @@ func TestSurfaceSignals(t *testing.T) {
 					// answer: a signal can take a call away from it after it
 					// was answered too (before Linux 5.19), and then it is
 					// asked again
-					w := &surfaceWatch{told: func(SurfaceUse) bool { return true }}
+					w := &surfaceWatch{}
 					done := make(chan struct{})
 					defer func() { w.ended.Store(true); <-done }()
 					go func() {

@@ -5,10 +5,11 @@
 // restart. xbind sees a use in the moment of the call; without this file it
 // would know nothing about a tile that isn't running.
 //
-// What is told, and to whom, is the callers': an alert for administrators and
-// the tile's managers, GET /kernel-use, `bx doctor` (internal/boot).
+// Who is told is the broker's (its kerneluse.go): an alert for admins and the
+// tile's managers, GET /kernel-use, `bx doctor`.
 //
-// The next release refuses, and has no use for this package or its file.
+// The next release refuses. What is in the file then says which tiles have
+// lost something.
 package kerneluse
 
 import (

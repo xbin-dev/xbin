@@ -4,7 +4,8 @@ Part of the [protocol reference](/docs/protocol.md), which holds the
 conventions every route shares (authentication, tokens, headers) and the
 index of these topic pages. This page:
 what is running and how it is doing — status, backends, the
-runtime view, GPUs, Go build versions, VM sandboxes, the sandbox inventory,
+runtime view, GPUs, Go build versions, kernel interfaces that backends are
+about to lose, VM sandboxes, the sandbox inventory,
 a tile's metrics and logs, and workspace alerts.
 
 Rows are paths below `/api/xbin/`; the words before the first full stop

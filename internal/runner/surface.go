@@ -39,6 +39,7 @@ func (r *Runner) surfaceOf(c *registry.Component) *sandbox.Surface {
 	// tile's managers are told that it uses this, not which program did
 	named := !c.UserPartition()
 	return &sandbox.Surface{
+		Tile:      tile,
 		EventLoop: c.Manifest.Runtime == "node" || c.Manifest.Runtime == "python",
 		Told:      func(u sandbox.SurfaceUse) bool { return surfaceUsed(use, "/proc", tile, named, u) },
 	}
