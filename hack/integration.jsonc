@@ -131,6 +131,14 @@
       "env": ["XBIN_VM_ACCEL=emulate"], "run": "^TestLive(VM|Execs|Files)$",
       "skip": "^(TestLiveExecs|TestLiveFiles)$/^(minimal|rootfs|namespace)$" },
 
+    // encrypted databases after a power cut (test/torn, a module of its own;
+    // its README says what is assumed): every write that gocryptfs makes is
+    // recorded, the folders a cut could leave are made and each is opened with
+    // the real program and SQLite; the same without encryption, and with two
+    // cures known to be wrong, to check the judge; the module's own tests.
+    // Skips without FUSE, user namespaces or gocryptfs
+    { "name": "torn", "pkg": "./test/tornsuite/", "cpu": 4, "mem": 1024, "overhead": 15, "startup": 5, "inputs": ["test/torn/", "hack/gocryptfs-patches/", "hack/gofuse-patches/", "hack/build-gocryptfs.sh"] },
+
     // encrypted homes (D254): a person's gocryptfs volume in a hold, opened
     // through real holds and sandboxes over a real vault — created, shared
     // by several leases, sealed, killed, refused. Skip without

@@ -1,0 +1,317 @@
+package main
+
+// What a run found, as tables.
+
+import (
+	"cmp"
+	"fmt"
+	"io"
+	"maps"
+	"slices"
+	"strings"
+	"text/tabwriter"
+)
+
+// tally counts verdicts.
+type tally struct {
+	states, told, under, earlier, refused, broken, wrong, alone int
+	stuck                                                       int // of the wrong ones
+}
+
+func (t *tally) add(v verdict) {
+	t.states++
+	switch v.kind {
+	case refused:
+		t.refused++
+	case broken:
+		t.broken++
+	case wrong:
+		t.wrong++
+	case stuck:
+		t.wrong++
+		t.stuck++
+	case alone:
+		t.alone++
+	default:
+		switch v.found {
+		case "the one under way":
+			t.under++
+		case "earlier":
+			t.earlier++
+		default:
+			t.told++
+		}
+	}
+}
+
+func (t *tally) plus(o tally) {
+	t.states, t.told, t.under, t.earlier = t.states+o.states, t.told+o.told, t.under+o.under, t.earlier+o.earlier
+	t.refused, t.broken, t.wrong, t.alone, t.stuck = t.refused+o.refused, t.broken+o.broken, t.wrong+o.wrong, t.alone+o.alone, t.stuck+o.stuck
+}
+
+func (t tally) row() string {
+	return fmt.Sprintf("%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t", t.states, t.told, t.under, t.earlier, t.refused, t.broken, t.wrong, t.alone)
+}
+
+const tallyHead = "states\tas told\tunder way\tearlier\trefused\tbroken\twrong\tSQLite alone\t"
+
+func (r *result) tally() (t tally) {
+	for _, o := range r.outs {
+		t.add(o.v)
+	}
+	return t
+}
+
+func indent(s string) string {
+	return "    " + strings.ReplaceAll(strings.TrimSpace(s), "\n", "\n    ")
+}
+
+func table(w io.Writer, f func(t *tabwriter.Writer)) {
+	t := tabwriter.NewWriter(w, 0, 0, 2, ' ', tabwriter.AlignRight)
+	f(t)
+	t.Flush()
+	fmt.Fprintln(w)
+}
+
+// left makes the first cells of a row line up on the left.
+func left(cells ...string) string {
+	widths := []int{16, 18, 7}
+	for i := range cells {
+		if i < len(widths) {
+			cells[i] = fmt.Sprintf("%-*s", widths[i], cells[i])
+		}
+	}
+	return strings.Join(cells, " ") + "\t"
+}
+
+func (s setting) cells() (journal, sync string) {
+	switch {
+	case s.Exclusive:
+		return s.Journal + ", exclusive", s.Sync
+	case s.Limit > 0:
+		return s.Journal + ", limited", s.Sync
+	}
+	return s.Journal, s.Sync
+}
+
+// apartFrom takes the results of a workload out of all.
+func apartFrom(rs []*result, w *workload) (others, its []*result) {
+	for _, r := range rs {
+		if r.w == w {
+			its = append(its, r)
+		} else {
+			others = append(others, r)
+		}
+	}
+	return others, its
+}
+
+// byTask is the main table; without all, only the sums over the workloads.
+func byTask(w io.Writer, title string, rs []*result, all bool) {
+	if all {
+		fmt.Fprintln(w, "By workload:")
+		table(w, func(t *tabwriter.Writer) {
+			fmt.Fprintln(t, left("workload", "journal", "sync")+"page\t"+tallyHead)
+			var order []task
+			sums := map[task]*tally{}
+			for _, r := range rs {
+				if sums[r.task] == nil {
+					sums[r.task] = &tally{}
+					order = append(order, r.task)
+				}
+				sums[r.task].plus(r.tally())
+			}
+			for _, k := range order {
+				j, s := k.set.cells()
+				fmt.Fprintln(t, left(k.w.name, j, s)+fmt.Sprintf("%d\t", k.set.Page)+sums[k].row())
+			}
+		})
+	}
+	sums := map[setting]*tally{}
+	var total tally
+	for _, r := range rs {
+		if sums[r.set] == nil {
+			sums[r.set] = &tally{}
+		}
+		sums[r.set].plus(r.tally())
+		total.plus(r.tally())
+	}
+	keys := slices.SortedFunc(maps.Keys(sums), func(a, b setting) int {
+		return cmp.Or(strings.Compare(a.Journal, b.Journal), strings.Compare(fmt.Sprint(a.Exclusive), fmt.Sprint(b.Exclusive)), a.Limit-b.Limit, strings.Compare(a.Sync, b.Sync), a.Page-b.Page)
+	})
+	fmt.Fprintf(w, "%s:\n", title)
+	table(w, func(t *tabwriter.Writer) {
+		fmt.Fprintln(t, left("", "journal", "sync")+"page\t"+tallyHead)
+		for _, k := range keys {
+			j, s := k.cells()
+			fmt.Fprintln(t, left("", j, s)+fmt.Sprintf("%d\t", k.Page)+sums[k].row())
+		}
+		fmt.Fprintln(t, left("all", "", "")+"\t"+total.row())
+	})
+}
+
+// cutKinds is the kinds of cuts, in the order of the report.
+var cutKinds = []struct{ kind, text string }{
+	{"all there", "all of it is there, as after a kill between two calls"},
+	{"write cut", "all, and part of the next write: a kill in the middle of it"},
+	{"nothing there", "nothing of what wasn't synced is there"},
+	{"names cut", "the journal of names ends earlier"},
+	{"file old", "all but one file's data"},
+	{"file new", "one file's data only"},
+	{"length old", "all but one file's length"},
+	{"length new", "one file's length only"},
+	{"page old", "all but one page"},
+	{"page between", "all, one page in a version in between"},
+	{"page torn", "all, of one page only some sectors"},
+	{"page new", "one page only"},
+	{"mixture", "random mixtures"},
+}
+
+// byCut says what came of the states by how the power went.
+func byCut(w io.Writer, rs []*result) {
+	sums := map[string]*tally{}
+	for _, r := range rs {
+		for _, o := range r.outs {
+			if sums[o.kind] == nil {
+				sums[o.kind] = &tally{}
+			}
+			sums[o.kind].add(o.v)
+		}
+	}
+	fmt.Fprintln(w, "By how the power went, or the program was killed:")
+	table(w, func(t *tabwriter.Writer) {
+		fmt.Fprintln(t, fmt.Sprintf("%-64s\t", "")+tallyHead)
+		for _, k := range cutKinds {
+			if sums[k.kind] != nil {
+				fmt.Fprintln(t, fmt.Sprintf("%-64s\t", k.text)+sums[k.kind].row())
+			}
+		}
+	})
+}
+
+// byBroken says what came of the states by what can't be read in them.
+func byBroken(w io.Writer, rs []*result, small bool) {
+	sums := map[string]*tally{}
+	for _, r := range rs {
+		if (r.set.Page < plainBlock) != small {
+			continue
+		}
+		for _, o := range r.outs {
+			if sums[o.broken] == nil {
+				sums[o.broken] = &tally{}
+			}
+			sums[o.broken].add(o.v)
+		}
+	}
+	if len(sums) == 0 {
+		return
+	}
+	what := "4,096 bytes and more"
+	if small {
+		what = "under 4,096 bytes"
+	}
+	fmt.Fprintf(w, "By what can't be read, databases with pages of %s:\n", what)
+	table(w, func(t *tabwriter.Writer) {
+		fmt.Fprintln(t, fmt.Sprintf("%-64s\t", "")+tallyHead)
+		for _, k := range slices.SortedFunc(maps.Keys(sums), func(a, b string) int { return sums[b].states - sums[a].states }) {
+			fmt.Fprintln(t, fmt.Sprintf("%-64s\t", k)+sums[k].row())
+		}
+	})
+}
+
+// parts is the order in which syncs are listed.
+var parts = []string{"journal", "log", "database", "folder", "program", "other", "volume", "shm", "everything"}
+
+func sumOf(n map[string]int) (total int) {
+	for _, v := range n {
+		total += v
+	}
+	return total
+}
+
+func syncText(n map[string]int) string {
+	var s []string
+	for _, p := range parts {
+		if n[p] > 0 {
+			s = append(s, fmt.Sprintf("%s %d", p, n[p]))
+		}
+	}
+	if len(s) == 0 {
+		return "none"
+	}
+	return strings.Join(s, ", ")
+}
+
+// promised is how many syncs more than the old program one step may take.
+func promised(s setting, step string) int {
+	switch {
+	case s.Journal != "WAL":
+		return 0
+	case step == "checkpoint", step == "close", step == "unmount":
+		return 2
+	case s.Sync == "NORMAL" && step == "small commit":
+		return 0
+	}
+	return 1
+}
+
+// bySyncs lists the syncs of each kind of step; old is the same workload with
+// the old program, where there is one. It answers how often there were more
+// than promised.
+func bySyncs(w io.Writer, rs []*result, old map[string][]stepSyncs) (over int) {
+	fmt.Fprintln(w, "Syncs of files, for each kind of step (the most common count; pages of 4,096 bytes):")
+	table(w, func(t *tabwriter.Writer) {
+		head := left("workload", "journal", "sync") + fmt.Sprintf("%-32s\t%-44s\t", "step", "syncs")
+		if len(old) > 0 {
+			head += "in all\told program\tpromised\t"
+		} else {
+			head += "in all\t"
+		}
+		fmt.Fprintln(t, head)
+		for _, r := range rs {
+			if r.set.Page != plainBlock || r.from != nil {
+				continue
+			}
+			before := old[r.String()]
+			var order []string
+			counts, most := map[string]map[string]int{}, map[string]map[string]int{}
+			olds := map[string]map[int]int{}
+			for i, s := range r.steps {
+				if counts[s.what] == nil {
+					counts[s.what], olds[s.what] = map[string]int{}, map[int]int{}
+					order = append(order, s.what)
+				}
+				k := syncText(s.count)
+				if counts[s.what][k]++; most[s.what] == nil || counts[s.what][k] > counts[s.what][syncText(most[s.what])] {
+					most[s.what] = s.count
+				}
+				if i < len(before) {
+					olds[s.what][sumOf(before[i].count)]++
+				}
+			}
+			for _, what := range order {
+				n := sumOf(most[what])
+				if n == 0 && !strings.Contains(what, "commit") {
+					continue
+				}
+				j, y := r.set.cells()
+				row := left(r.w.name, j, y) + fmt.Sprintf("%-32s\t%-44s\t%d\t", what, syncText(most[what]), n)
+				if len(before) > 0 {
+					was, times := 0, 0
+					for k, v := range olds[what] {
+						if v > times {
+							was, times = k, v
+						}
+					}
+					may := promised(r.set, what)
+					row += fmt.Sprintf("%d\t%s\t", was, map[bool]string{true: "yes", false: "NO"}[n <= was+may])
+					if n > was+may {
+						over++
+					}
+				}
+				fmt.Fprintln(t, row)
+			}
+		}
+	})
+	return over
+}
