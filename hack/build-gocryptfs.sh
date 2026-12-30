@@ -20,6 +20,8 @@
 #             were lost
 #       0005  a sync covers what a file is found by, and what a power cut or a
 #             kill left half made is finished
+#       0006  what of SQLite's files reads as empty when it can't be read, for
+#             SQLite puts it right then
 #   - go-fuse + hack/gofuse-patches/: the FUSE writeback-cache opt-in the
 #     single-tenant mode uses to batch small writes (go-fuse never wired
 #     the flag upstream). Wired in with a local `replace`.

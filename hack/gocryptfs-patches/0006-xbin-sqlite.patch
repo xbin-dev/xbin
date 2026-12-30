@@ -1,0 +1,825 @@
+From: xbin <xbin@xbin.dev>
+Subject: [PATCH] what of SQLite's files reads as empty when it can't be read
+
+Applies on top of 0005, gocryptfs v2.6.1.
+
+gocryptfs encrypts 4,096 bytes as one piece and writes 4,128 bytes where a
+program wrote twelve. If the power goes in the middle of that, or
+gocryptfs is killed, the block can't be read any more. SQLite is made for
+old, new or garbled bytes in what it wrote last, not for an I/O error, and
+the database didn't open again: one in fourteen of the states that a cut can
+leave of a database with a rollback journal.
+
+In three places SQLite does what is right by itself if the block reads as
+zeros instead (X is the database):
+
+  - The first block of X-journal, or the 18 bytes gocryptfs writes in front
+    of it, if the pages of X are 4,096 bytes or more or X is empty: SQLite
+    passes over a journal without its magic number. Any other block of a
+    journal that is passed over anyway. (It is written into again, and that
+    reads the old block first.)
+  - The first block of X while a journal or a log with pages of 4,096 bytes
+    or more lies beside it: SQLite puts it back from there. Its 18 bytes
+    only if the journal says that nothing was in X before.
+  - Any of X-shm: whoever opens X first throws it away.
+
+Zeros as many as were asked for and the file is long, never its end. Every
+other block stays an error, those of X-wal too: read as empty they took what
+was told as done or left half a transaction, and nobody was told. The same
+with smaller pages, which share a block with others that no journal has.
+
+A journal or a -shm whose 18 bytes can't be read begins anew when it is cut
+or written. A database never does: with those 18 bytes from an old copy all
+of it is back.
+
+And before a database is made shorter (VACUUM, auto_vacuum) the end of its
+journal is made durable, with one sync: the journal, or the folder it was
+removed from. The new end lies inside a page of the disk, and the host's
+zeros behind it could reach the disk before the journal's end did: after a
+power cut there the page behind the new end was lost.
+
+No on-disk format change.
+
+---
+diff --git a/internal/contentenc/content.go b/internal/contentenc/content.go
+index 5bf0b3c..a5cf873 100644
+--- a/internal/contentenc/content.go
++++ b/internal/contentenc/content.go
+@@ -97,6 +97,12 @@ func (be *ContentEnc) CipherBS() uint64 {
+ 
+ // DecryptBlocks decrypts a number of blocks
+ func (be *ContentEnc) DecryptBlocks(ciphertext []byte, firstBlockNo uint64, fileID []byte) ([]byte, error) {
++	return be.DecryptBlocksOr(ciphertext, firstBlockNo, fileID, func(uint64) bool { return false })
++}
++
++// DecryptBlocksOr is DecryptBlocks, but a block that can't be decrypted reads
++// as zeros if empty answers true for it (xbin, fusefrontend/xbin_sqlite.go).
++func (be *ContentEnc) DecryptBlocksOr(ciphertext []byte, firstBlockNo uint64, fileID []byte, empty func(blockNo uint64) bool) ([]byte, error) {
+ 	cBuf := bytes.NewBuffer(ciphertext)
+ 	var err error
+ 	pBuf := bytes.NewBuffer(be.PReqPool.Get()[:0])
+@@ -105,6 +111,14 @@ func (be *ContentEnc) DecryptBlocks(ciphertext []byte, firstBlockNo uint64, file
+ 		cBlock := cBuf.Next(int(be.cipherBS))
+ 		var pBlock []byte
+ 		pBlock, err = be.DecryptBlock(cBlock, blockNo, fileID)
++		if err != nil && empty(blockNo) {
++			// as long as CipherSizeToPlainSize says
++			n := 1
++			if len(cBlock) > int(be.BlockOverhead()) {
++				n = len(cBlock) - int(be.BlockOverhead())
++			}
++			pBlock, err = append(be.pBlockPool.Get()[:0], make([]byte, n)...), nil
++		}
+ 		if err != nil {
+ 			break
+ 		}
+diff --git a/internal/fusefrontend/file.go b/internal/fusefrontend/file.go
+index 9e412e9..15ca579 100644
+--- a/internal/fusefrontend/file.go
++++ b/internal/fusefrontend/file.go
+@@ -51,7 +51,7 @@ type File struct {
+ 	// If this open file is a directory, dirHandle will be set, otherwise it's nil.
+ 	dirHandle *DirHandle
+ 	// xbin: the node it was opened by, for its name and its place in the
+-	// tree. Set for directories.
++	// tree.
+ 	node *Node
+ }
+ 
+@@ -161,6 +161,9 @@ func (f *File) doRead(dst []byte, off uint64, length uint64) ([]byte, syscall.Er
+ 				// Empty file
+ 				return nil, 0
+ 			}
++			if f.readsEmpty(theHeader) { // xbin
++				return f.zeros(dst, off, length)
++			}
+ 			buf := make([]byte, 100)
+ 			n, _ := f.fd.ReadAt(buf, 0)
+ 			buf = buf[:n]
+@@ -206,7 +209,9 @@ func (f *File) doRead(dst []byte, off uint64, length uint64) ([]byte, syscall.Er
+ 	tlog.Debug.Printf("ReadAt offset=%d bytes (%d blocks), want=%d, got=%d", alignedOffset, firstBlockNo, alignedLength, n)
+ 
+ 	// Decrypt it
+-	plaintext, err := f.rootNode.contentEnc.DecryptBlocks(ciphertext, firstBlockNo, fileID)
++	plaintext, err := f.rootNode.contentEnc.DecryptBlocksOr(ciphertext, firstBlockNo, fileID, func(blockNo uint64) bool {
++		return f.readsEmpty(int64(blockNo)) // xbin
++	})
+ 	f.rootNode.contentEnc.CReqPool.Put(ciphertext)
+ 	if err != nil {
+ 		corruptBlockNo := firstBlockNo + f.rootNode.contentEnc.PlainOffToBlockNo(uint64(len(plaintext)))
+@@ -263,6 +268,9 @@ func (f *File) Read(ctx context.Context, buf []byte, off int64) (resultData fuse
+ //
+ // Empty writes do nothing and are allowed.
+ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
++	if len(data) == 0 { // xbin: as it says above
++		return 0, 0
++	}
+ 	fileWasEmpty := false
+ 	// The caller has exclusively locked ContentLock, which blocks all other
+ 	// readers and writers. No need to take IDLock.
+@@ -272,7 +280,7 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
+ 		var err error
+ 		fileID, err := f.readFileID()
+ 		// Write a new file header if the file is empty
+-		if err == io.EOF {
++		if err == io.EOF || err != nil && f.beginAnew() { // (xbin: or if it is as good as empty)
+ 			fileID, err = f.createHeader()
+ 			fileWasEmpty = true
+ 		} else if err != nil {
+diff --git a/internal/fusefrontend/file_allocate_truncate.go b/internal/fusefrontend/file_allocate_truncate.go
+index a3decf9..7520def 100644
+--- a/internal/fusefrontend/file_allocate_truncate.go
++++ b/internal/fusefrontend/file_allocate_truncate.go
+@@ -106,6 +106,9 @@ func (f *File) truncate(newSize uint64) (errno syscall.Errno) {
+ 		f.fileTableEntry.ID = nil
+ 		return 0
+ 	}
++	if f.fileTableEntry.ID == nil { // xbin: before its size is looked at
++		f.beginAnew()
++	}
+ 	// We need the old file size to determine if we are growing or shrinking
+ 	// the file
+ 	oldSize, err := f.statPlainSize()
+@@ -139,6 +142,7 @@ func (f *File) truncate(newSize uint64) (errno syscall.Errno) {
+ 			return errno
+ 		}
+ 	}
++	f.syncJournalEnd() // xbin
+ 	// Truncate down to the last complete block
+ 	err = syscall.Ftruncate(int(f.fd.Fd()), int64(cipherOff))
+ 	if err != nil {
+diff --git a/internal/fusefrontend/node_open_create.go b/internal/fusefrontend/node_open_create.go
+index 39ab324..b015d04 100644
+--- a/internal/fusefrontend/node_open_create.go
++++ b/internal/fusefrontend/node_open_create.go
+@@ -50,9 +50,13 @@ func (n *Node) Open(ctx context.Context, flags uint32) (fh fs.FileHandle, fuseFl
+ 		errno = fs.ToErrno(err)
+ 		return
+ 	}
+-	fh, _, errno = NewFile(fd, cName, rn)
++	f, _, errno := NewFile(fd, cName, rn)
++	if errno != 0 {
++		return nil, 0, errno
++	}
++	f.node = n
+ 	fuseFlags |= rn.singleTenantOpenFlags()
+-	return fh, fuseFlags, errno
++	return f, fuseFlags, 0
+ }
+ 
+ // Create - FUSE call. Creates a new file.
+@@ -125,7 +129,7 @@ func (n *Node) Create(ctx context.Context, name string, flags uint32, mode uint3
+ 		}
+ 	}
+ 
+-	fh, st, errno := NewFile(fd, cName, rn)
++	f, st, errno := NewFile(fd, cName, rn)
+ 	if errno != 0 {
+ 		return
+ 	}
+@@ -135,11 +139,12 @@ func (n *Node) Create(ctx context.Context, name string, flags uint32, mode uint3
+ 	}
+ 
+ 	inode = n.newChild(ctx, st, out)
++	f.node = toNode(inode.Operations())
+ 
+ 	if rn.args.ForceOwner != nil {
+ 		out.Owner = *rn.args.ForceOwner
+ 	}
+ 
+ 	fuseFlags |= rn.singleTenantOpenFlags()
+-	return inode, fh, fuseFlags, errno
++	return inode, f, fuseFlags, errno
+ }
+diff --git a/internal/fusefrontend/xbin_sqlite.go b/internal/fusefrontend/xbin_sqlite.go
+new file mode 100644
+index 0000000..a260005
+--- /dev/null
++++ b/internal/fusefrontend/xbin_sqlite.go
+@@ -0,0 +1,221 @@
++package fusefrontend
++
++// xbin: SQLite's files after a power cut or a kill.
++//
++// gocryptfs encrypts 4,096 bytes as one piece and writes 4,128 bytes where a
++// program wrote twelve. If that is ended in the middle, the block can't be
++// read any more. SQLite is made for old, new or garbled bytes in what it wrote
++// last, not for an I/O error: the database doesn't open again.
++//
++// In three places SQLite does what is right by itself if the block reads as
++// zeros instead (X is the database):
++//   - The beginning of X-journal. It is written before any page of X is
++//     changed, and again when X is done; without its magic number SQLite
++//     passes over the journal. And any other block of a journal that is
++//     passed over anyway.
++//   - The beginning of X while a journal or a log lies beside it from which
++//     SQLite puts it back.
++//   - Any of X-shm. Whoever opens X first after a cut throws that away.
++//
++// The first two hold only for pages of 4,096 bytes and more, SQLite's default.
++// Smaller ones share the block with others that no journal has: the database
++// would open with those empty and call itself whole. All other blocks that
++// can't be read stay an error, those of X-wal too: read as empty they took
++// what was told as done, or left half a transaction, and nobody was told.
++
++import (
++	"bytes"
++	"encoding/binary"
++	"io"
++	"strings"
++	"syscall"
++
++	"github.com/rfjakob/gocryptfs/v2/internal/contentenc"
++	"github.com/rfjakob/gocryptfs/v2/internal/nametransform"
++	"github.com/rfjakob/gocryptfs/v2/internal/syscallcompat"
++	"github.com/rfjakob/gocryptfs/v2/internal/tlog"
++)
++
++// theHeader stands for a file's first 18 bytes, which are gocryptfs's own,
++// where a block is asked for.
++const theHeader = -1
++
++var (
++	databaseMagic = []byte("SQLite format 3\x00")
++	journalMagic  = []byte{0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7}
++)
++
++// place is what f is called and the folder it is in; nil for a file that has
++// no name any more.
++func (f *File) place() (name string, dir *Node) {
++	if f.node == nil {
++		return "", nil
++	}
++	name, parent := f.node.Parent()
++	if parent == nil {
++		return "", nil
++	}
++	return name, toNode(parent.Operations())
++}
++
++// readsEmpty reports whether a block of f that can't be read reads as zeros.
++func (f *File) readsEmpty(block int64) (empty bool) {
++	name, dir := f.place()
++	if dir == nil {
++		return false
++	}
++	if x, ok := strings.CutSuffix(name, "-journal"); ok {
++		empty = dir.wholePages(x)
++		if block > 0 {
++			if head, err := f.rootNode.head(f.intFd()); err == nil { // else its beginning reads as empty, or not, by the same rule
++				empty = len(head) < 8 || binary.BigEndian.Uint64(head) == 0
++			}
++		}
++	} else if x, ok := strings.CutSuffix(name, "-shm"); ok {
++		_, err := dir.headOf(x)
++		empty = err != syscall.ENOENT
++	} else if block <= 0 { // (nothing puts back an X-wal)
++		empty = dir.putsBack(name, block == theHeader)
++	}
++	if empty {
++		tlog.Warn.Printf("ino%d: block #%d can't be read and reads as empty, SQLite mends it", f.qIno.Ino, block)
++		f.rootNode.reportMitigatedCorruption(name) // for -fsck
++	}
++	return empty
++}
++
++// wholePages: x is a database with pages no smaller than a block, or there is
++// nothing in it yet.
++func (dir *Node) wholePages(x string) bool {
++	head, err := dir.headOf(x)
++	if err != nil || len(head) == 0 {
++		return err == nil
++	}
++	if len(head) < 100 || !bytes.HasPrefix(head, databaseMagic) {
++		return false
++	}
++	size := binary.BigEndian.Uint16(head[16:]) // 1 stands for 65,536
++	return size == 1 || size >= contentenc.DefaultBS
++}
++
++// putsBack: a journal or a log lies beside the database x that SQLite puts its
++// beginning back from. For its header only a journal will do that says that
++// there was nothing in x before: a power cut can't take the header of a file
++// that was synced once. Then the disk is in trouble, the pages are all there,
++// and 18 bytes of an old copy bring them back.
++func (dir *Node) putsBack(x string, header bool) bool {
++	be := binary.BigEndian
++	if j, err := dir.headOf(x + "-journal"); err == nil && len(j) >= 28 && bytes.HasPrefix(j, journalMagic) &&
++		be.Uint32(j[24:]) >= contentenc.DefaultBS && (!header || be.Uint32(j[16:]) == 0) {
++		return true
++	}
++	if header {
++		return false
++	}
++	w, err := dir.headOf(x + "-wal")
++	return err == nil && len(w) >= 32 && be.Uint32(w)&^1 == 0x377f0682 && be.Uint32(w[8:]) >= contentenc.DefaultBS
++}
++
++// headOf is the first block of the file called name in dir, or less if the
++// file is shorter. It takes no lock of that file, for the caller holds
++// another's.
++func (dir *Node) headOf(name string) ([]byte, error) {
++	if name == "" {
++		return nil, syscall.ENOENT
++	}
++	dirfd, cName, errno := dir.prepareAtSyscall(name)
++	if errno != 0 {
++		return nil, errno
++	}
++	defer syscall.Close(dirfd)
++	fd, err := syscallcompat.Openat(dirfd, cName, syscall.O_RDONLY|syscall.O_NOFOLLOW, 0)
++	if err != nil {
++		return nil, err
++	}
++	defer syscall.Close(fd)
++	return dir.rootNode().head(fd)
++}
++
++// head is the first block of the open file fd.
++func (rn *RootNode) head(fd int) ([]byte, error) {
++	buf := make([]byte, contentenc.HeaderLen+rn.contentEnc.CipherBS())
++	n, err := syscall.Pread(fd, buf, 0)
++	if err != nil {
++		return nil, err
++	}
++	if n <= contentenc.HeaderLen {
++		return []byte{}, nil // as readFileID has it
++	}
++	h, err := contentenc.ParseHeader(buf[:contentenc.HeaderLen])
++	if err != nil {
++		return nil, err
++	}
++	return rn.contentEnc.DecryptBlock(buf[contentenc.HeaderLen:n], 0, h.ID)
++}
++
++// zeros appends what doRead answers for a file whose header reads as empty: as
++// many zeros as were asked for and the file is long. Fewer would tell the
++// kernel that the file ends there.
++func (f *File) zeros(dst []byte, off, length uint64) ([]byte, syscall.Errno) {
++	size, err := f.statPlainSize()
++	if err != nil {
++		return nil, syscall.EIO
++	}
++	if off >= size {
++		return dst, 0
++	}
++	return append(dst, make([]byte, contentenc.MinUint64(length, size-off))...), 0
++}
++
++// beginAnew cuts f to nothing if it is a journal or a -shm whose header can't
++// be read and reads as empty. The next write gives it a new one. A database is
++// never cut here: SQLite does that itself when nothing was in it.
++//
++// The caller holds ContentLock, and f has no ID in the open file table.
++func (f *File) beginAnew() bool {
++	name, _ := f.place()
++	if !strings.HasSuffix(name, "-journal") && !strings.HasSuffix(name, "-shm") {
++		return false
++	}
++	if _, err := f.readFileID(); err == nil || err == io.EOF || !f.readsEmpty(theHeader) {
++		return false
++	}
++	if err := syscall.Ftruncate(f.intFd(), 0); err != nil {
++		tlog.Warn.Printf("ino%d: beginAnew: %v", f.qIno.Ino, err)
++		return false
++	}
++	return true
++}
++
++// syncJournalEnd is called before a file is made shorter. If it is a database,
++// SQLite has just ended a transaction (VACUUM, auto_vacuum), which it says by
++// removing the journal, or cutting or overwriting it, without a sync. The new
++// end lies inside a page of the disk, and the host's zeros behind it can reach
++// the disk before the journal's end does. After a power cut there the journal
++// counts again, and the page behind the new end, which isn't in it, is lost.
++// So the end of the journal is made durable first.
++func (f *File) syncJournalEnd() {
++	name, dir := f.place()
++	if dir == nil {
++		return
++	}
++	if head, errno := f.doRead(nil, 0, uint64(len(databaseMagic))); errno != 0 || !bytes.Equal(head, databaseMagic) {
++		return
++	}
++	dirfd, cName, errno := dir.prepareAtSyscall(name + "-journal")
++	if errno != 0 {
++		return
++	}
++	defer syscall.Close(dirfd)
++	fd, err := syscallcompat.Openat(dirfd, cName, syscall.O_RDONLY|syscall.O_NOFOLLOW, 0)
++	if err == syscall.ENOENT { // it was removed: that is in the folder
++		fd, err = syscallcompat.Openat(dirfd, ".", syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
++	}
++	if err == nil {
++		err = nametransform.Fsync(fd)
++		syscall.Close(fd)
++	}
++	if err != nil {
++		tlog.Warn.Printf("ino%d: syncJournalEnd: %v", f.qIno.Ino, err)
++	}
++}
+diff --git a/internal/fusefrontend/xbin_sqlite_test.go b/internal/fusefrontend/xbin_sqlite_test.go
+new file mode 100644
+index 0000000..2a3ae64
+--- /dev/null
++++ b/internal/fusefrontend/xbin_sqlite_test.go
+@@ -0,0 +1,399 @@
++package fusefrontend
++
++import (
++	"bytes"
++	"encoding/binary"
++	"os"
++	"slices"
++	"strings"
++	"syscall"
++	"testing"
++
++	"github.com/hanwen/go-fuse/v2/fuse"
++
++	"github.com/rfjakob/gocryptfs/v2/internal/contentenc"
++)
++
++// put writes a file into the volume.
++func put(t *testing.T, rn *RootNode, name string, data []byte) {
++	t.Helper()
++	_, f := create(t, &rn.Node, name)
++	if len(data) > 0 {
++		write(t, f, data, 0)
++	}
++	f.Release(ctx)
++}
++
++// database is the beginning of a SQLite database with such pages, and more
++// blocks behind it.
++func database(pageSize int) []byte {
++	b := bytes.Repeat([]byte("d"), 5*4096)
++	copy(b, databaseMagic)
++	binary.BigEndian.PutUint16(b[16:], uint16(pageSize>>16|pageSize)) // 65,536 is 1
++	return b
++}
++
++// journal is a rollback journal of a database that had so many pages.
++func journal(pagesBefore, pageSize int) []byte {
++	b := bytes.Repeat([]byte("j"), 3*4096)
++	copy(b, journalMagic)
++	binary.BigEndian.PutUint32(b[8:], 1)
++	binary.BigEndian.PutUint32(b[16:], uint32(pagesBefore))
++	binary.BigEndian.PutUint32(b[20:], 512)
++	binary.BigEndian.PutUint32(b[24:], uint32(pageSize))
++	return b
++}
++
++// wal is a write-ahead log.
++func wal(pageSize int) []byte {
++	b := bytes.Repeat([]byte("w"), 3*4096)
++	binary.BigEndian.PutUint32(b, 0x377f0683)
++	binary.BigEndian.PutUint32(b[8:], uint32(pageSize))
++	return b
++}
++
++// tear leaves of a block, or the header, what a cut in the middle of its
++// writing can leave: half of it is new.
++func tear(t *testing.T, path string, block int64) {
++	t.Helper()
++	off, n := contentenc.HeaderLen+block*4128+2000, 100
++	if block == theHeader {
++		off, n = 0, contentenc.HeaderLen
++	}
++	f, err := os.OpenFile(path, os.O_RDWR, 0)
++	must(t, err)
++	defer f.Close()
++	_, err = f.WriteAt(make([]byte, n), off)
++	must(t, err)
++}
++
++// Which blocks read as zeros when they can't be read, and which stay an error.
++func TestXbinWhatReadsAsEmpty(t *testing.T) {
++	dead := append(make([]byte, 28), journal(5, 4096)[28:]...)
++	noJournal := append(make([]byte, 8), journal(5, 4096)[8:]...)
++	noWal := append(make([]byte, 4), wal(4096)[4:]...)
++	for _, c := range []struct {
++		name  string            // the file that is hurt
++		block int64             // where
++		also  int64             // another block of it that is hurt; 0: none
++		files map[string][]byte // what is there
++		empty bool
++	}{
++		// the beginning of a journal
++		{"x-journal", 0, 0, map[string][]byte{"x": database(4096), "x-journal": journal(5, 4096)}, true},
++		{"x-journal", theHeader, 0, map[string][]byte{"x": database(4096), "x-journal": journal(5, 4096)}, true},
++		{"x-journal", 0, 0, map[string][]byte{"x": database(65536), "x-journal": journal(5, 65536)}, true},
++		{"x-journal", 0, 0, map[string][]byte{"x": nil, "x-journal": journal(0, 4096)}, true},
++		{"x-journal", 0, 0, map[string][]byte{"x": database(1024), "x-journal": journal(5, 1024)}, false},
++		{"x-journal", theHeader, 0, map[string][]byte{"x": database(1024), "x-journal": journal(5, 1024)}, false},
++		{"x-journal", 0, 0, map[string][]byte{"x": []byte("notes"), "x-journal": []byte("of another program")}, false},
++		{"x-journal", 0, 0, map[string][]byte{"x-journal": journal(5, 4096)}, false},
++		// a new database whose first pages are written, but for the first:
++		// the journal would have said that nothing was there before
++		{"x-journal", 0, 0, map[string][]byte{"x": append(make([]byte, 4096), database(4096)[4096:]...), "x-journal": journal(0, 4096)}, false},
++		// the rest of it: only of one that SQLite passes over
++		{"x-journal", 1, 0, map[string][]byte{"x": database(4096), "x-journal": dead}, true},
++		{"x-journal", 2, 0, map[string][]byte{"x": database(1024), "x-journal": dead}, true},
++		{"x-journal", 1, 0, map[string][]byte{"x": database(4096), "x-journal": journal(5, 4096)}, false},
++		{"x-journal", 1, -2, map[string][]byte{"x": database(4096), "x-journal": journal(5, 4096)}, true},
++		{"x-journal", 1, -2, map[string][]byte{"x": database(1024), "x-journal": journal(5, 1024)}, false},
++		// the beginning of a database
++		{"x", 0, 0, map[string][]byte{"x": database(4096), "x-journal": journal(5, 4096)}, true},
++		{"x", 0, 0, map[string][]byte{"x": database(65536), "x-journal": journal(5, 65536)}, true},
++		{"x", 0, 0, map[string][]byte{"x": database(1024), "x-journal": journal(5, 1024)}, false},
++		{"x", 0, 0, map[string][]byte{"x": database(4096), "x-journal": dead}, false},
++		{"x", 0, 0, map[string][]byte{"x": database(4096), "x-journal": noJournal}, false},
++		{"x", 0, 0, map[string][]byte{"x": database(4096), "x-journal": nil}, false},
++		{"x", 0, 0, map[string][]byte{"x": database(4096), "x-wal": wal(4096)}, true},
++		{"x", 0, 0, map[string][]byte{"x": database(65536), "x-wal": wal(65536)}, true},
++		{"x", 0, 0, map[string][]byte{"x": database(1024), "x-wal": wal(1024)}, false},
++		{"x", 0, 0, map[string][]byte{"x": database(4096), "x-wal": nil}, false},
++		{"x", 0, 0, map[string][]byte{"x": database(4096), "x-wal": noWal}, false},
++		{"x", 0, 0, map[string][]byte{"x": database(4096)}, false},
++		{"x", 1, 0, map[string][]byte{"x": database(4096), "x-journal": journal(5, 4096), "x-wal": wal(4096)}, false},
++		// its header: only of one that was just being made
++		{"x", theHeader, 0, map[string][]byte{"x": database(4096), "x-journal": journal(0, 4096)}, true},
++		{"x", theHeader, 0, map[string][]byte{"x": database(4096), "x-journal": journal(5, 4096)}, false},
++		{"x", theHeader, 0, map[string][]byte{"x": database(4096), "x-wal": wal(4096)}, false},
++		// all of the -shm
++		{"x-shm", 0, 0, map[string][]byte{"x": database(1024), "x-shm": make([]byte, 32768)}, true},
++		{"x-shm", 7, 0, map[string][]byte{"x": database(4096), "x-shm": bytes.Repeat([]byte("s"), 32768)}, true},
++		{"x-shm", theHeader, 0, map[string][]byte{"x": database(4096), "x-shm": bytes.Repeat([]byte("s"), 32768)}, true},
++		{"x-shm", 0, 0, map[string][]byte{"x-shm": bytes.Repeat([]byte("s"), 32768)}, false},
++		{"-shm", 0, 0, map[string][]byte{"-shm": bytes.Repeat([]byte("s"), 32768)}, false},
++		// nothing of the log
++		{"x-wal", 0, 0, map[string][]byte{"x": database(4096), "x-wal": wal(4096)}, false},
++		{"x-wal", 1, 0, map[string][]byte{"x": database(4096), "x-wal": wal(4096)}, false},
++		{"x-wal", theHeader, 0, map[string][]byte{"x": database(4096), "x-wal": wal(4096)}, false},
++	} {
++		what := c.name + " of "
++		for _, name := range slices.Sorted(keys(c.files)) {
++			what += name + " " + string(c.files[name][:min(len(c.files[name]), 30)]) + ", "
++		}
++		dir := t.TempDir()
++		rn := newVolume(t, dir, Args{})
++		for name, data := range c.files {
++			put(t, rn, name, data)
++		}
++		if len(c.files[c.name]) < 4096 {
++			c.files[c.name] = append(c.files[c.name], make([]byte, 4096)...)
++			_, f := lookupOpen(t, rn, c.name)
++			write(t, f, c.files[c.name], 0)
++			f.Release(ctx)
++		}
++		path := cipherPath(t, lookup(t, &rn.Node, c.name))
++		tear(t, path, c.block)
++		if c.also == -2 { // its first block as well
++			tear(t, path, 0)
++		}
++		was, err := os.ReadFile(path)
++		must(t, err)
++
++		rn = newVolume(t, dir, Args{})
++		_, f := lookupOpen(t, rn, c.name)
++		off := max(c.block, 0) * 4096
++		got, errno := read(f, 4096, off)
++		switch {
++		case c.empty && (errno != 0 || !bytes.Equal(got, make([]byte, 4096))):
++			t.Errorf("%q, block %d: %d bytes, %v; want 4,096 zeros", what, c.block, len(got), errno)
++		case !c.empty && errno != syscall.EIO:
++			t.Errorf("%q, block %d: %d bytes, %v; want an I/O error", what, c.block, len(got), errno)
++		}
++		if now, err := os.ReadFile(path); err != nil || !bytes.Equal(now, was) {
++			t.Errorf("%q, block %d: reading changed the file on the disk (%v)", what, c.block, err)
++		}
++	}
++}
++
++func keys(m map[string][]byte) func(func(string) bool) {
++	return func(yield func(string) bool) {
++		for k := range m {
++			if !yield(k) {
++				return
++			}
++		}
++	}
++}
++
++func min(a, b int) int {
++	if a < b {
++		return a
++	}
++	return b
++}
++
++func max(a, b int64) int64 {
++	if a > b {
++		return a
++	}
++	return b
++}
++
++func lookupOpen(t *testing.T, rn *RootNode, name string) (*Node, *File) {
++	t.Helper()
++	n := lookup(t, &rn.Node, name)
++	return n, open(t, n)
++}
++
++// What reads as empty is as long as the file: a program that got fewer bytes
++// would take it for the file's end.
++func TestXbinEmptyIsAsLongAsTheFile(t *testing.T) {
++	for _, size := range []int{6000, 8193, 3 * 4096} {
++		for _, block := range []int64{theHeader, int64(size-1) / 4096} {
++			dir := t.TempDir()
++			rn := newVolume(t, dir, Args{})
++			put(t, rn, "x", database(4096))
++			put(t, rn, "x-shm", bytes.Repeat([]byte("s"), size))
++			path := cipherPath(t, lookup(t, &rn.Node, "x-shm"))
++			if block == theHeader {
++				tear(t, path, block)
++			} else { // the last block is there in length only
++				must(t, os.Truncate(path, contentenc.HeaderLen+block*4128))
++				must(t, os.Truncate(path, contentenc.HeaderLen+block*4128+int64((size-1)%4096)+1+32))
++			}
++			rn = newVolume(t, dir, Args{})
++			_, f := lookupOpen(t, rn, "x-shm")
++			for _, r := range [][2]int{{0, size}, {100, 5000}, {size - 1, 1}, {size - 100, 4096}, {size, 10}} {
++				got, errno := read(f, r[1], int64(r[0]))
++				if want := min(r[1], size-r[0]); errno != 0 || len(got) != want {
++					t.Errorf("%d bytes, block %d hurt: a read of %d at %d gives %d bytes, %v; want %d", size, block, r[1], r[0], len(got), errno, want)
++				}
++			}
++		}
++	}
++	// a last block that is shorter than its own overhead counts as one byte
++	dir := t.TempDir()
++	rn := newVolume(t, dir, Args{})
++	put(t, rn, "x", database(4096))
++	put(t, rn, "x-shm", bytes.Repeat([]byte("s"), 5000))
++	must(t, os.Truncate(cipherPath(t, lookup(t, &rn.Node, "x-shm")), contentenc.HeaderLen+4128+10))
++	_, f := lookupOpen(t, rn, "x-shm")
++	var out fuse.AttrOut
++	if errno := f.Getattr(ctx, &out); errno != 0 || out.Size != 4097 {
++		t.Fatalf("size %d, %v", out.Size, errno)
++	}
++	if got, errno := read(f, 8192, 0); errno != 0 || len(got) != 4097 {
++		t.Errorf("a last block of 10 bytes: %d bytes, %v, want 4097", len(got), errno)
++	}
++}
++
++// Whoever opens a database first cuts its -shm to three bytes and fills it
++// anew. That works with all that a power cut leaves of it. (The first cure for
++// this ended the whole volume here.) And what it was cut to is its length also
++// after a write in front of that.
++func TestXbinShmBeginsAnew(t *testing.T) {
++	for what, spoil := range map[string]func(path string) error{
++		"header zeros":              func(path string) error { tear(t, path, theHeader); return nil },
++		"header of an older file":   func(path string) error { return patch(path, 0, bytes.Repeat([]byte("x"), 18)) },
++		"first block torn":          func(path string) error { tear(t, path, 0); return nil },
++		"only the header":           func(path string) error { return os.Truncate(path, contentenc.HeaderLen) },
++		"half a header":             func(path string) error { return os.Truncate(path, 10) },
++		"its length without a byte": func(path string) error { return patch(path, 0, make([]byte, 33042)) },
++	} {
++		for _, size := range []uint64{3, 8192} {
++			for _, byName := range []bool{false, true} {
++				dir := t.TempDir()
++				rn := newVolume(t, dir, Args{})
++				put(t, rn, "x", database(4096))
++				put(t, rn, "x-shm", bytes.Repeat([]byte("s"), 32768))
++				must(t, spoil(cipherPath(t, lookup(t, &rn.Node, "x-shm"))))
++				rn = newVolume(t, dir, Args{})
++				n, f := lookupOpen(t, rn, "x-shm")
++				h := f
++				if byName {
++					h = nil
++				}
++				if errno := setSize(n, h, size); errno != 0 {
++					t.Errorf("%s: cut to %d bytes: %v", what, size, errno)
++					continue
++				}
++				write(t, f, []byte("b"), 0)
++				if got, errno := read(f, 40000, 0); errno != 0 || len(got) != int(size) || got[0] != 'b' {
++					t.Errorf("%s, by name %v: cut to %d bytes it reads as %d, %v", what, byName, size, len(got), errno)
++				}
++				write(t, f, []byte("e"), 32767)
++				if got, errno := read(f, 40000, 0); errno != 0 || len(got) != 32768 || got[0] != 'b' || got[32767] != 'e' {
++					t.Errorf("%s, by name %v: it reads as %d bytes, %v", what, byName, len(got), errno)
++				}
++			}
++		}
++	}
++}
++
++// A write of nothing does nothing. (It ended the whole volume.)
++func TestXbinWriteOfNothing(t *testing.T) {
++	rn := newVolume(t, t.TempDir(), Args{})
++	n, f := create(t, &rn.Node, "f")
++	for _, size := range []int64{0, 5} {
++		write(t, f, nil, 0)
++		if fi, err := os.Stat(cipherPath(t, n)); err != nil || fi.Size() != map[int64]int64{0: 0, 5: 18 + 5 + 32}[size] {
++			t.Errorf("a file of %d bytes has %d on the disk after a write of nothing, %v", size, fi.Size(), err)
++		}
++		write(t, f, []byte("hello"), 0)
++	}
++}
++
++// patch writes b over what is in the file at off.
++func patch(path string, off int64, b []byte) error {
++	f, err := os.OpenFile(path, os.O_RDWR, 0)
++	if err != nil {
++		return err
++	}
++	defer f.Close()
++	_, err = f.WriteAt(b, off)
++	return err
++}
++
++// A journal whose header can't be read begins anew with the first write. A
++// database never does: with 18 bytes of an old copy all of it is back.
++func TestXbinOnlyAJournalBeginsAnew(t *testing.T) {
++	dir := t.TempDir()
++	rn := newVolume(t, dir, Args{})
++	put(t, rn, "x", database(4096))
++	put(t, rn, "x-journal", journal(0, 4096))
++	x, j := cipherPath(t, lookup(t, &rn.Node, "x")), cipherPath(t, lookup(t, &rn.Node, "x-journal"))
++	was, err := os.ReadFile(x)
++	must(t, err)
++	tear(t, x, theHeader)
++	rn = newVolume(t, dir, Args{})
++	_, f := lookupOpen(t, rn, "x")
++	if got, errno := read(f, 4096, 0); errno != 0 || !bytes.Equal(got, make([]byte, 4096)) {
++		t.Fatalf("the database reads as %d bytes, %v", len(got), errno)
++	}
++	if _, errno := f.Write(ctx, []byte("new"), 0); errno != syscall.EIO {
++		t.Errorf("a write to the database: %v", errno)
++	}
++	if now, err := os.ReadFile(x); err != nil || !bytes.Equal(now[18:], was[18:]) {
++		t.Errorf("the database's pages changed (%v)", err)
++	}
++	must(t, os.WriteFile(x, was, 0600))
++
++	tear(t, j, theHeader)
++	rn = newVolume(t, dir, Args{})
++	_, f = lookupOpen(t, rn, "x-journal")
++	write(t, f, journal(5, 4096)[:512], 0)
++	if got, errno := read(f, 20000, 0); errno != 0 || !bytes.Equal(got, journal(5, 4096)[:512]) {
++		t.Errorf("the journal reads as %d bytes, %v; want the 512 that were written", len(got), errno)
++	}
++	// what another gocryptfs makes of it
++	rn = newVolume(t, dir, Args{})
++	if _, f = lookupOpen(t, rn, "x-journal"); f != nil {
++		if got, errno := read(f, 20000, 0); errno != 0 || len(got) != 512 {
++			t.Errorf("the journal reads as %d bytes in the next mount, %v", len(got), errno)
++		}
++	}
++}
++
++// Before a database gets shorter the end of its journal is made durable: the
++// journal, or the folder it was removed from. Once, and only then.
++func TestXbinJournalEndsBeforeADatabaseShrinks(t *testing.T) {
++	dir := t.TempDir()
++	rn := newVolume(t, dir, Args{})
++	put(t, rn, "x", database(4096))
++	put(t, rn, "notes", bytes.Repeat([]byte("n"), 5*4096))
++	put(t, rn, "notes-journal", []byte("j"))
++	synced := countSyncs(t)
++	cut := func(name string, size uint64) string {
++		t.Helper()
++		for _, byName := range []bool{false, true} {
++			n, f := lookupOpen(t, rn, name)
++			if byName {
++				f = nil
++			}
++			if errno := setSize(n, f, size); errno != 0 {
++				t.Fatal(errno)
++			}
++			size -= 4096
++		}
++		return strings.Join(synced(), ", ")
++	}
++	twice := func(p string) string { return p + ", " + p }
++	if got := cut("x", 4*4096); got != twice(dir) {
++		t.Errorf("a database whose journal was removed: synced %q, want its folder", got)
++	}
++	put(t, rn, "x-journal", nil)
++	j := cipherPath(t, lookup(t, &rn.Node, "x-journal"))
++	if got := cut("x", 2*4096); got != twice(j) {
++		t.Errorf("a database with a journal: synced %q, want that", got)
++	}
++	if got := cut("notes", 4*4096); got != "" {
++		t.Errorf("a file that is no database: synced %q", got)
++	}
++	n, f := create(t, &rn.Node, "new")
++	write(t, f, database(4096), 0)
++	if errno := setSize(n, f, 4096); errno != 0 {
++		t.Fatal(errno)
++	}
++	if got := synced(); !slices.Equal(got, []string{dir}) {
++		t.Errorf("a database that was just made: synced %q, want its folder", got)
++	}
++	n, f = lookupOpen(t, rn, "x")
++	for _, size := range []uint64{3 * 4096, 3 * 4096, 0} {
++		if errno := setSize(n, f, size); errno != 0 {
++			t.Fatal(errno)
++		}
++	}
++	if got := synced(); len(got) != 0 {
++		t.Errorf("a database that got longer, stayed as it was, and was cut to nothing: synced %q", got)
++	}
++}
