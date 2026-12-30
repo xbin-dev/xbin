@@ -255,9 +255,37 @@ func promised(s setting, step string) int {
 	return 1
 }
 
+// kindOfStep is all steps of a recording that are called the same.
+type kindOfStep struct {
+	what  string
+	usual map[string]int // the most common count, the first of them where several are
+	times int
+	sum   int // of all their syncs
+}
+
+func kindsOf(steps []stepSyncs) (kinds []*kindOfStep) {
+	counts := map[string]map[string]int{}
+	by := map[string]*kindOfStep{}
+	for _, s := range steps {
+		k := by[s.what]
+		if k == nil {
+			k = &kindOfStep{what: s.what, usual: s.count}
+			by[s.what], counts[s.what] = k, map[string]int{}
+			kinds = append(kinds, k)
+		}
+		k.times++
+		k.sum += sumOf(s.count)
+		c := counts[s.what]
+		if c[syncText(s.count)]++; c[syncText(s.count)] > c[syncText(k.usual)] {
+			k.usual = s.count
+		}
+	}
+	return kinds
+}
+
 // bySyncs lists the syncs of each kind of step; old is the same workload with
 // the old program, where there is one. It answers how often there were more
-// than promised.
+// than promised, all steps of the kind together.
 func bySyncs(w io.Writer, rs []*result, old map[string][]stepSyncs) (over int) {
 	fmt.Fprintln(w, "Syncs of files, for each kind of step (the most common count; pages of 4,096 bytes):")
 	table(w, func(t *tabwriter.Writer) {
@@ -272,40 +300,21 @@ func bySyncs(w io.Writer, rs []*result, old map[string][]stepSyncs) (over int) {
 			if r.set.Page != plainBlock || r.from != nil {
 				continue
 			}
-			before := old[r.String()]
-			var order []string
-			counts, most := map[string]map[string]int{}, map[string]map[string]int{}
-			olds := map[string]map[int]int{}
-			for i, s := range r.steps {
-				if counts[s.what] == nil {
-					counts[s.what], olds[s.what] = map[string]int{}, map[int]int{}
-					order = append(order, s.what)
-				}
-				k := syncText(s.count)
-				if counts[s.what][k]++; most[s.what] == nil || counts[s.what][k] > counts[s.what][syncText(most[s.what])] {
-					most[s.what] = s.count
-				}
-				if i < len(before) {
-					olds[s.what][sumOf(before[i].count)]++
-				}
+			before := map[string]*kindOfStep{}
+			for _, k := range kindsOf(old[r.String()]) {
+				before[k.what] = k
 			}
-			for _, what := range order {
-				n := sumOf(most[what])
-				if n == 0 && !strings.Contains(what, "commit") {
+			for _, k := range kindsOf(r.steps) {
+				n := sumOf(k.usual)
+				if n == 0 && !strings.Contains(k.what, "commit") {
 					continue
 				}
 				j, y := r.set.cells()
-				row := left(r.w.name, j, y) + fmt.Sprintf("%-32s\t%-44s\t%d\t", what, syncText(most[what]), n)
-				if len(before) > 0 {
-					was, times := 0, 0
-					for k, v := range olds[what] {
-						if v > times {
-							was, times = k, v
-						}
-					}
-					may := promised(r.set, what)
-					row += fmt.Sprintf("%d\t%s\t", was, map[bool]string{true: "yes", false: "NO"}[n <= was+may])
-					if n > was+may {
+				row := left(r.w.name, j, y) + fmt.Sprintf("%-32s\t%-44s\t%d\t", k.what, syncText(k.usual), n)
+				if b := before[k.what]; b != nil {
+					more := k.sum > b.sum+k.times*promised(r.set, k.what)
+					row += fmt.Sprintf("%d\t%s\t", sumOf(b.usual), map[bool]string{false: "yes", true: "NO"}[more])
+					if more {
 						over++
 					}
 				}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 )
@@ -287,6 +288,23 @@ func TestEveryKindOfCut(t *testing.T) {
 	for i, o := range ops {
 		if o.kind == opWrite && !halves[i] {
 			t.Errorf("no kill in the middle of the write that is call %d", i)
+		}
+	}
+}
+
+// TestSyncsOfAStep: with two counts that are as common as each other the first
+// is shown, each time, and what is promised is asked of all together.
+func TestSyncsOfAStep(t *testing.T) {
+	step := func(what string, n int) stepSyncs { return stepSyncs{what, map[string]int{"log": n}} }
+	k := kindsOf([]stepSyncs{step("open", 4), step("small commit", 1), step("open", 0), step("small commit", 2), step("small commit", 2)})
+	if len(k) != 2 || k[0].what != "open" || k[0].usual["log"] != 4 || k[0].sum != 4 || k[1].usual["log"] != 2 || k[1].times != 3 || k[1].sum != 5 {
+		t.Errorf("%+v %+v", *k[0], *k[1])
+	}
+	r := &result{task: task{workloads[0], walFull}, steps: []stepSyncs{step("small commit", 1), step("small commit", 2)}}
+	for old, want := range map[int]int{1: 0, 0: 1} { // one more for each commit into a log is promised
+		before := map[string][]stepSyncs{r.String(): {step("small commit", 0), step("small commit", old)}}
+		if got := bySyncs(io.Discard, []*result{r}, before); got != want {
+			t.Errorf("%d and %d before: %d kinds of steps have too many, want %d", 0, old, got, want)
 		}
 	}
 }
