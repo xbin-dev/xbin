@@ -81,9 +81,8 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   blob download is reading, a sandbox that hasn't ended — is detached at
   once, and its gocryptfs ended after a few seconds' grace for the holder
   to let go: nothing reads or writes it decrypted after the seal, and its
-  key is out of memory. A view
-  that can't be ended is named in the seal's answer (`resourcesError`;
-  `bx vault seal` fails) and in xbind's log.
+  key is out of memory. A view that can't be ended is named in the seal's
+  answer (`resourcesError`; `bx vault seal` fails) and in xbind's log.
 - **On Ubuntu, AppArmor must let `fusermount3` mount under the workspace.**
   gocryptfs mounts through `fusermount3`, whose AppArmor profile allows FUSE
   mount points only under home dirs, `/mnt`, `/media` and `/tmp`. With the

@@ -95,8 +95,14 @@ func (m *Manager) end(vol *volume) error {
 	return errors.Join(errs...)
 }
 
-// bootGrace is how long what an earlier xbind left may take to end by itself.
-var bootGrace = time.Second
+var (
+	// bootGrace is how long what an earlier xbind left may take to end by
+	// itself.
+	bootGrace = time.Second
+	// searchLimit is how long the look for it may take: reading of a process
+	// that is stuck in the kernel can hang for as long as that one does.
+	searchLimit = 30 * time.Second
+)
 
 // RecoverStale is for the boot, once, before anything is mounted: it ends what
 // an xbind left that was killed. Its mounts go at once. Beside whatever comes
@@ -117,32 +123,45 @@ func (m *Manager) RecoverStale() {
 		return // nothing is encrypted here, so nobody serves it
 	}
 	m.swept.Go(func() {
-		end := time.Now().Add(bootGrace)
-		for cipher, servers := range m.kernel.Serving(enc, held) {
-			scopeKey, name := filepath.Split(strings.TrimPrefix(cipher, enc+string(filepath.Separator)))
-			scopeKey = filepath.ToSlash(filepath.Clean(scopeKey))
-			ours := dirKeyOK(scopeKey) && plainSegment(name)
-			if ours { // it unmounted itself as xbind went; this ends the copies (Kernel.Unmount)
-				_ = os.Remove(m.MountDir(scopeKey, name))
-			}
-			for _, s := range servers {
-				if !s.Wait(max(0, time.Until(end))) {
-					slog.Warn("resource encryption: ending a gocryptfs that an earlier xbind left", "cipher", cipher)
-					if err := s.End(); err != nil {
-						slog.Error("resource encryption: a gocryptfs that an earlier xbind left doesn't end, so its volume can't be mounted", "cipher", cipher, "err", err)
-						if ours {
-							m.mu.Lock()
-							vol := m.volumeOf(scopeKey, name)
-							vol.left = append(vol.left, &leftover{server: s, said: true})
-							m.mu.Unlock()
-						}
-						continue
-					}
-				}
-				s.Forget()
-			}
+		found := make(chan map[string][]Server, 1)
+		go func() { found <- m.kernel.Serving(enc, held) }()
+		select {
+		case left := <-found:
+			m.endLeft(left, enc)
+		case <-time.After(searchLimit): // what it finds later may be this xbind's own
+			slog.Error("resource encryption: the machine's processes can't be looked at (one hangs), so a gocryptfs that an earlier xbind left may still run", "after", searchLimit)
 		}
 	})
+}
+
+// endLeft ends the gocryptfs that an earlier xbind left, by their ciphertexts'
+// folders. The volumes' lie in enc.
+func (m *Manager) endLeft(left map[string][]Server, enc string) {
+	end := time.Now().Add(bootGrace)
+	for cipher, servers := range left {
+		scopeKey, name := filepath.Split(strings.TrimPrefix(cipher, enc+string(filepath.Separator)))
+		scopeKey = filepath.ToSlash(filepath.Clean(scopeKey))
+		ours := dirKeyOK(scopeKey) && plainSegment(name)
+		if ours { // it unmounted itself as xbind went; this ends the copies (Kernel.Unmount)
+			_ = os.Remove(m.MountDir(scopeKey, name))
+		}
+		for _, s := range servers {
+			if !s.Wait(max(0, time.Until(end))) {
+				slog.Warn("resource encryption: ending a gocryptfs that an earlier xbind left", "cipher", cipher)
+				if err := s.End(); err != nil {
+					slog.Error("resource encryption: a gocryptfs that an earlier xbind left doesn't end, so its volume can't be mounted", "cipher", cipher, "err", err)
+					if ours {
+						m.mu.Lock()
+						vol := m.volumeOf(scopeKey, name)
+						vol.left = append(vol.left, &leftover{server: s, said: true})
+						m.mu.Unlock()
+					}
+					continue
+				}
+			}
+			s.Forget()
+		}
+	}
 }
 
 // holdsAny says whether there is anything in dir, or that can't be said.

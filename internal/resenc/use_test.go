@@ -829,7 +829,7 @@ func TestCloseIsForGood(t *testing.T) {
 // What a killed xbind left is ended at the boot, beside whatever comes next:
 // nobody gets a volume, and no act touches one, before that is through.
 func TestTheBootComesFirst(t *testing.T) {
-	defer resenc.SetBootGrace(0)()
+	defer resenc.SetBoot(0, time.Hour)()
 	for name, next := range map[string]func(m *resenc.Manager) error{
 		"a use": func(m *resenc.Manager) error {
 			h, err := m.Use(db, "apps/x", 0, nil)
@@ -882,6 +882,30 @@ func TestTheBootComesFirst(t *testing.T) {
 			b.Close()
 		})
 	}
+	t.Run("the look at the processes hangs", func(t *testing.T) {
+		defer resenc.SetBoot(0, time.Millisecond)()
+		m, k := resenctest.New(t, t.TempDir(), derive)
+		defer m.Close()
+		h, err := m.Use(files, "apps/x", 0, nil) // so that something is encrypted
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.Drop()
+		looks, goOn, looked := make(chan bool), make(chan bool), make(chan bool)
+		k.Search = func() { close(looks); <-goOn; defer close(looked) }
+		m.RecoverStale()
+		<-looks
+		h, err = m.Use(db, "apps/x", 0, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		close(goOn) // it finds the one that serves h, and leaves it
+		<-looked
+		if err := m.UnmountAll(); err != nil || h.Err() == nil {
+			t.Errorf("a seal afterwards: %v, %v", err, h.Err())
+		}
+		h.Release()
+	})
 	t.Run("nothing is encrypted", func(t *testing.T) {
 		m, k := resenctest.New(t, t.TempDir(), derive)
 		k.Search = func() { t.Error("all processes are looked at in a workspace without a volume") }
