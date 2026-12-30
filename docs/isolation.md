@@ -173,7 +173,8 @@ lets each one go on, then looks which program it was. That takes some 10 to
 25,000 in a second, not more), and nothing for any other. What it can't see is a
 user namespace made with `clone3`. Where the kernel can't ask (before Linux 5.5) or
 xbind itself runs under a supervisor that watches calls the same way, nothing is
-noted, and `bx doctor` says so. Rare things to know:
+noted, and `bx doctor` says so. A server that has io_uring switched off for everybody
+(`kernel.io_uring_disabled=2`) names nobody for it. Rare things to know:
 
 - While xbind doesn't run (it is frozen by a debugger, or the server has no memory
   left), such a call waits for it. Once xbind was killed, the call answers `ENOSYS`.

@@ -54,7 +54,7 @@ func surfaceUsed(use *kerneluse.Store, proc, tile string, named bool, u sandbox.
 		return true
 	}
 	program := programOf(proc, u.PID)
-	if u.Kind == sandbox.SurfaceIOURing && (program == "" || eventLoop(proc, program, u)) {
+	if u.Kind == sandbox.SurfaceIOURing && (program == "" || eventLoop(proc, program, u) || ringsOff(proc)) {
 		return false // (one that has ended already may have been one of those)
 	}
 	if !named {
@@ -62,6 +62,13 @@ func surfaceUsed(use *kerneluse.Store, proc, tile string, named bool, u sandbox.
 	}
 	use.Used(tile, u.Kind, program)
 	return true
+}
+
+// ringsOff reports whether this server's kernel refuses io_uring to everybody
+// (kernel.io_uring_disabled): whoever asks for it goes on without already.
+func ringsOff(proc string) bool {
+	b, _ := os.ReadFile(filepath.Join(proc, "sys/kernel/io_uring_disabled"))
+	return strings.TrimSpace(string(b)) == "2"
 }
 
 // programOf is the file name of the program that runs as pid, "" when that

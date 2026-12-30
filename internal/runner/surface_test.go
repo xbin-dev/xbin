@@ -68,6 +68,19 @@ func TestSurfaceUsed(t *testing.T) {
 			t.Errorf("%s: noted %+v, want the program %q", c.what, got, c.by)
 		}
 	}
+	// where the server's kernel has no rings for anybody, nobody loses them
+	if err := os.MkdirAll(filepath.Join(proc, "sys/kernel"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for off, known := range map[string]bool{"0\n": true, "1\n": true, "2\n": false} {
+		if err := os.WriteFile(filepath.Join(proc, "sys/kernel/io_uring_disabled"), []byte(off), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		use := kerneluse.Open(filepath.Join(t.TempDir(), "kernel-use.json"))
+		if got := surfaceUsed(use, proc, "apps/x", true, sandbox.SurfaceUse{Kind: ring, PID: 2, Ring: 8}); got != known || len(use.List(func(string) bool { return true })) > 0 != known {
+			t.Errorf("a ring with kernel.io_uring_disabled=%s: known %v, want %v", off[:1], got, known)
+		}
+	}
 	use := kerneluse.Open(filepath.Join(t.TempDir(), "kernel-use.json"))
 	if !surfaceUsed(use, proc, "apps/x", true, sandbox.SurfaceUse{Kind: sandbox.SurfaceListener, PID: 2}) || use.Watches("apps/x") {
 		t.Error("a program with a listener of its own: the tile isn't to be asked about any more")
