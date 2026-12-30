@@ -153,7 +153,7 @@ func TestBackendProgramRefusesTheKernelsCiphers(t *testing.T) {
 	for nr := range 1024 {
 		for _, a := range words {
 			for _, b := range words {
-				d := surfaceData(nr, arch, a, b)
+				d := seccompCall(uint32(nr), arch, a, b)
 				before, _ := vms[0].Run(d)
 				now, err := vms[1].Run(d)
 				if err != nil {

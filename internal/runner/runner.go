@@ -203,12 +203,12 @@ type Runner struct {
 	DeploymentHooks                 // installed by the deployments plane; nil-safe (deploy.go)
 	PartitionHooks                  // installed by the identity and data planes; fail-closed (partitions.go)
 	LimitHooks                      // installed by the tile-limits plane; nil-safe (oom.go, D203)
-	SurfaceHooks                    // what backends use that the next release refuses; nil-safe (surface.go)
 	oom             oomState        // oom.go: each leaf's oom_kill count, and its latest kill
 	room            leafRoom        // leafroom.go: the versions living in each leaf, whose cap is the sum of theirs
 	inUse           inUse           // inspect.go: the trees and artifacts generations use
 	parts           partitionsState // people's partitions (partitions.go, partadmit.go)
 	warm            warming         // …and those being started ahead (partwarm.go)
+	refused         refusedNext     // refusednext.go: which tiles use what the next release refuses them
 
 	mu     sync.Mutex
 	states map[string]*state

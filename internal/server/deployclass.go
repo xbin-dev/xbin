@@ -359,8 +359,6 @@ var routeClasses = map[string]RouteClass{
 	"GET /go-build-versions":                   PrimaryOnly,
 	"POST /go-build-versions/check":            PrimaryOnly,
 	"POST /go-build-versions/dismiss":          PrimaryOnly,
-	"GET /kernel-use":                          PrimaryOnly, // what a tile's backends use that the next release refuses: people's, and the tile's own terminal's
-	"POST /kernel-use/dismiss":                 PrimaryOnly,
 	"PUT /vm/policy":                           PrimaryOnly,
 	"POST /auth-rotate-token":                  PrimaryOnly,
 	"POST /impersonate":                        PrimaryOnly,

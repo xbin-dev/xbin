@@ -1847,24 +1847,16 @@ user namespaces are refused from the next release on, and this one says who uses
   a kernel without these sockets does, and `setsockopt` at the level `SOL_ALG` answers
   `ENOPROTOOPT`. Nothing in the base image and no tile that comes with xbin asks for
   either. No setting brings them back.
-- **io_uring and user namespaces, on upgrade:** every call works as before. A tile that
-  makes one is named once in an alert of the new kind `kernel-use`, to admins and its
-  managers; an older shell shows it as it shows any alert, with its Dismiss. New beside
-  it: `GET /kernel-use`, `POST /kernel-use/dismiss`, a few lines of `bx doctor`, the
-  file `data/kernel-use.json`.
-- **What differs for a backend that makes one:** the call takes some 10 to 20
-  microseconds longer, more on a busy server, and a program can make no more than some
-  25,000 of them in a second; it waits while xbind doesn't run (frozen, or without
-  memory); and it can answer `EINTR` if a signal arrives in that moment and the
-  program's handler was set without `SA_RESTART`. A program with a seccomp listener
-  of its own gets it, as before. If xbind is killed and leaves a backend running, these
-  calls answer `ENOSYS` in it.
+- **io_uring and user namespaces, on upgrade:** every call works as before. While a tile
+  uses one of them, administrators get one alert of the new kind `refused-next` for all
+  such tiles together; an older shell shows it as it shows any alert. New beside it: an
+  optional `refusedNext` in `GET /runtime`, a line of `bx doctor`, which isn't counted as
+  a problem, and a line in xbind's log. Nothing is written to disk.
 - **Who sees no change:** Node, uvloop and what else is built on libuv, which go on
   without io_uring and aren't named; tiles with `cap:net-admin` or `cap:containers`,
   which keep all three; `setup` scripts; VM backends; terminals, agent sessions, tile
   sandboxes; a workspace without `--isolate`.
-- **Going back** to an older xbind: a backend has its `AF_ALG` sockets again. The older
-  one doesn't read the file, and asks nothing.
+- **Going back** to an older xbind: a backend has its `AF_ALG` sockets again.
 
 ## Where `bx preview` leaves its picture
 
