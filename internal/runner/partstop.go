@@ -27,8 +27,9 @@ const partitionWakeDelay = aoBackoffMin
 // stopPart stops partition state s and forgets it: it is marked gone, so
 // no build of it spawns again (partBegin) and a spawn in flight stops what
 // it spawned (partSpawned); every instance token it holds — the installed
-// generation's, a spawned one's not yet installed, one registered mid-spawn
-// — is revoked before this returns, so none authenticates from then on.
+// generation's, a spawned one's not yet installed, one registered mid-spawn,
+// one's that another replaced and that still answers — is revoked before
+// this returns, so none authenticates from then on.
 // The processes drain in the background, or, with wait, in this call, which
 // then returns only once no process of the state runs (a spawn in flight
 // included) and its run dir is gone. Data is never touched.
@@ -49,7 +50,7 @@ func (r *Runner) putOut(s *state, class StartClass) bool {
 // stopPartIf is stopPart if may, asked under s.mu, agrees (nil: always). It
 // calls then, if any, once the processes have ended.
 func (r *Runner) stopPartIf(s *state, wait bool, may func() bool, then func()) bool {
-	k := partStateKey(s.comp, s.dep, s.pt.pkey)
+	k := s.key()
 	s.mu.Lock()
 	if may != nil && !may() {
 		s.mu.Unlock()
@@ -69,18 +70,18 @@ func (r *Runner) stopPartIf(s *state, wait bool, may func() bool, then func()) b
 			insts = append(insts, inst)
 		}
 	}
-	s.cur, s.pt.starting = nil, nil
+	s.setCurLocked(nil)
+	s.pt.starting = nil
 	tok, spawning := s.pt.token, s.pt.spawning
 	s.pt.token = ""
 	s.mu.Unlock()
+	insts = r.andLeaving(insts, func(i *instance) bool { return i.key == k })
 	r.revoke(tok)
 	for _, inst := range insts {
 		r.revoke(inst.token)
 	}
 	drain := func() {
-		for _, inst := range insts {
-			r.stopGen(inst, 5*time.Second)
-		}
+		r.endAll(insts, stopWait)
 		if spawning != nil {
 			<-spawning // the spawn in flight stops its own generation (partSpawned)
 		}
@@ -123,25 +124,35 @@ func (r *Runner) removePartDir(s *state) {
 	}
 }
 
-// stopParts stops every partition state the filter keeps, revoking all
-// their tokens before it returns, and waits for their processes when wait.
-func (r *Runner) stopParts(keep func(*state) bool, wait bool) int {
-	var wg sync.WaitGroup
-	n := 0
+// stopParts stops every partition that which picks, revoking all their
+// tokens before it returns, and waits for their processes when wait.
+func (r *Runner) stopParts(which func(tile, dep, part string) bool, wait bool) int {
+	var states []*state
+	stops := map[string]bool{}
 	for _, s := range r.partStates("") {
-		if !keep(s) {
-			continue
+		if which(s.comp, s.dep, s.pt.part) {
+			states = append(states, s)
+			stops[s.key()] = true
 		}
-		n++
+	}
+	// what still runs of those that have no state any more: an evicted one's
+	left := r.live.leaving(func(i *instance) bool { return i.part != "" && !stops[i.key] && which(i.tile, i.dep, i.part) })
+	var wg sync.WaitGroup
+	for _, s := range states {
 		if !wait {
 			r.stopPart(s, false)
 			continue
 		}
-		wg.Add(1)
-		go func() { defer wg.Done(); r.stopPart(s, true) }()
+		wg.Go(func() { r.stopPart(s, true) })
+	}
+	for _, inst := range left {
+		r.revoke(inst.token)
+	}
+	if wait {
+		r.endAll(left, stopWait)
 	}
 	wg.Wait()
-	return n
+	return len(states)
 }
 
 // StopPartition stops partition part of deployment dep of tile — every
@@ -149,7 +160,7 @@ func (r *Runner) stopParts(keep func(*state) bool, wait bool) int {
 // first; it returns once none of its processes runs, a spawn in flight
 // included. Its data stays (06 §6 stop). A request starts it again.
 func (r *Runner) StopPartition(tile, dep, part string) {
-	r.stopParts(func(s *state) bool { return s.comp == tile && s.dep == dep && s.pt.part == part }, true)
+	r.stopParts(func(t, d, p string) bool { return t == tile && d == dep && p == part }, true)
 }
 
 // StopPartitionsOf stops every partition of person userID on every tile —
@@ -157,7 +168,7 @@ func (r *Runner) StopPartition(tile, dep, part string) {
 // first; it returns once none of their processes runs.
 func (r *Runner) StopPartitionsOf(userID string) {
 	part := "user:" + userID
-	if n := r.stopParts(func(s *state) bool { return s.pt.part == part }, true); n > 0 {
+	if n := r.stopParts(func(_, _, p string) bool { return p == part }, true); n > 0 {
 		slog.Info("partitions stopped", "user", userID, "instances", n)
 	}
 }
@@ -167,7 +178,7 @@ func (r *Runner) StopPartitionsOf(userID string) {
 // first; it returns once none of their processes runs, so nothing writes
 // into a partition's namespaces after it.
 func (r *Runner) StopPartitions(tile string) {
-	r.stopParts(func(s *state) bool { return s.comp == tile }, true)
+	r.stopParts(func(t, _, _ string) bool { return t == tile }, true)
 }
 
 // PartitionRunning reports whether an instance of the person whose
@@ -204,7 +215,7 @@ func (r *Runner) PartitionsChanged(c *registry.Component, old, new registry.Part
 	r.parts.mode[c.Path] = new
 	r.mu.Unlock()
 	if !new.User {
-		r.stopParts(func(s *state) bool { return s.comp == c.Path }, false)
+		r.stopParts(func(t, _, _ string) bool { return t == c.Path }, false)
 	}
 	if old != new && (old.User != new.User || new.User && !new.Global) {
 		r.retirePrimary(c.Path)
@@ -224,8 +235,7 @@ func (r *Runner) retirePrimary(tile string) {
 		return
 	}
 	s.mu.Lock()
-	inst := s.cur
-	s.cur = nil
+	inst := s.setCurLocked(nil)
 	if s.building {
 		s.dirty = true
 	}
@@ -233,7 +243,7 @@ func (r *Runner) retirePrimary(tile string) {
 	s.mu.Unlock()
 	if inst != nil {
 		r.revoke(inst.token)
-		go r.stopGen(inst, 5*time.Second)
+		go r.stopGen(inst, stopWait)
 	}
 }
 

@@ -280,7 +280,7 @@ func (r *Runner) deployStatic(c *registry.Component, s *state, p *deployPlan, co
 	if s != nil {
 		s.mu.Lock()
 		if s.cur == old {
-			s.cur = nil
+			s.setCurLocked(nil)
 		}
 		s.lastErr, s.crashes, s.dirty = nil, nil, false
 		s.mu.Unlock()
@@ -352,7 +352,7 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 	gen, old := r.nextGen(s), s.cur
 	first := old != nil && r.stopFirst(p.view) // vm.go: no two guests on one sqlite
 	if first {
-		s.cur = nil
+		s.setCurLocked(nil)
 	}
 	s.mu.Unlock()
 	if first {
@@ -387,10 +387,10 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 		back := false
 		s.mu.Lock()
 		if s.cur == inst {
-			s.cur = nil
 			if back = old != nil && !first && alive(old); back {
-				s.cur = old
+				s.setCurLocked(old)
 			} else {
+				s.setCurLocked(nil)
 				s.dirty = true // the next request starts what the record names
 			}
 		}

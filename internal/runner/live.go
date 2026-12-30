@@ -40,10 +40,7 @@ type liveSet struct {
 // row in Runtime and its VM's reservation, and the older one's end takes away
 // what it finds under that name.
 func (r *Runner) nextGen(s *state) int {
-	k := stateKey(s.comp, s.dep)
-	if s.pt != nil {
-		k = partStateKey(s.comp, s.dep, s.pt.pkey)
-	}
+	k := s.key()
 	l := &r.live
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -81,6 +78,21 @@ func (l *liveSet) endSpawn(inst *instance) {
 	l.spawning.Done()
 }
 
+// leaving are the generations that still run though they serve nobody new,
+// those that which picks: another took their place and they finish what they
+// answer, or somebody ends them. One that starts is none of them, so a restart
+// somebody asked for goes on after a stop that only stopped (stopped.go).
+func (l *liveSet) leaving(which func(*instance) bool) (out []*instance) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for inst := range l.insts {
+		if (inst.left.Load() || inst.retired.Load()) && which(inst) {
+			out = append(out, inst)
+		}
+	}
+	return out
+}
+
 func (l *liveSet) forget(inst *instance) {
 	l.mu.Lock()
 	delete(l.insts, inst)
@@ -110,22 +122,35 @@ func (l *liveSet) stop() []*instance {
 	return out
 }
 
-// stopLive stops one generation at shutdown and waits for it to be gone. A
-// generation something else is already stopping (a swap draining the old
-// one) is waited for the same, and killed at the deadline: that stopper's
-// own deadline ends with xbind.
+// stopWait is how long a generation may take to end once a stop told it to.
+// Then it is killed.
+const stopWait = 5 * time.Second
+
+// stopLive stops one generation and waits for it to be gone. A generation
+// something else is already stopping (a swap draining the old one) is waited
+// for the same, and killed at the deadline, however long that stopper would
+// have given it.
 func (r *Runner) stopLive(inst *instance, deadline time.Duration) {
 	if !inst.retired.Load() {
 		r.stopGen(inst, deadline)
 		return
 	}
-	if inst.cmd == nil || inst.cmd.Process == nil || inst.waitCh == nil {
-		return // an engine's generation (tests): its stopper is all there is
-	}
 	select {
 	case <-inst.waitCh:
 	case <-time.After(deadline):
+		if inst.cmd == nil || inst.cmd.Process == nil {
+			return // an engine's generation (tests): its stopper is all there is
+		}
 		_ = inst.cmd.Process.Kill()
 		<-inst.waitCh
 	}
+}
+
+// endAll ends insts, all at once, and returns when none of them runs.
+func (r *Runner) endAll(insts []*instance, deadline time.Duration) {
+	var wg sync.WaitGroup
+	for _, inst := range insts {
+		wg.Go(func() { r.stopLive(inst, deadline) })
+	}
+	wg.Wait()
 }

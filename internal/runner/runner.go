@@ -69,6 +69,10 @@ type instance struct {
 	waitCh       chan struct{}    // closed when the process exits
 	out          logRef           // its log, for a failed health check's message (health.go)
 	seat         *leafVersion     // its place in its leaf's books (leafroom.go); nil without cgroups
+	// whose it is: a stop finds it by this also when no state names it any
+	// more (live.leaving)
+	tile, part string // the tile's path; the person's partition ("user:<id>"), or ""
+	key        string // its state's (state.key)
 	// Per deployment (deploy.go); zero values mean today's generation: the
 	// work tree bound at c.Dir, the tile's one bin, its flat CompKey leaf.
 	dep      string // its deployment's name
@@ -82,6 +86,10 @@ type instance struct {
 	// the process's own exit (a crash). The proxy resends a request whose
 	// generation failed it only because xbind retired it (Gen.Retired).
 	retired atomic.Bool
+	// left is set once it serves nobody new (state.setCurLocked): another took
+	// its place, and it goes on with what it answers, for ten seconds and
+	// thirty more; or it is about to be stopped.
+	left    atomic.Bool
 	answers answering // the requests it is answering that are lost with it (linger.go)
 	lone    func()    // ends the turn of a start that has the room to itself (together_room.go); nil: it has none
 }
@@ -357,7 +365,7 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 	r.tog.startsLocked(s)                 // together_again.go
 	first := old != nil && r.stopFirst(v) // vm.go: no two guests on one sqlite
 	if first {
-		s.cur = nil
+		s.setCurLocked(nil)
 	}
 	s.mu.Unlock()
 	if first {

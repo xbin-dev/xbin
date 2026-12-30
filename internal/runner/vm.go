@@ -326,7 +326,7 @@ func (r *Runner) restorePrevious(c *registry.Component, s *state, dep string, ol
 	}
 	inst.code, inst.root, inst.artifact = code, g.root, g.artifact
 	s.mu.Lock()
-	s.cur = inst
+	s.setCurLocked(inst)
 	s.lastReq = r.now()
 	s.mu.Unlock()
 	r.watchGen(c, s, dep, inst, g.release)

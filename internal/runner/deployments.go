@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/registry"
@@ -41,6 +42,29 @@ func stateKey(tile, dep string) string {
 		return tile
 	}
 	return tile + "\x00" + dep
+}
+
+// key names s among all states: its deployment, or its person's partition.
+func (s *state) key() string {
+	if s.pt != nil {
+		return partStateKey(s.comp, s.dep, s.pt.pkey)
+	}
+	return stateKey(s.comp, s.dep)
+}
+
+// setCurLocked makes inst (nil: nothing) what serves s, and answers what did.
+// That one serves nobody new from here on, so a stop ends it from the same
+// moment (live.leaving), whoever means to end it and when. Nothing else
+// writes s.cur. The caller holds s.mu.
+func (s *state) setCurLocked(inst *instance) (was *instance) {
+	was, s.cur = s.cur, inst
+	if was != nil {
+		was.left.Store(true)
+	}
+	if inst != nil {
+		inst.left.Store(false) // (a deploy that its record didn't take gives the place back)
+	}
+	return was
 }
 
 // stateOf is deployment dep of tile's runner state, created dirty when
@@ -111,7 +135,7 @@ func (r *Runner) install(s *state, inst *instance, stamp bool) bool {
 	gone := s.gone || noGlobal || refused
 	replaced := s.cur != nil
 	if !gone {
-		s.cur = inst
+		s.setCurLocked(inst)
 		if stamp {
 			s.lastReq = r.now()
 		}
@@ -248,7 +272,10 @@ func (r *Runner) startFor(c *registry.Component, dep, bin string, gen int) (*ins
 		inst, err = r.startDeployment(c, dep, bin, gen)
 	}
 	if inst != nil {
-		inst.dep = dep
+		inst.tile, inst.dep, inst.part, inst.key = c.Path, dep, c.Partition, stateKey(c.Path, dep)
+		if c.Partition != "" {
+			inst.key = partStateKey(c.Path, dep, c.PartitionID)
+		}
 	}
 	if err != nil || inst == nil {
 		r.live.endSpawn(nil)
@@ -461,23 +488,49 @@ func (r *Runner) Reassign(ctx context.Context, c *registry.Component, from, to s
 	return errors.Join(errs...)
 }
 
-// stopState stops s's current generation, leaving the state (its next
-// request starts one again).
+// stopState stops s and returns when nothing of it runs: its current
+// generation, one that its build has spawned, and those it had before. A swap
+// leaves the old one ten seconds for its answers and thirty more to end, and
+// whoever stops a backend (a seal, a reset, a restore) goes on when this
+// returns: nothing may write into its data then. (One that is being spawned in
+// this very moment ends as soon as it is: spawned, stopped.go.) The state
+// stays, and its next request starts one again.
 func (r *Runner) stopState(s *state) {
+	insts := r.takeDown(s)
+	key := s.key()
+	r.endAll(r.andLeaving(insts, func(i *instance) bool { return i.key == key }), stopWait)
+}
+
+// takeDown takes out of service what serves s and what its build has spawned
+// (stopped.go), for the caller to end.
+func (r *Runner) takeDown(s *state) (insts []*instance) {
 	s.mu.Lock()
-	inst, comes := s.cur, s.stops.comes
-	s.cur, s.stops.comes, s.tog.at = nil, nil, nil // together.go: one that waits to take over stops with it
-	s.stops.n++                                    // stopped.go: what is being built of it isn't started
-	resetRetryLocked(s)                            // retry.go: a stopped backend isn't started by a timer
+	comes := s.stops.comes
+	s.stops.comes, s.tog.at = nil, nil // together.go: one that waits to take over stops with it
+	s.stops.n++                        // stopped.go: what is being built of it isn't started
+	resetRetryLocked(s)                // retry.go: a stopped backend isn't started by a timer
+	cur := s.setCurLocked(nil)
 	s.wakeLocked()
 	s.mu.Unlock()
 	r.tog.leave(s)
 	if comes != nil {
 		r.revoke(comes.token)
-		defer r.stopGen(comes, 5*time.Second)
+		insts = append(insts, comes)
 	}
-	if inst != nil {
+	if cur != nil {
 		r.histStopped(s, tilehist.CauseStop)
-		r.stopGen(inst, 5*time.Second)
+		insts = append(insts, cur)
 	}
+	return insts
+}
+
+// andLeaving is insts, and those that which picks of the generations that
+// leave (live.go).
+func (r *Runner) andLeaving(insts []*instance, which func(*instance) bool) []*instance {
+	for _, inst := range r.live.leaving(which) {
+		if !slices.Contains(insts, inst) {
+			insts = append(insts, inst)
+		}
+	}
+	return insts
 }
