@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unsafe"
@@ -476,6 +477,59 @@ func TestSurfaceFloodIsHeldBack(t *testing.T) {
 	c.answers(1)
 	if took := time.Since(from); took < 2*surfaceRoundTime {
 		t.Errorf("3,000 questions were answered in %v", took)
+	}
+}
+
+// The call that a round's end holds back is one that xbind has taken up, so a
+// signal that comes meanwhile doesn't end it: with one that still waited to be
+// taken up it did, four times of five in a program that does nothing but ask.
+func TestSurfaceHeldBackThroughASignal(t *testing.T) {
+	skipUnwatchable(t)
+	if !knownFlag(unix.SECCOMP_FILTER_FLAG_WAIT_KILLABLE_RECV) {
+		t.Skip("this kernel (before 5.19) lets a signal end a call that was taken up too")
+	}
+	want := asWithout(t, "alg alg")
+	c := startSurfaceChild(t, "alg alg", "STEP=1", "HANDLER=interrupt")
+	w := &surfaceWatch{asked: surfaceRound - 1, round: time.Now()} // the first call ends a round
+	l, tids := c.waits(), make(chan int, 1)
+	var held atomic.Int32
+	t.Cleanup(func() { surfaceWait = time.Sleep }) // (once nobody answers any more)
+	surfaceWait = func(time.Duration) {
+		held.Add(1)
+		tid := <-tids
+		p := []unix.PollFd{{Fd: int32(l), Events: unix.POLLIN}}
+		for deadline := time.Now().Add(60 * time.Second); threadState(tid) != "D"; time.Sleep(time.Millisecond) {
+			if _, _ = unix.Poll(p, 0); p[0].Revents&unix.POLLIN != 0 {
+				break // not taken up: the signal meets it there
+			}
+			if time.Now().After(deadline) {
+				t.Errorf("no call is held back: the program is in state %s", threadState(tid))
+				return
+			}
+		}
+		if err := unix.Tgkill(c.cmd.Process.Pid, tid, unix.SIGUSR1); err != nil {
+			t.Error(err)
+		}
+	}
+	done := make(chan struct{})
+	t.Cleanup(func() { w.ended.Store(true); <-done; unix.Close(l) })
+	go func() {
+		defer close(done)
+		for !w.ended.Load() {
+			if over, err := w.answer(l); over {
+				if err != nil {
+					t.Errorf("answering: %v", err)
+				}
+				return
+			}
+			time.Sleep(100 * time.Microsecond)
+		}
+	}()
+	tids <- c.step()
+	got := c.answers(1)
+	c.step()
+	if got = append(got, c.answers(1)...); !slices.Equal(got, want) || held.Load() != 1 {
+		t.Errorf("answers %q after %d rounds, without a filter %q", got, held.Load(), want)
 	}
 }
 

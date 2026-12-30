@@ -1848,8 +1848,9 @@ refused from the next release on. Rule 11: this release only says who uses them
   `GET /kernel-use`, `POST /kernel-use/dismiss`, a few lines of `bx doctor`, the
   file `data/kernel-use.json`.
 - **What differs for a backend:** such a call takes some 10 to 20 microseconds
-  longer, and can answer `EINTR` if a signal arrives in that moment and the
-  program's handler was set without `SA_RESTART`. A program with a seccomp listener
+  longer, a program can make no more than some 25,000 of them in a second, and one
+  can answer `EINTR` if a signal arrives in that moment and the program's handler
+  was set without `SA_RESTART`. A program with a seccomp listener
   of its own gets it, as before. If xbind is killed and leaves a backend running,
   these calls answer `ENOSYS` in it.
 - **Who sees no change:** Node and uvloop, which go on without io_uring and aren't

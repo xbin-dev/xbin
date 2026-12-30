@@ -154,7 +154,8 @@ user namespaces too. Or run it in a Docker container with the default settings.
 
 **How xbind knows.** The backend's filter asks xbind about these calls, and xbind
 lets each one go on, then looks which program it was. That takes some 10 to
-20 microseconds for a call, and nothing for any other. What it can't see is a user
+20 microseconds for a call (and a program can make some 25,000 in a second, not
+more), and nothing for any other. What it can't see is a user
 namespace made with `clone3`. Where the kernel can't ask (before Linux 5.5) or
 xbind itself runs under a supervisor that watches calls the same way, nothing is
 noted, and `bx doctor` says so. Two rare things to know: a signal that arrives in

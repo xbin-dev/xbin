@@ -220,7 +220,10 @@ func trySurface() error {
 	}
 	err := errors.New("the kernel never asked")
 	if p[0].Revents&unix.POLLIN != 0 {
-		_, _, err = letOn(l)
+		var q seccompNotif
+		if q, _, err = takeUp(l); err == nil {
+			_, _, err = letOn(l, &q)
+		}
 	}
 	unix.Close(l) // the kernel answers whoever still waits
 	return errors.Join(err, <-answered)
@@ -330,11 +333,16 @@ func (w *surfaceWatch) wait(f *os.File) (again int, err error) {
 
 // A round of questions takes this long at least; who asks slower never waits.
 // A program that does nothing but ask costs xbind a quarter of a processor
-// then, not a whole one, and no other is ever near it.
+// then, not a whole one, and no other is ever near it. The call that waits for
+// a round's end is one that xbind has taken up, so no signal ends it.
 const (
 	surfaceRound     = 1024
 	surfaceRoundTime = 40 * time.Millisecond
 )
+
+// surfaceWait waits for a round's end. A var for the tests: one sends the
+// caller a signal then.
+var surfaceWait = time.Sleep
 
 // pollListener is poll(2). A var for the tests: one has it say what the kernel
 // says when a signal met it.
@@ -359,10 +367,7 @@ func (w *surfaceWatch) answer(l int) (over bool, err error) {
 		default:
 			return now != 0, nil // POLLHUP: nobody has this filter any more
 		}
-		u, ok, err := letOn(l)
-		if ok {
-			w.pass(u)
-		}
+		q, taken, err := takeUp(l)
 		if err != nil {
 			return true, err
 		}
@@ -370,29 +375,43 @@ func (w *surfaceWatch) answer(l int) (over bool, err error) {
 			w.round = time.Now()
 		}
 		if w.asked++; w.asked%surfaceRound == 0 {
-			time.Sleep(surfaceRoundTime - time.Since(w.round))
+			surfaceWait(surfaceRoundTime - time.Since(w.round))
+		}
+		if !taken {
+			continue
+		}
+		u, tell, err := letOn(l, &q)
+		if tell {
+			w.pass(u)
+		}
+		if err != nil {
+			return true, err
 		}
 	}
 	return true, nil
 }
 
+// takeUp takes up one call that waits at listener l: it is xbind's to answer
+// then. Not taken, and no error, when it didn't wait any more (a signal took
+// it away, or its process was killed).
+func takeUp(l int) (q seccompNotif, taken bool, err error) {
+	switch _, _, errno := unix.Syscall(unix.SYS_IOCTL, uintptr(l), unix.SECCOMP_IOCTL_NOTIF_RECV, uintptr(unsafe.Pointer(&q))); errno {
+	case 0:
+		return q, true, nil
+	case unix.ENOENT, unix.EINTR:
+		return q, false, nil
+	default:
+		return q, false, fmt.Errorf("take a call up: %w", errno)
+	}
+}
+
 // errGaveWay is letOn's once xbind has let go of its listener.
 var errGaveWay = errors.New("the program has a listener of its own")
 
-// letOn takes up one call that waits at listener l and lets it go on. Not ok,
-// and no error, when there is nothing to tell: it didn't wait any more (a
-// signal took it away, or its process was killed).
-func letOn(l int) (u SurfaceUse, ok bool, err error) {
-	var q seccompNotif
-	switch _, _, errno := unix.Syscall(unix.SYS_IOCTL, uintptr(l), unix.SECCOMP_IOCTL_NOTIF_RECV, uintptr(unsafe.Pointer(&q))); errno {
-	case 0:
-	case unix.ENOENT, unix.EINTR:
-		return u, false, nil
-	default:
-		return u, false, fmt.Errorf("take a call up: %w", errno)
-	}
-	u, null := SurfaceUse{Kind: SurfaceUserNS, PID: int(q.pid)}, -1
-	ok = true
+// letOn lets q go on, which was taken up at listener l, and answers what it
+// was; tell: somebody may want to know.
+func letOn(l int, q *seccompNotif) (u SurfaceUse, tell bool, err error) {
+	u, tell, null := SurfaceUse{Kind: SurfaceUserNS, PID: int(q.pid)}, true, -1
 	switch q.nr {
 	case unix.SYS_SOCKET:
 		u.Kind = SurfaceAFALG
@@ -402,7 +421,7 @@ func letOn(l int) (u SurfaceUse, ok bool, err error) {
 		u.Kind = SurfaceListener
 		// one the kernel refuses for a flag it doesn't know changes nothing:
 		// the program tries again with fewer (as listenFilter does)
-		if ok = listenerFlagsKnown(uintptr(uint32(q.args[1]))); ok {
+		if tell = listenerFlagsKnown(uintptr(uint32(q.args[1]))); tell {
 			null, _ = unix.Open("/dev/null", unix.O_RDWR|unix.O_CLOEXEC, 0)
 		}
 	}
@@ -427,7 +446,7 @@ func letOn(l int) (u SurfaceUse, ok bool, err error) {
 		unix.Close(null)
 		err = errGaveWay
 	}
-	return u, ok, err
+	return u, tell, err
 }
 
 // listenerFlagsKnown reports whether this kernel knows all of the flags a
