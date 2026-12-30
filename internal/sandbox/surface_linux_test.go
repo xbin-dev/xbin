@@ -370,34 +370,87 @@ func TestSurfaceManyAtOnce(t *testing.T) {
 	}
 }
 
-// xbind's threads get signals of their own, Go's runtime sends them. The
-// kernel, when one meets it while it looks for a question or takes an answer,
-// says so; that is no reason to stop answering.
-func TestSurfaceXbindInterrupted(t *testing.T) {
+// A look at the listener that a signal interrupts says POLLERR: nothing about
+// the listener. xbind looks again.
+func TestSurfaceLookInterrupted(t *testing.T) {
 	skipUnwatchable(t)
-	want := asWithout(t, "crowd crowd crowd")
-	c := startSurfaceChild(t, "crowd crowd crowd")
+	want := asWithout(t, "alg inet alg")
+	interrupted := 0
+	t.Cleanup(func() { pollListener = unix.Poll }) // (once the watch has ended)
+	pollListener = func(p []unix.PollFd, timeout int) (int, error) {
+		if interrupted++; interrupted%3 != 0 {
+			p[0].Revents = unix.POLLERR
+			return 1, nil
+		}
+		return unix.Poll(p, timeout)
+	}
+	c := startSurfaceChild(t, "alg inet alg")
 	c.watch(true)
-	stop, stopped := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(stopped)
-		for {
-			select {
-			case <-stop:
-				return
-			default:
-			}
-			threads, _ := os.ReadDir("/proc/self/task")
-			for _, e := range threads {
-				if tid, err := strconv.Atoi(e.Name()); err == nil {
-					_ = unix.Tgkill(os.Getpid(), tid, unix.SIGURG) // the one Go's runtime uses
-				}
+	if got := c.answers(3); !slices.Equal(got, want) {
+		t.Errorf("answers %q, without a filter %q", got, want)
+	}
+}
+
+// Go's poller gives a file up after an event that says no more than that
+// (and after a deadline, which is how it is made to here). The listener isn't
+// lost with it.
+func TestSurfaceGivenUpByGosPoller(t *testing.T) {
+	skipUnwatchable(t)
+	want := asWithout(t, "alg alg alg")
+	c := startSurfaceChild(t, "alg alg alg", "STEP=1")
+	w, _ := c.watch(true)
+	listener := func() *os.File { w.mu.Lock(); defer w.mu.Unlock(); return w.listener }
+	var got []string
+	for range want {
+		c.step()
+		got = append(got, c.answers(1)...)
+		was := listener()
+		if err := was.SetReadDeadline(time.Unix(1, 0)); err != nil {
+			t.Fatal(err)
+		}
+		for deadline := time.Now().Add(60 * time.Second); listener() == was; time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("the listener wasn't taken up again")
 			}
 		}
-	}()
-	got := c.answers(3)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("answers %q, without a filter %q", got, want)
+	}
+}
+
+// The two above as they happen: xbind's threads get signals of their own
+// (Go's runtime sends them) while a crowd asks.
+func TestSurfaceXbindInterrupted(t *testing.T) {
+	skipUnwatchable(t)
+	ops := "crowd crowd crowd crowd"
+	want := asWithout(t, ops)
+	c := startSurfaceChild(t, ops)
+	c.watch(true)
+	stop := make(chan struct{})
+	var senders sync.WaitGroup
+	for range 4 {
+		senders.Add(1)
+		go func() {
+			defer senders.Done()
+			for {
+				threads, _ := os.ReadDir("/proc/self/task")
+				for _, e := range threads {
+					if tid, err := strconv.Atoi(e.Name()); err == nil {
+						_ = unix.Tgkill(os.Getpid(), tid, unix.SIGURG) // the one Go's runtime uses
+					}
+				}
+				select {
+				case <-stop:
+					return
+				default:
+				}
+			}
+		}()
+	}
+	got := c.answers(len(want))
 	close(stop)
-	<-stopped
+	senders.Wait()
 	if !slices.Equal(got, want) {
 		t.Errorf("answers %q, without a filter %q", got, want)
 	}

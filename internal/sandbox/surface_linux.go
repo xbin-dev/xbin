@@ -334,6 +334,10 @@ const (
 	surfaceRoundTime = 40 * time.Millisecond
 )
 
+// pollListener is poll(2). A var for the tests: one has it say what the kernel
+// says when a signal met it.
+var pollListener = unix.Poll
+
 // answer lets every call that waits at listener l go on. over: the sandbox
 // has ended, xbind gave its listener up, or the kernel doesn't let it answer.
 func (w *surfaceWatch) answer(l int) (over bool, err error) {
@@ -341,7 +345,7 @@ func (w *surfaceWatch) answer(l int) (over bool, err error) {
 		// looked at first: taking one up where there is none waits for it in
 		// the kernel, with a thread of xbind's
 		p := []unix.PollFd{{Fd: int32(l), Events: unix.POLLIN}}
-		if _, err := unix.Poll(p, 0); err == unix.EINTR {
+		if _, err := pollListener(p, 0); err == unix.EINTR {
 			continue
 		} else if err != nil {
 			return true, err
