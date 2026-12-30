@@ -1,8 +1,8 @@
 // tabs/runtime-resources.js — runtime → resources, a part of
 // <bx-admin-runtime> (runtime.js; split out by view, D323). Two tabs of its
 // own, deep-linked in the hash (#resources, #resources/tab=brokered): live
-// usage — the host card, the active sandboxes (active-chart.js), the
-// workspace totals, the live per-tile stats table (CPU / memory / I/O
+// usage — the host card, how near the server is to its ends (capacity.js),
+// the active sandboxes (active-chart.js), the workspace totals, the live per-tile stats table (CPU / memory / I/O
 // sampled by xbind) and under it the sessions on several tiles (several.js,
 // D441), which are none of the tiles' — and the brokered resources by type, every column
 // with an order sortable. ResourcesView(Base) is a mixin over the element's
@@ -21,6 +21,7 @@ import { nextSort, resCols, sortResources } from './runtime-model.js';
 import { bucketsOf, gridOf, sumBuckets } from './chart-model.js';
 import { GROUPS, hasChart, WithChart } from './charts.js';
 import { ended, severalSection } from './several.js';
+import { capacityBlock } from './capacity.js';
 import './active-chart.js';
 
 // the resources view's tabs, in the hash as tab=<id> (usage is the default)
@@ -441,6 +442,7 @@ export const ResourcesView = (Base) => class extends WithChart(Base) {
       </div>
       ${guardLines(h.protections, h.isolate)}
       ${rebootLines(h.hostKernel)}
+      ${capacityBlock(this._cap)}
       <h4>Active sandboxes</h4>
       ${rt.stats?.active ? html`<bx-admin-active group=${GROUPS.resources} .active=${activeOf(rt.stats.active)} .range=${this._rs.range} pickTitle="Open them in runtime → sandboxes"
         @bx-active-range=${(e) => { this._resState({ range: e.detail }); this.load(); }}

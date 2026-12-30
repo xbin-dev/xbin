@@ -460,11 +460,7 @@ preflight_user() {
     warn "fs.inotify.max_user_watches=$watches is low — recommended (root): echo 'fs.inotify.max_user_watches=524288' | sudo tee /etc/sysctl.d/99-xbin.conf && sudo sysctl --system"
   fi
 
-  # user_allow_other: only needed once a tile gets cap:containers (its store
-  # mounts with -allow_other); root-only, so user mode just points at it.
-  if [ "$MODE" = user ] && ! grep -q '^user_allow_other$' /etc/fuse.conf 2>/dev/null; then
-    warn "container tiles (cap:containers) will need user_allow_other in /etc/fuse.conf — run once as root: echo user_allow_other | sudo tee -a /etc/fuse.conf"
-  fi
+  fuse_conf_warn # /etc/fuse.conf is root's: user mode just points at what it lacks
 }
 
 # ---- Dependencies ---------------------------------------------------------
@@ -762,13 +758,6 @@ setup_subids() { # system mode (user mode: verified in preflight)
 setup_kernel() { # system mode
   modprobe fuse 2>/dev/null || true; modprobe tun 2>/dev/null || true
   printf 'fuse\ntun\n' >/etc/modules-load.d/xbin.conf
-  # Container-store resources mount gocryptfs with -allow_other (single-tenant
-  # mode; docs/resources.md) — fusermount3 gates that behind user_allow_other
-  # for the non-root xbin user.
-  if ! grep -q '^user_allow_other$' /etc/fuse.conf 2>/dev/null; then
-    printf 'user_allow_other\n' >>/etc/fuse.conf
-    ok "enabled user_allow_other in /etc/fuse.conf (container-store mounts)"
-  fi
   # Big workspaces exhaust the default inotify budget; bx doctor checks this.
   printf 'fs.inotify.max_user_watches=524288\n' >/etc/sysctl.d/99-xbin.conf
   # Ubuntu 23.10+/24.04 gate unprivileged user namespaces behind an AppArmor
@@ -787,6 +776,90 @@ setup_kernel() { # system mode
     ok "fuse+tun autoload persisted; inotify watches raised"
   fi
 }
+# BEGIN fuse.conf (hack/dev-setup.sh takes what is between these two lines)
+# What fusermount3, which mounts for users that aren't root, reads in
+# /etc/fuse.conf at every mount (nothing needs a restart):
+#   user_allow_other  a container tile's store mounts with -allow_other (docs/resources.md)
+#   mount_max         how many FUSE mounts there may be on the server, everybody's
+#                     counted, before it refuses one: 1000 where the file doesn't say
+# Each encrypted volume of a tile is a FUSE mount, so at 1000 no further tile
+# with files starts. A volume's process takes some 4 MB, so 20000 end with the
+# server's memory, not here; the kernel's own end is at 100000 mounts of any kind.
+FUSE_CONF=/etc/fuse.conf
+FUSE_MOUNT_MAX="${XBIN_FUSE_MOUNT_MAX:-20000}"
+FUSE_MAX_RE='^([[:space:]]*mount_max[[:space:]]*=[[:space:]]*)([+-]?(0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*))'
+
+# fuse_mount_max FILE: the limit as fusermount3 takes it from FILE: its last
+# "mount_max = N" (# begins a comment, a last line that doesn't end isn't
+# read), 1000 without one; -1 is no limit.
+fuse_mount_max() {
+  local l n=1000
+  if [ -r "$1" ]; then
+    while IFS= read -r l; do
+      [[ "${l%%#*}" =~ $FUSE_MAX_RE ]] && n=$((BASH_REMATCH[2]))
+    done <"$1"
+  fi
+  printf '%s\n' "$n"
+}
+# fuse_conf_changes FILE: what FILE lacks, in words; nothing when it has both.
+fuse_conf_changes() {
+  local n out=''
+  n=$(fuse_mount_max "$1")
+  if [ "$n" != -1 ] && [ "$n" -lt "$FUSE_MOUNT_MAX" ]; then out="mount_max = $FUSE_MOUNT_MAX ($n so far; each encrypted volume of a tile is a FUSE mount)"; fi
+  grep -q '^user_allow_other$' "$1" 2>/dev/null || out="${out:+$out and }user_allow_other (container tiles' stores)"
+  printf '%s' "$out"
+}
+# fuse_conf_text FILE: FILE's text with both. A lower limit is changed where
+# it stands, what is missing comes at the end, every other line stays as it is.
+fuse_conf_text() {
+  local l i=0 at=-1 n=1000 other=0 lines=()
+  if [ -r "$1" ]; then
+    while IFS= read -r l || [ -n "$l" ]; do
+      if [[ "${l%%#*}" =~ $FUSE_MAX_RE ]]; then at=$i n=$((BASH_REMATCH[2])); fi
+      if [ "$l" = user_allow_other ]; then other=1; fi
+      lines[i]=$l i=$((i+1))
+    done <"$1"
+  fi
+  if [ "$n" != -1 ] && [ "$n" -lt "$FUSE_MOUNT_MAX" ]; then
+    if [ "$at" -ge 0 ]; then
+      [[ "${lines[at]}" =~ $FUSE_MAX_RE ]] && lines[at]="${BASH_REMATCH[1]}$FUSE_MOUNT_MAX${lines[at]:${#BASH_REMATCH[0]}}"
+    else lines[i]="mount_max = $FUSE_MOUNT_MAX" i=$((i+1)); fi
+  fi
+  if [ "$other" = 0 ]; then lines[i]=user_allow_other; fi
+  printf '%s\n' "${lines[@]}"
+}
+# fuse_conf_warn: what root has to do by hand (a user install, or a file the
+# installer can't write). The last line counts, so an added one is enough.
+fuse_conf_warn() {
+  local n add=''
+  [ -n "$(fuse_conf_changes "$FUSE_CONF")" ] || return 0
+  n=$(fuse_mount_max "$FUSE_CONF")
+  if [ "$n" != -1 ] && [ "$n" -lt "$FUSE_MOUNT_MAX" ]; then
+    warn "no more than $n FUSE mounts on this machine (mount_max in $FUSE_CONF), and each encrypted volume of a tile is one: past that no further tile with files starts"
+    add="\\nmount_max = $FUSE_MOUNT_MAX"
+  fi
+  if ! grep -q '^user_allow_other$' "$FUSE_CONF" 2>/dev/null; then
+    warn "container tiles (cap:containers) will need user_allow_other in $FUSE_CONF"
+    add="$add\\nuser_allow_other"
+  fi
+  warn "  run once as root:  printf '$add\\n' | sudo tee -a $FUSE_CONF"
+}
+# setup_fuse_conf writes it, whole or not at all: beside the old one and then
+# in its place, with its owner, mode and label. A file nobody can write (a
+# read-only /etc) is never why an install or an upgrade stops.
+setup_fuse_conf() { # system mode, fresh installs and upgrades alike
+  local new="$FUSE_CONF.xbin-new" todo
+  todo=$(fuse_conf_changes "$FUSE_CONF")
+  if [ -z "$todo" ]; then ok "$FUSE_CONF: mount_max = $(fuse_mount_max "$FUSE_CONF"), user_allow_other"; return 0; fi
+  if { if [ -e "$FUSE_CONF" ]; then cp -a "$FUSE_CONF" "$new"; else install -m 0644 /dev/null "$new"; fi &&
+    fuse_conf_text "$FUSE_CONF" >"$new.text" && cat "$new.text" >"$new" && mv -f "$new" "$FUSE_CONF"; } 2>/dev/null; then
+    ok "$FUSE_CONF: set $todo"
+  else
+    fuse_conf_warn
+  fi
+  rm -f "$new" "$new.text" 2>/dev/null || true
+}
+# END fuse.conf
 kvm_modprobe() { # load the CPU's KVM module (no-op without VT-x/AMD-V)
   if grep -qw vmx /proc/cpuinfo 2>/dev/null; then modprobe kvm_intel 2>/dev/null || true
   elif grep -qw svm /proc/cpuinfo 2>/dev/null; then modprobe kvm_amd 2>/dev/null || true; fi
@@ -1405,6 +1478,9 @@ build_plan() {
       plan setup_kvm "load + persist the KVM module and add $XBIN_USER to the kvm group (VM sandboxes)"
     fi
     plan setup_kernel "persist fuse+tun autoload + raise inotify watches$([ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ] && echo ' + lift the AppArmor userns restriction') (/etc/modules-load.d, /etc/sysctl.d)"
+    local fuse_todo; fuse_todo=$(fuse_conf_changes "$FUSE_CONF")
+    if [ -n "$fuse_todo" ]; then plan setup_fuse_conf "set in $FUSE_CONF: $fuse_todo; every other line stays"
+    else inplace "$FUSE_CONF: mount_max = $(fuse_mount_max "$FUSE_CONF"), user_allow_other"; fi
     aa_fuse_plan
     case "$AA_STATE" in
       write)

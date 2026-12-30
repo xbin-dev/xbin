@@ -590,6 +590,37 @@ export const listsCss = css`
     @media (max-width: 780px) { .mid-only { display: none; } }
 `;
 
+// how near the server is to its ends (tabs/capacity.js): a gauge a figure.
+// The bar's fill is what is now, the pale part what others take of the same
+// limit, the tick the highest of thirty days; its end is the limit, and where
+// there is none it runs out open. The colour says how near.
+export const capacityCss = css`
+    .cap { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0 0 12px; }
+    .cap-g { --cap: var(--bx-ok); box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px 10px;
+      background: var(--bx-panel); border: 1px solid var(--bx-border); border-radius: var(--bx-radius); }
+    .cap-g:has(.open) { --cap: var(--bx-info); }
+    .cap-g.warn { --cap: var(--bx-warn); border-color: var(--bx-warn); }
+    .cap-g.bad { --cap: var(--bx-danger); border-color: var(--bx-danger); }
+    .cap-h { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; justify-content: space-between; }
+    .cap-h .l { color: var(--bx-muted); white-space: nowrap; }
+    .cap-h .v { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); color: var(--bx-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .cap-h .v b { font-weight: 700; color: var(--bx-text); }
+    .cap-b { position: relative; margin: 2px 0; }
+    .cap-t { position: relative; height: 8px; box-sizing: border-box; overflow: hidden; background: var(--bx-panel-2);
+      border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); }
+    .cap-b.open .cap-t { border-right: 0; mask-image: linear-gradient(to right, black 82%, transparent); }
+    .cap-t .f { position: absolute; top: 0; bottom: 0; left: 0; min-width: 1px; background: var(--cap); }
+    .cap-t .f.rest { opacity: .35; }
+    .cap-b .m { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--bx-text); box-shadow: 0 0 0 1px var(--bx-panel); }
+    .cap-b .m.warn { background: var(--bx-warn); } .cap-b .m.bad { background: var(--bx-danger); }
+    .cap-w { display: flex; flex-wrap: wrap; gap: 0 10px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta);
+      color: var(--bx-muted); font-variant-numeric: tabular-nums; }
+    .cap-w > span { white-space: nowrap; }
+    .cap-w .x.warn { color: var(--bx-warn); }
+    /* two a row (a phone): an odd last one takes the row */
+    @media (max-width: 495px) { .cap-g:last-child:nth-child(odd) { grid-column: 1 / -1; } }
+`;
+
 // a session on several tiles, in both of the runtime group's lists (tabs/several.js, D441)
 export const severalCss = css`
     .mtname { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; overflow-wrap: anywhere; min-width: 0; } /* (a tile's name is one long word: it breaks before the table passes the edge) */

@@ -12,7 +12,10 @@
 //     sandboxes only on KVM;
 //   - what it hands to xbind's user and relabels: the trees it wrote (bin,
 //     rootfs, sdk) and the two directories themselves, never a walk of the
-//     prefix or of the workspace inside it.
+//     prefix or of the workspace inside it;
+//   - /etc/fuse.conf: the limit of FUSE mounts as fusermount3 reads it, raised
+//     where it is missing or lower, a higher one and every other line kept,
+//     and an install goes on where the file can't be written.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -370,4 +373,143 @@ test('no step of the installer walks the prefix or the workspace', () => {
   const walks = src.filter((l) => !/^\s*#/.test(l) && /\b(chown|chgrp|chmod|restorecon|chcon|setfacl)\b.*\s-[A-Za-z]*R\b/.test(l));
   assert.ok(walks.length > 0, 'the installer still hands its trees over');
   for (const l of walks) assert.doesNotMatch(l, /"\$(PREFIX|WORKSPACE)"/, l.trim());
+});
+
+// ---- /etc/fuse.conf ----------------------------------------------------------
+// hack/dev-setup.sh takes the same functions out of install.sh by their markers,
+// so they are cut out here the same way.
+const fuseLib = (() => {
+  const a = src.findIndex((l) => l.startsWith('# BEGIN fuse.conf')), b = src.findIndex((l) => l.startsWith('# END fuse.conf'));
+  assert.ok(a >= 0 && b > a, 'install.sh has its fuse.conf functions between two markers');
+  return src.slice(a, b + 1).join('\n');
+})();
+const fuse = (script, env = {}) => sh(`${fuseLib}\n${script}`, env);
+const maxOf = (text) => Number(fuse(`fuse_mount_max '${file(text)}'`).out);
+const HIGH = maxOf(null) && Number(fuse('echo "$FUSE_MOUNT_MAX"').out);
+
+// What Debian and Arch ship: every setting there is, commented out.
+const stockConf = `# The file /etc/fuse.conf allows for the following parameters:
+#
+#user_allow_other
+
+# mount_max = n - this option sets the maximum number of mounts.
+
+#mount_max = 1000
+`;
+
+test('fuse.conf: the limit is what fusermount3 reads', () => {
+  assert.equal(maxOf(null), 1000, 'no file: its default');
+  assert.equal(maxOf(''), 1000);
+  assert.equal(maxOf(stockConf), 1000, 'a comment sets nothing');
+  assert.equal(maxOf('mount_max = 5000\n'), 5000);
+  assert.equal(maxOf('  mount_max=5000   # ours\n'), 5000, 'its scanf takes any blanks, or none, and a comment after');
+  assert.equal(maxOf('mount_max = 5000\nmount_max = 200\n'), 200, 'the last one counts');
+  assert.equal(maxOf('mount_max = -1\n'), -1, 'no limit');
+  assert.equal(maxOf('mount_max = 0x1000\nuser_allow_other\n'), 4096, 'as C reads a number');
+  assert.equal(maxOf('mount_max = 010\n'), 8);
+  assert.equal(maxOf('mount_max = many\nmount_maximum = 7\n'), 1000, 'not a number, not the setting');
+  assert.equal(maxOf('mount_max = 5000'), 1000, "a last line that doesn't end isn't read");
+});
+
+// conf(text) → what setup_fuse_conf leaves of it, and what it said.
+function conf(text, env) {
+  const p = file(text);
+  const r = fuse(`FUSE_CONF='${p}'; echo "will: $(fuse_conf_changes "$FUSE_CONF")"; setup_fuse_conf; echo "left: $(fuse_conf_changes "$FUSE_CONF")"`, env);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /^left: $/m, 'nothing is left to do');
+  return { out: r.out, text: readFileSync(p, 'utf8'), changed: !/^will: $/m.test(r.out), path: p };
+}
+
+test('fuse.conf: a missing or a lower limit is raised, every other line stays', () => {
+  assert.ok(HIGH >= 10000, `a high one: ${HIGH}`);
+  const go = readFileSync(join(repo, 'internal/resenc/mountlimit.go'), 'utf8').match(/^\tWantMountMax = (\d+)$/m);
+  assert.equal(Number(go?.[1]), HIGH, 'what xbind and bx doctor tell people to set is what the installer sets');
+  const line = `mount_max = ${HIGH}\n`;
+  assert.equal(conf(null).text, `${line}user_allow_other\n`);
+  assert.equal(conf(stockConf).text, `${stockConf}${line}user_allow_other\n`);
+  // a lower one is changed where it stands, what the admin wrote beside it too
+  assert.equal(conf('# site\nmount_max = 200 # for the backup job\nuser_allow_other\n').text,
+    `# site\nmount_max = ${HIGH} # for the backup job\nuser_allow_other\n`);
+  // only the line that counts: the last
+  assert.equal(conf('mount_max = 100\nuser_allow_other\nmount_max = 300\n').text, `mount_max = 100\nuser_allow_other\n${line}`);
+  const once = conf(stockConf);
+  assert.equal(conf(once.text).text, once.text, 'a second run changes nothing');
+  assert.equal(conf(once.text).changed, false);
+});
+
+test('fuse.conf: a higher limit, and none, are kept', () => {
+  for (const n of [HIGH, HIGH + 1, 1000000, -1]) {
+    const t = `user_allow_other\nmount_max = ${n}\n`;
+    const r = conf(t);
+    assert.equal(r.text, t, `mount_max = ${n}`);
+    assert.equal(r.changed, false);
+  }
+  // the other setting alone is still added
+  assert.equal(conf('mount_max = 1000000\n').text, 'mount_max = 1000000\nuser_allow_other\n');
+});
+
+test("fuse.conf: a last line that doesn't end is ended, not glued to ours", () => {
+  // fusermount3 reads no line without its end, so a plain append broke both
+  assert.equal(conf('user_allow_other').text, `user_allow_other\nmount_max = ${HIGH}\n`);
+  assert.equal(conf('user_allow_other\nmount_max = 1000000').text, 'user_allow_other\nmount_max = 1000000\n', "the admin's own number counts from now on");
+});
+
+test('fuse.conf: XBIN_FUSE_MOUNT_MAX names another number', () => {
+  assert.match(conf(stockConf, { XBIN_FUSE_MOUNT_MAX: '3000' }).text, /^mount_max = 3000$/m);
+  assert.match(conf('mount_max = 5000\nuser_allow_other\n', { XBIN_FUSE_MOUNT_MAX: '3000' }).text, /^mount_max = 5000$/m, 'still never lowered');
+});
+
+test('fuse.conf: its mode is kept, a new one is readable by everybody, a link stays a link', () => {
+  const mode = (p) => sh(`stat -c %a '${p}' 2>/dev/null || stat -f %Lp '${p}'`).out.trim();
+  const kept = file(stockConf);
+  sh(`chmod 640 '${kept}'`);
+  fuse(`FUSE_CONF='${kept}'; umask 077; setup_fuse_conf`);
+  assert.equal(mode(kept), '640');
+  const made = join(dir, 'made.conf');
+  fuse(`FUSE_CONF='${made}'; umask 077; setup_fuse_conf`);
+  assert.equal(mode(made), '644', 'fusermount3 opens it as the user who mounts');
+  const target = file(stockConf), link = join(dir, 'link.conf');
+  sh(`ln -s '${target}' '${link}'`);
+  fuse(`FUSE_CONF='${link}'; setup_fuse_conf`);
+  assert.equal(sh(`readlink '${link}'`).out.trim(), target);
+  assert.match(readFileSync(target, 'utf8'), new RegExp(`^mount_max = ${HIGH}$`, 'm'));
+  assert.equal(sh(`ls '${dir}' | grep -c xbin-new || true`).out.trim(), '0', 'nothing is left beside it');
+});
+
+test("fuse.conf: where it can't be written the install goes on and says what root can do", { skip: process.getuid?.() === 0 && 'root writes everywhere' }, () => {
+  const ro = join(dir, 'ro');
+  mkdirSync(ro);
+  writeFileSync(join(ro, 'fuse.conf'), stockConf);
+  sh(`chmod 555 '${ro}'; chmod 444 '${ro}/fuse.conf'`);
+  const r = fuse(`FUSE_CONF='${ro}/fuse.conf'; setup_fuse_conf; echo went on`);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /went on/);
+  assert.match(r.out, new RegExp(`mount_max = ${HIGH}`));
+  assert.equal(readFileSync(join(ro, 'fuse.conf'), 'utf8'), stockConf);
+  sh(`chmod 755 '${ro}'`);
+});
+
+test('fuse.conf: a user install is told the commands, and they work when pasted', () => {
+  const p = file('user_allow_other'); // and its last line doesn't end
+  const r = fuse(`FUSE_CONF='${p}'; fuse_conf_warn`);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /mount_max/);
+  const cmd = r.out.slice(r.out.indexOf('printf '), r.out.indexOf('\n', r.out.indexOf('printf ')));
+  assert.match(cmd, /sudo tee -a /);
+  execFileSync('bash', ['-c', cmd.replace('sudo ', '')], { stdio: 'ignore' });
+  assert.equal(maxOf(readFileSync(p, 'utf8')), HIGH);
+  assert.match(readFileSync(p, 'utf8'), /^user_allow_other$/m);
+  assert.equal(fuse(`FUSE_CONF='${p}'; fuse_conf_warn`).out, '', 'then there is nothing to say');
+  // a system install plans the step, a user install only says it
+  assert.match(fn('preflight_user'), /fuse_conf_warn/);
+  assert.match(fn('build_plan'), /plan setup_fuse_conf/);
+});
+
+test('fuse.conf: the development setup takes the same functions', () => {
+  const dev = readFileSync(join(repo, 'hack/dev-setup.sh'), 'utf8');
+  const cut = dev.match(/^eval "\$\(sed -n '([^']+)' "\$repo\/deploy\/install\.sh"\)"$/m);
+  assert.ok(cut, 'hack/dev-setup.sh cuts them out of deploy/install.sh');
+  assert.equal(execFileSync('sed', ['-n', cut[1], join(repo, 'deploy/install.sh')], { encoding: 'utf8' }).trimEnd(), fuseLib);
+  assert.match(dev, /fuse_conf_changes/);
+  assert.match(dev, /setup_fuse_conf/);
 });

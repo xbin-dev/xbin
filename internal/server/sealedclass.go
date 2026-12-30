@@ -554,6 +554,7 @@ var sealedRules = map[string]SealedRule{
 	"GET /branding":                                        {Class: SealedNoTile},
 	"GET /builtins":                                        {Class: SealedNoTile},
 	"GET /builtins/updates":                                {Class: SealedNoTile},
+	"GET /capacity":                                        {Class: SealedNoTile},
 	"GET /chrome":                                          {Class: SealedNoTile},
 	"GET /code/prs/summary":                                {Class: SealedNoTile},
 	"GET /defaults":                                        {Class: SealedNoTile},

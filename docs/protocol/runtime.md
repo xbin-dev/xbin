@@ -4,8 +4,9 @@ Part of the [protocol reference](/docs/protocol.md), which holds the
 conventions every route shares (authentication, tokens, headers) and the
 index of these topic pages. This page:
 what is running and how it is doing — status, backends, the
-runtime view, GPUs, Go build versions, VM sandboxes, the sandbox inventory,
-a tile's metrics and logs, and workspace alerts.
+runtime view, how near the server is to its ends, GPUs, Go build versions,
+VM sandboxes, the sandbox inventory, a tile's metrics and logs, and
+workspace alerts.
 
 Rows are paths below `/api/xbin/`; the words before the first full stop
 of a row say who may call it.
@@ -177,6 +178,15 @@ GET    /runtime                    admin. full runtime visibility →
                                    no is "nothing installed says so", never
                                    "no update available". An older xbind
                                    sends no hostKernel
+GET    /capacity                   admin. how near this server is to its
+                                   ends (§The server's figures, below) →
+                                   {at, since?, people:{…figure,
+                                   capsHit:{today,days30,at?}},
+                                   backends, volumes, fuseMounts, requests,
+                                   memory:{…figure, inUse}}, each a figure
+                                   {now, today:{high,at?}, days30:{high,
+                                   at?}, limit?, near?}. An older xbind has
+                                   no such route (404)
 GET    /gpus                       admin. host NVIDIA GPUs for gpu:* grants and
                                    the terminal picker → {gpus:[{index,uuid,
                                    name,node}]}
@@ -598,6 +608,38 @@ GET    /logs?component=<p>         admin, the tile itself, or a user with
                                    once the reader may no longer read it —
                                    a share that ended or was revoked
 ```
+
+## The server's figures
+
+`GET /capacity` says how near the server is to its ends, for administrators.
+Each figure is what it is `now`, its highest value `today` and in the last
+thirty days (`days30`) with the time it was reached (`at`, unix seconds;
+absent while the figure was never above 0), and the `limit` where there is
+one. `near` is `true` once `now` or the highest of the thirty days is at
+80 % of the limit; it is absent otherwise.
+
+| figure | what it counts | limit |
+|---|---|---|
+| `people` | people's own instances of partitioned tiles that run at once | how many may run in the workspace: an administrator's number, else what the server's memory gives ([partitions.md](/docs/partitions.md)) |
+| `backends` | backends that run: every deployment's, people's instances among them | |
+| `volumes` | encrypted volumes that are mounted | (each is a FUSE mount) |
+| `fuseMounts` | FUSE mounts on the server: the volumes, and other programs' | `mount_max` in `/etc/fuse.conf`, 1,000 where it isn't set ([resources.md](/docs/resources.md) §Encryption at rest); none where xbind runs as root |
+| `requests` | calls sent on to tiles' backends in a minute; `now` is the last whole minute | |
+| `memory` | bytes the backends hold that the kernel can't take back: not their programs' pages or files they read | the server's memory, or less where a cgroup caps xbind |
+
+`people.capsHit` counts the starts of people's instances that met a limit,
+the workspace's or their tile's: refused, put off, or given the place of
+somebody's quiet instance — `today`, in `days30`, and when the last one was
+(`at`). `memory.inUse` is what everything on the server takes now, the
+backends included.
+
+A day begins at midnight on the server's own clock, and the thirty include
+today. xbind looks at the figures every 10 s while anything runs, at the
+memory and at other programs' mounts once a minute; the most volumes at
+once and the busiest minute are never missed between two looks. The highs
+are kept in `.xbin/hist/capacity.json`, written at most every 10 minutes and
+only when one grew, and as xbind stops; `since` is when they began. `bx
+doctor` and the admin console (runtime → resources) show them.
 
 ## A tile's runtime
 

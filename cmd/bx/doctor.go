@@ -280,6 +280,7 @@ func cmdDoctor() error {
 		doctorBackupKeys(warn, ok)
 		doctorPartitionEdges()         // edges between partitioned tiles, for review (partitionconsent.go)
 		doctorPartitions(ws, warn, ok) // modes, isolation, trust, binds, orphans (doctor_partitions.go)
+		doctorCapacity(warn, ok)       // how near the server is to its ends (doctor_capacity.go)
 	}
 
 	// go.work ownership.

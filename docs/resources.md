@@ -105,6 +105,22 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
 
   then restart xbind (`sudo systemctl restart xbin`) so it mounts them now
   rather than at its next reprovision.
+- **A server has a limit of FUSE mounts, and each volume is one.**
+  `fusermount3` refuses a user that isn't root another mount once the server
+  has `mount_max` of them (`/etc/fuse.conf`), everybody's counted: 1,000
+  where the file doesn't say. The tile whose volume would come next is held
+  and says "the server's limit of FUSE mounts is reached: mount_max in
+  /etc/fuse.conf". The system installer sets 20,000, at an upgrade too, and
+  keeps a higher number; for a user install root adds the line once:
+
+  ```sh
+  printf '\nmount_max = 20000\n' | sudo tee -a /etc/fuse.conf
+  ```
+
+  The file is read at every mount: a volume that was refused is mounted at
+  xbind's next reprovision, when a tile's files change, or at once after a
+  restart. `bx doctor` and the admin console (runtime → resources) say how
+  near the limit is. An xbind that runs as root has none.
 - **Backups are sealed.** `bx backup` reads the *decrypted* data and xbind
   seals every archive itself under a backup key the vault's data key wraps
   (AES-256-GCM), so the archiver tile only ever holds ciphertext; a plain

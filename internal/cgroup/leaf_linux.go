@@ -350,9 +350,12 @@ func ReadHeld(dir string) (n int64, ok bool) {
 		return 0, false
 	}
 	n, _ = strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
-	stat := filepath.Join(dir, "memory.stat")
-	for _, k := range []string{"inactive_file", "active_file", "slab_reclaimable"} {
-		n -= eventCount(stat, k)
+	for _, ln := range strings.Split(readStr(filepath.Join(dir, "memory.stat")), "\n") {
+		switch k, v, _ := strings.Cut(ln, " "); k {
+		case "inactive_file", "active_file", "slab_reclaimable":
+			back, _ := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+			n -= back
+		}
 	}
 	return max(n, 0), true
 }

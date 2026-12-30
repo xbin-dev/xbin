@@ -27,7 +27,11 @@ The router (`admin.js`, `GROUPS`) and one element per tab under `tabs/`
   uses and what uses it, each a link to that row, who can reach it and the
   backend's sandbox, process, namespaces and egress; code & history
   drill-in; D323), *resources* (two tabs, `#resources` and
-  `#resources/tab=brokered`: live usage — host health, the active
+  `#resources/tab=brokered`: live usage — host health, how near the server
+  is to its ends (a gauge each for people's instances at once, backends,
+  encrypted volumes, requests a minute and the backends' memory: now, the
+  highest of 30 days as a mark, the limit as the end; `GET /capacity`,
+  nothing on an xbind without it), the active
   sandboxes, workspace totals, live per-tile stats and, under them, the
   running sessions on several tiles with theirs (`stats.several`, D441:
   in no tile's use and not in the totals) — and the brokered
@@ -119,7 +123,7 @@ Every other tab is the page, in the view's ⋯. Addresses: `#now`,
 ## Endpoints used
 
 All under `/api/xbin`, gated by owner-or-`xbin:admin` unless
-/docs/protocol.md says otherwise: `/auth-overview`, `/runtime`,
+/docs/protocol.md says otherwise: `/auth-overview`, `/runtime`, `/capacity`,
 `/sandboxes`, `/term/sessions/<id>` (DELETE alone: Stop), `/vm`, `/vm/policy`, `/alerts`, `/access`, `/access-matrix`,
 `/access-requests`, `/lifecycle`, `/components`, `/code/tree`,
 `/code/file`, `/git/log`, `/git/diff`, `/backup`, `/backups`,

@@ -47,6 +47,7 @@ func (st *State) registerTileRuntimeHist(srv *server.Server) {
 	rd := tileRuntimeReads{hist: h, reg: st.Reg, running: st.Run.HistRunning, limits: st.Run.HistLimits}
 	srv.RegisterAPI("GET /tiles/runtime", rd.history)
 	srv.RegisterAPI("GET /tiles/runtime/peers", rd.peers)
+	st.registerCapacity(srv, h) // the server's own figures, off the same slow tick (capacity.go)
 }
 
 // tileHistory is st's tile history (nil before the route table).

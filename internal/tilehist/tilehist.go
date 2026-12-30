@@ -4,7 +4,8 @@
 // one bounded table of edges between a tile and its peers. Everything is
 // in memory; the 24h and 30d rings, the marks and the edge table are kept
 // in .xbin/hist/ (persist.go), read the first time they are needed — never
-// at boot, never by listing the directory.
+// at boot, never by listing the directory. Beside the tiles' it keeps the
+// whole server's highest values of each day (highs.go).
 //
 // The proxy counts each request it forwards (Request), the runner reports
 // each start and stop with its cause (Mark), and one slow tick samples the
@@ -113,9 +114,11 @@ type Store struct {
 	mu    sync.RWMutex
 	tiles map[string]*tile
 
-	edges edgeTable
-	disk  diskState // persist.go
-	samp  sampler   // sample.go
+	edges  edgeTable
+	disk   diskState   // persist.go
+	samp   sampler     // sample.go
+	highs  highs       // the server's daily highs (highs.go)
+	minute minuteCount // … one of which is the proxy's busiest minute
 
 	flushArmed atomic.Bool
 	closed     atomic.Bool
@@ -204,6 +207,7 @@ func (s *Store) Request(tilePath, peer string, status int, dur time.Duration, by
 		e = 1
 	}
 	s.edges.add(edgeKey{from: peer, to: tilePath, kind: kindAPI}, sec, edgeCounts{req: 1, err: e, bytes: uint64(max(bytes, 0))})
+	s.minute.add(sec)
 	s.armFlush()
 }
 

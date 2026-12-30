@@ -7,7 +7,8 @@
 //      focus; on resources a figure opens the sandboxes tab filtered; one
 //      cursor across the resources tab's charts (D389): hovering the CPU
 //      total puts it on every chart of the tab, a tile's cells included, and
-//      leaving clears it on all.
+//      leaving clears it on all; the gauges of how near the server is to its
+//      ends say what GET /capacity says.
 //   B. sandboxes: a figure filters the listing (said, one click clears, in
 //      the hash), the isolation figure, the order, the listing folded past
 //      100 rows (routed: 150 rows) with a group opened by keyboard.
@@ -146,6 +147,19 @@ async function adminRuntime(browser) {
   check(tipShown && !tipsElsewhere, 'resources: the tooltip on the chart under the pointer only');
   await p.mouse.move(2, 2);
   check(await until(async () => (await tabCharts()).every((c) => c.cursor === null && !c.on), 5000), 'resources: leaving clears the cursor on every chart');
+  // resources: how near the server is to its ends (GET /capacity) — a gauge a
+  // figure, each saying the route's own number, its limit and its highs
+  const num = (n) => n.toLocaleString('en-US');
+  let gauges = [], cap = {};
+  const told = await until(async () => {
+    cap = await api('/capacity');
+    gauges = await p.locator('[data-cap-block] [data-cap]').evaluateAll((els) => els.map((e) => ({ id: e.dataset.cap, now: e.querySelector('.v b').textContent, says: e.getAttribute('aria-valuetext') })));
+    const g = Object.fromEntries(gauges.map((x) => [x.id, x]));
+    return gauges.length === 5 && cap.backends.now >= 1 && g.backends.now === num(cap.backends.now) && g.people.says.startsWith(`${num(cap.people.now)} of ${num(cap.people.limit)}, `)
+      && g.backends.says.includes(`${num(cap.backends.today.high)} today`) && (!cap.fuseMounts.limit || g.volumes.says.startsWith(`${num(cap.volumes.now)} of ${num(cap.fuseMounts.limit)}, `));
+  }, 25000);
+  check(told, `resources: the gauges say GET /capacity's numbers (${JSON.stringify(gauges)}; ${JSON.stringify(cap)})`);
+  check(cap.backends?.today?.high >= cap.backends?.now && cap.memory?.limit > 0 && cap.memory?.inUse > 0, 'the highs are never below what is now; the server\'s memory is known');
   // resources: a figure opens the sandboxes tab filtered by its class
   await p.locator('bx-admin-active [data-active-fig="terminals"]').click();
   check(await until(async () => /^#sandboxes\/cls=terminals$/.test(await p.evaluate(() => location.hash))), 'resources: a class figure opens runtime → sandboxes filtered by it');

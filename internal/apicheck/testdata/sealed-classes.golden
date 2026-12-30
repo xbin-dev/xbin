@@ -93,6 +93,7 @@ GET /branding	no-tile
 GET /builtins	no-tile
 GET /builtins/updates	no-tile
 GET /bus/subscriptions	handled
+GET /capacity	no-tile
 GET /checkpoints/{rest...}	refused	path
 GET /chrome	no-tile
 GET /code/file	refused	?component
