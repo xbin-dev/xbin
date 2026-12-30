@@ -10,10 +10,8 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/apptunnel"
@@ -361,22 +359,6 @@ func changedComponents(reg *registry.Registry, paths []string) (reload map[strin
 		}
 	}
 	return reload, restart
-}
-
-// reapZombies handles PID-1 duty: adopt and reap orphaned grandchildren.
-// Our own exec.Cmd Waits race benignly (they get ECHILD and treat it as exit).
-func reapZombies() {
-	c := make(chan os.Signal, 16)
-	signal.Notify(c, syscall.SIGCHLD)
-	for range c {
-		for {
-			var ws syscall.WaitStatus
-			pid, err := syscall.Wait4(-1, &ws, syscall.WNOHANG, nil)
-			if pid <= 0 || err != nil {
-				break
-			}
-		}
-	}
 }
 
 // ingressTLSConfig serves the BYO cert pair, re-loading it when the cert

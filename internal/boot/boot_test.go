@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"sort"
 	"strings"
@@ -286,6 +287,9 @@ func TestLegacyWorkspaceBootsTwiceInProcess(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(ws, ".xbin", "aside")); !os.IsNotExist(err) {
 		t.Errorf("a boot moved something aside: %v", err)
+	}
+	if was := debug.SetMaxThreads(maxThreads); was != maxThreads { // a workspace with networks for thousands doesn't end xbind
+		t.Errorf("a boot left Go's limit of threads at %d, want %d", was, maxThreads)
 	}
 }
 

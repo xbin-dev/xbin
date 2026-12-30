@@ -10,6 +10,8 @@ import (
 	"syscall"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/xbin-dev/xbin/internal/sandbox"
 )
 
 // maxPidNSDepth is the kernel's limit on nested pid namespaces
@@ -68,7 +70,7 @@ func listenerOf(c *net.UnixConn, ns *os.File) error {
 		return fmt.Errorf("%w: its listening process (pid %d) can't be looked at: %v", errNotThisGeneration, cred.Pid, err)
 	}
 	defer func() { unix.Close(nsfd) }()
-	if pidfd >= 0 && pidfdExited(pidfd) {
+	if pidfd >= 0 && sandbox.PidfdEnded(pidfd) {
 		return fmt.Errorf("%w: its listening process (pid %d) has ended", errNotThisGeneration, cred.Pid)
 	}
 	for depth := 0; depth <= maxPidNSDepth; depth++ {
@@ -87,16 +89,4 @@ func listenerOf(c *net.UnixConn, ns *os.File) error {
 		nsfd = parent
 	}
 	return fmt.Errorf("%w (its listening process, pid %d, is outside the generation's sandbox)", errNotThisGeneration, cred.Pid)
-}
-
-// pidfdExited reports whether the process pidfd refers to has ended: a pidfd
-// polls readable then.
-func pidfdExited(pidfd int) bool {
-	for {
-		n, err := unix.Poll([]unix.PollFd{{Fd: int32(pidfd), Events: unix.POLLIN}}, 0)
-		if errors.Is(err, unix.EINTR) {
-			continue
-		}
-		return err != nil || n > 0
-	}
 }

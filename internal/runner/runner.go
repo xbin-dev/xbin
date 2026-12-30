@@ -612,7 +612,7 @@ func (r *Runner) startDeployment(c *registry.Component, dep, bin string, gen int
 	}
 
 	go func() {
-		_ = cmd.Wait()
+		_ = sandbox.Wait(cmd)
 		if ns := inst.listen.pidns; ns != nil {
 			ns.Close() // a dial of the ended generation now fails its listener check
 		}

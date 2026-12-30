@@ -255,6 +255,7 @@ func prepare(cfg *Config) (*State, error) {
 	if st.priv == nil {
 		st.priv = OSPrivileges{}
 	}
+	allowThreads() // threads.go
 	if os.Getpid() == 1 {
 		go reapZombies()
 	}

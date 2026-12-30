@@ -169,7 +169,7 @@ func StartTTY(c Cmd, cols, rows int) (*Proc, error) {
 	p := &Proc{tty: tty, done: make(chan struct{}), kill: kill, code: -1}
 	stop := context.AfterFunc(ctx, kill) // the deadline
 	go func() {
-		err := cmd.Wait()
+		err := sandbox.Wait(cmd)
 		stop()
 		cancel()
 		code := -1
