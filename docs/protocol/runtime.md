@@ -647,18 +647,19 @@ one. `near` is `true` once `now` or the highest of the thirty days is at
 
 | figure | what it counts | limit |
 |---|---|---|
-| `people` | people's own instances of partitioned tiles that run at once | how many may run in the workspace: an administrator's number, else what the server's memory gives ([partitions.md](/docs/partitions.md)) |
+| `people` | people's own instances of partitioned tiles that run at once | the number an administrator set for the workspace; without one the memory they take limits them ([partitions.md](/docs/partitions.md), *Limits*), and `capsHit` says how often it did |
 | `backends` | backends that run: every deployment's, people's instances among them | |
 | `volumes` | encrypted volumes that are mounted | (each is a FUSE mount) |
 | `fuseMounts` | FUSE mounts on the server: the volumes, and other programs' | `mount_max` in `/etc/fuse.conf`, 1,000 where it isn't set ([resources.md](/docs/resources.md) §Encryption at rest); none where xbind runs as root |
 | `requests` | calls sent on to tiles' backends in a minute; `now` is the last whole minute | |
 | `memory` | bytes the backends hold that the kernel can't take back: not their programs' pages or files they read | the server's memory, or less where a cgroup caps xbind |
 
-`people.capsHit` counts the starts of people's instances that met a limit,
-the workspace's or their tile's: refused, put off, or given the place of
-somebody's quiet instance — `today`, in `days30`, and when the last one was
-(`at`). `memory.inUse` is what everything on the server takes now, the
-backends included.
+`people.capsHit` counts how often there was no room for people's instances,
+in the workspace or in one tile: a start was refused, put off or given the
+place of somebody's quiet instance, or a quiet one was stopped because the
+server was short of memory. It has the count of `today`, of `days30` and the
+time of the last one (`at`). `memory.inUse` is what everything on the server
+takes now, the backends included.
 
 A day begins at midnight on the server's own clock, and the thirty include
 today. xbind looks at the figures every 10 s while anything runs, at the

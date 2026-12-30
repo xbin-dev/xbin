@@ -60,7 +60,7 @@ func TestCapacity(t *testing.T) {
 		d.Must(t, "GET", "/api/xbin/capacity", nil, 200).Decode(t, &a)
 		return a
 	}
-	if a := read(); a.People.Now != 0 || a.People.Limit <= 0 || a.Memory.Limit != runner.HostMemory() || a.FuseMounts.Limit != int64(resenc.MountMax()) {
+	if a := read(); a.People.Now != 0 || a.People.Limit != 0 || a.Memory.Limit != runner.HostMemory() || a.FuseMounts.Limit != int64(resenc.MountMax()) {
 		t.Errorf("before anybody came: %+v", a)
 	}
 	psWrite(t, d, psTile, `["user", "global"]`)

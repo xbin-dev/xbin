@@ -42,7 +42,7 @@ func doctorCapacity(warn, ok func(string, ...any)) {
 		f      serverFigure
 		advice string
 	}{
-		{"people at once", figs.People, "past it a start is refused, or ends somebody's quiet instance: more memory raises it, bx partition limits --max-running <n> sets another"},
+		{"people at once", figs.People, "past it a start is refused or ends somebody's quiet instance: bx partition limits --max-running <n> sets another number, 0 leaves it to the server's memory"},
 		{"backends", figs.Backends, ""},
 		{"encrypted volumes", figs.Volumes, ""},
 		{"FUSE mounts", figs.FuseMounts, mountAdvice(figs.FuseMounts.Limit)},

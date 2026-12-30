@@ -57,7 +57,7 @@ type capacitySources struct {
 	volumes   func() (now int, most resenc.Most) // the encrypted volumes, and the most since the last call
 	others    func() int                         // FUSE mounts that aren't those: read slowly
 	mountMax  func() int                         // the server's limit of FUSE mounts, 0: none
-	peopleMax func() int                         // how many people's instances may run in the workspace
+	peopleMax func() int                         // the number of people's instances an admin set for the workspace, 0: none
 	memory    func() (total, free int64)         // the server's, bytes: read slowly
 }
 
@@ -102,13 +102,11 @@ func (st *State) registerCapacity(srv *server.Server, h *tilehist.Store) {
 		volumes:  st.Broker.OpenVolumes,
 		others:   st.Broker.OtherFuseMounts,
 		mountMax: resenc.MountMax,
-		peopleMax: func() int { // an admin's number, else how many the memory has room for as things are now
-			if _, set := st.Broker.PartitionCaps(""); set > 0 {
-				return set
-			}
-			return st.Run.PartitionRoom("").All.Fits
-		},
-		memory: func() (total, free int64) { return hostMachine.memory(), hostMachine.available() },
+		// Without a number the memory they take limits people's instances: how
+		// many more fit moves with each that starts and isn't an end to be near
+		// of. That it was reached is what capHits counts.
+		peopleMax: func() int { _, set := st.Broker.PartitionCaps(""); return set },
+		memory:    func() (total, free int64) { return hostMachine.memory(), hostMachine.available() },
 	})
 	srv.RegisterAPI("GET /capacity", c.serve)
 }
@@ -171,9 +169,10 @@ type figure struct {
 	Near   bool  `json:"near,omitempty"` // now, or the highest of the thirty days, is at nearPercent of the limit or past it
 }
 
-// capsHit counts the starts of people's instances that met a cap, the
-// workspace's or their tile's: refused, put off, or given the place of
-// somebody's quiet instance (runner.PartitionCapHits).
+// capsHit counts how often there was no room for people's instances, in the
+// workspace or in one tile: a start was refused, put off or given the place of
+// somebody's quiet instance, or a quiet one stopped because the server was
+// short of memory (runner.PartitionCapHits).
 type capsHit struct {
 	Today  int64 `json:"today"`
 	Days30 int64 `json:"days30"`

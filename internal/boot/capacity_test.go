@@ -312,8 +312,20 @@ func TestCapacityBooted(t *testing.T) {
 	if a.Memory.Limit != testMemTotal || a.Memory.InUse != testMemTotal-testMemFree {
 		t.Errorf("memory: %+v, want the machine's %d, %d of it free", a.Memory, int64(testMemTotal), int64(testMemFree))
 	}
-	if a.FuseMounts.Limit != int64(resenc.MountMax()) || a.People.Limit <= 0 || a.At == 0 {
+	if a.FuseMounts.Limit != int64(resenc.MountMax()) || a.At == 0 {
 		t.Errorf("the limits: %s", body)
+	}
+	// how many people's instances the memory has room for moves with every one
+	// that starts: only a number that an admin set is a limit to be near of
+	if a.People.Limit != 0 {
+		t.Errorf("nobody set a number of people's instances: %s", body)
+	}
+	if code, body := d.post(t, "/api/xbin/partitions/limits", `{"maxRunning":21}`, "Bearer "+d.owner); code != http.StatusOK {
+		t.Fatalf("POST /partitions/limits: %d %s", code, body)
+	}
+	_, body = d.do(t, "GET", "/api/xbin/capacity", "Bearer "+d.owner)
+	if a = (capacityAnswer{}); json.Unmarshal(body, &a) != nil || a.People.Limit != 21 {
+		t.Errorf("21 set for the workspace: %s", body)
 	}
 	for _, k := range []string{`"people"`, `"backends"`, `"volumes"`, `"fuseMounts"`, `"requests"`, `"memory"`, `"capsHit"`, `"today"`, `"days30"`} {
 		if !strings.Contains(string(body), k) {

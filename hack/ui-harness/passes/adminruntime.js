@@ -155,7 +155,7 @@ async function adminRuntime(browser) {
     cap = await api('/capacity');
     gauges = await p.locator('[data-cap-block] [data-cap]').evaluateAll((els) => els.map((e) => ({ id: e.dataset.cap, now: e.querySelector('.v b').textContent, says: e.getAttribute('aria-valuetext') })));
     const g = Object.fromEntries(gauges.map((x) => [x.id, x]));
-    return gauges.length === 5 && cap.backends.now >= 1 && g.backends.now === num(cap.backends.now) && g.people.says.startsWith(`${num(cap.people.now)} of ${num(cap.people.limit)}, `)
+    return gauges.length === 5 && cap.backends.now >= 1 && g.backends.now === num(cap.backends.now) && g.people.says.startsWith(`${num(cap.people.now)}, `)
       && g.backends.says.includes(`${num(cap.backends.today.high)} today`) && (!cap.fuseMounts.limit || g.volumes.says.startsWith(`${num(cap.volumes.now)} of ${num(cap.fuseMounts.limit)}, `));
   }, 25000);
   check(told, `resources: the gauges say GET /capacity's numbers (${JSON.stringify(gauges)}; ${JSON.stringify(cap)})`);
