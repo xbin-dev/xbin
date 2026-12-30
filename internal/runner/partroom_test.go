@@ -251,6 +251,12 @@ func TestPartitionRoomNumbersWin(t *testing.T) {
 	if n := 1 + w.fill(1, 100); n != 40 {
 		t.Errorf("%d people with a cap of 40 and no memory", n)
 	}
+	// a tile's number alone leaves the workspace to the memory: eight in all in any case
+	alone := newRoomWorld(t, 1<<30, 0, 300*mb)
+	alone.r.PartitionCapsFor = func(string) (int, int) { return 40, 0 }
+	if n := alone.fill(0, 50); n != 8 {
+		t.Errorf("%d people with a cap of 40 for the tile, none for the workspace, and no memory; want 8", n)
+	}
 	// a cap that was lowered under who runs: they stay until somebody comes
 	w.r.PartitionCapsFor = func(string) (int, int) { return 38, 60 }
 	w.f.advance(partitionInUse)

@@ -1187,7 +1187,8 @@ server's memory is the machine's, or xbind's own limit where it runs in a cgroup
   connected to, and none that anything called in the last 2 minutes. The next
   request starts them again; their data stays.
 - **A number instead.** An admin can set how many run at once, for a tile or the
-  workspace: that many then, whatever they take. A tile manager's number for
+  workspace: that many then, whatever they take. A tile's number leaves the
+  workspace's limit as it is, its memory or a number. A tile manager's number for
   their own tile only lowers what there is: no more than that many, and no more
   than the memory or an admin's number allows. The admin console (Runtime,
   Partitions), `bx partition limits <tile>` and `GET /api/xbin/partitions?tile=`
