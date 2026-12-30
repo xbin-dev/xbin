@@ -147,6 +147,28 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   reading it, and a save under way then failed with "transport endpoint is
   not connected". D274; [isolation.md](/docs/isolation.md) §The backend
   sandbox.)
+- **What a power cut leaves.** What was `fsync`ed is there, with its name
+  and the folders it is in, as in a plain directory. What was being written
+  at that moment is old, new or lost. One thing is different: a volume is
+  encrypted in blocks of 4,096 bytes, and one that was written only half
+  can't be read at all. That is an I/O error (`EIO`), where a plain file
+  would have garbled bytes. SQLite is made for garbled bytes there and not
+  for an error, so xbin's gocryptfs reads such a block as zeros wherever
+  SQLite then puts it right by itself: the beginning of a rollback journal,
+  the first page of a database with its journal or log beside it, and a
+  `-shm` file. That goes for databases with pages of 4,096 bytes, SQLite's
+  default, or more. Any other block stays an error. The same when a
+  volume's gocryptfs is killed.
+- **When a file can't be read.** The program that reads it gets `EIO`.
+  xbind's log says which tile, resource, file and block it was, and admins
+  get an alert (kind `unreadable-file` in `GET /alerts`): once for each file
+  while xbind runs, until one of them dismisses it. Look before you restore
+  anything: a database may be whole all the same, because SQLite doesn't
+  need every block of a log, or of a page nothing is stored in
+  (`sqlite3 <file> 'PRAGMA integrity_check'` in the tile's terminal says
+  whether it is). If it isn't, a backup brings the file back; nothing else
+  does. Of a person's partition the log and the alert say whose it is and
+  which resource, never a file.
 
 `--insecure-vault` (or `--no-auth`) leaves the vault without a key: secrets
 are stored plaintext, and a component that uses a `filesystem`, `sqlite` or

@@ -359,6 +359,7 @@ var routeClasses = map[string]RouteClass{
 	"GET /go-build-versions":                   PrimaryOnly,
 	"POST /go-build-versions/check":            PrimaryOnly,
 	"POST /go-build-versions/dismiss":          PrimaryOnly,
+	"POST /unreadable-files/dismiss":           PrimaryOnly,
 	"PUT /vm/policy":                           PrimaryOnly,
 	"POST /auth-rotate-token":                  PrimaryOnly,
 	"POST /impersonate":                        PrimaryOnly,

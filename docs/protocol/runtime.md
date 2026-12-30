@@ -1035,6 +1035,18 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    registered, to admins and the shell an
                                    admin drives; no dismiss (it goes when
                                    push is on or nothing is registered).
+                                   Kind unreadable-file (warn): a program
+                                   read a file of an encrypted volume and
+                                   got an I/O error, to admins and the
+                                   shell an admin drives. The message says
+                                   the tile, the resource and the file; of
+                                   a person's partition whose it is and
+                                   the resource, never a name in it. tile
+                                   is the volume's scope. Each file once
+                                   while xbind runs, ten at once; dismiss
+                                   /unreadable-files/dismiss?id=<n>
+                                   (/docs/resources.md §Encryption at
+                                   rest).
                                    An alert about a deployment's data beyond
                                    the primary's main carries deployment (the
                                    data's deployment; tile is then the data's
@@ -1111,4 +1123,9 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    the owner token's); each lasts while
                                    its cause does (docs/protocol/tiles.md
                                    §Tile names)
+POST   /unreadable-files/dismiss  admin, or the shell an admin drives. ?id=<n>
+                                   ends that alert of kind unreadable-file,
+                                   without it all of them → {dismissed:
+                                   how many there were}. The same file isn't
+                                   told again while xbind runs.
 ```

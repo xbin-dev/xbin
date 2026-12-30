@@ -37,6 +37,7 @@ import (
 func (b *Broker) initResEnc() {
 	bin := resenc.Resolve()
 	b.resenc = resenc.New(b.Reg.Root, bin, b.barrier.DeriveKey)
+	b.resenc.OnEvent = b.volumeEvent // volumeevents.go
 	b.resenc.RecoverStale()
 	if bin == "" {
 		slog.Warn("resource encryption: gocryptfs not found — a component that uses a filesystem/sqlite/blob resource will be HELD until it's available (build it via `make build`, or set XBIN_GOCRYPTFS)")
