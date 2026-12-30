@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -107,13 +108,32 @@ func TestFormulaMistakes(t *testing.T) {
 func TestSheetWriteCircles(t *testing.T) {
 	_, res := sheetWritten(t, nil, `[{"op":"set","sheet":"S","cell":"A1","values":[["=B1","=C1","=A1+1","=NOSUCH(1)","=ROW(E1)+ROWS(E1:E9)","=SUM(D1,1)","=F1","=XIRR(A9:A10,B9:B10)"]]}]`)
 	wrong, results := strings.Join(res.Wrong, "\n"), strings.Join(res.Results, "\n")
-	for _, c := range []string{"A1", "B1", "C1"} {
-		mustContain(t, "circle", wrong, "S!"+c+" =", "a circular reference")
-	}
-	if len(res.Wrong) != 4 {
+	mustContain(t, "circle", wrong, "S!A1 =B1: it reads its own cell, a circular reference (also in S!B1, S!C1)")
+	if len(res.Wrong) != 2 {
 		t.Errorf("%d wrong:\n%s", len(res.Wrong), wrong)
 	}
 	mustContain(t, "results", results, "E1 → 10", "F1 → not calculated here, as it reads S!D1, which is wrong", "G1 → not calculated here, as it reads S!D1, which is wrong", "H1 → ")
+}
+
+// A mistake that a whole column has is told once, with how many cells have it,
+// and none is left out without a word.
+func TestSheetWriteMistakesCounted(t *testing.T) {
+	var rows []string
+	for i := 1; i <= 300; i++ {
+		rows = append(rows, fmt.Sprintf(`["=NOSUCH(A%d)"]`, i))
+	}
+	_, res := sheetWritten(t, nil, `[{"op":"set","sheet":"S","cell":"B1","values":[`+strings.Join(rows, ",")+`]}]`)
+	if got := strings.Join(res.Wrong, "\n"); got != "S!B1 =NOSUCH(A1): Excel has no function NOSUCH (also in S!B2, S!B3, S!B4, S!B5, S!B6 and 294 more)" {
+		t.Error(got)
+	}
+	rows = nil
+	for i := 1; i <= 60; i++ {
+		rows = append(rows, fmt.Sprintf(`["=Nope%d!A1"]`, i))
+	}
+	_, res = sheetWritten(t, nil, `[{"op":"set","sheet":"S","cell":"B1","values":[`+strings.Join(rows, ",")+`]}]`)
+	if n := len(res.Wrong); n != 51 || res.Wrong[50] != "… and 10 other mistakes" {
+		t.Errorf("%d: %q", n, res.Wrong[n-1])
+	}
 }
 
 // A formula may read itself where the workbook says so, and what Google

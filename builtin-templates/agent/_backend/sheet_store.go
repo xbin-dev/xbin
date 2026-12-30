@@ -499,6 +499,9 @@ func noXML(r rune) bool {
 // since a summary comes at the end.
 const reportedFirst, reportedLast = 30, 70
 
+// And fifty mistakes, each once with the cells that have it.
+const reportedWrong = 50
+
 // sheetAnswer is a formula that was written, for the answer.
 type sheetAnswer struct {
 	sheet, c, r int
@@ -530,13 +533,18 @@ func (w *sheetWriter) report(b *viewBook, data []byte) {
 		}
 	}
 	until := time.Now().Add(2 * time.Second)
+	also := map[string][]string{} // by what is wrong: the first formula, and the other cells with the same
+	var wrongs []string
 	for k, x := range cells {
 		// (one with a result is seldom wrong: ROUND(A1), which Excel doesn't take)
 		is, wrong := check.comesTo(x, k < 1000 || time.Now().Before(until))
 		if wrong != "" {
 			is = "wrong, see above"
-			if d := b.sheets[x.sheet].data; len(w.res.Wrong) < reportedFirst+reportedLast {
-				w.res.Wrong = append(w.res.Wrong, fmt.Sprintf("%s =%s: %s", x.name, clip(d.formula(*d.at(x.c, x.r)), 200), wrong))
+			if d := b.sheets[x.sheet].data; also[wrong] == nil {
+				wrongs = append(wrongs, wrong)
+				also[wrong] = []string{fmt.Sprintf("%s =%s: %s", x.name, clip(d.formula(*d.at(x.c, x.r)), 200), wrong)}
+			} else {
+				also[wrong] = append(also[wrong], x.name)
 			}
 		}
 		if k < reportedFirst || k >= len(cells)-reportedLast {
@@ -544,6 +552,17 @@ func (w *sheetWriter) report(b *viewBook, data []byte) {
 		} else if k == reportedFirst {
 			w.res.Results = append(w.res.Results, fmt.Sprintf("… %d more, which doc_read shows (sheet, range) …", len(cells)-reportedFirst-reportedLast))
 		}
+	}
+	for i, wrong := range wrongs {
+		if i == reportedWrong {
+			w.res.Wrong = append(w.res.Wrong, fmt.Sprintf("… and %s", sheetCount(len(wrongs)-i, "other mistake", "other mistakes")))
+			break
+		}
+		l := also[wrong]
+		if len(l) > 1 {
+			l[0] += " (also in " + cellsNamed(l[1:]) + ")"
+		}
+		w.res.Wrong = append(w.res.Wrong, l[0])
 	}
 }
 
