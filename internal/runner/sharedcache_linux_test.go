@@ -40,10 +40,10 @@ func newGoSpace(t *testing.T) *goSpace {
 	t.Helper()
 	fs := ckRootfs(t)
 	tc, err := hostToolchain()
-	if err != nil || !goAtLeast(tc.version, sqliteGo) {
-		t.Skipf("no go 1.%d or later (%q, %v)", sqliteGo, tc.version, err)
+	if err != nil || !goAtLeast(tc.version, sharedGoMin) {
+		t.Skipf("no go 1.%d or later (%q, %v)", sharedGoMin, tc.version, err)
 	}
-	for _, k := range []string{"GOFLAGS", "GOTOOLCHAIN", "XBIN_GO_CACHE", "XBIN_GO_BUILD"} {
+	for _, k := range []string{"GOFLAGS", "GOTOOLCHAIN", "GOAMD64", "GOARM64", "GOEXPERIMENT", "XBIN_GO_CACHE", "XBIN_GO_BUILD"} {
 		t.Setenv(k, "")
 	}
 	sdk, err := filepath.Abs("../../sdk")
@@ -115,12 +115,10 @@ func (s *goSpace) build(path string, before ...bool) (bin string, packages []str
 	g.outDir = filepath.Dir(g.out)
 	g.gocache, g.modcache = goCaches(s.root, path)
 	if len(before) == 0 {
-		var place *modulesPlace
-		g.caches, place = s.r.cachesFor(g.gocache, g.work)
+		g.place, _ = placeOf(g.gocache, s.id())
+		g.caches = s.uses(path)
 		check(os.MkdirAll(filepath.Dir(g.gocache), 0o755))
-		if place != nil {
-			check(place.write(g.gocache))
-		}
+		check(g.place.write(g.gocache))
 	}
 	var err error
 	g.gowork, err = writeBuildWork(filepath.Join(filepath.Dir(g.gocache), "work"), g.work.GoWork, s.root)
@@ -140,9 +138,34 @@ func (s *goSpace) build(path string, before ...bool) (bin string, packages []str
 	return g.out, packages
 }
 
-// make makes the shared caches, as the background does after a start.
+// id names this machine's go.
+func (s *goSpace) id() string {
+	s.t.Helper()
+	id, err := goID()
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return id
+}
+
+// uses is what of the shared caches the next build of a tile has.
+func (s *goSpace) uses(path string) cacheUse {
+	s.t.Helper()
+	c, ok := s.r.Reg.Component(path)
+	if !ok {
+		s.t.Fatalf("no %s", path)
+	}
+	gocache, _ := goCaches(s.root, path)
+	p, _ := placeOf(gocache, s.id())
+	_, needs := workOf(s.t, s.r, c).Reads()
+	return s.r.sharedFor(p, needs)
+}
+
+// make makes the shared caches, SQLite's part too, as the background does
+// after a build of a tile that names it.
 func (s *goSpace) make() {
 	s.t.Helper()
+	s.r.askShared(deps.RequireLines([]byte(sqliteMod)))
 	if err := s.r.makeShared(context.Background()); err != nil {
 		if strings.Contains(err.Error(), "SQLite") && strings.Contains(err.Error(), "dial tcp") {
 			s.t.Skip("SQLite's modules are neither in the module cache nor to be had from the network:", err)
@@ -151,23 +174,16 @@ func (s *goSpace) make() {
 	}
 }
 
-// makeLibrary makes a shared cache of some packages of Go's library alone:
-// there is no network for SQLite's, and nothing of them here.
+// makeLibrary makes a shared cache of some packages of Go's library alone, as
+// the background does while no tile has named SQLite.
 func (s *goSpace) makeLibrary(what ...string) {
 	s.t.Helper()
 	s.r.gobuild.shared.what = what
-	was := tcVal
-	tcVal.download, tcVal.goproxy = "", "off"
-	err := s.r.makeShared(context.Background())
-	tcVal = was
-	if err == nil || !strings.Contains(err.Error(), "having SQLite's sources once") {
-		s.t.Fatalf("without a network: %v", err)
+	if err := s.r.makeShared(context.Background()); err != nil {
+		s.t.Fatal(err)
 	}
-	if p := s.r.sharedPaths(); p.library == "" || len(p.sqlite) != 0 {
-		s.t.Fatalf("without a network: %+v, want Go's library alone", p)
-	}
-	if ents, _ := os.ReadDir(s.r.sharedDir()); len(ents) != 1 {
-		s.t.Errorf("what is left of the one that failed: %v", ents)
+	if ents, _ := os.ReadDir(s.r.sharedDir()); len(ents) != 1 || ents[0].Name() != "library-"+s.id() {
+		s.t.Errorf("shared caches where no tile uses SQLite: %v", ents)
 	}
 }
 
@@ -238,8 +254,8 @@ func TestSharedGoCaches(t *testing.T) {
 		"backend/main.go": "package main\n\nimport (\n\t\"fmt\"\n\n\t\"github.com/mattn/go-isatty\"\n\t_ \"modernc.org/sqlite\"\n)\n\nfunc main() { fmt.Println(isatty.IsTerminal(0)) }\n",
 	})
 	s.start(s.bx)
-	if p := s.r.sharedPaths(); p.library != "" || len(p.sqlite) != 0 {
-		t.Fatalf("shared caches in a new workspace: %+v", p)
+	if u := s.uses("apps/sql"); u.library != "" || u.sqlite.name != "" {
+		t.Fatalf("shared caches in a new workspace: %+v", u)
 	}
 	s.make()
 
@@ -264,24 +280,21 @@ func TestSharedGoCaches(t *testing.T) {
 
 	t.Run("no build can write them", func(t *testing.T) {
 		c, _ := s.r.Reg.Component("apps/sql")
-		gocache, _ := goCaches(s.root, "apps/sql")
-		u, _ := s.r.cachesFor(gocache, nil)
-		p := s.r.sharedPaths()
-		q := p.sqlite[0]
-		u.sources = q.modules
+		u := s.uses("apps/sql")
+		q := u.sqlite
 		cmd, _, err := s.r.goBuildCmd(c, "./backend", goBuild{outDir: filepath.Join(s.root, ".xbin/build", util.CompKey("apps/sql")), caches: u})
 		if err != nil {
 			t.Fatal(err)
 		}
 		was := filesOf(t, s.r.sharedDir())
 		cmd.Argv = append([]string{"sh", "-c", `for d; do if ( : > "$d/x" ) 2>/dev/null; then echo "wrote $d"; else echo "read-only $d"; fi; done; ls "$GOCACHE" >/dev/null && : > "$GOCACHE/x" && echo own`, "sh"},
-			helperDir+"/library", sqliteAt(0), modulesPath, q.downloads(), modulesPath+"/modernc.org", helperDir+"/library/00")
+			helperDir+"/library", helperDir+"/sqlite", modulesPath, q.downloads(), modulesPath+"/modernc.org", helperDir+"/library/00")
 		res, err := confine.Run(context.Background(), cmd)
 		if out := string(res.Stdout); err != nil || strings.Contains(out, "wrote") || strings.Count(out, "read-only") != 6 || !strings.Contains(out, "own") {
 			t.Errorf("%v\n%s%s", err, out, res.Stderr)
 		}
 		// …and by their paths in the workspace, where a build has nothing of them
-		cmd.Argv = append(cmd.Argv[:4:4], s.r.sharedDir(), p.library, q.packages, q.modules)
+		cmd.Argv = append(cmd.Argv[:4:4], s.r.sharedDir(), u.library, q.packages, q.modules)
 		if _, err := confine.Run(context.Background(), cmd); err != nil {
 			t.Error(err)
 		}
@@ -294,8 +307,8 @@ func TestSharedGoCaches(t *testing.T) {
 	// itself from then on
 	t.Run("a module that is missing", func(t *testing.T) {
 		c, _ := s.r.Reg.Component("apps/more")
-		gocache, mod := goCaches(s.root, "apps/more")
-		if u, _ := s.r.cachesFor(gocache, workOf(t, s.r, c)); u.sources == "" {
+		_, mod := goCaches(s.root, "apps/more")
+		if !s.uses("apps/more").sources {
 			t.Fatal("the premise: its go.mod names SQLite's modules alone")
 		}
 		if _, err := s.r.build(c); err != nil {
@@ -304,8 +317,7 @@ func TestSharedGoCaches(t *testing.T) {
 		if ents, err := os.ReadDir(filepath.Join(mod, "github.com", "mattn")); err != nil || len(ents) != 1 {
 			t.Errorf("its own module cache: %v %v", ents, err)
 		}
-		u, _ := s.r.cachesFor(gocache, workOf(t, s.r, c))
-		if u.sources != "" || !u.constant || u.shared.sqlite[0].packages == "" {
+		if u := s.uses("apps/more"); u.sources || !u.constant || u.sqlite.packages == "" {
 			t.Errorf("its next build: %+v", u)
 		}
 		if _, packages := s.build("apps/more"); len(packages) != 0 {
@@ -316,13 +328,13 @@ func TestSharedGoCaches(t *testing.T) {
 	// another xbind finds them; one that is told to do without, and one from
 	// before them, build with the tile's own cache
 	s.start(s.bx)
-	if p := s.r.sharedPaths(); p.library == "" || len(p.sqlite) != 1 || p.sqlite[0].packages == "" {
-		t.Errorf("after a restart: %+v", p)
+	if u := s.uses("apps/sql"); u.library == "" || u.sqlite.packages == "" || !u.sources {
+		t.Errorf("after a restart: %+v", u)
 	}
 	t.Setenv("XBIN_GO_CACHE", "own")
 	s.start(s.bx)
-	if p := s.r.sharedPaths(); p.library != "" || len(p.sqlite) != 0 {
-		t.Errorf("XBIN_GO_CACHE=own: %+v", p)
+	if u := s.uses("apps/sql"); u.library != "" || u.sqlite.name != "" {
+		t.Errorf("XBIN_GO_CACHE=own: %+v", u)
 	}
 	if err := os.RemoveAll(filepath.Join(s.root, ".xbin", "cache", "tile", util.CompKey("apps/sql"))); err != nil {
 		t.Fatal(err)
@@ -398,7 +410,7 @@ func TestSharedGoKeepsAnOldTilesCache(t *testing.T) {
 		t.Errorf("after the upgrade a tile's build compiled %q again", packages)
 	}
 	gocache, _ := goCaches(s.root, "apps/old")
-	if p, known := placeOf(gocache, goVersion()); !known || p.At != "" {
+	if p, known := placeOf(gocache, s.id()); !known || p.At != "" {
 		t.Errorf("where its modules are: %+v %v", p, known)
 	}
 	// and back: the xbind before finds its cache as it was
@@ -415,10 +427,10 @@ func TestSharedGoKeepsAnOldTilesCache(t *testing.T) {
 	}
 	s.build("apps/new")
 	newcache, _ := goCaches(s.root, "apps/new")
-	if p, known := placeOf(newcache, goVersion()); !known || p.At != modulesPath {
+	if p, known := placeOf(newcache, s.id()); !known || p.At != modulesPath {
 		t.Errorf("a new tile's modules: %+v %v", p, known)
 	}
-	if p, known := placeOf(gocache, "go1.99"); known || p.At != modulesPath {
+	if p, known := placeOf(gocache, "another"); known || p.At != modulesPath {
 		t.Errorf("an old tile's modules once another Go builds: %+v %v", p, known)
 	}
 }
@@ -468,7 +480,7 @@ func TestSharedGoOutlivesAVersion(t *testing.T) {
 	mod, sum, was := sqliteMod, sqliteSum, tcVal
 	defer func() { sqliteMod, sqliteSum, tcVal = mod, sum, was }()
 	proxy := t.TempDir()
-	this, _, _ := strings.Cut(strings.TrimPrefix(goVersion(), "go"), "-") // the newest that there can be here
+	this, _, _ := strings.Cut(strings.TrimPrefix(tcVal.version, "go"), "-") // the newest that there can be here
 	mod1, sum1 := fakeSQLite(t, proxy, "v1.1.0", "1.24")
 	mod2, sum2 := fakeSQLite(t, proxy, "v1.2.0", this)
 	mod3, sum3 := fakeSQLite(t, proxy, "v1.3.0", "1.24")
@@ -486,6 +498,7 @@ func TestSharedGoOutlivesAVersion(t *testing.T) {
 		sqliteMod, sqliteSum = "module shared\n"+m, sum
 		s.start(s.bx)
 		s.r.gobuild.shared.what = []string{"runtime"}
+		s.r.askShared(deps.RequireLines([]byte(sqliteMod)))
 		return s.r.makeShared(context.Background())
 	}
 	n := 0
@@ -542,9 +555,8 @@ func TestSharedGoOutlivesAVersion(t *testing.T) {
 	alone("…and has it", "two", "v1.2.0")
 	there("two versions", "library", "sqlite", "sqlite", "go", "go")
 
-	t.Setenv("GOFLAGS", "-tags=another") // what was compiled without it is of no use: to the go command this is another Go
+	tcVal.version += ".another" // Go
 	s.start(s.bx)
-	s.r.gobuild.shared.what = []string{"runtime"}
 	if others := builds("another Go", "one", "v1.1.0"); !slices.Contains(others, "modernc.org/sqlite") {
 		t.Errorf("the premise: nothing is compiled for this Go yet, and a build compiled %q", others)
 	}
@@ -584,9 +596,8 @@ func TestSharedGoCacheThatIsNoHelp(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.start(bad)
-	s.r.gobuild.shared.what = []string{"runtime"}
-	if s.r.sharedPaths().library == "" {
-		t.Fatal("the premise: a helper that answers the first question is used")
+	if s.uses("apps/x").library == "" {
+		t.Fatal("the premise: a helper that is there is used")
 	}
 	ok("a helper that ends in the middle of a build")
 	if err := os.Remove(bad); err != nil {
@@ -594,25 +605,19 @@ func TestSharedGoCacheThatIsNoHelp(t *testing.T) {
 	}
 	ok("a helper that is gone")
 
+	putIn(t, filepath.Dir(bad), "bx", "#!/bin/sh\nexit 1\n") // …and one from before there was a helper
+	if err := os.Chmod(bad, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ok("a bx that is no helper")
+
 	s.start(s.bx)
-	s.r.gobuild.shared.what = []string{"runtime"}
-	putIn(t, s.r.sharedDir(), sqliteName()+"/go.mod", sqliteMod) // …and SQLite's, whose sources somebody deleted
-	if p := s.r.sharedPaths(); p.library == "" || len(p.sqlite) != 0 {
-		t.Fatalf("after a restart: %+v, want Go's library alone", p)
+	if err := os.RemoveAll(filepath.Join(s.uses("apps/x").library, "00")); err != nil {
+		t.Fatal(err)
 	}
 	ok("a part of a shared cache that was deleted")
 	if err := os.RemoveAll(s.r.sharedDir()); err != nil {
 		t.Fatal(err)
 	}
 	ok("a shared cache that was deleted")
-
-	putIn(t, filepath.Dir(bad), "bx", "#!/bin/sh\nexit 1\n") // …and one from before there was a helper
-	if err := os.Chmod(bad, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	s.start(bad)
-	if err := s.r.makeShared(context.Background()); err == nil {
-		t.Error("shared caches were made for a bx that is no helper")
-	}
-	ok("a bx that is no helper")
 }

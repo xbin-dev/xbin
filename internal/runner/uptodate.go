@@ -21,8 +21,10 @@ package runner
 // start builds once more.
 //
 // Not here: sealed components, checkpoints and a release's own builds, which
-// have rules of their own (build.go, buildcheckpoint.go, stock.go), and an
-// xbind without isolation.
+// have rules of their own (build.go, buildcheckpoint.go, stock.go), an xbind
+// without isolation, and one whose operator has settings of his own for Go
+// (goSettings): a flag can name a file, a program or another Go, which would
+// have to be looked at too.
 
 import (
 	"context"
@@ -278,29 +280,6 @@ func buildSettings(cmd confine.Cmd) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// plainSettings reports whether the operator's Go settings are all that a
-// build takes from them: a flag that names a file or a program, and a
-// toolchain out of the base image, would have to be looked at too. Those
-// builds, and any with a flag that isn't known here, run at every start.
-func plainSettings() bool {
-	for _, f := range strings.Fields(goFlags()) {
-		switch k, v, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(f, "-"), "-"), "="); k {
-		case "modcacherw", "trimpath", "tags", "buildvcs", "p", "v", "x", "work":
-		case "mod":
-			if v != "readonly" && v != "mod" {
-				return false
-			}
-		case "ldflags":
-			if v != "-s" && v != "-w" {
-				return false
-			}
-		default:
-			return false
-		}
-	}
-	return !strings.Contains(os.Getenv("GOTOOLCHAIN"), "path")
-}
-
 func hashOf(b []byte) string {
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])
@@ -512,6 +491,6 @@ func (b *buildsUnder) begin(out, record string) (end func(text []byte) error) {
 		case !alone || b.all[out] != mine:
 			return errors.New("another build of the tile ran at the same time")
 		}
-		return writeUnsynced(record, text)
+		return os.WriteFile(record, text, 0o600) // what a crash leaves of it doesn't parse
 	}
 }

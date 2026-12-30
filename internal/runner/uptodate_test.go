@@ -488,8 +488,6 @@ func TestBuildAfterSettings(t *testing.T) {
 			t.Errorf("%s: the go command ran %d times for a start that builds nothing", what, n)
 		}
 	}
-	t.Setenv("GOFLAGS", "-tags=mine")
-	again("GOFLAGS")
 	t.Setenv("GOPRIVATE", "example.com/*")
 	again("a setting of the operator's")
 	touch(t, filepath.Join(root, "bin/go"))
@@ -512,11 +510,10 @@ func TestBuildAfterSettings(t *testing.T) {
 			}
 		}
 	}
-	overlay := filepath.Join(t.TempDir(), "overlay.json")
-	putIn(t, filepath.Dir(overlay), "overlay.json", "{}")
-	t.Setenv("GOFLAGS", "-overlay="+overlay)
-	each("a flag that names a file")
+	t.Setenv("GOFLAGS", "-tags=mine")
+	each("the operator's own flags")
 	t.Setenv("GOFLAGS", "")
+	again("without them again")
 	t.Setenv("XBIN_GO_BUILD", "always")
 	each("XBIN_GO_BUILD=always")
 }
@@ -526,28 +523,6 @@ func touch(t *testing.T, p string) {
 	now := time.Now()
 	if err := os.Chtimes(p, now, now); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// Which flags of GOFLAGS leave a build to be told by the files it lists.
-func TestPlainSettings(t *testing.T) {
-	t.Setenv("GOTOOLCHAIN", "")
-	for flags, want := range map[string]bool{
-		"": true, "-tags=a,b": true, "--trimpath": true, "-ldflags=-s": true, "-mod=mod": true, "-mod=readonly -p=2": true,
-		"-mod=vendor": false, "-overlay=/x.json": false, "-pgo=/x.pgo": false, "-toolexec=/x": false, "-modfile=x.mod": false,
-		"-a": false, "'-ldflags=-s -w'": false, "-ldflags=-X=main.v=1": false, "-gcflags=-N": false, "-something=new": false,
-	} {
-		t.Setenv("GOFLAGS", flags)
-		if got := plainSettings(); got != want {
-			t.Errorf("GOFLAGS=%s: %v, want %v", flags, got, want)
-		}
-	}
-	t.Setenv("GOFLAGS", "")
-	for toolchain, want := range map[string]bool{"local": true, "auto": true, "go1.30.1": true, "path": false, "go1.30.1+path": false} {
-		t.Setenv("GOTOOLCHAIN", toolchain)
-		if got := plainSettings(); got != want {
-			t.Errorf("GOTOOLCHAIN=%s: %v, want %v", toolchain, got, want)
-		}
 	}
 }
 
