@@ -128,8 +128,9 @@ part('frozen', async () => {
   await to(page, 22 * 300);
   await page.click('#conv .shc[data-r="305"][data-c="2"]');
   const value = await bar(page);
-  // (more pages of rows than are kept, in steps that aren't taken for a drag of the bar, in which nothing is asked for)
-  await page.evaluate(async () => { const g = document.querySelector('#conv .shgrid'), wait = () => new Promise((ok) => setTimeout(ok, 8)); for (let r = 1; r < 11000; r += 90) { g.scrollTop = r * 22; for (let n = 0; n < 40 && (n < 1 || document.querySelector('#conv .shrow.shwait')); n++) await wait(); } });
+  // (more pages of rows than are kept, in steps that aren't taken for a drag of the bar, in which nothing is asked for: each
+  // once what the one before went to is there, however long that takes)
+  await page.evaluate(async () => { const g = document.querySelector('#conv .shgrid'), wait = () => new Promise((ok) => setTimeout(ok, 8)); for (let r = 1; r < 11000; r += 90) { g.scrollTop = r * 22; for (let n = 0; n < 1000 && !document.querySelector(`#conv .shc[data-r="${r + 3}"][data-c="2"]`)?.textContent; n++) await wait(); } });
   const pages = new Set((await asked(page)).filter((q) => /^ledger/.test(q))).size;
   await to(page, 1e9);
   ok('the frozen heading stays through thousands of rows, and at the end', pages > 50 && (await cell(page, 1, 2)) === 'Debit' && (await cell(page, 30000, 2)) === '60000.1' && (await cell(page, 1, 3)) === 'Credit', `${pages} ${await cell(page, 1, 2)} ${await cell(page, 30000, 2)}`);
