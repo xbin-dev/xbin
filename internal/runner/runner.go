@@ -210,17 +210,18 @@ type Runner struct {
 	parts           partitionsState // people's partitions (partitions.go, partadmit.go)
 	warm            warming         // …and those being started ahead (partwarm.go)
 
-	mu     sync.Mutex
-	states map[string]*state
-	live   liveSet  // live.go: every generation started and not ended; the end of starting at shutdown
-	engine *engine  // engine.go: nil = today's build, start, health, stop and clock
-	ao     alwaysOn // alwayson.go
-	netmux *netMux
-	stats  statsState // live per-tile resource stats (stats.go)
-	long   longState  // the running sandboxes by class over the day (statslong.go)
-	act    activity   // activity.go: builds and the rebuilds changes asked for, for tests
-	tog    together   // together.go: tiles that changed together take over together
-	hist   histState  // hist.go: what a tile's history is told (D384, D386)
+	mu      sync.Mutex
+	states  map[string]*state
+	live    liveSet  // live.go: every generation started and not ended; the end of starting at shutdown
+	engine  *engine  // engine.go: nil = today's build, start, health, stop and clock
+	ao      alwaysOn // alwayson.go
+	netmux  *netMux
+	stats   statsState // live per-tile resource stats (stats.go)
+	long    longState  // the running sandboxes by class over the day (statslong.go)
+	act     activity   // activity.go: builds and the rebuilds changes asked for, for tests
+	tog     together   // together.go: tiles that changed together take over together
+	hist    histState  // hist.go: what a tile's history is told (D384, D386)
+	gobuild goBuilds   // gocaches.go, uptodate.go: the server's Go caches, the builds under way
 }
 
 func New(root string, a *auth.Auth, hub *events.Hub, reg *registry.Registry) *Runner {

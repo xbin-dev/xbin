@@ -145,6 +145,9 @@ export LLM_HOST_FILE="$HARNESS_DIR/llm-host.jsonc"
 # harness "fake", whose release comes from $HARNESS_DIR/harness-fixture
 # (the harnessReal pass writes it; internal/harness/fixture.go)
 export XBIN_HARNESS_NPM_REGISTRY=${XBIN_HARNESS_NPM_REGISTRY:-http://127.0.0.1:9} XBIN_HARNESS_GITHUB_API=${XBIN_HARNESS_GITHUB_API:-http://127.0.0.1:9}
+# an isolated harness xbind compiles no shared Go caches beside the passes
+# (docs/maintenance.md → "Go builds of tiles"): HARNESS_GOCACHE has the tiles'
+export XBIN_GO_CACHE=${XBIN_GO_CACHE:-own}
 if [[ " ${HARNESS_GO_TAGS:-} " == *" harnessfixture "* || "${HARNESS_GO_TAGS:-}" == harnessfixture* ]]; then
   export XBIN_HARNESS_FIXTURE="$HARNESS_DIR/harness-fixture"
 fi

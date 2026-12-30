@@ -191,6 +191,8 @@ type Step struct {
 //   - encrypted-homes after vault, cgroup and isolation (the vault's mode,
 //     a hold's leaf, sandboxes on or off) and before server (GET /homes,
 //     the alerts, the seal's hook).
+//   - go-cache before watch and always-on, which start the first builds:
+//     those use what there is of the shared Go caches (gocache.go).
 //   - go-build-versions after server: the D166 upgrade check (decided in
 //     the registry step, before any build) starts its first pass in the
 //     background once everything else runs; its routes are mounted.
@@ -224,6 +226,7 @@ var Steps = []Step{
 	{"tile-limits", (*State).stepTileLimits},
 	{"server", (*State).stepServer},
 	{"tile-deletes", (*State).stepTileDeletes}, // open records settled before the watcher (tiledelete.go, D351)
+	{"go-cache", (*State).stepGoCache},
 	{"watch", (*State).stepWatch},
 	{"always-on", (*State).stepAlwaysOn},
 	{"go-build-versions", (*State).stepGoVersions},

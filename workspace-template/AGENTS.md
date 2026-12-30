@@ -728,6 +728,8 @@ kv := xbin.KV(xbin.Resource("kvx"))   // Get/GetJSON/Put/PutJSON/Delete/List
 db, _ := sql.Open("sqlite", xbin.Resource("db")+"?_pragma=journal_mode(WAL)") // sqlite: a
     // FILE PATH from XBIN_RES_DB. Just open it — xbind binds the resource dir
     // rw, so a fresh db (and its -wal/-shm) persists. Never invent a path.
+    // Take modernc.org/sqlite v1.60.1 (go get modernc.org/sqlite@v1.60.1): this
+    // server has it compiled; another version is compiled for your tile alone.
 secret, _ := xbin.Secret("api-key")    // own vault only
 _ = xbin.Publish(xbin.Resource("bus"), "changed", payload)
 
