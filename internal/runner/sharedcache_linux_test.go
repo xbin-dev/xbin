@@ -178,7 +178,7 @@ func (s *goSpace) make() {
 // the background does while no tile has named SQLite.
 func (s *goSpace) makeLibrary(what ...string) {
 	s.t.Helper()
-	s.r.gobuild.shared.what = what
+	s.r.builds.shared.what = what
 	if err := s.r.makeShared(context.Background()); err != nil {
 		s.t.Fatal(err)
 	}
@@ -497,7 +497,7 @@ func TestSharedGoOutlivesAVersion(t *testing.T) {
 	xbind := func(m, sum string) error { // that names this version starts, and makes what is missing
 		sqliteMod, sqliteSum = "module shared\n"+m, sum
 		s.start(s.bx)
-		s.r.gobuild.shared.what = []string{"runtime"}
+		s.r.builds.shared.what = []string{"runtime"}
 		s.r.askShared(deps.RequireLines([]byte(sqliteMod)))
 		return s.r.makeShared(context.Background())
 	}

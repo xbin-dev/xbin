@@ -157,9 +157,9 @@ func (w *upSpace) put(rel, text string) { w.t.Helper(); putIn(w.t, w.root, rel, 
 
 // builds is how many go builds of the tile have run.
 func (w *upSpace) builds() int {
-	w.r.gobuild.onto.mu.Lock()
-	defer w.r.gobuild.onto.mu.Unlock()
-	return w.r.gobuild.onto.all[w.out]
+	w.r.builds.onto.mu.Lock()
+	defer w.r.builds.onto.mu.Unlock()
+	return w.r.builds.onto.all[w.out]
 }
 
 // build builds the tile as a start does, and reports whether a go build ran.

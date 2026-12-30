@@ -100,7 +100,7 @@ type shared struct {
 // go.mod files require needs. SQLite's part is wanted from the first tile on
 // that names its version: many servers have none.
 func (r *Runner) askShared(needs []string) {
-	s := &r.gobuild.shared
+	s := &r.builds.shared
 	if namesSQLite(needs, deps.RequireLines([]byte(sqliteMod))) {
 		s.sqlite.Store(true)
 	}
@@ -122,7 +122,7 @@ type sharedSQLite struct {
 func (s sharedSQLite) downloads() string { return filepath.Join(s.modules, "cache", "download") }
 
 // SetSharedGo installs what boot knows, before any build.
-func (r *Runner) SetSharedGo(s SharedGo) { r.gobuild.shared.SharedGo = s }
+func (r *Runner) SetSharedGo(s SharedGo) { r.builds.shared.SharedGo = s }
 
 // sharedDir holds them.
 func (r *Runner) sharedDir() string { return filepath.Join(r.Root, ".xbin", "cache", "go-shared") }
@@ -141,7 +141,7 @@ const sharedGoMin = 26
 // tiles here.
 func (r *Runner) sharedGo() (id string, ok bool) {
 	tc, err := hostToolchain()
-	if err != nil || r.gobuild.shared.Bx == "" || !sharing() || goSettings() || !goAtLeast(tc.version, sharedGoMin) {
+	if err != nil || r.builds.shared.Bx == "" || !sharing() || goSettings() || !goAtLeast(tc.version, sharedGoMin) {
 		return "", false
 	}
 	id, err = goID()
@@ -193,7 +193,7 @@ const sharedAgain = 10 * time.Minute
 // start: the workspace's own first builds go before it.
 func (r *Runner) StartSharedGo(delay time.Duration) {
 	ctx, stop := context.WithCancel(context.Background())
-	s := &r.gobuild.shared
+	s := &r.builds.shared
 	s.asked, s.stop, s.over = make(chan time.Time, 1), stop, make(chan struct{})
 	go func() {
 		defer close(s.over)
@@ -217,7 +217,7 @@ func (r *Runner) StartSharedGo(delay time.Duration) {
 // be gone, and no longer: a drive that is slow to take what was written must
 // not hold up an xbind that stops.
 func (r *Runner) StopSharedGo() {
-	s := &r.gobuild.shared
+	s := &r.builds.shared
 	if s.stop == nil {
 		return
 	}
@@ -261,7 +261,7 @@ func (r *Runner) makeShared(ctx context.Context) error {
 
 	var missing error
 	named := func(s sharedSQLite) bool { return s.name == sqliteName() }
-	if r.gobuild.shared.sqlite.Load() && !slices.ContainsFunc(r.openSQLite(id), named) {
+	if r.builds.shared.sqlite.Load() && !slices.ContainsFunc(r.openSQLite(id), named) {
 		if err := r.makeOne(ctx, sqliteName(), 0, func(temp string) error { return r.makeSources(ctx, temp) }); err != nil {
 			missing = fmt.Errorf("having SQLite's sources once for all tiles: %w", err)
 		}
@@ -289,7 +289,7 @@ const sharedDisk = 3 << 30
 // makeOne makes the shared cache name: fill does so in a new directory, temp,
 // which then takes the name. mem is the memory that must be there to be had.
 func (r *Runner) makeOne(ctx context.Context, name string, mem int64, fill func(temp string) error) error {
-	if f := r.gobuild.shared.MemFree; f != nil {
+	if f := r.builds.shared.MemFree; f != nil {
 		if free := f(); free > 0 && free < mem {
 			return fmt.Errorf("%d MB of memory are free, it waits for %d", free>>20, mem>>20)
 		}
@@ -344,7 +344,7 @@ func (r *Runner) makeOne(ctx context.Context, name string, mem int64, fill func(
 // makeLibrary compiles Go's library into the build cache temp.
 func (r *Runner) makeLibrary(ctx context.Context, temp string) error {
 	tmp := filepath.Join(r.sharedDir(), temp)
-	what := r.gobuild.shared.what
+	what := r.builds.shared.what
 	if what == nil {
 		what = []string{"std"}
 	}
@@ -387,7 +387,7 @@ func (r *Runner) makePackages(ctx context.Context, temp, id string, s sharedSQLi
 	if !ok1 || !ok2 {
 		return errors.New("what it is made from can't be read")
 	}
-	u := cacheUse{constant: true, library: r.sharedLibrary(id), helper: r.gobuild.shared.Bx, sqlite: s, sources: true}
+	u := cacheUse{constant: true, library: r.sharedLibrary(id), helper: r.builds.shared.Bx, sqlite: s, sources: true}
 	cmd := confine.Cmd{Argv: []string{"build", "-buildvcs=false"}, Binds: append(u.binds(""), confine.RW(tmp))} // bind-ok: a directory xbind made under .xbin/cache/go-shared
 	return r.runSQLite(ctx, tmp, mod, sum, cmd, u.env(tmp, "", "off")...)
 }

@@ -314,7 +314,7 @@ func (r *Runner) goBuildOnce(c *registry.Component, entry string, g goBuild, beg
 	if g.record != "" {
 		run = listed(cmd, entry)
 		dropBroken(g.out)
-		end := r.gobuild.onto.begin(g.out, g.record)
+		end := r.builds.onto.begin(g.out, g.record)
 		defer func() {
 			var text []byte
 			var why error

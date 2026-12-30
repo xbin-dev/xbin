@@ -179,8 +179,8 @@ func (r *Runner) sharedFor(p modulesPlace, needs []string) cacheUse {
 		return u
 	}
 	id, ok := r.sharedGo()
-	if at := r.sharedLibrary(id); ok && realDir(at) && pathExists(r.gobuild.shared.Bx) {
-		u.library, u.helper = at, r.gobuild.shared.Bx
+	if at := r.sharedLibrary(id); ok && realDir(at) && pathExists(r.builds.shared.Bx) {
+		u.library, u.helper = at, r.builds.shared.Bx
 	}
 	for _, s := range r.openSQLite(id) {
 		all := !slices.ContainsFunc(needs, func(m string) bool { return !slices.Contains(s.requires, m) })
