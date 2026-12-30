@@ -43,9 +43,6 @@ func Available() bool { return false }
 // IDMapStatus is unsupported off Linux (no user namespaces).
 func IDMapStatus(int, int) (bool, string) { return false, "user namespaces are Linux-only" }
 
-// SurfaceWatchable is unsupported off Linux (nothing is launched here).
-func SurfaceWatchable() error { return ErrUnsupported }
-
 // DetectProtections reports no terminal-hardening off Linux.
 func DetectProtections() Protections { return Protections{} }
 

@@ -964,11 +964,6 @@ check couldn't compare — [the migration
 note](/docs/changes/2026-09-30-go-build-workspace.md)); strict tile asset gating (tiles whose absolute `/c/` URLs, `inject:false` or escaping symlinks
 the strict modes refuse — from `GET /api/xbin/tile-assets`; under the
 default legacy mode these are what the coming enforcement will refuse);
-tiles whose backends use a kernel interface the next release refuses them
-(`GET /api/xbin/kernel-use`: every tile with admin credentials, in a tile's
-terminal that tile; one somebody said they know of is a note, as is a host where
-uses can't be seen; [the migration
-note](/docs/changes/2026-12-30-kernel-interfaces.md));
 partitioned tiles holding a grant on another partitioned tile's people's
 data, with whose data their code reaches and how many people used each edge
 in 30 days (admin credentials; [partitions.md](/docs/partitions.md));

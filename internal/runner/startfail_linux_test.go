@@ -5,40 +5,26 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/xbin-dev/xbin/internal/kerneluse"
-	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // A start whose log can't be opened (a full disk, no room for another open
-// file) leaves nothing of the launch behind. What waited for the filter's
-// listener stayed for good, with two descriptors at each try: in an xbind that
-// was short of them already.
+// file) leaves nothing of the launch behind, and gives a VM's memory back.
 func TestStartWithoutALogLeavesNothing(t *testing.T) {
-	if err := sandbox.SurfaceWatchable(); err != nil {
-		t.Skipf("xbind can't be asked here: %v", err)
-	}
 	f := newLaunchFixture(t) // (it has no directory for logs)
-	r := f.runner()
+	r, tmp, back := f.runner(), t.TempDir(), 0
 	r.RunDir = t.TempDir()
-	r.KernelUse = kerneluse.Open(filepath.Join(t.TempDir(), "kernel-use.json"))
+	t.Setenv("TMPDIR", tmp) // where the launch writes the sandbox's spec
 	c := f.comp(t, `{"runtime":"go"}`)
-	start := func() (open int) {
-		t.Helper()
-		if _, err := r.startDeployment(c, util.MainDeployment, f.bin(c), 1); !os.IsNotExist(err) {
-			t.Fatalf("a start without a log: %v", err)
-		}
-		fds, err := os.ReadDir("/proc/self/fd")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return len(fds)
+	sock := filepath.Join(r.RunDir, sockDir(c.Path, util.MainDeployment), "g1.sock")
+	r.vms.res = map[string]vmRes{sock: {release: func() { back++ }}}
+	if _, err := r.startDeployment(c, util.MainDeployment, f.bin(c), 1); !os.IsNotExist(err) {
+		t.Fatalf("a start without a log: %v", err)
 	}
-	before, after := start(), 0 // (what is opened once and stays is there after the first)
-	for range 5 {
-		after = start()
+	if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
+		t.Errorf("the launch left %v behind (%v)", left, err)
 	}
-	if after > before {
-		t.Errorf("five starts without a log left %d descriptors open", after-before)
+	if back != 1 {
+		t.Errorf("a VM's memory was given back %d times, want once", back)
 	}
 }

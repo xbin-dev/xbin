@@ -32,10 +32,10 @@ import (
 func initFDs(s *Spec) error {
 	dropForeign(s)
 	// a hold's socket, the entry pipe's end (WatchEntry: its close at the
-	// entry's exec is what it says), the socket for the filter's listener
-	// (Surface) and the detached mounts to attach (Bind.Mount) are the
-	// init's alone: nothing it starts inherits them, nor does the entry
-	mine := []int{s.HoldFD, s.EntryFD, s.SurfaceFD}
+	// entry's exec is what it says) and the detached mounts to attach
+	// (Bind.Mount) are the init's alone: nothing it starts inherits them,
+	// nor does the entry
+	mine := []int{s.HoldFD, s.EntryFD}
 	if s.Hold != nil && s.Hold.Volume != nil {
 		// the volume's key: gocryptfs gets it by name (holdGocryptfs),
 		// nothing else the init starts does
@@ -72,7 +72,7 @@ func initFDs(s *Spec) error {
 // TUN of every running sandbox did: a way into another tile's network.) Go's
 // own descriptors in this process are close-on-exec, which tells them apart.
 func dropForeign(s *Spec) {
-	named := []int{s.CtrlFD, s.AgentFD, s.LockFD, s.ExeFD, s.HoldFD, s.EntryFD, s.SurfaceFD}
+	named := []int{s.CtrlFD, s.AgentFD, s.LockFD, s.ExeFD, s.HoldFD, s.EntryFD}
 	if s.Hold != nil && s.Hold.Volume != nil {
 		named = append(named, s.Hold.Volume.KeyFD)
 	}
