@@ -93,6 +93,11 @@ func TestStepsOrder(t *testing.T) {
 			t.Errorf("step %q must run before %q", e[0], e[1])
 		}
 	}
+	// What a step starts is born in xbind's cgroup and would keep it from
+	// giving the tiles limits: no step comes in between.
+	if idx("own-cgroup") != idx("privileges")+1 {
+		t.Error("own-cgroup must be the first step after privileges: nothing may be started before it")
+	}
 }
 
 func TestConfigFlagsAndEnv(t *testing.T) {

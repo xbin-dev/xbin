@@ -208,7 +208,8 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
         ${hk ? kv('kernel', hk.release || '—') : nothing}
         ${rebootCell(hk)}
         ${iso.isolate ? kv('uid range', iso.uidRange ? 'delegated' : html`<span class="st-failed" title=${iso.uidRangeNote || ''}><bx-icon name="warning"></bx-icon> single uid</span>`) : nothing}
-        ${kv('accounting', iso.cgroup ? 'cgroup v2' : '/proc sampling')}
+        ${kv('tile limits', iso.cgroup ? html`<span title="each tile's memory, processes and share of the CPU (cgroup v2)">on</span>`
+          : iso.isolate ? html`<span class="st-failed" data-limits-off title=${iso.cgroupNote || ''}><bx-icon name="warning"></bx-icon> off</span>` : html`<span title=${iso.cgroupNote || ''}>off</span>`)}
         ${kv('VM sandboxes', html`<span data-vm-avail=${avail}>${v.available ? (v.emulated ? 'yes — emulated (no KVM)' : 'yes — KVM') : 'no'}${v.forced ? ` (XBIN_VM_ACCEL=${v.forced})` : ''}</span>`)}
       </div>
       ${guardLines(p, iso.isolate)}

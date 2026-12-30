@@ -20,6 +20,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/branding"
 	"github.com/xbin-dev/xbin/internal/broker"
 	"github.com/xbin-dev/xbin/internal/builtins"
+	"github.com/xbin-dev/xbin/internal/cgroup"
 	"github.com/xbin-dev/xbin/internal/delegation"
 	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/deps"
@@ -140,7 +141,8 @@ type State struct {
 	// (XBIN_LIMIT_MEM): the cgroup step's where xbind's cgroup is
 	// delegated, else what the tile limits report, not enforced (D203).
 	memDefault int64
-	machineOOM machineOOM // what the kernel ended for memory that ran out for everybody (machineoom.go)
+	cgroups    *cgroup.Manager // xbind's own cgroup and what is made in it (stepOwnCgroup)
+	machineOOM machineOOM      // what the kernel ended for memory that ran out for everybody (machineoom.go)
 	// importSvc and importSrc are imported tiles' update service and source
 	// (imports.go): built with the broker, started by stepImports, stopped
 	// first at shutdown.
@@ -169,6 +171,10 @@ type Step struct {
 // Steps is the boot sequence. Edges that matter:
 //   - workspace before privileges: root seeds AGENTS.md/CLAUDE.md into a
 //     workspace it may not own afterwards.
+//   - own-cgroup directly after privileges: as the user the cgroup is
+//     delegated to, and before anything is started. What runs already is in
+//     the cgroup the tiles' limits come from and keeps it from giving any:
+//     the vault step's volume servers did, on every restart.
 //   - auth+users before homes: the legacy home/ migration's target is the
 //     sole user (or sole admin) the store knows.
 //   - registry before broker: the essential-tile backfill rescans the
@@ -197,6 +203,7 @@ type Step struct {
 var Steps = []Step{
 	{"workspace", (*State).stepWorkspace},
 	{"privileges", (*State).stepPrivileges},
+	{"own-cgroup", (*State).stepOwnCgroup},
 	{"confine", (*State).stepConfine},
 	{"auth+users", (*State).stepAuthUsers},
 	{"homes", (*State).stepHomes},

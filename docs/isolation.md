@@ -1367,6 +1367,12 @@ The workspace is shared, so one clumsy or runaway tile must not be able to take
 it down. Under `--isolate` (and wherever xbind's cgroup is delegated) each tile
 backend is capped so it degrades *itself*, not the box:
 
+- **What they need** — a cgroup of xbind's own, delegated to it: the installer's
+  unit has it (`Delegate=yes`), and nothing else may run in it. xbind leaves it for
+  a leaf (`init`) before it starts anything, so that the tiles' leaves can have
+  limits. Where they can't, its log says so at every start (`tiles run without
+  memory and process limits`, with the reason), and so does the admin console's
+  Sandboxes tab (*tile limits*).
 - **Memory** — `memory.max` 2 GiB by default, and no soft ceiling under it
   (`memory.high` is left at `max`, D306: over a soft ceiling the kernel
   only throttles and reclaims, and on a host without swap a process that

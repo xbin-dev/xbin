@@ -319,7 +319,9 @@ GET    /sandboxes?tile=            admin. every sandbox xbind runs (D112) →
                                    health:{isolation:{tier,
                                    isolate,rootfs,scopeUids,protections,
                                    hostKernel (as /runtime's host.hostKernel),
-                                   cgroup,uidRange?,uidRangeNote?},vm:{
+                                   cgroup (whether tiles have their memory
+                                   and process limits),cgroupNote? (why
+                                   not),uidRange?,uidRangeNote?},vm:{
                                    available,reason?,emulated?,note?,accel?,
                                    forced?,assets:{piece:path},missing?:[…],
                                    kvm?,emulation?,policy,stored,used,

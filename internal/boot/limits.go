@@ -1,6 +1,7 @@
 package boot
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	goruntime "runtime"
@@ -17,26 +18,42 @@ import (
 // The resource-limit steps: per-tile cgroup ceilings and the alerts raised
 // when a tile hits them (docs/isolation.md §Resource limits).
 
+// stepOwnCgroup makes room in xbind's cgroup for the tiles', before xbind
+// starts anything (Steps, cgroup.New).
+func (st *State) stepOwnCgroup() error {
+	st.cgroups = cgroup.New()
+	return nil
+}
+
 // Per-component cgroup v2 limits + accounting (memory/CPU/pids), best-effort
 // — active only when xbind's cgroup is delegated (systemd Delegate=yes / a
 // container). A runaway tile then OOMs / throttles / can't fork *alone*.
+// Where it isn't, the log says so, and why: louder in a workspace that
+// isolates its tiles, which counts on the limits.
 func (st *State) stepCgroup() error {
-	if cg := cgroup.New(); cg.Enabled() {
-		memMax := parseBytes("XBIN_LIMIT_MEM", st.Cfg.LimitMem, 2<<30) // 2 GiB
-		tile := cgroup.Limits{
-			MemMax:    memMax,
-			PidsMax:   int64(max(512, goruntime.NumCPU()*8)), // fork-bomb ceiling
-			CPUWeight: 100,                                   // fair share; burst when idle
+	cg := st.cgroups
+	if !cg.Enabled() {
+		level := slog.LevelInfo
+		if st.Cfg.Isolate {
+			level = slog.LevelWarn
 		}
-		cg.SetLimits(tile)
-		st.Deployments.TileLimits = tile // every deployment's ceiling (D127n)
-		st.Run.Cgroup = cg
-		st.Term.Cgroup = cg // restricted (non-admin) terminals get the same caps (D17d)
-		if st.importSrc != nil {
-			st.importSrc.Cgroup = cg // a git that talks to an import's repository: a leaf of its own (gitsrc, D293)
-		}
-		slog.Info("cgroup v2 limits enabled", "memMax", memMax, "pidsMax", max(512, goruntime.NumCPU()*8))
+		slog.Log(context.Background(), level, "tiles run without memory and process limits (docs/isolation.md, Resource limits)", "why", cg.Why())
+		return nil
 	}
+	memMax := parseBytes("XBIN_LIMIT_MEM", st.Cfg.LimitMem, 2<<30) // 2 GiB
+	tile := cgroup.Limits{
+		MemMax:    memMax,
+		PidsMax:   int64(max(512, goruntime.NumCPU()*8)), // fork-bomb ceiling
+		CPUWeight: 100,                                   // fair share; burst when idle
+	}
+	cg.SetLimits(tile)
+	st.Deployments.TileLimits = tile // every deployment's ceiling (D127n)
+	st.Run.Cgroup = cg
+	st.Term.Cgroup = cg // restricted (non-admin) terminals get the same caps (D17d)
+	if st.importSrc != nil {
+		st.importSrc.Cgroup = cg // a git that talks to an import's repository: a leaf of its own (gitsrc, D293)
+	}
+	slog.Info("cgroup v2 limits enabled", "memMax", memMax, "pidsMax", max(512, goruntime.NumCPU()*8))
 	return nil
 }
 

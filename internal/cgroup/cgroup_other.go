@@ -57,6 +57,7 @@ type Manager struct{}
 
 func New() *Manager                                         { return &Manager{} }
 func (m *Manager) Enabled() bool                            { return false }
+func (m *Manager) Why() string                              { return "this system has no cgroups" }
 func (m *Manager) SetLimits(Limits) error                   { return nil }
 func (m *Manager) Limits() Limits                           { return Limits{} }
 func (m *Manager) Add(string, int)                          {}

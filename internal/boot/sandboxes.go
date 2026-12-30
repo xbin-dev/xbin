@@ -362,6 +362,9 @@ func (st *State) isolationHealth() map[string]any {
 	}
 	iso["tier"] = tier
 	iso["cgroup"] = st.Run.Cgroup.Enabled()
+	if why := st.cgroups.Why(); why != "" {
+		iso["cgroupNote"] = why
+	}
 	if st.Run.Isolate {
 		iso["uidRange"], iso["uidRangeNote"] = st.uidRange, st.uidRangeNote
 	}

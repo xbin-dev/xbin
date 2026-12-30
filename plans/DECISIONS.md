@@ -8929,3 +8929,10 @@ here: cut from the old end, never reword.
   - Known and left: a workbook's charts, pictures and comments are counted, not drawn; conditional formats and the colours of table styles aren't there; .xls, .doc, .ppt (which say what they are), OpenDocument and
     (but in Safari) HEIC have no view, nor have the rarer kinds of TIFF. Nothing finds words in a file: the browser's own search sees the rows that are drawn. A text in ISO 8859-2 or a DOS code page that doesn't say
     so is read as Windows'. In the large view of pictures, which is the chat kit's, black on nothing is dark on dark.
+- **D443 xbind leaves its cgroup before it starts anything (2026-12-30).** The owner: "Tile limits with auto unseal - fix". Limits come from xbind's delegated cgroup, and the kernel enables no controller for the children of a
+  cgroup with processes in it. The vault step started the volumes' gocryptfs there, the later cgroup step moved xbind alone, the write failed with EBUSY and nobody was told: every workspace that unseals by itself and has a
+  file-backed resource ran without limits after each restart (found on the QA box in October, plans/partitions/records/I2.md bug 1). `own-cgroup` is now the first step after `privileges` (as the user it is delegated to, and
+  before anything is started), `cgroup.New` says why when there are no limits, the log, `health.isolation.cgroupNote` and the admin console's Sandboxes tab repeat it, and the controllers are asked for one by one where the
+  whole line is refused (a user manager that passes on no `cpu`). It switches limits on at an upgrade, hence the migration note.
+  Rejected: moving every process of the base into `init` (in a desktop's or a tmux's scope that is somebody's shell; what is there before xbind starts isn't xbind's to move), and a soft start (a raise for whoever is above the
+  limit at the first boot): what a tile held in the version before isn't known, and the alert's one click does it.

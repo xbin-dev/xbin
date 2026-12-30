@@ -10,6 +10,19 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-30
+
+- **BREAKING: tiles have their limits again where the vault opens by itself**
+  ([changes/2026-12-30-limits-with-an-open-vault.md](changes/2026-12-30-limits-with-an-open-vault.md)).
+  On a workspace whose passphrase is in its settings, the servers of the encrypted volumes
+  were started before xbind had made room for the tiles' limits, and the kernel then gives
+  none: no tile there had a memory or a process limit after a restart, in any version so
+  far, and nothing said so. xbind makes that room before it starts anything now. A tile that needs
+  more than 2 GiB is stopped at its limit from this version on, and an alert offers to
+  raise it. Where limits can't be had, the log and the admin console's Sandboxes tab say
+  why (`health.isolation.cgroupNote`). A host that passes on memory and processes but not
+  the CPU's shares has the first two; it had none.
+
 ## 2026-12-29 (evening)
 
 - **The agent's Files show a file as what it is** (D442, [agent-chat.md](agent-chat.md)).

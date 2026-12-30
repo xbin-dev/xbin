@@ -142,6 +142,7 @@ const cpuPeriod = 100000
 type Manager struct {
 	base    string // the delegated base cgroup dir (a Parent's: its own dir)
 	enabled bool
+	why     string // …and why it isn't (Why)
 	limits  Limits
 	parent  bool // made by Parent: SetLimits re-writes base's own limits
 
@@ -177,43 +178,6 @@ func (m *Manager) Limits() Limits {
 		return Limits{}
 	}
 	return m.limits
-}
-
-// New sets up (if possible) a delegated subtree: xbind moves itself into a
-// leaf so controllers can be enabled for sibling per-component groups. Returns
-// a disabled Manager (safe no-op) when delegation isn't available. Once
-// enabled it sweeps what a crashed xbind left of the per-tile layout.
-func New() *Manager {
-	m := &Manager{}
-	rel, err := os.ReadFile("/proc/self/cgroup")
-	if err != nil {
-		return m
-	}
-	// "0::/path\n"
-	line := strings.TrimSpace(string(rel))
-	i := strings.Index(line, "::")
-	if i < 0 {
-		return m
-	}
-	m.base = filepath.Join(mount, line[i+2:])
-
-	// Move xbind into an "init" leaf (cgroup v2 forbids enabling controllers on
-	// a cgroup that has processes directly in it).
-	initLeaf := filepath.Join(m.base, "init")
-	if err := os.Mkdir(initLeaf, 0o755); err != nil && !os.IsExist(err) {
-		return m // not writable / not delegated
-	}
-	if err := os.WriteFile(filepath.Join(initLeaf, "cgroup.procs"), []byte(strconv.Itoa(os.Getpid())), 0o644); err != nil {
-		return m
-	}
-	// Enable the controllers we report on for children (ignore already-on).
-	_ = os.WriteFile(filepath.Join(m.base, "cgroup.subtree_control"), []byte(nodeControllers), 0o644)
-	// Verify a controller is actually available to children.
-	if sc, err := os.ReadFile(filepath.Join(m.base, "cgroup.subtree_control")); err == nil && strings.Contains(string(sc), "memory") {
-		m.enabled = true
-		m.sweep()
-	}
-	return m
 }
 
 // Enabled reports whether cgroup accounting is active.
