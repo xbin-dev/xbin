@@ -6,7 +6,8 @@ package isolated
 // release refuses them (sandbox.Surface, internal/kerneluse), in a real
 // xbind: every call goes on, the people who can change the tile are told
 // once, also after a restart, and one of them ends it. Node, which sets up
-// io_uring at every start and does without, is told of nowhere.
+// io_uring at every start and does without, is told of nowhere. The kernel's
+// ciphers are refused already.
 
 import (
 	"fmt"
@@ -24,8 +25,8 @@ import (
 	"github.com/xbin-dev/xbin/test/xbindtest"
 )
 
-// asksSource is a backend that makes one of the three calls and answers what
-// the kernel said.
+// asksSource is a backend that makes one of the calls and answers what the
+// kernel said.
 const asksSource = `package main
 
 import (
@@ -141,8 +142,8 @@ func TestKernelUseIsTold(t *testing.T) {
 		return out, dismiss
 	}
 	const told = ". From the next release on a backend may not. Why, and what to do: /docs/changes/2026-12-30-kernel-interfaces.md"
-	ring, cipher := asks+" uses io_uring"+told, asks+" uses AF_ALG sockets"+told
-	both := []string{cipher, ring}
+	ring, namespace := asks+" uses io_uring"+told, asks+" uses user namespaces"+told
+	both := []string{ring, namespace}
 
 	if got := uses(); len(got) != 0 {
 		t.Fatalf("before anything ran: %q", got)
@@ -156,15 +157,17 @@ func TestKernelUseIsTold(t *testing.T) {
 	if got := call(quiet, "/do?what=node"); got != "<nil>" {
 		t.Fatalf("Node, started by a tile: %s", got)
 	}
-	// each call goes on (what the kernel itself refuses here, it refuses)
-	for what, plain := range map[string]error{"ring": hostRing(), "cipher": hostCipher()} {
-		if got := call(asks, "/do?what="+what); got != fmt.Sprint(plain) {
-			t.Fatalf("a %s: %s, without a sandbox: %v", what, got, plain)
-		}
+	if got := call(asks, "/do?what=cipher"); got != unix.EAFNOSUPPORT.Error() {
+		t.Fatalf("a socket of the kernel's ciphers: %s, want %v", got, unix.EAFNOSUPPORT)
 	}
+	// the two go on (what the kernel itself refuses here, it refuses)
+	if got, plain := call(asks, "/do?what=ring"), hostRing(); got != fmt.Sprint(plain) {
+		t.Fatalf("a ring: %s, without a sandbox: %v", got, plain)
+	}
+	call(asks, "/do?what=namespace")
 	xbindtest.Eventually(t, time.Minute, "both uses are known", func() (bool, string) {
 		got := uses()
-		return slices.Equal(got, []string{asks + " af_alg backend", asks + " io_uring backend"}), fmt.Sprintf("%q", got)
+		return slices.Equal(got, []string{asks + " io_uring backend", asks + " userns backend"}), fmt.Sprintf("%q", got)
 	})
 	for i := 0; i < 5; i++ { // (known, and not told again)
 		call(asks, "/do?what=ring")
@@ -185,55 +188,45 @@ func TestKernelUseIsTold(t *testing.T) {
 		out, _ := cmd.CombinedOutput() // (it fails when there is a problem)
 		return string(out)
 	}
-	if out := doctor(); !strings.Contains(out, "✗ "+ring) || !strings.Contains(out, "✗ "+cipher) {
+	if out := doctor(); !strings.Contains(out, "✗ "+ring) || !strings.Contains(out, "✗ "+namespace) {
 		t.Errorf("bx doctor:\n%s", out)
 	}
 	_, dismiss := alerts(alice)
-	d.Must(t, "POST", "/api/xbin"+dismiss[cipher], nil, 204, alice)
-	if out := doctor(); !strings.Contains(out, "✗ "+ring) || !strings.Contains(out, "- (dismissed) "+cipher) {
+	d.Must(t, "POST", "/api/xbin"+dismiss[namespace], nil, 204, alice)
+	if out := doctor(); !strings.Contains(out, "✗ "+ring) || !strings.Contains(out, "- (dismissed) "+namespace) {
 		t.Errorf("bx doctor, once she knows of one:\n%s", out)
 	}
 	if got, _ := alerts(); !slices.Equal(got, []string{ring}) {
 		t.Errorf("once its owner said she knows, an admin is told %q", got)
 	}
 
-	// a restart: it is known before the tile runs, and not said again when it does
+	// a restart: it is known before the tile runs, and not said again when it
+	// does. Another tile's first use is, and comes last: whatever the log says
+	// once too often, it says before
 	d.Restart(t)
 	alice = as("alice")
 	if got, _ := alerts(alice); !slices.Equal(got, []string{ring}) {
 		t.Errorf("after a restart: %q", got)
 	}
-	call(asks, "/do?what=cipher")
 	call(asks, "/do?what=ring")
 	call(asks, "/do?what=namespace")
-	xbindtest.Eventually(t, time.Minute, "the third use is known", func() (bool, string) {
-		got := uses()
-		return len(got) == 3, fmt.Sprintf("%q", got)
-	})
-	if got, _ := alerts(); len(got) != 2 || !strings.HasPrefix(got[1], asks+" uses user namespaces.") {
-		t.Errorf("after a restart and one more: %q", got)
-	}
-	// (a use is listed a moment before the log has it; whatever the log says
-	// once too often, it says before the third)
+	call(quiet, "/do?what=ring")
 	var log string
-	xbindtest.Eventually(t, time.Minute, "the log has the third use", func() (bool, string) {
+	xbindtest.Eventually(t, time.Minute, "the log has the other tile's use", func() (bool, string) {
 		b, err := os.ReadFile(d.LogPath())
 		log = string(b)
-		return strings.Contains(log, "component="+asks+` interface="user namespaces"`), fmt.Sprintf("not in %d bytes (%v)", len(b), err)
+		return strings.Contains(log, "component="+quiet+" interface=io_uring"), fmt.Sprintf("not in %d bytes (%v)", len(b), err)
 	})
-	if n := strings.Count(log, "uses a kernel interface that the next release refuses"); n != 3 {
-		t.Errorf("the log says it %d times, want once for each of the three", n)
+	if n := strings.Count(log, "uses a kernel interface that the next release refuses"); n != 3 || strings.Contains(log, "component="+node+" interface=") {
+		t.Errorf("the log says it %d times, want once for each of the three, and nothing of %s", n, node)
 	}
-	for _, tile := range []string{node, quiet} {
-		if strings.Contains(log, "component="+tile+" interface=") {
-			t.Errorf("the log tells of %s", tile)
-		}
+	if got, _ := alerts(); !slices.Equal(got, []string{ring, strings.Replace(ring, asks, quiet, 1)}) {
+		t.Errorf("after a restart and one more: %q", got)
 	}
 }
 
-// hostRing and hostCipher are what this machine's kernel answers the calls
-// without any filter of xbind's: nil, or an error it may have of its own (a
-// module that isn't there, kernel.io_uring_disabled).
+// hostRing is what this machine's kernel answers without any filter of
+// xbind's: nil, or an error of its own (kernel.io_uring_disabled).
 func hostRing() error {
 	var params [120]byte
 	fd, _, e := unix.Syscall(unix.SYS_IO_URING_SETUP, 8, uintptr(unsafe.Pointer(&params)), 0)
@@ -241,14 +234,5 @@ func hostRing() error {
 		return e
 	}
 	unix.Close(int(fd))
-	return nil
-}
-
-func hostCipher() error {
-	fd, err := unix.Socket(unix.AF_ALG, unix.SOCK_SEQPACKET, 0)
-	if err != nil {
-		return err
-	}
-	unix.Close(fd)
 	return nil
 }

@@ -68,6 +68,36 @@ func runSurface(t *testing.T, spec *Spec) map[string]string {
 	return got
 }
 
+// Who has the kernel's ciphers: a network provider and a container host, which
+// an admin gave more, as before. A backend, whose socket and key are refused,
+// and xbind's own tools on files sandboxes wrote haven't.
+func TestCiphersInASandbox(t *testing.T) {
+	spec, _ := surfaceBackend(t, surfaceProgSrc)
+	here := "ok" // what this machine answers without any filter of ours
+	if fd, err := unix.Socket(unix.AF_ALG, unix.SOCK_SEQPACKET, 0); err != nil {
+		here = err.Error()
+	} else {
+		unix.Close(fd)
+	}
+	refused := [2]string{unix.EAFNOSUPPORT.Error(), unix.ENOPROTOOPT.Error()}
+	before := [2]string{here, unix.EOPNOTSUPP.Error()} // (a key for a unix socket)
+	for what, c := range map[string]struct {
+		more func(*Spec)
+		want [2]string
+	}{
+		"a backend":              {func(*Spec) {}, refused},
+		"xbind's own file tools": {func(s *Spec) { s.FileCaps = true }, refused},
+		"a network provider":     {func(s *Spec) { s.NetAdmin = true }, before},
+		"a container host":       {func(s *Spec) { s.Containers = true }, before},
+	} {
+		s := *spec
+		c.more(&s)
+		if got := runSurface(t, &s); [2]string{got["alg"], got["key"]} != c.want {
+			t.Errorf("%s: a socket: %s, a key: %s; want %q", what, got["alg"], got["key"], c.want)
+		}
+	}
+}
+
 // A backend in a real sandbox, with and without a network of its own: each
 // call is answered as without xbind's questions, xbind is told of each kind
 // with a process it can look at, and the program is started with nothing that
@@ -88,19 +118,19 @@ func TestSurfaceInASandbox(t *testing.T) {
 			t.Errorf("net %q: the program was started with %s", net, got["held"])
 		}
 		kinds := map[SurfaceKind]bool{}
-		for range 3 {
+		for range 2 {
 			u := toldOf(t, told)
 			kinds[u.Kind] = u.PID > 0
 		}
-		if want := (map[SurfaceKind]bool{SurfaceIOURing: true, SurfaceAFALG: true, SurfaceUserNS: true}); !maps.Equal(kinds, want) {
+		if want := (map[SurfaceKind]bool{SurfaceIOURing: true, SurfaceUserNS: true}); !maps.Equal(kinds, want) {
 			t.Errorf("net %q: told of %v, want %v", net, kinds, want)
 		}
 	}
 }
 
 // A backend whose xbind was killed (nothing else leaves one behind) isn't
-// held by a call: the three are answered ENOSYS at once from then on, and it
-// goes on.
+// held by a call: the two are answered ENOSYS at once from then on, and it goes
+// on.
 func TestSurfaceXbindKilled(t *testing.T) {
 	spec, x := surfaceBackend(t, surfaceWaitSrc)
 	raw, err := json.Marshal(spec)
@@ -138,7 +168,7 @@ func TestSurfaceXbindKilled(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(x, "gone"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if after := said("alone"); after != "ring ENOSYS, alg ENOSYS, unshare ENOSYS, inet ok" {
+	if after := said("alone"); after != "ring ENOSYS, unshare ENOSYS, inet ok" {
 		t.Errorf("without its xbind: %s (with it: %s)", after, before)
 	}
 }
@@ -169,12 +199,12 @@ func TestSurfaceStandIn(t *testing.T) {
 	_ = cmd.Wait()
 }
 
-// Nobody pays who doesn't ask: a backend that uses none of the three has a
+// Nobody pays who doesn't ask: a backend that uses neither of the two has a
 // goroutine in Go's poller, and no thread of xbind's waits in the kernel for a
 // question.
 func TestSurfaceCostsXbindNoThread(t *testing.T) {
 	spec, x := surfaceBackend(t, surfaceIdleSrc)
-	const n = 12
+	const n = 3
 	for i := range n {
 		s := *spec
 		s.Argv = []string{"/prog", strconv.Itoa(i)}
@@ -260,6 +290,15 @@ import (
 	"unsafe"
 )
 ` + surfaceCallsSrc + `
+func key() string { // of the kernel's ciphers, for a socket that isn't one of theirs
+	fd, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		return err.Error()
+	}
+	defer syscall.Close(fd)
+	_, _, e := syscall.Syscall6(syscall.SYS_SETSOCKOPT, uintptr(fd), 279, 1, 0, 0, 0)
+	return done(0, e)
+}
 func main() {
 	held := ""
 	for fd := 3; fd < 256; fd++ {
@@ -268,7 +307,7 @@ func main() {
 			held += what + " "
 		}
 	}
-	out := map[string]string{"held": held, "ring": ring(), "alg": socket(38, 5), "unshare": unshare(), "inet": socket(2, 1), "unix": socket(1, 1)}
+	out := map[string]string{"held": held, "ring": ring(), "alg": socket(38, 5), "key": key(), "unshare": unshare(), "inet": socket(2, 1), "unix": socket(1, 1)}
 	os.WriteFile("/x/done", nil, 0o644)
 	json.NewEncoder(os.Stdout).Encode(out)
 }
@@ -284,7 +323,7 @@ import (
 )
 ` + surfaceCallsSrc + `
 func say(name string) {
-	s := "ring " + ring() + ", alg " + socket(38, 5) + ", unshare " + unshare() + ", inet " + socket(2, 1)
+	s := "ring " + ring() + ", unshare " + unshare() + ", inet " + socket(2, 1)
 	os.WriteFile("/x/."+name, []byte(s), 0o644)
 	os.Rename("/x/."+name, "/x/"+name)
 }

@@ -105,7 +105,7 @@ func TestBackendSeccompProgram(t *testing.T) {
 	if !ok {
 		t.Skipf("no audit arch for GOARCH=%s", runtime.GOARCH)
 	}
-	vm, err := bpf.NewVM(denyProgram(arch, backendDeny()))
+	vm, err := bpf.NewVM(backendProgram(arch, backendDeny()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,6 +129,47 @@ func TestBackendSeccompProgram(t *testing.T) {
 	}
 	if got := run(unix.SYS_READ, arch^0xFF); got != uint32(unix.SECCOMP_RET_KILL_PROCESS) {
 		t.Errorf("foreign arch not killed: %#x", got)
+	}
+}
+
+// A backend's filter differs from a network provider's, which every backend had
+// before 2026-12-30, in two answers: no socket of the kernel's ciphers, and no
+// key for one that came another way (a ring of io_uring makes it, and no filter
+// sees that). Every other call, whatever its arguments, is answered as before.
+func TestBackendProgramRefusesTheKernelsCiphers(t *testing.T) {
+	arch, ok := nativeAuditArch()
+	if !ok {
+		t.Skipf("no audit arch for GOARCH=%s", runtime.GOARCH)
+	}
+	var vms [2]*bpf.VM
+	for i, p := range [][]bpf.Instruction{denyProgram(arch, backendDeny()), backendProgram(arch, backendDeny())} {
+		var err error
+		if vms[i], err = bpf.NewVM(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const high = 1 << 40 // (what stands in an int's upper half: the kernel doesn't look)
+	words := []uint64{0, 1, unix.AF_ALG - 1, unix.AF_ALG, unix.AF_ALG | high, unix.SOL_ALG, unix.SOL_ALG | high, unix.SOL_ALG + 1, ^uint64(0)}
+	for nr := range 1024 {
+		for _, a := range words {
+			for _, b := range words {
+				d := surfaceData(nr, arch, a, b)
+				before, _ := vms[0].Run(d)
+				now, err := vms[1].Run(d)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := uint32(before)
+				if nr == unix.SYS_SOCKET && uint32(a) == unix.AF_ALG {
+					want = retErrno(unix.EAFNOSUPPORT)
+				} else if nr == unix.SYS_SETSOCKOPT && uint32(b) == unix.SOL_ALG {
+					want = retErrno(unix.ENOPROTOOPT)
+				}
+				if uint32(now) != want {
+					t.Fatalf("call %d(%#x, %#x): answered %#x, want %#x", nr, a, b, now, want)
+				}
+			}
+		}
 	}
 }
 

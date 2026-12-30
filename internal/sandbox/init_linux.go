@@ -334,7 +334,8 @@ func runInit(specPath string) error {
 	// bounding-set drop needs CAP_SETPCAP, so caps go before the filter. A
 	// net-PROVIDER tile (NetAdmin, admin-granted cap:net-admin) keeps only the
 	// network-admin caps it needs to build its dataplane — everything else is
-	// still dropped and the same seccomp block-list still applies.
+	// still dropped and the same seccomp block-list still applies, but for the
+	// kernel's ciphers, which the others lose (backendProgram).
 	if s.Unprivileged {
 		if s.FileCaps {
 			// xbind's confined file tools on sandbox-written trees

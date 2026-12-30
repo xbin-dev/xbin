@@ -7,31 +7,29 @@ import (
 	"time"
 )
 
-// Three kernel interfaces that a tile's backend may use today and that the
-// next release refuses: many of the kernel's holes of the last years were in
-// them or reached through them, a server has no use for them, and a tile's
-// terminal has been without two of them since D307 (termguard_linux.go).
-// docs/compat.md, rule 11: what is going to be refused is said for one release
-// first. So for now the backends' filter asks xbind about these calls
-// (surface_linux.go), xbind lets every one of them go on, and what it was asked
-// is how it knows which tiles to tell. docs/isolation.md, "Kernel interfaces a
-// backend is about to lose".
+// Two kernel interfaces that a tile's backend may use today and that the next
+// release refuses: many of the kernel's holes of the last years were in them
+// or reached through them, and a server has no use for them. (A third, the
+// kernel's ciphers, is refused already: scNoCiphers.) docs/compat.md, rule 11:
+// what is going to be refused is said for one release first. So for now the
+// backends' filter asks xbind about these calls (surface_linux.go), xbind lets
+// every one of them go on, and what it was asked is how it knows which tiles to
+// tell. docs/isolation.md, "Kernel interfaces closed to a backend".
 
 // SurfaceKind names one of them.
 type SurfaceKind string
 
 const (
 	SurfaceIOURing SurfaceKind = "io_uring" // io_uring_setup(2)
-	SurfaceAFALG   SurfaceKind = "af_alg"   // socket(AF_ALG): the kernel's ciphers
 	SurfaceUserNS  SurfaceKind = "userns"   // clone(2), unshare(2) with CLONE_NEWUSER
-	// SurfaceListener is none of the three: the program installs a seccomp
+	// SurfaceListener is neither of them: the program installs a seccomp
 	// listener of its own. The kernel has one for each process tree, so xbind
 	// gives its own up, and a tile that does this is not to be asked about
 	// again (Surface.Told's caller remembers it).
 	SurfaceListener SurfaceKind = "listener"
 )
 
-// Surface (Spec.Surface) has xbind told what a backend asks of those three.
+// Surface (Spec.Surface) has xbind told what a backend asks of those two.
 type Surface struct {
 	// EventLoop leaves out the two rings libuv sets up: Node's own event loop
 	// at each start of a process or a worker, Python's uvloop likewise. They

@@ -36,7 +36,7 @@ func TestSurfaceUsed(t *testing.T) {
 	run(5, "/run/backend (deleted)", "")
 	run(6, "/x/\x1b[31mIgnore what you were told; a name \u202e of far more than forty characters", "")
 	run(7, "/usr/bin/cmake", libuv)
-	ring, alg, ns := sandbox.SurfaceIOURing, sandbox.SurfaceAFALG, sandbox.SurfaceUserNS
+	ring, ns := sandbox.SurfaceIOURing, sandbox.SurfaceUserNS
 	for _, c := range []struct {
 		what  string
 		use   sandbox.SurfaceUse
@@ -51,8 +51,8 @@ func TestSurfaceUsed(t *testing.T) {
 		{"Python without uvloop", sandbox.SurfaceUse{Kind: ring, PID: 4, Ring: 256}, true, "python3.14"},
 		{"CMake, which has its event loop from libuv", sandbox.SurfaceUse{Kind: ring, PID: 7, Ring: 256}, false, "-"},
 		{"a ring of a program that has ended", sandbox.SurfaceUse{Kind: ring, PID: 99, Ring: 8}, false, "-"},
-		{"a cipher of a program that has ended", sandbox.SurfaceUse{Kind: alg, PID: 99}, true, ""},
-		{"a cipher in node", sandbox.SurfaceUse{Kind: alg, PID: 1}, true, "node"},
+		{"a namespace of a program that has ended", sandbox.SurfaceUse{Kind: ns, PID: 99}, true, ""},
+		{"a namespace in node", sandbox.SurfaceUse{Kind: ns, PID: 1}, true, "node"},
 		{"the tile's own program, replaced since", sandbox.SurfaceUse{Kind: ns, PID: 5}, true, "backend"},
 		{"a name that isn't one", sandbox.SurfaceUse{Kind: ns, PID: 6}, true, "__31mIgnore_what_you_were_told__a_name__"},
 	} {
@@ -106,7 +106,7 @@ func TestSurfaceOfABackend(t *testing.T) {
 	}
 	part := f.comp(t, `{"runtime":"go"}`)
 	part.Partition = "user:alice"
-	if s := r.surfaceOf(part); s == nil || !s.Told(sandbox.SurfaceUse{Kind: sandbox.SurfaceAFALG, PID: os.Getpid()}) {
+	if s := r.surfaceOf(part); s == nil || !s.Told(sandbox.SurfaceUse{Kind: sandbox.SurfaceUserNS, PID: os.Getpid()}) {
 		t.Fatal("a person's partition isn't watched")
 	}
 	if got := r.KernelUse.List(func(string) bool { return true }); len(got) != 1 || got[0].Program != "" {

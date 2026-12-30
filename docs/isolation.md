@@ -94,41 +94,56 @@ Two things always work regardless of the network:
 - **Nothing else, by default.** A backend has **no IP egress** until the owner
   binds its `net` interface (see **Network egress** below).
 
-### Kernel interfaces a backend is about to lose
+### Kernel interfaces closed to a backend
 
-Three kernel interfaces are open to a backend in this release and **refused
-from the next one on**. Many of the kernel's holes of the last years were in them
-or were reached through them, and a server needs none of the three.
+Many of the kernel's holes of the last years were in three of its interfaces, or
+were reached through them, and a server needs none of the three. **The kernel's
+ciphers (`AF_ALG`) are refused from this release on, io_uring and user namespaces
+from the next one.**
 
-| What a program asks for | It is told, from the next release on |
-|---|---|
-| io_uring (`io_uring_setup`, `io_uring_enter`, `io_uring_register`) | `ENOSYS`, as by a kernel without it |
-| the kernel's ciphers: `socket(AF_ALG, …)` | `EAFNOSUPPORT`, as by a kernel without them |
-| a user namespace of its own: `clone` or `unshare` with `CLONE_NEWUSER` | `EPERM`, as on a system that doesn't allow them |
-| `clone3`, whose flags can't be looked at | `ENOSYS`; the C library then uses `clone` |
+| What a program asks for | It is told | When |
+|---|---|---|
+| the kernel's ciphers: `socket(AF_ALG, …)` | `EAFNOSUPPORT`, as by a kernel without them | now |
+| a key for such a socket: `setsockopt(…, SOL_ALG, …)` | `ENOPROTOOPT` | now |
+| io_uring (`io_uring_setup`, `io_uring_enter`, `io_uring_register`) | `ENOSYS`, as by a kernel without it | from the next release |
+| a user namespace of its own: `clone` or `unshare` with `CLONE_NEWUSER` | `EPERM`, as on a system that doesn't allow them | from the next release |
+| `clone3`, whose flags can't be looked at | `ENOSYS`; the C library then uses `clone` | from the next release |
 
-A tile with `cap:net-admin` or `cap:containers` keeps them, and so does a
+A tile with `cap:net-admin` or `cap:containers` keeps all of them, and so does a
 backend in a VM ([VM sandboxes](#vm-sandboxes--a-kernel-of-your-own-d89)),
 whose kernel is its own. Terminals, agent sessions and tile sandboxes have
 their own rules ([Terminal isolation](#terminal-isolation-ownerediting-plane))
-and keep those.
+and keep those. The programs xbind runs on a tile's files (git, go, the browser of
+a preview) lose the ciphers too; none of them uses any.
 
-**In this release all of it works, and xbind says who uses it.** The people who
-can change a tile are told once for each of the three: an alert for the
-workspace's admins and the tile's managers (kind `kernel-use`), and a line in
-xbind's log. The alert's Dismiss ends it for everybody. `bx doctor` goes on
-listing the tiles, with the day a use was last seen, and so does
-`GET /api/xbin/kernel-use` ([protocol](/docs/protocol/runtime.md)).
+**Why the ciphers at once.** On a kernel without the fix for CVE-2026-31431
+(April 2026) a program that has such a socket can become root of the server. What
+closes that for good is an updated kernel. Until io_uring is refused as well, a
+program can have io_uring make the socket (Linux 5.19 and later), where no filter
+looks; on most of the kernels with the hole it can't give it the key that the
+attack needs, on some of March and April 2026 it can.
+
+**io_uring and user namespaces work in this release, and xbind says who uses
+them.** The people who can change a tile are told once for each of the two: an
+alert for the workspace's admins and the tile's managers (kind `kernel-use`), and
+a line in xbind's log. The alert's Dismiss ends it for everybody. `bx doctor` goes
+on listing the tiles, with the day a use was last seen, and so does
+`GET /api/xbin/kernel-use` ([protocol](/docs/protocol/runtime.md)). Nobody is
+told of a socket that was refused: the program is, "Address family not supported
+by protocol".
 
 **Most programs do without by themselves.** What runs in a Docker container
 with Docker's default settings runs without all three: Docker refuses them too.
 Tried here, with the calls refused:
 
-- **Node** 22 and 26: its event loop asks for io_uring at every start and goes on
-  when it gets none. There is nothing to do, and no alert. `UV_USE_IO_URING=0`
-  doesn't stop it from asking: that setting is about a second ring, for files.
-- **uvloop** 0.24 in Python: the same, and no alert.
-- **Bun** 1.5 asks for none of the three.
+- **Node** 22 and 26: its event loop, libuv, asks for io_uring at every start and
+  goes on when it gets none. There is nothing to do, and no alert.
+  `UV_USE_IO_URING=0` doesn't stop it from asking: that setting is about a second
+  ring, for files.
+- **What else is built on libuv**, as uvloop in Python and CMake are: the same, and
+  no alert, unless libuv is part of the program itself. Then the alert names the
+  program, and there is nothing to do either.
+- **Bun** 1.3 and 1.5 ask for none of the three.
 - **Chromium** (and Playwright and Puppeteer with it) starts in a backend only with
   `--no-sandbox`, today as well: a backend is root in its sandbox, and Chromium
   refuses to run as root with a sandbox of its own. With that option it asks for
@@ -143,26 +158,30 @@ user namespaces too. Or run it in a Docker container with the default settings.
 
 **If it doesn't:**
 
-- *io_uring*: use epoll or threads. A library that can use io_uring usually has
-  another way, by a setting or under another name (tokio, not tokio-uring).
 - *`AF_ALG`*: use the ciphers of the language's library or of OpenSSL. Whoever
   asked for the kernel's did so by name (`socket.AF_ALG` in Python, OpenSSL's
   `afalg` engine).
+- *io_uring*: use epoll or threads. A library that can use io_uring usually has
+  another way, by a setting or under another name (tokio, not tokio-uring).
 - *user namespaces*: turn the program's own sandbox off. The backend is in one.
 - A program that can't do without io_uring or user namespaces: run the backend
   in a VM (`"vm": true`), whose kernel has both. It has no `AF_ALG`.
 
 **How xbind knows.** The backend's filter asks xbind about these calls, and xbind
 lets each one go on, then looks which program it was. That takes some 10 to
-20 microseconds for a call (and a program can make some 25,000 in a second, not
-more), and nothing for any other. What it can't see is a user
-namespace made with `clone3`. Where the kernel can't ask (before Linux 5.5) or
+20 microseconds for a call, more on a busy server (and a program can make some
+25,000 in a second, not more), and nothing for any other. What it can't see is a
+user namespace made with `clone3`. Where the kernel can't ask (before Linux 5.5) or
 xbind itself runs under a supervisor that watches calls the same way, nothing is
-noted, and `bx doctor` says so. Two rare things to know: a signal that arrives in
-that moment can end the call with `EINTR` if the program's handler was set without
-`SA_RESTART` (from Linux 7.4 never), and a program that installs a seccomp
-listener of its own takes the place of xbind's: until the backend starts again
-these calls answer `ENOSYS`, and from then on xbind doesn't ask about that tile.
+noted, and `bx doctor` says so. Rare things to know:
+
+- While xbind doesn't run (it is frozen by a debugger, or the server has no memory
+  left), such a call waits for it. Once xbind was killed, the call answers `ENOSYS`.
+- A signal that arrives in that moment can end the call with `EINTR` if the
+  program's handler was set without `SA_RESTART` (from Linux 7.4 never).
+- A program that installs a seccomp listener of its own takes the place of
+  xbind's: until the backend starts again these calls answer `ENOSYS`, and from
+  then on xbind doesn't ask about that tile.
 
 ### Sealed components run here too
 
@@ -1661,10 +1680,10 @@ stays until a decision on that kind or an approver dismisses it.
 **Backend hardening.** A tile backend needs no privilege, so it runs with **all
 capabilities dropped** and a **seccomp block-list** of system-damaging syscalls
 (mount family, module load, kexec, reboot, ptrace, bpf, keyrings, device nodes,
-clock/quota). A wedged or buggy tile can't reach past its own process. The next
-release adds io_uring, `AF_ALG` sockets and new user namespaces to the list
-([Kernel interfaces a backend is about to
-lose](#kernel-interfaces-a-backend-is-about-to-lose)). Terminals
+clock/quota), and gets no socket of the kernel's ciphers (`AF_ALG`). A wedged or
+buggy tile can't reach past its own process. The next release adds io_uring and
+new user namespaces to the list ([Kernel interfaces closed to a
+backend](#kernel-interfaces-closed-to-a-backend)). Terminals
 are different — they keep capabilities (for `apt`, nested namespaces) and rely on
 the narrower mount/read guards above.
 

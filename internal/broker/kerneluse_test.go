@@ -24,7 +24,7 @@ func TestKernelUse(t *testing.T) {
 	fx.b.SetKernelUse(store, nil)
 	store.Used("apps/email", sandbox.SurfaceIOURing, "fio")
 	store.Used("apps/notes", sandbox.SurfaceUserNS, "firefox")
-	store.Used("apps/gone", sandbox.SurfaceAFALG, "openssl") // no such tile any more
+	store.Used("apps/gone", sandbox.SurfaceIOURing, "fio") // no such tile any more
 
 	alerts := func(p auth.Principal) (got []string, dismiss string) {
 		t.Helper()
@@ -104,7 +104,7 @@ func TestKernelUse(t *testing.T) {
 			t.Errorf("%s ends the alert: %d", who, code)
 		}
 	}
-	for bad, want := range map[string]int{"": 400, "tile=apps/email": 400, "tile=apps/email&kind=listener": 400, "tile=apps/email&kind=af_alg": 404, "tile=xbin/agent&kind=io_uring": 400} {
+	for bad, want := range map[string]int{"": 400, "tile=apps/email": 400, "tile=apps/email&kind=listener": 400, "tile=apps/email&kind=af_alg": 400, "tile=apps/email&kind=userns": 404, "tile=xbin/agent&kind=io_uring": 400} {
 		if code := dismiss(ps["root"], bad); code != want {
 			t.Errorf("dismiss?%s: %d, want %d", bad, code, want)
 		}

@@ -54,8 +54,8 @@ func TestSurfaceProgram(t *testing.T) {
 			return uint32(v)
 		}
 	}
-	plain := vm(denyProgram(arch, backendDeny()))
-	asking, node := vm(surfaceProgram(arch, backendDeny(), false)), vm(surfaceProgram(arch, backendDeny(), true))
+	plain := vm(backendProgram(arch, backendDeny()))
+	asking, node := vm(backendProgram(arch, backendDeny(), surfaceAsks(false)...)), vm(backendProgram(arch, backendDeny(), surfaceAsks(true)...))
 	const ask, allow = uint32(unix.SECCOMP_RET_USER_NOTIF), uint32(unix.SECCOMP_RET_ALLOW)
 	const newListener = unix.SECCOMP_FILTER_FLAG_NEW_LISTENER
 	for _, c := range []struct {
@@ -68,7 +68,7 @@ func TestSurfaceProgram(t *testing.T) {
 		{"libuv's ring for epoll", unix.SYS_IO_URING_SETUP, []uint64{256, 1 << 40}, ask, allow},
 		{"libuv's ring for files", unix.SYS_IO_URING_SETUP, []uint64{64, 1 << 40}, ask, allow},
 		{"a ring in use", unix.SYS_IO_URING_ENTER, []uint64{5, 1, 1}, allow, allow},
-		{"the kernel's ciphers", unix.SYS_SOCKET, []uint64{unix.AF_ALG, unix.SOCK_SEQPACKET}, ask, ask},
+		{"the kernel's ciphers", unix.SYS_SOCKET, []uint64{unix.AF_ALG, unix.SOCK_SEQPACKET}, retErrno(unix.EAFNOSUPPORT), retErrno(unix.EAFNOSUPPORT)},
 		{"a TCP socket", unix.SYS_SOCKET, []uint64{unix.AF_INET, unix.SOCK_STREAM}, allow, allow},
 		{"a unix socket", unix.SYS_SOCKET, []uint64{unix.AF_UNIX, unix.SOCK_STREAM}, allow, allow},
 		{"a child in a user namespace", unix.SYS_CLONE, []uint64{unix.CLONE_NEWUSER | unix.CLONE_NEWPID | 17}, ask, ask},
@@ -158,6 +158,8 @@ func TestSurfaceIsAPlainBackends(t *testing.T) {
 
 // surfaceChild is a process under the backends' filter, put on it as the
 // sandbox's init does it, that makes the calls it is given one after another.
+// The one most tests use is "unshare": of a process with threads the kernel
+// refuses it (EINVAL), whatever else is allowed here.
 type surfaceChild struct {
 	t    *testing.T
 	cmd  *exec.Cmd
@@ -303,7 +305,7 @@ var refused struct {
 // who made it.
 func TestSurfaceEveryCallGoesOn(t *testing.T) {
 	skipUnwatchable(t)
-	const ops = "ring alg unshare child inet ring256"
+	const ops = "ring unshare child inet ring256"
 	want := asWithout(t, ops)
 	// (one more, which it is never told to make: it runs while it is looked at)
 	c := startSurfaceChild(t, ops+" inet", "STEP=1")
@@ -317,7 +319,7 @@ func TestSurfaceEveryCallGoesOn(t *testing.T) {
 		t.Errorf("watched: %q\nwithout:  %q", got, want)
 	}
 	for _, w := range []SurfaceUse{
-		{Kind: SurfaceIOURing, Ring: 8}, {Kind: SurfaceAFALG}, {Kind: SurfaceUserNS}, {Kind: SurfaceUserNS}, {Kind: SurfaceIOURing, Ring: 256},
+		{Kind: SurfaceIOURing, Ring: 8}, {Kind: SurfaceUserNS}, {Kind: SurfaceUserNS}, {Kind: SurfaceIOURing, Ring: 256},
 	} {
 		w.PID = c.cmd.Process.Pid
 		if u := toldOf(t, told); u.Kind != w.Kind || u.Ring != w.Ring {
@@ -354,7 +356,7 @@ func TestSurfaceLeavesNodesLoopAlone(t *testing.T) {
 // A kind that is known isn't passed on again; the others still are.
 func TestSurfaceKnownOnce(t *testing.T) {
 	skipUnwatchable(t)
-	c := startSurfaceChild(t, "alg alg alg alg", "STEP=1")
+	c := startSurfaceChild(t, "unshare unshare unshare unshare", "STEP=1")
 	w, told := c.watch(true)
 	c.step()
 	c.answers(1)
@@ -391,7 +393,7 @@ func TestSurfaceManyAtOnce(t *testing.T) {
 // the listener. xbind looks again.
 func TestSurfaceLookInterrupted(t *testing.T) {
 	skipUnwatchable(t)
-	want := asWithout(t, "alg inet alg")
+	want := asWithout(t, "unshare inet unshare")
 	interrupted := 0
 	t.Cleanup(func() { pollListener = unix.Poll }) // (once the watch has ended)
 	pollListener = func(p []unix.PollFd, timeout int) (int, error) {
@@ -401,7 +403,7 @@ func TestSurfaceLookInterrupted(t *testing.T) {
 		}
 		return unix.Poll(p, timeout)
 	}
-	c := startSurfaceChild(t, "alg inet alg")
+	c := startSurfaceChild(t, "unshare inet unshare")
 	c.watch(true)
 	if got := c.answers(3); !slices.Equal(got, want) {
 		t.Errorf("answers %q, without a filter %q", got, want)
@@ -414,8 +416,8 @@ func TestSurfaceLookInterrupted(t *testing.T) {
 // one it doesn't take.
 func TestSurfaceGivenUpByGosPoller(t *testing.T) {
 	skipUnwatchable(t)
-	want := asWithout(t, "alg alg alg")
-	c := startSurfaceChild(t, "alg alg alg", "STEP=1")
+	want := asWithout(t, "unshare unshare unshare")
+	c := startSurfaceChild(t, "unshare unshare unshare", "STEP=1")
 	w, _ := c.watch(true)
 	listener := func() *os.File { w.mu.Lock(); defer w.mu.Unlock(); return w.listener }
 	var got []string
@@ -504,8 +506,8 @@ func TestSurfaceHeldBackThroughASignal(t *testing.T) {
 	if !knownFlag(unix.SECCOMP_FILTER_FLAG_WAIT_KILLABLE_RECV) {
 		t.Skip("this kernel (before 5.19) lets a signal end a call that was taken up too")
 	}
-	want := asWithout(t, "alg alg")
-	c := startSurfaceChild(t, "alg alg", "STEP=1", "HANDLER=interrupt")
+	want := asWithout(t, "unshare unshare")
+	c := startSurfaceChild(t, "unshare unshare", "STEP=1", "HANDLER=interrupt")
 	l, tids := c.waits(), make(chan int, 1)
 	var held atomic.Int32
 	t.Cleanup(func() { surfaceWait = time.Sleep }) // (once nobody answers any more)
@@ -562,11 +564,11 @@ func pending(t *testing.T, l int) {
 // them, and the program goes on.
 func TestSurfaceXbindGone(t *testing.T) {
 	skipUnwatchable(t)
-	c := startSurfaceChild(t, "ring alg unshare inet")
+	c := startSurfaceChild(t, "ring unshare inet")
 	l := c.waits()
 	pending(t, l)
 	unix.Close(l) // what the kernel does with a killed xbind's
-	if got, want := c.answers(4), []string{"ENOSYS", "ENOSYS", "ENOSYS", "ok"}; !slices.Equal(got, want) {
+	if got, want := c.answers(3), []string{"ENOSYS", "ENOSYS", "ok"}; !slices.Equal(got, want) {
 		t.Errorf("without xbind: %q, want %q", got, want)
 	}
 }
@@ -619,8 +621,8 @@ func TestSurfaceNotHandedOver(t *testing.T) {
 	if err := unix.Sendmsg(way[0], []byte{0}, unix.UnixRights(slices.Repeat([]int{way[0]}, 2*fewFiles)...), nil, 0); err != nil {
 		t.Fatal(err)
 	}
-	c := startSurfaceChild(t, "ring alg unshare inet", "FULL=1")
-	if got, want := c.answers(4), []string{"ENOSYS", "ENOSYS", "ENOSYS", "ok"}; !slices.Equal(got, want) {
+	c := startSurfaceChild(t, "ring unshare inet", "FULL=1")
+	if got, want := c.answers(3), []string{"ENOSYS", "ENOSYS", "ok"}; !slices.Equal(got, want) {
 		t.Errorf("with a listener nobody got: %q, want %q", got, want)
 	}
 }
@@ -636,7 +638,7 @@ func TestSurfaceLooksBeforeItAnswers(t *testing.T) {
 	want := asWithout(t, "crowd")
 	c := startSurfaceChild(t, "crowd")
 	l := c.waits()
-	for deadline := time.Now().Add(60 * time.Second); c.inCall(unix.SYS_SOCKET) < 2; time.Sleep(time.Millisecond) {
+	for deadline := time.Now().Add(60 * time.Second); c.inCall(unix.SYS_UNSHARE) < 2; time.Sleep(time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("no two calls ever waited at once")
 		}
@@ -708,7 +710,7 @@ func knownFlag(f uintptr) bool {
 // is one that asks for that; newer kernels ask again there too.
 func TestSurfaceSignals(t *testing.T) {
 	skipUnwatchable(t)
-	want := asWithout(t, "alg")[0]
+	want := asWithout(t, "unshare")[0]
 	for _, taken := range []bool{false, true} {
 		for _, restart := range []bool{true, false} {
 			t.Run(fmt.Sprintf("taken up %v, SA_RESTART %v", taken, restart), func(t *testing.T) {
@@ -719,7 +721,7 @@ func TestSurfaceSignals(t *testing.T) {
 				if !restart {
 					env[1] = "HANDLER=interrupt"
 				}
-				c := startSurfaceChild(t, "alg", env...)
+				c := startSurfaceChild(t, "unshare", env...)
 				l := c.waits()
 				tid := c.step()
 				pending(t, l)
@@ -780,15 +782,15 @@ func threadState(tid int) string {
 // before it starts a backend.
 func TestSurfaceBelowAnotherListener(t *testing.T) {
 	skipUnwatchable(t)
-	want := asWithout(t, "ring alg unshare inet")
-	c := startSurfaceChild(t, "ring alg unshare inet watchable", "OUTER=1")
+	want := asWithout(t, "ring unshare inet")
+	c := startSurfaceChild(t, "ring unshare inet watchable", "OUTER=1")
 	w, told := c.watch(true)
-	got := c.answers(5)
-	if !slices.Equal(got[:4], want) {
-		t.Errorf("answers %q, without a filter %q", got[:4], want)
+	got := c.answers(4)
+	if !slices.Equal(got[:3], want) {
+		t.Errorf("answers %q, without a filter %q", got[:3], want)
 	}
-	if !strings.Contains(got[4], "device or resource busy") {
-		t.Errorf("xbind under another listener says: %s", got[4])
+	if !strings.Contains(got[3], "device or resource busy") {
+		t.Errorf("xbind under another listener says: %s", got[3])
 	}
 	w.close()
 	select {
@@ -804,17 +806,17 @@ func TestSurfaceBelowAnotherListener(t *testing.T) {
 // kernel does: that alone is no reason to let go.
 func TestSurfaceGivesWay(t *testing.T) {
 	skipUnwatchable(t)
-	want := asWithout(t, "alg")[0]
+	want := asWithout(t, "unshare")[0]
 	// EBUSY is what the one of thousands gets that looks before xbind's is
 	// gone (letOn); its next start has it. Five in a row don't.
 	for try := 1; ; try++ {
-		c := startSurfaceChild(t, "look alg own alg")
+		c := startSurfaceChild(t, "look unshare own unshare")
 		_, told := c.watch(false)
 		got := c.answers(4)
 		if got[0] != "EFAULT" || got[1] != want {
 			t.Fatalf("a look with no filter, then a call: %q, want EFAULT and %s", got[:2], want)
 		}
-		if u := toldOf(t, told); u.Kind != SurfaceAFALG {
+		if u := toldOf(t, told); u.Kind != SurfaceUserNS {
 			t.Errorf("told %+v first", u)
 		}
 		if u := toldOf(t, told); u.Kind != SurfaceListener {
@@ -918,13 +920,9 @@ func surfaceOp(op string) string {
 		}
 		return errnoName(e)
 	}
-	socket := func(family, typ int) string {
-		fd, err := unix.Socket(family, typ, 0)
-		if err != nil {
-			return errnoName(err.(unix.Errno))
-		}
-		unix.Close(fd)
-		return "ok"
+	unshare := func() string {
+		_, _, e := unix.Syscall(unix.SYS_UNSHARE, unix.CLONE_NEWUSER, 0, 0)
+		return errnoName(e)
 	}
 	switch op {
 	case "ring":
@@ -933,13 +931,15 @@ func surfaceOp(op string) string {
 		return ring(64)
 	case "ring256":
 		return ring(256)
-	case "alg":
-		return socket(unix.AF_ALG, unix.SOCK_SEQPACKET)
-	case "inet":
-		return socket(unix.AF_INET, unix.SOCK_STREAM)
+	case "inet": // what nobody is asked about
+		fd, err := unix.Socket(unix.AF_INET, unix.SOCK_STREAM, 0)
+		if err != nil {
+			return errnoName(err.(unix.Errno))
+		}
+		unix.Close(fd)
+		return "ok"
 	case "unshare": // of a process with threads: EINVAL, once the call went on
-		_, _, e := unix.Syscall(unix.SYS_UNSHARE, unix.CLONE_NEWUSER, 0, 0)
-		return errnoName(e)
+		return unshare()
 	case "child": // Go's clone(CLONE_NEWUSER)
 		cmd := exec.Command("true")
 		cmd.SysProcAttr = &unix.SysProcAttr{Cloneflags: unix.CLONE_NEWUSER}
@@ -961,7 +961,7 @@ func surfaceOp(op string) string {
 				defer wg.Done()
 				runtime.LockOSThread()
 				for range 20 {
-					got := socket(unix.AF_ALG, unix.SOCK_SEQPACKET)
+					got := unshare()
 					mu.Lock()
 					all[got]++
 					mu.Unlock()

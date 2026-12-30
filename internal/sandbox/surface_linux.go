@@ -47,7 +47,9 @@ import (
 //   - When xbind is gone the kernel answers for it: ENOSYS, at once, also to
 //     who was waiting. That is what the next release says for io_uring anyway.
 //     Only a killed xbind leaves backends behind at all, and not where it runs
-//     as a service or in a container.
+//     as a service or in a container. For one that is only frozen (by a
+//     debugger, by a machine without memory) the call waits, as everything
+//     else does that a backend asks of xbind.
 //
 // clone3(2) has its flags in memory, where a filter can't look: a user
 // namespace made with it is not seen. The next release has to refuse it as
@@ -71,24 +73,17 @@ func (s *Spec) plainBackend() bool {
 	return s.Unprivileged && !s.FileCaps && !s.NetAdmin && !s.Containers && s.VM == nil
 }
 
-// surfaceProgram is the backends' block-list (denyProgram) with questions:
-// xbind is asked about the calls surface.go names, every other call is
-// answered as without them.
-func surfaceProgram(arch uint32, deny []uint32, eventLoop bool) []bpf.Instruction {
+// surfaceAsks are the questions in the backends' filter (backendProgram): xbind
+// is asked about the calls surface.go names, every other call is answered as
+// without them.
+func surfaceAsks(eventLoop bool) (p []bpf.Instruction) {
 	ask, allow := bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_USER_NOTIF)}, bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ALLOW)}
-	low := func(arg uint32) bpf.Instruction { return bpf.LoadAbsolute{Off: scOffArg0 + 8*arg, Size: 4} } // an argument's low word
-	high := func(arg uint32) bpf.Instruction { return bpf.LoadAbsolute{Off: scOffArg0 + 8*arg + 4, Size: 4} }
-
-	// first of all: what depends on an argument runs through the filter at
-	// every call of its kind, where the kernel remembers the others' answer
-	p := scNoX32(scHead(arch))
-	p = scCall(p, unix.SYS_SOCKET, low(0), bpf.JumpIf{Cond: bpf.JumpEqual, Val: uint32(unix.AF_ALG), SkipTrue: 1}, allow, ask)
-	newUser := []bpf.Instruction{low(0), bpf.JumpIf{Cond: bpf.JumpBitsSet, Val: uint32(unix.CLONE_NEWUSER), SkipTrue: 1}, allow, ask}
+	newUser := []bpf.Instruction{scArg(0), bpf.JumpIf{Cond: bpf.JumpBitsSet, Val: uint32(unix.CLONE_NEWUSER), SkipTrue: 1}, allow, ask}
 	p = scCall(p, unix.SYS_CLONE, newUser...)
 	p = scCall(p, unix.SYS_UNSHARE, newUser...)
 	ring := []bpf.Instruction{ask}
 	if eventLoop {
-		ring = []bpf.Instruction{low(0),
+		ring = []bpf.Instruction{scArg(0),
 			bpf.JumpIf{Cond: bpf.JumpEqual, Val: libuvPollRing, SkipTrue: 2},
 			bpf.JumpIf{Cond: bpf.JumpEqual, Val: libuvFileRing, SkipTrue: 1},
 			ask, allow}
@@ -97,24 +92,17 @@ func surfaceProgram(arch uint32, deny []uint32, eventLoop bool) []bpf.Instructio
 	// a filter with a listener of its own (letOn). One without a filter, a
 	// null pointer, is a look at whether the kernel knows the flag: libseccomp
 	// takes it at every start of a program that has it (file, man)
-	p = scCall(p, unix.SYS_SECCOMP,
-		/* 0 */ low(0), // the operation
+	return scCall(p, unix.SYS_SECCOMP,
+		/* 0 */ scArg(0), // the operation
 		/* 1 */ bpf.JumpIf{Cond: bpf.JumpEqual, Val: uint32(unix.SECCOMP_SET_MODE_FILTER), SkipFalse: 7},
-		/* 2 */ low(1), // its flags
+		/* 2 */ scArg(1), // its flags
 		/* 3 */ bpf.JumpIf{Cond: bpf.JumpBitsSet, Val: uint32(unix.SECCOMP_FILTER_FLAG_NEW_LISTENER), SkipFalse: 5},
-		/* 4 */ low(2), // the filter
+		/* 4 */ scArg(2), // the filter
 		/* 5 */ bpf.JumpIf{Cond: bpf.JumpNotEqual, Val: 0, SkipTrue: 2},
-		/* 6 */ high(2),
+		/* 6 */ bpf.LoadAbsolute{Off: scOffArg0 + 8*2 + 4, Size: 4}, // its high word
 		/* 7 */ bpf.JumpIf{Cond: bpf.JumpEqual, Val: 0, SkipTrue: 1},
 		/* 8 */ ask,
 		/* 9 */ allow)
-	return append(scAnswer(p, retErrnoEPERM, deny...), allow)
-}
-
-// scCall appends: a call of number nr is answered by body, all of whose ways
-// end in an answer. The accumulator holds the number, and holds it behind this.
-func scCall(p []bpf.Instruction, nr uint32, body ...bpf.Instruction) []bpf.Instruction {
-	return append(append(p, bpf.JumpIf{Cond: bpf.JumpEqual, Val: nr, SkipFalse: uint8(len(body))}), body...)
 }
 
 // listenFilter installs a filter on the calling thread and answers its
@@ -143,12 +131,16 @@ func listenFilter(build func(arch uint32) []bpf.Instruction) (int, error) {
 }
 
 // installBackendSeccomp installs the backends' filter on the calling thread:
-// with questions where Launch made a way to ask (Spec.SurfaceFD), else the
-// plain block-list, and that also when the kernel gives no listener here.
+// with questions where Launch made a way to ask (Spec.SurfaceFD), else
+// without, and that also when the kernel gives no listener here. A network
+// provider keeps the list alone: an admin gave it more than others have.
 func installBackendSeccomp(s *Spec) error {
+	if s.NetAdmin {
+		return installFilter(func(arch uint32) []bpf.Instruction { return denyProgram(arch, backendDeny()) })
+	}
 	if s.SurfaceFD > 0 {
 		l, err := listenFilter(func(arch uint32) []bpf.Instruction {
-			return surfaceProgram(arch, backendDeny(), s.Surface != nil && s.Surface.EventLoop)
+			return backendProgram(arch, backendDeny(), surfaceAsks(s.Surface != nil && s.Surface.EventLoop)...)
 		})
 		if err == nil {
 			// Not handed over, nobody has it: the kernel answers for xbind then
@@ -156,7 +148,7 @@ func installBackendSeccomp(s *Spec) error {
 			// their way is counted for all processes of a user, so any other
 			// sandbox can keep this one's from getting through.
 			if err := sendFD(s.SurfaceFD, l); err != nil {
-				fmt.Fprintln(os.Stderr, "sandbox-init: io_uring, AF_ALG sockets and user namespaces fail here until the next start, xbind can't be asked about them:", err)
+				fmt.Fprintln(os.Stderr, "sandbox-init: io_uring and user namespaces fail here until the next start, xbind can't be asked about them:", err)
 			}
 			unix.Close(l)
 			return nil
@@ -164,7 +156,7 @@ func installBackendSeccomp(s *Spec) error {
 		dbg(s.Debug, "no questions to xbind: %v", err)
 		_ = unix.Sendmsg(s.SurfaceFD, []byte{'n'}, nil, nil, 0) // none comes
 	}
-	return installFilter(func(arch uint32) []bpf.Instruction { return denyProgram(arch, backendDeny()) })
+	return installFilter(func(arch uint32) []bpf.Instruction { return backendProgram(arch, backendDeny()) })
 }
 
 // surfaceWatchable says why xbind can't be asked here, nil where it can:
@@ -279,7 +271,7 @@ func (w *surfaceWatch) run() {
 		return // the program runs under the plain filter, or nothing was started
 	}
 	if err != nil && err != errGaveWay && !w.ended.Load() {
-		slog.Warn("a backend's calls for io_uring, AF_ALG sockets and user namespaces fail until it starts again: xbind can't be asked about them", "component", w.of.Tile, "err", err)
+		slog.Warn("a backend's calls for io_uring and user namespaces fail until it starts again: xbind can't be asked about them", "component", w.of.Tile, "err", err)
 	}
 }
 
@@ -430,8 +422,6 @@ var errGaveWay = errors.New("the program has a listener of its own")
 func letOn(l int, q *seccompNotif) (u SurfaceUse, tell bool, err error) {
 	u, tell, null := SurfaceUse{Kind: SurfaceUserNS, PID: int(q.pid)}, true, -1
 	switch q.nr {
-	case unix.SYS_SOCKET:
-		u.Kind = SurfaceAFALG
 	case unix.SYS_IO_URING_SETUP:
 		u.Kind, u.Ring = SurfaceIOURing, int(uint32(q.args[0]))
 	case unix.SYS_SECCOMP:
@@ -501,10 +491,8 @@ func kindBit(k SurfaceKind) uint32 {
 	switch k {
 	case SurfaceIOURing:
 		return 1
-	case SurfaceAFALG:
-		return 2
 	case SurfaceUserNS:
-		return 4
+		return 2
 	}
-	return 8
+	return 4
 }
