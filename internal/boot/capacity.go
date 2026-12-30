@@ -2,7 +2,7 @@ package boot
 
 // capacity.go: how near this server is to its ends (GET /capacity,
 // docs/protocol/runtime.md §The server's figures): people's instances and
-// how many starts found no place, backends, encrypted volumes and FUSE
+// how often their starts met the limit, backends, encrypted volumes and FUSE
 // mounts, requests a minute, the backends' memory. Each as it is now, the
 // highest of today and of thirty days with its time, and the limit where
 // there is one.
@@ -35,7 +35,7 @@ const (
 	figFuseMounts = "fuseMounts"
 	figRequests   = "requests"
 	figMemory     = "memory"
-	countNoPlace  = "turnedAway"
+	countCapsHit  = "capsHit"
 )
 
 const (
@@ -52,7 +52,7 @@ type capacitySources struct {
 	isAdmin   func(auth.Principal) bool
 	running   func() (backends, people int)      // the runner's, now
 	held      func() int64                       // the memory the backends hold: read slowly
-	capHits   func() (n int64, last time.Time)   // starts that found no place since xbind started
+	capHits   func() (n int64, last time.Time)   // how often starts met the caps since xbind started
 	volumes   func() (now int, most resenc.Most) // the encrypted volumes, and the most since the last call
 	others    func() int                         // FUSE mounts that aren't those: read slowly
 	mountMax  func() int                         // the server's limit of FUSE mounts, 0: none; read slowly
@@ -144,7 +144,7 @@ func (c *capacity) note(now time.Time, backends, people int) (volumes int, reque
 	requests, busiest := c.hist.Minutes()
 	c.hist.NoteHigh(figRequests, busiest.V, time.Unix(busiest.At, 0))
 	if n, at := c.src.capHits(); n > c.hits {
-		c.hist.AddCount(countNoPlace, n-c.hits, at)
+		c.hist.AddCount(countCapsHit, n-c.hits, at)
 		c.hits = n
 	}
 	return volumes, requests
@@ -165,9 +165,10 @@ type figure struct {
 	Near   bool  `json:"near,omitempty"` // now, or the highest of the thirty days, is at nearPercent of the limit or past it
 }
 
-// turnedAway counts the starts of people's instances that found no place:
-// refused, put off, or given the place of somebody's quiet instance.
-type turnedAway struct {
+// capsHit counts the starts of people's instances that met a cap, the
+// workspace's or their tile's: refused, put off, or given the place of
+// somebody's quiet instance (runner.PartitionCapHits).
+type capsHit struct {
 	Today  int64 `json:"today"`
 	Days30 int64 `json:"days30"`
 	At     int64 `json:"at,omitempty"` // the last
@@ -175,7 +176,7 @@ type turnedAway struct {
 
 type peopleFigure struct {
 	figure
-	TurnedAway turnedAway `json:"turnedAway"`
+	CapsHit capsHit `json:"capsHit"`
 }
 
 type memoryFigure struct {
@@ -211,11 +212,11 @@ func (c *capacity) read() capacityAnswer {
 		f.Near = f.Limit > 0 && max(f.Now, f.Days30.High)*100 >= nearPercent*f.Limit
 		return f
 	}
-	away := v.Count[countNoPlace]
+	hits := v.Count[countCapsHit]
 	return capacityAnswer{
 		At: now.Unix(), Since: v.Since,
 		People: peopleFigure{fig(figPeople, int64(people), int64(c.src.peopleMax())),
-			turnedAway{Today: away.Today.V, Days30: away.Days30.V, At: away.Days30.At}},
+			capsHit{Today: hits.Today.V, Days30: hits.Days30.V, At: hits.Days30.At}},
 		Backends:   fig(figBackends, int64(backends), 0),
 		Volumes:    fig(figVolumes, int64(volumes), 0),
 		FuseMounts: fig(figFuseMounts, int64(volumes+others), int64(mountMax)),

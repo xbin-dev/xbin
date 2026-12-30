@@ -29,24 +29,24 @@ func TestHighsOfTheDays(t *testing.T) {
 		t.Fatalf("before anything: %+v", v)
 	}
 	r.NoteHigh("people", 9, r.Now())
-	r.AddCount("turnedAway", 2, r.Now())
+	r.AddCount("capsHit", 2, r.Now())
 	r.clock.Advance(24 * time.Hour) // the 2nd
 	r.NoteHigh("people", 4, r.Now())
 	r.clock.Advance(time.Hour)
 	at := r.Now()
 	r.NoteHigh("people", 6, at)
-	r.AddCount("turnedAway", 1, at)
+	r.AddCount("capsHit", 1, at)
 	r.clock.Advance(time.Hour)
 	r.NoteHigh("people", 6, r.Now()) // as high: the first time stays
 	r.NoteHigh("people", 5, r.Now())
 	r.NoteHigh("backends", 0, r.Now()) // nothing isn't a high
-	r.AddCount("turnedAway", 0, r.Now())
+	r.AddCount("capsHit", 0, r.Now())
 	v := r.Highs()
 	if got, want := v.High["people"], (HighRange{Today: Peak{6, at.Unix()}, Days30: Peak{9, noon(1).Unix()}}); got != want {
 		t.Errorf("people: %+v, want %+v", got, want)
 	}
-	if got, want := v.Count["turnedAway"], (HighRange{Today: Peak{1, at.Unix()}, Days30: Peak{3, at.Unix()}}); got != want {
-		t.Errorf("turned away: %+v, want %+v", got, want)
+	if got, want := v.Count["capsHit"], (HighRange{Today: Peak{1, at.Unix()}, Days30: Peak{3, at.Unix()}}); got != want {
+		t.Errorf("caps hit: %+v, want %+v", got, want)
 	}
 	if _, ok := v.High["backends"]; ok {
 		t.Errorf("a figure that was never above 0 has a high: %+v", v.High["backends"])
@@ -54,9 +54,10 @@ func TestHighsOfTheDays(t *testing.T) {
 	if v.Since != noon(1).Unix() {
 		t.Errorf("since %d, want %d", v.Since, noon(1).Unix())
 	}
-	// what was noted late counts for its own day
-	r.NoteHigh("people", 8, noon(1).Add(time.Hour))
-	if v := r.Highs().High["people"]; v.Today.V != 6 || v.Days30.V != 9 {
+	// what was noted late counts for its own day, and may be the first there is
+	r.NoteHigh("people", 8, noon(1).Add(-time.Hour))
+	r.NoteHigh("volumes", 2, noon(1).Add(-time.Hour))
+	if v := r.Highs(); v.High["people"].Today.V != 6 || v.High["people"].Days30.V != 9 || v.Since != noon(1).Add(-time.Hour).Unix() {
 		t.Errorf("a late one: %+v", v)
 	}
 	// the 30th: the 1st is the thirtieth day back and still counts
@@ -107,7 +108,7 @@ func TestHighsKept(t *testing.T) {
 	if n := r.wrote("capacity.json"); n != 1 {
 		t.Fatalf("no new high in 100 minutes: %d writes, want still 1", n)
 	}
-	r.AddCount("turnedAway", 3, r.Now())
+	r.AddCount("capsHit", 3, r.Now())
 	r.Close()
 	if n := r.wrote("capacity.json"); n != 2 {
 		t.Fatalf("a stop with something new: %d writes, want 2", n)
@@ -121,7 +122,7 @@ func TestHighsKept(t *testing.T) {
 
 	b := newRig(t, root, noon(12))
 	v := b.Highs()
-	if v.High["backends"].Days30.V != 30 || v.Count["turnedAway"].Days30.V != 3 || v.High["backends"].Today.V != 0 || v.Since != noon(10).Unix() {
+	if v.High["backends"].Days30.V != 30 || v.Count["capsHit"].Days30.V != 3 || v.High["backends"].Today.V != 0 || v.Since != noon(10).Unix() {
 		t.Fatalf("after a restart two days later: %+v", v)
 	}
 	b.NoteHigh("backends", 12, b.Now())

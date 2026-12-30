@@ -30,7 +30,7 @@ func TestDoctorCapacity(t *testing.T) {
 	_, none := run(0, "")
 
 	quiet := `{"at":1767110400,"since":1766000000,
-		"people":{"now":3,"today":{"high":5,"at":1767100000},"days30":{"high":12,"at":1766700000},"limit":128,"turnedAway":{"today":0,"days30":0}},
+		"people":{"now":3,"today":{"high":5,"at":1767100000},"days30":{"high":12,"at":1766700000},"limit":128,"capsHit":{"today":0,"days30":0}},
 		"backends":{"now":14,"today":{"high":15,"at":1767100000},"days30":{"high":22,"at":1766700000}},
 		"volumes":{"now":40,"today":{"high":40,"at":1767100000},"days30":{"high":44,"at":1766700000}},
 		"fuseMounts":{"now":42,"today":{"high":42,"at":1767100000},"days30":{"high":46,"at":1766700000},"limit":20000},
@@ -46,7 +46,7 @@ func TestDoctorCapacity(t *testing.T) {
 	}
 
 	near := `{"at":1767110400,
-		"people":{"now":118,"today":{"high":126,"at":1767100000},"days30":{"high":126,"at":1767100000},"limit":128,"near":true,"turnedAway":{"today":3,"days30":17,"at":1767100500}},
+		"people":{"now":118,"today":{"high":126,"at":1767100000},"days30":{"high":126,"at":1767100000},"limit":128,"near":true,"capsHit":{"today":3,"days30":17,"at":1767100500}},
 		"backends":{"now":14,"today":{"high":15,"at":1767100000},"days30":{"high":22,"at":1766700000}},
 		"volumes":{"now":930,"today":{"high":967,"at":1767100000},"days30":{"high":967,"at":1767100000}},
 		"fuseMounts":{"now":934,"today":{"high":971,"at":1767100000},"days30":{"high":971,"at":1767100000},"limit":1000,"near":true},
@@ -57,7 +57,7 @@ func TestDoctorCapacity(t *testing.T) {
 		t.Fatalf("three near their ends: %d lines\n%s", len(lines), strings.Join(lines, "\n"))
 	}
 	for i, wants := range [][]string{
-		{"  ✗ capacity: people at once 118 (most 126, 2025-12-30 13:06 UTC) of 128", "17 starts found no place in 30 days", "bx partition limits"},
+		{"  ✗ capacity: people at once 118 (most 126, 2025-12-30 13:06 UTC) of 128", " of 128, hit 17× in 30 days", "bx partition limits"},
 		{"  ✗ capacity: FUSE mounts 934 (most 971, 2025-12-30 13:06 UTC) of 1000", "mount_max = 20000", "/etc/fuse.conf"},
 		{"  ✗ capacity: backends' memory 6.5 GiB (most 6.6 GiB, 2025-12-30 13:06 UTC) of 7.8 GiB"},
 		{"  ✓ capacity: backends 14 (most 22), encrypted volumes 930 (most 967), requests a minute 0"},

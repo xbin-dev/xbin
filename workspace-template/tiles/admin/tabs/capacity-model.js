@@ -42,7 +42,7 @@ function daysKept(cap) {
 // gauges(cap): a gauge a figure this xbind sent, in their order: {id, label,
 // title, now, of ('' without a limit), fill, rest (the pale part), mark (null:
 // nothing yet), open (no limit), tone, markTone, highs: [{words, title}],
-// away: {words, title, tone} | null, aria}. Every share is 0 to 1.
+// hits: {words, title, tone} | null, aria}. Every share is 0 to 1.
 export function gauges(cap) {
   const days = cap ? daysKept(cap) : 0;
   return GAUGES.filter((g) => cap?.[g.id]).map((g) => {
@@ -53,15 +53,15 @@ export function gauges(cap) {
     const fill = share(f.now, end), rest = limit ? Math.max(0, share(taken, end) - fill) : 0;
     const highs = [{ words: `${g.num(today)} today`, title: at(f.today?.at, true) }];
     if (days > 1) highs.push({ words: `${g.num(high)} in ${days} d`, title: at(f.days30?.at) });
-    const away = f.turnedAway?.days30 ? { words: `${count(f.turnedAway.days30)} turned away`, tone: f.turnedAway.today ? 'warn' : '',
-      title: `starts that found no place: refused, put off, or given that of somebody's quiet instance; ${count(f.turnedAway.today)} today, the last ${at(f.turnedAway.at)}` } : null;
+    const hits = f.capsHit?.days30 ? { words: `limit hit ${count(f.capsHit.days30)}×`, tone: f.capsHit.today ? 'warn' : '',
+      title: `starts at the limit, everybody's or one tile's: refused, put off, or given the place of somebody's quiet instance; ${count(f.capsHit.today)} today, the last ${at(f.capsHit.at)}` } : null;
     return {
       id: g.id, label: g.label, title: g.title(cap, g.id === 'volumes' ? Math.max(0, taken - f.now) : 0),
       now: g.num(f.now), of: limit ? g.num(limit) : '',
       fill, rest, mark: high ? share(high, end) : null, open: !limit,
       tone: limit ? toneOf(taken / limit) : '', markTone: limit && high ? toneOf(high / limit) : '',
-      highs, away,
-      aria: [`${g.num(f.now)}${limit ? ` of ${g.num(limit)}` : ''}`, ...highs.map((h) => h.words), away?.words].filter(Boolean).join(', '),
+      highs, hits,
+      aria: [`${g.num(f.now)}${limit ? ` of ${g.num(limit)}` : ''}`, ...highs.map((h) => h.words), hits?.words].filter(Boolean).join(', '),
     };
   });
 }

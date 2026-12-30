@@ -189,9 +189,9 @@ func TestCapacityNear(t *testing.T) {
 	}
 }
 
-// Starts that found no place are counted a day at a time from the runner's
+// The starts that met a cap are counted a day at a time from the runner's
 // count since xbind started, each once, and go on after a restart.
-func TestCapacityTurnedAway(t *testing.T) {
+func TestCapacityCapsHit(t *testing.T) {
 	root := t.TempDir()
 	r := newCapRig(t, root, capNoon(1))
 	r.hits, r.hitAt = 4, r.clock.Now()
@@ -199,14 +199,14 @@ func TestCapacityTurnedAway(t *testing.T) {
 	r.tick()
 	r.clock.add(24 * time.Hour)
 	r.hits, r.hitAt = 6, r.clock.Now()
-	if a := r.get(t).People.TurnedAway; a != (turnedAway{Today: 2, Days30: 6, At: r.hitAt.Unix()}) {
+	if a := r.get(t).People.CapsHit; a != (capsHit{Today: 2, Days30: 6, At: r.hitAt.Unix()}) {
 		t.Errorf("on the second day: %+v", a)
 	}
 	r.hits, r.hitAt = 7, r.clock.Now() // after the last tick: the stop still tells it
 	r.hist.Close()
 	b := newCapRig(t, root, r.clock.Now().Add(time.Hour))
 	b.hits, b.hitAt = 1, b.clock.Now() // this xbind's first
-	if a := b.get(t).People.TurnedAway; a.Today != 4 || a.Days30 != 8 {
+	if a := b.get(t).People.CapsHit; a.Today != 4 || a.Days30 != 8 {
 		t.Errorf("after a restart: %+v, want 3+1 today, 4+3+1 in all", a)
 	}
 }
@@ -235,6 +235,44 @@ func TestCapacityReadsTheTableSeldom(t *testing.T) {
 	r.mount(41)
 	if a := r.get(t); a.Volumes.Now != 41 || a.FuseMounts.Now != 41 {
 		t.Errorf("right after a mount: %+v", a.FuseMounts)
+	}
+}
+
+// Ticks, questions, requests and mounts all at once: nothing is lost and
+// nothing counted twice (the race detector watches the rest).
+func TestCapacityAtOnce(t *testing.T) {
+	r := newCapRig(t, t.TempDir(), capNoon(1))
+	var mu sync.Mutex // the rig's own fields: the sources are asked one at a time
+	r.capacity.src.running = func() (int, int) { return 7, 3 }
+	r.capacity.src.capHits = func() (int64, time.Time) {
+		mu.Lock()
+		defer mu.Unlock()
+		if r.hits < 50 {
+			r.hits++
+		}
+		return r.hits, r.clock.Now()
+	}
+	var wg sync.WaitGroup
+	for g := range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 200 {
+				switch g % 4 {
+				case 0:
+					r.capacity.tick(r.clock.Now(), tilehist.Snapshot{Backends: 7, People: 3})
+				case 1:
+					r.get(t)
+				default:
+					r.hist.Request("apps/x", tilehist.PeerPeople, 200, time.Millisecond, 0)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	a := r.get(t)
+	if a.People.CapsHit.Today != 50 || a.Requests.Today.High != 800 || a.Backends.Today.High != 7 || a.People.Today.High != 3 {
+		t.Errorf("caps hit %d (want 50), busiest minute %d (want 800), %d backends, %d people", a.People.CapsHit.Today, a.Requests.Today.High, a.Backends.Today.High, a.People.Today.High)
 	}
 }
 
@@ -279,7 +317,7 @@ func TestCapacityBooted(t *testing.T) {
 	if a.FuseMounts.Limit != int64(resenc.MountMax()) || a.People.Limit <= 0 || a.At == 0 {
 		t.Errorf("the limits: %s", body)
 	}
-	for _, k := range []string{`"people"`, `"backends"`, `"volumes"`, `"fuseMounts"`, `"requests"`, `"memory"`, `"turnedAway"`, `"today"`, `"days30"`} {
+	for _, k := range []string{`"people"`, `"backends"`, `"volumes"`, `"fuseMounts"`, `"requests"`, `"memory"`, `"capsHit"`, `"today"`, `"days30"`} {
 		if !strings.Contains(string(body), k) {
 			t.Errorf("the answer lacks %s: %s", k, body)
 		}

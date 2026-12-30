@@ -4,7 +4,7 @@ package tilehist
 // (GET /capacity, docs/protocol/runtime.md). For each of a few figures —
 // people's instances, backends, volumes, FUSE mounts, requests a minute,
 // the backends' memory — the highest value of each day and when it was, and
-// for what is counted instead (starts that were turned away) the day's sum:
+// for what is counted instead (starts that met a cap) the day's sum:
 // thirty days, today included, a day being one on this machine's clock.
 //
 // Nothing here samples: whoever has a number notes it (NoteHigh, AddCount;
@@ -125,8 +125,8 @@ func (s *Store) noteDay(t time.Time, note func(d *highDay) bool) {
 	if !note(&h.days[i]) {
 		return
 	}
-	if h.since == 0 {
-		h.since = t.Unix()
+	if at := t.Unix(); h.since == 0 || at < h.since {
+		h.since = at
 	}
 	h.dirty = true
 	s.armFlush()

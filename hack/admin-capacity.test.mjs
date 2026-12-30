@@ -11,7 +11,7 @@ const DAY = 86400, AT = 1767110400; // 2025-12-30 16:00 UTC
 const fig = (now, today, high, more = {}) => ({ now, today: { high: today, at: AT - 3600 }, days30: { high, at: AT - 5 * DAY }, ...more });
 const CAP = {
   at: AT, since: AT - 90 * DAY,
-  people: fig(3, 5, 12, { limit: 128, turnedAway: { today: 0, days30: 0 } }),
+  people: fig(3, 5, 12, { limit: 128, capsHit: { today: 0, days30: 0 } }),
   backends: fig(14, 15, 22),
   volumes: fig(40, 41, 44),
   fuseMounts: fig(50, 51, 54, { limit: 1000 }),
@@ -57,7 +57,7 @@ test('what others take of the same limit is the pale part: other programs\' moun
 
 test('the tone says how near: amber from 80 %, red at the end; a past high marks itself', () => {
   const tone = (cap, id) => by(cap)[id].tone;
-  const people = (now, high, near) => ({ ...CAP, people: { ...fig(now, high, high, { limit: 128 }), near, turnedAway: { today: 0, days30: 0 } } });
+  const people = (now, high, near) => ({ ...CAP, people: { ...fig(now, high, high, { limit: 128 }), near, capsHit: { today: 0, days30: 0 } } });
   assert.equal(tone(people(102, 102), 'people'), '');
   assert.equal(tone(people(103, 103, true), 'people'), 'warn');
   assert.equal(tone(people(122, 122, true), 'people'), 'bad');
@@ -70,18 +70,18 @@ test('the tone says how near: amber from 80 %, red at the end; a past high marks
 });
 
 test('past the limit (one that was lowered, or people\'s versions changing over) nothing leaves the bar', () => {
-  const g = by({ ...CAP, people: { ...fig(9, 20, 20, { limit: 8 }), turnedAway: { today: 0, days30: 0 } },
+  const g = by({ ...CAP, people: { ...fig(9, 20, 20, { limit: 8 }), capsHit: { today: 0, days30: 0 } },
     memory: { ...CAP.memory, inUse: 40 * 2 ** 30 } });
   assert.deepEqual([g.people.fill, g.people.mark], [1, 1]);
   assert.equal(g.memory.fill + g.memory.rest, 1);
 });
 
-test('how many starts found no place is said where some did', () => {
-  assert.equal(by(CAP).people.away, null);
-  const a = by({ ...CAP, people: { ...CAP.people, turnedAway: { today: 3, days30: 17, at: AT - 60 } } }).people.away;
-  assert.deepEqual([a.words, a.tone], ['17 turned away', 'warn']);
+test('how often starts met the limit is said where some did', () => {
+  assert.equal(by(CAP).people.hits, null);
+  const a = by({ ...CAP, people: { ...CAP.people, capsHit: { today: 3, days30: 17, at: AT - 60 } } }).people.hits;
+  assert.deepEqual([a.words, a.tone], ['limit hit 17×', 'warn']);
   assert.match(a.title, /3 today/);
-  const old = by({ ...CAP, people: { ...CAP.people, turnedAway: { today: 0, days30: 17, at: AT - 9 * DAY } } }).people.away;
+  const old = by({ ...CAP, people: { ...CAP.people, capsHit: { today: 0, days30: 17, at: AT - 9 * DAY } } }).people.hits;
   assert.equal(old.tone, '', 'none today');
 });
 

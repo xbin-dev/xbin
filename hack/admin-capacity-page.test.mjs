@@ -31,17 +31,17 @@ const fig = (now, today, high, more = {}) => ({ now, today: today ? { high: toda
 const none = { today: 0, days30: 0 };
 const CAPS = {
   few: { at: AT, since: AT - 80 * DAY,
-    people: fig(3, 4, 6, { limit: 21, turnedAway: none }), backends: fig(9, 11, 14), volumes: fig(12, 14, 16), fuseMounts: fig(13, 15, 17, { limit: 20000 }),
+    people: fig(3, 4, 6, { limit: 21, capsHit: none }), backends: fig(9, 11, 14), volumes: fig(12, 14, 16), fuseMounts: fig(13, 15, 17, { limit: 20000 }),
     requests: fig(42, 180, 410), memory: fig(0.1 * GB, 0.2 * GB, 0.3 * GB, { limit: 3.8 * GB, inUse: 1.4 * GB }) },
   many: { at: AT, since: AT - 80 * DAY,
-    people: fig(96, 101, 101, { limit: 128, turnedAway: none }), backends: fig(148, 156, 163), volumes: fig(2210, 2304, 2391), fuseMounts: fig(2214, 2308, 2395, { limit: 20000 }),
+    people: fig(96, 101, 101, { limit: 128, capsHit: none }), backends: fig(148, 156, 163), volumes: fig(2210, 2304, 2391), fuseMounts: fig(2214, 2308, 2395, { limit: 20000 }),
     requests: fig(18240, 21900, 24730), memory: fig(6.2 * GB, 6.9 * GB, 7.4 * GB, { limit: 62.7 * GB, inUse: 31 * GB }) },
   near: { at: AT, since: AT - 80 * DAY,
-    people: fig(126, 128, 128, { limit: 128, near: true, turnedAway: { today: 3, days30: 17, at: AT - 900 } }), backends: fig(151, 158, 163),
+    people: fig(126, 128, 128, { limit: 128, near: true, capsHit: { today: 3, days30: 17, at: AT - 900 } }), backends: fig(151, 158, 163),
     volumes: fig(934, 955, 967), fuseMounts: fig(951, 972, 984, { limit: 1000, near: true }),
     requests: fig(3120, 5210, 6480), memory: fig(5.4 * GB, 6.5 * GB, 6.6 * GB, { limit: 7.8 * GB, near: true, inUse: 6.9 * GB }) },
   fresh: { at: AT, since: AT - 600,
-    people: fig(0, 0, 0, { limit: 21, turnedAway: none }), backends: fig(1, 1, 1), volumes: fig(0, 0, 0), fuseMounts: fig(1, 1, 1, { limit: 1000 }),
+    people: fig(0, 0, 0, { limit: 21, capsHit: none }), backends: fig(1, 1, 1), volumes: fig(0, 0, 0), fuseMounts: fig(1, 1, 1, { limit: 1000 }),
     requests: fig(0, 2, 2), memory: fig(0.01 * GB, 0.01 * GB, 0.01 * GB, { limit: 3.8 * GB, inUse: 0.7 * GB }) },
   none: null,
 };

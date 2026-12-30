@@ -22,11 +22,11 @@ type serverFigure struct {
 		High int64 `json:"high"`
 		At   int64 `json:"at"`
 	} `json:"days30"`
-	Limit      int64 `json:"limit"`
-	Near       bool  `json:"near"`
-	TurnedAway struct {
+	Limit   int64 `json:"limit"`
+	Near    bool  `json:"near"`
+	CapsHit struct {
 		Days30 int64 `json:"days30"`
-	} `json:"turnedAway"` // people's alone
+	} `json:"capsHit"` // people's alone
 }
 
 func doctorCapacity(warn, ok func(string, ...any)) {
@@ -57,11 +57,11 @@ func doctorCapacity(warn, ok func(string, ...any)) {
 			fine = append(fine, f.name+" "+figureWords(f.f, num, false))
 			continue
 		}
-		away := ""
-		if n := f.f.TurnedAway.Days30; n > 0 {
-			away = fmt.Sprintf(", and %d starts found no place in 30 days", n)
+		hit := ""
+		if n := f.f.CapsHit.Days30; n > 0 {
+			hit = fmt.Sprintf(", hit %d× in 30 days", n)
 		}
-		warn("capacity: %s %s%s — %s", f.name, figureWords(f.f, num, true), away, f.advice)
+		warn("capacity: %s %s%s — %s", f.name, figureWords(f.f, num, true), hit, f.advice)
 	}
 	if len(fine) > 0 {
 		ok("capacity: %s", strings.Join(fine, ", "))

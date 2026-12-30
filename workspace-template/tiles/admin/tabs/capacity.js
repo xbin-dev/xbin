@@ -14,8 +14,8 @@ const gauge = (g) => html`<div class="cap-g ${g.tone}" data-cap=${g.id} data-cap
     <div class="cap-t"><i class="f" style=${`width:${pct(g.fill)}`}></i>${g.rest ? html`<i class="f rest" style=${`left:${pct(g.fill)};width:${pct(g.rest)}`}></i>` : nothing}</div>
     ${g.mark === null ? nothing : html`<i class="m ${g.markTone}" style=${`left:${pct(g.mark)}`}></i>`}
   </div>
-  <div class="cap-w">${g.highs.map((h) => html`<span title=${h.title || nothing}>${h.words}</span>`)}${g.away
-    ? html`<span class="x ${g.away.tone}" data-cap-away title=${g.away.title}>${g.away.words}</span>` : nothing}</div>
+  <div class="cap-w">${g.highs.map((h) => html`<span title=${h.title || nothing}>${h.words}</span>`)}${g.hits
+    ? html`<span class="x ${g.hits.tone}" data-cap-hits title=${g.hits.title}>${g.hits.words}</span>` : nothing}</div>
 </div>`;
 
 export const capacityBlock = (cap) => {

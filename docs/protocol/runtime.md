@@ -181,7 +181,7 @@ GET    /runtime                    admin. full runtime visibility →
 GET    /capacity                   admin. how near this server is to its
                                    ends (§The server's figures, below) →
                                    {at, since?, people:{…figure,
-                                   turnedAway:{today,days30,at?}},
+                                   capsHit:{today,days30,at?}},
                                    backends, volumes, fuseMounts, requests,
                                    memory:{…figure, inUse}}, each a figure
                                    {now, today:{high,at?}, days30:{high,
@@ -627,10 +627,11 @@ one. `near` is `true` once `now` or the highest of the thirty days is at
 | `requests` | calls sent on to tiles' backends in a minute; `now` is the last whole minute | |
 | `memory` | bytes the backends hold that the kernel can't take back: not their programs' pages or files they read | the server's memory, or less where a cgroup caps xbind |
 
-`people.turnedAway` counts the starts of people's instances that found no
-place: refused, put off, or given the place of somebody's quiet instance —
-`today`, in `days30`, and when the last one was (`at`). `memory.inUse` is
-what everything on the server takes now, the backends included.
+`people.capsHit` counts the starts of people's instances that met a limit,
+the workspace's or their tile's: refused, put off, or given the place of
+somebody's quiet instance — `today`, in `days30`, and when the last one was
+(`at`). `memory.inUse` is what everything on the server takes now, the
+backends included.
 
 A day begins at midnight on the server's own clock, and the thirty include
 today. xbind looks at the figures every 10 s while anything runs, at the
