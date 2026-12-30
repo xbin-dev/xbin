@@ -25,7 +25,6 @@ type capFigure struct {
 	Today  struct{ High, At int64 }
 	Days30 struct{ High, At int64 }
 	Limit  int64
-	Near   bool
 }
 
 type capAnswer struct {
@@ -112,9 +111,6 @@ func TestCapacity(t *testing.T) {
 	}
 	if a.Requests.Today.High < 1 {
 		t.Errorf("no request was counted: %+v", a.Requests)
-	}
-	if a.People.Near || a.FuseMounts.Now*100 < 80*a.FuseMounts.Limit && a.FuseMounts.Days30.High*100 < 80*a.FuseMounts.Limit && a.FuseMounts.Near {
-		t.Errorf("near an end that is far: %+v", a)
 	}
 	// a sandbox's root is a FUSE mount in the sandbox's own namespaces: it
 	// isn't in the server's table, so the server's limit doesn't count it

@@ -424,8 +424,8 @@ The first command when something "doesn't reload": xbind reachability,
 manifest parse errors, dangling `deps`, roles without `API.md`/descriptions,
 org-path sanity (unknown org markers, inert team patterns), go.work
 ownership, **single-uid sandbox detection**, the inotify budget, **how near
-the server is to its limits** (people's instances, FUSE mounts, memory: a
-problem from 80 % on), and missing toolchains for runtimes in use.
+the server is to its limits** (FUSE mounts, memory, a number of people's
+instances: a problem from 80 % on), and missing toolchains for runtimes in use.
 
 ## Upgrading
 

@@ -44,8 +44,6 @@ const (
 	// lookEvery how old for somebody who asks.
 	slowEvery = time.Minute
 	lookEvery = 10 * time.Second
-	// nearPercent of its limit is near it.
-	nearPercent = 80
 )
 
 // capacitySources are where the numbers come from (tests stand their own in).
@@ -166,7 +164,6 @@ type figure struct {
 	Today  high  `json:"today"`
 	Days30 high  `json:"days30"`
 	Limit  int64 `json:"limit,omitempty"`
-	Near   bool  `json:"near,omitempty"` // now, or the highest of the thirty days, is at nearPercent of the limit or past it
 }
 
 // capsHit counts how often there was no room for people's instances, in the
@@ -212,9 +209,7 @@ func (c *capacity) read() capacityAnswer {
 	v := c.hist.Highs()
 	fig := func(name string, now, limit int64) figure {
 		h := v.High[name]
-		f := figure{Now: now, Today: high{h.Today.V, h.Today.At}, Days30: high{h.Days30.V, h.Days30.At}, Limit: max(limit, 0)}
-		f.Near = f.Limit > 0 && max(f.Now, f.Days30.High)*100 >= nearPercent*f.Limit
-		return f
+		return figure{Now: now, Today: high{h.Today.V, h.Today.At}, Days30: high{h.Days30.V, h.Days30.At}, Limit: max(limit, 0)}
 	}
 	hits := v.Count[countCapsHit]
 	return capacityAnswer{

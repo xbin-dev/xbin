@@ -185,8 +185,8 @@ GET    /capacity                   admin. how near this server is to its
                                    backends, volumes, fuseMounts, requests,
                                    memory:{…figure, inUse}}, each a figure
                                    {now, today:{high,at?}, days30:{high,
-                                   at?}, limit?, near?}. An older xbind has
-                                   no such route (404)
+                                   at?}, limit?}. An older xbind has no such
+                                   route (404)
 GET    /gpus                       admin. host NVIDIA GPUs for gpu:* grants and
                                    the terminal picker → {gpus:[{index,uuid,
                                    name,node}]}
@@ -642,8 +642,7 @@ GET    /logs?component=<p>         admin, the tile itself, or a user with
 Each figure is what it is `now`, its highest value `today` and in the last
 thirty days (`days30`) with the time it was reached (`at`, unix seconds;
 absent while the figure was never above 0), and the `limit` where there is
-one. `near` is `true` once `now` or the highest of the thirty days is at
-80 % of the limit; it is absent otherwise.
+one, as it is now.
 
 | figure | what it counts | limit |
 |---|---|---|

@@ -152,38 +152,24 @@ func TestCapacityFigures(t *testing.T) {
 	}
 }
 
-// Near its end is four fifths of the limit, now or in the thirty days; what
-// has no limit never is.
-func TestCapacityNear(t *testing.T) {
+// A limit is the one of now: who raised it asks at once. Where there is none
+// (xbind runs as root) the answer has none.
+func TestCapacityLimits(t *testing.T) {
 	r := newCapRig(t, "", capNoon(1))
-	r.others, r.mountMax = 0, 1000
-	r.mount(799)
-	if a := r.get(t); a.FuseMounts.Near {
-		t.Errorf("799 of 1000 is near: %+v", a.FuseMounts)
+	for _, want := range []int{1000, 20000} {
+		r.mountMax = want
+		if a := r.get(t); a.FuseMounts.Limit != int64(want) || a.People.Limit != 128 {
+			t.Errorf("mount_max is %d: %+v, people %+v", want, a.FuseMounts, a.People)
+		}
 	}
-	r.others = 1
-	r.clock.add(time.Minute)
-	r.mount(799)
-	if a := r.get(t); !a.FuseMounts.Near || a.Volumes.Near {
-		t.Errorf("800 of 1000 isn't near: %+v (volumes %+v)", a.FuseMounts, a.Volumes)
-	}
-	r.mount(3)
-	r.clock.add(24 * time.Hour)
-	if a := r.get(t); !a.FuseMounts.Near {
-		t.Errorf("it came near yesterday: %+v", a.FuseMounts)
-	}
-	// the limit was raised: it isn't near the new one, from the next question on
-	r.mountMax = 20000
-	if a := r.get(t); a.FuseMounts.Near || a.FuseMounts.Limit != 20000 {
-		t.Errorf("after the limit was raised: %+v", a.FuseMounts)
-	}
-	// none at all (xbind runs as root)
-	r.mountMax = 0
+	r.mountMax, r.peopleMax = 0, 0
 	_, body := capAsk(r.capacity, auth.Principal{Owner: true})
 	var raw map[string]map[string]any
 	_ = json.Unmarshal([]byte(body), &raw)
-	if _, ok := raw["fuseMounts"]["limit"]; ok || raw["fuseMounts"]["near"] != nil {
-		t.Errorf("without a limit: %v", raw["fuseMounts"])
+	for _, k := range []string{"fuseMounts", "people"} {
+		if _, ok := raw[k]["limit"]; ok {
+			t.Errorf("without a limit: %v", raw[k])
+		}
 	}
 }
 
