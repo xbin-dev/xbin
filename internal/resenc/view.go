@@ -15,9 +15,9 @@ import (
 
 // MountView mounts a read-only decrypted view of the ciphertext directory
 // cipher — a held volume, xbind's own — at mount (made here; xbind's own,
-// in the holding area), with resID's key. done unmounts it, removes the
-// mountpoint and waits for its gocryptfs to exit. The vault must be
-// unsealed.
+// in the holding area), with resID's key: the volume's ScopeKey and its
+// directory's name. done unmounts it, removes the mountpoint and waits for its
+// gocryptfs to exit. The vault must be unsealed.
 func (m *Manager) MountView(resID, cipher, mount string) (done func() error, err error) {
 	if m.bin == "" {
 		return nil, errors.New("gocryptfs not available")
@@ -36,20 +36,14 @@ func (m *Manager) MountView(resID, cipher, mount string) (done func() error, err
 	if err != nil {
 		return nil, err
 	}
-	args := []string{"-ro", "-q", "-passfile", "/dev/stdin"}
-	var extra []*os.File
-	if m.supportsStopFD() {
-		r, err := stopFD()
-		if err != nil {
-			return nil, err
-		}
-		args, extra = append(args, "-xbin-stop-fd", "3"), []*os.File{r}
-	}
-	if err := m.runWith(pw, extra, append(args, acipher, amount)...); err != nil {
+	name := filepath.Base(acipher)
+	v := served{scopeKey: strings.TrimSuffix(resID, "/"+name), name: name, cipher: acipher, mount: amount, readOnly: true}
+	done = func() error { return m.takeDown(acipher, amount, busyGrace) }
+	if err := m.start(v, pw); err != nil {
 		_ = os.Remove(amount)
 		return nil, fmt.Errorf("gocryptfs view of %s: %w", resID, mountLimitErr(err))
 	}
-	return func() error { return m.takeDown(acipher, amount, busyGrace) }, nil
+	return done, nil
 }
 
 // UnmountUnder takes down every mount at dir or under it (absolute): a

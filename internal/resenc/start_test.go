@@ -1,0 +1,144 @@
+package resenc
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// standIn is a Manager over a script in gocryptfs's place that has the flags
+// given, and runs do in place of a mount. It answers what each run got.
+func standIn(t *testing.T, flags, do string) (m *Manager, runs func() []run) {
+	t.Helper()
+	dir := t.TempDir()
+	logf := filepath.Join(dir, "log")
+	script := `#!/bin/sh
+for a; do last=$a; done
+case "$1" in
+-hh) echo "` + flags + `"; exit 0 ;;
+esac
+{ echo "args $*"; env | sed 's/^/env /'; ls /proc/self/fd | sed 's/^/fd /'; echo end; } >> ` + logf + `
+case "$1" in
+-init) echo '{}' > "$last/gocryptfs.conf"; printf 0123456789abcdef > "$last/gocryptfs.diriv" ;;
+*) ` + do + ` ;;
+esac
+`
+	bin := filepath.Join(dir, "gocryptfs")
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m = New(t.TempDir(), bin, func(string) ([]byte, error) { return make([]byte, 32), nil })
+	return m, func() (all []run) {
+		b, _ := os.ReadFile(logf)
+		var r run
+		for sc := bufio.NewScanner(strings.NewReader(string(b))); sc.Scan(); {
+			what, v, _ := strings.Cut(sc.Text(), " ")
+			switch what {
+			case "args":
+				r = run{args: v}
+			case "env":
+				r.env = append(r.env, v)
+			case "fd":
+				r.fds = append(r.fds, v)
+			case "end":
+				all = append(all, r)
+			}
+		}
+		return all
+	}
+}
+
+type run struct {
+	args     string
+	env, fds []string
+}
+
+const xbinFlags = "-xbin-single-tenant -xbin-stop-fd -xbin-event-fd"
+
+// What a volume's gocryptfs is started with: xbin's flags where it has them,
+// the pipes at the numbers it is told, four processors, and none of xbind's own
+// settings, of which the vault's passphrase is one.
+func TestWhatAVolumesGocryptfsGets(t *testing.T) {
+	t.Setenv("XBIN_VAULT_PASSPHRASE", "a secret")
+	t.Setenv("XBIN_GOCRYPTFS_WRITEBACK", "1")
+	t.Setenv("GOMAXPROCS", "64")
+	t.Setenv("SOMETHING_ELSE", "kept")
+	for _, c := range []struct {
+		flags        string
+		singleTenant bool
+		readOnly     bool
+		args         string // before the two folders
+		procs        string
+	}{
+		{"", false, false, "-q -passfile /dev/stdin", "4"},
+		{xbinFlags, false, false, "-q -passfile /dev/stdin -xbin-stop-fd 3 -xbin-event-fd 4", "4"},
+		{xbinFlags, true, false, "-q -passfile /dev/stdin -xbin-single-tenant -xbin-stop-fd 3 -xbin-event-fd 4", "64"},
+		{xbinFlags, false, true, "-q -passfile /dev/stdin -ro -xbin-stop-fd 3 -xbin-event-fd 4", "4"},
+		{"-xbin-event-fd", false, false, "-q -passfile /dev/stdin -xbin-event-fd 3", "4"},
+	} {
+		m, runs := standIn(t, c.flags, "exit 0")
+		if err := m.start(served{cipher: "/c", mount: "/m", singleTenant: c.singleTenant, readOnly: c.readOnly}, "pw"); err != nil {
+			t.Fatal(err)
+		}
+		all := runs()
+		if len(all) != 1 {
+			t.Fatalf("%d runs", len(all))
+		}
+		r := all[0]
+		if want := c.args + " /c /m"; r.args != want {
+			t.Errorf("a gocryptfs with %q gets\n  %s\nwant\n  %s", c.flags, r.args, want)
+		}
+		for _, want := range []string{"GOMAXPROCS=" + c.procs, "XBIN_GOCRYPTFS_WRITEBACK=1", "SOMETHING_ELSE=kept"} {
+			if !slices.Contains(r.env, want) {
+				t.Errorf("%q: %s isn't in its environment", c.args, want)
+			}
+		}
+		if strings.Contains(strings.Join(r.env, "\n"), "PASSPHRASE") {
+			t.Errorf("%q: the vault's passphrase is in its environment", c.args)
+		}
+		for i := range strings.Count(c.args, "-fd ") {
+			if !slices.Contains(r.fds, fmt.Sprint(3+i)) {
+				t.Errorf("%q: it has no fd %d: %v", c.args, 3+i, r.fds)
+			}
+		}
+	}
+}
+
+// What a volume's gocryptfs says is passed on with the volume's name, whatever
+// else comes through the pipe, until it ends; one that says nothing, or a mount
+// that fails, leaves nobody waiting.
+func TestEventsOfAVolume(t *testing.T) {
+	m, _ := standIn(t, xbinFlags, `cat <<'X' >&4
+{"kind":"up","pid":4711}
+this is no JSON
+{"kind":"unreadable","path":"data/x \"y\"\n.db","block":3}
+{"kind":"something new","path":"z"}
+X
+(echo '{"kind":"empty","path":"last","block":-1}' >&4) &`)
+	heard := make(chan Event, 10)
+	m.OnEvent = func(e Event) { heard <- e }
+	if err := m.start(served{scopeKey: "apps~x", name: "db", cipher: "/c", mount: "/m"}, "pw"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []Event{
+		{Kind: "up", Pid: 4711},
+		{Kind: Unreadable, Path: "data/x \"y\"\n.db", Block: 3},
+		{Kind: "something new", Path: "z"},
+		{Kind: "empty", Path: "last", Block: -1}, // from what stayed after the start
+	} {
+		want.ScopeKey, want.Name = "apps~x", "db"
+		select {
+		case got := <-heard:
+			if got != want {
+				t.Errorf("heard %+v, want %+v", got, want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("nothing heard, want %+v", want)
+		}
+	}
+}

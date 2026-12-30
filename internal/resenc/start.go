@@ -1,0 +1,88 @@
+package resenc
+
+// start.go: what a volume's gocryptfs is started with: arguments, the files it
+// inherits, its environment. Each of xbin's own flags only where the binary
+// has it (probeHelp): with a distribution's gocryptfs, or an older one of
+// ours, a volume is served as it always was.
+
+import (
+	"log/slog"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// served is a volume to be served, and how.
+type served struct {
+	scopeKey, name string // which one: for what its gocryptfs says of its files (events.go)
+	cipher, mount  string // absolute: the gocryptfs is found by its command line (daemonsOn)
+	singleTenant   bool   // see Ensure
+	readOnly       bool
+}
+
+// start has a gocryptfs serve v and returns once the view is there, or with
+// what gocryptfs said when it isn't.
+func (m *Manager) start(v served, pw string) error {
+	m.probeHelp()
+	args := []string{"-q", "-passfile", "/dev/stdin"}
+	if v.readOnly {
+		args = append(args, "-ro")
+	}
+	if v.singleTenant {
+		args = append(args, singleTenantFlag)
+	}
+	var files []*os.File
+	hand := func(flag string, f *os.File) {
+		files = append(files, f)
+		args = append(args, flag, strconv.Itoa(2+len(files))) // the first file is fd 3
+	}
+	if m.stopFlags {
+		// the stop signal is not the view's end (stopFD): xbind ends it
+		r, err := stopFD()
+		if err != nil {
+			return err
+		}
+		hand("-xbin-stop-fd", r)
+	}
+	var events *os.File
+	if m.eventFlag {
+		r, w, err := os.Pipe()
+		if err != nil {
+			slog.Warn("resource encryption: nothing will be heard of the files of a volume that can't be read", "cipher", v.cipher, "err", err)
+		} else {
+			defer w.Close() // the gocryptfs has its own: the pipe ends when that one does
+			hand("-xbin-event-fd", w)
+			events = r
+		}
+	}
+	err := m.runWith(pw, files, append(args, v.cipher, v.mount)...)
+	switch {
+	case events == nil:
+	case err != nil:
+		events.Close()
+	default:
+		go m.hear(v, events)
+	}
+	return err
+}
+
+const singleTenantFlag = "-xbin-single-tenant"
+
+// environ is the environment of a gocryptfs started with args: xbind's, but
+// not xbind's own settings. The vault's passphrase may be among them, and
+// there is a gocryptfs, and its logger, for each volume. Only what is meant
+// for gocryptfs stays.
+//
+// Four processors are enough for a volume and more only cost memory, for Go
+// keeps something for each. The volume of a tile that runs containers keeps
+// what the server has: large files go through it.
+func environ(args []string) []string {
+	env := slices.DeleteFunc(os.Environ(), func(e string) bool {
+		return strings.HasPrefix(e, "XBIN_") && !strings.HasPrefix(e, "XBIN_GOCRYPTFS_")
+	})
+	if !slices.Contains(args, singleTenantFlag) {
+		env = append(env, "GOMAXPROCS=4")
+	}
+	return env
+}

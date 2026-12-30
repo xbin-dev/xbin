@@ -65,10 +65,13 @@ type Manager struct {
 	// decrypted view that outlives the daemon.
 	closed bool
 	// what the binary understands, read once from its long help: our
-	// patched build has -xbin-single-tenant and -xbin-stop-fd, a stock or
-	// distro gocryptfs neither
-	helpOnce             sync.Once
-	stSupport, stopFlags bool
+	// patched build has -xbin-single-tenant, -xbin-stop-fd and
+	// -xbin-event-fd, a stock or distro gocryptfs none of them
+	helpOnce                        sync.Once
+	stSupport, stopFlags, eventFlag bool
+	// OnEvent, if set, is told what a volume's gocryptfs says of its files
+	// (events.go). Set before the first Ensure.
+	OnEvent func(Event)
 }
 
 // keyLock is one volume's lock and how many wait on or hold it.
@@ -318,21 +321,7 @@ func (m *Manager) Ensure(resID, scopeKey, name string, singleTenant bool) (strin
 			return "", fmt.Errorf("gocryptfs init %s: %w", resID, err)
 		}
 	}
-	args := []string{"-q", "-passfile", "/dev/stdin"}
-	if singleTenant {
-		args = append(args, "-xbin-single-tenant")
-	}
-	var extra []*os.File
-	if m.supportsStopFD() {
-		// the stop signal is not the view's end (stopFD): xbind ends it
-		r, err := stopFD()
-		if err != nil {
-			return "", fmt.Errorf("gocryptfs mount %s: %w", resID, err)
-		}
-		args, extra = append(args, "-xbin-stop-fd", "3"), []*os.File{r}
-	}
-	args = append(args, acipher, amount)
-	if err := m.runWith(pw, extra, args...); err != nil {
+	if err := m.start(served{scopeKey: scopeKey, name: name, cipher: acipher, mount: amount, singleTenant: singleTenant}, pw); err != nil {
 		if singleTenant && strings.Contains(err.Error(), "user_allow_other") {
 			// fusermount3 gates -allow_other (implied by single-tenant mode)
 			// behind /etc/fuse.conf for non-root; the system installer
@@ -436,6 +425,7 @@ func (m *Manager) probeHelp() {
 		out, _ := exec.Command(m.bin, "-hh").CombinedOutput() // exec-ok: gocryptfs's own help, no workspace input
 		m.stSupport = strings.Contains(string(out), "xbin-single-tenant")
 		m.stopFlags = strings.Contains(string(out), "xbin-stop-fd")
+		m.eventFlag = strings.Contains(string(out), "xbin-event-fd")
 	})
 }
 
@@ -850,7 +840,7 @@ func (m *Manager) run(pw string, args ...string) error { return m.runWith(pw, ni
 func (m *Manager) runWith(pw string, extra []*os.File, args ...string) error {
 	cmd := exec.Command(m.bin, args...) // exec-ok: gocryptfs on cipher dirs under data/ — xbind-only, never sandbox-writable
 	cmd.Stdin = strings.NewReader(pw)   // -passfile /dev/stdin reads one line
-	cmd.ExtraFiles = extra
+	cmd.ExtraFiles, cmd.Env = extra, environ(args)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
