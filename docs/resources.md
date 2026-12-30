@@ -148,17 +148,19 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   not connected". D274; [isolation.md](/docs/isolation.md) §The backend
   sandbox.)
 - **What a power cut leaves.** What was `fsync`ed is there, with its name
-  and the folders it is in, as in a plain directory. What was being written
-  at that moment is old, new or lost. One thing is different: a volume is
-  encrypted in blocks of 4,096 bytes, and one that was written only half
-  can't be read at all. That is an I/O error (`EIO`), where a plain file
-  would have garbled bytes. SQLite is made for garbled bytes there and not
-  for an error, so xbin's gocryptfs reads such a block as zeros wherever
-  SQLite then puts it right by itself: the beginning of a rollback journal,
-  the first page of a database with its journal or log beside it, and a
-  `-shm` file. That goes for databases with pages of 4,096 bytes, SQLite's
-  default, or more. Any other block stays an error. The same when a
-  volume's gocryptfs is killed.
+  and the folders it is in. What was being written at that moment is old,
+  new or lost. One thing is different from a plain directory: a volume is
+  encrypted in blocks of 4,096 bytes, and a block that was written only half
+  can't be read at all, nor what was in it before. A line that is being
+  added to a file can take the lines in the same block with it, synced or
+  not, and reading them is an I/O error (`EIO`) where a plain file would
+  have garbled bytes at most. SQLite is made for garbled bytes in what it
+  wrote last and not for an error, so xbin's gocryptfs reads such a block as
+  zeros wherever SQLite then puts it right by itself: the beginning of a
+  rollback journal, the first page of a database with its journal or log
+  beside it, and a `-shm` file. That goes for databases with pages of 4,096
+  bytes, SQLite's default, or more. Any other block stays an error. The same
+  when a volume's gocryptfs is killed.
 - **When a file can't be read.** The program that reads it gets `EIO`.
   xbind's log says which tile, resource, file and block it was, and admins
   get an alert (kind `unreadable-file` in `GET /alerts`): once for each file
