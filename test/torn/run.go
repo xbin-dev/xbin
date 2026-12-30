@@ -65,6 +65,9 @@ type result struct {
 	useless   error // the old program was to go on from there, and couldn't
 	encrypted bool
 
+	// the state it begins with was right, and still its database can't be used
+	unusable func(error) (outcome, error)
+
 	states []*state
 	cut    *cutter
 }
@@ -178,7 +181,16 @@ func (o *options) again2(r *result) (out []*result, err error) {
 			}
 			st.dbs = append(st.dbs, db)
 		}
-		out = append(out, &result{task: task{c.w, r.set}, from: st, after: fmt.Sprintf("%v, %s", r.task, r.states[i].how)})
+		unusable := func(err error) (outcome, error) {
+			o1 := outcome{v: verdict{kind: refused, where: "used again", text: err.Error()}, kind: r.states[i].kind, broken: r.outs[i].broken, how: r.states[i].how}
+			if o.keep == "" {
+				return o1, nil
+			}
+			var err2 error
+			o1.kept, err2 = o.keepOne(job{c: r.cut, s: r.states[i], res: r, n: i}, r.cut.expects(r.states[i]), &o1, nil)
+			return o1, err2
+		}
+		out = append(out, &result{unusable: unusable, task: task{c.w, r.set}, from: st, after: fmt.Sprintf("%v, %s", r.task, r.states[i].how)})
 	}
 	return out, nil
 }
@@ -257,9 +269,14 @@ func (o *options) prepare(res *result, most int, dir string) ([]job, error) {
 	}
 	r, err := record(prog, o.kind, res.w, res.set, dir, res.from)
 	os.RemoveAll(dir)
-	if f := (failure{}); back && errors.As(err, &f) && !errors.Is(err, errStuck) {
-		res.useless = err // the old one can't open this state, so it changes nothing either
-		return nil, nil
+	if f := (failure{}); res.from != nil && errors.As(err, &f) && !errors.Is(err, errStuck) {
+		if back {
+			res.useless = err // the old one can't open this state, so it changes nothing either
+			return nil, nil
+		}
+		o1, err := res.unusable(f)
+		res.outs = []outcome{o1}
+		return nil, err
 	}
 	if err != nil {
 		return nil, err
