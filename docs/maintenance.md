@@ -407,6 +407,32 @@ beyond that:
   test (`TestAsUserKeepsUndumpable`) to RUN and pass; it needs a user
   namespace with a uid range and the module proxy.
 
+### `make torn`: encrypted databases after a power cut
+
+gocryptfs rewrites a block of 4,096 bytes as one piece where SQLite wrote a
+few, so a power cut in the middle leaves a block that can't be read, and
+SQLite has no answer to that. `test/torn` (a Go module of its own) decides
+whether a gocryptfs brings databases back: it records every write the
+program makes while SQLite works on a volume, makes the folders that a cut
+at each moment could have left on ext4 or xfs, and opens each with the real
+program and SQLite. What it assumes of the disk, what the columns of its
+report mean and what it doesn't cover is in its `README.md`.
+
+- `make torn` is the short run, which `make integration` has as the suite
+  `torn`, together with two checks of the judge itself: without encryption
+  no state may be bad, and two cures that are known to be wrong must be
+  found. The suite skips without FUSE, user namespaces or gocryptfs.
+- `make torn TORN=-full` is all of it: every journal mode, page sizes from
+  1,024 to 65,536 bytes, transactions larger than SQLite's cache, a second
+  cut while the first is being put right. Run it before a change ships to
+  `hack/gocryptfs-patches/`, to gocryptfs's or go-fuse's version, or to how
+  a volume is mounted, with the last release's program as
+  `XBIN_GOCRYPTFS_STOCK`: that one must still read every volume, and the
+  report says how many syncs a commit takes more than with it. The machine
+  should have nothing else to do meanwhile.
+- `make torn TORN='-full -keep DIR'` keeps bad states and prints, for each,
+  the line that judges it again.
+
 ### The gocryptfs build is pinned, and a release fails without its pins
 
 `hack/build-gocryptfs.sh` builds the binary that holds people's keys:
