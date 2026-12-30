@@ -524,9 +524,7 @@ func TestSurfaceHeldBackThroughASignal(t *testing.T) {
 				return
 			}
 		}
-		if err := unix.Tgkill(c.cmd.Process.Pid, tid, unix.SIGUSR1); err != nil {
-			t.Error(err)
-		}
+		c.interrupt(tid)
 	}
 	c.answerAt(l, &surfaceWatch{asked: surfaceRound - 1, round: time.Now()}, func() {}) // the first call ends a round
 	tids <- c.step()
@@ -731,21 +729,15 @@ func TestSurfaceSignals(t *testing.T) {
 						t.Fatal(e)
 					}
 				}
-				if err := unix.Tgkill(c.cmd.Process.Pid, tid, unix.SIGUSR1); err != nil {
+				if taken {
+					c.interrupt(tid)
+				} else if err := unix.Tgkill(c.cmd.Process.Pid, tid, unix.SIGUSR1); err != nil {
 					t.Fatal(err)
 				}
 				expect := want
 				switch {
 				case taken: // it is still ours to answer
 					defer unix.Close(l)
-					// the signal has the caller wait on where only a deadly one
-					// ends it. (Up to Linux 6.17 an answer that comes before it
-					// does is lost, and the call asked again.)
-					for deadline := time.Now().Add(60 * time.Second); threadState(tid) != "D"; time.Sleep(time.Millisecond) {
-						if time.Now().After(deadline) {
-							t.Fatalf("after a signal a call that was taken up is in state %s", threadState(tid))
-						}
-					}
 					r := seccompResp{id: q.id, flags: unix.SECCOMP_USER_NOTIF_FLAG_CONTINUE}
 					if _, _, e := unix.Syscall(unix.SYS_IOCTL, uintptr(l), unix.SECCOMP_IOCTL_NOTIF_SEND, uintptr(unsafe.Pointer(&r))); e != 0 {
 						t.Fatalf("a signal took away a call that was taken up: %v", e)
@@ -764,6 +756,22 @@ func TestSurfaceSignals(t *testing.T) {
 					t.Errorf("the call answered %s, want %s", got, expect)
 				}
 			})
+		}
+	}
+}
+
+// interrupt sends the child's thread tid, whose call was taken up, a signal, and
+// waits until the thread waits on where only a deadly one ends it. (Up to Linux
+// 6.17 an answer that overtakes the signal is lost, and the call asked again.)
+func (c *surfaceChild) interrupt(tid int) {
+	if err := unix.Tgkill(c.cmd.Process.Pid, tid, unix.SIGUSR1); err != nil {
+		c.t.Error(err)
+		return
+	}
+	for deadline := time.Now().Add(60 * time.Second); threadState(tid) != "D"; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			c.t.Errorf("after a signal a call that was taken up is in state %s", threadState(tid))
+			return
 		}
 	}
 }
