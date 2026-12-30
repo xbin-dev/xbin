@@ -57,15 +57,16 @@ func (o *options) uncut(times, pairs int) (faults []string, err error) {
 	if rp.Err != "" {
 		faults = append(faults, "a file that is shortened by its name and then written on through an open file: "+rp.Err)
 	}
+	for range 2 * pairs {
+		if _, err := helper(); err != nil {
+			return nil, err
+		}
+	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	lost, sum, first := 0, 0, ""
 	for i := range pairs {
-		w, err1 := helper()
-		r, err2 := helper()
-		if err := errors.Join(err1, err2); err != nil {
-			return nil, err
-		}
+		w, r := hs[1+2*i], hs[2+2*i]
 		p := filepath.Join(view, fmt.Sprintf("shared%d", i))
 		wg.Go(func() {
 			_, e := r.ask(request{Do: "read on", Path: p})

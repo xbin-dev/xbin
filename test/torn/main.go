@@ -160,36 +160,7 @@ func main() {
 	if err != nil {
 		fail(2, "%v", err)
 	}
-	mine, atOnce := apartFrom(rs, goBackAtOnce)
-	mine, backs := apartFrom(mine, goBack)
-	byTask(os.Stdout, "By setting, all workloads together", mine, *full || *verbose)
-	if len(backs) > 0 {
-		no, why := 0, map[string]int{}
-		for _, r := range append(slices.Clone(backs), atOnce...) {
-			if r.useless != nil {
-				no++
-				why[numbers.ReplaceAllString(r.useless.Error(), "N")]++
-			}
-		}
-		fmt.Printf("The old program was given %d states after a cut, and could go on from %d of them.\n", len(backs)+len(atOnce), len(backs)+len(atOnce)-no)
-		if *verbose {
-			for w, n := range why {
-				fmt.Printf("  %d: %s\n", n, w)
-			}
-		}
-		byTask(os.Stdout, "After a cut the old program was used ten minutes later, and the power went again; then this one had it (it may refuse)", backs, false)
-		byTask(os.Stdout, "The same, but the old program was used at once (this doesn't count)", atOnce, false)
-	}
-	byCut(os.Stdout, mine)
-	if o.prog != nil {
-		byBroken(os.Stdout, mine, false)
-		byBroken(os.Stdout, mine, true)
-	}
-	over := bySyncs(os.Stdout, mine, olds)
-	badOnes(append(mine, backs...), *verbose)
-	if len(atOnce) > 0 {
-		badOnes(atOnce, *verbose)
-	}
+	over := tables(rs, olds, *full || *verbose, *verbose)
 	if err := allGone(); err != nil {
 		fail(2, "%v", err)
 	}
@@ -205,6 +176,41 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Printf("as expected (%s)\n", *want)
+}
+
+// tables prints all that was found. It answers how many kinds of steps made
+// more syncs than promised.
+func tables(rs []*result, olds map[string][]stepSyncs, byWorkload, verbose bool) (over int) {
+	mine, atOnce := apartFrom(rs, goBackAtOnce)
+	mine, backs := apartFrom(mine, goBack)
+	byTask(os.Stdout, "By setting, all workloads together", mine, byWorkload)
+	if len(backs) > 0 {
+		no, why := 0, map[string]int{}
+		for _, r := range slices.Concat(backs, atOnce) {
+			if r.useless != nil {
+				no++
+				why[numbers.ReplaceAllString(r.useless.Error(), "N")]++
+			}
+		}
+		n := len(backs) + len(atOnce)
+		fmt.Printf("The old program was given %d states after a cut, and could go on from %d of them.\n", n, n-no)
+		if verbose {
+			for w, n := range why {
+				fmt.Printf("  %d: %s\n", n, w)
+			}
+		}
+		byTask(os.Stdout, "After a cut the old program was used ten minutes later, and the power went again; then this one had it (it may refuse)", backs, false)
+		byTask(os.Stdout, "The same, but the old program was used at once (this doesn't count)", atOnce, false)
+	}
+	byCut(os.Stdout, mine)
+	if len(rs) > 0 && rs[0].encrypted {
+		byBroken(os.Stdout, mine, false)
+		byBroken(os.Stdout, mine, true)
+	}
+	over = bySyncs(os.Stdout, mine, olds)
+	badOnes(slices.Concat(mine, backs), verbose)
+	badOnes(atOnce, verbose)
+	return over
 }
 
 func fail(code int, format string, args ...any) {

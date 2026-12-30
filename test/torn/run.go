@@ -62,7 +62,8 @@ type result struct {
 	steps []stepSyncs
 	err   error
 
-	useless error // the old program was to go on from there, and couldn't
+	useless   error // the old program was to go on from there, and couldn't
+	encrypted bool
 
 	states []*state
 	cut    *cutter
@@ -263,6 +264,7 @@ func (o *options) prepare(res *result, most int, dir string) ([]job, error) {
 	if err != nil {
 		return nil, err
 	}
+	res.encrypted = o.prog != nil
 	c := &cutter{r: r, roles: r.rolesOf(), mixes: o.mixes, seed: o.seed ^ seedOf(res.String()+res.after), later: res.w == goBack}
 	res.states, res.cut = c.make(most), c
 	res.outs = make([]outcome, len(res.states))
