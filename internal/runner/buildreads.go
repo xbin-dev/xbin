@@ -22,7 +22,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -59,29 +58,28 @@ func (p goListed) files() []string {
 		p.TestGoFiles, p.XTestGoFiles, p.EmbedFiles)
 }
 
-// buildReads are the paths a build read, absolute.
-type buildReads struct {
-	files map[string]bool // each a file that is there (true), or that may be missing and was looked for (false)
-	dirs  map[string]bool // directories whose entries it read, in the same way
-}
+// buildReads are the paths that a build read, absolute: files, and directories
+// whose entries it read. True: it is there. False: it may be missing, and was
+// looked for.
+type buildReads map[string]bool
 
 // readsMax bounds how much is written down of one build. A tile past it
 // builds at every start, as all did.
 const readsMax = 20000
 
-func (b *buildReads) add(m map[string]bool, there bool, paths ...string) {
+func (b buildReads) add(there bool, paths ...string) {
 	for _, p := range paths {
-		m[p] = m[p] || there
+		b[p] = b[p] || there
 	}
 }
 
 // readsOf is what a build read, from the go command's list of its packages,
 // the modules it takes from directories (deps.Work.Reads) and beyond, which
 // says of a package's directory that it is Go's own or a downloaded module's.
-func (r *Runner) readsOf(list []byte, mods []deps.ModuleDir, beyond func(dir string) bool) (*buildReads, error) {
-	b := &buildReads{files: map[string]bool{}, dirs: map[string]bool{}}
+func (r *Runner) readsOf(list []byte, mods []deps.ModuleDir, beyond func(dir string) bool) (buildReads, error) {
+	b := buildReads{}
 	for _, m := range mods {
-		b.add(b.files, false, filepath.Join(m.Dir, "go.mod"), filepath.Join(m.Dir, "go.sum"))
+		b.add(false, filepath.Join(m.Dir, "go.mod"), filepath.Join(m.Dir, "go.sum"))
 	}
 	for d := json.NewDecoder(bytes.NewReader(list)); ; {
 		var p goListed
@@ -96,9 +94,9 @@ func (r *Runner) readsOf(list []byte, mods []deps.ModuleDir, beyond func(dir str
 		// another module of the workspace could hold the package too, and the
 		// go command looked there: the import would be ambiguous
 		for _, m := range mods {
-			if rest, ok := strings.CutPrefix(p.ImportPath, m.Path+"/"); ok && (p.Module == nil || filepath.Clean(p.Module.Dir) != m.Dir) {
+			if rest, ok := strings.CutPrefix(p.ImportPath+"/", m.Path+"/"); ok && (p.Module == nil || filepath.Clean(p.Module.Dir) != m.Dir) {
 				at := filepath.Join(m.Dir, filepath.FromSlash(rest))
-				b.add(b.dirs, false, at)
+				b.add(false, at)
 				b.goModsOnWay(at, m.Dir)
 			}
 		}
@@ -108,12 +106,12 @@ func (r *Runner) readsOf(list []byte, mods []deps.ModuleDir, beyond func(dir str
 		if beyond(p.Dir) {
 			continue
 		}
-		b.add(b.dirs, true, p.Dir)
+		b.add(true, p.Dir)
 		for _, f := range p.files() {
-			b.add(b.files, true, filepath.Join(p.Dir, filepath.FromSlash(f)))
+			b.add(true, filepath.Join(p.Dir, filepath.FromSlash(f)))
 		}
 		if p.Name == "main" { // the profile it is compiled with, where there is one
-			b.add(b.files, false, filepath.Join(p.Dir, "default.pgo"))
+			b.add(false, filepath.Join(p.Dir, "default.pgo"))
 		}
 		if p.Module != nil {
 			b.goModsOnWay(p.Dir, p.Module.Dir)
@@ -123,12 +121,12 @@ func (r *Runner) readsOf(list []byte, mods []deps.ModuleDir, beyond func(dir str
 			if err != nil {
 				return nil, err
 			}
-			b.add(b.dirs, true, dirs...)
+			b.add(true, dirs...)
 		}
 		for _, f := range p.EmbedFiles { // …and what it embeds would be another module's
 			b.goModsOnWay(filepath.Join(p.Dir, filepath.FromSlash(path.Dir(f))), p.Dir)
 		}
-		if len(b.files)+len(b.dirs) > readsMax {
+		if len(b) > readsMax {
 			return nil, fmt.Errorf("it read more than %d files", readsMax)
 		}
 	}
@@ -137,10 +135,10 @@ func (r *Runner) readsOf(list []byte, mods []deps.ModuleDir, beyond func(dir str
 
 // goModsOnWay adds the go.mod of each directory from dir up to above, without
 // that one: with one there, dir would be of another module than above.
-func (b *buildReads) goModsOnWay(dir, above string) {
+func (b buildReads) goModsOnWay(dir, above string) {
 	above = filepath.Clean(above)
 	for d := filepath.Clean(dir); d != above && within(d, above); d = filepath.Dir(d) {
-		b.add(b.files, false, filepath.Join(d, "go.mod"))
+		b.add(false, filepath.Join(d, "go.mod"))
 	}
 }
 
@@ -238,11 +236,3 @@ func (r *Runner) openRead(p string) (*os.File, error) {
 	}
 	return fsutil.OpenNoSymlinks(root, rel)
 }
-
-// paths are all of them, for one look at each.
-func (b *buildReads) paths() []string {
-	return slices.AppendSeq(slices.Collect(maps.Keys(b.files)), maps.Keys(b.dirs))
-}
-
-// there reports whether the go command found something at p.
-func (b *buildReads) there(p string) bool { return b.files[p] || b.dirs[p] }

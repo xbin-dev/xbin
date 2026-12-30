@@ -1,7 +1,6 @@
 package gocache
 
 import (
-	"bufio"
 	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
@@ -20,11 +19,7 @@ import (
 // as bx is in a build: GOCACHEPROG="<it> __go-cache <shared>…".
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "__go-cache" {
-		n, err := Serve(os.Stdin, os.Stdout, Caches{Own: os.Getenv("GOCACHE"), Shared: os.Args[2:]})
-		if err == nil {
-			err = os.WriteFile(os.Getenv("TEST_COUNTS"), fmt.Appendf(nil, "%d %d %d %d", n.Shared, n.Own, n.Miss, n.Put), 0o644)
-		}
-		if err != nil {
+		if err := Serve(os.Stdin, os.Stdout, os.Getenv("GOCACHE"), os.Args[2:]...); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -35,12 +30,11 @@ func TestMain(m *testing.M) {
 
 // goRun runs the go command with its cache at cache; shared, when there are
 // any, through the helper.
-func goRun(t *testing.T, dir, cache string, shared []string, args ...string) (said string, n Counts) {
+func goRun(t *testing.T, dir, cache string, shared []string, args ...string) string {
 	t.Helper()
-	counts := filepath.Join(t.TempDir(), "counts")
 	cmd := exec.Command("go", args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GOCACHE="+cache, "GOFLAGS=", "GOWORK=off", "CGO_ENABLED=0", "GOPROXY=off", "TEST_COUNTS="+counts, "GOCACHEPROG=")
+	cmd.Env = append(os.Environ(), "GOCACHE="+cache, "GOFLAGS=", "GOWORK=off", "CGO_ENABLED=0", "GOPROXY=off", "GOCACHEPROG=")
 	if shared != nil {
 		self, err := os.Executable()
 		if err != nil {
@@ -52,16 +46,7 @@ func goRun(t *testing.T, dir, cache string, shared []string, args ...string) (sa
 	if err != nil {
 		t.Fatalf("go %s: %v\n%s", strings.Join(args, " "), err, out)
 	}
-	if shared != nil {
-		b, err := os.ReadFile(counts)
-		if err != nil {
-			t.Fatalf("the helper didn't end by itself: %v\n%s", err, out)
-		}
-		if _, err := fmt.Sscan(string(b), &n.Shared, &n.Own, &n.Miss, &n.Put); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return string(out), n
+	return string(out)
 }
 
 // The go command itself is the client: a first build takes Go's library from
@@ -101,9 +86,9 @@ func TestWithGo(t *testing.T) {
 		"lib/lib.go": "package lib\n\nconst Name = \"x\"\n",
 	})
 	own, bin := t.TempDir(), filepath.Join(t.TempDir(), "bin")
-	build := func(cache string, shared ...string) ([]byte, int, Counts) {
+	build := func(cache string, shared ...string) ([]byte, int) {
 		t.Helper()
-		said, n := goRun(t, src, cache, shared, "build", "-x", "-buildvcs=false", "-o", bin, ".")
+		said := goRun(t, src, cache, shared, "build", "-x", "-buildvcs=false", "-o", bin, ".")
 		b, err := os.ReadFile(bin)
 		if err == nil {
 			err = os.Remove(bin)
@@ -111,19 +96,19 @@ func TestWithGo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return b, strings.Count(said, "/compile -o "), n
+		return b, strings.Count(said, "/compile -o ")
 	}
-	first, compiled, n := build(own, machine)
-	if compiled != 2 || n.Shared == 0 || n.Miss == 0 || n.Put == 0 || n.Own != 0 {
-		t.Errorf("the first build compiled %d packages, want the module's 2; %+v", compiled, n)
+	first, compiled := build(own, machine)
+	if compiled != 2 {
+		t.Errorf("the first build compiled %d packages, want the module's 2", compiled)
 	}
-	if _, compiled, n := build(own, machine); compiled != 0 || n.Own == 0 {
-		t.Errorf("the second build compiled %d packages; %+v", compiled, n)
+	if _, compiled := build(own, machine); compiled != 0 {
+		t.Errorf("the second build compiled %d packages", compiled)
 	}
-	if plain, compiled, _ := build(machine); !bytes.Equal(plain, first) || compiled != 2 {
+	if plain, compiled := build(machine); !bytes.Equal(plain, first) || compiled != 2 {
 		t.Errorf("a build without the shared cache leaves another binary (it compiled %d packages)", compiled)
 	}
-	if said, _ := goRun(t, src, own, nil, "build", "-x", "./lib"); strings.Contains(said, "/compile -o ") {
+	if said := goRun(t, src, own, nil, "build", "-x", "./lib"); strings.Contains(said, "/compile -o ") {
 		t.Errorf("a go command without the helper doesn't find what the helper wrote:\n%s", said)
 	}
 }
@@ -166,7 +151,7 @@ func (c *client) run(s *server) map[int64]response {
 	if s.now == nil {
 		s.now = time.Now
 	}
-	if err := s.serve(bufio.NewReader(&c.in)); err != nil {
+	if err := s.serve(&c.in); err != nil {
 		c.t.Fatal(err)
 	}
 	got := map[int64]response{}
@@ -213,8 +198,7 @@ func TestPutThenGet(t *testing.T) {
 	}
 	none := c.ask("get", action("none"), nil)
 	c.ask("close", nil, nil)
-	s := &server{own: own}
-	got = c.run(s)
+	got = c.run(&server{own: own})
 	for id, b := range gets {
 		r := got[id]
 		if s, err := os.ReadFile(r.DiskPath); err != nil || string(s) != b || r.Miss || r.Size != int64(len(b)) || !bytes.Equal(r.OutputID, action(b)) || r.Time == nil {
@@ -223,9 +207,6 @@ func TestPutThenGet(t *testing.T) {
 	}
 	if !got[none].Miss {
 		t.Errorf("get of nothing: %+v", got[none])
-	}
-	if s.n != (Counts{Own: len(bodies), Miss: 1}) {
-		t.Errorf("counts %+v", s.n)
 	}
 	// from a cache that nobody may write, as a build sees the shared ones
 	ro := string(own)
@@ -316,10 +297,7 @@ func copyTo(t *testing.T, from, to string) {
 }
 
 // The go command leaves the dropping of what isn't used to a helper: what was
-// not used for five days goes, looked for once a day. A use keeps it; for a
-// tile that has Go's library from before the shared caches one that is answered
-// from those does too, so that it finds it when it goes back to an xbind
-// without them.
+// not used for five days goes, looked for once a day. A use keeps it.
 func TestUnusedIsDropped(t *testing.T) {
 	now := time.Now()
 	own, shared := dir(t.TempDir()), dir(t.TempDir())
@@ -338,8 +316,6 @@ func TestUnusedIsDropped(t *testing.T) {
 	}
 	put(own, "old", 6*day)
 	put(own, "old but used now", 6*day)
-	put(own, "old, and the shared one is used now", 6*day)
-	put(shared, "old, and the shared one is used now", 60*day)
 	put(shared, "old", 60*day)
 	put(own, "young", 4*day)
 	left := filepath.Join(string(own), "00", newPrefix+"1") // of a build that was killed
@@ -353,7 +329,6 @@ func TestUnusedIsDropped(t *testing.T) {
 		t.Fatal(err)
 	}
 	has := func(d dir, name string) bool { _, ok := d.get(action(name)); return ok }
-	keep := true
 	run := func(at time.Time, gets ...string) {
 		t.Helper()
 		c := &client{t: t}
@@ -361,13 +336,13 @@ func TestUnusedIsDropped(t *testing.T) {
 			c.ask("get", action(g), nil)
 		}
 		c.ask("close", nil, nil)
-		c.run(&server{own: own, shared: []dir{shared}, keep: keep, now: func() time.Time { return at }})
+		c.run(&server{own: own, shared: []dir{shared}, now: func() time.Time { return at }})
 	}
-	run(now, "old but used now", "old, and the shared one is used now")
+	run(now, "old but used now")
 	if has(own, "old") || pathExists(left) {
 		t.Error("what wasn't used for six days is still there")
 	}
-	for _, n := range []string{"old but used now", "old, and the shared one is used now", "young"} {
+	for _, n := range []string{"old but used now", "young"} {
 		if !has(own, n) {
 			t.Errorf("%q is gone", n)
 		}
@@ -384,12 +359,6 @@ func TestUnusedIsDropped(t *testing.T) {
 	run(now.Add(25 * time.Hour))
 	if has(own, "old") {
 		t.Error("the cache wasn't looked through after a day")
-	}
-	keep = false
-	put(own, "old, and the shared one is used now", 6*day)
-	run(now.Add(50*time.Hour), "old, and the shared one is used now")
-	if has(own, "old, and the shared one is used now") {
-		t.Error("a tile that was never without shared caches keeps a copy of what they have")
 	}
 }
 

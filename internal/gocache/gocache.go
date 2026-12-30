@@ -7,8 +7,8 @@
 // the build compiles goes into the tile's own cache alone.
 //
 // Both kinds have the layout the go command gives its cache
-// (cmd/go/internal/cache), so a cache a tile has from before is used on, and
-// a go command that runs without this program finds the tile's as it left it:
+// (cmd/go/internal/cache): a go command filled the shared ones, and one that
+// runs without this program finds the tile's as it would have left it:
 //
 //	aa/<action>-a   the output that an action made, its size and when
 //	aa/<output>-d   that output
@@ -19,10 +19,8 @@
 package gocache
 
 import (
-	"bufio"
 	"bytes"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -51,7 +49,7 @@ const atOnce = 32
 
 // request and response are the go command's cache protocol
 // (cmd/go/internal/cacheprog): one JSON object a line. The body of a put
-// follows its request, a JSON string in base64 on a line of its own.
+// follows its request, as a JSON string in base64.
 type request struct {
 	ID       int64
 	Command  string
@@ -71,46 +69,24 @@ type response struct {
 	DiskPath      string     `json:",omitempty"`
 }
 
-// Counts is how the requests of one go command were answered.
-type Counts struct {
-	Shared int // from a shared cache
-	Own    int // from the tile's own
-	Miss   int // not there: the go command does the work
-	Put    int // what it then handed over
-}
-
-// Caches are what a build has.
-type Caches struct {
-	Own    string   // the tile's, which is written
-	Shared []string // the server's, which are only read: asked first
-	// Keep has what the tile's own cache holds count as used when a shared one
-	// answers in its place: a tile that was built before there were any finds
-	// it all there when it goes back to an xbind without them.
-	Keep bool
-}
-
 // Serve answers one go command, whose requests come on in and whose answers
-// go to out, until it closes the cache or ends.
-func Serve(in io.Reader, out io.Writer, c Caches) (Counts, error) {
-	s := &server{own: dir(c.Own), keep: c.Keep, out: json.NewEncoder(out), now: time.Now}
-	for _, d := range c.Shared {
+// go to out, until it closes the cache or ends. own is the tile's cache, which
+// is written; the shared ones are only read, and asked first.
+func Serve(in io.Reader, out io.Writer, own string, shared ...string) error {
+	s := &server{own: dir(own), out: json.NewEncoder(out), now: time.Now}
+	for _, d := range shared {
 		s.shared = append(s.shared, dir(d))
 	}
-	err := s.serve(bufio.NewReaderSize(in, 1<<16))
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.n, err
+	return s.serve(in)
 }
 
 type server struct {
 	shared []dir
 	own    dir
-	keep   bool
 	now    func() time.Time
 
-	mu  sync.Mutex // one answer at a time, and the counts
+	mu  sync.Mutex // one answer at a time
 	out *json.Encoder
-	n   Counts
 }
 
 func (s *server) say(r response) {
@@ -119,43 +95,29 @@ func (s *server) say(r response) {
 	_ = s.out.Encode(r) // (a go command that is gone reads nothing: its end is the next read's)
 }
 
-func (s *server) count(n *int) {
-	s.mu.Lock()
-	*n++
-	s.mu.Unlock()
-}
-
-func (s *server) serve(in *bufio.Reader) error {
+func (s *server) serve(in io.Reader) error {
 	s.say(response{KnownCommands: []string{"get", "put", "close"}})
 	turns := make(chan struct{}, atOnce)
 	var wg sync.WaitGroup
 	defer wg.Wait()
-	for {
-		line, err := in.ReadBytes('\n')
-		if line = bytes.TrimSpace(line); len(line) == 0 {
-			if errors.Is(err, io.EOF) {
-				return nil // the go command ended without a word
-			}
-			if err != nil {
-				return err
-			}
-			continue
-		}
+	for d := json.NewDecoder(in); ; {
 		var q request
-		if err := json.Unmarshal(line, &q); err != nil {
+		if err := d.Decode(&q); errors.Is(err, io.EOF) {
+			return nil // the go command ended without a word
+		} else if err != nil {
 			return fmt.Errorf("a request that is none: %w", err)
-		}
-		var body []byte
-		if q.Command == "put" {
-			if body, err = readBody(in, q.BodySize); err != nil {
-				return fmt.Errorf("the body of request %d: %w", q.ID, err)
-			}
 		}
 		if q.Command == "close" {
 			wg.Wait()
 			s.own.trim(s.now())
 			s.say(response{ID: q.ID})
 			return nil
+		}
+		var body []byte
+		if q.BodySize > 0 {
+			if err := d.Decode(&body); err != nil {
+				return fmt.Errorf("the body of request %d: %w", q.ID, err)
+			}
 		}
 		turns <- struct{}{}
 		wg.Add(1)
@@ -168,37 +130,6 @@ func (s *server) serve(in *bufio.Reader) error {
 	}
 }
 
-// readBody reads the body of a put: n bytes, as a JSON string in base64.
-func readBody(in *bufio.Reader, n int64) ([]byte, error) {
-	if n <= 0 {
-		return nil, nil // none was sent
-	}
-	for {
-		c, err := in.ReadByte()
-		if err != nil {
-			return nil, err
-		}
-		if c == '"' {
-			break
-		}
-		if c != '\n' && c != '\r' && c != ' ' && c != '\t' {
-			return nil, fmt.Errorf("%q where its string begins", c)
-		}
-	}
-	text := io.LimitReader(in, (n+2)/3*4)
-	body := make([]byte, n)
-	if _, err := io.ReadFull(base64.NewDecoder(base64.StdEncoding, text), body); err != nil {
-		return nil, err
-	}
-	if _, err := io.Copy(io.Discard, text); err != nil {
-		return nil, err
-	}
-	if c, err := in.ReadByte(); err != nil || c != '"' {
-		return nil, fmt.Errorf("%q where its string ends (%v)", c, err)
-	}
-	return body, nil
-}
-
 func (s *server) answer(q request, body []byte) response {
 	if len(q.ActionID) != sha256.Size {
 		return response{Err: fmt.Sprintf("an action of %d bytes", len(q.ActionID))}
@@ -207,22 +138,20 @@ func (s *server) answer(q request, body []byte) response {
 	case "get":
 		for _, d := range s.shared {
 			if e, ok := d.get(q.ActionID); ok {
-				s.count(&s.n.Shared)
-				if s.keep {
-					s.own.used([]string{s.own.name(q.ActionID, "a"), s.own.name(e.output, "d")}, s.now())
-				}
 				return e.response()
 			}
 		}
-		if e, ok := s.own.get(q.ActionID); ok {
-			s.count(&s.n.Own)
-			s.own.used(e.files[:], s.now())
-			return e.response()
+		e, ok := s.own.get(q.ActionID)
+		if !ok {
+			return response{Miss: true}
 		}
-		s.count(&s.n.Miss)
-		return response{Miss: true}
+		for _, p := range e.files {
+			if fi, err := os.Stat(p); err == nil && s.now().Sub(fi.ModTime()) >= usedEvery {
+				_ = os.Chtimes(p, s.now(), s.now())
+			}
+		}
+		return e.response()
 	case "put":
-		s.count(&s.n.Put)
 		p, err := s.own.put(q.ActionID, q.OutputID, body, s.now())
 		if err != nil {
 			return response{Err: err.Error()}
@@ -287,15 +216,6 @@ func (d dir) get(action []byte) (e entry, ok bool) {
 	return e, err == nil && fi.Mode().IsRegular() && fi.Size() == size
 }
 
-// used notes on files that they were used now.
-func (d dir) used(files []string, now time.Time) {
-	for _, p := range files {
-		if fi, err := os.Stat(p); err == nil && now.Sub(fi.ModTime()) >= usedEvery {
-			_ = os.Chtimes(p, now, now)
-		}
-	}
-}
-
 // put stores body, whose hash output is, as what action made, and answers the
 // file that holds it.
 func (d dir) put(action, output, body []byte, now time.Time) (string, error) {
@@ -303,12 +223,8 @@ func (d dir) put(action, output, body []byte, now time.Time) (string, error) {
 		return "", errors.New("the output is not what its hash says")
 	}
 	p := d.name(output, "d")
-	if b, err := os.ReadFile(p); err != nil || !bytes.Equal(b, body) {
-		if err := replace(p, body); err != nil {
-			return "", err
-		}
-	} else {
-		d.used([]string{p}, now)
+	if err := replace(p, body); err != nil {
+		return "", err
 	}
 	return p, replace(d.name(action, "a"), entryLine(action, output, int64(len(body)), now))
 }
