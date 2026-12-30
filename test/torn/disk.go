@@ -560,7 +560,6 @@ func (d *disk) build(journal int, pick picker, groups int, group func(num int) i
 	// an entry made at or after the call reach is on the disk, so all that
 	// were made at once before it are
 	reach := max(d.prev[end], d.sure)
-	latest := -1 // the last call of which any data is there
 	var open []grown
 	files = list(d.treeAt(end).names, d.files)
 	for i := range files {
@@ -620,7 +619,6 @@ func (d *disk) build(journal int, pick picker, groups int, group func(num int) i
 			}
 			s.pages[n] = p
 			g.vs[n] = vs[j].at
-			latest = max(latest, vs[j].at)
 			if vs[0].p == nil && j > 0 {
 				reach = max(reach, vs[1].at) // the entry for its block
 			}
@@ -634,7 +632,7 @@ func (d *disk) build(journal int, pick picker, groups int, group func(num int) i
 	}
 	for _, g := range open {
 		who.ext4 = who.ext4 && g.ext4(end, reach)
-		who.folios = who.folios && g.folios(end, reach, latest)
+		who.folios = who.folios && g.folios(end, reach, d.at)
 	}
 	return files, lacks, who
 }
@@ -646,17 +644,18 @@ func (g *grown) ext4(end, reach int) bool {
 	return ok && l == nil
 }
 
-// folios is the same for ext4 with large folios, when data of the call latest is
-// there.
-func (g *grown) folios(end, reach, latest int) bool {
+// folios is the same for ext4 with large folios, when the power goes after now
+// calls.
+func (g *grown) folios(end, reach, now int) bool {
 	f := g.f
 	last := int(g.size/pageSize) - 1 // the page in front of the length
-	if g.vs[last] < g.by && slices.ContainsFunc(f.lens, func(l length) bool { return l.at == g.by && l.size > g.size }) {
+	middle := slices.ContainsFunc(f.lens, func(l length) bool { return l.at == g.by && l.size > g.size })
+	if at := g.vs[last]; middle && at < g.by && (at >= 0 || g.placed(last)) {
 		// The length is one in the middle of a write, noted when the page was
-		// written out, and that never arrived: then no later truncation of it
-		// has gone on.
+		// written out, and the page is still there as it was before. No later
+		// truncation of it was made, for that waits until the page has arrived.
 		for _, l := range f.lens {
-			if l.cut && l.at > g.by && l.at <= latest && l.size < g.size {
+			if l.cut && l.at > g.by && l.at < now && l.size < g.size {
 				return false
 			}
 		}
@@ -676,13 +675,15 @@ func (g *grown) folios(end, reach, latest int) bool {
 	return at < l.at || after < 0 || after > reach
 }
 
+// placed: page n had its place on the disk at the last sync.
+func (g *grown) placed(n int) bool { return n < len(g.f.synced) && g.f.synced[n] != nil }
+
 // atOnce looks at what ext4 notes at once: the end of a write into a page that
 // has its place on the disk. It answers false when the file can't be like this
 // whatever the kernel, and otherwise the growth that is missing, if it should
 // have been noted.
 func (g *grown) atOnce(end, reach int) (ok bool, missing *length) {
 	f := g.f
-	placed := func(n int) bool { return n < len(f.synced) && f.synced[n] != nil } // it has its place on the disk
 	from, least := -1, int64(len(f.synced))*pageSize
 	for _, l := range f.lens {
 		if !l.cut || l.at >= end {
@@ -692,7 +693,7 @@ func (g *grown) atOnce(end, reach int) (ok bool, missing *length) {
 		// if the page wasn't given back after all
 		if n := int(l.size / pageSize); l.size%pageSize != 0 && reach > l.at && f.freed(n, end) < l.at {
 			at, ok := g.vs[n]
-			if ok && at < f.before(n, l.at) && (at >= 0 || l.size < least && placed(n)) {
+			if ok && at < f.before(n, l.at) && (at >= 0 || l.size < least && g.placed(n)) {
 				return false, nil
 			}
 		}
@@ -703,7 +704,7 @@ func (g *grown) atOnce(end, reach int) (ok bool, missing *length) {
 		return true, nil // full pages only: the next length comes with a new page
 	}
 	// from when the page has its place, lengths within it are noted at once
-	noted := placed(last) && int64(last)*pageSize < least
+	noted := g.placed(last) && int64(last)*pageSize < least
 	if at, ok := g.vs[last]; ok && at >= 0 {
 		noted = true
 	}

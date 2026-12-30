@@ -19,6 +19,7 @@ type workload struct {
 	sets     func() []setting // the settings of a full run
 	quick    []setting        // those of a short one
 	known    string           // why a database with small pages may end up broken here
+	today    string           // why a program that isn't safe yet may lose one here
 }
 
 var (
@@ -75,7 +76,8 @@ var workloads = []*workload{
 	}},
 	{name: "large", run: large, sets: everySetting, quick: []setting{deleteFull, walFull}},
 	{name: "first large", run: firstLarge, sets: some(deleteFull, setting{Journal: "TRUNCATE", Sync: "FULL"}, persistFull, walFull), quick: []setting{deleteFull}},
-	{name: "size limit", run: sizeLimit, sets: some(persistFull.limited(), walFull.limited(), walNormal.limited()), quick: []setting{persistFull.limited(), walFull.limited()}},
+	{name: "size limit", run: sizeLimit, sets: some(persistFull.limited(), walFull.limited(), walNormal.limited()), quick: []setting{persistFull.limited(), walFull.limited()},
+		today: "a log that SQLite cuts to its limit loses its last block for a moment, and a commit that was told as done with it"},
 	{name: "checkpoints", run: checkpoints, sets: some(walFull, walNormal), quick: []setting{walNormal}},
 	{name: "shrinking", run: shrinking, sets: some(deleteFull, setting{Journal: "TRUNCATE", Sync: "FULL"}, walFull, walNormal), quick: []setting{deleteFull},
 		known: "a file that is cut in the middle of a block loses the beginning of that block for a moment"},

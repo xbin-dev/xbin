@@ -15,8 +15,9 @@ This program decides whether databases survive that. It
 2. **cuts**: for each moment between two of these calls it makes the folders
    that a power cut could have left there;
 3. **opens** each of them with the real program and with SQLite, reads
-   everything, compares it with what the database may hold, writes to it,
-   opens it again, and after a clean unmount once more with an older program;
+   everything, compares it with what the database may hold, writes to it and
+   changes every row, opens it again, reads all of its files to the end as for
+   a copy, and after a clean unmount opens it once more with an older program;
 4. **goes on** from some of them: the power goes a second time while the
    database is being put right, or somebody goes back to the last release in
    between;
@@ -53,7 +54,11 @@ forward again:
 - where the judged program keeps a file of its own in the ciphertext folder,
   the old one goes on from some of the states and is cut again in the middle
   of its work. The judged one may refuse what comes of that, for nothing
-  protected those writes, but it must not get it wrong;
+  protected those writes, but it must not get it wrong. The files that the
+  old one changed are ten minutes younger than the rest, as long as it takes
+  at least to install another release. The same right after the cut has a
+  table of its own and doesn't count: a program that goes by the times of
+  files can't tell then who wrote last;
 - it must not have right what the judged program refuses (`-expect safe`);
 - the report compares the number of syncs.
 
@@ -82,9 +87,16 @@ pages wrong or broken. Of **today**'s that some are refused, or this judge is
 blind. `auto`, the default, takes a program for safe when it has
 `-xbin-event-fd`. The exit code is 1 when it isn't as expected.
 
-One kind of damage to databases with pages under 4,096 bytes is known and
-only reported: when the file gets shorter, gocryptfs cuts off the last block
-and writes its beginning anew, and what was in it is gone for that moment.
+Two things are known. When a file gets shorter, gocryptfs cuts off the last
+block and writes its beginning anew, and what was in it is gone for that
+moment. For databases with pages under 4,096 bytes that is only reported. For
+a log that SQLite cuts to `journal_size_limit` it is a fault that costs commits
+which were told as done, and is excused for a program of today only.
+
+At the end some files are written without any cut at all: one is shortened by
+its name and then written on through an open file, others are emptied by
+their name and written anew while somebody reads them. A safe program loses
+none.
 
 xbind's own part is copied here and not run: what it does with a ciphertext
 folder before it mounts it (`ensureInit` in `program.go`, after
@@ -140,6 +152,8 @@ writes mapped pages when it likes.
 - Pages of 512, 2,048, 16,384 and 32,768 bytes.
 - Homes and what else isn't a tile's volume: they are mounted another way
   (`-xbin-fuse-fd`).
+- Times of files, but for the old release in between: all files of a state are
+  equally old.
 - What a program does after hours: each of these volumes lives for seconds,
   and gocryptfs runs without garbage collection (`environ` in `program.go`
   says why).
@@ -155,4 +169,5 @@ blocks can't be read, and the same state without encryption; `others.go` files
 beside the databases; `program.go` gocryptfs as xbind starts it; `sqlserve.go`,
 `sqlserve.py`, `helper.go` SQLite in a process of its own; `apart.go` the
 namespaces; `run.go`, `report.go`, `keep.go`, `main.go` the run and its answer;
-`wrongcure.go` two cures that are known to be wrong, to see that they are found.
+`uncut.go` file work without a cut; `wrongcure.go` two cures that are known to
+be wrong, to see that they are found.

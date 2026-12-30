@@ -6,6 +6,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -346,6 +347,12 @@ func doFile(rq *request, rp *reply) error {
 			return err
 		}
 		return errors.Join(f.Sync(), f.Close())
+	case "write on":
+		return writeOn(rq.Path)
+	case "rewrite":
+		return rewrite(rq.Path, int(rq.Size), rp)
+	case "read on":
+		return readOn(rq.Path)
 	case "syncfs": // only our own tests do that
 		f, err := os.Open(rq.Path)
 		if err != nil {
@@ -381,4 +388,65 @@ func doFile(rq *request, rp *reply) error {
 		return nil
 	}
 	return fmt.Errorf("what is %q?", rq.Do)
+}
+
+// writeOn writes a file, shortens it by its name, and goes on writing through
+// the open file where it had been. The error says what is wrong with it then.
+func writeOn(path string) error {
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o644)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	a, b := bytes.Repeat([]byte("a"), 5000), bytes.Repeat([]byte("b"), 1000)
+	if _, err := f.WriteAt(a, 0); err != nil {
+		return err
+	}
+	if err := os.Truncate(path, 1000); err != nil {
+		return err
+	}
+	if _, err := f.WriteAt(b, 5000); err != nil {
+		return err
+	}
+	want := append(append(slices.Clone(a[:1000]), make([]byte, 4000)...), b...)
+	got, err := os.ReadFile(path)
+	if err == nil && !bytes.Equal(got, want) {
+		err = errors.New("it reads as something that was never written")
+	}
+	return err
+}
+
+// rewrite writes a file anew so many times, as a program does that keeps its
+// state in one, and reads it back each time. rp.Names is what was wrong.
+func rewrite(path string, times int, rp *reply) error {
+	defer os.WriteFile(path+".end", nil, 0o644) // tells readOn
+	for i := range times {
+		want := bytes.Repeat([]byte{byte('a' + i%26)}, 5000+i%3000)
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+		if err == nil {
+			_, err = f.Write(want)
+			err = errors.Join(err, f.Close())
+		}
+		if err == nil {
+			var got []byte
+			if got, err = os.ReadFile(path); err == nil && !bytes.Equal(got, want) {
+				err = errors.New("it reads as something that wasn't written")
+			}
+		}
+		if err != nil {
+			rp.Names = append(rp.Names, err.Error())
+		}
+	}
+	return nil
+}
+
+// readOn reads a file again and again until the writer is done. What it finds
+// is no matter: it may come in the middle of a write.
+func readOn(path string) error {
+	for {
+		os.ReadFile(path)
+		if _, err := os.Stat(path + ".end"); err == nil {
+			return nil
+		}
+	}
 }

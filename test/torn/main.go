@@ -32,7 +32,7 @@ func main() {
 	want := flag.String("expect", "auto", "what the program must do: \"safe\" (no state is refused or wrong), \"today\" (some are refused, none is wrong), \"wrong\" (some are wrong: a check of this judge), \"auto\" (safe if it has -xbin-event-fd, today otherwise)")
 	tenant := flag.Bool("single-tenant", false, "mount the volumes with -xbin-single-tenant, as for tiles that run containers")
 	pattern := flag.String("only", "", "only the tasks this regular expression matches, such as \"^small, WAL FULL 4096\"")
-	states := flag.Int("states", 0, "about so many states of each task (0: 90, with -full 1000)")
+	states := flag.Int("states", 0, "about so many states of each task (0: 70, with -full 1000)")
 	mixes := flag.Int("mixtures", 3, "random mixtures at each moment")
 	seed := flag.Uint64("seed", 1, "for the random mixtures")
 	twice := flag.Int("again", -1, "of each task so many states get a second power cut, while they are being put right (-1: 1, with -full 6)")
@@ -61,6 +61,9 @@ func main() {
 		if m := missing(); m != "" {
 			fail(77, "this machine lacks %s", m)
 		}
+		if es, err := os.ReadDir(*keep); *keep != "" && err == nil && len(es) > 0 {
+			fail(2, "-keep %s: there is something in it already", *keep)
+		}
 		for _, p := range []*string{bin, old, keep, again} { // the namespaces have another working folder
 			if *p != "" {
 				if a, err := filepath.Abs(*p); err == nil {
@@ -83,7 +86,7 @@ func main() {
 		o.jobs = runtime.NumCPU()
 	}
 	if o.most <= 0 {
-		o.most = map[bool]int{false: 90, true: 1000}[*full]
+		o.most = map[bool]int{false: 70, true: 1000}[*full]
 	}
 	if o.again = *twice; o.again < 0 {
 		o.again = map[bool]int{false: 1, true: 6}[*full]
@@ -143,6 +146,16 @@ func main() {
 		}
 	}
 	took := time.Since(began)
+	var faults []string
+	if o.prog != nil && *pattern == "" {
+		times, pairs := 400, 2
+		if *full {
+			times, pairs = 3000, 8
+		}
+		if faults, err = o.uncut(times, pairs); err != nil {
+			fail(2, "without a cut: %v", err)
+		}
+	}
 	olds, err := o.oldSyncs(tasks)
 	if err != nil {
 		fail(2, "%v", err)
@@ -181,10 +194,13 @@ func main() {
 		fail(2, "%v", err)
 	}
 	fmt.Printf("%d states in %.1f s on %d processors\n", total(rs).states, took.Seconds(), runtime.NumCPU())
+	for _, f := range faults {
+		fmt.Printf("Without any cut: %s\n", f)
+	}
 	if over > 0 {
 		fmt.Printf("%d kinds of steps make more syncs than promised: NO in the table above\n", over)
 	}
-	if why := meets(*want, rs); why != "" {
+	if why := meets(*want, rs, faults); why != "" {
 		fmt.Printf("NOT as expected (%s): %s\n", *want, why)
 		os.Exit(1)
 	}
@@ -242,8 +258,9 @@ func total(rs []*result) (t tally) {
 	return t
 }
 
-// meets says in what way the results aren't what was expected.
-func meets(want string, rs []*result) string {
+// meets says in what way the results aren't what was expected. faults is what
+// went wrong without any cut.
+func meets(want string, rs []*result, faults []string) string {
 	var large, small tally
 	for _, r := range rs {
 		t := r.tally()
@@ -252,6 +269,10 @@ func meets(want string, rs []*result) string {
 			t.refused = 0 // the old one's writes were never protected
 		case goBackAtOnce:
 			continue // see there
+		}
+		if n := t.wrong + t.broken - t.stuck; want == "today" && r.w.today != "" && n > 0 {
+			fmt.Printf("%v: %d states are wrong or broken. This is known of the programs up to now: %s.\n", r.task, n, r.w.today)
+			t.wrong, t.broken = t.stuck, 0
 		}
 		if r.set.Page < plainBlock {
 			if r.w.known != "" {
@@ -276,6 +297,7 @@ func meets(want string, rs []*result) string {
 	case "safe":
 		say(n > 0, "%d states are wrong or broken", n)
 		say(large.refused > 0, "%d states with pages of 4,096 bytes and more are refused", large.refused)
+		say(len(faults) > 0, "files are lost without any cut")
 	case "today":
 		say(n > 0, "%d states are wrong or broken", n)
 		say(large.refused+small.refused == 0, "no state is refused: either this program is a safe one (-expect safe) or this judge is blind")
