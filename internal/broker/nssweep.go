@@ -11,13 +11,13 @@ package broker
 // and a mark whose time is up. So there is one
 //
 //   - at boot;
-//   - after a save, at once, if one of those came or went since the last sweep
-//     (SweepMoved, for the watch loop);
+//   - after a save, at once, if a tile, a scope or a deployment came or went
+//     since the last sweep (SweepMoved, for the watch loop);
 //   - by the clock (StartNamespaceSweeps), if one of them came or went without a
-//     save (a deployment added or removed by the API), if the last sweep left
-//     something over, and, once a day at most, if a mark's time is up. In a
-//     workspace where nothing is marked and nothing moves, the clock sweeps
-//     never. It looks every minute, and like a save it reads no file for that.
+//     save (a deployment added or removed by the API), if something was left
+//     over, and, once a day at most, if a mark's time is up. In a workspace
+//     where nothing is marked and nothing moves, the clock sweeps never. It
+//     looks every minute, and like a save it reads no file for that.
 //
 // Nothing gets lost in between: each sweep asks again who claims what, right
 // before it marks, clears or deletes.
@@ -60,15 +60,15 @@ func (b *Broker) claimantsNow() []claimant {
 
 // nsSweeps is when the namespaces were swept, and for whom.
 type nsSweeps struct {
-	mu    sync.Mutex // one sweep at a time
-	last  time.Time  // when the last one began
-	there []claimant // who was there then …
-	known bool       // … and what it did needs no second look
-	over  int        // how many in a row left something over
-	runs  int        // how many there were (tests)
+	mu    sync.Mutex  // one sweep at a time
+	last  time.Time   // when the last one began
+	there []claimant  // who was there then …
+	known atomic.Bool // … and since then nothing was marked, cleared or left half done, by it or beside it
+	over  int         // how many in a row left something over
+	runs  int         // how many there were (tests)
 
-	due          atomic.Int64  // when the time of the first mark is up (Unix nanoseconds); 0: nothing is marked
-	marked, left atomic.Uint64 // marks set or cleared; what an act held, or could not be read or written
+	due  atomic.Int64  // when the time of the first mark is up (Unix nanoseconds); 0: nothing is marked
+	left atomic.Uint64 // what an act held, or could not be read or written, while a sweep was at it
 
 	ending atomic.Bool // xbind stops: a sweep under way skips the rest
 	stop   chan struct{}
@@ -107,17 +107,20 @@ func (b *Broker) lookAtNamespaces(now time.Time) {
 	s := &b.sweeps
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	due, rested := s.due.Load(), now.Sub(s.last)
-	up := due != 0 && now.UnixNano() >= due && rested >= nsSweepRest
-	again := s.over > 0 && rested >= min(nsSweepRest, nsSweepAgain<<min(s.over-1, 16))
-	if up || again || b.claimantsMoved() {
-		b.sweepLocked(now)
+	switch due, rested := s.due.Load(), now.Sub(s.last); {
+	case b.claimantsMoved():
+	case s.over > 0 && rested >= min(nsSweepRest, nsSweepAgain<<min(s.over-1, 16)): // what was left over
+	case rested < nsSweepRest:
+		return
+	case due != 0 && now.UnixNano() >= due: // a mark's time is up
+	default:
+		return
 	}
+	b.sweepLocked(now)
 }
 
-// keeps tells the clock of a mark that was set at stamp and is kept for keep:
-// what sets one or finds one says so, in a sweep or not. (One whose stamp can't
-// be read is kept for good.)
+// keeps tells the clock of a mark that a sweep found, set at stamp and kept for
+// keep. (One whose stamp can't be read is kept for good.)
 func (s *nsSweeps) keeps(stamp string, keep time.Duration) {
 	since, err := time.Parse(time.RFC3339, stamp)
 	if err != nil {
@@ -131,10 +134,14 @@ func (s *nsSweeps) keeps(stamp string, keep time.Duration) {
 	}
 }
 
+// again asks for a sweep at the next look, or with the next save: a mark was
+// set or cleared, which is looked at once more, or an act could not finish.
+func (s *nsSweeps) again() { s.known.Store(false) }
+
 // claimantsMoved reports whether the last sweep's answers may not hold any
 // more. The caller holds sweeps.mu, as sweepLocked's does.
 func (b *Broker) claimantsMoved() bool {
-	return !b.sweeps.known || !slices.Equal(b.sweeps.there, b.claimantsNow())
+	return !b.sweeps.known.Load() || !slices.Equal(b.sweeps.there, b.claimantsNow())
 }
 
 func (b *Broker) sweepLocked(now time.Time) {
@@ -143,8 +150,11 @@ func (b *Broker) sweepLocked(now time.Time) {
 		return
 	}
 	there := b.claimantsNow() // before anything is judged: who comes or goes meanwhile is a difference at the next look
-	s.due.Store(0)            // before anything is read: each mark that stays says when its time is up
-	marked, left := s.marked.Load(), s.left.Load()
+	s.due.Store(0)            // each mark that stays says when its time is up (keeps)
+	// A tile that went and came back while this runs may be marked in between,
+	// and nothing would show: whatever is marked from here on asks for one more.
+	s.known.Store(true)
+	left := s.left.Load()
 	err := b.eachNamespace(func(id nsID) {
 		if s.ending.Load() {
 			return
@@ -160,9 +170,6 @@ func (b *Broker) sweepLocked(now time.Time) {
 	b.sweepPartitionNamespaces(now) // user partitions' namespaces, by their own rules (partitionns.go)
 	s.runs++
 	s.last, s.there = now, there
-	// A tile that went and came back while this ran may have been marked in
-	// between, and nothing would show: what was marked is looked at once more.
-	s.known = s.marked.Load() == marked
 	if s.left.Load() == left {
 		s.over = 0
 	} else {

@@ -448,9 +448,8 @@ func (b *Broker) markPartitionRecord(d partitionDirOf, event, stamp string) {
 		slog.Warn("partitions: a partition record", "dir", d.dir, "err", err)
 		return
 	}
-	b.sweeps.marked.Add(1)
+	b.sweeps.again()
 	if event != "" {
-		b.sweeps.keeps(stamp, partitionRetention)
 		slog.Warn("partition orphaned", "tile", rec.Tile, "partition", d.pkey, "event", event,
 			"deletes", nowStamp(time.Now().Add(partitionRetention)))
 	}

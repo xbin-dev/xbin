@@ -122,6 +122,41 @@ func TestOnlyWhatCameOrWentIsSwept(t *testing.T) {
 	}
 }
 
+// covers D127t — a removal whose data could not be deleted leaves it to the next
+// look, which finishes it. When a deployment of the name was added before that,
+// the data is that one's: kept, also when its tile is away for a moment later.
+func TestARemovalCutShortIsFinishedOrForgotten(t *testing.T) {
+	for _, back := range []bool{false, true} {
+		f := newNSFx(t)
+		b := f.b
+		f.deps[fxShop] = []string{"dev"}
+		f.setMeta(fxShop, "dev", func(m *nsMeta) { m.State = nsSeeded })
+		b.SweepNamespaces()
+		mounted := nsMountPoints
+		nsMountPoints = func(string) ([]string, error) { return []string{"/its/volume"}, nil } // something has it open
+		f.deps[fxShop] = nil
+		_, err := b.DropDeploymentData(fxShop, "dev", false)
+		nsMountPoints = mounted
+		if err == nil || f.meta(fxShop, "dev").Busy != nsRemoving {
+			t.Fatalf("a removal with the data in use: %v, %+v", err, f.meta(fxShop, "dev"))
+		}
+		if back {
+			f.deps[fxShop] = []string{"dev"}
+		}
+		b.lookAtNamespaces(time.Now().Add(nsSweepLook))
+		if there := exists(f.nsRoot(fxShop, "dev")); there != back {
+			t.Fatalf("added again %v: its data is there after the next look: %v", back, there)
+		}
+		if back {
+			f.deps[fxShop] = nil
+			b.SweepMoved()
+			if m := f.meta(fxShop, "dev"); m.Orphaned == "" || m.Busy != "" {
+				t.Errorf("the tile is away: %+v, want it marked and kept", m)
+			}
+		}
+	}
+}
+
 // covers D127t — a deployment that is added or removed has no save of its own.
 // Its namespace is swept with the next one, or at the clock's next look.
 func TestDeploymentsThatCameOrWentAreSwept(t *testing.T) {
@@ -247,40 +282,32 @@ func TestTheClockSweepsWhenAMarksTimeIsUp(t *testing.T) {
 	}
 }
 
-// A person who is deleted has what is theirs marked at that moment, without a
-// sweep: the clock knows of such a mark too, a namespace's (its record may be
-// lost) and a record's (who has only a schedule in a tile has no namespace).
-// It still knows after a sweep that found it.
-func TestTheClockKnowsMarksThatNoSweepMade(t *testing.T) {
+// covers PD-26 — what a deleted person had is marked at that moment, without a
+// sweep, and goes when its time is up: a namespace (its record may be lost), a
+// record (who has only a schedule in a tile has no namespace), or both.
+func TestWhatADeletedPersonHadGoesInTime(t *testing.T) {
 	for _, c := range []struct{ has, marked string }{
 		{"both", orphanUserDeleted + " " + orphanUserDeleted}, {"a namespace", orphanUserDeleted + " gone"}, {"a record", "gone " + orphanUserDeleted},
 	} {
-		for _, swept := range []bool{false, true} {
-			f := newSweepFx(t)
-			carol := f.ids[1]
-			ns, err := f.b.nsDir(carol)
-			if c.has == "a namespace" {
-				err = os.RemoveAll(f.recordDir(carol))
-			} else if c.has == "a record" && err == nil {
-				err = os.RemoveAll(ns)
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			f.b.PartitionUserDeleted("carol", "uid-carol")
-			if m := f.marks(); m != "- - "+c.marked {
-				t.Fatalf("%s: marked %q, want %q", c.has, m, "- - "+c.marked)
-			}
-			if swept {
-				f.write(map[string]string{"apps/new/index.html": "<p>"})
-				if n := f.save(); n != 1 {
-					t.Fatalf("a tile came: %d sweeps", n)
-				}
-			}
-			up := f.up(carol)
-			if before, then := f.look(up.Add(-time.Second)), f.look(up); before[:1] != "0" || then != "1: - - gone gone" {
-				t.Errorf("%s, a sweep in between %v: a second before its time is up: %s; then: %s", c.has, swept, before, then)
-			}
+		f := newSweepFx(t)
+		carol := f.ids[1]
+		ns, err := f.b.nsDir(carol)
+		if c.has == "a namespace" {
+			err = os.RemoveAll(f.recordDir(carol))
+		} else if c.has == "a record" && err == nil {
+			err = os.RemoveAll(ns)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.b.PartitionUserDeleted("carol", "uid-carol")
+		if m := f.marks(); m != "- - "+c.marked {
+			t.Fatalf("%s: marked %q, want %q", c.has, m, "- - "+c.marked)
+		}
+		up := f.up(carol)
+		once, before, then := f.look(time.Now()), f.look(up.Add(-time.Second)), f.look(up)
+		if once[:1] != "1" || before[:1] != "0" || then != "1: - - gone gone" {
+			t.Errorf("%s: at the next look: %s; a second before its time is up: %s; then: %s", c.has, once, before, then)
 		}
 	}
 }

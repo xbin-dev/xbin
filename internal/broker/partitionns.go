@@ -308,7 +308,7 @@ func (b *Broker) dropPartitionNS(id nsID) error {
 // namespaces is orphaned (user-deleted) and swept after the retention. A
 // namespace whose record names another uid is someone else's and kept.
 func (b *Broker) PartitionUserDeleted(userID, uid string) {
-	stamp := nowStamp(time.Now()) // one for all of it: its time is up in one sweep
+	stamp := nowStamp(time.Now()) // one for all of it: its time is up at once
 	_ = b.eachPartitionNamespace("", func(id nsID) {
 		m, ok, err := b.readNS(id)
 		if err != nil || !ok || m.Partition == nil || m.Partition.User != userID || uid != "" && m.Partition.UID != uid {
@@ -339,8 +339,7 @@ func (b *Broker) orphanPartitionNS(id nsID, event, stamp string) {
 		b.sweeps.left.Add(1)
 		return
 	}
-	b.sweeps.marked.Add(1)
-	b.sweeps.keeps(stamp, partitionRetention)
+	b.sweeps.again()
 	slog.Warn("partition data orphaned", "scope", id.scope, "deployment", id.dep, "partition", id.pkey, "event", event,
 		"deletes", nowStamp(time.Now().Add(partitionRetention)))
 }
@@ -484,7 +483,7 @@ func (b *Broker) reclaimPartitionNS(id nsID, stamp string) error {
 		}
 	})
 	if err == nil {
-		b.sweeps.marked.Add(1)
+		b.sweeps.again()
 	}
 	return err
 }
