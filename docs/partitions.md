@@ -1164,6 +1164,11 @@ server's memory is the machine's, or xbind's own limit where it runs in a cgroup
   they take. Whoever comes after them also needs the memory to be there: other
   tiles, terminals and VMs may have taken it, and an eighth of it (256 MB to
   2 GB) stays free.
+- **A crowd starts a few at a time.** An instance takes more while it starts than
+  later. Of many people who come at the same moment, as many start as that
+  eighth has room for at 16 MB each, and no more than 8 for each processor; one
+  tile's take three quarters of these places. The others wait for their turn,
+  some seconds.
 - **Where there is no room**, a person's start stops the instance that wasn't
   used for the longest, or as many as hold what it will take. It stops none in
   use, which is one that had a request in the last 2 minutes or holds a

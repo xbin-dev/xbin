@@ -12,6 +12,9 @@ package runner
 //   - What isn't there yet: an instance that is starting, and one younger than
 //     partitionSettles, is reckoned at what others of its tile take
 //     (estimate), or at PartitionInstanceEstimate while none was seen.
+//   - A start takes more than either for a moment (partitionStarting), so of a
+//     crowd that comes at once a few start at a time, and the others wait for
+//     their turn (startPlace).
 //   - Whoever got in before instances were weighed still does. Up to v0.3.111
 //     each counted as 96 MB, and as many as fitted so (partitionLeast), four of
 //     a tile and eight in all at least, start whatever they take.
@@ -30,7 +33,9 @@ package runner
 import (
 	"log/slog"
 	"math"
+	"runtime"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/limits"
@@ -47,6 +52,10 @@ const (
 	// partitionOutside is what an instance costs outside its leaf: xbind's
 	// connections to it and its relay, the leaf's own books in the kernel.
 	partitionOutside = 1 << 20
+	// partitionStarting is what a start takes until its sandbox has become the
+	// backend, since what sets it up is xbind's own program: 12 MB on a small
+	// server, 17 with 64 processors.
+	partitionStarting = 16 << 20
 
 	partitionTakeStands = 5 * time.Second  // how long a look at what an instance takes stands
 	partitionSettles    = 10 * time.Second // until then a new instance hasn't taken what it will
@@ -159,6 +168,43 @@ func (r *Runner) partitionCaps(tile string) partCaps {
 func partitionMarks(total int64) (short, enough int64) {
 	short = min(max(total/16, 128<<20), 1<<30)
 	return short, 2 * short
+}
+
+// startsAtOnce is how many people's instances start at the same moment on a
+// server with total memory and procs processors: as many as the memory that is
+// to stay free carries, and as come up well within their time (healthTimeout),
+// at a fifth of a second of one processor each.
+func startsAtOnce(total int64, procs int) int {
+	_, enough := partitionMarks(total)
+	return min(int(enough/partitionStarting), 8*procs)
+}
+
+// startPlace waits until s, a person's instance, is one of those that start at
+// the same moment (startsAtOnce); any other state asks nothing. One tile has
+// three quarters of the places, so that one whose backend hangs at its start
+// keeps nobody else's waiting. done gives the place to the next. After healthTimeout
+// it is given in any case, for a backend may call another before it listens,
+// and then its start waits for the other's.
+func (r *Runner) startPlace(s *state) (done func()) {
+	if s.pt == nil {
+		return func() {}
+	}
+	a := &r.parts.adm
+	a.mu.Lock()
+	if a.places == nil {
+		a.places = map[string]chan struct{}{"": make(chan struct{}, startsAtOnce(r.partitionMemory(), runtime.GOMAXPROCS(0)))}
+	}
+	all, tile := a.places[""], a.places[s.comp]
+	if tile == nil {
+		tile = make(chan struct{}, cap(all)*3/4)
+		a.places[s.comp] = tile
+	}
+	a.mu.Unlock()
+	tile <- struct{}{}
+	all <- struct{}{}
+	give := sync.OnceFunc(func() { <-all; <-tile })
+	stop := r.afterFunc(healthTimeout, give)
+	return func() { stop(); give() }
 }
 
 // tileTakes is what a tile's instances were last seen to take.

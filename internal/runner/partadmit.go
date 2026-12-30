@@ -80,6 +80,8 @@ type partAdmission struct {
 
 	reading sync.Mutex                         // a look at what the instances take (readTakes); taken before mu
 	read    func(*instance) (n int64, ok bool) // the tests' in place of the leaf or /proc
+
+	places map[string]chan struct{} // tile, "" for all: holds one for each instance that is starting (startPlace)
 }
 
 // CapHit is the last time a tile's people's partitions met the running caps

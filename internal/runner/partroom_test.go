@@ -9,11 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/registry"
@@ -325,6 +327,66 @@ func TestPartitionRoomReckonsWhatIsComing(t *testing.T) {
 	}
 	if len(rel) != 10 {
 		t.Errorf("%d starts at once with 50 MB to spare, want 10", len(rel))
+	}
+}
+
+// Of a crowd that comes at the same moment a few start at a time, fewer still
+// of one tile, and everybody gets in. For one that hangs nobody waits longer
+// than a backend has to come up.
+func TestPartitionCrowdStartsAFewAtATime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newRoomWorld(t, 4<<30, 3<<30, 4*mb)
+		setMode(w.r, "apps/y", userOnly)
+		w.r.parts.adm.takes = map[string]*tileTakes{"apps/x": {each: 5 * mb}, "apps/y": {each: 5 * mb}} // both are known
+		most, start := startsAtOnce(4<<30, runtime.GOMAXPROCS(0))*3/4, w.r.engine.start
+		var x, y atomic.Int32 // starts that were made
+		hang := make(chan struct{})
+		w.r.engine.start = func(c *registry.Component, bin string, gen int) (*instance, error) {
+			if c.Path == "apps/y" {
+				y.Add(1)
+			} else {
+				x.Add(1)
+				<-hang
+			}
+			return start(c, bin, gen)
+		}
+		var wg sync.WaitGroup
+		come := func(tile string, n int) {
+			c := &registry.Component{Path: tile, Manifest: w.c.Manifest}
+			for i := range n {
+				wg.Go(func() {
+					if got := answer(w.r.EnsurePartition(context.Background(), c, "main", who(i), StartInteractive)); got != "g1" {
+						t.Errorf("%s %s: %s", tile, who(i), got)
+					}
+				})
+			}
+			synctest.Wait()
+		}
+		come("apps/x", 100)
+		if n := int(x.Load()); n != most {
+			t.Errorf("%d of a hundred start at once, want %d", n, most)
+		}
+		come("apps/y", 20)
+		if n := y.Load(); n != 20 {
+			t.Errorf("beside a tile whose starts hang %d of 20 started, want all", n)
+		}
+		time.Sleep(healthTimeout)
+		synctest.Wait()
+		if n := int(x.Load()); n != 2*most {
+			t.Errorf("%d started once the first ones' time was over, want %d", n, 2*most)
+		}
+		close(hang)
+		wg.Wait()
+		w.r.StopAll()
+	})
+	for _, tc := range []struct {
+		total int64
+		procs int
+		want  int
+	}{{1 << 30, 1, 8}, {2 << 30, 4, 16}, {4 << 30, 4, 32}, {16 << 30, 2, 16}, {8 << 30, 64, 64}, {512 << 30, 192, 128}} {
+		if n := startsAtOnce(tc.total, tc.procs); n != tc.want {
+			t.Errorf("%d GB, %d processors: %d at once, want %d", tc.total>>30, tc.procs, n, tc.want)
+		}
 	}
 }
 
