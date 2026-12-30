@@ -52,7 +52,7 @@ func (b *Broker) deleteTarget(tile string) (*delTarget, error) {
 	if !ok {
 		return nil, refuse(404, "no such tile: %s", tile)
 	}
-	_, roots := b.Reg.Scopes()[tile]
+	_, roots := b.Reg.Scope(tile)
 	t := &delTarget{Tile: tile, CK: util.CompKey(tile), TK: util.TileKey(tile), Scope: c.Scope, RootsScope: roots,
 		SK: scopeDataKey(tile), EscS: escS(tile)}
 	if roots {

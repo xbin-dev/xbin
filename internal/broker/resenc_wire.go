@@ -87,7 +87,7 @@ func (b *Broker) resType(scope, name string) string {
 		}
 		return ""
 	}
-	if sm, ok := b.Reg.Scopes()[scope]; ok {
+	if sm, ok := b.Reg.Scope(scope); ok {
 		if r, ok := sm.Resources[name]; ok {
 			return r.Type
 		}
@@ -449,7 +449,8 @@ func (b *Broker) declaredIn(scope, dep string) (map[string]registry.Resource, er
 	if scope == "" {
 		return b.Reg.Workspace().Resources, nil // for every deployment: never split
 	}
-	return b.declaredFrom(scope, b.Reg.Scopes()[scope], dep)
+	sm, _ := b.Reg.Scope(scope)
+	return b.declaredFrom(scope, sm, dep)
 }
 
 // declaredFrom is D(scope, dep) for the scope whose registry manifest is sm,

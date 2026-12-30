@@ -94,7 +94,7 @@ func (b *Broker) restoreData(tile string, r dataRestore) (string, []string, []st
 	_, names := b.deploymentsOf(tile)
 	id := nsOf(c.Path, r.into)
 	r.replace = r.replace || !id.main()
-	_, isRoot := b.Reg.Scopes()[tile]
+	_, isRoot := b.Reg.Scope(tile)
 	switch {
 	case !isRoot:
 		return "", nil, nil, notRoot(tile)

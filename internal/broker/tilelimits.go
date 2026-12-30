@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -506,7 +507,9 @@ func (b *Broker) RefreshLimitAsks() {
 	doc := b.tlDoc()
 	now := map[string]int64{}
 	for _, c := range b.Reg.Components() {
-		if c.IsTemplate() {
+		// one that asks for nothing waits for nobody (limits.Pending); its facts
+		// would read the machine's memory and disk for it, at each save
+		if c.IsTemplate() || !slices.ContainsFunc(limits.Kinds, func(k limits.Kind) bool { return c.Manifest.LimitAsk(k) > 0 }) {
 			continue
 		}
 		tf := b.tileFacts(c)

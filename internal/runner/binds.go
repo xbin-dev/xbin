@@ -253,7 +253,7 @@ func (r *Runner) sharedResources(c *registry.Component) sharedLookup {
 	out := map[string]registry.SharedMode{}
 	if r.Reg != nil && c.Scope != "" {
 		if _, ok := r.Reg.PartitionedScope(c.Scope); ok {
-			if sm := r.Reg.Scopes()[c.Scope]; sm != nil {
+			if sm, _ := r.Reg.Scope(c.Scope); sm != nil {
 				for name, res := range sm.Resources {
 					if (res.Shared == registry.SharedAll || res.Shared == registry.SharedRead) &&
 						(res.Type == "filesystem" || res.Type == "sqlite") {

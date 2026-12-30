@@ -150,7 +150,7 @@ func (b *Broker) putDataArchive(c *registry.Component, provider string) (*splitB
 		return nil, err
 	}
 	sp := &splitBackup{id: hex.EncodeToString(rnd[:])}
-	scope, isRoot := b.Reg.Scopes()[c.Path]
+	scope, isRoot := b.Reg.Scope(c.Path)
 	if !isRoot || len(b.mainDeclared(c.Path, scope).Resources) == 0 {
 		return sp, nil // no data: no data archive
 	}
@@ -169,7 +169,8 @@ func (b *Broker) putDataArchive(c *registry.Component, provider string) (*splitB
 // writeDataArchive is a data archive: the manifest, then the scope's main
 // data as a schema-1 main archive lays it out.
 func (b *Broker) writeDataArchive(bw *backup.Writer, c *registry.Component, backupID string) error {
-	scope := b.mainDeclared(c.Path, b.Reg.Scopes()[c.Path])
+	sm, _ := b.Reg.Scope(c.Path)
+	scope := b.mainDeclared(c.Path, sm)
 	m := backup.Manifest{Schema: backup.SchemaSplit, Kind: backup.KindData, Component: c.Path, Scope: c.Path, ScopeRoot: true,
 		Resources: map[string]string{}, XBinVersion: b.Version, Created: time.Now().UTC().Format(time.RFC3339), Includes: []string{"data"},
 		BackupID: backupID, SealedData: b.sealedDataFormat(c.Path)}

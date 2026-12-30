@@ -518,6 +518,12 @@ written by hand: `uintptr(unsafe.Pointer(p))` appears in the argument list
 of `unix.Syscall*` itself, never in a call to a Go function that makes the
 system call later (`unix.Prctl` with a pointer argument is one).
 
+`TestEveryProxyAnswersThroughServe` (`internal/revproxy`) keeps one rule for
+when a backend's answer goes on to whoever asked: a reverse proxy anywhere in
+`internal/` is made for one request and answers through `revproxy.Serve`,
+which sets `FlushInterval`. Streams go on piece by piece, a short answer in
+one write, one that breaks off is cut after what came of it.
+
 ## Size budget (the ratchet)
 
 `internal/sizebudget` reads `hack/size-budget.txt` (`<path> <max-lines>

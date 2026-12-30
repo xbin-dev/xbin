@@ -1504,10 +1504,11 @@ tile inside another tile's scope uses none of the scope's resources, so
 its reset never touches the scope root's data or keys. A tile you can't
 read answers as a missing one, and naming someone else's partition is
 refused before anything of it is said. A partition whose person was
-deleted, or whose tile was removed, is **orphaned**: it is deleted 30 days
-later, or at once by an admin's `bx partition purge` — which lists what it
-would delete and deletes it only with `--yes`. A live person's partition
-is never purged.
+deleted, or whose tile was removed, is **orphaned**: it is deleted 30 to 31
+days later, or at once by an admin's `bx partition purge` — which lists what
+it would delete and deletes it only with `--yes`. A live person's partition
+is never purged, nor one of a tile that is there again: it is theirs as
+before.
 
 **People's lifecycle.** Deleting a person stops their instances, revokes
 their tokens and orphans their partitions; their personal binds, consents

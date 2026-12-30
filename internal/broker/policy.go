@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	pathpkg "path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -238,14 +237,8 @@ func (b *Broker) pathOwnerIs(human, path string) bool {
 
 // scopeAt returns the nearest scope root at or above path ("" = none).
 func (b *Broker) scopeAt(p string) string {
-	scopes := b.Reg.Scopes()
-	for p != "." && p != "" {
-		if _, ok := scopes[p]; ok {
-			return p
-		}
-		p = pathpkg.Dir(p)
-	}
-	return ""
+	scope, _ := b.Reg.ScopeAbove(p)
+	return scope
 }
 
 // scopeOwnedBy: the scope root's own owner entry decides; without one, the
@@ -394,7 +387,7 @@ func (b *Broker) deploymentDataLeftovers(path string, under func(string) bool) [
 			}
 		}
 	}
-	b.eachNamespace(func(id nsID) {
+	_ = b.eachNamespace(func(id nsID) {
 		if !id.main() && under(id.scope) {
 			out = append(out, fmt.Sprintf("%s's %q data", id.scope, id.dep))
 		}

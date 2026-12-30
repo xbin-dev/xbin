@@ -229,7 +229,7 @@ func (b *Broker) mainDeclared(root string, sm *registry.ScopeManifest) *registry
 // namespace exists. A tile that doesn't root its scope has none: its data
 // is in no archive, as today.
 func (b *Broker) archivedDeployments(c *registry.Component, every bool) []string {
-	if _, isRoot := b.Reg.Scopes()[c.Path]; !isRoot {
+	if _, isRoot := b.Reg.Scope(c.Path); !isRoot {
 		return nil
 	}
 	primary, names := b.deploymentsOf(c.Path)
@@ -344,7 +344,7 @@ func (b *Broker) dataTile(tile, dep string, exists bool) (*registry.Component, e
 	case exists && !b.hasDeployment(tile, dep):
 		return nil, nsErr(http.StatusNotFound, "", util.NoDeployment(tile, dep).Error())
 	}
-	if _, isRoot := b.Reg.Scopes()[tile]; !isRoot && dep != util.MainDeployment {
+	if _, isRoot := b.Reg.Scope(tile); !isRoot && dep != util.MainDeployment {
 		return nil, notRoot(tile)
 	}
 	return c, nil

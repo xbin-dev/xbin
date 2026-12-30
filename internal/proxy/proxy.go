@@ -31,8 +31,8 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/events"
-	"github.com/xbin-dev/xbin/internal/httpgz"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/revproxy"
 	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/tilehist"
 	"github.com/xbin-dev/xbin/internal/util"
@@ -448,8 +448,7 @@ func (px *Proxy) forward(w http.ResponseWriter, r *http.Request, tr *rerouting, 
 			}
 			return nil
 		},
-		Transport:     tr,
-		FlushInterval: -1, // stream (SSE etc.)
+		Transport: tr,
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 			if ee := (*ensureError)(nil); errors.As(err, &ee) {
 				tr.got = forwarded{status: ensureFailed(w, r, tr.d, ee.err)} // the reroute's ensure: as the first one's
@@ -462,8 +461,7 @@ func (px *Proxy) forward(w http.ResponseWriter, r *http.Request, tr *rerouting, 
 			logAnswered(r, http.StatusBadGateway, fmt.Errorf("backend error (retired: %v): %w", tr.gen.Retired(), err))
 		},
 	}
-	httpgz.Pass(w) // a backend's answer goes on as it comes: the copy below flushes every piece (D303)
-	rp.ServeHTTP(w, r)
+	revproxy.Serve(rp, w, r) // streams as they come, a short answer in one write
 	return tr.got
 }
 

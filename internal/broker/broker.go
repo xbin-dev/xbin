@@ -114,6 +114,7 @@ type Broker struct {
 
 	obs *obs.Plane // tile status, prefs, logs (internal/obs)
 
+	sweeps        nsSweeps         // when the data namespaces were swept (nssweep.go)
 	partitionSlot                  // each tile's recorded partition mode (partitionmode.go)
 	apartSlot                      // tiles nested in others, set apart from them (codeapart.go)
 	partRun       partitionRunSlot // the runner's side of people's partitions (partitionwire.go)
@@ -558,20 +559,15 @@ func (b *Broker) parseRes(target string) (resTarget, *registry.Resource, bool) {
 		}
 		return resTarget{Scope: "", Name: name}, nil, false
 	}
-	scopes := b.Reg.Scopes()
-	p := rest
-	for p != "." && p != "" && p != "/" { // path.Dir("/") is "/": "res:/x" must end the walk
-		dir := path.Dir(p)
-		if sm, ok := scopes[dir]; ok && dir != "." {
-			name := strings.TrimPrefix(rest, dir+"/")
-			if r, ok := sm.Resources[name]; ok {
-				return resTarget{Scope: dir, Name: name}, &r, true
-			}
-			return resTarget{Scope: dir, Name: name}, nil, false
-		}
-		p = dir
+	scope, sm := b.Reg.ScopeAbove(path.Dir(rest))
+	if scope == "" {
+		return resTarget{}, nil, false
 	}
-	return resTarget{}, nil, false
+	name := strings.TrimPrefix(rest, scope+"/")
+	if r, ok := sm.Resources[name]; ok {
+		return resTarget{Scope: scope, Name: name}, &r, true
+	}
+	return resTarget{Scope: scope, Name: name}, nil, false
 }
 
 // --- policy (plans/auth.md §3) ------------------------------------------
@@ -628,13 +624,10 @@ func (b *Broker) grantedRole(from, target string) (string, bool) {
 	if !b.ceilingAllows(from, target) {
 		return "", false
 	}
-	ws := b.Reg.Workspace()
 	best := ""
-	for _, g := range ws.Grants {
-		if g.From == from && g.Target == target {
-			if best == "" || roleSatisfies(g.Role, best, nil) {
-				best = g.Role
-			}
+	for _, role := range b.Reg.GrantRoles(from, target) { // the pair's rows, by an index (registry/wsview.go)
+		if best == "" || roleSatisfies(role, best, nil) {
+			best = role
 		}
 	}
 	if best != "" {

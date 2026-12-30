@@ -142,12 +142,20 @@ func (b *Broker) edgesTo(c *registry.Component, target string) []outEdge {
 // uses entry naming a sibling tile. only, when set, limits it to one target.
 func (b *Broker) grantRoles(c *registry.Component, only string) map[string]string {
 	out := map[string]string{}
-	for _, g := range b.Reg.Workspace().Grants {
-		if g.From != c.Path || only != "" && g.Target != only {
-			continue
+	row := func(target, role string) {
+		if best, ok := out[target]; !ok || roleSatisfies(role, best, nil) {
+			out[target] = role
 		}
-		if best, ok := out[g.Target]; !ok || roleSatisfies(g.Role, best, nil) {
-			out[g.Target] = g.Role
+	}
+	if only != "" {
+		for _, role := range b.Reg.GrantRoles(c.Path, only) {
+			row(only, role)
+		}
+	} else {
+		for _, g := range b.Reg.Workspace().Grants {
+			if g.From == c.Path {
+				row(g.Target, g.Role)
+			}
 		}
 	}
 	for _, u := range c.Manifest.Uses {

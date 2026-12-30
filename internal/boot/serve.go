@@ -47,6 +47,7 @@ func (st *State) serve(ctx context.Context) error {
 		// deleted tiles' wipes: one timer over the records (D352); the first
 		// pass gives a wipe already due 24 hours from this start
 		brk.StartTileWipes(broker.EnvWipeOptions())
+		brk.StartNamespaceSweeps() // …and the data namespaces' clock (broker/nssweep.go)
 	}
 
 	// Gateway socket: element backends call other elements / xbin APIs here
@@ -195,7 +196,10 @@ func (st *State) serve(ctx context.Context) error {
 	st.stopImports()   // imported tiles' checks and fetches end, before anything an install uses stops (imports.go)
 	st.stopAgentJobs() // the scheduler: no run starts once the sessions were flushed (agentjobs.go)
 	st.stopHarness()   // the coding agents' installs end too: what one left is cleaned at the next boot (harness.go)
-	st.stopWatch()     // then: a save's batch would otherwise rebuild what StopAll stops, or write after it
+	if brk != nil {
+		brk.StopNamespaceSweeps() // before the watch, whose last batch may be sweeping: it goes no further then
+	}
+	st.stopWatch() // then: a save's batch would otherwise rebuild what StopAll stops, or write after it
 	// the holds' follow of the workspace setting ends with the watch (turnhold.go)
 	st.turnHold.Close()
 	if brk != nil {
@@ -295,9 +299,8 @@ func watchLoop(w *watch.Watcher, reg *registry.Registry, hub *events.Hub, run *r
 			slog.Warn("rescan", "err", err)
 		}
 		brk.Provision()
-		brk.SweepNamespaces() // after Provision, never inside it: the plane's answers must exist
-		brk.RefreshPending()  // new `uses` requests → notify approvers (D33)
-		reconcileIngress()    // manifest exposes / bindings may have changed on disk
+		brk.RefreshPending() // new `uses` requests → notify approvers (D33)
+		reconcileIngress()   // manifest exposes / bindings may have changed on disk
 		brk.RefreshLimitAsks()
 		for _, p := range deps.Reconcile(reg) {
 			slog.Debug("deps", "problem", p)
@@ -312,6 +315,7 @@ func watchLoop(w *watch.Watcher, reg *registry.Registry, hub *events.Hub, run *r
 		routeBatch(reload, restart, dp, hub, func(c *registry.Component, dep string) { run.ChangedSaved(c, dep, saved[c.Path]) }, heldBatch(hold, reg, ev.Paths, saved))
 		notePaused(hold, dp, reload) // (turnhold_several.go)
 		run.WakeAlwaysOn()           // a new tile, or the flag added
+		brk.SweepMoved()             // the data of what came or went: last, so that no reload waits for it (never inside Provision: the plane's answers must exist)
 		w.Handled()                  // what the watcher's Activity counts (the end-to-end tests' settle)
 	}
 }

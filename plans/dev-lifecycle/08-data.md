@@ -949,9 +949,14 @@ If xbind dies midway, the GC sweep (§9.3) finishes the job.
 Checkpoint and store GC is `07-runtime.md` §2.8's. This section covers data
 namespaces only.
 
-- **Sweep:** at boot, after the registry scan, and after every structure change.
+- **Sweep:** at boot, after the registry scan, and after every structure change:
+  after a save when a tile, a scope or a deployment came or went since the last
+  one, within a minute where that happened without a save, and, once a day at
+  most, when a grace period is over. No timer reads the disk otherwise
+  (`internal/broker/nssweep.go`; until 2026-12-30 it ran after every save).
   It lists `data/resources-enc/.deployments/*/*` and compares them with the
-  claimant set. This is cheap: directory names and in-memory records.
+  claimant set, reading each namespace's `ns.json`. People's partitions
+  (plans/partitions) are swept with them: some files for each person.
 - **Orphans:**
   - A non-`main` namespace with no claimant is unmounted and marked `orphaned`
     (with the time) in `ns.json`. It is listed in the admin console and

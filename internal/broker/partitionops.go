@@ -483,12 +483,18 @@ type orphanRow struct {
 }
 
 // partitionOrphans lists the orphaned partitions (of tile, or all): their
-// record says so, or their namespace's ns.json does.
+// record says so, or their namespace's ns.json does. One marked for its tile's
+// removal is none while the tile is there: the mark is from before it came
+// back, and the next sweep clears it (nssweep.go).
 func (b *Broker) partitionOrphans(tile string) []orphanRow {
 	seen := map[string]bool{}
 	out := []orphanRow{}
+	back := func(reason, tile string) bool {
+		_, there := b.Reg.Component(tile)
+		return there && reason == orphanTileRemoved
+	}
 	_ = b.eachPartitionRecord(tile, func(d partitionDirOf, rec partitionRecord) {
-		if rec.State == partStateOrphaned {
+		if rec.State == partStateOrphaned && !back(rec.Reason, rec.Tile) {
 			seen[rec.Tile+"\x00"+d.dep+"\x00"+d.pkey] = true
 			out = append(out, orphanRow{Tile: rec.Tile, Dep: d.dep, Partition: d.pkey, User: rec.User, Reason: rec.Reason, Since: rec.Orphaned})
 		}
@@ -498,7 +504,7 @@ func (b *Broker) partitionOrphans(tile string) []orphanRow {
 			return
 		}
 		m, ok, _ := b.readNS(id)
-		if !ok || m.Partition == nil || m.Partition.Orphan == "" {
+		if !ok || m.Partition == nil || m.Partition.Orphan == "" || back(m.Partition.Orphan, id.scope) {
 			return
 		}
 		seen[id.scope+"\x00"+id.dep+"\x00"+id.pkey] = true
