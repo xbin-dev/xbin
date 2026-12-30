@@ -771,10 +771,11 @@ func TestWhatIsWrittenDownIsForThisTile(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, edit := range map[string]func(l *lastBuild){
-		"another tile's":  func(l *lastBuild) { l.Tile = "apps/y" },
-		"another format":  func(l *lastBuild) { l.Format++ },
-		"nothing read":    func(l *lastBuild) { l.Read = nil },
-		"nothing built":   func(l *lastBuild) { l.Bin = stamp{} },
+		"another tile's": func(l *lastBuild) { l.Tile = "apps/y" },
+		"another format": func(l *lastBuild) { l.Format++ },
+		"nothing read":   func(l *lastBuild) { l.Read = nil },
+		"nothing built":  func(l *lastBuild) { l.Bin = stamp{} },
+		"zeros where a crash left the binary its size and its times": func(l *lastBuild) { l.Head = hashOf([]byte("another beginning")) },
 		"another's files": func(l *lastBuild) { l.Read = map[string]stamp{"/etc/passwd": {1, 2, 3, 4}} },
 	} {
 		var l lastBuild
