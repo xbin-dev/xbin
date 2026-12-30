@@ -1,6 +1,6 @@
 package main
 
-// partitionlimits.go — how `bx partition limits` says what limits how many of
+// partitionlimits.go: how `bx partition limits` says what limits how many of
 // a tile's people run at once (GET /partitions, POST /partitions/limits): a
 // number that somebody set, or the memory there is for them now.
 
@@ -56,5 +56,5 @@ func capsHitWords(tile, at, kind string, count int) string {
 	if what == "" {
 		what = kind
 	}
-	return fmt.Sprintf("%s: there wasn't room for all its people's instances (%d time(s) since xbind started, last %s: %s) — bx partition limits %s", tile, count, at, what, tile)
+	return fmt.Sprintf("%s: there wasn't room for all its people's instances (%d time(s) since xbind started, last %s: %s); see bx partition limits %s", tile, count, at, what, tile)
 }
