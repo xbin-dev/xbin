@@ -1,0 +1,122 @@
+From: xbin <xbin@xbin.dev>
+Subject: [PATCH] a mount ends when all is done, not as soon as it is unmounted
+
+Applies on top of 0008, gocryptfs v2.6.1.
+
+When a stop signal comes, or -xbin-stop-fd says that the starter is gone, a
+goroutine unmounts the volume and then ended the process, while the main one
+had just begun with what follows an unmount (AfterUnmount): 4 to 5 ms were
+left for it (measured). That was harmless while nothing was done there. Now
+the key files of new folders are synced (0005).
+
+So it waits until that is done, for ten seconds at most. The exit status is 0
+then, as after any unmount; it was 15, or 0, whichever came first. Where the
+unmount was refused and somebody still holds a view of the volume it ends
+after the ten seconds, with 15; it was at once.
+
+The keys are wiped first: what follows needs none, and may wait for the disk.
+
+No on-disk format change.
+
+---
+diff --git a/mount.go b/mount.go
+index 12b5ee5..322fdbf 100644
+--- a/mount.go
++++ b/mount.go
+@@ -43,6 +43,9 @@ type AfterUnmounter interface {
+ // Called from main.
+ func doMount(args *argContainer) {
+ 	keepTime() // xbin: before anything waits for the kernel
++	// xbin: closed when all that follows an unmount is done (exitAtEnd)
++	ended := make(chan struct{})
++	defer close(ended)
+ 	// Check mountpoint
+ 	var err error
+ 	// xbin: whoever wants to be told of events is told now which process this
+@@ -124,13 +127,14 @@ func doMount(args *argContainer) {
+ 	}
+ 	// Initialize gocryptfs (read config file, ask for password, ...)
+ 	fs, wipeKeys := initFuseFrontend(args)
+-	// Try to wipe secret keys from memory after unmount
+-	defer wipeKeys()
+ 	// Initialize go-fuse FUSE server
+ 	srv := initGoFuse(fs, args)
+ 	if x, ok := fs.(AfterUnmounter); ok {
+ 		defer x.AfterUnmount()
+ 	}
++	// Try to wipe secret keys from memory after unmount. xbin: before
++	// AfterUnmount, which may wait for the disk and needs none.
++	defer wipeKeys()
+ 
+ 	tlog.Info.Println(tlog.ColorGreen + "Filesystem mounted and ready." + tlog.ColorReset)
+ 	// We have been forked into the background, as evidenced by the set
+@@ -180,9 +184,9 @@ func doMount(args *argContainer) {
+ 		// it, by unmounting it once the processes that use it have ended,
+ 		// or by its own end (watchStopFd).
+ 		signal.Ignore(os.Interrupt, syscall.SIGTERM)
+-		watchStopFd(srv, args.mountpoint, args.xbin_stop_fd)
++		watchStopFd(srv, args.mountpoint, args.xbin_stop_fd, ended)
+ 	} else {
+-		handleSigint(srv, args.mountpoint)
++		handleSigint(srv, args.mountpoint, ended)
+ 	}
+ 	// Return memory that was allocated for scrypt (64M by default!) and other
+ 	// stuff that is no longer needed to the OS
+@@ -632,7 +636,7 @@ func haveFusermount2() bool {
+ 	return strings.HasPrefix(v, "fusermount version")
+ }
+ 
+-func handleSigint(srv *fuse.Server, mountpoint string) {
++func handleSigint(srv *fuse.Server, mountpoint string, ended chan struct{}) {
+ 	ch := make(chan os.Signal, 1)
+ 	signal.Notify(ch, os.Interrupt)
+ 	signal.Notify(ch, syscall.SIGTERM)
+@@ -641,13 +645,27 @@ func handleSigint(srv *fuse.Server, mountpoint string) {
+ 		// xbin: an inherited fd (-xbin-fuse-fd) is not ours to unmount, and
+ 		// "fusermount -u -z /dev/fd/N" must not be tried on it. Exiting
+ 		// closes the fd, which aborts the connection.
+-		if !isFuseFdMountpoint(mountpoint) {
+-			unmount(srv, mountpoint)
++		if isFuseFdMountpoint(mountpoint) {
++			os.Exit(exitcodes.SigInt)
+ 		}
+-		os.Exit(exitcodes.SigInt)
++		unmount(srv, mountpoint)
++		exitAtEnd(ended)
+ 	}()
+ }
+ 
++// exitAtEnd (xbin) ends the process once doMount has done what follows the
++// unmount (AfterUnmount), which took place a moment ago: the exit status is 0
++// then. If that takes longer than ten seconds, or somebody still holds a view
++// of the volume, it ends as it is.
++func exitAtEnd(ended chan struct{}) {
++	select {
++	case <-ended:
++		select {} // main is about to return
++	case <-time.After(10 * time.Second):
++		os.Exit(exitcodes.SigInt)
++	}
++}
++
+ // watchStopFd (xbin, -xbin-stop-fd): fd is the read end of a pipe whose
+ // write end the process that started this mount holds for as long as it
+ // lives. Its end of file is that process gone — however it ended, by a
+@@ -655,7 +673,7 @@ func handleSigint(srv *fuse.Server, mountpoint string) {
+ // it is unmounted (lazily where that is refused), and this process exits
+ // once the kernel is done with it. The fd is made close-on-exec first: what
+ // this process starts (fusermount, logger) never holds it.
+-func watchStopFd(srv *fuse.Server, mountpoint string, fd int) {
++func watchStopFd(srv *fuse.Server, mountpoint string, fd int, ended chan struct{}) {
+ 	syscall.CloseOnExec(fd)
+ 	f := os.NewFile(uintptr(fd), "xbin-stop-fd")
+ 	go func() {
+@@ -667,7 +685,7 @@ func watchStopFd(srv *fuse.Server, mountpoint string, fd int) {
+ 		}
+ 		tlog.Info.Printf("-xbin-stop-fd: the starter is gone, unmounting")
+ 		unmount(srv, mountpoint)
+-		os.Exit(exitcodes.SigInt)
++		exitAtEnd(ended)
+ 	}()
+ }
+ 

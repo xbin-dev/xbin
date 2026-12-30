@@ -26,6 +26,7 @@
 #             for which a volume answered nobody for a minute
 #       0008  whoever starts a mount is told of files that can't be read
 #             (-xbin-event-fd)
+#       0009  a mount ends when all that follows its unmount is done
 #   - go-fuse + hack/gofuse-patches/: the FUSE writeback-cache opt-in the
 #     single-tenant mode uses to batch small writes (go-fuse never wired
 #     the flag upstream). Wired in with a local `replace`.
