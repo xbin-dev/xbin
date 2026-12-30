@@ -61,6 +61,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   became a dash: "październik.pdf" was `pa-dziernik.pdf`, and a workbook with a Cyrillic name
   was `xlsx`. Such letters are spelled in plain ones now (`pazdziernik.pdf`), and a name that
   can't be keeps its ending. Files that are there already keep the names they have.
+- **A small server compiles the agent tile in less memory.** On a machine with less than 8 GB a
+  tile's build holds itself to 1.1 GB, or to three eighths of what there is; the agent's needed
+  1.3 before, and would need 1.6 with what is new in it.
 - An agent tile you have already gets all of it with the template's update
   (`bx template updates` lists it).
 

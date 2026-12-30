@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -318,6 +319,9 @@ func (r *Runner) goBuildCmd(c *registry.Component, entry string, g goBuild) (con
 	} else {
 		env = append(env, "GOWORK=off") // no Go module of the tile's own: never the root go.work
 	}
+	if n := buildMemLimit(HostMemory()); n > 0 {
+		env = append(env, "GOMEMLIMIT="+strconv.FormatInt(n, 10))
+	}
 	for _, k := range passGoEnv { // the operator's module settings keep applying
 		if v, ok := os.LookupEnv(k); ok {
 			env = append(env, k+"="+v)
@@ -372,6 +376,19 @@ func timeoutNote(err error) string {
 		return err.Error()
 	}
 	return ""
+}
+
+// buildMemLimit is what each program of a build holds its memory to on a
+// machine with host bytes of it (0: as it likes). The compiler lets garbage
+// lie until there is as much again as it needs: a tile whose code is one large
+// package (the agent template's) takes 1.6 GB so, and 1.1 when it collects in
+// time, for a quarter more of processor time. That is worth it only where
+// memory is short; a small package never comes near.
+func buildMemLimit(host int64) int64 {
+	if host <= 0 || host >= 8<<30 {
+		return 0
+	}
+	return max(1100<<20, host*3/8)
 }
 
 // passGoEnv are the operator's Go module settings, passed into the build

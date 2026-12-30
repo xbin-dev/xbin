@@ -54,3 +54,14 @@ func TestBuildOutputBounded(t *testing.T) {
 		t.Errorf("the build's output kept %d bytes, its bound is 4096", len(be.Output))
 	}
 }
+
+// Where a machine has little memory its builds hold themselves to a part of
+// it, never to less than the largest package needs; elsewhere they don't.
+func TestBuildMemLimit(t *testing.T) {
+	const gib = 1 << 30
+	for host, want := range map[int64]int64{0: 0, 1 * gib: 1100 << 20, 2 * gib: 1100 << 20, 4 * gib: 3 * gib / 2, 8*gib - 1: (8*gib - 1) * 3 / 8, 8 * gib: 0, 64 * gib: 0} {
+		if got := buildMemLimit(host); got != want {
+			t.Errorf("%d MiB: %d MiB, want %d", host>>20, got>>20, want>>20)
+		}
+	}
+}
