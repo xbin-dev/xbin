@@ -3,7 +3,6 @@
 package sandbox
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -279,27 +278,52 @@ func (w *surfaceWatch) run() {
 // waits for an answer that doesn't come: with the listener closed the kernel
 // gives it.
 func (w *surfaceWatch) listen(fd int) error {
-	_ = unix.SetNonblock(fd, true) // Go's poller takes it then
-	f := os.NewFile(uintptr(fd), "seccomp-listener")
-	defer f.Close()
-	if !w.take(f) {
-		return nil
-	}
 	defer func() {
 		if w.uses != nil {
 			close(w.uses)
 		}
 	}()
+	_ = unix.SetNonblock(fd, true) // Go's poller takes it then
+	for {
+		f := os.NewFile(uintptr(fd), "seccomp-listener")
+		again, err := w.wait(f)
+		f.Close()
+		if again < 0 {
+			return err
+		}
+		fd = again
+	}
+}
+
+// wait is listen with f for as long as Go's poller has it. The poller gives a
+// file up for good when the kernel has no answer about it once, and for a
+// listener it has none when a signal meets it at a lock. The listener is as
+// good as before: again is another number for it, one the poller hasn't given
+// up; -1 when this is over.
+func (w *surfaceWatch) wait(f *os.File) (again int, err error) {
+	if !w.take(f) {
+		return -1, nil
+	}
 	rc, err := f.SyscallConn()
 	if err != nil {
-		return err
+		return -1, err
 	}
-	var failed error
-	err = rc.Read(func(l uintptr) (over bool) {
-		over, failed = w.answer(int(l))
+	over := false
+	werr := rc.Read(func(l uintptr) bool {
+		over, err = w.answer(int(l))
 		return over
 	})
-	return cmp.Or(failed, err)
+	if over || w.ended.Load() {
+		return -1, err
+	}
+	again = -1
+	if cerr := rc.Control(func(l uintptr) { again, err = unix.FcntlInt(l, unix.F_DUPFD_CLOEXEC, 0) }); cerr != nil {
+		return -1, cerr
+	}
+	if err != nil {
+		return -1, fmt.Errorf("%w (%w)", werr, err)
+	}
+	return again, nil
 }
 
 // A round of questions takes this long at least; who asks slower never waits.
@@ -322,8 +346,12 @@ func (w *surfaceWatch) answer(l int) (over bool, err error) {
 		} else if err != nil {
 			return true, err
 		}
-		if p[0].Revents&unix.POLLIN == 0 {
-			return p[0].Revents != 0, nil // POLLHUP: nobody has this filter any more
+		switch now := p[0].Revents; {
+		case now&unix.POLLIN != 0:
+		case now&unix.POLLERR != 0: // a signal met the kernel while it looked: it doesn't know
+			continue
+		default:
+			return now != 0, nil // POLLHUP: nobody has this filter any more
 		}
 		u, ok, err := letOn(l)
 		if ok {

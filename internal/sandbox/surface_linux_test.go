@@ -356,6 +356,39 @@ func TestSurfaceManyAtOnce(t *testing.T) {
 	}
 }
 
+// xbind's threads get signals of their own, Go's runtime sends them. The
+// kernel, when one meets it while it looks for a question or takes an answer,
+// says so; that is no reason to stop answering.
+func TestSurfaceXbindInterrupted(t *testing.T) {
+	skipUnwatchable(t)
+	want := asWithout(t, "crowd crowd crowd")
+	c := startSurfaceChild(t, "crowd crowd crowd")
+	c.watch(true)
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			threads, _ := os.ReadDir("/proc/self/task")
+			for _, e := range threads {
+				if tid, err := strconv.Atoi(e.Name()); err == nil {
+					_ = unix.Tgkill(os.Getpid(), tid, unix.SIGURG) // the one Go's runtime uses
+				}
+			}
+		}
+	}()
+	got := c.answers(3)
+	close(stop)
+	<-stopped
+	if !slices.Equal(got, want) {
+		t.Errorf("answers %q, without a filter %q", got, want)
+	}
+}
+
 // A program that does nothing but ask doesn't have xbind for itself: 3,000
 // questions take their two whole rounds at least, however fast the machine.
 func TestSurfaceFloodIsHeldBack(t *testing.T) {
