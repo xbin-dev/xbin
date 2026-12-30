@@ -319,7 +319,7 @@ func cmdDoctor() error {
 	// Container-store readiness: cap:containers tiles keep their filesystem
 	// resources on gocryptfs single-tenant mounts (docs/resources.md), which
 	// need (a) the xbin-patched gocryptfs and (b) `user_allow_other` in
-	// /etc/fuse.conf (fusermount3 gates the implied -allow_other for
+	// fusermount3's config (it gates the implied -allow_other for
 	// non-root). Best-effort: the grants list needs admin credentials.
 	var gl struct {
 		Grants []struct{ From, Target string } `json:"grants"`
@@ -340,10 +340,10 @@ func cmdDoctor() error {
 			} else {
 				ok("gocryptfs supports single-tenant container stores")
 			}
-			if b, err := os.ReadFile("/etc/fuse.conf"); err != nil || !fuseConfAllowsOther(string(b)) {
-				warn("container-store mounts need `user_allow_other` in /etc/fuse.conf (root: `echo user_allow_other >> /etc/fuse.conf`; the system installer does this)")
+			if b, err := os.ReadFile(resenc.FuseConf); err != nil || !fuseConfAllowsOther(string(b)) {
+				warn("container-store mounts need `user_allow_other` in %s (root: `echo user_allow_other >> %[1]s`; the system installer does this)", resenc.FuseConf)
 			} else {
-				ok("/etc/fuse.conf allows user allow_other")
+				ok("%s allows user allow_other", resenc.FuseConf)
 			}
 		}
 	}

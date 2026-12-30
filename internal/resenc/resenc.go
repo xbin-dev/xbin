@@ -334,9 +334,9 @@ func (m *Manager) Ensure(resID, scopeKey, name string, singleTenant bool) (strin
 	if err := m.runWith(pw, extra, args...); err != nil {
 		if singleTenant && strings.Contains(err.Error(), "user_allow_other") {
 			// fusermount3 gates -allow_other (implied by single-tenant mode)
-			// behind /etc/fuse.conf for non-root; the system installer
+			// behind its config for non-root; the system installer
 			// enables it, user installs need it enabled once by root.
-			err = fmt.Errorf("%w — container-store mounts need the line `user_allow_other` in /etc/fuse.conf (root: `echo user_allow_other >> /etc/fuse.conf`)", err)
+			err = fmt.Errorf("%w — container-store mounts need the line `user_allow_other` in %s (root: `echo user_allow_other >> %[2]s`)", err, FuseConf)
 		}
 		if hint := m.mountDeniedHint(err.Error()); hint != "" {
 			err = fmt.Errorf("%w — %s", err, hint)

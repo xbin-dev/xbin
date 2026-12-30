@@ -476,6 +476,14 @@ test("fuse.conf: where it can't be written the install goes on, and root is told
   assert.match(fn('build_plan'), /plan setup_fuse_conf/);
 });
 
+test("fuse.conf: openSUSE's fusermount3 reads /etc/fuse3.conf", () => {
+  const where = (pkg) => sh(`PKG=${pkg}\n${fuseLib}\nprintf %s "$FUSE_CONF"`).out;
+  assert.equal(where('zypper'), '/etc/fuse3.conf');
+  for (const pkg of ['apt', 'dnf', 'pacman', '']) assert.equal(where(pkg), '/etc/fuse.conf', pkg);
+  const at = (l) => src.findIndex((x) => x.startsWith(l));
+  assert.ok(at('PKG=') >= 0 && at('PKG=') < at('# BEGIN fuse.conf'), 'the installer knows its package manager by then');
+});
+
 test('fuse.conf: the development setup takes the same functions', () => {
   const dev = readFileSync(join(repo, 'hack/dev-setup.sh'), 'utf8');
   const cut = dev.match(/^eval "\$\(sed -n '([^']+)' "\$repo\/deploy\/install\.sh"\)"$/m);

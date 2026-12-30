@@ -12,12 +12,12 @@ import (
 // user that isn't root.
 func withFuseConf(t *testing.T, text string) {
 	t.Helper()
-	oldConf, oldUID := fuseConf, euid
-	t.Cleanup(func() { fuseConf, euid = oldConf, oldUID })
+	oldConf, oldUID := FuseConf, euid
+	t.Cleanup(func() { FuseConf, euid = oldConf, oldUID })
 	euid = func() int { return 1000 }
-	fuseConf = filepath.Join(t.TempDir(), "fuse.conf")
+	FuseConf = filepath.Join(t.TempDir(), "fuse.conf")
 	if text != "-" {
-		if err := os.WriteFile(fuseConf, []byte(text), 0o644); err != nil {
+		if err := os.WriteFile(FuseConf, []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -53,6 +53,20 @@ func TestMountMax(t *testing.T) {
 	}
 }
 
+// openSUSE's fusermount3 reads /etc/fuse3.conf, which its package brings, also
+// where fuse 2 has left an /etc/fuse.conf.
+func TestFuseConf(t *testing.T) {
+	etc := t.TempDir()
+	for _, name := range []string{"fuse.conf", "fuse3.conf"} {
+		if err := os.WriteFile(filepath.Join(etc, name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := fuseConfIn(etc), filepath.Join(etc, name); got != want {
+			t.Errorf("fuseConfIn = %s, want %s", got, want)
+		}
+	}
+}
+
 // A mount fusermount3 refuses at the limit says so in words, with the
 // number and what to do; the caller can tell it from any other failure, and
 // a mount that works afterwards ends that.
@@ -81,7 +95,7 @@ func TestEnsureSaysTheMountLimit(t *testing.T) {
 	}
 	for _, want := range []string{
 		"too many FUSE filesystems mounted", // what fusermount3 said stays
-		"the server's limit of FUSE mounts is reached: mount_max in /etc/fuse.conf (40, ", "as root, set `mount_max = 20000`",
+		ErrMountLimit.Error() + " (40, ", "as root, set `mount_max = 20000` in " + FuseConf,
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("Ensure's error lacks %q: %v", want, err)

@@ -24,9 +24,22 @@ import (
 	"strings"
 )
 
+// FuseConf is the file fusermount3 reads.
+var FuseConf = fuseConfIn("/etc")
+
+// fuseConfIn is that file in directory etc: openSUSE's fuse3 has one of its own.
+func fuseConfIn(etc string) string {
+	if p := filepath.Join(etc, "fuse3.conf"); fileThere(p) {
+		return p
+	}
+	return filepath.Join(etc, "fuse.conf")
+}
+
+func fileThere(p string) bool { _, err := os.Stat(p); return err == nil }
+
 // ErrMountLimit: a volume wasn't mounted because the server has as many FUSE
 // mounts as it allows.
-var ErrMountLimit = errors.New("the server's limit of FUSE mounts is reached: mount_max in /etc/fuse.conf")
+var ErrMountLimit = errors.New("the server's limit of FUSE mounts is reached: mount_max in " + FuseConf)
 
 const (
 	// fuseMountMaxDefault is fusermount3's own limit.
@@ -38,7 +51,6 @@ const (
 
 // Variables so that tests can point them elsewhere.
 var (
-	fuseConf  = "/etc/fuse.conf"
 	mountInfo = "/proc/self/mountinfo"
 	euid      = os.Geteuid
 )
@@ -51,7 +63,7 @@ func MountMax() int {
 	if euid() == 0 {
 		return 0
 	}
-	b, err := os.ReadFile(fuseConf) // fusermount3 opens it as the same user: what we can't read it can't
+	b, err := os.ReadFile(FuseConf) // fusermount3 opens it as the same user: what we can't read it can't
 	if err != nil {
 		return fuseMountMaxDefault
 	}
@@ -75,7 +87,7 @@ func mountMaxOf(conf string) int {
 // bx doctor. Not "run the installer": as root that is a system-wide install,
 // also beside a user's own.
 func RaiseMountMax(is int) string {
-	return fmt.Sprintf("as root, set `mount_max = %d` in /etc/fuse.conf, which is read at every mount", max(WantMountMax, 2*is))
+	return fmt.Sprintf("as root, set `mount_max = %d` in %s, which is read at every mount", max(WantMountMax, 2*is), FuseConf)
 }
 
 // mountLimitErr is err, in words when it is fusermount3's refusal at the

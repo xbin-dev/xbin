@@ -786,6 +786,7 @@ setup_kernel() { # system mode
 # with files starts. A volume's process takes some 4 MB, so 20000 end with the
 # server's memory, not here; the kernel's own end is at 100000 mounts of any kind.
 FUSE_CONF=/etc/fuse.conf
+if [ "${PKG:-}" = zypper ]; then FUSE_CONF=/etc/fuse3.conf; fi # openSUSE's fusermount3 reads a file of its own
 FUSE_MOUNT_MAX=20000
 
 # fuse_mount_max: the limit the file sets, its last "mount_max = N": 1000

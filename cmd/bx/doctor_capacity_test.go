@@ -4,6 +4,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/xbin-dev/xbin/internal/resenc"
 )
 
 // covers bx doctor's lines on the server's figures (GET /capacity): each
@@ -59,7 +61,7 @@ func TestDoctorCapacity(t *testing.T) {
 	}
 	for i, wants := range [][]string{
 		{"  ✗ capacity: people's instances 118 (most 126, 2025-12-30 13:06 UTC; no room 17×) of 128", "bx partition limits"},
-		{"  ✗ capacity: FUSE mounts 934 (most 971, 2025-12-30 13:06 UTC) of 1000", "mount_max = 20000", "/etc/fuse.conf"},
+		{"  ✗ capacity: FUSE mounts 934 (most 971, 2025-12-30 13:06 UTC) of 1000", "mount_max = 20000", resenc.FuseConf},
 		{"  ✗ capacity: backends' memory 6.5 GiB (most 6.6 GiB, 2025-12-30 13:06 UTC) of 7.8 GiB"},
 		{"  ✓ capacity: backends 14 (most 22), encrypted volumes 930 (most 967), requests a minute 0"},
 	} {
