@@ -288,7 +288,7 @@ func (b *Broker) apiBackupErase(w http.ResponseWriter, r *http.Request) {
 func (b *Broker) eraseNote(tile string, erased bool) string {
 	const plain = "archives made before backups were sealed (or without a vault barrier) are plain tars no key erases: delete them at the archiver when their data must go"
 	c, ok := b.Reg.Component(tile)
-	_, isRoot := b.Reg.Scopes()[tile]
+	_, isRoot := b.Reg.Scope(tile)
 	switch {
 	case erased:
 		return plain

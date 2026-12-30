@@ -157,7 +157,8 @@ func (b *Broker) declaredTo(tile, codeRoot, scope, dep string) (map[string]regis
 	if codeRoot == "" || scope == "" || tile != scope {
 		return b.declaredIn(scope, dep)
 	}
-	set, err := b.declaredAs(scope, b.Reg.Scopes()[scope], dep, codeRoot)
+	sm, _ := b.Reg.Scope(scope)
+	set, err := b.declaredAs(scope, sm, dep, codeRoot)
 	if set == nil && err != nil {
 		return b.declaredIn(scope, dep)
 	}

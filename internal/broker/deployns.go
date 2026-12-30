@@ -534,7 +534,7 @@ func (b *Broker) wipeNS(id nsID, whole bool) error {
 // the resources the scope declares, at today's keys, volumes verified
 // unmounted first, kv buckets deleted from data/kv.db.
 func (b *Broker) wipeMain(scope string) error {
-	sm := b.Reg.Scopes()[scope]
+	sm, _ := b.Reg.Scope(scope)
 	if sm == nil || b.resenc == nil {
 		return nil
 	}

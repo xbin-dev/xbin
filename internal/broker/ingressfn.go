@@ -110,7 +110,7 @@ func (b *Broker) IngressLookup(source, host string) (ingress.Route, bool) {
 	var haveZone bool
 	ws := b.Reg.Workspace()
 	for _, c := range b.Reg.Components() {
-		if !b.liveForIngress(c) {
+		if len(c.Manifest.Exposes) == 0 || !b.liveForIngress(c) { // nearly every tile offers nothing
 			continue
 		}
 		for _, er := range b.exposeRoutesOf(c) {

@@ -73,7 +73,7 @@ func (b *Broker) termDir(comp string) string {
 // archive (a sealed workspace's, schema 3; split non-nil) holds no data: it
 // names the data archive written before it, if any (backup_seal.go).
 func (b *Broker) writeBackup(bw *backup.Writer, c *registry.Component, archives map[string]string, split *splitBackup) error {
-	scope, isRoot := b.Reg.Scopes()[c.Path]
+	scope, isRoot := b.Reg.Scope(c.Path)
 	includes := []string{"source"}
 	m := backup.Manifest{
 		Component: c.Path, Scope: c.Path, ScopeRoot: isRoot,
@@ -508,7 +508,7 @@ func (b *Broker) offload(comp string, full bool) error {
 // removeScopeData deletes a component's resource data (only if it roots its
 // scope) — the sqlite/blob files and the kv buckets.
 func (b *Broker) removeScopeData(comp string) error {
-	scope, isRoot := b.Reg.Scopes()[comp]
+	scope, isRoot := b.Reg.Scope(comp)
 	if !isRoot {
 		return nil
 	}

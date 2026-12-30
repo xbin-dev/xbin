@@ -655,15 +655,11 @@ func (b *Broker) resScope(target string) (resTarget, bool) {
 	if name, ok := strings.CutPrefix(rest, "workspace/"); ok {
 		return resTarget{Name: name}, true
 	}
-	scopes := b.Reg.Scopes()
-	for p := rest; p != "." && p != "" && p != "/"; { // path.Dir("/") is "/": "res:/x" must end the walk
-		dir := path.Dir(p)
-		if _, ok := scopes[dir]; ok && dir != "." {
-			return resTarget{Scope: dir, Name: strings.TrimPrefix(rest, dir+"/")}, true
-		}
-		p = dir
+	scope, _ := b.Reg.ScopeAbove(path.Dir(rest))
+	if scope == "" {
+		return resTarget{}, false
 	}
-	return resTarget{}, false
+	return resTarget{Scope: scope, Name: strings.TrimPrefix(rest, scope+"/")}, true
 }
 
 // allowAt authorizes p on a resource it reaches at want. A resource the

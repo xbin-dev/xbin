@@ -103,7 +103,7 @@ func (b *Broker) scopeNamed(s string) (string, bool) {
 	if h := b.Reg.ScopeKeyHolder(s); h != "" {
 		return h, true // a data key
 	}
-	if _, ok := b.Reg.Scopes()[s]; ok && b.Reg.ScopeKeyHolder(limitScopeKey(s)) == s {
+	if _, ok := b.Reg.Scope(s); ok && b.Reg.ScopeKeyHolder(limitScopeKey(s)) == s {
 		return s, true
 	}
 	return "", s == "workspace"

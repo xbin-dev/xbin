@@ -14,7 +14,6 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -508,6 +507,7 @@ type Registry struct {
 
 	mu         sync.RWMutex
 	components map[string]*Component
+	byPath     []*Component              // components, sorted by path: made with the map, never written
 	scopes     map[string]*ScopeManifest // scope path → manifest
 	workspace  WorkspaceManifest
 	wsEdits    uint64              // writes of workspace by MutateWorkspace: a scan that read the file before one keeps it
@@ -516,6 +516,7 @@ type Registry struct {
 	names      tileNames           // who owns each storage name and scope data key (tilenames.go)
 	reads      map[string]tileRead // what the last scan read of each tile's directory (scan.go; a scan's own, under partScan)
 	scanned    [2]int              // the last scan's directories walked, and opened (tests: scan_bench_test.go)
+	copied     atomic.Uint64       // times the map of all scopes was copied (tests: WorkForTests)
 	// nameRefused: the directories the last scan did not register for their
 	// names (tilenames.go), by path.
 	nameRefused map[string]NameRefusal
@@ -527,6 +528,7 @@ type Registry struct {
 	lookedGen             atomic.Uint64 // 1 + the table's generation unexplained was computed at (0: never)
 	wsBadRes              string        // invalid workspace resource names last warned about (resnames.go)
 	views                 viewCache     // deployment views and the checkpoints they read (deployview.go)
+	wsv                   wsViews       // workspace as its readers see it, made once for each change (wsview.go)
 	partScan              partitionScan // serializes Rescan; what it logged (partition.go)
 	saved                 savedTimes    // the last save the watcher saw in each tile (tiletimes.go)
 }
@@ -679,6 +681,8 @@ func (r *Registry) Rescan() error {
 		ws = r.workspace // written since it was read above: that one is the newer, and the next write would put the older back in the file
 	}
 	r.components, r.scopes, r.workspace, r.sealed, r.nameRefused = comps, scopes, ws, sealed, nameRefused
+	r.byPath = sortedByPath(comps)
+	r.wsv.cur.Store(nil)
 	r.mu.Unlock()
 	if r.names.generation()+1 != r.lookedGen.Load() {
 		// at the first scan, and whenever the table changed since the last
@@ -757,7 +761,7 @@ func (r *Registry) NoteProblem(p, problem string) {
 	cp.ManifestErr += problem
 	m := maps.Clone(r.components)
 	m[p] = &cp
-	r.components = m
+	r.components, r.byPath = m, sortedByPath(m)
 }
 
 // Resolve finds the longest component prefix of urlPath ("a/b/c/x.js" →
@@ -787,15 +791,16 @@ func (r *Registry) Resolve(urlPath string) (*Component, string, bool) {
 	return nil, "", false
 }
 
+// Components returns every component, sorted by path, in a slice of the
+// caller's own.
 func (r *Registry) Components() []*Component {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	out := make([]*Component, 0, len(r.components))
-	for _, c := range r.components {
-		out = append(out, c)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
-	return out
+	return append(make([]*Component, 0, len(r.byPath)), r.byPath...)
+}
+
+func sortedByPath(comps map[string]*Component) []*Component {
+	return slices.SortedFunc(maps.Values(comps), func(a, b *Component) int { return strings.Compare(a.Path, b.Path) })
 }
 
 // HasScope reports whether the last scan found scope ("" is the
@@ -810,25 +815,40 @@ func (r *Registry) HasScope(scope string) bool {
 	return ok
 }
 
+// Scope returns scope's manifest as the last scan found it; false when it
+// found no such scope (the workspace's own, "", is none of them). It is shared
+// by its readers, as the values of Scopes are: they only read it.
+func (r *Registry) Scope(scope string) (*ScopeManifest, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	sm, ok := r.scopes[scope]
+	return sm, ok
+}
+
+// ScopeAbove returns the nearest scope at p, a slash path, or above it, and
+// its manifest; "" and nil when none is. One scan answers the whole walk.
+func (r *Registry) ScopeAbove(p string) (string, *ScopeManifest) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for p != "." && p != "" && p != "/" { // path.Dir("/") is "/"
+		if sm, ok := r.scopes[p]; ok {
+			return p, sm
+		}
+		p = path.Dir(p)
+	}
+	return "", nil
+}
+
+// Scopes returns every scope the last scan found, in a map of the caller's
+// own: for what goes through all of them. Who asks about one asks Scope or
+// ScopeAbove; a copy at each request is felt from a hundred scopes on.
 func (r *Registry) Scopes() map[string]*ScopeManifest {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	out := map[string]*ScopeManifest{}
-	for k, v := range r.scopes {
-		out[k] = v
-	}
+	r.copied.Add(1)
+	out := make(map[string]*ScopeManifest, len(r.scopes))
+	maps.Copy(out, r.scopes)
 	return out
-}
-
-// Workspace returns the workspace manifest. Its Resources leave out names
-// outside the resource name rule (resnames.go, D118) — never provisioned —
-// while MutateWorkspace still writes back what the file declares.
-func (r *Registry) Workspace() WorkspaceManifest {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	ws := sealedView(r.workspace, r.sealed, r.SealedProvider) // the table's word on sealed components, never the file's (sealed.go)
-	ws.Resources = validResources(ws.Resources)
-	return ws
 }
 
 // ImportMapFor returns the merged import map for a component: workspace map
@@ -942,6 +962,7 @@ func (r *Registry) MutateWorkspaceWhen(when func(component func(path string) (*C
 			slog.Warn("workspace xbin.json: the change is in its journal and in effect; the file is finished at the next read", "err", err)
 		}
 		r.workspace = ws
+		r.wsv.cur.Store(nil) // no question after this one is answered by what was there before it
 		r.wsEdits++
 		return nil
 	}
