@@ -97,13 +97,14 @@ func TestOtherFuseMounts(t *testing.T) {
 33 22 8:17 / /mnt/disk rw - fuseblk /dev/sdb1 rw
 34 22 0:47 / `+strings.ReplaceAll(own, " ", `\040`)+` rw,nosuid,nodev - fuse.gocryptfs /x rw,user_id=1000
 35 22 0:48 / /other/.xbin/resenc/apps~y/db rw,nosuid,nodev - fuse.gocryptfs /y rw,user_id=1000
+36 22 0:49 / `+filepath.Join(filepath.Dir(filepath.Dir(m.CipherDir("", ""))), "data", "deleted", "1", "views", "0")+` rw,nosuid,nodev - fuse.gocryptfs /z rw,user_id=1000
 `), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	old := mountInfo
 	t.Cleanup(func() { mountInfo = old })
 	mountInfo = table
-	if got := m.OtherFuseMounts(); got != 3 { // sshfs, the plain one, another workspace's volume
+	if got := m.OtherFuseMounts(); got != 3 { // sshfs, the plain one, another workspace's volume; not a deleted tile's view, which Count has
 		t.Errorf("OtherFuseMounts() = %d, want 3", got)
 	}
 	mountInfo = filepath.Join(t.TempDir(), "none")

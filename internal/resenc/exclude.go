@@ -76,17 +76,18 @@ func (m *Manager) Exclude(folders []string, act string, wait time.Duration) (don
 		}
 		return keys, all
 	}
-	m.await(wait, func() bool { keys, _ := has(); return len(keys) == 0 })
+	m.await(max(0, wait), func() bool { keys, _ := has(); return len(keys) == 0 })
 	if keys, all := has(); len(keys) > 0 {
 		release()
 		return nil, &InUseError{Volumes: keys, By: names(all)}
 	}
-	m.out(m.swept.Wait)
-	vols := slices.DeleteFunc(m.in(folders), func(vol *volume) bool { return vol.view == nil && len(vol.left) == 0 })
-	m.out(func() {
-		m.step("act: nobody has it")
-		err = errors.Join(each(vols, m.empty), m.nothingMounted(folders))
-	})
+	if m.out(func() { err = m.afterSweep() }); err == nil {
+		vols := slices.DeleteFunc(m.in(folders), func(vol *volume) bool { return vol.view == nil && len(vol.left) == 0 })
+		m.out(func() {
+			m.step("act: nobody has it")
+			err = errors.Join(each(vols, m.empty), m.nothingMounted(folders))
+		})
+	}
 	if err != nil {
 		release()
 		return nil, err

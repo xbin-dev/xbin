@@ -64,7 +64,7 @@ func (m *Manager) Touch(scopeKey, name string) bool {
 	if vol == nil || vol.view == nil || vol.closing || vol.view.epoch != m.epoch || !vol.view.server.Alive() {
 		return false
 	}
-	vol.used = m.now()
+	vol.used, vol.view.shared = m.now(), true
 	return true
 }
 

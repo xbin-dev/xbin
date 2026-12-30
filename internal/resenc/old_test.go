@@ -126,6 +126,22 @@ func TestTouchWhileTakingDown(t *testing.T) {
 	}
 }
 
+// A use of the old way counts for Drop: a backup doesn't close what somebody
+// has touched since.
+func TestTouchIsAUse(t *testing.T) {
+	m, _ := newOld(t)
+	h, err := m.Use(db, "a backup", 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.Touch(db.ScopeKey, db.Name) {
+		t.Fatal("a mounted view's Touch")
+	}
+	if h.Drop(); !m.Mounted(db.ScopeKey, db.Name) {
+		t.Error("the backup closed it")
+	}
+}
+
 // Unmount takes a view from whoever has it, and forgets it only once it is
 // down: one that was refused, because a download had a file open, was
 // forgotten all the same, and no seal knew of it any more.

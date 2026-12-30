@@ -50,7 +50,7 @@ type Kernel struct {
 	views  map[string]*Server // what is mounted, by its folder; its gocryptfs can be dead
 	log    []string
 	wrong  []string
-	sealed bool // Seal: views may be ended under who has them
+	sealed bool // Sealing: views may be ended under who has them
 }
 
 // Server is one gocryptfs, a resenc.Server.

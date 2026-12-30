@@ -368,6 +368,12 @@ func TestOtherMode(t *testing.T) {
 	r := newRig(t)
 	old := r.use(db, "apps/x")
 	other := r.use(db, "apps/x/admin")
+	if _, err := r.Use(single(db), "apps/x", -time.Second, nil); !errors.Is(err, resenc.ErrOtherMode) { // his time is up
+		t.Errorf("%v", err)
+	}
+	if _, err := r.Exclude([]string{"apps~x"}, "a reset", -time.Second); !errors.Is(err, resenc.ErrInUse) {
+		t.Errorf("%v", err)
+	}
 	_, err := r.Use(single(db), "apps/x", 0, nil)
 	if in := r.inUse(err); !errors.Is(err, resenc.ErrOtherMode) || errors.Is(err, resenc.ErrInUse) || !slices.Equal(in.By, []string{"apps/x", "apps/x/admin"}) {
 		t.Fatalf("the other mode while two have it: %v", err)
@@ -901,26 +907,39 @@ func TestTheBootComesFirst(t *testing.T) {
 		})
 	}
 	t.Run("the look at the processes hangs", func(t *testing.T) {
-		defer resenc.SetBoot(0, time.Millisecond)()
-		m, k := resenctest.New(t, t.TempDir(), derive)
-		defer m.Close()
-		h, err := m.Use(files, "apps/x", 0, nil) // so that something is encrypted
+		k := resenctest.NewKernel(t)
+		root := t.TempDir()
+		h, err := resenc.NewOn(root, k, derive).Use(db, "apps/x", 0, nil) // so that something is encrypted
 		if err != nil {
 			t.Fatal(err)
 		}
 		h.Drop()
-		looks, goOn, looked := make(chan bool), make(chan bool), make(chan bool)
-		k.Search = func() { close(looks); <-goOn; defer close(looked) }
+		looks, goOn, mounts := make(chan bool), make(chan bool), k.Mounts()
+		k.Search = func() { close(looks); <-goOn }
+		m := resenc.NewOn(root, k, derive)
+		defer m.Close()
 		m.RecoverStale()
 		<-looks
-		h, err = m.Use(db, "apps/x", 0, nil)
+		// nobody goes on without it, and nobody waits for good
+		restore := resenc.SetBoot(0, 0)
+		if _, err := m.Use(db, "apps/x", 0, nil); err == nil || !strings.Contains(err.Error(), "hangs") || k.Mounts() != mounts || m.LastFailure("apps~x", "db") == nil {
+			t.Errorf("a use: %v, remembered %v", err, m.LastFailure("apps~x", "db"))
+		}
+		if _, err := m.Exclude([]string{"apps~x"}, "a reset", 0); err == nil {
+			t.Error("an act was let in")
+		}
+		if err := m.UnmountAll(); err == nil {
+			t.Error("a seal says that nothing is served")
+		}
+		restore()
+		close(goOn)
+		done, err := m.Exclude([]string{"apps~x"}, "a reset", 0) // (it forgets that the mount failed)
 		if err != nil {
 			t.Fatal(err)
 		}
-		close(goOn) // it finds the one that serves h, and leaves it
-		<-looked
-		if err := m.UnmountAll(); err != nil || h.Err() == nil {
-			t.Errorf("a seal afterwards: %v, %v", err, h.Err())
+		done()
+		if h, err = m.Use(db, "apps/x", 0, nil); err != nil {
+			t.Fatalf("once the look is through: %v", err)
 		}
 		h.Release()
 	})
@@ -1023,6 +1042,37 @@ func TestProbe(t *testing.T) {
 	}
 }
 
+// A deleted tile's view that couldn't be taken down, because a program on the
+// host had it open, is taken down before the next one is mounted there: never
+// two gocryptfs on one ciphertext, and a seal still finds the first.
+func TestAViewForOneThatStayed(t *testing.T) {
+	defer resenc.SetGraces(0, 0)()
+	r := newRig(t)
+	r.use(resenc.Volume{Label: key(db), ScopeKey: db.ScopeKey, Name: db.Name}, "apps/x").Drop()
+	at := filepath.Join(t.TempDir(), "view")
+	view := func() func() error {
+		t.Helper()
+		done, err := r.MountView(key(db), r.CipherDir("apps~x", "db"), at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return done
+	}
+	done := view()
+	closed, err := r.k.OpenFile(at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done() == nil || !r.k.Mounted(at) {
+		t.Fatal("it was taken down under who has it open")
+	}
+	r.k.Sealing(true) // who has it open loses it: that is meant
+	if done = view(); done() != nil || r.k.Mounted(at) {
+		t.Error("the next one stays")
+	}
+	closed()
+}
+
 // How long each kind stays, and what XBIN_VOLUME_IDLE makes of it.
 func TestIdleTimes(t *testing.T) {
 	for _, c := range []struct {
@@ -1065,7 +1115,7 @@ func TestIdleTimes(t *testing.T) {
 	}
 }
 
-// WatchIdle closes them without being asked, and ends with Close.
+// WatchIdle closes them without being asked.
 func TestWatchIdle(t *testing.T) {
 	m, k := resenctest.New(t, t.TempDir(), derive)
 	m.SetIdle("1ms")

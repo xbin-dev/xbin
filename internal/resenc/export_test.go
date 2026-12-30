@@ -25,11 +25,11 @@ func (m *Manager) SetPlaces(few, dearOnes int) { m.places = [2]int{cheap: few, d
 func (m *Manager) SetIdle(s string) { m.idle = idleSetting(s) }
 
 // SetBoot sets how long an earlier xbind's gocryptfs may take to end, and how
-// long they are looked for.
-func SetBoot(grace, limit time.Duration) (restore func()) {
-	g, l := bootGrace, searchLimit
-	bootGrace, searchLimit = grace, limit
-	return func() { bootGrace, searchLimit = g, l }
+// long somebody waits for the look for them.
+func SetBoot(grace, wait time.Duration) (restore func()) {
+	g, w := bootGrace, sweepWait
+	bootGrace, sweepWait = grace, wait
+	return func() { bootGrace, sweepWait = g, w }
 }
 
 // SetSealWait sets how long a seal waits for a mount that is under way.

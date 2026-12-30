@@ -82,7 +82,7 @@ type Manager struct {
 	lost     int                // Lost
 	over     chan struct{}      // closed by Close: ends WatchIdle
 
-	swept sync.WaitGroup // over once what an earlier xbind left has ended (RecoverStale)
+	swept chan struct{} // closed once what an earlier xbind left has ended (RecoverStale)
 }
 
 // New builds a Manager. bin is the gocryptfs to run (Resolve), "" where there
@@ -97,8 +97,10 @@ func New(root, bin string, derive func(string) ([]byte, error)) *Manager {
 // NewOn is New over another Kernel: a test's (resenctest).
 func NewOn(root string, k Kernel, derive func(string) ([]byte, error)) *Manager {
 	m := &Manager{root: root, derive: derive, kernel: k, available: true, now: time.Now, step: func(string) {},
-		volumes: map[string]*volume{}, acts: map[string]string{}, places: mountPlaces(), idle: idleSetting(os.Getenv(idleEnv)), over: make(chan struct{})}
+		volumes: map[string]*volume{}, acts: map[string]string{}, places: mountPlaces(), idle: idleSetting(os.Getenv(idleEnv)),
+		over: make(chan struct{}), swept: make(chan struct{})}
 	m.turn = sync.NewCond(&m.mu)
+	close(m.swept)
 	return m
 }
 

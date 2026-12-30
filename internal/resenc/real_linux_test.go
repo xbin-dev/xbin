@@ -258,7 +258,9 @@ func TestTheBootEndsWhatAKilledXbindLeft(t *testing.T) {
 		t.Fatalf("after the kill the sandbox reads %q: nothing serves it, so this tests nothing", got)
 	}
 	m.RecoverStale()
-	m.swept.Wait()
+	if err := m.afterSweep(); err != nil {
+		t.Fatal(err)
+	}
 	if !exited(fd, 0) || m.Mounted("apps~x", "db") {
 		t.Errorf("after the boot: gocryptfs %d gone %v, mounted %v", pid, exited(fd, 0), m.Mounted("apps~x", "db"))
 	}

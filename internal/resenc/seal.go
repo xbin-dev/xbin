@@ -46,8 +46,9 @@ func (m *Manager) endAll(closing bool) error {
 	m.turn.Broadcast() // whoever waits gives up
 	m.mu.Unlock()
 	m.step("seal: nobody is told a view any more")
+	var late error
 	if !closing { // (what a stop doesn't wait for, the next boot finds)
-		m.swept.Wait()
+		late = m.afterSweep()
 	}
 	m.mu.Lock()
 	var vols []*volume
@@ -57,13 +58,13 @@ func (m *Manager) endAll(closing bool) error {
 		}
 	}
 	m.mu.Unlock()
-	return each(vols, func(vol *volume) error {
+	return errors.Join(late, each(vols, func(vol *volume) error {
 		if err := vol.take(sealWait); err != nil {
 			return err
 		}
 		defer vol.let()
 		return m.end(vol)
-	})
+	}))
 }
 
 // sealWait is how long a seal waits for a mount that was under way: longer
@@ -99,9 +100,8 @@ var (
 	// bootGrace is how long what an earlier xbind left may take to end by
 	// itself.
 	bootGrace = time.Second
-	// searchLimit is how long the look for it may take: reading of a process
-	// that is stuck in the kernel can hang for as long as that one does.
-	searchLimit = 30 * time.Second
+	// sweepWait is how long somebody waits for the look for it.
+	sweepWait = 30 * time.Second
 )
 
 // RecoverStale is for the boot, once, before anything is mounted: it ends what
@@ -109,8 +109,10 @@ var (
 // next, every process of the machine is looked at, and each gocryptfs ended
 // that still serves one of this workspace's volumes to somebody, with its key
 // in memory, also while the vault is sealed. No volume is mounted, no act and
-// no seal is through before that is done (swept), and from then on this
-// Manager knows every one there is. The workspace isn't walked.
+// no seal is through before that is done (afterSweep), and from then on this
+// Manager knows every one there is: two xbinds never serve one workspace at a
+// time, the second waits for the first one's kv.db (broker.New). The workspace
+// isn't walked.
 func (m *Manager) RecoverStale() {
 	for _, dir := range m.kernel.MountedUnder(absPath(filepath.Join(m.root, ".xbin", "resenc"))) {
 		if err := m.kernel.Unmount(dir, true); err != nil { // lazily: it may be a dead one
@@ -122,16 +124,26 @@ func (m *Manager) RecoverStale() {
 	if !holdsAny(enc) && !holdsAny(held) {
 		return // nothing is encrypted here, so nobody serves it
 	}
-	m.swept.Go(func() {
-		found := make(chan map[string][]Server, 1)
-		go func() { found <- m.kernel.Serving(enc, held) }()
-		select {
-		case left := <-found:
-			m.endLeft(left, enc)
-		case <-time.After(searchLimit): // what it finds later may be this xbind's own
-			slog.Error("resource encryption: the machine's processes can't be looked at (one hangs), so a gocryptfs that an earlier xbind left may still run", "after", searchLimit)
-		}
-	})
+	swept := make(chan struct{})
+	m.swept = swept
+	go func() {
+		defer close(swept)
+		m.endLeft(m.kernel.Serving(enc, held), enc)
+	}()
+}
+
+// afterSweep waits until it is known what an earlier xbind left (mu free). That
+// takes a moment, or for ever: the look at a process that is stuck in the
+// kernel hangs as long as that one does. Nobody goes on without it, because
+// what it hasn't found yet could be the first gocryptfs on a ciphertext, and
+// his the second.
+func (m *Manager) afterSweep() error {
+	select {
+	case <-m.swept:
+		return nil
+	case <-time.After(sweepWait):
+		return errors.New("a process of this machine hangs, so xbind can't tell yet whether an earlier xbind left a gocryptfs running")
+	}
 }
 
 // endLeft ends the gocryptfs that an earlier xbind left, by their ciphertexts'

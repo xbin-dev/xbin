@@ -328,7 +328,7 @@ func (m *Manager) vacate(h *Held, wait time.Duration) error {
 	good := vol.view.epoch == m.epoch && vol.view.server.Alive()
 	if good {
 		vol.closing = true // nobody new comes to it
-		m.await(wait, func() bool { return len(vol.users()) == 0 || m.refusal(h) != nil })
+		m.await(max(0, wait), func() bool { return len(vol.users()) == 0 || m.refusal(h) != nil })
 		err := m.refusal(h)
 		if users := names(vol.users()); err == nil && len(users) > 0 {
 			err = &InUseError{Volumes: []string{vol.key}, By: users, OtherMode: true}
@@ -356,14 +356,11 @@ func (m *Manager) mount(h *Held, v Volume) error {
 	vol, kind := h.vol, cheap
 	var pw string
 	var err error
-	m.out(func() {
-		if pw, err = m.password(v.Label); err == nil { // first: a sealed vault says no before anybody waits
-			err = m.alone(vol)
-			kind = kindOf(vol.cipher)
-		}
-	})
-	if err != nil {
-		return err
+	if m.out(func() { pw, err = m.password(v.Label) }); err != nil {
+		return err // a sealed vault says no before anybody waits
+	}
+	if m.out(func() { err, kind = m.alone(vol), kindOf(vol.cipher) }); err != nil {
+		return m.cantMount(h, v, err)
 	}
 	m.await(forever, func() bool { return m.mounting[kind] < m.places[kind] || m.refusal(h) != nil })
 	if err := m.refusal(h); err != nil {
@@ -381,15 +378,10 @@ func (m *Manager) mount(h *Held, v Volume) error {
 		m.step("use: mounted, nobody told")
 	})
 	if err != nil {
-		err = fmt.Errorf("gocryptfs mount %s: %w", v.Label, mountLimitErr(err))
-		vol.failed, vol.failedAt = err, m.now()
-		if h.who != oldCaller { // those say it themselves (old.go)
-			slog.Error("resource encryption: mount failed", "res", v.Label, "err", err)
-		}
 		if server != nil {
 			vol.left = append(vol.left, &leftover{server: server, said: true})
 		}
-		return err
+		return m.cantMount(h, v, err)
 	}
 	vol.view, vol.used, vol.failed = &view{server: server, single: v.SingleTenant, kind: kind, epoch: h.epoch, first: h}, m.now(), nil
 	m.up++
@@ -399,6 +391,17 @@ func (m *Manager) mount(h *Held, v Volume) error {
 		return errors.Join(ErrMeanwhile, err)
 	}
 	return nil
+}
+
+// cantMount answers why h's volume couldn't be mounted, and has that stand for
+// a while (mu held).
+func (m *Manager) cantMount(h *Held, v Volume, err error) error {
+	err = fmt.Errorf("gocryptfs mount %s: %w", v.Label, mountLimitErr(err))
+	h.vol.failed, h.vol.failedAt = err, m.now()
+	if h.who != oldCaller { // those say it themselves (old.go)
+		slog.Error("resource encryption: mount failed", "res", v.Label, "err", err)
+	}
+	return err
 }
 
 // unmount takes vol's view off its folder (work held, mu free). While
@@ -469,7 +472,9 @@ func (m *Manager) settle(vol *volume, within time.Duration) (still []*leftover) 
 // free): the next mount would be the second one, and two destroy it. One that
 // doesn't end by itself is ended, under whoever still uses it.
 func (m *Manager) alone(vol *volume) error {
-	m.swept.Wait() // an earlier xbind's is one, too, or takes this mount for one
+	if err := m.afterSweep(); err != nil { // an earlier xbind's is one, too, or takes this mount for one
+		return err
+	}
 	still := m.settle(vol, exitGrace)
 	if len(still) == 0 {
 		return nil
@@ -477,7 +482,7 @@ func (m *Manager) alone(vol *volume) error {
 	m.uncounted(vol, still)
 	for _, l := range still {
 		if err := l.server.End(); err != nil {
-			return fmt.Errorf("%s: %w: a second one is not started on the same ciphertext", vol.key, err)
+			return fmt.Errorf("%w, and a second one is not started on the same ciphertext", err)
 		}
 	}
 	m.settle(vol, 0)
