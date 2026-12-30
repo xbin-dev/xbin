@@ -370,13 +370,16 @@ func TestAnswersShareBuffersAndNothingElse(t *testing.T) {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1)) // a pool keeps one for each processor
 	g := newRig(t, false, func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "short") })
 	const asks = 200
-	was := made.Load()
+	var made atomic.Int64
+	one := buffers.New
+	defer func() { buffers.New = one }()
+	buffers.New = func() any { made.Add(1); return one() }
 	for range asks {
 		if b, err := io.ReadAll(g.get(t, "/").Body); string(b) != "short" {
 			t.Fatalf("%q, %v", b, err)
 		}
 	}
-	if n := made.Load() - was; n > asks*3/5 { // (with -race a pool drops one in four)
+	if n := made.Load(); n > asks*3/5 { // (with -race a pool drops one in four)
 		t.Errorf("%d answers, one after another, made %d buffers", asks, n)
 	}
 }

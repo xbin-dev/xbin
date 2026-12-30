@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/httpgz"
@@ -66,8 +65,7 @@ func Serve(rp *httputil.ReverseProxy, w http.ResponseWriter, r *http.Request) {
 		return nil
 	}
 	httpgz.Pass(w) // it goes on as the backend made it (D303)
-	buf := &lent{}
-	rp.BufferPool = buf
+	rp.BufferPool = buffers
 	defer func() {
 		if underWay { // it broke off: the panic that cuts the connection goes on after this
 			_ = http.NewResponseController(w).Flush()
@@ -75,34 +73,16 @@ func Serve(rp *httputil.ReverseProxy, w http.ResponseWriter, r *http.Request) {
 	}()
 	rp.ServeHTTP(w, r)
 	underWay = false
-	buf.giveBack()
 }
 
 // buffers keeps what answers are copied through for the next ones: httputil
 // makes 32 KiB for each, which was three quarters of all that a small request
-// to a tile allocated.
-var buffers = sync.Pool{New: func() any {
-	made.Add(1)
-	b := make([]byte, short)
-	return &b
-}}
+// to a tile allocated. It gives one back when the last write from it has
+// returned, one that was given up too: nothing reads from it after that, HTTP/2
+// neither (go.dev/issue/58446).
+var buffers = &bufferPool{sync.Pool{New: func() any { return new([short]byte) }}}
 
-var made atomic.Int64 // tests
+type bufferPool struct{ sync.Pool }
 
-// lent is the buffer of one answer. It goes back only after an answer that
-// ended well: when a write to a reader who left is given up, HTTP/2 may still
-// be reading from it, and the next answer in it would be somebody else's.
-type lent struct{ b *[]byte }
-
-func (l *lent) Get() []byte {
-	l.b = buffers.Get().(*[]byte)
-	return *l.b
-}
-
-func (l *lent) Put([]byte) {} // httputil's, also after an answer that broke off: see giveBack
-
-func (l *lent) giveBack() {
-	if l.b != nil {
-		buffers.Put(l.b)
-	}
-}
+func (p *bufferPool) Get() []byte  { return p.Pool.Get().(*[short]byte)[:] }
+func (p *bufferPool) Put(b []byte) { p.Pool.Put((*[short]byte)(b)) }
