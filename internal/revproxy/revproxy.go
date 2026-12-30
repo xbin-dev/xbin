@@ -17,6 +17,11 @@ import (
 // time (buffers).
 const short = 32 << 10
 
+// small is an answer that the proxy reads together with its header (4 KiB at a
+// time): those left in two writes, header first, before Serve sent short ones in
+// one.
+const small = 4 << 10
+
 // soon is how long the beginning of a short answer waits for its end. A
 // variable for the tests.
 var soon = 10 * time.Millisecond
@@ -31,6 +36,11 @@ var soon = 10 * time.Millisecond
 // are short and there at once. So one that declares its length, of at most
 // 32 KiB, is sent when it is whole, or with what came of it after 10 ms: a
 // backend that takes longer over a short answer has its beginning seen too.
+//
+// Where a backend names no Content-Type, Go's server names one by looking at the
+// body that leaves with the header. The header of a small answer used to leave
+// first, so it had none, and it has none now: it would be text/html for what
+// somebody typed, or text/plain for a stylesheet, which the browser refuses then.
 //
 // An answer that breaks off is cut off, after what came of it. Without a byte
 // of an answer the closed connection would read as one the request never
@@ -48,6 +58,9 @@ func Serve(rp *httputil.ReverseProxy, w http.ResponseWriter, r *http.Request) {
 		}
 		if n := res.ContentLength; n >= 0 && n <= short {
 			rp.FlushInterval = soon // (an event stream goes on at once all the same: httputil sees to it)
+			if h := w.Header(); n < small && h["Content-Type"] == nil {
+				h["Content-Type"] = nil // there, and empty: the backend's is added to it, and nothing else
+			}
 		}
 		underWay = true
 		return nil

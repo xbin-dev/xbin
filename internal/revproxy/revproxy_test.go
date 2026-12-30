@@ -205,12 +205,13 @@ func TestAShortAnswerIsOneWrite(t *testing.T) {
 
 // What every answer consists of is what the backend sent, whatever its length
 // and kind, up to and past the length that is sent in one go; its trailers
-// follow it.
+// follow it. A small one that declares its length and whose backend named no type
+// has none, whatever it looks like.
 func TestAnswersAreTheBackendsOwn(t *testing.T) {
 	sizes := []int{0, 1, 2047, 2048, 4096, short - 1, short, short + 1, 3*short + 5}
 	body := func(n int) []byte {
-		b := make([]byte, n)
-		for i := range b {
+		b := bytes.Repeat([]byte("<html><b>what somebody wrote</b>"), n/32+1)[:n]
+		for i := 64; i < n; i++ {
 			b[i] = byte(i * 7)
 		}
 		return b
@@ -225,13 +226,20 @@ func TestAnswersAreTheBackendsOwn(t *testing.T) {
 				w.Header().Set("Trailer", "X-Sum")
 				defer w.Header().Set("X-Sum", strconv.Itoa(n))
 			}
-			w.Header().Set("Content-Type", "application/octet-stream")
+			w.Header()["Content-Type"] = r.URL.Query()["type"]
 			w.WriteHeader(http.StatusAccepted)
 			_, _ = w.Write(body(n))
 		})
 		for _, path := range []string{"/declared", "/undeclared", "/trailer"} {
-			for _, n := range sizes {
-				res := g.get(t, fmt.Sprintf("%s?n=%d", path, n))
+			for i, n := range append(sizes, sizes...) {
+				q, types := "", []string(nil) // twice each: without a type, then with one
+				if i >= len(sizes) {
+					q, types = "&type=application/x-own", []string{"application/x-own"}
+				}
+				res := g.get(t, fmt.Sprintf("%s?n=%d%s", path, n, q))
+				if got := res.Header["Content-Type"]; !slices.Equal(got, types) && (types != nil || path == "/declared" && n < small) {
+					t.Errorf("%s of %d bytes, HTTP/2 %v: Content-Type %q, the backend's was %q", path, n, h2, got, types)
+				}
 				b, err := io.ReadAll(res.Body)
 				if err != nil || !bytes.Equal(b, body(n)) || res.StatusCode != http.StatusAccepted {
 					t.Errorf("%s of %d bytes, HTTP/2 %v: %d, %d bytes, %v", path, n, h2, res.StatusCode, len(b), err)
