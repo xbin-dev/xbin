@@ -14,9 +14,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -304,6 +306,70 @@ func TestAnUpgradeGoesThrough(t *testing.T) {
 	}
 	if !slices.Equal(got, []string{"echo one\n", "echo two\n"}) {
 		t.Errorf("%q", got)
+	}
+}
+
+// Answers are copied through buffers that are used again, and none is seen in
+// another's: many at once, of every length and each of its own letter, some of
+// them broken off by the backend and some given up by the reader.
+func TestAnswersShareBuffersAndNothingElse(t *testing.T) {
+	for _, h2 := range []bool{false, true} {
+		g := newRig(t, h2, func(w http.ResponseWriter, r *http.Request) {
+			n, _ := strconv.Atoi(r.URL.Query().Get("n"))
+			w.Header().Set("Content-Length", strconv.Itoa(n))
+			_, _ = w.Write(bytes.Repeat([]byte(r.URL.Query().Get("c")), n/2))
+			if r.URL.Path == "/broken" {
+				_ = http.NewResponseController(w).Flush()
+				panic(http.ErrAbortHandler)
+			}
+			_, _ = w.Write(bytes.Repeat([]byte(r.URL.Query().Get("c")), n-n/2))
+		})
+		wrong := make(chan string, 26)
+		var wg sync.WaitGroup
+		for k := range 26 {
+			wg.Go(func() {
+				letter := string(rune('a' + k))
+				for i := range 30 {
+					path, n := []string{"/", "/", "/broken", "/left"}[i%4], 1+(i*7919+k*104729)%(3*short)
+					ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+					req, _ := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s%s?c=%s&n=%d", g.front.URL, path, letter, n), nil)
+					res, err := g.client.Do(req)
+					if err != nil {
+						cancel()
+						continue // broken off before its header was there
+					}
+					from := io.Reader(res.Body)
+					if path == "/left" {
+						from = io.LimitReader(res.Body, 100)
+					}
+					b, err := io.ReadAll(from)
+					res.Body.Close()
+					cancel()
+					if strings.Trim(string(b), letter) != "" || path == "/" && (err != nil || len(b) != n) {
+						wrong <- fmt.Sprintf("HTTP/2 %v, %s of %d %q: %d bytes, %v, others than its own: %.40q", h2, path, n, letter, len(b), err, strings.Trim(string(b), letter))
+						return
+					}
+				}
+			})
+		}
+		wg.Wait()
+		close(wrong)
+		for w := range wrong {
+			t.Error(w)
+		}
+	}
+	// one after another: the buffer of one is the next one's
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1)) // a pool keeps one for each processor
+	g := newRig(t, false, func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "short") })
+	const asks = 200
+	was := made.Load()
+	for range asks {
+		if b, err := io.ReadAll(g.get(t, "/").Body); string(b) != "short" {
+			t.Fatalf("%q, %v", b, err)
+		}
+	}
+	if n := made.Load() - was; n > asks*3/5 { // (with -race a pool drops one in four)
+		t.Errorf("%d answers, one after another, made %d buffers", asks, n)
 	}
 }
 
