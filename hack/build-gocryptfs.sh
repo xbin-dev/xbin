@@ -24,6 +24,8 @@
 #             SQLite puts it right then
 #       0007  less memory for a mount that does nothing, and a fault of Go's
 #             for which a volume answered nobody for a minute
+#       0008  whoever starts a mount is told of files that can't be read
+#             (-xbin-event-fd)
 #   - go-fuse + hack/gofuse-patches/: the FUSE writeback-cache opt-in the
 #     single-tenant mode uses to batch small writes (go-fuse never wired
 #     the flag upstream). Wired in with a local `replace`.
@@ -117,11 +119,12 @@ PATCH_TEST="${GOCRYPTFS_PATCH_TEST:-run}"
 
 # check_built: the modes are not optional — container-store resources are
 # held without the first (internal/resenc probes for it at mount time), no
-# home is encrypted without the second (internal/homestore's probe), and
-# without the third a tile's volume ends at the stop signal (D274).
+# home is encrypted without the second (internal/homestore's probe),
+# without the third a tile's volume ends at the stop signal (D274), and
+# without the fourth nobody hears of a file that can't be read.
 check_built() {
     "$DEST/gocryptfs" --version | head -1
-    for mode in xbin-single-tenant xbin-fuse-fd xbin-stop-fd; do
+    for mode in xbin-single-tenant xbin-fuse-fd xbin-stop-fd xbin-event-fd; do
         "$DEST/gocryptfs" -hh 2>&1 | grep -q -- "$mode" || {
             echo "error: built gocryptfs lacks -$mode (patch not applied?)" >&2
             exit 1

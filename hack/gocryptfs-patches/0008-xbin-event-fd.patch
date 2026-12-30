@@ -1,0 +1,486 @@
+From: xbin <xbin@xbin.dev>
+Subject: [PATCH] whoever starts a mount is told what happens to its files (-xbin-event-fd)
+
+Applies on top of 0007, gocryptfs v2.6.1.
+
+A block that can't be read was an I/O error to the program that read it and
+a line with an inode number in the system's log. Nobody who could do
+something about it was told, or which file it was.
+
+-xbin-event-fd N: the write end of a pipe that the starter reads, inherited
+at N (through the daemonizing fork too). The process that serves the volume
+writes one line of JSON for each event:
+
+  {"kind":"up","pid":4711}                       the first line, once
+  {"kind":"unreadable","path":"x.db","block":3}  a block can't be read
+  {"kind":"empty","path":"x.db-journal","block":0}
+                                                 one reads as empty (0006)
+  {"kind":"mended","path":"data/","block":0}     the names in a folder, or a
+                                                 long name, are back (0005)
+
+The path is the plaintext one, relative to the volume; a folder's ends with a
+slash. Block -1 is a file's header. The same is told once a minute, of a
+thousand paths at most. A line is one write of at most 4,096 bytes, so it
+never comes in halves; a pipe that is full or that nobody reads loses it, and
+nothing waits. The names are in no log.
+
+N must be above 2 and not the one of -xbin-stop-fd; not with -reverse. A
+stock binary given the flag exits with "flag provided but not defined";
+`gocryptfs -hh` lists it.
+
+No on-disk format change.
+
+---
+diff --git a/cli_args.go b/cli_args.go
+index 92f489e..aea41e9 100644
+--- a/cli_args.go
++++ b/cli_args.go
+@@ -20,6 +20,7 @@ import (
+ 
+ 	"github.com/rfjakob/gocryptfs/v2/internal/configfile"
+ 	"github.com/rfjakob/gocryptfs/v2/internal/exitcodes"
++	"github.com/rfjakob/gocryptfs/v2/internal/fusefrontend"
+ 	"github.com/rfjakob/gocryptfs/v2/internal/stupidgcm"
+ 	"github.com/rfjakob/gocryptfs/v2/internal/tlog"
+ )
+@@ -38,6 +39,8 @@ type argContainer struct {
+ 	memprofile, ko, ctlsock, fsname, force_owner, trace, context string
+ 	// xbin: -xbin-stop-fd (0: none)
+ 	xbin_stop_fd int
++	// xbin: -xbin-event-fd (0: none)
++	xbin_event_fd int
+ 	// FIDO2
+ 	fido2                string
+ 	fido2_assert_options []string
+@@ -59,6 +62,8 @@ type argContainer struct {
+ 	_ctlsockFd net.Listener
+ 	// _forceOwner is, if non-nil, a parsed, validated Owner (as opposed to the string above)
+ 	_forceOwner *fuse.Owner
++	// xbin: _events is told what happens to files, with -xbin-event-fd
++	_events *fusefrontend.Events
+ 	// _explicitScryptn is true then the user passed "-scryptn=xyz"
+ 	_explicitScryptn bool
+ }
+@@ -203,6 +208,11 @@ func parseCliOpts(osArgs []string) (args argContainer) {
+ 			"unmounted, or when this inherited fd - the read end of a pipe whose "+
+ 			"write end the starter holds - reaches end of file: then it is "+
+ 			"unmounted as a stock mount is on SIGTERM.")
++	flagSet.IntVar(&args.xbin_event_fd, "xbin-event-fd", 0,
++		"Say on this inherited fd - the write end of a pipe the starter reads - "+
++			"what happens to files (xbin patch), one line of JSON each: first "+
++			"{\"kind\":\"up\",\"pid\":N}, then {\"kind\":\"unreadable\"|\"empty\"|\"mended\","+
++			"\"path\":\"...\",\"block\":N} (internal/fusefrontend/xbin_events.go).")
+ 
+ 	// Mount options with opposites
+ 	flagSet.BoolVar(&args.dev, "dev", false, "Allow device files")
+@@ -332,6 +342,10 @@ func parseCliOpts(osArgs []string) (args argContainer) {
+ 		tlog.Fatal.Printf("-xbin-stop-fd: %d is not an inherited fd above 2, or the option is used with -xbin-fuse-fd or -reverse", args.xbin_stop_fd)
+ 		os.Exit(exitcodes.Usage)
+ 	}
++	if args.xbin_event_fd != 0 && (args.xbin_event_fd < 3 || args.xbin_event_fd == args.xbin_stop_fd || args.reverse) {
++		tlog.Fatal.Printf("-xbin-event-fd: %d is not an inherited fd of its own above 2, or the option is used with -reverse", args.xbin_event_fd)
++		os.Exit(exitcodes.Usage)
++	}
+ 	if args.xbin_single_tenant && (args.reverse || args.plaintextnames || args.sharedstorage) {
+ 		tlog.Fatal.Printf("The option -xbin-single-tenant cannot be used with -reverse, -plaintextnames or -sharedstorage")
+ 		os.Exit(exitcodes.Usage)
+diff --git a/internal/fusefrontend/args.go b/internal/fusefrontend/args.go
+index 4097c3e..1050b05 100644
+--- a/internal/fusefrontend/args.go
++++ b/internal/fusefrontend/args.go
+@@ -58,4 +58,7 @@ type Args struct {
+ 	// ReadOnly: the mount is read-only (-ro). xbin: nothing is mended then
+ 	// (xbin_keyfiles.go).
+ 	ReadOnly bool
++	// Events is told what happens to files that somebody should know
++	// (xbin_events.go). NewRootNode sets one that tells nobody.
++	Events *Events
+ }
+diff --git a/internal/fusefrontend/file.go b/internal/fusefrontend/file.go
+index 2b74059..b5a56d8 100644
+--- a/internal/fusefrontend/file.go
++++ b/internal/fusefrontend/file.go
+@@ -170,6 +170,7 @@ func (f *File) doRead(dst []byte, off uint64, length uint64) ([]byte, syscall.Er
+ 			hexdump := hex.EncodeToString(buf)
+ 			tlog.Warn.Printf("doRead %d: corrupt header: %v\nFile hexdump (%d bytes): %s",
+ 				f.qIno.Ino, err, n, hexdump)
++			f.report(eventUnreadable, theHeader) // xbin
+ 			return nil, syscall.EIO
+ 		}
+ 		// Save into the file table
+@@ -216,6 +217,7 @@ func (f *File) doRead(dst []byte, off uint64, length uint64) ([]byte, syscall.Er
+ 	if err != nil {
+ 		corruptBlockNo := firstBlockNo + f.rootNode.contentEnc.PlainOffToBlockNo(uint64(len(plaintext)))
+ 		tlog.Warn.Printf("doRead %d: corrupt block #%d: %v", f.qIno.Ino, corruptBlockNo, err)
++		f.report(eventUnreadable, int64(corruptBlockNo)) // xbin
+ 		return nil, syscall.EIO
+ 	}
+ 
+@@ -286,6 +288,7 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
+ 		} else if err != nil {
+ 			// Other errors mean readFileID() found a corrupt header
+ 			tlog.Warn.Printf("doWrite %d: corrupt header: %v", f.qIno.Ino, err)
++			f.report(eventUnreadable, theHeader) // xbin
+ 			return 0, syscall.EIO
+ 		}
+ 		if err != nil {
+diff --git a/internal/fusefrontend/root_node.go b/internal/fusefrontend/root_node.go
+index 4840f3b..edc821e 100644
+--- a/internal/fusefrontend/root_node.go
++++ b/internal/fusefrontend/root_node.go
+@@ -89,6 +89,9 @@ func NewRootNode(args Args, c *contentenc.ContentEnc, n *nametransform.NameTrans
+ 	if args.PlaintextNames {
+ 		ivLen = 0
+ 	}
++	if args.Events == nil {
++		args.Events = &Events{}
++	}
+ 
+ 	rn := &RootNode{
+ 		args:          args,
+diff --git a/internal/fusefrontend/xbin_events.go b/internal/fusefrontend/xbin_events.go
+new file mode 100644
+index 0000000..0c00d0e
+--- /dev/null
++++ b/internal/fusefrontend/xbin_events.go
+@@ -0,0 +1,113 @@
++package fusefrontend
++
++// xbin: what happens to a volume's files that somebody should know, told to
++// the program that started the mount (-xbin-event-fd): one line of JSON for
++// each event. The log says it too, but without the names: who may read the
++// system's log may not see what is in a volume.
++
++import (
++	"encoding/json"
++	"sync"
++	"syscall"
++	"time"
++
++	"golang.org/x/sys/unix"
++)
++
++// The kinds of events.
++const (
++	eventUp         = "up"         // the first line, once: the process that serves the volume runs
++	eventEmpty      = "empty"      // a block that can't be read reads as empty (xbin_sqlite.go)
++	eventUnreadable = "unreadable" // a block can't be read, or the names in a folder
++	eventMended     = "mended"     // the names in a folder, or a long name, were lost and are back (xbin_keyfiles.go)
++)
++
++// event is one line. The path of a folder ends with a slash. Block -1 is the
++// header of a file, 18 bytes of gocryptfs's own.
++type event struct {
++	Kind  string `json:"kind"`
++	Pid   int    `json:"pid,omitempty"`
++	Path  string `json:"path,omitempty"`
++	Block *int64 `json:"block,omitempty"`
++}
++
++// Events is where they go. The zero value tells nobody.
++type Events struct {
++	fd   int // the write end of a pipe; 0: none
++	mu   sync.Mutex
++	last map[event]time.Time // when a kind was last told of a path
++}
++
++const (
++	again    = time.Minute // the same is not told again of a path for so long
++	mostLast = 1000        // nor of more paths than this in that time: then the disk is dying
++	maxLine  = 4096        // what a pipe takes in one piece, whoever else writes to it (PIPE_BUF)
++)
++
++// Start takes over fd, the write end of a pipe that the starter reads, and
++// says that this process, pid, is up. What is started from now on doesn't hold
++// the pipe, and a write to it never waits.
++func (e *Events) Start(fd, pid int) error {
++	if _, err := unix.FcntlInt(uintptr(fd), unix.F_SETFD, unix.FD_CLOEXEC); err != nil {
++		return err
++	}
++	if err := syscall.SetNonblock(fd, true); err != nil {
++		return err
++	}
++	e.fd = fd
++	e.write(event{Kind: eventUp, Pid: pid})
++	return nil
++}
++
++// write says it, if there is room in the pipe and somebody at its other end.
++func (e *Events) write(ev event) {
++	if e.fd == 0 {
++		return
++	}
++	line, err := json.Marshal(ev)
++	for err == nil && len(line) >= maxLine { // a path of thousands of bytes: its end says the most
++		ev.Path = ev.Path[len(ev.Path)/4+1:]
++		line, err = json.Marshal(ev)
++	}
++	if err == nil {
++		_, _ = syscall.Write(e.fd, append(line, '\n'))
++	}
++}
++
++// report tells kind of a block of the file at path. It answers false if that
++// is no news.
++func (e *Events) report(kind, path string, block int64) bool {
++	e.mu.Lock()
++	defer e.mu.Unlock()
++	key, now := event{Kind: kind, Path: path}, time.Now()
++	if t, ok := e.last[key]; ok && now.Sub(t) < again {
++		return false
++	}
++	if len(e.last) >= mostLast {
++		for k, t := range e.last {
++			if now.Sub(t) >= again {
++				delete(e.last, k)
++			}
++		}
++		if len(e.last) >= mostLast {
++			return false
++		}
++	}
++	if e.last == nil {
++		e.last = map[event]time.Time{}
++	}
++	e.last[key] = now
++	e.write(event{Kind: kind, Path: path, Block: &block})
++	return true
++}
++
++// report tells kind of a block of f, if f still has a name.
++func (f *File) report(kind string, block int64) bool {
++	_, dir := f.place()
++	return dir != nil && f.rootNode.args.Events.report(kind, f.node.Path(), block)
++}
++
++// report tells kind of the folder n.
++func (n *Node) report(kind string) bool {
++	return n.rootNode().args.Events.report(kind, n.Path()+"/", 0)
++}
+diff --git a/internal/fusefrontend/xbin_events_test.go b/internal/fusefrontend/xbin_events_test.go
+new file mode 100644
+index 0000000..fce4b48
+--- /dev/null
++++ b/internal/fusefrontend/xbin_events_test.go
+@@ -0,0 +1,140 @@
++package fusefrontend
++
++import (
++	"encoding/json"
++	"fmt"
++	"os"
++	"path/filepath"
++	"strings"
++	"sync"
++	"syscall"
++	"testing"
++	"time"
++
++	"golang.org/x/sys/unix"
++
++	"github.com/rfjakob/gocryptfs/v2/internal/nametransform"
++)
++
++// listen gives a volume somebody to tell, and answers what was told since it
++// was called last. gone: it stops listening.
++func listen(t *testing.T, args *Args) (told func() string, gone func()) {
++	t.Helper()
++	var p [2]int
++	must(t, syscall.Pipe(p[:]))
++	must(t, syscall.SetNonblock(p[0], true))
++	args.Events = &Events{}
++	must(t, args.Events.Start(p[1], 4711))
++	for what, flags := range map[string]int{"closed on exec": unix.F_GETFD, "never waits": unix.F_GETFL} {
++		v, err := unix.FcntlInt(uintptr(p[1]), flags, 0)
++		if want := map[int]int{unix.F_GETFD: unix.FD_CLOEXEC, unix.F_GETFL: unix.O_NONBLOCK}[flags]; err != nil || v&want == 0 {
++			t.Errorf("the pipe isn't %s: %#x, %v", what, v, err)
++		}
++	}
++	var once sync.Once
++	gone = func() { once.Do(func() { syscall.Close(p[0]) }) }
++	t.Cleanup(func() { gone(); syscall.Close(p[1]) })
++	return func() string {
++		b := make([]byte, 1<<20)
++		n, err := syscall.Read(p[0], b)
++		if err == syscall.EAGAIN {
++			return ""
++		}
++		must(t, err)
++		return string(b[:n])
++	}, gone
++}
++
++// What happens to a file is told by its name, once a minute.
++func TestXbinEvents(t *testing.T) {
++	dir := t.TempDir()
++	rn := newVolume(t, dir, Args{})
++	sub := mkdir(t, &rn.Node, "data")
++	_, f := create(t, sub, "x")
++	write(t, f, database(4096), 0)
++	_, f = create(t, sub, "x-journal")
++	write(t, f, journal(5, 4096), 0)
++	lost := cipherPath(t, mkdir(t, &rn.Node, "lost"))
++	create(t, lookup(t, &rn.Node, "lost"), "f")
++	overwrite(t, filepath.Join(lost, nametransform.DirIVFilename), nil)
++	forgetIV(t, lost)
++	bare := cipherPath(t, mkdir(t, &rn.Node, "bare"))
++	overwrite(t, filepath.Join(bare, nametransform.DirIVFilename), nil)
++	forgetIV(t, bare)
++	n, _ := create(t, &rn.Node, long)
++	must(t, os.Remove(cipherPath(t, n)+".name"))
++	for _, block := range []int64{0, 3} {
++		tear(t, cipherPath(t, lookup(t, sub, "x")), block)
++	}
++
++	args := Args{}
++	told, _ := listen(t, &args)
++	if got := told(); got != `{"kind":"up","pid":4711}`+"\n" {
++		t.Errorf("the first line is %q", got)
++	}
++	rn = newVolume(t, dir, args)
++	sub = lookup(t, &rn.Node, "data")
++	f = open(t, lookup(t, sub, "x"))
++	for i := 0; i < 3; i++ {
++		read(f, 4096, 0)
++		read(f, 4096, 3*4096)
++		list(t, lookup(t, &rn.Node, "lost"))
++	}
++	list(t, lookup(t, &rn.Node, "bare"))
++	lookup(t, &rn.Node, long)
++	want := `{"kind":"empty","path":"data/x","block":0}
++{"kind":"unreadable","path":"data/x","block":3}
++{"kind":"unreadable","path":"lost/","block":0}
++{"kind":"mended","path":"bare/","block":0}
++{"kind":"mended","path":"` + long + `","block":0}
++`
++	if got := told(); got != want {
++		t.Errorf("told\n%s\nwant\n%s", got, want)
++	}
++	// a minute later it is news again
++	for k := range args.Events.last {
++		args.Events.last[k] = time.Now().Add(-again)
++	}
++	read(f, 4096, 0)
++	if got := told(); got != `{"kind":"empty","path":"data/x","block":0}`+"\n" {
++		t.Errorf("a minute later: told %q", got)
++	}
++}
++
++// A line is never longer than what a pipe takes in one piece, and nothing
++// waits for somebody who doesn't read or is gone.
++func TestXbinEventsNeverWait(t *testing.T) {
++	args := Args{}
++	told, gone := listen(t, &args)
++	told()
++	e := args.Events
++	path := strings.Repeat("Ordner \"ä\"\n/", 1000) + "the end"
++	e.report(eventUnreadable, path, 1)
++	line := told()
++	var ev event
++	if err := json.Unmarshal([]byte(line), &ev); err != nil || len(line) > 4096 || !strings.HasSuffix(line, "\n") || !strings.HasSuffix(ev.Path, "/the end") {
++		t.Errorf("a line of %d bytes for a path of %d, %v: ends with %q", len(line), len(path), err, ev.Path[len(ev.Path)-20:])
++	}
++	for i := 0; i < 900; i++ {
++		e.report(eventUnreadable, fmt.Sprintf("%s%d", strings.Repeat("x", 500), i), 1)
++	}
++	got := told()
++	for _, l := range strings.SplitAfter(got, "\n") {
++		if l != "" && json.Unmarshal([]byte(l), &ev) != nil {
++			t.Errorf("a full pipe got half a line: %q", l)
++		}
++	}
++	if n := strings.Count(got, "\n"); n == 0 || n == 900 {
++		t.Errorf("%d of 900 lines: the pipe was never full", n)
++	}
++	// more files a minute than anybody wants to hear of
++	for i := 0; i < 2*mostLast; i++ {
++		e.report(eventUnreadable, fmt.Sprint(i), 1)
++	}
++	if len(e.last) != mostLast {
++		t.Errorf("%d paths are remembered, want %d", len(e.last), mostLast)
++	}
++	gone()
++	e.last = nil
++	e.report(eventUnreadable, "after the reader is gone", 1)
++}
+diff --git a/internal/fusefrontend/xbin_keyfiles.go b/internal/fusefrontend/xbin_keyfiles.go
+index dd23463..c8d40b7 100644
+--- a/internal/fusefrontend/xbin_keyfiles.go
++++ b/internal/fusefrontend/xbin_keyfiles.go
+@@ -20,6 +20,7 @@ package fusefrontend
+ // ever stored in is touched.
+ 
+ import (
++	"path/filepath"
+ 	"strings"
+ 	"sync"
+ 	"syscall"
+@@ -243,9 +244,13 @@ func (n *Node) readDirIV(dirfd int) ([]byte, error) {
+ 	}
+ 	rn.dirIVLock.Lock()
+ 	defer rn.dirIVLock.Unlock()
+-	if nametransform.DirIVLost(dirfd) && !(rn.mends() && rn.mendDirIV(dirfd)) {
+-		return nil, err
+-	} // else it is mended, or it was just being made
++	if nametransform.DirIVLost(dirfd) { // else it was just being made
++		if !rn.mends() || !rn.mendDirIV(dirfd) {
++			n.report(eventUnreadable)
++			return nil, err
++		}
++		n.report(eventMended)
++	}
+ 	return rn.nameTransform.ReadDirIVAt(dirfd)
+ }
+ 
+@@ -291,6 +296,7 @@ func (n *Node) mendLongName(dirfd int, cName, name string) {
+ 	syscallcompat.Unlinkat(dirfd, cName+nametransform.LongNameSuffix, 0)
+ 	if err := rn.writeLongNameAt(dirfd, cName, name); err == nil {
+ 		tlog.Warn.Printf("%s had lost its name and has it again", cName)
++		rn.args.Events.report(eventMended, filepath.Join(n.Path(), name), 0)
+ 	}
+ }
+ 
+diff --git a/internal/fusefrontend/xbin_sqlite.go b/internal/fusefrontend/xbin_sqlite.go
+index a260005..b4e4ba7 100644
+--- a/internal/fusefrontend/xbin_sqlite.go
++++ b/internal/fusefrontend/xbin_sqlite.go
+@@ -78,7 +78,9 @@ func (f *File) readsEmpty(block int64) (empty bool) {
+ 		empty = dir.putsBack(name, block == theHeader)
+ 	}
+ 	if empty {
+-		tlog.Warn.Printf("ino%d: block #%d can't be read and reads as empty, SQLite mends it", f.qIno.Ino, block)
++		if f.report(eventEmpty, block) {
++			tlog.Warn.Printf("ino%d: block #%d can't be read and reads as empty, SQLite mends it", f.qIno.Ino, block)
++		}
+ 		f.rootNode.reportMitigatedCorruption(name) // for -fsck
+ 	}
+ 	return empty
+diff --git a/mount.go b/mount.go
+index 5fd13fe..12b5ee5 100644
+--- a/mount.go
++++ b/mount.go
+@@ -45,6 +45,16 @@ func doMount(args *argContainer) {
+ 	keepTime() // xbin: before anything waits for the kernel
+ 	// Check mountpoint
+ 	var err error
++	// xbin: whoever wants to be told of events is told now which process this
++	// is. Before anything is started that would hold the fd too (fusermount,
++	// logger).
++	if args.xbin_event_fd > 0 {
++		args._events = &fusefrontend.Events{}
++		if err = args._events.Start(args.xbin_event_fd, os.Getpid()); err != nil {
++			tlog.Fatal.Printf("-xbin-event-fd %d: %v", args.xbin_event_fd, err)
++			os.Exit(exitcodes.Usage)
++		}
++	}
+ 	args.mountpoint, err = filepath.Abs(flagSet.Arg(1))
+ 	if err != nil {
+ 		tlog.Fatal.Printf("Invalid mountpoint: %v", err)
+@@ -318,6 +328,7 @@ func initFuseFrontend(args *argContainer) (rootNode fs.InodeEmbedder, wipeKeys f
+ 		DeterministicNames: args.deterministic_names,
+ 		SingleTenant:       args.xbin_single_tenant,
+ 		ReadOnly:           args.ro,
++		Events:             args._events,
+ 	}
+ 	// confFile is nil when "-zerokey" or "-masterkey" was used
+ 	if confFile != nil {
