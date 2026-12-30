@@ -310,6 +310,9 @@ func (m *Manager) open(h *Held, v Volume, wait time.Duration) (err error) {
 	if err := m.mount(h, v); err != nil {
 		return err
 	}
+	if err := m.refusal(h); err != nil { // an act that came meanwhile goes first
+		return err
+	}
 	if !m.tell(h, v) {
 		return fmt.Errorf("%s: its gocryptfs ended right after the mount", vol.key)
 	}
@@ -532,7 +535,9 @@ func (h *Held) Release() {
 	defer m.mu.Unlock()
 	if h.vol.holds[h] {
 		delete(h.vol.holds, h)
-		h.vol.used = m.now()
+		if h.view != nil { // (who was refused has not used it)
+			h.vol.used = m.now()
+		}
 		m.turn.Broadcast()
 	}
 }

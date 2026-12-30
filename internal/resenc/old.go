@@ -29,7 +29,12 @@ func (m *Manager) Hold(scopeKey, name string) (release func()) {
 	defer m.mu.Unlock()
 	h := &Held{m: m, vol: m.volumeOf(scopeKey, name), who: oldCaller}
 	h.vol.holds[h] = true
-	return sync.OnceFunc(h.Release)
+	return sync.OnceFunc(func() {
+		h.Release()
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		h.vol.used = m.now()
+	})
 }
 
 // Ensure mounts a resource's view, making the volume where there is none,

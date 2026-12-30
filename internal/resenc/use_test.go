@@ -150,6 +150,22 @@ func TestMountedWhileSomebodyHasIt(t *testing.T) {
 	}
 }
 
+// Who is refused has not used the volume: a tile that is disabled, and asked
+// for all the time, doesn't keep its volumes mounted.
+func TestARefusedUseIsNoUse(t *testing.T) {
+	r := newRig(t)
+	r.use(db, "apps/x").Release()
+	for range 10 {
+		r.later(resenc.IdleCheap / 10)
+		if _, err := r.Use(db, "a request", 0, func() error { return errors.New("it is disabled") }); err == nil {
+			t.Fatal("it was let in")
+		}
+	}
+	if got := r.CloseIdle(r.later(0)); len(got) != 1 {
+		t.Errorf("closed %v after its time, in which only refused requests came", got)
+	}
+}
+
 // What a view holds is there again after it was closed.
 func TestWhatIsInIt(t *testing.T) {
 	r := newRig(t)
@@ -277,6 +293,34 @@ func TestActWaits(t *testing.T) {
 	b.Release()
 	if err := <-got; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// An act that comes while a volume is being mounted goes first: who was to get
+// it steps back, and the act needn't wait for him.
+func TestActBeforeAMountUnderWay(t *testing.T) {
+	r := newRig(t)
+	act := make(chan error, 1)
+	r.once("use: mounted, nobody told", func() {
+		go func() {
+			done, err := r.Exclude([]string{"apps~x"}, "a reset", time.Hour)
+			if err == nil {
+				done()
+			}
+			act <- err
+		}()
+		for { // until it has marked itself
+			if _, err := r.Use(files, "a request", 0, func() error { return errors.New("not yet") }); errors.Is(err, resenc.ErrAct) {
+				return
+			}
+			runtime.Gosched()
+		}
+	})
+	if _, err := r.Use(db, "a start", 0, nil); !errors.Is(err, resenc.ErrAct) {
+		t.Errorf("the start: %v", err)
+	}
+	if err := <-act; err != nil {
+		t.Errorf("the act: %v", err)
 	}
 }
 
