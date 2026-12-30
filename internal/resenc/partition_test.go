@@ -12,7 +12,7 @@ import (
 
 // fakeManager is a Manager over a stand-in gocryptfs: a script that logs
 // each run's arguments and, on -init, waits (up to 3 s) until as many inits
-// as want are under way at once before it writes gocryptfs.conf — so two
+// as want are under way at once before it writes the volume's keys — so two
 // volumes' inits succeed only if they run concurrently. Nothing mounts.
 func fakeManager(t *testing.T, want int) (*Manager, func() string) {
 	t.Helper()
@@ -30,7 +30,7 @@ case "$1" in
   i=0
   while [ "$(ls ` + inflight + ` | wc -l)" -lt ` + string(rune('0'+want)) + ` ] && [ $i -lt 60 ]; do sleep 0.05; i=$((i+1)); done
   [ "$(ls ` + inflight + ` | wc -l)" -ge ` + string(rune('0'+want)) + ` ] || exit 1
-  echo '{}' > "$last/gocryptfs.conf" ;;
+  echo '{}' > "$last/gocryptfs.conf"; printf 0123456789abcdef > "$last/gocryptfs.diriv" ;;
 esac
 exit 0
 `

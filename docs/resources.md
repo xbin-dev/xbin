@@ -169,6 +169,18 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   whether it is). If it isn't, a backup brings the file back; nothing else
   does. Of a person's partition the log and the alert say whose it is and
   which resource, never a file.
+- **What is gocryptfs's own in a volume's ciphertext folder**
+  (`data/resources-enc/<scope~key>/<name>/`): `gocryptfs.conf`, the
+  volume's key, wrapped by the vault's; `gocryptfs.diriv`, in each folder,
+  16 bytes the names in it are encrypted with; and `gocryptfs.xbin-undo`, a
+  name xbin's gocryptfs has for blocks that are being written. All else
+  there is what your code stored, under encrypted names. A gocryptfs that
+  doesn't know the last one passes over it, says `could not decrypt entry
+  "gocryptfs.xbin-undo"`, and its `-fsck` counts it as one corrupt entry
+  (exit status 26). A volume whose making was cut short, with a key missing
+  or half written and nothing else in the folder, is made anew at the
+  tile's next start. With anything else in it and no `gocryptfs.conf`
+  nothing is touched, and the tile is held and says why.
 
 `--insecure-vault` (or `--no-auth`) leaves the vault without a key: secrets
 are stored plaintext, and a component that uses a `filesystem`, `sqlite` or

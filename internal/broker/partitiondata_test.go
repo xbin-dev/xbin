@@ -54,7 +54,9 @@ func TestTileHoldsData(t *testing.T) {
 	}
 	// A deployment namespace's volume with a file.
 	vol := filepath.Join(w.root, "data", "resources-enc", deploymentsLevel, escS("apps/x"), "dev", "fs", "files")
-	w.write(map[string]string{mustRel(t, w.root, filepath.Join(vol, "gocryptfs.conf")): "{}"})
+	for _, own := range []string{"gocryptfs.conf", "gocryptfs.conf.tmp", "gocryptfs.diriv", "gocryptfs.xbin-undo"} {
+		w.write(map[string]string{mustRel(t, w.root, filepath.Join(vol, own)): "{}"}) // gocryptfs's own, whatever is in the volume
+	}
 	if s := holds(); s != "" {
 		t.Errorf("an empty deployment volume holds data (%s)", s)
 	}

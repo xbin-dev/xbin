@@ -670,7 +670,7 @@ func newNSBroker(t *testing.T) (*Broker, *nsPlane) {
 }
 
 // nsFakeVolumes stands gocryptfs in for b: a script that logs each run's
-// arguments, makes gocryptfs.conf on -init, claims the single-tenant patch,
+// arguments, makes a volume's own files on -init, claims the single-tenant patch,
 // and marks a "mount" by a file in the mount point, which volumeMounted
 // reads for the test's length. It unseals b's vault (initializing it) and
 // returns the log.
@@ -683,7 +683,7 @@ echo "$@" >> ` + logf + `
 for a; do last=$a; done
 case "$1" in
 -hh) echo "  -xbin-single-tenant"; exit 0 ;;
--init) touch "$last/gocryptfs.conf" ;;
+-init) echo '{}' > "$last/gocryptfs.conf"; printf 0123456789abcdef > "$last/gocryptfs.diriv" ;;
 *) touch "$last/.fake-mounted" ;;
 esac
 exit 0

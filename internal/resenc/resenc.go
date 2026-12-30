@@ -316,6 +316,9 @@ func (m *Manager) Ensure(resID, scopeKey, name string, singleTenant bool) (strin
 		return "", err // ErrSealed when the vault is sealed
 	}
 
+	if err := clearUnmade(acipher); err != nil {
+		return "", fmt.Errorf("gocryptfs mount %s: %w", resID, err)
+	}
 	if _, err := os.Stat(filepath.Join(cipher, "gocryptfs.conf")); err != nil {
 		if err := m.run(pw, "-init", "-q", "-passfile", "/dev/stdin", "-scryptn", volumeScryptN, cipher); err != nil {
 			return "", fmt.Errorf("gocryptfs init %s: %w", resID, err)

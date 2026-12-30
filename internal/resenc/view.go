@@ -18,6 +18,10 @@ import (
 // in the holding area), with resID's key: the volume's ScopeKey and its
 // directory's name. done unmounts it, removes the mountpoint and waits for its
 // gocryptfs to exit. The vault must be unsealed.
+//
+// Where gocryptfs left its undo log the volume wasn't unmounted properly, and
+// only a mount that may write puts right what was being written then: it is
+// mounted that way first, for a moment.
 func (m *Manager) MountView(resID, cipher, mount string) (done func() error, err error) {
 	if m.bin == "" {
 		return nil, errors.New("gocryptfs not available")
@@ -37,11 +41,29 @@ func (m *Manager) MountView(resID, cipher, mount string) (done func() error, err
 		return nil, err
 	}
 	name := filepath.Base(acipher)
-	v := served{scopeKey: strings.TrimSuffix(resID, "/"+name), name: name, cipher: acipher, mount: amount, readOnly: true}
+	v := served{scopeKey: strings.TrimSuffix(resID, "/"+name), name: name, cipher: acipher, mount: amount}
 	done = func() error { return m.takeDown(acipher, amount, busyGrace) }
-	if err := m.start(v, pw); err != nil {
-		_ = os.Remove(amount)
-		return nil, fmt.Errorf("gocryptfs view of %s: %w", resID, mountLimitErr(err))
+	start := func() error {
+		if err := m.start(v, pw); err != nil {
+			_ = os.Remove(amount)
+			return fmt.Errorf("gocryptfs view of %s: %w", resID, mountLimitErr(err))
+		}
+		return nil
+	}
+	if _, err := os.Lstat(filepath.Join(acipher, undoFile)); err == nil {
+		if err := start(); err != nil {
+			return nil, err
+		}
+		if err := done(); err != nil {
+			return nil, err
+		}
+		if err := os.MkdirAll(amount, 0o700); err != nil { // done removed it
+			return nil, err
+		}
+	}
+	v.readOnly = true
+	if err := start(); err != nil {
+		return nil, err
 	}
 	return done, nil
 }

@@ -331,6 +331,7 @@ func discardNew(enc, tmp string) {
 	}
 	for _, f := range []string{
 		filepath.Join(volumeDir, volumeConf),
+		filepath.Join(volumeDir, volumeConf+".tmp"), // (while gocryptfs writes it)
 		filepath.Join(volumeDir, volumeIV),
 		volumeDir,
 		lockName,
