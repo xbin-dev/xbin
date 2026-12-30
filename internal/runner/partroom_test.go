@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -418,8 +419,13 @@ func TestPartitionRoomNow(t *testing.T) {
 	if r := w.r.PartitionRoom("apps/x"); r.Tile.Running != 0 || r.Tile.Fits != 10 || r.All.Fits != 21 || r.Each != 96*mb || r.Tile.Budget != 1<<30 || r.All.Budget != 2<<30 {
 		t.Errorf("nothing runs: %+v", r)
 	}
-	w.r.PartitionVolumes = func(*registry.Component, string) int { return 2 }
+	var asked atomic.Int32
+	w.r.PartitionVolumes = func(*registry.Component, string) int { asked.Add(1); return 2 }
 	w.fill(0, 5)
+	w.fill(0, 5) // each again: they run
+	if n := asked.Load(); n != 5 {
+		t.Errorf("asked %d times how many volumes a person has, for ten requests to five instances; want once each", n)
+	}
 	w.f.advance(partitionSettles)
 	// 9 + 1 + two volumes of 8: 26 MB each
 	r := w.r.PartitionRoom("apps/x")
