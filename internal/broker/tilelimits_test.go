@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -518,6 +519,40 @@ func TestTileLimitsEvents(t *testing.T) {
 	fx.rescan()
 	fx.b.RefreshLimitAsks()
 	expect("a new ask", "apps/notes")
+}
+
+// covers D203 — what a save asks of the machine (its memory, its disk) is for
+// the tiles whose manifests ask for more, however many others there are, and
+// what waits for an approver is what it was.
+func TestASaveAsksTheMachineForTilesThatAskAlone(t *testing.T) {
+	fx := limitsFixture(t)
+	asked, src := 0, fx.b.tl.src
+	was := src.Max
+	src.Max = func(k limits.Kind) int64 { asked++; return was(k) }
+	fx.b.SetLimitSources(src)
+	refresh := func() (int, map[string]int64) {
+		asked = 0
+		fx.b.RefreshLimitAsks()
+		return asked, fx.b.tl.asks
+	}
+	few, pending := refresh() // apps/email asks: 4 GiB of memory, 10 GiB of disk (that quota is its scope's)
+	if len(pending) != 1 || pending["apps/email|memMiB"] != 4096 {
+		t.Fatalf("what waits: %v", pending)
+	}
+	for i := range 40 {
+		fx.write(fmt.Sprintf("many/t%02d/xbin.json", i), `{"runtime":"go"}`)
+	}
+	fx.rescan()
+	if many, pending := refresh(); many != few || len(pending) != 1 {
+		t.Errorf("with forty tiles more that ask for nothing: %d questions, %d before; waiting %v", many, few, pending)
+	}
+	fx.write("many/t07/xbin.json", `{"runtime":"go","limits":{"memory":"3G"}}`)
+	fx.write("many/t08/xbin.json", `{"runtime":"go","vm":{"memory":"2G","vcpus":4}}`)
+	fx.write("apps/email/xbin.json", `{"runtime":"go"}`)
+	fx.rescan()
+	if _, pending := refresh(); !maps.Equal(pending, map[string]int64{"many/t07|memMiB": 3072, "many/t08|vmMemMiB": 2048, "many/t08|vmVCPUs": 4}) {
+		t.Errorf("after two tiles asked and one stopped asking: %v", pending)
+	}
 }
 
 // covers D203 — hits: sticky, coalesced (one save per 10 s at most),
