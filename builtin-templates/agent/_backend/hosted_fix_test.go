@@ -618,6 +618,7 @@ func TestHostingConsentChecks(t *testing.T) {
 	addTeamMember(t, tr, id2, "mallory", roleViewer)
 	ringAudience(t, ag, id2)
 	waitFor(t, "the pause's own timer drops it", func() bool { r, _ := ag.db.hostedRow(id2); return r.State == hostDropped })
+	hostLock(id2)() // the drop goes on after that, under this lock, and needs the test's agent
 }
 
 // TestHostedWakeUp: the host engine's exit leaves a wake-up for what its
