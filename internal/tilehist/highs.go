@@ -1,10 +1,10 @@
 package tilehist
 
 // highs.go: how near the whole server came to its ends, a day at a time
-// (GET /capacity, docs/protocol/runtime.md). For each of a few figures —
-// people's instances, backends, volumes, FUSE mounts, requests a minute,
-// the backends' memory — the highest value of each day and when it was, and
-// for what is counted instead (starts that met a cap) the day's sum:
+// (GET /capacity, docs/protocol/runtime.md). For each of a few figures
+// (people's instances, backends, volumes, FUSE mounts, requests a minute,
+// the backends' memory) the highest value of each day and when it was, and
+// for what is counted instead (how often there was no room) the day's sum:
 // thirty days, today included, a day being one on this machine's clock.
 //
 // Nothing here samples: whoever has a number notes it (NoteHigh, AddCount;
