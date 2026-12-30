@@ -646,10 +646,10 @@ index 0000000..dd23463
 +}
 diff --git a/internal/fusefrontend/xbin_keyfiles_test.go b/internal/fusefrontend/xbin_keyfiles_test.go
 new file mode 100644
-index 0000000..225a43a
+index 0000000..7f6c1cf
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_keyfiles_test.go
-@@ -0,0 +1,582 @@
+@@ -0,0 +1,585 @@
 +package fusefrontend
 +
 +import (
@@ -1006,6 +1006,9 @@ index 0000000..225a43a
 +		cipher := cipherPath(t, d)
 +		if _, err := unix.Getxattr(cipher, "user.xbin.diriv", nil); err == unix.EOPNOTSUPP {
 +			t.Skip("the file system of the tests' folder (TMPDIR) has no user attributes")
++		}
++		if n, errno := d.Listxattr(ctx, make([]byte, 1000)); errno != 0 || n != 0 {
++			t.Errorf("a program sees attributes of a folder that nobody has set: %d bytes, %v", n, errno)
 +		}
 +		spoil(t, filepath.Join(cipher, nametransform.DirIVFilename))
 +		spoil(t, filepath.Join(cipherPath(t, lookup(t, d, "deep")), nametransform.DirIVFilename))
