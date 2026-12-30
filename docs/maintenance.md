@@ -822,12 +822,13 @@ names, are compiled once for the server:
 
 | in `.xbin/cache/go-shared/` | | size |
 |---|---|---|
-| `library-<id>/` | a build cache with all of Go's library | 170 MB |
-| `sqlite-<id>/` | one with SQLite's packages on top (`go-build/`), and their modules (`mod/`) | 350 MB |
+| `library-<go>/` | a build cache with all of Go's library | 170 MB |
+| `sqlite-<version>/` | one version of SQLite: the `go.mod` and `go.sum` it is made from, whose hash is its name, and its sources (`mod/`, a module cache) | 290 MB |
+| `sqlite-<version>/go-build-<go>/` | what those compile to: a build cache beside the library's | 60 MB |
 
-- **Made by xbind itself**, 20 s after a start that finds one missing, for the
-  Go that builds and the operator's `GOFLAGS`, `GOAMD64`, `GOARM64` and
-  `GOEXPERIMENT`, which `<id>` stands for: a confined run that is given nothing
+- **Made by xbind itself**, 20 s after a start that finds a part missing, for
+  the Go that builds and the operator's `GOFLAGS`, `GOAMD64`, `GOARM64` and
+  `GOEXPERIMENT`, which `<go>` stands for: confined runs that are given nothing
   of the workspace, behind everything else (nice 19, first to go when memory
   runs out, in a cgroup leaf of the least weight where cgroups are delegated).
   It takes 33 s and 15 s of processor time on a fast machine, and the largest
@@ -835,7 +836,8 @@ names, are compiled once for the server:
   or less than 3 GB on the drive, it waits. One that can't be made, for
   instance without a network for SQLite's sources, is tried again after ten
   minutes, then ever more rarely. Builds go on without it meanwhile. After an
-  update of the host's Go the new ones are made and the old ones removed.
+  update of the host's Go what the old one compiled is made anew and removed,
+  without a network.
 - **Used through `bx __go-cache`**, which the go command runs in place of its
   cache (`GOCACHEPROG`, Go 1.24 and later): it answers from the shared caches,
   then from the tile's own, and writes into the tile's own alone, in the go
@@ -847,15 +849,20 @@ names, are compiled once for the server:
   or an upgrade would compile the modules of every tile again; it moves when
   another Go builds. `TestSharedGoKeepsAnOldTilesCache` watches over that.
 - **A tile whose go.mod files require SQLite's modules and nothing else** reads
-  them from the shared cache and has no copies of its own.
+  them from here and has no copies of its own. So a version of SQLite is never
+  removed: when a later xbind names another one, tiles with the one before go on
+  being built from it, on a server without a network too
+  (`TestSharedGoOutlivesAVersion`).
 - **Another version of SQLite**: change it in `builtin-templates/agent/go.mod.tile`
   and its `go.sum`, copy the lines into `internal/runner/sqlite/go.mod.txt` and
   `go.sum.txt`, and name it in `docs/resources.md` and in
-  `workspace-template/AGENTS.md`; `TestOneSQLite` compares them.
+  `workspace-template/AGENTS.md`; `TestOneSQLite` compares them. Each server then
+  has both, 350 MB more.
 
-All of it can be deleted while xbind is stopped, and is made again.
-`XBIN_GO_CACHE=own` has each tile use its own caches alone, and makes no shared
-ones.
+All of it can be deleted while xbind is stopped, and is made again; for SQLite's
+sources that takes a network, and so does the next build of a tile that uses
+them. `XBIN_GO_CACHE=own` has each tile use its own caches alone, and makes no
+shared ones.
 
 ## Editing the scaffold: the dev overlay
 

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -105,8 +106,8 @@ func TestSharedGoCachesInTheBackground(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	whole := append(in("library-*"), in("sqlite-*")...)
-	if n := strings.Count(string(log), "compiled once for all tiles"); n != len(whole) {
+	whole := slices.Concat(in("library-*"), in("sqlite-*"), in("sqlite-*/go-build-*"))
+	if n := strings.Count(string(log), "made once for all tiles"); n != len(whole) {
 		t.Errorf("%d were finished, %v have a cache's name", n, whole)
 	}
 }

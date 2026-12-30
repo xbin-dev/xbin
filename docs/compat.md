@@ -1884,9 +1884,12 @@ without it nothing changed.
   finds each tile's caches as it would have written them. Every start builds
   again. A tile that was made in the meantime has only its own packages in its
   cache: its first build there compiles Go's library, as any new tile's did, and
-  one with SQLite downloads that again. `go-shared/` can be deleted. After
+  one with SQLite downloads that again. `go-shared/` can be deleted there. After
   another upgrade a tile's binary is taken only if it is still the one that was
   written down.
+- **SQLite's sources in `go-shared/` stay.** A new tile that uses SQLite and no
+  other downloaded module has no copies of them. Neither another Go on the host
+  nor an xbind that names another version of SQLite takes them away from it.
 
 ## What this does *not* promise
 

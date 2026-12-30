@@ -368,8 +368,8 @@ func (r *Runner) goBuildCmd(c *registry.Component, entry string, g goBuild) (con
 		confine.RW(gocache),  // bind-ok: .xbin/cache/tile/<key>/go-build, made by xbind; a build has it, never its parent
 	}
 	switch u := g.caches; { // where it sees its modules (gocaches.go)
-	case u.constant && u.sources:
-		binds = append(binds, confine.At(u.shared.modules, modulesPath, true)) // bind-ok: the shared modules, under .xbin/cache/go-shared: xbind's own, read-only
+	case u.constant && u.sources != "":
+		binds = append(binds, confine.At(u.sources, modulesPath, true)) // bind-ok: shared modules, under .xbin/cache/go-shared: xbind's own, read-only
 	case u.constant:
 		binds = append(binds, confine.At(modcache, modulesPath, false)) // bind-ok: .xbin/cache/tile/<key>/mod, as go-build
 	default:

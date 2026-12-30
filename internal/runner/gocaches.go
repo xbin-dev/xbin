@@ -53,10 +53,15 @@ type goBuilds struct {
 type cacheUse struct {
 	constant bool        // its modules are at modulesPath
 	shared   sharedPaths // what of the server's caches it asks
-	// sources: the shared modules stand in for the tile's module cache, which
-	// has nothing to add: they are all that the build's go.mod files require.
-	sources bool
+	// sources is the shared module cache that stands in for the tile's own,
+	// which has nothing to add: it holds all that the build's go.mod files
+	// require. "": the tile's own.
+	sources string
 }
+
+// sqliteAt is where a build sees the packages of the version of SQLite that is
+// at i in sharedPaths.sqlite.
+func sqliteAt(i int) string { return helperDir + "/sqlite" + strconv.Itoa(i) }
 
 // modulesAt is where the build sees its modules.
 func (g goBuild) modulesAt() string {
@@ -73,11 +78,11 @@ func (u cacheUse) binds() (out []sandbox.Bind) {
 			confine.At(u.shared.helper, helperDir+"/bx", true),       // bind-ok: the bx beside xbind, the host's
 			confine.At(u.shared.library, helperDir+"/library", true)) // bind-ok: a shared cache under .xbin/cache/go-shared: xbind's own, read-only in every build
 	}
-	if u.constant && u.shared.sqlite != "" {
-		out = append(out, confine.At(u.shared.sqlite, helperDir+"/sqlite", true)) // bind-ok: a shared cache under .xbin/cache/go-shared, as the library
-	}
-	if u.shared.downloads != "" {
-		out = append(out, confine.RO(u.shared.downloads)) // bind-ok: the shared modules' downloads under .xbin/cache/go-shared: xbind's own
+	for i, s := range u.shared.sqlite {
+		if u.constant && s.packages != "" {
+			out = append(out, confine.At(s.packages, sqliteAt(i), true)) // bind-ok: a shared cache under .xbin/cache/go-shared, as the library
+		}
+		out = append(out, confine.RO(s.downloads())) // bind-ok: the shared modules' downloads under .xbin/cache/go-shared: xbind's own
 	}
 	return out
 }
@@ -88,8 +93,8 @@ func (u cacheUse) env(gocache, modcache, proxy string) []string {
 	if u.constant {
 		modcache = modulesPath
 	}
-	if u.shared.downloads != "" {
-		proxy = fileURL(u.shared.downloads) + "," + proxy
+	for _, s := range slices.Backward(u.shared.sqlite) {
+		proxy = fileURL(s.downloads()) + "," + proxy
 	}
 	out := []string{"GOCACHE=" + gocache, "GOMODCACHE=" + modcache, "GOPROXY=" + proxy}
 	if u.shared.library == "" {
@@ -100,8 +105,10 @@ func (u cacheUse) env(gocache, modcache, proxy string) []string {
 		prog += "-keep " // a tile from before: an xbind without shared caches would find Go's library gone
 	}
 	prog += helperDir + "/library"
-	if u.constant && u.shared.sqlite != "" {
-		prog += " " + helperDir + "/sqlite"
+	for i, s := range u.shared.sqlite {
+		if u.constant && s.packages != "" {
+			prog += " " + sqliteAt(i)
+		}
 	}
 	return append(out, prog)
 }
@@ -179,9 +186,14 @@ func (r *Runner) cachesFor(gocache string, w *deps.Work) (u cacheUse, put *modul
 		put = &p
 	}
 	u = cacheUse{constant: p.At == modulesPath, shared: r.sharedPaths()}
-	if u.constant && !p.Own && u.shared.modules != "" && w != nil {
+	if u.constant && !p.Own && w != nil {
 		_, needs := w.Reads()
-		u.sources = !slices.ContainsFunc(needs, func(m string) bool { return !slices.Contains(sqliteModules(), m) })
+		for _, s := range u.shared.sqlite {
+			if !slices.ContainsFunc(needs, func(m string) bool { return !slices.Contains(s.requires, m) }) {
+				u.sources = s.modules
+				break
+			}
+		}
 	}
 	return u, put
 }
@@ -197,8 +209,8 @@ func (r *Runner) cachesFor(gocache string, w *deps.Work) (u cacheUse, put *modul
 // A tile whose own errors read the same is built twice before it hears them.
 func (r *Runner) withLess(c *registry.Component, g *goBuild, said string) bool {
 	switch {
-	case g.caches.sources && strings.Contains(said, "read-only file system"):
-		g.caches.sources = false
+	case g.caches.sources != "" && strings.Contains(said, "read-only file system"):
+		g.caches.sources = ""
 		if p, known := placeOf(g.gocache, goVersion()); known {
 			p.Own = true
 			if err := p.write(g.gocache); err != nil {
@@ -209,7 +221,7 @@ func (r *Runner) withLess(c *registry.Component, g *goBuild, said string) bool {
 		_, line, _ := strings.Cut(said, "GOCACHEPROG")
 		line, _, _ = strings.Cut(line, "\n")
 		slog.Warn("go build: the cache helper failed, this build runs without the shared caches", "component", c.Path, "said", "GOCACHEPROG"+line[:min(len(line), 200)])
-		g.caches.shared, g.caches.sources = sharedPaths{}, false
+		g.caches.shared = g.caches.shared.uncompiled()
 	default:
 		return false
 	}
