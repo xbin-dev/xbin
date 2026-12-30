@@ -32,6 +32,13 @@ func SetBoot(grace, limit time.Duration) (restore func()) {
 	return func() { bootGrace, searchLimit = g, l }
 }
 
+// SetSealWait sets how long a seal waits for a mount that is under way.
+func SetSealWait(d time.Duration) (restore func()) {
+	was := sealWait
+	sealWait = d
+	return func() { sealWait = was }
+}
+
 // SetGraces sets how long a gocryptfs may take to end and how long an unmount
 // that is refused is tried, and answers what puts them back.
 func SetGraces(exit, busy time.Duration) (restore func()) {

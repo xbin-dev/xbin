@@ -804,6 +804,24 @@ func TestSeal(t *testing.T) {
 	r.use(single(db), "apps/x").Release()
 }
 
+// A mount that takes longer than a seal waits (a disk that hangs) is an error
+// of the seal's, and ends what it made as soon as it is through.
+func TestAMountThatOutlivesTheSeal(t *testing.T) {
+	defer resenc.SetSealWait(0)()
+	r := newRig(t)
+	r.once("use: mounted, nobody told", func() {
+		if err := r.UnmountAll(); err == nil || !strings.Contains(err.Error(), key(db)) {
+			t.Errorf("the seal: %v, want that %s is being mounted", err, key(db))
+		}
+	})
+	if _, err := r.Use(db, "a start", 0, nil); !errors.Is(err, resenc.ErrMeanwhile) {
+		t.Errorf("the start: %v", err)
+	}
+	if r.Mounted("apps~x", "db") || r.k.Serves(r.CipherDir("apps~x", "db")) {
+		t.Error("what it mounted stays after the seal")
+	}
+}
+
 // Close is a seal for good.
 func TestCloseIsForGood(t *testing.T) {
 	r := newRig(t)
