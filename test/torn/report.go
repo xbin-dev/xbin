@@ -242,9 +242,15 @@ func syncText(n map[string]int) string {
 	return strings.Join(s, ", ")
 }
 
-// promised is how many syncs more than the old program one step may take.
-func promised(s setting, step string) int {
+// promised is how many syncs more than the old program one step of w may take.
+func promised(w *workload, s setting, step string) int {
 	switch {
+	case w.name == "new folder", w.name == "long name":
+		return 4 // the key file of each new folder or long name, and the folder it is in
+	case step == "mount":
+		return 2 // that of a new volume
+	case w.name == "shrinking" && (step == "shrinking commit" || step == "VACUUM"):
+		return 1 // the end of the journal, before the database gets its new one
 	case s.Journal != "WAL":
 		return 0
 	case step == "checkpoint", step == "close", step == "unmount":
@@ -312,7 +318,7 @@ func bySyncs(w io.Writer, rs []*result, old map[string][]stepSyncs) (over int) {
 				j, y := r.set.cells()
 				row := left(r.w.name, j, y) + fmt.Sprintf("%-32s\t%-44s\t%d\t", k.what, syncText(k.usual), n)
 				if b := before[k.what]; b != nil {
-					more := k.sum > b.sum+k.times*promised(r.set, k.what)
+					more := k.sum > b.sum+k.times*promised(r.w, r.set, k.what)
 					row += fmt.Sprintf("%d\t%s\t", sumOf(b.usual), map[bool]string{false: "yes", true: "NO"}[more])
 					if more {
 						over++

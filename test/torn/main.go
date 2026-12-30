@@ -29,7 +29,7 @@ func main() {
 	bin := flag.String("gocryptfs", os.Getenv("XBIN_GOCRYPTFS"), "the program to judge (XBIN_GOCRYPTFS)")
 	old := flag.String("old", os.Getenv("XBIN_GOCRYPTFS_STOCK"), "a program that must still be able to read the volumes, such as the last release's (XBIN_GOCRYPTFS_STOCK)")
 	full := flag.Bool("full", false, "all workloads with all settings, some 260,000 states")
-	want := flag.String("expect", "auto", "what the program must do: \"safe\" (no state is refused or wrong), \"today\" (some are refused, none is wrong), \"wrong\" (some are wrong: a check of this judge), \"auto\" (safe if it has -xbin-event-fd, today otherwise)")
+	want := flag.String("expect", "auto", "what the program must do: \"safe\" (no state is refused or wrong), \"today\" (some are refused, none is wrong), \"wrong\" (some are wrong: a check of this judge), \"auto\" (safe if it keeps an undo log, today otherwise)")
 	tenant := flag.Bool("single-tenant", false, "mount the volumes with -xbin-single-tenant, as for tiles that run containers")
 	pattern := flag.String("only", "", "only the tasks this regular expression matches, such as \"^small, WAL FULL 4096\"")
 	states := flag.Int("states", 0, "about so many states of each task (0: 70, with -full 1000)")
@@ -102,9 +102,9 @@ func main() {
 			fail(2, "%v", err)
 		}
 		if *want == "auto" {
-			*want = map[bool]string{false: "today", true: "safe"}[o.prog.eventFD]
+			*want = map[bool]string{false: "today", true: "safe"}[o.prog.undo]
 		}
-		fmt.Printf("judged:  %s\n         %s\n         ends with its starter (-xbin-stop-fd): %s, says what it mended (-xbin-event-fd): %s\n", o.prog.bin, o.prog.version, yes(o.prog.stopFD), yes(o.prog.eventFD))
+		fmt.Printf("judged:  %s\n         %s\n         ends with its starter (-xbin-stop-fd): %s, says what it mended (-xbin-event-fd): %s, keeps an undo log (-xbin-no-undo): %s\n", o.prog.bin, o.prog.version, yes(o.prog.stopFD), yes(o.prog.eventFD), yes(o.prog.undo))
 		if *old != "" {
 			if o.old, err = look(*old, dir, *tenant); err != nil {
 				fail(2, "%v", err)
