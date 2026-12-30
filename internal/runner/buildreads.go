@@ -96,7 +96,7 @@ func (r *Runner) readsOf(list []byte, mods []deps.ModuleDir, beyond func(dir str
 		// another module of the workspace could hold the package too, and the
 		// go command looked there: the import would be ambiguous
 		for _, m := range mods {
-			if rest, ok := strings.CutPrefix(p.ImportPath, m.Path+"/"); ok && (p.Module == nil || filepath.Clean(p.Module.Dir) != m.Dir) {
+			if rest, ok := strings.CutPrefix(p.ImportPath+"/", m.Path+"/"); ok && (p.Module == nil || filepath.Clean(p.Module.Dir) != m.Dir) {
 				at := filepath.Join(m.Dir, filepath.FromSlash(rest))
 				b.add(b.dirs, false, at)
 				b.goModsOnWay(at, m.Dir)

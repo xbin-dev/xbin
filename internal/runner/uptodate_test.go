@@ -39,6 +39,7 @@ const upMain = `package main
 import (
 	"embed"
 
+	_ "example.com/dep/more"
 	_ "example.com/dep/sub"
 	_ "x/backend/far/off"
 
@@ -79,8 +80,8 @@ func newUpSpace(t *testing.T) *upSpace {
 	for rel, text := range map[string]string{
 		"xbin.json":        `{"schema":1}`,
 		"apps/x/xbin.json": `{"runtime":"go"}`,
-		"apps/x/go.mod": "module x\n\ngo 1.24\n\nrequire (\n\texample.com/dep v1.0.0\n\texample.com/dep/sub v1.0.0\n\tgithub.com/xbin-dev/xbin/sdk v0.0.0\n)\n\n" +
-			"replace example.com/dep => ./dep\n\nreplace example.com/dep/sub => ./depsub\n",
+		"apps/x/go.mod": "module x\n\ngo 1.24\n\nrequire (\n\texample.com/dep v1.0.0\n\texample.com/dep/more v1.0.0\n\texample.com/dep/sub v1.0.0\n\tgithub.com/xbin-dev/xbin/sdk v0.0.0\n)\n\n" +
+			"replace (\n\texample.com/dep => ./dep\n\texample.com/dep/more => ./depmore\n\texample.com/dep/sub => ./depsub\n)\n",
 		"apps/x/backend/main.go":            upMain,
 		"apps/x/backend/off.go":             "//go:build never\n\npackage main\n\nfunc init() { println(\"never\") }\n",
 		"apps/x/backend/main_test.go":       "package main\n",
@@ -95,7 +96,9 @@ func newUpSpace(t *testing.T) *upSpace {
 		"apps/x/backend/part/part.h":        "#define LEN 0\n",
 		"apps/x/dep/go.mod":                 "module example.com/dep\n",
 		"apps/x/dep/dep.go":                 "package dep\n\nconst Name = \"dep\"\n",
+		"apps/x/dep/more/more.go":           "package more\n",
 		"apps/x/dep/sub/README":             "no package, so far\n",
+		"apps/x/depmore/go.mod":             "module example.com/dep/more\n", // (and no package, so far)
 		"apps/x/depsub/go.mod":              "module example.com/dep/sub\n",
 		"apps/x/depsub/sub.go":              "package sub\n",
 		"apps/x/backend/far/off/off.go":     "package off\n",
@@ -207,6 +210,7 @@ func TestNoBuildWhereNothingChanged(t *testing.T) {
 	looked := map[string][2]string{
 		"a go.mod between a package and its module":     {"apps/x/backend/far/go.mod", "module far\n"},
 		"a package that two modules hold":               {"apps/x/dep/sub/sub.go", "package sub\n"},
+		"…one of them at its root":                      {"apps/x/depmore/more.go", "package more\n"},
 		"a go.mod in the directory of a package of it":  {"apps/x/backend/part/go.mod", "module part\n"},
 		"a go.mod between a package and what it embeds": {"apps/x/backend/deep/go.mod", "module deep\n"},
 	}
