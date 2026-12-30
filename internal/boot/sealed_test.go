@@ -467,9 +467,17 @@ func TestSealedNameShadowingAPIRefusesBoot(t *testing.T) {
 	cfg.Sealed = []sealed.Spec{{Name: "agent", Source: sealedCounter("x")}}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	err = Run(ctx, cfg)
+	st, err := prepare(cfg) // as Run does
+	if err == nil {
+		err = st.serve(ctx)
+	}
 	if err == nil || !strings.Contains(err.Error(), "would shadow xbind's API route") {
 		t.Fatalf("boot with a sealed component named agent: %v", err)
+	}
+	select {
+	case <-st.watchDone:
+	default:
+		t.Error("the watch of the refused boot goes on: it writes into the workspace, which this test is about to remove")
 	}
 }
 
