@@ -8936,3 +8936,7 @@ here: cut from the old end, never reword.
   whole line is refused (a user manager that passes on no `cpu`). It switches limits on at an upgrade, hence the migration note.
   Rejected: moving every process of the base into `init` (in a desktop's or a tmux's scope that is somebody's shell; what is there before xbind starts isn't xbind's to move), and a soft start (a raise for whoever is above the
   limit at the first boot): what a tile held in the version before isn't known, and the alert's one click does it.
+- **D444 What a sandbox is started with is what its spec names, and the init sees to it (2026-12-30).** Found while measuring what a backend costs: a backend held up to fourteen `/dev/net/tun`, none its own. `recvFD` took the TUN that a
+  sandbox's init sends without `MSG_CMSG_CLOEXEC` (since the relay exists, v0.1.0), and the rule "xbind's descriptors are close-on-exec, Go's are" was the only thing between that and the next sandbox's program. The flag is there now; and
+  because one forgotten flag, or a library's (gVisor's eventfd has none), would do it again, `dropForeign` closes in the init, before it starts anything, every descriptor above stderr that is neither close-on-exec nor named in the spec.
+  Rejected: closing all but the named ones (Go's runtime in the init has its own, which are close-on-exec), and a list of what to close (the point is what nobody thought of).

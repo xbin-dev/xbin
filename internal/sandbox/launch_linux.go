@@ -436,7 +436,9 @@ func socketpair() (parent, child *os.File, err error) {
 	return os.NewFile(uintptr(fds[0]), "ctrl-parent"), os.NewFile(uintptr(fds[1]), "ctrl-child"), nil
 }
 
-// recvFD receives a single fd sent with SCM_RIGHTS over a unix socket.
+// recvFD receives a single fd sent with SCM_RIGHTS over a unix socket. It is
+// close-on-exec from the moment it is here: without that every sandbox that
+// was started later held this one's TUN.
 func recvFD(f *os.File) (int, error) {
 	rc, err := f.SyscallConn()
 	if err != nil {
@@ -447,7 +449,7 @@ func recvFD(f *os.File) (int, error) {
 	err = rc.Read(func(sfd uintptr) bool {
 		buf := make([]byte, 16)
 		oob := make([]byte, unix.CmsgSpace(4))
-		_, oobn, _, _, e := unix.Recvmsg(int(sfd), buf, oob, 0)
+		_, oobn, _, _, e := unix.Recvmsg(int(sfd), buf, oob, unix.MSG_CMSG_CLOEXEC)
 		if e == unix.EAGAIN {
 			return false // wait for readability
 		}

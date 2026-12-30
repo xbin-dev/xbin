@@ -5,6 +5,7 @@ package sandbox
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path"
 	"slices"
@@ -26,8 +27,10 @@ import (
 // handAgentFD; the init execs Exe through /proc/self/fd, which a static
 // program needs no open fd for once running); the lock stays inheritable, since fuse-overlayfs holding it
 // is the point. A number the spec names that isn't open fails the start.
-// Then the hostname.
+// What the spec doesn't name is dropped first (dropForeign). Then the
+// hostname.
 func initFDs(s *Spec) error {
+	dropForeign(s)
 	// a hold's socket, the entry pipe's end (WatchEntry: its close at the
 	// entry's exec is what it says) and the detached mounts to attach
 	// (Bind.Mount) are the init's alone: nothing it starts inherits them,
@@ -60,6 +63,38 @@ func initFDs(s *Spec) error {
 		}
 	}
 	return nil
+}
+
+// dropForeign closes what this process was started with and the spec doesn't
+// name. xbind's descriptors are close-on-exec, but for one that a library
+// opens otherwise or that a flag was forgotten on, and such a one is somebody
+// else's: it would go through here into the code this sandbox is for. (The
+// TUN of every running sandbox did: a way into another tile's network.) Go's
+// own descriptors in this process are close-on-exec, which tells them apart.
+func dropForeign(s *Spec) {
+	named := []int{s.CtrlFD, s.AgentFD, s.LockFD, s.ExeFD, s.HoldFD, s.EntryFD}
+	if s.Hold != nil && s.Hold.Volume != nil {
+		named = append(named, s.Hold.Volume.KeyFD)
+	}
+	for _, b := range s.Binds {
+		named = append(named, b.MountFD)
+	}
+	ents, err := os.ReadDir("/proc/self/fd")
+	if err != nil { // (no /proc to look in: whatever lies above them all goes no further)
+		_ = unix.CloseRange(uint(max(2, slices.Max(named))+1), math.MaxInt32, unix.CLOSE_RANGE_CLOEXEC)
+		return
+	}
+	for _, e := range ents {
+		fd, err := strconv.Atoi(e.Name())
+		if err != nil || fd <= 2 || slices.Contains(named, fd) {
+			continue
+		}
+		if flags, err := unix.FcntlInt(uintptr(fd), unix.F_GETFD, 0); err != nil || flags&unix.FD_CLOEXEC != 0 {
+			continue
+		}
+		dbg(s.Debug, "fd %d is not this sandbox's: closed", fd)
+		unix.Close(fd)
+	}
 }
 
 // entryArgv is the argv the init execs the entry with. A namespace-mode

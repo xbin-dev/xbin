@@ -12,6 +12,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-30
 
+- **Security: a sandbox no longer holds the network devices of others**
+  ([changes/2026-12-30-network-devices-of-others.md](changes/2026-12-30-network-devices-of-others.md)).
+  A backend, terminal or agent session with a network of its own has a device that xbind
+  relays for it. Every sandbox that was started later had an open handle on it, in every
+  version up to v0.3.111: a program in one could read what another sent, the token with
+  which a terminal or an agent session calls xbind among it, and send it packets. xbind
+  keeps the handle to itself now, and a sandbox closes whatever it was started with that
+  isn't its own. Nothing changes for tiles; install this version soon.
+
 - **BREAKING: tiles have their limits again where the vault opens by itself**
   ([changes/2026-12-30-limits-with-an-open-vault.md](changes/2026-12-30-limits-with-an-open-vault.md)).
   On a workspace whose passphrase is in its settings, the servers of the encrypted volumes
