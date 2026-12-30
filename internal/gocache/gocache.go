@@ -7,8 +7,8 @@
 // the build compiles goes into the tile's own cache alone.
 //
 // Both kinds have the layout the go command gives its cache
-// (cmd/go/internal/cache), so a cache a tile has from before is used on, and
-// a go command that runs without this program finds the tile's as it left it:
+// (cmd/go/internal/cache): a go command filled the shared ones, and one that
+// runs without this program finds the tile's as it would have left it:
 //
 //	aa/<action>-a   the output that an action made, its size and when
 //	aa/<output>-d   that output
