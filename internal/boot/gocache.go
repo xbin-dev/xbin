@@ -3,7 +3,7 @@ package boot
 // gocache.go — the server's shared Go caches (runner/sharedcache.go): Go's
 // library and SQLite's packages, compiled once for every tile. What there is
 // of them is used from the first build on; what is missing is made in the
-// background, a moment after the start.
+// background, the library a moment after the start.
 
 import (
 	"path/filepath"

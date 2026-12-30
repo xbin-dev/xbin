@@ -2467,13 +2467,13 @@ Lifecycle facts that matter when writing backends:
   binary its last build left while everything that build read is as it was:
   your module's files, the ones you embed and the directories they are in,
   each module it takes from the workspace (another tile's too), the SDK,
-  the `go.mod`, `go.sum` and `go.work` files, the host's Go and the
-  operator's Go settings. It then answers in about 40 ms instead of 130.
-  xbind looks at the files themselves, so a change it didn't see happen
-  counts as well. A file that changed while it was built, or in the 50 ms
-  before, is built once more at the next start. The operator's
-  `XBIN_GO_BUILD=always` has every start run `go build`
-  ([config.md](/docs/config.md)).
+  the `go.mod`, `go.sum` and `go.work` files, and the host's Go. It then
+  answers in about 40 ms instead of 130. xbind looks at the files
+  themselves, so a change it didn't see happen counts as well. A file that
+  changed while it was built, or in the 50 ms before, is built once more at
+  the next start. Every start runs `go build` where the operator says so
+  (`XBIN_GO_BUILD=always`, [config.md](/docs/config.md)) or has settings of
+  his own for Go (`GOFLAGS` and the like).
 - **People see it build** (D196): while a backend is built and then while
   it starts (spawned, not yet healthy), the shell's window for the tile
   says so in its title bar — *Compiling…* (a Go build; *Preparing…* for
