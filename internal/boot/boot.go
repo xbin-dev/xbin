@@ -423,6 +423,7 @@ func (st *State) stepRegistry() error {
 	st.Sbx = sbx.New()
 	st.Run.Sandboxes = st.Sbx
 	st.bootGoVersions() // before any build: an earlier xbind's builds say the check is due (goversions.go)
+	st.bootKernelUse()  // before any backend: what they use that the next release refuses (kerneluse.go)
 	// The deployments plane loads its records before the first Provision
 	// (broker.New), so a pinned primary's code is what the registry composes.
 	dp := &deployments.Plane{Root: st.WS, Reg: reg, Hub: st.Hub, Run: st.Run,
@@ -577,6 +578,7 @@ func (st *State) stepBroker() error {
 		return err
 	}
 	brk.Settings = st.settings // the partitioned tiles' switches (D180), the store the server serves
+	brk.SetKernelUse(st.Run.KernelUse, st.kernelUnwatched)
 	// Tile deployments: the tile-life hooks (transfer, creation, leftovers)
 	// and the server's deployment questions answer from the plane.
 	dp := st.Deployments

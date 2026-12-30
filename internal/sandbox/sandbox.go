@@ -43,6 +43,7 @@ type Handle struct {
 	// entryR, entryW: WatchEntry's pipe, xbind's end and its copy of the
 	// init's (Entered closes that copy: the read then ends with the init's)
 	entryR, entryW *os.File
+	surface        *surfaceWatch // what the program asks of the kernel (Spec.Surface); nil: not asked about
 }
 
 // Entered (Spec.WatchEntry), called once after cmd.Start: a channel closed
@@ -78,6 +79,9 @@ func (h *Handle) NeedsRelay() bool { return h != nil && h.ctrl != nil }
 // maps (via newuidmap) and releases the init, which is blocked waiting for them.
 // No-op (nil-safe) in single-uid mode or off Linux.
 func (h *Handle) SetupUserns() error {
+	if h != nil && h.surface != nil {
+		h.surface.child.Close() // the init has its own by now
+	}
 	if h == nil || h.setup == nil {
 		return nil
 	}
@@ -130,6 +134,9 @@ func (h *Handle) Cleanup() {
 		}
 	}
 	h.entryR, h.entryW = nil, nil
+	if h.surface != nil {
+		h.surface.close()
+	}
 }
 
 // HostResolver is the upstream DNS a relay forwards :53 queries to: the host's
@@ -520,6 +527,13 @@ type Spec struct {
 	// secret masks (unlike a terminal), so no mount/read guard is needed.
 	Containers bool `json:"containers,omitempty"`
 
+	// Surface, when set, has xbind told when a plain backend (Unprivileged,
+	// without FileCaps, NetAdmin or Containers, and not in a VM) uses a kernel
+	// interface that the next release refuses (surface.go). Every call goes on
+	// as without it. Ignored for any other sandbox, and where the kernel
+	// doesn't let a filter ask (SurfaceWatchable).
+	Surface *Surface `json:"surface,omitempty"`
+
 	// TmpfsBytes, when > 0, sizes each tmpfs the init gives the sandbox to
 	// write in — /tmp, /dev/shm and, without an Upper, the root's own
 	// writable layer (and /dev itself to 1 MiB: nodes and links only) —
@@ -612,6 +626,9 @@ type Spec struct {
 	// close-on-exec from the init's start (initFDs), so it closes when the
 	// init execs the entry or ends, and nothing the init starts holds it.
 	EntryFD int `json:"entryFd,omitempty"`
+	// SurfaceFD is the init's end of the socket it hands the filter's
+	// listener over (Surface; 0 = the plain filter), its alone like EntryFD.
+	SurfaceFD int `json:"surfaceFd,omitempty"`
 	// BaseDir is where the init makes the mount point of its private tmpfs
 	// (privateBase): a directory only xbind writes (SetBaseDir), "" = the
 	// temp directory.

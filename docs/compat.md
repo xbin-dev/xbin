@@ -1835,6 +1835,29 @@ a session and in what `POST /clone` made.
 - **Who doesn't:** who may read the nested tile, admins, and the outer tile's own pages,
   backend and build, which read its whole directory as before.
 
+## Kernel interfaces of a tile's backend (announced 2026-12-30)
+
+io_uring, `AF_ALG` sockets and new user namespaces, which a backend may use, are
+refused from the next release on. Rule 11: this release only says who uses them
+([isolation.md](/docs/isolation.md#kernel-interfaces-a-backend-is-about-to-lose),
+[changes/2026-12-30-kernel-interfaces.md](/docs/changes/2026-12-30-kernel-interfaces.md)).
+
+- **On upgrade:** every call works as before. A tile that makes one is named once
+  in an alert of the new kind `kernel-use`, to admins and its managers; an older
+  shell shows it as it shows any alert, with its Dismiss. New beside it:
+  `GET /kernel-use`, `POST /kernel-use/dismiss`, a few lines of `bx doctor`, the
+  file `data/kernel-use.json`.
+- **What differs for a backend:** such a call takes some 10 to 20 microseconds
+  longer, a program can make no more than some 25,000 of them in a second, and one
+  can answer `EINTR` if a signal arrives in that moment and the program's handler
+  was set without `SA_RESTART`. A program with a seccomp listener
+  of its own gets it, as before. If xbind is killed and leaves a backend running,
+  these calls answer `ENOSYS` in it.
+- **Who sees no change:** Node and uvloop, which go on without io_uring and aren't
+  named; tiles with `cap:net-admin` or `cap:containers`; VM backends; terminals,
+  agent sessions, tile sandboxes; a workspace without `--isolate`.
+- **Going back** to an older xbind: it doesn't read the file, and asks nothing.
+
 ## Where `bx preview` leaves its picture
 
 Without `--out`, a `bx preview` that runs inside the workspace writes its picture to

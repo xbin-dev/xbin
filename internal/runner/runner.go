@@ -179,9 +179,7 @@ type Runner struct {
 	// gateway port → host dial target): a terminator tile's ingress-forward
 	// socket, a stream interface's provider port. nil/empty = none.
 	IngressFwd func(c *registry.Component) map[int]string
-	// NetLinks returns a component's lan-ingress legs into provider tiles
-	// (plans/ingress.md ING-6). nil = none.
-	NetLinks func(c *registry.Component) []sandbox.NetLink
+	NetLinks   func(c *registry.Component) []sandbox.NetLink // its lan-ingress legs into provider tiles (plans/ingress.md ING-6); nil = none
 	// Published + HairpinDial wire split-horizon resolution for published
 	// hostnames into each egress relay (plans/ingress.md ING-6): DNS answers
 	// published names with the hairpin VIP, and VIP flows dial the ingress
@@ -205,6 +203,7 @@ type Runner struct {
 	DeploymentHooks                 // installed by the deployments plane; nil-safe (deploy.go)
 	PartitionHooks                  // installed by the identity and data planes; fail-closed (partitions.go)
 	LimitHooks                      // installed by the tile-limits plane; nil-safe (oom.go, D203)
+	SurfaceHooks                    // what backends use that the next release refuses; nil-safe (surface.go)
 	oom             oomState        // oom.go: each leaf's oom_kill count, and its latest kill
 	room            leafRoom        // leafroom.go: the versions living in each leaf, whose cap is the sum of theirs
 	inUse           inUse           // inspect.go: the trees and artifacts generations use

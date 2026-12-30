@@ -164,14 +164,11 @@ func containerDeny() []uint32 {
 	}
 }
 
-// installRestrictNamespaces / installBackendSeccomp / installContainerSeccomp
-// install the respective filter on the calling thread (inherited across
-// execve). Require no_new_privs (init sets it). No-op on architectures
-// without a known syscall table.
+// installRestrictNamespaces / installContainerSeccomp (and
+// installBackendSeccomp, surface_linux.go) install the respective filter on
+// the calling thread (inherited across execve). Require no_new_privs (init
+// sets it). No-op on architectures without a known syscall table.
 func installRestrictNamespaces() error { return installFilter(restrictNSProgram) }
-func installBackendSeccomp() error {
-	return installFilter(func(arch uint32) []bpf.Instruction { return denyProgram(arch, backendDeny()) })
-}
 func installContainerSeccomp() error {
 	return installFilter(func(arch uint32) []bpf.Instruction { return denyProgram(arch, containerDeny()) })
 }
@@ -181,15 +178,10 @@ func installFilter(build func(arch uint32) []bpf.Instruction) error {
 	if !ok {
 		return nil
 	}
-	raw, err := bpf.Assemble(build(arch))
+	prog, err := assembleFilter(build(arch))
 	if err != nil {
-		return fmt.Errorf("assemble seccomp: %w", err)
+		return err
 	}
-	filter := make([]unix.SockFilter, len(raw))
-	for i, ins := range raw {
-		filter[i] = unix.SockFilter{Code: ins.Op, Jt: ins.Jt, Jf: ins.Jf, K: ins.K}
-	}
-	prog := &unix.SockFprog{Len: uint16(len(filter)), Filter: &filter[0]}
 	// The system call itself, not unix.Prctl: a pointer made a uintptr stays
 	// where the kernel will look for it only in the call that takes it (a
 	// Go function in between is somewhere the runtime may move the stack
@@ -198,6 +190,18 @@ func installFilter(build func(arch uint32) []bpf.Instruction) error {
 		return fmt.Errorf("PR_SET_SECCOMP: %w", errno)
 	}
 	return nil
+}
+
+func assembleFilter(p []bpf.Instruction) (*unix.SockFprog, error) {
+	raw, err := bpf.Assemble(p)
+	if err != nil {
+		return nil, fmt.Errorf("assemble seccomp: %w", err)
+	}
+	filter := make([]unix.SockFilter, len(raw))
+	for i, ins := range raw {
+		filter[i] = unix.SockFilter{Code: ins.Op, Jt: ins.Jt, Jf: ins.Jf, K: ins.K}
+	}
+	return &unix.SockFprog{Len: uint16(len(filter)), Filter: &filter[0]}, nil
 }
 
 // dropAllCaps makes a backend truly unprivileged: it drops every capability
