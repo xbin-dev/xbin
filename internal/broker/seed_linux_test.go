@@ -70,9 +70,8 @@ func newConfinedSeedFx(t *testing.T) (f *seedFx, real bool) {
 		return f, false
 	}
 	b := f.b
-	prev := volumeMounted
-	volumeMounted = func(m *resenc.Manager, k resKeys) bool { return m.Mounted(k.DirKey, k.Name) }
-	t.Cleanup(func() { volumeMounted = prev })
+	b.resenc.Close()                 // the stand-in's volumes
+	nsMountPoints = mountPointsUnder // (fakeVolumes puts it back)
 	for _, dir := range []string{filepath.Join(f.root, "data", "resources-enc"), filepath.Join(f.root, ".xbin", "resenc")} {
 		if err := os.RemoveAll(dir); err != nil { // the stand-ins' volumes
 			t.Fatal(err)

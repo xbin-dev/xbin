@@ -15,6 +15,12 @@ import (
 	"time"
 )
 
+func forget(ds []*daemon) {
+	for _, d := range ds {
+		d.Forget()
+	}
+}
+
 // covers L4 (sweep 2026-11-27) — a process whose command line reads as a
 // gocryptfs serving a view's ciphertext (any process can write its own
 // argv; in single-uid mode a sandbox's is xbind's uid) is taken for that
@@ -26,6 +32,7 @@ func TestDaemonsOnIgnoresADecoyInASandbox(t *testing.T) {
 		t.Skip("no python3 for the decoy")
 	}
 	cipher := filepath.Join(t.TempDir(), "cipher")
+	serves := func(pid int) bool { c, _, ok := serving(pid); return ok && c == cipher }
 	start := func(sandboxed bool) *exec.Cmd {
 		t.Helper()
 		c := exec.Command("python3", "-c", "import time; time.sleep(120)", "-fg", cipher, cipher+".mnt")
@@ -39,7 +46,7 @@ func TestDaemonsOnIgnoresADecoyInASandbox(t *testing.T) {
 			t.Skipf("can't start the decoy (sandboxed %v): %v", sandboxed, err)
 		}
 		t.Cleanup(func() { c.Process.Kill(); c.Wait() })
-		for deadline := time.Now().Add(10 * time.Second); !servesCipher(c.Process.Pid, cipher); time.Sleep(5 * time.Millisecond) {
+		for deadline := time.Now().Add(10 * time.Second); !serves(c.Process.Pid); time.Sleep(5 * time.Millisecond) {
 			if time.Now().After(deadline) {
 				t.Fatal("the decoy's command line never showed")
 			}
@@ -57,7 +64,7 @@ func TestDaemonsOnIgnoresADecoyInASandbox(t *testing.T) {
 			t.Fatalf("a sandboxed process with a gocryptfs command line was taken for the view's daemon (pid %d)", d.pid)
 		}
 	}
-	closeDaemons(ds)
+	forget(ds)
 	// F8 (review): said once, for an operator running two xbinds on one
 	// workspace — a daemon there can't be told from a decoy, nor ended
 	if line := logged.String(); strings.Count(line, "another pid namespace") != 1 || !strings.Contains(line, "pid="+strconv.Itoa(decoy.Process.Pid)) {
@@ -66,7 +73,7 @@ func TestDaemonsOnIgnoresADecoyInASandbox(t *testing.T) {
 	// one in xbind's own pid namespace is found, as a real one is
 	own := start(false)
 	ds = daemonsOn(cipher)
-	defer closeDaemons(ds)
+	defer forget(ds)
 	if len(ds) != 1 || ds[0].pid != own.Process.Pid {
 		t.Fatalf("daemons %+v, want the one in xbind's pid namespace (pid %d)", ds, own.Process.Pid)
 	}

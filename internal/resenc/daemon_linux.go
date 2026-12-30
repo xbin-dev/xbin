@@ -5,172 +5,315 @@ package resenc
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
 )
 
-// daemon is one gocryptfs process serving a cipher directory, held by a
-// pidfd (where the kernel has them, 5.3+) so its pid names no other process
-// while xbind waits on it or signals it.
+// daemon is one gocryptfs that serves a volume, held by a pidfd (where the
+// kernel has them, 5.3+), so that its number names no other process while
+// xbind looks at it, waits for it or ends it.
 type daemon struct {
-	pid int
-	fd  int // the pidfd; -1 without one
+	pid         int
+	fd          int    // the pidfd; -1 without one
+	cipher, dir string // as its command line names them
+	dev         uint32 // its view's device, which is also the number of its connection to the kernel; 0: not known
+	conn        uint64 // the inode of that connection's folder in fuseConnections; 0: not known
 }
 
-// daemonsOn finds the gocryptfs processes serving cipher (absolute, clean):
-// this uid's processes whose command line is a serving gocryptfs's — "-fg",
-// which the daemonized child of every mount carries, and cipher as its
-// cipher directory, the second-to-last argument (the mountpoint is the
-// last) — that run in xbind's own pid namespace. It reads /proc: nothing
-// found where it can't. Close them with closeDaemons.
+// serving reads process pid's command line: is it a gocryptfs that serves,
+// and what. The daemon that a mount leaves running has "-fg", its ciphertext
+// as the second-to-last argument, and its mount point as the last.
+func serving(pid int) (cipher, dir string, ok bool) {
+	b, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "cmdline"))
+	if err != nil || len(b) == 0 {
+		return "", "", false
+	}
+	args := strings.Split(strings.TrimSuffix(string(b), "\x00"), "\x00")
+	n := len(args)
+	if n < 4 || !slices.Contains(args[1:n-2], "-fg") {
+		return "", "", false
+	}
+	return filepath.Clean(args[n-2]), args[n-1], true
+}
+
+// daemonOf is process pid as the daemon of a ciphertext that ours names; nil
+// if it is none.
 //
 // A command line is anybody's to write, and in single-uid mode a sandbox's
 // processes are xbind's uid: a decoy in a terminal made every mount of the
 // view wait for it and signal it, 15 s each (sweep 2026-11-27, L4). The pid
 // namespace is not: xbind starts gocryptfs itself, in its own, and every
-// sandbox runs in a new one (sandbox.Launch: CLONE_NEWPID), so a process
-// in any other is never a view's daemon.
-func daemonsOn(cipher string) []daemon {
+// sandbox runs in a new one (sandbox.Launch: CLONE_NEWPID), so a process in
+// any other is never a view's daemon.
+func daemonOf(pid int, ours func(cipher string) bool) *daemon {
+	cipher, dir, ok := serving(pid)
+	if !ok || !ours(cipher) || pid == os.Getpid() {
+		return nil
+	}
+	if fi, err := os.Stat(filepath.Join("/proc", strconv.Itoa(pid))); err != nil || fi.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) {
+		return nil
+	}
+	if !inOurPidNS(pid) {
+		// a decoy in a sandbox — or a gocryptfs another xbind started on
+		// the same ciphertext, which this one can neither tell from a
+		// decoy nor end: one daemon per ciphertext can't be held then
+		slog.Warn("resource encryption: a process in another pid namespace looks like a gocryptfs serving this view's ciphertext; ignored — if another xbind serves this workspace, stop it", "pid", pid, "cipher", cipher)
+		return nil
+	}
+	fd, err := unix.PidfdOpen(pid, 0)
+	switch {
+	case errors.Is(err, unix.ESRCH), errors.Is(err, unix.ENOENT), errors.Is(err, unix.EINVAL):
+		return nil // it ended meanwhile, or is a thread of another process
+	case err != nil:
+		fd = -1 // before Linux 5.3
+	}
+	d := &daemon{pid: pid, fd: fd, cipher: cipher, dir: dir}
+	if c, _, ok := serving(pid); !ok || c != cipher || !inOurPidNS(pid) { // the number was another process's by the time the pidfd was opened
+		d.Forget()
+		return nil
+	}
+	return d
+}
+
+// inOurPidNS reports whether process pid runs in xbind's own pid namespace.
+func inOurPidNS(pid int) bool {
+	own, err := os.Stat("/proc/self/ns/pid")
+	if err != nil {
+		return false
+	}
+	fi, err := os.Stat(filepath.Join("/proc", strconv.Itoa(pid), "ns", "pid"))
+	return err == nil && os.SameFile(fi, own)
+}
+
+// daemonAfter finds the daemon of cipher that the gocryptfs with the number
+// first has just forked. It forks it before anything else, and numbers are
+// given out in their order, so it is one of the next few dozen. Only where it
+// isn't, because the numbers began anew, is every process looked at: that
+// takes 68 ms where there are four thousand.
+func daemonAfter(first int, cipher string) *daemon {
+	ours := func(c string) bool { return c == cipher }
+	for pid := first + 1; pid < first+1000; pid++ {
+		if d := daemonOf(pid, ours); d != nil {
+			return d
+		}
+	}
+	if all := daemons(ours); len(all) > 0 {
+		return all[0]
+	}
+	return nil
+}
+
+// searches counts how often all processes were gone through, for the tests.
+var searches atomic.Int64
+
+// daemonsOn are the gocryptfs that serve cipher, found among all processes.
+func daemonsOn(cipher string) []*daemon { return daemons(func(c string) bool { return c == cipher }) }
+
+// daemons are the gocryptfs that serve a ciphertext which ours names. It goes
+// through every process of the machine: nothing for a mount or an unmount.
+func daemons(ours func(cipher string) bool) (out []*daemon) {
 	ents, err := os.ReadDir("/proc")
 	if err != nil {
 		return nil
 	}
-	uid := uint32(os.Getuid())
-	own, err := os.Stat("/proc/self/ns/pid")
-	if err != nil {
-		return nil
-	}
-	serves := func(pid int) bool { return servesCipher(pid, cipher) && inPidNS(pid, own) }
-	var out []daemon
+	searches.Add(1)
 	for _, e := range ents {
-		pid, err := strconv.Atoi(e.Name())
-		if err != nil || pid <= 0 || pid == os.Getpid() || !servesCipher(pid, cipher) {
-			continue
-		}
-		if fi, err := os.Stat(filepath.Join("/proc", e.Name())); err != nil || fi.Sys().(*syscall.Stat_t).Uid != uid {
-			continue
-		}
-		if !inPidNS(pid, own) {
-			// a decoy in a sandbox — or a gocryptfs another xbind started on
-			// the same ciphertext, which this one can neither tell from a
-			// decoy nor end: one daemon per ciphertext can't be held then
-			slog.Warn("resource encryption: a process in another pid namespace looks like a gocryptfs serving this view's ciphertext; ignored — if another xbind serves this workspace, stop it", "pid", pid, "cipher", cipher)
-			continue
-		}
-		fd, err := unix.PidfdOpen(pid, 0)
-		switch {
-		case errors.Is(err, unix.ESRCH):
-			continue // exited meanwhile
-		case err != nil:
-			fd = -1
-		}
-		if !serves(pid) { // the pid named another process by the time the pidfd opened
-			if fd >= 0 {
-				_ = unix.Close(fd)
+		if pid, err := strconv.Atoi(e.Name()); err == nil && pid > 0 {
+			if d := daemonOf(pid, ours); d != nil {
+				out = append(out, d)
 			}
-			continue
 		}
-		out = append(out, daemon{pid: pid, fd: fd})
 	}
 	return out
 }
 
-// inPidNS reports whether process pid runs in the pid namespace ns is the
-// /proc/<pid>/ns/pid of.
-func inPidNS(pid int, ns os.FileInfo) bool {
-	fi, err := os.Stat(filepath.Join("/proc", strconv.Itoa(pid), "ns", "pid"))
-	return err == nil && os.SameFile(fi, ns)
+// outputFile is a file in memory without a name, for what a gocryptfs says
+// until the view is mounted. It is no pipe, because the daemon keeps it for
+// good where there is no logger to send its messages to: nobody would read
+// them there, and the first one it writes would end it.
+func outputFile() (*os.File, error) {
+	fd, err := unix.MemfdCreate("gocryptfs", unix.MFD_CLOEXEC)
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(fd), "gocryptfs's output"), nil
 }
 
-// servesCipher reports whether process pid's command line is a serving
-// gocryptfs's on cipher (daemonsOn).
-func servesCipher(pid int, cipher string) bool {
-	b, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "cmdline"))
-	if err != nil || len(b) == 0 {
-		return false
-	}
-	args := bytes.Split(bytes.TrimSuffix(b, []byte{0}), []byte{0})
-	if len(args) < 4 || filepath.Clean(string(args[len(args)-2])) != cipher {
-		return false
-	}
-	for _, a := range args[1 : len(args)-2] {
-		if string(a) == "-fg" {
-			return true
+// Stale implements Kernel.
+func (g *gocryptfs) Stale(views string, ciphers ...string) map[string][]Server {
+	for _, mp := range mountsUnder(views) {
+		if err := fusermountU(mp, true); err != nil { // lazy: it may be a dead view
+			slog.Error("resource encryption: a view that an earlier xbind left can't be unmounted", "mount", mp, "err", err)
+			continue
 		}
+		_ = os.Remove(mp)
 	}
-	return false
+	in := func(dirs []string, path string) bool { // by either name of the workspace, if it is reached through a link
+		return slices.ContainsFunc(dirs, func(d string) bool { return covers(d, path) || covers(realPath(d), path) })
+	}
+	out := map[string][]Server{}
+	for _, d := range daemons(func(c string) bool { return in(ciphers, c) }) {
+		// its folder too, which ends the copies of its mount (Unmount): if
+		// it is one of ours, for the command line is the process's own word
+		if in([]string{views}, d.dir) && !isMounted(d.dir) {
+			_ = os.Remove(d.dir)
+		}
+		out[d.cipher] = append(out[d.cipher], d)
+	}
+	return out
 }
 
-// wait reports whether d has exited, waiting for it at most within: on a
-// pidfd, poll wakes at the exit itself.
-func (d daemon) wait(within time.Duration) bool {
-	deadline := time.Now().Add(within)
-	for {
-		left := time.Until(deadline)
+// Alive implements Server.
+func (d *daemon) Alive() bool { return !d.Wait(0) }
+
+// Wait implements Server: on a pidfd, poll wakes at the end itself.
+func (d *daemon) Wait(within time.Duration) bool {
+	for deadline := time.Now().Add(within); ; {
+		left := max(0, time.Until(deadline))
 		if d.fd >= 0 {
-			ms := int(left / time.Millisecond)
-			if ms < 0 {
-				ms = 0
-			}
-			n, err := unix.Poll([]unix.PollFd{{Fd: int32(d.fd), Events: unix.POLLIN}}, ms)
-			switch {
-			case n > 0:
-				return true
-			case errors.Is(err, unix.EINTR) && left > 0:
+			n, err := unix.Poll([]unix.PollFd{{Fd: int32(d.fd), Events: unix.POLLIN}}, int(left/time.Millisecond))
+			if errors.Is(err, unix.EINTR) {
 				continue
-			default:
-				return false
 			}
+			return n > 0
 		}
 		// no pidfd (an old kernel): its pid until it's gone, or names
 		// another process — then it is gone too
 		if err := unix.Kill(d.pid, 0); errors.Is(err, unix.ESRCH) {
 			return true
 		}
-		if left <= 0 {
+		if left == 0 {
 			return false
 		}
 		time.Sleep(min(left, 10*time.Millisecond))
 	}
 }
 
-// signal sends sig to d.
-func (d daemon) signal(sig syscall.Signal) {
-	if d.fd >= 0 {
-		_ = unix.PidfdSendSignal(d.fd, sig, nil, 0)
-		return
+// killGrace is how long a process may take to end that was told to: a moment,
+// but for one that is stuck in the kernel, on a disk that hangs.
+var killGrace = 10 * time.Second
+
+// End implements Server. It has the kernel end the connection first (abort):
+// whoever uses the view gets errors, and the gocryptfs finishes the writes it
+// is at and ends by itself, in a few milliseconds. A SIGKILL can come in the
+// middle of a write and leave a block that never decrypts again: 5 files of
+// 40 that were being written to, where this left none.
+func (d *daemon) End() error {
+	if d.Wait(0) || d.abort() && d.Wait(killGrace) {
+		return nil
 	}
-	_ = unix.Kill(d.pid, sig)
+	if d.fd >= 0 {
+		_ = unix.PidfdSendSignal(d.fd, unix.SIGKILL, nil, 0)
+	} else {
+		_ = unix.Kill(d.pid, unix.SIGKILL)
+	}
+	if d.Wait(killGrace) {
+		return nil
+	}
+	return fmt.Errorf("a gocryptfs (pid %d) doesn't end", d.pid)
 }
 
-// ignores reports whether d ignores sig (its SigIgn in /proc): a gocryptfs
-// given -xbin-stop-fd does SIGTERM. false where it can't be read.
-func (d daemon) ignores(sig syscall.Signal) bool {
-	b, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(d.pid), "status"))
+// fuseConnections is where the kernel lists its FUSE connections, a folder
+// for each, named by the device number of its mount.
+const fuseConnections = "/sys/fs/fuse/connections"
+
+// noteView remembers d's connection from its view, which is mounted at dir.
+func (d *daemon) noteView(dir string) {
+	if is, dev, known := mountRootAt(dir); known && is {
+		d.dev = dev
+		if fi, err := os.Stat(filepath.Join(fuseConnections, strconv.Itoa(int(dev)))); err == nil {
+			d.conn = fi.Sys().(*syscall.Stat_t).Ino
+		}
+	}
+}
+
+// abort has the kernel end d's connection; false where it can't be done. A
+// number is given to another mount once its own is gone, an inode isn't: so
+// the folder is opened, and only written to if it is the one that was noted.
+func (d *daemon) abort() bool {
+	if d.conn == 0 {
+		return false
+	}
+	dir, err := os.Open(filepath.Join(fuseConnections, strconv.Itoa(int(d.dev))))
 	if err != nil {
 		return false
 	}
-	for _, l := range strings.Split(string(b), "\n") {
-		if v, ok := strings.CutPrefix(l, "SigIgn:"); ok {
-			mask, err := strconv.ParseUint(strings.TrimSpace(v), 16, 64)
-			return err == nil && mask&(1<<(uint(sig)-1)) != 0
-		}
+	defer dir.Close()
+	if fi, err := dir.Stat(); err != nil || fi.Sys().(*syscall.Stat_t).Ino != d.conn {
+		return false
 	}
-	return false
+	fd, err := unix.Openat(int(dir.Fd()), "abort", unix.O_WRONLY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return false
+	}
+	defer unix.Close(fd)
+	_, err = unix.Write(fd, []byte("1"))
+	return err == nil
 }
 
-// closeDaemons releases ds's pidfds.
-func closeDaemons(ds []daemon) {
-	for _, d := range ds {
-		if d.fd >= 0 {
-			_ = unix.Close(d.fd)
+// Users implements Server: the first few processes that have the view, by name
+// and number. Mostly it is in their table of mounts, and each mount namespace
+// is looked at once. If it is in none, somebody has only a file or his working
+// folder in it, and what every process has open is looked at, without asking
+// whoever serves it.
+func (d *daemon) Users() (out []string) {
+	ents, err := os.ReadDir("/proc")
+	if err != nil || d.dev == 0 {
+		return nil
+	}
+	const few = 5
+	add := func(proc string) {
+		name, _ := os.ReadFile(filepath.Join(proc, "comm"))
+		out = append(out, strings.TrimSpace(string(name))+" ("+filepath.Base(proc)+")")
+	}
+	line, has := []byte(fmt.Sprintf(" 0:%d ", d.dev)), map[string]bool{}
+	for i := 0; i < len(ents) && len(out) < few; i++ {
+		proc := filepath.Join("/proc", ents[i].Name())
+		ns, err := os.Readlink(filepath.Join(proc, "ns", "mnt"))
+		if err != nil {
+			continue
 		}
+		in, looked := has[ns]
+		if !looked {
+			table, _ := os.ReadFile(filepath.Join(proc, "mountinfo"))
+			in = bytes.Contains(table, line)
+			has[ns] = in
+		}
+		if in {
+			add(proc)
+		}
+	}
+	if len(out) > 0 {
+		return out
+	}
+	for i := 0; i < len(ents) && len(out) < few; i++ {
+		proc := filepath.Join("/proc", ents[i].Name())
+		open, _ := filepath.Glob(filepath.Join(proc, "fd", "*"))
+		if slices.ContainsFunc(append(open, filepath.Join(proc, "cwd")), func(p string) bool {
+			var st unix.Statx_t
+			err := unix.Statx(unix.AT_FDCWD, p, unix.AT_STATX_DONT_SYNC|unix.AT_NO_AUTOMOUNT, 0, &st)
+			return err == nil && st.Dev_major == 0 && st.Dev_minor == d.dev
+		}) {
+			add(proc)
+		}
+	}
+	return out
+}
+
+// Forget implements Server.
+func (d *daemon) Forget() {
+	if d.fd >= 0 {
+		_ = unix.Close(d.fd)
+		d.fd = -1
 	}
 }

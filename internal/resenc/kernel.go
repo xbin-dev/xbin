@@ -1,0 +1,62 @@
+package resenc
+
+// kernel.go: what a Manager does to the machine. In xbind that is gocryptfs,
+// fusermount and /proc (gocryptfs.go); a test puts a stand-in there
+// (resenctest).
+
+import (
+	"os"
+	"time"
+)
+
+// View is a volume to mount: its ciphertext, decrypted, at a folder.
+type View struct {
+	Cipher, Dir  string // absolute
+	Password     string
+	SingleTenant bool // Volume.SingleTenant
+	ReadOnly     bool
+}
+
+// Kernel makes views and takes them away. It is never asked whether one is in
+// use, because it can't know (see the package's comment).
+type Kernel interface {
+	// Mount makes the volume where there is none yet, and mounts its view.
+	// The answer is the gocryptfs that serves it. With an error there is one
+	// only if it was started, serves nobody and can't be ended.
+	Mount(v View) (Server, error)
+	// Unmount takes xbind's mount at dir away, and the folder with it: that
+	// ends the copies of the mount that other namespaces got when they were
+	// made. What a sandbox has bound for itself stays, and is served on. It
+	// is refused while a file of the view is open in xbind's own namespace;
+	// lazily it never is. Where nothing is mounted it does nothing.
+	Unmount(dir string, lazy bool) error
+	// Mounted says whether a view is mounted at dir, whatever state its
+	// gocryptfs is in. It never waits.
+	Mounted(dir string) bool
+	// MountedUnder lists what is mounted at dir and under it. It reads the
+	// machine's table of mounts: nothing for a request.
+	MountedUnder(dir string) []string
+	// Open opens the view at dir. The bare folder under a view that is gone
+	// is an error, never the answer.
+	Open(dir string) (*os.Root, error)
+	// Stale is for the boot: it unmounts what an xbind that was killed left
+	// at or under views, and answers the gocryptfs that still serve a
+	// ciphertext under one of ciphers, by that ciphertext's folder. It reads
+	// the table of mounts and every process of the machine, once.
+	Stale(views string, ciphers ...string) map[string][]Server
+}
+
+// Server is one gocryptfs that was started.
+type Server interface {
+	// Alive says whether it still runs. It never waits.
+	Alive() bool
+	// Wait waits for its end, d at most, and says whether it came.
+	Wait(d time.Duration) bool
+	// End ends it, whoever uses its view: all they have open fails from then
+	// on. An error means that it still runs.
+	End() error
+	// Users names the processes that have its view mounted, for the log.
+	Users() []string
+	// Forget lets go of what asking about it takes. It is called last.
+	Forget()
+}

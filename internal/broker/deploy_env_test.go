@@ -24,6 +24,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/resenc"
+	"github.com/xbin-dev/xbin/internal/resenc/resenctest"
 	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -669,40 +670,36 @@ func newNSBroker(t *testing.T) (*Broker, *nsPlane) {
 	return b, f
 }
 
-// nsFakeVolumes stands gocryptfs in for b: a script that logs each run's
-// arguments, makes gocryptfs.conf on -init, claims the single-tenant patch,
-// and marks a "mount" by a file in the mount point, which volumeMounted
-// reads for the test's length. It unseals b's vault (initializing it) and
-// returns the log.
+// nsFakeVolumes stands gocryptfs and FUSE in for b (resenctest): a view is a
+// plain folder while its volume is mounted. It unseals b's vault
+// (initializing it) and returns what was done to volumes so far, a line each:
+// "init <ciphertext>", "mount [-single-tenant ]<ciphertext>", "unmount
+// <view>".
 func nsFakeVolumes(t *testing.T, b *Broker) (log func() string) {
 	t.Helper()
-	dir := t.TempDir()
-	logf := filepath.Join(dir, "runs.log")
-	script := `#!/bin/sh
-echo "$@" >> ` + logf + `
-for a; do last=$a; done
-case "$1" in
--hh) echo "  -xbin-single-tenant"; exit 0 ;;
--init) touch "$last/gocryptfs.conf" ;;
-*) touch "$last/.fake-mounted" ;;
-esac
-exit 0
-`
-	bin := filepath.Join(dir, "gocryptfs")
-	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	b.resenc = resenc.New(b.Reg.Root, bin, func(label string) ([]byte, error) { return b.barrier.DeriveKey(label) })
-	prev := volumeMounted
-	volumeMounted = func(m *resenc.Manager, k resKeys) bool {
-		_, err := os.Lstat(filepath.Join(m.MountDir(k.DirKey, k.Name), ".fake-mounted"))
-		return err == nil
-	}
-	t.Cleanup(func() { volumeMounted = prev })
+	k := fakeVolumes(t, b, func(label string) ([]byte, error) { return b.barrier.DeriveKey(label) })
 	if err := b.UnsealOrInit("namespace-pass"); err != nil {
 		t.Fatal(err)
 	}
-	return func() string { out, _ := os.ReadFile(logf); return string(out) }
+	return func() string {
+		if done := k.Log(); len(done) > 0 {
+			return strings.Join(done, "\n") + "\n"
+		}
+		return ""
+	}
+}
+
+// nsForget removes a volume, as if it had never been used.
+func nsForget(t *testing.T, b *Broker, dirKey, name string) {
+	t.Helper()
+	done, err := b.resenc.Exclude([]string{dirKey + "/" + name}, "the test", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	if err := os.RemoveAll(b.resenc.CipherDir(dirKey, name)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // nsKV calls a kv handler as p on rest ("res:<scope>/<name>/<key>").
@@ -796,7 +793,7 @@ func TestEnvForPerDeployment(t *testing.T) {
 	}
 	for _, name := range []string{"files", "db", "devonly"} {
 		cipher := filepath.Join(root, "data", "resources-enc", ".deployments", "apps~calendar", "dev", "fs", name)
-		if !strings.Contains(log(), "-init -q -passfile /dev/stdin -scryptn 10 "+cipher+"\n") || !strings.Contains(log(), cipher+" "+ns(name)+"\n") {
+		if !strings.Contains(log(), "init "+cipher+"\nmount "+cipher+"\n") {
 			t.Errorf("dev's %s volume wasn't initialized and mounted on its first use:\n%s", name, log())
 		}
 	}
@@ -1227,12 +1224,10 @@ func TestLiveTargetSaveProvisionsOnlyItsNamespace(t *testing.T) {
 	}
 
 	f.set(t, b, fxCalendar, "", nil) // no record: today's
-	if err := os.RemoveAll(newfs); err != nil {
-		t.Fatal(err)
-	}
+	nsForget(t, b, "apps~calendar", "newfs")
 	before := len(log())
 	save(withNew)
-	if !strings.Contains(log()[before:], "-init -q -passfile /dev/stdin -scryptn 10 "+newfs+"\n") {
+	if !strings.Contains(log()[before:], "init "+newfs+"\n") {
 		t.Errorf("without a record a save provisions main from the work tree:\n%s", log())
 	}
 }
@@ -1285,13 +1280,7 @@ func TestMultiTileScopeDeclarationSource(t *testing.T) {
 // dev's mounted filesystem volume in single-tenant mode; sealing stops a
 // tile whose dev alone uses a file-backed resource.
 func TestNamespaceVolumes(t *testing.T) {
-	derive := func(string) ([]byte, error) { return make([]byte, 32), nil }
-	fake := t.TempDir()
-	bin := filepath.Join(fake, "gocryptfs")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	m := resenc.New(filepath.Join(fake, "ws"), bin, derive)
+	m, _ := resenctest.New(t, t.TempDir(), func(string) ([]byte, error) { return make([]byte, 32), nil })
 	if _, err := m.Ensure(".deployments/apps~cal/dev/fs/files", ".deployments/apps~cal/dev/fs", "files", false); err != nil {
 		t.Errorf("resenc refuses a namespace's directory key: %v", err)
 	}
@@ -1316,7 +1305,7 @@ func TestNamespaceVolumes(t *testing.T) {
 		t.Error("dev is held with its volumes mountable")
 	}
 	for _, name := range []string{"files", "db", "pics", "devonly", "devpics"} {
-		if !strings.Contains(log(), "-init -q -passfile /dev/stdin -scryptn 10 "+ns(name)+"\n") {
+		if !strings.Contains(log(), "init "+ns(name)+"\n") {
 			t.Errorf("the spawn hold didn't mount dev's %s on its first use", name)
 		}
 	}
@@ -1330,12 +1319,7 @@ func TestNamespaceVolumes(t *testing.T) {
 		w := zeroDataCall(t, h, method, rest, body, p)
 		return w.Code, w.Body.String()
 	}
-	mnt := filepath.Join(root, ".xbin", "resenc", ".deployments", "apps~calendar", "dev", "fs")
-	for _, dir := range []string{ns("devpics"), filepath.Join(mnt, "devpics")} { // as if never used
-		if err := os.RemoveAll(dir); err != nil {
-			t.Fatal(err)
-		}
-	}
+	nsForget(t, b, ".deployments/apps~calendar/dev/fs", "devpics")
 	if c, body := blob("GET", "res:apps/calendar/devpics", "", calDev); c != 200 || body != `{"entries":null}`+"\n" {
 		t.Errorf("listing a volume nothing wrote to: %d %s", c, body)
 	}
@@ -1366,8 +1350,7 @@ func TestNamespaceVolumes(t *testing.T) {
 	}
 	b.OnGrantChange = func(string) {}
 	b.grantRestart(registry.Grant{From: fxCalendar, Target: ContainersCap, Role: "writer"})
-	if !strings.Contains(log(), "-xbin-single-tenant "+ns("files")+" "+filepath.Join(mnt, "files")+"\n") ||
-		strings.Contains(log(), "-xbin-single-tenant "+ns("db")) {
+	if !strings.Contains(log(), "mount -single-tenant "+ns("files")+"\n") || strings.Contains(log(), "mount -single-tenant "+ns("db")) {
 		t.Errorf("cap:containers didn't remount dev's filesystem volume, alone, single-tenant:\n%s", log())
 	}
 

@@ -6,70 +6,56 @@ package resenc
 // every view under a holding root taken down before its wipe.
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 // MountView mounts a read-only decrypted view of the ciphertext directory
 // cipher — a held volume, xbind's own — at mount (made here; xbind's own,
 // in the holding area), with resID's key. done unmounts it, removes the
-// mountpoint and waits for its gocryptfs to exit. The vault must be
-// unsealed.
+// mountpoint and waits for its gocryptfs to end. The vault must be unsealed.
+// It is a view for its caller alone, outside of what Use counts.
 func (m *Manager) MountView(resID, cipher, mount string) (done func() error, err error) {
-	if m.bin == "" {
-		return nil, errors.New("gocryptfs not available")
+	if !m.available {
+		return nil, ErrNoGocryptfs
 	}
-	acipher, amount := absPath(cipher), absPath(mount)
-	if _, err := os.Lstat(filepath.Join(acipher, "gocryptfs.conf")); err != nil {
+	v := View{Cipher: absPath(cipher), Dir: absPath(mount), ReadOnly: true}
+	if _, err := os.Lstat(filepath.Join(v.Cipher, confFile)); err != nil {
 		return nil, fmt.Errorf("%s holds no volume key: %w", cipher, err)
 	}
-	if err := endStale(acipher, amount); err != nil {
+	if v.Password, err = m.password(resID); err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(amount, 0o700); err != nil {
-		return nil, err
-	}
-	pw, err := m.password(resID)
+	server, err := m.kernel.Mount(v)
 	if err != nil {
-		return nil, err
-	}
-	args := []string{"-ro", "-q", "-passfile", "/dev/stdin"}
-	var extra []*os.File
-	if m.supportsStopFD() {
-		r, err := stopFD()
-		if err != nil {
-			return nil, err
-		}
-		args, extra = append(args, "-xbin-stop-fd", "3"), []*os.File{r}
-	}
-	if err := m.runWith(pw, extra, append(args, acipher, amount)...); err != nil {
-		_ = os.Remove(amount)
+		_ = os.Remove(v.Dir)
 		return nil, fmt.Errorf("gocryptfs view of %s: %w", resID, mountLimitErr(err))
 	}
-	return func() error { return m.takeDown(acipher, amount, busyGrace) }, nil
+	return func() error {
+		if err := m.unmountDir(v.Dir, busyGrace); err != nil {
+			return err
+		}
+		defer server.Forget()
+		if !server.Wait(exitGrace) {
+			return server.End() // who had it was to be done with it
+		}
+		return nil
+	}, nil
 }
 
 // UnmountUnder takes down every mount at dir or under it (absolute): a
 // view a crash left over a holding root. One mountinfo read, never a walk;
 // a mount that stays is an error.
 func UnmountUnder(dir string) error {
-	abs := absPath(dir)
-	for _, mp := range mountsUnder(abs) {
-		if mp != abs && !strings.HasPrefix(mp, abs+string(os.PathSeparator)) {
-			continue
-		}
+	for _, mp := range mountsUnder(dir) {
 		if err := fusermountU(mp, true); err != nil { // lazy: it may be a dead FUSE endpoint
 			return err
 		}
-		_, _ = removeMountpoint(mp)
+		_ = os.Remove(mp)
 	}
-	for _, mp := range mountsUnder(abs) {
-		if mp == abs || strings.HasPrefix(mp, abs+string(os.PathSeparator)) {
-			return fmt.Errorf("%s is still mounted", mp)
-		}
+	if left := mountsUnder(dir); len(left) > 0 {
+		return fmt.Errorf("%s is still mounted", left[0])
 	}
 	return nil
 }

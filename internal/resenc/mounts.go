@@ -6,61 +6,73 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
-	"io/fs"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
-	"time"
 )
 
-// refusedUnmount is told of each refused try (tests).
-var refusedUnmount = func(mount string) {}
-
-// freeUnmount unmounts mount (never lazily), trying again while it is
-// refused, for grace at most; its error is the last refusal, and mount is
-// then still mounted.
-func freeUnmount(mount string, grace time.Duration) error {
-	end := time.Now().Add(grace)
-	for pause := 5 * time.Millisecond; ; pause = min(2*pause, 100*time.Millisecond) {
-		err := fusermountU(mount, false)
-		if err == nil || !isMounted(mount) {
-			return nil
-		}
-		refusedUnmount(mount)
-		if time.Now().Add(pause).After(end) {
-			return err
-		}
-		time.Sleep(pause)
+// Unmount implements Kernel.
+//
+// Removing the folder ends the view in every mount namespace, not only in
+// xbind's. Each sandbox that was started while it was mounted has a copy of
+// the mount on that folder: in the old root it detached, locked in its user
+// namespace, or carried in by a terminal's recursive bind of the workspace.
+// The kernel (since 3.18) detaches all namespaces' mounts on a folder that is
+// removed. Otherwise the gocryptfs would serve those copies until the last
+// such sandbox ends. A sandbox's own bind of the view is on a folder of its
+// own and stays.
+func (g *gocryptfs) Unmount(dir string, lazy bool) error {
+	if !isMounted(dir) {
+		return nil
 	}
+	if err := fusermountU(dir, lazy); err != nil && isMounted(dir) {
+		return err
+	}
+	if err := os.Remove(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
+		// written into in this very moment: the next mount moves it aside (bareFolder)
+		slog.Warn("resource encryption: the folder of an unmounted view stays, so copies of its mount in sandboxes may keep its gocryptfs running", "mount", dir, "err", err)
+	}
+	return nil
 }
 
-// removeMountpoint removes the directory of a view xbind no longer mounts
-// (true when there was one to remove). That ends the view in every mount
-// namespace, not only xbind's: each sandbox started while it was mounted
-// holds a copy of the mount on that directory — in the old root it
-// detached, locked in its user namespace, or carried in by a terminal's
-// recursive workspace bind — and the kernel (since 3.18) detaches every
-// namespace's mounts on a directory that is removed. Without it the
-// gocryptfs keeps serving those copies until the last such sandbox exits,
-// and the view's next mount starts a second one on the same ciphertext
-// (I2). A sandbox's own bind of the view, on a directory of its root,
-// stays: an instance still using it keeps working. Ensure makes the
-// directory again. One something wrote into while unmounted isn't empty
-// and stays, with what it holds: an error.
-func removeMountpoint(mount string) (bool, error) {
-	err := os.Remove(mount)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
+// Mounted implements Kernel.
+func (g *gocryptfs) Mounted(dir string) bool { return isMounted(dir) }
+
+// MountedUnder implements Kernel.
+func (g *gocryptfs) MountedUnder(dir string) []string { return mountsUnder(dir) }
+
+// Open implements Kernel: what it looks at is the folder it opened, not what
+// is at the path by now.
+func (g *gocryptfs) Open(dir string) (*os.Root, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
 	}
-	return err == nil, err
+	f, err := root.Open(".")
+	if err == nil {
+		is, _, known := mountRootOf(f)
+		if !known {
+			is = inTable(dir)
+		}
+		if !is {
+			err = fmt.Errorf("%s: no view is mounted there", dir)
+		}
+		_ = f.Close()
+	}
+	if err != nil {
+		_ = root.Close()
+		return nil, err
+	}
+	return root, nil
 }
 
 // IsMountPoint reports whether dir is itself a mount point (an encrypted
 // view is up there), not the bare directory under it: the runner's check
-// before it binds a user partition's volume into a sandbox.
+// before it binds a volume into a sandbox.
 func IsMountPoint(dir string) bool { return isMounted(dir) }
 
 // isMounted reports whether something is mounted at dir. It costs one call
@@ -75,9 +87,17 @@ func isMounted(dir string) bool {
 }
 
 // inTable is isMounted by the table of mounts.
-func inTable(dir string) bool {
-	abs, err := filepath.Abs(dir)
-	return err == nil && slices.Contains(mountsUnder(""), abs)
+func inTable(dir string) bool { return slices.Contains(mountsUnder(dir), realPath(dir)) }
+
+// realPath is dir as the table of mounts names it, where the way to it leads
+// through a link (a workspace that is one). dir itself isn't looked at: it
+// can be a view that answers nobody.
+func realPath(dir string) string {
+	dir = absPath(dir)
+	if up, err := filepath.EvalSymlinks(filepath.Dir(dir)); err == nil {
+		return filepath.Join(up, filepath.Base(dir))
+	}
+	return dir
 }
 
 // tableReads counts how often the table of mounts was read (TableReads).
@@ -87,26 +107,24 @@ var tableReads atomic.Int64
 // mounts: what a test looks at that wants no request to do it.
 func TableReads() int64 { return tableReads.Load() }
 
-// mountsUnder returns current mount points; if prefix != "", only those under it.
-func mountsUnder(prefix string) []string {
+// mountsUnder lists what is mounted at dir and under it, by its real path.
+func mountsUnder(dir string) []string {
 	tableReads.Add(1)
 	f, err := os.Open("/proc/self/mountinfo")
 	if err != nil {
 		return nil
 	}
 	defer f.Close()
+	dir = realPath(dir)
 	var out []string
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64*1024), 1<<20)
 	for sc.Scan() {
 		// mountinfo field 5 (index 4) is the mount point, octal-escaped.
-		fields := strings.Fields(sc.Text())
-		if len(fields) < 5 {
-			continue
-		}
-		mp := unescapeMountField(fields[4])
-		if prefix == "" || strings.HasPrefix(mp, prefix) {
-			out = append(out, mp)
+		if fields := strings.Fields(sc.Text()); len(fields) > 4 {
+			if mp := unescapeMountField(fields[4]); covers(dir, mp) {
+				out = append(out, mp)
+			}
 		}
 	}
 	return out
@@ -133,7 +151,13 @@ func unescapeMountField(s string) string {
 	return b.String()
 }
 
+// unmounting is a place for each fusermount that may run at once: a seal of a
+// thousand volumes starts sixteen, not a thousand.
+var unmounting = make(chan struct{}, 16)
+
 func fusermountU(dir string, lazy bool) error {
+	unmounting <- struct{}{}
+	defer func() { <-unmounting }()
 	bin := "fusermount3"
 	if _, err := exec.LookPath(bin); err != nil {
 		bin = "fusermount"

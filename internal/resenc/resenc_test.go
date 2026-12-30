@@ -120,12 +120,14 @@ func grepNames(t *testing.T, dir, needle string) bool {
 	return found
 }
 
+func supportsSingleTenant(g *gocryptfs) bool { g.probe(); return g.single }
+
 // The vendored gocryptfs must carry the xbin single-tenant patch — a stock
 // binary would leave container-store resources permanently held. Probing is
 // pure exec (no FUSE), so this runs everywhere bin/gocryptfs exists.
 func TestSingleTenantSupport(t *testing.T) {
 	m, _ := testManager(t)
-	if !m.SupportsSingleTenant() {
+	if g := m.kernel.(*gocryptfs); !supportsSingleTenant(g) {
 		t.Fatal("bin/gocryptfs lacks -xbin-single-tenant — hack/gocryptfs-patches not applied? (rebuild: make gocryptfs)")
 	}
 	// And an unsupported binary must refuse a single-tenant Ensure loudly.
@@ -149,7 +151,7 @@ func TestMountDeniedHint(t *testing.T) {
 	t.Cleanup(func() { apparmorProfile = old })
 	apparmorProfile = profile
 
-	m := New(root, "", nil)
+	m := &gocryptfs{root: root}
 	denied := "exit status 19: /usr/bin/fusermount3: mount failed: Permission denied\nfs.Mount failed: fusermount exited with code 256"
 	hint := m.mountDeniedHint(denied)
 	for _, want := range []string{
@@ -252,6 +254,7 @@ func TestCloseUnmountsAll(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
+	defer SetGraces(0, 0)() // the file stays open
 	m.Close()
 	for _, mp := range []string{free, busy} {
 		if isMounted(mp) {

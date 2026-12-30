@@ -92,7 +92,7 @@ func TestStartingVersionHasWhatItDeclares(t *testing.T) {
 		t.Errorf("main's remap %v, want none: every path at itself", remap)
 	}
 	for _, name := range []string{"extra", "dir", "shots"} {
-		if !strings.Contains(log(), " "+mount(name)+"\n") {
+		if !strings.Contains(log(), "mount "+filepath.Join(b.Reg.Root, "data", "resources-enc", "apps~calendar", name)+"\n") {
 			t.Errorf("%s wasn't mounted before the start:\n%s", name, log())
 		}
 	}

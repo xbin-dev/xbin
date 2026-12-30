@@ -1,15 +1,21 @@
 package resenc
 
-// gocryptfs.go: the program itself: which one, what it understands, how it is
-// started.
+// gocryptfs.go: the Kernel of a running xbind. Which gocryptfs, what it
+// understands, how it is started, and what is made ready for it.
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
+	"time"
 )
 
 // Resolve finds the gocryptfs binary: $XBIN_GOCRYPTFS, a copy bundled next to
@@ -44,7 +50,201 @@ func isExecutable(p string) bool {
 // a 256-bit HKDF subkey of the vault DEK, so stretching it buys nothing,
 // while the default (16) costs ~0.3 s and 64 MiB on every init and mount.
 // Existing volumes keep theirs, which their gocryptfs.conf says.
-const volumeScryptN = "10"
+const volumeScryptN = 10
+
+// mountLimit is how long gocryptfs may take to mount a volume, and to make it
+// first where there is none. Then it is ended, and whoever waits for the
+// volume gets an error. A variable, for tests.
+var mountLimit = 60 * time.Second
+
+// gocryptfs is the Kernel made of the program itself, fusermount and /proc.
+type gocryptfs struct {
+	root string // the workspace
+	bin  string // "" = there is none
+
+	// what the binary understands, read once from its long help: our
+	// patched build has -xbin-single-tenant and -xbin-stop-fd, a stock or
+	// distro gocryptfs neither
+	helpOnce       sync.Once
+	single, stopFD bool
+}
+
+func (g *gocryptfs) probe() {
+	g.helpOnce.Do(func() {
+		if g.bin == "" {
+			return
+		}
+		out, _ := exec.Command(g.bin, "-hh").CombinedOutput() // exec-ok: gocryptfs's own help, no workspace input
+		g.single = strings.Contains(string(out), "xbin-single-tenant")
+		g.stopFD = strings.Contains(string(out), "xbin-stop-fd")
+	})
+}
+
+// Mount implements Kernel. The caller has made sure that no gocryptfs serves
+// the ciphertext.
+func (g *gocryptfs) Mount(v View) (Server, error) {
+	g.probe()
+	if v.SingleTenant && !g.single {
+		return nil, fmt.Errorf("this gocryptfs (%s) lacks -xbin-single-tenant, which container-store resources need — rebuild it (make build / hack/build-gocryptfs.sh), or point XBIN_GOCRYPTFS at the xbin-built binary", g.bin)
+	}
+	if !v.ReadOnly {
+		if err := os.MkdirAll(v.Cipher, 0o700); err != nil {
+			return nil, err
+		}
+	}
+	if err := g.bareFolder(v.Dir); err != nil {
+		return nil, err
+	}
+	end := time.Now().Add(mountLimit)
+	if _, err := os.Stat(filepath.Join(v.Cipher, confFile)); err != nil && !v.ReadOnly {
+		if _, err := g.run(end, v.Password, nil, "-init", "-q", "-passfile", "/dev/stdin", "-scryptn", strconv.Itoa(volumeScryptN), v.Cipher); err != nil {
+			return nil, fmt.Errorf("init: %w", err)
+		}
+	}
+	first, err := g.start(v, end)
+	if err != nil {
+		return g.afterFailure(v, err)
+	}
+	d := daemonAfter(first, v.Cipher)
+	if d == nil || !isMounted(v.Dir) {
+		if d != nil {
+			d.Forget()
+		}
+		return g.afterFailure(v, errors.New("gocryptfs said that the view is mounted, and it isn't"))
+	}
+	d.noteView(v.Dir)
+	return d, nil
+}
+
+// start mounts v's view, by end: gocryptfs forks the daemon that will serve
+// it, waits until the view is mounted, and ends. The answer is the number of
+// the process that was started; the daemon has one shortly after it
+// (daemonAfter).
+func (g *gocryptfs) start(v View, end time.Time) (first int, err error) {
+	args := []string{"-q", "-passfile", "/dev/stdin"}
+	if v.ReadOnly {
+		args = append(args, "-ro")
+	}
+	if v.SingleTenant {
+		args = append(args, "-xbin-single-tenant")
+	}
+	var extra []*os.File
+	if g.stopFD {
+		// the stop signal is not the view's end (stopFD): xbind ends it
+		r, err := stopFD()
+		if err != nil {
+			return 0, err
+		}
+		args, extra = append(args, "-xbin-stop-fd", "3"), []*os.File{r}
+	}
+	return g.run(end, v.Password, extra, append(args, v.Cipher, v.Dir)...)
+}
+
+// errTooLong: gocryptfs was ended because it took longer than mountLimit.
+var errTooLong = errors.New("gocryptfs didn't answer in time and was ended")
+
+// run runs gocryptfs with the password on its standard input and extra files
+// from descriptor 3 on, and answers its process number. One that isn't
+// through by end is ended, along with the daemon it forked.
+func (g *gocryptfs) run(end time.Time, pw string, extra []*os.File, args ...string) (pid int, err error) {
+	cmd := exec.Command(g.bin, args...) // exec-ok: gocryptfs on cipher dirs under data/ — xbind-only, never sandbox-writable
+	cmd.Stdin = strings.NewReader(pw)   // -passfile /dev/stdin reads one line
+	out, err := outputFile()
+	if err != nil {
+		return 0, err
+	}
+	defer out.Close()
+	cmd.Stdout, cmd.Stderr = out, out
+	cmd.ExtraFiles = extra
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // a group of its own, which the daemon leaves once it is mounted
+	if err := cmd.Start(); err != nil {
+		return 0, err
+	}
+	pid = cmd.Process.Pid
+	ended := make(chan error, 1)
+	go func() { ended <- cmd.Wait() }()
+	select {
+	case err = <-ended:
+	case <-time.After(time.Until(end)):
+		_ = syscall.Kill(-pid, syscall.SIGKILL)
+		select {
+		case <-ended:
+		case <-time.After(killGrace): // it is stuck in the kernel; it does nothing any more once it leaves it
+		}
+		return pid, fmt.Errorf("%w (%v)", errTooLong, mountLimit)
+	}
+	if err != nil {
+		said, _ := io.ReadAll(io.NewSectionReader(out, 0, 64<<10))
+		return pid, fmt.Errorf("%v: %s", err, strings.TrimSpace(string(said)))
+	}
+	return pid, nil
+}
+
+// afterFailure is Mount's answer when the mount failed with err: what of it
+// may be there is taken away again, and the reason is said in words.
+func (g *gocryptfs) afterFailure(v View, err error) (Server, error) {
+	out := err.Error()
+	if v.SingleTenant && strings.Contains(out, "user_allow_other") {
+		// fusermount3 gates -allow_other (implied by single-tenant mode)
+		// behind /etc/fuse.conf for non-root; the system installer
+		// enables it, user installs need it enabled once by root.
+		err = fmt.Errorf("%w — container-store mounts need the line `user_allow_other` in /etc/fuse.conf (root: `echo user_allow_other >> /etc/fuse.conf`)", err)
+	}
+	if hint := g.mountDeniedHint(out); hint != "" {
+		err = fmt.Errorf("%w — %s", err, hint)
+	}
+	if !errors.Is(err, errTooLong) && !isMounted(v.Dir) {
+		return nil, err // it has said itself that it didn't mount
+	}
+	if uerr := fusermountU(v.Dir, true); uerr != nil && isMounted(v.Dir) {
+		slog.Error("resource encryption: a mount that failed is still there", "mount", v.Dir, "err", uerr)
+	}
+	for _, d := range daemonsOn(v.Cipher) {
+		if eerr := d.End(); eerr != nil {
+			return d, fmt.Errorf("%w; %w", err, eerr)
+		}
+		d.Forget()
+	}
+	return nil, err
+}
+
+// bareFolder makes dir, the empty folder that a view is mounted on.
+//
+// What is mounted there already is no view of the Manager's: an earlier
+// xbind left it and the boot couldn't unmount it. It goes, or nothing mounts.
+//
+// Files in it are plain text. Somebody went by the view's path while the view
+// was down (a program that makes its data folder again, a copy that was
+// overtaken by a seal), and gocryptfs mounts on no folder that isn't empty.
+// They are somebody's, so they are moved aside and never deleted.
+func (g *gocryptfs) bareFolder(dir string) error {
+	if isMounted(dir) {
+		if err := fusermountU(dir, true); err != nil {
+			return fmt.Errorf("something is mounted at %s: %w", dir, err)
+		}
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	ents, err := os.ReadDir(dir)
+	if err != nil || len(ents) == 0 {
+		return err
+	}
+	rel, err := filepath.Rel(absPath(g.root), dir)
+	if err != nil {
+		return err
+	}
+	rel = strings.TrimPrefix(filepath.ToSlash(rel), ".xbin/resenc/")
+	aside := filepath.Join(g.root, ".xbin", "resenc-left", time.Now().Format("20060102-150405.000000")+"-"+strings.ReplaceAll(rel, "/", "+"))
+	if err := os.MkdirAll(filepath.Dir(aside), 0o700); err != nil {
+		return err
+	}
+	if err := os.Rename(dir, aside); err != nil {
+		return fmt.Errorf("%s holds files that were written while its volume wasn't mounted, and they can't be moved aside: %w", dir, err)
+	}
+	slog.Error("resource encryption: files were written, unencrypted, to the folder of a volume that wasn't mounted. They were moved aside: look at them, put what is missing back through the tile, then delete them", "from", dir, "to", aside)
+	return os.Mkdir(dir, 0o700)
+}
 
 // apparmorProfile is where Ubuntu keeps AppArmor's profile for fusermount3
 // (a var so tests can point it elsewhere).
@@ -57,49 +257,19 @@ var apparmorProfile = "/etc/apparmor.d/fusermount3"
 // can't mount encrypted resources — and the tiles using them stay held —
 // until a local rule allows its resenc dir. "" when the output isn't that
 // denial or the host has no such profile.
-func (m *Manager) mountDeniedHint(out string) string {
+func (g *gocryptfs) mountDeniedHint(out string) string {
 	if !strings.Contains(out, "fusermount") || !strings.Contains(out, "mount failed: Permission denied") {
 		return ""
 	}
 	if _, err := os.Stat(apparmorProfile); err != nil {
 		return ""
 	}
-	dir := filepath.Join(m.root, ".xbin", "resenc")
-	if abs, err := filepath.Abs(dir); err == nil {
-		dir = abs
-	}
+	dir := absPath(filepath.Join(g.root, ".xbin", "resenc"))
 	return fmt.Sprintf("AppArmor's fusermount3 profile (%s) most likely refused the mount point: it allows FUSE mounts only under home dirs, /mnt, /media and /tmp. "+
 		"Fix: re-run the installer (deploy/install.sh allows this workspace), or as root add "+
 		"`mount fstype=@{fuse_types} options=(nosuid,nodev) options in (ro,rw,noatime,dirsync,nodiratime,noexec,sync) -> \"%s/**/\",` and `umount \"%s/**/\",` "+
 		"to /etc/apparmor.d/local/fusermount3, run `apparmor_parser -r %s` and restart xbind (/docs/resources.md, Encryption at rest)",
 		apparmorProfile, dir, dir, apparmorProfile)
-}
-
-// SupportsSingleTenant reports whether the gocryptfs binary carries the xbin
-// single-tenant patch (probed once via its long help text).
-func (m *Manager) SupportsSingleTenant() bool {
-	m.probeHelp()
-	return m.stSupport
-}
-
-// supportsStopFD reports whether the gocryptfs binary has -xbin-stop-fd
-// (hack/gocryptfs-patches/0003): a view it serves then outlives the service
-// manager's stop signal, and ends when xbind unmounts it or is gone.
-func (m *Manager) supportsStopFD() bool {
-	m.probeHelp()
-	return m.stopFlags
-}
-
-// probeHelp reads, once, which of xbin's flags the binary understands.
-func (m *Manager) probeHelp() {
-	m.helpOnce.Do(func() {
-		if m.bin == "" {
-			return
-		}
-		out, _ := exec.Command(m.bin, "-hh").CombinedOutput() // exec-ok: gocryptfs's own help, no workspace input
-		m.stSupport = strings.Contains(string(out), "xbin-single-tenant")
-		m.stopFlags = strings.Contains(string(out), "xbin-stop-fd")
-	})
 }
 
 // The stop pipe (D274): every view's gocryptfs gets its read end as
@@ -110,7 +280,7 @@ func (m *Manager) probeHelp() {
 // the view is open in xbind's own namespace at that moment (a backup
 // reading it), it unmounts lazily and exits, and every backend still
 // saving into the view on its own stop signal gets ENOTCONN. With the flag
-// xbind ends a view (Unmount, Close) after the backends that use it. The
+// xbind ends a view (Exclude, Close) after the backends that use it. The
 // write end is xbind's for its whole life, close-on-exec, so no child of
 // xbind holds it: its end of file is xbind gone — a crash, a SIGKILL — and
 // each view then unmounts as a stock one does on the signal, rather than
@@ -125,18 +295,4 @@ var stopPipe struct {
 func stopFD() (*os.File, error) {
 	stopPipe.once.Do(func() { stopPipe.r, stopPipe.w, stopPipe.err = os.Pipe() })
 	return stopPipe.r, stopPipe.err
-}
-
-func (m *Manager) run(pw string, args ...string) error { return m.runWith(pw, nil, args...) }
-
-// runWith is run with extra files inherited from fd 3 on.
-func (m *Manager) runWith(pw string, extra []*os.File, args ...string) error {
-	cmd := exec.Command(m.bin, args...) // exec-ok: gocryptfs on cipher dirs under data/ — xbind-only, never sandbox-writable
-	cmd.Stdin = strings.NewReader(pw)   // -passfile /dev/stdin reads one line
-	cmd.ExtraFiles = extra
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
-	}
-	return nil
 }

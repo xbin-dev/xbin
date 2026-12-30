@@ -1,169 +1,15 @@
 package resenc
 
 import (
-	"crypto/sha256"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
 
-// fakeManager is a Manager over a stand-in gocryptfs: a script that logs
-// each run's arguments and, on -init, waits (up to 3 s) until as many inits
-// as want are under way at once before it writes gocryptfs.conf — so two
-// volumes' inits succeed only if they run concurrently. Nothing mounts.
-func fakeManager(t *testing.T, want int) (*Manager, func() string) {
-	t.Helper()
-	dir := t.TempDir()
-	logf, inflight := filepath.Join(dir, "runs.log"), filepath.Join(dir, "inflight")
-	if err := os.MkdirAll(inflight, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	script := `#!/bin/sh
-echo "$@" >> ` + logf + `
-for a; do last=$a; done
-case "$1" in
--init)
-  touch ` + inflight + `/$$
-  i=0
-  while [ "$(ls ` + inflight + ` | wc -l)" -lt ` + string(rune('0'+want)) + ` ] && [ $i -lt 60 ]; do sleep 0.05; i=$((i+1)); done
-  [ "$(ls ` + inflight + ` | wc -l)" -ge ` + string(rune('0'+want)) + ` ] || exit 1
-  echo '{}' > "$last/gocryptfs.conf" ;;
-esac
-exit 0
-`
-	bin := filepath.Join(dir, "gocryptfs")
-	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	m := New(t.TempDir(), bin, func(label string) ([]byte, error) {
-		h := sha256.Sum256([]byte(label))
-		return h[:], nil
-	})
-	return m, func() string { b, _ := os.ReadFile(logf); return string(b) }
-}
-
 const partKey = ".partitions/apps~docs/main/u-0123456789abcdef0123456789abcdef/fs"
-
-// covers PD-48 — volumes lock per (directory key, name), not manager-wide:
-// two people's volumes initialize at the same time (the stand-in's inits
-// each wait for the other). Every new volume is initialized with -scryptn 10:
-// a partition's, main's, a deployment's.
-func TestPartitionVolumesInitConcurrently(t *testing.T) {
-	m, log := fakeManager(t, 2)
-	other := strings.Replace(partKey, "u-0123", "u-9999", 1)
-	var wg sync.WaitGroup
-	errs := make([]error, 2)
-	for i, key := range []string{partKey, other} {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			_, errs[i] = m.Ensure(key+"/db", key, "db", false)
-		}()
-	}
-	wg.Wait()
-	for i, err := range errs {
-		if err != nil {
-			t.Fatalf("volume %d: %v (inits didn't overlap: one lock for every volume?)", i, err)
-		}
-	}
-	runs := log()
-	if n := strings.Count(runs, "-init -q -passfile /dev/stdin -scryptn 10 "); n != 2 {
-		t.Errorf("partition inits with -scryptn 10: %d\n%s", n, runs)
-	}
-
-	m2, log2 := fakeManager(t, 1)
-	for _, key := range []string{"apps~docs", ".deployments/apps~docs/dev/fs"} {
-		if _, err := m2.Ensure(key+"/db", key, "db", false); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if runs := log2(); strings.Count(runs, "-init -q -passfile /dev/stdin -scryptn 10 ") != 2 || strings.Count(runs, "-init") != 2 {
-		t.Errorf("main's and a deployment's inits:\n%s", runs)
-	}
-	// An initialized volume isn't initialized again.
-	if _, err := m2.Ensure("apps~docs/db", "apps~docs", "db", false); err != nil || strings.Count(log2(), "-init") != 2 {
-		t.Errorf("a second Ensure re-inits: %v\n%s", err, log2())
-	}
-}
-
-// covers PD-48 — the refcounted idle unmount: a user partition's view is
-// unmounted once nobody has held it for the idle period and the caller's
-// keep doesn't claim it; a hold keeps it; main's and a deployment's views
-// are never unmounted for idleness.
-func TestPartitionVolumeIdleUnmount(t *testing.T) {
-	m, _ := fakeManager(t, 1)
-	for _, key := range []string{partKey, "apps~docs", ".deployments/apps~docs/dev/fs"} {
-		if _, err := m.Ensure(key+"/db", key, "db", false); err != nil {
-			t.Fatal(err)
-		}
-	}
-	mounted := func() string {
-		var out []string
-		for _, mt := range m.Mounts() {
-			out = append(out, mt.ScopeKey)
-		}
-		return strings.Join(out, ",")
-	}
-	all := mounted()
-	now := time.Now()
-	release := m.Hold(partKey, "db")
-	if got := m.UnmountIdle(now.Add(2*time.Hour), time.Hour, nil); len(got) != 0 {
-		t.Fatalf("unmounted while held: %+v", got)
-	}
-	release()
-	release() // idempotent
-	if got := m.UnmountIdle(time.Now().Add(30*time.Minute), time.Hour, nil); len(got) != 0 {
-		t.Fatalf("unmounted before the idle period: %+v", got)
-	}
-	keep := func(scopeKey, _ string) bool { return scopeKey == partKey }
-	if got := m.UnmountIdle(time.Now().Add(2*time.Hour), time.Hour, keep); len(got) != 0 {
-		t.Fatalf("unmounted what keep claims: %+v", got)
-	}
-	// keep restarted its clock: idle only an hour after the instance stopped.
-	if got := m.UnmountIdle(time.Now().Add(150*time.Minute), time.Hour, nil); len(got) != 0 {
-		t.Fatalf("unmounted within an hour of its instance's stop: %+v", got)
-	}
-	// Every Ensure is a use, a mounted view's too (and Touch, the broker's
-	// short-circuit): the clock restarts.
-	m.used[mkey(partKey, "db")] = time.Now().Add(-3 * time.Hour)
-	if _, err := m.Ensure(partKey+"/db", partKey, "db", false); err != nil {
-		t.Fatal(err)
-	}
-	if got := m.UnmountIdle(time.Now().Add(30*time.Minute), time.Hour, nil); len(got) != 0 {
-		t.Fatalf("unmounted right after an Ensure: %+v", got)
-	}
-	m.used[mkey(partKey, "db")] = time.Now().Add(-3 * time.Hour)
-	m.Touch(partKey, "db")
-	if got := m.UnmountIdle(time.Now().Add(30*time.Minute), time.Hour, nil); len(got) != 0 {
-		t.Fatalf("unmounted right after a Touch: %+v", got)
-	}
-	got := m.UnmountIdle(time.Now().Add(4*time.Hour), time.Hour, nil)
-	if len(got) != 1 || got[0].ScopeKey != partKey {
-		t.Fatalf("idle unmount: %+v (mounted before: %s)", got, all)
-	}
-	if left := mounted(); strings.Contains(left, ".partitions") || !strings.Contains(left, "apps~docs") || !strings.Contains(left, ".deployments") {
-		t.Errorf("left mounted: %s", left)
-	}
-	// It mounts again on its next use.
-	if _, err := m.Ensure(partKey+"/db", partKey, "db", false); err != nil || !strings.Contains(mounted(), ".partitions") {
-		t.Errorf("remount: %v (%s)", err, mounted())
-	}
-	// Expire (a backup's one pass): nothing while held; released and
-	// expired, the view is due at once.
-	release = m.Hold(partKey, "db")
-	m.Expire(partKey, "db")
-	release()
-	if got := m.UnmountIdle(time.Now().Add(time.Minute), time.Hour, nil); len(got) != 0 {
-		t.Fatalf("expired while held: %+v", got)
-	}
-	m.Expire(partKey, "db")
-	if got := m.UnmountIdle(time.Now(), time.Hour, nil); len(got) != 1 || strings.Contains(mounted(), ".partitions") {
-		t.Fatalf("an expired view: %+v (%s)", got, mounted())
-	}
-}
 
 // covers PD-48 — the directory keys resenc takes: main's (one segment), a
 // deployment's, and now a user partition's; nothing else.
@@ -216,24 +62,29 @@ func TestPartitionVolumeRoundTrip(t *testing.T) {
 	}
 }
 
-// covers PD-48 I2 — a use racing the idle unmount: once UnmountIdle judged
-// a view due (under its lock) the view is going away, so Touch answers
-// false and leaves the clock, and the use Ensures it instead — which waits
-// on that lock and mounts it again — rather than handing out a view about
-// to be unmounted.
-func TestTouchWhileTakingDown(t *testing.T) {
-	const key = ".partitions/apps~x/main/u-alice/fs"
-	m := New(t.TempDir(), "", nil)
-	k := mkey(key, "db")
-	m.mounts[k] = m.MountDir(key, "db")
-	if !m.Touch(key, "db") || m.used[k].IsZero() {
-		t.Fatal("a mounted view's Touch")
+// Dear volumes and cheap ones: what their gocryptfs.conf says about the
+// stretching of the password decides, and how many mount at a time.
+func TestKinds(t *testing.T) {
+	dir := t.TempDir()
+	for conf, want := range map[string]int{
+		`{"ScryptObject":{"N":1024}}`: cheap, `{"ScryptObject":{"N":2048}}`: dear, `{"ScryptObject":{"N":65536}}`: dear, `not JSON`: cheap, ``: cheap,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, confFile), []byte(conf), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := kindOf(dir); got != want {
+			t.Errorf("%s: kind %d, want %d", conf, got, want)
+		}
 	}
-	m.downing[k], m.used[k] = true, time.Time{}
-	if m.Touch(key, "db") || !m.used[k].IsZero() {
-		t.Error("Touch of a view the idle unmount is taking down")
+	if got := kindOf(filepath.Join(dir, "none")); got != cheap {
+		t.Errorf("one that isn't there yet: kind %d", got)
 	}
-	if m.Touch(key, "files") {
-		t.Error("Touch of a view that isn't mounted")
+	was := runtime.GOMAXPROCS(0)
+	defer runtime.GOMAXPROCS(was)
+	for cpus, want := range map[int]int{1: 2, 8: 2, 32: 8} {
+		runtime.GOMAXPROCS(cpus)
+		if got := mountPlaces(); got[cheap] != want || got[dear] != 2 {
+			t.Errorf("on %d processors %d and %d mount at a time, want %d and 2", cpus, got[cheap], got[dear], want)
+		}
 	}
 }

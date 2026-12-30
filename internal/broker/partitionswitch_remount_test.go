@@ -66,7 +66,7 @@ func TestPartitionSwitchRemountsMain(t *testing.T) {
 		if why := f.b.EncryptionHoldReason("apps/docs"); why != "" {
 			t.Errorf("%s: the tile's instance at today's keys is held: %s", what, why)
 		}
-		if !strings.Contains(ran, "-init") || !strings.Contains(ran, "/.xbin/resenc/apps~docs/files") {
+		if files := "/data/resources-enc/apps~docs/files\n"; !strings.Contains(ran, "init "+f.b.Reg.Root+files) || !strings.Contains(ran, "\nmount "+f.b.Reg.Root+files) {
 			t.Errorf("%s: no fresh volume was made and mounted: %q", what, ran)
 		}
 	}

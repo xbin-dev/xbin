@@ -13,7 +13,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/backup"
 	"github.com/xbin-dev/xbin/internal/registry"
-	"github.com/xbin-dev/xbin/internal/resenc"
+	"github.com/xbin-dev/xbin/internal/resenc/resenctest"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -42,16 +42,22 @@ func safetyArchive(t *testing.T, m backup.Manifest, entries ...archiveEntry) *by
 	return &buf
 }
 
-// fakeResEnc points the broker's resource mounts at plain directories: a
-// gocryptfs stand-in that "inits" and "mounts" by exiting 0, so Ensure hands
-// back the mount dir without FUSE.
+// fakeResEnc stands gocryptfs and FUSE in for b, whose views are plain folders
+// then (resenctest), with a vault that is always open.
 func fakeResEnc(t *testing.T, b *Broker) {
 	t.Helper()
-	bin := filepath.Join(t.TempDir(), "gocryptfs")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	b.resenc = resenc.New(b.Reg.Root, bin, func(string) ([]byte, error) { return make([]byte, 32), nil })
+	fakeVolumes(t, b, func(string) ([]byte, error) { return make([]byte, 32), nil })
+}
+
+// fakeVolumes is fakeResEnc with the keys of derive.
+func fakeVolumes(t *testing.T, b *Broker, derive func(label string) ([]byte, error)) *resenctest.Kernel {
+	t.Helper()
+	m, k := resenctest.New(t, b.Reg.Root, derive)
+	b.resenc = m
+	prev := nsMountPoints
+	nsMountPoints = func(dir string) ([]string, error) { return k.MountedUnder(dir), nil } // (looks at devices: these have none)
+	t.Cleanup(func() { nsMountPoints = prev })
+	return k
 }
 
 // outsideUntouched fails if anything but want lives in dir.
@@ -155,9 +161,16 @@ func TestRestoreNeverFollowsPlantedSymlinks(t *testing.T) {
 		b := testBroker(t)
 		fakeResEnc(t, b)
 		outside := t.TempDir()
-		mdir := b.resenc.MountDir(util.ScopeKey(comp), "db")
+		k, err := b.resKeys(resTarget{Scope: comp, Name: "db"}, util.MainDeployment)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mdir, err := b.resenc.Ensure(k.FSLabel, k.DirKey, k.Name, false)
+		if err != nil {
+			t.Fatal(err)
+		}
 		mustSymlink(t, outside, filepath.Join(mdir, "sub"))
-		_, err := b.restore(comp, safetyArchive(t, man, archiveEntry{"data/sqlite/db/sub/pwned", "x"}), nil)
+		_, err = b.restore(comp, safetyArchive(t, man, archiveEntry{"data/sqlite/db/sub/pwned", "x"}), nil)
 		outsideUntouched(t, outside, nil)
 		if err != nil {
 			t.Fatalf("restore: %v", err)

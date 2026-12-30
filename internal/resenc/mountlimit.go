@@ -108,31 +108,6 @@ func mountLimitErr(err error) error {
 		err, ErrMountLimit, is, how)
 }
 
-// noteLimit is mountLimitErr for volume k's failed mount, remembered until
-// one of it works (AtMountLimit).
-func (m *Manager) noteLimit(k string, err error) error {
-	err = mountLimitErr(err)
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if !errors.Is(err, ErrMountLimit) {
-		delete(m.refused, k)
-		return err
-	}
-	if m.refused == nil {
-		m.refused = map[string]bool{}
-	}
-	m.refused[k] = true
-	return err
-}
-
-// AtMountLimit reports whether the last try to mount a volume was refused at
-// the server's limit: what a tile that waits for it can say.
-func (m *Manager) AtMountLimit(scopeKey, name string) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.refused[mkey(scopeKey, name)]
-}
-
 // Most is the most views at once, and when that was.
 type Most struct {
 	N  int
@@ -141,8 +116,8 @@ type Most struct {
 
 // counted notes that a view was mounted (m.mu held).
 func (m *Manager) counted() {
-	if n := len(m.mounts); n > m.most.N {
-		m.most = Most{n, time.Now()}
+	if m.up > m.most.N {
+		m.most = Most{m.up, m.now()}
 	}
 }
 
@@ -151,8 +126,8 @@ func (m *Manager) counted() {
 func (m *Manager) Count() (now int, most Most) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	now, most = len(m.mounts), m.most
-	m.most = Most{now, time.Now()}
+	now, most = m.up, m.most
+	m.most = Most{now, m.now()}
 	return now, most
 }
 

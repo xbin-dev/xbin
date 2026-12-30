@@ -3,16 +3,24 @@
 package resenc
 
 import (
-	"syscall"
+	"os"
 	"time"
 )
 
-// daemon is a gocryptfs process serving a cipher directory; only Linux
-// finds them (daemon_linux.go).
-type daemon struct{ pid int }
+// daemon is a gocryptfs that serves a volume. Only Linux finds them and holds
+// on to them (daemon_linux.go).
+type daemon struct{}
 
-func daemonsOn(string) []daemon            { return nil }
-func (daemon) wait(time.Duration) bool     { return true }
-func (daemon) signal(syscall.Signal)       {}
-func (daemon) ignores(syscall.Signal) bool { return false }
-func closeDaemons([]daemon)                {}
+var killGrace = 10 * time.Second
+
+func daemonAfter(int, string) *daemon                            { return &daemon{} }
+func daemonsOn(string) []*daemon                                 { return nil }
+func outputFile() (*os.File, error)                              { return os.CreateTemp("", "gocryptfs-") }
+func (g *gocryptfs) Stale(string, ...string) map[string][]Server { return nil }
+
+func (*daemon) noteView(string)         {}
+func (*daemon) Alive() bool             { return true }
+func (*daemon) Wait(time.Duration) bool { return true }
+func (*daemon) End() error              { return nil }
+func (*daemon) Users() []string         { return nil }
+func (*daemon) Forget()                 {}
