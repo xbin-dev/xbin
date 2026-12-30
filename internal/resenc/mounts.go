@@ -10,7 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -56,27 +58,38 @@ func removeMountpoint(mount string) (bool, error) {
 	return err == nil, err
 }
 
-// isMounted reports whether dir is a mount point (scans mountinfo).
 // IsMountPoint reports whether dir is itself a mount point (an encrypted
 // view is up there), not the bare directory under it: the runner's check
 // before it binds a user partition's volume into a sandbox.
 func IsMountPoint(dir string) bool { return isMounted(dir) }
 
+// isMounted reports whether something is mounted at dir. It costs one call
+// (mountRootAt), so a request may ask it. Only a kernel that can't say has
+// its table of mounts read instead, which grows with every mount of the
+// machine: 2 ms at a thousand volumes, 44 at twenty thousand.
 func isMounted(dir string) bool {
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return false
+	if is, _, known := mountRootAt(dir); known {
+		return is
 	}
-	for _, mp := range mountsUnder("") {
-		if mp == abs {
-			return true
-		}
-	}
-	return false
+	return inTable(dir)
 }
+
+// inTable is isMounted by the table of mounts.
+func inTable(dir string) bool {
+	abs, err := filepath.Abs(dir)
+	return err == nil && slices.Contains(mountsUnder(""), abs)
+}
+
+// tableReads counts how often the table of mounts was read (TableReads).
+var tableReads atomic.Int64
+
+// TableReads is how often this process has read the machine's table of
+// mounts: what a test looks at that wants no request to do it.
+func TableReads() int64 { return tableReads.Load() }
 
 // mountsUnder returns current mount points; if prefix != "", only those under it.
 func mountsUnder(prefix string) []string {
+	tableReads.Add(1)
 	f, err := os.Open("/proc/self/mountinfo")
 	if err != nil {
 		return nil
