@@ -459,7 +459,7 @@ func (r *Runner) startDeployment(c *registry.Component, dep, bin string, gen int
 			r.sbxFail(c, sbx.Start, err)
 			return nil, fmt.Errorf("sandbox: %w", err)
 		}
-		cleanup = sb.Cleanup
+		cleanup = func() { sb.Cleanup(); r.vmRelease(sock) } // what the launch made, and the memory a VM was given
 	} else {
 		if c.CodeRoot != "" { // no mount namespace shows a checkpoint at c.Dir (D119h)
 			return nil, fmt.Errorf("%s: a checkpoint runs only in a sandbox (--isolate)", c.Path)
@@ -486,6 +486,7 @@ func (r *Runner) startDeployment(c *registry.Component, dep, bin string, gen int
 
 	logf, err := os.OpenFile(sp.log, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
+		cleanup()
 		return nil, err
 	}
 	fmt.Fprintf(logf, "--- gen %d start %s ---\n", gen, time.Now().Format(time.RFC3339))
@@ -496,7 +497,6 @@ func (r *Runner) startDeployment(c *registry.Component, dep, bin string, gen int
 	if err := cmd.Start(); err != nil {
 		logf.Close()
 		cleanup()
-		r.vmRelease(sock)
 		r.sbxFail(c, sbx.Start, err)
 		return nil, fmt.Errorf("start backend: %w", err)
 	}
@@ -506,7 +506,6 @@ func (r *Runner) startDeployment(c *registry.Component, dep, bin string, gen int
 		_ = cmd.Wait()
 		logf.Close()
 		cleanup()
-		r.vmRelease(sock)
 		r.sbxFail(c, sbx.Start, err)
 		return nil, fmt.Errorf("start backend: %w", err)
 	}
@@ -629,7 +628,6 @@ func (r *Runner) startDeployment(c *registry.Component, dep, bin string, gen int
 		}
 		r.noteExit(c, dep, inst, logf) // its OOM kills read, then its own deployment's leaf alone (oom.go)
 		cleanup()                      // remove the sandbox spec temp file (init self-removes; this is a backstop)
-		r.vmRelease(sock)
 		logf.Close()
 		r.Auth.RevokeInstance(token)
 		close(inst.waitCh)
