@@ -37,6 +37,19 @@ def dump(c, skip):
     return f"{len(tables)} tables, {total} rows, {h.hexdigest()[:24]}"
 
 
+def change(c, longer):
+    qs = ["BEGIN IMMEDIATE"]
+    for (t,) in c.execute("SELECT name FROM pragma_table_list WHERE schema='main' AND type='table' AND name NOT LIKE 'sqlite_%'").fetchall():
+        sets = []
+        for (n,) in c.execute(f"SELECT name FROM pragma_table_info('{t}') WHERE upper(type)='TEXT' AND pk=0").fetchall():
+            to = f"\"{n}\"||'x'" if longer else f'substr("{n}",1,length("{n}")-1)'
+            sets.append(f"\"{n}\"=CASE WHEN \"{n}\"<>'' THEN {to} ELSE \"{n}\" END")
+        if sets:
+            qs.append(f'UPDATE "{t}" SET ' + ", ".join(sets))
+    for q in qs + ["COMMIT"]:
+        c.execute(q)
+
+
 def first(c, q):
     rows = c.execute(q).fetchall()
     return " ".join("<nil>" if v is None else str(v) for v in rows[0]) if rows else ""
@@ -93,6 +106,8 @@ def work(rq, rp):
         rp["text"] = dump(conns[rq["conn"]], rq.get("skip") or [])
     elif do == "check":
         rp["text"] = first(conns[rq["conn"]], "PRAGMA integrity_check(5)")
+    elif do == "change":
+        change(conns[rq["conn"]], rq.get("size", 0) > 0)
     else:
         files(rq, rp)
 

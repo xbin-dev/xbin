@@ -147,23 +147,25 @@ func main() {
 	if err != nil {
 		fail(2, "%v", err)
 	}
-	mine, backs := apartFrom(rs, goBack)
+	mine, atOnce := apartFrom(rs, goBackAtOnce)
+	mine, backs := apartFrom(mine, goBack)
 	byTask(os.Stdout, "By setting, all workloads together", mine, *full || *verbose)
 	if len(backs) > 0 {
 		no, why := 0, map[string]int{}
-		for _, r := range backs {
+		for _, r := range append(slices.Clone(backs), atOnce...) {
 			if r.useless != nil {
 				no++
 				why[numbers.ReplaceAllString(r.useless.Error(), "N")]++
 			}
 		}
-		fmt.Printf("The old program was given %d states after a cut, and could go on from %d of them.\n", len(backs), len(backs)-no)
+		fmt.Printf("The old program was given %d states after a cut, and could go on from %d of them.\n", len(backs)+len(atOnce), len(backs)+len(atOnce)-no)
 		if *verbose {
 			for w, n := range why {
 				fmt.Printf("  %d: %s\n", n, w)
 			}
 		}
-		byTask(os.Stdout, "After a cut the old program was used, and the power went again; then this one had it (it may refuse)", backs, false)
+		byTask(os.Stdout, "After a cut the old program was used ten minutes later, and the power went again; then this one had it (it may refuse)", backs, false)
+		byTask(os.Stdout, "The same, but the old program was used at once (this doesn't count)", atOnce, false)
 	}
 	byCut(os.Stdout, mine)
 	if o.prog != nil {
@@ -171,7 +173,10 @@ func main() {
 		byBroken(os.Stdout, mine, true)
 	}
 	over := bySyncs(os.Stdout, mine, olds)
-	badOnes(rs, *verbose)
+	badOnes(append(mine, backs...), *verbose)
+	if len(atOnce) > 0 {
+		badOnes(atOnce, *verbose)
+	}
 	if err := allGone(); err != nil {
 		fail(2, "%v", err)
 	}
@@ -242,8 +247,11 @@ func meets(want string, rs []*result) string {
 	var large, small tally
 	for _, r := range rs {
 		t := r.tally()
-		if r.w == goBack {
+		switch r.w {
+		case goBack:
 			t.refused = 0 // the old one's writes were never protected
+		case goBackAtOnce:
+			continue // see there
 		}
 		if r.set.Page < plainBlock {
 			if r.w.known != "" {

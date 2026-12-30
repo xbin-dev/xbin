@@ -50,7 +50,8 @@ package main
 //     zeroed rest of the page is there (ext4_jbd2_inode_add_write).
 //   - ext4 since Linux 6.16, with large folios, looks only at the page in which
 //     a write ends: a length that grew out of the last page is noted when that
-//     page or the next one is written out.
+//     page or the next one is written out. A truncation that comes later waits
+//     for such a page.
 //   - xfs notes a length only when the write of the page that brings it has
 //     arrived (xfs_end_ioend), so the last page of a file that grew is never
 //     missing altogether.
@@ -122,6 +123,9 @@ type file struct {
 
 	entry int // the last call that changed its entry in the journal
 	grew  int // the last write since the sync that made it longer or filled a hole; -1: none
+
+	wrote  int  // the first call of the recording that made it or changed what is in it; -1: none
+	marked bool // the time of that is on the disk: it was synced since
 }
 
 // place is a name in a folder.
@@ -151,7 +155,7 @@ type disk struct {
 
 // newDisk starts with what base made, all of it on the disk.
 func newDisk(base, ops []op) *disk {
-	root := &file{folder: true, vers: map[int][]version{}, attr: []attrs{{at: -1, mode: 0o700}}, grew: -1}
+	root := &file{folder: true, vers: map[int][]version{}, attr: []attrs{{at: -1, mode: 0o700}}, grew: -1, wrote: -1}
 	d := &disk{ops: base, files: map[int]*file{0: root}, trees: []tree{{at: -1, names: map[place]int{}}}, changed: map[int]int{}}
 	for range base {
 		d.step()
@@ -171,7 +175,7 @@ func newDisk(base, ops []op) *disk {
 	d.changed = map[int]int{}
 	for _, f := range d.files {
 		f.settle()
-		f.entry = -1
+		f.entry, f.wrote, f.marked = -1, -1, false
 		f.attr = []attrs{{at: -1, mode: f.attrAt(len(base)).mode, xattr: f.attrAt(len(base)).xattr}}
 	}
 	return d
@@ -190,6 +194,7 @@ func (f *file) settle() {
 	f.synced, f.syncedSize = slices.Clone(f.now), f.size
 	clear(f.vers)
 	f.lens, f.grew = nil, -1
+	f.marked = f.wrote >= 0
 }
 
 func pages(size int64) int { return int((size + pageSize - 1) / pageSize) }
@@ -255,7 +260,7 @@ func (d *disk) step() {
 		if o.kind != opCreate && o.kind != opMkdir && o.kind != opSymlink {
 			panic(fmt.Sprintf("call %d: %v of file %d, which was never made", at, o.kind, o.file))
 		}
-		f = &file{num: o.file, folder: o.kind == opMkdir, target: o.target, vers: map[int][]version{}, attr: []attrs{{at: at, mode: o.mode}}, grew: -1}
+		f = &file{num: o.file, folder: o.kind == opMkdir, target: o.target, vers: map[int][]version{}, attr: []attrs{{at: at, mode: o.mode}}, grew: -1, wrote: at}
 		d.files[o.file] = f
 	}
 	if o.names() {
@@ -286,6 +291,9 @@ func (d *disk) step() {
 		d.changed[o.dir] = at
 		f.entry = at
 		return
+	}
+	if f.wrote < 0 && (o.kind == opWrite || o.kind == opSetSize) {
+		f.wrote = at
 	}
 	switch o.kind {
 	case opWrite:
@@ -441,6 +449,7 @@ type stateFile struct {
 	xattr  map[string]string
 	size   int64
 	pages  []*page
+	later  bool // it was changed during the recording, and has the time of that
 }
 
 // bytes puts the file's content together.
@@ -520,6 +529,7 @@ func (f fits) String() string {
 type grown struct {
 	f    *file
 	size int64
+	by   int         // the call that brought the length
 	vs   map[int]int // page -> the call that made its version, where it was asked for
 }
 
@@ -550,6 +560,7 @@ func (d *disk) build(journal int, pick picker, groups int, group func(num int) i
 	// an entry made at or after the call reach is on the disk, so all that
 	// were made at once before it are
 	reach := max(d.prev[end], d.sure)
+	latest := -1 // the last call of which any data is there
 	var open []grown
 	files = list(d.treeAt(end).names, d.files)
 	for i := range files {
@@ -557,6 +568,7 @@ func (d *disk) build(journal int, pick picker, groups int, group func(num int) i
 		f := d.files[s.num]
 		a := f.attrAt(end)
 		s.mode, s.xattr = a.mode, a.xattr
+		s.later = f.marked || f.wrote >= 0 && f.wrote < end // each change enters its time into the journal
 		if s.folder || s.target != "" {
 			continue
 		}
@@ -580,7 +592,7 @@ func (d *disk) build(journal int, pick picker, groups int, group func(num int) i
 		if k > 0 {
 			reach = max(reach, ls[k].at)
 		}
-		g := grown{f: f, size: s.size, vs: map[int]int{}}
+		g := grown{f: f, size: s.size, by: ls[k].at, vs: map[int]int{}}
 		for n := range s.pages {
 			if !cut && len(f.vers[n]) == 0 {
 				if n < len(f.synced) {
@@ -608,6 +620,7 @@ func (d *disk) build(journal int, pick picker, groups int, group func(num int) i
 			}
 			s.pages[n] = p
 			g.vs[n] = vs[j].at
+			latest = max(latest, vs[j].at)
 			if vs[0].p == nil && j > 0 {
 				reach = max(reach, vs[1].at) // the entry for its block
 			}
@@ -620,15 +633,54 @@ func (d *disk) build(journal int, pick picker, groups int, group func(num int) i
 		}
 	}
 	for _, g := range open {
-		who.ext4 = who.ext4 && g.ext4(end, reach, false)
-		who.folios = who.folios && g.ext4(end, reach, true)
+		who.ext4 = who.ext4 && g.ext4(end, reach)
+		who.folios = who.folios && g.folios(end, reach, latest)
 	}
 	return files, lacks, who
 }
 
-// ext4 reports whether ext4, with large folios or without, can leave the file
-// like this when it also left entries that were made at or after the call reach.
-func (g *grown) ext4(end, reach int, folios bool) bool {
+// ext4 reports whether ext4 without large folios can leave the file like this
+// when it also left entries that were made at or after the call reach.
+func (g *grown) ext4(end, reach int) bool {
+	ok, l := g.atOnce(end, reach)
+	return ok && l == nil
+}
+
+// folios is the same for ext4 with large folios, when data of the call latest is
+// there.
+func (g *grown) folios(end, reach, latest int) bool {
+	f := g.f
+	last := int(g.size/pageSize) - 1 // the page in front of the length
+	if g.vs[last] < g.by && slices.ContainsFunc(f.lens, func(l length) bool { return l.at == g.by && l.size > g.size }) {
+		// The length is one in the middle of a write, noted when the page was
+		// written out, and that never arrived: then no later truncation of it
+		// has gone on.
+		for _, l := range f.lens {
+			if l.cut && l.at > g.by && l.at <= latest && l.size < g.size {
+				return false
+			}
+		}
+	}
+	ok, l := g.atOnce(end, reach)
+	if !ok || l == nil {
+		return ok
+	}
+	last++
+	if l.size <= int64(last+1)*pageSize {
+		return false
+	}
+	// the growth went out of the last page: it was noted when that was written
+	// out next, and if that is what the disk has, before it was changed again
+	at := g.vs[last]
+	after := f.after(last, at)
+	return at < l.at || after < 0 || after > reach
+}
+
+// atOnce looks at what ext4 notes at once: the end of a write into a page that
+// has its place on the disk. It answers false when the file can't be like this
+// whatever the kernel, and otherwise the growth that is missing, if it should
+// have been noted.
+func (g *grown) atOnce(end, reach int) (ok bool, missing *length) {
 	f := g.f
 	placed := func(n int) bool { return n < len(f.synced) && f.synced[n] != nil } // it has its place on the disk
 	from, least := -1, int64(len(f.synced))*pageSize
@@ -641,42 +693,35 @@ func (g *grown) ext4(end, reach int, folios bool) bool {
 		if n := int(l.size / pageSize); l.size%pageSize != 0 && reach > l.at && f.freed(n, end) < l.at {
 			at, ok := g.vs[n]
 			if ok && at < f.before(n, l.at) && (at >= 0 || l.size < least && placed(n)) {
-				return false
+				return false, nil
 			}
 		}
 		from, least = l.at, min(least, l.size)
 	}
 	last := int(g.size / pageSize)
 	if g.size%pageSize == 0 {
-		return true // full pages only: the next length comes with a new page
+		return true, nil // full pages only: the next length comes with a new page
 	}
 	// from when the page has its place, lengths within it are noted at once
 	noted := placed(last) && int64(last)*pageSize < least
 	if at, ok := g.vs[last]; ok && at >= 0 {
 		noted = true
 	}
-	for _, l := range f.lens {
+	for i, l := range f.lens {
 		switch {
 		case l.at <= from:
 		case l.cut:
-			return true
+			return true, nil
 		case l.size == g.size:
 			noted = true // a write brought this length, so the page had its place then
 		case l.size > g.size: // the first growth that is missing
 			if !noted || l.at >= reach {
-				return true
+				return true, nil
 			}
-			if !folios || l.size <= int64(last+1)*pageSize {
-				return false
-			}
-			// it was noted when the page was written out next: if that is what
-			// the disk has, before the page was changed once more
-			at := g.vs[last]
-			after := f.after(last, at)
-			return at < l.at || after < 0 || after > reach
+			return true, &f.lens[i]
 		}
 	}
-	return true
+	return true, nil
 }
 
 // before is the call that gave page n what it held right after the call at.
@@ -744,6 +789,9 @@ func key(files []stateFile) [16]byte {
 			text(f.xattr[k])
 		}
 		num(uint64(f.size)<<1 | 1)
+		if f.later {
+			num(1)
+		}
 		for _, p := range f.pages {
 			if p == nil {
 				num(0)

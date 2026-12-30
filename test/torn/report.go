@@ -85,8 +85,11 @@ func left(cells ...string) string {
 }
 
 func (s setting) cells() (journal, sync string) {
-	if s.Exclusive {
+	switch {
+	case s.Exclusive:
 		return s.Journal + ", exclusive", s.Sync
+	case s.Limit > 0:
+		return s.Journal + ", limited", s.Sync
 	}
 	return s.Journal, s.Sync
 }
@@ -134,7 +137,7 @@ func byTask(w io.Writer, title string, rs []*result, all bool) {
 		total.plus(r.tally())
 	}
 	keys := slices.SortedFunc(maps.Keys(sums), func(a, b setting) int {
-		return cmp.Or(strings.Compare(a.Journal, b.Journal), strings.Compare(fmt.Sprint(a.Exclusive), fmt.Sprint(b.Exclusive)), strings.Compare(a.Sync, b.Sync), a.Page-b.Page)
+		return cmp.Or(strings.Compare(a.Journal, b.Journal), strings.Compare(fmt.Sprint(a.Exclusive), fmt.Sprint(b.Exclusive)), a.Limit-b.Limit, strings.Compare(a.Sync, b.Sync), a.Page-b.Page)
 	})
 	fmt.Fprintf(w, "%s:\n", title)
 	table(w, func(t *tabwriter.Writer) {

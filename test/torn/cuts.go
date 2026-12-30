@@ -135,6 +135,7 @@ type cutter struct {
 	roles  map[int]role
 	mixes  int // random mixtures at each moment
 	seed   uint64
+	later  bool // what was recorded happened some time after what was there before
 	states map[[16]byte]*state
 	order  [][16]byte
 }
@@ -423,6 +424,9 @@ func (c *cutter) add(d *disk, w one) {
 	files, lacks, who := d.build(w.journal, w.pick, len(c.r.dbs), c.group)
 	if who.nobody() {
 		return // each file by itself can be so, but not all of them at once
+	}
+	for i := range files {
+		files[i].later = files[i].later && c.later
 	}
 	s := &state{files: files, first: d.at, last: d.at, kind: w.kind, half: w.half > 0}
 	if s.half {

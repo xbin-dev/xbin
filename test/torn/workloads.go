@@ -22,12 +22,16 @@ type workload struct {
 }
 
 var (
-	deleteFull = setting{Journal: "DELETE", Sync: "FULL", Page: 4096}
-	walFull    = setting{Journal: "WAL", Sync: "FULL", Page: 4096}
-	walNormal  = setting{Journal: "WAL", Sync: "NORMAL", Page: 4096}
+	deleteFull  = setting{Journal: "DELETE", Sync: "FULL", Page: 4096}
+	persistFull = setting{Journal: "PERSIST", Sync: "FULL", Page: 4096}
+	walFull     = setting{Journal: "WAL", Sync: "FULL", Page: 4096}
+	walNormal   = setting{Journal: "WAL", Sync: "NORMAL", Page: 4096}
 )
 
 func (s setting) with(page int) setting { s.Page = page; return s }
+
+// limited is with a journal_size_limit that ends in the middle of a block.
+func (s setting) limited() setting { s.Limit = 10000; return s }
 
 // pageSizes are SQLite's default until 2016, of which four share a block of the
 // volume, its default since, the next one, and the largest.
@@ -66,14 +70,16 @@ func only(sets ...setting) func() []setting { return func() []setting { return s
 
 var workloads = []*workload{
 	{name: "small", run: small, sets: everySetting, quick: []setting{
-		deleteFull, {Journal: "TRUNCATE", Sync: "FULL", Page: 4096}, {Journal: "PERSIST", Sync: "FULL", Page: 4096},
+		deleteFull, {Journal: "TRUNCATE", Sync: "FULL", Page: 4096}, persistFull,
 		walFull, walNormal, deleteFull.with(1024), walFull.with(1024), walFull.with(65536),
 	}},
 	{name: "large", run: large, sets: everySetting, quick: []setting{deleteFull, walFull}},
+	{name: "first large", run: firstLarge, sets: some(deleteFull, setting{Journal: "TRUNCATE", Sync: "FULL"}, persistFull, walFull), quick: []setting{deleteFull}},
+	{name: "size limit", run: sizeLimit, sets: some(persistFull.limited(), walFull.limited(), walNormal.limited()), quick: []setting{persistFull.limited(), walFull.limited()}},
 	{name: "checkpoints", run: checkpoints, sets: some(walFull, walNormal), quick: []setting{walNormal}},
 	{name: "shrinking", run: shrinking, sets: some(deleteFull, setting{Journal: "TRUNCATE", Sync: "FULL"}, walFull, walNormal), quick: []setting{deleteFull},
 		known: "a file that is cut in the middle of a block loses the beginning of that block for a moment"},
-	{name: "two processes", run: twoProcesses, sets: some(deleteFull, setting{Journal: "PERSIST", Sync: "FULL"}, walFull, walNormal)},
+	{name: "two processes", run: twoProcesses, sets: some(deleteFull, persistFull, walFull, walNormal)},
 	{name: "two databases", run: twoDatabases, sets: some(deleteFull, walFull, walNormal)},
 	{name: "other files", run: otherFiles, sets: only(deleteFull, walFull), quick: []setting{walFull}},
 	{name: "agent", run: agent, sets: only(deleteFull, walFull), quick: []setting{deleteFull}},
@@ -87,11 +93,19 @@ var workloads = []*workload{
 // moment of that.
 var reopen = &workload{name: "cut again", run: useAgain}
 
-// goBack is the same with the old program: after the cut somebody went back to
-// the last release, and then the power went once more. What the program under
+// The same with the old program: after the cut somebody went back to the last
+// release, and then the power went once more. What the program under
 // test had kept for itself is out of date and in the way. The old one's own
 // writes were never protected, so a refusal is no fault here.
-var goBack = &workload{name: "cut again, old program", run: useAgain}
+//
+// goBack is ten minutes after the first cut, as long as it takes at least to
+// install another release. goBackAtOnce is right after it, for a program that
+// goes by the times of files can't tell then who wrote last. What comes of
+// that is reported and nothing more.
+var (
+	goBack       = &workload{name: "cut again, old program", run: useAgain}
+	goBackAtOnce = &workload{name: "cut again, old program at once", run: useAgain}
+)
 
 func useAgain(s *session) {
 	for _, d := range s.dbs {
@@ -164,6 +178,37 @@ func large(s *session) {
 	c.tx("small commit", change(2, 50))
 	c.undone("rollback of a large one", change(4, 1), "DELETE FROM a WHERE id%3=0")
 	c.tx("small commit", change(5, 50), add("two"))
+	c.close()
+}
+
+// firstLarge begins with a transaction that doesn't fit into SQLite's memory,
+// as an import into a new database: there is nothing to put into the journal,
+// and pages of the database are written long before the commit.
+func firstLarge(s *session) {
+	s.rest()
+	rows, size := rowsFor(s.set, 24)
+	c := s.open(0, "t.db", "cache_size=5")
+	c.tx("large first commit", append(slices.Clone(schema), fill(1, rows, size), add("one"))...)
+	c.tx("small commit", change(1, 50))
+	c.close()
+}
+
+// sizeLimit has SQLite cut its files to the length that the setting allows: a
+// journal that stays after each commit, a log after the first commit into it
+// when it is used again.
+func sizeLimit(s *session) {
+	rows, size := rowsFor(s.set, 12)
+	c := s.open(0, "t.db")
+	c.tx("make tables", append(slices.Clone(schema), fill(1, rows, size))...)
+	s.rest()
+	for i := range 2 {
+		c.tx("commit over the limit", change(i, 1), add("x"))
+		if s.set.Journal == "WAL" {
+			c.run("checkpoint", "PRAGMA wal_checkpoint(RESTART)")
+		}
+		c.tx("small commit", change(i+3, 40))
+		c.tx("small commit", add("y"))
+	}
 	c.close()
 }
 

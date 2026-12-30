@@ -21,12 +21,16 @@ type setting struct {
 	Sync      string `json:"sync"`    // NORMAL, FULL or EXTRA
 	Page      int    `json:"page"`
 	Exclusive bool   `json:"exclusive,omitempty"` // locking_mode
+	Limit     int    `json:"limit,omitempty"`     // journal_size_limit; 0: none
 }
 
 func (s setting) String() string {
 	x := ""
 	if s.Exclusive {
 		x = " exclusive"
+	}
+	if s.Limit > 0 {
+		x += " limited"
 	}
 	return fmt.Sprintf("%s%s %s %d", s.Journal, x, s.Sync, s.Page)
 }
@@ -36,6 +40,9 @@ func (s setting) pragmas() []string {
 	ps := []string{"busy_timeout=5000", fmt.Sprintf("page_size=%d", s.Page)}
 	if s.Exclusive {
 		ps = append(ps, "locking_mode=EXCLUSIVE")
+	}
+	if s.Limit > 0 {
+		ps = append(ps, fmt.Sprintf("journal_size_limit=%d", s.Limit))
 	}
 	return append(ps, "journal_mode="+s.Journal, "synchronous="+s.Sync)
 }

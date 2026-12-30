@@ -142,13 +142,24 @@ func (o *options) again2(r *result) (out []*result, err error) {
 		}
 		return some
 	}
-	chosen := pick(torn, o.again*3/4+1)
-	chosen = append(chosen, pick(whole, o.again-len(chosen))...)
-	olds := len(chosen)
-	if o.old != nil && o.prog != nil && o.old.bin != o.prog.bin {
-		chosen = append(chosen, pick(own, o.again)...)
+	type choice struct {
+		w     *workload
+		state int
 	}
-	for k, i := range chosen {
+	var chosen []choice
+	choose := func(w *workload, states []int) {
+		for _, i := range states {
+			chosen = append(chosen, choice{w, i})
+		}
+	}
+	choose(reopen, pick(torn, o.again*3/4+1))
+	choose(reopen, pick(whole, o.again-len(chosen)))
+	if o.old != nil && o.prog != nil && o.old.bin != o.prog.bin {
+		choose(goBack, pick(own, o.again))
+		choose(goBackAtOnce, pick(own, (o.again+2)/3))
+	}
+	for _, c := range chosen {
+		i := c.state
 		st := &start{files: r.states[i].files}
 		for n, d := range r.cut.r.dbs {
 			at := -1
@@ -166,11 +177,7 @@ func (o *options) again2(r *result) (out []*result, err error) {
 			}
 			st.dbs = append(st.dbs, db)
 		}
-		w := reopen
-		if k >= olds {
-			w = goBack
-		}
-		out = append(out, &result{task: task{w, r.set}, from: st, after: fmt.Sprintf("%v, %s", r.task, r.states[i].how)})
+		out = append(out, &result{task: task{c.w, r.set}, from: st, after: fmt.Sprintf("%v, %s", r.task, r.states[i].how)})
 	}
 	return out, nil
 }
@@ -243,20 +250,20 @@ func (o *options) prepare(res *result, most int, dir string) ([]job, error) {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return nil, err
 	}
-	prog := o.prog
-	if res.w == goBack {
+	prog, back := o.prog, res.w == goBack || res.w == goBackAtOnce
+	if back {
 		prog = o.old
 	}
 	r, err := record(prog, o.kind, res.w, res.set, dir, res.from)
 	os.RemoveAll(dir)
-	if f := (failure{}); res.w == goBack && errors.As(err, &f) && !errors.Is(err, errStuck) {
+	if f := (failure{}); back && errors.As(err, &f) && !errors.Is(err, errStuck) {
 		res.useless = err // the old one can't open this state, so it changes nothing either
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	c := &cutter{r: r, roles: r.rolesOf(), mixes: o.mixes, seed: o.seed ^ seedOf(res.String()+res.after)}
+	c := &cutter{r: r, roles: r.rolesOf(), mixes: o.mixes, seed: o.seed ^ seedOf(res.String()+res.after), later: res.w == goBack}
 	res.states, res.cut = c.make(most), c
 	res.outs = make([]outcome, len(res.states))
 	res.steps = c.syncs()

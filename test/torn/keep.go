@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"syscall"
+	"time"
 )
 
 type kept struct {
@@ -54,6 +55,7 @@ func readState(at string) (files []stateFile, k *kept, err error) {
 		return nil, nil, err
 	}
 	cipher := filepath.Join(at, "cipher")
+	var times []time.Time
 	err = filepath.WalkDir(cipher, func(p string, e fs.DirEntry, err error) error {
 		if err != nil || p == cipher {
 			return err
@@ -78,9 +80,18 @@ func readState(at string) (files []stateFile, k *kept, err error) {
 				f.pages = append(f.pages, newPage(b[off:min(off+pageSize, len(b))]))
 			}
 		}
-		files = append(files, f)
+		files, times = append(files, f), append(times, fi.ModTime())
 		return nil
 	})
+	oldest := time.Now()
+	for i, t := range times {
+		if !files[i].folder && t.Before(oldest) {
+			oldest = t
+		}
+	}
+	for i, t := range times {
+		files[i].later = !files[i].folder && t.Sub(oldest) > muchLater/2
+	}
 	return files, k, err
 }
 

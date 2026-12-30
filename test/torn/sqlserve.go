@@ -18,6 +18,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -157,7 +158,7 @@ func (s *sqlServer) do(rq *request, rp *reply) (err error) {
 			return nil
 		}
 		return c.close()
-	case "run", "dump", "check":
+	case "run", "dump", "check", "change":
 		c := s.conns[rq.Conn]
 		if c == nil {
 			return fmt.Errorf("no connection %q", rq.Conn)
@@ -169,10 +170,61 @@ func (s *sqlServer) do(rq *request, rp *reply) (err error) {
 			rp.Text, err = c.dump(rq.Skip)
 		case "check":
 			rp.Text, err = c.row("PRAGMA integrity_check(5)")
+		case "change":
+			err = c.change(rq.Size > 0)
 		}
 		return err
 	}
 	return doFile(rq, rp)
+}
+
+// change is one transaction that makes each text in each ordinary table one
+// character longer, or takes that back. (One that writes the same again writes
+// nothing: SQLite compares.)
+func (c *sqlConn) change(longer bool) error {
+	list := func(q string) (names []string, err error) {
+		rows, err := c.c.QueryContext(context.Background(), q)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var n string
+			if err := rows.Scan(&n); err != nil {
+				return nil, err
+			}
+			names = append(names, n)
+		}
+		return names, rows.Err()
+	}
+	qs := []string{"BEGIN IMMEDIATE"}
+	tables, err := list("SELECT name FROM pragma_table_list WHERE schema='main' AND type='table' AND name NOT LIKE 'sqlite_%'")
+	if err != nil {
+		return err
+	}
+	for _, t := range tables {
+		cols, err := list("SELECT name FROM pragma_table_info('" + t + "') WHERE upper(type)='TEXT' AND pk=0")
+		if err != nil {
+			return err
+		}
+		var sets []string
+		for _, n := range cols {
+			to := `"` + n + `"||'x'`
+			if !longer {
+				to = `substr("` + n + `",1,length("` + n + `")-1)`
+			}
+			sets = append(sets, fmt.Sprintf(`"%s"=CASE WHEN "%s"<>'' THEN %s ELSE "%s" END`, n, n, to, n))
+		}
+		if len(sets) > 0 {
+			qs = append(qs, `UPDATE "`+t+`" SET `+strings.Join(sets, ", "))
+		}
+	}
+	for _, q := range append(qs, "COMMIT") {
+		if _, err := c.row(q); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // dump is a fingerprint of everything in the database: the schema and all

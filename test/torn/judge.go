@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -123,11 +124,21 @@ func (w *worker) unmount() error {
 	return m.unmount()
 }
 
+// A state is as old as this, all of its files the same; what was changed
+// later (stateFile.later) is so much younger. A program may go by the times of
+// files to find out whether another one was at work in between.
+const (
+	stateAge  = 20 * time.Minute
+	muchLater = 10 * time.Minute
+)
+
 // put writes the files of a state into the new folder dir.
 func put(files []stateFile, dir string) error {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return err
 	}
+	old := unix.NsecToTimespec(time.Now().Add(-stateAge).UnixNano())
+	young := unix.NsecToTimespec(time.Now().Add(-stateAge + muchLater).UnixNano())
 	links := map[int]string{}
 	var buf []byte
 	for i := range files {
@@ -172,6 +183,13 @@ func put(files []stateFile, dir string) error {
 		}
 		if err = errors.Join(err, unix.Close(fd)); err != nil {
 			return fmt.Errorf("%s: %w", p, err)
+		}
+		when := old
+		if f.later {
+			when = young
+		}
+		if err := unix.UtimesNanoAt(unix.AT_FDCWD, p, []unix.Timespec{when, when}, 0); err != nil {
+			return &os.PathError{Op: "set the time of", Path: p, Err: err}
 		}
 	}
 	return nil
@@ -545,12 +563,24 @@ const (
 	myLength = 3000
 )
 
-// database judges one: what is in it, and whether it can be used.
+// database judges one: what is in it, and whether it can be used. Every other
+// time somebody only reads it at first, and closes it.
 func (w *worker) database(path string, d *expectDB) (v verdict, content string) {
 	v, content = w.look(path, d)
 	if v.kind != right {
 		w.ask(request{Do: "close", Conn: "j"})
 		return v, content
+	}
+	if w.n%2 == 0 {
+		if rp := w.ask(request{Do: "close", Conn: "j"}); rp.Err != "" {
+			return w.failed("close", path, rp), content
+		}
+		if f := w.readable("read to the end, after it was only read,", path); f.kind != right {
+			return f, content
+		}
+		if rp := w.ask(request{Do: "open", Conn: "j", Path: path}); rp.Err != "" {
+			return w.failed("open", path, rp), content
+		}
 	}
 	write := []string{}
 	for _, p := range d.Set.pragmas() {
@@ -568,13 +598,44 @@ func (w *worker) database(path string, d *expectDB) (v verdict, content string) 
 			return f, content
 		}
 	}
+	// two transactions that change each row, and with that each page of each
+	// table: the second takes back what the first did
+	for _, by := range []int64{1, -1} {
+		if rp := w.ask(request{Do: "change", Conn: "j", Size: by}); rp.Err != "" {
+			w.ask(request{Do: "close", Conn: "j"})
+			return w.failed("change each row", path, rp), content
+		}
+	}
 	if rp := w.ask(request{Do: "close", Conn: "j"}); rp.Err != "" {
 		return w.failed("close", path, rp), content
 	}
 	if f := w.reopen(path, content); f.kind != right {
 		return f, content
 	}
+	if f := w.readable("read to the end", path); f.kind != right {
+		return f, content
+	}
 	return v, content
+}
+
+// readable reads a database that is closed and all that lies beside it to the
+// end, as somebody does who makes a copy.
+func (w *worker) readable(where, path string) verdict {
+	for _, f := range []string{path, path + "-journal", path + "-wal", path + "-shm"} {
+		rp := w.ask(request{Do: "read", Path: f})
+		if w.h.dead != nil {
+			return w.failed(where, "", rp)
+		}
+		if rp.Err != "" && !notThere(rp.Err) {
+			return verdict{kind: refused, where: where, text: filepath.Base(f) + ": " + rp.Err}
+		}
+		for n, b := range rp.Blocks {
+			if b.Err != "" {
+				return verdict{kind: refused, where: where, text: fmt.Sprintf("block %d of %s: %s", n, filepath.Base(f), b.Err)}
+			}
+		}
+	}
+	return verdict{kind: right}
 }
 
 // look opens the database and compares what is in it with what may be.

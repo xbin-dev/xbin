@@ -113,3 +113,53 @@ func TestMistakesAreNoVerdicts(t *testing.T) {
 		t.Errorf("no folder to work in, and yet a verdict: %v", v)
 	}
 }
+
+// TestChange: the two transactions of the judge write to each page of each
+// table, and in the end everything is as it was.
+func TestChange(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "t.db")
+	c, err := openSQL(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.close()
+	row := func(q string) string {
+		t.Helper()
+		s, err := c.row(q)
+		if err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		return s
+	}
+	for _, q := range append(append([]string{}, schema...), fill(1, 400, 100), add("one"), add(""),
+		"CREATE TABLE u(k TEXT, w TEXT)", "CREATE UNIQUE INDEX uk ON u(k) WHERE k<>''", "INSERT INTO u VALUES('',NULL),('','q'),('r','s')",
+		"CREATE VIRTUAL TABLE f USING fts5(x)", "INSERT INTO f VALUES('some words')") {
+		row(q)
+	}
+	before, err := c.dump(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := row("PRAGMA page_count")
+	row("PRAGMA journal_mode=WAL")
+	row("PRAGMA wal_checkpoint(TRUNCATE)")
+	if err := c.change(true); err != nil {
+		t.Fatal(err)
+	}
+	if row("SELECT count(*) FROM a WHERE v NOT LIKE '%x'") != "0" || row("SELECT count(*) FROM u WHERE k=''") != "2" {
+		t.Error("the first transaction left rows as they were, or touched empty ones")
+	}
+	fi, err := os.Stat(p + "-wal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := (fi.Size() - 32) / (4096 + 24); n < 10 {
+		t.Errorf("only %d pages of %s were written", n, pages)
+	}
+	if err := c.change(false); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := c.dump(nil); err != nil || after != before {
+		t.Errorf("in the end it holds %s (%v), not %s", after, err, before)
+	}
+}
