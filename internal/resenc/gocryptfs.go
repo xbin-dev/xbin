@@ -108,7 +108,7 @@ func (g *gocryptfs) Mount(v View) (Server, error) {
 		if d != nil {
 			d.Forget()
 		}
-		return g.afterFailure(v, errors.New("gocryptfs said that the view is mounted, and it isn't"))
+		return g.afterFailure(v, errors.New("gocryptfs said that the view is mounted, and it isn't, or its process can't be found"))
 	}
 	d.noteView(v.Dir)
 	return d, nil
