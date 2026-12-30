@@ -419,13 +419,16 @@ func (b *Broker) sweepPartitionOne(id nsID, now time.Time) error {
 	}
 	stamp := nowStamp(now)
 	if m.Busy != "" && b.busyAct(id) == "" {
-		act := m.Busy
 		release, err := b.holdNS(id, nsSweeping)
 		if err != nil {
 			b.sweeps.left.Add(1)
 			return nil
 		}
 		defer release()
+		if m, ok, err = b.readNS(id); err != nil || !ok || m.Busy == "" {
+			return err // the act was no crash: it ended after the first look
+		}
+		act := m.Busy
 		slog.Warn("partition data left partial", "scope", id.scope, "partition", id.pkey, "act", act)
 		return b.updateNS(id, false, func(m *nsMeta) {
 			m.State, m.Busy, m.Failed, m.Step = nsPartial, "", act, act

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -365,6 +366,51 @@ func TestWhatADeletedPersonHadGoesInTime(t *testing.T) {
 		if once[:1] != "1" || before[:1] != "0" || then != "1: - - gone gone" {
 			t.Errorf("%s: at the next look: %s; a second before its time is up: %s; then: %s", c.has, once, before, then)
 		}
+	}
+}
+
+// covers D127t — an act on a person's partition that ends between a sweep's two
+// questions, what the partition says of itself and who holds it, is no crash:
+// taken for one, the partition would be partial, for its person to reset.
+func TestAnActThatEndsMeanwhileIsNoCrash(t *testing.T) {
+	f := newSweepFx(t)
+	id := f.ids[0]
+	ns, err := f.b.nsDir(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(ns, nsMetaFile)
+	after, err := os.ReadFile(p)
+	if err == nil {
+		err = os.Remove(p)
+	}
+	if err == nil {
+		err = syscall.Mkfifo(p, 0o600) // so that the test says when the sweep has read it
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	swept := make(chan error, 1)
+	go func() { swept <- f.b.sweepPartitionOne(id, time.Now()) }()
+	w, err := os.OpenFile(p, os.O_WRONLY, 0)
+	if err == nil {
+		_, err = w.WriteString(strings.Replace(string(after), "{", `{"busy":"`+nsRestoring+`",`, 1)) // the act is under way …
+	}
+	if err == nil {
+		err = os.Remove(p)
+	}
+	if err == nil {
+		err = os.WriteFile(p, after, 0o600) // … and over before the sweep has read to the end
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Close()
+	if err := <-swept; err != nil {
+		t.Fatal(err)
+	}
+	if m, _, err := f.b.readNS(id); err != nil || m.State == nsPartial {
+		t.Errorf("a whole act was taken for a crash: %+v %v", m, err)
 	}
 }
 
