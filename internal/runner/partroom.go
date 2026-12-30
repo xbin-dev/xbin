@@ -296,7 +296,7 @@ func (r *Runner) takesReader() func(*instance) (int64, bool) {
 		return f
 	}
 	if cg := r.cgroups(); cg != nil && cg.Enabled() {
-		return func(inst *instance) (int64, bool) { return cg.Taken(inst.leaf) }
+		return func(inst *instance) (int64, bool) { return cg.Held(inst.leaf) }
 	}
 	children := procChildren()
 	return func(inst *instance) (int64, bool) {
