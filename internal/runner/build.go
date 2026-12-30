@@ -249,10 +249,8 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 		g.caches.constant = g.place.At != ""
 	}
 	work := filepath.Join(filepath.Dir(g.gocache), "work") // beside the build's caches
-	var needs []string
 	if g.work != nil {
 		g.gowork = filepath.Join(work, buildWorkName(g.work.GoWork), "go.work")
-		_, needs = g.work.Reads()
 	}
 	if g.work == nil || goSettings() {
 		g.record = ""
@@ -269,6 +267,10 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 			return nil
 		}
 		slog.Info("go build", "component", c.Path, "changed", changed)
+	}
+	var needs []string
+	if g.work != nil {
+		_, needs = g.work.Reads()
 	}
 	g.caches = r.sharedFor(g.place, needs)
 	defer r.askShared(needs) // for the builds after this one, which has what is there now

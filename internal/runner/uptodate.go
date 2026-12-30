@@ -169,13 +169,13 @@ func (r *Runner) writtenDown(c *registry.Component, cmd confine.Cmd, g goBuild, 
 		return nil, errors.New("the clock was set while it ran")
 	}
 	now := lastBuild{Format: lastBuildFormat, Tile: c.Path, Settings: buildSettings(cmd), Work: hashOf(g.work.GoWork), Sums: sumsOf(g.gowork)}
-	if now.Read, err = r.lookAll(reads.paths()); err != nil {
+	if now.Read, err = r.lookAll(slices.Collect(maps.Keys(reads))); err != nil {
 		return nil, err
 	}
 	for p, s := range now.Read {
 		seen, was := g.seen[p]
 		switch {
-		case s == stamp{} && reads.there(p):
+		case s == stamp{} && reads[p]:
 			return nil, fmt.Errorf("%s is gone", p)
 		case was && s != seen || s != stamp{} && !s.before(start):
 			return nil, fmt.Errorf("%s changed as it was built", p)
