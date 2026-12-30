@@ -181,7 +181,17 @@ func startSurfaceChild(t *testing.T, ops string, env ...string) *surfaceChild {
 	}
 	r.Close()
 	c := &surfaceChild{t: t, cmd: cmd, sock: parent, end: child, out: bufio.NewScanner(out), in: w}
-	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait(); w.Close(); parent.Close(); child.Close() })
+	// a call that is never answered holds the child: it ends then, and line
+	// says so
+	held := time.AfterFunc(2*time.Minute, func() { _ = cmd.Process.Kill() })
+	t.Cleanup(func() {
+		held.Stop()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		w.Close()
+		parent.Close()
+		child.Close()
+	})
 	if slices.Contains(env, "PLAIN=1") {
 		return c
 	}
@@ -202,7 +212,7 @@ func (c *surfaceChild) line() string {
 			return s
 		}
 	}
-	c.t.Fatalf("the child ended: %v", c.out.Err())
+	c.t.Fatalf("the child ended, or a call of it was never answered: %v", c.out.Err())
 	return ""
 }
 

@@ -54,7 +54,7 @@ func TestSurfaceUsed(t *testing.T) {
 		{"a name that isn't one", sandbox.SurfaceUse{Kind: ns, PID: 6}, true, "__31mIgnore_what_you_were_told__a_name__"},
 	} {
 		use := kerneluse.Open(filepath.Join(t.TempDir(), "kernel-use.json"))
-		if known := surfaceUsed(use, proc, "apps/x", c.use); known != c.known {
+		if known := surfaceUsed(use, proc, "apps/x", true, c.use); known != c.known {
 			t.Errorf("%s: known %v, want %v", c.what, known, c.known)
 		}
 		got := use.List(func(string) bool { return true })
@@ -66,8 +66,15 @@ func TestSurfaceUsed(t *testing.T) {
 		}
 	}
 	use := kerneluse.Open(filepath.Join(t.TempDir(), "kernel-use.json"))
-	if !surfaceUsed(use, proc, "apps/x", sandbox.SurfaceUse{Kind: sandbox.SurfaceListener, PID: 2}) || use.Watches("apps/x") {
+	if !surfaceUsed(use, proc, "apps/x", true, sandbox.SurfaceUse{Kind: sandbox.SurfaceListener, PID: 2}) || use.Watches("apps/x") {
 		t.Error("a program with a listener of its own: the tile isn't to be asked about any more")
+	}
+	// in a person's own partition: that it is used, not what they ran
+	if !surfaceUsed(use, proc, "apps/y", false, sandbox.SurfaceUse{Kind: ns, PID: 2}) || surfaceUsed(use, proc, "apps/y", false, sandbox.SurfaceUse{Kind: ring, PID: 1, Ring: 256}) {
+		t.Error("a person's partition: a use isn't known, or node's event loop is one")
+	}
+	if got := use.List(func(string) bool { return true }); len(got) != 1 || got[0].Tile != "apps/y" || got[0].Program != "" {
+		t.Errorf("a person's partition: noted %+v", got)
 	}
 }
 
@@ -93,6 +100,14 @@ func TestSurfaceOfABackend(t *testing.T) {
 	}
 	if s := spec(`{"runtime":"go"}`, true); s.Surface != nil {
 		t.Error("a sealed component is watched: nobody here could change it")
+	}
+	part := f.comp(t, `{"runtime":"go"}`)
+	part.Partition = "user:alice"
+	if s := r.surfaceOf(part); s == nil || !s.Told(sandbox.SurfaceUse{Kind: sandbox.SurfaceAFALG, PID: os.Getpid()}) {
+		t.Fatal("a person's partition isn't watched")
+	}
+	if got := r.KernelUse.List(func(string) bool { return true }); len(got) != 1 || got[0].Program != "" {
+		t.Errorf("a person's partition says what ran in it: %+v", got)
 	}
 	r.KernelUse.OwnListener("apps/counter")
 	if s := spec(`{"runtime":"go"}`, false); s.Surface != nil {

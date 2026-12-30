@@ -250,7 +250,8 @@ GET    /kernel-use                 any. tiles whose backends use a kernel
                                    af_alg (AF_ALG sockets) or userns (new
                                    user namespaces). program: who made the
                                    call the first time, absent when it had
-                                   ended before xbind looked. last: the
+                                   ended before xbind looked or ran in a
+                                   person's partition. last: the
                                    latest start of the tile that did, to the
                                    hour. Kept over restarts in
                                    data/kernel-use.json. Node and Python's

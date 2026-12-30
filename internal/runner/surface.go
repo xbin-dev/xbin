@@ -35,16 +35,19 @@ func (r *Runner) surfaceOf(c *registry.Component) *sandbox.Surface {
 	if c.Sealed || !use.Watches(tile) { // (a sealed component's program is the release's: nobody here could change it)
 		return nil
 	}
+	// what runs in a person's own partition is nobody else's to know: the
+	// tile's managers are told that it uses this, not which program did
+	named := !c.UserPartition()
 	return &sandbox.Surface{
 		EventLoop: c.Manifest.Runtime == "node" || c.Manifest.Runtime == "python",
-		Told:      func(u sandbox.SurfaceUse) bool { return surfaceUsed(use, "/proc", tile, u) },
+		Told:      func(u sandbox.SurfaceUse) bool { return surfaceUsed(use, "/proc", tile, named, u) },
 	}
 }
 
-// surfaceUsed puts one call down to tile, and reports whether its kind is
-// known now: not when it says nothing about the tile, and the next of its
-// kind may.
-func surfaceUsed(use *kerneluse.Store, proc, tile string, u sandbox.SurfaceUse) bool {
+// surfaceUsed puts one call down to tile, with the program's name if named,
+// and reports whether its kind is known now: not when it says nothing about
+// the tile, and the next of its kind may.
+func surfaceUsed(use *kerneluse.Store, proc, tile string, named bool, u sandbox.SurfaceUse) bool {
 	if u.Kind == sandbox.SurfaceListener {
 		use.OwnListener(tile)
 		return true
@@ -52,6 +55,9 @@ func surfaceUsed(use *kerneluse.Store, proc, tile string, u sandbox.SurfaceUse) 
 	program := programOf(proc, u.PID)
 	if u.Kind == sandbox.SurfaceIOURing && (program == "" || eventLoop(proc, program, u)) {
 		return false // (one that has ended already may have been one of those)
+	}
+	if !named {
+		program = ""
 	}
 	use.Used(tile, u.Kind, program)
 	return true
