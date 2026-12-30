@@ -9,9 +9,9 @@ package boot
 //
 // Nothing is walked for it. The tile history's slow tick (every 10 s while
 // anything runs, none while nothing does) has counted what runs from its own
-// look at it and tells it here; what would be missed between two ticks, the
-// most volumes at once and the busiest minute, is kept where it happens
-// until it is asked for. Two things cost a look and are looked at once a
+// look at it and tells it here; the busiest minute is in the tiles' own
+// buckets; what would be missed between two ticks, the most volumes at once,
+// is kept where it happens until it is asked for. Two things cost a look and are looked at once a
 // minute, or every ten seconds while somebody has the page open: the
 // system's table of mounts, for the other programs' FUSE mounts, and the
 // memory, two files for each tile that runs. The highs are kept in tilehist
@@ -143,8 +143,8 @@ func (c *capacity) note(now time.Time, backends, people int) (volumes int, reque
 		c.hist.NoteHigh(figFuseMounts, int64(most.N+c.slow.others), most.At)
 	}
 	c.hist.NoteHigh(figFuseMounts, int64(volumes+c.slow.others), now)
-	requests, busiest := c.hist.Minutes()
-	c.hist.NoteHigh(figRequests, busiest.V, time.Unix(busiest.At, 0))
+	requests, minute := c.hist.Minute()
+	c.hist.NoteHigh(figRequests, requests, minute)
 	if n, at := c.src.capHits(); n > c.hits {
 		c.hist.AddCount(countCapsHit, n-c.hits, at)
 		c.hits = n

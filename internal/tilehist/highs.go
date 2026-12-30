@@ -227,48 +227,20 @@ func (s *Store) flushHighs() {
 	}
 }
 
-// minuteCount counts the calls the proxy sent on, all tiles together, in the
-// minute of the wall clock they ended in.
-type minuteCount struct {
-	mu   sync.Mutex
-	idx  int64 // the minute counted now: unix / 60
-	n    int64
-	last int64 // the count of the minute before idx
-	most Peak  // the busiest minute since Minutes was asked, and its start
-}
-
-// add counts one call at sec (unix).
-func (m *minuteCount) add(sec int64) {
-	m.mu.Lock()
-	m.turn(sec / 60)
-	if m.n++; m.n > m.most.V {
-		m.most = Peak{m.n, m.idx * 60}
+// Minute is how many calls the proxy sent on in the last whole minute, all
+// tiles together, and when that minute began, from their ten-second buckets.
+func (s *Store) Minute() (calls int64, start time.Time) {
+	end, step := s.clock.Now().Unix()/60*60, Ranges[0].Step
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, t := range s.tiles {
+		t.mu.Lock()
+		for sec := end - 60; sec < end; sec += step {
+			if b, ok := t.r[0].get(sec / step); ok {
+				calls += int64(b.req)
+			}
+		}
+		t.mu.Unlock()
 	}
-	m.mu.Unlock()
-}
-
-// turn moves on to minute idx (m.mu held).
-func (m *minuteCount) turn(idx int64) {
-	switch idx {
-	case m.idx:
-		return
-	case m.idx + 1:
-		m.last = m.n
-	default:
-		m.last = 0
-	}
-	m.idx, m.n = idx, 0
-}
-
-// Minutes is how many calls the proxy sent on in the last whole minute, and
-// the busiest minute since the last question with its start: a minute that
-// still goes on is told again until it ends, so none is ever missed.
-func (s *Store) Minutes() (last int64, most Peak) {
-	m := &s.minute
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.turn(s.clock.Now().Unix() / 60)
-	last, most = m.last, m.most
-	m.most = Peak{}
-	return last, most
+	return calls, time.Unix(end-60, 0)
 }

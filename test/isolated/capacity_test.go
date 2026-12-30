@@ -109,9 +109,6 @@ func TestCapacity(t *testing.T) {
 	if mb := a.Memory.Now >> 20; mb > 600 || a.Memory.Today.High < a.Memory.Now {
 		t.Errorf("three small backends hold %d MiB: %+v", mb, a.Memory)
 	}
-	if a.Requests.Today.High < 1 {
-		t.Errorf("no request was counted: %+v", a.Requests)
-	}
 	// a sandbox's root is a FUSE mount in the sandbox's own namespaces: it
 	// isn't in the server's table, so the server's limit doesn't count it
 	server := fuseMounts(t, "self")

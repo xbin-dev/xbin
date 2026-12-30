@@ -116,7 +116,9 @@ func TestCapacityFigures(t *testing.T) {
 	}
 	r.tick()
 	busy := r.clock.Now()
-	r.clock.add(6 * 24 * time.Hour) // the 26th
+	r.clock.add(time.Minute) // the minute of those calls is over
+	r.tick()
+	r.clock.add(6*24*time.Hour - time.Minute) // the 26th
 	r.backends, r.people, r.held = 12, 3, 1<<30
 	r.mount(20)
 	r.clock.add(30 * time.Second) // (on a half minute)
@@ -254,6 +256,7 @@ func TestCapacityAtOnce(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+	r.clock.add(time.Minute)
 	a := r.get(t)
 	if a.People.CapsHit.Today != 50 || a.Requests.Today.High != 800 || a.Backends.Today.High != 7 || a.People.Today.High != 3 {
 		t.Errorf("caps hit %d (want 50), busiest minute %d (want 800), %d backends, %d people", a.People.CapsHit.Today, a.Requests.Today.High, a.Backends.Today.High, a.People.Today.High)

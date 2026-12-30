@@ -174,47 +174,36 @@ func TestHighsClockSetBack(t *testing.T) {
 	}
 }
 
-// The proxy's calls are counted a minute of the wall clock at a time, all
-// tiles together: the last whole minute, and the busiest since the last
-// question with its start, whenever that is asked.
-func TestBusiestMinute(t *testing.T) {
+// The calls of the last whole minute of the wall clock, all tiles together.
+// One that is counted a moment after its minute was over still belongs to it.
+func TestMinute(t *testing.T) {
 	r := newRig(t, "", t0) // on a minute
 	call := func(n int) {
 		for i := range n {
 			r.Request([]string{"apps/a", "apps/b"}[i%2], PeerPeople, 200, time.Millisecond, 0)
 		}
 	}
-	if last, most := r.Minutes(); last != 0 || most != (Peak{}) {
-		t.Fatalf("before any: %d, %+v", last, most)
+	want := func(when string, n int64, start time.Time) {
+		t.Helper()
+		if got, at := r.Minute(); got != n || !at.Equal(start) {
+			t.Errorf("%s: %d calls in the minute from %v, want %d from %v", when, got, at, n, start)
+		}
 	}
 	call(3)
 	r.clock.Advance(59 * time.Second)
 	call(4)
-	if last, most := r.Minutes(); last != 0 || most != (Peak{7, t0.Unix()}) {
-		t.Fatalf("in the first minute: %d, %+v", last, most)
-	}
-	call(2) // the same minute goes on: its whole count is told, not what came since
+	want("in the first minute", 0, t0.Add(-time.Minute))
 	r.clock.Advance(time.Second)
-	if last, most := r.Minutes(); last != 9 || most != (Peak{9, t0.Unix()}) {
-		t.Fatalf("a minute later: %d, %+v", last, most)
-	}
-	// a busy minute between two questions isn't lost, however long ago
-	r.clock.Advance(2 * time.Minute)
-	call(40)
-	busy := t0.Add(3 * time.Minute)
-	r.clock.Advance(time.Minute)
-	call(5)
-	r.clock.Advance(20 * time.Minute)
-	if last, most := r.Minutes(); last != 0 || most != (Peak{40, busy.Unix()}) {
-		t.Fatalf("after a quiet while: %d, %+v, want 0 and 40 at %d", last, most, busy.Unix())
-	}
-	// a clock that goes back starts a minute anew
-	call(6)
-	r.clock.Advance(-10 * time.Minute)
 	call(1)
-	if last, most := r.Minutes(); last != 0 || most.V != 6 {
-		t.Fatalf("a clock set back: %d, %+v", last, most)
-	}
+	r.clock.Advance(-time.Second)
+	call(1) // it read the clock before the minute turned
+	r.clock.Advance(2 * time.Second)
+	call(1)
+	want("the minute after", 8, t0)
+	r.clock.Advance(time.Minute)
+	want("two minutes later", 2, t0.Add(time.Minute))
+	r.clock.Advance(time.Minute)
+	want("after a quiet minute", 0, t0.Add(2*time.Minute))
 }
 
 // Whoever asked is told each slow tick and what it read, after the tiles'
