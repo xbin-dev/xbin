@@ -11,7 +11,7 @@ import (
 
 // View is a volume to mount: its ciphertext, decrypted, at a folder.
 type View struct {
-	ScopeKey, Name string // which one it is; "" for a deleted tile's (MountView)
+	ScopeKey, Name string // which volume it is
 
 	Cipher, Dir  string // absolute
 	Password     string

@@ -10,17 +10,19 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // MountView mounts a read-only decrypted view of the ciphertext directory
 // cipher — a held volume, xbind's own — at mount (made here; xbind's own, in
-// the holding area, where no sandbox looks), with resID's key. done takes it
-// down again.
+// the holding area, where no sandbox looks), with resID's key, which is
+// <scopeKey>/<name> of the volume it was. done takes it down again.
 func (m *Manager) MountView(resID, cipher, mount string) (done func() error, err error) {
 	if _, err := os.Lstat(filepath.Join(cipher, confFile)); err != nil && m.available {
 		return nil, fmt.Errorf("%s holds no volume key: %w", cipher, err)
 	}
-	return m.mountAlone(Volume{Label: resID, readOnly: true}, absPath(cipher), absPath(mount))
+	at := strings.LastIndexByte(resID, '/')
+	return m.mountAlone(Volume{Label: resID, ScopeKey: resID[:max(at, 0)], Name: resID[at+1:], readOnly: true}, absPath(cipher), absPath(mount))
 }
 
 // Probe mounts an empty volume of xbind's own for a moment, beside the tiles'
@@ -42,7 +44,7 @@ func (m *Manager) Probe(singleTenant bool) error {
 // is a volume that nobody can ask for: it takes its turn among the others'
 // mounts and is ended by a seal as they are.
 func (m *Manager) mountAlone(v Volume, cipher, dir string) (done func() error, err error) {
-	vol := &volume{key: dir, cipher: cipher, dir: dir, work: make(chan struct{}, 1), holds: map[*Held]bool{}}
+	vol := &volume{scopeKey: v.ScopeKey, name: v.Name, key: dir, cipher: cipher, dir: dir, work: make(chan struct{}, 1), holds: map[*Held]bool{}}
 	_ = vol.take(0) // it is ours
 	m.mu.Lock()
 	defer m.mu.Unlock()

@@ -96,10 +96,8 @@ func (g *gocryptfs) Mount(v View) (Server, error) {
 		return nil, err
 	}
 	end := time.Now().Add(mountLimit)
-	if _, err := os.Stat(filepath.Join(v.Cipher, confFile)); err != nil && !v.ReadOnly {
-		if _, err := g.run(end, v.Password, nil, "-init", "-q", "-passfile", "/dev/stdin", "-scryptn", strconv.Itoa(volumeScryptN), v.Cipher); err != nil {
-			return nil, fmt.Errorf("init: %w", err)
-		}
+	if err := g.make(v, end); err != nil {
+		return nil, err
 	}
 	first, err := g.start(v, end)
 	if err != nil {
@@ -114,6 +112,17 @@ func (g *gocryptfs) Mount(v View) (Server, error) {
 	}
 	d.noteView(v.Dir)
 	return d, nil
+}
+
+// make makes v's volume, by end, where there is none.
+func (g *gocryptfs) make(v View, end time.Time) error {
+	if _, err := os.Stat(filepath.Join(v.Cipher, confFile)); err == nil || v.ReadOnly {
+		return nil
+	}
+	if _, err := g.run(end, v.Password, nil, "-init", "-q", "-passfile", "/dev/stdin", "-scryptn", strconv.Itoa(volumeScryptN), v.Cipher); err != nil {
+		return fmt.Errorf("init: %w", err)
+	}
+	return nil
 }
 
 // start mounts v's view, by end: gocryptfs forks the daemon that will serve
