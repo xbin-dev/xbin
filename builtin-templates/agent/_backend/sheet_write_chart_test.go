@@ -49,8 +49,9 @@ func TestSheetWriteChartCells(t *testing.T) {
 		mustContain(t, op, d.refused("c.xlsx", `[{"op":"chart",`+op+`}]`), why)
 	}
 	// a name of the workbook, and a block too wide for one chart
-	data := bookOf(t, []string{rowsXML("1 ~ 2", "3 ~ 4")}, [2]string{"xl/workbook.xml", `<workbook xmlns="` + ooxMain + `" xmlns:r="` + ooxRels + `"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="Sales">S!$A$1:$A$2</definedName></definedNames></workbook>`})
-	out, _ := sheetWritten(t, data, `[{"op":"chart","series":[{"values":"=sales"}]}]`)
+	data := bookOf(t, []string{rowsXML("1 ~ 2", "3 ~ 4")}, [2]string{"xl/workbook.xml", `<workbook xmlns="` + ooxMain + `" xmlns:r="` + ooxRels + `"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="Sales">S!$A$1:$A$2</definedName><definedName name="Own" localSheetId="0">S!$B$1:$B$2</definedName></definedNames></workbook>`})
+	out, _ := sheetWritten(t, data, `[{"op":"chart","series":[{"values":"=sales"},{"values":"S!Own"}]}]`)
+	mustContain(t, "a sheet's own", bookPart(t, out, "xl/charts/chart1.xml"), `<pt idx="0"><v>2</v></pt><pt idx="1"><v>4</v></pt></numCache>`)
 	mustContain(t, "a name", bookPart(t, out, "xl/charts/chart1.xml"), `<f>[0]!Sales</f><numCache><formatCode>General</formatCode><ptCount val="2"/><pt idx="0"><v>1</v></pt><pt idx="1"><v>3</v></pt></numCache>`)
 	_, res := sheetWritten(t, nil, `[{"op":"chart","series":[{"values":"A1:CV200"}]}]`)
 	mustContain(t, "wide", res.Done[0], "with the first 64 of its 100 series")
