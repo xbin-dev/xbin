@@ -1,6 +1,7 @@
 package broker
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -63,11 +65,7 @@ func (f *sweepFx) marks() string {
 		} else {
 			out = append(out, m.Partition.Orphan)
 		}
-		dir, err := f.b.partitionRecordDir(id.scope, id.dep, id.pkey)
-		if err != nil {
-			f.t.Fatal(err)
-		}
-		if rec, ok, _ := readPartitionRecordAt(dir); !ok {
+		if rec, ok, _ := readPartitionRecordAt(f.recordDir(id)); !ok {
 			out = append(out, "gone")
 		} else if rec.State == partStateOrphaned {
 			out = append(out, rec.Reason)
@@ -158,23 +156,71 @@ func TestDeploymentsThatCameOrWentAreSwept(t *testing.T) {
 	if n := b.sweeps.runs - runs; n != 1 || f.meta(fxShop, "dev").Orphaned == "" {
 		t.Errorf("a save after a deployment went: %d sweeps, %+v", n, f.meta(fxShop, "dev"))
 	}
+	runs = b.sweeps.runs
+	look("what was marked, once more", 1, true)
+	up := timeOf(t, f.meta(fxShop, "dev").Orphaned).Add(nsOrphanGrace) // two weeks later nobody claims it still
+	b.lookAtNamespaces(up.Add(-time.Second))
+	if n := b.sweeps.runs - runs; n != 0 || !exists(f.nsRoot(fxShop, "dev")) {
+		t.Errorf("a second before its time is up: %d sweeps, its data there: %v", n, exists(f.nsRoot(fxShop, "dev")))
+	}
+	b.lookAtNamespaces(up)
+	if n := b.sweeps.runs - runs; n != 1 || exists(f.nsRoot(fxShop, "dev")) {
+		t.Errorf("when its time is up: %d sweeps, its data there: %v", n, exists(f.nsRoot(fxShop, "dev")))
+	}
 }
 
-// at is a look of the clock's, d after the last sweep began: how many sweeps
-// it caused.
-func (f *sweepFx) at(d time.Duration) int {
+func timeOf(t *testing.T, stamp string) time.Time {
+	t.Helper()
+	at, err := time.Parse(time.RFC3339, stamp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return at
+}
+
+// look is the clock's look at when: how many sweeps it caused, and what each
+// partition says then.
+func (f *sweepFx) look(when time.Time) string {
+	f.t.Helper()
+	was := f.b.sweeps.runs
+	f.b.lookAtNamespaces(when)
+	return fmt.Sprint(f.b.sweeps.runs-was, ": ", f.marks())
+}
+
+// after is a look d after the last sweep began: how many sweeps it caused.
+func (f *sweepFx) after(d time.Duration) int {
 	was := f.b.sweeps.runs
 	f.b.lookAtNamespaces(f.b.sweeps.last.Add(d))
 	return f.b.sweeps.runs - was
 }
 
-// covers PD-26 — what only time decides comes with the clock: a day after the
-// last sweep there is one though nothing changed, and an orphan whose time is
-// up goes with it.
-func TestTheClockSweepsWhatTimeDecides(t *testing.T) {
+// up is when the time of id's mark is up: its namespace's, or its record's
+// when it has no namespace.
+func (f *sweepFx) up(id nsID) time.Time {
+	f.t.Helper()
+	m, _, _ := f.b.readNS(id)
+	rec, _, _ := readPartitionRecordAt(f.recordDir(id))
+	return timeOf(f.t, cmp.Or(m.Orphaned, rec.Orphaned)).Add(partitionRetention)
+}
+
+func (f *sweepFx) recordDir(id nsID) string {
+	f.t.Helper()
+	dir, err := f.b.partitionRecordDir(id.scope, id.dep, id.pkey)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return dir
+}
+
+const year = 365 * 24 * time.Hour
+
+// covers PD-26 — what only time decides comes with the clock, when it is
+// decided: a removed tile's data goes once its time is up, and no look before
+// that or after it sweeps. Where nothing is marked, none ever does.
+func TestTheClockSweepsWhenAMarksTimeIsUp(t *testing.T) {
 	f := newSweepFx(t)
-	if a, z := f.at(nsSweepEvery-time.Second), f.at(nsSweepEvery); a != 0 || z != 1 {
-		t.Errorf("a second before a day is over: %d sweeps, after it: %d; want 0 and 1", a, z)
+	if got, want := f.look(time.Now().Add(100*year)), "0: "+each("-"); got != want {
+		t.Fatalf("nothing is marked, a hundred years later: %s, want %s", got, want)
 	}
 	if err := os.RemoveAll(filepath.Join(f.root, "apps", "docs")); err != nil {
 		t.Fatal(err)
@@ -184,14 +230,153 @@ func TestTheClockSweepsWhatTimeDecides(t *testing.T) {
 	if m := f.marks(); m != each(orphanTileRemoved) {
 		t.Fatalf("the removed tile's partitions: %q", m)
 	}
-	start := f.b.sweeps.last
-	for day := 1; day <= 40 && f.marks() != each("gone"); day++ {
-		if n := f.at(nsSweepEvery); n != 1 {
-			t.Fatalf("day %d: %d sweeps", day, n)
+	up := f.up(f.ids[0])
+	for _, c := range []struct {
+		when time.Time
+		want string
+	}{
+		{up.Add(-partitionRetention / 2), "0: " + each(orphanTileRemoved)},
+		{up.Add(-time.Second), "0: " + each(orphanTileRemoved)},
+		{up, "1: " + each("gone")},
+		{up.Add(year), "0: " + each("gone")},
+	} {
+		if got := f.look(c.when); got != c.want {
+			t.Errorf("%v after its time is up: %s, want %s", c.when.Sub(up), got, c.want)
 		}
 	}
-	if kept := f.b.sweeps.last.Sub(start); f.marks() != each("gone") || kept < partitionRetention || kept > partitionRetention+2*nsSweepEvery {
-		t.Errorf("after %v: %q; want them gone within a day or two of %v", kept, f.marks(), partitionRetention)
+}
+
+// A person who is deleted has what is theirs marked at that moment, without a
+// sweep: the clock knows of such a mark too, a namespace's (its record may be
+// lost) and a record's (who has only a schedule in a tile has no namespace).
+// It still knows after a sweep that found it.
+func TestTheClockKnowsMarksThatNoSweepMade(t *testing.T) {
+	for _, c := range []struct{ has, marked string }{
+		{"both", orphanUserDeleted + " " + orphanUserDeleted}, {"a namespace", orphanUserDeleted + " gone"}, {"a record", "gone " + orphanUserDeleted},
+	} {
+		for _, swept := range []bool{false, true} {
+			f := newSweepFx(t)
+			carol := f.ids[1]
+			ns, err := f.b.nsDir(carol)
+			if c.has == "a namespace" {
+				err = os.RemoveAll(f.recordDir(carol))
+			} else if c.has == "a record" && err == nil {
+				err = os.RemoveAll(ns)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.b.PartitionUserDeleted("carol", "uid-carol")
+			if m := f.marks(); m != "- - "+c.marked {
+				t.Fatalf("%s: marked %q, want %q", c.has, m, "- - "+c.marked)
+			}
+			if swept {
+				f.write(map[string]string{"apps/new/index.html": "<p>"})
+				if n := f.save(); n != 1 {
+					t.Fatalf("a tile came: %d sweeps", n)
+				}
+			}
+			up := f.up(carol)
+			if before, then := f.look(up.Add(-time.Second)), f.look(up); before[:1] != "0" || then != "1: - - gone gone" {
+				t.Errorf("%s, a sweep in between %v: a second before its time is up: %s; then: %s", c.has, swept, before, then)
+			}
+		}
+	}
+}
+
+// However many times are up one after another, the clock sweeps for them once
+// a day at most.
+func TestTheClockTakesMarksTogether(t *testing.T) {
+	f := newSweepFx(t)
+	f.b.PartitionUserDeleted("carol", "uid-carol")
+	up, gone := f.up(f.ids[1]), orphanUserDeleted
+	stamp := nowStamp(up.Add(time.Hour - partitionRetention)) // alice an hour after her
+	f.b.orphanPartitionNS(f.ids[0], orphanUserDeleted, stamp)
+	f.b.markPartitionRecord(partitionDirOf{dir: f.recordDir(f.ids[0])}, orphanUserDeleted, stamp)
+	for _, c := range []struct {
+		after time.Duration
+		want  string
+	}{
+		{0, "1: " + gone + " " + gone + " gone gone"},
+		{time.Hour, "0: " + gone + " " + gone + " gone gone"},
+		{nsSweepRest - time.Second, "0: " + gone + " " + gone + " gone gone"},
+		{nsSweepRest, "1: " + each("gone")},
+		{year, "0: " + each("gone")},
+	} {
+		if got := f.look(up.Add(c.after)); got != c.want {
+			t.Errorf("%v after the first one's time is up: %s, want %s", c.after, got, c.want)
+		}
+	}
+}
+
+// covers PD-26 — nothing of a paused tile is deleted before a manager decided,
+// though its time is up: no clock sweeps for it meanwhile, and once the tile
+// runs again it goes.
+func TestAPausedTilesMarksWaitForTheDecision(t *testing.T) {
+	f := newSweepFx(t)
+	f.b.PartitionUserDeleted("carol", "uid-carol")
+	up, kept := f.up(f.ids[1]), "- - "+orphanUserDeleted+" "+orphanUserDeleted
+	docs := partFxFiles["apps/docs/xbin.json"]
+	f.write(map[string]string{"apps/docs/xbin.json": strings.Replace(docs, `"partition":["user","global"],`, "", 1)})
+	f.rescan()
+	if st, _, _ := f.state("apps/docs"); st != registry.PartitionPending {
+		t.Fatalf("apps/docs is %s, want pending", st)
+	}
+	for _, c := range []struct {
+		what string
+		when time.Time
+		want string
+	}{
+		{"the pause", up.Add(-time.Hour), "1: " + kept},
+		{"its time is up", up.Add(nsSweepRest), "1: " + kept},
+		{"a year later", up.Add(year), "0: " + kept},
+	} {
+		if got := f.look(c.when); got != c.want {
+			t.Errorf("%s: %s, want %s", c.what, got, c.want)
+		}
+	}
+	f.write(map[string]string{"apps/docs/xbin.json": docs})
+	f.rescan()
+	if got, want := f.look(up.Add(year)), "1: - - gone gone"; got != want {
+		t.Errorf("once it was decided: %s, want %s", got, want)
+	}
+}
+
+// What could not be read is read again soon: what it says, a mark perhaps, is
+// not known until then.
+func TestWhatASweepCouldNotReadIsReadAgain(t *testing.T) {
+	f := newSweepFx(t)
+	ns, err := f.b.nsDir(f.ids[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{filepath.Join(ns, nsMetaFile), filepath.Join(f.recordDir(f.ids[0]), partRecordFile), filepath.Dir(ns),
+		filepath.Join(f.root, "data", "resources-enc", deploymentsLevel)} {
+		aside := filepath.Join(f.root, "aside")
+		had := os.Rename(p, aside) == nil
+		if fi, err := os.Stat(aside); had && err == nil && !fi.IsDir() { // in a file's place a directory, in a directory's a file
+			err = os.Mkdir(p, 0o700)
+		} else {
+			err = os.WriteFile(p, nil, 0o600)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.b.SweepNamespaces()
+		if n := f.after(nsSweepAgain); n != 1 || f.b.sweeps.over != 2 {
+			t.Errorf("%s can't be read: %d sweeps after a minute, %d in a row left something; want 1 and 2", p, n, f.b.sweeps.over)
+		}
+		if err := os.Remove(p); err != nil {
+			t.Fatal(err)
+		}
+		if had {
+			if err := os.Rename(aside, p); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if n, rest := f.after(2*nsSweepAgain), f.after(year); n != 1 || rest != 0 || f.marks() != each("-") {
+			t.Errorf("%s is there again: %d sweeps two minutes later and %d after that; want 1 and 0; %s", p, n, rest, f.marks())
+		}
 	}
 }
 
@@ -217,18 +402,18 @@ func TestWhatASweepLeavesIsTriedAgain(t *testing.T) {
 	}
 	wait := nsSweepAgain << (b.sweeps.over - 1)
 	for range 4 {
-		if a, z := f.at(wait-time.Second), f.at(wait); a != 0 || z != 1 {
+		if a, z := f.after(wait-time.Second), f.after(wait); a != 0 || z != 1 {
 			t.Errorf("%d sweeps before %v, %d after; want 0 and 1", a, wait, z)
 		}
 		wait *= 2
 	}
 	release()
-	if n := f.at(wait); n != 1 || orphan() != orphanTileRemoved || b.sweeps.over != 0 {
+	if n := f.after(wait); n != 1 || orphan() != orphanTileRemoved || b.sweeps.over != 0 {
 		t.Errorf("once the act was over: %d sweeps, %q, %d tries more", n, orphan(), b.sweeps.over)
 	}
 	b.SweepNamespaces()
 	b.sweeps.over = 200
-	if a, z := f.at(nsSweepEvery-time.Second), f.at(nsSweepEvery); a != 0 || z != 1 {
+	if a, z := f.after(nsSweepRest-time.Second), f.after(nsSweepRest); a != 0 || z != 1 {
 		t.Errorf("after two hundred tries: %d sweeps before a day is over, %d after", a, z)
 	}
 }

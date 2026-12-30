@@ -86,7 +86,7 @@ func (b *Broker) deployFacts(d *diskMon, records func(string) deployments.Found,
 			}
 		}
 	}
-	b.eachNamespace(func(id nsID) { // a namespace is measured as its root, its kv file included
+	_ = b.eachNamespace(func(id nsID) { // a namespace is measured as its root, its kv file included
 		if k, err := id.keys(); err == nil {
 			fx.usage[k.Quota], _ = treeUsage(filepath.Join(b.Reg.Root, filepath.FromSlash(k.Enc)))
 			fx.buckets[k.Quota] = b.bucketOf(id, limits[id])

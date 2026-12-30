@@ -40,6 +40,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -327,6 +328,9 @@ func (b *Broker) eachPartitionRecord(tile string, fn func(d partitionDirOf, rec 
 		rec, ok, err := readPartitionRecordAt(d.dir)
 		switch {
 		case err != nil:
+			if pe := (*fs.PathError)(nil); errors.As(err, &pe) {
+				b.sweeps.left.Add(1) // perhaps for the moment only: what it says isn't known, so a sweep comes again
+			}
 			slog.Warn("partitions: a partition record this xbind can't read; kept", "dir", d.dir, "err", err)
 		case !ok:
 		case util.TileKey(rec.Tile) != d.tileKey || rec.Dep != d.dep || rec.UID == "" || util.PartitionKey(rec.User, rec.UID) != d.pkey:
@@ -416,10 +420,9 @@ func (b *Broker) readoptPartitionUID(userID string) {
 }
 
 // orphanPartitionRecords marks person userID's partitions (of uid, when
-// given) orphaned: their person is deleted (the users store's delete hook,
-// through PartitionUserDeleted).
-func (b *Broker) orphanPartitionRecords(userID, uid string) {
-	stamp := nowStamp(time.Now())
+// given) orphaned since stamp: their person is deleted (the users store's
+// delete hook, through PartitionUserDeleted).
+func (b *Broker) orphanPartitionRecords(userID, uid, stamp string) {
 	_ = b.eachPartitionRecord("", func(d partitionDirOf, rec partitionRecord) {
 		if rec.User == userID && (uid == "" || rec.UID == uid) && rec.State != partStateOrphaned {
 			b.markPartitionRecord(d, orphanUserDeleted, stamp)
@@ -447,6 +450,7 @@ func (b *Broker) markPartitionRecord(d partitionDirOf, event, stamp string) {
 	}
 	b.sweeps.marked.Add(1)
 	if event != "" {
+		b.sweeps.keeps(stamp, partitionRetention)
 		slog.Warn("partition orphaned", "tile", rec.Tile, "partition", d.pkey, "event", event,
 			"deletes", nowStamp(time.Now().Add(partitionRetention)))
 	}
@@ -477,14 +481,15 @@ func (b *Broker) sweepPartitionRecords(now time.Time) {
 		case rec.State != partStateOrphaned:
 			return
 		}
-		if c, ok := b.Reg.Component(rec.Tile); ok {
-			if st, _, _ := c.PartitionState(); st.Held() {
-				return // pending or invalid: kept until a manager decides
-			}
-		}
 		since, err := time.Parse(time.RFC3339, rec.Orphaned)
 		if err != nil || now.Sub(since) < partitionRetention {
+			b.sweeps.keeps(rec.Orphaned, partitionRetention)
 			return
+		}
+		if c, ok := b.Reg.Component(rec.Tile); ok {
+			if st, _, _ := c.PartitionState(); st.Held() {
+				return // pending or invalid: kept until a manager decides, which is a reason to sweep again (claimant)
+			}
 		}
 		// the whole partition: its terminals, log and other planes' stores too, its subkey erased (partitionops.go)
 		if _, err := b.dropOnePartition(rec.Tile, rec.Dep, d.pkey, "partition swept: "+rec.Reason, ""); err != nil {

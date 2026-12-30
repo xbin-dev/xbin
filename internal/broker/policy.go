@@ -387,7 +387,7 @@ func (b *Broker) deploymentDataLeftovers(path string, under func(string) bool) [
 			}
 		}
 	}
-	b.eachNamespace(func(id nsID) {
+	_ = b.eachNamespace(func(id nsID) {
 		if !id.main() && under(id.scope) {
 			out = append(out, fmt.Sprintf("%s's %q data", id.scope, id.dep))
 		}

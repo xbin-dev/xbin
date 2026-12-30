@@ -951,8 +951,9 @@ namespaces only.
 
 - **Sweep:** at boot, after the registry scan, and after every structure change:
   after a save when a tile, a scope or a deployment came or went since the last
-  one, within a minute where that happened without a save, and once a day for the
-  grace period (`internal/broker/nssweep.go`; until 2026-12-30 after every save).
+  one, within a minute where that happened without a save, and, once a day at
+  most, when a grace period is over. No timer reads the disk otherwise
+  (`internal/broker/nssweep.go`; until 2026-12-30 it ran after every save).
   It lists `data/resources-enc/.deployments/*/*` and compares them with the
   claimant set, reading each namespace's `ns.json`. People's partitions
   (plans/partitions) are swept with them: some files for each person.

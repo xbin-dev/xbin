@@ -674,23 +674,29 @@ func (b *Broker) DropDeploymentData(tile, dep string, dryRun bool) (bool, error)
 	return true, nil
 }
 
-// eachNamespace calls fn for each namespace directory on disk.
-func (b *Broker) eachNamespace(fn func(id nsID)) {
+// eachNamespace calls fn for each namespace directory on disk; the error says
+// which of them it could not list.
+func (b *Broker) eachNamespace(fn func(id nsID)) error {
 	base := filepath.Join(b.Reg.Root, "data", "resources-enc", deploymentsLevel)
-	scopes, err := os.ReadDir(base) // walk-ok: data/ is xbind's own
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		slog.Warn("namespace sweep", "err", err)
+	var errs []error
+	list := func(dir string) []fs.DirEntry {
+		ents, err := os.ReadDir(dir) // walk-ok: data/ is xbind's own
+		if err != nil && !absent(err) {
+			slog.Warn("deployments' data: a directory can't be read", "err", err)
+			errs = append(errs, err)
+		}
+		return ents
 	}
-	for _, s := range scopes {
+	for _, s := range list(base) {
 		if scope, ok := unescS(s.Name()); s.IsDir() && ok {
-			deps, _ := os.ReadDir(filepath.Join(base, s.Name())) // walk-ok: data/ is xbind's own
-			for _, d := range deps {
+			for _, d := range list(filepath.Join(base, s.Name())) {
 				if d.IsDir() && util.DeploymentNameOK(d.Name()) {
 					fn(nsOf(scope, d.Name()))
 				}
 			}
 		}
 	}
+	return errors.Join(errs...)
 }
 
 // sweepOne reconciles namespace id with its claimants (SweepNamespaces,
@@ -740,9 +746,11 @@ func (b *Broker) sweepOne(id nsID, now time.Time) error {
 		}
 		slog.Warn("deployment data orphaned: no tile claims it", "scope", id.scope, "deployment", id.dep,
 			"deletes", nowStamp(now.Add(nsOrphanGrace)))
+		b.sweeps.keeps(stamp, nsOrphanGrace)
 		return note("orphaned", func(m *nsMeta) { m.Orphaned = stamp })
 	}
 	if since, err := time.Parse(time.RFC3339, m.Orphaned); err != nil || now.Sub(since) < nsOrphanGrace {
+		b.sweeps.keeps(m.Orphaned, nsOrphanGrace)
 		return nil
 	}
 	slog.Info("deployment data deleted: orphaned past the grace period", "scope", id.scope, "deployment", id.dep, "since", m.Orphaned)
@@ -761,7 +769,7 @@ type OrphanedNamespace struct {
 // OrphanedNamespaces lists the orphans, for admins (§9.3).
 func (b *Broker) OrphanedNamespaces() []OrphanedNamespace {
 	var out []OrphanedNamespace
-	b.eachNamespace(func(id nsID) {
+	_ = b.eachNamespace(func(id nsID) {
 		if m, ok, _ := b.readNS(id); ok && m.Orphaned != "" {
 			o := OrphanedNamespace{Scope: id.scope, Deployment: id.dep, State: cmp.Or(m.State, nsEmpty), Since: m.Orphaned}
 			if t, err := time.Parse(time.RFC3339, m.Orphaned); err == nil {
