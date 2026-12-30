@@ -22,10 +22,11 @@ import { LitElement, html, nothing } from 'lit';
 import { unsafeHTML } from 'lit';
 import { xbinApi as api } from '/vendor/bx-kit.js';
 import { diffHTML, hl, langFor } from '/vendor/bx-code.js';
-import { base, runtimeCss, listsCss, severalCss } from '../admin-css.js';
+import { base, runtimeCss, listsCss, severalCss, capacityCss } from '../admin-css.js';
 import { fmtBytes, fmtDur, setLifecycle, WithFilter, WithRouter } from '../shared.js';
 import { readState, writeState } from './runtime-model.js';
 import { LongCache } from './sbx-model.js';
+import { CapacityPoll } from './capacity.js';
 import { ComponentsView, COMP_STATE } from './runtime-components.js';
 import { ResourcesView, RES_STATE } from './runtime-resources.js';
 
@@ -38,6 +39,7 @@ export class BxAdminRuntime extends ResourcesView(ComponentsView(WithRouter(With
     showHidden: { attribute: false },  // reveal hidden (state=hidden) tiles (D42)
     _rt: { state: true },       // /runtime snapshot {host, backends, stats, resources}
     _vm: { state: true },       // /vm (resources: the host card's VM line)
+    _cap: { state: true },      // /capacity (resources: the gauges; null: this xbind has none)
     _rtOpen: { state: true },   // set of expanded component paths
     _busy: { state: true },     // comp path mid lifecycle change
     _codeComp: { state: true }, // component being browsed in the drill-in
@@ -60,7 +62,7 @@ export class BxAdminRuntime extends ResourcesView(ComponentsView(WithRouter(With
     _cats: { state: true },
     _err: { state: true },
   };
-  static styles = [base, runtimeCss, listsCss, severalCss];
+  static styles = [base, runtimeCss, listsCss, severalCss, capacityCss];
 
   constructor() {
     super();
@@ -69,6 +71,7 @@ export class BxAdminRuntime extends ResourcesView(ComponentsView(WithRouter(With
     this._access = {}; // per-component access relations, lazily loaded
     this._cs = { ...COMP_STATE }; this._rs = { ...RES_STATE }; this._compLimit = 400;
     this._long = new LongCache(); // the active sandboxes' day-long points, asked for at most once a minute
+    this._capPoll = new CapacityPoll();
     this._stSort = { col: 'cpu', dir: -1 };
     this._stFilter = '';
     this._stGroup = false;
@@ -135,10 +138,12 @@ export class BxAdminRuntime extends ResourcesView(ComponentsView(WithRouter(With
   // does not clear the slot (the router's errors are not ours to clear).
   async load() {
     try {
-      const rt = await api('/runtime');
+      const usage = this.view === 'resources' && this._rs.tab !== 'brokered';
+      // (the gauges with the first snapshot: nothing moves under them later)
+      const [rt, cap] = await Promise.all([api('/runtime'), usage ? this._capPoll.get() : this._cap]);
+      this._cap = cap;
       // the active sandboxes' day-long points, by a request of their own
       // while a long range is drawn (LongCache: at most once a minute)
-      const usage = this.view === 'resources' && this._rs.tab !== 'brokered';
       if (usage && this._long.need(this._rs.range, rt.stats?.active)) {
         this._long.take((await api('/runtime?long=1')).stats?.active);
       }

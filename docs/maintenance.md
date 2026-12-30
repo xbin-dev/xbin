@@ -1654,6 +1654,11 @@ older workspace's monolith keeps working while a fresh one gets the split
   drafts, is routed to from the router's `testApi()` by key namespace
   (`permset:`, `netset:`, `bindcustom:`, `orgallow:`/`ws:`, `user:`).
 
+How near the server is to its ends (`GET /capacity`) is a block of gauges on
+runtime → resources: `tabs/capacity.js` draws them and asks for them every ten
+seconds, `tabs/capacity-model.js` is their numbers, tones and words without
+lit (`hack/admin-capacity.test.mjs`), and `hack/admin-capacity-page.test.mjs`
+draws them in Chromium at both widths and in both themes.
 The active sandboxes chart is one element, `tabs/active-chart.js`
 (`<bx-admin-active>`), on both runtime → resources and runtime →
 sandboxes; the vault page's search is `vault-model.js`. The charts of
