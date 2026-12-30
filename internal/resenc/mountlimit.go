@@ -47,7 +47,7 @@ var (
 
 // MountMax is how many FUSE mounts the server may have before xbind gets no
 // further one: mount_max as fusermount3 reads it. 0: there is no limit (the
-// file says -1, or xbind runs as root, which mounts by itself).
+// file says -1, or xbind runs as root, whom fusermount3 lets pass).
 func MountMax() int {
 	if euid() == 0 {
 		return 0
@@ -98,8 +98,13 @@ func mountLimitErr(err error) error {
 	if err == nil || !strings.Contains(err.Error(), "too many FUSE filesystems mounted") {
 		return err
 	}
-	return fmt.Errorf("%w — %w (%d, and each encrypted volume is one). As root, run the installer again, which raises it, or write `mount_max = %d` there: it is read at every mount (/docs/resources.md, Encryption at rest)",
-		err, ErrMountLimit, MountMax(), WantMountMax)
+	is := MountMax()
+	how := fmt.Sprintf("run the installer again, which raises it, or write `mount_max = %d` there", WantMountMax)
+	if is >= WantMountMax { // the installer keeps that one
+		how = fmt.Sprintf("write a higher one there, `mount_max = %d`", 2*is)
+	}
+	return fmt.Errorf("%w — %w (%d, and each encrypted volume is one). As root, %s: it is read at every mount (/docs/resources.md, Encryption at rest)",
+		err, ErrMountLimit, is, how)
 }
 
 // noteLimit is mountLimitErr for volume k's failed mount, remembered until

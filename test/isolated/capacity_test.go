@@ -10,6 +10,7 @@ package isolated
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -32,30 +33,27 @@ type capAnswer struct {
 	People, Backends, Volumes, FuseMounts, Requests, Memory capFigure
 }
 
-// mountTable counts the machine's FUSE mounts: the encrypted volumes of the
-// workspace at ws, and the overlay roots of sandboxes.
-func mountTable(t *testing.T, ws string) (volumes, roots int64) {
+// fuseMounts is the FUSE mounts in the table of mounts that process pid sees
+// ("self": the server's own), each one's device number, which is its alone on
+// the whole machine, with where it is.
+func fuseMounts(t *testing.T, pid string) map[string]string {
 	t.Helper()
-	b, err := os.ReadFile("/proc/self/mountinfo")
+	b, err := os.ReadFile("/proc/" + pid + "/mountinfo")
 	if err != nil {
 		t.Fatal(err)
 	}
+	out := map[string]string{}
 	for _, l := range strings.Split(string(b), "\n") {
 		left, right, _ := strings.Cut(l, " - ")
-		f := strings.Fields(left)
-		switch {
-		case strings.HasPrefix(right, "fuse.fuse-overlayfs"):
-			roots++
-		case strings.HasPrefix(right, "fuse.") && len(f) > 4 && strings.HasPrefix(f[4], ws+"/"):
-			volumes++
+		if f := strings.Fields(left); len(f) > 4 && strings.HasPrefix(right, "fuse.") {
+			out[f[2]] = f[4]
 		}
 	}
-	return volumes, roots
+	return out
 }
 
 func TestCapacity(t *testing.T) {
 	t.Parallel()
-	_, rootsBefore := mountTable(t, "/nowhere")
 	e := psSetup(t)
 	d := e.d
 	read := func() (a capAnswer) {
@@ -74,21 +72,32 @@ func TestCapacity(t *testing.T) {
 	e.who(t, "/api/"+psTile+"/who") // and the global instance
 
 	var a capAnswer
+	var pids []string // the backends'
 	xbindtest.Eventually(t, 30*time.Second, "GET /capacity says what runs and what is mounted", func() (bool, string) {
 		var sb struct {
-			Sandboxes []struct{ Kind, Partition string }
+			Sandboxes []struct {
+				Kind, Partition string
+				PID             int
+			}
 		}
+		pids = nil
 		d.Must(t, "GET", "/api/xbin/sandboxes?sealed=1", nil, 200).Decode(t, &sb)
 		var backends, people int64
 		for _, s := range sb.Sandboxes {
 			if s.Kind == "backend" {
+				pids = append(pids, strconv.Itoa(s.PID))
 				backends++
 				if s.Partition != "" {
 					people++
 				}
 			}
 		}
-		volumes, _ := mountTable(t, d.WS)
+		var volumes int64
+		for _, at := range fuseMounts(t, "self") {
+			if strings.HasPrefix(at, d.WS+"/") {
+				volumes++
+			}
+		}
 		a = read()
 		return people == 2 && a.People.Now == people && a.Backends.Now == backends && volumes >= 2 && a.Volumes.Now == volumes && // (alice's and bob's at least)
 				a.Memory.Now > 0, // (looked at every ten seconds at most, and first before anything ran)
@@ -107,10 +116,15 @@ func TestCapacity(t *testing.T) {
 	if a.People.Near || a.FuseMounts.Now*100 < 80*a.FuseMounts.Limit && a.FuseMounts.Days30.High*100 < 80*a.FuseMounts.Limit && a.FuseMounts.Near {
 		t.Errorf("near an end that is far: %+v", a)
 	}
-	// a sandbox's root is a FUSE mount in the sandbox's own namespaces: the
-	// server's limit doesn't count it
-	if _, roots := mountTable(t, d.WS); roots != rootsBefore {
-		t.Errorf("%d sandbox roots in the server's table of mounts, %d before", roots, rootsBefore)
+	// a sandbox's root is a FUSE mount in the sandbox's own namespaces: it
+	// isn't in the server's table, so the server's limit doesn't count it
+	server := fuseMounts(t, "self")
+	for _, pid := range pids {
+		for dev, at := range fuseMounts(t, pid) {
+			if _, too := server[dev]; too && at == "/" {
+				t.Errorf("the root of the backend with pid %s is in the server's table of mounts", pid)
+			}
+		}
 	}
 
 	d.Restart(t)

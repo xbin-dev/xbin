@@ -86,7 +86,7 @@ func TestEnsureSaysTheMountLimit(t *testing.T) {
 	}
 	for _, want := range []string{
 		"too many FUSE filesystems mounted", // what fusermount3 said stays
-		"the server's limit of FUSE mounts is reached: mount_max in /etc/fuse.conf", "40",
+		"the server's limit of FUSE mounts is reached: mount_max in /etc/fuse.conf (40, ", "`mount_max = 20000`",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("Ensure's error lacks %q: %v", want, err)
@@ -103,6 +103,18 @@ func TestEnsureSaysTheMountLimit(t *testing.T) {
 	}
 	if m.AtMountLimit("apps~x", "files") {
 		t.Error("a mount that worked leaves the limit said to be reached")
+	}
+}
+
+// A server that is at a limit as high as the installer's, or higher, is told
+// a higher one still, never one that is lower than what it has.
+func TestMountLimitAdvisesAHigherOne(t *testing.T) {
+	for conf, want := range map[string]string{"mount_max = 19999\n": "`mount_max = 20000`", "mount_max = 20000\n": "`mount_max = 40000`", "mount_max = 50000\n": "`mount_max = 100000`"} {
+		withFuseConf(t, conf)
+		err := mountLimitErr(errors.New("fusermount3: too many FUSE filesystems mounted; mount_max=N can be set in /etc/fuse.conf"))
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("at %q: want %s in %v", conf, want, err)
+		}
 	}
 }
 

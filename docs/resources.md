@@ -117,9 +117,10 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   printf '\nmount_max = 20000\n' | sudo tee -a /etc/fuse.conf
   ```
 
-  The file is read at every mount, and xbind tries a refused volume again by
-  itself. `bx doctor` and the admin console (runtime → resources) say how
-  near the limit is. An xbind that runs as root, as in a container, has none.
+  The file is read at every mount: a volume that was refused is mounted at
+  xbind's next reprovision, when a tile's files change, or at once after a
+  restart. `bx doctor` and the admin console (runtime → resources) say how
+  near the limit is. An xbind that runs as root has none.
 - **Backups are sealed.** `bx backup` reads the *decrypted* data and xbind
   seals every archive itself under a backup key the vault's data key wraps
   (AES-256-GCM), so the archiver tile only ever holds ciphertext; a plain

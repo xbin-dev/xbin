@@ -34,8 +34,9 @@ func (r *Runner) Running() (backends, people int) {
 // for what the kernel takes back when it needs room: their programs' pages
 // and the files they read. With cgroups it is each running tile's own, whose
 // per-tile node counts every deployment's and every person's instance
-// beneath it; without them their processes', found in one look at the
-// process table.
+// beneath it. Without them it is their processes', found in one look at the
+// process table; not heldBy, whose exact reading of a process costs some
+// twenty times as much and is for the moment tiles go live together.
 func (r *Runner) BackendsHeld() (n int64) {
 	var insts []*instance
 	tiles := map[string]bool{}
@@ -53,7 +54,16 @@ func (r *Runner) BackendsHeld() (n int64) {
 	}
 	cg := r.cgroups()
 	if cg == nil || !cg.Enabled() {
-		return r.heldBy(insts)
+		children := procChildren()
+		for _, inst := range insts {
+			if inst.cmd == nil || inst.cmd.Process == nil {
+				continue
+			}
+			for _, pid := range procDescendants(children, inst.cmd.Process.Pid) {
+				n += procAnonBytes(pid)
+			}
+		}
+		return n
 	}
 	for tile := range tiles {
 		key := util.CompKey(tile)
