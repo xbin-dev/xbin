@@ -1861,8 +1861,8 @@ user namespaces are refused from the next release on, and this one says who uses
   calls answer `ENOSYS` in it.
 - **Who sees no change:** Node, uvloop and what else is built on libuv, which go on
   without io_uring and aren't named; tiles with `cap:net-admin` or `cap:containers`,
-  which keep all three; VM backends; terminals, agent sessions, tile sandboxes; a
-  workspace without `--isolate`.
+  which keep all three; `setup` scripts; VM backends; terminals, agent sessions, tile
+  sandboxes; a workspace without `--isolate`.
 - **Going back** to an older xbind: a backend has its `AF_ALG` sockets again. The older
   one doesn't read the file, and asks nothing.
 

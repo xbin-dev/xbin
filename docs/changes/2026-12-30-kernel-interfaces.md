@@ -45,8 +45,9 @@ Not affected:
   already, and make no namespace then.
 - What runs in a Docker container with Docker's default settings, which refuse
   the same three.
-- Tiles with `cap:net-admin` or `cap:containers`, backends in a VM (`"vm": true`),
-  terminals, agent sessions, tile sandboxes, and workspaces without `--isolate`.
+- Tiles with `cap:net-admin` or `cap:containers`, `setup` scripts, backends in a VM
+  (`"vm": true`), terminals, agent sessions, tile sandboxes, and workspaces without
+  `--isolate`.
 
 ## How to migrate
 

@@ -114,7 +114,9 @@ backend in a VM ([VM sandboxes](#vm-sandboxes--a-kernel-of-your-own-d89)),
 whose kernel is its own. Terminals, agent sessions and tile sandboxes have
 their own rules ([Terminal isolation](#terminal-isolation-ownerediting-plane))
 and keep those. The programs xbind runs on a tile's files (git, go, the browser of
-a preview) lose the ciphers too; none of them uses any.
+a preview) lose the ciphers too; none of them uses any. A tile's `setup` script
+keeps all three: this is about a backend, which serves people for months, and
+`setup` is run by whoever writes the tile.
 
 **Why the ciphers at once.** On a kernel without the fix for CVE-2026-31431
 (April 2026) a program that has such a socket can become root of the server. What
