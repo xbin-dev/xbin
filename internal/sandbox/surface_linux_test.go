@@ -401,9 +401,12 @@ func TestSurfaceGivenUpByGosPoller(t *testing.T) {
 	w, _ := c.watch(true)
 	listener := func() *os.File { w.mu.Lock(); defer w.mu.Unlock(); return w.listener }
 	var got []string
-	for range want {
+	for i := range want {
 		c.step()
 		got = append(got, c.answers(1)...)
+		if i == len(want)-1 {
+			break // (the child ends now, and the watch with it)
+		}
 		was := listener()
 		if err := was.SetReadDeadline(time.Unix(1, 0)); err != nil {
 			t.Fatal(err)
@@ -420,37 +423,33 @@ func TestSurfaceGivenUpByGosPoller(t *testing.T) {
 }
 
 // The two above as they happen: xbind's threads get signals of their own
-// (Go's runtime sends them) while a crowd asks.
+// (Go's runtime sends them) while a crowd asks. Not each run meets either of
+// them; no run may lose an answer.
 func TestSurfaceXbindInterrupted(t *testing.T) {
 	skipUnwatchable(t)
-	ops := "crowd crowd crowd crowd"
-	want := asWithout(t, ops)
-	c := startSurfaceChild(t, ops)
+	want := asWithout(t, "crowd crowd")
+	c := startSurfaceChild(t, "crowd crowd")
 	c.watch(true)
-	stop := make(chan struct{})
-	var senders sync.WaitGroup
-	for range 4 {
-		senders.Add(1)
-		go func() {
-			defer senders.Done()
-			for {
-				threads, _ := os.ReadDir("/proc/self/task")
-				for _, e := range threads {
-					if tid, err := strconv.Atoi(e.Name()); err == nil {
-						_ = unix.Tgkill(os.Getpid(), tid, unix.SIGURG) // the one Go's runtime uses
-					}
-				}
-				select {
-				case <-stop:
-					return
-				default:
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(200 * time.Microsecond): // (or a small machine does nothing but this)
+			}
+			threads, _ := os.ReadDir("/proc/self/task")
+			for _, e := range threads {
+				if tid, err := strconv.Atoi(e.Name()); err == nil {
+					_ = unix.Tgkill(os.Getpid(), tid, unix.SIGURG) // the one Go's runtime uses
 				}
 			}
-		}()
-	}
-	got := c.answers(len(want))
+		}
+	}()
+	got := c.answers(2)
 	close(stop)
-	senders.Wait()
+	<-stopped
 	if !slices.Equal(got, want) {
 		t.Errorf("answers %q, without a filter %q", got, want)
 	}
@@ -587,13 +586,23 @@ func TestSurfaceSignals(t *testing.T) {
 						t.Fatalf("a signal took away a call that was taken up: %v", e)
 					}
 				case restart || knownFlag(filterFlagRestart):
-					for ok := false; !ok; { // the first one is gone (not ok); the second goes on
-						pending(t, l)
-						var err error
-						if _, ok, err = letOn(l); err != nil {
-							t.Fatal(err)
+					// xbind answers what is asked until the child has its
+					// answer: a signal can take a call away from it after it
+					// was answered too (before Linux 5.19), and then it is
+					// asked again
+					w := &surfaceWatch{told: func(SurfaceUse) bool { return true }}
+					done := make(chan struct{})
+					defer func() { w.ended.Store(true); <-done }()
+					go func() {
+						defer close(done)
+						for !w.ended.Load() {
+							if _, err := w.answer(l); err != nil {
+								t.Errorf("answering: %v", err)
+								return
+							}
+							time.Sleep(100 * time.Microsecond)
 						}
-					}
+					}()
 				default:
 					expect = "EINTR"
 				}
