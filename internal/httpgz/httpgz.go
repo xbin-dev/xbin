@@ -26,8 +26,8 @@
 // is ever held back. A handler that writes less than it declared, or more,
 // gets net/http's refusal and a cut connection, not a short answer that
 // reads as whole; one that panics has sent nothing. xbind's reverse proxies
-// flush every piece they copy, whatever the backend meant: they say so up
-// front (Pass), and a backend's answer is passed on as it comes.
+// flush by a rule of their own (package revproxy), whatever the backend meant:
+// they say so up front (Pass), and a backend's answer is passed on as it is.
 //
 // What the client decodes is what it got before: the same status, header
 // and bytes. On a compressed answer Content-Encoding is gzip, the
@@ -204,8 +204,8 @@ type writer struct {
 
 // Pass says the answer about to be written through w goes out as it is: it
 // is not held, whatever its headers say. xbind's reverse proxies call it —
-// they flush every piece they copy, so what a backend answers would be
-// held or not by which of the proxy's goroutines ran first. It reaches
+// they flush what they copy by a rule of their own (package revproxy), so what a
+// backend answers would be held or not by when it came. It reaches
 // through wrappers that have Unwrap, and does nothing where no Handler is.
 func Pass(w http.ResponseWriter) {
 	for {

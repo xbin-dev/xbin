@@ -12,6 +12,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/ingress"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/revproxy"
 	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/tilehist"
 	"github.com/xbin-dev/xbin/internal/util"
@@ -109,8 +110,7 @@ func (px *Proxy) ForwardIngress(w http.ResponseWriter, r *http.Request, rt ingre
 			tr.got = forwarded{status: res.StatusCode, respLen: res.ContentLength}
 			return nil
 		},
-		Transport:     tr,
-		FlushInterval: -1,
+		Transport: tr,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			if tr.got = (forwarded{status: http.StatusBadGateway}); r.Context().Err() != nil {
 				tr.got.status = 0 // the visitor left
@@ -121,7 +121,7 @@ func (px *Proxy) ForwardIngress(w http.ResponseWriter, r *http.Request, rt ingre
 	// A request the generation's retirement cut off goes to the primary's
 	// generation now (rerouting).
 	tr.gen, tr.again = gen, func() (generation, error) { return px.Runner.EnsureGen(ctx, comp) }
-	rp.ServeHTTP(w, r)
+	revproxy.Serve(rp, w, r)
 }
 
 // ingressQuery is the query a public request forwards: never ?frame= (the
