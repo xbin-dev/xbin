@@ -366,6 +366,14 @@ selinux_relabel`, { SE: state, PREFIX: prefix, WORKSPACE: join(prefix, 'workspac
   assert.deepEqual(run('Permissive'), []);
 });
 
+test("the folder of the modules to load is made: openSUSE's systemd brings none", () => {
+  for (const name of ['setup_kernel', 'setup_kvm']) {
+    const text = fn(name).replaceAll('/etc/', `${mkdtempSync(join(dir, 'etc-'))}/`);
+    const r = sh(`set -euo pipefail\nXBIN_USER=nobody\nmodprobe() { :; }; sysctl() { :; }; kvm_modprobe() { :; }; getent() { return 1; }\n${text}\n${name}`);
+    assert.equal(r.code, 0, `${name}: ${r.out}`);
+  }
+});
+
 test('no step of the installer walks the prefix or the workspace', () => {
   // `chown -R "$PREFIX"` re-owned a workspace of millions of files on every
   // upgrade, sandbox users' files included; `restorecon -R "$PREFIX"` walked

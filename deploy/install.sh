@@ -757,6 +757,7 @@ setup_subids() { # system mode (user mode: verified in preflight)
 }
 setup_kernel() { # system mode
   modprobe fuse 2>/dev/null || true; modprobe tun 2>/dev/null || true
+  install -d /etc/modules-load.d /etc/sysctl.d # openSUSE's systemd brings no modules-load.d
   printf 'fuse\ntun\n' >/etc/modules-load.d/xbin.conf
   # Big workspaces exhaust the default inotify budget; bx doctor checks this.
   printf 'fs.inotify.max_user_watches=524288\n' >/etc/sysctl.d/99-xbin.conf
@@ -834,7 +835,7 @@ setup_kvm() { # system mode, fresh installs and upgrades alike
   local mod=
   if grep -qw vmx /proc/cpuinfo 2>/dev/null; then mod=kvm_intel; elif grep -qw svm /proc/cpuinfo 2>/dev/null; then mod=kvm_amd; fi
   if [ -n "$mod" ] && ! grep -qx "$mod" /etc/modules-load.d/xbin.conf 2>/dev/null; then
-    printf '%s\n' "$mod" >>/etc/modules-load.d/xbin.conf
+    install -d /etc/modules-load.d && printf '%s\n' "$mod" >>/etc/modules-load.d/xbin.conf
   fi
   # Group, not a unit SupplementaryGroups=: that fails the unit where the
   # group doesn't exist, and systemd applies the user's groups for User=.
