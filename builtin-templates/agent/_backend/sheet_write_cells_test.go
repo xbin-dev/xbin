@@ -65,7 +65,7 @@ func TestSheetWriteWhere(t *testing.T) {
 		`[{"op":"formula","cell":"A1:A9","formula":"=B1"}]`:                 "formula is for one cell",
 		`[{"op":"formula","cell":"A1","formula":"="}]`:                      "formula needs cell and formula",
 		`[{"op":"clear","range":"A1:Z99999"}]`:                              "at most 200000 cells per call",
-		`[{"op":"style","range":"A1:XFD1048576","bold":true}]`:              "A1:XFD1048576 has too many cells for one op: at most 300",
+		`[{"op":"style","range":"A1:XFD1048576","bold":true}]`:              "A1:XFD1048576 has too many cells for one op: at most 200",
 		`[{"op":"merge","range":"B2"}]`:                                     "B2 is one cell: merge needs several",
 		`[{"op":"filter","range":"A1"}]`:                                    "filter needs the cells that it is for",
 		`[{"op":"width","cols":"A"}]`:                                       "width needs width",

@@ -563,9 +563,9 @@ func (ag *Agent) toolSheetWrite(ctx context.Context, run *Run, cfg Config, args 
 	}
 	defer done()
 	var of *ReplFile
-	doc := docFile{Name: key, Mime: mimeXlsx, mem: sheetWriteMem(0)}
+	doc := docFile{Name: key, Mime: mimeXlsx, mem: sheetWriteMem(len(raw) / 4)} // (what is written takes some too)
 	if f, err := ag.db.replFile(run.ID, key); err == nil {
-		doc.mem = sheetWriteMem(f.Bytes)
+		doc.mem = sheetWriteMem(f.Bytes + len(raw)/4)
 		doc.load = func(ctx context.Context) ([]byte, error) {
 			f, err := ag.db.replFile(run.ID, key)
 			if err != nil {

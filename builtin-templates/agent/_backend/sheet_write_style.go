@@ -25,7 +25,7 @@ import (
 // that has nothing but that is a hundred times what it is in the file, and a
 // larger workbook has more room (sheetWriteMem).
 func (w *sheetWriter) fits(at xlsxRange) error {
-	if most := min(1_000_000, 300_000+len(w.data)/8); at.cells() > most {
+	if most := min(1_000_000, xlsxMaxCells+len(w.data)/8); at.cells() > most {
 		return fmt.Errorf("%s has too many cells for one op: at most %d", at.name(), most)
 	}
 	return nil

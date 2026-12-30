@@ -110,10 +110,10 @@ func TestSheetWriteFilterAnew(t *testing.T) {
 // of it for a workbook that is large.
 func TestSheetWriteStyleBound(t *testing.T) {
 	d := newSheetDesk(t)
-	mustContain(t, "too many", d.refused("b.xlsx", `[{"op":"style","range":"A1:A300001","bold":true}]`), "A1:A300001 has too many cells for one op: at most 300000")
-	d.write("b.xlsx", `[{"op":"style","range":"A1:A300000","bold":true}]`)
+	mustContain(t, "too many", d.refused("b.xlsx", `[{"op":"style","range":"A1:A200001","bold":true}]`), "A1:A200001 has too many cells for one op: at most 200000")
+	d.write("b.xlsx", `[{"op":"style","range":"A1:A200000","bold":true}]`) // (266 MB of the 320 there are)
 	w := &sheetWriter{data: make([]byte, 5<<20)}
-	if err := w.fits(xlsxRange{1, 1, 10, 90_000}); err != nil {
+	if err := w.fits(xlsxRange{1, 1, 10, 80_000}); err != nil {
 		t.Error(err)
 	}
 	if err := w.fits(xlsxRange{1, 1, 10, 100_001}); err == nil {
