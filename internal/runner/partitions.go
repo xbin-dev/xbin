@@ -168,6 +168,7 @@ type partInfo struct {
 	spawning chan struct{} // non-nil while a generation spawns; closed once the state holds it, or it stopped
 	token    string        // the instance token registered for the spawning generation
 	starting *instance     // a generation spawned, not yet installed
+	leave    func()        // gives its place among those that start back (startPlace); who runs the start has it
 }
 
 // partitionsState is the runner's partition bookkeeping.

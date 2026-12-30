@@ -66,10 +66,18 @@ func (r *Runner) partBegin(s *state, v *registry.Component) (*registry.Component
 	if s.pt == nil {
 		return v, nil
 	}
+	pv := partitionView(v, s.pt.part, s.pt.pkey)
+	if r.Isolate && sandboxable(v.Manifest.Runtime) {
+		// its setup script, which may take minutes, before it has a place: who
+		// waits for it longer than one is kept would start with all others then
+		if _, err := r.ensureEnvLayer(pv); err != nil {
+			return nil, err
+		}
+	}
+	s.pt.leave = r.startPlace(s.comp)
 	if err := r.partitionCurrent(s); err != nil {
 		return nil, err
 	}
-	pv := partitionView(v, s.pt.part, s.pt.pkey)
 	volumes := 0
 	if f := r.PartitionVolumes; f != nil {
 		volumes = f(v, s.dep)

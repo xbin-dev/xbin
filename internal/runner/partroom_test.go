@@ -8,7 +8,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -394,6 +396,41 @@ func TestPartitionCrowdStartsAFewAtATime(t *testing.T) {
 			t.Errorf("%d GB, %d processors: %d at once, want %d", tc.total>>30, tc.procs, n, tc.want)
 		}
 	}
+}
+
+// While the tile's setup script runs, which may take minutes, nobody who waits
+// for it has a place: a place is given on after some seconds, and all of them
+// would start together once the script is done.
+func TestPartitionCrowdWaitsForTheSetupFirst(t *testing.T) {
+	w := newRoomWorld(t, 4<<30, 3<<30, 4*mb)
+	w.c.Manifest.Setup, w.r.Rootfs = "true", t.TempDir()
+	w.r.parts.adm.takes = map[string]*tileTakes{"apps/x": {each: 5 * mb}}
+	dir := w.r.envLayerDirIn(w.c, w.r.envLayers("apps/x"))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mu := layerLock(dir)
+	mu.Lock() // it runs
+	var wg sync.WaitGroup
+	for i := range 100 {
+		wg.Go(func() {
+			if got := answer(w.r.EnsurePartition(context.Background(), w.c, "main", who(i), StartInteractive)); got != "g1" {
+				t.Errorf("%s: %s", who(i), got)
+			}
+		})
+	}
+	buf, n := make([]byte, 8<<20), 0
+	for end := time.Now().Add(time.Minute); n < 100 && time.Now().Before(end); time.Sleep(time.Millisecond) {
+		n = strings.Count(string(buf[:runtime.Stack(buf, true)]), "runner.(*Runner).buildEnvLayer(")
+	}
+	if n != 100 {
+		t.Errorf("%d of a hundred wait for the script, the others for a place", n)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".ok"), nil, 0o644); err != nil {
+		t.Error(err)
+	}
+	mu.Unlock()
+	wg.Wait()
 }
 
 // What one more is reckoned at: the average, or what nine of ten stay under

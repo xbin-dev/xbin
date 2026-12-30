@@ -179,32 +179,36 @@ func startsAtOnce(total int64, procs int) int {
 	return min(int(enough/partitionStarting), 8*procs)
 }
 
-// startPlace waits until s, a person's instance, is one of those that start at
-// the same moment (startsAtOnce); any other state asks nothing. One tile has
-// three quarters of the places, so that one whose backend hangs at its start
-// keeps nobody else's waiting. done gives the place to the next. After healthTimeout
-// it is given in any case, for a backend may call another before it listens,
-// and then its start waits for the other's.
-func (r *Runner) startPlace(s *state) (done func()) {
-	if s.pt == nil {
-		return func() {}
-	}
+// startPlace waits until an instance of one of tile's people is one of those
+// that start at the same moment (startsAtOnce). One tile has three quarters of
+// the places, so that one whose backend hangs at its start keeps nobody else's
+// waiting. done gives the place to the next. After healthTimeout it is given in
+// any case, for a backend may call another before it listens, and then its
+// start waits for the other's.
+func (r *Runner) startPlace(tile string) (done func()) {
 	a := &r.parts.adm
 	a.mu.Lock()
 	if a.places == nil {
 		a.places = map[string]chan struct{}{"": make(chan struct{}, startsAtOnce(r.partitionMemory(), runtime.GOMAXPROCS(0)))}
 	}
-	all, tile := a.places[""], a.places[s.comp]
-	if tile == nil {
-		tile = make(chan struct{}, cap(all)*3/4)
-		a.places[s.comp] = tile
+	all, own := a.places[""], a.places[tile]
+	if own == nil {
+		own = make(chan struct{}, cap(all)*3/4)
+		a.places[tile] = own
 	}
 	a.mu.Unlock()
-	tile <- struct{}{}
+	own <- struct{}{}
 	all <- struct{}{}
-	give := sync.OnceFunc(func() { <-all; <-tile })
+	give := sync.OnceFunc(func() { <-all; <-own })
 	stop := r.afterFunc(healthTimeout, give)
 	return func() { stop(); give() }
+}
+
+// leavePlace gives the place back that s started in (partBegin), if any.
+func (s *state) leavePlace() {
+	if s.pt != nil && s.pt.leave != nil {
+		s.pt.leave()
+	}
 }
 
 // tileTakes is what a tile's instances were last seen to take.
