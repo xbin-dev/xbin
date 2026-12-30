@@ -65,8 +65,8 @@ export const partitionsCss = css`
   .pt-ask ul { margin: 4px 0 0; padding-left: 18px; }
   .pt-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0 4px; }
   /* how much of the room for people's instances is taken */
-  .pt-room { max-width: 360px; margin: 4px 0; }
-  .pt-gauge { display: block; height: 8px; overflow: hidden; background: var(--bx-panel-2); border: 1px solid var(--bx-border); border-radius: var(--bx-radius); }
+  .pt-room { display: flex; align-items: center; gap: 2px 10px; flex-wrap: wrap; margin: 4px 0; }
+  .pt-gauge { flex: 0 0 180px; height: 8px; overflow: hidden; background: var(--bx-panel-2); border: 1px solid var(--bx-border); border-radius: var(--bx-radius); }
   .pt-gauge > span { display: block; height: 100%; background: var(--bx-term-blue); }
   .pt-gauge.full { border-color: var(--bx-warn); }
   .pt-gauge.full > span { background: var(--bx-warn); }
@@ -195,12 +195,12 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
     return html`<div data-pt-limits>
       <div class="line"><b>Limits</b>
         ${dr ? nothing : html`<button class="act" data-pt-limits-edit @click=${() => { this._limits = { maxRunning: '', partitionMiB: '' }; }}>Edit</button>`}</div>
-      ${room ? html`<div class="pt-room" data-pt-room=${room.byMemory ? 'memory' : 'number'}>
+      ${room ? html`<div class="pt-room" data-pt-room=${room.byMemory ? 'memory' : 'number'}><span>people's instances</span>
           ${room.fill === null ? nothing : html`<span class="pt-gauge ${room.fill >= 0.9 ? 'full' : ''}" title=${room.byMemory ? 'memory of its people\'s instances' : 'people\'s instances'}><span
             style="width:${Math.round(room.fill * 100)}%"></span></span>`}
-          <div class="line">people's instances ${facts(room.parts)}</div></div>`
-        : html`<div class="line">people's instances at once: <span class="mono">${l.maxRunning || 'no cap'}</span></div>`}
-      <div class="line">data per person <span class="mono">${l.partitionBytes ? bytesText(l.partitionBytes) : 'no ceiling'}</span></div>
+          <span>${facts(room.parts)}</span></div>`
+        : html`<div class="line">people's instances ${facts([`at once: ${l.maxRunning || 'no cap'}`])}</div>`}
+      <div class="line">data per person ${facts([l.partitionBytes ? bytesText(l.partitionBytes) : 'no ceiling'])}</div>
       ${dr ? html`<form class="inline" @submit=${(e) => { e.preventDefault(); this._saveLimits(); }}>
         <label>At once <input type="number" min="0" name="maxRunning" placeholder=${String(l.atMost || (l.byMemory ? 'by memory' : l.maxRunning || ''))} .value=${dr.maxRunning}
           @input=${(e) => { this._limits = { ...dr, maxRunning: e.target.value }; }}></label>
