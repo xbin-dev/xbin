@@ -681,22 +681,24 @@ func TestDrop(t *testing.T) {
 func TestADeadView(t *testing.T) {
 	r := newRig(t)
 	old := r.use(db, "apps/x")
-	r.k.Die(old.Dir)
-	if !r.Mounted("apps~x", "db") || old.Err() == nil {
-		t.Fatalf("the dead view: mounted %v, its user hears %v", r.Mounted("apps~x", "db"), old.Err())
-	}
-	h := r.use(single(db), "apps/x again") // in the other mode, too: nobody can have the dead one
-	if h.Err() != nil || r.k.Mounts() != 2 {
-		t.Errorf("the next use: %v after %d mounts", h.Err(), r.k.Mounts())
-	}
-	if err := old.Err(); err == nil || errors.Is(err, resenc.ErrMeanwhile) || !strings.Contains(err.Error(), "ended") {
-		t.Errorf("its user hears %v", err)
+	for i, again := range []resenc.Volume{db, single(db)} { // in the other mode as well: nobody can have a dead one
+		if !r.k.Die(old.Dir) || !r.Mounted("apps~x", "db") || old.Err() == nil {
+			t.Fatalf("the dead view: mounted %v, its user hears %v", r.Mounted("apps~x", "db"), old.Err())
+		}
+		h := r.use(again, "apps/x again")
+		if h.Err() != nil || r.k.Mounts() != 2+i {
+			t.Fatalf("the next use: %v after %d mounts", h.Err(), r.k.Mounts())
+		}
+		if err := old.Err(); err == nil || errors.Is(err, resenc.ErrMeanwhile) || !strings.Contains(err.Error(), "ended") {
+			t.Errorf("its user hears %v", err)
+		}
+		old.Release()
+		if h.Err() != nil || len(r.CloseIdle(r.later(time.Hour))) != 0 {
+			t.Error("an old user's end took the new view")
+		}
+		old = h
 	}
 	old.Release()
-	if h.Err() != nil || len(r.CloseIdle(r.later(time.Hour))) != 0 {
-		t.Error("an old user's end took the new view")
-	}
-	h.Release()
 }
 
 // A seal takes every view, from who has it and from who is just getting it,
@@ -778,6 +780,72 @@ func TestCloseIsForGood(t *testing.T) {
 	}
 	h.Release()
 	r.Close()
+}
+
+// What a killed xbind left is ended at the boot, beside whatever comes next:
+// nobody gets a volume, and no act touches one, before that is through.
+func TestTheBootComesFirst(t *testing.T) {
+	defer resenc.SetBootGrace(0)()
+	for name, next := range map[string]func(m *resenc.Manager) error{
+		"a use": func(m *resenc.Manager) error {
+			h, err := m.Use(db, "apps/x", 0, nil)
+			if err == nil {
+				h.Release()
+			}
+			return err
+		},
+		"an act": func(m *resenc.Manager) error {
+			done, err := m.Exclude([]string{"apps~x"}, "a reset", 0)
+			if err == nil {
+				defer done()
+				if m.Mounted("apps~x", "db") {
+					err = errors.New("it is mounted")
+				}
+			}
+			return err
+		},
+		"a seal": func(m *resenc.Manager) error { return m.UnmountAll() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			k := resenctest.NewKernel(t)
+			root := t.TempDir()
+			killed := resenc.NewOn(root, k, derive)
+			h, err := killed.Use(db, "apps/x", 0, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := k.Bind(h.Dir) // an orphan of its
+			if err != nil {
+				t.Fatal(err)
+			}
+			looks, goOn := make(chan bool), make(chan bool)
+			k.Search = func() { close(looks); <-goOn }
+			k.Sealing(true) // the orphan loses it: that is meant
+			m := resenc.NewOn(root, k, derive)
+			defer m.Close()
+			m.RecoverStale()
+			<-looks
+			if k.Mounted(h.Dir) {
+				t.Error("the killed one's mount is still there after RecoverStale")
+			}
+			came, got := make(chan bool), make(chan error, 1)
+			go func() { close(came); got <- next(m) }()
+			<-came
+			close(goOn)
+			if err := <-got; err != nil || b.Write() == nil {
+				t.Errorf("%v; the orphan writes on: %v", err, b.Write() == nil)
+			}
+			b.Close()
+		})
+	}
+	t.Run("nothing is encrypted", func(t *testing.T) {
+		m, k := resenctest.New(t, t.TempDir(), derive)
+		k.Search = func() { t.Error("all processes are looked at in a workspace without a volume") }
+		m.RecoverStale()
+		if err := m.UnmountAll(); err != nil {
+			t.Error(err)
+		}
+	})
 }
 
 // Somebody uses a view and didn't say so. That comes out when it is unmounted:

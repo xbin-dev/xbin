@@ -13,10 +13,10 @@ type daemon struct{}
 
 var killGrace = 10 * time.Second
 
-func daemonAfter(int, string) *daemon                            { return &daemon{} }
-func daemonsOn(string) []*daemon                                 { return nil }
-func outputFile() (*os.File, error)                              { return os.CreateTemp("", "gocryptfs-") }
-func (g *gocryptfs) Stale(string, ...string) map[string][]Server { return nil }
+func daemonAfter(int, string) *daemon                      { return &daemon{} }
+func daemonsOn(string) []*daemon                           { return nil }
+func outputFile() (*os.File, error)                        { return os.CreateTemp("", "gocryptfs-") }
+func (g *gocryptfs) Serving(...string) map[string][]Server { return nil }
 
 func (*daemon) noteView(string)         {}
 func (*daemon) Alive() bool             { return true }

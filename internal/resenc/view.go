@@ -27,6 +27,7 @@ func (m *Manager) MountView(resID, cipher, mount string) (done func() error, err
 	if v.Password, err = m.password(resID); err != nil {
 		return nil, err
 	}
+	m.swept.Wait() // or it could be taken for an earlier xbind's
 	server, err := m.kernel.Mount(v)
 	if err != nil {
 		_ = os.Remove(v.Dir)

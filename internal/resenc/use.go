@@ -466,6 +466,7 @@ func (m *Manager) settle(vol *volume, within time.Duration) (still []*leftover) 
 // free): the next mount would be the second one, and two destroy it. One that
 // doesn't end by itself is ended, under whoever still uses it.
 func (m *Manager) alone(vol *volume) error {
+	m.swept.Wait() // an earlier xbind's is one, too
 	still := m.settle(vol, exitGrace)
 	if len(still) == 0 {
 		return nil
@@ -539,7 +540,7 @@ func (h *Held) Release() {
 func (h *Held) Drop() {
 	m := h.m
 	h.Release()
-	m.closeOne(h.vol, func() bool { return h.view != nil && h.vol.view == h.view && h.view.first == h && !h.view.shared })
+	m.closeOne(h.vol, func() bool { return h.vol.view == h.view && !h.view.shared })
 }
 
 // Err says why the view h was told isn't there any more: a seal and the stop

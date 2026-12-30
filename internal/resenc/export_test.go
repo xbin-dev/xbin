@@ -24,6 +24,13 @@ func (m *Manager) SetPlaces(few, dearOnes int) { m.places = [2]int{cheap: few, d
 // value.
 func (m *Manager) SetIdle(s string) { m.idle = idleSetting(s) }
 
+// SetBootGrace sets how long an earlier xbind's gocryptfs may take to end.
+func SetBootGrace(d time.Duration) (restore func()) {
+	was := bootGrace
+	bootGrace = d
+	return func() { bootGrace = was }
+}
+
 // SetGraces sets how long a gocryptfs may take to end and how long an unmount
 // that is refused is tried, and answers what puts them back.
 func SetGraces(exit, busy time.Duration) (restore func()) {

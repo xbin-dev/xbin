@@ -38,6 +38,9 @@ type Kernel struct {
 	// Fail is asked before a mount (nil: all work). Its error is what
 	// gocryptfs says.
 	Fail func(v resenc.View) error
+	// Search is called before the machine's processes are looked at for the
+	// gocryptfs of an earlier xbind (nil: nothing).
+	Search func()
 	// Lingers is how long a gocryptfs takes to end once nobody has its view.
 	Lingers time.Duration
 
@@ -237,8 +240,23 @@ func (k *Kernel) Open(dir string) (*os.Root, error) {
 	return os.OpenRoot(dir)
 }
 
-// Stale implements resenc.Kernel: a test's xbind isn't killed.
-func (k *Kernel) Stale(string, ...string) map[string][]resenc.Server { return nil }
+// Serving implements resenc.Kernel.
+func (k *Kernel) Serving(folders ...string) map[string][]resenc.Server {
+	if k.Search != nil {
+		k.Search()
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	out := map[string][]resenc.Server{}
+	for cipher, s := range k.runs {
+		for _, f := range folders {
+			if strings.HasPrefix(cipher, f+string(filepath.Separator)) {
+				out[cipher] = append(out[cipher], s)
+			}
+		}
+	}
+	return out
+}
 
 // Alive implements resenc.Server.
 func (s *Server) Alive() bool { return !s.Wait(0) }

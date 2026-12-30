@@ -32,7 +32,7 @@ func TestDaemonsOnIgnoresADecoyInASandbox(t *testing.T) {
 		t.Skip("no python3 for the decoy")
 	}
 	cipher := filepath.Join(t.TempDir(), "cipher")
-	serves := func(pid int) bool { c, _, ok := serving(pid); return ok && c == cipher }
+	serves := func(pid int) bool { c, ok := serving(pid); return ok && c == cipher }
 	start := func(sandboxed bool) *exec.Cmd {
 		t.Helper()
 		c := exec.Command("python3", "-c", "import time; time.sleep(120)", "-fg", cipher, cipher+".mnt")

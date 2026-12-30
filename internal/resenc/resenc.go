@@ -81,6 +81,8 @@ type Manager struct {
 	most     Most               // the most at once since Count was asked (mountlimit.go)
 	lost     int                // Lost
 	over     chan struct{}      // closed by Close: ends WatchIdle
+
+	swept sync.WaitGroup // over once what an earlier xbind left has ended (RecoverStale)
 }
 
 // New builds a Manager. bin is the gocryptfs to run (Resolve), "" where there

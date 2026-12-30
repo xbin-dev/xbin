@@ -39,11 +39,10 @@ type Kernel interface {
 	// Open opens the view at dir. The bare folder under a view that is gone
 	// is an error, never the answer.
 	Open(dir string) (*os.Root, error)
-	// Stale is for the boot: it unmounts what an xbind that was killed left
-	// at or under views, and answers the gocryptfs that still serve a
-	// ciphertext under one of ciphers, by that ciphertext's folder. It reads
-	// the table of mounts and every process of the machine, once.
-	Stale(views string, ciphers ...string) map[string][]Server
+	// Serving finds the gocryptfs that serve a ciphertext in one of folders,
+	// by that ciphertext's folder. It looks at every process of the machine:
+	// for the boot.
+	Serving(folders ...string) map[string][]Server
 }
 
 // Server is one gocryptfs that was started.

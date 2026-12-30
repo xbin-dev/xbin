@@ -222,13 +222,14 @@ func TestTheBootEndsWhatAKilledXbindLeft(t *testing.T) {
 			err = os.WriteFile(filepath.Join(h.Dir, "hello"), []byte("kept"), 0o600)
 		}
 		fmt.Println("up", err)
-		select {}
+		time.Sleep(time.Hour) // (a select{} would end it: nothing else runs here)
 	}
 	old, root := testManager(t)
 	m := New(root, old.kernel.(*gocryptfs).bin, key)
 	t.Cleanup(m.Close)
 	cmd := exec.Command("/proc/self/exe", "-test.run=^TestTheBootEndsWhatAKilledXbindLeft$")
 	cmd.Env = append(os.Environ(), "RESENC_TEST_KILLED="+root, "XBIN_GOCRYPTFS="+old.kernel.(*gocryptfs).bin)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -255,6 +256,7 @@ func TestTheBootEndsWhatAKilledXbindLeft(t *testing.T) {
 		t.Fatalf("after the kill the sandbox reads %q: nothing serves it, so this tests nothing", got)
 	}
 	m.RecoverStale()
+	m.swept.Wait()
 	if !exited(fd, 0) || m.Mounted("apps~x", "db") {
 		t.Errorf("after the boot: gocryptfs %d gone %v, mounted %v", pid, exited(fd, 0), m.Mounted("apps~x", "db"))
 	}
@@ -304,6 +306,37 @@ func TestEndedUnderAWriter(t *testing.T) {
 	}
 	if _, failed, _ := b.stop(); failed == 0 {
 		t.Error("the sandbox writes on, beside the new gocryptfs")
+	}
+}
+
+// A seal while a sandbox writes, and nobody stopped it: when it answers, the
+// sandbox writes nothing more and the key is out of memory. What it was told
+// as written is there afterwards, and the file can be read to its end.
+func TestASealUnderAWriter(t *testing.T) {
+	m, root := testManager(t)
+	t.Cleanup(m.Close)
+	h := realUse(t, m, realDB, "a start")
+	b, err := newBox(root, h.Dir, "f", `while :; do if echo line >> "$3"; then echo o; else echo F; exit 0; fi; done`)
+	if err != nil {
+		t.Skip(err)
+	}
+	defer b.stop()
+	restore := SetGraces(0, 0) // it won't stop by itself
+	defer restore()
+	if err := m.UnmountAll(); err != nil {
+		t.Fatal(err)
+	}
+	if left := gocryptfsOn(t, m.CipherDir("apps~x", "db")); len(left) > 0 || m.Mounted("apps~x", "db") || h.Err() == nil {
+		t.Errorf("after the seal: gocryptfs %v, mounted %v, its user hears %v", left, m.Mounted("apps~x", "db"), h.Err())
+	}
+	<-b.read // it ends at its first write that fails
+	done, failed, _ := b.stop()
+	h.Release()
+	restore()
+	next := realUse(t, m, realDB, "a start")
+	defer next.Release()
+	if f, err := os.ReadFile(filepath.Join(next.Dir, "f")); err != nil || failed != 1 || strings.Count(string(f), "line\n") < done {
+		t.Errorf("%d lines were told as written, then %d failed; %d are there, %v", done, failed, strings.Count(string(f), "line\n"), err)
 	}
 }
 
@@ -463,11 +496,11 @@ func TestRealStorm(t *testing.T) {
 	}
 	volumes := []Volume{{Label: "a/db", ScopeKey: "apps~a", Name: "db"}, {Label: "a/files", ScopeKey: "apps~a", Name: "files"}, {Label: "b/db", ScopeKey: "apps~b", Name: "db"}}
 	var (
-		sealed                                                              atomic.Bool
-		seals, boxes, lines, reads, idled, acts, refused, otherMode, atSeal atomic.Int64
-		mu                                                                  sync.Mutex
-		wrong                                                               = map[string]int{}
-		wrote                                                               = map[string]int{} // file in a volume of a's → lines told as done
+		sealed                                                      atomic.Bool
+		seals, boxes, lines, reads, idled, acts, refused, otherMode atomic.Int64
+		mu                                                          sync.Mutex
+		wrong                                                       = map[string]int{}
+		wrote                                                       = map[string]int{} // file in a volume of a's → lines told as done
 	)
 	bad := func(format string, a ...any) { mu.Lock(); defer mu.Unlock(); wrong[fmt.Sprintf(format, a...)]++ }
 	calm := func(since int64) bool { return since%2 == 0 && seals.Load() == since }
@@ -523,10 +556,8 @@ func TestRealStorm(t *testing.T) {
 			}
 			done, failed, said := b.stop()
 			lines.Add(int64(done))
-			if failed > 0 {
-				if atSeal.Add(1); calm(since) {
-					bad("a backend's write: %s", said[strings.LastIndex(said, ":")+1:])
-				}
+			if failed > 0 && calm(since) {
+				bad("a backend's write: %s", said[strings.LastIndex(said, ":")+1:])
 			}
 			if v.ScopeKey == "apps~a" {
 				mu.Lock()
@@ -645,8 +676,8 @@ func TestRealStorm(t *testing.T) {
 	if n := m.Lost(); n > 0 {
 		bad("%d views were taken from somebody", n)
 	}
-	t.Logf("in %d s: %d sandboxes, %d lines written, %d downloads, %d idle take-downs, %d resets, %d seals (%d sandboxes felt one), %d uses refused (%d for the mode)",
-		secs, boxes.Load(), lines.Load(), reads.Load(), idled.Load(), acts.Load(), seals.Load()/2, atSeal.Load(), refused.Load(), otherMode.Load())
+	t.Logf("in %d s: %d sandboxes, %d lines written, %d downloads, %d idle take-downs, %d resets, %d seals, %d uses refused (%d for the mode)",
+		secs, boxes.Load(), lines.Load(), reads.Load(), idled.Load(), acts.Load(), seals.Load()/2, refused.Load(), otherMode.Load())
 	var all []string
 	for w, n := range wrong {
 		all = append(all, fmt.Sprintf("%s (%d times)", w, n))

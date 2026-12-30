@@ -4,7 +4,10 @@ package resenc
 
 import (
 	"errors"
+	"io"
+	"io/fs"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -40,15 +43,20 @@ func (m *Manager) endAll(closing bool) error {
 		m.closed = true
 		close(m.over)
 	}
+	m.turn.Broadcast() // whoever waits gives up
+	m.mu.Unlock()
+	m.step("seal: nobody is told a view any more")
+	if !closing { // (what a stop doesn't wait for, the next boot finds)
+		m.swept.Wait()
+	}
+	m.mu.Lock()
 	var vols []*volume
 	for _, vol := range m.volumes {
 		if vol.view != nil || len(vol.left) > 0 || len(vol.holds) > 0 { // (a hold: it may be mounting)
 			vols = append(vols, vol)
 		}
 	}
-	m.turn.Broadcast() // whoever waits gives up
 	m.mu.Unlock()
-	m.step("seal: nobody is told a view any more")
 	return each(vols, func(vol *volume) error {
 		if err := vol.take(sealWait); err != nil {
 			return err
@@ -84,39 +92,63 @@ func (m *Manager) end(vol *volume) error {
 	return errors.Join(errs...)
 }
 
-// bootGrace is how long the boot waits for what an earlier xbind left to end
-// by itself.
+// bootGrace is how long what an earlier xbind left may take to end by itself.
 var bootGrace = time.Second
 
-// RecoverStale ends what an xbind left that was killed: its mounts, and every
-// gocryptfs that still serves one of this workspace's volumes to somebody,
-// with its key in memory, also while the vault is sealed. From then on this
-// Manager knows every one there is. It is called once, before anything is
-// mounted. It doesn't walk the workspace.
+// RecoverStale is for the boot, once, before anything is mounted: it ends what
+// an xbind left that was killed. Its mounts go at once. Beside whatever comes
+// next, every process of the machine is looked at, and each gocryptfs ended
+// that still serves one of this workspace's volumes to somebody, with its key
+// in memory, also while the vault is sealed. No volume is mounted, no act and
+// no seal is through before that is done (swept), and from then on this
+// Manager knows every one there is. The workspace isn't walked.
 func (m *Manager) RecoverStale() {
-	enc := absPath(filepath.Join(m.root, "data", "resources-enc"))
-	held := absPath(filepath.Join(m.root, "data", "deleted")) // deleted tiles' volumes (MountView)
-	end := time.Now().Add(bootGrace)
-	for cipher, servers := range m.kernel.Stale(absPath(filepath.Join(m.root, ".xbin", "resenc")), enc, held) {
-		for _, s := range servers {
-			if s.Wait(max(0, time.Until(end))) {
-				s.Forget()
-				continue
-			}
-			slog.Warn("resource encryption: ending a gocryptfs that an earlier xbind left", "cipher", cipher)
-			err := s.End()
-			if err == nil {
-				s.Forget()
-				continue
-			}
-			slog.Error("resource encryption: a gocryptfs that an earlier xbind left doesn't end: its volume can't be mounted", "cipher", cipher, "err", err)
-			scopeKey, name := filepath.Split(strings.TrimPrefix(cipher, enc+string(filepath.Separator)))
-			if scopeKey = filepath.ToSlash(filepath.Clean(scopeKey)); dirKeyOK(scopeKey) && plainSegment(name) {
-				m.mu.Lock()
-				vol := m.volumeOf(scopeKey, name)
-				vol.left = append(vol.left, &leftover{server: s, said: true})
-				m.mu.Unlock()
-			}
+	for _, dir := range m.kernel.MountedUnder(absPath(filepath.Join(m.root, ".xbin", "resenc"))) {
+		if err := m.kernel.Unmount(dir, true); err != nil { // lazily: it may be a dead one
+			slog.Error("resource encryption: a view that an earlier xbind left can't be unmounted", "mount", dir, "err", err)
 		}
 	}
+	enc := absPath(filepath.Join(m.root, "data", "resources-enc"))
+	held := absPath(filepath.Join(m.root, "data", "deleted")) // deleted tiles' volumes (MountView)
+	if !holdsAny(enc) && !holdsAny(held) {
+		return // nothing is encrypted here, so nobody serves it
+	}
+	m.swept.Go(func() {
+		end := time.Now().Add(bootGrace)
+		for cipher, servers := range m.kernel.Serving(enc, held) {
+			scopeKey, name := filepath.Split(strings.TrimPrefix(cipher, enc+string(filepath.Separator)))
+			scopeKey = filepath.ToSlash(filepath.Clean(scopeKey))
+			ours := dirKeyOK(scopeKey) && plainSegment(name)
+			if ours { // it unmounted itself as xbind went; this ends the copies (Kernel.Unmount)
+				_ = os.Remove(m.MountDir(scopeKey, name))
+			}
+			for _, s := range servers {
+				if !s.Wait(max(0, time.Until(end))) {
+					slog.Warn("resource encryption: ending a gocryptfs that an earlier xbind left", "cipher", cipher, "by", s.Users())
+					if err := s.End(); err != nil {
+						slog.Error("resource encryption: a gocryptfs that an earlier xbind left doesn't end, so its volume can't be mounted", "cipher", cipher, "err", err)
+						if ours {
+							m.mu.Lock()
+							vol := m.volumeOf(scopeKey, name)
+							vol.left = append(vol.left, &leftover{server: s, said: true})
+							m.mu.Unlock()
+						}
+						continue
+					}
+				}
+				s.Forget()
+			}
+		}
+	})
+}
+
+// holdsAny says whether there is anything in dir, or that can't be said.
+func holdsAny(dir string) bool {
+	f, err := os.Open(dir)
+	if err != nil {
+		return !errors.Is(err, fs.ErrNotExist)
+	}
+	defer f.Close()
+	_, err = f.Readdirnames(1)
+	return !errors.Is(err, io.EOF)
 }

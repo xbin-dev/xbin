@@ -23,27 +23,34 @@ import (
 // kernel has them, 5.3+), so that its number names no other process while
 // xbind looks at it, waits for it or ends it.
 type daemon struct {
-	pid         int
-	fd          int    // the pidfd; -1 without one
-	cipher, dir string // as its command line names them
-	dev         uint32 // its view's device, which is also the number of its connection to the kernel; 0: not known
-	conn        uint64 // the inode of that connection's folder in fuseConnections; 0: not known
+	pid    int
+	fd     int    // the pidfd; -1 without one
+	cipher string // as its command line names it
+	dev    uint32 // its view's device, which is also the number of its connection to the kernel; 0: not known
+	conn   uint64 // the inode of that connection's folder in fuseConnections; 0: not known
 }
 
 // serving reads process pid's command line: is it a gocryptfs that serves,
 // and what. The daemon that a mount leaves running has "-fg", its ciphertext
 // as the second-to-last argument, and its mount point as the last.
-func serving(pid int) (cipher, dir string, ok bool) {
-	b, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "cmdline"))
-	if err != nil || len(b) == 0 {
-		return "", "", false
+func serving(pid int) (cipher string, ok bool) {
+	// (asked of every process at a boot: three calls, where os.ReadFile makes eight)
+	fd, err := unix.Open("/proc/"+strconv.Itoa(pid)+"/cmdline", unix.O_RDONLY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return "", false
 	}
-	args := strings.Split(strings.TrimSuffix(string(b), "\x00"), "\x00")
+	var b [4 * unix.PathMax]byte // two paths and a few words
+	size, _ := unix.Read(fd, b[:])
+	_ = unix.Close(fd)
+	if size <= 0 {
+		return "", false
+	}
+	args := strings.Split(strings.TrimSuffix(string(b[:size]), "\x00"), "\x00")
 	n := len(args)
 	if n < 4 || !slices.Contains(args[1:n-2], "-fg") {
-		return "", "", false
+		return "", false
 	}
-	return filepath.Clean(args[n-2]), args[n-1], true
+	return filepath.Clean(args[n-2]), true
 }
 
 // daemonOf is process pid as the daemon of a ciphertext that ours names; nil
@@ -56,7 +63,7 @@ func serving(pid int) (cipher, dir string, ok bool) {
 // sandbox runs in a new one (sandbox.Launch: CLONE_NEWPID), so a process in
 // any other is never a view's daemon.
 func daemonOf(pid int, ours func(cipher string) bool) *daemon {
-	cipher, dir, ok := serving(pid)
+	cipher, ok := serving(pid)
 	if !ok || !ours(cipher) || pid == os.Getpid() {
 		return nil
 	}
@@ -77,8 +84,8 @@ func daemonOf(pid int, ours func(cipher string) bool) *daemon {
 	case err != nil:
 		fd = -1 // before Linux 5.3
 	}
-	d := &daemon{pid: pid, fd: fd, cipher: cipher, dir: dir}
-	if c, _, ok := serving(pid); !ok || c != cipher || !inOurPidNS(pid) { // the number was another process's by the time the pidfd was opened
+	d := &daemon{pid: pid, fd: fd, cipher: cipher}
+	if c, ok := serving(pid); !ok || c != cipher || !inOurPidNS(pid) { // the number was another process's by the time the pidfd was opened
 		d.Forget()
 		return nil
 	}
@@ -149,25 +156,15 @@ func outputFile() (*os.File, error) {
 	return os.NewFile(uintptr(fd), "gocryptfs's output"), nil
 }
 
-// Stale implements Kernel.
-func (g *gocryptfs) Stale(views string, ciphers ...string) map[string][]Server {
-	for _, mp := range mountsUnder(views) {
-		if err := fusermountU(mp, true); err != nil { // lazy: it may be a dead view
-			slog.Error("resource encryption: a view that an earlier xbind left can't be unmounted", "mount", mp, "err", err)
-			continue
-		}
-		_ = os.Remove(mp)
-	}
-	in := func(dirs []string, path string) bool { // by either name of the workspace, if it is reached through a link
-		return slices.ContainsFunc(dirs, func(d string) bool { return covers(d, path) || covers(realPath(d), path) })
-	}
+// Serving implements Kernel.
+func (g *gocryptfs) Serving(folders ...string) map[string][]Server {
 	out := map[string][]Server{}
-	for _, d := range daemons(func(c string) bool { return in(ciphers, c) }) {
-		// its folder too, which ends the copies of its mount (Unmount): if
-		// it is one of ours, for the command line is the process's own word
-		if in([]string{views}, d.dir) && !isMounted(d.dir) {
-			_ = os.Remove(d.dir)
-		}
+	if noConnection() {
+		return out
+	}
+	for _, d := range daemons(func(cipher string) bool {
+		return slices.ContainsFunc(folders, func(f string) bool { return covers(f, cipher) })
+	}) {
 		out[d.cipher] = append(out[d.cipher], d)
 	}
 	return out
@@ -226,6 +223,21 @@ func (d *daemon) End() error {
 // fuseConnections is where the kernel lists its FUSE connections, a folder
 // for each, named by the device number of its mount.
 const fuseConnections = "/sys/fs/fuse/connections"
+
+// noConnection says that no FUSE connection of the machine is this user's:
+// then nobody serves one of our volumes, and nobody has to be looked for.
+func noConnection() bool {
+	const fusectl = 0x65735543
+	var fs unix.Statfs_t
+	if err := unix.Statfs(fuseConnections, &fs); err != nil || fs.Type != fusectl {
+		return false // the list isn't mounted here (a container): that can't be said
+	}
+	list, err := os.ReadDir(fuseConnections)
+	return err == nil && !slices.ContainsFunc(list, func(c os.DirEntry) bool {
+		fi, err := c.Info()
+		return err != nil || fi.Sys().(*syscall.Stat_t).Uid == uint32(os.Getuid())
+	})
+}
 
 // noteView remembers d's connection from its view, which is mounted at dir.
 func (d *daemon) noteView(dir string) {
