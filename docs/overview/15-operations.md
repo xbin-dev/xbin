@@ -40,7 +40,7 @@ the one-time login URL. Everything is overridable via `XBIN_*` env
 (`XBIN_PREFIX`, `XBIN_LISTEN`, `XBIN_PREBUILT_BIN`/`XBIN_ROOTFS_DIR` to skip
 building, …); `--check-only` runs just the preflight.
 
-Two more steps run on fresh installs **and** upgrades, each shown in the
+Three more steps run on fresh installs **and** upgrades, each shown in the
 plan (D110):
 
 - **AppArmor lets fusermount3 mount encrypted resources.** Ubuntu's AppArmor
@@ -68,6 +68,16 @@ plan (D110):
   exact root commands instead. The kernel still logs `capable
   dac_override` / `setuid` denials for fusermount3; they are harmless (the
   stock profile leaves them out on purpose) — mounts and unmounts work.
+- **Room for FUSE mounts.** A user that isn't root, as xbind's, gets no
+  further FUSE mount once the server has `mount_max` of them
+  (`/etc/fuse.conf`; 1,000 where it doesn't say), everybody's counted. Each
+  encrypted volume of a tile is one (a sandbox's root isn't: it is mounted
+  inside the sandbox). The installer sets `mount_max = 20000` where the file
+  has none or a lower one, and adds `user_allow_other`, which container
+  stores need. It keeps a higher number, -1 (no limit) and every other line;
+  `XBIN_FUSE_MOUNT_MAX=<n>` names another number. A user install, or a
+  server whose `/etc` can't be written, gets a warning with the command for
+  root instead.
 - **VM sandboxes on by default.** When `<workspace>/.xbin/vm/policy.json`
   doesn't exist (nobody ever configured VM sandboxes), the installer writes
   one turning them on: terminals always (each terminal still opts in with
@@ -200,6 +210,7 @@ terminal.
 | cgroup v2 | per-component limits/accounting | non-fatal; limits unavailable |
 | `/dev/kvm` usable by the xbind user (the `kvm` group) + the bundle's `firecracker`, `vmlinux`, `xbin-vmagent`, `mkfs.erofs` | VM sandboxes (D89; the installer turns them on where no policy exists, D110) | VMs run emulated instead (D90: the bundle's `qemu-system-x86_64` + blobs and `vhost-device-vsock`; much slower), or report "unavailable" with the reason when those are missing too; everything else unchanged |
 | AppArmor's `fusermount3` profile (Ubuntu) allowing `<workspace>/.xbin/resenc/**/` | encrypted resources (gocryptfs mounts) | `fusermount3: mount failed: Permission denied` — tiles using `filesystem`/`sqlite`/`blob` resources stay held; the system installer writes the rule (above), xbind's error names it |
+| `mount_max` in `/etc/fuse.conf` (1,000 where it isn't set) | encrypted resources: each volume is a FUSE mount | at the limit the tile whose volume comes next is held and says so; the system installer sets 20,000 (above), `bx doctor` says when it is near |
 | `fs.inotify.max_user_watches=524288` | watching every workspace dir | rescans silently miss changes; the #1 support issue — `bx doctor` checks it |
 
 ## Network posture
@@ -417,7 +428,8 @@ toolchains for runtimes in use.
 
 Re-run the installer: it detects an existing install and switches to
 **upgrade mode** — rebuild, stop, swap binaries/rootfs/sdk, re-render the
-unit (a locally-edited unit is preserved as `.bak`), refresh the AppArmor
+unit (a locally-edited unit is preserved as `.bak`), raise the limit of FUSE
+mounts where it is lower than the installer's, refresh the AppArmor
 block, restart. User, subids, vault choice, and the workspace are
 untouched — but for a VM policy nobody ever set, which it writes (above).
 When the base-image version

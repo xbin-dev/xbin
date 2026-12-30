@@ -23,7 +23,7 @@ No root is needed, but the host must provide:
 | **Unprivileged user namespaces** (`kernel.unprivileged_userns_clone=1`; on by default on Debian/Arch) | Builds the sandbox user namespaces. xbind logs whether isolation came up. |
 | **`/etc/subuid` + `/etc/subgid`** delegating a range to xbind's user (e.g. `xbin:100000:65536`) | Maps a *full uid range*, so `apt`, `sudo` and non-root users inside containers work. Without it xbind falls back to a single uid: backends still run, but apt and switching users won't. |
 | **`newuidmap` / `newgidmap`** (the `uidmap` package) | Apply that range rootlessly (setuid, or file caps `cap_setuid,cap_setgid`). |
-| **`/dev/fuse`** | Each sandbox root is mounted with fuse-overlayfs, so unprivileged directory renames work (`apt install`). xbind ships a static fuse-overlayfs. Without `/dev/fuse` it falls back to the kernel overlay. Encrypted resources (gocryptfs) need FUSE too. |
+| **`/dev/fuse`** | Each sandbox root is mounted with fuse-overlayfs, so unprivileged directory renames work (`apt install`). xbind ships a static fuse-overlayfs. Without `/dev/fuse` it falls back to the kernel overlay. Encrypted resources (gocryptfs) need FUSE too: each volume is a mount, and a server allows 1,000 unless `mount_max` in `/etc/fuse.conf` says more ([resources.md](/docs/resources.md) §Encryption at rest). |
 | **`/dev/net/tun`** | The per-network-namespace egress relay. Needed for any `net:*` grant and for the terminal's internet scope. |
 | **KVM** (optional) | VM sandboxes: terminals and backends in a Firecracker microVM, root in their own kernel. Needs `/dev/kvm` usable by xbind's user (the `kvm` group). Without it (most small cloud VMs) VMs run emulated under QEMU, much slower. See [isolation.md](/docs/isolation.md) §VM sandboxes. |
 | **cgroup v2** (optional) | Per-component memory, pids and CPU **limits**, plus accounting. Under systemd, `Delegate=yes`. |
@@ -110,6 +110,10 @@ The installer is interactive and idempotent (re-run to upgrade). It:
 - **Lets AppArmor's `fusermount3` mount encrypted resources** under the
   workspace, with one marked block in `/etc/apparmor.d/local/fusermount3`,
   replaced in place on every run.
+- **Raises the server's limit of FUSE mounts** in `/etc/fuse.conf`
+  (`mount_max`), where each encrypted volume counts, and allows container
+  stores there (`user_allow_other`). It keeps a higher limit and every other
+  line. A user install can't write the file and prints the command instead.
 - **Turns VM sandboxes on** for a workspace that has no VM policy yet:
   terminals, plus backends where KVM is usable. It never touches a policy an
   admin set.

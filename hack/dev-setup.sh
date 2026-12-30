@@ -332,20 +332,26 @@ r_subids() {
   return 0
 }
 
+# /etc/fuse.conf as the installer wants it: its functions, out of it (it is one
+# file, so there is nothing to source). They speak through ok and warn.
+eval "$(sed -n '/^# BEGIN fuse.conf/,/^# END fuse.conf/p' "$repo/deploy/install.sh")"
+ok() { say "    $*"; }
+warn() { say "    ${Y}!${R} $*"; }
 c_fuse() {
-  REQ=1 K='' F='' L='fuse-overlayfs roots, gocryptfs (encrypted resources), the containerfs suite'
-  local m='' fm; fm=$(command -v fusermount3 || true)
+  REQ=1 K='' F='' L="fuse-overlayfs roots, gocryptfs (encrypted resources), the containerfs suite; every test's volumes together count against mount_max"
+  local m='' fm conf; fm=$(command -v fusermount3 || true)
   [ -e /dev/fuse ] || m="$m /dev/fuse missing;"
   { [ -n "$fm" ] && [ -u "$fm" ]; } || m="$m fusermount3 missing or not setuid;"
-  grep -q '^user_allow_other' /etc/fuse.conf 2>/dev/null || m="$m no user_allow_other in /etc/fuse.conf (container-store tests);"
-  if [ -z "$m" ]; then S=ok M="/dev/fuse, setuid fusermount3, user_allow_other"; return; fi
+  conf=$(fuse_conf_changes "$FUSE_CONF")
+  [ -z "$conf" ] || m="$m $FUSE_CONF lacks $conf;"
+  if [ -z "$m" ]; then S=ok M="/dev/fuse, setuid fusermount3, user_allow_other, mount_max = $(fuse_mount_max "$FUSE_CONF")"; return; fi
   m=${m# }; S=$([ -e /dev/fuse ] && [ -n "$fm" ] && echo warn || echo miss) M="${m%;}"
-  K=root F="load fuse (and at boot), allow user_allow_other"
+  K=root F="load fuse (and at boot)${conf:+, set in $FUSE_CONF $conf}"
 }
 r_fuse() {
   modprobe fuse 2>/dev/null || true
   modload fuse
-  grep -q '^user_allow_other' /etc/fuse.conf 2>/dev/null || printf 'user_allow_other\n' >>/etc/fuse.conf
+  setup_fuse_conf
   local fm; fm=$(command -v fusermount3 || true); [ -n "$fm" ] && [ ! -u "$fm" ] && chmod u+s "$fm"
   return 0
 }
