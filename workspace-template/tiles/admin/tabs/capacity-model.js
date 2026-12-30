@@ -47,7 +47,7 @@ export function gauges(cap) {
     const highs = [{ words: `${g.num(today)} today`, title: at(f.today?.at, true) }];
     if (days > 1) highs.push({ words: `${g.num(high)} in ${days} d`, title: at(f.days30?.at) });
     const hits = f.capsHit?.days30 ? { words: `no room ${count(f.capsHit.days30)}×`, tone: f.capsHit.today ? 'warn' : '',
-      title: `a start refused, put off or given a quiet instance's place, or a quiet one stopped because memory was short; ${count(f.capsHit.today)} today, the last ${at(f.capsHit.at)}` } : null;
+      title: `starts refused or put off, and quiet instances stopped for somebody's start or for memory; ${count(f.capsHit.today)} today, the last ${at(f.capsHit.at)}` } : null;
     return {
       id: g.id, label: g.label, title: g.title?.(cap, g.id === 'volumes' ? Math.max(0, taken - f.now) : 0) || '',
       now: g.num(f.now), of: limit ? g.num(limit) : '',

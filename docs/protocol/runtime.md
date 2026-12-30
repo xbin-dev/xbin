@@ -654,8 +654,8 @@ one, as it is now.
 | `memory` | bytes the backends hold that the kernel can't take back: not their programs' pages or files they read | the server's memory, or less where a cgroup caps xbind |
 
 `people.capsHit` counts how often there was no room for people's instances,
-in the workspace or in one tile: a start was refused, put off or given the
-place of somebody's quiet instance, or a quiet one was stopped because the
+in the workspace or in one tile: each start that was refused or put off, and
+each quiet instance that was stopped for somebody's start or because the
 server was short of memory. It has the count of `today`, of `days30` and the
 time of the last one (`at`). `memory.inUse` is what everything on the server
 takes now, the backends included.

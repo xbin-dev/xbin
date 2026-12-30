@@ -161,9 +161,9 @@ type figure struct {
 }
 
 // capsHit counts how often there was no room for people's instances, in the
-// workspace or in one tile: a start was refused, put off or given the place of
-// somebody's quiet instance, or a quiet one stopped because the server was
-// short of memory (runner.PartitionCapHits).
+// workspace or in one tile: each start that was refused or put off, and each
+// quiet instance that was stopped for somebody's start or because the server
+// was short of memory (runner.PartitionCapHits).
 type capsHit struct {
 	Today  int64 `json:"today"`
 	Days30 int64 `json:"days30"`
