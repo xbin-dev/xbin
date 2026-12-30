@@ -376,7 +376,7 @@ func runInit(specPath string) error {
 			if err := drop(); err != nil {
 				return must(err, "drop caps")
 			}
-			if err := installBackendSeccomp(); err != nil {
+			if err := installBackendSeccomp(&s); err != nil {
 				return must(err, "install backend seccomp")
 			}
 		}

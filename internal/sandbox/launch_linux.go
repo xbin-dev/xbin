@@ -71,7 +71,7 @@ func Launch(s *Spec) (*exec.Cmd, *Handle, error) {
 	}
 
 	// ExtraFiles land at fd 3, 4, … in the init, in append order: ctrl,
-	// sync, agent, lock, exe, hold, key, entry, mounts. Launch closes only what it made itself (h.own)
+	// sync, agent, lock, exe, hold, key, entry, surface, mounts. Launch closes only what it made itself (h.own)
 	// on failure; the caller's Agent, Lock and Exe stay the caller's.
 	var extra []*os.File
 	nextFD := 3
@@ -89,6 +89,9 @@ func Launch(s *Spec) (*exec.Cmd, *Handle, error) {
 			if f != nil {
 				f.Close()
 			}
+		}
+		if h.surface != nil {
+			h.surface.close()
 		}
 		return nil, nil, err
 	}
@@ -173,6 +176,17 @@ func Launch(s *Spec) (*exec.Cmd, *Handle, error) {
 		s.EntryFD = nextFD
 		nextFD++
 	}
+	// How the backends' filter asks xbind (Surface; surface_linux.go), where
+	// it can: no start fails for it.
+	s.SurfaceFD = 0
+	if s.Surface != nil && s.plainBackend() && surfaceWatchable() == nil {
+		if w, err := newSurfaceWatch(s.Surface.Told); err == nil {
+			h.surface = w
+			extra = append(extra, w.child)
+			s.SurfaceFD = nextFD
+			nextFD++
+		}
+	}
 	// Detached mounts the init attaches (Bind.Mount): the caller's files.
 	for i := range s.Binds {
 		b := &s.Binds[i]
@@ -242,6 +256,9 @@ func Launch(s *Spec) (*exec.Cmd, *Handle, error) {
 		}
 	}
 	h.arm(f.Name(), syncW, apply)
+	if h.surface != nil {
+		go h.surface.run() // until h.Cleanup, if nothing is started
+	}
 	return cmd, h, nil
 }
 
@@ -436,6 +453,10 @@ func socketpair() (parent, child *os.File, err error) {
 	return os.NewFile(uintptr(fds[0]), "ctrl-parent"), os.NewFile(uintptr(fds[1]), "ctrl-child"), nil
 }
 
+// errFDLost is recvFD's when one was sent and the kernel couldn't give it a
+// number here; it is gone then.
+var errFDLost = errors.New("xbind has no room for another open file")
+
 // recvFD receives a single fd sent with SCM_RIGHTS over a unix socket. It is
 // close-on-exec from the moment it is here: without that every sandbox that
 // was started later held this one's TUN.
@@ -449,12 +470,16 @@ func recvFD(f *os.File) (int, error) {
 	err = rc.Read(func(sfd uintptr) bool {
 		buf := make([]byte, 16)
 		oob := make([]byte, unix.CmsgSpace(4))
-		_, oobn, _, _, e := unix.Recvmsg(int(sfd), buf, oob, unix.MSG_CMSG_CLOEXEC)
+		_, oobn, flags, _, e := unix.Recvmsg(int(sfd), buf, oob, unix.MSG_CMSG_CLOEXEC)
 		if e == unix.EAGAIN {
 			return false // wait for readability
 		}
 		if e != nil {
 			opErr = e
+			return true
+		}
+		if flags&unix.MSG_CTRUNC != 0 {
+			opErr = errFDLost
 			return true
 		}
 		scms, e := unix.ParseSocketControlMessage(oob[:oobn])
