@@ -497,13 +497,13 @@ func TestSurfaceHeldBackThroughASignal(t *testing.T) {
 	surfaceWait = func(time.Duration) {
 		held.Add(1)
 		tid := <-tids
-		p := []unix.PollFd{{Fd: int32(l), Events: unix.POLLIN}}
-		for deadline := time.Now().Add(60 * time.Second); threadState(tid) != "D"; time.Sleep(time.Millisecond) {
-			if _, _ = unix.Poll(p, 0); p[0].Revents&unix.POLLIN != 0 {
-				break // not taken up: the signal meets it there
-			}
-			if time.Now().After(deadline) {
-				t.Errorf("no call is held back: the program is in state %s", threadState(tid))
+		// POLLOUT is the kernel's word for a call that is taken up and not
+		// answered yet, POLLIN for one that waits to be taken up
+		p := []unix.PollFd{{Fd: int32(l), Events: unix.POLLIN | unix.POLLOUT}}
+		for deadline := time.Now().Add(60 * time.Second); p[0].Revents&unix.POLLOUT == 0; {
+			_, _ = unix.Poll(p, 1)
+			if p[0].Revents&unix.POLLIN != 0 || time.Now().After(deadline) {
+				t.Errorf("the call that is held back isn't taken up (%#x): a signal ends it there", p[0].Revents)
 				return
 			}
 		}

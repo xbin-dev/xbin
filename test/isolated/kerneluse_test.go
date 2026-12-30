@@ -213,15 +213,19 @@ func TestKernelUseIsTold(t *testing.T) {
 	if got, _ := alerts(); len(got) != 2 || !strings.HasPrefix(got[1], asks+" uses user namespaces.") {
 		t.Errorf("after a restart and one more: %q", got)
 	}
-	log, err := os.ReadFile(d.LogPath())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n := strings.Count(string(log), "uses a kernel interface that the next release refuses"); n != 3 {
+	// (a use is listed a moment before the log has it; whatever the log says
+	// once too often, it says before the third)
+	var log string
+	xbindtest.Eventually(t, time.Minute, "the log has the third use", func() (bool, string) {
+		b, err := os.ReadFile(d.LogPath())
+		log = string(b)
+		return strings.Contains(log, "component="+asks+` interface="user namespaces"`), fmt.Sprintf("not in %d bytes (%v)", len(b), err)
+	})
+	if n := strings.Count(log, "uses a kernel interface that the next release refuses"); n != 3 {
 		t.Errorf("the log says it %d times, want once for each of the three", n)
 	}
 	for _, tile := range []string{node, quiet} {
-		if strings.Contains(string(log), "component="+tile+" interface=") {
+		if strings.Contains(log, "component="+tile+" interface=") {
 			t.Errorf("the log tells of %s", tile)
 		}
 	}
