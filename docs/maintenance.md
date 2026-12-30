@@ -935,6 +935,45 @@ signals and the exit code; everything else is `boot.Run(ctx, cfg)`.
   server must ask the broker is a method on `Policy`, never another
   nullable func field.
 
+## Encrypted volumes (`internal/resenc`)
+
+Each filesystem, sqlite and blob resource is a gocryptfs volume, and its
+decrypted view is mounted while somebody has it and for a while after.
+Nothing can ask the kernel whether a view is in use: a sandbox has a bind of
+its own, xbind's unmount succeeds under it, and the volume's next mount has
+to end the gocryptfs that still serves it, in the middle of its writes. So
+there is one rule, and it is for everybody who touches a view:
+
+- **Who reads or writes a view, or gives it to a sandbox, has it** from
+  before it is mounted (`Manager.Use`) until the last process that can reach
+  it is gone (`Held.Release`). Files are reached beneath `Held.Root`, never by
+  a path: once a view is gone, its path leads to the bare folder, and what is
+  written there lies on the disk in plain.
+- **Who needs a volume for himself** (a reset, a restore, a delete, a copy of
+  the ciphertext) shuts everybody else out (`Manager.Exclude`), and touches
+  the ciphertext only when that has answered.
+
+Somebody who breaks it shows up later, at a tile that loses its writes. That
+is why xbind says it as soon as it can be seen: an error in the log, "a volume
+that was unmounted is still in use by somebody xbind doesn't count", with the
+processes' names, and `Manager.Lost` counts them. It is 0 at the end of every
+test.
+
+**In tests**, `internal/resenc/resenctest` stands in for gocryptfs and FUSE:
+the Manager is the real one, a view is a plain folder that is there while its
+volume is mounted, and a `Bind` is a sandbox's own bind of it. It fails the
+test when something happens that never may: a second gocryptfs on one
+ciphertext, a view unmounted under a sandbox that has it, a ciphertext removed
+under its view, plain files where a view was. `Manager.OnStep` forces an order
+of events. No script that "mounts" by exiting 0: a view that isn't there is no
+view.
+
+The package's own storms run everybody at once, over the stand-in
+(`TestStorm`, `XBIN_STORM_USES=100000` for a long one) and over the real
+program with real sandboxes (`TestRealStorm`, `XBIN_STORM_SECS=90`; it needs
+FUSE, user namespaces and a gocryptfs with our patches, `XBIN_GOCRYPTFS`, and
+skips without). Run both for longer after a change to the package.
+
 ## Tile deployments (`internal/deployments`, `internal/checkpoint`)
 
 Pausing live reload and the deployments plane ([tile-deployments.md](/docs/tile-deployments.md))
