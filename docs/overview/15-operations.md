@@ -376,6 +376,7 @@ in anyway").
 | `GET /api/xbin/status` | component count, live terminals, xbind version, host CPU/mem/workspace-disk, request+traffic counters (the shell's footer) |
 | `GET /api/xbin/backends` | per-component backend state: building/healthy/failed, generation, last error |
 | `GET /api/xbin/runtime` | the deep view: daemon process stats, kernel, **which terminal protections the kernel supports** (seccomp/Landlock+ABI), **whether a reboot into an installed kernel is pending** (`host.hostKernel`: installed files only, never the package manager; [isolation.md](/docs/isolation.md), "Host kernel"), and per-backend process/namespace/cgroup/egress-flow detail |
+| `GET /api/xbin/capacity` | how near the server is to its ends: people's instances at once and how many starts found no place, backends, encrypted volumes, FUSE mounts, requests a minute, the backends' memory — now, the highest of today and of 30 days, and the limit where there is one ([runtime.md](/docs/protocol/runtime.md) §The server's figures) |
 | `GET /api/xbin/tile-status` | one tile's runtime metrics — readable by the tile itself/its terminal (`bx status`) |
 | `GET /api/xbin/ingress` | published endpoints, live routes, stream-listener health ([13-ingress.md](13-ingress.md)) |
 | `WS /ws/events` | live stream: reload / build-start / build-error / build-ok / grants / bus |
@@ -398,7 +399,8 @@ also carries a text filter and, where it helps, scope/org category chips):
 
 - **runtime** — *components* (the tile roster: manifest + live backend state,
   expandable to each tile's access relations and runtime detail; filterable) ·
-  *resources* (host health + brokered-resource footprint) · *backup*
+  *resources* (host health, how near the server is to its ends +
+  brokered-resource footprint) · *backup*
   (archiver bindings, schedules, restore) · *cron* (scheduled jobs).
 - **user management** — *users* (accounts, roles, per-tile levels) ·
   *sign-in* (token login, SSO) · *sessions* (live logins) · *organisations*
@@ -421,8 +423,9 @@ new homes.
 The first command when something "doesn't reload": xbind reachability,
 manifest parse errors, dangling `deps`, roles without `API.md`/descriptions,
 org-path sanity (unknown org markers, inert team patterns), go.work
-ownership, **single-uid sandbox detection**, the inotify budget, and missing
-toolchains for runtimes in use.
+ownership, **single-uid sandbox detection**, the inotify budget, **how near
+the server is to its limits** (people's instances, FUSE mounts, memory: a
+problem from 80 % on), and missing toolchains for runtimes in use.
 
 ## Upgrading
 
