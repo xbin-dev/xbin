@@ -295,9 +295,15 @@ func TestSurfaceEveryCallGoesOn(t *testing.T) {
 	skipUnwatchable(t)
 	const ops = "ring alg unshare child inet ring256"
 	want := asWithout(t, ops)
-	c := startSurfaceChild(t, ops)
+	// (one more, which it is never told to make: it runs while it is looked at)
+	c := startSurfaceChild(t, ops+" inet", "STEP=1")
 	_, told := c.watch(false)
-	if got := c.answers(len(want)); !slices.Equal(got, want) {
+	var got []string
+	for range want {
+		c.step()
+		got = append(got, c.answers(1)...)
+	}
+	if !slices.Equal(got, want) {
 		t.Errorf("watched: %q\nwithout:  %q", got, want)
 	}
 	for _, w := range []SurfaceUse{
