@@ -14,15 +14,15 @@ package runner
 //
 // <go> stands for the Go that builds (goID). xbind makes what is missing in the
 // background: the library after its start, SQLite's part once a tile that it
-// compiled names that version, and looks again after each build, for the
-// host's Go can become another one while it runs. Each part is made in a
-// directory of its own, by a confined run that is given nothing of the
-// workspace, and takes its name when it is whole and on the drive. It is never
-// written again, and no build is given more than a read-only view of it. What
-// another Go compiled goes once the new Go's is there. Until then,
-// where a part can't be made (no network for SQLite's sources, no room), and
-// where the operator has settings of his own for Go, builds go on with the
-// tile's own caches, as they did before there were any.
+// compiled names that version, and looks again after each build, for the host's
+// Go can become another one while it runs. Each part is made in a directory of
+// its own, by a confined run that is given nothing of the workspace, and takes
+// its name when it is whole and on the drive. It is never written again, and no
+// build is given more than a read-only view of it. What another Go compiled
+// goes once the new Go's is there. Until then, where a part can't be made (no
+// network for SQLite's sources, no room), and where the operator has set
+// something for Go itself, builds go on with the tile's own caches, as they did
+// before there were any.
 //
 // A tile whose go.mod files require SQLite's modules and nothing else has no
 // copies of them: it counts on these. So sources stay whatever happens to Go,

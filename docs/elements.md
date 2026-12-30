@@ -2472,8 +2472,8 @@ Lifecycle facts that matter when writing backends:
   themselves, so a change it didn't see happen counts as well. A file that
   changed while it was built, or in the 50 ms before, is built once more at
   the next start. Every start runs `go build` where the operator says so
-  (`XBIN_GO_BUILD=always`, [config.md](/docs/config.md)) or has settings of
-  his own for Go (`GOFLAGS` and the like).
+  (`XBIN_GO_BUILD=always`, [config.md](/docs/config.md)) or has set
+  something for Go itself (`GOFLAGS` and the like).
 - **People see it build** (D196): while a backend is built and then while
   it starts (spawned, not yet healthy), the shell's window for the tile
   says so in its title bar — *Compiling…* (a Go build; *Preparing…* for

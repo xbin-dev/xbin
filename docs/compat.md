@@ -1893,7 +1893,7 @@ without it nothing changed.
 - **Nothing to do for an upgrade.** Each Go tile is built once more at its first
   start, as after every upgrade, and what it read is written down then. A tile
   with a link in its code is built at every start, as before, and so is every
-  tile where the operator has settings of his own for Go (`GOFLAGS`, `GOAMD64`,
+  tile where the operator has set something for Go itself (`GOFLAGS`, `GOAMD64`,
   `GOARM64`, `GOEXPERIMENT`, a `GOTOOLCHAIN`).
 - **A tile that was built before** is built as before: on its own caches, in
   place, with nothing of the shared ones. What it has isn't compiled again. That

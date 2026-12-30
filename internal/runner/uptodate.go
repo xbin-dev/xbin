@@ -22,7 +22,7 @@ package runner
 //
 // Not here: sealed components, checkpoints and a release's own builds, which
 // have rules of their own (build.go, buildcheckpoint.go, stock.go), an xbind
-// without isolation, and one whose operator has settings of his own for Go
+// without isolation, and one whose operator has set something for Go itself
 // (goSettings): a flag can name a file, a program or another Go, which would
 // have to be looked at too.
 

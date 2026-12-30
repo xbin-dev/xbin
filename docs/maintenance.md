@@ -808,8 +808,8 @@ it again, about 1 ms for a small tile and 5 for one of a thousand files, and
 builds only when something isn't as it was. Rules for whoever touches it:
 
 - *In doubt, build.* What can't be read, listed or parsed, a link in a tile, an
-  operator with settings of his own for Go (`goSettings`): such a tile builds at
-  each start, as all did. A file that changed during the build, or in the 50 ms
+  operator's own settings for Go (`goSettings`): such a tile builds at each
+  start, as all did. A file that changed during the build, or in the 50 ms
   before it (three seconds where its time has no fraction: a file system that
   counts in seconds), isn't written down: the build may have read it before.
 - *Whatever else a build comes to read has to be added* to `readsOf`, with a
