@@ -169,9 +169,9 @@ type figure struct {
 	Near   bool  `json:"near,omitempty"` // now, or the highest of the thirty days, is at nearPercent of the limit or past it
 }
 
-// capsHit counts the starts of people's instances that met a cap, the
-// workspace's or their tile's: refused, put off, or given the place of
-// somebody's quiet instance (runner.PartitionCapHits).
+// capsHit counts how often there was no room for all of the people's
+// instances (runner.PartitionCapHits): a start refused, put off, or given the
+// place of somebody's quiet one, and a quiet one stopped for want of memory.
 type capsHit struct {
 	Today  int64 `json:"today"`
 	Days30 int64 `json:"days30"`

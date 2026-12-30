@@ -654,10 +654,10 @@ one. `near` is `true` once `now` or the highest of the thirty days is at
 | `requests` | calls sent on to tiles' backends in a minute; `now` is the last whole minute | |
 | `memory` | bytes the backends hold that the kernel can't take back: not their programs' pages or files they read | the server's memory, or less where a cgroup caps xbind |
 
-`people.capsHit` counts the starts of people's instances that met a limit,
-the workspace's or their tile's: refused, put off, or given the place of
-somebody's quiet instance — `today`, in `days30`, and when the last one was
-(`at`). `memory.inUse` is what everything on the server takes now, the
+`people.capsHit` counts how often there was no room for all: a start of a
+person's instance that was refused, put off, or given the place of somebody's
+quiet one, and a quiet one that stopped because the server was short of
+memory — `today`, in `days30`, and when the last one was (`at`). `memory.inUse` is what everything on the server takes now, the
 backends included.
 
 A day begins at midnight on the server's own clock, and the thirty include
