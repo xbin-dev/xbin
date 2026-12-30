@@ -147,6 +147,23 @@ func byTask(w io.Writer, title string, rs []*result, all bool) {
 	})
 }
 
+// cutKinds is the kinds of cuts, in the order of the report.
+var cutKinds = []struct{ kind, text string }{
+	{"all there", "all of it is there, as after a kill between two calls"},
+	{"write cut", "all, and part of the next write: a kill in the middle of it"},
+	{"nothing there", "nothing of what wasn't synced is there"},
+	{"names cut", "the journal of names ends earlier"},
+	{"file old", "all but one file's data"},
+	{"file new", "one file's data only"},
+	{"length old", "all but one file's length"},
+	{"length new", "one file's length only"},
+	{"page old", "all but one page"},
+	{"page between", "all, one page in a version in between"},
+	{"page torn", "all, of one page only some sectors"},
+	{"page new", "one page only"},
+	{"mixture", "random mixtures"},
+}
+
 // byCut says what came of the states by how the power went.
 func byCut(w io.Writer, rs []*result) {
 	sums := map[string]*tally{}
@@ -161,16 +178,7 @@ func byCut(w io.Writer, rs []*result) {
 	fmt.Fprintln(w, "By how the power went, or the program was killed:")
 	table(w, func(t *tabwriter.Writer) {
 		fmt.Fprintln(t, fmt.Sprintf("%-64s\t", "")+tallyHead)
-		for _, k := range []struct{ kind, text string }{
-			{"all there", "all of it is there, as after a kill between two calls"},
-			{"write cut", "all, and part of the next write: a kill in the middle of it"},
-			{"nothing there", "nothing of what wasn't synced is there"},
-			{"names cut", "the journal of names ends earlier"},
-			{"file old", "all but one file's data"}, {"file new", "one file's data only"},
-			{"length old", "all but one file's length"}, {"length new", "one file's length only"},
-			{"page old", "all but one page"}, {"page between", "all, one page in a version in between"}, {"page torn", "all, of one page only some sectors"}, {"page new", "one page only"},
-			{"mixture", "random mixtures"},
-		} {
+		for _, k := range cutKinds {
 			if sums[k.kind] != nil {
 				fmt.Fprintln(t, fmt.Sprintf("%-64s\t", k.text)+sums[k.kind].row())
 			}

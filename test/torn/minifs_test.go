@@ -25,7 +25,8 @@ type miniFS struct {
 	rnd    *rand.Rand
 	eager  map[[3]int]float64 // how soon a page is written, and arrives
 	aim    map[[2]int]int     // file and page -> the call whose content the disk shall end with; nil: no aim
-	calls  int
+	calls  int                // the call that is being made
+	past   int                // so many are finished
 
 	// the disk
 	blocks map[int]string // what is in each block
@@ -584,7 +585,7 @@ func TestModelAgainstMiniatures(t *testing.T) {
 						// was a sync. (A truncation waits for pages on their way. A state
 						// that has neither of the two is older than it, and the judge
 						// asks the same of it.)
-						if _, ok := may[s]; ok && fs.calls > lastSync {
+						if _, ok := may[s]; ok && fs.past > lastSync {
 							seen[s] = true
 						}
 						return
@@ -623,6 +624,7 @@ func (fs *miniFS) run(calls []miniOp) {
 	for i, o := range calls {
 		fs.calls = i
 		fs.do(o)
+		fs.past = i + 1
 		fs.done = i == len(calls)-1
 		fs.background()
 		if !fs.done {

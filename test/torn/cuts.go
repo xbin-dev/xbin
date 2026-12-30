@@ -214,12 +214,22 @@ func (r *recording) during(at int) string {
 	return "start"
 }
 
-// ways lists the cuts at the moment d stands at.
-func (c *cutter) ways(d *disk, yield func(one)) {
-	during := c.r.during(d.at)
-	say := func(format string, args ...any) func() string {
-		return func() string { return fmt.Sprintf(format, args...) }
+// say is a sentence that is only put together when somebody asks for it.
+func say(format string, args ...any) func() string {
+	return func() string { return fmt.Sprintf(format, args...) }
+}
+
+// ways lists the cuts at the moment d stands at. same: nothing changed since
+// the moment before that anybody would see, so only what comes next can differ.
+func (c *cutter) ways(d *disk, same bool, yield func(one)) {
+	if !same {
+		c.powerCuts(d, yield)
 	}
+	c.halfWrites(d, yield)
+}
+
+func (c *cutter) powerCuts(d *disk, yield func(one)) {
+	during := c.r.during(d.at)
 	yield(one{class: class{"all there", "", "", during}, journal: d.at, pick: newest{}, how: say("all of it is there")})
 	yield(one{class: class{"nothing there", "", "", during}, journal: d.journal, pick: oldest{}, how: say("nothing of what wasn't synced is there")})
 	points := []int{d.at}
@@ -307,7 +317,11 @@ func (c *cutter) ways(d *disk, yield func(one)) {
 			yield(one{class: class{"mixture", "", "", during}, journal: journal, pick: mixed{rnd, p}, how: say("a random mixture (%d)", i)})
 		}
 	}
-	// the next call is a write that is stopped after some of its pages
+}
+
+// halfWrites are the ways to stop the next call, if it is a write, after some
+// of its pages.
+func (c *cutter) halfWrites(d *disk, yield func(one)) {
 	if d.at < len(d.ops) && d.ops[d.at].kind == opWrite {
 		o := &d.ops[d.at]
 		role := c.roles[o.file]
@@ -327,8 +341,8 @@ func (c *cutter) ways(d *disk, yield func(one)) {
 	}
 }
 
-// walk goes through the recording and calls at for each moment.
-func (c *cutter) walk(at func(d *disk)) {
+// walk goes through the recording and calls at for each moment. same: see ways.
+func (c *cutter) walk(at func(d *disk, same bool)) {
 	d := newDisk(c.r.base, c.r.ops)
 	rests := c.r.rests
 	from := 0
@@ -340,9 +354,8 @@ func (c *cutter) walk(at func(d *disk)) {
 			d.rest()
 			rests = rests[1:]
 		}
-		// what a fallocate changes nobody sees
-		if i >= from && (i == from || d.ops[i-1].kind != opAlloc) {
-			at(d)
+		if i >= from {
+			at(d, i > from && d.ops[i-1].kind == opAlloc) // what a fallocate changes nobody sees
 		}
 		if i == len(c.r.ops) {
 			return
@@ -354,14 +367,14 @@ func (c *cutter) walk(at func(d *disk)) {
 // make makes the states, no more than about most.
 func (c *cutter) make(most int) []*state {
 	counts := map[class]int{}
-	c.walk(func(d *disk) {
-		c.ways(d, func(w one) { counts[w.class]++ })
+	c.walk(func(d *disk, same bool) {
+		c.ways(d, same, func(w one) { counts[w.class]++ })
 	})
 	quota := share(counts, most)
 	seen := map[class]int{}
 	c.states = map[[16]byte]*state{}
-	c.walk(func(d *disk) {
-		c.ways(d, func(w one) {
+	c.walk(func(d *disk, same bool) {
+		c.ways(d, same, func(w one) {
 			i, n, q := seen[w.class], counts[w.class], quota[w.class]
 			seen[w.class]++
 			if (i+1)*q/n != i*q/n { // q of n, evenly spread

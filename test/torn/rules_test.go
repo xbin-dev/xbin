@@ -245,3 +245,48 @@ func TestShare(t *testing.T) {
 		t.Errorf("%v", q)
 	}
 }
+
+// TestEveryKindOfCut: none of the ways in which the power may go gets lost. The
+// recording is what gocryptfs does to a file: it reserves the space before each
+// write.
+func TestEveryKindOfCut(t *testing.T) {
+	const db, other = 1, 2
+	block := func(c string) []byte { return []byte(strings.Repeat(c, cipherBlock)) }
+	write := func(file int, off int64, data []byte) []op {
+		return []op{{kind: opAlloc, file: file, off: off, size: int64(len(data))}, {kind: opWrite, file: file, off: off, data: data}}
+	}
+	ops := []op{{kind: opCreate, file: db, name: "D"}, {kind: opCreate, file: other, name: "O"}}
+	ops = append(ops, write(db, headerSize, block("a"))...)
+	ops = append(ops, op{kind: opSync, file: db})
+	for _, c := range []string{"b", "c"} {
+		ops = append(ops, write(db, headerSize, block(c))...)
+		ops = append(ops, write(db, headerSize+cipherBlock, block(c))...)
+	}
+	ops = append(ops, write(other, 0, block("o"))...)
+	ops = append(ops, op{kind: opRename, file: other, name: "O", dir2: 0, name2: "P"})
+	ops = append(ops, write(db, headerSize, block("d"))...) // may be there without the new name
+	r := &recording{ops: ops, plain: map[string]string{"D": "t.db", "O": "o", "P": "p"}, dbs: []*database{{path: "t.db", bounds: []bound{{}}}}}
+	c := &cutter{r: r, roles: r.rolesOf(), mixes: 3}
+	got := map[string]int{}
+	halves := map[int]bool{}
+	for _, s := range c.make(1 << 20) {
+		got[s.kind]++
+		if s.half {
+			halves[s.first] = true
+		}
+	}
+	for _, k := range cutKinds {
+		if got[k.kind] == 0 {
+			t.Errorf("no state of the kind %q (%s)", k.kind, k.text)
+		}
+		delete(got, k.kind)
+	}
+	if len(got) > 0 {
+		t.Errorf("the report doesn't know the kinds %v", got)
+	}
+	for i, o := range ops {
+		if o.kind == opWrite && !halves[i] {
+			t.Errorf("no kill in the middle of the write that is call %d", i)
+		}
+	}
+}
