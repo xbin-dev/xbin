@@ -56,6 +56,7 @@ func holdStack(s *Spec) (*holdState, error) {
 	if err := unix.Prctl(unix.PR_SET_DUMPABLE, 0, 0, 0, 0); err != nil {
 		return nil, must(err, "switch core dumps off")
 	}
+	noHugePages(s.Debug) // for gocryptfs, which has it from here (hugepages_linux.go)
 	// Detach mount propagation so nothing we do leaks to the host.
 	if err := unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, ""); err != nil {
 		return nil, must(err, "make-rprivate /")
@@ -125,7 +126,8 @@ func holdStack(s *Spec) (*holdState, error) {
 			return nil, must(err, "open /dev/fuse")
 		}
 		defer dev.Close() // gocryptfs holds its own: its death then aborts the connection
-		data := fmt.Sprintf("fd=%d,rootmode=40000,user_id=0,group_id=0,default_permissions", dev.Fd())
+		// (max_read: what gocryptfs has buffers for; it says the same of writes)
+		data := fmt.Sprintf("fd=%d,rootmode=40000,user_id=0,group_id=0,default_permissions,max_read=131072", dev.Fd())
 		if err := unix.Mount("gocryptfs", in(holdVolumeDir), "fuse.gocryptfs", unix.MS_NOSUID|unix.MS_NODEV|unix.MS_NOATIME, data); err != nil {
 			return nil, must(err, "mount fuse")
 		}
@@ -231,12 +233,13 @@ func confineHelpers() error {
 // confineHelpers): the binary is an open file (the host's tree is gone),
 // run through /proc/self/fd; files become fds 3, 4, … in it. Its
 // environment is empty — xbind's own may hold the vault's passphrase
-// (auto-unseal).
+// (auto-unseal) — but for the four processors every volume's has
+// (internal/resenc, environ).
 func gocryptfsCmd(bin *os.File, files []*os.File, args ...string) *exec.Cmd {
 	gc := exec.Command("/proc/self/fd/3", args...)
 	gc.Args[0] = "gocryptfs"
 	gc.ExtraFiles = append([]*os.File{bin}, files...)
-	gc.Env = []string{"PATH=/"}
+	gc.Env = []string{"PATH=/", "GOMAXPROCS=4"}
 	gc.Dir = "/"
 	gc.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	return gc
