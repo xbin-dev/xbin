@@ -31,6 +31,7 @@ import (
 // console listener, prints the login line, and serves until ctx is done.
 func (st *State) serve(ctx context.Context) error {
 	cfg, run, brk, px := st.Cfg, st.Run, st.Broker, st.Proxy
+	go endLongStops(ctx) // threads.go
 	// the running sandboxes by class, a point a minute from now until
 	// shutdown (D323): the admin console's day-long chart
 	run.StartActiveHistory()
