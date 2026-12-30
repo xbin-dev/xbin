@@ -424,8 +424,9 @@ func TestSharedGoKeepsAnOldTilesCache(t *testing.T) {
 }
 
 // fakeSQLite adds a version of a module with SQLite's path to the proxy at dir,
-// one small package, and answers a go.mod's and a go.sum's lines for it.
-func fakeSQLite(t *testing.T, dir, version string) (mod, sum string) {
+// one small package, and answers a go.mod's and a go.sum's lines for it, which
+// need that Go.
+func fakeSQLite(t *testing.T, dir, version, goLine string) (mod, sum string) {
 	t.Helper()
 	files := [][2]string{{"go.mod", "module modernc.org/sqlite\n"}, {"sqlite.go", "package sqlite\n\nconst Version = \"" + version + "\"\n"}}
 	var zipped bytes.Buffer
@@ -454,7 +455,7 @@ func fakeSQLite(t *testing.T, dir, version string) (mod, sum string) {
 	putIn(t, dir, at+".info", `{"Version":"`+version+`"}`)
 	putIn(t, dir, at+".mod", files[0][1])
 	putIn(t, dir, at+".zip", zipped.String())
-	return "\ngo 1.24\n\nrequire modernc.org/sqlite " + version + "\n",
+	return "\ngo " + goLine + "\n\nrequire modernc.org/sqlite " + version + "\n",
 		"modernc.org/sqlite " + version + " " + hash(top, files...) + "\nmodernc.org/sqlite " + version + "/go.mod " + hash("", files[0]) + "\n"
 }
 
@@ -467,9 +468,10 @@ func TestSharedGoOutlivesAVersion(t *testing.T) {
 	mod, sum, was := sqliteMod, sqliteSum, tcVal
 	defer func() { sqliteMod, sqliteSum, tcVal = mod, sum, was }()
 	proxy := t.TempDir()
-	mod1, sum1 := fakeSQLite(t, proxy, "v1.1.0")
-	mod2, sum2 := fakeSQLite(t, proxy, "v1.2.0")
-	mod3, sum3 := fakeSQLite(t, proxy, "v1.3.0")
+	this, _, _ := strings.Cut(strings.TrimPrefix(goVersion(), "go"), "-") // the newest that there can be here
+	mod1, sum1 := fakeSQLite(t, proxy, "v1.1.0", "1.24")
+	mod2, sum2 := fakeSQLite(t, proxy, "v1.2.0", this)
+	mod3, sum3 := fakeSQLite(t, proxy, "v1.3.0", "1.24")
 	for name, v := range map[string][2]string{"one": {mod1, sum1}, "two": {mod2, sum2}} {
 		s.tile("apps/"+name, map[string]string{"go.mod": "module " + name + "\n" + v[0], "go.sum": v[1],
 			"backend/main.go": "package main\n\nimport \"modernc.org/sqlite\"\n\nfunc main() { println(sqlite.Version) }\n"})

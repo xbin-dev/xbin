@@ -32,6 +32,7 @@ package runner
 // takes nothing of another tile's from here.
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	_ "embed"
@@ -461,7 +462,7 @@ func (r *Runner) runSQLite(ctx context.Context, tc toolchain, tmp string, mod, s
 		return err
 	}
 	for name, text := range map[string][]byte{
-		"go.work":  fmt.Appendf(nil, "go 1.%d.0\n\nuse ./m\n", sqliteGo),
+		"go.work":  fmt.Appendf(nil, "go %s\n\nuse ./m\n", cmp.Or(deps.WorkGoLine(mod), "1.24")), // (a go.mod's go line reads the same)
 		"m/go.mod": mod,
 		"m/go.sum": sum,
 		"m/m.go":   []byte("package sqlite\n\nimport _ \"modernc.org/sqlite\"\n"),
