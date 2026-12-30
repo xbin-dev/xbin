@@ -290,6 +290,9 @@ func TestPartitionRoomReckonsWhatIsComing(t *testing.T) {
 	w := newRoomWorld(t, 4<<30, 3<<30, 4*mb)
 	var rel []func()
 	admit := func() bool {
+		if len(rel) == 1000 {
+			return false // it would go on for ever
+		}
 		f, err := w.r.admitPartition("apps/x", fmt.Sprintf("k%d", len(rel)), StartInteractive)
 		if err == nil {
 			rel = append(rel, f)
