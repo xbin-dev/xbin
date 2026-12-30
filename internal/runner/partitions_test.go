@@ -594,6 +594,30 @@ func TestPartitionExitHook(t *testing.T) {
 	}
 }
 
+// An instance that keeps ending by itself is given up until the code changes;
+// one that the kernel ended because the machine had no memory left isn't: there
+// is nothing to mend in the code, and once there is memory again its person
+// would still be shut out.
+func TestPartitionLoopOfTheMachinesMaking(t *testing.T) {
+	for _, machine := range []bool{false, true} {
+		w := newPartWorld(t, userOnly, registry.Manifest{})
+		for n := range crashLimit {
+			if got := w.ensure("user:alice"); got != fmt.Sprintf("g%d", n+1) {
+				t.Fatalf("start %d: %s", n+1, got)
+			}
+			if machine {
+				w.r.oom.mark("", w.f.now(), 0, true) // (the fake's instances have no leaf)
+			}
+			w.f.crash("apps/x user:alice", "main")
+			waitFor(t, "the exit is seen", func() bool { return !w.running("user:alice") })
+		}
+		got := w.ensure("user:alice")
+		if again := !strings.Contains(got, "crash-looping"); again != machine || machine && got != "g4" {
+			t.Errorf("after three exits, by the machine %v: %s", machine, got)
+		}
+	}
+}
+
 // takeLogPeek is the fake's log so far, left in place.
 func (f *fakeEngine) takeLogPeek() []string {
 	f.mu.Lock()

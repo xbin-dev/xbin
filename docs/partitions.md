@@ -1130,7 +1130,8 @@ Each person's partition is **its own backend process**, in its own sandbox:
   their next start, as the tile's own instance always did. A pinned
   primary's checkpoint is shared the same way. A person's start that fails
   for them alone (it didn't come up healthy, say) is tried again on their
-  next request; a build error or a crash loop stays until the code changes.
+  next request; a build error or a crash loop stays until the code changes,
+  but not one of an instance that the server had no memory for.
   A partition swaps like the tile's own instance: a request routed to its
   old generation just as the swap stopped it, which that generation never
   answered, goes to the partition's new generation when sending it again

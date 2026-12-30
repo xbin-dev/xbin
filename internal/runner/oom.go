@@ -212,13 +212,18 @@ func (e *loopError) Unwrap() error { return e.error }
 // looped is the breaker's error err for generation inst of tile: when the
 // OOM killer took processes in its leaf inside the breaker's window, it
 // says so — the cap, and the three ways to raise it (the tile's ⚙, the
-// xbind page, bx).
+// xbind page, bx). A person's instance that the machine had no memory for
+// isn't given up until the code changes (sticky): there is nothing to mend in
+// it, and theirs are the first to be ended (sandbox.Spec.FirstToGo).
 func (r *Runner) looped(err error, tile string, inst *instance) error {
 	e := &loopError{error: err}
 	switch m, ok := r.oom.recent(inst.leaf, r.now()); {
 	case !ok:
 	case m.machine:
 		e.oom = "; the kernel ended it because the machine had no memory left"
+		if errors.As(err, new(partCrashLoop)) {
+			e.error = errors.New("the person's instance ended several times in a row; their next request starts it again")
+		}
 	default:
 		at := "its memory limit"
 		if m.limitMiB > 0 {
