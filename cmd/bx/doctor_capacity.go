@@ -47,7 +47,7 @@ func doctorCapacity(warn, ok func(string, ...any)) {
 		{"people's instances", figs.People, count, "past it a start is refused or ends somebody's quiet instance; bx partition limits --max-running <n> sets another number, 0 leaves it to the server's memory"},
 		{"backends", figs.Backends, count, ""},
 		{"encrypted volumes", figs.Volumes, count, ""},
-		{"FUSE mounts", figs.FuseMounts, count, mountAdvice(figs.FuseMounts.Limit)},
+		{"FUSE mounts", figs.FuseMounts, count, "at the limit no further tile with files starts; " + resenc.RaiseMountMax(int(figs.FuseMounts.Limit))},
 		{"requests a minute", figs.Requests, count, ""},
 		{"backends' memory", figs.Memory, homeSize, "more memory, or fewer and smaller backends at once (bx limits)"},
 	} {
@@ -88,14 +88,4 @@ func (f serverFigure) words(num func(int64) string, at bool) string {
 		out += " of " + num(f.Limit)
 	}
 	return out
-}
-
-// mountAdvice is what can be done about a server near its limit of FUSE
-// mounts: root's, as the installer does it, where it is lower than that.
-func mountAdvice(limit int64) string {
-	const at = "at the limit no further tile with files starts"
-	if limit < resenc.WantMountMax {
-		return fmt.Sprintf("%s; as root, set `mount_max = %d` in /etc/fuse.conf (the system installer does; it is read at every mount)", at, resenc.WantMountMax)
-	}
-	return at + "; as root, raise mount_max in /etc/fuse.conf (it is read at every mount)"
 }

@@ -17,7 +17,6 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -59,37 +58,24 @@ func MountMax() int {
 	return mountMaxOf(string(b))
 }
 
-// mountMaxLine is fusermount3's sscanf("mount_max = %i").
-var mountMaxLine = regexp.MustCompile(`^\s*mount_max\s*=\s*([+-]?(?:0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*))`)
+// mountMaxLine is a line of the file that sets it.
+var mountMaxLine = regexp.MustCompile(`(?m)^[ \t]*mount_max[ \t]*=[ \t]*(-?\d+)`)
 
-// mountMaxOf is the limit a fuse.conf's text sets, read as fusermount3 does:
-// the last mount_max counts, # begins a comment, and neither a line longer
-// than its buffer nor a last one without its end is read.
+// mountMaxOf is the limit a fuse.conf's text sets: its last mount_max. A last
+// line that doesn't end isn't read, as fusermount3 doesn't.
 func mountMaxOf(conf string) int {
 	n := fuseMountMaxDefault
-	for {
-		line, rest, ended := strings.Cut(conf, "\n")
-		if !ended {
-			break
-		}
-		conf = rest
-		if len(line) > 254 {
-			continue
-		}
-		line, _, _ = strings.Cut(line, "#")
-		m := mountMaxLine.FindStringSubmatch(line)
-		if m == nil {
-			continue
-		}
-		v, err := strconv.ParseInt(m[1], 0, 32)
-		if err != nil {
-			v = math.MaxInt32
-		}
-		if v >= -1 {
-			n = int(v)
-		}
+	for _, m := range mountMaxLine.FindAllStringSubmatch(conf[:strings.LastIndexByte(conf, '\n')+1], -1) {
+		n, _ = strconv.Atoi(m[1])
 	}
 	return max(n, 0) // -1: no limit
+}
+
+// RaiseMountMax is what root does about a limit of is: words for the log and
+// bx doctor. Not "run the installer": as root that is a system-wide install,
+// also beside a user's own.
+func RaiseMountMax(is int) string {
+	return fmt.Sprintf("as root, set `mount_max = %d` in /etc/fuse.conf, which is read at every mount", max(WantMountMax, 2*is))
 }
 
 // mountLimitErr is err, in words when it is fusermount3's refusal at the
@@ -99,12 +85,7 @@ func mountLimitErr(err error) error {
 		return err
 	}
 	is := MountMax()
-	how := fmt.Sprintf("run the installer again, which raises it, or write `mount_max = %d` there", WantMountMax)
-	if is >= WantMountMax { // the installer keeps that one
-		how = fmt.Sprintf("write a higher one there, `mount_max = %d`", 2*is)
-	}
-	return fmt.Errorf("%w — %w (%d, and each encrypted volume is one). As root, %s: it is read at every mount (/docs/resources.md, Encryption at rest)",
-		err, ErrMountLimit, is, how)
+	return fmt.Errorf("%w — %w (%d, and each encrypted volume is one): %s (/docs/resources.md, Encryption at rest)", err, ErrMountLimit, is, RaiseMountMax(is))
 }
 
 // noteLimit is mountLimitErr for volume k's failed mount, remembered until

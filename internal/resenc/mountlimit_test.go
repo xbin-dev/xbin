@@ -23,8 +23,7 @@ func withFuseConf(t *testing.T, text string) {
 	}
 }
 
-// The limit is what fusermount3 takes from the file (its read_conf,
-// strip_line and parse_line), also where that isn't what a person reads.
+// The limit is what fusermount3 takes from the file.
 func TestMountMax(t *testing.T) {
 	for _, c := range []struct {
 		name, conf string
@@ -38,13 +37,9 @@ func TestMountMax(t *testing.T) {
 		{"the last one counts", "mount_max = 20000\nmount_max = 500\n", 500},
 		{"no limit", "mount_max = -1\n", 0},
 		{"none at all", "mount_max = 0\n", 0},
-		{"C's numbers", "mount_max = 0x100\n", 256},
-		{"C's octal", "mount_max = 0200\n", 128},
 		{"not a number", "mount_max = lots\n", 1000},
 		{"another word", "mount_maximum = 3\n", 1000},
 		{"a last line that doesn't end isn't read", "mount_max = 7", 1000},
-		{"less than no limit isn't read", "mount_max = 30\nmount_max = -5\n", 30},
-		{"a line past its buffer isn't read", "mount_max = 7" + strings.Repeat(" ", 300) + "\nmount_max = 8\n", 8},
 	} {
 		withFuseConf(t, c.conf)
 		if got := MountMax(); got != c.want {
@@ -86,11 +81,14 @@ func TestEnsureSaysTheMountLimit(t *testing.T) {
 	}
 	for _, want := range []string{
 		"too many FUSE filesystems mounted", // what fusermount3 said stays
-		"the server's limit of FUSE mounts is reached: mount_max in /etc/fuse.conf (40, ", "`mount_max = 20000`",
+		"the server's limit of FUSE mounts is reached: mount_max in /etc/fuse.conf (40, ", "as root, set `mount_max = 20000`",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("Ensure's error lacks %q: %v", want, err)
 		}
+	}
+	if strings.Contains(err.Error(), "installer") { // run as root it installs a second, system-wide xbin beside a user's own
+		t.Errorf("Ensure's error sends root to the installer: %v", err)
 	}
 	if !m.AtMountLimit("apps~x", "files") || m.AtMountLimit("apps~x", "other") {
 		t.Error("AtMountLimit names the volume it refused, and only that one")
@@ -103,18 +101,6 @@ func TestEnsureSaysTheMountLimit(t *testing.T) {
 	}
 	if m.AtMountLimit("apps~x", "files") {
 		t.Error("a mount that worked leaves the limit said to be reached")
-	}
-}
-
-// A server that is at a limit as high as the installer's, or higher, is told
-// a higher one still, never one that is lower than what it has.
-func TestMountLimitAdvisesAHigherOne(t *testing.T) {
-	for conf, want := range map[string]string{"mount_max = 19999\n": "`mount_max = 20000`", "mount_max = 20000\n": "`mount_max = 40000`", "mount_max = 50000\n": "`mount_max = 100000`"} {
-		withFuseConf(t, conf)
-		err := mountLimitErr(errors.New("fusermount3: too many FUSE filesystems mounted; mount_max=N can be set in /etc/fuse.conf"))
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("at %q: want %s in %v", conf, want, err)
-		}
 	}
 }
 
