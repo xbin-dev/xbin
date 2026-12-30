@@ -27,6 +27,7 @@ package runner
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -73,17 +74,15 @@ const lastBuildMax = 16 << 20
 
 // stamp is what one look says of a file or a directory: its size, when its
 // content and when anything about it last changed (ns), its inode. The zero
-// stamp says that nothing is there. A directory's size is left out: its times
-// tell of every file that comes and goes, and on CephFS its size is that of
-// all beneath it, which comes to be right some time later.
+// stamp says that nothing is there. For a directory a hash of its names stands
+// where a file has its size: its times tell of a file that comes, but not at
+// once everywhere (CephFS changes them when its server has made the file, which
+// is there for everybody on this machine before). And its size is that of all
+// beneath it there, and comes to be right some time later.
 type stamp [4]int64
 
 func stampOf(st *unix.Stat_t) stamp {
-	size := st.Size
-	if st.Mode&unix.S_IFMT == unix.S_IFDIR {
-		size = 0
-	}
-	return stamp{size, st.Mtim.Nano(), st.Ctim.Nano(), int64(st.Ino)}
+	return stamp{st.Size, st.Mtim.Nano(), st.Ctim.Nano(), int64(st.Ino)}
 }
 
 // changed is when s last changed, by the clock of its file system.
@@ -428,7 +427,17 @@ func (r *Runner) look(p string) (stamp, error) {
 	if err := unix.Fstat(int(f.Fd()), &st); err != nil {
 		return stamp{}, err
 	}
-	return stampOf(&st), nil
+	s := stampOf(&st)
+	if st.Mode&unix.S_IFMT == unix.S_IFDIR {
+		names, err := f.Readdirnames(-1)
+		if err != nil {
+			return stamp{}, err
+		}
+		slices.Sort(names)
+		h := sha256.Sum256([]byte(strings.Join(names, "\x00")))
+		s[0] = int64(binary.LittleEndian.Uint64(h[:]))
+	}
+	return s, nil
 }
 
 // buildClock is when a build began: by xbind's clock, and by that of the file

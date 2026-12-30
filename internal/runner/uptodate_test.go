@@ -655,6 +655,32 @@ func TestChangedByAClockThatIsBehind(t *testing.T) {
 	}
 }
 
+// A file that is new in a directory counts whatever the directory's times say:
+// where they come from another machine they can be behind.
+func TestADirectoryIsItsNames(t *testing.T) {
+	root := t.TempDir()
+	names := func() int64 {
+		t.Helper()
+		s, err := (&Runner{Root: root}).look(filepath.Join(root, "backend"))
+		if err != nil || s[1] == 0 || s[2] == 0 {
+			t.Fatal(s, err)
+		}
+		return s[0]
+	}
+	putIn(t, root, "backend/main.go", "")
+	was := names()
+	putIn(t, root, "backend/new.go", "")
+	if names() == was {
+		t.Error("a new file: the directory's stamp has the same names")
+	}
+	if err := os.Remove(filepath.Join(root, "backend/new.go")); err != nil {
+		t.Fatal(err)
+	}
+	if names() != was {
+		t.Error("the file is gone again: the directory's stamp has other names")
+	}
+}
+
 // A build that failed leaves nothing that says it was good, and neither does
 // a version that didn't start.
 func TestNothingIsGoodAfterAFailure(t *testing.T) {
