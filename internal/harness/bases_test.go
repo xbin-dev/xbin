@@ -197,11 +197,14 @@ func TestAutoUpdateOnlyShown(t *testing.T) {
 	r := newRig(t)
 	r.s.shown = func(string) bool { return false }
 	r.start()
-	r.setAuto(true)
 	if err := r.s.Check(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	r.idle()
+	// the automatic install itself, to its end: with auto-update on, Check
+	// starts it in the background, and "no install runs" is true before it
+	// has looked as well
+	r.setAuto(true)
+	r.s.autoInstall(t.Context())
 	if h := r.harness("fake"); h.Shown || !h.Update || h.Active.Source != "builtin" || len(r.runsWith(dirScript)) != 0 {
 		t.Fatalf("auto-update installed a harness the workspace doesn't show: %+v", h)
 	}
