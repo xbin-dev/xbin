@@ -102,13 +102,11 @@ func (st *State) registerCapacity(srv *server.Server, h *tilehist.Store) {
 		volumes:  st.Broker.OpenVolumes,
 		others:   st.Broker.OtherFuseMounts,
 		mountMax: resenc.MountMax,
-		peopleMax: func() int { // an admin's number, else what the server's memory gives
-			_, set := st.Broker.PartitionCaps("")
-			_, def := st.Run.DefaultPartitionCaps()
-			if set > 0 {
+		peopleMax: func() int { // an admin's number, else how many the memory has room for as things are now
+			if _, set := st.Broker.PartitionCaps(""); set > 0 {
 				return set
 			}
-			return def
+			return st.Run.PartitionRoom("").All.Fits
 		},
 		memory: func() (total, free int64) { return hostMachine.memory(), hostMachine.available() },
 	})
