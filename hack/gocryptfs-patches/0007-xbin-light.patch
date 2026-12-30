@@ -1,0 +1,247 @@
+From: xbin <xbin@xbin.dev>
+Subject: [PATCH] a mount that does nothing holds little
+
+Applies on top of 0006, gocryptfs v2.6.1.
+
+xbin runs a gocryptfs for each encrypted volume, and most of them do nothing
+most of the time. What each holds decides how many fit on a server.
+
+  - Requests of 128 KiB instead of 1 MiB (go-fuse's MAX_KERNEL_WRITE; the
+    comment beside it still says 128). go-fuse and the front end keep
+    buffers of that size, for each request under way and for a while after
+    it. Large files are read and written as fast.
+  - No pages of 2 MB, which some systems give to everybody and which hold 2
+    MB where a few bytes were written (prctl PR_SET_THP_DISABLE). Set by the
+    first process, before it starts the one that stays.
+  - Something is due every second. It is against a fault in Go 1.26 and 1.27
+    for which the volume answered nobody for a minute, about once in ten
+    thousand mounts; keepTime says how that comes.
+
+A volume mounted with -xbin-single-tenant keeps the large requests and the
+large pages: it holds the images of a tile that runs containers.
+
+No on-disk format change.
+
+---
+diff --git a/internal/contentenc/content.go b/internal/contentenc/content.go
+index a5cf873..b6e52f4 100644
+--- a/internal/contentenc/content.go
++++ b/internal/contentenc/content.go
+@@ -54,6 +54,9 @@ type ContentEnc struct {
+ 	CReqPool bPool
+ 	// Plaintext request data pool. Slice have size fuse.MAX_KERNEL_WRITE.
+ 	PReqPool bPool
++	// MaxRequest is the largest read or write the two pools have room for.
++	// xbin: fuse.MAX_KERNEL_WRITE, or what SetMaxRequest was told.
++	MaxRequest int
+ }
+ 
+ // New returns an initialized ContentEnc instance.
+@@ -64,13 +67,6 @@ func New(cc *cryptocore.CryptoCore, plainBS uint64) *ContentEnc {
+ 		log.Panicf("unaligned MAX_KERNEL_WRITE=%d", fuse.MAX_KERNEL_WRITE)
+ 	}
+ 	cipherBS := plainBS + uint64(cc.IVLen) + cryptocore.AuthTagLen
+-	// Take IV and GHASH overhead into account.
+-	cReqSize := int(fuse.MAX_KERNEL_WRITE / plainBS * cipherBS)
+-	// Unaligned reads (happens during fsck, could also happen with O_DIRECT?)
+-	// touch one additional ciphertext and plaintext block. Reserve space for the
+-	// extra block.
+-	cReqSize += int(cipherBS)
+-	pReqSize := fuse.MAX_KERNEL_WRITE + int(plainBS)
+ 	c := &ContentEnc{
+ 		cryptoCore:   cc,
+ 		plainBS:      plainBS,
+@@ -78,13 +74,25 @@ func New(cc *cryptocore.CryptoCore, plainBS uint64) *ContentEnc {
+ 		allZeroBlock: make([]byte, cipherBS),
+ 		allZeroNonce: make([]byte, cc.IVLen),
+ 		cBlockPool:   newBPool(int(cipherBS)),
+-		CReqPool:     newBPool(cReqSize),
+ 		pBlockPool:   newBPool(int(plainBS)),
+-		PReqPool:     newBPool(pReqSize),
+ 	}
++	c.SetMaxRequest(fuse.MAX_KERNEL_WRITE)
+ 	return c
+ }
+ 
++// SetMaxRequest makes the request pools for reads and writes of n bytes at
++// most, a multiple of the block size. xbin: before the first of them.
++func (be *ContentEnc) SetMaxRequest(n int) {
++	// Take IV and GHASH overhead into account.
++	cReqSize := n / int(be.plainBS) * int(be.cipherBS)
++	// Unaligned reads (happens during fsck, could also happen with O_DIRECT?)
++	// touch one additional ciphertext and plaintext block. Reserve space for the
++	// extra block.
++	be.MaxRequest = n
++	be.CReqPool = newBPool(cReqSize + int(be.cipherBS))
++	be.PReqPool = newBPool(n + int(be.plainBS))
++}
++
+ // PlainBS returns the plaintext block size
+ func (be *ContentEnc) PlainBS() uint64 {
+ 	return be.plainBS
+diff --git a/internal/fusefrontend/file.go b/internal/fusefrontend/file.go
+index 15ca579..2b74059 100644
+--- a/internal/fusefrontend/file.go
++++ b/internal/fusefrontend/file.go
+@@ -238,7 +238,7 @@ func (f *File) doRead(dst []byte, off uint64, length uint64) ([]byte, syscall.Er
+ 
+ // Read - FUSE call
+ func (f *File) Read(ctx context.Context, buf []byte, off int64) (resultData fuse.ReadResult, errno syscall.Errno) {
+-	if len(buf) > fuse.MAX_KERNEL_WRITE {
++	if len(buf) > f.rootNode.contentEnc.MaxRequest {
+ 		// This would crash us due to our fixed-size buffer pool
+ 		tlog.Warn.Printf("Read: rejecting oversized request with EMSGSIZE, len=%d", len(buf))
+ 		return nil, syscall.EMSGSIZE
+@@ -369,7 +369,7 @@ func (f *File) isConsecutiveWrite(off int64) bool {
+ //
+ // If the write creates a hole, pads the file to the next block boundary.
+ func (f *File) Write(ctx context.Context, data []byte, off int64) (uint32, syscall.Errno) {
+-	if len(data) > fuse.MAX_KERNEL_WRITE {
++	if len(data) > f.rootNode.contentEnc.MaxRequest {
+ 		// This would crash us due to our fixed-size buffer pool
+ 		tlog.Warn.Printf("Write: rejecting oversized request with EMSGSIZE, len=%d", len(data))
+ 		return 0, syscall.EMSGSIZE
+diff --git a/internal/fusefrontend/xbin_light_test.go b/internal/fusefrontend/xbin_light_test.go
+new file mode 100644
+index 0000000..90ca6d5
+--- /dev/null
++++ b/internal/fusefrontend/xbin_light_test.go
+@@ -0,0 +1,35 @@
++package fusefrontend
++
++import (
++	"bytes"
++	"syscall"
++	"testing"
++
++	"github.com/hanwen/go-fuse/v2/fuse"
++)
++
++// The buffers have the size of the largest request. One that is larger is
++// refused: it would end the whole volume.
++func TestXbinRequestsFitTheirBuffers(t *testing.T) {
++	for _, size := range []int{128 << 10, fuse.MAX_KERNEL_WRITE} {
++		rn := newVolume(t, t.TempDir(), Args{})
++		if got := rn.contentEnc.MaxRequest; got != fuse.MAX_KERNEL_WRITE {
++			t.Errorf("unless told otherwise requests have %d bytes at most, want %d", got, fuse.MAX_KERNEL_WRITE)
++		}
++		rn.contentEnc.SetMaxRequest(size)
++		_, f := create(t, &rn.Node, "f")
++		data := bytes.Repeat([]byte("0123456789abcdef"), size/16)
++		for _, off := range []int64{0, 1, 4095} { // off a block's start they touch one more
++			write(t, f, data, off)
++			if got, errno := read(f, size, off); errno != 0 || !bytes.Equal(got, data) {
++				t.Errorf("%d bytes at %d read as %d bytes, %v", size, off, len(got), errno)
++			}
++		}
++		if _, errno := f.Write(ctx, make([]byte, size+1), 0); errno != syscall.EMSGSIZE {
++			t.Errorf("a write of %d+1 bytes: %v", size, errno)
++		}
++		if _, errno := read(f, size+1, 0); errno != syscall.EMSGSIZE {
++			t.Errorf("a read of %d+1 bytes: %v", size, errno)
++		}
++	}
++}
+diff --git a/main.go b/main.go
+index 8f3f4e6..4f65fe6 100644
+--- a/main.go
++++ b/main.go
+@@ -143,6 +143,10 @@ func main() {
+ 	// Parse all command-line options (i.e. arguments starting with "-")
+ 	// into "args". Path arguments are parsed below.
+ 	args := parseCliOpts(os.Args)
++	// xbin: before anything else, for what is started from here has it too
++	if !args.xbin_single_tenant {
++		noHugePages()
++	}
+ 	// xbin: with -xbin-fuse-fd this process handles a home's password and
+ 	// master key — when mounting, and in the -init and -passwd runs xbind
+ 	// makes with the same flag. No core dump of it, whatever RLIMIT_CORE or
+diff --git a/mount.go b/mount.go
+index abb3709..5fd13fe 100644
+--- a/mount.go
++++ b/mount.go
+@@ -42,6 +42,7 @@ type AfterUnmounter interface {
+ // doMount mounts an encrypted directory.
+ // Called from main.
+ func doMount(args *argContainer) {
++	keepTime() // xbin: before anything waits for the kernel
+ 	// Check mountpoint
+ 	var err error
+ 	args.mountpoint, err = filepath.Abs(flagSet.Arg(1))
+@@ -373,6 +374,7 @@ func initFuseFrontend(args *argContainer) (rootNode fs.InodeEmbedder, wipeKeys f
+ 	// Init crypto backend
+ 	cCore := cryptocore.New(masterkey, cryptoBackend, IVBits, args.hkdf)
+ 	cEnc := contentenc.New(cCore, contentenc.DefaultBS)
++	cEnc.SetMaxRequest(maxRequest(args)) // xbin
+ 	nameTransform := nametransform.New(cCore.EMECipher, frontendArgs.LongNames, args.longnamemax,
+ 		args.raw64, []string(args.badname), frontendArgs.DeterministicNames)
+ 	// After the crypto backend is initialized,
+@@ -453,7 +455,9 @@ func initGoFuse(rootNode fs.InodeEmbedder, args *argContainer) *fuse.Server {
+ 		// the kernel constant higher, and Synology NAS kernels are known to
+ 		// have it >128kiB. We cannot handle more than 128kiB, so we tell
+ 		// the kernel to limit the size explicitly.
+-		MaxWrite: fuse.MAX_KERNEL_WRITE,
++		//
++		// xbin: fuse.MAX_KERNEL_WRITE is 1 MiB by now, see maxRequest.
++		MaxWrite: maxRequest(args),
+ 		// Single-tenant writeback cache (opt-in, see above): the kernel
+ 		// batches small writes into few large FUSE requests and shared
+ 		// writable mmap starts working.
+diff --git a/xbin_light.go b/xbin_light.go
+new file mode 100644
+index 0000000..2b802b7
+--- /dev/null
++++ b/xbin_light.go
+@@ -0,0 +1,51 @@
++package main
++
++// xbin: there is a gocryptfs for each encrypted volume, one or two for each
++// tile and each person, and most of them do nothing most of the time. What
++// each of them holds decides how many fit on a server.
++//
++// A volume mounted with -xbin-single-tenant, the store of a tile that runs
++// containers, keeps all it had: it is one of few, and it moves large files.
++
++import (
++	"time"
++
++	"golang.org/x/sys/unix"
++
++	"github.com/hanwen/go-fuse/v2/fuse"
++)
++
++// maxRequest is the largest read or write the kernel is to send. go-fuse and
++// the front end keep buffers of that size, for each request under way and for
++// a while after it. 128 KiB is go-fuse's own default, and with it large files
++// are read and written as fast.
++func maxRequest(args *argContainer) int {
++	if args.xbin_single_tenant {
++		return fuse.MAX_KERNEL_WRITE
++	}
++	return 128 << 10
++}
++
++// noHugePages: no pages of 2 MB for this process and what it starts. Where the
++// system gives them to everybody (Debian does, Ubuntu doesn't), the first byte
++// that is written in an empty 2 MB takes all of them. Since Linux 6.18 the
++// switch leaves them to memory a program asks for them for; earlier ones only
++// know the plain form.
++func noHugePages() {
++	const exceptAdvised = 2 // PR_THP_DISABLE_EXCEPT_ADVISED
++	if unix.Prctl(unix.PR_SET_THP_DISABLE, 1, exceptAdvised, 0, 0) == unix.EINVAL {
++		unix.Prctl(unix.PR_SET_THP_DISABLE, 1, 0, 0, 0)
++	}
++}
++
++// keepTime has something due every second. It is against a fault in Go 1.26
++// and 1.27: a thread that goes into a system call says so only after it has
++// looked whether the garbage collector is about to stop everybody
++// (runtime.reentersyscall; 1.25 did it the other way round). If the collector
++// comes in between, it waits for a thread that is waiting in a read of
++// /dev/fuse, and the one that would take that thread's processor away sleeps
++// until the next timer is due, or for 60 seconds. For so long the volume
++// answered nobody, about once in ten thousand mounts.
++func keepTime() {
++	time.AfterFunc(time.Second, keepTime)
++}

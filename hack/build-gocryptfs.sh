@@ -22,6 +22,8 @@
 #             kill left half made is finished
 #       0006  what of SQLite's files reads as empty when it can't be read, for
 #             SQLite puts it right then
+#       0007  less memory for a mount that does nothing, and a fault of Go's
+#             for which a volume answered nobody for a minute
 #   - go-fuse + hack/gofuse-patches/: the FUSE writeback-cache opt-in the
 #     single-tenant mode uses to batch small writes (go-fuse never wired
 #     the flag upstream). Wired in with a local `replace`.
