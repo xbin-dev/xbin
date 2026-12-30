@@ -1861,6 +1861,27 @@ a tile's. The line it prints still names the file, now by its whole path, and
 - **A second restart** of a session while the first is under way is a `409`; it used to
   make two sessions of one.
 
+## Go builds: the shared caches
+
+[maintenance.md](/docs/maintenance.md) §Go builds of tiles. Under `--isolate`;
+without it nothing changed.
+
+- **Nothing to do for an upgrade.**
+- **A tile that was built before** goes on using its own caches, in place: what
+  they hold isn't compiled again. It has Go's library in its cache for as long
+  as the host's Go stays the same.
+- **On disk.** New under `.xbin/cache/`: `go-shared/` (about 0.5 GB, once for the
+  server) and in a tile's `tile/<key>/` the file `modules.json`. Nothing that was
+  there changed its place or its form.
+- **The path of a downloaded module** in a new tile's binary, as in a stack
+  trace, is `/gomod/<module>@<version>/…`; it was the workspace's
+  `.xbin/cache/tile/<key>/mod/…`, which it stays for a tile built before.
+- **A downgrade.** An xbind from before this reads none of the new files and
+  finds each tile's caches as it would have written them. A tile that was made
+  in the meantime has only its own packages in its cache: its first build there
+  compiles Go's library, as any new tile's did, and one with SQLite downloads
+  that again. `go-shared/` can be deleted.
+
 ## What this does *not* promise
 
 - Undocumented internals: `.xbin/` contents, the on-disk shape of

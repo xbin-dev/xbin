@@ -786,6 +786,52 @@ layers are the master's b and x; `BrandMastersTests` checks both against
 `plans/brand/marks/` (D185). A swap of the wordmark (A for B) changes all of
 these together.
 
+## Go builds of tiles: the shared Go caches
+
+A tile's Go backend is built in a sandbox (`internal/runner/build.go`,
+[isolation.md](/docs/isolation.md) → Confined tool runs).
+
+**Shared caches** (`sharedcache.go`, `gocaches.go`, `internal/gocache`). Go's
+library, and SQLite's packages in the version [resources.md](/docs/resources.md)
+names, are compiled once for the server:
+
+| in `.xbin/cache/go-shared/` | | size |
+|---|---|---|
+| `library-<id>/` | a build cache with all of Go's library | 170 MB |
+| `sqlite-<id>/` | one with SQLite's packages on top (`go-build/`), and their modules (`mod/`) | 350 MB |
+
+- **Made by xbind itself**, 20 s after a start that finds one missing, for the
+  Go that builds and the operator's `GOFLAGS`, `GOAMD64`, `GOARM64` and
+  `GOEXPERIMENT`, which `<id>` stands for: a confined run that is given nothing
+  of the workspace, behind everything else (nice 19, first to go when memory
+  runs out, in a cgroup leaf of the least weight where cgroups are delegated).
+  It takes 33 s and 15 s of processor time on a fast machine and up to 600 MB of
+  memory; with less than that free (1 GB for SQLite), or less than 3 GB on the
+  drive, it waits. One that can't be made, for instance without a network for
+  SQLite's sources, is tried again after ten minutes, then ever more rarely.
+  Builds go on without it meanwhile. After an update of the host's Go the new
+  ones are made and the old ones removed.
+- **Used through `bx __go-cache`**, which the go command runs in place of its
+  cache (`GOCACHEPROG`, Go 1.24 and later): it answers from the shared caches,
+  then from the tile's own, and writes into the tile's own alone, in the go
+  command's own layout. It drops there what wasn't used for five days, as the
+  go command does by itself.
+- **The modules' path is part of what is compiled.** SQLite's packages are
+  shared because every build sees its modules at `/gomod`. A tile that has a
+  cache from before keeps the path it had (`modules.json` beside its caches),
+  or an upgrade would compile the modules of every tile again; it moves when
+  another Go builds. `TestSharedGoKeepsAnOldTilesCache` watches over that.
+- **A tile whose go.mod files require SQLite's modules and nothing else** reads
+  them from the shared cache and has no copies of its own.
+- **Another version of SQLite**: change it in `builtin-templates/agent/go.mod.tile`
+  and its `go.sum`, copy the lines into `internal/runner/sqlite/go.mod.txt` and
+  `go.sum.txt`, and name it in `docs/resources.md` and in
+  `workspace-template/AGENTS.md`; `TestOneSQLite` compares them.
+
+All of it can be deleted while xbind is stopped, and is made again.
+`XBIN_GO_CACHE=own` has each tile use its own caches alone, and makes no shared
+ones.
+
 ## Editing the scaffold: the dev overlay
 
 A workspace owns its copies of `workspace-template/` (the shell, the admin

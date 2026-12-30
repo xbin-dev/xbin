@@ -220,6 +220,7 @@ func (d *Daemon) spawn(t testing.TB) (mark int64) {
 		"XBIN_SDK_PATH="+filepath.Join(d.A.Repo, "sdk"),
 		"XBIN_BIN="+d.A.Bin,
 		"XBIN_FUSE_OVERLAYFS="+orNone(d.A.FuseOverlayfs),
+		"XBIN_GO_CACHE=own", // it compiles no shared Go caches beside the test
 	)
 	if d.A.Gocryptfs != "" {
 		env = append(env, "XBIN_GOCRYPTFS="+d.A.Gocryptfs)

@@ -113,6 +113,7 @@ async function boot(name, o = {}) {
   if (o.plant || o.fake) plant(ws, fakeTile);
   if (o.prepare) o.prepare(ws);
   const env = { ...process.env, XBIN_SDK_PATH: path.join(REPO, 'sdk'), XBIN_BIN: path.join(REPO, 'bin'), XBIN_LLM_CONFIG: path.join(dir, 'llm.jsonc'),
+    XBIN_GO_CACHE: 'own', // it compiles no shared Go caches beside the pass (docs/maintenance.md)
     XBIN_AGENT_FAKE: [path.join(ws, fakeTile, '.bin', 'fakeacp'), ...((o.fake && o.fake.args) || [])].join(' ') };
   // xbin Agent (D342), the default coding agent wherever a model is connected: the scripted agent stands in for its
   // program (the release's build of the workspace agent in tile mode, which a pass can't script) — the planted one

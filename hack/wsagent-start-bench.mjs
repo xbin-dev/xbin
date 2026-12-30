@@ -120,6 +120,7 @@ async function up() {
   const env = { PATH: [opt('go', ''), process.env.PATH].filter(Boolean).join(':'), HOME, LANG: 'C.UTF-8', TMPDIR: process.env.TMPDIR || '/tmp',
     XBIN_SDK_PATH: path.join(REL, 'sdk'), XBIN_BIN: path.join(REL, 'bin'), XBIN_VAULT_PASSPHRASE: 'start-bench-passphrase',
     XBIN_GOCRYPTFS: path.join(REL, 'bin/gocryptfs'), XBIN_FUSE_OVERLAYFS: path.join(REL, 'bin/fuse-overlayfs'),
+    XBIN_GO_CACHE: 'own', // it compiles no shared Go caches beside what is measured
     XBIN_TEST_MACHINE: 'mem=16/12,disk=80/60', XBIN_HARNESS_NPM_REGISTRY: 'http://127.0.0.1:9', XBIN_HARNESS_GITHUB_API: 'http://127.0.0.1:9' };
   const log = fs.openSync(path.join(DIR, 'xbind.log'), 'a');
   const t0 = Date.now();
