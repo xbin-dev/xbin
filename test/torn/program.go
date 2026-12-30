@@ -157,7 +157,7 @@ func halfMade(cipher string) (files []string) {
 				whole++
 			}
 		case "gocryptfs.diriv":
-			if len(b) == 16 {
+			if len(b) == 16 && !bytes.Equal(b, make([]byte, 16)) { // the length may be there without the bytes
 				whole++
 			}
 		case "gocryptfs.conf.tmp":
