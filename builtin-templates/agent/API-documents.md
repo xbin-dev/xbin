@@ -44,6 +44,12 @@ agent reads and writes Office files with **no coding sandbox**:
   cells below by itself; one without room for its values is told as `#SPILL!`. Nothing
   is written under a merged cell or into a part of an array without saying so, and a
   table's columns stay called what its header says.
+- What no op touches stays as it was, byte for byte: a sheet's protection, a filter's
+  order, tab colours, print setups. A table doesn't grow when rows are written below it,
+  and a pivot table isn't refreshed; the answer says both.
+- A chart's values and categories are a range (`B2:B9`, `'My data'!B2:B9`, `B:B` as far
+  as the sheet goes), several with commas, a defined name, or a block with its headers
+  (`B1:D9`), which is a series for each column.
 - A whole number of more than 15 digits, which Excel can't hold, is kept as text. The
   first `add_sheet` names a new workbook's first sheet. `null` and `""` clear a cell.
 - A workbook in the Strict variant of the format, and one of more than 96 MiB

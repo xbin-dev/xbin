@@ -29,8 +29,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - **`sheet_write` leaves a workbook whole.** Renaming a sheet broke the formulas and charts
   that named it, making a row bold took its currency away, and a workbook in the Strict
   variant of the format was destroyed. A sheet's new name goes wherever the workbook has it,
-  a style is laid over the look a cell has, and what can't be changed is refused. A formula
-  with a mistake is named to the agent, to be mended, instead of being written without a word.
+  a style is laid over the look a cell has, and what can't be changed is refused. A protected
+  sheet stays protected, a filter keeps its order, and a new sheet never takes another's place.
+  A formula with a mistake is named to the agent, to be mended, instead of being written without
+  a word.
 - **`doc_read` sees all of a workbook.** A sheet's size is its true one, and its last rows can be
   read however many there are. An order number of 16 digits is said in full; a result that may be
   from before a change is marked, and so are values that Excel hides. What counts on today's
