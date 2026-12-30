@@ -8,6 +8,7 @@
 // other where the ops ask for it.
 //
 //	sheet_write_cells.go   set, formula, clear, merge
+//	sheet_write_state.go   what is on a sheet before that
 //	sheet_write_style.go   style, width, height, freeze, filter
 //	sheet_write_chart.go   chart
 //	sheet_write_sheets.go  add_sheet, rename_sheet, delete_sheet
@@ -16,7 +17,8 @@
 //	sheet_write_links.go   what names a sheet, wherever it is
 //	sheet_write_kept.go    what excelize would lose
 //	sheet_write_tables.go  what a table's columns are called
-//	sheet_write_array.go   which of the formulas go through whole ranges
+//	sheet_write_array.go   which of the formulas go through whole ranges,
+//	sheet_write_marks.go   and how that is marked in the file
 //	sheet_store.go         what the formulas come to then, in the file and
 //	                       for the answer
 //	sheet_write_reach.go   which results the change reaches
@@ -126,11 +128,11 @@ type sheetWriter struct {
 	cur       string                 // the sheet the op before used
 	unasked   bool                   // a new workbook's one sheet has neither a name somebody gave it nor anything on it
 	first     string                 // what that one was called, before it had the first name that was given to another
-	states    map[string]*sheetState // the sheets of f, by their names in small letters (sheet_write_cells.go)
+	states    map[string]*sheetState // the sheets of f, by their names in small letters (sheet_write_state.go)
 	touched   int                    // cells set or cleared
 	wrote     []sheetArea            // what this call has changed of the cells
 	formulas  []sheetCell            // those it gave a formula, in their order
-	full      map[sheetCell]string   // of these, what is in the way of its values (sheet_write_array.go)
+	full      map[sheetCell]string   // of these, what is in the way of its values (sheet_write_marks.go)
 	regrouped bool                   // sheets came or went
 	short     shortened              // and formulas go through fewer of them
 	told      bool                   // or one has another name, which changes what some formulas come to
