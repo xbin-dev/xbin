@@ -539,32 +539,80 @@ func TestBothLeafLayouts(t *testing.T) {
 	}
 }
 
-// What a cgroup holds is what only a swap could take from it: files it has
-// read, and the kernel's own caches of them, are anybody's who needs room.
-func TestHeld(t *testing.T) {
+// What counts against a cgroup's own limit is what only a swap could take from
+// it: files it has read, and the kernel's own caches of them, are anybody's who
+// needs room.
+func TestReadHeld(t *testing.T) {
 	dir := t.TempDir()
-	m := &Manager{base: dir, enabled: true}
-	leaf := filepath.Join(dir, DirName("a"))
-	if err := os.Mkdir(leaf, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if n, ok := m.Held("a"); ok || n != 0 {
+	if n, ok := ReadHeld(dir); ok || n != 0 {
 		t.Errorf("without memory accounting: %d %v", n, ok)
 	}
 	write := func(f, s string) {
-		if err := os.WriteFile(filepath.Join(leaf, f), []byte(s), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, f), []byte(s), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 	write("memory.current", "1000\n")
-	if n, ok := m.Held("a"); !ok || n != 1000 {
+	if n, ok := ReadHeld(dir); !ok || n != 1000 {
 		t.Errorf("without memory.stat: %d %v", n, ok)
 	}
 	write("memory.stat", "anon 500\nfile 380\nshmem 80\ninactive_file 200\nactive_file 100\nslab_reclaimable 50\nslab_unreclaimable 20\n")
-	if n, ok := m.Held("a"); !ok || n != 650 {
+	if n, ok := ReadHeld(dir); !ok || n != 650 {
 		t.Errorf("holds %d %v, want 650", n, ok)
 	}
+}
+
+// What a leaf's processes hold is their own memory, their tmpfs and the
+// kernel's for them, never the files they read; and not what memory.current
+// says, which has more in it on a server with many processors.
+func TestHeld(t *testing.T) {
+	m := &Manager{base: t.TempDir(), enabled: true}
+	dir := m.leaf("a")
+	if n, ok := m.Held("a"); ok || n != 0 {
+		t.Errorf("no leaf: %d, %v", n, ok)
+	}
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, s string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("memory.current", "9000000\n")
+	write("memory.stat", `anon 1785856
+file 7000000
+kernel 540672
+kernel_stack 131072
+pagetables 155648
+percpu 13192
+sock 100
+shmem 5000
+inactive_file 6995000
+slab_reclaimable 86384
+slab_unreclaimable 150024
+slab 236408
+`)
+	if n, ok := m.Held("a"); !ok || n != 1785856+5000+100+540672-86384 {
+		t.Errorf("holds %d, %v", n, ok)
+	}
+	// before Linux 5.18 there is no sum of the kernel's
+	write("memory.stat", `anon 1000
+file 500
+kernel_stack 20
+percpu 3
+sock 0
+shmem 0
+slab_reclaimable 400
+slab_unreclaimable 7
+`)
+	if n, ok := m.Held("a"); !ok || n != 1000+20+3+7 {
+		t.Errorf("on an older kernel it holds %d, %v", n, ok)
+	}
 	if n, ok := (&Manager{}).Held("a"); ok || n != 0 {
-		t.Errorf("with cgroups off: %d %v", n, ok)
+		t.Errorf("without cgroups: %d, %v", n, ok)
+	}
+	if n, ok := m.Held("no/such/../name"); ok || n != 0 {
+		t.Errorf("a name that is none: %d, %v", n, ok)
 	}
 }

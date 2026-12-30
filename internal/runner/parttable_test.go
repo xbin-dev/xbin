@@ -41,11 +41,11 @@ func TestPartitionRequestLooksAtItsOwnOnly(t *testing.T) {
 	if got := answer(w.r.EnsurePartition(context.Background(), other, "main", "user:p7", StartInteractive)); got != "g1" {
 		t.Fatalf("p7 on another tile: %s", got)
 	}
-	if n := w.lookedDuring(func() { w.ensure("user:p7") }); n > 1 {
-		t.Errorf("a request of p7's looked at %d of %d people's states, want p7's alone", n, people)
-	}
-	if n := w.lookedDuring(func() { w.r.TrackPartition("apps/x", "main", "user:p7", false)() }); n > 1 {
-		t.Errorf("tracking p7's request looked at %d states", n)
+	if n := w.lookedDuring(func() {
+		w.ensure("user:p7")
+		w.r.TrackPartition("apps/x", "main", "user:p7", false)()
+	}); n > 0 {
+		t.Errorf("a request of p7's looked through %d of %d people's states", n, people)
 	}
 	for scope, want := range map[string]bool{"apps/x": true, "apps/y": true, "apps/z": false} {
 		if n := w.lookedDuring(func() {
@@ -55,9 +55,6 @@ func TestPartitionRequestLooksAtItsOwnOnly(t *testing.T) {
 		}); n > 2 {
 			t.Errorf("asked whether p7 runs in %s, it looked at %d states: p7 has 2", scope, n)
 		}
-	}
-	if n := w.lookedDuring(func() { w.r.partStates("apps/y") }); n > 1 {
-		t.Errorf("apps/y's states: looked at %d, it has one", n)
 	}
 }
 
@@ -85,11 +82,11 @@ func TestPartTable(t *testing.T) {
 	for step := range 20_000 {
 		tile, dep := tiles[rnd.IntN(len(tiles))], []string{"main", "dev"}[rnd.IntN(2)]
 		who, account := people[rnd.IntN(len(people))], rnd.IntN(2) // a person deleted and made again has another pkey
-		part, pkey := "user:"+who, fmt.Sprintf("u-%s%d", who, account)
+		pkey := fmt.Sprintf("u-%s%d", who, account)
 		key := partStateKey(tile, dep, pkey)
 		switch s := naive[key]; {
 		case s == nil && rnd.IntN(3) > 0:
-			s = &state{comp: tile, dep: dep, pt: &partInfo{part: part, pkey: pkey}}
+			s = &state{comp: tile, dep: dep, pt: &partInfo{part: "user:" + who, pkey: pkey}}
 			tb.add(key, s)
 			naive[key] = s
 		case s != nil && rnd.IntN(2) == 0:
@@ -110,9 +107,6 @@ func TestPartTable(t *testing.T) {
 		}
 		same("of all", tb.of(""), func(*state) bool { return true })
 		same("of "+tile, tb.of(tile), func(s *state) bool { return s.comp == tile })
-		same("earlier", tb.earlier(tile, dep, part, pkey), func(s *state) bool {
-			return s.comp == tile && s.dep == dep && s.pt.part == part && s.pt.pkey != pkey
-		})
 		want := false
 		in := func(s *state) bool {
 			return s.pt.pkey == pkey && (s.comp == tile || strings.HasPrefix(s.comp, tile+"/"))
@@ -133,7 +127,7 @@ func TestPartTable(t *testing.T) {
 	for _, s := range stopped {
 		tb.drains(s, -1)
 	}
-	if n := len(tb.byKey) + len(tb.byTile) + len(tb.byPerson) + len(tb.byPlace) + len(tb.draining); n != 0 {
+	if n := len(tb.byKey) + len(tb.byPerson) + len(tb.draining); n != 0 {
 		t.Errorf("%d entries are left of nothing", n)
 	}
 }

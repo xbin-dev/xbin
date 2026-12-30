@@ -345,6 +345,7 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 		return r.notTogether(s, nil, g.release, err)
 	}
 	v, bin := g.view, g.bin
+	defer s.leavePlace()                        // partroom.go: a crowd's starts wait for each other
 	if v, err = r.partBegin(s, v); err != nil { // a person's partition: its own view, its gates again (partstart.go)
 		g.release()
 		r.emitState(s, "build-error", err.Error())

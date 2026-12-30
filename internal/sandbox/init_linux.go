@@ -83,7 +83,7 @@ func runInit(specPath string) error {
 	if s.Hold != nil { // no sandbox: the hold of one overlay mount (hold_linux.go)
 		return runHold(&s)
 	}
-	raiseOOMScore(s.Debug) // before it starts anything (oomscore_linux.go); never a hold's, which people's homes are on
+	raiseOOMScore(&s) // before it starts anything (oomscore_linux.go); never a hold's, which people's homes are on
 	if s.NoCore {
 		if err := noCoreDumps(); err != nil {
 			return must(err, "switch core dumps off")

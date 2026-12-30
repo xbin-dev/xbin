@@ -135,6 +135,7 @@ func (r *Runner) launchSpecWith(c *registry.Component, bin, dir string, env []st
 		// the env layer is the setup script's: its symlinks never place a
 		// mount point, the image's own may (WP-2b)
 		NoFollow: true, FollowBase: true, RootHint: envRootHint,
+		FirstToGo: c.UserPartition(), // hundreds of them may have filled the memory
 	}
 	// Interface wiring (plans/interfaces.md): a net-provider tile gets one TUN per
 	// bound client; a component's `net` interface resolves to host-share, a splice

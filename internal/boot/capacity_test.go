@@ -312,12 +312,18 @@ func TestCapacityBooted(t *testing.T) {
 	if a.Memory.Limit != testMemTotal || a.Memory.InUse != testMemTotal-testMemFree {
 		t.Errorf("memory: %+v, want the machine's %d, %d of it free", a.Memory, int64(testMemTotal), int64(testMemFree))
 	}
-	if a.FuseMounts.Limit != int64(resenc.MountMax()) || a.People.Limit <= 0 || a.At == 0 {
-		t.Errorf("the limits: %s", body)
+	if a.FuseMounts.Limit != int64(resenc.MountMax()) || a.People.Limit != 0 || a.At == 0 {
+		t.Errorf("the limits: %s (memory decides how many people there may be: no number)", body)
 	}
 	for _, k := range []string{`"people"`, `"backends"`, `"volumes"`, `"fuseMounts"`, `"requests"`, `"memory"`, `"capsHit"`, `"today"`, `"days30"`} {
 		if !strings.Contains(string(body), k) {
 			t.Errorf("the answer lacks %s: %s", k, body)
 		}
+	}
+	if code, body := npDo(t, d, "POST", "/api/xbin/partitions/limits", "Bearer "+d.owner, `{"maxRunning": 40}`); code != http.StatusOK {
+		t.Fatalf("an admin's number: %d %s", code, body)
+	}
+	if _, body := d.do(t, "GET", "/api/xbin/capacity", "Bearer "+d.owner); !strings.Contains(string(body), `"limit":40`) {
+		t.Errorf("an admin's number isn't the people's limit: %s", body)
 	}
 }

@@ -328,9 +328,9 @@ func TestBackendLeafOnCgroupfs(t *testing.T) {
 	}
 }
 
-// What a leaf took, of the real kernel: a process with 50 MB of its own that
-// read as much from a file took the 50 and a little, not twice that.
-func TestTakenOnCgroupfs(t *testing.T) {
+// What a leaf's processes hold, of the real kernel: one with 50 MB of its own
+// that read as much from a file holds the 50 and a little, not twice that.
+func TestHeldOnCgroupfs(t *testing.T) {
 	m := New()
 	if !m.Enabled() {
 		t.Skip("no delegated cgroup (run the test binary under systemd-run --user --scope -p Delegate=yes)")
@@ -357,7 +357,7 @@ func TestTakenOnCgroupfs(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	name := fmt.Sprintf("sbx-taken%d", os.Getpid())
+	name := fmt.Sprintf("sbx-held%d", os.Getpid())
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait(); m.Remove(name) })
 	if _, err := m.AddWith(name, cmd.Process.Pid, Limits{MemMax: 512 << 20}); err != nil {
 		t.Fatal(err)
@@ -366,9 +366,9 @@ func TestTakenOnCgroupfs(t *testing.T) {
 	if l, _ := bufio.NewReader(out).ReadString('\n'); l != "holding\n" {
 		t.Fatalf("the helper: %q", l)
 	}
-	n, ok := m.Taken(name)
+	n, ok := m.Held(name)
 	if !ok || n < 50<<20 || n > 70<<20 {
-		t.Errorf("it took %d MB (%v), want 50 and a little", n>>20, ok)
+		t.Errorf("it holds %d MB (%v), want 50 and a little", n>>20, ok)
 	}
 	_, _ = in.Write([]byte("end\n"))
 }

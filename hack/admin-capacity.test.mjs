@@ -79,7 +79,7 @@ test('past the limit (one that was lowered, or people\'s versions changing over)
 test('how often starts met the limit is said where some did', () => {
   assert.equal(by(CAP).people.hits, null);
   const a = by({ ...CAP, people: { ...CAP.people, capsHit: { today: 3, days30: 17, at: AT - 60 } } }).people.hits;
-  assert.deepEqual([a.words, a.tone], ['limit hit 17×', 'warn']);
+  assert.deepEqual([a.words, a.tone], ['no room 17×', 'warn']);
   assert.match(a.title, /3 today/);
   const old = by({ ...CAP, people: { ...CAP.people, capsHit: { today: 0, days30: 17, at: AT - 9 * DAY } } }).people.hits;
   assert.equal(old.tone, '', 'none today');
