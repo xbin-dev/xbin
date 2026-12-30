@@ -72,7 +72,7 @@ type surfaceWatch struct {
 	of          Surface
 	uses        chan SurfaceUse // made at the first use: most backends never have one
 	known       atomic.Uint32   // the kinds Told answered true for (kindBit)
-	asked       int             // how many questions were answered
+	asked       int             // how many questions there were
 	round       time.Time       // when their latest round began (surfaceRound)
 
 	ended    atomic.Bool
