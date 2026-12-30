@@ -37,6 +37,7 @@ type lsFixture struct {
 
 func newLaunchFixture(t *testing.T) lsFixture {
 	t.Helper()
+	setHostProcs(t, 8) // a server on which nobody is told a number of processors (light.go)
 	f := lsFixture{root: t.TempDir(), rootfs: t.TempDir()}
 	for _, d := range []string{"usr/local/node/bin", "usr/bin"} {
 		if err := os.MkdirAll(filepath.Join(f.rootfs, d), 0o755); err != nil {
@@ -130,8 +131,11 @@ const lsGoGolden = `{
 	"cwd":"{{ROOT}}/apps/counter",
 	"noFollow":true,"followBase":true,"rootHint":"the tile's environment layer holds it: its setup script made it",
 	"hostUid":{{UID}},"hostGid":{{GID}},
-	"unprivileged":true
+	"unprivileged":true,"noHugePages":true
 }`
+
+// lsGoLarge is lsGoGolden for a backend that is large by nature (light.go).
+var lsGoLarge = strings.Replace(lsGoGolden, `,"noHugePages":true`, "", 1)
 
 // lsGoWith is lsGoGolden plus the given network and capability fields (the
 // comparison ignores key order).
@@ -145,7 +149,7 @@ func lsGoWith(fields string) string {
 	"cwd":"{{ROOT}}/apps/counter",
 	"noFollow":true,"followBase":true,"rootHint":"the tile's environment layer holds it: its setup script made it",
 	"hostUid":{{UID}},"hostGid":{{GID}},
-	"unprivileged":true,
+	"unprivileged":true,"noHugePages":true,
 	` + fields + `
 }`
 }
@@ -175,7 +179,7 @@ func TestZeroStateLaunchSpec(t *testing.T) {
 			"cwd":"{{ROOT}}/apps/counter",
 			"noFollow":true,"followBase":true,"rootHint":"the tile's environment layer holds it: its setup script made it",
 	"hostUid":{{UID}},"hostGid":{{GID}},
-			"unprivileged":true
+			"unprivileged":true,"noHugePages":true
 		}`},
 		{name: "python", manifest: `{"runtime":"python"}`, golden: `{
 			"lower":["{{ROOTFS}}"],
@@ -186,7 +190,7 @@ func TestZeroStateLaunchSpec(t *testing.T) {
 			"cwd":"{{ROOT}}/apps/counter",
 			"noFollow":true,"followBase":true,"rootHint":"the tile's environment layer holds it: its setup script made it",
 	"hostUid":{{UID}},"hostGid":{{GID}},
-			"unprivileged":true
+			"unprivileged":true,"noHugePages":true
 		}`},
 		{name: "env layer", manifest: `{"runtime":"go","setup":"apk add jq"}`,
 			envLower: "{{ROOT}}/.xbin/env/apps~counter-0badc0de/0123456789abcdef/upper",
@@ -199,7 +203,7 @@ func TestZeroStateLaunchSpec(t *testing.T) {
 			"cwd":"{{ROOT}}/apps/counter",
 			"noFollow":true,"followBase":true,"rootHint":"the tile's environment layer holds it: its setup script made it",
 	"hostUid":{{UID}},"hostGid":{{GID}},
-			"unprivileged":true
+			"unprivileged":true,"noHugePages":true
 		}`},
 		{name: "file resources", manifest: `{"runtime":"go"}`,
 			extraEnv: []string{
@@ -220,7 +224,7 @@ func TestZeroStateLaunchSpec(t *testing.T) {
 			"cwd":"{{ROOT}}/apps/counter",
 			"noFollow":true,"followBase":true,"rootHint":"the tile's environment layer holds it: its setup script made it",
 	"hostUid":{{UID}},"hostGid":{{GID}},
-			"unprivileged":true
+			"unprivileged":true,"noHugePages":true
 		}`},
 		{name: "egress granted", manifest: `{"runtime":"go"}`, pol: []string{"net:internet:443"},
 			golden: lsGoWith(`"net":"relay"`)},
@@ -263,7 +267,7 @@ func TestZeroStateLaunchSpec(t *testing.T) {
 			wire: func(r *Runner) {
 				r.ContainerCaps = func(*registry.Component) bool { return true }
 			},
-			golden: lsGoWith(`"containers":true`)},
+			golden: strings.Replace(lsGoWith(`"containers":true`), `"noHugePages":true,`, "", 1)},
 		{name: "hooks answering no", manifest: `{"runtime":"go"}`,
 			wire: func(r *Runner) {
 				r.GPU = func(*registry.Component) []gpu.Device { return nil }
@@ -278,7 +282,7 @@ func TestZeroStateLaunchSpec(t *testing.T) {
 			golden: lsGoGolden},
 		// A VM tile's spec is the namespace spec; vmApply turns it into a VM
 		// in sandboxCmd, after launchSpec.
-		{name: "vm manifest", manifest: `{"runtime":"go","vm":true}`, golden: lsGoGolden},
+		{name: "vm manifest", manifest: `{"runtime":"go","vm":true}`, golden: lsGoLarge},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -311,7 +315,7 @@ func TestZeroStateLaunchSpecGPU(t *testing.T) {
 
 	gb, genv := gpu.Binds(devs)
 	want := &sandbox.Spec{}
-	if err := json.Unmarshal([]byte(f.golden(t, lsGoGolden, env)), want); err != nil {
+	if err := json.Unmarshal([]byte(f.golden(t, lsGoLarge, env)), want); err != nil {
 		t.Fatal(err)
 	}
 	want.Binds = append(want.Binds, gb...)

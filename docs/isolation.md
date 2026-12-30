@@ -1411,7 +1411,10 @@ backend is capped so it degrades *itself*, not the box:
   sysctls are the coarse, hierarchical backstop if you want a hard ceiling; we
   don't touch them by default.)
 - **CPU** — `cpu.weight` (fair share): under contention every tile gets an equal
-  slice, but an idle box lets any tile burst to all cores (no hard `cpu.max`).
+  slice, but an idle box lets any tile burst to all cores (no hard `cpu.max`). A
+  Go backend starts with 16 of them on a server with more, unless its code
+  asks for another number ([elements.md](/docs/elements.md) §Runtimes &
+  backend lifecycle, *Small by default*).
 - **Tile deployments** — a tile keeps one cgroup leaf, `comp-<key>`, while it
   runs only `main`. When it first runs another deployment, its generations
   move under a per-tile parent, `tile-<key>/d-<deployment>/backend`: the

@@ -107,8 +107,10 @@ func (r *Runner) launchSpecWith(c *registry.Component, bin, dir string, env []st
 	}
 
 	// Granted GPUs (gpu:*): bind the device nodes + driver libs and add env.
+	hasGPU := false
 	if r.GPU != nil {
 		if gb, genv := gpu.Binds(r.GPU(c)); len(gb) > 0 {
+			hasGPU = true
 			binds = append(binds, gb...)
 			env = append(env[:len(env):len(env)], genv...) // a copy: never into the caller's spare capacity
 		}
@@ -172,6 +174,7 @@ func (r *Runner) launchSpecWith(c *registry.Component, bin, dir string, env []st
 			spec.Net = "relay"
 		}
 	}
+	r.light(c, spec, hasGPU) // light.go
 	return spec
 }
 
