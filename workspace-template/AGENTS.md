@@ -728,6 +728,8 @@ kv := xbin.KV(xbin.Resource("kvx"))   // Get/GetJSON/Put/PutJSON/Delete/List
 db, _ := sql.Open("sqlite", xbin.Resource("db")+"?_pragma=journal_mode(WAL)") // sqlite: a
     // FILE PATH from XBIN_RES_DB. Just open it — xbind binds the resource dir
     // rw, so a fresh db (and its -wal/-shm) persists. Never invent a path.
+    // Take modernc.org/sqlite v1.60.1 (go get modernc.org/sqlite@v1.60.1): this
+    // server has it compiled; another version is compiled for your tile alone.
 secret, _ := xbin.Secret("api-key")    // own vault only
 _ = xbin.Publish(xbin.Resource("bus"), "changed", payload)
 
@@ -983,6 +985,12 @@ and production isolate). **Design for this — it's default-deny:**
   in your sandbox with `CUDA_VISIBLE_DEVICES` set. Pair with `setup` for the CUDA
   userland (`"setup":"pip install torch"`). Owner-approved; ungranted = no GPU.
   A terminal can pick a GPU per session from its window menu (owner plane).
+- **Don't build on io_uring, `AF_ALG` sockets or user namespaces of your own.** A
+  backend may use them in this release and is refused them from the next one on;
+  `bx doctor` names the tiles that do (docs/isolation.md, Kernel interfaces a
+  backend is about to lose). Use epoll or threads and the language's own ciphers,
+  and start a browser with `--no-sandbox`: the backend is in a sandbox already.
+  Node and Python's uvloop go on without io_uring by themselves.
 - Same-scope resources (`res:<your-scope>/…`) are auto-granted; declare them in
   `scope.json` and request in `uses`.
 - See **§Interfaces** below for the richer wiring model (`net` providers, `http`

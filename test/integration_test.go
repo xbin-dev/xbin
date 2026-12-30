@@ -62,6 +62,9 @@ func TestMain(m *testing.M) {
 	if l := flag.Lookup("test.list"); l != nil && l.Value.String() != "" {
 		os.Exit(m.Run()) // only listing (hack/testshard verify): no xbind to build, no daemon
 	}
+	// no test's xbind compiles Go's library for the shared caches beside it
+	// (docs/maintenance.md → "Go builds of tiles"); the one that is about them asks
+	_ = os.Setenv("XBIN_GO_CACHE", "own")
 	var err error
 	repo, err = filepath.Abs("..")
 	if err != nil {

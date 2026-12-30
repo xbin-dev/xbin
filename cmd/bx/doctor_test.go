@@ -80,3 +80,35 @@ func TestDoctorGoBuildVersions(t *testing.T) {
 		t.Errorf("a dismissed tile counted as a problem:\n%s", out)
 	}
 }
+
+// bx doctor names the tiles that use what the next release refuses their
+// backends: a problem each, a note once somebody said they know, and a note
+// where xbind can't see any, for an empty list would read as "none". An
+// older xbind, which has no such route, is asked for nothing more.
+func TestDoctorKernelUse(t *testing.T) {
+	run := func(status int, answer string) string {
+		t.Helper()
+		f := newDLFake().on("GET /api/xbin/components", 200, `[{"path":"apps/x"}]`).on("GET /api/xbin/kernel-use", status, answer)
+		srv := httptest.NewServer(f)
+		defer srv.Close()
+		out, _, _ := dlExec(t, t.TempDir(), []string{"XBIN_URL=" + srv.URL, "XBIN_TOKEN=dl-token"}, "doctor")
+		return out
+	}
+	out := run(200, `{"watched":true,"uses":[
+		{"tile":"apps/x","kind":"io_uring","last":"2026-12-30T17:33:32.8Z","message":"apps/x uses io_uring. Read on"},
+		{"tile":"apps/y","kind":"userns","last":"2026-12-29T17:33:32Z","dismissed":true,"message":"apps/y uses user namespaces. Read on"}]}`)
+	for _, want := range []string{"✗ apps/x uses io_uring. Read on (last seen 2026-12-30)\n", "- (dismissed) apps/y uses user namespaces. Read on (last seen 2026-12-29)\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("bx doctor lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "can't be seen") || strings.Contains(out, "✗ apps/y") {
+		t.Errorf("bx doctor says too much:\n%s", out)
+	}
+	if out := run(200, `{"watched":false,"why":"this kernel can't","uses":[]}`); !strings.Contains(out, "can't be seen here: this kernel can't\n") {
+		t.Errorf("bx doctor where nothing can be seen:\n%s", out)
+	}
+	if out := run(404, `{"error":"no such route"}`); strings.Contains(out, "next release") || strings.Contains(out, "no such route") {
+		t.Errorf("bx doctor against an older xbind:\n%s", out)
+	}
+}

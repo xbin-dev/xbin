@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -173,6 +173,14 @@ type goBuild struct {
 	// caches (writeBuildWork), bound read-write with its go.work.sum; "" =
 	// the tile holds no Go module: GOWORK=off.
 	gowork string
+	// caches is how it uses its caches (gocaches.go); zero: they are all it
+	// has, each at its own path.
+	caches cacheUse
+	// record is where the build is written down when it went well, for the
+	// next start (uptodate.go); "" = it isn't. seen is what the files that the
+	// last build read were just before this one.
+	record string
+	seen   map[string]stamp
 }
 
 // buildConfined compiles c's work tree in a throwaway sandbox (runGoBuild).
@@ -187,6 +195,10 @@ func (r *Runner) buildConfined(c *registry.Component, entry, out string) error {
 	}
 	if arts := filepath.Join(g.outDir, "c"); realDir(arts) {
 		g.extra = append(g.extra, confine.Mask(arts))
+	}
+	if !c.Sealed && os.Getenv("XBIN_GO_BUILD") != "always" {
+		gocache, _ := goCaches(r.Root, c.Path)
+		g.record = lastBuildFile(gocache)
 	}
 	return r.runGoBuild(c, entry, g)
 }
@@ -213,42 +225,101 @@ func (r *Runner) buildConfined(c *registry.Component, entry, out string) error {
 // tile's repo says runs even inside the sandbox. A checkpoint build shows its
 // tree at the tile's path (g.dirFrom, confine's DirFrom), which only a
 // sandbox can: a direct run refuses it (confine.ErrNeedsIsolation).
+//
+// Which caches it uses, and where it sees them: gocaches.go. A work-tree build
+// that nothing has changed for since the last one doesn't run: uptodate.go.
 func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) error {
-	gocache := g.gocache
-	if gocache == "" {
-		gocache, _ = goCaches(r.Root, c.Path)
+	began := time.Now() // before anything of the tile is read
+	if g.gocache == "" {
+		g.gocache, g.modcache = goCaches(r.Root, c.Path)
 	}
 	if g.work == nil && g.dirFrom == "" { // a checkpoint's is its plan's, nil when it holds no module
 		if w, ok := r.buildWork(c, entry, "", nil); ok {
 			g.work = &w
 		}
 	}
+	var place *modulesPlace
+	g.caches, place = r.cachesFor(g.gocache, g.work)
+	work := filepath.Join(filepath.Dir(g.gocache), "work") // beside the build's caches
 	if g.work != nil {
-		gw, err := writeBuildWork(filepath.Join(filepath.Dir(gocache), "work"), g.work.GoWork, r.Root) // beside the build's caches
+		g.gowork = filepath.Join(work, buildWorkName(g.work.GoWork), "go.work")
+	}
+	if g.work == nil || !plainSettings() {
+		g.record = ""
+	}
+	if g.record != "" {
+		cmd, _, err := r.goBuildCmd(c, entry, g)
 		if err != nil {
 			return err
 		}
-		g.gowork = gw
+		changed, seen := r.changedSince(c, cmd, g)
+		g.seen = seen
+		if changed == "" {
+			slog.Debug("go build: nothing that the last one read has changed", "component", c.Path)
+			return nil
+		}
+		slog.Info("go build", "component", c.Path, "changed", changed)
 	}
-	cmd, dirs, err := r.goBuildCmd(c, entry, g)
-	if err != nil {
-		return err
+	if place != nil {
+		if err := os.MkdirAll(filepath.Dir(g.gocache), 0o755); err != nil {
+			return err
+		}
+		if err := place.write(g.gocache); err != nil {
+			return err
+		}
 	}
-	for _, d := range dirs {
-		if err := os.MkdirAll(d, 0o755); err != nil {
+	if g.work != nil {
+		if _, err := writeBuildWork(work, g.work.GoWork, r.Root); err != nil {
 			return err
 		}
 	}
 	release := buildTurn(c) // a non-primary deployment's build waits its turn
 	defer release()
+	for {
+		out, err := r.goBuildOnce(c, entry, g, began)
+		if err == nil || !r.withLess(c, &g, out) {
+			return err
+		}
+	}
+}
+
+// goBuildOnce runs the build as g says. out is what the go command said of
+// one that failed.
+func (r *Runner) goBuildOnce(c *registry.Component, entry string, g goBuild, began time.Time) (out string, err error) {
+	cmd, dirs, err := r.goBuildCmd(c, entry, g)
+	if err != nil {
+		return "", err
+	}
+	for _, d := range dirs {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			return "", err
+		}
+	}
+	if g.record != "" {
+		dropBroken(g.out)
+		end := r.gobuild.onto.begin(g.out, g.record)
+		list := r.listBeside(cmd, entry, g)
+		defer func() {
+			list.end(err == nil)
+			var text []byte
+			var why error
+			if err == nil {
+				text, why = r.writtenDown(c, cmd, g, list, began)
+			}
+			if why = errors.Join(why, end(text)); why != nil {
+				slog.Info("go build: the next start builds again", "component", c.Path, "why", why)
+			}
+		}()
+	}
 	res, err := confine.Run(context.Background(), cmd)
 	if err != nil {
 		if _, ok := confine.ExitCode(err); ok || strings.Contains(err.Error(), "timed out") {
-			return &BuildError{Output: withHint(strings.TrimSpace(string(res.Stdout)+string(res.Stderr)+"\n"+timeoutNote(err)), g.work)}
+			out = strings.TrimSpace(string(res.Stdout) + string(res.Stderr) + "\n" + timeoutNote(err))
+			return out, &BuildError{Output: withHint(out, g.work)}
 		}
-		return fmt.Errorf("build sandbox: %w", err)
+		return "", fmt.Errorf("build sandbox: %w", err)
 	}
-	return nil
+	return "", nil
 }
 
 // buildOutputMax bounds what a build's output keeps (a var for the tests):
@@ -295,25 +366,29 @@ func (r *Runner) goBuildCmd(c *registry.Component, entry string, g goBuild) (con
 		confine.Mask(filepath.Join(r.Root, "homes")),
 		confine.RW(g.outDir), // bind-ok: the build's output directory, made by xbind under .xbin/build or .xbin/deploy (no build has its parent)
 		confine.RW(gocache),  // bind-ok: .xbin/cache/tile/<key>/go-build, made by xbind; a build has it, never its parent
-		confine.RW(modcache), // bind-ok: .xbin/cache/tile/<key>/mod, as go-build
 	}
+	switch u := g.caches; { // where it sees its modules (gocaches.go)
+	case u.constant && u.sources != "":
+		binds = append(binds, confine.At(u.sources, modulesPath, true)) // bind-ok: shared modules, under .xbin/cache/go-shared: xbind's own, read-only
+	case u.constant:
+		binds = append(binds, confine.At(modcache, modulesPath, false)) // bind-ok: .xbin/cache/tile/<key>/mod, as go-build
+	default:
+		binds = append(binds, confine.RW(modcache)) // bind-ok: .xbin/cache/tile/<key>/mod, as go-build
+	}
+	binds = append(binds, g.caches.binds()...)
 	if g.gowork != "" {
 		binds = append(binds, confine.RW(filepath.Dir(g.gowork))) // bind-ok: the build's own work directory beside its caches, made by xbind (writeBuildWork)
 	}
 	proxy := tc.goproxy
 	if tc.download != "" {
 		binds = append(binds, confine.RO(tc.download)) // bind-ok: the host's module download cache
-		proxy = (&url.URL{Scheme: "file", Path: tc.download}).String() + "," + proxy
+		proxy = fileURL(tc.download) + "," + proxy
 	}
 	if sdk := deps.SDKPath(); sdk != "" && !within(sdk, r.Root) && pathExists(sdk) {
 		binds = append(binds, confine.RO(sdk)) // bind-ok: the SDK beside xbind, outside the workspace
 	}
 	binds = append(binds, g.extra...)
-	env := []string{
-		"PATH=" + filepath.Join(tc.goroot, "bin") + ":/usr/local/bin:/usr/bin:/bin",
-		"GOCACHE=" + gocache, "GOMODCACHE=" + modcache, "GOPATH=/tmp/go", "GOPROXY=" + proxy,
-		"CGO_ENABLED=0", "GOTELEMETRY=off",
-	}
+	env := append(goEnv(tc), g.caches.env(gocache, modcache, proxy)...)
 	if g.gowork != "" {
 		env = append(env, "GOWORK="+g.gowork)
 	} else {
@@ -321,17 +396,6 @@ func (r *Runner) goBuildCmd(c *registry.Component, entry string, g goBuild) (con
 	}
 	if n := buildMemLimit(HostMemory()); n > 0 {
 		env = append(env, "GOMEMLIMIT="+strconv.FormatInt(n, 10))
-	}
-	for _, k := range passGoEnv { // the operator's module settings keep applying
-		if v, ok := os.LookupEnv(k); ok {
-			env = append(env, k+"="+v)
-		}
-	}
-	// the tile's module cache stays deletable by xbind (Go makes it read-only)
-	env = append(env, "GOFLAGS="+goFlags())
-	net := confine.NetInternet
-	if os.Getenv("XBIN_BUILD_NET") == "host" {
-		net = confine.NetHost
 	}
 	// the code — the tile's work tree, or the checkpoint shown at its path —
 	// is named from treeRoot, never through a link (D257)
@@ -341,9 +405,25 @@ func (r *Runner) goBuildCmd(c *registry.Component, entry string, g goBuild) (con
 	}
 	return confine.Cmd{
 		Argv: []string{tc.gobin, "build", "-buildvcs=false", "-o", g.out, entry},
-		Root: r.treeRoot(src), Dir: c.Dir, DirFrom: g.dirFrom, ReadOnlyDir: true, Binds: binds, Env: env, Net: net,
+		Root: r.treeRoot(src), Dir: c.Dir, DirFrom: g.dirFrom, ReadOnlyDir: true, Binds: binds, Env: env, Net: buildNet(),
 		Timeout: 20 * time.Minute, MaxOutput: buildOutputMax, Truncate: true,
 	}, dirs, nil
+}
+
+// goEnv is the environment of every confined go command: the toolchain, and
+// the operator's settings.
+func goEnv(tc toolchain) []string {
+	env := []string{
+		"PATH=" + filepath.Join(tc.goroot, "bin") + ":/usr/local/bin:/usr/bin:/bin",
+		"GOPATH=/tmp/go", "CGO_ENABLED=0", "GOTELEMETRY=off",
+	}
+	for _, k := range passGoEnv { // the operator's module settings keep applying
+		if v, ok := os.LookupEnv(k); ok {
+			env = append(env, k+"="+v)
+		}
+	}
+	// the tile's module cache stays deletable by xbind (Go makes it read-only)
+	return append(env, "GOFLAGS="+goFlags())
 }
 
 // goCaches are a tile's own Go build and module caches, shared by its

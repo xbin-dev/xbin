@@ -1835,6 +1835,29 @@ a session and in what `POST /clone` made.
 - **Who doesn't:** who may read the nested tile, admins, and the outer tile's own pages,
   backend and build, which read its whole directory as before.
 
+## Kernel interfaces of a tile's backend (announced 2026-12-30)
+
+io_uring, `AF_ALG` sockets and new user namespaces, which a backend may use, are
+refused from the next release on. Rule 11: this release only says who uses them
+([isolation.md](/docs/isolation.md#kernel-interfaces-a-backend-is-about-to-lose),
+[changes/2026-12-30-kernel-interfaces.md](/docs/changes/2026-12-30-kernel-interfaces.md)).
+
+- **On upgrade:** every call works as before. A tile that makes one is named once
+  in an alert of the new kind `kernel-use`, to admins and its managers; an older
+  shell shows it as it shows any alert, with its Dismiss. New beside it:
+  `GET /kernel-use`, `POST /kernel-use/dismiss`, a few lines of `bx doctor`, the
+  file `data/kernel-use.json`.
+- **What differs for a backend:** such a call takes some 10 to 20 microseconds
+  longer, a program can make no more than some 25,000 of them in a second, and one
+  can answer `EINTR` if a signal arrives in that moment and the program's handler
+  was set without `SA_RESTART`. A program with a seccomp listener
+  of its own gets it, as before. If xbind is killed and leaves a backend running,
+  these calls answer `ENOSYS` in it.
+- **Who sees no change:** Node and uvloop, which go on without io_uring and aren't
+  named; tiles with `cap:net-admin` or `cap:containers`; VM backends; terminals,
+  agent sessions, tile sandboxes; a workspace without `--isolate`.
+- **Going back** to an older xbind: it doesn't read the file, and asks nothing.
+
 ## Where `bx preview` leaves its picture
 
 Without `--out`, a `bx preview` that runs inside the workspace writes its picture to
@@ -1860,6 +1883,36 @@ a tile's. The line it prints still names the file, now by its whole path, and
   `GET /whoami` lists `restart-waits/1` where it is known.
 - **A second restart** of a session while the first is under way is a `409`; it used to
   make two sessions of one.
+
+## Go builds: starts without one, and the shared caches
+
+[elements.md](/docs/elements.md) §Runtimes & backend lifecycle,
+[maintenance.md](/docs/maintenance.md) §Go builds of tiles. Under `--isolate`;
+without it nothing changed.
+
+- **Nothing to do for an upgrade.** Each Go tile is built once more at its first
+  start, as after every upgrade, and what it read is written down then. A tile
+  whose build can't be told by its files alone (a link in its code, a `GOFLAGS`
+  that names a file) is built at every start, as before.
+- **A tile that was built before** goes on using its own caches, in place: what
+  they hold isn't compiled again. It has Go's library in its cache for as long
+  as the host's Go stays the same.
+- **On disk.** New under `.xbin/cache/`: `go-shared/` (about 0.5 GB, once for the
+  server) and in a tile's `tile/<key>/` the files `built.json` and
+  `modules.json`. Nothing that was there changed its place or its form.
+- **The path of a downloaded module** in a new tile's binary, as in a stack
+  trace, is `/gomod/<module>@<version>/…`; it was the workspace's
+  `.xbin/cache/tile/<key>/mod/…`, which it stays for a tile built before.
+- **A downgrade.** An xbind from before this reads none of the new files and
+  finds each tile's caches as it would have written them. Every start builds
+  again. A tile that was made in the meantime has only its own packages in its
+  cache: its first build there compiles Go's library, as any new tile's did, and
+  one with SQLite downloads that again. `go-shared/` can be deleted there. After
+  another upgrade a tile's binary is taken only if it is still the one that was
+  written down.
+- **SQLite's sources in `go-shared/` stay.** A new tile that uses SQLite and no
+  other downloaded module has no copies of them. Neither another Go on the host
+  nor an xbind that names another version of SQLite takes them away from it.
 
 ## What this does *not* promise
 

@@ -2,7 +2,7 @@
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: guards sealed dev dev-noauth dev-plaintext rootfs fuse-overlayfs gocryptfs homes-check gocryptfs-patch-test vm-assets helpers helpers-build helpers-publish integration-deps large-files build test integration vet fmt-check fmt vendor dev-reset website website-guard website-check agent-ui-check website-og website-chart website-images check prepush js-check native-check swift-test swift-stubcheck app-check theme-check tile-check shellcheck actionlint pins pins-offline hooks release vulncheck sidecar-check xbin-iroh icon-wasm icon-check
+.PHONY: guards sealed dev dev-noauth dev-plaintext rootfs fuse-overlayfs gocryptfs homes-check gocryptfs-patch-test torn vm-assets helpers helpers-build helpers-publish integration-deps large-files build test integration vet fmt-check fmt vendor dev-reset website website-guard website-check agent-ui-check website-og website-chart website-images check prepush js-check native-check swift-test swift-stubcheck app-check theme-check tile-check shellcheck actionlint pins pins-offline hooks release vulncheck sidecar-check xbin-iroh icon-wasm icon-check
 
 # Dev runs ISOLATED (per-component namespaces + overlay rootfs + egress relay):
 # the sandbox network/fs model is different enough from unsandboxed that dev must
@@ -299,6 +299,14 @@ homes-check:
 # uid range, and the module proxy.
 gocryptfs-patch-test:
 	GOCRYPTFS_LOCAL=1 GOCRYPTFS_PATCH_TEST=require ./hack/build-gocryptfs.sh $(CURDIR)/bin/gocryptfs-patch-test
+
+# What a power cut leaves of encrypted SQLite databases, judged with this
+# machine's gocryptfs (test/torn/README.md; a module of its own). A short run,
+# the one `make integration` has as its suite "torn"; TORN='-full' is all of
+# it, for before a change to gocryptfs or to how volumes are mounted ships.
+TORN ?=
+torn:
+	cd test/torn && XBIN_GOCRYPTFS=$(or $(XBIN_GOCRYPTFS),$(GOCRYPTFS)) CGO_ENABLED=0 GOWORK=off go run . $(TORN)
 
 # VET_PKGS: only these packages (make check CHANGED=… passes the changed
 # ones and their importers).

@@ -204,9 +204,11 @@ func (st *State) serve(ctx context.Context) error {
 		brk.StopTileWipes() // a wipe's step under way is cut at its next check; the next start goes on (D352)
 	}
 
+	run.StopSharedGo()      // the making of the shared Go caches ends too: the next start begins it anew
 	run.GoVersions.Stop()   // the D166 check's lists end with xbind; a first pass resumes on the next boot
 	run.StopActiveHistory() // before the backends stop: no point counts the shutdown
 	run.StopAll()
+	run.KernelUse.Close() // …and what they were seen to use is written (kerneluse.go)
 	st.closeTileHistory() // after the backends' stop marks: what changed is written (D384)
 	if st.TileSbx != nil {
 		st.TileSbx.StopAll("xbind shut down") // synced, 15 s in all; its exit would end them unsynced

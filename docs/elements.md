@@ -2448,7 +2448,7 @@ a child and exits is refused, and so is a socket put there by anyone else.
 
 | runtime | entry default | change behavior |
 |---------|---------------|-----------------|
-| `go` | `./backend` package | `go build` (the build's own go.work, made from your go.mod — §Cross-component code access) → new process → health check → atomic swap → 250 ms later the old one gets SIGTERM, 30 s drain. A builtin tile nobody changed skips the build: it runs the release's own binary of the same files ([isolation.md](isolation.md) → Confined tool runs) |
+| `go` | `./backend` package | `go build` (the build's own go.work, made from your go.mod — §Cross-component code access), where something it reads has changed → new process → health check → atomic swap → 250 ms later the old one gets SIGTERM, 30 s drain. A builtin tile nobody changed skips the build: it runs the release's own binary of the same files ([isolation.md](isolation.md) → Confined tool runs) |
 | `node` | `backend/server.js` | restart-on-change (same swap dance, no compile) |
 | `python` | `backend/server.py` | restart-on-change |
 
@@ -2462,6 +2462,18 @@ error (`bx ls`, `bx doctor`, `/api/xbin/components`), and its `/api/` answers
 Lifecycle facts that matter when writing backends:
 
 - **Lazy start**: nothing runs until the first request (or first save).
+- **A start builds what has changed, else nothing** (Go, with `--isolate`).
+  A backend that was stopped, or whose xbind was restarted, starts from the
+  binary its last build left while everything that build read is as it was:
+  your module's files, the ones you embed and the directories they are in,
+  each module it takes from the workspace (another tile's too), the SDK,
+  the `go.mod`, `go.sum` and `go.work` files, the host's Go and the
+  operator's Go settings. It then answers in about 40 ms instead of 130.
+  xbind looks at the files themselves, so a change it didn't see happen
+  counts as well. A file that changed while it was built, or in the 50 ms
+  before, is built once more at the next start. The operator's
+  `XBIN_GO_BUILD=always` has every start run `go build`
+  ([config.md](/docs/config.md)).
 - **People see it build** (D196): while a backend is built and then while
   it starts (spawned, not yet healthy), the shell's window for the tile
   says so in its title bar — *Compiling…* (a Go build; *Preparing…* for

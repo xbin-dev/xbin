@@ -440,9 +440,14 @@ A convenience over `filesystem` for the common "I just want one sqlite db" case:
 ```
 
 Same rw-directory mechanism, but `XBIN_RES_DB` is the `.sqlite` **file** path —
-just open it (with `modernc.org/sqlite` for CGO-free builds). Use WAL if multiple
-same-scope components share it. Prefer `filesystem` when you need a general
-directory rather than a single db.
+just open it. Use WAL if multiple same-scope components share it. Prefer
+`filesystem` when you need a general directory rather than a single db.
+
+In Go use **`modernc.org/sqlite` v1.60.1** (`go get modernc.org/sqlite@v1.60.1`),
+which needs no CGO. xbind compiles that version once for the whole server and
+keeps its sources, so a tile that uses it builds as fast as one without a
+database. Any other version works too: it is downloaded and compiled for your
+tile alone, some 20 s of processor time and 350 MB on the drive.
 
 ```go
 db, _ := sql.Open("sqlite", xbin.Resource("db")+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)")
