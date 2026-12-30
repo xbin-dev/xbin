@@ -11,10 +11,11 @@ package boot
 // anything runs, none while nothing does) has counted what runs from its own
 // look at it and tells it here; what would be missed between two ticks, the
 // most volumes at once and the busiest minute, is kept where it happens
-// until it is asked for. Two things cost a read and are read once a minute,
-// or every ten seconds while somebody looks at the page: the system's table
-// of mounts, for the other programs' FUSE mounts, and the memory, a file or
-// two for each tile that runs. The highs are kept in tilehist (highs.go).
+// until it is asked for. Two things cost a look and are looked at once a
+// minute, or every ten seconds while somebody has the page open: the
+// system's table of mounts, for the other programs' FUSE mounts, and the
+// memory, two files for each tile that runs. The highs are kept in tilehist
+// (highs.go).
 
 import (
 	"net/http"
@@ -57,7 +58,7 @@ type capacitySources struct {
 	others    func() int                         // FUSE mounts that aren't those: read slowly
 	mountMax  func() int                         // the server's limit of FUSE mounts, 0: none; read slowly
 	peopleMax func() int                         // how many people's instances may run in the workspace
-	memory    func() (total, free int64)         // the server's, bytes
+	memory    func() (total, free int64)         // the server's, bytes: read slowly
 }
 
 type capacity struct {
@@ -67,9 +68,15 @@ type capacity struct {
 	mu     sync.Mutex
 	hits   int64     // of capHits, those already in the store
 	slowAt time.Time // when what follows was read
-	held   int64
-	others int
-	max    int
+	slow   slowLook
+}
+
+// slowLook is what costs a look (readSlow).
+type slowLook struct {
+	held        int64 // the memory the backends hold
+	total, free int64 // the server's
+	others      int   // FUSE mounts of other programs
+	mountMax    int   // the server's limit of them
 }
 
 func newCapacity(hist *tilehist.Store, src capacitySources) *capacity {
@@ -124,7 +131,9 @@ func (c *capacity) readSlow(now time.Time, age time.Duration) {
 	if d := now.Sub(c.slowAt); !c.slowAt.IsZero() && d >= 0 && d < age {
 		return
 	}
-	c.slowAt, c.held, c.others, c.max = now, c.src.held(), c.src.others(), c.src.mountMax()
+	c.slowAt = now
+	c.slow = slowLook{held: c.src.held(), others: c.src.others(), mountMax: c.src.mountMax()}
+	c.slow.total, c.slow.free = c.src.memory()
 }
 
 // note puts the values of now, and what happened since the last note, into
@@ -133,14 +142,14 @@ func (c *capacity) readSlow(now time.Time, age time.Duration) {
 func (c *capacity) note(now time.Time, backends, people int) (volumes int, requests int64) {
 	c.hist.NoteHigh(figBackends, int64(backends), now)
 	c.hist.NoteHigh(figPeople, int64(people), now)
-	c.hist.NoteHigh(figMemory, c.held, c.slowAt)
+	c.hist.NoteHigh(figMemory, c.slow.held, c.slowAt)
 	volumes, most := c.src.volumes()
 	c.hist.NoteHigh(figVolumes, int64(most.N), most.At)
 	c.hist.NoteHigh(figVolumes, int64(volumes), now)
 	if most.N > 0 {
-		c.hist.NoteHigh(figFuseMounts, int64(most.N+c.others), most.At)
+		c.hist.NoteHigh(figFuseMounts, int64(most.N+c.slow.others), most.At)
 	}
-	c.hist.NoteHigh(figFuseMounts, int64(volumes+c.others), now)
+	c.hist.NoteHigh(figFuseMounts, int64(volumes+c.slow.others), now)
 	requests, busiest := c.hist.Minutes()
 	c.hist.NoteHigh(figRequests, busiest.V, time.Unix(busiest.At, 0))
 	if n, at := c.src.capHits(); n > c.hits {
@@ -201,9 +210,8 @@ func (c *capacity) read() capacityAnswer {
 	c.mu.Lock()
 	c.readSlow(now, lookEvery)
 	volumes, requests := c.note(now, backends, people)
-	held, others, mountMax := c.held, c.others, c.max
+	slow := c.slow
 	c.mu.Unlock()
-	total, free := c.src.memory()
 
 	v := c.hist.Highs()
 	fig := func(name string, now, limit int64) figure {
@@ -219,9 +227,9 @@ func (c *capacity) read() capacityAnswer {
 			capsHit{Today: hits.Today.V, Days30: hits.Days30.V, At: hits.Days30.At}},
 		Backends:   fig(figBackends, int64(backends), 0),
 		Volumes:    fig(figVolumes, int64(volumes), 0),
-		FuseMounts: fig(figFuseMounts, int64(volumes+others), int64(mountMax)),
+		FuseMounts: fig(figFuseMounts, int64(volumes+slow.others), int64(slow.mountMax)),
 		Requests:   fig(figRequests, requests, 0),
-		Memory:     memoryFigure{fig(figMemory, held, total), max(total-free, 0)},
+		Memory:     memoryFigure{fig(figMemory, slow.held, slow.total), max(slow.total-slow.free, 0)},
 	}
 }
 

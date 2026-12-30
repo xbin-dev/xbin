@@ -276,8 +276,11 @@ func memFree() int64 {
 			continue
 		}
 		for dir := filepath.Join(root, filepath.FromSlash(rel)); len(dir) >= len(root); dir = filepath.Dir(dir) {
-			lim, err1 := strconv.ParseInt(strings.TrimSpace(readFileStr(filepath.Join(dir, "memory.max"))), 10, 64)
-			if held, ok := cgroup.ReadHeld(dir); err1 == nil && ok {
+			lim, err := strconv.ParseInt(strings.TrimSpace(readFileStr(filepath.Join(dir, "memory.max"))), 10, 64)
+			if err != nil {
+				continue // "max": no cap, and what a large cgroup holds takes milliseconds to read
+			}
+			if held, ok := cgroup.ReadHeld(dir); ok {
 				free = min(free, max(0, lim-held))
 			}
 		}
