@@ -288,6 +288,15 @@ func skipUnwatchable(t *testing.T) {
 	if err := SurfaceWatchable(); err != nil {
 		t.Skipf("xbind can't be asked here: %v", err)
 	}
+	refused.Do(func() { refused.with = asWithout(t, "unshare")[0] })
+	if refused.with != "EINVAL" { // (Docker's default profile)
+		t.Skipf("something above refuses what xbind would be asked about: unshare is answered %s", refused.with)
+	}
+}
+
+var refused struct {
+	sync.Once
+	with string
 }
 
 // Every call goes on, with the answer it has without xbind, and xbind is told
@@ -719,13 +728,6 @@ func TestSurfaceSignals(t *testing.T) {
 					if _, _, e := unix.Syscall(unix.SYS_IOCTL, uintptr(l), unix.SECCOMP_IOCTL_NOTIF_RECV, uintptr(unsafe.Pointer(&q))); e != 0 {
 						t.Fatal(e)
 					}
-					// the kernel wakes the caller to wait on where no signal
-					// but a deadly one ends it
-					for deadline := time.Now().Add(60 * time.Second); threadState(tid) != "D"; time.Sleep(time.Millisecond) {
-						if time.Now().After(deadline) {
-							t.Fatalf("a call that was taken up waits in state %s, where a signal ends it", threadState(tid))
-						}
-					}
 				}
 				if err := unix.Tgkill(c.cmd.Process.Pid, tid, unix.SIGUSR1); err != nil {
 					t.Fatal(err)
@@ -734,6 +736,14 @@ func TestSurfaceSignals(t *testing.T) {
 				switch {
 				case taken: // it is still ours to answer
 					defer unix.Close(l)
+					// the signal has the caller wait on where only a deadly one
+					// ends it. (Up to Linux 6.17 an answer that comes before it
+					// does is lost, and the call asked again.)
+					for deadline := time.Now().Add(60 * time.Second); threadState(tid) != "D"; time.Sleep(time.Millisecond) {
+						if time.Now().After(deadline) {
+							t.Fatalf("after a signal a call that was taken up is in state %s", threadState(tid))
+						}
+					}
 					r := seccompResp{id: q.id, flags: unix.SECCOMP_USER_NOTIF_FLAG_CONTINUE}
 					if _, _, e := unix.Syscall(unix.SYS_IOCTL, uintptr(l), unix.SECCOMP_IOCTL_NOTIF_SEND, uintptr(unsafe.Pointer(&r))); e != 0 {
 						t.Fatalf("a signal took away a call that was taken up: %v", e)
