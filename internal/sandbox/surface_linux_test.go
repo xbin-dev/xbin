@@ -141,6 +141,18 @@ func TestSurfaceIsAPlainBackends(t *testing.T) {
 		}
 		h.Cleanup()
 	}
+	// nor does one whose kernel can't: the question would have no answer
+	defer func(f func() error) { surfaceWatchable = f }(surfaceWatchable)
+	surfaceWatchable = func() error { return errors.New("not here") }
+	s := Spec{Unprivileged: true, Lower: []string{t.TempDir()}, Entry: "/x", Surface: &Surface{Told: func(SurfaceUse) bool { return true }}}
+	_, h, err := Launch(&s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Cleanup()
+	if h.surface != nil || s.SurfaceFD != 0 {
+		t.Error("a backend asks xbind where the kernel can't let a call go on")
+	}
 }
 
 // surfaceChild is a process under the backends' filter, put on it as the
@@ -330,8 +342,10 @@ func TestSurfaceKnownOnce(t *testing.T) {
 	c.step()
 	c.answers(1)
 	toldOf(t, told)
-	for w.known.Load() == 0 { // (tell notes it when Told has returned)
-		time.Sleep(time.Millisecond)
+	for deadline := time.Now().Add(60 * time.Second); w.known.Load() == 0; time.Sleep(time.Millisecond) { // (tell notes it when Told has returned)
+		if time.Now().After(deadline) {
+			t.Fatal("what Told answered isn't kept")
+		}
 	}
 	for range 3 {
 		c.step()
@@ -501,6 +515,13 @@ func TestSurfaceSignals(t *testing.T) {
 					if _, _, e := unix.Syscall(unix.SYS_IOCTL, uintptr(l), unix.SECCOMP_IOCTL_NOTIF_RECV, uintptr(unsafe.Pointer(&q))); e != 0 {
 						t.Fatal(e)
 					}
+					// the kernel wakes the caller to wait on where no signal
+					// but a deadly one ends it
+					for deadline := time.Now().Add(60 * time.Second); threadState(tid) != "D"; time.Sleep(time.Millisecond) {
+						if time.Now().After(deadline) {
+							t.Fatalf("a call that was taken up waits in state %s, where a signal ends it", threadState(tid))
+						}
+					}
 				}
 				if err := unix.Tgkill(c.cmd.Process.Pid, tid, unix.SIGUSR1); err != nil {
 					t.Fatal(err)
@@ -529,6 +550,15 @@ func TestSurfaceSignals(t *testing.T) {
 			})
 		}
 	}
+}
+
+// threadState is what thread tid does: S waits, D waits and isn't to be
+// interrupted.
+func threadState(tid int) string {
+	b, _ := os.ReadFile(fmt.Sprintf("/proc/%d/stat", tid))
+	_, after, _ := strings.Cut(string(b), ") ")
+	state, _, _ := strings.Cut(after, " ")
+	return state
 }
 
 // Below somebody else's listener there is no second: the filter is the plain
@@ -560,24 +590,28 @@ func TestSurfaceBelowAnotherListener(t *testing.T) {
 // kernel does: that alone is no reason to let go.
 func TestSurfaceGivesWay(t *testing.T) {
 	skipUnwatchable(t)
-	c := startSurfaceChild(t, "look alg own alg")
-	_, told := c.watch(false)
-	got := c.answers(4)
-	if want := asWithout(t, "alg")[0]; got[0] != "EFAULT" || got[1] != want {
-		t.Errorf("a look with no filter, then a call: %q, want EFAULT and %s", got[:2], want)
-	}
-	if u := toldOf(t, told); u.Kind != SurfaceAFALG {
-		t.Errorf("told %+v first", u)
-	}
-	if u := toldOf(t, told); u.Kind != SurfaceListener {
-		t.Errorf("told %+v, want the listener", u)
-	}
+	want := asWithout(t, "alg")[0]
 	// EBUSY is what the one of thousands gets that looks before xbind's is
-	// gone (letOn); its next start has it
-	if got[2] == "EBUSY" {
-		t.Log("the kernel looked first")
-	} else if got[2] != "ok" || got[3] != "ENOSYS" {
-		t.Errorf("its own listener: %s, and a call afterwards: %s; want ok and ENOSYS", got[2], got[3])
+	// gone (letOn); its next start has it. Five in a row don't.
+	for try := 1; ; try++ {
+		c := startSurfaceChild(t, "look alg own alg")
+		_, told := c.watch(false)
+		got := c.answers(4)
+		if got[0] != "EFAULT" || got[1] != want {
+			t.Fatalf("a look with no filter, then a call: %q, want EFAULT and %s", got[:2], want)
+		}
+		if u := toldOf(t, told); u.Kind != SurfaceAFALG {
+			t.Errorf("told %+v first", u)
+		}
+		if u := toldOf(t, told); u.Kind != SurfaceListener {
+			t.Errorf("told %+v, want the listener", u)
+		}
+		if got[2] == "ok" && got[3] == "ENOSYS" {
+			return
+		}
+		if got[2] != "EBUSY" || try == 5 {
+			t.Fatalf("its own listener: %s, and a call afterwards: %s; want ok and ENOSYS (start %d)", got[2], got[3], try)
+		}
 	}
 }
 

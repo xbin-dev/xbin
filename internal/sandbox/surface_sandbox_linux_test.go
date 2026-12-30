@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -170,31 +169,13 @@ func TestSurfaceStandIn(t *testing.T) {
 	_ = cmd.Wait()
 }
 
-// Nobody pays who doesn't ask: a backend that uses none of the three has one
-// open file more in xbind, and no thread.
+// Nobody pays who doesn't ask: a backend that uses none of the three has a
+// goroutine in Go's poller, and no thread of xbind's waits in the kernel for a
+// question.
 func TestSurfaceCostsXbindNoThread(t *testing.T) {
 	spec, x := surfaceBackend(t, surfaceIdleSrc)
-	threads := func() int {
-		ents, err := os.ReadDir("/proc/self/task")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return len(ents)
-	}
-	const n = 24
-	type one struct {
-		cmd *exec.Cmd
-		h   *Handle
-	}
-	var all []one
-	defer func() {
-		for _, o := range all {
-			_ = o.cmd.Process.Kill()
-			_ = o.cmd.Wait()
-			o.h.Cleanup()
-		}
-	}()
-	start := func(i int) {
+	const n = 12
+	for i := range n {
 		s := *spec
 		s.Argv = []string{"/prog", strconv.Itoa(i)}
 		s.Surface = &Surface{Told: func(SurfaceUse) bool { return true }}
@@ -206,30 +187,39 @@ func TestSurfaceCostsXbindNoThread(t *testing.T) {
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
-		all = append(all, one{cmd, h})
+		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait(); h.Cleanup() })
 		if err := h.SetupUserns(); err != nil {
 			t.Fatal(err)
 		}
 		for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(2 * time.Millisecond) {
-			if _, err := os.Stat(filepath.Join(x, "up"+strconv.Itoa(i))); err == nil {
-				return
+			_, err := os.Stat(filepath.Join(x, "up"+strconv.Itoa(i)))
+			h.surface.mu.Lock()
+			taken := h.surface.listener != nil
+			h.surface.mu.Unlock()
+			if err == nil && taken {
+				break
 			} else if time.Now().After(deadline) {
-				t.Fatal("a backend never ran")
+				t.Fatal("a backend never ran, or its listener never came")
 			}
 		}
 	}
-	for i := range n / 2 { // Go's own threads are there after this
-		start(i)
+	threads, err := os.ReadDir("/proc/self/task")
+	if err != nil {
+		t.Fatal(err)
 	}
-	before := threads()
-	for i := n / 2; i < n; i++ {
-		start(i)
+	waiting := 0
+	for _, e := range threads {
+		b, err := os.ReadFile(filepath.Join("/proc/self/task", e.Name(), "syscall"))
+		if err != nil {
+			continue // (it ended)
+		}
+		f := strings.Fields(string(b)) // the call's number, then its arguments in hex
+		if len(f) > 2 && f[0] == strconv.Itoa(unix.SYS_IOCTL) && f[2] == fmt.Sprintf("%#x", uint32(unix.SECCOMP_IOCTL_NOTIF_RECV)) {
+			waiting++
+		}
 	}
-	if after := threads(); after-before >= n/2 {
-		t.Errorf("%d more watched backends made %d more threads", n/2, after-before)
-	}
-	if held := slices.ContainsFunc(all, func(o one) bool { return o.h.surface == nil }); held {
-		t.Error("a backend isn't watched")
+	if waiting > 0 {
+		t.Errorf("%d threads wait in the kernel for the questions of %d backends", waiting, n)
 	}
 }
 
