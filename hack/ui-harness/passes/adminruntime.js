@@ -155,11 +155,11 @@ async function adminRuntime(browser) {
     cap = await api('/capacity');
     gauges = await p.locator('[data-cap-block] [data-cap]').evaluateAll((els) => els.map((e) => ({ id: e.dataset.cap, now: e.querySelector('.v b').textContent, says: e.getAttribute('aria-valuetext') })));
     const g = Object.fromEntries(gauges.map((x) => [x.id, x]));
-    return gauges.length === 5 && cap.backends.now >= 1 && g.backends.now === num(cap.backends.now) && g.people.says.startsWith(`${num(cap.people.now)} of ${num(cap.people.limit)}, `)
-      && g.backends.says.includes(`${num(cap.backends.today.high)} today`) && (!cap.fuseMounts.limit || g.volumes.says.startsWith(`${num(cap.volumes.now)} of ${num(cap.fuseMounts.limit)}, `));
+    return gauges.length === 4 && g.people.says.startsWith(`${num(cap.people.now)}, ${num(cap.people.today.high)} today`) && g.requests.now === num(cap.requests.now)
+      && (!cap.fuseMounts.limit || g.volumes.says.startsWith(`${num(cap.volumes.now)} of ${num(cap.fuseMounts.limit)}, `));
   }, 25000);
   check(told, `resources: the gauges say GET /capacity's numbers (${JSON.stringify(gauges)}; ${JSON.stringify(cap)})`);
-  check(cap.backends?.today?.high >= cap.backends?.now && cap.memory?.limit > 0 && cap.memory?.inUse > 0, 'the highs are never below what is now; the server\'s memory is known');
+  check(cap.backends?.now >= 1 && cap.backends?.today?.high >= cap.backends?.now && cap.memory?.limit > 0 && cap.memory?.inUse > 0, 'the highs are never below what is now; the server\'s memory is known');
   // resources: a figure opens the sandboxes tab filtered by its class
   await p.locator('bx-admin-active [data-active-fig="terminals"]').click();
   check(await until(async () => /^#sandboxes\/cls=terminals$/.test(await p.evaluate(() => location.hash))), 'resources: a class figure opens runtime → sandboxes filtered by it');

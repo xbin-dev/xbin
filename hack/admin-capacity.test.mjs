@@ -22,7 +22,7 @@ const by = (cap) => Object.fromEntries(gauges(cap).map((g) => [g.id, g]));
 
 test('a gauge a figure: what is now, the high as a mark, the limit as the end', () => {
   const g = by(CAP);
-  assert.deepEqual(gauges(CAP).map((x) => x.id), ['people', 'backends', 'volumes', 'requests', 'memory']);
+  assert.deepEqual(gauges(CAP).map((x) => x.id), ['people', 'volumes', 'requests', 'memory']);
   assert.deepEqual([g.people.now, g.people.of], ['3', '128']);
   assert.equal(g.people.fill, 3 / 128);
   assert.equal(g.people.mark, 12 / 128);
@@ -33,11 +33,14 @@ test('a gauge a figure: what is now, the high as a mark, the limit as the end', 
 });
 
 test('without a limit the end is open, and the high stands before it', () => {
-  const g = by(CAP).backends;
+  const g = by(CAP).requests;
   assert.equal(g.of, '');
   assert.equal(g.open, true);
   assert.ok(g.mark > 0.6 && g.mark < 0.95, `the mark at ${g.mark}`);
-  assert.ok(Math.abs(g.fill / g.mark - 14 / 22) < 1e-9, 'both on one scale');
+  assert.ok(Math.abs(g.fill / g.mark - 120 / 900) < 1e-9, 'both on one scale');
+  // how many people fit follows from the memory unless somebody set a number: xbind sends no limit then
+  const people = by({ ...CAP, people: { ...fig(194, 194, 194), capsHit: { today: 0, days30: 0 } } }).people;
+  assert.deepEqual([people.of, people.open, people.tone, people.markTone], ['', true, '', '']);
   const none = by({ ...CAP, requests: fig(0, 0, 0) }).requests;
   assert.deepEqual([none.now, none.fill, none.mark], ['0', 0, null], 'nothing yet: no mark');
 });
@@ -57,14 +60,14 @@ test('what others take of the same limit is the pale part: other programs\' moun
 
 test('the tone says how near: amber from 80 %, red at the end; a past high marks itself', () => {
   const tone = (cap, id) => by(cap)[id].tone;
-  const people = (now, high, near) => ({ ...CAP, people: { ...fig(now, high, high, { limit: 128 }), near, capsHit: { today: 0, days30: 0 } } });
+  const people = (now, high) => ({ ...CAP, people: { ...fig(now, high, high, { limit: 128 }), capsHit: { today: 0, days30: 0 } } });
   assert.equal(tone(people(102, 102), 'people'), '');
-  assert.equal(tone(people(103, 103, true), 'people'), 'warn');
-  assert.equal(tone(people(122, 122, true), 'people'), 'bad');
-  const past = by(people(10, 110, true)).people;
+  assert.equal(tone(people(103, 103), 'people'), 'warn');
+  assert.equal(tone(people(122, 122), 'people'), 'bad');
+  const past = by(people(10, 110)).people;
   assert.deepEqual([past.tone, past.markTone], ['', 'warn'], 'it is far from it now, and was near');
   // the mounts of others fill the same limit
-  assert.equal(tone({ ...CAP, fuseMounts: fig(900, 900, 900, { limit: 1000, near: true }) }, 'volumes'), 'warn');
+  assert.equal(tone({ ...CAP, fuseMounts: fig(900, 900, 900, { limit: 1000 }) }, 'volumes'), 'warn');
   // the server's memory runs out whoever takes it
   assert.equal(tone({ ...CAP, memory: { ...CAP.memory, inUse: 15.5 * 2 ** 30 } }, 'memory'), 'bad');
 });
@@ -76,7 +79,7 @@ test('past the limit (one that was lowered, or people\'s versions changing over)
   assert.equal(g.memory.fill + g.memory.rest, 1);
 });
 
-test('how often starts met the limit is said where some did', () => {
+test('how often there was no room is said where it happened', () => {
   assert.equal(by(CAP).people.hits, null);
   const a = by({ ...CAP, people: { ...CAP.people, capsHit: { today: 3, days30: 17, at: AT - 60 } } }).people.hits;
   assert.deepEqual([a.words, a.tone], ['no room 17×', 'warn']);
@@ -87,8 +90,9 @@ test('how often starts met the limit is said where some did', () => {
 
 test('a history younger than thirty days says how long it is', () => {
   const words = (since) => by({ ...CAP, since }).people.highs.map((h) => h.words);
-  assert.deepEqual(words(AT - 2 * DAY), ['5 today', '12 in 3 d']);
-  assert.deepEqual(words(AT - 3600), ['5 today'], 'it began today');
+  // since is the beginning of a day of the server's, wherever the browser is
+  assert.deepEqual(words(AT - 16 * 3600 - 2 * DAY), ['5 today', '12 in 3 d']);
+  assert.deepEqual(words(AT - 16 * 3600), ['5 today'], 'it began today');
   assert.deepEqual(words(undefined), ['5 today']);
 });
 
@@ -99,7 +103,7 @@ test('no separator glyph, no sentence; an answer of a later xbind with more in i
     assert.ok(g.label.split(' ').length <= 3, g.label);
     assert.ok(g.aria.length > 0);
   }
-  assert.equal(gauges({ ...CAP, later: { now: 1 } }).length, 5);
+  assert.equal(gauges({ ...CAP, later: { now: 1 } }).length, 4);
   assert.deepEqual(gauges({ at: AT, people: CAP.people }).map((g) => g.id), ['people']);
   assert.deepEqual(gauges(null), []);
 });

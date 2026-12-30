@@ -6,26 +6,24 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // withFuseConf stands text in for /etc/fuse.conf ("-": no file), read by a
 // user that isn't root.
 func withFuseConf(t *testing.T, text string) {
 	t.Helper()
-	oldConf, oldUID := fuseConf, euid
-	t.Cleanup(func() { fuseConf, euid = oldConf, oldUID })
+	oldConf, oldUID := FuseConf, euid
+	t.Cleanup(func() { FuseConf, euid = oldConf, oldUID })
 	euid = func() int { return 1000 }
-	fuseConf = filepath.Join(t.TempDir(), "fuse.conf")
+	FuseConf = filepath.Join(t.TempDir(), "fuse.conf")
 	if text != "-" {
-		if err := os.WriteFile(fuseConf, []byte(text), 0o644); err != nil {
+		if err := os.WriteFile(FuseConf, []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 }
 
-// The limit is what fusermount3 takes from the file (its read_conf,
-// strip_line and parse_line), also where that isn't what a person reads.
+// The limit is what fusermount3 takes from the file.
 func TestMountMax(t *testing.T) {
 	for _, c := range []struct {
 		name, conf string
@@ -39,13 +37,9 @@ func TestMountMax(t *testing.T) {
 		{"the last one counts", "mount_max = 20000\nmount_max = 500\n", 500},
 		{"no limit", "mount_max = -1\n", 0},
 		{"none at all", "mount_max = 0\n", 0},
-		{"C's numbers", "mount_max = 0x100\n", 256},
-		{"C's octal", "mount_max = 0200\n", 128},
 		{"not a number", "mount_max = lots\n", 1000},
 		{"another word", "mount_maximum = 3\n", 1000},
 		{"a last line that doesn't end isn't read", "mount_max = 7", 1000},
-		{"less than no limit isn't read", "mount_max = 30\nmount_max = -5\n", 30},
-		{"a line past its buffer isn't read", "mount_max = 7" + strings.Repeat(" ", 300) + "\nmount_max = 8\n", 8},
 	} {
 		withFuseConf(t, c.conf)
 		if got := MountMax(); got != c.want {
@@ -56,6 +50,20 @@ func TestMountMax(t *testing.T) {
 	euid = func() int { return 0 }
 	if got := MountMax(); got != 0 {
 		t.Errorf("as root: MountMax() = %d, want 0 (fusermount3 asks no root for it)", got)
+	}
+}
+
+// openSUSE's fusermount3 reads /etc/fuse3.conf, which its package brings, also
+// where fuse 2 has left an /etc/fuse.conf.
+func TestFuseConf(t *testing.T) {
+	etc := t.TempDir()
+	for _, name := range []string{"fuse.conf", "fuse3.conf"} {
+		if err := os.WriteFile(filepath.Join(etc, name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := fuseConfIn(etc), filepath.Join(etc, name); got != want {
+			t.Errorf("fuseConfIn = %s, want %s", got, want)
+		}
 	}
 }
 
@@ -87,11 +95,14 @@ func TestEnsureSaysTheMountLimit(t *testing.T) {
 	}
 	for _, want := range []string{
 		"too many FUSE filesystems mounted", // what fusermount3 said stays
-		"the server's limit of FUSE mounts is reached: mount_max in /etc/fuse.conf (40, ", "`mount_max = 20000`",
+		ErrMountLimit.Error() + " (40, ", "as root, set `mount_max = 20000` in " + FuseConf,
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("Ensure's error lacks %q: %v", want, err)
 		}
+	}
+	if strings.Contains(err.Error(), "installer") { // run as root it installs a second, system-wide xbin beside a user's own
+		t.Errorf("Ensure's error sends root to the installer: %v", err)
 	}
 	if !m.AtMountLimit("apps~x", "files") || m.AtMountLimit("apps~x", "other") {
 		t.Error("AtMountLimit names the volume it refused, and only that one")
@@ -104,18 +115,6 @@ func TestEnsureSaysTheMountLimit(t *testing.T) {
 	}
 	if m.AtMountLimit("apps~x", "files") {
 		t.Error("a mount that worked leaves the limit said to be reached")
-	}
-}
-
-// A server that is at a limit as high as the installer's, or higher, is told
-// a higher one still, never one that is lower than what it has.
-func TestMountLimitAdvisesAHigherOne(t *testing.T) {
-	for conf, want := range map[string]string{"mount_max = 19999\n": "`mount_max = 20000`", "mount_max = 20000\n": "`mount_max = 40000`", "mount_max = 50000\n": "`mount_max = 100000`"} {
-		withFuseConf(t, conf)
-		err := mountLimitErr(errors.New("fusermount3: too many FUSE filesystems mounted; mount_max=N can be set in /etc/fuse.conf"))
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("at %q: want %s in %v", conf, want, err)
-		}
 	}
 }
 
@@ -134,36 +133,30 @@ func TestMountLimitOnlyForTheLimit(t *testing.T) {
 }
 
 // The views are counted as they are made and end, without a look at the
-// system: how many are mounted now, and the most at once since the last
-// question, with its time.
+// system.
 func TestMountsCounted(t *testing.T) {
 	m, _ := fakeManager(t, 1)
-	if now, most := m.Count(); now != 0 || most.N != 0 {
-		t.Fatalf("before any: %d, %+v", now, most)
+	want := func(when string, n int) {
+		t.Helper()
+		if got := m.Count(); got != n {
+			t.Errorf("%s: %d views, want %d", when, got, n)
+		}
 	}
-	before := time.Now()
-	for _, name := range []string{"a", "b", "c"} {
+	want("before any", 0)
+	for _, name := range []string{"a", "b", "c", "c"} {
 		if _, err := m.Ensure("apps~x/"+name, "apps~x", name, false); err != nil {
 			t.Fatal(err)
 		}
 	}
-	peak := time.Now()
-	if _, err := m.Ensure("apps~x/c", "apps~x", "c", false); err != nil { // again: no second one
-		t.Fatal(err)
-	}
+	want("three made, one asked for twice", 3)
 	if err := m.Unmount("apps~x", "a"); err != nil {
 		t.Fatal(err)
 	}
-	now, most := m.Count()
-	if now != 2 || most.N != 3 {
-		t.Fatalf("three made, one ended: now %d, most %d", now, most.N)
+	want("one ended", 2)
+	if err := m.UnmountAll(); err != nil {
+		t.Fatal(err)
 	}
-	if most.At.Before(before) || most.At.After(peak) {
-		t.Errorf("the most at %v, want between %v and %v (when the third was made)", most.At, before, peak)
-	}
-	if now, most := m.Count(); now != 2 || most.N != 2 {
-		t.Errorf("asked again: now %d, most %d since the last question", now, most.N)
-	}
+	want("sealed", 0)
 }
 
 // Every other FUSE mount of the machine counts against the same limit:

@@ -975,9 +975,10 @@ in 30 days (admin credentials; [partitions.md](/docs/partitions.md));
 how near the server is to its ends, as xbind counts it (admin credentials:
 `GET /api/xbin/capacity`, [the server's
 figures](/docs/protocol/runtime.md)): `✗ capacity: …` for each figure that is
-at 80 % of its limit, or was in the last 30 days — people's instances at
-once, FUSE mounts, the backends' memory — with the numbers, the time and what
-can be done, and one `✓` line with the others;
+at 80 % of its limit now (FUSE mounts, the backends' memory, people's instances
+where an admin set how many may run), with the numbers and what can be done;
+`! capacity: …`, a warning that is never counted as a problem, for one that was
+in the last 30 days, with the time; and one `✓` line with the others;
 the host kernel in one line, as xbind reads it on the host (admin
 credentials: `GET /api/xbin/runtime`'s `host.hostKernel`): `! host kernel
 <release>: reboot pending: <what says so>` when a newer kernel of its kind

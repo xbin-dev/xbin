@@ -55,7 +55,6 @@ type Manager struct {
 	// downing marks the views UnmountIdle is taking down: a use then finds
 	// none (Touch) and mounts it again, under its lock, once it is down.
 	downing map[string]bool
-	most    Most            // the most views at once since Count was asked (mountlimit.go)
 	refused map[string]bool // key → its last mount was refused at the server's limit (mountlimit.go)
 	// epoch counts UnmountAll/Close: an Ensure that began before one doesn't
 	// record, and takes down, the mount it made meanwhile (a seal).
@@ -335,9 +334,9 @@ func (m *Manager) Ensure(resID, scopeKey, name string, singleTenant bool) (strin
 	if err := m.runWith(pw, extra, args...); err != nil {
 		if singleTenant && strings.Contains(err.Error(), "user_allow_other") {
 			// fusermount3 gates -allow_other (implied by single-tenant mode)
-			// behind /etc/fuse.conf for non-root; the system installer
+			// behind its config for non-root; the system installer
 			// enables it, user installs need it enabled once by root.
-			err = fmt.Errorf("%w — container-store mounts need the line `user_allow_other` in /etc/fuse.conf (root: `echo user_allow_other >> /etc/fuse.conf`)", err)
+			err = fmt.Errorf("%w — container-store mounts need the line `user_allow_other` in %s (root: `echo user_allow_other >> %[2]s`)", err, FuseConf)
 		}
 		if hint := m.mountDeniedHint(err.Error()); hint != "" {
 			err = fmt.Errorf("%w — %s", err, hint)
@@ -370,7 +369,6 @@ func (m *Manager) record(k, mount string, singleTenant bool, epoch uint64) error
 	m.mounts[k] = mount
 	m.modes[k] = singleTenant
 	delete(m.refused, k)
-	m.counted()
 	return err
 }
 
