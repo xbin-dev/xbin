@@ -47,7 +47,8 @@ var (
 
 // MountMax is how many FUSE mounts the server may have before xbind gets no
 // further one: mount_max as fusermount3 reads it. 0: there is no limit (the
-// file says -1, or xbind runs as root, whom fusermount3 lets pass).
+// file says -1, or xbind runs as root, whom fusermount3 lets pass), or the
+// file says 0 and allows none at all, as every mount that is refused says.
 func MountMax() int {
 	if euid() == 0 {
 		return 0

@@ -38,6 +38,7 @@ func TestMountMax(t *testing.T) {
 		{"no blanks, a comment after", "  mount_max=300 # few\n", 300},
 		{"the last one counts", "mount_max = 20000\nmount_max = 500\n", 500},
 		{"no limit", "mount_max = -1\n", 0},
+		{"none at all", "mount_max = 0\n", 0},
 		{"C's numbers", "mount_max = 0x100\n", 256},
 		{"C's octal", "mount_max = 0200\n", 128},
 		{"not a number", "mount_max = lots\n", 1000},
