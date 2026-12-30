@@ -38,6 +38,11 @@ func FuzzSheetTextChanged(f *testing.F) {
 				t.Fatalf("%q is %q now", was, is)
 			}
 		}
+		if is := grafted(was, []byte(chart), nil, sheetOrder); !bytes.Equal(is, was) && len(was) > 0 && !bytes.Equal(is, []byte(chart)) {
+			t.Fatalf("%q is %q now", was, is)
+		}
+		grafted(was, was, []string{"cols", "sheetData", "mergeCells"}, sheetOrder)
+		withAnchors([]byte(chart), was, 1)
 		if b, err := openSheets(ctx, data); err == nil {
 			for _, sh := range b.sheets {
 				if b.readSheet(ctx, data, sh) != nil || sh.Chart {

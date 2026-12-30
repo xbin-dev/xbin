@@ -33,7 +33,7 @@ func (w *sheetWriter) chart(f *excelize.File, sheet string, op *sheetOp) error {
 	if p := w.state(sheet).part; p != "" && !strings.HasPrefix(p, "xl/worksheets/") { // (excelize would write down in the wrong place that it has one)
 		return fmt.Errorf("a chart can't be put on %s here, since the program that wrote the workbook keeps the sheet in an unusual place: put it on a sheet of its own", sheet)
 	}
-	c := &chartMaker{w: w, f: f, sheet: sheet}
+	c := &chartMaker{w: w, f: f, sheet: sheet, ends: map[string]int{}}
 	round := t == excelize.Pie || t == excelize.Doughnut
 	ch := &excelize.Chart{Type: t, VaryColors: &round} // (a bar isn't another thing for each point)
 	if op.Title != "" {
@@ -88,6 +88,7 @@ type chartMaker struct {
 	first struct {
 		given, is xlsxRange // the values of its first series, and without the header that was given with them
 	}
+	ends map[string]int // what used has found
 }
 
 // openRange is B:B, or B2:B.
@@ -127,8 +128,11 @@ func (c *chartMaker) area(s string) (sheetArea, error) {
 
 // used is the last row of a sheet that has something in it.
 func (c *chartMaker) used(sheet string) int {
-	rows, _ := c.f.GetRows(sheet)
-	return max(len(rows), 1)
+	if c.ends[sheet] == 0 {
+		rows, _ := c.f.GetRows(sheet)
+		c.ends[sheet] = max(len(rows), 1)
+	}
+	return c.ends[sheet]
 }
 
 // text is what a cell has, where that is a text.
