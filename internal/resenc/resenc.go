@@ -18,14 +18,11 @@
 package resenc
 
 import (
-	"bufio"
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -106,33 +103,6 @@ func (m *Manager) lockKey(k string) (unlock func()) {
 	}
 }
 
-// Resolve finds the gocryptfs binary: $XBIN_GOCRYPTFS, a copy bundled next to
-// the xbind executable (single-artifact distribution), then $PATH. "" ⇒
-// encryption is unavailable: a component using a file-backed resource is
-// held (broker/resenc_wire.go), never served plaintext.
-func Resolve() string {
-	if p := os.Getenv("XBIN_GOCRYPTFS"); p != "" {
-		if isExecutable(p) {
-			return p
-		}
-		return ""
-	}
-	if exe, err := os.Executable(); err == nil {
-		if cand := filepath.Join(filepath.Dir(exe), "gocryptfs"); isExecutable(cand) {
-			return cand
-		}
-	}
-	if p, err := exec.LookPath("gocryptfs"); err == nil {
-		return p
-	}
-	return ""
-}
-
-func isExecutable(p string) bool {
-	fi, err := os.Stat(p)
-	return err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0
-}
-
 // Available reports whether encryption can run (a gocryptfs binary was found).
 func (m *Manager) Available() bool { return m.bin != "" }
 
@@ -184,13 +154,6 @@ func dirKeyOK(scopeKey string) bool {
 func PartitionVolume(scopeKey string) bool {
 	return strings.HasPrefix(scopeKey, partitionsLevel+"/") && dirKeyOK(scopeKey)
 }
-
-// volumeScryptN is the scrypt cost (log2 N) of a new volume (PD-48; every
-// volume's since D415, not only a user partition's): its password is already
-// a 256-bit HKDF subkey of the vault DEK, so stretching it buys nothing,
-// while the default (16) costs ~0.3 s and 64 MiB on every init and mount.
-// Existing volumes keep theirs, which their gocryptfs.conf says.
-const volumeScryptN = "10"
 
 // CipherDir is the on-disk ciphertext directory for a resource.
 func (m *Manager) CipherDir(scopeKey, name string) string {
@@ -383,87 +346,6 @@ func (m *Manager) forget(k string) {
 	delete(m.used, k)
 }
 
-// apparmorProfile is where Ubuntu keeps AppArmor's profile for fusermount3
-// (a var so tests can point it elsewhere).
-var apparmorProfile = "/etc/apparmor.d/fusermount3"
-
-// mountDeniedHint explains fusermount3's "mount failed: Permission denied"
-// on a host whose AppArmor confines fusermount3 (D110): Ubuntu's profile
-// allows FUSE mount points only under home dirs, /mnt, /media, /tmp and
-// /run/user, so a workspace elsewhere (the installer's /opt/xbin/workspace)
-// can't mount encrypted resources — and the tiles using them stay held —
-// until a local rule allows its resenc dir. "" when the output isn't that
-// denial or the host has no such profile.
-func (m *Manager) mountDeniedHint(out string) string {
-	if !strings.Contains(out, "fusermount") || !strings.Contains(out, "mount failed: Permission denied") {
-		return ""
-	}
-	if _, err := os.Stat(apparmorProfile); err != nil {
-		return ""
-	}
-	dir := filepath.Join(m.root, ".xbin", "resenc")
-	if abs, err := filepath.Abs(dir); err == nil {
-		dir = abs
-	}
-	return fmt.Sprintf("AppArmor's fusermount3 profile (%s) most likely refused the mount point: it allows FUSE mounts only under home dirs, /mnt, /media and /tmp. "+
-		"Fix: re-run the installer (deploy/install.sh allows this workspace), or as root add "+
-		"`mount fstype=@{fuse_types} options=(nosuid,nodev) options in (ro,rw,noatime,dirsync,nodiratime,noexec,sync) -> \"%s/**/\",` and `umount \"%s/**/\",` "+
-		"to /etc/apparmor.d/local/fusermount3, run `apparmor_parser -r %s` and restart xbind (/docs/resources.md, Encryption at rest)",
-		apparmorProfile, dir, dir, apparmorProfile)
-}
-
-// SupportsSingleTenant reports whether the gocryptfs binary carries the xbin
-// single-tenant patch (probed once via its long help text).
-func (m *Manager) SupportsSingleTenant() bool {
-	m.probeHelp()
-	return m.stSupport
-}
-
-// supportsStopFD reports whether the gocryptfs binary has -xbin-stop-fd
-// (hack/gocryptfs-patches/0003): a view it serves then outlives the service
-// manager's stop signal, and ends when xbind unmounts it or is gone.
-func (m *Manager) supportsStopFD() bool {
-	m.probeHelp()
-	return m.stopFlags
-}
-
-// probeHelp reads, once, which of xbin's flags the binary understands.
-func (m *Manager) probeHelp() {
-	m.helpOnce.Do(func() {
-		if m.bin == "" {
-			return
-		}
-		out, _ := exec.Command(m.bin, "-hh").CombinedOutput() // exec-ok: gocryptfs's own help, no workspace input
-		m.stSupport = strings.Contains(string(out), "xbin-single-tenant")
-		m.stopFlags = strings.Contains(string(out), "xbin-stop-fd")
-	})
-}
-
-// The stop pipe (D274): every view's gocryptfs gets its read end as
-// -xbin-stop-fd and ignores the stop signal a service manager sends every
-// process of xbind's unit at once (systemd's KillMode=control-group). Stock
-// gocryptfs unmounts its view on that signal and waits for the sandboxes'
-// binds of it to go — but where the unmount is refused, because a file of
-// the view is open in xbind's own namespace at that moment (a backup
-// reading it), it unmounts lazily and exits, and every backend still
-// saving into the view on its own stop signal gets ENOTCONN. With the flag
-// xbind ends a view (Unmount, Close) after the backends that use it. The
-// write end is xbind's for its whole life, close-on-exec, so no child of
-// xbind holds it: its end of file is xbind gone — a crash, a SIGKILL — and
-// each view then unmounts as a stock one does on the signal, rather than
-// outliving it. A package variable: a Manager's going away never closes it.
-var stopPipe struct {
-	once sync.Once
-	r, w *os.File
-	err  error
-}
-
-// stopFD is the stop pipe's read end, made on first use.
-func stopFD() (*os.File, error) {
-	stopPipe.once.Do(func() { stopPipe.r, stopPipe.w, stopPipe.err = os.Pipe() })
-	return stopPipe.r, stopPipe.err
-}
-
 // Unmount unmounts one resource's decrypted view (the ciphertext stays),
 // removes its mountpoint and waits for its gocryptfs to exit (takeDown).
 func (m *Manager) Unmount(scopeKey, name string) error {
@@ -489,27 +371,6 @@ var (
 // moment where the CPUs are busy — and the person was told to "stop what
 // uses it". Not a delay: the wait ends as the view is free.
 var busyGrace = 3 * time.Second
-
-// refusedUnmount is told of each refused try (tests).
-var refusedUnmount = func(mount string) {}
-
-// freeUnmount unmounts mount (never lazily), trying again while it is
-// refused, for grace at most; its error is the last refusal, and mount is
-// then still mounted.
-func freeUnmount(mount string, grace time.Duration) error {
-	end := time.Now().Add(grace)
-	for pause := 5 * time.Millisecond; ; pause = min(2*pause, 100*time.Millisecond) {
-		err := fusermountU(mount, false)
-		if err == nil || !isMounted(mount) {
-			return nil
-		}
-		refusedUnmount(mount)
-		if time.Now().Add(pause).After(end) {
-			return err
-		}
-		time.Sleep(pause)
-	}
-}
 
 // takeDown ends the view of cipher (absolute) at mount: it unmounts xbind's
 // mount there — an error, and nothing else done, when that is busy and
@@ -539,27 +400,6 @@ func (m *Manager) takeDown(cipher, mount string, grace time.Duration) error {
 		}
 	}
 	return nil
-}
-
-// removeMountpoint removes the directory of a view xbind no longer mounts
-// (true when there was one to remove). That ends the view in every mount
-// namespace, not only xbind's: each sandbox started while it was mounted
-// holds a copy of the mount on that directory — in the old root it
-// detached, locked in its user namespace, or carried in by a terminal's
-// recursive workspace bind — and the kernel (since 3.18) detaches every
-// namespace's mounts on a directory that is removed. Without it the
-// gocryptfs keeps serving those copies until the last such sandbox exits,
-// and the view's next mount starts a second one on the same ciphertext
-// (I2). A sandbox's own bind of the view, on a directory of its root,
-// stays: an instance still using it keeps working. Ensure makes the
-// directory again. One something wrote into while unmounted isn't empty
-// and stays, with what it holds: an error.
-func removeMountpoint(mount string) (bool, error) {
-	err := os.Remove(mount)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	}
-	return err == nil, err
 }
 
 // endStale ends every gocryptfs still serving cipher (absolute) while xbind
@@ -840,100 +680,4 @@ func (m *Manager) RecoverStale() {
 			_, _ = removeMountpoint(mp)
 		}
 	}
-}
-
-// --- helpers ---------------------------------------------------------------
-
-func (m *Manager) run(pw string, args ...string) error { return m.runWith(pw, nil, args...) }
-
-// runWith is run with extra files inherited from fd 3 on.
-func (m *Manager) runWith(pw string, extra []*os.File, args ...string) error {
-	cmd := exec.Command(m.bin, args...) // exec-ok: gocryptfs on cipher dirs under data/ — xbind-only, never sandbox-writable
-	cmd.Stdin = strings.NewReader(pw)   // -passfile /dev/stdin reads one line
-	cmd.ExtraFiles = extra
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
-	}
-	return nil
-}
-
-// isMounted reports whether dir is a mount point (scans mountinfo).
-// IsMountPoint reports whether dir is itself a mount point (an encrypted
-// view is up there), not the bare directory under it: the runner's check
-// before it binds a user partition's volume into a sandbox.
-func IsMountPoint(dir string) bool { return isMounted(dir) }
-
-func isMounted(dir string) bool {
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return false
-	}
-	for _, mp := range mountsUnder("") {
-		if mp == abs {
-			return true
-		}
-	}
-	return false
-}
-
-// mountsUnder returns current mount points; if prefix != "", only those under it.
-func mountsUnder(prefix string) []string {
-	f, err := os.Open("/proc/self/mountinfo")
-	if err != nil {
-		return nil
-	}
-	defer f.Close()
-	var out []string
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64*1024), 1<<20)
-	for sc.Scan() {
-		// mountinfo field 5 (index 4) is the mount point, octal-escaped.
-		fields := strings.Fields(sc.Text())
-		if len(fields) < 5 {
-			continue
-		}
-		mp := unescapeMountField(fields[4])
-		if prefix == "" || strings.HasPrefix(mp, prefix) {
-			out = append(out, mp)
-		}
-	}
-	return out
-}
-
-// unescapeMountField decodes the octal escapes (\040 space, \011 tab, …) the
-// kernel writes in mountinfo paths.
-func unescapeMountField(s string) string {
-	if !strings.Contains(s, `\`) {
-		return s
-	}
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		if s[i] == '\\' && i+3 < len(s) {
-			var v int
-			if _, err := fmt.Sscanf(s[i+1:i+4], "%o", &v); err == nil {
-				b.WriteByte(byte(v))
-				i += 3
-				continue
-			}
-		}
-		b.WriteByte(s[i])
-	}
-	return b.String()
-}
-
-func fusermountU(dir string, lazy bool) error {
-	bin := "fusermount3"
-	if _, err := exec.LookPath(bin); err != nil {
-		bin = "fusermount"
-	}
-	args := []string{"-u", dir}
-	if lazy {
-		args = []string{"-uz", dir}
-	}
-	out, err := exec.Command(bin, args...).CombinedOutput() // exec-ok: fusermount -u of xbind's own mountpoint
-	if err != nil {
-		return fmt.Errorf("%s -u %s: %v: %s", bin, dir, err, strings.TrimSpace(string(out)))
-	}
-	return nil
 }
