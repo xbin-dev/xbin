@@ -61,10 +61,28 @@ type worker struct {
 	dir  string
 	prog *program // nil: no encryption
 	old  *program // reads the volume afterwards; nil: nobody does
+	back bool     // the old one runs on it first, as after going back to the last release
 	kind helperKind
 	h    *helper
 	n    int
 	held []string // what each database of this state was found to hold
+	up   *mounted // the volume that is served now
+}
+
+// mount has p serve a state's volume. Whatever happens, judge ends it.
+func (w *worker) mount(p *program, cipher, view string) (m *mounted, err error) {
+	if w.up != nil {
+		panic("a volume is still up")
+	}
+	w.up, err = p.mount(cipher, view)
+	return w.up, err
+}
+
+// unmount ends what mount began.
+func (w *worker) unmount() error {
+	m := w.up
+	w.up = nil
+	return m.unmount()
 }
 
 // put writes the files of a state into the new folder dir.
@@ -127,16 +145,38 @@ type ours struct{ error }
 // judge opens one state. The error is about the test itself.
 func (w *worker) judge(files []stateFile, e *expect) (v verdict, err error) {
 	defer func() {
-		if o, ok := recover().(ours); ok {
-			err = o.error
+		p := recover()
+		if w.up != nil {
+			w.up.kill()
+			w.up = nil
+		}
+		switch p := p.(type) {
+		case nil:
+		case ours:
+			err = p.error
+		default:
+			panic(p) // a mistake in this test must never pass for a verdict
+		}
+		if err == nil && v.kind == "" {
+			err = errors.New("no verdict")
 		}
 	}()
+	if w.h == nil || w.h.dead != nil {
+		if w.h, err = startHelper(w.kind); err != nil {
+			return v, err
+		}
+	}
 	w.n++
 	dir := filepath.Join(w.dir, fmt.Sprint(w.n))
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return v, err
 	}
 	defer os.RemoveAll(dir)
+	if w.back && w.old != nil && w.prog != nil {
+		if v, done, err := w.backAndForth(files, e, dir); done || err != nil {
+			return v, err
+		}
+	}
 	v, err = w.open(files, e, dir)
 	if err != nil || v.kind != wrong && v.kind != broken || !slices.ContainsFunc(e.Databases, func(d expectDB) bool { return d.Set.shaky() }) {
 		return v, err
@@ -145,6 +185,48 @@ func (w *worker) judge(files []stateFile, e *expect) (v verdict, err error) {
 		v.kind = alone
 	}
 	return v, nil
+}
+
+// backAndForth lets the old program have a state first: somebody went back to
+// the last release after the cut, used the database, and came forward again.
+// What the program under test kept for itself is out of date then and must do
+// no harm. Where the old one brings the database back and writes to it, the
+// new one has to find that. done is false when the old one can't.
+func (w *worker) backAndForth(files []stateFile, e *expect, dir string) (v verdict, done bool, err error) {
+	cipher, view := filepath.Join(dir, "cipher3"), filepath.Join(dir, "view3")
+	if err := errors.Join(put(files, cipher), os.Mkdir(view, 0o700)); err != nil {
+		return v, false, err
+	}
+	if w.old.ensureInit(cipher) != nil {
+		return v, false, nil
+	}
+	if _, err := w.mount(w.old, cipher, view); err != nil {
+		return v, false, nil
+	}
+	v = w.databases(view, e)
+	if err := w.unmount(); err != nil || v.kind != right {
+		return v, false, nil
+	}
+	said := ""
+	bad := func(text string) (verdict, bool, error) {
+		return verdict{kind: wrong, where: "back from the old program", text: text, said: said}, true, nil
+	}
+	m, err := w.mount(w.prog, cipher, view)
+	if err != nil {
+		return bad(err.Error())
+	}
+	a := w.again(view, e)
+	err = w.unmount()
+	if said = m.last(); err != nil {
+		return bad(err.Error())
+	}
+	if a.kind != right {
+		return bad(a.String())
+	}
+	if left := leftovers(cipher); left != "" {
+		return bad(left + " is still in the ciphertext folder")
+	}
+	return v, true, nil
 }
 
 // plainFails reports whether SQLite makes nothing better of a state when the
@@ -164,8 +246,7 @@ func (w *worker) plainFails(files []stateFile, e *expect, dir string) bool {
 	must(put(files, cipher))
 	must(os.Mkdir(view, 0o700))
 	must(os.Mkdir(plain, 0o700))
-	m, err := reader.mount(cipher, view)
-	if err != nil {
+	if _, err := w.mount(reader, cipher, view); err != nil {
 		return false
 	}
 	whole := true
@@ -181,20 +262,20 @@ func (w *worker) plainFails(files []stateFile, e *expect, dir string) bool {
 			}
 		}
 	}
-	must(m.unmount())
+	must(w.unmount())
 	return whole && w.databases(plain, &expect{Databases: e.Databases}).kind != right
 }
 
 // open puts a state into dir and opens it.
 func (w *worker) open(files []stateFile, e *expect, dir string) (v verdict, err error) {
-	cipher, view := filepath.Join(dir, "cipher"), filepath.Join(dir, "view")
-	if err := put(files, cipher); err != nil {
-		return v, err
-	}
-	if w.h == nil || w.h.dead != nil {
+	if w.h.dead != nil { // it may have ended over the same state with the old program
 		if w.h, err = startHelper(w.kind); err != nil {
 			return v, err
 		}
+	}
+	cipher, view := filepath.Join(dir, "cipher"), filepath.Join(dir, "view")
+	if err := put(files, cipher); err != nil {
+		return v, err
 	}
 	if w.prog == nil {
 		return w.databases(cipher, e), nil
@@ -206,12 +287,12 @@ func (w *worker) open(files []stateFile, e *expect, dir string) (v verdict, err 
 	if err := w.prog.ensureInit(cipher); err != nil {
 		return verdict{kind: refused, where: "mount", text: err.Error()}, nil
 	}
-	m, err := w.prog.mount(cipher, view)
+	m, err := w.mount(w.prog, cipher, view)
 	if err != nil {
 		return verdict{kind: refused, where: "mount", text: err.Error()}, nil
 	}
 	v = w.databases(view, e)
-	if err := m.unmount(); err != nil && v.kind == right {
+	if err := w.unmount(); err != nil && v.kind == right {
 		v = verdict{kind: wrong, where: "unmount", text: err.Error()}
 	}
 	v.said = m.last()
@@ -224,11 +305,11 @@ func (w *worker) open(files []stateFile, e *expect, dir string) (v verdict, err 
 	if w.old == nil {
 		return v, nil
 	}
-	if m, err = w.old.mount(cipher, view); err != nil {
+	if m, err = w.mount(w.old, cipher, view); err != nil {
 		return verdict{kind: wrong, where: "old program", text: err.Error(), said: v.said}, nil
 	}
 	o := w.again(view, e)
-	if err := m.unmount(); err != nil && o.kind == right {
+	if err := w.unmount(); err != nil && o.kind == right {
 		o = verdict{kind: wrong, text: err.Error()}
 	}
 	if o.kind != right {
@@ -320,7 +401,7 @@ func (w *worker) databases(view string, e *expect) verdict {
 		for _, name := range e.Others.paths() {
 			rp := w.ask(request{Do: "read", Path: filepath.Join(view, name)})
 			gone := strings.Contains(rp.Err, "no such file") || strings.Contains(rp.Err, "FileNotFound")
-			if why := e.Others.judge(name, &rp, gone, e.First, e.Last); why != "" {
+			if why := e.Others.judge(name, &rp, gone, e.First, e.Last, w.prog == nil); why != "" {
 				return verdict{kind: wrong, where: "other file " + name, text: why}
 			}
 		}

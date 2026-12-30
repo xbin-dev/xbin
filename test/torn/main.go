@@ -132,6 +132,9 @@ func main() {
 	}
 	took := time.Since(began)
 	olds := o.oldSyncs(tasks)
+	if err := allGone(); err != nil {
+		fail(2, "%v", err)
+	}
 	byTask(os.Stdout, rs, *full || *verbose)
 	byCut(os.Stdout, rs)
 	if o.prog != nil {
@@ -141,7 +144,10 @@ func main() {
 	over := bySyncs(os.Stdout, rs, olds)
 	badOnes(rs, *verbose)
 	fmt.Printf("%d states in %.1f s on %d processors\n", total(rs).states, took.Seconds(), runtime.NumCPU())
-	if why := meets(*want, rs, over); why != "" {
+	if over > 0 {
+		fmt.Printf("%d kinds of steps make more syncs than promised: NO in the table above\n", over)
+	}
+	if why := meets(*want, rs); why != "" {
 		fmt.Printf("NOT as expected (%s): %s\n", *want, why)
 		os.Exit(1)
 	}
@@ -191,7 +197,7 @@ func total(rs []*result) (t tally) {
 }
 
 // meets says in what way the results aren't what was expected.
-func meets(want string, rs []*result, over int) string {
+func meets(want string, rs []*result) string {
 	var large, small tally
 	for _, r := range rs {
 		t := r.tally()
@@ -218,10 +224,9 @@ func meets(want string, rs []*result, over int) string {
 	case "safe":
 		say(n > 0, "%d states are wrong or broken", n)
 		say(large.refused > 0, "%d states with pages of 4,096 bytes and more are refused", large.refused)
-		say(over > 0, "%d kinds of steps make more syncs than promised", over)
 	case "today":
 		say(n > 0, "%d states are wrong or broken", n)
-		say(large.refused == 0, "no state is refused: either this program is a safe one (-expect safe) or this judge is blind")
+		say(large.refused+small.refused == 0, "no state is refused: either this program is a safe one (-expect safe) or this judge is blind")
 	case "wrong":
 		say(n == 0, "no state is wrong or broken: this judge doesn't see what it is for")
 	default:

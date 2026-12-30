@@ -3,6 +3,7 @@ package main
 // A run: record the workloads, make the states, have them judged, count.
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
+	"time"
 )
 
 // task is a workload with a setting.
@@ -94,6 +97,23 @@ func run(o *options, tasks []task) ([]*result, error) {
 	}
 	err := o.judgeAll(again, o.most/4)
 	return append(results, again...), err
+}
+
+// allGone: nothing that a run started is running any more. We are the first
+// process of the namespace, so every process in it would be ours.
+func allGone() error {
+	for i := 0; ; i++ {
+		var ws syscall.WaitStatus
+		switch pid, err := syscall.Wait4(-1, &ws, syscall.WNOHANG, nil); {
+		case err == syscall.ECHILD:
+			return nil
+		case pid > 0:
+		case i == 200:
+			return errors.New("something that was started is still running: a mistake in this test")
+		default:
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
 }
 
 // again2 makes tasks of some states of r that were found right: preferably
@@ -252,6 +272,7 @@ func (o *options) judge(w *worker, j job) error {
 	if o.oldEvery > 0 && j.n%o.oldEvery == 0 {
 		w.old = o.old
 	}
+	w.back = o.old != nil && o.prog != nil && o.old.bin != o.prog.bin && j.n%4 == 3
 	e := j.c.expects(j.s)
 	v, err := w.judge(j.s.files, e)
 	if err != nil {

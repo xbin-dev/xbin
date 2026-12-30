@@ -52,11 +52,15 @@ func TestRecorder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv, err := rec.serve(seen)
+	stop, err := rec.serve(seen)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer srv.Unmount()
+	defer func() {
+		if err := stop(); err != nil {
+			t.Error(err)
+		}
+	}()
 	at := func(n string) string { return filepath.Join(seen, n) }
 	ok := func(err error) {
 		t.Helper()
@@ -171,11 +175,15 @@ func TestRecorderIsBlindTo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv, err := rec.serve(seen)
+	stop, err := rec.serve(seen)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer srv.Unmount()
+	defer func() {
+		if err := stop(); err != nil {
+			t.Error(err)
+		}
+	}()
 	f, err := os.Create(filepath.Join(seen, "f"))
 	if err != nil {
 		t.Fatal(err)

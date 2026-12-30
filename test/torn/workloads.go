@@ -6,6 +6,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -85,6 +86,9 @@ var workloads = []*workload{
 // moment of that.
 var reopen = &workload{name: "cut again", run: func(s *session) {
 	for _, d := range s.dbs {
+		if dir := filepath.Dir(d.path); dir != "." { // it may be there or not
+			s.step("make a folder", -1, func() { s.proc(0).ask(request{Do: "mkdir", Path: filepath.Join(s.view, dir)}) })
+		}
 		c := s.open(0, d.path)
 		c.run("first read", "SELECT count(*) FROM sqlite_schema")
 		c.tx("small commit", "CREATE TABLE after_the_cut(id INTEGER PRIMARY KEY, v TEXT)", "INSERT INTO after_the_cut(v) VALUES('one')")

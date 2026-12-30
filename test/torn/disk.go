@@ -3,12 +3,16 @@ package main
 // What a disk may hold after a power cut, given all calls made before it.
 //
 // Assumed is a file system that keeps a journal, as ext4 with data=ordered
-// (its default) and xfs do. Read in their sources (Linux 6.12):
+// (its default) and xfs do. Read in their sources (Linux 6.12 and 7.2):
 //
 // Data. A file is written to the disk in pages of 4,096 bytes, counted from
-// its beginning. A page gets there whole or not at all, at any time after the
-// write and in any order. So after a cut each page holds what it held at the
-// file's last completed sync or anything it was given since.
+// its beginning. A page gets there at any time after the write and in any
+// order. So after a cut each page holds what it held at the file's last
+// completed sync or anything it was given since. A page that was there before
+// may also be new in some of its sectors of 512 bytes and old in the others:
+// drives with such sectors do that, and so does a page that is changed while
+// it is on its way. One that is new to the file reads as zeros until all of
+// it has arrived.
 //
 // Names, truncations and attributes go into one journal, in the order the
 // calls were made, and a cut keeps a beginning of it: never a later one
@@ -40,17 +44,15 @@ package main
 // The two differ, and a state counts only if one of them alone can leave it:
 //   - ext4 notes a length that grew within the last page at once, when that
 //     page has its place on the disk, so it is as sure as a name that was made
-//     at that moment; and it doesn't go on after a truncation before the
-//     zeroed rest of the page is there (ext4_jbd2_inode_add_write).
+//     at that moment (for a write that goes on into the next page: up to Linux
+//     6.15, before it had large folios); and it doesn't go on after a
+//     truncation before the zeroed rest of the page is there
+//     (ext4_jbd2_inode_add_write).
 //   - xfs notes a length only when the write of the page that brings it has
 //     arrived (xfs_end_ioend), so the last page of a file that grew is never
 //     missing altogether.
 // minifs_test.go holds all this against two small file systems that work step
 // by step.
-//
-// A page of 4,096 bytes that is itself torn (a drive with sectors of 512
-// bytes) isn't made: for a block that is encrypted as one piece it is the
-// same damage as one of its two pages missing.
 
 import (
 	"bytes"
@@ -58,6 +60,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"hash/fnv"
+	"maps"
 	"slices"
 	"sort"
 )
@@ -453,6 +456,25 @@ type picker interface {
 	length(f *file, ls []length) int
 }
 
+// tearer is a picker that has one page arrive in part: its first sectors, or
+// all but these.
+type tearer interface {
+	tear(f *file, n int) (sectors int, first, yes bool)
+}
+
+const sector = 512
+
+// tornPage is a page of which some sectors are new.
+func tornPage(old, new *page, sectors int, first bool) *page {
+	a, b := new, old
+	if !first {
+		a, b = old, new
+	}
+	d := b.data
+	copy(d[:sectors*sector], a.data[:])
+	return newPage(d[:])
+}
+
 // lack is the first call that a state lacks something of; the moment of the
 // cut when it lacks nothing.
 type lack struct {
@@ -552,13 +574,20 @@ func (d *disk) build(journal int, pick picker, groups int, group func(num int) i
 			if j > 0 {
 				j = pick.page(f, n, vs)
 			}
+			p := vs[j].p
+			if t, ok := pick.(tearer); ok && j > 0 && p != nil && vs[j-1].p != nil {
+				if k, first, yes := t.tear(f, n); yes {
+					j-- // the newer one isn't there: only parts of it
+					p = tornPage(vs[j].p, p, k, first)
+				}
+			}
 			for _, v := range f.vers[n] {
 				if v.at > vs[j].at && v.at > f.freed(n, end) {
 					miss(f.num, v.at)
 					break
 				}
 			}
-			s.pages[n] = vs[j].p
+			s.pages[n] = p
 			g.vs[n] = vs[j].at
 			if vs[0].p == nil && j > 0 {
 				reach = max(reach, vs[1].at) // the entry for its block
@@ -614,7 +643,7 @@ func (g *grown) ext4(end, reach int) bool {
 		case l.size == g.size:
 			noted = true // a write brought this length, so the page had its place then
 		case l.size > g.size: // the first growth that is missing
-			return !noted || l.at >= reach
+			return !noted || l.at >= reach || l.size > int64(last+1)*pageSize
 		}
 	}
 	return true
@@ -659,9 +688,21 @@ func key(files []stateFile) [16]byte {
 	h := fnv.New128a()
 	var b [8]byte
 	num := func(v uint64) { binary.LittleEndian.PutUint64(b[:], v); h.Write(b[:]) }
+	text := func(s string) { num(uint64(len(s))); h.Write([]byte(s)) }
+	names := map[int]int{} // a file with two names isn't two files
 	for i := range files {
 		f := &files[i]
-		h.Write([]byte(f.path))
+		if _, ok := names[f.num]; !ok {
+			names[f.num] = i
+		}
+		text(f.path)
+		text(f.target)
+		num(uint64(names[f.num]))
+		num(uint64(f.mode))
+		for _, k := range slices.Sorted(maps.Keys(f.xattr)) {
+			text(k)
+			text(f.xattr[k])
+		}
 		num(uint64(f.size)<<1 | 1)
 		for _, p := range f.pages {
 			if p == nil {

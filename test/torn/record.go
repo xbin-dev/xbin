@@ -160,8 +160,11 @@ func (r *recorder) adopt() ([]op, error) {
 	return made, err
 }
 
-// serve mounts the recording file system at dir.
-func (r *recorder) serve(dir string) (*fuse.Server, error) {
+// serve mounts the recording file system at dir; stop takes it away again.
+// The mount is made here and not by go-fuse, which leaves its descriptors open
+// to every program that is started in the meantime: a gocryptfs that holds the
+// connection of the file system below it never ends when we die.
+func (r *recorder) serve(dir string) (stop func() error, err error) {
 	var st syscall.Stat_t
 	if err := syscall.Stat(r.root, &st); err != nil {
 		return nil, err
@@ -172,15 +175,33 @@ func (r *recorder) serve(dir string) (*fuse.Server, error) {
 	}
 	root := &recNode{LoopbackNode: fs.LoopbackNode{RootData: data}, r: r}
 	data.RootNode = root
-	return fs.Mount(dir, root, &fs.Options{
-		// the calling user owns everything; nothing is remembered between calls
+	const most = 1 << 20 // bytes in one request
+	fd, err := unix.Open("/dev/fuse", unix.O_RDWR|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	how := fmt.Sprintf("fd=%d,rootmode=40000,user_id=%d,group_id=%d,max_read=%d", fd, os.Getuid(), os.Getgid(), most)
+	if err := unix.Mount("torn-recording", dir, "fuse.torn", unix.MS_NOSUID|unix.MS_NODEV, how); err != nil {
+		unix.Close(fd)
+		return nil, err
+	}
+	srv, err := fs.Mount(fmt.Sprintf("/dev/fd/%d", fd), root, &fs.Options{ // go-fuse takes a mount that is there
+		// nothing is remembered between calls
 		RootStableAttr: &fs.StableAttr{Ino: st.Ino, Gen: 1},
-		MountOptions: fuse.MountOptions{
-			FsName: "torn-recording", Name: "torn",
-			MaxWrite:          1 << 20,
-			DirectMountStrict: true,
-		},
+		MountOptions:   fuse.MountOptions{MaxWrite: most},
 	})
+	if err != nil {
+		unix.Unmount(dir, unix.MNT_DETACH)
+		return nil, err
+	}
+	return func() error {
+		if err := unix.Unmount(dir, 0); err != nil {
+			unix.Unmount(dir, unix.MNT_DETACH)
+			return err
+		}
+		srv.Wait()
+		return nil
+	}, nil
 }
 
 type recNode struct {

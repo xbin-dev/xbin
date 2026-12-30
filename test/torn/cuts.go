@@ -73,6 +73,17 @@ func (a apart) length(f *file, ls []length) int {
 	return a.base.length(f, ls)
 }
 
+// part is everything new, but of one page only some sectors.
+type part struct {
+	but
+	sectors int
+	first   bool
+}
+
+func (p part) tear(f *file, n int) (int, bool, bool) {
+	return p.sectors, p.first, f.num == p.file && n == p.pg
+}
+
 // mixed takes the newest with the chance p, otherwise any.
 type mixed struct {
 	rnd *rand.Rand
@@ -126,8 +137,6 @@ type cutter struct {
 	seed   uint64
 	states map[[16]byte]*state
 	order  [][16]byte
-	made   int // before the same ones were put together
-	nobody int // of them, what no file system can leave
 }
 
 // role is what a file of the ciphertext folder is.
@@ -272,6 +281,15 @@ func (c *cutter) ways(d *disk, yield func(one)) {
 				}
 				yield(one{class: class{kind, role.part, where, during}, journal: d.at, pick: but{newest{}, num, n, j}, how: say("all is there but page %d of %s, which is version %d of %d", n, role.name, j, len(vs)-1)})
 			}
+			if last := len(vs) - 1; last > 0 && vs[last].p != nil && vs[last-1].p != nil {
+				k := 1 + (d.at+n)%(pageSize/sector-1) // some place, the same each time
+				first := (d.at+n)%2 == 0
+				which := map[bool]string{true: "first", false: "last"}[first]
+				if !first {
+					k = pageSize/sector - k
+				}
+				yield(one{class: class{"page torn", role.part, where, during}, journal: d.at, pick: part{but{newest{}, num, n, -1}, k, first}, how: say("all is there but page %d of %s, of which only the %s sectors arrived (%d)", n, role.name, which, map[bool]int{true: k, false: pageSize/sector - k}[first])})
+			}
 			if len(vs) > 1 {
 				yield(one{class: class{"page new", role.part, where, during}, journal: d.at, pick: but{oldest{}, num, n, -1}, how: say("nothing is there but page %d of %s", n, role.name)})
 			}
@@ -293,7 +311,7 @@ func (c *cutter) ways(d *disk, yield func(one)) {
 	if d.at < len(d.ops) && d.ops[d.at].kind == opWrite {
 		o := &d.ops[d.at]
 		role := c.roles[o.file]
-		var ends []int
+		var ends []int // the ends of pages within it
 		for end := (o.off/pageSize + 1) * pageSize; end < o.off+int64(len(o.data)); end += pageSize {
 			ends = append(ends, int(end-o.off))
 		}
@@ -383,7 +401,6 @@ func share(counts map[class]int, most int) map[class]int {
 // add makes a state. One that another cut left as well is kept once, and must
 // then be right for both.
 func (c *cutter) add(d *disk, w one) {
-	c.made++
 	if w.half > 0 {
 		o := d.ops[d.at]
 		o.data = o.data[:w.half]
@@ -392,8 +409,7 @@ func (c *cutter) add(d *disk, w one) {
 	}
 	files, lacks, who := d.build(w.journal, w.pick, len(c.r.dbs), c.group)
 	if !who.ext4 && !who.xfs {
-		c.nobody++
-		return
+		return // each file by itself can be so, but not all of them at once
 	}
 	s := &state{files: files, first: d.at, last: d.at, kind: w.kind, half: w.half > 0}
 	if s.half {

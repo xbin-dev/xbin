@@ -315,11 +315,15 @@ func record(p *program, kind helperKind, w *workload, set setting, dir string, f
 	if r.base, err = s.rec.adopt(); err != nil {
 		return nil, err
 	}
-	srv, err := s.rec.serve(seen)
+	stop, err := s.rec.serve(seen)
 	if err != nil {
 		return nil, fmt.Errorf("mount the recording file system: %w", err)
 	}
-	defer srv.Unmount()
+	defer func() {
+		if e := stop(); err == nil && e != nil {
+			err = fmt.Errorf("unmount the recording file system: %w", e)
+		}
+	}()
 	defer func() {
 		for _, h := range s.procs {
 			h.stop()
@@ -332,8 +336,12 @@ func record(p *program, kind helperKind, w *workload, set setting, dir string, f
 		}
 	}()
 	defer func() {
-		if f, ok := recover().(failure); ok {
-			err = fmt.Errorf("%s, %v: %w", w.name, set, f.error)
+		switch p := recover().(type) {
+		case nil:
+		case failure:
+			err = fmt.Errorf("%s, %v: %w", w.name, set, p.error)
+		default:
+			panic(p)
 		}
 	}()
 	if p == nil {

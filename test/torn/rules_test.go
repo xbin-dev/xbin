@@ -222,9 +222,13 @@ func TestOtherFiles(t *testing.T) {
 		if rp == nil {
 			rp = &reply{Err: "no such file or directory"}
 		}
-		if why := o.judge("f", rp, x.gone, x.at, x.at); (why == "") != x.ok {
+		if why := o.judge("f", rp, x.gone, x.at, x.at, false); (why == "") != x.ok {
 			t.Errorf("%s: %q", x.name, why)
 		}
+	}
+	torn := read(a, b[:sector]+B[sector:], c)
+	if o.judge("f", torn, false, 25, 25, false) == "" || o.judge("f", torn, false, 25, 25, true) != "" {
+		t.Error("a block that is part old and part new: right only without encryption")
 	}
 }
 

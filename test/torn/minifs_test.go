@@ -20,11 +20,12 @@ import (
 // miniFS is a file system in memory. A block is a page; its content is a short
 // string, "" for zeros.
 type miniFS struct {
-	xfs   bool
-	rnd   *rand.Rand
-	eager map[[3]int]float64 // how soon a page is written, and arrives
-	aim   map[[2]int]int     // file and page -> the call whose content the disk shall end with; nil: no aim
-	calls int
+	xfs    bool
+	folios bool // ext4 since Linux 6.16
+	rnd    *rand.Rand
+	eager  map[[3]int]float64 // how soon a page is written, and arrives
+	aim    map[[2]int]int     // file and page -> the call whose content the disk shall end with; nil: no aim
+	calls  int
 
 	// the disk
 	blocks map[int]string // what is in each block
@@ -82,7 +83,7 @@ type miniFile struct {
 const pageCells = 2
 
 func newMini(xfs bool, rnd *rand.Rand) *miniFS {
-	fs := &miniFS{xfs: xfs, rnd: rnd, eager: map[[3]int]float64{}, blocks: map[int]string{}, files: map[int]*miniFile{}, last: map[int]int{}, nextBlock: 1}
+	fs := &miniFS{xfs: xfs, rnd: rnd, folios: rnd.IntN(2) == 0, eager: map[[3]int]float64{}, blocks: map[int]string{}, files: map[int]*miniFile{}, last: map[int]int{}, nextBlock: 1}
 	return fs
 }
 
@@ -120,8 +121,9 @@ func (fs *miniFS) do(o miniOp) {
 			f.by[n] = fs.calls
 			if end := at + 1; (end%pageCells == 0 || end == o.off+o.n) && end > f.size {
 				f.size = end
-				// ext4 notes the length at once when the page has its place already
-				if !fs.xfs && f.block[n] != 0 {
+				// ext4 notes the length at once when the page has its place already;
+				// with large folios it looks only at where the write ends
+				if !fs.xfs && f.block[n] != 0 && (!fs.folios || end == o.off+o.n) {
 					f.diskSize = end
 					fs.enter([]int{o.file}, func(m *meta) { m.size[o.file] = end })
 				}

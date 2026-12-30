@@ -98,8 +98,9 @@ func (s *session) rename(from, to string) {
 
 // judge says what is wrong with the file called name as it was read back
 // (rp, or gone), when the power may have gone at any moment from first to
-// last; "" when nothing is.
-func (o *others) judge(name string, rp *reply, gone bool, first, last int) string {
+// last; "" when nothing is. Only without encryption (plain) can a block be
+// old in some of its sectors and new in the others.
+func (o *others) judge(name string, rp *reply, gone bool, first, last int, plain bool) string {
 	why := ""
 	ns := o.Names[name]
 	for i := len(ns) - 1; i >= 0; i-- {
@@ -118,7 +119,7 @@ func (o *others) judge(name string, rp *reply, gone bool, first, last int) strin
 				return ""
 			}
 		default:
-			if why = n.File.judge(rp, first, last); why == "" {
+			if why = n.File.judge(rp, first, last, plain); why == "" {
 				return ""
 			}
 		}
@@ -142,7 +143,7 @@ func (f *plainFile) sure(last int) int {
 	return 0
 }
 
-func (f *plainFile) judge(rp *reply, first, last int) string {
+func (f *plainFile) judge(rp *reply, first, last int, plain bool) string {
 	lo, hi := f.sure(last), 0
 	for i, a := range f.Acts {
 		if a.Begin < first {
@@ -178,12 +179,19 @@ func (f *plainFile) judge(rp *reply, first, last int) string {
 			}
 			return z[:len(got.Data)]
 		}
-		ok := b*plainBlock >= len(f.Acts[lo].Content) && bytes.Equal(got.Data, make([]byte, len(got.Data)))
-		for _, a := range f.Acts[lo : hi+1] {
-			ok = ok || bytes.Equal(got.Data, at(a.Content))
+		unit := plainBlock
+		if plain {
+			unit = sector
 		}
-		if !ok {
-			return fmt.Sprintf("block %d reads as something that was never in it", b)
+		for off := 0; off < len(got.Data); off += unit {
+			end := min(off+unit, len(got.Data))
+			ok := b*plainBlock >= len(f.Acts[lo].Content) && bytes.Equal(got.Data[off:end], make([]byte, end-off))
+			for _, a := range f.Acts[lo : hi+1] {
+				ok = ok || bytes.Equal(got.Data[off:end], at(a.Content)[off:end])
+			}
+			if !ok {
+				return fmt.Sprintf("block %d reads as something that was never in it", b)
+			}
 		}
 	}
 	return ""

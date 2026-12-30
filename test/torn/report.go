@@ -150,7 +150,7 @@ func byCut(w io.Writer, rs []*result) {
 			{"names cut", "the journal of names ends earlier"},
 			{"file old", "all but one file's data"}, {"file new", "one file's data only"},
 			{"length old", "all but one file's length"}, {"length new", "one file's length only"},
-			{"page old", "all but one page"}, {"page between", "all, one page in a version in between"}, {"page new", "one page only"},
+			{"page old", "all but one page"}, {"page between", "all, one page in a version in between"}, {"page torn", "all, of one page only some sectors"}, {"page new", "one page only"},
 			{"mixture", "random mixtures"},
 		} {
 			if sums[k.kind] != nil {
