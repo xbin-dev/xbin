@@ -1143,28 +1143,50 @@ Each person's partition is **its own backend process**, in its own sandbox:
   with `--isolate`; elsewhere the tile's API answers that a person's
   partition can't run here.
 
-**Limits.** How many people's instances run at once is capped, per tile and
-for the whole workspace, from the host's memory M — per tile
-clamp(M/4 ÷ E, 4, 32), workspace-wide clamp(M/2 ÷ E, 8, 128), with E
-96 MiB per instance (a 4 GiB machine runs 10 per tile, 21 in all; 8 GiB,
-21 and 42). E comes from a measurement: a person's partition of the agent
-template, with its two encrypted volumes' gocryptfs processes, holds about
-56 MiB resident, about 26 MiB of it its own (people's instances of one
-tile share their binary), and E leaves room for heavier use. M is
-the machine's MemTotal, or xbind's own memory limit when it runs in a
-cgroup (a container) that caps it lower. At the cap, a person's start stops the least recently used partition
-that isn't in use (no request in the last 2 minutes and no held
-connection); with none to stop, it answers **503** `too many people's
-instances of <tile> are running; try again shortly`, and the volumes
-xbind mounted for that start unmount within a minute rather than after
-the idle hour ([resources.md](resources.md)). A cron, bus or mail
-start never stops a partition that is in use or streaming, runs at most 4
-at once in the workspace (mail: 6 a minute per tile), and otherwise waits
-and retries. The one partition xbind starts ahead of its person, their
-workspace agent's ([workspace-agent.md](workspace-agent.md)), stops nobody's
-and starts only while less than half of either cap is taken. An admin sets the caps, and each person's byte ceiling on a
-tile, with `POST /api/xbin/partitions/limits` ([protocol/orgs.md](/docs/protocol/orgs.md));
-a tile manager may lower their own tile's.
+**Limits.** How many people's instances run at once is limited by the memory
+they take. One tile's people may have a quarter of the server's memory together,
+and everybody's instances half of it, so on a server with 4 GB a small tile has
+room for some two hundred people and the agent template for thirty. The
+server's memory is the machine's, or xbind's own limit where it runs in a cgroup
+(a container) that caps it lower.
+
+- **What an instance takes** is what it holds now: the memory of its processes
+  that the kernel can't take back, 1 MB for what it costs outside them, and 8 MB
+  for each encrypted volume of its own. The program itself counts nothing,
+  since everybody's instances share it. xbind looks when somebody is about to
+  start. One that is starting is reckoned at what others of the tile take: their
+  average, or what nine of ten stay under if that is more. While nothing is
+  known of the tile, that is 96 MB.
+- **A few always start**, whatever they take: as many as 96 MB each allows, at
+  least 4 of a tile and 8 in all (10 and 21 with 4 GB, 21 and 42 with 8), and
+  at most 32 and 128. That is how many there were before xbind looked at what
+  they take. Whoever comes after them also needs the memory to be there: other
+  tiles, terminals and VMs may have taken it, and an eighth of it (256 MB to
+  2 GB) stays free.
+- **Where there is no room**, a person's start stops the instance that wasn't
+  used for the longest, or as many as hold what it will take. It stops none in
+  use, which is one that had a request in the last 2 minutes or holds a
+  connection. If that isn't enough it stops nobody and answers **503** `too
+  many people's instances of <tile> are running; try again shortly`. The
+  volumes of who was stopped or turned away unmount within a minute rather than
+  after the idle hour ([resources.md](resources.md)). A cron, bus or mail start
+  never stops a partition that is in use or streaming, runs at most 4 at once
+  in the workspace (mail: 6 a minute per tile), and otherwise waits and
+  retries. The one partition xbind starts ahead of its person, their workspace
+  agent's ([workspace-agent.md](workspace-agent.md)), stops nobody's and starts
+  only within half of all this.
+- **When the server runs short of memory** (less than a sixteenth is free, 128 MB
+  to 1 GB), xbind stops the instances that nobody used for the longest, until
+  twice that is free. It takes none in use, none that a page of its person is
+  connected to, and none that anything called in the last 2 minutes. The next
+  request starts them again; their data stays.
+- **A number instead.** An admin can set how many run at once, for a tile or the
+  workspace: that many then, whatever they take. A tile manager may set a lower
+  one for their own tile than there is memory for. The admin console (Runtime,
+  Partitions), `bx partition limits <tile>` and `GET /api/xbin/partitions?tile=`
+  say how many run and how many there is room for. `POST
+  /api/xbin/partitions/limits` sets the number, and each person's byte ceiling
+  on a tile ([protocol/orgs.md](/docs/protocol/orgs.md)).
 
 **Admins** see who has an instance running — the tile and the partition
 key, in the sandbox list (`/api/xbin/sandboxes` rows gain `partition`) —

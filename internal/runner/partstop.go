@@ -32,7 +32,21 @@ const partitionWakeDelay = aoBackoffMin
 // The processes drain in the background, or, with wait, in this call, which
 // then returns only once no process of the state runs (a spawn in flight
 // included) and its run dir is gone. Data is never touched.
-func (r *Runner) stopPart(s *state, wait bool) {
+func (r *Runner) stopPart(s *state, wait bool) { r.stopPartThen(s, wait, nil) }
+
+// putOut stops partition state s for want of room: its person's volumes go
+// with it (PartitionTurnedAway), once its processes have ended.
+func (r *Runner) putOut(s *state) {
+	r.stopPartThen(s, false, func() {
+		if f := r.PartitionTurnedAway; f != nil {
+			f(s.comp, s.dep, s.pt.part)
+		}
+	})
+}
+
+// stopPartThen is stopPart that calls then, if any, once the processes have
+// ended.
+func (r *Runner) stopPartThen(s *state, wait bool, then func()) {
 	k := partStateKey(s.comp, s.dep, s.pt.pkey)
 	r.mu.Lock()
 	r.parts.table.drop(k, s)
@@ -68,6 +82,9 @@ func (r *Runner) stopPart(s *state, wait bool) {
 		r.mu.Lock()
 		r.parts.table.drains(s, -1)
 		r.mu.Unlock()
+		if then != nil {
+			then()
+		}
 	}
 	if wait {
 		drain()

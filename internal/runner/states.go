@@ -163,6 +163,7 @@ func (r *Runner) DeploymentStatus(tile, dep string) DeploymentState {
 }
 
 func (r *Runner) reaper() {
+	go r.watchMemory() // partroom.go
 	for range time.Tick(time.Minute) {
 		r.reapOnce()
 	}

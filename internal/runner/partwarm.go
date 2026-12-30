@@ -7,10 +7,11 @@ package runner
 //
 //   - it is a background start like a cron job's or a mail's (they share
 //     maxBackgroundStarts), and unlike them it takes no one's place: it
-//     evicts nobody, and starts only while less than half of what the caps
-//     allow runs (StartWarm in admitPartition). A morning on which three
-//     hundred people load their shells starts as many as fit in that half,
-//     two at a time; the rest start when they are used, as ever;
+//     evicts nobody, and starts only within half of what the caps allow, of
+//     the memory or of the number that was set (StartWarm in admitPartition).
+//     A morning on which three hundred people load their shells starts as
+//     many as fit in that half, two at a time; the rest start when they are
+//     used, as ever;
 //   - it is no use of the partition: one nobody comes to stops after the
 //     tile's idle time (the workspace agent's: three minutes).
 
@@ -51,8 +52,7 @@ func (r *Runner) WarmPartition(c *registry.Component, part string) {
 	w, k := &r.warm, partIndexKey(c.Path, dep, part)
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	perTile, _ := r.partitionCaps(c.Path)
-	if w.set[k] || len(w.set) >= max(1, perTile/2) {
+	if w.set[k] || len(w.set) >= r.partitionCaps(c.Path).half().tile.heads() {
 		return
 	}
 	if w.set == nil {
@@ -78,17 +78,11 @@ func (r *Runner) WarmPartition(c *registry.Component, part string) {
 	}()
 }
 
-// roomToWarm: less than half of tile's running cap and of the workspace's
-// is taken.
+// roomToWarm: one more of tile's fits into half of what the caps allow.
 func (r *Runner) roomToWarm(tile string) bool {
-	perTile, workspace := r.partitionCaps(tile)
+	r.readTakes()
 	a := &r.parts.adm
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	tileN, wsN, _ := r.partitionLoad(tile, "", r.now(), StartWarm, perTile, a.reserved)
-	return warmFits(tileN, wsN, perTile, workspace)
-}
-
-func warmFits(tileN, wsN, perTile, workspace int) bool {
-	return tileN < max(1, perTile/2) && wsN < max(1, workspace/2)
+	return r.partitionLoad(tile, "", r.now(), StartWarm).fits(r.partitionCaps(tile).half())
 }

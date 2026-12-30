@@ -92,7 +92,7 @@ func doctorPartitions(_ string, warn, ok func(string, ...any)) {
 			warn("%s: %d untracked file(s) in its directory (%s): the directory is shared code — a file a person leaves there is everyone's", t.Tile, t.UntrackedCount, strings.Join(firstN(t.Untracked, 3), ", "))
 		}
 		if h := t.CapsHit; h != nil {
-			warn("%s: people's partitions met the running caps recently (%d time(s) since xbind started, last %s: %s) — bx partition limits %s", t.Tile, h.Count, h.At, h.Kind, t.Tile)
+			warn("%s", capsHitWords(t.Tile, h.At, h.Kind, h.Count))
 		}
 	}
 	if out.Isolated != nil && !*out.Isolated && partitioned > 0 {

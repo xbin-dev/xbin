@@ -128,14 +128,19 @@ type PartitionHooks struct {
 	PartitionIdleFor func(tile string) time.Duration
 	// PartitionCapsFor answers the running caps an admin or a tile manager
 	// set for tile's user partitions and the workspace's (POST
-	// /partitions/limits); 0 = the default derived from memory
-	// (DefaultPartitionCaps). nil: the defaults.
+	// /partitions/limits); 0 = none: memory decides (partroom.go). nil: none
+	// is set.
 	PartitionCapsFor func(tile string) (perTile, workspace int)
-	// PartitionTurnedAway is told that admission turned away a cold start
-	// of partition part of deployment dep of tile — refused past the caps,
-	// or a background start deferred. ShouldRunPartition's encryption check
-	// mounted the person's volumes for that start, and nothing of theirs
-	// runs to use them: the data plane lets them go idle at once instead
+	// PartitionVolumes is how many encrypted volumes of their own a person's
+	// partition of deployment dep of c has: each has a process of its own that
+	// serves it, which counts as the partition's (partroom.go). nil: none.
+	PartitionVolumes func(c *registry.Component, dep string) int
+	// PartitionTurnedAway is told that nothing of partition part of
+	// deployment dep of tile runs, and that it was xbind's doing: admission
+	// turned a cold start away — refused past the caps, or a background start
+	// deferred — or its instance was stopped to make room. ShouldRunPartition's
+	// encryption check mounted the person's volumes for that start, or they
+	// served that instance: the data plane lets them go idle at once instead
 	// of keeping them mounted for the idle unmount's hour (I2). Called
 	// outside every runner lock. nil: they idle out as usual.
 	PartitionTurnedAway func(tile, dep, part string)
@@ -147,6 +152,12 @@ type partInfo struct {
 	passive         int       // tracked passive streams (SSE): no use, no eviction guard (03 §A.5)
 	lastInteractive time.Time // the last interactive request: in use for 2 min after
 	handoff         time.Time // the last EnsurePartition answer: not evicted for partitionHandoff after it (the proxy tracks it meanwhile)
+	// What it takes (partroom.go).
+	since   time.Time // when its latest generation was spawned
+	volumes int       // the encrypted volumes of its own (PartitionVolumes)
+	held    int64     // what its processes hold, bytes, as read at takeAt of generation takeOf
+	takeAt  time.Time
+	takeOf  *instance
 	// The spawn window (partstart.go): a generation past its gates and not
 	// yet installed, which a stop must reach too.
 	spawning chan struct{} // non-nil while a generation spawns; closed once the state holds it, or it stopped
@@ -300,8 +311,13 @@ func (r *Runner) ensurePartition(ctx context.Context, c *registry.Component, dep
 		return nil, err
 	}
 	defer release()
+	volumes := 0
+	if f := r.PartitionVolumes; f != nil {
+		volumes = f(c, dep)
+	}
 	s := r.partStateOf(c.Path, dep, part, pkey, uid)
 	s.mu.Lock()
+	s.pt.volumes = volumes
 	r.touchLocked(s, class)
 	s.mu.Unlock()
 	return r.ensureState(ctx, c, s)

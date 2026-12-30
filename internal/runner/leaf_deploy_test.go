@@ -52,6 +52,8 @@ func newFakeCgroup(caps cgroup.Limits) *fakeCgroup {
 }
 
 // Held is all the leaf's memory.
+func (f *fakeCgroup) Taken(name string) (int64, bool) { return f.Held(name) }
+
 func (f *fakeCgroup) Held(name string) (int64, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

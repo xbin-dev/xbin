@@ -136,8 +136,8 @@ type Limits struct {
 	// IdleStop is how long a person's partition may sit unused before xbind
 	// stops it. 0: a partition's default (ten minutes).
 	IdleStop time.Duration
-	// MaxRunning is how many people's partitions run at once. 0: the
-	// default derived from the host's memory.
+	// MaxRunning is how many people's partitions run at once. 0: as many as
+	// there is memory for, as of a tile.
 	MaxRunning int
 }
 

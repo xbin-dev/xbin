@@ -327,9 +327,9 @@ func (b *Broker) apiPartitionsList(w http.ResponseWriter, r *http.Request) {
 	if v := b.reviewedOnlyView(tile); v != nil {
 		out["reviewedOnly"] = v
 	}
+	totals := admin || person != "" && (b.mayManageTile(p, tile) || p.CanWriteTile(tile))
 	perTile, _ := b.PartitionCaps(tile)
-	defTile, _ := b.partitionCapDefaults()
-	out["limits"] = map[string]any{"maxRunning": setOr(perTile, defTile), "partitionBytes": b.PartitionBytes(tile)}
+	out["limits"] = limitsView(perTile, b.PartitionBytes(tile), b.partitionRoom(tile), totals)
 	// only the rows the caller sees are built: their own (their directory
 	// alone is read), or every person's for an admin
 	visible := []partitionRow{}
@@ -354,7 +354,7 @@ func (b *Broker) apiPartitionsList(w http.ResponseWriter, r *http.Request) {
 		visible = append(visible, mine...)
 	}
 	out["partitions"] = visible
-	if admin || person != "" && (b.mayManageTile(p, tile) || p.CanWriteTile(tile)) {
+	if totals {
 		out["totals"] = b.partitionTotals(tile)
 	}
 	if len(mine) > 0 || person != "" && p.CanReadTile(tile) {
@@ -376,17 +376,6 @@ func (b *Broker) apiPartitionsList(w http.ResponseWriter, r *http.Request) {
 		out["notices"] = b.noticesOf(person, tile)
 	}
 	server.WriteJSON(w, http.StatusOK, out)
-}
-
-// partitionCapDefaults is the runner's default caps (0 without one).
-func (b *Broker) partitionCapDefaults() (perTile, workspace int) {
-	b.plim.mu.Lock()
-	f := b.plim.defaults
-	b.plim.mu.Unlock()
-	if f == nil {
-		return 0, 0
-	}
-	return f()
 }
 
 // tileBindRows are the personal binds whose requester is tile — GET

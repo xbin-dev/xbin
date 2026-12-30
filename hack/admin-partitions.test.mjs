@@ -13,7 +13,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   modeName, specOf, stateWords, requestText, switchDeletes, deletesNothing, modeBody, wipedText, switchLines,
-  resetConfirm, partitionOp, regsParts, mailParts, runningParts, historyParts, limitsBody, tileNotes, bytesText, shortId,
+  resetConfirm, partitionOp, regsParts, mailParts, runningParts, historyParts, limitsBody, roomOf, tileNotes, bytesText, shortId,
   orphanWhy, purgeBodies, untrackedOf, withUntracked, when, zoneName,
 } from '../workspace-template/tiles/admin/tabs/partitions-view.js';
 import { timeText } from '../web/partitions-kit.js';
@@ -134,7 +134,21 @@ test('an overview row\'s flags', () => {
   });
   assert.deepEqual(notes.map((n) => n.kind), ['ok', 'warn', 'warn', 'info', 'warn', 'warn']);
   assert.equal(notes[3].text, 'global binds: llm → apps/llm-gw');
-  assert.match(notes[2].text, /^caps hit: evicted ×3/);
+  assert.match(notes[2].text, /^no room ×3: a quiet instance stopped for somebody else \(last /);
+  const hit = (kind) => tileNotes({ capsHit: { at: '2026-09-30T08:00:00Z', kind, count: 1 } })[0].text;
+  assert.match(hit('memory'), /memory was short/);
+  assert.match(hit('a-later-kind'), /^no room ×1: a-later-kind/, 'a kind this page doesn\'t know is shown as sent');
+});
+
+test('how many of a tile\'s people run at once', () => {
+  const memory = { maxRunning: 43, byMemory: true, running: 3, fits: 43, takesBytes: 512 * 1024 * 1024, budgetBytes: 1024 ** 3, eachBytes: 1, partitionBytes: 0 };
+  assert.deepEqual(roomOf(memory), { byMemory: true, fill: 0.5, parts: ['3 running', 'room for 40 more', '512 MB of 1.0 GB'] });
+  assert.deepEqual(roomOf({ ...memory, maxRunning: 6, byMemory: false }), { byMemory: false, fill: 0.5, parts: ['3 running', 'at once: 6', '512 MB of 1.0 GB'] });
+  assert.equal(roomOf({ ...memory, takesBytes: 3 * 1024 ** 3 }).fill, 1, 'over the share: a full gauge');
+  assert.equal(roomOf({ ...memory, maxRunning: 2 }).parts[1], 'room for 0 more', 'never fewer than none');
+  assert.deepEqual(roomOf({ maxRunning: 43, byMemory: true, partitionBytes: 0 }), { byMemory: true, fill: null, parts: ['room for 43'] }, 'who may not see how many run');
+  assert.equal(roomOf({ maxRunning: 6, partitionBytes: 0 }), null, 'an older xbind says a number alone');
+  assert.equal(roomOf(undefined), null);
 });
 
 test('a purge deletes exactly the orphans confirmed', () => {

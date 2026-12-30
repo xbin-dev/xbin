@@ -8,6 +8,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/runner"
 )
 
 // covers PD-18 S20 — POST /partitions/limits (plans/partitions 06 §6): an
@@ -18,7 +19,10 @@ import (
 // and the data plane through PartitionBytes.
 func TestPartitionLimitsAPI(t *testing.T) {
 	b, st := orgFixture(t) // apps/email is owned by org sales: carol is its admin
-	b.SetPartitionCapDefaults(func() (int, int) { return 6, 12 })
+	b.SetPartitionRoom(func(string) runner.PartitionRoom {
+		b.PartitionCaps("apps/email") // as the runner's does: none of the broker's locks is held
+		return runner.PartitionRoom{Tile: runner.PartitionRoomOf{Running: 2, Fits: 6, Takes: 40 << 20, Budget: 1 << 30}, All: runner.PartitionRoomOf{Running: 5, Fits: 12, Takes: 90 << 20, Budget: 2 << 30}, Each: 20 << 20}
+	})
 	if err := b.Reg.MutateWorkspace(func(ws *registry.WorkspaceManifest) {
 		ws.Grants = append(ws.Grants, registry.Grant{From: "apps/calendar", Target: "xbin", Role: "admin"})
 	}); err != nil {

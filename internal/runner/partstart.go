@@ -102,7 +102,7 @@ func (r *Runner) partSpawned(s *state, v *registry.Component, inst *instance, er
 	gone, window := s.gone, s.pt.spawning
 	s.pt.spawning, s.pt.token = nil, ""
 	if !gone && inst != nil {
-		s.pt.starting = inst
+		s.pt.starting, s.pt.since = inst, r.now()
 	}
 	s.mu.Unlock()
 	if gone && inst != nil {

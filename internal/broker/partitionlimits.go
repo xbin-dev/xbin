@@ -3,16 +3,17 @@ package broker
 // partitionlimits.go — the limits of people's partitions (plans/partitions
 // 03 §A.5, §B.7, 06 §6; PD-18): how many of a tile's user partitions run at
 // once, how many run in the whole workspace, and how much data one
-// partition of a tile may hold. The runner derives the running caps from
-// host memory; an admin may set others, and a tile manager may lower their
-// own tile's (never above what an admin set or the default).
+// partition of a tile may hold. The memory that they take limits them; an
+// admin may set numbers in its place, and a tile manager may lower their own
+// tile's (never above what an admin set, or what there is memory for then).
 //
 //	POST /api/xbin/partitions/limits {tile?, maxRunning?, partitionBytes?}
 //
 // Without a tile it sets the workspace's cap (maxRunning; admin only). With
 // one it sets that tile's per-tile cap and per-partition byte ceiling: an
 // admin's value, or a tile manager's lower one. 0 clears a value (back to
-// the admin's, or the default). The answer is the effective limits.
+// the admin's, or to memory). The answer is the effective limits
+// (partitionroom.go).
 //
 // Kept in data/partition-limits.json (xbind's own, beside the other
 // workspace files, never under a tile's partition data so a mode switch
@@ -35,6 +36,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/fsutil"
+	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/server"
 )
 
@@ -66,18 +68,10 @@ type limitsDoc struct {
 
 // partitionLimits is the store; the zero value is ready.
 type partitionLimits struct {
-	mu       sync.Mutex
-	doc      *limitsDoc                      // nil: not read yet
-	bad      error                           // why the file can't be read
-	defaults func() (perTile, workspace int) // the runner's defaults (boot); nil = unknown
-}
-
-// SetPartitionCapDefaults installs the running caps that apply where no
-// limit is set: the runner's, derived from memory (boot).
-func (b *Broker) SetPartitionCapDefaults(f func() (perTile, workspace int)) {
-	b.plim.mu.Lock()
-	b.plim.defaults = f
-	b.plim.mu.Unlock()
+	mu   sync.Mutex
+	doc  *limitsDoc                             // nil: not read yet
+	bad  error                                  // why the file can't be read
+	room func(tile string) runner.PartitionRoom // the runner's (partitionroom.go); nil = unknown
 }
 
 // limits is the document: read once, and again on every call while it
@@ -133,8 +127,8 @@ func (d *limitsDoc) effective(tile string) limitSet {
 }
 
 // PartitionCaps answers the running caps set for tile's user partitions and
-// the workspace's, 0 where none is (the runner's default applies): the
-// runner's PartitionCapsFor.
+// the workspace's, 0 where none is (memory decides): the runner's
+// PartitionCapsFor.
 func (b *Broker) PartitionCaps(tile string) (perTile, workspace int) {
 	b.plim.mu.Lock()
 	defer b.plim.mu.Unlock()
@@ -217,6 +211,7 @@ func (b *Broker) apiPartitionLimits(w http.ResponseWriter, r *http.Request) {
 // setPartitionLimits applies body — as an admin's values, or a tile
 // manager's lowering — and saves the file.
 func (b *Broker) setPartitionLimits(body limitsBody, admin bool) (map[string]any, int, error) {
+	room := b.partitionRoom(body.Tile) // before the lock
 	l := &b.plim
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -228,10 +223,6 @@ func (b *Broker) setPartitionLimits(body limitsBody, admin bool) (map[string]any
 	next.Tiles = map[string]tileLimits{}
 	for k, v := range cur.Tiles {
 		next.Tiles[k] = v
-	}
-	defTile, defWS := 0, 0
-	if l.defaults != nil {
-		defTile, defWS = l.defaults()
 	}
 	switch {
 	case body.Tile == "":
@@ -252,8 +243,12 @@ func (b *Broker) setPartitionLimits(body limitsBody, admin bool) (map[string]any
 			lw = *t.Lowered
 		}
 		if n := body.MaxRunning; n != nil {
-			if ceil := lowerOf(t.MaxRunning, defTile); *n > 0 && ceil > 0 && *n > ceil {
-				return nil, http.StatusForbidden, fmt.Errorf("a tile manager may only lower maxRunning: at most %d", ceil)
+			if ceil := lowerOf(t.MaxRunning, room.Tile.Fits); *n > 0 && ceil > 0 && *n > ceil {
+				why := ""
+				if ceil != t.MaxRunning {
+					why = " now (there is memory for no more)"
+				}
+				return nil, http.StatusForbidden, fmt.Errorf("a tile manager may only lower maxRunning: at most %d%s", ceil, why)
 			}
 			lw.MaxRunning = *n
 		}
@@ -287,12 +282,12 @@ func (b *Broker) setPartitionLimits(body limitsBody, admin bool) (map[string]any
 	l.doc = &next
 	eff := next.effective(body.Tile)
 	view := map[string]any{
-		"workspace": map[string]any{"maxRunning": setOr(next.Workspace.MaxRunning, defWS)},
-		"defaults":  map[string]any{"maxRunning": defTile, "workspaceMaxRunning": defWS},
+		"workspace": runningView(next.Workspace.MaxRunning, room.All, admin),
+		"defaults":  map[string]any{"maxRunning": room.Tile.Fits, "workspaceMaxRunning": room.All.Fits},
 	}
 	if body.Tile != "" {
 		view["tile"] = body.Tile
-		view["limits"] = map[string]any{"maxRunning": setOr(eff.MaxRunning, defTile), "partitionBytes": eff.PartitionBytes}
+		view["limits"] = limitsView(eff.MaxRunning, eff.PartitionBytes, room, true)
 	}
 	return view, http.StatusOK, nil
 }

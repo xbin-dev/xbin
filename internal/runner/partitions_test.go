@@ -318,7 +318,7 @@ func TestEnsurePartitionGates(t *testing.T) {
 
 // covers PD-18 PD-35 C4 C5 S20 — TestPartitionAdmission (03 §A.5).
 func TestPartitionAdmission(t *testing.T) {
-	t.Run("caps from memory", func(t *testing.T) {
+	t.Run("how many start in any case", func(t *testing.T) { // as many as before they were weighed (partroom_test.go)
 		for _, tc := range []struct {
 			mem       int64
 			tile, all int
@@ -332,18 +332,9 @@ func TestPartitionAdmission(t *testing.T) {
 			{64 << 30, 32, 128},
 			{0, 4, 8},
 		} {
-			if tl, ws := partitionCapsFrom(tc.mem); tl != tc.tile || ws != tc.all {
-				t.Errorf("caps(%d MiB) = %d/%d, want %d/%d", tc.mem>>20, tl, ws, tc.tile, tc.all)
+			if tl, ws := partitionLeast(tc.mem); tl != tc.tile || ws != tc.all {
+				t.Errorf("least(%d MiB) = %d/%d, want %d/%d", tc.mem>>20, tl, ws, tc.tile, tc.all)
 			}
-		}
-		w := newPartWorld(t, userGlobal, registry.Manifest{})
-		w.r.parts.adm.memTotal.Store(4 << 30)
-		if tl, ws := w.r.partitionCaps("apps/x"); tl != 10 || ws != 21 {
-			t.Errorf("the runner's caps on 4 GiB: %d/%d", tl, ws)
-		}
-		w.r.PartitionCapsFor = func(string) (int, int) { return 9, 0 } // an admin's tile cap
-		if tl, ws := w.r.partitionCaps("apps/x"); tl != 9 || ws != 21 {
-			t.Errorf("with an override: %d/%d, want 9/21", tl, ws)
 		}
 	})
 

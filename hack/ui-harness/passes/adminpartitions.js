@@ -202,12 +202,17 @@ async function adminPartitions(browser) {
       `stop: dev1's instance, from its row (${sr.status()} ${sr.request().postData()})`);
     await A.page.unroute(isTileListing, stubRunning);
 
-    // limits
+    // limits: memory decides until somebody sets a number; how many run and how many more fit show either way
+    const room = async (by) => (await view.locator(`[data-pt-room="${by}"]`).innerText()).replace(/\s+/g, ' ');
+    const byMemory = await room('memory');
+    check(/\d+ running .*room for \d+ more .*\d.* of \d/.test(byMemory) && await view.locator('[data-pt-room] .pt-gauge').count() === 1,
+      `nobody set a number: room for its people by the memory they take, with a gauge (${byMemory})`);
     await view.locator('[data-pt-limits-edit]').click();
     await view.locator('input[name="maxRunning"]').fill('2');
     await view.locator('[data-pt-limits] button[type="submit"]').click();
     await until(async () => (await view.locator('[data-pt-limits]').innerText()).includes('at once: 2'), 'the limit saved');
-    check(true, 'the limits save: 2 people\'s instances at once');
+    const byNumber = await room('number');
+    check(/\d+ running .*at once: 2/.test(byNumber), `the limits save: 2 people's instances at once (${byNumber})`);
     // reviewed code only: refused while the primary isn't protected (the reason shows)
     await view.locator('[data-pt-reviewed-switch]').click();
     const err = A.page.locator('bx-admin').locator('.err').first();
