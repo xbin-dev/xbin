@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -58,23 +57,16 @@ func serving(pid int) (cipher string, ok bool) {
 //
 // A command line is anybody's to write, and in single-uid mode a sandbox's
 // processes are xbind's uid: a decoy in a terminal made every mount of the
-// view wait for it and signal it, 15 s each (sweep 2026-11-27, L4). The pid
-// namespace is not: xbind starts gocryptfs itself, in its own, and every
-// sandbox runs in a new one (sandbox.Launch: CLONE_NEWPID), so a process in
-// any other is never a view's daemon.
+// view wait for it and signal it, 15 s each (sweep 2026-11-27, L4). So only
+// xbind's own processes are read at all. Reading another's can also be made to
+// hang for good: a page fault on a file system that its owner serves himself,
+// and doesn't answer for, does that.
 func daemonOf(pid int, ours func(cipher string) bool) *daemon {
+	if !own(pid) || pid == os.Getpid() {
+		return nil
+	}
 	cipher, ok := serving(pid)
-	if !ok || !ours(cipher) || pid == os.Getpid() {
-		return nil
-	}
-	if fi, err := os.Stat(filepath.Join("/proc", strconv.Itoa(pid))); err != nil || fi.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) {
-		return nil
-	}
-	if !inOurPidNS(pid) {
-		// a decoy in a sandbox — or a gocryptfs another xbind started on
-		// the same ciphertext, which this one can neither tell from a
-		// decoy nor end: one daemon per ciphertext can't be held then
-		slog.Warn("resource encryption: a process in another pid namespace looks like a gocryptfs serving this view's ciphertext; ignored — if another xbind serves this workspace, stop it", "pid", pid, "cipher", cipher)
+	if !ok || !ours(cipher) {
 		return nil
 	}
 	fd, err := unix.PidfdOpen(pid, 0)
@@ -85,21 +77,28 @@ func daemonOf(pid int, ours func(cipher string) bool) *daemon {
 		fd = -1 // before Linux 5.3
 	}
 	d := &daemon{pid: pid, fd: fd, cipher: cipher}
-	if c, ok := serving(pid); !ok || c != cipher || !inOurPidNS(pid) { // the number was another process's by the time the pidfd was opened
+	if c, ok := serving(pid); !ok || c != cipher || !own(pid) { // the number was another process's by the time the pidfd was opened
 		d.Forget()
 		return nil
 	}
 	return d
 }
 
-// inOurPidNS reports whether process pid runs in xbind's own pid namespace.
-func inOurPidNS(pid int) bool {
-	own, err := os.Stat("/proc/self/ns/pid")
+// own reports whether process pid is of xbind's uid and in xbind's own pid
+// namespace, where xbind starts gocryptfs. Every sandbox runs in a new one
+// (sandbox.Launch: CLONE_NEWPID).
+func own(pid int) bool {
+	proc := "/proc/" + strconv.Itoa(pid)
+	fi, err := os.Stat(proc)
+	if err != nil || fi.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) {
+		return false
+	}
+	mine, err := os.Stat("/proc/self/ns/pid")
 	if err != nil {
 		return false
 	}
-	fi, err := os.Stat(filepath.Join("/proc", strconv.Itoa(pid), "ns", "pid"))
-	return err == nil && os.SameFile(fi, own)
+	its, err := os.Stat(proc + "/ns/pid")
+	return err == nil && os.SameFile(its, mine)
 }
 
 // daemonAfter finds the daemon of cipher that the gocryptfs with the number
