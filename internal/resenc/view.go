@@ -52,7 +52,6 @@ func (m *Manager) mountAlone(v Volume, cipher, dir string) (done func() error, e
 	}
 	vol.holds[h] = true
 	m.volumes[dir] = vol // under its folder's path, which is no volume's key
-	m.out(m.swept.Wait)  // or it could be taken for an earlier xbind's
 	err = m.mount(h, v)
 	vol.let()
 	if err != nil {

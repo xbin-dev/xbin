@@ -56,7 +56,8 @@ type Server interface {
 	// End ends it, whoever uses its view: all they have open fails from then
 	// on. An error means that it still runs.
 	End() error
-	// Users names the processes that have its view mounted, for the log.
+	// Users names some of the processes that have its view, for the log. It
+	// takes a second at most, and may find none.
 	Users() []string
 	// Forget lets go of what asking about it takes. It is called last.
 	Forget()

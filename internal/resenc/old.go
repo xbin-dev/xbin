@@ -105,7 +105,7 @@ func (m *Manager) Unmount(scopeKey, name string) error {
 	}
 	for _, l := range m.settle(vol, exitGrace) {
 		l.said = true // it was taken from who has it: he counts, only nobody asked
-		slog.Warn("resource encryption: a gocryptfs still runs after its view was unmounted; the view's next mount ends it first", "volume", vol.key, "by", l.server.Users())
+		slog.Warn("resource encryption: a gocryptfs still runs after its view was unmounted; the view's next mount ends it first", "volume", vol.key)
 	}
 	return nil
 }

@@ -124,14 +124,7 @@ func (m *Manager) empty(vol *volume) error {
 	if len(still) == 0 {
 		return nil
 	}
-	m.uncounted(vol, still)
-	by := "a program that xbind doesn't know of"
-	for _, l := range still {
-		if users := l.server.Users(); len(users) > 0 {
-			by = strings.Join(users, ", ")
-		}
-	}
-	return fmt.Errorf("%s is still in use by %s, so nothing was touched", vol.key, by)
+	return fmt.Errorf("%s is still in use by %s, so nothing was touched", vol.key, m.uncounted(vol, still))
 }
 
 // nothingMounted is an error if something is mounted in folders all the same:

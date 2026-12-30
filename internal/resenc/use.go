@@ -307,9 +307,6 @@ func (m *Manager) open(h *Held, v Volume, wait time.Duration) (err error) {
 			return err
 		}
 	}
-	if m.out(func() { err = m.alone(vol) }); err != nil {
-		return err
-	}
 	if err := m.mount(h, v); err != nil {
 		return err
 	}
@@ -357,7 +354,8 @@ func (m *Manager) mount(h *Held, v Volume) error {
 	var pw string
 	var err error
 	m.out(func() {
-		if pw, err = m.password(v.Label); err == nil { // (a sealed vault says no before anybody waits)
+		if pw, err = m.password(v.Label); err == nil { // first: a sealed vault says no before anybody waits
+			err = m.alone(vol)
 			kind = kindOf(vol.cipher)
 		}
 	})
@@ -468,7 +466,7 @@ func (m *Manager) settle(vol *volume, within time.Duration) (still []*leftover) 
 // free): the next mount would be the second one, and two destroy it. One that
 // doesn't end by itself is ended, under whoever still uses it.
 func (m *Manager) alone(vol *volume) error {
-	m.swept.Wait() // an earlier xbind's is one, too
+	m.swept.Wait() // an earlier xbind's is one, too, or takes this mount for one
 	still := m.settle(vol, exitGrace)
 	if len(still) == 0 {
 		return nil
@@ -484,18 +482,22 @@ func (m *Manager) alone(vol *volume) error {
 }
 
 // uncounted says, once for each, that a gocryptfs serves on although nobody
-// has its view (Lost).
-func (m *Manager) uncounted(vol *volume, still []*leftover) {
+// has its view (Lost), and answers who that is.
+func (m *Manager) uncounted(vol *volume, still []*leftover) (by string) {
+	by = "a program that xbind doesn't know"
 	for _, l := range still {
-		if l.said {
-			continue
+		if users := l.server.Users(); len(users) > 0 {
+			by = strings.Join(users, ", ")
 		}
-		l.said = true
-		m.mu.Lock()
-		m.lost++
-		m.mu.Unlock()
-		slog.Error("resource encryption: a volume that was unmounted is still in use by somebody xbind doesn't count; its next mount ends that", "volume", vol.key, "by", l.server.Users())
+		if !l.said {
+			l.said = true
+			m.mu.Lock()
+			m.lost++
+			m.mu.Unlock()
+			slog.Error("resource encryption: a volume that was unmounted is still in use by somebody xbind doesn't count; its next mount ends that", "volume", vol.key, "by", by)
+		}
 	}
+	return by
 }
 
 // out runs f with mu free, for who holds it: f takes its time, or calls out.

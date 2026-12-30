@@ -85,7 +85,10 @@ func (m *Manager) end(vol *volume) error {
 		}
 	}
 	for _, l := range m.settle(vol, exitGrace) {
-		slog.Warn("resource encryption: ending a view that is still in use", "volume", vol.key, "by", l.server.Users())
+		m.mu.Lock()
+		by := names(vol.users())
+		m.mu.Unlock()
+		slog.Warn("resource encryption: ending a view that is still in use", "volume", vol.key, "by", by)
 		errs = append(errs, l.server.End())
 	}
 	m.settle(vol, 0)
@@ -124,7 +127,7 @@ func (m *Manager) RecoverStale() {
 			}
 			for _, s := range servers {
 				if !s.Wait(max(0, time.Until(end))) {
-					slog.Warn("resource encryption: ending a gocryptfs that an earlier xbind left", "cipher", cipher, "by", s.Users())
+					slog.Warn("resource encryption: ending a gocryptfs that an earlier xbind left", "cipher", cipher)
 					if err := s.End(); err != nil {
 						slog.Error("resource encryption: a gocryptfs that an earlier xbind left doesn't end, so its volume can't be mounted", "cipher", cipher, "err", err)
 						if ours {

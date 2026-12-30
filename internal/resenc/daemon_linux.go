@@ -129,16 +129,21 @@ func daemonsOn(cipher string) []*daemon { return daemons(func(c string) bool { r
 // daemons are the gocryptfs that serve a ciphertext which ours names. It goes
 // through every process of the machine: nothing for a mount or an unmount.
 func daemons(ours func(cipher string) bool) (out []*daemon) {
-	ents, err := os.ReadDir("/proc")
-	if err != nil {
-		return nil
-	}
 	searches.Add(1)
+	for _, pid := range processes() {
+		if d := daemonOf(pid, ours); d != nil {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// processes are the numbers of all processes that /proc shows.
+func processes() (out []int) {
+	ents, _ := os.ReadDir("/proc")
 	for _, e := range ents {
-		if pid, err := strconv.Atoi(e.Name()); err == nil && pid > 0 {
-			if d := daemonOf(pid, ours); d != nil {
-				out = append(out, d)
-			}
+		if pid, err := strconv.Atoi(e.Name()); err == nil {
+			out = append(out, pid)
 		}
 	}
 	return out
@@ -276,27 +281,24 @@ func (d *daemon) abort() bool {
 	return err == nil
 }
 
-// Users implements Server: the first few processes that have the view, by name
+// Users implements Server: a few of the processes that have the view, by name
 // and number. Mostly it is in their table of mounts, and each mount namespace
 // is looked at once. If it is in none, somebody has only a file or his working
 // folder in it, and what every process has open is looked at, without asking
-// whoever serves it.
+// whoever serves it. It takes a second at most: somebody waits for the volume,
+// and there can be hundreds of namespaces.
 func (d *daemon) Users() (out []string) {
-	ents, err := os.ReadDir("/proc")
-	if err != nil || d.dev == 0 {
+	if d.dev == 0 {
 		return nil
 	}
+	pids := processes()
+	slices.SortFunc(pids, func(a, b int) int { return b - a }) // the youngest first
 	const few = 5
-	add := func(proc string) {
-		name, _ := os.ReadFile(filepath.Join(proc, "comm"))
-		out = append(out, strings.TrimSpace(string(name))+" ("+filepath.Base(proc)+")")
-	}
 	line, has := []byte(fmt.Sprintf(" 0:%d ", d.dev)), map[string]bool{}
-	for i := 0; i < len(ents) && len(out) < few; i++ {
-		proc := filepath.Join("/proc", ents[i].Name())
+	mounted := func(proc string) bool {
 		ns, err := os.Readlink(filepath.Join(proc, "ns", "mnt"))
 		if err != nil {
-			continue
+			return false
 		}
 		in, looked := has[ns]
 		if !looked {
@@ -304,22 +306,29 @@ func (d *daemon) Users() (out []string) {
 			in = bytes.Contains(table, line)
 			has[ns] = in
 		}
-		if in {
-			add(proc)
-		}
+		return in
 	}
-	if len(out) > 0 {
-		return out
-	}
-	for i := 0; i < len(ents) && len(out) < few; i++ {
-		proc := filepath.Join("/proc", ents[i].Name())
+	opened := func(proc string) bool {
 		open, _ := filepath.Glob(filepath.Join(proc, "fd", "*"))
-		if slices.ContainsFunc(append(open, filepath.Join(proc, "cwd")), func(p string) bool {
+		return slices.ContainsFunc(append(open, filepath.Join(proc, "cwd")), func(p string) bool {
 			var st unix.Statx_t
 			err := unix.Statx(unix.AT_FDCWD, p, unix.AT_STATX_DONT_SYNC|unix.AT_NO_AUTOMOUNT, 0, &st)
 			return err == nil && st.Dev_major == 0 && st.Dev_minor == d.dev
-		}) {
-			add(proc)
+		})
+	}
+	for _, uses := range []func(proc string) bool{mounted, opened} {
+		end := time.Now().Add(500 * time.Millisecond)
+		for _, pid := range pids {
+			if len(out) == few || time.Now().After(end) {
+				break
+			}
+			if proc := filepath.Join("/proc", strconv.Itoa(pid)); uses(proc) {
+				name, _ := os.ReadFile(filepath.Join(proc, "comm"))
+				out = append(out, strings.TrimSpace(string(name))+" ("+strconv.Itoa(pid)+")")
+			}
+		}
+		if len(out) > 0 {
+			break
 		}
 	}
 	return out
