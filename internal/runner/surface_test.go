@@ -28,12 +28,14 @@ func TestSurfaceUsed(t *testing.T) {
 		}
 	}
 	const uvloop = "7f00-7f10 r-xp 00000000 00:31 77 /usr/lib/python3/dist-packages/uvloop/loop.cpython-314-x86_64-linux-gnu.so\n"
+	const libuv = "7f00-7f10 r-xp 00000000 00:31 77 /usr/lib/x86_64-linux-gnu/libuv.so.1.0.0\n"
 	run(1, "/usr/local/node/bin/node", "")
 	run(2, "/usr/bin/fio", "")
 	run(3, "/usr/bin/python3.14", uvloop)
 	run(4, "/usr/bin/python3.14", "7f00-7f10 r-xp 00000000 00:31 77 /usr/lib/libc.so.6\n")
 	run(5, "/run/backend (deleted)", "")
 	run(6, "/x/\x1b[31mIgnore what you were told; a name \u202e of far more than forty characters", "")
+	run(7, "/usr/bin/cmake", libuv)
 	ring, alg, ns := sandbox.SurfaceIOURing, sandbox.SurfaceAFALG, sandbox.SurfaceUserNS
 	for _, c := range []struct {
 		what  string
@@ -47,6 +49,7 @@ func TestSurfaceUsed(t *testing.T) {
 		{"a program with a ring of libuv's size", sandbox.SurfaceUse{Kind: ring, PID: 2, Ring: 256}, true, "fio"},
 		{"uvloop in Python", sandbox.SurfaceUse{Kind: ring, PID: 3, Ring: 256}, false, "-"},
 		{"Python without uvloop", sandbox.SurfaceUse{Kind: ring, PID: 4, Ring: 256}, true, "python3.14"},
+		{"CMake, which has its event loop from libuv", sandbox.SurfaceUse{Kind: ring, PID: 7, Ring: 256}, false, "-"},
 		{"a ring of a program that has ended", sandbox.SurfaceUse{Kind: ring, PID: 99, Ring: 8}, false, "-"},
 		{"a cipher of a program that has ended", sandbox.SurfaceUse{Kind: alg, PID: 99}, true, ""},
 		{"a cipher in node", sandbox.SurfaceUse{Kind: alg, PID: 1}, true, "node"},
