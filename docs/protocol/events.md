@@ -21,7 +21,9 @@ GET    /ws/events?frame=<token>    WebSocket upgrade → the event stream (below
 Auth: cookie (owner), a bearer session (`Authorization: Bearer` — the xbin
 app's own socket, with its device session: the human's events, never handed
 to a tile; D99) or `?frame=<frame-token>` (element; standalone — no cookie
-required). JSON text frames:
+required). A client is subscribed before its handshake is answered: open the
+socket, then read what you show, and no change falls in between. JSON text
+frames:
 
 ```jsonc
 {"type":"reload","component":"apps/thing"}          // source changed
