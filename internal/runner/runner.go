@@ -179,9 +179,7 @@ type Runner struct {
 	// gateway port → host dial target): a terminator tile's ingress-forward
 	// socket, a stream interface's provider port. nil/empty = none.
 	IngressFwd func(c *registry.Component) map[int]string
-	// NetLinks returns a component's lan-ingress legs into provider tiles
-	// (plans/ingress.md ING-6). nil = none.
-	NetLinks func(c *registry.Component) []sandbox.NetLink
+	NetLinks   func(c *registry.Component) []sandbox.NetLink // its lan-ingress legs into provider tiles (plans/ingress.md ING-6); nil = none
 	// Published + HairpinDial wire split-horizon resolution for published
 	// hostnames into each egress relay (plans/ingress.md ING-6): DNS answers
 	// published names with the hairpin VIP, and VIP flows dial the ingress
