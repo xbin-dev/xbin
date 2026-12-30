@@ -13,12 +13,14 @@ package runner
 // nobody about and which misses what happens while xbind is down. Whatever is
 // unreadable, missing, unknown or in doubt means one thing: build.
 //
-// What a file is now is told by its size, its times and its inode. The time
-// of its last change (ctime) is the one that no program can put back. It is
-// as exact as the clock it comes from: a file that changed while the build
-// ran, or in the last moment before it, can have changed after the build read
-// it and look the same, so such a build is not written down and the next
-// start builds once more.
+// What a file is now is told by its size, its times and its inode, and what a
+// directory is by its names as well. The time of the last change (ctime) is
+// the one that no program can put back. It is as exact as the clock it comes
+// from: a file that changed while the build ran, or in the last moment before
+// it, can have changed after the build read it and look the same, so such a
+// build is not written down and the next start builds once more. (One change
+// has no time of its own: a write through a mapping that a program keeps
+// open, until the kernel has written the page back. Editors don't write so.)
 //
 // Not here: sealed components, checkpoints and a release's own builds, which
 // have rules of their own (build.go, buildcheckpoint.go, stock.go), an xbind
