@@ -153,11 +153,15 @@ func (a sheetArea) inChart() string {
 // ref is what a chart has for some cells: a range, several with commas between
 // them, or a name that the workbook gives to some.
 func (c *chartMaker) ref(s string) (string, error) {
-	s = strings.TrimSpace(s)
+	s = strings.TrimLeft(strings.TrimSpace(s), "= ")
 	for _, d := range c.f.GetDefinedName() {
-		if strings.EqualFold(d.Name, strings.TrimLeft(s, "= ")) {
-			return "[0]!" + d.Name, nil
+		if !strings.EqualFold(d.Name, s[strings.LastIndexByte(s, '!')+1:]) {
+			continue
 		}
+		if on := c.w.named(d.Scope); on != "" { // (one that this sheet alone has)
+			return "'" + strings.ReplaceAll(on, "'", "''") + "'!" + d.Name, nil
+		}
+		return "[0]!" + d.Name, nil
 	}
 	var all []string
 	for _, x := range splitAreas(s) {
@@ -175,7 +179,6 @@ func (c *chartMaker) ref(s string) (string, error) {
 
 // splitAreas parts A1:A3,'x,y'!B1:B3, in brackets or not.
 func splitAreas(s string) (out []string) {
-	s = strings.TrimLeft(s, "= ")
 	if strings.HasPrefix(s, "(") && strings.HasSuffix(s, ")") {
 		s = s[1 : len(s)-1]
 	}
