@@ -8,7 +8,7 @@ import { gauges } from './capacity-model.js';
 const pct = (x) => `${(x * 100).toFixed(2)}%`;
 
 const gauge = (g) => html`<div class="cap-g ${g.tone}" data-cap=${g.id} data-cap-tone=${g.tone || 'ok'} role="meter" aria-label=${g.label}
-    aria-valuemin="0" aria-valuemax="100" aria-valuenow=${Math.round(g.fill * 100)} aria-valuetext=${g.aria} title=${g.title}>
+    aria-valuemin="0" aria-valuemax="100" aria-valuenow=${Math.round(g.fill * 100)} aria-valuetext=${g.aria} title=${g.title || nothing}>
   <div class="cap-h"><span class="l">${g.label}</span><span class="v"><b>${g.now}</b>${g.of ? html` <span>/ ${g.of}</span>` : nothing}</span></div>
   <div class="cap-b ${g.open ? 'open' : ''}" aria-hidden="true">
     <div class="cap-t"><i class="f" style=${g.fill ? `width:${pct(g.fill)}` : 'width:0;min-width:0'}></i>${g.rest ? html`<i class="f rest" style=${`left:${pct(g.fill)};width:${pct(g.rest)}`}></i>` : nothing}</div>

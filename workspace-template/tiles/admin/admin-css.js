@@ -617,8 +617,6 @@ export const capacityCss = css`
       color: var(--bx-muted); font-variant-numeric: tabular-nums; }
     .cap-w > span { white-space: nowrap; }
     .cap-w .x.warn { color: var(--bx-warn); }
-    /* two a row (a phone): an odd last one takes the row */
-    @media (max-width: 495px) { .cap-g:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 `;
 
 // a session on several tiles, in both of the runtime group's lists (tabs/several.js, D441)
