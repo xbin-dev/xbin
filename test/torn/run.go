@@ -1,0 +1,347 @@
+package main
+
+// A run: record the workloads, make the states, have them judged, count.
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+)
+
+// task is a workload with a setting.
+type task struct {
+	w   *workload
+	set setting
+}
+
+func (t task) String() string { return t.w.name + ", " + t.set.String() }
+
+// options of a run.
+type options struct {
+	prog, old *program
+	kind      helperKind
+	jobs      int    // so many states at once
+	most      int    // states of one task, about
+	mixes     int    // random mixtures at each moment
+	seed      uint64 // for them
+	again     int    // of each task so many states get a second cut, during the recovery
+	oldEvery  int    // every so many-th state is given to the old program too
+	keep      string // a folder for the bad ones
+	keepEach  int    // so many of each kind and task
+	dir       string // for our files
+
+	round int
+	mu    sync.Mutex
+	kept  map[string]int // kind and task -> how many were kept
+}
+
+// outcome is a judged state.
+type outcome struct {
+	v      verdict
+	kind   string // of the cut
+	broken string
+	how    string
+	kept   string   // the folder it was kept in
+	held   []string // what its databases were found to hold
+}
+
+// result is what came of a task.
+type result struct {
+	task
+	from  *start // where it begins: with a state of another task
+	after string // that state, in words
+	outs  []outcome
+	steps []stepSyncs
+	err   error
+
+	states []*state
+	cut    *cutter
+}
+
+// job is one state on its way to a worker.
+type job struct {
+	c    *cutter
+	s    *state
+	good map[int]map[uint64]bool
+	res  *result
+	n    int
+	wg   *sync.WaitGroup
+}
+
+// run judges all tasks, then cuts again in the middle of the recovery from
+// some of the states of those that allow it.
+func run(o *options, tasks []task) ([]*result, error) {
+	results := make([]*result, len(tasks))
+	for i, t := range tasks {
+		results[i] = &result{task: t}
+	}
+	if err := o.judgeAll(results, o.most); err != nil || o.again == 0 {
+		return results, err
+	}
+	var again []*result
+	for _, r := range results {
+		if r.err == nil && !r.set.shaky() {
+			more, err := o.again2(r)
+			if err != nil {
+				return results, err
+			}
+			again = append(again, more...)
+		}
+	}
+	err := o.judgeAll(again, o.most/4)
+	return append(results, again...), err
+}
+
+// again2 makes tasks of some states of r that were found right: preferably
+// of those in which something can't be read, for there the program has most
+// to do before it can serve them.
+func (o *options) again2(r *result) (out []*result, err error) {
+	var torn, whole []int
+	for i := range r.outs {
+		switch v := &r.outs[i]; {
+		case v.v.kind != right || r.states[i].half:
+		case v.broken == "nothing" || v.broken == "":
+			whole = append(whole, i)
+		default:
+			torn = append(torn, i)
+		}
+	}
+	pick := func(from []int, n int) (some []int) {
+		for i := range min(n, len(from)) {
+			some = append(some, from[i*len(from)/min(n, len(from))])
+		}
+		return some
+	}
+	chosen := pick(torn, o.again*3/4+1)
+	chosen = append(chosen, pick(whole, o.again-len(chosen))...)
+	for _, i := range chosen {
+		st := &start{files: r.states[i].files}
+		for n, d := range r.cut.r.dbs {
+			at := -1
+			for k, b := range d.bounds { // the last with this content: they are the same to everybody
+				if b.Content == r.outs[i].held[n] && k <= r.states[i].allow[n].Hi {
+					at = k
+				}
+			}
+			if at < 0 {
+				return nil, fmt.Errorf("%v: a right state holds what nobody knows", r.task)
+			}
+			db, err := d.at(at)
+			if err != nil {
+				return nil, err
+			}
+			st.dbs = append(st.dbs, db)
+		}
+		out = append(out, &result{task: task{reopen, r.set}, from: st, after: fmt.Sprintf("%v, %s", r.task, r.states[i].how)})
+	}
+	return out, nil
+}
+
+// judgeAll records each of the tasks, makes about most states of it and has
+// them judged, jobs at once.
+func (o *options) judgeAll(results []*result, most int) error {
+	o.round++
+	jobs := make(chan job, 4*o.jobs)
+	var workers sync.WaitGroup
+	var bad atomic.Pointer[error]
+	for i := range o.jobs {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			dir := filepath.Join(o.dir, fmt.Sprintf("w%d-%d", o.round, i))
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				bad.CompareAndSwap(nil, &err)
+			}
+			w := &worker{dir: dir, prog: o.prog, kind: o.kind}
+			for j := range jobs {
+				if bad.Load() == nil {
+					if err := o.judge(w, j); err != nil {
+						bad.CompareAndSwap(nil, &err)
+					}
+				}
+				j.wg.Done()
+			}
+			if w.h != nil {
+				w.h.stop()
+			}
+		}()
+	}
+	var recorders sync.WaitGroup
+	room := make(chan bool, max(1, min(o.jobs, 48)))
+	for i, res := range results {
+		recorders.Add(1)
+		go func() {
+			defer recorders.Done()
+			room <- true
+			js, err := o.prepare(res, most, filepath.Join(o.dir, fmt.Sprintf("r%d-%d", o.round, i)))
+			<-room
+			if err != nil {
+				res.err = err
+				return
+			}
+			var wg sync.WaitGroup
+			wg.Add(len(js))
+			for _, j := range js {
+				j.wg = &wg
+				jobs <- j
+			}
+			wg.Wait()
+			if o.again == 0 || res.from != nil {
+				res.states, res.cut = nil, nil // let it go
+			}
+		}()
+	}
+	recorders.Wait()
+	close(jobs)
+	workers.Wait()
+	if err := bad.Load(); err != nil {
+		return *err
+	}
+	return nil
+}
+
+// prepare records a task and makes its states.
+func (o *options) prepare(res *result, most int, dir string) ([]job, error) {
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		return nil, err
+	}
+	r, err := record(o.prog, o.kind, res.w, res.set, dir, res.from)
+	os.RemoveAll(dir)
+	if err != nil {
+		return nil, err
+	}
+	c := &cutter{r: r, roles: r.rolesOf(), mixes: o.mixes, seed: o.seed ^ seedOf(res.String()+res.after)}
+	res.states, res.cut = c.make(most), c
+	res.outs = make([]outcome, len(res.states))
+	res.steps = c.syncs()
+	good := r.goodBlocks()
+	js := make([]job, len(res.states))
+	for i, s := range res.states {
+		if res.after != "" {
+			s.how = res.after + "; THEN " + s.how
+		}
+		js[i] = job{c: c, s: s, good: good, res: res, n: i}
+	}
+	return js, nil
+}
+
+// expects is what the state must hold.
+func (c *cutter) expects(s *state) *expect {
+	e := &expect{First: s.first, Last: s.last}
+	for i, d := range c.r.dbs {
+		told := 0
+		for n, b := range d.bounds {
+			if b.end <= s.first {
+				told = n
+			}
+		}
+		e.Databases = append(e.Databases, expectDB{Path: d.path, Set: d.set, Contents: d.bounds, Allow: s.allow[i], Told: told})
+	}
+	if len(c.r.other.Names) > 0 {
+		e.Others = c.r.other
+	}
+	return e
+}
+
+func (o *options) judge(w *worker, j job) error {
+	w.old = nil
+	if o.oldEvery > 0 && j.n%o.oldEvery == 0 {
+		w.old = o.old
+	}
+	e := j.c.expects(j.s)
+	v, err := w.judge(j.s.files, e)
+	if err != nil {
+		return fmt.Errorf("%v: %w", j.res.task, err)
+	}
+	out := outcome{v: v, kind: j.s.kind, how: j.s.how, held: slices.Clone(w.held)}
+	if o.prog != nil {
+		out.broken = strings.Join(j.c.broken(j.good, j.s.files), " and ")
+	}
+	if v.kind != right && o.keep != "" {
+		if out.kept, err = o.keepOne(j, e, &out); err != nil {
+			return err
+		}
+	}
+	j.res.outs[j.n] = out
+	return nil
+}
+
+// keepOne keeps a bad state, if it is among the first of its kind.
+func (o *options) keepOne(j job, e *expect, out *outcome) (string, error) {
+	k := j.res.String() + out.v.kind + out.v.where
+	o.mu.Lock()
+	if o.kept == nil {
+		o.kept = map[string]int{}
+	}
+	o.kept[k]++
+	o.kept[""]++
+	n, all := o.kept[k], o.kept[""]
+	o.mu.Unlock()
+	if n > o.keepEach {
+		return "", nil
+	}
+	prog := "no encryption"
+	if o.prog != nil {
+		prog = o.prog.bin
+	}
+	return keepState(o.keep, all, j.s.files, &kept{Task: j.res.String(), How: j.s.how, Broken: out.broken, Verdict: out.v.String(), Said: out.v.said, Program: prog, Expect: *e})
+}
+
+// oldSyncs records the tasks once more with the old program, for the number
+// of its syncs.
+func (o *options) oldSyncs(tasks []task) map[string][]stepSyncs {
+	if o.prog == nil || o.old == nil || o.old.bin == o.prog.bin {
+		return nil
+	}
+	out := map[string][]stepSyncs{}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for i, t := range tasks {
+		if t.set.Page != plainBlock {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			dir := filepath.Join(o.dir, fmt.Sprintf("o%d", i))
+			if os.Mkdir(dir, 0o700) != nil {
+				return
+			}
+			r, err := record(o.old, o.kind, t.w, t.set, dir, nil)
+			if err != nil {
+				return
+			}
+			c := &cutter{r: r, roles: r.rolesOf()}
+			mu.Lock()
+			out[t.String()] = c.syncs()
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	return out
+}
+
+// stepSyncs is how many syncs one step of a workload made, by what they
+// were for.
+type stepSyncs struct {
+	what  string
+	count map[string]int
+}
+
+func (c *cutter) syncs() []stepSyncs {
+	var out []stepSyncs
+	for _, s := range c.r.stmts {
+		n := map[string]int{}
+		for i := s.begin; i < s.end; i++ {
+			if o := &c.r.ops[i]; o.kind == opSync || o.kind == opSyncDir {
+				n[c.roles[o.file].part]++
+			}
+		}
+		out = append(out, stepSyncs{s.what, n})
+	}
+	return out
+}
