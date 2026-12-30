@@ -501,8 +501,9 @@ func (c *cutter) synced(d *disk, i int) int {
 
 // allowed says what database i may hold after a cut at the moment at, in a
 // state that lacks l. A transaction that was told as done must be there
-// unless SQLite itself promises less, or if in fact all of it is there. One
-// whose commit began may be there or not.
+// unless SQLite itself promises less: with NORMAL and a log it is only sure
+// against a power cut when the log was synced, but against a kill at once.
+// One whose commit began may be there or not.
 func (r *recording) allowed(i, at int, l lack, logSynced int) span {
 	var s span
 	for n, b := range r.dbs[i].bounds {
@@ -515,9 +516,9 @@ func (r *recording) allowed(i, at int, l lack, logSynced int) span {
 		if b.end > at {
 			continue
 		}
-		if b.sure == atOnce || l.any >= b.end ||
+		if b.sure == atOnce ||
 			b.sure == withNames && l.names >= b.end ||
-			b.sure == atCheckpoint && logSynced >= b.end {
+			b.sure == atCheckpoint && (logSynced >= b.end || l.all >= at) {
 			s.Lo = n
 		}
 	}

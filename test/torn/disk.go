@@ -495,6 +495,7 @@ func tornPage(old, new *page, sectors int, first bool) *page {
 type lack struct {
 	any   int // names, lengths and data
 	names int // names and truncations only
+	all   int // anything, of whatever file: the power went, it wasn't just a kill
 }
 
 // fits says which file systems can leave a state.
@@ -540,9 +541,16 @@ type grown struct {
 func (d *disk) build(journal int, pick picker, groups int, group func(num int) int) (files []stateFile, lacks []lack, who fits) {
 	lacks = make([]lack, groups)
 	for i := range lacks {
-		lacks[i] = lack{d.at, d.at}
+		lacks[i] = lack{d.at, d.at, d.at}
 	}
+	all := d.at
+	defer func() {
+		for i := range lacks {
+			lacks[i].all = all
+		}
+	}()
 	miss := func(f int, at int) {
+		all = min(all, at)
 		if g := group(f); g >= 0 {
 			lacks[g].any = min(lacks[g].any, at)
 		}
