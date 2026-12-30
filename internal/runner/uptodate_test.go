@@ -556,11 +556,11 @@ func TestChangedWhileItBuilt(t *testing.T) {
 	w := newUpSpace(t)
 	clockOn(t)
 	for name, change := range map[string]string{
-		"a file":                  "echo >> '" + filepath.Join(w.root, "apps/x/backend/part/part.go") + "'",
-		"a file more":             "echo package main > '" + filepath.Join(w.root, "apps/x/backend/late.go") + "'",
-		"an embedded file":        "echo >> '" + filepath.Join(w.root, "apps/x/backend/one.txt") + "'",
-		"another tile's code":     "echo >> '" + filepath.Join(w.root, "apps/lib/greet/greet.go") + "'",
-		"the settings of the go ": "echo >> \"$GOROOT/go.env\"",
+		"a file":                    "echo >> '" + filepath.Join(w.root, "apps/x/backend/part/part.go") + "'",
+		"a file more":               "echo package main > '" + filepath.Join(w.root, "apps/x/backend/late.go") + "'",
+		"an embedded file":          "echo >> '" + filepath.Join(w.root, "apps/x/backend/one.txt") + "'",
+		"another tile's code":       "echo >> '" + filepath.Join(w.root, "apps/lib/greet/greet.go") + "'",
+		"the go command's settings": "echo >> \"$GOROOT/go.env\"",
 	} {
 		putIn(t, filepath.Dir(after), "after", "rm '"+after+"'\n"+change+"\n")
 		w.put("apps/x/backend/main.go", upMain+"// "+name+"\n")
