@@ -369,8 +369,10 @@ func (r *Runner) relieveMemory() {
 		if free >= enough || now.Sub(c.last) < partitionInUse {
 			break
 		}
+		if !r.putOut(c.s, StartBackground) {
+			continue // its person just came back
+		}
 		a.noteCapHit(c.s.comp, "memory", now)
-		r.putOut(c.s)
 		free += c.back
 		n++
 	}

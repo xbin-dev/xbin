@@ -585,6 +585,33 @@ func TestShortMemoryStopsTheLongestQuiet(t *testing.T) {
 	w.r.relieveMemory()
 }
 
+// Who comes back between the look at who is quiet and the stop stays, and
+// somebody else goes: a request that is under way isn't cut off.
+func TestPartitionComesBackAsItIsPutOut(t *testing.T) {
+	w := newRoomWorld(t, 4<<30, 3<<30, 200*mb)
+	w.ensure(who(0))
+	w.f.advance(partitionSettles)
+	w.fill(1, 9) // ten of 200 MB: there is no room for more
+	free, asked, at := w.r.MemFree, 0, 1
+	w.r.MemFree = func() (int64, bool) { // the last thing that is looked at
+		if asked++; asked == at {
+			w.ensure(who(0))
+		}
+		return free()
+	}
+	w.f.advance(partitionInUse)
+	if got := w.ensure("user:late"); got != "g1" || !w.running(who(0)) || w.running(who(1)) || !w.running(who(2)) {
+		t.Fatalf("late: %s; the first runs %v (just back), the second %v (should have gone), the third %v", got, w.running(who(0)), w.running(who(1)), w.running(who(2)))
+	}
+	w.f.advance(partitionInUse)
+	w.setFree(10 * mb)
+	asked, at = 0, 2
+	w.r.relieveMemory()
+	if !w.running(who(0)) || w.running(who(2)) {
+		t.Errorf("memory is short: the first runs %v (just back), the third %v (should have gone)", w.running(who(0)), w.running(who(2)))
+	}
+}
+
 // The marks of a small server, an ordinary one and a large one.
 func TestPartitionMarks(t *testing.T) {
 	for _, tc := range []struct{ total, short, enough int64 }{

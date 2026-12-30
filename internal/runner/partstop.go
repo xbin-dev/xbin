@@ -32,27 +32,33 @@ const partitionWakeDelay = aoBackoffMin
 // The processes drain in the background, or, with wait, in this call, which
 // then returns only once no process of the state runs (a spawn in flight
 // included) and its run dir is gone. Data is never touched.
-func (r *Runner) stopPart(s *state, wait bool) { r.stopPartThen(s, wait, nil) }
+func (r *Runner) stopPart(s *state, wait bool) { r.stopPartIf(s, wait, nil, nil) }
 
-// putOut stops partition state s for want of room: its person's volumes go
-// with it (PartitionTurnedAway), once its processes have ended.
-func (r *Runner) putOut(s *state) {
-	r.stopPartThen(s, false, func() {
+// putOut stops partition state s for want of room, for a start of class: its
+// person's volumes go with it (PartitionTurnedAway), once its processes have
+// ended. It doesn't, and answers false, when its person came back since s was
+// found quiet: what they asked for is on its way to it.
+func (r *Runner) putOut(s *state, class StartClass) bool {
+	return r.stopPartIf(s, false, func() bool { return s.quiet(class, r.now()) }, func() {
 		if f := r.PartitionTurnedAway; f != nil {
 			f(s.comp, s.dep, s.pt.part)
 		}
 	})
 }
 
-// stopPartThen is stopPart that calls then, if any, once the processes have
-// ended.
-func (r *Runner) stopPartThen(s *state, wait bool, then func()) {
+// stopPartIf is stopPart if may, asked under s.mu, agrees (nil: always). It
+// calls then, if any, once the processes have ended.
+func (r *Runner) stopPartIf(s *state, wait bool, may func() bool, then func()) bool {
 	k := partStateKey(s.comp, s.dep, s.pt.pkey)
+	s.mu.Lock()
+	if may != nil && !may() {
+		s.mu.Unlock()
+		return false
+	}
 	r.mu.Lock()
 	r.parts.table.drop(k, s)
 	r.parts.table.drains(s, 1) // PartitionRunning answers true until the drain is done
 	r.mu.Unlock()
-	s.mu.Lock()
 	s.gone = true
 	if s.cur != nil {
 		r.histStopped(s, tilehist.CauseStop) // hist.go (D386)
@@ -91,6 +97,7 @@ func (r *Runner) stopPartThen(s *state, wait bool, then func()) {
 	} else {
 		go drain()
 	}
+	return true
 }
 
 // revoke revokes an instance token, if any.

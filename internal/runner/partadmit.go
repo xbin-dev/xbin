@@ -219,30 +219,8 @@ func (r *Runner) admitPartition(tile, key string, class StartClass) (func(), err
 			}
 		}
 	}
-	caps, l := r.partitionCaps(tile), r.partitionLoad(tile, key, now, class)
-	if class == StartWarm {
-		if !l.fits(caps.half()) {
-			return nil, fmt.Errorf("%w: no room to start one ahead (%d of %s, %d in the workspace)", ErrPartitionDeferred, l.tile.n, tile, l.all.n)
-		}
-	}
-	tileN, wsN := l.tile.n, l.all.n
-	var out []partCand
-	for class != StartWarm && !l.fits(caps) {
-		c, ok := l.next(caps)
-		if !ok {
-			if class != StartInteractive {
-				a.noteCapHit(tile, "deferred", now)
-				return nil, fmt.Errorf("%w: people's partitions are at their cap (%d of %s, %d in the workspace)", ErrPartitionDeferred, tileN, tile, wsN)
-			}
-			a.noteCapHit(tile, "refused", now)
-			return nil, sbx.Refuse(busyError{tile})
-		}
-		out = append(out, c)
-	}
-	for _, c := range out {
-		a.noteCapHit(tile, "evicted", now)
-		slog.Info("partition evicted", "component", c.s.comp, "for", tile, "class", class)
-		r.putOut(c.s)
+	if err := r.makeRoom(tile, key, class, now); err != nil {
+		return nil, err
 	}
 	if a.reserved == nil {
 		a.reserved = map[string]string{}
@@ -265,6 +243,47 @@ func (r *Runner) admitPartition(tile, key string, class StartClass) (func(), err
 			a.mu.Unlock()
 		})
 	}, nil
+}
+
+// makeRoom answers nil when a start of class on tile may be made: there is
+// room, or who goes for it was stopped. Callers hold a.mu.
+func (r *Runner) makeRoom(tile, key string, class StartClass, now time.Time) error {
+	a, caps, l := &r.parts.adm, r.partitionCaps(tile), r.partitionLoad(tile, key, now, class)
+	if class == StartWarm {
+		if !l.fits(caps.half()) {
+			return fmt.Errorf("%w: no room to start one ahead (%d of %s, %d in the workspace)", ErrPartitionDeferred, l.tile.n, tile, l.all.n)
+		}
+		return nil
+	}
+	tileN, wsN := l.tile.n, l.all.n
+	var out []partCand
+	for !l.fits(caps) {
+		c, ok := l.next(caps)
+		if !ok {
+			if class != StartInteractive {
+				a.noteCapHit(tile, "deferred", now)
+				return fmt.Errorf("%w: people's partitions are at their cap (%d of %s, %d in the workspace)", ErrPartitionDeferred, tileN, tile, wsN)
+			}
+			a.noteCapHit(tile, "refused", now)
+			return sbx.Refuse(busyError{tile})
+		}
+		out = append(out, c)
+	}
+	for _, c := range out {
+		if !r.putOut(c.s, class) {
+			return r.makeRoom(tile, key, class, now) // its person just came back: once more, without it
+		}
+		a.noteCapHit(tile, "evicted", now)
+		slog.Info("partition evicted", "component", c.s.comp, "for", tile, "class", class)
+	}
+	return nil
+}
+
+// quiet: s may go for want of room, for a start of class. Its instance runs
+// and isn't in use. Callers hold s.mu.
+func (s *state) quiet(class StartClass, now time.Time) bool {
+	return s.cur != nil && !s.building && s.active == 0 && now.Sub(s.pt.lastInteractive) >= partitionInUse &&
+		now.Sub(s.pt.handoff) >= partitionHandoff && (class == StartInteractive || s.pt.passive == 0)
 }
 
 // partLoad is what a start on one tile finds: how many people's instances
@@ -321,7 +340,7 @@ func (r *Runner) partitionLoad(tile, self string, now time.Time, class StartClas
 		partCand
 		key         string
 		seen, young bool // it was looked at; it hasn't settled
-		idle        bool
+		quiet       bool
 	}
 	var parts []part
 	takes := map[string][]int64{} // tile → what those take that have settled
@@ -336,9 +355,7 @@ func (r *Runner) partitionLoad(tile, self string, now time.Time, class StartClas
 		if p.seen {
 			p.takes, p.back = s.pt.takes(), s.pt.held
 		}
-		p.idle = s.cur != nil && !s.building && s.active == 0 && now.Sub(s.pt.lastInteractive) >= partitionInUse &&
-			now.Sub(s.pt.handoff) >= partitionHandoff && (class == StartInteractive || s.pt.passive == 0)
-		p.last = s.lastReq
+		p.quiet, p.last = s.quiet(class, now), s.lastReq
 		s.mu.Unlock()
 		if !live {
 			continue
@@ -375,7 +392,7 @@ func (r *Runner) partitionLoad(tile, self string, now time.Time, class StartClas
 		}
 		count(p.s.comp, p.takes)
 		switch {
-		case !p.idle:
+		case !p.quiet:
 		case p.s.comp == tile:
 			l.mine = append(l.mine, p.partCand)
 		default:
