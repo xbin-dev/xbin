@@ -666,6 +666,10 @@ func (b *Broker) DropDeploymentData(tile, dep string, dryRun bool) (bool, error)
 		return err == nil, nil
 	}
 	release, err := b.holdNS(id, nsRemoving)
+	for i := 0; err != nil && b.busyAct(id) == "" && i < 500; i++ { // a sweep is at it for a moment, and only marks it: to go in 14 days
+		time.Sleep(10 * time.Millisecond)
+		release, err = b.holdNS(id, nsRemoving)
+	}
 	if err != nil {
 		return false, err
 	}

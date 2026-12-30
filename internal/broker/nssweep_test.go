@@ -157,6 +157,32 @@ func TestARemovalCutShortIsFinishedOrForgotten(t *testing.T) {
 	}
 }
 
+// covers D127t — a removal that meets a sweep waits for it. Refused, it would leave
+// the data that somebody asked to erase, marked, to go in 14 days.
+func TestARemovalWaitsForASweep(t *testing.T) {
+	f := newNSFx(t)
+	f.setMeta(fxShop, "dev", func(m *nsMeta) { m.State = nsSeeded })
+	for _, c := range []struct {
+		held string
+		gone bool
+	}{{nsRestoring, false}, {nsSweeping, true}} {
+		release, err := f.b.holdNS(nsOf(fxShop, "dev"), c.held)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.gone {
+			time.AfterFunc(20*time.Millisecond, release)
+		}
+		gone, err := f.b.DropDeploymentData(fxShop, "dev", false)
+		if gone != c.gone || (err == nil) != c.gone || exists(f.nsRoot(fxShop, "dev")) == c.gone {
+			t.Errorf("while it is %s: deleted %v, %v", c.held, gone, err)
+		}
+		if !c.gone {
+			release()
+		}
+	}
+}
+
 // covers D127t — a deployment that is added or removed has no save of its own.
 // Its namespace is swept with the next one, or at the clock's next look.
 func TestDeploymentsThatCameOrWentAreSwept(t *testing.T) {
