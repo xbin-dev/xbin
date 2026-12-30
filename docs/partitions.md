@@ -1092,7 +1092,8 @@ Each person's partition is **its own backend process**, in its own sandbox:
 
 - **Started on first use, stopped when idle.** Nothing starts a person's
   partition at boot. It starts on their first request (or a cron or bus
-  delivery of theirs), and stops **10 minutes** after its last use. A
+  delivery of theirs), and stops **10 minutes** after its last use, or
+  sooner where its room is needed (*Limits*, below). A
   request in progress or a held connection counts as use; an open event
   stream (SSE) doesn't, so a background tab doesn't keep it running —
   frames reconnect their streams while they are visible. The next use
@@ -1458,7 +1459,8 @@ measured at most once a minute. `bx partition ls` prints it
 with `bx builtin update`) shows the same as an admin reads it: every tile
 that keeps people's data apart or asks to, with its mode, any request
 waiting for a manager, its people, what runs and what it holds, and what
-needs an eye (trust warnings, caps hit, untracked files on demand). A tile's
+needs an eye (trust warnings, no room for somebody's instance, untracked
+files on demand). A tile's
 row opens its own view: **Keep the current mode** or **Switch…** (the dry
 run's counts, then the tile's path typed), **reviewed code only**, the
 limits, each person's metadata row with **stop**, **reset…** (the typed

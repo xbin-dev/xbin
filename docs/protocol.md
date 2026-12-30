@@ -567,9 +567,10 @@ a time, sub-paths traversal-stripped. The native runtime document
   uses it, `XBIN_PARTITION=user:<id>`, beside its optional global instance
   (`XBIN_PARTITION=global`, today's process at today's keys): started on
   the person's first use, never at boot, stopped 10 min after its last
-  use (an open SSE stream isn't use), capped per tile and workspace (503
-  `too many people's instances of <tile> are running; try again shortly`),
-  and wired as a non-primary deployment is: relayed egress under the tile's
+  use (an open SSE stream isn't use) or sooner where its room is needed,
+  limited per tile and workspace by the memory they take or a number that
+  was set (503 `too many people's instances of <tile> are running; try again
+  shortly`), and wired as a non-primary deployment is: relayed egress under the tile's
   policy, no host network, splice, roster, lan-ingress legs, ingress or
   stream-slot dials. Its socket, token, log and cgroup are its own; its code
   and build are the tile's. `XBIN_PARTITION` is set after
