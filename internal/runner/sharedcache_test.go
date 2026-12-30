@@ -295,6 +295,7 @@ func TestSQLiteIsMadeWhenATileNamesIt(t *testing.T) {
 			t.Errorf("after a build of a tile that requires %q: %d parts tried, %v", needs, len(tried), err)
 		}
 	}
+	putIn(t, r.sharedDir(), sqliteName()+"/go.mod", sqliteMod) // …and what is left of a part whose sources somebody deleted
 	r.StartSharedGo(0)
 	defer r.StopSharedGo()
 	r.askShared(deps.RequireLines([]byte(sqliteMod)))
@@ -302,6 +303,36 @@ func TestSQLiteIsMadeWhenATileNamesIt(t *testing.T) {
 	case <-tried:
 	case <-time.After(time.Minute):
 		t.Error("a tile that names SQLite was built, and nothing makes its part")
+	}
+}
+
+// The host's Go can become another one under a running xbind: the library is
+// made for it after the next build, not only at the next start.
+func TestTheLibraryIsMadeForAnotherGo(t *testing.T) {
+	root, _ := upGo(t)
+	plainGo(t)
+	r := &Runner{Root: t.TempDir(), Isolate: true}
+	tried := make(chan bool, 8)
+	r.SetSharedGo(SharedGo{Bx: "/i/bx", MemFree: func() int64 { tried <- true; return 1 }})
+	id, err := goID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	putIn(t, r.sharedLibrary(id), "trim.txt", "")
+	if err := r.makeShared(t.Context()); err != nil || len(tried) != 0 {
+		t.Fatalf("the library of this Go is there: %v, %d parts tried", err, len(tried))
+	}
+	r.StartSharedGo(0)
+	defer r.StopSharedGo()
+	touch(t, filepath.Join(root, "bin", "go"))
+	r.askShared(nil)
+	select {
+	case <-tried:
+	case <-time.After(time.Minute):
+		t.Error("a build by another Go has ended, and nothing makes its library")
+	}
+	if !realDir(r.sharedLibrary(id)) {
+		t.Error("the library of the Go before is gone before there is another")
 	}
 }
 

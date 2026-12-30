@@ -260,7 +260,8 @@ func (r *Runner) makeShared(ctx context.Context) error {
 	r.sweepShared("", func(n string) bool { return !strings.HasPrefix(n, "library-") || n == library })
 
 	var missing error
-	if r.gobuild.shared.sqlite.Load() && !realDir(filepath.Join(r.sharedDir(), sqliteName())) {
+	named := func(s sharedSQLite) bool { return s.name == sqliteName() }
+	if r.gobuild.shared.sqlite.Load() && !slices.ContainsFunc(r.openSQLite(id), named) {
 		if err := r.makeOne(ctx, sqliteName(), 0, func(temp string) error { return r.makeSources(ctx, temp) }); err != nil {
 			missing = fmt.Errorf("having SQLite's sources once for all tiles: %w", err)
 		}
