@@ -182,7 +182,7 @@ type memoryFigure struct {
 
 type capacityAnswer struct {
 	At         int64        `json:"at"`
-	Since      int64        `json:"since,omitempty"` // since when the highs are kept
+	Since      int64        `json:"since,omitempty"` // when the first day there is a high of began
 	People     peopleFigure `json:"people"`
 	Backends   figure       `json:"backends"`
 	Volumes    figure       `json:"volumes"`

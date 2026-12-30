@@ -7,8 +7,10 @@ import (
 	"time"
 )
 
-// noon is a time on the machine's own clock: a day is one of its days.
-func noon(day int) time.Time { return time.Date(2026, 12, day, 12, 0, 0, 0, time.Local) }
+// noon is a time on the machine's own clock: a day is one of its days, which
+// begins at its midnight.
+func noon(day int) time.Time     { return time.Date(2026, 12, day, 12, 0, 0, 0, time.Local) }
+func midnight(day int) time.Time { return time.Date(2026, 12, day, 0, 0, 0, 0, time.Local) }
 
 func (r *rig) wrote(name string) (n int) {
 	r.mu.Lock()
@@ -51,13 +53,12 @@ func TestHighsOfTheDays(t *testing.T) {
 	if _, ok := v.High["backends"]; ok {
 		t.Errorf("a figure that was never above 0 has a high: %+v", v.High["backends"])
 	}
-	if v.Since != noon(1).Unix() {
-		t.Errorf("since %d, want %d", v.Since, noon(1).Unix())
+	if v.Since != midnight(1).Unix() {
+		t.Errorf("since %d, want %d", v.Since, midnight(1).Unix())
 	}
-	// what was noted late counts for its own day, and may be the first there is
+	// what was noted late counts for its own day
 	r.NoteHigh("people", 8, noon(1).Add(-time.Hour))
-	r.NoteHigh("volumes", 2, noon(1).Add(-time.Hour))
-	if v := r.Highs(); v.High["people"].Today.V != 6 || v.High["people"].Days30.V != 9 || v.Since != noon(1).Add(-time.Hour).Unix() {
+	if v := r.Highs(); v.High["people"].Today.V != 6 || v.High["people"].Days30.V != 9 {
 		t.Errorf("a late one: %+v", v)
 	}
 	// the 30th: the 1st is the thirtieth day back and still counts
@@ -67,7 +68,7 @@ func TestHighsOfTheDays(t *testing.T) {
 	}
 	r.clock.Advance(24 * time.Hour)
 	r.NoteHigh("people", 1, r.Now())
-	if v := r.Highs().High["people"]; v.Days30.V != 6 || v.Today.V != 1 {
+	if v := r.Highs(); v.High["people"].Days30.V != 6 || v.High["people"].Today.V != 1 || v.Since != midnight(2).Unix() {
 		t.Errorf("a day later the 1st is gone: %+v", v)
 	}
 }
@@ -122,7 +123,7 @@ func TestHighsKept(t *testing.T) {
 
 	b := newRig(t, root, noon(12))
 	v := b.Highs()
-	if v.High["backends"].Days30.V != 30 || v.Count["capsHit"].Days30.V != 3 || v.High["backends"].Today.V != 0 || v.Since != noon(10).Unix() {
+	if v.High["backends"].Days30.V != 30 || v.Count["capsHit"].Days30.V != 3 || v.High["backends"].Today.V != 0 || v.Since != midnight(10).Unix() {
 		t.Fatalf("after a restart two days later: %+v", v)
 	}
 	b.NoteHigh("backends", 12, b.Now())
@@ -160,17 +161,34 @@ func TestHighsUnreadable(t *testing.T) {
 	}
 }
 
-// A clock that was far ahead (a machine that starts with a wrong time) leaves
-// no days in the future behind once it is right.
-func TestHighsClockSetBack(t *testing.T) {
-	root := t.TempDir()
-	r := newRig(t, root, noon(30).AddDate(4, 0, 0))
-	r.NoteHigh("people", 50, r.Now())
-	r.Close()
-	b := newRig(t, root, noon(30))
-	b.NoteHigh("people", 3, b.Now())
-	if v := b.Highs().High["people"]; v.Days30.V != 3 {
-		t.Errorf("a day four years ahead counts: %+v", v)
+// A server that starts with a wrong clock, years behind or ahead until it is
+// set, keeps the days it had, and leaves none of the wrong time behind.
+func TestHighsWrongClockAtTheStart(t *testing.T) {
+	for _, years := range []int{-2, 4} {
+		root := t.TempDir()
+		r := newRig(t, root, noon(10))
+		r.NoteHigh("people", 50, r.Now())
+		r.AddCount("capsHit", 2, r.Now())
+		r.Close()
+		b := newRig(t, root, noon(12).AddDate(years, 0, 0))
+		b.NoteHigh("people", 90, b.Now())
+		if v := b.Highs().High["people"]; v.Days30.V != 90 {
+			t.Errorf("%d years off, before the clock is set: %+v", years, v)
+		}
+		b.clock.mu.Lock()
+		b.clock.now = noon(12) // set, not passed: no timer goes off
+		b.clock.mu.Unlock()
+		b.NoteHigh("people", 3, b.Now())
+		check := func(when string, s *Store) {
+			t.Helper()
+			v := s.Highs()
+			if h := v.High["people"]; h.Days30 != (Peak{50, noon(10).Unix()}) || h.Today.V != 3 || v.Count["capsHit"].Days30.V != 2 || v.Since != midnight(10).Unix() {
+				t.Errorf("%d years off, %s: %+v", years, when, v)
+			}
+		}
+		check("once it is set", b.Store)
+		b.Close()
+		check("after the next start", newRig(t, root, noon(12)).Store)
 	}
 }
 

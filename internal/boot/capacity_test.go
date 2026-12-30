@@ -122,7 +122,7 @@ func TestCapacityFigures(t *testing.T) {
 	a := r.get(t)
 	at := func(t time.Time) int64 { return t.Unix() }
 	want := capacityAnswer{
-		At: at(r.clock.Now()), Since: at(busy),
+		At: at(r.clock.Now()), Since: at(capNoon(20).Add(-12 * time.Hour)),
 		People:     peopleFigure{figure: figure{Now: 2, Today: high{3, at(quiet)}, Days30: high{25, at(busy)}, Limit: 128}},
 		Backends:   figure{Now: 12, Today: high{12, at(quiet)}, Days30: high{40, at(busy)}},
 		Volumes:    figure{Now: 20, Today: high{20, at(quiet)}, Days30: high{60, at(busy)}},
@@ -137,7 +137,7 @@ func TestCapacityFigures(t *testing.T) {
 	// it is there after a restart
 	r.hist.Close()
 	b := newCapRig(t, root, capNoon(27))
-	if a := b.get(t); a.People.Days30 != (high{25, at(busy)}) || a.People.Today.High != 0 || a.People.Now != 0 || a.Since != at(busy) {
+	if a := b.get(t); a.People.Days30 != (high{25, at(busy)}) || a.People.Today.High != 0 || a.People.Now != 0 || a.Since != want.Since {
 		t.Errorf("after a restart the next day: %+v", a.People)
 	}
 }
