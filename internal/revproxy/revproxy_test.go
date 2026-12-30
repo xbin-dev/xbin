@@ -249,7 +249,7 @@ func TestAnswersAreTheBackendsOwn(t *testing.T) {
 
 // An answer the backend breaks off reaches whoever asked as far as it came,
 // and then the end of the connection: never a connection that closes without a
-// word, after which a browser sends its request once more, a POST too.
+// word, after which Chromium sends its request once more, a POST too.
 func TestAnAnswerThatBreaksOffIsSeenAsFarAsItCame(t *testing.T) {
 	within(t, time.Hour) // nothing but its breaking off sends the beginning
 	for _, h2 := range []bool{false, true} {

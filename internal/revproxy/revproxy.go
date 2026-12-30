@@ -34,7 +34,8 @@ var soon = 10 * time.Millisecond
 //
 // An answer that breaks off is cut off, after what came of it. Without a byte
 // of an answer the closed connection would read as one the request never
-// reached, and browsers send such a request again, a POST as well.
+// reached, and Chromium sends such a request again, a POST as well
+// (HttpNetworkTransaction::ShouldResendRequest, read 2026-12-30).
 func Serve(rp *httputil.ReverseProxy, w http.ResponseWriter, r *http.Request) {
 	underWay := false // an answer has begun and hasn't ended
 	change := rp.ModifyResponse
