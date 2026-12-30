@@ -466,8 +466,8 @@ func TestSurfaceXbindInterrupted(t *testing.T) {
 	}
 }
 
-// A program that does nothing but ask doesn't have xbind for itself: 3,000
-// questions take their two whole rounds at least, however fast the machine.
+// A program that does nothing but ask doesn't have xbind for itself: 3,100
+// questions have two rounds waited for, however fast the machine.
 func TestSurfaceFloodIsHeldBack(t *testing.T) {
 	skipUnwatchable(t)
 	c := startSurfaceChild(t, "flood", "STEP=1")
@@ -476,7 +476,7 @@ func TestSurfaceFloodIsHeldBack(t *testing.T) {
 	c.step()
 	c.answers(1)
 	if took := time.Since(from); took < 2*surfaceRoundTime {
-		t.Errorf("3,000 questions were answered in %v", took)
+		t.Errorf("3,100 questions were answered in %v", took)
 	}
 }
 
@@ -490,7 +490,6 @@ func TestSurfaceHeldBackThroughASignal(t *testing.T) {
 	}
 	want := asWithout(t, "alg alg")
 	c := startSurfaceChild(t, "alg alg", "STEP=1", "HANDLER=interrupt")
-	w := &surfaceWatch{asked: surfaceRound - 1, round: time.Now()} // the first call ends a round
 	l, tids := c.waits(), make(chan int, 1)
 	var held atomic.Int32
 	t.Cleanup(func() { surfaceWait = time.Sleep }) // (once nobody answers any more)
@@ -511,20 +510,7 @@ func TestSurfaceHeldBackThroughASignal(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	done := make(chan struct{})
-	t.Cleanup(func() { w.ended.Store(true); <-done; unix.Close(l) })
-	go func() {
-		defer close(done)
-		for !w.ended.Load() {
-			if over, err := w.answer(l); over {
-				if err != nil {
-					t.Errorf("answering: %v", err)
-				}
-				return
-			}
-			time.Sleep(100 * time.Microsecond)
-		}
-	}()
+	c.answerAt(l, &surfaceWatch{asked: surfaceRound - 1, round: time.Now()}, func() {}) // the first call ends a round
 	tids <- c.step()
 	got := c.answers(1)
 	c.step()
@@ -599,6 +585,76 @@ func TestSurfaceNoRoomForAListener(t *testing.T) {
 	}
 }
 
+// While calls wait xbind looks for the next one only with one taken up: the
+// kernel looks at two of them then, and at all that wait otherwise. (Four
+// thousand processes that asked at once took five seconds of processor.)
+func TestSurfaceLooksBeforeItAnswers(t *testing.T) {
+	skipUnwatchable(t)
+	want := asWithout(t, "crowd")
+	c := startSurfaceChild(t, "crowd")
+	l := c.waits()
+	for deadline := time.Now().Add(60 * time.Second); c.inCall(unix.SYS_SOCKET) < 2; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("no two calls ever waited at once")
+		}
+	}
+	var rounds, none, both atomic.Int32            // rounds of answering, whose first look has none taken up; looks by what they met
+	t.Cleanup(func() { pollListener = unix.Poll }) // (once nobody answers any more)
+	pollListener = func(p []unix.PollFd, timeout int) (int, error) {
+		p[0].Events |= unix.POLLOUT // the kernel's word for a call that is taken up
+		n, err := unix.Poll(p, timeout)
+		switch p[0].Revents & (unix.POLLIN | unix.POLLOUT) {
+		case unix.POLLIN:
+			none.Add(1)
+		case unix.POLLIN | unix.POLLOUT:
+			both.Add(1)
+		}
+		p[0].Revents &^= unix.POLLOUT
+		return n, err
+	}
+	c.answerAt(l, &surfaceWatch{}, func() { rounds.Add(1) })
+	if got := c.answers(1); !slices.Equal(got, want) {
+		t.Errorf("answers %q, without a filter %q", got, want)
+	}
+	if both.Load() == 0 || none.Load() > rounds.Load() {
+		t.Errorf("in %d rounds of answers, %d looks went through all the calls that waited, %d met one taken up", rounds.Load(), none.Load(), both.Load())
+	}
+}
+
+// inCall is how many of the child's threads are in system call nr.
+func (c *surfaceChild) inCall(nr int) (n int) {
+	task := fmt.Sprintf("/proc/%d/task", c.cmd.Process.Pid)
+	threads, _ := os.ReadDir(task)
+	for _, e := range threads {
+		b, _ := os.ReadFile(task + "/" + e.Name() + "/syscall")
+		if call, _, _ := strings.Cut(string(b), " "); call == strconv.Itoa(nr) {
+			n++
+		}
+	}
+	return n
+}
+
+// answerAt answers what is asked at listener l, as w does it, until the test
+// ends; round is called before each time.
+func (c *surfaceChild) answerAt(l int, w *surfaceWatch, round func()) {
+	w.of.Told = func(SurfaceUse) bool { return true }
+	done := make(chan struct{})
+	c.t.Cleanup(func() { w.ended.Store(true); <-done; unix.Close(l) })
+	go func() {
+		defer close(done)
+		for !w.ended.Load() {
+			round()
+			if over, err := w.answer(l); err != nil {
+				c.t.Errorf("answering: %v", err)
+				return
+			} else if over {
+				return
+			}
+			time.Sleep(100 * time.Microsecond)
+		}
+	}()
+}
+
 // knownFlag reports whether this kernel knows a listener's flag f.
 func knownFlag(f uintptr) bool {
 	return listenerFlagsKnown(unix.SECCOMP_FILTER_FLAG_NEW_LISTENER | f)
@@ -622,7 +678,6 @@ func TestSurfaceSignals(t *testing.T) {
 				}
 				c := startSurfaceChild(t, "alg", env...)
 				l := c.waits()
-				defer unix.Close(l)
 				tid := c.step()
 				pending(t, l)
 				var q seccompNotif
@@ -644,6 +699,7 @@ func TestSurfaceSignals(t *testing.T) {
 				expect := want
 				switch {
 				case taken: // it is still ours to answer
+					defer unix.Close(l)
 					r := seccompResp{id: q.id, flags: unix.SECCOMP_USER_NOTIF_FLAG_CONTINUE}
 					if _, _, e := unix.Syscall(unix.SYS_IOCTL, uintptr(l), unix.SECCOMP_IOCTL_NOTIF_SEND, uintptr(unsafe.Pointer(&r))); e != 0 {
 						t.Fatalf("a signal took away a call that was taken up: %v", e)
@@ -653,20 +709,9 @@ func TestSurfaceSignals(t *testing.T) {
 					// answer: a signal can take a call away from it after it
 					// was answered too (before Linux 5.19), and then it is
 					// asked again
-					w := &surfaceWatch{}
-					done := make(chan struct{})
-					defer func() { w.ended.Store(true); <-done }()
-					go func() {
-						defer close(done)
-						for !w.ended.Load() {
-							if _, err := w.answer(l); err != nil {
-								t.Errorf("answering: %v", err)
-								return
-							}
-							time.Sleep(100 * time.Microsecond)
-						}
-					}()
+					c.answerAt(l, &surfaceWatch{}, func() {})
 				default:
+					defer unix.Close(l)
 					expect = "EINTR"
 				}
 				if got := c.answers(1)[0]; got != expect {
@@ -876,7 +921,7 @@ func surfaceOp(op string) string {
 		wg.Wait()
 		return fmt.Sprint(all)
 	case "flood":
-		for range 3000 {
+		for range 3100 {
 			_, _, _ = unix.Syscall(unix.SYS_IO_URING_SETUP, 0, 0, 0)
 		}
 		return "ok"

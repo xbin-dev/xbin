@@ -331,10 +331,10 @@ func (w *surfaceWatch) wait(f *os.File) (again int, err error) {
 	return again, nil
 }
 
-// A round of questions takes this long at least; who asks slower never waits.
-// A program that does nothing but ask costs xbind a quarter of a processor
-// then, not a whole one, and no other is ever near it. The call that waits for
-// a round's end is one that xbind has taken up, so no signal ends it.
+// A program that does nothing but ask gets a round of questions and then waits
+// until this long has passed since the last. It costs xbind a third of a
+// processor then, not two, and no other program is ever near it. The call that
+// waits is one that xbind has taken up, so no signal ends it.
 const (
 	surfaceRound     = 1024
 	surfaceRoundTime = 40 * time.Millisecond
@@ -345,50 +345,61 @@ const (
 var surfaceWait = time.Sleep
 
 // pollListener is poll(2). A var for the tests: one has it say what the kernel
-// says when a signal met it.
+// says when a signal met it, one counts.
 var pollListener = unix.Poll
 
 // answer lets every call that waits at listener l go on. over: the sandbox
 // has ended, xbind gave its listener up, or the kernel doesn't let it answer.
+//
+// Whether one more waits is looked at while the one before is taken up and not
+// answered yet. The kernel looks through the calls that wait until it has seen
+// one of each, so this look ends at the second; with none taken up it goes
+// through all, and a few thousand processes that ask at once take xbind the
+// square of that.
 func (w *surfaceWatch) answer(l int) (over bool, err error) {
+	waits, over, err := w.look(l)
+	for waits {
+		q, taken, terr := takeUp(l)
+		if terr != nil {
+			return true, terr
+		}
+		if w.asked++; w.asked%surfaceRound == 0 {
+			surfaceWait(surfaceRoundTime - time.Since(w.round))
+			w.round = time.Now()
+		}
+		if waits, over, err = w.look(l); !taken {
+			continue
+		}
+		u, tell, lerr := letOn(l, &q)
+		if tell {
+			w.pass(u)
+		}
+		if lerr != nil {
+			return true, lerr
+		}
+	}
+	return over, err
+}
+
+// look reports whether a call waits to be taken up at listener l. Taking one
+// up where there is none would wait for it in the kernel, with a thread of
+// xbind's. over: nobody has this filter any more, or this is ended.
+func (w *surfaceWatch) look(l int) (waits, over bool, err error) {
 	for !w.ended.Load() {
-		// looked at first: taking one up where there is none waits for it in
-		// the kernel, with a thread of xbind's
 		p := []unix.PollFd{{Fd: int32(l), Events: unix.POLLIN}}
 		if _, err := pollListener(p, 0); err == unix.EINTR {
 			continue
 		} else if err != nil {
-			return true, err
+			return false, true, err
 		}
 		switch now := p[0].Revents; {
 		case now&unix.POLLIN != 0:
-		case now&unix.POLLERR != 0: // a signal met the kernel while it looked: it doesn't know
-			continue
-		default:
-			return now != 0, nil // POLLHUP: nobody has this filter any more
-		}
-		q, taken, err := takeUp(l)
-		if err != nil {
-			return true, err
-		}
-		if w.asked%surfaceRound == 0 {
-			w.round = time.Now()
-		}
-		if w.asked++; w.asked%surfaceRound == 0 {
-			surfaceWait(surfaceRoundTime - time.Since(w.round))
-		}
-		if !taken {
-			continue
-		}
-		u, tell, err := letOn(l, &q)
-		if tell {
-			w.pass(u)
-		}
-		if err != nil {
-			return true, err
+			return true, false, nil
+		case now&unix.POLLERR == 0: // (else a signal met the kernel while it looked: it doesn't know)
+			return false, now != 0, nil // POLLHUP: nobody has it
 		}
 	}
-	return true, nil
+	return false, true, nil
 }
 
 // takeUp takes up one call that waits at listener l: it is xbind's to answer
@@ -472,25 +483,10 @@ func (w *surfaceWatch) pass(u SurfaceUse) {
 	}
 }
 
-// The uses nobody has to know of (Node, started by a tile written in Go) are
-// looked at one after another: the first surfaceLooks as they come, those
-// after with a pause between, so that a program that does nothing else keeps
-// xbind from its work no more than fifty times a second.
-const (
-	surfaceLooks = 64
-	surfacePause = 20 * time.Millisecond
-)
-
 func (w *surfaceWatch) tell(uses <-chan SurfaceUse) {
-	looks := 0
 	for u := range uses {
-		if w.known.Load()&kindBit(u.Kind) != 0 {
-			continue
-		}
-		if w.of.Told == nil || w.of.Told(u) {
+		if w.known.Load()&kindBit(u.Kind) == 0 && w.of.Told(u) {
 			w.known.Or(kindBit(u.Kind))
-		} else if looks++; looks > surfaceLooks {
-			time.Sleep(surfacePause)
 		}
 	}
 }
