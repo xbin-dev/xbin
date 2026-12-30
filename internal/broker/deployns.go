@@ -290,11 +290,13 @@ func (b *Broker) updateNS(id nsID, create bool, fn func(*nsMeta)) error {
 
 // ---- claimants and the state ----
 
-// claimants are scope's member tiles that have deployment dep (§6.4).
+// claimants are scope's member tiles that have deployment dep (§6.4), or may
+// have it: a record that can't be used names none, its primary's neither, and
+// what it stands for is nobody else's to delete.
 func (b *Broker) claimants(scope, dep string) []string {
 	var out []string
 	for _, c := range b.Reg.Components() {
-		if c.Scope == scope && b.claims(c.Path, cmp.Or(dep, util.MainDeployment)) {
+		if c.Scope == scope && (b.claims(c.Path, cmp.Or(dep, util.MainDeployment)) || b.recordHeld(c.Path)) {
 			out = append(out, c.Path)
 		}
 	}
@@ -306,6 +308,8 @@ func (b *Broker) claims(tile, dep string) bool {
 	_, names := b.deploymentsOf(tile)
 	return slices.Contains(names, dep)
 }
+
+func (b *Broker) recordHeld(tile string) bool { return b.RecordHeld != nil && b.RecordHeld(tile) }
 
 // DeploymentData is Deployment.data (11-contract §1.1) of dep of tile, from
 // ns.json and the holds; nil for an unknown tile.

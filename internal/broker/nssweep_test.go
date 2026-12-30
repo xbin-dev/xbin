@@ -205,6 +205,36 @@ func TestDeploymentsThatCameOrWentAreSwept(t *testing.T) {
 	}
 }
 
+// covers D127t — a deployment record that can't be used (damaged, or written by
+// a newer xbind before somebody went back) names no deployment, the one people
+// use neither. Their data waits for it, however long; once the record is cleared
+// it is nobody's.
+func TestTheDataOfARecordThatCantBeUsedWaits(t *testing.T) {
+	f := newNSFx(t)
+	b, held := f.b, false
+	b.RecordHeld = func(tile string) bool { return held && tile == fxShop }
+	f.deps[fxShop], f.primary[fxShop] = []string{"live"}, "live"
+	f.setMeta(fxShop, "live", func(m *nsMeta) { m.State = nsSeeded })
+	b.SweepNamespaces()
+	f.deps[fxShop], f.primary[fxShop], held = nil, "", true
+	b.SweepMoved()
+	b.lookAtNamespaces(time.Now().Add(2 * nsOrphanGrace))
+	if !exists(f.nsRoot(fxShop, "live")) || f.meta(fxShop, "live").Orphaned != "" {
+		t.Fatalf("while the record can't be used: %+v", f.meta(fxShop, "live"))
+	}
+	f.deps[fxShopAdmin] = []string{"live"} // a tile of the scope removes its own of the name: not the last one that may have it
+	if dropped, err := b.DropDeploymentData(fxShopAdmin, "live", true); dropped || err != nil {
+		t.Errorf("another tile's removal would take it: %v %v", dropped, err)
+	}
+	f.deps[fxShopAdmin] = nil
+	b.SweepNamespaces()
+	held = false
+	b.SweepMoved()
+	if f.meta(fxShop, "live").Orphaned == "" {
+		t.Error("the record is cleared, and no sweep marks what it stood for")
+	}
+}
+
 func timeOf(t *testing.T, stamp string) time.Time {
 	t.Helper()
 	at, err := time.Parse(time.RFC3339, stamp)

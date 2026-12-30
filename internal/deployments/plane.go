@@ -756,6 +756,13 @@ func (p *Plane) HasRecord(tile string) bool {
 	return rec != nil
 }
 
+// RecordHeld reports that a record that can't be used holds tile: which
+// deployments it has isn't known (the broker's sweeps ask for every tile).
+func (p *Plane) RecordHeld(tile string) bool {
+	_, err := p.record(tile)
+	return err != nil
+}
+
 // ---- the watcher's questions (boot's watchLoop) ----
 
 // LiveReload answers which deployment a save in tile's work tree drives:

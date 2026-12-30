@@ -40,10 +40,11 @@ const (
 // claimant is a tile as the sweep's rules see it: a deployment's namespace is
 // claimed by the scope's member tiles that have a deployment of its name
 // (claimants), a person's by the tile at its scope (partitionOrphanEvent), and
-// nothing of a paused one is deleted until a manager decided.
+// nothing goes of a paused one until a manager decided, nor of one whose
+// deployment record can't be used until it can.
 type claimant struct {
 	tile, scope, deployments string
-	paused                   bool
+	paused, held             bool
 }
 
 // claimantsNow is every tile as a claimant, sorted by path: from memory.
@@ -53,7 +54,7 @@ func (b *Broker) claimantsNow() []claimant {
 	for i, c := range comps {
 		_, names := b.deploymentsOf(c.Path)
 		mode, _, _ := c.PartitionState()
-		out[i] = claimant{c.Path, c.Scope, strings.Join(names, " "), mode.Held()}
+		out[i] = claimant{c.Path, c.Scope, strings.Join(names, " "), mode.Held(), b.recordHeld(c.Path)}
 	}
 	return out
 }

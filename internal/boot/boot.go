@@ -594,7 +594,7 @@ func (st *State) stepBroker() error {
 		DeploymentSummary: dp.PrimarySummary, RestoreDeploymentState: dp.RestoreDeploymentState,
 	}
 	brk.DeploymentAnswers = broker.DeploymentAnswers{PrimaryOf: dp.Primary, DeploymentsOf: dp.DeploymentsOf,
-		AddressedDeployment: dp.Addressed, RegistrationsActive: dp.RegistrationsActive,
+		RecordHeld: dp.RecordHeld, AddressedDeployment: dp.Addressed, RegistrationsActive: dp.RegistrationsActive,
 		DeploymentEdges: dp.EdgePolicies, ReadDeploymentFile: dp.ReadDeploymentFile,
 		WriteDeploymentFile: dp.WriteDeploymentFile, RemoveDeploymentFile: dp.RemoveDeploymentFile,
 	}
