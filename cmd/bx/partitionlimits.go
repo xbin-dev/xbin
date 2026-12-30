@@ -16,18 +16,24 @@ func limitsLines(who string, l map[string]any) []string {
 	var out []string
 	switch {
 	case byMemory:
-		out = append(out, fmt.Sprintf("%s: as many people's instances at once as there is memory for, %d as things are now", who, n("maxRunning")))
+		s := fmt.Sprintf("%s: as many people's instances at once as there is memory for, %d as things are now", who, n("maxRunning"))
+		if n("atMost") > 0 { // a manager's number that is more than fits now
+			s += fmt.Sprintf(", and never more than %d", n("atMost"))
+		}
+		out = append(out, s)
 	case n("maxRunning") > 0:
 		out = append(out, fmt.Sprintf("%s: at most %d people's instances at once", who, n("maxRunning")))
 	default:
 		out = append(out, who+": no cap on people's instances at once")
 	}
 	if _, ok := l["running"]; says && ok {
-		s := fmt.Sprintf("  running now: %d", n("running"))
-		if !byMemory {
+		s, takes := fmt.Sprintf("  running now: %d", n("running")), "  their memory: "+size("takesBytes")
+		if byMemory {
+			takes += " of " + size("budgetBytes")
+		} else {
 			s += fmt.Sprintf(" (there is memory for %d)", n("fits"))
 		}
-		out = append(out, s, fmt.Sprintf("  their memory: %s of %s", size("takesBytes"), size("budgetBytes")))
+		out = append(out, s, takes)
 	}
 	if _, ok := l["eachBytes"]; ok {
 		out = append(out, "  one more takes about "+size("eachBytes"))

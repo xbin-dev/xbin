@@ -143,9 +143,12 @@ test('an overview row\'s flags', () => {
 test('how many of a tile\'s people run at once', () => {
   const memory = { maxRunning: 43, byMemory: true, running: 3, fits: 43, takesBytes: 512 * 1024 * 1024, budgetBytes: 1024 ** 3, eachBytes: 1, partitionBytes: 0 };
   assert.deepEqual(roomOf(memory), { byMemory: true, fill: 0.5, parts: ['3 running', 'room for 40 more', '512 MB of 1.0 GB'] });
-  assert.deepEqual(roomOf({ ...memory, maxRunning: 6, byMemory: false }), { byMemory: false, fill: 0.5, parts: ['3 running', 'at once: 6', '512 MB of 1.0 GB'] });
+  assert.deepEqual(roomOf({ ...memory, maxRunning: 6, atMost: 6, byMemory: false }), { byMemory: false, fill: 0.5, parts: ['3 running', 'at once: 6', '512 MB'] },
+    'a number asks nothing of the memory');
+  assert.deepEqual(roomOf({ ...memory, atMost: 60 }).parts, ['3 running', 'room for 40 more', 'at once: 60', '512 MB of 1.0 GB'], 'a manager\'s that is more than fits now');
   assert.equal(roomOf({ ...memory, takesBytes: 3 * 1024 ** 3 }).fill, 1, 'over the share: a full gauge');
-  assert.equal(roomOf({ ...memory, maxRunning: 2 }).parts[1], 'room for 0 more', 'never fewer than none');
+  assert.equal(roomOf({ ...memory, maxRunning: 2, fits: 2 }).parts[1], 'room for 0 more', 'never fewer than none');
+  assert.equal(roomOf({ ...memory, running: 0, maxRunning: 1, fits: 0 }).parts[1], 'room for 0 more', 'maxRunning is never 0 for want of room');
   assert.deepEqual(roomOf({ maxRunning: 43, byMemory: true, partitionBytes: 0 }), { byMemory: true, fill: null, parts: ['room for 43'] }, 'who may not see how many run');
   assert.equal(roomOf({ maxRunning: 6, partitionBytes: 0 }), null, 'an older xbind says a number alone');
   assert.equal(roomOf(undefined), null);

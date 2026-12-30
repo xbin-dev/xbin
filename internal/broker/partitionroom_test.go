@@ -11,9 +11,10 @@ import (
 
 // covers PD-18 — what GET /partitions and POST /partitions/limits say of how
 // many people's instances run at once: the number that was set, or, where
-// memory decides, how many could now. The fields that older pages and bx read
-// keep their place and stay a number of people; who is there now, and what
-// they take, only those see who see the tile's totals.
+// memory decides, how many could now; a manager's number only while it is the
+// lower of the two. The fields that older pages and bx read keep their place
+// and stay a number of people; who is there now, and what they take, only
+// those see who see the tile's totals.
 func TestPartitionLimitsSayWhatThereIsRoomFor(t *testing.T) {
 	b, st := orgFixture(t) // apps/email is org sales': carol is its admin, bob writes, alice reads
 	room := runner.PartitionRoom{
@@ -57,23 +58,37 @@ func TestPartitionLimitsSayWhatThereIsRoomFor(t *testing.T) {
 		}
 		return w.Code, out, w.Body.String()
 	}
-	// a manager's number is a lower one than there is memory for
-	if code, _, body := post(carol, `{"tile":"apps/email","maxRunning":44}`); code != 403 || !strings.Contains(body, "at most 43 now (there is memory for no more)") {
-		t.Errorf("a manager asks for more than fits: %d %s", code, body)
-	}
-	code, out, _ := post(carol, `{"tile":"apps/email","maxRunning":20}`)
+	// a manager's number holds beside the memory: it raises nothing
+	code, out, _ := post(carol, `{"tile":"apps/email","maxRunning":44}`)
 	if code != 200 {
+		t.Fatalf("a manager's number that is more than fits now: %d", code)
+	}
+	same("one that is more than fits now", out["limits"], `{"atMost":44,"budgetBytes":1073741824,"byMemory":true,"eachBytes":26214400,"fits":43,"maxRunning":43,"partitionBytes":0,"running":3,"takesBytes":78643200}`)
+	if code, out, _ = post(carol, `{"tile":"apps/email","maxRunning":20}`); code != 200 {
 		t.Fatalf("a manager lowers it: %d", code)
 	}
-	same("the answer to the manager", out["limits"], `{"budgetBytes":1073741824,"byMemory":false,"eachBytes":26214400,"fits":43,"maxRunning":20,"partitionBytes":0,"running":3,"takesBytes":78643200}`)
+	same("the answer to the manager", out["limits"], `{"atMost":20,"budgetBytes":1073741824,"byMemory":false,"eachBytes":26214400,"fits":43,"maxRunning":20,"partitionBytes":0,"running":3,"takesBytes":78643200}`)
 	same("… of the workspace, whose people aren't theirs", out["workspace"], `{"byMemory":true,"maxRunning":70}`)
 	same("… and what memory would allow", out["defaults"], `{"maxRunning":43,"workspaceMaxRunning":70}`)
-	same("who only reads it", get(alice), `{"byMemory":false,"maxRunning":20,"partitionBytes":0}`)
+	same("who only reads it", get(alice), `{"atMost":20,"byMemory":false,"maxRunning":20,"partitionBytes":0}`)
 	// an admin's number may be more than there is memory for: it is theirs to know
 	if code, out, _ = post(root, `{"maxRunning":500}`); code != 200 {
 		t.Fatalf("the workspace's: %d", code)
 	}
-	same("the workspace's number", out["workspace"], `{"budgetBytes":2147483648,"byMemory":false,"fits":70,"maxRunning":500,"running":9,"takesBytes":314572800}`)
+	same("the workspace's number", out["workspace"], `{"atMost":500,"budgetBytes":2147483648,"byMemory":false,"fits":70,"maxRunning":500,"running":9,"takesBytes":314572800}`)
+	if code, out, _ = post(root, `{"tile":"apps/email","maxRunning":90}`); code != 200 {
+		t.Fatalf("an admin's for the tile: %d", code)
+	}
+	same("an admin's with a manager's below it", out["limits"], `{"atMost":20,"budgetBytes":1073741824,"byMemory":false,"eachBytes":26214400,"fits":43,"maxRunning":20,"partitionBytes":0,"running":3,"takesBytes":78643200}`)
+	if code, out, _ = post(carol, `{"tile":"apps/email","maxRunning":0}`); code != 200 {
+		t.Fatalf("the manager clears hers: %d", code)
+	}
+	same("an admin's alone, past the memory", out["limits"], `{"atMost":90,"budgetBytes":1073741824,"byMemory":false,"eachBytes":26214400,"fits":43,"maxRunning":90,"partitionBytes":0,"running":3,"takesBytes":78643200}`)
+	post(root, `{"tile":"apps/email","maxRunning":0}`)
+	// no room at all: a page or bx of an earlier release reads 0 as "no cap"
+	room.Tile.Running, room.Tile.Fits = 0, 0
+	same("no room", get(alice), `{"byMemory":true,"maxRunning":1,"partitionBytes":0}`)
+	post(carol, `{"tile":"apps/email","maxRunning":20}`)
 
 	// without a runner nothing is known, and nothing is claimed
 	b.SetPartitionRoom(nil)

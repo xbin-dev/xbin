@@ -392,33 +392,36 @@ POST   /partitions/limits         admin (the admin console: when the
                                    admin only; partitionBytes 400); with
                                    tile, that tile's cap and the byte ceiling
                                    of each person's partition of it — an
-                                   admin's values, or a manager's lower ones
-                                   (above the admin's value, or above what
-                                   there is memory for now: 403). 0 clears
-                                   a value; maxRunning is ≤ 4096,
-                                   partitionBytes ≥ 1 MiB. Where no number
-                                   is set, the memory they take limits how
-                                   many run (docs/partitions.md, Limits);
-                                   without a ceiling the tile's
+                                   admin's values, or a manager's, which
+                                   hold beside them and only lower (above
+                                   the admin's value: 403). 0 clears a
+                                   value; maxRunning is ≤ 4096,
+                                   partitionBytes ≥ 1 MiB. Where no admin
+                                   set a number, the memory they take
+                                   limits how many run (docs/partitions.md,
+                                   Limits); without a ceiling the tile's
                                    per-namespace one holds. → {tile?,
-                                   limits?: {maxRunning, byMemory, running,
-                                   fits, takesBytes, budgetBytes,
+                                   limits?: {maxRunning, byMemory, atMost?,
+                                   running, fits, takesBytes, budgetBytes,
                                    eachBytes, partitionBytes}, workspace:
-                                   {maxRunning, byMemory} (and running,
-                                   fits, takesBytes, budgetBytes for an
-                                   admin), defaults: {maxRunning,
+                                   {maxRunning, byMemory, atMost?} (and
+                                   running, fits, takesBytes, budgetBytes
+                                   for an admin), defaults: {maxRunning,
                                    workspaceMaxRunning}}. maxRunning is the
                                    number that was set, or, with byMemory
                                    true, how many could run at once as
-                                   things are now: it changes with what
-                                   they take, and is never a promise.
-                                   running: how many run now. fits: how many
-                                   there is memory for now, whatever number
-                                   is set; the defaults' too. takesBytes of
-                                   budgetBytes: what they take and may take
-                                   together; eachBytes: what one more is
-                                   reckoned at. partitionBytes 0 = none
-                                   set. The
+                                   things are now (at least 1): it changes
+                                   with what they take, and is never a
+                                   promise. atMost: the number that was set,
+                                   if one is; with byMemory true a
+                                   manager's, more than there is memory for
+                                   now. running: how many run now. fits:
+                                   how many there is memory for now,
+                                   whatever number is set; the defaults'
+                                   too. takesBytes of budgetBytes: what
+                                   they take and may take together;
+                                   eachBytes: what one more is reckoned at.
+                                   partitionBytes 0 = none set. The
                                    tile's own credentials 403, an unknown
                                    tile 404. Kept in
                                    data/partition-limits.json (a file xbind

@@ -19,14 +19,17 @@ package runner
 //     terminals and VMs may have taken it (partitionMarks).
 //   - Who doesn't fit takes the place of the longest quiet: of one, or of as
 //     many as take what it will (partadmit.go).
-//   - A number that an admin or a tile manager set is a number of people, and
-//     none of this applies to it.
+//   - A number that an admin set is a number of people, and none of this
+//     applies to it. A tile manager's only lowers what there is: it holds
+//     beside the memory, or a tile that was small when it was set could have
+//     all of the server's.
 //
 // And while the server is short of memory, the longest quiet stop by
 // themselves (relieveMemory).
 
 import (
 	"log/slog"
+	"math"
 	"slices"
 	"time"
 
@@ -53,9 +56,17 @@ const (
 
 // partCap is what limits people's instances of one tile, or everybody's.
 type partCap struct {
-	number int   // a number somebody set: so many, whatever they take. 0: memory decides
-	least  int   // … and so many start whatever they take
-	budget int64 // … and past them as many as take this together, bytes
+	least  int   // so many start, whatever they take
+	budget int64 // past them, as many as take this together, bytes
+	most   int   // and never more than this: a number that was set, else MaxInt
+}
+
+// set makes c the number n that an admin set, if one is: so many, and
+// whatever they take.
+func (c *partCap) set(n int) {
+	if n > 0 {
+		c.least, c.most = n, n
+	}
 }
 
 type partCaps struct{ tile, all partCap }
@@ -72,38 +83,23 @@ type partTally struct {
 // lets: one more, reckoned at est, may start beside t; place is how much those
 // must have taken that go for it.
 func (c partCap) lets(t partTally, est, place int64) bool {
-	if c.number > 0 {
-		return t.n < c.number
-	}
-	return t.n < c.least || t.takes+est <= c.budget || t.freed >= place
+	return t.n < c.most && (t.n < c.least || t.takes+est <= c.budget || t.freed >= place)
 }
 
 // past: one more is past what starts in any case, so its memory has to be there.
-func (c partCap) past(t partTally) bool { return c.number == 0 && t.n >= c.least }
+func (c partCap) past(t partTally) bool { return t.n >= c.least }
 
 // heads is how many start for certain, whatever they take.
-func (c partCap) heads() int {
-	if c.number > 0 {
-		return c.number
-	}
-	return c.least
-}
+func (c partCap) heads() int { return min(c.least, c.most) }
 
 // half is c for a start ahead of its person: half of everything.
 func (c partCap) half() partCap {
-	h := partCap{least: max(1, c.least/2), budget: c.budget / 2}
-	if c.number > 0 {
-		h.number = max(1, c.number/2)
-	}
-	return h
+	return partCap{least: max(1, c.least/2), budget: c.budget / 2, most: max(1, c.most/2)}
 }
 
 // more is how many more could start beside t while spare is free for them.
 func (c partCap) more(t partTally, est, spare int64) int {
-	if c.number > 0 {
-		return max(0, c.number-t.n)
-	}
-	return max(0, c.least-t.n, int(min(c.budget-t.takes, spare)/est))
+	return max(0, min(c.most-t.n, max(c.least-t.n, int(min(c.budget-t.takes, spare)/est))))
 }
 
 // partitionLeast is how many people's instances start on a server with total
@@ -126,14 +122,26 @@ func (r *Runner) partitionMemory() int64 {
 	return hostMemoryOnce()
 }
 
-// partitionCaps are what limits a start on tile.
-func (r *Runner) partitionCaps(tile string) partCaps {
+// memoryCaps are what the server's memory allows, of any tile and in all.
+func (r *Runner) memoryCaps() partCaps {
 	total := r.partitionMemory()
-	var c partCaps
-	c.tile.least, c.all.least = partitionLeast(total)
-	c.tile.budget, c.all.budget = total/4, total/2
+	tile, all := partitionLeast(total)
+	return partCaps{partCap{tile, total / 4, math.MaxInt}, partCap{all, total / 2, math.MaxInt}}
+}
+
+// partitionCaps are what limits a start on tile: that, and the numbers that
+// were set.
+func (r *Runner) partitionCaps(tile string) partCaps {
+	c := r.memoryCaps()
 	if f := r.PartitionCapsFor; f != nil {
-		c.tile.number, c.all.number = f(tile)
+		mine, all := f(tile)
+		c.tile.set(mine)
+		c.all.set(all)
+	}
+	if f := r.PartitionLoweredFor; f != nil {
+		if n := f(tile); n > 0 {
+			c.tile.most = min(c.tile.most, n)
+		}
 	}
 	return c
 }
@@ -275,10 +283,8 @@ func (r *Runner) PartitionRoom(tile string) PartitionRoom {
 	a := &r.parts.adm
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	c, l := r.partitionCaps(tile), r.partitionLoad(tile, "", r.now(), StartInteractive)
-	c.tile.number = 0
-	inAll := c.all.more(l.all, l.est, l.spare)
-	c.all.number = 0
+	c, l := r.memoryCaps(), r.partitionLoad(tile, "", r.now(), StartInteractive)
+	inAll := r.partitionCaps(tile).all.more(l.all, l.est, l.spare)
 	return PartitionRoom{
 		Tile: PartitionRoomOf{Running: l.tile.n, Fits: l.tile.n + min(inAll, c.tile.more(l.tile, l.est, l.spare)), Takes: l.tile.takes, Budget: c.tile.budget},
 		All:  PartitionRoomOf{Running: l.all.n, Fits: l.all.n + c.all.more(l.all, l.est, l.spare), Takes: l.all.takes, Budget: c.all.budget},

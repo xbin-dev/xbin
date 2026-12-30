@@ -724,6 +724,23 @@ func TestPartitionsSmoke(t *testing.T) {
 		if n := psVolumeProcs(dk); len(vols) == 0 || n != len(vols) {
 			t.Errorf("dave's %d volumes run %d gocryptfs processes", len(vols), n)
 		}
+		// with no number set memory decides, by what the instances take: read
+		// from their processes once they have settled, and not the 96 MB of a
+		// tile nothing is known of; 1 MB more each, and 8 for each volume
+		beside := int64(1+8*len(vols)) << 20
+		xbindtest.Eventually(t, time.Minute, "the instances are weighed", func() (bool, string) {
+			var l struct {
+				Limits struct {
+					ByMemory                           bool
+					MaxRunning, Running, Fits          int
+					TakesBytes, BudgetBytes, EachBytes int64
+				}
+			}
+			d.Must(t, "GET", "/api/xbin/partitions?tile="+psTile, nil, 200).Decode(t, &l)
+			m := l.Limits
+			return m.ByMemory && m.Running >= 5 && m.MaxRunning == m.Fits && m.Fits >= m.Running && m.BudgetBytes > 0 &&
+				m.EachBytes > beside && m.EachBytes < 96<<20 && m.TakesBytes >= int64(m.Running)*beside, fmt.Sprintf("%+v", m)
+		})
 	})
 
 	t.Run("token-revocation", func(t *testing.T) {

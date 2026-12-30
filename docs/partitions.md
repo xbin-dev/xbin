@@ -1146,7 +1146,7 @@ Each person's partition is **its own backend process**, in its own sandbox:
 **Limits.** How many people's instances run at once is limited by the memory
 they take. One tile's people may have a quarter of the server's memory together,
 and everybody's instances half of it, so on a server with 4 GB a small tile has
-room for some two hundred people and the agent template for thirty. The
+room for some three hundred people and the agent template for thirty. The
 server's memory is the machine's, or xbind's own limit where it runs in a cgroup
 (a container) that caps it lower.
 
@@ -1181,8 +1181,9 @@ server's memory is the machine's, or xbind's own limit where it runs in a cgroup
   connected to, and none that anything called in the last 2 minutes. The next
   request starts them again; their data stays.
 - **A number instead.** An admin can set how many run at once, for a tile or the
-  workspace: that many then, whatever they take. A tile manager may set a lower
-  one for their own tile than there is memory for. The admin console (Runtime,
+  workspace: that many then, whatever they take. A tile manager's number for
+  their own tile only lowers what there is: no more than that many, and no more
+  than the memory or an admin's number allows. The admin console (Runtime,
   Partitions), `bx partition limits <tile>` and `GET /api/xbin/partitions?tile=`
   say how many run and how many there is room for. `POST
   /api/xbin/partitions/limits` sets the number, and each person's byte ceiling

@@ -5,7 +5,7 @@ package broker
 // once, how many run in the whole workspace, and how much data one
 // partition of a tile may hold. The memory that they take limits them; an
 // admin may set numbers in its place, and a tile manager may lower their own
-// tile's (never above what an admin set, or what there is memory for then).
+// tile's: a number of theirs holds beside the admin's or the memory.
 //
 //	POST /api/xbin/partitions/limits {tile?, maxRunning?, partitionBytes?}
 //
@@ -126,14 +126,25 @@ func (d *limitsDoc) effective(tile string) limitSet {
 	return out
 }
 
-// PartitionCaps answers the running caps set for tile's user partitions and
-// the workspace's, 0 where none is (memory decides): the runner's
-// PartitionCapsFor.
+// PartitionCaps answers the running caps an admin set for tile's user
+// partitions and the workspace's, 0 where none is (memory decides): the
+// runner's PartitionCapsFor.
 func (b *Broker) PartitionCaps(tile string) (perTile, workspace int) {
 	b.plim.mu.Lock()
 	defer b.plim.mu.Unlock()
 	d := b.limits()
-	return d.effective(tile).MaxRunning, d.Workspace.MaxRunning
+	return d.Tiles[tile].MaxRunning, d.Workspace.MaxRunning
+}
+
+// PartitionLowered answers the running cap a tile manager set for tile's user
+// partitions, 0 where none is: the runner's PartitionLoweredFor.
+func (b *Broker) PartitionLowered(tile string) int {
+	b.plim.mu.Lock()
+	defer b.plim.mu.Unlock()
+	if lw := b.limits().Tiles[tile].Lowered; lw != nil {
+		return lw.MaxRunning
+	}
+	return 0
 }
 
 // PartitionBytes is the byte ceiling set for each user partition of tile;
@@ -192,8 +203,7 @@ func (b *Broker) apiPartitionLimits(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusNotFound, "no such tile: "+body.Tile, "/docs/protocol.md")
 		return
 	}
-	view, status, err := b.setPartitionLimits(body, admin)
-	if err != nil {
+	if status, err := b.setPartitionLimits(body, admin); err != nil {
 		server.WriteError(w, status, err.Error(), "/docs/partitions.md")
 		return
 	}
@@ -205,19 +215,18 @@ func (b *Broker) apiPartitionLimits(w http.ResponseWriter, r *http.Request) {
 		args = append(args, "partitionBytes", *body.PartitionBytes)
 	}
 	slog.Info("audit", append(args, "as", map[bool]string{true: "admin", false: "manager"}[admin])...)
-	server.WriteJSON(w, http.StatusOK, view)
+	server.WriteJSON(w, http.StatusOK, b.partitionLimitsView(body.Tile, admin))
 }
 
 // setPartitionLimits applies body — as an admin's values, or a tile
 // manager's lowering — and saves the file.
-func (b *Broker) setPartitionLimits(body limitsBody, admin bool) (map[string]any, int, error) {
-	room := b.partitionRoom(body.Tile) // before the lock
+func (b *Broker) setPartitionLimits(body limitsBody, admin bool) (status int, err error) {
 	l := &b.plim
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	cur := b.limits()
 	if l.doc == nil {
-		return nil, http.StatusInternalServerError, fmt.Errorf("%s can't be read (%v): fix or remove it by hand", partitionLimitsRel, l.bad)
+		return http.StatusInternalServerError, fmt.Errorf("%s can't be read (%v): fix or remove it by hand", partitionLimitsRel, l.bad)
 	}
 	next := *cur
 	next.Tiles = map[string]tileLimits{}
@@ -243,19 +252,15 @@ func (b *Broker) setPartitionLimits(body limitsBody, admin bool) (map[string]any
 			lw = *t.Lowered
 		}
 		if n := body.MaxRunning; n != nil {
-			if ceil := lowerOf(t.MaxRunning, room.Tile.Fits); *n > 0 && ceil > 0 && *n > ceil {
-				why := ""
-				if ceil != t.MaxRunning {
-					why = " now (there is memory for no more)"
-				}
-				return nil, http.StatusForbidden, fmt.Errorf("a tile manager may only lower maxRunning: at most %d%s", ceil, why)
+			if ceil := t.MaxRunning; ceil > 0 && *n > ceil { // none set: theirs holds beside the memory, and can't raise that
+				return http.StatusForbidden, fmt.Errorf("a tile manager may only lower maxRunning: at most %d", ceil)
 			}
 			lw.MaxRunning = *n
 		}
 		if n := body.PartitionBytes; n != nil {
 			_, quota, _ := b.TileDiskStatus(body.Tile)
 			if ceil := lowerOf(t.PartitionBytes, quota); *n > 0 && ceil > 0 && *n > ceil {
-				return nil, http.StatusForbidden, fmt.Errorf("a tile manager may only lower partitionBytes: at most %d", ceil)
+				return http.StatusForbidden, fmt.Errorf("a tile manager may only lower partitionBytes: at most %d", ceil)
 			}
 			lw.PartitionBytes = *n
 		}
@@ -272,32 +277,15 @@ func (b *Broker) setPartitionLimits(body limitsBody, admin bool) (map[string]any
 	}
 	bs, err := json.MarshalIndent(&next, "", "  ")
 	if err != nil {
-		return nil, http.StatusInternalServerError, err
+		return http.StatusInternalServerError, err
 	}
 	path := filepath.Join(b.Reg.Root, filepath.FromSlash(partitionLimitsRel))
 	if err := fsutil.WriteFileAtomicIn(path, append(bs, '\n'), 0o600); err != nil {
 		slog.Warn("partition limits: can't save", "path", path, "err", err)
-		return nil, http.StatusInternalServerError, fmt.Errorf("can't save %s: %w", partitionLimitsRel, hostless(err))
+		return http.StatusInternalServerError, fmt.Errorf("can't save %s: %w", partitionLimitsRel, hostless(err))
 	}
 	l.doc = &next
-	eff := next.effective(body.Tile)
-	view := map[string]any{
-		"workspace": runningView(next.Workspace.MaxRunning, room.All, admin),
-		"defaults":  map[string]any{"maxRunning": room.Tile.Fits, "workspaceMaxRunning": room.All.Fits},
-	}
-	if body.Tile != "" {
-		view["tile"] = body.Tile
-		view["limits"] = limitsView(eff.MaxRunning, eff.PartitionBytes, room, true)
-	}
-	return view, http.StatusOK, nil
-}
-
-// setOr is set, or def while set is unset (0).
-func setOr(set, def int) int {
-	if set > 0 {
-		return set
-	}
-	return def
+	return http.StatusOK, nil
 }
 
 // writePartitionLimits writes doc as data/partition-limits.json (a

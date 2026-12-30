@@ -242,10 +242,11 @@ GET    /partitions                 anyone; what it answers depends on who
                                    {maxRunning (the number that was set, or
                                    with byMemory true how many could run at
                                    once as things are now), byMemory,
-                                   partitionBytes; for the tile's writers,
-                                   managers and admins also running, fits,
-                                   takesBytes, budgetBytes, eachBytes: POST
-                                   /partitions/limits, protocol/orgs.md},
+                                   atMost?, partitionBytes; for the tile's
+                                   writers, managers and admins also
+                                   running, fits, takesBytes, budgetBytes,
+                                   eachBytes: POST /partitions/limits,
+                                   protocol/orgs.md},
                                    reviewedOnly {on, by?, at?,
                                    unprotected?} (POST
                                    /partitions/reviewed); partitions: the

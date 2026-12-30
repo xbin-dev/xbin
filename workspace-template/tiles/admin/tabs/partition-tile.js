@@ -202,7 +202,7 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
         : html`<div class="line">people's instances at once: <span class="mono">${l.maxRunning || 'no cap'}</span></div>`}
       <div class="line">data per person <span class="mono">${l.partitionBytes ? bytesText(l.partitionBytes) : 'no ceiling'}</span></div>
       ${dr ? html`<form class="inline" @submit=${(e) => { e.preventDefault(); this._saveLimits(); }}>
-        <label>At once <input type="number" min="0" name="maxRunning" placeholder=${l.byMemory ? 'by memory' : String(l.maxRunning || '')} .value=${dr.maxRunning}
+        <label>At once <input type="number" min="0" name="maxRunning" placeholder=${String(l.atMost || (l.byMemory ? 'by memory' : l.maxRunning || ''))} .value=${dr.maxRunning}
           @input=${(e) => { this._limits = { ...dr, maxRunning: e.target.value }; }}></label>
         <label>MiB per partition <input type="number" min="0" name="partitionMiB" placeholder=${l.partitionBytes ? String(Math.round(l.partitionBytes / 1048576)) : ''}
           .value=${dr.partitionMiB} @input=${(e) => { this._limits = { ...dr, partitionMiB: e.target.value }; }}></label>

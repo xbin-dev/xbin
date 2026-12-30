@@ -328,8 +328,7 @@ func (b *Broker) apiPartitionsList(w http.ResponseWriter, r *http.Request) {
 		out["reviewedOnly"] = v
 	}
 	totals := admin || person != "" && (b.mayManageTile(p, tile) || p.CanWriteTile(tile))
-	perTile, _ := b.PartitionCaps(tile)
-	out["limits"] = limitsView(perTile, b.PartitionBytes(tile), b.partitionRoom(tile), totals)
+	out["limits"] = b.tileLimitsView(tile, b.partitionRoom(tile), totals)
 	// only the rows the caller sees are built: their own (their directory
 	// alone is read), or every person's for an admin
 	visible := []partitionRow{}

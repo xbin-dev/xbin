@@ -1,10 +1,10 @@
 package broker
 
 // partitionroom.go: how many of a tile's people run at once, as the
-// partitions API says it (docs/protocol/orgs.md, partitions.md). A number that
-// an admin or a tile manager set is that number. Where none is set memory
-// decides (runner/partroom.go), and what is said is how many could run at once
-// as things are now: it changes with what they take.
+// partitions API says it (docs/protocol/orgs.md, partitions.md). An admin's
+// number is that number. Where none is set memory decides (runner/partroom.go),
+// and what is said is how many could run at once as things are now: it changes
+// with what they take. A tile manager's number holds beside either.
 
 import (
 	"github.com/xbin-dev/xbin/internal/registry"
@@ -32,11 +32,18 @@ func (b *Broker) partitionRoom(tile string) runner.PartitionRoom {
 	return f(tile)
 }
 
-// runningView is one cap on the wire: number is what was set, 0 for nothing.
-// How many people run now, and what they take, is for those only who see the
-// tile's totals.
-func runningView(number int, room runner.PartitionRoomOf, totals bool) map[string]any {
-	v := map[string]any{"maxRunning": setOr(number, room.Fits), "byMemory": number <= 0 && room.Budget > 0}
+// runningView is one cap on the wire: admins is the number an admin set,
+// managers a tile manager's, 0 for none. How many people run now, and what they
+// take, is for those only who see the tile's totals.
+func runningView(admins, managers int, room runner.PartitionRoomOf, totals bool) map[string]any {
+	number := lowerOf(admins, managers)
+	v := map[string]any{"maxRunning": number, "byMemory": false}
+	if number > 0 {
+		v["atMost"] = number
+	}
+	if admins <= 0 && room.Budget > 0 && (number <= 0 || room.Fits < number) {
+		v["maxRunning"], v["byMemory"] = max(1, room.Fits), true // 0 would read as "no cap" to who knows only this field
+	}
 	if totals {
 		v["running"], v["fits"] = room.Running, room.Fits
 		v["takesBytes"], v["budgetBytes"] = room.Takes, room.Budget
@@ -44,12 +51,28 @@ func runningView(number int, room runner.PartitionRoomOf, totals bool) map[strin
 	return v
 }
 
-// limitsView is a tile's limits on the wire.
-func limitsView(number int, bytes int64, room runner.PartitionRoom, totals bool) map[string]any {
-	v := runningView(number, room.Tile, totals)
-	v["partitionBytes"] = bytes
+// tileLimitsView is a tile's limits on the wire.
+func (b *Broker) tileLimitsView(tile string, room runner.PartitionRoom, totals bool) map[string]any {
+	admins, _ := b.PartitionCaps(tile)
+	v := runningView(admins, b.PartitionLowered(tile), room.Tile, totals)
+	v["partitionBytes"] = b.PartitionBytes(tile)
 	if totals {
 		v["eachBytes"] = room.Each
+	}
+	return v
+}
+
+// partitionLimitsView is POST /partitions/limits' answer: tile's limits, if one
+// was named, the workspace's, and what the memory alone would allow.
+func (b *Broker) partitionLimitsView(tile string, admin bool) map[string]any {
+	room := b.partitionRoom(tile)
+	_, workspace := b.PartitionCaps(tile)
+	v := map[string]any{
+		"workspace": runningView(workspace, 0, room.All, admin),
+		"defaults":  map[string]any{"maxRunning": room.Tile.Fits, "workspaceMaxRunning": room.All.Fits},
+	}
+	if tile != "" {
+		v["tile"], v["limits"] = tile, b.tileLimitsView(tile, room, true)
 	}
 	return v
 }

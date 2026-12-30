@@ -126,14 +126,18 @@ type PartitionHooks struct {
 	// sealed component's row: sealed.Limits.IdleStop); 0 or nil: the
 	// default (partitionIdleReap).
 	PartitionIdleFor func(tile string) time.Duration
-	// PartitionCapsFor answers the running caps an admin or a tile manager
-	// set for tile's user partitions and the workspace's (POST
-	// /partitions/limits); 0 = none: memory decides (partroom.go). nil: none
-	// is set.
+	// PartitionCapsFor answers the running caps an admin set for tile's user
+	// partitions and the workspace's (POST /partitions/limits); 0 = none:
+	// memory decides (partroom.go). nil: none is set.
 	PartitionCapsFor func(tile string) (perTile, workspace int)
+	// PartitionLoweredFor answers the running cap that a tile manager set for
+	// tile's user partitions, which holds beside the admin's or the memory; 0
+	// = none. nil: none is set.
+	PartitionLoweredFor func(tile string) int
 	// PartitionVolumes is how many encrypted volumes of their own a person's
 	// partition of deployment dep of c has: each has a process of its own that
-	// serves it, which counts as the partition's (partroom.go). nil: none.
+	// serves it, which counts as the partition's (partroom.go). Asked once for
+	// each generation. nil: none.
 	PartitionVolumes func(c *registry.Component, dep string) int
 	// PartitionTurnedAway is told that nothing of partition part of
 	// deployment dep of tile runs, and that it was xbind's doing: admission
@@ -311,13 +315,8 @@ func (r *Runner) ensurePartition(ctx context.Context, c *registry.Component, dep
 		return nil, err
 	}
 	defer release()
-	volumes := 0
-	if f := r.PartitionVolumes; f != nil {
-		volumes = f(c, dep)
-	}
 	s := r.partStateOf(c.Path, dep, part, pkey, uid)
 	s.mu.Lock()
-	s.pt.volumes = volumes
 	r.touchLocked(s, class)
 	s.mu.Unlock()
 	return r.ensureState(ctx, c, s)

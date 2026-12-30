@@ -36,8 +36,8 @@ func (st *State) wirePartitionRunner() {
 	run.PartitionEvent = brk.PublishPartitionState
 	run.PartitionExit = brk.NotePartitionExit // partition.json's crash metadata (F5)
 	// a sealed component's row may give its partitions a cap in memory's
-	// place (sealed.Limits): the running cap where nobody set one — an
-	// admin's or a manager's is theirs to set — and the idle stop
+	// place (sealed.Limits): the running cap where no admin set one, and the
+	// idle stop
 	run.PartitionCapsFor = func(tile string) (perTile, workspace int) {
 		perTile, workspace = brk.PartitionCaps(tile)
 		if perTile == 0 {
@@ -45,6 +45,7 @@ func (st *State) wirePartitionRunner() {
 		}
 		return perTile, workspace
 	}
+	run.PartitionLoweredFor = brk.PartitionLowered
 	run.PartitionIdleFor = func(tile string) time.Duration { return st.Sealed.Limits(tile).IdleStop }
 	run.PartitionTurnedAway = brk.IdlePartitionVolumes // the hold check above mounted them for a start admission refused (I2)
 	run.PartitionVolumes = brk.PartitionVolumes        // what serves them counts as the person's instance's

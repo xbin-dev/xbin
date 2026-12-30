@@ -26,8 +26,9 @@ const partitionOpsUsage = `  bx partition ls [<tile>] [--json]     partitioned t
                                         it lists what it would delete
   bx partition limits [<tile>] [--max-running n] [--partition-bytes n]
                                         how many people's instances run at once (memory
-                                        decides, or a number: --max-running, 0 clears it)
-                                        and how much data each person may keep
+                                        decides, or a number: --max-running, 0 clears it;
+                                        a tile manager's only lowers it) and how much data
+                                        each person may keep
   bx partition share-log <tile> [--days n] [--stop]
                                         share your partition's backend log with its managers and admins
   bx partition credential <id> allow|refuse

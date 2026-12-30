@@ -425,6 +425,12 @@ func TestWorkspaceAgentRowLimits(t *testing.T) {
 	if perTile, _ := st.Run.PartitionCapsFor(wsAgentPath); perTile != 0 {
 		t.Errorf("the agent's running cap: %d people, want none: memory decides, as for a tile", perTile)
 	}
+	if room := st.Run.PartitionRoom(wsAgentPath); room.Tile.Budget != testMemTotal/4 || room.All.Budget != testMemTotal/2 || room.Each != 96<<20 || room.Tile.Fits < 32 {
+		t.Errorf("the room for people's instances of the agent on a server with 64 GB: %+v", room)
+	}
+	if st.Run.MemFree == nil || st.Run.PartitionVolumes == nil {
+		t.Error("the runner isn't told how much memory is free, or how many volumes a person's instance has")
+	}
 	// with cgroup caps enforced, the ceiling a partition's leaf gets is the
 	// row's, and a raise an admin approved lifts it as a tile's
 	st.Deployments.TileLimits.MemMax = 2 << 30

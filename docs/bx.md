@@ -1211,8 +1211,8 @@ tile removed — now instead of 30 days later: without `--yes` it lists what
 it would delete (and exits 1), `--partition <id>` picks one. `limits` shows how
 many of a tile's people run at once and how many there is memory for, and what
 each may keep; `--max-running n` sets a number in memory's place (0 clears it)
-and `--partition-bytes n` each partition's byte ceiling (admins; a tile manager
-may lower their tile's). `share-log` lets the tile's managers and admins read
+and `--partition-bytes n` each partition's byte ceiling (admins; a tile manager's
+only lower their tile's). `share-log` lets the tile's managers and admins read
 your partition's backend log for `--days` (1–14, default 7; they read it
 with `GET /api/xbin/logs?component=<tile>&user=<id>`), `--stop` ends it. `credential` answers a
 sign-in link, password or SSO email an admin made for you while the

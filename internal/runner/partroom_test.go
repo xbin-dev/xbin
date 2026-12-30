@@ -256,6 +256,33 @@ func TestPartitionRoomNumbersWin(t *testing.T) {
 	}
 }
 
+// A tile manager's number lowers what an admin's or the memory allows, and
+// raises neither: set while the tile was small, it isn't a way to have all of
+// the server's memory once it is large.
+func TestPartitionRoomManagersNumberOnlyLowers(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		managers, admins int
+		each             int64
+		want             int
+	}{
+		{"fewer than there is memory for", 7, 0, 4 * mb, 7},
+		{"more than there is memory for", 300, 0, 39 * mb, 25}, // a quarter of 4 GB at 40 each
+		{"more than there is memory for, and large ones", 300, 0, 200 * mb, 10},
+		{"below an admin's", 12, 40, 200 * mb, 12},
+		{"above an admin's", 50, 40, 200 * mb, 40}, // the admin's was lowered since
+	} {
+		w := newRoomWorld(t, 4<<30, 3<<30, tc.each)
+		w.r.PartitionCapsFor = func(string) (int, int) { return tc.admins, 2 * tc.admins } // none: the workspace's neither
+		w.r.PartitionLoweredFor = func(string) int { return tc.managers }
+		w.ensure(who(0))
+		w.f.advance(partitionSettles)
+		if n := 1 + w.fill(1, 100); n != tc.want {
+			t.Errorf("%s: %d people, want %d", tc.name, n, tc.want)
+		}
+	}
+}
+
 // What was let in and isn't there yet is spoken for: starts under way, and
 // those too young to have taken what they will.
 func TestPartitionRoomReckonsWhatIsComing(t *testing.T) {

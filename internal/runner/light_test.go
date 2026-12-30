@@ -77,6 +77,9 @@ func TestLightBackends(t *testing.T) {
 			if spare := env[len(env):cap(env)]; slices.ContainsFunc(spare, func(e string) bool { return e != "" }) {
 				t.Errorf("the caller's env was written into: %q", spare)
 			}
+			if s := r.envSetupSpec(c, "/upper", "/work"); s.NoHugePages || slices.Contains(s.Env, "GOMAXPROCS=16") {
+				t.Error("the tile's setup script runs as a small backend does; it may compile")
+			}
 		})
 	}
 }

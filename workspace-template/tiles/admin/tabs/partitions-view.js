@@ -205,16 +205,18 @@ export function historyParts(h) {
 // roomOf(l) → how many of a tile's people run at once, from its limits: null
 // for an older xbind, which has a number alone. fill is the gauge's, 0 to 1:
 // of the memory they may take together, or of the number that somebody set;
-// parts are the figures beside it, one fact each.
+// parts are the figures beside it, one fact each. A manager's number that is
+// more than there is memory for now is one of them.
 export function roomOf(l) {
   if (typeof l?.byMemory !== 'boolean') return null;
-  const byMemory = l.byMemory, most = Number(l.maxRunning) || 0, known = typeof l.running === 'number';
-  if (!known) return { byMemory, fill: null, parts: [byMemory ? `room for ${most}` : `at once: ${most || 'no cap'}`] };
+  const byMemory = l.byMemory, most = Number(l.maxRunning) || 0;
+  const atMost = byMemory && l.atMost ? [`at once: ${l.atMost}`] : [];
+  if (typeof l.running !== 'number') return { byMemory, fill: null, parts: [byMemory ? `room for ${most}` : `at once: ${most || 'no cap'}`, ...atMost] };
   const [has, of] = byMemory ? [l.takesBytes, l.budgetBytes] : [l.running, most];
   return {
     byMemory, fill: of > 0 ? Math.min(1, (Number(has) || 0) / of) : null,
-    parts: [`${l.running} running`, byMemory ? `room for ${Math.max(0, most - l.running)} more` : `at once: ${most || 'no cap'}`,
-      `${bytesText(l.takesBytes)} of ${bytesText(l.budgetBytes)}`],
+    parts: [`${l.running} running`, byMemory ? `room for ${Math.max(0, l.fits - l.running)} more` : `at once: ${most || 'no cap'}`, ...atMost,
+      byMemory ? `${bytesText(l.takesBytes)} of ${bytesText(l.budgetBytes)}` : bytesText(l.takesBytes)],
   };
 }
 
