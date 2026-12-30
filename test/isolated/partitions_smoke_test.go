@@ -741,6 +741,7 @@ func TestPartitionsSmoke(t *testing.T) {
 			return m.ByMemory && m.Running >= 5 && m.MaxRunning == m.Fits && m.Fits >= m.Running && m.BudgetBytes > 0 &&
 				m.EachBytes > beside && m.EachBytes < 96<<20 && m.TakesBytes >= int64(m.Running)*beside, fmt.Sprintf("%+v", m)
 		})
+		capacityAgrees(t, d) // the server's own figures (capacity_test.go)
 	})
 
 	t.Run("token-revocation", func(t *testing.T) {

@@ -2,7 +2,7 @@ package boot
 
 // capacity.go: how near this server is to its ends (GET /capacity,
 // docs/protocol/runtime.md §The server's figures): people's instances and
-// how often their starts met the limit, backends, encrypted volumes and FUSE
+// how often there was no room for one, backends, encrypted volumes and FUSE
 // mounts, requests a minute, the backends' memory. Each as it is now, the
 // highest of today and of thirty days with its time, and the limit where
 // there is one.
@@ -50,7 +50,7 @@ type capacitySources struct {
 	isAdmin   func(auth.Principal) bool
 	running   func() (backends, people int)    // the runner's, now
 	held      func() int64                     // the memory the backends hold: read slowly
-	capHits   func() (n int64, last time.Time) // how often starts met the caps since xbind started
+	capHits   func() (n int64, last time.Time) // how often there was no room since xbind started
 	volumes   func() int                       // the encrypted volumes that are mounted
 	others    func() int                       // FUSE mounts that aren't those: read slowly
 	mountMax  func() int                       // the server's limit of FUSE mounts, 0: none
