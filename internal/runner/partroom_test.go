@@ -543,6 +543,9 @@ func TestPartitionRoomNow(t *testing.T) {
 	if o := w.r.PartitionRoom("apps/new"); o.Tile.Running != 0 || o.All.Running != 5 || o.Each != 96*mb || o.Tile.Fits != 10 {
 		t.Errorf("a tile nothing is known of: %+v", o)
 	}
+	if o := w.r.PartitionRoom(""); o.Tile.Fits != 10 || o.All.Fits != 2048/26 || o.Each != 96*mb {
+		t.Errorf("no tile in particular: %+v; in all there is room for as many as those that run", o)
+	}
 	w.r.PartitionCapsFor = func(string) (int, int) { return 2, 7 }
 	if r := w.r.PartitionRoom("apps/x"); r.Tile.Fits != 7 || r.All.Fits != 2048/26 {
 		t.Errorf("with a number for the tile, which isn't in it, and one for the workspace, which is: %+v", r)

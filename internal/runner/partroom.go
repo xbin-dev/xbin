@@ -326,18 +326,21 @@ type PartitionRoomOf struct {
 }
 
 // PartitionRoom looks at what there is room for now on tile, "" for a tile
-// nothing is known of. A number that was set for the tile isn't in it; the
-// workspace's is.
+// nothing is known of; everybody's is then of such as run now. A number that
+// was set for the tile isn't in it; the workspace's is.
 func (r *Runner) PartitionRoom(tile string) PartitionRoom {
 	r.readTakes()
 	a := &r.parts.adm
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	c, l := r.memoryCaps(), r.partitionLoad(tile, "", r.now(), StartInteractive)
-	inAll := r.partitionCaps(tile).all.more(l.all, l.est, l.spare)
+	inAll, each := r.partitionCaps(tile).all.more(l.all, l.est, l.spare), l.est
+	if tile == "" && l.all.takes > 0 {
+		each = l.all.takes / int64(l.all.n)
+	}
 	return PartitionRoom{
 		Tile: PartitionRoomOf{Running: l.tile.n, Fits: l.tile.n + min(inAll, c.tile.more(l.tile, l.est, l.spare)), Takes: l.tile.takes, Budget: c.tile.budget},
-		All:  PartitionRoomOf{Running: l.all.n, Fits: l.all.n + c.all.more(l.all, l.est, l.spare), Takes: l.all.takes, Budget: c.all.budget},
+		All:  PartitionRoomOf{Running: l.all.n, Fits: l.all.n + c.all.more(l.all, each, l.spare), Takes: l.all.takes, Budget: c.all.budget},
 		Each: l.est,
 	}
 }
