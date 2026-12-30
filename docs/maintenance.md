@@ -786,10 +786,35 @@ layers are the master's b and x; `BrandMastersTests` checks both against
 `plans/brand/marks/` (D185). A swap of the wordmark (A for B) changes all of
 these together.
 
-## Go builds of tiles: the shared Go caches
+## Go builds of tiles: when they run, and the shared Go caches
 
 A tile's Go backend is built in a sandbox (`internal/runner/build.go`,
-[isolation.md](/docs/isolation.md) → Confined tool runs).
+[isolation.md](/docs/isolation.md) → Confined tool runs). Two things keep that
+from costing more than it must.
+
+**No build where nothing has changed** (`uptodate.go`, `buildreads.go`). After
+a build that went well xbind writes down what it read, in
+`.xbin/cache/tile/<key>/built.json`: each file and directory with its size,
+times and inode, the go.work, the toolchain, the settings and the binary. The
+list is the go command's own (`go list -deps`, run beside the build). A start
+looks at all of it again, about 1 ms for a small tile and 5 for one of a
+thousand files, and builds only when something isn't as it was. Rules for
+whoever touches it:
+
+- *In doubt, build.* What can't be read, listed or parsed, a link in a tile, a
+  `GOFLAGS` flag that `plainSettings` doesn't know: such a tile builds at each
+  start, as all did. A file that changed during the build, or in the 50 ms
+  before it (three seconds where its time has no fraction: a file system that
+  counts in seconds), isn't written down: the build may have read it before.
+- *Whatever else a build comes to read has to be added* to `readsOf`, with a
+  case in `TestNoBuildWhereNothingChanged`: what is missing there is a tile
+  that goes on with its old code.
+- A version that doesn't start drops what is written down (`doubtBuild`), so the
+  next start asks the go command again.
+
+xbind's log says for each build what had changed (`go build … changed=…`), and
+for one that isn't written down why. `XBIN_GO_BUILD=always` has every start
+build.
 
 **Shared caches** (`sharedcache.go`, `gocaches.go`, `internal/gocache`). Go's
 library, and SQLite's packages in the version [resources.md](/docs/resources.md)

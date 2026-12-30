@@ -87,6 +87,7 @@ func (t *together) tookOver(g *group) bool {
 // start: why, once that is said, or errBuildAgain when it is started once
 // more now, or what ended its wait for that.
 func (r *Runner) notStarted(s *state, why error) error {
+	r.doubtBuild(s.comp) // uptodate.go
 	s.mu.Lock()
 	early, lone := s.tog.early, s.tog.lone
 	s.tog.lone = nil

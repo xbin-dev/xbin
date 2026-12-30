@@ -247,8 +247,7 @@ func writeBuildWork(work string, content []byte, wsRoot string) (string, error) 
 	if err := os.MkdirAll(work, 0o755); err != nil {
 		return "", err
 	}
-	h := sha256.Sum256(content)
-	name := hex.EncodeToString(h[:8])
+	name := buildWorkName(content)
 	fd, err := openArtifacts(work, name)
 	if err != nil {
 		return "", err
@@ -278,6 +277,13 @@ func writeBuildWork(work string, content []byte, wsRoot string) (string, error) 
 		}
 	}
 	return gw, nil
+}
+
+// buildWorkName is the directory of a go.work of that content in a work
+// directory.
+func buildWorkName(content []byte) string {
+	h := sha256.Sum256(content)
+	return hex.EncodeToString(h[:8])
 }
 
 // workSumMax caps a go.work.sum read to seed another.

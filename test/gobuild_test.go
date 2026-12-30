@@ -3,6 +3,7 @@
 package test
 
 import (
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,79 @@ import (
 
 	"github.com/xbin-dev/xbin/test/prebuilt"
 )
+
+// goRuns is how many confined runs of the go command a daemon has made.
+func (d *isoDaemon) goRuns(t *testing.T) (n int) {
+	t.Helper()
+	b, err := os.ReadFile(d.trace())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if strings.HasSuffix(line, " go") {
+			n++
+		}
+	}
+	return n
+}
+
+// A stopped Go tile starts without a build when nothing that its last one
+// read has changed: after it was stopped, and after xbind was restarted; a
+// change is built, and so is one that was made while xbind was down.
+func TestStartWithoutABuild(t *testing.T) {
+	d := startIsolatedDaemon(t, isoOpts{})
+	const tile = "apps/counter"
+	dir := filepath.Join(d.WS, filepath.FromSlash(tile))
+	if err := os.CopyFS(dir, os.DirFS(filepath.Join(repo, "examples", "counter-go"))); err != nil {
+		t.Fatal(err)
+	}
+	listed := func() bool {
+		_, body := d.do(t, "GET", "/api/xbin/components", "")
+		return strings.Contains(body, `"`+tile+`"`)
+	}
+	if !waitFor(listed, daemonGuard) {
+		t.Fatal("the tile was never listed")
+	}
+	start := func(what string, builds bool) {
+		t.Helper()
+		was := d.goRuns(t)
+		if code, body := d.do(t, "GET", "/api/"+tile+"/count", ""); code != http.StatusOK {
+			t.Fatalf("%s: %d %s", what, code, body)
+		}
+		if n := d.goRuns(t) - was; builds && n == 0 || !builds && n != 0 {
+			t.Errorf("%s: the go command ran %d times, want a build: %v", what, n, builds)
+		}
+	}
+	stop := func() {
+		t.Helper()
+		for _, state := range []string{"disabled", "enabled"} {
+			if code, body := d.do(t, "POST", "/api/xbin/lifecycle", `{"component":"`+tile+`","state":"`+state+`"}`); code != http.StatusOK {
+				t.Fatalf("%s: %d %s", state, code, body)
+			}
+		}
+	}
+	start("the first start", true)
+	for range 2 {
+		stop()
+		start("stopped, and asked again", false)
+	}
+	d.restart(t)
+	start("after a restart of xbind", false)
+
+	d.stop(t)
+	main := filepath.Join(dir, "backend", "main.go")
+	b, err := os.ReadFile(main)
+	if err == nil {
+		err = os.WriteFile(main, append(b, "\n// changed while xbind was down\n"...), 0o644)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.start(t)
+	start("changed while xbind was down", true)
+	stop()
+	start("and nothing since", false)
+}
 
 // A real xbind makes the shared Go caches by itself, a moment after its start,
 // and ends that when it is stopped: what is half made has no cache's name.

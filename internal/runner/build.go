@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -175,6 +176,11 @@ type goBuild struct {
 	// caches is how it uses its caches (gocaches.go); zero: they are all it
 	// has, each at its own path.
 	caches cacheUse
+	// record is where the build is written down when it went well, for the
+	// next start (uptodate.go); "" = it isn't. seen is what the files that the
+	// last build read were just before this one.
+	record string
+	seen   map[string]stamp
 }
 
 // buildConfined compiles c's work tree in a throwaway sandbox (runGoBuild).
@@ -189,6 +195,10 @@ func (r *Runner) buildConfined(c *registry.Component, entry, out string) error {
 	}
 	if arts := filepath.Join(g.outDir, "c"); realDir(arts) {
 		g.extra = append(g.extra, confine.Mask(arts))
+	}
+	if !c.Sealed && os.Getenv("XBIN_GO_BUILD") != "always" {
+		gocache, _ := goCaches(r.Root, c.Path)
+		g.record = lastBuildFile(gocache)
 	}
 	return r.runGoBuild(c, entry, g)
 }
@@ -216,8 +226,10 @@ func (r *Runner) buildConfined(c *registry.Component, entry, out string) error {
 // tree at the tile's path (g.dirFrom, confine's DirFrom), which only a
 // sandbox can: a direct run refuses it (confine.ErrNeedsIsolation).
 //
-// Which caches it uses, and where it sees them: gocaches.go.
+// Which caches it uses, and where it sees them: gocaches.go. A work-tree build
+// that nothing has changed for since the last one doesn't run: uptodate.go.
 func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) error {
+	began := time.Now() // before anything of the tile is read
 	if g.gocache == "" {
 		g.gocache, g.modcache = goCaches(r.Root, c.Path)
 	}
@@ -228,6 +240,26 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 	}
 	var place *modulesPlace
 	g.caches, place = r.cachesFor(g.gocache, g.work)
+	work := filepath.Join(filepath.Dir(g.gocache), "work") // beside the build's caches
+	if g.work != nil {
+		g.gowork = filepath.Join(work, buildWorkName(g.work.GoWork), "go.work")
+	}
+	if g.work == nil || !plainSettings() {
+		g.record = ""
+	}
+	if g.record != "" {
+		cmd, _, err := r.goBuildCmd(c, entry, g)
+		if err != nil {
+			return err
+		}
+		changed, seen := r.changedSince(c, cmd, g)
+		g.seen = seen
+		if changed == "" {
+			slog.Debug("go build: nothing that the last one read has changed", "component", c.Path)
+			return nil
+		}
+		slog.Info("go build", "component", c.Path, "changed", changed)
+	}
 	if place != nil {
 		if err := os.MkdirAll(filepath.Dir(g.gocache), 0o755); err != nil {
 			return err
@@ -237,16 +269,14 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 		}
 	}
 	if g.work != nil {
-		gw, err := writeBuildWork(filepath.Join(filepath.Dir(g.gocache), "work"), g.work.GoWork, r.Root) // beside the build's caches
-		if err != nil {
+		if _, err := writeBuildWork(work, g.work.GoWork, r.Root); err != nil {
 			return err
 		}
-		g.gowork = gw
 	}
 	release := buildTurn(c) // a non-primary deployment's build waits its turn
 	defer release()
 	for {
-		out, err := r.goBuildOnce(c, entry, g)
+		out, err := r.goBuildOnce(c, entry, g, began)
 		if err == nil || !r.withLess(c, &g, out) {
 			return err
 		}
@@ -255,7 +285,7 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 
 // goBuildOnce runs the build as g says. out is what the go command said of
 // one that failed.
-func (r *Runner) goBuildOnce(c *registry.Component, entry string, g goBuild) (out string, err error) {
+func (r *Runner) goBuildOnce(c *registry.Component, entry string, g goBuild, began time.Time) (out string, err error) {
 	cmd, dirs, err := r.goBuildCmd(c, entry, g)
 	if err != nil {
 		return "", err
@@ -264,6 +294,22 @@ func (r *Runner) goBuildOnce(c *registry.Component, entry string, g goBuild) (ou
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return "", err
 		}
+	}
+	if g.record != "" {
+		dropBroken(g.out)
+		end := r.gobuild.onto.begin(g.out, g.record)
+		list := r.listBeside(cmd, entry, g)
+		defer func() {
+			list.end(err == nil)
+			var text []byte
+			var why error
+			if err == nil {
+				text, why = r.writtenDown(c, cmd, g, list, began)
+			}
+			if why = errors.Join(why, end(text)); why != nil {
+				slog.Info("go build: the next start builds again", "component", c.Path, "why", why)
+			}
+		}()
 	}
 	res, err := confine.Run(context.Background(), cmd)
 	if err != nil {

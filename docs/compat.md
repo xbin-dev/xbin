@@ -1861,26 +1861,32 @@ a tile's. The line it prints still names the file, now by its whole path, and
 - **A second restart** of a session while the first is under way is a `409`; it used to
   make two sessions of one.
 
-## Go builds: the shared caches
+## Go builds: starts without one, and the shared caches
 
+[elements.md](/docs/elements.md) §Runtimes & backend lifecycle,
 [maintenance.md](/docs/maintenance.md) §Go builds of tiles. Under `--isolate`;
 without it nothing changed.
 
-- **Nothing to do for an upgrade.**
+- **Nothing to do for an upgrade.** Each Go tile is built once more at its first
+  start, as after every upgrade, and what it read is written down then. A tile
+  whose build can't be told by its files alone (a link in its code, a `GOFLAGS`
+  that names a file) is built at every start, as before.
 - **A tile that was built before** goes on using its own caches, in place: what
   they hold isn't compiled again. It has Go's library in its cache for as long
   as the host's Go stays the same.
 - **On disk.** New under `.xbin/cache/`: `go-shared/` (about 0.5 GB, once for the
-  server) and in a tile's `tile/<key>/` the file `modules.json`. Nothing that was
-  there changed its place or its form.
+  server) and in a tile's `tile/<key>/` the files `built.json` and
+  `modules.json`. Nothing that was there changed its place or its form.
 - **The path of a downloaded module** in a new tile's binary, as in a stack
   trace, is `/gomod/<module>@<version>/…`; it was the workspace's
   `.xbin/cache/tile/<key>/mod/…`, which it stays for a tile built before.
 - **A downgrade.** An xbind from before this reads none of the new files and
-  finds each tile's caches as it would have written them. A tile that was made
-  in the meantime has only its own packages in its cache: its first build there
-  compiles Go's library, as any new tile's did, and one with SQLite downloads
-  that again. `go-shared/` can be deleted.
+  finds each tile's caches as it would have written them. Every start builds
+  again. A tile that was made in the meantime has only its own packages in its
+  cache: its first build there compiles Go's library, as any new tile's did, and
+  one with SQLite downloads that again. `go-shared/` can be deleted. After
+  another upgrade a tile's binary is taken only if it is still the one that was
+  written down.
 
 ## What this does *not* promise
 

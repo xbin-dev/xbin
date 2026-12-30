@@ -44,7 +44,8 @@ const (
 
 // goBuilds is what the runner keeps of Go builds.
 type goBuilds struct {
-	shared shared // sharedcache.go: the server's caches
+	shared shared      // sharedcache.go: the server's caches
+	onto   buildsUnder // uptodate.go: the builds under way, by their output
 }
 
 // cacheUse is how a build uses the caches. The zero value: the tile's own

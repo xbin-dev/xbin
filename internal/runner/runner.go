@@ -222,7 +222,7 @@ type Runner struct {
 	act     activity   // activity.go: builds and the rebuilds changes asked for, for tests
 	tog     together   // together.go: tiles that changed together take over together
 	hist    histState  // hist.go: what a tile's history is told (D384, D386)
-	gobuild goBuilds   // gocaches.go: the server's Go caches
+	gobuild goBuilds   // gocaches.go, uptodate.go: the server's Go caches, the builds under way
 }
 
 func New(root string, a *auth.Auth, hub *events.Hub, reg *registry.Registry) *Runner {
