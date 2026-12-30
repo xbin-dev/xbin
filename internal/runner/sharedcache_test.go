@@ -200,41 +200,61 @@ func plainGo(t *testing.T) {
 	t.Cleanup(func() { confine.Configure("") })
 }
 
-// What a tile's build takes of what is there: Go's library as a new tile;
-// SQLite in the version that its go.mod files name, that of an xbind before or
-// after this one too; that version's sources in place of a module cache of its
-// own where they require nothing else. A tile from before takes nothing.
-func TestSharedForATile(t *testing.T) {
-	plainGo(t)
+// tilesThatRequire is a workspace of Go tiles, each with these lines in its
+// go.mod.
+func tilesThatRequire(t *testing.T, requires map[string]string) *Runner {
+	t.Helper()
 	t.Setenv("XBIN_SDK_PATH", "/nowhere")
 	root := t.TempDir()
-	i := strings.Index(sqliteMod, "\nrequire")
-	older := strings.Replace(sqliteMod, "modernc.org/sqlite v1.", "modernc.org/sqlite v1.0", 1)
-	for name, requires := range map[string]string{
-		"now": sqliteMod[i:], "before": older[i:], "more": sqliteMod[i:] + "\nrequire example.com/more v1.0.0\n", "nothing": "",
-		"other": "\nrequire modernc.org/sqlite v1.2.3\n", "uuid": "\nrequire github.com/google/uuid v1.6.0\n",
-	} {
+	for name, lines := range requires {
 		putIn(t, root, "apps/"+name+"/xbin.json", `{"runtime":"go"}`)
-		putIn(t, root, "apps/"+name+"/go.mod", "module "+name+"\n\ngo 1.24\n"+requires)
+		putIn(t, root, "apps/"+name+"/go.mod", "module "+name+"\n\ngo 1.24\n"+lines)
 		putIn(t, root, "apps/"+name+"/backend/main.go", "package main\n\nfunc main() {}\n")
 	}
 	reg, err := registry.Open(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &Runner{Root: root, Isolate: true, Reg: reg}
+	return &Runner{Root: root, Isolate: true, Reg: reg}
+}
+
+func (r *Runner) tile(t *testing.T, name string) *registry.Component {
+	t.Helper()
+	c, ok := r.Reg.Component("apps/" + name)
+	if !ok {
+		t.Fatalf("no apps/%s", name)
+	}
+	return c
+}
+
+// sqliteLines are sqliteMod's require lines.
+func sqliteLines() string { return sqliteMod[strings.Index(sqliteMod, "\nrequire"):] }
+
+// What a tile's build takes of what is there: Go's library as a new tile;
+// SQLite in the version that its go.mod files name, that of an xbind before or
+// after this one too; that version's sources in place of a module cache of its
+// own where they require nothing else. A tile from before takes nothing.
+func TestSharedForATile(t *testing.T) {
+	plainGo(t)
+	older := func(s string) string {
+		return strings.Replace(s, "modernc.org/sqlite v1.", "modernc.org/sqlite v1.0", 1)
+	}
+	r := tilesThatRequire(t, map[string]string{
+		"now": sqliteLines(), "before": older(sqliteLines()), "more": sqliteLines() + "\nrequire example.com/more v1.0.0\n", "nothing": "",
+		"other": "\nrequire modernc.org/sqlite v1.2.3\n", "uuid": "\nrequire github.com/google/uuid v1.6.0\n",
+	})
 	id, err := goID()
 	if err != nil {
 		t.Fatal(err)
 	}
-	putIn(t, root, "bx", "")
-	r.SetSharedGo(SharedGo{Bx: filepath.Join(root, "bx")})
+	putIn(t, r.Root, "bx", "")
+	r.SetSharedGo(SharedGo{Bx: filepath.Join(r.Root, "bx")})
 	putIn(t, r.sharedDir(), "library-"+id+"/trim.txt", "")
 	put := func(name, mod string) {
 		putIn(t, r.sharedDir(), name+"/go.mod", mod)
 		putIn(t, r.sharedDir(), name+"/mod/cache/download/x", "")
 	}
-	put("sqlite-1", older)
+	put("sqlite-1", older(sqliteMod))
 	put(sqliteName(), sqliteMod)
 	putIn(t, r.sharedDir(), sqliteName()+"/"+sharedBuilt+id+"/x", "")
 	putIn(t, r.sharedDir(), "sqlite-1/"+sharedBuilt+"another/x", "")
@@ -242,11 +262,7 @@ func TestSharedForATile(t *testing.T) {
 	putIn(t, r.sharedDir(), sharedNew+"1/go.mod", sqliteMod)
 	new := modulesPlace{Go: id, At: modulesPath}
 	needsOf := func(name string) []string {
-		c, ok := reg.Component("apps/" + name)
-		if !ok {
-			t.Fatalf("no apps/%s", name)
-		}
-		w, ok := r.buildWork(c, "./backend", "", nil)
+		w, ok := r.buildWork(r.tile(t, name), "./backend", "", nil)
 		if !ok {
 			t.Fatalf("apps/%s: no module", name)
 		}
@@ -281,7 +297,8 @@ func TestSharedForATile(t *testing.T) {
 // before: many servers have no such tile.
 func TestSQLiteIsMadeWhenATileNamesIt(t *testing.T) {
 	plainGo(t)
-	r := &Runner{Root: t.TempDir(), Isolate: true}
+	r := tilesThatRequire(t, map[string]string{"nothing": "", "other": "\nrequire modernc.org/sqlite v1.2.3\n", "now": sqliteLines()})
+	putIn(t, r.Root, ".xbin/cache/tile", "") // no build gets as far as its sandbox: here is none
 	tried := make(chan bool, 8)
 	r.SetSharedGo(SharedGo{Bx: "/i/bx", MemFree: func() int64 { tried <- true; return 1 << 40 }})
 	id, err := goID()
@@ -289,16 +306,16 @@ func TestSQLiteIsMadeWhenATileNamesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	putIn(t, r.sharedLibrary(id), "trim.txt", "") // Go's library is there
-	for _, needs := range [][]string{nil, {"example.com/x v1.0.0", "modernc.org/sqlite v1.2.3"}} {
-		r.askShared(needs)
+	for _, name := range []string{"nothing", "other"} {
+		_, _ = r.build(r.tile(t, name))
 		if err := r.makeShared(t.Context()); err != nil || len(tried) != 0 {
-			t.Errorf("after a build of a tile that requires %q: %d parts tried, %v", needs, len(tried), err)
+			t.Errorf("after a build of a tile that requires %s: %d parts tried, %v", name, len(tried), err)
 		}
 	}
 	putIn(t, r.sharedDir(), sqliteName()+"/go.mod", sqliteMod) // …and what is left of a part whose sources somebody deleted
 	r.StartSharedGo(0)
 	defer r.StopSharedGo()
-	r.askShared(deps.RequireLines([]byte(sqliteMod)))
+	_, _ = r.build(r.tile(t, "now"))
 	select {
 	case <-tried:
 	case <-time.After(time.Minute):
