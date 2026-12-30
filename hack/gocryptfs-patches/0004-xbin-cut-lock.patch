@@ -1,0 +1,235 @@
+From: xbin <xbin@xbin.dev>
+Subject: [PATCH] a file cut by its name is cut under its lock
+
+Applies on top of 0003, gocryptfs v2.6.1.
+
+Every file has a lock that whoever changes it takes (ContentLock).
+Node.Setattr cut a file without it. That is the way of truncate(path) and
+of every open(O_TRUNC), for go-fuse has the kernel send the cut as a
+request of its own. Files were lost by it, with no power cut and no kill:
+
+  - A reader that had just read the file's ID from the disk noted it after
+    the cut. The next write then believed there was a header and wrote
+    none, and the file could never be read again: 25 of 66,564 files that
+    were opened with O_TRUNC and written while one reader was at them,
+    none of 649,823 with the lock.
+  - With nobody else around: the lock also counts what changes a file, and
+    a write that isn't told of a cut in between is taken for one that
+    follows the last. Write 5,000 bytes, truncate(path, 1000), write on at
+    5,000: the first block could never be read again, every time.
+
+The tests call the front end without a mount, so they need no FUSE:
+
+  go test -tags without_openssl -run '^TestXbin' ./internal/fusefrontend/
+
+No on-disk format change.
+
+---
+diff --git a/internal/fusefrontend/node.go b/internal/fusefrontend/node.go
+index b175f8a..74c2cb0 100644
+--- a/internal/fusefrontend/node.go
++++ b/internal/fusefrontend/node.go
+@@ -280,7 +280,15 @@ func (n *Node) Setattr(ctx context.Context, f fs.FileHandle, in *fuse.SetAttrIn,
+ 		}
+ 		f2 := f.(*File)
+ 		defer f2.Release(ctx)
++		// xbin: under the file's lock, as File.setAttr has it. Every
++		// open(O_TRUNC) and truncate(path) comes this way. Without the lock
++		// a reader that had just read the old file ID could put it back
++		// after the cut, and the next write then wrote no header: the file
++		// could never be read again. The lock also counts what changes a
++		// file (isConsecutiveWrite).
++		f2.fileTableEntry.ContentLock.Lock()
+ 		errno = syscall.Errno(f2.truncate(sz))
++		f2.fileTableEntry.ContentLock.Unlock()
+ 		if errno != 0 {
+ 			return errno
+ 		}
+diff --git a/internal/fusefrontend/xbin_cut_test.go b/internal/fusefrontend/xbin_cut_test.go
+new file mode 100644
+index 0000000..00527ed
+--- /dev/null
++++ b/internal/fusefrontend/xbin_cut_test.go
+@@ -0,0 +1,61 @@
++package fusefrontend
++
++import (
++	"bytes"
++	"runtime"
++	"testing"
++)
++
++// A program writes a file from front to back; somebody cuts it by its name in
++// between; the program writes on. Without the file's lock around the cut it
++// wasn't counted, the program's next write was taken for one that follows its
++// last, and the block at the cut could never be read again.
++func TestXbinWritesGoOnAfterACutByName(t *testing.T) {
++	for _, byName := range []bool{true, false} {
++		rn := newVolume(t, t.TempDir(), Args{})
++		n, f := create(t, &rn.Node, "f")
++		write(t, f, bytes.Repeat([]byte("a"), 5000), 0)
++		other := f
++		if byName {
++			other = nil
++		}
++		if errno := setSize(n, other, 1000); errno != 0 {
++			t.Fatal(errno)
++		}
++		write(t, f, []byte("bbbbb"), 5000)
++		want := append(append(bytes.Repeat([]byte("a"), 1000), make([]byte, 4000)...), "bbbbb"...)
++		if got, errno := read(f, 8192, 0); errno != 0 || !bytes.Equal(got, want) {
++			t.Errorf("cut by name %v: the file reads as %d bytes, %v; want %d", byName, len(got), errno, len(want))
++		}
++	}
++}
++
++// A reader that is inside a read holds the file's lock. It may have read the
++// file's ID already and be about to note it, so a cut to nothing, which ends
++// that ID, has to wait for it.
++func TestXbinCutByNameWaitsForReaders(t *testing.T) {
++	rn := newVolume(t, t.TempDir(), Args{})
++	n, f := create(t, &rn.Node, "f")
++	write(t, f, []byte("old"), 0)
++	lock := &f.fileTableEntry.ContentLock
++	lock.RLock()
++	done := make(chan bool)
++	go func() {
++		setSize(n, nil, 0)
++		close(done)
++	}()
++	// a reader can't get in any more once somebody waits to write
++	for lock.TryRLock() {
++		lock.RUnlock()
++		if size, err := f.statPlainSize(); err != nil || size == 0 {
++			t.Fatalf("the file was cut while somebody was reading it (%v)", err)
++		}
++		runtime.Gosched()
++	}
++	lock.RUnlock()
++	<-done
++	write(t, f, []byte("new"), 0)
++	if got, errno := read(f, 100, 0); errno != 0 || string(got) != "new" {
++		t.Errorf("after the cut and a write the file reads as %q, %v", got, errno)
++	}
++}
+diff --git a/internal/fusefrontend/xbin_test.go b/internal/fusefrontend/xbin_test.go
+new file mode 100644
+index 0000000..0a95cf2
+--- /dev/null
++++ b/internal/fusefrontend/xbin_test.go
+@@ -0,0 +1,115 @@
++package fusefrontend
++
++// xbin: what the tests of xbin's own changes share. They call the front end
++// as go-fuse does, without a mount, so they run where there is no FUSE: in
++// the builder image, before the binary is made (hack/build-gocryptfs.sh
++// picks them by their name, TestXbin…).
++
++import (
++	"bytes"
++	"context"
++	"os"
++	"path/filepath"
++	"syscall"
++	"testing"
++
++	"github.com/hanwen/go-fuse/v2/fs"
++	"github.com/hanwen/go-fuse/v2/fuse"
++
++	"github.com/rfjakob/gocryptfs/v2/internal/nametransform"
++	"github.com/rfjakob/gocryptfs/v2/internal/syscallcompat"
++)
++
++var ctx = context.Background()
++
++// newVolume is a front end on the ciphertext folder dir, which it makes a
++// volume of if it is none. A second one on the same folder is what a new
++// mount is: it remembers nothing.
++func newVolume(t *testing.T, dir string, args Args) *RootNode {
++	t.Helper()
++	if _, err := os.Stat(filepath.Join(dir, nametransform.DirIVFilename)); err != nil {
++		dirfd, err := syscall.Open(dir, syscall.O_DIRECTORY|syscallcompat.O_PATH, 0)
++		if err != nil {
++			t.Fatal(err)
++		}
++		defer syscall.Close(dirfd)
++		if err := nametransform.WriteDirIVAt(dirfd); err != nil {
++			t.Fatal(err)
++		}
++	}
++	args.Cipherdir = dir
++	return newTestFS(args)
++}
++
++// lookup finds name in the folder n, as the kernel has to before it uses it.
++func lookup(t *testing.T, n *Node, name string) *Node {
++	t.Helper()
++	ch, errno := n.Lookup(ctx, name, &fuse.EntryOut{})
++	if errno != 0 {
++		t.Fatalf("lookup of %q: %v", name, errno)
++	}
++	n.AddChild(name, ch, true)
++	return toNode(ch.Operations())
++}
++
++// open opens the file.
++func open(t *testing.T, n *Node) *File {
++	t.Helper()
++	fh, _, errno := n.Open(ctx, syscall.O_RDWR)
++	if errno != 0 {
++		t.Fatal(errno)
++	}
++	f := fh.(*File)
++	t.Cleanup(func() {
++		if !f.released {
++			f.Release(ctx)
++		}
++	})
++	return f
++}
++
++// create makes the file name in the folder n and opens it.
++func create(t *testing.T, n *Node, name string) (*Node, *File) {
++	t.Helper()
++	ch, fh, _, errno := n.Create(ctx, name, syscall.O_RDWR, 0600, &fuse.EntryOut{})
++	if errno != 0 {
++		t.Fatalf("create %q: %v", name, errno)
++	}
++	n.AddChild(name, ch, true)
++	f := fh.(*File)
++	t.Cleanup(func() {
++		if !f.released {
++			f.Release(ctx)
++		}
++	})
++	return toNode(ch.Operations()), f
++}
++
++// write writes data at off.
++func write(t *testing.T, f *File, data []byte, off int64) {
++	t.Helper()
++	if n, errno := f.Write(ctx, data, off); errno != 0 || int(n) != len(data) {
++		t.Fatalf("write of %d bytes at %d: %d, %v", len(data), off, n, errno)
++	}
++}
++
++// read reads up to n bytes at off.
++func read(f *File, n int, off int64) ([]byte, syscall.Errno) {
++	r, errno := f.Read(ctx, make([]byte, n), off)
++	if errno != 0 {
++		return nil, errno
++	}
++	b, _ := r.Bytes(nil)
++	return bytes.Clone(b), 0
++}
++
++// setSize changes the size of the file n, by a handle or by its name (nil).
++func setSize(n *Node, f *File, size uint64) syscall.Errno {
++	in := &fuse.SetAttrIn{}
++	in.Valid, in.Size = fuse.FATTR_SIZE, size
++	var fh fs.FileHandle
++	if f != nil {
++		fh = f
++	}
++	return n.Setattr(ctx, fh, in, &fuse.AttrOut{})
++}

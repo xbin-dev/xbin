@@ -404,8 +404,9 @@ beyond that:
   NOT TESTED in that run.
 - `make gocryptfs-patch-test` builds the patched gocryptfs from its
   pinned sources with this machine's go and requires the patches' own
-  test (`TestAsUserKeepsUndumpable`) to RUN and pass; it needs a user
-  namespace with a uid range and the module proxy.
+  tests to RUN and pass: those named `TestXbin…`, which every build runs,
+  and `TestAsUserKeepsUndumpable`, which needs a user namespace with a uid
+  range. It needs the module proxy.
 
 ### The gocryptfs build is pinned, and a release fails without its pins
 
