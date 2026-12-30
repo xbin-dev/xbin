@@ -108,3 +108,7 @@ func (*Hold) Close() {}
 
 // AwaitExit is unsupported off Linux (nothing is launched here).
 func AwaitExit(*os.Process) error { return ErrUnsupported }
+
+// Wait is cmd.Wait off Linux: backends and terminals run there without a
+// sandbox, on a machine somebody works at.
+func Wait(cmd *exec.Cmd) error { return cmd.Wait() }

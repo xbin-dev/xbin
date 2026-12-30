@@ -154,6 +154,7 @@ func (st *State) stepTileLimits() error {
 			total, free := hostMachine.memory(), hostMachine.available()
 			return free, total > 0
 		},
+		MemTotal: hostMachine.memory,
 		VMGrant: func(tile string) (int, int) {
 			return int(brk.LimitGrant(tile, limits.VMMemMiB)), int(brk.LimitGrant(tile, limits.VMVCPUs))
 		},

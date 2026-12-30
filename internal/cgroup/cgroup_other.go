@@ -102,5 +102,11 @@ func ReadHeld(string) (int64, bool) { return 0, false }
 // Held: no cgroups here.
 func (m *Manager) Held(string) (int64, bool) { return 0, false }
 
+// Taken: no cgroups here.
+func (m *Manager) Taken(string) (int64, bool) { return 0, false }
+
+// ReadTaken: no cgroups here.
+func ReadTaken(string) (int64, bool) { return 0, false }
+
 // DirName is the directory a leaf named name would be on cgroupfs.
 func DirName(name string) string { return "comp-" + name }

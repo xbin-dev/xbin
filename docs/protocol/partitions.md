@@ -239,7 +239,14 @@ GET    /partitions                 anyone; what it answers depends on who
                                    unpartitioned | pending | invalid), spec
                                    {user, global}, request {spec, since,
                                    declined} | null, error?, limits
-                                   {maxRunning, partitionBytes},
+                                   {maxRunning (the number that was set, or
+                                   with byMemory true how many could run at
+                                   once as things are now), byMemory,
+                                   atMost?, partitionBytes; for the tile's
+                                   writers, managers and admins also
+                                   running, fits, takesBytes, budgetBytes,
+                                   eachBytes: POST /partitions/limits,
+                                   protocol/orgs.md},
                                    reviewedOnly {on, by?, at?,
                                    unprotected?} (POST
                                    /partitions/reviewed); partitions: the
@@ -311,7 +318,10 @@ GET    /partitions                 anyone; what it answers depends on who
                                    bytes}, totals? (admins), trust?
                                    (admins: the warnings), globalBinds?,
                                    reviewedOnly?, capsHit? {at, kind
-                                   (evicted | refused | deferred), count}
+                                   (evicted | refused | deferred: there was
+                                   no room for a start; memory: the server
+                                   was short of it and a quiet person's
+                                   instance stopped), count}
                                    (the last 24 hours), and with
                                    ?untracked=1 untracked? (files the
                                    tile's own repository doesn't track, at

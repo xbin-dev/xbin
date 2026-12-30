@@ -202,8 +202,26 @@ export function historyParts(h) {
   return bits;
 }
 
+// roomOf(l) → how many of a tile's people run at once, from its limits: null
+// for an older xbind, which has a number alone. fill is the gauge's, 0 to 1:
+// of the memory they may take together, or of the number that somebody set;
+// parts are the figures beside it, one fact each. A manager's number that is
+// more than there is memory for now is one of them.
+export function roomOf(l) {
+  if (typeof l?.byMemory !== 'boolean') return null;
+  const byMemory = l.byMemory, most = Number(l.maxRunning) || 0;
+  const atMost = byMemory && l.atMost ? [`at once: ${l.atMost}`] : [];
+  if (typeof l.running !== 'number') return { byMemory, fill: null, parts: [byMemory ? `room for ${most}` : `at once: ${most || 'no cap'}`, ...atMost] };
+  const [has, of] = byMemory ? [l.takesBytes, l.budgetBytes] : [l.running, most];
+  return {
+    byMemory, fill: of > 0 ? Math.min(1, (Number(has) || 0) / of) : null,
+    parts: [`${l.running} running`, byMemory ? `room for ${Math.max(0, l.fits - l.running)} more` : `at once: ${most || 'no cap'}`, ...atMost,
+      byMemory ? `${bytesText(l.takesBytes)} of ${bytesText(l.budgetBytes)}` : bytesText(l.takesBytes)],
+  };
+}
+
 // limitsBody(tile, draft) → POST /partitions/limits' body from the inputs
-// ('' leaves a value unchanged; 0 clears it back to the default).
+// ('' leaves a value unchanged; 0 clears it).
 export function limitsBody(tile, draft = {}) {
   const b = { tile };
   const num = (v) => (v === '' || v === undefined || v === null ? undefined : Number(v));
@@ -260,13 +278,21 @@ export function withUntracked(tiles, checked) {
   });
 }
 
+// CAPS_HIT: what happened when a tile's people didn't all fit, in words.
+const CAPS_HIT = {
+  evicted: 'a quiet instance stopped for somebody else',
+  refused: 'somebody turned away',
+  deferred: 'a background start waited',
+  memory: 'memory was short, a quiet instance stopped',
+};
+
 // tileNotes(row) → an overview row's flags in words: reviewed code only,
 // trust warnings, caps hit, global binds and requesters without global.
 export function tileNotes(row) {
   const out = [];
   if (row?.reviewedOnly?.on) out.push({ kind: 'ok', text: 'reviewed code only' });
   for (const w of Array.isArray(row?.trust) ? row.trust : []) out.push({ kind: 'warn', text: String(w) });
-  if (row?.capsHit) out.push({ kind: 'warn', text: `caps hit: ${row.capsHit.kind} ×${row.capsHit.count} (last ${when(row.capsHit.at)})` });
+  if (row?.capsHit) out.push({ kind: 'warn', text: `no room ×${row.capsHit.count}: ${CAPS_HIT[row.capsHit.kind] || row.capsHit.kind} (last ${when(row.capsHit.at)})` });
   const gb = row?.globalBinds && typeof row.globalBinds === 'object' ? Object.entries(row.globalBinds) : []; // slot → providers
   if (gb.length) out.push({ kind: 'info', text: `global binds: ${gb.map(([slot, refs]) => `${slot} → ${[].concat(refs).join(', ')}`).join('; ')}` });
   if (Array.isArray(row?.boundWithoutGlobal) && row.boundWithoutGlobal.length) out.push({ kind: 'warn', text: `bound by ${row.boundWithoutGlobal.join(', ')}, which reach nothing (no global instance)` });

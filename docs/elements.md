@@ -2551,12 +2551,34 @@ Env every backend instance gets:
 | `XBIN_PARTITION` | only in a partitioned tile: `user:<id>` in a person's own instance, `global` in the global instance (and in a non-primary deployment whose code asks for partitions); absent in every tile that isn't partitioned ([partitions.md](/docs/partitions.md)) |
 | `XBIN_GATEWAY`, `XBIN_TOKEN` | how to call other elements / xbin APIs (this generation's credential — dies at swap) |
 | `XBIN_RES_<NAME>` | each granted resource ([resources.md](/docs/resources.md)) |
+| `GOMAXPROCS` | only for a Go backend on a server with more than 16 processors: `16` (*Small by default*, below) |
 
 Nothing else of xbind's own environment reaches a sandboxed backend: it gets
 the rootfs `PATH` and only the locale (`LANG`, `LC_*`), `TZ` and proxy
 (`HTTP(S)_PROXY`, `NO_PROXY`, `ALL_PROXY`) variables of the daemon. Put
 configuration a backend needs in its manifest, a resource or the vault, not in
 xbind's environment.
+
+**Small by default.** There is a backend for each tile, and one for each person
+of a tile that keeps people apart, so a sandboxed one starts such that it holds
+little memory. Your code can change both, for itself and for the programs it
+starts:
+
+- **No huge pages unless it asks for them.** Where a system gives them to
+  everybody, a program takes 2 MB of memory where it writes a few bytes. One
+  that asks (`madvise` with `MADV_HUGEPAGE`) still gets them, unless the
+  system gives them to everybody and its kernel is older than Linux 6.18. A
+  program that works on a heap of hundreds of megabytes can be some per cent
+  slower without. To have them as the system gives them, call
+  `prctl(PR_SET_THP_DISABLE, 0, 0, 0, 0)` first thing in it (Go:
+  `unix.Prctl(unix.PR_SET_THP_DISABLE, 0, 0, 0, 0)`).
+- **16 processors for Go.** Go keeps memory for each processor it may use, so
+  on a larger server a Go backend starts with `GOMAXPROCS=16`. One that
+  computes on all of them calls `runtime.GOMAXPROCS(runtime.NumCPU())` first
+  thing in `main`.
+
+A backend in a VM and a tile with containers (`cap:containers`) or a GPU start
+with what the system gives, as terminals, tile sandboxes and builds do.
 
 ## Live reload and tile deployments
 

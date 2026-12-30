@@ -1,21 +1,21 @@
 package runner
 
-// partadmit.go — how many people's partitions run, and for how long
+// partadmit.go — who of the people gets an instance, and for how long
 // (plans/partitions/03 §A.3, §A.5-§A.6; PD-18, PD-35):
 //
-//   - Caps. User partitions run at most perTile per tile and workspace
-//     across the workspace, derived from host memory — clamp(MemTotal/4 ÷ E,
-//     4, 32) and clamp(MemTotal/2 ÷ E, 8, 128), E the per-instance estimate
-//     — unless an admin or a tile manager set others (PartitionCapsFor). The
-//     global instance is a primary and never counts.
-//   - Eviction. Past a cap, an interactive start stops the least recently
-//     used partition that isn't in use — no active connection or hold, no
-//     interactive request in the last 2 minutes; passive streams don't count
-//     — of the same tile, then of the workspace. A background start (cron,
-//     bus, mail) evicts only one that also holds no passive stream. With no
-//     victim, an interactive start is refused (sbx.Refuse, the proxy's 503)
-//     and a background one deferred (ErrPartitionDeferred: cron retries,
-//     mail rings again).
+//   - Caps. The instances of one tile's people, and of everybody's in the
+//     workspace, are limited by the memory they take, or by a number an admin
+//     or a tile manager set (PartitionCapsFor): partroom.go. The global
+//     instance is a primary and never counts.
+//   - Eviction. Where there is no room, an interactive start stops the least
+//     recently used partition that isn't in use — no active connection or
+//     hold, no interactive request in the last 2 minutes; passive streams
+//     don't count — of the same tile, then of the workspace: one, or as many
+//     as hold what the start will take. A background start (cron, bus, mail)
+//     evicts only one that also holds no passive stream. Where that isn't
+//     enough nobody is stopped: an interactive start is refused (sbx.Refuse,
+//     the proxy's 503) and a background one deferred (ErrPartitionDeferred:
+//     cron retries, mail rings again).
 //   - Background cold starts: at most 4 at once workspace-wide, and mail
 //     doorbell starts at most 6 a minute per tile.
 //   - The idle stop: a user partition with no active connection stops 10
@@ -32,9 +32,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -53,15 +54,6 @@ const (
 	maxBackgroundStarts   = 4                // background cold starts at once, workspace-wide
 	mailStartsPerMinute   = 6                // mail doorbell cold starts per tile per minute
 	partitionSwapsPerTile = 4                // blue/green restarts of one tile's partitions at once
-	// PartitionInstanceEstimate is E, the memory one partition instance is
-	// taken to hold, its two gocryptfs mounts included. The QA-box
-	// measurement of the default agent (I2, plans/partitions/records/I2.md):
-	// 56 MiB resident per person's partition, 61 at most (backend 23, two
-	// gocryptfs 26, their two loggers 6, the rootfs overlay 1), ~26 MiB of
-	// it its own (instances of one tile share their binary's pages). E
-	// keeps ~70% headroom over that for the heavier use I2 didn't measure
-	// (long conversations, busy volumes).
-	PartitionInstanceEstimate = 96 << 20
 )
 
 var (
@@ -82,15 +74,24 @@ type partAdmission struct {
 	bg       int                    // background cold starts in flight
 	mail     map[string][]time.Time // tile → its mail-started cold starts in the last minute
 	hits     map[string]CapHit      // tile → the last time its starts met the caps (PartitionCapHits)
-	memTotal atomic.Int64           // bytes; 0 = read /proc/meminfo (tests set it)
+	takes    map[string]*tileTakes  // tile → what its instances take (partroom.go)
+	relieved time.Time              // when somebody was last stopped for want of memory (relieveMemory)
+	memTotal atomic.Int64           // bytes; 0 = MemTotal's (tests set it)
+
+	reading sync.Mutex                         // a look at what the instances take (readTakes); taken before mu
+	read    func(*instance) (n int64, ok bool) // the tests' in place of the leaf or /proc
 }
 
 // CapHit is the last time a tile's people's partitions met the running caps
 // (03 §A.5) — bx doctor's "caps hit recently" (06 §7).
 type CapHit struct {
-	At    time.Time
-	Kind  string // the last one: evicted (another person's idle instance stopped), refused (busy), deferred (a background start waits)
-	Count int    // since xbind started
+	At time.Time
+	// Kind of the last one: evicted (another person's idle instance stopped
+	// for a start), refused (busy), deferred (a background start waits), or
+	// memory: the server was short of it, and an idle instance of the tile
+	// stopped for nobody's start (relieveMemory).
+	Kind  string
+	Count int // since xbind started
 }
 
 // noteCapHit records one (a.mu held).
@@ -123,13 +124,7 @@ func (e busyError) Error() string {
 }
 func (e busyError) Is(target error) bool { return target == ErrPartitionBusy }
 
-// partitionCapsFrom derives the default caps from host memory (03 §A.5).
-func partitionCapsFrom(memTotal int64) (perTile, workspace int) {
-	clamp := func(n int64, lo, hi int) int { return max(lo, min(hi, int(n))) }
-	return clamp(memTotal/4/PartitionInstanceEstimate, 4, 32), clamp(memTotal/2/PartitionInstanceEstimate, 8, 128)
-}
-
-// hostMemoryOnce is the memory the default caps derive from: the host's
+// hostMemoryOnce is the memory the budgets derive from (partroom.go): the host's
 // MemTotal, or less where xbind's own cgroup (or one above it) caps its
 // memory — a container's limit, not the machine's RAM (I2 measures E there).
 var hostMemoryOnce = sync.OnceValue(func() int64 {
@@ -182,16 +177,6 @@ func memTotal(meminfo string) int64 {
 	return 0
 }
 
-// DefaultPartitionCaps are the running caps of user partitions without an
-// override: per tile and workspace-wide, from this host's memory.
-func (r *Runner) DefaultPartitionCaps() (perTile, workspace int) {
-	m := r.parts.adm.memTotal.Load()
-	if m == 0 {
-		m = hostMemoryOnce()
-	}
-	return partitionCapsFrom(m)
-}
-
 // partitionIdle is how long tile's user partitions sit unused before they
 // are stopped: the tile's own (PartitionIdleFor), else the default.
 func (r *Runner) partitionIdle(tile string) time.Duration {
@@ -203,26 +188,12 @@ func (r *Runner) partitionIdle(tile string) time.Duration {
 	return partitionIdleReap
 }
 
-// partitionCaps are tile's effective caps: the overrides, else the defaults.
-func (r *Runner) partitionCaps(tile string) (perTile, workspace int) {
-	perTile, workspace = r.DefaultPartitionCaps()
-	if f := r.PartitionCapsFor; f != nil {
-		t, w := f(tile)
-		if t > 0 {
-			perTile = t
-		}
-		if w > 0 {
-			workspace = w
-		}
-	}
-	return perTile, workspace
-}
-
 // admitPartition admits a cold start of the user partition at key (03
 // §A.5): the background limits, then the caps, evicting what the class
 // may. It reserves key until the returned release, so concurrent starts
 // count each other.
 func (r *Runner) admitPartition(tile, key string, class StartClass) (func(), error) {
+	r.readTakes()
 	a := &r.parts.adm
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -246,19 +217,17 @@ func (r *Runner) admitPartition(tile, key string, class StartClass) (func(), err
 			}
 		}
 	}
-	perTile, workspace := r.partitionCaps(tile)
-	for {
-		tileN, wsN, victim := r.partitionLoad(tile, key, now, class, perTile, a.reserved)
-		if class == StartWarm {
-			if !warmFits(tileN, wsN, perTile, workspace) {
-				return nil, fmt.Errorf("%w: no room to start one ahead (%d of %s, %d in the workspace)", ErrPartitionDeferred, tileN, tile, wsN)
-			}
-			break
+	caps, l := r.partitionCaps(tile), r.partitionLoad(tile, key, now, class)
+	if class == StartWarm {
+		if !l.fits(caps.half()) {
+			return nil, fmt.Errorf("%w: no room to start one ahead (%d of %s, %d in the workspace)", ErrPartitionDeferred, l.tile.n, tile, l.all.n)
 		}
-		if tileN < perTile && wsN < workspace {
-			break
-		}
-		if victim == nil {
+	}
+	tileN, wsN := l.tile.n, l.all.n
+	var out []partCand
+	for class != StartWarm && !l.fits(caps) {
+		c, ok := l.next(caps)
+		if !ok {
 			if class != StartInteractive {
 				a.noteCapHit(tile, "deferred", now)
 				return nil, fmt.Errorf("%w: people's partitions are at their cap (%d of %s, %d in the workspace)", ErrPartitionDeferred, tileN, tile, wsN)
@@ -266,9 +235,12 @@ func (r *Runner) admitPartition(tile, key string, class StartClass) (func(), err
 			a.noteCapHit(tile, "refused", now)
 			return nil, sbx.Refuse(busyError{tile})
 		}
+		out = append(out, c)
+	}
+	for _, c := range out {
 		a.noteCapHit(tile, "evicted", now)
-		slog.Info("partition evicted", "component", victim.comp, "for", tile, "class", class)
-		r.stopPart(victim, false)
+		slog.Info("partition evicted", "component", c.s.comp, "for", tile, "class", class)
+		r.putOut(c.s)
 	}
 	if a.reserved == nil {
 		a.reserved = map[string]string{}
@@ -293,65 +265,138 @@ func (r *Runner) admitPartition(tile, key string, class StartClass) (func(), err
 	}, nil
 }
 
-// partitionLoad counts the user partitions running, building or reserved,
-// of tile and of the workspace, leaving out self, and picks the victim a
-// start of class may evict when a cap is reached: the least recently used
-// one not in use (nor, for a background start, streaming), of tile if
-// there is one — the only kind that frees a place under tile's cap —
-// else of the workspace, unless tile's cap is the one reached.
-func (r *Runner) partitionLoad(tile, self string, now time.Time, class StartClass, perTile int, reserved map[string]string) (tileN, wsN int, victim *state) {
-	type cand struct {
-		s    *state
-		last time.Time
+// partLoad is what a start on one tile finds: how many people's instances
+// there are and what they take, and who may go for it.
+type partLoad struct {
+	tile, all    partTally
+	est          int64      // what the start is reckoned at
+	place        int64      // … and what makes a place for it where there is none
+	spare        int64      // what is free beyond what should stay so, less what is spoken for
+	mine, others []partCand // not in use, the longest quiet first: of the tile, and of the rest
+}
+
+// partCand is an instance that may go.
+type partCand struct {
+	s     *state
+	last  time.Time // when something last asked for it
+	takes int64     // what it is reckoned at
+	back  int64     // … and of that, what is free as soon as it has ended
+}
+
+// fits: the start may be made.
+func (l *partLoad) fits(c partCaps) bool {
+	if !c.tile.lets(l.tile, l.est, l.place) || !c.all.lets(l.all, l.est, l.place) {
+		return false
 	}
-	var mine, others []cand
-	counted := map[string]bool{}
+	if !c.tile.past(l.tile) && !c.all.past(l.all) {
+		return true
+	}
+	return max(l.spare, 0) >= l.est-l.all.freed || l.all.freed >= l.place
+}
+
+// next takes the one out of l that goes first: of the tile if there is one —
+// the only kind that makes room under the tile's own cap — else of the
+// workspace, unless the tile's cap is the one reached.
+func (l *partLoad) next(c partCaps) (v partCand, ok bool) {
+	switch {
+	case len(l.mine) > 0:
+		v, l.mine = l.mine[0], l.mine[1:]
+		l.tile.n, l.tile.takes, l.tile.freed = l.tile.n-1, l.tile.takes-v.takes, l.tile.freed+v.takes
+	case len(l.others) > 0 && c.tile.lets(l.tile, l.est, l.place):
+		v, l.others = l.others[0], l.others[1:]
+	default:
+		return v, false
+	}
+	l.all.n, l.all.takes, l.all.freed = l.all.n-1, l.all.takes-v.takes, l.all.freed+v.takes
+	return v, true
+}
+
+// partitionLoad looks at the user partitions running, building or reserved,
+// leaving out self, for a start of class on tile. Callers hold a.mu.
+func (r *Runner) partitionLoad(tile, self string, now time.Time, class StartClass) *partLoad {
+	a := &r.parts.adm
+	type part struct {
+		partCand
+		key         string
+		seen, young bool // it was looked at; it hasn't settled
+		idle        bool
+	}
+	var parts []part
+	takes := map[string][]int64{} // tile → what those take that have settled
 	for _, s := range r.partStates("") {
-		k := partStateKey(s.comp, s.dep, s.pt.pkey)
-		if k == self {
+		p := part{partCand: partCand{s: s}, key: partStateKey(s.comp, s.dep, s.pt.pkey)}
+		if p.key == self {
 			continue
 		}
 		s.mu.Lock()
 		live := s.live()
-		evictable := s.cur != nil && !s.building && s.active == 0 && now.Sub(s.pt.lastInteractive) >= partitionInUse &&
+		p.seen, p.young = s.cur != nil && s.pt.takeOf == s.cur, now.Sub(s.pt.since) < partitionSettles
+		if p.seen {
+			p.takes, p.back = s.pt.takes(), s.pt.held
+		}
+		p.idle = s.cur != nil && !s.building && s.active == 0 && now.Sub(s.pt.lastInteractive) >= partitionInUse &&
 			now.Sub(s.pt.handoff) >= partitionHandoff && (class == StartInteractive || s.pt.passive == 0)
-		last := s.lastReq
+		p.last = s.lastReq
 		s.mu.Unlock()
 		if !live {
 			continue
 		}
-		counted[k] = true
-		wsN++
-		if s.comp == tile {
-			tileN++
+		if p.seen && !p.young {
+			takes[s.comp] = append(takes[s.comp], p.takes)
 		}
+		parts = append(parts, p)
+	}
+	each := map[string]int64{} // tile → what one more takes
+	estimate := func(tile string) int64 {
+		if _, ok := each[tile]; !ok {
+			each[tile] = a.estimate(tile, takes[tile], now)
+		}
+		return each[tile]
+	}
+	l := &partLoad{est: estimate(tile), spare: math.MaxInt64}
+	if l.place = l.est; a.takes[tile] == nil {
+		l.place = 1 // the estimate is a guess: one goes for one, whatever it took
+	}
+	var coming int64 // what is spoken for and not taken yet
+	count := func(of string, n int64) {
+		l.all.n, l.all.takes = l.all.n+1, l.all.takes+n
+		if of == tile {
+			l.tile.n, l.tile.takes = l.tile.n+1, l.tile.takes+n
+		}
+	}
+	counted := map[string]bool{}
+	for _, p := range parts {
+		counted[p.key] = true
+		if has := p.takes; !p.seen || p.young {
+			p.takes = max(has, estimate(p.s.comp))
+			coming += p.takes - has
+		}
+		count(p.s.comp, p.takes)
 		switch {
-		case !evictable:
-		case s.comp == tile:
-			mine = append(mine, cand{s, last})
+		case !p.idle:
+		case p.s.comp == tile:
+			l.mine = append(l.mine, p.partCand)
 		default:
-			others = append(others, cand{s, last})
+			l.others = append(l.others, p.partCand)
 		}
 	}
-	for k, t := range reserved {
+	for k, t := range a.reserved {
 		if k != self && !counted[k] { // a start that went live is counted once
-			wsN++
-			if t == tile {
-				tileN++
-			}
+			n := estimate(t)
+			coming += n
+			count(t, n)
 		}
 	}
-	lru := func(cs []cand) *state {
-		if len(cs) == 0 {
-			return nil
+	for _, cs := range [][]partCand{l.mine, l.others} {
+		slices.SortStableFunc(cs, func(a, b partCand) int { return a.last.Compare(b.last) })
+	}
+	if r.MemFree != nil {
+		if free, ok := r.MemFree(); ok {
+			_, enough := partitionMarks(r.partitionMemory())
+			l.spare = free - enough - coming
 		}
-		sort.Slice(cs, func(i, j int) bool { return cs[i].last.Before(cs[j].last) })
-		return cs[0].s
 	}
-	if victim = lru(mine); victim == nil && tileN < perTile {
-		victim = lru(others)
-	}
-	return tileN, wsN, victim
+	return l
 }
 
 // reapPartitions stops every user partition idle for partitionIdleReap: a

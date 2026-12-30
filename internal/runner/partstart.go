@@ -70,12 +70,16 @@ func (r *Runner) partBegin(s *state, v *registry.Component) (*registry.Component
 		return nil, err
 	}
 	pv := partitionView(v, s.pt.part, s.pt.pkey)
+	volumes := 0
+	if f := r.PartitionVolumes; f != nil {
+		volumes = f(v, s.dep)
+	}
 	s.mu.Lock()
 	if s.gone {
 		s.mu.Unlock()
 		return nil, stoppedErr(s)
 	}
-	s.pt.spawning = make(chan struct{})
+	s.pt.spawning, s.pt.volumes = make(chan struct{}), volumes
 	s.mu.Unlock()
 	r.mu.Lock()
 	if r.parts.spawns == nil {
@@ -102,7 +106,7 @@ func (r *Runner) partSpawned(s *state, v *registry.Component, inst *instance, er
 	gone, window := s.gone, s.pt.spawning
 	s.pt.spawning, s.pt.token = nil, ""
 	if !gone && inst != nil {
-		s.pt.starting = inst
+		s.pt.starting, s.pt.since = inst, r.now()
 	}
 	s.mu.Unlock()
 	if gone && inst != nil {

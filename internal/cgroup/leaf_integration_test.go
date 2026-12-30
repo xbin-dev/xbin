@@ -11,15 +11,20 @@
 package cgroup
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // helperEnv names the helper a re-exec of the test binary runs.
@@ -28,7 +33,8 @@ const helperEnv = "XBIN_CGROUP_TEST_HELPER"
 // TestMain doubles as the helpers: "fork" forks at once and prints where
 // the fork and it ran (/proc/self/cgroup, each); "hog" takes memory until
 // something kills it; "hog-wait" reads a line first (a backend joins its
-// leaf after it starts: AddLimited).
+// leaf after it starts: AddLimited); "holder" takes 50 MB once it has read a
+// line and reads as much from a file, says so, and stays until its input ends.
 func TestMain(m *testing.M) {
 	if os.Getenv(helperEnv) == "hog-wait" {
 		_, _ = fmt.Scanln()
@@ -44,6 +50,21 @@ func TestMain(m *testing.M) {
 		self, _ := os.ReadFile("/proc/self/cgroup")
 		fmt.Printf("%s%s", child, self)
 		os.Exit(0)
+	case "holder":
+		_, _ = fmt.Scanln()
+		held := make([]byte, 50<<20)
+		for i := 0; i < len(held); i += 4096 {
+			held[i] = 1
+		}
+		if _, err := os.ReadFile(os.Args[1]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		runtime.GC() // what it read the file into
+		debug.FreeOSMemory()
+		fmt.Println("holding")
+		_, _ = fmt.Scanln()
+		os.Exit(int(held[0]) - 1)
 	case "hog":
 		var held [][]byte
 		for range 64 { // 1 GiB, every page touched
@@ -305,4 +326,49 @@ func TestBackendLeafOnCgroupfs(t *testing.T) {
 	if n := m.OOMKills(leaf); n != 0 {
 		t.Errorf("OOMKills after Remove = %d: the counter outlived its leaf", n)
 	}
+}
+
+// What a leaf took, of the real kernel: a process with 50 MB of its own that
+// read as much from a file took the 50 and a little, not twice that.
+func TestTakenOnCgroupfs(t *testing.T) {
+	m := New()
+	if !m.Enabled() {
+		t.Skip("no delegated cgroup (run the test binary under systemd-run --user --scope -p Delegate=yes)")
+	}
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, make([]byte, 50<<20), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := os.OpenFile(file, os.O_RDWR, 0); err == nil { // written out and dropped, so that whoever reads it next is who it counts for
+		_ = f.Sync()
+		_ = unix.Fadvise(int(f.Fd()), 0, 0, unix.FADV_DONTNEED)
+		f.Close()
+	}
+	cmd := exec.Command(os.Args[0], file)
+	cmd.Env = append(os.Environ(), helperEnv+"=holder")
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	name := fmt.Sprintf("sbx-taken%d", os.Getpid())
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait(); m.Remove(name) })
+	if _, err := m.AddWith(name, cmd.Process.Pid, Limits{MemMax: 512 << 20}); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = in.Write([]byte("go\n"))
+	if l, _ := bufio.NewReader(out).ReadString('\n'); l != "holding\n" {
+		t.Fatalf("the helper: %q", l)
+	}
+	n, ok := m.Taken(name)
+	if !ok || n < 50<<20 || n > 70<<20 {
+		t.Errorf("it took %d MB (%v), want 50 and a little", n>>20, ok)
+	}
+	_, _ = in.Write([]byte("end\n"))
 }

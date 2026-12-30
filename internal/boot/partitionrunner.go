@@ -18,8 +18,8 @@ import (
 )
 
 // wirePartitionRunner installs the people's-partitions hooks, the running
-// caps (an admin's or a tile manager's limits over the runner's
-// memory-derived defaults), the broker's view of the runner (which
+// caps (an admin's or a tile manager's numbers, which take the place of the
+// runner's rule of memory), the broker's view of the runner (which
 // people's instances may bind their volumes; a switch's stops) and the mode
 // transitions: every rescan that changes a tile's partition state tells the
 // runner before it is published, so instances the new state doesn't cover
@@ -35,9 +35,9 @@ func (st *State) wirePartitionRunner() {
 	run.RegisterPartitionInstance = st.registerPartitionInstance
 	run.PartitionEvent = brk.PublishPartitionState
 	run.PartitionExit = brk.NotePartitionExit // partition.json's crash metadata (F5)
-	// a sealed component's row may give its partitions lower caps than the
-	// defaults (sealed.Limits): the running cap where nobody set one — an
-	// admin's or a manager's is theirs to set — and the idle stop
+	// a sealed component's row may give its partitions a cap in memory's
+	// place (sealed.Limits): the running cap where no admin set one, and the
+	// idle stop
 	run.PartitionCapsFor = func(tile string) (perTile, workspace int) {
 		perTile, workspace = brk.PartitionCaps(tile)
 		if perTile == 0 {
@@ -45,9 +45,11 @@ func (st *State) wirePartitionRunner() {
 		}
 		return perTile, workspace
 	}
+	run.PartitionLoweredFor = brk.PartitionLowered
 	run.PartitionIdleFor = func(tile string) time.Duration { return st.Sealed.Limits(tile).IdleStop }
 	run.PartitionTurnedAway = brk.IdlePartitionVolumes // the hold check above mounted them for a start admission refused (I2)
-	brk.SetPartitionCapDefaults(run.DefaultPartitionCaps)
+	run.PartitionVolumes = brk.PartitionVolumes        // what serves them counts as the person's instance's
+	brk.SetPartitionRoom(run.PartitionRoom)
 	brk.SetPartitionRunner(run.PartitionRunning, run.StopPartitions, st.Auth.RevokePartitionInstances)
 	// one person's instance stopped: a revoked consent stops the caller's
 	// instance of the person (F10), a personal bind's change restarts the

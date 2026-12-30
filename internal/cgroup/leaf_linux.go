@@ -359,3 +359,40 @@ func ReadHeld(dir string) (n int64, ok bool) {
 	}
 	return max(n, 0), true
 }
+
+// Taken is what a leaf's processes took, bytes: ReadTaken of its directory.
+func (m *Manager) Taken(name string) (int64, bool) {
+	if !m.Enabled() {
+		return 0, false
+	}
+	dir, _, ok := m.path(name)
+	if !ok {
+		return 0, false
+	}
+	return ReadTaken(dir)
+}
+
+// ReadTaken is what the processes of the cgroup at dir took that the kernel
+// can't take back when it needs room, from one look at memory.stat: their own
+// memory, what they keep in a tmpfs, and what the kernel has for them but for
+// its caches. ReadHeld says the same of memory.current, where the kernel
+// counts what it set aside for the group on each processor as well: on a
+// server with 192 that was 2 MB of the 4 that a small backend showed.
+// ok=false where the cgroup is gone or has no memory accounting.
+func ReadTaken(dir string) (n int64, ok bool) {
+	b, err := os.ReadFile(filepath.Join(dir, "memory.stat"))
+	if err != nil {
+		return 0, false
+	}
+	st := map[string]int64{}
+	for line := range strings.Lines(string(b)) {
+		if k, v, ok := strings.Cut(strings.TrimSpace(line), " "); ok {
+			st[k], _ = strconv.ParseInt(v, 10, 64)
+		}
+	}
+	kernel, all := st["kernel"]
+	if !all { // before Linux 5.18: its parts
+		kernel = st["kernel_stack"] + st["pagetables"] + st["percpu"] + st["slab_reclaimable"] + st["slab_unreclaimable"]
+	}
+	return st["anon"] + st["shmem"] + st["sock"] + max(0, kernel-st["slab_reclaimable"]), true
+}

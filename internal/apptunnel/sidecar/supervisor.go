@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/apptunnel/wire"
+	"github.com/xbin-dev/xbin/internal/sandbox"
 )
 
 // Options configures New.
@@ -336,7 +337,7 @@ func (s *Supervisor) runOnce(ctx context.Context, from string) runResult {
 	go func() { defer readers.Done(); s.readEvents(p, l.stdout, cfg.Relay.Mode) }()
 	go func() { defer readers.Done(); s.readStderr(p, l.stderr) }()
 	go func() { defer readers.Done(); s.acceptStreams(l.fac) }()
-	go func() { _ = p.cmd.Wait(); close(p.exited) }()
+	go func() { _ = sandbox.Wait(p.cmd); close(p.exited) }()
 
 	init := wire.Init{T: "init", V: 1, SecretKey: hex.EncodeToString(cfg.Key.Seed()), Relay: cfg.Relay, Allow: cfg.Allow, Pairing: cfg.Pairing}
 	if cfg.Allow == nil {

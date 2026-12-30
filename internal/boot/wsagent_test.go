@@ -400,8 +400,8 @@ func TestWorkspaceAgentHeldByNewerData(t *testing.T) {
 // The workspace agent's row sizes it for one person's backend, below a
 // tile's defaults: its memory cap (what an admin's raise starts from), and
 // the idle stop of people's partitions of it. A tile's are as they were,
-// and the cap people's partitions run under at once is the default's until
-// an admin sets one.
+// and memory limits how many people's partitions run at once, as a tile's,
+// until an admin sets a number.
 func TestWorkspaceAgentRowLimits(t *testing.T) {
 	if testing.Short() {
 		t.Skip("boots a workspace")
@@ -422,9 +422,14 @@ func TestWorkspaceAgentRowLimits(t *testing.T) {
 	if got := st.Run.PartitionIdleFor("apps/plain"); got != 0 {
 		t.Errorf("a tile's idle stop: %s, want the default (0)", got)
 	}
-	defTile, _ := st.Run.DefaultPartitionCaps()
-	if perTile, _ := st.Run.PartitionCapsFor(wsAgentPath); perTile != 0 && perTile != defTile {
-		t.Errorf("the agent's running cap: %d, want the default (%d)", perTile, defTile)
+	if perTile, _ := st.Run.PartitionCapsFor(wsAgentPath); perTile != 0 {
+		t.Errorf("the agent's running cap: %d people, want none: memory decides, as for a tile", perTile)
+	}
+	if room := st.Run.PartitionRoom(wsAgentPath); room.Tile.Budget != testMemTotal/4 || room.All.Budget != testMemTotal/2 || room.Each != 96<<20 || room.Tile.Fits < 32 {
+		t.Errorf("the room for people's instances of the agent on a server with 64 GB: %+v", room)
+	}
+	if st.Run.MemFree == nil || st.Run.PartitionVolumes == nil {
+		t.Error("the runner isn't told how much memory is free, or how many volumes a person's instance has")
 	}
 	// with cgroup caps enforced, the ceiling a partition's leaf gets is the
 	// row's, and a raise an admin approved lifts it as a tile's

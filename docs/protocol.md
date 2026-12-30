@@ -567,12 +567,13 @@ a time, sub-paths traversal-stripped. The native runtime document
   uses it, `XBIN_PARTITION=user:<id>`, beside its optional global instance
   (`XBIN_PARTITION=global`, today's process at today's keys): started on
   the person's first use, never at boot, stopped 10 min after its last
-  use (an open SSE stream isn't use), capped per tile and workspace (503
-  `too many people's instances of <tile> are running; try again shortly`),
-  and wired as a non-primary deployment is: relayed egress under the tile's
-  policy, no host network, splice, roster, lan-ingress legs, ingress or
-  stream-slot dials. Its socket, token, log and cgroup are its own; its code
-  and build are the tile's. `XBIN_PARTITION` is set after
+  use (an open SSE stream isn't use) or sooner where its room is needed,
+  limited per tile and workspace by the memory they take or a number that
+  was set (503 `too many people's instances of <tile> are running; try again
+  shortly`), and wired as a non-primary deployment is: relayed egress under
+  the tile's policy, no host network, splice, roster, lan-ingress legs,
+  ingress or stream-slot dials. Its socket, token, log and cgroup are its
+  own; its code and build are the tile's. `XBIN_PARTITION` is set after
   `XBIN_COMPONENT` (after `XBIN_DEPLOYMENT` when that is set, for a
   non-primary deployment whose code asks for partitions: `global`) and
   never on an unpartitioned tile.
@@ -599,7 +600,9 @@ a time, sub-paths traversal-stripped. The native runtime document
   (`GET /api/xbin/logs?deployment=`), setup output included.
 - Env: `XBIN_SOCKET`, `XBIN_COMPONENT`, `XBIN_GATEWAY`, `XBIN_TOKEN`
   (per-generation), `XBIN_RES_*` (grants), `XBIN_IFACE_<slot>_URL`
-  (http interfaces). Ingress wiring (docs/ingress.md):
+  (http interfaces); `GOMAXPROCS=16` for a Go backend on a server with more
+  processors ([elements.md](/docs/elements.md) §Runtimes & backend
+  lifecycle, *Small by default*). Ingress wiring (docs/ingress.md):
   `XBIN_IFACE_<slot>_ADDR` (bound stream interface — dial it),
   `XBIN_IFACE_<slot>_IP` (lan-ingress leg — the address you own),
   `XBIN_INGRESS_FORWARD_URL` + `XBIN_LAN_INGRESS` (terminator / net-provider

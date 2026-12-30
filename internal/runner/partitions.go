@@ -126,16 +126,25 @@ type PartitionHooks struct {
 	// sealed component's row: sealed.Limits.IdleStop); 0 or nil: the
 	// default (partitionIdleReap).
 	PartitionIdleFor func(tile string) time.Duration
-	// PartitionCapsFor answers the running caps an admin or a tile manager
-	// set for tile's user partitions and the workspace's (POST
-	// /partitions/limits); 0 = the default derived from memory
-	// (DefaultPartitionCaps). nil: the defaults.
+	// PartitionCapsFor answers the running caps an admin set for tile's user
+	// partitions and the workspace's (POST /partitions/limits); 0 = none:
+	// memory decides (partroom.go). nil: none is set.
 	PartitionCapsFor func(tile string) (perTile, workspace int)
-	// PartitionTurnedAway is told that admission turned away a cold start
-	// of partition part of deployment dep of tile — refused past the caps,
-	// or a background start deferred. ShouldRunPartition's encryption check
-	// mounted the person's volumes for that start, and nothing of theirs
-	// runs to use them: the data plane lets them go idle at once instead
+	// PartitionLoweredFor answers the running cap that a tile manager set for
+	// tile's user partitions, which holds beside the admin's or the memory; 0
+	// = none. nil: none is set.
+	PartitionLoweredFor func(tile string) int
+	// PartitionVolumes is how many encrypted volumes of their own a person's
+	// partition of deployment dep of c has: each has a process of its own that
+	// serves it, which counts as the partition's (partroom.go). Asked once for
+	// each generation. nil: none.
+	PartitionVolumes func(c *registry.Component, dep string) int
+	// PartitionTurnedAway is told that nothing of partition part of
+	// deployment dep of tile runs, and that it was xbind's doing: admission
+	// turned a cold start away — refused past the caps, or a background start
+	// deferred — or its instance was stopped to make room. ShouldRunPartition's
+	// encryption check mounted the person's volumes for that start, or they
+	// served that instance: the data plane lets them go idle at once instead
 	// of keeping them mounted for the idle unmount's hour (I2). Called
 	// outside every runner lock. nil: they idle out as usual.
 	PartitionTurnedAway func(tile, dep, part string)
@@ -147,6 +156,12 @@ type partInfo struct {
 	passive         int       // tracked passive streams (SSE): no use, no eviction guard (03 §A.5)
 	lastInteractive time.Time // the last interactive request: in use for 2 min after
 	handoff         time.Time // the last EnsurePartition answer: not evicted for partitionHandoff after it (the proxy tracks it meanwhile)
+	// What it takes (partroom.go).
+	since   time.Time // when its latest generation was spawned
+	volumes int       // the encrypted volumes of its own (PartitionVolumes)
+	held    int64     // what its processes hold, bytes, as read at takeAt of generation takeOf
+	takeAt  time.Time
+	takeOf  *instance
 	// The spawn window (partstart.go): a generation past its gates and not
 	// yet installed, which a stop must reach too.
 	spawning chan struct{} // non-nil while a generation spawns; closed once the state holds it, or it stopped
@@ -156,16 +171,12 @@ type partInfo struct {
 
 // partitionsState is the runner's partition bookkeeping.
 type partitionsState struct {
-	states map[string]*state                 // partStateKey → a user partition's state
+	table  partTable                         // every user partition's state (parttable.go)
 	index  map[string]string                 // tile\0dep\0part → the pkey last resolved for it
 	mode   map[string]registry.PartitionSpec // tile → its running spec, as PartitionsChanged last said
 	spawns map[*registry.Component]*state    // a spawning generation's view → its state (partstart.go)
 	adm    partAdmission                     // partadmit.go
 	builds partBuilds                        // partadmit.go
-
-	// draining counts, per partStateKey, the stops whose processes (a spawn
-	// in flight included) may still run: PartitionRunning answers them.
-	draining map[string]*partDrain
 }
 
 // partStateKey keys user partition pkey of deployment dep of tile: its
@@ -389,13 +400,10 @@ func (r *Runner) partStateOf(tile, dep, part, pkey, uid string) *state {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	k := partStateKey(tile, dep, pkey)
-	if r.parts.states == nil {
-		r.parts.states = map[string]*state{}
-	}
-	s, ok := r.parts.states[k]
-	if !ok {
+	s := r.parts.table.get(k)
+	if s == nil {
 		s = &state{comp: tile, dep: dep, dirty: true, pt: &partInfo{part: part, pkey: pkey, uid: uid}}
-		r.parts.states[k] = s
+		r.parts.table.add(k, s)
 	}
 	return s
 }
@@ -404,7 +412,7 @@ func (r *Runner) partStateOf(tile, dep, part, pkey, uid string) *state {
 func (r *Runner) existingPart(key string) *state {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.parts.states[key]
+	return r.parts.table.get(key)
 }
 
 // partStates is every user partition's state of tile ("" = every tile's),
@@ -412,13 +420,7 @@ func (r *Runner) existingPart(key string) *state {
 func (r *Runner) partStates(tile string) []*state {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var out []*state
-	for _, s := range r.parts.states {
-		if tile == "" || s.comp == tile {
-			out = append(out, s)
-		}
-	}
-	return out
+	return r.parts.table.of(tile)
 }
 
 // partStateFor is the state the last EnsurePartition of (tile, dep, part)
@@ -430,7 +432,7 @@ func (r *Runner) partStateFor(tile, dep, part string) *state {
 	if !ok {
 		return nil
 	}
-	return r.parts.states[partStateKey(tile, dep, pkey)]
+	return r.parts.table.get(partStateKey(tile, dep, pkey))
 }
 
 // TrackPartition marks one in-flight connection to partition part of

@@ -539,6 +539,12 @@ type Spec struct {
 	// Not for terminals and backends: a core is their owner's to want.
 	NoCore bool `json:"noCore,omitempty"`
 
+	// NoHugePages: the entry gets no transparent huge pages unless it asks
+	// for them (noHugePages). Set for ordinary tile backends, which are small
+	// and many. What isn't told so keeps what the system gives: a VM's guest,
+	// terminals, tile sandboxes, builds, tiles with containers or GPUs.
+	NoHugePages bool `json:"noHugePages,omitempty"`
+
 	// FileCaps (only meaningful with Unprivileged) is the profile of xbind's
 	// own confined file tools on trees sandboxes wrote — du, rm -rf, cp -a of
 	// an upper (internal/confine's Cmd.FSCaps). Instead of dropping every

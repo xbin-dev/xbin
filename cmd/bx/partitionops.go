@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -26,7 +25,10 @@ const partitionOpsUsage = `  bx partition ls [<tile>] [--json]     partitioned t
                                         delete orphaned partitions now (admin); without --yes
                                         it lists what it would delete
   bx partition limits [<tile>] [--max-running n] [--partition-bytes n]
-                                        running caps and per-partition byte ceilings
+                                        how many people's instances run at once (memory
+                                        decides, or a number: --max-running, 0 clears it;
+                                        a tile manager's only lowers it) and how much data
+                                        each person may keep
   bx partition share-log <tile> [--days n] [--stop]
                                         share your partition's backend log with its managers and admins
   bx partition credential <id> allow|refuse
@@ -349,7 +351,7 @@ func partitionLimits(args []string) error {
 			return asJSONOut(map[string]any{"tile": pos[0], "limits": out["limits"]})
 		}
 		l, _ := out["limits"].(map[string]any)
-		fmt.Printf("%s: at most %d partitions running; %s each\n", pos[0], int(fnum(l["maxRunning"])), bytesOrNone(fnum(l["partitionBytes"])))
+		fmt.Println(strings.Join(limitsLines(pos[0], l), "\n"))
 		return nil
 	}
 	out, err := partitionAPI("POST", "/api/xbin/partitions/limits", body)
@@ -359,13 +361,11 @@ func partitionLimits(args []string) error {
 	if asJSON {
 		return asJSONOut(out)
 	}
-	keys := make([]string, 0, len(out))
-	for k := range out {
-		keys = append(keys, k)
+	if l, ok := out["limits"].(map[string]any); ok {
+		fmt.Println(strings.Join(limitsLines(pos[0], l), "\n"))
 	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		fmt.Printf("%s: %v\n", k, out[k])
+	if l, ok := out["workspace"].(map[string]any); ok {
+		fmt.Println(strings.Join(limitsLines("the workspace", l), "\n"))
 	}
 	return nil
 }

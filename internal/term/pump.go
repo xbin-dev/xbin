@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/termwire"
 )
 
@@ -28,7 +29,7 @@ func (s *Session) pump(onExit func()) {
 	}
 	atPumpEnd(s) // (tests) the PTY is read to its end; the exit frame is next
 	s.hub.End(termwire.Exit{})
-	waitErr := s.cmd.Wait()
+	waitErr := sandbox.Wait(s.cmd)
 	if s.relay != nil {
 		s.relay.Close()
 	}

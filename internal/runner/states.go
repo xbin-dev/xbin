@@ -61,9 +61,7 @@ func (r *Runner) StopAll() {
 	for _, s := range r.states {
 		states = append(states, s)
 	}
-	for _, s := range r.parts.states { // people's partitions (partitions.go)
-		states = append(states, s)
-	}
+	states = append(states, r.parts.table.of("")...) // people's partitions (partitions.go)
 	r.mu.Unlock()
 	var wg sync.WaitGroup
 	for _, s := range states {
@@ -165,6 +163,7 @@ func (r *Runner) DeploymentStatus(tile, dep string) DeploymentState {
 }
 
 func (r *Runner) reaper() {
+	go r.watchMemory() // partroom.go
 	for range time.Tick(time.Minute) {
 		r.reapOnce()
 	}

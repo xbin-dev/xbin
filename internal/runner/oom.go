@@ -42,6 +42,9 @@ type LimitHooks struct {
 	// bytes: the machine's, within the limits of the cgroups xbind is in.
 	// ok false: it can't be read (together_room.go).
 	MemFree func() (n int64, ok bool)
+	// MemTotal is all the memory of the machine MemFree is of, bytes, of
+	// which people's instances may have a part (partroom.go). nil: HostMemory.
+	MemTotal func() int64
 }
 
 // OOMEvent is a backend generation that met the tile's memory limit: one

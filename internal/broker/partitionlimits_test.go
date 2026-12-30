@@ -8,17 +8,21 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/runner"
 )
 
 // covers PD-18 S20 — POST /partitions/limits (plans/partitions 06 §6): an
 // admin sets the workspace's cap and a tile's cap and per-partition
 // ceiling; a tile manager, with their own session, only lowers their own
 // tile's; everyone else — the tile's own code, a manager's terminal, a
-// member — is refused; the runner reads the result through PartitionCaps
-// and the data plane through PartitionBytes.
+// member — is refused; the runner reads the result through PartitionCaps and
+// PartitionLowered, and the data plane through PartitionBytes.
 func TestPartitionLimitsAPI(t *testing.T) {
 	b, st := orgFixture(t) // apps/email is owned by org sales: carol is its admin
-	b.SetPartitionCapDefaults(func() (int, int) { return 6, 12 })
+	b.SetPartitionRoom(func(string) runner.PartitionRoom {
+		b.PartitionCaps("apps/email") // as the runner's does: none of the broker's locks is held
+		return runner.PartitionRoom{Tile: runner.PartitionRoomOf{Running: 2, Fits: 6, Takes: 40 << 20, Budget: 1 << 30}, All: runner.PartitionRoomOf{Running: 5, Fits: 12, Takes: 90 << 20, Budget: 2 << 30}, Each: 20 << 20}
+	})
 	if err := b.Reg.MutateWorkspace(func(ws *registry.WorkspaceManifest) {
 		ws.Grants = append(ws.Grants, registry.Grant{From: "apps/calendar", Target: "xbin", Role: "admin"})
 	}); err != nil {
@@ -34,14 +38,17 @@ func TestPartitionLimitsAPI(t *testing.T) {
 		_ = json.Unmarshal(w.Body.Bytes(), &out)
 		return w.Code, out
 	}
-	caps := func(want0, want1 int) {
+	caps := func(admins, lowered, workspace int) {
 		t.Helper()
-		if a, w := b.PartitionCaps("apps/email"); a != want0 || w != want1 {
-			t.Errorf("PartitionCaps = %d/%d, want %d/%d", a, w, want0, want1)
+		if a, w := b.PartitionCaps("apps/email"); a != admins || w != workspace {
+			t.Errorf("PartitionCaps = %d/%d, want %d/%d", a, w, admins, workspace)
+		}
+		if n := b.PartitionLowered("apps/email"); n != lowered {
+			t.Errorf("PartitionLowered = %d, want %d", n, lowered)
 		}
 	}
 
-	caps(0, 0)
+	caps(0, 0, 0)
 	if _, err := os.Stat(file); err == nil {
 		t.Fatal("a limits file before anyone set a limit")
 	}
@@ -63,17 +70,17 @@ func TestPartitionLimitsAPI(t *testing.T) {
 	if code != 200 || lim["maxRunning"] != 8.0 || lim["partitionBytes"] != float64(1<<30) {
 		t.Fatalf("the admin's tile limits: %d %v", code, out)
 	}
-	caps(8, 0)
+	caps(8, 0, 0)
 	if code, out := post(root, `{"maxRunning":20}`); code != 200 || out["workspace"].(map[string]any)["maxRunning"] != 20.0 {
 		t.Errorf("the workspace cap: %d %v", code, out)
 	}
-	caps(8, 20)
+	caps(8, 0, 20)
 
 	if code, out := post(carol, `{"tile":"apps/email","maxRunning":4,"partitionBytes":536870912}`); code != 200 ||
 		out["limits"].(map[string]any)["maxRunning"] != 4.0 {
 		t.Errorf("the manager lowers: %d %v", code, out)
 	}
-	caps(4, 20)
+	caps(8, 4, 20)
 	if b.PartitionBytes("apps/email") != 512<<20 {
 		t.Errorf("PartitionBytes = %d", b.PartitionBytes("apps/email"))
 	}
@@ -90,7 +97,7 @@ func TestPartitionLimitsAPI(t *testing.T) {
 	if code, _ := post(carol, `{"tile":"apps/email","maxRunning":0}`); code != 200 {
 		t.Errorf("the manager clears her lowering: %d", code)
 	}
-	caps(8, 20)
+	caps(8, 0, 20)
 
 	for name, p := range map[string]auth.Principal{
 		"a member":                bob,

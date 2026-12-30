@@ -255,6 +255,9 @@ func runInit(specPath string) error {
 	if err := sealBareRoot(newroot, &s); err != nil {
 		return err
 	}
+	if s.NoHugePages {
+		noHugePages(s.Debug) // the last process of the init's own is started: this is the program's (hugepages_linux.go)
+	}
 	// fuse-overlayfs serving the root gets a root of its own first, so it
 	// never resolves a path through the mount it serves (fuseroot_linux.go).
 	if s.FuseOverlay != "" {
