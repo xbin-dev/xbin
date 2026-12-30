@@ -117,6 +117,39 @@ func TestSheetWriteOldResultOfSpilled(t *testing.T) {
 	}
 }
 
+// An Excel in another language has other words for the same (styczeń, 0,5x):
+// they stay where nothing they are made of has changed.
+func TestSheetWriteOldWords(t *testing.T) {
+	d := newSheetDesk(t)
+	word := func(fx, v string) string {
+		return `<c t="str"><f>` + xmlTextMarks.Replace(fx) + `</f><v>` + v + `</v></c>`
+	}
+	d.put("w.xlsx", bookOf(t, []string{rowsXML("46023 ~ " + word(`TEXT(A1,"mmmm")`, "styczeń") + " ~ " + word(`B1&"!"`, "styczeń!") + " ~ 0.5 ~ " + word(`D1&"x"`, "0,5x") + " ~ =1+1|3 ~ " + word(`TEXT(INDIRECT("A1"),"mmmm")`, "styczeń"))}))
+	d.write("w.xlsx", `[{"op":"set","cell":"A5","value":7}]`)
+	if s := resultsIn(t, d.file("w.xlsx"), 1, "B1", "C1", "E1", "F1", "G1"); s != "styczeń styczeń! 0,5x 2 January" {
+		t.Error(s)
+	}
+	d.write("w.xlsx", `[{"op":"set","cell":"A1","value":46054}]`)
+	if s := resultsIn(t, d.file("w.xlsx"), 1, "B1", "C1", "E1"); s != "February February! 0,5x" {
+		t.Error(s)
+	}
+}
+
+// What reads more cells than it names, or the clock, has no old result either.
+func TestSheetWriteOldResultReadsMore(t *testing.T) {
+	d := newSheetDesk(t)
+	d.put("m.xlsx", bookOf(t, []string{rowsXML(`x ~ 1 ~ =XIRR(SUMIF(A1:A3,"x",B1),1)|.1 ~ =XIRR(SUMIF(A1:A3,"x",B1:B3),1)|.2 ~ =XIRR(SUMIF(A1:A3,"x"),1)|.3 ~ =XIRR(AVERAGEIF(Keys,"x",B$1:B$2),1)|.4 ~ =XIRR(D1,TODAY())|.5 ~ =XIRR(SUMIF(Keys,"x",C1:C3),1)|.6`, "y ~ 2", "x ~ 3")},
+		[2]string{"xl/workbook.xml", `<workbook xmlns="` + ooxMain + `" xmlns:r="` + ooxRels + `"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="Keys">Sheet1!$A$1:$A$3</definedName></definedNames></workbook>`}))
+	d.write("m.xlsx", `[{"op":"set","cell":"B3","value":9}]`)
+	if s := resultsIn(t, d.file("m.xlsx"), 1, "C1", "D1", "E1", "F1", "G1", "H1"); s != "- - .3 - - -" {
+		t.Error(s)
+	}
+	d.write("m.xlsx", `[{"op":"set","cell":"J9","value":9}]`)
+	if s := resultsIn(t, d.file("m.xlsx"), 1, "E1"); s != ".3" {
+		t.Error(s)
+	}
+}
+
 // Of a sheet that is larger than is read: a formula further on loses its
 // result, and so does what reads it.
 func TestSheetWriteOldResultsFurtherOn(t *testing.T) {
@@ -173,7 +206,7 @@ func TestSheetWriteReachBound(t *testing.T) {
 		fates := [][]byte{make([]byte, 5)}
 		var open []reachWaits
 		for i := range fates[0] {
-			open = append(open, reachWaits{0, i, 9, i + 1, []sheetPlace{{0, xlsxRange{5, 5, 5, 5}}}})
+			open = append(open, reachWaits{0, i, 9, i + 1, []sheetPlace{{0, xlsxRange{5, 5, 5, 5}}}, nil})
 		}
 		r.spread(open, fates)
 		if fates[0][0] != want || fates[0][4] != want {

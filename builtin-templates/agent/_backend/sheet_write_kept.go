@@ -147,13 +147,12 @@ func grafted(was, now []byte, names, order []string) []byte {
 	names = slices.Compact(names)
 	p := &partPatch{b: was}
 	put := func(at, to int, name string) {
-		var out strings.Builder
+		p.put(at, to, "")
 		for _, c := range has {
 			if c.name == name {
-				out.WriteString(declared(now[c.at:c.end], &from, &root))
+				p.graft(now[c.at:c.end], &from, &root)
 			}
 		}
-		p.put(at, to, out.String())
 	}
 	for _, c := range had {
 		for len(names) > 0 && place(c.name) > place(names[0]) { // (one it didn't have)
@@ -171,16 +170,15 @@ func grafted(was, now []byte, names, order []string) []byte {
 	return p.bytes()
 }
 
-// declared is an element out of a part with the root from, for one with the
+// graft adds an element that was in a part with the root from to one with the
 // root to: with what the prefixes in it stand for, where that isn't what they
-// stand for there.
-func declared(el []byte, from, to *tagScan) string {
+// stand for there. (It may be all of a sheet's cells: it isn't copied twice.)
+func (p *partPatch) graft(el []byte, from, to *tagScan) {
 	at := 1
 	for at < len(el) && !isFormulaSpace(el[at]) && el[at] != '>' && el[at] != '/' {
 		at++
 	}
-	var out strings.Builder
-	out.Write(el[:at])
+	p.out = append(p.out, el[:at]...)
 	for i := from.at + 1 + len(from.prefix) + len(from.name); ; {
 		name, a, z := nextAttr(from.b[:from.end], i)
 		if z == 0 {
@@ -192,11 +190,10 @@ func declared(el []byte, from, to *tagScan) string {
 			continue
 		}
 		if v := xmlPlain(from.b[a:z]); to.value(string(name)) != v {
-			out.WriteString(" " + string(name) + `="` + xmlAttrMarks.Replace(v) + `"`)
+			p.out = append(p.out, " "+string(name)+`="`+xmlAttrMarks.Replace(v)+`"`...)
 		}
 	}
-	out.Write(el[at:])
-	return out.String()
+	p.out = append(p.out, el[at:]...)
 }
 
 // withAnchors is a drawing as it was with the last n of what stands on cells
@@ -216,6 +213,7 @@ func withAnchors(was, now []byte, n int) []byte {
 		}
 	}
 	p := &partPatch{b: was}
+	p.put(end, end, "")
 	for _, c := range has[len(has)-n:] {
 		el := now[c.at:c.end]
 		q := &partPatch{b: el}
@@ -225,7 +223,7 @@ func withAnchors(was, now []byte, n int) []byte {
 				s.set(q, "id", strconv.Itoa(id))
 			}
 		}
-		p.put(end, end, declared(q.bytes(), &from, &root))
+		p.graft(q.bytes(), &from, &root)
 	}
 	return p.bytes()
 }

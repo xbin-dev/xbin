@@ -120,3 +120,24 @@ func TestSheetWriteStyleBound(t *testing.T) {
 		t.Error("a million and ten fit")
 	}
 }
+
+// What a workbook can't have isn't written into it, for Excel would call it
+// damaged, and the answer says so: a format that is only called something, an
+// alignment there isn't.
+func TestSheetWriteStyleThereIsNone(t *testing.T) {
+	d := newSheetDesk(t)
+	out := d.write("n.xlsx", `[{"op":"set","cell":"A1","values":[[1234.5,1234.5,1234.5,1234.5]]},{"op":"style","range":"A1","numFmt":"currency","bold":true},{"op":"style","range":"B1","align":"middle"},{"op":"style","range":"C1","align":"justified","numFmt":"0.0"},{"op":"style","range":"D1","numFmt":"0;0;0;0;0"}]`)
+	mustContain(t, "answer", out, `styled Sheet1!A1:A1; without its numFmt: "currency" is none, write one like #,##0.00, 0.0% or yyyy-mm-dd`, "styled Sheet1!B1:B1\n", `styled Sheet1!C1:C1; without its align: "justified" is none, there are left, center, right and justify`, `styled Sheet1!D1:D1; without its numFmt: "0;0;0;0;0" is none`)
+	mustContain(t, "values", d.read("n.xlsx"), "| 1 | 1234.5 | 1234.5 | 1234.5 | 1234.5 |")
+	styles := d.part("n.xlsx", "xl/styles.xml")
+	mustContain(t, "styles", styles, `horizontal="center"`, `formatCode="0.0"`)
+	mustLack(t, "styles", styles, "justified", "currency", "0;0;0;0;0")
+	for in, want := range map[string]string{
+		"percentage": "", "Short Date": "", "text": "", "date": "", "number": "", "USD": "", "[": "", "0_": "", `0\`: "", "0.00;;;": "0.00;;;", ";;;": ";;;", "General": "General", "@": "@", `"n/a"`: `"n/a"`, "mmm yyyy": "mmm yyyy", "yyyymmdd": "yyyymmdd",
+		"hh:mm Uhr": `hh:mm "Uhr"`, " 0.0 kg ": `0.0 "kg"`, "yyyy年m月d日": `yyyy"年"m"月"d"日"`, "[Red]-0;0": "[Red]-0;0", `_(* #,##0_);_(* "-"_)`: `_(* #,##0_);_(* "-"_)`, `0 "kg`: `0 "kg"`, strings.Repeat("0", 256): "",
+	} {
+		if got := formatOf(in); got != want {
+			t.Errorf("%q: %q, want %q", clip(in, 40), got, want)
+		}
+	}
+}

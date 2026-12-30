@@ -205,7 +205,10 @@ func quoteLetters(out *strings.Builder, r []rune, dates bool) {
 		only := false // it only stands there
 		switch {
 		case c == '"':
-			n = to('"')
+			if n = to('"'); n == 1 || r[i+n-1] != '"' { // (it isn't closed)
+				out.WriteString(string(r[i:]) + `"`)
+				return
+			}
 		case c == '[':
 			n = to(']')
 		case c == '\\' || c == '_' || c == '*' || digits && (c == 'E' || c == 'e') && i+1 < len(r) && (r[i+1] == '+' || r[i+1] == '-'):
@@ -273,6 +276,8 @@ func unitLen(r []rune, dates bool) int {
 	n := 0
 	for n < len(r) {
 		switch c := r[n]; {
+		case dates && n > 0 && r[n-1] >= 0x80 && strings.ContainsRune("ymdhsYMDHS", c): // (yyyy年m月d日)
+			return n
 		case ofUnit(c), c == '/' && (!dates || n+1 < len(r) && ofUnit(r[n+1])), c == '.' && !dates && n > 0:
 			n++
 		case digit(n) && c != '0' && !dates:

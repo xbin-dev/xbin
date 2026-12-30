@@ -98,7 +98,7 @@ func (op *sheetOp) block() (at xlsxRange, rows [][]any, err error) {
 	for _, r := range rows {
 		wide = max(wide, len(r))
 	}
-	if wide == 0 {
+	if wide == 0 && rows == nil {
 		return at, nil, fmt.Errorf(`set needs values, like [["a",1],["b",2]], or value`)
 	}
 	at.c2, at.r2 = at.c1+wide-1, at.r1+len(rows)-1
@@ -142,9 +142,9 @@ func (b *bookParts) prepare(part string, targets []xlsxRange) (*sheetState, erro
 	shared := map[string]*group{}
 	st := &sheetState{part: b.key(part), rich: map[[2]int]bool{}}
 	s, p := &cellTags{tagScan: tagScan{b: src}}, &partPatch{b: src}
-	var looks []span     // the columns that have a look of their own
-	row := false         // and so has this row
-	var filter xlsxRange // the sheet's filter
+	looks := make([]int, sheetMostCol+2) // how many looks of their own columns have, by where they begin and end
+	row := false                         // and this row has one
+	var filter xlsxRange                 // the sheet's filter
 	for s.next() {
 		c, r := s.c, s.r
 		switch {
@@ -152,13 +152,18 @@ func (b *bookParts) prepare(part string, targets []xlsxRange) (*sheetState, erro
 			if k, _ := strconv.Atoi(s.value("style")); k > 0 {
 				from, _ := strconv.Atoi(s.value("min"))
 				to, _ := strconv.Atoi(s.value("max"))
-				looks = append(looks, span{from, to})
+				looks[min(max(from, 1), sheetMostCol+1)]++
+				looks[min(max(to+1, from, 1), sheetMostCol+1)]--
+			}
+		case s.is("sheetData"):
+			for i := 1; i < len(looks); i++ {
+				looks[i] += looks[i-1]
 			}
 		case s.is("row"):
 			k, _ := strconv.Atoi(s.value("s"))
 			row = k > 0
 		case s.is("c"):
-			if k, _ := strconv.Atoi(s.value("s")); k == 0 && (row || slices.ContainsFunc(looks, func(l span) bool { return c >= l[0] && c <= l[1] })) {
+			if k, _ := strconv.Atoi(s.value("s")); k == 0 && (row || c <= sheetMostCol && looks[c] > 0) {
 				plain, err := b.plainStyle()
 				if err != nil {
 					return nil, err
@@ -234,6 +239,28 @@ func (w *sheetWriter) state(sheet string) *sheetState {
 	return w.states[low]
 }
 
+// near is what of it these cells touch: most of a sheet's merged cells and
+// tables are elsewhere, and each cell asks for its own.
+func (st *sheetState) near(at xlsxRange) *sheetState {
+	is := &sheetState{part: st.part, rich: st.rich, filter: st.filter}
+	for _, a := range st.arrays {
+		if a.meets(at) {
+			is.arrays = append(is.arrays, a)
+		}
+	}
+	for _, m := range st.merged {
+		if m.meets(at) {
+			is.merged = append(is.merged, m)
+		}
+	}
+	for _, t := range st.tables {
+		if t.on.meets(at) {
+			is.tables = append(is.tables, t)
+		}
+	}
+	return is
+}
+
 // under is the merged cell that hides this one (nil: none does).
 func (st *sheetState) under(c, r int) *xlsxRange {
 	for i := range st.merged {
@@ -298,13 +325,17 @@ func (w *sheetWriter) set(f *excelize.File, sheet string, op *sheetOp) error {
 	if err != nil {
 		return err
 	}
+	if at.c2 < at.c1 || at.r2 < at.r1 { // (a list that came out empty)
+		w.say("set %s!%s: there was nothing to write", sheet, cellName(at.c1, at.r1))
+		return nil
+	}
 	if at.c2 > sheetMostCol || at.r2 > sheetMostRow {
 		return fmt.Errorf("a sheet ends at %s: the values from %s on go further", cellName(sheetMostCol, sheetMostRow), cellName(at.c1, at.r1))
 	}
 	if err := w.takes(f, sheet, func(c, r int) bool { return at.has(c, r) && c-at.c1 < len(rows[r-at.r1]) }); err != nil {
 		return err
 	}
-	st := w.state(sheet)
+	st := w.state(sheet).near(at)
 	var hidden, long, cut, heads []string // cells there is something to say about
 	for dr, row := range rows {
 		for dc, v := range row {
@@ -387,6 +418,9 @@ func (w *sheetWriter) set(f *excelize.File, sheet string, op *sheetOp) error {
 		if len(x.cells) > 0 {
 			said += "; " + cellsNamed(x.cells) + " " + x.what
 		}
+	}
+	if t := w.state(sheet).below(at); t != nil && slices.ContainsFunc(rows, func(row []any) bool { return slices.ContainsFunc(row, func(v any) bool { return v != nil && v != "" }) }) {
+		said += fmt.Sprintf("; that is below the table %s (%s), which doesn't grow by itself here: what goes by its name doesn't count it", t.name, t.on.name())
 	}
 	w.say("set %s!%s:%s%s", sheet, cellName(at.c1, at.r1), cellName(at.c2, at.r2), said)
 	return nil
@@ -500,7 +534,7 @@ func (w *sheetWriter) clear(f *excelize.File, sheet string, op *sheetOp) error {
 	if err := w.takes(f, sheet, at.has); err != nil {
 		return err
 	}
-	st := w.state(sheet)
+	st := w.state(sheet).near(at)
 	var heads []string
 	for r := at.r1; r <= at.r2; r++ {
 		for c := at.c1; c <= at.c2; c++ {
@@ -536,6 +570,9 @@ func (w *sheetWriter) merge(f *excelize.File, sheet string, op *sheetOp) error {
 	if err != nil {
 		return err
 	}
+	if at.cells() == 1 { // (Excel takes that for damage)
+		return fmt.Errorf("%s is one cell: merge needs several, like A1:D1", at.name())
+	}
 	// (a part of a merged cell can't be merged with others: all of it is)
 	st, asked := w.state(sheet), at
 	for i := 0; i < len(st.merged); i++ {
@@ -550,10 +587,11 @@ func (w *sheetWriter) merge(f *excelize.File, sheet string, op *sheetOp) error {
 		return fmt.Errorf("%s is part of the table %s (%s), and a table has no merged cells", at.name(), t.name, t.on.name())
 	}
 	rest := func(c, r int) bool { return at.has(c, r) && (c != at.c1 || r != at.r1) }
+	had := st.near(at)
 	var lost []string
 	for r := at.r1; r <= at.r2; r++ {
 		for c := at.c1; c <= at.c2; c++ {
-			if !rest(c, r) || st.under(c, r) != nil {
+			if !rest(c, r) || had.under(c, r) != nil {
 				continue
 			}
 			name := cellName(c, r)
@@ -565,6 +603,11 @@ func (w *sheetWriter) merge(f *excelize.File, sheet string, op *sheetOp) error {
 	}
 	if err := w.takes(f, sheet, rest); err != nil {
 		return err
+	}
+	for _, a := range st.arrays { // (the one in the first cell, or one from outside)
+		if a.meets(at) {
+			return fmt.Errorf("the array formula in %s fills %s, and a merged cell can't have a part of that: clear %s first", cellName(a.c, a.r), a.name(), a.name())
+		}
 	}
 	if err := f.MergeCell(sheet, cellName(at.c1, at.r1), cellName(at.c2, at.r2)); err != nil {
 		return err

@@ -97,6 +97,13 @@ func TestSheetWritePlainCells(t *testing.T) {
 	mustContain(t, "styles", d.part("p.xlsx", "xl/styles.xml"), `<cellXfs count="3">`)
 	d.write("p.xlsx", `[{"op":"style","range":"A1:C1","bold":true}]`)
 	mustContain(t, "bold", d.read("p.xlsx"), "| 1 | 0.08 |  | 0.16 |")
+	// (a workbook that has such a style at its end needs no other)
+	d.put("p.xlsx", bookOf(t, []string{`<cols><col min="1" max="1" style="1"/></cols>` + rowsXML("5")}, [2]string{"xl/styles.xml", strings.Replace(styles, `</cellXfs>`, `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>`, 1)}))
+	d.write("p.xlsx", `[{"op":"set","sheet":"Sheet1","cell":"A1","value":0.08}]`)
+	mustContain(t, "it is there", d.part("p.xlsx", "xl/worksheets/sheet1.xml"), `<c r="A1" s="2"><v>0.08</v>`)
+	if n := strings.Count(d.part("p.xlsx", "xl/styles.xml"), "<xf numFmtId"); n != 3 {
+		t.Errorf("%d styles", n)
+	}
 }
 
 // A new sheet never takes the part of another, whatever their numbers are.

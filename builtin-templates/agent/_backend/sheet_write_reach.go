@@ -21,8 +21,9 @@ const (
 )
 
 // anyCells are the functions that read cells their formula doesn't name, or
-// ask how the workbook is made.
-var anyCells = strings.Fields("INDIRECT OFFSET CELL INFO SHEET SHEETS TABLE EVALUATE CALL REGISTER.ID")
+// ask how the workbook is made, or what time it is: another formula that does
+// has a new result now.
+var anyCells = strings.Fields("INDIRECT OFFSET CELL INFO SHEET SHEETS TABLE EVALUATE CALL REGISTER.ID TODAY NOW")
 
 // sheetPlace is a rectangle of cells on a sheet, by its number.
 type sheetPlace struct {
@@ -35,11 +36,12 @@ type sheetReach struct {
 	b      *viewBook
 	names  *sheetNames
 	byName map[string]int
-	wrote  [][]xlsxRange         // by sheet: the cells that were written
-	other  []map[int]*rowSet     // by sheet and column: those whose result is another now, or may be
-	moved  bool                  // sheets came or went
-	told   bool                  // or one has another name
-	short  map[string]bool       // the workbook's names that go through fewer sheets
+	wrote  [][]xlsxRange     // by sheet: the cells that were written
+	other  []map[int]*rowSet // by sheet and column: those whose result is another now, or may be
+	moved  bool              // sheets came or went
+	told   bool              // or one has another name
+	short  map[string]bool   // the workbook's names that go through fewer sheets
+	walk   *rangeWalk
 	left   int                   // of reachWork
 	named  map[string]*reachName // what a name reads
 }
@@ -49,10 +51,12 @@ type reachName struct {
 	known bool
 }
 
-// reachWaits is a formula without a certain result.
+// reachWaits is a formula without a certain result, or one whose result is
+// words that aren't those in the file.
 type reachWaits struct {
 	sheet, j, c, r int
 	at             []sheetPlace
+	words          *heldValue
 }
 
 // reach decides what becomes of the results that are in the file and weren't
@@ -61,6 +65,7 @@ func (w *sheetWriter) reach(b *viewBook, p *bookParts, data []byte, fates [][]by
 	r := &sheetReach{b: b, byName: map[string]int{}, wrote: make([][]xlsxRange, len(b.sheets)), other: make([]map[int]*rowSet, len(b.sheets)),
 		moved: w.regrouped, told: w.told, short: w.short.names, left: reachWork, named: map[string]*reachName{}}
 	r.names = (&sheetCalc{b: b, ctx: w.ctx, data: data, look: 1 << 30}).named()
+	r.walk = &rangeWalk{b: b, names: r.names}
 	for i, sh := range b.sheets {
 		r.byName[strings.ToLower(sh.Name)] = i
 		r.other[i] = map[int]*rowSet{}
@@ -91,9 +96,17 @@ func (w *sheetWriter) reach(b *viewBook, p *bookParts, data []byte, fates [][]by
 					continue
 				}
 				if c.how == fromCalc {
-					if fates[i][j] == fatePut {
-						r.change(i, int(c.c), int(row.r))
+					if fates[i][j] != fatePut {
+						continue
 					}
+					if h := &held[i][j]; h.kind == cellText && c.kind == cellText {
+						f := &d.formulas[c.f-1]
+						if at, known := r.reads(f.text, int(f.dc), int(f.dr), i, int(row.r), 0); known {
+							open = append(open, reachWaits{i, j, int(c.c), int(row.r), at, h})
+							continue
+						}
+					}
+					r.change(i, int(c.c), int(row.r))
 					continue
 				}
 				was := held[i][j].kind
@@ -115,7 +128,7 @@ func (w *sheetWriter) reach(b *viewBook, p *bookParts, data []byte, fates [][]by
 					fates[i][j] = fateGoes
 					continue
 				}
-				open = append(open, reachWaits{i, j, int(c.c), int(row.r), at})
+				open = append(open, reachWaits{i, j, int(c.c), int(row.r), at, nil})
 			}
 		}
 	}
@@ -157,17 +170,22 @@ func (r *sheetReach) spread(open []reachWaits, fates [][]byte) {
 			if r.left <= 0 || !r.reached(x.at) {
 				return false
 			}
-			r.change(x.sheet, x.c, x.r)
-			r.grows(x.sheet, r.b.sheets[x.sheet].data.cells[x.j].f)
-			fates[x.sheet][x.j] = fateGoes
+			if r.change(x.sheet, x.c, x.r); x.words == nil {
+				r.grows(x.sheet, r.b.sheets[x.sheet].data.cells[x.j].f)
+				fates[x.sheet][x.j] = fateGoes
+			}
 			more = true
 			return true
 		})
 		slices.Reverse(open)
 	}
-	if r.left <= 0 {
-		for _, x := range open {
+	for _, x := range open {
+		switch {
+		case r.left <= 0 && x.words == nil:
 			fates[x.sheet][x.j] = fateGoes
+		case r.left > 0 && x.words != nil: // (nothing it reads is another: an Excel in another language says styczeń for January)
+			c := &r.b.sheets[x.sheet].data.cells[x.j]
+			fates[x.sheet][x.j], c.v, c.how = fateStays, x.words.v, fromBefore
 		}
 	}
 }
@@ -276,6 +294,9 @@ func (r *sheetReach) reads(text string, dc, dr, sheet, row, deep int) (at []shee
 			if x.kind == ftCall && (slices.Contains(anyCells, name) || r.told && name == "FORMULATEXT") {
 				return nil, false
 			}
+			if x.kind == ftCall && (name == "SUMIF" || name == "AVERAGEIF") && r.addsMore(text, sheet) {
+				return nil, false
+			}
 			if x.kind == ftCall && name == "ANCHORARRAY" { // (E2#: what E2 fills. E2 itself comes next)
 				m, known := r.filled(p[i+1:], sheet, dc, dr)
 				if !known {
@@ -304,6 +325,20 @@ func (r *sheetReach) reads(text string, dc, dr, sheet, row, deep int) (at []shee
 		}
 	}
 	return at, true
+}
+
+// addsMore: a formula has SUMIF(A1:A9,"x",B1), which adds up as many cells from
+// B1 on as it looks at.
+func (r *sheetReach) addsMore(text string, sheet int) bool {
+	var more func(n *formulaNode) bool
+	more = func(n *formulaNode) bool {
+		if n.op == foCall && (n.s == "SUMIF" || n.s == "AVERAGEIF") && len(n.in) > 2 && r.walk.formula(n.in[0], sheet) != r.walk.formula(n.in[2], sheet) {
+			return true
+		}
+		return slices.ContainsFunc(n.in, more)
+	}
+	t := parseFormula(text)
+	return t == nil || more(t)
 }
 
 // filled are the cells that the array formula in a cell fills, given what

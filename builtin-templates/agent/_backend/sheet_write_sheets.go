@@ -23,6 +23,7 @@ func (w *sheetWriter) newSheet(name string) (named bool, err error) {
 		return false, err
 	}
 	if named = w.unasked; named {
+		w.first = w.cur
 		err = w.f.SetSheetName(w.cur, name)
 	} else if w.f != nil && addsSheets(w.f) {
 		_, err = w.f.NewSheet(name)
@@ -88,6 +89,9 @@ func (w *sheetWriter) noSheet(name string) error {
 func (w *sheetWriter) renameSheet(op *sheetOp) error {
 	from, to := orStr(op.From, orStr(op.Sheet, w.cur)), orStr(op.To, op.Name)
 	have := w.named(from)
+	if have == "" && w.first != "" && strings.EqualFold(from, w.first) { // (one that was thought to be there beside those that were added)
+		return w.addSheet(&sheetOp{Name: to})
+	}
 	if have == "" {
 		return w.noSheet(from)
 	}
@@ -147,6 +151,9 @@ func (w *sheetWriter) deleteSheet(op *sheetOp) error {
 	switch {
 	case name == "":
 		return fmt.Errorf("delete_sheet needs name")
+	case have == "" && w.first != "" && strings.EqualFold(name, w.first):
+		w.say("there is no sheet %s to delete: the first sheet that was named is the first there is", w.first)
+		return nil
 	case have == "":
 		return w.noSheet(name)
 	case len(w.sheets()) <= 1:

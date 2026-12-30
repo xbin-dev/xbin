@@ -27,6 +27,7 @@ func TestSheetWriteMistakes(t *testing.T) {
 		"- S!D10 =SUM(D1:D10): it reads its own cell, a circular reference\n")
 	mustContain(t, "results", rest, "S!D1 → wrong, see above", "S!D7 → not calculated here: Excel does when it opens the workbook", "S!D8 → not calculated here, as it reads S!D6, which is wrong", "S!D9 → 2000")
 	mustContain(t, "it is written", d.part("m.xlsx", "xl/worksheets/sheet2.xml"), "<f>SUM(B1:B2</f>", "<f>SUM(B1;B2)</f>", "<f>SUMM(B1:B2)</f>")
+	mustContain(t, "another workbook", d.write("m.xlsx", `[{"op":"set","sheet":"S","cell":"F1","values":[["='[Book 2.xlsx]Data'!A1*2","=SUM(Costs[Qty])"]]}]`), "S!F1 → not calculated here: it reads another workbook", "S!G1 → wrong, see above")
 	// a sheet that comes later in the call is there
 	mustLack(t, "later", d.write("m.xlsx", `[{"op":"set","sheet":"S","cell":"E1","value":"=SUM(Later!A1:A2)"},{"op":"set","sheet":"Later","cell":"A1","value":4}]`), "WRONG")
 }

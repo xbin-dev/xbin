@@ -44,7 +44,7 @@ type sheetOp struct {
 	Sheet   string          `json:"sheet"`
 	Cell    string          `json:"cell"`
 	Range   string          `json:"range"`
-	Values  [][]any         `json:"values,omitempty"`
+	Values  [][]any         `json:"values"`
 	Value   json.RawMessage `json:"value,omitempty"`
 	Formula string          `json:"formula"`
 	// style
@@ -119,12 +119,13 @@ type sheetWriter struct {
 	ctx   context.Context
 	data  []byte         // it as it was when it was last opened (nil: a new one)
 	f     *excelize.File // open in excelize,
-	parts *bookParts     // or as its parts (of f: as they were before)
+	parts *bookParts     // or as its parts
 	ops   []sheetOp
 	did   excelizeDid // what they have changed of f
 
 	cur       string                 // the sheet the op before used
 	unasked   bool                   // a new workbook's one sheet has neither a name somebody gave it nor anything on it
+	first     string                 // what that one was called, before it had the first name that was given to another
 	states    map[string]*sheetState // the sheets of f, by their names in small letters (sheet_write_cells.go)
 	touched   int                    // cells set or cleared
 	wrote     []sheetArea            // what this call has changed of the cells
@@ -232,7 +233,7 @@ func (w *sheetWriter) excel() (*excelize.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	w.data = data
+	w.data, w.parts = data, nil // (they are as large as the sheets are)
 	w.f, err = openXlsx(data)
 	return w.f, err
 }

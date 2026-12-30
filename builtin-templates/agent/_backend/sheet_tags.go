@@ -194,6 +194,9 @@ func nextAttr(b []byte, i int) (name []byte, from, to int) {
 	return nil, 0, 0
 }
 
+// noAttr is for an attribute that a tag is not to have (set).
+const noAttr = "\x00"
+
 // set gives the tag these attributes, each a name and what it says: in the
 // place of those it has of these names.
 func (s *tagScan) set(p *partPatch, to ...string) {
@@ -203,7 +206,11 @@ func (s *tagScan) set(p *partPatch, to ...string) {
 			break
 		}
 		if k := slices.Index(to, string(is)); k >= 0 && k%2 == 0 {
-			p.putAttr(from, end, to[k+1])
+			if to[k+1] == noAttr {
+				p.put(i, end+1, "")
+			} else {
+				p.putAttr(from, end, to[k+1])
+			}
 			to = slices.Delete(slices.Clone(to), k, k+2)
 		}
 		i = end + 1
@@ -213,7 +220,9 @@ func (s *tagScan) set(p *partPatch, to ...string) {
 		at--
 	}
 	for ; len(to) > 1; to = to[2:] {
-		p.put(at, at, " "+to[0]+`="`+xmlAttrMarks.Replace(to[1])+`"`)
+		if to[1] != noAttr {
+			p.put(at, at, " "+to[0]+`="`+xmlAttrMarks.Replace(to[1])+`"`)
+		}
 	}
 }
 
