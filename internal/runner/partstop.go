@@ -144,20 +144,6 @@ func (r *Runner) stopParts(keep func(*state) bool, wait bool) int {
 	return n
 }
 
-// stopStale stops every state of partition part of deployment dep of tile
-// that belongs to another incarnation of its person than pkey — the person
-// was deleted and recreated: its uid, and so its pkey, is new (PD-20, S13).
-// Every request to a partition asks, so it looks at no one else's.
-func (r *Runner) stopStale(tile, dep, part, pkey string) {
-	r.mu.Lock()
-	stale := r.parts.table.earlier(tile, dep, part, pkey)
-	r.mu.Unlock()
-	for _, s := range stale {
-		slog.Info("partition of an earlier incarnation stopped", "component", tile, "deployment", dep)
-		r.stopPart(s, false)
-	}
-}
-
 // StopPartition stops partition part of deployment dep of tile — every
 // incarnation of it (a recreated person's included) — revoking its tokens
 // first; it returns once none of its processes runs, a spawn in flight
