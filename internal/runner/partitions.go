@@ -156,16 +156,12 @@ type partInfo struct {
 
 // partitionsState is the runner's partition bookkeeping.
 type partitionsState struct {
-	states map[string]*state                 // partStateKey → a user partition's state
+	table  partTable                         // every user partition's state (parttable.go)
 	index  map[string]string                 // tile\0dep\0part → the pkey last resolved for it
 	mode   map[string]registry.PartitionSpec // tile → its running spec, as PartitionsChanged last said
 	spawns map[*registry.Component]*state    // a spawning generation's view → its state (partstart.go)
 	adm    partAdmission                     // partadmit.go
 	builds partBuilds                        // partadmit.go
-
-	// draining counts, per partStateKey, the stops whose processes (a spawn
-	// in flight included) may still run: PartitionRunning answers them.
-	draining map[string]*partDrain
 }
 
 // partStateKey keys user partition pkey of deployment dep of tile: its
@@ -389,13 +385,10 @@ func (r *Runner) partStateOf(tile, dep, part, pkey, uid string) *state {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	k := partStateKey(tile, dep, pkey)
-	if r.parts.states == nil {
-		r.parts.states = map[string]*state{}
-	}
-	s, ok := r.parts.states[k]
-	if !ok {
+	s := r.parts.table.get(k)
+	if s == nil {
 		s = &state{comp: tile, dep: dep, dirty: true, pt: &partInfo{part: part, pkey: pkey, uid: uid}}
-		r.parts.states[k] = s
+		r.parts.table.add(k, s)
 	}
 	return s
 }
@@ -404,7 +397,7 @@ func (r *Runner) partStateOf(tile, dep, part, pkey, uid string) *state {
 func (r *Runner) existingPart(key string) *state {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.parts.states[key]
+	return r.parts.table.get(key)
 }
 
 // partStates is every user partition's state of tile ("" = every tile's),
@@ -412,13 +405,7 @@ func (r *Runner) existingPart(key string) *state {
 func (r *Runner) partStates(tile string) []*state {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var out []*state
-	for _, s := range r.parts.states {
-		if tile == "" || s.comp == tile {
-			out = append(out, s)
-		}
-	}
-	return out
+	return r.parts.table.of(tile)
 }
 
 // partStateFor is the state the last EnsurePartition of (tile, dep, part)
@@ -430,7 +417,7 @@ func (r *Runner) partStateFor(tile, dep, part string) *state {
 	if !ok {
 		return nil
 	}
-	return r.parts.states[partStateKey(tile, dep, pkey)]
+	return r.parts.table.get(partStateKey(tile, dep, pkey))
 }
 
 // TrackPartition marks one in-flight connection to partition part of

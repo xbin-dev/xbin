@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -36,18 +35,8 @@ const partitionWakeDelay = aoBackoffMin
 func (r *Runner) stopPart(s *state, wait bool) {
 	k := partStateKey(s.comp, s.dep, s.pt.pkey)
 	r.mu.Lock()
-	if r.parts.states[k] == s {
-		delete(r.parts.states, k)
-	}
-	if r.parts.draining == nil {
-		r.parts.draining = map[string]*partDrain{}
-	}
-	dr := r.parts.draining[k]
-	if dr == nil {
-		dr = &partDrain{tile: s.comp, pkey: s.pt.pkey}
-		r.parts.draining[k] = dr
-	}
-	dr.n++ // PartitionRunning answers true until the drain is done
+	r.parts.table.drop(k, s)
+	r.parts.table.drains(s, 1) // PartitionRunning answers true until the drain is done
 	r.mu.Unlock()
 	s.mu.Lock()
 	s.gone = true
@@ -77,9 +66,7 @@ func (r *Runner) stopPart(s *state, wait bool) {
 		}
 		r.removePartDir(s)
 		r.mu.Lock()
-		if dr.n--; dr.n <= 0 && r.parts.draining[k] == dr {
-			delete(r.parts.draining, k)
-		}
+		r.parts.table.drains(s, -1)
 		r.mu.Unlock()
 	}
 	if wait {
@@ -107,7 +94,7 @@ func (r *Runner) removePartDir(s *state) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, again := r.parts.states[partStateKey(s.comp, s.dep, s.pt.pkey)]; !again {
+	if r.parts.table.get(partStateKey(s.comp, s.dep, s.pt.pkey)) == nil {
 		_ = os.RemoveAll(filepath.Join(r.RunDir, partSockDir(s.comp, s.dep, s.pt.pkey)))
 	}
 }
@@ -136,12 +123,14 @@ func (r *Runner) stopParts(keep func(*state) bool, wait bool) int {
 // stopStale stops every state of partition part of deployment dep of tile
 // that belongs to another incarnation of its person than pkey — the person
 // was deleted and recreated: its uid, and so its pkey, is new (PD-20, S13).
+// Every request to a partition asks, so it looks at no one else's.
 func (r *Runner) stopStale(tile, dep, part, pkey string) {
-	for _, s := range r.partStates(tile) {
-		if s.dep == dep && s.pt.part == part && s.pt.pkey != pkey {
-			slog.Info("partition of an earlier incarnation stopped", "component", tile, "deployment", dep)
-			r.stopPart(s, false)
-		}
+	r.mu.Lock()
+	stale := r.parts.table.earlier(tile, dep, part, pkey)
+	r.mu.Unlock()
+	for _, s := range stale {
+		slog.Info("partition of an earlier incarnation stopped", "component", tile, "deployment", dep)
+		r.stopPart(s, false)
 	}
 }
 
@@ -171,12 +160,6 @@ func (r *Runner) StopPartitions(tile string) {
 	r.stopParts(func(s *state) bool { return s.comp == tile }, true)
 }
 
-// partDrain is a stopped partition state whose processes may still run.
-type partDrain struct {
-	tile, pkey string
-	n          int // stops still draining
-}
-
 // PartitionRunning reports whether an instance of the person whose
 // partition key is pkey may be using their data namespaces of scope: a
 // state of theirs exists on a tile at or under scope — from its admission,
@@ -186,20 +169,9 @@ type partDrain struct {
 // PD-48): a volume is never unmounted under an instance that binds it. It
 // leans toward true: a nested tile of its own scope counts too.
 func (r *Runner) PartitionRunning(scope, pkey string) bool {
-	in := func(tile string) bool { return tile == scope || strings.HasPrefix(tile, scope+"/") }
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, s := range r.parts.states {
-		if s.pt != nil && s.pt.pkey == pkey && in(s.comp) {
-			return true
-		}
-	}
-	for _, d := range r.parts.draining {
-		if d.pkey == pkey && in(d.tile) {
-			return true
-		}
-	}
-	return false
+	return r.parts.table.personIn(scope, pkey)
 }
 
 // PartitionsChanged is told a tile's running partition spec changed (01 §6):
