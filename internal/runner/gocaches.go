@@ -72,17 +72,8 @@ func (g goBuild) modulesAt() string {
 	return g.modcache
 }
 
-// binds are those of the modules, the tile's own at modcache, and of what is
-// shared.
-func (u cacheUse) binds(modcache string) (out []sandbox.Bind) {
-	switch {
-	case u.sources:
-		out = append(out, confine.At(u.sqlite.modules, modulesPath, true)) // bind-ok: shared modules, under .xbin/cache/go-shared: xbind's own, read-only
-	case u.constant:
-		out = append(out, confine.At(modcache, modulesPath, false)) // bind-ok: .xbin/cache/tile/<key>/mod, made by xbind; a build has it, never its parent
-	default:
-		out = append(out, confine.RW(modcache)) // bind-ok: the same
-	}
+// binds are those of what is shared, but for the modules' (goBuildCmd).
+func (u cacheUse) binds() (out []sandbox.Bind) {
 	if u.library != "" {
 		out = append(out,
 			confine.At(u.helper, helperDir+"/bx", true),       // bind-ok: the bx beside xbind, the host's

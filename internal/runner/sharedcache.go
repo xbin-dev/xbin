@@ -387,8 +387,9 @@ func (r *Runner) makePackages(ctx context.Context, temp, id string, s sharedSQLi
 	if !ok1 || !ok2 {
 		return errors.New("what it is made from can't be read")
 	}
-	u := cacheUse{constant: true, library: r.sharedLibrary(id), helper: r.builds.shared.Bx, sqlite: s, sources: true}
-	cmd := confine.Cmd{Argv: []string{"build", "-buildvcs=false"}, Binds: append(u.binds(""), confine.RW(tmp))} // bind-ok: a directory xbind made under .xbin/cache/go-shared
+	u := cacheUse{constant: true, library: r.sharedLibrary(id), helper: r.builds.shared.Bx, sqlite: s}
+	cmd := confine.Cmd{Argv: []string{"build", "-buildvcs=false"},
+		Binds: append(u.binds(), confine.RW(tmp), confine.At(s.modules, modulesPath, true))} // bind-ok: a directory xbind made under .xbin/cache/go-shared, and a shared module cache there
 	return r.runSQLite(ctx, tmp, mod, sum, cmd, u.env(tmp, "", "off")...)
 }
 

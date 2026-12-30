@@ -384,7 +384,15 @@ func (r *Runner) goBuildCmd(c *registry.Component, entry string, g goBuild) (con
 		confine.RW(g.outDir), // bind-ok: the build's output directory, made by xbind under .xbin/build or .xbin/deploy (no build has its parent)
 		confine.RW(gocache),  // bind-ok: .xbin/cache/tile/<key>/go-build, made by xbind; a build has it, never its parent
 	}
-	binds = append(binds, g.caches.binds(modcache)...) // its modules and what is shared (gocaches.go)
+	switch u := g.caches; { // where it sees its modules (gocaches.go)
+	case u.sources:
+		binds = append(binds, confine.At(u.sqlite.modules, modulesPath, true)) // bind-ok: shared modules, under .xbin/cache/go-shared: xbind's own, read-only
+	case u.constant:
+		binds = append(binds, confine.At(modcache, modulesPath, false)) // bind-ok: .xbin/cache/tile/<key>/mod, as go-build
+	default:
+		binds = append(binds, confine.RW(modcache)) // bind-ok: .xbin/cache/tile/<key>/mod, as go-build
+	}
+	binds = append(binds, g.caches.binds()...)
 	if g.gowork != "" {
 		binds = append(binds, confine.RW(filepath.Dir(g.gowork))) // bind-ok: the build's own work directory beside its caches, made by xbind (writeBuildWork)
 	}
