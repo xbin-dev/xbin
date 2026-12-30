@@ -31,17 +31,17 @@ const fig = (now, today, high, more = {}) => ({ now, today: today ? { high: toda
 const none = { today: 0, days30: 0 };
 const CAPS = {
   few: { at: AT, since: AT - 80 * DAY,
-    people: fig(3, 4, 6, { limit: 21, capsHit: none }), backends: fig(9, 11, 14), volumes: fig(12, 14, 16), fuseMounts: fig(13, 15, 17, { limit: 20000 }),
+    people: fig(3, 4, 6, { capsHit: none }), volumes: fig(12, 14, 16), fuseMounts: fig(13, 15, 17, { limit: 20000 }),
     requests: fig(42, 180, 410), memory: fig(0.1 * GB, 0.2 * GB, 0.3 * GB, { limit: 3.8 * GB, inUse: 1.4 * GB }) },
   many: { at: AT, since: AT - 80 * DAY,
-    people: fig(96, 101, 101, { limit: 128, capsHit: none }), backends: fig(148, 156, 163), volumes: fig(2210, 2304, 2391), fuseMounts: fig(2214, 2308, 2395, { limit: 20000 }),
+    people: fig(1296, 1310, 1342, { capsHit: none }), volumes: fig(2210, 2304, 2391), fuseMounts: fig(2214, 2308, 2395, { limit: 20000 }),
     requests: fig(18240, 21900, 24730), memory: fig(6.2 * GB, 6.9 * GB, 7.4 * GB, { limit: 62.7 * GB, inUse: 31 * GB }) },
   near: { at: AT, since: AT - 80 * DAY,
-    people: fig(126, 128, 128, { limit: 128, near: true, capsHit: { today: 3, days30: 17, at: AT - 900 } }), backends: fig(151, 158, 163),
-    volumes: fig(934, 955, 967), fuseMounts: fig(951, 972, 984, { limit: 1000, near: true }),
-    requests: fig(3120, 5210, 6480), memory: fig(5.4 * GB, 6.5 * GB, 6.6 * GB, { limit: 7.8 * GB, near: true, inUse: 6.9 * GB }) },
+    people: fig(126, 128, 128, { limit: 128, capsHit: { today: 3, days30: 17, at: AT - 900 } }),
+    volumes: fig(934, 955, 967), fuseMounts: fig(951, 972, 984, { limit: 1000 }),
+    requests: fig(3120, 5210, 6480), memory: fig(5.4 * GB, 6.5 * GB, 6.6 * GB, { limit: 7.8 * GB, inUse: 6.9 * GB }) },
   fresh: { at: AT, since: AT - 600,
-    people: fig(0, 0, 0, { limit: 21, capsHit: none }), backends: fig(1, 1, 1), volumes: fig(0, 0, 0), fuseMounts: fig(1, 1, 1, { limit: 1000 }),
+    people: fig(0, 0, 0, { capsHit: none }), volumes: fig(0, 0, 0), fuseMounts: fig(1, 1, 1, { limit: 1000 }),
     requests: fig(0, 2, 2), memory: fig(0.01 * GB, 0.01 * GB, 0.01 * GB, { limit: 3.8 * GB, inUse: 0.7 * GB }) },
   none: null,
 };
@@ -118,7 +118,7 @@ const measure = (page) => page.evaluate(() => {
 
 for (const width of [1280, 390]) {
   for (const scheme of ['dark', 'light']) {
-    test(`${width} px, ${scheme}: five gauges in their places`, { skip }, async () => {
+    test(`${width} px, ${scheme}: four gauges in their places`, { skip }, async () => {
       const ctx = await browser.newContext({ viewport: { width, height: width > 600 ? 620 : 900 }, colorScheme: scheme, deviceScaleFactor: 2, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' });
       const page = await ctx.newPage();
       const problems = [];
@@ -135,10 +135,10 @@ for (const width of [1280, 390]) {
           assert.ok(!m.heads.includes('Capacity'), 'no block, no heading');
           continue;
         }
-        assert.deepEqual(m.gauges.map((g) => g.id), ['people', 'backends', 'volumes', 'requests', 'memory']);
+        assert.deepEqual(m.gauges.map((g) => g.id), ['people', 'volumes', 'requests', 'memory']);
         assert.ok(m.wide <= width, `${cap}: the page is ${m.wide} px wide`);
         const rows = [...new Set(m.gauges.map((g) => g.t))].length;
-        assert.equal(rows, width > 600 ? 1 : 3, `${cap}: rows`);
+        assert.equal(rows, width > 600 ? 1 : 2, `${cap}: rows`);
         for (const g of m.gauges) {
           const at = `${cap} ${g.id}`;
           assert.equal(g.role, 'meter');
@@ -152,12 +152,12 @@ for (const width of [1280, 390]) {
         }
         colours[cap] = Object.fromEntries(m.gauges.map((g) => [g.id, g.colour]));
         const tones = Object.fromEntries(m.gauges.map((g) => [g.id, g.tone]));
-        if (cap === 'near') assert.deepEqual(tones, { people: 'bad', backends: 'ok', volumes: 'bad', requests: 'ok', memory: 'warn' });
+        if (cap === 'near') assert.deepEqual(tones, { people: 'bad', volumes: 'bad', requests: 'ok', memory: 'warn' });
         else assert.deepEqual([...new Set(Object.values(tones))], ['ok'], cap);
       }
-      assert.notEqual(colours.near.people, colours.few.people, 'the fill shows how near');
-      assert.notEqual(colours.near.people, colours.near.memory);
-      assert.notEqual(colours.few.people, colours.few.backends, 'no limit, no verdict');
+      assert.notEqual(colours.near.volumes, colours.few.volumes, 'the fill shows how near');
+      assert.notEqual(colours.near.volumes, colours.near.memory);
+      assert.notEqual(colours.few.volumes, colours.few.people, 'no limit, no verdict');
       assert.deepEqual(problems, []);
       await ctx.close();
     });

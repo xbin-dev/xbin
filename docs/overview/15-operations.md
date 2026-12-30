@@ -70,14 +70,14 @@ plan (D110):
   stock profile leaves them out on purpose) — mounts and unmounts work.
 - **Room for FUSE mounts.** A user that isn't root, as xbind's, gets no
   further FUSE mount once the server has `mount_max` of them
-  (`/etc/fuse.conf`; 1,000 where it doesn't say), everybody's counted. Each
+  (`/etc/fuse.conf`, openSUSE's `/etc/fuse3.conf`; 1,000 where it doesn't
+  say), everybody's counted. Each
   encrypted volume of a tile is one (a sandbox's root isn't: it is mounted
-  inside the sandbox). The installer sets `mount_max = 20000` where the file
-  has none or a lower one, and adds `user_allow_other`, which container
-  stores need. It keeps a higher number, -1 (no limit) and every other line;
-  `XBIN_FUSE_MOUNT_MAX=<n>` names another number. A user install, or a
-  server whose `/etc` can't be written, gets a warning with the command for
-  root instead.
+  inside the sandbox). The installer appends `mount_max = 20000` where the
+  file has none or a lower one (its last one counts), and `user_allow_other`,
+  which container stores need. It keeps a higher number, -1 (no limit) and
+  every other line. A user install, or a server whose `/etc` can't be written,
+  gets the command for root instead.
 - **VM sandboxes on by default.** When `<workspace>/.xbin/vm/policy.json`
   doesn't exist (nobody ever configured VM sandboxes), the installer writes
   one turning them on: terminals always (each terminal still opts in with
@@ -376,7 +376,7 @@ in anyway").
 | `GET /api/xbin/status` | component count, live terminals, xbind version, host CPU/mem/workspace-disk, request+traffic counters (the shell's footer) |
 | `GET /api/xbin/backends` | per-component backend state: building/healthy/failed, generation, last error |
 | `GET /api/xbin/runtime` | the deep view: daemon process stats, kernel, **which terminal protections the kernel supports** (seccomp/Landlock+ABI), **whether a reboot into an installed kernel is pending** (`host.hostKernel`: installed files only, never the package manager; [isolation.md](/docs/isolation.md), "Host kernel"), and per-backend process/namespace/cgroup/egress-flow detail |
-| `GET /api/xbin/capacity` | how near the server is to its ends: people's instances at once and how often a start met their limit, backends, encrypted volumes, FUSE mounts, requests a minute, the backends' memory — now, the highest of today and of 30 days, and the limit where there is one ([runtime.md](/docs/protocol/runtime.md) §The server's figures) |
+| `GET /api/xbin/capacity` | how near the server is to its ends: people's instances and how often there was no room for one, backends, encrypted volumes, FUSE mounts, requests a minute, the backends' memory — now, the highest of today and of 30 days, and the limit where there is one ([runtime.md](/docs/protocol/runtime.md) §The server's figures) |
 | `GET /api/xbin/tile-status` | one tile's runtime metrics — readable by the tile itself/its terminal (`bx status`) |
 | `GET /api/xbin/ingress` | published endpoints, live routes, stream-listener health ([13-ingress.md](13-ingress.md)) |
 | `WS /ws/events` | live stream: reload / build-start / build-error / build-ok / grants / bus |
@@ -424,8 +424,8 @@ The first command when something "doesn't reload": xbind reachability,
 manifest parse errors, dangling `deps`, roles without `API.md`/descriptions,
 org-path sanity (unknown org markers, inert team patterns), go.work
 ownership, **single-uid sandbox detection**, the inotify budget, **how near
-the server is to its limits** (people's instances, FUSE mounts, memory: a
-problem from 80 % on), and missing toolchains for runtimes in use.
+the server is to its limits** (FUSE mounts, memory, a number of people's
+instances: a problem from 80 % on), and missing toolchains for runtimes in use.
 
 ## Upgrading
 

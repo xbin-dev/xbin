@@ -1130,7 +1130,8 @@ Each person's partition is **its own backend process**, in its own sandbox:
   their next start, as the tile's own instance always did. A pinned
   primary's checkpoint is shared the same way. A person's start that fails
   for them alone (it didn't come up healthy, say) is tried again on their
-  next request; a build error or a crash loop stays until the code changes.
+  next request; a build error or a crash loop stays until the code changes,
+  but not one of an instance that the server had no memory for.
   A partition swaps like the tile's own instance: a request routed to its
   old generation just as the swap stopped it, which that generation never
   answered, goes to the partition's new generation when sending it again
@@ -1164,6 +1165,11 @@ server's memory is the machine's, or xbind's own limit where it runs in a cgroup
   they take. Whoever comes after them also needs the memory to be there: other
   tiles, terminals and VMs may have taken it, and an eighth of it (256 MB to
   2 GB) stays free.
+- **A crowd starts a few at a time.** An instance takes more while it starts than
+  later. Of many people who come at the same moment, as many start as that
+  eighth has room for at 16 MB each, and no more than 8 for each processor; one
+  tile's take three quarters of these places. The others wait for their turn,
+  some seconds.
 - **Where there is no room**, a person's start stops the instance that wasn't
   used for the longest, or as many as hold what it will take. It stops none in
   use, which is one that had a request in the last 2 minutes or holds a
@@ -1182,7 +1188,8 @@ server's memory is the machine's, or xbind's own limit where it runs in a cgroup
   connected to, and none that anything called in the last 2 minutes. The next
   request starts them again; their data stays.
 - **A number instead.** An admin can set how many run at once, for a tile or the
-  workspace: that many then, whatever they take. A tile manager's number for
+  workspace: that many then, whatever they take. A tile's number leaves the
+  workspace's limit as it is, its memory or a number. A tile manager's number for
   their own tile only lowers what there is: no more than that many, and no more
   than the memory or an admin's number allows. The admin console (Runtime,
   Partitions), `bx partition limits <tile>` and `GET /api/xbin/partitions?tile=`

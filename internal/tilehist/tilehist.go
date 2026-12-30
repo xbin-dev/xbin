@@ -114,11 +114,10 @@ type Store struct {
 	mu    sync.RWMutex
 	tiles map[string]*tile
 
-	edges  edgeTable
-	disk   diskState   // persist.go
-	samp   sampler     // sample.go
-	highs  highs       // the server's daily highs (highs.go)
-	minute minuteCount // … one of which is the proxy's busiest minute
+	edges edgeTable
+	disk  diskState // persist.go
+	samp  sampler   // sample.go
+	highs highs     // the server's daily highs (highs.go)
 
 	flushArmed atomic.Bool
 	closed     atomic.Bool
@@ -207,7 +206,6 @@ func (s *Store) Request(tilePath, peer string, status int, dur time.Duration, by
 		e = 1
 	}
 	s.edges.add(edgeKey{from: peer, to: tilePath, kind: kindAPI}, sec, edgeCounts{req: 1, err: e, bytes: uint64(max(bytes, 0))})
-	s.minute.add(sec)
 	s.armFlush()
 }
 

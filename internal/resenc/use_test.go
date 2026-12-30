@@ -526,26 +526,30 @@ func TestRoomAtTheLimit(t *testing.T) {
 	}
 }
 
-// The views are counted as they are made and end: how many are mounted now, and
-// the most at once since the last question, with its time.
+// The views are counted as they are made and end, without a look at the
+// system: how many are mounted now.
 func TestMountsCounted(t *testing.T) {
 	r := newRig(t)
-	if now, most := r.Count(); now != 0 || most.N != 0 {
-		t.Fatalf("before any: %d, %+v", now, most)
+	if n := r.Count(); n != 0 {
+		t.Fatalf("before any: %d", n)
 	}
-	var last *resenc.Held
-	for _, name := range []string{"a", "b", "c"} {
-		r.later(time.Second)
-		last = r.use(resenc.Volume{Label: name, ScopeKey: "apps~x", Name: name}, "apps/x")
+	tables := resenc.TableReads()
+	var held []*resenc.Held
+	for _, name := range []string{"a", "b", "c", "c"} { // c twice: one view
+		held = append(held, r.use(resenc.Volume{Label: name, ScopeKey: "apps~x", Name: name}, "apps/x"))
 	}
-	peak := r.later(0)
-	r.later(time.Second)
-	last.Drop()
-	if now, most := r.Count(); now != 2 || most != (resenc.Most{N: 3, At: peak}) {
-		t.Errorf("three made, one ended: now %d, most %+v; want 2, and 3 at %v", now, most, peak)
+	if n := r.Count(); n != 3 {
+		t.Errorf("three made, one asked for twice: %d", n)
 	}
-	if now, most := r.Count(); now != 2 || most.N != 2 {
-		t.Errorf("asked again: now %d, most %d since the last question", now, most.N)
+	held[0].Drop()
+	if n := r.Count(); n != 2 {
+		t.Errorf("one ended: %d", n)
+	}
+	if n := resenc.TableReads() - tables; n != 0 {
+		t.Errorf("the table of mounts was read %d times", n)
+	}
+	for _, h := range held[1:] {
+		h.Release()
 	}
 }
 

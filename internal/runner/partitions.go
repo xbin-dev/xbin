@@ -34,6 +34,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"strings"
 	"sync"
@@ -167,6 +168,7 @@ type partInfo struct {
 	spawning chan struct{} // non-nil while a generation spawns; closed once the state holds it, or it stopped
 	token    string        // the instance token registered for the spawning generation
 	starting *instance     // a generation spawned, not yet installed
+	leave    func()        // gives its place among those that start back (startPlace); who runs the start has it
 }
 
 // partitionsState is the runner's partition bookkeeping.
@@ -280,7 +282,6 @@ func (r *Runner) ensurePartition(ctx context.Context, c *registry.Component, dep
 	if err != nil {
 		return nil, err
 	}
-	r.stopStale(c.Path, dep, part, pkey) // an earlier incarnation of the person never serves again
 	key := partStateKey(c.Path, dep, pkey)
 	if s := r.existingPart(key); s != nil {
 		s.mu.Lock()
@@ -326,7 +327,9 @@ func (r *Runner) ensurePartition(ctx context.Context, c *registry.Component, dep
 // key, the primary, isolation, the tile's running mode, a backend, the
 // tile's own gates, the planes' hooks, the person's pkey and uid, and
 // whether that person may run it (ShouldRunPartition). Nothing creates a
-// state for a partition that fails one.
+// state for a partition that fails one. One of an earlier incarnation of the
+// person — they were deleted and recreated: their uid, and so their pkey, is
+// new (PD-20, S13) — stops here and never serves again.
 func (r *Runner) partitionGate(c *registry.Component, dep, part string) (pkey, uid string, err error) {
 	refuse := func(format string, a ...any) (string, string, error) {
 		return "", "", fmt.Errorf("%w: %s", ErrPartitionRefused, fmt.Sprintf(format, a...))
@@ -372,12 +375,19 @@ func (r *Runner) partitionGate(c *registry.Component, dep, part string) (pkey, u
 	if !h.ShouldRunPartition(c.Path, dep, part, uid) { // the same uid (PD-20): the hook compares it
 		return refuse("%s's partition of %s may not run now", id, c.Path)
 	}
+	k := partIndexKey(c.Path, dep, part)
 	r.mu.Lock()
 	if r.parts.index == nil {
 		r.parts.index = map[string]string{}
 	}
-	r.parts.index[partIndexKey(c.Path, dep, part)] = pkey
+	was := r.parts.index[k]
+	stale := r.parts.table.get(partStateKey(c.Path, dep, was))
+	r.parts.index[k] = pkey
 	r.mu.Unlock()
+	if was != pkey && stale != nil {
+		slog.Info("partition of an earlier incarnation stopped", "component", c.Path, "deployment", dep)
+		r.stopPart(stale, false)
+	}
 	return pkey, uid, nil
 }
 

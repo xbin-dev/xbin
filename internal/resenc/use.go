@@ -385,7 +385,6 @@ func (m *Manager) mount(h *Held, v Volume) error {
 	}
 	vol.view, vol.used, vol.failed = &view{server: server, single: v.SingleTenant, kind: kind, epoch: h.epoch, first: h}, m.now(), nil
 	m.up++
-	m.counted()
 	if h.epoch != m.epoch { // a seal came: it waits for us, and nobody was told
 		m.out(func() { err = m.end(vol) })
 		return errors.Join(ErrMeanwhile, err)

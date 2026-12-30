@@ -35,8 +35,7 @@ type cgroupOps interface {
 	OOMs(name string) int64                    // how often the leaf itself was full (oom.go)
 	Resize(name string, l cgroup.Limits) error // a live leaf's memory caps (leafroom.go)
 	MaySwap(name string) bool                  // whether what a leaf holds may be swapped out
-	Held(name string) (int64, bool)            // what it holds that only a swap could take from it, bytes (together_room.go)
-	Taken(name string) (int64, bool)           // the same without what the kernel set aside for it (partroom.go)
+	Held(name string) (int64, bool)            // what its processes hold that only a swap could take from them, bytes (together_room.go, partroom.go)
 }
 
 // cgroups is the runner's cgroup manager; nil without one.

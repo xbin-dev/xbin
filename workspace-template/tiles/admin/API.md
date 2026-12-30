@@ -28,10 +28,10 @@ The router (`admin.js`, `GROUPS`) and one element per tab under `tabs/`
   backend's sandbox, process, namespaces and egress; code & history
   drill-in; D323), *resources* (two tabs, `#resources` and
   `#resources/tab=brokered`: live usage — host health, how near the server
-  is to its ends (a gauge each for people's instances at once, backends,
-  encrypted volumes, requests a minute and the backends' memory: now, the
-  highest of 30 days as a mark, the limit as the end; `GET /capacity`,
-  nothing on an xbind without it), the active
+  is to its ends (a gauge each for people's instances, encrypted volumes,
+  requests a minute and the backends' memory: now, the highest of 30 days as
+  a mark, the limit as the end; `GET /capacity`, nothing on an xbind without
+  it), the active
   sandboxes, workspace totals, live per-tile stats and, under them, the
   running sessions on several tiles with theirs (`stats.several`, D441:
   in no tile's use and not in the totals) — and the brokered

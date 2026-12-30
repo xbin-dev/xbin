@@ -308,7 +308,7 @@ func (b *Broker) dropPartitionNS(id nsID) error {
 // namespaces is orphaned (user-deleted) and swept after the retention. A
 // namespace whose record names another uid is someone else's and kept.
 func (b *Broker) PartitionUserDeleted(userID, uid string) {
-	stamp := nowStamp(time.Now()) // one for all of it: its time is up in one sweep
+	stamp := nowStamp(time.Now()) // one for all of it: its time is up at once
 	_ = b.eachPartitionNamespace("", func(id nsID) {
 		m, ok, err := b.readNS(id)
 		if err != nil || !ok || m.Partition == nil || m.Partition.User != userID || uid != "" && m.Partition.UID != uid {
@@ -339,22 +339,23 @@ func (b *Broker) orphanPartitionNS(id nsID, event, stamp string) {
 		b.sweeps.left.Add(1)
 		return
 	}
-	b.sweeps.marked.Add(1)
-	b.sweeps.keeps(stamp, partitionRetention)
+	b.sweeps.again()
 	slog.Warn("partition data orphaned", "scope", id.scope, "deployment", id.dep, "partition", id.pkey, "event", event,
 		"deletes", nowStamp(time.Now().Add(partitionRetention)))
 }
 
 // partitionOrphanEvent is the event that orphans namespace id, whose
 // ns.json is m, now: its tile no longer registered (tile-removed), or its
-// person's id held by someone else (user-deleted). The uid decides when
-// both the store and the record carry one: the same uid is the same
-// incarnation whatever the clocks say, another is someone else's. Only
-// without one does the time decide: a record created in a second before
-// the id's current holder was. A record made in the holder's own second
-// can't be told either way: kept, and logged for bx doctor. "" keeps it: a
-// missing record, an unknown person (bx doctor reports it), or anything
-// that can't be told.
+// person deleted, or their id held by someone else (user-deleted). A deleted
+// account's tombstone has its uid (users/retired.go): that says it also of what
+// the deletion couldn't mark, because xbind stopped in the middle of it, an act
+// held the data or the tile was away. The uid decides too when both the store
+// and the record carry one: the same uid is the same incarnation whatever the
+// clocks say, another is someone else's. Only without one does the time decide:
+// a record created in a second before the id's current holder was. A record made
+// in the holder's own second can't be told either way: kept, and logged for bx
+// doctor. "" keeps it: a missing record, an unknown person (bx doctor reports
+// it), or anything that can't be told.
 func (b *Broker) partitionOrphanEvent(id nsID, m nsMeta) string {
 	pi := m.Partition
 	if pi == nil {
@@ -365,6 +366,9 @@ func (b *Broker) partitionOrphanEvent(id nsID, m nsMeta) string {
 	}
 	if b.Users == nil {
 		return ""
+	}
+	if b.Users.WasRetired(pi.User, pi.UID) {
+		return orphanUserDeleted
 	}
 	u, ok := b.Users.Get(pi.User)
 	if !ok {
@@ -420,13 +424,16 @@ func (b *Broker) sweepPartitionOne(id nsID, now time.Time) error {
 	}
 	stamp := nowStamp(now)
 	if m.Busy != "" && b.busyAct(id) == "" {
-		act := m.Busy
 		release, err := b.holdNS(id, nsSweeping)
 		if err != nil {
 			b.sweeps.left.Add(1)
 			return nil
 		}
 		defer release()
+		if m, ok, err = b.readNS(id); err != nil || !ok || m.Busy == "" {
+			return err // the act was no crash: it ended after the first look
+		}
+		act := m.Busy
 		slog.Warn("partition data left partial", "scope", id.scope, "partition", id.pkey, "act", act)
 		return b.updateNS(id, false, func(m *nsMeta) {
 			m.State, m.Busy, m.Failed, m.Step = nsPartial, "", act, act
@@ -484,7 +491,7 @@ func (b *Broker) reclaimPartitionNS(id nsID, stamp string) error {
 		}
 	})
 	if err == nil {
-		b.sweeps.marked.Add(1)
+		b.sweeps.again()
 	}
 	return err
 }

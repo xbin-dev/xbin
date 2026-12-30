@@ -328,9 +328,14 @@ func writeExisting(path, val string) error {
 	return err
 }
 
-// Held is what a leaf holds that only a swap could take from it, bytes:
-// ReadHeld of its directory.
-func (m *Manager) Held(name string) (int64, bool) {
+// Held is what a leaf's processes hold that only a swap could take from them,
+// bytes, from one look at memory.stat: their own memory, what they keep in a
+// tmpfs, and what the kernel has for them but for its caches. ReadHeld says the
+// same of memory.current, where the kernel counts what it set aside for the
+// group on each processor as well: on a server with 192 that was 2 MB of the 4
+// that a small backend showed. ok=false where the leaf is gone or has no memory
+// accounting.
+func (m *Manager) Held(name string) (n int64, ok bool) {
 	if !m.Enabled() {
 		return 0, false
 	}
@@ -338,48 +343,6 @@ func (m *Manager) Held(name string) (int64, bool) {
 	if !ok {
 		return 0, false
 	}
-	return ReadHeld(dir)
-}
-
-// ReadHeld is memory.current of the cgroup at dir without what the kernel
-// takes back when it needs room: files it has read, and its own caches of
-// them. ok=false where it has no memory accounting.
-func ReadHeld(dir string) (n int64, ok bool) {
-	b, err := os.ReadFile(filepath.Join(dir, "memory.current"))
-	if err != nil {
-		return 0, false
-	}
-	n, _ = strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
-	for _, ln := range strings.Split(readStr(filepath.Join(dir, "memory.stat")), "\n") {
-		switch k, v, _ := strings.Cut(ln, " "); k {
-		case "inactive_file", "active_file", "slab_reclaimable":
-			back, _ := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
-			n -= back
-		}
-	}
-	return max(n, 0), true
-}
-
-// Taken is what a leaf's processes took, bytes: ReadTaken of its directory.
-func (m *Manager) Taken(name string) (int64, bool) {
-	if !m.Enabled() {
-		return 0, false
-	}
-	dir, _, ok := m.path(name)
-	if !ok {
-		return 0, false
-	}
-	return ReadTaken(dir)
-}
-
-// ReadTaken is what the processes of the cgroup at dir took that the kernel
-// can't take back when it needs room, from one look at memory.stat: their own
-// memory, what they keep in a tmpfs, and what the kernel has for them but for
-// its caches. ReadHeld says the same of memory.current, where the kernel
-// counts what it set aside for the group on each processor as well: on a
-// server with 192 that was 2 MB of the 4 that a small backend showed.
-// ok=false where the cgroup is gone or has no memory accounting.
-func ReadTaken(dir string) (n int64, ok bool) {
 	b, err := os.ReadFile(filepath.Join(dir, "memory.stat"))
 	if err != nil {
 		return 0, false
@@ -395,4 +358,24 @@ func ReadTaken(dir string) (n int64, ok bool) {
 		kernel = st["kernel_stack"] + st["pagetables"] + st["percpu"] + st["slab_reclaimable"] + st["slab_unreclaimable"]
 	}
 	return st["anon"] + st["shmem"] + st["sock"] + max(0, kernel-st["slab_reclaimable"]), true
+}
+
+// ReadHeld is memory.current of the cgroup at dir without what the kernel
+// takes back when it needs room: files it has read, and its own caches of
+// them. It is what counts against the cgroup's own limit. ok=false where it
+// has no memory accounting.
+func ReadHeld(dir string) (n int64, ok bool) {
+	b, err := os.ReadFile(filepath.Join(dir, "memory.current"))
+	if err != nil {
+		return 0, false
+	}
+	n, _ = strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
+	for _, ln := range strings.Split(readStr(filepath.Join(dir, "memory.stat")), "\n") {
+		switch k, v, _ := strings.Cut(ln, " "); k {
+		case "inactive_file", "active_file", "slab_reclaimable":
+			back, _ := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+			n -= back
+		}
+	}
+	return max(n, 0), true
 }

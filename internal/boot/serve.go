@@ -38,6 +38,7 @@ func (st *State) serve(ctx context.Context) error {
 	st.enablePreviews()
 	handler := st.Server.Handler()
 	if clash := st.Server.SealedAPIClash(); clash != "" {
+		st.stopWatch()                 // nothing of a refused boot writes into the workspace any more
 		return fmt.Errorf("%s", clash) // every route is registered by now (server/sealed.go)
 	}
 	st.Server.SetPreviewHandler(handler) // a render's requests enter where a browser's do

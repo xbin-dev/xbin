@@ -3,11 +3,11 @@ package runner
 // surface.go — which kernel interfaces a tile's backends use that the next
 // release refuses them (sandbox.Surface, internal/kerneluse): what a backend
 // is watched for, and whom a call it made is put down to. A program that is
-// known to do without isn't worth a word: Node's event loop, and uvloop's in
-// Python, ask for a ring at every start and go on when they get none, so
-// nobody has anything to do about them. (Tried with Node 22.23 and 26.15 and
-// uvloop 0.24, refused with ENOSYS and with EPERM. UV_USE_IO_URING=0 doesn't
-// change that they ask.)
+// known to do without isn't worth a word: libuv, the event loop of Node, of
+// uvloop in Python and of CMake, asks for a ring at every start and goes on
+// when it gets none, so nobody has anything to do about them. (Tried with Node
+// 22.23 and 26.15, uvloop 0.24 and CMake 4.5, refused with ENOSYS and with
+// EPERM. UV_USE_IO_URING=0 doesn't change that they ask.)
 
 import (
 	"io"
@@ -54,7 +54,7 @@ func surfaceUsed(use *kerneluse.Store, proc, tile string, named bool, u sandbox.
 		return true
 	}
 	program := programOf(proc, u.PID)
-	if u.Kind == sandbox.SurfaceIOURing && (program == "" || eventLoop(proc, program, u)) {
+	if u.Kind == sandbox.SurfaceIOURing && (program == "" || eventLoop(proc, program, u) || ringsOff(proc)) {
 		return false // (one that has ended already may have been one of those)
 	}
 	if !named {
@@ -62,6 +62,13 @@ func surfaceUsed(use *kerneluse.Store, proc, tile string, named bool, u sandbox.
 	}
 	use.Used(tile, u.Kind, program)
 	return true
+}
+
+// ringsOff reports whether this server's kernel refuses io_uring to everybody
+// (kernel.io_uring_disabled): whoever asks for it goes on without already.
+func ringsOff(proc string) bool {
+	b, _ := os.ReadFile(filepath.Join(proc, "sys/kernel/io_uring_disabled"))
+	return strings.TrimSpace(string(b)) == "2"
 }
 
 // programOf is the file name of the program that runs as pid, "" when that
@@ -81,16 +88,14 @@ func programOf(proc string, pid int) string {
 	return name[:min(len(name), 40)]
 }
 
-// eventLoop reports whether ring u is one that libuv sets up in program, for
-// Node or for Python's uvloop.
+// eventLoop reports whether ring u is one that libuv sets up in program:
+// Node has it built in, uvloop too, others are linked against it.
 func eventLoop(proc, program string, u sandbox.SurfaceUse) bool {
-	switch {
-	case !sandbox.EventLoopRing(u.Ring):
+	if !sandbox.EventLoopRing(u.Ring) {
 		return false
-	case program == "node" || program == "nodejs":
+	}
+	if program == "node" || program == "nodejs" {
 		return true
-	case !strings.HasPrefix(program, "python"):
-		return false
 	}
 	f, err := os.Open(filepath.Join(proc, strconv.Itoa(u.PID), "maps"))
 	if err != nil {
@@ -98,5 +103,5 @@ func eventLoop(proc, program string, u sandbox.SurfaceUse) bool {
 	}
 	defer f.Close()
 	b, _ := io.ReadAll(io.LimitReader(f, 4<<20))
-	return strings.Contains(string(b), "/uvloop/")
+	return strings.Contains(string(b), "/uvloop/") || strings.Contains(string(b), "/libuv.so")
 }

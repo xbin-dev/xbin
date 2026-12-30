@@ -559,6 +559,12 @@ type Spec struct {
 	// terminals, tile sandboxes, builds, tiles with containers or GPUs.
 	NoHugePages bool `json:"noHugePages,omitempty"`
 
+	// FirstToGo: when memory runs out the kernel ends this one before any
+	// other sandbox that isn't much larger (raiseOOMScore). Set for people's
+	// instances of a tile: there may be hundreds, and together they may be what
+	// filled it.
+	FirstToGo bool `json:"firstToGo,omitempty"`
+
 	// FileCaps (only meaningful with Unprivileged) is the profile of xbind's
 	// own confined file tools on trees sandboxes wrote — du, rm -rf, cp -a of
 	// an upper (internal/confine's Cmd.FSCaps). Instead of dropping every

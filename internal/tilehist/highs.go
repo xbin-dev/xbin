@@ -1,10 +1,10 @@
 package tilehist
 
 // highs.go: how near the whole server came to its ends, a day at a time
-// (GET /capacity, docs/protocol/runtime.md). For each of a few figures —
-// people's instances, backends, volumes, FUSE mounts, requests a minute,
-// the backends' memory — the highest value of each day and when it was, and
-// for what is counted instead (starts that met a cap) the day's sum:
+// (GET /capacity, docs/protocol/runtime.md). For each of a few figures
+// (people's instances, backends, volumes, FUSE mounts, requests a minute,
+// the backends' memory) the highest value of each day and when it was, and
+// for what is counted instead (how often there was no room) the day's sum:
 // thirty days, today included, a day being one on this machine's clock.
 //
 // Nothing here samples: whoever has a number notes it (NoteHigh, AddCount;
@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 )
@@ -44,7 +45,7 @@ type HighRange struct{ Today, Days30 Peak }
 // HighsView is what Highs answers. A figure that was never above zero isn't
 // in it.
 type HighsView struct {
-	Since int64 // unix: when the first was noted; 0: nothing was yet
+	Since int64 // unix: when the first day there is one of began; 0: there is none
 	High  map[string]HighRange
 	Count map[string]HighRange
 }
@@ -56,17 +57,15 @@ type highDay struct {
 }
 
 type highsFile struct {
-	V     int       `json:"v"`
-	Since int64     `json:"since"`
-	Days  []highDay `json:"days"`
+	V    int       `json:"v"`
+	Days []highDay `json:"days"`
 }
 
 type highs struct {
 	mu     sync.Mutex
 	loaded bool
 	dirty  bool
-	since  int64
-	days   []highDay // in no order: at most HighDays and a few
+	days   []highDay // in no order; those that don't count any more go as they are written
 }
 
 // highsPath is where they are kept.
@@ -111,38 +110,23 @@ func (s *Store) noteDay(t time.Time, note func(d *highDay) bool) {
 	defer h.mu.Unlock()
 	s.loadHighsLocked()
 	day := t.Local().Format(dayFmt)
-	i := 0
-	for i < len(h.days) && h.days[i].Day != day {
-		i++
-	}
-	if i == len(h.days) {
+	i := slices.IndexFunc(h.days, func(d highDay) bool { return d.Day == day })
+	if i < 0 {
+		i = len(h.days)
 		h.days = append(h.days, highDay{Day: day})
-		h.days = keptDays(h.days, s.clock.Now())
-		if i = len(h.days) - 1; i < 0 || h.days[i].Day != day {
-			return // a day too long ago
-		}
 	}
-	if !note(&h.days[i]) {
-		return
+	if note(&h.days[i]) {
+		h.dirty = true
+		s.armFlush()
 	}
-	if at := t.Unix(); h.since == 0 || at < h.since {
-		h.since = at
-	}
-	h.dirty = true
-	s.armFlush()
 }
 
-// keptDays is days without those before the last HighDays, nor any further
-// ahead than tomorrow, which a clock that was wrong leaves behind.
-func keptDays(days []highDay, now time.Time) []highDay {
+// passed says of a day whether it doesn't count at now: it is before the last
+// HighDays, or further ahead than tomorrow, which a clock that was wrong leaves
+// behind.
+func passed(now time.Time) func(highDay) bool {
 	first, last := now.Local().AddDate(0, 0, 1-HighDays).Format(dayFmt), now.Local().AddDate(0, 0, 1).Format(dayFmt)
-	out := days[:0]
-	for _, d := range days {
-		if d.Day >= first && d.Day <= last {
-			out = append(out, d)
-		}
-	}
-	return out
+	return func(d highDay) bool { return d.Day < first || d.Day > last }
 }
 
 // Highs reads every figure's highs and counts.
@@ -152,10 +136,15 @@ func (s *Store) Highs() HighsView {
 	defer h.mu.Unlock()
 	s.loadHighsLocked()
 	now := s.clock.Now()
-	h.days = keptDays(h.days, now)
-	today := now.Local().Format(dayFmt)
-	v := HighsView{Since: h.since, High: map[string]HighRange{}, Count: map[string]HighRange{}}
+	today, gone := now.Local().Format(dayFmt), passed(now)
+	v := HighsView{High: map[string]HighRange{}, Count: map[string]HighRange{}}
 	for _, d := range h.days {
+		if gone(d) {
+			continue
+		}
+		if t, err := time.ParseInLocation(dayFmt, d.Day, time.Local); err == nil && (v.Since == 0 || t.Unix() < v.Since) {
+			v.Since = t.Unix()
+		}
 		for f, p := range d.High {
 			r := v.High[f]
 			if d.Day == today {
@@ -201,10 +190,13 @@ func (s *Store) loadHighsLocked() {
 		s.logOnce(s.highsPath(), "the server's daily highs: unreadable or of another version, starting empty", "err", err)
 		return
 	}
-	h.since, h.days = f.Since, keptDays(f.Days, s.clock.Now())
+	h.days = f.Days
 }
 
-// flushHighs writes them when they changed (Flush, one at a time).
+// flushHighs writes them when they changed (Flush, one at a time), without the
+// days that don't count any more. Only here are those dropped, ten minutes
+// after the first change at the earliest: a server that starts with a wrong
+// clock has the right one by then.
 func (s *Store) flushHighs() {
 	h := &s.highs
 	h.mu.Lock()
@@ -212,8 +204,8 @@ func (s *Store) flushHighs() {
 		h.mu.Unlock()
 		return
 	}
-	h.days = keptDays(h.days, s.clock.Now())
-	data, err := json.Marshal(highsFile{V: highsVersion, Since: h.since, Days: h.days})
+	h.days = slices.DeleteFunc(h.days, passed(s.clock.Now()))
+	data, err := json.Marshal(highsFile{V: highsVersion, Days: h.days})
 	h.dirty = false
 	h.mu.Unlock()
 	if err == nil {
@@ -227,48 +219,20 @@ func (s *Store) flushHighs() {
 	}
 }
 
-// minuteCount counts the calls the proxy sent on, all tiles together, in the
-// minute of the wall clock they ended in.
-type minuteCount struct {
-	mu   sync.Mutex
-	idx  int64 // the minute counted now: unix / 60
-	n    int64
-	last int64 // the count of the minute before idx
-	most Peak  // the busiest minute since Minutes was asked, and its start
-}
-
-// add counts one call at sec (unix).
-func (m *minuteCount) add(sec int64) {
-	m.mu.Lock()
-	m.turn(sec / 60)
-	if m.n++; m.n > m.most.V {
-		m.most = Peak{m.n, m.idx * 60}
+// Minute is how many calls the proxy sent on in the last whole minute, all
+// tiles together, and when that minute began, from their ten-second buckets.
+func (s *Store) Minute() (calls int64, start time.Time) {
+	end, step := s.clock.Now().Unix()/60*60, Ranges[0].Step
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, t := range s.tiles {
+		t.mu.Lock()
+		for sec := end - 60; sec < end; sec += step {
+			if b, ok := t.r[0].get(sec / step); ok {
+				calls += int64(b.req)
+			}
+		}
+		t.mu.Unlock()
 	}
-	m.mu.Unlock()
-}
-
-// turn moves on to minute idx (m.mu held).
-func (m *minuteCount) turn(idx int64) {
-	switch idx {
-	case m.idx:
-		return
-	case m.idx + 1:
-		m.last = m.n
-	default:
-		m.last = 0
-	}
-	m.idx, m.n = idx, 0
-}
-
-// Minutes is how many calls the proxy sent on in the last whole minute, and
-// the busiest minute since the last question with its start: a minute that
-// still goes on is told again until it ends, so none is ever missed.
-func (s *Store) Minutes() (last int64, most Peak) {
-	m := &s.minute
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.turn(s.clock.Now().Unix() / 60)
-	last, most = m.last, m.most
-	m.most = Peak{}
-	return last, most
+	return calls, time.Unix(end-60, 0)
 }

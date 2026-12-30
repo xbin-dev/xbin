@@ -30,10 +30,9 @@ import (
 // wsView is one view of the workspace manifest.
 type wsView struct {
 	ws WorkspaceManifest
-	// asked are the providers the sealed components' defaults name, and
-	// available what SealedProvider said of each when this view was made.
-	asked     []string
-	available []bool
+	// available is what SealedProvider said, when this view was made, of each
+	// provider that a sealed component's defaults name.
+	available map[string]bool
 	// roles are the roles of the grant table's rows, by caller and target,
 	// each pair's in the table's order.
 	roles map[grantEnds][]string
@@ -55,48 +54,30 @@ func (r *Registry) view() *wsView {
 	if v := r.wsv.cur.Load(); v != nil && r.asAvailable(v) {
 		return v
 	}
-	v := &wsView{}
+	v := &wsView{available: map[string]bool{}}
 	for _, sc := range r.sealed {
-		v.asked = slices.AppendSeq(v.asked, maps.Values(sc.Defaults))
-	}
-	slices.Sort(v.asked)
-	v.asked = slices.Compact(v.asked)
-	for _, ref := range v.asked {
-		v.available = append(v.available, r.providerAvailable(ref))
+		for _, ref := range sc.Defaults {
+			v.available[ref] = r.providerAvailable(ref)
+		}
 	}
 	r.wsv.making.Lock() // (nothing of anybody else's runs while it is held)
 	defer r.wsv.making.Unlock()
-	if o := r.wsv.cur.Load(); o != nil && slices.Equal(o.asked, v.asked) && slices.Equal(o.available, v.available) {
+	if o := r.wsv.cur.Load(); o != nil && maps.Equal(o.available, v.available) {
 		return o
 	}
 	// the table's word on sealed components, never the file's (sealed.go). A
 	// default is judged by the answer kept above, not by a second one.
-	v.ws = sealedView(r.workspace, r.sealed, func(ref string) bool {
-		i := slices.Index(v.asked, ref)
-		return i >= 0 && v.available[i]
-	})
+	v.ws = sealedView(r.workspace, r.sealed, func(ref string) bool { return v.available[ref] })
 	v.ws.Resources = validResources(v.ws.Resources)
 	v.ws.Grants = slices.Clip(v.ws.Grants) // a reader that appends gets a slice of its own
-	v.roles = grantRoles(v.ws.Grants)
+	v.roles = make(map[grantEnds][]string, len(v.ws.Grants))
+	for _, g := range v.ws.Grants {
+		ends := grantEnds{g.From, g.Target}
+		v.roles[ends] = append(v.roles[ends], g.Role)
+	}
 	r.wsv.made.Add(1)
 	r.wsv.cur.Store(v)
 	return v
-}
-
-// grantRoles is the grant table's roles by caller and target. Nearly every
-// pair has one row: those share one array.
-func grantRoles(grants []Grant) map[grantEnds][]string {
-	roles, one := make(map[grantEnds][]string, len(grants)), make([]string, len(grants))
-	for i, g := range grants {
-		ends := grantEnds{g.From, g.Target}
-		if had, ok := roles[ends]; ok {
-			roles[ends] = append(had, g.Role)
-			continue
-		}
-		one[i] = g.Role
-		roles[ends] = one[i : i+1 : i+1]
-	}
-	return roles
 }
 
 func (r *Registry) providerAvailable(ref string) bool {
@@ -106,8 +87,8 @@ func (r *Registry) providerAvailable(ref string) bool {
 // asAvailable reports whether the providers v's defaults name answer as they
 // did when it was made.
 func (r *Registry) asAvailable(v *wsView) bool {
-	for i, ref := range v.asked {
-		if r.providerAvailable(ref) != v.available[i] {
+	for ref, was := range v.available {
+		if r.providerAvailable(ref) != was {
 			return false
 		}
 	}

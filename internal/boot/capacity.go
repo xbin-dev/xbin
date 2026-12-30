@@ -2,20 +2,19 @@ package boot
 
 // capacity.go: how near this server is to its ends (GET /capacity,
 // docs/protocol/runtime.md §The server's figures): people's instances and
-// how often their starts met the limit, backends, encrypted volumes and FUSE
+// how often there was no room for one, backends, encrypted volumes and FUSE
 // mounts, requests a minute, the backends' memory. Each as it is now, the
 // highest of today and of thirty days with its time, and the limit where
 // there is one.
 //
 // Nothing is walked for it. The tile history's slow tick (every 10 s while
 // anything runs, none while nothing does) has counted what runs from its own
-// look at it and tells it here; what would be missed between two ticks, the
-// most volumes at once and the busiest minute, is kept where it happens
-// until it is asked for. Two things cost a look and are looked at once a
-// minute, or every ten seconds while somebody has the page open: the
-// system's table of mounts, for the other programs' FUSE mounts, and the
-// memory, two files for each tile that runs. The highs are kept in tilehist
-// (highs.go).
+// look at it and tells it here, xbind knows the volumes it mounted, and the
+// busiest minute is in the tiles' own histories. Two things cost a look and
+// are looked at once a minute, or every ten seconds while somebody has the
+// page open: the system's table of mounts, for the other programs' FUSE
+// mounts, and the memory, two files for each tile that runs. The highs are
+// kept in tilehist (highs.go).
 
 import (
 	"net/http"
@@ -44,21 +43,19 @@ const (
 	// lookEvery how old for somebody who asks.
 	slowEvery = time.Minute
 	lookEvery = 10 * time.Second
-	// nearPercent of its limit is near it.
-	nearPercent = 80
 )
 
 // capacitySources are where the numbers come from (tests stand their own in).
 type capacitySources struct {
 	isAdmin   func(auth.Principal) bool
-	running   func() (backends, people int)      // the runner's, now
-	held      func() int64                       // the memory the backends hold: read slowly
-	capHits   func() (n int64, last time.Time)   // how often starts met the caps since xbind started
-	volumes   func() (now int, most resenc.Most) // the encrypted volumes, and the most since the last call
-	others    func() int                         // FUSE mounts that aren't those: read slowly
-	mountMax  func() int                         // the server's limit of FUSE mounts, 0: none
-	peopleMax func() int                         // how many people's instances may run in the workspace
-	memory    func() (total, free int64)         // the server's, bytes: read slowly
+	running   func() (backends, people int)    // the runner's, now
+	held      func() int64                     // the memory the backends hold: read slowly
+	capHits   func() (n int64, last time.Time) // how often there was no room since xbind started
+	volumes   func() int                       // the encrypted volumes that are mounted
+	others    func() int                       // FUSE mounts that aren't those: read slowly
+	mountMax  func() int                       // the server's limit of FUSE mounts, 0: none
+	peopleMax func() int                       // the number of people's instances an admin set for the workspace, 0: none
+	memory    func() (total, free int64)       // the server's, bytes: read slowly
 }
 
 type capacity struct {
@@ -102,19 +99,16 @@ func (st *State) registerCapacity(srv *server.Server, h *tilehist.Store) {
 		volumes:  st.Broker.OpenVolumes,
 		others:   st.Broker.OtherFuseMounts,
 		mountMax: resenc.MountMax,
-		peopleMax: func() int { // an admin's number, else how many the memory has room for as things are now
-			if _, set := st.Broker.PartitionCaps(""); set > 0 {
-				return set
-			}
-			return st.Run.PartitionRoom("").All.Fits
-		},
-		memory: func() (total, free int64) { return hostMachine.memory(), hostMachine.available() },
+		// Without a number the memory they take limits people's instances: how
+		// many more fit moves with each that starts and isn't an end to be near
+		// of. That it was reached is what capHits counts.
+		peopleMax: func() int { _, set := st.Broker.PartitionCaps(""); return set },
+		memory:    func() (total, free int64) { return hostMachine.memory(), hostMachine.available() },
 	})
 	srv.RegisterAPI("GET /capacity", c.serve)
 }
 
-// tick notes what the slow tick has seen (tilehist.SetOnTick), once more as
-// xbind stops.
+// tick notes what the slow tick has seen (tilehist.SetOnTick).
 func (c *capacity) tick(now time.Time, snap tilehist.Snapshot) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -133,22 +127,18 @@ func (c *capacity) readSlow(now time.Time, age time.Duration) {
 	c.slow.total, c.slow.free = c.src.memory()
 }
 
-// note puts the values of now, and what happened since the last note, into
-// the store of highs (c.mu held). It answers the volumes mounted now and the
-// last whole minute's requests.
+// note puts the values of now, and how often there was no room since the last
+// note, into the store of highs (c.mu held). It answers the volumes mounted
+// now and the last whole minute's requests.
 func (c *capacity) note(now time.Time, backends, people int) (volumes int, requests int64) {
 	c.hist.NoteHigh(figBackends, int64(backends), now)
 	c.hist.NoteHigh(figPeople, int64(people), now)
 	c.hist.NoteHigh(figMemory, c.slow.held, c.slowAt)
-	volumes, most := c.src.volumes()
-	c.hist.NoteHigh(figVolumes, int64(most.N), most.At)
+	volumes = c.src.volumes()
 	c.hist.NoteHigh(figVolumes, int64(volumes), now)
-	if most.N > 0 {
-		c.hist.NoteHigh(figFuseMounts, int64(most.N+c.slow.others), most.At)
-	}
 	c.hist.NoteHigh(figFuseMounts, int64(volumes+c.slow.others), now)
-	requests, busiest := c.hist.Minutes()
-	c.hist.NoteHigh(figRequests, busiest.V, time.Unix(busiest.At, 0))
+	requests, minute := c.hist.Minute()
+	c.hist.NoteHigh(figRequests, requests, minute)
 	if n, at := c.src.capHits(); n > c.hits {
 		c.hist.AddCount(countCapsHit, n-c.hits, at)
 		c.hits = n
@@ -168,12 +158,12 @@ type figure struct {
 	Today  high  `json:"today"`
 	Days30 high  `json:"days30"`
 	Limit  int64 `json:"limit,omitempty"`
-	Near   bool  `json:"near,omitempty"` // now, or the highest of the thirty days, is at nearPercent of the limit or past it
 }
 
-// capsHit counts the starts of people's instances that met a cap, the
-// workspace's or their tile's: refused, put off, or given the place of
-// somebody's quiet instance (runner.PartitionCapHits).
+// capsHit counts how often there was no room for people's instances, in the
+// workspace or in one tile: each start that was refused or put off, and each
+// quiet instance that was stopped for somebody's start or because the server
+// was short of memory (runner.PartitionCapHits).
 type capsHit struct {
 	Today  int64 `json:"today"`
 	Days30 int64 `json:"days30"`
@@ -192,7 +182,7 @@ type memoryFigure struct {
 
 type capacityAnswer struct {
 	At         int64        `json:"at"`
-	Since      int64        `json:"since,omitempty"` // since when the highs are kept
+	Since      int64        `json:"since,omitempty"` // when the first day there is a high of began
 	People     peopleFigure `json:"people"`
 	Backends   figure       `json:"backends"`
 	Volumes    figure       `json:"volumes"`
@@ -213,9 +203,7 @@ func (c *capacity) read() capacityAnswer {
 	v := c.hist.Highs()
 	fig := func(name string, now, limit int64) figure {
 		h := v.High[name]
-		f := figure{Now: now, Today: high{h.Today.V, h.Today.At}, Days30: high{h.Days30.V, h.Days30.At}, Limit: max(limit, 0)}
-		f.Near = f.Limit > 0 && max(f.Now, f.Days30.High)*100 >= nearPercent*f.Limit
-		return f
+		return figure{Now: now, Today: high{h.Today.V, h.Today.At}, Days30: high{h.Days30.V, h.Days30.At}, Limit: max(limit, 0)}
 	}
 	hits := v.Count[countCapsHit]
 	return capacityAnswer{

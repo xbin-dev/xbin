@@ -30,15 +30,20 @@ import (
 
 var realDB = Volume{Label: "x/db", ScopeKey: "apps~x", Name: "db"}
 
+// everMounted is set once any real mount in this package's run worked: from
+// then on a failure is a bug, not a machine without FUSE.
+var everMounted bool
+
 // realUse is Use. A test ends there, skipped, if nothing can be mounted here
-// at all: m's first mount fails.
+// at all.
 func realUse(t *testing.T, m *Manager, v Volume, who string) *Held {
 	t.Helper()
 	h, err := m.Use(v, who, 0, nil)
 	if err == nil {
+		everMounted = true
 		return h
 	}
-	if _, most := m.Count(); most.N > 0 {
+	if everMounted {
 		t.Fatal(err)
 	}
 	t.Skipf("gocryptfs mount failed (no userns/FUSE perms here?): %v", err)

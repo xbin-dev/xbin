@@ -51,6 +51,9 @@ type DeploymentAnswers struct {
 	// DeploymentsOf names tile's primary and every deployment it has, main
 	// first.
 	DeploymentsOf func(tile string) (primary string, names []string)
+	// RecordHeld reports that tile has a deployment record that can't be used
+	// now (damaged, or a newer xbind's): which deployments it has isn't known.
+	RecordHeld func(tile string) bool
 	// AddressedDeployment is the deployment of tile a request by p reaches
 	// (08-data §4.1; 11-contract §0.4 DR1): a principal of tile itself
 	// reaches the deployment its credential binds (a terminal or agent

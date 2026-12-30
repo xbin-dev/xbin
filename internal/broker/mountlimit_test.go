@@ -8,6 +8,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/resenc"
 )
 
 // A tile whose volume the server has no room for, because it has as many
@@ -48,7 +49,7 @@ func TestHoldSaysTheMountLimit(t *testing.T) {
 	}
 	b.mountMain(resTarget{Scope: "apps/mgr", Name: "db"}, "sqlite") // refused
 	why := b.EncryptionHoldReason("apps/mgr")
-	if want := "the server's limit of FUSE mounts is reached: mount_max in /etc/fuse.conf"; !strings.Contains(why, want) || !strings.Contains(why, "res:apps/mgr/db") {
+	if want := resenc.ErrMountLimit.Error(); !strings.Contains(why, want) || !strings.Contains(why, "res:apps/mgr/db") {
 		t.Errorf("the hold says %q, want the resource and %q", why, want)
 	}
 }

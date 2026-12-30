@@ -51,8 +51,6 @@ func newFakeCgroup(caps cgroup.Limits) *fakeCgroup {
 	return &fakeCgroup{caps: caps, leaves: map[string][]int{}, hits: map[string][2]int64{}, usage: map[string]cgroup.Usage{}, kills: map[string]int64{}, above: map[string]int64{}}
 }
 
-func (f *fakeCgroup) Taken(name string) (int64, bool) { return f.Held(name) }
-
 // Held is all the leaf's memory.
 func (f *fakeCgroup) Held(name string) (int64, bool) {
 	f.mu.Lock()

@@ -7,8 +7,10 @@ import (
 	"time"
 )
 
-// noon is a time on the machine's own clock: a day is one of its days.
-func noon(day int) time.Time { return time.Date(2026, 12, day, 12, 0, 0, 0, time.Local) }
+// noon is a time on the machine's own clock: a day is one of its days, which
+// begins at its midnight.
+func noon(day int) time.Time     { return time.Date(2026, 12, day, 12, 0, 0, 0, time.Local) }
+func midnight(day int) time.Time { return time.Date(2026, 12, day, 0, 0, 0, 0, time.Local) }
 
 func (r *rig) wrote(name string) (n int) {
 	r.mu.Lock()
@@ -51,13 +53,12 @@ func TestHighsOfTheDays(t *testing.T) {
 	if _, ok := v.High["backends"]; ok {
 		t.Errorf("a figure that was never above 0 has a high: %+v", v.High["backends"])
 	}
-	if v.Since != noon(1).Unix() {
-		t.Errorf("since %d, want %d", v.Since, noon(1).Unix())
+	if v.Since != midnight(1).Unix() {
+		t.Errorf("since %d, want %d", v.Since, midnight(1).Unix())
 	}
-	// what was noted late counts for its own day, and may be the first there is
+	// what was noted late counts for its own day
 	r.NoteHigh("people", 8, noon(1).Add(-time.Hour))
-	r.NoteHigh("volumes", 2, noon(1).Add(-time.Hour))
-	if v := r.Highs(); v.High["people"].Today.V != 6 || v.High["people"].Days30.V != 9 || v.Since != noon(1).Add(-time.Hour).Unix() {
+	if v := r.Highs(); v.High["people"].Today.V != 6 || v.High["people"].Days30.V != 9 {
 		t.Errorf("a late one: %+v", v)
 	}
 	// the 30th: the 1st is the thirtieth day back and still counts
@@ -67,7 +68,7 @@ func TestHighsOfTheDays(t *testing.T) {
 	}
 	r.clock.Advance(24 * time.Hour)
 	r.NoteHigh("people", 1, r.Now())
-	if v := r.Highs().High["people"]; v.Days30.V != 6 || v.Today.V != 1 {
+	if v := r.Highs(); v.High["people"].Days30.V != 6 || v.High["people"].Today.V != 1 || v.Since != midnight(2).Unix() {
 		t.Errorf("a day later the 1st is gone: %+v", v)
 	}
 }
@@ -122,7 +123,7 @@ func TestHighsKept(t *testing.T) {
 
 	b := newRig(t, root, noon(12))
 	v := b.Highs()
-	if v.High["backends"].Days30.V != 30 || v.Count["capsHit"].Days30.V != 3 || v.High["backends"].Today.V != 0 || v.Since != noon(10).Unix() {
+	if v.High["backends"].Days30.V != 30 || v.Count["capsHit"].Days30.V != 3 || v.High["backends"].Today.V != 0 || v.Since != midnight(10).Unix() {
 		t.Fatalf("after a restart two days later: %+v", v)
 	}
 	b.NoteHigh("backends", 12, b.Now())
@@ -160,65 +161,71 @@ func TestHighsUnreadable(t *testing.T) {
 	}
 }
 
-// A clock that was far ahead (a machine that starts with a wrong time) leaves
-// no days in the future behind once it is right.
-func TestHighsClockSetBack(t *testing.T) {
-	root := t.TempDir()
-	r := newRig(t, root, noon(30).AddDate(4, 0, 0))
-	r.NoteHigh("people", 50, r.Now())
-	r.Close()
-	b := newRig(t, root, noon(30))
-	b.NoteHigh("people", 3, b.Now())
-	if v := b.Highs().High["people"]; v.Days30.V != 3 {
-		t.Errorf("a day four years ahead counts: %+v", v)
+// A server that starts with a wrong clock, years behind or ahead until it is
+// set, keeps the days it had, and leaves none of the wrong time behind.
+func TestHighsWrongClockAtTheStart(t *testing.T) {
+	for _, years := range []int{-2, 4} {
+		root := t.TempDir()
+		r := newRig(t, root, noon(10))
+		r.NoteHigh("people", 50, r.Now())
+		r.AddCount("capsHit", 2, r.Now())
+		r.Close()
+		b := newRig(t, root, noon(12).AddDate(years, 0, 0))
+		b.NoteHigh("people", 90, b.Now())
+		if v := b.Highs().High["people"]; v.Days30.V != 90 {
+			t.Errorf("%d years off, before the clock is set: %+v", years, v)
+		}
+		b.clock.mu.Lock()
+		b.clock.now = noon(12) // set, not passed: no timer goes off
+		b.clock.mu.Unlock()
+		b.NoteHigh("people", 3, b.Now())
+		check := func(when string, s *Store) {
+			t.Helper()
+			v := s.Highs()
+			if h := v.High["people"]; h.Days30 != (Peak{50, noon(10).Unix()}) || h.Today.V != 3 || v.Count["capsHit"].Days30.V != 2 || v.Since != midnight(10).Unix() {
+				t.Errorf("%d years off, %s: %+v", years, when, v)
+			}
+		}
+		check("once it is set", b.Store)
+		b.Close()
+		check("after the next start", newRig(t, root, noon(12)).Store)
 	}
 }
 
-// The proxy's calls are counted a minute of the wall clock at a time, all
-// tiles together: the last whole minute, and the busiest since the last
-// question with its start, whenever that is asked.
-func TestBusiestMinute(t *testing.T) {
+// The calls of the last whole minute of the wall clock, all tiles together.
+// One that is counted a moment after its minute was over still belongs to it.
+func TestMinute(t *testing.T) {
 	r := newRig(t, "", t0) // on a minute
 	call := func(n int) {
 		for i := range n {
 			r.Request([]string{"apps/a", "apps/b"}[i%2], PeerPeople, 200, time.Millisecond, 0)
 		}
 	}
-	if last, most := r.Minutes(); last != 0 || most != (Peak{}) {
-		t.Fatalf("before any: %d, %+v", last, most)
+	want := func(when string, n int64, start time.Time) {
+		t.Helper()
+		if got, at := r.Minute(); got != n || !at.Equal(start) {
+			t.Errorf("%s: %d calls in the minute from %v, want %d from %v", when, got, at, n, start)
+		}
 	}
 	call(3)
 	r.clock.Advance(59 * time.Second)
 	call(4)
-	if last, most := r.Minutes(); last != 0 || most != (Peak{7, t0.Unix()}) {
-		t.Fatalf("in the first minute: %d, %+v", last, most)
-	}
-	call(2) // the same minute goes on: its whole count is told, not what came since
+	want("in the first minute", 0, t0.Add(-time.Minute))
 	r.clock.Advance(time.Second)
-	if last, most := r.Minutes(); last != 9 || most != (Peak{9, t0.Unix()}) {
-		t.Fatalf("a minute later: %d, %+v", last, most)
-	}
-	// a busy minute between two questions isn't lost, however long ago
-	r.clock.Advance(2 * time.Minute)
-	call(40)
-	busy := t0.Add(3 * time.Minute)
-	r.clock.Advance(time.Minute)
-	call(5)
-	r.clock.Advance(20 * time.Minute)
-	if last, most := r.Minutes(); last != 0 || most != (Peak{40, busy.Unix()}) {
-		t.Fatalf("after a quiet while: %d, %+v, want 0 and 40 at %d", last, most, busy.Unix())
-	}
-	// a clock that goes back starts a minute anew
-	call(6)
-	r.clock.Advance(-10 * time.Minute)
 	call(1)
-	if last, most := r.Minutes(); last != 0 || most.V != 6 {
-		t.Fatalf("a clock set back: %d, %+v", last, most)
-	}
+	r.clock.Advance(-time.Second)
+	call(1) // it read the clock before the minute turned
+	r.clock.Advance(2 * time.Second)
+	call(1)
+	want("the minute after", 8, t0)
+	r.clock.Advance(time.Minute)
+	want("two minutes later", 2, t0.Add(time.Minute))
+	r.clock.Advance(time.Minute)
+	want("after a quiet minute", 0, t0.Add(2*time.Minute))
 }
 
-// Whoever asked is told each slow tick and what it read, after the tiles'
-// histories have it, and once more as the store closes, before it is written.
+// Whoever asked is told each slow tick and what it read. A boot and a stop
+// where nothing ran tell and write nothing.
 func TestOnTick(t *testing.T) {
 	r := newRig(t, "", t0)
 	src := &fakeSource{}
@@ -236,14 +243,11 @@ func TestOnTick(t *testing.T) {
 	if len(told) != 3 || told[2].Backends != 5 || told[2].People != 3 || !at[0].Equal(t0.Add(Tick)) {
 		t.Fatalf("told %d ticks (%v): %+v", len(told), at, told)
 	}
-	r.SetOnTick(func(now time.Time, s Snapshot) {
-		if s.Backends != 0 {
-			t.Errorf("as it closes something runs: %+v", s)
-		}
-		r.NoteHigh("volumes", 11, now)
-	})
-	r.Close()
-	if v := newRig(t, r.root, r.Now()).Highs(); v.High["volumes"].Today.V != 11 {
-		t.Errorf("what was told as it closed isn't kept: %+v", v)
+	idle := newRig(t, t.TempDir(), t0)
+	idle.SetSource(func() Snapshot { return Snapshot{} })
+	idle.SetOnTick(func(now time.Time, _ Snapshot) { idle.NoteHigh("fuseMounts", 14, now) }) // other programs' are there all along
+	idle.Close()
+	if n := idle.wrote("capacity.json"); n != 0 {
+		t.Errorf("a boot and a stop: the highs were written %d times", n)
 	}
 }

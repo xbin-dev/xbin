@@ -342,11 +342,11 @@ c_fuse() {
   local m='' fm conf; fm=$(command -v fusermount3 || true)
   [ -e /dev/fuse ] || m="$m /dev/fuse missing;"
   { [ -n "$fm" ] && [ -u "$fm" ]; } || m="$m fusermount3 missing or not setuid;"
-  conf=$(fuse_conf_changes "$FUSE_CONF")
-  [ -z "$conf" ] || m="$m $FUSE_CONF lacks $conf;"
-  if [ -z "$m" ]; then S=ok M="/dev/fuse, setuid fusermount3, user_allow_other, mount_max = $(fuse_mount_max "$FUSE_CONF")"; return; fi
+  conf=$(fuse_conf_lacks)
+  [ -z "$conf" ] || m="$m $FUSE_CONF lacks '$conf';"
+  if [ -z "$m" ]; then S=ok M="/dev/fuse, setuid fusermount3, user_allow_other, mount_max = $(fuse_mount_max)"; return; fi
   m=${m# }; S=$([ -e /dev/fuse ] && [ -n "$fm" ] && echo warn || echo miss) M="${m%;}"
-  K=root F="load fuse (and at boot)${conf:+, set in $FUSE_CONF $conf}"
+  K=root F="load fuse (and at boot)${conf:+, append '$conf' to $FUSE_CONF}"
 }
 r_fuse() {
   modprobe fuse 2>/dev/null || true

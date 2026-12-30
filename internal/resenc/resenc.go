@@ -78,7 +78,6 @@ type Manager struct {
 	places   [2]int             // how many there may be
 	idle     [2]time.Duration   // how long a view stays that nobody has, by kind; < 0: until a seal
 	up       int                // views mounted
-	most     Most               // the most at once since Count was asked (mountlimit.go)
 	lost     int                // Lost
 	over     chan struct{}      // closed by Close: ends WatchIdle
 

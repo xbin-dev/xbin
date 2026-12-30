@@ -1,9 +1,9 @@
-// Package kerneluse remembers which tiles' backends use one of the three
-// kernel interfaces the next release refuses them (io_uring, AF_ALG sockets,
-// new user namespaces: sandbox.Surface), so that whoever can do something
-// about it is told once, while it still works, and not again after every
-// restart. xbind sees a use in the moment of the call; without this file it
-// would know nothing about a tile that isn't running.
+// Package kerneluse remembers which tiles' backends use one of the two kernel
+// interfaces the next release refuses them (io_uring, new user namespaces:
+// sandbox.Surface), so that whoever can do something about it is told once,
+// while it still works, and not again after every restart. xbind sees a use in
+// the moment of the call; without this file it would know nothing about a tile
+// that isn't running.
 //
 // Who is told is the broker's (its kerneluse.go): an alert for admins and the
 // tile's managers, GET /kernel-use, `bx doctor`.
@@ -46,7 +46,6 @@ type Use struct {
 // words name an interface to a person.
 var words = map[sandbox.SurfaceKind]string{
 	sandbox.SurfaceIOURing: "io_uring",
-	sandbox.SurfaceAFALG:   "AF_ALG sockets",
 	sandbox.SurfaceUserNS:  "user namespaces",
 }
 
