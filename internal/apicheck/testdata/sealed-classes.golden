@@ -147,6 +147,7 @@ GET /imports/resolve	no-tile
 GET /imports/signins	refused	?tile
 GET /ingress	no-tile
 GET /ingress-routes	no-tile
+GET /kernel-use	no-tile
 GET /kv/{rest...}	self	path
 GET /limits	handled
 GET /limits/sessions	no-tile
@@ -365,6 +366,7 @@ POST /imports/signins/{id}/hostkey	no-tile
 POST /imports/update	refused	body.tile
 POST /invite/check	no-tile
 POST /invite/redeem	no-tile
+POST /kernel-use/dismiss	refused	?tile
 POST /lifecycle	handled
 POST /limits	handled
 POST /limits/dismiss	no-tile

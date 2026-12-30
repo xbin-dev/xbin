@@ -148,6 +148,7 @@ GET /imports/resolve	refused
 GET /imports/signins	refused
 GET /ingress	never
 GET /ingress-routes	never
+GET /kernel-use	never
 GET /kv/{rest...}	never
 GET /limits	admin-read	audit
 GET /limits/sessions	refused
@@ -366,6 +367,7 @@ POST /imports/signins/{id}/hostkey	refused
 POST /imports/update	never
 POST /invite/check	never
 POST /invite/redeem	never
+POST /kernel-use/dismiss	never
 POST /lifecycle	never
 POST /limits	never
 POST /limits/dismiss	never

@@ -485,6 +485,7 @@ func (b *Broker) dropRegistrations(t *delTarget) error {
 	}
 	_ = b.eachPartitionDir(t.Tile, func(d partitionDirOf) { b.dropPartRows(t.Tile, d.dep, d.pkey) })
 	b.forgetLedgers(t.Tile)
+	b.kernelUse.Forget(t.Tile) // what its backends were seen to use (a restored tile's are seen again)
 	if pm := b.parts; pm != nil {
 		pm.forgetTile(t.Tile)
 	}

@@ -239,6 +239,32 @@ POST   /go-build-versions/dismiss  admin. body {tile?} (none: every tile the
                                    alert names) → the GET report. Hides the
                                    alert's line for the tile until its lines
                                    change; 404 a tile the check doesn't list
+GET    /kernel-use                 any. tiles whose backends use a kernel
+                                   interface that the next release refuses
+                                   them (docs/isolation.md): {watched, why?,
+                                   docs, uses:[{tile, kind, program?, first,
+                                   last, dismissed?, message}]}. A workspace
+                                   admin gets every tile, a person those they
+                                   manage, a tile's own credentials (its
+                                   terminal's) that tile. kind: io_uring,
+                                   af_alg (AF_ALG sockets) or userns (new
+                                   user namespaces). program: who made the
+                                   call the first time, absent when it had
+                                   ended before xbind looked. last: the
+                                   latest start of the tile that did, to the
+                                   hour. Kept over restarts in
+                                   data/kernel-use.json. Node and Python's
+                                   uvloop, which do without, aren't listed.
+                                   watched false: uses can't be seen here,
+                                   and why (no --isolate, a kernel before
+                                   5.5, another seccomp listener above
+                                   xbind). `bx doctor` renders it
+POST   /kernel-use/dismiss?tile=&kind= a workspace admin or a manager of the
+                                   tile, in their own session (or the shell
+                                   they drive): somebody knows of it. The
+                                   alert ends for everybody, for good; GET
+                                   /kernel-use still lists it → 204. 404 no
+                                   such use was seen
 GET    /vm                         authenticated. VM sandboxes (D89)
                                    → {status:{available,reason,emulated?,
                                    note?}, policy:
@@ -976,7 +1002,12 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    what each had (GET /go-build-versions).
                                    dismiss: the route a POST to which
                                    dismisses the alert
-                                   (/go-build-versions/dismiss). Kinds
+                                   (/go-build-versions/dismiss). Kind
+                                   kernel-use (warn, tile), to admins and
+                                   the tile's managers: its backend uses
+                                   what the next release refuses it (GET
+                                   /kernel-use); dismiss
+                                   /kernel-use/dismiss?tile=&kind=. Kinds
                                    llm, llm-quota and llm-setup (D226,
                                    protocol/llm.md): the LLM connector's,
                                    to admins and to the shell an admin

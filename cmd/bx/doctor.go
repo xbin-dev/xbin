@@ -297,6 +297,10 @@ func cmdDoctor() error {
 		doctorGoBuildVersions(gv, warn)
 	}
 
+	if comps != nil {
+		doctorKernelUse(warn) // what the next release refuses backends (kerneluse.go)
+	}
+
 	// Sandbox uid mapping: a terminal reads its own /proc/self/uid_map. A single
 	// mapped range of size 1 (e.g. "0 999 1") is single-uid mode, where apt/dpkg
 	// can't chown to the system users their post-install scripts create (chown →
