@@ -55,6 +55,8 @@ type Manager struct {
 	// downing marks the views UnmountIdle is taking down: a use then finds
 	// none (Touch) and mounts it again, under its lock, once it is down.
 	downing map[string]bool
+	most    Most            // the most views at once since Count was asked (mountlimit.go)
+	refused map[string]bool // key → its last mount was refused at the server's limit (mountlimit.go)
 	// epoch counts UnmountAll/Close: an Ensure that began before one doesn't
 	// record, and takes down, the mount it made meanwhile (a seal).
 	epoch uint64
@@ -340,7 +342,7 @@ func (m *Manager) Ensure(resID, scopeKey, name string, singleTenant bool) (strin
 		if hint := m.mountDeniedHint(err.Error()); hint != "" {
 			err = fmt.Errorf("%w — %s", err, hint)
 		}
-		return "", fmt.Errorf("gocryptfs mount %s: %w", resID, err)
+		return "", fmt.Errorf("gocryptfs mount %s: %w", resID, m.noteLimit(k, err)) // (mountlimit.go)
 	}
 	return mount, m.record(k, mount, singleTenant, epoch)
 }
@@ -367,6 +369,8 @@ func (m *Manager) record(k, mount string, singleTenant bool, epoch uint64) error
 	m.used[k] = time.Now() // every Ensure is a use: the idle clock restarts
 	m.mounts[k] = mount
 	m.modes[k] = singleTenant
+	delete(m.refused, k)
+	m.counted()
 	return err
 }
 

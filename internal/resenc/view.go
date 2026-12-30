@@ -47,7 +47,7 @@ func (m *Manager) MountView(resID, cipher, mount string) (done func() error, err
 	}
 	if err := m.runWith(pw, extra, append(args, acipher, amount)...); err != nil {
 		_ = os.Remove(amount)
-		return nil, fmt.Errorf("gocryptfs view of %s: %w", resID, err)
+		return nil, fmt.Errorf("gocryptfs view of %s: %w", resID, mountLimitErr(err))
 	}
 	return func() error { return m.takeDown(acipher, amount, busyGrace) }, nil
 }

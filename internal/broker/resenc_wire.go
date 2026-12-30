@@ -247,6 +247,8 @@ func (b *Broker) holdReasonOf(c *registry.Component, dep, pkey string, who *nsPa
 				why = "the vault isn't set up"
 			case b.barrier.Sealed():
 				why = "the vault is sealed"
+			case b.resenc.AtMountLimit(k.DirKey, k.Name):
+				why = resenc.ErrMountLimit.Error()
 			}
 			return "is held: it uses the encrypted resource " + u.Target + ", and " + why
 		case res.Type == "kv":
