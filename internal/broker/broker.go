@@ -293,6 +293,7 @@ type Broker struct {
 	ImportHooks                         // imported tiles: the plane, the source, the update checker (imports.go)
 	dials              dialGate         // the dials people make xbind do: counted, and bounded (dialgate.go)
 	importAlerts       importAlerts     // imported tiles' alerts for their managers (importnotify.go)
+	kernelUse          kernelUse        // which tiles use what the next release refuses them (kerneluse.go)
 	DeploymentAnswers                   // the same, for deployments beyond main (deploydata.go)
 	starting           startingVersions // the versions deploys are starting (startregs.go)
 }
@@ -489,6 +490,7 @@ func (b *Broker) Register(srv *server.Server) {
 	b.registerTileLimits(srv)    // GET/POST/DELETE /limits, POST /limits/dismiss (D203; tilelimits_api.go)
 	b.registerSessionLimits(srv) // GET/PUT /limits/sessions… (D320; sessionlimits_api.go)
 	b.registerTileNames(srv)     // GET /tile-names, POST /tile-names/assign|release (tilenames.go)
+	b.registerKernelUse(srv)     // GET /kernel-use, POST /kernel-use/dismiss (kerneluse.go)
 	b.registerTileDelete(srv)    // deleting a tile, its records, a restore (tiledelete.go, D351)
 	b.registerImports(srv)       // GET /imports/resolve, POST /imports, GET /imports (imports.go)
 	// POST /imports/attach (imports_attach.go, D292)

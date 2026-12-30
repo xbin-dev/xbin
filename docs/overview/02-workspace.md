@@ -140,7 +140,9 @@ model itself.
 | `.xbin/run` → | **symlink to a tmpfs run dir** holding `gateway.sock` and each backend's per-generation listen socket |
 | `.xbin/log/<comp~key>.log` | backend stdout/stderr (`bx logs`, the terminal window's logs dock) |
 | `.xbin/build/<comp~key>/bin` | Go build outputs |
-| `.xbin/cache/` | shared build caches (`go-build`) |
+| `.xbin/cache/tile/<comp~key>/` | a Go tile's own build and module caches (`go-build/`, `mod/`), its builds' `go.work` (`work/`) and what its last build read (`built.json`): a start builds nothing while that is as it was ([03-components.md](03-components.md)) |
+| `.xbin/cache/go-shared/` | Go's library and SQLite's packages, compiled once for every tile; xbind's own, read-only in every build ([../isolation.md](../isolation.md) §Confined tool runs) |
+| `.xbin/cache/go-build/` | the one build cache of a workspace without isolation |
 | `.xbin/env/<comp~key>/<hash>/` | built `setup` environment layers, keyed by script+rootfs hash |
 | `.xbin/term/<key>/` | persistent per-tile terminal dev layers (overlay upper + base-image pin). Keyed by tile, **not** by user — shared across every user's terminals on that tile ([09-terminals.md](09-terminals.md) §How tiles and terminals share the filesystem) |
 | `.xbin/sbx/<key>/<name>.<uid>/` | a tile sandbox's state (D120): its upper or VM disk under `cur/`, its snapshots — sandbox-written, so xbind only measures, copies and removes it in a throwaway confined sandbox. `.xbin/sbx/<key>/.trash/` is deleted or reset state waiting for that removal |

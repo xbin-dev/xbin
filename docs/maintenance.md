@@ -407,6 +407,36 @@ beyond that:
   test (`TestAsUserKeepsUndumpable`) to RUN and pass; it needs a user
   namespace with a uid range and the module proxy.
 
+### `make torn`: encrypted databases after a power cut
+
+gocryptfs rewrites a block of 4,096 bytes as one piece where SQLite wrote a
+few, so a power cut in the middle leaves a block that can't be read, and
+SQLite has no answer to that. `test/torn` (a Go module of its own) decides
+whether a gocryptfs brings databases back: it records every write the
+program makes while SQLite works on a volume, makes the folders that a cut
+at each moment could have left on ext4 or xfs, and opens each with the real
+program and SQLite. What it assumes of the disk, what the columns of its
+report mean and what it doesn't cover is in its `README.md`.
+
+- `make torn` is the short run, which `make integration` has as the suite
+  `torn`, together with two checks of the judge itself: without encryption
+  no state may be bad, and two cures that are known to be wrong must be
+  found. The suite skips without FUSE, user namespaces or gocryptfs.
+- `make torn TORN=-full` is all of it: every journal mode, page sizes from
+  1,024 to 65,536 bytes, transactions larger than SQLite's cache, a second
+  cut while the first is being put right. Run it before a change ships to
+  `hack/gocryptfs-patches/`, to gocryptfs's or go-fuse's version, or to how
+  a volume is mounted, with the last release's program as
+  `XBIN_GOCRYPTFS_STOCK`: that one must still read every volume, going back
+  to it and forward again must do no harm, and the report says how many
+  syncs a commit takes more than with it. A second time with
+  `TORN='-full -single-tenant'` for the volumes of tiles that run containers.
+  The machine should have nothing else to do meanwhile.
+- What xbind does with a volume before it mounts it (`internal/resenc`) is
+  copied in `test/torn/program.go`; a change to it belongs there too.
+- `make torn TORN='-full -keep DIR'` keeps bad states and prints, for each,
+  the line that judges it again.
+
 ### The gocryptfs build is pinned, and a release fails without its pins
 
 `hack/build-gocryptfs.sh` builds the binary that holds people's keys:
@@ -791,6 +821,86 @@ masters' path data (`XbinBrandPaths` in the renderer's model) and its icon's
 layers are the master's b and x; `BrandMastersTests` checks both against
 `plans/brand/marks/` (D185). A swap of the wordmark (A for B) changes all of
 these together.
+
+## Go builds of tiles: when they run, and the shared Go caches
+
+A tile's Go backend is built in a sandbox (`internal/runner/build.go`,
+[isolation.md](/docs/isolation.md) → Confined tool runs). Two things keep that
+from costing more than it must.
+
+**No build where nothing has changed** (`uptodate.go`, `buildreads.go`). After
+a build that went well xbind writes down what it read, in
+`.xbin/cache/tile/<key>/built.json`: each file and directory with its size,
+times and inode, the go.work, the toolchain, the settings and the binary. The
+list is the go command's own (`go list -deps`, run beside the build). A start
+looks at all of it again, about 1 ms for a small tile and 5 for one of a
+thousand files, and builds only when something isn't as it was. Rules for
+whoever touches it:
+
+- *In doubt, build.* What can't be read, listed or parsed, a link in a tile, a
+  `GOFLAGS` flag that `plainSettings` doesn't know: such a tile builds at each
+  start, as all did. A file that changed during the build, or in the 50 ms
+  before it (three seconds where its time has no fraction: a file system that
+  counts in seconds), isn't written down: the build may have read it before.
+- *Whatever else a build comes to read has to be added* to `readsOf`, with a
+  case in `TestNoBuildWhereNothingChanged`: what is missing there is a tile
+  that goes on with its old code.
+- A version that doesn't start drops what is written down (`doubtBuild`), so the
+  next start asks the go command again.
+
+xbind's log says for each build what had changed (`go build … changed=…`), and
+for one that isn't written down why. `XBIN_GO_BUILD=always` has every start
+build.
+
+**Shared caches** (`sharedcache.go`, `gocaches.go`, `internal/gocache`). Go's
+library, and SQLite's packages in the version [resources.md](/docs/resources.md)
+names, are compiled once for the server:
+
+| in `.xbin/cache/go-shared/` | | size |
+|---|---|---|
+| `library-<go>/` | a build cache with all of Go's library | 170 MB |
+| `sqlite-<version>/` | one version of SQLite: the `go.mod` and `go.sum` it is made from, whose hash is its name, and its sources (`mod/`, a module cache) | 290 MB |
+| `sqlite-<version>/go-build-<go>/` | what those compile to: a build cache beside the library's | 60 MB |
+
+- **Made by xbind itself**, 20 s after a start that finds a part missing, for
+  the Go that builds and the operator's `GOFLAGS`, `GOAMD64`, `GOARM64` and
+  `GOEXPERIMENT`, which `<go>` stands for: confined runs that are given nothing
+  of the workspace, behind everything else (nice 19, first to go when memory
+  runs out, in a cgroup leaf of the least weight where cgroups are delegated).
+  SQLite's sources come from the host's module cache, or from the operator's
+  `GOPROXY` (Go's own where none is set) where they aren't in it.
+  Compiling the library takes 33 s of processor time on a fast machine and
+  SQLite 15 s, and the largest compiler holds 600 MB of memory; with less than
+  that free (1 GB for SQLite), or less than 3 GB on the drive, it waits. A part
+  that can't be made, for instance without a network for SQLite's sources, is
+  tried again after ten minutes, then ever more rarely. Builds go on without it
+  meanwhile. After an update of the host's Go what the old one compiled is made
+  anew, without a network, and then removed.
+- **Used through `bx __go-cache`**, which the go command runs in place of its
+  cache (`GOCACHEPROG`, Go 1.24 and later): it answers from the shared caches,
+  then from the tile's own, and writes into the tile's own alone, in the go
+  command's own layout. It drops there what wasn't used for five days, as the
+  go command does by itself.
+- **The modules' path is part of what is compiled.** SQLite's packages are
+  shared because every build sees its modules at `/gomod`. A tile that has a
+  cache from before keeps the path it had (`modules.json` beside its caches),
+  or an upgrade would compile the modules of every tile again; it moves when
+  another Go builds. `TestSharedGoKeepsAnOldTilesCache` watches over that.
+- **A tile whose go.mod files require SQLite's modules and nothing else** reads
+  them from here and has no copies of its own. So a version of SQLite is never
+  removed: when a later xbind names another one, tiles with the one before go on
+  being built from it, on a server without a network too
+  (`TestSharedGoOutlivesAVersion`).
+- **Another version of SQLite**: change it in `builtin-templates/agent/go.mod.tile`
+  and its `go.sum`, copy the lines into `internal/runner/sqlite/go.mod.txt` and
+  `go.sum.txt`, and name it in `docs/resources.md` and in
+  `workspace-template/AGENTS.md`; `TestOneSQLite` compares them. Each server then
+  has both, 350 MB more.
+
+All of it can be deleted while xbind is stopped, and is made again; for SQLite's
+sources that takes a network, and so does the next build of a tile that uses
+them. `XBIN_GO_CACHE=own` has each tile use its own caches alone, and makes no
+shared ones.
 
 ## Editing the scaffold: the dev overlay
 
