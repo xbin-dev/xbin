@@ -169,7 +169,8 @@ type surfaceChild struct {
 
 // startSurfaceChild runs ops in a child. env may ask for: PLAIN=1, no filter
 // at all; OUTER=1, somebody else's listener above; LOOP=1, Surface.EventLoop;
-// STEP=1, a call only when told (step).
+// FULL=1, few descriptors may be on their way; STEP=1, a call only when told
+// (step).
 func startSurfaceChild(t *testing.T, ops string, env ...string) *surfaceChild {
 	t.Helper()
 	parent, child, err := socketpair()
@@ -591,6 +592,33 @@ func TestSurfaceNoRoomForAListener(t *testing.T) {
 	}
 }
 
+// A backend whose listener can't be handed over starts all the same: the kernel
+// answers its calls. It refuses a descriptor when more of the user's are on
+// their way than the sender may have open, so another tile could keep every
+// start from working.
+func TestSurfaceNotHandedOver(t *testing.T) {
+	skipUnwatchable(t)
+	if os.Geteuid() == 0 {
+		t.Skip("the kernel doesn't count what root has on its way")
+	}
+	way, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(way[0])
+	defer unix.Close(way[1])
+	if err := unix.Sendmsg(way[0], []byte{0}, unix.UnixRights(slices.Repeat([]int{way[0]}, 2*fewFiles)...), nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	c := startSurfaceChild(t, "ring alg unshare inet", "FULL=1")
+	if got, want := c.answers(4), []string{"ENOSYS", "ENOSYS", "ENOSYS", "ok"}; !slices.Equal(got, want) {
+		t.Errorf("with a listener nobody got: %q, want %q", got, want)
+	}
+}
+
+// fewFiles is how many a child may have open with FULL=1.
+const fewFiles = 32
+
 // While calls wait xbind looks for the next one only with one taken up: the
 // kernel looks at two of them then, and at all that wait otherwise. (Four
 // thousand processes that asked at once took five seconds of processor.)
@@ -826,8 +854,14 @@ func TestSurfaceChild(t *testing.T) {
 			}
 			_, _ = unix.FcntlInt(uintptr(l), unix.F_SETFD, 0)
 		}
+		if os.Getenv("FULL") != "" {
+			if err := unix.Setrlimit(unix.RLIMIT_NOFILE, &unix.Rlimit{Cur: fewFiles, Max: fewFiles}); err != nil {
+				say("rlimit: %v", err)
+				return
+			}
+		}
 		if err := installBackendSeccomp(&Spec{SurfaceFD: 3, Surface: &Surface{EventLoop: os.Getenv("LOOP") != ""}}); err != nil {
-			say("can't: %v", err)
+			say("no start: %v", err)
 			return
 		}
 		say("exec: %v", unix.Exec("/proc/self/exe", os.Args, append(os.Environ(), "FILTERED=1")))

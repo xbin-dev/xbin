@@ -151,9 +151,15 @@ func installBackendSeccomp(s *Spec) error {
 			return surfaceProgram(arch, backendDeny(), s.Surface != nil && s.Surface.EventLoop)
 		})
 		if err == nil {
-			defer unix.Close(l)
-			// not handed over, nobody answers: then rather no start
-			return must(sendFD(s.SurfaceFD, l), "hand xbind the filter's listener")
+			// Not handed over, nobody has it: the kernel answers for xbind then
+			// (ENOSYS). No reason not to start: how many descriptors may be on
+			// their way is counted for all processes of a user, so any other
+			// sandbox can keep this one's from getting through.
+			if err := sendFD(s.SurfaceFD, l); err != nil {
+				fmt.Fprintln(os.Stderr, "sandbox-init: io_uring, AF_ALG sockets and user namespaces fail here until the next start, xbind can't be asked about them:", err)
+			}
+			unix.Close(l)
+			return nil
 		}
 		dbg(s.Debug, "no questions to xbind: %v", err)
 		_ = unix.Sendmsg(s.SurfaceFD, []byte{'n'}, nil, nil, 0) // none comes
