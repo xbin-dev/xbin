@@ -476,6 +476,70 @@ func TestARequestGoesThroughNoListOfTheWorkspace(t *testing.T) {
 	}
 }
 
+// Everybody who reads the manifest reads the same one until it changes: what
+// lists, previews and starts do with their answers leaves it as it is, the order
+// of its rows too.
+func TestReadersLeaveTheManifestAsItIs(t *testing.T) {
+	b := grantWorld(t, 5)
+	if err := b.Reg.MutateWorkspace(func(ws *registry.WorkspaceManifest) {
+		slices.Reverse(ws.Grants)
+		ws.Grants = append(ws.Grants, registry.Grant{From: "apps/t3", Target: "cap:sandboxes", Role: "writer"}, registry.Grant{From: "apps/t0", Target: "apps/t1", Role: "writer"},
+			registry.Grant{From: "apps/gone", Target: "res:apps/t1/kv", Role: "reader"}, registry.Grant{From: "apps/t0", Target: "code:apps/t2", Role: "reader"})
+		ws.Bindings = map[string]map[string]registry.Binding{"apps/t4": {"b": registry.BindTo("apps/t2", "apps/t1"), "a": registry.BindTo("internet")}, "apps/t1": {"web": {{Ref: "runtime", Host: "b.example.com"}, {Ref: "runtime", Host: "a.example.com"}}}}
+		ws.IfaceInstances = map[string]map[string]string{"apps/t2": {"z": "/z", "a": "/a"}}
+		ws.IngressHosts = map[string][]string{"apps/t1": {"z.example.com", "a.example.com"}}
+		ws.Lifecycle = map[string]string{"apps/t2": registry.StateDisabled}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	text := func() string {
+		data, err := json.MarshalIndent(b.Reg.Workspace(), "", " ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	was := text()
+	views, _ := b.Reg.WorkForTests()
+	check := func(what string) {
+		t.Helper()
+		if now := text(); now != was {
+			t.Errorf("%s changed the manifest everybody reads:\n%s\nit was\n%s", what, now, was)
+			was = now
+		}
+	}
+	owner := auth.Principal{Owner: true}
+	for _, get := range []struct {
+		url string
+		h   http.HandlerFunc
+	}{
+		{"/grants", b.apiGrantsList}, {"/grants?sealed=1", b.apiGrantsList}, {"/bindings", b.apiBindingsList}, {"/auth-overview", b.apiAuthOverview},
+		{"/auth-overview?sealed=1", b.apiAuthOverview}, {"/resources", b.apiResources}, {"/ingress-routes", b.apiIngressRoutes}, {"/alerts", b.apiAlerts},
+		{"/net-sets", b.apiNetSetsList}, {"/access-matrix", b.apiAccessMatrix}, {"/owner/preview?component=apps/t0&to=user:x", b.apiOwnerPreview},
+		{"/partitions", b.apiPartitionsList}, {"/agent-levels?tile=apps/t0", b.apiAgentLevelsGet},
+	} {
+		call(t, get.h, owner, http.MethodGet, get.url, "", nil)
+		check("GET " + get.url)
+	}
+	for _, c := range b.Reg.Components() {
+		_, _ = b.EnvFor(c), b.tileEdges(c)
+		_ = b.NetProviderRoster(c)
+		_ = b.TileStanding(owner, c.Path, true)
+		_ = b.pathLeftovers(c.Path, "user:x", "x")
+		_ = b.powerOf(c.Path)
+		check("what " + c.Path + " starts with and holds")
+	}
+	b.Provision()
+	b.RefreshPending()
+	b.capSweep()
+	_, _ = b.heldPower()
+	_, _ = b.InertNetBindings(), b.IngressRoutes()
+	check("what a save asks for")
+	if n, _ := b.Reg.WorkForTests(); n != views {
+		t.Errorf("the manifest was made %d times more: the one looked at wasn't everybody's", n-views)
+	}
+}
+
 // A grant that a person takes away is over with the next call, while calls
 // are on their way, and one they give holds from the next. (With -race.)
 func TestARevokeHoldsFromTheNextCall(t *testing.T) {
