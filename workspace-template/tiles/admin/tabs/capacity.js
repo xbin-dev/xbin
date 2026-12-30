@@ -11,7 +11,7 @@ const gauge = (g) => html`<div class="cap-g ${g.tone}" data-cap=${g.id} data-cap
     aria-valuemin="0" aria-valuemax="100" aria-valuenow=${Math.round(g.fill * 100)} aria-valuetext=${g.aria} title=${g.title}>
   <div class="cap-h"><span class="l">${g.label}</span><span class="v"><b>${g.now}</b>${g.of ? html` <span>/ ${g.of}</span>` : nothing}</span></div>
   <div class="cap-b ${g.open ? 'open' : ''}" aria-hidden="true">
-    <div class="cap-t"><i class="f" style=${`width:${pct(g.fill)}`}></i>${g.rest ? html`<i class="f rest" style=${`left:${pct(g.fill)};width:${pct(g.rest)}`}></i>` : nothing}</div>
+    <div class="cap-t"><i class="f" style=${g.fill ? `width:${pct(g.fill)}` : 'width:0;min-width:0'}></i>${g.rest ? html`<i class="f rest" style=${`left:${pct(g.fill)};width:${pct(g.rest)}`}></i>` : nothing}</div>
     ${g.mark === null ? nothing : html`<i class="m ${g.markTone}" style=${`left:${pct(g.mark)}`}></i>`}
   </div>
   <div class="cap-w">${g.highs.map((h) => html`<span title=${h.title || nothing}>${h.words}</span>`)}${g.hits

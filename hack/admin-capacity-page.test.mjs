@@ -147,6 +147,7 @@ for (const width of [1280, 390]) {
           assert.ok(g.l >= m.block.l - 1 && g.r <= m.block.r + 1, `${at} leaves the block`);
           assert.doesNotMatch(g.words, /·/);
           for (const f of g.fills) assert.ok(f.l >= g.track.l && f.r <= g.track.r + 1, `${at}: a fill leaves the bar`);
+          assert.equal(g.fills[0].w > 0, CAPS[cap][g.id].now > 0, `${at}: nothing fills nothing, and little is seen`);
           if (g.mark) assert.ok(g.mark.l >= g.track.l - 2 && g.mark.r <= g.track.r + 2, `${at}: the mark leaves the bar`);
         }
         colours[cap] = Object.fromEntries(m.gauges.map((g) => [g.id, g.colour]));
