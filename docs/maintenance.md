@@ -830,12 +830,12 @@ names, are compiled once for the server:
   `GOEXPERIMENT`, which `<id>` stands for: a confined run that is given nothing
   of the workspace, behind everything else (nice 19, first to go when memory
   runs out, in a cgroup leaf of the least weight where cgroups are delegated).
-  It takes 33 s and 15 s of processor time on a fast machine and up to 600 MB of
-  memory; with less than that free (1 GB for SQLite), or less than 3 GB on the
-  drive, it waits. One that can't be made, for instance without a network for
-  SQLite's sources, is tried again after ten minutes, then ever more rarely.
-  Builds go on without it meanwhile. After an update of the host's Go the new
-  ones are made and the old ones removed.
+  It takes 33 s and 15 s of processor time on a fast machine, and the largest
+  compiler holds 600 MB of memory; with less than that free (1 GB for SQLite),
+  or less than 3 GB on the drive, it waits. One that can't be made, for
+  instance without a network for SQLite's sources, is tried again after ten
+  minutes, then ever more rarely. Builds go on without it meanwhile. After an
+  update of the host's Go the new ones are made and the old ones removed.
 - **Used through `bx __go-cache`**, which the go command runs in place of its
   cache (`GOCACHEPROG`, Go 1.24 and later): it answers from the shared caches,
   then from the tile's own, and writes into the tile's own alone, in the go
