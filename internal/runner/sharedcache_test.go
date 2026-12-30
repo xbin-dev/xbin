@@ -185,6 +185,23 @@ func TestCachesOfABuild(t *testing.T) {
 	}
 }
 
+// A workspace that is itself where builds see their modules: they would hide
+// it, so its tiles have them at their caches' own path.
+func TestModulesAreNotOverTheWorkspace(t *testing.T) {
+	if _, err := hostToolchain(); err != nil {
+		t.Skip("no go:", err)
+	}
+	confine.Configure(t.TempDir())
+	defer confine.Configure("")
+	for root, constant := range map[string]bool{t.TempDir(): true, modulesPath: false, modulesPath + "/ws": false} {
+		r := &Runner{Root: root, Isolate: true}
+		gocache, _ := goCaches(root, "apps/x")
+		if u, put := r.cachesFor(gocache, nil); u.constant != constant || put == nil || put.At == modulesPath != constant {
+			t.Errorf("a workspace at %s: %+v, written down %+v", root, u, put)
+		}
+	}
+}
+
 func TestGoAtLeast(t *testing.T) {
 	for v, want := range map[string]bool{"go1.24": true, "go1.24.5": true, "go1.23.9": false, "go1.27.5-X:nodwarf5": true, "go1.100": true,
 		"go1.9": false, "devel go1.28-0123abc": false, "": false, "go2.0": false, "go1.25rc1": true} {

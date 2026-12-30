@@ -172,6 +172,9 @@ func (r *Runner) cachesFor(gocache string, w *deps.Work) (u cacheUse, put *modul
 		return cacheUse{}, nil
 	}
 	p, known := placeOf(gocache, tc.version)
+	if within(r.Root, modulesPath) {
+		p.At = "" // the workspace is there itself, and the modules would hide it
+	}
 	if !known {
 		put = &p
 	}
