@@ -42,11 +42,12 @@ is a cut connection, as before, never a short answer that reads as whole.
 `/api/<tile>/` and a sandbox's ports alike: each piece is sent on when it
 arrives. One case waits, and never longer than 10 ms: an answer that
 declares a `Content-Length` of at most 32 KiB is sent whole, or with what
-came of it by then. xbind does not compress any of it (an answer cannot be
-told from a stream). A backend that wants its answers compressed does it
-itself; its `Content-Encoding` is passed through. Calls on the gateway
-socket (`$XBIN_GATEWAY`) and on the ingress listener are not compressed
-either.
+came of it by then. Name a `Content-Type`: an answer without one of a few KB
+goes on without, a longer one usually gets one by the look of its beginning.
+xbind does not compress any of it (an answer cannot be told from a stream).
+A backend that wants its answers compressed does it itself; its
+`Content-Encoding` is passed through. Calls on the gateway socket
+(`$XBIN_GATEWAY`) and on the ingress listener are not compressed either.
 
 What a client decodes is the plain answer: the same status, header and
 bytes. On a compressed answer `Content-Length` is the compressed length
