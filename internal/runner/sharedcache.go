@@ -100,7 +100,7 @@ type shared struct {
 	fill   func(name, temp string) error // stands in for what fills one, in tests
 
 	making sync.Mutex           // one at a time makes them: the background, or a build that waits for them
-	hurry  bool                 // a build waits (awaitShared); under making, as what follows
+	hurry  atomic.Bool          // a build waits (awaitShared); set under making, as what follows
 	spare  func() bool          // …and has a program to go on with
 	failed map[string]time.Time // what couldn't be made at the last try, and when that was
 }
@@ -268,10 +268,20 @@ func (r *Runner) StopBuilds() {
 
 // sharedWait is how long a build waits for the shared caches at most, and how
 // long one that is waited for may take: as long as a build. The library is there
-// after half a minute, on a slow processor that others share after more than
-// five, and who gives up compiles the same for itself. What has to be downloaded
-// can never come: that much is waited for. (Variables for the tests.)
-var sharedWait, sourcesWait = 20 * time.Minute, 5 * time.Minute
+// after half a minute, on a slow processor that others share after more than five,
+// and who gives up compiles the same for itself. sharedShort is for what may never
+// come: a download, and what the background is making, which a busy server gives
+// little of its processors to. (Variables for the tests.)
+var sharedWait, sharedShort = 20 * time.Minute, 5 * time.Minute
+
+// patience is how long a build waits for who is making something now: another
+// build, or the background.
+func (s *shared) patience() time.Duration {
+	if s.hurry.Load() {
+		return sharedWait
+	}
+	return sharedShort
+}
 
 // awaitShared has made, and waits for, what of the shared caches a build would
 // otherwise compile for itself, one that begins with an empty cache of its own
@@ -288,16 +298,21 @@ func (r *Runner) awaitShared(needs []string, spare func() bool) error {
 	if s.ctx == nil {
 		return nil
 	}
-	for until := time.Now().Add(sharedWait); r.lacks(needs) && time.Now().Before(until) && s.ctx.Err() == nil; {
+	for began := time.Now(); r.lacks(needs) && time.Since(began) < sharedWait && s.ctx.Err() == nil; {
 		if !s.making.TryLock() {
+			if time.Since(began) > s.patience() {
+				break
+			}
 			time.Sleep(200 * time.Millisecond) // and look again: what this one needs is there before the rest
 			continue
 		}
 		leave, err := buildRoom(s.ctx.Done(), true)
 		if err == nil {
-			s.hurry, s.spare = true, spare
+			s.spare = spare
+			s.hurry.Store(true)
 			err = r.makeParts(s.ctx, func(requires []string, _ bool) bool { return namesSQLite(needs, requires) })
-			s.hurry, s.spare = false, nil
+			s.hurry.Store(false)
+			s.spare = nil
 			leave()
 		}
 		s.making.Unlock()
@@ -414,18 +429,18 @@ const sharedDisk = 3 << 30
 // drive.
 func (r *Runner) makeOne(ctx context.Context, name string, mem int64, fill func(temp string) error) error {
 	s := &r.builds.shared
-	if at, ok := s.failed[name]; ok && s.hurry && time.Since(at) < sharedAgain {
+	if at, ok := s.failed[name]; ok && s.hurry.Load() && time.Since(at) < sharedAgain {
 		return errors.New("it couldn't be made a while ago")
 	}
-	if !s.hurry {
+	if !s.hurry.Load() {
 		mem += mem / 2
 	}
-	if short := s.shortOf(mem); short != nil && (!s.hurry || s.spare()) {
+	if short := s.shortOf(mem); short != nil && (!s.hurry.Load() || s.spare()) {
 		return short
 	}
 	dir := r.sharedDir()
 	var fs unix.Statfs_t
-	if err := unix.Statfs(dir, &fs); err == nil && !s.hurry && int64(fs.Bavail)*int64(fs.Bsize) < sharedDisk {
+	if err := unix.Statfs(dir, &fs); err == nil && !s.hurry.Load() && int64(fs.Bavail)*int64(fs.Bsize) < sharedDisk {
 		return fmt.Errorf("%d MB are free on the drive, it waits for %d", int64(fs.Bavail)*int64(fs.Bsize)>>20, sharedDisk>>20)
 	}
 	temp := sharedNew + util.RandomToken(6)
@@ -566,7 +581,7 @@ func (r *Runner) runSQLite(ctx context.Context, tmp string, mod, sum []byte, cmd
 	cmd.Dir = filepath.Join(src, "m")              // bind-ok: a directory xbind made under .xbin/cache/go-shared
 	cmd.Binds = append(cmd.Binds, confine.RW(src)) // bind-ok: the same
 	procs := max(1, min(runtime.NumCPU()/2, 8))
-	if r.builds.shared.hurry {
+	if r.builds.shared.hurry.Load() {
 		procs = min(runtime.NumCPU(), 16)
 	}
 	return r.runShared(ctx, tmp, procs, cmd, append(env, "GOWORK="+filepath.Join(src, "go.work"))...)
@@ -595,10 +610,10 @@ func (r *Runner) runShared(ctx context.Context, tmp string, procs int, cmd confi
 		return err
 	}
 	how, weight, limit := behind, int64(1), time.Hour
-	if r.builds.shared.hurry { // …and not behind them where a build has it made
+	if r.builds.shared.hurry.Load() { // …and not behind them where a build has it made
 		how, weight, limit = `exec "$0" "$@"`, 0, sharedWait
 		if cmd.Net != confine.NetNone {
-			limit = sourcesWait
+			limit = sharedShort
 		}
 	}
 	at := strconv.Itoa(procs)

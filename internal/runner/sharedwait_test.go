@@ -115,15 +115,25 @@ func TestNobodyWaitsInVain(t *testing.T) {
 		t.Errorf("tried %d times", n)
 	}
 
-	was := sharedWait
-	defer func() { sharedWait = was }()
-	sharedWait = time.Millisecond
+	was, short := sharedWait, sharedShort
+	defer func() { sharedWait, sharedShort = was, short }()
 	tries.Store(0)
 	r.builds.shared.making.Lock() // (another is at it, and takes its time)
-	_ = r.awaitShared(nil, noProgram)
+	for _, hurry := range []bool{false, true} {
+		r.builds.shared.hurry.Store(hurry) // the background, or for a build
+		sharedWait, sharedShort = was, short
+		if long := r.builds.shared.patience() > short; long != hurry {
+			t.Errorf("for a build: %v, waited for longer: %v", hurry, long)
+		}
+		sharedWait, sharedShort = time.Hour, time.Millisecond
+		if hurry {
+			sharedWait = time.Millisecond
+		}
+		_ = r.awaitShared(nil, noProgram)
+	}
+	r.builds.shared.hurry.Store(false)
 	r.builds.shared.making.Unlock()
-
-	sharedWait = time.Hour
+	sharedWait, sharedShort = time.Hour, time.Hour
 	r = &Runner{Root: t.TempDir(), Isolate: true}
 	r.SetSharedGo(SharedGo{Bx: "/i/bx"})
 	if !r.lacks(nil) {

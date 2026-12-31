@@ -891,7 +891,8 @@ programs use of Go's library, and SQLite's packages in the version
   has gone well (`full` in `modules.json`). The first of them has made what it
   lacks, with all processors, and the others wait for that, 20 minutes at most: a
   busy server with one processor needs more than five for Go's library, and who
-  gives up has the same to compile. What has to be downloaded gets five.
+  gives up has the same to compile. What has to be downloaded gets five, and so
+  does what the background is at, behind everything else.
   Without it each tile compiles Go's library for itself. A server with four
   processors and 4 GB ended 14 compilers for want of memory at such a start with
   25 tiles, and half of the tiles stayed down; one with two and 2 GB answered for

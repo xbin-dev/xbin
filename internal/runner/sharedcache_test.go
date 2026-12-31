@@ -457,7 +457,8 @@ func TestSharedCacheNeedsRoom(t *testing.T) {
 		{500, true, true, ""},
 	} {
 		free = c.free << 20
-		r.builds.shared.hurry, r.builds.shared.spare = c.hurry, func() bool { return c.program }
+		r.builds.shared.hurry.Store(c.hurry)
+		r.builds.shared.spare = func() bool { return c.program }
 		if err := r.makeOne(t.Context(), "library-1", 400<<20, made); c.want == "" && err != os.ErrExist || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
 			if err != nil && strings.Contains(err.Error(), "free on the drive") {
 				t.Skip(err)
@@ -466,7 +467,7 @@ func TestSharedCacheNeedsRoom(t *testing.T) {
 		}
 		r.builds.shared.failed = nil
 	}
-	r.builds.shared.hurry = false
+	r.builds.shared.hurry.Store(false)
 	free = 0 // unknown
 	fails := func(temp string) error {
 		putIn(t, filepath.Join(r.sharedDir(), temp), "x", "")
