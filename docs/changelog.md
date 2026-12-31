@@ -129,6 +129,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   block that nobody could read any more, in any file, and SQLite databases in use didn't open again when there was room.
   (On ext4 and XFS the room is asked for first.) Now what was there before stays, and everything goes on when there is
   room; xbind's log says when something waits for that. Make room before you stop xbind then.
+- **Fixed: SQLite could read what had been there before a write**, where another program read the database's journal or log
+  just as SQLite wrote it and a third one then set the file's mode or times (`chmod -R`, `touch`, a backup that puts them
+  back). A rollback wrote it into the database, which was "malformed" then, with no power cut, in every version up to
+  v0.3.111. It takes programs that are at a database's files all the time; `journal_mode=PERSIST` was hit the most.
 - **A folder that was made just before a power cut is there with what was synced in it.** It was gone with everything in
   it, which for a new tile was all it had. A tile whose volume, or a folder whose key, was half made at that moment starts
   and works again; both stayed broken for good. Any gocryptfs still reads the volumes.

@@ -1,0 +1,156 @@
+From: xbin <xbin@xbin.dev>
+Subject: [PATCH] after a file was touched the kernel looks at it anew
+
+Applies on top of 0010, gocryptfs v2.6.1.
+
+The kernel keeps a file's pages in its own memory and drops them when it hears
+that the file was changed. It then drops also a page that a write under way has
+just put there and gocryptfs hasn't got yet. Whoever reads the page in that
+moment gets it as it was before, and the kernel keeps that. The next look at
+the file mends it, for the write has changed the file's time once more.
+
+Not so when somebody sets the file's mode or times first (chmod -R, touch, a
+backup that puts the time of access back): then the kernel takes the new time
+from the answer without a look at its pages, and has the right time and an old
+page from then on. SQLite read such pages in its journal and its log. With
+journal_mode=PERSIST, a program that sets the journal's time of access without
+a pause and others that read the files, 9 to 11 of 40 databases were "malformed"
+within 40 seconds, with the last release as well. With this patch none was, and
+one reader in 80 volumes found an old page (the last paragraph).
+
+So the answer to such a setting has a time that is off by a nanosecond. It holds
+for no time at all: the kernel asks before it tells anybody, finds the real
+time, which is another, and drops the pages it has of the file.
+
+What stays is the kernel's own: when two ask at the same time, the first takes
+the new time and drops the pages after that, and the second may read one of
+them in between. It takes somebody who reads the files without a pause, and it
+was so with every release.
+
+No on-disk format change.
+
+---
+diff --git a/internal/fusefrontend/file_setattr.go b/internal/fusefrontend/file_setattr.go
+index c72f2c6..45c5f33 100644
+--- a/internal/fusefrontend/file_setattr.go
++++ b/internal/fusefrontend/file_setattr.go
+@@ -16,6 +16,7 @@ func (f *File) Setattr(ctx context.Context, in *fuse.SetAttrIn, out *fuse.AttrOu
+ 	if errno != 0 {
+ 		return errno
+ 	}
++	defer touched(out) // xbin
+ 	return f.Getattr(ctx, out)
+ }
+ 
+diff --git a/internal/fusefrontend/node.go b/internal/fusefrontend/node.go
+index dd35ee7..4a4b920 100644
+--- a/internal/fusefrontend/node.go
++++ b/internal/fusefrontend/node.go
+@@ -219,6 +219,7 @@ func (n *Node) Setattr(ctx context.Context, f fs.FileHandle, in *fuse.SetAttrIn,
+ 		f2 := f.(*File)
+ 		return f2.Setattr(ctx, in, out)
+ 	}
++	defer touched(out) // xbin
+ 
+ 	dirfd, cName, errno := n.prepareAtSyscallMyself()
+ 	if errno != 0 {
+diff --git a/internal/fusefrontend/xbin_touched.go b/internal/fusefrontend/xbin_touched.go
+new file mode 100644
+index 0000000..7ed52f9
+--- /dev/null
++++ b/internal/fusefrontend/xbin_touched.go
+@@ -0,0 +1,29 @@
++package fusefrontend
++
++// xbin: after a file's owner, mode or times were set the kernel looks at the
++// file anew.
++//
++// The kernel keeps a file's pages in its own memory. When it hears that the
++// file has another time of change than it had, it drops them, also a page that
++// a write under way has just put there and that hasn't come to us yet. Whoever
++// reads the page then gets it from us as it was before, and the kernel keeps
++// that one. No harm is done by it: the write changes the file's time once more,
++// so the next one who reads drops the old page again.
++//
++// But if somebody sets the owner, the mode or the times of the file first, the
++// kernel takes the file's time from our answer without a look at its pages.
++// From then on it has the right time and the old page. SQLite read such a page
++// in its own log or journal, or in the database, and a rollback or a checkpoint
++// wrote it into the database.
++
++import "github.com/hanwen/go-fuse/v2/fuse"
++
++// touched is called with the answer to such a setting. The time in it is off by
++// a nanosecond, so the kernel finds another one when it asks the next time, and
++// drops the pages. That is before anybody is told the time: an answer to a
++// setting holds for no time at all.
++func touched(out *fuse.AttrOut) {
++	if out.IsRegular() {
++		out.Mtimensec ^= 1
++	}
++}
+diff --git a/internal/fusefrontend/xbin_touched_test.go b/internal/fusefrontend/xbin_touched_test.go
+new file mode 100644
+index 0000000..246f600
+--- /dev/null
++++ b/internal/fusefrontend/xbin_touched_test.go
+@@ -0,0 +1,59 @@
++package fusefrontend
++
++import (
++	"os"
++	"syscall"
++	"testing"
++	"time"
++
++	"github.com/hanwen/go-fuse/v2/fs"
++	"github.com/hanwen/go-fuse/v2/fuse"
++)
++
++// The answer to whoever sets a file's owner, mode, times or length has another
++// time of change than the file, and holds for no time at all: the kernel takes
++// it without a look at the pages it has of the file, and has to ask again.
++// What a program is told, and what is on the disk, is the real one. (What the
++// kernel makes of it is in internal/resenc: that needs a mount.)
++func TestXbinWhoTouchesAFileIsToldAnotherTime(t *testing.T) {
++	rn := newVolume(t, t.TempDir(), Args{})
++	put(t, rn, "x", []byte("some text"))
++	n, f := lookupOpen(t, rn, "x")
++	defer f.Release(ctx)
++	if _, errno := rn.Node.Mkdir(ctx, "folder", 0700, &fuse.EntryOut{}); errno != 0 {
++		t.Fatal(errno)
++	}
++	when := time.Date(2026, 12, 31, 11, 0, 0, 999999999, time.UTC)
++	for what, in := range map[string]fuse.SetAttrInCommon{
++		"mode":  {Valid: fuse.FATTR_MODE, Mode: 0640},
++		"owner": {Valid: fuse.FATTR_UID | fuse.FATTR_GID, Owner: fuse.Owner{Uid: uint32(os.Getuid()), Gid: uint32(os.Getgid())}},
++		"times": {Valid: fuse.FATTR_MTIME, Mtime: uint64(when.Unix()), Mtimensec: uint32(when.Nanosecond())},
++		"size":  {Valid: fuse.FATTR_SIZE, Size: 5},
++	} {
++		for _, h := range []fs.FileHandle{f, nil} {
++			var out, is fuse.AttrOut
++			if errno := n.Setattr(ctx, h, &fuse.SetAttrIn{SetAttrInCommon: in}, &out); errno != 0 {
++				t.Fatal(what, errno)
++			}
++			if errno := n.Getattr(ctx, nil, &is); errno != 0 {
++				t.Fatal(errno)
++			}
++			var st syscall.Stat_t
++			must(t, syscall.Stat(cipherPath(t, n), &st))
++			if d := out.ModTime().Sub(is.ModTime()); d != 1 && d != -1 || out.Timeout() != 0 {
++				t.Errorf("%s: the answer's time is %v from the real one, and holds for %v; want a nanosecond, and no time", what, d, out.Timeout())
++			}
++			if !is.ModTime().Equal(time.Unix(st.Mtim.Unix())) || what == "times" && !is.ModTime().Equal(when) {
++				t.Errorf("%s: a program is told %v, the disk has %v", what, is.ModTime(), time.Unix(st.Mtim.Unix()))
++			}
++		}
++	}
++	d := lookup(t, &rn.Node, "folder") // the kernel keeps no pages of a folder
++	var out, is fuse.AttrOut
++	if errno := d.Setattr(ctx, nil, &fuse.SetAttrIn{SetAttrInCommon: fuse.SetAttrInCommon{Valid: fuse.FATTR_MODE, Mode: 0750}}, &out); errno != 0 {
++		t.Fatal(errno)
++	}
++	if errno := d.Getattr(ctx, nil, &is); errno != 0 || !out.ModTime().Equal(is.ModTime()) {
++		t.Errorf("a folder: the answer's time is %v, the real one %v (%v)", out.ModTime(), is.ModTime(), errno)
++	}
++}

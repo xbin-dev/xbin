@@ -31,6 +31,8 @@
 #             a power cut or a kill in the middle of a write takes nothing that
 #             was synced before (-xbin-no-undo switches it off);
 #             and no block of any file stays half written when the disk is full
+#       0011  after a file's mode or times were set the kernel looks at it
+#             anew: else it could keep a page as it was before a write
 #   - go-fuse + hack/gofuse-patches/: the FUSE writeback-cache opt-in the
 #     single-tenant mode uses to batch small writes (go-fuse never wired
 #     the flag upstream). Wired in with a local `replace`.

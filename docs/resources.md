@@ -204,8 +204,9 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   With it a journal that SQLite uses again (`journal_mode=PERSIST`, or a rollback
   journal with `locking_mode=EXCLUSIVE`) is emptied each time SQLite ends or begins
   it, so that nothing of the last transaction is in the way after a power cut. It
-  stays as long as it was and reads as zeros behind what the present transaction has
-  written.
+  stays as long as it was (rounded up to 4,096 bytes) and reads as zeros behind what
+  the present transaction has written, and takes no room for them. So on a full disk
+  such a database can't be written, as one with `journal_mode=DELETE` can't.
 - **On a full disk** a write fails ("no space left on device", SQLite's
   "database or disk is full"), and what was there before stays as it was. Where
   the file system has no room even to put that back (btrfs), gocryptfs keeps it
