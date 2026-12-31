@@ -57,7 +57,7 @@ func (r *Runner) anotherGo(tile string) (was, now, main string, ok bool) {
 func sayWhichGo(tc toolchain) {
 	is, own := goRelease(tc.version), goRelease(runtime.Version())
 	if goAtLeast(is, 0) && deps.GoReleaseLess(is, own) { // (a development version says nothing)
-		slog.Warn("go build: tiles are built with a Go older than xbind's own, whose library has fewer known holes: update it, or remove it where the base image has a newer one", "go", is, "at", tc.goroot, "xbind's", own)
+		slog.Warn("go build: tiles are built with a Go older than xbind's own, whose library has fewer known holes: update it, or remove it where the base image has a newer one (GOTOOLCHAIN, where that names it)", "go", is, "at", tc.goroot, "xbind's", own)
 		return
 	}
 	slog.Info("go build: the Go that tiles are built with", "go", is, "at", tc.goroot)
