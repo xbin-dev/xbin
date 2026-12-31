@@ -82,20 +82,54 @@ func (r *Runner) partBegin(s *state, v *registry.Component) (*registry.Component
 	if f := r.PartitionVolumes; f != nil {
 		volumes = f(v, s.dep)
 	}
-	s.mu.Lock()
-	if s.gone {
-		s.mu.Unlock()
+	if !r.openSpawn(s, pv, volumes) {
 		return nil, stoppedErr(s)
 	}
-	s.pt.spawning, s.pt.volumes = make(chan struct{}), volumes
-	s.mu.Unlock()
+	return pv, nil
+}
+
+// openSpawn opens the window of s's spawn from view pv; false: s was stopped.
+//
+// A stop forgets the state, and the person's next request makes another. If a
+// spawn is still under way for the one before, that is over when this returns:
+// what it started is in the live set by then, where makeWay looks for whatever
+// runs of theirs. (Each is listed before it asks whether it was stopped, so
+// the next one either sees it, or it spawns nothing.)
+func (r *Runner) openSpawn(s *state, pv *registry.Component, volumes int) bool {
+	var before []*state
 	r.mu.Lock()
+	for _, o := range r.parts.spawns {
+		if o.key() == s.key() {
+			before = append(before, o)
+		}
+	}
 	if r.parts.spawns == nil {
 		r.parts.spawns = map[*registry.Component]*state{}
 	}
 	r.parts.spawns[pv] = s
 	r.mu.Unlock()
-	return pv, nil
+
+	s.mu.Lock()
+	gone := s.gone
+	if !gone {
+		s.pt.spawning, s.pt.volumes = make(chan struct{}), volumes
+	}
+	s.mu.Unlock()
+	if gone {
+		r.mu.Lock()
+		delete(r.parts.spawns, pv)
+		r.mu.Unlock()
+		return false
+	}
+	for _, o := range before {
+		o.mu.Lock()
+		window := o.pt.spawning
+		o.mu.Unlock()
+		if window != nil {
+			<-window
+		}
+	}
+	return true
 }
 
 // partSpawned closes the spawn window partBegin opened for view v: the

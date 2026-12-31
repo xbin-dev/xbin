@@ -123,7 +123,7 @@ func holder(c *registry.Component, dep string) string {
 }
 
 // takeVolumes is HoldVolumes for a version of view v of deployment dep. before
-// are the earlier ones of its own that still run. first says that its own
+// are the earlier ones of its own that still run (live.of). first says that its own
 // earlier ones have to let go before it starts; with an error that is all
 // there is in the way.
 func (r *Runner) takeVolumes(v *registry.Component, dep string, before []*instance, wait time.Duration) (hold *VolumeHold, first bool, err error) {
@@ -149,19 +149,6 @@ func (r *Runner) apart(v *registry.Component, before []*instance, hold *VolumeHo
 	return len(before) > 0 && hold != nil && len(hold.Held) > 0 && (r.wantsVM(v) || slices.ContainsFunc(before, r.isVM))
 }
 
-// still are the versions of s that run: the one that serves, and those that
-// others replaced or that somebody ends.
-func (r *Runner) still(s *state) (insts []*instance) {
-	key := s.key()
-	s.mu.Lock()
-	if s.cur != nil {
-		insts = append(insts, s.cur)
-	}
-	s.mu.Unlock()
-	insts = r.andLeaving(insts, func(i *instance) bool { return i.key == key })
-	return slices.DeleteFunc(insts, func(i *instance) bool { return !alive(i) })
-}
-
 // way is what the next version of a state starts with (makeWay).
 type way struct {
 	hold  *VolumeHold
@@ -181,7 +168,7 @@ func (r *Runner) makeWay(s *state, v *registry.Component, cause string, waits fu
 	if err := r.setupFirst(v); err != nil {
 		return w, err
 	}
-	before, wait := r.still(s), modeWait
+	before, wait := r.live.of(s.key()), modeWait
 	if len(before) > 0 {
 		wait = 0 // it is one of these who has it, or that is found out at once
 	}
@@ -216,8 +203,11 @@ func (r *Runner) makeWay(s *state, v *registry.Component, cause string, waits fu
 // mounted is asked for again and again: its window mustn't say each time that
 // it is being built, nor anything be compiled for it.
 func (r *Runner) couldHave(c *registry.Component, s *state, code Code) error {
-	if r.HoldVolumes == nil {
-		return nil
+	s.mu.Lock()
+	gone := s.gone
+	s.mu.Unlock()
+	if gone || r.HoldVolumes == nil {
+		return nil // (gone: its data may be, too, and a mount would make it anew)
 	}
 	v, err := r.viewOf(c, s.dep, code, "")
 	if err != nil {
@@ -226,7 +216,7 @@ func (r *Runner) couldHave(c *registry.Component, s *state, code Code) error {
 	if s.pt != nil {
 		v = partitionView(v, s.pt.part, s.pt.pkey)
 	}
-	before, wait := r.still(s), modeWait
+	before, wait := r.live.of(s.key()), modeWait
 	if len(before) > 0 {
 		wait = 0
 	}
@@ -270,9 +260,9 @@ func (inst *instance) over() {
 }
 
 // stillHas is an error if a volume of inst, a version of view c that has come
-// up, went while it started: a seal takes every view. By now its sandbox has
-// made its binds, and could have bound the view that somebody else had mounted
-// since, in the other mode; it doesn't serve.
+// up or died, went while it started: a seal takes every view. By now its
+// sandbox has made its binds, and could have bound the view that somebody else
+// had mounted since, in the other mode; it doesn't serve.
 func stillHas(c *registry.Component, inst *instance) error {
 	if err := inst.hold.Err(); err != nil {
 		return notHad{fmt.Errorf("component %s is held: %w", c.Path, err)}

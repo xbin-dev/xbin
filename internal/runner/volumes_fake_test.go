@@ -35,6 +35,7 @@ type tileVolumes struct {
 	single bool                   // the mode that versions want
 	refuse func(dir string) error // why the volume at dir can't be had
 	told   func(what string)      // hears of each call, and of what came of it
+	mortal bool                   // views go from under those who have them, by the test's own doing
 	binds  map[*instance][]*resenctest.Bind
 }
 
@@ -190,28 +191,30 @@ func (vs *tileVolumes) view(scopeKey, name string) string {
 // engine's).
 func (vs *tileVolumes) sandboxes(e *engine, ends *func(*instance)) {
 	healthy := e.healthy
+	ended := map[*instance]bool{}
 	e.healthy = func(c *registry.Component, inst *instance) error {
-		if inst.hold != nil {
+		vs.mu.Lock()
+		if inst.hold != nil && !ended[inst] {
 			for _, v := range inst.hold.Held {
 				b, err := vs.k.Bind(v.Dir)
-				if err != nil {
+				if err == nil {
+					vs.binds[inst] = append(vs.binds[inst], b)
+				} else if !vs.mortal {
 					vs.t.Errorf("g%d of %s: %v", inst.gen, c.Path, err)
-					continue
 				}
-				vs.mu.Lock()
-				vs.binds[inst] = append(vs.binds[inst], b)
-				vs.mu.Unlock()
 			}
 		}
+		vs.mu.Unlock()
 		return healthy(c, inst)
 	}
 	*ends = func(inst *instance) {
 		vs.mu.Lock()
 		binds := vs.binds[inst]
 		delete(vs.binds, inst)
+		ended[inst] = true
 		vs.mu.Unlock()
 		for _, b := range binds {
-			if err := b.Write(); err != nil {
+			if err := b.Write(); err != nil && !vs.mortal {
 				vs.t.Errorf("g%d lost its last write: %v", inst.gen, err)
 			}
 			b.Close()

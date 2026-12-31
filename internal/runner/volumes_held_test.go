@@ -6,6 +6,8 @@ package runner
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -268,7 +270,8 @@ func TestOneThatStaysUpWaitsForItsVolumes(t *testing.T) {
 
 // A person's instance: their request says why and is no 502 of the tile's
 // (ErrHeld, boot's partitionRunnerOf), the next one tries, and a version of
-// theirs that serves goes on until the next one can have its volumes.
+// theirs that serves goes on until the next one can have its volumes. What
+// they wait for is no line of the tile's log, and a stop ends it.
 func TestAPersonsVolumeThatCantBeHad(t *testing.T) {
 	w := newPartWorld(t, userOnly, registry.Manifest{})
 	timers := &fakeTimers{}
@@ -281,6 +284,13 @@ func TestAPersonsVolumeThatCantBeHad(t *testing.T) {
 	}
 	vs.behind = func(*registry.Component, string) map[string]ResBind { return map[string]ResBind{canon: {Src: own}} }
 	g := &volRig{vs: vs}
+	log := filepath.Join(w.r.Root, filepath.FromSlash(deploymentLog("apps/x", "main")))
+	if err := errors.Join(os.MkdirAll(filepath.Dir(log), 0o755), os.WriteFile(log, nil, 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	tries := func() []*fakeTimer { // (beside those of the reaper's own)
+		return slices.DeleteFunc(timers.live(), func(t *fakeTimer) bool { return !slices.Contains(startRetryDelays[:], t.d) })
+	}
 
 	can := g.cant()
 	_, err := w.r.EnsurePartition(t.Context(), w.c, "main", "user:ana", StartInteractive)
@@ -294,24 +304,32 @@ func TestAPersonsVolumeThatCantBeHad(t *testing.T) {
 	w.settleParts()
 	can = g.cant()
 	w.r.Changed(w.c)
-	waitFor(t, "a try to be set", func() bool {
-		return slices.ContainsFunc(timers.live(), func(t *fakeTimer) bool { return t.d == startRetryDelays[0] })
-	})
+	waitFor(t, "a try to be set", func() bool { return len(tries()) == 1 })
 	if got := w.ensure("user:ana"); got != "g1" {
 		t.Errorf("a request meanwhile is answered %s", got)
 	}
-	can()
-	for _, timer := range timers.live() {
-		if timer.d == startRetryDelays[0] {
-			timers.fire(w.f, timer)
-		}
+	timers.fire(w.f, tries()[0])
+	w.settleParts()
+	if next := tries(); len(next) != 1 || next[0].d != startRetryDelays[1] {
+		t.Fatalf("after the first try: %+v", next)
 	}
+	can()
+	timers.fire(w.f, tries()[0])
 	w.settleParts()
 	if got := w.ensure("user:ana"); got != "g2" {
 		t.Errorf("once it can be had a request is answered %s", got)
 	}
+	g.cant()
+	w.r.Changed(w.c)
+	waitFor(t, "a try to be set", func() bool { return len(tries()) == 1 })
 	w.settleParts()
 	w.r.StopPartition("apps/x", "main", "user:ana")
+	if left := tries(); len(left) > 0 {
+		t.Errorf("%d tries are set for one who was stopped", len(left))
+	}
+	if b, err := os.ReadFile(log); err != nil || len(b) > 0 {
+		t.Errorf("the tile's log says %q (%v)", b, err)
+	}
 	vs.nobody()
 }
 

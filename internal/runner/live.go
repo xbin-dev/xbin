@@ -94,6 +94,21 @@ func (l *liveSet) leaving(which func(*instance) bool) (out []*instance) {
 	return out
 }
 
+// of are the generations of one deployment, or of one person's partition (key),
+// that run, whatever they are at: the one that serves, one that starts, those
+// that leave. A person's can be another state's: a stop forgets the state, and
+// their next request makes a new one.
+func (l *liveSet) of(key string) (out []*instance) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for inst := range l.insts {
+		if inst.key == key && alive(inst) {
+			out = append(out, inst)
+		}
+	}
+	return out
+}
+
 func (l *liveSet) forget(inst *instance) {
 	l.mu.Lock()
 	delete(l.insts, inst)

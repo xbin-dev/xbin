@@ -45,8 +45,8 @@ func (r *Runner) awaitHealthy(c *registry.Component, inst, old *instance) error 
 	} else {
 		err = waitHealthy(sockOfInst(inst), inst.waitCh, r.healthFor(c), r.waitingOnXbind(inst))
 	}
-	if err == nil {
-		err = stillHas(c, inst)
+	if gone := stillHas(c, inst); gone != nil {
+		return gone // whatever it answered, or died of
 	}
 	if err == nil {
 		err = r.tooBig(c, inst, old)

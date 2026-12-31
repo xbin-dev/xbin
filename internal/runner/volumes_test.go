@@ -13,11 +13,13 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/resenc"
+	"github.com/xbin-dev/xbin/internal/sbx"
 )
 
 var vmMan = registry.Manifest{Runtime: "go", VM: &registry.VMOpt{On: true}}
@@ -53,25 +55,30 @@ func newVolRig(t *testing.T, man registry.Manifest, files ...string) *volRig {
 		}
 		return env
 	}
-	// what startDeployment books of a guest, and gives back at its end
-	start, ends := g.r.engine.start, g.f.ends
-	g.r.engine.start = func(c *registry.Component, bin string, gen int) (*instance, error) {
+	guests(g.r, g.f)
+	return g
+}
+
+// guests has f's generations of a tile whose manifest says so run as VMs: they
+// book what startDeployment books of one, and give it back at their end.
+func guests(r *Runner, f *fakeEngine) {
+	start, ends := r.engine.start, f.ends
+	r.engine.start = func(c *registry.Component, bin string, gen int) (*instance, error) {
 		inst, err := start(c, bin, gen)
-		if err == nil && g.r.wantsVM(c) {
-			g.r.vms.mu.Lock()
-			if g.r.vms.res == nil {
-				g.r.vms.res = map[string]vmRes{}
+		if err == nil && r.wantsVM(c) {
+			r.vms.mu.Lock()
+			if r.vms.res == nil {
+				r.vms.res = map[string]vmRes{}
 			}
-			g.r.vms.res[inst.sock] = vmRes{release: func() {}, leafMiB: 512}
-			g.r.vms.mu.Unlock()
+			r.vms.res[inst.sock] = vmRes{release: func() {}, leafMiB: 512}
+			r.vms.mu.Unlock()
 		}
 		return inst, err
 	}
-	g.f.ends = func(inst *instance) {
-		g.r.vmRelease(inst.sock)
+	f.ends = func(inst *instance) {
+		r.vmRelease(inst.sock)
 		ends(inst)
 	}
-	return g
 }
 
 // dir is the folder of the tile's resource name (it has no scope of its own).
@@ -214,6 +221,76 @@ func TestAGuestStartsBesideNobody(t *testing.T) {
 			}
 			g.expectLog([]string{asks, bld, asks, sp(1), st(2)}, false) // (asked before it is built, too: nothing serves)
 			g.end()
+		})
+	}
+}
+
+// A stop forgets a person's state, and their next request makes a new one. It
+// starts no guest while the one before runs, however far that had come.
+func TestAPersonsGuestStartsBesideNobody(t *testing.T) {
+	for _, stage := range []string{"serves", "starts", "is being spawned"} {
+		t.Run("one that "+stage, func(t *testing.T) {
+			w := newPartWorld(t, userOnly, vmMan)
+			vs := giveVolumes(t, w.r)
+			vs.sandboxes(w.r.engine, &w.f.ends)
+			guests(w.r, w.f)
+			w.r.PartitionEnv = func(*registry.Component, string, string) []string {
+				return []string{"XBIN_RES_DB=" + vs.view("workspace", "db") + "/db.sqlite"}
+			}
+			// g1 stays at that stage, and takes its time to end
+			there, goOn, ends := make(chan struct{}), make(chan struct{}), make(chan struct{})
+			at := func(gen int, now string) {
+				if gen == 1 && now == stage {
+					close(there)
+					<-goOn
+				}
+			}
+			start, healthy, stop := w.r.engine.start, w.r.engine.healthy, w.r.engine.stop
+			var second atomic.Bool
+			w.r.engine.start = func(c *registry.Component, bin string, gen int) (*instance, error) {
+				if gen == 2 {
+					second.Store(true)
+				}
+				inst, err := start(c, bin, gen)
+				at(gen, "is being spawned")
+				return inst, err
+			}
+			w.r.engine.healthy = func(c *registry.Component, inst *instance) error {
+				defer at(inst.gen, "starts")
+				return healthy(c, inst)
+			}
+			w.r.engine.stop = func(inst *instance, d time.Duration) {
+				if inst.gen == 1 {
+					<-ends
+				}
+				stop(inst, d)
+			}
+			first, next := make(chan string, 1), make(chan string, 1)
+			go func() { first <- w.ensure("user:ana") }()
+			if stage == "serves" {
+				<-first
+			} else {
+				<-there
+			}
+			w.r.stopPart(w.state("user:ana"), false) // put out, for want of room
+			go func() { next <- w.ensure("user:ana") }()
+			select {
+			case got := <-next:
+				t.Errorf("answered %s while g1 runs", got)
+				next <- got
+			case <-time.After(50 * time.Millisecond):
+			}
+			if second.Load() {
+				t.Error("g2 started beside g1")
+			}
+			close(ends)
+			close(goOn)
+			if got := <-next; got != "g2" {
+				t.Errorf("at last answered %s", got)
+			}
+			w.settleParts()
+			w.r.StopPartition("apps/x", "main", "user:ana")
+			vs.nobody()
 		})
 	}
 }
@@ -512,33 +589,94 @@ func TestXbindStopsWhileAVolumeIsMounted(t *testing.T) {
 
 // A seal takes every view, whoever has it, and somebody else can have the
 // volume mounted again since, in the other mode. A version that was starting
-// meanwhile may have bound either. It doesn't serve, and is started again.
+// meanwhile may have bound either. It doesn't serve, and is started again. If
+// it died of that, its code isn't at fault: nobody is told that it failed.
 func TestAVolumeThatWentAsItStarted(t *testing.T) {
-	g := newVolRig(t, goMan, "files")
-	bound := g.r.engine.healthy
-	n := 0
-	g.r.engine.healthy = func(c *registry.Component, inst *instance) error {
-		if n++; n > 1 {
-			return bound(c, inst)
+	for name, tc := range map[string]struct {
+		man   registry.Manifest
+		found error // what its health check finds
+	}{
+		"it came up":            {goMan, nil},
+		"it died of it":         {goMan, errExited},
+		"a guest that is stuck": {vmMan, errNeverListened},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newVolRig(t, tc.man, "files")
+			g.r.Sandboxes = sbx.New()
+			bound := g.r.engine.healthy
+			n := 0
+			g.r.engine.healthy = func(c *registry.Component, inst *instance) error {
+				if n++; n > 1 {
+					return bound(c, inst)
+				}
+				g.vs.k.Sealing(true)
+				if err := g.vs.m.UnmountAll(); err != nil {
+					t.Error(err)
+				}
+				g.vs.k.Sealing(false)
+				return errors.Join(g.f.healthy(c, inst), tc.found)
+			}
+			if got := g.ensure(); !strings.HasPrefix(got, "error: component apps/x is held: ") {
+				t.Errorf("answered %s", got)
+			}
+			g.settle()
+			g.expectTape([]string{bs, bo})
+			if got := statusOf(g.r, "apps/x"); got != "idle g1" {
+				t.Errorf("the status: %s", got)
+			}
+			if fails := g.r.Sandboxes.Failures(sbx.Filter{}); len(fails) > 0 {
+				t.Errorf("told of a sandbox that failed: %+v", fails)
+			}
+			if got := g.ensure(); got != "g2" {
+				t.Errorf("the next request is answered %s", got)
+			}
+			g.end()
+		})
+	}
+}
+
+// Without --isolate a version's end isn't that of everything it started: a
+// worker it left behind opens its files by their path, and under a view that
+// went it would find the bare folder and write there, in plain. So the volumes
+// stay when a version is replaced or dies, and go once the tile is stopped:
+// who stops it wants them.
+func TestWithoutASandboxTheVolumesStay(t *testing.T) {
+	h := newHostWorld(t, 0)
+	vs := giveVolumes(t, h.r)
+	h.r.EnvForComponent = func(*registry.Component) []string {
+		return []string{"XBIN_RES_FILES=" + vs.view("workspace", "files")}
+	}
+	stays := func(what string) {
+		t.Helper()
+		vs.m.CloseIdle(time.Now().Add(time.Hour))
+		if n := vs.k.Mounts(); n != 1 || !vs.m.Mounted("workspace", "files") {
+			t.Errorf("%s: the volume was mounted %d times, and is now: %v", what, n, vs.m.Mounted("workspace", "files"))
 		}
-		g.vs.k.Sealing(true)
-		if err := g.vs.m.UnmountAll(); err != nil {
-			t.Error(err)
-		}
-		g.vs.k.Sealing(false)
-		return g.f.healthy(c, inst)
 	}
-	if got := g.ensure(); !strings.HasPrefix(got, "error: component apps/x is held: ") {
-		t.Errorf("answered %s", got)
+	if got := h.ensure(); got != "g1" {
+		t.Fatal(got)
 	}
-	g.settle()
-	if got := statusOf(g.r, "apps/x"); got != "idle g1" {
-		t.Errorf("the status: %s", got)
+	first := h.r.state("apps/x").cur
+	h.r.Changed(h.c)
+	waitUntil(t, "g2 to serve and g1 to end", func() bool { return statusOf(h.r, "apps/x") == "healthy g2" && !alive(first) })
+	stays("a save")
+	second := h.r.state("apps/x").cur
+	_ = second.cmd.Process.Kill()
+	waitUntil(t, "g2's death to be seen", func() bool { return h.r.state("apps/x").idle() })
+	stays("a crash")
+	if got := h.ensure(); got != "g3" {
+		t.Fatal(got)
 	}
-	if got := g.ensure(); got != "g2" {
-		t.Errorf("the next request is answered %s", got)
-	}
-	g.end()
+
+	// a change of the mode has to end every version before, those that are gone
+	// as well
+	vs.mu.Lock()
+	vs.single = true
+	vs.mu.Unlock()
+	h.r.ChangedTile(h.c)
+	waitUntil(t, "g4 to serve", func() bool { return statusOf(h.r, "apps/x") == "healthy g4" })
+	h.r.Stop("apps/x")
+	vs.nobody()
 }
 
 // What names a version to whoever has to wait for it.
