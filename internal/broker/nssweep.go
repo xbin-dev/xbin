@@ -93,17 +93,35 @@ func (b *Broker) SweepNamespaces() {
 
 // SweepMoved sweeps the namespaces if a tile, a scope or a deployment came or
 // went since the last sweep: the watch loop's, after each batch of saves. While
-// the clock's sweep runs it returns: what moved since that one began is found
-// at the clock's next look, and no save waits for it.
+// another sweep runs it returns: what moved since that one began is found at the
+// clock's next look. And one that takes long goes on beside the saves, so that
+// none waits for it (sweepBeside).
 func (b *Broker) SweepMoved() {
-	if !b.sweeps.mu.TryLock() {
+	s := &b.sweeps
+	if !s.mu.TryLock() {
 		return
 	}
-	defer b.sweeps.mu.Unlock()
-	if b.claimantsMoved() {
+	if !b.claimantsMoved() {
+		s.mu.Unlock()
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer s.mu.Unlock()
 		b.sweepLocked(time.Now())
+	}()
+	select {
+	case <-done:
+	case <-time.After(sweepBeside):
 	}
 }
+
+// sweepBeside is how long the next saves wait for a sweep that one of them
+// caused. It reads some files of each person's data: with thousands of them on a
+// network file system, or on a slow drive, that is half a minute, in which no
+// saved file was reloaded. A variable, for tests.
+var sweepBeside = time.Second
 
 // lookAtNamespaces is the clock's look at now.
 func (b *Broker) lookAtNamespaces(now time.Time) {
@@ -216,8 +234,15 @@ func (b *Broker) StopNamespaceSweeps() {
 	}
 	s.ending.Store(true)
 	close(s.stop)
+	over := make(chan struct{})
+	go func() {
+		<-s.done
+		s.mu.Lock() // a save's sweep can go on beside the watch loop
+		defer s.mu.Unlock()
+		close(over)
+	}()
 	select {
-	case <-s.done:
+	case <-over:
 	case <-time.After(sweepEnds):
 		slog.Warn("data that nobody claims is still being removed as xbind stops: a later sweep takes what is left")
 	}

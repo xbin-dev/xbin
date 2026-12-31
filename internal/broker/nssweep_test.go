@@ -3,6 +3,7 @@ package broker
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -27,6 +28,9 @@ type sweepFx struct {
 
 func newSweepFx(t *testing.T) *sweepFx {
 	t.Helper()
+	beside := sweepBeside
+	t.Cleanup(func() { sweepBeside = beside })
+	sweepBeside = time.Hour // on a busy machine, too, a save's sweep is over when SweepMoved returns
 	f := &sweepFx{partWS: partFx(t)}
 	for _, user := range []string{"alice", "carol"} {
 		uid := "uid-" + user
@@ -612,6 +616,53 @@ func TestASaveWaitsForNoSweep(t *testing.T) {
 	f.b.lookAtNamespaces(time.Now())
 	if m := f.marks(); m != each(orphanTileRemoved) {
 		t.Errorf("at the next look: %q", m)
+	}
+}
+
+// Nor for the sweep that a save caused, where that takes long: it goes on beside
+// them, alone, and the end of xbind waits for it.
+func TestALongSweepGoesOnBesideTheSaves(t *testing.T) {
+	f := newSweepFx(t)
+	b := f.b
+	sweepBeside = time.Millisecond
+	dir, _ := b.nsDir(f.ids[0])
+	slow := filepath.Join(dir, nsMetaFile)
+	was, pipe := slow+".was", filepath.Join(f.root, "pipe")
+	err := errors.Join(syscall.Mkfifo(pipe, 0o600), os.Rename(slow, was), os.Link(pipe, slow)) // whoever reads it waits, as for a drive that doesn't answer
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(f.root, "apps", "docs")); err != nil {
+		t.Fatal(err)
+	}
+	b.StartNamespaceSweeps()
+	runs := b.sweeps.runs
+	f.rescan()
+	for range 3 { // three batches of saves
+		done := make(chan struct{})
+		go func() { b.SweepMoved(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(time.Minute):
+			t.Fatal("the saves wait for it")
+		}
+	}
+	w, err := os.OpenFile(pipe, os.O_WRONLY, 0) // (once it reads there)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan struct{})
+	go func() { b.StopNamespaceSweeps(); close(ended) }()
+	for !b.sweeps.ending.Load() {
+		time.Sleep(time.Millisecond)
+	}
+	if err := os.Rename(was, slow); err != nil {
+		t.Fatal(err)
+	}
+	w.Close() // the drive answers
+	<-ended
+	if n := b.sweeps.runs - runs; n != 1 {
+		t.Errorf("%d sweeps were at it, want one", n)
 	}
 }
 

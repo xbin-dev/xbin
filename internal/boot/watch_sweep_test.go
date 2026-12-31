@@ -85,8 +85,10 @@ func TestASaveSweepsOnlyWhenATileCameOrWent(t *testing.T) {
 		t.Fatal(err)
 	}
 	settled()
-	if m := mark(ns + pkey + "/ns.json"); m != "tile-removed" {
-		t.Errorf("a tile that went swept nothing: %q, want tile-removed", m)
+	for end := time.Now().Add(time.Minute); mark(ns+pkey+"/ns.json") != "tile-removed"; time.Sleep(time.Millisecond) { // (on a busy machine a moment after the batch)
+		if time.Now().After(end) {
+			t.Fatalf("a tile that went swept nothing: %q, want tile-removed", mark(ns+pkey+"/ns.json"))
+		}
 	}
 	if m := mark(live); m != "" {
 		t.Errorf("the data of a deployment whose record can't be used is marked since %q, to be deleted", m)
