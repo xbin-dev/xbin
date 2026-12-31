@@ -27,7 +27,7 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   Both work as before in this release, which tells you which of your tiles use one: `bx doctor`
   names them, and administrators get one alert for all of them together. xbind looks at the running
   backends every ten minutes and when `bx doctor` asks, so a program that lives for seconds can be
-  missed: [isolation.md](isolation.md) says how to try yours without, and what to use instead. Node,
+  missed: the note says how to try yours without, and what to use instead. Node,
   Python's uvloop and what else is built on libuv need nothing: they ask for io_uring at every start
   and go on without it, so they aren't named. Chromium runs with `--no-sandbox` in a backend already.
   What runs in a Docker container with its default settings runs without all three. New:
@@ -96,7 +96,7 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `GET /api/xbin/partitions?tile=` and `POST /partitions/limits`: where no number is set,
   `maxRunning` is how many could run at once as things are now, and the new `byMemory` is true;
   `atMost` is the number that was set, if one is; the tile's writers, managers and admins also get
-  `running`, `fits`, `takesBytes`, `budgetBytes` and `eachBytes`. `capsHit` has the kind `memory`.
+  `running`, `fits`, `takesBytes` and `budgetBytes`. `capsHit` has the kind `memory`.
   `bx partition limits`, `bx doctor` and the admin console's Partitions view say it in these terms
   (`bx builtin update` for the console).
 
@@ -204,8 +204,7 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   isn't marked failed. An older version that serves goes on, the reason stands beside it (`bx status`), and xbind tries
   again by itself after 10 s, 1 min, 5 min and then every 5 minutes. Where none serves, each request tries, and so does a
   save, a grant or a deploy; a backend with `alwaysOn` is tried by xbind itself, and its status says why it doesn't run and
-  when the next try is ([elements.md](/docs/elements.md)). Unsealing the vault and saving a file mount nothing any more; at
-  the unseal xbind tries one mount of its own, so that a server that allows none says it in the log at once.
+  when the next try is ([elements.md](/docs/elements.md)). Unsealing the vault and saving a file mount nothing any more.
 - **A blob volume that can't be mounted no longer keeps its tile from running**, and neither does another scope's volume:
   only the calls for those blobs answer 503. And a blob volume whose folder can't be read is never answered as empty; that
   is a 503, too.
@@ -224,6 +223,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - **A backend whose files go from under it is replaced within a minute.** The process that decrypts them can be ended under
   a running backend, as the kernel does when memory is short; from then on every read and write failed, until somebody saved
   the tile or restarted it. A new version of the same code has them mounted anew and takes over as after a save.
+- **A backend whose start was to be tried again isn't left down by a stop.** A start that was too slow is tried again
+  after 10 seconds, a minute and five. If the tile was stopped in that time, for a seal, a backup's restore, or by an
+  admin, nobody tried again, and every request got the old error until a save. The next request starts it now, and xbind
+  does for a backend with `alwaysOn`, which stayed down after an unseal in more cases than this one.
+- **A deploy that fails doesn't swallow a grant.** A grant, a revoke or a binding that changed at the moment a deploy
+  began was taken for done with it. If the deploy failed the old version ran on with what had just been revoked.
 - **An `xbin.json` that is saved while an earlier save is still being built counts.** The next version was built from the
   new code with the old manifest, so it had no new resource, entry or VM until something was saved again. Coding agents,
   which write the code and then the manifest, ran into it each time.
@@ -232,6 +237,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   somebody saved; and so did a deploy or a restart that met a reset. The next request starts what the tile's record names.
   And a backend that is stopped while a save of its tile is being built stays down. A deployment that is held says why; it
   said "is not enabled".
+- **A setup script (`setup` in `xbin.json`) has an end**: two hours. One that hung kept its tile building until xbind was
+  started again.
 - **A tile sandbox that mounts a resource of its tile starts whether or not the tile's backend runs.** It answered "isn't
   mounted yet" until it did. If the resource can't be mounted, the answer says why.
 - Tiles without a `scope.json` of their own that use a file or database of the workspace: such a tile starts again when its
@@ -266,6 +273,18 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   archived that part as if it were everything, and after as many nights as the schedule keeps backups the last whole one was
   deleted, in every version so far. Such a backup is made still, says so (`unreadable`: "part of the data, which was left
   partial"; `incomplete` in the lists), and the last whole one stays.
+- **A restore of a whole tile says so when it was cut off** ([protocol/backups.md](/docs/protocol/backups.md)). `POST
+  /restore` merges an archive into the tile's data, file by file. An xbind that was stopped in the middle, or an archive
+  that broke, left some of both, nobody was told, and the next backups counted as whole: some nights later retention
+  deleted the one that was. The data is marked before the first byte is written now. If the restore doesn't come to its
+  end, an alert says so (kind `partial-data`), backups of it are incomplete and push out no whole one, and restoring once
+  more puts it right. While it runs it has the data to itself: the scope's other tiles and the sandboxes that have it
+  stop, requests are told to come again, and a 409 names whoever doesn't let go within 20 seconds, with nothing written.
+- **Offloading a tile loses no write.** A kv value or a blob that was written between the archive and the removal of the
+  data was answered with ok and gone. Writes wait from before the archive is made (503, `Retry-After`), and once the tile
+  is offloaded its own are 409 until it is enabled: what the archive has comes back over them.
+- **All kv resources of an archive are of one moment.** Each was read by itself, so an archive made at the moment of a
+  reset could have one from before and one from after.
 - **A scheduled backup that fails is an alert to admins** until one works (`/alerts` kind `backup-failed`); it was a line in
   the log. So is one to an archiver that takes nothing any more: after an hour the backup is given up. A scheduled backup
   that comes during a reset, a restore or a seed of the data begins again when that is over, and is an alert, too, once such
@@ -289,6 +308,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   or the encrypted folder doesn't answer, kept it from being sealed for good. Where something doesn't let go the seal takes
   five seconds longer, and fifteen where a gocryptfs itself hangs. The same goes for disabling such a tile, and for xbind's
   own stop.
+- **One slow thing no longer keeps everybody waiting**: a backend or a sandbox that doesn't end keeps nobody's files
+  readable after a seal (20 seconds), a stuck start or a long copy of one tile sandbox holds up no act on the others, a
+  look through everybody's data after a tile came or went holds up no saved file (it took half a minute with forty people
+  on a slow drive), and it holds up the end of xbind for five seconds at most. Opening one person's kv file or volume no
+  longer waits for the drive to answer for another's.
 - **After a crash of xbind its next start ends the gocryptfs processes that were left of the tiles' volumes.** They went on
   running, with the volumes' keys in memory, also while the vault was sealed, until each volume was mounted again.
 - **A volume whose gocryptfs has died is mounted again at its next use.** Everything of that tile answered "Transport endpoint
@@ -367,8 +391,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   tile that is held for this says "the server's limit of FUSE mounts is reached: mount_max in /etc/fuse.conf".
 - **How near the server is to its ends** (`GET /api/xbin/capacity`, for administrators;
   [protocol/runtime.md](protocol/runtime.md) §The server's figures). People's instances and how often there was
-  no room for one, backends, encrypted volumes, FUSE mounts, requests in a minute and the memory the backends
-  hold: each now, its highest of today and of thirty days with the time, and the limit where there is one.
+  no room for one, encrypted volumes, FUSE mounts, requests in a minute and the memory the backends hold: each
+  now, its highest of thirty days with the time, and the limit where there is one.
   People have one only where an admin set a number for the workspace: otherwise memory decides, and how often
   somebody was turned away says whether it was enough. The admin console shows people's instances, volumes, requests and memory as gauges on runtime → resources. `bx
   doctor` has a line for each figure that is at 80 % of its limit now, which counts as a problem, so it ends
