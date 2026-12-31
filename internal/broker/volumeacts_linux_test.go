@@ -98,8 +98,8 @@ func damage(t *testing.T, cipher string, n, block, m int) {
 	}
 }
 
-// logged has what is logged from now on.
-func logged(t *testing.T) *bytes.Buffer {
+// logOf has what is logged from now on.
+func logOf(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var log bytes.Buffer
 	was := slog.Default()
@@ -149,7 +149,7 @@ func TestABackupGoesPastWhatCannotBeRead(t *testing.T) {
 	realVolumes(t, b, b.barrier.DeriveKey)
 	k := f.ns.keys(bkTile, util.MainDeployment, "files")
 	want := fillAndDamage(t, b, k, bkTile)
-	log := logged(t)
+	log := logOf(t)
 	admin := auth.Principal{Owner: true}
 
 	w := zeroDataCall(t, b.apiBackupNow, "POST", "", `{"component":"`+bkTile+`"}`, admin)
@@ -208,7 +208,7 @@ func TestAPersonsFileIsHersToKnow(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := fillAndDamage(t, b, k, pbTile)
-	log := logged(t)
+	log := logOf(t)
 	out := f.backup()
 	told := fmt.Sprint(out, alertsOf(t, b, "backup-incomplete"), log)
 	if !strings.Contains(fmt.Sprint(out["unreadable"]), "apps/pk's user:alice partition: a file in files; a folder in files") {
