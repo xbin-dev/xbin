@@ -187,19 +187,24 @@ const confFile = "gocryptfs.conf"
 // and call itself complete, a download would say that there are no files.
 func (m *Manager) Made(scopeKey, name string) (bool, error) {
 	dir := m.CipherDir(scopeKey, name)
-	_, err := os.Lstat(filepath.Join(dir, confFile))
+	conf := filepath.Join(dir, confFile)
+	_, err := os.Lstat(conf)
 	if err == nil {
 		return true, nil
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
 		return false, err
 	}
+	m.step("made: no settings yet")
 	ents, err := os.ReadDir(dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return false, err
 	}
 	for _, e := range ents {
 		if n := e.Name(); n != confFile+".tmp" && n != "gocryptfs.diriv" { // these two alone: its making was cut short
+			if _, err := os.Lstat(conf); err == nil {
+				return true, nil // somebody made it between the two looks
+			}
 			return false, fmt.Errorf("%s holds files but no %s", dir, confFile)
 		}
 	}
