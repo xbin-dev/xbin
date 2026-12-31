@@ -5,9 +5,11 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/registry"
@@ -172,7 +174,7 @@ func (r *Runner) buildEnvLayer(c *registry.Component, layers string, gc func(bui
 			}
 		}
 	}
-	err = cmd.Wait()
+	err = endsBy(cmd, setupLimit)
 	h.Cleanup()
 	if err != nil {
 		_ = os.RemoveAll(dir)
@@ -182,6 +184,31 @@ func (r *Runner) buildEnvLayer(c *registry.Component, layers string, gc func(bui
 	_ = os.WriteFile(filepath.Join(dir, ".ok"), nil, 0o644)
 	gc(filepath.Base(dir))
 	return upper, nil
+}
+
+// setupLimit is how long a setup script may run. It is for one that hangs, on a
+// server that doesn't answer or a question that nobody hears: its tile couldn't be
+// built any more, whatever was saved, and at one of the few turns of the build
+// limiter it kept every other tile's deployments from building, too. A variable,
+// for tests.
+var setupLimit = 2 * time.Hour
+
+// endsBy waits for a sandbox's first process, and kills it, and so all of the
+// sandbox, after limit.
+func endsBy(cmd *exec.Cmd, limit time.Duration) error {
+	ended := make(chan error, 1)
+	go func() { ended <- cmd.Wait() }()
+	select {
+	case err := <-ended:
+		return err
+	case <-time.After(limit):
+	}
+	_ = cmd.Process.Kill()
+	select {
+	case <-ended:
+	case <-time.After(killWait):
+	}
+	return fmt.Errorf("it didn't end within %v and was ended", limit)
 }
 
 // emitSetupStart announces a setup run for view c: the primary's tile-wide

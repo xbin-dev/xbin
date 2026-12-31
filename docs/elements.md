@@ -188,7 +188,8 @@ JSONC (comments and trailing commas allowed). Everything is optional.
   // rootfs (go/node/python + tools) — a freeform shell script run once at build
   // time to populate a cached environment layer (under isolation, with
   // fuse-overlayfs). Rebuilt only when this changes; the running backend stacks
-  // the result read-only. Runs with net:internet in a sandbox. Update the system
+  // the result read-only. Runs with net:internet in a sandbox, and is ended after
+  // two hours. Update the system
   // and pin/verify what you install (see AGENTS.md). E.g. give the backend Ruby:
   "setup": "apt-get update && apt-get install -y --no-install-recommends ruby && gem install --no-document sinatra",
 
