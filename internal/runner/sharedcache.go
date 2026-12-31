@@ -340,6 +340,8 @@ func (r *Runner) makeParts(ctx context.Context, wanted func(requires []string, s
 	if err := unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); errors.Is(err, unix.EWOULDBLOCK) {
 		return errors.New("another xbind is making them")
 	}
+	// (a sandbox that is just being started has the file open as well: closing it doesn't give the lock back)
+	defer func() { _ = unix.Flock(int(lock.Fd()), unix.LOCK_UN) }()
 	r.sweepShared("", func(n string) bool { return !strings.HasPrefix(n, sharedNew) }) // what a stop left half made
 
 	library := filepath.Base(r.sharedLibrary(id))

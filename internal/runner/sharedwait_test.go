@@ -4,12 +4,16 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/xbin-dev/xbin/internal/deps"
 )
@@ -125,6 +129,37 @@ func TestNobodyWaitsInVain(t *testing.T) {
 	_ = r.awaitShared(nil)
 	if tries.Load() != 0 {
 		t.Error("it was tried again")
+	}
+}
+
+// A sandbox that is just being started has xbind's open files for a moment, the
+// one that the lock is on too. Who comes next doesn't take that for another xbind
+// and compile for itself.
+func TestTheSharedCachesAreFreeOnceMade(t *testing.T) {
+	var dir string
+	held := 0
+	r := afterAnUpdate(t, func(string) error {
+		fds, err := os.ReadDir("/proc/self/fd")
+		for _, fd := range fds {
+			if at, _ := os.Readlink("/proc/self/fd/" + fd.Name()); at != dir {
+				continue
+			}
+			n, _ := strconv.Atoi(fd.Name())
+			if n, err = unix.Dup(n); err == nil { // as a fork has it
+				held++
+				t.Cleanup(func() { unix.Close(n) })
+			}
+		}
+		return err
+	})
+	dir, _ = filepath.EvalSymlinks(r.sharedDir())
+	for _, needs := range [][]string{nil, deps.RequireLines([]byte(sqliteMod))} {
+		if err := r.awaitShared(needs); err != nil || r.lacks(needs) {
+			t.Errorf("a build that needs %d modules goes on without what it lacks: %v", len(needs), err)
+		}
+	}
+	if held == 0 {
+		t.Error("the premise: nobody has the lock's file open")
 	}
 }
 
