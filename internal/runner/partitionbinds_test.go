@@ -125,8 +125,8 @@ func TestSharedBindNeedsRegistryShared(t *testing.T) {
 	refused("a Shared entry off its canonical path", r, alice, with(d["team"], ResBind{Src: d["conf"], Shared: true}), notShared)
 	refused("a relative Shared source", r, alice, with(d["team"], ResBind{Src: "team", Shared: true}), notShared)
 	refused("main's data without Shared", r, alice, with(d["team"], ResBind{Src: d["team"]}), notItsOwn)
-	refused("nothing behind its paths", r, alice, nil, "it has no volume for that")
-	refused("a missing entry", r, alice, map[string]ResBind{d["team"]: good[d["team"]]}, "it has no volume for that")
+	refused("nothing behind its paths", r, alice, nil, "no data namespace for alice's resource XBIN_RES_")
+	refused("a missing entry", r, alice, map[string]ResBind{d["team"]: good[d["team"]]}, "no data namespace for alice's resource XBIN_RES_")
 	refused("no registry reading", &Runner{Root: r.Root, states: map[string]*state{}}, alice, good, notShared)
 	refused("a volume it doesn't hold", r, alice, with(d["files"], ResBind{Src: filepath.Join(filepath.Dir(d["files@part"]), "other")}), "isn't held")
 	dev := *c

@@ -237,6 +237,9 @@ func TestTheSetupScriptRunsFirst(t *testing.T) {
 	c := *g.c
 	c.Manifest = man
 	layer := g.r.envLayerDirIn(&c, g.r.envLayers(c.Path))
+	if layer == "" {
+		t.Fatal("the fixture has no layer")
+	}
 	runs := layerLock(layer) // somebody runs the same script
 	runs.Lock()
 	g.save(man, "db")
@@ -250,6 +253,35 @@ func TestTheSetupScriptRunsFirst(t *testing.T) {
 	g.settle()
 	g.expectLog([]string{asks, st(2), sp(1)}, false)
 	g.end()
+}
+
+// A save can give the tile another resource right after the volumes were taken.
+// The env names its folder then, and nobody has that mounted: what is written
+// there would lie on the disk in plain. The start is refused, and tried again.
+func TestAFolderWithoutAVolume(t *testing.T) {
+	h := newHostWorld(t, 0) // (in a sandbox: TestResourceBindsBehind)
+	vs := giveVolumes(t, h.r)
+	files := []string{"files"}
+	h.r.EnvForComponent = func(*registry.Component) (env []string) {
+		for _, name := range files {
+			env = append(env, "XBIN_RES_"+strings.ToUpper(name)+"="+vs.view("workspace", name))
+		}
+		return env
+	}
+	n := 0
+	vs.told = func(string) {
+		if n++; n == 2 { // (the first is only the question)
+			files = []string{"files", "more"}
+		}
+	}
+	if got := h.ensure(); !strings.Contains(got, "component apps/x is held: no data namespace for main's resource XBIN_RES_MORE") {
+		t.Errorf("answered %s", got)
+	}
+	if got := h.ensure(); got != "g2" {
+		t.Errorf("the next request is answered %s", got)
+	}
+	h.r.Stop("apps/x")
+	vs.nobody()
 }
 
 // A stop forgets a person's state, and their next request makes a new one. It

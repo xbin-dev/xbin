@@ -330,7 +330,7 @@ func TestVMBackendNamespaceBinds(t *testing.T) {
 	}
 	// without, it stops at the data check, before the VM gate
 	_, _, err = r.sandboxCmd(v, l.bin(v), lsDir, lsDir+"/g1.sock", env, sandbox.EgressPolicy{}, "", &VolumeHold{})
-	if err == nil || errors.Is(err, sbx.ErrRefused) || !strings.Contains(err.Error(), "it has no volume for that") {
+	if err == nil || errors.Is(err, sbx.ErrRefused) || !strings.Contains(err.Error(), "no data namespace for dev's resource XBIN_RES_") {
 		t.Errorf("a VM start with unmapped data: %v, want the data refusal", err)
 	}
 }

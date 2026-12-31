@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -62,7 +63,8 @@ func (r *Runner) dataBinds(c *registry.Component, env []string, hold *VolumeHold
 		dir, b, ok := hold.behind(filepath.Clean(v))
 		switch {
 		case !ok:
-			return nil, notHad{fmt.Errorf("component %s is held: %s names %s, and it has no volume for that (its resources may have changed as it started)", who, k, v)}
+			whose := cmp.Or(strings.TrimPrefix(c.Partition, "user:"), r.viewDeployment(c))
+			return nil, notHad{fmt.Errorf("component %s is held: no data namespace for %s's resource %s (its resources may have changed as it started)", c.Path, whose, k)}
 		case seen[dir] || b.Omit:
 			seen[dir] = true
 			continue

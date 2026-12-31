@@ -478,6 +478,9 @@ func (r *Runner) startDeployment(c *registry.Component, dep, bin string, gen int
 		if dep != util.MainDeployment || c.Deployment != "" || c.Partition != "" { // nor binds its own data at its paths (D119h)
 			return nil, fmt.Errorf("%s: deployment %s runs only in a sandbox (--isolate)", c.Path, dep)
 		}
+		if _, err := r.dataBinds(c, env, hold); err != nil { // it sees its files where they are: the same questions, no bind
+			return nil, err
+		}
 		switch c.Manifest.Runtime { // exec-ok (all three): isolation off — the workspace has no sandbox; SpawnUser may drop to a scope uid
 		case "go":
 			cmd = exec.Command(bin) // exec-ok: see above
