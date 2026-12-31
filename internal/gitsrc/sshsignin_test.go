@@ -253,6 +253,9 @@ func TestSSHKeyLeftNowhere(t *testing.T) {
 	c, cancel := context.WithCancel(ctx(t))
 	var keyFile string
 	r.run = func(ctx context.Context, cmd confine.Cmd) (confine.Result, error) {
+		if cmd.Argv[0] == "ssh" {
+			return confine.Run(ctx, cmd) // (asked for its algorithms before git runs: no key in it)
+		}
 		for _, a := range cmd.Argv {
 			if i := strings.Index(a, "IdentityFile="); i >= 0 {
 				keyFile = strings.Fields(a[i+len("IdentityFile="):])[0]

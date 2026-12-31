@@ -67,7 +67,7 @@ func TestSSHCommandsPrintErrorsAlone(t *testing.T) {
 			t.Errorf("the account's own ssh: %q", v)
 		}
 	}
-	if c := sshCommand("/k/key", "/k/known_hosts", "", ""); !strings.Contains(c, "-o LogLevel=ERROR") {
+	if c := sshCommand("/k/key", "/k/known_hosts", "", "", ""); !strings.Contains(c, "-o LogLevel=ERROR") {
 		t.Errorf("a sign-in's ssh: %q", c)
 	}
 }

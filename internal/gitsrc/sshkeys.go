@@ -266,6 +266,68 @@ func (r *Remote) scanHostKeys(ctx context.Context, d Dial, network confine.Net) 
 	return hk, nil
 }
 
+// hostKeyAlgs are the algorithms xbind asks a host's key for, the first one
+// first: post-quantum, then RSA, then the elliptic curves, the small ones
+// last (the US statement of 2026-12-30 names Ed25519 and P-256: who breaks
+// the curve can pose as the host). RSA with SHA-1, which only an old ssh
+// still takes, is the last resort.
+var hostKeyAlgs = []string{pqAlg, "rsa-sha2-512", "rsa-sha2-256", "ecdsa-sha2-nistp521", "ecdsa-sha2-nistp384",
+	"ssh-ed25519", "ecdsa-sha2-nistp256", "ssh-rsa"}
+
+// hostKeyOrder is the HostKeyAlgorithms of a run that trusts knownHosts: the
+// ones this server's ssh asks for by itself, in xbind's order. It is asked
+// for its own list (ssh -G) at each run, since it refuses to start with a
+// name it doesn't know ("Bad key types"): one older than 10.6 doesn't know
+// the post-quantum type, one older than 8.1 not even "^". "" when it doesn't
+// say: the run then has ssh's own order, as before.
+func (r *Remote) hostKeyOrder(ctx context.Context, knownHosts []byte) string {
+	dir, out, _, err := r.step(ctx, confine.NetNone, nil, false, sshStepTimeout, func(string) []string {
+		return []string{"ssh", "-F", "/dev/null", "-G", "--", "host"}
+	})
+	if err != nil {
+		return ""
+	}
+	_ = os.RemoveAll(dir)
+	for _, line := range strings.Split(string(out), "\n") {
+		if own, ok := strings.CutPrefix(line, "hostkeyalgorithms "); ok {
+			return orderHostKeys(strings.TrimSpace(own), knownHosts)
+		}
+	}
+	return ""
+}
+
+// orderHostKeys puts own, ssh's list, in xbind's order: first the types
+// knownHosts has a key of, as hostKeyAlgs has them, then every other one
+// where it was. A host known by its Ed25519 key alone is asked for that one,
+// whatever else it has; and one that has none of the keys known any more is
+// refused for its host key, with that sentence, not for having no key to
+// offer. "" for a list that is none.
+func orderHostKeys(own string, knownHosts []byte) string {
+	algs := strings.Split(own, ",")
+	for _, a := range algs {
+		if a == "" || strings.Trim(a, "abcdefghijklmnopqrstuvwxyz0123456789@.-") != "" {
+			return "" // (the list goes into a shell's command)
+		}
+	}
+	known := HostKeysOf(knownHosts)
+	var out []string
+	for _, a := range hostKeyAlgs {
+		typ := a
+		if strings.HasPrefix(a, "rsa-sha2-") {
+			typ = "ssh-rsa" // (a key's type; those are its signatures)
+		}
+		if slices.Contains(algs, a) && slices.ContainsFunc(known, func(k HostKey) bool { return k.Type == typ }) {
+			out = append(out, a)
+		}
+	}
+	for _, a := range algs {
+		if !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	return strings.Join(out, ",")
+}
+
 // parseKeyscan reads ssh-keyscan's lines for name: "<name> <type> <base64>",
 // each type one xbind knows and its key what its type says it is; comments
 // and every other line are dropped. The known_hosts lines are xbind's own,
@@ -369,12 +431,16 @@ func (r *Remote) hostAcceptsPQ(ctx context.Context, d Dial, network confine.Net,
 	if user == "" {
 		user = "git"
 	}
+	order := r.hostKeyOrder(ctx, knownHosts)
 	dir, _, said, err := r.step(ctx, network, map[string][]byte{"known_hosts": knownHosts}, false, sshStepTimeout, func(dir string) []string {
-		return []string{"ssh", "-v", "-F", "/dev/null", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+		argv := []string{"ssh", "-v", "-F", "/dev/null", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
 			"-o", "UserKnownHostsFile=" + filepath.Join(dir, "known_hosts"), "-o", "GlobalKnownHostsFile=/dev/null", "-o", "UpdateHostKeys=no",
 			"-o", "PubkeyAuthentication=no", "-o", "PasswordAuthentication=no", "-o", "KbdInteractiveAuthentication=no",
-			"-o", "IdentityAgent=none", "-o", "IdentitiesOnly=yes", "-o", "ConnectTimeout=15", "-o", "ControlMaster=no", "-o", "ControlPath=none",
-			"--", "ssh://" + user + "@" + host + ":" + port, "true"}
+			"-o", "IdentityAgent=none", "-o", "IdentitiesOnly=yes", "-o", "ConnectTimeout=15", "-o", "ControlMaster=no", "-o", "ControlPath=none"}
+		if order != "" {
+			argv = append(argv, "-o", "HostKeyAlgorithms="+order)
+		}
+		return append(argv, "--", "ssh://"+user+"@"+host+":"+port, "true")
 	})
 	if err != nil {
 		return false, nil // (the step couldn't run: not listed)

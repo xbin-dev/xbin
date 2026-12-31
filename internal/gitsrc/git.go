@@ -170,7 +170,7 @@ func (r *Remote) git(ctx context.Context, o run, args ...string) ([]byte, error)
 			return nil, err
 		}
 		if auth != nil {
-			done, err := r.attach(&c, 1+2*len(gitConfig), auth, plan, o.net)
+			done, err := r.attach(ctx, &c, 1+2*len(gitConfig), auth, plan, o.net)
 			if err != nil {
 				return nil, err
 			}
