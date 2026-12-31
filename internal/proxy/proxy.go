@@ -166,16 +166,24 @@ type Proxy struct {
 	trJanitor  sync.Once
 }
 
+// backendIdle is how long a connection to a backend is kept without a
+// request. It has to be shorter than the backend's server keeps it, whatever
+// that is written in: Node, uvicorn and Apache close one after 5 s, gunicorn
+// after 2, the SDK's server after 120. A request sent as they close it is lost,
+// and one that may not be repeated (a POST) is the caller's 502. The next
+// request makes a new connection, which over a unix socket costs 0.04 ms.
+const backendIdle = time.Second
+
 // transportFor returns the pooled transport for a backend generation. One
 // Transport per generation, cached: previously a FRESH Transport was built
 // per proxied request, so every request stranded its keep-alive connection
 // in a garbage pool — the backend parked a goroutine + buffers per RPC,
-// forever (neither side closed it). Pooling reuses connections;
-// IdleConnTimeout (90s, under the SDK server's 120s IdleTimeout) reaps
-// quiet ones. It dials the generation itself (gen.Dial: its own listener,
-// never through a link at its socket's name — runner/backendsock.go), so it
-// is keyed by the generation, not the socket's path: a later generation can
-// reuse a path (a partition or deployment started again counts from g1).
+// forever (neither side closed it). Pooling reuses connections; quiet ones
+// are closed after backendIdle. It dials the generation itself (gen.Dial:
+// its own listener, never through a link at its socket's name —
+// runner/backendsock.go), so it is keyed by the generation, not the socket's
+// path: a later generation can reuse a path (a partition or deployment
+// started again counts from g1).
 // The janitor evicts entries — closing their idle conns — once a
 // generation is retired or its socket is gone.
 func (px *Proxy) transportFor(gen generation) *http.Transport {
@@ -200,7 +208,7 @@ func (px *Proxy) transportFor(gen generation) *http.Transport {
 		},
 		MaxIdleConns:        32,
 		MaxIdleConnsPerHost: 32, // every request targets the one "xbin" host
-		IdleConnTimeout:     90 * time.Second,
+		IdleConnTimeout:     backendIdle,
 	}
 	px.transports[gen] = tr
 	return tr

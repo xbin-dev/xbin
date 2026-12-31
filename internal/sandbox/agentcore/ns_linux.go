@@ -222,7 +222,8 @@ func cloexecRest() {
 // them. signal.Ignore would be wrong: SIG_IGN survives exec, and every
 // session would start with these ignored; a handled signal resets to the
 // default in the child. SIGKILL and SIGSTOP, and every signal Go leaves at
-// its default, the kernel already drops for PID 1. (A fault signal forged
+// its default, the kernel already drops for PID 1 (as long as the init's
+// exec doesn't lose it that: sandbox.execAlone). (A fault signal forged
 // with rt_sigqueueinfo still ends the agent, and its sandbox with it: code in
 // the sandbox can always stop its own sandbox, and xbind trusts nothing the
 // agent does, §2.6.)

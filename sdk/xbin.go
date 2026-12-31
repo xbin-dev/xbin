@@ -107,10 +107,10 @@ func endsLasting(stopping context.Context, h http.Handler) http.Handler {
 // newServer builds the backend's HTTP server. IdleTimeout matters: xbind's
 // proxy pools keep-alive connections, and without it every parked idle conn
 // held a goroutine + buffers forever (one per RPC, permanently — measured in
-// the wild). 120s outlives the proxy's 90s IdleConnTimeout, so the client
-// side always closes first. Hijacked conns (WebSocket) are exempt from both
-// timeouts, and there is no overall read/write timeout — SSE/chunked streams
-// run as long as both sides want.
+// the wild). The proxy keeps an idle conn for less than these 120s, so the
+// client side always closes first. Hijacked conns (WebSocket) are exempt from
+// both timeouts, and there is no overall read/write timeout — SSE/chunked
+// streams run as long as both sides want.
 func newServer(h http.Handler) *http.Server {
 	return &http.Server{
 		Handler:           h,

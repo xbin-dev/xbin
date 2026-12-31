@@ -427,23 +427,41 @@ func TestTileTurnQuestionDeclinedWithKids(t *testing.T) {
 // refused (a used-up allowance) with one sub-agent's answer read and another
 // one failed: the end says so without the provider's JSON, which is in a
 // card, and has the answer in a card of its own; a reopened session has the
-// same; and "go on" finds everything in its prompt.
+// same; and "go on" finds everything in its prompt. Either sub-agent may be
+// the first to end.
 func TestTileTurnCutSaysWhatWasAnswered(t *testing.T) {
+	t.Run("the answer first", func(t *testing.T) { testTileTurnCut(t, false) })
+	t.Run("the failure first", func(t *testing.T) { testTileTurnCut(t, true) })
+}
+
+func testTileTurnCut(t *testing.T, failureFirst bool) {
 	tileTest(t)
 	open := tileOpen(t)
 	const refusal = `{"error":{"code":"insufficient_quota","message":"the test allowance is used up","type":"insufficient_quota"}}`
 	var on atomic.Bool
+	read := make(chan struct{}) // the conversation has read of the one that ended first: the other one may end
+	readOne := sync.OnceFunc(func() { close(read) })
 	f := newTileFakeModel(t, nil)
 	f.script = func(r *tileReq) tileReply {
+		var second <-chan struct{}
+		if failureFirst == (r.task() == "stores") {
+			second = read
+		}
 		switch {
 		case r.kid() && r.task() == "stores":
-			return tileReply{Text: "1. **boundNotices** keeps the oldest."}
+			return tileReply{Text: "1. **boundNotices** keeps the oldest.", Gate: second}
 		case r.kid() && r.lastTool() == "":
 			return tileReply{Calls: []tileFakeCall{fcall("k", "ls", map[string]any{})}}
-		case r.kid(), !on.Load() && r.has("boundNotices"):
+		case r.kid():
+			return tileReply{Status: 402, Body: refusal, Gate: second}
+		case !on.Load() && r.has("boundNotices"):
+			readOne()
 			return tileReply{Status: 402, Body: refusal}
 		case on.Load():
 			return tileReply{Text: "One finding."}
+		case r.has("[subagent results"): // the failure alone: both were started already
+			readOne()
+			return tileReply{Text: "One has failed."}
 		case r.lastTool() == "":
 			return tileReply{Calls: []tileFakeCall{spawn("a", "stores", "stores", true), spawn("b", "helpers", "helpers", true)}}
 		}

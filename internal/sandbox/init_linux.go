@@ -68,7 +68,7 @@ func runInit(specPath string) error {
 			return must(err, "await uid maps")
 		}
 		env := append(os.Environ(), mappedEnv+"=1")
-		return must(unix.Exec("/proc/self/exe", []string{"xbind", InitArg, specPath}, env), "re-exec mapped")
+		return must(execAlone("/proc/self/exe", []string{"xbind", InitArg, specPath}, env), "re-exec mapped")
 	}
 	os.Remove(specPath) // consume the spec (final stage, or single-uid mode)
 	dbg(s.Debug, "init pid=%d uid=%d net=%q hostnet=%v restricted=%v unpriv=%v",
@@ -412,7 +412,7 @@ func runInit(specPath string) error {
 	if err := handAgentFD(&s); err != nil {
 		return err
 	}
-	if err := unix.Exec(entry, argv, s.Env); err != nil {
+	if err := execAlone(entry, argv, s.Env); err != nil {
 		return must(err, "exec "+entry)
 	}
 	return nil // unreachable
