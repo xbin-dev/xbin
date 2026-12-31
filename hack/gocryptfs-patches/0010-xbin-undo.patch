@@ -286,10 +286,10 @@ index 0c00d0e..cd5df1d 100644
  // event is one line. The path of a folder ends with a slash. Block -1 is the
 diff --git a/internal/fusefrontend/xbin_undo.go b/internal/fusefrontend/xbin_undo.go
 new file mode 100644
-index 0000000..5538b73
+index 0000000..bd36f9a
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo.go
-@@ -0,0 +1,776 @@
+@@ -0,0 +1,820 @@
 +package fusefrontend
 +
 +// xbin: an undo log for what SQLite adds to its files.
@@ -396,6 +396,16 @@ index 0000000..5538b73
 +	// finished: the page of a frame after its 24 bytes (3.51 and older), and these
 +	// 24 bytes once more for a page that was written twice.
 +	before int64
++	// half is where a commit ends of whose last frame the 24 bytes are there
++	// and the page isn't: SQLite 3.51 and older write them in that order. It is
++	// no commit until the page is there too, and another connection may sync the
++	// log in between. 0: there is none; -1: the file was met as it is, and the
++	// next write says.
++	half int64
++	last int64 // where the last write to it ended
++	// high is the furthest place that was written in it since a whole commit was
++	// seen there last, or since it began.
++	high int64
 +}
 +
 +// toldIn is a commit in a log that isn't synced: where it ends (undoFile.told).
@@ -521,27 +531,54 @@ index 0000000..5538b73
 +// others have zeros there. (All heads lie at multiples of 8, so these bytes are
 +// never apart where the kernel sends a head in two pieces.) SQLite writes each
 +// head by itself, whoever brings a log from elsewhere writes many at once.
++//
++// A commit counts from when its last frame is all there, the 24 bytes and the
++// page, in whichever order they came. Counted from its 24 bytes on, a sync of
++// the log by another connection before the page would be taken for the
++// commit's own: the record made then says that the log is of no use behind
++// the beginning of that frame, the commit's own sync adds nothing to it, and a
++// cut in the next write takes the transaction.
 +func (w *undoWrite) wrote(data []byte, off int64) {
 +	if w == nil || w.e.journal {
 +		return
 +	}
-+	e := w.e
++	e, end := w.e, off+int64(len(data))
++	last := e.last
++	e.last = end
 +	if off == 0 {
-+		e.page, e.told, e.before = 0, 0, 0
++		e.page, e.told, e.before, e.half, e.high = 0, 0, 0, 0, 0
 +		if isLogHead(data) {
 +			e.page = int64(binary.BigEndian.Uint32(data[8:]))
 +		}
++	}
++	if end > e.high {
++		e.high = end
 +	}
 +	if e.page == 0 {
 +		return
 +	}
 +	size, at := frameHead+e.page, int64(walHead)
++	if e.half < 0 { // if this was a page, its 24 bytes came before we looked: it may be a commit's last
++		if e.half = 0; off > at && (off-at)%size == frameHead {
++			e.half = off - frameHead + size
++		}
++	}
 +	if off > at {
 +		at += (off - at + size - 1) / size * size
 +	}
-+	for ; at+8 <= off+int64(len(data)); at += size {
-+		if end := at + size; binary.BigEndian.Uint32(data[at-off+4:]) != 0 && end != e.told {
-+			e.before, e.told = e.told, end
++	for ; at+8 <= end; at += size {
++		if commit := binary.BigEndian.Uint32(data[at-off+4:]) != 0; commit && at+size != e.told {
++			e.half = at + size
++		} else if !commit && at+size == e.half {
++			e.half = 0 // that frame is written anew, and is no commit's last now
++		}
++	}
++	// All of it is there when this write went to the frame's end, or the one
++	// before did: the page first, as SQLite 3.55 writes them
++	if h := e.half; h > 0 && (off < h && end >= h || last == h) {
++		e.half, e.before, e.told = 0, e.told, h
++		if e.high = h; end > h { // (what a transaction that was taken back left behind it is of no use)
++			e.high = end
 +		}
 +	}
 +}
@@ -589,8 +626,15 @@ index 0000000..5538b73
 +	}
 +	told := e.told // where SQLite goes on
 +	if !e.journal && told == 0 {
-+		e.dirty = false // no commit was added, so the last record is still right
-+		return
++		if !e.dirty || e.high <= walHead {
++			e.dirty = false // nothing was added but its head, so the last record is still right
++			return
++		}
++		// Frames were added, and no whole commit was seen in them. There may be one
++		// all the same: a log that was met as it is, or an order of writes that
++		// isn't SQLite's. A record that is older than this sync would say that they
++		// are of no use. So this one says: nothing is, of what was written
++		told = e.high
 +	}
 +	err := u.isSynced(e)
 +	if err == nil && !e.journal {
@@ -765,7 +809,7 @@ index 0000000..5538b73
 +		return e, err
 +	}
 +	if !journal {
-+		e.page = int64(binary.BigEndian.Uint32(head[8:]))
++		e.page, e.half = int64(binary.BigEndian.Uint32(head[8:])), -1
 +	}
 +	return e, u.sync(e) // who wrote it, and whether that is on the disk, nobody knows
 +}
@@ -1068,10 +1112,10 @@ index 0000000..5538b73
 +}
 diff --git a/internal/fusefrontend/xbin_undo_between_test.go b/internal/fusefrontend/xbin_undo_between_test.go
 new file mode 100644
-index 0000000..eebff7e
+index 0000000..5041991
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo_between_test.go
-@@ -0,0 +1,184 @@
+@@ -0,0 +1,195 @@
 +package fusefrontend
 +
 +import (
@@ -1095,7 +1139,9 @@ index 0000000..eebff7e
 +// next, as it is with three databases in one volume. One log is written as
 +// SQLite 3.51 and older write it, and some transactions write the 24 bytes
 +// before their first page once more at their end, as SQLite does when a page
-+// was written twice (walRewriteChecksums).
++// was written twice (walRewriteChecksums). And a second connection syncs the
++// logs at any moment, between two writes of a transaction too, as for a
++// checkpoint.
 +func TestXbinUndoAnyCutBetweenWrites(t *testing.T) {
 +	seed, states := 1, 400 // or as many as you like: XBIN_CUTS=<seed>,<states>
 +	fmt.Sscanf(os.Getenv("XBIN_CUTS"), "%d,%d", &seed, &states)
@@ -1111,7 +1157,7 @@ index 0000000..eebff7e
 +		return logs, c
 +	}
 +	// Each file's writer goes on when it is its turn, for one write
-+	turns, back := []chan bool{make(chan bool), make(chan bool), make(chan bool)}, make(chan bool)
++	turns, back := []chan bool{make(chan bool), make(chan bool), make(chan bool), make(chan bool)}, make(chan bool)
 +	for i, w := range []*writer{&a.writer, &b.writer, &j.writer} {
 +		name, i := filepath.Base(cipherPath(t, w.n)), i
 +		d.names = append(d.names, name)
@@ -1200,6 +1246,15 @@ index 0000000..eebff7e
 +		func() { log(a, rand.New(rand.NewSource(int64(seed)*3+1))) },
 +		func() { log(b, rand.New(rand.NewSource(int64(seed)*3+2))) },
 +		func() { journal(rand.New(rand.NewSource(int64(seed)*3 + 3))) },
++		func() { // the second connection: what was a whole commit before its sync is on the disk now
++			for r, i := rand.New(rand.NewSource(int64(seed)*3+4)), 0; i < 40; i++ {
++				w := []*logWriter{a, b}[r.Intn(2)]
++				w.sync()
++				w.safe = w.told
++				back <- false
++				<-turns[3]
++			}
++		},
 +	} {
 +		go func(i int, run func()) {
 +			<-turns[i]
@@ -1207,7 +1262,7 @@ index 0000000..eebff7e
 +			back <- true
 +		}(i, run)
 +	}
-+	for alive := []int{0, 1, 2}; len(alive) > 0; {
++	for alive := []int{0, 1, 2, 3}; len(alive) > 0; {
 +		k := rnd.Intn(len(alive))
 +		turns[alive[k]] <- true
 +		if <-back {
@@ -3065,10 +3120,10 @@ index 0000000..351cd98
 +}
 diff --git a/internal/fusefrontend/xbin_undo_order_test.go b/internal/fusefrontend/xbin_undo_order_test.go
 new file mode 100644
-index 0000000..cf61c88
+index 0000000..3f52024
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo_order_test.go
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,212 @@
 +package fusefrontend
 +
 +import (
@@ -3217,12 +3272,76 @@ index 0000000..cf61c88
 +		}
 +	}
 +}
++
++// tornIn is the file at path after a power cut that came when do had made its
++// write and nothing of it was synced: of the pages of the disk that it changed,
++// the first is there and the others are as they were.
++func tornIn(t *testing.T, path string, do func()) []byte { return killedIn(t, path, do) }
++
++// Two connections have a database with a log open. One writes a transaction,
++// and SQLite 3.51 and older write the 24 bytes before a page first: those of
++// the last page say that it is a commit. Just then the other connection brings
++// the log into the database, for which it syncs the log (a checkpoint, as every
++// connection makes one by itself when the log is long enough). Then the page
++// follows, and the first connection syncs the log: its transaction is told as
++// done, with synchronous=FULL. A power cut, or a kill, in the next write must
++// not take it.
++//
++// In the third case a frame lies where the transaction begins, of one that was
++// taken back: then the 24 bytes of a commit look as if their page were there
++// already, as it is when SQLite writes the page first. Whatever is made of
++// that, the record of a sync is never older than the sync.
++func TestXbinUndoSyncBetweenAFramesTwoWrites(t *testing.T) {
++	for _, c := range []struct {
++		pages     int
++		takenBack bool
++	}{{1, false}, {3, false}, {1, true}} {
++		pages := c.pages
++		dir := t.TempDir()
++		rn := undoVolume(t, dir, Args{})
++		a := newLog(t, rn, "a", 4096)
++		a.headFirst = true
++		a.begin()
++		a.commit(2)
++		a.synced()
++
++		at := a.told
++		if c.takenBack {
++			a.put(make([]byte, 24), int64(at))
++			a.put(a.random(4096), int64(at+24))
++		}
++		for i := 0; i < pages; i++ {
++			head := a.random(24)
++			copy(head[4:], make([]byte, 4))
++			if i == pages-1 {
++				head[7] = 9
++			}
++			a.put(head, int64(at))
++			if i == pages-1 {
++				a.sync() // the other connection's checkpoint
++			}
++			a.put(a.random(4096), int64(at+24))
++			at += 4120
++		}
++		a.told = at
++		a.synced() // and it is told as done
++
++		path := cipherPath(t, a.n)
++		left := tornIn(t, path, func() { a.put(a.random(4096+24), int64(at)) }) // the next transaction
++		kill(rn, a.f)
++		is := afterKill(t, dir, path, left, "a-wal")
++		if len(is) < at || !bytes.Equal(is[:at], a.is[:at]) {
++			t.Errorf("a transaction of %d pages (after one that was taken back: %v): the log has %d bytes after the cut, and of the %d that were synced and told as done %d are as they were",
++				pages, c.takenBack, len(is), at, same(is, a.is[:at]))
++		}
++	}
++}
 diff --git a/internal/fusefrontend/xbin_undo_test.go b/internal/fusefrontend/xbin_undo_test.go
 new file mode 100644
-index 0000000..c364b46
+index 0000000..7da0b4c
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo_test.go
-@@ -0,0 +1,768 @@
+@@ -0,0 +1,771 @@
 +package fusefrontend
 +
 +import (
@@ -3837,12 +3956,15 @@ index 0000000..c364b46
 +	w.commit(1)
 +	w.synced()
 +	last("a commit", w.told, w.told/4096)
-+	// frames that no commit follows, and another process has all synced
++	// frames that no commit follows, and another process has all synced: the
++	// record is as new as the sync, and says that all of them may be needed. (An
++	// older one would say that they are of no use; if a commit was among them
++	// that wasn't seen, the next mount would end the log before it.)
 +	told := w.told
 +	w.put(w.random(4096), int64(told+24))
 +	w.put(make([]byte, 24), int64(told))
 +	w.sync()
-+	last("a sync in the middle of a transaction", told, told/4096)
++	last("a sync in the middle of a transaction", told+4120, (told+4120)/4096)
 +	w.commit(1)
 +	for i := 0; i < 3; i++ {
 +		told = w.told
