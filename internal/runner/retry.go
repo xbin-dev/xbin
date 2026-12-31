@@ -34,6 +34,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/events"
+	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/tilehist"
 )
 
@@ -192,13 +193,19 @@ func (r *Runner) retryStart(s *state, epoch int) {
 	}
 	s.dirty = true // the start a request would take now
 	s.mu.Unlock()
+	r.startNext(c, s)
+}
+
+// startNext starts the next version of s, which was marked dirty, as a request
+// would, by xbind's own doing.
+func (r *Runner) startNext(c *registry.Component, s *state) {
 	ctx, cancel := context.WithTimeout(withCause(context.Background(), tilehist.CauseRetry), 10*time.Minute)
 	defer cancel()
 	if s.pt != nil {
 		_, _ = r.ensureState(ctx, c, s) // as a change of the code starts it again (restartParts)
 		return
 	}
-	_, _ = r.EnsureDeployment(ctx, c, s.dep) // deployment: the one whose start failed (the primary's included)
+	_, _ = r.EnsureDeployment(ctx, c, s.dep) // deployment: s's own (the primary's included)
 }
 
 // resetRetry ends s's series: the pending retry, if any, never starts, and

@@ -183,7 +183,8 @@ func (r *Runner) reaper() {
 // flag, a non-primary deployment's flag and its switch together). The next
 // request restarts it lazily. The alwaysOn question may resolve a deployment
 // view, so it is asked outside the state's lock, and the idleness checked
-// again under it.
+// again under it. A backend that can't reach its files any more is replaced in
+// the same round.
 func (r *Runner) reapOnce() {
 	for _, s := range r.allStates("") {
 		s.mu.Lock()
@@ -206,6 +207,7 @@ func (r *Runner) reapOnce() {
 		go r.stopGen(inst, stopWait)
 	}
 	r.reapPartitions() // people's partitions: after 10 idle minutes (partadmit.go)
+	r.replaceBlind()   // volumes.go
 }
 
 // idle: a running generation that has served nothing for idleReap; callers

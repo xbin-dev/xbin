@@ -22,6 +22,7 @@ package runner
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -268,6 +269,38 @@ func stillHas(c *registry.Component, inst *instance) error {
 		return notHad{fmt.Errorf("component %s is held: %w", c.Path, err)}
 	}
 	return nil
+}
+
+// replaceBlind replaces each version whose volumes went from under it. A
+// gocryptfs can die (the kernel ends one for want of memory), and whatever the
+// version then reads or writes in its files is an error, though it runs and
+// answers. The next one has them mounted anew and takes over as after a save.
+// Where that doesn't start either, it is told of and tried again as ever; from
+// here it is asked for once. The reaper looks, each minute.
+func (r *Runner) replaceBlind() {
+	for _, s := range append(r.allStates(""), r.partStates("")...) {
+		s.mu.Lock()
+		cur := s.cur
+		if s.building || s.dirty || !s.retry.due.IsZero() || cur != nil && cur.blind {
+			cur = nil
+		}
+		s.mu.Unlock()
+		if cur == nil || cur.hold.Err() == nil {
+			continue
+		}
+		c, ok := r.Reg.Component(s.comp)
+		if !ok || !c.HasBackend() || !r.shouldRun(s.comp, s.dep) || s.pt != nil && r.partitionCurrent(s) != nil {
+			continue // (a seal took them: who seals stops it)
+		}
+		s.mu.Lock()
+		same := s.cur == cur && !s.building
+		s.dirty, cur.blind = s.dirty || same, same
+		s.mu.Unlock()
+		if same {
+			slog.Error("a backend's files went from under it: it is replaced by a version that has them mounted anew", "component", s.comp, "deployment", s.dep, "gen", cur.gen, "err", cur.hold.Err())
+			r.background(func() { r.startNext(c, s) })
+		}
+	}
 }
 
 // looseHold is what a version had that ran without a sandbox (--isolate is

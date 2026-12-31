@@ -423,6 +423,63 @@ func TestAForgottenPersonHasNoVolumes(t *testing.T) {
 	vs.nobody()
 }
 
+// A gocryptfs can die under a version that runs (the kernel ends one for want of
+// memory): from then on all it reads and writes in its files is an error, though
+// it answers. The reaper's round finds that, and the next version has them
+// mounted anew; a person's, too. Where that can't be, what serves goes on, and
+// it is tried as ever, not once more from here.
+func TestABackendWhoseGocryptfsDied(t *testing.T) {
+	g := newVolRig(t, goMan, "db")
+	timers := &fakeTimers{}
+	g.r.engine.after = timers.after
+	g.vs.mortal = true
+	g.up()
+	g.r.reapOnce()
+	g.settle()
+	g.expectLog(nil, false) // nothing is wrong with it
+	g.vs.k.Die(g.dir("db"))
+	can := g.cant()
+	g.r.reapOnce()
+	g.settle()
+	g.r.reapOnce()
+	g.settle()
+	g.expectLog([]string{bld, refused}, false)
+	if got := statusOf(g.r, "apps/x"); got != "healthy g1 · "+heldWord {
+		t.Errorf("the status: %s", got)
+	}
+	can()
+	fire(t, g.f, timers, 10*time.Second)
+	g.settle()
+	if s := g.r.state("apps/x"); g.served() != "healthy g2 work-tree" || s.cur.hold.Err() != nil {
+		t.Errorf("served by %s, whose volumes are gone: %v", g.served(), s.cur.hold.Err())
+	}
+	g.vs.k.Die(g.dir("db"))
+	g.f.seal("apps/x", true)
+	g.r.reapOnce() // it may not run: who sees to that stops it
+	g.settle()
+	g.f.seal("apps/x", false)
+	g.takeAll()
+	g.r.reapOnce()
+	g.settle()
+	g.expectLog([]string{bld, asks, st(3), sp(2)}, false)
+	g.end()
+
+	w := newPartWorld(t, userOnly, goMan)
+	vs := giveVolumes(t, w.r)
+	vs.sandboxes(w.r.engine, &w.f.ends)
+	vs.mortal = true
+	w.r.PartitionEnv = func(*registry.Component, string, string) []string {
+		return []string{"XBIN_RES_DB=" + vs.view("workspace", "db") + "/db.sqlite"}
+	}
+	w.ensure("user:ana")
+	vs.k.Die(vs.view("workspace", "db"))
+	w.r.reapOnce()
+	waitFor(t, "her next version", func() bool { return w.ensure("user:ana") == "g2" })
+	w.settleParts()
+	w.r.StopPartition("apps/x", "main", "user:ana")
+	vs.nobody()
+}
+
 // One of a group that can't have its volumes at first keeps nobody waiting and
 // is started once more when the others have taken over, as one that fails for
 // another's old version is; nobody hears of the first try.
