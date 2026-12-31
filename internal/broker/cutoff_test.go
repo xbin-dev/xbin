@@ -444,6 +444,23 @@ func TestALateValueMakesNothingAgain(t *testing.T) {
 	}
 }
 
+// The same of a deployment that is removed.
+func TestALateValueMakesNoDeploymentsDataAgain(t *testing.T) {
+	f := newActFx(t)
+	c := begins(t, f.dataServer(calDev), stalledClients["a kv upload"])
+	comes(t, "the write", func() bool { return f.b.usesOf(nsOf(fxCalendar, "dev")) == 1 })
+	if gone, err := f.b.DropDeploymentData(fxCalendar, "dev", false); !gone || err != nil {
+		t.Fatalf("the removal: %v %v", gone, err)
+	}
+	_, _ = io.WriteString(c, strings.Repeat("x", 1000-len("the beginning")))
+	if resp, err := http.ReadResponse(bufio.NewReader(c), nil); err != nil || resp.StatusCode != http.StatusServiceUnavailable {
+		t.Errorf("the late write is answered %v, %v", resp, err)
+	}
+	if exists(f.nsRoot(fxCalendar, "dev")) {
+		t.Error("dev's data is there again after its removal")
+	}
+}
+
 // Retention keeps knowing what an archive lacks until the archiver has deleted
 // it: one that it couldn't delete isn't taken for the last whole one the next
 // time, in place of the one that is.
