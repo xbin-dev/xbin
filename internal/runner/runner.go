@@ -201,6 +201,7 @@ type Runner struct {
 	// decides its versions changed (goversionscheck.go, D166). nil = none.
 	GoVersions      *GoVersions
 	DeploymentHooks                 // installed by the deployments plane; nil-safe (deploy.go)
+	VolumeHooks                     // installed by the data plane; without them no file resource is mounted (volumehold.go)
 	PartitionHooks                  // installed by the identity and data planes; fail-closed (partitions.go)
 	LimitHooks                      // installed by the tile-limits plane; nil-safe (oom.go, D203)
 	SurfaceHooks                    // what backends use that the next release refuses; nil-safe (surface.go)

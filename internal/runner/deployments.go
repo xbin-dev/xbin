@@ -237,7 +237,17 @@ func (r *Runner) startFor(c *registry.Component, dep, bin string, gen int) (*ins
 	// the one door every spawn passes: none begins once xbind is shutting
 	// down, and each is in the live set from here until its process ends,
 	// installed or not (live.go)
+	// STAND-IN (volumes.go): step0/vol-run takes the hold before the version
+	// that runs is touched, binds from it alone, and knows one that failed.
+	var hold *VolumeHold
+	if r.HoldVolumes != nil {
+		var err error
+		if hold, err = r.HoldVolumes(c, dep, c.Partition, holder(c, dep), 10*time.Second); err != nil {
+			return nil, fmt.Errorf("%w: %w", errRetryStart, err)
+		}
+	}
 	if !r.live.beginSpawn() {
+		hold.Release()
 		return nil, errStopping
 	}
 	var inst *instance
@@ -251,12 +261,13 @@ func (r *Runner) startFor(c *registry.Component, dep, bin string, gen int) (*ins
 		inst.dep = dep
 	}
 	if err != nil || inst == nil {
+		hold.Release()
 		r.live.endSpawn(nil)
 		return inst, err
 	}
 	r.live.endSpawn(inst)
 	if inst.waitCh != nil {
-		go func() { <-inst.waitCh; r.live.forget(inst) }()
+		go func() { <-inst.waitCh; hold.Release(); r.live.forget(inst) }()
 	}
 	return inst, nil
 }

@@ -440,6 +440,11 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 		return err
 	}
 	// 4. mounts and egress, against the tile's reach now
+	vols, err := m.standInHold(k, d) // STAND-IN until step0/vol-run is merged (standin.go)
+	if err != nil {
+		return err
+	}
+	undo = append(undo, vols)
 	binds, err := m.binds(k, d)
 	if err != nil {
 		return err
@@ -495,7 +500,7 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 	undo = nil // the run owns it all from here: its teardown undoes it
 	proc.Started()
 	r := &run{k: k, def: d, b: b, proc: proc, fac: fac, tunFD: -1, leaf: leaf, accel: accel, class: class, pol: pol, ops: ops, mounts: resMounts(d, binds),
-		release: release, modeUndo: modeUndo, hold: hold, log: b.log, logMark: logMark, started: m.now(), exited: make(chan struct{}), done: make(chan struct{})}
+		release: func() { vols(); release() }, modeUndo: modeUndo, hold: hold, log: b.log, logMark: logMark, started: m.now(), exited: make(chan struct{}), done: make(chan struct{})}
 	m.mu.Lock()
 	b.run = r
 	ask := b.stopAsk // a stop over a set picked it before it had a process
