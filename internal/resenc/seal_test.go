@@ -185,8 +185,8 @@ func TestTheBootComesFirst(t *testing.T) {
 		<-looks
 		// nobody goes on without it, and nobody waits for good
 		restore := resenc.SetBoot(0, 0)
-		if _, err := m.Use(db, "apps/x", 0, nil); err == nil || !strings.Contains(err.Error(), "hangs") || k.Mounts() != mounts || m.LastFailure("apps~x", "db") == nil {
-			t.Errorf("a use: %v, remembered %v", err, m.LastFailure("apps~x", "db"))
+		if _, err := m.Use(db, "apps/x", 0, nil); err == nil || !strings.Contains(err.Error(), "hangs") || k.Mounts() != mounts || m.Failures()["apps~x/db"] == nil {
+			t.Errorf("a use: %v, remembered %v", err, m.Failures()["apps~x/db"])
 		}
 		if _, err := m.Exclude([]string{"apps~x"}, "a reset", 0); err == nil {
 			t.Error("an act was let in")

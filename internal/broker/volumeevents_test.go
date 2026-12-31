@@ -3,13 +3,18 @@ package broker
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/resenc"
+	"github.com/xbin-dev/xbin/internal/users"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // unreadables is what p sees of files that can't be read.
@@ -195,5 +200,87 @@ func TestUnreadableFileDismissed(t *testing.T) {
 	}
 	if left := unreadables(t, fx.b, ps["root"]); len(left) != 0 {
 		t.Errorf("left after it was dismissed: %+v", left)
+	}
+}
+
+// A volume that can't be mounted is an alert for the admins, with whose it is and
+// why, until a mount of it works or it is gone. One cause is one row, whoever
+// needs the volumes; of a person's it says whose and which resource.
+func TestAVolumeThatCantBeMountedIsAnAlert(t *testing.T) {
+	b, plane, k := volumeFx(t)
+	plane.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: "", "dev": ""})
+	admin := auth.Principal{Owner: true}
+	rows := func(p auth.Principal) (as []Alert) {
+		for _, a := range alertsFor(t, b, p) {
+			if a.Kind == unmountableKind {
+				as = append(as, a)
+			}
+		}
+		return as
+	}
+	refuse := func(why func(v resenc.View) string) {
+		k.Fail = func(v resenc.View) error {
+			if w := why(v); w != "" {
+				return errors.New(w)
+			}
+			return nil
+		}
+	}
+	use := func(dep, pkey, name string) {
+		t.Helper()
+		key, err := b.resKeysIn(resTarget{Scope: fxCalendar, Name: name}, dep, pkey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h, err := b.actVolume("the test", key, fxCalendar, "filesystem", false); err == nil {
+			h.Release()
+		}
+	}
+	lost := func(v resenc.View) string { // as leftover.go says it, of one volume
+		if v.Name == "db" {
+			return "the volume at " + v.Cipher + " has lost its key,\n  gocryptfs.conf"
+		}
+		return ""
+	}
+	refuse(lost)
+	use("main", "", "db")
+	use("main", "", "files")
+	want := []Alert{{Level: "warn", Kind: unmountableKind, Tile: fxCalendar,
+		Message: "apps/calendar's db couldn't be mounted when last needed: the volume at data/resources-enc/apps~calendar/db has lost its key, gocryptfs.conf"}}
+	if got := rows(admin); !reflect.DeepEqual(got, want) {
+		t.Errorf("the alerts are %+v, want %+v", got, want)
+	}
+	if got := rows(auth.Principal{User: &users.User{ID: "ada", Role: users.RoleUser}}); len(got) != 0 {
+		t.Errorf("somebody who is no admin sees %+v", got)
+	}
+	refuse(func(resenc.View) string { return "" })
+	b.resenc.SetClock(func() time.Time { return time.Now().Add(time.Minute) }) // (a failure stands five seconds)
+	if use("main", "", "db"); len(rows(admin)) != 0 {
+		t.Errorf("once it was mounted: %+v", rows(admin))
+	}
+
+	// the server allows no more mounts: one row for all, and the first few by name
+	b.resenc.CloseIdle(time.Now().Add(24 * time.Hour))
+	refuse(func(resenc.View) string {
+		return "fusermount3: too many FUSE filesystems mounted; mount_max=N can be set in /etc/fuse.conf"
+	})
+	ada := util.PartitionKey("ada", "uid-ada")
+	if err := b.notePartitionNS(nsID{scope: fxCalendar, dep: "main", pkey: ada}, nsPartition{User: "ada", UID: "uid-ada"}); err != nil {
+		t.Fatal(err)
+	}
+	use("main", "", "db")
+	use("dev", "", "files")
+	use("main", ada, "files")
+	got := rows(admin)
+	if len(got) != 1 || got[0].Tile != "" || !strings.HasPrefix(got[0].Message, "files of apps/calendar's deployment dev; files of apps/calendar's user:ada partition; apps/calendar's db couldn't be mounted when last needed: fusermount3: too many") ||
+		!strings.Contains(got[0].Message, "set `mount_max = ") {
+		t.Errorf("at the server's limit: %+v", got)
+	}
+	// what an act has emptied is no volume any more
+	if err := b.wipe(nsOf(fxCalendar, "dev"), "a reset"); err != nil {
+		t.Fatal(err)
+	}
+	if got := rows(admin); len(got) != 1 || strings.Contains(got[0].Message, "deployment dev") {
+		t.Errorf("after dev's reset: %+v", got)
 	}
 }

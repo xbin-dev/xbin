@@ -79,7 +79,8 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   mounted, a start of the component answers the same, a version that runs
   goes on, and the next request tries again: it works once the cause is gone,
   and nobody has to save or restart anything. A `blob` that can't be mounted
-  holds nobody; the calls for it answer `503`.
+  holds nobody; the calls for it answer `503`. Admins get an alert that names
+  the volume and the cause (kind `unmountable-volume`), until a mount works.
 - **A volume is mounted while something uses it**, and for five minutes after:
   while a backend or a tile sandbox runs that has it, and while a blob is read
   or written or a backup is made. Neither unsealing the vault nor saving a file

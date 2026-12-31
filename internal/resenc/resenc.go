@@ -235,15 +235,19 @@ func (m *Manager) Mounted(scopeKey, name string) bool {
 	return m.kernel.Mounted(m.MountDir(scopeKey, name))
 }
 
-// LastFailure is why a volume couldn't be mounted the last time it was tried;
-// nil once a mount of it has worked, and before the first. It tries nothing.
-func (m *Manager) LastFailure(scopeKey, name string) error {
+// Failures is why volumes couldn't be mounted the last time that was tried, by
+// their keys, <scopeKey>/<name>. One is out of it once a mount of it has worked,
+// or an act had it for itself. It tries nothing.
+func (m *Manager) Failures() map[string]error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if vol := m.volumes[scopeKey+"/"+name]; vol != nil {
-		return vol.failed
+	out := map[string]error{}
+	for key, vol := range m.volumes {
+		if vol.failed != nil && key != vol.dir { // (not a view that is one caller's alone: view.go)
+			out[key] = vol.failed
+		}
 	}
-	return nil
+	return out
 }
 
 // Mount is one view that is mounted: its volume, and its mode.

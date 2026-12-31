@@ -26,7 +26,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"unicode"
 
 	"github.com/xbin-dev/xbin/internal/backup"
 )
@@ -223,7 +222,7 @@ func lostWords(u backup.Unreadable, person bool) string {
 
 // partWords is part p of the file called name.
 func partWords(p backup.LostPart, name string) string {
-	if name = showName(name); p.Blocks == 0 {
+	if name = printable(name); p.Blocks == 0 {
 		return name
 	}
 	return name + ", " + blockWords(p)
@@ -245,18 +244,4 @@ func lostBlocks(u backup.Unreadable, name string) string {
 		}
 	}
 	return few(out, 0)
-}
-
-// showName is a file's name for a line of text: a tile's program made it up.
-func showName(name string) string {
-	name = strings.Map(func(r rune) rune {
-		if !unicode.IsPrint(r) {
-			return '?'
-		}
-		return r
-	}, name)
-	if r := []rune(name); len(r) > 200 {
-		return "…" + string(r[len(r)-200:]) // the end says which file it is
-	}
-	return name
 }

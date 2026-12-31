@@ -326,7 +326,7 @@ func TestAFailureStands(t *testing.T) {
 	if said = slices.Compact(said); tries.Load() != 1 || len(said) != 1 || !strings.Contains(said[0], "Password incorrect") || !strings.Contains(said[0], "x/db") {
 		t.Fatalf("%d tries: %q", tries.Load(), said)
 	}
-	if err := r.LastFailure("apps~x", "db"); err == nil || err.Error() != said[0] || r.LastFailure("apps~x", "files") != nil {
+	if err := r.Failures()["apps~x/db"]; err == nil || err.Error() != said[0] || r.Failures()["apps~x/files"] != nil {
 		t.Errorf("the last failure: %v", err)
 	}
 	broken = false
@@ -336,7 +336,7 @@ func TestAFailureStands(t *testing.T) {
 	}
 	r.later(time.Millisecond)
 	r.use(db, "a request").Drop()
-	if err := r.LastFailure("apps~x", "db"); err != nil {
+	if err := r.Failures()["apps~x/db"]; err != nil {
 		t.Errorf("after a mount that worked: %v", err)
 	}
 	// an act may have put another volume there
@@ -359,7 +359,7 @@ func TestAFailureStands(t *testing.T) {
 			t.Errorf("%v, want admit's answer", err)
 		}
 	}
-	if r.LastFailure("apps~x", "files") != nil || tries.Load() != n {
+	if r.Failures()["apps~x/files"] != nil || tries.Load() != n {
 		t.Error("admit's no is remembered as a failure of the volume, or something was tried")
 	}
 	r.use(files, "a request").Release()
@@ -418,8 +418,8 @@ func TestSealedIsNoFailure(t *testing.T) {
 		return derive(l)
 	})
 	defer m.Close()
-	if _, err := m.Use(db, "apps/x", 0, nil); !errors.Is(err, sealed) || m.LastFailure("apps~x", "db") != nil {
-		t.Fatalf("%v, remembered %v", err, m.LastFailure("apps~x", "db"))
+	if _, err := m.Use(db, "apps/x", 0, nil); !errors.Is(err, sealed) || m.Failures()["apps~x/db"] != nil {
+		t.Fatalf("%v, remembered %v", err, m.Failures()["apps~x/db"])
 	}
 	give = true
 	h, err := m.Use(db, "apps/x", 0, nil)

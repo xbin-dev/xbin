@@ -1066,7 +1066,14 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    counts the others. dismiss
                                    /unreadable-files/dismiss?volume=<v>&files=<n>
                                    (/docs/resources.md §Encryption at
-                                   rest).
+                                   rest). Kind unmountable-volume (warn, to
+                                   the same): encrypted volumes that
+                                   couldn't be mounted when somebody last
+                                   needed them, and why. One for each cause,
+                                   with tile where it is one volume; of a
+                                   person's partition whose and the
+                                   resource. No dismiss: it goes once a
+                                   mount works, or with the volume.
                                    An alert about a deployment's data beyond
                                    the primary's main carries deployment (the
                                    data's deployment; tile is then the data's

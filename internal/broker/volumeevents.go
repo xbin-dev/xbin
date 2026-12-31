@@ -9,16 +9,20 @@ package broker
 // that nobody but a backup reads stays so for months, though the database is
 // whole.
 //
+// A volume that can't be mounted at all is an alert, too (unmountable).
+//
 // What is in a person's volume is theirs: the log and the alert say whose
 // partition and which resource, and never name a file in it
 // (docs/partitions.md).
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,6 +43,7 @@ const (
 	mostTold    = 1000 // files of one volume: a disk that dies has more than anybody wants to read
 	mostInAlert = 3    // of them by name in an alert, the others are counted
 	mostShown   = 10   // volumes with an alert of their own at once, the others are counted
+	mostOfWhy   = 600  // letters of what gocryptfs said
 )
 
 // unreadableFiles is the files that couldn't be read since xbind started.
@@ -184,6 +189,10 @@ func (v *unreadableVolume) text() string {
 	return fmt.Sprintf("%s can't be read: %s.%s", what, strings.Join(names, ", "), whole)
 }
 
+// volumeAlerts is what admins, and the shell an admin drives, see of encrypted
+// volumes.
+func (b *Broker) volumeAlerts() []Alert { return append(b.unmountable(), b.lostFiles.alerts()...) }
+
 // alerts is what admins see: a volume each, and how many more there are.
 func (u *unreadableFiles) alerts() (out []Alert) {
 	u.mu.Lock()
@@ -203,6 +212,56 @@ func (u *unreadableFiles) alerts() (out []Alert) {
 	if more > 0 {
 		out = append(out, Alert{Level: "warn", Kind: unreadableKind, Dismiss: unreadableDismiss,
 			Message: fmt.Sprintf("Files of %d more volumes can't be read. xbind's log names them.", more)})
+	}
+	return out
+}
+
+// unmountableKind is the alert's kind for volumes that can't be mounted.
+const unmountableKind = "unmountable-volume"
+
+// unmountable is what admins see of volumes that couldn't be mounted the last
+// time somebody needed them: what needs one doesn't start, and only an admin can
+// bring back a key that is lost, or change what the server allows. A row for each
+// cause, which is the same for all of them where the server allows no more mounts.
+// It goes once a mount works, or with the volume.
+func (b *Broker) unmountable() (out []Alert) {
+	if b.resenc == nil {
+		return nil
+	}
+	of := map[string][]string{} // why → the volumes
+	for key, err := range b.resenc.Failures() {
+		if o := b.volumeOwnerOf(path.Dir(key)); o.scope != "" && !b.Reg.HasScope(o.scope) {
+			continue // its tile is gone
+		}
+		if inner := errors.Unwrap(err); inner != nil {
+			err = inner // without the volume's name
+		}
+		why := strings.Join(strings.Fields(b.hostErr(err).Error()), " ")
+		if r := []rune(why); len(r) > mostOfWhy {
+			why = string(r[:mostOfWhy]) + "…"
+		}
+		of[why] = append(of[why], key)
+	}
+	whys := slices.Sorted(maps.Keys(of))
+	for i, why := range whys {
+		if i == mostShown {
+			more := 0
+			for _, why := range whys[i:] {
+				more += len(of[why])
+			}
+			return append(out, Alert{Level: "warn", Kind: unmountableKind,
+				Message: fmt.Sprintf("%d more volumes couldn't be mounted when they were last needed. xbind's log says why.", more)})
+		}
+		var names []string
+		for _, key := range slices.Sorted(slices.Values(of[why])) {
+			names = append(names, b.volumeWords(key))
+		}
+		a := Alert{Level: "warn", Kind: unmountableKind, Message: few(names, 0) + " couldn't be mounted when last needed: " + why}
+		if len(names) == 1 {
+			o := b.volumeOwnerOf(path.Dir(of[why][0]))
+			a.Tile, a.Deployment = o.scope, o.dep
+		}
+		out = append(out, a)
 	}
 	return out
 }
