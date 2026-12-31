@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/backup"
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/registry"
@@ -597,6 +598,27 @@ func TestARestoreReplacesAllOrNothing(t *testing.T) {
 	}
 	if m := f.meta(fxCalendar, "dev"); m.State != nsRestored {
 		t.Errorf("dev's data after the restore: %+v", m)
+	}
+}
+
+// A plain archive, one from before backups were sealed, can be cut short, and
+// nothing says so before its end is read. That is done before what it replaces is
+// emptied: all volumes are emptied together now, and the ones it hadn't come to
+// kept their files before.
+func TestACutPlainArchiveReplacesNothing(t *testing.T) {
+	f := newActFx(t)
+	var tar bytes.Buffer
+	w := backup.NewWriter(&tar)
+	must(t, w.Manifest(backup.Manifest{Schema: backup.SchemaDeployment, Component: fxCalendar, Deployment: "dev", Scope: fxCalendar, ScopeRoot: true, Resources: calVolumes, Includes: []string{"data"}}))
+	must(t, w.File("data/fs/files/a.txt", 0o644, []byte("an old one")))
+	must(t, w.File("data/sqlite/db/a.txt", 0o644, bytes.Repeat([]byte("x"), 10000)))
+	f.arch.keys[archiveKey(fxCalendar, "dev")] = []memVersion{{"v900", tar.Bytes()[:tar.Len()-5000]}}
+	_, _, err := f.b.RestoreDeploymentData(fxCalendar, "user:ana", restoreReqOf(fxCalendar, "dev"), allow, f.stop)
+	wantErr(t, err, http.StatusConflict, "the archive can't be restored: unexpected EOF; nothing was restored")
+	for name := range calVolumes {
+		if got := f.files("dev", name); got != full("dev", name) {
+			t.Errorf("dev's %s afterwards: %q", name, got)
+		}
 	}
 }
 

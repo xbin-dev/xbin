@@ -20,6 +20,7 @@ package broker
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"maps"
 	"slices"
@@ -130,16 +131,19 @@ func (b *Broker) noteArchived(provider string, s archiveSeal, key, v string, los
 	}
 }
 
-// lacksOf is what the archive raw lacks, one that was opened before.
-func (b *Broker) lacksOf(raw []byte) backup.Unreadable {
+// readThrough reads the archive raw to its end, and answers what it lacks.
+func (b *Broker) readThrough(raw []byte) (backup.Unreadable, error) {
 	br, err := b.openArchive(raw)
+	if err != nil {
+		return backup.Unreadable{}, err
+	}
 	for err == nil {
 		_, _, err = br.Next()
 	}
-	if br == nil {
-		return backup.Unreadable{}
+	if err == io.EOF {
+		err = nil
 	}
-	return br.Lost
+	return br.Lost, err
 }
 
 // markIncomplete adds incomplete to those of vs, versions under key of tile as

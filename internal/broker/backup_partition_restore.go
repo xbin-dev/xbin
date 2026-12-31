@@ -281,8 +281,8 @@ func (b *Broker) apiPartitionRestore(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"tile": t.c.Path, "partition": part, "partitionId": t.pkeyNow, "from": t.pkeyFrom, "version": version,
 		"resources": slices.Sorted(maps.Keys(m.Resources)), "earlierHolder": earlier}
 	if body.DryRun {
-		if lacks := lostWords(b.lacksOf(raw), t.by != t.user); lacks != "" {
-			out["unreadable"] = lacks // before she says yes to it
+		if lost, err := b.readThrough(raw); err == nil && len(lost.Parts) > 0 {
+			out["unreadable"] = lostWords(lost, t.by != t.user) // before she says yes to it
 		}
 		out["dryRun"] = true
 		server.WriteJSON(w, http.StatusOK, out)
