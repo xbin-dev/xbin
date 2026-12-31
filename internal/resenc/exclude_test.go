@@ -107,6 +107,28 @@ func TestActBeforeAMountUnderWay(t *testing.T) {
 	}
 }
 
+// A view that a program on the host has open can't be taken down: the act says
+// so, once, and nothing is touched.
+func TestActOnAViewThatIsOpen(t *testing.T) {
+	defer resenc.SetGraces(0, 0)()
+	r := newRig(t)
+	h := r.use(db, "apps/x")
+	closed, err := r.k.OpenFile(h.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Release()
+	if _, err := r.Exclude([]string{"apps~x"}, "a reset", 0); err == nil || strings.Count(err.Error(), "nothing was touched") != 1 || !r.Mounted("apps~x", "db") {
+		t.Errorf("the act: %v; mounted %v", err, r.Mounted("apps~x", "db"))
+	}
+	closed()
+	done, err := r.Exclude([]string{"apps~x"}, "a reset", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done()
+}
+
 // Folders go by whole names, an act keeps another off what is its own, and
 // everybody else's volumes stay as they are.
 func TestActFolders(t *testing.T) {
