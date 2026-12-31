@@ -35,7 +35,8 @@ The post-quantum exchange needs both ends to know it. An app built before
 2026-12-31 has X25519 in iroh's layer, too. It goes on working, and updating
 it is all there is to do: nobody pairs again. `bx app tunnel` says how many of
 the connections that are open have which, and xbind's log names the endpoint of
-each that comes without (`without the post-quantum key exchange`).
+a device that comes without, once a day (`without the post-quantum key
+exchange`).
 
 Inside, it is plain HTTP — the same API, the same sign-in: the app still
 signs in with its device key (Face ID), and its sessions work only through
@@ -136,6 +137,13 @@ the post-quantum key exchange, too. An older relay works, with the same
 configuration, and the content is as safe with it; but its access token and
 who talks to whom travel under X25519 alone.
 
+Is there a proxy in front of the relay that ends the TLS and speaks TLS to the
+relay again? Since 1.6 the relay checks which address xbind and the phones
+came to, and takes it from `hostname` and its own https port. If that isn't
+the address you enter in the console, name the one you do, at the top of the
+file (`relay_urls = ["https://relay.example.org"]`), or the relay refuses
+everybody with `signature invalid`.
+
 ```toml
 # iroh-relay.toml — top-level keys before any [table]
 enable_quic_addr_discovery = true
@@ -181,10 +189,10 @@ or `disabled` — direct addresses only, for tests); see
   have X25519 alone then.
 - **Somebody who has a quantum computer while you connect** could work out the
   key behind an endpoint id (Ed25519) and pose as that endpoint to iroh. That
-  alone opens nothing: Noise asks for a second key, whose public half isn't
-  public (xbind's is in the QR codes and on the paired phones). With a leaked
-  QR code such a person could pose as this xbind. iroh has announced
-  post-quantum identities for its version 2.
+  alone opens nothing: Noise asks for a second key, and to work that one out,
+  too, they need its public half. xbind's is in every pairing QR code: with
+  one, leaked or made with an account here, such a person could pose as this
+  xbind. iroh has announced post-quantum identities for its version 2.
 - **A leaked QR code** lets someone try to pair — only with you confirming
   matching codes on your own screen, within minutes; its code never works
   over the web address. It also leaks the relay token until you rotate it.
