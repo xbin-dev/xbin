@@ -369,3 +369,41 @@ func TestASaveStopsNobodyLater(t *testing.T) {
 		t.Errorf("a change of people, and a grant elsewhere, after such a save: %q, and the files are mounted %s", got, f.mode())
 	}
 }
+
+// A ceiling concerns several scopes at once, and in one of them a backend
+// doesn't end: it is stuck in the kernel. The others' start again without it.
+func TestABackendThatDoesntEndKeepsItsOwnScopeAlone(t *testing.T) {
+	f := newModeFx(t)
+	const other = "apps/other"
+	nsWrite(t, f.b.Reg.Root, map[string]string{other + "/scope.json": `{"resources":{"files":{"type":"filesystem"}}}`,
+		other + "/xbin.json": `{"runtime":"go","uses":[{"target":"res:` + other + `/files","role":"writer"}]}`})
+	if err := f.b.Reg.MutateWorkspace(func(ws *registry.WorkspaceManifest) {
+		for _, tile := range []string{fxCalendar, other} {
+			ws.Grants = append(ws.Grants, registry.Grant{From: tile, Target: ContainersCap, Role: "writer"})
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.b.Reg.Rescan(); err != nil {
+		t.Fatal(err)
+	}
+	f.start(fxCalendar, 0)
+	f.start(other, 0)
+	pause, stuck := f.b.PauseBackends, make(chan struct{})
+	f.b.PauseBackends = func(tiles []string) func() {
+		if slices.Contains(tiles, fxCalendar) {
+			<-stuck
+		}
+		return pause(tiles)
+	}
+	if err := f.b.Users.SetPolicy([]users.PolicyRow{{Tiles: "apps/*", Deny: []string{"xbin-caps"}}}); err != nil {
+		t.Fatal(err)
+	}
+	f.b.usersEvent()
+	f.changed()
+	if got, want := f.took(), []string{"stop " + other, "start " + other}; !slices.Equal(got, want) {
+		t.Errorf("while a backend of another scope doesn't end: %q, want %q", got, want)
+	}
+	close(stuck)
+	f.changed()
+}

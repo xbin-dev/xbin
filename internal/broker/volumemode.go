@@ -35,41 +35,48 @@ func (b *Broker) modesChanged() (tiles []string) {
 // changeModes stops whoever has a volume that old picks, and starts the
 // backends among them again; it answers their tiles. It returns at once: the
 // stops take seconds, and a start may be asking. Whoever was told to go isn't
-// told again.
+// told again. Each scope goes by itself, so that a backend that is stuck in the
+// kernel and doesn't end keeps none of another scope down.
 func (b *Broker) changeModes(old func(volumeUse) bool) (tiles []string) {
 	if b.PauseBackends == nil {
 		return nil // nobody stops here, so nobody is told
 	}
-	var leave []*volumeHolder
+	type leaving struct {
+		tiles map[string]bool // whose backends
+		boxes bool            // and tile sandboxes
+	}
+	scopes := map[string]*leaving{}
 	for _, h := range b.holders.now() {
-		if slices.ContainsFunc(h.uses, func(u volumeUse) bool { return !u.bind.Omit && old(u) }) && b.holders.toGo(h) {
-			leave = append(leave, h)
+		i := slices.IndexFunc(h.uses, func(u volumeUse) bool { return !u.bind.Omit && old(u) })
+		if i < 0 || !b.holders.toGo(h) {
+			continue
+		}
+		scope := h.uses[i].rt.Scope // (everybody has his own scope's alone)
+		if scopes[scope] == nil {
+			scopes[scope] = &leaving{tiles: map[string]bool{}}
+		}
+		if h.sandbox {
+			scopes[scope].boxes = true
+		} else {
+			scopes[scope].tiles[h.tile] = true
 		}
 	}
-	if len(leave) == 0 {
-		return nil
+	for scope, who := range scopes {
+		backends := slices.Sorted(maps.Keys(who.tiles))
+		tiles = append(tiles, backends...)
+		slog.Info("resource encryption: files are to be mounted in another way (cap:containers), so what has them stops, and the backends start again", "scope", scope, "backends", backends, "sandboxes", who.boxes)
+		go func() {
+			start := func() {}
+			var stopped sync.WaitGroup
+			if len(backends) > 0 {
+				stopped.Go(func() { start = b.PauseBackends(backends) })
+			}
+			if who.boxes {
+				stopped.Go(func() { b.stopScopeMounts(scope) })
+			}
+			stopped.Wait()
+			start()
+		}()
 	}
-	again, boxes := map[string]bool{}, map[string]bool{} // tiles, and the scopes of sandboxes
-	for _, h := range leave {
-		if !h.sandbox {
-			again[h.tile] = true
-		} else if c, ok := b.Reg.Component(h.tile); ok {
-			boxes[c.Scope] = true
-		}
-	}
-	tiles = slices.Sorted(maps.Keys(again))
-	slog.Info("resource encryption: files are to be mounted in another way (cap:containers), so what has them stops, and the backends start again", "backends", tiles, "sandboxes of", slices.Sorted(maps.Keys(boxes)))
-	go func() {
-		start := func() {}
-		var stopped sync.WaitGroup
-		if len(tiles) > 0 {
-			stopped.Go(func() { start = b.PauseBackends(tiles) })
-		}
-		if len(boxes) > 0 {
-			stopped.Go(func() { b.stopScopeMounts(boxes) })
-		}
-		stopped.Wait()
-		start()
-	}()
 	return tiles
 }

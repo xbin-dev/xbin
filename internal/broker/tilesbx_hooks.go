@@ -128,10 +128,10 @@ func (b *Broker) sandboxGrantChanged(g registry.Grant) {
 }
 
 // stopScopeMounts is a change of mode's share (volumemode.go): the running
-// sandboxes that mount a resource of scopes have it as it was mounted before,
+// sandboxes that mount a resource of scope have it as it was mounted before,
 // and stop.
-func (b *Broker) stopScopeMounts(scopes map[string]bool) {
-	b.stopMountedSandboxes(func(scope string) bool { return scopes[scope] },
+func (b *Broker) stopScopeMounts(scope string) {
+	b.stopMountedSandboxes(func(s string) bool { return s == scope },
 		"its tile's scope changed how its resources are mounted (cap:containers): stopped, state kept — start it again")
 }
 
