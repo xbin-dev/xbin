@@ -363,7 +363,11 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 		g.release()
 		return r.deployStopped(p, tile, r.notRunning(tile, dep), rep)
 	default:
-		inst, err = r.spawnFor(g.view, dep, g.bin, way.gen, way.old, way.hold)
+		inst, err = r.spawnFor(s, g.view, dep, g.bin, way.gen, way.old, way.hold)
+	}
+	if (errors.Is(err, errExited) || errors.Is(err, errStoppedWait)) && !r.shouldRun(tile, dep) { // a stop ended it on its way
+		g.release()
+		return r.deployStopped(p, tile, r.notRunning(tile, dep), rep)
 	}
 	if err != nil {
 		g.release()
@@ -376,11 +380,13 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 	inst.code, inst.root, inst.artifact = p.code, g.root, g.artifact
 
 	rep.step(PhaseSwap)
-	if !r.install(s, inst, true) {
+	serves := r.install(s, inst, true)
+	s.cameOver(inst)
+	if !serves {
 		g.release()
 		return r.deployStopped(p, tile, r.notInstalled(s, tile, dep), rep) // removed, or disabled, while it deployed
 	}
-	if err = stillHas(g.view, inst); err == nil { // (a seal that is over again: a deploy's version isn't stopped by one)
+	if err = stillHas(g.view, inst); err == nil { // (its gocryptfs can have died since)
 		err = commit()
 	}
 	if err != nil {
@@ -424,14 +430,24 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 	return nil
 }
 
-// spawnFor starts generation gen of deployment dep from bin, with hold
-// (startFor), and waits until it answers; one that never does is stopped, and
+// spawnFor starts generation gen of s's deployment dep from bin, with hold
+// (startFor), and waits until it answers. A stop finds it from the moment it
+// runs until it is over (cameOver). One that never answers is stopped, and
 // so is one too big to replace old, the generation that serves (nil: none;
 // tooBig).
-func (r *Runner) spawnFor(view *registry.Component, dep, bin string, gen int, old *instance, hold *VolumeHold) (*instance, error) {
+func (r *Runner) spawnFor(s *state, view *registry.Component, dep, bin string, gen int, old *instance, hold *VolumeHold) (*instance, error) {
 	inst, err := r.startFor(view, dep, bin, gen, hold)
 	if err != nil {
 		return nil, err
+	}
+	s.mu.Lock()
+	s.stops.comes, s.stops.deploys = inst, true // stopped.go: a stop finds it
+	stopped := s.stoppedLocked()
+	s.mu.Unlock()
+	if stopped && !r.shouldRun(s.comp, s.dep) { // it came as this was spawned
+		r.stopGen(inst, 2*time.Second)
+		s.cameOver(inst)
+		return nil, errStoppedWait
 	}
 	if err := r.awaitHealthy(view, inst, old); err != nil {
 		if !errors.Is(err, errExited) && !isNotHad(err) && r.wantsVM(view) {
@@ -439,6 +455,7 @@ func (r *Runner) spawnFor(view *registry.Component, dep, bin string, gen int, ol
 		}
 		err = r.unhealthy(view, inst, err) // health.go: what it was doing, before the stop ends its calls
 		r.stopGen(inst, 2*time.Second)
+		s.cameOver(inst)
 		return nil, err
 	}
 	return inst, nil

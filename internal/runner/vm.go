@@ -300,7 +300,7 @@ func (r *Runner) restorePrevious(c *registry.Component, s *state, dep string, ol
 	if err == nil {
 		var w way
 		if w, err = r.makeWay(s, g.view, tilehist.CauseDeploy, func() {}); err == nil {
-			inst, err = r.spawnFor(g.view, dep, g.bin, w.gen, nil, w.hold)
+			inst, err = r.spawnFor(s, g.view, dep, g.bin, w.gen, nil, w.hold)
 		}
 		if err != nil {
 			g.release()
@@ -312,7 +312,9 @@ func (r *Runner) restorePrevious(c *registry.Component, s *state, dep string, ol
 		return
 	}
 	inst.code, inst.root, inst.artifact = code, g.root, g.artifact
-	if !r.install(s, inst, true) {
+	serves := r.install(s, inst, true)
+	s.cameOver(inst)
+	if !serves {
 		g.release()
 		return // removed, or disabled, meanwhile
 	}

@@ -520,11 +520,14 @@ func (r *Runner) stopState(s *state) {
 // (stopped.go), for the caller to end.
 func (r *Runner) takeDown(s *state) (insts []*instance) {
 	s.mu.Lock()
-	comes := s.stops.comes
-	s.stops.comes, s.tog.at = nil, nil // together.go: one that waits to take over stops with it
-	s.stops.n++                        // stopped.go: what is being built of it isn't started
-	resetRetryLocked(s)                // retry.go: a stopped backend isn't started by a timer
-	s.notHad = nil                     // …nor does it wait for its volumes
+	comes, deploys := s.stops.comes, s.stops.deploys
+	if !deploys {
+		s.stops.comes = nil
+	}
+	s.tog.at = nil      // together.go: one that waits to take over stops with it
+	s.stops.n++         // stopped.go: what is being built of it isn't started
+	resetRetryLocked(s) // retry.go: a stopped backend isn't started by a timer
+	s.notHad = nil      // …nor does it wait for its volumes
 	cur := s.setCurLocked(nil)
 	if cur != nil && !s.building {
 		s.dirty = true // its next request starts it, whatever became of a version since (a build under way says so itself)
@@ -532,6 +535,9 @@ func (r *Runner) takeDown(s *state) (insts []*instance) {
 	s.wakeLocked()
 	s.mu.Unlock()
 	r.tog.leave(s)
+	if comes != nil && deploys && r.shouldRun(s.comp, s.dep) {
+		comes = nil // a deploy goes on after a stop that only stopped: it was asked for
+	}
 	if comes != nil {
 		r.revoke(comes.token)
 		insts = append(insts, comes)

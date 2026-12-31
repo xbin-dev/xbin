@@ -26,7 +26,10 @@ var errStoppedWait = fmt.Errorf("%w: the backend was stopped meanwhile", errRetr
 type stops struct {
 	n     int       // how often it was stopped
 	began int       // …and had been when its build, or its deploy, was taken
-	comes *instance // the version that build has spawned and not installed
+	comes *instance // the version that build, or that deploy, has spawned and not installed
+	// deploys: a deploy has. A stop ends that one only where its tile may not
+	// run any more (takeDown).
+	deploys bool
 }
 
 // A rebuild that a change asks for follows what runs. Where that has been
@@ -79,7 +82,7 @@ func (r *Runner) spawned(s *state, inst *instance) error {
 	s.mu.Lock()
 	stopped := s.stoppedLocked()
 	if !stopped && s.pt == nil {
-		s.stops.comes = inst
+		s.stops.comes, s.stops.deploys = inst, false
 	}
 	s.mu.Unlock()
 	if !stopped {
