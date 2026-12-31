@@ -288,15 +288,17 @@ func (e *heldError) Unwrap() error { return e.err }
 
 // heldFor is err, why tile didn't get res's volume, in words for a person.
 func (b *Broker) heldFor(tile, res string, err error) error {
-	var act *deployments.Error
-	if errors.Is(err, resenc.ErrAct) || errors.As(err, &act) {
-		err = errors.Join(errDataHeld, err)
-	}
 	text := "component " + tile + " is held: "
-	if errors.Is(err, errDataHeld) {
-		return &heldError{text + errDataHeld.Error(), err}
+	if !underAct(err) {
+		text += "it uses the encrypted resource " + res + ", and "
 	}
-	return &heldError{text + "it uses the encrypted resource " + res + ", and " + b.volumeWhy(err), err}
+	return &heldError{text + b.volumeWhy(err), err}
+}
+
+// underAct reports whether an act on the data is why err says no.
+func underAct(err error) bool {
+	var act *deployments.Error // nsBusy's
+	return errors.Is(err, errDataHeld) || errors.Is(err, resenc.ErrAct) || errors.As(err, &act)
 }
 
 // volumeWhy is err, why a volume can't be had, in words for a person. What
@@ -305,6 +307,8 @@ func (b *Broker) volumeWhy(err error) string {
 	down := errDown(b.volumesDown())
 	in := (*resenc.InUseError)(nil)
 	switch {
+	case underAct(err):
+		return errDataHeld.Error()
 	case down != "" || errors.As(err, &down):
 		return string(down)
 	case errors.As(err, &in):

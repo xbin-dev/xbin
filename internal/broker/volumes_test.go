@@ -223,7 +223,7 @@ func TestAVersionKeepsItsVolumes(t *testing.T) {
 // of a tile that has one deployment only and of another tile of the scope:
 // what kept those out was the view that the act had taken down, and a start
 // mounts it again now. A person's instance waits for an act on what the tile
-// shares, too. Nobody is counted as a user afterwards.
+// shares, too, and a tile sandbox. Nobody is counted as a user afterwards.
 func TestAnActKeepsStartsOut(t *testing.T) {
 	const busy = "a data operation on its deployment's data namespace is under way or didn't finish"
 	refused := func(t *testing.T, b *Broker, tile, dep, part string) {
@@ -250,6 +250,9 @@ func TestAnActKeepsStartsOut(t *testing.T) {
 		}
 		refused(t, b, fxCalendar, "", "")
 		refused(t, b, "apps/calendar/side", "", "")
+		if _, err := b.HoldResourceMount(fxCalendar, "res:apps/calendar/files", "sandbox s1", 0); err == nil || err.Error() != "res:apps/calendar/files can't be mounted now: "+busy {
+			t.Errorf("a tile sandbox during the act: %v", err)
+		}
 		if k.Mounts() != 0 {
 			t.Errorf("mounted during the act: %v", k.Log())
 		}

@@ -3,7 +3,6 @@ package broker
 import (
 	"cmp"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -17,7 +16,6 @@ import (
 	bolt "go.etcd.io/bbolt"
 
 	"github.com/xbin-dev/xbin/internal/auth"
-	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/registry"
@@ -423,7 +421,7 @@ func (b *Broker) blobVolume(w http.ResponseWriter, r *http.Request, ra reach, k 
 	}
 	v := resenc.Volume{Label: k.FSLabel, ScopeKey: k.DirKey, Name: k.Name, AsMounted: true}
 	h, err := b.resenc.Use(v, who, 0, func() error { return b.volumeAdmits(ra.nsID()) })
-	if act := (*deployments.Error)(nil); errors.As(err, &act) || errors.Is(err, resenc.ErrAct) { // an act on the data began meanwhile
+	if underAct(err) { // it began meanwhile
 		w.Header().Set("Retry-After", nsRetryAfter)
 		server.WriteError(w, http.StatusServiceUnavailable, err.Error(), "/docs/protocol.md")
 		return "", nil, false
