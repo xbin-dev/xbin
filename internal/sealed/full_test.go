@@ -1,9 +1,9 @@
 package sealed
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
-	"syscall"
 	"testing"
 )
 
@@ -13,13 +13,14 @@ import (
 // written.
 func TestANewReleaseOnAFullDrive(t *testing.T) {
 	defer func() { putTree = writeTree }()
+	noRoom := errors.New("no room")
 	ws := t.TempDir()
 	open(t, ws, Options{Dev: true}, spec("one"))
 	base := Dir(ws, "fix")
 
 	putTree = func(base, dir string, files map[string][]byte) error { // room for one tree, not for two
 		if ents, _ := os.ReadDir(base); len(ents) > 0 {
-			return syscall.ENOSPC
+			return noRoom
 		}
 		return writeTree(base, dir, files)
 	}
@@ -32,7 +33,7 @@ func TestANewReleaseOnAFullDrive(t *testing.T) {
 		t.Errorf("%d trees, want the new release's alone", len(ents))
 	}
 
-	putTree = func(string, string, map[string][]byte) error { return syscall.ENOSPC } // no room at all
+	putTree = func(string, string, map[string][]byte) error { return noRoom } // no room at all
 	s = open(t, ws, Options{Dev: true}, spec("three"))
 	c = s.Components()[0]
 	if _, err := os.Stat(c.Dir); err == nil {
