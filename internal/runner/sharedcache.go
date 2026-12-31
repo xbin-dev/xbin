@@ -221,13 +221,13 @@ func (r *Runner) StartSharedGo(delay time.Duration) {
 	}()
 }
 
-// stopWait is how long StopBuilds waits at most. (A variable for the tests.)
-var stopWait = 5 * time.Second
+// buildStopWait is how long StopBuilds waits at most. (A variable for the tests.)
+var buildStopWait = 5 * time.Second
 
 // StopBuilds ends the builds and what StartSharedGo began: none begins any
 // more. It waits for their go commands to be gone, for where one is left in
 // xbind's cgroup systemd can't start the next xbind there, and tries again 15 s
-// later. But for no longer than stopWait: a drive that is slow to take what was
+// later. But for no longer than buildStopWait: a drive that is slow to take what was
 // written must not hold up an xbind that stops.
 func (r *Runner) StopBuilds() {
 	b := &r.builds
@@ -244,7 +244,7 @@ func (r *Runner) StopBuilds() {
 	}()
 	select {
 	case <-gone:
-	case <-time.After(stopWait):
+	case <-time.After(buildStopWait):
 	}
 }
 

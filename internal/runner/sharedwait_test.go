@@ -132,11 +132,11 @@ func TestNobodyWaitsInVain(t *testing.T) {
 // stops them waits until those that run are gone, as what makes a shared cache
 // is.
 func TestNoBuildOutlivesXbind(t *testing.T) {
-	was, long := buildTurns, stopWait
-	defer func() { buildTurns, stopWait = was, long }()
+	was, long := buildTurns, buildStopWait
+	defer func() { buildTurns, buildStopWait = was, long }()
 	turns := struct{ all, heavy chan struct{} }{make(chan struct{}, 2), make(chan struct{}, 1)}
 	buildTurns = func() struct{ all, heavy chan struct{} } { return turns }
-	stopWait = time.Hour
+	buildStopWait = time.Hour
 	began := make(chan struct{})
 	r := afterAnUpdate(t, func(string) error { close(began); return errors.New("cut off") })
 	stopping := r.builds.ctx()
