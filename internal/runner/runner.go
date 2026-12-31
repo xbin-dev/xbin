@@ -294,29 +294,6 @@ func (r *Runner) ensureState(ctx context.Context, c *registry.Component, s *stat
 	}
 }
 
-// Track marks one in-flight proxied connection to comp's backend; the
-// returned release must be called when it ends. Long-lived streams (SSE,
-// WebSocket) hold this for their whole lifetime, which keeps the idle
-// reaper away from backends that are quietly serving them.
-func (r *Runner) Track(comp string) func() { return r.track(r.state(comp)) }
-
-// track marks one in-flight connection to s's deployment until the release.
-func (r *Runner) track(s *state) func() {
-	s.mu.Lock()
-	s.active++
-	s.lastReq = r.now()
-	s.mu.Unlock()
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			s.mu.Lock()
-			s.active--
-			s.lastReq = r.now()
-			s.mu.Unlock()
-		})
-	}
-}
-
 // runCurrent runs one generation transition of s's deployment of c onto the
 // code its record names now (D119e): every restart path — a lazy start, a
 // crash, a reap, a grant, alwaysOn, an xbind restart — reaches a build

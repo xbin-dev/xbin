@@ -1,12 +1,14 @@
 package runner
 
 // gen.go — the generation a request is sent to (Ensure, EnsureGen, Gen,
-// ensurePrimary): moved out of runner.go (its size budget); D173 is why the
-// proxy needs the generation itself, not just its socket.
+// ensurePrimary), and the hold on it meanwhile (Track): moved out of runner.go
+// (its size budget); D173 is why the proxy needs the generation itself, not
+// just its socket.
 
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	"github.com/xbin-dev/xbin/internal/registry"
 )
@@ -112,4 +114,27 @@ func sockOf(inst *instance, err error) (string, error) {
 		return "", err
 	}
 	return inst.sock, nil
+}
+
+// Track marks one in-flight proxied connection to comp's backend; the
+// returned release must be called when it ends. Long-lived streams (SSE,
+// WebSocket) hold this for their whole lifetime, which keeps the idle
+// reaper away from backends that are quietly serving them.
+func (r *Runner) Track(comp string) func() { return r.track(r.state(comp)) }
+
+// track marks one in-flight connection to s's deployment until the release.
+func (r *Runner) track(s *state) func() {
+	s.mu.Lock()
+	s.active++
+	s.lastReq = r.now()
+	s.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			s.mu.Lock()
+			s.active--
+			s.lastReq = r.now()
+			s.mu.Unlock()
+		})
+	}
 }
