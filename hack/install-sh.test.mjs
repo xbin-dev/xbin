@@ -13,6 +13,7 @@
 //   - what it hands to xbind's user and relabels: the trees it wrote (bin,
 //     rootfs, sdk) and the two directories themselves, never a walk of the
 //     prefix or of the workspace inside it;
+//   - an older Go of the server's own, which it names and leaves alone;
 //   - /etc/fuse.conf: the limit of FUSE mounts as fusermount3 reads it, raised
 //     where it is missing or lower, a higher one and every other line kept,
 //     and an install goes on where the file can't be written.
@@ -499,4 +500,22 @@ test('fuse.conf: the development setup takes the same functions', () => {
   assert.equal(execFileSync('sed', ['-n', cut[1], join(repo, 'deploy/install.sh')], { encoding: 'utf8' }).trimEnd(), fuseLib);
   assert.match(dev, /fuse_conf_lacks/);
   assert.match(dev, /setup_fuse_conf/);
+});
+
+// A server whose own Go is older than the release's goes on with it, and the
+// installer says so in one line. (The unit's PATH: that one comes first.)
+test("Go: an older one of the server's own is kept and named", () => {
+  const go = join(dir, 'go-prefix');
+  mkdirSync(join(go, 'go'), { recursive: true });
+  const older = (version) => {
+    if (version !== null) writeFileSync(join(go, 'go/VERSION'), version);
+    return sh(`${assign('GO_MIN')}\n${fn('older_go')}\nGO_PREFIX='${go}'\nold=$(older_go); echo "[$old]"`).out;
+  };
+  const min = assign('GO_MIN').match(/"([0-9.]+)"/)[1];
+  assert.equal(older(null), '[]\n', 'none');
+  assert.equal(older('go1.26.3\ntime 2026-05-04T20:36:18Z\n'), '[1.26.3]\n');
+  assert.equal(older(`go${min}\ntime 2026-12-01T00:00:00Z\n`), '[]\n', 'the release\'s');
+  assert.equal(older('go1.999.0\n'), '[]\n', 'a newer one');
+  assert.equal(older('devel go1.28-abc\n'), '[]\n', 'one that names no release');
+  assert.equal((fn('install_unit').match(/older_go/g) || []).length, 1, 'install_unit says it');
 });

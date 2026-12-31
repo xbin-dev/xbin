@@ -229,7 +229,7 @@ REF="${XBIN_REF:-master}"
 SUBID_START="${XBIN_SUBID_START:-100000}"
 SUBID_COUNT="${XBIN_SUBID_COUNT:-65536}"
 GO_VERSION="${XBIN_GO_VERSION:-1.27.5}"   # go.mod requires >= this
-GO_MIN="1.27.5"
+GO_MIN="1.27.5"                           # (a build from source replaces an older one)
 
 # Optional: skip building by pointing at prebuilt artifacts.
 XBIN_SRC="${XBIN_SRC:-}"                 # existing repo checkout
@@ -469,6 +469,14 @@ go_ok() { # true if a `go` >= $GO_MIN is on PATH
   local v; v=$(go env GOVERSION 2>/dev/null | sed 's/^go//') || return 1
   [ -n "$v" ] || return 1
   printf '%s\n%s\n' "$GO_MIN" "$v" | sort -V -C
+}
+# older_go: the Go in $GO_PREFIX/go when it is older than this release's. Tiles
+# are built with that one, for the unit's PATH has it before the base image's,
+# and only a build from source brings it up to date: whoever put it there may
+# want it as it is.
+older_go() {
+  local v; v=$(sed -n '1s/^go\([0-9.]*\).*/\1/p' "$GO_PREFIX/go/VERSION" 2>/dev/null) || true
+  if [ -n "$v" ] && ! printf '%s\n%s\n' "$GO_MIN" "$v" | sort -V -C; then printf '%s' "$v"; fi
 }
 install_go() {
   go_ok && { ok "Go $(go env GOVERSION | sed 's/^go//') already satisfies >= $GO_MIN"; return; }
@@ -1277,6 +1285,8 @@ UNIT
   selinux_relabel
   sc daemon-reload
   ok "unit written to $UNIT_PATH"
+  local old; old=$(older_go)
+  [ -z "$old" ] || warn "tiles are built with the Go $old in $GO_PREFIX/go, as before; its library has known holes that this release's $GO_MIN closes. Update it, or remove $GO_PREFIX/go, and they are built with the newer one"
 }
 # selinux_relabel — SELinux (Fedora/RHEL), where enforcing: mv from /tmp keeps
 # tmp_t on the unit, and the rootfs cp -a preserved /var/tmp contexts —

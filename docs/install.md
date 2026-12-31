@@ -33,6 +33,13 @@ The base rootfs (Go, Node, Python, git, OpenSSH 10.6, the agent CLIs and
 `bx`) is mounted read-only under every sandbox and terminal. Release bundles ship it; from
 source it is `make rootfs`, built from `docker/rootfs.Dockerfile`.
 
+**xbind builds the tiles' Go backends with the Go of that rootfs**, so the
+server needs none of its own, and each release brings the newest. One in
+`/usr/local/go` (`~/.local/go` for a user install) comes before it, as a build
+from source leaves it there. An upgrade with the bundle leaves that one alone
+and says so where it is older than the release's: tiles go on being built with
+it until you update or remove it.
+
 ## Install
 
 One command, in either of two modes:
